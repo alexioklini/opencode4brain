@@ -1,9 +1,12 @@
 # opencode4brain
 
-opencode plugin for **llm-router**. The user classifies the router's PII findings
+opencode plugin and agents for **llm-router**. The plugin lets the user classify the router's PII findings
 as **correct**, **false positive** or **partial false positive**, the same way as in
 FM Showcase Web. It works in the opencode **terminal UI (CLI)** and in the
 **desktop app**, on macOS and Windows. No opencode fork is needed.
+
+It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
+(see [Agents](#agents)).
 
 Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.270, and a router API key with
 PII protection.
@@ -33,7 +36,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.2.1"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -62,7 +65,7 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.2.1",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.0",
     "options": {
       "baseURL": "https://llmrouter.alexklinsky.dev/v1",
       "apiKey": "lr-…"
@@ -88,7 +91,14 @@ A complete example is [`opencode.example.json`](opencode.example.json).
 above with `package` and `options`. Without the header, the router never holds a
 request, and the plugin only shows findings through `/pii`.
 
-### 3. Restart
+### 3. Agents (optional)
+
+Copy the files from [`agents/`](agents) (also in the release zip) into
+`~/.config/opencode/agents/` (Windows: `%USERPROFILE%\.config\opencode\agents\`).
+The MoA agent needs the model entry `epos-5.3-moa` from
+[`opencode.example.json`](opencode.example.json). See [Agents](#agents).
+
+### 4. Restart
 
 - **CLI:** `opencode service restart`, then restart `opencode`.
 - **Desktop app:** quit and reopen the app. It uses the same background service and
@@ -126,12 +136,46 @@ The model key in the config can be any name; `id` is the router ID:
 "canto-4":      { "id": "qwen3.6-35b-a3b:16gb",         "name": "Canto 4 (Lokal)" },
 "rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1 (Standard)" },
 "epos-5.3":     { "id": "glm-5.3",                      "name": "Epos 5.3 (Top-Tier)" },
+"epos-5.3-moa": { "id": "glm-5.3",                      "name": "Epos 5.3 MoA (Expertengremium)",
+                  "options": { "metadata": { "llmrouter_moa": true } } },
 "elegy-5.3":    { "id": "glm-5.3-flash",                "name": "Elegy 5.3 (Schnell)" },
 "saga-3.5":     { "id": "mistral-medium-3.5",           "name": "Saga 3.5 (Komplex)" },
 "ballad-4":     { "id": "mistral-small-latest",         "name": "Ballad 4 (Einfach)" }
 ```
 
 The picker then shows the display names, and `opencode run -m llmrouter/canto-4` works.
+
+- **`attachment: true`**: the model accepts images (router capability `vision`):
+  Rhapsody 4.1, Saga 3.5, Ballad 4. The router's PII protection checks text only, not
+  images or PDFs.
+- **`cost`**: list prices in USD per million tokens (`input`, `output`, `cache_read`,
+  `cache_write`), taken from the router. opencode computes the cost per message from
+  them and shows it in the session. Without `cost` it shows 0,00 $. These are list
+  prices, not what a flat or credit plan actually bills. Restart the service after
+  changing them (`opencode service restart`); older messages keep their stored cost.
+
+## Agents
+
+opencode has Build and Plan built in. Agent files in `~/.config/opencode/agents/` add
+more; they appear next to Build and Plan (switch with Tab) in the CLI and the desktop
+app, and `opencode run --agent <name>` uses them headless.
+
+| Agent | File | What it does |
+|---|---|---|
+| **moa** | [`agents/moa.md`](agents/moa.md) | Expert panel: the router lets several models draft an answer independently, condenses the drafts and the final model (Epos 5.3) answers. No tools. |
+| **deep-research** | [`agents/deep-research.md`](agents/deep-research.md) | Thorough research: splits the question, searches several times, reads primary sources, cross-checks, answers with a numbered source list. Web search, web fetch, reading local files and the `general` subagent; writing a report file asks first. |
+
+**MoA requirements**
+
+- The router API key needs MoA enabled (router GUI → API keys → "MoA · Expertengremium":
+  enabled, at least two expert models). Otherwise the router answers 403.
+- The model entry `epos-5.3-moa` must be in `opencode.json`. opencode 2.4 does **not**
+  send an agent's `request.body`, but it does send a model's `options`, so the switch
+  `metadata.llmrouter_moa` lives on the model.
+- MoA runs on every request of that model, so the agent has no tools: each tool round
+  would start a new panel. Don't pick "Epos 5.3 MoA" for Build.
+- The cost display counts only the final answer; the drafts and the synthesis are billed
+  by the router separately.
 
 ## Limits
 
@@ -142,6 +186,11 @@ The picker then shows the display names, and `opencode run -m llmrouter/canto-4`
   options from its own entry in `opencode.json`, in this order: `$OPENCODE_CONFIG`,
   `~/.config/opencode`, `%APPDATA%\opencode`.
 - Local models are not checked by the router, so nothing is held for them.
+- **Windows, project on a mapped or network drive** (e.g. `X:\`): opencode 2.4.2 may fail
+  to load the configuration there (`opencode debug config` → 500), and model prices and
+  other settings are missing. Use a local project folder.
+- **Skills**: opencode also loads Claude Code skills (`~/.claude/skills/`). A machine
+  with Claude Code therefore has more skills than one without.
 
 ## Development
 

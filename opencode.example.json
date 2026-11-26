@@ -4,7 +4,7 @@
   "small_model": "llmrouter/elegy-5.3",
   "plugins": [
     {
-      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.2.1",
+      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.0",
       "options": {
         "baseURL": "https://llmrouter.alexklinsky.dev/v1",
         "apiKey": "lr-YOUR-KEY"
@@ -29,6 +29,13 @@
           "limit": {
             "context": 100000,
             "output": 32000
+          },
+          "reasoning": true,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cache_read": 0,
+            "cache_write": 0
           }
         },
         "rhapsody-4.1": {
@@ -37,6 +44,14 @@
           "limit": {
             "context": 1048576,
             "output": 131072
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cache_read": 0.003,
+            "cache_write": 0.15
           }
         },
         "epos-5.3": {
@@ -45,6 +60,33 @@
           "limit": {
             "context": 1000000,
             "output": 32000
+          },
+          "reasoning": true,
+          "cost": {
+            "input": 1.4,
+            "output": 4.4,
+            "cache_read": 0.26,
+            "cache_write": 1.4
+          }
+        },
+        "epos-5.3-moa": {
+          "id": "glm-5.3",
+          "name": "Epos 5.3 MoA (Expertengremium)",
+          "limit": {
+            "context": 1000000,
+            "output": 32000
+          },
+          "reasoning": true,
+          "options": {
+            "metadata": {
+              "llmrouter_moa": true
+            }
+          },
+          "cost": {
+            "input": 1.4,
+            "output": 4.4,
+            "cache_read": 0.26,
+            "cache_write": 1.4
           }
         },
         "elegy-5.3": {
@@ -53,6 +95,13 @@
           "limit": {
             "context": 1000000,
             "output": 32000
+          },
+          "reasoning": true,
+          "cost": {
+            "input": 0.15,
+            "output": 0.5,
+            "cache_read": 0.03,
+            "cache_write": 0.15
           }
         },
         "saga-3.5": {
@@ -61,6 +110,14 @@
           "limit": {
             "context": 262144,
             "output": 16384
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
+            "cache_write": 1.5
           }
         },
         "ballad-4": {
@@ -69,6 +126,14 @@
           "limit": {
             "context": 262144,
             "output": 16384
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cache_read": 0.015,
+            "cache_write": 0.15
           }
         }
       }

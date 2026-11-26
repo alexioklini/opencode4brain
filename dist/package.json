@@ -1,6 +1,6 @@
 {
   "name": "opencode4brain",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "description": "opencode plugin for llm-router: review PII findings (correct / false positive) in the opencode terminal UI and desktop app",
