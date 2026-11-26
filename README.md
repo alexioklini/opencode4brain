@@ -31,7 +31,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.1.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.1.1"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -60,7 +60,7 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.0",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.1",
     "options": {
       "baseURL": "https://llmrouter.alexklinsky.dev/v1",
       "apiKey": "lr-…"
