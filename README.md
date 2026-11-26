@@ -36,7 +36,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.1"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.2"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -94,7 +94,7 @@ The relevant parts of the example:
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.1",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.2",
     "options": {
       "baseURL": "{file:llmrouter.url}",
       "apiKey": "{file:llmrouter.key}"
@@ -120,11 +120,12 @@ The relevant parts of the example:
 above with `package` and `options`. Without the header, the router never holds a
 request, and the plugin only shows findings through `/pii`.
 
-### 3. Agents (optional)
+### 3. Agents and commands (optional)
 
-Copy the files from [`agents/`](agents) (also in the release zip) into
-`~/.config/opencode/agents/` (Windows: `%USERPROFILE%\.config\opencode\agents\`).
-The MoA agent needs the model entry `epos-5.3-moa` from
+Copy the files from [`agents/`](agents) into `~/.config/opencode/agents/` and from
+[`commands/`](commands) into `~/.config/opencode/commands/` (Windows:
+`%USERPROFILE%\.config\opencode\agents\` and `…\commands\`). Both folders are also
+in the release zip. MoA needs the model entry `epos-5.3-moa` from
 [`opencode.example.json`](opencode.example.json). See [Agents](#agents).
 
 ### 4. Restart
@@ -189,10 +190,15 @@ opencode has Build and Plan built in. Agent files in `~/.config/opencode/agents/
 more; they appear next to Build and Plan (switch with Tab) in the CLI and the desktop
 app, and `opencode run --agent <name>` uses them headless.
 
-| Agent | File | What it does |
+| | File | What it does |
 |---|---|---|
-| **moa** | [`agents/moa.md`](agents/moa.md) | Expert panel: the router lets several models draft an answer independently, condenses the drafts and the final model (Epos 5.3) answers. No tools. |
-| **deep-research** | [`agents/deep-research.md`](agents/deep-research.md) | Thorough research: splits the question, searches several times, reads primary sources, cross-checks, answers with a numbered source list. Web search, web fetch, reading local files and the `general` subagent; writing a report file asks first. |
+| **`/gremium <Frage>`** | [`commands/gremium.md`](commands/gremium.md) + [`agents/moa.md`](agents/moa.md) | Asks the expert panel **once**: the router lets several models draft an answer independently, condenses the drafts, and Epos 5.3 answers. The answer flows back into the chat; the next turn runs normally in your agent (e.g. Build) again. |
+| **deep-research** (agent, Tab) | [`agents/deep-research.md`](agents/deep-research.md) | Thorough research: splits the question, searches several times, reads primary sources, cross-checks, answers with a numbered source list. Web search, web fetch, reading local files and the `general` subagent; writing a report file asks first. |
+
+MoA is a one-off on purpose: as a chat agent every turn would start a new panel, and
+follow-ups ("ok, do that") would be debated again instead of carried out. `moa` is
+therefore a subagent, not in the Tab list. Build can also hand it a question itself
+when you ask it to consult the panel.
 
 **MoA requirements**
 
@@ -201,12 +207,12 @@ app, and `opencode run --agent <name>` uses them headless.
 - The model entry `epos-5.3-moa` must be in `opencode.json`. opencode 2.4 does **not**
   send an agent's `request.body`, but it does send a model's `options`, so the switch
   `metadata.llmrouter_moa` lives on the model.
-- MoA runs on every request of that model, so the agent has no tools: each tool round
-  would start a new panel. Don't pick "Epos 5.3 MoA" for Build.
+- MoA runs on every request of that model, so the subagent has no tools: each tool round
+  would start a new panel. Don't pick "Epos 5.3 MoA" in the model picker.
 - The cost display counts only the final answer; the drafts and the synthesis are billed
   by the router separately.
 
-**Which models contributed** (llm-router ≥ 0.1.271): after each MoA answer the plugin
+**Which models contributed** (llm-router ≥ 0.1.271): after each panel the plugin
 shows a short line, e.g. `MoA ✓ 9,0 s · Rhapsody 4.1 ✓ 2,4 s · Elegy 5.3 ✓ 4,0 s ·
 Synthese Epos 5.3 ✓ 4,5 s`. `/moa` (desktop: command palette "MoA-Details") lists the
 runs of the chat with status, duration, tokens and list cost per model; failed experts

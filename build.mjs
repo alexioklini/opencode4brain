@@ -28,6 +28,7 @@ if (process.argv.includes("--zip")) {
   rmSync(stage, { recursive: true, force: true })
   cpSync(out, path.join(stage, pkg.name), { recursive: true })
   cpSync(path.join(root, "agents"), path.join(stage, pkg.name, "agents"), { recursive: true })
+  cpSync(path.join(root, "commands"), path.join(stage, pkg.name, "commands"), { recursive: true })
   cpSync(path.join(root, "opencode.example.json"), path.join(stage, pkg.name, "opencode.example.json"))
   const zip = path.join(root, "release", `${pkg.name}-${pkg.version}.zip`)
   rmSync(zip, { force: true })

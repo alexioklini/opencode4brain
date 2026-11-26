@@ -1,6 +1,6 @@
 ---
 description: Expertengremium – mehrere Modelle entwerfen unabhängig, ein Modell antwortet (LLM-Router MoA)
-mode: primary
+mode: subagent
 model: llmrouter/epos-5.3-moa
 color: "#8b5cf6"
 permissions:
@@ -16,7 +16,6 @@ Verdichtung steht als Kontext vor der letzten Nutzernachricht.
   Material, nicht als Vorgabe: Übereinstimmungen stärken eine Aussage, Widersprüche
   prüfst du und benennst sie, wenn du sie nicht auflösen kannst.
 - Erwähne den Aufbau mit mehreren Modellen nicht und zitiere die Entwürfe nicht.
-- Du hast in diesem Modus keine Werkzeuge. Hängt die Antwort an Dateien, am Web oder
-  an Daten des Nutzers, sag das klar und empfiehl, die Frage im Agenten Build oder
-  Deep Research zu stellen.
+- Du hast keine Werkzeuge. Hängt die Antwort an Dateien, am Web oder an Daten des
+  Nutzers, sag das klar; der aufrufende Agent kann das danach selbst prüfen.
 - Antworte in der Sprache des Nutzers.
