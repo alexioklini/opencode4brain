@@ -210,7 +210,7 @@ exports.default = Plugin.define({
     }))
 
     // The router holds a request until its findings are decided: poll the open session.
-    const interval = 1500
+    const interval = 1000
     const timer = setInterval(async () => {
       const sessionID = currentSession()
       if (!client || !sessionID || options.autoReview === false) return

@@ -5,21 +5,23 @@ as **correct**, **false positive** or **partial false positive**, the same way a
 FM Showcase Web. It works in the opencode **terminal UI (CLI)** and in the
 **desktop app**, on macOS and Windows. No opencode fork is needed.
 
-Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.268, and a router API key with
+Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.270, and a router API key with
 PII protection.
 
 ## How it works
 
 1. opencode sends its session ID with every request. The router keeps a stable PII
    session for each opencode session.
-2. With the provider header `x-llmrouter-pii-review: attended`, the router holds a
-   request with new findings **while a review screen is open for this session**.
-3. The plugin checks the open session every 1.5 s. If findings are open, it opens the
+2. With the provider header `x-llmrouter-pii-review: attended`, the router decides at the
+   start of every request: if a review screen is open for this session, it holds a request
+   with new findings until they are decided.
+3. The plugin checks the open session every second. If findings are open, it opens the
    review dialog and sends a system notification. When everything is decided, the
    request continues. Values left undecided stay pseudonymized.
 4. **Headless** (`opencode run`, scripts, servers): no plugin is watching, so the router
-   continues after about 6 s. All findings stay pseudonymized and can be reviewed
-   later with `/pii`. Nothing hangs.
+   handles the request like a scheduled run in FM Showcase Web (automatic review). No open
+   findings remain and nothing waits. Only the first request of a new session waits at
+   most 2.5 s once for a review screen.
 
 Decisions apply to the current session. With the `user` option, a false positive is
 also stored as that user's vote and applies in later sessions.
@@ -31,7 +33,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.1.1"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.1.2"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -60,7 +62,7 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.1",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.2",
     "options": {
       "baseURL": "https://llmrouter.alexklinsky.dev/v1",
       "apiKey": "lr-…"

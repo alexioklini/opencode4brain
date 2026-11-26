@@ -144,11 +144,12 @@ const plugin = {
     }))
 
     // While a request runs, the router may hold it for review: poll and open the dialog.
-    const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1500
+    const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000
     const timer = setInterval(async () => {
       const sessionID = currentSession()
+      // Every open session, not only while a request runs: the router decides at the
+      // start of a request whether somebody reviews (interactive) or not (automatic).
       if (!sessionID || options.autoReview === false) return
-      if (!open && ctx.data.session.status(sessionID) !== "running") return
       try {
         // Also while the dialog is open: each poll is the router's heartbeat that
         // keeps an "attended" request held until the decisions are made.
