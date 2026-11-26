@@ -1,6 +1,6 @@
 // Terminal UI half: /pii command and automatic review while the router holds a request.
 // Many findings: grouped by kind, search over value, context, variants, occurrences and
-// reason, filters, bulk actions on the shown set, rules, own votes.
+// reason (filter, ctrl+t), bulk actions on the filter set, rules, own votes.
 import fs from "node:fs"
 import os from "node:os"
 
@@ -250,9 +250,7 @@ const plugin = {
           }
           if (automatic && !openCount) return toast("Alles entschieden, die Anfrage läuft weiter.", "success")
           const filtered = piiFilter(findings, filter, rules)
-          let query = ""
           let next = null
-          const shown = () => (query ? filtered.filter((f) => piiSearchText(f, rules).includes(query)) : filtered)
           const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
           const options = []
           for (const group of piiGroups(filtered)) {
@@ -271,16 +269,14 @@ const plugin = {
           const counter = filtered.length === findings.length ? String(findings.length) : `${filtered.length} / ${findings.length}`
           const chosen = await ctx.ui.dialog.select({
             title: `PII-Prüfung · ${openCount} offen · ${counter} Funde${piiFilterActive(filter) ? " · gefiltert" : ""}`,
-            placeholder: "Suchen in Wert, Kontext, Quelle, Grund",
+            // No custom search: it would flatten the list and drop the group headers.
+            // Bulk actions act on the filter set (ctrl+t), not on the quick search.
+            placeholder: "Schnellsuche (Sammelaktionen wirken auf den Filter, ctrl+t)",
             options: options.length ? options : [{ title: "Keine Treffer.", value: null, disabled: true }],
-            search: (text, items) => {
-              query = String(text || "").trim().toLocaleLowerCase("de")
-              return query ? items.filter((item) => item.value && piiSearchText(item.value, rules).includes(query)) : items
-            },
             actions: [
-              { bind: "ctrl+g", title: "Angezeigte korrekt", selection: "none", onTrigger: close("confirmed") },
-              { bind: "ctrl+f", title: "Angezeigte Fehlalarm", selection: "none", onTrigger: close("false_positive") },
-              { bind: "ctrl+t", title: "Filter", selection: "none", onTrigger: close("filter") },
+              { bind: "ctrl+g", title: piiFilterActive(filter) ? "Gefilterte korrekt" : "Alle korrekt", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+f", title: piiFilterActive(filter) ? "Gefilterte Fehlalarm" : "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "ctrl+t", title: piiFilterActive(filter) ? "Filter (aktiv)" : "Filter", selection: "none", onTrigger: close("filter") },
               { bind: "ctrl+r", title: "Regeln und Bewertungen", selection: "none", onTrigger: close("rules") },
             ],
           })
@@ -288,8 +284,8 @@ const plugin = {
             if (next === "filter") { await filterMenu(filter, findings); continue }
             if (next === "rules") { await rulesAndVotes(sessionID); continue }
             if (next === "confirmed" || next === "false_positive") {
-              const decisions = piiDecisionsFor(shown(), next)
-              if (!decisions.length) { toast("Keine offenen Funde in der Anzeige."); continue }
+              const decisions = piiDecisionsFor(filtered, next)
+              if (!decisions.length) { toast("Keine offenen Funde im Filter."); continue }
               if (next === "false_positive") {
                 const ok = await ctx.ui.dialog.confirm({ title: "Fehlalarm",
                   message: `${decisions.length} Werte als Fehlalarm markieren? ${falsePositiveHint}.`, label: { confirm: "Markieren" } })
