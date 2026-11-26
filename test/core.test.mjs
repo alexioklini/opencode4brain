@@ -5,7 +5,7 @@ import vm from "node:vm"
 
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
-const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings })", {})
+const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings, piiResolveOptions, moaModelNames, moaSummary, moaDetails, createMoaWatcher })", {})
 
 function fakeRouter(routes) {
   const calls = []
@@ -187,4 +187,67 @@ test("rule targets, rule scopes, reasons and occurrence texts", () => {
   assert.equal(api.piiReasonText({ kind: "own_vote", teams: [{ id: "t", name: "Vertrieb" }] }), "Eigene Bewertung · gilt für Team Vertrieb")
   assert.equal(api.piiReasonText({ kind: "partial", parts: ["Herrn"] }), "Teil kein Name: Herrn")
   assert.equal(api.piiReasonText(null), "")
+})
+
+
+const RUN = {
+  id: "moa_1", status: "partial", duration_ms: 9040, mode: "answer",
+  events: [{ kind: "run_started", at: 1795700000 }],
+  experts: [
+    { model: "deepseek/deepseek-v4.1-flash", status: "complete", duration_ms: 2400, usage: { fresh_in: 200, cache_read: 53, out: 182, cost_list_usd: 0.00042 } },
+    { model: "mistral-medium-3.5", status: "failed", duration_ms: 300, http_status: 402, usage: null },
+  ],
+  synthesis: { model: "glm-5.3", status: "complete", duration_ms: 4500, usage: { fresh_in: 497, out: 208 }, truncated: true },
+}
+const CONFIG = JSON.stringify({ provider: { llmrouter: { models: {
+  "rhapsody-4.1": { id: "deepseek/deepseek-v4.1-flash", name: "Rhapsody 4.1 (Standard)" },
+  "epos-5.3-moa": { id: "glm-5.3", name: "Epos 5.3 MoA (Expertengremium)", options: { metadata: { llmrouter_moa: true } } },
+  "epos-5.3": { id: "glm-5.3", name: "Epos 5.3 (Top-Tier)" },
+} } } })
+
+test("MoA runs come from the router per opencode session", async () => {
+  const router = fakeRouter({ "GET /v1/orchestration/moa/latest?client_session=ses_1&limit=5": () => ({ runs: [RUN] }) })
+  const runs = await core.createPiiClient(router.transport, {}).moaRuns("ses_1", 5)
+  assert.equal(runs[0].id, "moa_1")
+})
+
+test("MoA summary and details use display names and mark failures", () => {
+  const names = core.moaModelNames(CONFIG)
+  assert.deepEqual(plain(names), { "deepseek/deepseek-v4.1-flash": "Rhapsody 4.1", "glm-5.3": "Epos 5.3" })
+  assert.equal(core.moaSummary(RUN, names),
+    "MoA ◐ 9,0 s · Rhapsody 4.1 ✓ 2,4 s · mistral-medium-3.5 ✗ 402 0,3 s · Synthese Epos 5.3 ✓ 4,5 s")
+  const details = core.moaDetails(RUN, names)
+  assert.match(details, /Rhapsody 4\.1 {2}✓ {2}2,4 s · 253 → 182 Token · 0,0004 \$/)
+  assert.match(details, /Synthese: Epos 5\.3 {2}✓ {2}4,5 s · 497 → 208 Token · gekürzt/)
+  assert.match(details, /Entwürfe selbst speichert der Router nicht/)
+})
+
+test("MoA watcher announces each finished run once, not the ones already there", async () => {
+  let runs = [{ ...RUN, id: "old", status: "complete" }]
+  const client = { moaRuns: async () => runs }
+  const announced = []
+  const watch = core.createMoaWatcher(client, (run) => announced.push(run.id), 1)
+  await watch("ses_1")
+  assert.deepEqual(announced, [])
+  runs = [{ ...RUN, id: "new", status: "running" }, ...runs]
+  await watch("ses_1")
+  assert.deepEqual(announced, [])
+  runs = [{ ...RUN, id: "newer", status: "complete" }, { ...RUN, id: "new", status: "complete" }, runs[1]]
+  await watch("ses_1")
+  await watch("ses_1")
+  assert.deepEqual(announced, ["new", "newer"])
+})
+
+test("plugin options resolve {file:} and {env:} like opencode", () => {
+  const files = {
+    "/h/.config/opencode/opencode.json": JSON.stringify({ plugins: [{ package: "git+https://github.com/x/opencode4brain.git#v0.3.1",
+      options: { baseURL: "{file:llmrouter.url}", apiKey: "{file:~/.config/opencode/llmrouter.key}", user: "{env:WHO}" } }] }),
+    "/h/.config/opencode/llmrouter.url": "https://router.example/v1\n",
+    "/h/.config/opencode/llmrouter.key": "lr-test\r\n",
+  }
+  const readFile = (file) => { if (!(file in files)) throw new Error("missing " + file); return files[file] }
+  const unresolved = { baseURL: "{file:llmrouter.url}", apiKey: "{file:llmrouter.key}" }
+  assert.deepEqual(plain(core.piiResolveOptions(unresolved, readFile, { WHO: "anna" }, "/h")),
+    { baseURL: "https://router.example/v1", apiKey: "lr-test", user: "anna" })
+  assert.equal(core.piiResolveOptions({}, () => { throw new Error("none") }, {}, "/h").apiKey, undefined)
 })

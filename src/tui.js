@@ -35,6 +35,9 @@ const plugin = {
       return
     }
     const client = createPiiClient(routerTransport(options), options)
+    const modelNames = moaResolveNames((file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
+    const watchMoa = createMoaWatcher(client, (run) =>
+      ctx.ui.toast.show({ variant: run.status === "complete" ? "info" : "warning", title: "MoA", message: moaSummary(run, modelNames) }))
     let open = false
     let notified = ""
 
@@ -293,6 +296,32 @@ const plugin = {
       }
     }
 
+    async function moaPanel(sessionID) {
+      if (!sessionID) return toast("Keine Sitzung geöffnet.")
+      try {
+        const runs = await client.moaRuns(sessionID, 10)
+        if (!runs.length) {
+          return ctx.ui.dialog.alert({ title: "MoA", message: "Keine MoA-Läufe in dieser Sitzung (der Router behält sie eine Stunde)." })
+        }
+        while (true) {
+          const run = await ctx.ui.dialog.select({
+            title: "MoA-Läufe dieser Sitzung",
+            options: runs.map((item) => {
+              const started = moaStarted(item)
+              return {
+                title: (started ? started.toLocaleTimeString("de-AT") + " · " : "") + moaSummary(item, modelNames).replace(/^MoA /, ""),
+                value: item,
+              }
+            }),
+          })
+          if (!run) return
+          await ctx.ui.dialog.alert({ title: "MoA-Lauf", message: moaDetails(run, modelNames) })
+        }
+      } catch (error) {
+        fail(error)
+      }
+    }
+
     ctx.keymap.layer(() => ({
       // Reachable from the prompt as well, so /pii shows in slash completion.
       mode: "global",
@@ -304,12 +333,21 @@ const plugin = {
         palette: true,
         slash: { name: "pii" },
         run: () => void review(currentSession(), false),
+      }, {
+        id: "opencode4brain.moa",
+        title: "MoA-Details",
+        description: "Welche Modelle beim Expertengremium (MoA) mitgewirkt haben",
+        group: "llm-router",
+        palette: true,
+        slash: { name: "moa" },
+        run: () => void moaPanel(currentSession()),
       }],
     }))
 
     const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000
     const timer = setInterval(async () => {
       const sessionID = currentSession()
+      watchMoa(sessionID).catch(() => {})
       // Every open session, not only while a request runs: the router decides at the
       // start of a request whether somebody reviews (interactive) or not (automatic).
       if (!sessionID || options.autoReview === false) return

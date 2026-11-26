@@ -50,6 +50,7 @@ exports.default = Plugin.define({
         user: typeof options.user === "string" ? options.user : "",
         autoReview: options.autoReview !== false,
         pollMs: Number(options.pollMs) || 0,
+        modelNames: moaResolveNames((file) => fs.readFileSync(file, "utf8"), process.env, os.homedir()),
       }),
       call: async (input) => {
         if (!options.baseURL || !options.apiKey) throw new Error("baseURL und apiKey fehlen in den Plugin-Optionen.")
@@ -81,9 +82,15 @@ exports.default = Plugin.define({
         const result = await ipc.call({ method, path, body: body === undefined ? "" : JSON.stringify(body) })
         return JSON.parse(result)
       }, options)
+      modelNames = options.modelNames || {}
+      watchMoa = createMoaWatcher(client, (run) => ctx.toast.show({
+        variant: run.status === "complete" ? "default" : "error", title: "MoA", description: moaSummary(run, modelNames),
+      }))
     }).catch(fail)
     let dialog = null
     let notified = ""
+    let watchMoa = null
+    let modelNames = {}
 
     function openReview(sessionID, automatic) {
       if (dialog) return
@@ -412,6 +419,32 @@ exports.default = Plugin.define({
       return session ? session.id : ""
     }
 
+    let moaDialog = null
+    async function openMoa(sessionID) {
+      if (moaDialog) return
+      let runs
+      try {
+        runs = await client.moaRuns(sessionID, 10)
+      } catch (error) {
+        return fail(error)
+      }
+      const root = el("div", "display:flex;flex-direction:column;gap:12px;max-height:60vh;overflow:auto")
+      if (!runs.length) root.append(el("div", MUTED, "Keine MoA-Läufe in dieser Sitzung (der Router behält sie eine Stunde)."))
+      for (const run of runs) {
+        const box = el("section", "border:" + LINE + ";border-radius:8px;padding:10px 12px")
+        const started = moaStarted(run)
+        box.append(el("strong", "", (started ? started.toLocaleTimeString("de-AT") + " · " : "") + moaSummary(run, modelNames).replace(/^MoA /, "MoA ")))
+        box.append(el("pre", "margin:8px 0 0;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace", moaDetails(run, modelNames)))
+        root.append(box)
+      }
+      const footer = el("div", "display:flex;justify-content:flex-end;gap:8px")
+      moaDialog = ctx.dialogs.open((handle) => {
+        solid.onCleanup(() => { moaDialog = null })
+        web.insert(footer, solid.createComponent(ctx.ui.Button, { variant: "contrast", size: "small", onClick: () => handle.close(), children: "Schließen" }))
+        return solid.createComponent(ctx.ui.Dialog, { title: "MoA-Läufe dieser Sitzung", size: "large", children: root, footer })
+      })
+    }
+
     ctx.add(Command, () => ({
       id: "review",
       title: "PII-Prüfung",
@@ -428,9 +461,26 @@ exports.default = Plugin.define({
       },
     }))
 
+    ctx.add(Command, () => ({
+      id: "moa",
+      title: "MoA-Details",
+      description: "Welche Modelle beim Expertengremium (MoA) mitgewirkt haben",
+      keywords: "moa expertengremium modelle entwürfe llm-router",
+      group: "llm-router",
+      section: "session",
+      slash: { name: "moa" },
+      run: () => {
+        if (!client) return toast("Plugin ist nicht konfiguriert.", "error")
+        const sessionID = currentSession()
+        if (!sessionID) return toast("Keine Sitzung geöffnet.")
+        void openMoa(sessionID)
+      },
+    }))
+
     // The router holds a request until its findings are decided: poll the open session.
     const timer = setInterval(async () => {
       const sessionID = currentSession()
+      if (watchMoa) watchMoa(sessionID).catch(() => {})
       if (!client || !sessionID || options.autoReview === false) return
       try {
         // Also while the dialog is open: each poll is the router's heartbeat that

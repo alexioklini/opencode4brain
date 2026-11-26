@@ -8,7 +8,7 @@ FM Showcase Web. It works in the opencode **terminal UI (CLI)** and in the
 It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
 (see [Agents](#agents)).
 
-Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.270, and a router API key with
+Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.270 (MoA display: ≥ 0.1.271), and a router API key with
 PII protection.
 
 ## How it works
@@ -36,7 +36,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.1"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -57,7 +57,36 @@ the plugin directory:
 
 Everything goes into **one** file, which the CLI and the desktop app share:
 `~/.config/opencode/opencode.json` (Windows: `%USERPROFILE%\.config\opencode\opencode.json`).
-A complete example is [`opencode.example.json`](opencode.example.json).
+
+**Recommended: [`opencode.example.json`](opencode.example.json) unchanged, URL and key in
+two separate files.** The example reads both with opencode placeholders, so the same
+`opencode.json` works on every machine and an update is a plain copy:
+
+| File (next to `opencode.json`) | Content, one line |
+|---|---|
+| `llmrouter.url` | `https://llmrouter.alexklinsky.dev/v1` (or `http://192.168.1.214:8424/v1` in the LAN) |
+| `llmrouter.key` | your router API key `lr-…` |
+
+```sh
+# macOS / Linux
+cd ~/.config/opencode
+printf 'https://llmrouter.alexklinsky.dev/v1\n' > llmrouter.url
+printf 'lr-…\n' > llmrouter.key && chmod 600 llmrouter.key
+```
+
+```powershell
+# Windows
+cd $env:USERPROFILE\.config\opencode
+Set-Content llmrouter.url 'https://llmrouter.alexklinsky.dev/v1' -NoNewline
+Set-Content llmrouter.key 'lr-…' -NoNewline
+```
+
+Then copy `opencode.example.json` as `opencode.json`. The placeholders are opencode's
+own: `{file:name}` reads a file relative to the folder of `opencode.json` (`~/…` = home
+folder), `{env:NAME}` an environment variable. The plugin resolves them the same way.
+Never commit `llmrouter.key`.
+
+The relevant parts of the example:
 
 ```jsonc
 {
@@ -65,10 +94,10 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.0",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.1",
     "options": {
-      "baseURL": "https://llmrouter.alexklinsky.dev/v1",
-      "apiKey": "lr-…"
+      "baseURL": "{file:llmrouter.url}",
+      "apiKey": "{file:llmrouter.key}"
       // "user": "anna",      optional: store false positives as your vote
       // "autoReview": false  optional: no automatic dialog, only /pii
     }
@@ -77,8 +106,8 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     "llmrouter": {
       "npm": "@ai-sdk/openai-compatible",
       "options": {
-        "baseURL": "https://llmrouter.alexklinsky.dev/v1",
-        "apiKey": "lr-…",
+        "baseURL": "{file:llmrouter.url}",
+        "apiKey": "{file:llmrouter.key}",
         "headers": { "x-llmrouter-pii-review": "attended" }
       },
       "models": { "rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1 (Standard)" } }
@@ -176,6 +205,13 @@ app, and `opencode run --agent <name>` uses them headless.
   would start a new panel. Don't pick "Epos 5.3 MoA" for Build.
 - The cost display counts only the final answer; the drafts and the synthesis are billed
   by the router separately.
+
+**Which models contributed** (llm-router ≥ 0.1.271): after each MoA answer the plugin
+shows a short line, e.g. `MoA ✓ 9,0 s · Rhapsody 4.1 ✓ 2,4 s · Elegy 5.3 ✓ 4,0 s ·
+Synthese Epos 5.3 ✓ 4,5 s`. `/moa` (desktop: command palette "MoA-Details") lists the
+runs of the chat with status, duration, tokens and list cost per model; failed experts
+show their HTTP status. The router keeps only this metadata, never the drafts, in memory
+for one hour.
 
 ## Limits
 

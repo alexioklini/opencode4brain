@@ -25,6 +25,11 @@ const rules = []
 function answer(method, path, body) {
   calls.push({ method, path, body: body ? JSON.parse(body) : null })
   if (path.startsWith('/v1/privacy/client-sessions/')) return { session_id: 'router-5-x' }
+  if (path.startsWith('/v1/orchestration/moa/latest?client_session=ses_1')) return { runs: [{ id: 'moa_1', status: 'complete', duration_ms: 9000,
+    events: [{ kind: 'run_started', at: 1795700000 }],
+    experts: [{ model: 'deepseek/deepseek-v4.1-flash', status: 'complete', duration_ms: 2400, usage: { fresh_in: 250, out: 180 } },
+              { model: 'glm-5.3-flash', status: 'failed', duration_ms: 400, http_status: 502, usage: null }],
+    synthesis: { model: 'glm-5.3', status: 'complete', duration_ms: 4500, usage: { fresh_in: 500, out: 200 } } }] }
   if (path === '/v1/privacy/review/pending') return { pending: {} }
   if (path.endsWith('/review/rules') && method === 'GET') return { rules }
   if (path.endsWith('/review/rules') && method === 'POST') { const b = JSON.parse(body); rules.push({ id: rules.length + 1, ...b, matched_count: 1 }); return { rules } }
@@ -68,11 +73,13 @@ window.ctx = {
   ui: { Button: button, Dialog },
   sessions: { current: () => ({ id: 'ses_1' }) },
   add: (_registry, f) => commands.push(f()),
-  main: () => ({ settings: async () => JSON.stringify({ configured: true, user: '', autoReview: false }),
+  main: () => ({ settings: async () => JSON.stringify({ configured: true, user: '', autoReview: false,
+                   modelNames: { 'deepseek/deepseek-v4.1-flash': 'Rhapsody 4.1', 'glm-5.3-flash': 'Elegy 5.3', 'glm-5.3': 'Epos 5.3' } }),
                  call: async ({ method, path, body }) => JSON.stringify({ status: 200, body: JSON.stringify(answer(method, path, body)) }) }),
 }
 definition.setup(window.ctx)
 window.openReview = () => commands[0].run()
+window.openMoa = () => commands.find((c) => c.id === 'moa').run()
 </script>`
 
 ;(async () => {
@@ -163,6 +170,14 @@ window.openReview = () => commands[0].run()
   assert.match(await text(), /Fehlalarm · kunden\.xlsx · Blatt S?.*Spalte A|Fehlalarm · Quelle|Fehlalarm · file:kunden\.xlsx/)
   assert.equal(await tab.getByRole("button", { name: "Widerrufen", exact: true }).count(), 1)
   assert.doesNotMatch(await text(), /Eigene Bewertungen/)
+
+  // MoA details: one box per run, display names, failure with HTTP status, no texts.
+  await tab.evaluate(() => window.openMoa())
+  await tab.waitForTimeout(150)
+  assert.match(await text(), /MoA ✗|MoA ✓ 9,0 s · Rhapsody 4\.1 ✓ 2,4 s · Elegy 5\.3 ✗ 502 0,4 s · Synthese Epos 5\.3 ✓ 4,5 s/)
+  assert.match(await text(), /Rhapsody 4\.1 {2}✓ {2}2,4 s · 250 → 180 Token/)
+  assert.match(await text(), /Entwürfe selbst speichert der Router nicht/)
+  assert.equal(await tab.getByRole("button", { name: "Schließen", exact: true }).count(), 1)
 
   assert.deepEqual(errors, [])
   await browser.close()
