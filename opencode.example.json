@@ -1,7 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "llmrouter-claude/claude-sonnet-5-5",
-  "small_model": "llmrouter-claude/claude-haiku-5-5",
+  "model": "llmrouter/rhapsody-4.1",
+  "small_model": "llmrouter/elegy-5.3",
   "plugins": [
     {
       "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.0",
@@ -18,27 +18,67 @@
       "options": {
         "baseURL": "https://llmrouter.alexklinsky.dev/v1",
         "apiKey": "lr-YOUR-KEY",
-        "headers": { "x-llmrouter-pii-review": "attended" }
+        "headers": {
+          "x-llmrouter-pii-review": "attended"
+        }
       },
       "models": {
-        "gpt-6-sol": { "name": "GPT-6 Sol", "limit": { "context": 272000, "output": 128000 } },
-        "deepseek/deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash", "limit": { "context": 1048576, "output": 131072 } },
-        "glm-5.3": { "name": "GLM 5.3", "limit": { "context": 1000000, "output": 32000 } },
-        "qwen3.6-35b-a3b": { "name": "Qwen 3.6 35B (local)", "limit": { "context": 100000, "output": 32000 } }
-      }
-    },
-    "llmrouter-claude": {
-      "npm": "@ai-sdk/anthropic",
-      "name": "LLM-Router (Claude)",
-      "options": {
-        "baseURL": "https://llmrouter.alexklinsky.dev/v1",
-        "apiKey": "lr-YOUR-KEY",
-        "headers": { "x-llmrouter-pii-review": "attended" }
-      },
-      "models": {
-        "claude-opus-5-5": { "name": "Claude Opus 5.5", "limit": { "context": 1000000, "output": 64000 } },
-        "claude-sonnet-5-5": { "name": "Claude Sonnet 5.5", "limit": { "context": 1000000, "output": 64000 } },
-        "claude-haiku-5-5": { "name": "Claude Haiku 5.5", "limit": { "context": 1000000, "output": 32000 } }
+        "canto-4": {
+          "id": "qwen3.6-35b-a3b:16gb",
+          "name": "Canto 4 (Lokal)",
+          "limit": {
+            "context": 100000,
+            "output": 32000
+          }
+        },
+        "rhapsody-4.1": {
+          "id": "deepseek/deepseek-v4.1-flash",
+          "name": "Rhapsody 4.1 (Standard)",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          }
+        },
+        "epos-5.3": {
+          "id": "glm-5.3",
+          "name": "Epos 5.3 (Top-Tier)",
+          "limit": {
+            "context": 1000000,
+            "output": 32000
+          }
+        },
+        "elegy-5.3": {
+          "id": "glm-5.3-flash",
+          "name": "Elegy 5.3 (Schnell)",
+          "limit": {
+            "context": 1000000,
+            "output": 32000
+          }
+        },
+        "saga-3.5": {
+          "id": "mistral-medium-3.5",
+          "name": "Saga 3.5 (Komplex)",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
+        },
+        "ballad-4": {
+          "id": "mistral-small-latest",
+          "name": "Ballad 4 (Einfach)",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          }
+        },
+        "k3": {
+          "id": "k3",
+          "name": "K3",
+          "limit": {
+            "context": 262144,
+            "output": 32000
+          }
+        }
       }
     }
   }
