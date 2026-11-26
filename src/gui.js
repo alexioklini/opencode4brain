@@ -1,5 +1,10 @@
 // Desktop half. The window renders the review; HTTP to the router runs in the
 // app's main process (the router answers without CORS headers).
+// Many findings (like FM Showcase Web): groups per kind with counts, collapsed when
+// there are many, at most 50 rows per group with "show more", search over value,
+// context, variants, occurrences and reason, filters, bulk actions on the shown set
+// (false positive asks first), details with variants, occurrences and rules,
+// chat rules and own votes.
 const { Plugin, Command, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 
@@ -16,14 +21,20 @@ const RouterIpc = Ipc.define({
   },
 })
 
+const PAGE = 50
+const COLLAPSE_FROM = 20
+const DECISION = { confirmed: "Korrekt", false_positive: "Fehlalarm" }
+const LINE = "1px solid color-mix(in srgb, currentColor 14%, transparent)"
+const MUTED = "opacity:.72;font-size:12px"
+
 function baseOf(url) {
   return String(url || "").replace(/\/+$/, "").replace(/\/v1$/, "")
 }
 
-function element(tag, style, text) {
+function el(tag, style, text) {
   const node = document.createElement(tag)
   if (style) node.style.cssText = style
-  if (text !== undefined) node.textContent = text
+  if (text !== undefined && text !== null) node.textContent = text
   return node
 }
 
@@ -61,123 +72,364 @@ exports.default = Plugin.define({
     const ipc = ctx.main(RouterIpc)
     let options = { autoReview: false }
     let client = null
+    const toast = (description, variant) => ctx.toast.show({ variant: variant || "default", title: "PII-Prüfung", description })
+    const fail = (error) => toast(String((error && error.message) || error), "error")
     ipc.settings().then((text) => {
       options = JSON.parse(text)
-      if (!options.configured) {
-        ctx.toast.show({ variant: "error", title: "PII-Prüfung", description: "baseURL und apiKey fehlen in den Plugin-Optionen." })
-        return
-      }
+      if (!options.configured) return toast("baseURL und apiKey fehlen in den Plugin-Optionen.", "error")
       client = createPiiClient(async (method, path, body) => {
-        const text = await ipc.call({ method, path, body: body === undefined ? "" : JSON.stringify(body) })
-        return JSON.parse(text)
+        const result = await ipc.call({ method, path, body: body === undefined ? "" : JSON.stringify(body) })
+        return JSON.parse(result)
       }, options)
-    }).catch((error) => {
-      ctx.toast.show({ variant: "error", title: "PII-Prüfung", description: String((error && error.message) || error) })
-    })
+    }).catch(fail)
     let dialog = null
     let notified = ""
 
-    const button = (label, variant, onClick) =>
-      solid.createComponent(ctx.ui.Button, { variant, size: "small", onClick, children: label })
-
-    function findingRow(finding, act) {
-      const row = element("div", "display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid color-mix(in srgb, currentColor 14%, transparent)")
-      const head = element("div", "display:flex;align-items:baseline;gap:8px;flex-wrap:wrap")
-      head.append(element("strong", "font-size:14px", finding.surface))
-      head.append(element("span", "opacity:.7;font-size:12px", piiKind(finding.kind)))
-      const status = element("span", "margin-left:auto;font-size:12px;opacity:.8", piiStatus(finding.status))
-      head.append(status)
-      row.append(head)
-      row.append(element("div", "font-size:12px;opacity:.75;word-break:break-word", piiContext(finding, 60)))
-      if (finding.status === "pending") {
-        const actions = element("div", "display:flex;gap:6px;flex-wrap:wrap;align-items:center")
-        const partial = element("div", "display:none;gap:6px;align-items:center;width:100%")
-        const input = element("input", "flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid color-mix(in srgb, currentColor 25%, transparent);background:transparent;color:inherit;font:inherit")
-        input.placeholder = "Wörter ohne PII, durch Kommas getrennt"
-        web.insert(actions, button("Korrekt", "neutral", () => act([{ id: finding.id, decision: "confirmed" }])))
-        web.insert(actions, button("Fehlalarm", "neutral", () => act([{ id: finding.id, decision: "false_positive" }])))
-        web.insert(actions, button("Teilweise …", "ghost", () => {
-          partial.style.display = "flex"
-          input.focus()
-        }))
-        partial.append(input)
-        web.insert(partial, button("Freigeben", "contrast", () => {
-          let parts
-          try {
-            parts = piiParts(input.value)
-          } catch (error) {
-            ctx.toast.show({ variant: "error", title: "PII-Prüfung", description: error.message })
-            return
-          }
-          if (parts) act([{ id: finding.id, decision: "false_positive", parts }])
-        }))
-        row.append(actions, partial)
-      }
-      return row
-    }
-
     function openReview(sessionID, automatic) {
       if (dialog) return
-      const [data, setData] = solid.createSignal(null)
-      const [busy, setBusy] = solid.createSignal(false)
-      const load = async () => {
-        try {
-          const next = await client.review(sessionID)
-          setData(next)
-          if (automatic && !piiOpenFindings(next).length && dialog) {
-            dialog.close()
-            ctx.toast.show({ variant: "success", title: "PII-Prüfung", description: "Alles entschieden, die Anfrage läuft weiter." })
-          }
-        } catch (error) {
-          ctx.toast.show({ variant: "error", title: "PII-Prüfung", description: String(error.message || error) })
-        }
+      const state = {
+        data: null, rules: [], votes: null, filter: { ...PII_EMPTY_FILTER },
+        expandedGroups: new Set(), collapsedGroups: new Set(), expandedFindings: new Set(), limits: new Map(),
+        showRules: false, showRevoked: false, voteSearch: "", busy: false,
       }
-      const act = async (decisions) => {
-        if (busy()) return
-        setBusy(true)
+      let owner = null
+      let dispose = null
+      const root = el("div", "display:flex;flex-direction:column;gap:10px;min-height:120px")
+      const summary = el("div", MUTED)
+      const filterBar = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center")
+      const search = el("input", "flex:1 1 220px;min-width:0;padding:5px 8px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit")
+      search.type = "search"
+      search.placeholder = "Suchen in Wert, Kontext, Quelle oder Grund"
+      search.setAttribute("aria-label", "Funde durchsuchen")
+      let searchTimer = null
+      search.addEventListener("input", () => {
+        clearTimeout(searchTimer)
+        searchTimer = setTimeout(() => { state.filter.search = search.value; render() }, 150)
+      })
+      const dynamicFilters = el("div", "display:contents")
+      filterBar.append(search, dynamicFilters)
+      const list = el("div", "display:flex;flex-direction:column")
+      const rulesBox = el("div", "display:flex;flex-direction:column;gap:6px")
+      const footer = el("div", "display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end")
+      root.append(summary, filterBar, list, rulesBox)
+
+      // Buttons are app components: create them inside the current render root.
+      const button = (parent, label, variant, onClick, extra) =>
+        web.insert(parent, solid.createComponent(ctx.ui.Button, { variant, size: "small", onClick, children: label, ...(extra || {}) }))
+
+      async function run(work) {
+        if (state.busy) return
+        state.busy = true
         try {
-          await client.decide(sessionID, decisions)
+          await work()
         } catch (error) {
-          ctx.toast.show({ variant: "error", title: "PII-Prüfung", description: String(error.message || error) })
+          fail(error)
         } finally {
-          setBusy(false)
+          state.busy = false
         }
         await load()
       }
-      dialog = ctx.dialogs.open((handle) => {
-        solid.onCleanup(() => {
-          dialog = null
-        })
-        return solid.createComponent(ctx.ui.Dialog, {
-          title: "PII-Prüfung",
-          get description() {
-            const value = data()
-            if (!value) return "Lädt …"
-            const open = piiOpenFindings(value).length
-            const who = client.user ? "Fehlalarme werden als deine Stimme gespeichert." : "Entscheidungen gelten für diese Sitzung."
-            return (open ? open + " offen · " : "") + who
-          },
-          size: "large",
-          get children() {
-            const value = data()
-            const list = element("div", "display:flex;flex-direction:column")
-            if (!value) return list
-            const findings = piiSortedFindings(value)
-            if (!findings.length) list.append(element("div", "opacity:.7;padding:12px 0", "Keine PII-Funde in dieser Sitzung."))
-            for (const finding of findings) list.append(findingRow(finding, act))
-            return list
-          },
-          get footer() {
-            const value = data()
-            const nodes = []
-            if (value && piiOpenFindings(value).length) {
-              nodes.push(button("Alle offenen korrekt", "neutral", () =>
-                act(piiOpenFindings(value).map((finding) => ({ id: finding.id, decision: "confirmed" })))))
+
+      async function decide(decisions, confirmText) {
+        if (!decisions.length) return toast("Keine offenen Funde in der Anzeige.")
+        if (confirmText && !(await ctx.dialogs.confirm({ title: confirmText, confirm: "Markieren",
+          description: client.user ? "Wird freigegeben und als deine Bewertung gespeichert." : "Wird in dieser Sitzung freigegeben." }))) return
+        await run(() => client.decide(sessionID, decisions))
+      }
+
+      async function load() {
+        try {
+          const [data, ruleData] = await Promise.all([client.review(sessionID), client.rules(sessionID, state.showRevoked).catch(() => null)])
+          state.data = data
+          state.rules = (ruleData && ruleData.rules) || []
+          if (state.showRules && client.user) state.votes = await client.votes(state.voteSearch, 0)
+          if (automatic && !piiOpenFindings(data).length && dialog) {
+            dialog.close()
+            return toast("Alles entschieden, die Anfrage läuft weiter.", "success")
+          }
+        } catch (error) {
+          fail(error)
+        }
+        render()
+      }
+
+      // ---- rendering ------------------------------------------------------------
+
+      function chip(parent, label, pressed, onClick) {
+        const node = el("button", "padding:3px 9px;border-radius:999px;border:" + LINE + ";font:inherit;font-size:12px;cursor:pointer;color:inherit;background:"
+          + (pressed ? "color-mix(in srgb, currentColor 16%, transparent)" : "transparent"), label)
+        node.type = "button"
+        node.setAttribute("aria-pressed", String(pressed))
+        node.addEventListener("click", onClick)
+        parent.append(node)
+      }
+
+      function select(parent, title, field, items) {
+        if (items.length < 2) return
+        const node = el("select", "padding:4px 6px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit;font-size:12px")
+        node.setAttribute("aria-label", title + " filtern")
+        node.append(new Option(title + ": alle", ""))
+        for (const item of items) node.append(new Option(`${title}: ${item.title}`, item.id))
+        node.value = state.filter[field] || ""
+        node.addEventListener("change", () => { state.filter[field] = node.value; render() })
+        parent.append(node)
+      }
+
+      function renderFilters(findings) {
+        dynamicFilters.replaceChildren()
+        const values = piiFilterValues(findings)
+        if (values.kinds.length > 1) {
+          chip(dynamicFilters, `Alle ${findings.length}`, !state.filter.kind, () => { state.filter.kind = ""; render() })
+          for (const kind of values.kinds) {
+            chip(dynamicFilters, `${kind.title} ${kind.count}`, state.filter.kind === kind.id,
+              () => { state.filter.kind = state.filter.kind === kind.id ? "" : kind.id; render() })
+          }
+        }
+        select(dynamicFilters, "Status", "status", values.statuses)
+        select(dynamicFilters, "Herkunft", "origin", values.origins)
+        select(dynamicFilters, "Quelle", "source", values.sources)
+        select(dynamicFilters, "Geltung", "validity", values.validities)
+        if (piiFilterActive(state.filter)) {
+          chip(dynamicFilters, "Filter aufheben", false, () => { state.filter = { ...PII_EMPTY_FILTER }; search.value = ""; render() })
+        }
+      }
+
+      function details(finding, box) {
+        const pending = finding.status === "pending"
+        const variants = finding.variants || []
+        if (finding.reason) box.append(el("div", MUTED, "Grund: " + piiReasonText(finding.reason, state.rules)))
+        if (variants.length > 1) {
+          box.append(el("div", "font-size:12px;font-weight:600;margin-top:4px", `Varianten (${variants.length})`))
+          for (const variant of variants) {
+            const row = el("div", "display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px")
+            row.append(el("span", "", variant.surface), el("span", MUTED, piiStatus(variant.status)))
+            if (variant.status === "pending") {
+              button(row, "Korrekt", "ghost", () => decide([{ id: variant.id, decision: "confirmed", scope: "variant" }]))
+              button(row, "Fehlalarm", "ghost", () => decide([{ id: variant.id, decision: "false_positive", scope: "variant" }]))
             }
-            nodes.push(button("Schließen", "contrast", () => handle.close()))
-            return nodes
-          },
+            box.append(row)
+          }
+        }
+        const occurrences = finding.occurrences || []
+        if (occurrences.length) {
+          const total = finding.occurrence_count || occurrences.length
+          box.append(el("div", "font-size:12px;font-weight:600;margin-top:4px",
+            `Vorkommen (${total}${total > occurrences.length ? `, neueste ${occurrences.length}` : ""})`))
+          for (const occurrence of occurrences) {
+            box.append(el("div", MUTED + ";word-break:break-word",
+              `${piiOccurrenceText(occurrence)}: ${piiContext({ ...occurrence, surface: finding.surface }, 50)}`))
+          }
+        }
+        box.append(el("div", "font-size:12px;font-weight:600;margin-top:4px", "Regel anlegen (gilt nur in diesem Chat)"))
+        for (const target of piiRuleTargets(finding)) {
+          const row = el("div", "display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px")
+          row.append(el("span", "flex:1 1 200px", target.title))
+          button(row, "Fehlalarm", "ghost", () => run(async () => {
+            await client.createRule(sessionID, "false_positive", target)
+            toast("Regel angelegt: Fehlalarm · " + piiRuleScope(target), "success")
+          }))
+          button(row, "Korrekt", "ghost", () => run(async () => {
+            await client.createRule(sessionID, "confirmed", target)
+            toast("Regel angelegt: Korrekt · " + piiRuleScope(target), "success")
+          }))
+          box.append(row)
+        }
+        if (pending) {
+          const partial = el("div", "display:flex;gap:6px;align-items:center;margin-top:4px")
+          const input = el("input", "flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit;font-size:12px")
+          input.placeholder = "Teilweise Fehlalarm: Wörter ohne PII, durch Kommas getrennt"
+          partial.append(input)
+          button(partial, "Freigeben", "neutral", () => {
+            let parts
+            try {
+              parts = piiParts(input.value)
+            } catch (error) {
+              return fail(error)
+            }
+            if (parts) decide([{ id: finding.id, decision: "false_positive", parts }])
+          })
+          box.append(partial)
+        }
+      }
+
+      function findingRow(finding) {
+        const row = el("div", "display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:" + LINE)
+        const head = el("div", "display:flex;align-items:baseline;gap:8px;flex-wrap:wrap")
+        const variants = (finding.variants || []).length
+        head.append(el("strong", "font-size:13px", finding.surface + (variants > 1 ? ` (+${variants - 1})` : "")))
+        head.append(el("span", MUTED, piiKind(finding.kind)))
+        head.append(el("span", "margin-left:auto;" + MUTED, finding.reason
+          ? `${piiStatus(finding.status)} · ${piiReasonText(finding.reason, state.rules)}` : piiStatus(finding.status)))
+        row.append(head)
+        row.append(el("div", MUTED + ";word-break:break-word", piiContext(finding, 60)))
+        const first = (finding.occurrences || [])[0]
+        if (first) {
+          const more = (finding.occurrence_count || 1) - 1
+          row.append(el("div", MUTED, piiOccurrenceText(first) + (more > 0 ? ` · +${more} Vorkommen` : "")))
+        }
+        const actions = el("div", "display:flex;gap:6px;flex-wrap:wrap;align-items:center")
+        if (finding.status === "pending") {
+          button(actions, "Korrekt", "neutral", () => decide([{ id: finding.id, decision: "confirmed" }]))
+          button(actions, "Fehlalarm", "neutral", () => decide([{ id: finding.id, decision: "false_positive" }]))
+        }
+        const open = state.expandedFindings.has(finding.id)
+        button(actions, open ? "Details ▴" : "Details ▾", "ghost", () => {
+          open ? state.expandedFindings.delete(finding.id) : state.expandedFindings.add(finding.id)
+          render()
         })
+        row.append(actions)
+        if (open) {
+          const box = el("div", "display:flex;flex-direction:column;gap:3px;padding:6px 0 2px 12px;border-left:" + LINE)
+          details(finding, box)
+          row.append(box)
+        }
+        return row
+      }
+
+      function rows(parent, key, findings) {
+        const limit = state.limits.get(key) || PAGE
+        for (const finding of findings.slice(0, limit)) parent.append(findingRow(finding))
+        if (findings.length > limit) {
+          const more = el("div", "padding:6px 0")
+          button(more, `Weitere anzeigen (${findings.length - limit})`, "ghost", () => { state.limits.set(key, limit + PAGE); render() })
+          parent.append(more)
+        }
+      }
+
+      function renderList(filtered) {
+        list.replaceChildren()
+        if (!filtered.length) return list.append(el("div", "opacity:.7;padding:12px 0", state.data.findings.length ? "Keine Treffer." : "Keine PII-Funde in dieser Sitzung."))
+        const groups = piiGroups(filtered)
+        if (groups.length === 1) return rows(list, "flat", groups[0].findings)
+        // Many findings: groups start collapsed; a search opens them.
+        const collapsedByDefault = filtered.length > COLLAPSE_FROM && !state.filter.search.trim()
+        for (const group of groups) {
+          const expanded = collapsedByDefault ? state.expandedGroups.has(group.kind) : !state.collapsedGroups.has(group.kind)
+          const head = el("div", "display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:" + LINE + ";cursor:pointer")
+          head.setAttribute("role", "button")
+          head.setAttribute("aria-expanded", String(expanded))
+          head.append(el("strong", "font-size:13px", `${expanded ? "▾" : "▸"} ${group.title} ${group.findings.length}`))
+          head.append(el("span", MUTED, `${group.open} offen`))
+          head.addEventListener("click", (event) => {
+            if (event.target.closest("button")) return
+            const set = collapsedByDefault ? state.expandedGroups : state.collapsedGroups
+            set.has(group.kind) ? set.delete(group.kind) : set.add(group.kind)
+            render()
+          })
+          const groupActions = el("div", "margin-left:auto;display:flex;gap:6px")
+          if (group.open) {
+            button(groupActions, "Alle korrekt", "ghost", () => decide(piiDecisionsFor(group.findings, "confirmed")))
+            button(groupActions, "Alle Fehlalarm", "ghost", () =>
+              decide(piiDecisionsFor(group.findings, "false_positive"), `${group.open} Werte (${group.title}) als Fehlalarm markieren?`))
+          }
+          head.append(groupActions)
+          list.append(head)
+          if (expanded) {
+            const body = el("div", "display:flex;flex-direction:column;padding-left:10px")
+            rows(body, group.kind, group.findings)
+            list.append(body)
+          }
+        }
+      }
+
+      function renderRules() {
+        rulesBox.replaceChildren()
+        if (!state.showRules) return
+        rulesBox.append(el("div", "font-weight:600;margin-top:6px", "Chat-Regeln"))
+        const toggle = el("div", "")
+        button(toggle, state.showRevoked ? "Widerrufene ausblenden" : "Widerrufene zeigen", "ghost",
+          () => { state.showRevoked = !state.showRevoked; void load() })
+        rulesBox.append(toggle)
+        if (!state.rules.length) rulesBox.append(el("div", MUTED, "Keine Regeln."))
+        for (const rule of state.rules) {
+          const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
+          row.append(el("span", "font-size:13px", `${DECISION[rule.decision] || rule.decision} · ${piiRuleScope(rule)}`))
+          row.append(el("span", MUTED, [rule.matched_count !== undefined && `${rule.matched_count} Gruppen`,
+            rule.created_by && "von " + rule.created_by, rule.revoked_at && "widerrufen"].filter(Boolean).join(" · ")))
+          if (!rule.revoked_at) {
+            const box = el("span", "margin-left:auto")
+            button(box, "Widerrufen", "danger", async () => {
+              if (await ctx.dialogs.confirm({ title: "Regel widerrufen?", description: piiRuleScope(rule), confirm: "Widerrufen", danger: true })) {
+                await run(() => client.revokeRule(sessionID, rule.id))
+              }
+            })
+            row.append(box)
+          }
+          rulesBox.append(row)
+        }
+        rulesBox.append(el("div", "font-weight:600;margin-top:10px", "Eigene Bewertungen"))
+        if (!client.user) return rulesBox.append(el("div", MUTED, "Nur mit der Plugin-Option „user“: dann gelten Fehlalarme als deine Bewertung in allen deinen Chats."))
+        const votes = (state.votes && state.votes.votes) || []
+        const bar = el("div", "display:flex;gap:6px;align-items:center")
+        const input = el("input", "flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit;font-size:12px")
+        input.placeholder = "Bewertungen durchsuchen"
+        input.value = state.voteSearch
+        input.addEventListener("change", () => { state.voteSearch = input.value; void load() })
+        bar.append(input)
+        if (votes.length) {
+          button(bar, `Alle angezeigten zurücknehmen (${votes.length})`, "danger", async () => {
+            if (await ctx.dialogs.confirm({ title: `${votes.length} Bewertungen zurücknehmen?`, description: "Die Werte gelten danach wieder als PII, in allen deinen Chats.", confirm: "Zurücknehmen", danger: true })) {
+              await run(() => client.withdrawVotes(votes.map((vote) => vote.id)))
+            }
+          })
+        }
+        rulesBox.append(bar, el("div", MUTED, `${(state.votes && state.votes.total) || 0} aktive Bewertungen`))
+        for (const vote of votes) {
+          const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
+          row.append(el("span", "font-size:13px", vote.surface), el("span", MUTED, piiKind(vote.kind)
+            + (vote.applies_to_teams && vote.applies_to_teams.length ? " · gilt für " + piiTeams(vote.applies_to_teams) : "")))
+          const box = el("span", "margin-left:auto")
+          button(box, "Zurücknehmen", "ghost", () => run(() => client.withdrawVotes([vote.id])))
+          row.append(box)
+          rulesBox.append(row)
+        }
+      }
+
+      function renderFooter(shown) {
+        footer.replaceChildren()
+        const open = piiDecisionsFor(shown, "confirmed").length
+        if (open) {
+          button(footer, `Angezeigte korrekt (${open})`, "neutral", () => decide(piiDecisionsFor(shown, "confirmed")))
+          button(footer, `Angezeigte Fehlalarm (${open})`, "neutral", () =>
+            decide(piiDecisionsFor(shown, "false_positive"), `${open} Werte als Fehlalarm markieren?`))
+        }
+        button(footer, state.showRules ? "Regeln ausblenden" : "Regeln und Bewertungen", "ghost",
+          () => { state.showRules = !state.showRules; void load() })
+        button(footer, "Schließen", "contrast", () => dialog && dialog.close())
+      }
+
+      function render() {
+        if (!owner) return
+        if (dispose) dispose()
+        solid.createRoot((disposeRoot) => {
+          dispose = disposeRoot
+          if (!state.data) {
+            summary.textContent = "Lädt …"
+            return
+          }
+          const findings = state.data.findings || []
+          const filtered = piiFilter(findings, state.filter, state.rules)
+          const openCount = piiOpenFindings(state.data).length
+          summary.textContent = `${openCount} offen · ${filtered.length === findings.length ? findings.length : `${filtered.length} / ${findings.length}`} Funde · `
+            + (client.user ? "Fehlalarme gelten als deine Bewertung." : "Entscheidungen gelten für diese Sitzung.")
+          filterBar.style.display = findings.length > 1 ? "flex" : "none"
+          renderFilters(findings)
+          renderList(filtered)
+          renderRules()
+          renderFooter(filtered)
+        }, owner)
+      }
+
+      dialog = ctx.dialogs.open((handle) => {
+        owner = solid.getOwner()
+        solid.onCleanup(() => {
+          if (dispose) dispose()
+          clearTimeout(searchTimer)
+          dialog = null
+          owner = null
+        })
+        queueMicrotask(render)
+        return solid.createComponent(ctx.ui.Dialog, { title: "PII-Prüfung", size: "x-large", children: root, footer })
       })
       void load()
     }
@@ -191,26 +443,19 @@ exports.default = Plugin.define({
       id: "review",
       title: "PII-Prüfung",
       description: "PII-Funde dieser Sitzung als korrekt oder Fehlalarm einstufen",
-      keywords: "pii datenschutz fehlalarm llm-router",
+      keywords: "pii datenschutz fehlalarm regeln bewertungen llm-router",
       group: "llm-router",
       section: "session",
       slash: { name: "pii" },
       run: () => {
-        if (!client) {
-          ctx.toast.show({ variant: "error", title: "PII-Prüfung", description: "Plugin ist nicht konfiguriert." })
-          return
-        }
+        if (!client) return toast("Plugin ist nicht konfiguriert.", "error")
         const sessionID = currentSession()
-        if (!sessionID) {
-          ctx.toast.show({ title: "PII-Prüfung", description: "Keine Sitzung geöffnet." })
-          return
-        }
+        if (!sessionID) return toast("Keine Sitzung geöffnet.")
         openReview(sessionID, false)
       },
     }))
 
     // The router holds a request until its findings are decided: poll the open session.
-    const interval = 1000
     const timer = setInterval(async () => {
       const sessionID = currentSession()
       if (!client || !sessionID || options.autoReview === false) return
@@ -231,7 +476,7 @@ exports.default = Plugin.define({
       } catch {
         // Next tick retries.
       }
-    }, interval)
+    }, 1000)
     return () => clearInterval(timer)
   },
 })

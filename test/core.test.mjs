@@ -100,3 +100,103 @@ test("plugin name from every package spec form", () => {
     assert.equal(api.piiPackageName(spec), "opencode4brain", spec)
   }
 })
+
+const api = vm.runInNewContext(source + `
+({ createPiiClient, piiFilter, piiFilterValues, piiGroups, piiRuleTargets, piiReasonText, piiOccurrenceText,
+   piiRuleScope, piiDecisionsFor, piiFilterActive, PII_EMPTY_FILTER })`, { URLSearchParams })
+
+function recorder(answer) {
+  const calls = []
+  return { calls, transport: async (method, path, body) => {
+    calls.push({ method, path, body: body === undefined ? undefined : JSON.parse(JSON.stringify(body)) })
+    if (path.startsWith("/v1/privacy/client-sessions/")) return { status: 200, body: '{"session_id":"router-5-x"}' }
+    return { status: 200, body: JSON.stringify(answer(method, path, body)) }
+  } }
+}
+
+test("more than 200 decisions go out in blocks of at most 200", async () => {
+  const r = recorder(() => ({ counts: {} }))
+  const decisions = Array.from({ length: 450 }, (_, i) => ({ id: i + 1, decision: "confirmed" }))
+  await api.createPiiClient(r.transport, {}).decide("ses", decisions)
+  const posts = r.calls.filter((c) => c.method === "POST")
+  assert.deepEqual(posts.map((c) => c.body.decisions.length), [200, 200, 50])
+  assert.equal(posts[2].body.decisions[49].id, 450)
+})
+
+test("rules: create with scope fields only, revoke with user, 404 reads as empty", async () => {
+  const r = recorder(() => ({ rules: [] }))
+  const client = api.createPiiClient(r.transport, { user: "anna" })
+  await client.createRule("ses", "false_positive", { scope: "column", source_key: "file:a.xlsx", sheet: "Kunden", column: "A", title: "x" })
+  await client.createRule("ses", "confirmed", { scope: "chat", title: "y" })
+  await client.revokeRule("ses", 3)
+  const [column, chat, revoke] = r.calls.filter((c) => c.method !== "GET")
+  assert.deepEqual(column.body, { decision: "false_positive", scope: "column", source_key: "file:a.xlsx", sheet: "Kunden", column: "A", user: "anna" })
+  assert.deepEqual(chat.body, { decision: "confirmed", scope: "chat", user: "anna" })
+  assert.equal(revoke.method, "DELETE")
+  assert.equal(revoke.path, "/v1/privacy/sessions/router-5-x/review/rules/3?user=anna")
+  const missing = api.createPiiClient(async (m, p) => p.includes("client-sessions") ? { status: 200, body: '{"session_id":"s"}' } : { status: 404, body: "{}" }, {})
+  assert.deepEqual(plain(await missing.rules("ses")), { rules: [], counts: {} })
+})
+
+test("votes need a user; withdrawals go in blocks", async () => {
+  const none = recorder(() => ({}))
+  assert.equal((await api.createPiiClient(none.transport, {}).votes("")).total, 0)
+  assert.equal(none.calls.length, 0, "no request without a user")
+  const r = recorder((method, path, body) => method === "POST" ? { withdrawn: body.ids.length } : { votes: [], total: 0 })
+  const client = api.createPiiClient(r.transport, { user: "anna" })
+  await client.votes("Müller", 0)
+  assert.match(r.calls[0].path, /^\/v1\/privacy\/votes\?user=anna&offset=0&limit=200&q=M%C3%BCller$/)
+  assert.equal(await client.withdrawVotes(Array.from({ length: 250 }, (_, i) => i + 1)), 250)
+  assert.deepEqual(r.calls.filter((c) => c.method === "POST").map((c) => c.body.ids.length), [200, 50])
+})
+
+const FINDINGS = [
+  { id: 1, kind: "name", status: "pending", surface: "Quellbrunn Ostervald", context_before: "Vertrag mit ", context_after: " aus Pfeltenau",
+    occurrences: [{ origin_kind: "tool_result", source_key: "file:kunden.xlsx", source_label: "kunden.xlsx", location: { sheet: "Kunden", column: "A", row: 2 } }] },
+  { id: 2, kind: "adresse", status: "pending", surface: "Mühlgasse 9",
+    occurrences: [{ origin_kind: "query", source_key: "input" }] },
+  { id: 3, kind: "name", status: "false_positive", surface: "Mein Name", reason: { kind: "session_decision" },
+    variants: [{ id: 30, surface: "Mein Namen" }] },
+  { id: 4, kind: "name", status: "pending", surface: "Wert 4" },
+]
+
+test("filter by kind, status, origin, source, validity and search in context, variants and occurrences", () => {
+  const ids = (filter) => plain(api.piiFilter(FINDINGS, { ...api.PII_EMPTY_FILTER, ...filter }, []).map((f) => f.id))
+  assert.deepEqual(ids({}), [1, 2, 3, 4])
+  assert.deepEqual(ids({ kind: "adresse" }), [2])
+  assert.deepEqual(ids({ status: "false_positive" }), [3])
+  assert.deepEqual(ids({ origin: "tool_result" }), [1])
+  assert.deepEqual(ids({ source: "input" }), [2])
+  assert.deepEqual(ids({ validity: "session_decision" }), [3])
+  assert.deepEqual(ids({ search: "pfeltenau" }), [1], "context is searched")
+  assert.deepEqual(ids({ search: "KUNDEN.XLSX" }), [1], "occurrence source is searched")
+  assert.deepEqual(ids({ search: "namen" }), [3], "variants are searched")
+  assert.deepEqual(ids({ search: "nur dieser chat" }), [3], "reason is searched")
+  assert.deepEqual(ids({ kind: "telefon" }), [1, 2, 3, 4], "a value that no longer occurs does not filter")
+  assert.equal(api.piiFilterActive(api.PII_EMPTY_FILTER), false)
+  assert.equal(api.piiFilterActive({ ...api.PII_EMPTY_FILTER, search: " x " }), true)
+  const values = api.piiFilterValues(FINDINGS)
+  assert.deepEqual(plain(values.kinds), [{ id: "name", title: "Name", count: 3 }, { id: "adresse", title: "Adresse", count: 1 }])
+})
+
+test("groups by kind with open counts, decisions only for open findings", () => {
+  const groups = plain(api.piiGroups(FINDINGS))
+  assert.deepEqual(groups.map((g) => [g.title, g.findings.length, g.open]), [["Name", 3, 2], ["Adresse", 1, 1]])
+  assert.deepEqual(groups[0].findings.map((f) => f.id), [1, 4, 3], "open first")
+  assert.deepEqual(plain(api.piiDecisionsFor(FINDINGS, "false_positive")).map((d) => d.id), [1, 2, 4])
+})
+
+test("rule targets, rule scopes, reasons and occurrence texts", () => {
+  const targets = plain(api.piiRuleTargets(FINDINGS[0]))
+  assert.deepEqual(targets.map((t) => t.scope), ["column", "source", "chat"])
+  assert.equal(targets[0].title, "Diese Spalte: kunden.xlsx · Blatt Kunden · Spalte A")
+  assert.deepEqual(plain(api.piiRuleTargets(FINDINGS[3])).map((t) => t.scope), ["chat"])
+  assert.equal(api.piiOccurrenceText(FINDINGS[0].occurrences[0]), "Werkzeugergebnis · kunden.xlsx · Blatt Kunden · Spalte A · Zeile 2")
+  assert.equal(api.piiOccurrenceText({ origin_kind: "query", source_key: "input" }), "Eingabe")
+  const rule = { id: 7, scope: "column", source_key: "file:k", source_label: "k.xlsx", sheet: "S", column: "B" }
+  assert.equal(api.piiRuleScope(rule), "k.xlsx · Blatt S · Spalte B")
+  assert.equal(api.piiReasonText({ kind: "chat_rule", rule_id: 7 }, [rule]), "Chat-Regel: k.xlsx · Blatt S · Spalte B")
+  assert.equal(api.piiReasonText({ kind: "own_vote", teams: [{ id: "t", name: "Vertrieb" }] }), "Eigene Bewertung · gilt für Team Vertrieb")
+  assert.equal(api.piiReasonText({ kind: "partial", parts: ["Herrn"] }), "Teil kein Name: Herrn")
+  assert.equal(api.piiReasonText(null), "")
+})

@@ -1,6 +1,7 @@
 // Shared core of the opencode PII review plugin (terminal and desktop).
 // Plain script without imports or exports: build.mjs inlines it into both
 // entry points, so the desktop bundle stays a single CommonJS file.
+// Texts and filter logic follow FM Showcase Web (web/src/datenschutzFunde.ts).
 
 const PII_STATUS = {
   pending: "offen",
@@ -10,9 +11,25 @@ const PII_STATUS = {
 }
 
 const PII_KIND = {
-  name: "Name", adresse: "Adresse", telefon: "Telefon", email: "E-Mail", iban: "IBAN",
-  datum: "Datum", firma: "Firma", ort: "Ort", ausweis: "Ausweis", konto: "Konto",
+  name: "Name", adresse: "Adresse", email: "E-Mail", telefon: "Telefon",
+  iban: "IBAN", kreditkarte: "Kreditkarte", geburtsdatum: "Datum",
+  ausweisnummer: "Ausweisnummer", steuernummer: "Steuernummer",
+  gesundheit: "Gesundheit", sonstiges: "Sonstiges",
 }
+
+const PII_ORIGIN = {
+  query: "Eingabe", model_input: "Modell-Eingang", attachment: "Anhang", tool_result: "Werkzeugergebnis", unknown: "Unbekannt",
+}
+
+const PII_VALIDITY = {
+  own_vote: "Eigene Bewertung", team: "Team", chat_rule: "Chat-Regel", session_decision: "Nur dieser Chat",
+  partial: "Teilweise", ohne: "Ohne Grund",
+}
+
+// Decisions and vote withdrawals go to the router in blocks of at most this size.
+const PII_BLOCK = 200
+
+const PII_EMPTY_FILTER = { search: "", kind: "", status: "", origin: "", source: "", validity: "" }
 
 // transport(method, path, body) -> Promise<{status, body}> with body as text.
 function createPiiClient(transport, options) {
@@ -45,6 +62,8 @@ function createPiiClient(transport, options) {
     return sessions.get(sessionID)
   }
 
+  const sessionPath = async (sessionID) => "/v1/privacy/sessions/" + encodeURIComponent(await routerSession(sessionID))
+
   async function pending(sessionID) {
     const sid = await routerSession(sessionID)
     const data = await call("POST", "/v1/privacy/review/pending", { session_ids: [sid] })
@@ -53,23 +72,75 @@ function createPiiClient(transport, options) {
 
   // 404 means the session has no PII activity yet: report it as empty.
   async function review(sessionID) {
-    const sid = await routerSession(sessionID)
     try {
-      return await call("GET", "/v1/privacy/sessions/" + encodeURIComponent(sid) + "/review")
+      return await call("GET", (await sessionPath(sessionID)) + "/review")
     } catch (error) {
       if (error.status === 404) return { findings: [], counts: {} }
       throw error
     }
   }
 
+  // Any number of decisions, sent in blocks of at most 200. Returns the last review object.
   async function decide(sessionID, decisions) {
-    const sid = await routerSession(sessionID)
-    const body = { decisions }
-    if (user) body.user = user
-    return call("POST", "/v1/privacy/sessions/" + encodeURIComponent(sid) + "/review", body)
+    const path = (await sessionPath(sessionID)) + "/review"
+    let result = null
+    for (const block of piiBlocks(decisions)) {
+      const body = { decisions: block }
+      if (user) body.user = user
+      result = await call("POST", path, body)
+    }
+    return result
   }
 
-  return { pending, review, decide, user }
+  async function rules(sessionID, revoked) {
+    try {
+      return await call("GET", (await sessionPath(sessionID)) + "/review/rules" + (revoked ? "?revoked=1" : ""))
+    } catch (error) {
+      if (error.status === 404) return { rules: [], counts: {} }
+      throw error
+    }
+  }
+
+  // target: {scope: "chat"} | {scope: "source", source_key} | {scope: "column", source_key, sheet, column}
+  async function createRule(sessionID, decision, target) {
+    const body = { decision, scope: target.scope }
+    if (target.scope !== "chat") body.source_key = target.source_key
+    if (target.scope === "column") {
+      body.sheet = target.sheet
+      body.column = target.column
+    }
+    if (user) body.user = user
+    return call("POST", (await sessionPath(sessionID)) + "/review/rules", body)
+  }
+
+  async function revokeRule(sessionID, ruleID) {
+    const query = user ? "?user=" + encodeURIComponent(user) : ""
+    return call("DELETE", (await sessionPath(sessionID)) + "/review/rules/" + Number(ruleID) + query)
+  }
+
+  // Own votes exist only with a configured user.
+  async function votes(search, offset) {
+    if (!user) return { votes: [], total: 0, offset: 0, limit: 0 }
+    const query = new URLSearchParams({ user, offset: String(offset || 0), limit: "200", q: search || "" })
+    return call("GET", "/v1/privacy/votes?" + query.toString())
+  }
+
+  async function withdrawVotes(ids) {
+    let withdrawn = 0
+    for (const block of piiBlocks(ids)) {
+      const data = await call("POST", "/v1/privacy/votes/withdraw", { user, ids: block })
+      withdrawn += (data && data.withdrawn) || 0
+    }
+    return withdrawn
+  }
+
+  return { pending, review, decide, rules, createRule, revokeRule, votes, withdrawVotes, user }
+}
+
+function piiBlocks(values) {
+  const blocks = []
+  for (let index = 0; index < values.length; index += PII_BLOCK) blocks.push(values.slice(index, index + PII_BLOCK))
+  return blocks
 }
 
 function piiKind(kind) {
@@ -78,6 +149,152 @@ function piiKind(kind) {
 
 function piiStatus(status) {
   return PII_STATUS[status] || status
+}
+
+function piiOriginName(origin) {
+  return PII_ORIGIN[origin] || origin || ""
+}
+
+// The service reports `attachment` and `input` as data; anything else is the source's name.
+function piiSourceName(occurrence) {
+  const name = (occurrence && (occurrence.source_label || occurrence.source_key)) || ""
+  return name === "attachment" ? "Anhang" : name === "input" ? "Eingabe" : !name || name === "unknown" ? "Unbekannt" : name
+}
+
+function piiLocationText(location) {
+  if (!location) return ""
+  return [location.page !== undefined && location.page !== null && "Seite " + location.page,
+    location.slide !== undefined && location.slide !== null && "Folie " + location.slide,
+    location.sheet && "Blatt " + location.sheet, location.column && "Spalte " + location.column,
+    location.row !== undefined && location.row !== null && "Zeile " + location.row]
+    .filter(Boolean).join(" · ")
+}
+
+// Origin · source · location, without the same word twice (Eingabe · Eingabe).
+function piiOccurrenceText(occurrence) {
+  return [...new Set([piiOriginName(occurrence.origin_kind), piiSourceName(occurrence), piiLocationText(occurrence.location)])]
+    .filter(Boolean).join(" · ")
+}
+
+function piiRuleScope(rule) {
+  if (rule.scope === "chat") return "Ganzer Chat"
+  const source = piiSourceName({ source_key: rule.source_key || "", source_label: rule.source_label })
+  return rule.scope === "column" ? `${source} · Blatt ${rule.sheet} · Spalte ${rule.column}` : "Quelle " + source
+}
+
+function piiTeams(teams) {
+  return `${teams.length === 1 ? "Team" : "Teams"} ${teams.map((team) => team.name).join(", ")}`
+}
+
+// Why a value is released or confirmed. A known rule is named with its scope.
+function piiReasonText(reason, rules) {
+  if (!reason) return ""
+  const teams = reason.teams && reason.teams.length ? piiTeams(reason.teams) : ""
+  if (reason.kind === "own_vote") return teams ? "Eigene Bewertung · gilt für " + teams : "Eigene Bewertung"
+  if (reason.kind === "team") return teams || "Team"
+  if (reason.kind === "chat_rule") {
+    const rule = (rules || []).find((item) => item.id === reason.rule_id)
+    return rule ? "Chat-Regel: " + piiRuleScope(rule) : "Chat-Regel"
+  }
+  if (reason.kind === "partial") return reason.parts && reason.parts.length ? "Teil kein Name: " + reason.parts.join(" ") : "Teil kein Name"
+  if (reason.kind === "session_decision") return "Nur dieser Chat"
+  return reason.kind
+}
+
+function piiValidity(finding) {
+  return (finding.reason && finding.reason.kind) || "ohne"
+}
+
+// Rule scopes that follow from a finding's occurrences: columns, then sources, then the whole chat.
+function piiRuleTargets(finding) {
+  const columns = new Map()
+  const sources = new Map()
+  for (const occurrence of finding.occurrences || []) {
+    if (!occurrence.source_key || occurrence.source_key === "unknown") continue
+    const source = piiSourceName(occurrence)
+    if (!sources.has(occurrence.source_key)) {
+      sources.set(occurrence.source_key, { scope: "source", source_key: occurrence.source_key, title: "Diese Quelle: " + source })
+    }
+    const sheet = occurrence.location && occurrence.location.sheet
+    const column = occurrence.location && occurrence.location.column
+    if (sheet && column) {
+      const key = JSON.stringify([occurrence.source_key, sheet, column])
+      if (!columns.has(key)) {
+        columns.set(key, { scope: "column", source_key: occurrence.source_key, sheet, column,
+          title: `Diese Spalte: ${source} · Blatt ${sheet} · Spalte ${column}` })
+      }
+    }
+  }
+  return [...columns.values(), ...sources.values(), { scope: "chat", title: "Überall in diesem Chat" }]
+}
+
+// What the findings actually contain: only that is offered as a filter.
+function piiFilterValues(findings) {
+  const kinds = new Map()
+  const statuses = new Set()
+  const origins = new Set()
+  const sources = new Map()
+  const validities = new Set()
+  for (const finding of findings) {
+    kinds.set(finding.kind, (kinds.get(finding.kind) || 0) + 1)
+    statuses.add(finding.status)
+    validities.add(piiValidity(finding))
+    for (const occurrence of finding.occurrences || []) {
+      origins.add(occurrence.origin_kind)
+      sources.set(occurrence.source_key, piiSourceName(occurrence))
+    }
+  }
+  return {
+    kinds: [...kinds].map(([id, count]) => ({ id, title: piiKind(id), count })),
+    statuses: [...statuses].map((id) => ({ id, title: piiStatus(id) })),
+    origins: [...origins].map((id) => ({ id, title: piiOriginName(id) })),
+    sources: [...sources].map(([id, title]) => ({ id, title })),
+    validities: [...validities].map((id) => ({ id, title: PII_VALIDITY[id] || id })),
+  }
+}
+
+function piiSearchText(finding, rules) {
+  return [finding.surface, finding.context_before, finding.context_after,
+    ...(finding.variants || []).map((variant) => variant.surface),
+    ...(finding.occurrences || []).flatMap((occurrence) =>
+      [piiOccurrenceText(occurrence), occurrence.context_before, occurrence.context_after]),
+    piiReasonText(finding.reason, rules)]
+    .filter(Boolean).join("\n").toLocaleLowerCase("de")
+}
+
+// A chosen value that no longer occurs does not filter any more.
+function piiFilter(findings, filter, rules) {
+  const values = piiFilterValues(findings)
+  const has = (list, id) => list.some((item) => item.id === id)
+  const kind = filter.kind && has(values.kinds, filter.kind) ? filter.kind : ""
+  const status = filter.status && has(values.statuses, filter.status) ? filter.status : ""
+  const origin = filter.origin && has(values.origins, filter.origin) ? filter.origin : ""
+  const source = filter.source && has(values.sources, filter.source) ? filter.source : ""
+  const validity = filter.validity && has(values.validities, filter.validity) ? filter.validity : ""
+  const search = String(filter.search || "").trim().toLocaleLowerCase("de")
+  return findings.filter((finding) => (!kind || finding.kind === kind)
+    && (!status || finding.status === status)
+    && (!origin || (finding.occurrences || []).some((occurrence) => occurrence.origin_kind === origin))
+    && (!source || (finding.occurrences || []).some((occurrence) => occurrence.source_key === source))
+    && (!validity || piiValidity(finding) === validity)
+    && (!search || piiSearchText(finding, rules).includes(search)))
+}
+
+function piiFilterActive(filter) {
+  return Object.keys(PII_EMPTY_FILTER).some((key) => String(filter[key] || "").trim())
+}
+
+// Groups by kind in first-seen order; each group lists open findings first.
+function piiGroups(findings) {
+  const groups = new Map()
+  for (const finding of findings) {
+    if (!groups.has(finding.kind)) groups.set(finding.kind, [])
+    groups.get(finding.kind).push(finding)
+  }
+  return [...groups].map(([kind, items]) => {
+    const sorted = piiSortedFindings({ findings: items })
+    return { kind, title: piiKind(kind), findings: sorted, open: sorted.filter((finding) => finding.status === "pending").length }
+  })
 }
 
 function piiContext(finding, width) {
@@ -100,6 +317,11 @@ function piiParts(text) {
     throw new Error("Höchstens 8 Wörter mit je bis zu 80 Zeichen, durch Kommas getrennt.")
   }
   return parts
+}
+
+// Decisions for every open finding of a list (group scope for grouped findings).
+function piiDecisionsFor(findings, decision) {
+  return findings.filter((finding) => finding.status === "pending").map((finding) => ({ id: finding.id, decision }))
 }
 
 // Plugin name of a package spec: a local path, name@version, a Git URL or github:owner/repo#tag.
