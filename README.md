@@ -33,7 +33,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.1.2"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.2.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -62,7 +62,7 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.2",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.2.0",
     "options": {
       "baseURL": "https://llmrouter.alexklinsky.dev/v1",
       "apiKey": "lr-…"
@@ -98,16 +98,27 @@ request, and the plugin only shows findings through `/pii`.
 
 ## Usage
 
+Built for many findings, for example after `read` on a large file, like FM Showcase Web
+and codex4brain.
+
 | | Terminal UI | Desktop app |
 |---|---|---|
-| Automatic | Dialog opens while the request is held | Dialog and system notification |
-| Manual | `/pii` | `/pii` in the composer or the command palette "PII-Prüfung" |
-| Decide | Enter on a finding → Korrekt erkannt / Fehlalarm / Teilweise Fehlalarm | Buttons per finding |
-| All correct | `ctrl+g` | "Alle offenen korrekt" |
+| Opens | automatically while the request is held, or `/pii` | automatically with a system notification, or `/pii` / command palette "PII-Prüfung" |
+| Overview | grouped by kind, with "x open of y" per group | groups per kind with counts, collapsed when there are many; at most 50 rows per group, then "Weitere anzeigen" |
+| Search and filter | `ctrl+t`: search in value, context, variants, occurrences and reason; kind, status, origin, source, validity. The quick search in the list is only for finding entries. | search field, kind chips, selection fields (only filters that have more than one value) |
+| Bulk actions | `ctrl+g` all / filtered correct, `ctrl+f` all / filtered false positive (asks first) | "Angezeigte korrekt / Fehlalarm", plus "Alle korrekt / Alle Fehlalarm" per group |
+| One finding | Enter → correct, false positive, partial false positive, single variant, rule, details | buttons; "Details ▾" shows variants (each decidable), occurrences, reason, partial false positive, rules |
+| Rules and votes | `ctrl+r` | "Regeln und Bewertungen" |
 
-**Teilweise Fehlalarm** (partial false positive): enter the words that are *not* PII,
-separated by commas (for example `Mein` in the finding "Mein Name"). At most 8 words of
-up to 80 characters each.
+- **Decisions** go to the router in batches of at most 200, so any number of findings can
+  be decided at once.
+- **Partial false positive**: enter the words that are *not* PII, separated by commas
+  (for example `Mein` in the finding "Mein Name"). At most 8 words of up to 80 characters each.
+- **Chat rules** decide every finding from one place, either a column (spreadsheet, sheet
+  and column), a source (for example the `read` tool) or the whole chat, as correct or false
+  positive. They apply only in this chat, create no vote and can be revoked.
+- **Own votes** (false positives that apply in all your chats) exist only with the `user`
+  option. They can be searched and withdrawn.
 
 ## Models with their display names
 
@@ -138,7 +149,8 @@ The picker then shows the display names, and `opencode run -m llmrouter/canto-4`
 
 ```sh
 npm run bundle         # dist/ from src/ (core is inlined, no bundler)
-npm run check          # node --test
+npm run check          # node --test (core)
+PLAYWRIGHT=…/node_modules/playwright npm run check-gui   # desktop dialog with 250 findings in Chromium
 npm run pack-release   # release/opencode4brain-<version>.zip
 ```
 
