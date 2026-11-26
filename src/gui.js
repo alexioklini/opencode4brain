@@ -4,7 +4,7 @@
 // there are many, at most 50 rows per group with "show more", search over value,
 // context, variants, occurrences and reason, filters, bulk actions on the shown set
 // (false positive asks first), details with variants, occurrences and rules,
-// chat rules and own votes.
+// chat rules.
 const { Plugin, Command, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 
@@ -88,9 +88,9 @@ exports.default = Plugin.define({
     function openReview(sessionID, automatic) {
       if (dialog) return
       const state = {
-        data: null, rules: [], votes: null, filter: { ...PII_EMPTY_FILTER },
+        data: null, rules: [], filter: { ...PII_EMPTY_FILTER },
         expandedGroups: new Set(), collapsedGroups: new Set(), expandedFindings: new Set(), limits: new Map(),
-        showRules: false, showRevoked: false, voteSearch: "", busy: false,
+        showRules: false, showRevoked: false, busy: false,
       }
       let owner = null
       let dispose = null
@@ -142,7 +142,6 @@ exports.default = Plugin.define({
           const [data, ruleData] = await Promise.all([client.review(sessionID), client.rules(sessionID, state.showRevoked).catch(() => null)])
           state.data = data
           state.rules = (ruleData && ruleData.rules) || []
-          if (state.showRules && client.user) state.votes = await client.votes(state.voteSearch, 0)
           if (automatic && !piiOpenFindings(data).length && dialog) {
             dialog.close()
             return toast("Alles entschieden, die Anfrage läuft weiter.", "success")
@@ -357,32 +356,6 @@ exports.default = Plugin.define({
           }
           rulesBox.append(row)
         }
-        rulesBox.append(el("div", "font-weight:600;margin-top:10px", "Eigene Bewertungen"))
-        if (!client.user) return rulesBox.append(el("div", MUTED, "Nur mit der Plugin-Option „user“: dann gelten Fehlalarme als deine Bewertung in allen deinen Chats."))
-        const votes = (state.votes && state.votes.votes) || []
-        const bar = el("div", "display:flex;gap:6px;align-items:center")
-        const input = el("input", "flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit;font-size:12px")
-        input.placeholder = "Bewertungen durchsuchen"
-        input.value = state.voteSearch
-        input.addEventListener("change", () => { state.voteSearch = input.value; void load() })
-        bar.append(input)
-        if (votes.length) {
-          button(bar, `Alle angezeigten zurücknehmen (${votes.length})`, "danger", async () => {
-            if (await ctx.dialogs.confirm({ title: `${votes.length} Bewertungen zurücknehmen?`, description: "Die Werte gelten danach wieder als PII, in allen deinen Chats.", confirm: "Zurücknehmen", danger: true })) {
-              await run(() => client.withdrawVotes(votes.map((vote) => vote.id)))
-            }
-          })
-        }
-        rulesBox.append(bar, el("div", MUTED, `${(state.votes && state.votes.total) || 0} aktive Bewertungen`))
-        for (const vote of votes) {
-          const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
-          row.append(el("span", "font-size:13px", vote.surface), el("span", MUTED, piiKind(vote.kind)
-            + (vote.applies_to_teams && vote.applies_to_teams.length ? " · gilt für " + piiTeams(vote.applies_to_teams) : "")))
-          const box = el("span", "margin-left:auto")
-          button(box, "Zurücknehmen", "ghost", () => run(() => client.withdrawVotes([vote.id])))
-          row.append(box)
-          rulesBox.append(row)
-        }
       }
 
       function renderFooter(shown) {
@@ -393,7 +366,7 @@ exports.default = Plugin.define({
           button(footer, `Angezeigte Fehlalarm (${open})`, "neutral", () =>
             decide(piiDecisionsFor(shown, "false_positive"), `${open} Werte als Fehlalarm markieren?`))
         }
-        button(footer, state.showRules ? "Regeln ausblenden" : "Regeln und Bewertungen", "ghost",
+        button(footer, state.showRules ? "Regeln ausblenden" : "Chat-Regeln", "ghost",
           () => { state.showRules = !state.showRules; void load() })
         button(footer, "Schließen", "contrast", () => dialog && dialog.close())
       }
@@ -443,7 +416,7 @@ exports.default = Plugin.define({
       id: "review",
       title: "PII-Prüfung",
       description: "PII-Funde dieser Sitzung als korrekt oder Fehlalarm einstufen",
-      keywords: "pii datenschutz fehlalarm regeln bewertungen llm-router",
+      keywords: "pii datenschutz fehlalarm regeln llm-router",
       group: "llm-router",
       section: "session",
       slash: { name: "pii" },

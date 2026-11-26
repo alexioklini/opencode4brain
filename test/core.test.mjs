@@ -138,18 +138,6 @@ test("rules: create with scope fields only, revoke with user, 404 reads as empty
   assert.deepEqual(plain(await missing.rules("ses")), { rules: [], counts: {} })
 })
 
-test("votes need a user; withdrawals go in blocks", async () => {
-  const none = recorder(() => ({}))
-  assert.equal((await api.createPiiClient(none.transport, {}).votes("")).total, 0)
-  assert.equal(none.calls.length, 0, "no request without a user")
-  const r = recorder((method, path, body) => method === "POST" ? { withdrawn: body.ids.length } : { votes: [], total: 0 })
-  const client = api.createPiiClient(r.transport, { user: "anna" })
-  await client.votes("Müller", 0)
-  assert.match(r.calls[0].path, /^\/v1\/privacy\/votes\?user=anna&offset=0&limit=200&q=M%C3%BCller$/)
-  assert.equal(await client.withdrawVotes(Array.from({ length: 250 }, (_, i) => i + 1)), 250)
-  assert.deepEqual(r.calls.filter((c) => c.method === "POST").map((c) => c.body.ids.length), [200, 50])
-})
-
 const FINDINGS = [
   { id: 1, kind: "name", status: "pending", surface: "Quellbrunn Ostervald", context_before: "Vertrag mit ", context_after: " aus Pfeltenau",
     occurrences: [{ origin_kind: "tool_result", source_key: "file:kunden.xlsx", source_label: "kunden.xlsx", location: { sheet: "Kunden", column: "A", row: 2 } }] },

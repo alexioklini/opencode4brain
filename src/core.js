@@ -26,7 +26,7 @@ const PII_VALIDITY = {
   partial: "Teilweise", ohne: "Ohne Grund",
 }
 
-// Decisions and vote withdrawals go to the router in blocks of at most this size.
+// Decisions go to the router in blocks of at most this size.
 const PII_BLOCK = 200
 
 const PII_EMPTY_FILTER = { search: "", kind: "", status: "", origin: "", source: "", validity: "" }
@@ -118,23 +118,7 @@ function createPiiClient(transport, options) {
     return call("DELETE", (await sessionPath(sessionID)) + "/review/rules/" + Number(ruleID) + query)
   }
 
-  // Own votes exist only with a configured user.
-  async function votes(search, offset) {
-    if (!user) return { votes: [], total: 0, offset: 0, limit: 0 }
-    const query = new URLSearchParams({ user, offset: String(offset || 0), limit: "200", q: search || "" })
-    return call("GET", "/v1/privacy/votes?" + query.toString())
-  }
-
-  async function withdrawVotes(ids) {
-    let withdrawn = 0
-    for (const block of piiBlocks(ids)) {
-      const data = await call("POST", "/v1/privacy/votes/withdraw", { user, ids: block })
-      withdrawn += (data && data.withdrawn) || 0
-    }
-    return withdrawn
-  }
-
-  return { pending, review, decide, rules, createRule, revokeRule, votes, withdrawVotes, user }
+  return { pending, review, decide, rules, createRule, revokeRule, user }
 }
 
 function piiBlocks(values) {

@@ -1,6 +1,6 @@
 // Terminal UI half: /pii command and automatic review while the router holds a request.
 // Many findings: grouped by kind, search over value, context, variants, occurrences and
-// reason (filter, ctrl+t), bulk actions on the filter set, rules, own votes.
+// reason (filter, ctrl+t), bulk actions on the filter set, chat rules.
 import fs from "node:fs"
 import os from "node:os"
 
@@ -185,49 +185,34 @@ const plugin = {
       if (chosen !== undefined) filter[field] = chosen
     }
 
-    // ---- rules and own votes ----------------------------------------------------
+    // ---- chat rules -------------------------------------------------------------
 
-    async function rulesAndVotes(sessionID) {
+    async function rulesPanel(sessionID) {
       let showRevoked = false
       for (;;) {
-        const [ruleData, voteData] = await Promise.all([client.rules(sessionID, showRevoked), client.votes("", 0)])
+        const ruleData = await client.rules(sessionID, showRevoked)
         const rules = (ruleData && ruleData.rules) || []
-        const votes = (voteData && voteData.votes) || []
         let next = null
         const chosen = await ctx.ui.dialog.select({
-          title: "Regeln und Bewertungen",
-          placeholder: "Suchen",
-          options: [
-            ...rules.map((rule) => ({
-              title: `${DECISION[rule.decision] || rule.decision} · ${piiRuleScope(rule)}`,
-              value: { rule },
-              category: "Chat-Regeln",
-              description: [rule.matched_count !== undefined && `${rule.matched_count} Gruppen`,
-                rule.created_by && "von " + rule.created_by].filter(Boolean).join(" · ") || undefined,
-              footer: rule.revoked_at ? "widerrufen" : "aktiv",
-              disabled: Boolean(rule.revoked_at),
-            })),
-            ...(rules.length ? [] : [{ title: "Keine Chat-Regeln", value: null, category: "Chat-Regeln", disabled: true }]),
-            ...(client.user
-              ? votes.map((vote) => ({ title: vote.surface, value: { vote }, category: `Eigene Bewertungen (${voteData.total})`,
-                  description: piiKind(vote.kind) + (vote.applies_to_teams && vote.applies_to_teams.length ? " · gilt für " + piiTeams(vote.applies_to_teams) : ""),
-                  footer: "Fehlalarm" }))
-              : [{ title: "Eigene Bewertungen gibt es nur mit der Option „user“", value: null, category: "Eigene Bewertungen", disabled: true }]),
-          ],
+          title: "Chat-Regeln",
+          options: rules.length
+            ? rules.map((rule) => ({
+                title: `${DECISION[rule.decision] || rule.decision} · ${piiRuleScope(rule)}`,
+                value: rule,
+                description: [rule.matched_count !== undefined && `${rule.matched_count} Gruppen`,
+                  rule.created_by && "von " + rule.created_by].filter(Boolean).join(" · ") || undefined,
+                footer: rule.revoked_at ? "widerrufen" : "aktiv – Enter zum Widerrufen",
+                disabled: Boolean(rule.revoked_at),
+              }))
+            : [{ title: "Keine Chat-Regeln", value: null, disabled: true }],
           actions: [{ bind: "ctrl+t", title: showRevoked ? "Widerrufene ausblenden" : "Widerrufene zeigen", selection: "none",
             onTrigger: () => { next = "toggle"; ctx.ui.dialog.clear() } }],
         })
         if (next === "toggle") { showRevoked = !showRevoked; continue }
         if (!chosen) return
-        if (chosen.rule) {
-          const ok = await ctx.ui.dialog.confirm({ title: "Regel widerrufen",
-            message: `${DECISION[chosen.rule.decision]} · ${piiRuleScope(chosen.rule)} widerrufen?`, label: { confirm: "Widerrufen" } })
-          if (ok) await client.revokeRule(sessionID, chosen.rule.id)
-        } else if (chosen.vote) {
-          const ok = await ctx.ui.dialog.confirm({ title: "Bewertung zurücknehmen",
-            message: `„${chosen.vote.surface}“ gilt danach wieder als PII, in allen deinen Chats.`, label: { confirm: "Zurücknehmen" } })
-          if (ok) await client.withdrawVotes([chosen.vote.id])
-        }
+        const ok = await ctx.ui.dialog.confirm({ title: "Regel widerrufen",
+          message: `${DECISION[chosen.decision]} · ${piiRuleScope(chosen)} widerrufen?`, label: { confirm: "Widerrufen" } })
+        if (ok) await client.revokeRule(sessionID, chosen.id)
       }
     }
 
@@ -277,12 +262,12 @@ const plugin = {
               { bind: "ctrl+g", title: piiFilterActive(filter) ? "Gefilterte korrekt" : "Alle korrekt", selection: "none", onTrigger: close("confirmed") },
               { bind: "ctrl+f", title: piiFilterActive(filter) ? "Gefilterte Fehlalarm" : "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
               { bind: "ctrl+t", title: piiFilterActive(filter) ? "Filter (aktiv)" : "Filter", selection: "none", onTrigger: close("filter") },
-              { bind: "ctrl+r", title: "Regeln und Bewertungen", selection: "none", onTrigger: close("rules") },
+              { bind: "ctrl+r", title: "Chat-Regeln", selection: "none", onTrigger: close("rules") },
             ],
           })
           try {
             if (next === "filter") { await filterMenu(filter, findings); continue }
-            if (next === "rules") { await rulesAndVotes(sessionID); continue }
+            if (next === "rules") { await rulesPanel(sessionID); continue }
             if (next === "confirmed" || next === "false_positive") {
               const decisions = piiDecisionsFor(filtered, next)
               if (!decisions.length) { toast("Keine offenen Funde im Filter."); continue }

@@ -33,7 +33,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.2.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.2.1"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -62,7 +62,7 @@ A complete example is [`opencode.example.json`](opencode.example.json).
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.2.0",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.2.1",
     "options": {
       "baseURL": "https://llmrouter.alexklinsky.dev/v1",
       "apiKey": "lr-…"
@@ -108,7 +108,7 @@ and codex4brain.
 | Search and filter | `ctrl+t`: search in value, context, variants, occurrences and reason; kind, status, origin, source, validity. The quick search in the list is only for finding entries. | search field, kind chips, selection fields (only filters that have more than one value) |
 | Bulk actions | `ctrl+g` all / filtered correct, `ctrl+f` all / filtered false positive (asks first) | "Angezeigte korrekt / Fehlalarm", plus "Alle korrekt / Alle Fehlalarm" per group |
 | One finding | Enter → correct, false positive, partial false positive, single variant, rule, details | buttons; "Details ▾" shows variants (each decidable), occurrences, reason, partial false positive, rules |
-| Rules and votes | `ctrl+r` | "Regeln und Bewertungen" |
+| Chat rules | `ctrl+r` | "Chat-Regeln" |
 
 - **Decisions** go to the router in batches of at most 200, so any number of findings can
   be decided at once.
@@ -117,8 +117,6 @@ and codex4brain.
 - **Chat rules** decide every finding from one place, either a column (spreadsheet, sheet
   and column), a source (for example the `read` tool) or the whole chat, as correct or false
   positive. They apply only in this chat, create no vote and can be revoked.
-- **Own votes** (false positives that apply in all your chats) exist only with the `user`
-  option. They can be searched and withdrawn.
 
 ## Models with their display names
 

@@ -157,11 +157,12 @@ window.openReview = () => commands[0].run()
   assert.ok(blocks.length >= 2 && blocks.every((size) => size <= 200), "blocks of at most 200: " + blocks)
   assert.match(await text(), /^0 offen/)
 
-  // Rules panel: the created rule is listed; votes need a user.
-  await tab.getByRole("button", { name: "Regeln und Bewertungen" }).click()
+  // Rules panel: the created rule is listed and revocable; no votes section.
+  await tab.getByRole("button", { name: "Chat-Regeln" }).click()
   await tab.waitForTimeout(150)
   assert.match(await text(), /Fehlalarm · kunden\.xlsx · Blatt S?.*Spalte A|Fehlalarm · Quelle|Fehlalarm · file:kunden\.xlsx/)
-  assert.match(await text(), /Nur mit der Plugin-Option „user“/)
+  assert.equal(await tab.getByRole("button", { name: "Widerrufen", exact: true }).count(), 1)
+  assert.doesNotMatch(await text(), /Eigene Bewertungen/)
 
   assert.deepEqual(errors, [])
   await browser.close()
