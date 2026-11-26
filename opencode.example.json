@@ -1,0 +1,45 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "llmrouter-claude/claude-sonnet-5-5",
+  "small_model": "llmrouter-claude/claude-haiku-5-5",
+  "plugins": [
+    {
+      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.1.0",
+      "options": {
+        "baseURL": "https://llmrouter.alexklinsky.dev/v1",
+        "apiKey": "lr-YOUR-KEY"
+      }
+    }
+  ],
+  "provider": {
+    "llmrouter": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LLM-Router (OpenAI)",
+      "options": {
+        "baseURL": "https://llmrouter.alexklinsky.dev/v1",
+        "apiKey": "lr-YOUR-KEY",
+        "headers": { "x-llmrouter-pii-review": "attended" }
+      },
+      "models": {
+        "gpt-6-sol": { "name": "GPT-6 Sol", "limit": { "context": 272000, "output": 128000 } },
+        "deepseek/deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash", "limit": { "context": 1048576, "output": 131072 } },
+        "glm-5.3": { "name": "GLM 5.3", "limit": { "context": 1000000, "output": 32000 } },
+        "qwen3.6-35b-a3b": { "name": "Qwen 3.6 35B (local)", "limit": { "context": 100000, "output": 32000 } }
+      }
+    },
+    "llmrouter-claude": {
+      "npm": "@ai-sdk/anthropic",
+      "name": "LLM-Router (Claude)",
+      "options": {
+        "baseURL": "https://llmrouter.alexklinsky.dev/v1",
+        "apiKey": "lr-YOUR-KEY",
+        "headers": { "x-llmrouter-pii-review": "attended" }
+      },
+      "models": {
+        "claude-opus-5-5": { "name": "Claude Opus 5.5", "limit": { "context": 1000000, "output": 64000 } },
+        "claude-sonnet-5-5": { "name": "Claude Sonnet 5.5", "limit": { "context": 1000000, "output": 64000 } },
+        "claude-haiku-5-5": { "name": "Claude Haiku 5.5", "limit": { "context": 1000000, "output": 32000 } }
+      }
+    }
+  }
+}
