@@ -117,8 +117,7 @@ The model key in the config can be any name; `id` is the router ID:
 "epos-5.3":     { "id": "glm-5.3",                      "name": "Epos 5.3 (Top-Tier)" },
 "elegy-5.3":    { "id": "glm-5.3-flash",                "name": "Elegy 5.3 (Schnell)" },
 "saga-3.5":     { "id": "mistral-medium-3.5",           "name": "Saga 3.5 (Komplex)" },
-"ballad-4":     { "id": "mistral-small-latest",         "name": "Ballad 4 (Einfach)" },
-"k3":           { "id": "k3",                           "name": "K3" }
+"ballad-4":     { "id": "mistral-small-latest",         "name": "Ballad 4 (Einfach)" }
 ```
 
 The picker then shows the display names, and `opencode run -m llmrouter/canto-4` works.

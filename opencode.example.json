@@ -70,14 +70,6 @@
             "context": 262144,
             "output": 16384
           }
-        },
-        "k3": {
-          "id": "k3",
-          "name": "K3",
-          "limit": {
-            "context": 262144,
-            "output": 32000
-          }
         }
       }
     }
