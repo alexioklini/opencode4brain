@@ -9,11 +9,16 @@
     "./tui": "./dist/tui.js",
     "./gui-experimental": "./dist/gui-experimental.cjs"
   },
-  "files": ["dist/", "README.md"],
-  "engines": { "opencode": ">=2.4.1" },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "engines": {
+    "opencode": ">=2.4.1"
+  },
   "scripts": {
-    "build": "node build.mjs",
-    "test": "node --test test/*.test.mjs",
-    "release": "node build.mjs --zip"
+    "bundle": "node build.mjs",
+    "check": "node --test test/*.test.mjs",
+    "pack-release": "node build.mjs --zip"
   }
 }
