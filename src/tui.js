@@ -147,10 +147,13 @@ const plugin = {
     const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1500
     const timer = setInterval(async () => {
       const sessionID = currentSession()
-      if (!sessionID || open || options.autoReview === false) return
-      if (ctx.data.session.status(sessionID) !== "running") return
+      if (!sessionID || options.autoReview === false) return
+      if (!open && ctx.data.session.status(sessionID) !== "running") return
       try {
+        // Also while the dialog is open: each poll is the router's heartbeat that
+        // keeps an "attended" request held until the decisions are made.
         const count = await client.pending(sessionID)
+        if (open) return
         if (!count) {
           notified = ""
           return
