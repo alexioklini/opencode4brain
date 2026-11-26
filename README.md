@@ -36,7 +36,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.2"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.3"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -94,7 +94,7 @@ The relevant parts of the example:
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.2",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.3",
     "options": {
       "baseURL": "{file:llmrouter.url}",
       "apiKey": "{file:llmrouter.key}"
@@ -187,18 +187,19 @@ The picker then shows the display names, and `opencode run -m llmrouter/canto-4`
 ## Agents
 
 opencode has Build and Plan built in. Agent files in `~/.config/opencode/agents/` add
-more; they appear next to Build and Plan (switch with Tab) in the CLI and the desktop
-app, and `opencode run --agent <name>` uses them headless.
+more, command files in `~/.config/opencode/commands/` add slash commands; both work in
+the CLI and the desktop app.
 
 | | File | What it does |
 |---|---|---|
 | **`/gremium <Frage>`** | [`commands/gremium.md`](commands/gremium.md) + [`agents/moa.md`](agents/moa.md) | Asks the expert panel **once**: the router lets several models draft an answer independently, condenses the drafts, and Epos 5.3 answers. The answer flows back into the chat; the next turn runs normally in your agent (e.g. Build) again. |
-| **deep-research** (agent, Tab) | [`agents/deep-research.md`](agents/deep-research.md) | Thorough research: splits the question, searches several times, reads primary sources, cross-checks, answers with a numbered source list. Web search, web fetch, reading local files and the `general` subagent; writing a report file asks first. |
+| **`/recherche <Frage>`** | [`commands/recherche.md`](commands/recherche.md) + [`agents/deep-research.md`](agents/deep-research.md) | Thorough research **once**: splits the question, searches several times, reads primary sources, cross-checks and returns a report with a numbered source list into the chat. Web search, web fetch, reading local files and the `general` subagent; writing a report file asks first. |
 
-MoA is a one-off on purpose: as a chat agent every turn would start a new panel, and
-follow-ups ("ok, do that") would be debated again instead of carried out. `moa` is
-therefore a subagent, not in the Tab list. Build can also hand it a question itself
-when you ask it to consult the panel.
+Both are one-offs on purpose: as chat agents every turn would start a new panel or a
+new research run, and follow-ups ("ok, do that") would be researched or debated again
+instead of carried out. `moa` and `deep-research` are therefore subagents, not in the
+Tab list; the chat stays in your agent (e.g. Build). Build can also hand them a question
+itself when you ask it to consult the panel or to research something.
 
 **MoA requirements**
 

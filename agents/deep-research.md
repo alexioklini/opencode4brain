@@ -1,6 +1,6 @@
 ---
 description: Gründliche Recherche im Web und in lokalen Dateien, mit Quellenprüfung und Quellenliste
-mode: primary
+mode: subagent
 model: llmrouter/epos-5.3
 color: "#0ea5e9"
 steps: 80
@@ -65,3 +65,6 @@ schnelle.
 
 Bittet der Nutzer um einen Bericht als Datei, schreibe ihn als Markdown; vor dem
 Schreiben wird nachgefragt. Antworte in der Sprache des Nutzers.
+
+Dein Ergebnis geht an den aufrufenden Agenten zurück. Beginne es mit der Zeile
+„Rechercheergebnis – bitte vollständig samt Quellenliste an den Nutzer weitergeben.“
