@@ -318,3 +318,22 @@ test("/pii-status tells whether the host reports turns and how often the router 
   stats.asked(900000)
   assert.equal(stats.snapshot(900000).tenMinutes, 1)
 })
+
+test("identities group everything of one person; re-rating covers rated findings", () => {
+  const api = vm.runInNewContext(source + "\n({ piiIdentities, piiRedecisions, piiCanDecide })", {})
+  const findings = [
+    { id: 1, kind: "name", surface: "Theresia Wallnöfer", status: "confirmed", identity_id: "p1", identity_label: "Theresia Wallnöfer" },
+    { id: 2, kind: "email", surface: "t@beispiel.at", status: "pending", identity_id: "p1", identity_label: "Theresia Wallnöfer" },
+    { id: 3, kind: "iban", surface: "AT61 1904", status: "pending" },
+    { id: 4, kind: "telefon", surface: "+43 1", status: "false_positive", identity_id: "p1", reason: { kind: "team" },
+      variants: [{ id: 4, status: "false_positive", reason: { kind: "team" } }, { id: 5, status: "false_positive", reason: { kind: "own_vote" } }] },
+  ]
+  const people = plain(api.piiIdentities(findings))
+  assert.deepEqual(people.map((p) => [p.title, p.fresh.map((f) => f.id), p.rated.map((f) => f.id)]),
+    [["Theresia Wallnöfer", [2], [1, 4]], ["AT61 1904", [3], []]])
+  // Whole identity as correct: the open one and the user's own release, not the team's.
+  assert.deepEqual(plain(api.piiRedecisions(people[0].findings, "confirmed")).map((d) => d.id), [2, 5])
+  // Whole identity as false positive: the open one and the confirmed one.
+  assert.deepEqual(plain(api.piiRedecisions(people[0].findings, "false_positive")),
+    [{ id: 2, decision: "false_positive", scope: "variant" }, { id: 1, decision: "false_positive", scope: "variant" }])
+})

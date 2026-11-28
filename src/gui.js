@@ -22,7 +22,6 @@ const RouterIpc = Ipc.define({
 })
 
 const PAGE = 50
-const COLLAPSE_FROM = 20
 const DECISION = { confirmed: "Korrekt", false_positive: "Fehlalarm" }
 const LINE = "1px solid color-mix(in srgb, currentColor 14%, transparent)"
 const MUTED = "opacity:.72;font-size:12px"
@@ -96,7 +95,7 @@ exports.default = Plugin.define({
       if (dialog) return
       const state = {
         data: null, rules: [], filter: { ...PII_EMPTY_FILTER },
-        expandedGroups: new Set(), collapsedGroups: new Set(), expandedFindings: new Set(), limits: new Map(),
+        flipped: new Set(), expandedFindings: new Set(), limits: new Map(),
         showRules: false, showRevoked: false, busy: false,
       }
       let owner = null
@@ -209,10 +208,8 @@ exports.default = Plugin.define({
           for (const variant of variants) {
             const row = el("div", "display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px")
             row.append(el("span", "", variant.surface), el("span", MUTED, piiStatus(variant.status)))
-            if (variant.status === "pending") {
-              button(row, "Korrekt", "ghost", () => decide([{ id: variant.id, decision: "confirmed", scope: "variant" }]))
-              button(row, "Fehlalarm", "ghost", () => decide([{ id: variant.id, decision: "false_positive", scope: "variant" }]))
-            }
+            if (piiCanDecide(variant, "confirmed")) button(row, "Korrekt", "ghost", () => decide([{ id: variant.id, decision: "confirmed", scope: "variant" }]))
+            if (piiCanDecide(variant, "false_positive")) button(row, "Fehlalarm", "ghost", () => decide([{ id: variant.id, decision: "false_positive", scope: "variant" }]))
             box.append(row)
           }
         }
@@ -274,9 +271,11 @@ exports.default = Plugin.define({
           row.append(el("div", MUTED, piiOccurrenceText(first) + (more > 0 ? ` · +${more} Vorkommen` : "")))
         }
         const actions = el("div", "display:flex;gap:6px;flex-wrap:wrap;align-items:center")
-        if (finding.status === "pending") {
-          button(actions, "Korrekt", "neutral", () => decide([{ id: finding.id, decision: "confirmed" }]))
-          button(actions, "Fehlalarm", "neutral", () => decide([{ id: finding.id, decision: "false_positive" }]))
+        // An open finding is decided; a rated one can be rated again where the service allows it.
+        const variant = finding.status === "pending" ? "neutral" : "ghost"
+        for (const decision of ["confirmed", "false_positive"]) {
+          const decisions = piiRedecisions([finding], decision)
+          if (decisions.length) button(actions, DECISION[decision], variant, () => decide(decisions))
         }
         const open = state.expandedFindings.has(finding.id)
         button(actions, open ? "Details ▴" : "Details ▾", "ghost", () => {
@@ -302,39 +301,61 @@ exports.default = Plugin.define({
         }
       }
 
+      // One block per person: the name, then "Neue Funde" (open) and "Bereits bewertet" (closed).
+      // The person and each part can be rated as a whole; that rates everything listed under it.
+      function bulk(parent, findings, what) {
+        for (const decision of ["confirmed", "false_positive"]) {
+          const decisions = piiRedecisions(findings, decision)
+          if (!decisions.length) continue
+          button(parent, "Alle " + DECISION[decision].toLowerCase(), "ghost", () => decide(decisions,
+            decision === "false_positive" ? `${decisions.length} Werte (${what}) als Fehlalarm markieren?` : ""))
+        }
+      }
+
+      function section(parent, key, title, findings, startsOpen) {
+        if (!findings.length) return
+        const flipped = state.flipped.has(key)
+        const expanded = startsOpen ? !flipped : flipped
+        const head = el("div", "display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer")
+        head.setAttribute("role", "button")
+        head.setAttribute("aria-expanded", String(expanded))
+        head.append(el("span", "font-size:12px;font-weight:600", `${expanded ? "▾" : "▸"} ${title} (${findings.length})`))
+        head.addEventListener("click", (event) => {
+          if (event.target.closest("button")) return
+          flipped ? state.flipped.delete(key) : state.flipped.add(key)
+          render()
+        })
+        const actions = el("div", "margin-left:auto;display:flex;gap:6px")
+        bulk(actions, findings, title)
+        head.append(actions)
+        parent.append(head)
+        if (expanded) {
+          const body = el("div", "display:flex;flex-direction:column;padding-left:12px")
+          rows(body, key, findings)
+          parent.append(body)
+        }
+      }
+
       function renderList(filtered) {
         list.replaceChildren()
         if (!filtered.length) return list.append(el("div", "opacity:.7;padding:12px 0", state.data.findings.length ? "Keine Treffer." : "Keine PII-Funde in dieser Sitzung."))
-        const groups = piiGroups(filtered)
-        if (groups.length === 1) return rows(list, "flat", groups[0].findings)
-        // Many findings: groups start collapsed; a search opens them.
-        const collapsedByDefault = filtered.length > COLLAPSE_FROM && !state.filter.search.trim()
-        for (const group of groups) {
-          const expanded = collapsedByDefault ? state.expandedGroups.has(group.kind) : !state.collapsedGroups.has(group.kind)
-          const head = el("div", "display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:" + LINE + ";cursor:pointer")
-          head.setAttribute("role", "button")
-          head.setAttribute("aria-expanded", String(expanded))
-          head.append(el("strong", "font-size:13px", `${expanded ? "▾" : "▸"} ${group.title} ${group.findings.length}`))
-          head.append(el("span", MUTED, `${group.open} offen`))
-          head.addEventListener("click", (event) => {
-            if (event.target.closest("button")) return
-            const set = collapsedByDefault ? state.expandedGroups : state.collapsedGroups
-            set.has(group.kind) ? set.delete(group.kind) : set.add(group.kind)
-            render()
-          })
-          const groupActions = el("div", "margin-left:auto;display:flex;gap:6px")
-          if (group.open) {
-            button(groupActions, "Alle korrekt", "ghost", () => decide(piiDecisionsFor(group.findings, "confirmed")))
-            button(groupActions, "Alle Fehlalarm", "ghost", () =>
-              decide(piiDecisionsFor(group.findings, "false_positive"), `${group.open} Werte (${group.title}) als Fehlalarm markieren?`))
-          }
-          head.append(groupActions)
-          list.append(head)
-          if (expanded) {
-            const body = el("div", "display:flex;flex-direction:column;padding-left:10px")
-            rows(body, group.kind, group.findings)
-            list.append(body)
-          }
+        // A search shows its hits: rated findings open as well.
+        const searching = Boolean(state.filter.search.trim())
+        for (const person of piiIdentities(filtered)) {
+          const box = el("div", "display:flex;flex-direction:column;padding:8px 0;border-bottom:" + LINE)
+          const head = el("div", "display:flex;align-items:center;gap:8px;flex-wrap:wrap")
+          head.append(el("strong", "font-size:14px", person.title))
+          head.append(el("span", MUTED, [person.fresh.length && `${person.fresh.length} neu`,
+            person.rated.length && `${person.rated.length} bewertet`].filter(Boolean).join(" · ")))
+          const actions = el("div", "margin-left:auto;display:flex;gap:6px")
+          bulk(actions, person.findings, person.title)
+          head.append(actions)
+          box.append(head)
+          const inner = el("div", "display:flex;flex-direction:column;padding-left:10px")
+          section(inner, person.id + ":neu", "Neue Funde", person.fresh, true)
+          section(inner, person.id + (searching ? ":bewertet:suche" : ":bewertet"), "Bereits bewertet", person.rated, searching)
+          box.append(inner)
+          list.append(box)
         }
       }
 

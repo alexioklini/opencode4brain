@@ -315,6 +315,46 @@ function piiDecisionsFor(findings, decision) {
   return findings.filter((finding) => finding.status === "pending").map((finding) => ({ id: finding.id, decision }))
 }
 
+// May this finding (or variant) be set to `decision` now? Open ones always; a confirmed one can be
+// released; a released one can be confirmed again only when the user released it (not a team or a rule).
+function piiCanDecide(item, decision) {
+  if (item.status === "pending") return true
+  if (item.status === "confirmed") return decision === "false_positive"
+  const reason = item.reason && item.reason.kind
+  return item.status === "false_positive" && decision === "confirmed" && (reason === "own_vote" || reason === "session_decision")
+}
+
+// Decisions that set every finding of a list to `decision`, already decided ones included (re-rating).
+// One decision per spelling, so a group with mixed states changes only where it can.
+function piiRedecisions(findings, decision) {
+  const decisions = []
+  for (const finding of findings) {
+    const variants = finding.variants && finding.variants.length ? finding.variants : [finding]
+    for (const variant of variants) {
+      if (piiCanDecide(variant, decision)) decisions.push({ id: variant.id, decision, scope: "variant" })
+    }
+  }
+  return decisions
+}
+
+// Everything that belongs to one person, in first-seen order: new findings and already rated ones.
+// Without an identity from the service a finding stands alone. The title is the person's name.
+function piiIdentities(findings) {
+  const groups = new Map()
+  for (const finding of findings) {
+    const id = finding.identity_id || "finding:" + finding.id
+    if (!groups.has(id)) groups.set(id, { id, title: "", fresh: [], rated: [] })
+    const group = groups.get(id)
+    if (!group.title) group.title = finding.identity_label || ""
+    ;(finding.status === "pending" ? group.fresh : group.rated).push(finding)
+  }
+  return [...groups.values()].map((group) => {
+    const all = group.fresh.concat(group.rated)
+    const name = all.find((finding) => finding.kind === "name")
+    return { ...group, title: group.title || (name || all[0]).surface, findings: all }
+  })
+}
+
 // Plugin name of a package spec: a local path, name@version, a Git URL or github:owner/repo#tag.
 function piiPackageName(spec) {
   return String(spec)

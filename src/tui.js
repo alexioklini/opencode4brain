@@ -153,6 +153,12 @@ const plugin = {
         if (decision && decision !== "back") await decideOne(sessionID, variant.id, decision, "variant")
         return
       }
+      if (choice !== "parts" && finding.status !== "pending") {
+        // Rating again: only what the service lets the user change.
+        const decisions = piiRedecisions([finding], choice)
+        if (!decisions.length) return toast("Nicht änderbar: schon so bewertet oder durch Team bzw. Regel festgelegt.")
+        return client.decide(sessionID, decisions)
+      }
       await decideOne(sessionID, finding.id, choice, null)
     }
 
@@ -226,6 +232,7 @@ const plugin = {
       if (open) return
       open = true
       const filter = { ...PII_EMPTY_FILTER }
+      const shownRated = new Set()
       try {
         for (;;) {
           const [data, ruleData] = await Promise.all([client.review(sessionID), client.rules(sessionID, false).catch(() => null)])
@@ -240,18 +247,37 @@ const plugin = {
           const filtered = piiFilter(findings, filter, rules)
           let next = null
           const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
+          // One block per person: the name with an action for everything, then new findings and,
+          // folded until asked for, the ones already rated.
           const options = []
-          for (const group of piiGroups(filtered)) {
-            for (const finding of group.findings) {
-              const variants = (finding.variants || []).length
-              const first = (finding.occurrences || [])[0]
-              options.push({
-                title: finding.surface + (variants > 1 ? ` (+${variants - 1} Varianten)` : ""),
-                value: finding,
-                category: `${group.title} · ${group.open} offen von ${group.findings.length}`,
-                description: [piiContext(finding, 28), first && piiOccurrenceText(first)].filter(Boolean).join(" · "),
-                footer: finding.reason ? `${piiStatus(finding.status)} · ${piiReasonText(finding.reason, rules)}` : piiStatus(finding.status),
-              })
+          const row = (finding, category) => {
+            const variants = (finding.variants || []).length
+            const first = (finding.occurrences || [])[0]
+            options.push({
+              title: finding.surface + (variants > 1 ? ` (+${variants - 1} Varianten)` : ""),
+              value: { finding },
+              category,
+              description: [piiKind(finding.kind), piiContext(finding, 28), first && piiOccurrenceText(first)].filter(Boolean).join(" · "),
+              footer: finding.reason ? `${piiStatus(finding.status)} · ${piiReasonText(finding.reason, rules)}` : piiStatus(finding.status),
+            })
+          }
+          for (const person of piiIdentities(filtered)) {
+            const counts = [person.fresh.length && `${person.fresh.length} neu`, person.rated.length && `${person.rated.length} bewertet`].filter(Boolean).join(" · ")
+            options.push({ title: "Alles zu dieser Identität bewerten …", value: { bulk: person.findings, what: person.title },
+              category: `${person.title} · ${counts}`, description: "Gilt für alle zugeordneten Funde, auch bereits bewertete" })
+            if (person.fresh.length) {
+              const category = `${person.title} › Neue Funde (${person.fresh.length})`
+              if (person.fresh.length > 1) options.push({ title: "Alle neuen Funde bewerten …", value: { bulk: person.fresh, what: "neue Funde, " + person.title }, category })
+              for (const finding of person.fresh) row(finding, category)
+            }
+            if (person.rated.length) {
+              const category = `${person.title} › Bereits bewertet (${person.rated.length})`
+              const shown = shownRated.has(person.id)
+              options.push({ title: shown ? "▾ Einklappen" : "▸ Aufklappen", value: { toggle: person.id }, category })
+              if (shown) {
+                if (person.rated.length > 1) options.push({ title: "Alle bewerteten neu bewerten …", value: { bulk: person.rated, what: "bereits bewertet, " + person.title }, category })
+                for (const finding of person.rated) row(finding, category)
+              }
             }
           }
           const counter = filtered.length === findings.length ? String(findings.length) : `${filtered.length} / ${findings.length}`
@@ -284,7 +310,20 @@ const plugin = {
               continue
             }
             if (!chosen) return
-            await findingMenu(sessionID, chosen, rules)
+            if (chosen.toggle) {
+              shownRated.has(chosen.toggle) ? shownRated.delete(chosen.toggle) : shownRated.add(chosen.toggle)
+              continue
+            }
+            if (chosen.bulk) {
+              const decision = await decisionMenu(chosen.what, false)
+              if (!decision || decision === "back") continue
+              const decisions = piiRedecisions(chosen.bulk, decision)
+              if (!decisions.length) { toast("Nichts zu ändern: alles ist schon so bewertet oder durch Team bzw. Regel festgelegt."); continue }
+              await client.decide(sessionID, decisions)
+              toast(`${decisions.length} Werte: ${DECISION[decision]}.`, "success")
+              continue
+            }
+            await findingMenu(sessionID, chosen.finding, rules)
           } catch (error) {
             fail(error)
           }

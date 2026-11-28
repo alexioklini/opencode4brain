@@ -53,7 +53,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.6"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.7"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -111,7 +111,7 @@ The relevant parts of the example:
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.6",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.7",
     "options": {
       "baseURL": "{file:llmrouter.url}",
       "apiKey": "{file:llmrouter.key}"
@@ -161,7 +161,9 @@ and codex4brain.
 | | Terminal UI | Desktop app |
 |---|---|---|
 | Opens | automatically while the request is held, or `/pii` | automatically with a system notification, or `/pii` / command palette "PII-Prüfung" |
-| Overview | grouped by kind, with "x open of y" per group | groups per kind with counts, collapsed when there are many; at most 50 rows per group, then "Weitere anzeigen" |
+| Overview | one block per person (name, then everything assigned to it): "Neue Funde" listed, "Bereits bewertet" folded behind one line | one block per person: "Neue Funde" open, "Bereits bewertet" collapsed; at most 50 rows per part, then "Weitere anzeigen" |
+| Rating as a whole | "Alles zu dieser Identität bewerten …", "Alle neuen Funde bewerten …", "Alle bewerteten neu bewerten …" | "Alle korrekt" / "Alle fehlalarm" on the person and on each part |
+| Rating again | a rated finding can be changed: confirmed → false positive, and an own release back to confirmed (not one set by a team or a chat rule) | same |
 | Search and filter | `ctrl+t`: search in value, context, variants, occurrences and reason; kind, status, origin, source, validity. The quick search in the list is only for finding entries. | search field, kind chips, selection fields (only filters that have more than one value) |
 | Bulk actions | `ctrl+g` all / filtered correct, `ctrl+f` all / filtered false positive (asks first) | "Angezeigte korrekt / Fehlalarm", plus "Alle korrekt / Alle Fehlalarm" per group |
 | One finding | Enter → correct, false positive, partial false positive, single variant, rule, details | buttons; "Details ▾" shows variants (each decidable), occurrences, reason, partial false positive, rules |
