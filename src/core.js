@@ -495,6 +495,41 @@ function moaDetails(run, names) {
   return lines.join("\n")
 }
 
+// When the router is asked about a session. There is no heartbeat while idle: the
+// router waits a moment at the start of a turn for the review client to report in
+// (llm-router >= 0.1.275), so asking is only needed
+// - once when a session is opened (ends the router's "nobody reviews here" shortcut),
+// - while its turn runs, and a short time after (tool results, a quick follow-up),
+// - while the dialog is open or findings wait.
+// `running` is true, false, or undefined when the host cannot tell; unknown counts as
+// running, which is the behaviour before this pacing existed.
+function createPollPacer(lingerMs) {
+  const linger = typeof lingerMs === "number" ? lingerMs : 3000
+  let lastSession = ""
+  let activeUntil = 0
+  return function due(now, sessionID, state) {
+    if (!sessionID) {
+      lastSession = ""
+      return false
+    }
+    const opened = sessionID !== lastSession
+    lastSession = sessionID
+    if (opened) activeUntil = 0
+    if (state.running !== false || state.dialog || state.pending > 0) activeUntil = now + linger
+    return opened || now < activeUntil
+  }
+}
+
+// "running" / "idle" from the host's synced session data, undefined when unavailable.
+function piiSessionRunning(data, sessionID) {
+  try {
+    const status = data.session.status(sessionID)
+    return status === "running" ? true : status === "idle" ? false : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // Announces each finished MoA run of the open session once. The first look at a
 // session only records what is already there, so old runs are not announced again.
 function createMoaWatcher(client, announce, every) {

@@ -345,16 +345,25 @@ const plugin = {
     }))
 
     const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000
+    const due = createPollPacer()
+    let pending = 0
+    let pendingSession = ""
     const timer = setInterval(async () => {
       const sessionID = currentSession()
+      if (sessionID !== pendingSession) {
+        pendingSession = sessionID
+        pending = 0
+      }
+      // Only while a turn of the open session runs (see createPollPacer): the router
+      // waits at the start of a turn for this client, so idle sessions stay silent.
+      if (!due(Date.now(), sessionID, { running: piiSessionRunning(ctx.data, sessionID), dialog: open, pending })) return
       watchMoa(sessionID).catch(() => {})
-      // Every open session, not only while a request runs: the router decides at the
-      // start of a request whether somebody reviews (interactive) or not (automatic).
-      if (!sessionID || options.autoReview === false) return
+      if (options.autoReview === false) return
       try {
-        // Also while the dialog is open: each poll is the router's heartbeat that
-        // keeps an "attended" request held until the decisions are made.
+        // Also while the dialog is open: each poll tells the router that somebody
+        // reviews, which keeps an "attended" request held until the decisions are made.
         const count = await client.pending(sessionID)
+        pending = count
         if (open) return
         if (!count) {
           notified = ""

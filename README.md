@@ -8,7 +8,7 @@ FM Showcase Web. It works in the opencode **terminal UI (CLI)** and in the
 It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
 (see [Agents](#agents)).
 
-Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.270 (MoA display: ≥ 0.1.271), and a router API key with
+Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.275, and a router API key with
 PII protection.
 
 ## How it works
@@ -18,13 +18,23 @@ PII protection.
 2. With the provider header `x-llmrouter-pii-review: attended`, the router decides at the
    start of every request: if a review screen is open for this session, it holds a request
    with new findings until they are decided.
-3. The plugin checks the open session every second. If findings are open, it opens the
-   review dialog and sends a system notification. When everything is decided, the
-   request continues. Values left undecided stay pseudonymized.
-4. **Headless** (`opencode run`, scripts, servers): no plugin is watching, so the router
-   handles the request like a scheduled run in FM Showcase Web (automatic review). No open
-   findings remain and nothing waits. Only the first request of a new session waits at
-   most 2.5 s once for a review screen.
+3. The plugin asks the router about the open session only around a running turn: once
+   when a chat is opened, every second while its turn runs and for three seconds after,
+   and while the dialog is open or findings wait. An idle chat sends nothing. If findings
+   are open, it opens the review dialog and sends a system notification. When everything
+   is decided, the request continues.
+4. **Once interactive, always interactive.** A chat the plugin has reported in for holds
+   for your decisions from then on, without expiry. If nobody decides (the app is closed,
+   the chat is continued by `opencode run -s`), the request waits; open the chat and
+   decide to continue it. The router remembers this for the 5000 chats asked about most
+   recently and forgets it on a restart; then the next turn waits up to 2.5 s for the
+   plugin to report in again.
+5. **Headless** (`opencode run`, scripts, servers): no plugin reports in, so the router
+   handles the request like a scheduled run in FM Showcase Web (automatic review). No
+   open findings remain and nothing waits. Only the first request of such a session
+   waits 2.5 s once for a review client.
+
+If opencode does not tell the plugin whether a turn runs, it asks every second as before.
 
 Decisions apply to the current session. With the `user` option, a false positive is
 also stored as that user's vote and applies in later sessions.
@@ -36,7 +46,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.4"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.5"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -94,7 +104,7 @@ The relevant parts of the example:
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.4",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.5",
     "options": {
       "baseURL": "{file:llmrouter.url}",
       "apiKey": "{file:llmrouter.key}"

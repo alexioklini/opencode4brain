@@ -5,7 +5,7 @@ import vm from "node:vm"
 
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
-const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings, piiResolveOptions, moaModelNames, moaSummary, moaDetails, createMoaWatcher })", {})
+const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings, piiResolveOptions, moaModelNames, moaSummary, moaDetails, createMoaWatcher, createPollPacer, piiSessionRunning })", {})
 
 function fakeRouter(routes) {
   const calls = []
@@ -250,4 +250,43 @@ test("plugin options resolve {file:} and {env:} like opencode", () => {
   assert.deepEqual(plain(core.piiResolveOptions(unresolved, readFile, { WHO: "anna" }, "/h")),
     { baseURL: "https://router.example/v1", apiKey: "lr-test", user: "anna" })
   assert.equal(core.piiResolveOptions({}, () => { throw new Error("none") }, {}, "/h").apiKey, undefined)
+})
+
+test("the router is asked only around a running turn, never while idle", () => {
+  const due = core.createPollPacer(3000)
+  const idle = { running: false, dialog: false, pending: 0 }
+  const busy = { running: true, dialog: false, pending: 0 }
+  assert.equal(due(0, "", idle), false)
+  // Opening a session asks once, then silence.
+  assert.equal(due(1000, "ses_a", idle), true)
+  assert.equal(due(2000, "ses_a", idle), false)
+  assert.equal(due(600000, "ses_a", idle), false)
+  // A turn: every tick, and three more seconds after it ended.
+  assert.equal(due(601000, "ses_a", busy), true)
+  assert.equal(due(602000, "ses_a", busy), true)
+  assert.equal(due(603000, "ses_a", idle), true)
+  assert.equal(due(604900, "ses_a", idle), true)
+  assert.equal(due(605100, "ses_a", idle), false)
+  // Waiting findings and an open dialog keep it asking although nothing runs.
+  assert.equal(due(700000, "ses_a", { running: false, dialog: false, pending: 2 }), true)
+  assert.equal(due(701000, "ses_a", { running: false, dialog: true, pending: 0 }), true)
+  // Another session is opened: one ask, also back in the first.
+  assert.equal(due(800000, "ses_b", idle), true)
+  assert.equal(due(801000, "ses_b", idle), false)
+  assert.equal(due(900000, "ses_a", idle), true)
+  // No session (home screen), then the same session again: asked again.
+  assert.equal(due(901000, "", idle), false)
+  assert.equal(due(902000, "ses_a", idle), true)
+})
+
+test("a host that cannot tell whether a turn runs is asked like before", () => {
+  const due = core.createPollPacer(3000)
+  for (const now of [1000, 2000, 3000, 60000]) {
+    assert.equal(due(now, "ses_a", { running: undefined, dialog: false, pending: 0 }), true)
+  }
+  assert.equal(core.piiSessionRunning({ session: { status: () => "running" } }, "s"), true)
+  assert.equal(core.piiSessionRunning({ session: { status: () => "idle" } }, "s"), false)
+  assert.equal(core.piiSessionRunning({ session: { status: () => "other" } }, "s"), undefined)
+  assert.equal(core.piiSessionRunning({ session: {} }, "s"), undefined)
+  assert.equal(core.piiSessionRunning(undefined, "s"), undefined)
 })

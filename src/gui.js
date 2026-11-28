@@ -477,15 +477,30 @@ exports.default = Plugin.define({
       },
     }))
 
-    // The router holds a request until its findings are decided: poll the open session.
+    // The router holds a request until its findings are decided. Asked only while a
+    // turn of the open session runs (see createPollPacer): the router waits at the
+    // start of a turn for this client, so idle sessions stay silent.
+    const due = createPollPacer()
+    let pending = 0
+    let pendingSession = ""
+    const running = (sessionID) => {
+      const session = ctx.sessions.current()
+      return session && session.id === sessionID && session.server ? piiSessionRunning(session.server.data, sessionID) : undefined
+    }
     const timer = setInterval(async () => {
       const sessionID = currentSession()
+      if (sessionID !== pendingSession) {
+        pendingSession = sessionID
+        pending = 0
+      }
+      if (!client || !due(Date.now(), sessionID, { running: running(sessionID), dialog: !!dialog, pending })) return
       if (watchMoa) watchMoa(sessionID).catch(() => {})
-      if (!client || !sessionID || options.autoReview === false) return
+      if (options.autoReview === false) return
       try {
-        // Also while the dialog is open: each poll is the router's heartbeat that
-        // keeps an "attended" request held until the decisions are made.
+        // Also while the dialog is open: each poll tells the router that somebody
+        // reviews, which keeps an "attended" request held until the decisions are made.
         const count = await client.pending(sessionID)
+        pending = count
         if (dialog) return
         if (!count) {
           notified = ""
