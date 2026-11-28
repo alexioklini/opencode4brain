@@ -142,6 +142,12 @@ class SingleFileTest(unittest.TestCase):
         self.assertEqual(data["wikis"]["zwei"]["search"], "always")
         self.assertFalse((box.config / "llm-wiki.private.json").exists())
         self.assertFalse(any(key.startswith("_") for key in data))
+        # Settings the script does not manage survive its writes.
+        data["ocr"] = {"mode": "router", "model": "m"}
+        box.write(box.registry, data)
+        self.assertEqual(box.run("config", "--wiki", "eins", "--search", "on-demand").returncode, 0)
+        self.assertEqual(box.run("use", "zwei").returncode, 0)
+        self.assertEqual(json.loads(box.registry.read_text(encoding="utf-8"))["ocr"], {"mode": "router", "model": "m"})
         box.run("use", "eins")
         result = box.run("search", "Reisekosten", "--json")
         self.assertEqual(sorted(row["title"].split()[0] for row in json.loads(result.stdout)), ["eins", "zwei"])

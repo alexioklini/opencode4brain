@@ -2,9 +2,10 @@
 
 Markdown-Wissensbasis für opencode: Import von PDF, Office und Outlook-`.msg` über
 markitdown, der Befehl `/wiki` und ein Side-Panel in der Desktop-App. Eigenständiges
-Plugin; es braucht weder den llm-router noch opencode4brain.
+Plugin; es braucht opencode4brain nicht und den LLM-Router nur für OCR.
 
-Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown).
+Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown und OCR). Der
+LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 
 ## Installation
 
@@ -134,6 +135,49 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 - Ohne `sources` bleibt alles wie bisher in der einen Datei.
 
 `wiki.py list` zeigt je Wiki Herkunft (`scope`), Suchmodus und Rechte.
+
+## Texterkennung (OCR)
+
+Gescannte PDFs (ohne Textebene) und Bilddateien behandelt das Wiki nach einer zentralen
+Einstellung in `llm-wiki.json`:
+
+```json
+{ "ocr": { "mode": "reject" } }
+```
+
+lehnt sie ab (Vorgabe, auch wenn `ocr` fehlt): Das PDF wird mit einem Hinweis
+abgewiesen, Bilddateien werden beim Import übersprungen.
+
+```json
+{ "ocr": { "mode": "router", "model": "apple-vision-ocr" } }
+```
+
+schickt jede Seite als Bild an dieses Modell beim LLM-Router (`/v1/chat/completions`) und
+speichert die Antwort als Markdown im Cache. Dann nimmt der Import auch `.png .jpg .jpeg
+.tif .tiff .bmp .webp .gif` auf. Das Modell muss Bilder annehmen.
+
+| Schlüssel | Vorgabe | Bedeutung |
+|---|---|---|
+| `mode` | `reject` | `reject` oder `router` |
+| `model` | – | Modell-ID beim Router; Pflicht bei `router` |
+| `base_url` | `{file:llmrouter.url}` | Adresse des Routers samt `/v1` |
+| `api_key` | `{file:llmrouter.key}` | API-Key des Benutzers |
+| `max_pages` | `50` | Dateien mit mehr Seiten werden abgelehnt, nicht gekürzt |
+| `dpi` | `150` | Auflösung beim Rendern von PDF-Seiten |
+| `prompt`, `timeout`, `max_tokens` | – | Anweisung an das Modell, Sekunden je Seite, Antwortlänge |
+
+- Die Einstellung steht nur in der zentralen Datei, nie in einer privaten Liste; du rollst
+  sie also mit aus. `{file:name}` liest eine Datei relativ zum Ordner der zentralen Datei
+  (`~` erlaubt), `{env:NAME}` eine Umgebungsvariable. Den Schlüssel so einbinden, nicht
+  in die verteilte Datei schreiben; die Vorgaben sind die Dateien, die auch opencode4brain
+  verwendet.
+- Das Rendern der Seiten läuft über `uv` (`pypdfium2`, `pillow`), ohne weitere Installation.
+- Ob ein Scan das Haus verlässt, entscheidet das Modell: `apple-vision-ocr` läuft lokal
+  über fm-agent, ein Cloud-Modell bekommt die Seite als Bild. Der PII-Schutz des Routers
+  prüft Text, keine Bilder.
+- Erkannter Text ist im Ergebnis als `kind: ocr` gekennzeichnet; der Skill weist den Agenten
+  an, das in der Quellseite zu vermerken und Zahlen und Namen nachzuprüfen.
+- `wiki.py list` zeigt in der Zeile `ocr:` die geltende Einstellung.
 
 ## Side-Panel
 

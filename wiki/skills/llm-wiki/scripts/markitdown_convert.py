@@ -60,6 +60,14 @@ TEXT_SOURCES = {
     ".sh", ".bash", ".ps1", ".bat", ".cmd", ".java", ".cs", ".go", ".rs", ".rb", ".php", ".scl",
 }
 
+# Only readable through OCR; taken in when `ocr.mode` is `router`.
+IMAGE_SOURCES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
+
+OCR_HINT = (
+    "OCR is switched off (ocr.mode = reject). To read scans, set "
+    '"ocr": {"mode": "router", "model": "<vision model>"} in llm-wiki.json.'
+)
+
 LXML_HINT = (
     "Reinstall the tool environment with the lxml pin: "
     'uv tool install --force "markitdown[all]" --with "lxml<6"'
@@ -107,6 +115,99 @@ def find_uv() -> str | None:
     return None
 
 
+def registry_file() -> Path:
+    override = os.environ.get("LLM_WIKI_REGISTRY")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".config" / "opencode" / "llm-wiki.json"
+
+
+def _resolve(value, base: Path) -> str:
+    """`{file:name}` (relative to the registry folder, `~` allowed) and `{env:NAME}`."""
+    text = str(value or "").strip()
+    if text.startswith("{file:") and text.endswith("}"):
+        target = Path(os.path.expandvars(text[6:-1].strip())).expanduser()
+        if not target.is_absolute():
+            target = base / target
+        try:
+            return target.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    if text.startswith("{env:") and text.endswith("}"):
+        return os.environ.get(text[5:-1].strip(), "").strip()
+    return text
+
+
+def ocr_settings() -> dict:
+    """The central OCR setting from llm-wiki.json.
+
+    {"ocr": {"mode": "reject"}}                       scans are refused (default)
+    {"ocr": {"mode": "router", "model": "<id>"}}      scans go to this vision model
+    Optional with `router`: base_url and api_key (default {file:llmrouter.url} and
+    {file:llmrouter.key}, the files opencode4brain uses), max_pages (50), dpi (150),
+    prompt, timeout. The setting is read from the registry file only, never from a
+    private list, so it can be rolled out centrally.
+    """
+    path = registry_file()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8")).get("ocr")
+    except (OSError, ValueError, AttributeError):
+        raw = None
+    if not isinstance(raw, dict):
+        return {"mode": "reject"}
+    mode = str(raw.get("mode") or "reject").strip().lower()
+    if mode != "router":
+        return {"mode": "reject"}
+    settings = {
+        "mode": "router",
+        "model": str(raw.get("model") or "").strip(),
+        "base_url": _resolve(raw.get("base_url") or "{file:llmrouter.url}", path.parent),
+        "api_key": _resolve(raw.get("api_key") or "{file:llmrouter.key}", path.parent),
+    }
+    for key in ("max_pages", "dpi", "prompt", "timeout", "max_tokens"):
+        if raw.get(key):
+            settings[key] = raw[key]
+    return settings
+
+
+def ocr_image_sources() -> set[str]:
+    """Image extensions the wiki accepts: none unless OCR goes to a model."""
+    return set(IMAGE_SOURCES) if ocr_settings()["mode"] == "router" else set()
+
+
+def run_ocr(source: Path, target: Path, settings: dict) -> tuple[str | None, dict]:
+    """Read a scan through the configured model; returns (error, info)."""
+    if not settings.get("model"):
+        return "ocr.mode is router but ocr.model is missing in llm-wiki.json.", {}
+    if not settings.get("base_url"):
+        return "ocr.base_url is empty (default: the file llmrouter.url next to llm-wiki.json).", {}
+    uv = find_uv()
+    if uv is None:
+        return "uv not found; OCR renders pages through uv. Install uv from https://docs.astral.sh/uv/", {}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [uv, "run", "--quiet", "--no-project", "--with", "pypdfium2", "--with", "pillow", "python",
+         str(SCRIPT_DIR / "ocr_router.py"), str(source), str(target)],
+        input=json.dumps(settings),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(os.environ, PYTHONWARNINGS="ignore", PYTHONUTF8="1", PYTHONIOENCODING="utf-8"),
+    )
+    if proc.returncode != 0:
+        target.unlink(missing_ok=True)
+        return f"OCR failed ({proc.returncode}): {(proc.stderr or '').strip()[-600:]}", {}
+    try:
+        info = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        info = {}
+    if not target.is_file() or target.stat().st_size == 0:
+        target.unlink(missing_ok=True)
+        return "OCR produced no text.", {}
+    return None, info
+
+
 def file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -120,6 +221,9 @@ def default_cache_dir(source: Path) -> Path:
         if parent.name.lower() == "raw":
             return parent.parent / ".wiki-cache" / "parsed"
     return source.parent / ".wiki-cache" / "parsed"
+
+
+NO_TEXT = "markitdown produced no text (scanned PDF?)."
 
 
 def run_markitdown(markitdown: list[str], source: Path, target: Path) -> str | None:
@@ -138,9 +242,12 @@ def run_markitdown(markitdown: list[str], source: Path, target: Path) -> str | N
     if proc.returncode != 0:
         hint = f"\n{LXML_HINT}" if "body element" in stderr else ""
         return f"markitdown failed ({proc.returncode}):\n{stderr[-1500:]}{hint}"
-    if not target.is_file() or target.stat().st_size == 0:
+    empty = not target.is_file() or target.stat().st_size == 0
+    if not empty and target.stat().st_size < 4096:
+        empty = not target.read_text(encoding="utf-8", errors="replace").strip()
+    if empty:
         target.unlink(missing_ok=True)
-        return "markitdown produced no text (scanned PDF? OCR it first)."
+        return NO_TEXT
     return None
 
 
@@ -265,6 +372,26 @@ def main(argv: list[str] | None = None) -> int:
             "attachments": info.get("attachments", []),
             "converted_attachments": info.get("converted_attachments", []),
         }
+    elif suffix in IMAGE_SOURCES:
+        ocr = ocr_settings()
+        if ocr["mode"] != "router":
+            if args.verbose:
+                print(f"skip: {source} (image, OCR off)", file=sys.stderr, flush=True)
+            result = {"source": str(source), "markdown": None, "converted": False,
+                      "reason": "ocr-disabled", "hint": OCR_HINT}
+        else:
+            target = cache_dir / f"{source.stem}.{digest[:8]}.md"
+            cached = target.is_file() and target.stat().st_size > 0 and not args.force
+            if args.verbose:
+                print(f"{'cached' if cached else 'ocr'}: {source} -> {target}", file=sys.stderr, flush=True)
+            info: dict = {}
+            if not cached:
+                error, info = run_ocr(source, target, ocr)
+                if error:
+                    return fail(error)
+            result = {"source": str(source), "markdown": str(target), "converted": True, "kind": "ocr",
+                      "cached": cached, "bytes": target.stat().st_size, "sha256": digest,
+                      "ocr_model": ocr["model"], "pages": info.get("pages")}
     elif suffix not in CONVERTIBLE:
         text_like = suffix in TEXT_SOURCES
         if args.verbose:
@@ -285,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         target = cache_dir / f"{source.stem}.{digest[:8]}.md"
         cached = target.is_file() and target.stat().st_size > 0 and not args.force
+        kind = "markitdown"
         if args.verbose:
             print(f"{'cached' if cached else 'convert'}: {source} -> {target}",
                   file=sys.stderr, flush=True)
@@ -297,17 +425,31 @@ def main(argv: list[str] | None = None) -> int:
             tmp = Path(tmp_name)
             try:
                 error = run_markitdown(markitdown, source, tmp)
+                if error == NO_TEXT and suffix == ".pdf":
+                    # A PDF without a text layer is a scan: read it through the
+                    # configured model, or refuse and say how to switch OCR on.
+                    ocr = ocr_settings()
+                    if ocr["mode"] != "router":
+                        return fail(f"{NO_TEXT} {OCR_HINT}", 7)
+                    if args.verbose:
+                        print(f"ocr: {source} ({ocr['model']})", file=sys.stderr, flush=True)
+                    error, _ = run_ocr(source, tmp, ocr)
+                    kind = "ocr"
                 if error:
                     return fail(error)
                 os.replace(tmp, target)
             finally:
                 if tmp.exists():
                     tmp.unlink()
+            if kind == "ocr":
+                (target.with_name(target.name + ".ocr")).write_text(ocr["model"] + "\n", encoding="utf-8")
+        elif target.with_name(target.name + ".ocr").is_file():
+            kind = "ocr"
         result = {
             "source": str(source),
             "markdown": str(target),
             "converted": True,
-            "kind": "markitdown",
+            "kind": kind,
             "cached": cached,
             "bytes": target.stat().st_size,
             "sha256": digest,

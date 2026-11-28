@@ -256,7 +256,10 @@ def save_registry(data: dict) -> Path:
     """Writes what belongs to the user; central lists are never touched."""
     private = data.get("_private_file")
     if private is None:
-        out = {key: value for key, value in data.items() if not key.startswith("_")}
+        # Start from the file as it is: settings this script does not manage
+        # (such as `ocr`) must survive a write.
+        out = dict(data.get("_main") or {})
+        out.update({key: value for key, value in data.items() if not key.startswith("_")})
         out["wikis"] = {name: _stored(entry) for name, entry in data["wikis"].items()}
         if not out.get("permissions"):
             out.pop("permissions", None)
@@ -1089,7 +1092,9 @@ def cmd_import(args) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import markitdown_convert as converter
 
-    allowed = converter.CONVERTIBLE | converter.TEXT_SOURCES | {".msg"}
+    # Images are only taken in when OCR goes to a model (ocr.mode = router).
+    convertible = converter.CONVERTIBLE | converter.ocr_image_sources()
+    allowed = convertible | converter.TEXT_SOURCES | {".msg"}
     max_bytes = int(args.max_size * 1024 * 1024) if args.max_size > 0 else None
     raw_root = root / "raw"
     cache_dir = root / ".wiki-cache" / "parsed"
@@ -1192,7 +1197,7 @@ def cmd_import(args) -> int:
             "bytes": size,
             "sha256": digest,
             "status": state,
-            "kind": "office-pdf" if ext in converter.CONVERTIBLE else ("msg" if ext == ".msg" else "text"),
+            "kind": "office-pdf" if ext in convertible else ("msg" if ext == ".msg" else "text"),
             "markdown": str(target) if ext in converter.TEXT_SOURCES else None,
         }
 
@@ -1210,10 +1215,10 @@ def cmd_import(args) -> int:
             if reusable:
                 entry["markdown"] = known["markdown"]
                 entry["kind"] = known.get("kind", entry["kind"])
-                entry["converted"] = entry["kind"] in ("markitdown", "msg", "office-pdf")
+                entry["converted"] = entry["kind"] in ("markitdown", "msg", "office-pdf", "ocr")
                 if entry["converted"]:
                     counts["converted"] += 1
-            elif ext in converter.CONVERTIBLE or ext == ".msg":
+            elif ext in convertible or ext == ".msg":
                 proc = subprocess.run(
                     [sys.executable, str(converter_script), str(target),
                      "--json", "--cache-dir", str(cache_dir)],
@@ -1874,6 +1879,10 @@ def cmd_list(args) -> int:
     print(f"current:  {current or 'none'}")
     print("search:   always = in every search, on-demand = only with --on-demand/--with, "
           "active = only while it is the active wiki")
+    import markitdown_convert as converter
+    ocr = converter.ocr_settings()
+    print("ocr:      " + (f"router, model {ocr.get('model') or '(missing)'}" if ocr["mode"] == "router"
+                          else "reject (scanned PDFs and images are refused)"))
     for warning in registry.get("_warnings", []):
         print(f"warning:  {warning}")
     return 0

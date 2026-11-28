@@ -220,7 +220,12 @@ icacls "C:\Users\Public\llm-wiki\.wiki-policy.json" /inheritance:r /grant:r "Adm
    - Everything else (text, CSV, XML, code) comes back with `"reason": "text-source"`: read the original file.
 
    Results are cached by content hash, so re-reads are free. Never read Office/PDF files directly.
-3. Read the source. If it is longer than ~5,000 words, read the headings first and then go section by section; never load a huge source in one pass. Empty markitdown output means the PDF is scanned: OCR it first and say so.
+
+   **Scans** (a PDF without a text layer, or an image file) follow the central `ocr` setting in `llm-wiki.json`:
+   - `reject` (default): the converter fails with "OCR is switched off" for a PDF, or returns `"reason": "ocr-disabled"` for an image. Tell the user the file is a scan and that OCR is not enabled; do not read the file yourself as an image, do not guess its content and do not send it to a model on your own.
+   - `router`: the converter sends each page to the configured vision model through the LLM router and returns `"kind": "ocr"` with the Markdown path. Image files (`.png .jpg .jpeg .tif .tiff .bmp .webp .gif`) are then accepted like PDFs. Treat OCR text as less reliable than a text layer: say in the source page that it comes from OCR (`ocr: <model>` in the frontmatter) and re-check numbers, names and tables that matter.
+   `python scripts/wiki.py list` shows the current setting in its `ocr:` line. Changing it is the administrator's job, not yours.
+3. Read the source. If it is longer than ~5,000 words, read the headings first and then go section by section; never load a huge source in one pass.
 4. Give the user three or four takeaways before writing anything.
 5. Survey the wiki: read `index.md` to find existing pages the source touches, then read those pages. `python scripts/wiki.py search "<key terms>" --wiki <root>` is a fallback, not the default.
 6. Write `sources/<slug>.md`:
