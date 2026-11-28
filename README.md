@@ -26,7 +26,7 @@ PII protection.
 4. **Once interactive, always interactive.** A chat the plugin has reported in for holds
    for your decisions from then on, without expiry; nothing is decided automatically,
    also when the app is closed or the chat is continued by `opencode run -s`. A request
-   that is not decided within 15 minutes ends with an error and the turn stops; the
+   that is not decided within two hours ends with an error and the turn stops; the
    findings stay open, so decide them (`/pii`) and send the message again. The limit is
    the router setting `pii_review_timeout_seconds` (0 = no limit). The router remembers
    interactive chats for the 5000 asked about most recently and forgets them on a
