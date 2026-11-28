@@ -36,9 +36,13 @@ Pfad an.
 **Danach:** `opencode service restart` (Desktop-App: Fenster neu laden), im rechten
 Bereich **+ → Wiki**.
 
-Nur einen der beiden Wege verwenden. Läuft das Plugin aus Git und findet noch einen
-Ordner `plugins/opencode-wiki`, verschiebt es ihn nach
-`~/.config/opencode/opencode-wiki.local-copy-<Zeit>`, damit es nicht doppelt lädt.
+Nur einen der beiden Wege verwenden. Liegt neben einer Git-Installation noch ein Ordner
+`plugins/opencode-wiki`, listet opencode das Plugin doppelt und führt den Ordner aus. Ab
+1.1.0 räumt das Plugin das beim nächsten Start selbst auf: Steht in `opencode.json` eine
+Paket-Installation, verschiebt es den Ordner nach
+`~/.config/opencode/opencode-wiki.local-copy-<Zeit>`. Einen Ordner aus dem alten
+1.0.0-Zip vorher von Hand löschen; unter Windows auch dann, wenn das Verschieben an
+geöffneten Dateien scheitert.
 
 ## Skill und Befehl
 

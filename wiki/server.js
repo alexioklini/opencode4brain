@@ -95,9 +95,32 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
 }
 
 /**
- * A plugin folder under plugins/ loads on its own. When this copy runs from
- * somewhere else (Git install), such a folder would register the plugin twice,
- * so it is moved out of plugins/ and kept as a backup.
+ * True when opencode.json names a package install of this plugin (Git or registry).
+ * Searched in the raw text, so comments in the file do not matter.
+ */
+export function packageInstallConfigured(config = configDirectory()) {
+  for (const name of ["opencode.json", "opencode.jsonc"]) {
+    let text = ""
+    try {
+      text = fs.readFileSync(path.join(config, name), "utf8")
+    } catch {
+      continue
+    }
+    for (const match of text.matchAll(/"((?:\\.|[^"\\])*)"/g)) {
+      const value = match[1]
+      if (/^(?:[./~]|[A-Za-z]:[\\/]|file:)/.test(value)) continue
+      if (/::path:wiki$/.test(value) || /^(?:npm:)?opencode-wiki(?:@|$)/.test(value)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * A plugin folder under plugins/ loads on its own, next to a package install of the
+ * same plugin. opencode then lists it twice and runs only the first one, the folder.
+ * So the folder is moved out of plugins/ and kept as a backup: by the package copy
+ * when it gets to run, and by the folder copy itself once opencode.json names a
+ * package install.
  */
 export function retireLocalCopy({ root = packageRoot, config = configDirectory() } = {}) {
   for (const folder of ["plugins", "plugin"]) {
@@ -108,14 +131,14 @@ export function retireLocalCopy({ root = packageRoot, config = configDirectory()
     } catch {
       continue
     }
-    if (same) continue
+    if (same && !packageInstallConfigured(config)) continue
     try {
       if (JSON.parse(fs.readFileSync(path.join(local, "package.json"), "utf8")).name !== NAME) continue
       const backup = path.join(config, `${NAME}.local-copy-${Date.now()}`)
       fs.renameSync(local, backup)
       return backup
     } catch {
-      // Unreadable or locked: leave it, the user sees two entries in `opencode plugin list`.
+      // Unreadable or locked (Windows): leave it; `opencode plugin list` shows two entries.
     }
   }
   return ""
@@ -125,8 +148,9 @@ export default {
   id: NAME,
   setup() {
     try {
-      retireLocalCopy()
+      // Assets first: this may be the folder copy on its last run.
       installAssets()
+      retireLocalCopy()
     } catch {
       // The plugin must never keep opencode from starting; /wiki reports what is missing.
     }

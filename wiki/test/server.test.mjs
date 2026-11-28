@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import { compareVersions, findPython, installAssets, retireLocalCopy } from "../server.js"
+import { compareVersions, findPython, installAssets, packageInstallConfigured, retireLocalCopy } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "opencode-wiki-"))
@@ -77,4 +77,21 @@ test("a second local copy under plugins/ is moved away, the running copy stays",
   fs.writeFileSync(path.join(other, "package.json"), JSON.stringify({ name: "something-else" }))
   assert.equal(retireLocalCopy({ root, config }), "")
   assert.ok(fs.existsSync(other))
+})
+
+test("the folder copy retires itself once opencode.json names a package install", () => {
+  const config = temp()
+  const local = path.join(config, "plugins", "opencode-wiki")
+  fs.mkdirSync(local, { recursive: true })
+  fs.writeFileSync(path.join(local, "package.json"), JSON.stringify({ name: "opencode-wiki" }))
+  fs.writeFileSync(path.join(config, "opencode.json"), JSON.stringify({ plugins: [{ package: local, options: { wiki: "D:/kunden/opencode-wiki" } }] }))
+  assert.equal(packageInstallConfigured(config), false)
+  assert.equal(retireLocalCopy({ root: local, config }), "")
+  fs.writeFileSync(path.join(config, "opencode.json"),
+    '{ // comment\n "plugins": ["git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.1.0::path:wiki"] }')
+  assert.equal(packageInstallConfigured(config), true)
+  const backup = retireLocalCopy({ root: local, config })
+  assert.ok(backup && !fs.existsSync(local))
+  fs.writeFileSync(path.join(config, "opencode.json"), JSON.stringify({ plugins: ["git+https://github.com/alexioklini/opencode4brain.git#v0.3.3"] }))
+  assert.equal(packageInstallConfigured(config), false)
 })
