@@ -4,7 +4,7 @@
   "small_model": "llmrouter/elegy-5.3",
   "plugins": [
     {
-      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.3",
+      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.4",
       "options": {
         "baseURL": "{file:llmrouter.url}",
         "apiKey": "{file:llmrouter.key}"

@@ -36,7 +36,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.3"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.4"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -94,7 +94,7 @@ The relevant parts of the example:
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.3",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.4",
     "options": {
       "baseURL": "{file:llmrouter.url}",
       "apiKey": "{file:llmrouter.key}"
@@ -220,6 +220,52 @@ runs of the chat with status, duration, tokens and list cost per model; failed e
 show their HTTP status. The router keeps only this metadata, never the drafts, in memory
 for one hour.
 
+## PII check of a chat (`/pii-check`)
+
+A command plus a skill that review the current chat critically: what was not covered,
+what was not turned back, whether the model was confused by cover values or went in
+circles, and what that did to the result.
+
+Copy [`commands/pii-check.md`](commands/pii-check.md) into `~/.config/opencode/commands/`
+and the folder [`skills/pii-check`](skills/pii-check) into `~/.config/opencode/skills/`
+(both are in the release zip), then restart opencode. Needs Python 3.10+ and `opencode`
+on the PATH; router address and key come from `opencode.json`.
+
+```
+/pii-check                    # this chat
+/pii-check --session <id>     # another chat (ids: opencode session list)
+```
+
+**How it works.** The reviewing model sees the chat through the same PII filter: a cover
+value that was never turned back and a value that was covered correctly look the same to
+it, and whatever it writes is turned back before you read it. So the skill first runs
+`skills/pii-check/scripts/pii_check.py` on your machine. The script exports the chat,
+reads the session's PII data from the router and checks with the real values:
+
+| Code | Finding |
+|---|---|
+| `KEIN_SCHUTZ`, `KEINE_SITZUNG` | key without PII protection, or no PII record for the chat although a cloud model answered |
+| `ERKANNT_NICHT_GEDECKT` | values the PII service detected but sent on unchanged |
+| `NICHT_ERKANNT` | e-mail addresses, IBANs and phone numbers the PII service has no record of |
+| `DECKWERT_IM_WERKZEUG`, `DECKWERT_IN_ANTWORT`, `DECKWERT_IN_DATEN` | a cover value reached a tool, an answer or a file |
+| `DURCHGERUTSCHT`, `DECKWERT_VERBLIEBEN`, `DIENSTFEHLER`, `PRUEFUNG_OFFEN` | what the PII service itself counted |
+| `SCHLEIFE`, `FEHLERSERIE`, `WERKZEUGFEHLER`, `LANGER_ZUG`, `WIEDERHOLTE_ANTWORT` | the same tool call three times or more, failed calls, turns with many steps |
+| `OHNE_MODELLHINWEIS`, `OHNE_PRUEFDIALOG`, `MODELL_AUSSERHALB` | setup |
+
+The model then takes these findings as facts and adds what only reading can find: names
+and other personal details that are not in the list of cover values, covers that change
+the meaning, signs that the model doubted or "corrected" a cover value, and whether a
+loop has to do with PII. It writes the report into the chat and into a local file.
+
+**The report file** (`~/.opencode4brain/pii-check/pii-check-<session>-<time>.md`, readable
+only by you) is written by the script and holds the real values next to the cover values.
+Do not pass it on.
+
+**Limits.** The script does not see the exact text a provider received, only what the PII
+service recorded and what the chat shows. Names and free text are judged by the model and
+can be missed. Long tool results are shortened in the evidence. The review itself runs on
+the model you are chatting with and costs one more request through the router.
+
 ## Wiki (optional)
 
 [`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: a Markdown
@@ -252,7 +298,7 @@ or from `opencode-wiki-<version>.zip` in the releases. Details: [`wiki/README.md
 
 ```sh
 npm run bundle         # dist/ from src/ (core is inlined, no bundler)
-npm run check          # node --test (core)
+npm run check          # node --test (core) and Python tests (pii_check.py)
 PLAYWRIGHT=…/node_modules/playwright npm run check-gui   # desktop dialog with 250 findings in Chromium
 npm run pack-release   # release/opencode4brain-<version>.zip and release/opencode-wiki-<version>.zip
 ```
