@@ -311,7 +311,7 @@ python scripts/wiki.py lint --wiki <root>                # exit 1 on structural 
 python scripts/wiki.py stats --wiki <root>
 ```
 
-`status` is the quick dashboard: page counts, words, links, broken links, orphans, cache size, last import with counters, the newest `log.md` entries and the most recently changed pages. The global OpenCode command `/wiki` runs it and summarizes the result; `/wiki use <name>` switches the active wiki, `/wiki use` lists the candidates, `/wiki list` shows the rights table, `/wiki search <terms>` searches, `/wiki lint` checks.
+`status` is the quick dashboard: the active wiki with its origin (global, team, private) and search mode, page counts, words, links, broken links, orphans, cache size, every wiki with origin, search mode and whether a plain search covers it, the OCR setting, last import with counters, the newest `log.md` entries and the most recently changed pages. The global OpenCode command `/wiki` runs it and summarizes the result; `/wiki use <name>` switches the active wiki, `/wiki use` lists the candidates, `/wiki list` shows the rights table, `/wiki search <terms>` searches, `/wiki lint` checks.
 
 `lint` reports broken and ambiguous `[[wikilinks]]`, orphan pages, missing frontmatter or `type`, oversized pages (soft 400 / hard 800 lines) and stale `updated` dates. Present findings as proposed fixes; never rewrite the user's pages silently.
 

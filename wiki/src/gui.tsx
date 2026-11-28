@@ -29,10 +29,27 @@ interface Source {
   page: string
 }
 
+interface WikiRow {
+  name: string
+  scope: string
+  search: string
+  current: boolean
+  reachable: boolean
+  readable: boolean
+  in_search: boolean
+  path: string
+}
+
 interface Snapshot {
   generated?: string
   wiki?: string
   active?: string
+  name?: string
+  scope?: string
+  search?: string
+  wikis?: WikiRow[]
+  ocr?: { mode: string; model: string }
+  warnings?: string[]
   kpis?: Record<string, number>
   concepts?: Concept[]
   sources?: Source[]
@@ -44,6 +61,58 @@ function Kpi(props: { label: string; value: number }) {
     <div style={{ border: LINE, "border-radius": "8px", padding: "6px 8px" }}>
       <div style={{ "font-size": "16px", "font-weight": 700 }}>{props.value}</div>
       <div style={{ "font-size": "10px", opacity: 0.6 }}>{props.label}</div>
+    </div>
+  )
+}
+
+const SCOPE: Record<string, string> = { global: "global", team: "Team", private: "privat", shared: "geteilt" }
+const SEARCH: Record<string, string> = { always: "immer", "on-demand": "bei Bedarf", active: "nur wenn aktiv" }
+
+function Badge(props: { text: string; title: string; strong?: boolean }) {
+  return (
+    <span
+      title={props.title}
+      style={{
+        border: LINE,
+        "border-radius": "999px",
+        padding: "1px 7px",
+        "font-size": "10px",
+        "white-space": "nowrap",
+        opacity: props.strong ? 1 : 0.75,
+        "font-weight": props.strong ? 600 : 400,
+      }}
+    >
+      {props.text}
+    </span>
+  )
+}
+
+function WikiList(props: { rows: WikiRow[] }) {
+  return (
+    <div style={{ padding: "0 12px 10px" }}>
+      <div style={{ "font-size": "10px", opacity: 0.6, "margin-bottom": "4px" }}>
+        Wikis · Herkunft · Suche
+      </div>
+      <For each={props.rows}>
+        {(row) => (
+          <div
+            title={row.path}
+            style={{ display: "flex", "align-items": "center", gap: "6px", padding: "3px 0", opacity: row.reachable && row.readable ? 1 : 0.5 }}
+          >
+            <span
+              title={row.in_search ? "wird bei einer normalen Suche durchsucht" : "bei einer normalen Suche nicht dabei"}
+              style={{ width: "7px", height: "7px", "border-radius": "50%", border: LINE, background: row.in_search ? "currentColor" : "transparent", flex: "none" }}
+            />
+            <span style={{ flex: 1, overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", "font-weight": row.current ? 700 : 400 }}>
+              {row.name}
+              {row.current ? " (aktiv)" : ""}
+              {!row.reachable ? " · nicht erreichbar" : !row.readable ? " · kein Leserecht" : ""}
+            </span>
+            <Badge text={SCOPE[row.scope] ?? row.scope} title="Herkunft der Liste: global, Team oder privat" />
+            <Badge text={SEARCH[row.search] ?? row.search} title="Suchmodus: immer, bei Bedarf oder nur wenn aktiv" strong={row.search === "always"} />
+          </div>
+        )}
+      </For>
     </div>
   )
 }
@@ -97,6 +166,10 @@ function WikiPanel() {
         <Kpi label="Cache" value={kpi("cache_files")} />
       </div>
 
+      <Show when={(data().wikis ?? []).length > 0}>
+        <WikiList rows={data().wikis ?? []} />
+      </Show>
+
       <div style={{ padding: "0 12px 8px" }}>
         <input
           value={query()}
@@ -146,7 +219,11 @@ function WikiPanel() {
       </div>
 
       <div style={{ padding: "6px 12px", "border-top": LINE, opacity: 0.55, "font-size": "10px" }}>
-        aktiv: {data().active ?? "auto"} · Stand {data().generated ?? "?"}
+        aktiv: {data().active ?? "auto"} · OCR:{" "}
+        {data().ocr?.mode === "router" ? data().ocr?.model || "Modell fehlt" : "aus"} · Stand {data().generated ?? "?"}
+        <Show when={(data().warnings ?? []).length > 0}>
+          <div title={(data().warnings ?? []).join("\n")}>Hinweis: {(data().warnings ?? []).length} Liste(n) nicht lesbar</div>
+        </Show>
       </div>
     </div>
   )

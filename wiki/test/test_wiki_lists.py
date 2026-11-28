@@ -96,6 +96,25 @@ class ListsTest(unittest.TestCase):
         self.assertIn("[handbuch]", text)
         self.assertIn("on demand, not searched: archiv", text)
 
+    def test_status_and_dashboard_show_origin_and_search_mode(self) -> None:
+        self.box.run("use", "meins")
+        report = json.loads(self.box.run("status", "--json").stdout)
+        self.assertEqual((report["name"], report["scope"], report["search"]), ("meins", "private", "active"))
+        rows = {row["name"]: row for row in report["wikis"]}
+        self.assertEqual({name: (row["scope"], row["search"], row["in_search"]) for name, row in rows.items()}, {
+            "handbuch": ("global", "always", True), "archiv": ("global", "on-demand", False),
+            "vertrieb": ("team", "always", True), "meins": ("private", "active", True),
+            "notizen": ("private", "active", False)})
+        self.assertEqual(report["ocr"], {"mode": "reject", "model": ""})
+        text = self.box.run("status").stdout
+        self.assertIn("name:    meins (origin private, search active)", text)
+        self.assertRegex(text, r"handbuch\s+global\s+always\s+yes")
+        self.assertEqual(self.box.run("dashboard").returncode, 0)
+        panel = json.loads((self.mine / ".wiki-cache" / "dashboard.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(row["name"] for row in panel["wikis"]), sorted(rows))
+        self.assertEqual((panel["name"], panel["scope"]), ("meins", "private"))
+        self.assertIn("<th>Herkunft</th>", (self.mine / ".wiki-cache" / "dashboard.html").read_text(encoding="utf-8"))
+
     def test_user_can_put_a_private_wiki_into_every_search(self) -> None:
         self.box.run("use", "meins")
         result = self.box.run("config", "--wiki", "notizen", "--search", "always")

@@ -3,7 +3,7 @@ description: Wiki-Status, Wiki auswählen, Liste oder Suche
 ---
 Fasse die Ausgabe unten kurz auf Deutsch zusammen:
 
-- ohne Argument: Status (Seiten, Links, letzter Import, letzte Aktivitäten, Warnungen, nächster Schritt)
+- ohne Argument: Status (Name des aktiven Wikis mit Herkunft und Suchmodus, Seiten, Links, letzter Import, letzte Aktivitäten, Warnungen, nächster Schritt). Gib danach die Zeilen unter `wikis:` als kleine Tabelle wieder: Name, Herkunft (global, Team, privat), Suchmodus (always = immer, on-demand = bei Bedarf, active = nur wenn aktiv) und ob eine normale Suche das Wiki erfasst. Nenne die `ocr:`-Zeile in einem Satz.
 - `use <name>`: bestätige das aktive Wiki und zeige den Status
 - `use` ohne Namen: die Liste unten zeigt die Wikis mit Rechten. Stelle die verfügbaren Wikis zusätzlich mit dem question-Tool als Auswahl bereit (Optionen: die Namen aus der Liste), setze die Wahl danach mit `__PYTHON__ __WIKI_CMD__ use <name>` und zeige den Status. Alternativ funktioniert `/wiki use <nummer>`.
 - `use <nummer>`: die Nummer bezieht sich auf die Reihenfolge der Wiki-Liste.

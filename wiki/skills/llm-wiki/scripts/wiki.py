@@ -1349,6 +1349,56 @@ def first_summary(body: str) -> str:
     return ""
 
 
+def wiki_overview(root: Path | None = None, registry: dict | None = None) -> dict:
+    """Where each wiki comes from and whether a plain search covers it.
+
+    Shared by `status`, the dashboard file (desktop side panel) and `list`.
+    """
+    registry = registry if registry is not None else load_registry()
+    rows = []
+    current: dict | None = None
+    for name, entry in sorted(registry["wikis"].items()):
+        try:
+            path = Path(entry["path"]).expanduser().resolve()
+        except OSError:
+            path = Path(entry["path"]).expanduser()
+        reachable = is_wiki(path)
+        readable = bool(effective_permissions(path, registry)["permissions"].get("read"))
+        is_current = root is not None and path == root
+        mode = entry.get("search") or "active"
+        row = {
+            "name": name,
+            "scope": entry.get("scope", "private"),
+            "search": mode,
+            "managed": bool(entry.get("_managed")),
+            "current": is_current,
+            "reachable": reachable,
+            "readable": readable,
+            "in_search": reachable and readable and (is_current or mode == "always"),
+            "path": str(path),
+        }
+        rows.append(row)
+        if is_current:
+            current = row
+    if root is not None and current is None:
+        # A wiki found by folder or project config that is in no list.
+        current = {"name": "(unregistered)", "scope": "private", "search": "active", "managed": False,
+                   "current": True, "reachable": True, "readable": True, "in_search": True, "path": str(root)}
+        rows.insert(0, current)
+    import markitdown_convert as converter
+    ocr = converter.ocr_settings()
+    return {
+        "current": current,
+        "wikis": rows,
+        "ocr": {"mode": ocr["mode"], "model": ocr.get("model") or ""},
+        "warnings": list(registry.get("_warnings", [])),
+    }
+
+
+SCOPE_LABEL = {"global": "global", "team": "Team", "private": "privat", "shared": "geteilt"}
+SEARCH_LABEL = {"always": "immer", "on-demand": "bei Bedarf", "active": "nur wenn aktiv"}
+
+
 def cmd_status(args) -> int:
     root = find_wiki(args.wiki)
     require_permission(root, "read")
@@ -1420,18 +1470,37 @@ def cmd_status(args) -> int:
         "log": log_lines,
         "recent": recent_rows,
     }
+    overview = wiki_overview(root)
+    report.update({"name": (overview["current"] or {}).get("name"),
+                   "scope": (overview["current"] or {}).get("scope"),
+                   "search": (overview["current"] or {}).get("search"),
+                   "wikis": overview["wikis"], "ocr": overview["ocr"],
+                   "warnings": overview["warnings"]})
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
 
     print(f"wiki:    {root}")
+    print(f"name:    {report['name']} (origin {report['scope']}, search {report['search']})")
     types = ", ".join(f"{k}={v}" for k, v in sorted(by_type.items()))
     print(f"pages:   {len(pages)}" + (f" ({types})" if types else ""))
     print(f"words:   {report['words']}")
     print(f"links:   {links} (orphans={orphans}, broken={broken})")
     print(f"cache:   {len(cache_files)} converted files, {cache_bytes / 1048576:.1f} MB")
     print(f"active:  {load_registry().get('active') or 'auto'}")
+    print("wikis:   name / origin / search mode / covered by a plain search")
+    for row in overview["wikis"]:
+        note = "" if row["reachable"] else "  (not reachable)"
+        if row["reachable"] and not row["readable"]:
+            note = "  (no read permission)"
+        print(f"  {'>' if row['current'] else ' '} {row['name']:<16} {row['scope']:<8} {row['search']:<10} "
+              f"{'yes' if row['in_search'] else 'no'}{note}")
+    ocr = overview["ocr"]
+    print("ocr:     " + (f"router, model {ocr['model'] or '(missing)'}" if ocr["mode"] == "router"
+                         else "reject (scanned PDFs and images are refused)"))
+    for warning in overview["warnings"]:
+        print(f"warning: {warning}")
     if last_import:
         counts = last_import["counts"]
         summary = ", ".join(f"{k}={v}" for k, v in counts.items())
@@ -1534,6 +1603,18 @@ def cmd_dashboard(args) -> int:
         summary = ", ".join(f"{k}={v}" for k, v in counts.items())
         import_line = f"{esc(last_import.get('created', ''))} · {esc(last_import.get('source', ''))} · {esc(summary)}"
 
+    overview = wiki_overview(root)
+    wiki_rows = "".join(
+        f"<tr><td>{'<b>' if row['current'] else ''}{esc(row['name'])}{'</b>' if row['current'] else ''}</td>"
+        f"<td>{esc(SCOPE_LABEL.get(row['scope'], row['scope']))}</td>"
+        f"<td>{esc(SEARCH_LABEL.get(row['search'], row['search']))}</td>"
+        f"<td>{'ja' if row['in_search'] else 'nein'}"
+        f"{'' if row['reachable'] else ' (nicht erreichbar)'}</td></tr>"
+        for row in overview["wikis"]
+    ) or '<tr><td colspan="4">keine Wikis registriert</td></tr>'
+    ocr_line = (f"über Modell {overview['ocr']['model'] or '(fehlt)'}" if overview["ocr"]["mode"] == "router"
+                else "aus (Scans werden abgelehnt)")
+
     document = f"""<!doctype html>
 <html lang="de">
 <head>
@@ -1590,6 +1671,13 @@ def cmd_dashboard(args) -> int:
   <h2>Themen</h2>
   <div class="cards">{"".join(concept_rows)}</div>
 
+  <h2>Wikis</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Herkunft</th><th>Suche</th><th>In der Suche</th></tr></thead>
+    <tbody>{wiki_rows}</tbody>
+  </table>
+  <p class="muted" style="margin:6px 0 0">Texterkennung: {esc(ocr_line)}</p>
+
   <h2>Aktuelle Aktivitäten</h2>
   <ul class="log">{log_items or "<li>keine Einträge</li>"}</ul>
 
@@ -1611,6 +1699,12 @@ def cmd_dashboard(args) -> int:
         "generated": dt.datetime.now().isoformat(timespec="seconds"),
         "wiki": str(root),
         "active": load_registry().get("active") or "auto",
+        "name": (overview["current"] or {}).get("name"),
+        "scope": (overview["current"] or {}).get("scope"),
+        "search": (overview["current"] or {}).get("search"),
+        "wikis": overview["wikis"],
+        "ocr": overview["ocr"],
+        "warnings": overview["warnings"],
         "kpis": {
             "pages": len(pages),
             "sources": len(sources),

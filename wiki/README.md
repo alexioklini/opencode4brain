@@ -12,7 +12,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.1::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.3.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -134,7 +134,8 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 - **Gleicher Name in zwei Listen:** global vor Team vor privat.
 - Ohne `sources` bleibt alles wie bisher in der einen Datei.
 
-`wiki.py list` zeigt je Wiki Herkunft (`scope`), Suchmodus und Rechte.
+`/wiki`, `/wiki list` und das Side-Panel zeigen je Wiki Herkunft, Suchmodus und ob eine
+normale Suche es erfasst; `wiki.py list` zusätzlich die Rechte.
 
 ## Texterkennung (OCR)
 
@@ -181,14 +182,16 @@ speichert die Antwort als Markdown im Cache. Dann nimmt der Import auch `.png .j
 
 ## Side-Panel
 
-Das Panel liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
+Das Panel zeigt neben Kennzahlen und Quellen alle Wikis mit Herkunft (global, Team,
+privat), Suchmodus und einem Punkt für „bei einer normalen Suche dabei“; unten steht die
+OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
 `wiki.py dashboard`. Standard ist `~/wiki`; ein anderer Pfad über die Plugin-Option
 `wiki` in `opencode.json`:
 
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.1::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.3.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }
