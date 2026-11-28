@@ -322,10 +322,32 @@ const plugin = {
       }
     }
 
+    const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000
+    const stats = createPollStats(interval)
+    let pending = 0
+    let pendingSession = ""
+    const statusPanel = () => {
+      const sessionID = currentSession()
+      const running = sessionID ? piiSessionRunning(ctx.data, sessionID) : false
+      return ctx.ui.dialog.alert({
+        title: "PII-Status",
+        message: piiStatusReport(Date.now(), sessionID, running, stats.snapshot(Date.now()),
+          { pending, dialog: open, autoReview: options.autoReview }),
+      })
+    }
+
     ctx.keymap.layer(() => ({
       // Reachable from the prompt as well, so /pii shows in slash completion.
       mode: "global",
       commands: [{
+        id: "opencode4brain.status",
+        title: "PII-Status",
+        description: "Ob opencode einen laufenden Zug meldet und wie oft das Plugin den Router fragt",
+        group: "llm-router",
+        palette: true,
+        slash: { name: "pii-status" },
+        run: () => void statusPanel(),
+      }, {
         id: "opencode4brain.review",
         title: "PII-Prüfung",
         description: "PII-Funde dieser Sitzung als korrekt oder Fehlalarm einstufen",
@@ -344,22 +366,22 @@ const plugin = {
       }],
     }))
 
-    const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000
     const due = createPollPacer()
-    let pending = 0
-    let pendingSession = ""
     const timer = setInterval(async () => {
       const sessionID = currentSession()
       if (sessionID !== pendingSession) {
         pendingSession = sessionID
         pending = 0
       }
+      const running = sessionID ? piiSessionRunning(ctx.data, sessionID) : false
+      stats.tick(running)
       // Only while a turn of the open session runs (see createPollPacer): the router
       // waits at the start of a turn for this client, so idle sessions stay silent.
-      if (!due(Date.now(), sessionID, { running: piiSessionRunning(ctx.data, sessionID), dialog: open, pending })) return
+      if (!due(Date.now(), sessionID, { running, dialog: open, pending })) return
       watchMoa(sessionID).catch(() => {})
       if (options.autoReview === false) return
       try {
+        stats.asked(Date.now())
         // Also while the dialog is open: each poll tells the router that somebody
         // reviews, which keeps an "attended" request held until the decisions are made.
         const count = await client.pending(sessionID)

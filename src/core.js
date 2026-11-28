@@ -530,6 +530,56 @@ function piiSessionRunning(data, sessionID) {
   }
 }
 
+// What /pii-status shows: whether the host reports a running turn and how often the
+// router was actually asked. Kept in memory only; reading it asks nobody.
+function createPollStats(tickMs) {
+  const tick = typeof tickMs === "number" && tickMs > 0 ? tickMs : 1000
+  const asks = []
+  const seen = { running: 0, idle: 0, unknown: 0 }
+  return {
+    tick(running) {
+      seen[running === true ? "running" : running === false ? "idle" : "unknown"] += tick
+    },
+    asked(now) {
+      asks.push(now)
+      while (asks.length && now - asks[0] > 600000) asks.shift()
+    },
+    snapshot(now) {
+      return {
+        last: asks.length ? asks[asks.length - 1] : null,
+        minute: asks.filter((at) => now - at <= 60000).length,
+        tenMinutes: asks.filter((at) => now - at <= 600000).length,
+        seen: { running: seen.running, idle: seen.idle, unknown: seen.unknown },
+      }
+    },
+  }
+}
+
+function piiStatusReport(now, sessionID, running, snapshot, info) {
+  const seconds = (ms) => Math.round(ms / 1000) + " s"
+  const status = running === true ? "läuft" : running === false ? "ruht" : "unbekannt"
+  let verdict
+  if (!sessionID) verdict = "Kein Chat geöffnet: es wird nicht gefragt."
+  else if (running === undefined) {
+    verdict = "opencode meldet dem Plugin keinen Status. Es fragt deshalb wie früher jede Sekunde, auch im Leerlauf."
+  } else if (running) verdict = "Ein Zug läuft: die Abfrage im Sekundentakt ist richtig."
+  else if (info.dialog || info.pending > 0) verdict = "Der Chat ruht, aber Funde warten oder der Dialog ist offen: es wird weiter gefragt."
+  else if (snapshot.minute <= 4) verdict = "Der Chat ruht und es wird nicht gefragt: die Statusmeldung funktioniert."
+  else verdict = "Der Chat ruht, in der letzten Minute wurde aber " + snapshot.minute + "-mal gefragt. Kurz nach einem Zug ist das normal; nach einer Minute Ruhe erneut prüfen."
+  return [
+    "Chat: " + (sessionID || "keiner"),
+    "Status laut opencode: " + status,
+    "Letzte Abfrage beim Router: " + (snapshot.last === null ? "noch keine" : "vor " + seconds(now - snapshot.last)),
+    "Abfragen: " + snapshot.minute + " in der letzten Minute, " + snapshot.tenMinutes + " in den letzten 10 Minuten",
+    "Beobachtet seit Start des Plugins: läuft " + seconds(snapshot.seen.running) + ", ruht " + seconds(snapshot.seen.idle) +
+      ", unbekannt " + seconds(snapshot.seen.unknown),
+    "Wartende Funde: " + (info.pending || 0) + " · Dialog " + (info.dialog ? "offen" : "geschlossen") +
+      " · automatischer Dialog " + (info.autoReview === false ? "aus" : "an"),
+    "",
+    verdict,
+  ].join("\n")
+}
+
 // Announces each finished MoA run of the open session once. The first look at a
 // session only records what is already there, so old runs are not announced again.
 function createMoaWatcher(client, announce, every) {

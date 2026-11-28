@@ -5,7 +5,7 @@ import vm from "node:vm"
 
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
-const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings, piiResolveOptions, moaModelNames, moaSummary, moaDetails, createMoaWatcher, createPollPacer, piiSessionRunning })", {})
+const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings, piiResolveOptions, moaModelNames, moaSummary, moaDetails, createMoaWatcher, createPollPacer, piiSessionRunning, createPollStats, piiStatusReport })", {})
 
 function fakeRouter(routes) {
   const calls = []
@@ -289,4 +289,32 @@ test("a host that cannot tell whether a turn runs is asked like before", () => {
   assert.equal(core.piiSessionRunning({ session: { status: () => "other" } }, "s"), undefined)
   assert.equal(core.piiSessionRunning({ session: {} }, "s"), undefined)
   assert.equal(core.piiSessionRunning(undefined, "s"), undefined)
+})
+
+test("/pii-status tells whether the host reports turns and how often the router is asked", () => {
+  const stats = core.createPollStats(1000)
+  for (let i = 0; i < 60; i++) stats.tick(false)
+  stats.asked(1000)
+  let snap = stats.snapshot(61000)
+  assert.deepEqual(plain(snap), { last: 1000, minute: 1, tenMinutes: 1, seen: { running: 0, idle: 60000, unknown: 0 } })
+  const idle = core.piiStatusReport(61000, "ses_a", false, snap, { pending: 0, dialog: false })
+  assert.match(idle, /Status laut opencode: ruht/)
+  assert.match(idle, /Letzte Abfrage beim Router: vor 60 s/)
+  assert.match(idle, /1 in der letzten Minute/)
+  assert.match(idle, /die Statusmeldung funktioniert/)
+
+  for (let now = 62000; now <= 121000; now += 1000) { stats.tick(undefined); stats.asked(now) }
+  snap = stats.snapshot(121000)
+  assert.equal(snap.minute, 60)
+  const unknown = core.piiStatusReport(121000, "ses_a", undefined, snap, { pending: 0, dialog: false })
+  assert.match(unknown, /Status laut opencode: unbekannt/)
+  assert.match(unknown, /meldet dem Plugin keinen Status/)
+
+  assert.match(core.piiStatusReport(121000, "ses_a", true, snap, {}), /Ein Zug läuft/)
+  assert.match(core.piiStatusReport(121000, "ses_a", false, snap, { pending: 2 }), /Funde warten oder der Dialog ist offen/)
+  assert.match(core.piiStatusReport(121000, "ses_a", false, snap, { pending: 0 }), /60-mal gefragt/)
+  assert.match(core.piiStatusReport(0, "", false, core.createPollStats().snapshot(0), {}), /Kein Chat geöffnet/)
+  // Asks older than ten minutes are forgotten.
+  stats.asked(900000)
+  assert.equal(stats.snapshot(900000).tenMinutes, 1)
 })

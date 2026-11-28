@@ -445,6 +445,39 @@ exports.default = Plugin.define({
       })
     }
 
+    const stats = createPollStats(1000)
+    let pending = 0
+    let pendingSession = ""
+    let statusDialog = null
+    const running = (sessionID) => {
+      const session = ctx.sessions.current()
+      return session && session.id === sessionID && session.server ? piiSessionRunning(session.server.data, sessionID) : undefined
+    }
+    function openStatus() {
+      if (statusDialog) return
+      const sessionID = currentSession()
+      const text = piiStatusReport(Date.now(), sessionID, sessionID ? running(sessionID) : false, stats.snapshot(Date.now()),
+        { pending, dialog: !!dialog, autoReview: options.autoReview })
+      const root = el("pre", "margin:0;white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace", text)
+      const footer = el("div", "display:flex;justify-content:flex-end;gap:8px")
+      statusDialog = ctx.dialogs.open((handle) => {
+        solid.onCleanup(() => { statusDialog = null })
+        web.insert(footer, solid.createComponent(ctx.ui.Button, { variant: "contrast", size: "small", onClick: () => handle.close(), children: "Schließen" }))
+        return solid.createComponent(ctx.ui.Dialog, { title: "PII-Status", size: "large", children: root, footer })
+      })
+    }
+
+    ctx.add(Command, () => ({
+      id: "status",
+      title: "PII-Status",
+      description: "Ob opencode einen laufenden Zug meldet und wie oft das Plugin den Router fragt",
+      keywords: "pii status abfrage polling llm-router",
+      group: "llm-router",
+      section: "session",
+      slash: { name: "pii-status" },
+      run: () => openStatus(),
+    }))
+
     ctx.add(Command, () => ({
       id: "review",
       title: "PII-Prüfung",
@@ -481,22 +514,19 @@ exports.default = Plugin.define({
     // turn of the open session runs (see createPollPacer): the router waits at the
     // start of a turn for this client, so idle sessions stay silent.
     const due = createPollPacer()
-    let pending = 0
-    let pendingSession = ""
-    const running = (sessionID) => {
-      const session = ctx.sessions.current()
-      return session && session.id === sessionID && session.server ? piiSessionRunning(session.server.data, sessionID) : undefined
-    }
     const timer = setInterval(async () => {
       const sessionID = currentSession()
       if (sessionID !== pendingSession) {
         pendingSession = sessionID
         pending = 0
       }
-      if (!client || !due(Date.now(), sessionID, { running: running(sessionID), dialog: !!dialog, pending })) return
+      const active = sessionID ? running(sessionID) : false
+      stats.tick(active)
+      if (!client || !due(Date.now(), sessionID, { running: active, dialog: !!dialog, pending })) return
       if (watchMoa) watchMoa(sessionID).catch(() => {})
       if (options.autoReview === false) return
       try {
+        stats.asked(Date.now())
         // Also while the dialog is open: each poll tells the router that somebody
         // reviews, which keeps an "attended" request held until the decisions are made.
         const count = await client.pending(sessionID)

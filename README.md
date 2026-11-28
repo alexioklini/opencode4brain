@@ -37,6 +37,11 @@ PII protection.
    waits 2.5 s once for a review client.
 
 If opencode does not tell the plugin whether a turn runs, it asks every second as before.
+**`/pii-status`** (palette: "PII-Status") shows which it is: the status opencode reports
+for the open chat (läuft, ruht, unbekannt), when the router was last asked and how often
+in the last minute, and a one-line verdict. Check it after a minute of idling (expected:
+"ruht", at most one ask) and during a long turn (expected: "läuft"). The command asks
+nobody; it reads what the plugin counted since it started.
 
 Decisions apply to the current session. With the `user` option, a false positive is
 also stored as that user's vote and applies in later sessions.
@@ -48,7 +53,7 @@ also stored as that user's vote and applies in later sessions.
 **Option A: from Git (recommended, for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.5"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.6"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -106,7 +111,7 @@ The relevant parts of the example:
     // Option A: the Git specifier as installed by `opencode plugin add`
     // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
     //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.5",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.6",
     "options": {
       "baseURL": "{file:llmrouter.url}",
       "apiKey": "{file:llmrouter.key}"
