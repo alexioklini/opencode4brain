@@ -1,0 +1,272 @@
+---
+name: llm-wiki
+description: Lightweight Markdown knowledge base for OpenCode. Create one shared wiki plus private wikis per working directory; bulk-import a folder or network share; ingest PDFs, Office files, Outlook .msg, text, CSV, XML and source code (Python, HTML, SQL, JCL/REXX/COBOL, DB2 scripts) into linked Markdown pages, then answer questions with citations. Converts .pdf/.docx/.xlsx/.pptx/.msg with markitdown before reading. Trigger on "create a wiki", "import this share", "add this to my wiki", "ingest", "what does the wiki say", "lint the wiki".
+---
+
+# LLM Wiki (lightweight)
+
+A small, local, Markdown-only knowledge base. No embeddings, no vector database, no graph server: pages are plain files, retrieval is index-first plus keyword search, and Office/PDF sources are converted with markitdown before they are read. Text, CSV, XML and source code are read directly.
+
+## Where the wiki lives
+
+Several wikis can coexist: one shared wiki for all users, one per project, additional private ones by name. Resolve the target wiki in this order:
+
+1. a name or path the user states ("im Kunden-Wiki", "in ~/wiki"),
+2. `--wiki NAME|PATH` or the `LLM_WIKI` env var,
+3. the nearest project config (see below),
+4. the pinned selection from `wiki.py use` (persisted in the registry),
+5. the nearest `wiki/` or `.wiki/` directory from the current working directory upwards,
+6. the registry default (usually the shared or global wiki),
+7. `~/wiki`.
+
+**Project config** — the nearest file walking up from the working directory:
+
+```json
+// .opencode/llm-wiki.json, llm-wiki.json or .wiki.json
+{ "wiki": "projekt-x" }
+```
+
+```json
+{ "path": "wiki" }
+```
+
+Relative paths resolve against the project root. For compatibility, `.opencode/config.json` is also read, but only its `llmWiki` block (`{"llmWiki": {"wiki": "..."}}`); OpenCode itself does not read that file — its own config is `opencode.json(c)`.
+
+A project config beats `use`, so a repository can pin its wiki; `--wiki` and `LLM_WIKI` still win. `python scripts/wiki.py use NAME` pins every later call to one wiki until `python scripts/wiki.py use auto`. `python scripts/wiki.py list` shows all registered wikis with read/write/create rights and marks the default (`*`) and the active one (`>`). `python scripts/wiki.py search --all "<query>"` searches every readable wiki and prefixes each hit with `[name]`.
+
+Resolve exactly one wiki per task. If the request could target two wikis, ask which one and offer the list. Never read from one wiki and write into another by accident.
+
+## Create a wiki
+
+Creating a wiki is a first-class operation, not a prerequisite the user has to run by hand. When the user says "erstelle ein Wiki", "create a wiki", "init wiki" or asks for one implicitly (first ingest, no wiki present), do it right away:
+
+1. Ask exactly one question: **shared for all users**, **personal global**, or **in this project** (default suggestion is this project when the user is inside a repo, otherwise personal).
+2. Create it:
+
+   ```bash
+   python scripts/wiki.py init --shared --name shared     # C:\Users\Public\llm-wiki, all users
+   python scripts/wiki.py init --global                   # ~/wiki, this user, all projects
+   python scripts/wiki.py init --name projekt-x           # ./wiki, registered as projekt-x
+   python scripts/wiki.py init D:\pfad\zum\wiki --name kunde-a
+   ```
+
+3. Confirm the path in one sentence and continue with the user's actual request (ingest or query). Do not stop at "wiki created".
+
+`init` is idempotent: it never overwrites existing pages, `index.md` or `log.md`.
+
+## Several wikis
+
+| Kind | Where | Registry name |
+|---|---|---|
+| Shared, all users | `C:\Users\Public\llm-wiki` | `shared` |
+| Personal, all projects | `~/wiki` | `global` |
+| Project | `<project>/wiki` (auto-detected from subfolders) | any, optional |
+| Extra private | any path | via `init --name` / `register` |
+
+- `python scripts/wiki.py list` shows all registered wikis, scope, read/write/create rights, page count and the current one; `which` prints the resolved root; `use NAME|auto` pins or unpins the target for all later calls.
+- `python scripts/wiki.py search --all "<query>"` queries every readable wiki and labels each hit with its wiki name.
+- A shared wiki is a commons: append to `log.md` instead of rewriting it, never delete other users' pages, and end log lines with the author, e.g. `## [2026-11-27] ingest | Titel [aklinsky]`.
+- Nothing is locked. Two simultaneous writes can overwrite each other: re-read a page immediately before a targeted edit, prefer appends for index/log, and put the shared wiki in git or on a versioned file share if several people write often.
+- Names win over paths only when they match a registry entry; otherwise the value is treated as a path.
+
+## Permissions
+
+Three rights, checked by `wiki.py` and honoured by the agent:
+
+| Right | Covers |
+|---|---|
+| `read` | searching, reading pages, answering questions |
+| `write` | ingest, edits, deletions, policy changes in an existing wiki |
+| `create` | creating new wikis (`init`) |
+
+Rights apply on two levels:
+
+1. **General** — the user's default for every wiki.
+2. **Per wiki** — an override for one wiki; it replaces the general value, so it may also *loosen* it (e.g. read-only everywhere except your own project wiki).
+3. **Wiki policy** — `<root>/.wiki-policy.json`, set by the wiki owner. It is a ceiling: a deny there always wins over both user levels.
+
+**User config** — `~/.config/opencode/llm-wiki.json` (this user):
+
+```json
+{
+  "permissions": { "read": true, "write": true, "create": true },
+  "default": "shared",
+  "wikis": {
+    "projekt": { "path": "C:\\work\\projekt\\wiki", "scope": "private" },
+    "shared":  { "path": "C:\\Users\\Public\\llm-wiki", "scope": "shared",
+                 "permissions": { "write": false } }
+  }
+}
+```
+
+**Wiki policy** — `<root>/.wiki-policy.json` (one file per wiki, managed by whoever owns it):
+
+```json
+{
+  "default": { "read": true, "write": false },
+  "users": { "aklinsky": { "read": true, "write": true } }
+}
+```
+
+Check and change rights:
+
+```bash
+python scripts/wiki.py permissions --wiki shared        # effective rights + origin
+python scripts/wiki.py guard --right write --wiki .     # exit 3 = denied
+
+python scripts/wiki.py config --no-write                # general: read-only everywhere
+python scripts/wiki.py config --wiki projekt --write    # exception: writable in projekt
+python scripts/wiki.py config --no-create               # may not create wikis
+python scripts/wiki.py config --default shared          # default wiki
+
+python scripts/wiki.py grant --wiki shared --user gast --read --no-write
+python scripts/wiki.py grant --wiki shared --no-write   # all users
+```
+
+`create` is only evaluated against the general level; `grant` manages `read`/`write` in the central wiki policy. A policy deny also blocks `grant` for that user, so lifting a deny on yourself requires editing `.wiki-policy.json` as the wiki owner (or an admin). Before every ingest or edit run `guard --right write`; before answering run `guard --right read`. On exit 3 do not touch the wiki: explain which right is missing and which config file to change.
+
+This is a guardrail, not a security boundary — plain Markdown stays reachable outside the CLI. For hard limits use NTFS ACLs:
+
+```powershell
+icacls "C:\Users\Public\llm-wiki" /grant:r "Gast:(OI)(CI)RX"
+icacls "C:\Users\Public\llm-wiki\.wiki-policy.json" /inheritance:r /grant:r "Administratoren:(F)" "Gast:(R)"
+```
+
+## Layout
+
+```
+<root>/
+  index.md      entry point: one line per page
+  log.md        append-only operations log
+  sources/      one summary page per ingested source
+  entities/     people, organisations, products, documents
+  concepts/     methods, ideas, frameworks
+  synthesis/    answers worth keeping
+  raw/          immutable source files (never edited)
+  .wiki-cache/  markitdown output (derived, deletable)
+  .wiki-policy.json  per-wiki read/write policy (shared wikis)
+```
+
+## Ingest a source
+
+1. Resolve the wiki and run `python scripts/wiki.py guard --right write --wiki <root>`. On exit 3 the wiki is read-only: answer from it and stop. Then place the source: copy it into `<root>/raw/` when the wiki should be self-contained, otherwise leave it where it is and record the absolute path in `raw:`.
+2. Convert Office, PDF and Outlook sources before reading:
+
+   ```bash
+   python scripts/markitdown_convert.py "<file>" --json
+   ```
+
+   - `.pdf .docx .doc .xlsx .xls .pptx .ppt .odt .ods .odp .rtf .epub` → read the `markdown` path from the JSON.
+   - `.msg` → subject, participants and body plus attachments; Office/PDF attachments are converted automatically and listed under "Anhänge" in the mail Markdown.
+   - Everything else (text, CSV, XML, code) comes back with `"reason": "text-source"`: read the original file.
+
+   Results are cached by content hash, so re-reads are free. Never read Office/PDF files directly.
+3. Read the source. If it is longer than ~5,000 words, read the headings first and then go section by section; never load a huge source in one pass. Empty markitdown output means the PDF is scanned: OCR it first and say so.
+4. Give the user three or four takeaways before writing anything.
+5. Survey the wiki: read `index.md` to find existing pages the source touches, then read those pages. `python scripts/wiki.py search "<key terms>" --wiki <root>` is a fallback, not the default.
+6. Write `sources/<slug>.md`:
+
+   ```yaml
+   ---
+   type: source
+   title: "Original title"
+   authors: ["..."]
+   url: "https://..."        # if applicable
+   raw: "raw/<slug>.<ext>"   # or the absolute/UNC source path for in-place sources
+   ingested: YYYY-MM-DD
+   updated: YYYY-MM-DD
+   tags: [tag1, tag2]
+   ---
+   ```
+
+   Body: key claims, method, conclusions, open questions. End with a "Where this fits" section linking the affected pages.
+7. Update touched entity/concept pages with targeted edits only (add a sentence plus a `[[sources/<slug>]]` citation). Do not rewrite whole pages.
+8. Create pages only for first-class topics. Every new page needs at least one inbound link.
+9. Add one line per new page to `index.md`: `- [[path]] — one-sentence summary` (or run `wiki.py reindex`).
+10. Append to `log.md`: `## [YYYY-MM-DD] ingest | <title>` (add `[<user>]` in a shared wiki).
+11. Run `python scripts/wiki.py relink --wiki <root>` so every source page and every concept's "Quellen" list links the original file, then `reindex`.
+12. Tell the user what was created or changed, and flag contradictions and follow-ups.
+
+### Text, data and code sources
+
+`.txt .md .rst .log .csv .tsv .xml .json .yaml .ini .properties .html .css .py .sql .ddl .jcl .cbl .cob .rexx .sh .ps1` and similar plain-text files need no conversion. They are raw sources too: never edit them, write a summary page instead.
+
+- **Text, XML, config**: read the file; summarize purpose, structure (elements, keys, namespaces), and the parts that matter. Quote only short excerpts.
+- **CSV/TSV**: do not load a large table whole. Read the header, ~20 sample rows and the row count; document columns, units, key columns, gaps and quirks. Quote only representative rows.
+- **Code** (Python, HTML, SQL, JCL, REXX, COBOL, DB2 DDL, shell/PowerShell): create one source page per component with purpose, entry points, inputs/outputs, data touched (files, tables, jobs, queues), external dependencies and risks. Cite `raw/<file>` and, where useful, line ranges (`raw/job.jcl:40-88`). Split multi-file programs into one page per module and link them.
+- **Encoding**: if a file is not UTF-8 (Windows-1252, EBCDIC), transcode a working copy into `.wiki-cache/text/` and read that; keep `raw/` untouched. For EBCDIC use `iconv -f IBM-1141 -t UTF-8` (or the matching code page).
+
+### Email sources (.msg)
+
+- Add `from`, `to` and `date` to the source page frontmatter; `raw:` points at the `.msg` file.
+- Summarize subject, participants, decisions, deadlines and action items. Keep forwarded documents as separate sources.
+- Attachments live under `<root>/.wiki-cache/parsed/<slug>.<hash>/attachments/`; converted ones are linked from the mail Markdown. Copy an attachment that matters into `raw/` and ingest it as its own source.
+- An email proves what was said, not that it is true: cite the original document for factual claims.
+
+
+## Ingest a file, folder or share
+
+One command prepares the source; you then write the pages in the same turn. It scans, converts and records what to ingest — it does not write wiki pages itself.
+
+```bash
+python scripts/wiki.py ingest "\\\\server\\share\\abteilung" --wiki . --dry-run
+python scripts/wiki.py ingest "\\\\server\\share\\abteilung" --wiki .
+```
+
+`ingest` accepts a single file or a whole tree (alias: `import`). There is deliberately no second manual step: after the command, continue with the page writing below without asking the user to run anything else.
+
+- `raw:` in the source pages points at the original absolute/UNC path; the share stays the single source of truth.
+- Only converted Markdown is cached locally, in `<root>/.wiki-cache/parsed/`; text and code are read in place.
+- Duplicates are detected by SHA-256 across runs (`<root>/.wiki-cache/imports/index.json`); `~$` lock files, hidden/system folders, unsupported extensions and files above `--max-size` (default 50 MB) are skipped.
+- A manifest is written to `.wiki-cache/imports/import-<timestamp>.json` with `source`, `raw`, `markdown`, `kind` and `status` per file.
+- `--copy` copies into `raw/` first, for a self-contained wiki (offline use, share retired).
+- `--limit N` is a smoke test; re-running only adds new or changed files.
+- `-v` prints per-file progress (scan, convert, skip) on stderr; `--json` stays clean on stdout. The agent should relay that progress in its own messages, because OpenCode shows tool output collapsed, not as a live stream.
+
+Then write the pages from the manifest in batches:
+
+1. Read the manifest and process 10–20 files per pass, smallest first. Reuse the normal ingest steps, but keep bulk mode concise: shorter summaries, fewer new concept pages, one `## [date] import | <source> (<n> files)` log line per batch.
+2. For hundreds of files, ask the user for priority folders or extensions first instead of writing hundreds of pages; offer a per-folder overview page as the entry point.
+3. The manifest is operational data and never belongs in the index.
+4. After the batch run `python scripts/wiki.py relink --wiki <root>` and `reindex --wiki <root>` so the new pages link the original files and appear in the index.
+
+
+## Answer a question
+
+1. Run `python scripts/wiki.py guard --right read --wiki <root>`. Exit 3 means no access: explain it, do not read the files.
+2. Read `index.md` first; never grep the wiki blindly.
+3. Read only the candidate pages and follow the `[[links]]` that matter.
+4. Answer with `[[wikilink]]` citations. If the wiki lacks coverage, say so instead of guessing.
+5. Offer to keep a substantive answer as `synthesis/<slug>.md`, linked from the index and the log (needs `write`).
+
+## Health check
+
+```bash
+python scripts/wiki.py status [--wiki <root>] [--json]   # pages, last import, recent activity
+python scripts/wiki.py lint --wiki <root>                # exit 1 on structural errors
+python scripts/wiki.py stats --wiki <root>
+```
+
+`status` is the quick dashboard: page counts, words, links, broken links, orphans, cache size, last import with counters, the newest `log.md` entries and the most recently changed pages. The global OpenCode command `/wiki` runs it and summarizes the result; `/wiki use <name>` switches the active wiki, `/wiki use` lists the candidates, `/wiki list` shows the rights table, `/wiki search <terms>` searches, `/wiki lint` checks.
+
+`lint` reports broken and ambiguous `[[wikilinks]]`, orphan pages, missing frontmatter or `type`, oversized pages (soft 400 / hard 800 lines) and stale `updated` dates. Present findings as proposed fixes; never rewrite the user's pages silently.
+
+## Conventions
+
+- Slugs: lowercase, hyphens, ASCII (`privatbank-jahresbericht-2025`).
+- Frontmatter on every page: `type`, `title`, `tags`, `updated`. Source pages also carry `raw` and `ingested`.
+- Links: `[[sources/slug]]`, optionally `[[sources/slug|Short label]]`. A bare `[[slug]]` works when the filename is unique.
+- One topic per page. Split above ~400 lines.
+- Raw sources are immutable: cite them, never edit them.
+- In-place sources keep their absolute or UNC path in `raw:`; never move, rename or edit them.
+- Every source page carries a clickable `- **Original:** [file](file://…)` line, and concept "Quellen" list both the wiki page and the original file. `wiki.py relink` generates those links (drive letters are resolved to the UNC share, e.g. `file://server/share/...`).
+- `reindex` writes the `[Original](file://…)` link into every index entry, and `search` prints title, `Original:` and the wiki page per hit. In user-facing answers lead with the document **title** and the **original link**; the wiki page (`sources/…`) is only a secondary reference for follow-up work inside the wiki.
+- Dates: `YYYY-MM-DD`.
+
+## Anti-patterns
+
+- Reading a PDF or Office file directly instead of the markitdown output.
+- Pasting whole source files into wiki pages: summarize and cite path plus line range.
+- Rewriting whole pages instead of targeted edits.
+- Creating pages nothing links to.
+- Treating wiki prose as ground truth: re-read the raw source before changing a claim.

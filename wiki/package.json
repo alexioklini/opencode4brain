@@ -1,0 +1,34 @@
+{
+  "name": "opencode-wiki",
+  "version": "1.1.0",
+  "description": "Markdown wiki for opencode: markitdown ingestion, /wiki command and a desktop side panel",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "exports": {
+    "./server": "./server.js",
+    "./gui-experimental": "./gui-experimental.cjs"
+  },
+  "files": [
+    "server.js",
+    "gui-experimental.cjs",
+    "skills/",
+    "commands/",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "engines": {
+    "opencode": ">=2.4.1"
+  },
+  "scripts": {
+    "bundle": "vite build && cp dist/gui-experimental.cjs gui-experimental.cjs",
+    "check": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "latest",
+    "solid-js": "^1.9.0",
+    "vite": "^7.0.0",
+    "vite-plugin-solid": "^2.11.0"
+  }
+}

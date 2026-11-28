@@ -220,6 +220,19 @@ runs of the chat with status, duration, tokens and list cost per model; failed e
 show their HTTP status. The router keeps only this metadata, never the drafts, in memory
 for one hour.
 
+## Wiki (optional)
+
+[`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: a Markdown
+knowledge base with markitdown ingestion, a `/wiki` command and a desktop side panel. It
+does not need the router and is installed on its own, with its own version and tags
+(`wiki-vX.Y.Z`):
+
+```sh
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.1.0::path:wiki"
+```
+
+or from `opencode-wiki-<version>.zip` in the releases. Details: [`wiki/README.md`](wiki/README.md).
+
 ## Limits
 
 - **opencode in the browser** (web version via `opencode service`): the plugin's router
@@ -241,7 +254,7 @@ for one hour.
 npm run bundle         # dist/ from src/ (core is inlined, no bundler)
 npm run check          # node --test (core)
 PLAYWRIGHT=…/node_modules/playwright npm run check-gui   # desktop dialog with 250 findings in Chromium
-npm run pack-release   # release/opencode4brain-<version>.zip
+npm run pack-release   # release/opencode4brain-<version>.zip and release/opencode-wiki-<version>.zip
 ```
 
 `dist/` is committed so that `opencode plugin add` can install straight from Git.

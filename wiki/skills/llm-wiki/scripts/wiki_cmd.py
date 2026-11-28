@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Dispatcher for the OpenCode /wiki command.
+
+Usage (through the command template):
+    /wiki                     -> status
+    /wiki use <name|path>     -> set the active wiki, then show status
+    /wiki use                 -> list wikis and the usage hint
+    /wiki list                -> table with read/write/create rights
+    /wiki search <terms>      -> search the active wiki
+    /wiki lint                -> structural health check
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+W = Path(__file__).resolve().parent / "wiki.py"
+
+
+def run(*args: str) -> int:
+    return subprocess.call([sys.executable, str(W), *args])
+
+
+def run_quiet(*args: str) -> int:
+    return subprocess.call(
+        [sys.executable, str(W), *args],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def main(argv: list[str]) -> int:
+    raw = " ".join(argv).strip().strip('"').strip("'")
+    parts = raw.split(None, 1)
+    command = parts[0].lower().strip('"\'') if parts else ""
+    rest = parts[1].strip().strip('"').strip("'") if len(parts) > 1 else ""
+
+    if command in ("", "status"):
+        code = run("status")
+        run_quiet("dashboard")
+        return code
+
+    if command in ("use", "switch"):
+        if not rest:
+            run("list")
+            print()
+            print('Nutzung: /wiki use <name>   (z. B. /wiki use shared)')
+            print('Oder Nummer: /wiki use 1   (Reihenfolge der Liste)')
+            print('Zurueck zur Automatik: /wiki use auto')
+            return 0
+        if rest.isdigit():
+            registry_path = Path.home() / ".config" / "opencode" / "llm-wiki.json"
+            try:
+                registry = json.loads(registry_path.read_text(encoding="utf-8"))
+                names = sorted(registry.get("wikis", {}))
+                index = int(rest) - 1
+                if not 0 <= index < len(names):
+                    print(f"Keine Nummer {rest}. Verfuegbar: 1-{len(names)}")
+                    return 2
+                rest = names[index]
+            except (OSError, ValueError):
+                print("Registry nicht lesbar.")
+                return 2
+        code = run("use", rest)
+        if code == 0:
+            run("status")
+            run_quiet("dashboard")
+        return code
+
+    if command in ("list", "wikis"):
+        return run("list")
+
+    if command == "dashboard":
+        return run("dashboard", "--wiki", rest) if rest else run("dashboard")
+
+    if command == "search":
+        if not rest:
+            print("Nutzung: /wiki search <begriff>")
+            return 2
+        return run("search", rest)
+
+    if command == "lint":
+        return run("lint")
+
+    if command in ("which", "permissions"):
+        return run(command)
+
+    print(f"Unbekannt: {command}")
+    print("Verfügbar: status, use <name>, use, list, search <begriff>, lint, which, permissions")
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,16 @@
+---
+description: Wiki-Status, Wiki auswählen, Liste oder Suche
+---
+Fasse die Ausgabe unten kurz auf Deutsch zusammen:
+
+- ohne Argument: Status (Seiten, Links, letzter Import, letzte Aktivitäten, Warnungen, nächster Schritt)
+- `use <name>`: bestätige das aktive Wiki und zeige den Status
+- `use` ohne Namen: die Liste unten zeigt die Wikis mit Rechten. Stelle die verfügbaren Wikis zusätzlich mit dem question-Tool als Auswahl bereit (Optionen: die Namen aus der Liste), setze die Wahl danach mit `__PYTHON__ __WIKI_CMD__ use <name>` und zeige den Status. Alternativ funktioniert `/wiki use <nummer>`.
+- `use <nummer>`: die Nummer bezieht sich auf die Reihenfolge der Wiki-Liste.
+- `list`: Tabelle der Wikis mit read/write/create
+- `search <begriff>`: die Top-Treffer mit Titel und Original-Link
+- `lint`: nur die Befunde, als Vorschläge formuliert
+
+Erfinde nichts, was nicht in der Ausgabe steht.
+
+!`__PYTHON__ __WIKI_CMD__ $ARGUMENTS`

@@ -1,0 +1,1957 @@
+#!/usr/bin/env python3
+"""Lightweight maintenance CLI for Markdown wikis (stdlib only).
+
+Commands:
+    init [path] [--name NAME] [--global|--shared] [--register]
+    list                                  known wikis + current one
+    which [--wiki NAME|PATH]              print the resolved wiki root
+    register NAME PATH [--scope SCOPE]    add a wiki to the registry
+    unregister NAME
+    search <query> [--wiki NAME|PATH]
+    lint [--wiki NAME|PATH]
+    stats [--wiki NAME|PATH]
+
+Resolution order: --wiki (name or path) > LLM_WIKI > nearest `wiki/` or
+`.wiki/` from the current directory upwards > registry default > ~/wiki.
+
+Registry: %USERPROFILE%\\.config\\opencode\\llm-wiki.json (override with
+LLM_WIKI_REGISTRY). Shared default root: %PUBLIC%\\llm-wiki (override with
+LLM_WIKI_SHARED).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.parse import quote
+
+EXCLUDED_NAMES = {"index.md", "log.md", "schema.md", "agents.md", "readme.md"}
+EXCLUDED_DIRS = {".wiki-cache", ".git", "raw", "assets", "node_modules", ".obsidian"}
+LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
+FM_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|$)", re.S)
+TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+STALE_DAYS = 365
+SOFT_LINES, HARD_LINES = 400, 800
+
+
+def die(message: str, code: int = 2) -> None:
+    print(f"wiki: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def configure_streams() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def retry_io(func, attempts: int = 5, delay: float = 0.5):
+    """Retry flaky network-share calls (WinError 59 and friends)."""
+    last: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            return func()
+        except OSError as exc:
+            last = exc
+            time.sleep(delay * (attempt + 1))
+    raise last  # type: ignore[misc]
+
+
+def status(args, message: str) -> None:
+    """Progress output; stderr so --json on stdout stays parseable."""
+    if getattr(args, "verbose", False):
+        print(message, file=sys.stderr, flush=True)
+
+
+# --------------------------------------------------------------------------
+# registry and resolution
+
+
+def registry_file() -> Path:
+    override = os.environ.get("LLM_WIKI_REGISTRY")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".config" / "opencode" / "llm-wiki.json"
+
+
+def shared_root() -> Path:
+    override = os.environ.get("LLM_WIKI_SHARED")
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        public = os.environ.get("PUBLIC") or r"C:\Users\Public"
+        return Path(public) / "llm-wiki"
+    return Path("/srv/llm-wiki")
+
+
+def load_registry() -> dict:
+    path = registry_file()
+    if not path.is_file():
+        return {"default": None, "wikis": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        die(f"cannot read registry {path}: {exc}")
+    data.setdefault("wikis", {})
+    data.setdefault("default", None)
+    return data
+
+
+def save_registry(data: dict) -> Path:
+    path = registry_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)
+    return path
+
+
+def is_wiki(path: Path) -> bool:
+    return path.is_dir() and (path / "index.md").is_file() and (path / "log.md").is_file()
+
+
+# --------------------------------------------------------------------------
+# permissions
+
+
+PERMISSIONS = ("read", "write", "create")
+
+
+def current_user() -> str:
+    return os.environ.get("LLM_WIKI_USER") or getpass.getuser()
+
+
+def policy_file(root: Path) -> Path:
+    return root / ".wiki-policy.json"
+
+
+def load_policy(root: Path | None) -> dict:
+    if root is None:
+        return {}
+    path = policy_file(root)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        die(f"cannot read wiki policy {path}: {exc} (deny until fixed)")
+    return data if isinstance(data, dict) else {}
+
+
+def effective_permissions(root: Path | None, registry: dict) -> dict:
+    """General user rights, per-wiki override, then the central wiki policy.
+
+    The per-wiki override replaces the general default for that wiki, so it may
+    loosen it. The wiki policy is a ceiling: a deny there always wins.
+    """
+    user = current_user()
+    general = registry.get("permissions") or {}
+    override: dict = {}
+    if root is not None:
+        for name, entry in registry.get("wikis", {}).items():
+            try:
+                same = Path(entry.get("path", "")).expanduser().resolve() == root
+            except OSError:
+                same = False
+            if same:
+                override = entry.get("permissions") or {}
+                break
+
+    permissions: dict[str, bool] = {}
+    origin: dict[str, list[str]] = {}
+    for key in PERMISSIONS:
+        if isinstance(general.get(key), bool):
+            permissions[key] = general[key]
+            origin[key] = ["general"]
+        else:
+            permissions[key] = True
+            origin[key] = ["default"]
+        if key != "create" and isinstance(override.get(key), bool):
+            permissions[key] = override[key]
+            origin[key] = ["wiki-override"]
+
+    def apply(layer: dict, label: str) -> None:
+        if not isinstance(layer, dict):
+            return
+        for key in ("read", "write"):
+            value = layer.get(key)
+            if isinstance(value, bool):
+                permissions[key] = permissions[key] and value
+                origin[key].append(label)
+
+    if root is not None:
+        policy = load_policy(root)
+        apply(policy.get("default") or {}, "policy:default")
+        apply((policy.get("users") or {}).get(user) or {}, f"policy:{user}")
+
+    return {
+        "user": user,
+        "wiki": str(root) if root else None,
+        "permissions": permissions,
+        "origin": {key: value for key, value in origin.items() if value},
+        "policy_file": str(policy_file(root)) if root else None,
+        "policy_exists": bool(root and policy_file(root).is_file()),
+    }
+
+
+def require_permission(root: Path | None, right: str, registry: dict | None = None) -> dict:
+    info = effective_permissions(root, registry if registry is not None else load_registry())
+    if not info["permissions"].get(right):
+        target = str(root) if root else "new wikis"
+        die(
+            f"permission denied: '{right}' on {target} for user '{info['user']}'. "
+            "See `wiki.py permissions` and the policy file.",
+            3,
+        )
+    return info
+
+
+def looks_like_path(value: str) -> bool:
+    return (
+        os.sep in value
+        or "/" in value
+        or (os.altsep and os.altsep in value)
+        or value.startswith("~")
+        or Path(value).is_dir()
+    )
+
+
+PROJECT_CONFIG_FILES = (
+    ".opencode/llm-wiki.json",
+    "llm-wiki.json",
+    ".wiki.json",
+    ".opencode/config.json",
+)
+
+
+def find_project_wiki_config(start: Path) -> tuple[Path, dict] | None:
+    """Nearest project file that pins a wiki: {"wiki": "name"} or {"path": "..."}."""
+    for base in [start, *start.parents]:
+        for relative in PROJECT_CONFIG_FILES:
+            path = base / relative
+            if not path.is_file():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (ValueError, OSError) as exc:
+                die(f"cannot read project config {path}: {exc}")
+            if isinstance(data, str):
+                data = {"wiki": data}
+            if not isinstance(data, dict):
+                continue
+            if relative == ".opencode/config.json":
+                block = data.get("llmWiki")
+                if isinstance(block, str):
+                    block = {"wiki": block}
+            else:
+                block = data
+            if isinstance(block, dict) and (block.get("wiki") or block.get("path")):
+                return path, block
+    return None
+
+
+def find_wiki(explicit: str | None) -> Path:
+    registry = load_registry()
+
+    if explicit:
+        if looks_like_path(explicit):
+            root = Path(explicit).expanduser().resolve()
+            if not is_wiki(root):
+                die(f"not a wiki (index.md + log.md missing): {root}")
+            return root
+        entry = registry["wikis"].get(explicit)
+        if not entry:
+            die(f"unknown wiki '{explicit}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+        return Path(entry["path"]).expanduser().resolve()
+
+    env = os.environ.get("LLM_WIKI")
+    if env:
+        if looks_like_path(env):
+            root = Path(env).expanduser().resolve()
+            if not is_wiki(root):
+                die(f"LLM_WIKI points at a non-wiki: {root}")
+            return root
+        entry = registry["wikis"].get(env)
+        if not entry:
+            die(f"LLM_WIKI names unknown wiki '{env}'")
+        return Path(entry["path"]).expanduser().resolve()
+
+    project = find_project_wiki_config(Path.cwd())
+    if project is not None:
+        source, block = project
+        base = source.parent.parent if source.parent.name == ".opencode" else source.parent
+        value = block.get("wiki") or block.get("path")
+        if looks_like_path(str(value)):
+            root = Path(str(value)).expanduser()
+            if not root.is_absolute():
+                root = (base / root).resolve()
+            if not is_wiki(root):
+                die(f"project config {source}: not a wiki: {root}")
+            return root
+        entry = registry["wikis"].get(str(value))
+        if not entry:
+            die(f"project config {source}: unknown wiki '{value}'")
+        return Path(entry["path"]).expanduser().resolve()
+
+    active = registry.get("active")
+    if active:
+        if looks_like_path(active):
+            root = Path(active).expanduser().resolve()
+        else:
+            entry = registry["wikis"].get(active)
+            root = Path(entry["path"]).expanduser().resolve() if entry else None
+        if root and is_wiki(root):
+            return root
+        die(f"active wiki '{active}' is missing or unregistered; run `wiki.py use auto`")
+
+    cwd = Path.cwd()
+    home = Path.home().resolve()
+    for base in [cwd, *cwd.parents]:
+        if base == home and cwd != home:
+            continue  # ~/wiki is the fallback below, not a catch-all for the whole home tree
+        for name in ("wiki", ".wiki"):
+            candidate = base / name
+            if is_wiki(candidate):
+                return candidate.resolve()
+        if is_wiki(base):
+            return base.resolve()
+
+    default = registry.get("default")
+    if default and default in registry["wikis"]:
+        return Path(registry["wikis"][default]["path"]).expanduser().resolve()
+
+    home_wiki = Path.home() / "wiki"
+    if is_wiki(home_wiki):
+        return home_wiki.resolve()
+
+    known = ", ".join(sorted(registry["wikis"])) or "none"
+    die(
+        "no wiki found. Create one with `wiki.py init --global` or "
+        f"`wiki.py init`, or pass --wiki NAME|PATH. Registered: {known}"
+    )
+
+
+# --------------------------------------------------------------------------
+# pages
+
+
+def parse_frontmatter(text: str) -> tuple[dict, str]:
+    match = FM_RE.match(text)
+    if not match:
+        return {}, text
+    data: dict = {}
+    for line in match.group(1).splitlines():
+        if not line.strip() or line.lstrip().startswith("#") or ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip().lower()
+        value = value.strip()
+        if value.startswith("[") and value.endswith("]"):
+            data[key] = [v.strip().strip("'\"") for v in value[1:-1].split(",") if v.strip()]
+        else:
+            data[key] = value.strip("'\"")
+    return data, text[match.end():]
+
+
+def as_list(value) -> list[str]:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str) and value:
+        return [v.strip() for v in value.split(",") if v.strip()]
+    return []
+
+
+class Page:
+    def __init__(self, root: Path, path: Path):
+        self.path = path
+        self.rel = path.relative_to(root).as_posix()[: -len(".md")]
+        self.slug = path.stem
+        self.text = path.read_text(encoding="utf-8", errors="replace")
+        self.meta, self.body = parse_frontmatter(self.text)
+        self.type = (self.meta.get("type") or "").strip().lower()
+        self.title = (self.meta.get("title") or self.slug).strip()
+        self.tags = [t.lower() for t in as_list(self.meta.get("tags"))]
+        self.links = [m.strip() for m in LINK_RE.findall(self.body)]
+
+    @property
+    def lines(self) -> int:
+        return len(self.text.splitlines())
+
+    @property
+    def original_url(self) -> str:
+        raw = (self.meta.get("raw") or "").strip()
+        if not raw or self.type != "source":
+            return ""
+        return file_url(raw)
+
+
+def collect_pages(root: Path) -> list[Page]:
+    pages = []
+    for path in sorted(root.rglob("*.md")):
+        rel = path.relative_to(root)
+        if rel.parts[0] in EXCLUDED_DIRS or any(p.startswith(".") for p in rel.parts[:-1]):
+            continue
+        if path.name.lower() in EXCLUDED_NAMES:
+            continue
+        pages.append(Page(root, path))
+    return pages
+
+
+def normalize_link(target: str) -> str:
+    target = target.strip().replace("\\", "/").lstrip("/")
+    target = re.sub(r"\.md$", "", target, flags=re.I)
+    return target.lower().replace(" ", "-")
+
+
+def link_index(pages: list[Page]) -> tuple[dict[str, Page], dict[str, list[Page]]]:
+    by_path = {p.rel.lower(): p for p in pages}
+    by_slug: dict[str, list[Page]] = {}
+    for page in pages:
+        by_slug.setdefault(page.slug.lower(), []).append(page)
+    return by_path, by_slug
+
+
+def resolve(target: str, by_path, by_slug) -> tuple[Page | None, str]:
+    key = normalize_link(target)
+    if key in by_path:
+        return by_path[key], ""
+    hits = by_slug.get(key) or by_slug.get(Path(key).name)
+    if hits and len(hits) == 1:
+        return hits[0], ""
+    if hits:
+        return None, "ambiguous"
+    return None, "missing"
+
+
+def tokenize(text: str) -> list[str]:
+    return [t for t in TOKEN_RE.findall(text.lower()) if len(t) > 1]
+
+
+# --------------------------------------------------------------------------
+# commands
+
+
+def search_pages(root: Path, query: str, limit: int, type_filter: str | None,
+                 wiki_name: str) -> list[dict]:
+    pages = [p for p in collect_pages(root) if not type_filter or p.type == type_filter]
+    if not pages:
+        return []
+    terms = tokenize(query)
+    if not terms:
+        return []
+
+    docs = []
+    for page in pages:
+        body_tokens = tokenize(page.body)
+        docs.append((page, body_tokens, {t: body_tokens.count(t) for t in terms}))
+
+    avgdl = sum(len(tokens) for _, tokens, _ in docs) / len(docs) or 1.0
+    df = {t: sum(1 for _, _, tf in docs if tf.get(t)) for t in terms}
+    n = len(docs)
+    k1, b = 1.2, 0.75
+
+    results = []
+    for page, tokens, tf in docs:
+        score = 0.0
+        dl = len(tokens) or 1
+        haystack_title = f"{page.title} {page.slug}".lower()
+        haystack_tags = " ".join(page.tags)
+        for term in terms:
+            freq = tf.get(term, 0)
+            if not freq:
+                if term in haystack_title:
+                    freq = 1
+                elif term in haystack_tags:
+                    freq = 0.5
+                else:
+                    continue
+            idf = 1 + (n - df.get(term, 0) + 0.5) / (df.get(term, 0) + 0.5)
+            idf = max(0.1, idf)
+            score += idf * (freq * (k1 + 1)) / (freq + k1 * (1 - b + b * dl / avgdl))
+            if term in haystack_title:
+                score += 2.0 * idf
+            if term in haystack_tags:
+                score += 1.0 * idf
+        if score > 0:
+            snippet = ""
+            for line in page.body.splitlines():
+                stripped = re.sub(r"\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]", r"\1", line)
+                stripped = stripped.strip(" #>*-|\t`_")
+                stripped = stripped.replace("**", "")
+                if stripped and any(t in stripped.lower() for t in terms):
+                    snippet = re.sub(r"\s+", " ", stripped)[:160]
+                    break
+            results.append(
+                {
+                    "wiki": str(root),
+                    "wiki_name": wiki_name,
+                    "path": page.rel,
+                    "title": page.title,
+                    "type": page.type,
+                    "score": round(score, 2),
+                    "snippet": snippet,
+                    "original": page.original_url,
+                    "updated": page.meta.get("updated", ""),
+                }
+            )
+
+    results.sort(key=lambda r: r["score"], reverse=True)
+    return results[:limit]
+
+
+def cmd_search(args) -> int:
+    if args.all:
+        registry = load_registry()
+        roots: list[tuple[str, Path]] = []
+        seen: set[Path] = set()
+        for name, entry in sorted(registry["wikis"].items()):
+            path = Path(entry["path"]).expanduser().resolve()
+            if path in seen or not is_wiki(path):
+                continue
+            if not effective_permissions(path, registry)["permissions"].get("read"):
+                status(args, f"skip {name}: no read permission")
+                continue
+            seen.add(path)
+            roots.append((name, path))
+        try:
+            auto = find_wiki(None)
+            if is_wiki(auto) and auto not in seen:
+                roots.append(("(auto)", auto))
+        except SystemExit:
+            pass
+        if not roots:
+            die("no readable wikis", 2)
+        results: list[dict] = []
+        for name, path in roots:
+            results.extend(search_pages(path, args.query, args.limit, args.type, name))
+        results.sort(key=lambda r: r["score"], reverse=True)
+        results = results[: args.limit]
+        status(args, f"searched {len(roots)} wikis, {len(results)} hits")
+    else:
+        root = find_wiki(args.wiki)
+        require_permission(root, "read")
+        results = search_pages(root, args.query, args.limit, args.type, "")
+
+    if args.json:
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+    else:
+        for rank, row in enumerate(results, 1):
+            prefix = f"[{row['wiki_name']}] " if args.all else ""
+            print(f"{rank:2}. {row['score']:6.2f}  {prefix}{row['title']}")
+            if row.get("original"):
+                print(f"      Original: {row['original']}")
+            print(f"      Wiki:     {row['path']}")
+            if row["snippet"]:
+                print(f"      {row['snippet']}")
+        if not results:
+            print("no matches")
+    return 0
+
+
+def cmd_grep(args) -> int:
+    """Search the converted originals (and text sources), not just the pages."""
+    if args.all:
+        registry = load_registry()
+        wikis: list[tuple[str, Path]] = []
+        for name, entry in sorted(registry["wikis"].items()):
+            path = Path(entry["path"]).expanduser().resolve()
+            if not is_wiki(path):
+                continue
+            if not effective_permissions(path, registry)["permissions"].get("read"):
+                continue
+            wikis.append((name, path))
+        try:
+            auto = find_wiki(None)
+            if auto not in [p for _, p in wikis]:
+                wikis.append(("(auto)", auto))
+        except SystemExit:
+            pass
+    else:
+        root = find_wiki(args.wiki)
+        require_permission(root, "read")
+        wikis = [("", root)]
+
+    try:
+        pattern = re.compile(args.pattern, re.IGNORECASE)
+    except re.error as exc:
+        die(f"invalid pattern: {exc}")
+
+    output: list[dict] = []
+    for name, root in wikis:
+        pages = collect_pages(root)
+        by_raw = {
+            (page.meta.get("raw") or "").strip().lower(): page
+            for page in pages
+            if (page.meta.get("raw") or "").strip()
+        }
+        index_path = root / ".wiki-cache" / "imports" / "index.json"
+        if not index_path.is_file():
+            continue
+        try:
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+
+        for entry in index.values():
+            markdown = entry.get("markdown")
+            if not markdown:
+                continue
+            path = Path(markdown)
+            if not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            hits = [
+                {"line": number, "text": re.sub(r"\s+", " ", line).strip()}
+                for number, line in enumerate(text.splitlines(), 1)
+                if pattern.search(line)
+            ]
+            if not hits:
+                continue
+            source = entry.get("source", "")
+            page = by_raw.get(source.lower())
+            output.append(
+                {
+                    "wiki": name,
+                    "page": page.rel if page else "",
+                    "title": page.title if page else Path(source).stem,
+                    "source": source,
+                    "original": file_url(source),
+                    "hits": hits[: args.max_hits],
+                    "total_hits": len(hits),
+                }
+            )
+
+    output.sort(key=lambda row: row["total_hits"], reverse=True)
+    output = output[: args.limit]
+
+    if args.json:
+        print(json.dumps(output, ensure_ascii=False, indent=2))
+        return 0
+
+    for row in output:
+        prefix = f"[{row['wiki']}] " if row["wiki"] else ""
+        print(f"{prefix}{row['title']}  - {row['total_hits']} hits")
+        print(f"  Original: {row['original']}")
+        if row["page"]:
+            print(f"  Wiki:     {row['page']}")
+        for hit in row["hits"]:
+            print(f"  L{hit['line']}: {hit['text'][:180]}")
+        print()
+    if not output:
+        print("no matches in converted originals")
+    return 0
+
+
+def cmd_lint(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    pages = collect_pages(root)
+    status(args, f"lint: {root}  pages={len(pages)}")
+    by_path, by_slug = link_index(pages)
+    inbound: dict[str, set[str]] = {p.rel: set() for p in pages}
+    broken: list[tuple[str, str]] = []
+    ambiguous: list[tuple[str, str]] = []
+
+    for page in pages:
+        for target in page.links:
+            hit, problem = resolve(target, by_path, by_slug)
+            if hit is not None:
+                if hit.rel != page.rel:
+                    inbound[hit.rel].add(page.rel)
+            elif problem == "ambiguous":
+                ambiguous.append((page.rel, target))
+            elif not target.lower().startswith(("http:", "https:", "mailto:")):
+                broken.append((page.rel, target))
+
+    orphans = [p.rel for p in pages if not inbound[p.rel]]
+    missing_meta = [p.rel for p in pages if not p.meta or not p.type]
+    oversized = [
+        {"path": p.rel, "lines": p.lines, "level": "hard" if p.lines > HARD_LINES else "soft"}
+        for p in pages
+        if p.lines > SOFT_LINES
+    ]
+    stale = []
+    cutoff = dt.date.today() - dt.timedelta(days=STALE_DAYS)
+    for page in pages:
+        raw = (page.meta.get("updated") or "").strip()
+        try:
+            updated = dt.date.fromisoformat(raw[:10])
+        except ValueError:
+            continue
+        if updated < cutoff:
+            stale.append({"path": page.rel, "updated": updated.isoformat()})
+
+    report = {
+        "wiki": str(root),
+        "pages": len(pages),
+        "broken_links": [{"page": p, "target": t} for p, t in broken],
+        "ambiguous_links": [{"page": p, "target": t} for p, t in ambiguous],
+        "orphans": orphans,
+        "missing_frontmatter": missing_meta,
+        "oversized": oversized,
+        "stale": stale,
+    }
+    problems = len(broken) + len(ambiguous) + len(missing_meta)
+
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"wiki: {root}  ({len(pages)} pages)")
+        if broken:
+            print(f"\nbroken links ({len(broken)}):")
+            for page, target in broken[: args.max_items]:
+                print(f"  {page} -> [[{target}]]")
+        if ambiguous:
+            print(f"\nambiguous links ({len(ambiguous)}):")
+            for page, target in ambiguous[: args.max_items]:
+                print(f"  {page} -> [[{target}]] (matches several pages)")
+        if orphans:
+            print(f"\norphans ({len(orphans)}):")
+            for page in orphans[: args.max_items]:
+                print(f"  {page}")
+        if missing_meta:
+            print(f"\nmissing frontmatter/type ({len(missing_meta)}):")
+            for page in missing_meta[: args.max_items]:
+                print(f"  {page}")
+        if oversized:
+            print(f"\noversized pages ({len(oversized)}):")
+            for row in oversized[: args.max_items]:
+                print(f"  {row['path']} ({row['lines']} lines, {row['level']} cap)")
+        if stale:
+            print(f"\nstale (> {STALE_DAYS} days, {len(stale)}):")
+            for row in stale[: args.max_items]:
+                print(f"  {row['path']} (updated {row['updated']})")
+        if not any([broken, ambiguous, orphans, missing_meta, oversized, stale]):
+            print("clean")
+    return 1 if problems else 0
+
+
+def cmd_stats(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    pages = collect_pages(root)
+    status(args, f"stats: {root}  pages={len(pages)}")
+    by_path, by_slug = link_index(pages)
+    inbound: dict[str, int] = {p.rel: 0 for p in pages}
+    total_links = 0
+    for page in pages:
+        for target in page.links:
+            hit, _ = resolve(target, by_path, by_slug)
+            if hit is not None and hit.rel != page.rel:
+                inbound[hit.rel] += 1
+                total_links += 1
+
+    by_type: dict[str, int] = {}
+    for page in pages:
+        by_type[page.type or "untyped"] = by_type.get(page.type or "untyped", 0) + 1
+
+    words = sum(len(page.body.split()) for page in pages)
+    hubs = sorted(inbound.items(), key=lambda kv: kv[1], reverse=True)[:5]
+    report = {
+        "wiki": str(root),
+        "pages": len(pages),
+        "by_type": by_type,
+        "words": words,
+        "links": total_links,
+        "orphans": sum(1 for count in inbound.values() if count == 0),
+        "hubs": [{"path": path, "inbound": count} for path, count in hubs if count],
+    }
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"wiki:      {root}")
+        print(f"pages:     {len(pages)}  " + ", ".join(f"{k}={v}" for k, v in sorted(by_type.items())))
+        print(f"words:     {words}")
+        print(f"links:     {total_links}  (orphans: {report['orphans']})")
+        if report["hubs"]:
+            print("hubs:      " + ", ".join(f"{h['path']} ({h['inbound']})" for h in report["hubs"]))
+    return 0
+
+
+SKIP_DIRS = {
+    ".git", ".svn", ".hg", "node_modules", "__pycache__", ".wiki-cache",
+    "system volume information", "$recycle.bin", "lost+found",
+}
+SKIP_NAMES = {"thumbs.db", "desktop.ini", ".ds_store"}
+INVALID_PATH_CHARS = re.compile(r'[<>:"|?*\x00-\x1f]')
+
+
+def safe_relative(rel: Path) -> Path:
+    parts = []
+    for part in rel.parts:
+        clean = INVALID_PATH_CHARS.sub("_", part).strip(" .")
+        parts.append(clean or "_")
+    return Path(*parts)
+
+
+def iter_source_files(base: Path):
+    """Yield (path, rel, size) via scandir attributes.
+
+    Directory listings carry the file attributes on Windows, so this avoids
+    extra stat calls that flake out on some SMB shares (WinError 59).
+    """
+    stack = [base]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            if entry.name.lower() in SKIP_DIRS or (
+                                entry.name.startswith(".") and entry.name not in (".", "..")
+                            ):
+                                continue
+                            stack.append(Path(entry.path))
+                        elif entry.is_file(follow_symlinks=False):
+                            try:
+                                size = entry.stat(follow_symlinks=False).st_size
+                            except OSError:
+                                size = None
+                            path = Path(entry.path)
+                            yield path, path.relative_to(base), size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+
+def cmd_import(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "write")
+    source = Path(args.source).expanduser()
+    try:
+        is_dir = source.is_dir()
+    except OSError:
+        is_dir = False
+    if is_dir:
+        base = source
+        candidates = list(iter_source_files(source))
+    elif source.suffix:
+        base = source.parent
+        candidates = [(source, Path(source.name), None)]
+    else:
+        die(f"source not found: {source}")
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import markitdown_convert as converter
+
+    allowed = converter.CONVERTIBLE | converter.TEXT_SOURCES | {".msg"}
+    max_bytes = int(args.max_size * 1024 * 1024) if args.max_size > 0 else None
+    raw_root = root / "raw"
+    cache_dir = root / ".wiki-cache" / "parsed"
+    converter_script = Path(__file__).resolve().parent / "markitdown_convert.py"
+    mode = "in-place" if args.in_place else "copy"
+
+    imports_dir = root / ".wiki-cache" / "imports"
+    index_path = imports_dir / "index.json"
+    index: dict = {}
+    if index_path.is_file():
+        try:
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+        except ValueError:
+            index = {}
+
+    entries: list[dict] = []
+    counts = {"new": 0, "duplicate": 0, "already": 0, "renamed": 0,
+              "converted": 0, "text": 0, "errors": 0}
+    skipped = {"unsupported": 0, "too_large": 0, "lock_or_system": 0, "excluded_dir": 0}
+
+    total = len(candidates)
+    status(args, f"scan: {source}  ({total} entries, mode={mode})")
+
+    for position, (path, rel, known_size) in enumerate(candidates, 1):
+        if args.limit and len(entries) >= args.limit:
+            break
+        if any(
+            part.lower() in SKIP_DIRS or (part.startswith(".") and part not in (".", ".."))
+            for part in rel.parts[:-1]
+        ):
+            skipped["excluded_dir"] += 1
+            status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (excluded dir)")
+            continue
+        name = path.name
+        if name.lower() in SKIP_NAMES or name.startswith("~$"):
+            skipped["lock_or_system"] += 1
+            status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (lock/system file)")
+            continue
+        ext = path.suffix.lower()
+        if ext not in allowed:
+            skipped["unsupported"] += 1
+            status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (unsupported {ext or 'file'})")
+            continue
+        size = known_size
+        if size is None:
+            try:
+                size = retry_io(lambda: path.stat().st_size)
+            except OSError:
+                size = 0
+        if max_bytes is not None and size > max_bytes:
+            skipped["too_large"] += 1
+            status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  ({size / 1048576:.1f} MB too large)")
+            continue
+
+        t0 = time.perf_counter()
+
+        try:
+            digest = retry_io(lambda: converter.file_sha256(path))
+        except OSError as exc:
+            counts["errors"] += 1
+            entries.append(
+                {
+                    "source": str(path),
+                    "raw": None,
+                    "mode": mode,
+                    "status": "error",
+                    "error": str(exc),
+                }
+            )
+            continue
+        known = index.get(digest)
+
+        if args.in_place:
+            target = path
+            if known and known.get("source") == str(path):
+                state = "already"
+            elif known:
+                state = "duplicate"
+            else:
+                state = "new"
+        else:
+            target = raw_root / safe_relative(rel)
+            state = "new"
+            if target.exists():
+                if target.is_file() and converter.file_sha256(target) == digest:
+                    state = "already" if known else "duplicate"
+                else:
+                    hashed = target.with_name(f"{target.stem}.{digest[:8]}{target.suffix}")
+                    if hashed.exists() and converter.file_sha256(hashed) == digest:
+                        target = hashed
+                        state = "duplicate"
+                    else:
+                        target = hashed
+                        state = "renamed"
+
+        entry = {
+            "source": str(path),
+            "raw": target.relative_to(root).as_posix() if not args.in_place else str(target),
+            "mode": mode,
+            "bytes": size,
+            "sha256": digest,
+            "status": state,
+            "kind": "office-pdf" if ext in converter.CONVERTIBLE else ("msg" if ext == ".msg" else "text"),
+            "markdown": str(target) if ext in converter.TEXT_SOURCES else None,
+        }
+
+        if not args.dry_run:
+            if not args.in_place and state == "new" and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+
+            reusable = (
+                state in ("already", "duplicate")
+                and known
+                and known.get("markdown")
+                and Path(known["markdown"]).is_file()
+            )
+            if reusable:
+                entry["markdown"] = known["markdown"]
+                entry["kind"] = known.get("kind", entry["kind"])
+                entry["converted"] = entry["kind"] in ("markitdown", "msg", "office-pdf")
+                if entry["converted"]:
+                    counts["converted"] += 1
+            elif ext in converter.CONVERTIBLE or ext == ".msg":
+                proc = subprocess.run(
+                    [sys.executable, str(converter_script), str(target),
+                     "--json", "--cache-dir", str(cache_dir)],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                try:
+                    info = json.loads(proc.stdout.strip().splitlines()[-1])
+                except (ValueError, IndexError):
+                    counts["errors"] += 1
+                    entry["error"] = (proc.stderr or "").strip()[-300:]
+                else:
+                    entry["markdown"] = info.get("markdown")
+                    entry["kind"] = info.get("kind", entry["kind"])
+                    entry["converted"] = bool(info.get("converted"))
+                    if entry["converted"]:
+                        counts["converted"] += 1
+
+            index[digest] = {
+                "source": str(path),
+                "raw": entry["raw"],
+                "markdown": entry["markdown"],
+                "kind": entry["kind"],
+                "imported": dt.datetime.now().isoformat(timespec="seconds"),
+            }
+
+        key = "already" if state == "already" else state
+        counts[key] = counts.get(key, 0) + 1
+        entries.append(entry)
+        detail = f" -> {Path(entry['markdown']).name}" if entry.get("markdown") else ""
+        if entry.get("error"):
+            detail = "  !! " + str(entry["error"]).splitlines()[0][:80]
+        status(
+            args,
+            f"[{position:>4}/{total}] {entry['kind']:<9} {rel.as_posix()}{detail}"
+            f"  ({state}, {time.perf_counter() - t0:.1f}s)",
+        )
+
+    counts["text"] = sum(1 for entry in entries if entry["kind"] == "text")
+    if args.dry_run:
+        counts["converted"] = sum(1 for entry in entries if entry["kind"] in ("office-pdf", "msg"))
+
+    manifest = {
+        "source": str(source),
+        "wiki": str(root),
+        "mode": mode,
+        "created": dt.datetime.now().isoformat(timespec="seconds"),
+        "dry_run": args.dry_run,
+        "counts": counts,
+        "skipped": skipped,
+        "files": entries,
+    }
+    manifest_path = None
+    if not args.dry_run:
+        imports_dir.mkdir(parents=True, exist_ok=True)
+        manifest_path = imports_dir / f"import-{dt.datetime.now():%Y%m%d-%H%M%S}.json"
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        index_path.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        manifest["manifest"] = str(manifest_path)
+
+    if args.json:
+        print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        return 1 if counts["errors"] else 0
+
+    print(f"source:    {source}")
+    print(f"wiki:      {root}")
+    print(f"mode:      {mode}" + (" (nothing copied)" if args.in_place else " (copied into raw/)"))
+    print(f"files:     {len(entries)}  new={counts['new']} already={counts['already']} "
+          f"duplicate={counts['duplicate']} renamed={counts['renamed']}")
+    print(f"converted: {counts['converted']}  text={counts['text']}  errors={counts['errors']}")
+    print("skipped:   " + ", ".join(f"{key}={value}" for key, value in skipped.items()))
+    print(f"manifest:  {manifest_path}" if manifest_path else "dry run:   nothing converted or recorded")
+    return 1 if counts["errors"] else 0
+
+
+_DRIVE_CACHE: dict[str, str | None] = {}
+
+
+def _unc_for_drive(drive: str) -> str | None:
+    """Map W: to server/share via `net use` so links survive drive changes."""
+    drive = drive.upper()
+    if drive in _DRIVE_CACHE:
+        return _DRIVE_CACHE[drive]
+    value = None
+    if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                ["net", "use", f"{drive}:"],
+                capture_output=True,
+                text=True,
+                errors="replace",
+            )
+            match = re.search(r"\\\\([^\\\s]+)\\([^\\\s]+)", proc.stdout or "")
+            if match:
+                value = f"{match.group(1)}/{match.group(2)}"
+        except OSError:
+            value = None
+    _DRIVE_CACHE[drive] = value
+    return value
+
+
+def file_url(raw: str) -> str:
+    """Turn a Windows path into a clickable file:// URL (UNC when possible)."""
+    raw = raw.strip()
+    match = re.match(r"^([A-Za-z]):[\\/](.*)$", raw)
+    if match:
+        drive, rest = match.group(1), match.group(2).replace("\\", "/")
+        unc = _unc_for_drive(drive)
+        if unc:
+            return "file://" + quote(f"{unc}/{rest}", safe="/:$")
+        return "file:///" + drive.upper() + ":/" + quote(rest, safe="/:$")
+    if raw.startswith("\\\\"):
+        return "file://" + quote(raw[2:].replace("\\", "/"), safe="/:$")
+    try:
+        return Path(raw).as_uri()
+    except ValueError:
+        return raw
+
+
+def first_summary(body: str) -> str:
+    for line in body.splitlines():
+        text = re.sub(r"^[#>*\-\s]+", "", line).strip()
+        text = re.sub(r"\s+", " ", text)
+        if len(text) > 20 and not text.startswith("[["):
+            return text[:140]
+    return ""
+
+
+def cmd_status(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    pages = collect_pages(root)
+    by_path, by_slug = link_index(pages)
+    inbound: dict[str, set[str]] = {page.rel: set() for page in pages}
+    broken = 0
+
+    for page in pages:
+        for target in page.links:
+            hit, _ = resolve(target, by_path, by_slug)
+            if hit is not None:
+                if hit.rel != page.rel:
+                    inbound[hit.rel].add(page.rel)
+            elif not target.lower().startswith(("http:", "https:", "mailto:")):
+                broken += 1
+
+    orphans = sum(1 for value in inbound.values() if not value)
+    by_type: dict[str, int] = {}
+    for page in pages:
+        key = page.type or "untyped"
+        by_type[key] = by_type.get(key, 0) + 1
+    links = sum(len(value) for value in inbound.values())
+
+    cache_dir = root / ".wiki-cache" / "parsed"
+    cache_files = [f for f in cache_dir.glob("*") if f.is_file()] if cache_dir.is_dir() else []
+    cache_bytes = sum(f.stat().st_size for f in cache_files)
+
+    imports = sorted((root / ".wiki-cache" / "imports").glob("import-*.json"))
+    last_import = None
+    if imports:
+        try:
+            data = json.loads(imports[-1].read_text(encoding="utf-8"))
+        except ValueError:
+            data = {}
+        last_import = {
+            "manifest": imports[-1].name,
+            "created": data.get("created"),
+            "source": data.get("source"),
+            "mode": data.get("mode"),
+            "counts": data.get("counts", {}),
+        }
+
+    log_lines = [
+        line.strip() for line in (root / "log.md").read_text(encoding="utf-8", errors="replace").splitlines()
+        if line.startswith("## [") and "YYYY-MM-DD" not in line
+    ][-args.limit:]
+
+    recent = sorted(pages, key=lambda page: page.path.stat().st_mtime, reverse=True)[: args.limit]
+    recent_rows = [
+        {
+            "path": page.rel,
+            "title": page.title,
+            "modified": dt.datetime.fromtimestamp(page.path.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
+        }
+        for page in recent
+    ]
+
+    report = {
+        "wiki": str(root),
+        "pages": len(pages),
+        "by_type": by_type,
+        "words": sum(len(page.body.split()) for page in pages),
+        "links": links,
+        "orphans": orphans,
+        "broken_links": broken,
+        "cache": {"files": len(cache_files), "bytes": cache_bytes},
+        "last_import": last_import,
+        "log": log_lines,
+        "recent": recent_rows,
+    }
+
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"wiki:    {root}")
+    types = ", ".join(f"{k}={v}" for k, v in sorted(by_type.items()))
+    print(f"pages:   {len(pages)}" + (f" ({types})" if types else ""))
+    print(f"words:   {report['words']}")
+    print(f"links:   {links} (orphans={orphans}, broken={broken})")
+    print(f"cache:   {len(cache_files)} converted files, {cache_bytes / 1048576:.1f} MB")
+    print(f"active:  {load_registry().get('active') or 'auto'}")
+    if last_import:
+        counts = last_import["counts"]
+        summary = ", ".join(f"{k}={v}" for k, v in counts.items())
+        print(f"import:  {last_import['created']}  {last_import['source']}")
+        print(f"         {last_import['mode']} - {summary}")
+    else:
+        print("import:  none")
+    if log_lines:
+        print("log:")
+        for line in log_lines:
+            print(f"  {line}")
+    if recent_rows:
+        print("recent:")
+        for row in recent_rows:
+            print(f"  {row['modified']}  {row['path']}")
+    return 0
+
+
+def cmd_dashboard(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    pages = collect_pages(root)
+    sources = [p for p in pages if p.type == "source"]
+    concepts = [p for p in pages if p.type == "concept"]
+    by_path, by_slug = link_index(pages)
+    inbound: dict[str, set[str]] = {p.rel: set() for p in pages}
+    for page in pages:
+        for target in page.links:
+            hit, _ = resolve(target, by_path, by_slug)
+            if hit is not None and hit.rel != page.rel:
+                inbound[hit.rel].add(page.rel)
+    links = sum(len(v) for v in inbound.values())
+    orphans = sum(1 for v in inbound.values() if not v)
+
+    cache_dir = root / ".wiki-cache" / "parsed"
+    cache_files = [f for f in cache_dir.glob("*") if f.is_file()] if cache_dir.is_dir() else []
+
+    imports = sorted((root / ".wiki-cache" / "imports").glob("import-*.json"))
+    last_import = None
+    if imports:
+        try:
+            data = json.loads(imports[-1].read_text(encoding="utf-8"))
+        except ValueError:
+            data = {}
+        last_import = data
+
+    log_lines = [
+        line.strip()[4:] for line in (root / "log.md").read_text(encoding="utf-8", errors="replace").splitlines()
+        if line.startswith("## [") and "YYYY-MM-DD" not in line
+    ][-6:]
+
+    def esc(value: str) -> str:
+        return html.escape(str(value), quote=True)
+
+    concept_rows = []
+    concept_data = []
+    for concept in sorted(concepts, key=lambda p: p.title.lower()):
+        count = concept.text.count("- [[sources/")
+        summary = first_summary(concept.body)
+        concept_data.append(
+            {"title": concept.title, "count": count, "summary": summary,
+             "page": file_url(str(concept.path))}
+        )
+        concept_rows.append(
+            f'<a class="card" href="{esc(file_url(str(concept.path)))}">'
+            f'<span class="count">{count}</span>'
+            f'<span class="ctitle">{esc(concept.title)}</span>'
+            f'<span class="csum">{esc(summary)}</span></a>'
+        )
+
+    source_rows = []
+    source_data = []
+    for source in sorted(sources, key=lambda p: p.title.lower()):
+        match = re.search(r"\*\*Dokument:\*\*\s*(.+)", source.body)
+        doc = match.group(1).strip() if match else ""
+        original = file_url(source.meta.get("raw") or "")
+        page_url = file_url(str(source.path))
+        source_data.append(
+            {"title": source.title, "doc": doc, "tags": source.tags,
+             "original": original, "page": page_url}
+        )
+        source_rows.append(
+            "<tr>"
+            f'<td><a href="{esc(page_url)}">{esc(source.title)}</a></td>'
+            f"<td class=\"muted\">{esc(doc)}</td>"
+            f'<td class="muted">{esc(", ".join(source.tags))}</td>'
+            f'<td><a class="orig" href="{esc(original)}">Original</a></td>'
+            "</tr>"
+        )
+
+    log_items = "".join(f"<li>{esc(line)}</li>" for line in log_lines)
+    meta_refresh = (
+        f'<meta http-equiv="refresh" content="{args.refresh}">'
+        if args.refresh and args.refresh > 0
+        else ""
+    )
+    import_line = "kein Import"
+    if last_import:
+        counts = last_import.get("counts", {})
+        summary = ", ".join(f"{k}={v}" for k, v in counts.items())
+        import_line = f"{esc(last_import.get('created', ''))} · {esc(last_import.get('source', ''))} · {esc(summary)}"
+
+    document = f"""<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+{meta_refresh}
+<title>Wiki-Dashboard · {esc(root.name)}</title>
+<style>
+  :root {{ --ink:#123a54; --teal:#0f8b8d; --muted:#5c7f92; --line:#dbe8ef; --bg:#f4fafb; }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin:0; font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif; color:var(--ink); background:#fff; }}
+  header {{ background:linear-gradient(120deg,#0d2f45,#123a54); color:#fff; padding:28px 34px; }}
+  header h1 {{ margin:0 0 6px; font-size:26px; }}
+  header p {{ margin:0; color:#b9d6e2; font-size:14px; }}
+  .kpis {{ display:flex; gap:14px; padding:22px 34px; background:var(--bg); border-bottom:1px solid var(--line); flex-wrap:wrap; }}
+  .kpi {{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 18px; min-width:130px; }}
+  .kpi b {{ display:block; font-size:24px; }}
+  .kpi span {{ color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }}
+  main {{ padding:24px 34px 48px; }}
+  h2 {{ font-size:18px; margin:26px 0 12px; }}
+  .cards {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }}
+  .card {{ display:flex; flex-direction:column; gap:4px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; text-decoration:none; color:inherit; background:#fff; }}
+  .card:hover {{ border-color:var(--teal); box-shadow:0 4px 14px rgba(15,139,141,.12); }}
+  .count {{ color:var(--teal); font-weight:700; font-size:12px; }}
+  .ctitle {{ font-weight:700; }}
+  .csum {{ color:var(--muted); font-size:12.5px; line-height:1.35; }}
+  table {{ width:100%; border-collapse:collapse; font-size:13.5px; }}
+  th {{ text-align:left; color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid var(--line); padding:8px 10px; }}
+  td {{ padding:8px 10px; border-bottom:1px solid #edf4f7; vertical-align:top; }}
+  td a {{ color:var(--ink); text-decoration:none; font-weight:600; }}
+  td a:hover {{ color:var(--teal); }}
+  .orig {{ color:var(--teal); font-weight:600; }}
+  .muted {{ color:var(--muted); }}
+  ul.log {{ margin:0; padding-left:18px; color:#33586c; font-size:13.5px; line-height:1.6; }}
+  footer {{ color:var(--muted); font-size:12px; padding:0 34px 28px; }}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wiki-Dashboard</h1>
+  <p>{esc(str(root))} · aktiv: {esc(load_registry().get("active") or "auto")} · Stand {esc(dt.datetime.now().strftime("%d.%m.%Y %H:%M"))}</p>
+</header>
+<section class="kpis">
+  <div class="kpi"><b>{len(pages)}</b><span>Seiten</span></div>
+  <div class="kpi"><b>{len(sources)}</b><span>Quellen</span></div>
+  <div class="kpi"><b>{len(concepts)}</b><span>Concepts</span></div>
+  <div class="kpi"><b>{links}</b><span>Links</span></div>
+  <div class="kpi"><b>{orphans}</b><span>Waisen</span></div>
+  <div class="kpi"><b>{len(cache_files)}</b><span>Cache-Dateien</span></div>
+</section>
+<main>
+  <h2>Letzter Import</h2>
+  <p class="muted" style="margin:0 0 4px">{import_line}</p>
+
+  <h2>Themen</h2>
+  <div class="cards">{"".join(concept_rows)}</div>
+
+  <h2>Aktuelle Aktivitäten</h2>
+  <ul class="log">{log_items or "<li>keine Einträge</li>"}</ul>
+
+  <h2>Quellen ({len(sources)})</h2>
+  <table>
+    <thead><tr><th>Titel</th><th>Dokument</th><th>Tags</th><th></th></tr></thead>
+    <tbody>{"".join(source_rows)}</tbody>
+  </table>
+</main>
+<footer>Generiert von wiki.py · Auto-Reload alle {args.refresh}s · Originale liegen auf dem Share.</footer>
+</body>
+</html>
+"""
+    out = Path(args.out).expanduser() if args.out else root / ".wiki-cache" / "dashboard.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(document, encoding="utf-8")
+
+    payload = {
+        "generated": dt.datetime.now().isoformat(timespec="seconds"),
+        "wiki": str(root),
+        "active": load_registry().get("active") or "auto",
+        "kpis": {
+            "pages": len(pages),
+            "sources": len(sources),
+            "concepts": len(concepts),
+            "links": links,
+            "orphans": orphans,
+            "cache_files": len(cache_files),
+        },
+        "import": last_import,
+        "concepts": concept_data,
+        "sources": source_data,
+        "log": log_lines,
+    }
+    out.with_suffix(".json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    status(args, f"dashboard: {out}")
+    print(out)
+    return 0
+
+
+def cmd_reindex(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "write")
+    pages = collect_pages(root)
+    groups = [("source", "Sources"), ("entity", "Entities"),
+              ("concept", "Concepts"), ("synthesis", "Synthesis")]
+    lines = [
+        "# Wiki Index",
+        "",
+        "Entry point: one line per page, `- [[path]] — summary`. Read this before grepping.",
+        "",
+    ]
+    seen: set[str] = set()
+    for page_type, heading in groups:
+        items = [p for p in pages if p.type == page_type]
+        if not items:
+            continue
+        lines.append(f"## {heading}")
+        for page in sorted(items, key=lambda item: item.title.lower()):
+            entry = f"- [[{page.rel}]] — {first_summary(page.body) or page.title}"
+            if page.original_url:
+                entry += f" — [Original]({page.original_url})"
+            lines.append(entry)
+            seen.add(page.rel)
+        lines.append("")
+    rest = [p for p in pages if p.rel not in seen]
+    if rest:
+        lines.append("## Other")
+        for page in sorted(rest, key=lambda item: item.rel):
+            lines.append(f"- [[{page.rel}]] — {first_summary(page.body) or page.title}")
+        lines.append("")
+    (root / "index.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    status(args, f"reindex: {len(pages)} pages")
+    print(f"index rebuilt: {len(pages)} pages")
+    return 0
+
+
+ORIGINAL_RE = re.compile(r"^- \*\*Original:\*\*.*$", re.M)
+QUELLE_RE = re.compile(r"^- \*\*Quelle:\*\*.*$", re.M)
+
+
+def cmd_relink(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "write")
+    pages = collect_pages(root)
+    sources = {page.slug: page for page in pages if page.type == "source"}
+    urls: dict[str, str] = {}
+    changed = 0
+
+    for slug, page in sources.items():
+        raw = (page.meta.get("raw") or "").strip()
+        if not raw:
+            continue
+        url = file_url(raw)
+        urls[slug] = url
+        name = Path(raw.replace("\\", "/")).name
+        line = f"- **Original:** [{name}]({url})"
+        text = page.text
+        if ORIGINAL_RE.search(text):
+            new_text = ORIGINAL_RE.sub(line, text, count=1)
+        elif QUELLE_RE.search(text):
+            new_text = QUELLE_RE.sub(line, text, count=1)
+        else:
+            new_text = text.replace("\n## Where this fits", f"\n{line}\n\n## Where this fits", 1)
+        if new_text != text:
+            page.path.write_text(new_text, encoding="utf-8")
+            changed += 1
+
+    for page in pages:
+        if page.type != "concept":
+            continue
+        text = page.text
+
+        def replace(match):
+            slug = match.group(1)
+            if slug in urls:
+                return f"- [[sources/{slug}]] – [Original]({urls[slug]})"
+            return match.group(0)
+
+        new_text = re.sub(r"^- \[\[sources/([^\]|]+)\]\].*$", replace, text, flags=re.M)
+        if new_text != text:
+            page.path.write_text(new_text, encoding="utf-8")
+            changed += 1
+
+    status(args, f"relink: {len(urls)} sources, {changed} pages updated")
+    print(f"relinked {len(urls)} sources ({changed} pages changed)")
+    return 0
+
+
+INDEX_TEMPLATE = """# Wiki Index
+
+Entry point: one line per page, `- [[path]] — summary`. Read this before grepping.
+
+## Sources
+
+## Entities
+
+## Concepts
+
+## Synthesis
+"""
+
+LOG_TEMPLATE = """# Wiki Log
+
+Append-only. One entry per operation:
+
+## [YYYY-MM-DD] ingest | <source title>
+"""
+
+
+def cmd_init(args) -> int:
+    if args.path:
+        root = Path(args.path).expanduser()
+    elif args.shared:
+        root = shared_root()
+    else:
+        root = Path.cwd() / "wiki"
+    root = root.resolve()
+
+    require_permission(None, "create")
+    if is_wiki(root):
+        require_permission(root, "write")
+
+    root.mkdir(parents=True, exist_ok=True)
+    created, skipped = [], []
+    for name in ("sources", "entities", "concepts", "synthesis", "raw"):
+        target = root / name
+        if target.is_dir():
+            skipped.append(name + "/")
+        else:
+            target.mkdir()
+            created.append(name + "/")
+
+    for name, template in (("index.md", INDEX_TEMPLATE), ("log.md", LOG_TEMPLATE)):
+        target = root / name
+        if target.exists():
+            skipped.append(name)
+        else:
+            target.write_text(template, encoding="utf-8")
+            created.append(name)
+
+    gitignore = root / ".gitignore"
+    if not gitignore.exists():
+        gitignore.write_text(".wiki-cache/\n", encoding="utf-8")
+        created.append(".gitignore")
+
+    if args.shared:
+        policy = policy_file(root)
+        if not policy.exists():
+            policy.write_text(
+                json.dumps({"default": {"read": True, "write": True}, "users": {}},
+                           ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            created.append(".wiki-policy.json")
+
+    registered = None
+    name = args.name
+    if not name and args.shared:
+        name = "shared"
+    if not name and args.global_scope:
+        name = "global"
+    if name:
+        registry = load_registry()
+        scope_value = "shared" if (args.shared or name == "shared") else "private"
+        registry["wikis"][name] = {"path": str(root), "scope": scope_value}
+        if not registry.get("default"):
+            registry["default"] = name
+        save_registry(registry)
+        registered = {"name": name, "scope": scope_value}
+
+    report = {"wiki": str(root), "created": created, "skipped": skipped, "registered": registered}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"wiki ready: {root}")
+        if created:
+            print("created: " + ", ".join(created))
+        if skipped:
+            print("kept:    " + ", ".join(skipped))
+        if registered:
+            print(f"registered as '{registered['name']}' ({registered['scope']})")
+        print(f"raw sources go to: {root / 'raw'}")
+    return 0
+
+
+def cmd_list(args) -> int:
+    registry = load_registry()
+    entries = []
+    for name, entry in sorted(registry["wikis"].items()):
+        path = Path(entry["path"]).expanduser()
+        exists = is_wiki(path)
+        rights = effective_permissions(path, registry)["permissions"]
+        entries.append(
+            {
+                "name": name,
+                "path": str(path),
+                "scope": entry.get("scope", "private"),
+                "exists": exists,
+                "pages": len(collect_pages(path)) if exists else 0,
+                "default": name == registry.get("default"),
+                "permissions": rights,
+            }
+        )
+
+    current = None
+    try:
+        current = str(find_wiki(None))
+    except SystemExit:
+        current = None
+
+    if args.json:
+        print(json.dumps({"registry": str(registry_file()), "wikis": entries, "current": current},
+                         ensure_ascii=False, indent=2))
+        return 0
+
+    active = registry.get("active")
+    print(f"registry: {registry_file()}")
+    print(f"   {'name':<16} {'scope':<8} {'read':<5} {'write':<5} {'create':<6} {'pages':>6}  path")
+    if not entries:
+        print("no wikis registered yet")
+    for row in entries:
+        perms = row["permissions"]
+        flags = ("*" if row["default"] else " ") + (">" if row["name"] == active else " ")
+        pages = str(row["pages"]) if row["exists"] else "-"
+        print(
+            f" {flags} {row['name']:<16} {row['scope']:<8} "
+            f"{'yes' if perms['read'] else 'no':<5} {'yes' if perms['write'] else 'no':<5} "
+            f"{'yes' if perms['create'] else 'no':<6} {pages:>6}  {row['path']}"
+        )
+    print(f"active:   {active or 'auto'}")
+    print(f"current:  {current or 'none'}")
+    return 0
+
+
+def cmd_which(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    if args.json:
+        print(json.dumps({"wiki": str(root)}, ensure_ascii=False))
+    else:
+        print(root)
+    return 0
+
+
+def cmd_use(args) -> int:
+    registry = load_registry()
+    target = args.target
+    if target is None:
+        active = registry.get("active") or "auto"
+        print(f"active wiki: {active}")
+        try:
+            print(f"resolved:    {find_wiki(None)}")
+        except SystemExit:
+            pass
+        return 0
+
+    if target.lower() in ("auto", "clear", "-"):
+        registry["active"] = None
+        save_registry(registry)
+        print("active wiki: auto (explicit > LLM_WIKI > cwd > default > ~/wiki)")
+        return 0
+
+    if looks_like_path(target):
+        path = Path(target).expanduser().resolve()
+        if not is_wiki(path):
+            die(f"not a wiki (index.md + log.md missing): {path}")
+        name = next(
+            (key for key, entry in registry["wikis"].items()
+             if Path(entry["path"]).expanduser().resolve() == path),
+            None,
+        )
+        registry["active"] = name or str(path)
+    else:
+        if target not in registry["wikis"]:
+            die(f"unknown wiki '{target}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+        registry["active"] = target
+
+    save_registry(registry)
+    path = find_wiki(None)
+    print(f"active wiki: {registry['active']} -> {path}")
+    return 0
+
+
+def cmd_permissions(args) -> int:
+    registry = load_registry()
+    root = None
+    if args.wiki:
+        root = find_wiki(args.wiki)
+    else:
+        try:
+            root = find_wiki(None)
+        except SystemExit:
+            root = None
+    info = effective_permissions(root, registry)
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    print(f"user:   {info['user']}")
+    print(f"wiki:   {info['wiki'] or 'none'}")
+    for key, value in info["permissions"].items():
+        sources = ", ".join(info["origin"].get(key, [])) or "default"
+        print(f"  {key:<7} {'allowed' if value else 'DENIED':<8} ({sources})")
+    if info["policy_file"]:
+        state = "" if info["policy_exists"] else " (missing)"
+        print(f"policy: {info['policy_file']}{state}")
+    return 0
+
+
+def cmd_guard(args) -> int:
+    registry = load_registry()
+    root = None
+    if args.right != "create":
+        root = find_wiki(args.wiki)
+    elif args.wiki:
+        candidate = Path(args.wiki).expanduser()
+        root = candidate if candidate.is_dir() else None
+    info = effective_permissions(root, registry)
+    allowed = bool(info["permissions"].get(args.right))
+    if args.json:
+        print(json.dumps({"allowed": allowed, "right": args.right, **info},
+                         ensure_ascii=False, indent=2))
+    else:
+        print(f"{args.right}: {'allowed' if allowed else 'denied'} "
+              f"(user {info['user']}, wiki {info['wiki'] or '-'})")
+    return 0 if allowed else 3
+
+
+def cmd_grant(args) -> int:
+    root = find_wiki(args.wiki)
+    require_permission(root, "write")
+    path = policy_file(root)
+    data = load_policy(root) or {}
+    data.setdefault("default", {})
+    data.setdefault("users", {})
+    if args.user in (None, "default"):
+        target = data["default"]
+        label = "default (all users)"
+    else:
+        target = data["users"].setdefault(args.user, {})
+        label = f"user {args.user}"
+    changes = {
+        key: getattr(args, key)
+        for key in ("read", "write")
+        if getattr(args, key) is not None
+    }
+    if not changes:
+        die("nothing to change: pass --read/--no-read and/or --write/--no-write")
+    target.update(changes)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    summary = ", ".join(f"{key}={'on' if value else 'off'}" for key, value in changes.items())
+    print(f"updated {path} for {label}: {summary}")
+    return 0
+
+
+def cmd_register(args) -> int:
+    path = Path(args.path).expanduser().resolve()
+    if not is_wiki(path):
+        die(f"not a wiki (index.md + log.md missing): {path}")
+    registry = load_registry()
+    registry["wikis"][args.name] = {"path": str(path), "scope": args.scope}
+    if args.default or not registry.get("default"):
+        registry["default"] = args.name
+    save_registry(registry)
+    print(f"registered '{args.name}' -> {path} ({args.scope})")
+    return 0
+
+
+def cmd_config(args) -> int:
+    registry = load_registry()
+    changes = {
+        key: getattr(args, key)
+        for key in PERMISSIONS
+        if getattr(args, key) is not None
+    }
+    if not changes and not args.default:
+        die(
+            "nothing to change: pass --read/--no-read, --write/--no-write, "
+            "--create/--no-create or --default NAME"
+        )
+
+    if args.wiki:
+        if args.wiki not in registry["wikis"]:
+            die(f"unknown wiki '{args.wiki}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+        target = registry["wikis"][args.wiki].setdefault("permissions", {})
+        label = f"wiki '{args.wiki}'"
+    else:
+        target = registry.setdefault("permissions", {})
+        label = "all wikis (general)"
+
+    if not isinstance(target, dict):
+        die("registry entry has a malformed permissions block")
+    target.update(changes)
+
+    if args.default:
+        if args.default not in registry["wikis"]:
+            die(f"unknown default wiki '{args.default}'")
+        registry["default"] = args.default
+
+    save_registry(registry)
+    summary = ", ".join(f"{key}={'on' if value else 'off'}" for key, value in changes.items())
+    extra = f"default={args.default}" if args.default else ""
+    print(f"updated {registry_file()}: {label}: {summary} {extra}".rstrip())
+    return 0
+
+
+def cmd_unregister(args) -> int:
+    registry = load_registry()
+    if args.name not in registry["wikis"]:
+        die(f"unknown wiki '{args.name}'")
+    del registry["wikis"][args.name]
+    if registry.get("default") == args.name:
+        registry["default"] = next(iter(registry["wikis"]), None)
+    save_registry(registry)
+    print(f"unregistered '{args.name}'")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    configure_streams()
+    parser = argparse.ArgumentParser(description="Lightweight Markdown wiki CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="create a wiki layout")
+    p_init.add_argument("path", nargs="?", help="target directory (default: ./wiki)")
+    p_init.add_argument("--name", help="registry name for this wiki")
+    scope = p_init.add_mutually_exclusive_group()
+    scope.add_argument("--shared", action="store_true", help="use the machine-wide root")
+    scope.add_argument("--global", dest="global_scope", action="store_true", help="use ~/wiki")
+    p_init.add_argument("--json", action="store_true")
+    p_init.set_defaults(func=cmd_init)
+
+    for name in ("ingest", "import"):
+        p_ingest = sub.add_parser(
+            name, help="ingest a file, folder or share in place (default: no copying)"
+        )
+        p_ingest.add_argument("source", help="file, folder or share to ingest")
+        p_ingest.add_argument("--wiki")
+        p_ingest.add_argument("--dry-run", action="store_true", help="only report what would happen")
+        mode = p_ingest.add_mutually_exclusive_group()
+        mode.add_argument("--in-place", dest="in_place", action="store_true", default=True,
+                          help="reference files where they are, copy nothing (default)")
+        mode.add_argument("--copy", dest="in_place", action="store_false",
+                          help="copy files into raw/ before converting")
+        p_ingest.add_argument("--max-size", type=float, default=50.0,
+                              help="per file in MB, 0 = unlimited")
+        p_ingest.add_argument("--limit", type=int, default=0, help="stop after N files")
+        p_ingest.add_argument("--json", action="store_true")
+        p_ingest.add_argument("-v", "--verbose", action="store_true",
+                              help="per-file progress on stderr")
+        p_ingest.set_defaults(func=cmd_import)
+
+    p_list = sub.add_parser("list", help="list registered wikis and the current one")
+    p_list.add_argument("--json", action="store_true")
+    p_list.set_defaults(func=cmd_list)
+
+    p_which = sub.add_parser("which", help="print the resolved wiki root")
+    p_which.add_argument("--wiki")
+    p_which.add_argument("--json", action="store_true")
+    p_which.set_defaults(func=cmd_which)
+
+    p_use = sub.add_parser("use", help="set the wiki for future queries")
+    p_use.add_argument("target", nargs="?", help="wiki name or path; omit to show, 'auto' to reset")
+    p_use.set_defaults(func=cmd_use)
+
+    p_perms = sub.add_parser("permissions", help="show effective rights for this user")
+    p_perms.add_argument("--wiki")
+    p_perms.add_argument("--json", action="store_true")
+    p_perms.set_defaults(func=cmd_permissions)
+
+    p_guard = sub.add_parser("guard", help="check a right; exit 3 when denied")
+    p_guard.add_argument("--right", choices=list(PERMISSIONS), required=True)
+    p_guard.add_argument("--wiki")
+    p_guard.add_argument("--json", action="store_true")
+    p_guard.set_defaults(func=cmd_guard)
+
+    p_grant = sub.add_parser("grant", help="edit a wiki policy file")
+    p_grant.add_argument("--wiki", required=True)
+    p_grant.add_argument("--user", help="user name (omit for all users)")
+    p_grant.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
+    p_grant.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
+    p_grant.set_defaults(func=cmd_grant)
+
+    p_config = sub.add_parser("config", help="set general or per-wiki user rights")
+    p_config.add_argument("--wiki", help="per-wiki override (omit for all wikis)")
+    p_config.add_argument("--default", help="set the default wiki")
+    p_config.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
+    p_config.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
+    p_config.add_argument("--create", action=argparse.BooleanOptionalAction, default=None)
+    p_config.set_defaults(func=cmd_config)
+
+    p_reg = sub.add_parser("register", help="add a wiki to the registry")
+    p_reg.add_argument("name")
+    p_reg.add_argument("path")
+    p_reg.add_argument("--scope", default="private", choices=["private", "shared"])
+    p_reg.add_argument("--default", action="store_true")
+    p_reg.set_defaults(func=cmd_register)
+
+    p_unreg = sub.add_parser("unregister", help="remove a wiki from the registry")
+    p_unreg.add_argument("name")
+    p_unreg.set_defaults(func=cmd_unregister)
+
+    p_search = sub.add_parser("search", help="rank pages for a query")
+    p_search.add_argument("query")
+    search_target = p_search.add_mutually_exclusive_group()
+    search_target.add_argument("--wiki")
+    search_target.add_argument("--all", action="store_true", help="search every readable wiki")
+    p_search.add_argument("--limit", type=int, default=10)
+    p_search.add_argument("--type")
+    p_search.add_argument("--json", action="store_true")
+    p_search.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
+    p_search.set_defaults(func=cmd_search)
+
+    p_grep = sub.add_parser("grep", help="search inside converted originals and text sources")
+    p_grep.add_argument("pattern")
+    grep_target = p_grep.add_mutually_exclusive_group()
+    grep_target.add_argument("--wiki")
+    grep_target.add_argument("--all", action="store_true", help="search every readable wiki")
+    p_grep.add_argument("--limit", type=int, default=20, help="max files in the result")
+    p_grep.add_argument("--max-hits", type=int, default=5, help="max lines per file")
+    p_grep.add_argument("--json", action="store_true")
+    p_grep.set_defaults(func=cmd_grep)
+
+    p_lint = sub.add_parser("lint", help="check links, orphans, frontmatter, size")
+    p_lint.add_argument("--wiki")
+    p_lint.add_argument("--json", action="store_true")
+    p_lint.add_argument("--max-items", type=int, default=30)
+    p_lint.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
+    p_lint.set_defaults(func=cmd_lint)
+
+    p_stats = sub.add_parser("stats", help="wiki size and link statistics")
+    p_stats.add_argument("--wiki")
+    p_stats.add_argument("--json", action="store_true")
+    p_stats.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
+    p_stats.set_defaults(func=cmd_stats)
+
+    p_reindex = sub.add_parser("reindex", help="rebuild index.md from the pages")
+    p_reindex.add_argument("--wiki")
+    p_reindex.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
+    p_reindex.set_defaults(func=cmd_reindex)
+
+    p_status = sub.add_parser("status", help="wiki status, last import and recent activity")
+    p_status.add_argument("--wiki")
+    p_status.add_argument("--limit", type=int, default=6)
+    p_status.add_argument("--json", action="store_true")
+    p_status.set_defaults(func=cmd_status)
+
+    p_dash = sub.add_parser("dashboard", help="render an HTML dashboard of the wiki")
+    p_dash.add_argument("--wiki")
+    p_dash.add_argument("--out", help="output path (default: <wiki>/.wiki-cache/dashboard.html)")
+    p_dash.add_argument("--refresh", type=int, default=30,
+                        help="auto-reload interval in seconds, 0 = off")
+    p_dash.add_argument("-v", "--verbose", action="store_true")
+    p_dash.set_defaults(func=cmd_dashboard)
+
+    p_relink = sub.add_parser("relink", help="point source references at the original files")
+    p_relink.add_argument("--wiki")
+    p_relink.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
+    p_relink.set_defaults(func=cmd_relink)
+
+    args = parser.parse_args(argv)
+    if getattr(args, "global_scope", False) and not args.path:
+        args.path = str(Path.home() / "wiki")
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

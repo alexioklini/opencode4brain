@@ -2,6 +2,7 @@
 // inlined, both entries depend only on modules opencode provides.
 //   node build.mjs         -> dist/{package.json,tui.js,gui-experimental.cjs}
 //   node build.mjs --zip   -> additionally release/opencode4brain-<version>.zip (folder opencode4brain/)
+//                             and release/opencode-wiki-<version>.zip (folder opencode-wiki/, from wiki/)
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -35,4 +36,17 @@ if (process.argv.includes("--zip")) {
   execFileSync("zip", ["-qr", zip, pkg.name], { cwd: stage })
   rmSync(stage, { recursive: true, force: true })
   console.log("zipped", zip)
+
+  // The wiki is its own package (wiki/package.json) with its own version and zip.
+  // Its files list is what a Git install gets, so the zip carries the same set.
+  const wikiRoot = path.join(root, "wiki")
+  const wiki = JSON.parse(readFileSync(path.join(wikiRoot, "package.json"), "utf8"))
+  for (const entry of ["package.json", ...wiki.files]) {
+    cpSync(path.join(wikiRoot, entry), path.join(stage, wiki.name, entry), { recursive: true })
+  }
+  const wikiZip = path.join(root, "release", `${wiki.name}-${wiki.version}.zip`)
+  rmSync(wikiZip, { force: true })
+  execFileSync("zip", ["-qr", wikiZip, wiki.name, "-x", "*/__pycache__/*", "*.pyc", "*/.DS_Store"], { cwd: stage })
+  rmSync(stage, { recursive: true, force: true })
+  console.log("zipped", wikiZip)
 }
