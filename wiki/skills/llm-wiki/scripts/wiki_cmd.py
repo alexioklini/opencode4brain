@@ -7,6 +7,7 @@ Usage (through the command template):
     /wiki use                 -> list wikis and the usage hint
     /wiki list                -> table with scope, search mode and rights
     /wiki mode <name> <mode>  -> search mode of an own wiki: always|on-demand|active
+    /wiki rename <old> <new>  -> rename an own wiki (entry and folder)
     /wiki search <terms>      -> search the active wiki plus all `always` wikis
                                  (--on-demand, --with <name>, --all, --only-active)
     /wiki lint                -> structural health check
@@ -75,6 +76,22 @@ def main(argv: list[str]) -> int:
     if command in ("list", "wikis"):
         return run("list")
 
+    if command in ("rename", "umbenennen"):
+        # /wiki rename <alt> <neu> [--folder <name> | --keep-folder]
+        words = rest.split()
+        if len(words) < 2:
+            run("list")
+            print()
+            print("Nutzung: /wiki rename <alt> <neu> [--folder <ordnername> | --keep-folder]")
+            print("  Benennt den Listeneintrag um. Der Ordner wird mit umbenannt, wenn er wie das")
+            print("  Wiki hieß; sonst bleibt er (mit --folder <name> trotzdem umbenennen).")
+            print("Nur für eigene (private) Wikis; zentrale Einträge pflegt die Administration.")
+            return 0 if not words else 2
+        code = run("rename", *words)
+        if code == 0:
+            run("list")
+        return code
+
     if command in ("mode", "suchmodus"):
         # /wiki mode <name> always|on-demand|active: Suchmodus eines eigenen Wikis.
         words = rest.split()
@@ -125,7 +142,7 @@ def main(argv: list[str]) -> int:
         return run(command)
 
     print(f"Unbekannt: {command}")
-    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], mode <name> <modus>, lint, which, permissions")
+    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], mode <name> <modus>, rename <alt> <neu>, lint, which, permissions")
     return 2
 
 

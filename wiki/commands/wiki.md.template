@@ -10,6 +10,7 @@ Fasse die Ausgabe unten kurz auf Deutsch zusammen:
 - `list`: Tabelle der Wikis mit Herkunft (scope), Suchmodus (search) und read/write/create; Warnungen am Ende nennen
 - `search <begriff>`: die Top-Treffer mit Titel, Wiki-Name (in eckigen Klammern, falls vorhanden) und Original-Link; nenne die letzte Zeile „searched: …“ sinngemäß, damit klar ist, welche Wikis durchsucht wurden. Schalter: `--on-demand`, `--with <name>`, `--all`, `--only-active`
 - `mode <name> always|on-demand|active`: bestätige den neuen Suchmodus des Wikis in einem Satz und zeige die Tabelle; bei einem Fehler nenne den Grund (zentrale Einträge sind fest). Ohne Angaben: Tabelle und die drei Modi erklären.
+- `rename <alt> <neu>`: sage in einem Satz, was umbenannt wurde (Eintrag, und ob auch der Ordner mit altem und neuem Pfad), gib die `note:`-Zeilen wieder und zeige die Tabelle. Bei einem Fehler nenne den Grund. Ohne Angaben: Tabelle und Nutzung.
 - `lint`: nur die Befunde, als Vorschläge formuliert
 
 Erfinde nichts, was nicht in der Ausgabe steht.

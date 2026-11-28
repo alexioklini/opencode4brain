@@ -12,7 +12,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.3.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.4.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -71,7 +71,7 @@ python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py ingest "/pfad/zum/ord
 ```
 
 Im Chat: `/wiki`, `/wiki use <name>`, `/wiki list`, `/wiki search <begriff>`,
-`/wiki mode <name> always|on-demand|active`, `/wiki lint`.
+`/wiki mode <name> always|on-demand|active`, `/wiki rename <alt> <neu>`, `/wiki lint`.
 
 ## Mehrere Wikis: global, Team, privat
 
@@ -137,6 +137,31 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 `/wiki`, `/wiki list` und das Side-Panel zeigen je Wiki Herkunft, Suchmodus und ob eine
 normale Suche es erfasst; `wiki.py list` zusätzlich die Rechte.
 
+## Wiki umbenennen
+
+```sh
+wiki.py rename notizen merkzettel          # im Chat: /wiki rename notizen merkzettel
+```
+
+benennt den Listeneintrag um und führt `default` und `active` mit. Der Ordner wird mit
+umbenannt, wenn er wie das Wiki hieß (`…/notizen` → `…/merkzettel`); die Pfade im
+Umwandlungs-Cache werden dabei angepasst.
+
+- Heißt der Ordner anders, etwa `wiki` in einem Projekt oder `~/wiki`, bleibt er stehen.
+  Mit `--folder <name>` wird er trotzdem umbenannt, mit `--keep-folder` nie.
+- Der Ordner wird nur an Ort und Stelle umbenannt, nicht verschoben; existiert das Ziel
+  schon, bricht der Befehl ab, ohne etwas zu ändern.
+- Zentrale Einträge kann der Benutzer nicht umbenennen. Als Pfleger:
+  `wiki.py rename vertrieb sales --list \\\\server\\share\\llm-wiki\\team-vertrieb.json`
+  ändert Eintrag und Ordner in dieser Liste; die Benutzer bekommen den neuen Namen mit
+  dem nächsten Ausrollen der Liste.
+- Was der Befehl nicht findet: Projekt-Konfigurationen (`.opencode/llm-wiki.json` usw.),
+  die das Wiki beim alten Namen oder Pfad nennen, und ein per `/wiki use` gewähltes
+  zentrales Wiki bei anderen Benutzern. Für die Projekt-Konfiguration im aktuellen Ordner
+  gibt er einen Hinweis aus.
+- Unter Windows scheitert das Umbenennen, solange ein Programm Dateien des Wikis geöffnet
+  hat.
+
 ## Texterkennung (OCR)
 
 Gescannte PDFs (ohne Textebene) und Bilddateien behandelt das Wiki nach einer zentralen
@@ -191,7 +216,7 @@ OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/w
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.3.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.4.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }

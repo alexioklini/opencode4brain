@@ -127,6 +127,7 @@ Start with the plain search. Add `--on-demand` only when the first result does n
 - A shared wiki is a commons: append to `log.md` instead of rewriting it, never delete other users' pages, and end log lines with the author, e.g. `## [2026-11-27] ingest | Titel [aklinsky]`.
 - Nothing is locked. Two simultaneous writes can overwrite each other: re-read a page immediately before a targeted edit, prefer appends for index/log, and put the shared wiki in git or on a versioned file share if several people write often.
 - Names win over paths only when they match a registry entry; otherwise the value is treated as a path.
+- Rename a wiki with `python scripts/wiki.py rename OLD NEW` (chat: `/wiki rename OLD NEW`). It renames the list entry and keeps `default` and `active` pointing at it. The folder is renamed too when it carried the old wiki name (`…/notizen` → `…/merkzettel`); a folder with another name, such as `wiki` inside a project, stays unless `--folder NAME` is given, and `--keep-folder` never touches it. Paths in the conversion cache are repaired. Never rename a wiki folder with `mv` or the file manager: the list entry and the cache would point at the old place. Entries from global and team lists are renamed by their maintainer with `--list FILE`; for the user the command refuses them (exit 3).
 
 ## Permissions
 

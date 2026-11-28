@@ -115,6 +115,63 @@ class ListsTest(unittest.TestCase):
         self.assertEqual((panel["name"], panel["scope"]), ("meins", "private"))
         self.assertIn("<th>Herkunft</th>", (self.mine / ".wiki-cache" / "dashboard.html").read_text(encoding="utf-8"))
 
+    def test_rename_moves_entry_folder_and_cache_paths(self) -> None:
+        box = self.box
+        box.run("use", "meins")
+        box.run("config", "--default", "meins")
+        cache = self.mine / ".wiki-cache" / "imports"
+        cache.mkdir(parents=True)
+        parsed = self.mine / ".wiki-cache" / "parsed" / "a.md"
+        (cache / "index.json").write_text(json.dumps({"abc": {"source": "/elsewhere/a.pdf", "markdown": str(parsed)}}),
+                                          encoding="utf-8")
+        result = box.run("rename", "meins", "projekt-a", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        target = self.mine.parent / "projekt-a"
+        self.assertTrue(report["folder_renamed"])
+        self.assertTrue((target / "index.md").is_file())
+        self.assertFalse(self.mine.exists())
+        stored = json.loads(self.private.read_text(encoding="utf-8"))
+        self.assertEqual(stored["wikis"]["projekt-a"]["path"], str(target))
+        self.assertNotIn("meins", stored["wikis"])
+        self.assertEqual((stored["active"], stored["default"]), ("projekt-a", "projekt-a"))
+        index = json.loads((target / ".wiki-cache" / "imports" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["abc"], {"source": "/elsewhere/a.pdf",
+                                        "markdown": str(target / ".wiki-cache" / "parsed" / "a.md")})
+        self.assertEqual(self.titles("--only-active"), ["meins"])  # page titles are untouched
+        self.assertEqual(box.run("which").stdout.strip(), str(target))
+
+    def test_rename_can_keep_or_force_the_folder_and_refuses_collisions(self) -> None:
+        box = self.box
+        self.assertEqual(box.run("rename", "notizen", "merkzettel", "--keep-folder").returncode, 0)
+        stored = json.loads(self.private.read_text(encoding="utf-8"))
+        self.assertEqual(stored["wikis"]["merkzettel"]["path"], str(self.notes))
+        self.assertTrue(self.notes.is_dir())
+        # The folder no longer carries the wiki name: it stays unless asked for.
+        result = box.run("rename", "merkzettel", "zettel")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("folder:  unchanged", result.stdout)
+        self.assertEqual(box.run("rename", "zettel", "kasten", "--folder", "kasten").returncode, 0)
+        self.assertTrue((self.notes.parent / "kasten" / "log.md").is_file())
+        for args in (("rename", "kasten", "meins"), ("rename", "kasten", "handbuch"),
+                     ("rename", "kasten", "neu", "--folder", "meins"),
+                     ("rename", "kasten", "../oben"), ("rename", "gibtsnicht", "x")):
+            self.assertEqual(box.run(*args).returncode, 2, args)
+        self.assertTrue((self.notes.parent / "kasten").is_dir())
+
+    def test_central_wikis_are_renamed_in_their_list_by_the_maintainer(self) -> None:
+        box = self.box
+        self.assertEqual(box.run("rename", "vertrieb", "sales").returncode, 3)
+        team = box.root / "share" / "team-vertrieb.json"
+        result = box.run("rename", "vertrieb", "sales", "--list", str(team))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        listing = json.loads(team.read_text(encoding="utf-8"))
+        self.assertEqual(list(listing["wikis"]), ["sales"])
+        self.assertTrue(Path(listing["wikis"]["sales"]["path"]).name == "sales")
+        rows = {row["name"]: row for row in json.loads(box.run("list", "--json").stdout)["wikis"]}
+        self.assertEqual((rows["sales"]["scope"], rows["sales"]["exists"]), ("team", True))
+        self.assertNotIn("vertrieb", rows)
+
     def test_user_can_put_a_private_wiki_into_every_search(self) -> None:
         self.box.run("use", "meins")
         result = self.box.run("config", "--wiki", "notizen", "--search", "always")

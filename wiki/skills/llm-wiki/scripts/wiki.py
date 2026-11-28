@@ -2172,6 +2172,153 @@ def cmd_config(args) -> int:
     return 0
 
 
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def _replace_root(value, old: str, new: str):
+    """Rewrite absolute paths below the old wiki folder (cache index, manifests)."""
+    if isinstance(value, str):
+        if value == old:
+            return new
+        for separator in ("/", "\\"):
+            if value.startswith(old + separator):
+                return new + value[len(old):]
+        return value
+    if isinstance(value, list):
+        return [_replace_root(item, old, new) for item in value]
+    if isinstance(value, dict):
+        return {key: _replace_root(item, old, new) for key, item in value.items()}
+    return value
+
+
+def move_wiki_folder(old_root: Path, new_root: Path) -> list[str]:
+    """Rename the folder and repair the paths the cache keeps inside it."""
+    if new_root.exists():
+        die(f"target folder already exists: {new_root}")
+    if old_root.parent != new_root.parent:
+        die("the folder can only be renamed in place; give a name, not another location")
+    try:
+        os.rename(old_root, new_root)
+    except OSError as exc:
+        die(f"cannot rename {old_root} -> {new_root}: {exc} "
+            "(close programs that have files of the wiki open and try again)")
+    notes: list[str] = []
+    imports = new_root / ".wiki-cache" / "imports"
+    fixed = 0
+    if imports.is_dir():
+        for file in imports.glob("*.json"):
+            try:
+                data = json.loads(file.read_text(encoding="utf-8"))
+                updated = _replace_root(data, str(old_root), str(new_root))
+                if updated != data:
+                    file.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
+                    fixed += 1
+            except (OSError, ValueError):
+                notes.append(f"could not update {file}; re-run the import if conversions are missing")
+    if fixed:
+        notes.append(f"updated paths in {fixed} cache file(s)")
+    for name in ("dashboard.json", "dashboard.html"):
+        (new_root / ".wiki-cache" / name).unlink(missing_ok=True)
+    return notes
+
+
+def cmd_rename(args) -> int:
+    """Rename a wiki: its list entry and, unless told otherwise, its folder."""
+    old, new = args.old, args.new
+    if not NAME_RE.match(new):
+        die("the new name may contain letters, digits, '.', '_' and '-' and must start with a letter or digit")
+
+    list_file = Path(args.list).expanduser().resolve() if args.list else None
+    if list_file is not None:
+        # Maintainer path: work on one list file directly (global or team list).
+        try:
+            listing = json.loads(list_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            die(f"cannot read list {list_file}: {exc}")
+        wikis = listing.get("wikis") if isinstance(listing, dict) else None
+        if not isinstance(wikis, dict) or old not in wikis:
+            die(f"'{old}' is not in {list_file}")
+        if new in wikis:
+            die(f"'{new}' already exists in {list_file}")
+        entry = wikis[old]
+        registry = None
+    else:
+        registry = load_registry()
+        if old not in registry["wikis"]:
+            die(f"unknown wiki '{old}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+        require_own_entry(registry, old)
+        if new in registry["wikis"]:
+            die(f"a wiki named '{new}' already exists")
+        entry = registry["wikis"][old]
+
+    old_root = Path(os.path.expandvars(str(entry["path"]))).expanduser().resolve()
+    # The folder follows the name when it carried the old name; a folder called
+    # `wiki` inside a project stays, because the project is found through it.
+    if args.keep_folder:
+        folder = None
+    elif args.folder:
+        folder = args.folder
+    elif old_root.name == old:
+        folder = new
+    else:
+        folder = None
+    if folder is not None and (Path(folder).name != folder or not NAME_RE.match(folder)):
+        die("--folder takes a plain folder name, not a path")
+    new_root = old_root.parent / folder if folder else old_root
+
+    notes: list[str] = []
+    if new_root != old_root:
+        if not is_wiki(old_root):
+            die(f"the folder of '{old}' is not reachable: {old_root}")
+        require_permission(old_root, "write", registry)
+        notes += move_wiki_folder(old_root, new_root)
+
+    if list_file is not None:
+        updated = dict(entry)
+        if new_root != old_root:
+            updated["path"] = str(new_root)
+        listing["wikis"] = {(new if key == old else key): (updated if key == old else value)
+                            for key, value in wikis.items()}
+        _write_json(list_file, listing)
+        written = list_file
+        notes.append("users get the new name when the list is rolled out; an own `use` or project "
+                     f"config naming '{old}' has to be changed by its owner")
+    else:
+        updated = dict(entry)
+        if new_root != old_root:
+            updated["path"] = str(new_root)
+        registry["wikis"] = {(new if key == old else key): (updated if key == old else value)
+                             for key, value in registry["wikis"].items()}
+        if registry.get("default") == old:
+            registry["default"] = new
+        if registry.get("active") == old:
+            registry["active"] = new
+        elif registry.get("active") and new_root != old_root and str(registry["active"]) == str(old_root):
+            registry["active"] = str(new_root)
+        written = save_registry(registry)
+        if (updated.get("scope") or "private") != "private":
+            notes.append("other users who registered this wiki by its old path have to register it again")
+
+    project = find_project_wiki_config(Path.cwd())
+    if project is not None and str(project[1].get("wiki") or "") == old:
+        notes.append(f"project config {project[0]} still names '{old}'")
+
+    report = {"old": old, "new": new, "folder_from": str(old_root), "folder_to": str(new_root),
+              "folder_renamed": new_root != old_root, "written": str(written), "notes": notes}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    print(f"renamed '{old}' -> '{new}' in {written}")
+    if new_root != old_root:
+        print(f"folder:  {old_root} -> {new_root}")
+    else:
+        print(f"folder:  unchanged ({old_root})"
+              + ("" if args.keep_folder else f"; rename it too with --folder {new}"))
+    for note in notes:
+        print(f"note:    {note}")
+    return 0
+
+
 def cmd_unregister(args) -> int:
     registry = load_registry()
     if args.name not in registry["wikis"]:
@@ -2270,6 +2417,19 @@ def main(argv: list[str] | None = None) -> int:
     p_reg.add_argument("--search", choices=list(SEARCH_MODES),
                        help="when the wiki takes part in searches (default: active)")
     p_reg.set_defaults(func=cmd_register)
+
+    p_rename = sub.add_parser("rename", help="rename a wiki: list entry and folder")
+    p_rename.add_argument("old")
+    p_rename.add_argument("new")
+    folder = p_rename.add_mutually_exclusive_group()
+    folder.add_argument("--folder", metavar="NAME",
+                        help="rename the folder to NAME even if it did not carry the old wiki name")
+    folder.add_argument("--keep-folder", dest="keep_folder", action="store_true",
+                        help="rename the list entry only")
+    p_rename.add_argument("--list", metavar="FILE",
+                          help="maintainers: rename inside this global or team list file")
+    p_rename.add_argument("--json", action="store_true")
+    p_rename.set_defaults(func=cmd_rename)
 
     p_unreg = sub.add_parser("unregister", help="remove a wiki from the registry")
     p_unreg.add_argument("name")
