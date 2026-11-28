@@ -109,7 +109,7 @@ python scripts/wiki.py search "<query>" --only-active      # only the active wik
 python scripts/wiki.py search "<query>" --wiki vertrieb    # only this wiki
 ```
 
-`grep` takes the same switches. With more than one wiki every hit is prefixed with `[name]`, and the last line names what was searched and which `on-demand` wikis were left out. The user sets the mode of an own wiki with `python scripts/wiki.py config --wiki NAME --search always|on-demand|active`; central entries keep the mode from their list.
+`grep` takes the same switches. With more than one wiki every hit is prefixed with `[name]`, and the last line names what was searched and which `on-demand` wikis were left out. The user sets the mode of an own wiki with `/wiki mode NAME always|on-demand|active` in the chat or `python scripts/wiki.py config --wiki NAME --search always|on-demand|active`; central entries keep the mode from their list. When the user asks in plain words ("nimm mein Notizen-Wiki immer in die Suche"), run that command for them.
 
 Start with the plain search. Add `--on-demand` only when the first result does not answer the question or the user asks for more, and say that you widened the search. Do not use `--all` unless the user asks for everything.
 

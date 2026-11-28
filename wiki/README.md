@@ -11,7 +11,7 @@ Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown).
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.1::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -69,7 +69,8 @@ python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py init --global
 python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py ingest "/pfad/zum/ordner" --wiki global -v
 ```
 
-Im Chat: `/wiki`, `/wiki use <name>`, `/wiki list`, `/wiki search <begriff>`, `/wiki lint`.
+Im Chat: `/wiki`, `/wiki use <name>`, `/wiki list`, `/wiki search <begriff>`,
+`/wiki mode <name> always|on-demand|active`, `/wiki lint`.
 
 ## Mehrere Wikis: global, Team, privat
 
@@ -118,7 +119,8 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 - **Privat:** `wiki.py init --name …`, `register`, `use` und `config` schreiben nur in die
   private Liste; dort stehen auch `active`, `default` und persönliche Rechte. Ob ein
   eigenes Wiki immer mitsucht, stellt der Benutzer selbst ein:
-  `wiki.py config --wiki notizen --search always` (zurück: `--search active`).
+  im Chat `/wiki mode notizen always` (zurück: `/wiki mode notizen active`), am Skript
+  `wiki.py config --wiki notizen --search always`.
 - **Rollout:** Die zentrale Datei wird vom Skript nicht mehr beschrieben, sobald sie
   `sources` enthält, und kann jederzeit neu verteilt werden. Pfade dürfen `~`, `$HOME`
   oder `%USERPROFILE%` enthalten; ein relativer `file`-Pfad gilt ab dem Ordner der
@@ -142,7 +144,7 @@ Das Panel liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.1::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }

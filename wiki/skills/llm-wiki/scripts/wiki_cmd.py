@@ -5,7 +5,8 @@ Usage (through the command template):
     /wiki                     -> status
     /wiki use <name|path>     -> set the active wiki, then show status
     /wiki use                 -> list wikis and the usage hint
-    /wiki list                -> table with read/write/create rights
+    /wiki list                -> table with scope, search mode and rights
+    /wiki mode <name> <mode>  -> search mode of an own wiki: always|on-demand|active
     /wiki search <terms>      -> search the active wiki plus all `always` wikis
                                  (--on-demand, --with <name>, --all, --only-active)
     /wiki lint                -> structural health check
@@ -74,6 +75,24 @@ def main(argv: list[str]) -> int:
     if command in ("list", "wikis"):
         return run("list")
 
+    if command in ("mode", "suchmodus"):
+        # /wiki mode <name> always|on-demand|active: Suchmodus eines eigenen Wikis.
+        words = rest.split()
+        modes = ("always", "on-demand", "active")
+        if len(words) != 2 or words[1].lower() not in modes:
+            run("list")
+            print()
+            print("Nutzung: /wiki mode <name> always|on-demand|active")
+            print("  always    = bei jeder Suche dabei")
+            print("  on-demand = nur auf Wunsch (--on-demand, --with <name>)")
+            print("  active    = nur, solange es das aktive Wiki ist")
+            print("Nur für eigene (private) Wikis; zentrale Einträge sind fest.")
+            return 0 if not words else 2
+        code = run("config", "--wiki", words[0], "--search", words[1].lower())
+        if code == 0:
+            run("list")
+        return code
+
     if command == "dashboard":
         return run("dashboard", "--wiki", rest) if rest else run("dashboard")
 
@@ -106,7 +125,7 @@ def main(argv: list[str]) -> int:
         return run(command)
 
     print(f"Unbekannt: {command}")
-    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], lint, which, permissions")
+    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], mode <name> <modus>, lint, which, permissions")
     return 2
 
 
