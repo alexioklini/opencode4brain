@@ -8,7 +8,7 @@ FM Showcase Web. It works in the opencode **terminal UI (CLI)** and in the
 It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
 (see [Agents](#agents)).
 
-Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.275, and a router API key with
+Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.276, and a router API key with
 PII protection.
 
 ## How it works
@@ -24,11 +24,13 @@ PII protection.
    are open, it opens the review dialog and sends a system notification. When everything
    is decided, the request continues.
 4. **Once interactive, always interactive.** A chat the plugin has reported in for holds
-   for your decisions from then on, without expiry. If nobody decides (the app is closed,
-   the chat is continued by `opencode run -s`), the request waits; open the chat and
-   decide to continue it. The router remembers this for the 5000 chats asked about most
-   recently and forgets it on a restart; then the next turn waits up to 2.5 s for the
-   plugin to report in again.
+   for your decisions from then on, without expiry; nothing is decided automatically,
+   also when the app is closed or the chat is continued by `opencode run -s`. A request
+   that is not decided within 15 minutes ends with an error and the turn stops; the
+   findings stay open, so decide them (`/pii`) and send the message again. The limit is
+   the router setting `pii_review_timeout_seconds` (0 = no limit). The router remembers
+   interactive chats for the 5000 asked about most recently and forgets them on a
+   restart; then the next turn waits up to 2.5 s for the plugin to report in again.
 5. **Headless** (`opencode run`, scripts, servers): no plugin reports in, so the router
    handles the request like a scheduled run in FM Showcase Web (automatic review). No
    open findings remain and nothing waits. Only the first request of such a session
