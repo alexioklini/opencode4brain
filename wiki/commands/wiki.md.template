@@ -7,8 +7,8 @@ Fasse die Ausgabe unten kurz auf Deutsch zusammen:
 - `use <name>`: bestätige das aktive Wiki und zeige den Status
 - `use` ohne Namen: die Liste unten zeigt die Wikis mit Rechten. Stelle die verfügbaren Wikis zusätzlich mit dem question-Tool als Auswahl bereit (Optionen: die Namen aus der Liste), setze die Wahl danach mit `__PYTHON__ __WIKI_CMD__ use <name>` und zeige den Status. Alternativ funktioniert `/wiki use <nummer>`.
 - `use <nummer>`: die Nummer bezieht sich auf die Reihenfolge der Wiki-Liste.
-- `list`: Tabelle der Wikis mit read/write/create
-- `search <begriff>`: die Top-Treffer mit Titel und Original-Link
+- `list`: Tabelle der Wikis mit Herkunft (scope), Suchmodus (search) und read/write/create; Warnungen am Ende nennen
+- `search <begriff>`: die Top-Treffer mit Titel, Wiki-Name (in eckigen Klammern, falls vorhanden) und Original-Link; nenne die letzte Zeile „searched: …“ sinngemäß, damit klar ist, welche Wikis durchsucht wurden. Schalter: `--on-demand`, `--with <name>`, `--all`, `--only-active`
 - `lint`: nur die Befunde, als Vorschläge formuliert
 
 Erfinde nichts, was nicht in der Ausgabe steht.

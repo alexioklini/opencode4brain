@@ -22,9 +22,11 @@ LLM_WIKI_SHARED).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import getpass
 import html
+import io
 import json
 import os
 import re
@@ -73,6 +75,9 @@ def status(args, message: str) -> None:
         print(message, file=sys.stderr, flush=True)
 
 
+PERMISSIONS = ("read", "write", "create")
+
+
 # --------------------------------------------------------------------------
 # registry and resolution
 
@@ -94,26 +99,204 @@ def shared_root() -> Path:
     return Path("/srv/llm-wiki")
 
 
+SEARCH_MODES = ("always", "on-demand", "active")
+MANAGED_SCOPES = ("global", "team")
+PRIVATE_LIST = "llm-wiki.private.json"
+
+
+def normalize_search(value, scope: str) -> str:
+    """Search mode of a wiki; lists rolled out centrally default to `always`."""
+    text = str(value or "").strip().lower().replace("_", "-")
+    if text == "ondemand":
+        text = "on-demand"
+    if text in SEARCH_MODES:
+        return text
+    return "always" if scope in MANAGED_SCOPES else "active"
+
+
+def _list_path(value: str, base: Path) -> Path:
+    target = Path(os.path.expandvars(str(value))).expanduser()
+    return target if target.is_absolute() else base / target
+
+
 def load_registry() -> dict:
+    """The user's view of all wikis.
+
+    Without `sources` the registry file holds everything (one user, one file).
+    With `sources` it only points at list files: lists with scope `global` or
+    `team` are maintained centrally and read-only here, the `private` list is
+    the user's own and also keeps `active`, `default` and personal rights.
+    Keys starting with `_` are bookkeeping and never written back.
+    """
     path = registry_file()
-    if not path.is_file():
-        return {"default": None, "wikis": {}}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError) as exc:
-        die(f"cannot read registry {path}: {exc}")
-    data.setdefault("wikis", {})
-    data.setdefault("default", None)
-    return data
+    main: dict = {}
+    if path.is_file():
+        try:
+            main = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            die(f"cannot read registry {path}: {exc}")
+        if not isinstance(main, dict):
+            main = {}
+    registry: dict = {
+        "default": main.get("default"),
+        "active": main.get("active"),
+        "permissions": dict(main.get("permissions") or {}),
+        "wikis": {},
+        "_main": main,
+        "_user": {},
+        "_private_file": None,
+        "_warnings": [],
+    }
+
+    def add(name: str, entry, scope: str, source: Path, managed: bool) -> None:
+        if not isinstance(entry, dict) or not entry.get("path"):
+            return
+        if name in registry["wikis"]:
+            registry["_warnings"].append(
+                f"'{name}' in {source} is hidden by the entry from {registry['wikis'][name]['_source']}"
+            )
+            return
+        item = dict(entry)
+        item["scope"] = scope or str(entry.get("scope") or "private")
+        item["search"] = normalize_search(entry.get("search"), item["scope"])
+        item["_source"] = str(source)
+        item["_managed"] = managed
+        registry["wikis"][name] = item
+
+    sources = main.get("sources")
+    if not isinstance(sources, list):
+        for name, entry in (main.get("wikis") or {}).items():
+            add(name, entry, "", path, False)
+        return registry
+
+    private_file: Path | None = None
+    loaded: list[tuple[str, Path, dict]] = []
+    for item in sources:
+        if isinstance(item, str):
+            item = {"file": item}
+        if not isinstance(item, dict) or not item.get("file"):
+            continue
+        file = _list_path(item["file"], path.parent)
+        scope = str(item.get("scope") or "").strip().lower()
+        data = None
+        if file.is_file():
+            try:
+                data = json.loads(file.read_text(encoding="utf-8"))
+            except (ValueError, OSError) as exc:
+                registry["_warnings"].append(f"list {file} is unreadable: {exc}")
+        if not isinstance(data, dict):
+            if scope == "private":
+                data = {}
+            else:
+                if data is None and not file.is_file():
+                    registry["_warnings"].append(f"list {file} is not reachable")
+                continue
+        scope = scope or str(data.get("scope") or "team").strip().lower()
+        if scope == "private":
+            if private_file is not None:
+                registry["_warnings"].append(f"second private list {file} is ignored")
+                continue
+            private_file = file
+        loaded.append((scope, file, data))
+
+    if private_file is None:
+        private_file = path.parent / PRIVATE_LIST
+        data = {}
+        if private_file.is_file():
+            try:
+                data = json.loads(private_file.read_text(encoding="utf-8"))
+            except (ValueError, OSError) as exc:
+                die(f"cannot read private wiki list {private_file}: {exc}")
+        loaded.append(("private", private_file, data if isinstance(data, dict) else {}))
+
+    rank = {"global": 0, "team": 1}
+    loaded.sort(key=lambda row: rank.get(row[0], 2))
+    for scope, file, data in loaded:
+        for name, entry in (data.get("wikis") or {}).items():
+            add(name, entry, scope, file, scope != "private")
+        if file == private_file:
+            registry["_user"] = data
+    # Entries a single-file registry already had stay usable as private ones.
+    for name, entry in (main.get("wikis") or {}).items():
+        add(name, entry, "", path, False)
+
+    user = registry["_user"]
+    registry["_private_file"] = private_file
+    registry["active"] = user["active"] if "active" in user else main.get("active")
+    registry["default"] = user.get("default") or main.get("default")
+    base = main.get("permissions") or {}
+    mine = user.get("permissions") or {}
+    rights: dict[str, bool] = {}
+    for key in PERMISSIONS:
+        if base.get(key) is False:
+            rights[key] = False  # a central deny is a ceiling
+        elif isinstance(mine.get(key), bool):
+            rights[key] = mine[key]
+        elif isinstance(base.get(key), bool):
+            rights[key] = base[key]
+    registry["permissions"] = rights
+    return registry
 
 
-def save_registry(data: dict) -> Path:
-    path = registry_file()
+def _stored(entry: dict) -> dict:
+    item = {key: value for key, value in entry.items() if not key.startswith("_")}
+    if item.get("search") == normalize_search(None, str(item.get("scope") or "private")):
+        item.pop("search", None)
+    return item
+
+
+def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(temp, path)
-    return path
+
+
+def save_registry(data: dict) -> Path:
+    """Writes what belongs to the user; central lists are never touched."""
+    private = data.get("_private_file")
+    if private is None:
+        out = {key: value for key, value in data.items() if not key.startswith("_")}
+        out["wikis"] = {name: _stored(entry) for name, entry in data["wikis"].items()}
+        if not out.get("permissions"):
+            out.pop("permissions", None)
+        path = registry_file()
+        _write_json(path, out)
+        return path
+
+    main = data.get("_main") or {}
+    out = dict(data.get("_user") or {})
+    out["scope"] = "private"
+    out["wikis"] = {
+        name: _stored(entry) for name, entry in data["wikis"].items() if not entry.get("_managed")
+    }
+    out["active"] = data.get("active")
+    if data.get("default") and data.get("default") != main.get("default"):
+        out["default"] = data["default"]
+    else:
+        out.pop("default", None)
+    base = main.get("permissions") or {}
+    mine = {
+        key: value
+        for key, value in (data.get("permissions") or {}).items()
+        if isinstance(value, bool) and base.get(key) is not False and value != base.get(key)
+    }
+    if mine:
+        out["permissions"] = mine
+    else:
+        out.pop("permissions", None)
+    _write_json(Path(private), out)
+    return Path(private)
+
+
+def require_own_entry(registry: dict, name: str) -> None:
+    entry = registry["wikis"].get(name) or {}
+    if entry.get("_managed"):
+        die(
+            f"wiki '{name}' comes from the central list {entry.get('_source')} "
+            f"(scope {entry.get('scope')}) and cannot be changed here.",
+            3,
+        )
 
 
 def is_wiki(path: Path) -> bool:
@@ -122,9 +305,6 @@ def is_wiki(path: Path) -> bool:
 
 # --------------------------------------------------------------------------
 # permissions
-
-
-PERMISSIONS = ("read", "write", "create")
 
 
 def current_user() -> str:
@@ -509,44 +689,120 @@ def search_pages(root: Path, query: str, limit: int, type_filter: str | None,
     return results[:limit]
 
 
-def cmd_search(args) -> int:
-    if args.all:
-        registry = load_registry()
-        roots: list[tuple[str, Path]] = []
-        seen: set[Path] = set()
+def wiki_label(registry: dict, root: Path) -> str:
+    for name, entry in registry["wikis"].items():
+        try:
+            if Path(entry["path"]).expanduser().resolve() == root:
+                return name
+        except OSError:
+            continue
+    return ""
+
+
+def search_targets(args, registry: dict | None = None) -> list[tuple[str, Path]]:
+    """Which wikis a search covers.
+
+    --wiki X      only X
+    --only-active only the active wiki (the behaviour before lists existed)
+    default       the active wiki plus every wiki with search mode `always`
+    --on-demand   additionally every wiki with search mode `on-demand`
+    --with A,B    additionally the named wikis, whatever their mode
+    --all         every readable wiki
+    Unreadable or unreachable wikis are skipped, the active one is searched first.
+    """
+    registry = registry if registry is not None else load_registry()
+    if getattr(args, "wiki", None):
+        root = find_wiki(args.wiki)
+        require_permission(root, "read", registry)
+        return [("", root)]
+
+    extra: set[str] = set()
+    for chunk in getattr(args, "with_wikis", None) or []:
+        extra.update(part.strip() for part in str(chunk).split(",") if part.strip())
+    unknown = sorted(extra - set(registry["wikis"]))
+    if unknown:
+        die(f"unknown wiki in --with: {', '.join(unknown)}. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+
+    only_active = bool(getattr(args, "only_active", False))
+    roots: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    try:
+        # Without lists a missing active wiki is the error; with them it is normal.
+        with contextlib.redirect_stderr(io.StringIO()):
+            active = find_wiki(None)
+    except SystemExit:
+        active = None
+    if active is not None:
+        if only_active:
+            require_permission(active, "read", registry)
+        if effective_permissions(active, registry)["permissions"].get("read"):
+            roots.append((wiki_label(registry, active) or "(active)", active))
+            seen.add(active)
+        else:
+            status(args, f"skip active wiki {active}: no read permission")
+
+    if not only_active:
         for name, entry in sorted(registry["wikis"].items()):
-            path = Path(entry["path"]).expanduser().resolve()
-            if path in seen or not is_wiki(path):
+            mode = entry.get("search") or "active"
+            wanted = (
+                getattr(args, "all", False)
+                or name in extra
+                or mode == "always"
+                or (mode == "on-demand" and getattr(args, "on_demand", False))
+            )
+            if not wanted:
                 continue
-            if not effective_permissions(path, registry)["permissions"].get("read"):
+            try:
+                target = Path(entry["path"]).expanduser().resolve()
+            except OSError:
+                status(args, f"skip {name}: path not reachable")
+                continue
+            if target in seen:
+                continue
+            if not is_wiki(target):
+                status(args, f"skip {name}: not reachable ({target})")
+                continue
+            if not effective_permissions(target, registry)["permissions"].get("read"):
                 status(args, f"skip {name}: no read permission")
                 continue
-            seen.add(path)
-            roots.append((name, path))
-        try:
-            auto = find_wiki(None)
-            if is_wiki(auto) and auto not in seen:
-                roots.append(("(auto)", auto))
-        except SystemExit:
-            pass
-        if not roots:
-            die("no readable wikis", 2)
-        results: list[dict] = []
-        for name, path in roots:
-            results.extend(search_pages(path, args.query, args.limit, args.type, name))
+            seen.add(target)
+            roots.append((name, target))
+
+    if not roots:
+        die("no readable wiki to search. See `wiki.py list`.", 2)
+    return roots
+
+
+def scope_note(registry: dict, roots: list[tuple[str, Path]]) -> str:
+    """One line that tells the reader what was searched and what else exists."""
+    searched = {name for name, _ in roots}
+    on_demand = sorted(
+        name for name, entry in registry["wikis"].items()
+        if entry.get("search") == "on-demand" and name not in searched
+    )
+    line = "searched: " + ", ".join(name or "(selected)" for name, _ in roots)
+    if on_demand:
+        line += " | on demand, not searched: " + ", ".join(on_demand) + " (add --on-demand or --with NAME)"
+    return line
+
+
+def cmd_search(args) -> int:
+    registry = load_registry()
+    roots = search_targets(args, registry)
+    several = len(roots) > 1
+    results: list[dict] = []
+    for name, root in roots:
+        results.extend(search_pages(root, args.query, args.limit, args.type, name if several else ""))
+    if several:
         results.sort(key=lambda r: r["score"], reverse=True)
         results = results[: args.limit]
-        status(args, f"searched {len(roots)} wikis, {len(results)} hits")
-    else:
-        root = find_wiki(args.wiki)
-        require_permission(root, "read")
-        results = search_pages(root, args.query, args.limit, args.type, "")
+    status(args, f"searched {len(roots)} wikis, {len(results)} hits")
 
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
     else:
         for rank, row in enumerate(results, 1):
-            prefix = f"[{row['wiki_name']}] " if args.all else ""
+            prefix = f"[{row['wiki_name']}] " if several else ""
             print(f"{rank:2}. {row['score']:6.2f}  {prefix}{row['title']}")
             if row.get("original"):
                 print(f"      Original: {row['original']}")
@@ -555,31 +811,15 @@ def cmd_search(args) -> int:
                 print(f"      {row['snippet']}")
         if not results:
             print("no matches")
+        if several or any(entry.get("search") == "on-demand" for entry in registry["wikis"].values()):
+            print(scope_note(registry, roots))
     return 0
 
 
 def cmd_grep(args) -> int:
     """Search the converted originals (and text sources), not just the pages."""
-    if args.all:
-        registry = load_registry()
-        wikis: list[tuple[str, Path]] = []
-        for name, entry in sorted(registry["wikis"].items()):
-            path = Path(entry["path"]).expanduser().resolve()
-            if not is_wiki(path):
-                continue
-            if not effective_permissions(path, registry)["permissions"].get("read"):
-                continue
-            wikis.append((name, path))
-        try:
-            auto = find_wiki(None)
-            if auto not in [p for _, p in wikis]:
-                wikis.append(("(auto)", auto))
-        except SystemExit:
-            pass
-    else:
-        root = find_wiki(args.wiki)
-        require_permission(root, "read")
-        wikis = [("", root)]
+    roots = search_targets(args)
+    wikis = roots if len(roots) > 1 else [("", roots[0][1])]
 
     try:
         pattern = re.compile(args.pattern, re.IGNORECASE)
@@ -1551,8 +1791,11 @@ def cmd_init(args) -> int:
         name = "global"
     if name:
         registry = load_registry()
+        require_own_entry(registry, name)
         scope_value = "shared" if (args.shared or name == "shared") else "private"
         registry["wikis"][name] = {"path": str(root), "scope": scope_value}
+        if getattr(args, "search", None):
+            registry["wikis"][name]["search"] = args.search
         if not registry.get("default"):
             registry["default"] = name
         save_registry(registry)
@@ -1585,6 +1828,9 @@ def cmd_list(args) -> int:
                 "name": name,
                 "path": str(path),
                 "scope": entry.get("scope", "private"),
+                "search": entry.get("search", "active"),
+                "managed": bool(entry.get("_managed")),
+                "source": entry.get("_source", ""),
                 "exists": exists,
                 "pages": len(collect_pages(path)) if exists else 0,
                 "default": name == registry.get("default"),
@@ -1594,18 +1840,25 @@ def cmd_list(args) -> int:
 
     current = None
     try:
-        current = str(find_wiki(None))
+        with contextlib.redirect_stderr(io.StringIO()):
+            current = str(find_wiki(None))
     except SystemExit:
         current = None
 
+    private = registry.get("_private_file")
     if args.json:
-        print(json.dumps({"registry": str(registry_file()), "wikis": entries, "current": current},
+        print(json.dumps({"registry": str(registry_file()),
+                          "private_list": str(private) if private else None,
+                          "wikis": entries, "current": current,
+                          "warnings": registry.get("_warnings", [])},
                          ensure_ascii=False, indent=2))
         return 0
 
     active = registry.get("active")
     print(f"registry: {registry_file()}")
-    print(f"   {'name':<16} {'scope':<8} {'read':<5} {'write':<5} {'create':<6} {'pages':>6}  path")
+    if private:
+        print(f"private:  {private}")
+    print(f"   {'name':<16} {'scope':<8} {'search':<10} {'read':<5} {'write':<5} {'create':<6} {'pages':>6}  path")
     if not entries:
         print("no wikis registered yet")
     for row in entries:
@@ -1613,12 +1866,16 @@ def cmd_list(args) -> int:
         flags = ("*" if row["default"] else " ") + (">" if row["name"] == active else " ")
         pages = str(row["pages"]) if row["exists"] else "-"
         print(
-            f" {flags} {row['name']:<16} {row['scope']:<8} "
+            f" {flags} {row['name']:<16} {row['scope']:<8} {row['search']:<10} "
             f"{'yes' if perms['read'] else 'no':<5} {'yes' if perms['write'] else 'no':<5} "
             f"{'yes' if perms['create'] else 'no':<6} {pages:>6}  {row['path']}"
         )
     print(f"active:   {active or 'auto'}")
     print(f"current:  {current or 'none'}")
+    print("search:   always = in every search, on-demand = only with --on-demand/--with, "
+          "active = only while it is the active wiki")
+    for warning in registry.get("_warnings", []):
+        print(f"warning:  {warning}")
     return 0
 
 
@@ -1747,11 +2004,15 @@ def cmd_register(args) -> int:
     if not is_wiki(path):
         die(f"not a wiki (index.md + log.md missing): {path}")
     registry = load_registry()
+    require_own_entry(registry, args.name)
     registry["wikis"][args.name] = {"path": str(path), "scope": args.scope}
+    if args.search:
+        registry["wikis"][args.name]["search"] = args.search
     if args.default or not registry.get("default"):
         registry["default"] = args.name
-    save_registry(registry)
-    print(f"registered '{args.name}' -> {path} ({args.scope})")
+    target = save_registry(registry)
+    mode = registry["wikis"][args.name].get("search") or "active"
+    print(f"registered '{args.name}' -> {path} ({args.scope}, search {mode}) in {target}")
     return 0
 
 
@@ -1762,20 +2023,32 @@ def cmd_config(args) -> int:
         for key in PERMISSIONS
         if getattr(args, key) is not None
     }
-    if not changes and not args.default:
+    if not changes and not args.default and not args.search:
         die(
             "nothing to change: pass --read/--no-read, --write/--no-write, "
-            "--create/--no-create or --default NAME"
+            "--create/--no-create, --default NAME or --wiki NAME --search MODE"
         )
+    if args.search and not args.wiki:
+        die("--search needs --wiki NAME")
 
     if args.wiki:
         if args.wiki not in registry["wikis"]:
             die(f"unknown wiki '{args.wiki}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
-        target = registry["wikis"][args.wiki].setdefault("permissions", {})
+        require_own_entry(registry, args.wiki)
         label = f"wiki '{args.wiki}'"
+        if args.search:
+            registry["wikis"][args.wiki]["search"] = args.search
+        target = registry["wikis"][args.wiki].setdefault("permissions", {}) if changes else {}
     else:
         target = registry.setdefault("permissions", {})
         label = "all wikis (general)"
+        denied = [
+            key for key, value in changes.items()
+            if value and (registry.get("_main") or {}).get("permissions", {}).get(key) is False
+            and registry.get("_private_file") is not None
+        ]
+        if denied:
+            die(f"'{', '.join(denied)}' is switched off centrally in {registry_file()}", 3)
 
     if not isinstance(target, dict):
         die("registry entry has a malformed permissions block")
@@ -1786,10 +2059,13 @@ def cmd_config(args) -> int:
             die(f"unknown default wiki '{args.default}'")
         registry["default"] = args.default
 
-    save_registry(registry)
-    summary = ", ".join(f"{key}={'on' if value else 'off'}" for key, value in changes.items())
-    extra = f"default={args.default}" if args.default else ""
-    print(f"updated {registry_file()}: {label}: {summary} {extra}".rstrip())
+    written = save_registry(registry)
+    parts = [f"{key}={'on' if value else 'off'}" for key, value in changes.items()]
+    if args.search:
+        parts.append(f"search={args.search}")
+    if args.default:
+        parts.append(f"default={args.default}")
+    print(f"updated {written}: {label}: {', '.join(parts)}")
     return 0
 
 
@@ -1797,6 +2073,7 @@ def cmd_unregister(args) -> int:
     registry = load_registry()
     if args.name not in registry["wikis"]:
         die(f"unknown wiki '{args.name}'")
+    require_own_entry(registry, args.name)
     del registry["wikis"][args.name]
     if registry.get("default") == args.name:
         registry["default"] = next(iter(registry["wikis"]), None)
@@ -1816,6 +2093,8 @@ def main(argv: list[str] | None = None) -> int:
     scope = p_init.add_mutually_exclusive_group()
     scope.add_argument("--shared", action="store_true", help="use the machine-wide root")
     scope.add_argument("--global", dest="global_scope", action="store_true", help="use ~/wiki")
+    p_init.add_argument("--search", choices=list(SEARCH_MODES),
+                        help="when the wiki takes part in searches (default: active)")
     p_init.add_argument("--json", action="store_true")
     p_init.set_defaults(func=cmd_init)
 
@@ -1873,6 +2152,8 @@ def main(argv: list[str] | None = None) -> int:
     p_config = sub.add_parser("config", help="set general or per-wiki user rights")
     p_config.add_argument("--wiki", help="per-wiki override (omit for all wikis)")
     p_config.add_argument("--default", help="set the default wiki")
+    p_config.add_argument("--search", choices=list(SEARCH_MODES),
+                          help="with --wiki: when this private wiki takes part in searches")
     p_config.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
     p_config.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
     p_config.add_argument("--create", action=argparse.BooleanOptionalAction, default=None)
@@ -1883,6 +2164,8 @@ def main(argv: list[str] | None = None) -> int:
     p_reg.add_argument("path")
     p_reg.add_argument("--scope", default="private", choices=["private", "shared"])
     p_reg.add_argument("--default", action="store_true")
+    p_reg.add_argument("--search", choices=list(SEARCH_MODES),
+                       help="when the wiki takes part in searches (default: active)")
     p_reg.set_defaults(func=cmd_register)
 
     p_unreg = sub.add_parser("unregister", help="remove a wiki from the registry")
@@ -1892,8 +2175,14 @@ def main(argv: list[str] | None = None) -> int:
     p_search = sub.add_parser("search", help="rank pages for a query")
     p_search.add_argument("query")
     search_target = p_search.add_mutually_exclusive_group()
-    search_target.add_argument("--wiki")
-    search_target.add_argument("--all", action="store_true", help="search every readable wiki")
+    search_target.add_argument("--wiki", help="only this wiki")
+    search_target.add_argument("--all", action="store_true", help="every readable wiki")
+    search_target.add_argument("--only-active", dest="only_active", action="store_true",
+                              help="only the active wiki, without the `always` wikis")
+    p_search.add_argument("--on-demand", dest="on_demand", action="store_true",
+                          help="also search wikis with search mode on-demand")
+    p_search.add_argument("--with", dest="with_wikis", action="append", metavar="NAME[,NAME]",
+                          help="also search these wikis")
     p_search.add_argument("--limit", type=int, default=10)
     p_search.add_argument("--type")
     p_search.add_argument("--json", action="store_true")
@@ -1903,8 +2192,15 @@ def main(argv: list[str] | None = None) -> int:
     p_grep = sub.add_parser("grep", help="search inside converted originals and text sources")
     p_grep.add_argument("pattern")
     grep_target = p_grep.add_mutually_exclusive_group()
-    grep_target.add_argument("--wiki")
-    grep_target.add_argument("--all", action="store_true", help="search every readable wiki")
+    grep_target.add_argument("--wiki", help="only this wiki")
+    grep_target.add_argument("--all", action="store_true", help="every readable wiki")
+    grep_target.add_argument("--only-active", dest="only_active", action="store_true",
+                              help="only the active wiki, without the `always` wikis")
+    p_grep.add_argument("--on-demand", dest="on_demand", action="store_true",
+                        help="also search wikis with search mode on-demand")
+    p_grep.add_argument("--with", dest="with_wikis", action="append", metavar="NAME[,NAME]",
+                        help="also search these wikis")
+    p_grep.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
     p_grep.add_argument("--limit", type=int, default=20, help="max files in the result")
     p_grep.add_argument("--max-hits", type=int, default=5, help="max lines per file")
     p_grep.add_argument("--json", action="store_true")

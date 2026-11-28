@@ -1,6 +1,6 @@
 {
   "name": "opencode-wiki",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Markdown wiki for opencode: markitdown ingestion, /wiki command and a desktop side panel",
   "type": "module",
   "license": "UNLICENSED",
@@ -23,7 +23,7 @@
   },
   "scripts": {
     "bundle": "vite build && cp dist/gui-experimental.cjs gui-experimental.cjs",
-    "check": "node --test test/*.test.mjs"
+    "check": "node --test test/*.test.mjs && python3 -m unittest discover -s test -p \"test_*.py\""
   },
   "devDependencies": {
     "@opencode/plugin": "latest",

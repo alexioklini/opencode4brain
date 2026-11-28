@@ -32,9 +32,9 @@ Several wikis can coexist: one shared wiki for all users, one per project, addit
 
 Relative paths resolve against the project root. For compatibility, `.opencode/config.json` is also read, but only its `llmWiki` block (`{"llmWiki": {"wiki": "..."}}`); OpenCode itself does not read that file — its own config is `opencode.json(c)`.
 
-A project config beats `use`, so a repository can pin its wiki; `--wiki` and `LLM_WIKI` still win. `python scripts/wiki.py use NAME` pins every later call to one wiki until `python scripts/wiki.py use auto`. `python scripts/wiki.py list` shows all registered wikis with read/write/create rights and marks the default (`*`) and the active one (`>`). `python scripts/wiki.py search --all "<query>"` searches every readable wiki and prefixes each hit with `[name]`.
+A project config beats `use`, so a repository can pin its wiki; `--wiki` and `LLM_WIKI` still win. `python scripts/wiki.py use NAME` pins every later call to one wiki until `python scripts/wiki.py use auto`. `python scripts/wiki.py list` shows all wikis with scope, search mode and read/write/create rights and marks the default (`*`) and the active one (`>`).
 
-Resolve exactly one wiki per task. If the request could target two wikis, ask which one and offer the list. Never read from one wiki and write into another by accident.
+This resolves the one **active** wiki: the target of every write (ingest, edits, synthesis pages). Reading is wider, see "Which wikis a search covers". If a write could target two wikis, ask which one and offer the list. Never write into a wiki other than the active one by accident, and never write into a `global` or `team` wiki unless the user names it.
 
 ## Create a wiki
 
@@ -54,6 +54,65 @@ Creating a wiki is a first-class operation, not a prerequisite the user has to r
 
 `init` is idempotent: it never overwrites existing pages, `index.md` or `log.md`.
 
+## Wiki lists: global, team, private
+
+In an organisation the registry file `~/.config/opencode/llm-wiki.json` only points at list files:
+
+```json
+{
+  "sources": [
+    { "file": "\\\\server\\share\\llm-wiki\\global.json", "scope": "global" },
+    { "file": "\\\\server\\share\\llm-wiki\\team-vertrieb.json", "scope": "team" },
+    { "file": "llm-wiki.private.json", "scope": "private" }
+  ],
+  "default": "handbuch",
+  "permissions": { "create": true }
+}
+```
+
+A list file names wikis and says how each takes part in searches:
+
+```json
+{
+  "scope": "team",
+  "wikis": {
+    "vertrieb":  { "path": "\\\\server\\wiki\\vertrieb" },
+    "angebote":  { "path": "\\\\server\\wiki\\angebote", "search": "on-demand",
+                   "permissions": { "write": false } }
+  }
+}
+```
+
+- `global` and `team` lists are maintained centrally and rolled out. They are read-only for the user: `config`, `register` and `unregister` refuse to change their entries (exit 3). Which teams a user belongs to is decided by which team lists the registry file names.
+- The `private` list is the user's own (`llm-wiki.private.json` next to the registry file when none is named). `init --name`, `register`, `use` and `config` write there; it also keeps the user's `active`, `default` and personal rights. The registry file itself is never written once it has `sources`, so it can be rolled out again at any time.
+- Paths may use `~`, `$HOME` or `%USERPROFILE%`; a relative `file` is relative to the registry file. A list that cannot be reached (share offline) is skipped with a warning in `list`; the other lists keep working.
+- The same name in two lists: `global` wins over `team`, `team` over `private`; `list` reports the hidden entry.
+- `permissions` in the registry file are the general rights; a `false` there cannot be switched on by the user. `permissions` on a central entry are that wiki's rights for everyone.
+- Without `sources` the registry file holds the wikis itself, as for a single user.
+
+### Which wikis a search covers
+
+Every wiki has a search mode (`search` in its list entry):
+
+| Mode | Meaning | Default for |
+|---|---|---|
+| `always` | part of every search | `global`, `team` |
+| `on-demand` | only when asked for | — |
+| `active` | only while it is the active wiki | `private` |
+
+```bash
+python scripts/wiki.py search "<query>"                    # active wiki + all `always` wikis
+python scripts/wiki.py search "<query>" --on-demand        # … plus all `on-demand` wikis
+python scripts/wiki.py search "<query>" --with angebote    # … plus the named wikis
+python scripts/wiki.py search "<query>" --all              # every readable wiki
+python scripts/wiki.py search "<query>" --only-active      # only the active wiki
+python scripts/wiki.py search "<query>" --wiki vertrieb    # only this wiki
+```
+
+`grep` takes the same switches. With more than one wiki every hit is prefixed with `[name]`, and the last line names what was searched and which `on-demand` wikis were left out. The user sets the mode of an own wiki with `python scripts/wiki.py config --wiki NAME --search always|on-demand|active`; central entries keep the mode from their list.
+
+Start with the plain search. Add `--on-demand` only when the first result does not answer the question or the user asks for more, and say that you widened the search. Do not use `--all` unless the user asks for everything.
+
 ## Several wikis
 
 | Kind | Where | Registry name |
@@ -64,7 +123,7 @@ Creating a wiki is a first-class operation, not a prerequisite the user has to r
 | Extra private | any path | via `init --name` / `register` |
 
 - `python scripts/wiki.py list` shows all registered wikis, scope, read/write/create rights, page count and the current one; `which` prints the resolved root; `use NAME|auto` pins or unpins the target for all later calls.
-- `python scripts/wiki.py search --all "<query>"` queries every readable wiki and labels each hit with its wiki name.
+- `python scripts/wiki.py search "<query>"` covers the active wiki and all `always` wikis and labels each hit with its wiki name; see "Which wikis a search covers".
 - A shared wiki is a commons: append to `log.md` instead of rewriting it, never delete other users' pages, and end log lines with the author, e.g. `## [2026-11-27] ingest | Titel [aklinsky]`.
 - Nothing is locked. Two simultaneous writes can overwrite each other: re-read a page immediately before a targeted edit, prefer appends for index/log, and put the shared wiki in git or on a versioned file share if several people write often.
 - Names win over paths only when they match a registry entry; otherwise the value is treated as a path.
@@ -234,9 +293,9 @@ Then write the pages from the manifest in batches:
 ## Answer a question
 
 1. Run `python scripts/wiki.py guard --right read --wiki <root>`. Exit 3 means no access: explain it, do not read the files.
-2. Read `index.md` first; never grep the wiki blindly.
-3. Read only the candidate pages and follow the `[[links]]` that matter.
-4. Answer with `[[wikilink]]` citations. If the wiki lacks coverage, say so instead of guessing.
+2. Read the active wiki's `index.md` first; never grep the wiki blindly. Then run `python scripts/wiki.py search "<key terms>"` once: it also covers the `always` wikis (global and team), whose pages you would otherwise miss. `Wiki:` in each hit is the page path inside the wiki named in `[brackets]`; take that wiki's root from `python scripts/wiki.py list`.
+3. Read only the candidate pages and follow the `[[links]]` that matter. A wiki that was skipped for missing read permission stays unread.
+4. Answer with `[[wikilink]]` citations and name the wiki when a page is not from the active one (`[[concepts/reisekosten]]` in `handbuch`). If the wikis lack coverage, say so instead of guessing; mention `on-demand` wikis the search left out.
 5. Offer to keep a substantive answer as `synthesis/<slug>.md`, linked from the index and the log (needs `write`).
 
 ## Health check

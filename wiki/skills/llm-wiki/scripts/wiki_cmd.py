@@ -6,7 +6,8 @@ Usage (through the command template):
     /wiki use <name|path>     -> set the active wiki, then show status
     /wiki use                 -> list wikis and the usage hint
     /wiki list                -> table with read/write/create rights
-    /wiki search <terms>      -> search the active wiki
+    /wiki search <terms>      -> search the active wiki plus all `always` wikis
+                                 (--on-demand, --with <name>, --all, --only-active)
     /wiki lint                -> structural health check
 """
 
@@ -77,10 +78,26 @@ def main(argv: list[str]) -> int:
         return run("dashboard", "--wiki", rest) if rest else run("dashboard")
 
     if command == "search":
-        if not rest:
-            print("Nutzung: /wiki search <begriff>")
+        # Schalter für den Suchumfang durchreichen, der Rest ist der Suchbegriff.
+        flags: list[str] = []
+        words: list[str] = []
+        tokens = rest.split()
+        index = 0
+        while index < len(tokens):
+            token = tokens[index]
+            if token in ("--all", "--on-demand", "--only-active"):
+                flags.append(token)
+            elif token in ("--with", "--wiki") and index + 1 < len(tokens):
+                flags += [token, tokens[index + 1]]
+                index += 1
+            else:
+                words.append(token)
+            index += 1
+        query = " ".join(words).strip().strip('"').strip("'")
+        if not query:
+            print("Nutzung: /wiki search <begriff> [--on-demand | --with <name> | --all | --only-active]")
             return 2
-        return run("search", rest)
+        return run("search", query, *flags)
 
     if command == "lint":
         return run("lint")
@@ -89,7 +106,7 @@ def main(argv: list[str]) -> int:
         return run(command)
 
     print(f"Unbekannt: {command}")
-    print("Verfügbar: status, use <name>, use, list, search <begriff>, lint, which, permissions")
+    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], lint, which, permissions")
     return 2
 
 

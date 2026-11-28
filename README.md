@@ -228,7 +228,7 @@ does not need the router and is installed on its own, with its own version and t
 (`wiki-vX.Y.Z`):
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.1.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.0::path:wiki"
 ```
 
 or from `opencode-wiki-<version>.zip` in the releases. Details: [`wiki/README.md`](wiki/README.md).

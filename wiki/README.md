@@ -11,7 +11,7 @@ Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown).
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.1.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -71,6 +71,68 @@ python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py ingest "/pfad/zum/ord
 
 Im Chat: `/wiki`, `/wiki use <name>`, `/wiki list`, `/wiki search <begriff>`, `/wiki lint`.
 
+## Mehrere Wikis: global, Team, privat
+
+Für einen Rollout an viele Arbeitsplätze verweist `~/.config/opencode/llm-wiki.json` nur
+noch auf Listen. Die zentrale Datei und die globalen und Team-Listen pflegst und verteilst
+du; die private Liste gehört dem Benutzer.
+
+```json
+{
+  "sources": [
+    { "file": "\\\\server\\share\\llm-wiki\\global.json", "scope": "global" },
+    { "file": "\\\\server\\share\\llm-wiki\\team-vertrieb.json", "scope": "team" },
+    { "file": "llm-wiki.private.json", "scope": "private" }
+  ],
+  "default": "handbuch",
+  "permissions": { "create": true }
+}
+```
+
+Eine Liste (`global.json`, `team-vertrieb.json`, …):
+
+```json
+{
+  "scope": "team",
+  "wikis": {
+    "vertrieb": { "path": "\\\\server\\wiki\\vertrieb" },
+    "angebote": { "path": "\\\\server\\wiki\\angebote", "search": "on-demand",
+                  "permissions": { "write": false } }
+  }
+}
+```
+
+| `search` | Bedeutung | Vorgabe für |
+|---|---|---|
+| `always` | bei jeder Suche dabei | globale und Team-Listen |
+| `on-demand` | nur auf Wunsch (`--on-demand`, `--with <name>`) | – |
+| `active` | nur, solange es das aktive Wiki ist | private Wikis |
+
+- **Suche:** `/wiki search <begriff>` durchsucht das aktive Wiki und alle `always`-Wikis.
+  Mit `--on-demand` kommen die `on-demand`-Wikis dazu, mit `--with <name>` einzelne,
+  `--all` nimmt alle lesbaren, `--only-active` nur das aktive. Treffer tragen den
+  Wiki-Namen in eckigen Klammern.
+- **Zentral gepflegt, lokal schreibgeschützt:** Einträge aus globalen und Team-Listen kann
+  der Benutzer nicht ändern, abmelden oder überschreiben. Welchem Team jemand angehört,
+  bestimmt, welche Team-Listen in seiner zentralen Datei stehen.
+- **Privat:** `wiki.py init --name …`, `register`, `use` und `config` schreiben nur in die
+  private Liste; dort stehen auch `active`, `default` und persönliche Rechte. Ob ein
+  eigenes Wiki immer mitsucht, stellt der Benutzer selbst ein:
+  `wiki.py config --wiki notizen --search always` (zurück: `--search active`).
+- **Rollout:** Die zentrale Datei wird vom Skript nicht mehr beschrieben, sobald sie
+  `sources` enthält, und kann jederzeit neu verteilt werden. Pfade dürfen `~`, `$HOME`
+  oder `%USERPROFILE%` enthalten; ein relativer `file`-Pfad gilt ab dem Ordner der
+  zentralen Datei. Ist eine Liste nicht erreichbar (Laptop ohne Netz), wird sie
+  übersprungen und in `wiki.py list` als Warnung genannt.
+- **Rechte:** `permissions` in der zentralen Datei gelten allgemein; ein `false` dort kann
+  der Benutzer nicht einschalten. `permissions` an einem zentralen Eintrag gelten für
+  dieses Wiki. Das bleibt eine Leitplanke, keine Zugriffskontrolle: Harte Grenzen setzt
+  das Dateisystem (NTFS-Rechte auf dem Share).
+- **Gleicher Name in zwei Listen:** global vor Team vor privat.
+- Ohne `sources` bleibt alles wie bisher in der einen Datei.
+
+`wiki.py list` zeigt je Wiki Herkunft (`scope`), Suchmodus und Rechte.
+
 ## Side-Panel
 
 Das Panel liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
@@ -80,7 +142,7 @@ Das Panel liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.1.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.2.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }
@@ -90,7 +152,7 @@ Das Panel liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
 
 ```sh
 cd wiki
-npm run check          # node --test (server.js)
+npm run check          # node --test (server.js) und Python-Tests (wiki.py)
 npm install && npm run bundle   # nur nach Änderungen an src/gui.tsx: baut gui-experimental.cjs
 ```
 

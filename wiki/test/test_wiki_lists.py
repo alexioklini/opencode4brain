@@ -1,0 +1,153 @@
+"""Wiki lists (global / team / private) and the search scope of wiki.py."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "llm-wiki" / "scripts" / "wiki.py"
+
+
+class Sandbox:
+    def __init__(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="wiki-lists-")).resolve()
+        self.config = self.root / "config"
+        self.config.mkdir()
+        self.registry = self.config / "llm-wiki.json"
+        self.work = self.root / "work"
+        self.work.mkdir()
+        self.env = dict(os.environ, HOME=str(self.root), USERPROFILE=str(self.root),
+                        LLM_WIKI_REGISTRY=str(self.registry), LLM_WIKI_USER="anna",
+                        LLM_WIKI_SHARE=str(self.root / "share"))
+        self.env.pop("LLM_WIKI", None)
+
+    def run(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd or self.work,
+                              env=self.env, capture_output=True, text=True)
+
+    def wiki(self, name: str, word: str) -> Path:
+        root = self.root / "wikis" / name
+        (root / "concepts").mkdir(parents=True)
+        (root / "index.md").write_text("# Index\n", encoding="utf-8")
+        (root / "log.md").write_text("# Log\n", encoding="utf-8")
+        (root / "concepts" / f"{name}.md").write_text(
+            f"---\ntype: concept\ntitle: {name} {word}\ntags: [x]\nupdated: 2026-11-28\n---\n"
+            f"Reisekosten {word} gelten ab Januar.\n", encoding="utf-8")
+        return root
+
+    def write(self, path: Path, data: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+
+class ListsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.box = box = Sandbox()
+        share = box.root / "share"
+        box.write(share / "global.json", {"scope": "global", "wikis": {
+            "handbuch": {"path": str(box.wiki("handbuch", "konzernweit")), "permissions": {"write": False}},
+            "archiv": {"path": str(box.wiki("archiv", "historisch")), "search": "on-demand"}}})
+        box.write(share / "team-vertrieb.json", {"scope": "team", "wikis": {
+            "vertrieb": {"path": str(box.wiki("vertrieb", "teamintern"))}}})
+        box.write(box.registry, {"sources": [
+            {"file": "$LLM_WIKI_SHARE/global.json", "scope": "global"},
+            {"file": str(share / "team-vertrieb.json")},
+            {"file": str(share / "fehlt.json"), "scope": "team"},
+            {"file": "llm-wiki.private.json", "scope": "private"}],
+            "permissions": {"create": True}})
+        self.private = box.config / "llm-wiki.private.json"
+        self.mine = box.wiki("meins", "persoenlich")
+        self.notes = box.wiki("notizen", "nebenbei")
+        for name, root in (("meins", self.mine), ("notizen", self.notes)):
+            result = box.run("register", name, str(root))
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def titles(self, *args: str) -> list[str]:
+        result = self.box.run("search", "Reisekosten", "--json", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return sorted(row["title"].split()[0] for row in json.loads(result.stdout))
+
+    def test_lists_merge_and_private_state_stays_in_the_private_file(self) -> None:
+        listing = json.loads(self.box.run("list", "--json").stdout)
+        rows = {row["name"]: row for row in listing["wikis"]}
+        self.assertEqual({name: (row["scope"], row["search"], row["managed"]) for name, row in rows.items()}, {
+            "handbuch": ("global", "always", True), "archiv": ("global", "on-demand", True),
+            "vertrieb": ("team", "always", True), "meins": ("private", "active", False),
+            "notizen": ("private", "active", False)})
+        self.assertFalse(rows["handbuch"]["permissions"]["write"])
+        self.assertTrue(any("fehlt.json" in warning for warning in listing["warnings"]))
+        stored = json.loads(self.private.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(stored["wikis"]), ["meins", "notizen"])
+        self.assertNotIn("handbuch", stored["wikis"])
+        self.assertIn("sources", json.loads(self.box.registry.read_text(encoding="utf-8")))
+        self.assertNotIn("wikis", json.loads(self.box.registry.read_text(encoding="utf-8")))
+
+    def test_default_search_is_active_plus_always(self) -> None:
+        self.assertEqual(self.box.run("use", "meins").returncode, 0)
+        self.assertEqual(self.titles(), ["handbuch", "meins", "vertrieb"])
+        self.assertEqual(self.titles("--only-active"), ["meins"])
+        self.assertEqual(self.titles("--on-demand"), ["archiv", "handbuch", "meins", "vertrieb"])
+        self.assertEqual(self.titles("--with", "notizen"), ["handbuch", "meins", "notizen", "vertrieb"])
+        self.assertEqual(self.titles("--all"), ["archiv", "handbuch", "meins", "notizen", "vertrieb"])
+        self.assertEqual(self.titles("--wiki", "archiv"), ["archiv"])
+        text = self.box.run("search", "Reisekosten").stdout
+        self.assertIn("[handbuch]", text)
+        self.assertIn("on demand, not searched: archiv", text)
+
+    def test_user_can_put_a_private_wiki_into_every_search(self) -> None:
+        self.box.run("use", "meins")
+        result = self.box.run("config", "--wiki", "notizen", "--search", "always")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.titles(), ["handbuch", "meins", "notizen", "vertrieb"])
+        self.box.run("config", "--wiki", "notizen", "--search", "active")
+        self.assertEqual(self.titles(), ["handbuch", "meins", "vertrieb"])
+
+    def test_central_entries_cannot_be_changed_by_the_user(self) -> None:
+        for args in (("config", "--wiki", "handbuch", "--search", "active"),
+                     ("config", "--wiki", "handbuch", "--write"),
+                     ("unregister", "vertrieb"),
+                     ("register", "handbuch", str(self.mine))):
+            result = self.box.run(*args)
+            self.assertEqual(result.returncode, 3, (args, result.stdout, result.stderr))
+            self.assertIn("central list", result.stderr)
+        self.assertEqual(self.box.run("guard", "--right", "write", "--wiki", "handbuch").returncode, 3)
+        self.assertEqual(self.box.run("guard", "--right", "read", "--wiki", "handbuch").returncode, 0)
+
+    def test_search_works_without_any_private_wiki(self) -> None:
+        self.box.run("unregister", "meins")
+        self.box.run("unregister", "notizen")
+        self.assertEqual(self.titles(), ["handbuch", "vertrieb"])
+
+    def test_central_deny_is_a_ceiling(self) -> None:
+        data = json.loads(self.box.registry.read_text(encoding="utf-8"))
+        data["permissions"] = {"create": False}
+        self.box.write(self.box.registry, data)
+        self.assertEqual(self.box.run("config", "--create").returncode, 3)
+        self.assertEqual(self.box.run("guard", "--right", "create").returncode, 3)
+
+
+class SingleFileTest(unittest.TestCase):
+    """Without `sources` everything behaves as before."""
+
+    def test_registry_without_sources_keeps_one_file(self) -> None:
+        box = Sandbox()
+        one, two = box.wiki("eins", "alpha"), box.wiki("zwei", "beta")
+        self.assertEqual(box.run("register", "eins", str(one)).returncode, 0)
+        self.assertEqual(box.run("register", "zwei", str(two), "--search", "always").returncode, 0)
+        data = json.loads(box.registry.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(data["wikis"]), ["eins", "zwei"])
+        self.assertNotIn("search", data["wikis"]["eins"])
+        self.assertEqual(data["wikis"]["zwei"]["search"], "always")
+        self.assertFalse((box.config / "llm-wiki.private.json").exists())
+        self.assertFalse(any(key.startswith("_") for key in data))
+        box.run("use", "eins")
+        result = box.run("search", "Reisekosten", "--json")
+        self.assertEqual(sorted(row["title"].split()[0] for row in json.loads(result.stdout)), ["eins", "zwei"])
+        result = box.run("search", "Reisekosten", "--only-active", "--json")
+        self.assertEqual([row["title"].split()[0] for row in json.loads(result.stdout)], ["eins"])
+
+
+if __name__ == "__main__":
+    unittest.main()
