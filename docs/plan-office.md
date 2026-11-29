@@ -137,12 +137,18 @@ Liegt im Plugin unter `skills/office-files/SKILL.md`, wird vom Server-Teil nach
 
 ### 4. Die Ablage `.opencode/files`
 
-- **Ort:** `<Verzeichnis der Datei>/.opencode/files/<Dateiname>.md`, also
-  `Angebote/.opencode/files/Angebot Huber.pdf.md`. Der volle Dateiname bleibt erhalten, damit
-  `bericht.pdf` und `bericht.docx` nicht zusammenfallen.
-- **Gültigkeit:** Die erste Zeile der Fassung ist ein Kommentar mit Größe, Änderungszeit und
-  Prüfsumme des Originals und der Version von markitdown. Passt Größe oder Änderungszeit nicht
-  mehr, wird die Prüfsumme verglichen und bei Abweichung neu umgewandelt.
+- **Ort und Name** (entschieden: dieselbe Benennung wie im Wiki):
+  `<Verzeichnis der Datei>/.opencode/files/<Name ohne Endung>.<Prüfsumme>.md`, also
+  `Angebote/.opencode/files/Angebot Huber.3fa91c2e.md`. Die Prüfsumme sind die ersten acht
+  Stellen der SHA-256 des Originals, genau wie in `.wiki-cache/parsed`
+  (`markitdown_convert.py`: `{stem}.{digest[:8]}.md`). Anhänge einer Outlook-Nachricht liegen
+  wie dort im Ordner `<Name>.<Prüfsumme>` daneben.
+- **Gültigkeit:** steckt damit im Namen. Ändert sich das Original, ändert sich seine Prüfsumme;
+  die neue Fassung bekommt einen neuen Namen, die alte gilt als verwaist und wird beim
+  Aufräumen entfernt. `bericht.pdf` und `bericht.docx` fallen nicht zusammen, weil ihre
+  Prüfsummen verschieden sind. Damit ein unverändertes Original nicht jedes Mal ganz gelesen
+  wird, merkt sich das Skript je Verzeichnis Größe und Änderungszeit zur Prüfsumme (eine kleine
+  Datei `index.json` in `.opencode/files`, wie `imports/index.json` im Wiki).
 - **Ein kleines Hilfsskript im Skill** (`scripts/doc2md.py`, mit der Umgebung ausgeführt):
   nimmt eine Datei, sieht in `.opencode/files` nach, wandelt bei Bedarf mit markitdown um,
   schreibt die Fassung und gibt **nur deren Pfad** aus. Damit ist „erst nachsehen“ ein einziger
@@ -154,7 +160,8 @@ Liegt im Plugin unter `skills/office-files/SKILL.md`, wird vom Server-Teil nach
 - **Versionsverwaltung:** `.opencode/files` enthält den Klartext der Dokumente. Das Plugin trägt
   nichts in `.gitignore` ein; der Skill und das Hilfsskript **weisen darauf hin**, wenn das
   Verzeichnis in einem Git-Projekt liegt und nicht ausgenommen ist (entschieden).
-- **Aufräumen** (entschieden): Fassungen, deren Original es nicht mehr gibt, werden entfernt.
+- **Aufräumen** (entschieden): Fassungen, deren Original es nicht mehr gibt oder sich geändert
+  hat (Prüfsumme im Namen passt zu keinem Original des Verzeichnisses), werden entfernt.
   Vorschlag für den Zeitpunkt: Jeder Aufruf des Hilfsskripts sieht das eine Verzeichnis
   `.opencode/files` durch, in dem er gerade arbeitet, und löscht dort die Fassungen ohne
   Original; ist das Verzeichnis danach leer, wird es mit entfernt. Kein eigener Lauf über die
@@ -177,8 +184,8 @@ Korpus eine Erweiterung (`wiki/skills/llm-wiki/scripts/wiki.py`, `corpus.py`,
 - **Umgekehrt:** Liegt eine Datei schon in einem Korpus oder Wiki und hat dort eine Fassung,
   schreibt das Hilfsskript keine zweite nach `.opencode/files`, sondern gibt den Pfad der
   vorhandenen aus (oben, Abschnitt 4).
-- **Eine Regel für die Gültigkeit:** Beide Seiten prüfen gleich (Größe, Änderungszeit,
-  Prüfsumme des Originals, Version von markitdown). Am einfachsten benutzen Wiki, Korpus und
+- **Eine Regel für die Gültigkeit:** Beide Seiten prüfen gleich (Prüfsumme des Originals im
+  Namen der Fassung). Am einfachsten benutzen Wiki, Korpus und
   das Hilfsskript **dieselbe Funktion** zum Nachsehen und Umwandeln; sie liegt dann an einer
   Stelle und wird von beiden Plugins mitgeliefert oder vom einen beim anderen gesucht.
 - **Veraltet:** Ist die referenzierte Fassung veraltet (Original geändert), wandelt um, wer es
@@ -191,9 +198,9 @@ Korpus eine Erweiterung (`wiki/skills/llm-wiki/scripts/wiki.py`, `corpus.py`,
 - **Bestand:** Was schon in `.wiki-cache/parsed` liegt, bleibt und gilt als „schon da“; es wird
   nicht nach `.opencode/files` umgezogen.
 
-Beim Bau zu klären: Fassungen in `.wiki-cache/parsed` heißen heute `<Name>.<Prüfsumme>.md`,
-in `.opencode/files` `<Dateiname>.md` – der Verweis muss beide Formen tragen. Und: Anhänge von
-Outlook-Nachrichten (`.msg`) legt das Wiki heute in einen Ordner neben die Fassung.
+Die Benennung ist an beiden Orten dieselbe (`<Name>.<Prüfsumme>.md`, Abschnitt 4); ein Verweis
+ist damit überall gleich gebaut, und der Umwandler des Wikis (`markitdown_convert.py`, nimmt
+schon `--cache-dir`) kann die gemeinsame Funktion sein.
 
 ### 6. PII
 
@@ -240,6 +247,7 @@ Outlook-Nachrichten (`.msg`) legt das Wiki heute in einen Ordner neben die Fassu
 | Wiki-Plugin | benutzt später dieselbe Umgebung statt `uv tool install markitdown` (eigener Schritt nach diesem Vorhaben; der Ort der Umgebung wird dafür jetzt schon so gewählt, dass beide ihn finden) |
 | Aufräumen | Fassungen ohne Original werden entfernt |
 | Wiki und Korpus | keine doppelten Fassungen: Import und Indexierung benutzen oder referenzieren die Fassung, die schon da ist (Abschnitt 5) |
+| Benennung der Fassungen | in `.opencode/files` wie in `.wiki-cache/parsed`: `<Name>.<Prüfsumme>.md` |
 | Version der Pakete | eigene Versionsnummern, unabhängig vom Plugin, getrennt für Python und Bibliotheken; geholt und eingerichtet wird nur der Teil, dessen Version sich ändert |
 | Auslieferung | das Plugin holt das Paket seiner Plattform von GitHub; dieselben Pakete stehen dort auch zum Herunterladen für die Installation von Hand |
 | Umfang der Bibliotheken | die Liste oben; ohne PyMuPDF, ohne Texterkennung für gescannte PDFs |
