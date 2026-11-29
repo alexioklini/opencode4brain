@@ -1,0 +1,297 @@
+// The server half as built (dist/server.js) against a stand-in for opencode and for the vault.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+
+// The plugin falls back to the user's opencode.json for its options: point it at nothing.
+process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
+delete process.env.OPENCODE_CONFIG
+const root = fileURLToPath(new URL("..", import.meta.url))
+execFileSync("node", ["build.mjs"], { cwd: root, stdio: "ignore" })
+const plugin = (await import("../dist/server.js?" + Date.now())).default
+
+const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[EMAIL_ADDRESS_1]]": "a@b.at" }
+const mask = (text) => text.replace(/Lukas Maier/g, "[[PERSON_1]]").replace(/a@b\.at/g, "[[EMAIL_ADDRESS_1]]")
+
+// A vault that masks two fixed values; `script` overrides single routes.
+function vaultStub(script = {}) {
+  const calls = []
+  const fetchStub = async (url, init = {}) => {
+    const { pathname, search } = new URL(url)
+    const body = init.body ? JSON.parse(init.body) : undefined
+    calls.push({ method: init.method, path: pathname + search, body, auth: init.headers.Authorization })
+    const route = init.method + " " + pathname
+    let answer
+    if (script[route]) answer = script[route](body, calls)
+    else if (route === "POST /v1/anonymize") answer = { texts: body.items.map((item) => mask(item.text)), review: null }
+    else if (route === "POST /v1/deanonymize") answer = { texts: body.texts.map((text) => text.replace(/\[\[PERSON_1\]\]/g, "Lukas Maier")) }
+    else if (/^GET \/v1\/sessions\/.+\/tokens$/.test(route)) answer = { tokens: MAP }
+    else return new Response(JSON.stringify({ detail: "Not Found" }), { status: 404 })
+    return new Response(JSON.stringify(answer), { status: 200 })
+  }
+  return { calls, fetchStub }
+}
+
+async function load(options, { sessions = {}, script } = {}) {
+  const hooks = {}
+  const stub = vaultStub(script)
+  const previous = globalThis.fetch
+  globalThis.fetch = stub.fetchStub
+  const register = async (name, callback) => { hooks[name] = callback }
+  const events = []
+  await plugin.setup({
+    options,
+    rpc: { register: async (definition) => ({ events: { emit: async (name, data) => { events.push({ type: "rpc." + definition.id + "." + name, data }) } } }) },
+    session: { hook: register, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
+    tool: { hook: register },
+  })
+  return { hooks, calls: stub.calls, events, restore: () => { globalThis.fetch = previous } }
+}
+
+const OPTIONS = { vaultURL: "http://vault.test/", vaultKey: "geheim" }
+const request = (sessionID = "ses_1") => ({
+  sessionID, model: { providerID: "llmrouter", modelID: "epos-5.3" },
+  system: [{ type: "text", text: "System" }],
+  messages: [{ role: "user", content: [{ type: "text", text: "Brief an Lukas Maier" }] }],
+})
+
+test("a model request is masked; the model is told about placeholders", async () => {
+  const host = await load(OPTIONS)
+  try {
+    const input = request()
+    await host.hooks.context(input)
+    assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    assert.match(input.system.at(-1).text, /copy it exactly/)
+    assert.deepEqual(host.calls.map((call) => call.path), ["/v1/anonymize"])
+    assert.equal(host.calls[0].auth, "Bearer geheim")
+    assert.equal(host.calls[0].body.interactive, true)
+    assert.deepEqual(host.calls[0].body.items[1], { text: "Brief an Lukas Maier", mode: "full", source: "Eingabe" })
+    const plain = { ...request(), messages: [{ role: "user", content: [{ type: "text", text: "Hallo" }] }] }
+    await host.hooks.context(plain)
+    assert.equal(plain.system.length, 1, "no note when nothing is masked")
+  } finally {
+    host.restore()
+  }
+})
+
+const CUSTOMERS = { total: 2, rows: [{ id: 1, name: "Lukas Maier", mail: "a@b.at", aktiv: true }, { id: 2, name: "Anna Berger", mail: null, aktiv: false }] }
+const dataRequest = () => ({
+  ...request(),
+  messages: [
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "mcp_crm_list", input: { query: "Kunden" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name: "mcp_crm_list", result: { type: "json", value: CUSTOMERS } }] }],
+})
+
+test("a tool result with rows is sent whole and comes back as the same JSON with masked strings", async () => {
+  const host = await load(OPTIONS)
+  try {
+    const input = dataRequest()
+    const stored = input.messages[1].content[0].result
+    await host.hooks.context(input)
+    const sent = host.calls[0].body.items
+    assert.deepEqual(sent.at(-1), { text: JSON.stringify(CUSTOMERS), mode: "fast", source: "Werkzeug mcp_crm_list · Kunden", format: "json" })
+    assert.deepEqual(input.messages[1].content[0].result.value,
+      { total: 2, rows: [{ id: 1, name: "[[PERSON_1]]", mail: "[[EMAIL_ADDRESS_1]]", aktiv: true }, { id: 2, name: "Anna Berger", mail: null, aktiv: false }] })
+    assert.deepEqual(stored.value, CUSTOMERS, "the stored result keeps the real values")
+  } finally {
+    host.restore()
+  }
+})
+
+test("a JSON result the service did not return as the same document stops the request", async () => {
+  const broken = { "POST /v1/anonymize": (body) => ({ review: null, texts: body.items.map((item) => item.format === "json" ? item.text.slice(0, -1) : item.text) }) }
+  const keys = { "POST /v1/anonymize": (body) => ({ review: null, texts: body.items.map((item) => item.text.replace(/"name"/g, '"[[PERSON_1]]"')) }) }
+  for (const script of [broken, keys]) {
+    const host = await load(OPTIONS, { script })
+    try {
+      const input = dataRequest()
+      await assert.rejects(host.hooks.context(input), /PII-Schutz: Der PII-Dienst hat ein Werkzeugergebnis nicht als dasselbe JSON zurückgegeben.*Die Anfrage wurde nicht gesendet\./)
+    } finally {
+      host.restore()
+    }
+  }
+})
+
+test("new findings hold the request until the review is over, then it is masked for good", async () => {
+  let waits = 0
+  const host = await load(OPTIONS, { script: {
+    "POST /v1/anonymize": (body) => body.interactive
+      ? { texts: body.items.map((item) => item.text), review: { id: "r1", count: 1 } }
+      : { texts: body.items.map((item) => mask(item.text)), review: null },
+    "POST /v1/review/r1/wait": () => ({ status: ++waits < 3 ? "waiting" : "resolved" }),
+  } })
+  try {
+    const input = request()
+    await host.hooks.context(input)
+    assert.deepEqual(host.calls.map((call) => call.path.split("?")[0]),
+      ["/v1/anonymize", "/v1/review/r1/wait", "/v1/review/r1/wait", "/v1/review/r1/wait", "/v1/anonymize"])
+    assert.equal(host.calls.at(-1).body.interactive, false)
+    assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    // Terminal and desktop learn about the review from one event; they never poll.
+    assert.deepEqual(host.events, [{ type: "rpc.opencode4brain.review", data: { sessionID: "ses_1", reviewID: "r1", count: 1 } }])
+  } finally {
+    host.restore()
+  }
+})
+
+test("title, compaction and generate requests are masked without asking", async () => {
+  const host = await load(OPTIONS)
+  try {
+    for (const name of ["title", "compaction", "generate"]) {
+      const input = request()
+      await host.hooks[name](input)
+      assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]", name)
+      assert.equal(host.calls.at(-1).body.interactive, false, name)
+    }
+  } finally {
+    host.restore()
+  }
+})
+
+test("a subagent uses the vault of the chat that started it", async () => {
+  const host = await load(OPTIONS, { sessions: { ses_child: { id: "ses_child", parentID: "ses_mid" }, ses_mid: { id: "ses_mid", parentID: "ses_root" } } })
+  try {
+    await host.hooks.context(request("ses_child"))
+    assert.equal(host.calls[0].body.session_id, "ses_root")
+    await host.hooks["tool.execute.before" in host.hooks ? "tool.execute.before" : "execute.before"]({ sessionID: "ses_child", tool: "bash", input: { command: "echo [[PERSON_1]]" } })
+    assert.equal(host.calls.at(-1).body.session_id, "ses_root")
+  } finally {
+    host.restore()
+  }
+})
+
+test("placeholders in tool arguments are turned back before the tool runs", async () => {
+  const host = await load(OPTIONS)
+  try {
+    const input = { sessionID: "ses_1", tool: "shell", input: { command: "grep '[[PERSON_1]]' kunden.csv", env: { NAME: "[[PERSON_1]]" }, limit: 3, flags: ["-i"] } }
+    const original = input.input
+    await host.hooks["execute.before"](input)
+    assert.deepEqual(input.input, { command: "grep 'Lukas Maier' kunden.csv", env: { NAME: "Lukas Maier" }, limit: 3, flags: ["-i"] })
+    assert.equal(original.command, "grep '[[PERSON_1]]' kunden.csv", "the stored call is not changed in place")
+    assert.deepEqual(host.calls[0].body.texts, ["grep '[[PERSON_1]]' kunden.csv", "[[PERSON_1]]"])
+    const calls = host.calls.length
+    await host.hooks["execute.before"]({ sessionID: "ses_1", tool: "shell", input: { command: "ls" } })
+    assert.equal(host.calls.length, calls, "nothing to turn back, nobody asked")
+  } finally {
+    host.restore()
+  }
+})
+
+function streamOf(pieces) {
+  const encoder = new TextEncoder()
+  return new ReadableStream({ start(controller) { for (const piece of pieces) controller.enqueue(encoder.encode(piece)); controller.close() } })
+}
+
+test("the answer stream is turned back while it arrives", async () => {
+  const host = await load(OPTIONS)
+  try {
+    const event = (delta, finish) => "data: " + JSON.stringify({ id: "c", choices: [{ index: 0, delta, finish_reason: finish || null }] }) + "\n\n"
+    const text = event({ content: "Hallo [[PER" }) + event({ content: "SON_1]] <[[EMAIL" }) + event({ content: "_ADDRESS_1]]>" }) + event({}, "stop") + "data: [DONE]\n\n"
+    const input = { sessionID: "ses_1", model: {}, response: new Response(streamOf(text.match(/[\s\S]{1,23}/g)),
+      { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "content-length": "999" } }) }
+    await host.hooks["http.response"](input)
+    const out = await input.response.text()
+    const content = out.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)).choices[0].delta.content || "").join("")
+    assert.equal(content, "Hallo Lukas Maier <a@b.at>")
+    assert.equal(input.response.headers.get("content-length"), null)
+    assert.equal(input.response.headers.get("content-type"), "text/event-stream; charset=utf-8")
+
+    const json = { sessionID: "ses_1", model: {}, response: new Response(JSON.stringify({ choices: [{ message: { content: "An [[PERSON_1]]" } }] }),
+      { status: 200, headers: { "content-type": "application/json" } }) }
+    await host.hooks["http.response"](json)
+    assert.equal((await json.response.json()).choices[0].message.content, "An Lukas Maier")
+
+    const failed = { sessionID: "ses_1", model: {}, response: new Response("{}", { status: 500, headers: { "content-type": "application/json" } }) }
+    const same = failed.response
+    await host.hooks["http.response"](failed)
+    assert.equal(failed.response, same, "error responses pass untouched")
+  } finally {
+    host.restore()
+  }
+})
+
+test("without the vault nothing is sent, unless the user chose otherwise", async () => {
+  const down = { "POST /v1/anonymize": () => { throw new Error("connect ECONNREFUSED") } }
+  const closed = await load(OPTIONS, { script: down })
+  try {
+    await assert.rejects(closed.hooks.context(request()), /PII-Schutz: PII-Dienst nicht erreichbar.*Die Anfrage wurde nicht gesendet/)
+  } finally {
+    closed.restore()
+  }
+  const missing = await load({})
+  try {
+    await assert.rejects(missing.hooks.context(request()), /vaultURL und vaultKey fehlen/)
+  } finally {
+    missing.restore()
+  }
+  const open = await load({ ...OPTIONS, failOpen: true }, { script: down })
+  try {
+    const input = request()
+    await open.hooks.context(input)
+    assert.equal(input.messages[0].content[0].text, "Brief an Lukas Maier")
+  } finally {
+    open.restore()
+  }
+})
+
+const marked = { "POST /v1/anonymize": (body) => body.confidential
+  ? { texts: [], review: null, confidential: [{ marker: "STRENG VERTRAULICH", source: "Werkzeug read", context: "…" }] }
+  : { texts: body.items.map((item) => mask(item.text)), review: null, confidential: [] } }
+
+test("a cloud request with a confidentiality marking is stopped with a plain message", async () => {
+  for (const extra of [{}, { failOpen: true }]) {
+    const host = await load({ ...OPTIONS, localModels: ["llmrouter/canto-4"], ...extra }, { script: marked })
+    try {
+      const input = request()
+      await assert.rejects(host.hooks.context(input), (error) => {
+        assert.equal(error.message, "Streng vertraulich: „STRENG VERTRAULICH“ (Werkzeug read). Die Anfrage wurde nicht an llmrouter/epos-5.3 " +
+          "gesendet. Wähle ein lokales Modell (llmrouter/canto-4) und sende die Nachricht noch einmal.")
+        return true
+      })
+      assert.equal(input.messages[0].content[0].text, "Brief an Lukas Maier", "nothing was changed")
+      assert.deepEqual(host.calls.map((call) => call.path), ["/v1/anonymize"], "no review, no second call")
+      await assert.rejects(host.hooks.compaction(request()), /Streng vertraulich/)
+      const title = request()
+      await host.hooks.title(title)
+      assert.equal(title.result, "Vertraulicher Chat", "the title is set without asking a model")
+    } finally {
+      host.restore()
+    }
+  }
+  const off = await load({ ...OPTIONS, confidential: false }, { script: marked })
+  try {
+    const input = request()
+    await off.hooks.context(input)
+    assert.equal(off.calls[0].body.confidential, false)
+    assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+  } finally {
+    off.restore()
+  }
+})
+
+test("a local model gets everything as it is: no check, no masking, no call", async () => {
+  const host = await load({ ...OPTIONS, localModels: ["llmrouter/canto-4"] }, { script: marked })
+  try {
+    const input = { ...request(), model: { providerID: "llmrouter", id: "canto-4" } }
+    await host.hooks.context(input)
+    assert.equal(input.messages[0].content[0].text, "Brief an Lukas Maier")
+    assert.equal(input.system.length, 1)
+    const response = new Response("data: {}\n\n", { status: 200, headers: { "content-type": "text/event-stream" } })
+    const answer = { sessionID: "ses_1", model: input.model, response }
+    await host.hooks["http.response"](answer)
+    assert.equal(answer.response, response)
+    assert.equal(host.calls.length, 0)
+  } finally {
+    host.restore()
+  }
+})
+
+test("a switched-off protection registers nothing", async () => {
+  const off = await load({ ...OPTIONS, protect: false })
+  try {
+    assert.deepEqual(Object.keys(off.hooks), [])
+  } finally {
+    off.restore()
+  }
+})

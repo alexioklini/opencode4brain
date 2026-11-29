@@ -1,16 +1,15 @@
-// Terminal UI half: /pii command and automatic review while the router holds a request.
-// Many findings: grouped by kind, search over value, context, variants, occurrences and
-// reason (filter, ctrl+t), bulk actions on the filter set, chat rules.
+// Terminal UI half: the review of new PII findings while a request is held (opened by an event
+// from the server half, never by polling), /pii for the
+// findings and ratings of the chat, /pii-status, and /moa (details of the router's MoA runs).
 import fs from "node:fs"
 import os from "node:os"
 
-function routerTransport(options) {
-  const base = String(options.baseURL || "").replace(/\/+$/, "").replace(/\/v1$/, "")
+function httpTransport(base, key) {
   return async (method, path, body) => {
     const response = await fetch(base + path, {
       method,
       headers: {
-        Authorization: "Bearer " + options.apiKey,
+        Authorization: "Bearer " + key,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -19,25 +18,22 @@ function routerTransport(options) {
   }
 }
 
-const DECISION = { confirmed: "Korrekt", false_positive: "Fehlalarm" }
-const FILTER_FIELDS = [
-  ["kind", "Art", "kinds"], ["status", "Status", "statuses"], ["origin", "Herkunft", "origins"],
-  ["source", "Quelle", "sources"], ["validity", "Geltung", "validities"],
-]
-
 const plugin = {
   id: "opencode4brain",
   // Synchronous on purpose: keymap layers must be created under the plugin's owner.
   setup(ctx) {
     const options = piiResolveOptions(ctx.options, (file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
-    if (!options.baseURL || !options.apiKey) {
-      ctx.ui.toast.show({ variant: "error", title: "PII-Prüfung", message: "baseURL und apiKey fehlen in den Plugin-Optionen." })
-      return
-    }
-    const client = createPiiClient(routerTransport(options), options)
+    const vaultURL = String(options.vaultURL || "").replace(/\/+$/, "")
+    const vault = vaultURL && options.vaultKey ? createVaultClient(httpTransport(vaultURL, options.vaultKey)) : null
+    const routerURL = String(options.baseURL || "").replace(/\/+$/, "").replace(/\/v1$/, "")
+    const router = routerURL && options.apiKey ? createRouterClient(httpTransport(routerURL, options.apiKey)) : null
+    const toast = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Schutz", message })
+    const fail = (error) => toast(String((error && error.message) || error), "error")
+    if (!vault) toast("vaultURL und vaultKey fehlen in den Plugin-Optionen: Anfragen werden nicht gesendet.", "error")
+
     const modelNames = moaResolveNames((file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
-    const watchMoa = createMoaWatcher(client, (run) =>
-      ctx.ui.toast.show({ variant: run.status === "complete" ? "info" : "warning", title: "MoA", message: moaSummary(run, modelNames) }))
+    const watchMoa = router ? createMoaWatcher(router, (run) =>
+      ctx.ui.toast.show({ variant: run.status === "complete" ? "info" : "warning", title: "MoA", message: moaSummary(run, modelNames) })) : null
     let open = false
     let notified = ""
 
@@ -45,285 +41,164 @@ const plugin = {
       const route = ctx.ui.router.current()
       return route && route.type === "session" ? route.sessionID : ""
     }
-    const toast = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Prüfung", message })
-    const fail = (error) => toast(String((error && error.message) || error), "error")
-    const falsePositiveHint = client.user
-      ? "Wird freigegeben und als deine Bewertung gespeichert"
-      : "Wird in dieser Sitzung freigegeben"
 
-    // ---- one finding ------------------------------------------------------------
+    // ---- review of new findings: the request waits for this -----------------------
 
-    function details(finding, rules) {
-      const lines = [
-        `Art: ${piiKind(finding.kind)} · Status: ${piiStatus(finding.status)}`,
-        finding.reason ? "Grund: " + piiReasonText(finding.reason, rules) : "",
-        "Kontext: " + piiContext(finding, 80),
-      ]
-      const variants = finding.variants || []
-      if (variants.length > 1) {
-        lines.push("", `Varianten (${variants.length}):`)
-        for (const variant of variants) lines.push(`  ${variant.surface} · ${piiStatus(variant.status)}`)
+    async function reviewDialog(review) {
+      if (open) return
+      open = true
+      const items = review.items || []
+      const choices = {}
+      let cursor = "apply"
+      const finish = async (decisions, rest, message) => {
+        const result = await vault.resolve(review.id, decisions, rest)
+        if (result && result.status === "resolved") toast(message, "success")
+        else toast("Diese Prüfung ist nicht mehr offen; die Werte wurden für diesen Chat maskiert.")
       }
-      const occurrences = finding.occurrences || []
-      if (occurrences.length) {
-        const total = finding.occurrence_count || occurrences.length
-        lines.push("", `Vorkommen (${total}${total > occurrences.length ? `, neueste ${occurrences.length}` : ""}):`)
-        for (const occurrence of occurrences) {
-          lines.push(`  ${piiOccurrenceText(occurrence)}: ${piiContext({ ...occurrence, surface: finding.surface }, 30)}`)
+      try {
+        for (;;) {
+          let next = null
+          const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
+          const rows = [{
+            title: "✔ Übernehmen und fortfahren",
+            value: "apply",
+            description: piiChoiceSummary(items, choices),
+          }]
+          for (const group of piiReviewGroups(items)) {
+            for (const item of group.items) {
+              rows.push({
+                title: piiItemTitle(item),
+                value: item.index,
+                category: `${group.title} (${group.items.length})`,
+                description: [piiContextLine(item, 30), item.source, item.masked && "bisher ohne Entscheidung maskiert",
+                  piiIsColumn(item) && PII_COLUMN_NOTE].filter(Boolean).join(" · "),
+                footer: piiDecisionLabel(item, choices[item.index] || "confirmed", true),
+              })
+            }
+          }
+          const chosen = await ctx.ui.dialog.select({
+            title: `PII-Prüfung · ${items.length} ${items.length === 1 ? "neuer Fund" : "neue Funde"} · die Anfrage wartet`,
+            placeholder: "Enter wechselt die Einstufung: maskieren → Fehlalarm → nur dieser Chat",
+            current: cursor,
+            options: rows,
+            actions: [
+              { bind: "ctrl+g", title: "Alle maskieren und merken", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+f", title: "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "ctrl+o", title: "Alle nur dieser Chat", selection: "none", onTrigger: close("once") },
+            ],
+          })
+          if (next === "false_positive") {
+            const ok = await ctx.ui.dialog.confirm({ title: "Fehlalarm",
+              message: `Alle ${items.length} Einträge als Fehlalarm merken? ${piiFalsePositiveQuestion(items)}`,
+              label: { confirm: "Merken" } })
+            if (!ok) continue
+          }
+          if (next) return await finish({}, next, `${items.length} Funde: ${PII_DECISION[next]}. Die Anfrage läuft weiter.`)
+          if (chosen === undefined || chosen === null) {
+            // Closed without deciding: safe side, and asked again in the next chat.
+            return await finish({}, "once", "Nicht entschieden: für diesen Chat maskiert. /pii zeigt die Funde.")
+          }
+          if (chosen === "apply") return await finish(choices, "confirmed", piiChoiceSummary(items, choices) + ". Die Anfrage läuft weiter.")
+          choices[chosen] = piiNextDecision(choices[chosen] || "confirmed")
+          cursor = chosen
         }
+      } catch (error) {
+        fail(error)
+      } finally {
+        open = false
       }
-      return lines.filter((line) => line !== null).join("\n")
     }
 
-    async function decideOne(sessionID, id, decision, scope) {
-      if (decision === "parts") {
-        const text = await ctx.ui.dialog.prompt({
-          title: "Teilweise Fehlalarm",
-          description: "Wörter, die kein PII sind, durch Kommas getrennt (höchstens 8)",
-          placeholder: "z. B. Mein",
-        })
-        const parts = piiParts(text)
-        if (!parts) return
-        await client.decide(sessionID, [{ id, decision: "false_positive", parts, ...(scope ? { scope } : {}) }])
-        return
-      }
-      await client.decide(sessionID, [{ id, decision, ...(scope ? { scope } : {}) }])
+    // ---- /pii: what this chat holds and how it is rated --------------------------------
+
+    async function rate(sessionID, findings, decision) {
+      await vault.decide(sessionID, findings.map((finding) => ({ entity_type: finding.entity_type, text: finding.text, decision })))
     }
 
-    async function decisionMenu(title, withParts) {
-      return ctx.ui.dialog.select({
-        title,
-        options: [
-          { title: "Korrekt erkannt", value: "confirmed", description: "Bleibt geschützt" },
-          { title: "Fehlalarm", value: "false_positive", description: falsePositiveHint },
-          ...(withParts ? [{ title: "Teilweise Fehlalarm …", value: "parts", description: "Nur einzelne Wörter freigeben" }] : []),
-          { title: "Zurück", value: "back" },
-        ],
-      })
-    }
-
-    async function ruleMenu(sessionID, finding) {
-      const target = await ctx.ui.dialog.select({
-        title: "Regel für „" + finding.surface + "“",
-        options: piiRuleTargets(finding).map((item) => ({
-          title: item.title, value: item,
-          description: item.scope === "chat" ? "Alle gleichen Werte in diesem Chat" : "Alle Funde aus dieser Fundstelle",
-        })).concat([{ title: "Zurück", value: null }]),
-      })
-      if (!target) return
-      const decision = await ctx.ui.dialog.select({
-        title: target.title,
-        options: [
-          { title: "Als Fehlalarm freigeben", value: "false_positive", description: "Die Regel gilt nur in diesem Chat; keine Bewertung" },
-          { title: "Als korrekt bestätigen", value: "confirmed" },
-          { title: "Zurück", value: null },
-        ],
-      })
-      if (!decision) return
-      const result = await client.createRule(sessionID, decision, target)
-      const rule = ((result && result.rules) || []).slice(-1)[0]
-      toast(`Regel angelegt: ${DECISION[decision]} · ${piiRuleScope(target)}${rule && rule.matched_count !== undefined ? ` · ${rule.matched_count} Gruppen` : ""}`, "success")
-    }
-
-    async function findingMenu(sessionID, finding, rules) {
-      const variants = finding.variants || []
+    async function findingMenu(sessionID, finding) {
       const choice = await ctx.ui.dialog.select({
-        title: `${finding.surface} (${piiKind(finding.kind)}, ${piiStatus(finding.status)})`,
+        title: `${finding.text} (${piiType(finding.entity_type)}, ${piiFindingFooter(finding)})`,
         options: [
-          { title: "Korrekt erkannt", value: "confirmed", description: variants.length > 1 ? `Alle ${variants.length} Varianten` : "Bleibt geschützt" },
-          { title: "Fehlalarm", value: "false_positive", description: falsePositiveHint },
-          { title: "Teilweise Fehlalarm …", value: "parts", description: "Nur einzelne Wörter freigeben" },
-          ...(variants.length > 1 ? [{ title: "Einzelne Variante entscheiden …", value: "variant", description: variants.map((v) => v.surface).join(", ") }] : []),
-          { title: "Regel anlegen …", value: "rule", description: "Für eine Spalte, eine Quelle oder den ganzen Chat" },
-          { title: "Details", value: "details", description: "Varianten, Vorkommen, Grund" },
+          { title: PII_DECISION.confirmed, value: "confirmed", description: "In allen Chats, ohne erneut zu fragen" },
+          { title: PII_DECISION.once, value: "once", description: "Im nächsten Chat wird wieder gefragt" },
+          { title: PII_DECISION.false_positive, value: "false_positive", description: "Nie mehr maskieren, in keinem Chat" },
+          { title: "Entscheidung löschen", value: "reset", description: "Bleibt in diesem Chat maskiert; beim nächsten Mal wird gefragt" },
+          { title: "Schreibweisen und Platzhalter", value: "details" },
           { title: "Zurück", value: "back" },
         ],
       })
       if (!choice || choice === "back") return
-      if (choice === "details") return ctx.ui.dialog.alert({ title: finding.surface, message: details(finding, rules) })
-      if (choice === "rule") return ruleMenu(sessionID, finding)
-      if (choice === "variant") {
-        const variant = await ctx.ui.dialog.select({
-          title: "Variante von „" + finding.surface + "“",
-          options: variants.map((v) => ({ title: v.surface, value: v, footer: piiStatus(v.status),
-            description: piiContext(v, 30) })).concat([{ title: "Zurück", value: null }]),
-        })
-        if (!variant) return
-        const decision = await decisionMenu(variant.surface, true)
-        if (decision && decision !== "back") await decideOne(sessionID, variant.id, decision, "variant")
-        return
+      if (choice === "details") {
+        return ctx.ui.dialog.alert({ title: finding.text,
+          message: [`Art: ${piiType(finding.entity_type)} · ${piiFindingFooter(finding)}`, "", "Schreibweisen in diesem Chat:",
+            ...finding.surfaces.map((surface, index) => `  ${index ? finding.token.replace("]]", "v" + (index + 1) + "]]") : finding.token}  ${surface}`)].join("\n") })
       }
-      if (choice !== "parts" && finding.status !== "pending") {
-        // Rating again: only what the service lets the user change.
-        const decisions = piiRedecisions([finding], choice)
-        if (!decisions.length) return toast("Nicht änderbar: schon so bewertet oder durch Team bzw. Regel festgelegt.")
-        return client.decide(sessionID, decisions)
-      }
-      await decideOne(sessionID, finding.id, choice, null)
+      await rate(sessionID, [finding], choice)
     }
 
-    // ---- filters ----------------------------------------------------------------
-
-    async function filterMenu(filter, findings) {
-      const values = piiFilterValues(findings)
-      const label = (field, list) => (list.find((item) => item.id === filter[field]) || {}).title || "Alle"
-      const fields = FILTER_FIELDS.filter(([, , list]) => values[list].length > 1)
-      const field = await ctx.ui.dialog.select({
-        title: "Filter",
-        options: [
-          { title: "Suche: " + (filter.search || "–"), value: "search", description: "Wert, Kontext, Varianten, Vorkommen, Grund" },
-          ...fields.map(([key, title, list]) => ({ title: `${title}: ${label(key, values[list])}`, value: key })),
-          ...(piiFilterActive(filter) ? [{ title: "Alle Filter zurücksetzen", value: "reset" }] : []),
-          { title: "Zurück", value: null },
-        ],
-      })
-      if (!field) return
-      if (field === "reset") return Object.assign(filter, PII_EMPTY_FILTER)
-      if (field === "search") {
-        const text = await ctx.ui.dialog.prompt({ title: "Funde durchsuchen", value: filter.search, placeholder: "Wert, Kontext oder Quelle" })
-        if (text !== undefined) filter.search = text.trim()
-        return
-      }
-      const [, title, list] = FILTER_FIELDS.find(([key]) => key === field)
-      const chosen = await ctx.ui.dialog.select({
-        title,
-        current: filter[field],
-        options: [{ title: "Alle", value: "" }].concat(values[list].map((item) => ({
-          title: item.title, value: item.id, ...(item.count ? { footer: String(item.count) } : {}) }))),
-      })
-      if (chosen !== undefined) filter[field] = chosen
-    }
-
-    // ---- chat rules -------------------------------------------------------------
-
-    async function rulesPanel(sessionID) {
-      let showRevoked = false
+    async function decisionsPanel() {
       for (;;) {
-        const ruleData = await client.rules(sessionID, showRevoked)
-        const rules = (ruleData && ruleData.rules) || []
-        let next = null
+        const decisions = await vault.decisions()
         const chosen = await ctx.ui.dialog.select({
-          title: "Chat-Regeln",
-          options: rules.length
-            ? rules.map((rule) => ({
-                title: `${DECISION[rule.decision] || rule.decision} · ${piiRuleScope(rule)}`,
-                value: rule,
-                description: [rule.matched_count !== undefined && `${rule.matched_count} Gruppen`,
-                  rule.created_by && "von " + rule.created_by].filter(Boolean).join(" · ") || undefined,
-                footer: rule.revoked_at ? "widerrufen" : "aktiv – Enter zum Widerrufen",
-                disabled: Boolean(rule.revoked_at),
+          title: "Gemerkte Entscheidungen (alle Chats)",
+          options: decisions.length
+            ? decisions.map((item, index) => ({
+                title: item.text, value: index, category: item.scope_id === "GLOBAL" ? "Alle Chats" : "Einzelne Chats",
+                description: piiType(item.entity_type), footer: (item.decision === "false_positive" ? "Fehlalarm" : "maskieren") + " – Enter löscht",
               }))
-            : [{ title: "Keine Chat-Regeln", value: null, disabled: true }],
-          actions: [{ bind: "ctrl+t", title: showRevoked ? "Widerrufene ausblenden" : "Widerrufene zeigen", selection: "none",
-            onTrigger: () => { next = "toggle"; ctx.ui.dialog.clear() } }],
+            : [{ title: "Keine Entscheidungen gespeichert", value: null, disabled: true }],
         })
-        if (next === "toggle") { showRevoked = !showRevoked; continue }
-        if (!chosen) return
-        const ok = await ctx.ui.dialog.confirm({ title: "Regel widerrufen",
-          message: `${DECISION[chosen.decision]} · ${piiRuleScope(chosen)} widerrufen?`, label: { confirm: "Widerrufen" } })
-        if (ok) await client.revokeRule(sessionID, chosen.id)
+        if (chosen === undefined || chosen === null) return
+        const item = decisions[chosen]
+        const ok = await ctx.ui.dialog.confirm({ title: "Entscheidung löschen",
+          message: `„${item.text}“ (${piiType(item.entity_type)}): Entscheidung löschen? Beim nächsten Vorkommen wird wieder gefragt.`,
+          label: { confirm: "Löschen" } })
+        if (ok) await vault.decide(item.scope_id, [{ entity_type: item.entity_type, text: item.text, decision: "reset" }])
       }
     }
 
-    // ---- the review list --------------------------------------------------------
-
-    async function review(sessionID, automatic) {
+    async function findingsPanel(sessionID) {
+      if (!vault) return toast("Der PII-Dienst ist nicht eingerichtet.", "error")
       if (!sessionID) return toast("Keine Sitzung geöffnet.")
       if (open) return
       open = true
-      const filter = { ...PII_EMPTY_FILTER }
-      const shownRated = new Set()
       try {
         for (;;) {
-          const [data, ruleData] = await Promise.all([client.review(sessionID), client.rules(sessionID, false).catch(() => null)])
-          const rules = (ruleData && ruleData.rules) || []
-          const findings = (data && data.findings) || []
-          const openCount = piiOpenFindings(data).length
-          if (!findings.length) {
-            if (!automatic) toast("Keine PII-Funde in dieser Sitzung.")
-            return
-          }
-          if (automatic && !openCount) return toast("Alles entschieden, die Anfrage läuft weiter.", "success")
-          const filtered = piiFilter(findings, filter, rules)
+          const data = await vault.findings(sessionID)
+          const findings = piiSortedFindings(data.findings)
+          const openOnes = findings.filter((finding) => finding.rating === "open")
           let next = null
           const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
-          // One block per person: the name with an action for everything, then new findings and,
-          // folded until asked for, the ones already rated.
-          const options = []
-          const row = (finding, category) => {
-            const variants = (finding.variants || []).length
-            const first = (finding.occurrences || [])[0]
-            options.push({
-              title: finding.surface + (variants > 1 ? ` (+${variants - 1} Varianten)` : ""),
-              value: { finding },
-              category,
-              description: [piiKind(finding.kind), piiContext(finding, 28), first && piiOccurrenceText(first)].filter(Boolean).join(" · "),
-              footer: finding.reason ? `${piiStatus(finding.status)} · ${piiReasonText(finding.reason, rules)}` : piiStatus(finding.status),
-            })
-          }
-          for (const person of piiIdentities(filtered)) {
-            const counts = [person.fresh.length && `${person.fresh.length} neu`, person.rated.length && `${person.rated.length} bewertet`].filter(Boolean).join(" · ")
-            options.push({ title: "Alles zu dieser Identität bewerten …", value: { bulk: person.findings, what: person.title },
-              category: `${person.title} · ${counts}`, description: "Gilt für alle zugeordneten Funde, auch bereits bewertete" })
-            if (person.fresh.length) {
-              const category = `${person.title} › Neue Funde (${person.fresh.length})`
-              if (person.fresh.length > 1) options.push({ title: "Alle neuen Funde bewerten …", value: { bulk: person.fresh, what: "neue Funde, " + person.title }, category })
-              for (const finding of person.fresh) row(finding, category)
-            }
-            if (person.rated.length) {
-              const category = `${person.title} › Bereits bewertet (${person.rated.length})`
-              const shown = shownRated.has(person.id)
-              options.push({ title: shown ? "▾ Einklappen" : "▸ Aufklappen", value: { toggle: person.id }, category })
-              if (shown) {
-                if (person.rated.length > 1) options.push({ title: "Alle bewerteten neu bewerten …", value: { bulk: person.rated, what: "bereits bewertet, " + person.title }, category })
-                for (const finding of person.rated) row(finding, category)
-              }
-            }
-          }
-          const counter = filtered.length === findings.length ? String(findings.length) : `${filtered.length} / ${findings.length}`
           const chosen = await ctx.ui.dialog.select({
-            title: `PII-Prüfung · ${openCount} offen · ${counter} Funde${piiFilterActive(filter) ? " · gefiltert" : ""}`,
-            // No custom search: it would flatten the list and drop the group headers.
-            // Bulk actions act on the filter set (ctrl+t), not on the quick search.
-            placeholder: "Schnellsuche (Sammelaktionen wirken auf den Filter, ctrl+t)",
-            options: options.length ? options : [{ title: "Keine Treffer.", value: null, disabled: true }],
+            title: `PII in diesem Chat · ${findings.length} Werte · ${openOnes.length} ohne Entscheidung`,
+            placeholder: "Suchen …",
+            options: findings.length
+              ? findings.map((finding, index) => ({
+                  title: finding.text + (finding.surfaces.length > 1 ? ` (+${finding.surfaces.length - 1} Schreibweisen)` : ""),
+                  value: index,
+                  category: PII_RATING[finding.rating] ? PII_RATING[finding.rating][0].toUpperCase() + PII_RATING[finding.rating].slice(1) : finding.rating,
+                  description: `${piiType(finding.entity_type)} · ${finding.token}`,
+                  footer: finding.masked ? "maskiert" : "nicht maskiert",
+                }))
+              : [{ title: "Keine PII-Funde in diesem Chat.", value: null, disabled: true }],
             actions: [
-              { bind: "ctrl+g", title: piiFilterActive(filter) ? "Gefilterte korrekt" : "Alle korrekt", selection: "none", onTrigger: close("confirmed") },
-              { bind: "ctrl+f", title: piiFilterActive(filter) ? "Gefilterte Fehlalarm" : "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
-              { bind: "ctrl+t", title: piiFilterActive(filter) ? "Filter (aktiv)" : "Filter", selection: "none", onTrigger: close("filter") },
-              { bind: "ctrl+r", title: "Chat-Regeln", selection: "none", onTrigger: close("rules") },
+              { bind: "ctrl+g", title: "Offene maskieren und merken", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+f", title: "Offene Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "ctrl+d", title: "Gemerkte Entscheidungen", selection: "none", onTrigger: close("decisions") },
             ],
           })
           try {
-            if (next === "filter") { await filterMenu(filter, findings); continue }
-            if (next === "rules") { await rulesPanel(sessionID); continue }
-            if (next === "confirmed" || next === "false_positive") {
-              const decisions = piiDecisionsFor(filtered, next)
-              if (!decisions.length) { toast("Keine offenen Funde im Filter."); continue }
-              if (next === "false_positive") {
-                const ok = await ctx.ui.dialog.confirm({ title: "Fehlalarm",
-                  message: `${decisions.length} Werte als Fehlalarm markieren? ${falsePositiveHint}.`, label: { confirm: "Markieren" } })
-                if (!ok) continue
-              }
-              await client.decide(sessionID, decisions)
-              toast(`${decisions.length} Funde: ${DECISION[next]}.`, "success")
+            if (next === "decisions") { await decisionsPanel(); continue }
+            if (next) {
+              if (!openOnes.length) { toast("Keine Werte ohne Entscheidung."); continue }
+              if (next === "false_positive" && !(await ctx.ui.dialog.confirm({ title: "Fehlalarm",
+                message: `${openOnes.length} Werte als Fehlalarm merken? Sie werden nie mehr maskiert.`, label: { confirm: "Merken" } }))) continue
+              await rate(sessionID, openOnes, next)
+              toast(`${openOnes.length} Werte: ${PII_DECISION[next]}.`, "success")
               continue
             }
-            if (!chosen) return
-            if (chosen.toggle) {
-              shownRated.has(chosen.toggle) ? shownRated.delete(chosen.toggle) : shownRated.add(chosen.toggle)
-              continue
-            }
-            if (chosen.bulk) {
-              const decision = await decisionMenu(chosen.what, false)
-              if (!decision || decision === "back") continue
-              const decisions = piiRedecisions(chosen.bulk, decision)
-              if (!decisions.length) { toast("Nichts zu ändern: alles ist schon so bewertet oder durch Team bzw. Regel festgelegt."); continue }
-              await client.decide(sessionID, decisions)
-              toast(`${decisions.length} Werte: ${DECISION[decision]}.`, "success")
-              continue
-            }
-            await findingMenu(sessionID, chosen.finding, rules)
+            if (chosen === undefined || chosen === null) return
+            await findingMenu(sessionID, findings[chosen])
           } catch (error) {
             fail(error)
           }
@@ -336,9 +211,10 @@ const plugin = {
     }
 
     async function moaPanel(sessionID) {
+      if (!router) return toast("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.", "error")
       if (!sessionID) return toast("Keine Sitzung geöffnet.")
       try {
-        const runs = await client.moaRuns(sessionID, 10)
+        const runs = await router.moaRuns(sessionID, 10)
         if (!runs.length) {
           return ctx.ui.dialog.alert({ title: "MoA", message: "Keine MoA-Läufe in dieser Sitzung (der Router behält sie eine Stunde)." })
         }
@@ -361,18 +237,17 @@ const plugin = {
       }
     }
 
-    const interval = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000
-    const stats = createPollStats(interval)
-    let pending = 0
-    let pendingSession = ""
-    const statusPanel = () => {
-      const sessionID = currentSession()
-      const running = sessionID ? piiSessionRunning(ctx.data, sessionID) : false
-      return ctx.ui.dialog.alert({
-        title: "PII-Status",
-        message: piiStatusReport(Date.now(), sessionID, running, stats.snapshot(Date.now()),
-          { pending, dialog: open, autoReview: options.autoReview }),
-      })
+    const statusPanel = async () => {
+      const info = { dialog: open, autoReview: options.autoReview, url: vaultURL, options }
+      if (vault) {
+        try {
+          info.health = await vault.health()
+          info.stats = await vault.stats()
+        } catch (error) {
+          info.error = String((error && error.message) || error)
+        }
+      }
+      return ctx.ui.dialog.alert({ title: "PII-Status", message: piiStatusReport(currentSession(), info) })
     }
 
     ctx.keymap.layer(() => ({
@@ -381,19 +256,19 @@ const plugin = {
       commands: [{
         id: "opencode4brain.status",
         title: "PII-Status",
-        description: "Ob opencode einen laufenden Zug meldet und wie oft das Plugin den Router fragt",
-        group: "llm-router",
+        description: "Ob der PII-Dienst erreichbar ist, was er gespeichert hat und welche Modelle als lokal gelten",
+        group: "PII-Schutz",
         palette: true,
         slash: { name: "pii-status" },
         run: () => void statusPanel(),
       }, {
         id: "opencode4brain.review",
-        title: "PII-Prüfung",
-        description: "PII-Funde dieser Sitzung als korrekt oder Fehlalarm einstufen",
-        group: "llm-router",
+        title: "PII in diesem Chat",
+        description: "Maskierte Werte dieses Chats ansehen und als korrekt oder Fehlalarm einstufen",
+        group: "PII-Schutz",
         palette: true,
         slash: { name: "pii" },
-        run: () => void review(currentSession(), false),
+        run: () => void findingsPanel(currentSession()),
       }, {
         id: "opencode4brain.moa",
         title: "MoA-Details",
@@ -405,41 +280,30 @@ const plugin = {
       }],
     }))
 
-    const due = createPollPacer()
-    const timer = setInterval(async () => {
-      const sessionID = currentSession()
-      if (sessionID !== pendingSession) {
-        pendingSession = sessionID
-        pending = 0
+    // No timer and no polling: the server half announces a new review on opencode's event stream,
+    // and this screen takes it. A review of another chat is left alone (its values are masked
+    // and can be rated through /pii).
+    const listeners = []
+    if (vault && options.autoReview !== false) {
+      listeners.push(ctx.data.on(PII_REVIEW_EVENT, (event) => {
+        const data = (event && event.data) || {}
+        if (open || !data.reviewID || data.sessionID !== currentSession()) return
+        vault.attend(data.reviewID).then((review) => {
+          void ctx.attention.notify({ title: "PII-Prüfung", message: (review.items || []).length + " Fund(e) warten auf deine Entscheidung." })
+          return reviewDialog(review)
+        }).catch(() => {})
+      }))
+    }
+    if (watchMoa) {
+      // First look when a turn starts (remembers what is there), announcement when it ends.
+      for (const type of ["session.execution.started", "session.execution.succeeded"]) {
+        listeners.push(ctx.data.on(type, (event) => {
+          const sessionID = event && event.data && event.data.sessionID
+          if (sessionID && sessionID === currentSession()) watchMoa(sessionID).catch(() => {})
+        }))
       }
-      const running = sessionID ? piiSessionRunning(ctx.data, sessionID) : false
-      stats.tick(running)
-      // Only while a turn of the open session runs (see createPollPacer): the router
-      // waits at the start of a turn for this client, so idle sessions stay silent.
-      if (!due(Date.now(), sessionID, { running, dialog: open, pending })) return
-      watchMoa(sessionID).catch(() => {})
-      if (options.autoReview === false) return
-      try {
-        stats.asked(Date.now())
-        // Also while the dialog is open: each poll tells the router that somebody
-        // reviews, which keeps an "attended" request held until the decisions are made.
-        const count = await client.pending(sessionID)
-        pending = count
-        if (open) return
-        if (!count) {
-          notified = ""
-          return
-        }
-        if (notified !== sessionID) {
-          notified = sessionID
-          void ctx.attention.notify({ title: "PII-Prüfung", message: count + " Fund(e) warten auf deine Entscheidung." })
-        }
-        await review(sessionID, true)
-      } catch {
-        // The next tick tries again; a failing router is reported by the request itself.
-      }
-    }, interval)
-    return () => clearInterval(timer)
+    }
+    return () => listeners.forEach((off) => typeof off === "function" && off())
   },
 }
 

@@ -1,10 +1,11 @@
 {
   "name": "opencode4brain",
-  "version": "0.3.7",
+  "version": "0.4.0",
   "type": "module",
   "private": true,
-  "description": "opencode plugin for llm-router: review PII findings (correct / false positive) in the opencode terminal UI and desktop app",
+  "description": "opencode plugin: PII protection with a Presidio vault service (mask before the model, review findings in terminal and desktop) and MoA details of the llm-router",
   "exports": {
+    "./server": "./server.js",
     "./tui": "./tui.js",
     "./gui-experimental": "./gui-experimental.cjs"
   }

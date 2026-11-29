@@ -1,181 +1,274 @@
 # opencode4brain
 
-opencode plugin and agents for **llm-router**. The plugin lets the user classify the router's PII findings
-as **correct**, **false positive** or **partial false positive**, the same way as in
-FM Showcase Web. It works in the opencode **terminal UI (CLI)** and in the
-**desktop app**, on macOS and Windows. No opencode fork is needed.
+opencode plugin for **PII protection** with a Presidio vault service, plus agents and MoA
+details for **llm-router**. Personal data is replaced by placeholders before a request
+leaves the machine and turned back in everything that comes from the model. New findings are
+put to the user, who says **mask**, **mask in this chat only** or **false positive**; the
+answer is remembered. It works in the opencode **terminal UI (CLI)** and in the **desktop
+app**. No opencode fork is needed.
+
+The router is no longer involved in PII: detection, placeholders and decisions live in the
+[PII vault](pii-vault/README.md), a small service built on Microsoft Presidio. It runs on a
+machine of your own (here: the M4) and is reached by this plugin only.
+
+The whole construct — what is detected, how each kind of value is treated, the review, storage
+and caching — is described in German in [docs/pii-schutz.md](docs/pii-schutz.md).
 
 It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
 (see [Agents](#agents)).
 
-Requirements: opencode ≥ 2.4.1, llm-router ≥ 0.1.276, and a router API key with
-PII protection.
+Requirements: opencode ≥ 2.4.1, a running PII vault (see [pii-vault/](pii-vault/README.md)),
+and for the models and `/moa` an llm-router API key **without** PII protection on the key.
 
 ## How it works
 
-1. opencode sends its session ID with every request. The router keeps a stable PII
-   session for each opencode session.
-2. With the provider header `x-llmrouter-pii-review: attended`, the router decides at the
-   start of every request: if a review screen is open for this session, it holds a request
-   with new findings until they are decided.
-3. The plugin asks the router about the open session only around a running turn: once
-   when a chat is opened, every second while its turn runs and for three seconds after,
-   and while the dialog is open or findings wait. An idle chat sends nothing. If findings
-   are open, it opens the review dialog and sends a system notification. When everything
-   is decided, the request continues.
-4. **Once interactive, always interactive.** A chat the plugin has reported in for holds
-   for your decisions from then on, without expiry; nothing is decided automatically,
-   also when the app is closed or the chat is continued by `opencode run -s`. A request
-   that is not decided within two hours ends with an error and the turn stops; the
-   findings stay open, so decide them (`/pii`) and send the message again. The limit is
-   the router setting `pii_review_timeout_seconds` (0 = no limit). The router remembers
-   interactive chats for the 5000 asked about most recently and forgets them on a
-   restart; then the next turn waits up to 2.5 s for the plugin to report in again.
-5. **Headless** (`opencode run`, scripts, servers): no plugin reports in, so the router
-   handles the request like a scheduled run in FM Showcase Web (automatic review). No
-   open findings remain and nothing waits. Only the first request of such a session
-   waits 2.5 s once for a review client.
+```
+you ──► opencode ──► plugin (server half) ──► model            the model sees  [[PERSON_1]]
+                        │        ▲
+                        ▼        │
+                    PII vault (Presidio, decisions, placeholders)
+```
 
-If opencode does not tell the plugin whether a turn runs, it asks every second as before.
-**`/pii-status`** (palette: "PII-Status") shows which it is: the status opencode reports
-for the open chat (läuft, ruht, unbekannt), when the router was last asked and how often
-in the last minute, and a one-line verdict. Check it after a minute of idling (expected:
-"ruht", at most one ask) and during a long turn (expected: "läuft"). The command asks
-nobody; it reads what the plugin counted since it started.
+1. **Before a model request** the plugin sends every text of the request to the vault:
+   your input and attachments are searched in full (names and patterns), tool results
+   according to the tool (see [Tools](#tools)), everything else only for values already
+   known. The request leaves with placeholders such as `[[PERSON_1]]` or `[[IBAN_CODE_2]]`.
+   The stored chat is not changed: you always see the real values.
+2. **Values nobody decided yet** hold the request. The server half announces the review on
+   opencode's event stream; the terminal UI or the desktop app opens it, and when you are
+   done, the request continues. Nothing polls. Without a review screen (for example
+   `opencode run`) the values are masked after a few seconds and asked about later.
+3. **While the answer streams in**, placeholders in the text, the reasoning and tool
+   arguments are turned back. A tool gets the real value (the right file name, the right
+   search word); its result is masked again before the model sees it.
+4. **Every spelling has its own placeholder** (`[[PERSON_1]]`, `[[PERSON_1v2]]` …), so a
+   value comes back exactly as it was written. Same number, same person.
+5. **Local models get everything as it is.** For a model named in `localModels` nothing is
+   checked, nothing is masked and the vault is not called: the data does not leave the house.
+6. **Strictly confidential data never goes to a cloud model.** If your input, an attachment
+   or a tool result carries a marking such as "Streng vertraulich", "Strictly confidential"
+   or "Top Secret", the request is stopped before it is sent and the chat shows why and
+   where. Pick a local model and send again; the chat stays blocked for cloud models as long
+   as the marked text is part of it.
+7. **Without the vault nothing is sent**: if the service is down, the request fails with
+   an explanation instead of going out unprotected.
 
-Decisions apply to the current session. With the `user` option, a false positive is
-also stored as that user's vote and applies in later sessions.
+Subagents share the vault of the chat that started them. Title, compaction and other side
+requests are masked as well; they never ask.
 
 ## Installation
 
-### 1. Plugin
+### 1. PII vault
 
-**Option A: from Git (recommended, for the CLI and desktop app together)**
+Install the service once on a machine that is always on: see
+[pii-vault/README.md](pii-vault/README.md). Then put its address and key next to
+`opencode.json`:
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.3.7"
+cd ~/.config/opencode
+printf 'http://192.168.1.214:8765\n' > piivault.url
+# on the service's machine:  ./vault_ctl.py open-pairing
+python3 /path/to/opencode4brain/pii-vault/vault_ctl.py --url "$(cat piivault.url)" pair piivault.key
+```
+
+### 2. Plugin
+
+**Option A: from Git (for the CLI and desktop app together)**
+
+```sh
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
 `gh auth login` or a credential manager).
 
-**Option B: release zip**
+**Option B: a local folder.** Use the path of this repository's `dist/` folder (or the
+extracted release zip) as `package` in the configuration below.
 
-Download `opencode4brain-<version>.zip` from
-[Releases](https://github.com/alexioklini/opencode4brain/releases) and extract it into
-the plugin directory:
-
-| System | Target |
-|---|---|
-| macOS / Linux | `~/.config/opencode/plugins/` → `~/.config/opencode/plugins/opencode4brain/` |
-| Windows | `%USERPROFILE%\.config\opencode\plugins\` → `…\plugins\opencode4brain\` |
-
-### 2. Configuration
+### 3. Configuration
 
 Everything goes into **one** file, which the CLI and the desktop app share:
-`~/.config/opencode/opencode.json` (Windows: `%USERPROFILE%\.config\opencode\opencode.json`).
-
-**Recommended: [`opencode.example.json`](opencode.example.json) unchanged, URL and key in
-two separate files.** The example reads both with opencode placeholders, so the same
-`opencode.json` works on every machine and an update is a plain copy:
+`~/.config/opencode/opencode.json`. Addresses and keys stay in separate files next to it and
+are read with opencode's placeholders (`{file:name}`, `{env:NAME}`), so the same
+`opencode.json` works on every machine:
 
 | File (next to `opencode.json`) | Content, one line |
 |---|---|
-| `llmrouter.url` | `https://llmrouter.alexklinsky.dev/v1` (or `http://192.168.1.214:8424/v1` in the LAN) |
+| `piivault.url` | `http://192.168.1.214:8765` |
+| `piivault.key` | the vault's access key (see step 1), mode 600 |
+| `llmrouter.url` | `http://192.168.1.214:8424/v1` |
 | `llmrouter.key` | your router API key `lr-…` |
 
-```sh
-# macOS / Linux
-cd ~/.config/opencode
-printf 'https://llmrouter.alexklinsky.dev/v1\n' > llmrouter.url
-printf 'lr-…\n' > llmrouter.key && chmod 600 llmrouter.key
-```
-
-```powershell
-# Windows
-cd $env:USERPROFILE\.config\opencode
-Set-Content llmrouter.url 'https://llmrouter.alexklinsky.dev/v1' -NoNewline
-Set-Content llmrouter.key 'lr-…' -NoNewline
-```
-
-Then copy `opencode.example.json` as `opencode.json`. The placeholders are opencode's
-own: `{file:name}` reads a file relative to the folder of `opencode.json` (`~/…` = home
-folder), `{env:NAME}` an environment variable. The plugin resolves them the same way.
-Never commit `llmrouter.key`.
-
-The relevant parts of the example:
+The relevant parts of [`opencode.example.json`](opencode.example.json):
 
 ```jsonc
 {
   "plugins": [{
-    // Option A: the Git specifier as installed by `opencode plugin add`
-    // Option B: the local path, e.g. "/Users/anna/.config/opencode/plugins/opencode4brain"
-    //           or "C:/Users/anna/.config/opencode/plugins/opencode4brain"
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.7",
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0",   // or the local path
     "options": {
-      "baseURL": "{file:llmrouter.url}",
+      "vaultURL": "{file:piivault.url}",
+      "vaultKey": "{file:piivault.key}",
+      "localModels": ["llmrouter/canto-4"],  // no check, no masking; required for confidential data
+      "baseURL": "{file:llmrouter.url}",     // only for /moa
       "apiKey": "{file:llmrouter.key}"
-      // "user": "anna",      optional: store false positives as your vote
-      // "autoReview": false  optional: no automatic dialog, only /pii
     }
   }],
   "provider": {
     "llmrouter": {
       "npm": "@ai-sdk/openai-compatible",
-      "options": {
-        "baseURL": "{file:llmrouter.url}",
-        "apiKey": "{file:llmrouter.key}",
-        "headers": { "x-llmrouter-pii-review": "attended" }
-      },
+      "options": { "baseURL": "{file:llmrouter.url}", "apiKey": "{file:llmrouter.key}" },
       "models": { "rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1 (Standard)" } }
     }
   }
 }
 ```
 
-`opencode plugin add` writes only the bare entry (`"git+…"`). Turn it into the object
-above with `package` and `options`. Without the header, the router never holds a
-request, and the plugin only shows findings through `/pii`.
+`opencode plugin add` writes only the bare entry (`"git+…"`). Turn it into the object above
+with `package` and `options`. The provider needs no PII header any more.
 
-### 3. Agents and commands (optional)
+Optional plugin options:
+
+| Option | Default | |
+|---|---|---|
+| `localModels` | none | models that run in the house, as `provider/model`: no check, no masking (`plainModels` is the older name) |
+| `confidential` | `true` | `false`: do not stop requests that carry a confidentiality marking |
+| `autoReview` | `true` | `false`: no automatic dialog; values are masked and rated through `/pii` |
+| `review` | `true` | `false`: never hold a request; mask everything that is found |
+| `sources` | none | rules by tool and origin of the data, see [Tools](#tools) |
+| `fullTools`, `fastTools`, `vaultTools` | see [Tools](#tools) | tool names, as a list or separated by commas |
+| `defaultMode` | `fast` | for tools in none of the lists: `full`, `fast` or `vault` |
+| `system` | `true` | `false`: leave the system prompt alone (it is only searched for known values) |
+| `modelNote` | `true` | `false`: do not tell the model what placeholders are |
+| `failOpen` | `false` | `true`: send requests unprotected when the vault is down |
+| `protect` | `true` | `false`: switch the protection off (only `/pii`, `/moa` remain) |
+| `timeoutMs` | `120000` | how long one call to the vault may take |
+
+### 4. Agents and commands (optional)
 
 Copy the files from [`agents/`](agents) into `~/.config/opencode/agents/` and from
-[`commands/`](commands) into `~/.config/opencode/commands/` (Windows:
-`%USERPROFILE%\.config\opencode\agents\` and `…\commands\`). Both folders are also
-in the release zip. MoA needs the model entry `epos-5.3-moa` from
+[`commands/`](commands) into `~/.config/opencode/commands/`. Both folders are also in the
+release zip. MoA needs the model entry `epos-5.3-moa` from
 [`opencode.example.json`](opencode.example.json). See [Agents](#agents).
 
-### 4. Restart
+### 5. Restart
 
 - **CLI:** `opencode service restart`, then restart `opencode`.
-- **Desktop app:** quit and reopen the app. It uses the same background service and
-  the same configuration.
+- **Desktop app:** quit and reopen the app. It uses the same background service and the
+  same configuration.
 
 `opencode plugin list` shows `opencode4brain` with its source.
 
 ## Usage
 
-Built for many findings, for example after `read` on a large file, like FM Showcase Web
-and codex4brain.
+### Review of new findings
+
+Opens by itself while the request waits, with a system notification. All findings of the
+request are in one list, grouped by type, each with its context and where it came from.
 
 | | Terminal UI | Desktop app |
 |---|---|---|
-| Opens | automatically while the request is held, or `/pii` | automatically with a system notification, or `/pii` / command palette "PII-Prüfung" |
-| Overview | one block per person (name, then everything assigned to it): "Neue Funde" listed, "Bereits bewertet" folded behind one line | one block per person: "Neue Funde" open, "Bereits bewertet" collapsed; at most 50 rows per part, then "Weitere anzeigen" |
-| Rating as a whole | "Alles zu dieser Identität bewerten …", "Alle neuen Funde bewerten …", "Alle bewerteten neu bewerten …" | "Alle korrekt" / "Alle fehlalarm" on the person and on each part |
-| Rating again | a rated finding can be changed: confirmed → false positive, and an own release back to confirmed (not one set by a team or a chat rule) | same |
-| Search and filter | `ctrl+t`: search in value, context, variants, occurrences and reason; kind, status, origin, source, validity. The quick search in the list is only for finding entries. | search field, kind chips, selection fields (only filters that have more than one value) |
-| Bulk actions | `ctrl+g` all / filtered correct, `ctrl+f` all / filtered false positive (asks first) | "Angezeigte korrekt / Fehlalarm", plus "Alle korrekt / Alle Fehlalarm" per group |
-| One finding | Enter → correct, false positive, partial false positive, single variant, rule, details | buttons; "Details ▾" shows variants (each decidable), occurrences, reason, partial false positive, rules |
-| Chat rules | `ctrl+r` | "Chat-Regeln" |
+| One finding | Enter switches: mask → false positive → this chat only | three buttons per row |
+| Everything at once | `ctrl+g` all mask and remember, `ctrl+f` all false positive (asks first), `ctrl+o` all this chat only | "Alle maskieren und merken", "Alle Fehlalarm"; type chips and search narrow the list, "Angezeigte setzen auf" acts on what is shown |
+| Done | first line "✔ Übernehmen und fortfahren" | "Übernehmen und fortfahren" |
+| Closed without deciding | everything is masked for this chat and asked again in the next one | same |
 
-- **Decisions** go to the router in batches of at most 200, so any number of findings can
-  be decided at once.
-- **Partial false positive**: enter the words that are *not* PII, separated by commas
-  (for example `Mein` in the finding "Mein Name"). At most 8 words of up to 80 characters each.
-- **Chat rules** decide every finding from one place, either a column (spreadsheet, sheet
-  and column), a source (for example the `read` tool) or the whole chat, as correct or false
-  positive. They apply only in this chat, create no vote and can be revoked.
+| Decision | Effect |
+|---|---|
+| Maskieren und merken | masked, from now on in every chat without asking |
+| Nur in diesem Chat maskieren | masked here; the next chat asks again |
+| Fehlalarm | never masked again, in any chat |
+
+**Tables.** A personal column of a table (CSV, Markdown table, JSON list of objects) is **one**
+row of the review, listed first: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber,
+Maier, Gruber, …`. The three decisions apply to all its values. "Fehlalarm" for a column holds
+**for this chat only** (hundreds of names do not go on the list of values that are never
+masked); the dialog says so. See [Tables](#tables).
+
+### `/pii`: what this chat holds
+
+Every value of the chat with its placeholder, spellings and rating; open ones first. A
+rating can be changed or deleted at any time (terminal: Enter on a value; `ctrl+g` /
+`ctrl+f` rate all open ones; `ctrl+d` lists the decisions remembered for all chats, Enter
+deletes one). A value turned into a false positive is no longer masked from the next
+request on; placeholders the model already knows keep working.
+
+### Strictly confidential
+
+Nothing to operate: the stopped request shows one message in the chat, for example
+
+> Streng vertraulich: „STRENG VERTRAULICH“ (Werkzeug read). Die Anfrage wurde nicht an
+> llmrouter/epos-5.3 gesendet. Wähle ein lokales Modell (llmrouter/canto-4) und sende die
+> Nachricht noch einmal.
+
+Switch the model in opencode as usual and send again. The markings are set in the service
+(`PII_VAULT_CONFIDENTIAL_MARKERS`); they match whole words in any case, also across a line
+break or a hyphen. A chat whose title would come from a cloud model is named
+"Vertraulicher Chat" instead.
+
+### `/pii-status`
+
+Whether the vault is reachable, its version, how many decisions and values it holds, which
+models count as local and whether confidential data is checked.
+
+### When something goes wrong
+
+The service keeps a diary of every request (timings, reviews, decisions, errors; never texts or
+real values). If the service fails, the chat shows "Interner Fehler im PII-Dienst (Vorgang <id>)":
+with that id the entry and its traceback are found in the service's web GUI or with
+`vault_ctl.py events`. The web GUI also shows each chat's timeline, its values (hidden until
+revealed) and the remembered decisions. See [pii-vault/README.md](pii-vault/README.md) and
+section 10.1 and 15 of [docs/pii-schutz.md](docs/pii-schutz.md).
+
+### `/moa`
+
+Details of the router's MoA runs in this chat (needs `baseURL` and `apiKey`).
+
+## Tools
+
+How much of a tool's result is searched for **new** personal data. Known values are always
+masked, whatever the tool.
+
+| Mode | Tools (built in) | Search |
+|---|---|---|
+| `full` | `read`, `task` and other subagent tools | names (NER) and patterns |
+| `vault` | `webfetch`, `websearch` (public sources), `edit`, `write`, `patch`, `glob`, `list`, `todowrite`, `skill` … | known values only |
+| `fast` | everything else: `bash`, `grep`, MCP tools … | patterns only (e-mail, phone, IBAN, keys, tax numbers …), no names |
+
+Move a tool with the options `fullTools`, `fastTools`, `vaultTools`, for example
+`"fullTools": ["mcp_mail_read", "mcp_sql_query"]` for tools that return people's names.
+
+### Tables
+
+A column full of surnames has no sentence around it, so name recognition finds little in it.
+The vault therefore recognises tables in your input and in tool results (modes `full` and
+`fast`): CSV/TSV/semicolon- or pipe-separated text with a header row, Markdown tables, JSON
+arrays of objects and JSON lines, also in the middle of other text and behind the line
+numbers `read` prints. Each column gets **one type** from its header (`Nachname`, `E-Mail`,
+`phone_number`, `Geburtsdatum` … German and English) and a sample of its values; every value
+of a personal column is then masked in its cell. First name and surname of a row are one
+person, ids, amounts, dates and product names stay as they are. This makes the `fast` mode
+useful for `bash cat kunden.csv`: the header says what the model must not see.
+
+A tool result that is data (JSON with a list of objects, typically from an MCP tool) is sent
+to the vault as one JSON document instead of string by string, so the vault sees the columns.
+It comes back as the same document: keys, their order, numbers, booleans and `null` are
+untouched, and the plugin checks that before it uses the answer.
+
+Rules, header words, timings and limits: [docs/pii-schutz.md](docs/pii-schutz.md), section 14.
+
+**By origin.** The plugin reads where a result comes from out of the call's arguments (path,
+address, command, query) and shows it in the review ("Werkzeug read · kunden/huber.txt").
+Rules in the option `sources` decide by tool and origin; the first match wins, `*` stands for
+any text, a pattern without `*` matches as a part:
+
+```jsonc
+"sources": [
+  { "tool": "read", "match": "*/node_modules/*", "mode": "vault" },
+  { "match": "*intranet.firma.at*", "mode": "full" },
+  { "tool": "bash", "match": "cat *", "mode": "full" },
+  { "tool": "mcp_mail_*", "mode": "full" }
+]
+```
 
 ## Models with their display names
 
@@ -239,52 +332,6 @@ runs of the chat with status, duration, tokens and list cost per model; failed e
 show their HTTP status. The router keeps only this metadata, never the drafts, in memory
 for one hour.
 
-## PII check of a chat (`/pii-check`)
-
-A command plus a skill that review the current chat critically: what was not covered,
-what was not turned back, whether the model was confused by cover values or went in
-circles, and what that did to the result.
-
-Copy [`commands/pii-check.md`](commands/pii-check.md) into `~/.config/opencode/commands/`
-and the folder [`skills/pii-check`](skills/pii-check) into `~/.config/opencode/skills/`
-(both are in the release zip), then restart opencode. Needs Python 3.10+ and `opencode`
-on the PATH; router address and key come from `opencode.json`.
-
-```
-/pii-check                    # this chat
-/pii-check --session <id>     # another chat (ids: opencode session list)
-```
-
-**How it works.** The reviewing model sees the chat through the same PII filter: a cover
-value that was never turned back and a value that was covered correctly look the same to
-it, and whatever it writes is turned back before you read it. So the skill first runs
-`skills/pii-check/scripts/pii_check.py` on your machine. The script exports the chat,
-reads the session's PII data from the router and checks with the real values:
-
-| Code | Finding |
-|---|---|
-| `KEIN_SCHUTZ`, `KEINE_SITZUNG` | key without PII protection, or no PII record for the chat although a cloud model answered |
-| `ERKANNT_NICHT_GEDECKT` | values the PII service detected but sent on unchanged |
-| `NICHT_ERKANNT` | e-mail addresses, IBANs and phone numbers the PII service has no record of |
-| `DECKWERT_IM_WERKZEUG`, `DECKWERT_IN_ANTWORT`, `DECKWERT_IN_DATEN` | a cover value reached a tool, an answer or a file |
-| `DURCHGERUTSCHT`, `DECKWERT_VERBLIEBEN`, `DIENSTFEHLER`, `PRUEFUNG_OFFEN` | what the PII service itself counted |
-| `SCHLEIFE`, `FEHLERSERIE`, `WERKZEUGFEHLER`, `LANGER_ZUG`, `WIEDERHOLTE_ANTWORT` | the same tool call three times or more, failed calls, turns with many steps |
-| `OHNE_MODELLHINWEIS`, `OHNE_PRUEFDIALOG`, `MODELL_AUSSERHALB` | setup |
-
-The model then takes these findings as facts and adds what only reading can find: names
-and other personal details that are not in the list of cover values, covers that change
-the meaning, signs that the model doubted or "corrected" a cover value, and whether a
-loop has to do with PII. It writes the report into the chat and into a local file.
-
-**The report file** (`~/.opencode4brain/pii-check/pii-check-<session>-<time>.md`, readable
-only by you) is written by the script and holds the real values next to the cover values.
-Do not pass it on.
-
-**Limits.** The script does not see the exact text a provider received, only what the PII
-service recorded and what the chat shows. Names and free text are judged by the model and
-can be missed. Long tool results are shortened in the evidence. The review itself runs on
-the model you are chatting with and costs one more request through the router.
-
 ## Wiki (optional)
 
 [`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: a Markdown
@@ -300,27 +347,51 @@ or from `opencode-wiki-<version>.zip` in the releases. Details: [`wiki/README.md
 
 ## Limits
 
-- **opencode in the browser** (web version via `opencode service`): the plugin's router
-  calls run in the desktop app's main process, and the web version doesn't have one.
-  Automatic review is therefore available only in the terminal UI and the desktop app.
-- opencode 2.4 passes empty `ctx.options` to local terminal plugins. The plugin reads its
-  options from its own entry in `opencode.json`, in this order: `$OPENCODE_CONFIG`,
+- **Only text is protected.** Images, PDFs sent as files and other binary attachments reach
+  the model as they are.
+- **Names depend on NER** when there is no title or pattern to go by; the German model
+  misses some and flags some ordinary words. The review and the remembered decisions are the
+  correction. Tools in `fast` mode find no bare names at all.
+- **What you see is real, what is stored is real.** The chat on your machine and the vault's
+  database hold the clear values. Protected is what goes to the model provider.
+- **A value that was sent before it was known** (found only in a later turn) is masked from
+  then on, also in the earlier messages of the same chat.
+- **Response formats**: chat-completions streams are turned back delta by delta. In other
+  stream formats a placeholder cut apart by the stream stays a placeholder (nothing leaks;
+  it just is not turned back).
+- **Confidentiality is a marking, not a judgement.** Only texts that carry one of the
+  configured markings are stopped; a secret document without a marking is not recognised.
+  A file that merely quotes a marking (this repository's tests, for example) is stopped too.
+- **opencode in the browser** (web version via `opencode service`): masking works, the
+  review dialog does not exist there; values are masked without asking.
+- opencode 2.4 passes empty `ctx.options` to local plugins. The plugin reads its options
+  from its own entry in `opencode.json`, in this order: `$OPENCODE_CONFIG`,
   `~/.config/opencode`, `%APPDATA%\opencode`.
-- Local models are not checked by the router, so nothing is held for them.
 - **Windows, project on a mapped or network drive** (e.g. `X:\`): opencode 2.4.2 may fail
-  to load the configuration there (`opencode debug config` → 500), and model prices and
-  other settings are missing. Use a local project folder.
-- **Skills**: opencode also loads Claude Code skills (`~/.claude/skills/`). A machine
-  with Claude Code therefore has more skills than one without.
+  to load the configuration there (`opencode debug config` → 500). Use a local project folder.
+
+## Planned
+
+Not started yet, each described as a plan for its own session:
+[docs/plan-last.md](docs/plan-last.md) (the service does not yet hold 70 concurrent users) and
+[docs/plan-nutzer.md](docs/plan-nutzer.md) (users, teams, decisions per user).
 
 ## Development
 
 ```sh
 npm run bundle         # dist/ from src/ (core is inlined, no bundler)
-npm run check          # node --test (core) and Python tests (pii_check.py)
-PLAYWRIGHT=…/node_modules/playwright npm run check-gui   # desktop dialog with 250 findings in Chromium
+npm run check          # node --test: core, the built server half, the built desktop half
+npm run check-service  # pytest for the vault (needs pii-vault/.venv, see pii-vault/README.md)
+npm run check-e2e      # real vault + opencode + a scripted model, in a temporary folder
 npm run pack-release   # release/opencode4brain-<version>.zip and release/opencode-wiki-<version>.zip
 ```
+
+| Path | |
+|---|---|
+| `src/core.js` | shared: what is collected from a request, turning streams back, vault client, review helpers |
+| `src/server.js` | hooks at the model boundary (`context`, `title`, `compaction`, `generate`, `http.response`, `tool execute.before`) and the review event |
+| `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa` |
+| `pii-vault/` | the service: `normalize.py` (spellings), `vault.py` (placeholders), `detect.py` (Presidio), `structured.py` (tables and column types), `engine.py` (decisions, reviews, diary), `app.py` (HTTP), `gui.py` and `web/` (web GUI), `tools/bench.py` (load test) |
 
 `dist/` is committed so that `opencode plugin add` can install straight from Git.
 There is deliberately no `build` script: opencode cannot run the Git preparation it

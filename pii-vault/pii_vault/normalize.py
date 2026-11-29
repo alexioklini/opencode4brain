@@ -1,0 +1,381 @@
+"""Normalisation helpers: everything that decides whether two spellings are the same value.
+
+No Presidio or spaCy in here, so the vault logic can be tested without the models.
+"""
+from __future__ import annotations
+
+import html
+import re
+
+import cologne_phonetics
+import jellyfish
+import phonenumbers
+
+TOKEN_RE = re.compile(r"\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]")
+
+# Types whose values are codes: spaces, dashes, slashes and dots do not matter.
+CODE_TYPES = frozenset({
+    "IBAN_CODE", "AT_SVNR", "AT_DE_UID", "AT_DE_COMPANY_REG", "AT_DE_TAX_ID",
+    "CREDIT_CARD", "BIC_CODE", "PASSPORT_ID",
+})
+
+NAME_PARTICLES = frozenset({"von", "van", "de", "der", "den", "zu", "zum", "zur", "vom", "di", "del", "la", "le"})
+
+# Never an alias on their own, and never a finding on their own.
+STOP_WORDS = frozenset({
+    "der", "die", "das", "und", "für", "fuer", "mit", "von", "zu", "im", "am", "an", "auf", "bei", "aus",
+    "the", "and", "for", "with", "from", "max", "mark", "may", "will", "jan", "march", "april", "august",
+    "herr", "herrn", "frau", "firma", "kunde", "kundin", "rechnung", "vertrag", "team", "support",
+    "sehr", "geehrte", "geehrter", "liebe", "lieber", "dear", "hallo", "danke", "bitte",
+    "iban", "bic", "uid", "svnr", "key", "log", "api", "url", "pdf", "json", "xml", "sql", "http", "https", "todo",
+})
+
+TAX_POSTING_CODE_RE = re.compile(r"^(?:kz|kennzahl|steuercode|ust|mwst)\.?\s*\d{1,3}\s*%?$", re.IGNORECASE)
+
+_DEGREE = (
+    r"(?:ba|ma|bsc|msc|mba|llm|ll\.m\.|phd|ph\.d\.|md|m\.d\.|b\.a\.|m\.a\.|b\.sc\.|m\.sc\.|"
+    r"bakk\.?(?:\s*techn\.?)?|mmag\.?|ddr\.?)"
+)
+_TITLE = (
+    r"(?:"
+    r"(?:sehr\s+geehrte(?:r|s)?|liebe(?:r|s)?|dear|hallo|to)|"
+    r"(?:herrn?|frau|fr\.|hr\.|mr\.?|mrs\.?|ms\.?|miss|mx\.?|sir|madam)|"
+    r"(?:(?:univ\.?\s*-?\s*)?(?:ao\.?\s*)?(?:prof\.?|professor(?:in)?))|"
+    r"(?:priv\.?\s*-?\s*doz\.?|pd|doz\.?)|"
+    r"(?:(?:d{1,3}r\.?|doktor|doctor)(?:\s+(?:med\.?|iur\.?|phil\.?|techn\.?|rer\.?\s*(?:nat|pol|soc|oec)\.?(?:\s*oec\.?)?|"
+    r"mont\.?|vet\.?|dent\.?|univ\.?|h\.?\s*c\.?))*)|"
+    r"(?:(?:mag\.?|magister|magistra)(?:\s*\(fh\))?(?:\s+(?:iur\.?|phil\.?|pharm\.?|arch\.?|rer\.?\s*(?:nat|soc)\.?(?:\s*oec\.?)?))*)|"
+    r"(?:(?:dipl\.?\s*-?\s*(?:ing\.?|kfm\.?|kffr\.?|bw\.?|vw\.?|psych\.?|p[äa]d\.?|inf\.?)|di)(?:\s*\(fh\))?)|"
+    r"(?:ing\.?|hofrat|kommerzialrat|komm\.?\s*-?\s*r\.?|okr|or)|"
+    + _DEGREE +
+    r")"
+)
+LEADING_TITLES_RE = re.compile(r"^(?:" + _TITLE + r"[\s,]+)+", re.IGNORECASE)
+TRAILING_TITLES_RE = re.compile(r"(?:,?\s+(?:" + _DEGREE + r"|esq\.?|jr\.?|sr\.?))+\s*$", re.IGNORECASE)
+
+ORG_LEGAL_SUFFIX_RE = re.compile(
+    r"(?:,?\s+(?:"
+    r"ges\.?\s*m\.?\s*b\.?\s*h\.?(?:\s*(?:&|und)\s*co\.?\s*k\.?g\.?)?|"
+    r"gesellschaft\s+m\.?\s*b\.?\s*h\.?|"
+    r"gmbh(?:\s*(?:&|und)\s*co\.?\s*(?:kg|ohg|kgaa))?|"
+    r"ag|kg|og|ohg|kgaa|se|e\.?\s*u\.?|e\.?\s*v\.?|gbr|ug(?:\s*\(haftungsbeschr[äa]nkt\))?|"
+    r"ltd\.?|limited|inc\.?|corp\.?|llc|plc|s\.?\s*a\.?|b\.?\s*v\.?|s\.?\s*r\.?\s*l\.?"
+    r"))\s*$",
+    re.IGNORECASE,
+)
+
+
+def fold_german(text: str) -> str:
+    """Lower case, umlauts spelled out: Müller and Mueller compare equal."""
+    return (text.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss"))
+
+
+def collapse_space(text: str) -> str:
+    return re.sub(r"[\s\u00ad]+", " ", text).strip()
+
+
+def strip_titles(raw: str) -> str:
+    """'Sehr geehrter Herr Univ.-Prof. Dr. med. Anna Berger, MSc' -> 'Anna Berger'."""
+    text = collapse_space(raw)
+    text = LEADING_TITLES_RE.sub("", text).strip(" ,.-")
+    text = TRAILING_TITLES_RE.sub("", text).strip(" ,.-")
+    return text
+
+
+def name_parts(raw: str) -> tuple[str, str, str]:
+    """(first initial, first name, last name), folded, titles removed."""
+    parts = [fold_german(p.strip(".,")) for p in strip_titles(raw).split() if p.strip(".,")]
+    if not parts:
+        return ("", "", "")
+    if len(parts) == 1:
+        return ("", "", parts[0])
+    if len(parts) >= 3 and parts[-2] in NAME_PARTICLES:
+        return (parts[0][0], parts[0], f"{parts[-2]} {parts[-1]}")
+    return (parts[0][0], parts[0], parts[-1])
+
+
+def phonetic_code(word: str) -> str:
+    """Kölner Phonetik plus Metaphone, so German and English spellings both match."""
+    folded = fold_german(word)
+    german = "".join(code for _, code in cologne_phonetics.encode(folded) if code)
+    return f"{german}:{jellyfish.metaphone(folded)}"
+
+
+def sound_spelling(word: str) -> str:
+    """Spelling habits levelled out: Maier/Mayer/Meyer, Schmidt/Schmitt, Philipp/Filip."""
+    text = fold_german(word)
+    for old, new in (("ey", "ai"), ("ay", "ai"), ("ei", "ai"), ("y", "i"), ("ph", "f"), ("th", "t"), ("dt", "t"),
+                     ("ck", "k"), ("tz", "z"), ("ie", "i")):
+        text = text.replace(old, new)
+    return re.sub(r"(.)\1+", r"\1", text)
+
+
+def org_core(raw: str) -> str:
+    """'ACME Ges.m.b.H. & Co KG' -> 'acme'."""
+    core = collapse_space(raw)
+    while True:
+        stripped = ORG_LEGAL_SUFFIX_RE.sub("", core).strip(" ,.-")
+        if stripped == core or not stripped:
+            break
+        core = stripped
+    return fold_german(core)
+
+
+# What may follow a house number and still belongs to it: door, stair, floor ("42/3", "42/3-5",
+# "42, Stg. 2, Top 3", "42 Tür 7").
+_HOUSE_EXTRA = r"(?:[\s,]*(?:[/\-]\s*\d+[a-z]?|/?\s*(?:stg|stiege|top|tuer|tür|stock|og)\.?\s*\d+[a-z]?))*"
+_STREET_TYPES = ("strasse", "gasse", "platz")
+
+
+def street_key(raw: str) -> str:
+    """One key for every spelling of an address, down to the building.
+
+    'Mariahilfer Str. 42 / 3', 'Mariahilfer-Straße 42, Stg. 2, Top 3' and 'Mariahilferstrasse 42'
+    are the same address; door, stair and floor are spellings of it, another house number is
+    another address. 'A-1070 Wien' and '1070 Wien' are the same too."""
+    s = fold_german(collapse_space(raw))
+    s = re.sub(r"str\.?(?=\s*\d|\s*$)", "strasse", s)
+    s = re.sub(r"(?<=[a-z])str\b", "strasse", s)
+    s = re.sub(r"[\s\-]+strasse", "strasse", s)
+    # Postal code with or without the country in front.
+    s = re.sub(r"^(?:a|d|ch)\s*-?\s*(?=\d{4,5}\b)", "", s)
+    if not re.match(r"\d{4,5}\b", s):
+        s = re.sub(r"(?<=[a-z.])\s*(\d+[a-z]?)" + _HOUSE_EXTRA + r"$", r" \1", s)
+    s = re.sub(r"(?<=[a-z]{3})g\.(?=\s*\d)", "gasse", s)
+    s = re.sub(r"(?<=[a-z]{3})pl\.(?=\s*\d)", "platz", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _prefixes(word: str) -> str:
+    """Regex for `word` written out."""
+    out = re.escape(word)
+    for folded, umlaut in (("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß")):
+        out = out.replace(folded, f"(?:{folded}|{umlaut})")
+    return out
+
+
+def street_regex(key: str) -> str:
+    """Matches every spelling street_key() maps to `key`, in any case, across line breaks.
+    A word of the street name may be abbreviated with a full stop ("Mhf. Str. 42"); whether
+    the abbreviation fits the word is checked afterwards (street_abbreviations_fit)."""
+    parts = []
+    for token in re.split(r"(strasse|gasse|platz|\s+|[/\-])", key):
+        if not token:
+            continue
+        if token == "strasse":
+            parts.append(r"[\s\-]*(?:stra(?:ß|ss)e|str\.?)")
+        elif token == "gasse":
+            parts.append(r"[\s\-]*(?:gasse|g\.)")
+        elif token == "platz":
+            parts.append(r"[\s\-]*(?:platz|pl\.)")
+        elif token.isspace():
+            parts.append(r"[\s\-]+")
+        elif token in "/-":
+            parts.append(r"\s*" + re.escape(token) + r"\s*")
+        elif token.isalpha() and len(token) >= 5:
+            parts.append("(?:" + _prefixes(token) + "|" + re.escape(token[0]) + r"[a-zäöüß]{1,9}\.)")
+        else:
+            parts.append(_prefixes(token))
+    if re.match(r"\d{4,5} ", key):
+        return r"(?i:(?<![\w/\-])(?:(?:a|d|ch)\s*-?\s*)?" + "".join(parts) + r"(?!\w))"
+    return r"(?i:(?<![\w/\-])" + "".join(parts) + _HOUSE_EXTRA + r"(?!\w))"
+
+
+def street_abbreviations_fit(matched: str, key: str) -> bool:
+    """True when every abbreviated word in `matched` can stand for the word of the address:
+    same first letter, its letters in the same order ("Mhf." for "Mariahilfer")."""
+    words = [t for t in re.split(r"(?:strasse|gasse|platz|\s+|[/\-]|\d+[a-z]?)", key) if t.isalpha()]
+    name = fold_german(matched).split(next(iter(re.findall(r"\d", matched)), "\0"))[0]
+    tokens = re.findall(r"[a-z]+\.?", name)
+    for word, token in zip(words, tokens):
+        if not token.endswith(".") or token.rstrip(".").startswith(word):
+            continue
+        short = token.rstrip(".")
+        letters = iter(word)
+        if len(short) < 2 or short[0] != word[0] or not all(letter in letters for letter in short):
+            return False
+    return True
+
+
+def canonical_phone(raw: str, default_region: str = "AT") -> tuple[str, str]:
+    """Any spelling -> (E.164, national significant digits)."""
+    text = collapse_space(raw)
+    # "+43 (0) 664", "+43 -0664", "0043/0664": the trunk zero after a country code is noise.
+    cleaned = re.sub(r"^((?:\+|00)\d{1,3})[\s\-/.]*\(?\s*0\s*\)?[\s\-/.]*", r"\1 ", text)
+    if cleaned.startswith("00"):
+        cleaned = "+" + cleaned[2:]
+    try:
+        parsed = phonenumbers.parse(cleaned, default_region)
+        if phonenumbers.is_possible_number(parsed):
+            return (phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164),
+                    str(parsed.national_number))
+    except phonenumbers.NumberParseException:
+        pass
+    digits = re.sub(r"\D", "", text)
+    if digits.startswith("00"):
+        digits = digits[2:]
+    elif digits.startswith("0"):
+        digits = ("43" if default_region == "AT" else "49") + digits[1:]
+    return (f"+{digits}", re.sub(r"^(?:43|49|41)", "", digits))
+
+
+def phone_regex(national_digits: str) -> str:
+    """Matches the number behind any country or trunk prefix and with any separators."""
+    prefix = r"(?:(?:\+|00)\d{1,3}[\s\-/.]*(?:\(\s*0\s*\)|0)?[\s\-/.]*|\(?0\)?[\s\-/.]*)?"
+    body = r"[\s\-/.]*".join(re.escape(d) for d in national_digits)
+    return rf"(?<![\w+]){prefix}{body}(?!\d)"
+
+
+def code_regex(compact: str) -> str:
+    """A code with optional separators between its characters."""
+    return r"(?<!\w)" + r"[\s\-/.]?".join(re.escape(c) for c in compact) + r"(?!\w)"
+
+
+def compact_code(raw: str) -> str:
+    return re.sub(r"[\s\-/().]", "", raw)
+
+
+def decision_key(raw: str, entity_type: str) -> str:
+    """The key a decision is stored under: one decision covers every spelling of a value."""
+    clean = collapse_space(raw)
+    if entity_type == "PHONE_NUMBER":
+        return canonical_phone(clean)[0]
+    if entity_type == "PERSON":
+        return fold_german(strip_titles(clean)) or fold_german(clean)
+    if entity_type == "ORGANIZATION":
+        return org_core(clean) or fold_german(clean)
+    if entity_type == "STREET_ADDRESS":
+        return street_key(clean)
+    if entity_type in CODE_TYPES:
+        return compact_code(clean).lower()
+    return fold_german(clean)
+
+
+def is_noise(raw: str, entity_type: str) -> bool:
+    """Findings that are never worth a question: stop words, posting codes, fragments."""
+    clean = collapse_space(raw)
+    if len(clean) < 2 or TOKEN_RE.search(clean) or "[[" in clean or "]]" in clean:
+        return True
+    if TAX_POSTING_CODE_RE.match(clean):
+        return True
+    if entity_type in ("PERSON", "ORGANIZATION", "LOCATION"):
+        core = strip_titles(clean) if entity_type == "PERSON" else clean
+        if len(core) < 3 or fold_german(core) in STOP_WORDS or core.lower() in STOP_WORDS:
+            return True
+        if not re.search(r"[A-Za-zÄÖÜäöüß]", core):
+            return True
+    return False
+
+
+def aliases(surface: str, entity_type: str) -> list[tuple[str, bool]]:
+    """Other spellings that mean the same value, as (text, ignore_case).
+
+    The detected text itself is not in this list. Parts of a name match only as written
+    (Maier, MAIER): the lower-case word could be an ordinary one.
+    """
+    clean = collapse_space(surface)
+    out: dict[str, bool] = {}
+
+    def add(text: str, ignore_case: bool) -> None:
+        text = collapse_space(text)
+        if len(text) < 3 or text.lower() in STOP_WORDS or fold_german(text) in STOP_WORDS:
+            return
+        if TAX_POSTING_CODE_RE.match(text):
+            return
+        out[text] = out.get(text, False) or ignore_case
+
+    folded_variants = lambda text: {text, text.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+                                    .replace("Ä", "Ae").replace("Ö", "Oe").replace("Ü", "Ue").replace("ß", "ss")}
+
+    if entity_type == "PERSON":
+        core = strip_titles(clean)
+        for full in folded_variants(core):
+            add(full, True)
+        parts = [p.strip(".,") for p in core.split() if p.strip(".,")]
+        if len(parts) >= 2:
+            first = parts[0]
+            last = f"{parts[-2]} {parts[-1]}" if len(parts) >= 3 and parts[-2].lower() in NAME_PARTICLES else parts[-1]
+            for name in (last, first if len(first) >= 4 else ""):
+                if len(name) >= 3:
+                    for variant in folded_variants(name):
+                        add(variant, False)
+                        add(variant.upper(), False)
+            # Maier, Mayer, Meier, Meyer: known as one name even where nothing is detected anew.
+            sounds = {re.sub(r"(?i)(?<=[a-zäöü])(?:ai|ay|ei|ey)", swap, last) for swap in ("ai", "ay", "ei", "ey")}
+            sounds |= {re.sub(r"(?i)^(?:ai|ay|ei|ey)", lambda m: swap.capitalize(), last) for swap in ("ai", "ay", "ei", "ey")}
+            for variant in sorted(sounds - {last}):
+                add(variant, False)
+                add(f"{first[0]}. {variant}", False)
+            for variant in folded_variants(last):
+                add(f"{first[0]}. {variant}", False)
+                add(f"{first[0]}.{variant}", False)
+                add(f"{variant}, {first}", True)
+                add(f"{variant} {first}", True)
+    elif entity_type == "ORGANIZATION":
+        core = org_core(clean)
+        if len(core) >= 4:
+            # The brand without its legal form, as written and in the usual casings.
+            written = collapse_space(clean)
+            while True:
+                stripped = ORG_LEGAL_SUFFIX_RE.sub("", written).strip(" ,.-")
+                if stripped == written or not stripped:
+                    break
+                written = stripped
+            for variant in folded_variants(written):
+                add(variant, True)
+    elif entity_type == "STREET_ADDRESS":
+        key = street_key(clean)
+        add(key, True)
+        if "strasse" in key:
+            add(key.replace("strasse", "straße"), True)
+            add(re.sub(r"strasse", " str.", key), True)
+            add(re.sub(r"strasse", "str.", key), True)
+            add(re.sub(r"strasse", " straße", key), True)
+            add(re.sub(r"strasse", " strasse", key), True)
+    elif entity_type in ("EMAIL_ADDRESS", "URL", "LOCATION"):
+        for variant in folded_variants(clean):
+            add(variant, True)
+    out.pop(clean, None)
+    return sorted(out.items())
+
+
+def detection_view(raw: str) -> str:
+    """A cleaned copy for the detectors: entities decoded, tags and escapes turned into breaks.
+
+    The original text is never changed by this; values found here are masked in the
+    original by a pattern that tolerates the differences.
+    """
+    text = html.unescape(raw)
+    text = text.replace('\\"', '"').replace("\\n", "\n").replace("\\r", "\n").replace("\\t", " ")
+    text = re.sub(r"</?[A-Za-z][^<>\n]{0,200}>", "\n", text)
+    text = re.sub(r"([A-Za-zÄÖÜäöüß])-[ \t]*\n[ \t]*([a-zäöüß])", r"\1\2", text)
+    text = re.sub(r"[ \t\r\f\v\u00ad]+", " ", text)
+    lines = [line.strip() for line in text.split("\n")]
+    out: list[str] = []
+    for line in lines:
+        # A break after a long line of running text is a wrap, not a boundary.
+        if (out and line and len(out[-1]) >= 60 and re.search(r"[A-Za-zÄÖÜäöüß0-9,]$", out[-1])
+                and re.match(r"[A-Za-zÄÖÜäöüß0-9]", line)):
+            out[-1] += " " + line
+        elif line:
+            out.append(line)
+    return "\n".join(out)
+
+
+# Markings that say a text must not leave the house. Matched as whole words, in any case,
+# with a space, hyphen or line break between the words ("STRENG\nVERTRAULICH", "streng-vertraulich").
+CONFIDENTIAL_MARKERS = ("streng vertraulich", "streng geheim", "strictly confidential", "top secret")
+
+
+def confidential_pattern(markers) -> re.Pattern | None:
+    parts = [r"[\s\-_]+".join(re.escape(word) for word in marker.split()) for marker in markers if marker.strip()]
+    return re.compile(r"(?<![\w\-])(?:" + "|".join(parts) + r")(?![\w\-])", re.IGNORECASE) if parts else None
+
+
+def confidential_hit(text: str, pattern: re.Pattern | None) -> dict | None:
+    """The first marking in `text` with a little context, or None."""
+    match = pattern.search(text) if pattern and text else None
+    if not match:
+        return None
+    context = collapse_space(text[max(0, match.start() - 40):match.end() + 40])
+    return {"marker": collapse_space(match.group(0)), "context": context}

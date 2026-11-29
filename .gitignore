@@ -4,3 +4,6 @@ node_modules/
 wiki/dist/
 __pycache__/
 wiki/package-lock.json
+
+pii-vault/.venv/
+.pytest_cache/

@@ -5,335 +5,478 @@ import vm from "node:vm"
 
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
-const core = vm.runInNewContext(source + "\n({ createPiiClient, piiParts, piiContext, piiOpenFindings, piiResolveOptions, moaModelNames, moaSummary, moaDetails, createMoaWatcher, createPollPacer, piiSessionRunning, createPollStats, piiStatusReport })", {})
+const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
+  piiToolOrigin, piiGlob, piiSourceMode, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
+  piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
+  piiFindingFooter, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
+  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT })`, {})
 
-function fakeRouter(routes) {
+const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
+
+// ---- what goes to the model -------------------------------------------------------
+
+test("tool results are searched by tool: full, fast or known values only", () => {
+  assert.equal(core.piiToolMode("read"), "full")
+  assert.equal(core.piiToolMode("WebFetch"), "vault", "public sources: known values only")
+  assert.equal(core.piiToolMode("websearch"), "vault")
+  assert.equal(core.piiToolMode("bash"), "fast")
+  assert.equal(core.piiToolMode("mcp_sql_query"), "fast")
+  assert.equal(core.piiToolMode("edit"), "vault")
+  assert.equal(core.piiToolMode("bash", { fullTools: "bash, grep" }), "full")
+  assert.equal(core.piiToolMode("read", { vaultTools: ["read"] }), "vault")
+  assert.equal(core.piiToolMode("unknown", { defaultMode: "vault" }), "vault")
+})
+
+test("where a result comes from is read from the call and can decide how it is searched", () => {
+  assert.equal(core.piiToolOrigin("read", { path: "/Users/a/kunden/huber.txt", limit: 5 }), "/Users/a/kunden/huber.txt")
+  assert.equal(core.piiToolOrigin("webfetch", { url: "https://example.org/team?x=1" }), "https://example.org/team?x=1")
+  assert.equal(core.piiToolOrigin("bash", { command: "cat kunden.csv", description: "x" }), "cat kunden.csv")
+  assert.equal(core.piiToolOrigin("todo", { items: [] }), "")
+  assert.equal(core.piiOriginLabel("/Users/a/projekt/kunden/huber.txt"), "kunden/huber.txt")
+  assert.equal(core.piiOriginLabel("https://example.org/team/liste?x=1"), "example.org/team/liste")
+  assert.equal(core.piiOriginLabel("cat kunden.csv"), "cat kunden.csv")
+  assert.ok(core.piiGlob("kunden", "/A/Kunden/x.txt") && core.piiGlob("*.csv", "a/b.CSV") && core.piiGlob("cat *", "cat x") && !core.piiGlob("*.csv", "a.csv.bak"))
+  const options = { sources: [
+    { tool: "read", match: "*/node_modules/*", mode: "vault" },
+    { match: "*intranet.firma.at*", mode: "full" },
+    { tool: "bash", match: "cat *", mode: "full" },
+    { tool: "mcp_mail_*", mode: "full" },
+    { mode: "full" },                         // a rule without a condition is ignored
+    { tool: "grep", mode: "alles" },          // and so is an unknown mode
+  ] }
+  assert.equal(core.piiSourceMode("read", "/p/node_modules/x/README.md", options), "vault")
+  assert.equal(core.piiSourceMode("read", "/p/kunden/huber.txt", options), "full")
+  assert.equal(core.piiSourceMode("webfetch", "https://intranet.firma.at/personal", options), "full")
+  assert.equal(core.piiSourceMode("webfetch", "https://example.org/", options), "vault")
+  assert.equal(core.piiSourceMode("bash", "cat kunden.csv", options), "full")
+  assert.equal(core.piiSourceMode("bash", "ls -la", options), "fast")
+  assert.equal(core.piiSourceMode("mcp_mail_read", "", options), "full")
+  assert.equal(core.piiSourceMode("grep", "x", options), "fast")
+})
+
+function request() {
+  return {
+    system: [{ type: "text", text: "Du bist ein Agent." }],
+    messages: [
+      { id: "m1", role: "user", content: [{ type: "text", text: "Brief an Lukas Maier" }, { type: "media", media: { data: "…" } }] },
+      { id: "m2", role: "assistant", content: [
+        { type: "reasoning", text: "Maier ist der Kunde" },
+        { type: "text", text: "Ich lese." },
+        { type: "tool-call", id: "c1", name: "read", input: { path: "/tmp/Maier.txt", limit: 5 } },
+        { type: "tool-call", id: "c2", name: "bash", input: { command: "ls", args: ["Maier"] } }] },
+      { role: "tool", content: [
+        { type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "Inhalt Maier" } },
+        { type: "tool-result", id: "c2", name: "bash", result: { type: "json", value: { output: "x Maier", exitCode: 0 } } },
+        { type: "tool-result", id: "c3", name: "edit", result: { type: "content", value: [{ type: "text", text: "ok Maier" }] } },
+        { type: "tool-result", id: "c4", name: "read", result: { type: "error", value: "Maier fehlt" } }] },
+    ],
+  }
+}
+
+test("every text of a request is collected with its mode and source", () => {
+  const batch = core.piiCollect(request(), {})
+  assert.deepEqual(plain(batch.items.map((item) => [item.mode, item.source, item.text])), [
+    ["vault", "", "Du bist ein Agent."],
+    ["full", "Eingabe", "Brief an Lukas Maier"],
+    ["vault", "", "Maier ist der Kunde"],
+    ["vault", "", "Ich lese."],
+    ["vault", "", "/tmp/Maier.txt"],
+    ["vault", "", "ls"],
+    ["vault", "", "Maier"],
+    ["full", "Werkzeug read · tmp/Maier.txt", "Inhalt Maier"],
+    ["fast", "Werkzeug bash · ls", "x Maier"],
+    ["vault", "Werkzeug edit", "ok Maier"],
+    ["fast", "Werkzeug read", "Maier fehlt"],
+  ])
+  assert.equal(core.piiCollect(request(), { system: false }).items.length, 10)
+})
+
+test("masked texts are written into a copy: the stored messages stay as they are", () => {
+  const input = request()
+  const stored = input.messages.slice()
+  const before = JSON.stringify(stored)
+  const batch = core.piiCollect(input, {})
+  const masked = batch.apply(batch.items.map((item) => item.text.replace(/(Lukas )?Maier/g, "[[PERSON_1]]")))
+  assert.equal(masked, true)
+  assert.equal(JSON.stringify(stored), before, "the chat's own message objects were changed")
+  const sent = JSON.stringify(input.messages) + JSON.stringify(input.system)
+  assert.ok(!sent.includes("Maier"))
+  assert.equal(input.messages[1].content[2].input.path, "/tmp/[[PERSON_1]].txt")
+  assert.equal(input.messages[1].content[2].input.limit, 5)
+  assert.deepEqual(plain(input.messages[1].content[3].input.args), ["[[PERSON_1]]"])
+  assert.equal(input.messages[2].content[1].result.value.output, "x [[PERSON_1]]")
+  assert.equal(input.messages[2].content[1].result.value.exitCode, 0)
+  assert.equal(input.messages[2].content[2].result.value[0].text, "ok [[PERSON_1]]")
+  assert.equal(input.messages[0].content[1].type, "media")
+  const untouched = core.piiCollect(request(), {})
+  assert.equal(untouched.apply(untouched.items.map((item) => item.text)), false)
+})
+
+// A tool result that is data: a list of customers inside an object, with everything JSON can hold.
+const ROWS = { total: 2, next: null, rows: [
+  { id: 1, Nachname: "Huber", "E-Mail": "a@b.at", aktiv: true, saldo: -12.5, tags: ["neu"], adresse: { ort: "Graz" } },
+  { id: 2, Nachname: "Maier", "E-Mail": "p@b.at", aktiv: false, saldo: 0, tags: [], adresse: { ort: "Wien" } }] }
+
+function dataRequest(value, name = "mcp_crm_list") {
+  return { messages: [
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name, input: { query: "alle Kunden" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1", name, result: { type: "json", value } }] }] }
+}
+
+test("a tool result with a list of objects goes to the service as one JSON document", () => {
+  const input = dataRequest(ROWS)
+  const stored = JSON.stringify(input.messages)
+  const batch = core.piiCollect(input, {})
+  const item = batch.items.at(-1)
+  assert.deepEqual(plain(item), { text: JSON.stringify(ROWS), mode: "fast", source: "Werkzeug mcp_crm_list · alle Kunden", format: "json" })
+  assert.equal(batch.items.length, 2, "one item for the whole result, not one per string")
+  // The service changes string values only.
+  const masked = JSON.parse(item.text)
+  masked.rows.forEach((row, index) => { row.Nachname = `[[PERSON_${index + 1}]]`; row["E-Mail"] = `[[EMAIL_ADDRESS_${index + 1}]]` })
+  assert.equal(batch.apply([batch.items[0].text, JSON.stringify(masked, null, 1)]), true)
+  const value = input.messages[1].content[0].result.value
+  assert.deepEqual(plain(value), { total: 2, next: null, rows: [
+    { id: 1, Nachname: "[[PERSON_1]]", "E-Mail": "[[EMAIL_ADDRESS_1]]", aktiv: true, saldo: -12.5, tags: ["neu"], adresse: { ort: "Graz" } },
+    { id: 2, Nachname: "[[PERSON_2]]", "E-Mail": "[[EMAIL_ADDRESS_2]]", aktiv: false, saldo: 0, tags: [], adresse: { ort: "Wien" } }] })
+  assert.deepEqual(Object.keys(value.rows[0]), Object.keys(ROWS.rows[0]), "keys and their order are untouched")
+  assert.equal(stored.includes("Huber"), true)
+  assert.ok(JSON.stringify(input.messages).includes("[[PERSON_1]]") && !JSON.stringify(input.messages).includes("Huber"))
+  // The mode follows the tool and its source, as for any result.
+  assert.equal(core.piiCollect(dataRequest(ROWS, "read"), {}).items.at(-1).mode, "full")
+  assert.equal(core.piiCollect(dataRequest(ROWS, "webfetch"), {}).items.at(-1).mode, "vault")
+})
+
+test("only lists of objects travel whole; other results are walked string by string as before", () => {
+  assert.equal(core.piiHasRows(ROWS), true)
+  assert.equal(core.piiHasRows([{ a: "x" }, { a: "y" }]), true)
+  assert.equal(core.piiHasRows({ a: { b: [[{ n: 1 }, { n: 2 }]] } }), true)
+  for (const value of [{ output: "x Maier", exitCode: 0 }, ["Huber", "Maier"], [{ name: "Huber" }], [{ a: 1 }, "x"], [], null, "text", 7]) {
+    assert.equal(core.piiHasRows(value), false, JSON.stringify(value))
+  }
+  const batch = core.piiCollect(dataRequest({ output: "x Maier", files: ["Maier.txt", "b.txt"], exitCode: 0 }), {})
+  assert.deepEqual(plain(batch.items.slice(1)), [
+    { text: "x Maier", mode: "fast", source: "Werkzeug mcp_crm_list · alle Kunden" },
+    { text: "Maier.txt", mode: "fast", source: "Werkzeug mcp_crm_list · alle Kunden" },
+    { text: "b.txt", mode: "fast", source: "Werkzeug mcp_crm_list · alle Kunden" }])
+})
+
+test("a JSON result is only put back when it is the same document with other strings", () => {
+  const same = (change) => { const copy = plain(ROWS); change(copy); return core.piiSameShape(ROWS, copy) }
+  assert.equal(same(() => {}), true)
+  assert.equal(same((copy) => { copy.rows[0].Nachname = "[[PERSON_1]]"; copy.rows[1].tags = [] }), true)
+  assert.equal(same((copy) => { copy.rows[0].id = "1" }), false, "a number became a string")
+  assert.equal(same((copy) => { copy.rows[0].saldo = 12.5 }), false, "a number changed")
+  assert.equal(same((copy) => { copy.rows[0].aktiv = false }), false, "a boolean changed")
+  assert.equal(same((copy) => { copy.next = "" }), false, "null became a string")
+  assert.equal(same((copy) => { copy.rows.pop() }), false, "a row is missing")
+  assert.equal(same((copy) => { copy.rows[0].tags.push("x") }), false, "a list grew")
+  assert.equal(same((copy) => { delete copy.rows[0].Nachname; copy.rows[0]["[[PERSON_1]]"] = "Huber" }), false, "a key was masked")
+  assert.equal(same((copy) => { const { id, ...rest } = copy.rows[0]; copy.rows[0] = { ...rest, id } }), false, "keys changed their order")
+  assert.equal(same((copy) => { copy.rows[0].adresse = "Graz" }), false, "an object became a string")
+  assert.equal(same((copy) => { copy.rows[0].Nachname = null }), false, "a string became null")
+  // The request is not sent with a result the service garbled: applying it throws.
+  for (const answer of ['{"total": 2', "kein JSON", JSON.stringify({ ...ROWS, total: 3 }), JSON.stringify(ROWS.rows), ""]) {
+    const batch = core.piiCollect(dataRequest(ROWS), {})
+    assert.throws(() => batch.apply([batch.items[0].text, answer]), /nicht als dasselbe JSON zurückgegeben/, answer)
+  }
+  assert.deepEqual(plain(core.piiMaskedJson(JSON.stringify(ROWS), ROWS)), ROWS)
+})
+
+// ---- what comes back ----------------------------------------------------------------
+
+test("placeholders turn back, unknown ones stay, JSON text is escaped", () => {
+  assert.equal(core.piiRestoreText("An [[PERSON_1]] und [[PERSON_1v2]], nicht [[PERSON_9]]", MAP), "An Lukas Maier und L. Maier, nicht [[PERSON_9]]")
+  assert.equal(core.piiRestoreText('{"a":"[[ORGANIZATION_1]]"}', MAP, true), '{"a":"Firma \\"Muster\\" GmbH"}')
+  assert.equal(core.piiRestoreText("[[toString]] [[__proto___1]]", MAP), "[[toString]] [[__proto___1]]")
+})
+
+test("a placeholder cut apart by the stream is put together before it is turned back", () => {
+  for (const size of [1, 2, 3, 5, 7, 50]) {
+    const restorer = core.createPiiRestorer(MAP, false)
+    const text = "Hallo [[PERSON_1]], Liste [[1,2]] und [x] an [[EMAIL_ADDRESS_1]]"
+    let out = ""
+    for (let at = 0; at < text.length; at += size) out += restorer.push(text.slice(at, at + size))
+    out += restorer.flush()
+    assert.equal(out, "Hallo Lukas Maier, Liste [[1,2]] und [x] an a@b.at", "piece size " + size)
+  }
+  const restorer = core.createPiiRestorer(MAP, false)
+  assert.equal(restorer.push("Text ohne Klammer"), "Text ohne Klammer", "ordinary text is not held back")
+})
+
+function sse(events) {
+  return events.map((event) => "data: " + (typeof event === "string" ? event : JSON.stringify(event)) + "\n\n").join("")
+}
+const chunk = (delta, finish) => ({ id: "c1", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason: finish || null }] })
+
+function rewrite(text, size) {
+  const rewriter = core.createPiiSseRewriter(MAP)
+  let out = ""
+  for (let at = 0; at < text.length; at += size) out += rewriter.push(text.slice(at, at + size))
+  out += rewriter.flush()
+  const events = out.split("\n").filter((line) => line.startsWith("data: ") && line !== "data: [DONE]").flatMap((line) => { try { return [JSON.parse(line.slice(6))] } catch { return [] } })
+  const join = (pick) => events.map((event) => (event.choices || []).map(pick).join("")).join("")
+  return {
+    out,
+    content: join((choice) => (choice.delta && choice.delta.content) || ""),
+    reasoning: join((choice) => (choice.delta && choice.delta.reasoning_content) || ""),
+    args: join((choice) => ((choice.delta && choice.delta.tool_calls) || []).map((call) => call.function.arguments || "").join("")),
+    events,
+  }
+}
+
+test("a streamed answer is turned back across deltas: text, reasoning and tool arguments", () => {
+  const stream = sse([
+    chunk({ role: "assistant", content: "Hallo [[PER" }),
+    chunk({ content: "SON_1]], Mail an [[EMAIL_" }),
+    chunk({ reasoning_content: "denke an [[PERSON" }),
+    chunk({ reasoning_content: "_1v2]]" }),
+    chunk({ content: "ADDRESS_1]]" }),
+    chunk({ tool_calls: [{ index: 0, id: "t1", type: "function", function: { name: "bash", arguments: '{"command":"echo [[ORGANI' } }] }),
+    chunk({ tool_calls: [{ index: 0, function: { arguments: 'ZATION_1]] > [[PERSON_1' } }] }),
+    chunk({ tool_calls: [{ index: 0, function: { arguments: ']].txt"}' } }] }),
+    chunk({}, "tool_calls"),
+    "[DONE]",
+  ])
+  for (const size of [1, 7, 64, 100000]) {
+    const result = rewrite(stream, size)
+    assert.equal(result.content, "Hallo Lukas Maier, Mail an a@b.at", "content, network piece " + size)
+    assert.equal(result.reasoning, "denke an L. Maier")
+    assert.deepEqual(JSON.parse(result.args), { command: 'echo Firma "Muster" GmbH > Lukas Maier.txt' })
+    assert.ok(result.out.trimEnd().endsWith("data: [DONE]"))
+    assert.ok(!result.out.includes("[[PERSON"), "a placeholder is left")
+  }
+})
+
+test("text held back at the end of a stream is delivered with the closing event", () => {
+  const ended = rewrite(sse([chunk({ content: "Gruß [[PERSON_1" }), chunk({ content: "]]" }), chunk({}, "stop"), "[DONE]"]), 9)
+  assert.equal(ended.content, "Gruß Lukas Maier")
+  const open = rewrite(sse([chunk({ content: "offen [[PERS" }), chunk({}, "stop"), "[DONE]"]), 11)
+  assert.equal(open.content, "offen [[PERS", "an unfinished placeholder is not swallowed")
+  const cut = rewrite(sse([chunk({ content: "abgebrochen [[" })]), 5)
+  assert.equal(cut.content, "abgebrochen [[")
+})
+
+test("other event shapes and plain lines pass; complete placeholders in them are turned back", () => {
+  const result = rewrite('event: ping\n: comment\ndata: {"type":"content_block_delta","delta":{"text":"an [[PERSON_1]]"}}\n\ndata: kein json [[PERSON_1]]\n\n', 13)
+  assert.ok(result.out.includes("event: ping") && result.out.includes(": comment"))
+  assert.ok(result.out.includes('"text":"an Lukas Maier"'))
+  assert.ok(result.out.includes("data: kein json [[PERSON_1]]"))
+})
+
+test("a response that is one JSON document is turned back", () => {
+  const body = JSON.stringify({ choices: [{ message: { role: "assistant", content: "An [[PERSON_1]]",
+    tool_calls: [{ function: { name: "x", arguments: '{"to":"[[ORGANIZATION_1]]"}' } }] } }] })
+  const restored = JSON.parse(core.piiRestoreBody(body, MAP))
+  assert.equal(restored.choices[0].message.content, "An Lukas Maier")
+  assert.deepEqual(JSON.parse(restored.choices[0].message.tool_calls[0].function.arguments), { to: 'Firma "Muster" GmbH' })
+  assert.equal(core.piiRestoreBody("kein json [[PERSON_1]]", MAP), "kein json [[PERSON_1]]")
+  assert.equal(core.piiRestoreBody('{"output":"[[PERSON_1]]"}', MAP), '{"output":"Lukas Maier"}')
+})
+
+// ---- the vault client -----------------------------------------------------------------
+
+function fakeService(routes) {
   const calls = []
   const transport = async (method, path, body) => {
     calls.push({ method, path, body })
-    const handler = routes[method + " " + path.replace(/router-[^/]+/, "SID")]
-    if (!handler) return { status: 404, body: JSON.stringify({ error: { message: "nicht gefunden" } }) }
-    return { status: 200, body: JSON.stringify(handler(body)) }
+    const handler = routes[method + " " + path.split("?")[0]]
+    if (!handler) return { status: 404, body: JSON.stringify({ detail: "Not Found" }) }
+    return { status: 200, body: JSON.stringify(handler(body, path)) }
   }
   return { transport, calls }
 }
 
-const routes = {
-  "GET /v1/privacy/client-sessions/ses_1": () => ({ session_id: "router-5-abc" }),
-  "POST /v1/privacy/review/pending": (body) => ({ pending: { [body.session_ids[0]]: 2 } }),
-  "GET /v1/privacy/sessions/SID/review": () => ({ findings: [{ id: 1, status: "pending" }, { id: 2, status: "confirmed" }] }),
-  "POST /v1/privacy/sessions/SID/review": (body) => ({ echoed: body }),
-}
-
-test("resolves the router session once and reports pending findings", async () => {
-  const router = fakeRouter(routes)
-  const client = core.createPiiClient(router.transport, {})
-  assert.equal(await client.pending("ses_1"), 2)
-  assert.equal(await client.pending("ses_1"), 2)
-  const lookups = router.calls.filter((call) => call.path.startsWith("/v1/privacy/client-sessions/"))
-  assert.equal(lookups.length, 1)
-  assert.deepEqual(plain(router.calls[1].body), { session_ids: ["router-5-abc"] })
+test("the vault client speaks the service's interface", async () => {
+  const service = fakeService({
+    "POST /v1/anonymize": (body) => ({ texts: body.items.map(() => "x"), review: null }),
+    "POST /v1/deanonymize": (body) => ({ texts: body.texts.map((text) => text.toUpperCase()) }),
+    "GET /v1/sessions/ses%2F1/tokens": () => ({ tokens: MAP }),
+    "POST /v1/review/r1/attend": () => ({ id: "r1", session_id: "ses/1", items: [] }),
+    "POST /v1/review/r1/wait": () => ({ status: "resolved" }),
+    "POST /v1/review/r1/resolve": (body) => ({ status: "resolved", count: body.decisions.length }),
+    "POST /v1/decisions": (body) => ({ status: "ok", saved: body.decisions.length }),
+  })
+  const vault = core.createVaultClient(service.transport)
+  await vault.anonymize("ses/1", [{ text: "a", mode: "full", source: "Eingabe" }], true)
+  assert.deepEqual(plain(service.calls[0].body), { session_id: "ses/1", items: [{ text: "a", mode: "full", source: "Eingabe" }], interactive: true, confidential: true })
+  assert.deepEqual(plain(await vault.deanonymize("ses/1", ["a"])), ["A"])
+  assert.equal((await vault.tokens("ses/1"))["[[PERSON_1]]"], "Lukas Maier")
+  assert.equal((await vault.attend("r1")).id, "r1")
+  assert.equal(service.calls.at(-1).path, "/v1/review/r1/attend")
+  assert.equal(await vault.wait("r1"), "resolved")
+  await vault.resolve("r1", { 2: "false_positive", 5: "once" }, "confirmed")
+  assert.deepEqual(plain(service.calls.at(-1).body), { decisions: [{ index: 2, decision: "false_positive" }, { index: 5, decision: "once" }], default: "confirmed" })
+  await vault.decide("ses/1", [{ entity_type: "PERSON", text: "X", decision: "reset" }])
+  assert.equal(service.calls.at(-1).body.session_id, "ses/1")
 })
 
-test("decisions carry the user only when configured", async () => {
-  const anonymous = fakeRouter(routes)
-  await core.createPiiClient(anonymous.transport, {}).decide("ses_1", [{ id: 1, decision: "confirmed" }])
-  assert.deepEqual(plain(anonymous.calls.at(-1).body), { decisions: [{ id: 1, decision: "confirmed" }] })
-  const named = fakeRouter(routes)
-  await core.createPiiClient(named.transport, { user: " anna " }).decide("ses_1", [{ id: 1, decision: "false_positive" }])
-  assert.deepEqual(plain(named.calls.at(-1).body), { decisions: [{ id: 1, decision: "false_positive" }], user: "anna" })
+test("errors of the service are named, an unreachable service too", async () => {
+  const vault = core.createVaultClient(async () => ({ status: 401, body: JSON.stringify({ detail: "Zugangsschlüssel fehlt oder ist falsch" }) }))
+  await assert.rejects(vault.stats(), /PII-Dienst: Zugangsschlüssel fehlt oder ist falsch/)
+  const down = core.createVaultClient(async () => { throw new Error("fetch failed") })
+  await assert.rejects(down.health(), /PII-Dienst nicht erreichbar: fetch failed/)
+  const broken = core.createVaultClient(async () => ({ status: 502, body: "<html>" }))
+  await assert.rejects(broken.health(), /HTTP 502/)
 })
 
-test("a session without PII activity reviews as empty, other errors surface", async () => {
-  const empty = fakeRouter({ "GET /v1/privacy/client-sessions/ses_1": routes["GET /v1/privacy/client-sessions/ses_1"] })
-  assert.deepEqual(plain(await core.createPiiClient(empty.transport, {}).review("ses_1")), { findings: [], counts: {} })
-  const broken = core.createPiiClient(async () => ({ status: 500, body: '{"error":{"message":"kaputt"}}' }), {})
-  await assert.rejects(broken.pending("ses_1"), /kaputt/)
+// ---- review helpers -------------------------------------------------------------------
+
+test("review items: groups, context, choices", () => {
+  const items = [
+    { index: 1, entity_type: "PERSON", text: "Lukas Maier", context: "Bericht an Herrn Mag. Lukas Maier und prüfe das Modul" },
+    { index: 2, entity_type: "ORGANIZATION", text: "LoggerFactory", context: "" },
+    { index: 3, entity_type: "PERSON", text: "Anna Berger", context: "Anna Berger" },
+  ]
+  assert.deepEqual(plain(core.piiReviewGroups(items).map((group) => [group.title, group.items.length])), [["Person", 2], ["Organisation", 1]])
+  assert.equal(core.piiContextLine(items[0], 12), "… Herrn Mag. [Lukas Maier] und prüfe d…")
+  assert.equal(core.piiContextLine(items[1]), "")
+  assert.equal(core.piiNextDecision("confirmed"), "false_positive")
+  assert.equal(core.piiNextDecision("false_positive"), "once")
+  assert.equal(core.piiNextDecision("once"), "confirmed")
+  assert.equal(core.piiChoiceSummary(items, { 2: "false_positive" }), "2 maskieren und merken · 1 Fehlalarm")
+  assert.equal(core.piiType("AT_SVNR"), "Sozialversicherungsnummer")
+  assert.equal(core.piiType("NEU"), "NEU")
 })
 
-test("open findings and partial words", () => {
-  assert.deepEqual(core.piiOpenFindings({ findings: [{ status: "pending" }, { status: "applied" }] }).length, 1)
-  assert.deepEqual(plain(core.piiParts(" Mein ,Name,, ")), ["Mein", "Name"])
-  assert.equal(core.piiParts("  "), null)
-  assert.throws(() => core.piiParts("a,b,c,d,e,f,g,h,i"), /Höchstens 8/)
-  assert.equal(core.piiContext({ surface: "Erika", context_before: "Ich bin ", context_after: " aus Graz" }), "Ich bin [Erika] aus Graz")
+const COLUMN = { index: 4, entity_type: "PERSON", text: "Nachname", score: null, context: "", source: "Werkzeug read · kunden.csv", masked: false,
+  column: { headers: ["Nachname"], format: "csv", rows: 5000, count: 312, samples: ["Huber", "Maier", "Gruber"] } }
+const PAIR = { index: 5, entity_type: "PERSON", text: "Vorname + Nachname", context: "", source: "", masked: true,
+  column: { headers: ["Vorname", "Nachname"], format: "json", rows: 2, count: 1, samples: ["Anna Huber"] } }
+
+test("a column is one review item: its title, its group, its choices", () => {
+  const single = { index: 1, entity_type: "PERSON", text: "Lukas Maier", context: "an Lukas Maier und" }
+  assert.equal(core.piiIsColumn(COLUMN), true)
+  assert.equal(core.piiIsColumn(single), false)
+  assert.equal(core.piiColumnTitle(COLUMN), "Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber, Maier, Gruber, …")
+  assert.equal(core.piiColumnTitle(PAIR), "Spalten „Vorname“ + „Nachname“ · Person · 1 Wert · Beispiele: Anna Huber")
+  assert.equal(core.piiColumnTitle({ entity_type: "IBAN_CODE", text: "Konto", column: { count: 2 } }), "Spalte „Konto“ · IBAN · 2 Werte")
+  assert.equal(core.piiItemTitle(COLUMN), core.piiColumnTitle(COLUMN))
+  assert.equal(core.piiItemTitle(single), "Lukas Maier")
+  assert.equal(core.piiContextLine(COLUMN), "")
+  // Whole columns are listed first and together; single values by type as before.
+  const items = [single, { index: 2, entity_type: "EMAIL_ADDRESS", text: "a@b.at", context: "" }, COLUMN, PAIR]
+  assert.deepEqual(plain(core.piiReviewGroups(items).map((group) => [group.type, group.title, group.items.map((item) => item.index)])),
+    [["COLUMN", "Ganze Spalten", [4, 5]], ["PERSON", "Person", [1]], ["EMAIL_ADDRESS", "E-Mail", [2]]])
+  assert.equal(core.piiItemGroup(COLUMN), "COLUMN")
+  assert.equal(core.piiItemGroup(single), "PERSON")
+  // The decisions are worded for a column, and say that a false positive stays in this chat.
+  assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(COLUMN, decision)),
+    ["Alle Werte maskieren und merken", "Alle Werte nur in diesem Chat maskieren", "Fehlalarm, nur für diesen Chat"])
+  assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(COLUMN, decision, true)),
+    ["Spalte maskieren", "nur dieser Chat", "Fehlalarm in diesem Chat"])
+  assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(single, decision, true)),
+    ["maskieren", "nur dieser Chat", "Fehlalarm"])
+  assert.equal(core.piiDecisionLabel(undefined, "false_positive"), "Fehlalarm")
+  assert.match(core.PII_COLUMN_NOTE, /Fehlalarm“ gilt bei einer Spalte nur für diesen Chat/)
+  assert.equal(core.piiFalsePositiveQuestion(items),
+    "2 Werte werden nie mehr maskiert, auch nicht in anderen Chats. 2 Spalten gelten nur in diesem Chat als Fehlalarm.")
+  assert.equal(core.piiFalsePositiveQuestion([COLUMN]), "1 Spalte gilt nur in diesem Chat als Fehlalarm.")
+  assert.equal(core.piiFalsePositiveQuestion([single]), "1 Wert wird nie mehr maskiert, auch nicht in anderen Chats.")
+  // A column counts as one entry of the review, whatever it holds.
+  assert.equal(core.piiChoiceSummary(items, { 4: "false_positive", 5: "once" }), "2 maskieren und merken · 1 nur dieser Chat · 1 Fehlalarm")
 })
 
-test("options fall back to this plugin's entry in opencode.json", () => {
-  const api = vm.runInNewContext(source + "\n({ piiOptionsFromConfig, piiResolveOptions })", {})
-  const config = JSON.stringify({ plugins: [
-    { package: "other-plugin", options: { baseURL: "x", apiKey: "y" } },
-    { package: "/home/u/.config/opencode/plugins/opencode4brain/", options: { baseURL: "http://r/v1", apiKey: "k", user: "anna" } },
-  ] })
-  assert.deepEqual(plain(api.piiOptionsFromConfig(config, "opencode4brain")), { baseURL: "http://r/v1", apiKey: "k", user: "anna" })
-  assert.equal(api.piiOptionsFromConfig("{not json", "opencode4brain"), null)
-  const files = { "/h/.config/opencode/opencode.json": config }
-  const read = (file) => {
-    if (!(file in files)) throw new Error("missing")
-    return files[file]
+test("findings of a chat: open ones first", () => {
+  const findings = [
+    { entity_type: "PERSON", index: 1, rating: "confirmed", masked: true },
+    { entity_type: "IBAN_CODE", index: 1, rating: "open", masked: true },
+    { entity_type: "ORGANIZATION", index: 1, rating: "false_positive", masked: false },
+  ]
+  assert.deepEqual(plain(core.piiSortedFindings(findings).map((finding) => finding.entity_type)), ["IBAN_CODE", "PERSON", "ORGANIZATION"])
+  assert.equal(core.piiFindingFooter(findings[2]), "Fehlalarm · nicht maskiert")
+})
+
+test("local models are named in the options", () => {
+  const canto = { providerID: "llmrouter", id: "canto-4" }
+  assert.equal(core.piiModelName(canto), "llmrouter/canto-4")
+  assert.equal(core.piiModelName({ providerID: "llmrouter", modelID: "canto-4" }), "llmrouter/canto-4")
+  assert.equal(core.piiLocalModel(canto, { localModels: ["llmrouter/canto-4"] }), true)
+  assert.equal(core.piiLocalModel(canto, { localModels: "canto-4, other" }), true)
+  assert.equal(core.piiLocalModel(canto, { plainModels: ["canto-4"] }), true, "the older option name still works")
+  assert.equal(core.piiLocalModel({ providerID: "llmrouter", id: "epos-5.3" }, { localModels: ["canto-4"] }), false)
+  assert.equal(core.piiLocalModel(canto, {}), false, "nothing is local unless named")
+})
+
+test("the message for a stopped confidential request says what, where and what to do", () => {
+  const hits = [{ marker: "STRENG VERTRAULICH", source: "Werkzeug read", context: "…" }, { marker: "Top Secret", source: "", context: "…" }]
+  assert.equal(core.piiConfidentialMessage(hits, { providerID: "llmrouter", id: "epos-5.3" }, { localModels: ["llmrouter/canto-4"] }),
+    "Streng vertraulich: „STRENG VERTRAULICH“ (Werkzeug read), „Top Secret“. Die Anfrage wurde nicht an llmrouter/epos-5.3 gesendet. " +
+    "Wähle ein lokales Modell (llmrouter/canto-4) und sende die Nachricht noch einmal.")
+  assert.match(core.piiConfidentialMessage(hits, null, {}), /nicht an das Cloud-Modell gesendet.*Plugin-Option localModels/)
+})
+
+// ---- options ---------------------------------------------------------------------------
+
+test("options fall back to this plugin's entry in opencode.json, placeholders resolved", () => {
+  const files = {
+    "/h/.config/opencode/opencode.json": JSON.stringify({ plugins: [
+      "other-plugin",
+      { package: "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0",
+        options: { vaultURL: "{file:piivault.url}", vaultKey: "{file:~/keys/vault}", baseURL: "{env:ROUTER}", fullTools: ["mcp_mail_read"] } },
+    ] }),
+    "/h/.config/opencode/piivault.url": "http://m4:8765\n",
+    "/h/keys/vault": "geheim\n",
   }
-  assert.equal(api.piiResolveOptions({}, read, {}, "/h").apiKey, "k")
-  assert.equal(api.piiResolveOptions({ baseURL: "b", apiKey: "given" }, read, {}, "/h").apiKey, "given")
-  assert.deepEqual(plain(api.piiResolveOptions({}, read, {}, "/nowhere")), {})
-})
-
-test("open findings are listed first", () => {
-  const api = vm.runInNewContext(source + "\n({ piiSortedFindings })", {})
-  const data = { findings: [{ id: 1, status: "confirmed" }, { id: 2, status: "pending" }, { id: 3, status: "false_positive" }, { id: 4, status: "pending" }] }
-  assert.deepEqual(plain(api.piiSortedFindings(data).map((f) => f.id)), [2, 4, 1, 3])
-})
-
-test("Windows: home config first, APPDATA as fallback, backslash package paths", () => {
-  const api = vm.runInNewContext(source + "\n({ piiConfigFiles, piiOptionsFromConfig })", {})
-  const files = plain(api.piiConfigFiles({ APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "C:\\Users\\a"))
-  assert.equal(files[0], "C:\\Users\\a/.config/opencode/opencode.json")
-  assert.ok(files.includes("C:\\Users\\a\\AppData\\Roaming/opencode/opencode.json"))
-  const config = JSON.stringify({ plugins: [{ package: "C:\\Users\\a\\.config\\opencode\\plugins\\opencode4brain", options: { baseURL: "b", apiKey: "k" } }] })
-  assert.equal(api.piiOptionsFromConfig(config, "opencode4brain").apiKey, "k")
+  const read = (file) => { if (!(file in files)) throw new Error("ENOENT"); return files[file] }
+  const options = core.piiResolveOptions({}, read, { ROUTER: "http://r/v1" }, "/h")
+  assert.deepEqual(plain(options), { vaultURL: "http://m4:8765", vaultKey: "geheim", baseURL: "http://r/v1", fullTools: ["mcp_mail_read"] })
+  const given = { vaultURL: "http://x", vaultKey: "k" }
+  assert.equal(core.piiResolveOptions(given, read, {}, "/h"), given)
+  assert.deepEqual(plain(core.piiResolveOptions({}, () => { throw new Error("ENOENT") }, {}, "/h")), {})
 })
 
 test("plugin name from every package spec form", () => {
-  const api = vm.runInNewContext(source + "\n({ piiPackageName })", {})
-  for (const spec of ["/Users/a/.config/opencode/plugins/opencode4brain", "C:\\Users\\a\\plugins\\opencode4brain\\",
-    "opencode4brain@0.1.0", "git+https://github.com/alexioklini/opencode4brain.git#v0.1.0",
-    "github:alexioklini/opencode4brain#v0.1.0", "https://github.com/alexioklini/opencode4brain"]) {
-    assert.equal(api.piiPackageName(spec), "opencode4brain", spec)
+  for (const spec of ["opencode4brain", "opencode4brain@0.4.0", "/Users/x/dev/opencode4brain/", "C:\\dev\\opencode4brain",
+    "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0", "github:alexioklini/opencode4brain#v0.4.0"]) {
+    assert.equal(core.piiPackageName(spec), "opencode4brain", spec)
   }
 })
 
-const api = vm.runInNewContext(source + `
-({ createPiiClient, piiFilter, piiFilterValues, piiGroups, piiRuleTargets, piiReasonText, piiOccurrenceText,
-   piiRuleScope, piiDecisionsFor, piiFilterActive, PII_EMPTY_FILTER })`, { URLSearchParams })
+// ---- status and events ------------------------------------------------------------------
 
-function recorder(answer) {
-  const calls = []
-  return { calls, transport: async (method, path, body) => {
-    calls.push({ method, path, body: body === undefined ? undefined : JSON.parse(JSON.stringify(body)) })
-    if (path.startsWith("/v1/privacy/client-sessions/")) return { status: 200, body: '{"session_id":"router-5-x"}' }
-    return { status: 200, body: JSON.stringify(answer(method, path, body)) }
-  } }
-}
-
-test("more than 200 decisions go out in blocks of at most 200", async () => {
-  const r = recorder(() => ({ counts: {} }))
-  const decisions = Array.from({ length: 450 }, (_, i) => ({ id: i + 1, decision: "confirmed" }))
-  await api.createPiiClient(r.transport, {}).decide("ses", decisions)
-  const posts = r.calls.filter((c) => c.method === "POST")
-  assert.deepEqual(posts.map((c) => c.body.decisions.length), [200, 200, 50])
-  assert.equal(posts[2].body.decisions[49].id, 450)
+test("/pii-status names the service, what it holds, local models and the confidentiality rule", () => {
+  const report = core.piiStatusReport("ses_1", { dialog: false, url: "http://m4:8765", options: { localModels: ["llmrouter/canto-4"] },
+    health: { version: "1.0.0" }, stats: { decisions: { confirmed: 4, false_positive: 2 }, sessions: 3, entities: 17 } })
+  assert.match(report, /PII-Dienst: http:\/\/m4:8765 · erreichbar, Version 1\.0\.0/)
+  assert.match(report, /4 maskieren, 2 Fehlalarm · Chats mit Funden: 3 · maskierte Werte: 17/)
+  assert.match(report, /Lokale Modelle \(ohne Prüfung und Maskierung\): llmrouter\/canto-4/)
+  assert.match(report, /Streng vertrauliche Daten: sperren Cloud-Modelle/)
+  const bare = core.piiStatusReport("", { url: "", error: "fetch failed", options: { confidential: false } })
+  assert.match(bare, /nicht eingerichtet · nicht erreichbar – fetch failed/)
+  assert.match(bare, /keine benannt/)
+  assert.match(bare, /werden nicht geprüft/)
 })
 
-test("rules: create with scope fields only, revoke with user, 404 reads as empty", async () => {
-  const r = recorder(() => ({ rules: [] }))
-  const client = api.createPiiClient(r.transport, { user: "anna" })
-  await client.createRule("ses", "false_positive", { scope: "column", source_key: "file:a.xlsx", sheet: "Kunden", column: "A", title: "x" })
-  await client.createRule("ses", "confirmed", { scope: "chat", title: "y" })
-  await client.revokeRule("ses", 3)
-  const [column, chat, revoke] = r.calls.filter((c) => c.method !== "GET")
-  assert.deepEqual(column.body, { decision: "false_positive", scope: "column", source_key: "file:a.xlsx", sheet: "Kunden", column: "A", user: "anna" })
-  assert.deepEqual(chat.body, { decision: "confirmed", scope: "chat", user: "anna" })
-  assert.equal(revoke.method, "DELETE")
-  assert.equal(revoke.path, "/v1/privacy/sessions/router-5-x/review/rules/3?user=anna")
-  const missing = api.createPiiClient(async (m, p) => p.includes("client-sessions") ? { status: 200, body: '{"session_id":"s"}' } : { status: 404, body: "{}" }, {})
-  assert.deepEqual(plain(await missing.rules("ses")), { rules: [], counts: {} })
+test("reviews are announced as an event of this plugin; nothing in the core is a timer", () => {
+  assert.equal(core.PII_REVIEW_EVENT, "rpc." + core.PII_RPC.id + ".review")
+  assert.ok(!/setInterval|setTimeout/.test(source))
 })
 
-const FINDINGS = [
-  { id: 1, kind: "name", status: "pending", surface: "Quellbrunn Ostervald", context_before: "Vertrag mit ", context_after: " aus Pfeltenau",
-    occurrences: [{ origin_kind: "tool_result", source_key: "file:kunden.xlsx", source_label: "kunden.xlsx", location: { sheet: "Kunden", column: "A", row: 2 } }] },
-  { id: 2, kind: "adresse", status: "pending", surface: "Mühlgasse 9",
-    occurrences: [{ origin_kind: "query", source_key: "input" }] },
-  { id: 3, kind: "name", status: "false_positive", surface: "Mein Name", reason: { kind: "session_decision" },
-    variants: [{ id: 30, surface: "Mein Namen" }] },
-  { id: 4, kind: "name", status: "pending", surface: "Wert 4" },
-]
+// ---- MoA (llm-router) ------------------------------------------------------------------
 
-test("filter by kind, status, origin, source, validity and search in context, variants and occurrences", () => {
-  const ids = (filter) => plain(api.piiFilter(FINDINGS, { ...api.PII_EMPTY_FILTER, ...filter }, []).map((f) => f.id))
-  assert.deepEqual(ids({}), [1, 2, 3, 4])
-  assert.deepEqual(ids({ kind: "adresse" }), [2])
-  assert.deepEqual(ids({ status: "false_positive" }), [3])
-  assert.deepEqual(ids({ origin: "tool_result" }), [1])
-  assert.deepEqual(ids({ source: "input" }), [2])
-  assert.deepEqual(ids({ validity: "session_decision" }), [3])
-  assert.deepEqual(ids({ search: "pfeltenau" }), [1], "context is searched")
-  assert.deepEqual(ids({ search: "KUNDEN.XLSX" }), [1], "occurrence source is searched")
-  assert.deepEqual(ids({ search: "namen" }), [3], "variants are searched")
-  assert.deepEqual(ids({ search: "nur dieser chat" }), [3], "reason is searched")
-  assert.deepEqual(ids({ kind: "telefon" }), [1, 2, 3, 4], "a value that no longer occurs does not filter")
-  assert.equal(api.piiFilterActive(api.PII_EMPTY_FILTER), false)
-  assert.equal(api.piiFilterActive({ ...api.PII_EMPTY_FILTER, search: " x " }), true)
-  const values = api.piiFilterValues(FINDINGS)
-  assert.deepEqual(plain(values.kinds), [{ id: "name", title: "Name", count: 3 }, { id: "adresse", title: "Adresse", count: 1 }])
-})
+const RUN = { id: "moa_1", status: "partial", duration_ms: 9000, events: [{ kind: "run_started", at: 1795700000 }],
+  experts: [{ model: "deepseek/deepseek-v4.1-flash", status: "complete", duration_ms: 2400, usage: { fresh_in: 250, out: 180 } },
+    { model: "glm-5.3-flash", status: "failed", duration_ms: 400, http_status: 502, usage: null }],
+  synthesis: { model: "glm-5.3", status: "complete", duration_ms: 4500, usage: { fresh_in: 500, out: 200 } } }
 
-test("groups by kind with open counts, decisions only for open findings", () => {
-  const groups = plain(api.piiGroups(FINDINGS))
-  assert.deepEqual(groups.map((g) => [g.title, g.findings.length, g.open]), [["Name", 3, 2], ["Adresse", 1, 1]])
-  assert.deepEqual(groups[0].findings.map((f) => f.id), [1, 4, 3], "open first")
-  assert.deepEqual(plain(api.piiDecisionsFor(FINDINGS, "false_positive")).map((d) => d.id), [1, 2, 4])
-})
-
-test("rule targets, rule scopes, reasons and occurrence texts", () => {
-  const targets = plain(api.piiRuleTargets(FINDINGS[0]))
-  assert.deepEqual(targets.map((t) => t.scope), ["column", "source", "chat"])
-  assert.equal(targets[0].title, "Diese Spalte: kunden.xlsx · Blatt Kunden · Spalte A")
-  assert.deepEqual(plain(api.piiRuleTargets(FINDINGS[3])).map((t) => t.scope), ["chat"])
-  assert.equal(api.piiOccurrenceText(FINDINGS[0].occurrences[0]), "Werkzeugergebnis · kunden.xlsx · Blatt Kunden · Spalte A · Zeile 2")
-  assert.equal(api.piiOccurrenceText({ origin_kind: "query", source_key: "input" }), "Eingabe")
-  const rule = { id: 7, scope: "column", source_key: "file:k", source_label: "k.xlsx", sheet: "S", column: "B" }
-  assert.equal(api.piiRuleScope(rule), "k.xlsx · Blatt S · Spalte B")
-  assert.equal(api.piiReasonText({ kind: "chat_rule", rule_id: 7 }, [rule]), "Chat-Regel: k.xlsx · Blatt S · Spalte B")
-  assert.equal(api.piiReasonText({ kind: "own_vote", teams: [{ id: "t", name: "Vertrieb" }] }), "Eigene Bewertung · gilt für Team Vertrieb")
-  assert.equal(api.piiReasonText({ kind: "partial", parts: ["Herrn"] }), "Teil kein Name: Herrn")
-  assert.equal(api.piiReasonText(null), "")
-})
-
-
-const RUN = {
-  id: "moa_1", status: "partial", duration_ms: 9040, mode: "answer",
-  events: [{ kind: "run_started", at: 1795700000 }],
-  experts: [
-    { model: "deepseek/deepseek-v4.1-flash", status: "complete", duration_ms: 2400, usage: { fresh_in: 200, cache_read: 53, out: 182, cost_list_usd: 0.00042 } },
-    { model: "mistral-medium-3.5", status: "failed", duration_ms: 300, http_status: 402, usage: null },
-  ],
-  synthesis: { model: "glm-5.3", status: "complete", duration_ms: 4500, usage: { fresh_in: 497, out: 208 }, truncated: true },
-}
-const CONFIG = JSON.stringify({ provider: { llmrouter: { models: {
-  "rhapsody-4.1": { id: "deepseek/deepseek-v4.1-flash", name: "Rhapsody 4.1 (Standard)" },
-  "epos-5.3-moa": { id: "glm-5.3", name: "Epos 5.3 MoA (Expertengremium)", options: { metadata: { llmrouter_moa: true } } },
-  "epos-5.3": { id: "glm-5.3", name: "Epos 5.3 (Top-Tier)" },
-} } } })
-
-test("MoA runs come from the router per opencode session", async () => {
-  const router = fakeRouter({ "GET /v1/orchestration/moa/latest?client_session=ses_1&limit=5": () => ({ runs: [RUN] }) })
-  const runs = await core.createPiiClient(router.transport, {}).moaRuns("ses_1", 5)
-  assert.equal(runs[0].id, "moa_1")
-})
-
-test("MoA summary and details use display names and mark failures", () => {
-  const names = core.moaModelNames(CONFIG)
-  assert.deepEqual(plain(names), { "deepseek/deepseek-v4.1-flash": "Rhapsody 4.1", "glm-5.3": "Epos 5.3" })
-  assert.equal(core.moaSummary(RUN, names),
-    "MoA ◐ 9,0 s · Rhapsody 4.1 ✓ 2,4 s · mistral-medium-3.5 ✗ 402 0,3 s · Synthese Epos 5.3 ✓ 4,5 s")
-  const details = core.moaDetails(RUN, names)
-  assert.match(details, /Rhapsody 4\.1 {2}✓ {2}2,4 s · 253 → 182 Token · 0,0004 \$/)
-  assert.match(details, /Synthese: Epos 5\.3 {2}✓ {2}4,5 s · 497 → 208 Token · gekürzt/)
-  assert.match(details, /Entwürfe selbst speichert der Router nicht/)
+test("MoA runs come from the router per opencode session; summary uses display names", async () => {
+  const service = fakeService({ "GET /v1/orchestration/moa/latest": () => ({ runs: [RUN] }) })
+  const router = core.createRouterClient(service.transport)
+  assert.equal((await router.moaRuns("ses_1", 5))[0].id, "moa_1")
+  assert.equal(service.calls[0].path, "/v1/orchestration/moa/latest?client_session=ses_1&limit=5")
+  const names = core.moaModelNames(JSON.stringify({ provider: { r: { models: {
+    "rhapsody-4.1": { id: "deepseek/deepseek-v4.1-flash", name: "Rhapsody 4.1 (Standard)" }, "epos-5.3": { id: "glm-5.3", name: "Epos 5.3 (Top-Tier)" } } } } }))
+  assert.equal(core.moaSummary(RUN, names), "MoA ◐ 9,0 s · Rhapsody 4.1 ✓ 2,4 s · glm-5.3-flash ✗ 502 0,4 s · Synthese Epos 5.3 ✓ 4,5 s")
+  assert.match(core.moaDetails(RUN, names), /Experten:/)
 })
 
 test("MoA watcher announces each finished run once, not the ones already there", async () => {
-  let runs = [{ ...RUN, id: "old", status: "complete" }]
-  const client = { moaRuns: async () => runs }
+  let runs = [{ id: "a", status: "complete" }]
   const announced = []
-  const watch = core.createMoaWatcher(client, (run) => announced.push(run.id), 1)
-  await watch("ses_1")
-  assert.deepEqual(announced, [])
-  runs = [{ ...RUN, id: "new", status: "running" }, ...runs]
-  await watch("ses_1")
-  assert.deepEqual(announced, [])
-  runs = [{ ...RUN, id: "newer", status: "complete" }, { ...RUN, id: "new", status: "complete" }, runs[1]]
-  await watch("ses_1")
-  await watch("ses_1")
-  assert.deepEqual(announced, ["new", "newer"])
-})
-
-test("plugin options resolve {file:} and {env:} like opencode", () => {
-  const files = {
-    "/h/.config/opencode/opencode.json": JSON.stringify({ plugins: [{ package: "git+https://github.com/x/opencode4brain.git#v0.3.1",
-      options: { baseURL: "{file:llmrouter.url}", apiKey: "{file:~/.config/opencode/llmrouter.key}", user: "{env:WHO}" } }] }),
-    "/h/.config/opencode/llmrouter.url": "https://router.example/v1\n",
-    "/h/.config/opencode/llmrouter.key": "lr-test\r\n",
-  }
-  const readFile = (file) => { if (!(file in files)) throw new Error("missing " + file); return files[file] }
-  const unresolved = { baseURL: "{file:llmrouter.url}", apiKey: "{file:llmrouter.key}" }
-  assert.deepEqual(plain(core.piiResolveOptions(unresolved, readFile, { WHO: "anna" }, "/h")),
-    { baseURL: "https://router.example/v1", apiKey: "lr-test", user: "anna" })
-  assert.equal(core.piiResolveOptions({}, () => { throw new Error("none") }, {}, "/h").apiKey, undefined)
-})
-
-test("the router is asked only around a running turn, never while idle", () => {
-  const due = core.createPollPacer(3000)
-  const idle = { running: false, dialog: false, pending: 0 }
-  const busy = { running: true, dialog: false, pending: 0 }
-  assert.equal(due(0, "", idle), false)
-  // Opening a session asks once, then silence.
-  assert.equal(due(1000, "ses_a", idle), true)
-  assert.equal(due(2000, "ses_a", idle), false)
-  assert.equal(due(600000, "ses_a", idle), false)
-  // A turn: every tick, and three more seconds after it ended.
-  assert.equal(due(601000, "ses_a", busy), true)
-  assert.equal(due(602000, "ses_a", busy), true)
-  assert.equal(due(603000, "ses_a", idle), true)
-  assert.equal(due(604900, "ses_a", idle), true)
-  assert.equal(due(605100, "ses_a", idle), false)
-  // Waiting findings and an open dialog keep it asking although nothing runs.
-  assert.equal(due(700000, "ses_a", { running: false, dialog: false, pending: 2 }), true)
-  assert.equal(due(701000, "ses_a", { running: false, dialog: true, pending: 0 }), true)
-  // Another session is opened: one ask, also back in the first.
-  assert.equal(due(800000, "ses_b", idle), true)
-  assert.equal(due(801000, "ses_b", idle), false)
-  assert.equal(due(900000, "ses_a", idle), true)
-  // No session (home screen), then the same session again: asked again.
-  assert.equal(due(901000, "", idle), false)
-  assert.equal(due(902000, "ses_a", idle), true)
-})
-
-test("a host that cannot tell whether a turn runs is asked like before", () => {
-  const due = core.createPollPacer(3000)
-  for (const now of [1000, 2000, 3000, 60000]) {
-    assert.equal(due(now, "ses_a", { running: undefined, dialog: false, pending: 0 }), true)
-  }
-  assert.equal(core.piiSessionRunning({ session: { status: () => "running" } }, "s"), true)
-  assert.equal(core.piiSessionRunning({ session: { status: () => "idle" } }, "s"), false)
-  assert.equal(core.piiSessionRunning({ session: { status: () => "other" } }, "s"), undefined)
-  assert.equal(core.piiSessionRunning({ session: {} }, "s"), undefined)
-  assert.equal(core.piiSessionRunning(undefined, "s"), undefined)
-})
-
-test("/pii-status tells whether the host reports turns and how often the router is asked", () => {
-  const stats = core.createPollStats(1000)
-  for (let i = 0; i < 60; i++) stats.tick(false)
-  stats.asked(1000)
-  let snap = stats.snapshot(61000)
-  assert.deepEqual(plain(snap), { last: 1000, minute: 1, tenMinutes: 1, seen: { running: 0, idle: 60000, unknown: 0 } })
-  const idle = core.piiStatusReport(61000, "ses_a", false, snap, { pending: 0, dialog: false })
-  assert.match(idle, /Status laut opencode: ruht/)
-  assert.match(idle, /Letzte Abfrage beim Router: vor 60 s/)
-  assert.match(idle, /1 in der letzten Minute/)
-  assert.match(idle, /die Statusmeldung funktioniert/)
-
-  for (let now = 62000; now <= 121000; now += 1000) { stats.tick(undefined); stats.asked(now) }
-  snap = stats.snapshot(121000)
-  assert.equal(snap.minute, 60)
-  const unknown = core.piiStatusReport(121000, "ses_a", undefined, snap, { pending: 0, dialog: false })
-  assert.match(unknown, /Status laut opencode: unbekannt/)
-  assert.match(unknown, /meldet dem Plugin keinen Status/)
-
-  assert.match(core.piiStatusReport(121000, "ses_a", true, snap, {}), /Ein Zug läuft/)
-  assert.match(core.piiStatusReport(121000, "ses_a", false, snap, { pending: 2 }), /Funde warten oder der Dialog ist offen/)
-  assert.match(core.piiStatusReport(121000, "ses_a", false, snap, { pending: 0 }), /60-mal gefragt/)
-  assert.match(core.piiStatusReport(0, "", false, core.createPollStats().snapshot(0), {}), /Kein Chat geöffnet/)
-  // Asks older than ten minutes are forgotten.
-  stats.asked(900000)
-  assert.equal(stats.snapshot(900000).tenMinutes, 1)
-})
-
-test("identities group everything of one person; re-rating covers rated findings", () => {
-  const api = vm.runInNewContext(source + "\n({ piiIdentities, piiRedecisions, piiCanDecide })", {})
-  const findings = [
-    { id: 1, kind: "name", surface: "Theresia Wallnöfer", status: "confirmed", identity_id: "p1", identity_label: "Theresia Wallnöfer" },
-    { id: 2, kind: "email", surface: "t@beispiel.at", status: "pending", identity_id: "p1", identity_label: "Theresia Wallnöfer" },
-    { id: 3, kind: "iban", surface: "AT61 1904", status: "pending" },
-    { id: 4, kind: "telefon", surface: "+43 1", status: "false_positive", identity_id: "p1", reason: { kind: "team" },
-      variants: [{ id: 4, status: "false_positive", reason: { kind: "team" } }, { id: 5, status: "false_positive", reason: { kind: "own_vote" } }] },
-  ]
-  const people = plain(api.piiIdentities(findings))
-  assert.deepEqual(people.map((p) => [p.title, p.fresh.map((f) => f.id), p.rated.map((f) => f.id)]),
-    [["Theresia Wallnöfer", [2], [1, 4]], ["AT61 1904", [3], []]])
-  // Whole identity as correct: the open one and the user's own release, not the team's.
-  assert.deepEqual(plain(api.piiRedecisions(people[0].findings, "confirmed")).map((d) => d.id), [2, 5])
-  // Whole identity as false positive: the open one and the confirmed one.
-  assert.deepEqual(plain(api.piiRedecisions(people[0].findings, "false_positive")),
-    [{ id: 2, decision: "false_positive", scope: "variant" }, { id: 1, decision: "false_positive", scope: "variant" }])
+  const watch = core.createMoaWatcher({ moaRuns: async () => runs }, (run) => announced.push(run.id))
+  await watch("s")
+  runs = [{ id: "b", status: "complete" }, { id: "c", status: "running" }, { id: "a", status: "complete" }]
+  await watch("s")
+  await watch("s")
+  assert.deepEqual(announced, ["b"])
 })

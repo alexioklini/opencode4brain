@@ -1,0 +1,246 @@
+"""HTTP interface of the PII vault. Every route except /health needs the bearer token."""
+from __future__ import annotations
+
+import hmac
+import logging
+import os
+import secrets
+import time
+import traceback
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from . import __version__, gui
+from .engine import DECISIONS, MODES, Engine
+from .vault import GLOBAL, Store
+
+
+class Item(BaseModel):
+    text: str = ""
+    mode: str = "vault"       # full: NER and patterns | fast: patterns only | vault: known values only
+    source: str = ""
+    format: str = ""          # json: the text is one JSON document; only its string values are masked
+
+
+class AnonymizeBody(BaseModel):
+    session_id: str = Field(min_length=1, max_length=200)
+    items: list[Item]
+    interactive: bool = True
+    confidential: bool = True   # refuse requests that carry a confidentiality marking
+
+
+class DeanonymizeBody(BaseModel):
+    session_id: str = Field(min_length=1, max_length=200)
+    texts: list[str]
+
+
+class DecisionEntry(BaseModel):
+    entity_type: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=4000)
+    decision: str             # confirmed | once | false_positive | reset
+
+
+class DecisionBody(BaseModel):
+    session_id: str = GLOBAL
+    decisions: list[DecisionEntry]
+
+
+class ResolveEntry(BaseModel):
+    index: int
+    decision: str
+
+
+class ResolveBody(BaseModel):
+    decisions: list[ResolveEntry] = []
+    default: str = "confirmed"
+
+
+def home() -> Path:
+    return Path(os.environ.get("PII_VAULT_HOME", "~/.pii-vault")).expanduser()
+
+
+def confidential_markers() -> tuple[str, ...]:
+    """PII_VAULT_CONFIDENTIAL_MARKERS: markings separated by commas; "off" switches the check off."""
+    from .normalize import CONFIDENTIAL_MARKERS
+    value = os.environ.get("PII_VAULT_CONFIDENTIAL_MARKERS")
+    if value is None:
+        return CONFIDENTIAL_MARKERS
+    if value.strip().lower() in ("", "off", "aus", "0", "false"):
+        return ()
+    return tuple(part.strip() for part in value.split(",") if part.strip())
+
+
+def load_token(directory: Path) -> str:
+    """The access token; created on first start, readable by the owner only."""
+    path = directory / "token"
+    if path.exists():
+        return path.read_text().strip()
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(directory, 0o700)
+    token = secrets.token_urlsafe(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(token + "\n")
+    return token
+
+
+def create_app(engine: Engine | None = None, token: str | None = None, directory: Path | None = None) -> FastAPI:
+    directory = directory or home()
+    if token is None:
+        token = load_token(directory)
+    if engine is None:
+        from .detect import Detector
+        directory.mkdir(parents=True, exist_ok=True)
+        db = directory / "vault.db"
+        store = Store(str(db))
+        os.chmod(db, 0o600)
+        number = lambda name, default: float(os.environ.get(name, default))
+        engine = Engine(store, Detector(), grace=number("PII_VAULT_GRACE", 8),
+                        review_timeout=number("PII_VAULT_REVIEW_TIMEOUT", 7200),
+                        max_full_chars=int(number("PII_VAULT_MAX_FULL_CHARS", 400000)),
+                        confidential_markers=confidential_markers())
+    app = FastAPI(title="PII Vault", version=__version__)
+    app.state.engine = engine
+    log = logging.getLogger("pii_vault")
+    engine.store.event("service_started", version=__version__)
+
+    @app.middleware("http")
+    async def diary(request: Request, call_next):
+        """Every request gets an id (header x-pii-request-id). A request that fails is written
+        down with its traceback, and the caller gets the id to quote."""
+        request_id = secrets.token_hex(6)
+        request.state.request_id = request_id
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception as error:  # noqa: BLE001 - the diary is the point
+            duration = (time.perf_counter() - started) * 1000
+            log.exception("request %s %s %s failed", request_id, request.method, request.url.path)
+            try:
+                engine.store.event("error", "", request_id, duration, method=request.method, path=request.url.path,
+                                   error=type(error).__name__, message=str(error)[:500],
+                                   traceback=traceback.format_exc()[-4000:])
+            except Exception:  # noqa: BLE001
+                log.exception("the error could not be written to the diary")
+            return JSONResponse({"detail": f"Interner Fehler im PII-Dienst (Vorgang {request_id})"}, status_code=500,
+                                headers={"x-pii-request-id": request_id})
+        response.headers["x-pii-request-id"] = request_id
+        if response.status_code >= 400 and request.url.path != "/pair":
+            engine.store.event("rejected", "", request_id, (time.perf_counter() - started) * 1000, method=request.method,
+                               path=request.url.path, status=response.status_code)
+        return response
+
+    def authorized(request: Request) -> None:
+        given = request.headers.get("authorization", "")
+        if not hmac.compare_digest(given.encode(), ("Bearer " + token).encode()):
+            raise HTTPException(status_code=401, detail="Zugangsschlüssel fehlt oder ist falsch")
+
+    guard = [Depends(authorized)]
+
+    def check(condition: bool, message: str) -> None:
+        if not condition:
+            raise HTTPException(status_code=400, detail=message)
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "version": __version__}
+
+    @app.post("/pair")
+    def pair():
+        """Hands the token out once, to the first caller, while the file `pairing` exists.
+        The installer creates that file; it is removed by this call."""
+        marker = directory / "pairing"
+        try:
+            marker.unlink()
+        except FileNotFoundError:
+            raise HTTPException(status_code=403, detail="Kopplung ist nicht geöffnet")
+        return {"token": token}
+
+    @app.post("/v1/anonymize", dependencies=guard)
+    def anonymize(body: AnonymizeBody, request: Request):
+        for item in body.items:
+            check(item.mode in MODES, "unbekannter Modus: " + item.mode)
+            check(item.format in ("", "json"), "unbekanntes Format: " + item.format)
+        return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive,
+                                body.confidential, request.state.request_id)
+
+    @app.post("/v1/deanonymize", dependencies=guard)
+    def deanonymize(body: DeanonymizeBody, request: Request):
+        return {"texts": engine.deanonymize(body.session_id, body.texts, request.state.request_id)}
+
+    @app.get("/v1/sessions", dependencies=guard)
+    def sessions():
+        return {"sessions": engine.sessions()}
+
+    @app.get("/v1/sessions/{session_id}/tokens", dependencies=guard)
+    def tokens(session_id: str):
+        return {"tokens": engine.tokens(session_id)}
+
+    @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
+    def findings(session_id: str):
+        return engine.findings(session_id)
+
+    @app.get("/v1/sessions/{session_id}/export", dependencies=guard)
+    def export(session_id: str):
+        return engine.export(session_id)
+
+    @app.delete("/v1/sessions/{session_id}", dependencies=guard)
+    def delete_session(session_id: str):
+        engine.delete_session(session_id)
+        return {"status": "deleted", "session_id": session_id}
+
+    @app.post("/v1/sessions/purge", dependencies=guard)
+    def purge(older_than_days: int = 30):
+        check(older_than_days >= 0, "older_than_days darf nicht negativ sein")
+        return {"status": "ok", "purged_sessions": engine.purge(older_than_days), "older_than_days": older_than_days}
+
+    @app.get("/v1/review/pending", dependencies=guard)
+    def pending(session_id: str | None = None):
+        return {"reviews": engine.pending_reviews(session_id)}
+
+    @app.post("/v1/review/{review_id}/attend", dependencies=guard)
+    def attend(review_id: str):
+        review = engine.attend_review(review_id)
+        if review is None:
+            raise HTTPException(status_code=404, detail="Diese Prüfung ist nicht mehr offen")
+        return review
+
+    @app.post("/v1/review/{review_id}/wait", dependencies=guard)
+    def wait(review_id: str, timeout: float = 25.0):
+        return {"status": engine.wait_review(review_id, max(0.0, min(timeout, 55.0)))}
+
+    @app.post("/v1/review/{review_id}/resolve", dependencies=guard)
+    def resolve(review_id: str, body: ResolveBody):
+        check(body.default in DECISIONS, "unbekannte Entscheidung: " + body.default)
+        for entry in body.decisions:
+            check(entry.decision in DECISIONS, "unbekannte Entscheidung: " + entry.decision)
+        return engine.resolve_review(review_id, {entry.index: entry.decision for entry in body.decisions}, body.default)
+
+    @app.get("/v1/decisions", dependencies=guard)
+    def decisions(scope_id: str | None = None):
+        return {"decisions": engine.decisions(scope_id)}
+
+    @app.post("/v1/decisions", dependencies=guard)
+    def decide(body: DecisionBody):
+        for entry in body.decisions:
+            check(entry.decision in DECISIONS + ("reset",), "unbekannte Entscheidung: " + entry.decision)
+        return engine.decide(body.session_id, [entry.model_dump() for entry in body.decisions])
+
+    @app.delete("/v1/decisions", dependencies=guard)
+    def reset_decision(entity_type: str, text: str, session_id: str = GLOBAL):
+        return engine.decide(session_id, [{"entity_type": entity_type, "text": text, "decision": "reset"}])
+
+    @app.get("/v1/events", dependencies=guard)
+    def events(session_id: str | None = None, kind: str | None = None, before: int | None = None, limit: int = 200):
+        """The service's diary, newest first: requests with their timings, reviews, decisions, errors."""
+        return {"events": engine.store.events(session_id, kind, before, limit)}
+
+    @app.get("/v1/stats", dependencies=guard)
+    def stats():
+        return engine.stats()
+
+    gui.mount(app, engine, directory)
+    return app

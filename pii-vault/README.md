@@ -1,0 +1,293 @@
+# PII vault
+
+A small service that finds personal data with [Microsoft Presidio](https://github.com/microsoft/presidio)
+and replaces it by placeholders that can be turned back. The opencode plugin in this
+repository calls it for every model request. The service holds **all** state: which values
+were found in a chat, which placeholder stands for which spelling, and every decision the
+user made (mask or false positive). The plugin keeps nothing.
+
+German first, English second: spaCy `de_core_news_lg` and `en_core_web_lg`, plus patterns
+for Austrian and German formats.
+
+## What it detects
+
+| Type | Found by | Mode |
+|---|---|---|
+| `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
+| `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
+| `PHONE_NUMBER` | pattern and libphonenumber, validated; AT/DE/CH and international | full, fast |
+| `EMAIL_ADDRESS`, `IBAN_CODE`, `CREDIT_CARD`, `IP_ADDRESS` (public addresses only) | Presidio | full, fast |
+| `BIC_CODE`, `PASSPORT_ID`, `DATE_OF_BIRTH`, 11-digit tax id | pattern, only next to a word that says what it is (`BIC`, `Reisepass`, `geb.` …) | full, fast |
+| `AT_SVNR` | pattern with check digit, next to `SVNR` etc. | full, fast |
+| `AT_DE_UID`, `AT_DE_COMPANY_REG`, `AT_DE_TAX_ID` | pattern (`ATU…`, `FN 123456a`, `HRB …`, `12 345/6789`) | full, fast |
+| `STREET_ADDRESS` | pattern: street with number, postal code with town | full, fast |
+| `API_KEY`, `DB_URI` | known key formats, `password = …`, connection strings with credentials | full, fast |
+
+Not detected on purpose: time stamps and plain dates, private and loopback IP addresses,
+posting codes (`KZ 000`, `Steuercode 20`). `URL` is off by default because every web page
+and log is full of them; switch it on with `PII_VAULT_EXTRA_ENTITIES=URL`.
+
+**Modes.** `full` runs NER and patterns, `fast` only the patterns (no language model, for
+high-volume tool output), `vault` only replaces values that are already known. The caller
+picks the mode per text.
+
+## One value, many spellings
+
+- A **placeholder per spelling**: `[[PERSON_1]]` is the first spelling seen, `[[PERSON_1v2]]`
+  the next one of the same person. A placeholder turns back into exactly the text it
+  replaced, so file paths and search patterns in tool calls stay correct, and the model
+  still sees that both are the same person.
+- **People**: titles and salutations are not part of the name (`Sehr geehrter Herr
+  Univ.-Prof. Dr. med. Lukas Maier` masks `Lukas Maier`). `Maier`, `L. Maier`, `MAIER`,
+  `Maier, Lukas` and the umlaut-free spelling belong to the same person, and so do
+  `Mayer`/`Meier`/`Meyer` and typing errors (`Schwarzeneger`). Different first names stay
+  different people. A lower-case name part alone is never masked (`klein`, `wolf`).
+- **Organisations**: the legal form does not matter (`ACME Ges.m.b.H.`, `ACME GmbH`, `Acme`).
+- **Phone numbers**: every spelling of a number is one value (`+43 (0) 664 …`, `0043-664/…`,
+  `0664 …`), also across line breaks.
+- **Codes** (IBAN, UID, tax numbers …): spaces, dashes and slashes do not matter.
+- **Addresses**: `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`,
+  `Mariahilferstrasse 42/3` are one address; so are `A-1070 Wien` and `1070 Wien`. An address is
+  kept down to the building: door, stair and floor (`42/3-5`, `42, Stg. 2, Top 3`, `42 Tür 7`) are
+  spellings of it, and so is an abbreviated street name whose letters fit (`Mhf. Str. 42`) once the
+  full address is known. Another house number is another address.
+- **Structure**: detection looks at a cleaned copy (XML/HTML tags and entities, JSON escapes,
+  hyphenated line wraps); masking matches values across line breaks and escaped breaks.
+
+## Structured data
+
+Tables are not checked as plain text. `structured.py` recognises CSV/TSV/semicolon- and
+pipe-separated text with a header row, Markdown tables, JSON arrays of objects and JSON lines
+(at least two rows; also inside other text and behind line numbers), and decides **one type per
+column** from the header name (German and English: `Nachname`, `E-Mail`, `Telefon`, `IBAN`,
+`Geburtsdatum`, `phone_number` …) and a sample of at most 30 values run through the detectors:
+
+- values alone decide when they are unambiguous (60 % of the sample is an e-mail address, a
+  phone number, an IBAN …), whatever the header says;
+- a header counts when at least half of the sample looks like what it says; vague headers
+  (`Name`, `Kunde`, `Ort`, `PLZ`) only next to another personal column;
+- ids, amounts, dates, status and product names stay untouched. A table without a personal
+  column is handled like any text.
+
+Every value of a personal column becomes a value of the chat with the usual rules (first name
+and surname of a row are one person, titles are not part of a name, street and house number
+are one address) and is masked in its cell; no detector runs over the cells. Around the
+table the text gets its mode, free-text cells too (up to 20 000 characters), the other cells
+the patterns only. Spellings that only make sense in a cell (a lone first name, a postal code)
+get a placeholder but are never searched for in other texts (`surfaces.scope = 'cell'`).
+
+**Review.** A personal column is one item: `{entity_type, text, source, masked, column:
+{headers, format, rows, count, samples}}`. Its decision applies to all values of the column
+that have none yet. `confirmed` and `once` are stored per value as for single findings;
+`false_positive` for a column is stored **for this chat only** (scope = the chat), never on
+the general list. Unattended requests mask the column like other undecided values.
+
+**JSON documents.** An item with `"format": "json"` is one JSON document (the plugin sends tool
+results with lists of objects this way). Only string values are changed: keys, order, numbers,
+booleans and `null` stay, and the answer is valid JSON of the same shape.
+
+A 5 000-row CSV with names, e-mail addresses and phone numbers (427 KB, 14 358 values) takes
+about 1.0 s on the first request, 0.02 s when repeated, 0.2 s when the chat's values changed.
+
+## Decisions
+
+A value that was never decided is put to the user (see the plugin). Three answers:
+
+| Decision | Effect |
+|---|---|
+| `confirmed` | masked, and from now on in every chat without asking |
+| `once` | masked in this chat; asked again in the next one |
+| `false_positive` | never masked again, in any chat; existing placeholders still turn back |
+
+A decision covers all spellings of the value. It can be changed or deleted (`reset`) at any
+time. A review screen takes a review once (`/attend`); the request then waits for the
+decision, and nobody polls. If no screen takes it within `PII_VAULT_GRACE` seconds (headless
+run), the value is masked without a decision and asked about with the next request.
+
+## Confidentiality markings
+
+`/v1/anonymize` first looks for markings that say a text must not leave the house: "streng
+vertraulich", "streng geheim", "strictly confidential", "top secret" — whole words, any case,
+also with a hyphen or a line break between the words. They are looked for in what the user
+wrote or attached and in tool results (items in mode `full` or `fast`), not in system prompts
+or model output. On a hit nothing is processed; the answer is
+`{"texts": [], "review": null, "confidential": [{marker, source, context}]}` and the caller
+must not send the request to a cloud model. `"confidential": false` in the request skips the
+check. Set your own list with `PII_VAULT_CONFIDENTIAL_MARKERS` (comma separated; `off`
+switches the check off).
+
+## Install (macOS, launchd)
+
+```sh
+./install.sh --host 0.0.0.0 --port 8765      # venv, Presidio, both spaCy models, launchd agents
+```
+
+It creates `~/.pii-vault/` (mode 700) with `vault.db`, `token` (the access key, mode 600)
+and the logs, starts `dev.piivault.server` and schedules `dev.piivault.purge` (Sundays 03:00,
+chats without activity for 30 days). Run it again to update; data and token are kept.
+
+**Give a client the key** without copying it by hand:
+
+```sh
+./vault_ctl.py open-pairing                                          # on the service's machine
+python3 vault_ctl.py --url http://<host>:8765 pair ~/.config/opencode/piivault.key   # on the client
+```
+
+`/pair` answers once and closes again.
+
+## Interface
+
+Every route except `/health` and `/pair` needs `Authorization: Bearer <token>`.
+
+| Route | Purpose |
+|---|---|
+| `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` | masked texts; with `interactive` and undecided values also `review: {id, count}`; `confidential` hits instead when a marking is found; `format: "json"` see [Structured data](#structured-data) |
+| `POST /v1/review/{id}/attend` | a review screen takes the review and gets its findings; the request then waits for the decision |
+| `POST /v1/review/{id}/wait?timeout=25` | blocks until `resolved`, `unattended` or `timeout`; `waiting` means call again |
+| `GET /v1/review/pending?session_id=` | open reviews (for inspection) |
+| `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` | decide a whole review in one call |
+| `POST /v1/deanonymize` `{session_id, texts}` | placeholders back to values |
+| `GET /v1/sessions/{id}/tokens` | placeholder → value, for turning a response stream back |
+| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings |
+| `GET/POST/DELETE /v1/decisions` | list, set (`confirmed`, `once`, `false_positive`, `reset`), delete |
+| `GET /v1/sessions` | chats that hold values, with counts |
+| `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge?older_than_days=` | audit and retention |
+| `GET /v1/events` | the diary: requests with timings, reviews, decisions, errors |
+| `GET /v1/stats` | counts and cache figures |
+
+`vault_ctl.py` wraps the admin routes (`events`, `stats`, `sessions`, `decisions`, `set-decision`, `reset-decision`,
+`export`, `delete-session`, `purge`).
+
+## Web GUI
+
+The service serves a page for watching chats and finding failures at `/ui/` (German). It shows
+the overview (version, counts, open reviews, errors of the last 24 hours, request latency, cache),
+the chats with their timeline and values, errors and rejected requests with traceback, the
+remembered decisions (change, delete) and the whole diary with filters. The search box in the
+header takes the request id the plugin shows to the user ("Vorgang abc123") or part of a chat id.
+
+**Password.** The GUI has its own password, separate from the access token. There is no default;
+until one is set, `/ui/` only says how to set it and the data routes answer 503.
+
+```sh
+./vault_ctl.py set-gui-password        # on the service's machine; asks twice, at least 12 characters
+echo "$PW" | ./vault_ctl.py set-gui-password    # or from stdin
+```
+
+Only a salted scrypt hash is stored, in `~/.pii-vault/gui_password` (mode 600). A new password
+takes effect at once and ends every open session. Delete the file to switch the GUI off.
+
+**What protects it** (it is meant to be reachable through a tunnel):
+
+- Session cookie `pii_vault_gui`: random, `HttpOnly`, `SameSite=Strict`, `Secure` when the request
+  came over https (`X-Forwarded-Proto`). Sessions live in the process (a restart logs everybody
+  out) and end 12 hours after the last action; the page's own refreshing does not extend them.
+- Five wrong passwords from one address within 15 minutes lock that address for 15 minutes,
+  doubling each time up to 12 hours; 50 wrong passwords from all addresses within 10 minutes pause
+  every login for 10 minutes. Every wrong password costs one second. The address is taken from
+  `CF-Connecting-IP`, then `X-Forwarded-For`, then the peer.
+- Everything that changes or reveals something is a `POST` that needs the cookie **and** the header
+  `X-PII-GUI: 1`, and an `Origin` that matches `Host` (or `X-Forwarded-Host`). `GET` changes nothing.
+- `/ui/api/…` takes the cookie only, never the bearer token; `/v1/…` takes the bearer token only.
+- No third-party scripts, fonts or styles. `Content-Security-Policy` without inline script,
+  `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`,
+  `Cache-Control: no-store`; data goes into the page as text, never as markup.
+- Real values are hidden until asked for. Logins (also failed ones and lockouts), every reveal of
+  real values and every action are written to the diary (`gui_login`, `gui_login_failed`,
+  `gui_lockout`, `gui_logout`, `gui_reveal`, `gui_action`), without passwords and without values.
+
+| Route | Purpose |
+|---|---|
+| `GET /` , `GET /ui` | redirect to `/ui/` |
+| `GET /ui/`, `GET /ui/static/app.js`, `GET /ui/static/app.css` | the page; holds no data |
+| `GET /ui/api/session`, `POST /ui/api/login` `{password}`, `POST /ui/api/logout` | login state, login, logout |
+| `GET /ui/api/overview` | status, counts, open reviews, errors, latency (median, 95 %, longest), cache |
+| `GET /ui/api/chats?q=` | chats with number of values, last activity, open review, errors |
+| `GET /ui/api/chat?id=` | one chat: placeholders, types, ratings; no real values |
+| `POST /ui/api/chat/reveal` `{id}` | the same with the real spellings; written to the diary |
+| `POST /ui/api/chat/delete` `{id}` | deletes the chat (through the engine) |
+| `GET /ui/api/events?kind=&chat=&request_id=&problems=&no404=&since_minutes=&start=&end=&before=&after=&limit=` | the diary; `start`/`end` in Vienna time (`2026-11-29T10:15`) |
+| `GET /ui/api/find?q=` | a request id (or its beginning) or part of a chat id |
+| `GET /ui/api/decisions?scope=&entity_type=&q=` | remembered decisions without their texts; `scope`: `global`, `chats` or a chat id |
+| `POST /ui/api/decisions/reveal` | the same with texts; written to the diary |
+| `POST /ui/api/decisions/change` `{id, decision}`, `POST /ui/api/decisions/delete` `{id}` | `confirmed` or `false_positive`, always for all chats; delete resets (through the engine) |
+
+**Behind a tunnel.** Forward only `/`, `/ui` and `/ui/*` to the service. `/v1/*` and above all
+`/pair` (it hands the access token to the first caller while pairing is open) have no business on
+the internet. The tunnel must pass `Host` unchanged (or set `X-Forwarded-Host`) and set
+`X-Forwarded-Proto: https`; Cloudflare does both and adds `CF-Connecting-IP`. Unauthenticated
+requests leave a `rejected` line in the diary; a rate limit or an access policy in front keeps
+scanners from filling it.
+
+Limits: a failed request is written down without its chat (the diary has the path, not the body),
+so the error count of a chat only includes requests whose path names the chat; the link "Was davor
+und danach geschah" shows the diary around the failure instead. Deleting a chat leaves its diary
+lines until the next purge.
+
+## Diary: what the service writes down about itself
+
+Every request is recorded in the table `events`, never with request texts or real values (values
+appear as placeholders and types only):
+
+- `anonymize` with counts, check levels and timings split into waiting for the lock, detection and
+  masking, how many texts were new (the rest came from the caches), new placeholders, open findings;
+- the life of a review (`review_opened`, `review_attended`, `review_resolved`, `review_closed` with
+  the reason), `decision`, `confidential`;
+- `deanonymize` with **placeholders that do not exist in the chat** (a model that invented or
+  changed one is the usual reason for a tool call gone wrong);
+- `error` with path, error class, message and traceback, `rejected` for refused requests.
+
+Every response carries `x-pii-request-id`. A failing request answers "Interner Fehler im
+PII-Dienst (Vorgang <id>)"; the plugin shows that in the chat, and the id finds the entry.
+
+```sh
+./vault_ctl.py events --kind error --limit 20
+./vault_ctl.py events --session <chat id>
+```
+
+`GET /v1/events?session_id=&kind=&before=&limit=` returns the same. The weekly purge removes
+entries older than its retention. The web GUI is the comfortable way to read it.
+
+## Load
+
+`tools/bench.py <url> <token> <users> [lines]` runs N concurrent chats against a **test instance**
+(own `PII_VAULT_HOME` and port, never the live one). The service does not yet hold 70 concurrent
+users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.md).
+
+## Settings (environment)
+
+| Variable | Default | |
+|---|---|---|
+| `PII_VAULT_HOME` | `~/.pii-vault` | database, token, logs |
+| `PII_VAULT_GRACE` | `8` | seconds a new review waits for a review screen to take it |
+| `PII_VAULT_CONFIDENTIAL_MARKERS` | see above | confidentiality markings, comma separated; `off` for none |
+| `PII_VAULT_REVIEW_TIMEOUT` | `7200` | a held request ends after two hours |
+| `PII_VAULT_MAX_FULL_CHARS` | `400000` | longer texts get `fast` instead of `full` |
+| `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_lg`, `en_core_web_lg` | spaCy models |
+| `PII_VAULT_EXTRA_ENTITIES` | | `URL` |
+
+## Performance
+
+Detection results are cached per text, masked texts per chat state; a repeated history
+costs a hash lookup. A decision or a new value invalidates only what it can change. On an
+M-series Mac `full` handles about 30 KB per second, `fast` about 200 KB per second. One
+process on purpose: caches and the SQLite connection live in it.
+
+## Limits
+
+- The database holds the real values in clear text. It is readable by the owner only;
+  put the machine's disk encryption (FileVault) underneath.
+- The service speaks plain HTTP. Use it in a trusted network or behind a TLS proxy.
+- NER makes mistakes in both directions. Names without a title in running text depend on
+  it; that is what the review and the remembered decisions are for.
+- Only text is searched. Images and binary attachments pass unseen.
+
+## Tests
+
+```sh
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m spacy download de_core_news_lg && .venv/bin/python -m spacy download en_core_web_lg
+.venv/bin/python -m pytest tests -q
+```
+
+`tests/test_presidio.py` runs the real detectors and is skipped when the models are missing.

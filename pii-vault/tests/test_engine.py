@@ -1,0 +1,329 @@
+import threading
+import time
+
+from pii_vault.vault import SessionVault, Store
+
+PEOPLE = {"Lukas Maier": "PERSON", "AT61 1904 3002 3457 3201": "IBAN_CODE", "+43 (0) 664 123 45 67": "PHONE_NUMBER",
+          "LoggerFactory": "ORGANIZATION", "lukas.maier@example.at": "EMAIL_ADDRESS"}
+
+
+def anon(engine, session, text, mode="full", interactive=False, source=""):
+    return engine.anonymize(session, [{"text": text, "mode": mode, "source": source}], interactive)
+
+
+def one(engine, session, text, mode="full"):
+    return anon(engine, session, text, mode)["texts"][0]
+
+
+# ---- the vault itself ---------------------------------------------------------
+
+def test_every_spelling_has_its_own_token_and_turns_back_exactly():
+    vault = SessionVault(Store(), "s")
+    vault.register("Herr Mag. Lukas Maier", "PERSON")
+    masked = vault.replace("Lukas Maier, L. Maier und MAIER; auch lukas maier.")
+    assert masked == "[[PERSON_1]], [[PERSON_1v2]] und [[PERSON_1v3]]; auch [[PERSON_1v4]]."
+    assert vault.restore(masked) == "Lukas Maier, L. Maier und MAIER; auch lukas maier."
+
+
+def test_name_parts_do_not_match_ordinary_words():
+    vault = SessionVault(Store(), "s")
+    vault.register("Klein Wolf", "PERSON")
+    text = "ein klein wenig; der wolf heult; max_value = max(a, b)"
+    assert vault.replace(text) == text
+    assert vault.replace("Herr Wolf kam.") == "Herr [[PERSON_1v2]] kam."
+
+
+def test_tokens_are_never_masked_again():
+    vault = SessionVault(Store(), "s")
+    vault.register("PERSON", "ORGANIZATION")
+    assert vault.replace("[[PERSON_1]] bei PERSON") == "[[PERSON_1]] bei [[ORGANIZATION_1]]"
+
+
+def test_values_match_across_line_breaks_and_json_escapes():
+    vault = SessionVault(Store(), "s")
+    vault.register("Markus Weber", "PERSON")
+    vault.register("AT61 1904 3002 3457 3201", "IBAN_CODE")
+    xml = "<Invoice><Customer>Markus\n  Weber</Customer><IBAN>AT61\n1904 3002 3457 3201</IBAN></Invoice>"
+    assert vault.replace(xml) == "<Invoice><Customer>[[PERSON_1]]</Customer><IBAN>[[IBAN_CODE_1]]</IBAN></Invoice>"
+    assert vault.replace('{"n": "Markus\\nWeber", "iban": "AT611904300234573201"}') == \
+        '{"n": "[[PERSON_1]]", "iban": "[[IBAN_CODE_1v2]]"}'
+
+
+def test_phone_spellings_are_one_number():
+    vault = SessionVault(Store(), "s")
+    vault.register("+43 (0) 664 123 45 67", "PHONE_NUMBER")
+    text = "Alt: 0043-664/1234567 oder +43 -0664 123-45-67 bzw. 0664 1234567."
+    masked = vault.replace(text)
+    assert "664" not in masked and masked.count("[[PHONE_NUMBER_1") == 3
+    assert vault.restore(masked) == text
+    assert len([e for e in vault.entities.values() if e.entity_type == "PHONE_NUMBER"]) == 1
+
+
+def test_people_are_linked_by_sound_and_typo_but_not_across_first_names():
+    vault = SessionVault(Store(), "s")
+    first = vault.register("Lukas Maier", "PERSON")
+    assert vault.register("L. Mayer", "PERSON") is first
+    assert vault.register("Lukas Meier", "PERSON") is first
+    assert vault.register("Anna Mayer", "PERSON") is not first
+    arnold = vault.register("Christoph Schwarzenegger", "PERSON")
+    assert vault.register("Christoph Schwarzeneger", "PERSON") is arnold
+    assert vault.register("Christoph Bergmann", "PERSON") is not arnold
+
+
+def test_organisations_are_linked_without_their_legal_form():
+    vault = SessionVault(Store(), "s")
+    acme = vault.register("AlpenTech Ges.m.b.H.", "ORGANIZATION")
+    assert vault.register("Alpentech GmbH", "ORGANIZATION") is acme
+    masked = vault.replace("Kurzform: Alpentech GmbH bzw. Alpentech; ALPENTECH AG")
+    assert "lpen" not in masked.lower().replace("alpentech ag", "")
+    assert vault.register("Alpenbau GmbH", "ORGANIZATION") is not acme
+
+
+def test_street_abbreviation_is_the_same_address():
+    vault = SessionVault(Store(), "s")
+    vault.register("Mariahilfer Straße 42/3", "STREET_ADDRESS")
+    assert vault.replace("Lieferung an Mariahilfer Str. 42/3.") == "Lieferung an [[STREET_ADDRESS_1v2]]."
+    assert vault.replace("Mariahilferstrasse 42/3") == "[[STREET_ADDRESS_1v3]]"
+
+
+def test_every_spelling_of_an_address_is_masked_and_turns_back():
+    vault = SessionVault(Store(), "s")
+    street = vault.register("Mariahilfer Straße 42/3", "STREET_ADDRESS")
+    town = vault.register("A-1070 Wien", "STREET_ADDRESS")
+    for spelling in ("Mariahilfer-Straße 42/3", "Mariahilfer Straße 42 / 3", "mariahilferstr. 42/3", "MARIAHILFER STRASSE 42/3",
+                     "Mariahilfer\nStraße 42/3", "Mariahilfer Str 42/3"):
+        masked = vault.replace("an " + spelling + ", dann")
+        assert masked.startswith("an [[STREET_ADDRESS_1") and masked.endswith("]], dann"), (spelling, masked)
+        assert vault.restore(masked) == "an " + " ".join(spelling.split()) + ", dann"
+        assert vault.register(spelling, "STREET_ADDRESS") is street
+    for spelling in ("1070 Wien", "A 1070 Wien", "a-1070 wien", "A - 1070 Wien"):
+        assert vault.replace(spelling).startswith("[[STREET_ADDRESS_2"), spelling
+        assert vault.register(spelling, "STREET_ADDRESS") is town
+    # Door, stair and floor belong to the building: masked with it, each spelling turns back exactly.
+    for spelling in ("Mariahilfer Straße 42", "Mariahilfer Straße 42/3-5", "Mariahilfer Str. 42, Stg. 2, Top 3",
+                     "Mariahilfer Straße 42 Tür 7", "Mariahilfer Straße 42/31"):
+        masked = vault.replace("an " + spelling + ". Dann")
+        assert masked.startswith("an [[STREET_ADDRESS_1") and masked.endswith("]]. Dann"), (spelling, masked)
+        assert vault.restore(masked) == "an " + spelling + ". Dann"
+        assert vault.register(spelling, "STREET_ADDRESS") is street
+    # An abbreviated street name is the known address when its letters fit the name.
+    for spelling in ("Mhf. Str. 42/3", "Mariah. Straße 42", "Mariahilf.-Str. 42"):
+        assert vault.replace(spelling).startswith("[[STREET_ADDRESS_1"), spelling
+    for other in ("Mozart. Str. 42", "Xy. Str. 42", "M. Str. 42"):
+        assert "[[" not in vault.replace(other), other
+    # Another house number or another town is another address.
+    for other in ("Mariahilfer Straße 44", "Mariahilfer Straße 142/3", "Mariahilfer Straße 421",
+                  "Neubaugasse 42/3", "1070 Wiener Neustadt", "11070 Wien", "2070 Wien"):
+        assert "[[" not in vault.replace(other), other
+    lane = vault.register("Stiftgasse 5", "STREET_ADDRESS")
+    assert vault.replace("Stiftg. 5 und Stift-Gasse 5") == "[[STREET_ADDRESS_3v2]] und [[STREET_ADDRESS_3v3]]"
+    assert vault.register("Stiftg. 5", "STREET_ADDRESS") is lane
+    again = SessionVault(vault.store, "s")
+    assert again.replace("Mariahilfer-Straße 42 / 3") .startswith("[[STREET_ADDRESS_1")
+
+
+def test_vault_survives_a_restart():
+    store = Store()
+    vault = SessionVault(store, "s")
+    vault.register("Lukas Maier", "PERSON")
+    masked = vault.replace("Lukas Maier und L. Maier")
+    again = SessionVault(store, "s")
+    assert again.restore(masked) == "Lukas Maier und L. Maier"
+    assert again.replace("Maier") == "[[PERSON_1v3]]"
+    assert SessionVault(store, "other").replace("Lukas Maier") == "Lukas Maier"
+
+
+# ---- detection modes, decisions, caches ---------------------------------------
+
+def test_modes_full_detects_fast_only_patterns_vault_only_known(make_engine):
+    engine = make_engine(PEOPLE, fast={"IBAN_CODE"})
+    text = "Lukas Maier, IBAN AT61 1904 3002 3457 3201"
+    assert one(engine, "a", text, "vault") == text
+    assert one(engine, "a", text, "fast") == "Lukas Maier, IBAN [[IBAN_CODE_1]]"
+    assert one(engine, "a", text, "full") == "[[PERSON_1]], IBAN [[IBAN_CODE_1]]"
+    assert one(engine, "a", "Maier schrieb", "vault") == "[[PERSON_1v2]] schrieb"
+
+
+def test_a_value_found_later_is_masked_in_earlier_texts_of_the_same_request(make_engine):
+    engine = make_engine(PEOPLE)
+    result = engine.anonymize("s", [{"text": "Notiz zu Maier", "mode": "vault"},
+                                    {"text": "Lukas Maier ruft an", "mode": "full"}], False)
+    assert result["texts"] == ["Notiz zu [[PERSON_1v2]]", "[[PERSON_1]] ruft an"]
+
+
+def test_roundtrip_through_a_tool_call(make_engine):
+    engine = make_engine(PEOPLE)
+    prompt = one(engine, "s", "Suche Rechnung von Lukas Maier (IBAN AT61 1904 3002 3457 3201)")
+    assert prompt == "Suche Rechnung von [[PERSON_1]] (IBAN [[IBAN_CODE_1]])"
+    args = engine.deanonymize("s", ["[[PERSON_1]]", "[[IBAN_CODE_1]]", "[[PERSON_9]] bleibt"])
+    assert args == ["Lukas Maier", "AT61 1904 3002 3457 3201", "[[PERSON_9]] bleibt"]
+    assert engine.tokens("s") == {"[[PERSON_1]]": "Lukas Maier", "[[IBAN_CODE_1]]": "AT61 1904 3002 3457 3201"}
+
+
+def test_unattended_requests_mask_everything_and_leave_it_open(make_engine):
+    engine = make_engine(PEOPLE)
+    assert one(engine, "s", "Lukas Maier nutzt LoggerFactory") == "[[PERSON_1]] nutzt [[ORGANIZATION_1]]"
+    ratings = {f["text"]: f["rating"] for f in engine.findings("s")["findings"]}
+    assert ratings == {"Lukas Maier": "open", "LoggerFactory": "open"}
+    assert engine.findings("s")["open"] == 2
+
+
+def test_review_decisions_are_applied_and_remembered(make_engine):
+    engine = make_engine(PEOPLE)
+    text = "Lukas Maier nutzt LoggerFactory, Mail lukas.maier@example.at"
+    first = anon(engine, "s", text, interactive=True, source="Eingabe")
+    assert first["review"]["count"] == 3
+    review = engine.pending_reviews("s")[0]
+    by_text = {item["text"]: item for item in review["items"]}
+    assert by_text["Lukas Maier"]["source"] == "Eingabe" and by_text["Lukas Maier"]["masked"] is False
+    engine.resolve_review(review["id"], {by_text["LoggerFactory"]["index"]: "false_positive",
+                                         by_text["lukas.maier@example.at"]["index"]: "once"}, "confirmed")
+    assert engine.wait_review(review["id"], 1) == "resolved"
+    assert one(engine, "s", text) == "[[PERSON_1]] nutzt LoggerFactory, Mail [[EMAIL_ADDRESS_1]]"
+    # Another chat: the person and the false positive are remembered, the "once" value is asked again.
+    second = anon(engine, "t", text, interactive=True)
+    assert [item["text"] for item in engine.pending_reviews("t")[0]["items"]] == ["lukas.maier@example.at"]
+    assert second["texts"][0] == "[[PERSON_1]] nutzt LoggerFactory, Mail lukas.maier@example.at"
+    ratings = {f["text"]: f["rating"] for f in engine.findings("s")["findings"]}
+    assert ratings == {"Lukas Maier": "confirmed", "lukas.maier@example.at": "once"}
+
+
+def test_a_decision_covers_other_spellings(make_engine):
+    engine = make_engine({"Herr Mag. Lukas Maier": "PERSON", "lukas maier": "PERSON"})
+    engine.decide("GLOBAL", [{"entity_type": "PERSON", "text": "Lukas Maier", "decision": "false_positive"}])
+    result = anon(engine, "s", "Herr Mag. Lukas Maier, klein: lukas maier", interactive=True)
+    assert result["review"] is None and "[[" not in result["texts"][0]
+
+
+def test_review_without_reviewer_ends_unattended_and_masks(make_engine):
+    engine = make_engine(PEOPLE, grace=0.1)
+    first = anon(engine, "s", "Lukas Maier", interactive=True)
+    assert first["texts"] == ["Lukas Maier"]            # nothing is sent on in this state: the plugin waits
+    assert engine.wait_review(first["review"]["id"], 2) == "unattended"
+    assert one(engine, "s", "Lukas Maier") == "[[PERSON_1]]"
+    # The next request asks about the value that was masked meanwhile.
+    later = anon(engine, "s", "Lukas Maier", interactive=True)
+    item = engine.pending_reviews("s")[0]["items"][0]
+    assert later["texts"] == ["[[PERSON_1]]"] and item["masked"] is True and item["text"] == "Lukas Maier"
+
+
+def test_a_review_taken_by_a_screen_waits_for_the_decision_without_being_asked_again(make_engine):
+    engine = make_engine(PEOPLE, grace=0.1)
+    review_id = anon(engine, "s", "Lukas Maier", interactive=True)["review"]["id"]
+    taken = engine.attend_review(review_id)
+    assert [item["text"] for item in taken["items"]] == ["Lukas Maier"]
+    time.sleep(0.3)                                    # well past the grace period, and nobody polls
+    assert engine.wait_review(review_id, 0.1) == "waiting"
+    engine.resolve_review(review_id, {}, "confirmed")
+    assert engine.wait_review(review_id, 0.1) == "resolved"
+    assert engine.attend_review(review_id) is None and engine.attend_review("unknown") is None
+
+
+def test_wait_is_released_by_resolve(make_engine):
+    engine = make_engine(PEOPLE, grace=5)
+    review_id = anon(engine, "s", "Lukas Maier", interactive=True)["review"]["id"]
+    assert engine.wait_review(review_id, 0.1) == "waiting"
+    result = {}
+    waiter = threading.Thread(target=lambda: result.update(status=engine.wait_review(review_id, 5)))
+    waiter.start()
+    time.sleep(0.1)
+    engine.resolve_review(review_id, {}, "once")
+    waiter.join(2)
+    assert result == {"status": "resolved"}
+    assert engine.resolve_review(review_id, {}, "once") == {"status": "not_found"}
+
+
+def test_rating_can_be_changed_and_old_tokens_still_turn_back(make_engine):
+    engine = make_engine(PEOPLE)
+    masked = one(engine, "s", "Lukas Maier nutzt LoggerFactory")
+    engine.decide("s", [{"entity_type": "ORGANIZATION", "text": "LoggerFactory", "decision": "false_positive"}])
+    assert one(engine, "s", "Lukas Maier nutzt LoggerFactory") == "[[PERSON_1]] nutzt LoggerFactory"
+    assert engine.deanonymize("s", [masked]) == ["Lukas Maier nutzt LoggerFactory"]
+    assert [f["masked"] for f in engine.findings("s")["findings"] if f["text"] == "LoggerFactory"] == [False]
+    engine.decide("s", [{"entity_type": "ORGANIZATION", "text": "LoggerFactory", "decision": "confirmed"}])
+    assert one(engine, "s", "LoggerFactory") == "[[ORGANIZATION_1]]"
+    engine.decide("s", [{"entity_type": "ORGANIZATION", "text": "LoggerFactory", "decision": "reset"}])
+    assert engine.decisions() == []
+
+
+def test_false_positive_reaches_other_chats(make_engine):
+    engine = make_engine(PEOPLE)
+    assert one(engine, "a", "LoggerFactory") == "[[ORGANIZATION_1]]"
+    assert one(engine, "b", "LoggerFactory") == "[[ORGANIZATION_1]]"
+    engine.decide("a", [{"entity_type": "ORGANIZATION", "text": "LoggerFactory", "decision": "false_positive"}])
+    assert one(engine, "b", "LoggerFactory", "vault") == "LoggerFactory"
+
+
+def test_repeated_texts_come_from_the_cache_until_something_changes(make_engine):
+    engine = make_engine(PEOPLE)
+    text = "Lukas Maier nutzt LoggerFactory"
+    one(engine, "s", text)
+    calls, misses = engine.detector.calls, engine.masked.misses
+    for _ in range(3):
+        assert one(engine, "s", text) == "[[PERSON_1]] nutzt [[ORGANIZATION_1]]"
+    assert engine.detector.calls == calls and engine.masked.misses == misses
+    engine.decide("s", [{"entity_type": "ORGANIZATION", "text": "LoggerFactory", "decision": "false_positive"}])
+    assert one(engine, "s", text) == "[[PERSON_1]] nutzt LoggerFactory"
+
+
+def test_sessions_are_separate_and_can_be_deleted(make_engine):
+    engine = make_engine(PEOPLE)
+    one(engine, "a", "Lukas Maier")
+    assert one(engine, "b", "Maier", "vault") == "Maier"
+    assert engine.stats()["sessions"] == 1 and engine.stats()["entities_by_type"] == {"PERSON": 1}
+    assert engine.export("a")["entities"][0]["spellings"] == {"[[PERSON_1]]": "Lukas Maier"}
+    engine.delete_session("a")
+    assert engine.deanonymize("a", ["[[PERSON_1]]"]) == ["[[PERSON_1]]"]
+    assert engine.purge(0) == 0
+
+
+# ---- confidentiality markings ---------------------------------------------------------
+
+def test_confidentiality_markings_are_whole_words_in_any_spelling():
+    from pii_vault import normalize as nz
+    pattern = nz.confidential_pattern(nz.CONFIDENTIAL_MARKERS)
+    for text in ("STRENG VERTRAULICH — Projekt Nordstern", "streng\nvertraulich", "streng-vertraulich", "Streng  geheim",
+                 "STRICTLY CONFIDENTIAL", "Top Secret", "Vermerk: Streng vertraulich."):
+        assert nz.confidential_hit(text, pattern), text
+    for text in ("top secretary", "strictly confidentiality", "unstreng-vertraulich", "TopSecretService",
+                 "ob streng vertrauliche Daten enthalten sind", "vertraulich"):
+        assert nz.confidential_hit(text, pattern) is None, text
+    hit = nz.confidential_hit("Seite 1\nSTRENG\nVERTRAULICH\nÜbernahmeplan Nordstern", pattern)
+    assert hit == {"marker": "STRENG VERTRAULICH", "context": "Seite 1 STRENG VERTRAULICH Übernahmeplan Nordstern"}
+    assert nz.confidential_pattern(()) is None and nz.confidential_hit("Top Secret", None) is None
+
+
+def test_a_marked_request_is_not_processed_and_says_where_the_marking_is(make_engine):
+    engine = make_engine(PEOPLE)
+    items = [{"text": "System: streng vertraulich behandeln", "mode": "vault", "source": ""},
+             {"text": "Fasse die Datei für Lukas Maier zusammen", "mode": "full", "source": "Eingabe"},
+             {"text": "Vermerk: STRENG VERTRAULICH\nÜbernahmeplan", "mode": "full", "source": "Werkzeug read"},
+             {"text": "noch einmal streng vertraulich", "mode": "full", "source": "Werkzeug read"},
+             {"text": "ok, streng vertraulich", "mode": "vault", "source": "Werkzeug edit"}]
+    result = engine.anonymize("s", items, True)
+    assert result["texts"] == [] and result["review"] is None
+    assert result["confidential"] == [{"marker": "STRENG VERTRAULICH", "context": "Vermerk: STRENG VERTRAULICH Übernahmeplan",
+                                       "source": "Werkzeug read"}]
+    assert engine.findings("s")["findings"] == [] and engine.pending_reviews("s") == []
+    # The caller can ask for masking anyway (the check is its decision), and unmarked requests are untouched by it.
+    assert engine.anonymize("s", items, False, confidential=False)["texts"][1] == "Fasse die Datei für [[PERSON_1]] zusammen"
+    assert engine.anonymize("s", items[:2], False)["confidential"] == []
+
+
+def test_markings_can_be_changed_or_switched_off(make_engine):
+    custom = make_engine({}, confidential_markers=("nur für den Vorstand",))
+    assert custom.anonymize("s", [{"text": "NUR FÜR DEN VORSTAND", "mode": "full", "source": "Eingabe"}], False)["confidential"]
+    assert custom.anonymize("s", [{"text": "streng vertraulich", "mode": "full", "source": "Eingabe"}], False)["confidential"] == []
+    off = make_engine({}, confidential_markers=())
+    assert off.anonymize("s", [{"text": "streng vertraulich", "mode": "full", "source": "Eingabe"}], False)["confidential"] == []
+
+
+def test_a_name_part_stays_case_bound_after_it_was_seen():
+    vault = SessionVault(Store(), "s")
+    vault.register("Herr Mag. Lukas Müller", "PERSON")
+    assert vault.replace("Müller und Lukas kamen, auch MÜLLER.") == "[[PERSON_1v2]] und [[PERSON_1v3]] kamen, auch [[PERSON_1v4]]."
+    # Seen as a spelling now, but the lower-case words are still ordinary words.
+    assert vault.replace("der müller mahlt, lukas") == "der müller mahlt, lukas"
+    assert vault.replace("lukas müller, LUKAS MÜLLER") == "[[PERSON_1v5]], [[PERSON_1v6]]"
+    again = SessionVault(vault.store, "s")
+    assert again.replace("der müller mahlt") == "der müller mahlt" and again.replace("Müller") == "[[PERSON_1v2]]"

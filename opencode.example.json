@@ -4,8 +4,13 @@
   "small_model": "llmrouter/elegy-5.3",
   "plugins": [
     {
-      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.3.6",
+      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0",
       "options": {
+        "vaultURL": "{file:piivault.url}",
+        "vaultKey": "{file:piivault.key}",
+        "localModels": [
+          "llmrouter/canto-4"
+        ],
         "baseURL": "{file:llmrouter.url}",
         "apiKey": "{file:llmrouter.key}"
       }
@@ -17,10 +22,7 @@
       "name": "LLM-Router (OpenAI)",
       "options": {
         "baseURL": "{file:llmrouter.url}",
-        "apiKey": "{file:llmrouter.key}",
-        "headers": {
-          "x-llmrouter-pii-review": "attended"
-        }
+        "apiKey": "{file:llmrouter.key}"
       },
       "models": {
         "canto-4": {

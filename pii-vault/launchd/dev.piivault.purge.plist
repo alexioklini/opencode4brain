@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.piivault.purge</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__DIR__/.venv/bin/python</string>
+        <string>__DIR__/vault_ctl.py</string>
+        <string>--url</string>
+        <string>http://127.0.0.1:__PORT__</string>
+        <string>purge</string>
+        <string>--days</string>
+        <string>__DAYS__</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key>
+        <integer>0</integer>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>__HOME__/.pii-vault/purge.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/.pii-vault/purge.log</string>
+</dict>
+</plist>

@@ -1,0 +1,912 @@
+# PII-Schutz in opencode: Dienst und Plugin
+
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.4.0 · Dienst `pii-vault` 1.0.0
+
+Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
+zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
+Dienst spricht (samt Prüfdialog) und wie gespeichert und zwischengespeichert wird.
+
+Kurzfassung in einem Satz: **Das Modell sieht Platzhalter, du siehst echte Werte, und der
+Dienst merkt sich, was du entschieden hast.**
+
+## 1. Aufbau
+
+```
+du ──► opencode ──► Plugin (Server-Teil, Hooks) ──► LLM-Router ──► Modell
+                         │        ▲
+                         ▼        │   HTTP im LAN, Zugangsschlüssel
+                    PII-Vault auf dem M4 (Presidio, SQLite)
+                         ▲
+        Plugin (Terminal / Desktop): Prüfdialog, /pii, /pii-status
+```
+
+| Teil | Wo | Aufgabe |
+|---|---|---|
+| **PII-Vault** (`pii-vault/`) | M4, Port 8765, launchd `dev.piivault.server` | Erkennung (Microsoft Presidio + spaCy), Platzhalter, Entscheidungen, Prüfungen, Zwischenspeicher. Hält **alle** Daten. |
+| **Plugin, Server-Teil** (`src/server.js`) | im opencode-Server auf deinem Rechner | Hooks an der Modellgrenze: decken, zurückübersetzen, sperren. Hält **keine** Daten. |
+| **Plugin, Terminal und Desktop** (`src/tui.js`, `src/gui.js`) | in der Oberfläche | Prüfdialog, `/pii`, `/pii-status`, `/moa`. Halten **keine** Daten. |
+| **LLM-Router** | M4, Port 8424 | Reicht Anfragen an die Modelle weiter. Hat mit PII nichts mehr zu tun. |
+
+Grundsätze:
+
+- **Gedeckt wird nur, was zum Modell geht.** Der gespeicherte Chat auf deinem Rechner enthält
+  die echten Werte; er verlässt den Rechner nicht.
+- **Ohne Dienst wird nichts gesendet.** Ist der Vault nicht erreichbar, scheitert die Anfrage
+  mit einer Erklärung (umstellbar mit `failOpen`).
+- **Lokale Modelle bekommen alles unverändert.** Für sie wird nichts geprüft und nichts gedeckt.
+- **Streng vertrauliche Daten gehen nie an ein Cloud-Modell.**
+
+## 2. Ablauf einer Anfrage
+
+1. **Vor jeder Modellanfrage** (Hook `context`, ebenso `title`, `compaction`, `generate`):
+   Das Plugin sammelt alle Texte der Anfrage – Systemprompt, Nachrichten, Werkzeugaufrufe,
+   Werkzeugergebnisse – und schickt sie in **einem** Aufruf an den Dienst, jeden mit einer
+   Prüfstufe (Abschnitt 4).
+2. **Vertraulichkeit zuerst:** Trägt deine Eingabe, ein Anhang oder ein Werkzeugergebnis eine
+   Kennzeichnung wie „Streng vertraulich“, verarbeitet der Dienst nichts und meldet die
+   Fundstelle. Das Plugin bricht die Anfrage mit einer Meldung im Chat ab (Abschnitt 8).
+3. **Erkennen und entscheiden:** Der Dienst sucht nach personenbezogenen Werten. Für jeden Fund
+   schaut er nach, ob es schon eine Entscheidung gibt:
+   - „Fehlalarm“ → bleibt im Klartext,
+   - „maskieren“ → wird gedeckt,
+   - noch nie entschieden → kommt in eine **Prüfung**; die Anfrage wartet (Abschnitt 7).
+
+   Tabellen (CSV, Markdown-Tabellen, JSON-Listen) werden dabei **spaltenweise** behandelt: eine
+   Spalte „Nachname“ ist als Ganzes personenbezogen, auch wenn kein Satz um die Namen steht
+   (Abschnitt 14).
+4. **Decken:** Jeder bekannte Wert wird in allen Texten der Anfrage durch seinen Platzhalter
+   ersetzt, auch in früheren Nachrichten desselben Chats. Enthält die Anfrage Platzhalter,
+   bekommt das Modell einen kurzen Hinweis, was Platzhalter sind und dass es sie zeichengenau
+   übernehmen soll.
+5. **Antwort** (Hook `http.response`): Während die Antwort einläuft, werden Platzhalter im
+   Text, in der Begründung (Reasoning) und in Werkzeugargumenten zurückübersetzt. Du liest
+   echte Werte.
+6. **Werkzeugaufruf** (Hook `tool execute.before`): Platzhalter, die doch noch in den
+   Argumenten stehen, werden vor der Ausführung zurückübersetzt. Das Werkzeug arbeitet mit
+   dem echten Dateinamen, dem echten Suchwort.
+7. **Werkzeugergebnis:** Es wird unverändert gespeichert und bei der nächsten Modellanfrage
+   (Schritt 1) geprüft und gedeckt.
+
+Unteragenten teilen sich den Tresor des Chats, der sie gestartet hat: dieselben Platzhalter,
+dieselben Entscheidungen.
+
+## 3. Platzhalter
+
+- Form: `[[ART_Nummer]]`, zum Beispiel `[[PERSON_1]]`, `[[IBAN_CODE_2]]`. Die eckigen Klammern
+  stören weder XML/HTML noch JSON, Markdown oder Shell-Argumente.
+- **Ein Platzhalter je Schreibweise:** `[[PERSON_1]]` ist die zuerst gesehene Schreibweise,
+  `[[PERSON_1v2]]` die nächste derselben Person, `[[PERSON_1v3]]` die dritte. Gleiche Nummer
+  heißt: derselbe Mensch, dasselbe Ding.
+- **Rückübersetzung ist deshalb zeichengenau:** Jeder Platzhalter wird wieder zu genau dem
+  Text, den er ersetzt hat. Das ist für Werkzeuge wesentlich – ein Dateipfad oder Suchmuster
+  darf nicht zu einer „schöneren“ Schreibweise werden.
+- Die Nummern gelten **je Chat**. `[[PERSON_1]]` ist in zwei Chats nicht dieselbe Person.
+- Unbekannte Platzhalter (vom Modell erfunden) bleiben unverändert stehen.
+
+## 4. Was wie gründlich durchsucht wird
+
+Drei Prüfstufen:
+
+| Stufe | Was läuft | Dauer (M-Reihe) |
+|---|---|---|
+| **voll** | Namenserkennung (spaCy, Deutsch und Englisch) und alle Muster | etwa 30 KB je Sekunde |
+| **schnell** | nur Muster, kein Sprachmodell: findet E-Mail, Telefon, IBAN, Schlüssel, Nummern, „Herr/Frau …“, Firmen mit Rechtsform – aber keine bloßen Namen | etwa 200 KB je Sekunde |
+| **nur Bekanntes** | es wird nichts Neues gesucht; bereits bekannte Werte werden gedeckt | Millisekunden |
+
+Welche Stufe ein Text bekommt:
+
+| Text | Stufe |
+|---|---|
+| Deine Eingabe samt Textanhängen | voll |
+| Systemprompt, Antworten und Begründungen des Modells, Argumente von Werkzeugaufrufen | nur Bekanntes |
+| Ergebnis von `read`, Unteragenten (`task`, `subagent`) | voll |
+| Ergebnis von `webfetch`, `websearch` (öffentliche Quellen) | nur Bekanntes |
+| Ergebnis von `edit`, `write`, `patch`, `glob`, `list`, Todo, Skill | nur Bekanntes |
+| Ergebnis aller anderen Werkzeuge (`bash`, `grep`, MCP-Werkzeuge …) | schnell |
+| Fehlermeldung eines Werkzeugs | schnell |
+| Texte über 400 000 Zeichen | schnell statt voll |
+
+Steckt in einem Text der Stufen „voll“ oder „schnell“ eine **Tabelle** mit personenbezogenen
+Spalten, gilt für sie Abschnitt 14: Die Werte dieser Spalten werden ohne Suche aufgenommen, der
+Rest der Tabelle bekommt die Muster, der Text um die Tabelle herum seine Stufe. Ein
+Werkzeugergebnis, das **Daten** ist (JSON mit einer Liste von Objekten, etwa von einem
+MCP-Werkzeug), schickt das Plugin als ein JSON-Dokument an den Dienst statt Zeichenkette für
+Zeichenkette; alle anderen strukturierten Ergebnisse gehen wie bisher einzeln.
+
+**Nach Herkunft** lässt sich das je Werkzeug und Quelle ändern. Die Herkunft liest das Plugin
+aus den Argumenten des Aufrufs (Pfad, Adresse, Befehl, Suchanfrage). Regeln stehen in der
+Plugin-Option `sources`; die erste passende gilt, `*` steht für beliebigen Text, ein Muster
+ohne `*` passt als Teilstück:
+
+```jsonc
+"sources": [
+  { "tool": "read", "match": "*/node_modules/*", "mode": "vault" },   // Fremdcode: nur Bekanntes
+  { "match": "*intranet.firma.at*", "mode": "full" },                 // internes Web: voll
+  { "tool": "bash", "match": "cat *", "mode": "full" },               // cat einer Datei: voll
+  { "tool": "mcp_mail_*", "mode": "full" }                            // Mail-Server: voll
+]
+```
+
+Ohne passende Regel entscheidet das Werkzeug; die eingebauten Listen lassen sich mit
+`fullTools`, `fastTools`, `vaultTools` und `defaultMode` verschieben. Im Prüfdialog steht bei
+jedem Fund, woher er kommt, zum Beispiel „Werkzeug read · kunden/huber.txt“.
+
+## 5. Erkennung
+
+### 5.1 Vorbereitung des Texts
+
+Erkannt wird auf einer **bereinigten Kopie**, der Originaltext bleibt unberührt:
+
+- HTML/XML-Entitäten werden aufgelöst (`&uuml;` → `ü`), Tags werden zu Zeilenumbrüchen
+  (`<Vorname>Max</Vorname><Nachname>Maier</Nachname>` verschmilzt nicht zu „MaxMaier“),
+- JSON-Escapes werden aufgelöst (`\"`, `\n`, `\t`),
+- Silbentrennung am Zeilenende wird zusammengezogen (`Schwarzen-\negger`),
+- ein Umbruch nach einer langen Zeile Fließtext gilt als Zeilenumbruch im Satz, nicht als
+  Grenze; kurze Zeilen (Listen, Tabellen) bleiben getrennt.
+
+Lange Texte werden in Stücken von 8 000 Zeichen mit 200 Zeichen Überlappung geprüft.
+
+### 5.2 Namen (spaCy)
+
+Zwei Modelle: `de_core_news_lg` und `en_core_web_lg`. Gegen die bekannten Schwächen:
+
+- **Sprache je Zeile:** Jedes Modell darf nur über Zeilen sprechen, die in seiner Sprache
+  sind. Das englische Modell hält sonst jedes großgeschriebene deutsche Wort für einen Namen
+  (und umgekehrt).
+- **Nur Eigennamen:** Ein Fund zählt nur, wenn er aus Eigennamen besteht (Wortart), keine
+  Verben, Pronomen oder gewöhnlichen Nomen enthält.
+- **Keine Beschriftungen:** `Key: …`, `Log timestamp: …`, Wörter wie IBAN, UID, PDF, Bash,
+  Grep, Python, sowie Grußformeln („Guten Tag“, „Mit freundlichen Grüßen“) sind keine Namen.
+- **Kein Code:** Funde mit Sonderzeichen, CamelCase, Ziffernfolgen oder einem Punkt im Wort
+  (`kunde.txt`, `example.org`) fallen weg.
+- Ein Muster schlägt die Namenserkennung, wenn beide dieselbe Stelle treffen.
+
+Die Namenserkennung bleibt die unsicherste Stelle: sie übersieht einzelne Vornamen und meldet
+gelegentlich Produktnamen als Person. Dafür gibt es die Prüfung und die gemerkten
+Entscheidungen.
+
+### 5.3 Die Arten im Einzelnen
+
+| Art | Erkennung | Decken und Zusammenführen | Besonderheiten |
+|---|---|---|---|
+| `PERSON` | spaCy; Muster „Anrede/Titel + Name“ (`Herr Mag. …`, `Frau Dr. …`, `Univ.-Prof. …`, `DI …`) | Zusammengeführt werden: Groß-/Kleinschreibung des vollen Namens, `Maier`, `MAIER`, `L. Maier`, `Maier, Lukas`, Schreibung ohne Umlaut (`Mueller`), Lautvarianten des Nachnamens (`Mayer`, `Meier`, `Meyer`), Tippfehler (`Schwarzeneger`) | Siehe 5.4 (Titel). Unterschiedliche Vornamen bleiben zwei Personen. Namensteile allein werden nur groß geschrieben gedeckt, nie klein (`klein`, `wolf`, `max(`). Vornamen unter 4 Buchstaben werden nicht allein gedeckt. Ein bloßer Nachname wird nur zugeordnet, wenn genau eine Person passt. |
+| `ORGANIZATION` | spaCy; Muster „Name + Rechtsform“ (`GmbH`, `Ges.m.b.H.`, `AG`, `KG`, `e.U.`, `GmbH & Co KG`, `Ltd.`, `Inc.` …) | Die Rechtsform zählt nicht: `ACME Ges.m.b.H.`, `ACME GmbH`, `Acme` sind eins; ähnliche Kerne (Tippfehler) werden zusammengeführt | Der Kern muss mindestens 4 Zeichen haben, damit kurze Kürzel nicht verschmelzen. spaCy zerschneidet „Ges.m.b.H.“; die Rechtsform wird wieder angefügt. |
+| `LOCATION` | spaCy (Orte, Länder), höchstens drei Wörter | wie geschrieben, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaut-Schreibung | Städte und Länder werden als Fund gemeldet; einmal „Fehlalarm“ genügt für immer. |
+| `STREET_ADDRESS` | Muster: Straße mit Hausnummer (`…straße`, `…gasse`, `…platz`, `…weg`, `…ring` …, auch `Mariahilfer Straße 42/3`); PLZ mit Ort (`A-1070 Wien`; `1070 Wien` nur neben einem Adresswort) | `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`, `Mariahilferstrasse 42/3` sind eins; ebenso `A-1070 Wien` und `1070 Wien` (siehe 5.7) | Straße und PLZ/Ort sind zwei getrennte Werte. |
+| `PHONE_NUMBER` | Muster für AT/DE/CH und international, geprüft mit libphonenumber (nur gültige Nummern) | Alle Schreibweisen einer Nummer sind **ein** Wert: `+43 (0) 664 …`, `0043-664/…`, `+43 -0664 …`, `0664 …`. Gedeckt wird über die Ziffernfolge mit beliebigen Trennzeichen und Vorwahl-Schreibungen, auch über Zeilenumbrüche | Datumsangaben (`01.02.2026`) und beliebige Ziffernfolgen sind keine Nummern. Jede Schreibweise wird wieder zu sich selbst. |
+| `EMAIL_ADDRESS` | Presidio | ohne Rücksicht auf Groß-/Kleinschreibung | |
+| `IBAN_CODE` | Presidio, mit Prüfsumme | Leerzeichen, Bindestriche, Zeilenumbrüche zwischen den Zeichen zählen nicht | |
+| `BIC_CODE` | Muster, **nur** neben einem Wort wie BIC, SWIFT, Bank, IBAN, Konto | wie IBAN | Ohne Kontext wäre jedes achtstellige Großbuchstabenwort ein Fund. |
+| `CREDIT_CARD` | Presidio, mit Luhn-Prüfung | wie IBAN | |
+| `AT_SVNR` | zehn Ziffern mit gültiger Prüfziffer, **nur** neben SVNR, Sozialversicherung, e-card … | wie IBAN | |
+| `AT_DE_UID` | `ATU` + 8 Ziffern; `DE` + 9 Ziffern | wie IBAN | |
+| `AT_DE_COMPANY_REG` | `FN 123456a`; `HRB`/`HRA` + Nummer | wie IBAN | |
+| `AT_DE_TAX_ID` | AT-Steuernummer `12 345/6789`; DE-Steuernummer `123/456/78901`; elfstellige Steuer-ID **nur** neben Steuer-ID, IdNr, Finanzamt … | wie IBAN | Siehe 5.5 (Steuercodes). |
+| `PASSPORT_ID` | AT-Reisepass (Buchstabe + 7 Ziffern), DE-Ausweis; **nur** neben Reisepass, Ausweisnummer, Passport … | wie IBAN | |
+| `DATE_OF_BIRTH` | Datum (`14.05.1985`, `1985-05-14`), **nur** wenn unmittelbar davor geb., geboren, Geburtsdatum, DOB, born oder `*` steht | wie geschrieben | Zeitstempel und sonstige Daten bleiben unberührt, auch wenn im selben Satz weiter vorne ein Geburtsdatum steht (Fenster: 24 Zeichen). |
+| `API_KEY` | bekannte Formate (`sk-…`, `ghp_…`, `AKIA…`, `xox…`, JWT, `Bearer …`, private Schlüssel); Zuweisungen `password = …`, `api_key: …`, `token=…` | wie geschrieben | Bei Zuweisungen wird nur der Wert gedeckt. Verweise im Code (`os.environ[…]`, `settings.token`, `${VAR}`) sind kein Geheimnis. |
+| `DB_URI` | Verbindungszeichenketten mit Zugangsdaten (`postgres://user:pass@host/…`, MySQL, MongoDB, Redis …) | wie geschrieben | Die ganze Adresse wird gedeckt. |
+| `IP_ADDRESS` | Presidio, nur **öffentliche** Adressen | wie geschrieben | Private, Loopback- und Link-Local-Adressen (`192.168.…`, `127.0.0.1`) bleiben; sonst wäre Entwicklerarbeit kaum möglich. |
+| `URL` | abgeschaltet | | Jede Webseite und jedes Log ist voll davon. Einschaltbar im Dienst mit `PII_VAULT_EXTRA_ENTITIES=URL`. |
+
+Schwache Muster (BIC, Ausweis, Geburtsdatum, SVNR, Steuer-ID, PLZ/Ort) gelten nur mit einem
+passenden Wort in den 70 Zeichen davor.
+
+### 5.4 Titel und Anreden
+
+- Anrede und Titel gehören **nicht** zum Namen und bleiben im Text stehen:
+  `Sehr geehrter Herr Univ.-Prof. Dr. med. Lukas Maier` → `Sehr geehrter Herr Univ.-Prof.
+  Dr. med. [[PERSON_1]]`. Das Modell behält Anrede und Grammatik, der Name ist gedeckt.
+- Erkannt werden gestapelte deutsche, österreichische und englische Formen: `Herr/Frau`,
+  `Mr./Mrs./Ms.`, `Dr.`, `DDr.`, `Prof.`, `Univ.-Prof.`, `Priv.-Doz.`, `Mag.` (auch `Mag. iur.`,
+  `Mag. (FH)`), `Dipl.-Ing.`, `DI`, `Ing.`, sowie nachgestellte Grade (`, MSc`, `, PhD`, `, MBA`).
+- Dadurch ist `Herr Mag. Lukas Maier` dieselbe Person wie `Lukas Maier`, `L. Maier` und
+  `Dr. Maier`; ein gestapelter Titel verfälscht nie Vornamen oder Initial.
+- Adelsprädikate und Namenszusätze (`von`, `van`, `de`, `zu` …) gehören zum Nachnamen.
+- Ein Titel allein (`Herr`, `Frau`) wird nie zu einem Wert.
+
+### 5.5 Steuercodes und Buchungskennzahlen
+
+- **Steuernummern** werden erkannt (siehe Tabelle) und unabhängig von Leerzeichen und
+  Schrägstrichen als ein Wert geführt.
+- **Buchungs- und Steuercodes sind keine personenbezogenen Daten** und bleiben stehen:
+  `KZ 000`, `Kennzahl 022`, `Steuercode 20`, `USt 20 %`, `MwSt 10`. Sie werden weder Fund noch
+  Schreibweise eines anderen Werts.
+
+### 5.6 Nie ein Fund
+
+Füllwörter und Anreden, Beschriftungen technischer Felder, Platzhalter selbst, Werte unter zwei
+Zeichen, Dateinamen und Hostnamen als „Person“ oder „Ort“.
+
+### 5.7 Abkürzungen, Schreibweisen, Groß- und Kleinschreibung
+
+Presidio selbst kennt keine Varianten: Es findet jede Stelle für sich und hielte „Lukas Müller“,
+„L. Mueller“ und „MÜLLER“ für drei verschiedene Dinge. Das Zusammenführen macht der Dienst,
+mit eigenen Regeln und diesen Bibliotheken:
+
+| Bibliothek | Wofür |
+|---|---|
+| **cologne-phonetics** (Kölner Phonetik) | Lautgleichheit deutscher Nachnamen: Maier / Mayer / Meier / Meyer, Schmidt / Schmitt |
+| **jellyfish** (Metaphone) | Lautcode für englische Namen; wird mitgespeichert |
+| **RapidFuzz** | Ähnlichkeit zweier Schreibungen (Tippfehler, OCR): Schwarzenegger / Schwarzeneger, AlpenTech / Alpentec |
+| **phonenumbers** (Googles libphonenumber) | Telefonnummern prüfen und auf eine internationale Form bringen |
+| eigene Regeln (`normalize.py`) | Titel, Umlaute, Rechtsformen, Straßen-Abkürzungen, Trennzeichen in Codes |
+
+Es gibt **zwei Stellen**, an denen Varianten zusammenfinden, und sie können unterschiedlich viel:
+
+1. **Beim Erkennen** (Stufen „voll“ und „schnell“): Ein neuer Fund wird mit den bekannten Werten
+   des Chats verglichen – über den vereinheitlichten Schlüssel, über Lautgleichheit und über
+   Ähnlichkeit. Passt er, wird er eine weitere Schreibweise desselben Werts.
+2. **Beim Decken ohne Erkennung** (Stufe „nur Bekanntes“, also Systemprompt, Modellantworten,
+   Werkzeugargumente, öffentliche Quellen): Hier wird nichts verglichen, sondern nur gesucht.
+   Gefunden wird, was als Schreibweise schon vorkam oder was der Dienst beim Aufnehmen des
+   Werts **vorab als Variante gebildet** hat. Ähnlichkeit und Lautgleichheit gibt es hier nur
+   für die vorab gebildeten Formen.
+
+#### Namen
+
+Beispiel: aufgenommen wurde `Herr Mag. Lukas Müller`. Der Wert ist `Lukas Müller` (Titel und
+Anrede gehören nicht dazu).
+
+| Im Text steht | Gedeckt | Warum |
+|---|---|---|
+| `Lukas Müller`, `lukas müller`, `LUKAS MÜLLER` | ja | Der volle Name gilt in jeder Groß-/Kleinschreibung. |
+| `Lukas Mueller` | ja | Umlaute werden auch ausgeschrieben gesucht (ä→ae, ö→oe, ü→ue, ß→ss). |
+| `Müller`, `MÜLLER`, `Mueller` | ja | Nachname allein: wie geschrieben und in Großbuchstaben. |
+| `müller` | **nein** | Ein kleingeschriebener Namensteil könnte ein gewöhnliches Wort sein (`klein`, `wolf`, `koch`). |
+| `Lukas` | ja | Vorname allein, wenn er mindestens 4 Buchstaben hat – wie geschrieben und in Großbuchstaben. |
+| `lukas` | **nein** | wie oben |
+| `L. Müller`, `L.Müller` | ja | Initial + Nachname wird vorab gebildet. |
+| `Müller, Lukas`, `Müller Lukas` | ja | Umgekehrte Reihenfolge wird vorab gebildet, in jeder Groß-/Kleinschreibung. |
+| `Dr. Müller`, `Herr Müller` | ja, der Name | Der Titel bleibt stehen. |
+| `Lukas\nMüller`, `Lukas   Müller` | ja | Zeilenumbrüche und mehrere Leerzeichen zwischen den Wörtern zählen nicht. |
+| `Lukas J. Müller` | ja, in zwei Teilen | Vor- und Nachname werden einzeln gedeckt, `J.` bleibt stehen. Wird die Form **erkannt**, gehört sie als Ganzes zur selben Person. |
+| `Mayer` bei einem Wert `Lukas Maier` | ja | Die Lautvarianten ai / ay / ei / ey des Nachnamens werden vorab gebildet, auch mit Initial (`L. Mayer`). |
+| `Müllers Auto` | **nein** | Gebeugte Formen (Genitiv-s) werden nicht gebildet. |
+| `Müller-Huber` | nur `Müller` | Ein Doppelname ist ein anderer Name; der bekannte Teil wird trotzdem gedeckt. |
+
+Was **beim Erkennen** zusätzlich zur selben Person wird:
+
+| Neuer Fund | Dieselbe Person? | Regel |
+|---|---|---|
+| `L. Mueller`, `Lukas J. Müller`, `Dr. Müller` | ja | gleicher Schlüssel bzw. gleicher Nachname, Vorname passt |
+| `Lukas Muller`, `Lukas Müler` | ja | Nachname zu mindestens 85 % gleich (RapidFuzz) |
+| `Lukas Mayer` bei `Lukas Maier` | ja | gleicher Lautcode (Kölner Phonetik) **und** nach Angleichen üblicher Schreibgewohnheiten (ey/ay/ei→ai, y→i, ph→f, th→t, dt→t, ck→k, tz→z, Doppelbuchstaben) zu mindestens 80 % gleich |
+| `Lukas Mahler` bei `Lukas Müller` | **nein** | Gleicher Lautcode allein genügt nicht; die Schreibungen liegen zu weit auseinander. |
+| `Anna Müller` | **nein** | Anderes Initial, also eine andere Person – auch bei gleichem Nachnamen. |
+| `Luk Müller`, `Alex Klinsky` bei `Alexander Klinsky` | **nein** | Kurz- und Rufnamen werden nicht aufgelöst; die Vornamen müssen zu mindestens 80 % gleich sein. |
+| `Müller` allein | ja, wenn eindeutig | Ein bloßer Nachname wird nur zugeordnet, wenn genau eine Person im Chat passt. |
+
+Jede Schreibweise behält ihren eigenen Platzhalter und wird wieder zu genau dieser Schreibweise:
+aus `[[PERSON_1v8]]` wird wieder `L. Müller`, nicht `Lukas Müller`.
+
+#### Adressen
+
+Beispiel: aufgenommen wurde `Mariahilfer Straße 42/3`.
+
+| Im Text steht | Gedeckt | Warum |
+|---|---|---|
+| `Mariahilfer Str. 42/3`, `Mariahilferstr. 42/3` | ja | `Str.` wird als `Straße` gelesen. |
+| `Mariahilferstraße 42/3`, `Mariahilfer Strasse 42/3` | ja | Zusammen- oder Getrenntschreibung und ß/ss zählen nicht. |
+| `mariahilfer strasse 42/3`, `MARIAHILFER STRASSE 42/3` | ja | Groß-/Kleinschreibung zählt bei Adressen nicht. |
+| `Mariahilfer-Straße 42/3` | ja | Leerzeichen oder Bindestrich vor „Straße“ zählen nicht. |
+| `Mariahilfer Straße 42 / 3`, `Mariahilfer\nStraße 42/3` | ja | Leerzeichen in der Hausnummer und Zeilenumbrüche zählen nicht. |
+| `Mariahilfer Straße 42`, `Mariahilfer Straße 42/3-5`, `Mariahilfer Straße 42/31` | ja | Die Adresse gilt **bis zum Haus**: Tür, Stiege und Stock sind Schreibweisen derselben Adresse. |
+| `Mariahilfer Str. 42, Stg. 2, Top 3`, `Mariahilfer Straße 42 Tür 7`, `Hauptplatz 1/Top 4` | ja | Zusätze mit `Stg.`, `Stiege`, `Top`, `Tür`, `Stock`, `OG` gehören zur Hausnummer und werden mitgedeckt. |
+| `Mhf. Str. 42`, `Mariah. Straße 42`, `Mariahilf.-Str. 42` | ja | Ein abgekürzter Straßenname gilt, wenn er mit demselben Buchstaben beginnt, mindestens zwei Buchstaben hat und seine Buchstaben in dieser Reihenfolge im Namen vorkommen. |
+| `Mozart. Str. 42`, `M. Str. 42` | **nein** | Die Abkürzung passt nicht zum Namen bzw. ist zu kurz. |
+| `Mariahilfer Straße 44`, `Mariahilfer Straße 142/3`, `Mariahilfer Straße` | **nein** | Eine andere oder fehlende Hausnummer ist eine andere Adresse. |
+| `A-1070 Wien`, `a-1070 wien`, `A 1070 Wien`, `1070 Wien` | ja | PLZ mit Ort ist ein eigener Wert; die Länderkennung davor (`A-`, `D-`, `CH-`) und die Groß-/Kleinschreibung zählen nicht. |
+| `Stiftg. 5` bei einem Wert `Stiftgasse 5`, `Hauptpl. 1` bei `Hauptplatz 1` | ja | `g.` und `pl.` vor der Hausnummer werden als Gasse und Platz gelesen. |
+
+Jede dieser Schreibungen ist beim Erkennen dieselbe Adresse und wird beim bloßen Decken gefunden;
+jede bekommt ihren eigenen Platzhalter und wird wieder zu genau ihrer Schreibung
+(`[[STREET_ADDRESS_1v4]]` wird wieder zu `Mariahilfer Str. 42, Stg. 2, Top 3`).
+
+Abgekürzte Straßennamen werden nur aufgelöst, wenn die ausgeschriebene Adresse im Chat schon
+bekannt ist; für sich allein wird `Mhf. Str. 42` nicht als Adresse erkannt. Namensteile unter
+fünf Buchstaben werden nicht abgekürzt gesucht.
+
+#### Firmen, Orte und der Rest
+
+| Art | Gleich sind | Nicht gleich sind |
+|---|---|---|
+| Firma | Rechtsform und ihre Schreibung (`Ges.m.b.H.`, `GmbH`, `AG`), Groß-/Kleinschreibung des Namens (`ALPENTECH`, `alpentech`), Umlaut-Schreibung; beim Erkennen auch Tippfehler (Kern zu mindestens 90 % gleich) | Getrenntschreibung (`Alpen Tech`), Kürzel und Langform (`ÖBB` / `Österreichische Bundesbahnen`), Kerne unter 4 Zeichen |
+| Ort | Groß-/Kleinschreibung, Umlaut-Schreibung (`St. Poelten`) | Abkürzung und Langform (`St.` / `Sankt`), Ableitungen (`Wiener`), `St.Pölten` ohne Leerzeichen |
+| Telefon | jede Schreibung derselben Nummer: Ländervorwahl `+43` / `0043` / keine, `(0)`, Leerzeichen, Bindestriche, Schrägstriche, Punkte, Zeilenumbrüche | – |
+| E-Mail | Groß-/Kleinschreibung | – |
+| IBAN, BIC, Kartennummer, UID, Firmenbuch-, Steuer-, SV-, Ausweisnummer | Groß-/Kleinschreibung; Leerzeichen, Bindestrich, Schrägstrich oder Punkt zwischen den Zeichen | zwei Trennzeichen hintereinander an Stellen, an denen die aufgenommene Schreibung keines hatte |
+
+#### Wortgrenzen
+
+Gedeckt wird nur an Wortgrenzen: `Maier` nicht in `Maierhof`, `max` nicht in `max_value`, eine
+Telefonnummer nicht mitten in einer längeren Ziffernfolge.
+
+## 6. Decken und Zurückübersetzen im Detail
+
+**Decken** geschieht nicht über Fundstellen, sondern über die **Werte**: Was einmal als Wert
+eines Chats bekannt ist, wird überall ersetzt, wo es vorkommt.
+
+- Mehrwortige Werte passen auch über Zeilenumbrüche, mehrfache Leerzeichen, weiche Trennstriche
+  und in JSON-Text über `\n`, `\t` hinweg (`Markus\n  Weber` in einem XML-Dokument).
+- Wortgrenzen werden beachtet: `Maier` wird nicht in `Maierhof` gedeckt.
+- Längere Werte gehen vor: `Lukas Maier` wird als Ganzes gedeckt, nicht nur `Maier`.
+- Vorhandene Platzhalter werden nie erneut gedeckt.
+- Eine neue Schreibweise, die beim Decken auftaucht (anders umbrochen, andere Trennzeichen),
+  bekommt ihren eigenen Platzhalter derselben Nummer.
+- Wird ein Wert erst in einer späteren Runde bekannt, ist er ab dann auch in den früheren
+  Nachrichten des Chats gedeckt.
+- Die Zellen personenbezogener Tabellenspalten werden **direkt an ihrer Stelle** ersetzt, nicht
+  gesucht (Abschnitt 14); danach läuft über den ganzen Text die Suche nach den bekannten Werten.
+
+**Zurückübersetzen** hat drei Stellen:
+
+| Stelle | Wie |
+|---|---|
+| Antwortstrom des Modells | Im Plugin, mit der Platzhalterliste des Chats (einmal je Antwort vom Dienst geholt). Chat-Completions-Ströme werden Stück für Stück verfolgt: ein vom Strom zerschnittener Platzhalter (`[[PER` + `SON_1]]`) wird zurückgehalten, bis er vollständig ist. Gilt für Text, Reasoning und Werkzeugargumente. |
+| Werkzeugargumente im Strom | Sie sind JSON-Text; der eingesetzte Wert wird deshalb JSON-gerecht maskiert (Anführungszeichen, Backslash, Zeilenumbruch), damit die Argumente gültig bleiben. |
+| Vor der Werkzeugausführung | Sicherheitsnetz: alle Zeichenketten der Argumente gehen durch den Dienst; die gespeicherten Argumente werden nicht verändert, nur die ausgeführten. |
+
+Andere Stromformate als Chat-Completions werden je Ereignis zurückübersetzt; ein über zwei
+Ereignisse zerschnittener Platzhalter bleibt dort ein Platzhalter (es geht nichts verloren,
+er wird nur nicht ersetzt).
+
+Wird ein Wert später zum Fehlalarm erklärt, wird er nicht mehr gedeckt – die Platzhalter, die
+das Modell bereits kennt, lassen sich aber weiterhin zurückübersetzen.
+
+## 7. Entscheidungen und Prüfdialog
+
+### 7.1 Entscheidungen
+
+| Entscheidung | Wirkung | Gilt |
+|---|---|---|
+| **Maskieren und merken** | wird gedeckt, ab jetzt ohne Nachfrage | in allen Chats |
+| **Nur in diesem Chat maskieren** | wird gedeckt; der nächste Chat fragt wieder | in diesem Chat |
+| **Fehlalarm** | wird nie mehr gedeckt | in allen Chats |
+| **Zurücksetzen** | Entscheidung gelöscht; beim nächsten Vorkommen wird gefragt | – |
+
+Für eine **ganze Tabellenspalte** (Abschnitt 14) gibt es dieselben drei Entscheidungen, sie
+gelten für alle Werte der Spalte, die noch keine Entscheidung haben:
+
+| Entscheidung für eine Spalte | Wirkung | Gilt |
+|---|---|---|
+| **Alle Werte maskieren und merken** | jeder Wert wie „Maskieren und merken“ | in allen Chats |
+| **Alle Werte nur in diesem Chat maskieren** | jeder Wert wie „Nur in diesem Chat maskieren“ | in diesem Chat |
+| **Fehlalarm, nur für diesen Chat** | kein Wert der Spalte wird in diesem Chat gedeckt | **nur in diesem Chat** |
+
+Ein Fehlalarm für eine Spalte setzt also **nichts** auf die allgemeine Liste der Werte, die nie
+gedeckt werden: Hunderte Namen aus einer Tabelle gehören dort nicht hin. Der nächste Chat fragt
+wieder. Jeder einzelne Wert lässt sich über `/pii` weiterhin für sich einstufen.
+
+Eine Entscheidung gilt für **alle Schreibweisen** eines Werts: Sie hängt an einem
+vereinheitlichten Schlüssel (Person ohne Titel und Umlaute, Firma ohne Rechtsform, Telefon als
+internationale Nummer, Codes ohne Trennzeichen, Adresse mit ausgeschriebener „Straße“). Eine
+Entscheidung für den Chat geht der allgemeinen vor.
+
+### 7.2 Ablauf der Prüfung
+
+```
+Plugin (Server)            Dienst                        Oberfläche (Terminal/Desktop)
+  │ POST /v1/anonymize ──►  neue Funde → Prüfung r1
+  │ ◄── review {id: r1}
+  │ Ereignis „review“ über opencode ───────────────────►  POST /v1/review/r1/attend
+  │ POST /v1/review/r1/wait ─► wartet                      (einmal; liefert die Funde)
+  │        …                                               Dialog offen
+  │                          ◄──────────────────────────  POST /v1/review/r1/resolve
+  │ ◄── „resolved“
+  │ POST /v1/anonymize (ohne Rückfrage) ─► gedeckte Texte
+  ▼ Anfrage geht ans Modell
+```
+
+- **Kein Polling:** Der Server-Teil meldet die Prüfung als Ereignis über opencodes eigenen
+  Ereignisstrom (`rpc.opencode4brain.review`). Die Oberfläche übernimmt sie mit **einem**
+  Aufruf; danach wartet die Anfrage auf die Entscheidung. Der Server-Teil wartet mit einem
+  lang gehaltenen Aufruf (je 25 Sekunden, wiederholt).
+- **Niemand da:** Übernimmt innerhalb von 8 Sekunden keine Oberfläche die Prüfung (etwa bei
+  `opencode run`), werden die Werte ohne Entscheidung gedeckt. Sie gelten als „offen“ und
+  werden bei der nächsten Anfrage des Chats wieder zur Entscheidung vorgelegt.
+- **Anderer Chat:** Eine Oberfläche übernimmt nur Prüfungen des Chats, den sie gerade zeigt.
+- **Dialog geschlossen ohne Entscheidung:** alles wird für diesen Chat gedeckt.
+- **Zeitgrenze:** Eine gehaltene Anfrage endet nach zwei Stunden.
+- Je Chat gibt es höchstens eine offene Prüfung; eine neuere Anfrage ersetzt die ältere.
+- Nebenanfragen (Titel, Zusammenfassung) fragen nie; ihre Funde werden gedeckt und kommen mit
+  der nächsten Prüfung.
+
+Der Dialog zeigt alle Funde der Anfrage in einer Liste, gruppiert nach Art, jeweils mit
+Kontext und Herkunft. Eine personenbezogene Tabellenspalte ist darin **eine** Zeile, zuoberst
+unter „Ganze Spalten“: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber, Maier,
+Gruber, …`, mit den Entscheidungen im Wortlaut für eine Spalte und dem Hinweis, dass ein
+Fehlalarm bei einer Spalte nur für diesen Chat gilt. Terminal: Enter wechselt die Einstufung, `ctrl+g`/`ctrl+f`/`ctrl+o`
+setzen alle auf einmal, die erste Zeile übernimmt. Desktop: drei Schaltflächen je Zeile,
+Filter nach Art, Suche, Sammelaktionen, „Übernehmen und fortfahren“.
+
+`/pii` zeigt jederzeit alle Werte des Chats mit Platzhalter, Schreibweisen und Bewertung und
+lässt jede Bewertung ändern; dort stehen auch die für alle Chats gemerkten Entscheidungen.
+
+## 8. Lokale Modelle und streng vertrauliche Daten
+
+- **Lokale Modelle** stehen in der Plugin-Option `localModels` (bei dir `llmrouter/canto-4`).
+  Für sie ruft das Plugin den Dienst gar nicht auf: keine Erkennung, keine Deckung, keine
+  Vertraulichkeitsprüfung. Es gilt das Modell der jeweiligen Anfrage; der Titel eines Chats
+  kommt vom kleinen Modell und wird deshalb wie jede Cloud-Anfrage behandelt.
+- **Streng vertraulich:** Der Dienst sucht in deiner Eingabe, in Anhängen und in
+  Werkzeugergebnissen (Stufen „voll“ und „schnell“) nach den Kennzeichnungen „streng
+  vertraulich“, „streng geheim“, „strictly confidential“, „top secret“ – als ganze Wörter,
+  in jeder Schreibung, auch mit Bindestrich oder Zeilenumbruch dazwischen. „streng
+  vertrauliche Daten“ im Fließtext ist keine Kennzeichnung.
+- Bei einem Treffer wird die Anfrage **nicht gesendet**. Im Chat steht eine Meldung:
+
+  > Streng vertraulich: „STRENG VERTRAULICH“ (Werkzeug read · plan.txt). Die Anfrage wurde
+  > nicht an llmrouter/epos-5.3 gesendet. Wähle ein lokales Modell (llmrouter/canto-4) und
+  > sende die Nachricht noch einmal.
+
+- Es gibt **keinen automatischen Modellwechsel**: Du wählst das lokale Modell selbst. Solange
+  der gekennzeichnete Text Teil des Chats ist, bleibt der Chat für Cloud-Modelle gesperrt.
+- Ein Chat, dessen Titel von einem Cloud-Modell käme, heißt stattdessen „Vertraulicher Chat“.
+- Die Kennzeichnungen sind im Dienst einstellbar (`PII_VAULT_CONFIDENTIAL_MARKERS`), die
+  Prüfung im Plugin abschaltbar (`confidential: false`).
+- Grenze: Geprüft wird die **Kennzeichnung**, nicht der Inhalt. Ein geheimes Dokument ohne
+  Kennzeichnung wird nicht erkannt; eine Datei, die eine Kennzeichnung nur zitiert, wird
+  gesperrt.
+
+## 9. Schnittstelle zwischen opencode und Dienst
+
+HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
+`Authorization: Bearer <Zugangsschlüssel>`.
+
+| Wer | Wann | Aufruf |
+|---|---|---|
+| Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` → `{texts, review, confidential}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück |
+| Server-Teil | wenn eine Prüfung offen ist | `POST /v1/review/{id}/wait?timeout=25` → `resolved` / `unattended` / `timeout` / `waiting` |
+| Server-Teil | je Antwort eines Cloud-Modells | `GET /v1/sessions/{id}/tokens` → Platzhalter → Wert |
+| Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/deanonymize` `{session_id, texts}` |
+| Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
+| Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
+| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings`, `POST /v1/decisions`, `GET /v1/decisions` |
+| Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
+| Verwaltung (`vault_ctl.py`) | Fehlersuche | `GET /v1/events` (Protokoll, Abschnitt 10.1) |
+| Verwaltung (`vault_ctl.py`) | bei Bedarf | `GET /v1/sessions`, `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge` |
+
+Hooks und Ereignisse in opencode (2.4.1):
+
+| opencode | Zweck |
+|---|---|
+| `session.hook("context")` | Anfrage decken, Vertraulichkeit prüfen, auf die Prüfung warten |
+| `session.hook("title" / "compaction" / "generate")` | dasselbe ohne Rückfrage |
+| `session.hook("http.response")` | Antwortstrom zurückübersetzen |
+| `tool.hook("execute.before")` | Werkzeugargumente zurückübersetzen |
+| `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
+| Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)` | Ereignis empfangen |
+
+Der Zugangsschlüssel liegt auf dem M4 in `~/.pii-vault/token` und bei dir in
+`~/.config/opencode/piivault.key`. Übertragen wurde er einmalig über `/pair`, das nur
+antwortet, solange auf dem M4 die Datei `~/.pii-vault/pairing` liegt, und sie dabei löscht.
+Im Desktop bleibt der Schlüssel im Hauptprozess; das Fenster ruft den Dienst über ihn auf.
+
+## 10. Speicherung
+
+Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer lesbar):
+
+| Tabelle | Inhalt |
+|---|---|
+| `entities` | je Chat: Art, Nummer, vereinheitlichter Schlüssel, Zustand (aktiv / freigegeben), Herkunft der Deckung (bestätigt / nur dieser Chat / ohne Entscheidung), Zusatzschlüssel (Ziffernfolge einer Telefonnummer, Code ohne Trennzeichen), Zeitpunkt |
+| `surfaces` | je Wert: die Schreibweisen in der Reihenfolge ihres Auftretens – daraus ergeben sich die Platzhalter `…v2`, `…v3`; `scope = cell` kennzeichnet Schreibweisen, die nur in Tabellenzellen stehen und in anderen Texten nicht gesucht werden |
+| `aliases` | je Chat: weitere Schreibungen, die zu einem Wert gehören (Nachname, Initial + Nachname, Lautvarianten …), mit der Angabe, ob Groß-/Kleinschreibung zählt |
+| `decisions` | Entscheidungen: Geltung (alle Chats oder ein Chat), Art, vereinheitlichter Schlüssel, Beispieltext, Entscheidung, Zeitpunkt |
+| `events` | das Protokoll des Dienstes (Abschnitt 10.1) |
+
+- Ein Neustart des Dienstes verliert nichts: Chats lassen sich weiter decken und
+  zurückübersetzen, Entscheidungen bleiben.
+- Eine Datenbank aus einer älteren Version wird beim Start ergänzt (die Spalte `scope` kommt
+  dazu); vorhandene Daten bleiben, wie sie sind.
+- Offene Prüfungen liegen nur im Arbeitsspeicher. Nach einem Neustart des Dienstes während
+  einer Prüfung meldet der Dienst sie als unbekannt; die Werte werden dann ohne Entscheidung
+  gedeckt und später wieder vorgelegt.
+- **Aufbewahrung:** `dev.piivault.purge` löscht sonntags um 03:00 Chats, deren letzter Wert
+  älter als 30 Tage ist. Die allgemeinen Entscheidungen bleiben.
+- Einzelnen Chat sofort löschen: `vault_ctl.py delete-session <Chat-ID>`.
+- Die Datenbank enthält die echten Werte im Klartext; Schutz ist der Dateizugriff und die
+  Plattenverschlüsselung des M4.
+- Das Plugin speichert nichts: keine Zuordnungen, keine Entscheidungen, keine Zwischenstände.
+
+### 10.1 Protokoll: was der Dienst über sich aufschreibt
+
+Damit sich Fehler nachvollziehen lassen, schreibt der Dienst jeden Vorgang in die Tabelle
+`events`. **Texte einer Anfrage und echte Werte stehen dort nie**; Werte erscheinen nur als
+Platzhalter und Art.
+
+| Art | Wann | Was dabeisteht |
+|---|---|---|
+| `anonymize` | jede Deckungsanfrage | Zahl der Texte und Zeichen, Prüfstufen, Dauer gesamt und aufgeteilt in Warten auf die Sperre (`lock_wait_ms`), Erkennen (`detect_ms`), Decken (`mask_ms`); wie viele Texte neu erkannt und neu gedeckt wurden (der Rest kam aus dem Zwischenspeicher); neue Werte als Platzhalter; offene Funde je Art; Tabellen und Spaltentypen; Zahl der Platzhalter im Ergebnis |
+| `confidential` | Anfrage mit Vertraulichkeitskennzeichnung | Kennzeichnung und Quelle |
+| `review_opened`, `review_attended`, `review_resolved`, `review_closed` | Lebenslauf einer Prüfung | Zahl der Funde, Quellen, Wartezeit bis zur Übernahme, Entscheidungen nach Zahl, Grund des Schließens (`unattended`, `timeout`) |
+| `decision` | Bewertung über `/pii` oder die Verwaltung | Art und Entscheidung |
+| `deanonymize` | Rückübersetzung vor einem Werkzeug | Zahl der Texte und **Platzhalter, die es im Chat nicht gibt** – das übliche Zeichen dafür, dass das Modell einen Platzhalter erfunden oder verändert hat |
+| `error` | eine Anfrage ist im Dienst gescheitert | Pfad, Fehlerklasse, Meldung, Ablaufverfolgung |
+| `rejected` | eine Anfrage wurde abgewiesen (4xx) | Pfad und Status |
+| `service_started`, `purge`, `session_deleted` | Betrieb | Version, Zahl der gelöschten Chats |
+| `gui_…` | Weboberfläche | Anmeldungen, Sperren, Anzeigen echter Werte, Aktionen (Abschnitt 15) |
+
+- **Vorgangsnummer:** Jede Anfrage bekommt eine Nummer (Antwortkopf `x-pii-request-id`). Scheitert
+  eine Anfrage, meldet der Dienst „Interner Fehler im PII-Dienst (Vorgang abc123…)“; das Plugin
+  zeigt diese Meldung im Chat. Mit der Nummer findet man den Eintrag samt Ablaufverfolgung.
+- **Lesen:** `GET /v1/events?session_id=&kind=&before=&limit=`, auf dem Server
+  `vault_ctl.py events [--session <Chat-ID>] [--kind error] [--limit 50]`, am bequemsten in der
+  Weboberfläche (Abschnitt 15).
+- **Aufbewahrung:** Der wöchentliche Aufräumlauf löscht Protokollzeilen, die älter als 30 Tage sind.
+- Zusätzlich schreibt der Dienst unerwartete Fehler in `~/.pii-vault/server.error.log`.
+
+## 11. Zwischenspeicher
+
+Die Speicher liegen im Arbeitsspeicher des Dienstes (ein Prozess, mit Absicht):
+
+| Speicher | Schlüssel | Größe | Wird ungültig durch |
+|---|---|---|---|
+| **Erkennung** | Prüfstufe + Prüfsumme des Texts | 4 096 Texte | nichts – das Ergebnis hängt nur vom Text ab und gilt für alle Chats |
+| **Deckung** | Chat + Stand der Entscheidungen + Stand des Chat-Tresors + Prüfsumme des Texts | 8 192 Texte | jede Entscheidung (zählt den allgemeinen Stand hoch), jeden neuen Wert und jede neue Schreibweise im Chat (zählt den Stand des Chats hoch) |
+| **Tabellen** | Prüfstufe + Prüfsumme des Texts | 1 024 Texte | nichts – ob ein Text Tabellen enthält und welche Art ihre Spalten haben, hängt nur vom Text ab und gilt für alle Chats |
+
+Wirkung: Bei jeder Modellanfrage geht der ganze Verlauf an den Dienst, aber nur neue Texte
+kosten Rechenzeit. Ein unveränderter Verlauf ist ein Nachschlagen je Text. Beide Speicher
+verdrängen den am längsten ungenutzten Eintrag. Nach einem Neustart des Dienstes füllen sie
+sich wieder; das erste Decken eines langen Chats dauert dann einmal länger.
+
+Beim Decken wird außerdem vorgefiltert: Nur Schreibweisen, deren Wörter alle als Wörter im Text
+vorkommen (oder deren Ziffernfolge vorkommt), gehen in das Suchmuster. Das geschieht über ein
+Verzeichnis „erstes Wort → Schreibweisen“ je Chat und kostet deshalb auch dann nur
+Millisekunden, wenn ein Chat nach einer großen Tabelle zehntausende Werte kennt.
+
+## 12. Einstellungen
+
+Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `vaultURL`, `vaultKey` | – | Adresse und Zugangsschlüssel des Dienstes |
+| `localModels` | keine | Modelle ohne Prüfung und Deckung, als `anbieter/modell` |
+| `confidential` | an | Anfragen mit Vertraulichkeitskennzeichnung sperren |
+| `sources` | keine | Prüfstufe nach Werkzeug und Herkunft (Abschnitt 4) |
+| `fullTools`, `fastTools`, `vaultTools`, `defaultMode` | siehe Abschnitt 4 | Prüfstufe je Werkzeug |
+| `autoReview` | an | Prüfdialog von selbst öffnen |
+| `review` | an | aus: nie fragen, alles Gefundene decken |
+| `system` | an | Systemprompt auf bekannte Werte durchsuchen |
+| `modelNote` | an | dem Modell erklären, was Platzhalter sind |
+| `failOpen` | aus | an: bei Ausfall des Dienstes ungeschützt senden |
+| `protect` | an | aus: Schutz ganz abschalten |
+| `timeoutMs` | 120000 | Höchstdauer eines Aufrufs beim Dienst |
+| `baseURL`, `apiKey` | – | Router, nur für `/moa` |
+
+Dienst (Umgebungsvariablen in der launchd-Datei):
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PII_VAULT_HOME` | `~/.pii-vault` | Datenbank, Schlüssel, Logs |
+| `PII_VAULT_GRACE` | 8 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
+| `PII_VAULT_REVIEW_TIMEOUT` | 7200 | Höchstdauer einer gehaltenen Anfrage |
+| `PII_VAULT_MAX_FULL_CHARS` | 400000 | darüber „schnell“ statt „voll“ |
+| `PII_VAULT_CONFIDENTIAL_MARKERS` | vier Kennzeichnungen | eigene Liste, durch Kommas getrennt; `off` schaltet ab |
+| `PII_VAULT_EXTRA_ENTITIES` | – | `URL` |
+| `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_lg`, `en_core_web_lg` | spaCy-Modelle |
+
+## 13. Grenzen
+
+- **Nur Text.** Bilder, als Datei gesendete PDFs und andere Binäranhänge erreichen das Modell
+  unverändert und ungeprüft.
+- **Varianten haben Lücken** (Abschnitt 5.7): Kurznamen, gebeugte Formen und Kürzel von
+  Firmen werden nicht zusammengeführt.
+- **Namen ohne Titel** hängen an der Namenserkennung; in der Stufe „schnell“ werden bloße
+  Namen gar nicht gefunden (`bash cat kunde.txt` – dafür gibt es die Herkunftsregeln).
+- **Öffentliche Quellen** werden nur auf Bekanntes geprüft; ein neuer Name von einer Webseite
+  geht im Klartext ans Modell.
+- **Was einmal gesendet wurde, ist gesendet.** Ein Wert, der erst später erkannt wird, war in
+  den früheren Anfragen im Klartext.
+- **Unverschlüsselter Transport.** Plugin und Dienst sprechen HTTP im LAN.
+- **Vertraulichkeit ist eine Kennzeichnung**, kein Urteil über den Inhalt.
+- **Dialoge** in Terminal und Desktop sind gegen Nachbauten der Oberfläche getestet, nicht in
+  der echten Anwendung.
+- **Tabellen** haben eigene Grenzen, siehe Abschnitt 14.6.
+
+## 14. Tabellarische Daten
+
+Eine Spalte voller Nachnamen hat keinen Satz um sich; die Namenserkennung findet darin wenig.
+Dafür sagt die Spaltenüberschrift, was in der Spalte steht. Der Dienst erkennt deshalb Tabellen
+in dem, was du sendest und was Werkzeuge liefern, bestimmt **je Spalte eine Art** und nimmt
+dann **alle Werte** dieser Spalte in den Tresor des Chats auf. Platzhalter, Zurückübersetzen
+und Entscheidungen bleiben, wie in den Abschnitten 3, 6 und 7 beschrieben.
+
+Die Idee folgt [Presidio Structured](https://presidio.dataprivacystack.org/structured); das
+Paket selbst wird nicht verwendet (es anonymisiert unumkehrbar und erwartet einen DataFrame
+oder ein JSON-Dokument, kein beliebiges Werkzeugergebnis).
+
+```
+Kundennr;Nachname;Vorname;E-Mail;Telefon;Umsatz
+2001;Brandstetter;Elfriede;elfriede.brandstetter@example.at;+43 676 5550101;1250,00
+        │
+        ▼  was das Modell sieht
+Kundennr;Nachname;Vorname;E-Mail;Telefon;Umsatz
+2001;[[PERSON_1v3]];[[PERSON_1v2]];[[EMAIL_ADDRESS_1]];[[PHONE_NUMBER_1]];1250,00
+```
+
+### 14.1 Was als Tabelle gilt
+
+Geprüft werden Texte der Stufen „voll“ und „schnell“ (deine Eingabe, Anhänge,
+Werkzeugergebnisse). Erkannt wird vorsichtig; Fließtext, Code und Logs sollen nie als Tabelle
+gelten.
+
+| Form | Bedingung |
+|---|---|
+| Text mit Trennzeichen (`;`, `,`, Tabulator, senkrechter Strich) | eine Kopfzeile und **mindestens zwei** Datenzeilen mit derselben Zahl von Feldern. Die Kopfzeile besteht aus kurzen, verschiedenen Beschriftungen (höchstens drei Wörter, keine Zahl, kein Satz). Bei nur zwei Spalten muss eine Überschrift sagen, was sie enthält (`Name;E-Mail`) – zwei Satzhälften mit einem Komma sind keine Tabelle. Felder dürfen in Anführungszeichen stehen (`"Huber, Anna"`, `""` für ein Anführungszeichen). |
+| Markdown-Tabelle | Kopfzeile, Trennzeile aus Strichen, mindestens zwei Zeilen. Auch die Ausgabe von `psql` (`----+----`). |
+| JSON | ein Array aus mindestens zwei Objekten, an beliebiger Stelle im Dokument (`{"kunden": [{…}, {…}]}`). Die Schlüssel sind die Spalten; verschachtelte Objekte und Listen in den Zeilen sind eigene Spalten (`adresse.ort`, `kontakte.email`). |
+| JSON Lines | mindestens zwei Zeilen, jede ein Objekt. |
+
+Die Tabelle darf mitten in anderem Text stehen (eine Frage davor, eine Bitte danach) und hinter
+Zeilennummern, wie sie das Werkzeug `read` vor jede Zeile setzt (`12: …`, auch `00012| …` und
+`cat -n`). Keine Tabelle sind: eine einzelne Datenzeile, Zeilen ohne Kopfzeile, ein einzelnes
+JSON-Objekt, eine Liste von Zeichenketten.
+
+**JSON als Werkzeugergebnis:** Liefert ein Werkzeug Daten statt Text und steckt darin eine
+Liste von Objekten, schickt das Plugin das ganze Ergebnis als **ein** JSON-Dokument
+(`format: "json"`). Der Dienst ändert darin ausschließlich Zeichenketten-Werte: Schlüssel,
+Reihenfolge, Zahlen, Wahrheitswerte, `null` und die Länge jeder Liste bleiben. Das Plugin prüft
+das, bevor es das Ergebnis einsetzt; passt die Antwort nicht, wird die Anfrage nicht gesendet.
+
+### 14.2 Wie eine Spalte ihre Art bekommt
+
+Aus **Überschrift** und einer **Stichprobe** der Werte (höchstens 30 je Spalte, vom Anfang und
+über die Tabelle verteilt). Die Stichprobe läuft durch dieselben Erkenner wie jeder Text; die
+Überschrift steht dabei vor jedem Wert, sodass auch Muster greifen, die ein Wort daneben
+brauchen (`Geburtsdatum: 14.05.1985`).
+
+| Regel | Beispiel |
+|---|---|
+| **Die Werte allein genügen, wenn sie eindeutig sind:** Erkennen die Muster mindestens 60 % der Stichprobe als E-Mail, Telefon, IBAN, Kartennummer, UID, Firmenbuch-, Steuer-, SV- oder Ausweisnummer, BIC oder Geburtsdatum, hat die Spalte diese Art – was auch immer die Überschrift sagt. | Spalte „Kontakt 1“ voller E-Mail-Adressen → E-Mail. Spalte „Telefon“, in der E-Mail-Adressen stehen → E-Mail. |
+| **Eine Überschrift braucht Werte, die zu ihr passen:** Mindestens die Hälfte der Stichprobe muss so aussehen, wie die Überschrift sagt. | „Telefon“ über `12`, `17`, `23` (Durchwahlen) → nicht personenbezogen. „Name“ über `Toaster 2000` → nicht personenbezogen. |
+| **Vage Überschriften zählen nur in Gesellschaft:** `Name`, `Kunde`, `Kontakt`, `Inhaber`, `Ort`, `PLZ` und ähnliche gelten nur, wenn die Tabelle eine weitere personenbezogene Spalte hat oder (Stufe „voll“) die Namenserkennung mindestens 30 % der Stichprobe bestätigt; die Werte müssen wie Namen geschrieben sein. | `Name;Bestand;Lager` → nichts. `Name;Telefon` → Person. `Ort;Einwohner` → nichts. |
+| **Namen ohne sprechende Überschrift** (nur Stufe „voll“): Hält die Namenserkennung mindestens 80 % der Stichprobe (ab fünf Werten) für Personen, Firmen oder Orte, hat die Spalte diese Art. | Spalte „Betreff“ mit sechs Personennamen → Person. |
+| **Firmen in einer Namensspalte:** Trägt mindestens die Hälfte der Werte eine Rechtsform, ist es eine Firmenspalte. | „Kunde“ mit `Huber GmbH`, `AlpenTech Ges.m.b.H.` → Organisation. |
+
+Erkannte Überschriften (Groß-/Kleinschreibung, Umlaute, Bindestriche, Unterstriche und
+`camelCase` zählen nicht; `Telefon (privat)`, `phone_number`, `Geb.-Datum` werden verstanden):
+
+| Art | Überschriften |
+|---|---|
+| Person | `Vorname`, `Nachname`, `Familienname`, `Ansprechpartner`, `Kontaktperson`, `Sachbearbeiter`, `Betreuer`, `Kundenname`, `Kontoinhaber`, `Patient`, `first name`, `last name`, `surname`, `full name` · vage: `Name`, `Kunde`, `Kontakt`, `Mitarbeiter`, `Inhaber`, `Empfänger`, `Absender`, `Autor`, `Benutzer`, `customer`, `contact`, `employee`, `owner`, `user` |
+| Organisation | `Firma`, `Firmenname`, `Unternehmen`, `Arbeitgeber`, `Lieferant`, `company`, `organization`, `employer`, `supplier` |
+| Adresse | `Adresse`, `Anschrift`, `Straße`, `Lieferadresse`, `Rechnungsadresse`, `address`, `street` · vage: `PLZ`, `Postleitzahl`, `zip`, `Hausnummer` |
+| Ort | vage: `Ort`, `Wohnort`, `Stadt`, `Gemeinde`, `city`, `town` |
+| Telefon | `Telefon`, `Tel.`, `Mobil`, `Handy`, `Fax`, `Festnetz`, `Rufnummer`, `phone`, `mobile` |
+| E-Mail | `E-Mail`, `Mail`, `E-Mail-Adresse`, `email` |
+| Konto | `IBAN` · `BIC`, `SWIFT` · `Kreditkarte`, `card number` |
+| Geburtsdatum | `Geburtsdatum`, `Geb.-Datum`, `Geburtstag`, `geboren`, `DOB`, `birth date`, `date of birth` |
+| Nummern | `SVNR`, `Sozialversicherungsnummer` · `UID`, `UID-Nummer`, `USt-ID`, `VAT` · `Steuernummer`, `Steuer-ID`, `tax id` · `Firmenbuchnummer`, `FN`, `HRB` · `Reisepass`, `Ausweisnummer`, `passport` |
+
+Ausdrücklich **keine** Aussage sind Überschriften, die eine Nummer oder Sache meinen:
+`Kunden-Nr.`, `customer_id`, `Firma ID`, `Kunde seit`, `Produktname`, `file_name`, `username`,
+`Datum`, `Rechnungsdatum`, `Status`, `Betrag`. Solche Spalten bleiben unberührt.
+
+### 14.3 Was aus den Werten wird
+
+Jeder Wert einer personenbezogenen Spalte wird ein Wert des Chats, mit den Regeln aus
+Abschnitt 5 – und ohne dass ein Erkenner über jede Zelle läuft:
+
+- **Vorname und Nachname einer Zeile sind eine Person.** Aus `Anna` und `Huber` wird der Wert
+  `Anna Huber`; die beiden Zellen bekommen Platzhalter derselben Nummer (`[[PERSON_1v2]]`,
+  `[[PERSON_1v3]]`). Das gilt auch für `Name;Vorname`. Danach ist `Anna Huber` im ganzen Chat
+  gedeckt, samt `A. Huber`, `Huber, Anna` und `HUBER` (Abschnitt 5.7).
+- **Titel gehören nicht zum Namen:** In der Zelle `Herr Mag. Lukas Maier` wird nur `Lukas Maier`
+  ersetzt.
+- **Straße und Hausnummer** in zwei Spalten sind eine Adresse (`Hauptstraße` + `5`), ebenso
+  **PLZ und Ort** (`8010` + `Graz` → `8010 Graz`). Steht in einer Zelle `Mariahilfer Straße
+  42/3, 1070 Wien`, sind das wie überall zwei Werte.
+- **Telefonnummern, IBAN und andere Nummern** werden wie in Abschnitt 5.7 zusammengeführt: eine
+  andere Schreibung derselben Nummer in einer späteren Nachricht ist derselbe Wert.
+- **Was nur in der Zelle gilt:** Der Vor- oder Nachname einer Person für sich, ein Name aus der
+  Liste der Füllwörter (`Max`, `Mark`, `Jan`), eine Postleitzahl, eine Hausnummer, ein
+  Straßenname ohne Hausnummer werden in ihrer Zelle gedeckt, aber in anderen Texten **nicht
+  gesucht** – sonst wäre nach einer Kundenliste jedes `max.` und jede Zahl `1070` ein
+  Platzhalter. Für den vollen Namen gelten die Regeln aus Abschnitt 5.7 weiter: `Huber` allein
+  wird groß geschrieben gedeckt, `koch` und `klein` nie.
+- **Einzelne Namen** (eine Spalte nur mit Nachnamen) werden in anderen Texten wie geschrieben
+  und in Großbuchstaben gedeckt, nicht klein geschrieben.
+- **Zellen, die nicht passen, bleiben stehen:** `k.A.`, `-`, `unbekannt`, eine Kundennummer in
+  einer Namensspalte. Sie werden wie der Rest der Tabelle von den Mustern geprüft.
+- **Ähnliche Namen bleiben getrennt:** `Maier` und `Mayer` in zwei Zeilen sind zwei Kunden. Die
+  Zusammenführung nach Klang und Tippfehlern (Abschnitt 5.7) gilt für Tabellenwerte
+  untereinander nicht; ein später im Text erkanntes `Lukas Mayer` wird einem `Lukas Maier` aus
+  der Tabelle wie gewohnt zugeordnet.
+- Werte, für die es schon eine Entscheidung gibt, folgen ihr: Ist `Wien` allgemein ein
+  Fehlalarm, bleibt `Wien` auch in einer Spalte „Ort“ stehen.
+
+Der **Rest** eines solchen Texts wird weiter geprüft:
+
+| Teil | Prüfung |
+|---|---|
+| Text um die Tabelle herum | die Stufe des Texts („voll“ mit Namenserkennung) |
+| Zellen mit Fließtext (mindestens drei Wörter, etwa eine Notiz) | die Stufe des Texts, bis zu 20 000 Zeichen je Text; darüber nur die Muster |
+| alle anderen Zellen der Tabelle | nur die Muster, kein Sprachmodell |
+| Zellen, die nur eine kurze Zahl sind (bis sechs Stellen, mit Nachkommastellen) | keine – eine Kundennummer oder ein Betrag zwischen zwei Trennzeichen kann kein Muster erfüllen (gilt nicht bei Tabulator-Trennung) |
+
+Tabellen **ohne** personenbezogene Spalte ändern nichts: der Text wird geprüft wie bisher.
+
+### 14.4 Prüfung und Entscheidungen
+
+- Eine Spalte erscheint in der Prüfung als **ein Eintrag**: Überschrift, Art, Zahl der Werte
+  ohne Entscheidung, bis zu drei Beispiele, Herkunft. Zwei verbundene Spalten sind ein Eintrag
+  (`Spalten „Vorname“ + „Nachname“`). Dieselbe Spalte aus zwei Tabellen einer Anfrage ist ein
+  Eintrag.
+- Die drei Entscheidungen gelten für alle Werte des Eintrags (Abschnitt 7.1). **Fehlalarm gilt
+  bei einer Spalte nur für diesen Chat**; der Dialog sagt das dazu.
+- Steht derselbe Wert zusätzlich als einzelner Fund in der Prüfung (weil du ihn in deiner
+  Nachricht nennst), hat die Entscheidung für den einzelnen Fund das letzte Wort.
+- **Niemand da** (`opencode run`, Titel, Zusammenfassung): Die Spalten werden wie andere Werte
+  ohne Entscheidung gedeckt und bei der nächsten Anfrage mit Oberfläche wieder als **ein**
+  Eintrag vorgelegt. Ist die Tabelle dann nicht mehr Teil der Anfrage, werden nur jene Werte
+  einzeln vorgelegt, deren Platzhalter noch im Verlauf stehen.
+- Kommt später eine Tabelle mit derselben Spalte und neuen Werten, wird nur nach den neuen
+  gefragt.
+
+### 14.5 Geschwindigkeit
+
+Gemessen auf dem Entwicklungsrechner (M-Reihe) mit den echten Erkennern, Datenbank auf der
+Platte: eine CSV-Datei mit 5 000 Zeilen und sieben Spalten (Vorname, Nachname, E-Mail, Telefon,
+dazu Nummer, Status, Betrag; 427 000 Zeichen, 14 358 verschiedene Werte, 20 000 Platzhalter).
+
+| Vorgang | Dauer |
+|---|---|
+| erste Anfrage (Tabelle erkennen, Spalten bestimmen, alle Werte aufnehmen, decken) | 1,0 s |
+| dieselbe Anfrage noch einmal (alles aus den Zwischenspeichern) | 0,02 s |
+| nächste Runde mit einem neuen Wert im Chat (die Tabelle wird neu gedeckt) | 0,22 s |
+| Prüfung öffnen | 0,03 s |
+| Prüfung abschließen, 14 358 Werte „maskieren und merken“ | 0,1 s |
+| ganze Tabelle zurückübersetzen | 0,01 s |
+
+Zum Vergleich: Über dieselbe Datei als gewöhnlichen Text laufen allein die Muster 10,9 s und
+finden dabei keinen einzigen Namen; mit dem anschließenden Aufnehmen und Decken von über
+10 000 Einzelfunden war die erste Anfrage nach 580 s nicht fertig (abgebrochen).
+
+Woher das kommt: Die Art einer Spalte wird aus der Stichprobe bestimmt, nicht aus jeder Zelle.
+Die Werte werden in einem Zug in die Datenbank geschrieben. Zellen werden an ihrer Stelle
+ersetzt, statt alle Werte mit einem riesigen Suchmuster im Text zu suchen. Erkennung und
+Spaltenarten hängen nur am Text und bleiben im Zwischenspeicher (Abschnitt 11).
+
+### 14.6 Grenzen
+
+- **Ohne Kopfzeile keine Tabelle.** Eine CSV-Datei ohne Überschriften wird wie Text geprüft.
+- **Mehrzeilige Felder** (ein Zeilenumbruch in einem Feld in Anführungszeichen) beenden die
+  Tabelle an dieser Zeile; der Rest wird wie Text geprüft.
+- **Zahlen in JSON bleiben Zahlen.** Eine Telefonnummer oder Postleitzahl, die als Zahl statt
+  als Zeichenkette im JSON steht, wird nicht gedeckt.
+- **Namen in Fließtextzellen** findet nur die Stufe „voll“, und nur in den ersten 20 000 Zeichen
+  solcher Zellen je Text. In allen anderen Zellen nicht personenbezogener Spalten laufen nur die
+  Muster: ein bloßer Name in einer Spalte „Kürzel“ oder „Bemerkung“ mit ein, zwei Wörtern wird
+  nicht gefunden.
+- **Eine Art je Spalte.** Stehen in einer Spalte „Kunde“ Personen und Firmen gemischt, bekommen
+  alle den Platzhalter der überwiegenden Art.
+- **Namen in anderer Reihenfolge** (`Huber, Anna` in einer Spalte) sind ein Wert für sich; mit
+  `Anna Huber` werden sie nur zusammengeführt, wenn diese Form im Chat schon bekannt ist.
+- **Schreibungen mit Escapes:** Steht ein Wert im JSON-Text mit Escapes (`Müller`), wird
+  die Zelle als Ganzes ersetzt und wieder zum Wert (`Müller`), nicht zur Escape-Schreibung.
+  Ist dabei nur ein Teil der Zelle der Wert (ein Titel davor), bleibt die Zelle der Suche nach
+  bekannten Werten überlassen.
+- **Viele Werte machen den Chat groß.** Nach einer Tabelle mit 5 000 Zeilen kennt der Chat
+  über 20 000 Platzhalter; die Liste dafür holt das Plugin je Modellantwort, und `/pii` zeigt
+  jeden Wert einzeln. „Alle Werte maskieren und merken“ schreibt so viele Entscheidungen auf
+  die allgemeine Liste, wie die Spalte Werte hat.
+- **Plugin und Dienst gehören zusammen:** Ein älterer Dienst kennt `format: "json"` nicht und
+  behandelt das Dokument als Text. Meist bleibt es dasselbe Dokument; sonst weist das Plugin
+  die Antwort ab und sendet die Anfrage nicht.
+
+## 15. Weboberfläche
+
+Der Dienst liefert selbst eine Seite zum Nachsehen aus: `/ui/` (über den Tunnel
+`https://pii.alexklinsky.dev`). Sie ist für die Fehlersuche gedacht, nicht für den Alltag –
+entschieden wird weiterhin im Prüfdialog von opencode.
+
+| Bereich | Was er zeigt |
+|---|---|
+| **Übersicht** | Dienst läuft, Version, Startzeit; Zahl der Chats, Werte nach Art, gemerkte Entscheidungen; offene Prüfungen; Fehler und abgewiesene Anfragen der letzten 24 Stunden; Dauer einer Anfrage (Median, 95 %, längste – gesamt, Warten auf die Sperre, Erkennung, Decken); Zwischenspeicher |
+| **Chats** | Liste mit Chat-ID, Zahl der Werte, letzter Aktivität, offener Prüfung, Fehlern; Suche nach der ID. Im Chat: der Verlauf aus dem Protokoll (Anfragen mit Dauer und Zahlen, Prüfungen geöffnet / übernommen / entschieden / geschlossen samt Grund, Entscheidungen, Vertraulichkeitstreffer, vom Modell erfundene Platzhalter) und die Werte mit Platzhalter, Art, Zustand und Bewertung. Chat löschen (mit Nachfrage). |
+| **Fehler** | Fehler und abgewiesene Anfragen, neueste zuerst, mit Vorgangsnummer, Pfad, Fehlerklasse, Meldung und Ablaufverfolgung |
+| **Entscheidungen** | Gemerkte Entscheidungen für alle Chats und für einzelne; Filter nach Geltung, Art und Text; ändern (maskieren ↔ Fehlalarm) oder löschen (mit Nachfrage) |
+| **Protokoll** | Das ganze Protokoll mit Filtern nach Art, Chat, Vorgang und Zeit; aktualisiert sich, solange es offen ist |
+
+**Von der Meldung zum Fehler:** Scheitert der Dienst, zeigt opencode „Vorgang abc123“. Diese
+Nummer ins Suchfeld oben rechts tippen und Enter drücken – die Seite zeigt den Eintrag mit
+Fehlerklasse, Meldung und Ablaufverfolgung. „Was davor und danach geschah“ öffnet das Protokoll
+rund um diesen Zeitpunkt. Das Suchfeld nimmt auch einen Teil einer Chat-ID. Alle Zeiten sind
+Wiener Zeit.
+
+**Echte Werte sind verborgen.** Ein Chat zeigt zunächst nur Platzhalter, Art und Bewertung, die
+Entscheidungen zeigen ihre Texte nicht. Erst „Echte Werte anzeigen“ bzw. „Texte anzeigen“ holt
+sie vom Dienst; jedes Anzeigen steht im Protokoll.
+
+### Anmeldung und Schutz
+
+Die Seite ist aus dem Internet erreichbar und zeigt personenbezogene Daten. Deshalb:
+
+- **Eigenes Passwort**, getrennt vom Zugangsschlüssel der Schnittstelle. Es gibt kein
+  Standardpasswort: Solange keines gesetzt ist, erklärt die Seite nur, wie man es setzt, und
+  liefert keine Daten. Setzen auf dem M4:
+
+  ```sh
+  cd pii-vault && ./vault_ctl.py set-gui-password
+  ```
+
+  Mindestens 12 Zeichen. Gespeichert wird nur ein gesalzener Prüfwert (scrypt) in
+  `~/.pii-vault/gui_password`, nur für den Besitzer lesbar. Ein neues Passwort gilt sofort und
+  beendet alle Anmeldungen. Datei löschen schaltet die Weboberfläche ab.
+- **Anmeldung per Cookie:** zufällige Kennung, für Skripte nicht lesbar (`HttpOnly`), wird nur
+  von der eigenen Seite mitgeschickt (`SameSite=Strict`) und über https nur verschlüsselt
+  (`Secure`). Die Anmeldung endet 12 Stunden nach der letzten Handlung; das selbsttätige
+  Aktualisieren der Seite verlängert sie nicht. Anmeldungen liegen im Arbeitsspeicher: Ein
+  Neustart des Dienstes meldet alle ab.
+- **Fehlversuche:** Jedes falsche Passwort kostet eine Sekunde. Fünf Fehlversuche von einer
+  Adresse in 15 Minuten sperren diese Adresse für 15 Minuten, bei Wiederholung doppelt so lange
+  (höchstens 12 Stunden). 50 Fehlversuche von allen Adressen zusammen in 10 Minuten halten jede
+  Anmeldung für 10 Minuten an.
+- **Ändern nur von der eigenen Seite:** Alles, was etwas ändert oder echte Werte zeigt, braucht
+  das Cookie **und** eine eigene Kopfzeile (`X-PII-GUI`), die eine fremde Seite nicht mitschicken
+  kann. Ein bloßer Seitenaufruf ändert nie etwas.
+- **Getrennte Türen:** Die Daten der Weboberfläche (`/ui/api/…`) öffnet nur das Cookie, nie der
+  Zugangsschlüssel. Die Schnittstelle für opencode (`/v1/…`) öffnet nur der Zugangsschlüssel, nie
+  das Cookie.
+- **Nichts von außen:** Skript, Gestaltung und Schrift kommen vom Dienst selbst. Der Browser
+  bekommt Vorgaben mit, die fremde und eingebettete Skripte, das Einbetten in andere Seiten und
+  das Zwischenspeichern verbieten. Werte, Meldungen und Ablaufverfolgungen werden als Text
+  eingesetzt, nie als Seiteninhalt ausgeführt.
+- **Im Protokoll** stehen Anmeldungen, Fehlversuche, Sperren, Abmeldungen, jedes Anzeigen echter
+  Werte und jede Aktion (`gui_login`, `gui_login_failed`, `gui_lockout`, `gui_logout`,
+  `gui_reveal`, `gui_action`) – ohne Passwort und ohne die Werte selbst.
+
+### Tunnel
+
+Der Tunnel soll nur `/`, `/ui` und `/ui/*` an den Dienst weiterreichen. `/v1/*` und vor allem
+`/pair` (gibt bei geöffneter Kopplung den Zugangsschlüssel an den ersten Aufrufer) gehören nicht
+ins Internet. Der Tunnel muss den Hostnamen unverändert durchreichen und `X-Forwarded-Proto: https`
+setzen; Cloudflare tut beides und liefert mit `CF-Connecting-IP` die Adresse für die Sperre.
+
+### Grenzen der Weboberfläche
+
+- Eine gescheiterte Anfrage steht ohne Chat im Protokoll (dort steht der Pfad, nicht der
+  Inhalt). Die Fehlerzahl eines Chats enthält deshalb nur Anfragen, deren Pfad den Chat nennt;
+  ein Fehler beim Decken ist über die Vorgangsnummer und den Zeitpunkt zu finden.
+- „Fehlalarm“ und „maskieren“ gelten beim Ändern immer für alle Chats; eine Entscheidung, die
+  nur für einen Chat galt, wird dabei durch die allgemeine ersetzt. Löschen einer
+  Chat-Entscheidung löscht auch die allgemeine zum selben Wert (so arbeitet „Zurücksetzen“).
+- Chat löschen entfernt Werte, Schreibweisen und Chat-Entscheidungen; die Protokollzeilen des
+  Chats bleiben bis zum nächsten Aufräumen.
+- Jede abgewiesene Anfrage – auch die eines Fremden ohne Anmeldung – hinterlässt eine Zeile im
+  Protokoll. Die Fehlerliste blendet unbekannte Adressen (404) deshalb zunächst aus.
+- Code: `pii-vault/pii_vault/gui.py` (Anmeldung, Abfragen, Routen), `pii-vault/pii_vault/web/`
+  (Seite), `pii-vault/tests/test_gui.py`.
+
+## 16. Geplante Vorhaben
+
+Zwei größere Umbauten sind als eigene Pläne beschrieben und noch nicht begonnen:
+
+- **Last:** Der Dienst hält 70 gleichzeitige Nutzer heute nicht aus (Messung vom 29.11.2026:
+  ein unveränderter Verlauf wartet dann im Median fast zwei Minuten). Ursachen, Schritte und
+  Zielwerte stehen in [`plan-last.md`](plan-last.md). In Produktion soll der Dienst später auf
+  einem eigenen Windows-Server laufen; bis dahin bleibt er auf dem M4.
+- **Nutzer und Teams:** Ein Zugangsschlüssel je Nutzer, Entscheidungen zunächst nur für den
+  Nutzer, abgeleitete Regeln für Teams und alle: [`plan-nutzer.md`](plan-nutzer.md).
+
+## 17. Wo was steht
+
+| Datei | Inhalt |
+|---|---|
+| `pii-vault/pii_vault/normalize.py` | Schreibweisen: Titel, Umlaute, Lautgleichheit, Rechtsformen, Telefon, Codes, Entscheidungsschlüssel, bereinigte Kopie, Kennzeichnungen |
+| `pii-vault/pii_vault/detect.py` | Presidio-Muster, spaCy mit Filtern, Kontextwörter |
+| `pii-vault/pii_vault/structured.py` | Tabellen erkennen (CSV, Markdown, JSON), Art je Spalte aus Überschrift und Stichprobe, Werte und Zellen benennen |
+| `pii-vault/pii_vault/vault.py` | SQLite, Werte und Schreibweisen, Zuordnung, Decken, Zurückübersetzen, Zwischenspeicher |
+| `pii-vault/pii_vault/engine.py` | Ablauf: Vertraulichkeit, Entscheidungen, Prüfungen, Bewertungen, Aufbewahrung |
+| `pii-vault/pii_vault/app.py` | HTTP-Schnittstelle, Zugangsschlüssel, Kopplung, Vorgangsnummer und Fehlerprotokoll |
+| `pii-vault/pii_vault/gui.py`, `pii-vault/pii_vault/web/` | Weboberfläche: Anmeldung, Abfragen, Seite |
+| `pii-vault/vault_ctl.py` | Verwaltung von der Kommandozeile (Protokoll, Chats, Entscheidungen, GUI-Passwort) |
+| `pii-vault/tools/bench.py` | Lasttest: N gleichzeitige Chats gegen eine Testinstanz |
+| `docs/plan-last.md`, `docs/plan-nutzer.md` | Pläne für die beiden geplanten Vorhaben |
+| `src/core.js` | gemeinsamer Kern: Texte sammeln, Prüfstufen und Herkunft, Ströme zurückübersetzen, Dienst-Aufrufe |
+| `src/server.js` | Hooks und Ereignis |
+| `src/tui.js`, `src/gui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa` |
+| `test/`, `pii-vault/tests/` | Tests; `test/e2e.mjs` fährt echten Dienst, echtes opencode und ein Schein-Modell |

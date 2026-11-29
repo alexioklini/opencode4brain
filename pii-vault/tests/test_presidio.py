@@ -1,0 +1,233 @@
+"""The real detectors (Presidio with the German and English spaCy models) end to end.
+Skipped when the models are not installed."""
+import json
+
+
+def run(engine, session, text, mode="full"):
+    return engine.anonymize(session, [{"text": text, "mode": mode}], False)["texts"][0]
+
+
+def test_salutations_titles_and_spelling_variants(real_engine):
+    text = ("Sehr geehrter Herr Univ.-Prof. Dr. med. Lukas Maier, bitte leiten Sie das an L. Mayer weiter. "
+            "Später schrieb auch Herr Lukas Meier dazu.")
+    masked = run(real_engine, "s", text)
+    assert not any(name in masked for name in ("Maier", "Mayer", "Meier"))
+    assert masked.count("[[PERSON_1") == 3 and "[[PERSON_2" not in masked
+    assert masked.startswith("Sehr geehrter Herr Univ.-Prof. Dr. med. [[PERSON_1]],")   # titles stay readable
+    assert real_engine.deanonymize("s", [masked]) == [text]
+    assert real_engine.deanonymize("s", ["Hallo [[PERSON_1]], erledigt."]) == ["Hallo Lukas Maier, erledigt."]
+
+
+def test_same_surname_different_first_name_stays_two_people(real_engine):
+    masked = run(real_engine, "s", "Teilnehmer sind Lukas Maier und Anna Mayer aus Graz.")
+    assert "[[PERSON_1]]" in masked and "[[PERSON_2]]" in masked
+
+
+def test_phone_formats_are_one_number(real_engine):
+    first = run(real_engine, "s", "Rufen Sie an unter +43 (0) 664 123 45 67.")
+    assert first == "Rufen Sie an unter [[PHONE_NUMBER_1]]."
+    later = run(real_engine, "s", "Alt: 0043-664/1234567 oder +43 -0664 123-45-67 bzw. 0664 1234567.", "vault")
+    assert later.count("[[PHONE_NUMBER_1") == 3 and "664" not in later
+
+
+def test_company_and_its_numbers(real_engine):
+    text = ("Vertrag mit AlpenTech Ges.m.b.H. (FN 123456a, UID ATU12345678, Steuernummer 12 345/6789). "
+            "Kurzform: Alpentech GmbH bzw. Alpentech.")
+    masked = run(real_engine, "s", text)
+    assert "lpentech" not in masked.lower() and masked.count("[[ORGANIZATION_1") == 3
+    for token in ("[[AT_DE_COMPANY_REG_1]]", "[[AT_DE_UID_1]]", "[[AT_DE_TAX_ID_1]]"):
+        assert token in masked
+    posting = run(real_engine, "s", "Buchung auf KZ 000 mit Steuercode 20 und USt 20 %.")
+    assert posting == "Buchung auf KZ 000 mit Steuercode 20 und USt 20 %."
+
+
+def test_address_birth_date_and_secrets_but_not_timestamps(real_engine):
+    text = ("Kunde wohnhaft Mariahilfer Straße 42/3, A-1070 Wien, geb. 14.05.1985. "
+            "Log timestamp: 2026-11-29 07:51:00. "
+            "DB: postgres://admin:SuperSecret99@db.internal:5432/prod "
+            "Key: sk-proj-abcdefghijklmnopqrstuvwxyz123456")
+    masked = run(real_engine, "s", text)
+    for clear in ("Mariahilfer", "1070", "14.05.1985", "SuperSecret99", "sk-proj-"):
+        assert clear not in masked, clear
+    assert "2026-11-29 07:51:00" in masked
+    assert run(real_engine, "s", "Lieferung an Mariahilfer Str. 42/3.", "vault").startswith("Lieferung an [[STREET_ADDRESS_1")
+
+
+def test_bank_and_identity_numbers(real_engine):
+    text = ("Mail lukas.maier@example.at, IBAN AT61 1904 3002 3457 3201, BIC RLNWATWW, SVNR 1237 010180, "
+            "Reisepass P1234567, Steuer-ID 12345678901.")
+    masked = run(real_engine, "s", text, "fast")
+    for token in ("[[EMAIL_ADDRESS_1]]", "[[IBAN_CODE_1]]", "[[BIC_CODE_1]]", "[[AT_SVNR_1]]", "[[PASSPORT_ID_1]]",
+                  "[[AT_DE_TAX_ID_1]]"):
+        assert token in masked, (token, masked)
+
+
+def test_fast_mode_skips_names_but_finds_patterns(real_engine):
+    masked = run(real_engine, "s", "Markus Weber zahlt von AT61 1904 3002 3457 3201.", "fast")
+    assert masked == "Markus Weber zahlt von [[IBAN_CODE_1]]."
+
+
+def test_ordinary_text_and_code_stay_untouched(real_engine):
+    text = ("Am 01.02.2026 um 14:30 erscheint Version 2.4.1. Betrag 1.234,56 EUR, Server 192.168.1.214, "
+            "const max = Math.max(a, b); return path.join(dir, 'README.md')")
+    assert run(real_engine, "s", text) == text
+
+
+def test_english_text(real_engine):
+    masked = run(real_engine, "s", "Please contact John Doe at Acme Inc. about the invoice; his number is +44 20 7946 0958.")
+    assert "John Doe" not in masked and "Acme" not in masked and "7946" not in masked
+
+
+def test_structured_data_and_tool_roundtrip(real_engine):
+    prompt = run(real_engine, "s", "Suche Rechnung von Markus Weber (IBAN AT61 1904 3002 3457 3201).")
+    assert prompt == "Suche Rechnung von [[PERSON_1]] (IBAN [[IBAN_CODE_1]])."
+    args = real_engine.deanonymize("s", ["[[PERSON_1]]", "[[IBAN_CODE_1]]"])
+    assert args == ["Markus Weber", "AT61 1904 3002 3457 3201"]
+    xml = "<Invoice><Customer>Markus\n  Weber</Customer><IBAN>AT61\n1904 3002 3457 3201</IBAN></Invoice>"
+    assert run(real_engine, "s", xml, "vault") == \
+        "<Invoice><Customer>[[PERSON_1]]</Customer><IBAN>[[IBAN_CODE_1]]</IBAN></Invoice>"
+    found = run(real_engine, "t", json.dumps({"kunde": {"name": "Anna Berger", "mail": "anna.berger@example.at"}}))
+    assert json.loads(found) == {"kunde": {"name": "[[PERSON_1]]", "mail": "[[EMAIL_ADDRESS_1]]"}}
+    tagged = run(real_engine, "u", "<Kunde><Name>Herr Peter Huber</Name><Tel>+43 1 5551234</Tel></Kunde>")
+    assert tagged == "<Kunde><Name>Herr [[PERSON_1]]</Name><Tel>[[PHONE_NUMBER_1]]</Tel></Kunde>"
+
+
+def test_review_with_real_detection(real_engine):
+    text = "Bitte sende den Bericht an Herrn Mag. Lukas Maier (+43 (0) 664 987 65 43, ATU12345678) und prüfe das Modul LoggerFactory."
+    first = real_engine.anonymize("s", [{"text": text, "mode": "full", "source": "Eingabe"}], True)
+    items = real_engine.pending_reviews("s")[0]["items"]
+    assert {"PERSON", "PHONE_NUMBER", "AT_DE_UID"} <= {item["entity_type"] for item in items}
+    assert next(item for item in items if item["entity_type"] == "PERSON")["text"] == "Lukas Maier"
+    wrong = {item["index"]: "false_positive" for item in items if "LoggerFactory" in item["text"]}
+    real_engine.resolve_review(first["review"]["id"], wrong, "confirmed")
+    masked = run(real_engine, "s", text)
+    assert masked == ("Bitte sende den Bericht an Herrn Mag. [[PERSON_1]] ([[PHONE_NUMBER_1]], [[AT_DE_UID_1]]) "
+                      "und prüfe das Modul LoggerFactory.")
+    out = run(real_engine, "s", "Treffer für L. Mayer unter 0043-664/9876543 (LoggerFactory.ts:42)", "vault")
+    assert out == "Treffer für [[PERSON_1v2]] unter [[PHONE_NUMBER_1v2]] (LoggerFactory.ts:42)"
+
+
+def test_large_text_is_chunked_and_cached(real_engine):
+    line = "Zeile mit Text ohne Personenbezug, nur Zahlen 12345 und Wörter. "
+    text = line * 800 + "Am Ende steht Sabine Gruber mit sabine.gruber@example.org."
+    masked = run(real_engine, "s", text)
+    assert masked.endswith("Am Ende steht [[PERSON_1]] mit [[EMAIL_ADDRESS_1]].")
+    misses = real_engine.detections.misses
+    assert run(real_engine, "s", text) == masked and real_engine.detections.misses == misses
+
+
+def test_assigned_secrets_but_not_code_references(detector):
+    found = lambda text: [f.text for f in detector.analyze(text, "fast") if f.entity_type == "API_KEY"]
+    assert found('password = "SuperGeheimesPasswort"') == ["SuperGeheimesPasswort"]
+    assert found("DB_PASSWORD=hunter2secret") == ["hunter2secret"]
+    assert found("client = OpenAI(api_key=os.environ['OPENAI_API_KEY'])") == []
+    assert found("token = settings.auth_token") == []
+    assert found("password: ${DB_PASSWORD}") == []
+
+
+def test_everyday_prompts_raise_no_findings(detector):
+    for text in (
+        "Bitte refaktoriere die Funktion createVaultClient in src/core.js und schreibe Tests dafür. Danach führe npm run check aus.",
+        "Warum schlägt der Build auf dem M4 fehl? Schau dir die Logs von llm-router an und prüfe Python 3.12, FastAPI und SQLite.",
+        "You are an AI agent running in OpenCode, a coding agent harness. Use Bash, Read and Grep. Working directory: /Users/dev/project",
+    ):
+        assert detector.analyze(text, "full") == [], text
+
+
+def test_german_inside_english_boilerplate_and_greetings(detector):
+    title = ("Here is the first message of the conversation:\n\n<message>\nAntworte mit genau einem Satz: Guten Tag, gefolgt "
+             "vom vollen Namen der Person. Die Person ist Herr Mag. Lukas Maier.\n</message>\n\nReply with only the title.")
+    assert [(f.entity_type, f.text) for f in detector.analyze(title, "full")] == [("PERSON", "Herr Mag. Lukas Maier")]
+    assert detector.analyze("Guten Morgen, vielen Dank für die Hilfe. Mit freundlichen Grüßen", "full") == []
+
+
+# ---- tables -----------------------------------------------------------------------
+
+CUSTOMERS = ("Kundennr;Nachname;Vorname;Kontakt 1;Kontakt 2;Geburtsdatum;IBAN;Ort;Produkt;Notiz\n"
+             "1001;Huber;Anna;anna.huber@example.at;+43 664 1234567;14.05.1985;AT61 1904 3002 3457 3201;Graz;Kaffeemaschine;-\n"
+             "1002;Koch;Max;max.koch@example.at;0664 7654321;01.02.1990;AT48 3200 0000 1234 5864;Wien;Toaster;Rückruf an Sabine Gruber vereinbart\n"
+             "1003;Schwarzenegger;Eva;eva@example.org;01 5871234;31.12.1979;DE89 3704 0044 0532 0130 00;St. Pölten;Mixer;-\n")
+
+
+def test_table_columns_are_typed_by_header_and_by_values(real_engine):
+    """Bare surnames have no sentence around them: the header says what they are. "Kontakt 1" says
+    nothing: the values do. The fast check (a shell command) is enough for both."""
+    masked = run(real_engine, "s", CUSTOMERS, "fast")
+    lines = masked.split("\n")
+    assert lines[0] == CUSTOMERS.split("\n")[0]
+    assert lines[1] == ("1001;[[PERSON_1v3]];[[PERSON_1v2]];[[EMAIL_ADDRESS_1]];[[PHONE_NUMBER_1]];[[DATE_OF_BIRTH_1]];"
+                        "[[IBAN_CODE_1]];[[LOCATION_1]];Kaffeemaschine;-")
+    assert lines[3].startswith("1003;[[PERSON_3v3]];[[PERSON_3v2]];") and lines[3].endswith(";[[LOCATION_3]];Mixer;-")
+    assert real_engine.deanonymize("s", [masked]) == [CUSTOMERS]
+    typed = real_engine.store.events(kind="anonymize", limit=1)[0]["data"]["tables"][0]["typed"]
+    assert [(column["type"], column["by"]) for column in typed] == [
+        ("PERSON", "header"), ("EMAIL_ADDRESS", "values"), ("PHONE_NUMBER", "values"), ("DATE_OF_BIRTH", "values"),
+        ("IBAN_CODE", "values"), ("LOCATION", "header")]
+    # Other spellings of a row's person and number are the same value afterwards.
+    later = run(real_engine, "s", "Bitte Anna Huber unter 0043 664 123 45 67 anrufen, danach Frau Schwarzenegger.", "vault")
+    assert later == "Bitte [[PERSON_1]] unter [[PHONE_NUMBER_1v2]] anrufen, danach Frau [[PERSON_3v3]]."
+
+
+def test_a_note_in_a_table_is_read_like_text_when_names_are_looked_for(real_engine):
+    assert "Rückruf an Sabine Gruber" in run(real_engine, "fast", CUSTOMERS, "fast")
+    masked = run(real_engine, "full", CUSTOMERS, "full")
+    assert "Sabine" not in masked and ";Toaster;Rückruf an [[PERSON_" in masked
+
+
+def test_tables_without_personal_columns_and_headers_that_do_not_fit(real_engine):
+    products = "Name;Preis;Lager\nKaffeemaschine Deluxe;10;A\nToaster Classic;20;B\nMixer Pro;5;A\nWasserkocher Mini;7;C\nStabmixer Plus;9;B\n"
+    assert run(real_engine, "s", products) == products
+    packages = json.dumps([{"name": "eslint", "version": "9.1.0", "author": "openjs"}, {"name": "vite", "version": "5.0.2", "author": "vitejs"}])
+    assert run(real_engine, "s", packages, "fast") == packages
+    numbers = "Telefon;Kunde;Datum\n12;K-1001;01.02.2026\n17;K-1002;02.02.2026\n23;K-1003;03.02.2026\n"
+    assert run(real_engine, "s", numbers) == numbers
+
+
+def test_names_without_a_telling_header_are_found_by_their_values(real_engine):
+    text = "Betreff;Stunden;Team\nSabine Gruber;10;A\nLukas Maier;20;B\nPetra Novak;5;A\nGeorg Steiner;7;C\nAnna Berger;9;B\nThomas Wagner;3;A\n"
+    assert run(real_engine, "s", text).count("[[PERSON_") == 6
+    assert run(real_engine, "t", text, "fast") == text     # no language model, no header: nothing says these are people
+
+
+def test_markdown_table_with_titles_companies_and_numbers(real_engine):
+    text = ("| Kunde | UID | Steuernummer | SVNR | Firma |\n|---|---|---|---|---|\n"
+            "| Herr Mag. Lukas Maier | ATU12345678 | 12 345/6789 | 1237 010180 | AlpenTech Ges.m.b.H. |\n"
+            "| Frau Dr. Anna Berger | ATU87654321 | 98 765/4321 | 1238 010180 | Huber & Söhne KG |\n")
+    masked = run(real_engine, "s", text)
+    assert masked.split("\n")[2] == "| Herr Mag. [[PERSON_1]] | [[AT_DE_UID_1]] | [[AT_DE_TAX_ID_1]] | [[AT_SVNR_1]] | [[ORGANIZATION_1]] |"
+    assert real_engine.deanonymize("s", [masked]) == [text]
+    assert run(real_engine, "s", "L. Maier von Alpentech GmbH", "vault") == "[[PERSON_1v2]] von [[ORGANIZATION_1v2]] GmbH"
+
+
+def test_json_rows_are_columns_and_the_document_keeps_its_shape(real_engine):
+    rows = [{"id": 1, "name": "Anna Huber", "geburtsdatum": "1985-05-14", "telefon": "+43 664 1234567", "aktiv": True,
+             "notiz": "zahlt von IBAN AT61 1904 3002 3457 3201"},
+            {"id": 2, "name": "Peter Maier", "geburtsdatum": "1990-02-01", "telefon": "0664 7654321", "aktiv": False, "notiz": ""}]
+    whole = real_engine.anonymize("s", [{"text": json.dumps(rows, ensure_ascii=False), "mode": "fast", "format": "json"}], False)["texts"][0]
+    assert json.loads(whole) == [
+        {"id": 1, "name": "[[PERSON_1]]", "geburtsdatum": "[[DATE_OF_BIRTH_1]]", "telefon": "[[PHONE_NUMBER_1]]", "aktiv": True,
+         "notiz": "zahlt von IBAN [[IBAN_CODE_1]]"},
+        {"id": 2, "name": "[[PERSON_2]]", "geburtsdatum": "[[DATE_OF_BIRTH_2]]", "telefon": "[[PHONE_NUMBER_2]]", "aktiv": False, "notiz": ""}]
+    pretty = json.dumps(rows, ensure_ascii=False, indent=2)
+    masked = run(real_engine, "s", pretty, "fast")                     # the same data as the text of a file
+    assert json.loads(masked) == json.loads(whole) and real_engine.deanonymize("s", [masked]) == [pretty]
+
+
+def test_a_column_is_reviewed_as_one_item_with_real_detection(real_engine):
+    first = real_engine.anonymize("s", [{"text": "Wer von der Liste wohnt in Graz? Frag Herrn Mag. Lukas Maier.", "mode": "full", "source": "Eingabe"},
+                                        {"text": CUSTOMERS, "mode": "full", "source": "Werkzeug read · kunden.csv"}], True)
+    items = real_engine.pending_reviews("s")[0]["items"]
+    columns = {item["text"]: item for item in items if "column" in item}
+    assert set(columns) == {"Vorname + Nachname", "Kontakt 1", "Kontakt 2", "Geburtsdatum", "IBAN", "Ort"}
+    assert columns["Vorname + Nachname"]["column"] == {"headers": ["Vorname", "Nachname"], "format": "csv", "rows": 3, "count": 3,
+                                                        "samples": ["Anna Huber", "Max Koch", "Eva Schwarzenegger"]}
+    assert "Lukas Maier" in {item["text"] for item in items if "column" not in item}
+    decisions = {columns["Ort"]["index"]: "false_positive", columns["Geburtsdatum"]["index"]: "once"}
+    real_engine.resolve_review(first["review"]["id"], decisions, "confirmed")
+    masked = run(real_engine, "s", CUSTOMERS)
+    assert ";[[DATE_OF_BIRTH_2]];[[IBAN_CODE_2]];Wien;Toaster;" in masked.split("\n")[2]
+    towns = {d["text"]: (d["scope_id"], d["decision"]) for d in real_engine.decisions() if d["entity_type"] == "LOCATION"}
+    # The column is a false positive for this chat; "Graz" was also asked about on its own (the prompt names it)
+    # and stayed on "mask and remember": the single value has the last word.
+    assert towns == {"Wien": ("s", "false_positive"), "St. Pölten": ("s", "false_positive"), "Graz": ("GLOBAL", "confirmed")}
+    assert masked.split("\n")[1].endswith(";[[DATE_OF_BIRTH_1]];[[IBAN_CODE_1]];[[LOCATION_1]];Kaffeemaschine;-")
