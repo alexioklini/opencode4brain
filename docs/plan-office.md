@@ -1,0 +1,257 @@
+# Plan: Office- und PDF-Dateien lesen, erstellen und ändern
+
+Stand 29.11.2026 · Entwurf, wird ergänzt · für eine neue Sitzung geschrieben, die nichts von der
+bisherigen weiß.
+
+## Ausgangslage
+
+- opencode liest, erstellt und ändert PDF- und Office-Dateien heute schon: Das Modell schreibt
+  dafür Python und führt es über die Shell aus. **Das funktioniert gut und bleibt so**, sofern
+  die nötigen Bibliotheken auf dem Rechner sind. Sind sie es nicht, probiert das Modell herum
+  (mehrere Runden, `pip install` ins System-Python, je Rechner anderes Ergebnis).
+- `read` und Anhänge liefern für ein PDF oder eine Office-Datei keinen Text (geprüft an
+  opencode 2.4.1).
+- Das Wiki-Plugin (`wiki/`, [`wiki.md`](wiki.md)) wandelt beim Import schon um: markitdown,
+  `msg_extract.py`, `ocr_router.py`. markitdown kommt dort über das Installationsskript
+  (`uv tool install "markitdown[all]"`), der Skill wird vom Server-Teil nach
+  `~/.config/opencode/skills` kopiert, der Python-Aufruf des Rechners wird in den Skill
+  eingetragen (`wiki/server.js`, `installAssets`, `findPython`).
+- Das Plugin `opencode4brain` wird per Git-Tag geladen (`opencode plugin add git+…#vX`); dabei
+  läuft kein Installationsskript.
+- PII: Was ein Werkzeug liefert, prüft der Dienst je nach Werkzeug. `read` wird voll geprüft
+  (Namen und Muster), die Ausgabe von `bash` nur mit Mustern
+  ([`pii-schutz.md`](pii-schutz.md) Abschnitt 4). Ein Text, den Python auf die Shell schreibt,
+  wird also schwächer geprüft als derselbe Text aus einer Datei, die mit `read` gelesen wird.
+
+## Was der Auftraggeber will (29.11.2026)
+
+1. **Die nötigen Python-Bibliotheken werden mit `opencode4brain` ausgeliefert**, auf den
+   Rechner, auf dem opencode läuft – für **Windows x64** und **macOS arm64**.
+2. **Ein Skill erklärt dem Modell, dass sie da sind** und wofür:
+   - Umwandeln nach Markdown mit markitdown,
+   - gezieltes Auslesen mit Python,
+   - Schreiben und Ändern mit Python.
+3. **Markdown-Fassungen werden abgelegt:** Macht das Modell aus einer PDF- oder Office-Datei
+   Markdown und liegt die Datei nicht in einem Korpus, kommt das Markdown in ein Verzeichnis
+   `.opencode/files` **im selben Verzeichnis wie die Datei**.
+4. **Erst nachsehen:** Der Skill sagt: Vor dem Lesen einer PDF- oder Office-Datei zuerst dort
+   nachsehen, ob es eine Markdown-Fassung gibt, und diese benutzen.
+
+Schon früher festgelegt und weiter gültig: keine eigenen Werkzeuge im Plugin, sondern lokal
+installierte Programme und ein Skill.
+
+## Vorschlag für den Aufbau
+
+### 1. Eine eigene Python-Umgebung des Plugins
+
+Die Bibliotheken kommen in **eine eigene Umgebung**, nicht ins System-Python:
+
+- Ort: `~/.config/opencode/python-env` (Windows: `%APPDATA%\opencode\python-env`), mit einer
+  Versionsdatei daneben – nicht unter dem Namen eines Plugins, weil das Wiki-Plugin dieselbe
+  Umgebung später mitbenutzt.
+- Der Skill nennt dem Modell **den genauen Aufruf** des Interpreters dieser Umgebung; der
+  Server-Teil trägt ihn beim Einrichten in den Skill-Text ein (wie das Wiki-Plugin).
+- Vorteil: auf jedem Rechner dieselben Versionen, kein `pip install` durch das Modell, nichts
+  am System-Python verändert, sauber zu entfernen.
+
+### 2. Was ausgeliefert wird
+
+Eine festgeschriebene Liste mit Versionen (`office/requirements.lock`), als Vorschlag:
+
+| Zweck | Bibliotheken |
+|---|---|
+| Umwandeln nach Markdown | `markitdown[all]` (bringt u. a. `pdfminer.six`, `mammoth`, `python-pptx`, `openpyxl`, `pandas`, `xlrd`, `olefile` mit) |
+| Word lesen, schreiben, ändern | `python-docx` |
+| Excel lesen, schreiben, ändern | `openpyxl` (über markitdown schon da), `xlsxwriter` |
+| PowerPoint lesen, schreiben, ändern | `python-pptx` (schon da) |
+| PDF gezielt auslesen (Seiten, Tabellen) | `pypdf`, `pdfplumber` |
+| PDF erzeugen und zusammenfügen | `reportlab`, `pypdf` |
+| Outlook-Nachrichten | `extract-msg` (wie im Wiki-Plugin) |
+
+**Auslieferung für zwei Plattformen:** je Plattform ein Paket mit allen Rädern (Wheels),
+`win_amd64` und `macosx_11_0_arm64`, für eine festgelegte Python-Version (Vorschlag 3.12),
+gebaut mit einem eigenen Skript (`pip download --only-binary=:all: --platform … -r
+requirements.lock`), zusammen mit dem eigenständigen Python der Plattform (unten). Installiert
+wird ohne Netz: `pip install --no-index --find-links <Paket> -r requirements.lock`.
+
+- Die Pakete sind groß (geschätzt 120–200 MB je Plattform samt Python, vor allem
+  `pandas`/`numpy`; in Schritt 2 zu messen); sie
+  gehören **nicht ins Git-Repository**, sondern als Anhang an die GitHub-Veröffentlichung
+  (je Plattform `win_amd64` und `macos_arm64` zwei Dateien, siehe unten) mit Prüfsumme.
+- Der Server-Teil des Plugins richtet beim Start ein, wenn die Umgebung fehlt oder älter ist:
+  Paket der eigenen Plattform holen, Prüfsumme prüfen, Umgebung anlegen, installieren,
+  Versionsdatei schreiben. Das läuft im Hintergrund und hält den Start nicht auf; bis es fertig
+  ist, sagt der Skill „wird eingerichtet“.
+- **Von Hand** (entschieden: beide Wege): Dieselben Pakete stehen auf GitHub zum Herunterladen.
+  `office/install.sh` und `install.ps1` richten die Umgebung aus einem heruntergeladenen Paket
+  ein, ohne dass das Plugin etwas holt. Was schon eingerichtet ist, holt das Plugin nicht noch
+  einmal.
+
+**Eigene Version der Pakete** (entschieden): Die Pakete haben eine Versionsnummer, die von der
+des Plugins unabhängig ist (`office/VERSION`, Tag `office-v1.0.0`, wie `wiki-v…` beim
+Wiki-Plugin). Ein neues Plugin holt und kopiert also nichts, solange sich an Python und
+Bibliotheken nichts geändert hat.
+
+- Das Plugin nennt die Paketversion, die es braucht (eine Zeile im Plugin). Beim Start
+  vergleicht es sie mit der Versionsdatei der Umgebung; nur bei Abweichung wird geholt und
+  eingerichtet.
+- Die Paketversion steigt nur, wenn sich `requirements.lock` oder das mitgelieferte Python
+  ändert. Skill und Hilfsskript sind klein, gehören zum Plugin und kommen mit dessen Version.
+- **Zwei Teile mit je eigener Version** (entschieden): **Python** (ändert sich selten;
+  `office-python-<Version>-<Plattform>.zip`) und **Bibliotheken**
+  (`office-libs-<Version>-<Plattform>.zip`). Das Plugin nennt beide Versionen und vergleicht
+  jede für sich; ändert sich nur eine Bibliothek, wird nur der zweite Teil geholt. Ein neues
+  Python verlangt immer auch neue Bibliotheken (die Räder gehören zur Python-Version).
+- Eine neuere eingerichtete Version bleibt stehen, wenn ein älteres Plugin startet (wie beim
+  Skill des Wiki-Plugins).
+
+**Python bringt das Plugin mit** (entschieden): Jedes Paket enthält ein eigenständiges
+Python (Vorschlag: die Fassungen von `python-build-standalone`, Version 3.12, für
+`x86_64-pc-windows-msvc` und `aarch64-apple-darwin`) und die dazu passenden Räder. Auf dem
+Rechner muss damit **nichts** vorinstalliert sein, auch kein `uv`, und die Räder passen sicher
+zur Python-Version. Die Umgebung ist dieses Python mit den installierten Bibliotheken; das
+System-Python wird weder gesucht noch verändert. Beim Bau zu prüfen: Lizenzhinweise des
+mitgelieferten Pythons im Paket, und unter macOS, dass die aus dem Netz geholten Programme
+nicht von der Quarantäne des Systems aufgehalten werden.
+
+### 3. Der Skill `office-files`
+
+Liegt im Plugin unter `skills/office-files/SKILL.md`, wird vom Server-Teil nach
+`~/.config/opencode/skills/office-files` gebracht. Inhalt, knapp gehalten:
+
+- **Wann:** Sobald eine `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.doc`, `.xls`, `.ppt`, `.msg`,
+  `.rtf`, `.odt` gelesen, erstellt oder geändert werden soll.
+- **Was da ist:** der Interpreter der Umgebung (genauer Aufruf) und die Liste der Bibliotheken
+  mit je einem Satz, wofür.
+- **Lesen, Reihenfolge:**
+  1. Liegt die Datei in einem aktiven Korpus oder Wiki: dessen Textfassung lesen (wie heute).
+  2. Sonst in `.opencode/files` neben der Datei nachsehen. Gibt es eine gültige
+     Markdown-Fassung: **diese mit `read` lesen**.
+  3. Sonst umwandeln (Hilfsskript, unten), dann die Fassung mit `read` lesen.
+  4. Nur für gezielte Fragen, die das Markdown nicht trägt (eine Zelle, eine Seite, Formeln,
+     Formatierung, Kommentare, Metadaten): Python mit den Bibliotheken.
+- **Schreiben und Ändern:** mit Python und den genannten Bibliotheken, am Original; danach
+  ist die Markdown-Fassung veraltet und wird beim nächsten Lesen neu erzeugt.
+- **Nicht tun:** nichts nachinstallieren, kein System-Python, große Inhalte nicht auf die Shell
+  schreiben, sondern in die Fassung und mit `read` lesen.
+
+### 4. Die Ablage `.opencode/files`
+
+- **Ort:** `<Verzeichnis der Datei>/.opencode/files/<Dateiname>.md`, also
+  `Angebote/.opencode/files/Angebot Huber.pdf.md`. Der volle Dateiname bleibt erhalten, damit
+  `bericht.pdf` und `bericht.docx` nicht zusammenfallen.
+- **Gültigkeit:** Die erste Zeile der Fassung ist ein Kommentar mit Größe, Änderungszeit und
+  Prüfsumme des Originals und der Version von markitdown. Passt Größe oder Änderungszeit nicht
+  mehr, wird die Prüfsumme verglichen und bei Abweichung neu umgewandelt.
+- **Ein kleines Hilfsskript im Skill** (`scripts/doc2md.py`, mit der Umgebung ausgeführt):
+  nimmt eine Datei, sieht in `.opencode/files` nach, wandelt bei Bedarf mit markitdown um,
+  schreibt die Fassung und gibt **nur deren Pfad** aus. Damit ist „erst nachsehen“ ein einziger
+  Aufruf und hängt nicht daran, dass das Modell die Prüfung jedes Mal richtig nachbaut. Das ist
+  ein Programm samt Skill, kein Werkzeug des Plugins.
+- **Nicht beschreibbar** (Freigabe nur lesend, CD, fremder Ordner): Ausweichort im
+  Benutzerverzeichnis, `~/.cache/opencode4brain/files/<Kennung des Verzeichnisses>/`; das
+  Skript nennt den Pfad, der Skill muss den Ort nicht kennen (entschieden).
+- **Versionsverwaltung:** `.opencode/files` enthält den Klartext der Dokumente. Das Plugin trägt
+  nichts in `.gitignore` ein; der Skill und das Hilfsskript **weisen darauf hin**, wenn das
+  Verzeichnis in einem Git-Projekt liegt und nicht ausgenommen ist (entschieden).
+- **Aufräumen** (entschieden): Fassungen, deren Original es nicht mehr gibt, werden entfernt.
+  Vorschlag für den Zeitpunkt: Jeder Aufruf des Hilfsskripts sieht das eine Verzeichnis
+  `.opencode/files` durch, in dem er gerade arbeitet, und löscht dort die Fassungen ohne
+  Original; ist das Verzeichnis danach leer, wird es mit entfernt. Kein eigener Lauf über die
+  ganze Platte. Der Ausweichort im Benutzerverzeichnis wird genauso behandelt.
+- **Korpus:** Liegt die Datei in einem Korpus, wird nichts in `.opencode/files` geschrieben.
+  Woran das Skript das erkennt (aktiver Korpus des Projekts, Eintrag in `corpus/files.json`),
+  ist beim Bau gegen `wiki.py` zu klären.
+
+### 5. Wiki und Korpus: keine doppelten Markdown-Fassungen
+
+Vorgabe des Auftraggebers (29.11.2026): **Es gibt je Original nur eine Markdown-Fassung.
+Benutzt oder referenziert wird, was schon da ist.** Dafür brauchen das Wiki-Plugin und der
+Korpus eine Erweiterung (`wiki/skills/llm-wiki/scripts/wiki.py`, `corpus.py`,
+`markitdown_convert.py`):
+
+- **Beim Import und beim Indexieren:** Liegt für ein Original schon eine gültige Fassung in
+  `.opencode/files` (oder am Ausweichort), wird **nicht noch einmal umgewandelt** und nichts
+  nach `.wiki-cache/parsed` kopiert. Der Eintrag des Wikis bzw. des Korpus (`corpus/files.json`,
+  Feld für die Textfassung; `Text:` in Suche und Dateiliste) **verweist auf diese Fassung**.
+- **Umgekehrt:** Liegt eine Datei schon in einem Korpus oder Wiki und hat dort eine Fassung,
+  schreibt das Hilfsskript keine zweite nach `.opencode/files`, sondern gibt den Pfad der
+  vorhandenen aus (oben, Abschnitt 4).
+- **Eine Regel für die Gültigkeit:** Beide Seiten prüfen gleich (Größe, Änderungszeit,
+  Prüfsumme des Originals, Version von markitdown). Am einfachsten benutzen Wiki, Korpus und
+  das Hilfsskript **dieselbe Funktion** zum Nachsehen und Umwandeln; sie liegt dann an einer
+  Stelle und wird von beiden Plugins mitgeliefert oder vom einen beim anderen gesucht.
+- **Veraltet:** Ist die referenzierte Fassung veraltet (Original geändert), wandelt um, wer es
+  zuerst bemerkt, und zwar an dem Ort, an dem die Fassung liegt; der Verweis bleibt gültig.
+- **Aufräumen:** Eine Fassung wird nur entfernt, wenn ihr Original fehlt. Ein Verweis aus einem
+  Korpus auf eine so entfernte Fassung wird beim nächsten Indexieren ausgetragen, wie heute ein
+  gelöschtes Original.
+- **Vorab-Prüfung beim PII-Dienst:** Der Korpus meldet weiterhin an, was der Agent später
+  liest – jetzt die referenzierte Fassung. Die Referenz (`ref`) nennt die Datei wie bisher.
+- **Bestand:** Was schon in `.wiki-cache/parsed` liegt, bleibt und gilt als „schon da“; es wird
+  nicht nach `.opencode/files` umgezogen.
+
+Beim Bau zu klären: Fassungen in `.wiki-cache/parsed` heißen heute `<Name>.<Prüfsumme>.md`,
+in `.opencode/files` `<Dateiname>.md` – der Verweis muss beide Formen tragen. Und: Anhänge von
+Outlook-Nachrichten (`.msg`) legt das Wiki heute in einen Ordner neben die Fassung.
+
+### 6. PII
+
+- Die Fassung wird mit `read` gelesen und damit **voll** geprüft; das ist der Hauptgrund für
+  den Weg über die Datei statt über die Shell-Ausgabe.
+- Die Fassung enthält **echte Werte** und liegt neben dem Original – wie das Original selbst.
+  Sie verlässt den Rechner nicht.
+- Gezieltes Auslesen über die Shell wird weiter nur mit Mustern geprüft; daran ändert dieses
+  Vorhaben nichts (entschieden). Der Skill hält das Modell an, Ergebnisse, die Namen enthalten
+  können, in eine Datei zu schreiben und mit `read` zu lesen.
+- Schreiben: Platzhalter in Werkzeugargumenten werden vor der Ausführung zurückübersetzt
+  (heute schon); ein Python-Skript des Modells schreibt also echte Werte in die Datei. Mit
+  einem Test absichern.
+- Vorab-Prüfung (`POST /v1/prepare`): optional kann das Hilfsskript die neue Fassung beim
+  Dienst anmelden, damit das erste Lesen schnell ist – das braucht aber den Schlüssel des
+  Nutzers im Skript; Vorschlag: zunächst nicht, erst messen.
+
+## Schritte
+
+1. **Fragen klären** – erledigt.
+2. **Liste und Bau:** `office/requirements.lock`, Skript, das je Plattform das Räderpaket baut
+   und die Prüfsummen schreibt; Größe messen.
+3. **Einrichten:** Server-Teil legt die Umgebung an (Hintergrund, Versionsdatei, Fehler schlicht
+   im Chat gemeldet, kein Abbruch des Starts); Installationsskripte für beide Plattformen.
+4. **Skill und Hilfsskript:** `SKILL.md`, `doc2md.py` (nachsehen, umwandeln, Gültigkeit,
+   Ausweichort, Korpus erkennen); Tests für das Skript mit kleinen Beispieldateien je Format.
+5. **PII:** Test, dass eine umgewandelte Datei über `read` voll geprüft wird und dass
+   geschriebene Dateien echte Werte enthalten.
+6. **Erprobung am echten opencode** auf macOS arm64 und Windows x64: lesen (PDF, Word, Excel,
+   PowerPoint, gescanntes PDF), gezielt auslesen, erstellen, ändern; `test/e2e.mjs` um einen
+   Lauf erweitern.
+7. **Wiki und Korpus erweitern** (Abschnitt 5): vorhandene Fassungen benutzen und referenzieren
+   statt neu umzuwandeln; gemeinsame Funktion; Tests in `wiki/` (Import mit vorhandener
+   Fassung, veraltete Fassung, entfernte Fassung); dabei die gemeinsame Python-Umgebung
+   übernehmen. Eigene Version des Wiki-Plugins.
+8. **Doku:** `README.md`, `docs/pii-schutz.md`, `docs/wiki.md`, `wiki/README.md`, Versionen,
+   Veröffentlichung mit den Paketen.
+
+## Entschieden (29.11.2026)
+
+| Frage | Entscheidung |
+|---|---|
+| Python | das Plugin bringt ein eigenständiges Python mit; auf dem Rechner ist nichts vorausgesetzt |
+| Wiki-Plugin | benutzt später dieselbe Umgebung statt `uv tool install markitdown` (eigener Schritt nach diesem Vorhaben; der Ort der Umgebung wird dafür jetzt schon so gewählt, dass beide ihn finden) |
+| Aufräumen | Fassungen ohne Original werden entfernt |
+| Wiki und Korpus | keine doppelten Fassungen: Import und Indexierung benutzen oder referenzieren die Fassung, die schon da ist (Abschnitt 5) |
+| Version der Pakete | eigene Versionsnummern, unabhängig vom Plugin, getrennt für Python und Bibliotheken; geholt und eingerichtet wird nur der Teil, dessen Version sich ändert |
+| Auslieferung | das Plugin holt das Paket seiner Plattform von GitHub; dieselben Pakete stehen dort auch zum Herunterladen für die Installation von Hand |
+| Umfang der Bibliotheken | die Liste oben; ohne PyMuPDF, ohne Texterkennung für gescannte PDFs |
+| Nicht beschreibbare Ordner | Ausweichort im Benutzerverzeichnis |
+| `.gitignore` | nur hinweisen, nichts selbst eintragen |
+| Shell-Ausgaben des Interpreters | bleiben bei der Prüfung mit Mustern |
+
+## Noch offen
+
+Keine Frage an den Auftraggeber. Beim Bau zu klären: Größe der Pakete, Zeitpunkt des
+Aufräumens (Vorschlag oben), Erkennen des Korpus im Hilfsskript.
+
+## Ergänzungen
+
+_(Platz für Vorgaben und Antworten des Auftraggebers.)_

@@ -236,7 +236,8 @@ und PDF-Dateien ist ein eigenes Vorhaben und wird gesamthaft angegangen. Vorgabe
 eigenen Werkzeuge im Plugin, sondern lokal installierte Programme und ein Skill. Die erzeugten
 Textfassungen liegen im selben Verzeichnis wie das Original in `.opencode/files`, und der Skill
 lässt das Modell dort zuerst nachsehen, bevor es eine Office- oder PDF-Datei liest. Der Korpus
-wandelt weiterhin beim Import um, wie das Wiki es heute tut.
+wandelt weiterhin beim Import um, wie das Wiki es heute tut. Der Plan dazu:
+[`plan-office.md`](plan-office.md).
 
 ### Vorhaben: Projektkorpus mit Vorab-Erkennung (Anforderung des Auftraggebers, 29.11.2026)
 
