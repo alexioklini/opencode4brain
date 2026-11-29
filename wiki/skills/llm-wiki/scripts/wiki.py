@@ -1195,6 +1195,9 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import markitdown_convert as converter
     ocr_mode = converter.ocr_settings()["mode"]
+    # Versions the office-files skill keeps beside the originals (`.opencode/files`): one
+    # version per original, so what is there is referred to and not converted again.
+    shared = converter.shared_store()
 
     # Images are only taken in when OCR goes to a model (ocr.mode = router).
     convertible = converter.CONVERTIBLE | converter.ocr_image_sources()
@@ -1352,25 +1355,48 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
                 if entry["converted"]:
                     counts["converted"] += 1
             elif ext in convertible or ext == ".msg":
-                proc = subprocess.run(
-                    [sys.executable, str(converter_script), str(target),
-                     "--json", "--cache-dir", str(cache_dir)],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                )
-                try:
-                    info = json.loads(proc.stdout.strip().splitlines()[-1])
-                except (ValueError, IndexError):
-                    counts["errors"] += 1
-                    entry["error"] = (proc.stderr or "").strip()[-300:]
+                existing = None
+                convert_into = cache_dir
+                if shared is not None:
+                    try:
+                        existing = shared.lookup(path, digest)
+                        earlier = index.get(before[0]) if before and before[0] != digest else None
+                        if (existing is None and isinstance(earlier, dict) and earlier.get("markdown")
+                                and shared.in_store(Path(earlier["markdown"]))):
+                            # The file changed and its text lay beside it: the new one goes there too.
+                            convert_into = Path(earlier["markdown"]).parent
+                    except OSError:
+                        existing = None
+                if existing is not None:
+                    entry["markdown"] = str(existing)
+                    entry["kind"] = "msg" if ext == ".msg" else "markitdown"
+                    entry["converted"] = True
+                    entry["shared"] = True
+                    counts["converted"] += 1
+                    counts["shared"] = counts.get("shared", 0) + 1
                 else:
-                    entry["markdown"] = info.get("markdown")
-                    entry["kind"] = info.get("kind", entry["kind"])
-                    entry["converted"] = bool(info.get("converted"))
-                    if entry["converted"]:
-                        counts["converted"] += 1
+                    proc = subprocess.run(
+                        [sys.executable, str(converter_script), str(target),
+                         "--json", "--cache-dir", str(convert_into)],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                    )
+                    try:
+                        info = json.loads(proc.stdout.strip().splitlines()[-1])
+                    except (ValueError, IndexError):
+                        counts["errors"] += 1
+                        entry["error"] = (proc.stderr or "").strip()[-300:]
+                    else:
+                        entry["markdown"] = info.get("markdown")
+                        entry["kind"] = info.get("kind", entry["kind"])
+                        entry["converted"] = bool(info.get("converted"))
+                        if entry["converted"]:
+                            counts["converted"] += 1
+                    if convert_into != cache_dir:
+                        with contextlib.suppress(OSError):
+                            shared.cleanup(convert_into, path.parent)  # the stale version goes
 
             seen = dict(known.get("seen") or {}) if known else {}
             if known and "seen" not in known and known.get("source") and known["source"] != str(path):
@@ -1473,7 +1499,8 @@ def cmd_import(args) -> int:
     print(f"mode:      {mode}" + (" (nothing copied)" if args.in_place else " (copied into raw/)"))
     print(f"files:     {len(entries)}  new={counts['new']} already={counts['already']} "
           f"duplicate={counts['duplicate']} renamed={counts['renamed']}")
-    print(f"converted: {counts['converted']}  text={counts['text']}  errors={counts['errors']}")
+    print(f"converted: {counts['converted']}  text={counts['text']}  errors={counts['errors']}"
+          + (f"  ({counts['shared']} already had a Markdown version in .opencode/files)" if counts.get("shared") else ""))
     print("skipped:   " + ", ".join(f"{key}={value}" for key, value in skipped.items()))
     print(f"manifest:  {manifest_path}" if manifest_path else "dry run:   nothing converted or recorded")
     if manifest.get("corpus"):

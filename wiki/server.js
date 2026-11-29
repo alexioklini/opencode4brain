@@ -48,7 +48,19 @@ export function findPython(platform = process.platform, probe = runs) {
   for (const [command, args] of candidates) {
     if (probe(command, args)) return [command, ...args].join(" ")
   }
+  // No Python on the machine: the one the opencode4brain plugin set up for Office and PDF
+  // files runs the scripts as well (they need the standard library only).
+  const shared = sharedPython(platform)
+  if (shared && probe(shared, [])) return quote(shared)
   return platform === "win32" ? "python" : "python3"
+}
+
+/** The interpreter of ~/.config/opencode/python-env (Windows: %APPDATA%\\opencode\\python-env), if set up. */
+export function sharedPython(platform = process.platform, env = process.env, home = os.homedir()) {
+  const base = env.OPENCODE_PYTHON_ENV || (env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "opencode", "python-env")
+    : platform === "win32" && env.APPDATA ? path.join(env.APPDATA, "opencode", "python-env") : path.join(home, ".config", "opencode", "python-env"))
+  const python = platform === "win32" ? path.join(base, "venv", "Scripts", "python.exe") : path.join(base, "venv", "bin", "python")
+  return fs.existsSync(python) && fs.existsSync(path.join(base, "versions.json")) ? python : ""
 }
 
 function quote(file) {

@@ -15,7 +15,9 @@ The whole construct — what is detected, how each kind of value is treated, the
 and caching — is described in German in [docs/pii-schutz.md](docs/pii-schutz.md).
 
 It also ships two agents: **MoA** (expert panel through the router) and **Deep Research**
-(see [Agents](#agents)).
+(see [Agents](#agents)), and since 0.8.0 what the model needs to **read, create and change
+Office and PDF files**: a Python environment with the libraries, set up on the machine, and a
+skill that says how to use it (see [Office and PDF files](#office-and-pdf-files)).
 
 Requirements: opencode ≥ 2.4.1, a running PII vault (see [pii-vault/](pii-vault/README.md)),
 and for the models and `/moa` an llm-router API key **without** PII protection on the key.
@@ -80,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.7.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.8.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -108,7 +110,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.7.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.8.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -146,6 +148,7 @@ Optional plugin options:
 | `modelNote` | `true` | `false`: do not tell the model what placeholders are |
 | `failOpen` | `false` | `true`: send requests unprotected when the vault is down |
 | `protect` | `true` | `false`: switch the protection off (only `/pii`, `/moa` remain) |
+| `office` | on | `false`: no Python environment and no skill for Office and PDF files. `{ "source": "<folder or URL>" }`: where the packages lie instead of GitHub, see [Office and PDF files](#office-and-pdf-files) |
 | `timeoutMs` | `120000` | how long one call to the vault may take |
 
 ### 4. Agents and commands (optional)
@@ -345,6 +348,78 @@ runs of the chat with status, duration, tokens and list cost per model; failed e
 show their HTTP status. The router keeps only this metadata, never the drafts, in memory
 for one hour.
 
+## Office and PDF files
+
+opencode's `read` returns no text for a PDF or an Office file. The model helps itself with
+Python through the shell, which works well as long as the libraries are there. Since 0.8.0 the
+plugin makes sure they are, on **macOS arm64** (macOS 13 or newer) and **Windows x64**, and no
+tool is added for it:
+
+- **A Python environment** in `~/.config/opencode/python-env` (Windows:
+  `%APPDATA%\opencode\python-env`): a standalone Python 3.12 that the plugin brings along,
+  and in it markitdown, python-docx, openpyxl, xlsxwriter, python-pptx, pypdf, pdfplumber,
+  reportlab, pandas, extract-msg and striprtf, in fixed versions
+  ([`office/requirements.lock`](office/requirements.lock)). Nothing has to be installed on the
+  machine beforehand and the system's Python is neither used nor changed. About 600 MB on disk.
+- **The skill `office-files`** in `~/.config/opencode/skills`, with the interpreter of this
+  machine written into it. It tells the model: look for a Markdown version first, read that
+  with `read`, use Python and the libraries only for what Markdown cannot answer and for
+  writing and changing, and never install anything.
+- **Markdown versions beside the files.** The skill's helper `doc2md.py <file>` prints the path
+  of the Markdown version and nothing else. It lies in `.opencode/files` in the folder of the
+  file, named `<name>.<checksum>.md` (the first eight digits of the original's SHA-256, as in
+  the wiki's cache); attachments of an Outlook message lie in a folder of the same name beside
+  it. A version whose original changed or is gone is removed the next time the helper works in
+  that folder, and an emptied `.opencode/files` with it. A folder that cannot be written (a
+  read-only share) uses `~/.cache/opencode4brain/files/<id of the folder>/` instead.
+  `.opencode/files` holds the plain text of the documents: in a Git project that does not
+  ignore it the helper says so, and the model passes that on (suggested line:
+  `**/.opencode/files/`); nothing is written to `.gitignore`.
+- **One version per original.** A file that a wiki or corpus of
+  [opencode-wiki](#wiki-optional) already holds gets no second version: the helper prints the
+  path of that one. And the wiki (from 1.7.0) refers to a version in `.opencode/files` instead
+  of converting again.
+
+Formats: `.pdf .docx .docm .xlsx .xlsm .xls .pptx .pptm .epub .msg .rtf .odt .ods .odp`;
+`.doc` on macOS only (through the system's `textutil`); `.ppt` not at all. There is no OCR: a
+scanned PDF is reported as having no text.
+
+**Why a file and not the shell:** what `read` returns is searched in full (names and patterns),
+what a shell command prints only for patterns ([Tools](#tools)). So the helper prints a path,
+the text is read with `read`, and the skill keeps the model from printing documents to the
+shell. The version on disk holds the real values, like the original beside it; neither leaves
+the machine.
+
+### How the environment gets there
+
+When opencode starts, the plugin copies the skill and compares the two versions it needs
+(Python and libraries, each with its own number, independent of the plugin's) with
+`python-env/versions.json`. Only a part that is older is fetched: the package of this platform
+from the GitHub release `office-python-v<version>` or `office-libs-v<version>`, checked
+against the SHA-256 the plugin carries, unpacked and installed without the network
+(`pip install --no-index`). This runs in the background and never delays the start; it takes
+about half a minute after the download (about 160 MB). Until then, and when it failed, the
+skill has the model read `python-env/status.json` and tell you what it says. A newer
+environment is left alone by an older plugin.
+
+The open address of the release is tried first and needs no access. Only while the repository
+is private does the download need your GitHub access, the same that installed the plugin:
+`GH_TOKEN`/`GITHUB_TOKEN`, else what `git credential fill` returns for github.com, else
+`gh auth token`. It is sent to `api.github.com` only.
+
+Other ways:
+
+- **From a folder or an own server:** put the four zip files where the machines reach them and
+  name the place: `"office": { "source": "\\\\server\\share\\office" }` (or a `https://…` address,
+  or `OPENCODE4BRAIN_OFFICE_SOURCE`). No GitHub access is needed then; the checksums are
+  checked all the same.
+- **By hand:** download both packages of the platform, `SHA256SUMS` and
+  `office-install.sh` (macOS) or `office-install.ps1` (Windows) from the release into one
+  folder and run the script there. The plugin fetches nothing that is already set up.
+- **Not at all:** `"office": false` or `OPENCODE4BRAIN_OFFICE=off`.
+
+Remove it by deleting `python-env` and `skills/office-files`.
+
 ## Wiki (optional)
 
 [`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: a Markdown
@@ -356,7 +431,7 @@ does not need the router and is installed on its own, with its own version and t
 (`wiki-vX.Y.Z`):
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.6.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki"
 ```
 
 or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
@@ -366,6 +441,11 @@ or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
 
 - **Only text is protected.** Images, PDFs sent as files and other binary attachments reach
   the model as they are.
+- **Office and PDF files:** packages exist for macOS arm64 and Windows x64 only; elsewhere
+  nothing is set up. No OCR, no `.ppt`, `.doc` only on macOS. What a script of the model prints
+  to the shell is searched for patterns only, as before; the skill asks the model to write such
+  results to a file and `read` it, but nothing enforces that. The Windows side (setup by the
+  plugin, `office-install.ps1`) is built but was not yet run on a Windows machine.
 - **Names depend on NER** when there is no title or pattern to go by; the German model
   misses some and flags some ordinary words. The review and the remembered decisions are the
   correction. Tools in `fast` mode find no bare names at all.
@@ -400,6 +480,8 @@ npm run bundle         # dist/ from src/ (core is inlined, no bundler)
 npm run check          # node --test: core, the built server half, the built desktop half
 npm run check-service  # pytest for the vault (needs pii-vault/.venv, see pii-vault/README.md)
 npm run check-e2e      # real vault + opencode + a scripted model, in a temporary folder
+npm run office-packages  # release/office/: standalone Python and wheels per platform, checksums into office/packages.json
+npm run check-office   # sets up a real environment from release/office and tests doc2md.py with it
 npm run pack-release   # release/opencode4brain-<version>.zip and release/opencode-wiki-<version>.zip
 ```
 
@@ -408,7 +490,27 @@ npm run pack-release   # release/opencode4brain-<version>.zip and release/openco
 | `src/core.js` | shared: what is collected from a request, turning streams back, vault client, review helpers |
 | `src/server.js` | hooks at the model boundary (`context`, `title`, `compaction`, `generate`, `http.response`, `tool execute.before`) and the review event |
 | `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa` |
+| `src/office.js` | Office and PDF files: where the environment lies, what has to be set up, fetching and checking the packages, copying the skill (inlined into `dist/server.js`) |
+| `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
+| `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |
 | `pii-vault/` | the service: `normalize.py` (spellings), `vault.py` (placeholders), `detect.py` (Presidio), `structured.py` (tables and column types), `engine.py` (decisions, reviews, diary), `app.py` (HTTP), `gui.py` and `web/` (web GUI), `tools/bench.py` (load test) |
+
+**Before every release** of either plugin, go through the skills that ship with them
+critically: [`skills/office-files/SKILL.md`](skills/office-files/SKILL.md) and
+[`wiki/skills/llm-wiki/SKILL.md`](wiki/skills/llm-wiki/SKILL.md). Check every command, switch,
+exit code and message they name against the code, check that they describe this release, and
+cut what the model does not need (repetition, administration knowledge that belongs in the
+docs, examples without use). A skill's text costs tokens every time it is loaded, its
+`description` in every chat. Then run the checks; this step is as binding as updating the docs.
+
+**Office packages.** `office/packages.json` names two versions, `python` and `libs`. Raise
+`libs` when `office/requirements.in` changes (`node office/build.mjs --lock` writes the lock),
+`python` when the standalone Python changes (then `libs` too: the wheels belong to the Python
+version). `npm run office-packages` builds the zip files and writes their checksums into
+`packages.json`; `npm run bundle` carries them into `dist/server.js`. Publish each part as its
+own release, tagged `office-python-v<version>` and `office-libs-v<version>`, with both platform
+files; a published package is never rebuilt under the same version. The plugin's own version
+does not have to change for that, and a new plugin fetches nothing while the two numbers stay.
 
 `dist/` is committed so that `opencode plugin add` can install straight from Git.
 There is deliberately no `build` script: opencode cannot run the Git preparation it

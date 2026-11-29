@@ -1,9 +1,9 @@
 {
   "name": "opencode4brain",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "private": true,
-  "description": "opencode plugin: PII protection with a Presidio vault service (mask before the model, review findings in terminal and desktop) and MoA details of the llm-router",
+  "description": "opencode plugin: PII protection with a Presidio vault service (mask before the model, review findings in terminal and desktop) and MoA details of the llm-router; a Python environment and skill for Office and PDF files",
   "exports": {
     "./server": "./server.js",
     "./tui": "./tui.js",

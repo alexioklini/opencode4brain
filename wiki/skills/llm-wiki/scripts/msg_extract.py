@@ -94,8 +94,11 @@ def main(argv: list[str]) -> int:
         saved: list[str] = []
         seen: dict[str, int] = {}
         for index, attachment in enumerate(msg.attachments, 1):
+            # A signed mail carries its parts as another kind of attachment, without getFilename().
+            getter = getattr(attachment, "getFilename", None)
             base = safe_name(
-                attachment.getFilename() or getattr(attachment, "longFilename", ""),
+                (getter() if callable(getter) else "") or getattr(attachment, "longFilename", "")
+                or getattr(attachment, "name", "") or "",
                 f"attachment-{index}",
             )
             count = seen.get(base, 0) + 1
@@ -105,7 +108,7 @@ def main(argv: list[str]) -> int:
                 name = f"{stem}-{count}.{ext}" if dot else f"{base}-{count}"
             else:
                 name = base
-            data = attachment.data
+            data = getattr(attachment, "data", None)
             if not isinstance(data, (bytes, bytearray)):
                 continue  # embedded message or unsupported attachment
             target = outdir / "attachments" / name

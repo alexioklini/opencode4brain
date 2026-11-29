@@ -1,7 +1,8 @@
 # Plan: Office- und PDF-Dateien lesen, erstellen und ändern
 
-Stand 29.11.2026 · Entwurf, wird ergänzt · für eine neue Sitzung geschrieben, die nichts von der
-bisherigen weiß.
+Stand 29.11.2026 · **umgesetzt** mit `opencode4brain` 0.8.0 und `opencode-wiki` 1.7.0 (was beim
+Bau anders wurde und was offen ist, steht unter „Ergänzungen“ am Ende).
+Der Text darüber ist der Plan, wie er vor dem Bau stand.
 
 ## Ausgangslage
 
@@ -273,4 +274,65 @@ Aufräumens (Vorschlag oben), Erkennen des Korpus im Hilfsskript.
 
 ## Ergänzungen
 
-_(Platz für Vorgaben und Antworten des Auftraggebers.)_
+### Umsetzung (29.11.2026): was beim Bau geklärt oder anders wurde
+
+**Gemessen.** Pakete je Plattform: Python 24 MB (macOS arm64) bzw. 23 MB (Windows x64),
+Bibliotheken 137 MB bzw. 117 MB. Eingerichtet belegt die Umgebung rund 600 MB. Einrichten aus
+den Paketen dauert am Mac 23 Sekunden; ein Aufruf des Hilfsskripts für eine vorhandene Fassung
+0,03 Sekunden.
+
+**Anders als im Plan.**
+
+- **Zwei Veröffentlichungen statt einer:** `office-python-v<Version>` und
+  `office-libs-v<Version>`, weil die beiden Teile getrennte Versionen haben. Versionen und
+  Prüfsummen stehen in `office/packages.json` (statt `office/VERSION`) und werden beim Bau ins
+  Plugin übernommen; das Plugin prüft jedes geholte Paket dagegen.
+- **Die Umgebung** ist das mitgelieferte Python (`python-env/python`) plus eine virtuelle
+  Umgebung darin (`python-env/venv`) mit den Bibliotheken. So lassen sich die Bibliotheken
+  allein ersetzen. Der Skill nennt den Interpreter der virtuellen Umgebung.
+- **macOS ab 13:** `onnxruntime` (über markitdown) gibt es für ältere Systeme nicht.
+- **Das Repository ist privat**, eine Datei der Veröffentlichung ist also nicht ohne Anmeldung
+  abrufbar. Das Plugin versucht erst die offene Adresse, dann die GitHub-Schnittstelle mit dem
+  Zugang des Nutzers (`GH_TOKEN`/`GITHUB_TOKEN`, sonst `git credential fill`, sonst
+  `gh auth token`). Dazu neu: `"office": { "source": "<Ordner oder Adresse>" }` für eine
+  Freigabe oder einen eigenen Server, und `"office": false`.
+- **Formate:** markitdown liest weder `.doc` noch `.ppt` noch `.odt`, und `.rtf` nur als
+  Rohtext. Das Hilfsskript liest `.rtf` mit `striprtf` (eine kleine Bibliothek mehr als im
+  Plan), OpenDocument ohne Bibliothek, `.doc` nur am Mac über `textutil`; `.ppt` wird mit
+  einer klaren Meldung abgelehnt. Eine Datei, deren Inhalt nicht zur Endung passt, wird nicht
+  als Rohtext „umgewandelt“.
+- **Gemeinsame Funktion:** Sie liegt an einer Stelle, in `doc2md.py` des Skills. Das Wiki sucht
+  sie im Skill-Ordner (`lookup`, `in_store`, `cleanup`, und die Leser für RTF und
+  OpenDocument); umgekehrt sucht `doc2md.py` die Skripte des Wikis, um zu erfahren, ob ein Wiki
+  oder Korpus die Datei schon hält (alle Wikis der Listen, nicht nur der aktive Korpus). Der
+  Outlook-Extraktor bleibt im Wiki und wird beim Bau in den Skill kopiert.
+- **Aufräumen:** bei jedem Aufruf des Hilfsskripts, im Ordner der Datei, auch wenn der Aufruf
+  scheitert oder eine Textdatei betrifft.
+- **Hinweis für `.gitignore`:** Die vorgeschlagene Zeile ist `**/.opencode/files/`; ohne `**/`
+  gälte sie nur im obersten Ordner des Projekts.
+- **Fehler beim Einrichten:** stehen in `python-env/status.json`; der Skill lässt das Modell
+  die Datei lesen und dem Nutzer sagen, was dort steht. Eine eigene Meldung des Plugins im
+  Chat gibt es nicht.
+- **Wiki:** benutzt die gemeinsame Umgebung schon jetzt, sobald sie da ist (markitdown,
+  Outlook, Rendern für OCR), sonst weiter `uv`. Der Skill `llm-wiki` wurde dabei gekürzt
+  (28 KB auf 12 KB) und nennt nur noch den einen Weg über `wiki.py ingest`.
+- **Nebenbei behoben:** Der Outlook-Extraktor scheiterte an signierten Nachrichten.
+
+**Geprüft.** `npm run check` (60 Tests), `npm run check-office` (echte Einrichtung aus den
+Paketen, Teil-Update nur der Bibliotheken, `doc2md.py` mit Beispieldateien je Format),
+`npm run check-e2e` Schritt 8 (echtes opencode: Fassung über `read` voll geprüft, geschriebene
+Word-Datei mit echten Werten, Skill wird dem Modell angeboten), Tests des Wikis (30, davon
+vier neu für „eine Fassung je Original“), dazu von Hand drei echte Outlook-Nachrichten.
+
+**Offen.**
+
+1. **Windows x64 ist gebaut, aber nicht erprobt** (kein Windows-Rechner in dieser Sitzung): das
+   Einrichten durch das Plugin (`tar.exe` aus System32, Pfade unter `%APPDATA%`),
+   `office-install.ps1`, und der Aufruf eines Interpreters mit Leerzeichen im Pfad aus der
+   Shell von opencode. Schritt 6 des Plans ist damit nur für macOS erledigt.
+2. **Veröffentlicht** am 29.11.2026: die Pakete als `office-python-v1.0.0` und
+   `office-libs-v1.0.0` (je vier Dateien samt `SHA256SUMS` und Installationsskripten), die
+   Plugins als `v0.8.0` und `wiki-v1.7.0`.
+3. **Gescannte PDFs:** ohne Texterkennung, wie entschieden; das Hilfsskript meldet sie.
+4. **Messen bei großen Ordnern** (Nachsehen, Aufräumen, Lesen der Wiki-Verzeichnisse je
+   Aufruf), bevor über die Datenbank entschieden wird.

@@ -5,8 +5,9 @@ Usage:
     python markitdown_convert.py <source> [--cache-dir DIR] [--force] [--json]
 
 Formats:
-    - .pdf .docx .doc .xlsx .xls .pptx .ppt .odt .ods .odp .rtf .epub
-      are converted with the markitdown CLI.
+    - .pdf .docx .xlsx .xls .pptx .epub are converted with the markitdown CLI.
+    - .rtf .odt .ods .odp (and .doc on macOS) are read by doc2md.py of the office-files skill,
+      which needs the shared Python environment; .ppt and, without that skill, these formats fail.
     - .msg (Outlook) is extracted with extract-msg (via uv): subject, sender,
       recipients and body become one Markdown file; attachments are saved next
       to it and Office/PDF attachments are converted too.
@@ -19,11 +20,16 @@ directory, otherwise <source-dir>/.wiki-cache/parsed. Override with
 --cache-dir or LLM_WIKI_PARSE_CACHE. Unchanged sources are converted once;
 --force re-converts.
 
-Install (uv):
-    uv tool install "markitdown[all]" --with "lxml<6"
+Converters, in this order:
+    1. the Python environment the opencode4brain plugin sets up for Office and PDF files
+       (~/.config/opencode/python-env, on Windows %APPDATA%\\opencode\\python-env): it holds
+       markitdown, extract-msg and what OCR needs to render pages. Nothing else is needed then.
+    2. markitdown installed through uv:  uv tool install "markitdown[all]" --with "lxml<6"
+       .msg extraction and OCR then run through `uv run --with …`.
 
-.msg extraction only needs uv; extract-msg is resolved on demand via
-`uv run --with extract-msg`.
+One version per original: where the office-files skill (opencode4brain) already made a
+Markdown version in `.opencode/files` beside a file, `wiki.py import` refers to that version
+instead of converting again (see shared_store).
 
 The lxml pin matters: lxml >= 6 makes markitdown's DOCX pre-processor drop
 XML namespace prefixes, so every .docx fails with "Could not find the body
@@ -79,11 +85,61 @@ def fail(message: str, code: int = 2) -> int:
     return code
 
 
+def config_dir() -> Path:
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home() / ".config") / "opencode"
+
+
+def office_python() -> str | None:
+    """The interpreter of the shared Python environment (opencode4brain), once it is set up."""
+    override = os.environ.get("OPENCODE_PYTHON_ENV")
+    if override:
+        base = Path(override)
+    elif os.environ.get("XDG_CONFIG_HOME"):
+        base = config_dir() / "python-env"
+    elif os.name == "nt" and os.environ.get("APPDATA"):
+        base = Path(os.environ["APPDATA"]) / "opencode" / "python-env"
+    else:
+        base = config_dir() / "python-env"
+    python = base / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    # versions.json is written last: without it a setup is still running or did not finish.
+    return str(python) if python.is_file() and (base / "versions.json").is_file() else None
+
+
+_shared_store: list = []
+
+
+def shared_store():
+    """doc2md.py of the office-files skill, or None when that skill is not installed.
+
+    It keeps Markdown versions in `.opencode/files` beside the originals, named exactly like
+    the ones here (`<stem>.<sha256[:8]>.md`). Used from it: `lookup(source, digest)` (the valid
+    version of a file, if any), `in_store(path)` and `cleanup(folder)`.
+    """
+    if not _shared_store:
+        module = None
+        scripts = config_dir() / "skills" / "office-files" / "scripts"
+        if (scripts / "doc2md.py").is_file():
+            try:
+                import importlib.util
+                spec = importlib.util.spec_from_file_location("office_files_doc2md", scripts / "doc2md.py")
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                if not all(callable(getattr(module, name, None)) for name in ("lookup", "in_store", "cleanup")):
+                    module = None
+            except Exception:
+                module = None
+        _shared_store.append(module)
+    return _shared_store[0]
+
+
 def find_markitdown() -> list[str] | None:
     candidates: list[Path] = []
     override = os.environ.get("MARKITDOWN_BIN")
     if override:
         candidates.append(Path(override))
+    elif office_python():
+        return [office_python(), "-m", "markitdown"]
     on_path = shutil.which("markitdown")
     if on_path:
         candidates.append(Path(on_path))
@@ -103,6 +159,20 @@ def find_markitdown() -> list[str] | None:
     if uvx:
         return [uvx, "--from", "markitdown[all]", "--with", "lxml<6", "markitdown"]
     return None
+
+
+def python_with(*packages: str) -> list[str] | None:
+    """A Python that has these packages: the shared environment, else one made by uv."""
+    shared = office_python()
+    if shared:
+        return [shared]
+    uv = find_uv()
+    if uv is None:
+        return None
+    command = [uv, "run", "--quiet", "--no-project"]
+    for package in packages:
+        command += ["--with", package]
+    return [*command, "python"]
 
 
 def find_uv() -> str | None:
@@ -181,13 +251,12 @@ def run_ocr(source: Path, target: Path, settings: dict) -> tuple[str | None, dic
         return "ocr.mode is router but ocr.model is missing in llm-wiki.json.", {}
     if not settings.get("base_url"):
         return "ocr.base_url is empty (default: the file llmrouter.url next to llm-wiki.json).", {}
-    uv = find_uv()
-    if uv is None:
+    runner = python_with("pypdfium2", "pillow")
+    if runner is None:
         return "uv not found; OCR renders pages through uv. Install uv from https://docs.astral.sh/uv/", {}
     target.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
-        [uv, "run", "--quiet", "--no-project", "--with", "pypdfium2", "--with", "pillow", "python",
-         str(SCRIPT_DIR / "ocr_router.py"), str(source), str(target)],
+        [*runner, str(SCRIPT_DIR / "ocr_router.py"), str(source), str(target)],
         input=json.dumps(settings),
         capture_output=True,
         text=True,
@@ -251,10 +320,44 @@ def run_markitdown(markitdown: list[str], source: Path, target: Path) -> str | N
     return None
 
 
+# markitdown reads none of these (RTF comes out as its raw source). doc2md.py of the office-files
+# skill does, with the libraries of the shared environment.
+OWN_READERS = {".rtf", ".odt", ".ods", ".odp", ".doc"}
+OWN_READER_CODE = (
+    "import sys, pathlib; sys.path.insert(0, sys.argv[1]); import doc2md\n"
+    "source, target = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])\n"
+    "try:\n    text = doc2md.to_markdown(source, target.with_suffix(''))\n"
+    "except doc2md.Failure as error:\n    raise SystemExit(str(error))\n"
+    "target.write_text(text, encoding='utf-8')\n"
+)
+
+
+def convert_file(markitdown: list[str], source: Path, target: Path) -> str | None:
+    """Convert one Office or PDF file into target; return an error message or None."""
+    if source.suffix.lower() not in OWN_READERS:
+        return run_markitdown(markitdown, source, target)
+    python = office_python()
+    scripts = config_dir() / "skills" / "office-files" / "scripts"
+    if not python or not (scripts / "doc2md.py").is_file():
+        return (f"{source.suffix} needs the Python environment and the office-files skill of the "
+                "opencode4brain plugin (0.8.0 or newer); markitdown alone does not read this format.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run([python, "-c", OWN_READER_CODE, str(scripts), str(source), str(target)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+    if proc.returncode != 0:
+        target.unlink(missing_ok=True)
+        return (proc.stderr or "").strip()[-600:] or f"could not read {source.name}"
+    if not target.is_file() or not target.read_text(encoding="utf-8", errors="replace").strip():
+        target.unlink(missing_ok=True)
+        return NO_TEXT
+    return None
+
+
 def convert_msg(source: Path, target: Path, work: Path, force: bool) -> tuple[str | None, dict]:
     """Extract an Outlook .msg into Markdown plus converted attachments."""
-    uv = find_uv()
-    if uv is None:
+    runner = python_with("extract-msg")
+    if runner is None:
         return (
             "uv not found; .msg extraction runs extract-msg through uv. "
             "Install uv from https://docs.astral.sh/uv/",
@@ -268,10 +371,7 @@ def convert_msg(source: Path, target: Path, work: Path, force: bool) -> tuple[st
     work.mkdir(parents=True, exist_ok=True)
 
     proc = subprocess.run(
-        [
-            uv, "run", "--quiet", "--no-project", "--with", "extract-msg", "python",
-            str(SCRIPT_DIR / "msg_extract.py"), str(source), str(work),
-        ],
+        [*runner, str(SCRIPT_DIR / "msg_extract.py"), str(source), str(work)],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -424,7 +524,7 @@ def main(argv: list[str] | None = None) -> int:
             os.close(handle)
             tmp = Path(tmp_name)
             try:
-                error = run_markitdown(markitdown, source, tmp)
+                error = convert_file(markitdown, source, tmp)
                 if error == NO_TEXT and suffix == ".pdf":
                     # A PDF without a text layer is a scan: read it through the
                     # configured model, or refuse and say how to switch OCR on.

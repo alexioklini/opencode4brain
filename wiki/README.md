@@ -17,12 +17,20 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.6.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
 Das Repository ist privat, `git` braucht also Zugriff auf GitHub. `lxml<6` ist nötig,
 weil markitdown mit lxml 6 DOCX-Dateien nicht mehr sauber liest.
+
+**Mit `opencode4brain` ab 0.8.0 entfällt die zweite Zeile:** Dessen Python-Umgebung
+(`~/.config/opencode/python-env`) enthält markitdown, `extract-msg` und alles für die
+Texterkennung; das Wiki benutzt sie, sobald sie eingerichtet ist (ab 1.7.0), und braucht dann
+weder `uv` noch ein eigenes markitdown. Außerdem gibt es je Original nur noch eine
+Markdown-Fassung: Hat der Skill `office-files` eine Datei schon nach `.opencode/files` neben
+ihr umgewandelt, verweist der Import darauf, statt neu umzuwandeln – und umgekehrt
+([`docs/wiki.md`](../docs/wiki.md), Abschnitt 4.4).
 
 **B: Release-Zip**
 
@@ -290,7 +298,7 @@ OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/w
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.6.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }
@@ -307,6 +315,11 @@ Ein Name, der schon einem anderen Projekt gehört, wird abgelehnt. In der Liste 
 ein Korpus das Schild „Korpus“.
 
 ## Entwicklung
+
+**Vor jedem Release** den Skill [`skills/llm-wiki/SKILL.md`](skills/llm-wiki/SKILL.md) kritisch
+durchgehen: jeden genannten Befehl und Schalter gegen `wiki.py` abgleichen, Veraltetes
+berichtigen und alles streichen, was das Modell nicht braucht. Der Text kostet bei jedem Laden
+Token, die `description` in jedem Chat.
 
 ```sh
 cd wiki

@@ -1,0 +1,336 @@
+// Office and PDF files: the Python environment the office-files skill runs on, and the skill.
+//
+// No tool is registered. The plugin puts a standalone Python and the libraries on this machine
+// (~/.config/opencode/python-env, shared with the wiki plugin) and copies the skill that tells
+// the model how to use them. Both parts carry their own version (office/packages.json, inlined
+// here by build.mjs as OFFICE_PACKAGES); only a part whose version is older than the one named
+// here is fetched and set up again. Everything runs in the background: opencode starts at once,
+// and until the environment is there the skill reads status.json and says so.
+import { spawn } from "node:child_process"
+import { createHash } from "node:crypto"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const OFFICE_REPO = "alexioklini/opencode4brain"
+const OFFICE_SKILL = "office-files"
+const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf"
+
+function officePlatform(platform = process.platform, arch = process.arch) {
+  if (platform === "darwin" && arch === "arm64") return "macos_arm64"
+  if (platform === "win32" && arch === "x64") return "win_amd64"
+  return ""
+}
+
+function officeConfigDir(env = process.env, home = os.homedir()) {
+  return env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "opencode") : path.join(home, ".config", "opencode")
+}
+
+function officeEnvDir(env = process.env, home = os.homedir(), platform = process.platform) {
+  if (env.OPENCODE_PYTHON_ENV) return env.OPENCODE_PYTHON_ENV
+  if (env.XDG_CONFIG_HOME) return path.join(env.XDG_CONFIG_HOME, "opencode", "python-env")
+  if (platform === "win32" && env.APPDATA) return path.join(env.APPDATA, "opencode", "python-env")
+  return path.join(home, ".config", "opencode", "python-env")
+}
+
+// The interpreter the skill names (the one with the libraries) and the one it is built from.
+function officeInterpreter(envDir, platform = process.platform) {
+  return platform === "win32" ? path.join(envDir, "venv", "Scripts", "python.exe") : path.join(envDir, "venv", "bin", "python")
+}
+
+function officeBasePython(envDir, platform = process.platform) {
+  return platform === "win32" ? path.join(envDir, "python", "python.exe") : path.join(envDir, "python", "bin", "python3")
+}
+
+function officeCompare(a, b) {
+  const parts = (value) => String(value || "").trim().split(/[.+-]/).slice(0, 3).map((part) => Number.parseInt(part, 10) || 0)
+  const left = parts(a), right = parts(b)
+  for (let i = 0; i < 3; i++) {
+    if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1
+  }
+  return 0
+}
+
+function officeReadJSON(file) {
+  try {
+    const data = JSON.parse(fs.readFileSync(file, "utf8"))
+    return data && typeof data === "object" ? data : {}
+  } catch {
+    return {}
+  }
+}
+
+function officeWriteJSON(file, data) {
+  fs.writeFileSync(file + ".tmp", JSON.stringify(data) + "\n")
+  fs.renameSync(file + ".tmp", file)
+}
+
+/** What has to be set up: nothing while the installed parts are as new as the ones named. */
+function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.platform) {
+  const installed = officeReadJSON(path.join(envDir, "versions.json"))
+  const python = !fs.existsSync(officeBasePython(envDir, platform)) || officeCompare(installed.python, packages.python.version) < 0
+  const libs = python || !fs.existsSync(officeInterpreter(envDir, platform)) || officeCompare(installed.libs, packages.libs.version) < 0
+  return { python, libs, installed }
+}
+
+/**
+ * Copies the skill to ~/.config/opencode/skills and writes this machine's paths into it.
+ * A copy from a newer plugin is left alone, as long as it names the same environment.
+ */
+function officeInstallSkill({ root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform, version = OFFICE_PLUGIN_VERSION } = {}) {
+  const source = path.join(root, "skills", OFFICE_SKILL)
+  if (!fs.existsSync(path.join(source, "SKILL.md"))) return { changed: false, missing: true }
+  const target = path.join(config, "skills", OFFICE_SKILL)
+  const marker = path.join(target, ".opencode4brain-version")
+  let installed = []
+  try {
+    installed = fs.readFileSync(marker, "utf8").split("\n")
+  } catch {}
+  if (fs.existsSync(path.join(target, "SKILL.md")) && installed[1] === envDir && officeCompare(installed[0], version) >= 0) {
+    return { changed: false, version: installed[0] }
+  }
+  fs.mkdirSync(target, { recursive: true })
+  fs.cpSync(source, target, { recursive: true, force: true })
+  const quote = (file) => (/\s/.test(file) ? `"${file}"` : file)
+  const python = officeInterpreter(envDir, platform)
+  let text = fs.readFileSync(path.join(source, "SKILL.md"), "utf8")
+    .replaceAll("__PYTHON__", quote(python))
+    .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
+    .replaceAll("__STATUS__", path.join(envDir, "status.json"))
+  if (platform === "win32" && /\s/.test(python)) {
+    text = text.replace("\nIf PY does not exist", "\nThe path has a space: in PowerShell put `&` before the quoted path (`& \"…python.exe\" …`).\n\nIf PY does not exist")
+  }
+  fs.writeFileSync(path.join(target, "SKILL.md"), text)
+  fs.writeFileSync(marker, version + "\n" + envDir + "\n")
+  return { changed: true, version }
+}
+
+function officeRun(command, args, { timeoutMs = 900000, input, env } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], windowsHide: true, ...(env ? { env } : {}) })
+    let out = "", err = ""
+    child.stdout.on("data", (chunk) => { out = (out + chunk).slice(-4000) })
+    child.stderr.on("data", (chunk) => { err = (err + chunk).slice(-4000) })
+    const timer = setTimeout(() => child.kill(), timeoutMs)
+    child.on("error", (error) => { clearTimeout(timer); reject(error) })
+    child.on("close", (code) => {
+      clearTimeout(timer)
+      if (code === 0) resolve(out)
+      else reject(new Error(`${path.basename(command)} ${args[0] || ""} endete mit ${code}: ${(err || out).trim().split("\n").slice(-3).join(" ")}`))
+    })
+    if (input !== undefined) child.stdin.end(input)
+  })
+}
+
+function officeSha256(file) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash("sha256")
+    fs.createReadStream(file).on("data", (chunk) => hash.update(chunk)).on("error", reject).on("end", () => resolve(hash.digest("hex")))
+  })
+}
+
+// The repository is private: a release file needs the user's GitHub access, the same that
+// installed the plugin. It is asked from the environment, from Git's credential store, then
+// from the GitHub CLI, and sent to api.github.com only.
+async function officeGithubToken(env = process.env) {
+  if (env.GH_TOKEN || env.GITHUB_TOKEN) return env.GH_TOKEN || env.GITHUB_TOKEN
+  const quiet = { timeoutMs: 8000 }
+  try {
+    // Never asks: without stored access Git answers with an error.
+    const answer = await officeRun("git", ["credential", "fill"], { ...quiet, input: "protocol=https\nhost=github.com\n\n", env: { ...env, GIT_TERMINAL_PROMPT: "0" } })
+    const found = /^password=(.+)$/m.exec(answer)
+    if (found) return found[1].trim()
+  } catch {}
+  try {
+    return (await officeRun("gh", ["auth", "token"], quiet)).trim()
+  } catch {}
+  return ""
+}
+
+async function officeSave(response, file) {
+  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
+  const stream = fs.createWriteStream(file + ".part")
+  try {
+    for await (const chunk of response.body) {
+      if (!stream.write(chunk)) await new Promise((resolve) => stream.once("drain", resolve))
+    }
+  } finally {
+    await new Promise((resolve) => stream.end(resolve))
+  }
+  fs.renameSync(file + ".part", file)
+}
+
+/**
+ * The package file of one part, checked against its checksum. `source` is a folder (a share,
+ * a download folder) or a base URL; without it the file comes from the GitHub release
+ * `office-<part>-v<version>`.
+ */
+async function officeObtain(part, entry, version, { source, envDir, fetchImpl = fetch, env = process.env }) {
+  const check = async (file) => {
+    if ((await officeSha256(file)) !== entry.sha256) throw new Error(`Prüfsumme von ${entry.name} stimmt nicht`)
+    return file
+  }
+  if (source && !/^https?:\/\//i.test(source)) {
+    const local = path.join(source, entry.name)
+    if (!fs.existsSync(local)) throw new Error(`${entry.name} fehlt in ${source}`)
+    return check(local)
+  }
+  const downloads = path.join(envDir, "downloads")
+  fs.mkdirSync(downloads, { recursive: true })
+  const file = path.join(downloads, entry.name)
+  if (fs.existsSync(file)) {
+    try {
+      return await check(file)
+    } catch {
+      fs.rmSync(file, { force: true })
+    }
+  }
+  const tag = `office-${part}-v${version}`
+  if (source) {
+    await officeSave(await fetchImpl(source.replace(/\/+$/, "") + "/" + entry.name), file)
+    return check(file)
+  }
+  const open = await fetchImpl(`https://github.com/${OFFICE_REPO}/releases/download/${tag}/${entry.name}`)
+  if (open.ok) {
+    await officeSave(open, file)
+    return check(file)
+  }
+  const token = await officeGithubToken(env)
+  if (!token) throw new Error(`${entry.name} ist auf GitHub nicht ohne Anmeldung abrufbar (HTTP ${open.status}) und es wurde kein GitHub-Zugang gefunden`)
+  const headers = { Authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "opencode4brain" }
+  const release = await fetchImpl(`https://api.github.com/repos/${OFFICE_REPO}/releases/tags/${tag}`, { headers: { ...headers, Accept: "application/vnd.github+json" } })
+  if (!release.ok) throw new Error(`Veröffentlichung ${tag} nicht gefunden (HTTP ${release.status})`)
+  const asset = ((await release.json()).assets || []).find((item) => item.name === entry.name)
+  if (!asset) throw new Error(`${entry.name} fehlt in der Veröffentlichung ${tag}`)
+  await officeSave(await fetchImpl(asset.url, { headers: { ...headers, Accept: "application/octet-stream" } }), file)
+  return check(file)
+}
+
+// bsdtar unpacks zip and keeps permissions and links. Windows ships it as System32\tar.exe;
+// a `tar` from Git for Windows earlier in PATH is GNU tar and cannot read zip.
+function officeTar(platform = process.platform, env = process.env) {
+  if (platform === "win32") {
+    const system = path.join(env.SystemRoot || env.windir || "C:\\Windows", "System32", "tar.exe")
+    return fs.existsSync(system) ? system : "tar"
+  }
+  return fs.existsSync("/usr/bin/tar") ? "/usr/bin/tar" : "tar"
+}
+
+async function officeUnpack(zip, target, platform) {
+  fs.rmSync(target, { recursive: true, force: true })
+  fs.mkdirSync(target, { recursive: true })
+  await officeRun(officeTar(platform), ["-xf", zip, "-C", target])
+}
+
+// One setup at a time, also across several opencode processes. A lock whose process is gone,
+// or that is older than half an hour, is taken over.
+function officeLock(envDir) {
+  const file = path.join(envDir, ".lock")
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(file, String(process.pid), { flag: "wx" })
+      return () => fs.rmSync(file, { force: true })
+    } catch {
+      let alive = false
+      try {
+        const pid = Number(fs.readFileSync(file, "utf8"))
+        alive = pid > 0 && pid !== process.pid && Date.now() - fs.statSync(file).mtimeMs < 1800000
+        if (alive) process.kill(pid, 0)
+      } catch {
+        alive = false
+      }
+      if (alive) return null
+      fs.rmSync(file, { force: true })
+    }
+  }
+  return null
+}
+
+/**
+ * Sets up what is missing or older than named. Resolves with the state; never throws.
+ *   ready        nothing to do, or done
+ *   unsupported  no package for this platform
+ *   busy         another process is setting up
+ *   failed       see `error`, also written to status.json for the skill
+ */
+async function officeEnsure({ packages = OFFICE_PACKAGES, envDir = officeEnvDir(), platform = process.platform, arch = process.arch,
+  source = "", fetchImpl = fetch, env = process.env } = {}) {
+  const key = officePlatform(platform, arch)
+  if (!key || !packages.python.files || !packages.python.files[key] || !packages.libs.files[key]) return { state: "unsupported" }
+  let need = officeNeeded(envDir, packages, platform)
+  if (!need.python && !need.libs) return { state: "ready", changed: false, versions: need.installed }
+  const statusFile = path.join(envDir, "status.json")
+  let unlock = null
+  try {
+    fs.mkdirSync(envDir, { recursive: true })
+    unlock = officeLock(envDir)
+    if (!unlock) return { state: "busy" }
+    need = officeNeeded(envDir, packages, platform)   // another process may just have finished
+    if (!need.python && !need.libs) return { state: "ready", changed: false, versions: need.installed }
+    const started = new Date().toISOString()
+    const step = (text) => officeWriteJSON(statusFile, { state: "installing", step: text, started })
+    const options = { source, envDir, fetchImpl, env }
+    const versions = { python: need.installed.python, libs: need.installed.libs }
+
+    if (need.python) {
+      step("Python wird geholt")
+      const zip = await officeObtain("python", packages.python.files[key], packages.python.version, options)
+      step("Python wird entpackt")
+      fs.rmSync(path.join(envDir, "versions.json"), { force: true })
+      fs.rmSync(path.join(envDir, "venv"), { recursive: true, force: true })
+      await officeUnpack(zip, path.join(envDir, "python"), platform)
+      versions.python = packages.python.version
+    }
+    step("Bibliotheken werden geholt")
+    const zip = await officeObtain("libs", packages.libs.files[key], packages.libs.version, options)
+    step("Bibliotheken werden installiert")
+    const wheels = path.join(envDir, "libs.new")
+    await officeUnpack(zip, wheels, platform)
+    fs.rmSync(path.join(envDir, "versions.json"), { force: true })
+    fs.rmSync(path.join(envDir, "venv"), { recursive: true, force: true })
+    await officeRun(officeBasePython(envDir, platform), ["-m", "venv", path.join(envDir, "venv")])
+    const python = officeInterpreter(envDir, platform)
+    await officeRun(python, ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-index",
+      "--find-links", path.join(wheels, "wheels"), "-r", path.join(wheels, "requirements.txt")])
+    await officeRun(python, ["-c", "import " + OFFICE_MODULES], { timeoutMs: 120000 })
+    versions.libs = packages.libs.version
+    fs.rmSync(wheels, { recursive: true, force: true })
+    fs.rmSync(path.join(envDir, "downloads"), { recursive: true, force: true })
+    officeWriteJSON(path.join(envDir, "versions.json"), versions)
+    officeWriteJSON(statusFile, { state: "ready", ...versions, at: new Date().toISOString() })
+    return { state: "ready", changed: true, versions }
+  } catch (error) {
+    const message = String((error && error.message) || error)
+    try {
+      officeWriteJSON(statusFile, { state: "failed", error: message, at: new Date().toISOString(),
+        hint: "Beim nächsten Start von opencode wird es erneut versucht. Von Hand: office-install.sh bzw. office-install.ps1 aus der Veröffentlichung." })
+    } catch {}
+    return { state: "failed", error: message }
+  } finally {
+    if (unlock) unlock()
+  }
+}
+
+/**
+ * Called once when the plugin loads: the skill is copied at once, the environment is set up in
+ * the background. Plugin option `office: false` (or OPENCODE4BRAIN_OFFICE=off) switches both
+ * off; `office: { "source": "<folder or URL>" }` (or OPENCODE4BRAIN_OFFICE_SOURCE) names where
+ * the packages lie instead of GitHub.
+ */
+function officeStart(option, env = process.env) {
+  if (option === false || /^(off|0|false)$/i.test(env.OPENCODE4BRAIN_OFFICE || "")) return null
+  if (!officePlatform()) return null
+  const root = path.dirname(fileURLToPath(import.meta.url))
+  const envDir = officeEnvDir(env)
+  try {
+    officeInstallSkill({ root, config: officeConfigDir(env), envDir })
+  } catch {
+    // A missing skill only means the model does not know about the environment.
+  }
+  const source = (option && typeof option === "object" && typeof option.source === "string" && option.source) || env.OPENCODE4BRAIN_OFFICE_SOURCE || ""
+  return officeEnsure({ envDir, source, env }).catch(() => null)
+}
+
+export const office = {
+  platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
+  installSkill: officeInstallSkill, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
+}

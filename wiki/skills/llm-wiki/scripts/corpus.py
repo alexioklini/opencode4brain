@@ -114,6 +114,12 @@ def text_of(root: Path, entry: dict, source: str) -> Path:
     text = local_text(root, str(entry["markdown"]))
     if (entry.get("kind") or "text") == "text" and not below(root, text):
         return Path(source)
+    if not text.is_file() and text.parent.parts[-2:] == (".opencode", "files"):
+        # A version the office-files skill keeps beside the original: on a share it is found
+        # from where this user reaches the original.
+        beside = Path(source).parent / ".opencode" / "files" / text.name
+        if beside.is_file():
+            return beside
     return text
 
 

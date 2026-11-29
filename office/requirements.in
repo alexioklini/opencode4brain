@@ -1,0 +1,16 @@
+# Libraries the office-files skill tells the model about. Change here, then run
+#   node office/build.mjs --lock
+# and raise "libs" in office/packages.json.
+markitdown[all]
+# lxml 6 makes markitdown's DOCX pre-processor drop namespace prefixes ("Could not find the body element").
+lxml<6
+python-docx
+openpyxl
+xlsxwriter
+python-pptx
+pypdf
+pdfplumber
+reportlab
+extract-msg
+# markitdown does not read RTF; doc2md.py does it with this. (OpenDocument it reads without a library.)
+striprtf

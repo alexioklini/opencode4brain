@@ -29,6 +29,11 @@ const CUSTOMERS = [
   ["2003", "Oberhuber", "Rosalinde", "rosalinde@example.at", "01 5550103", "15,00"],
 ]
 fs.writeFileSync(path.join(work, "kunden.csv"), ["Kundennr;Nachname;Vorname;E-Mail;Telefon;Umsatz", ...CUSTOMERS.map((row) => row.join(";"))].join("\n") + "\n")
+// Office and PDF files: where the environment and the skill of the temporary opencode lie.
+const officeConfig = path.join(tmp, "config", "opencode")
+const officeEnv = path.join(officeConfig, "python-env")
+const officePackages = path.join(root, "release", "office")
+const doc2md = path.join(officeConfig, "skills", "office-files", "scripts", "doc2md.py")
 const VAULT_PORT = 18765
 const MODEL_PORT = 18431
 const ROUTER_PORT = 18432
@@ -67,7 +72,27 @@ const model = http.createServer((req, res) => {
     const table = JSON.stringify((json.messages || []).filter((message) => message.role === "user")).includes("kunden.csv")
     const file = table ? "kunden.csv" : "kunde.txt"
     const target = table ? "tabelle.txt" : "out.txt"
-    if (!(json.tools && json.tools.length)) {
+    const office = JSON.stringify((json.messages || []).filter((message) => message.role === "user")).includes("angebot.docx")
+    const call = (id, name, args) => {
+      send({ tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: "" } }] })
+      for (const piece of pieces(JSON.stringify(args))) send({ tool_calls: [{ index: 0, function: { arguments: piece } }] })
+      send({}, "tool_calls")
+    }
+    if (office && json.tools && json.tools.length && tools < 3) {
+      // What the office-files skill teaches: ask the helper for the Markdown version, read that
+      // with `read`, write the result with Python and the libraries.
+      const python = officeInterpreter()
+      if (tools === 0) {
+        call("call_1", "shell", { command: `"${python}" "${doc2md}" "${path.join(work, "angebot.docx")}"`, description: "Markdown-Fassung" })
+      } else if (tools === 1) {
+        const printed = JSON.stringify(json.messages.filter((message) => message.role === "tool").at(-1).content)
+        const version = (printed.match(/[^\s"\\<>]+\.opencode\/files\/angebot\.[0-9a-f]{8}\.md/) || [""])[0]
+        call("call_2", "read", { path: version })
+      } else {
+        const script = `import docx; d = docx.Document(); d.add_paragraph('${tokens.join(" | ")}'); d.save(r'${path.join(work, "antwort.docx")}')`
+        call("call_3", "shell", { command: `"${python}" -c "${script}"`, description: "Antwort schreiben" })
+      }
+    } else if (!(json.tools && json.tools.length)) {
       for (const piece of pieces("Notiz für " + person)) send({ content: piece })
       send({}, "stop")
     } else if (tools === 0) {
@@ -87,6 +112,8 @@ const model = http.createServer((req, res) => {
     res.end("data: [DONE]\n\n")
   })
 })
+
+let officeInterpreter = () => ""
 
 async function waitFor(url, headers) {
   for (let attempt = 0; attempt < 240; attempt++) {
@@ -129,7 +156,7 @@ try {
     models: { m1: { id: "m1", name: "M1", limit: { context: 100000, output: 4000 } },
       lokal: { id: "lokal-upstream", name: "Lokal", limit: { context: 100000, output: 4000 } } } } }
   const write = (options) => fs.writeFileSync(path.join(config, "opencode.json"), JSON.stringify({
-    model: "mock/m1", small_model: "mock/m1", provider, plugins: [{ package: path.join(root, "dist"), options }] }))
+    model: "mock/m1", small_model: "mock/m1", provider, plugins: [{ package: path.join(root, "dist"), options: { office: false, ...options } }] }))
   const env = { ...process.env, XDG_CONFIG_HOME: path.join(tmp, "config"), XDG_DATA_HOME: path.join(tmp, "data"),
     XDG_STATE_HOME: path.join(tmp, "state"), XDG_CACHE_HOME: path.join(tmp, "cache") }
   delete env.OPENCODE_CONFIG
@@ -153,6 +180,7 @@ try {
   assert.ok(!out.includes("[["), "a placeholder reached the tool: " + out)
   assert.ok(run.output.includes("Erledigt für Lukas Maier"), "the answer was not turned back\n" + run.output)
   assert.ok(!/Erledigt.*\[\[/.test(run.output), "a placeholder is left in the answer\n" + run.output)
+  assert.ok(!fs.existsSync(path.join(officeConfig, "skills")) && !fs.existsSync(officeEnv), "`office: false` did not keep the plugin from setting up the office environment")
   console.log("ok 1 - a turn with file read and shell command: nothing clear reaches the model, tools and user get real values")
 
   // 2. The service knows the chat; the plugin stored nothing.
@@ -273,14 +301,59 @@ try {
     [["false_positive", "all", "rule"]])
   console.log("ok 7 - two users in two teams: a decision holds for its user, two apart make a rule for all")
 
-  // 8. Without the service nothing is sent.
+  // 8. A Word file: the model asks the helper of the office-files skill for the Markdown
+  // version and reads that with `read`, so the content is checked in full; what it then writes
+  // with Python and python-docx holds the real values. Needs the packages of this platform.
+  const { office } = await import("../dist/server.js")
+  const platform = office.platform()
+  if (platform && fs.existsSync(path.join(officePackages, office.packages.libs.files[platform].name))) {
+    const ready = await office.ensure({ envDir: officeEnv, source: officePackages })
+    assert.equal(ready.state, "ready", JSON.stringify(ready))
+    officeInterpreter = () => office.interpreter(officeEnv)
+    execFileSync(office.interpreter(officeEnv), ["-c", `import docx, sys
+d = docx.Document()
+d.add_heading("Angebot", 1)
+d.add_paragraph("Kundin: Frau Dr. Sabine Gruber, sabine.gruber@example.org, IBAN AT61 1904 3002 3457 3201")
+d.save(sys.argv[1])`, path.join(work, "angebot.docx")])
+    write({ vaultURL, vaultKey: key, localModels: ["mock/lokal"], office: { source: officePackages } })
+    requests.length = 0
+    const turn = await opencode(["Lies angebot.docx und schreibe die Daten in eine neue Word-Datei."], env)
+    const seen = JSON.stringify(requests)
+    // The tool results as the model saw them in its last request of the turn: helper, read, script.
+    const results = requests.filter((request) => request.tools && request.tools.length).at(-1).messages
+      .filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content))
+    // The plugin of the real opencode copied the skill with this machine's paths, and fetched nothing.
+    const skill = fs.readFileSync(path.join(officeConfig, "skills", "office-files", "SKILL.md"), "utf8")
+    assert.ok(skill.includes(`${office.interpreter(officeEnv)} ${doc2md} <file>`), "the skill does not name interpreter and helper\n" + turn.output)
+    const versions = fs.readdirSync(path.join(work, ".opencode", "files")).filter((name) => /^angebot\.[0-9a-f]{8}\.md$/.test(name))
+    assert.equal(versions.length, 1, "no Markdown version beside the file\n" + results.join("\n") + "\n" + turn.output)
+    assert.ok(fs.readFileSync(path.join(work, ".opencode", "files", versions[0]), "utf8").includes("Sabine Gruber"), "the version on disk keeps the real values")
+    assert.ok(results[0] && results[0].includes(versions[0]) && !results[0].includes("Kundin"), "the helper printed more than the path: " + results[0])
+    for (const clear of ["Sabine", "Gruber", "sabine.gruber@example.org", "AT61 1904"]) {
+      assert.ok(!seen.includes(clear), `"${clear}" reached the model\n${results.join("\n")}\n${turn.output}`)
+    }
+    assert.ok(/Kundin: Frau Dr\. \[\[PERSON_\d+\]\], \[\[EMAIL_ADDRESS_\d+\]\], IBAN \[\[IBAN_CODE_\d+\]\]/.test(results[1] || ""), "the version was not masked when read: " + results[1])
+    const answer = execFileSync(office.interpreter(officeEnv), ["-c", "import docx, sys; print('\\n'.join(p.text for p in docx.Document(sys.argv[1]).paragraphs))", path.join(work, "antwort.docx")], { encoding: "utf8" })
+    for (const real of ["Sabine Gruber", "sabine.gruber@example.org", "AT61 1904 3002 3457 3201"]) assert.ok(answer.includes(real), `the Word file did not get "${real}": ${answer}`)
+    assert.ok(!answer.includes("[["), "a placeholder reached the Word file: " + answer)
+    // The second chat finds the skill in opencode's list.
+    requests.length = 0
+    await opencode(["Hallo."], env)
+    const listed = JSON.stringify(requests).includes("office-files")
+    console.log("ok 8 - a Word file: read through its Markdown version (checked in full), written with real values" + (listed ? "; the skill is offered to the model" : "; (skill not seen in the request)"))
+    write({ vaultURL, vaultKey: key, localModels: ["mock/lokal"] })
+  } else {
+    console.log("skipped 8 - no office packages for this platform in release/office (node office/build.mjs)")
+  }
+
+  // 9. Without the service nothing is sent.
   service.kill()
   await new Promise((resolve) => setTimeout(resolve, 500))
   requests.length = 0
   const closed = await opencode(["Hallo Lukas Maier"], env)
   assert.equal(requests.filter((request) => JSON.stringify(request).includes("Hallo")).length, 0, "a request left without protection")
   assert.ok(/PII-Schutz/.test(closed.output), "the failure is not explained\n" + closed.output)
-  console.log("ok 8 - service down: the request is not sent")
+  console.log("ok 9 - service down: the request is not sent")
 } finally {
   for (const child of children) child.kill()
   model.close()

@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.7.0 · Dienst `pii-vault` 1.3.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.8.0 · Dienst `pii-vault` 1.3.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -158,6 +158,41 @@ ohne `*` passt als Teilstück:
 Ohne passende Regel entscheidet das Werkzeug; die eingebauten Listen lassen sich mit
 `fullTools`, `fastTools`, `vaultTools` und `defaultMode` verschieben. Im Prüfdialog steht bei
 jedem Fund, woher er kommt, zum Beispiel „Werkzeug read · kunden/huber.txt“.
+
+### 4.1 Office- und PDF-Dateien (ab Plugin 0.8.0)
+
+`read` liefert für ein PDF oder eine Office-Datei keinen Text; das Modell liest solche Dateien
+mit Python über die Shell. Die Ausgabe der Shell wird aber nur **schnell** geprüft (Muster,
+keine bloßen Namen), ein mit `read` gelesener Text **voll**. Deshalb führt der Weg über eine
+Datei:
+
+- Das Plugin richtet auf dem Rechner eine Python-Umgebung mit den nötigen Bibliotheken ein und
+  legt den Skill `office-files` ab (kein eigenes Werkzeug; Aufbau und Auslieferung:
+  [`README.md`](../README.md), Abschnitt „Office and PDF files“).
+- Der Skill lässt das Modell das Hilfsskript `doc2md.py <Datei>` aufrufen. Es gibt **nur den
+  Pfad** der Markdown-Fassung aus; vom Inhalt geht nichts über die Shell. Die Fassung liegt in
+  `.opencode/files` neben dem Original (`<Name>.<Prüfsumme>.md`), bei nicht beschreibbaren
+  Ordnern unter `~/.cache/opencode4brain/files/`.
+- Das Modell liest die Fassung mit `read` – **volle Prüfung**, mit Prüfdialog wie bei jeder
+  anderen Datei.
+- **Schreiben:** Platzhalter in Werkzeugargumenten werden vor der Ausführung zurückübersetzt
+  (Abschnitt 6). Ein Python-Skript des Modells schreibt also die echten Werte in die Word-,
+  Excel- oder PDF-Datei.
+
+Die Fassung enthält die **echten Werte**, wie das Original daneben; beides bleibt auf dem
+Rechner. Liegt der Ordner in einem Git-Projekt, das `.opencode/files` nicht ausnimmt, weist
+das Hilfsskript darauf hin (eingetragen wird nichts).
+
+Unverändert bleibt: Was ein Skript des Modells selbst auf die Shell schreibt (gezieltes
+Auslesen einer Zelle, einer Seite), wird nur mit Mustern geprüft. Der Skill hält das Modell
+an, Ergebnisse mit möglichen Namen in eine Datei zu schreiben und mit `read` zu lesen;
+erzwungen wird das nicht. Eine Vorab-Prüfung der Fassungen beim Dienst (`/v1/prepare`, wie
+beim Korpus) gibt es für `.opencode/files` nicht; liegt die Datei in einem Korpus, gilt dessen
+Fassung und dessen Vorab-Prüfung.
+
+Geprüft in `test/e2e.mjs` (Schritt 8) am echten opencode: Fassung neben der Datei, das
+Hilfsskript gibt nur den Pfad aus, kein Klarwert erreicht das Modell, die geschriebene
+Word-Datei enthält die echten Werte.
 
 ## 5. Erkennung
 
@@ -1206,6 +1241,8 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
   Wiki-Plugin, der Dateien vorab prüfen lässt ([`plan-korpus.md`](plan-korpus.md), `wiki-v1.5.0`).
   Offen sind große Tabellen und der Betrieb auf einem eigenen Windows-Server:
   [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
+- **Office- und PDF-Dateien:** umgesetzt mit Plugin 0.8.0 (Abschnitt 4.1); Plan und
+  Entscheidungen in [`plan-office.md`](plan-office.md).
 - **Nutzer und Teams:** umgesetzt (Abschnitte 7.1 und 9.1): Nutzerverwaltung im Router,
   Anmeldung mit dem Nutzerschlüssel, Besitz je Chat, Entscheidungen je Nutzer, abgeleitete
   Regeln für Teams und alle, Spaltenregeln. Was dabei festgelegt wurde, steht in
@@ -1230,5 +1267,6 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `wiki/skills/llm-wiki/scripts/corpus.py` | Wiki-Plugin: Projektkorpus (Dateiliste, Namenssuche) und Anmelden der Texte zum Vorab-Prüfen |
 | `src/core.js` | gemeinsamer Kern: Texte sammeln, Prüfstufen und Herkunft, Ströme zurückübersetzen, Dienst-Aufrufe |
 | `src/server.js` | Hooks und Ereignis |
+| `src/office.js`, `skills/office-files/`, `office/` | Office- und PDF-Dateien: Einrichten der Python-Umgebung, Skill mit `doc2md.py`, Bau der Pakete |
 | `src/tui.js`, `src/gui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa` |
 | `test/`, `pii-vault/tests/` | Tests; `test/e2e.mjs` fährt echten Dienst, echtes opencode und ein Schein-Modell |

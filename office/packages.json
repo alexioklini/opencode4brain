@@ -1,0 +1,45 @@
+{
+  "python": {
+    "version": "1.0.0",
+    "cpython": "3.12.16",
+    "upstream": {
+      "release": "20261124",
+      "sha256": {
+        "macos_arm64": "9d6d9d0d85feda3f9cb4eb3e048f0fed21ed280feda087927eaa4fbc7124826f",
+        "win_amd64": "96694b50dcfde13d56e40346ddaa552a9cd650290e9b933cecf83c1d82226960"
+      }
+    },
+    "files": {
+      "macos_arm64": {
+        "name": "office-python-1.0.0-macos_arm64.zip",
+        "sha256": "a1f3e7befea868be3231444fe5018e72182247644188b7964dae457d37ff18a5",
+        "size": 25548720
+      },
+      "win_amd64": {
+        "name": "office-python-1.0.0-win_amd64.zip",
+        "sha256": "7e491f39471cff9d5e8b4972238f338ea156b078867908d3e1dc0c25e5645d9c",
+        "size": 23605092
+      }
+    }
+  },
+  "libs": {
+    "version": "1.0.0",
+    "macos": "13.0",
+    "fromSource": [
+      "red-black-tree-mod",
+      "win-unicode-console"
+    ],
+    "files": {
+      "macos_arm64": {
+        "name": "office-libs-1.0.0-macos_arm64.zip",
+        "sha256": "2eb88b4bbbdaf2d1bd0a1cf8a99ffd363644e46c4adb3be9039a9d38c7331860",
+        "size": 143353749
+      },
+      "win_amd64": {
+        "name": "office-libs-1.0.0-win_amd64.zip",
+        "sha256": "4c7c6b6b2f2a13cda745f087512c357be3acf34ac507850d4024256565b343cf",
+        "size": 122997730
+      }
+    }
+  }
+}

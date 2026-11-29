@@ -1,6 +1,6 @@
 # Wiki und Projektkorpus in opencode: das Plugin `opencode-wiki`
 
-Stand: 29.11.2026 · Plugin `opencode-wiki` 1.6.0 · opencode ≥ 2.4.1
+Stand: 29.11.2026 · Plugin `opencode-wiki` 1.7.0 · opencode ≥ 2.4.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was ein Wiki und was ein Korpus ist, wie
 Dateien aufgenommen und umgewandelt werden, wie gesucht wird, wie Listen und Rechte wirken, was
@@ -100,7 +100,9 @@ Markierung im Ordner, das Feld `kind` im Listeneintrag dient nur der Anzeige.
    `.git`, `node_modules` und ähnliche, Sperrdateien (`~$…`), `Thumbs.db`, nicht unterstützte
    Endungen und Dateien über `--max-size` (Vorgabe 50 MB).
 2. PDF, Office und `.msg` werden über `markitdown_convert.py` in Markdown umgewandelt
-   (Ergebnis in `.wiki-cache/parsed/`). Text- und Codedateien bleiben, wo sie sind.
+   (Ergebnis in `.wiki-cache/parsed/`). Text- und Codedateien bleiben, wo sie sind. Liegt für
+   eine Datei schon eine Markdown-Fassung in `.opencode/files` neben ihr, wird nicht
+   umgewandelt, sondern auf sie verwiesen (Abschnitt 4.4).
 3. Geschrieben werden das Manifest und `imports/index.json`. Seiten schreibt der Befehl nie.
 
 Standard ist `--in-place`: Nichts wird kopiert, die Quelle bleibt die einzige Wahrheit.
@@ -119,7 +121,7 @@ Danach unterscheiden sich die Arten:
 
 | Art | Endungen | Was gelesen wird |
 |---|---|---|
-| Office und PDF | `.pdf .docx .doc .xlsx .xls .pptx .ppt .odt .ods .odp .rtf .epub` | das Markdown in `parsed/` |
+| Office und PDF | `.pdf .docx .xlsx .xls .pptx .epub`; `.rtf .odt .ods .odp` (und `.doc` am Mac) nur mit der Python-Umgebung und dem Skill `office-files` von `opencode4brain` (Abschnitt 4.4); `.ppt` und sonst `.doc` scheitern | das Markdown in `parsed/` oder die Fassung in `.opencode/files` neben der Datei |
 | Outlook | `.msg` | Betreff, Beteiligte, Text; Office/PDF-Anhänge werden mit umgewandelt |
 | Text, Daten, Code | `.txt .md .csv .xml .json .yaml .html .py .sql .jcl .cbl …` | die Datei selbst |
 | Bilder | `.png .jpg .jpeg .tif .tiff .bmp .webp .gif` | nur mit OCR (Abschnitt 8) |
@@ -150,6 +152,51 @@ Daraus folgt:
   wird ihre Prüfsumme nicht neu gerechnet (die Datei wird nicht gelesen).
 - **Geänderte Datei:** neuer Inhalt, neuer Eintrag; der alte verliert den Pfad und wird beim
   Korpus samt seiner Textfassung gestrichen.
+
+### 4.4 Eine Fassung je Original (ab 1.7.0)
+
+Das Plugin `opencode4brain` (ab 0.8.0) bringt den Skill `office-files` mit. Sein Hilfsskript
+`doc2md.py` legt Markdown-Fassungen von PDF-, Office- und Outlook-Dateien in `.opencode/files`
+**neben dem Original** ab, benannt wie hier: `<Name>.<erste acht Stellen der SHA-256>.md`. Damit
+es je Original nur eine Fassung gibt, gilt in beide Richtungen: **Benutzt wird, was schon da
+ist.**
+
+- **Import und Abgleich:** Gibt es für eine Datei in ihrem jetzigen Stand schon eine Fassung in
+  `.opencode/files` (oder am Ausweichort im Benutzerverzeichnis), wandelt `wiki.py` nicht um
+  und schreibt nichts nach `.wiki-cache/parsed/`. Der Eintrag in `imports/index.json` und
+  damit `Text:` in Suche, Dateiliste und `corpus/files.json` nennt diese Fassung. Der Import
+  meldet die Zahl (`shared` in den Zählern).
+- **Umgekehrt:** Hält ein Wiki oder Korpus schon den Text einer Datei in ihrem jetzigen Stand,
+  schreibt `doc2md.py` keine zweite Fassung, sondern gibt dessen Pfad aus.
+- **Geändertes Original:** Wer es zuerst bemerkt, wandelt um – an dem Ort, an dem die Fassung
+  lag. Lag sie neben der Datei, schreibt auch `wiki.py sync` die neue dorthin und räumt die
+  alte weg; der Eintrag zeigt danach auf die neue.
+- **Aufräumen:** In `.opencode/files` löscht das Wiki nie von sich aus; `prune` entfernt nur,
+  was in `.wiki-cache/parsed/` liegt. Fassungen ohne Original räumt `doc2md.py` weg. Fehlt eine
+  Fassung, auf die verwiesen wird, obwohl das Original unverändert da ist, wandelt der nächste
+  Abgleich neu um; ist das Original weg, fällt die Zeile wie bisher.
+- **Freigaben:** Sieht ein anderer Nutzer den Ordner unter einem anderen Laufwerk, wird die
+  Fassung von dort gesucht, wo er das Original erreicht.
+- **Bestand:** Was schon in `.wiki-cache/parsed/` liegt, bleibt dort und gilt als „schon da“.
+- **Vorab-Prüfung:** unverändert; angemeldet wird der Text, den der Agent später liest, also
+  gegebenenfalls die Fassung neben der Datei (Abschnitt 9).
+
+Das Wiki sucht dafür `doc2md.py` im Skill-Ordner (`~/.config/opencode/skills/office-files`);
+fehlt der Skill, verhält sich alles wie bisher. Umgekehrt sucht `doc2md.py` die Skripte des
+Wikis in `skills/llm-wiki`. Die Regel für die Gültigkeit ist auf beiden Seiten dieselbe: die
+Prüfsumme des Originals im Namen der Fassung.
+
+**Gemeinsame Python-Umgebung.** Ist die Umgebung von `opencode4brain` eingerichtet
+(`~/.config/opencode/python-env`, unter Windows `%APPDATA%\opencode\python-env`), benutzt
+`markitdown_convert.py` sie: markitdown, `extract-msg` für Outlook und das Rendern der Seiten
+für die Texterkennung laufen dann mit deren Interpreter, und weder `uv` noch ein eigens
+installiertes markitdown sind nötig. Ohne sie gilt der bisherige Weg über `uv`. Findet
+`server.js` auf dem Rechner gar kein Python, trägt es den Interpreter dieser Umgebung in Skill
+und Befehl ein.
+
+**RTF und OpenDocument** (`.rtf .odt .ods .odp`, am Mac auch `.doc`) liest markitdown nicht
+(RTF käme als Rohtext heraus). `markitdown_convert.py` gibt sie deshalb an die Leser von
+`doc2md.py` weiter; ohne Umgebung und Skill meldet es für diese Endungen, was fehlt.
 
 ## 5. Korpus
 
@@ -387,8 +434,12 @@ Fast alle Befehle kennen `--json`; `-v` schreibt den Fortschritt auf die Fehlera
 ## 13. Geplant, nicht gebaut
 
 - Index mit Suchdaten je Datei (RAG) für die Korpus-Suche.
-- Lesen, Erstellen und Ändern von Office- und PDF-Dateien im Chat („lies xyz.pdf“) als eigenes
-  Vorhaben; der Korpus wandelt nur beim Aufnehmen um.
+- `.ppt` und (außer am Mac) `.doc`: markitdown liest die alten Binärformate nicht; sie stehen
+  nach dem Import unter den Dateien ohne Text.
+
+Umgesetzt außerhalb dieses Plugins: Lesen, Erstellen und Ändern von Office- und PDF-Dateien im
+Chat („lies xyz.pdf“) leistet der Skill `office-files` von `opencode4brain` 0.8.0
+([`plan-office.md`](plan-office.md)); das Zusammenspiel beschreibt Abschnitt 4.4.
 
 Der Plan, nach dem der Korpus gebaut wurde, mit den Entscheidungen des Auftraggebers:
 [`plan-korpus.md`](plan-korpus.md).
@@ -401,10 +452,10 @@ Der Plan, nach dem der Korpus gebaut wurde, mit den Entscheidungen des Auftragge
 | `wiki/skills/llm-wiki/SKILL.md` | Anweisungen an das Modell |
 | `wiki/skills/llm-wiki/scripts/wiki.py` | alle Befehle, Listen, Rechte, Import, Suche über Seiten |
 | `wiki/skills/llm-wiki/scripts/corpus.py` | Korpus: Dateiliste, Namenssuche, Streichen; Anmelden beim PII-Dienst |
-| `wiki/skills/llm-wiki/scripts/markitdown_convert.py` | Umwandeln, OCR-Einstellung, Prüfsummen |
+| `wiki/skills/llm-wiki/scripts/markitdown_convert.py` | Umwandeln, OCR-Einstellung, Prüfsummen; gemeinsame Python-Umgebung und Fassungen in `.opencode/files` finden |
 | `wiki/skills/llm-wiki/scripts/msg_extract.py`, `ocr_router.py` | Outlook-Mails; Scans über den Router |
 | `wiki/skills/llm-wiki/scripts/wiki_cmd.py`, `wiki/commands/wiki.md.template` | der Befehl `/wiki` |
 | `wiki/src/gui.tsx`, `wiki/src/contract.ts`, `wiki/gui-experimental.cjs` | Side-Panel und sein Kanal zum Hauptprozess |
 | `wiki/src/create.js` | Korpus aus dem Side-Panel anlegen (ruft `wiki.py` auf) |
-| `wiki/test/` | Tests: Listen und Rechte, OCR, Korpus und PII-Anmeldung (mit Schein-Dienst), `server.js`, Anlegen aus dem Panel |
+| `wiki/test/` | Tests: Listen und Rechte, OCR, Korpus und PII-Anmeldung (mit Schein-Dienst), eine Fassung je Original (`test_shared_versions.py`), `server.js`, Anlegen aus dem Panel |
 | `wiki/README.md` | Installation und Bedienung |

@@ -10,6 +10,8 @@
 //   strictly confidential    a request to a cloud model that carries such a marking is stopped
 //                            with a plain message; the user picks a local model and sends again
 //
+// Apart from that it sets up what the office-files skill needs (office.js); no hook is involved.
+//
 // The stored chat keeps the real values (it never leaves this machine); only what goes to the
 // model is masked. Nothing is cached or remembered here: the vault service holds all state.
 import fs from "node:fs"
@@ -36,6 +38,13 @@ const plugin = {
   id: "opencode4brain",
   async setup(ctx) {
     const options = piiResolveOptions(ctx.options, (file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
+    // Office and PDF files: skill and Python environment, in the background (office.js).
+    // Independent of the PII protection: it also runs with `protect: false`.
+    try {
+      void officeStart(ctx.options && ctx.options.office !== undefined ? ctx.options.office : options.office)
+    } catch {
+      // Never keeps opencode from starting.
+    }
     if (options.protect === false) return
     const configured = Boolean(options.vaultURL && options.vaultKey)
     const vault = configured ? createVaultClient(vaultTransport(options)) : null

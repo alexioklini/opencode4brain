@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url"
 // The plugin falls back to the user's opencode.json for its options: point it at nothing.
 process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
 delete process.env.OPENCODE_CONFIG
+// No Python environment is set up while the hooks are tested (test/office.test.mjs does that).
+process.env.OPENCODE4BRAIN_OFFICE = "off"
 const root = fileURLToPath(new URL("..", import.meta.url))
 execFileSync("node", ["build.mjs"], { cwd: root, stdio: "ignore" })
 const plugin = (await import("../dist/server.js?" + Date.now())).default
