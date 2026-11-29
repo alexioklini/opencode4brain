@@ -48,6 +48,8 @@ const copyTree = (from, to) => {
 copyTree(path.join(root, "skills"), path.join(out, "skills"))
 writeFileSync(path.join(out, "skills", "office-files", "scripts", "msg_extract.py"),
   readFileSync(path.join(root, "wiki", "skills", "llm-wiki", "scripts", "msg_extract.py")))
+writeFileSync(path.join(out, "tui.js"), esm("tui.js"))
+writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n' + read("core.js") + "\n" + read("gui.js"))
 // dist/ alone is a complete local plugin folder.
 writeFileSync(path.join(out, "package.json"), JSON.stringify({
   name: pkg.name, version: pkg.version, type: "module", private: true, description: pkg.description,

@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.9.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.9.1"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -110,7 +110,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.9.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.9.1",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone

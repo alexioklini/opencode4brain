@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.9.0 · Dienst `pii-vault` 1.3.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.9.1 · Dienst `pii-vault` 1.3.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem

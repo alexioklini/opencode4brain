@@ -323,3 +323,15 @@ test("a switched-off protection registers nothing", async () => {
     off.restore()
   }
 })
+
+test("every built half is of this version and carries the current core", async () => {
+  const fs = await import("node:fs")
+  const version = JSON.parse(fs.readFileSync(root + "package.json", "utf8")).version
+  const core = fs.readFileSync(root + "src/core.js", "utf8")
+  for (const file of ["server.js", "tui.js", "gui-experimental.cjs"]) {
+    const built = fs.readFileSync(root + "dist/" + file, "utf8")
+    assert.ok(built.startsWith(`// opencode4brain ${version} `), file + " is of another version: " + built.slice(0, 40))
+    assert.ok(built.includes(core), file + " does not carry src/core.js as it is now")
+  }
+  assert.equal(JSON.parse(fs.readFileSync(root + "dist/package.json", "utf8")).version, version)
+})
