@@ -294,7 +294,35 @@ einem Profiler (`cProfile`, `py-spy`) zu belegen, bevor Code geändert wird.
     - Das Laden eines solchen Chats nach einem Neustart dauert 0,18 s; bei 70 Nutzern mit Tabellen
       zählt das beim ersten Zugriff.
 
-## Schritte in dieser Reihenfolge
+## Stand der Schritte (29.11.2026, Dienst 1.1.0 auf dem M4)
+
+| Schritt | Stand |
+|---|---|
+| 1 Messgrundlage | **erledigt** (`bench.py`: Protokollauswertung, Profile `prose` und `docs`, `--think`, `--prepare`) |
+| 2 Aufnehmen in einem Schritt | **teilweise**: ein Schreibvorgang je Anfrage, WAL; die Funde eines Texts werden je Chat nur einmal übernommen. **Offen:** Personenvergleich über einen Index |
+| 3 Erkennung aus der Sperre | **erledigt** |
+| 4 Warten ohne Thread | **teilweise**: Thread-Vorrat 256. **Offen:** `/wait` ohne belegten Thread, Test mit 100 offenen Prüfungen |
+| 5 Erkennung auf mehrere Prozesse | **erledigt** (`workers.py`, einstellbar, Standard 2 × 3; unter Windows nicht gelaufen) |
+| 6 Nur das passende Sprachmodell | **erledigt** |
+| 7 Deckung | **erledigt**, dazu: gedeckte Texte überleben neue Werte, auch Tabellen |
+| 8 Zwischenspeicher | **offen**: Größen nicht für 70 Chats bemessen, Speicherverbrauch nicht gemessen |
+| 9 Weniger über das Netz | **nicht gebaut und nach den Messungen nicht nötig** (Zeit außerhalb des Dienstes: Millisekunden) |
+| 10 Große Tabellen | **offen**, vollständig. Die Spaltenregel ist in [`plan-nutzer.md`](plan-nutzer.md) beschrieben (Abschnitt „Spalten: eine Regel statt tausender Einzelentscheidungen“, dort Schritt 6 und die Fragen 10 und 11) und wird mit jenem Vorhaben gebaut; hier bleiben die Platzhalterliste je Antwort, das Blättern in `/findings` und das Messprofil „Tabelle“ |
+| 11 Abschlussmessung | **erledigt für den M4** (Tabelle oben); nicht gemessen, während das lokale Modell rechnet |
+| Windows-Server | **offen**, vollständig (Abschnitt unten) |
+
+Zusätzlich gebaut, nicht im ursprünglichen Plan: Funde je Textstück in der Datenbank, Vorab-Prüfen
+im Hintergrund (`POST /v1/prepare`), Aufbewahrung nach Herkunft, `md`-Modelle mit schlanker Pipeline.
+
+Nicht nachgewiesen: gleiche Funde auf echten Dokumenten (`md` statt `lg`, Zerlegung in
+Textstücke) – geprüft ist nur an den Testfällen. Offen beim Auftraggeber: ob die Zielwerte für
+70 gleichzeitig arbeitende Nutzer gelten (erreicht) oder für 70 Anfragen im selben Augenblick
+(auf dem M4 knapp verfehlt: Werkzeugergebnis 4,6 s statt 3 s im Median).
+
+Kleiner Rest: Die Warteschlange fürs Vorab-Prüfen liegt nur im Arbeitsspeicher und geht bei
+einem Neustart verloren. Das anschließende Vorhaben steht in [`plan-korpus.md`](plan-korpus.md).
+
+## Schritte in dieser Reihenfolge (ursprüngliche Fassung; Stand siehe oben)
 
 Nach jedem Schritt: Tests grün, `bench.py` mit 1 und 70 Nutzern, Zahlen in dieses Dokument.
 
