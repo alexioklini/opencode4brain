@@ -197,11 +197,17 @@ Abschnitt 11.
   Textfassung und antwortete richtig. Im Protokoll des Dienstes: beim Lesen des PDF-Texts
   `pieces` 11, `pieces_known` 9, Erkennung 0,16 s.
 
-**Beobachtet, nicht behoben (liegt im Dienst, nicht im Wiki-Plugin):** Das erste und das letzte
-Textstück einer mit `read` gelesenen Datei trifft der Dienst nicht, weil `read` eine Kopfzeile
-davor und einen Hinweis dahinter setzt. Bei einer großen Datei sind das zwei Stücke von vielen;
-eine Datei, die nur aus einem Stück besteht (unter etwa 3 000 Zeichen), wird beim Lesen
-weiterhin ganz erkannt.
+**Dabei gefunden und im Dienst behoben (1.1.2):**
+
+- Das erste und das letzte Textstück einer mit `read` gelesenen Datei traf der Dienst nicht,
+  weil `read` eine Kopfzeile davor setzt und am Ende einen Zeilenumbruch weniger liefert; eine
+  Datei aus nur einem Stück wurde beim Lesen ganz neu erkannt. Jetzt ist die Kopfzeile ein
+  eigenes Stück und Leerraum am Ende zählt nicht: Alle Stücke der Datei treffen.
+- Ein am Zeilenende getrennter Name (`Stadl-⏎bauer`) wurde ganz erkannt, aber nur bis zum
+  Trennstrich gedeckt; der Rest ging im Klartext ans Modell. Jetzt wird er als Ganzes gedeckt.
+
+Beides steht in [`pii-schutz.md`](pii-schutz.md), Abschnitte 6 und 11. Offen: ein Name, der ohne
+Trennstrich über das Ende einer kurzen Zeile läuft, wird nicht erkannt (Abschnitt 13).
 
 **Nicht gebaut:** der Eintrag im Wiki-Seitenbereich der Desktop-App (siehe unten, späterer
 Schritt); RAG.

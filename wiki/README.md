@@ -6,6 +6,9 @@ markitdown, der Befehl `/wiki` und ein Side-Panel in der Desktop-App. Dazu der
 Seiten schreibt. Eigenständiges
 Plugin; es braucht opencode4brain nicht und den LLM-Router nur für OCR.
 
+Wie alles zusammenhängt – Wiki und Korpus, Aufnehmen, Suche, Rechte, Vorab-Prüfung beim
+PII-Dienst – steht in [`docs/wiki.md`](../docs/wiki.md); hier stehen Installation und Bedienung.
+
 Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown und OCR). Der
 LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 

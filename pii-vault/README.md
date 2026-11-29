@@ -52,7 +52,10 @@ picks the mode per text.
   spellings of it, and so is an abbreviated street name whose letters fit (`Mhf. Str. 42`) once the
   full address is known. Another house number is another address.
 - **Structure**: detection looks at a cleaned copy (XML/HTML tags and entities, JSON escapes,
-  hyphenated line wraps); masking matches values across line breaks and escaped breaks.
+  hyphenated line wraps); masking matches values across line breaks and escaped breaks, and
+  (since 1.1.2) across a word hyphenated at a line end – `Stadl-⏎bauer`, also with the line
+  number a reading tool sets in front of the next line – so that such a name is masked whole
+  and not only up to the hyphen.
 
 ## Structured data
 
@@ -285,7 +288,9 @@ A repeated history costs a hash lookup per text. What costs time is text nobody 
   their last use. A text is cut at line breaks into pieces whose ends depend on the content
   alone, and line numbers in front of the lines of a file that was read are left out: a file
   searched once – by any chat, or ahead of time through `POST /v1/prepare` – costs only masking
-  from then on, whole or in part.
+  from then on, whole or in part. Since 1.1.2 the line a reading tool writes in front
+  (`Read file …, lines 1-538`) is a piece of its own and white space at the end of a piece does
+  not count, so that every piece of a file read whole is the one that was searched ahead.
 - **Masked texts** stay valid until a value or spelling the chat learned since can stand in
   them; a change of a value's state (false positive, reset) voids the chat's texts.
 - **Masking** tries known values only where they can begin, so it does not grow with the number

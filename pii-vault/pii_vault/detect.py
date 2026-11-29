@@ -245,17 +245,38 @@ def unnumbered(text: str) -> str:
     """The text without line numbers in front of its lines, as a tool that reads a file sets
     them ("12: …", "00012| …", cat -n). Only where the numbers count up: a part of a file
     then gives the same lines as the file itself."""
-    if not re.search(r"^[ \t]*\d", text, re.M):
-        return text
+    return "\n".join(_unnumbered(text)[0])
+
+
+def _unnumbered(text: str) -> tuple[list[str], int]:
+    """The lines without their numbers, and the index of the first line that carried one (-1: none)."""
     lines = text.split("\n")
+    if not re.search(r"^[ \t]*\d", text, re.M):
+        return lines, -1
     marks = [LINE_NUMBER_RE.match(line) for line in lines]
     numbers = [int(mark.group(1)) if mark else None for mark in marks]
+    first = -1
     for index, number in enumerate(numbers):
         if number is None:
             continue
         if (index > 0 and numbers[index - 1] == number - 1) or (index + 1 < len(numbers) and numbers[index + 1] == number + 1):
             lines[index] = lines[index][marks[index].end():]
-    return "\n".join(lines)
+            first = index if first < 0 else first
+    return lines, first
+
+
+HEAD_LINES = 3   # a reading tool says in a line or two which file and which lines follow
+
+
+def read_pieces(text: str) -> list[str]:
+    """The pieces of a text as it reaches the service: line numbers taken off, and what a
+    reading tool wrote in front of the first numbered line ("Read file …, lines 1-538") as a
+    piece of its own. The file's first piece is then the same as when the file came alone."""
+    lines, first = _unnumbered(text)
+    if 0 < first <= HEAD_LINES:
+        head = "\n".join(lines[:first]).rstrip()
+        return ([head] if head else []) + pieces("\n".join(lines[first:]))
+    return pieces("\n".join(lines))
 
 
 def pieces(text: str) -> list[str]:
@@ -264,7 +285,9 @@ def pieces(text: str) -> list[str]:
     Where a piece ends is decided by the line before the cut alone (a check sum of the line,
     longer lines more likely), not by where the text begins: the same lines give the same pieces
     whether they come as a whole file, as a part of it, or after lines before them were changed.
-    Each piece carries the start of the next line, so that a name across the cut is seen whole."""
+    Each piece carries the start of the next line, so that a name across the cut is seen whole.
+    White space at the end of a piece is left out: a file read by a tool ends with one line break
+    less or more than the file itself, and is the same piece all the same."""
     out: list[str] = []
     start = position = 0
     lines = text.split("\n")
@@ -279,7 +302,7 @@ def pieces(text: str) -> list[str]:
             out.append(text[start:end] + ("\n" + follows if follows.strip() else ""))
             start = position
     out.append(text[start:])
-    return [piece for piece in out if piece.strip()] or [text]
+    return [piece.rstrip() for piece in out if piece.strip()] or [text]
 
 
 class Detector:
@@ -431,7 +454,7 @@ class Detector:
         `full_limit`: more than this many characters still to be searched for names are searched
         by the patterns only (mode "fast"); `stats["reduced"]` says so."""
         gate = gate if gate is not None else contextlib.nullcontext()
-        parts = pieces(unnumbered(text))
+        parts = read_pieces(text)
         keys = [hashlib.blake2b(part.encode("utf-8", "surrogatepass"), digest_size=16).hexdigest() for part in parts]
         found = known.get_many(mode, keys) if known is not None else {}
         todo = sum(len(part) for part, key in zip(parts, keys) if key not in found)

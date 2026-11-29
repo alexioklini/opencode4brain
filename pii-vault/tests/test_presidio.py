@@ -240,7 +240,7 @@ def numbered(lines, first=1):
 
 
 def test_a_text_is_cut_into_the_same_pieces_wherever_it_begins():
-    from pii_vault.detect import PIECE_LIMIT, pieces, unnumbered
+    from pii_vault.detect import PIECE_LIMIT, pieces, read_pieces, unnumbered
     import random
     rnd = random.Random(3)
     lines = [" ".join(rnd.choice(["der", "Bericht", "über", "die", "Planung", "und", "Termine", "im", "Projekt"]) for _ in range(rnd.randint(3, 40))) + f" {n}"
@@ -257,6 +257,13 @@ def test_a_text_is_cut_into_the_same_pieces_wherever_it_begins():
     changed[450] = "eine ganz andere Zeile"
     after = pieces("\n".join(changed))
     assert sum(1 for piece in after if piece not in set(whole)) <= 2
+    # A whole file as `read` gives it: what the tool writes in front is a piece of its own, and
+    # a line break more or less at the end changes nothing. Every piece of the file is the same.
+    assert read_pieces(numbered(lines)) == ["Read file /p/akte.txt, lines 1-900"] + whole
+    assert read_pieces("\n".join(lines) + "\n\n") == whole
+    assert read_pieces("Read file /p/notiz.txt, lines 1-2\n1: Anna Huber kommt.\n2: ") == \
+        ["Read file /p/notiz.txt, lines 1-2"] + read_pieces("Anna Huber kommt.\n")
+    assert read_pieces("Die Liste:\n\n\n\n1: Anna\n2: Peter") == pieces("Die Liste:\n\n\n\nAnna\nPeter"), "no header that far up"
     assert unnumbered("1: Anna\n2: Peter\n7: Eva\nPLZ 1070\n12 Stück") == "Anna\nPeter\n7: Eva\nPLZ 1070\n12 Stück"
     assert unnumbered("   1\tAnna\n   2\tPeter\n00003| Eva\n00004| Otto") == "Anna\nPeter\nEva\nOtto"
 
@@ -283,11 +290,12 @@ def test_what_was_searched_once_is_not_searched_again(detector, tmp_path):
 
     key = lambda found: sorted((f.entity_type, f.text) for f in found)
     assert key(detector.analyze(text, "full", Never(), known=known)) == key(first)
-    # After a restart, and as a part of the file the way `read` gives it: only its ends are new.
+    # After a restart, and as a part of the file the way `read` gives it: only its ends are new …
     known = Detections(str(tmp_path / "vault.db"))
     stats = {}
     part = detector.analyze(numbered(lines[10:50], 11), "full", known=known, stats=stats)
-    assert stats["pieces_known"] >= stats["pieces"] - 2 and stats["pieces"] > 3, stats
+    # … and the line the tool writes in front, which is a piece of its own.
+    assert stats["pieces_known"] >= stats["pieces"] - 3 and stats["pieces"] > 4, stats
     assert key(part) == key(detector.analyze("\n".join(lines[10:50]), "full")), "the same findings as a search of its own"
     # Too long to search for names at once: by the patterns only, except for what is known.
     stats = {}

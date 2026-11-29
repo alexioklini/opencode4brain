@@ -328,6 +328,33 @@ class Entity:
         return token_for(self.entity_type, self.idx, variant)
 
 
+# A word hyphenated at the end of a line ("Stadl-\nbauer"), as the detection reads it together
+# (normalize.detection_view): the break, a line number a reading tool set in front of the next
+# line, and the indent. Also where the break is an escaped one in JSON text.
+BREAK_HINT_RE = re.compile(r"-[ \t]*(?:\r?\n|\\[nr])")
+BREAK_RE = re.compile(r"(?<=[A-Za-zÄÖÜäöüß])-[ \t]*(?:\r?\n|\\r\\n|\\n)(?:[ \t]*\d{1,7}(?:: |\| ?|\t))?[ \t]*(?=[a-zäöüß])")
+
+
+def unbroken(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """The text with hyphenated words put together, and where the breaks were: (position in the
+    joined text, characters taken out). Known values are looked for in this text; a name that
+    was found across a line end is otherwise only masked up to the hyphen."""
+    if not BREAK_HINT_RE.search(text):
+        return text, []
+    parts: list[str] = []
+    breaks: list[tuple[int, int]] = []
+    done = removed = 0
+    for match in BREAK_RE.finditer(text):
+        parts.append(text[done:match.start()])
+        breaks.append((match.start() - removed, match.end() - match.start()))
+        removed += match.end() - match.start()
+        done = match.end()
+    if not breaks:
+        return text, []
+    parts.append(text[done:])
+    return "".join(parts), breaks
+
+
 def text_words(text: str) -> tuple[set[str], set[str]]:
     """The words of a text, in lower case and as written. A spelling can only match where all
     its words stand as words of the text."""
@@ -879,6 +906,7 @@ class SessionVault:
         of every value and its spellings in lower case. A new value or spelling among them
         changes the token of a cell."""
         digits = compact = folded = words = None
+        text = unbroken(text)[0]   # what `replace` looks at
         for item in self.log[since:]:
             if item is None:
                 return False
@@ -921,7 +949,10 @@ class SessionVault:
         """Every known value in `text` replaced by the token of its spelling."""
         if not text or not self.entities:
             return text
-        candidates = self._candidates(text)
+        # Looked for with hyphenated words put together; the text itself keeps its breaks
+        # wherever nothing is replaced.
+        flat, breaks = unbroken(text)
+        candidates = self._candidates(flat)
         if not candidates:
             return text
         changed = False
@@ -940,27 +971,46 @@ class SessionVault:
             changed = changed or len(entity.surfaces) != before
             return entity.token(variant)
 
-        spots = self._spots(text, candidates) if self.spot_search else None
+        # (start, end, what stands there instead), in the joined text and in its order.
+        spans: list[tuple[int, int, str]] = []
+        spots = self._spots(flat, candidates) if self.spot_search else None
         if spots is None:
             # One pattern of everything, over the whole text: at each place the first candidate that fits.
             keys = [None] + [candidate[1] for candidate in candidates]
             pattern = re.compile("(" + TOKEN_ALTERNATIVE + ")|" + "|".join("(" + candidate[0] + ")" for candidate in candidates))
-            result = pattern.sub(lambda match: substitute(match, keys[match.lastindex - 1]), text)
+            for match in pattern.finditer(flat):
+                instead = substitute(match, keys[match.lastindex - 1])
+                if instead != match.group(0):
+                    spans.append((match.start(), match.end(), instead))
         else:
             # The same, tried only where a candidate can begin, and there only those that can.
-            pieces, done = [], 0
+            done = 0
             for position in sorted(spots):
                 if position < done:
                     continue
                 for index in sorted(spots[position]):
-                    match = (TOKEN_ALTERNATIVE_RE if index < 0 else _compiled(candidates[index][0])).match(text, position)
+                    match = (TOKEN_ALTERNATIVE_RE if index < 0 else _compiled(candidates[index][0])).match(flat, position)
                     if match:
-                        pieces.append(text[done:position])
-                        pieces.append(substitute(match, None if index < 0 else candidates[index][1]))
+                        instead = substitute(match, None if index < 0 else candidates[index][1])
+                        if instead != match.group(0):   # what stays, stays as it came, breaks and all
+                            spans.append((position, match.end(), instead))
                         done = match.end()
                         break
-            pieces.append(text[done:])
-            result = "".join(pieces)
+        pieces, done, shift, at = [], 0, 0, 0
+        for start, end, instead in spans:
+            # Back to the places in the text as it came: every break before a place moves it.
+            while at < len(breaks) and breaks[at][0] <= start:
+                shift += breaks[at][1]
+                at += 1
+            begin = start + shift
+            while at < len(breaks) and breaks[at][0] < end:
+                shift += breaks[at][1]
+                at += 1
+            pieces.append(text[done:begin])
+            pieces.append(instead)
+            done = end + shift
+        pieces.append(text[done:])
+        result = "".join(pieces)
         if changed:
             self.store.commit()
             self.epoch += 1

@@ -350,7 +350,8 @@ does not need the router and is installed on its own, with its own version and t
 opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.5.0::path:wiki"
 ```
 
-or from `opencode-wiki-<version>.zip` in the releases. Details: [`wiki/README.md`](wiki/README.md).
+or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
+[`wiki/README.md`](wiki/README.md); how wiki and corpus work: [`docs/wiki.md`](docs/wiki.md).
 
 ## Limits
 

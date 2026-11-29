@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.5.0 · Dienst `pii-vault` 1.1.1
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.5.0 · Dienst `pii-vault` 1.1.2
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -168,7 +168,8 @@ Erkannt wird auf einer **bereinigten Kopie**, der Originaltext bleibt unberührt
 - HTML/XML-Entitäten werden aufgelöst (`&uuml;` → `ü`), Tags werden zu Zeilenumbrüchen
   (`<Vorname>Max</Vorname><Nachname>Maier</Nachname>` verschmilzt nicht zu „MaxMaier“),
 - JSON-Escapes werden aufgelöst (`\"`, `\n`, `\t`),
-- Silbentrennung am Zeilenende wird zusammengezogen (`Schwarzen-\negger`),
+- Silbentrennung am Zeilenende wird zusammengezogen (`Schwarzen-\negger`); gedeckt wird der
+  getrennte Name dann als Ganzes (Abschnitt 6),
 - ein Umbruch nach einer langen Zeile Fließtext gilt als Zeilenumbruch im Satz, nicht als
   Grenze; kurze Zeilen (Listen, Tabellen) bleiben getrennt.
 
@@ -364,6 +365,17 @@ eines Chats bekannt ist, wird überall ersetzt, wo es vorkommt.
 
 - Mehrwortige Werte passen auch über Zeilenumbrüche, mehrfache Leerzeichen, weiche Trennstriche
   und in JSON-Text über `\n`, `\t` hinweg (`Markus\n  Weber` in einem XML-Dokument).
+- **Silbentrennung am Zeilenende** (ab Dienst 1.1.2): Gesucht wird in einer Fassung des Texts,
+  in der getrennte Wörter zusammengezogen sind, nach derselben Regel wie bei der Erkennung –
+  Buchstabe, Trennstrich, Zeilenende, Kleinbuchstabe. `Hildegard Stadl-⏎bauer` wird damit als
+  Ganzes zu einem Platzhalter, auch wenn `read` vor die nächste Zeile eine Zeilennummer setzt
+  (`Stadl-⏎4: bauer`) und auch bei `-\n` in JSON-Text. Vorher fand die Erkennung den ganzen
+  Namen, gedeckt wurde aber nur der Vorname; der Nachname ging im Klartext ans Modell. Der Text
+  selbst behält seine Umbrüche überall, wo nichts ersetzt wird (`Haus-⏎verwaltung` bleibt). Eine
+  Schreibweise mit Umbruch wird nicht gelernt; zurückübersetzt wird zum zusammengeschriebenen
+  Wert. Ein Trennstrich vor einem Großbuchstaben gilt nicht als Silbentrennung. Auch ob ein
+  schon gedeckter Text neu gedeckt werden muss (Abschnitt 11, Deckung), wird an dieser Fassung
+  geprüft.
 - Wortgrenzen werden beachtet: `Maier` wird nicht in `Maierhof` gedeckt.
 - Längere Werte gehen vor: `Lukas Maier` wird als Ganzes gedeckt, nicht nur `Maier`.
 - Vorhandene Platzhalter werden nie erneut gedeckt.
@@ -628,7 +640,11 @@ Schnitt (eine Prüfsumme der Zeile), nicht der Anfang des Texts. Dieselben Zeile
 dieselben Stücke, ob sie als ganze Datei kommen, als Ausschnitt oder nachdem weiter oben etwas
 geändert wurde. Zeilennummern, wie `read` sie vor jede Zeile setzt (`12: …`), werden für die
 Erkennung ausgeblendet. Jedes Stück trägt den Anfang der nächsten Zeile mit, damit ein Name über
-den Schnitt hinweg ganz gesehen wird. Wirkung: Eine Datei, die einmal geprüft wurde – von
+den Schnitt hinweg ganz gesehen wird. Ab Dienst 1.1.2: Was ein Lesewerkzeug vor die erste
+nummerierte Zeile schreibt (`Read file …, lines 1-538`, höchstens drei Zeilen), ist ein eigenes
+Stück, und Leerraum am Ende eines Stücks zählt nicht mit – `read` liefert am Dateiende einen
+Zeilenumbruch mehr oder weniger als die Datei selbst. Vorher trafen deshalb das erste und das
+letzte Stück einer gelesenen Datei nicht, und eine Datei aus nur einem Stück gar nicht. Wirkung: Eine Datei, die einmal geprüft wurde – von
 irgendeinem Chat oder vorab –, kostet danach in jedem Chat nur noch das Decken.
 
 **Aufbewahrung der Funde.** Zwei Fristen: Die Stücke einer Datei, die ein Wiki oder ein
@@ -641,7 +657,12 @@ Alle anderen Stücke (aus Chats, oder ohne Referenz vorab geschickt) löscht der
 Dateien eines Projekts), und antwortet sofort. Der Dienst erkennt sie im Hintergrund, hinter
 jeder Anfrage, auf die jemand wartet. Gemerkt werden nur die Funde je Stück; es wird nichts
 gedeckt und kein Chat angelegt. Gemessen: Ein Dokument von 200 KB kostet im Chat 0,2 s statt
-1,8 s, wenn es vorab geprüft wurde.
+1,8 s, wenn es vorab geprüft wurde. Nachgemessen mit einer Textfassung von 36 KB, vorab
+angemeldet und dann so gelesen, wie `read` sie liefert: mit Dienst 1.1.1 waren 9 von 11 Stücken
+bekannt, mit 1.1.2 alle 11 – neu ist nur noch die Kopfzeile von `read`, die als zwölftes Stück
+zählt. Bei einer Datei von einer Zeile ist es ebenso: ihr Stück ist bekannt, die Kopfzeile neu.
+Wird nur ein Ausschnitt gelesen (`lines 200-400`), sind zusätzlich sein erstes und sein letztes
+Stück neu.
 
 **Wer anmeldet.** Das Wiki-Plugin (`opencode-wiki` ab 1.5.0, [`wiki/README.md`](../wiki/README.md)),
 nicht opencode4brain selbst: `wiki.py import` und `wiki.py sync` schicken die Texte, die ein
@@ -780,6 +801,9 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
   Firmen werden nicht zusammengeführt.
 - **Namen ohne Titel** hängen an der Namenserkennung; in der Stufe „schnell“ werden bloße
   Namen gar nicht gefunden (`bash cat kunde.txt` – dafür gibt es die Herkunftsregeln).
+- **Namen über ein Zeilenende ohne Trennstrich** werden nur gefunden, wenn die Zeile davor
+  Fließtext ist (ab 60 Zeichen, Abschnitt 5.1). In schmalen Spalten bleibt `Frau Annemarie⏎
+  Hintermoser` unerkannt, weil kurze Zeilen als Liste gelten.
 - **Öffentliche Quellen** werden nur auf Bekanntes geprüft; ein neuer Name von einer Webseite
   geht im Klartext ans Modell.
 - **Was einmal gesendet wurde, ist gesendet.** Ein Wert, der erst später erkannt wird, war in
@@ -1090,6 +1114,7 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `pii-vault/vault_ctl.py` | Verwaltung von der Kommandozeile (Protokoll, Chats, Entscheidungen, GUI-Passwort) |
 | `pii-vault/tools/bench.py` | Lasttest: N gleichzeitige Chats gegen eine Testinstanz |
 | `docs/plan-last.md`, `docs/plan-nutzer.md` | Pläne für die beiden geplanten Vorhaben |
+| `docs/wiki.md` | Wiki-Plugin: Wiki und Projektkorpus, Suche, Rechte, Vorab-Prüfung |
 | `wiki/skills/llm-wiki/scripts/corpus.py` | Wiki-Plugin: Projektkorpus (Dateiliste, Namenssuche) und Anmelden der Texte zum Vorab-Prüfen |
 | `src/core.js` | gemeinsamer Kern: Texte sammeln, Prüfstufen und Herkunft, Ströme zurückübersetzen, Dienst-Aufrufe |
 | `src/server.js` | Hooks und Ereignis |

@@ -52,6 +52,37 @@ def test_values_match_across_line_breaks_and_json_escapes():
         '{"n": "[[PERSON_1]]", "iban": "[[IBAN_CODE_1v2]]"}'
 
 
+def test_a_value_hyphenated_at_a_line_end_is_masked_whole():
+    for spot_search in (True, False):
+        vault = SessionVault(Store(), "s")
+        vault.spot_search = spot_search
+        vault.register("Hildegard Stadlbauer", "PERSON")
+        vault.register("Ferdinand Kranzlmüller", "PERSON")
+        vault.register("Lederergasse 9", "STREET_ADDRESS")
+        # As a PDF gives it, and as `read` gives it with a line number in front of every line.
+        plain = "Frau Mag. Hildegard Stadl-\nbauer und Herr Kranzl-  \n  müller, Lederer-\ngasse 9. Die Haus-\nverwaltung bleibt."
+        assert vault.replace(plain) == "Frau Mag. [[PERSON_1]] und Herr [[PERSON_2v2]], [[STREET_ADDRESS_1]]. Die Haus-\nverwaltung bleibt."
+        read = "3: Frau Mag. Hildegard Stadl-\n4: bauer und Herr Kranzl-\n5: müller, Lederer-\n6: gasse 9. Die Haus-\n7: verwaltung bleibt."
+        masked = vault.replace(read)
+        assert masked == "3: Frau Mag. [[PERSON_1]] und Herr [[PERSON_2v2]], [[STREET_ADDRESS_1]]. Die Haus-\n7: verwaltung bleibt."
+        assert vault.replace('{"t": "Hildegard Stadl-\\nbauer kommt"}') == '{"t": "[[PERSON_1]] kommt"}'
+        assert vault.restore(masked) == "3: Frau Mag. Hildegard Stadlbauer und Herr Kranzlmüller, Lederergasse 9. Die Haus-\n7: verwaltung bleibt."
+        # The first half alone is not the value, and a hyphen in front of a capital is no hyphenation.
+        assert vault.replace("Stadl-\nmeier und Stadl-\nBauer") == "Stadl-\nmeier und Stadl-\nBauer"
+        assert len(vault.entities[("PERSON", 1)].surfaces) == 1, "no spelling with a break in it is learned"
+
+
+def test_a_masked_text_is_void_when_a_value_is_learned_that_stands_in_it_hyphenated():
+    vault = SessionVault(Store(), "s")
+    vault.register("Anna Huber", "PERSON")
+    text = "Es unterschreibt Herr Wimmer-\nbauer."
+    mark = len(vault.log)
+    assert vault.replace(text) == text
+    vault.register("Gottlieb Wimmerbauer", "PERSON")
+    assert not vault.untouched(mark, text)
+    assert vault.replace(text) == "Es unterschreibt Herr [[PERSON_2v2]]."
+
+
 def test_phone_spellings_are_one_number():
     vault = SessionVault(Store(), "s")
     vault.register("+43 (0) 664 123 45 67", "PHONE_NUMBER")
