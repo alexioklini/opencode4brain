@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.8.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.9.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -110,7 +110,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.8.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.9.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -141,7 +141,8 @@ Optional plugin options:
 | `autoReview` | `true` | `false`: no automatic dialog; values are masked and rated through `/pii` |
 | `review` | `true` | `false`: never hold a request; mask everything that is found |
 | `sources` | none | rules by tool and origin of the data, see [Tools](#tools) |
-| `modelFiles` | on | a file the model wrote or changed in the chat is searched for known values only when it is read back |
+| `codeFiles` | built-in list | source code is exempt: files with these endings are neither searched nor masked. A list replaces the built-in one, `false` switches it off, see [Exempt](#exempt-source-code-and-own-rules) |
+| `modelFiles` | on | a file the model wrote or changed in the chat is searched for known values only when it is read back. `"off"`: a file the model wrote as a whole (`write`) is exempt instead; `false`: treated like any file |
 | `fullTools`, `fastTools`, `vaultTools` | see [Tools](#tools) | tool names, as a list or separated by commas |
 | `defaultMode` | `fast` | for tools in none of the lists: `full`, `fast` or `vault` |
 | `system` | `true` | `false`: leave the system prompt alone (it is only searched for known values) |
@@ -285,6 +286,48 @@ any text, a pattern without `*` matches as a part:
   { "tool": "mcp_mail_*", "mode": "full" }
 ]
 ```
+
+### Exempt: source code and own rules
+
+Since 0.9.0 a text can be taken out altogether: it is **not sent to the vault**, so nothing new
+is looked for and nothing in it is masked, not even values that are already known.
+
+**Source code is exempt by default**, wherever the file lies. This goes by the ending of the
+file a tool call names (`read`, `write`, `edit` …), for the result and for the call's own
+arguments:
+
+`py pyw js mjs cjs jsx ts mts cts tsx vue svelte java kt kts scala groovy gradle c h cc cpp cxx
+hpp hh cs vb fs go rs swift m mm rb php pl pm lua r dart ex exs erl hs clj sh bash zsh fish ps1
+psm1 bat cmd awk sed sql ddl dml pls plsql pks pkb tsql prc fnc trg jcl cbl cob cpy rexx rex clp
+rpg rpgle sqlrpgle dbq dbg html htm css scss sass less`, and files named `Makefile`,
+`Dockerfile`, `cmake`.
+
+Data and configuration (`.json .yaml .xml .csv .md .txt .ipynb`) are not in the list. What a
+script **prints** when it runs is data too and is searched as before (`bash python x.py` is a
+command, not a read of a file).
+
+Everything is set in the plugin's options:
+
+```jsonc
+"codeFiles": ["py", "sql", "dbq", "*/generated/*"],   // your own list: endings, or patterns for whole paths
+"codeFiles": false,                                    // no exemption for source code
+"modelFiles": "off",                                   // files the model wrote as a whole (write) are exempt when read back
+"sources": [
+  { "tool": "read", "match": "*/vorlagen/*", "mode": "off" },   // exempt by origin
+  { "tool": "read", "match": "*.sql", "mode": "full" }          // or the other way: search SQL after all
+]
+```
+
+A `sources` rule goes before the code list and before `modelFiles`; the first matching rule
+wins.
+
+**What you give up.** An exempt file reaches the model exactly as it is. A name the vault
+already masks elsewhere in the chat stands in clear text there: customer rows in an SQL dump
+(`INSERT INTO kunden …`), test data, an address in a comment, and above all a script the model
+wrote itself with real values in it (a placeholder in its `write` call is turned into the real
+value on disk; reading the file back shows that value). Keep data out of files with code
+endings, or take an ending out of the list. `modelFiles: "off"` has the same effect for every
+file the model writes, which is why it is not the default.
 
 ## Models with their display names
 
@@ -441,6 +484,10 @@ or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
 
 - **Only text is protected.** Images, PDFs sent as files and other binary attachments reach
   the model as they are.
+- **Exempt files are unprotected.** Source code (by ending) is not searched and not masked,
+  see [Exempt](#exempt-source-code-and-own-rules). This goes by the file a tool call names; a
+  file you attach to your message, or one a command prints (`bash cat x.sql`), is searched as
+  before.
 - **Office and PDF files:** packages exist for macOS arm64 and Windows x64 only; elsewhere
   nothing is set up. No OCR, no `.ppt`, `.doc` only on macOS. What a script of the model prints
   to the shell is searched for patterns only, as before; the skill asks the model to write such

@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.8.0 · Dienst `pii-vault` 1.3.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.9.0 · Dienst `pii-vault` 1.3.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -85,7 +85,8 @@ dieselben Entscheidungen.
 
 ## 4. Was wie gründlich durchsucht wird
 
-Drei Prüfstufen:
+Drei Prüfstufen, dazu die Ausnahme (ab 0.9.0, Abschnitt 4.2): Ein ausgenommener Text geht gar
+nicht an den Dienst.
 
 | Stufe | Was läuft | Dauer (M-Reihe) |
 |---|---|---|
@@ -102,6 +103,7 @@ Welche Stufe ein Text bekommt:
 | Texte, die opencode selbst wie eine Eingabe einfügt: der Text eines aufgerufenen Skills, der Bericht eines Unteragenten im Hintergrund, die Zusammenfassung nach einer Verdichtung, Hinweise wie „Verzeichnis gewechselt“ | nur Bekanntes |
 | Ausgabe eines Befehls, den du selbst mit `!` ausführst | voll |
 | Ergebnis von `read`; deine Antwort auf eine Rückfrage des Modells (`question`) | voll |
+| Quellcode-Dateien (nach Endung, Abschnitt 4.2): Ergebnis und Argumente eines Aufrufs, der die Datei über ihren Pfad nennt | **ausgenommen** |
 | Ergebnis eines Unteragenten (`task`, `subagent`): sein Bericht ist eine Modellantwort | nur Bekanntes |
 | Ergebnis von `read` für eine Datei, die das Modell in diesem Chat zuvor mit `write`, `edit`, `multiedit` oder `patch` geschrieben oder geändert hat | nur Bekanntes |
 | Ergebnis von `webfetch`, `websearch` (öffentliche Quellen) | nur Bekanntes |
@@ -193,6 +195,53 @@ Fassung und dessen Vorab-Prüfung.
 Geprüft in `test/e2e.mjs` (Schritt 8) am echten opencode: Fassung neben der Datei, das
 Hilfsskript gibt nur den Pfad aus, kein Klarwert erreicht das Modell, die geschriebene
 Word-Datei enthält die echten Werte.
+
+### 4.2 Ausnahmen: Quellcode und eigene Regeln (ab Plugin 0.9.0)
+
+Ein ausgenommener Text wird **nicht an den Dienst geschickt**: Es wird nichts gesucht und nichts
+gedeckt, auch kein Wert, der schon bekannt ist. Das ist mehr als die Stufe „nur Bekanntes“.
+
+**Quellcode ist von Haus aus ausgenommen**, egal wo die Datei liegt. Maßgeblich ist die Endung
+der Datei, die ein Werkzeugaufruf über seinen Pfad nennt (`read`, `write`, `edit` …); ausgenommen
+sind dann das Ergebnis und die Argumente des Aufrufs, damit das Modell nur eine Fassung des Texts
+sieht. Die eingebaute Liste:
+
+`py pyw js mjs cjs jsx ts mts cts tsx vue svelte java kt kts scala groovy gradle c h cc cpp cxx
+hpp hh cs vb fs go rs swift m mm rb php pl pm lua r dart ex exs erl hs clj sh bash zsh fish ps1
+psm1 bat cmd awk sed sql ddl dml pls plsql pks pkb tsql prc fnc trg jcl cbl cob cpy rexx rex clp
+rpg rpgle sqlrpgle dbq dbg html htm css scss sass less`, dazu Dateien namens `Makefile`,
+`Dockerfile`, `cmake`.
+
+Daten und Konfiguration (`.json .yaml .xml .csv .md .txt .ipynb`) stehen bewusst nicht darin.
+Was ein Skript beim Ausführen **ausgibt**, ist ebenfalls Daten und wird wie bisher geprüft
+(`bash python x.py` ist ein Befehl, kein Lesen einer Datei).
+
+Einstellen lässt sich alles in den Optionen des Plugins (`opencode.json`):
+
+| Option | Wirkung |
+|---|---|
+| `"codeFiles": ["py", "sql", "*/generated/*"]` | eigene Liste statt der eingebauten: Endungen, Dateinamen ohne Endung oder Muster mit `*` für den ganzen Pfad |
+| `"codeFiles": false` | keine Ausnahme für Quellcode |
+| `"modelFiles": "off"` | Dateien, die das Modell im Chat **als Ganzes geschrieben** hat (`write`), sind beim Wiedereinlesen ausgenommen. Eine Datei von dir, die das Modell nur geändert hat (`edit`), bleibt bei „nur Bekanntes“ |
+| `"sources": [{ "tool": "read", "match": "*/vorlagen/*", "mode": "off" }]` | Ausnahme nach Werkzeug und Herkunft; umgekehrt holt `"mode": "full"` eine Endung zurück in die Prüfung |
+
+Reihenfolge: eine Herkunftsregel (`sources`) geht vor der Quellcode-Liste und vor `modelFiles`;
+die erste passende Regel gilt.
+
+**Was man damit aufgibt.** Eine ausgenommene Datei erreicht das Modell so, wie sie ist. Ein
+Name, den der Dienst an anderer Stelle des Chats deckt, steht dort im Klartext:
+
+- Kundendaten in einem SQL-Dump (`INSERT INTO kunden …`), Testdaten, eine Adresse im Kommentar;
+- ein Skript, das das Modell selbst geschrieben hat: Ein Platzhalter im `write`-Aufruf wird vor
+  dem Schreiben in den echten Wert zurückübersetzt (Abschnitt 6); liest das Modell die Datei
+  wieder ein, sieht es den echten Wert.
+
+Daten gehören deshalb nicht in Dateien mit Code-Endung; sonst die Endung aus der Liste nehmen
+oder mit einer Herkunftsregel zurückholen. `modelFiles: "off"` hat dieselbe Wirkung für jede
+Datei, die das Modell schreibt, und ist deshalb nicht die Voreinstellung.
+
+Nicht erfasst (bleibt geprüft wie bisher): eine Datei, die du an deine Eingabe anhängst, und
+eine Datei, die ein Befehl ausgibt (`bash cat x.sql`).
 
 ## 5. Erkennung
 
@@ -901,7 +950,8 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `localModels` | keine | Modelle ohne Prüfung und Deckung, als `anbieter/modell` |
 | `confidential` | an | Anfragen mit Vertraulichkeitskennzeichnung sperren |
 | `sources` | keine | Prüfstufe nach Werkzeug und Herkunft (Abschnitt 4) |
-| `modelFiles` | an | Dateien, die das Modell im Chat geschrieben oder geändert hat, beim Wiedereinlesen nur auf Bekanntes prüfen (Abschnitt 4) |
+| `modelFiles` | an | Dateien, die das Modell im Chat geschrieben oder geändert hat, beim Wiedereinlesen nur auf Bekanntes prüfen (Abschnitt 4); `"off"`: als Ganzes geschriebene Dateien ausnehmen (Abschnitt 4.2) |
+| `codeFiles` | eingebaute Liste | Quellcode nach Endung ganz ausnehmen; eigene Liste oder `false` (Abschnitt 4.2) |
 | `fullTools`, `fastTools`, `vaultTools`, `defaultMode` | siehe Abschnitt 4 | Prüfstufe je Werkzeug |
 | `autoReview` | an | Prüfdialog von selbst öffnen |
 | `review` | an | aus: nie fragen, alles Gefundene decken |

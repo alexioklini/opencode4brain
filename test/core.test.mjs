@@ -6,7 +6,7 @@ import vm from "node:vm"
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
-  piiToolOrigin, piiGlob, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
+  piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT })`, {})
@@ -59,6 +59,56 @@ test("a file the model wrote or changed is not searched for new values when it i
   assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]], { modelFiles: false }), ["vault", "full"])
   assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]], { sources: [{ tool: "read", match: "*.md", mode: "full" }] }),
     ["vault", "full"], "a rule of the user has the last word")
+})
+
+test("source code is exempt: neither its content nor the call that names it goes to the service", () => {
+  for (const path of ["/p/a.py", "C:\\work\\Job.SQL", "src/x.test.ts", "/p/abfrage.dbq", "/p/lauf.dbg", "Makefile", "/p/Dockerfile", "a/b/c.jcl", "x.cbl"]) {
+    assert.ok(core.piiCodeFile(path), path)
+  }
+  for (const path of ["/p/kunden.csv", "/p/daten.json", "/p/notiz.txt", "/p/bericht.md", "/p/config.yaml", "/p/python", "/p/sql/kunden.txt", "", "/p/a.py.bak"]) {
+    assert.ok(!core.piiCodeFile(path), path)
+  }
+  // The list is the user's to set: other endings, patterns for whole paths, or nothing.
+  assert.ok(core.piiCodeFile("/p/a.xyz", { codeFiles: [".xyz", "sql"] }) && core.piiCodeFile("/p/b.SQL", { codeFiles: "xyz, sql" }))
+  assert.ok(!core.piiCodeFile("/p/a.py", { codeFiles: ["sql"] }), "a list replaces the built-in one")
+  assert.ok(core.piiCodeFile("/p/generated/kunden.json", { codeFiles: ["py", "*/generated/*"] }))
+  assert.ok(!core.piiCodeFile("/p/a.py", { codeFiles: false }) && core.piiCodeFile("/p/a.py", { codeFiles: true }))
+
+  const request = (options) => {
+    const collected = core.piiCollect({ messages: [
+      { role: "assistant", content: [{ type: "tool-call", id: "w", name: "write", input: { path: "/p/gen.py", content: "name = 'Lukas Maier'" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "w", name: "write", result: { type: "text", value: "geschrieben" } }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "r", name: "read", input: { path: "/p/gen.py" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "r", name: "read", result: { type: "text", value: "name = 'Lukas Maier'" } }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "b", name: "bash", input: { command: "python /p/gen.py" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "b", name: "bash", result: { type: "text", value: "Lukas Maier, a@b.at" } }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "k", name: "read", input: { path: "/p/kunden.txt" } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "k", name: "read", result: { type: "text", value: "Kundin Gruber" } }] },
+    ] }, options)
+    return plain(collected.items.map((item) => [item.text, item.mode]))
+  }
+  // What a script prints is data and is searched as before; so is every other file.
+  assert.deepEqual(request({}), [["python /p/gen.py", "vault"], ["Lukas Maier, a@b.at", "fast"], ["/p/kunden.txt", "vault"], ["Kundin Gruber", "full"]])
+  assert.deepEqual(request({ codeFiles: false }).map((item) => item[1]), ["vault", "vault", "vault", "vault", "vault", "vault", "fast", "vault", "full"])
+})
+
+test("a rule of the user can exempt by tool and origin, and model-written files as a whole", () => {
+  const modes = (steps, options = {}) => plain(core.piiCollect(fileRequest(steps), options).items
+    .filter((item) => item.source).map((item) => item.mode))
+  const off = { sources: [{ tool: "read", match: "*/vorlagen/*", mode: "off" }, { tool: "bash", match: "cat *.log", mode: "off" }] }
+  assert.deepEqual(modes([["read", "/p/vorlagen/brief.txt"], ["read", "/p/kunden.txt"], ["bash", "x.log"], ["bash", "x.txt"]], off), ["full", "fast"])
+  assert.equal(core.piiSourceMode("read", "/p/vorlagen/brief.txt", off), "off")
+  // A rule goes before the code list, in both directions.
+  assert.deepEqual(modes([["read", "/p/a.sql"]], { sources: [{ tool: "read", match: "*.sql", mode: "full" }] }), ["full"])
+  assert.deepEqual(modes([["read", "/p/a.sql"]]), [])
+
+  // modelFiles: "off" exempts what the model wrote as a whole, not a file of the user it only changed.
+  const helper = { modelFiles: "off" }
+  assert.deepEqual(modes([["write", "/p/werte.json"], ["read", "/p/werte.json"]], helper), ["vault"])
+  assert.deepEqual(modes([["read", "/p/kunden.txt"], ["edit", "/p/kunden.txt"], ["read", "/p/kunden.txt"]], helper), ["full", "vault", "vault"])
+  assert.deepEqual(modes([["write", "/p/werte.json", "error"], ["read", "/p/werte.json"]], helper), ["fast", "full"])
+  assert.deepEqual(modes([["write", "/p/werte.json"], ["read", "/p/andere.json"]], helper), ["vault", "full"])
+  assert.deepEqual(modes([["write", "/p/werte.json"], ["read", "/p/werte.json"]], { modelFiles: "off", sources: [{ match: "*.json", mode: "full" }] }), ["full", "full"])
 })
 
 test("where a result comes from is read from the call and can decide how it is searched", () => {
