@@ -80,7 +80,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.6.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.7.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -108,7 +108,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.6.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.7.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -179,15 +179,21 @@ request are in one list, grouped by type, each with its context and where it cam
 
 | Decision | Effect |
 |---|---|
-| Maskieren und merken | masked, from now on in every chat without asking |
+| Maskieren und für mich merken | masked, from now on in every chat of this user without asking |
 | Nur in diesem Chat maskieren | masked here; the next chat asks again |
-| Fehlalarm | never masked again, in any chat |
+| Fehlalarm, für mich merken | never masked again for this user; counts as a vote |
+
+A decision belongs to the user who takes it. Two users of one team who call the same value a
+false positive make it a rule for the team, two who share no team a rule for all (never for
+keys, IBANs and ID numbers). `/pii` shows for every value why it is treated the way it is
+("deine Entscheidung", "Team Buchhaltung", "alle", "Spaltenregel"). Details:
+[docs/pii-schutz.md](docs/pii-schutz.md), section 7.1.
 
 **Tables.** A personal column of a table (CSV, Markdown table, JSON list of objects) is **one**
 row of the review, listed first: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber,
-Maier, Gruber, …`. The three decisions apply to all its values. "Fehlalarm" for a column holds
-**for this chat only** (hundreds of names do not go on the list of values that are never
-masked); the dialog says so. See [Tables](#tables).
+Maier, Gruber, …`. The three decisions apply to the column as a whole and are remembered as one
+rule for the column (the same table with new rows is covered without asking), not as a decision
+per value. "Fehlalarm" for a column holds **for this chat only**; the dialog says so. See [Tables](#tables).
 
 ### `/pii`: what this chat holds
 
@@ -383,9 +389,9 @@ or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
 
 ## Planned
 
-Not started yet, each described as a plan for its own session:
-[docs/plan-last.md](docs/plan-last.md) (the service does not yet hold 70 concurrent users) and
-[docs/plan-nutzer.md](docs/plan-nutzer.md) (users, teams, decisions per user).
+Described as a plan for its own session: [docs/plan-last.md](docs/plan-last.md) (the service
+does not yet hold 70 concurrent users). Users, teams and decisions per user are done; what was
+settled on the way is in [docs/plan-nutzer.md](docs/plan-nutzer.md).
 
 ## Development
 

@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .vault import GLOBAL
+from .vault import GLOBAL, level
 
 WEB = Path(__file__).resolve().parent / "web"
 STATIC = {"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8"}
@@ -352,7 +352,9 @@ class Gui:
             chat(session_id)["review"] = review
         needle = query.strip().casefold()
         found = [entry for entry in chats.values() if needle in entry["session_id"].casefold()]
+        owners = self.engine.store.owners()
         for entry in found:
+            entry["owner"] = (owners.get(entry["session_id"]) or {}).get("name", "")
             entry["last_activity"] = max(entry["last_value_at"] or "", entry["last_event_at"] or "") or None
         found.sort(key=lambda entry: entry["last_activity"] or "", reverse=True)
         return found
@@ -384,12 +386,19 @@ class Gui:
                 "decisions": known[2], "review": review}
 
     def decisions(self, scope: str = "", entity_type: str = "", query: str = "", reveal: bool = False) -> dict:
+        """scope: '' | global | users | teams | chats | a chat's id. Each entry says whom it holds
+        for (`scope`: global | team | user | chat, `name`: the team or the person) and how it came
+        (`origin`: '' said by that one | bestand | rule | admin). A decision "blocked" is a derived
+        rule the administration lifted."""
         where, values = [], []
         if scope == "global":
             where.append("scope_id=?")
             values.append(GLOBAL)
+        elif scope in ("users", "teams"):
+            where.append("scope_id LIKE ?")
+            values.append(scope[:-1] + ":%")
         elif scope == "chats":
-            where.append("scope_id<>?")
+            where.append("scope_id<>? AND scope_id NOT LIKE 'user:%' AND scope_id NOT LIKE 'team:%'")
             values.append(GLOBAL)
         elif scope:
             where.append("scope_id=?")
@@ -397,25 +406,29 @@ class Gui:
         if entity_type:
             where.append("entity_type=?")
             values.append(entity_type)
-        rows = self.rows("SELECT rowid, scope_id, entity_type, raw_sample, decision, created_at FROM decisions"
+        rows = self.rows("SELECT rowid, scope_id, entity_type, raw_sample, decision, created_at, origin FROM decisions"
                          + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY created_at DESC, rowid DESC",
                          tuple(values))
+        with self.engine.lock:
+            names = self.engine.store.names()
         needle = query.strip().casefold()
         out = []
-        for rowid, scope_id, etype, sample, decision, created in rows:
+        for rowid, scope_id, etype, sample, decision, created, origin in rows:
             if needle and needle not in (sample or "").casefold():
                 continue
-            out.append({"id": rowid, "scope": "global" if scope_id == GLOBAL else "chat",
-                        "session_id": "" if scope_id == GLOBAL else scope_id, "entity_type": etype,
-                        "decision": decision, "created_at": created, "text": sample if reveal else None})
+            kind = level(scope_id)
+            out.append({"id": rowid, "scope": "chat" if kind == "session" else kind,
+                        "session_id": scope_id if kind == "session" else "",
+                        "name": names.get(scope_id, scope_id) if kind in ("user", "team") else "", "origin": origin,
+                        "entity_type": etype, "decision": decision, "created_at": created, "text": sample if reveal else None})
         types = [row[0] for row in self.rows("SELECT DISTINCT entity_type FROM decisions ORDER BY entity_type")]
         return {"decisions": out, "revealed": reveal, "types": types}
 
     def decision(self, rowid: int) -> dict:
-        rows = self.rows("SELECT scope_id, entity_type, norm_key, raw_sample, decision FROM decisions WHERE rowid=?", (rowid,))
+        rows = self.rows("SELECT scope_id, entity_type, norm_key, raw_sample, decision, origin FROM decisions WHERE rowid=?", (rowid,))
         if not rows:
             raise HTTPException(status_code=404, detail="Diese Entscheidung gibt es nicht mehr")
-        return dict(zip(("scope_id", "entity_type", "norm_key", "text", "decision"), rows[0]))
+        return dict(zip(("scope_id", "entity_type", "norm_key", "text", "decision", "origin"), rows[0]))
 
     def overview(self) -> dict:
         stats = self.engine.stats()
@@ -426,7 +439,11 @@ class Gui:
             events = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
             chats = db.execute("SELECT COUNT(*) FROM (SELECT session_id FROM entities UNION SELECT session_id FROM events "
                                "WHERE session_id NOT IN ('', ?))", (GLOBAL,)).fetchone()[0]
-            chat_decisions = db.execute("SELECT COUNT(*) FROM decisions WHERE scope_id<>?", (GLOBAL,)).fetchone()[0]
+            chat_decisions = db.execute("SELECT COUNT(*) FROM decisions WHERE scope_id<>? AND scope_id NOT LIKE 'user:%' "
+                                        "AND scope_id NOT LIKE 'team:%'", (GLOBAL,)).fetchone()[0]
+            user_decisions = db.execute("SELECT COUNT(*) FROM decisions WHERE scope_id LIKE 'user:%'").fetchone()[0]
+            team_decisions = db.execute("SELECT COUNT(*) FROM decisions WHERE scope_id LIKE 'team:%' AND decision<>'blocked'").fetchone()[0]
+            column_rules = db.execute("SELECT COUNT(*) FROM column_rules").fetchone()[0]
             timings = db.execute("SELECT duration_ms, data FROM events WHERE kind='anonymize' AND ts>=? "
                                  "ORDER BY id DESC LIMIT 5000", (since,)).fetchall()
             problems = db.execute("SELECT id, ts, session_id, kind, request_id, duration_ms, data FROM events "
@@ -448,7 +465,8 @@ class Gui:
         return {"status": "ok", "version": __version__, "started_at": self.started,
                 "chats": chats, "chats_with_values": stats.get("sessions"), "values": stats.get("entities"),
                 "values_by_type": stats.get("entities_by_type") or {},
-                "decisions": {**(stats.get("decisions") or {}), "chat": chat_decisions},
+                "decisions": {**(stats.get("decisions") or {}), "chat": chat_decisions, "user": user_decisions,
+                              "team": team_decisions, "columns": column_rules},
                 "open_reviews": reviews, "events": events, "last_24h": last_day,
                 "errors_24h": last_day.get("error", 0), "rejected_24h": last_day.get("rejected", 0),
                 "latency": latency, "cache": stats.get("cache") or {},
@@ -624,33 +642,69 @@ def mount(app: FastAPI, engine, directory: Path, clock=time.time) -> Gui:
         gui.note("gui_reveal", "", request, what="decisions", values=len(found["decisions"]))
         return found
 
+    def scope_name(scope_id: str) -> str:
+        kind = level(scope_id)
+        return "chat" if kind == "session" else kind
+
     @api.post("/decisions/change", dependencies=acting)
     def change_decision(body: DecisionChange, request: Request):
         if body.decision not in ("confirmed", "false_positive"):
             raise HTTPException(status_code=400, detail="unbekannte Entscheidung: " + body.decision[:40])
         row = gui.decision(body.id)
-        # Through the engine, so that caches and the chats that hold the value follow.
+        if level(row["scope_id"]) not in ("session", "global"):
+            raise HTTPException(status_code=400, detail="Die Entscheidung eines Nutzers oder Teams lässt sich hier nur löschen")
+        # Through the engine, so that caches and the chats that hold the value follow. The
+        # administration's word holds for all.
         engine.decide(row["scope_id"], [{"entity_type": row["entity_type"], "text": row["text"], "decision": body.decision}])
         now = gui.rows("SELECT decision FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
                        (GLOBAL, row["entity_type"], row["norm_key"]))
         if not now or now[0][0] != body.decision:
             raise HTTPException(status_code=409, detail="Die Entscheidung ließ sich nicht ändern")
-        gui.note("gui_action", "" if row["scope_id"] == GLOBAL else row["scope_id"], request, action="decision_changed",
+        gui.note("gui_action", row["scope_id"] if level(row["scope_id"]) == "session" else "", request, action="decision_changed",
                  entity_type=row["entity_type"], decision=body.decision, before=row["decision"],
-                 scope="global" if row["scope_id"] == GLOBAL else "chat")
+                 scope=scope_name(row["scope_id"]))
         return {"status": "ok", "decision": body.decision, "scope": "global"}
 
     @api.post("/decisions/delete", dependencies=acting)
     def delete_decision(body: DecisionRef, request: Request):
+        """A chat's decision goes together with the general one for the same value, as ever. A
+        derived rule is lifted: it leaves a mark ("blocked") so that the same votes do not bring
+        it back; deleting the mark lets them."""
         row = gui.decision(body.id)
-        engine.decide(row["scope_id"], [{"entity_type": row["entity_type"], "text": row["text"], "decision": "reset"}])
-        if gui.rows("SELECT 1 FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
-                    (row["scope_id"], row["entity_type"], row["norm_key"])):
+        kind = level(row["scope_id"])
+        if kind in ("session", "global") and row["decision"] != "blocked":
+            engine.decide(row["scope_id"], [{"entity_type": row["entity_type"], "text": row["text"], "decision": "reset"}])
+        else:
+            engine.drop_decision(row["scope_id"], row["entity_type"], row["norm_key"])
+        # What can stand there afterwards: nothing, the mark of a lifted rule, or a rule the votes brought (back).
+        left = gui.rows("SELECT decision, origin FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
+                        (row["scope_id"], row["entity_type"], row["norm_key"]))
+        lifted = bool(left) and left[0][0] == "blocked" and row["decision"] != "blocked"
+        if left and tuple(left[0]) == (row["decision"], row["origin"]):
             raise HTTPException(status_code=409, detail="Die Entscheidung ließ sich nicht löschen")
-        gui.note("gui_action", "" if row["scope_id"] == GLOBAL else row["scope_id"], request, action="decision_deleted",
-                 entity_type=row["entity_type"], before=row["decision"],
-                 scope="global" if row["scope_id"] == GLOBAL else "chat")
+        gui.note("gui_action", row["scope_id"] if kind == "session" else "", request,
+                 action="rule_lifted" if lifted else "decision_deleted",
+                 entity_type=row["entity_type"], before=row["decision"], scope=scope_name(row["scope_id"]))
+        return {"status": "lifted" if lifted else "deleted"}
+
+    @api.get("/column-rules", dependencies=signed_in)
+    def column_rules():
+        return {"rules": engine.column_rules()}
+
+    @api.post("/column-rules/delete", dependencies=acting)
+    def delete_column_rule(body: DecisionRef, request: Request):
+        if not engine.drop_column_rule(body.id):
+            raise HTTPException(status_code=404, detail="Diese Spaltenregel gibt es nicht mehr")
+        gui.note("gui_action", "", request, action="column_rule_deleted")
         return {"status": "deleted"}
+
+    @api.post("/column-rules/widen", dependencies=acting)
+    def widen_column_rule(body: DecisionRef, request: Request):
+        """A rule of one user or one chat holds for all from now on: only the administration can say that."""
+        if not engine.drop_column_rule(body.id, widen=True):
+            raise HTTPException(status_code=404, detail="Diese Spaltenregel gibt es nicht mehr")
+        gui.note("gui_action", "", request, action="column_rule_widened")
+        return {"status": "ok"}
 
     app.include_router(api)
     return gui

@@ -19,9 +19,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, gui
-from .engine import DECISIONS, MODES, Engine
+from .engine import DECISIONS, MODES, NO_RISE, Engine
 from .identity import PREFIX as USER_KEY_PREFIX, Identity, Unreachable
-from .vault import GLOBAL, Store
+from .vault import GLOBAL, Store, level, user_scope
 
 
 class Item(BaseModel):
@@ -138,7 +138,11 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
                         max_full_chars=int(number("PII_VAULT_MAX_FULL_CHARS", 400000)),
                         detect_threads=workers.slots if workers else threads,
                         cache_mb=int(number("PII_VAULT_CACHE_MB", 512)), max_chats=int(number("PII_VAULT_CHATS", 300)),
-                        confidential_markers=confidential_markers())
+                        confidential_markers=confidential_markers(),
+                        # From a user to a team to all (docs/pii-schutz.md): how many must agree, 0 = never.
+                        rise_team=int(number("PII_VAULT_RISE_TEAM", 2)), rise_all=int(number("PII_VAULT_RISE_ALL", 2)),
+                        no_rise=tuple(part.strip() for part in os.environ["PII_VAULT_NO_RISE"].split(",") if part.strip())
+                        if "PII_VAULT_NO_RISE" in os.environ else NO_RISE)
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI):
         # Every call is worked on in a thread of this pool; a review that is waited for holds one
@@ -192,6 +196,7 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
                 raise HTTPException(status_code=503, detail="Die Nutzerverwaltung (LLM-Router) ist nicht erreichbar; "
                                                             "der Nutzerschlüssel konnte nicht geprüft werden")
             if request.state.user:
+                engine.seen(request.state.user)
                 return
         raise HTTPException(status_code=401, detail="Zugangsschlüssel fehlt oder ist falsch")
 
@@ -214,6 +219,7 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         if owner is None and claim:
             owner = store.claim(session_id, user["id"], user["name"])
             if owner == user["id"]:
+                engine.global_epoch += 1   # what holds in this chat now includes the owner's decisions
                 store.event("session_claimed", session_id, request.state.request_id, user=user["id"], name=user["name"])
         if owner != user["id"] and (owner is not None or store.holds(session_id)):
             raise HTTPException(status_code=403, detail="Dieser Chat gehört einem anderen Nutzer")
@@ -253,7 +259,7 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         for item in body.items:
             check(item.mode in MODES, "unbekannter Modus: " + item.mode)
             check(item.format in ("", "json"), "unbekanntes Format: " + item.format)
-        check(body.session_id != GLOBAL, "ungültige Chat-Kennung")
+        check(level(body.session_id) == "session", "ungültige Chat-Kennung")
         own(request, body.session_id, claim=True)
         return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive,
                                 body.confidential, request.state.request_id)
@@ -364,27 +370,47 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         check(body.default in DECISIONS, "unbekannte Entscheidung: " + body.default)
         for entry in body.decisions:
             check(entry.decision in DECISIONS, "unbekannte Entscheidung: " + entry.decision)
-        return engine.resolve_review(review_id, {entry.index: entry.decision for entry in body.decisions}, body.default)
+        return engine.resolve_review(review_id, {entry.index: entry.decision for entry in body.decisions}, body.default,
+                                     request.state.user)
+
+    def chat_or_all(request: Request, session_id: str, claim: bool = False) -> None:
+        check(session_id == GLOBAL or level(session_id) == "session", "ungültige Chat-Kennung")
+        own(request, session_id, claim)
 
     @app.get("/v1/decisions", dependencies=guard)
     def decisions(request: Request, scope_id: str | None = None):
+        """With the service's token every decision; a user's own otherwise: those of the own chats
+        and those that hold for the user in every chat (scope GLOBAL, level "user")."""
         user = request.state.user
         if scope_id:
-            own(request, scope_id)
-        mine = None if user is None else store.owned(user["id"]) | {GLOBAL}
-        return {"decisions": [entry for entry in engine.decisions(scope_id) if mine is None or entry["scope_id"] in mine]}
+            chat_or_all(request, scope_id)
+            if user is not None and scope_id == GLOBAL:
+                scope_id = user_scope(user["id"])
+        return {"decisions": engine.decisions(scope_id, user)}
 
     @app.post("/v1/decisions", dependencies=guard)
     def decide(body: DecisionBody, request: Request):
-        own(request, body.session_id, claim=True)
+        """A user's "confirmed" and "false_positive" hold for that user; with the service's token for all."""
+        chat_or_all(request, body.session_id, claim=True)
         for entry in body.decisions:
             check(entry.decision in DECISIONS + ("reset",), "unbekannte Entscheidung: " + entry.decision)
-        return engine.decide(body.session_id, [entry.model_dump() for entry in body.decisions])
+        return engine.decide(body.session_id, [entry.model_dump() for entry in body.decisions], request.state.user)
 
     @app.delete("/v1/decisions", dependencies=guard)
     def reset_decision(entity_type: str, text: str, request: Request, session_id: str = GLOBAL):
-        own(request, session_id)
-        return engine.decide(session_id, [{"entity_type": entity_type, "text": text, "decision": "reset"}])
+        chat_or_all(request, session_id)
+        return engine.decide(session_id, [{"entity_type": entity_type, "text": text, "decision": "reset"}], request.state.user)
+
+    @app.get("/v1/column-rules", dependencies=guard)
+    def column_rules(request: Request):
+        """Rules for whole table columns: a user's own, with the service's token all."""
+        return {"rules": engine.column_rules(request.state.user)}
+
+    @app.delete("/v1/column-rules/{rule_id}", dependencies=guard)
+    def delete_column_rule(rule_id: int, request: Request):
+        if not engine.drop_column_rule(rule_id, request.state.user):
+            raise HTTPException(status_code=404, detail="Diese Spaltenregel gibt es nicht (mehr)")
+        return {"status": "deleted"}
 
     @app.get("/v1/events", dependencies=guard)
     def events(request: Request, session_id: str | None = None, kind: str | None = None, before: int | None = None,

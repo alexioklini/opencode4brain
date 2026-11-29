@@ -119,9 +119,9 @@ const plugin = {
       const choice = await ctx.ui.dialog.select({
         title: `${finding.text} (${piiType(finding.entity_type)}, ${piiFindingFooter(finding)})`,
         options: [
-          { title: PII_DECISION.confirmed, value: "confirmed", description: "In allen Chats, ohne erneut zu fragen" },
+          { title: PII_DECISION.confirmed, value: "confirmed", description: "In allen deinen Chats, ohne erneut zu fragen" },
           { title: PII_DECISION.once, value: "once", description: "Im nächsten Chat wird wieder gefragt" },
-          { title: PII_DECISION.false_positive, value: "false_positive", description: "Nie mehr maskieren, in keinem Chat" },
+          { title: PII_DECISION.false_positive, value: "false_positive", description: "Für dich nie mehr maskieren, in keinem deiner Chats" },
           { title: "Entscheidung löschen", value: "reset", description: "Bleibt in diesem Chat maskiert; beim nächsten Mal wird gefragt" },
           { title: "Schreibweisen und Platzhalter", value: "details" },
           { title: "Zurück", value: "back" },
@@ -138,18 +138,29 @@ const plugin = {
 
     async function decisionsPanel() {
       for (;;) {
-        const decisions = await vault.decisions()
+        const [values, rules] = await Promise.all([vault.decisions(), vault.columnRules().catch(() => [])])
+        const decisions = [...rules.map((rule) => ({ rule })), ...values]
         const chosen = await ctx.ui.dialog.select({
-          title: "Gemerkte Entscheidungen (alle Chats)",
+          title: "Meine gemerkten Entscheidungen",
           options: decisions.length
-            ? decisions.map((item, index) => ({
-                title: item.text, value: index, category: item.scope_id === "GLOBAL" ? "Alle Chats" : "Einzelne Chats",
+            ? decisions.map((item, index) => item.rule
+              ? { title: "Spalte „" + item.rule.label + "“", value: index, category: "Spaltenregeln",
+                  description: piiColumnRuleLine(item.rule), footer: "Enter löscht" }
+              : {
+                title: item.text, value: index, category: piiDecisionReach(item) === "nur ein Chat" ? "Einzelne Chats" : "Alle meine Chats",
                 description: piiType(item.entity_type), footer: (item.decision === "false_positive" ? "Fehlalarm" : "maskieren") + " – Enter löscht",
-              }))
+              })
             : [{ title: "Keine Entscheidungen gespeichert", value: null, disabled: true }],
         })
         if (chosen === undefined || chosen === null) return
         const item = decisions[chosen]
+        if (item.rule) {
+          const sure = await ctx.ui.dialog.confirm({ title: "Spaltenregel löschen",
+            message: `${piiColumnRuleLine(item.rule)}: Regel löschen? Beim nächsten Mal wird wieder nach der Spalte gefragt.`,
+            label: { confirm: "Löschen" } })
+          if (sure) await vault.deleteColumnRule(item.rule.id)
+          continue
+        }
         const ok = await ctx.ui.dialog.confirm({ title: "Entscheidung löschen",
           message: `„${item.text}“ (${piiType(item.entity_type)}): Entscheidung löschen? Beim nächsten Vorkommen wird wieder gefragt.`,
           label: { confirm: "Löschen" } })
@@ -178,11 +189,11 @@ const plugin = {
                   value: index,
                   category: PII_RATING[finding.rating] ? PII_RATING[finding.rating][0].toUpperCase() + PII_RATING[finding.rating].slice(1) : finding.rating,
                   description: `${piiType(finding.entity_type)} · ${finding.token}`,
-                  footer: finding.masked ? "maskiert" : "nicht maskiert",
+                  footer: [piiReason(finding), finding.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · "),
                 }))
               : [{ title: "Keine PII-Funde in diesem Chat.", value: null, disabled: true }],
             actions: [
-              { bind: "ctrl+g", title: "Offene maskieren und merken", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+g", title: "Offene maskieren und für mich merken", selection: "none", onTrigger: close("confirmed") },
               { bind: "ctrl+f", title: "Offene Fehlalarm", selection: "none", onTrigger: close("false_positive") },
               { bind: "ctrl+d", title: "Gemerkte Entscheidungen", selection: "none", onTrigger: close("decisions") },
             ],
@@ -192,7 +203,7 @@ const plugin = {
             if (next) {
               if (!openOnes.length) { toast("Keine Werte ohne Entscheidung."); continue }
               if (next === "false_positive" && !(await ctx.ui.dialog.confirm({ title: "Fehlalarm",
-                message: `${openOnes.length} Werte als Fehlalarm merken? Sie werden nie mehr maskiert.`, label: { confirm: "Merken" } }))) continue
+                message: `${openOnes.length} Werte als Fehlalarm merken? Sie werden für dich nie mehr maskiert.`, label: { confirm: "Merken" } }))) continue
               await rate(sessionID, openOnes, next)
               toast(`${openOnes.length} Werte: ${PII_DECISION[next]}.`, "success")
               continue

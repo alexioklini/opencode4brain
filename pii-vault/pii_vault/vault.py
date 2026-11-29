@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS decisions (
     scope_id TEXT NOT NULL, entity_type TEXT NOT NULL, norm_key TEXT NOT NULL,
     raw_sample TEXT NOT NULL, decision TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (scope_id, entity_type, norm_key));
+CREATE INDEX IF NOT EXISTS decisions_by_key ON decisions (entity_type, norm_key);
 CREATE INDEX IF NOT EXISTS entities_by_key ON entities (entity_type, norm_key);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
@@ -78,9 +79,35 @@ CREATE TABLE IF NOT EXISTS session_owners (
     session_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, user_name TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS session_owners_by_user ON session_owners (user_id);
+CREATE TABLE IF NOT EXISTS people (
+    user_id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', display_name TEXT NOT NULL DEFAULT '',
+    teams TEXT NOT NULL DEFAULT '[]', seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS column_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, scope_id TEXT NOT NULL, entity_type TEXT NOT NULL,
+    header TEXT NOT NULL, table_mark TEXT NOT NULL, label TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
+    decision TEXT NOT NULL, origin TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (scope_id, entity_type, header, table_mark));
 """
 
 GLOBAL = "GLOBAL"
+# Whom a decision holds for is its `scope_id`: a chat's id, "user:<id>", "team:<id>" or GLOBAL (all).
+# The narrowest wins: chat, then user, then team, then all.
+USER, TEAM = "user:", "team:"
+
+
+def user_scope(user_id: int) -> str:
+    return USER + str(int(user_id))
+
+
+def team_scope(team_id: int) -> str:
+    return TEAM + str(int(team_id))
+
+
+def level(scope_id: str) -> str:
+    """'global' | 'team' | 'user' | 'session'"""
+    if scope_id == GLOBAL:
+        return "global"
+    return "user" if scope_id.startswith(USER) else "team" if scope_id.startswith(TEAM) else "session"
 
 
 def digest(text: str) -> str:
@@ -234,6 +261,11 @@ class Store:
         # only stands in a table cell (a first name, a postal code) and is never searched for.
         if "scope" not in {row[1] for row in self.db.execute("PRAGMA table_info(surfaces)")}:
             self.db.execute("ALTER TABLE surfaces ADD COLUMN scope TEXT")
+        # decisions.origin: '' = said by the one it holds for | 'bestand' = general decisions from
+        # before there were users | 'rule' = derived from votes | 'admin' = set in the administration.
+        if "origin" not in {row[1] for row in self.db.execute("PRAGMA table_info(decisions)")}:
+            self.db.execute("ALTER TABLE decisions ADD COLUMN origin TEXT NOT NULL DEFAULT ''")
+            self.db.execute("UPDATE decisions SET origin='bestand' WHERE scope_id=?", (GLOBAL,))
 
     def event(self, kind: str, session_id: str = "", request_id: str = "", duration_ms: float | None = None, **data) -> None:
         """One line of the service's diary: what happened, for which chat, how long it took.
@@ -291,55 +323,103 @@ class Store:
             return any(self.db.execute(sql, (session_id,)).fetchone() for sql in (
                 "SELECT 1 FROM entities WHERE session_id=? LIMIT 1", "SELECT 1 FROM decisions WHERE scope_id=? LIMIT 1"))
 
-    def decision(self, session_id: str, entity_type: str, raw: str) -> str | None:
-        """'confirmed', 'false_positive' or None; a decision for this chat wins over the general one."""
-        key = nz.decision_key(raw, entity_type)
-        for scope in (session_id, GLOBAL):
+    # ---- people as the router named them, and whom a decision holds for ----
+
+    def see(self, user: dict) -> set[int]:
+        """Remembers a caller's name and teams; returns the teams joined or left since last time."""
+        import json
+        teams = json.dumps(sorted(({"id": team["id"], "name": team["name"]} for team in user.get("teams") or []),
+                                  key=lambda team: team["id"]), ensure_ascii=False)
+        with self.lock:
+            row = self.db.execute("SELECT teams FROM people WHERE user_id=?", (user["id"],)).fetchone()
+            self.db.execute(
+                "INSERT INTO people (user_id, name, display_name, teams) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
+                "name=excluded.name, display_name=excluded.display_name, teams=excluded.teams, seen_at=CURRENT_TIMESTAMP",
+                (user["id"], user.get("name") or "", user.get("display_name") or "", teams))
+            self.commit()
+            before = {team["id"] for team in json.loads(row[0])} if row else set()
+            return before ^ {team["id"] for team in user.get("teams") or []}
+
+    def teams(self, user_id: int) -> list[dict]:
+        import json
+        row = self.db.execute("SELECT teams FROM people WHERE user_id=?", (user_id,)).fetchone()
+        return json.loads(row[0]) if row else []
+
+    def names(self) -> dict[str, str]:
+        """scope id -> name, for people and teams seen so far."""
+        import json
+        out: dict[str, str] = {}
+        for user_id, name, display, teams in self.db.execute("SELECT user_id, name, display_name, teams FROM people"):
+            out[user_scope(user_id)] = display or name or str(user_id)
+            for team in json.loads(teams):
+                out[team_scope(team["id"])] = team["name"]
+        return out
+
+    def scopes(self, session_id: str = GLOBAL, user_id: int | None = None) -> list[str]:
+        """Whose decisions hold in a chat, the widest first: all, the owner's teams, the owner, the chat."""
+        if user_id is None and session_id != GLOBAL:
+            user_id = self.owner(session_id)
+        out = [GLOBAL]
+        if user_id is not None:
+            out += [team_scope(team["id"]) for team in self.teams(user_id)] + [user_scope(user_id)]
+        if session_id != GLOBAL:
+            out.append(session_id)
+        return out
+
+    def effective(self, scopes: list[str], entity_type: str, key: str) -> tuple[str, str, str, str] | None:
+        """The decision that holds: (decision, level, scope id, origin); the narrowest scope wins."""
+        for scope in reversed(scopes):
             row = self.db.execute(
-                "SELECT decision FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
+                "SELECT decision, origin FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=? AND decision<>'blocked'",
                 (scope, entity_type, key)).fetchone()
             if row:
-                return row[0]
+                return (row[0], level(scope), scope, row[1])
         return None
 
-    def decision_scope(self, session_id: str, entity_type: str, raw: str) -> tuple[str, str] | None:
-        key = nz.decision_key(raw, entity_type)
-        for scope in (session_id, GLOBAL):
-            row = self.db.execute(
-                "SELECT decision FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
-                (scope, entity_type, key)).fetchone()
-            if row:
-                return (row[0], "session" if scope != GLOBAL else "global")
-        return None
+    def set_decision(self, scope_id: str, entity_type: str, raw: str, decision: str, origin: str = "") -> None:
+        self.set_decisions(scope_id, entity_type, [(nz.decision_key(raw, entity_type), nz.collapse_space(raw))], decision, origin)
 
-    def set_decision(self, scope_id: str, entity_type: str, raw: str, decision: str) -> None:
-        self.db.execute(
-            "INSERT INTO decisions (scope_id, entity_type, norm_key, raw_sample, decision) VALUES (?,?,?,?,?) "
-            "ON CONFLICT(scope_id, entity_type, norm_key) DO UPDATE SET decision=excluded.decision, "
-            "raw_sample=excluded.raw_sample, created_at=CURRENT_TIMESTAMP",
-            (scope_id, entity_type, nz.decision_key(raw, entity_type), nz.collapse_space(raw), decision))
-
-    def set_decisions(self, scope_id: str, entity_type: str, rows: list[tuple[str, str]], decision: str) -> None:
+    def set_decisions(self, scope_id: str, entity_type: str, rows: list[tuple[str, str]], decision: str, origin: str = "") -> None:
         """Many decisions of one type at once; rows are (key from normalize.decision_key, sample text)."""
         self.db.executemany(
-            "INSERT INTO decisions (scope_id, entity_type, norm_key, raw_sample, decision) VALUES (?,?,?,?,?) "
+            "INSERT INTO decisions (scope_id, entity_type, norm_key, raw_sample, decision, origin) VALUES (?,?,?,?,?,?) "
             "ON CONFLICT(scope_id, entity_type, norm_key) DO UPDATE SET decision=excluded.decision, "
-            "raw_sample=excluded.raw_sample, created_at=CURRENT_TIMESTAMP",
-            [(scope_id, entity_type, key, sample, decision) for key, sample in rows])
+            "raw_sample=excluded.raw_sample, origin=excluded.origin, created_at=CURRENT_TIMESTAMP",
+            [(scope_id, entity_type, key, sample, decision, origin) for key, sample in rows])
 
-    def decision_map(self, session_id: str, entity_type: str) -> dict[str, tuple[str, str]]:
-        """Every decision of one type that holds in this chat: key -> (decision, 'session' | 'global')."""
+    def decision_map(self, scopes: list[str], entity_type: str) -> dict[str, tuple[str, str]]:
+        """Every decision of one type that holds for these scopes: key -> (decision, level)."""
         found: dict[str, tuple[str, str]] = {}
-        for scope in (GLOBAL, session_id):   # the chat's own decision is read last and wins
+        for scope in scopes:   # the narrowest is read last and wins
             for key, decision in self.db.execute(
-                    "SELECT norm_key, decision FROM decisions WHERE scope_id=? AND entity_type=?", (scope, entity_type)):
-                found[key] = (decision, "session" if scope != GLOBAL else "global")
+                    "SELECT norm_key, decision FROM decisions WHERE scope_id=? AND entity_type=? AND decision<>'blocked'",
+                    (scope, entity_type)):
+                found[key] = (decision, level(scope))
         return found
 
     def delete_decision(self, scope_id: str, entity_type: str, raw: str) -> int:
         cur = self.db.execute("DELETE FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
                               (scope_id, entity_type, nz.decision_key(raw, entity_type)))
         return cur.rowcount
+
+    # ---- rules for whole columns: one line instead of a decision per value ----
+
+    def column_rules(self, scopes: list[str]) -> dict[tuple[str, str, str], tuple[str, str]]:
+        """(type, header, table) -> (decision, level); the narrowest scope wins."""
+        found: dict[tuple[str, str, str], tuple[str, str]] = {}
+        for scope in scopes:
+            for etype, header, mark, decision in self.db.execute(
+                    "SELECT entity_type, header, table_mark, decision FROM column_rules WHERE scope_id=?", (scope,)):
+                found[(etype, header, mark)] = (decision, level(scope))
+        return found
+
+    def set_column_rule(self, scope_id: str, entity_type: str, header: str, mark: str, label: str, source: str,
+                        decision: str, origin: str = "") -> None:
+        self.db.execute(
+            "INSERT INTO column_rules (scope_id, entity_type, header, table_mark, label, source, decision, origin) "
+            "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(scope_id, entity_type, header, table_mark) DO UPDATE SET "
+            "decision=excluded.decision, label=excluded.label, source=excluded.source, origin=excluded.origin, "
+            "created_at=CURRENT_TIMESTAMP", (scope_id, entity_type, header, mark, label, source, decision, origin))
 
 
 @dataclass
@@ -407,6 +487,9 @@ class SessionVault:
     _serials = 0
 
     def __init__(self, store: Store, session_id: str):
+        # Values of table columns that are a false positive in this chat (by the rule for the
+        # column): not kept, gathered again whenever the table passes.
+        self.waived: set[tuple[str, str]] = set()
         self.store = store
         self.session_id = session_id
         self.epoch = 1

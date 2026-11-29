@@ -259,12 +259,13 @@ exports.default = Plugin.define({
     // ---- /pii: what this chat holds and how it is rated --------------------------------
 
     function openFindings(sessionID) {
-      const state = { data: null, decisions: null, showDecisions: false, limit: PAGE, busy: false }
+      const state = { data: null, decisions: null, rules: null, showDecisions: false, limit: PAGE, busy: false }
       let api = null
       async function load() {
         try {
           state.data = await vault.findings(sessionID)
           state.decisions = state.showDecisions ? await vault.decisions() : null
+          state.rules = state.showDecisions ? await vault.columnRules().catch(() => []) : null
         } catch (error) {
           fail(error)
         }
@@ -316,13 +317,22 @@ exports.default = Plugin.define({
         view.root.append(list)
         if (state.showDecisions) {
           const box = el("div", "display:flex;flex-direction:column;gap:4px;max-height:28vh;overflow:auto")
-          box.append(el("div", "font-weight:600;margin-top:6px", "Gemerkte Entscheidungen (alle Chats)"))
+          box.append(el("div", "font-weight:600;margin-top:6px", "Meine gemerkten Entscheidungen"))
           const decisions = state.decisions || []
-          if (!decisions.length) box.append(el("div", MUTED, "Keine Entscheidungen gespeichert."))
+          const rules = state.rules || []
+          if (!decisions.length && !rules.length) box.append(el("div", MUTED, "Keine Entscheidungen gespeichert."))
+          for (const rule of rules) {
+            const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
+            row.append(el("span", "font-size:13px;word-break:break-word", piiColumnRuleLine(rule)))
+            const side = el("span", "margin-left:auto")
+            view.button(side, "Löschen", "ghost", () => run(() => vault.deleteColumnRule(rule.id)))
+            row.append(side)
+            box.append(row)
+          }
           for (const item of decisions) {
             const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
             row.append(el("span", "font-size:13px;word-break:break-word", item.text), el("span", MUTED,
-              `${piiType(item.entity_type)} · ${item.decision === "false_positive" ? "Fehlalarm" : "maskieren"}${item.scope_id === "GLOBAL" ? "" : " · nur ein Chat"}`))
+              `${piiType(item.entity_type)} · ${item.decision === "false_positive" ? "Fehlalarm" : "maskieren"} · ${piiDecisionReach(item)}`))
             const side = el("span", "margin-left:auto")
             view.button(side, "Löschen", "ghost", () => run(() =>
               vault.decide(item.scope_id, [{ entity_type: item.entity_type, text: item.text, decision: "reset" }])))
@@ -332,10 +342,10 @@ exports.default = Plugin.define({
           view.root.append(box)
         }
         if (openOnes.length) {
-          view.button(view.footer, `Offene maskieren und merken (${openOnes.length})`, "neutral", () => rate(openOnes, "confirmed"))
+          view.button(view.footer, `Offene maskieren und für mich merken (${openOnes.length})`, "neutral", () => rate(openOnes, "confirmed"))
           view.button(view.footer, `Offene Fehlalarm (${openOnes.length})`, "neutral", async () => {
             if (await ctx.dialogs.confirm({ title: `${openOnes.length} Werte als Fehlalarm merken?`, confirm: "Merken",
-              description: "Sie werden nie mehr maskiert, auch nicht in anderen Chats." })) await rate(openOnes, "false_positive")
+              description: "Sie werden für dich nie mehr maskiert, auch nicht in deinen anderen Chats." })) await rate(openOnes, "false_positive")
           })
         }
         view.button(view.footer, state.showDecisions ? "Entscheidungen ausblenden" : "Gemerkte Entscheidungen", "ghost",

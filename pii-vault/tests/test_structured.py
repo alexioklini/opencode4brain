@@ -327,14 +327,24 @@ def test_mask_and_remember_a_column_holds_in_every_chat(make_engine):
     result, _ = review(engine)
     assert engine.resolve_review(result["review"]["id"], {}, "confirmed") == {"status": "resolved", "count": 3}
     assert anon(engine, "s", CSV)["texts"][0] == MASKED
-    assert sorted((d["scope_id"], d["entity_type"], d["text"], d["decision"]) for d in engine.decisions() if d["entity_type"] == "PERSON") == \
-        [(GLOBAL, "PERSON", name, "confirmed") for name in ("Anna Huber", "Eva Gruber", "Max Koch")]
-    assert {finding["rating"] for finding in engine.findings("s")["findings"]} == {"confirmed"}
-    # Another chat: the same table is masked without a question; a new row is asked about, alone.
+    # One rule per column is kept, no decision per value.
+    assert engine.decisions() == []
+    assert sorted((r["scope_id"], r["entity_type"], r["label"], r["decision"]) for r in engine.column_rules()) == \
+        [(GLOBAL, "EMAIL_ADDRESS", "E-Mail", "confirmed"), (GLOBAL, "PERSON", "Vorname + Nachname", "confirmed"),
+         (GLOBAL, "PHONE_NUMBER", "Telefon", "confirmed")]
+    assert {(finding["rating"], finding["reason"]) for finding in engine.findings("s")["findings"]} == {("confirmed", "column")}
+    # Another chat: the same table is masked without a question, also with a new row.
     assert anon(engine, "t", CSV, interactive=True)["review"] is None
-    more = CSV + "1004;Petra;Novak;anna.huber@example.at;+43 664 1234567;aktiv;1,00\n"
-    result, items = review(engine, "t", more)
-    assert [(item["text"], item["column"]["count"], item["column"]["samples"]) for item in items] == [("Vorname + Nachname", 1, ["Petra Novak"])]
+    more = CSV + "1004;Petra;Novak;petra@example.at;+43 664 1234567;aktiv;1,00\n"
+    result = anon(engine, "t", more, interactive=True)
+    assert result["review"] is None and "Petra" not in result["texts"][0] and "petra@" not in result["texts"][0]
+    # A table with other columns is another table: its column is asked about.
+    other = "Nachname;Ort\nHuber;Wien\nKoch;Graz\n"
+    assert anon(engine, "t", other, interactive=True)["review"] is not None
+    # Without the rule the next table is asked about again.
+    rule = next(r for r in engine.column_rules() if r["entity_type"] == "PERSON")
+    assert engine.drop_column_rule(rule["id"]) and not engine.drop_column_rule(rule["id"])
+    assert [item["text"] for item in review(engine, "u")[1]] == ["Vorname + Nachname"]
 
 
 def test_only_this_chat_asks_again_in_the_next_one(make_engine):
@@ -342,7 +352,8 @@ def test_only_this_chat_asks_again_in_the_next_one(make_engine):
     result, _ = review(engine)
     engine.resolve_review(result["review"]["id"], {}, "once")
     assert anon(engine, "s", CSV)["texts"][0] == MASKED
-    assert {d["scope_id"] for d in engine.decisions()} == {"s"} and {d["decision"] for d in engine.decisions()} == {"confirmed"}
+    assert engine.decisions() == []
+    assert {(r["scope_id"], r["decision"]) for r in engine.column_rules()} == {("s", "confirmed")}
     assert {finding["rating"] for finding in engine.findings("s")["findings"]} == {"once"}
     assert anon(engine, "s", CSV, interactive=True)["review"] is None
     assert anon(engine, "t", CSV, interactive=True)["review"]["count"] == 3
@@ -356,9 +367,8 @@ def test_a_false_positive_for_a_column_holds_for_this_chat_only(make_engine):
     masked = anon(engine, "s", CSV)["texts"][0]
     assert "1001;Anna;Huber;[[EMAIL_ADDRESS_1]];[[PHONE_NUMBER_1]]" in masked and "Dr. Eva;Gruber" in masked
     # Nothing of the column is on the general list of values that are never masked.
-    people = [d for d in engine.decisions() if d["entity_type"] == "PERSON"]
-    assert len(people) == 3 and {(d["scope_id"], d["decision"]) for d in people} == {("s", "false_positive")}
-    assert engine.stats()["decisions"] == {"confirmed": 5}
+    assert engine.decisions() == [] and engine.stats()["decisions"] == {}
+    assert [(r["scope_id"], r["decision"]) for r in engine.column_rules() if r["entity_type"] == "PERSON"] == [("s", "false_positive")]
     # In this chat the names are not asked about again, wherever they come up.
     assert engine.anonymize("s", [{"text": "Anna Huber fragt.", "mode": "full"}, {"text": CSV, "mode": "fast"}], True)["review"] is None
     assert {f["text"]: f["rating"] for f in engine.findings("s")["findings"] if f["entity_type"] == "PERSON"} == {}
@@ -393,8 +403,9 @@ def test_single_findings_and_columns_are_decided_together(make_engine):
     assert "1001;Anna;Huber;[[EMAIL_ADDRESS_1]];[[PHONE_NUMBER_1]]" in texts[1] and "1002;[[PERSON_2v2]];[[PERSON_2v3]]" in texts[1]
     scopes = {(d["entity_type"], d["text"]): (d["scope_id"], d["decision"]) for d in engine.decisions()}
     assert scopes[("PERSON", "Anna Huber")] == (GLOBAL, "false_positive")
-    assert scopes[("EMAIL_ADDRESS", "eva@example.org")] == ("s", "confirmed")
-    assert scopes[("PHONE_NUMBER", "0664/7654321")] == (GLOBAL, "confirmed")
+    assert ("EMAIL_ADDRESS", "eva@example.org") not in scopes              # columns are kept as rules
+    assert {r["label"]: (r["scope_id"], r["decision"]) for r in engine.column_rules()} == {
+        "Vorname + Nachname": (GLOBAL, "confirmed"), "E-Mail": ("s", "confirmed"), "Telefon": (GLOBAL, "confirmed")}
 
 
 def test_values_that_are_already_decided_are_not_asked_about(make_engine):
@@ -417,7 +428,7 @@ def test_two_tables_with_the_same_column_are_one_item(make_engine):
         [("Nachname", 3, "eins"), ("Mail", 4, "eins")]
     engine.resolve_review(result["review"]["id"], {}, "once")
     assert anon(engine, "s", second)["texts"][0] == "Nachname;Mail\n[[PERSON_1]];[[EMAIL_ADDRESS_1]]\n[[PERSON_2]];[[EMAIL_ADDRESS_2]]\n"
-    assert {d["scope_id"] for d in engine.decisions()} == {"s"} and len(engine.decisions()) == 7
+    assert engine.decisions() == [] and [(r["scope_id"], r["label"]) for r in engine.column_rules()] == [("s", "Mail"), ("s", "Nachname")]
 
 
 # ---- nobody there ---------------------------------------------------------------------

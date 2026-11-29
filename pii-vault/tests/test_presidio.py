@@ -229,7 +229,8 @@ def test_a_column_is_reviewed_as_one_item_with_real_detection(real_engine):
     towns = {d["text"]: (d["scope_id"], d["decision"]) for d in real_engine.decisions() if d["entity_type"] == "LOCATION"}
     # The column is a false positive for this chat; "Graz" was also asked about on its own (the prompt names it)
     # and stayed on "mask and remember": the single value has the last word.
-    assert towns == {"Wien": ("s", "false_positive"), "St. Pölten": ("s", "false_positive"), "Graz": ("GLOBAL", "confirmed")}
+    assert towns == {"Graz": ("GLOBAL", "confirmed")}
+    assert [(r["scope_id"], r["decision"]) for r in real_engine.column_rules() if r["label"] == "Ort"] == [("s", "false_positive")]
     assert masked.split("\n")[1].endswith(";[[DATE_OF_BIRTH_1]];[[IBAN_CODE_1]];[[LOCATION_1]];Kaffeemaschine;-")
 
 

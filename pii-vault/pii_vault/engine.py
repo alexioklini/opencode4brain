@@ -14,10 +14,14 @@ from dataclasses import dataclass, field
 
 from . import normalize as nz
 from . import structured
-from .vault import GLOBAL, ORIGIN_RANK, Cache, Detections, SessionVault, Store, digest, findings_weight
+from .vault import (GLOBAL, ORIGIN_RANK, TEAM, USER, Cache, Detections, SessionVault, Store, digest, findings_weight,
+                    level, team_scope, user_scope)
 
 MODES = ("full", "fast", "vault")
 DECISIONS = ("confirmed", "once", "false_positive")
+# A false positive for these never rises from a user to a team or to all, however many say so:
+# what they hold opens something, or names exactly one person.
+NO_RISE = ("API_KEY", "DB_CONN", "IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "PASSPORT_ID", "AT_SVNR", "AT_DE_TAX_ID")
 
 
 @dataclass
@@ -40,6 +44,8 @@ class Review:
     # Items that stand for a whole table column: item index -> [(decision key, value)]. Kept apart
     # from `items`, which goes to the review screen: a column is shown as one line, not as its values.
     columns: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
+    # item index -> (header, table mark, label, source): what a rule for the column is known by
+    column_keys: dict[int, tuple[str, str, str, str]] = field(default_factory=dict)
     watchers: list = field(default_factory=list)   # called when the review is over (async waiters)
 
     def wake(self) -> None:
@@ -103,7 +109,8 @@ class Engine:
     def __init__(self, store: Store, detector, *, grace: float = 2.0, grace_unattended: float = 0.5,
                  review_timeout: float = 7200.0, max_full_chars: int = 400_000, clock=time.monotonic,
                  confidential_markers=nz.CONFIDENTIAL_MARKERS, detect_threads: int = 4,
-                 cache_mb: int = 512, max_chats: int = 300):
+                 cache_mb: int = 512, max_chats: int = 300, rise_team: int = 2, rise_all: int = 2,
+                 no_rise=NO_RISE):
         self.store = store
         self.detector = detector
         self.grace = grace                    # how long a new review waits for a review screen to take it
@@ -121,6 +128,11 @@ class Engine:
         self.cache_bytes = max(8, int(cache_mb)) * 1_000_000   # shared by the caches below
         self.reviews: dict[str, Review] = {}
         self.global_epoch = 1
+        # From a user to a team to all: so many users of one team, or so many who share no team,
+        # must call a value a false positive (0: never).
+        self.rise_team, self.rise_all = int(rise_team), int(rise_all)
+        self.no_rise = frozenset(no_rise or ())
+        self.people: dict[int, tuple] = {}    # user id -> name and teams as last seen
         self.confidential = nz.confidential_pattern(confidential_markers or ())
         self.verify_reuse = False             # tests: mask every reused text afresh and compare
         # Detection depends on the text alone and runs outside the lock of the store, so that a
@@ -320,16 +332,26 @@ class Engine:
         if cached is None or cached[0] != self.global_epoch:
             if len(self._decision_maps) > 8192:
                 self._decision_maps.clear()
-            cached = (self.global_epoch, self.store.decision_map(session_id, entity_type))
+            cached = (self.global_epoch, self.store.decision_map(self.store.scopes(session_id), entity_type))
             self._decision_maps[(session_id, entity_type)] = cached
+        return cached[1]
+
+    def _column_rules(self, session_id: str) -> dict[tuple[str, str, str], tuple[str, str]]:
+        cached = self._decision_maps.get((session_id, "\x00columns"))
+        if cached is None or cached[0] != self.global_epoch:
+            cached = (self.global_epoch, self.store.column_rules(self.store.scopes(session_id)))
+            self._decision_maps[(session_id, "\x00columns")] = cached
         return cached[1]
 
     def _columns(self, session_id: str, vault: SessionVault, plan: structured.Plan, source: str, interactive: bool,
                  pending: dict, covered: set) -> None:
-        """Takes the values of personal columns into the vault, each by its own decision. Values
-        nobody has decided yet are asked about as one item per column, or masked when nobody is asked."""
+        """Takes the values of personal columns into the vault: each by its own decision, else by
+        the rule for its column. Columns nobody has decided yet are asked about as one item each,
+        or masked when nobody is asked."""
+        rules = self._column_rules(session_id)
         for group in plan.groups:
             decisions = self._decisions(session_id, group.entity_type)
+            rule = rules.get((group.entity_type, group.header, group.table))
             waiting: list[structured.Record] = []
             masked = False
             for record in group.records:
@@ -337,8 +359,13 @@ class Engine:
                 if decision and decision[0] == "false_positive":
                     continue
                 entity = vault.lookup(record.surface, group.entity_type, record.norm_key, record.searchable)
+                if decision is None and rule is not None:
+                    if rule[0] == "false_positive":
+                        vault.waived.add((group.entity_type, record.norm_key))
+                        continue
+                    decision = rule
                 if decision:
-                    origin = "confirmed" if decision[1] == "global" else "once"
+                    origin = "confirmed" if decision[1] != "session" else "once"
                 elif entity is not None and entity.origin != "auto":
                     origin = entity.origin   # another spelling of a value that was already rated in this chat
                 elif interactive:
@@ -356,14 +383,14 @@ class Engine:
                                      searchable=record.searchable, bound=record.bound, texts=tuple(record.texts))
             if not waiting:
                 continue
-            key = ("column", group.entity_type, group.label)
+            key = ("column", group.entity_type, group.header, group.table)
             item = pending.get(key)
             if item is None:
                 item = pending[key] = {
                     "entity_type": group.entity_type, "text": group.label, "score": None, "context": "", "source": source,
                     "masked": False, "column": {"headers": list(group.headers), "format": group.fmt, "rows": group.rows,
                                                 "count": 0, "samples": []},
-                    "_values": {}}
+                    "_values": {}, "_rule": (group.header, group.table, group.label, source)}
             for record in waiting:
                 item["_values"].setdefault(record.norm_key, record.surface)
             item["masked"] = item["masked"] or masked
@@ -507,13 +534,22 @@ class Engine:
             pending: dict[tuple, dict] = {}
             covered: set[tuple[str, int]] = set()   # values that are asked about as part of a column
             tables: list[dict] = []
-            for item, plan, found_here in zip(items, plans, findings):
+            # The columns of every text first: a value of a column that was called a false
+            # positive is not asked about where it stands alone, in whatever order the texts come.
+            asked_columns: dict[tuple, dict] = {}
+            first_in: list[list[tuple]] = []        # per text: the columns it is the first to ask about
+            for item, plan in zip(items, plans):
+                before = len(asked_columns)
+                if plan is not None and plan.groups and item.get("text") and (item.get("mode") or "vault") in ("full", "fast"):
+                    self._columns(session_id, vault, plan, item.get("source") or "", interactive, asked_columns, covered)
+                first_in.append(list(asked_columns)[before:])
+            for item, plan, found_here, columns_here in zip(items, plans, findings, first_in):
+                for key in columns_here:
+                    pending[key] = asked_columns[key]
                 text = item.get("text") or ""
                 mode = item.get("mode") or "vault"
                 if not text or mode not in ("full", "fast"):
                     continue
-                if plan is not None and plan.groups:
-                    self._columns(session_id, vault, plan, item.get("source") or "", interactive, pending, covered)
                 if plan is not None:
                     tables.extend(plan.tables)
                 # A chat's history comes again with every request. What a text holds was taken in
@@ -533,8 +569,10 @@ class Engine:
                     if decision and decision[0] == "false_positive":
                         continue
                     if decision:
-                        vault.register(surface, found.entity_type, "confirmed" if decision[1] == "global" else "once")
+                        vault.register(surface, found.entity_type, "confirmed" if decision[1] != "session" else "once")
                         continue
+                    if (found.entity_type, nz.decision_key(surface, found.entity_type)) in vault.waived:
+                        continue   # a value of a column that is a false positive in this chat
                     known = vault.find(surface, found.entity_type)
                     if known is not None and known.origin != "auto":
                         # Another spelling of a value that was already rated in this chat.
@@ -611,17 +649,20 @@ class Engine:
 
     def _open_review(self, session_id: str, items: list[dict]) -> dict:
         columns: dict[int, list[tuple[str, str]]] = {}
+        keys: dict[int, tuple] = {}
         for index, item in enumerate(items, start=1):
             item["index"] = index
             values = item.pop("_values", None)
+            rule = item.pop("_rule", None)
             if values is not None:
                 columns[index] = list(values.items())
+                keys[index] = rule
         # One open review per chat: a newer request replaces the older question.
         for old in self.reviews.values():
             if old.session_id == session_id and old.state == "open":
                 old.state = "unattended"
                 old.wake()
-        review = Review(str(uuid.uuid4()), session_id, items, self.clock(), columns=columns)
+        review = Review(str(uuid.uuid4()), session_id, items, self.clock(), columns=columns, column_keys=keys)
         self.reviews[review.id] = review
         self.store.event("review_opened", session_id, review=review.id, findings=len(items),
                          columns=len(columns), column_values=sum(len(values) for values in columns.values()),
@@ -711,7 +752,9 @@ class Engine:
             # Sleep until something can change: a decision (the event), the end of the grace period, the deadline.
             self.reviews[review_id].event.wait(max(0.01, min(0.5, deadline - now, again)))
 
-    def resolve_review(self, review_id: str, decisions: dict[int, str], default: str = "confirmed") -> dict:
+    def resolve_review(self, review_id: str, decisions: dict[int, str], default: str = "confirmed",
+                       user: dict | None = None) -> dict:
+        """`user`: who decides; None is the administration, whose word holds for all."""
         with self.lock:
             review = self.reviews.get(review_id)
             if review is None or review.state != "open":
@@ -726,41 +769,168 @@ class Engine:
                     raise ValueError("unknown decision: " + str(decision))
                 counts[decision] = counts.get(decision, 0) + 1
                 if item["index"] in review.columns:
-                    columns.append((item["entity_type"], review.columns[item["index"]], decision))
+                    columns.append((item["entity_type"], review.columns[item["index"]], decision,
+                                    review.column_keys.get(item["index"])))
                 else:
                     entries.append({"entity_type": item["entity_type"], "text": item["text"], "decision": decision})
             # Columns first: what was said about a single value of the same request has the last word.
-            for entity_type, values, decision in columns:
-                self._decide_column(review.session_id, entity_type, values, decision)
-            self._decide(review.session_id, entries)
+            for entity_type, values, decision, rule in columns:
+                self._decide_column(review.session_id, entity_type, values, decision, rule, user)
+            self._decide(review.session_id, entries, user)
             review.state = "resolved"
             review.wake()
             self.store.event("review_resolved", review.session_id, review=review.id, decisions=counts,
                              columns=[{"type": entity_type, "values": len(values), "decision": decision}
-                                      for entity_type, values, decision in columns],
+                                      for entity_type, values, decision, _ in columns],
                              open_ms=round((self.clock() - review.created) * 1000))
             return {"status": "resolved", "count": len(review.items)}
 
     # ---- decisions --------------------------------------------------------------
 
-    def _decide(self, session_id: str, entries: list[dict]) -> None:
+    def seen(self, user: dict) -> None:
+        """A caller as the router named them. When the teams changed, what the user's votes add up
+        to is worked out anew."""
+        mark = (user.get("name"), user.get("display_name"), tuple(sorted(team["id"] for team in user.get("teams") or [])))
+        if self.people.get(user["id"]) == mark:
+            return
+        with self.lock:
+            moved = self.store.see(user)
+            if moved or user["id"] not in self.people:
+                db, mine = self.store.db, user_scope(user["id"])
+                for etype, key in db.execute("SELECT entity_type, norm_key FROM decisions WHERE scope_id=?", (mine,)).fetchall():
+                    self._follow(etype, key, "", self._derive(etype, key))
+                # The user's chats follow the rules of the teams joined and stop following those of the teams left.
+                for team in moved:
+                    for etype, key in db.execute("SELECT entity_type, norm_key FROM decisions WHERE scope_id=?",
+                                                 (team_scope(team),)).fetchall():
+                        self._follow(etype, key, "", {mine})
+                self.store.commit()
+                self.global_epoch += 1
+            self.people[user["id"]] = mark
+
+    def _derive(self, etype: str, key: str) -> set[str]:
+        """Works out what the users' votes on one value add up to, and returns the scopes whose
+        rule came or went. Only false positives rise: for a team when `rise_team` of its members
+        say so and none of them wants the value masked; for all when `rise_all` users who share no
+        team say so and nobody wants it masked. A rule the administration lifted stays lifted."""
+        db = self.store.db
+        votes: dict[int, str] = {}
+        sample = ""
+        for scope, decision, raw in db.execute(
+                "SELECT scope_id, decision, raw_sample FROM decisions WHERE entity_type=? AND norm_key=? AND scope_id LIKE 'user:%'",
+                (etype, key)):
+            votes[int(scope[len(USER):])] = decision
+            sample = raw
+        teams = {user: {team["id"] for team in self.store.teams(user)} for user in votes}
+        free = [user for user, decision in votes.items() if decision == "false_positive"]
+        mask = [user for user, decision in votes.items() if decision == "confirmed"]
+        wanted: dict[str, list[int]] = {}
+        if etype not in self.no_rise:
+            if self.rise_team > 0:
+                for team in sorted(set().union(*teams.values()) if teams else ()):
+                    members = [user for user in free if team in teams[user]]
+                    if len(members) >= self.rise_team and not any(team in teams[user] for user in mask):
+                        wanted[team_scope(team)] = members
+            if self.rise_all > 0 and not mask:
+                apart = self._apart(sorted(free), teams, self.rise_all)
+                if apart:
+                    wanted[GLOBAL] = apart
+        held = {scope: (decision, origin) for scope, decision, origin in db.execute(
+            "SELECT scope_id, decision, origin FROM decisions WHERE entity_type=? AND norm_key=? "
+            "AND (scope_id=? OR scope_id LIKE 'team:%')", (etype, key, GLOBAL))}
+        changed: set[str] = set()
+        names = None
+        for scope, (decision, origin) in held.items():
+            if origin == "rule" and scope not in wanted:
+                db.execute("DELETE FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?", (scope, etype, key))
+                changed.add(scope)
+                names = names or self.store.names()
+                self.store.event("rule_withdrawn", level=level(scope), team=names.get(scope, "") if scope != GLOBAL else "",
+                                 scope=scope, entity_type=etype, votes_free=sorted(free), votes_mask=sorted(mask))
+        for scope, voters in wanted.items():
+            if scope in held:
+                continue   # derived already, set by hand, from before, or lifted
+            self.store.set_decisions(scope, etype, [(key, sample)], "false_positive", "rule")
+            changed.add(scope)
+            names = names or self.store.names()
+            self.store.event("rule_derived", level=level(scope), team=names.get(scope, "") if scope != GLOBAL else "",
+                             scope=scope, entity_type=etype, voters=sorted(voters))
+        return changed
+
+    @staticmethod
+    def _apart(users: list[int], teams: dict[int, set[int]], count: int) -> list[int] | None:
+        """`count` users no two of whom share a team (a user without a team shares none), or None."""
+        def pick(chosen: list[int], rest: list[int]) -> list[int] | None:
+            if len(chosen) >= count:
+                return chosen
+            for position, user in enumerate(rest):
+                if all(not (teams[user] & teams[other]) for other in chosen):
+                    found = pick(chosen + [user], rest[position + 1:])
+                    if found:
+                        return found
+            return None
+        return pick([], users[:40])
+
+    def _follow(self, etype: str, key: str, session_id: str, changed: set[str]) -> None:
+        """The same value in the other chats these scopes reach follows what holds for it now."""
+        if not changed:
+            return
+        db = self.store.db
+        for (other,) in db.execute("SELECT DISTINCT session_id FROM entities WHERE entity_type=? AND norm_key=? AND session_id<>?",
+                                   (etype, key, session_id)).fetchall():
+            scopes = self.store.scopes(other)
+            if not changed.intersection(scopes):
+                continue
+            found = self.store.effective(scopes, etype, key)
+            status = "released" if found and found[0] == "false_positive" else "active"
+            moved = db.execute("UPDATE entities SET status=? WHERE session_id=? AND entity_type=? AND norm_key=? AND status<>?",
+                               (status, other, etype, key, status)).rowcount
+            # A chat that holds this value is read anew; what was masked for it is void with that.
+            if moved:
+                self.vaults.pop(other, None)
+
+    def _drop(self, scope: str, etype: str, key: str, sample: str = "") -> set[str]:
+        """Takes one decision away. A derived rule leaves a mark, so that the same votes do not
+        bring it back; taking the mark away lets the votes speak again."""
+        db = self.store.db
+        row = db.execute("SELECT decision, origin, raw_sample FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
+                         (scope, etype, key)).fetchone()
+        if row is None:
+            return set()
+        db.execute("DELETE FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?", (scope, etype, key))
+        if row[1] == "rule":
+            self.store.set_decisions(scope, etype, [(key, row[2] or sample)], "blocked", "admin")
+            self.store.event("rule_lifted", level=level(scope), scope=scope, entity_type=etype)
+        return {scope}
+
+    def _decide(self, session_id: str, entries: list[dict], user: dict | None = None) -> None:
+        """What a user says holds for that user (and counts as a vote); what the administration
+        says (`user` None) holds for all. "once" holds for the chat."""
         store = self.store
+        mine = user_scope(user["id"]) if user else GLOBAL
+        origin = "" if user else "admin"
         for entry in entries:
             etype, text, decision = entry["entity_type"], entry["text"], entry["decision"]
             key = nz.decision_key(text, etype)
+            changed = {session_id}
             if decision == "reset":
-                store.delete_decision(GLOBAL, etype, text)
+                changed |= self._drop(mine, etype, key, text) if not user else {mine}
+                if user:
+                    store.delete_decision(mine, etype, text)
                 if session_id != GLOBAL:
                     store.delete_decision(session_id, etype, text)
             elif decision == "once":
                 store.set_decision(session_id, etype, text, "confirmed")
             elif decision in ("confirmed", "false_positive"):
-                store.set_decision(GLOBAL, etype, text, decision)
-                # The general decision replaces what was said for this chat only.
+                store.set_decision(mine, etype, text, decision, origin)
+                changed.add(mine)
+                # The wider decision replaces what was said for this chat only.
                 if session_id != GLOBAL:
                     store.delete_decision(session_id, etype, text)
             else:
                 raise ValueError("unknown decision: " + str(decision))
+            if user and decision != "once":
+                changed |= self._derive(etype, key)
             if session_id != GLOBAL:
                 vault = self.vault(session_id)
                 if decision in ("confirmed", "once"):
@@ -776,44 +946,41 @@ class Engine:
                 elif decision == "reset":
                     entity = vault.find(text, etype)
                     if entity is not None:
-                        vault.set_origin(entity, "auto")
-                        vault.set_status(entity, "active")
-            if decision in ("confirmed", "false_positive", "reset"):
-                # The same value in other chats follows the general decision.
-                status = "released" if decision == "false_positive" else "active"
-                store.db.execute("UPDATE entities SET status=? WHERE entity_type=? AND norm_key=? AND session_id<>?",
-                                 (status, etype, key, session_id))
-                # Chats that hold this value are read anew; what was masked for them is void with that.
-                for other in [sid for sid, held in self.vaults.items() if sid != session_id and (etype, key) in held.by_norm]:
-                    del self.vaults[other]
+                        # What still holds for the value from further out (a team, all) applies again.
+                        found = store.effective(store.scopes(session_id), etype, key)
+                        vault.set_origin(entity, "confirmed" if found and found[0] == "confirmed" else "auto")
+                        vault.set_status(entity, "released" if found and found[0] == "false_positive" else "active")
+            if decision != "once":
+                self._follow(etype, key, session_id, changed)
         store.commit()
         self.global_epoch += 1
 
-    def _decide_column(self, session_id: str, entity_type: str, values: list[tuple[str, str]], decision: str) -> None:
-        """One decision for every value of a column; `values` are (decision key, value).
+    def _decide_column(self, session_id: str, entity_type: str, values: list[tuple[str, str]], decision: str,
+                       rule: tuple[str, str, str, str] | None = None, user: dict | None = None) -> None:
+        """One decision for a whole column; `values` are (decision key, value) of the column as
+        it stands in this chat. What is kept is one rule for the column (known again by its
+        header and the headers of its table), not a decision per value: new rows of the same
+        table follow it, and the values do not count as votes.
 
-        "confirmed" and "once" are what they are for a single value. A false positive holds for
-        this chat only: hundreds of names from one table do not belong on the list of values
-        that are never masked anywhere."""
-        store, db = self.store, self.store.db
+        "confirmed" holds for the user (for all when the administration decides), "once" and a
+        false positive for this chat only."""
+        store = self.store
         vault = self.vault(session_id)
-        if decision == "confirmed":
-            store.set_decisions(GLOBAL, entity_type, values, "confirmed")
-            db.executemany("DELETE FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
-                           [(session_id, entity_type, key) for key, _ in values])
-            # The same values in other chats follow the general decision.
-            db.executemany("UPDATE entities SET status='active' WHERE entity_type=? AND norm_key=? AND session_id<>?",
-                           [(entity_type, key, session_id) for key, _ in values])
-            for other in [sid for sid, held in self.vaults.items()
-                          if sid != session_id and any((entity_type, key) in held.by_norm for key, _ in values)]:
-                del self.vaults[other]
-        elif decision == "once":
-            store.set_decisions(session_id, entity_type, values, "confirmed")
-        elif decision == "false_positive":
-            store.set_decisions(session_id, entity_type, values, "false_positive")
-        else:
+        if decision not in DECISIONS:
             raise ValueError("unknown decision: " + str(decision))
+        if rule is not None:
+            header, mark, label, source = rule
+            scope = session_id if decision != "confirmed" else user_scope(user["id"]) if user else GLOBAL
+            store.set_column_rule(scope, entity_type, header, mark, label, source,
+                                  "false_positive" if decision == "false_positive" else "confirmed", "" if user else "admin")
+            if scope != session_id:
+                store.db.execute("DELETE FROM column_rules WHERE scope_id=? AND entity_type=? AND header=? AND table_mark=?",
+                                 (session_id, entity_type, header, mark))
         for key, _ in values:
+            if decision == "false_positive":
+                vault.waived.add((entity_type, key))
+            else:
+                vault.waived.discard((entity_type, key))
             entity = vault.entities.get(vault.by_norm.get((entity_type, key)))
             if entity is None:
                 continue
@@ -825,20 +992,76 @@ class Engine:
         self.store.commit()
         self.global_epoch += 1
 
-    def decide(self, session_id: str, entries: list[dict]) -> dict:
+    def decide(self, session_id: str, entries: list[dict], user: dict | None = None) -> dict:
         with self.lock:
-            self._decide(session_id, entries)
-            self.store.event("decision", session_id, decisions=[
+            self._decide(session_id, entries, user)
+            self.store.event("decision", session_id, user=user["id"] if user else None, decisions=[
                 {"entity_type": entry["entity_type"], "decision": entry["decision"]} for entry in entries])
             return {"status": "ok", "saved": len(entries)}
 
-    def decisions(self, scope_id: str | None = None) -> list[dict]:
+    def drop_decision(self, scope_id: str, entity_type: str, key: str) -> None:
+        """The administration takes one decision away, whoever it holds for."""
         with self.lock:
-            sql = "SELECT scope_id, entity_type, norm_key, raw_sample, decision, created_at FROM decisions"
-            rows = self.store.db.execute(sql + (" WHERE scope_id=?" if scope_id else "") + " ORDER BY created_at DESC, rowid DESC",
+            changed = self._drop(scope_id, entity_type, key)
+            changed |= self._derive(entity_type, key)
+            if level(scope_id) == "session" and scope_id in self.vaults:
+                self.vaults.pop(scope_id)
+                found = self.store.effective(self.store.scopes(scope_id), entity_type, key)
+                self.store.db.execute("UPDATE entities SET status=? WHERE session_id=? AND entity_type=? AND norm_key=?",
+                                      ("released" if found and found[0] == "false_positive" else "active", scope_id, entity_type, key))
+            self._follow(entity_type, key, "", changed)
+            self.store.commit()
+            self.global_epoch += 1
+
+    def decisions(self, scope_id: str | None = None, user: dict | None = None) -> list[dict]:
+        """The administration sees every decision. A user sees the own ones: those of the own
+        chats and those that hold for the user in every chat (shown with scope GLOBAL, as the
+        plugin names "all my chats")."""
+        with self.lock:
+            sql = "SELECT scope_id, entity_type, norm_key, raw_sample, decision, created_at, origin FROM decisions WHERE decision<>'blocked'"
+            rows = self.store.db.execute(sql + (" AND scope_id=?" if scope_id else "") + " ORDER BY created_at DESC, rowid DESC",
                                          (scope_id,) if scope_id else ()).fetchall()
-            return [{"scope_id": r[0], "entity_type": r[1], "norm_key": r[2], "text": r[3], "decision": r[4],
-                     "created_at": r[5]} for r in rows]
+            mine = None if user is None else self.store.owned(user["id"]) | {user_scope(user["id"])}
+            out = []
+            for r in rows:
+                if mine is not None and r[0] not in mine:
+                    continue
+                kind = level(r[0])
+                out.append({"scope_id": GLOBAL if user is not None and kind == "user" else r[0], "level": kind,
+                            "entity_type": r[1], "norm_key": r[2], "text": r[3], "decision": r[4], "created_at": r[5],
+                            "origin": r[6]})
+            return out
+
+    def column_rules(self, user: dict | None = None) -> list[dict]:
+        """Rules for whole columns: all of them for the administration, a user's own otherwise."""
+        with self.lock:
+            mine = None if user is None else self.store.owned(user["id"]) | {user_scope(user["id"])}
+            names = self.store.names()
+            return [{"id": r[0], "level": level(r[1]), "scope_id": r[1], "name": names.get(r[1], ""), "entity_type": r[2],
+                     "label": r[3], "source": r[4], "decision": r[5], "origin": r[6], "created_at": r[7]}
+                    for r in self.store.db.execute(
+                        "SELECT id, scope_id, entity_type, label, source, decision, origin, created_at FROM column_rules "
+                        "ORDER BY created_at DESC, id DESC")
+                    if mine is None or r[1] in mine]
+
+    def drop_column_rule(self, rule_id: int, user: dict | None = None, widen: bool = False) -> bool:
+        """Takes a rule away; with `widen` (administration only) it holds for all from now on.
+        Values of the column that are in chats already stay as they are."""
+        with self.lock:
+            row = self.store.db.execute("SELECT scope_id, entity_type FROM column_rules WHERE id=?", (rule_id,)).fetchone()
+            if row is None or (user is not None and row[0] not in self.store.owned(user["id"]) | {user_scope(user["id"])}):
+                return False
+            if widen:
+                self.store.db.execute("DELETE FROM column_rules WHERE scope_id=? AND (entity_type, header, table_mark) = "
+                                      "(SELECT entity_type, header, table_mark FROM column_rules WHERE id=?)", (GLOBAL, rule_id))
+                self.store.db.execute("UPDATE column_rules SET scope_id=?, origin='admin' WHERE id=?", (GLOBAL, rule_id))
+            else:
+                self.store.db.execute("DELETE FROM column_rules WHERE id=?", (rule_id,))
+            self.store.commit()
+            self.global_epoch += 1
+            self.store.event("column_rule_widened" if widen else "column_rule_deleted", level=level(row[0]),
+                             entity_type=row[1], user=user["id"] if user else None)
+            return True
 
     # ---- what a chat holds ------------------------------------------------------
 
@@ -846,19 +1069,32 @@ class Engine:
         """Every value of this chat with its tokens, spellings and how it is rated."""
         with self.lock:
             vault = self.vault(session_id)
+            scopes = self.store.scopes(session_id)
+            names = None
             out = []
             for entity in vault.entities.values():
-                scope = self.store.decision_scope(session_id, entity.entity_type, entity.surfaces[0]) if entity.surfaces else None
-                if scope is None:
-                    rating = "open"
-                elif scope[0] == "false_positive":
-                    rating = "false_positive"
+                scope = self.store.effective(scopes, entity.entity_type, nz.decision_key(entity.surfaces[0], entity.entity_type)) \
+                    if entity.surfaces else None
+                # Why it is treated this way: chat | user | team | all (the decision that holds), or
+                # column (the rule for its column); `by` names the team, `origin` how the rule came.
+                reason, by, origin = "", "", ""
+                if scope is not None:
+                    rating = "false_positive" if scope[0] == "false_positive" else "confirmed" if scope[1] != "session" else "once"
+                    reason = {"session": "chat", "global": "all"}.get(scope[1], scope[1])
+                    origin = scope[3]
+                    if scope[1] == "team":
+                        names = names or self.store.names()
+                        by = names.get(scope[2], "")
+                elif entity.status == "released":
+                    rating, reason = "false_positive", "column"
+                elif entity.origin != "auto":
+                    rating, reason = entity.origin, "column"
                 else:
-                    rating = "confirmed" if scope[1] == "global" else "once"
+                    rating = "open"
                 out.append({"entity_type": entity.entity_type, "index": entity.idx, "token": entity.token(),
                             "text": entity.surfaces[0] if entity.surfaces else "",
                             "surfaces": list(entity.surfaces), "masked": entity.status == "active",
-                            "rating": rating})
+                            "rating": rating, "reason": reason, "by": by, "origin": origin})
             return {"session_id": session_id, "findings": out,
                     "open": sum(1 for f in out if f["rating"] == "open")}
 
@@ -869,7 +1105,9 @@ class Engine:
             db = self.store.db
             for table in ("entities", "surfaces", "aliases"):
                 db.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
-            db.execute("DELETE FROM decisions WHERE scope_id=? AND scope_id<>?", (session_id, GLOBAL))
+            if level(session_id) == "session":
+                db.execute("DELETE FROM decisions WHERE scope_id=?", (session_id,))
+                db.execute("DELETE FROM column_rules WHERE scope_id=?", (session_id,))
             db.execute("DELETE FROM session_owners WHERE session_id=?", (session_id,))
             self.store.commit()
             self.vaults.pop(session_id, None)
@@ -905,7 +1143,7 @@ class Engine:
                 "sessions": db.execute("SELECT COUNT(DISTINCT session_id) FROM entities").fetchone()[0],
                 "entities": db.execute("SELECT COUNT(*) FROM entities").fetchone()[0],
                 "entities_by_type": dict(db.execute("SELECT entity_type, COUNT(*) FROM entities GROUP BY entity_type").fetchall()),
-                "decisions": dict(db.execute("SELECT decision, COUNT(*) FROM decisions WHERE scope_id=? GROUP BY decision",
+                "decisions": dict(db.execute("SELECT decision, COUNT(*) FROM decisions WHERE scope_id=? AND decision<>'blocked' GROUP BY decision",
                                              (GLOBAL,)).fetchall()),
                 "open_reviews": sum(1 for r in self.reviews.values() if r.state == "open"),
                 "known_pieces": self.known.count(),

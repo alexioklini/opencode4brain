@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import hashlib
 import re
 from dataclasses import dataclass, field
 
@@ -586,10 +587,16 @@ class Group:
     word: str = ""                         # the header word that decided, from the list above
     records: list[Record] = field(default_factory=list)
     keys: dict[str, int] = field(default_factory=dict)
+    table: str = ""                        # the table it stands in, known by all its headers (table_mark)
 
     @property
     def label(self) -> str:
         return " + ".join(self.headers)
+
+    @property
+    def header(self) -> str:
+        """The column as a rule names it: its header(s) without case and spacing."""
+        return " + ".join(_plain(header) for header in self.headers)
 
     def record(self, surface: str, searchable: bool, bound: bool) -> int:
         key = nz.decision_key(surface, self.entity_type)
@@ -725,6 +732,15 @@ def _cell_parts(cell: Cell | None, entity_type: str, role: str, strict: bool) ->
     return (lead, parts) if parts else None
 
 
+def _plain(header: str) -> str:
+    return " ".join(str(header).casefold().split())
+
+
+def table_mark(headers: list[str]) -> str:
+    """What a table is known by again: the set of its headers, whatever their order, case and spacing."""
+    return hashlib.sha256("\x00".join(sorted({_plain(header) for header in headers})).encode()).hexdigest()[:16]
+
+
 def _groups(table: Table, typed: dict[int, tuple[str, str, str, str]], groups: list[Group], cells: list[tuple]) -> None:
     def spot(cell: Cell, lead: int, part: Part, group: int, record: int, text: str) -> None:
         start, end = (part[0] + lead, part[1] + lead) if part[0] >= 0 else (-1, -1)
@@ -737,7 +753,8 @@ def _groups(table: Table, typed: dict[int, tuple[str, str, str, str]], groups: l
     for left, right, entity_type in _pairs(table, typed):
         paired.update((left, right))
         by, word = typed[left][2], typed[left][3]
-        group = Group(entity_type, [table.headers[left], table.headers[right]], table.fmt, len(table.rows), by, word)
+        group = Group(entity_type, [table.headers[left], table.headers[right]], table.fmt, len(table.rows), by, word,
+                      table=table_mark(table.headers))
         index = len(groups)
         roles = (typed[left][1], typed[right][1])
         # The halves take the type of the whole: a town next to its postal code is part of an address.
@@ -772,7 +789,8 @@ def _groups(table: Table, typed: dict[int, tuple[str, str, str, str]], groups: l
         entity_type, role, by, word = typed[column]
         if column in paired or role == "houseno":
             continue
-        group = Group(entity_type, [table.headers[column]], table.fmt, len(table.rows), by, word)
+        group = Group(entity_type, [table.headers[column]], table.fmt, len(table.rows), by, word,
+                      table=table_mark(table.headers))
         index = len(groups)
         for row in table.rows:
             found = _cell_parts(row[column], entity_type, role, False)

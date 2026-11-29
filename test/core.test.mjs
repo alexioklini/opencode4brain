@@ -8,7 +8,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
   piiToolOrigin, piiGlob, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
-  piiFindingFooter, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
+  piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
@@ -410,17 +410,17 @@ test("a column is one review item: its title, its group, its choices", () => {
   assert.equal(core.piiItemGroup(single), "PERSON")
   // The decisions are worded for a column, and say that a false positive stays in this chat.
   assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(COLUMN, decision)),
-    ["Alle Werte maskieren und merken", "Alle Werte nur in diesem Chat maskieren", "Fehlalarm, nur für diesen Chat"])
+    ["Spalte maskieren und für mich merken", "Spalte nur in diesem Chat maskieren", "Fehlalarm, nur für diesen Chat"])
   assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(COLUMN, decision, true)),
     ["Spalte maskieren", "nur dieser Chat", "Fehlalarm in diesem Chat"])
   assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(single, decision, true)),
     ["maskieren", "nur dieser Chat", "Fehlalarm"])
-  assert.equal(core.piiDecisionLabel(undefined, "false_positive"), "Fehlalarm")
+  assert.equal(core.piiDecisionLabel(undefined, "false_positive"), "Fehlalarm, für mich merken")
   assert.match(core.PII_COLUMN_NOTE, /Fehlalarm“ gilt bei einer Spalte nur für diesen Chat/)
   assert.equal(core.piiFalsePositiveQuestion(items),
-    "2 Werte werden nie mehr maskiert, auch nicht in anderen Chats. 2 Spalten gelten nur in diesem Chat als Fehlalarm.")
+    "2 Werte werden für dich nie mehr maskiert, auch nicht in deinen anderen Chats. 2 Spalten gelten nur in diesem Chat als Fehlalarm.")
   assert.equal(core.piiFalsePositiveQuestion([COLUMN]), "1 Spalte gilt nur in diesem Chat als Fehlalarm.")
-  assert.equal(core.piiFalsePositiveQuestion([single]), "1 Wert wird nie mehr maskiert, auch nicht in anderen Chats.")
+  assert.equal(core.piiFalsePositiveQuestion([single]), "1 Wert wird für dich nie mehr maskiert, auch nicht in deinen anderen Chats.")
   // A column counts as one entry of the review, whatever it holds.
   assert.equal(core.piiChoiceSummary(items, { 4: "false_positive", 5: "once" }), "2 maskieren und merken · 1 nur dieser Chat · 1 Fehlalarm")
 })
@@ -433,6 +433,32 @@ test("findings of a chat: open ones first", () => {
   ]
   assert.deepEqual(plain(core.piiSortedFindings(findings).map((finding) => finding.entity_type)), ["IBAN_CODE", "PERSON", "ORGANIZATION"])
   assert.equal(core.piiFindingFooter(findings[2]), "Fehlalarm · nicht maskiert")
+})
+
+test("a finding says whose decision holds for it", () => {
+  const footer = (extra) => core.piiFindingFooter({ rating: "false_positive", masked: false, ...extra })
+  assert.equal(footer({ reason: "user" }), "Fehlalarm · deine Entscheidung · nicht maskiert")
+  assert.equal(footer({ reason: "team", by: "Buchhaltung" }), "Fehlalarm · Team Buchhaltung · nicht maskiert")
+  assert.equal(footer({ reason: "all", origin: "rule" }), "Fehlalarm · alle (aus Stimmen abgeleitet) · nicht maskiert")
+  assert.equal(footer({ reason: "all", origin: "bestand" }), "Fehlalarm · alle (Bestand) · nicht maskiert")
+  assert.equal(core.piiFindingFooter({ rating: "confirmed", masked: true, reason: "column" }), "bestätigt · Spaltenregel · maskiert")
+  assert.equal(core.piiFindingFooter({ rating: "once", masked: true, reason: "chat" }), "nur dieser Chat · maskiert")
+  assert.equal(core.piiDecisionReach({ scope_id: "GLOBAL", level: "user" }), "alle meine Chats")
+  assert.equal(core.piiDecisionReach({ scope_id: "GLOBAL", level: "global" }), "alle")
+  assert.equal(core.piiDecisionReach({ scope_id: "ses_1", level: "session" }), "nur ein Chat")
+  assert.equal(core.piiColumnRuleLine({ label: "Nachname", entity_type: "PERSON", decision: "confirmed", level: "user" }),
+    "Spalte „Nachname“ · " + core.piiType("PERSON") + " · maskieren · alle meine Chats")
+})
+
+test("column rules are listed and deleted through the service", async () => {
+  const calls = []
+  const vault = core.createVaultClient(async (method, path, body) => {
+    calls.push([method, path])
+    return { status: 200, body: JSON.stringify(method === "GET" ? { rules: [{ id: 7, label: "Nachname" }] } : { status: "deleted" }) }
+  })
+  assert.deepEqual(plain(await vault.columnRules()), [{ id: 7, label: "Nachname" }])
+  await vault.deleteColumnRule(7)
+  assert.deepEqual(calls, [["GET", "/v1/column-rules"], ["DELETE", "/v1/column-rules/7"]])
 })
 
 test("local models are named in the options", () => {

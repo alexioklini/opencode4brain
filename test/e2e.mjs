@@ -31,6 +31,19 @@ const CUSTOMERS = [
 fs.writeFileSync(path.join(work, "kunden.csv"), ["Kundennr;Nachname;Vorname;E-Mail;Telefon;Umsatz", ...CUSTOMERS.map((row) => row.join(";"))].join("\n") + "\n")
 const VAULT_PORT = 18765
 const MODEL_PORT = 18431
+const ROUTER_PORT = 18432
+
+// ---- the router's user management: who a user's key belongs to -----------------------
+const PEOPLE = {
+  "lru-anna": { user: { id: 1, name: "anna", display_name: "Anna Berger" }, teams: [{ id: 1, name: "Buchhaltung" }] },
+  "lru-bert": { user: { id: 2, name: "bert", display_name: "Bert Huber" }, teams: [{ id: 2, name: "Vertrieb" }] },
+  "lru-carl": { user: { id: 3, name: "carl", display_name: "Carl Wolf" }, teams: [{ id: 1, name: "Buchhaltung" }] },
+}
+const router = http.createServer((req, res) => {
+  const person = PEOPLE[String(req.headers.authorization || "").replace(/^Bearer /, "")]
+  res.writeHead(person && req.url === "/v1/identity" ? 200 : 401, { "content-type": "application/json" })
+  res.end(JSON.stringify(person || { error: "unknown" }))
+})
 const children = []
 const requests = []
 
@@ -100,9 +113,10 @@ function opencode(args, env, modelName = "mock/m1") {
 
 try {
   await new Promise((resolve) => model.listen(MODEL_PORT, "127.0.0.1", resolve))
+  await new Promise((resolve) => router.listen(ROUTER_PORT, "127.0.0.1", resolve))
   const home = path.join(tmp, "vault")
   const service = spawn(python, ["-m", "pii_vault", "--port", String(VAULT_PORT)], {
-    cwd: path.join(root, "pii-vault"), env: { ...process.env, PII_VAULT_HOME: home, PII_VAULT_GRACE: "3" }, stdio: "ignore" })
+    cwd: path.join(root, "pii-vault"), env: { ...process.env, PII_VAULT_HOME: home, PII_VAULT_GRACE: "3", PII_VAULT_ROUTER_URL: `http://127.0.0.1:${ROUTER_PORT}` }, stdio: "ignore" })
   children.push(service)
   await waitFor(`http://127.0.0.1:${VAULT_PORT}/health`)
   const key = fs.readFileSync(path.join(home, "token"), "utf8").trim()
@@ -221,16 +235,55 @@ try {
   assert.ok(!JSON.stringify(diary).includes("Brandstetter") && !JSON.stringify(diary).includes("Nachname"), "the diary holds values or headers")
   console.log("ok 6 - a table from a tool: personal columns are masked cell by cell, the rest stays; tool and user get real values")
 
-  // 7. Without the service nothing is sent.
+  // 7. Two users in two teams, each with the own key in the configuration. What one decides
+  // holds for that one; two who share no team make it hold for all, also for a third.
+  const as = (name) => ({ Authorization: "Bearer lru-" + name, "Content-Type": "application/json" })
+  const greet = "Notiz an Konrad Wiesinger schreiben."
+  const turn = async (name) => {
+    write({ vaultURL, userKey: "lru-" + name, localModels: ["mock/lokal"] })
+    requests.length = 0
+    const result = await opencode([greet], env)
+    return { clear: JSON.stringify(requests).includes("Konrad Wiesinger"), output: result.output }
+  }
+  const falseAlarm = (name) => fetch(vaultURL + "/v1/decisions", { method: "POST", headers: as(name),
+    body: JSON.stringify({ decisions: [{ entity_type: "PERSON", text: "Konrad Wiesinger", decision: "false_positive" }] }) })
+  const first = await turn("anna")
+  assert.ok(!first.clear, "the name reached the model\n" + first.output)
+  const me = await (await fetch(vaultURL + "/v1/me", { headers: as("anna") })).json()
+  assert.deepEqual(me.user.teams, [{ id: 1, name: "Buchhaltung" }])
+  const annas = (await (await fetch(vaultURL + "/v1/sessions", { headers: as("anna") })).json()).sessions
+  assert.equal(annas.length, 1, "Anna sees her chat and no other: " + JSON.stringify(annas))
+  const foreign = await fetch(vaultURL + "/v1/sessions/" + annas[0].session_id + "/tokens", { headers: as("bert") })
+  assert.equal(foreign.status, 403, "Bert reached Anna's chat")
+  assert.equal((await falseAlarm("anna")).status, 200)
+  assert.ok((await turn("anna")).clear, "Anna's false positive does not hold in her next chat")
+  assert.ok(!(await turn("bert")).clear, "Anna's false positive holds for Bert")
+  assert.ok(!(await turn("carl")).clear, "one vote made a rule for the team")
+  assert.equal((await falseAlarm("bert")).status, 200)
+  const derived = (await (await fetch(vaultURL + "/v1/events?kind=rule_derived", { headers: auth })).json()).events
+  assert.deepEqual(derived.map((event) => [event.data.level, event.data.voters]), [["global", [1, 2]]])
+  assert.ok(!JSON.stringify(derived).includes("Wiesinger"), "the diary holds the value")
+  const third = await turn("carl")
+  assert.ok(third.clear, "the rule for all does not reach a third user\n" + third.output)
+  const carls = (await (await fetch(vaultURL + "/v1/sessions", { headers: as("carl") })).json()).sessions
+  // His first chat held the value masked; it now says why it is free. The new chat never took it in.
+  assert.equal(carls.length, 2, JSON.stringify(carls))
+  const why = (await (await fetch(vaultURL + "/v1/sessions/" + carls.at(-1).session_id + "/findings", { headers: as("carl") })).json()).findings
+  assert.deepEqual(why.filter((finding) => finding.text === "Konrad Wiesinger").map((finding) => [finding.rating, finding.reason, finding.origin]),
+    [["false_positive", "all", "rule"]])
+  console.log("ok 7 - two users in two teams: a decision holds for its user, two apart make a rule for all")
+
+  // 8. Without the service nothing is sent.
   service.kill()
   await new Promise((resolve) => setTimeout(resolve, 500))
   requests.length = 0
   const closed = await opencode(["Hallo Lukas Maier"], env)
   assert.equal(requests.filter((request) => JSON.stringify(request).includes("Hallo")).length, 0, "a request left without protection")
   assert.ok(/PII-Schutz/.test(closed.output), "the failure is not explained\n" + closed.output)
-  console.log("ok 7 - service down: the request is not sent")
+  console.log("ok 8 - service down: the request is not sent")
 } finally {
   for (const child of children) child.kill()
   model.close()
+  router.close()
   fs.rmSync(tmp, { recursive: true, force: true })
 }

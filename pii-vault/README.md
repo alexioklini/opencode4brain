@@ -155,6 +155,16 @@ the service (since 1.2.0):
 
 `GET /v1/me` tells a caller who the service takes it for.
 
+**Whom a decision holds for (since 1.3.0).** What a user decides ("confirmed", "false_positive")
+holds for that user; "once" for the chat; with the service's token for all. The narrowest wins:
+chat, user, team, all. A user's false positive is a vote: two users of one team make it a rule
+for the team, two who share no team a rule for all, unless somebody concerned wants the value
+masked (`PII_VAULT_RISE_TEAM`, `PII_VAULT_RISE_ALL`, never for the types in `PII_VAULT_NO_RISE`).
+A rule falls when a vote is taken back; the administration can lift one for good in the web GUI.
+A decision for a whole table column is kept as one rule for the column (known again by its
+header and the headers of its table), not as a decision per value; column rules never rise.
+Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1.
+
 | Route | Purpose |
 |---|---|
 | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` | masked texts; with `interactive` and undecided values also `review: {id, count}`; `confidential` hits instead when a marking is found; `format: "json"` see [Structured data](#structured-data) |
@@ -164,8 +174,9 @@ the service (since 1.2.0):
 | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` | decide a whole review in one call |
 | `POST /v1/deanonymize` `{session_id, texts}` | placeholders back to values |
 | `GET /v1/sessions/{id}/tokens` | placeholder → value, for turning a response stream back |
-| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings |
-| `GET/POST/DELETE /v1/decisions` | list, set (`confirmed`, `once`, `false_positive`, `reset`), delete |
+| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings, and why: `reason` (`chat`, `user`, `team`, `all`, `column`), `by` (the team), `origin` (`bestand`, `rule`, `admin`) |
+| `GET/POST/DELETE /v1/decisions` | list (a user: the own ones only), set (`confirmed`, `once`, `false_positive`, `reset`), delete |
+| `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` | rules for whole table columns (a user: the own ones only) |
 | `GET /v1/sessions` | chats that hold values, with counts |
 | `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge?older_than_days=` | audit and retention |
 | `GET /v1/events` | the diary: requests with timings, reviews, decisions, errors |
@@ -226,9 +237,10 @@ takes effect at once and ends every open session. Delete the file to switch the 
 | `POST /ui/api/chat/delete` `{id}` | deletes the chat (through the engine) |
 | `GET /ui/api/events?kind=&chat=&request_id=&problems=&no404=&since_minutes=&start=&end=&before=&after=&limit=` | the diary; `start`/`end` in Vienna time (`2026-11-29T10:15`) |
 | `GET /ui/api/find?q=` | a request id (or its beginning) or part of a chat id |
-| `GET /ui/api/decisions?scope=&entity_type=&q=` | remembered decisions without their texts; `scope`: `global`, `chats` or a chat id |
+| `GET /ui/api/decisions?scope=&entity_type=&q=` | remembered decisions without their texts; `scope`: `global`, `teams`, `users`, `chats` or a chat id; each with `scope`, `name` (team or user) and `origin` |
 | `POST /ui/api/decisions/reveal` | the same with texts; written to the diary |
-| `POST /ui/api/decisions/change` `{id, decision}`, `POST /ui/api/decisions/delete` `{id}` | `confirmed` or `false_positive`, always for all chats; delete resets (through the engine) |
+| `POST /ui/api/decisions/change` `{id, decision}`, `POST /ui/api/decisions/delete` `{id}` | `confirmed` or `false_positive`, always for all (decisions for all and for a chat only); delete resets (through the engine), lifts a derived rule (it stays lifted, `decision: "blocked"`) or deletes a user's vote |
+| `GET /ui/api/column-rules`, `POST /ui/api/column-rules/delete` `{id}`, `POST /ui/api/column-rules/widen` `{id}` | rules for whole columns; `widen` makes one hold for all |
 
 **Behind a tunnel.** Forward only `/`, `/ui` and `/ui/*` to the service. `/v1/*` and above all
 `/pair` (it hands the access token to the first caller while pairing is open) have no business on
@@ -279,6 +291,8 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | `PII_VAULT_HOME` | `~/.pii-vault` | database, token, logs |
 | `PII_VAULT_ROUTER_URL` | – (launchd file: `http://127.0.0.1:8424`) | LLM router that manages the users; empty: only the service's token opens |
 | `PII_VAULT_IDENTITY_TTL` | 120 | seconds an answer of the router is remembered |
+| `PII_VAULT_RISE_TEAM` / `PII_VAULT_RISE_ALL` | 2 / 2 | users of one team / users who share no team that make a false positive a rule for the team / for all; 0 = never |
+| `PII_VAULT_NO_RISE` | keys, DB access, IBAN, BIC, card, passport, social security and tax numbers | entity types whose false positives never rise |
 | `PII_VAULT_GRACE` | `2` | seconds a new review waits for a review screen to take it |
 | `PII_VAULT_GRACE_UNATTENDED` | `0.5` | the same for a chat whose last review nobody took |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | see above | confidentiality markings, comma separated; `off` for none |

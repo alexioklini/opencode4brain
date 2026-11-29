@@ -7,9 +7,27 @@ Stand 29.11.2026 · für eine neue Sitzung geschrieben, die nichts von der bishe
 | Schritt | Stand |
 |---|---|
 | 1 Entscheidungen | geklärt am 29.11.2026, siehe „Entschieden“ |
-| 2 Router: Nutzer, Teams, Auskunft, GUI | umgesetzt in `llm-router` 0.1.278 (`router/users.py`, `docs/users.md`); **noch nicht ausgerollt**, für `ar-sitzung` ist noch kein Nutzer angelegt |
-| 3 Vault: Anmeldung über den Router, Besitzer je Chat, Zugriffsprüfung | umgesetzt in Dienst 1.2.0 und Plugin 0.6.0 (`docs/pii-schutz.md` Abschnitt 9.1); **noch nicht ausgerollt** |
-| 4 – 8 | offen |
+| 2 Router: Nutzer, Teams, Auskunft, GUI | umgesetzt in `llm-router` 0.1.278 (`router/users.py`, `docs/users.md`) |
+| 3 Vault: Anmeldung über den Router, Besitzer je Chat, Zugriffsprüfung | umgesetzt in Dienst 1.2.0 und Plugin 0.6.0 (`docs/pii-schutz.md` Abschnitt 9.1) |
+| 4 Stimmen und Stufen | umgesetzt in Dienst 1.3.0: Geltung `user:<Nr>`, `team:<Nr>`, `GLOBAL` in `decisions`, Herkunft `origin` (Abschnitt 7.1) |
+| 5 Ableitungsregeln | umgesetzt in Dienst 1.3.0 (Abschnitt 7.1.1): Rücknahme, Gegenstimme, Arten, die nie aufsteigen, Protokoll, Aufheben in der Weboberfläche |
+| 6 Spaltenregeln | umgesetzt in Dienst 1.3.0 und Plugin 0.7.0 (Abschnitt 7.1.2) |
+| 7 Plugin | umgesetzt in 0.7.0: Herkunft je Wert, Wortlaut „für mich merken“, Spaltenregeln in `/pii`; `test/e2e.mjs` mit zwei Nutzern in zwei Teams |
+| 8 Doku | `docs/pii-schutz.md`, beide READMEs, `docs/users.md` im Router |
+
+Wie umgesetzt, wo der Plan mehrere Wege offen ließ:
+
+- **Stimmen** sind die Zeilen `user:<Nr>` in `decisions`, keine eigene Tabelle.
+- **Schwellen** (Frage 5): 2 und 2, für den ganzen Dienst einstellbar, nicht je Team. Eine
+  Gegenstimme („maskieren“) ist ein Veto: im Team gegen die Team-Regel, überall gegen die Regel für alle.
+- **Von Hand** (Frage 6): nur die Verwaltung, in der Weboberfläche des Dienstes.
+- **Sichtbarkeit** (Frage 7): Nutzer sehen die abgeleitete Regel und den Namen des Teams, nicht die Stimmen.
+- **Nie aufsteigend** (Frage 8): `PII_VAULT_NO_RISE`, dazu alles aus Spalten.
+- **Spalten** (Frage 10): wiedererkannt an Art, Überschrift und den Überschriften der ganzen
+  Tabelle, ohne Auswahl im Dialog. Der Dateipfad zählt nicht (je Rechner anders). Eine
+  Spaltenregel gilt für Chat oder Nutzer; für alle setzt sie nur die Verwaltung.
+- **Bestand aus Spalten** (Frage 11): bleibt als Einzelentscheidungen; der Zwischenschritt
+  entfiel, weil die Spaltenregeln gleich kamen.
 
 ## Entschieden (29.11.2026)
 

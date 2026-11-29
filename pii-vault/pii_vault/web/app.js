@@ -17,6 +17,9 @@
     purge: 'Aufgeräumt', service_started: 'Dienst gestartet', error: 'Fehler', rejected: 'Abgewiesen',
     gui_login: 'Anmeldung', gui_login_failed: 'Anmeldung fehlgeschlagen', gui_lockout: 'Anmeldung gesperrt',
     gui_logout: 'Abmeldung', gui_reveal: 'Echte Werte angezeigt', gui_action: 'Aktion in der Weboberfläche',
+    rule_derived: 'Regel abgeleitet', rule_withdrawn: 'Regel entfallen', rule_lifted: 'Regel aufgehoben',
+    session_claimed: 'Chat einem Nutzer zugeordnet', column_rule_deleted: 'Spaltenregel gelöscht',
+    column_rule_widened: 'Spaltenregel gilt für alle',
   };
   const DECISION = { confirmed: 'maskieren', once: 'nur in diesem Chat maskieren', false_positive: 'Fehlalarm', reset: 'zurückgesetzt' };
   const RATING = { confirmed: 'maskieren, gemerkt', once: 'nur in diesem Chat', false_positive: 'Fehlalarm', open: 'offen, ohne Entscheidung' };
@@ -32,8 +35,12 @@
     waited_ms: 'Gewartet (ms)', decisions: 'Entscheidungen', open_ms: 'Offen (ms)', reason: 'Grund', attended: 'Übernommen',
     version: 'Version', failures: 'Fehlversuche', seconds: 'Sekunden', scope: 'Geltung', what: 'Was', values: 'Einträge',
     action: 'Aktion', entity_type: 'Art des Werts', decision: 'Entscheidung', before: 'Vorher', sessions: 'Chats',
-    older_than_days: 'Älter als (Tage)' };
-  const ACTION = { chat_deleted: 'Chat gelöscht', decision_changed: 'Entscheidung geändert', decision_deleted: 'Entscheidung gelöscht' };
+    older_than_days: 'Älter als (Tage)', level: 'Stufe', team: 'Team', voters: 'Stimmen (Nutzer-IDs)',
+    votes_free: 'Stimmen Fehlalarm (Nutzer-IDs)', votes_mask: 'Stimmen maskieren (Nutzer-IDs)', user: 'Nutzer-ID', name: 'Kennung' };
+  const LEVEL = { global: 'für alle', team: 'für ein Team', user: 'für einen Nutzer', chat: 'für einen Chat', session: 'für einen Chat' };
+  const HOW = { bestand: 'Bestand', rule: 'aus Stimmen abgeleitet', admin: 'von der Verwaltung gesetzt' };
+  const ACTION = { chat_deleted: 'Chat gelöscht', decision_changed: 'Entscheidung geändert', decision_deleted: 'Entscheidung gelöscht',
+    rule_lifted: 'Abgeleitete Regel aufgehoben', column_rule_deleted: 'Spaltenregel gelöscht', column_rule_widened: 'Spaltenregel gilt jetzt für alle' };
 
   // ---- small tools ----------------------------------------------------------------
 
@@ -292,6 +299,13 @@
       case 'gui_reveal':
         parts.push((d.what === 'decisions' ? 'Texte der Entscheidungen' : 'Werte des Chats') + ', ' + some(d.values, 'Eintrag', 'Einträge') + ', von ' + (d.address || '?'));
         break;
+      case 'rule_derived':
+      case 'rule_withdrawn':
+      case 'rule_lifted':
+        parts.push((d.entity_type || '') + ' · Fehlalarm ' + (d.level === 'team' ? 'für Team ' + (d.team || d.scope || '?') : 'für alle'));
+        if (d.voters) parts.push('Stimmen von Nutzer ' + d.voters.join(', '));
+        if (d.votes_mask && d.votes_mask.length) parts.push('Gegenstimme von Nutzer ' + d.votes_mask.join(', '));
+        break;
       case 'gui_action':
         parts.push(ACTION[d.action] || d.action || '');
         if (d.entity_type) parts.push(d.entity_type + (d.decision ? ': ' + (DECISION[d.decision] || d.decision) : ''));
@@ -514,7 +528,8 @@
           fact('Werte', count(data.values), some(types.length, 'Art', 'Arten')),
           fact('Gemerkte Entscheidungen', count((decisions.confirmed || 0) + (decisions.false_positive || 0)),
             count(decisions.confirmed || 0) + ' maskieren · ' + count(decisions.false_positive || 0) + ' Fehlalarm · '
-            + count(decisions.chat || 0) + ' nur für einen Chat'),
+            + count(decisions.chat || 0) + ' nur für einen Chat · ' + count(decisions.user || 0) + ' von Nutzern · '
+            + count(decisions.team || 0) + ' für Teams · ' + some(decisions.columns || 0, 'Spaltenregel', 'Spaltenregeln')),
           fact('Offene Prüfungen', count((data.open_reviews || []).length), 'warten auf eine Entscheidung'),
           fact('Fehler, 24 Stunden', count(data.errors_24h), null, data.errors_24h > 0),
           fact('Abgewiesen, 24 Stunden', count(data.rejected_24h), 'Antworten mit Status 400 und höher'),
@@ -583,11 +598,12 @@
         return;
       }
       fill(body, h('div', { class: 'tablewrap' }, h('table', {},
-        h('thead', {}, h('tr', {}, h('th', {}, 'Chat'), h('th', { class: 'num' }, 'Werte'), h('th', {}, 'Letzte Aktivität'),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Chat'), h('th', {}, 'Nutzer'), h('th', { class: 'num' }, 'Werte'), h('th', {}, 'Letzte Aktivität'),
           h('th', {}, 'Prüfung'), h('th', { class: 'num' }, 'Fehler'), h('th', { class: 'num' }, 'Einträge'))),
         h('tbody', {}, data.chats.map((chat) => h('tr', { class: 'click' + (chat.errors ? ' bad' : ''),
           onclick: () => { window.location.hash = '#/chat/' + encodeURIComponent(chat.session_id); } },
         h('td', { class: 'id' }, chatLink(chat.session_id)),
+        h('td', {}, chat.owner || h('span', { class: 'dim' }, '–')),
         h('td', { class: 'num' }, count(chat.values)),
         timeCell(chat.last_activity),
         h('td', {}, chat.review ? tag('offen, ' + some(chat.review.findings, 'Fund', 'Funde'), 'warn') : h('span', { class: 'dim' }, 'keine')),
@@ -736,12 +752,14 @@
   function viewDecisions(root, params) {
     const token = shown;
     const onlyChat = params.get('chat') || '';
-    const scope = h('select', { 'aria-label': 'Geltung' }, h('option', { value: '' }, 'Alle'), h('option', { value: 'global' }, 'Für alle Chats'),
+    const scope = h('select', { 'aria-label': 'Geltung' }, h('option', { value: '' }, 'Alle'), h('option', { value: 'global' }, 'Für alle'),
+      h('option', { value: 'teams' }, 'Für ein Team'), h('option', { value: 'users' }, 'Für einen Nutzer'),
       h('option', { value: 'chats' }, 'Nur für einen Chat'));
     const type = h('select', { 'aria-label': 'Art' }, h('option', { value: '' }, 'Alle Arten'));
     const text = h('input', { type: 'search', placeholder: 'Text enthält …', 'aria-label': 'Text' });
     const status = h('span', { class: 'dim' });
     const body = h('div');
+    const columns = h('div');
     const problem = h('div');
     let revealed = false;
     let typesKnown = '';
@@ -749,7 +767,7 @@
       onlyChat ? h('p', {}, 'Nur Entscheidungen für den Chat ', chatLink(onlyChat), ' · ', h('a', { href: '#/entscheidungen' }, 'alle zeigen')) : null,
       h('div', { class: 'filters' }, onlyChat ? null : scope, type, text,
         h('button', { onclick: () => { revealed = !revealed; load(); } }, 'Texte anzeigen oder verbergen'), status),
-      problem, body]);
+      problem, body, columns]);
 
     const filters = () => ({ scope: onlyChat || scope.value, entity_type: type.value, q: text.value.trim() });
 
@@ -770,17 +788,22 @@
           h('th', {}, 'Seit'), h('th', {}, 'Ändern'))),
         h('tbody', {}, list.map((entry) => {
           const mask = entry.decision !== 'false_positive';
+          const lifted = entry.decision === 'blocked';
+          const fixed = entry.scope === 'user' || entry.scope === 'team' || lifted;   // only to delete
+          const holds = entry.scope === 'global' ? 'für alle' : entry.scope === 'team' ? 'für Team ' + entry.name
+            : entry.scope === 'user' ? 'für Nutzer ' + entry.name : ['nur in ', chatLink(entry.session_id)];
           return h('tr', {},
             h('td', { class: 'mono' }, entry.entity_type),
             h('td', { class: 'wide' }, entry.text === null ? h('span', { class: 'dim' }, 'verborgen') : entry.text),
-            h('td', {}, mask ? tag('maskieren', 'good') : tag('Fehlalarm')),
-            h('td', { class: 'id' }, entry.scope === 'global' ? 'in allen Chats' : ['nur in ', chatLink(entry.session_id)]),
+            h('td', {}, lifted ? tag('Regel aufgehoben') : mask ? tag('maskieren', 'good') : tag('Fehlalarm')),
+            h('td', { class: 'id' }, holds, HOW[entry.origin] && !lifted ? h('div', { class: 'dim' }, HOW[entry.origin]) : null),
             timeCell(entry.created_at),
             h('td', { class: 'nowrap' },
-              mask ? h('button', { class: 'small', onclick: () => change(entry, 'false_positive') }, 'Zu Fehlalarm') : null,
-              !mask ? h('button', { class: 'small', onclick: () => change(entry, 'confirmed') }, 'Zu maskieren') : null,
-              mask && entry.scope === 'chat' ? [' ', h('button', { class: 'small', onclick: () => change(entry, 'confirmed') }, 'In allen Chats maskieren')] : null,
-              ' ', h('button', { class: 'small danger', onclick: () => remove(entry) }, 'Löschen')));
+              mask && !fixed ? h('button', { class: 'small', onclick: () => change(entry, 'false_positive') }, 'Zu Fehlalarm') : null,
+              !mask && !fixed ? h('button', { class: 'small', onclick: () => change(entry, 'confirmed') }, 'Zu maskieren') : null,
+              mask && entry.scope === 'chat' ? [' ', h('button', { class: 'small', onclick: () => change(entry, 'confirmed') }, 'Für alle maskieren')] : null,
+              ' ', h('button', { class: 'small danger', onclick: () => remove(entry) },
+                lifted ? 'Wieder zulassen' : entry.origin === 'rule' ? 'Aufheben' : 'Löschen')));
         })))));
     }
 
@@ -807,15 +830,60 @@
     }
 
     async function remove(entry) {
+      if (entry.decision === 'blocked') {
+        if (await ask('Regel wieder zulassen?', ['Die Aufhebung für ' + what(entry) + ' wird gelöscht. Reichen die Stimmen der Nutzer, entsteht die Regel sofort wieder.'],
+          'Wieder zulassen')) await act('decisions/delete', { id: entry.id });
+        return;
+      }
+      if (entry.origin === 'rule') {
+        if (await ask('Abgeleitete Regel aufheben?', ['Die Regel für ' + what(entry) + ' wird aufgehoben und entsteht aus denselben oder weiteren Stimmen nicht wieder.',
+          'Die Entscheidungen der einzelnen Nutzer bleiben für sie selbst bestehen.'], 'Aufheben')) await act('decisions/delete', { id: entry.id });
+        return;
+      }
       const lines = ['Die Entscheidung für ' + what(entry) + ' wird gelöscht. Beim nächsten Vorkommen wird wieder gefragt.'];
-      if (entry.scope === 'chat') lines.push('Gibt es für denselben Wert auch eine Entscheidung für alle Chats, wird sie mit gelöscht.');
+      if (entry.scope === 'chat') lines.push('Gibt es für denselben Wert auch eine Entscheidung für alle, wird sie mit gelöscht.');
+      if (entry.scope === 'user') lines.push('Das ist die Stimme eines Nutzers: Eine daraus abgeleitete Regel für ein Team oder für alle kann damit entfallen.');
       if (await ask('Entscheidung löschen?', lines, 'Löschen')) await act('decisions/delete', { id: entry.id });
+    }
+
+    function drawColumns(rules) {
+      if (onlyChat) rules = rules.filter((rule) => rule.scope_id === onlyChat);
+      if (!rules.length) return fill(columns);
+      fill(columns, h('h2', {}, 'Spaltenregeln'),
+        h('p', { class: 'dim' }, 'Eine Regel gilt für eine ganze Tabellenspalte, wiedererkannt an ihrer Überschrift und den Überschriften ihrer Tabelle. Für die einzelnen Werte gibt es keine Entscheidungen.'),
+        h('div', { class: 'tablewrap' }, h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'Art'), h('th', {}, 'Spalte'), h('th', {}, 'Zuerst gesehen in'), h('th', {}, 'Entscheidung'),
+            h('th', {}, 'Gilt'), h('th', {}, 'Seit'), h('th', {}, 'Ändern'))),
+          h('tbody', {}, rules.map((rule) => h('tr', {},
+            h('td', { class: 'mono' }, rule.entity_type),
+            h('td', {}, rule.label),
+            h('td', { class: 'dim' }, rule.source || '–'),
+            h('td', {}, rule.decision === 'false_positive' ? tag('Fehlalarm') : tag('maskieren', 'good')),
+            h('td', { class: 'id' }, rule.level === 'global' ? 'für alle' : rule.level === 'user' ? 'für Nutzer ' + (rule.name || rule.scope_id)
+              : ['nur in ', chatLink(rule.scope_id)], HOW[rule.origin] ? h('div', { class: 'dim' }, HOW[rule.origin]) : null),
+            timeCell(rule.created_at),
+            h('td', { class: 'nowrap' },
+              rule.level !== 'global' ? h('button', { class: 'small', onclick: () => widen(rule) }, 'Für alle') : null, ' ',
+              h('button', { class: 'small danger', onclick: () => dropRule(rule) }, 'Löschen'))))))));
+    }
+
+    async function widen(rule) {
+      const how = rule.decision === 'false_positive' ? 'nie maskiert' : 'ohne Nachfrage maskiert';
+      if (await ask('Spaltenregel für alle setzen?', ['Die Spalte „' + rule.label + '“ (' + rule.entity_type + ') wird ab jetzt bei allen Nutzern ' + how
+        + ', in jeder Tabelle mit denselben Überschriften.'], 'Für alle setzen')) await act('column-rules/widen', { id: rule.id });
+    }
+
+    async function dropRule(rule) {
+      if (await ask('Spaltenregel löschen?', ['Die Regel für die Spalte „' + rule.label + '“ wird gelöscht. Beim nächsten Mal wird wieder nach der Spalte gefragt.',
+        'Werte, die schon in Chats stehen, bleiben, wie sie sind.'], 'Löschen')) await act('column-rules/delete', { id: rule.id });
     }
 
     async function load() {
       try {
         const data = revealed ? await api('decisions/reveal', { method: 'POST', body: filters() }) : await api('decisions' + qs(filters()));
         if (token === shown) draw(data);
+        const rules = await api('column-rules');
+        if (token === shown) drawColumns(rules.rules || []);
       } catch (error) {
         if (token === shown) fill(body, failure(error, load));
       }

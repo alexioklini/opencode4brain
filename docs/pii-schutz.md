@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.6.0 · Dienst `pii-vault` 1.2.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.7.0 · Dienst `pii-vault` 1.3.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -405,30 +405,88 @@ das Modell bereits kennt, lassen sich aber weiterhin zurückübersetzen.
 
 ### 7.1 Entscheidungen
 
+Eine Entscheidung gehört dem **Nutzer**, der sie trifft (ab Dienst 1.3.0; wer ein Nutzer ist,
+steht in Abschnitt 9.1):
+
 | Entscheidung | Wirkung | Gilt |
 |---|---|---|
-| **Maskieren und merken** | wird gedeckt, ab jetzt ohne Nachfrage | in allen Chats |
+| **Maskieren und für mich merken** | wird gedeckt, ab jetzt ohne Nachfrage | in allen Chats **dieses Nutzers** |
 | **Nur in diesem Chat maskieren** | wird gedeckt; der nächste Chat fragt wieder | in diesem Chat |
-| **Fehlalarm** | wird nie mehr gedeckt | in allen Chats |
-| **Zurücksetzen** | Entscheidung gelöscht; beim nächsten Vorkommen wird gefragt | – |
+| **Fehlalarm, für mich merken** | wird nie mehr gedeckt | in allen Chats **dieses Nutzers**; zählt als Stimme (Abschnitt 7.1.1) |
+| **Zurücksetzen** | eigene Entscheidung gelöscht; es gilt wieder, was von Team oder allen kommt, sonst wird gefragt | – |
 
-Für eine **ganze Tabellenspalte** (Abschnitt 14) gibt es dieselben drei Entscheidungen, sie
-gelten für alle Werte der Spalte, die noch keine Entscheidung haben:
+Für einen Wert kann es Entscheidungen auf vier Stufen geben. **Die engste gewinnt:**
 
-| Entscheidung für eine Spalte | Wirkung | Gilt |
-|---|---|---|
-| **Alle Werte maskieren und merken** | jeder Wert wie „Maskieren und merken“ | in allen Chats |
-| **Alle Werte nur in diesem Chat maskieren** | jeder Wert wie „Nur in diesem Chat maskieren“ | in diesem Chat |
-| **Fehlalarm, nur für diesen Chat** | kein Wert der Spalte wird in diesem Chat gedeckt | **nur in diesem Chat** |
+| Stufe | Woher sie kommt |
+|---|---|
+| 1. Chat | „Nur in diesem Chat maskieren“ |
+| 2. Nutzer | „für mich merken“ |
+| 3. Team | aus Stimmen abgeleitet (Abschnitt 7.1.1) |
+| 4. alle | Bestand von vor 1.3.0, aus Stimmen abgeleitet, oder von der Verwaltung gesetzt |
 
-Ein Fehlalarm für eine Spalte setzt also **nichts** auf die allgemeine Liste der Werte, die nie
-gedeckt werden: Hunderte Namen aus einer Tabelle gehören dort nicht hin. Der nächste Chat fragt
-wieder. Jeder einzelne Wert lässt sich über `/pii` weiterhin für sich einstufen.
+Ein Nutzer kann also eine Regel seines Teams oder eine für alle **für sich** überstimmen. Wer
+mit dem Verwaltungsschlüssel entscheidet (Weboberfläche, `vault_ctl.py`), entscheidet für alle.
+Die allgemeinen Entscheidungen von vor 1.3.0 bleiben als „alle“ mit der Herkunft „Bestand“.
+
+`/pii` und der Prüfdialog zeigen bei jedem Wert, **warum** er so behandelt wird: „deine
+Entscheidung“, „Team Buchhaltung“, „alle (aus Stimmen abgeleitet)“, „alle (Bestand)“,
+„Spaltenregel“.
 
 Eine Entscheidung gilt für **alle Schreibweisen** eines Werts: Sie hängt an einem
 vereinheitlichten Schlüssel (Person ohne Titel und Umlaute, Firma ohne Rechtsform, Telefon als
-internationale Nummer, Codes ohne Trennzeichen, Adresse mit ausgeschriebener „Straße“). Eine
-Entscheidung für den Chat geht der allgemeinen vor.
+internationale Nummer, Codes ohne Trennzeichen, Adresse mit ausgeschriebener „Straße“).
+
+#### 7.1.1 Vom Nutzer zum Team zu allen
+
+Jeder „Fehlalarm, für mich merken“ ist eine **Stimme**. Der Dienst leitet daraus Regeln ab:
+
+| Regel | Auslöser | Wirkung |
+|---|---|---|
+| Team | 2 Nutzer **desselben Teams** werten denselben Wert als Fehlalarm, und kein Mitglied dieses Teams will ihn maskiert | Fehlalarm für das Team |
+| alle | 2 Nutzer, die **kein Team gemeinsam** haben, tun es, und niemand will ihn maskiert | Fehlalarm für alle |
+
+- **Nur Fehlalarme steigen auf.** „Maskieren und für mich merken“ gilt nur für den Nutzer, ist
+  aber eine **Gegenstimme**: im eigenen Team verhindert sie die Team-Regel, überall die Regel für alle.
+- **Rücknahme:** Nimmt ein Nutzer seine Stimme zurück oder ändert sie, wird neu gerechnet; eine
+  Regel unter der Schwelle entfällt sofort. Die Entscheidungen der Einzelnen bleiben für sie bestehen.
+- **Unabhängig** heißt: verschiedene Nutzer ohne gemeinsames Team. Ein Nutzer ohne Team hat mit
+  niemandem eines gemeinsam. Ein Nutzer in mehreren Teams zählt in jedem.
+- **Steigen nie auf:** Zugangsschlüssel (`API_KEY`), Datenbankzugänge (`DB_CONN`), IBAN, BIC,
+  Kartennummern, Ausweis-, Sozialversicherungs- und Steuernummern (`PII_VAULT_NO_RISE`), und
+  alles, was über eine **Spalte** entschieden wurde (Abschnitt 14.4).
+- **Teams** kennt der Dienst so, wie der Router sie beim letzten Aufruf des Nutzers genannt hat.
+  Wechselt jemand das Team, wird beim nächsten Aufruf neu gerechnet, und seine Chats folgen den
+  Regeln des neuen Teams.
+- **Sichtbarkeit:** Ein Nutzer sieht die abgeleitete Regel (mit dem Namen des Teams), nicht, wer
+  gestimmt hat. Die Verwaltung sieht im Protokoll die Nummern der Nutzer, nie den Wert.
+- **Von Hand:** Nur die Verwaltung hebt eine abgeleitete Regel auf (Weboberfläche,
+  „Entscheidungen“ → „Aufheben“). Sie bleibt dann aufgehoben, auch wenn weitere Stimmen kommen,
+  bis die Aufhebung dort wieder gelöscht wird („Wieder zulassen“).
+- Schwellen: `PII_VAULT_RISE_TEAM` und `PII_VAULT_RISE_ALL` (Vorgabe je 2; 0 schaltet die Stufe ab).
+
+#### 7.1.2 Ganze Spalten
+
+Für eine **ganze Tabellenspalte** (Abschnitt 14) gibt es dieselben drei Entscheidungen. Gemerkt
+wird **eine Regel für die Spalte**, keine Entscheidung je Wert:
+
+| Entscheidung für eine Spalte | Wirkung | Gilt |
+|---|---|---|
+| **Spalte maskieren und für mich merken** | die Spalte wird gedeckt, auch mit neuen Zeilen, ohne Nachfrage | in allen Chats dieses Nutzers |
+| **Spalte nur in diesem Chat maskieren** | die Spalte wird in diesem Chat gedeckt | in diesem Chat |
+| **Fehlalarm, nur für diesen Chat** | kein Wert der Spalte wird in diesem Chat gedeckt | **nur in diesem Chat** |
+
+- **Wiedererkannt** wird eine Spalte an ihrer Art, ihrer Überschrift und den **Überschriften der
+  ganzen Tabelle** (ohne Reihenfolge, Groß-/Kleinschreibung und Leerraum) – nicht am Dateipfad,
+  der je Rechner anders ist. Dieselbe Tabelle mit neuen Zeilen fällt unter die Regel; eine
+  Tabelle mit anderen Spalten ist eine andere Tabelle, nach ihr wird gefragt.
+- **Der einzelne Wert hat das letzte Wort:** Eine Entscheidung für einen Wert (jede Stufe) geht
+  der Spaltenregel vor.
+- **Keine Stimmen:** Werte aus Spalten stimmen nicht ab, und eine Spaltenregel steigt nie von
+  selbst auf. Für alle setzt sie nur die Verwaltung (Weboberfläche, „Spaltenregeln“ → „Für alle“).
+- In `/pii` unter „Meine gemerkten Entscheidungen“ stehen die Spaltenregeln als eigene, kurze
+  Liste und lassen sich dort löschen. Werte, die schon in Chats stehen, bleiben dabei, wie sie sind.
+- **Bestand:** Entscheidungen, die vor 1.3.0 je Wert aus Spalten geschrieben wurden, bleiben als
+  Einzelentscheidungen bestehen.
 
 ### 7.2 Ablauf der Prüfung
 
@@ -531,7 +589,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/deanonymize` `{session_id, texts}` |
 | Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
-| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings`, `POST /v1/decisions`, `GET /v1/decisions` |
+| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings` (je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer nur die eigenen; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“), `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
@@ -573,14 +631,16 @@ Der Dienst führt keine Nutzer. Personen, Teams und ihre Schlüssel verwaltet de
   Entscheidung für den Chat). Jeder andere Nutzer bekommt für diesen Chat 403, auf jeder Route:
   Werte, Funde, Export, Löschen, Prüfungen (sehen, übernehmen, abwarten, entscheiden),
   Entscheidungen und Protokoll des Chats. `GET /v1/sessions`, `GET /v1/review/pending` und
-  `GET /v1/decisions` zeigen einem Nutzer nur Eigenes (und die allgemeinen Entscheidungen).
+  `GET /v1/decisions` zeigen einem Nutzer nur Eigenes.
 - **Chats von früher** haben keinen Besitzer. Wer einen fortsetzt, übernimmt ihn; bis dahin
   erreicht ihn nur die Verwaltung. Ein gelöschter Chat ist wieder frei.
 - **Nur Verwaltung:** `POST /v1/sessions/purge` und `GET /v1/events` ohne Chat.
-- **Noch für alle:** „Maskieren und merken“ und „Fehlalarm“ gelten bis zum nächsten Schritt
-  weiter in allen Chats aller Nutzer (Abschnitt 7.1); Entscheidungen je Nutzer, Team und für
-  alle folgen nach [`plan-nutzer.md`](plan-nutzer.md). Die vorab geprüften Textstücke
-  (Abschnitt 11) teilen sich alle; sie enthalten Funde, keine Zuordnung zu Chats.
+- **Entscheidungen je Nutzer (ab 1.3.0):** Was ein Nutzer entscheidet, gilt für ihn; Team und
+  alle folgen aus Stimmen (Abschnitt 7.1). `GET /v1/decisions` und `GET /v1/column-rules` zeigen
+  einem Nutzer nur die eigenen Einträge, nicht die Werte anderer. Als Chat-Kennung sind `GLOBAL`,
+  `user:…` und `team:…` nicht zulässig.
+- Die vorab geprüften Textstücke (Abschnitt 11) teilen sich alle; sie enthalten Funde, keine
+  Zuordnung zu Chats.
 - Ohne `PII_VAULT_ROUTER_URL` öffnet nur der Verwaltungsschlüssel – der Stand vor 1.2.0.
 
 Der Verwaltungsschlüssel liegt auf dem M4 in `~/.pii-vault/token`. Übertragen wird er einmalig
@@ -596,7 +656,9 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
 | `entities` | je Chat: Art, Nummer, vereinheitlichter Schlüssel, Zustand (aktiv / freigegeben), Herkunft der Deckung (bestätigt / nur dieser Chat / ohne Entscheidung), Zusatzschlüssel (Ziffernfolge einer Telefonnummer, Code ohne Trennzeichen), Zeitpunkt |
 | `surfaces` | je Wert: die Schreibweisen in der Reihenfolge ihres Auftretens – daraus ergeben sich die Platzhalter `…v2`, `…v3`; `scope = cell` kennzeichnet Schreibweisen, die nur in Tabellenzellen stehen und in anderen Texten nicht gesucht werden |
 | `aliases` | je Chat: weitere Schreibungen, die zu einem Wert gehören (Nachname, Initial + Nachname, Lautvarianten …), mit der Angabe, ob Groß-/Kleinschreibung zählt |
-| `decisions` | Entscheidungen: Geltung (alle Chats oder ein Chat), Art, vereinheitlichter Schlüssel, Beispieltext, Entscheidung, Zeitpunkt |
+| `decisions` | Entscheidungen: Geltung (`scope_id`: Chat-Kennung, `user:<Nr>`, `team:<Nr>` oder `GLOBAL` für alle), Art, vereinheitlichter Schlüssel, Beispieltext, Entscheidung, Zeitpunkt, Herkunft (`origin`: leer = vom Betroffenen selbst, `bestand`, `rule` = abgeleitet, `admin`). Die Zeilen `user:…` sind die Stimmen; `blocked` kennzeichnet eine aufgehobene Regel |
+| `column_rules` | Regeln für ganze Spalten: Geltung wie oben, Art, Überschrift, Kennzeichen der Tabelle (aus allen ihren Überschriften), Anzeigename, wo zuerst gesehen, Entscheidung, Herkunft |
+| `people` | je Nutzer, der den Dienst gerufen hat: Nummer, Kennung, Anzeigename und Teams, wie der Router sie zuletzt genannt hat – Grundlage der Ableitung |
 | `events` | das Protokoll des Dienstes (Abschnitt 10.1) |
 | `session_owners` | je Chat: Nummer und Kennung des Nutzers, dem er gehört (Abschnitt 9.1); die Nutzer selbst stehen im Router |
 | `detections` | Funde je Textstück: Prüfstufe, Prüfsumme des Stücks, die Funde (Art, Wert, etwas Kontext), Tag der letzten Nutzung (Abschnitt 11) |
@@ -607,8 +669,9 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
 - Die Datenbank läuft im WAL-Modus (`vault.db-wal`, `vault.db-shm` daneben): Ein Schreibvorgang
   wartet nicht jedes Mal auf die Platte. Nach einem Stromausfall können die letzten Augenblicke
   fehlen; die Datenbank bleibt ganz.
-- Eine Datenbank aus einer älteren Version wird beim Start ergänzt (die Spalte `scope` kommt
-  dazu); vorhandene Daten bleiben, wie sie sind.
+- Eine Datenbank aus einer älteren Version wird beim Start ergänzt (die Spalten `scope` und
+  `origin` und die neuen Tabellen kommen dazu); vorhandene Daten bleiben, wie sie sind, die
+  bisherigen allgemeinen Entscheidungen bekommen die Herkunft `bestand`.
 - Offene Prüfungen liegen nur im Arbeitsspeicher. Nach einem Neustart des Dienstes während
   einer Prüfung meldet der Dienst sie als unbekannt; die Werte werden dann ohne Entscheidung
   gedeckt und später wieder vorgelegt.
@@ -630,7 +693,9 @@ Platzhalter und Art.
 | `anonymize` | jede Deckungsanfrage | Zahl der Texte und Zeichen, Prüfstufen, Dauer gesamt und aufgeteilt in Warten auf die Sperre (`lock_wait_ms`), Erkennen (`detect_ms`), Decken (`mask_ms`); wie viele Texte neu erkannt und neu gedeckt wurden (der Rest kam aus dem Zwischenspeicher); neue Werte als Platzhalter; offene Funde je Art; Tabellen und Spaltentypen; Zahl der Platzhalter im Ergebnis; von der Erkennungszeit das Warten auf einen freien Platz (`detect_wait_ms`); Textstücke und wie viele davon schon bekannt waren (`pieces`, `pieces_known`) |
 | `confidential` | Anfrage mit Vertraulichkeitskennzeichnung | Kennzeichnung und Quelle |
 | `review_opened`, `review_attended`, `review_resolved`, `review_closed` | Lebenslauf einer Prüfung | Zahl der Funde, Quellen, Wartezeit bis zur Übernahme, Entscheidungen nach Zahl, Grund des Schließens (`unattended`, `timeout`) |
-| `decision` | Bewertung über `/pii` oder die Verwaltung | Art und Entscheidung |
+| `decision` | Bewertung über `/pii` oder die Verwaltung | Art und Entscheidung, Nummer des Nutzers |
+| `rule_derived`, `rule_withdrawn`, `rule_lifted` | eine Regel für ein Team oder für alle entsteht aus Stimmen, entfällt, oder wird von der Verwaltung aufgehoben (Abschnitt 7.1.1) | Stufe, Team, Art, Nummern der Nutzer, die gestimmt haben – nie der Wert |
+| `session_claimed`, `column_rule_deleted`, `column_rule_widened` | ein Chat bekommt seinen Besitzer; eine Spaltenregel wird gelöscht oder für alle gesetzt | Nutzer, Art |
 | `deanonymize` | Rückübersetzung vor einem Werkzeug | Zahl der Texte und **Platzhalter, die es im Chat nicht gibt** – das übliche Zeichen dafür, dass das Modell einen Platzhalter erfunden oder verändert hat |
 | `error` | eine Anfrage ist im Dienst gescheitert | Pfad, Fehlerklasse, Meldung, Ablaufverfolgung |
 | `rejected` | eine Anfrage wurde abgewiesen (4xx) | Pfad und Status |
@@ -819,6 +884,9 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | `PII_VAULT_HOME` | `~/.pii-vault` | Datenbank, Schlüssel, Logs |
 | `PII_VAULT_ROUTER_URL` | – (launchd-Datei: `http://127.0.0.1:8424`) | LLM-Router, der die Nutzer verwaltet; leer: nur der Verwaltungsschlüssel öffnet |
 | `PII_VAULT_IDENTITY_TTL` | 120 | Sekunden, die sich der Dienst eine Auskunft des Routers merkt |
+| `PII_VAULT_RISE_TEAM` | 2 | so viele Nutzer eines Teams machen aus einem Fehlalarm eine Regel für das Team; 0 = nie |
+| `PII_VAULT_RISE_ALL` | 2 | so viele Nutzer ohne gemeinsames Team machen daraus eine Regel für alle; 0 = nie |
+| `PII_VAULT_NO_RISE` | `API_KEY,DB_CONN,IBAN_CODE,BIC_CODE,CREDIT_CARD,PASSPORT_ID,AT_SVNR,AT_DE_TAX_ID` | Arten, deren Fehlalarme nie aufsteigen |
 | `PII_VAULT_GRACE` | 2 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
 | `PII_VAULT_GRACE_UNATTENDED` | 0,5 | dasselbe für Chats, deren letzte Prüfung niemand übernommen hat |
 | `PII_VAULT_REVIEW_TIMEOUT` | 7200 | Höchstdauer einer gehaltenen Anfrage |
@@ -982,16 +1050,18 @@ Tabellen **ohne** personenbezogene Spalte ändern nichts: der Text wird geprüft
   ohne Entscheidung, bis zu drei Beispiele, Herkunft. Zwei verbundene Spalten sind ein Eintrag
   (`Spalten „Vorname“ + „Nachname“`). Dieselbe Spalte aus zwei Tabellen einer Anfrage ist ein
   Eintrag.
-- Die drei Entscheidungen gelten für alle Werte des Eintrags (Abschnitt 7.1). **Fehlalarm gilt
-  bei einer Spalte nur für diesen Chat**; der Dialog sagt das dazu.
+- Die drei Entscheidungen gelten für die Spalte als Ganzes und werden als **eine Regel**
+  gemerkt, nicht je Wert (Abschnitt 7.1.2). **Fehlalarm gilt bei einer Spalte nur für diesen
+  Chat**; der Dialog sagt das dazu. Ein Wert einer solchen Spalte wird in diesem Chat auch dort
+  nicht mehr vorgelegt, wo er einzeln im Text steht.
 - Steht derselbe Wert zusätzlich als einzelner Fund in der Prüfung (weil du ihn in deiner
   Nachricht nennst), hat die Entscheidung für den einzelnen Fund das letzte Wort.
 - **Niemand da** (`opencode run`, Titel, Zusammenfassung): Die Spalten werden wie andere Werte
   ohne Entscheidung gedeckt und bei der nächsten Anfrage mit Oberfläche wieder als **ein**
   Eintrag vorgelegt. Ist die Tabelle dann nicht mehr Teil der Anfrage, werden nur jene Werte
   einzeln vorgelegt, deren Platzhalter noch im Verlauf stehen.
-- Kommt später eine Tabelle mit derselben Spalte und neuen Werten, wird nur nach den neuen
-  gefragt.
+- Kommt später dieselbe Tabelle (dieselben Überschriften) mit neuen Zeilen, gilt die Regel auch
+  für die neuen Werte; es wird nicht mehr gefragt. Ohne Regel wird nach der Spalte gefragt.
 
 ### 14.5 Geschwindigkeit
 
@@ -1038,8 +1108,8 @@ Spaltenarten hängen nur am Text und bleiben im Zwischenspeicher (Abschnitt 11).
   bekannten Werten überlassen.
 - **Viele Werte machen den Chat groß.** Nach einer Tabelle mit 5 000 Zeilen kennt der Chat
   über 20 000 Platzhalter; die Liste dafür holt das Plugin je Modellantwort, und `/pii` zeigt
-  jeden Wert einzeln. „Alle Werte maskieren und merken“ schreibt so viele Entscheidungen auf
-  die allgemeine Liste, wie die Spalte Werte hat.
+  jeden Wert einzeln. Die Liste der gemerkten Entscheidungen wächst dabei nicht mehr: für eine
+  Spalte wird eine Regel gemerkt (Abschnitt 7.1.2).
 - **Plugin und Dienst gehören zusammen:** Ein älterer Dienst kennt `format: "json"` nicht und
   behandelt das Dokument als Text. Meist bleibt es dasselbe Dokument; sonst weist das Plugin
   die Antwort ab und sendet die Anfrage nicht.
@@ -1055,7 +1125,7 @@ entschieden wird weiterhin im Prüfdialog von opencode.
 | **Übersicht** | Dienst läuft, Version, Startzeit; Zahl der Chats, Werte nach Art, gemerkte Entscheidungen; offene Prüfungen; Fehler und abgewiesene Anfragen der letzten 24 Stunden; Dauer einer Anfrage (Median, 95 %, längste – gesamt, Warten auf die Sperre, Erkennung, Decken); Zwischenspeicher |
 | **Chats** | Liste mit Chat-ID, Zahl der Werte, letzter Aktivität, offener Prüfung, Fehlern; Suche nach der ID. Im Chat: der Verlauf aus dem Protokoll (Anfragen mit Dauer und Zahlen, Prüfungen geöffnet / übernommen / entschieden / geschlossen samt Grund, Entscheidungen, Vertraulichkeitstreffer, vom Modell erfundene Platzhalter) und die Werte mit Platzhalter, Art, Zustand und Bewertung. Chat löschen (mit Nachfrage). |
 | **Fehler** | Fehler und abgewiesene Anfragen, neueste zuerst, mit Vorgangsnummer, Pfad, Fehlerklasse, Meldung und Ablaufverfolgung |
-| **Entscheidungen** | Gemerkte Entscheidungen für alle Chats und für einzelne; Filter nach Geltung, Art und Text; ändern (maskieren ↔ Fehlalarm) oder löschen (mit Nachfrage) |
+| **Entscheidungen** | Gemerkte Entscheidungen für alle, für Teams, für Nutzer und für einzelne Chats, je mit Herkunft (Bestand, aus Stimmen abgeleitet, von der Verwaltung); Filter nach Geltung, Art und Text. Entscheidungen für alle und für Chats ändern (maskieren ↔ Fehlalarm, gilt dann für alle) oder löschen; die Stimme eines Nutzers löschen; eine abgeleitete Regel **aufheben** und eine Aufhebung wieder zulassen. Darunter die **Spaltenregeln**: löschen oder für alle setzen. Alles mit Nachfrage und im Protokoll |
 | **Protokoll** | Das ganze Protokoll mit Filtern nach Art, Chat, Vorgang und Zeit; aktualisiert sich, solange es offen ist |
 
 **Von der Meldung zum Fehler:** Scheitert der Dienst, zeigt opencode „Vorgang abc123“. Diese
@@ -1136,9 +1206,10 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
   Wiki-Plugin, der Dateien vorab prüfen lässt ([`plan-korpus.md`](plan-korpus.md), `wiki-v1.5.0`).
   Offen sind große Tabellen und der Betrieb auf einem eigenen Windows-Server:
   [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
-- **Nutzer und Teams:** Umgesetzt sind die Nutzerverwaltung im Router, die Anmeldung mit dem
-  Nutzerschlüssel und der Besitz je Chat (Abschnitt 9.1). Offen: Entscheidungen nur für den
-  Nutzer, abgeleitete Regeln für Teams und alle, Spaltenregeln: [`plan-nutzer.md`](plan-nutzer.md).
+- **Nutzer und Teams:** umgesetzt (Abschnitte 7.1 und 9.1): Nutzerverwaltung im Router,
+  Anmeldung mit dem Nutzerschlüssel, Besitz je Chat, Entscheidungen je Nutzer, abgeleitete
+  Regeln für Teams und alle, Spaltenregeln. Was dabei festgelegt wurde, steht in
+  [`plan-nutzer.md`](plan-nutzer.md).
 
 ## 17. Wo was steht
 
