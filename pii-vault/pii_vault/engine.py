@@ -41,12 +41,16 @@ class Review:
 
 
 class Engine:
-    def __init__(self, store: Store, detector, *, grace: float = 8.0,
+    def __init__(self, store: Store, detector, *, grace: float = 2.0, grace_unattended: float = 0.5,
                  review_timeout: float = 7200.0, max_full_chars: int = 400_000, clock=time.monotonic,
                  confidential_markers=nz.CONFIDENTIAL_MARKERS):
         self.store = store
         self.detector = detector
         self.grace = grace                    # how long a new review waits for a review screen to take it
+        # A chat whose last review nobody took (a headless run) waits only this long from then on:
+        # a screen that is there takes a review within milliseconds of its event.
+        self.grace_unattended = min(grace, grace_unattended)
+        self.unattended: set[str] = set()
         self.review_timeout = review_timeout
         self.max_full_chars = max_full_chars
         self.clock = clock
@@ -398,6 +402,7 @@ class Engine:
             if review is None or review.state != "open":
                 return None
             review.attended = True
+            self.unattended.discard(review.session_id)
             self.store.event("review_attended", review.session_id, review=review.id,
                              waited_ms=round((self.clock() - review.created) * 1000))
             return {"id": review.id, "session_id": review.session_id, "items": review.items}
@@ -415,16 +420,22 @@ class Engine:
                 age = now - review.created
                 if age > self.review_timeout:
                     review.state = "timeout"
-                elif not review.attended and age > self.grace:
+                elif not review.attended and age > (
+                        self.grace_unattended if review.session_id in self.unattended else self.grace):
                     review.state = "unattended"
+                    self.unattended.add(review.session_id)
                 if review.state != "open":
                     review.event.set()
                     self.store.event("review_closed", review.session_id, review=review.id, reason=review.state,
-                                     attended=review.attended, open_ms=round(age * 1000))
+                                     attended=review.attended, open_ms=round(age * 1000),
+                                     waited_short=review.state == "unattended" and age < self.grace)
                     break
             if now >= deadline:
                 return "waiting"
-            review.event.wait(min(0.5, max(0.05, deadline - now)))
+            # Sleep until something can change: a decision (the event), the end of the grace period, the deadline.
+            grace = self.grace_unattended if review.session_id in self.unattended else self.grace
+            until_grace = grace - age if not review.attended else 0.5
+            review.event.wait(max(0.01, min(0.5, deadline - now, until_grace + 0.005)))
         return review.state
 
     def resolve_review(self, review_id: str, decisions: dict[int, str], default: str = "confirmed") -> dict:
@@ -586,6 +597,7 @@ class Engine:
             db.execute("DELETE FROM decisions WHERE scope_id=? AND scope_id<>?", (session_id, GLOBAL))
             db.commit()
             self.vaults.pop(session_id, None)
+            self.unattended.discard(session_id)
             self.global_epoch += 1
             self.store.event("session_deleted", session_id)
 

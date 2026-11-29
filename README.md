@@ -37,7 +37,8 @@ you ──► opencode ──► plugin (server half) ──► model           
 2. **Values nobody decided yet** hold the request. The server half announces the review on
    opencode's event stream; the terminal UI or the desktop app opens it, and when you are
    done, the request continues. Nothing polls. Without a review screen (for example
-   `opencode run`) the values are masked after a few seconds and asked about later.
+   `opencode run`) the values are masked after two seconds and asked about later; from the
+   second request of such a chat on, the wait is half a second.
 3. **While the answer streams in**, placeholders in the text, the reasoning and tool
    arguments are turned back. A tool gets the real value (the right file name, the right
    search word); its result is masked again before the model sees it.

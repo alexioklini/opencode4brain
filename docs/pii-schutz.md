@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.4.0 · Dienst `pii-vault` 1.0.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.4.0 · Dienst `pii-vault` 1.0.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -402,9 +402,20 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   Ereignisstrom (`rpc.opencode4brain.review`). Die Oberfläche übernimmt sie mit **einem**
   Aufruf; danach wartet die Anfrage auf die Entscheidung. Der Server-Teil wartet mit einem
   lang gehaltenen Aufruf (je 25 Sekunden, wiederholt).
-- **Niemand da:** Übernimmt innerhalb von 8 Sekunden keine Oberfläche die Prüfung (etwa bei
+- **Niemand da:** Übernimmt innerhalb von 2 Sekunden keine Oberfläche die Prüfung (etwa bei
   `opencode run`), werden die Werte ohne Entscheidung gedeckt. Sie gelten als „offen“ und
   werden bei der nächsten Anfrage des Chats wieder zur Entscheidung vorgelegt.
+- **Mit oder ohne Mensch – woran der Dienst das erkennt:** Das Plugin weiß es nicht; es schickt
+  jede Hauptanfrage als „darf nachfragen“. Der Dienst unterscheidet danach, ob eine Oberfläche
+  die Prüfung übernimmt. Hat bei einem Chat zuletzt niemand übernommen, wartet der Dienst bei
+  dessen folgenden Anfragen nur noch eine halbe Sekunde statt 2 – sonst kostete jeder Schritt
+  eines Laufs ohne Oberfläche die volle Wartezeit. Die Prüfung wird trotzdem jedes Mal gemeldet:
+  Eine Oberfläche, die inzwischen da ist, übernimmt binnen Millisekunden, und ab dann gilt der
+  Chat wieder als beaufsichtigt (volle Wartezeit, Anfrage wartet auf die Entscheidung).
+- **Woran man es später sieht:** Jeder Wert trägt seine Herkunft – bestätigt, nur dieser Chat
+  oder ohne Entscheidung gedeckt. `/pii` zeigt die letzten als „offen“; für sie ist nichts
+  gemerkt. Im Protokoll steht `review_closed` mit dem Grund `unattended` und ob nur kurz
+  gewartet wurde (`waited_short`).
 - **Anderer Chat:** Eine Oberfläche übernimmt nur Prüfungen des Chats, den sie gerade zeigt.
 - **Dialog geschlossen ohne Entscheidung:** alles wird für diesen Chat gedeckt.
 - **Zeitgrenze:** Eine gehaltene Anfrage endet nach zwei Stunden.
@@ -581,7 +592,8 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PII_VAULT_HOME` | `~/.pii-vault` | Datenbank, Schlüssel, Logs |
-| `PII_VAULT_GRACE` | 8 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
+| `PII_VAULT_GRACE` | 2 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
+| `PII_VAULT_GRACE_UNATTENDED` | 0,5 | dasselbe für Chats, deren letzte Prüfung niemand übernommen hat |
 | `PII_VAULT_REVIEW_TIMEOUT` | 7200 | Höchstdauer einer gehaltenen Anfrage |
 | `PII_VAULT_MAX_FULL_CHARS` | 400000 | darüber „schnell“ statt „voll“ |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | vier Kennzeichnungen | eigene Liste, durch Kommas getrennt; `off` schaltet ab |

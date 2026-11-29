@@ -98,7 +98,8 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         store = Store(str(db))
         os.chmod(db, 0o600)
         number = lambda name, default: float(os.environ.get(name, default))
-        engine = Engine(store, Detector(), grace=number("PII_VAULT_GRACE", 8),
+        engine = Engine(store, Detector(), grace=number("PII_VAULT_GRACE", 2),
+                        grace_unattended=number("PII_VAULT_GRACE_UNATTENDED", 0.5),
                         review_timeout=number("PII_VAULT_REVIEW_TIMEOUT", 7200),
                         max_full_chars=int(number("PII_VAULT_MAX_FULL_CHARS", 400000)),
                         confidential_markers=confidential_markers())

@@ -327,3 +327,35 @@ def test_a_name_part_stays_case_bound_after_it_was_seen():
     assert vault.replace("lukas müller, LUKAS MÜLLER") == "[[PERSON_1v5]], [[PERSON_1v6]]"
     again = SessionVault(vault.store, "s")
     assert again.replace("der müller mahlt") == "der müller mahlt" and again.replace("Müller") == "[[PERSON_1v2]]"
+
+
+def test_a_chat_nobody_reviews_stops_waiting_long_and_a_screen_brings_the_wait_back(make_engine):
+    engine = make_engine(PEOPLE, grace=0.6, grace_unattended=0.05)
+
+    def unattended_wait(text):
+        review_id = anon(engine, "s", text, interactive=True)["review"]["id"]
+        started = time.perf_counter()
+        assert engine.wait_review(review_id, 5) == "unattended"
+        anon(engine, "s", text)                       # what the plugin does next: mask without asking
+        return time.perf_counter() - started
+
+    assert unattended_wait("Lukas Maier") >= 0.6      # the first review waits the full grace period
+    for _ in range(3):                                # every later request of this headless chat: almost none
+        assert unattended_wait("Lukas Maier nutzt LoggerFactory") < 0.4
+    assert unattended_wait("Lukas Maier", ) < 0.4
+    # Another chat is not affected.
+    other = anon(engine, "t", "Lukas Maier", interactive=True)["review"]["id"]
+    started = time.perf_counter()
+    assert engine.wait_review(other, 5) == "unattended" and time.perf_counter() - started >= 0.6
+    # A screen shows up for the first chat: it takes the review within the short wait, and the chat is attended again.
+    review_id = anon(engine, "s", "Lukas Maier", interactive=True)["review"]["id"]
+    assert engine.attend_review(review_id) is not None
+    time.sleep(0.2)
+    assert engine.wait_review(review_id, 0.1) == "waiting"
+    engine.resolve_review(review_id, {}, "once")
+    engine.decide("s", [{"entity_type": "PERSON", "text": "Lukas Maier", "decision": "reset"}])
+    again = anon(engine, "s", "Lukas Maier", interactive=True)["review"]["id"]
+    started = time.perf_counter()
+    assert engine.wait_review(again, 5) == "unattended" and time.perf_counter() - started >= 0.6
+    closed = [e for e in engine.store.events("s", "review_closed")]
+    assert closed[0]["data"]["waited_short"] is False and any(e["data"]["waited_short"] for e in closed)

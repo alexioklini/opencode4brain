@@ -102,7 +102,10 @@ A value that was never decided is put to the user (see the plugin). Three answer
 A decision covers all spellings of the value. It can be changed or deleted (`reset`) at any
 time. A review screen takes a review once (`/attend`); the request then waits for the
 decision, and nobody polls. If no screen takes it within `PII_VAULT_GRACE` seconds (headless
-run), the value is masked without a decision and asked about with the next request.
+run), the value is masked without a decision and asked about with the next request. A chat whose
+last review nobody took waits only `PII_VAULT_GRACE_UNATTENDED` seconds from then on, so a headless
+run does not pay the full wait at every step; the review is still announced each time, and a screen
+that takes one makes the chat attended again.
 
 ## Confidentiality markings
 
@@ -259,7 +262,8 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | Variable | Default | |
 |---|---|---|
 | `PII_VAULT_HOME` | `~/.pii-vault` | database, token, logs |
-| `PII_VAULT_GRACE` | `8` | seconds a new review waits for a review screen to take it |
+| `PII_VAULT_GRACE` | `2` | seconds a new review waits for a review screen to take it |
+| `PII_VAULT_GRACE_UNATTENDED` | `0.5` | the same for a chat whose last review nobody took |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | see above | confidentiality markings, comma separated; `off` for none |
 | `PII_VAULT_REVIEW_TIMEOUT` | `7200` | a held request ends after two hours |
 | `PII_VAULT_MAX_FULL_CHARS` | `400000` | longer texts get `fast` instead of `full` |
