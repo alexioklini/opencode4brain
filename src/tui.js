@@ -173,25 +173,43 @@ const plugin = {
       if (!sessionID) return toast("Keine Sitzung geöffnet.")
       if (open) return
       open = true
+      // The list is loaded a page at a time. Values that a column rule decided (a table brings
+      // thousands) are one line per type; `group` is the type whose values are being looked at.
+      let limit = PII_PAGE
+      let group = null
+      const rated = (rating) => (PII_RATING[rating] ? PII_RATING[rating][0].toUpperCase() + PII_RATING[rating].slice(1) : rating)
       try {
         for (;;) {
-          const data = await vault.findings(sessionID)
+          const data = await vault.findings(sessionID, group ? { limit, columns: "only", type: group.entity_type } : { limit, columns: "group" })
           const findings = piiSortedFindings(data.findings)
           const openOnes = findings.filter((finding) => finding.rating === "open")
+          const groups = group ? [] : data.groups || []
+          const total = typeof data.total === "number" ? data.total : findings.length
+          const values = typeof data.values === "number" ? data.values : findings.length
           let next = null
           const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
+          const options = [
+            ...groups.map((entry, index) => ({
+              title: piiGroupTitle(entry), value: "group:" + index, category: "Tabellenspalten",
+              description: piiGroupExamples(entry),
+              footer: [rated(entry.rating), "Spaltenregel", entry.masked ? "maskiert" : "nicht maskiert"].join(" · "),
+            })),
+            ...findings.map((finding, index) => ({
+              title: finding.text + (finding.surfaces.length > 1 ? ` (+${finding.surfaces.length - 1} Schreibweisen)` : ""),
+              value: index,
+              category: rated(finding.rating),
+              description: `${piiType(finding.entity_type)} · ${finding.token}`,
+              footer: [piiReason(finding), finding.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · "),
+            })),
+            ...(total > findings.length ? [{ title: `Weitere anzeigen (${total - findings.length})`, value: "more", category: "Mehr" }] : []),
+            ...(group ? [{ title: "Zurück zur Übersicht", value: "back", category: "Mehr" }] : []),
+          ]
           const chosen = await ctx.ui.dialog.select({
-            title: `PII in diesem Chat · ${findings.length} Werte · ${openOnes.length} ohne Entscheidung`,
+            title: group
+              ? `${piiType(group.entity_type)} aus Tabellenspalten · ${total} Werte`
+              : `PII in diesem Chat · ${values} Werte · ${typeof data.open === "number" ? data.open : openOnes.length} ohne Entscheidung`,
             placeholder: "Suchen …",
-            options: findings.length
-              ? findings.map((finding, index) => ({
-                  title: finding.text + (finding.surfaces.length > 1 ? ` (+${finding.surfaces.length - 1} Schreibweisen)` : ""),
-                  value: index,
-                  category: PII_RATING[finding.rating] ? PII_RATING[finding.rating][0].toUpperCase() + PII_RATING[finding.rating].slice(1) : finding.rating,
-                  description: `${piiType(finding.entity_type)} · ${finding.token}`,
-                  footer: [piiReason(finding), finding.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · "),
-                }))
-              : [{ title: "Keine PII-Funde in diesem Chat.", value: null, disabled: true }],
+            options: options.length ? options : [{ title: "Keine PII-Funde in diesem Chat.", value: null, disabled: true }],
             actions: [
               { bind: "ctrl+g", title: "Offene maskieren und für mich merken", selection: "none", onTrigger: close("confirmed") },
               { bind: "ctrl+f", title: "Offene Fehlalarm", selection: "none", onTrigger: close("false_positive") },
@@ -208,7 +226,15 @@ const plugin = {
               toast(`${openOnes.length} Werte: ${PII_DECISION[next]}.`, "success")
               continue
             }
-            if (chosen === undefined || chosen === null) return
+            if (chosen === "more") { limit += PII_PAGE; continue }
+            if (chosen === "back") { group = null; limit = PII_PAGE; continue }
+            if (typeof chosen === "string" && chosen.startsWith("group:")) { group = groups[Number(chosen.slice(6))]; limit = PII_PAGE; continue }
+            if (chosen === undefined || chosen === null) {
+              if (!group) return
+              group = null
+              limit = PII_PAGE
+              continue
+            }
             await findingMenu(sessionID, findings[chosen])
           } catch (error) {
             fail(error)

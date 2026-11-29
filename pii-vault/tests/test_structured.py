@@ -322,6 +322,54 @@ def test_a_column_is_one_item_of_the_review(make_engine):
     assert engine.attend_review(result["review"]["id"])["items"] == items
 
 
+def test_a_large_table_is_listed_as_groups_and_in_pages_and_only_asked_placeholders_are_returned(make_engine):
+    engine = make_engine({"Konrad Wiesinger": "PERSON"})
+    result, _ = review(engine)
+    engine.resolve_review(result["review"]["id"], {}, "confirmed")
+    assert anon(engine, "s", CSV)["texts"][0] == MASKED
+    # A value outside any column, undecided, beside the values the column rules decided.
+    anon(engine, "s", "Rückruf an Herrn Mag. Konrad Wiesinger erbeten.", mode="full")
+    everything = engine.findings("s")
+    assert "groups" not in everything and len(everything["findings"]) == everything["values"]
+    by_rule = [f for f in everything["findings"] if f["reason"] == "column"]
+    assert len(by_rule) >= 8 and everything["open"] == 1
+
+    grouped = engine.findings("s", limit=50, columns="group")
+    assert [f["text"] for f in grouped["findings"]] == ["Konrad Wiesinger"]
+    assert (grouped["total"], grouped["values"], grouped["open"]) == (1, everything["values"], 1)
+    assert [(g["entity_type"], g["rating"], g["masked"]) for g in grouped["groups"]] == \
+        [("EMAIL_ADDRESS", "confirmed", True), ("PERSON", "confirmed", True), ("PHONE_NUMBER", "confirmed", True)]
+    assert sum(g["count"] for g in grouped["groups"]) == len(by_rule)
+    assert all(1 <= len(g["examples"]) <= 3 for g in grouped["groups"])
+
+    # Looking into one group, page by page, in a fixed order.
+    people = engine.findings("s", limit=2, columns="only", entity_type="PERSON")
+    count = next(g["count"] for g in grouped["groups"] if g["entity_type"] == "PERSON")
+    assert (people["total"], len(people["findings"]), people["offset"]) == (count, 2, 0)
+    rest = engine.findings("s", limit=50, offset=2, columns="only", entity_type="PERSON")
+    assert len(rest["findings"]) == count - 2
+    listed = [f["index"] for f in people["findings"] + rest["findings"]]
+    assert listed == sorted(listed) and {f["entity_type"] for f in rest["findings"]} == {"PERSON"}
+    # Undecided values come first in a page of everything.
+    assert engine.findings("s", limit=1)["findings"][0]["text"] == "Konrad Wiesinger"
+
+    # Placeholders: all of them, or only the ones a request carried.
+    full = engine.tokens("s")
+    wanted = sorted(full)[:2]
+    assert engine.tokens("s", wanted) == {token: full[token] for token in wanted}
+    assert engine.tokens("s", ["[[PERSON_999]]", "kein Platzhalter", "[[PERSON_1v9]]", ""]) == {}
+    assert engine.tokens("s", []) == {}
+
+    client = TestClient(create_app(engine, "geheim"))
+    auth = {"Authorization": "Bearer geheim"}
+    assert client.post("/v1/sessions/s/tokens", headers=auth, json={"tokens": wanted + ["[[PERSON_999]]"]}).json() == \
+        {"tokens": {token: full[token] for token in wanted}}
+    paged = client.get("/v1/sessions/s/findings?limit=1&columns=only&type=PERSON", headers=auth).json()
+    assert (len(paged["findings"]), paged["total"]) == (1, count)
+    assert client.get("/v1/sessions/s/findings?limit=999999", headers=auth).status_code == 422
+    assert client.get("/v1/sessions/s/findings", headers=auth).json()["findings"] == everything["findings"]
+
+
 def test_mask_and_remember_a_column_holds_in_every_chat(make_engine):
     engine = make_engine({})
     result, _ = review(engine)

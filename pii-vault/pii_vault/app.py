@@ -43,6 +43,10 @@ class DeanonymizeBody(BaseModel):
     texts: list[str]
 
 
+class TokensBody(BaseModel):
+    tokens: list[str] = Field(default=[], max_length=100000)
+
+
 class PrepareItem(BaseModel):
     ref: str = Field(default="", max_length=1000)   # names the file where it is held: its pieces stay while it is
     text: str
@@ -298,10 +302,19 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         own(request, session_id)
         return {"tokens": engine.tokens(session_id)}
 
-    @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
-    def findings(session_id: str, request: Request):
+    @app.post("/v1/sessions/{session_id}/tokens", dependencies=guard)
+    def tokens_of(session_id: str, body: TokensBody, request: Request):
+        """Only the placeholders asked for: the ones a request to the model carried."""
         own(request, session_id)
-        return engine.findings(session_id)
+        return {"tokens": engine.tokens(session_id, body.tokens)}
+
+    @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
+    def findings(session_id: str, request: Request, limit: int | None = None, offset: int = 0,
+                 columns: str = "", type: str = ""):
+        own(request, session_id)
+        if limit is not None and not 0 <= limit <= 5000:
+            raise HTTPException(422, "limit: 0 bis 5000")
+        return engine.findings(session_id, limit, max(0, offset), columns, type)
 
     @app.get("/v1/sessions/{session_id}/export", dependencies=guard)
     def export(session_id: str, request: Request):

@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.9.1"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.10.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -110,7 +110,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.9.1",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.10.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -206,6 +206,11 @@ rating can be changed or deleted at any time (terminal: Enter on a value; `ctrl+
 `ctrl+f` rate all open ones; `ctrl+d` lists the decisions remembered for all chats, Enter
 deletes one). A value turned into a false positive is no longer masked from the next
 request on; placeholders the model already knows keep working.
+
+A chat that took in a large table holds thousands of values. Those a column rule decided are
+one line per type ("5 000 × Person aus Tabellenspalten", with examples); open the line to see
+them. Everything else is loaded 200 at a time (desktop: 100), undecided values first, with
+"Weitere anzeigen" for the next page. `ctrl+g` / `ctrl+f` rate the open values that are loaded.
 
 ### Strictly confidential
 
@@ -521,7 +526,7 @@ the way:
 
 | Plan | State |
 |---|---|
-| [docs/plan-last.md](docs/plan-last.md): the service for 70 concurrent users | **Done for the M4**: with users pausing between turns all four target times are met by a wide margin; with 70 requests in the very same moment a tool result takes 4.6 s in the median instead of 3 s. **Open:** large tables (list of placeholders per answer, paging through findings, a table profile for the measurement), running the service on a Windows server of its own, and a measurement while the local model is generating. |
+| [docs/plan-last.md](docs/plan-last.md): the service for 70 concurrent users | **Done for the M4**: with users pausing between turns all four target times are met by a wide margin; with 70 requests in the very same moment a tool result takes 4.6 s in the median instead of 3 s. Large tables are done too: one rule per column (service 1.3.0), and since 0.10.0 / service 1.4.0 only the placeholders a request carried are fetched for its answer, the list of values comes in pages with column values as one line per type, and `bench.py --profile table` measures it. **Open:** running the service on a Windows server of its own, a measurement while the local model is generating, and several main processes for the service (described in the plan, not started): ten users reading a 5,000-row table each in the very same moment still wait for each other (5.3 s in the median, down from 8.2 s since the table analysis moved into the detection processes). |
 | [docs/plan-nutzer.md](docs/plan-nutzer.md): users, teams, decisions per user, column rules | done |
 | [docs/plan-korpus.md](docs/plan-korpus.md): project corpus in the wiki plugin | done (`wiki-v1.5.0`) |
 | [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`). **Open:** the Windows side was never run on a Windows machine. |

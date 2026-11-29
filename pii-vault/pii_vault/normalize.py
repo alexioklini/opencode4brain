@@ -5,6 +5,7 @@ No Presidio or spaCy in here, so the vault logic can be tested without the model
 from __future__ import annotations
 
 import html
+import functools
 import re
 
 import cologne_phonetics
@@ -71,7 +72,9 @@ def fold_german(text: str) -> str:
 
 
 def collapse_space(text: str) -> str:
-    return re.sub(r"[\s\u00ad]+", " ", text).strip()
+    """Runs of whitespace and soft hyphens become one space. Called for every value of every
+    table cell: split and join do the same as the pattern `[\\s\\u00ad]+` several times faster."""
+    return " ".join(text.replace("\u00ad", " ").split())
 
 
 def strip_titles(raw: str) -> str:
@@ -197,6 +200,7 @@ def street_abbreviations_fit(matched: str, key: str) -> bool:
     return True
 
 
+@functools.lru_cache(maxsize=100_000)
 def canonical_phone(raw: str, default_region: str = "AT") -> tuple[str, str]:
     """Any spelling -> (E.164, national significant digits)."""
     text = collapse_space(raw)
@@ -235,6 +239,7 @@ def compact_code(raw: str) -> str:
     return re.sub(r"[\s\-/().]", "", raw)
 
 
+@functools.lru_cache(maxsize=100_000)
 def decision_key(raw: str, entity_type: str) -> str:
     """The key a decision is stored under: one decision covers every spelling of a value."""
     clean = collapse_space(raw)

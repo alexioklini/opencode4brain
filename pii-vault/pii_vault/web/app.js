@@ -638,6 +638,9 @@
     let revealed = false;
 
     function drawValues(chat) {
+      const grouped = chat.values.reduce((sum, value) => sum + (value.group ? value.count : 0), 0);
+      const listed = chat.values.filter((value) => !value.group).length;
+      const total = (chat.value_count === undefined ? chat.values.length : chat.value_count) - grouped;
       if (!chat.values.length) {
         fill(values, h('div', { class: 'empty' }, 'Dieser Chat hält keine Werte (nie welche gefunden, oder gelöscht).'));
         return;
@@ -651,14 +654,23 @@
               h('span', { class: 'dim' }, 'Verborgen. Das Anzeigen wird im Protokoll vermerkt.')]),
         h('div', { class: 'tablewrap' }, h('table', {},
           h('thead', {}, h('tr', {}, h('th', {}, 'Platzhalter'), h('th', {}, 'Art'), h('th', {}, 'Schreibweisen'), h('th', {}, 'Zustand'), h('th', {}, 'Bewertung'))),
-          h('tbody', {}, chat.values.map((value) => h('tr', {},
+          h('tbody', {}, chat.values.map((value) => value.group ? h('tr', {},
+            h('td', { class: 'nowrap' }, count(value.count) + ' Werte aus Tabellenspalten'),
+            h('td', { class: 'mono' }, value.entity_type),
+            h('td', { class: 'wide' }, value.examples
+              ? 'z. B. ' + value.examples.join(', ') + (value.count > value.examples.length ? ' …' : '')
+              : h('span', { class: 'dim' }, 'von einer Spaltenregel entschieden, verborgen')),
+            h('td', {}, value.masked ? tag('wird gedeckt', 'good') : tag('freigegeben')),
+            h('td', {}, (RATING[value.rating] || value.rating) + ' (Spaltenregel)')) : h('tr', {},
             h('td', { class: 'mono nowrap' }, value.token),
             h('td', { class: 'mono' }, value.entity_type),
             h('td', { class: 'wide' }, value.surfaces
               ? value.surfaces.map((surface) => h('div', {}, h('span', { class: 'mono dim' }, surface.token + ' '), surface.text))
               : h('span', { class: 'dim' }, count(value.spellings) + (value.spellings === 1 ? ' Schreibweise' : ' Schreibweisen') + ', verborgen')),
             h('td', {}, value.masked ? tag('wird gedeckt', 'good') : tag('freigegeben')),
-            h('td', {}, value.rating === 'open' ? tag(RATING.open, 'warn') : (RATING[value.rating] || value.rating))))))));
+            h('td', {}, value.rating === 'open' ? tag(RATING.open, 'warn') : (RATING[value.rating] || value.rating)))))),
+        listed < total ? h('div', { class: 'dim' }, 'Gezeigt sind die ersten ' + count(listed) + ' einzelnen Werte, unentschiedene zuerst; der Chat hält '
+          + count(total) + ' einzelne Werte außerhalb von Tabellenspalten.') : null));
     }
 
     function draw(chat) {
@@ -666,7 +678,7 @@
         ? tag('Prüfung offen: ' + some(chat.review.findings, 'Fund', 'Funde') + ', ' + (chat.review.attended ? 'Dialog ist offen' : 'wartet auf eine Oberfläche'), 'warn')
         : h('span', { class: 'dim' }, 'Keine Prüfung offen.');
       fill(head, h('div', { class: 'actions' },
-        h('span', {}, some(chat.values.length, 'Wert', 'Werte') + ' · ' + some(chat.events, 'Eintrag', 'Einträge') + ' im Protokoll · '),
+        h('span', {}, some(chat.value_count === undefined ? chat.values.length : chat.value_count, 'Wert', 'Werte') + ' · ' + some(chat.events, 'Eintrag', 'Einträge') + ' im Protokoll · '),
         chat.decisions ? h('a', { href: '#/entscheidungen' + qs({ chat: id }) }, some(chat.decisions, 'Entscheidung', 'Entscheidungen') + ' nur für diesen Chat') : h('span', { class: 'dim' }, 'keine eigenen Entscheidungen'),
         errorsNote,
         h('button', { class: 'danger', onclick: remove }, 'Chat löschen')));

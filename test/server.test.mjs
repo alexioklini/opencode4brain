@@ -239,6 +239,43 @@ test("the answer stream is turned back while it arrives", async () => {
   }
 })
 
+test("only the placeholders a request carried are asked from the vault for its answer", async () => {
+  const script = { "POST /v1/sessions/ses_1/tokens": (body) => ({ tokens: Object.fromEntries(body.tokens.filter((token) => MAP[token]).map((token) => [token, MAP[token]])) }) }
+  const host = await load(OPTIONS, { script })
+  try {
+    const answerTo = async (sent, said) => {
+      const outgoing = new Request("http://model.test/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: sent }] }) })
+      await host.hooks["http.request"]({ sessionID: "ses_1", model: {}, request: outgoing })
+      assert.equal(await outgoing.text(), JSON.stringify({ messages: [{ role: "user", content: sent }] }), "the request itself is not consumed")
+      const input = { sessionID: "ses_1", model: {}, request: outgoing,
+        response: new Response(JSON.stringify({ choices: [{ message: { content: said } }] }), { status: 200, headers: { "content-type": "application/json" } }) }
+      host.calls.length = 0
+      await host.hooks["http.response"](input)
+      return (await input.response.json()).choices[0].message.content
+    }
+    assert.equal(await answerTo("Brief an [[PERSON_1]], zweimal [[PERSON_1]]", "An [[PERSON_1]] und [[EMAIL_ADDRESS_1]]"), "An Lukas Maier und [[EMAIL_ADDRESS_1]]",
+      "a placeholder the request did not carry is not the model's to use")
+    assert.deepEqual(host.calls.map((call) => [call.method, call.path, call.body]), [["POST", "/v1/sessions/ses_1/tokens", { tokens: ["[[PERSON_1]]"] }]])
+    assert.equal(await answerTo("Hallo", "Guten Tag"), "Guten Tag")
+    assert.deepEqual(host.calls, [], "nothing masked went out: the vault is not asked at all")
+  } finally {
+    host.restore()
+  }
+  // A service before 1.4.0 has no such route: the whole list is fetched, as before.
+  const old = await load(OPTIONS)
+  try {
+    const outgoing = new Request("http://model.test/v1", { method: "POST", body: "Brief an [[PERSON_1]]" })
+    await old.hooks["http.request"]({ sessionID: "ses_1", model: {}, request: outgoing })
+    const input = { sessionID: "ses_1", model: {}, request: outgoing,
+      response: new Response(JSON.stringify({ text: "An [[PERSON_1]]" }), { status: 200, headers: { "content-type": "application/json" } }) }
+    await old.hooks["http.response"](input)
+    assert.equal((await input.response.json()).text, "An Lukas Maier")
+    assert.deepEqual(old.calls.map((call) => call.method + " " + call.path), ["POST /v1/sessions/ses_1/tokens", "GET /v1/sessions/ses_1/tokens"])
+  } finally {
+    old.restore()
+  }
+})
+
 test("without the vault nothing is sent, unless the user chose otherwise", async () => {
   const down = { "POST /v1/anonymize": () => { throw new Error("connect ECONNREFUSED") } }
   const closed = await load(OPTIONS, { script: down })

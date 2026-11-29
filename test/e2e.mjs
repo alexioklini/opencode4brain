@@ -35,6 +35,7 @@ const officeEnv = path.join(officeConfig, "python-env")
 const officePackages = path.join(root, "release", "office")
 const doc2md = path.join(officeConfig, "skills", "office-files", "scripts", "doc2md.py")
 const VAULT_PORT = 18765
+const PROXY_PORT = 18766
 const MODEL_PORT = 18431
 const ROUTER_PORT = 18432
 
@@ -51,6 +52,17 @@ const router = http.createServer((req, res) => {
 })
 const children = []
 const requests = []
+// Between the plugin and the vault: passes everything on and notes which routes the plugin used.
+const vaultCalls = []
+const proxy = http.createServer((req, res) => {
+  vaultCalls.push(req.method + " " + req.url.replace(/ses_[A-Za-z0-9]+/, "ses"))
+  const onward = http.request({ host: "127.0.0.1", port: VAULT_PORT, path: req.url, method: req.method, headers: req.headers }, (answer) => {
+    res.writeHead(answer.statusCode, answer.headers)
+    answer.pipe(res)
+  })
+  onward.on("error", () => { res.writeHead(502); res.end() })
+  req.pipe(onward)
+})
 
 // ---- the scripted model: answers with the placeholders it was given ----------------
 const TOKEN = /\[\[[A-Z_]+_\d+(?:v\d+)?\]\]/g
@@ -141,6 +153,7 @@ function opencode(args, env, modelName = "mock/m1") {
 try {
   await new Promise((resolve) => model.listen(MODEL_PORT, "127.0.0.1", resolve))
   await new Promise((resolve) => router.listen(ROUTER_PORT, "127.0.0.1", resolve))
+  await new Promise((resolve) => proxy.listen(PROXY_PORT, "127.0.0.1", resolve))
   const home = path.join(tmp, "vault")
   const service = spawn(python, ["-m", "pii_vault", "--port", String(VAULT_PORT)], {
     cwd: path.join(root, "pii-vault"), env: { ...process.env, PII_VAULT_HOME: home, PII_VAULT_GRACE: "3", PII_VAULT_ROUTER_URL: `http://127.0.0.1:${ROUTER_PORT}` }, stdio: "ignore" })
@@ -148,6 +161,7 @@ try {
   await waitFor(`http://127.0.0.1:${VAULT_PORT}/health`)
   const key = fs.readFileSync(path.join(home, "token"), "utf8").trim()
   const vaultURL = `http://127.0.0.1:${VAULT_PORT}`
+  const pluginURL = `http://127.0.0.1:${PROXY_PORT}`   // what the plugin is given: the same vault, through the proxy
   const auth = { Authorization: "Bearer " + key }
 
   const config = path.join(tmp, "config", "opencode")
@@ -162,7 +176,7 @@ try {
   delete env.OPENCODE_CONFIG
 
   // 1. A whole turn: prompt, file read, shell command, answer.
-  write({ vaultURL, vaultKey: key, localModels: ["mock/lokal"] })
+  write({ vaultURL: pluginURL, vaultKey: key, localModels: ["mock/lokal"] })
   const prompt = "Lies kunde.txt und schreibe die Daten von Herrn Mag. Lukas Maier (Tel. +43 664 1234567) in eine Datei."
   const run = await opencode([prompt], env)
   const sent = JSON.stringify(requests)
@@ -181,6 +195,9 @@ try {
   assert.ok(run.output.includes("Erledigt für Lukas Maier"), "the answer was not turned back\n" + run.output)
   assert.ok(!/Erledigt.*\[\[/.test(run.output), "a placeholder is left in the answer\n" + run.output)
   assert.ok(!fs.existsSync(path.join(officeConfig, "skills")) && !fs.existsSync(officeEnv), "`office: false` did not keep the plugin from setting up the office environment")
+  // For an answer the plugin asks only for the placeholders its request carried, never for the whole list.
+  const tokenCalls = vaultCalls.filter((call) => call.endsWith("/tokens"))
+  assert.ok(tokenCalls.length && tokenCalls.every((call) => call === "POST /v1/sessions/ses/tokens"), "the whole placeholder list was fetched: " + [...new Set(vaultCalls)].join(", "))
   console.log("ok 1 - a turn with file read and shell command: nothing clear reaches the model, tools and user get real values")
 
   // 2. The service knows the chat; the plugin stored nothing.
@@ -268,7 +285,7 @@ try {
   const as = (name) => ({ Authorization: "Bearer lru-" + name, "Content-Type": "application/json" })
   const greet = "Notiz an Konrad Wiesinger schreiben."
   const turn = async (name) => {
-    write({ vaultURL, userKey: "lru-" + name, localModels: ["mock/lokal"] })
+    write({ vaultURL: pluginURL, userKey: "lru-" + name, localModels: ["mock/lokal"] })
     requests.length = 0
     const result = await opencode([greet], env)
     return { clear: JSON.stringify(requests).includes("Konrad Wiesinger"), output: result.output }
@@ -315,7 +332,7 @@ d = docx.Document()
 d.add_heading("Angebot", 1)
 d.add_paragraph("Kundin: Frau Dr. Sabine Gruber, sabine.gruber@example.org, IBAN AT61 1904 3002 3457 3201")
 d.save(sys.argv[1])`, path.join(work, "angebot.docx")])
-    write({ vaultURL, vaultKey: key, localModels: ["mock/lokal"], office: { source: officePackages } })
+    write({ vaultURL: pluginURL, vaultKey: key, localModels: ["mock/lokal"], office: { source: officePackages } })
     requests.length = 0
     const turn = await opencode(["Lies angebot.docx und schreibe die Daten in eine neue Word-Datei."], env)
     const seen = JSON.stringify(requests)
@@ -341,7 +358,7 @@ d.save(sys.argv[1])`, path.join(work, "angebot.docx")])
     await opencode(["Hallo."], env)
     const listed = JSON.stringify(requests).includes("office-files")
     console.log("ok 8 - a Word file: read through its Markdown version (checked in full), written with real values" + (listed ? "; the skill is offered to the model" : "; (skill not seen in the request)"))
-    write({ vaultURL, vaultKey: key, localModels: ["mock/lokal"] })
+    write({ vaultURL: pluginURL, vaultKey: key, localModels: ["mock/lokal"] })
   } else {
     console.log("skipped 8 - no office packages for this platform in release/office (node office/build.mjs)")
   }
@@ -358,5 +375,6 @@ d.save(sys.argv[1])`, path.join(work, "angebot.docx")])
   for (const child of children) child.kill()
   model.close()
   router.close()
+  proxy.close()
   fs.rmSync(tmp, { recursive: true, force: true })
 }

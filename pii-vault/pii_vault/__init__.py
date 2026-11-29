@@ -1,2 +1,2 @@
 """PII vault: Presidio-based detection and reversible masking for opencode."""
-__version__ = "1.3.0"
+__version__ = "1.4.0"

@@ -534,6 +534,30 @@ function piiCaller(transport, what) {
   }
 }
 
+function piiQuery(query) {
+  const parts = Object.entries(query || {}).filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => encodeURIComponent(key) + "=" + encodeURIComponent(value))
+  return parts.length ? "?" + parts.join("&") : ""
+}
+
+// The placeholders a text carries, each once.
+function piiTokensIn(text) {
+  return [...new Set(String(text || "").match(PII_TOKEN) || [])]
+}
+
+// How many values of a chat the lists load at a time.
+const PII_PAGE = 200
+
+// One line for the values of table columns that a column rule decided: "1 204 Namen aus Tabellenspalten".
+function piiGroupTitle(group) {
+  return `${Number(group.count || 0).toLocaleString("de-AT")} × ${piiType(group.entity_type)} aus Tabellenspalten`
+}
+
+function piiGroupExamples(group) {
+  const examples = (group.examples || []).join(", ")
+  return examples ? "z. B. " + examples + (group.count > (group.examples || []).length ? " …" : "") : ""
+}
+
 function createVaultClient(transport) {
   const call = piiCaller(transport, "PII-Dienst")
   const session = (sessionID) => "/v1/sessions/" + encodeURIComponent(sessionID)
@@ -545,8 +569,20 @@ function createVaultClient(transport) {
     anonymize: (sessionID, items, interactive, confidential) =>
       call("POST", "/v1/anonymize", { session_id: sessionID, items, interactive: Boolean(interactive), confidential: confidential !== false }),
     deanonymize: async (sessionID, texts) => (await call("POST", "/v1/deanonymize", { session_id: sessionID, texts })).texts,
-    tokens: async (sessionID) => (await call("GET", session(sessionID) + "/tokens")).tokens || {},
-    findings: (sessionID) => call("GET", session(sessionID) + "/findings"),
+    // `only`: the placeholders a request to the model carried; a chat with a large table holds
+    // tens of thousands. A service before 1.4.0 has no such route: the whole list is fetched.
+    tokens: async (sessionID, only) => {
+      if (Array.isArray(only)) {
+        try {
+          return (await call("POST", session(sessionID) + "/tokens", { tokens: only })).tokens || {}
+        } catch (error) {
+          if (error.status !== 404 && error.status !== 405) throw error
+        }
+      }
+      return (await call("GET", session(sessionID) + "/tokens")).tokens || {}
+    },
+    // query: {limit, offset, columns: "group" | "only", type}; without it every value of the chat.
+    findings: (sessionID, query) => call("GET", session(sessionID) + "/findings" + piiQuery(query)),
     // A review screen takes a review: the request then waits for the decision. Returns its findings.
     attend: (reviewID) => call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/attend"),
     wait: async (reviewID) => (await call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/wait?timeout=25")).status,

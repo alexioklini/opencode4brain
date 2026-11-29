@@ -359,10 +359,18 @@ class Gui:
         found.sort(key=lambda entry: entry["last_activity"] or "", reverse=True)
         return found
 
+    VALUES_SHOWN = 500
+
     def values(self, session_id: str, reveal: bool) -> list[dict]:
-        """The values of a chat. Without `reveal` only placeholder, type and rating leave the service."""
-        out = []
-        for finding in self.engine.findings(session_id).get("findings", []):
+        """The values of a chat. Without `reveal` only placeholder, type and rating leave the service.
+        Values a column rule decided (a table brings thousands) are one entry per type and rating
+        with their number (`count`); of the others the first VALUES_SHOWN are listed."""
+        found = self.engine.findings(session_id, limit=self.VALUES_SHOWN, columns="group")
+        out = [{"group": True, "count": group["count"], "entity_type": group["entity_type"], "masked": bool(group["masked"]),
+                "rating": group["rating"], "token": "", "spellings": 0,
+                **({"examples": list(group["examples"])} if reveal else {})}
+               for group in found.get("groups", [])]
+        for finding in found.get("findings", []):
             surfaces = list(finding.get("surfaces") or [])
             token = finding.get("token", "")
             tokens = [token if number == 1 else token[:-2] + f"v{number}]]" for number in range(1, len(surfaces) + 1)]
@@ -382,7 +390,7 @@ class Gui:
             return None
         # A chat without values needs no vault in memory.
         values = self.values(session_id, reveal) if known[0] else []
-        return {"session_id": session_id, "values": values, "revealed": reveal, "events": known[1],
+        return {"session_id": session_id, "values": values, "value_count": known[0], "revealed": reveal, "events": known[1],
                 "decisions": known[2], "review": review}
 
     def decisions(self, scope: str = "", entity_type: str = "", query: str = "", reveal: bool = False) -> dict:

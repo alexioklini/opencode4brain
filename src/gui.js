@@ -259,11 +259,14 @@ exports.default = Plugin.define({
     // ---- /pii: what this chat holds and how it is rated --------------------------------
 
     function openFindings(sessionID) {
-      const state = { data: null, decisions: null, rules: null, showDecisions: false, limit: PAGE, busy: false }
+      // The list is loaded a page at a time; values a column rule decided are one line per type,
+      // and `state.group` is the type whose values are being looked at.
+      const state = { data: null, decisions: null, rules: null, showDecisions: false, limit: PAGE, busy: false, group: null }
       let api = null
       async function load() {
         try {
-          state.data = await vault.findings(sessionID)
+          state.data = await vault.findings(sessionID, state.group
+            ? { limit: state.limit, columns: "only", type: state.group.entity_type } : { limit: state.limit, columns: "group" })
           state.decisions = state.showDecisions ? await vault.decisions() : null
           state.rules = state.showDecisions ? await vault.columnRules().catch(() => []) : null
         } catch (error) {
@@ -289,11 +292,33 @@ exports.default = Plugin.define({
         if (!state.data) return view.root.append(el("div", MUTED, "Lädt …"))
         const findings = piiSortedFindings(state.data.findings)
         const openOnes = findings.filter((finding) => finding.rating === "open")
-        view.root.append(el("div", MUTED, `${findings.length} Werte · ${openOnes.length} ohne Entscheidung. `
-          + "Maskierte Werte sieht das Modell nur als Platzhalter; du siehst immer den echten Wert."))
+        const groups = state.group ? [] : state.data.groups || []
+        const total = typeof state.data.total === "number" ? state.data.total : findings.length
+        const values = typeof state.data.values === "number" ? state.data.values : findings.length
+        const undecided = typeof state.data.open === "number" ? state.data.open : openOnes.length
+        const show = (group) => { state.group = group; state.limit = PAGE; state.data = null; view.render(); void load() }
+        if (state.group) {
+          const back = el("div", "display:flex;gap:8px;align-items:center")
+          view.button(back, "← Übersicht", "ghost", () => show(null))
+          back.append(el("span", MUTED, `${piiType(state.group.entity_type)} aus Tabellenspalten · ${total} Werte, von einer Spaltenregel entschieden.`))
+          view.root.append(back)
+        } else {
+          view.root.append(el("div", MUTED, `${values} Werte · ${undecided} ohne Entscheidung. `
+            + "Maskierte Werte sieht das Modell nur als Platzhalter; du siehst immer den echten Wert."))
+        }
         const list = el("div", "display:flex;flex-direction:column;max-height:48vh;overflow:auto")
-        if (!findings.length) list.append(el("div", "opacity:.7;padding:12px 0", "Keine PII-Funde in diesem Chat."))
-        for (const finding of findings.slice(0, state.limit)) {
+        if (!findings.length && !groups.length) list.append(el("div", "opacity:.7;padding:12px 0", "Keine PII-Funde in diesem Chat."))
+        for (const group of groups) {
+          const row = el("div", "display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:" + LINE)
+          const text = el("div", "min-width:0;flex:1")
+          text.append(el("strong", "font-size:13px", piiGroupTitle(group)))
+          text.append(el("div", MUTED + ";word-break:break-word", [piiGroupExamples(group), "Spaltenregel",
+            group.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · ")))
+          row.append(text)
+          view.button(row, "Werte anzeigen", "ghost", () => show(group))
+          list.append(row)
+        }
+        for (const finding of findings) {
           const row = el("div", "display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:" + LINE)
           const text = el("div", "min-width:0;flex:1")
           const head = el("div", "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap")
@@ -309,9 +334,9 @@ exports.default = Plugin.define({
           row.append(actions)
           list.append(row)
         }
-        if (findings.length > state.limit) {
+        if (total > findings.length) {
           const more = el("div", "padding:6px 0")
-          view.button(more, `Weitere anzeigen (${findings.length - state.limit})`, "ghost", () => { state.limit += PAGE; view.render() })
+          view.button(more, `Weitere anzeigen (${total - findings.length})`, "ghost", () => { state.limit += PAGE; void load() })
           list.append(more)
         }
         view.root.append(list)

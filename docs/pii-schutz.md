@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.9.1 · Dienst `pii-vault` 1.3.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.10.0 · Dienst `pii-vault` 1.4.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -669,11 +669,11 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 |---|---|---|
 | Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` → `{texts, review, confidential}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück |
 | Server-Teil | wenn eine Prüfung offen ist | `POST /v1/review/{id}/wait?timeout=25` → `resolved` / `unattended` / `timeout` / `waiting` |
-| Server-Teil | je Antwort eines Cloud-Modells | `GET /v1/sessions/{id}/tokens` → Platzhalter → Wert |
+| Server-Teil | je Antwort eines Cloud-Modells | `POST /v1/sessions/{id}/tokens` mit den Platzhaltern, die die Anfrage enthielt → nur diese mit ihren Werten (ab Dienst 1.4.0, Abschnitt 14.5). Enthielt die Anfrage keinen Platzhalter, wird der Dienst gar nicht gefragt. Ein älterer Dienst: `GET …/tokens`, die ganze Liste |
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/deanonymize` `{session_id, texts}` |
 | Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
-| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings` (je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer nur die eigenen; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“), `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` |
+| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer nur die eigenen; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“), `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
@@ -1172,6 +1172,57 @@ Die Werte werden in einem Zug in die Datenbank geschrieben. Zellen werden an ihr
 ersetzt, statt alle Werte mit einem riesigen Suchmuster im Text zu suchen. Erkennung und
 Spaltenarten hängen nur am Text und bleiben im Zwischenspeicher (Abschnitt 11).
 
+**Große Tabellen im weiteren Verlauf des Chats (ab Plugin 0.10.0, Dienst 1.4.0).** Eine Tabelle
+mit 5 000 Zeilen bringt 15 000 Werte und 25 000 Platzhalter in den Chat. Das Decken selbst ist
+schnell; teuer waren zwei Nebenwege, die jetzt nicht mehr mit dem Chat wachsen:
+
+- **Platzhalter für eine Antwort.** Bisher holte das Plugin vor jeder Modellantwort die ganze
+  Platzhalterliste des Chats. Jetzt liest es beim Absenden aus der Anfrage, welche Platzhalter
+  darin stehen (Hook `http.request`), und fragt beim Dienst nur diese ab – eine Antwort kann
+  keine anderen enthalten. Gemerkt wird das nur, solange die Anfrage lebt. Enthält die Anfrage
+  keinen Platzhalter, wird der Dienst für die Antwort gar nicht gefragt.
+- **Liste der Werte** (`/pii` im Terminal und in der Desktop-App, Chat-Ansicht der
+  Weboberfläche). Werte, die eine Spaltenregel entschieden hat, stehen als **eine Zeile je Art**
+  („5 000 × Person aus Tabellenspalten“, mit drei Beispielen); wer sie sehen will, öffnet die
+  Gruppe. Alles andere kommt seitenweise, Unentschiedenes zuerst, mit „Weitere anzeigen“. Der
+  Dienst liest dafür die Entscheidungen des Chats in einer Abfrage statt je Wert.
+
+Gemessen mit `pii-vault/tools/bench.py --profile table` auf dem Entwicklungsrechner (ein Nutzer,
+5 000 Zeilen, 490 KB):
+
+| Vorgang | bis Dienst 1.3 | ab 1.4 |
+|---|---|---|
+| Platzhalter für eine Antwort | 40 ms (alle 25 000) | 2 ms (die 20 der Anfrage) |
+| Liste der Werte | 317 ms (alle 15 000) | 18 ms (eine Seite, Spalten als Gruppe) |
+| Tabelle zum ersten Mal lesen | 1,1 s | unverändert |
+| unveränderter Verlauf | 27 ms | unverändert |
+
+**Mehrere große Tabellen im selben Augenblick.** Lesen zehn Nutzer gleichzeitig je eine solche
+Tabelle, warten sie aufeinander: Der Hauptprozess nimmt die Werte eines Chats nach dem anderen
+auf, und ein Python-Prozess rechnet auf einem Prozessor. Mit Dienst 1.4.0 ist deshalb
+ausgelagert, was nur vom Text abhängt:
+
+- Die Tabellen eines Texts ab 20 000 Zeichen analysieren die **Erkennungsprozesse**
+  (`workers.py`) statt des Hauptprozesses – Spalten bestimmen, Werte und ihre Schlüssel bilden,
+  Zellen verorten. Ohne Erkennungsprozesse (`PII_VAULT_DETECT_PROCESSES=0`) bleibt es wie bisher.
+- Die weiteren Schreibweisen jedes Werts (Nachname allein, Umlaute ausgeschrieben …) werden
+  dabei gleich mit berechnet; das Aufnehmen in den Chat rechnet sie nicht mehr unter der Sperre.
+- Telefonnummern und Entscheidungsschlüssel werden je Wert einmal berechnet und gemerkt, und das
+  Bereinigen von Leerraum läuft ohne Suchmuster.
+
+| Zehn Nutzer im selben Augenblick, je 5 000 Zeilen | vorher | jetzt |
+|---|---|---|
+| Tabelle zum ersten Mal lesen, Median / 95 % | 8,2 s / 11,6 s | 5,3 s / 8,0 s |
+| unveränderter Verlauf danach | 4,3 s / 7,4 s | 2,7 s / 5,3 s |
+| alle zehn fertig nach | 15,7 s | 12,4 s |
+
+Für einen einzelnen Nutzer ändert sich nichts (1,2 s). Der Rest ist die Arbeit, die im
+Hauptprozess bleiben muss, weil sie den Chat verändert: 15 000 Werte mit 57 000 Schreibweisen
+in den Suchindex des Chats und in die Datenbank eintragen (rund 0,45 s) und die Tabelle decken
+(0,2 s), je Tabelle und nacheinander. Mehr wäre nur mit mehreren Hauptprozessen zu holen, die
+sich Datenbank und Zwischenspeicher teilen – ein eigenes Vorhaben. Gewöhnliche Anfragen anderer
+Nutzer warten währenddessen höchstens auf eine Tabelle, nicht auf alle.
+
 ### 14.6 Grenzen
 
 - **Ohne Kopfzeile keine Tabelle.** Eine CSV-Datei ohne Überschriften wird wie Text geprüft.
@@ -1289,8 +1340,10 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 
 - **Last:** Der erste Teil ist umgesetzt (Abschnitt 11), ebenso der Projektkorpus im
   Wiki-Plugin, der Dateien vorab prüfen lässt ([`plan-korpus.md`](plan-korpus.md), `wiki-v1.5.0`).
-  Offen sind große Tabellen und der Betrieb auf einem eigenen Windows-Server:
-  [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
+  Große Tabellen sind umgesetzt (Spaltenregeln mit Dienst 1.3.0, Platzhalter je Antwort,
+  Blättern in den Werten, das Messprofil und die Tabellenanalyse in den Erkennungsprozessen mit
+  1.4.0, Abschnitt 14.5). Offen ist der Betrieb auf einem eigenen Windows-Server: [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst
+  auf dem M4.
 - **Office- und PDF-Dateien:** umgesetzt mit Plugin 0.8.0 (Abschnitt 4.1); Plan und
   Entscheidungen in [`plan-office.md`](plan-office.md).
 - **Nutzer und Teams:** umgesetzt (Abschnitte 7.1 und 9.1): Nutzerverwaltung im Router,

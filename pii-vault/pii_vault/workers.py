@@ -16,6 +16,9 @@ import multiprocessing
 import threading
 
 
+STRUCTURE = "structure:"   # a task whose mode starts like this asks for the tables of the text
+
+
 def _work(pipe, threads: int) -> None:
     """A worker process: loads the models, then searches pieces on `threads` threads."""
     from .detect import Detector
@@ -36,7 +39,13 @@ def _work(pipe, threads: int) -> None:
                     return
             number, text, mode = task
             try:
-                answer = (number, [(f.entity_type, f.text, f.score, f.context) for f in detector._piece(text, mode, None)], None)
+                if mode.startswith(STRUCTURE):
+                    # The tables of a text (structured.analyze): the plan travels back as it is.
+                    from . import structured
+                    _, how, strict = mode.split(":")
+                    answer = (number, structured.analyze(text, detector, how, strict == "1"), None)
+                else:
+                    answer = (number, [(f.entity_type, f.text, f.score, f.context) for f in detector._piece(text, mode, None)], None)
             except BaseException as error:  # noqa: BLE001
                 answer = (number, None, f"{type(error).__name__}: {error}")
             with writing:
@@ -151,6 +160,10 @@ class Workers:
         if entry[2]:
             raise RuntimeError("Erkennung gescheitert: " + entry[2])
         return entry[1]
+
+    def structure(self, text: str, mode: str, strict: bool):
+        """structured.analyze(text, detector, mode, strict), run in a worker process."""
+        return self.piece(text, f"{STRUCTURE}{mode}:{int(bool(strict))}")
 
     def close(self) -> None:
         with self.lock:

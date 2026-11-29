@@ -150,6 +150,23 @@ const plugin = {
     await ctx.session.hook("compaction", protect(false))
     await ctx.session.hook("generate", protect(false))
 
+    // Which placeholders a request to the model carries, read from the request as it goes out and
+    // kept only as long as that request lives. The answer can name no others, so only these are
+    // asked from the service: a chat that took in a large table holds tens of thousands.
+    const carried = new WeakMap()
+    try {
+      await ctx.session.hook("http.request", async (input) => {
+        if (!vault || !input.request || piiLocalModel(input.model, options)) return
+        try {
+          carried.set(input.request, piiTokensIn(await input.request.clone().text()))
+        } catch {
+          // Not readable: the whole list is fetched for this answer.
+        }
+      })
+    } catch {
+      // An opencode without this hook: the whole list is fetched for every answer.
+    }
+
     await ctx.session.hook("http.response", async (input) => {
       if (!vault || piiLocalModel(input.model, options)) return
       const response = input.response
@@ -157,9 +174,11 @@ const plugin = {
       const type = String(response.headers.get("content-type") || "").toLowerCase()
       const stream = type.includes("text/event-stream")
       if (!stream && !type.includes("json")) return
+      const only = input.request ? carried.get(input.request) : undefined
+      if (only && !only.length) return   // nothing masked went out: nothing to turn back
       let map
       try {
-        map = await vault.tokens(await vaultSession(input.sessionID))
+        map = await vault.tokens(await vaultSession(input.sessionID), only)
       } catch {
         // Not turned back: the user sees placeholders, nothing leaks.
         return

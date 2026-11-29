@@ -574,6 +574,10 @@ class Record:
     searchable: bool = True
     bound: bool = False
     texts: list[str] = field(default_factory=list)   # the spellings that stand in cells
+    # Other spellings the value is found by (normalize.aliases), worked out with the table: they
+    # depend on the value alone, and the vault then takes a column in without computing them
+    # while it holds the lock. None: the vault works them out itself.
+    aliases: tuple | None = None
 
 
 @dataclass
@@ -603,7 +607,8 @@ class Group:
         index = self.keys.get(key)
         if index is None:
             index = self.keys[key] = len(self.records)
-            self.records.append(Record(surface, key, searchable, bound))
+            self.records.append(Record(surface, key, searchable, bound, [],
+                                       tuple(nz.aliases(surface, self.entity_type)) if searchable and not bound else None))
         return index
 
 

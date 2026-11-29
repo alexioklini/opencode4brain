@@ -67,7 +67,23 @@ function start({ pending = [REVIEW], findings = [] } = {}) {
     calls.push({ method, path, body })
     if (path.endsWith("/attend")) return state.pending[0] || {}
     if (path.endsWith("/resolve")) { state.pending = []; return { status: "resolved", count: 3 } }
-    if (path.endsWith("/findings")) return { session_id: "ses_1", findings: state.findings, open: 0 }
+    if (path.split("?")[0].endsWith("/findings")) {
+      // As the service answers: values a column rule decided are groups, or the only ones listed.
+      const query = new URLSearchParams(path.split("?")[1] || "")
+      const column = (finding) => finding.reason === "column"
+      let list = state.findings
+      const answer = { session_id: "ses_1", values: list.length, open: list.filter((finding) => finding.rating === "open").length }
+      if (query.get("columns") === "group") {
+        answer.groups = [...new Set(list.filter(column).map((finding) => finding.entity_type))].map((type) => {
+          const members = list.filter((finding) => column(finding) && finding.entity_type === type)
+          return { entity_type: type, rating: members[0].rating, masked: true, count: members.length, examples: members.slice(0, 3).map((finding) => finding.text) }
+        })
+        list = list.filter((finding) => !column(finding))
+      } else if (query.get("columns") === "only") list = list.filter((finding) => column(finding) && finding.entity_type === query.get("type"))
+      answer.total = list.length
+      if (query.get("limit")) list = list.slice(Number(query.get("offset") || 0), Number(query.get("offset") || 0) + Number(query.get("limit")))
+      return { ...answer, findings: list }
+    }
     if (path === "/v1/decisions" && method === "GET") return { decisions: state.decisions }
     if (path === "/v1/decisions") return { status: "ok" }
     if (path === "/health") return { status: "ok", version: "1.0.0" }
@@ -273,6 +289,35 @@ test("/pii lists the chat's values; a rating can be changed and reset", async ()
   await app.host.button("Offene maskieren und für mich merken (1)").click()
   await app.settle()
   assert.equal(app.calls.filter((call) => call.method === "POST" && call.path === "/v1/decisions").at(-1).body.decisions[0].text, "AT61 1904 3002 3457 3201")
+})
+
+test("/pii with a large table: column values are one line per type, the rest comes in pages", async () => {
+  const person = (index, more) => ({ entity_type: "PERSON", index, token: `[[PERSON_${index}]]`, text: "Person " + index, surfaces: ["Person " + index], masked: true, ...more })
+  const app = start({ pending: [], findings: [
+    ...Array.from({ length: 1200 }, (_, index) => person(index + 1, { rating: "confirmed", reason: "column" })),
+    ...Array.from({ length: 150 }, (_, index) => person(index + 5000, { rating: "open", reason: "" })),
+  ] })
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  const asked = () => app.calls.filter((call) => call.path.includes("/findings")).map((call) => call.path.split("?")[1])
+  assert.deepEqual(asked(), ["limit=100&columns=group"])
+  assert.match(app.host.text, /1350 Werte · 150 ohne Entscheidung/)
+  assert.match(app.host.text, /1.200 × Person aus Tabellenspalten/, "the count, with the thousands separator of the locale")
+  assert.match(app.host.text, /z\. B\. Person 1, Person 2, Person 3 …/)
+  assert.equal(app.host.find((node) => node.tag === "strong").length, 101, "one line for the column, one page of the others")
+  await app.host.button("Weitere anzeigen (50)").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=200&columns=group")
+  assert.equal(app.host.find((node) => node.tag === "strong").length, 151)
+  await app.host.button("Werte anzeigen").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&columns=only&type=PERSON")
+  assert.match(app.host.text, /aus Tabellenspalten · 1200 Werte, von einer Spaltenregel entschieden/)
+  assert.equal(app.host.find((node) => node.tag === "strong").length, 100)
+  await app.host.button("← Übersicht").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&columns=group")
 })
 
 test("/pii-status asks the service and shows what it holds", async () => {

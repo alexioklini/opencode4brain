@@ -173,8 +173,9 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 | `GET /v1/review/pending?session_id=` | open reviews (for inspection) |
 | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` | decide a whole review in one call |
 | `POST /v1/deanonymize` `{session_id, texts}` | placeholders back to values |
-| `GET /v1/sessions/{id}/tokens` | placeholder → value, for turning a response stream back |
-| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings, and why: `reason` (`chat`, `user`, `team`, `all`, `column`), `by` (the team), `origin` (`bestand`, `rule`, `admin`) |
+| `GET /v1/sessions/{id}/tokens` | placeholder → value, every one of the chat |
+| `POST /v1/sessions/{id}/tokens` | `{tokens: [...]}` → only these placeholders with their values (since 1.4.0). The plugin asks for the ones its request to the model carried: a chat with a large table holds tens of thousands |
+| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings, and why: `reason` (`chat`, `user`, `team`, `all`, `column`), `by` (the team), `origin` (`bestand`, `rule`, `admin`). Since 1.4.0 for large chats: `limit` and `offset` give one page, sorted with undecided values first (`total` is the length before the cut, `values` and `open` count the whole chat); `columns=group` leaves the values a column rule decided out of the list and counts them in `groups` (one entry per type and rating with `count` and three `examples`); `columns=only&type=PERSON` lists just those |
 | `GET/POST/DELETE /v1/decisions` | list (a user: the own ones only), set (`confirmed`, `once`, `false_positive`, `reset`), delete |
 | `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` | rules for whole table columns (a user: the own ones only) |
 | `GET /v1/sessions` | chats that hold values, with counts |

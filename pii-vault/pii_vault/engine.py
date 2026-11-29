@@ -4,6 +4,7 @@ All state lives here and in SQLite; the opencode plugin keeps nothing.
 """
 from __future__ import annotations
 
+import functools
 import collections
 import heapq
 import json
@@ -320,6 +321,12 @@ class Engine:
             mode = "fast"
         def work(gate):
             with gate:   # a sample of each column goes through the detector
+                # A large table takes a processor for a good part of a second. With detection
+                # processes it is analysed there, beside this process instead of inside it:
+                # several users reading tables in the same moment then do not wait in one line.
+                workers = getattr(self.detector, "workers", None)
+                if workers is not None and mode in ("full", "fast") and len(text) >= self.STRUCTURE_ELSEWHERE:
+                    return workers.structure(text, mode, strict) or False
                 return structured.analyze(text, self.detector if mode in ("full", "fast") else None, mode, strict) or False
 
         found = self._once(self.structures, (mode, strict, digest(text)), work, timing)
@@ -380,7 +387,8 @@ class Engine:
                         or (record.searchable and record.surface not in entity.surfaces) \
                         or any(text not in entity.surfaces for text in record.texts):
                     vault.add_record(record.surface, group.entity_type, origin, norm_key=record.norm_key,
-                                     searchable=record.searchable, bound=record.bound, texts=tuple(record.texts))
+                                     searchable=record.searchable, bound=record.bound, texts=tuple(record.texts),
+                                     aliases=getattr(record, "aliases", None))
             if not waiting:
                 continue
             key = ("column", group.entity_type, group.header, group.table)
@@ -641,9 +649,9 @@ class Engine:
                              texts=len(texts), unknown_placeholders=left[:20])
             return restored
 
-    def tokens(self, session_id: str) -> dict[str, str]:
+    def tokens(self, session_id: str, only=None) -> dict[str, str]:
         with self.lock:
-            return self.vault(session_id).tokens()
+            return self.vault(session_id).tokens(only)
 
     # ---- reviews ----------------------------------------------------------------
 
@@ -1065,15 +1073,36 @@ class Engine:
 
     # ---- what a chat holds ------------------------------------------------------
 
-    def findings(self, session_id: str) -> dict:
-        """Every value of this chat with its tokens, spellings and how it is rated."""
+    STRUCTURE_ELSEWHERE = 20_000   # characters from which a text's tables are analysed in a detection process
+
+    RATING_ORDER = {"open": 0, "confirmed": 1, "once": 2, "false_positive": 3}
+
+    def findings(self, session_id: str, limit: int | None = None, offset: int = 0, columns: str = "",
+                 entity_type: str = "") -> dict:
+        """The values of this chat with their tokens, spellings and how they are rated.
+
+        Without arguments: every value, as always. A chat that took in a large table holds
+        thousands of values that one column rule decided; for those there is
+          columns="group"  they are left out of `findings` and counted in `groups`, one entry
+                           per type and rating with a few examples,
+          columns="only"   only they are listed (with `entity_type`: of that type),
+          limit, offset    one page of the list, sorted: undecided first, then by type.
+        `total` is the length of the list before the page was cut, `values` and `open` count
+        the whole chat.
+        """
         with self.lock:
             vault = self.vault(session_id)
             scopes = self.store.scopes(session_id)
             names = None
             out = []
+            # A chat with a table holds thousands of values: their decisions are read at once,
+            # the key of a value (a parsed phone number, a folded name) is remembered in normalize.
+            if len(vault.entities) > 200:
+                effective = self.store.effective_all(scopes)
+            else:
+                effective = lambda entity_type, key: self.store.effective(scopes, entity_type, key)
             for entity in vault.entities.values():
-                scope = self.store.effective(scopes, entity.entity_type, nz.decision_key(entity.surfaces[0], entity.entity_type)) \
+                scope = effective(entity.entity_type, nz.decision_key(entity.surfaces[0], entity.entity_type)) \
                     if entity.surfaces else None
                 # Why it is treated this way: chat | user | team | all (the decision that holds), or
                 # column (the rule for its column); `by` names the team, `origin` how the rule came.
@@ -1095,8 +1124,32 @@ class Engine:
                             "text": entity.surfaces[0] if entity.surfaces else "",
                             "surfaces": list(entity.surfaces), "masked": entity.status == "active",
                             "rating": rating, "reason": reason, "by": by, "origin": origin})
-            return {"session_id": session_id, "findings": out,
-                    "open": sum(1 for f in out if f["rating"] == "open")}
+            result = {"session_id": session_id, "values": len(out),
+                      "open": sum(1 for f in out if f["rating"] == "open")}
+            if columns in ("group", "only"):
+                by_rule = [f for f in out if f["reason"] == "column"]
+                if columns == "group":
+                    groups: dict[tuple[str, str], dict] = {}
+                    for f in by_rule:
+                        group = groups.setdefault((f["entity_type"], f["rating"]), {
+                            "entity_type": f["entity_type"], "rating": f["rating"], "masked": f["masked"],
+                            "count": 0, "examples": []})
+                        group["count"] += 1
+                        if len(group["examples"]) < 3:
+                            group["examples"].append(f["text"])
+                    result["groups"] = sorted(groups.values(), key=lambda g: (g["entity_type"], self.RATING_ORDER.get(g["rating"], 9)))
+                    out = [f for f in out if f["reason"] != "column"]
+                else:
+                    out = [f for f in by_rule if not entity_type or f["entity_type"] == entity_type]
+            if limit is not None or columns:
+                out.sort(key=lambda f: (self.RATING_ORDER.get(f["rating"], 9), f["entity_type"], f["index"]))
+            result["total"] = len(out)
+            if limit is not None:
+                start = max(0, int(offset))
+                out = out[start:start + max(0, int(limit))]
+                result["offset"], result["limit"] = start, max(0, int(limit))
+            result["findings"] = out
+            return result
 
     # ---- housekeeping -----------------------------------------------------------
 

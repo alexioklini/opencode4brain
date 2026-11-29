@@ -322,6 +322,16 @@ def test_worker_processes_find_what_one_process_finds(detector):
         key = lambda found: sorted((f.entity_type, f.text, round(f.score, 2)) for f in found)
         assert key(remote.analyze(text, "full")) == key(detector.analyze(text, "full"))
         assert key(remote.analyze(text, "fast")) == key(detector.analyze(text, "fast"))
+        # The tables of a text are analysed there too, with the same result as here: the columns,
+        # every value with its key and its other spellings, and where the cells stand.
+        from pii_vault import structured
+        table = "Kundennr;Nachname;Vorname;E-Mail;Telefon\n" + "".join(
+            f"{n};Brandstetter{n};Elfriede;e{n}@example.at;+43 664 55502{n:02d}\n" for n in range(60))
+        here = structured.analyze(table, detector, "fast", False)
+        there = workers.structure(table, "fast", False)
+        assert there == here and len(here.groups) == 3
+        assert all(record.aliases is not None for group in here.groups for record in group.records if record.searchable and not record.bound)
+        assert workers.structure("Nur ein Satz ohne Tabelle.", "fast", False) is None
         # Several texts at once, and a worker that died is started again.
         import threading
         out = {}

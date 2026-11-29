@@ -1,7 +1,7 @@
 """Load check: N users, each a chat whose every model request sends its whole history.
 
-    bench.py <url> <token> <users> [lines] [--profile values|prose|docs|all] [--turns 3]
-             [--doc-kb 200] [--web-kb 40] [--think 0] [--prepare] [--timeout 300] [--no-single] [--json FILE]
+    bench.py <url> <token> <users> [lines] [--profile values|prose|docs|table|all] [--turns 3]
+             [--doc-kb 200] [--web-kb 40] [--rows 5000] [--think 0] [--prepare] [--timeout 300] [--no-single] [--json FILE]
 
 Run it against a test instance (own PII_VAULT_HOME and port), never against real chats.
 
@@ -11,12 +11,20 @@ Profiles:
   docs    document analysis and web research: every turn reads a document of --doc-kb with a
           name about every 2 KB (full check) and gets a web result of --web-kb that repeats some
           of the names (known values only)
+  table   a large table: every chat reads a customer list of --rows rows (three personal columns,
+          so about three values per row) whose columns one rule decided. Measured are the table
+          itself, the unchanged history, and the side roads a large chat makes expensive: the
+          placeholders for an answer (all of them, as before service 1.4.0, against only the ones
+          the request carried) and the list of values (all of them against one page with the
+          column values grouped)
 
 After each run the service's diary (GET /v1/events, kind anonymize) is read for the chats of the
 run and set beside the times the clients saw: waiting for the lock, detection, masking, and what
 is left over outside the engine (network, JSON, waiting for a worker thread).
 """
-import argparse, json, random, statistics, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, json, random, re, statistics, threading, time, urllib.error, urllib.parse, urllib.request
+
+TOKEN = re.compile(r"\[\[[A-Z_]+_\d+(?:v\d+)?\]\]")
 
 FIRST = ["Lukas", "Anna", "Markus", "Sabine", "Georg", "Petra", "Thomas", "Maria", "Stefan", "Julia"]
 LAST = ["Maier", "Berger", "Weber", "Gruber", "Steiner", "Novak", "Huber", "Wagner", "Pichler", "Moser"]
@@ -137,6 +145,94 @@ def prepare(args, scripts):
     print(f"\nVorbereitet: {chars // 1000} KB in {seconds:.1f} s ({chars / 1000 / seconds:.0f} KB/s), im Hintergrund")
 
 
+SYLLABLES = ["Ach", "Bern", "Dorf", "Eich", "Fried", "Gers", "Hof", "Kirch", "Lang", "Moos", "Neu", "Ober", "Pern", "Rain", "Stein", "Thal", "Unter", "Wald", "Zell", "Brand"]
+ENDINGS = ["leitner", "huber", "bauer", "berger", "mayr", "egger", "stätter", "hofer", "inger", "reiter", "wieser", "lechner", "moser", "auer", "bichler", "gruber"]
+TABLE_CALLS = {"prompt": "neue Eingabe", "table": "Tabelle, erstes Lesen", "repeat": "unveränderter Verlauf",
+               "tokens_all": "Platzhalter: alle (bis 1.3)", "tokens_some": "Platzhalter: 20 der Anfrage",
+               "findings_all": "Werte: alle (bis 1.3)", "findings_page": "Werte: Seite, Spalten als Gruppe",
+               "restore": "Rückübersetzung"}
+
+
+def customers(rows, tag):
+    """A customer list as `read` hands it over; every row has its own surname, address and number."""
+    lines = ["Kundennr;Nachname;Vorname;E-Mail;Telefon;Umsatz"]
+    for n in range(rows):
+        last = SYLLABLES[n % 20] + SYLLABLES[(n // 20) % 20].lower() + ENDINGS[(n // 400) % 16] + (str(n // 6400) if n >= 6400 else "")
+        first = FIRST[n % 10]
+        lines.append(f"{10000 + n};{last};{first};{first.lower()}.{last.lower()}@{tag}.example.at;+43 664 {1000000 + n};{n % 900 + 10},00")
+    return "\n".join(lines) + "\n"
+
+
+def table_user(args, sid, calls, failures, barrier, sizes):
+    tag = sid.removeprefix("bench-").replace("-", "")
+    source = "Werkzeug read · kunden.csv"
+    history = [{"text": SYSTEM, "mode": "vault", "source": ""}]
+
+    def timed(kind, path, body=None):
+        seconds, out = request(args, path, body)
+        calls.append((kind, seconds))
+        return out
+
+    def anonymize(kind, interactive=False):
+        return timed(kind, "/v1/anonymize", {"session_id": sid, "items": history, "interactive": interactive})
+
+    barrier.wait()
+    try:
+        history.append({"text": "Bitte lies kunden.csv und fasse die Umsätze zusammen. " + FILLER, "mode": "full", "source": "Eingabe"})
+        anonymize("prompt")
+        history.append({"text": "Ich lese die Datei.", "mode": "vault", "source": ""})
+        table = customers(args.rows, tag)
+        history.append({"text": table, "mode": "fast", "source": source})
+        sizes["tool"] = len(table)
+        out = anonymize("table")
+        some = sorted(set(TOKEN.findall(out["texts"][-1])))[:20]
+        history.append({"text": "Erledigt, die Umsätze sind zusammengefasst. " + FILLER, "mode": "vault", "source": ""})
+        anonymize("repeat")
+        session = "/v1/sessions/" + urllib.parse.quote(sid)
+        sizes["values"] = len(timed("tokens_all", session + "/tokens")["tokens"])
+        assert len(timed("tokens_some", session + "/tokens", {"tokens": some})["tokens"]) == len(some)
+        timed("findings_all", session + "/findings")
+        page = timed("findings_page", session + "/findings?limit=200&columns=group")
+        sizes["groups"] = sum(group["count"] for group in page.get("groups", []))
+        timed("restore", "/v1/deanonymize", {"session_id": sid, "texts": [f"grep {' '.join(some[:3])} kunden.csv"]})
+    except (OSError, urllib.error.URLError, AssertionError, KeyError) as error:
+        failures.append(f"{sid}: {type(error).__name__}: {error}")
+
+
+def table_run(args, users, run_id):
+    """The profile `table`. One chat first decides the columns (a rule for all), as a user would
+    in the review; the measured chats then take the table in under that rule."""
+    first = f"bench-{run_id}-table-rule"
+    asked = request(args, "/v1/anonymize", {"session_id": first, "interactive": True, "items": [
+        {"text": customers(40, "regel"), "mode": "fast", "source": "Werkzeug read · kunden.csv"}]})[1]
+    if asked.get("review"):
+        request(args, f"/v1/review/{asked['review']['id']}/resolve", {"decisions": [], "default": "confirmed"})
+    sids = [f"bench-{run_id}-table-{users}-{i}" for i in range(users)]
+    calls, failures, sizes = [[] for _ in sids], [], {}
+    barrier = threading.Barrier(users)
+    threads = [threading.Thread(target=table_user, args=(args, sids[i], calls[i], failures, barrier, sizes)) for i in range(users)]
+    started = time.perf_counter()
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    total = time.perf_counter() - started
+    print(f"\nProfil table: {users} Nutzer, Tabelle mit {args.rows} Zeilen ({sizes.get('tool', 0) // 1000} KB), "
+          f"{sizes.get('values', 0)} Platzhalter je Chat, {sizes.get('groups', 0)} Werte von Spaltenregeln entschieden – "
+          f"gesamt {total:.1f} s, {len(failures)} von {users} Chats abgebrochen")
+    print(f"  {'Aufruf':34} {'n':>4} {'Median':>9} {'95 %':>9} {'längster':>9}")
+    result = {"profile": "table", "users": users, "rows": args.rows, "sizes": sizes, "total_s": round(total, 1),
+              "failed_chats": len(failures), "failures": failures[:10], "calls": {}}
+    for kind, label in TABLE_CALLS.items():
+        seen = spread([seconds * 1000 for own in calls for name, seconds in own if name == kind])
+        result["calls"][kind] = {"client_ms": seen}
+        if seen:
+            print(f"  {label:34} {seen['n']:>4} {seen['median']:>6.0f} ms {seen['p95']:>6.0f} ms {seen['max']:>6.0f} ms")
+    for failure in failures[:3]:
+        print("  abgebrochen:", failure)
+    return result
+
+
 def spread(values):
     values = sorted(values)
     if not values:
@@ -234,10 +330,11 @@ def main():
     parser.add_argument("token")
     parser.add_argument("users", type=int)
     parser.add_argument("lines", type=int, nargs="?", default=120, help="lines of a tool result, about 170 characters each")
-    parser.add_argument("--profile", choices=("values", "prose", "docs", "all"), default="values",
+    parser.add_argument("--profile", choices=("values", "prose", "docs", "table", "all"), default="values",
                         help="all: values and prose")
     parser.add_argument("--doc-kb", type=int, default=200, help="profile docs: size of the document read in a turn")
     parser.add_argument("--web-kb", type=int, default=40, help="profile docs: size of the web result of a turn")
+    parser.add_argument("--rows", type=int, default=5000, help="profile table: rows of the customer list")
     parser.add_argument("--turns", type=int, default=3)
     parser.add_argument("--think", type=float, default=0, help="seconds between two requests of a chat, on average (the model's answer)")
     parser.add_argument("--prepare", action="store_true",
@@ -251,7 +348,7 @@ def main():
     results = []
     for profile in (("values", "prose") if args.profile == "all" else (args.profile,)):
         for users in ([] if args.no_single else [1]) + [args.users]:
-            results.append(run(args, profile, users, run_id))
+            results.append(table_run(args, users, run_id) if profile == "table" else run(args, profile, users, run_id))
     if args.json:
         with open(args.json, "w") as handle:
             json.dump({"stats": request(args, "/v1/stats")[1], "runs": results}, handle, indent=1, ensure_ascii=False)

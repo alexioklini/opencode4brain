@@ -376,6 +376,26 @@ class Store:
                 return (row[0], level(scope), scope, row[1])
         return None
 
+    def effective_all(self, scopes: list[str]):
+        """`effective` for many values at once: every decision of these scopes is read in one
+        query, and the returned function answers from memory. For lists of a whole chat."""
+        marks = ",".join("?" * len(scopes))
+        held: dict[tuple[str, str], dict[str, tuple[str, str]]] = {}
+        for scope, entity_type, key, decision, origin in self.db.execute(
+                f"SELECT scope_id, entity_type, norm_key, decision, origin FROM decisions "
+                f"WHERE scope_id IN ({marks}) AND decision<>'blocked'", scopes):
+            held.setdefault((entity_type, key), {})[scope] = (decision, origin)
+
+        def lookup(entity_type: str, key: str) -> tuple[str, str, str, str] | None:
+            found = held.get((entity_type, key))
+            if found:
+                for scope in reversed(scopes):
+                    if scope in found:
+                        return (found[scope][0], level(scope), scope, found[scope][1])
+            return None
+
+        return lookup
+
     def set_decision(self, scope_id: str, entity_type: str, raw: str, decision: str, origin: str = "") -> None:
         self.set_decisions(scope_id, entity_type, [(nz.decision_key(raw, entity_type), nz.collapse_space(raw))], decision, origin)
 
@@ -757,7 +777,8 @@ class SessionVault:
         return self.entities.get(key) if key else None
 
     def add_record(self, surface: str, entity_type: str, origin: str = "auto", *, norm_key: str | None = None,
-                   searchable: bool = True, bound: bool = False, texts: tuple[str, ...] = ()) -> Entity:
+                   searchable: bool = True, bound: bool = False, texts: tuple[str, ...] = (),
+                   aliases: tuple | None = None) -> Entity:
         """One value of a table column. Nothing is committed until `flush`.
 
         `texts` are the spellings that stand in the cells (a first name and a surname for one
@@ -796,7 +817,8 @@ class SessionVault:
                         self._index_alias(variant, False, entity.key)
                         rows["aliases"].append((self.session_id, variant, 0, entity.entity_type, entity.idx))
             else:
-                for text, ignore_case in nz.aliases(surface, entity.entity_type):
+                # `aliases`: worked out with the table (structured.Record), else here.
+                for text, ignore_case in (aliases if aliases is not None else nz.aliases(surface, entity.entity_type)):
                     alias(text, ignore_case)
         for text in texts:
             if text not in entity.surfaces:
@@ -1147,10 +1169,23 @@ class SessionVault:
 
         return nz.TOKEN_RE.sub(substitute, text)
 
-    def tokens(self) -> dict[str, str]:
-        return {entity.token(variant): surface
-                for entity in self.entities.values()
-                for variant, surface in enumerate(entity.surfaces, start=1)}
+    def tokens(self, only=None) -> dict[str, str]:
+        """Placeholder -> value. `only`: just these placeholders, looked up one by one; a chat that
+        took in a large table holds tens of thousands, a model answer names a handful."""
+        if only is None:
+            return {entity.token(variant): surface
+                    for entity in self.entities.values()
+                    for variant, surface in enumerate(entity.surfaces, start=1)}
+        out: dict[str, str] = {}
+        for token in only:
+            match = nz.TOKEN_RE.fullmatch(str(token))
+            if not match:
+                continue
+            entity = self.entities.get((match.group(1), int(match.group(2))))
+            variant = int(match.group(3) or 1)
+            if entity and 1 <= variant <= len(entity.surfaces):
+                out[match.group(0)] = entity.surfaces[variant - 1]
+        return out
 
     def tokens_in(self, text: str) -> set[tuple[str, int]]:
         return {key for key in ((m.group(1), int(m.group(2))) for m in nz.TOKEN_RE.finditer(text)) if key in self.entities}

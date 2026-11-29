@@ -144,7 +144,7 @@ decken; Entscheidungen und Zustandswechsel verwerfen weiter alles. Das Suchmuste
 Fenstern um wörtliche Fundstellen laufen lassen. Beides mit einem Vergleichstest, der jedes
 weiterverwendete Ergebnis gegen ein frisch gerechnetes hält.
 
-## Stand nach dem ersten Umbau (29.11.2026, nicht committet)
+## Stand nach dem ersten Umbau (29.11.2026)
 
 Gebaut, in dieser Reihenfolge: Decken nur an den Stellen, an denen ein Wert beginnen kann
 (Schritt 7); gedeckte Texte bleiben gültig, solange kein neuer Wert sie berühren kann, auch
@@ -310,9 +310,10 @@ einem Profiler (`cProfile`, `py-spy`) zu belegen, bevor Code geändert wird.
 | 7 Deckung | **erledigt**, dazu: gedeckte Texte überleben neue Werte, auch Tabellen |
 | 8 Zwischenspeicher | **erledigt**: nach Größe begrenzt, Budget `PII_VAULT_CACHE_MB` (512), höchstens `PII_VAULT_CHATS` (300) Tresore im Speicher (Dienst 1.1.1). Gemessen auf dem Entwicklungsrechner: Hauptprozess 113 MB nach dem Start, 279 MB mit 70 Chats und 32 000 Werten, 567 MB mit 140 Chats, 58 000 Werten und 42 MB Dokumenten; die Zwischenspeicher belegten dabei 98 MB, den Rest die Tresore (4 bis 5 KB je Wert) |
 | 9 Weniger über das Netz | **nicht gebaut und nach den Messungen nicht nötig** (Zeit außerhalb des Dienstes: Millisekunden) |
-| 10 Große Tabellen | **offen**, vollständig. Die Spaltenregel ist in [`plan-nutzer.md`](plan-nutzer.md) beschrieben (Abschnitt „Spalten: eine Regel statt tausender Einzelentscheidungen“, dort Schritt 6 und die Fragen 10 und 11) und wird mit jenem Vorhaben gebaut; hier bleiben die Platzhalterliste je Antwort, das Blättern in `/findings` und das Messprofil „Tabelle“ |
+| 10 Große Tabellen | **erledigt** (Plugin 0.10.0, Dienst 1.4.0). Die Spaltenregel kam mit [`plan-nutzer.md`](plan-nutzer.md) (Dienst 1.3.0), samt einer Zeile je Spalte im Prüfdialog. Dazu jetzt: Das Plugin fragt je Antwort nur die Platzhalter ab, die seine Anfrage enthielt (`POST /v1/sessions/{id}/tokens`, 40 ms → 2 ms bei 25 000 Platzhaltern); `/findings` blättert und fasst Werte aus Spalten zu Gruppen zusammen (317 ms → 18 ms), ebenso `/pii` im Terminal, in der Desktop-App und die Chat-Ansicht der Weboberfläche; `bench.py --profile table` misst das. Beschrieben in `pii-schutz.md`, Abschnitt 14.5. Der gleichzeitige Fall (zehn Nutzer lesen im selben Augenblick je eine Tabelle mit 5 000 Zeilen) ist entschärft, nicht beseitigt: Die Tabellenanalyse läuft in den Erkennungsprozessen, die Schreibweisen der Werte werden dort mit berechnet; Median 8,2 s → 5,3 s. Was bleibt, ist das Eintragen der Werte im einen Hauptprozess (0,65 s je Tabelle, nacheinander); mehr bräuchte mehrere Hauptprozesse |
 | 11 Abschlussmessung | **erledigt für den M4** (Tabelle oben); nicht gemessen, während das lokale Modell rechnet |
 | Windows-Server | **offen**, vollständig (Abschnitt unten) |
+| Mehrere Hauptprozesse | **offen**, vollständig (Abschnitt „Mehrere Hauptprozesse“ unten); nur nötig, wenn viele Nutzer im selben Augenblick große Tabellen lesen |
 
 Zusätzlich gebaut, nicht im ursprünglichen Plan: Funde je Textstück in der Datenbank, Vorab-Prüfen
 im Hintergrund (`POST /v1/prepare`), Aufbewahrung nach Herkunft, `md`-Modelle mit schlanker Pipeline.
@@ -409,6 +410,49 @@ Was das für dieses Vorhaben heißt:
 - **Abschlussmessung** (Schritt 11) auf dem Windows-Server wiederholen; die Zielwerte gelten dort.
 - **Web-GUI:** `pii.alexklinsky.dev` zeigt dann auf den Windows-Server; der Cloudflare-Tunnel auf
   dem M4 ist dafür nicht mehr der richtige Ort.
+
+## Mehrere Hauptprozesse (offen, eigenes Vorhaben)
+
+**Anlass.** Gemessen am 29.11.2026 mit `bench.py --profile table` (Dienst 1.4.0): Lesen zehn
+Nutzer im selben Augenblick je eine Tabelle mit 5 000 Zeilen, wartet jeder im Median 5,3 s
+(95 %: 8,0 s); einer allein braucht 1,2 s. Alles, was nur vom Text abhängt, läuft schon in den
+Erkennungsprozessen (Tabellenanalyse, Schreibweisen der Werte). Was bleibt, verändert den Chat
+und liegt deshalb im einen Hauptprozess, nacheinander: 15 000 Werte mit 57 000 Schreibweisen in
+den Suchindex des Chats und in die Datenbank eintragen (rund 0,45 s je Tabelle) und die Tabelle
+decken (0,2 s). Ein Python-Prozess rechnet dabei auf einem Prozessor; mehr Threads helfen nicht.
+
+**Ob es nötig ist,** entscheidet das Lastprofil: Gewöhnliche Anfragen anderer Nutzer warten
+höchstens auf eine Tabelle (unter einer Sekunde), nicht auf alle. Betroffen sind nur Nutzer, die
+gleichzeitig selbst große Tabellen lesen. Vor dem Bau im Protokoll des Dienstes nachsehen, wie
+oft das im Betrieb vorkommt (`lock_wait_ms` bei Anfragen mit vielen neuen Werten).
+
+**Was zu bauen wäre.** Mehrere Hauptprozesse, die Anfragen annehmen und Chats bearbeiten:
+
+- **Zuordnung:** Ein Chat gehört immer demselben Prozess (nach der Chat-ID verteilt), damit sein
+  Tresor im Speicher an einer Stelle liegt. Unteragenten teilen den Chat ihres Aufrufers und
+  damit den Prozess.
+- **Gemeinsamer Stand:** Entscheidungen, Spaltenregeln, Nutzer und Teams, das Protokoll und die
+  Vorab-Prüfung gelten für alle. Heute liegt dafür ein Zähler im Speicher (`global_epoch`), der
+  Zwischenspeicher ungültig macht; er müsste über die Datenbank oder einen Kanal zwischen den
+  Prozessen laufen. SQLite im WAL-Modus trägt mehrere schreibende Prozesse, aber nacheinander:
+  messen, ob das Schreiben dann die neue Engstelle ist.
+- **Prüfungen:** Eine offene Prüfung, das Warten darauf und das Übernehmen durch eine Oberfläche
+  müssen den Prozess erreichen, der den Chat hält.
+- **Zwischenspeicher:** Erkennung und Tabellenanalyse je Text sind heute im Hauptprozess
+  gemerkt; je Prozess ein eigener Speicher verdoppelt den Bedarf, ein geteilter braucht einen
+  Ort (Datenbank oder eigener Prozess).
+- **Weboberfläche und Verwaltung** lesen über alle Chats und brauchen eine Sicht auf alle
+  Prozesse.
+
+**Kleinere Schritte davor,** falls doch Bedarf entsteht, ohne mehrere Prozesse: die
+Namensprofile (Lautbild, Namensteile) und die Wörter für den Suchindex ebenfalls mit der
+Tabelle vorberechnen; die Schreibweisen nicht mehr einzeln in die Datenbank schreiben, sondern
+beim Laden eines Chats aus den Werten ableiten. Geschätzt bringt das je Tabelle noch einmal
+0,1 bis 0,2 s, also etwa 4 s statt 5,3 s im gemessenen Fall.
+
+**Fertig hieße:** zehn Nutzer im selben Augenblick, je 5 000 Zeilen, Median unter 3 s; alle
+anderen Zielwerte dieses Plans unverändert erreicht; die Tests des Dienstes laufen mit einem
+und mit mehreren Hauptprozessen.
 
 ## Was sich nicht ändern darf
 
