@@ -21,8 +21,7 @@ opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
-Das Repository ist privat, `git` braucht also Zugriff auf GitHub. `lxml<6` ist nötig,
-weil markitdown mit lxml 6 DOCX-Dateien nicht mehr sauber liest.
+`lxml<6` ist nötig, weil markitdown mit lxml 6 DOCX-Dateien nicht mehr sauber liest.
 
 **Mit `opencode4brain` ab 0.8.0 entfällt die zweite Zeile:** Dessen Python-Umgebung
 (`~/.config/opencode/python-env`) enthält markitdown, `extract-msg` und alles für die

@@ -85,9 +85,6 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.10.0"
 ```
 
-The repository is private, so `git` needs access to GitHub (for example through
-`gh auth login` or a credential manager).
-
 **Option B: a local folder.** Use the path of this repository's `dist/` folder (or the
 extracted release zip) as `package` in the configuration below.
 
@@ -450,16 +447,16 @@ about half a minute after the download (about 160 MB). Until then, and when it f
 skill has the model read `python-env/status.json` and tell you what it says. A newer
 environment is left alone by an older plugin.
 
-The open address of the release is tried first and needs no access. Only while the repository
-is private does the download need your GitHub access, the same that installed the plugin:
-`GH_TOKEN`/`GITHUB_TOKEN`, else what `git credential fill` returns for github.com, else
-`gh auth token`. It is sent to `api.github.com` only.
+The repository is public: the packages come from the open address of the release, without any
+GitHub account or token. (Should the open address ever refuse, the plugin falls back to your
+GitHub access for `api.github.com`: `GH_TOKEN`/`GITHUB_TOKEN`, else `git credential fill`, else
+`gh auth token`.)
 
 Other ways:
 
 - **From a folder or an own server:** put the four zip files where the machines reach them and
   name the place: `"office": { "source": "\\\\server\\share\\office" }` (or a `https://…` address,
-  or `OPENCODE4BRAIN_OFFICE_SOURCE`). No GitHub access is needed then; the checksums are
+  or `OPENCODE4BRAIN_OFFICE_SOURCE`), for machines that do not reach GitHub; the checksums are
   checked all the same.
 - **By hand:** download both packages of the platform, `SHA256SUMS` and
   `office-install.sh` (macOS) or `office-install.ps1` (Windows) from the release into one

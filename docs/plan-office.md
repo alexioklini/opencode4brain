@@ -291,8 +291,9 @@ den Paketen dauert am Mac 23 Sekunden; ein Aufruf des Hilfsskripts für eine vor
   Umgebung darin (`python-env/venv`) mit den Bibliotheken. So lassen sich die Bibliotheken
   allein ersetzen. Der Skill nennt den Interpreter der virtuellen Umgebung.
 - **macOS ab 13:** `onnxruntime` (über markitdown) gibt es für ältere Systeme nicht.
-- **Das Repository ist privat**, eine Datei der Veröffentlichung ist also nicht ohne Anmeldung
-  abrufbar. Das Plugin versucht erst die offene Adresse, dann die GitHub-Schnittstelle mit dem
+- **Das Repository war beim Bau privat** (seit dem Abend des 29.11.2026 öffentlich: die Pakete
+  kommen jetzt ohne Anmeldung, geprüft mit einem Lauf ganz ohne Zugangsdaten), eine Datei der
+  Veröffentlichung war also nicht ohne Anmeldung abrufbar. Das Plugin versucht erst die offene Adresse, dann die GitHub-Schnittstelle mit dem
   Zugang des Nutzers (`GH_TOKEN`/`GITHUB_TOKEN`, sonst `git credential fill`, sonst
   `gh auth token`). Dazu neu: `"office": { "source": "<Ordner oder Adresse>" }` für eine
   Freigabe oder einen eigenen Server, und `"office": false`.

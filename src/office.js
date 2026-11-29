@@ -128,9 +128,10 @@ function officeSha256(file) {
   })
 }
 
-// The repository is private: a release file needs the user's GitHub access, the same that
-// installed the plugin. It is asked from the environment, from Git's credential store, then
-// from the GitHub CLI, and sent to api.github.com only.
+// The repository is public and a release file comes from its open address. Only if that
+// address refuses (the repository made private again, a mirror behind a login) is the user's
+// GitHub access used: asked from the environment, from Git's credential store, then from the
+// GitHub CLI, and sent to api.github.com only.
 async function officeGithubToken(env = process.env) {
   if (env.GH_TOKEN || env.GITHUB_TOKEN) return env.GH_TOKEN || env.GITHUB_TOKEN
   const quiet = { timeoutMs: 8000 }
