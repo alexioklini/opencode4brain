@@ -233,7 +233,9 @@ Auslagerung. Nicht gemessen: während das lokale Modell eine Antwort erzeugt.
 **Zurückgestellt (Auftraggeber, 29.11.2026):** Das Lesen von Office- und PDF-Dateien im Chat
 („lies xyz.pdf“) wird nicht als Teil des Korpus gebaut. Lesen, Erstellen und Ändern von Office-
 und PDF-Dateien ist ein eigenes Vorhaben und wird gesamthaft angegangen. Vorgabe dafür: keine
-eigenen Werkzeuge im Plugin, sondern lokal installierte Programme und ein Skill. Der Korpus
+eigenen Werkzeuge im Plugin, sondern lokal installierte Programme und ein Skill. Die erzeugten
+Textfassungen liegen im selben Verzeichnis wie das Original in `.opencode/files`, und der Skill
+lässt das Modell dort zuerst nachsehen, bevor es eine Office- oder PDF-Datei liest. Der Korpus
 wandelt weiterhin beim Import um, wie das Wiki es heute tut.
 
 ### Vorhaben: Projektkorpus mit Vorab-Erkennung (Anforderung des Auftraggebers, 29.11.2026)
