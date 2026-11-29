@@ -6,7 +6,7 @@ repository calls it for every model request. The service holds **all** state: wh
 were found in a chat, which placeholder stands for which spelling, and every decision the
 user made (mask or false positive). The plugin keeps nothing.
 
-German first, English second: spaCy `de_core_news_lg` and `en_core_web_lg`, plus patterns
+German first, English second: spaCy `de_core_news_md` and `en_core_web_md`, plus patterns
 for Austrian and German formats.
 
 ## What it detects
@@ -156,6 +156,8 @@ Every route except `/health` and `/pair` needs `Authorization: Bearer <token>`.
 | `GET /v1/sessions` | chats that hold values, with counts |
 | `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge?older_than_days=` | audit and retention |
 | `GET /v1/events` | the diary: requests with timings, reviews, decisions, errors |
+| `POST /v1/prepare` | `{items: [{ref, text}]}` (or `{texts}`): texts that will be read later (a project's files) are searched in the background; answers at once with `{queued, refused, waiting}`. With a `ref` the findings are kept while the file is held, without one for 30 days after their last use |
+| `POST /v1/prepare/release`, `GET /v1/prepare/refs?prefix=` | `{refs}` or `{prefix}`: files no longer held; the references that are held |
 | `GET /v1/stats` | counts and cache figures |
 
 `vault_ctl.py` wraps the admin routes (`events`, `stats`, `sessions`, `decisions`, `set-decision`, `reset-decision`,
@@ -266,16 +268,37 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | `PII_VAULT_GRACE_UNATTENDED` | `0.5` | the same for a chat whose last review nobody took |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | see above | confidentiality markings, comma separated; `off` for none |
 | `PII_VAULT_REVIEW_TIMEOUT` | `7200` | a held request ends after two hours |
-| `PII_VAULT_MAX_FULL_CHARS` | `400000` | longer texts get `fast` instead of `full` |
-| `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_lg`, `en_core_web_lg` | spaCy models |
+| `PII_VAULT_MAX_FULL_CHARS` | `400000` | a text with more characters that were never searched gets `fast` instead of `full`; pieces whose names are known do not count |
+| `PII_VAULT_DETECT_PROCESSES` | `2` | detection processes, each with the models loaded (about 0.75 GB); `0`: detection on threads of the server process |
+| `PII_VAULT_DETECT_THREADS` | `3` (without detection processes `4`) | detections at once per detection process |
+| `PII_VAULT_THREADS` | `256` | calls worked on at once |
+| `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy models |
 | `PII_VAULT_EXTRA_ENTITIES` | | `URL` |
 
 ## Performance
 
-Detection results are cached per text, masked texts per chat state; a repeated history
-costs a hash lookup. A decision or a new value invalidates only what it can change. On an
-M-series Mac `full` handles about 30 KB per second, `fast` about 200 KB per second. One
-process on purpose: caches and the SQLite connection live in it.
+A repeated history costs a hash lookup per text. What costs time is text nobody has seen:
+
+- **Findings per piece of text** are kept in the database (table `detections`) for 30 days after
+  their last use. A text is cut at line breaks into pieces whose ends depend on the content
+  alone, and line numbers in front of the lines of a file that was read are left out: a file
+  searched once – by any chat, or ahead of time through `POST /v1/prepare` – costs only masking
+  from then on, whole or in part.
+- **Masked texts** stay valid until a value or spelling the chat learned since can stand in
+  them; a change of a value's state (false positive, reset) voids the chat's texts.
+- **Masking** tries known values only where they can begin, so it does not grow with the number
+  of values a chat holds.
+- **Detection runs beside the lock** of the store, in processes of its own (`workers.py`, two with
+  three threads each by default; the server process then loads no model), piece by piece; whoever has had the fewest turns goes first, so a short input passes
+  a long document. One request is one transaction (WAL).
+
+`full` handles about 60 KB per second on one thread (German text: only the German model runs)
+and about 350 KB per second for all users together with the default of two processes. Figures and what is left to do:
+`docs/pii-schutz.md` section 11 and `docs/plan-last.md`. One process: caches and the SQLite
+connections live in it.
+
+`tools/bench.py … --think 10` puts a pause between the requests of a chat (the model's answer);
+`--prepare` sends the documents ahead and hands them to the chats the way `read` does.
 
 ## Limits
 
@@ -290,7 +313,7 @@ process on purpose: caches and the SQLite connection live in it.
 
 ```sh
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m spacy download de_core_news_lg && .venv/bin/python -m spacy download en_core_web_lg
+.venv/bin/python -m spacy download de_core_news_md && .venv/bin/python -m spacy download en_core_web_md
 .venv/bin/python -m pytest tests -q
 ```
 

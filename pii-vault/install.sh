@@ -18,7 +18,7 @@ mkdir -p "$DATA" && chmod 700 "$DATA"
 [ -x "$DIR/.venv/bin/python" ] || "$PYTHON" -m venv "$DIR/.venv"
 "$DIR/.venv/bin/python" -m pip install --quiet --upgrade pip
 "$DIR/.venv/bin/python" -m pip install --quiet -r "$DIR/requirements.txt"
-for MODEL in de_core_news_lg en_core_web_lg; do
+for MODEL in de_core_news_md en_core_web_md; do
   "$DIR/.venv/bin/python" -c "import $MODEL" 2>/dev/null || "$DIR/.venv/bin/python" -m spacy download "$MODEL" --quiet
 done
 

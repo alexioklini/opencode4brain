@@ -231,3 +231,107 @@ def test_a_column_is_reviewed_as_one_item_with_real_detection(real_engine):
     # and stayed on "mask and remember": the single value has the last word.
     assert towns == {"Wien": ("s", "false_positive"), "St. Pölten": ("s", "false_positive"), "Graz": ("GLOBAL", "confirmed")}
     assert masked.split("\n")[1].endswith(";[[DATE_OF_BIRTH_1]];[[IBAN_CODE_1]];[[LOCATION_1]];Kaffeemaschine;-")
+
+
+# ---- pieces: a text searched once is not searched again, whole or in part -----------------
+
+def numbered(lines, first=1):
+    return f"Read file /p/akte.txt, lines {first}-{first + len(lines) - 1}\n" + "".join(f"{first + n}: {line}\n" for n, line in enumerate(lines))
+
+
+def test_a_text_is_cut_into_the_same_pieces_wherever_it_begins():
+    from pii_vault.detect import PIECE_LIMIT, pieces, unnumbered
+    import random
+    rnd = random.Random(3)
+    lines = [" ".join(rnd.choice(["der", "Bericht", "über", "die", "Planung", "und", "Termine", "im", "Projekt"]) for _ in range(rnd.randint(3, 40))) + f" {n}"
+             for n in range(900)]
+    whole = pieces("\n".join(lines))
+    assert len(whole) > 10 and max(map(len, whole)) <= PIECE_LIMIT + 300
+    assert "".join(piece.split("\n")[0] for piece in whole[:1]) == lines[0]
+    for first in (1, 137, 400):
+        part = pieces(unnumbered(numbered(lines[first - 1:first + 299], first)))
+        same = sum(1 for piece in part if piece in set(whole))
+        assert same >= len(part) - 3, (first, same, len(part))
+    # A changed line costs the pieces around it, not the rest.
+    changed = list(lines)
+    changed[450] = "eine ganz andere Zeile"
+    after = pieces("\n".join(changed))
+    assert sum(1 for piece in after if piece not in set(whole)) <= 2
+    assert unnumbered("1: Anna\n2: Peter\n7: Eva\nPLZ 1070\n12 Stück") == "Anna\nPeter\n7: Eva\nPLZ 1070\n12 Stück"
+    assert unnumbered("   1\tAnna\n   2\tPeter\n00003| Eva\n00004| Otto") == "Anna\nPeter\nEva\nOtto"
+
+
+def test_what_was_searched_once_is_not_searched_again(detector, tmp_path):
+    from pii_vault.vault import Detections
+    known = Detections(str(tmp_path / "vault.db"))
+    first_names = ["Sabine", "Lukas", "Petra", "Georg", "Maria", "Stefan", "Julia", "Thomas", "Anna", "Markus"]
+    surnames = ["Gruber", "Steiner", "Pichler", "Wagner", "Moser", "Novak"]
+    lines = [f"Absatz {n}: Der Termin mit Frau Dr. {first_names[n % 10]} {surnames[n // 10]} von der Alpen Bau GmbH ist am Montag, Tel. +43 664 55501{n:02d}. " +
+             "Dazu kommt gewöhnlicher Text über die Planung und die nächsten Schritte im Projekt. " * 3 for n in range(60)]
+    text = "\n".join(lines)
+    stats = {}
+    first = detector.analyze(text, "full", known=known, stats=stats)
+    assert stats["pieces"] > 5 and stats["pieces_known"] == 0
+    assert len({f.text for f in first if f.entity_type == "PERSON"}) >= 55 and len([f for f in first if f.entity_type == "PHONE_NUMBER"]) == 60
+
+    class Never:
+        def __enter__(self):
+            raise AssertionError("a known piece was searched again")
+
+        def __exit__(self, *_):
+            pass
+
+    key = lambda found: sorted((f.entity_type, f.text) for f in found)
+    assert key(detector.analyze(text, "full", Never(), known=known)) == key(first)
+    # After a restart, and as a part of the file the way `read` gives it: only its ends are new.
+    known = Detections(str(tmp_path / "vault.db"))
+    stats = {}
+    part = detector.analyze(numbered(lines[10:50], 11), "full", known=known, stats=stats)
+    assert stats["pieces_known"] >= stats["pieces"] - 2 and stats["pieces"] > 3, stats
+    assert key(part) == key(detector.analyze("\n".join(lines[10:50]), "full")), "the same findings as a search of its own"
+    # Too long to search for names at once: by the patterns only, except for what is known.
+    stats = {}
+    fresh = "\n".join(line.replace("Termin", "Abschluss") for line in lines)
+    reduced = detector.analyze(fresh, "full", known=known, full_limit=1000, stats=stats)
+    assert stats["reduced"] and "+43 664 5550107" in {f.text for f in reduced}
+    stats = {}
+    assert key(detector.analyze(text, "full", known=known, full_limit=1000, stats=stats)) == key(first) and not stats["reduced"]
+    assert known.purge(30) == 0 and known.count() > 5
+    known.db.execute("UPDATE detections SET used_day = used_day - 40")
+    assert known.purge(30) > 5 and known.count() == 0
+
+
+def test_worker_processes_find_what_one_process_finds(detector):
+    from pii_vault.detect import Detector
+    from pii_vault.workers import Workers
+    workers = Workers(2, 2)
+    try:
+        remote = Detector(workers=workers)
+        assert workers.slots == 4 and remote.nlp_engine is None, "the main process loads no model"
+        text = "\n".join(f"Absatz {n}: Zuständig ist Frau Dr. Sabine Gruber von der Alpen Bau GmbH in Wien, Tel. +43 664 55501{n:02d}. "
+                         "Dazu kommt gewöhnlicher Text über die Planung. " * 4 for n in range(40))
+        key = lambda found: sorted((f.entity_type, f.text, round(f.score, 2)) for f in found)
+        assert key(remote.analyze(text, "full")) == key(detector.analyze(text, "full"))
+        assert key(remote.analyze(text, "fast")) == key(detector.analyze(text, "fast"))
+        # Several texts at once, and a worker that died is started again.
+        import threading
+        out = {}
+        threads = [threading.Thread(target=lambda n=n: out.__setitem__(n, key(remote.analyze(text + f"\nNachtrag {n}", "full")))) for n in range(6)]
+        [t.start() for t in threads]; [t.join() for t in threads]
+        assert len(out) == 6 and all(any("Sabine Gruber" in f[1] for f in found) and len(found) > 40 for found in out.values())
+        # A worker dies in the middle of work: what it had is handed to another, and it is replaced.
+        late = {}
+        threads = [threading.Thread(target=lambda n=n: late.__setitem__(n, key(remote.analyze(text + f"\nSpäter {n}", "full")))) for n in range(4)]
+        [t.start() for t in threads]
+        workers.processes[0].terminate()
+        [t.join() for t in threads]
+        assert len(late) == 4 and all(len(found) > 40 for found in late.values())
+        assert key(remote.analyze("Brief an Herrn Mag. Lukas Maier in Graz.", "full")) == key(detector.analyze("Brief an Herrn Mag. Lukas Maier in Graz.", "full"))
+        import time
+        for _ in range(100):
+            if all(process.is_alive() for process in workers.processes):
+                break
+            time.sleep(0.1)
+        assert all(process.is_alive() for process in workers.processes)
+    finally:
+        workers.close()

@@ -71,6 +71,22 @@ const plugin = {
       return root
     }
 
+    // What each message of the chat is (typed by the user, a skill, a summary, a synthetic
+    // notice …), asked from opencode for every request: nothing is kept here. Without an answer
+    // every text in the user's role is treated as the user's and searched in full.
+    async function messageKinds(sessionID) {
+      const kinds = {}
+      try {
+        const stored = await ctx.session.context({ sessionID })
+        for (const message of Array.isArray(stored) ? stored : []) {
+          if (message && typeof message.id === "string" && typeof message.type === "string") kinds[message.id] = message.type
+        }
+      } catch {
+        return {}
+      }
+      return kinds
+    }
+
     // Stops a request for good: neither failOpen nor anything else lets it through.
     class Confidential extends Error {}
 
@@ -93,7 +109,7 @@ const plugin = {
     const protect = (interactive, onConfidential) => (input) => {
       if (piiLocalModel(input.model, options)) return
       return guarded(async () => {
-        const batch = piiCollect(input, options)
+        const batch = piiCollect(input, options, await messageKinds(input.sessionID))
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
         let result = await vault.anonymize(sessionID, batch.items, interactive && options.review !== false, options.confidential !== false)

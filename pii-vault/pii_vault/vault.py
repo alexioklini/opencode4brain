@@ -7,6 +7,8 @@ therefore turns back into exactly the text it replaced, which tool calls depend 
 """
 from __future__ import annotations
 
+import contextlib
+import functools
 import hashlib
 import re
 import sqlite3
@@ -26,6 +28,26 @@ TOKEN_ALTERNATIVE = r"\[\[[A-Z][A-Z_]*_\d+(?:v\d+)?\]\]"
 WORD_RE = re.compile(r"\w+")
 ESCAPED_BREAK_RE = re.compile(r"\\[nrt]")
 ORIGIN_RANK = {"auto": 0, "once": 1, "confirmed": 2}
+TOKEN_ALTERNATIVE_RE = re.compile(TOKEN_ALTERNATIVE)
+# Where a known value can begin in a text (see SessionVault._spots).
+# Outside these characters lower case can change the length of a text or match more loosely than
+# str.lower() does (ſ and s, ı and i, µ and μ): such texts are searched the slow way.
+NOT_PLAIN_RE = re.compile("[^\x00-\u024f]|[\u00b5\u0130\u0131\u017f]")
+PHONE_START_RE = re.compile(r"(?<![\w+])[+(\d]")
+CODE_START_RE = re.compile(r"(?<!\w)\S")
+STREET_START_RE = re.compile(r"(?<![\w/\-])\S")
+CODE_SEPARATORS = "-/."
+
+
+@functools.lru_cache(maxsize=20000)
+def _compiled(pattern: str) -> re.Pattern:
+    return re.compile(pattern)
+
+
+@functools.lru_cache(maxsize=64)
+def _phone_run(digits: int) -> re.Pattern:
+    """What a phone number can be written with, up to `digits` digits."""
+    return re.compile(r"(?:[+()\s\-/.]*\d){1,%d}" % digits)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -65,15 +87,142 @@ def token_for(entity_type: str, idx: int, variant: int) -> str:
     return f"[[{entity_type}_{idx}]]" if variant == 1 else f"[[{entity_type}_{idx}v{variant}]]"
 
 
+class Detections:
+    """What pieces of text hold, kept across restarts: a file that was searched once, by any chat
+    or in advance, costs only masking from then on. A connection and a lock of its own, so that
+    looking a piece up does not wait for the store.
+
+    Kept are the findings (type, value, a little context): real values, protected like the rest
+    of the database. How long: the pieces of a file that a wiki or a project corpus holds stay
+    while the file is held there (`set_ref` under the file's reference, `release` when it is
+    gone); every other piece is dropped by `purge` when nobody asked for it in `days` days."""
+
+    def __init__(self, path: str = ":memory:", memory: int = 50_000):
+        self.lock = threading.Lock()
+        self.recent = Cache(memory)
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=60)
+        if path != ":memory:":
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=NORMAL")
+        self.db.execute("CREATE TABLE IF NOT EXISTS detections (mode TEXT NOT NULL, digest TEXT NOT NULL, findings TEXT NOT NULL, "
+                        "used_day INTEGER NOT NULL, PRIMARY KEY (mode, digest)) WITHOUT ROWID")
+        self.db.execute("CREATE TABLE IF NOT EXISTS detection_refs (ref TEXT NOT NULL, digest TEXT NOT NULL, "
+                        "PRIMARY KEY (ref, digest)) WITHOUT ROWID")
+        self.db.execute("CREATE INDEX IF NOT EXISTS detection_refs_by_digest ON detection_refs (digest)")
+        self.db.commit()
+
+    def set_ref(self, ref: str, digests: list[str]) -> None:
+        """The pieces of the file `ref` as it is now; what it held before and holds no longer is let go."""
+        with self.lock:
+            self.db.execute("DELETE FROM detection_refs WHERE ref=?", (ref,))
+            self.db.executemany("INSERT OR IGNORE INTO detection_refs (ref, digest) VALUES (?,?)", [(ref, digest) for digest in digests])
+            self.db.commit()
+
+    def release(self, refs: list[str] = (), prefix: str = "") -> int:
+        """Files that are no longer held: by reference, or all whose reference begins with `prefix`
+        (a whole project). Their pieces then live as long as any other piece."""
+        with self.lock:
+            gone = 0
+            for ref in refs:
+                gone += self.db.execute("DELETE FROM detection_refs WHERE ref=?", (ref,)).rowcount
+            if prefix:
+                like = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                gone += self.db.execute("DELETE FROM detection_refs WHERE ref LIKE ? ESCAPE '\\'", (like,)).rowcount
+            self.db.commit()
+            return gone
+
+    def refs(self, prefix: str = "") -> list[str]:
+        with self.lock:
+            rows = self.db.execute("SELECT DISTINCT ref FROM detection_refs ORDER BY ref").fetchall()
+        return [ref for (ref,) in rows if ref.startswith(prefix)]
+
+    @staticmethod
+    def today() -> int:
+        import time
+        return int(time.time() // 86400)
+
+    def get_many(self, mode: str, digests: list[str]) -> dict[str, list]:
+        import json
+        from .engine import Finding
+        out: dict[str, list] = {}
+        with self.lock:
+            missing = []
+            for digest in dict.fromkeys(digests):
+                hit = self.recent.get((mode, digest))
+                if hit is None:
+                    missing.append(digest)
+                else:
+                    out[digest] = hit
+            today, stale = self.today(), []
+            for offset in range(0, len(missing), 400):
+                part = missing[offset:offset + 400]
+                for digest, findings, used in self.db.execute(
+                        "SELECT digest, findings, used_day FROM detections WHERE mode=? AND digest IN (%s)" % ",".join("?" * len(part)),
+                        (mode, *part)):
+                    out[digest] = [Finding(*entry) for entry in json.loads(findings)]
+                    self.recent.put((mode, digest), out[digest])
+                    if used != today:
+                        stale.append((today, mode, digest))
+            if stale:
+                self.db.executemany("UPDATE detections SET used_day=? WHERE mode=? AND digest=?", stale)
+                self.db.commit()
+        return out
+
+    def put_many(self, mode: str, entries: list[tuple[str, list]]) -> None:
+        import json
+        today = self.today()
+        with self.lock:
+            for digest, findings in entries:
+                self.recent.put((mode, digest), findings)
+            self.db.executemany("INSERT OR REPLACE INTO detections (mode, digest, findings, used_day) VALUES (?,?,?,?)", [
+                (mode, digest, json.dumps([[f.entity_type, f.text, f.score, f.context] for f in findings], ensure_ascii=False), today)
+                for digest, findings in entries])
+            self.db.commit()
+
+    def purge(self, days: int) -> int:
+        with self.lock:
+            gone = self.db.execute("DELETE FROM detections WHERE used_day < ? AND digest NOT IN (SELECT digest FROM detection_refs)",
+                                   (self.today() - int(days),)).rowcount
+            self.db.commit()
+            self.recent.entries.clear()
+            return gone
+
+    def count(self) -> int:
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
+
+
 class Store:
     """SQLite behind one lock; every caller holds `lock` for a whole operation."""
 
     def __init__(self, path: str = ":memory:"):
+        self.path = path
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=60)
+        if path != ":memory:":
+            # A commit no longer waits for the disk each time; after a power cut the last
+            # moments can be missing, the database stays whole.
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
         self._migrate()
         self.db.commit()
+        self._batch = 0
+
+    def commit(self) -> None:
+        """Writes what was changed, unless a request is collecting its changes (`batch`)."""
+        if self._batch == 0:
+            self.db.commit()
+
+    @contextlib.contextmanager
+    def batch(self):
+        """One commit for everything a request changes: a tool result can bring hundreds of values."""
+        self._batch += 1
+        try:
+            yield
+        finally:
+            self._batch -= 1
+            self.commit()
 
     def _migrate(self) -> None:
         """Columns added after the first release; a database from before gets them here."""
@@ -91,7 +240,7 @@ class Store:
                             (session_id or "", kind, request_id or "",
                              None if duration_ms is None else round(duration_ms, 1),
                              json.dumps(data, ensure_ascii=False, default=str)))
-            self.db.commit()
+            self.commit()
 
     def events(self, session_id: str | None = None, kind: str | None = None, before: int | None = None,
                limit: int = 200) -> list[dict]:
@@ -179,11 +328,35 @@ class Entity:
         return token_for(self.entity_type, self.idx, variant)
 
 
+def text_words(text: str) -> tuple[set[str], set[str]]:
+    """The words of a text, in lower case and as written. A spelling can only match where all
+    its words stand as words of the text."""
+    lowered = text.lower()
+    words = set(WORD_RE.findall(lowered))
+    written = set(WORD_RE.findall(text))
+    if "\\" in text:
+        # An escaped break in JSON text ("Markus\nWeber") stands between two words as well.
+        words.update(WORD_RE.findall(ESCAPED_BREAK_RE.sub(" ", lowered)))
+        written.update(WORD_RE.findall(ESCAPED_BREAK_RE.sub(" ", text)))
+    return words, written
+
+
 class SessionVault:
+    spot_search = True   # False: always one pattern over the whole text (the tests compare both ways)
+    _serials = 0
+
     def __init__(self, store: Store, session_id: str):
         self.store = store
         self.session_id = session_id
         self.epoch = 1
+        SessionVault._serials += 1
+        self.serial = SessionVault._serials                               # this object, among all vaults ever loaded
+        # Everything that can change how a text is masked, in order: a spelling to look for (its
+        # entry in `heads`), ("e", a new value), ("c", a spelling that only stands in table cells),
+        # None for a change that can touch any text. A masked text stays valid while nothing
+        # after it touches it.
+        self.log: list = []
+        self.applied: set[tuple] = set()   # texts whose findings were taken in (engine.anonymize)
         self.entities: dict[tuple[str, int], Entity] = {}
         self.by_norm: dict[tuple[str, str], tuple[str, int]] = {}
         self.by_surface: dict[str, tuple[str, int]] = {}          # lower-cased surface -> entity
@@ -235,6 +408,7 @@ class SessionVault:
         self.next_idx[entity.entity_type] = max(self.next_idx.get(entity.entity_type, 1), entity.idx + 1)
         if entity.extra_key:
             self.keyed.append(entity)
+        self.log.append(("e", entity))
 
     def _index(self, literal: str, is_alias: bool, key: tuple[str, int], order: tuple) -> None:
         # Every run of letters and digits of a spelling stands in a matching text as a word of its
@@ -246,6 +420,7 @@ class SessionVault:
             self.heads.setdefault(words[0], []).append(entry)
         else:
             self.loose.append(entry)
+        self.log.append(entry)
 
     def _index_alias(self, alias: str, ignore_case: bool, key: tuple[str, int]) -> None:
         self.aliases[alias] = (ignore_case, key)
@@ -356,7 +531,7 @@ class SessionVault:
                        (self.session_id, alias, int(ignore_case), entity.entity_type, entity.idx))
             changed = True
         if changed:
-            db.commit()
+            self.store.commit()
             # Only a real change moves the epoch: it is what keeps cached maskings valid.
             self.epoch += 1
         return entity
@@ -384,6 +559,7 @@ class SessionVault:
         variant = len(entity.surfaces)
         if cell:
             entity.cells.add(variant)
+            self.log.append(("c", surface))
         else:
             self.by_surface.setdefault(surface.lower(), entity.key)
             self._profile(entity, surface)
@@ -474,7 +650,7 @@ class SessionVault:
         db.executemany("INSERT OR IGNORE INTO aliases (session_id, alias, ignore_case, entity_type, idx) VALUES (?,?,?,?,?)",
                        rows["aliases"])
         if changed:
-            db.commit()
+            self.store.commit()
             self.epoch += 1
         return changed
 
@@ -492,6 +668,7 @@ class SessionVault:
         self.store.db.execute("UPDATE entities SET status=? WHERE session_id=? AND entity_type=? AND idx=?",
                               (status, self.session_id, entity.entity_type, entity.idx))
         self.epoch += 1
+        self.log.append(None)
 
     def set_origin(self, entity: Entity, origin: str) -> None:
         entity.origin = origin
@@ -508,21 +685,18 @@ class SessionVault:
         right = r"(?!\w)" if re.search(r"\w$", text) else ""
         return left + ("(?i:" + body + ")" if ignore_case else body) + right
 
-    def _candidates(self, text: str) -> list[tuple[str, tuple[str, int]]]:
-        """Patterns of the known values that can occur in this text, longest first."""
+    def _candidates(self, text: str) -> list[tuple[str, tuple[str, int], str, str]]:
+        """Patterns of the known values that can occur in this text, longest first: (pattern,
+        value, kind, anchor). The kind says where such a pattern can begin: "i" and "c" at their
+        first word (any case, or as written), "p" a phone number with these digits, "k" a code
+        with these characters, "s" an address."""
         lowered = text.lower()
         bare = nz.TOKEN_RE.sub(" ", text) if "[[" in text else text
         digits = re.sub(r"\D", "", bare)
         compact = re.sub(r"[\s\-/.]", "", bare.lower())
         folded = nz.fold_german(text)
-        found: list[tuple[tuple, str, tuple[str, int]]] = []
-        # A spelling can only match where all its words stand as words of the text.
-        words = set(WORD_RE.findall(lowered))
-        written = set(WORD_RE.findall(text))
-        if "\\" in text:
-            # An escaped break in JSON text ("Markus\nWeber") stands between two words as well.
-            words.update(WORD_RE.findall(ESCAPED_BREAK_RE.sub(" ", lowered)))
-            written.update(WORD_RE.findall(ESCAPED_BREAK_RE.sub(" ", text)))
+        found: list[tuple[tuple, str, tuple[str, int], str, str]] = []
+        words, written = text_words(text)
 
         def offer(entry: tuple) -> None:
             order, literal, is_alias, key, others, exact = entry
@@ -541,7 +715,8 @@ class SessionVault:
                 ignore_case = not (bound is not None and not bound[0] and bound[1] == key)
             if not ignore_case and exact not in written:
                 return
-            found.append(((-len(literal),) + order, self._flex(literal, ignore_case), key))
+            found.append(((-len(literal),) + order, self._flex(literal, ignore_case), key,
+                          "i" if ignore_case else "c", next((word for word in literal.split(" ") if word), "")))
 
         if len(words) <= len(self.heads):
             for word in words:
@@ -560,24 +735,160 @@ class SessionVault:
             order = (0, entity.seq, 1 << 30)
             if entity.entity_type == "PHONE_NUMBER":
                 if entity.extra_key in digits:
-                    found.append(((-len(entity.extra_key) - 40,) + order, nz.phone_regex(entity.extra_key), entity.key))
+                    found.append(((-len(entity.extra_key) - 40,) + order, nz.phone_regex(entity.extra_key), entity.key, "p", entity.extra_key))
             elif entity.entity_type == "STREET_ADDRESS":
                 # Offered when its numbers and the start of its name occur at all.
                 numbers = re.findall(r"\d+", entity.extra_key)
                 word = re.search(r"[a-z]{3,}", entity.extra_key)
                 if all(number in digits for number in numbers) and (not word or word.group(0)[0] in folded):
-                    found.append(((-len(entity.extra_key) - 30,) + order, nz.street_regex(entity.extra_key), entity.key))
+                    found.append(((-len(entity.extra_key) - 30,) + order, nz.street_regex(entity.extra_key), entity.key, "s", entity.extra_key))
             elif entity.extra_key.lower() in compact:
-                found.append(((-len(entity.extra_key) - 20,) + order, "(?i:" + nz.code_regex(entity.extra_key) + ")", entity.key))
+                found.append(((-len(entity.extra_key) - 20,) + order, "(?i:" + nz.code_regex(entity.extra_key) + ")", entity.key,
+                              "k", entity.extra_key.lower()))
         # Longest first; among equals the value and spelling that came first.
         found.sort(key=lambda item: item[0])
         seen: set[str] = set()
-        out: list[tuple[str, tuple[str, int]]] = []
-        for _, pattern, key in found:
+        out: list[tuple[str, tuple[str, int], str, str]] = []
+        for _, pattern, key, kind, anchor in found:
             if pattern not in seen:
                 seen.add(pattern)
-                out.append((pattern, key))
+                out.append((pattern, key, kind, anchor))
         return out
+
+    def _spots(self, text: str, candidates: list[tuple[str, tuple[str, int], str, str]]) -> dict[int, set[int]] | None:
+        """Position in the text -> candidates that can begin there (-1: a token that is already
+        there). One pattern of all candidates, run over the whole text, tries every candidate at
+        every character; with hundreds of values that is nearly all the time masking takes. A
+        candidate can only begin where its first word, its digits or its first characters stand,
+        and those places are found by plain search. Every place a candidate matches at must be
+        among them, more do no harm. None: this text cannot be searched that way."""
+        if NOT_PLAIN_RE.search(text):
+            return None
+        lowered = text.lower()
+        if len(lowered) != len(text):
+            return None
+        spots: dict[int, set[int]] = {}
+        for match in TOKEN_ALTERNATIVE_RE.finditer(text):
+            spots.setdefault(match.start(), set()).add(-1)
+        words: dict[tuple[str, bool], list[int]] = {}
+        phones: dict[str, list[int]] = {}
+        codes: dict[str, list[int]] = {}
+        streets: list[tuple[int, str, str]] = []
+        for index, (pattern, _, kind, anchor) in enumerate(candidates):
+            if kind in ("i", "c"):
+                if not anchor or (kind == "i" and NOT_PLAIN_RE.search(anchor)):
+                    return None
+                words.setdefault((anchor.lower(), True) if kind == "i" else (anchor, False), []).append(index)
+            elif kind == "p":
+                phones.setdefault(anchor, []).append(index)
+            elif kind == "k":
+                if len(anchor) < 5 or NOT_PLAIN_RE.search(anchor) or any(ch.isspace() or ch in CODE_SEPARATORS for ch in anchor[:5]):
+                    return None
+                codes.setdefault(anchor[:5], []).append(index)
+            else:
+                streets.append((index, pattern, anchor))
+        for (word, ignore_case), indexes in words.items():
+            hay = lowered if ignore_case else text
+            position = hay.find(word)
+            while position >= 0:
+                spots.setdefault(position, set()).update(indexes)
+                position = hay.find(word, position + 1)
+        if phones:
+            # In front of the number at most a country code and a trunk zero: six digits.
+            lengths = sorted({len(digits) for digits in phones})
+            run = _phone_run(6 + lengths[-1])
+            for match in PHONE_START_RE.finditer(text):
+                position = match.start()
+                written = run.match(text, position)
+                digits = re.sub(r"\D", "", written.group(0)) if written else ""
+                for offset in range(7):
+                    for length in lengths:
+                        indexes = phones.get(digits[offset:offset + length])
+                        if indexes:
+                            spots.setdefault(position, set()).update(indexes)
+        if codes:
+            firsts = {anchor[0] for anchor in codes}
+            for match in CODE_START_RE.finditer(text):
+                position = match.start()
+                if lowered[position] not in firsts:
+                    continue
+                # Five characters of the code, with at most one separator between two of them.
+                got = [ch for ch in lowered[position:position + 9] if not ch.isspace() and ch not in CODE_SEPARATORS][:5]
+                indexes = codes.get("".join(got))
+                if indexes:
+                    spots.setdefault(position, set()).update(indexes)
+        if streets:
+            starts = [match.start() for match in STREET_START_RE.finditer(text)]
+            for index, pattern, key in streets:
+                firsts = self._street_firsts(key)
+                if firsts is None:
+                    for match in _compiled("(?=" + pattern + ")").finditer(text):
+                        spots.setdefault(match.start(), set()).add(index)
+                    continue
+                for position in starts:
+                    if lowered[position] in firsts:
+                        spots.setdefault(position, set()).add(index)
+        return spots
+
+    @staticmethod
+    def _street_firsts(key: str) -> set[str] | None:
+        """The characters the spelling of an address can begin with (nz.street_regex), lower case.
+        None when that cannot be said from its key."""
+        if not key or not key[0].isalnum() or key.startswith(("strasse", "gasse", "platz")):
+            return None
+        firsts = {key[0]}
+        for folded, umlaut in (("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß")):
+            if key.startswith(folded):
+                firsts.add(umlaut)
+        if re.match(r"\d{4,5} ", key):
+            firsts.update("adc")   # the country in front of a postal code: A-1070, D-…, CH-…
+        return firsts
+
+    def untouched(self, since: int, text: str, cells: frozenset | set | None = None) -> bool:
+        """True when nothing that happened after `since` (a length of `log`) can change how
+        `text` is masked. Asks what `_candidates` asks, only wider: in doubt the text is touched.
+
+        `cells`: for a text with tables, what its personal cells are looked up by – (type, key)
+        of every value and its spellings in lower case. A new value or spelling among them
+        changes the token of a cell."""
+        digits = compact = folded = words = None
+        for item in self.log[since:]:
+            if item is None:
+                return False
+            if item[0] == "c":
+                if cells and item[1].lower() in cells:
+                    return False
+                continue
+            if item[0] == "e":
+                item = item[1]
+                if cells and (item.entity_type, item.norm_key) in cells:
+                    return False
+                if not item.extra_key:
+                    continue
+                if digits is None:
+                    bare = nz.TOKEN_RE.sub(" ", text) if "[[" in text else text
+                    digits = re.sub(r"\D", "", bare)
+                    compact = re.sub(r"[\s\-/.]", "", bare.lower())
+                    folded = nz.fold_german(text)
+                key = item.extra_key or ""
+                if item.entity_type == "PHONE_NUMBER":
+                    if key in digits:
+                        return False
+                elif item.entity_type == "STREET_ADDRESS":
+                    word = re.search(r"[a-z]{3,}", key)
+                    if all(number in digits for number in re.findall(r"\d+", key)) and (not word or word.group(0)[0] in folded):
+                        return False
+                elif key.lower() in compact:
+                    return False
+                continue
+            if cells and item[1].lower() in cells:
+                return False
+            if words is None:
+                words = text_words(text)[0]
+            head = WORD_RE.search(item[1].lower())
+            if head is None or (head.group(0) in words and all(other in words for other in item[4])):
+                return False
+        return True
 
     def replace(self, text: str) -> str:
         """Every known value in `text` replaced by the token of its spelling."""
@@ -586,13 +897,10 @@ class SessionVault:
         candidates = self._candidates(text)
         if not candidates:
             return text
-        keys = [None] + [key for _, key in candidates]
-        pattern = re.compile("(" + TOKEN_ALTERNATIVE + ")|" + "|".join("(" + p + ")" for p, _ in candidates))
         changed = False
 
-        def substitute(match: re.Match) -> str:
+        def substitute(match: re.Match, key: tuple[str, int] | None) -> str:
             nonlocal changed
-            key = keys[match.lastindex - 1]
             if key is None:  # an existing token: leave it alone
                 return match.group(0)
             entity = self.entities[key]
@@ -605,9 +913,29 @@ class SessionVault:
             changed = changed or len(entity.surfaces) != before
             return entity.token(variant)
 
-        result = pattern.sub(substitute, text)
+        spots = self._spots(text, candidates) if self.spot_search else None
+        if spots is None:
+            # One pattern of everything, over the whole text: at each place the first candidate that fits.
+            keys = [None] + [candidate[1] for candidate in candidates]
+            pattern = re.compile("(" + TOKEN_ALTERNATIVE + ")|" + "|".join("(" + candidate[0] + ")" for candidate in candidates))
+            result = pattern.sub(lambda match: substitute(match, keys[match.lastindex - 1]), text)
+        else:
+            # The same, tried only where a candidate can begin, and there only those that can.
+            pieces, done = [], 0
+            for position in sorted(spots):
+                if position < done:
+                    continue
+                for index in sorted(spots[position]):
+                    match = (TOKEN_ALTERNATIVE_RE if index < 0 else _compiled(candidates[index][0])).match(text, position)
+                    if match:
+                        pieces.append(text[done:position])
+                        pieces.append(substitute(match, None if index < 0 else candidates[index][1]))
+                        done = match.end()
+                        break
+            pieces.append(text[done:])
+            result = "".join(pieces)
         if changed:
-            self.store.db.commit()
+            self.store.commit()
             self.epoch += 1
         return result
 

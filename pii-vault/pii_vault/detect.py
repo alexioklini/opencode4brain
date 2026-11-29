@@ -7,6 +7,9 @@ normalize.detection_view), never at offsets of the original.
 from __future__ import annotations
 
 import ipaddress
+import bisect
+import contextlib
+import hashlib
 import os
 import re
 
@@ -232,18 +235,73 @@ def _plausible(entity_type: str, text: str) -> bool:
     return True
 
 
+LINE_NUMBER_RE = re.compile(r"[ \t]*(\d{1,7})(?:: |:$|\| ?|\t)")
+PIECE_TARGET = 3000    # characters of a piece on average
+PIECE_LIMIT = 8000     # and at most, as long as there is a line break to cut at
+PIECE_CONTEXT = 200    # of the line after a piece, so that a name across the cut is not lost
+
+
+def unnumbered(text: str) -> str:
+    """The text without line numbers in front of its lines, as a tool that reads a file sets
+    them ("12: …", "00012| …", cat -n). Only where the numbers count up: a part of a file
+    then gives the same lines as the file itself."""
+    if not re.search(r"^[ \t]*\d", text, re.M):
+        return text
+    lines = text.split("\n")
+    marks = [LINE_NUMBER_RE.match(line) for line in lines]
+    numbers = [int(mark.group(1)) if mark else None for mark in marks]
+    for index, number in enumerate(numbers):
+        if number is None:
+            continue
+        if (index > 0 and numbers[index - 1] == number - 1) or (index + 1 < len(numbers) and numbers[index + 1] == number + 1):
+            lines[index] = lines[index][marks[index].end():]
+    return "\n".join(lines)
+
+
+def pieces(text: str) -> list[str]:
+    """The text cut at line breaks into pieces that are searched and remembered one by one.
+
+    Where a piece ends is decided by the line before the cut alone (a check sum of the line,
+    longer lines more likely), not by where the text begins: the same lines give the same pieces
+    whether they come as a whole file, as a part of it, or after lines before them were changed.
+    Each piece carries the start of the next line, so that a name across the cut is seen whole."""
+    out: list[str] = []
+    start = position = 0
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        end = position + len(line)
+        position = end + 1
+        if index == len(lines) - 1:
+            break
+        check = int.from_bytes(hashlib.blake2b(line.encode("utf-8", "surrogatepass"), digest_size=4).digest(), "big")
+        if end - start >= PIECE_LIMIT or check % PIECE_TARGET < len(line):
+            follows = lines[index + 1][:PIECE_CONTEXT]
+            out.append(text[start:end] + ("\n" + follows if follows.strip() else ""))
+            start = position
+    out.append(text[start:])
+    return [piece for piece in out if piece.strip()] or [text]
+
+
 class Detector:
     def __init__(self, *, models: dict[str, str] | None = None, threshold: float = 0.45, english_threshold: float = 0.55,
-                 chunk_size: int = 8000, overlap: int = 200, extra_entities: list[str] | None = None):
+                 chunk_size: int = 8000, overlap: int = 200, extra_entities: list[str] | None = None, workers=None):
+        # `workers` (workers.Workers): the pieces are searched in processes of their own, and this
+        # object only cuts the text, asks what is known and puts the findings together. It then
+        # loads no language model.
+        self.workers = workers
         self.threshold = threshold
         self.english_threshold = english_threshold
         self.chunk_size = chunk_size
         self.overlap = overlap
-        models = models or {"de": os.environ.get("PII_VAULT_MODEL_DE", "de_core_news_lg"),
-                            "en": os.environ.get("PII_VAULT_MODEL_EN", "en_core_web_lg")}
+        models = models or {"de": os.environ.get("PII_VAULT_MODEL_DE", "de_core_news_md"),
+                            "en": os.environ.get("PII_VAULT_MODEL_EN", "en_core_web_md")}
         extra = extra_entities if extra_entities is not None else [
             e.strip().upper() for e in os.environ.get("PII_VAULT_EXTRA_ENTITIES", "").split(",") if e.strip()]
         self.pattern_entities = PATTERN_ENTITIES + [e for e in extra if e in OPTIONAL_ENTITIES]
+        self.languages = list(models)
+        self.nlp_engine = None
+        if workers is not None:
+            return
         self.patterns = pattern_recognizers()
         nlp_engine = NlpEngineProvider(nlp_configuration={
             "nlp_engine_name": "spacy",
@@ -256,6 +314,10 @@ class Detector:
                 "low_score_entity_names": [], "low_confidence_score_multiplier": 0.4, "default_score": 0.85,
             },
         }).create_engine()
+        # Only names and parts of speech are read from a text: sentence structure and base forms
+        # cost a third of the time and change no finding.
+        for nlp in getattr(nlp_engine, "nlp", {}).values():
+            nlp.select_pipes(disable=[name for name in ("parser", "lemmatizer") if name in nlp.pipe_names])
         self.languages = list(models)
         self.nlp_engine = nlp_engine
 
@@ -283,7 +345,14 @@ class Detector:
         """Names from spaCy, kept only when they are made of proper nouns: the German model
         otherwise tags ordinary nouns, verbs at the start of a sentence and English words."""
         results = []
+        # Each stretch of the text has one language, and a model is only run when a stretch in its
+        # language is there: German text costs one model, not two.
+        stretches = self._stretches(chunk)
+        starts = [start for start, _ in stretches]
+        present = {lang for _, lang in stretches}
         for index, lang in enumerate(self.languages):
+            if lang not in present:
+                continue
             score = 0.85 if index == 0 else 0.8
             doc = self.nlp_engine.process_text(chunk, lang).tokens
             for ent in doc.ents:
@@ -292,10 +361,7 @@ class Detector:
                     continue
                 # The language of the line around the name decides, not spaCy's sentence: a German
                 # request wrapped in English boilerplate is still German where the name stands.
-                line_start = chunk.rfind("\n", 0, ent.start_char) + 1
-                line_end = chunk.find("\n", ent.end_char)
-                line = chunk[max(line_start, ent.start_char - 160):min(len(chunk) if line_end < 0 else line_end, ent.end_char + 160)]
-                if self._language(line) != lang or ent.text.lower() in GREETINGS:
+                if stretches[bisect.bisect_right(starts, ent.start_char) - 1][1] != lang or ent.text.lower() in GREETINGS:
                     continue
                 tokens = [t for t in ent if not t.is_punct and not t.is_space]
                 proper = [t for t in tokens if t.pos_ == "PROPN"]
@@ -317,6 +383,21 @@ class Detector:
                 results.append(RecognizerResult(entity_type, start, end, score, recognition_metadata={"ner": True}))
         return results
 
+    def _stretches(self, chunk: str) -> list[tuple[int, str]]:
+        """(start, language) of every line; a long line is cut at spaces into stretches of up to 320 characters."""
+        out: list[tuple[int, str]] = []
+        position = 0
+        for line in chunk.split("\n"):
+            start, end = position, position + len(line)
+            while end - start > 320:
+                cut = chunk.rfind(" ", start + 160, start + 320)
+                cut = cut if cut > start else start + 320
+                out.append((start, self._language(chunk[start:cut])))
+                start = cut
+            out.append((start, self._language(chunk[start:end])))
+            position = end + 1
+        return out
+
     def _language(self, sentence: str) -> str:
         """Which model may speak about this sentence: the other one sees names everywhere."""
         words = re.findall(r"[a-zäöüß]+", sentence.lower())
@@ -336,7 +417,61 @@ class Detector:
                 kept.append(result)
         return sorted(kept, key=lambda r: r.start)
 
-    def analyze(self, text: str, mode: str) -> list[Finding]:
+    takes_gate = True     # analyze takes a gate and lets it go between the pieces of a text
+    takes_pieces = True   # and remembers the findings of each piece (known, full_limit, stats)
+
+    def analyze(self, text: str, mode: str, gate=None, known=None, full_limit: int | None = None,
+                stats: dict | None = None) -> list[Finding]:
+        """What the text holds, piece by piece (see `pieces`).
+
+        `gate`: held while one piece is searched and let go between pieces, so that a short text
+        gets its turn while a long one is worked on.
+        `known`: findings of pieces searched before (get_many, put_many); what is in there is not
+        searched again, whoever sent it and as part of whichever text.
+        `full_limit`: more than this many characters still to be searched for names are searched
+        by the patterns only (mode "fast"); `stats["reduced"]` says so."""
+        gate = gate if gate is not None else contextlib.nullcontext()
+        parts = pieces(unnumbered(text))
+        keys = [hashlib.blake2b(part.encode("utf-8", "surrogatepass"), digest_size=16).hexdigest() for part in parts]
+        found = known.get_many(mode, keys) if known is not None else {}
+        todo = sum(len(part) for part, key in zip(parts, keys) if key not in found)
+        how = mode
+        if mode == "full" and full_limit is not None and todo > full_limit:
+            how = "fast"
+            fast = known.get_many("fast", [key for key in keys if key not in found]) if known is not None else {}
+        if stats is not None:
+            stats.setdefault("keys", []).extend(keys)
+            stats["pieces"] = stats.get("pieces", 0) + len(parts)
+            stats["pieces_known"] = stats.get("pieces_known", 0) + sum(1 for key in keys if key in found)
+            stats["reduced"] = stats.get("reduced", False) or how != mode
+        findings: list[Finding] = []
+        seen: set[tuple[str, str]] = set()
+        new: list[tuple[str, list[Finding]]] = []
+        for part, key in zip(parts, keys):
+            here = found.get(key)
+            if here is None and how != mode:
+                here = fast.get(key)
+            if here is None:
+                here = self._piece(part, how, gate)
+                found[key] = here
+                new.append((key, here))
+                if known is not None and len(new) >= 20:
+                    known.put_many(how, new)
+                    new = []
+            for finding in here:
+                mark = (finding.entity_type, nz.decision_key(finding.text, finding.entity_type))
+                if mark not in seen:
+                    seen.add(mark)
+                    findings.append(finding)
+        if known is not None and new:
+            known.put_many(how, new)
+        return findings
+
+    def _piece(self, text: str, mode: str, gate) -> list[Finding]:
+        gate = gate if gate is not None else contextlib.nullcontext()
+        if self.workers is not None:
+            with gate:
+                return [Finding(*entry) for entry in self.workers.piece(text, mode)]
         view = nz.detection_view(text)
         findings: list[Finding] = []
         seen: set[tuple[str, str]] = set()
@@ -345,9 +480,10 @@ class Detector:
             chunk = view[offset:offset + self.chunk_size]
             if not chunk.strip():
                 continue
-            results = self._patterns(chunk)
-            if mode == "full":
-                results += self._ner(chunk)
+            with gate:
+                results = self._patterns(chunk)
+                if mode == "full":
+                    results += self._ner(chunk)
             for result in self._without_overlaps(results):
                 snippet = chunk[result.start:result.end].strip(" \t\n,;:")
                 if not snippet or not _plausible(result.entity_type, snippet) or nz.is_noise(snippet, result.entity_type):

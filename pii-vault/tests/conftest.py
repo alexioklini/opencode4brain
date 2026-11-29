@@ -34,14 +34,16 @@ class FakeDetector:
 def make_engine():
     def build(known, **options):
         options.setdefault("grace", 0.2)
-        return Engine(Store(":memory:"), FakeDetector(known, options.pop("fast", ())), **options)
+        engine = Engine(Store(":memory:"), FakeDetector(known, options.pop("fast", ())), **options)
+        engine.verify_reuse = True   # every masked text taken from the cache is masked afresh and compared
+        return engine
     return build
 
 
 @pytest.fixture(scope="session")
 def detector():
     spacy = pytest.importorskip("spacy")
-    for model in ("de_core_news_lg", "en_core_web_lg"):
+    for model in ("de_core_news_md", "en_core_web_md"):
         if not spacy.util.is_package(model):
             pytest.skip(f"spaCy model {model} is not installed")
     from pii_vault.detect import Detector
@@ -50,4 +52,6 @@ def detector():
 
 @pytest.fixture
 def real_engine(detector):
-    return Engine(Store(":memory:"), detector, grace=0.2)
+    engine = Engine(Store(":memory:"), detector, grace=0.2)
+    engine.verify_reuse = True
+    return engine

@@ -77,7 +77,7 @@ python3 /path/to/opencode4brain/pii-vault/vault_ctl.py --url "$(cat piivault.url
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.5.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -105,7 +105,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.5.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "vaultKey": "{file:piivault.key}",
@@ -136,6 +136,7 @@ Optional plugin options:
 | `autoReview` | `true` | `false`: no automatic dialog; values are masked and rated through `/pii` |
 | `review` | `true` | `false`: never hold a request; mask everything that is found |
 | `sources` | none | rules by tool and origin of the data, see [Tools](#tools) |
+| `modelFiles` | on | a file the model wrote or changed in the chat is searched for known values only when it is read back |
 | `fullTools`, `fastTools`, `vaultTools` | see [Tools](#tools) | tool names, as a list or separated by commas |
 | `defaultMode` | `fast` | for tools in none of the lists: `full`, `fast` or `vault` |
 | `system` | `true` | `false`: leave the system prompt alone (it is only searched for known values) |
@@ -231,8 +232,10 @@ masked, whatever the tool.
 
 | Mode | Tools (built in) | Search |
 |---|---|---|
-| `full` | `read`, `task` and other subagent tools | names (NER) and patterns |
-| `vault` | `webfetch`, `websearch` (public sources), `edit`, `write`, `patch`, `glob`, `list`, `todowrite`, `skill` … | known values only |
+| `full` | `read`, `question` (your answer to a question of the model) | names (NER) and patterns |
+| `vault` | `webfetch`, `websearch` (public sources), `edit`, `write`, `patch`, `glob`, `list`, `todowrite`, `skill`, `task` and other subagent tools (their report is a model answer) … | known values only |
+| `vault` | `read` of a file the model wrote or changed earlier in the same chat (`write`, `edit`, `multiedit`, `patch`); switch off with `"modelFiles": false` | known values only |
+| `vault` | texts opencode itself inserts like a user message: the text of an invoked skill, the report of a background subagent, the summary after a compaction, notices | known values only |
 | `fast` | everything else: `bash`, `grep`, MCP tools … | patterns only (e-mail, phone, IBAN, keys, tax numbers …), no names |
 
 Move a tool with the options `fullTools`, `fastTools`, `vaultTools`, for example

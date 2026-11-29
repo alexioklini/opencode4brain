@@ -1,6 +1,9 @@
 import threading
 import time
 
+import pytest
+
+from pii_vault.engine import Engine, Finding
 from pii_vault.vault import SessionVault, Store
 
 PEOPLE = {"Lukas Maier": "PERSON", "AT61 1904 3002 3457 3201": "IBAN_CODE", "+43 (0) 664 123 45 67": "PHONE_NUMBER",
@@ -359,3 +362,168 @@ def test_a_chat_nobody_reviews_stops_waiting_long_and_a_screen_brings_the_wait_b
     assert engine.wait_review(again, 5) == "unattended" and time.perf_counter() - started >= 0.6
     closed = [e for e in engine.store.events("s", "review_closed")]
     assert closed[0]["data"]["waited_short"] is False and any(e["data"]["waited_short"] for e in closed)
+
+
+# ---- masking where a value can begin gives what one pattern over the whole text gives ---------
+
+VALUES = [
+    ("Herr Mag. Lukas Müller", "PERSON"), ("Anna Maier", "PERSON"), ("Jean-Pierre de la Fontaine", "PERSON"),
+    ("Sabine Groß", "PERSON"), ("Özlem Ägir", "PERSON"), ("AlpenTech Ges.m.b.H.", "ORGANIZATION"),
+    ("Die Presse AG", "ORGANIZATION"), ("Wien", "LOCATION"), ("St. Pölten", "LOCATION"),
+    ("+43 664 1234567", "PHONE_NUMBER"), ("01 5550103", "PHONE_NUMBER"), ("0676 5550102", "PHONE_NUMBER"),
+    ("AT61 1904 3002 3457 3201", "IBAN_CODE"), ("ATU12345678", "AT_DE_UID"), ("FN 123456a", "AT_DE_COMPANY_REG"),
+    ("lukas.mueller@example.org", "EMAIL_ADDRESS"), ("Mariahilfer Straße 42/3", "STREET_ADDRESS"),
+    ("Äußere Hauptstraße 7", "STREET_ADDRESS"), ("A-1070 Wien", "STREET_ADDRESS"), ("Stiftgasse 5", "STREET_ADDRESS"),
+    ("sk-live-abc123DEF456ghi789", "API_KEY"), ("(Muster) & Co", "ORGANIZATION"),
+]
+SPELLINGS = [
+    "Lukas Müller", "LUKAS MÜLLER", "lukas müller", "Lukas Mueller", "Müller", "müller", "MUELLER", "L. Müller", "L.Müller",
+    "Müller, Lukas", "Lukas\nMüller", "Lukas\\nMüller", "Lukas  \t Müller", "Dr. Müller", "Müllers", "Müller-Huber", "Lukas",
+    "Anna Maier", "Mayer", "A. Meier", "MAIER", "Maierhof", "Jean-Pierre de la Fontaine", "de la Fontaine", "Fontaine",
+    "Sabine Gross", "GROSS", "Groß", "Özlem Ägir", "Oezlem Aegir", "ÖZLEM", "AlpenTech GmbH", "ALPENTECH", "alpentech",
+    "AlpenTech Ges.m.b.H.", "Die Presse", "die presse ag", "Die", "Wien", "WIEN", "Wiener", "St. Poelten", "St.\nPölten",
+    "+43 (0) 664 123 45 67", "0043-664/1234567", "0664 1234567", "06641234567", "+436641234567", "(0)664 1234567",
+    "1 0664 1234567", "x0664 1234567", "0664 12345678", "01/555 01 03", "+43 1 5550103", "0676-555-0102", "+43+436641234567",
+    "AT611904300234573201", "at61 1904 3002 3457 3201", "AT61-1904-3002-3457-3201", "AT61 1904 3002 3457 32019", "ATU 12345678",
+    "atu12345678", "FN123456a", "fn 123456 a", "Lukas.Mueller@Example.org", "Mariahilfer Str. 42/3", "Mariahilferstraße 42",
+    "mariahilfer strasse 42 / 3", "Mhf. Str. 42, Stg. 2, Top 3", "Mariahilfer Straße 44", "Mariahilfer-Straße 42/3-5",
+    "Äussere Hauptstr. 7", "aeußere hauptstraße 7", "Aeussere Hauptstrasse 7 Tür 3", "1070 Wien", "A 1070 Wien", "a-1070 wien",
+    "CH-1070 Wien", "Stiftg. 5", "Stiftgasse 5/12", "sk-live-abc123DEF456ghi789", "SK-LIVE-ABC123DEF456GHI789", "(Muster) & Co",
+    "(muster) & co", "[[PERSON_1]]", "[[PERSON_1v2]]", "[[PHONE_NUMBER_9]]", "[[Lukas Müller]]", "[[", "]]",
+]
+NOISE = ["der", "und", "Rechnung", "42", "7", "1070", "(", ")", ",", ".", ":", "/", "-", "\n", "\t", "\\n", '"', "x", "_", "+", "0", "A",
+         "Kontakt", "Tel.", "IBAN", "Straße", "max_value", "é", "ß", "Ä"]
+
+
+def filled_vault():
+    vault = SessionVault(Store(":memory:"), "s")
+    for text, entity_type in VALUES:
+        assert vault.register(text, entity_type) is not None, text
+    return vault
+
+
+def test_the_places_a_value_can_begin_at_give_the_same_masking_as_one_pattern_over_the_text():
+    import random
+    rnd = random.Random(20261129)
+    quick, slow = filled_vault(), filled_vault()
+    slow.spot_search = False
+    glue = ["", " ", " ", "  ", "\n", ", ", "/", "-", "x", "9", '"', "(", "\\n"]
+    for round_ in range(1500):
+        parts = []
+        for _ in range(rnd.randint(1, 14)):
+            parts.append(rnd.choice(SPELLINGS) if rnd.random() < 0.6 else rnd.choice(NOISE))
+            parts.append(rnd.choice(glue))
+        text = "".join(parts)
+        if rnd.random() < 0.15:
+            text = text.upper() if rnd.random() < 0.5 else text.lower()
+        assert quick.replace(text) == slow.replace(text), repr(text)
+        assert quick.tokens() == slow.tokens(), repr(text)
+    assert len(quick.tokens()) > len(VALUES) * 2, "the texts taught new spellings"
+
+
+def test_a_text_with_letters_whose_lower_case_is_another_matter_is_masked_the_slow_way_and_right():
+    vault = filled_vault()
+    for text in ("Kontakt: Lukas Müller, İstanbul", "ſtraße und Anna Maier", "µ-Wert für WIEN", "Ελληνικά Lukas Müller", "名前 Anna Maier"):
+        assert vault._spots(text, vault._candidates(text)) is None, text
+        masked = vault.replace(text)
+        assert "Müller" not in masked and "Maier" not in masked and "WIEN" not in masked, masked
+    assert vault._spots("Brief an Lukas Müller", vault._candidates("Brief an Lukas Müller")) is not None
+
+
+# ---- detection runs beside the lock ------------------------------------------------------
+
+class SlowDetector:
+    """Takes its time over long texts, piece by piece, and counts how many searches run at once."""
+    takes_gate = True
+
+    def __init__(self):
+        import threading
+        self.lock = threading.Lock()
+        self.calls, self.now, self.most = [], 0, 0
+
+    def analyze(self, text, mode, gate):
+        import time
+        with self.lock:
+            self.calls.append(text)
+        for _ in range(6 if len(text) > 100 else 1):
+            with gate:
+                with self.lock:
+                    self.now += 1
+                    self.most = max(self.most, self.now)
+                time.sleep(0.1 if len(text) > 100 else 0)
+                with self.lock:
+                    self.now -= 1
+        return [Finding("PERSON", "Lukas Maier", 0.9, "")] if "Lukas Maier" in text else []
+
+
+def test_a_long_text_does_not_hold_other_chats_and_the_same_text_is_searched_once():
+    import threading
+    import time
+    detector = SlowDetector()
+    engine = Engine(Store(":memory:"), detector, grace=0.2, detect_threads=2)
+    long_text = "Ein langer Bericht über Lukas Maier. " * 20
+    results, took = {}, {}
+
+    def ask(name, session, text):
+        started = time.perf_counter()
+        results[name] = engine.anonymize(session, [{"text": text, "mode": "full", "source": "Eingabe"}], False)["texts"][0]
+        took[name] = time.perf_counter() - started
+
+    threads = [threading.Thread(target=ask, args=(f"long{n}", f"chat{n}", long_text)) for n in range(3)]
+    threads += [threading.Thread(target=ask, args=(f"other{n}", f"chat{n + 3}", long_text + str(n))) for n in range(3)]
+    for thread in threads:
+        thread.start()
+    time.sleep(0.05)
+    ask("short", "kurz", "Hallo Lukas Maier")
+    for thread in threads:
+        thread.join()
+    # Four long texts of 0.6 s each on two threads: the short one gets a turn between two pieces.
+    assert took["short"] < 0.45 and max(took.values()) > 1.0, took
+    assert results["short"] == "Hallo [[PERSON_1]]" and all("Lukas Maier" not in text for text in results.values())
+    assert detector.calls.count(long_text) == 1, "three chats sent the same text at once: searched once"
+    assert detector.most == 2, "never more searches at once than threads are allowed for it"
+    assert engine.running == {}
+
+
+def test_a_search_that_fails_is_not_remembered_and_does_not_block_the_next():
+    class Failing:
+        calls = 0
+
+        def analyze(self, text, mode):
+            Failing.calls += 1
+            if Failing.calls == 1:
+                raise RuntimeError("kaputt")
+            return []
+
+    engine = Engine(Store(":memory:"), Failing(), grace=0.2)
+    item = [{"text": "irgendein Text", "mode": "full", "source": "Eingabe"}]
+    with pytest.raises(RuntimeError):
+        engine.anonymize("s", item, False)
+    assert engine.anonymize("s", item, False)["texts"] == ["irgendein Text"] and engine.running == {}
+
+
+# ---- a history is not gone through again --------------------------------------------------
+
+def test_the_findings_of_a_text_are_taken_in_once_and_asked_about_until_decided(make_engine, monkeypatch):
+    engine = make_engine({"Lukas Maier": "PERSON", "Anna Huber": "PERSON"})
+    history = [{"text": "Brief an Lukas Maier", "mode": "full", "source": "Eingabe"}]
+    assert engine.anonymize("s", history, False)["texts"] == ["Brief an [[PERSON_1]]"]
+    vault = engine.vault("s")
+    seen = []
+    find = vault.find
+    monkeypatch.setattr(vault, "find", lambda surface, entity_type: (seen.append(surface), find(surface, entity_type))[1])
+    assert engine.anonymize("s", history, False)["texts"] == ["Brief an [[PERSON_1]]"] and seen == []
+    history.append({"text": "und an Anna Huber", "mode": "full", "source": "Eingabe"})
+    assert engine.anonymize("s", history, False)["texts"][1] == "und an [[PERSON_2]]" and set(seen) == {"Anna Huber"}
+    # Asked for the first time: both were masked without a decision and are put to the user,
+    # with every request, until there is a decision.
+    for _ in range(2):
+        review = engine.anonymize("s", history, True)["review"]
+        assert review["count"] == 2
+    engine.resolve_review(review["id"], {1: "false_positive"}, "confirmed")
+    del seen[:]
+    result = engine.anonymize("s", history, True)
+    assert result["review"] is None and result["texts"] == ["Brief an Lukas Maier", "und an [[PERSON_2]]"]
+    assert set(seen) == {"Anna Huber"}, "a decision was taken: the texts are gone through once more"
+    del seen[:]
+    assert engine.anonymize("s", history, True)["review"] is None and seen == []

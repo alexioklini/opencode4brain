@@ -4,6 +4,8 @@ All state lives here and in SQLite; the opencode plugin keeps nothing.
 """
 from __future__ import annotations
 
+import collections
+import heapq
 import json
 import threading
 import time
@@ -12,7 +14,7 @@ from dataclasses import dataclass, field
 
 from . import normalize as nz
 from . import structured
-from .vault import GLOBAL, ORIGIN_RANK, Cache, SessionVault, Store, digest
+from .vault import GLOBAL, ORIGIN_RANK, Cache, Detections, SessionVault, Store, digest
 
 MODES = ("full", "fast", "vault")
 DECISIONS = ("confirmed", "once", "false_positive")
@@ -40,10 +42,58 @@ class Review:
     columns: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
 
 
+class _Slots:
+    """The few threads detection may use at once. A slot that is given back goes straight to
+    whoever waits and has had the fewest turns so far (among equals: who waited longest). A
+    plain semaphore would hand it back to the long text that just released it; this way a
+    short input passes the documents that are being worked on piece by piece."""
+
+    def __init__(self, count: int):
+        self.lock = threading.Lock()
+        self.free = count
+        self.waiting: list[tuple[int, int, threading.Event]] = []
+        self.arrivals = 0
+
+    def acquire(self, turns: int) -> None:
+        with self.lock:
+            if self.free > 0:
+                self.free -= 1
+                return
+            self.arrivals += 1
+            ready = threading.Event()
+            heapq.heappush(self.waiting, (turns, self.arrivals, ready))
+        ready.wait()
+
+    def release(self) -> None:
+        with self.lock:
+            if self.waiting:
+                heapq.heappop(self.waiting)[2].set()
+            else:
+                self.free += 1
+
+
+class _Gate:
+    """A text's turns at the slots: taken for each piece and given back after it; adds up the waiting."""
+
+    def __init__(self, slots: _Slots, turns: int = 0):
+        self.slots = slots
+        self.turns = turns
+        self.waited = 0.0
+
+    def __enter__(self):
+        started = time.perf_counter()
+        self.slots.acquire(self.turns)
+        self.turns += 1
+        self.waited += time.perf_counter() - started
+
+    def __exit__(self, *_):
+        self.slots.release()
+
+
 class Engine:
     def __init__(self, store: Store, detector, *, grace: float = 2.0, grace_unattended: float = 0.5,
                  review_timeout: float = 7200.0, max_full_chars: int = 400_000, clock=time.monotonic,
-                 confidential_markers=nz.CONFIDENTIAL_MARKERS):
+                 confidential_markers=nz.CONFIDENTIAL_MARKERS, detect_threads: int = 4):
         self.store = store
         self.detector = detector
         self.grace = grace                    # how long a new review waits for a review screen to take it
@@ -58,6 +108,20 @@ class Engine:
         self.reviews: dict[str, Review] = {}
         self.global_epoch = 1
         self.confidential = nz.confidential_pattern(confidential_markers or ())
+        self.verify_reuse = False             # tests: mask every reused text afresh and compare
+        # Detection depends on the text alone and runs outside the lock of the store, so that a
+        # long text does not hold everybody else. The language models share one copy in memory
+        # and gain from a few threads, not from many (measured: up to about four).
+        self.detect_slots = _Slots(max(1, int(detect_threads)))
+        self.cache_lock = threading.Lock()    # the caches of detection and of tables, and `running`
+        self.running: dict[tuple, threading.Event] = {}   # texts being searched right now
+        self.known = Detections(store.path)   # findings per piece of text, kept across restarts
+        # Texts sent ahead of their use (a project's files): searched in the background, behind
+        # every request that somebody waits for.
+        self.prepare_queue: collections.deque[tuple[str, str]] = collections.deque()   # (reference, text)
+        self.prepare_chars = 0
+        self.prepare_limit = 256_000_000
+        self.prepare_worker: threading.Thread | None = None
         self.detections = Cache(4096)
         self.masked = Cache(8192)
         self.structures = Cache(1024)         # tables of a text and the types of their columns
@@ -74,46 +138,156 @@ class Engine:
 
     # ---- detection --------------------------------------------------------------
 
-    def _detect(self, text: str, mode: str) -> list[Finding]:
-        if mode == "full" and len(text) > self.max_full_chars:
-            mode = "fast"
-        key = (mode, digest(text))
-        cached = self.detections.get(key)
-        if cached is None:
-            cached = self.detector.analyze(text, mode)
-            self.detections.put(key, cached)
-        return cached
+    def _once(self, cache: Cache, key: tuple, work, timing: dict | None = None, keep=lambda: True):
+        """What `work(gate)` gives for `key`: from the cache, from another request that is working
+        on the same text right now, or worked out here. No lock is held meanwhile; `gate` is a
+        slot of `detect_slots`, taken for each piece of a long text anew."""
+        while True:
+            with self.cache_lock:
+                cached = cache.get(key)
+                if cached is not None:
+                    return cached
+                running = self.running.get((id(cache), key))
+                if running is None:
+                    mine = self.running[(id(cache), key)] = threading.Event()
+            if running is not None:
+                running.wait()      # then take it from the cache; if the other one failed, do it here
+                continue
+            try:
+                gate = _Gate(self.detect_slots)
+                result = work(gate)
+                if timing is not None:
+                    timing["wait"] = timing.get("wait", 0.0) + gate.waited
+                    timing["texts"] = timing.get("texts", 0) + (cache is self.detections)
+                if keep():
+                    with self.cache_lock:
+                        cache.put(key, result)
+                return result
+            finally:
+                with self.cache_lock:
+                    self.running.pop((id(cache), key), None)
+                mine.set()
 
-    def _mask(self, vault: SessionVault, text: str) -> str:
-        key = (vault.session_id, self.global_epoch, vault.epoch, digest(text))
+    def _detect(self, text: str, mode: str, timing: dict | None = None) -> list[Finding]:
+        pieces = getattr(self.detector, "takes_pieces", False)
+        if mode == "full" and len(text) > self.max_full_chars and not pieces:
+            mode = "fast"
+        stats: dict = {}
+
+        def work(gate):
+            if pieces:
+                # A text too long to search for names in one go is searched by the patterns, except
+                # for the pieces whose names are known already (sent ahead, or read before).
+                found = self.detector.analyze(text, mode, gate, known=self.known, full_limit=self.max_full_chars, stats=stats)
+                if timing is not None:
+                    timing["pieces"] = timing.get("pieces", 0) + stats.get("pieces", 0)
+                    timing["pieces_known"] = timing.get("pieces_known", 0) + stats.get("pieces_known", 0)
+                return found
+            if getattr(self.detector, "takes_gate", False):
+                return self.detector.analyze(text, mode, gate)
+            with gate:
+                return self.detector.analyze(text, mode)
+
+        # A reduced search is not kept for the whole text: once its pieces are known, it is searched in full.
+        return self._once(self.detections, (mode, digest(text)), work, timing, keep=lambda: not stats.get("reduced"))
+
+    # ---- texts sent ahead ----------------------------------------------------------
+
+    def prepare(self, items: list[tuple[str, str]]) -> dict:
+        """Takes texts to search in the background: (reference, text). Nothing is masked and
+        nothing is remembered of them but what their pieces hold; a later request that carries a
+        piece finds it done.
+
+        With a reference (a file of a wiki or a project corpus, named as the sender likes) the
+        pieces are kept until the reference is released or sent again with another text;
+        without one they are kept like any piece, 30 days after their last use."""
+        if not getattr(self.detector, "takes_pieces", False):
+            return {"queued": 0, "refused": len(items), "waiting": 0}
+        queued = refused = 0
+        with self.cache_lock:
+            for ref, text in items:
+                if not text or not text.strip():
+                    continue
+                if self.prepare_chars + len(text) > self.prepare_limit:
+                    refused += 1
+                    continue
+                self.prepare_queue.append((ref or "", text))
+                self.prepare_chars += len(text)
+                queued += 1
+            if queued and (self.prepare_worker is None or not self.prepare_worker.is_alive()):
+                self.prepare_worker = threading.Thread(target=self._prepare, name="pii-prepare", daemon=True)
+                self.prepare_worker.start()
+            waiting = len(self.prepare_queue)
+        return {"queued": queued, "refused": refused, "waiting": waiting}
+
+    def _prepare(self) -> None:
+        while True:
+            with self.cache_lock:
+                if not self.prepare_queue:
+                    self.prepare_worker = None
+                    return
+                ref, text = self.prepare_queue.popleft()
+            started = time.perf_counter()
+            stats: dict = {}
+            try:
+                # Far behind in the queue for a slot: every piece of a request goes first.
+                self.detector.analyze(text, "full", _Gate(self.detect_slots, 1_000_000_000), known=self.known, stats=stats)
+                if ref:
+                    self.known.set_ref(ref, stats.get("keys", []))
+                self.store.event("prepare", duration_ms=(time.perf_counter() - started) * 1000, chars=len(text), held=bool(ref),
+                                 pieces=stats.get("pieces", 0), pieces_known=stats.get("pieces_known", 0))
+            except Exception as error:  # noqa: BLE001 - the next text is searched all the same
+                self.store.event("error", path="prepare", error=type(error).__name__, message=str(error)[:500])
+            finally:
+                with self.cache_lock:
+                    self.prepare_chars -= len(text)
+
+    def _masked(self, vault: SessionVault, key: tuple, text: str, cells, mask) -> str:
+        """A text masked once stays masked that way while no value or spelling the chat learned
+        since, and no change of a value's state, can show in it. A chat's history is sent again
+        with every request; only the texts a new value touches are masked anew.
+
+        The key names the vault as loaded (`serial`): a decision that reaches into another chat
+        loads that chat's vault anew, and with it everything masked for it is void."""
         cached = self.masked.get(key)
         if cached is not None:
-            return cached
-        result = vault.replace(text)
-        # Masking can learn a new spelling, which moves the epoch: store under the state it is valid for.
-        self.masked.put((vault.session_id, self.global_epoch, vault.epoch, digest(text)), result)
+            mark, result = cached
+            if mark == len(vault.log) or vault.untouched(mark, text, cells):
+                if mark != len(vault.log):
+                    self.masked.put(key, (len(vault.log), result))
+                if self.verify_reuse:
+                    assert mask() == result, "a masked text was kept that would be masked differently now"
+                return result
+            self.masked.hits -= 1
+            self.masked.misses += 1
+        result = mask()
+        # Masking can learn a new spelling: the text is valid for the state after it.
+        self.masked.put(key, (len(vault.log), result))
         return result
+
+    def _mask(self, vault: SessionVault, text: str) -> str:
+        return self._masked(vault, (vault.serial, digest(text)), text, None, lambda: vault.replace(text))
 
     # ---- tables ------------------------------------------------------------------
 
-    def _structure(self, text: str, mode: str, strict: bool) -> structured.Plan | None:
+    def _structure(self, text: str, mode: str, strict: bool, timing: dict | None = None) -> structured.Plan | None:
         """The tables of a text and their personal columns; like detection it depends on the
         text alone and is kept for all chats. None: nothing but plain text."""
         if mode == "full" and len(text) > self.max_full_chars:
             mode = "fast"
-        key = (mode, strict, digest(text))
-        cached = self.structures.get(key)
-        if cached is None:
-            cached = structured.analyze(text, self.detector if mode in ("full", "fast") else None, mode, strict) or False
-            self.structures.put(key, cached)
-        return cached or None
+        def work(gate):
+            with gate:   # a sample of each column goes through the detector
+                return structured.analyze(text, self.detector if mode in ("full", "fast") else None, mode, strict) or False
+
+        found = self._once(self.structures, (mode, strict, digest(text)), work, timing)
+        return found or None
 
     def _decisions(self, session_id: str, entity_type: str) -> dict[str, tuple[str, str]]:
         """Decisions of one type for this chat, read once per state of the decisions: a column
         asks for thousands of them."""
         cached = self._decision_maps.get((session_id, entity_type))
         if cached is None or cached[0] != self.global_epoch:
-            if len(self._decision_maps) > 256:
+            if len(self._decision_maps) > 8192:
                 self._decision_maps.clear()
             cached = (self.global_epoch, self.store.decision_map(session_id, entity_type))
             self._decision_maps[(session_id, entity_type)] = cached
@@ -169,10 +343,22 @@ class Engine:
     def _mask_plan(self, vault: SessionVault, text: str, plan: structured.Plan) -> str:
         """Masks a text with tables: the cells of personal columns directly, everything else by
         the known values as in any text. A JSON document stays one: only its string values change."""
-        key = lambda: (vault.session_id, self.global_epoch, vault.epoch, digest(text), plan.mode, plan.strict)  # noqa: E731
-        cached = self.masked.get(key())
-        if cached is not None:
-            return cached
+        touch = getattr(plan, "touch", None)
+        if touch is None:
+            # What a later value is compared with: the cells' values and spellings, and the text as
+            # it is searched (the strings of a JSON document without their escapes).
+            cells = set()
+            for group in plan.groups:
+                for record in group.records:
+                    cells.add((group.entity_type, record.norm_key))
+                    cells.add(record.surface.lower())
+                    cells.update(spelling.lower() for spelling in record.texts)
+            searched = text if plan.strings is None else text + "\n" + "\n".join(value for _, _, value in plan.strings)
+            touch = plan.touch = (frozenset(cells), searched)
+        return self._masked(vault, (vault.serial, digest(text), plan.mode, plan.strict), touch[1], touch[0],
+                            lambda: self._mask_plan_now(vault, text, plan))
+
+    def _mask_plan_now(self, vault: SessionVault, text: str, plan: structured.Plan) -> str:
         entities: dict[tuple[int, int], object] = {}
 
         def token(part: tuple) -> str | None:
@@ -221,8 +407,6 @@ class Engine:
                     position = end
             pieces.append(text[position:])
             result = "".join(pieces)
-        # Masking can learn a new spelling, which moves the epoch: store under the state it is valid for.
-        self.masked.put(key(), result)
         return result
 
     # ---- anonymize --------------------------------------------------------------
@@ -261,59 +445,83 @@ class Engine:
                 self.store.event("confidential", session_id, request_id, (time.perf_counter() - started) * 1000, **facts,
                                  hits=[{"marker": hit["marker"], "source": hit["source"]} for hit in hits])
                 return {"texts": [], "review": None, "confidential": hits}
-        with self.lock:
-            waited = time.perf_counter()
-            vault = self.vault(session_id)
-            known_before = set(vault.entities)
-            misses_before = (self.detections.misses, self.masked.misses)
-            pending: dict[tuple, dict] = {}
-            plans: list[structured.Plan | None] = []
-            covered: set[tuple[str, int]] = set()   # values that are asked about as part of a column
-            tables: list[dict] = []
-            for item in items:
-                text = item.get("text") or ""
-                mode = item.get("mode") or "vault"
-                strict = item.get("format") == "json"
-                plan = self._structure(text, mode, strict) if text and (strict or mode in ("full", "fast")) else None
-                plans.append(plan)
-                if not text or mode not in ("full", "fast"):
-                    continue
+        # What a text holds depends on the text alone: found before the lock is taken, and by
+        # several requests at once.
+        timing: dict = {}
+        plans: list[structured.Plan | None] = []
+        findings: list[list[Finding]] = []
+        for item in items:
+            text = item.get("text") or ""
+            mode = item.get("mode") or "vault"
+            strict = item.get("format") == "json"
+            plan = self._structure(text, mode, strict, timing) if text and (strict or mode in ("full", "fast")) else None
+            plans.append(plan)
+            found_here: list[Finding] = []
+            if text and mode in ("full", "fast"):
                 parts = [(text, mode)]
                 if plan is not None and plan.groups:
                     # Personal columns go in as a whole; around the tables the text is checked as ever,
                     # and what is left of the tables by the patterns only (no language model over cells).
-                    self._columns(session_id, vault, plan, item.get("source") or "", interactive, pending, covered)
                     parts = [(plan.outside, mode), (plan.inside, "fast")]
+                for part, how in parts:
+                    if part.strip():
+                        found_here.extend(self._detect(part, how, timing))
+            findings.append(found_here)
+        searched = time.perf_counter()
+        with self.lock, self.store.batch():
+            waited = time.perf_counter()
+            vault = self.vault(session_id)
+            known_before = set(vault.entities)
+            misses_before = self.masked.misses
+            pending: dict[tuple, dict] = {}
+            covered: set[tuple[str, int]] = set()   # values that are asked about as part of a column
+            tables: list[dict] = []
+            for item, plan, found_here in zip(items, plans, findings):
+                text = item.get("text") or ""
+                mode = item.get("mode") or "vault"
+                if not text or mode not in ("full", "fast"):
+                    continue
+                if plan is not None and plan.groups:
+                    self._columns(session_id, vault, plan, item.get("source") or "", interactive, pending, covered)
                 if plan is not None:
                     tables.extend(plan.tables)
-                for part, how in parts:
-                    if not part.strip():
+                # A chat's history comes again with every request. What a text holds was taken in
+                # when it came first; going through it again changes nothing while no decision was
+                # taken since – unless a finding of it is still waiting for one.
+                applied = (digest(text), mode, self.global_epoch, bool(interactive))
+                if applied in vault.applied:
+                    continue
+                asked = False
+                for found in found_here:
+                    surface = nz.collapse_space(found.text)
+                    if found.entity_type == "PERSON":
+                        surface = nz.strip_titles(surface) or surface
+                    if nz.is_noise(surface, found.entity_type):
                         continue
-                    for found in self._detect(part, how):
-                        surface = nz.collapse_space(found.text)
-                        if found.entity_type == "PERSON":
-                            surface = nz.strip_titles(surface) or surface
-                        if nz.is_noise(surface, found.entity_type):
-                            continue
-                        decision = self.store.decision_scope(session_id, found.entity_type, surface)
-                        if decision and decision[0] == "false_positive":
-                            continue
-                        if decision:
-                            vault.register(surface, found.entity_type, "confirmed" if decision[1] == "global" else "once")
-                            continue
-                        known = vault.find(surface, found.entity_type)
-                        if known is not None and known.origin != "auto":
-                            # Another spelling of a value that was already rated in this chat.
-                            vault.register(surface, known.entity_type, known.origin)
-                            continue
-                        if interactive:
-                            key = (found.entity_type, nz.decision_key(surface, found.entity_type))
-                            if key not in pending:
-                                pending[key] = {"entity_type": found.entity_type, "text": surface,
-                                                "score": round(float(found.score), 2), "context": found.context,
-                                                "source": item.get("source") or "", "masked": known is not None}
-                        else:
-                            vault.register(surface, found.entity_type, "auto")
+                    decision = self._decisions(session_id, found.entity_type).get(nz.decision_key(surface, found.entity_type))
+                    if decision and decision[0] == "false_positive":
+                        continue
+                    if decision:
+                        vault.register(surface, found.entity_type, "confirmed" if decision[1] == "global" else "once")
+                        continue
+                    known = vault.find(surface, found.entity_type)
+                    if known is not None and known.origin != "auto":
+                        # Another spelling of a value that was already rated in this chat.
+                        vault.register(surface, known.entity_type, known.origin)
+                        continue
+                    if interactive:
+                        asked = True
+                        key = (found.entity_type, nz.decision_key(surface, found.entity_type))
+                        if key not in pending:
+                            pending[key] = {"entity_type": found.entity_type, "text": surface,
+                                            "score": round(float(found.score), 2), "context": found.context,
+                                            "source": item.get("source") or "", "masked": known is not None}
+                    else:
+                        vault.register(surface, found.entity_type, "auto")
+                if not asked:
+                    if len(vault.applied) > 20000:
+                        vault.applied.clear()
+                    vault.applied.add(applied)
             detected = time.perf_counter()
             texts = [self._mask(vault, item.get("text") or "") if plan is None else self._mask_plan(vault, item["text"], plan)
                      for item, plan in zip(items, plans)]
@@ -342,9 +550,12 @@ class Engine:
                     by_type[entry["entity_type"]] = by_type.get(entry["entity_type"], 0) + 1
             self.store.event(
                 "anonymize", session_id, request_id, (done - started) * 1000, **facts,
-                lock_wait_ms=round((waited - started) * 1000, 1), detect_ms=round((detected - waited) * 1000, 1),
+                lock_wait_ms=round((waited - searched) * 1000, 1),
+                detect_ms=round((searched - started + detected - waited) * 1000, 1),
+                detect_wait_ms=round(timing.get("wait", 0.0) * 1000, 1),   # of detect_ms: waiting for a free detection thread
+                pieces=timing.get("pieces", 0), pieces_known=timing.get("pieces_known", 0),
                 mask_ms=round((done - detected) * 1000, 1),
-                detected_texts=self.detections.misses - misses_before[0], masked_texts=self.masked.misses - misses_before[1],
+                detected_texts=timing.get("texts", 0), masked_texts=self.masked.misses - misses_before,
                 new_values=[{"token": e.token(), "origin": e.origin} for e in new[:50]], new_count=len(new),
                 tables=tables[:20], pending=by_type, pending_columns=by_column, review=review["id"] if review else None,
                 placeholders=sum(text.count("[[") for text in texts))
@@ -510,9 +721,10 @@ class Engine:
                 status = "released" if decision == "false_positive" else "active"
                 store.db.execute("UPDATE entities SET status=? WHERE entity_type=? AND norm_key=? AND session_id<>?",
                                  (status, etype, key, session_id))
-                for other in [sid for sid in self.vaults if sid != session_id]:
+                # Chats that hold this value are read anew; what was masked for them is void with that.
+                for other in [sid for sid, held in self.vaults.items() if sid != session_id and (etype, key) in held.by_norm]:
                     del self.vaults[other]
-        store.db.commit()
+        store.commit()
         self.global_epoch += 1
 
     def _decide_column(self, session_id: str, entity_type: str, values: list[tuple[str, str]], decision: str) -> None:
@@ -530,7 +742,8 @@ class Engine:
             # The same values in other chats follow the general decision.
             db.executemany("UPDATE entities SET status='active' WHERE entity_type=? AND norm_key=? AND session_id<>?",
                            [(entity_type, key, session_id) for key, _ in values])
-            for other in [sid for sid in self.vaults if sid != session_id]:
+            for other in [sid for sid, held in self.vaults.items()
+                          if sid != session_id and any((entity_type, key) in held.by_norm for key, _ in values)]:
                 del self.vaults[other]
         elif decision == "once":
             store.set_decisions(session_id, entity_type, values, "confirmed")
@@ -547,7 +760,7 @@ class Engine:
             else:
                 vault.set_origin(entity, decision)
                 vault.set_status(entity, "active")
-        db.commit()
+        self.store.commit()
         self.global_epoch += 1
 
     def decide(self, session_id: str, entries: list[dict]) -> dict:
@@ -595,7 +808,7 @@ class Engine:
             for table in ("entities", "surfaces", "aliases"):
                 db.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
             db.execute("DELETE FROM decisions WHERE scope_id=? AND scope_id<>?", (session_id, GLOBAL))
-            db.commit()
+            self.store.commit()
             self.vaults.pop(session_id, None)
             self.unattended.discard(session_id)
             self.global_epoch += 1
@@ -608,8 +821,9 @@ class Engine:
                 (f"-{int(older_than_days)} days",)).fetchall()
             for (session_id,) in rows:
                 self.delete_session(session_id)
+            self.known.purge(older_than_days)
             self.store.db.execute("DELETE FROM events WHERE ts < datetime('now', ?)", (f"-{int(older_than_days)} days",))
-            self.store.db.commit()
+            self.store.commit()
             self.store.event("purge", sessions=len(rows), older_than_days=int(older_than_days))
             return len(rows)
 
@@ -631,6 +845,8 @@ class Engine:
                 "decisions": dict(db.execute("SELECT decision, COUNT(*) FROM decisions WHERE scope_id=? GROUP BY decision",
                                              (GLOBAL,)).fetchall()),
                 "open_reviews": sum(1 for r in self.reviews.values() if r.state == "open"),
+                "known_pieces": self.known.count(),
+                "prepare": {"waiting": len(self.prepare_queue), "chars": self.prepare_chars},
                 "cache": {"detections": len(self.detections.entries), "masked": len(self.masked.entries),
                           "structures": len(self.structures.entries),
                           "hits": self.detections.hits + self.masked.hits,

@@ -1,6 +1,7 @@
 """HTTP interface of the PII vault. Every route except /health needs the bearer token."""
 from __future__ import annotations
 
+import contextlib
 import hmac
 import logging
 import os
@@ -35,6 +36,21 @@ class AnonymizeBody(BaseModel):
 class DeanonymizeBody(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     texts: list[str]
+
+
+class PrepareItem(BaseModel):
+    ref: str = Field(default="", max_length=1000)   # names the file where it is held: its pieces stay while it is
+    text: str
+
+
+class PrepareBody(BaseModel):
+    texts: list[str] = []
+    items: list[PrepareItem] = []
+
+
+class ReleaseBody(BaseModel):
+    refs: list[str] = []
+    prefix: str = ""
 
 
 class DecisionEntry(BaseModel):
@@ -98,12 +114,29 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         store = Store(str(db))
         os.chmod(db, 0o600)
         number = lambda name, default: float(os.environ.get(name, default))
-        engine = Engine(store, Detector(), grace=number("PII_VAULT_GRACE", 2),
+        # Detection: in processes of their own (each loads the models, a few threads each), or
+        # with PII_VAULT_DETECT_PROCESSES=0 on threads of this process.
+        processes = int(number("PII_VAULT_DETECT_PROCESSES", 2))
+        threads = max(1, int(number("PII_VAULT_DETECT_THREADS", 3 if processes else 4)))
+        workers = None
+        if processes > 0:
+            from .workers import Workers
+            workers = Workers(processes, threads)
+        engine = Engine(store, Detector(workers=workers), grace=number("PII_VAULT_GRACE", 2),
                         grace_unattended=number("PII_VAULT_GRACE_UNATTENDED", 0.5),
                         review_timeout=number("PII_VAULT_REVIEW_TIMEOUT", 7200),
                         max_full_chars=int(number("PII_VAULT_MAX_FULL_CHARS", 400000)),
+                        detect_threads=workers.slots if workers else threads,
                         confidential_markers=confidential_markers())
-    app = FastAPI(title="PII Vault", version=__version__)
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI):
+        # Every call is worked on in a thread of this pool; a review that is waited for holds one
+        # for up to a minute. The default of 40 is too few for many users at once.
+        import anyio.to_thread
+        anyio.to_thread.current_default_thread_limiter().total_tokens = max(8, int(os.environ.get("PII_VAULT_THREADS", "256")))
+        yield
+
+    app = FastAPI(title="PII Vault", version=__version__, lifespan=lifespan)
     app.state.engine = engine
     log = logging.getLogger("pii_vault")
     engine.store.event("service_started", version=__version__)
@@ -171,6 +204,23 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
     @app.post("/v1/deanonymize", dependencies=guard)
     def deanonymize(body: DeanonymizeBody, request: Request):
         return {"texts": engine.deanonymize(body.session_id, body.texts, request.state.request_id)}
+
+    @app.post("/v1/prepare", dependencies=guard)
+    def prepare(body: PrepareBody):
+        """Texts that will be read later (a project's files): searched in the background, so
+        that reading them in a chat costs no search. Answers at once."""
+        return engine.prepare([("", text) for text in body.texts] + [(item.ref, item.text) for item in body.items])
+
+    @app.post("/v1/prepare/release", dependencies=guard)
+    def release(body: ReleaseBody):
+        """Files a wiki or a corpus no longer holds: their findings are kept like anybody's from now on."""
+        check(bool(body.refs) or bool(body.prefix), "refs oder prefix fehlt")
+        return {"released": engine.known.release(body.refs, body.prefix)}
+
+    @app.get("/v1/prepare/refs", dependencies=guard)
+    def held(prefix: str = ""):
+        """The references whose findings are held, for a sender to compare with its files."""
+        return {"refs": engine.known.refs(prefix)}
 
     @app.get("/v1/sessions", dependencies=guard)
     def sessions():

@@ -500,7 +500,8 @@ def test_the_diary_counts_tables_and_columns_without_values_or_headers(make_engi
     assert events["review_resolved"]["columns"] == [{"type": "PERSON", "values": 3, "decision": "false_positive"},
                                                     {"type": "EMAIL_ADDRESS", "values": 3, "decision": "once"},
                                                     {"type": "PHONE_NUMBER", "values": 2, "decision": "once"}]
-    written = json.dumps(engine.store.events(), ensure_ascii=False)
+    # Without the time stamps: their milliseconds can spell "664" by chance.
+    written = json.dumps([[event["kind"], event["session_id"], event["data"]] for event in engine.store.events()], ensure_ascii=False)
     for value in ("Huber", "Koch", "Gruber", "Anna", "example", "664", "Nachname", "Kundennr", "kunden.csv"):
         assert value not in written.replace("Werkzeug read · kunden.csv", ""), value
 
@@ -558,3 +559,108 @@ def test_the_interface_takes_json_documents_and_returns_column_items(make_engine
     assert json.loads(masked) == [{"id": 1, "Nachname": "[[PERSON_1]]", "E-Mail": "a@b.at"}, {"id": 2, "Nachname": "[[PERSON_2]]", "E-Mail": "p@b.at"}]
     body["items"][0]["format"] = "xml"
     assert client.post("/v1/anonymize", json=body, headers=auth).status_code == 400
+
+
+# ---- masked texts are kept while nothing new can touch them ----------------------------
+
+def test_a_history_is_masked_anew_only_where_a_new_value_or_a_decision_can_show(make_engine):
+    """A chat that grows: plain texts, tables as CSV and as JSON, new values with every turn and
+    decisions in between. `verify_reuse` (set for every test engine) masks each kept text afresh
+    and compares; here it is made sure that texts are in fact kept, and when they are not."""
+    import json as jsonlib
+    import random
+    rnd = random.Random(7)
+    first = ["Anna", "Lukas", "Sabine", "Georg", "Petra", "Thomas", "Maria", "Stefan", "Özlem", "Max"]
+    last = ["Huber", "Maier", "Mayer", "Gruber", "Koch", "Weber", "Groß", "Müller", "Novak", "Berger"]
+    people = [f"{a} {b}" for a in first for b in last]
+    known = {name: "PERSON" for name in people}
+    known.update({"AlpenTech GmbH": "ORGANIZATION", "Wien": "LOCATION", "+43 664 1234567": "PHONE_NUMBER"})
+    engine = make_engine(known, fast=("PERSON", "ORGANIZATION", "LOCATION", "PHONE_NUMBER"))
+    assert engine.verify_reuse
+
+    def row():
+        a, b = rnd.choice(first), rnd.choice(last)
+        return a, b, f"{a}.{b}@example.at".lower(), f"+43 664 {rnd.randint(1000000, 9999999)}"
+
+    def text():
+        kind = rnd.random()
+        if kind < 0.25:
+            rows = [row() for _ in range(rnd.randint(2, 5))]
+            return "Kundennr;Vorname;Nachname;E-Mail;Telefon\n" + "".join(f"{n};{a};{b};{mail};{phone}\n" for n, (a, b, mail, phone) in enumerate(rows))
+        if kind < 0.4:
+            rows = [row() for _ in range(rnd.randint(2, 4))]
+            return jsonlib.dumps({"kunden": [{"id": n, "Vorname": a, "Nachname": b, "E-Mail": mail, "notiz": f"Anruf von {rnd.choice(people)}\nwegen Wien"}
+                                             for n, (a, b, mail, _) in enumerate(rows)]}, ensure_ascii=rnd.random() < 0.5)
+        words = [rnd.choice(people + last + ["Wien", "WIEN", "AlpenTech", "alpentech gmbh", "0664 1234567", "die Rechnung", "und", "der Termin", "L. Maier"])
+                 for _ in range(rnd.randint(2, 7))]
+        return "Notiz: " + ", ".join(words) + "."
+
+    history = []
+    kept = 0
+    for turn in range(120):
+        history.append({"text": text(), "mode": "fast", "source": "Werkzeug read"})
+        if rnd.random() < 0.2:
+            history.append({"text": "Antwort ohne jeden Wert, nur gewöhnliche Wörter.", "mode": "vault", "source": ""})
+        if rnd.random() < 0.15:
+            engine.decide("s" if rnd.random() < 0.7 else "GLOBAL", [{"entity_type": "PERSON", "text": rnd.choice(people),
+                                                                      "decision": rnd.choice(["once", "confirmed", "false_positive", "reset"])}][:1])
+        hits = engine.masked.hits
+        for item, masked in zip(history, engine.anonymize("s", history, False)["texts"]):
+            assert engine.vault("s").restore(masked).replace(" ", "") != "" or not item["text"]
+        kept += engine.masked.hits - hits
+        if len(history) > 25:
+            del history[:5]
+    assert kept > 400, kept
+
+
+def test_a_new_value_voids_only_the_texts_it_stands_in(make_engine):
+    engine = make_engine({"Anna Huber": "PERSON", "Peter Maier": "PERSON", "Eva Lang": "PERSON"}, fast=("PERSON",))
+    engine.verify_reuse = False   # count what is really masked anew
+    history = [{"text": "Bericht über Anna Huber.", "mode": "fast", "source": "Eingabe"},
+               {"text": "Eine Notiz ohne Namen, aber mit Eva Lang am Rand.", "mode": "vault", "source": ""},
+               {"text": "id;Name;Ort\n1;Anna Huber;Graz\n2;Peter Maier;Wien\n", "mode": "fast", "source": "Werkzeug read"},
+               {"text": "Und noch ein Absatz ganz ohne Personen.", "mode": "vault", "source": ""}]
+    engine.anonymize("s", history, False)
+    misses = engine.masked.misses
+    engine.anonymize("s", history, False)
+    assert engine.masked.misses == misses, "an unchanged history is masked from the cache"
+    history.append({"text": "Jetzt kommt Eva Lang dazu.", "mode": "fast", "source": "Eingabe"})
+    texts = engine.anonymize("s", history, False)["texts"]
+    # The new text, and the one earlier text the new name stands in; the table and the others are kept.
+    assert engine.masked.misses == misses + 2
+    assert texts[1] == "Eine Notiz ohne Namen, aber mit [[PERSON_3]] am Rand." and "[[PERSON_3]]" in texts[4]
+    assert texts[3] == history[3]["text"]
+    # A decision on a value of the chat can show anywhere: everything is masked anew.
+    misses = engine.masked.misses
+    engine.decide("s", [{"entity_type": "PERSON", "text": "Anna Huber", "decision": "false_positive"}])
+    texts = engine.anonymize("s", history, False)["texts"]
+    assert engine.masked.misses == misses + 5 and "Anna Huber" in texts[0] and "Anna Huber" in texts[2]
+    # A decision in another chat about a value this chat does not hold leaves it alone.
+    misses = engine.masked.misses
+    engine.anonymize("other", [{"text": "Hier steht Otto Normal.", "mode": "vault", "source": ""}], False)
+    other = engine.masked.misses
+    engine.decide("other", [{"entity_type": "PERSON", "text": "Otto Normal", "decision": "confirmed"}])
+    engine.anonymize("s", history, False)
+    assert engine.masked.misses == other
+
+
+def test_a_value_that_only_stands_in_cells_voids_the_tables_it_stands_in_and_nothing_else():
+    from pii_vault.vault import SessionVault, Store
+    vault = SessionVault(Store(":memory:"), "s")
+    table = "Kundennr;PLZ;Vorname\n1;8010;Max\n2;1070;Jan\n"
+    cells = frozenset({("STREET_ADDRESS", "8010"), "8010", ("PERSON", "max"), "max"})
+    mark = len(vault.log)
+    # A postal code and a first name are masked in their cells only: nothing is looked for in texts.
+    vault.add_record("8010", "STREET_ADDRESS", norm_key="8010", searchable=False, texts=("8010",))
+    vault.flush()
+    assert vault.untouched(mark, table) and vault.untouched(mark, "Im Text steht 8010 einfach so.")
+    assert not vault.untouched(mark, table, cells)
+    assert vault.untouched(mark, table, frozenset({("STREET_ADDRESS", "1070"), "1070"})), "a table without that value"
+    mark = len(vault.log)
+    vault.add_record("Anna Huber", "PERSON", texts=("Anna", "Huber"))
+    vault.flush()
+    assert vault.untouched(mark, table, cells) and not vault.untouched(mark, "Brief an Anna Huber")
+    assert not vault.untouched(mark, "x", frozenset({"huber"})), "the spelling of a cell that now has a token"
+    mark = len(vault.log)
+    vault.set_status(vault.entities[("PERSON", 1)], "released")
+    assert not vault.untouched(mark, "ein Text ohne alles"), "a change of state can show anywhere"

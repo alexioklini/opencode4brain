@@ -33,7 +33,7 @@ function vaultStub(script = {}) {
   return { calls, fetchStub }
 }
 
-async function load(options, { sessions = {}, script } = {}) {
+async function load(options, { sessions = {}, script, context } = {}) {
   const hooks = {}
   const stub = vaultStub(script)
   const previous = globalThis.fetch
@@ -43,7 +43,8 @@ async function load(options, { sessions = {}, script } = {}) {
   await plugin.setup({
     options,
     rpc: { register: async (definition) => ({ events: { emit: async (name, data) => { events.push({ type: "rpc." + definition.id + "." + name, data }) } } }) },
-    session: { hook: register, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
+    session: { hook: register, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID },
+      ...(context ? { context: async ({ sessionID }) => context(sessionID) } : {}) },
     tool: { hook: register },
   })
   return { hooks, calls: stub.calls, events, restore: () => { globalThis.fetch = previous } }
@@ -72,6 +73,31 @@ test("a model request is masked; the model is told about placeholders", async ()
     assert.equal(plain.system.length, 1, "no note when nothing is masked")
   } finally {
     host.restore()
+  }
+})
+
+test("what opencode itself wrote into the user's role is not searched for new values", async () => {
+  const stored = [{ id: "m1", type: "user" }, { id: "m2", type: "skill" }, { id: "m3", type: "synthetic" }]
+  const messages = () => [
+    { id: "m1", role: "user", content: [{ type: "text", text: "Brief an Lukas Maier" }] },
+    { id: "m2", role: "user", content: [{ type: "text", text: "Skill: Beispiel Max Mustermann" }] },
+    { id: "m3", role: "user", content: [{ type: "text", text: "Bericht für Lukas Maier" }] }]
+  const host = await load(OPTIONS, { context: (sessionID) => { assert.equal(sessionID, "ses_1"); return stored } })
+  try {
+    const input = { ...request(), messages: messages() }
+    await host.hooks.context(input)
+    assert.deepEqual(host.calls[0].body.items.slice(1).map((item) => [item.mode, item.source]), [["full", "Eingabe"], ["vault", ""], ["vault", ""]])
+    assert.equal(input.messages[2].content[0].text, "Bericht für [[PERSON_1]]", "known values are masked all the same")
+  } finally {
+    host.restore()
+  }
+  // opencode does not answer: every text in the user's role is searched in full, as before.
+  const failing = await load(OPTIONS, { context: () => { throw new Error("nicht verfügbar") } })
+  try {
+    await failing.hooks.context({ ...request(), messages: messages() })
+    assert.ok(failing.calls[0].body.items.slice(1).every((item) => item.mode === "full"))
+  } finally {
+    failing.restore()
   }
 })
 

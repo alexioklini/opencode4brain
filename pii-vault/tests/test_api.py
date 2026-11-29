@@ -133,3 +133,51 @@ def test_the_diary_records_requests_reviews_decisions_and_errors_without_texts(c
     assert error["request_id"] == failed.headers["x-pii-request-id"]
     assert error["data"]["error"] == "RuntimeError" and "Datenbank weg" in error["data"]["traceback"]
     assert error["data"]["path"] == "/v1/deanonymize"
+
+
+def test_texts_sent_ahead_are_searched_in_the_background(real_engine):
+    import time
+    from fastapi.testclient import TestClient
+    from pii_vault.app import create_app
+    client = TestClient(create_app(real_engine, token="t"))
+    auth = {"Authorization": "Bearer t"}
+    text = "\n".join(f"Zeile {n}: Zuständig ist Herr Mag. Lukas Maier{n}, erreichbar unter +43 664 12345{n:02d}. " + "Gewöhnlicher Text. " * 20
+                     for n in range(40))
+    assert client.post("/v1/prepare", json={"texts": [text, "  "]}).status_code == 401
+    assert client.post("/v1/prepare", json={"texts": [text, "  "]}, headers=auth).json()["queued"] == 1
+    for _ in range(200):
+        if client.get("/v1/stats", headers=auth).json()["prepare"]["waiting"] == 0 and real_engine.prepare_chars == 0:
+            break
+        time.sleep(0.05)
+    assert real_engine.prepare_chars == 0 and client.get("/v1/stats", headers=auth).json()["known_pieces"] > 2
+    # Reading the file in a chat finds every piece done.
+    result = client.post("/v1/anonymize", json={"session_id": "s", "interactive": False, "items": [
+        {"text": text, "mode": "full", "source": "Werkzeug read"}]}, headers=auth).json()
+    assert "Lukas Maier" not in result["texts"][0] and "[[PERSON_" in result["texts"][0]
+    event = [e for e in real_engine.store.events("s") if e["kind"] == "anonymize"][0]["data"]
+    assert event["pieces"] == event["pieces_known"] > 2
+    kinds = [e["kind"] for e in real_engine.store.events()]
+    assert "prepare" in kinds and "error" not in kinds
+    assert "Lukas Maier" not in str([e["data"] for e in real_engine.store.events() if e["kind"] == "prepare"])
+    # Held for as long as a wiki or a corpus holds the file; everything else for 30 days.
+    other = "\n".join(f"Notiz {n}: Frau Dr. Petra Steiner ruft wegen Rechnung {n} an. " + "Noch mehr Text. " * 30 for n in range(30))
+    assert client.post("/v1/prepare", json={"items": [{"ref": "wiki:akte/bericht.md", "text": text},
+                                                      {"ref": "wiki:akte/notiz.md", "text": other}]}, headers=auth).json()["queued"] == 2
+    for _ in range(200):
+        if real_engine.prepare_chars == 0 and len(client.get("/v1/prepare/refs", headers=auth).json()["refs"]) == 2:
+            break
+        time.sleep(0.05)
+    assert client.get("/v1/prepare/refs?prefix=wiki:akte/", headers=auth).json()["refs"] == ["wiki:akte/bericht.md", "wiki:akte/notiz.md"]
+    known = real_engine.known
+    pieces = known.count()
+    known.db.execute("UPDATE detections SET used_day = used_day - 40")
+    known.db.commit()
+    assert real_engine.purge(30) == 0 and known.count() == pieces, "held files keep their findings however old"
+    assert client.post("/v1/prepare/release", json={"refs": ["wiki:akte/notiz.md"]}, headers=auth).json()["released"] > 0
+    known.db.execute("UPDATE detections SET used_day = used_day - 40")
+    known.db.commit()
+    real_engine.purge(30)
+    assert 0 < known.count() < pieces, "the released file's findings went, the held file's stayed"
+    assert client.post("/v1/prepare/release", json={"prefix": "wiki:akte/"}, headers=auth).json()["released"] > 0
+    assert client.get("/v1/prepare/refs", headers=auth).json()["refs"] == []
+    assert client.post("/v1/prepare/release", json={}, headers=auth).status_code == 400

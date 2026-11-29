@@ -18,7 +18,14 @@ gleichwertigen Rechner ohne Nebenlast):
 | Rückübersetzung vor einem Werkzeug, Platzhalterliste | < 20 ms | < 100 ms |
 | neues Werkzeugergebnis, 20 KB mit 120 neuen Werten | < 3 s | < 10 s |
 
-Die Zielwerte sind ein Vorschlag; vor Beginn mit dem Auftraggeber bestätigen.
+Die Zielwerte sind vom Auftraggeber bestätigt (29.11.2026).
+
+**Lastprofil laut Auftraggeber (29.11.2026):** Die Nutzer werden vor allem Dokumente auswerten
+und im Web recherchieren, mit großen Dateien; auch das LLM-Wiki spielt eine Rolle. Das
+20-KB-Werkzeugergebnis der Tabelle ist damit die untere Grenze, nicht der Regelfall. Gemessen
+wird deshalb zusätzlich mit dem Profil `docs` von `bench.py` (je Zug ein Dokument von 200 KB in
+der Stufe „voll“ und ein Webergebnis von 40 KB in der Stufe „nur Bekanntes“). Für das große
+Dokument gibt es noch keinen Zielwert; er wird nach dem Bezugslauf vorgeschlagen.
 
 ## Ausgangslage (gemessen am 29.11.2026)
 
@@ -39,6 +46,195 @@ belastet; die absoluten Werte sind zu hoch, das Bild stimmt.
 
 Der Dienst ist ein Prozess (uvicorn, ein Worker), synchrone Endpunkte auf dem Thread-Vorrat,
 eine Sperre (`Store.lock`, ein `RLock`) um Tresor, Datenbank **und Erkennung**.
+
+## Bezugslauf (Schritt 1, 29.11.2026)
+
+Entwicklungsrechner (M2 Max, 12 Kerne, 32 GB), eigene Testinstanz, Grundlast unter 2 von 12
+Kernen. `bench.py <url> <token> 70 --profile all --timeout 3600`; alle 70 Chats kamen durch.
+Das Werkzeugergebnis hat hier 23 KB (jeder Text trägt eine Kennung des Laufs, damit nichts aus
+einem Zwischenspeicher kommt). Zeiten beim Client, Median / 95 %:
+
+| Aufruf | Profil `values`, 1 Nutzer | `values`, 70 Nutzer | Profil `prose`, 1 Nutzer | `prose`, 70 Nutzer |
+|---|---|---|---|---|
+| neue Eingabe | 39 ms | 4,8 s / 37 s | 17 ms | 0,6 s / 1,1 s |
+| neues Werkzeugergebnis | 5,0 s | 158 s / 454 s | 0,65 s | 24 s / 43 s |
+| unveränderter Verlauf | 25 ms | 144 s / 441 s | 4 ms | 22 s / 43 s |
+| Rückübersetzung | 2 ms | 0,8 s / 3,6 s | 2 ms | 81 ms / 120 ms |
+
+Wo die Zeit bleibt (aus dem Protokoll des Dienstes):
+
+- **Ein Nutzer, Werkzeugergebnis mit 120 neuen Namen und Nummern:** 5,0 s, davon Erkennung samt
+  Aufnehmen der Werte 0,8 s und **Decken 4,2 s**. Ohne neue Werte (`prose`) dauert derselbe Text
+  0,65 s, fast nur Erkennung. Das Aufnehmen (Vermutung 1) kostet also höchstens 0,15 s.
+- **Profiler über diese Anfrage:** 11,0 von 14,3 s liegen in `re.Pattern.sub` in
+  `SessionVault.replace`, also im Durchlauf des einen großen Suchmusters über den Text, nicht in
+  seinem Bau (0,7 s) und nicht in der Datenbank. Die Dauer wächst mit der Zahl der Werte des
+  Chats (2,4 s, 4,8 s, 7,1 s in den Zügen 1 bis 3; am Ende 456 Werte und 435 weitere
+  Schreibungen). Vermutung 5 trifft zu, mit dem Unterschied, dass der Durchlauf teuer ist.
+- **70 Nutzer:** Fast die ganze Zeit ist Warten auf die Sperre (`values`: 112 s im Median beim
+  Werkzeugergebnis; `prose`: 22 s). Vermutung 2 trifft zu.
+- **Zeit außerhalb des Dienstes** (Client minus Dienst): beim unveränderten Verlauf 105 s
+  (`values`) und 19 s (`prose`) im Median. Die Anfragen warten, bevor sie den Dienst erreichen:
+  70 gleichzeitige Aufrufe auf einen kleineren Thread-Vorrat. Das stützt Vermutung 6, auch ohne
+  offene Prüfungen.
+
+Folgerung für die Reihenfolge: Für Chats mit vielen Werten zuerst das Decken (Schritt 7 vor
+Schritt 2), für alle die Erkennung aus der Sperre (Schritt 3) und der Thread-Vorrat (Schritt 4).
+Bei dem vom Auftraggeber genannten Lastprofil (große Dokumente) zählt danach vor allem die
+Erkennung selbst (Schritte 5 und 6). Der Bezugslauf für das Profil `docs` steht noch aus.
+
+### Kleinere Sprachmodelle und schlankere Pipeline (gemessen 29.11.2026)
+
+Ein Dokument von 200 KB in der Stufe „voll“, ein Prozess, ein Nutzer. „Schlank“ heißt: Satzbau
+(`parser`) und Grundformen (`lemmatizer`) abgeschaltet; `detect.py` braucht nur Namen und Wortart.
+
+| Modelle | Pipeline | Sprachen je Text | Durchsatz | Speicher des Prozesses | Erkennungstests (136) |
+|---|---|---|---|---|---|
+| `lg` (heute) | voll | beide | 44 KB/s | 1,7 GB | grün |
+| `lg` | schlank | beide | 64 KB/s | 1,7 GB | grün |
+| `lg` | schlank | nur die passende | 137 KB/s | 1,7 GB (beide geladen) | – |
+| `md` | voll | beide | 45 KB/s | 0,8 GB | grün |
+| `md` | schlank | beide | 66 KB/s | 0,8 GB | grün |
+| `sm` | voll | beide | 48 KB/s | 0,3 GB | 3 rot |
+
+- Die Modellgröße ändert den Durchsatz nicht, nur den Speicher: `md` braucht weniger als die
+  Hälfte von `lg`. Das zählt für Schritt 5 (jeder Erkennungsprozess lädt die Modelle selbst).
+- Die schlanke Pipeline bringt rund 45 %, nur ein Modell je Text das Doppelte; zusammen etwa das
+  Dreifache. Die Zeile „nur die passende“ ist mit rein deutschem Text und nur dem deutschen
+  Modell gemessen; Schritt 6 muss die Sprache je Zeile vorab bestimmen.
+- **Entscheidung des Auftraggebers (29.11.2026): `md` wird Standard**, auch im Hauptprozess. Die
+  schlanke Pipeline ist in `detect.py` eingebaut.
+- Mit einem geladenen Modellpaar und mehreren Threads (gemessen neben einem anderen Lauf, also
+  ungenau): 1 Thread 60 KB/s, 2 Threads 102, 4 Threads 145, 8 Threads 92 – gleiche Funde. Threads
+  teilen sich das Modell; bis etwa vier lohnt es sich, darüber nicht. Schritt 3 sollte die
+  Erkennung deshalb auf etwa vier gleichzeitige Läufe begrenzen; mehrere Prozesse (Schritt 5)
+  erst, wenn das nicht reicht.
+- **Kein zusätzliches Modell** (Entscheidung des Auftraggebers, 29.11.2026). Der alte NER-Dienst
+  (`hermes/pii-ner`) ließ `de_core_news_sm` als zweites Netz für Personen neben `md` laufen und
+  vereinigte die Funde; das wird nicht übernommen. `sm` allein scheidet aus (nicht schneller,
+  drei Erkennungstests rot).
+- **M4 (gemessen 29.11.2026 über InfraScout):** 10 Kerne (4 schnelle), 24 GB, davon rund 7 GB
+  verfügbar neben dem lokalen Modell (10,5 GB, Variante bis 16 GB). Für Schritt 5 heißt das:
+  drei Erkennungsprozesse mit `md` (je 0,8 GB), höchstens vier; beim Ausrollen dort nachmessen.
+- Grenze der Aussage: Die Tests prüfen bekannte Fälle. Ob `md` im Alltag Namen übersieht, die
+  `lg` findet, zeigen sie nicht; dafür braucht es einen Vergleich auf echten Texten.
+
+### Was der alte PII-Dienst besser machte (gelesen 29.11.2026, nicht nachgemessen)
+
+Der alte Dienst (`PIIDienst`, Swift, im Repo `fm-showcase`, `Sources/FMShowcaseKern/Core/`; der
+Aufrufer war `router/privacy.py` im `llm-router` bis Commit `5b8b1c8`) sparte nie das Senden, aber
+das Rechnen:
+
+- **Gedeckte Texte überleben neue Werte.** Sein Zwischenspeicher hielt je Text das gedeckte
+  Ergebnis samt dem Stand der Werte. Kam ein Wert dazu, galt das Ergebnis weiter, wenn der neue
+  Wert den Text nicht berühren kann (`PIIBekanntBezug.gleichwertig`); nur berührte Texte wurden
+  neu gedeckt. Der neue Dienst verwirft bei jedem neuen Wert und jeder neuen Schreibweise alle
+  gedeckten Texte des Chats (`vault.epoch` im Schlüssel).
+- **Große Texte:** Das Suchmuster lief nur in Fenstern um die Stellen, an denen ein Wert
+  wörtlich vorkommen kann (`PIISchnellsuche`, Trigramm-Index), nicht über den ganzen Text.
+- **Erkennung überlebt den Neustart:** Erkennungsergebnisse lagen zusätzlich 24 Stunden in SQLite.
+- **Erkennung gab den Dienst frei:** Andere Anfragen liefen währenddessen weiter.
+- Zur Absicherung gab es einen Prüfschalter, der jeden weiterverwendeten Treffer frisch
+  nachrechnete und Abweichungen zählte.
+
+Übernommen wird (Reihenfolge siehe Schritte 3 und 7): Deckung nicht mehr an den Stand des Chats
+binden, sondern bei einem älteren Eintrag nur prüfen, ob einer der seither geänderten Werte den
+Text berühren kann – mit derselben Vorauswahl, die `_candidates` heute trifft, im Zweifel neu
+decken; Entscheidungen und Zustandswechsel verwerfen weiter alles. Das Suchmuster nur in
+Fenstern um wörtliche Fundstellen laufen lassen. Beides mit einem Vergleichstest, der jedes
+weiterverwendete Ergebnis gegen ein frisch gerechnetes hält.
+
+## Stand nach dem ersten Umbau (29.11.2026, nicht committet)
+
+Gebaut, in dieser Reihenfolge: Decken nur an den Stellen, an denen ein Wert beginnen kann
+(Schritt 7); gedeckte Texte bleiben gültig, solange kein neuer Wert sie berühren kann, auch
+Tabellen, und eine Entscheidung verwirft nur Chats, die den Wert kennen; `md`-Modelle, schlanke
+Pipeline, je Textstück nur das Modell der vorkommenden Sprache (Schritt 6); Erkennung vor der
+Sperre mit vier Plätzen, die stückweise und nach bisherigem Verbrauch vergeben werden, gleiche
+Texte werden nur einmal erkannt (Schritt 3); ein Commit je Anfrage, WAL (Schritt 2, ohne den
+Personenindex); Thread-Vorrat 256 (`PII_VAULT_THREADS`, Teil von Schritt 4).
+
+Gemessen auf dem Entwicklungsrechner, Median / 95 % beim Client. Die Nachher-Läufe liefen neben
+einem anderen Messlauf, sind also eher zu langsam.
+
+| Aufruf | vorher | nachher | Ziel |
+|---|---|---|---|
+| **1 Nutzer, 200-KB-Dokument** (`docs`) | 39 s | 3,5 s (vor Schritt 6) | offen |
+| 1 Nutzer, Webergebnis 40 KB danach | 1,3 s | 42 ms | offen |
+| 1 Nutzer, unveränderter Verlauf mit Dokumenten | 12 s | 66 ms | 0,1 s |
+| **70 Nutzer, `values`:** neue Eingabe | 4,8 s / 37 s | 1,1 s / 3,9 s | 0,3 s / 1,5 s |
+| neues Werkzeugergebnis 23 KB, 120 neue Werte | 158 s / 454 s | 13 s / 15 s | 3 s / 10 s |
+| unveränderter Verlauf | 144 s / 441 s | 2,9 s / 6,6 s | 0,1 s / 0,5 s |
+| Rückübersetzung | 0,8 s / 3,6 s | 0,9 s / 2,5 s | 20 ms / 100 ms |
+| **70 Nutzer, `prose`:** neue Eingabe | 0,6 s / 1,1 s | 69 ms / 0,5 s | erreicht |
+| neues Werkzeugergebnis 24 KB | 24 s / 43 s | 8,2 s / 13 s | 3 s / 10 s |
+| unveränderter Verlauf | 22 s / 43 s | 6 ms / 11 ms | erreicht |
+| Rückübersetzung | 81 ms / 120 ms | 5 ms / 8 ms | erreicht |
+
+Was noch fehlt, nach dem Protokoll:
+
+- **Durchsatz der Erkennung.** 70 Nutzer schicken im Lasttest im selben Augenblick je 24 KB neuen
+  Text: 1,7 MB. Der Dienst schafft mit vier Threads rund 200 KB/s, also 8 s. Für 3 s braucht es
+  etwa das Dreifache: mehrere Prozesse (Schritt 5).
+- **Zeit unter der Sperre bei vielen neuen Werten** (`values`: 2,3 s Warten im Median). Je Fund
+  zwei Abfragen der Entscheidungen und der Vergleich mit allen Personen des Chats: der
+  Personenindex aus Schritt 2 und ein Nachschlagen der Entscheidungen je Anfrage statt je Fund.
+- **Der Lasttest ist härter als der Alltag:** Alle 70 Nutzer senden gleichzeitig und ohne Pause.
+  Im Betrieb liegt zwischen zwei Anfragen eines Nutzers die Antwortzeit des Modells. `bench.py`
+  braucht dafür eine Denkpause je Nutzer; welche Lesart die Zielwerte meinen, ist zu klären.
+
+Mit einer Denkpause von durchschnittlich 10 s zwischen den Anfragen eines Nutzers
+(`bench.py --think 10`, 70 Nutzer) sind im Profil `values` alle vier Zielwerte erreicht: neue
+Eingabe 36 ms / 0,2 s, Werkzeugergebnis 0,9 s / 3,2 s, unveränderter Verlauf 41 ms / 0,14 s,
+Rückübersetzung 2 ms / 77 ms. Im Profil `docs` dauert das noch nie gesehene 200-KB-Dokument dann
+42 s / 55 s (70 Nutzer bringen zusammen 350 KB/s, der Dienst schafft 150 KB/s); alles andere
+liegt im Ziel bis auf das 95-%-Maß der Rückübersetzung (143 ms).
+
+**Dienst-Teil der Vorab-Erkennung ist gebaut** (29.11.2026): Funde je Textstück in der
+Datenbank, Stückgrenzen nach Inhalt, Zeilennummern von `read` ausgeblendet, `POST /v1/prepare`
+im Hintergrund. Gemessen mit `bench.py --profile docs --prepare`: 200-KB-Dokument im Chat 0,18 s
+statt 1,8 s (1 Nutzer), 1,0 s / 1,8 s statt 7,5 s / 15 s (10 Nutzer im selben Augenblick); das
+Vorbereiten selbst läuft mit rund 120 KB/s auf einem Thread.
+
+**Erkennungsprozesse sind gebaut** (Schritt 5, 29.11.2026; `workers.py`, spawn, je Prozess eine
+eigene Leitung): einstellbar, Standard 2 Prozesse mit je 3 Threads, der Hauptprozess lädt dann
+kein Modell. 70 Nutzer im selben Augenblick mit je 24 KB neuem Text: ganzer Lauf 14,8 s statt
+27,5 s, Werkzeugergebnis 2,1 s / 11 s statt 5,5 s / 19 s; mit 4 × 2 sind es 10,8 s und
+1,2 s / 8,4 s (Ziel erreicht), bei 3,4 GB statt 1,8 GB. Unter Windows noch nicht gelaufen.
+
+**Aufbewahrung der Funde nach Herkunft ist gebaut:** unter einer Referenz angemeldete Dateien
+(Wiki, Korpus) behalten ihre Funde, solange sie gehalten werden; alles andere 30 Tage.
+
+**Festlegungen des Auftraggebers zum Korpus (29.11.2026):** Modus im Wiki-Plugin; gesucht wird
+über das Wiki, je nach Art des Projekts (Wiki oder Korpus) kommen die entsprechenden Ergebnisse;
+ein Ordner je Projekt; Funde bleiben, solange die Datei im Wiki oder Korpus liegt; neu geprüft
+wird bei jeder Änderung; alle Dateitypen samt OCR (lokales Modell). Dazu ein Lesewerkzeug für
+Dokumente: `read` und Anhänge liefern für PDF keinen Text (geprüft an opencode 2.4.1: die Datei
+geht unverändert ans Modell oder, bei Modellen ohne PDF-Eingabe wie den eingetragenen, gar
+nicht); „lies xyz.pdf“ soll über das Plugin umgewandelten, geprüften Text liefern.
+
+**Zurückgestellt (Auftraggeber, 29.11.2026):** Das Lesen von Office- und PDF-Dateien im Chat
+(„lies xyz.pdf“) wird nicht als Teil des Korpus gebaut. Lesen, Erstellen und Ändern von Office-
+und PDF-Dateien ist ein eigenes Vorhaben und wird gesamthaft angegangen. Vorgabe dafür: keine
+eigenen Werkzeuge im Plugin, sondern lokal installierte Programme und ein Skill. Der Korpus
+wandelt weiterhin beim Import um, wie das Wiki es heute tut.
+
+### Vorhaben: Projektkorpus mit Vorab-Erkennung (Anforderung des Auftraggebers, 29.11.2026)
+
+Große Dateien sollen im Vorfeld analysiert sein, sodass beim Lesen im Chat nichts mehr erkannt
+werden muss. Abgelegt werden die **Funde je Textstück**, nicht geschwärzte Texte: Platzhalter
+gelten je Chat, Entscheidungen je Nutzer; die Funde gelten für alle.
+
+- Dienst: Funde dauerhaft in der Datenbank, je Stück eines Texts (Stücke entlang der Zeilen, damit
+  auch ein Ausschnitt von `read` und eine leicht geänderte Datei treffen), mit Aufbewahrungsfrist;
+  ein Aufruf „vorbereiten“, der mit niedrigster Priorität erkennt und nicht wartet. Mit
+  Vorab-Erkennung kann die Grenze von 400 000 Zeichen für die Namenserkennung fallen.
+- Quelle der Texte: das Wiki beim Import. Weil das Wiki selbst Modellkosten verursacht, als
+  Alternative eine **einfache Variante ohne Modell**: ein Projektkorpus, der die Dateien nur
+  umwandelt (markitdown) und indexiert, mit dem Nebeneffekt, dass ihre Texte dem Dienst zur
+  Vorab-Erkennung geschickt werden.
+- Offen: wo der Korpus liegt und wie das Modell darin liest (dieselben Werkzeuge wie das Wiki?),
+  welche Ordner hineingehören, wie Änderungen an Dateien bemerkt werden, Aufbewahrungsfrist der Funde.
 
 ## Vermutete Ursachen – zuerst messen, dann bauen
 
@@ -190,9 +386,9 @@ Was das für dieses Vorhaben heißt:
 
 ## Offene Punkte für den Auftraggeber
 
-- Zielwerte bestätigen (Tabelle oben) und das Lastprofil: Wie groß und wie häufig sind
-  Werkzeugergebnisse im Alltag wirklich? Das Protokoll des laufenden Dienstes liefert nach
-  einigen Tagen echte Zahlen.
+- Zielwert für große Dokumente (Profil `docs`) festlegen; übliche und größte Dateigröße der
+  Dokumentauswertung und der Zugriffsweg auf das LLM-Wiki (welches Werkzeug, welche Prüfstufe)
+  sind noch zu klären. Das Protokoll des laufenden Dienstes liefert nach einigen Tagen echte Zahlen.
 - Ausstattung des Windows-Servers (Kerne, Arbeitsspeicher, Windows-Version, vorhandenes Python)
   und wer ihn verwaltet (InfraScout-Knoten oder ein anderer Weg).
 - Nutzer, Teams und getrennte Zugangsschlüssel sind ein eigenes Vorhaben:

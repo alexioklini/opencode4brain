@@ -6,7 +6,7 @@ import vm from "node:vm"
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
-  piiToolOrigin, piiGlob, piiSourceMode, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
+  piiToolOrigin, piiGlob, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT })`, {})
@@ -25,6 +25,40 @@ test("tool results are searched by tool: full, fast or known values only", () =>
   assert.equal(core.piiToolMode("bash", { fullTools: "bash, grep" }), "full")
   assert.equal(core.piiToolMode("read", { vaultTools: ["read"] }), "vault")
   assert.equal(core.piiToolMode("unknown", { defaultMode: "vault" }), "vault")
+  assert.equal(core.piiToolMode("task"), "vault", "the report of a subagent is a model answer")
+  assert.equal(core.piiToolMode("subagent"), "vault")
+  assert.equal(core.piiToolMode("question"), "full", "the answer to a question is the user's text")
+})
+
+function fileRequest(steps) {
+  // steps: [tool, path, result type]; one call and its result each, in order.
+  const messages = []
+  steps.forEach(([name, path, type = "text"], index) => {
+    const input = name === "bash" ? { command: "cat " + path } : { path }
+    messages.push({ role: "assistant", content: [{ type: "tool-call", id: "c" + index, name, input }] })
+    messages.push({ role: "tool", content: [{ type: "tool-result", id: "c" + index, name, result: { type, value: "Inhalt " + index } }] })
+  })
+  return { messages }
+}
+
+test("a file the model wrote or changed is not searched for new values when it is read back", () => {
+  const modes = (steps, options = {}) => plain(core.piiCollect(fileRequest(steps), options).items
+    .filter((item) => item.source).map((item) => item.mode))
+  assert.deepEqual(modes([["read", "/p/kunden.txt"]]), ["full"])
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]]), ["vault", "vault"])
+  assert.deepEqual(modes([["edit", "/p/bericht.md"], ["read", "/p/bericht.md"]]), ["vault", "vault"])
+  assert.deepEqual(modes([["write", "bericht.md"], ["read", "/p/bericht.md"]]), ["vault", "vault"], "relative and absolute")
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "./bericht.md"]]), ["vault", "vault"])
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/kunden.txt"]]), ["vault", "full"], "another file")
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/alter-bericht.md"]]), ["vault", "full"], "a name that only ends alike")
+  assert.deepEqual(modes([["read", "/p/kunden.txt"], ["edit", "/p/kunden.txt"], ["read", "/p/kunden.txt"]]), ["full", "vault", "vault"],
+    "before the model touched it the file was the user's")
+  assert.deepEqual(modes([["write", "/p/bericht.md", "error"], ["read", "/p/bericht.md"]]), ["fast", "full"], "a failed write created nothing")
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md", "error"]]), ["vault", "fast"])
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["bash", "/p/bericht.md"]]), ["vault", "fast"], "a command is not a read of one file")
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]], { modelFiles: false }), ["vault", "full"])
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]], { sources: [{ tool: "read", match: "*.md", mode: "full" }] }),
+    ["vault", "full"], "a rule of the user has the last word")
 })
 
 test("where a result comes from is read from the call and can decide how it is searched", () => {
@@ -89,6 +123,21 @@ test("every text of a request is collected with its mode and source", () => {
     ["fast", "Werkzeug read", "Maier fehlt"],
   ])
   assert.equal(core.piiCollect(request(), { system: false }).items.length, 10)
+})
+
+test("texts opencode itself put into the user's role are searched for known values only", () => {
+  const input = () => ({ messages: [
+    { id: "m1", role: "user", content: [{ type: "text", text: "Brief an Lukas Maier" }] },
+    { id: "m2", role: "user", content: [{ type: "text", text: "Skill: schreibe an Max Mustermann" }] },
+    { id: "m3", role: "user", content: [{ type: "text", text: "<conversation-checkpoint>…" }] },
+    { id: "m4", role: "user", content: [{ type: "text", text: "Bericht des Unteragenten" }] },
+    { id: "m5", role: "user", content: [{ type: "text", text: "Ausgabe von !cat kunden.txt" }] },
+    { id: "m6", role: "user", content: [{ type: "text", text: "nicht im gespeicherten Chat" }] },
+    { role: "user", content: [{ type: "text", text: "ohne Kennung" }] }] })
+  const kinds = { m1: "user", m2: "skill", m3: "compaction", m4: "synthetic", m5: "shell" }
+  assert.deepEqual(plain(core.piiCollect(input(), {}, kinds).items.map((item) => [item.mode, item.source])), [
+    ["full", "Eingabe"], ["vault", ""], ["vault", ""], ["vault", ""], ["full", "Eingabe"], ["full", "Eingabe"], ["full", "Eingabe"]])
+  assert.ok(core.piiCollect(input(), {}).items.every((item) => item.mode === "full"), "without the kinds everything is the user's")
 })
 
 test("masked texts are written into a copy: the stored messages stay as they are", () => {

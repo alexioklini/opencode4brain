@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.4.0 · Dienst `pii-vault` 1.0.1
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.5.0 · Dienst `pii-vault` 1.1.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -99,12 +99,40 @@ Welche Stufe ein Text bekommt:
 |---|---|
 | Deine Eingabe samt Textanhängen | voll |
 | Systemprompt, Antworten und Begründungen des Modells, Argumente von Werkzeugaufrufen | nur Bekanntes |
-| Ergebnis von `read`, Unteragenten (`task`, `subagent`) | voll |
+| Texte, die opencode selbst wie eine Eingabe einfügt: der Text eines aufgerufenen Skills, der Bericht eines Unteragenten im Hintergrund, die Zusammenfassung nach einer Verdichtung, Hinweise wie „Verzeichnis gewechselt“ | nur Bekanntes |
+| Ausgabe eines Befehls, den du selbst mit `!` ausführst | voll |
+| Ergebnis von `read`; deine Antwort auf eine Rückfrage des Modells (`question`) | voll |
+| Ergebnis eines Unteragenten (`task`, `subagent`): sein Bericht ist eine Modellantwort | nur Bekanntes |
+| Ergebnis von `read` für eine Datei, die das Modell in diesem Chat zuvor mit `write`, `edit`, `multiedit` oder `patch` geschrieben oder geändert hat | nur Bekanntes |
 | Ergebnis von `webfetch`, `websearch` (öffentliche Quellen) | nur Bekanntes |
 | Ergebnis von `edit`, `write`, `patch`, `glob`, `list`, Todo, Skill | nur Bekanntes |
 | Ergebnis aller anderen Werkzeuge (`bash`, `grep`, MCP-Werkzeuge …) | schnell |
 | Fehlermeldung eines Werkzeugs | schnell |
-| Texte über 400 000 Zeichen | schnell statt voll |
+| Texte, in denen mehr als 400 000 Zeichen noch nie geprüft wurden | schnell statt voll; Stücke, deren Namen schon bekannt sind (vorab geprüft oder früher gelesen), zählen nicht mit |
+
+**Grundsatz:** Nach neuen Werten gesucht wird nur in dem, was von dir oder von außen kommt –
+deine Eingabe, deine Anhänge, Ergebnisse von Werkzeugen. Was opencode oder das Modell selbst
+geschrieben hat, wird nur auf bekannte Werte durchsucht.
+
+**Woran das Plugin eigene Texte von opencode erkennt:** Für das Modell sehen sie aus wie eine
+Eingabe von dir. Das Plugin fragt deshalb bei jeder Anfrage opencode, was jede Nachricht des
+Chats ist (getippt, Skill, Zusammenfassung, eingefügter Hinweis …); gemerkt wird nichts. Antwortet
+opencode nicht oder kennt es eine Nachricht nicht, gilt der Text als deine Eingabe und wird voll
+geprüft. Titel- und Verdichtungsanfragen bleiben, wie sie sind: Sie können deine Eingabe oder ein
+Werkzeugergebnis enthalten, bevor die Hauptanfrage es geprüft hat.
+
+**Eigene Dokumente des Modells:** Schreibt oder ändert das Modell eine Datei und liest sie später
+im selben Chat wieder ein, wird darin nichts Neues gesucht. Das Plugin liest das aus dem Verlauf
+der Anfrage (die Aufrufe von `write` und `edit` stehen darin) und merkt sich nichts. Es gilt:
+
+- ab dem ersten erfolgreichen Schreiben oder Ändern; ein Lesen davor wird geprüft wie jede Datei,
+- für Werkzeuge, die eine Datei über ihren Pfad lesen – nicht für Befehle (`bash cat bericht.md`
+  bleibt „schnell“),
+- auch für eine Datei von dir, die das Modell nur an einer Stelle geändert hat: Sie gilt ab dann
+  als Dokument des Modells. Wer das nicht will, schaltet es mit `modelFiles: false` ab oder setzt
+  für den Ordner eine Herkunftsregel (`sources`); eine Herkunftsregel geht immer vor,
+- nur solange der Schreibaufruf im Verlauf steht: nach einer Verdichtung des Chats oder in einem
+  neuen Chat wird die Datei wieder geprüft wie jede andere.
 
 Steckt in einem Text der Stufen „voll“ oder „schnell“ eine **Tabelle** mit personenbezogenen
 Spalten, gilt für sie Abschnitt 14: Die Werte dieser Spalten werden ohne Suche aufgenommen, der
@@ -144,15 +172,22 @@ Erkannt wird auf einer **bereinigten Kopie**, der Originaltext bleibt unberührt
 - ein Umbruch nach einer langen Zeile Fließtext gilt als Zeilenumbruch im Satz, nicht als
   Grenze; kurze Zeilen (Listen, Tabellen) bleiben getrennt.
 
-Lange Texte werden in Stücken von 8 000 Zeichen mit 200 Zeichen Überlappung geprüft.
+Texte werden in Stücken geprüft, deren Grenzen nur vom Inhalt abhängen, und die Funde je Stück
+werden gemerkt (Abschnitt 11). Zeilennummern vor den Zeilen einer gelesenen Datei werden dabei
+ausgeblendet.
 
 ### 5.2 Namen (spaCy)
 
-Zwei Modelle: `de_core_news_lg` und `en_core_web_lg`. Gegen die bekannten Schwächen:
+Zwei Modelle: `de_core_news_md` und `en_core_web_md` (die mittlere Größe: gleich schnell wie die
+große, weniger als die Hälfte des Arbeitsspeichers; die große ist mit `PII_VAULT_MODEL_DE` und
+`PII_VAULT_MODEL_EN` einstellbar). Von jedem Modell laufen nur Namen und Wortart, nicht Satzbau
+und Grundformen. Gegen die bekannten Schwächen:
 
 - **Sprache je Zeile:** Jedes Modell darf nur über Zeilen sprechen, die in seiner Sprache
-  sind. Das englische Modell hält sonst jedes großgeschriebene deutsche Wort für einen Namen
-  (und umgekehrt).
+  sind (lange Zeilen werden dafür in Abschnitte von höchstens 320 Zeichen geteilt). Das englische
+  Modell hält sonst jedes großgeschriebene deutsche Wort für einen Namen (und umgekehrt). Ein
+  Modell rechnet nur, wenn im Textstück ein Abschnitt seiner Sprache vorkommt: Deutscher Text
+  kostet ein Modell, nicht zwei.
 - **Nur Eigennamen:** Ein Fund zählt nur, wenn er aus Eigennamen besteht (Wortart), keine
   Verben, Pronomen oder gewöhnlichen Nomen enthält.
 - **Keine Beschriftungen:** `Key: …`, `Log timestamp: …`, Wörter wie IBAN, UID, PDF, Bash,
@@ -483,6 +518,8 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
 | Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings`, `POST /v1/decisions`, `GET /v1/decisions` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
+| Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
+| … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
 | Verwaltung (`vault_ctl.py`) | Fehlersuche | `GET /v1/events` (Protokoll, Abschnitt 10.1) |
 | Verwaltung (`vault_ctl.py`) | bei Bedarf | `GET /v1/sessions`, `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge` |
 
@@ -513,9 +550,14 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
 | `aliases` | je Chat: weitere Schreibungen, die zu einem Wert gehören (Nachname, Initial + Nachname, Lautvarianten …), mit der Angabe, ob Groß-/Kleinschreibung zählt |
 | `decisions` | Entscheidungen: Geltung (alle Chats oder ein Chat), Art, vereinheitlichter Schlüssel, Beispieltext, Entscheidung, Zeitpunkt |
 | `events` | das Protokoll des Dienstes (Abschnitt 10.1) |
+| `detections` | Funde je Textstück: Prüfstufe, Prüfsumme des Stücks, die Funde (Art, Wert, etwas Kontext), Tag der letzten Nutzung (Abschnitt 11) |
+| `detection_refs` | welche Stücke zu welcher Datei eines Wikis oder Korpus gehören: Referenz der Datei, Prüfsumme des Stücks |
 
 - Ein Neustart des Dienstes verliert nichts: Chats lassen sich weiter decken und
   zurückübersetzen, Entscheidungen bleiben.
+- Die Datenbank läuft im WAL-Modus (`vault.db-wal`, `vault.db-shm` daneben): Ein Schreibvorgang
+  wartet nicht jedes Mal auf die Platte. Nach einem Stromausfall können die letzten Augenblicke
+  fehlen; die Datenbank bleibt ganz.
 - Eine Datenbank aus einer älteren Version wird beim Start ergänzt (die Spalte `scope` kommt
   dazu); vorhandene Daten bleiben, wie sie sind.
 - Offene Prüfungen liegen nur im Arbeitsspeicher. Nach einem Neustart des Dienstes während
@@ -536,13 +578,14 @@ Platzhalter und Art.
 
 | Art | Wann | Was dabeisteht |
 |---|---|---|
-| `anonymize` | jede Deckungsanfrage | Zahl der Texte und Zeichen, Prüfstufen, Dauer gesamt und aufgeteilt in Warten auf die Sperre (`lock_wait_ms`), Erkennen (`detect_ms`), Decken (`mask_ms`); wie viele Texte neu erkannt und neu gedeckt wurden (der Rest kam aus dem Zwischenspeicher); neue Werte als Platzhalter; offene Funde je Art; Tabellen und Spaltentypen; Zahl der Platzhalter im Ergebnis |
+| `anonymize` | jede Deckungsanfrage | Zahl der Texte und Zeichen, Prüfstufen, Dauer gesamt und aufgeteilt in Warten auf die Sperre (`lock_wait_ms`), Erkennen (`detect_ms`), Decken (`mask_ms`); wie viele Texte neu erkannt und neu gedeckt wurden (der Rest kam aus dem Zwischenspeicher); neue Werte als Platzhalter; offene Funde je Art; Tabellen und Spaltentypen; Zahl der Platzhalter im Ergebnis; von der Erkennungszeit das Warten auf einen freien Platz (`detect_wait_ms`); Textstücke und wie viele davon schon bekannt waren (`pieces`, `pieces_known`) |
 | `confidential` | Anfrage mit Vertraulichkeitskennzeichnung | Kennzeichnung und Quelle |
 | `review_opened`, `review_attended`, `review_resolved`, `review_closed` | Lebenslauf einer Prüfung | Zahl der Funde, Quellen, Wartezeit bis zur Übernahme, Entscheidungen nach Zahl, Grund des Schließens (`unattended`, `timeout`) |
 | `decision` | Bewertung über `/pii` oder die Verwaltung | Art und Entscheidung |
 | `deanonymize` | Rückübersetzung vor einem Werkzeug | Zahl der Texte und **Platzhalter, die es im Chat nicht gibt** – das übliche Zeichen dafür, dass das Modell einen Platzhalter erfunden oder verändert hat |
 | `error` | eine Anfrage ist im Dienst gescheitert | Pfad, Fehlerklasse, Meldung, Ablaufverfolgung |
 | `rejected` | eine Anfrage wurde abgewiesen (4xx) | Pfad und Status |
+| `prepare` | ein vorab geschickter Text ist geprüft | Zeichen, Stücke, davon schon bekannt, Dauer |
 | `service_started`, `purge`, `session_deleted` | Betrieb | Version, Zahl der gelöschten Chats |
 | `gui_…` | Weboberfläche | Anmeldungen, Sperren, Anzeigen echter Werte, Aktionen (Abschnitt 15) |
 
@@ -555,25 +598,95 @@ Platzhalter und Art.
 - **Aufbewahrung:** Der wöchentliche Aufräumlauf löscht Protokollzeilen, die älter als 30 Tage sind.
 - Zusätzlich schreibt der Dienst unerwartete Fehler in `~/.pii-vault/server.error.log`.
 
-## 11. Zwischenspeicher
+## 11. Zwischenspeicher und Geschwindigkeit
 
-Die Speicher liegen im Arbeitsspeicher des Dienstes (ein Prozess, mit Absicht):
+Bei jeder Modellanfrage geht der ganze Verlauf an den Dienst. Rechenzeit kostet nur, was neu ist.
 
-| Speicher | Schlüssel | Größe | Wird ungültig durch |
+| Speicher | Schlüssel | Wo, wie groß | Wird ungültig durch |
 |---|---|---|---|
-| **Erkennung** | Prüfstufe + Prüfsumme des Texts | 4 096 Texte | nichts – das Ergebnis hängt nur vom Text ab und gilt für alle Chats |
-| **Deckung** | Chat + Stand der Entscheidungen + Stand des Chat-Tresors + Prüfsumme des Texts | 8 192 Texte | jede Entscheidung (zählt den allgemeinen Stand hoch), jeden neuen Wert und jede neue Schreibweise im Chat (zählt den Stand des Chats hoch) |
-| **Tabellen** | Prüfstufe + Prüfsumme des Texts | 1 024 Texte | nichts – ob ein Text Tabellen enthält und welche Art ihre Spalten haben, hängt nur vom Text ab und gilt für alle Chats |
+| **Funde je Textstück** | Prüfstufe + Prüfsumme des Stücks | Datenbank (Tabelle `detections`) und 50 000 Stücke im Arbeitsspeicher; übersteht einen Neustart | nichts – was ein Stück enthält, hängt nur vom Stück ab und gilt für alle Chats. Zur Aufbewahrung siehe unten |
+| **Erkennung je Text** | Prüfstufe + Prüfsumme des ganzen Texts | Arbeitsspeicher, 4 096 Texte | nichts |
+| **Tabellen** | Prüfstufe + Prüfsumme des Texts | Arbeitsspeicher, 1 024 Texte | nichts |
+| **Deckung** | Tresor des Chats, wie er geladen ist + Prüfsumme des Texts | Arbeitsspeicher, 8 192 Texte | nur durch das, was den Text berühren kann (siehe unten) |
 
-Wirkung: Bei jeder Modellanfrage geht der ganze Verlauf an den Dienst, aber nur neue Texte
-kosten Rechenzeit. Ein unveränderter Verlauf ist ein Nachschlagen je Text. Beide Speicher
-verdrängen den am längsten ungenutzten Eintrag. Nach einem Neustart des Dienstes füllen sie
-sich wieder; das erste Decken eines langen Chats dauert dann einmal länger.
+**Textstücke.** Ein Text wird an Zeilenumbrüchen in Stücke von durchschnittlich 3 000 und
+höchstens 8 000 Zeichen geschnitten. Wo ein Stück endet, entscheidet allein die Zeile vor dem
+Schnitt (eine Prüfsumme der Zeile), nicht der Anfang des Texts. Dieselben Zeilen ergeben deshalb
+dieselben Stücke, ob sie als ganze Datei kommen, als Ausschnitt oder nachdem weiter oben etwas
+geändert wurde. Zeilennummern, wie `read` sie vor jede Zeile setzt (`12: …`), werden für die
+Erkennung ausgeblendet. Jedes Stück trägt den Anfang der nächsten Zeile mit, damit ein Name über
+den Schnitt hinweg ganz gesehen wird. Wirkung: Eine Datei, die einmal geprüft wurde – von
+irgendeinem Chat oder vorab –, kostet danach in jedem Chat nur noch das Decken.
 
-Beim Decken wird außerdem vorgefiltert: Nur Schreibweisen, deren Wörter alle als Wörter im Text
-vorkommen (oder deren Ziffernfolge vorkommt), gehen in das Suchmuster. Das geschieht über ein
-Verzeichnis „erstes Wort → Schreibweisen“ je Chat und kostet deshalb auch dann nur
-Millisekunden, wenn ein Chat nach einer großen Tabelle zehntausende Werte kennt.
+**Aufbewahrung der Funde.** Zwei Fristen: Die Stücke einer Datei, die ein Wiki oder ein
+Projektkorpus beim Vorab-Prüfen unter einer Referenz angemeldet hat, bleiben, solange die Datei
+dort gehalten wird – bis die Referenz freigegeben oder mit anderem Inhalt neu angemeldet wird.
+Alle anderen Stücke (aus Chats, oder ohne Referenz vorab geschickt) löscht der Aufräumlauf
+30 Tage nach ihrer letzten Nutzung.
+
+**Vorab prüfen.** `POST /v1/prepare {items}` nimmt Texte entgegen, die später gelesen werden (die
+Dateien eines Projekts), und antwortet sofort. Der Dienst erkennt sie im Hintergrund, hinter
+jeder Anfrage, auf die jemand wartet. Gemerkt werden nur die Funde je Stück; es wird nichts
+gedeckt und kein Chat angelegt. Gemessen: Ein Dokument von 200 KB kostet im Chat 0,2 s statt
+1,8 s, wenn es vorab geprüft wurde.
+
+**Deckung.** Ein gedeckter Text bleibt gültig, solange kein Wert und keine Schreibweise, die der
+Chat seither gelernt hat, in ihm stehen kann. Der Tresor führt dafür Buch über alles, was dazukam;
+geprüft wird mit derselben Vorauswahl wie beim Decken (alle Wörter der Schreibweise stehen im
+Text, die Ziffern einer Nummer kommen vor), im Zweifel wird neu gedeckt. Bei Tabellen zählt
+zusätzlich, ob ein neuer Wert oder eine neue Schreibweise zu einer ihrer Zellen gehört. Alles neu
+gedeckt wird, wenn ein Wert des Chats seinen Zustand wechselt (Fehlalarm, zurückgesetzt). Eine
+Entscheidung in einem anderen Chat betrifft nur Chats, die diesen Wert kennen.
+
+**Decken selbst.** Bekannte Werte werden nur an den Stellen versucht, an denen sie beginnen
+können: wo ihr erstes Wort steht, wo eine Nummer mit ihren Ziffern anfängt, wo die ersten Zeichen
+eines Codes stehen. Das ergibt dasselbe wie ein Suchmuster aus allen Werten über den ganzen Text
+(ein Test hält beide Wege auf Zufallstexten gegeneinander), kostet aber nicht mehr mit jedem
+weiteren Wert des Chats. Texte mit Zeichen, bei denen Groß- und Kleinschreibung keine
+Eins-zu-eins-Sache ist (türkisches İ, ſ, Griechisch und alles jenseits der lateinischen
+Schriften), gehen den alten Weg.
+
+**Nebeneinander.** Die Erkennung läuft außerhalb der Sperre, die Tresor und Datenbank schützt:
+Ein langer Text hält andere Anfragen nicht auf. Sie läuft in eigenen **Erkennungsprozessen**
+(`PII_VAULT_DETECT_PROCESSES`, Standard 2), von denen jeder die Sprachmodelle selbst lädt und
+mehrere Stücke zugleich bearbeitet (`PII_VAULT_DETECT_THREADS`, Standard 3 je Prozess); der
+Hauptprozess lädt dann kein Modell. Mit `PII_VAULT_DETECT_PROCESSES=0` läuft die Erkennung wie
+früher auf Threads des Hauptprozesses. Fällt ein Erkennungsprozess aus, übernimmt ein anderer
+seine Stücke und er wird neu gestartet. Einen freien Platz bekommt, wer bisher am wenigsten gerechnet hat: Eine kurze Eingabe
+kommt zwischen zwei Stücken eines großen Dokuments dran. Schicken mehrere Chats denselben Text
+gleichzeitig, wird er einmal erkannt. Was eine Anfrage in die Datenbank schreibt, wird in einem
+Zug geschrieben.
+
+**Gemessen** (Entwicklungsrechner M2 Max, 29.11.2026, Lasttest `tools/bench.py`; Median / 95 %):
+
+| Aufruf | vor dem Umbau | danach |
+|---|---|---|
+| 1 Nutzer: Dokument 200 KB lesen | 39 s | 1,8 s; vorab geprüft 0,2 s |
+| 1 Nutzer: unveränderter Verlauf mit drei solchen Dokumenten | 12 s | 61 ms |
+| 10 Nutzer im selben Augenblick: Dokument 200 KB | 161 s / 487 s | 7,5 s / 15 s; vorab geprüft 1,0 s / 1,8 s |
+| 70 Nutzer im selben Augenblick: Werkzeugergebnis 23 KB mit 120 neuen Werten | 158 s / 454 s | 13 s / 15 s |
+| 70 Nutzer im selben Augenblick: unveränderter Verlauf | 144 s / 441 s | 2,9 s / 6,6 s |
+| 70 Nutzer mit 10 s zwischen ihren Anfragen: neue Eingabe | – | 36 ms / 0,2 s |
+| … Werkzeugergebnis 23 KB mit 120 neuen Werten | – | 0,9 s / 3,2 s |
+| … unveränderter Verlauf | – | 41 ms / 0,14 s |
+| … Dokument 200 KB, nicht vorab geprüft | – | 42 s / 55 s |
+
+Erkennungsprozesse, gemessen mit 70 Nutzern, die im selben Augenblick je 24 KB neuen Text
+schicken (zusammen 5 MB in drei Runden):
+
+| Prozesse × Threads | ganzer Lauf | Werkzeugergebnis Median / 95 % | Arbeitsspeicher des Dienstes |
+|---|---|---|---|
+| 0 × 4 (alles im Hauptprozess) | 27,5 s | 5,5 s / 19 s | 0,9 GB |
+| **2 × 3** (Standard) | 14,8 s | 2,1 s / 11 s | 1,8 GB |
+| 3 × 2 | 12,2 s | 2,4 s / 9,4 s | 2,6 GB |
+| 4 × 2 | 10,8 s | 1,2 s / 8,4 s | 3,4 GB |
+
+Jeder Prozess kostet rund 0,75 GB. Auf dem M4 (vier schnelle Kerne, rund 7 GB frei neben dem
+lokalen Modell) sind zwei bis drei sinnvoll.
+
+Die Grenze bleibt der Durchsatz der Erkennung: mit dem Standard rund 350 KB je Sekunde für alle
+Nutzer zusammen. Viele große, noch nie gesehene Dokumente zur selben Zeit stauen sich deshalb; dagegen
+hilft das Vorab-Prüfen. Die weiteren Schritte stehen in [`plan-last.md`](plan-last.md).
 
 ## 12. Einstellungen
 
@@ -585,6 +698,7 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `localModels` | keine | Modelle ohne Prüfung und Deckung, als `anbieter/modell` |
 | `confidential` | an | Anfragen mit Vertraulichkeitskennzeichnung sperren |
 | `sources` | keine | Prüfstufe nach Werkzeug und Herkunft (Abschnitt 4) |
+| `modelFiles` | an | Dateien, die das Modell im Chat geschrieben oder geändert hat, beim Wiedereinlesen nur auf Bekanntes prüfen (Abschnitt 4) |
 | `fullTools`, `fastTools`, `vaultTools`, `defaultMode` | siehe Abschnitt 4 | Prüfstufe je Werkzeug |
 | `autoReview` | an | Prüfdialog von selbst öffnen |
 | `review` | an | aus: nie fragen, alles Gefundene decken |
@@ -603,10 +717,13 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | `PII_VAULT_GRACE` | 2 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
 | `PII_VAULT_GRACE_UNATTENDED` | 0,5 | dasselbe für Chats, deren letzte Prüfung niemand übernommen hat |
 | `PII_VAULT_REVIEW_TIMEOUT` | 7200 | Höchstdauer einer gehaltenen Anfrage |
-| `PII_VAULT_MAX_FULL_CHARS` | 400000 | darüber „schnell“ statt „voll“ |
+| `PII_VAULT_MAX_FULL_CHARS` | 400000 | so viele noch nie geprüfte Zeichen eines Texts werden auf Namen geprüft; darüber „schnell“ statt „voll“ |
+| `PII_VAULT_DETECT_PROCESSES` | 2 | Erkennungsprozesse; 0: Erkennung im Hauptprozess |
+| `PII_VAULT_DETECT_THREADS` | 3 (ohne Erkennungsprozesse 4) | gleichzeitige Erkennungen je Erkennungsprozess |
+| `PII_VAULT_THREADS` | 256 | gleichzeitig bearbeitete Aufrufe |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | vier Kennzeichnungen | eigene Liste, durch Kommas getrennt; `off` schaltet ab |
 | `PII_VAULT_EXTRA_ENTITIES` | – | `URL` |
-| `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_lg`, `en_core_web_lg` | spaCy-Modelle |
+| `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy-Modelle |
 
 ## 13. Grenzen
 
@@ -903,12 +1020,11 @@ setzen; Cloudflare tut beides und liefert mit `CF-Connecting-IP` die Adresse fü
 
 ## 16. Geplante Vorhaben
 
-Zwei größere Umbauten sind als eigene Pläne beschrieben und noch nicht begonnen:
+Zwei größere Umbauten sind als eigene Pläne beschrieben:
 
-- **Last:** Der Dienst hält 70 gleichzeitige Nutzer heute nicht aus (Messung vom 29.11.2026:
-  ein unveränderter Verlauf wartet dann im Median fast zwei Minuten). Ursachen, Schritte und
-  Zielwerte stehen in [`plan-last.md`](plan-last.md). In Produktion soll der Dienst später auf
-  einem eigenen Windows-Server laufen; bis dahin bleibt er auf dem M4.
+- **Last:** Der erste Teil ist umgesetzt (Abschnitt 11). Offen sind mehrere Erkennungsprozesse,
+  der Projektkorpus, der Dateien vorab prüfen lässt, große Tabellen und der Betrieb auf einem
+  eigenen Windows-Server: [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
 - **Nutzer und Teams:** Ein Zugangsschlüssel je Nutzer, Entscheidungen zunächst nur für den
   Nutzer, abgeleitete Regeln für Teams und alle: [`plan-nutzer.md`](plan-nutzer.md).
 
