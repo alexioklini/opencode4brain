@@ -1,6 +1,6 @@
 # Wiki und Projektkorpus in opencode: das Plugin `opencode-wiki`
 
-Stand: 29.11.2026 · Plugin `opencode-wiki` 1.5.0 · opencode ≥ 2.4.1
+Stand: 29.11.2026 · Plugin `opencode-wiki` 1.6.0 · opencode ≥ 2.4.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was ein Wiki und was ein Korpus ist, wie
 Dateien aufgenommen und umgewandelt werden, wie gesucht wird, wie Listen und Rechte wirken, was
@@ -22,7 +22,7 @@ Agent liest immer die Textfassung, nie das Original.**
 | `scripts/corpus.py` | im Skill | Korpus (Dateiliste, Namenssuche, Streichen) und Anmelden beim PII-Dienst |
 | `scripts/markitdown_convert.py`, `msg_extract.py`, `ocr_router.py` | im Skill | Umwandeln von PDF, Office, Outlook-`.msg` und Scans in Markdown |
 | `scripts/wiki_cmd.py` | im Skill | der Chat-Befehl `/wiki …` |
-| `gui-experimental.cjs` | Plugin, Desktop-App | Side-Panel mit Kennzahlen und der Liste der Wikis |
+| `gui-experimental.cjs` | Plugin, Desktop-App | Side-Panel mit Kennzahlen, der Liste der Wikis und dem Formular „Korpus anlegen“ |
 
 Grundsätze:
 
@@ -163,9 +163,21 @@ wiki.py import <Ordner> --wiki projekt-x
 
 Ohne Pfad liegt der Korpus als `.wiki` im aktuellen Ordner. Ein Import dieses Ordners lässt ihn
 aus (versteckter Ordner; ein Korpus nimmt sich außerdem nie selbst auf). Ein Ordner, der schon
-ein Wiki mit Seiten ist, kann kein Korpus werden. Im Chat genügt „lege einen Korpus für diesen
-Ordner an“; einen Eintrag dafür im Side-Panel gibt es noch nicht. Vorgesehen ist ein Ordner je
-Projekt.
+ein Wiki mit Seiten ist, kann kein Korpus werden. Vorgesehen ist ein Ordner je Projekt.
+
+Zwei Wege führen dorthin:
+
+- **Im Chat:** „lege einen Korpus für diesen Ordner an“; der Skill ruft die beiden Befehle auf.
+- **In der Desktop-App** (ab 1.6.0): im Side-Panel **Korpus …**. Das Formular nimmt den Ordner
+  (vorbelegt mit dem des offenen Chats, oder über den Ordner-Dialog des Systems) und einen Namen
+  (aus dem Ordnernamen vorgeschlagen: `Akten Müller & Co` → `akten-mueller-co`). Der
+  Hauptprozess der App ruft dann selbst `wiki.py init <Ordner>/.wiki --corpus --name <Name>` und
+  `wiki.py import <Ordner> --wiki <Name>` auf – ohne Modell und ohne Chat – und meldet, wie
+  viele Dateien gelistet sind und wie viele keinen Text ergaben. Ein Name, der schon einem
+  anderen Projekt gehört, wird abgelehnt, bevor etwas angelegt wird. Aktiv wird der Korpus
+  dadurch nicht (`/wiki use <Name>`). Benutzt wird die Kopie von `wiki.py`, die das Plugin für
+  den Agenten installiert hat, sonst die im Paket; Python wird gesucht wie beim Start des
+  Plugins (3.10 oder neuer).
 
 ### 5.2 Dateiliste
 
@@ -278,7 +290,11 @@ Gescannte PDFs und Bilder folgen der zentralen Einstellung `ocr` in `llm-wiki.js
   (`apple-vision-ocr` läuft lokal).
 
 Ein Korpus übernimmt die Einstellung und schaltet OCR nicht von sich aus ein. Wechselt sie auf
-`router`, nimmt der nächste `sync` die bisher unlesbaren Dateien auf. Die Schlüssel der
+`router`, nimmt der nächste `sync` die bisher unlesbaren Dateien auf. Geprüft mit
+`apple-vision-ocr` über den Router: Mit `reject` stand ein gescanntes PDF unter
+`files --unreadable` und eine PNG-Datei wurde ausgelassen; nach dem Umstellen nahm `sync` beide
+auf (`kind: ocr`, je rund eine Sekunde), der Titel in der Liste kam aus dem erkannten Text, und
+der nächste `sync` las nichts neu. Die Schlüssel der
 Einstellung stehen in [`wiki/README.md`](../wiki/README.md).
 
 ## 9. Vorab-Prüfung beim PII-Dienst
@@ -370,7 +386,6 @@ Fast alle Befehle kennen `--json`; `-v` schreibt den Fortschritt auf die Fehlera
 
 ## 13. Geplant, nicht gebaut
 
-- Eintrag im Side-Panel der Desktop-App, um einen Korpus für einen Ordner anzulegen.
 - Index mit Suchdaten je Datei (RAG) für die Korpus-Suche.
 - Lesen, Erstellen und Ändern von Office- und PDF-Dateien im Chat („lies xyz.pdf“) als eigenes
   Vorhaben; der Korpus wandelt nur beim Aufnehmen um.
@@ -389,6 +404,7 @@ Der Plan, nach dem der Korpus gebaut wurde, mit den Entscheidungen des Auftragge
 | `wiki/skills/llm-wiki/scripts/markitdown_convert.py` | Umwandeln, OCR-Einstellung, Prüfsummen |
 | `wiki/skills/llm-wiki/scripts/msg_extract.py`, `ocr_router.py` | Outlook-Mails; Scans über den Router |
 | `wiki/skills/llm-wiki/scripts/wiki_cmd.py`, `wiki/commands/wiki.md.template` | der Befehl `/wiki` |
-| `wiki/src/`, `wiki/gui-experimental.cjs` | Side-Panel |
-| `wiki/test/` | Tests: Listen und Rechte, OCR, Korpus und PII-Anmeldung (mit Schein-Dienst), `server.js` |
+| `wiki/src/gui.tsx`, `wiki/src/contract.ts`, `wiki/gui-experimental.cjs` | Side-Panel und sein Kanal zum Hauptprozess |
+| `wiki/src/create.js` | Korpus aus dem Side-Panel anlegen (ruft `wiki.py` auf) |
+| `wiki/test/` | Tests: Listen und Rechte, OCR, Korpus und PII-Anmeldung (mit Schein-Dienst), `server.js`, Anlegen aus dem Panel |
 | `wiki/README.md` | Installation und Bedienung |

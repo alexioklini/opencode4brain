@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -11,6 +12,7 @@ import {
   type PanelTab,
 } from "@opencode/plugin/gui"
 import { WikiIpc } from "./contract"
+import { createCorpus, suggestName, summary } from "./create.js"
 
 const LINE = "1px solid rgba(128,128,128,0.25)"
 
@@ -38,6 +40,7 @@ interface WikiRow {
   readable: boolean
   in_search: boolean
   path: string
+  kind?: string
 }
 
 interface Snapshot {
@@ -108,6 +111,9 @@ function WikiList(props: { rows: WikiRow[] }) {
               {row.current ? " (aktiv)" : ""}
               {!row.reachable ? " · nicht erreichbar" : !row.readable ? " · kein Leserecht" : ""}
             </span>
+            <Show when={row.kind === "corpus"}>
+              <Badge text="Korpus" title="Die Dateien eines Ordners, gelistet; eine Suche liefert Dateien" />
+            </Show>
             <Badge text={SCOPE[row.scope] ?? row.scope} title="Herkunft der Liste: global, Team oder privat" />
             <Badge text={SEARCH[row.search] ?? row.search} title="Suchmodus: immer, bei Bedarf oder nur wenn aktiv" strong={row.search === "always"} />
           </div>
@@ -117,8 +123,74 @@ function WikiList(props: { rows: WikiRow[] }) {
   )
 }
 
+const FIELD = { width: "100%", padding: "6px 8px", border: LINE, "border-radius": "6px", background: "transparent", color: "inherit" }
+const BUTTON = { cursor: "pointer", background: "transparent", color: "inherit", border: LINE, "border-radius": "6px", padding: "3px 8px" }
+
+/** A corpus for a folder: what "lege einen Korpus für diesen Ordner an" does in the chat. */
+function CorpusForm(props: { onDone: () => void }) {
+  const ctx = usePlugin()
+  const [folder, setFolder] = createSignal(ctx.sessions.current()?.directory ?? "")
+  const [name, setName] = createSignal(suggestName(folder()))
+  const [named, setNamed] = createSignal(false)
+  const [busy, setBusy] = createSignal(false)
+  const [note, setNote] = createSignal("")
+
+  const take = (value: string) => {
+    setFolder(value)
+    if (!named()) setName(suggestName(value))
+  }
+  const pick = async () => {
+    const [picked] = (await ctx.desktop?.pick?.({ directory: true, title: "Ordner für den Korpus" })) ?? []
+    if (picked) take(picked)
+  }
+  const create = async () => {
+    setBusy(true)
+    setNote("Ordner wird aufgenommen und umgewandelt …")
+    try {
+      const result = JSON.parse(await ctx.main(WikiIpc).create(JSON.stringify({ folder: folder().trim(), name: name().trim() })))
+      setNote(summary(result))
+      if (result.ok) props.onDone()
+    } catch (error) {
+      setNote(`Fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div style={{ padding: "0 12px 10px", display: "flex", "flex-direction": "column", gap: "6px" }}>
+      <div style={{ "font-size": "10px", opacity: 0.6 }}>
+        Korpus für einen Ordner: Dateien werden umgewandelt und gelistet, es werden keine Seiten geschrieben.
+      </div>
+      <div style={{ display: "flex", gap: "6px" }}>
+        <input value={folder()} onInput={(event) => take(event.currentTarget.value)} placeholder="Ordner (voller Pfad)" style={FIELD} />
+        <Show when={ctx.desktop?.pick}>
+          <button onClick={pick} disabled={busy()} style={BUTTON}>Wählen…</button>
+        </Show>
+      </div>
+      <div style={{ display: "flex", gap: "6px" }}>
+        <input
+          value={name()}
+          onInput={(event) => {
+            setNamed(true)
+            setName(event.currentTarget.value)
+          }}
+          placeholder="Name, z. B. projekt-x"
+          style={FIELD}
+        />
+        <button onClick={create} disabled={busy() || !folder().trim() || !name().trim()} style={{ ...BUTTON, "white-space": "nowrap" }}>
+          {busy() ? "Läuft …" : "Anlegen"}
+        </button>
+      </div>
+      <Show when={note()}>
+        <div style={{ "font-size": "11px", opacity: 0.8 }}>{note()}</div>
+      </Show>
+    </div>
+  )
+}
+
 function WikiPanel() {
   const ctx = usePlugin()
+  const [form, setForm] = createSignal(false)
   const [tick, setTick] = createSignal(0)
   const [query, setQuery] = createSignal("")
   const [raw] = createResource(tick, () => ctx.main(WikiIpc).read())
@@ -149,6 +221,9 @@ function WikiPanel() {
         <span style={{ opacity: 0.6, overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", flex: 1 }}>
           {data().wiki ?? ""}
         </span>
+        <button onClick={() => setForm((open) => !open)} title="Einen Korpus für einen Ordner anlegen" style={BUTTON}>
+          {form() ? "Schließen" : "Korpus …"}
+        </button>
         <button
           onClick={() => setTick((n) => n + 1)}
           style={{ cursor: "pointer", background: "transparent", color: "inherit", border: LINE, "border-radius": "6px", padding: "3px 8px" }}
@@ -156,6 +231,10 @@ function WikiPanel() {
           Aktualisieren
         </button>
       </div>
+
+      <Show when={form()}>
+        <CorpusForm onDone={() => setTick((n) => n + 1)} />
+      </Show>
 
       <div style={{ display: "grid", "grid-template-columns": "repeat(3, 1fr)", gap: "6px", padding: "10px 12px" }}>
         <Kpi label="Seiten" value={kpi("pages")} />
@@ -245,6 +324,14 @@ export default Plugin.define({
         } catch {
           return "{}"
         }
+      },
+      create: async (input) => {
+        let request: { folder?: string; name?: string } = {}
+        try {
+          request = JSON.parse(input)
+        } catch {}
+        // The list of wikis in the panel comes from the dashboard file: write it anew when there is one.
+        return JSON.stringify(await createCorpus(request, { packageRoot: __dirname, dashboard: existsSync(dashboard) ? root : "" }))
       },
     })
   },

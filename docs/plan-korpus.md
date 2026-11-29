@@ -209,14 +209,18 @@ Abschnitt 11.
 Beides steht in [`pii-schutz.md`](pii-schutz.md), Abschnitte 6 und 11. Offen: ein Name, der ohne
 Trennstrich über das Ende einer kurzen Zeile läuft, wird nicht erkannt (Abschnitt 13).
 
-**Nicht gebaut:** der Eintrag im Wiki-Seitenbereich der Desktop-App (siehe unten, späterer
-Schritt); RAG.
+**Danach gebaut (`wiki-v1.6.0`):** der Eintrag im Side-Panel der Desktop-App („Korpus …“), der
+einen Korpus für einen Ordner ohne Chat anlegt. OCR im Korpus ist mit `apple-vision-ocr`
+geprüft (gescanntes PDF und Bild; erst abgelehnt, nach dem Umstellen vom nächsten `sync`
+aufgenommen).
+
+**Nicht gebaut:** RAG.
 
 ## Entschiedene Punkte (Auftraggeber, 29.11.2026)
 
 - **Ordnerwahl:** beides. In diesem Vorhaben gibt der Nutzer den Ordner im Chat an („lege einen
   Korpus für diesen Ordner an“); ein Eintrag im Wiki-Seitenbereich der Desktop-App kommt als
-  späterer Schritt dazu und ist nicht Teil von `wiki-v1.5.0`.
+  späterer Schritt dazu und ist nicht Teil von `wiki-v1.5.0`; er kam mit `wiki-v1.6.0`.
 - **Zentrale Korpora auf einer Freigabe:** `sync` und die Anmeldung beim PII-Dienst führt nur
   aus, wer Schreibrecht auf den Korpus hat; alle anderen lesen.
 - **Größe:** gerechnet wird mit bis zu einigen Hundert Dateien je Korpus. Dafür reichen die

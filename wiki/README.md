@@ -17,7 +17,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.5.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.6.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -94,7 +94,7 @@ wiki.py files --wiki projekt-x                # alle Dateien; --unreadable: die 
 ```
 
 Im Chat genügt „lege einen Korpus für diesen Ordner an“; der Skill führt die Befehle aus.
-Einen Eintrag dafür im Side-Panel gibt es noch nicht.
+In der Desktop-App geht es auch ohne Chat: im Side-Panel **Korpus …** (siehe „Side-Panel“).
 
 - **Was ein Korpus ist:** ein Ordner mit `index.md`, `log.md` und der Markierung
   `corpus.json` (darin die aufgenommenen Ordner). Listen, Suchmodi und Rechte gelten wie
@@ -290,18 +290,28 @@ OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/w
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.5.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.6.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }
 ```
+
+**Korpus anlegen (ab 1.6.0).** Der Knopf **Korpus …** im Kopf des Panels öffnet ein kleines
+Formular: Ordner (vorbelegt mit dem Ordner des offenen Chats; **Wählen…** öffnet den
+Ordner-Dialog des Systems, wo die App ihn anbietet), Name (aus dem Ordnernamen vorgeschlagen)
+und **Anlegen**. Das Panel legt den Korpus als `<Ordner>/.wiki` an, trägt ihn unter dem Namen in
+die private Liste ein und nimmt den Ordner auf – dasselbe wie `wiki.py init --corpus` und
+`wiki.py import`. Darunter steht danach, wie viele Dateien gelistet sind und wie viele keinen
+Text ergaben. Aktiv wird der Korpus dadurch nicht; das geschieht im Chat mit `/wiki use <name>`.
+Ein Name, der schon einem anderen Projekt gehört, wird abgelehnt. In der Liste der Wikis trägt
+ein Korpus das Schild „Korpus“.
 
 ## Entwicklung
 
 ```sh
 cd wiki
 npm run check          # node --test (server.js) und Python-Tests (wiki.py)
-npm install && npm run bundle   # nur nach Änderungen an src/gui.tsx: baut gui-experimental.cjs
+npm install && npm run bundle   # nach Änderungen unter src/: baut gui-experimental.cjs
 ```
 
 `server.js` ist bewusst reines JavaScript ohne Build, und `gui-experimental.cjs` ist
