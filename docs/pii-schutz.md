@@ -402,6 +402,14 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   Ereignisstrom (`rpc.opencode4brain.review`). Die Oberfläche übernimmt sie mit **einem**
   Aufruf; danach wartet die Anfrage auf die Entscheidung. Der Server-Teil wartet mit einem
   lang gehaltenen Aufruf (je 25 Sekunden, wiederholt).
+- **Wartezeit im interaktiven Chat:** Es gibt keine feste. Ohne neue Funde läuft die Anfrage
+  sofort durch (nur der Aufruf beim Dienst, bei unverändertem Verlauf einige Millisekunden). Mit
+  neuen Funden übernimmt die Oberfläche die Prüfung binnen Millisekunden; danach wartet die
+  Anfrage allein auf deine Entscheidung. Die Wartezeit auf eine Oberfläche (2 Sekunden, danach
+  eine halbe) läuft nur ab, wenn keine übernimmt:
+  - bei Läufen ohne Oberfläche (`opencode run`),
+  - wenn die Oberfläche gerade einen anderen Chat zeigt als den, in dem die Anfrage läuft,
+  - wenn der Dialog mit `autoReview: false` abgeschaltet ist.
 - **Niemand da:** Übernimmt innerhalb von 2 Sekunden keine Oberfläche die Prüfung (etwa bei
   `opencode run`), werden die Werte ohne Entscheidung gedeckt. Sie gelten als „offen“ und
   werden bei der nächsten Anfrage des Chats wieder zur Entscheidung vorgelegt.
