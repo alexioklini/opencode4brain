@@ -62,22 +62,25 @@ requests are masked as well; they never ask.
 ### 1. PII vault
 
 Install the service once on a machine that is always on: see
-[pii-vault/README.md](pii-vault/README.md). Then put its address and key next to
-`opencode.json`:
+[pii-vault/README.md](pii-vault/README.md). Then put its address and your user key next to
+`opencode.json`. The key comes from the LLM router's admin page "Nutzer" (one per person and
+device, shown once); the vault asks the router who it belongs to:
 
 ```sh
 cd ~/.config/opencode
 printf 'http://192.168.1.214:8765\n' > piivault.url
-# on the service's machine:  ./vault_ctl.py open-pairing
-python3 /path/to/opencode4brain/pii-vault/vault_ctl.py --url "$(cat piivault.url)" pair piivault.key
+( umask 077; printf 'lru-…\n' > nutzer.key )
 ```
+
+The vault's own token (`vaultKey`, handed out by `vault_ctl.py pair`) is the administration
+key: it reaches every chat and is only used when no `userKey` is configured.
 
 ### 2. Plugin
 
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.5.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.6.0"
 ```
 
 The repository is private, so `git` needs access to GitHub (for example through
@@ -96,7 +99,7 @@ are read with opencode's placeholders (`{file:name}`, `{env:NAME}`), so the same
 | File (next to `opencode.json`) | Content, one line |
 |---|---|
 | `piivault.url` | `http://192.168.1.214:8765` |
-| `piivault.key` | the vault's access key (see step 1), mode 600 |
+| `nutzer.key` | your user key `lru-…` from the router's page "Nutzer", mode 600 |
 | `llmrouter.url` | `http://192.168.1.214:8424/v1` |
 | `llmrouter.key` | your router API key `lr-…` |
 
@@ -105,10 +108,10 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.5.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.6.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
-      "vaultKey": "{file:piivault.key}",
+      "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
       "localModels": ["llmrouter/canto-4"],  // no check, no masking; required for confidential data
       "baseURL": "{file:llmrouter.url}",     // only for /moa
       "apiKey": "{file:llmrouter.key}"

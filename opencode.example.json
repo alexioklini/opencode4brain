@@ -4,10 +4,10 @@
   "small_model": "llmrouter/elegy-5.3",
   "plugins": [
     {
-      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.5.0",
+      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.6.0",
       "options": {
         "vaultURL": "{file:piivault.url}",
-        "vaultKey": "{file:piivault.key}",
+        "userKey": "{file:nutzer.key}",
         "localModels": [
           "llmrouter/canto-4"
         ],

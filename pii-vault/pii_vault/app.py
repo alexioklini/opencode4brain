@@ -1,4 +1,6 @@
-"""HTTP interface of the PII vault. Every route except /health needs the bearer token."""
+"""HTTP interface of the PII vault. Every route except /health and /pair needs a bearer token:
+a user's key from the router's user management (the caller is that person and reaches the own
+chats only) or the service's own token (administration: reaches everything)."""
 from __future__ import annotations
 
 import asyncio
@@ -18,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__, gui
 from .engine import DECISIONS, MODES, Engine
+from .identity import PREFIX as USER_KEY_PREFIX, Identity, Unreachable
 from .vault import GLOBAL, Store
 
 
@@ -105,8 +108,13 @@ def load_token(directory: Path) -> str:
     return token
 
 
-def create_app(engine: Engine | None = None, token: str | None = None, directory: Path | None = None) -> FastAPI:
+def create_app(engine: Engine | None = None, token: str | None = None, directory: Path | None = None,
+               identity: Identity | None = None) -> FastAPI:
     directory = directory or home()
+    if identity is None:
+        # PII_VAULT_ROUTER_URL: where the users are managed. Without it only the service's token opens.
+        identity = Identity(os.environ.get("PII_VAULT_ROUTER_URL", "").strip(),
+                            ttl=float(os.environ.get("PII_VAULT_IDENTITY_TTL", 120)))
     if token is None:
         token = load_token(directory)
     if engine is None:
@@ -171,11 +179,49 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         return response
 
     def authorized(request: Request) -> None:
+        """Sets request.state.user: None for the service's token, the person for a user's key."""
         given = request.headers.get("authorization", "")
-        if not hmac.compare_digest(given.encode(), ("Bearer " + token).encode()):
-            raise HTTPException(status_code=401, detail="Zugangsschlüssel fehlt oder ist falsch")
+        request.state.user = None
+        if hmac.compare_digest(given.encode(), ("Bearer " + token).encode()):
+            return
+        key = given[7:].strip() if given[:7].lower() == "bearer " else ""
+        if key.startswith(USER_KEY_PREFIX) and identity.url:
+            try:
+                request.state.user = identity.who(key)
+            except Unreachable:
+                raise HTTPException(status_code=503, detail="Die Nutzerverwaltung (LLM-Router) ist nicht erreichbar; "
+                                                            "der Nutzerschlüssel konnte nicht geprüft werden")
+            if request.state.user:
+                return
+        raise HTTPException(status_code=401, detail="Zugangsschlüssel fehlt oder ist falsch")
+
+    def administrator(request: Request) -> None:
+        authorized(request)
+        if request.state.user is not None:
+            raise HTTPException(status_code=403, detail="Nur mit dem Verwaltungsschlüssel des Dienstes")
 
     guard = [Depends(authorized)]
+    admin = [Depends(administrator)]
+    store = engine.store
+
+    def own(request: Request, session_id: str, claim: bool = False) -> None:
+        """A user reaches the own chats only. A chat belongs to the first user who works in it
+        (`claim`); a chat nobody owns yet opens to a user only while nothing is stored for it."""
+        user = request.state.user
+        if user is None or session_id == GLOBAL:
+            return
+        owner = store.owner(session_id)
+        if owner is None and claim:
+            owner = store.claim(session_id, user["id"], user["name"])
+            if owner == user["id"]:
+                store.event("session_claimed", session_id, request.state.request_id, user=user["id"], name=user["name"])
+        if owner != user["id"] and (owner is not None or store.holds(session_id)):
+            raise HTTPException(status_code=403, detail="Dieser Chat gehört einem anderen Nutzer")
+
+    def own_review(request: Request, review_id: str) -> None:
+        session_id = engine.review_session(review_id)
+        if session_id is not None:
+            own(request, session_id)
 
     def check(condition: bool, message: str) -> None:
         if not condition:
@@ -196,16 +242,25 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
             raise HTTPException(status_code=403, detail="Kopplung ist nicht geöffnet")
         return {"token": token}
 
+    @app.get("/v1/me", dependencies=guard)
+    def me(request: Request):
+        """Who the service takes the caller for."""
+        user = request.state.user
+        return {"admin": True} if user is None else {"admin": False, "user": user}
+
     @app.post("/v1/anonymize", dependencies=guard)
     def anonymize(body: AnonymizeBody, request: Request):
         for item in body.items:
             check(item.mode in MODES, "unbekannter Modus: " + item.mode)
             check(item.format in ("", "json"), "unbekanntes Format: " + item.format)
+        check(body.session_id != GLOBAL, "ungültige Chat-Kennung")
+        own(request, body.session_id, claim=True)
         return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive,
                                 body.confidential, request.state.request_id)
 
     @app.post("/v1/deanonymize", dependencies=guard)
     def deanonymize(body: DeanonymizeBody, request: Request):
+        own(request, body.session_id)
         return {"texts": engine.deanonymize(body.session_id, body.texts, request.state.request_id)}
 
     @app.post("/v1/prepare", dependencies=guard)
@@ -226,47 +281,61 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         return {"refs": engine.known.refs(prefix)}
 
     @app.get("/v1/sessions", dependencies=guard)
-    def sessions():
-        return {"sessions": engine.sessions()}
+    def sessions(request: Request):
+        """The caller's chats; with the service's token all of them, each with its owner."""
+        owners, user = store.owners(), request.state.user
+        return {"sessions": [{**session, "owner": owners.get(session["session_id"])} for session in engine.sessions()
+                             if user is None or (owners.get(session["session_id"]) or {}).get("id") == user["id"]]}
 
     @app.get("/v1/sessions/{session_id}/tokens", dependencies=guard)
-    def tokens(session_id: str):
+    def tokens(session_id: str, request: Request):
+        own(request, session_id)
         return {"tokens": engine.tokens(session_id)}
 
     @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
-    def findings(session_id: str):
+    def findings(session_id: str, request: Request):
+        own(request, session_id)
         return engine.findings(session_id)
 
     @app.get("/v1/sessions/{session_id}/export", dependencies=guard)
-    def export(session_id: str):
+    def export(session_id: str, request: Request):
+        own(request, session_id)
         return engine.export(session_id)
 
     @app.delete("/v1/sessions/{session_id}", dependencies=guard)
-    def delete_session(session_id: str):
+    def delete_session(session_id: str, request: Request):
+        own(request, session_id)
         engine.delete_session(session_id)
         return {"status": "deleted", "session_id": session_id}
 
-    @app.post("/v1/sessions/purge", dependencies=guard)
+    @app.post("/v1/sessions/purge", dependencies=admin)
     def purge(older_than_days: int = 30):
         check(older_than_days >= 0, "older_than_days darf nicht negativ sein")
         return {"status": "ok", "purged_sessions": engine.purge(older_than_days), "older_than_days": older_than_days}
 
     @app.get("/v1/review/pending", dependencies=guard)
-    def pending(session_id: str | None = None):
-        return {"reviews": engine.pending_reviews(session_id)}
+    def pending(request: Request, session_id: str | None = None):
+        user = request.state.user
+        if session_id:
+            own(request, session_id)
+        mine = None if user is None else store.owned(user["id"])
+        return {"reviews": [review for review in engine.pending_reviews(session_id)
+                            if mine is None or review["session_id"] in mine]}
 
     @app.post("/v1/review/{review_id}/attend", dependencies=guard)
-    def attend(review_id: str):
+    def attend(review_id: str, request: Request):
+        own_review(request, review_id)
         review = engine.attend_review(review_id)
         if review is None:
             raise HTTPException(status_code=404, detail="Diese Prüfung ist nicht mehr offen")
         return review
 
     @app.post("/v1/review/{review_id}/wait", dependencies=guard)
-    async def wait(review_id: str, timeout: float = 25.0):
+    async def wait(review_id: str, request: Request, timeout: float = 25.0):
         """Held until the review is over or `timeout` seconds passed ("waiting": call again).
         No thread is held meanwhile: a decision wakes the waiter, and a look at the review
         (a thread for a moment) happens only when its time can be up."""
+        await run_in_threadpool(own_review, request, review_id)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + max(0.0, min(timeout, 55.0))
         over = asyncio.Event()
@@ -290,29 +359,42 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
             engine.unwatch_review(review_id, watcher)   # also when the caller hung up
 
     @app.post("/v1/review/{review_id}/resolve", dependencies=guard)
-    def resolve(review_id: str, body: ResolveBody):
+    def resolve(review_id: str, body: ResolveBody, request: Request):
+        own_review(request, review_id)
         check(body.default in DECISIONS, "unbekannte Entscheidung: " + body.default)
         for entry in body.decisions:
             check(entry.decision in DECISIONS, "unbekannte Entscheidung: " + entry.decision)
         return engine.resolve_review(review_id, {entry.index: entry.decision for entry in body.decisions}, body.default)
 
     @app.get("/v1/decisions", dependencies=guard)
-    def decisions(scope_id: str | None = None):
-        return {"decisions": engine.decisions(scope_id)}
+    def decisions(request: Request, scope_id: str | None = None):
+        user = request.state.user
+        if scope_id:
+            own(request, scope_id)
+        mine = None if user is None else store.owned(user["id"]) | {GLOBAL}
+        return {"decisions": [entry for entry in engine.decisions(scope_id) if mine is None or entry["scope_id"] in mine]}
 
     @app.post("/v1/decisions", dependencies=guard)
-    def decide(body: DecisionBody):
+    def decide(body: DecisionBody, request: Request):
+        own(request, body.session_id, claim=True)
         for entry in body.decisions:
             check(entry.decision in DECISIONS + ("reset",), "unbekannte Entscheidung: " + entry.decision)
         return engine.decide(body.session_id, [entry.model_dump() for entry in body.decisions])
 
     @app.delete("/v1/decisions", dependencies=guard)
-    def reset_decision(entity_type: str, text: str, session_id: str = GLOBAL):
+    def reset_decision(entity_type: str, text: str, request: Request, session_id: str = GLOBAL):
+        own(request, session_id)
         return engine.decide(session_id, [{"entity_type": entity_type, "text": text, "decision": "reset"}])
 
     @app.get("/v1/events", dependencies=guard)
-    def events(session_id: str | None = None, kind: str | None = None, before: int | None = None, limit: int = 200):
-        """The service's diary, newest first: requests with their timings, reviews, decisions, errors."""
+    def events(request: Request, session_id: str | None = None, kind: str | None = None, before: int | None = None,
+               limit: int = 200):
+        """The service's diary, newest first: requests with their timings, reviews, decisions, errors.
+        A user sees the diary of one own chat; the whole diary needs the service's token."""
+        if request.state.user is not None:
+            if not session_id:
+                raise HTTPException(status_code=403, detail="Nur mit dem Verwaltungsschlüssel des Dienstes")
+            own(request, session_id)
         return {"events": engine.store.events(session_id, kind, before, limit)}
 
     @app.get("/v1/stats", dependencies=guard)

@@ -84,7 +84,7 @@ exports.default = Plugin.define({
       options = JSON.parse(text)
       modelNames = options.modelNames || {}
       if (options.vault) vault = createVaultClient(transport("vault"))
-      else toast("vaultURL und vaultKey fehlen in den Plugin-Optionen: Anfragen werden nicht gesendet.", "error")
+      else toast("vaultURL und userKey fehlen in den Plugin-Optionen: Anfragen werden nicht gesendet.", "error")
       if (options.router) {
         router = createRouterClient(transport("router"))
         watchMoa = createMoaWatcher(router, (run) => ctx.toast.show({
@@ -384,6 +384,7 @@ exports.default = Plugin.define({
         try {
           info.health = await vault.health()
           info.stats = await vault.stats()
+          info.me = await vault.me().catch(() => null)   // a service before 1.2.0 does not know the route
         } catch (error) {
           info.error = String((error && error.message) || error)
         }

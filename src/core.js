@@ -495,6 +495,7 @@ function createVaultClient(transport) {
   return {
     health: () => call("GET", "/health"),
     stats: () => call("GET", "/v1/stats"),
+    me: () => call("GET", "/v1/me"),
     // `confidential`: the service refuses a request that carries a confidentiality marking.
     anonymize: (sessionID, items, interactive, confidential) =>
       call("POST", "/v1/anonymize", { session_id: sessionID, items, interactive: Boolean(interactive), confidential: confidential !== false }),
@@ -674,7 +675,9 @@ function piiPackageName(spec) {
     .replace(/@.*$/, "")
 }
 
-// vaultURL/vaultKey reach the PII vault, baseURL/apiKey the LLM router (MoA details only).
+// vaultURL plus userKey (the user's key from the router's user management) or vaultKey (the
+// service's own token, administration) reach the PII vault; baseURL/apiKey the LLM router
+// (MoA details only). The vault is called with userKey when both are given.
 // opencode 2.4 hands an empty ctx.options to local plugins. Fallback: the
 // options of this plugin's own entry in opencode.json ("plugins": [{package, options}]).
 // Same placeholders as opencode: {env:NAME} and {file:path} (relative to the config
@@ -711,7 +714,7 @@ function piiOptionsFromConfig(text, pluginName, context) {
     if (name !== pluginName) continue
     const resolved = {}
     for (const [field, value] of Object.entries(options)) resolved[field] = piiSubstitute(value, context)
-    if ((resolved.vaultURL && resolved.vaultKey) || (resolved.baseURL && resolved.apiKey)) return resolved
+    if ((resolved.vaultURL && (resolved.userKey || resolved.vaultKey)) || (resolved.baseURL && resolved.apiKey)) return piiWithUserKey(resolved)
   }
   return null
 }
@@ -728,9 +731,14 @@ function piiConfigFiles(env, home) {
   return files
 }
 
+// Everything that calls the vault reads options.vaultKey: the user's key takes its place.
+function piiWithUserKey(options) {
+  return options && options.userKey ? { ...options, vaultKey: options.userKey } : options
+}
+
 function piiResolveOptions(given, readFile, env, home) {
   const unresolved = (value) => typeof value !== "string" || !value || /\{(env|file):/.test(value)
-  if (given && !unresolved(given.vaultURL) && !unresolved(given.vaultKey)) return given
+  if (given && !unresolved(given.vaultURL) && !unresolved(given.userKey || given.vaultKey)) return piiWithUserKey(given)
   for (const file of piiConfigFiles(env, home)) {
     let text
     try {
@@ -742,7 +750,7 @@ function piiResolveOptions(given, readFile, env, home) {
     const found = piiOptionsFromConfig(text, "opencode4brain", { readFile, env, home, dir })
     if (found) return found
   }
-  return given || {}
+  return piiWithUserKey(given) || {}
 }
 
 // Router model id -> display name, from every provider's models in opencode.json.
@@ -839,6 +847,14 @@ function piiStatusReport(sessionID, info) {
   const service = info.error ? "nicht erreichbar – " + info.error
     : info.health ? "erreichbar, Version " + (info.health.version || "?") : "nicht geprüft"
   const lines = ["PII-Dienst: " + (info.url || "nicht eingerichtet") + " · " + service]
+  if (info.me && info.me.user) {
+    const user = info.me.user
+    const teams = (user.teams || []).map((team) => team.name).join(", ")
+    lines.push("Angemeldet als: " + (user.display_name || user.name) + (user.display_name && user.display_name !== user.name ? " (" + user.name + ")" : "") +
+      " · " + (teams ? "Teams: " + teams : "kein Team") + " · deine Chats im Dienst sieht nur du")
+  } else if (info.me && info.me.admin) {
+    lines.push("Angemeldet mit dem Verwaltungsschlüssel des Dienstes (kein Nutzer): userKey in den Plugin-Optionen fehlt")
+  }
   if (info.stats) {
     const decisions = info.stats.decisions || {}
     lines.push("Gemerkte Entscheidungen: " + (decisions.confirmed || 0) + " maskieren, " + (decisions.false_positive || 0) + " Fehlalarm" +

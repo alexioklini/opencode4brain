@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.5.0 · Dienst `pii-vault` 1.1.2
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.6.0 · Dienst `pii-vault` 1.2.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -520,7 +520,8 @@ lässt jede Bewertung ändern; dort stehen auch die für alle Chats gemerkten En
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
-`Authorization: Bearer <Zugangsschlüssel>`.
+`Authorization: Bearer <Schlüssel>`. Zwei Schlüssel öffnen den Dienst (Abschnitt 9.1): der
+**Nutzerschlüssel** einer Person und der **Verwaltungsschlüssel** des Dienstes.
 
 | Wer | Wann | Aufruf |
 |---|---|---|
@@ -534,8 +535,9 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
+| Oberfläche | `/pii-status` | `GET /v1/me` → `{admin: true}` oder `{admin: false, user: {id, name, display_name, teams}}` |
 | Verwaltung (`vault_ctl.py`) | Fehlersuche | `GET /v1/events` (Protokoll, Abschnitt 10.1) |
-| Verwaltung (`vault_ctl.py`) | bei Bedarf | `GET /v1/sessions`, `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge` |
+| Verwaltung (`vault_ctl.py`) | bei Bedarf | `GET /v1/sessions` (mit Besitzer je Chat), `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge` |
 
 Hooks und Ereignisse in opencode (2.4.1):
 
@@ -548,10 +550,42 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
 | Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)` | Ereignis empfangen |
 
-Der Zugangsschlüssel liegt auf dem M4 in `~/.pii-vault/token` und bei dir in
-`~/.config/opencode/piivault.key`. Übertragen wurde er einmalig über `/pair`, das nur
-antwortet, solange auf dem M4 die Datei `~/.pii-vault/pairing` liegt, und sie dabei löscht.
 Im Desktop bleibt der Schlüssel im Hauptprozess; das Fenster ruft den Dienst über ihn auf.
+
+### 9.1 Wer ruft: Nutzer und Verwaltung (ab Dienst 1.2.0)
+
+Der Dienst führt keine Nutzer. Personen, Teams und ihre Schlüssel verwaltet der LLM-Router
+(dort GUI-Seite „Nutzer“, `docs/users.md`); der Dienst fragt ihn, der Router ruft den Dienst nie.
+
+| Schlüssel | Woher | Öffnet |
+|---|---|---|
+| **Nutzerschlüssel** `lru-…` | Router-GUI, einer je Person und Gerät; Plugin-Option `userKey` (Datei `nutzer.key`) | die **eigenen** Chats: decken, zurückübersetzen, prüfen, bewerten, löschen |
+| **Verwaltungsschlüssel** | `~/.pii-vault/token` auf dem M4; `vault_ctl.py`, Plugin-Option `vaultKey` | alles, auch fremde Chats, das ganze Protokoll und das Aufräumen |
+
+- **Anmeldung:** Das Plugin schickt den Nutzerschlüssel. Der Dienst fragt den Router
+  (`GET /v1/identity`) und merkt sich die Antwort 120 Sekunden (`PII_VAULT_IDENTITY_TTL`), einen
+  unbekannten Schlüssel 30 Sekunden. So lange braucht ein Widerruf, eine Sperre oder ein
+  Teamwechsel im Router, bis er hier gilt. Den Schlüssel selbst behält der Dienst nicht.
+- **Router nicht erreichbar:** Wer in den letzten 15 Minuten erkannt wurde, arbeitet weiter;
+  alle anderen bekommen 503 („Nutzerverwaltung nicht erreichbar“), die Anfrage geht nicht hinaus.
+  Der Verwaltungsschlüssel braucht den Router nicht.
+- **Besitz:** Ein Chat gehört dem Nutzer, der als Erster darin arbeitet (Decken oder eine
+  Entscheidung für den Chat). Jeder andere Nutzer bekommt für diesen Chat 403, auf jeder Route:
+  Werte, Funde, Export, Löschen, Prüfungen (sehen, übernehmen, abwarten, entscheiden),
+  Entscheidungen und Protokoll des Chats. `GET /v1/sessions`, `GET /v1/review/pending` und
+  `GET /v1/decisions` zeigen einem Nutzer nur Eigenes (und die allgemeinen Entscheidungen).
+- **Chats von früher** haben keinen Besitzer. Wer einen fortsetzt, übernimmt ihn; bis dahin
+  erreicht ihn nur die Verwaltung. Ein gelöschter Chat ist wieder frei.
+- **Nur Verwaltung:** `POST /v1/sessions/purge` und `GET /v1/events` ohne Chat.
+- **Noch für alle:** „Maskieren und merken“ und „Fehlalarm“ gelten bis zum nächsten Schritt
+  weiter in allen Chats aller Nutzer (Abschnitt 7.1); Entscheidungen je Nutzer, Team und für
+  alle folgen nach [`plan-nutzer.md`](plan-nutzer.md). Die vorab geprüften Textstücke
+  (Abschnitt 11) teilen sich alle; sie enthalten Funde, keine Zuordnung zu Chats.
+- Ohne `PII_VAULT_ROUTER_URL` öffnet nur der Verwaltungsschlüssel – der Stand vor 1.2.0.
+
+Der Verwaltungsschlüssel liegt auf dem M4 in `~/.pii-vault/token`. Übertragen wird er einmalig
+über `/pair`, das nur antwortet, solange auf dem M4 die Datei `~/.pii-vault/pairing` liegt, und
+sie dabei löscht. In die Konfiguration eines Nutzers gehört er nicht mehr.
 
 ## 10. Speicherung
 
@@ -564,6 +598,7 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
 | `aliases` | je Chat: weitere Schreibungen, die zu einem Wert gehören (Nachname, Initial + Nachname, Lautvarianten …), mit der Angabe, ob Groß-/Kleinschreibung zählt |
 | `decisions` | Entscheidungen: Geltung (alle Chats oder ein Chat), Art, vereinheitlichter Schlüssel, Beispieltext, Entscheidung, Zeitpunkt |
 | `events` | das Protokoll des Dienstes (Abschnitt 10.1) |
+| `session_owners` | je Chat: Nummer und Kennung des Nutzers, dem er gehört (Abschnitt 9.1); die Nutzer selbst stehen im Router |
 | `detections` | Funde je Textstück: Prüfstufe, Prüfsumme des Stücks, die Funde (Art, Wert, etwas Kontext), Tag der letzten Nutzung (Abschnitt 11) |
 | `detection_refs` | welche Stücke zu welcher Datei eines Wikis oder Korpus gehören: Referenz der Datei, Prüfsumme des Stücks |
 
@@ -760,7 +795,9 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 
 | Option | Standard | Bedeutung |
 |---|---|---|
-| `vaultURL`, `vaultKey` | – | Adresse und Zugangsschlüssel des Dienstes |
+| `vaultURL` | – | Adresse des Dienstes |
+| `userKey` | – | dein Nutzerschlüssel `lru-…` aus der Nutzerverwaltung des Routers (Abschnitt 9.1) |
+| `vaultKey` | – | Verwaltungsschlüssel des Dienstes; nur ohne `userKey` verwendet (Übergang, Verwaltung) |
 | `localModels` | keine | Modelle ohne Prüfung und Deckung, als `anbieter/modell` |
 | `confidential` | an | Anfragen mit Vertraulichkeitskennzeichnung sperren |
 | `sources` | keine | Prüfstufe nach Werkzeug und Herkunft (Abschnitt 4) |
@@ -780,6 +817,8 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `PII_VAULT_HOME` | `~/.pii-vault` | Datenbank, Schlüssel, Logs |
+| `PII_VAULT_ROUTER_URL` | – (launchd-Datei: `http://127.0.0.1:8424`) | LLM-Router, der die Nutzer verwaltet; leer: nur der Verwaltungsschlüssel öffnet |
+| `PII_VAULT_IDENTITY_TTL` | 120 | Sekunden, die sich der Dienst eine Auskunft des Routers merkt |
 | `PII_VAULT_GRACE` | 2 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
 | `PII_VAULT_GRACE_UNATTENDED` | 0,5 | dasselbe für Chats, deren letzte Prüfung niemand übernommen hat |
 | `PII_VAULT_REVIEW_TIMEOUT` | 7200 | Höchstdauer einer gehaltenen Anfrage |
@@ -1097,8 +1136,9 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
   Wiki-Plugin, der Dateien vorab prüfen lässt ([`plan-korpus.md`](plan-korpus.md), `wiki-v1.5.0`).
   Offen sind große Tabellen und der Betrieb auf einem eigenen Windows-Server:
   [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
-- **Nutzer und Teams:** Ein Zugangsschlüssel je Nutzer, Entscheidungen zunächst nur für den
-  Nutzer, abgeleitete Regeln für Teams und alle: [`plan-nutzer.md`](plan-nutzer.md).
+- **Nutzer und Teams:** Umgesetzt sind die Nutzerverwaltung im Router, die Anmeldung mit dem
+  Nutzerschlüssel und der Besitz je Chat (Abschnitt 9.1). Offen: Entscheidungen nur für den
+  Nutzer, abgeleitete Regeln für Teams und alle, Spaltenregeln: [`plan-nutzer.md`](plan-nutzer.md).
 
 ## 17. Wo was steht
 
@@ -1109,7 +1149,8 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `pii-vault/pii_vault/structured.py` | Tabellen erkennen (CSV, Markdown, JSON), Art je Spalte aus Überschrift und Stichprobe, Werte und Zellen benennen |
 | `pii-vault/pii_vault/vault.py` | SQLite, Werte und Schreibweisen, Zuordnung, Decken, Zurückübersetzen, Zwischenspeicher |
 | `pii-vault/pii_vault/engine.py` | Ablauf: Vertraulichkeit, Entscheidungen, Prüfungen, Bewertungen, Aufbewahrung |
-| `pii-vault/pii_vault/app.py` | HTTP-Schnittstelle, Zugangsschlüssel, Kopplung, Vorgangsnummer und Fehlerprotokoll |
+| `pii-vault/pii_vault/app.py` | HTTP-Schnittstelle, Schlüssel, Besitz je Chat, Kopplung, Vorgangsnummer und Fehlerprotokoll |
+| `pii-vault/pii_vault/identity.py` | Auskunft des Routers, wer ein Nutzerschlüssel ist, kurz gemerkt |
 | `pii-vault/pii_vault/gui.py`, `pii-vault/pii_vault/web/` | Weboberfläche: Anmeldung, Abfragen, Seite |
 | `pii-vault/vault_ctl.py` | Verwaltung von der Kommandozeile (Protokoll, Chats, Entscheidungen, GUI-Passwort) |
 | `pii-vault/tools/bench.py` | Lasttest: N gleichzeitige Chats gegen eine Testinstanz |

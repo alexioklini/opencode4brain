@@ -2,6 +2,27 @@
 
 Stand 29.11.2026 · für eine neue Sitzung geschrieben, die nichts von der bisherigen weiß.
 
+## Stand der Umsetzung
+
+| Schritt | Stand |
+|---|---|
+| 1 Entscheidungen | geklärt am 29.11.2026, siehe „Entschieden“ |
+| 2 Router: Nutzer, Teams, Auskunft, GUI | umgesetzt in `llm-router` 0.1.278 (`router/users.py`, `docs/users.md`); **noch nicht ausgerollt**, für `ar-sitzung` ist noch kein Nutzer angelegt |
+| 3 Vault: Anmeldung über den Router, Besitzer je Chat, Zugriffsprüfung | umgesetzt in Dienst 1.2.0 und Plugin 0.6.0 (`docs/pii-schutz.md` Abschnitt 9.1); **noch nicht ausgerollt** |
+| 4 – 8 | offen |
+
+## Entschieden (29.11.2026)
+
+- **Nutzerverwaltung im Router, unabhängig von den API-Schlüsseln.** Eine Person hat eigene
+  Nutzerschlüssel (`lru-…`), die nur `GET /v1/identity` öffnen; ein API-Schlüssel gehört zu keiner
+  Person. Der Vault fragt den Router zur Laufzeit. Der Abschnitt „Wer ist wer“ unten (Spalte an
+  `api_keys`) ist damit überholt.
+- **Nutzer und Teams werden von Hand in der Router-GUI angelegt.**
+- **„Maskieren und merken“ gilt künftig nur für den Nutzer**, wie „Fehlalarm“ (Schritt 4).
+- **Bestand:** Die heute für alle geltenden Entscheidungen bleiben als „alle“ mit Herkunft
+  „Bestand“ (Schritt 4).
+- Für die Fragen 5 bis 8, 10 und 11 gelten bis auf Widerruf die Vorschläge dieses Plans.
+
 ## Ausgangslage
 
 - Der PII-Vault (`pii-vault/`, Beschreibung in [`docs/pii-schutz.md`](pii-schutz.md)) kennt keine

@@ -636,6 +636,12 @@ class Engine:
                     for r in self.reviews.values()
                     if r.state == "open" and (not session_id or r.session_id == session_id)]
 
+    def review_session(self, review_id: str) -> str | None:
+        """The chat a review belongs to; None when the review is unknown."""
+        with self.lock:
+            review = self.reviews.get(review_id)
+            return review.session_id if review else None
+
     def attend_review(self, review_id: str) -> dict | None:
         """A review screen takes the review: from now on the request waits for the decision.
         Called once, when the screen opens; nobody has to keep asking."""
@@ -864,6 +870,7 @@ class Engine:
             for table in ("entities", "surfaces", "aliases"):
                 db.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
             db.execute("DELETE FROM decisions WHERE scope_id=? AND scope_id<>?", (session_id, GLOBAL))
+            db.execute("DELETE FROM session_owners WHERE session_id=?", (session_id,))
             self.store.commit()
             self.vaults.pop(session_id, None)
             self.unattended.discard(session_id)

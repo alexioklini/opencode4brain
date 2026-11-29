@@ -474,6 +474,21 @@ test("options fall back to this plugin's entry in opencode.json, placeholders re
   assert.deepEqual(plain(core.piiResolveOptions({}, () => { throw new Error("ENOENT") }, {}, "/h")), {})
 })
 
+test("the user's key takes the place of the service's token wherever the vault is called", () => {
+  const files = {
+    "/h/.config/opencode/opencode.json": JSON.stringify({ plugins: [
+      { package: "opencode4brain", options: { vaultURL: "http://m4:8765", userKey: "{file:nutzer.key}" } },
+    ] }),
+    "/h/.config/opencode/nutzer.key": "lru-anna\n",
+  }
+  const read = (file) => { if (!(file in files)) throw new Error("ENOENT"); return files[file] }
+  assert.deepEqual(plain(core.piiResolveOptions({}, read, {}, "/h")), { vaultURL: "http://m4:8765", userKey: "lru-anna", vaultKey: "lru-anna" })
+  // Both given: the person's key is used, the service's token is not sent.
+  assert.equal(core.piiResolveOptions({ vaultURL: "http://x", userKey: "lru-b", vaultKey: "dienst" }, read, {}, "/h").vaultKey, "lru-b")
+  // Given options with an unresolved key fall back to the file, as before.
+  assert.equal(core.piiResolveOptions({ vaultURL: "http://x", userKey: "{file:nutzer.key}" }, read, {}, "/h").vaultKey, "lru-anna")
+})
+
 test("plugin name from every package spec form", () => {
   for (const spec of ["opencode4brain", "opencode4brain@0.4.0", "/Users/x/dev/opencode4brain/", "C:\\dev\\opencode4brain",
     "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0", "github:alexioklini/opencode4brain#v0.4.0"]) {
@@ -490,6 +505,12 @@ test("/pii-status names the service, what it holds, local models and the confide
   assert.match(report, /4 maskieren, 2 Fehlalarm · Chats mit Funden: 3 · maskierte Werte: 17/)
   assert.match(report, /Lokale Modelle \(ohne Prüfung und Maskierung\): llmrouter\/canto-4/)
   assert.match(report, /Streng vertrauliche Daten: sperren Cloud-Modelle/)
+  const who = (me) => core.piiStatusReport("ses_1", { url: "http://m4:8765", options: {}, me })
+  assert.match(who({ admin: false, user: { id: 1, name: "anna", display_name: "Anna Berger", teams: [{ id: 7, name: "Buchhaltung" }] } }),
+    /Angemeldet als: Anna Berger \(anna\) · Teams: Buchhaltung/)
+  assert.match(who({ admin: false, user: { id: 2, name: "bert", display_name: "bert", teams: [] } }), /Angemeldet als: bert · kein Team/)
+  assert.match(who({ admin: true }), /Verwaltungsschlüssel des Dienstes/)
+  assert.doesNotMatch(who(null), /Angemeldet/)
   const bare = core.piiStatusReport("", { url: "", error: "fetch failed", options: { confidential: false } })
   assert.match(bare, /nicht eingerichtet · nicht erreichbar – fetch failed/)
   assert.match(bare, /keine benannt/)

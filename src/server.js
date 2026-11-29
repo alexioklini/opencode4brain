@@ -93,7 +93,7 @@ const plugin = {
     async function guarded(work) {
       if (!vault) {
         if (failOpen) return
-        throw new Error("PII-Schutz: vaultURL und vaultKey fehlen in den Plugin-Optionen (opencode.json). Die Anfrage wurde nicht gesendet.")
+        throw new Error("PII-Schutz: vaultURL und userKey fehlen in den Plugin-Optionen (opencode.json). Die Anfrage wurde nicht gesendet.")
       }
       try {
         await work()

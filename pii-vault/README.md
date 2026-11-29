@@ -143,7 +143,17 @@ python3 vault_ctl.py --url http://<host>:8765 pair ~/.config/opencode/piivault.k
 
 ## Interface
 
-Every route except `/health` and `/pair` needs `Authorization: Bearer <token>`.
+Every route except `/health` and `/pair` needs `Authorization: Bearer <key>`. Two keys open
+the service (since 1.2.0):
+
+- a **user key** `lru-…` from the LLM router's user management. The service asks the router's
+  `GET /v1/identity` who it belongs to (`PII_VAULT_ROUTER_URL`) and remembers the answer for
+  `PII_VAULT_IDENTITY_TTL` seconds. A chat belongs to the first user who works in it; any other
+  user gets 403 for it. The service keeps no users of its own.
+- the service's own **token** (`~/.pii-vault/token`): administration. It reaches every chat, the
+  whole diary and `POST /v1/sessions/purge`, and needs no router.
+
+`GET /v1/me` tells a caller who the service takes it for.
 
 | Route | Purpose |
 |---|---|
@@ -267,6 +277,8 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | Variable | Default | |
 |---|---|---|
 | `PII_VAULT_HOME` | `~/.pii-vault` | database, token, logs |
+| `PII_VAULT_ROUTER_URL` | – (launchd file: `http://127.0.0.1:8424`) | LLM router that manages the users; empty: only the service's token opens |
+| `PII_VAULT_IDENTITY_TTL` | 120 | seconds an answer of the router is remembered |
 | `PII_VAULT_GRACE` | `2` | seconds a new review waits for a review screen to take it |
 | `PII_VAULT_GRACE_UNATTENDED` | `0.5` | the same for a chat whose last review nobody took |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | see above | confidentiality markings, comma separated; `off` for none |

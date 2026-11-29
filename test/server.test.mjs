@@ -247,7 +247,7 @@ test("without the vault nothing is sent, unless the user chose otherwise", async
   }
   const missing = await load({})
   try {
-    await assert.rejects(missing.hooks.context(request()), /vaultURL und vaultKey fehlen/)
+    await assert.rejects(missing.hooks.context(request()), /vaultURL und userKey fehlen/)
   } finally {
     missing.restore()
   }

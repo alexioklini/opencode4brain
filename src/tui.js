@@ -29,7 +29,7 @@ const plugin = {
     const router = routerURL && options.apiKey ? createRouterClient(httpTransport(routerURL, options.apiKey)) : null
     const toast = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Schutz", message })
     const fail = (error) => toast(String((error && error.message) || error), "error")
-    if (!vault) toast("vaultURL und vaultKey fehlen in den Plugin-Optionen: Anfragen werden nicht gesendet.", "error")
+    if (!vault) toast("vaultURL und userKey fehlen in den Plugin-Optionen: Anfragen werden nicht gesendet.", "error")
 
     const modelNames = moaResolveNames((file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
     const watchMoa = router ? createMoaWatcher(router, (run) =>
@@ -243,6 +243,7 @@ const plugin = {
         try {
           info.health = await vault.health()
           info.stats = await vault.stats()
+          info.me = await vault.me().catch(() => null)   // a service before 1.2.0 does not know the route
         } catch (error) {
           info.error = String((error && error.message) || error)
         }

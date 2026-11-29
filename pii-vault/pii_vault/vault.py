@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS events (
     duration_ms REAL, data TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS events_by_session ON events (session_id, id);
 CREATE INDEX IF NOT EXISTS events_by_kind ON events (kind, id);
+CREATE TABLE IF NOT EXISTS session_owners (
+    session_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, user_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS session_owners_by_user ON session_owners (user_id);
 """
 
 GLOBAL = "GLOBAL"
@@ -256,6 +260,36 @@ class Store:
                                    (*values, max(1, min(int(limit), 1000)))).fetchall()
         return [{"id": r[0], "ts": r[1], "session_id": r[2], "kind": r[3], "request_id": r[4], "duration_ms": r[5],
                  "data": json.loads(r[6] or "{}")} for r in rows]
+
+    # ---- whose chat it is (the users live in the router; here only their id and name) ----
+
+    def owner(self, session_id: str) -> int | None:
+        with self.lock:
+            row = self.db.execute("SELECT user_id FROM session_owners WHERE session_id=?", (session_id,)).fetchone()
+            return row[0] if row else None
+
+    def claim(self, session_id: str, user_id: int, user_name: str) -> int:
+        """The chat belongs to the first user who works in it; returns the owner's id."""
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO session_owners (session_id, user_id, user_name) VALUES (?,?,?)",
+                            (session_id, user_id, user_name))
+            self.commit()
+            return self.owner(session_id)
+
+    def owned(self, user_id: int) -> set[str]:
+        with self.lock:
+            return {row[0] for row in self.db.execute("SELECT session_id FROM session_owners WHERE user_id=?", (user_id,))}
+
+    def owners(self) -> dict[str, dict]:
+        with self.lock:
+            return {row[0]: {"id": row[1], "name": row[2]}
+                    for row in self.db.execute("SELECT session_id, user_id, user_name FROM session_owners")}
+
+    def holds(self, session_id: str) -> bool:
+        """Whether anything is stored for this chat."""
+        with self.lock:
+            return any(self.db.execute(sql, (session_id,)).fetchone() for sql in (
+                "SELECT 1 FROM entities WHERE session_id=? LIMIT 1", "SELECT 1 FROM decisions WHERE scope_id=? LIMIT 1"))
 
     def decision(self, session_id: str, entity_type: str, raw: str) -> str | None:
         """'confirmed', 'false_positive' or None; a decision for this chat wins over the general one."""
