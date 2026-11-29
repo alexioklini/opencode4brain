@@ -531,6 +531,8 @@
             h('dl', { class: 'facts' },
               h('dt', {}, 'Erkennung'), h('dd', {}, count(cache.detections) + ' Texte'),
               h('dt', {}, 'Deckung'), h('dd', {}, count(cache.masked) + ' Texte'),
+              h('dt', {}, 'Belegt'), h('dd', {}, number.format(Object.values(cache.used_mb || {}).reduce((a, b) => a + b, 0))
+                + ' von ' + count(cache.budget_mb) + ' MB'),
               h('dt', {}, 'Treffer'), h('dd', {}, count(cache.hits) + ' von ' + count(lookups)
                 + (lookups ? ' (' + number.format(100 * cache.hits / lookups) + ' %)' : '')),
               h('dt', {}, 'Stand der Entscheidungen'), h('dd', {}, count(cache.decision_epoch)),

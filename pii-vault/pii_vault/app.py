@@ -1,6 +1,7 @@
 """HTTP interface of the PII vault. Every route except /health needs the bearer token."""
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hmac
 import logging
@@ -11,6 +12,7 @@ import traceback
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -127,6 +129,7 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
                         review_timeout=number("PII_VAULT_REVIEW_TIMEOUT", 7200),
                         max_full_chars=int(number("PII_VAULT_MAX_FULL_CHARS", 400000)),
                         detect_threads=workers.slots if workers else threads,
+                        cache_mb=int(number("PII_VAULT_CACHE_MB", 512)), max_chats=int(number("PII_VAULT_CHATS", 300)),
                         confidential_markers=confidential_markers())
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -260,8 +263,31 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         return review
 
     @app.post("/v1/review/{review_id}/wait", dependencies=guard)
-    def wait(review_id: str, timeout: float = 25.0):
-        return {"status": engine.wait_review(review_id, max(0.0, min(timeout, 55.0)))}
+    async def wait(review_id: str, timeout: float = 25.0):
+        """Held until the review is over or `timeout` seconds passed ("waiting": call again).
+        No thread is held meanwhile: a decision wakes the waiter, and a look at the review
+        (a thread for a moment) happens only when its time can be up."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, min(timeout, 55.0))
+        over = asyncio.Event()
+        watcher = lambda: loop.call_soon_threadsafe(over.set)  # noqa: E731
+        try:
+            while True:
+                state, again = await run_in_threadpool(engine.review_step, review_id)
+                if state != "open":
+                    return {"status": state}
+                left = deadline - loop.time()
+                if left <= 0:
+                    return {"status": "waiting"}
+                if not await run_in_threadpool(engine.watch_review, review_id, watcher):
+                    continue   # it ended between the two looks
+                try:
+                    await asyncio.wait_for(over.wait(), min(left, again))
+                except asyncio.TimeoutError:
+                    pass
+                engine.unwatch_review(review_id, watcher)
+        finally:
+            engine.unwatch_review(review_id, watcher)   # also when the caller hung up
 
     @app.post("/v1/review/{review_id}/resolve", dependencies=guard)
     def resolve(review_id: str, body: ResolveBody):

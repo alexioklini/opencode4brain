@@ -272,6 +272,8 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | `PII_VAULT_DETECT_PROCESSES` | `2` | detection processes, each with the models loaded (about 0.75 GB); `0`: detection on threads of the server process |
 | `PII_VAULT_DETECT_THREADS` | `3` (without detection processes `4`) | detections at once per detection process |
 | `PII_VAULT_THREADS` | `256` | calls worked on at once |
+| `PII_VAULT_CACHE_MB` | `512` | memory the caches may take, in MB of text: masked texts, tables, findings |
+| `PII_VAULT_CHATS` | `300` | vaults of this many recently used chats stay in memory; others are read from the database when they come back |
 | `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy models |
 | `PII_VAULT_EXTRA_ENTITIES` | | `URL` |
 

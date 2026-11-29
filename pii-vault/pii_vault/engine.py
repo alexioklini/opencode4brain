@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from . import normalize as nz
 from . import structured
-from .vault import GLOBAL, ORIGIN_RANK, Cache, Detections, SessionVault, Store, digest
+from .vault import GLOBAL, ORIGIN_RANK, Cache, Detections, SessionVault, Store, digest, findings_weight
 
 MODES = ("full", "fast", "vault")
 DECISIONS = ("confirmed", "once", "false_positive")
@@ -40,6 +40,15 @@ class Review:
     # Items that stand for a whole table column: item index -> [(decision key, value)]. Kept apart
     # from `items`, which goes to the review screen: a column is shown as one line, not as its values.
     columns: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
+    watchers: list = field(default_factory=list)   # called when the review is over (async waiters)
+
+    def wake(self) -> None:
+        self.event.set()
+        for watcher in list(self.watchers):
+            try:
+                watcher()
+            except Exception:  # noqa: BLE001 - a waiter that is gone must not stop the others
+                pass
 
 
 class _Slots:
@@ -93,7 +102,8 @@ class _Gate:
 class Engine:
     def __init__(self, store: Store, detector, *, grace: float = 2.0, grace_unattended: float = 0.5,
                  review_timeout: float = 7200.0, max_full_chars: int = 400_000, clock=time.monotonic,
-                 confidential_markers=nz.CONFIDENTIAL_MARKERS, detect_threads: int = 4):
+                 confidential_markers=nz.CONFIDENTIAL_MARKERS, detect_threads: int = 4,
+                 cache_mb: int = 512, max_chats: int = 300):
         self.store = store
         self.detector = detector
         self.grace = grace                    # how long a new review waits for a review screen to take it
@@ -104,7 +114,11 @@ class Engine:
         self.review_timeout = review_timeout
         self.max_full_chars = max_full_chars
         self.clock = clock
-        self.vaults: dict[str, SessionVault] = {}
+        # Chats in memory, the one used last at the end. More than `max_chats` and the one idle
+        # longest is let go; it is read from the database again when it comes back.
+        self.vaults: collections.OrderedDict[str, SessionVault] = collections.OrderedDict()
+        self.max_chats = max(1, int(max_chats))
+        self.cache_bytes = max(8, int(cache_mb)) * 1_000_000   # shared by the caches below
         self.reviews: dict[str, Review] = {}
         self.global_epoch = 1
         self.confidential = nz.confidential_pattern(confidential_markers or ())
@@ -115,16 +129,23 @@ class Engine:
         self.detect_slots = _Slots(max(1, int(detect_threads)))
         self.cache_lock = threading.Lock()    # the caches of detection and of tables, and `running`
         self.running: dict[tuple, threading.Event] = {}   # texts being searched right now
-        self.known = Detections(store.path)   # findings per piece of text, kept across restarts
+        # findings per piece of text, kept across restarts
+        self.known = Detections(store.path, memory_bytes=self.cache_bytes * 15 // 100)
         # Texts sent ahead of their use (a project's files): searched in the background, behind
         # every request that somebody waits for.
         self.prepare_queue: collections.deque[tuple[str, str]] = collections.deque()   # (reference, text)
         self.prepare_chars = 0
         self.prepare_limit = 256_000_000
         self.prepare_worker: threading.Thread | None = None
-        self.detections = Cache(4096)
-        self.masked = Cache(8192)
-        self.structures = Cache(1024)         # tables of a text and the types of their columns
+        # The caches share `cache_mb` megabytes of text, measured in characters: masked texts get
+        # the most, a chat's whole history is in there; then the tables found in texts, the
+        # findings per piece and the findings per whole text.
+        self.detections = Cache(100_000, self.cache_bytes * 10 // 100, findings_weight)
+        self.masked = Cache(500_000, self.cache_bytes * 55 // 100, lambda entry: 100 + len(entry[1]))
+        # tables of a text and the types of their columns
+        self.structures = Cache(20_000, self.cache_bytes * 20 // 100, lambda plan: 50 if not plan else (
+            500 + 2 * (len(plan.outside) + len(plan.inside)) + 200 * len(plan.cells)
+            + (sum(len(value) for _, _, value in plan.strings) if plan.strings else 0)))
         self._decision_maps: dict[tuple[str, str], tuple[int, dict]] = {}
 
     @property
@@ -132,9 +153,19 @@ class Engine:
         return self.store.lock
 
     def vault(self, session_id: str) -> SessionVault:
-        if session_id not in self.vaults:
-            self.vaults[session_id] = SessionVault(self.store, session_id)
-        return self.vaults[session_id]
+        vault = self.vaults.get(session_id)
+        if vault is None:
+            vault = self.vaults[session_id] = SessionVault(self.store, session_id)
+            if len(self.vaults) > self.max_chats:
+                held = {review.session_id for review in self.reviews.values() if review.state == "open"}
+                for idle in list(self.vaults):
+                    if len(self.vaults) <= self.max_chats:
+                        break
+                    if idle != session_id and idle not in held:
+                        del self.vaults[idle]
+        else:
+            self.vaults.move_to_end(session_id)
+        return vault
 
     # ---- detection --------------------------------------------------------------
 
@@ -589,7 +620,7 @@ class Engine:
         for old in self.reviews.values():
             if old.session_id == session_id and old.state == "open":
                 old.state = "unattended"
-                old.event.set()
+                old.wake()
         review = Review(str(uuid.uuid4()), session_id, items, self.clock(), columns=columns)
         self.reviews[review.id] = review
         self.store.event("review_opened", session_id, review=review.id, findings=len(items),
@@ -618,36 +649,61 @@ class Engine:
                              waited_ms=round((self.clock() - review.created) * 1000))
             return {"id": review.id, "session_id": review.session_id, "items": review.items}
 
-    def wait_review(self, review_id: str, timeout: float = 25.0) -> str:
-        """Blocks up to `timeout` seconds. 'waiting' means: call again."""
+    def review_step(self, review_id: str) -> tuple[str, float]:
+        """One look at a review: closes it when its time is over, and says what it is now and
+        after how many seconds it can change by time alone (a decision can end it sooner).
+        States: not_found | open | resolved | unattended | timeout."""
         with self.lock:
             review = self.reviews.get(review_id)
-        if review is None:
-            return "not_found"
+            if review is None:
+                return "not_found", 0.0
+            if review.state != "open":
+                return review.state, 0.0
+            age = self.clock() - review.created
+            grace = self.grace_unattended if review.session_id in self.unattended else self.grace
+            if age > self.review_timeout:
+                review.state = "timeout"
+            elif not review.attended and age > grace:
+                review.state = "unattended"
+                self.unattended.add(review.session_id)
+            if review.state != "open":
+                review.wake()
+                self.store.event("review_closed", review.session_id, review=review.id, reason=review.state,
+                                 attended=review.attended, open_ms=round(age * 1000),
+                                 waited_short=review.state == "unattended" and age < self.grace)
+                return review.state, 0.0
+            return "open", max(0.01, (self.review_timeout if review.attended else grace) - age + 0.005)
+
+    def watch_review(self, review_id: str, watcher) -> bool:
+        """`watcher()` is called once the review is over. False: it is over already, or unknown."""
+        with self.lock:
+            review = self.reviews.get(review_id)
+            if review is None or review.state != "open":
+                return False
+            review.watchers.append(watcher)
+            return True
+
+    def unwatch_review(self, review_id: str, watcher) -> None:
+        """Without the lock, so that a waiter that is cancelled can leave without waiting for it."""
+        review = self.reviews.get(review_id)
+        try:
+            review.watchers.remove(watcher)
+        except (AttributeError, ValueError):
+            pass
+
+    def wait_review(self, review_id: str, timeout: float = 25.0) -> str:
+        """Blocks up to `timeout` seconds. 'waiting' means: call again. Holds a thread while it
+        waits; the HTTP interface waits without one (app.py)."""
         deadline = self.clock() + timeout
-        while review.state == "open":
+        while True:
+            state, again = self.review_step(review_id)
+            if state != "open":
+                return state
             now = self.clock()
-            with self.lock:
-                age = now - review.created
-                if age > self.review_timeout:
-                    review.state = "timeout"
-                elif not review.attended and age > (
-                        self.grace_unattended if review.session_id in self.unattended else self.grace):
-                    review.state = "unattended"
-                    self.unattended.add(review.session_id)
-                if review.state != "open":
-                    review.event.set()
-                    self.store.event("review_closed", review.session_id, review=review.id, reason=review.state,
-                                     attended=review.attended, open_ms=round(age * 1000),
-                                     waited_short=review.state == "unattended" and age < self.grace)
-                    break
             if now >= deadline:
                 return "waiting"
             # Sleep until something can change: a decision (the event), the end of the grace period, the deadline.
-            grace = self.grace_unattended if review.session_id in self.unattended else self.grace
-            until_grace = grace - age if not review.attended else 0.5
-            review.event.wait(max(0.01, min(0.5, deadline - now, until_grace + 0.005)))
-        return review.state
+            self.reviews[review_id].event.wait(max(0.01, min(0.5, deadline - now, again)))
 
     def resolve_review(self, review_id: str, decisions: dict[int, str], default: str = "confirmed") -> dict:
         with self.lock:
@@ -672,7 +728,7 @@ class Engine:
                 self._decide_column(review.session_id, entity_type, values, decision)
             self._decide(review.session_id, entries)
             review.state = "resolved"
-            review.event.set()
+            review.wake()
             self.store.event("review_resolved", review.session_id, review=review.id, decisions=counts,
                              columns=[{"type": entity_type, "values": len(values), "decision": decision}
                                       for entity_type, values, decision in columns],
@@ -848,7 +904,12 @@ class Engine:
                 "known_pieces": self.known.count(),
                 "prepare": {"waiting": len(self.prepare_queue), "chars": self.prepare_chars},
                 "cache": {"detections": len(self.detections.entries), "masked": len(self.masked.entries),
-                          "structures": len(self.structures.entries),
+                          "structures": len(self.structures.entries), "pieces": len(self.known.recent.entries),
+                          "budget_mb": self.cache_bytes // 1_000_000,
+                          "used_mb": {"masked": round(self.masked.weight / 1e6, 1), "structures": round(self.structures.weight / 1e6, 1),
+                                      "detections": round(self.detections.weight / 1e6, 1),
+                                      "pieces": round(self.known.recent.weight / 1e6, 1)},
+                          "max_chats": self.max_chats,
                           "hits": self.detections.hits + self.masked.hits,
                           "misses": self.detections.misses + self.masked.misses,
                           "decision_epoch": self.global_epoch},

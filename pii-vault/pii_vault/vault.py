@@ -16,7 +16,7 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from rapidfuzz import fuzz
+from rapidfuzz import fuzz, process
 
 from . import normalize as nz
 
@@ -97,9 +97,9 @@ class Detections:
     while the file is held there (`set_ref` under the file's reference, `release` when it is
     gone); every other piece is dropped by `purge` when nobody asked for it in `days` days."""
 
-    def __init__(self, path: str = ":memory:", memory: int = 50_000):
+    def __init__(self, path: str = ":memory:", memory: int = 500_000, memory_bytes: int | None = None):
         self.lock = threading.Lock()
-        self.recent = Cache(memory)
+        self.recent = Cache(memory, memory_bytes, findings_weight)
         self.db = sqlite3.connect(path, check_same_thread=False, timeout=60)
         if path != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -184,7 +184,7 @@ class Detections:
             gone = self.db.execute("DELETE FROM detections WHERE used_day < ? AND digest NOT IN (SELECT digest FROM detection_refs)",
                                    (self.today() - int(days),)).rowcount
             self.db.commit()
-            self.recent.entries.clear()
+            self.recent.clear()
             return gone
 
     def count(self) -> int:
@@ -364,6 +364,13 @@ class SessionVault:
         self.alias_lower: dict[str, tuple[str, int]] = {}
         self.persons: dict[tuple[str, int], dict[str, str]] = {}
         self.orgs: dict[tuple[str, int], str] = {}
+        # Who a new name is compared with is looked up, not gone through: persons by the sound
+        # and by the spelling of their surname, firms by their core. `order` keeps the order of
+        # arrival, which decides among several that fit.
+        self.person_sound: dict[str, set[tuple[str, int]]] = {}
+        self.person_last: dict[str, set[tuple[str, int]]] = {}
+        self.org_core: dict[str, set[tuple[str, int]]] = {}
+        self.order: dict[tuple[str, int], int] = {}
         # Which spellings can occur in a text is answered by its words, not by trying every value:
         # first word of a spelling (lower case) -> (order, spelling, is an alias, entity, its other words).
         self.heads: dict[str, list[tuple]] = {}
@@ -434,12 +441,23 @@ class SessionVault:
             initial, first, last = nz.name_parts(surface)
             current = self.persons.get(entity.key)
             if not current or (first and not current["first"]) or len(last) > len(current["last"]):
-                self.persons[entity.key] = {"initial": initial, "first": first, "last": last,
-                                            "phonetic": nz.phonetic_code(last) if len(last) >= 4 else ""}
+                if current:
+                    self.person_sound.get(current["phonetic"].split(":")[0], set()).discard(entity.key)
+                    self.person_last.get(current["last"], set()).discard(entity.key)
+                profile = {"initial": initial, "first": first, "last": last,
+                           "phonetic": nz.phonetic_code(last) if len(last) >= 4 else ""}
+                self.persons[entity.key] = profile
+                self.order.setdefault(entity.key, len(self.order))
+                if last:
+                    self.person_sound.setdefault(profile["phonetic"].split(":")[0], set()).add(entity.key)
+                    self.person_last.setdefault(last, set()).add(entity.key)
         elif entity.entity_type == "ORGANIZATION":
             core = nz.org_core(surface)
             if len(core) >= 4 and len(core) > len(self.orgs.get(entity.key, "")):
+                self.org_core.get(self.orgs.get(entity.key, ""), set()).discard(entity.key)
                 self.orgs[entity.key] = core
+                self.order.setdefault(entity.key, len(self.order))
+                self.org_core.setdefault(core, set()).add(entity.key)
 
     # ---- linking: is this a value we already know? ---------------------------------
 
@@ -449,7 +467,12 @@ class SessionVault:
             return None
         phonetic = nz.phonetic_code(last)
         hits: list[tuple[str, int]] = []
-        for key, profile in self.persons.items():
+        # Only who sounds alike or is spelled nearly alike can fit: looked up, then checked as ever.
+        near = set(self.person_sound.get(phonetic.split(":")[0], ()))
+        for known, _, _ in process.extract(last, self.person_last.keys(), scorer=fuzz.ratio, score_cutoff=85, limit=None):
+            near.update(self.person_last[known])
+        for key in sorted(near, key=self.order.__getitem__):
+            profile = self.persons[key]
             if not profile["last"]:
                 continue
             # Two people with different first names stay two people, however alike the surname.
@@ -472,13 +495,17 @@ class SessionVault:
         core = nz.org_core(surface)
         if len(core) < 4:
             return None
-        best, best_score = None, 0.0
-        for key, known in self.orgs.items():
-            if known == core:
-                return key
-            score = fuzz.ratio(core, known)
-            if score >= 90 and score > best_score:
-                best, best_score = key, score
+        # The first firm with the same core; failing that the most alike of those close enough,
+        # among equals the one that came first.
+        same = self.org_core.get(core)
+        if same:
+            return min(same, key=self.order.__getitem__)
+        best, best_rank = None, (0.0, 0)
+        for known, score, _ in process.extract(core, self.org_core.keys(), scorer=fuzz.ratio, score_cutoff=90, limit=None):
+            for key in self.org_core[known]:
+                rank = (score, -self.order[key])
+                if best is None or rank > best_rank:
+                    best, best_rank = key, rank
         return best
 
     def find(self, surface: str, entity_type: str) -> Entity | None:
@@ -962,14 +989,32 @@ class SessionVault:
         return {key for key in ((m.group(1), int(m.group(2))) for m in nz.TOKEN_RE.finditer(text)) if key in self.entities}
 
 
-class Cache:
-    """Bounded LRU for results that cost time: detection per text, masking per session state."""
+def findings_weight(findings) -> int:
+    """About the bytes a list of findings takes in memory."""
+    return 120 + sum(len(f.text) + len(f.context) + 80 for f in findings)
 
-    def __init__(self, max_entries: int = 8192):
+
+class Cache:
+    """Bounded LRU for results that cost time: detection per text, masking per chat.
+
+    Bounded by number and, with `weigh`, by size: a masked text can be a few characters or a
+    whole document, and a count says nothing about the memory it takes. What was used least
+    recently goes first; the newest entry always stays."""
+
+    def __init__(self, max_entries: int = 8192, max_weight: int | None = None, weigh=None):
         self.max_entries = max_entries
+        self.max_weight = max_weight
+        self.weigh = weigh
         self.entries: OrderedDict[tuple, object] = OrderedDict()
+        self.weights: dict[tuple, int] = {}
+        self.weight = 0
         self.hits = 0
         self.misses = 0
+
+    def clear(self) -> None:
+        self.entries.clear()
+        self.weights.clear()
+        self.weight = 0
 
     def get(self, key: tuple):
         value = self.entries.get(key)
@@ -983,5 +1028,11 @@ class Cache:
     def put(self, key: tuple, value) -> None:
         self.entries[key] = value
         self.entries.move_to_end(key)
-        while len(self.entries) > self.max_entries:
-            self.entries.popitem(last=False)
+        if self.weigh is not None:
+            weight = int(self.weigh(value))
+            self.weight += weight - self.weights.get(key, 0)
+            self.weights[key] = weight
+        while len(self.entries) > 1 and (len(self.entries) > self.max_entries
+                                         or (self.max_weight is not None and self.weight > self.max_weight)):
+            old, _ = self.entries.popitem(last=False)
+            self.weight -= self.weights.pop(old, 0)

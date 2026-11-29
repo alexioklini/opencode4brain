@@ -500,8 +500,17 @@ def test_the_diary_counts_tables_and_columns_without_values_or_headers(make_engi
     assert events["review_resolved"]["columns"] == [{"type": "PERSON", "values": 3, "decision": "false_positive"},
                                                     {"type": "EMAIL_ADDRESS", "values": 3, "decision": "once"},
                                                     {"type": "PHONE_NUMBER", "values": 2, "decision": "once"}]
-    # Without the time stamps: their milliseconds can spell "664" by chance.
-    written = json.dumps([[event["kind"], event["session_id"], event["data"]] for event in engine.store.events()], ensure_ascii=False)
+    # Only what is text: time stamps and measured milliseconds can spell "664" by chance.
+    def texts(value):
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, dict):
+            return [text for key, item in value.items() for text in [key, *texts(item)]]
+        if isinstance(value, list):
+            return [text for item in value for text in texts(item)]
+        return []
+
+    written = json.dumps([[event["kind"], event["session_id"], texts(event["data"])] for event in engine.store.events()], ensure_ascii=False)
     for value in ("Huber", "Koch", "Gruber", "Anna", "example", "664", "Nachname", "Kundennr", "kunden.csv"):
         assert value not in written.replace("Werkzeug read · kunden.csv", ""), value
 

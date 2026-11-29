@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.5.0 · Dienst `pii-vault` 1.1.0
+Stand: 29.11.2026 · Plugin `opencode4brain` 0.5.0 · Dienst `pii-vault` 1.1.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -433,6 +433,8 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   ▼ Anfrage geht ans Modell
 ```
 
+- **Warten kostet nichts:** Der gehaltene Aufruf, mit dem der Server-Teil auf die Entscheidung
+  wartet, belegt im Dienst keinen Thread. Hundert Nutzer vor ihrem Prüfdialog halten niemanden auf.
 - **Kein Polling:** Der Server-Teil meldet die Prüfung als Ereignis über opencodes eigenen
   Ereignisstrom (`rpc.opencode4brain.review`). Die Oberfläche übernimmt sie mit **einem**
   Aufruf; danach wartet die Anfrage auf die Entscheidung. Der Server-Teil wartet mit einem
@@ -602,12 +604,23 @@ Platzhalter und Art.
 
 Bei jeder Modellanfrage geht der ganze Verlauf an den Dienst. Rechenzeit kostet nur, was neu ist.
 
-| Speicher | Schlüssel | Wo, wie groß | Wird ungültig durch |
+| Speicher | Schlüssel | Wo | Wird ungültig durch |
 |---|---|---|---|
-| **Funde je Textstück** | Prüfstufe + Prüfsumme des Stücks | Datenbank (Tabelle `detections`) und 50 000 Stücke im Arbeitsspeicher; übersteht einen Neustart | nichts – was ein Stück enthält, hängt nur vom Stück ab und gilt für alle Chats. Zur Aufbewahrung siehe unten |
-| **Erkennung je Text** | Prüfstufe + Prüfsumme des ganzen Texts | Arbeitsspeicher, 4 096 Texte | nichts |
-| **Tabellen** | Prüfstufe + Prüfsumme des Texts | Arbeitsspeicher, 1 024 Texte | nichts |
-| **Deckung** | Tresor des Chats, wie er geladen ist + Prüfsumme des Texts | Arbeitsspeicher, 8 192 Texte | nur durch das, was den Text berühren kann (siehe unten) |
+| **Funde je Textstück** | Prüfstufe + Prüfsumme des Stücks | Datenbank (Tabelle `detections`) und Arbeitsspeicher; übersteht einen Neustart | nichts – was ein Stück enthält, hängt nur vom Stück ab und gilt für alle Chats. Zur Aufbewahrung siehe unten |
+| **Erkennung je Text** | Prüfstufe + Prüfsumme des ganzen Texts | Arbeitsspeicher | nichts |
+| **Tabellen** | Prüfstufe + Prüfsumme des Texts | Arbeitsspeicher | nichts |
+| **Deckung** | Tresor des Chats, wie er geladen ist + Prüfsumme des Texts | Arbeitsspeicher | nur durch das, was den Text berühren kann (siehe unten) |
+
+**Größe.** Die Speicher im Arbeitsspeicher teilen sich ein Budget (`PII_VAULT_CACHE_MB`, Standard
+512 MB Text): 55 % gedeckte Texte, 20 % Tabellen, 15 % Funde je Stück, 10 % Erkennung je Text.
+Begrenzt wird nach Größe, nicht nach Stückzahl – ein gedeckter Text kann ein Satz sein oder ein
+ganzes Dokument. Was am längsten nicht gebraucht wurde, fällt zuerst heraus und wird bei Bedarf
+neu gerechnet. Dazu hält der Dienst die Tresore der zuletzt benutzten Chats im Arbeitsspeicher
+(`PII_VAULT_CHATS`, Standard 300); ein Chat, der herausfällt, wird beim nächsten Zugriff aus der
+Datenbank gelesen. Gemessen (Hauptprozess, ohne die Erkennungsprozesse): 113 MB nach dem Start;
+279 MB mit 70 Chats und 32 000 Werten; 567 MB mit 140 Chats, 58 000 Werten und 42 MB Dokumenten
+im Verlauf – davon belegten die Zwischenspeicher 98 MB. Den größeren Teil brauchen die Tresore:
+rund 4 bis 5 KB je Wert eines Chats.
 
 **Textstücke.** Ein Text wird an Zeilenumbrüchen in Stücke von durchschnittlich 3 000 und
 höchstens 8 000 Zeichen geschnitten. Wo ein Stück endet, entscheidet allein die Zeile vor dem
@@ -721,6 +734,8 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | `PII_VAULT_DETECT_PROCESSES` | 2 | Erkennungsprozesse; 0: Erkennung im Hauptprozess |
 | `PII_VAULT_DETECT_THREADS` | 3 (ohne Erkennungsprozesse 4) | gleichzeitige Erkennungen je Erkennungsprozess |
 | `PII_VAULT_THREADS` | 256 | gleichzeitig bearbeitete Aufrufe |
+| `PII_VAULT_CACHE_MB` | 512 | Budget der Zwischenspeicher im Arbeitsspeicher, in MB Text (Abschnitt 11) |
+| `PII_VAULT_CHATS` | 300 | so viele zuletzt benutzte Chats bleiben im Arbeitsspeicher |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | vier Kennzeichnungen | eigene Liste, durch Kommas getrennt; `off` schaltet ab |
 | `PII_VAULT_EXTRA_ENTITIES` | – | `URL` |
 | `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy-Modelle |

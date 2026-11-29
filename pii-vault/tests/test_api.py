@@ -181,3 +181,54 @@ def test_texts_sent_ahead_are_searched_in_the_background(real_engine):
     assert client.post("/v1/prepare/release", json={"prefix": "wiki:akte/"}, headers=auth).json()["released"] > 0
     assert client.get("/v1/prepare/refs", headers=auth).json()["refs"] == []
     assert client.post("/v1/prepare/release", json={}, headers=auth).status_code == 400
+
+
+def test_a_hundred_reviews_waited_for_hold_no_threads(make_engine):
+    """Every open review is waited for by a held call. With a thread each, a hundred users
+    looking at their review screens would leave nothing for anybody else."""
+    import asyncio
+    import time
+    import anyio.to_thread
+    import httpx
+    from pii_vault.app import create_app
+    engine = make_engine({"Lukas Maier": "PERSON"}, grace=60)
+    app = create_app(engine, token="t")
+    auth = {"Authorization": "Bearer t"}
+
+    async def scene():
+        anyio.to_thread.current_default_thread_limiter().total_tokens = 4   # far fewer threads than waiters
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://vault", headers=auth, timeout=30) as client:
+            reviews = []
+            for n in range(100):
+                answer = (await client.post("/v1/anonymize", json={"session_id": f"chat{n}", "interactive": True, "items": [
+                    {"text": "Brief an Lukas Maier", "mode": "full", "source": "Eingabe"}]})).json()
+                reviews.append(answer["review"]["id"])
+                assert (await client.post(f"/v1/review/{reviews[-1]}/attend")).status_code == 200
+            waits = [asyncio.create_task(client.post(f"/v1/review/{review}/wait?timeout=20")) for review in reviews]
+            await asyncio.sleep(0.3)
+            assert not any(task.done() for task in waits)
+            started = time.perf_counter()
+            assert (await client.get("/health")).json()["status"] == "ok"
+            other = (await client.post("/v1/anonymize", json={"session_id": "anders", "interactive": False, "items": [
+                {"text": "Hallo Lukas Maier", "mode": "full", "source": "Eingabe"}]})).json()
+            assert other["texts"] == ["Hallo [[PERSON_1]]"] and time.perf_counter() - started < 1.0
+            # A decision ends its wait at once, the others go on waiting.
+            started = time.perf_counter()
+            assert (await client.post(f"/v1/review/{reviews[7]}/resolve", json={"decisions": [], "default": "once"})).status_code == 200
+            assert (await asyncio.wait_for(waits[7], 2)).json() == {"status": "resolved"} and time.perf_counter() - started < 1.0
+            assert sum(task.done() for task in waits) == 1
+            # Nobody at the screen of a new review: it closes by itself after the grace period.
+            engine.grace = 0.3
+            late = (await client.post("/v1/anonymize", json={"session_id": "allein", "interactive": True, "items": [
+                {"text": "Noch ein Brief an Lukas Maier", "mode": "full", "source": "Eingabe"}]})).json()["review"]["id"]
+            started = time.perf_counter()
+            assert (await client.post(f"/v1/review/{late}/wait?timeout=20")).json() == {"status": "unattended"}
+            assert 0.2 < time.perf_counter() - started < 1.5
+            assert (await client.post("/v1/review/gibt-es-nicht/wait")).json() == {"status": "not_found"}
+            assert (await client.post(f"/v1/review/{reviews[8]}/wait?timeout=0.2")).json() == {"status": "waiting"}
+            for task in waits:
+                task.cancel()
+            await asyncio.gather(*waits, return_exceptions=True)
+        assert all(not review.watchers for review in engine.reviews.values()), "a waiter that left is forgotten"
+
+    asyncio.run(scene())

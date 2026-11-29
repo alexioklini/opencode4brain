@@ -299,13 +299,13 @@ einem Profiler (`cProfile`, `py-spy`) zu belegen, bevor Code geändert wird.
 | Schritt | Stand |
 |---|---|
 | 1 Messgrundlage | **erledigt** (`bench.py`: Protokollauswertung, Profile `prose` und `docs`, `--think`, `--prepare`) |
-| 2 Aufnehmen in einem Schritt | **teilweise**: ein Schreibvorgang je Anfrage, WAL; die Funde eines Texts werden je Chat nur einmal übernommen. **Offen:** Personenvergleich über einen Index |
+| 2 Aufnehmen in einem Schritt | **erledigt**: ein Schreibvorgang je Anfrage, WAL; die Funde eines Texts werden je Chat nur einmal übernommen; Personen und Firmen werden über einen Index nachgeschlagen (Laut und Schreibung), ein Test hält das gegen die alte Regel (Dienst 1.1.1) |
 | 3 Erkennung aus der Sperre | **erledigt** |
-| 4 Warten ohne Thread | **teilweise**: Thread-Vorrat 256. **Offen:** `/wait` ohne belegten Thread, Test mit 100 offenen Prüfungen |
+| 4 Warten ohne Thread | **erledigt**: `/wait` belegt keinen Thread mehr; Test mit 100 offenen Prüfungen bei 4 Threads, `/health` und `/v1/anonymize` antworten weiter (Dienst 1.1.1); Thread-Vorrat 256 |
 | 5 Erkennung auf mehrere Prozesse | **erledigt** (`workers.py`, einstellbar, Standard 2 × 3; unter Windows nicht gelaufen) |
 | 6 Nur das passende Sprachmodell | **erledigt** |
 | 7 Deckung | **erledigt**, dazu: gedeckte Texte überleben neue Werte, auch Tabellen |
-| 8 Zwischenspeicher | **offen**: Größen nicht für 70 Chats bemessen, Speicherverbrauch nicht gemessen |
+| 8 Zwischenspeicher | **erledigt**: nach Größe begrenzt, Budget `PII_VAULT_CACHE_MB` (512), höchstens `PII_VAULT_CHATS` (300) Tresore im Speicher (Dienst 1.1.1). Gemessen auf dem Entwicklungsrechner: Hauptprozess 113 MB nach dem Start, 279 MB mit 70 Chats und 32 000 Werten, 567 MB mit 140 Chats, 58 000 Werten und 42 MB Dokumenten; die Zwischenspeicher belegten dabei 98 MB, den Rest die Tresore (4 bis 5 KB je Wert) |
 | 9 Weniger über das Netz | **nicht gebaut und nach den Messungen nicht nötig** (Zeit außerhalb des Dienstes: Millisekunden) |
 | 10 Große Tabellen | **offen**, vollständig. Die Spaltenregel ist in [`plan-nutzer.md`](plan-nutzer.md) beschrieben (Abschnitt „Spalten: eine Regel statt tausender Einzelentscheidungen“, dort Schritt 6 und die Fragen 10 und 11) und wird mit jenem Vorhaben gebaut; hier bleiben die Platzhalterliste je Antwort, das Blättern in `/findings` und das Messprofil „Tabelle“ |
 | 11 Abschlussmessung | **erledigt für den M4** (Tabelle oben); nicht gemessen, während das lokale Modell rechnet |

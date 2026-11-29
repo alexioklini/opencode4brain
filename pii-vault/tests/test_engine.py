@@ -527,3 +527,111 @@ def test_the_findings_of_a_text_are_taken_in_once_and_asked_about_until_decided(
     assert set(seen) == {"Anna Huber"}, "a decision was taken: the texts are gone through once more"
     del seen[:]
     assert engine.anonymize("s", history, True)["review"] is None and seen == []
+
+
+# ---- who a new name is compared with is looked up ------------------------------------------
+
+def test_looking_persons_and_firms_up_links_names_as_going_through_all_of_them_did():
+    import random
+    from rapidfuzz import fuzz
+    from pii_vault import normalize as nz
+
+    def person_scan(vault, surface):   # the rule as it was written before the index
+        initial, first, last = nz.name_parts(surface)
+        if len(last) < 4:
+            return None
+        phonetic = nz.phonetic_code(last)
+        hits = []
+        for key, profile in vault.persons.items():
+            if not profile["last"]:
+                continue
+            if initial and profile["initial"] and initial != profile["initial"]:
+                continue
+            if first and profile["first"] and len(first) > 1 and len(profile["first"]) > 1 and fuzz.ratio(first, profile["first"]) < 80:
+                continue
+            alike = fuzz.ratio(nz.sound_spelling(last), nz.sound_spelling(profile["last"]))
+            if (profile["phonetic"].split(":")[0] == phonetic.split(":")[0] and alike >= 80) or fuzz.ratio(last, profile["last"]) >= 85:
+                hits.append(key)
+        return hits[0] if len(hits) == 1 or (hits and first) else None
+
+    def org_scan(vault, surface):
+        core = nz.org_core(surface)
+        if len(core) < 4:
+            return None
+        best, best_score = None, 0.0
+        for key, known in vault.orgs.items():
+            if known == core:
+                return key
+            score = fuzz.ratio(core, known)
+            if score >= 90 and score > best_score:
+                best, best_score = key, score
+        return best
+
+    rnd = random.Random(11)
+    first = ["Lukas", "Lucas", "Luka", "Anna", "Anne", "Hanna", "Stefan", "Stephan", "Steffen", "Maria", "Marie", "L.", "A.", "", "Jörg", "Joerg", "Georg"]
+    last = ["Maier", "Mayer", "Meier", "Meyer", "Mayr", "Maurer", "Schmidt", "Schmitt", "Schmid", "Schmied", "Müller", "Mueller", "Muller",
+            "Möller", "Hofmann", "Hoffmann", "Hofman", "Christensen", "Kristensen", "Schwarzenegger", "Schwarzeneger", "Wagner", "Wegner",
+            "Huber", "Hueber", "Hubert", "Steiner", "Stainer", "Achleitner", "Aichleitner", "Koch", "Kock", "Li", "Weiß", "Weiss", "Weis"]
+    firms = ["AlpenTech GmbH", "Alpentec AG", "AlpenTechnik GmbH", "Alpen Tech", "Donau Bau GmbH", "Donaubau KG", "Donau Baugesellschaft",
+             "Mustermann & Söhne OG", "Mustermann und Sohn", "ACME Ges.m.b.H.", "ACNE GmbH", "Kreditschutz AG", "Kreditschutzverband"]
+    vault = SessionVault(Store(":memory:"), "s")
+    for _ in range(900):
+        if rnd.random() < 0.75:
+            name = (rnd.choice(first) + " " + rnd.choice(last)).strip()
+            if rnd.random() < 0.15:
+                name = name[:-1] if rnd.random() < 0.5 else name + rnd.choice("nrs")
+            assert vault._match_person(nz.collapse_space(name)) == person_scan(vault, nz.collapse_space(name)), name
+            vault.register(name, "PERSON")
+        else:
+            firm = rnd.choice(firms)
+            if rnd.random() < 0.3:
+                firm = firm.replace("e", "", 1) if rnd.random() < 0.5 else firm.upper()
+            assert vault._match_org(nz.collapse_space(firm)) == org_scan(vault, nz.collapse_space(firm)), firm
+            vault.register(firm, "ORGANIZATION")
+    assert len(vault.persons) > 40 and len(vault.orgs) > 8
+
+
+# ---- the caches have a size, and chats that are idle are let go ----------------------------
+
+def test_a_cache_is_bounded_by_what_its_entries_weigh():
+    from pii_vault.vault import Cache
+    cache = Cache(max_entries=100, max_weight=1000, weigh=len)
+    for n in range(10):
+        cache.put(n, "x" * 300)
+    assert list(cache.entries) == [7, 8, 9] and cache.weight == 900
+    assert cache.get(7) and cache.get(0) is None
+    cache.put(10, "y" * 300)
+    assert list(cache.entries) == [9, 7, 10], "what was used least recently went"
+    cache.put(7, "z" * 50)
+    assert cache.weight == 650, "an entry that is replaced weighs what it weighs now"
+    cache.put(11, "w" * 5000)
+    assert list(cache.entries) == [11], "an entry larger than the cache is kept alone, and is the next to go"
+    cache.put(12, "v")
+    assert list(cache.entries) == [12] and cache.weight == 1
+    counted = Cache(max_entries=2)
+    for n in range(5):
+        counted.put(n, n + 1)
+    assert list(counted.entries) == [3, 4]
+    cache.clear()
+    assert not cache.entries and cache.weight == 0
+
+
+def test_chats_that_are_idle_leave_the_memory_and_come_back_whole(make_engine):
+    engine = make_engine({"Lukas Maier": "PERSON", "Anna Huber": "PERSON"}, max_chats=3, cache_mb=8)
+    for n in range(6):
+        assert engine.anonymize(f"chat{n}", [{"text": f"Brief {n} an Lukas Maier", "mode": "full", "source": "Eingabe"}], False)["texts"] == [
+            f"Brief {n} an [[PERSON_1]]"]
+    assert list(engine.vaults) == ["chat3", "chat4", "chat5"]
+    # A chat with an open review is not let go.
+    review = engine.anonymize("chat3", [{"text": "Brief an Anna Huber", "mode": "full", "source": "Eingabe"}], True)["review"]
+    for n in range(6, 10):
+        engine.anonymize(f"chat{n}", [{"text": "Hallo", "mode": "vault", "source": ""}], False)
+    assert "chat3" in engine.vaults and len(engine.vaults) == 3
+    engine.resolve_review(review["id"], {}, "once")
+    # Back from the database: the same placeholders, and they turn back.
+    again = engine.anonymize("chat0", [{"text": "Brief 0 an Lukas Maier", "mode": "full", "source": "Eingabe"},
+                                       {"text": "und an Anna Huber", "mode": "full", "source": "Eingabe"}], False)["texts"]
+    assert again == ["Brief 0 an [[PERSON_1]]", "und an [[PERSON_2]]"]
+    assert engine.deanonymize("chat3", ["[[PERSON_1]] und [[PERSON_2]]"]) == ["Lukas Maier und Anna Huber"]
+    stats = engine.stats()["cache"]
+    assert stats["budget_mb"] == 8 and stats["max_chats"] == 3 and stats["used_mb"]["masked"] < 8 * 0.55 + 0.01
