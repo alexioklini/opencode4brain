@@ -94,6 +94,66 @@ Festzulegen und zu bauen:
 - **Nachvollziehbarkeit:** Jede Ableitung und jede Rücknahme steht im Protokoll des Dienstes
   (ohne echte Werte) und ist in der Web-GUI sichtbar und dort von Hand aufhebbar.
 
+### Spalten: eine Regel statt tausender Einzelentscheidungen
+
+**Heute** (Stand 0.4.0, `docs/pii-schutz.md` Abschnitt 14.4): Eine Spalte ist im Prüfdialog
+**ein** Eintrag, die Entscheidung wird aber **je Wert** gespeichert.
+
+| Entscheidung für eine Spalte | Was heute gespeichert wird |
+|---|---|
+| Maskieren und merken | eine allgemeine Entscheidung **je Wert** (bei 5 000 Zeilen über 14 000 Zeilen in `decisions`) |
+| Nur in diesem Chat | eine Chat-Entscheidung je Wert |
+| Fehlalarm | eine Chat-Entscheidung „Fehlalarm“ je Wert, nie allgemein |
+
+Das hat Folgen, die mit Nutzern und Teams nicht mehr tragen:
+
+- Die Liste der gemerkten Entscheidungen (GUI, `/pii`) wird unbrauchbar lang; sie besteht dann
+  fast nur aus Tabellenzeilen.
+- „Merken“ merkt sich die **Werte**, nicht die **Spalte**: Kommt dieselbe Datei mit neuen Zeilen,
+  wird nach den neuen gefragt.
+- Jeder Wert einer einmal bestätigten Kundenliste gilt in allen Chats aller Nutzer als
+  entschieden. Bei Stimmen je Nutzer wären das zehntausende Stimmen eines Nutzers auf einen Klick.
+- Die Ableitungsregeln (Team, alle) dürfen aus Spalten nichts ableiten – das muss am Datenmodell
+  hängen, nicht an einer Ausnahmeliste.
+
+**Vorschlag: Spaltenregeln als eigene Art von Entscheidung.**
+
+- Neue Tabelle `column_rules`: Besitzer und Stufe (Chat, Nutzer, Team, alle), **Quelle** (Muster
+  für die Herkunft, z. B. Datei `…/kunden.csv`, Werkzeug `mcp_sql_query`, oder „jede Quelle“),
+  **Überschrift(en)** in vereinheitlichter Form, Art, Entscheidung, Zeitpunkt, Herkunft.
+- „Maskieren und merken“ für eine Spalte legt **eine Regel** an: „Spalte Nachname aus
+  kunden.csv ist Person“. Künftige Anfragen mit dieser Spalte aus dieser Quelle werden ohne
+  Nachfrage gedeckt, auch mit neuen Zeilen. Für die Werte entstehen **keine** Einzelentscheidungen.
+- „Fehlalarm“ für eine Spalte legt eine Regel für diesen Chat an (wie heute nur für den Chat),
+  auf Wunsch für den Nutzer („diese Spalte dieser Datei nie maskieren“) – aber nie für Team
+  oder alle ohne ausdrückliche Handlung eines Verwalters.
+- „Nur in diesem Chat“ bleibt eine Chat-Regel.
+- **Reihenfolge beim Nachschlagen:** Einzelentscheidung für den Wert (Chat → Nutzer → Team →
+  alle) vor Spaltenregel (Chat → Nutzer → Team → alle). Ein Wert, den jemand ausdrücklich als
+  Fehlalarm gewertet hat, bleibt auch in einer maskierten Spalte frei – wie heute der einzelne
+  Fund das letzte Wort hat.
+- **Werte aus Spalten stimmen nicht ab:** Aus einer Spaltenregel entsteht keine Stimme je Wert;
+  die Regeln „zwei aus einem Team“ und „zwei aus verschiedenen Teams“ gelten nur für einzeln
+  bewertete Funde. Ob eine Spaltenregel selbst aufsteigen darf (zwei Nutzer eines Teams
+  bestätigen dieselbe Spalte derselben Quelle), ist eine offene Frage.
+- **Anzeige:** In `/pii`, im Prüfdialog und in der Web-GUI stehen Spaltenregeln als eigene,
+  kurze Liste („Spalte Nachname · kunden.csv · Person · maskieren · 5 000 Werte in diesem Chat“),
+  getrennt von den Einzelentscheidungen; Werte einer Spalte werden dort als Gruppe gezeigt,
+  nicht einzeln.
+- **Bestand:** Die seit 0.4.0 je Wert geschriebenen Entscheidungen aus Spalten sind von
+  Einzelentscheidungen nicht zu unterscheiden. Entweder ab jetzt beim Schreiben kennzeichnen
+  (kleiner Zwischenschritt, sofort möglich: Spalte `origin = 'column'` an `decisions`), oder den
+  Bestand bei der Umstellung so lassen.
+
+Was die Quelle eindeutig macht, ist die eigentliche Schwierigkeit: Ein Dateipfad ist je Rechner
+anders, ein SQL-Werkzeug liefert jede Tabelle unter demselben Namen. Vorschlag: Die Regel
+speichert Werkzeug, vereinheitlichte Herkunft (Dateiname ohne Verzeichnis; bei Abfragen nichts)
+und die Menge der Überschriften der Tabelle als Fingerabdruck; der Nutzer wählt im Dialog
+zwischen „diese Datei“, „jede Tabelle mit diesen Spalten“ und „nur dieses Mal“.
+
+Die Lastseite großer Tabellen (Platzhalterliste je Antwort, Listen in `/pii`) steht in
+[`plan-last.md`](plan-last.md).
+
 ### Plugin und Konfiguration
 
 - `opencode.json`: `vaultKey` entfällt zugunsten des Router-Schlüssels des Nutzers (der schon als
@@ -115,9 +175,11 @@ Festzulegen und zu bauen:
    Nachschlagen in der Reihenfolge Chat → Nutzer → Team → alle; Zwischenspeicher je Nutzer richtig
    ungültig machen (der Stand der Entscheidungen ist dann je Nutzer, nicht mehr einer für alle).
 5. **Vault: Ableitungsregeln** mit Rücknahme, Widerspruch, Ausnahmen; Protokoll; Web-GUI.
-6. **Plugin:** Anmeldung, Anzeige der Herkunft, Wortlaut; Tests und `test/e2e.mjs` mit zwei
+6. **Vault und Plugin: Spaltenregeln** (Tabelle, Nachschlagen, Dialog mit Wahl der Reichweite,
+   Anzeige als eigene Liste), Umgang mit dem Bestand.
+7. **Plugin:** Anmeldung, Anzeige der Herkunft, Wortlaut; Tests und `test/e2e.mjs` mit zwei
    Nutzern in zwei Teams.
-7. **Doku:** `docs/pii-schutz.md` (Entscheidungen, Schnittstelle, Speicherung), Router-Doku.
+8. **Doku:** `docs/pii-schutz.md` (Entscheidungen, Schnittstelle, Speicherung), Router-Doku.
 
 Reihenfolge zu [`docs/plan-last.md`](plan-last.md): die Last zuerst; beide Vorhaben ändern
 `engine.py` und die Zwischenspeicher.
@@ -139,6 +201,11 @@ Reihenfolge zu [`docs/plan-last.md`](plan-last.md): die Last zuerst; beide Vorha
    Kartennummern, Ausweis- und Sozialversicherungsnummern, ganze Spalten.
 9. **Bestand:** Sollen die heute für alle geltenden Entscheidungen bleiben oder dem einen
    bisherigen Nutzer zugeschrieben werden?
+10. **Spaltenregeln:** Woran wird eine Spalte wiedererkannt – an der Datei, an den Überschriften,
+    oder wählt der Nutzer das je Fall? Darf eine Spaltenregel für Team oder alle gelten, und wer
+    darf das festlegen?
+11. **Soll der Zwischenschritt sofort kommen** (Entscheidungen aus Spalten ab jetzt kennzeichnen),
+    damit der Bestand später sauber umgestellt werden kann?
 
 ## Zum Vergleich: wie es früher war
 

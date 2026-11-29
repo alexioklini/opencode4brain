@@ -68,6 +68,19 @@ einem Profiler (`cProfile`, `py-spy`) zu belegen, bevor Code geändert wird.
 9. **Ganzer Verlauf je Aufruf über das Netz:** je Modellanfrage mehrere hundert KB JSON vom
    Plugin zum Dienst, auch wenn alles im Zwischenspeicher liegt.
 
+10. **Große Tabellen blähen einen Chat auf** (seit 0.4.0, `pii-schutz.md` Abschnitt 14): Eine
+    Tabelle mit 5 000 Zeilen bringt über 14 000 Werte in den Chat. Gemessen: die erste Anfrage
+    dauert 1,0 s, die Wiederholung 0,02 s – das Decken selbst ist schnell. Teuer werden die
+    Nebenwege:
+    - Das Plugin holt **je Modellantwort die ganze Platzhalterliste** des Chats
+      (`GET /v1/sessions/{id}/tokens`, dann rund 23 000 Einträge) und sucht sie im Antwortstrom.
+    - `/pii` und die Web-GUI listen jeden Wert einzeln (`/findings` 0,26 s, im Dialog unbenutzbar).
+    - „Maskieren und merken“ für eine Spalte schreibt eine Entscheidung je Wert; `decisions`
+      wächst mit jeder Tabelle, und das Nachschlagen je Chat lädt sie.
+    - Nach einem neuen Wert im Chat wird die Tabelle neu gedeckt (0,22 s je Tabelle und Runde).
+    - Das Laden eines solchen Chats nach einem Neustart dauert 0,18 s; bei 70 Nutzern mit Tabellen
+      zählt das beim ersten Zugriff.
+
 ## Schritte in dieser Reihenfolge
 
 Nach jedem Schritt: Tests grün, `bench.py` mit 1 und 70 Nutzern, Zahlen in dieses Dokument.
@@ -102,7 +115,21 @@ Nach jedem Schritt: Tests grün, `bench.py` mit 1 und 70 Nutzern, Zahlen in dies
 9. **Weniger über das Netz** (nur wenn nötig): Das Plugin schickt je Text zuerst nur die
    Prüfsumme; der Dienst fordert nur an, was er nicht kennt. Das Plugin bleibt dabei ohne
    Zustand. Größerer Eingriff in `src/core.js`/`src/server.js`; erst nach den Schritten davor.
-10. **Abschlussmessung** auf dem M4 mit 70 Nutzern, Ergebnis in `docs/pii-schutz.md`
+10. **Große Tabellen.**
+    - Platzhalterliste je Antwort verkleinern: Der Dienst liefert nur die Platzhalter, die in der
+      gerade gesendeten Anfrage vorkamen (er kennt sie aus dem letzten `anonymize` des Chats),
+      oder das Plugin fragt nur die Platzhalter ab, die im Antwortstrom tatsächlich auftauchen.
+      Das Plugin bleibt ohne Zustand über die Antwort hinaus.
+    - `/findings` blättert und fasst Werte aus Spalten zu Gruppen zusammen; die Dialoge zeigen
+      Spalten als eine Zeile.
+    - Entscheidungen für Spalten als **eine Regel** statt je Wert: fachlich beschrieben in
+      [`plan-nutzer.md`](plan-nutzer.md), Abschnitt „Spalten“. Wenn dieses Vorhaben zuerst
+      kommt, hier nur den Zwischenschritt umsetzen (Entscheidungen aus Spalten kennzeichnen) und
+      messen, ab welcher Größe von `decisions` das Nachschlagen zählt.
+    - `bench.py` um ein Profil „Tabelle“ ergänzen (z. B. jeder zehnte Nutzer liest eine Tabelle
+      mit 2 000 Zeilen) und Obergrenzen festlegen, ab denen eine Tabelle nur noch in der Stufe
+      „schnell“ oder gar nicht mehr spaltenweise behandelt wird.
+11. **Abschlussmessung** auf dem M4 mit 70 Nutzern, Ergebnis in `docs/pii-schutz.md`
     (Abschnitt Zwischenspeicher/Leistung) und hier.
 
 ## Zielumgebung in Produktion: Windows Server
@@ -134,7 +161,7 @@ Was das für dieses Vorhaben heißt:
 - **Transport:** Zwischen opencode-Rechnern, Router und einem eigenen Server reicht
   unverschlüsseltes HTTP nicht mehr. TLS vor dem Dienst (Zertifikat, Reverse Proxy oder uvicorn
   mit Zertifikat) gehört zur Produktivsetzung; Windows-Firewall nur für die nötigen Quellen öffnen.
-- **Abschlussmessung** (Schritt 10) auf dem Windows-Server wiederholen; die Zielwerte gelten dort.
+- **Abschlussmessung** (Schritt 11) auf dem Windows-Server wiederholen; die Zielwerte gelten dort.
 - **Web-GUI:** `pii.alexklinsky.dev` zeigt dann auf den Windows-Server; der Cloudflare-Tunnel auf
   dem M4 ist dafür nicht mehr der richtige Ort.
 
