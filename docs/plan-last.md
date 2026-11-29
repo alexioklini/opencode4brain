@@ -213,6 +213,23 @@ Dokumente: `read` und Anhänge liefern für PDF keinen Text (geprüft an opencod
 geht unverändert ans Modell oder, bei Modellen ohne PDF-Eingabe wie den eingetragenen, gar
 nicht); „lies xyz.pdf“ soll über das Plugin umgewandelten, geprüften Text liefern.
 
+**Auf dem M4 ausgerollt und dort gemessen (29.11.2026, Dienst 1.1.0, 2 Prozesse × 3 Threads,
+eigene Testinstanz, lokales Modell geladen, aber ohne Anfrage):**
+
+| Lauf | neue Eingabe | Werkzeugergebnis | unveränderter Verlauf | Rückübersetzung |
+|---|---|---|---|---|
+| 70 Nutzer mit 10 s Pause, 23 KB mit 120 neuen Werten | 25 ms / 61 ms | 0,31 s / 0,45 s | 10 ms / 29 ms | 2 ms / 6 ms |
+| 70 Nutzer im selben Augenblick, 23 KB mit 120 neuen Werten | 0,29 s / 1,5 s | 4,6 s / 11 s | 0,25 s / 1,5 s | 60 ms / 1,5 s |
+| 70 Nutzer im selben Augenblick, 24 KB ohne neue Werte | 29 ms / 0,18 s | 2,3 s / 10 s | 4 ms / 14 ms | 2 ms / 8 ms |
+| 1 Nutzer, Dokument 200 KB | 15 ms | 1,4 s | 41 ms | 1 ms |
+| 10 Nutzer im selben Augenblick, Dokument 200 KB | 95 ms / 0,39 s | 4,6 s / 5,4 s | 0,23 s / 0,87 s | 93 ms / 0,39 s |
+| … vorab geprüft (Vorbereiten: 146 KB/s) | 0,18 s / 0,45 s | 0,76 s / 1,3 s | 0,16 s / 0,63 s | 70 ms / 0,47 s |
+
+Mit Pause sind alle vier Zielwerte mit großem Abstand erreicht. Im selben Augenblick werden sie
+knapp verfehlt (Werkzeugergebnis 4,6 s statt 3 s im Median). Arbeitsspeicher: Hauptprozess
+0,12 GB, je Erkennungsprozess 0,71 GB; der M4 meldete danach 32 % frei, keine zusätzliche
+Auslagerung. Nicht gemessen: während das lokale Modell eine Antwort erzeugt.
+
 **Zurückgestellt (Auftraggeber, 29.11.2026):** Das Lesen von Office- und PDF-Dateien im Chat
 („lies xyz.pdf“) wird nicht als Teil des Korpus gebaut. Lesen, Erstellen und Ändern von Office-
 und PDF-Dateien ist ein eigenes Vorhaben und wird gesamthaft angegangen. Vorgabe dafür: keine
