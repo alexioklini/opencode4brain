@@ -643,6 +643,38 @@ jeder Anfrage, auf die jemand wartet. Gemerkt werden nur die Funde je Stück; es
 gedeckt und kein Chat angelegt. Gemessen: Ein Dokument von 200 KB kostet im Chat 0,2 s statt
 1,8 s, wenn es vorab geprüft wurde.
 
+**Wer anmeldet.** Das Wiki-Plugin (`opencode-wiki` ab 1.5.0, [`wiki/README.md`](../wiki/README.md)),
+nicht opencode4brain selbst: `wiki.py import` und `wiki.py sync` schicken die Texte, die ein
+Agent später aus einem Wiki oder einem Projektkorpus liest. Das sind die Textfassungen der
+aufgenommenen Dateien (das von markitdown oder der OCR erzeugte Markdown, bei Textdateien die
+Datei selbst) und beim Wiki zusätzlich die Wiki-Seiten samt `index.md`.
+
+| | |
+|---|---|
+| Referenz einer Datei | `wiki:<Kennung>/file/<Pfad des Originals>` |
+| Referenz einer Seite | `wiki:<Kennung>/page/<Seite>.md` |
+| Kennung | Zufallszahl je Wiki oder Korpus, in `<Wiki>/.wiki-cache/pii/state.json`; dort steht auch je Referenz die Prüfsumme des zuletzt geschickten Texts |
+| Zugang | derselbe wie bei opencode4brain: `~/.config/opencode/piivault.url` und `piivault.key` (oder `PII_VAULT_URL`, `PII_VAULT_KEY`) |
+
+Ablauf je Abgleich: `GET /v1/prepare/refs?prefix=wiki:<Kennung>/` holt, was der Dienst hält;
+geschickt wird, was fehlt oder sich geändert hat (Pakete von höchstens 2 MB Text, Texte über
+30 MB gar nicht); mit `POST /v1/prepare/release` freigegeben wird, was es im Wiki oder Korpus
+nicht mehr gibt. Einen Text, den der Dienst angenommen, aber noch nicht durchsucht hat, schickt
+das Plugin frühestens nach einer Stunde noch einmal; ein Paket, aus dem der Dienst etwas
+abgelehnt hat, beim nächsten Abgleich. `wiki.py unregister` und `wiki.py sync --release` geben
+alles unter der Kennung frei.
+
+Angemeldet wird nur von Nutzern mit Schreibrecht auf das Wiki oder den Korpus. Weil die Funde
+je Textstück für alle Chats gelten, genügt das: Bei einem zentralen Korpus auf einer Freigabe
+meldet an, wer ihn pflegt, und alle, die daraus lesen, haben den Nutzen. Der Dienst ist dabei
+nie Voraussetzung – ohne Einrichtung oder ohne Verbindung meldet `wiki.py` das in der Zeile
+`pii:`, und Import, Suche und Lesen laufen unverändert. An den Dienst gehen nur Texte von
+Dateien, die ein Nutzer selbst in ein Wiki oder einen Korpus aufgenommen hat.
+
+Damit das Lesen trifft, muss der Agent die **Textfassung** lesen, nicht das Original: `read`
+liefert für ein PDF oder eine Office-Datei keinen Text. Suche und Dateiliste des Wiki-Plugins
+nennen deshalb je Datei den Pfad `Text:`, und der Skill lässt das Modell diesen lesen.
+
 **Deckung.** Ein gedeckter Text bleibt gültig, solange kein Wert und keine Schreibweise, die der
 Chat seither gelernt hat, in ihm stehen kann. Der Tresor führt dafür Buch über alles, was dazukam;
 geprüft wird mit derselben Vorauswahl wie beim Decken (alle Wörter der Schreibweise stehen im
@@ -1037,9 +1069,10 @@ setzen; Cloudflare tut beides und liefert mit `CF-Connecting-IP` die Adresse fü
 
 Zwei größere Umbauten sind als eigene Pläne beschrieben:
 
-- **Last:** Der erste Teil ist umgesetzt (Abschnitt 11). Offen sind mehrere Erkennungsprozesse,
-  der Projektkorpus, der Dateien vorab prüfen lässt, große Tabellen und der Betrieb auf einem
-  eigenen Windows-Server: [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
+- **Last:** Der erste Teil ist umgesetzt (Abschnitt 11), ebenso der Projektkorpus im
+  Wiki-Plugin, der Dateien vorab prüfen lässt ([`plan-korpus.md`](plan-korpus.md), `wiki-v1.5.0`).
+  Offen sind große Tabellen und der Betrieb auf einem eigenen Windows-Server:
+  [`plan-last.md`](plan-last.md). Bis dahin bleibt der Dienst auf dem M4.
 - **Nutzer und Teams:** Ein Zugangsschlüssel je Nutzer, Entscheidungen zunächst nur für den
   Nutzer, abgeleitete Regeln für Teams und alle: [`plan-nutzer.md`](plan-nutzer.md).
 
@@ -1057,6 +1090,7 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `pii-vault/vault_ctl.py` | Verwaltung von der Kommandozeile (Protokoll, Chats, Entscheidungen, GUI-Passwort) |
 | `pii-vault/tools/bench.py` | Lasttest: N gleichzeitige Chats gegen eine Testinstanz |
 | `docs/plan-last.md`, `docs/plan-nutzer.md` | Pläne für die beiden geplanten Vorhaben |
+| `wiki/skills/llm-wiki/scripts/corpus.py` | Wiki-Plugin: Projektkorpus (Dateiliste, Namenssuche) und Anmelden der Texte zum Vorab-Prüfen |
 | `src/core.js` | gemeinsamer Kern: Texte sammeln, Prüfstufen und Herkunft, Ströme zurückübersetzen, Dienst-Aufrufe |
 | `src/server.js` | Hooks und Ereignis |
 | `src/tui.js`, `src/gui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa` |

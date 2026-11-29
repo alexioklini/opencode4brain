@@ -11,6 +11,8 @@ Usage (through the command template):
     /wiki search <terms>      -> search the active wiki plus all `always` wikis
                                  (--on-demand, --with <name>, --all, --only-active)
     /wiki lint                -> structural health check
+    /wiki sync [name]         -> bring a corpus up to date; announce texts to the PII vault
+    /wiki files [name]        -> the files of a corpus with the text to read
 """
 
 from __future__ import annotations
@@ -138,11 +140,17 @@ def main(argv: list[str]) -> int:
     if command == "lint":
         return run("lint")
 
+    if command in ("sync", "abgleichen"):
+        return run("sync", "--wiki", rest) if rest else run("sync")
+
+    if command in ("files", "dateien"):
+        return run("files", "--wiki", rest) if rest else run("files")
+
     if command in ("which", "permissions"):
         return run(command)
 
     print(f"Unbekannt: {command}")
-    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], mode <name> <modus>, rename <alt> <neu>, lint, which, permissions")
+    print("Verfügbar: status, use <name>, use, list, search <begriff> [--on-demand|--with <name>|--all|--only-active], mode <name> <modus>, rename <alt> <neu>, lint, sync [name], files [name], which, permissions")
     return 2
 
 

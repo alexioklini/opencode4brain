@@ -339,12 +339,15 @@ for one hour.
 ## Wiki (optional)
 
 [`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: a Markdown
-knowledge base with markitdown ingestion, a `/wiki` command and a desktop side panel. It
+knowledge base with markitdown ingestion, a `/wiki` command and a desktop side panel. Since
+1.5.0 it also keeps a **project corpus** (the files of a folder, converted and listed, no
+pages written, no model involved) and announces the texts of a wiki or corpus to the PII
+vault ahead of time, so that reading them in a chat costs no detection. It
 does not need the router and is installed on its own, with its own version and tags
 (`wiki-vX.Y.Z`):
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.4.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.5.0::path:wiki"
 ```
 
 or from `opencode-wiki-<version>.zip` in the releases. Details: [`wiki/README.md`](wiki/README.md).

@@ -12,6 +12,10 @@ Fasse die Ausgabe unten kurz auf Deutsch zusammen:
 - `mode <name> always|on-demand|active`: bestätige den neuen Suchmodus des Wikis in einem Satz und zeige die Tabelle; bei einem Fehler nenne den Grund (zentrale Einträge sind fest). Ohne Angaben: Tabelle und die drei Modi erklären.
 - `rename <alt> <neu>`: sage in einem Satz, was umbenannt wurde (Eintrag, und ob auch der Ordner mit altem und neuem Pfad), gib die `note:`-Zeilen wieder und zeige die Tabelle. Bei einem Fehler nenne den Grund. Ohne Angaben: Tabelle und Nutzung.
 - `lint`: nur die Befunde, als Vorschläge formuliert
+- `sync [name]`: sage in ein bis zwei Sätzen, was der Abgleich ergab (je Quelle neu/unverändert, entfernte Dateien, Zahl der lesbaren Dateien, Dateien ohne Text, Zeile `pii:`). Steht dort „not done“, hat der Benutzer hier nur Leserecht: sage das, es ist kein Fehler.
+- `files [name]`: die Dateien als kurze Liste (Name, Titel falls vorhanden, Ordner, Datum) und die Gesamtzahl; nenne nicht die langen Pfade, außer der Benutzer fragt danach.
+
+Zeigt der Status `kind: corpus`, ist das aktive Projekt ein Korpus: Nenne statt Seiten die Zahl der Dateien, die Dateien ohne Text und die Quellen (`source:`).
 
 Erfinde nichts, was nicht in der Ausgabe steht.
 

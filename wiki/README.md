@@ -1,7 +1,9 @@
 # opencode-wiki
 
 Markdown-Wissensbasis für opencode: Import von PDF, Office und Outlook-`.msg` über
-markitdown, der Befehl `/wiki` und ein Side-Panel in der Desktop-App. Eigenständiges
+markitdown, der Befehl `/wiki` und ein Side-Panel in der Desktop-App. Dazu der
+**Projektkorpus**: die Dateien eines Ordners, umgewandelt und gelistet, ohne dass ein Modell
+Seiten schreibt. Eigenständiges
 Plugin; es braucht opencode4brain nicht und den LLM-Router nur für OCR.
 
 Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown und OCR). Der
@@ -12,7 +14,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.4.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.5.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -71,7 +73,76 @@ python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py ingest "/pfad/zum/ord
 ```
 
 Im Chat: `/wiki`, `/wiki use <name>`, `/wiki list`, `/wiki search <begriff>`,
-`/wiki mode <name> always|on-demand|active`, `/wiki rename <alt> <neu>`, `/wiki lint`.
+`/wiki mode <name> always|on-demand|active`, `/wiki rename <alt> <neu>`, `/wiki lint`,
+`/wiki sync [name]`, `/wiki files [name]`.
+
+## Projektkorpus
+
+Ein Korpus ist die zweite Art von Projekt neben dem Wiki. Er nimmt die Dateien eines Ordners
+auf, wandelt sie in Text um und listet sie. Es werden keine Seiten geschrieben und kein
+Modell gefragt; das Aufnehmen kostet nur die Umwandlung.
+
+```sh
+wiki.py init --corpus --name projekt-x        # legt ./.wiki im aktuellen Ordner an
+wiki.py import /pfad/zum/ordner --wiki projekt-x
+wiki.py sync --wiki projekt-x                 # Ordner erneut ansehen
+wiki.py search "angebot 2025"                 # Dateien mit dem Pfad, den der Agent liest
+wiki.py files --wiki projekt-x                # alle Dateien; --unreadable: die ohne Text
+```
+
+Im Chat genügt „lege einen Korpus für diesen Ordner an“; der Skill führt die Befehle aus.
+Einen Eintrag dafür im Side-Panel gibt es noch nicht.
+
+- **Was ein Korpus ist:** ein Ordner mit `index.md`, `log.md` und der Markierung
+  `corpus.json` (darin die aufgenommenen Ordner). Listen, Suchmodi und Rechte gelten wie
+  beim Wiki; `wiki.py list` zeigt in der Spalte `kind`, was ein Korpus ist, und unter
+  `pages` die Zahl seiner Dateien. `index.md` und `log.md` schreibt das Skript selbst.
+- **Ein Ordner je Projekt.** Ohne Pfad legt `init --corpus` den Korpus als `.wiki` im
+  aktuellen Ordner an; ein Import dieses Ordners lässt ihn aus.
+- **Suche:** `search` sieht bei einem Korpus auf Dateiname, Ordner, Titel und Überschriften,
+  **nicht auf den Inhalt**, und liefert eine Dateiliste ohne Textauszüge: je Treffer Name,
+  `Text:` (die Textfassung, die der Agent mit `read` liest), `Original:`, Ordner, Größe und
+  Datum. In einer Suche über mehrere Projekte stehen Wiki-Seiten und Korpus-Dateien
+  untereinander. `grep` durchsucht wie bisher die Texte selbst. Gedacht ist die Namenssuche
+  für Ordner bis zu einigen Hundert Dateien; `index.md` listet höchstens 2 000.
+- **Abgleich:** `sync` wandelt neue und geänderte Dateien um, streicht entfernte und
+  schreibt die Liste neu. Eine Datei, deren Größe und Änderungszeit gleich geblieben sind,
+  wird nicht noch einmal gelesen. Ein Ordner, der gerade nicht erreichbar ist (Freigabe
+  offline), behält seine Dateien in der Liste. Der Skill ruft `sync` zu Beginn der Arbeit mit
+  einem Korpus auf; es gibt keinen Hintergrunddienst. `sync --drop <ordner>` nimmt einen
+  Ordner wieder heraus.
+- **Zentrale Korpora auf einer Freigabe:** `sync` und `import` führt nur aus, wer
+  Schreibrecht auf den Korpus hat. Alle anderen lesen die Liste, die dabei entstand; `sync`
+  meldet ihnen das und endet ohne Fehler. Die Textfassungen stehen in der Liste relativ zum
+  Korpus, gelten also für jeden, gleich unter welchem Laufwerk er die Freigabe sieht; die
+  Originale stehen so darin, wie sie beim Aufnehmen angegeben wurden (UNC-Pfade verwenden).
+- **Scans:** Der Korpus übernimmt die Einstellung `ocr` (siehe unten) und schaltet OCR nicht
+  von sich aus ein. Mit `reject` steht ein gescanntes PDF unter `files --unreadable`; nach
+  dem Umstellen auf `router` nimmt der nächste `sync` es auf.
+
+Auch ein Wiki nennt jetzt die Textfassung: `search` und `grep` geben neben `Original:` den
+Pfad `Text:` aus, und `relink` schreibt ihn in die Quellenseiten. `read` liefert für ein PDF
+oder eine Office-Datei keinen Text; gelesen wird deshalb immer die Textfassung.
+
+### Vorab-Prüfung beim PII-Dienst
+
+Ist der PII-Dienst von opencode4brain eingerichtet (`~/.config/opencode/piivault.url` und
+`piivault.key`, oder `PII_VAULT_URL` und `PII_VAULT_KEY`), melden `import` und `sync` dort
+die Texte an, die ein Agent später liest: die Textfassungen der aufgenommenen Dateien, beim
+Wiki zusätzlich die Seiten. Der Dienst sucht sie im Hintergrund durch; das Lesen im Chat
+kostet dann keine Erkennung mehr.
+
+- Geschickt wird nur, was neu ist oder sich geändert hat; was es hier nicht mehr gibt, wird
+  freigegeben. Der Dienst behält die Funde, solange die Datei im Wiki oder Korpus liegt.
+- Angemeldet wird unter `wiki:<Kennung>/file/<Pfad des Originals>` und
+  `wiki:<Kennung>/page/<Seite>`; die Kennung ist eine Zufallszahl je Wiki oder Korpus in
+  `.wiki-cache/pii/state.json`.
+- Der Dienst ist nie Voraussetzung: Ohne Einrichtung oder ohne Verbindung steht das in der
+  Zeile `pii:` und alles andere läuft unverändert. `--no-pii` lässt die Anmeldung aus.
+- `wiki.py unregister <name>` gibt alles frei, was das Wiki oder der Korpus angemeldet hat
+  (`--keep-pii`, wenn andere es weiter nutzen); `wiki.py sync --release` tut nur das.
+- An den Dienst gehen nur Texte von Dateien, die der Benutzer selbst in ein Wiki oder einen
+  Korpus aufgenommen hat.
 
 ## Mehrere Wikis: global, Team, privat
 
@@ -135,7 +206,7 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 - Ohne `sources` bleibt alles wie bisher in der einen Datei.
 
 `/wiki`, `/wiki list` und das Side-Panel zeigen je Wiki Herkunft, Suchmodus und ob eine
-normale Suche es erfasst; `wiki.py list` zusätzlich die Rechte.
+normale Suche es erfasst; `wiki.py list` zusätzlich die Rechte und die Art (Wiki oder Korpus).
 
 ## Wiki umbenennen
 
@@ -216,7 +287,7 @@ OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/w
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.4.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.5.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }

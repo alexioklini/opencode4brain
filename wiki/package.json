@@ -1,7 +1,7 @@
 {
   "name": "opencode-wiki",
-  "version": "1.4.0",
-  "description": "Markdown wiki for opencode: markitdown ingestion, /wiki command and a desktop side panel",
+  "version": "1.5.0",
+  "description": "Markdown wiki and project corpus for opencode: markitdown ingestion, /wiki command and a desktop side panel",
   "type": "module",
   "license": "UNLICENSED",
   "private": true,

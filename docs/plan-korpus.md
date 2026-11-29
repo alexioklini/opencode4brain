@@ -1,6 +1,6 @@
 # Plan: Projektkorpus im Wiki-Plugin, mit Vorab-Erkennung im PII-Dienst
 
-Stand 29.11.2026 · für eine neue Sitzung geschrieben, die nichts von der bisherigen weiß.
+Stand 29.11.2026 · umgesetzt mit `wiki-v1.5.0` (siehe „Stand“ unten). Geschrieben für eine neue Sitzung, die nichts von der bisherigen weiß.
 
 ## Ziel
 
@@ -175,23 +175,45 @@ Nach jedem Schritt: in `wiki/` `npm run check` grün.
 - An den PII-Dienst gehen nur Texte von Dateien, die der Nutzer selbst in ein Wiki oder einen
   Korpus aufgenommen hat.
 
-## Stand zum Zeitpunkt dieses Plans
+## Stand (29.11.2026): umgesetzt, `wiki-v1.5.0`
 
-- `wiki/skills/llm-wiki/scripts/corpus.py` liegt als **Entwurf** im Repo (zusammen mit diesem
-  Plan committet, nie ausgeführt, kein Test, von `wiki.py` nicht benutzt): Markierung, Dateiliste aus `index.json`, Suche über
-  Namen, Streichen entfernter Einträge, PII-Abgleich und Freigabe. Vor dem Weiterbauen lesen und
-  an Schritt 1 prüfen; er ist kein geprüfter Stand.
-- `wiki.py`, Skill, Tests und READMEs sind unverändert.
-- Repo: `main` bei Tag `v0.5.0` (Plugin 0.5.0, Dienst 1.1.0), Dienst 1.1.0 auf dem M4.
+Alle sieben Schritte sind gebaut. Beschreibung für Nutzer: [`wiki/README.md`](../wiki/README.md),
+Abschnitt „Projektkorpus“; die Anmeldung beim PII-Dienst: [`pii-schutz.md`](pii-schutz.md)
+Abschnitt 11.
 
-## Offene Punkte für den Auftraggeber
+- `corpus.py` (Dateiliste, Namenssuche, Streichen, PII-Abgleich) und in `wiki.py`
+  `init --corpus`, `import` mit Größe/Änderungszeit, `sync`, `files`, gemischte Suche, `Text:` in
+  `search`, `grep` und `relink`. Tests: `wiki/test/test_corpus.py` (11 Fälle, mit einem
+  Schein-PII-Dienst); die vorhandenen Tests sind unverändert grün.
+- Gegenüber dem Entwurf dazugekommen: zwei Dateien gleichen Inhalts sind zwei Einträge (das
+  Verzeichnis der Importe führt je Inhalt alle Pfade, `seen`); die Textfassungen stehen in der
+  Liste relativ zum Korpus, damit sie auf einer Freigabe für jeden gelten; eine Datei ohne
+  Text (Scan bei `ocr.mode = reject`) wird bei `sync` nicht jedes Mal neu versucht, sondern erst,
+  wenn sie sich ändert oder die OCR-Einstellung wechselt; `sync --drop <Ordner>` nimmt einen
+  Ordner wieder heraus; ein Text, den der Dienst noch nicht durchsucht hat, wird frühestens nach
+  einer Stunde erneut geschickt.
+- Mit echtem opencode 2.4.1 und dem Dienst 1.1.1 auf dem M4 geprüft: Korpus aus einem Ordner mit
+  einem PDF (36 KB Text) und zwei Textdateien; der Agent rief `sync` und `files` auf, las die
+  Textfassung und antwortete richtig. Im Protokoll des Dienstes: beim Lesen des PDF-Texts
+  `pieces` 11, `pieces_known` 9, Erkennung 0,16 s.
 
-- **Ordnerwahl:** Gibt der Nutzer den Ordner beim Anlegen im Chat an („lege einen Korpus für
-  diesen Ordner an“), oder soll es dafür einen Eintrag im Wiki-Seitenbereich der Desktop-App
-  geben? Der Plan geht vom Chat aus; die Oberfläche bliebe unverändert.
-- **Zentrale Korpora auf einer Freigabe:** Wer führt dort `sync` aus und meldet beim PII-Dienst
-  an – jeder Nutzer, der den Korpus öffnet, oder nur, wer Schreibrecht hat? Vorschlag: nur mit
-  Schreibrecht; alle anderen lesen.
-- **Größe:** Ab welcher Dateizahl ist die Namenssuche zu grob? Erst mit echten Ordnern zu sehen.
-- **OCR:** läuft nur, wenn im Wiki `ocr.mode = router` gesetzt ist. Soll ein Korpus das von sich
-  aus einschalten oder die Einstellung des Administrators übernehmen? Vorschlag: übernehmen.
+**Beobachtet, nicht behoben (liegt im Dienst, nicht im Wiki-Plugin):** Das erste und das letzte
+Textstück einer mit `read` gelesenen Datei trifft der Dienst nicht, weil `read` eine Kopfzeile
+davor und einen Hinweis dahinter setzt. Bei einer großen Datei sind das zwei Stücke von vielen;
+eine Datei, die nur aus einem Stück besteht (unter etwa 3 000 Zeichen), wird beim Lesen
+weiterhin ganz erkannt.
+
+**Nicht gebaut:** der Eintrag im Wiki-Seitenbereich der Desktop-App (siehe unten, späterer
+Schritt); RAG.
+
+## Entschiedene Punkte (Auftraggeber, 29.11.2026)
+
+- **Ordnerwahl:** beides. In diesem Vorhaben gibt der Nutzer den Ordner im Chat an („lege einen
+  Korpus für diesen Ordner an“); ein Eintrag im Wiki-Seitenbereich der Desktop-App kommt als
+  späterer Schritt dazu und ist nicht Teil von `wiki-v1.5.0`.
+- **Zentrale Korpora auf einer Freigabe:** `sync` und die Anmeldung beim PII-Dienst führt nur
+  aus, wer Schreibrecht auf den Korpus hat; alle anderen lesen.
+- **Größe:** gerechnet wird mit bis zu einigen Hundert Dateien je Korpus. Dafür reichen die
+  Namenssuche und die Grenze von 2 000 Zeilen in `index.md`.
+- **OCR:** Der Korpus übernimmt die Einstellung des Administrators (`ocr.mode`); er schaltet OCR
+  nicht von sich aus ein.

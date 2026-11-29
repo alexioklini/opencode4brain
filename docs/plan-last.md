@@ -322,7 +322,8 @@ Textstücke) – geprüft ist nur an den Testfällen. Offen beim Auftraggeber: o
 (auf dem M4 knapp verfehlt: Werkzeugergebnis 4,6 s statt 3 s im Median).
 
 Kleiner Rest: Die Warteschlange fürs Vorab-Prüfen liegt nur im Arbeitsspeicher und geht bei
-einem Neustart verloren. Das anschließende Vorhaben steht in [`plan-korpus.md`](plan-korpus.md).
+einem Neustart verloren. Das anschließende Vorhaben, der Projektkorpus im Wiki-Plugin, ist
+umgesetzt (`wiki-v1.5.0`): [`plan-korpus.md`](plan-korpus.md).
 
 ## Schritte in dieser Reihenfolge (ursprüngliche Fassung; Stand siehe oben)
 

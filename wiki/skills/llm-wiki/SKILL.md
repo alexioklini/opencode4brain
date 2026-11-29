@@ -1,6 +1,6 @@
 ---
 name: llm-wiki
-description: Lightweight Markdown knowledge base for OpenCode. Create one shared wiki plus private wikis per working directory; bulk-import a folder or network share; ingest PDFs, Office files, Outlook .msg, text, CSV, XML and source code (Python, HTML, SQL, JCL/REXX/COBOL, DB2 scripts) into linked Markdown pages, then answer questions with citations. Converts .pdf/.docx/.xlsx/.pptx/.msg with markitdown before reading. Trigger on "create a wiki", "import this share", "add this to my wiki", "ingest", "what does the wiki say", "lint the wiki".
+description: Lightweight Markdown knowledge base for OpenCode. Create one shared wiki plus private wikis per working directory; bulk-import a folder or network share; ingest PDFs, Office files, Outlook .msg, text, CSV, XML and source code (Python, HTML, SQL, JCL/REXX/COBOL, DB2 scripts) into linked Markdown pages, then answer questions with citations. Converts .pdf/.docx/.xlsx/.pptx/.msg with markitdown before reading. Also keeps a project corpus: the files of a folder, converted and listed without written pages, found by file name. Trigger on "create a wiki", "import this share", "add this to my wiki", "ingest", "what does the wiki say", "lint the wiki", "create a corpus for this folder", "lege einen Korpus an", "which files do we have on X".
 ---
 
 # LLM Wiki (lightweight)
@@ -53,6 +53,33 @@ Creating a wiki is a first-class operation, not a prerequisite the user has to r
 3. Confirm the path in one sentence and continue with the user's actual request (ingest or query). Do not stop at "wiki created".
 
 `init` is idempotent: it never overwrites existing pages, `index.md` or `log.md`.
+
+## Corpus: the files of a folder, without pages
+
+A corpus is the second kind of project next to a wiki. It takes in the files of a folder, converts them to text and lists them. No page is written, no summary, no model is involved, so taking in a folder costs nothing. It sits in the same lists (global, team, private) with the same search modes and rights as a wiki; `list` shows `corpus` in its `kind` column.
+
+Use a corpus when the user wants to work with the files of a folder as they are ("lege einen Korpus für diesen Ordner an", "nimm den Ordner als Korpus auf"). Use a wiki when the user wants knowledge written up in linked pages. When it is unclear, ask once.
+
+```bash
+python scripts/wiki.py init --corpus --name projekt-x          # ./.wiki in the current folder
+python scripts/wiki.py init D:\pfad\korpus --corpus --name kunde-a
+python scripts/wiki.py import "<folder>" --wiki projekt-x       # convert and list; one folder per corpus
+python scripts/wiki.py sync --wiki projekt-x                    # look at the folder again
+python scripts/wiki.py search "<words>"                         # files, with the text to read
+python scripts/wiki.py files --wiki projekt-x                   # all files (--offset N for the next 50)
+python scripts/wiki.py files --wiki projekt-x --unreadable      # files that gave no text, and why
+```
+
+1. **Create and take in.** The user names the folder in the chat. Run `init --corpus --name <name>` (in the folder itself: the corpus then lives in `.wiki` there and never takes itself in), then `import <folder> --wiki <name>`. After the import there is nothing to write: tell the user how many files are listed and how many gave no text, and go on with their request.
+2. **At the start of work with a corpus run `sync`.** It converts new and changed files, drops files that are gone and rewrites the list. It is cheap: unchanged files are not read again. A folder that cannot be reached (share offline) keeps its files in the list. `sync` only does something for users with `write`; for everybody else it says so and exits 0 – then simply go on reading.
+3. **Find files with `search`.** For a corpus the search looks at file name, folder, title and headings – **not at the content** – and answers with a list of files, no excerpts. You choose which file to read. Search with words that would be in a file name or title ("angebot 2025", "mietvertrag"), not with the question itself. No hit: look through `files`, or as an explicit second step search inside the texts with `python scripts/wiki.py grep "<pattern>"`.
+4. **Read the path given as `Text:` with `read`** – never the original. A PDF or Office file gives `read` nothing; `Text:` is its converted text. For a text file `Text:` is the file itself. Read long texts in parts.
+5. **Cite the file by its name and its `Original:` link**, not by the path of the converted text.
+6. **Never write pages into a corpus** (no `sources/`, no `synthesis/`, no edits to `index.md` or `log.md`; the script keeps both). If the user wants written knowledge, offer a wiki.
+
+Scans follow the central `ocr` setting like in a wiki: with `reject` a scanned PDF is listed under `files --unreadable` and is not readable; say so, do not read it as an image. Remove a folder from a corpus with `sync --drop <folder>`.
+
+`import` and `sync` also announce the texts to the PII vault service when it is configured, so that reading them in a chat costs no detection (`pii:` line in the output). That is an extra: without the service, or with `--no-pii`, everything else works the same. `sync` on a wiki does only this announcing.
 
 ## Wiki lists: global, team, private
 
@@ -109,7 +136,7 @@ python scripts/wiki.py search "<query>" --only-active      # only the active wik
 python scripts/wiki.py search "<query>" --wiki vertrieb    # only this wiki
 ```
 
-`grep` takes the same switches. With more than one wiki every hit is prefixed with `[name]`, and the last line names what was searched and which `on-demand` wikis were left out. The user sets the mode of an own wiki with `/wiki mode NAME always|on-demand|active` in the chat or `python scripts/wiki.py config --wiki NAME --search always|on-demand|active`; central entries keep the mode from their list. When the user asks in plain words ("nimm mein Notizen-Wiki immer in die Suche"), run that command for them.
+`grep` takes the same switches. A corpus among the searched projects answers with files instead of pages, in a block of its own below the pages (see "Corpus"). With more than one wiki every hit is prefixed with `[name]`, and the last line names what was searched and which `on-demand` wikis were left out. The user sets the mode of an own wiki with `/wiki mode NAME always|on-demand|active` in the chat or `python scripts/wiki.py config --wiki NAME --search always|on-demand|active`; central entries keep the mode from their list. When the user asks in plain words ("nimm mein Notizen-Wiki immer in die Suche"), run that command for them.
 
 Start with the plain search. Add `--on-demand` only when the first result does not answer the question or the user asks for more, and say that you widened the search. Do not use `--all` unless the user asks for everything.
 
@@ -299,8 +326,8 @@ Then write the pages from the manifest in batches:
 ## Answer a question
 
 1. Run `python scripts/wiki.py guard --right read --wiki <root>`. Exit 3 means no access: explain it, do not read the files.
-2. Read the active wiki's `index.md` first; never grep the wiki blindly. Then run `python scripts/wiki.py search "<key terms>"` once: it also covers the `always` wikis (global and team), whose pages you would otherwise miss. `Wiki:` in each hit is the page path inside the wiki named in `[brackets]`; take that wiki's root from `python scripts/wiki.py list`.
-3. Read only the candidate pages and follow the `[[links]]` that matter. A wiki that was skipped for missing read permission stays unread.
+2. Read the active wiki's `index.md` first; never grep the wiki blindly. Then run `python scripts/wiki.py search "<key terms>"` once: it also covers the `always` wikis (global and team), whose pages you would otherwise miss. `Wiki:` in each hit is the page path inside the wiki named in `[brackets]`; take that wiki's root from `python scripts/wiki.py list`. Hits under `files` come from a corpus: read their `Text:` path (see "Corpus").
+3. Read only the candidate pages and follow the `[[links]]` that matter. A wiki that was skipped for missing read permission stays unread. When a page is not enough and you need the source itself, read the path given as `Text:` (in the search hit and in the source page), never the original PDF or Office file.
 4. Answer with `[[wikilink]]` citations and name the wiki when a page is not from the active one (`[[concepts/reisekosten]]` in `handbuch`). If the wikis lack coverage, say so instead of guessing; mention `on-demand` wikis the search left out.
 5. Offer to keep a substantive answer as `synthesis/<slug>.md`, linked from the index and the log (needs `write`).
 
@@ -325,12 +352,14 @@ python scripts/wiki.py stats --wiki <root>
 - Raw sources are immutable: cite them, never edit them.
 - In-place sources keep their absolute or UNC path in `raw:`; never move, rename or edit them.
 - Every source page carries a clickable `- **Original:** [file](file://…)` line, and concept "Quellen" list both the wiki page and the original file. `wiki.py relink` generates those links (drive letters are resolved to the UNC share, e.g. `file://server/share/...`).
-- `reindex` writes the `[Original](file://…)` link into every index entry, and `search` prints title, `Original:` and the wiki page per hit. In user-facing answers lead with the document **title** and the **original link**; the wiki page (`sources/…`) is only a secondary reference for follow-up work inside the wiki.
+- `relink` also writes `- **Text:** \`.wiki-cache/parsed/…\`` below the Original line of a source page whose original was converted: the path, relative to the wiki root, of the text to read instead of the original. `search` and `grep` print the same as `Text:` with the full path.
+- `reindex` writes the `[Original](file://…)` link into every index entry, and `search` prints title, `Original:`, `Text:` (when the original was converted) and the wiki page per hit. In user-facing answers lead with the document **title** and the **original link**; the wiki page (`sources/…`) is only a secondary reference for follow-up work inside the wiki.
 - Dates: `YYYY-MM-DD`.
 
 ## Anti-patterns
 
-- Reading a PDF or Office file directly instead of the markitdown output.
+- Reading a PDF or Office file directly instead of the markitdown output (the `Text:` path).
+- Writing pages or summaries into a corpus, or searching a corpus with a whole question instead of words from a file name.
 - Pasting whole source files into wiki pages: summarize and cite path plus line range.
 - Rewriting whole pages instead of targeted edits.
 - Creating pages nothing links to.
