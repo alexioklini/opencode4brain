@@ -239,6 +239,17 @@ schon `--cache-dir`) kann die gemeinsame Funktion sein.
 8. **Doku:** `README.md`, `docs/pii-schutz.md`, `docs/wiki.md`, `wiki/README.md`, Versionen,
    Veröffentlichung mit den Paketen.
 
+## Später, nur bei Bedarf
+
+**Lokale Verzeichnisse in einer Datenbank** (Auftraggeber, 29.11.2026): Sollte das Lesen der
+Indexdateien spürbar langsam werden (`index.json` je Verzeichnis in `.opencode/files`,
+`imports/index.json` und `corpus/files.json` im Wiki), kommen diese lokalen Verzeichnisse in
+eine Datenbank auf dem Rechner (SQLite) und werden dort abgefragt, statt die Dateien zu lesen.
+Nicht Teil dieses Vorhabens und nur, wenn es wirklich zu langsam ist. Vorher messen: wie lange
+Nachsehen und Indexieren bei großen Ordnern dauern (Schritt 6). Beim Bau jetzt nur darauf
+achten, dass das Lesen und Schreiben der Verzeichnisse an einer Stelle im Code liegt, damit
+sich die Ablage später tauschen lässt.
+
 ## Entschieden (29.11.2026)
 
 | Frage | Entscheidung |
