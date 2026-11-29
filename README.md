@@ -514,11 +514,17 @@ or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
 - **Windows, project on a mapped or network drive** (e.g. `X:\`): opencode 2.4.2 may fail
   to load the configuration there (`opencode debug config` → 500). Use a local project folder.
 
-## Planned
+## Plans: done and open
 
-Described as a plan for its own session: [docs/plan-last.md](docs/plan-last.md) (the service
-does not yet hold 70 concurrent users). Users, teams and decisions per user are done; what was
-settled on the way is in [docs/plan-nutzer.md](docs/plan-nutzer.md).
+The larger pieces of work were each written as a plan, which also records what was decided on
+the way:
+
+| Plan | State |
+|---|---|
+| [docs/plan-last.md](docs/plan-last.md): the service for 70 concurrent users | **Done for the M4**: with users pausing between turns all four target times are met by a wide margin; with 70 requests in the very same moment a tool result takes 4.6 s in the median instead of 3 s. **Open:** large tables (list of placeholders per answer, paging through findings, a table profile for the measurement), running the service on a Windows server of its own, and a measurement while the local model is generating. |
+| [docs/plan-nutzer.md](docs/plan-nutzer.md): users, teams, decisions per user, column rules | done |
+| [docs/plan-korpus.md](docs/plan-korpus.md): project corpus in the wiki plugin | done (`wiki-v1.5.0`) |
+| [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`). **Open:** the Windows side was never run on a Windows machine. |
 
 ## Development
 
