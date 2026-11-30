@@ -16,7 +16,7 @@ for Austrian and German formats.
 | `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
 | `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
 | `PHONE_NUMBER` | pattern and libphonenumber, validated; AT/DE/CH and international | full, fast |
-| `EMAIL_ADDRESS`, `IBAN_CODE`, `CREDIT_CARD`, `IP_ADDRESS` (public addresses only) | Presidio | full, fast |
+| `EMAIL_ADDRESS`, `IBAN_CODE`, `CREDIT_CARD` | Presidio | full, fast |
 | `BIC_CODE`, `PASSPORT_ID`, `DATE_OF_BIRTH`, 11-digit tax id | pattern, only next to a word that says what it is (`BIC`, `Reisepass`, `geb.` …) | full, fast |
 | `AT_SVNR` | pattern with check digit, next to `SVNR` etc. | full, fast |
 | `AT_DE_UID`, `AT_DE_COMPANY_REG`, `AT_DE_TAX_ID` | pattern (`ATU…`, `FN 123456a`, `HRB …`, `12 345/6789`) | full, fast |
@@ -31,9 +31,15 @@ the model reads every word as a proper noun and it is two words, or one behind a
 places and organisations still need a capital letter. What was remembered about a text under
 older rules is thrown away on the first start with new ones (`DETECTION_RULES` in `vault.py`).
 
-Not detected on purpose: time stamps and plain dates, private and loopback IP addresses,
+Not detected on purpose, since 1.5.2: IP addresses (section numbers like `20.2.1.2` look the
+same; switch them on with `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS`, public addresses only); decimal
+fractions as phone numbers (`0.352941` is a colour value) and dates with an hour behind them
+(`05/05/2025 12`, as file listings print them); one word in capitals as an organisation or a
+place (`ISMS`, `DORA`, `CISO`: a company with its legal form, `OMV AG`, is still found);
+compounds like `IT-Security-Audits` as a person, place or organisation; the subject of a degree
+behind a title (`Mag. Handelswissenschaften`). Also not detected: time stamps and plain dates, private and loopback IP addresses,
 posting codes (`KZ 000`, `Steuercode 20`). `URL` is off by default because every web page
-and log is full of them; switch it on with `PII_VAULT_EXTRA_ENTITIES=URL`.
+and log is full of them; switch it on with `PII_VAULT_EXTRA_ENTITIES=URL` (several: `URL,IP_ADDRESS`).
 
 **Modes.** `full` runs NER and patterns, `fast` only the patterns (no language model, for
 high-volume tool output), `vault` only replaces values that are already known. The caller
@@ -41,6 +47,11 @@ picks the mode per text.
 
 ## One value, many spellings
 
+- **The usual spelling is the main one** (since 1.5.2): typed `stefan selden`, found later as
+  `Stefan Selden`, and `[[PERSON_1]]` stands for `Stefan Selden` from then on; the typed spelling
+  keeps a token of its own. The model mostly copies the main token, and what it writes should
+  carry the name as it is written. Holds for people, organisations and places; a spelling that
+  is already usual is never pushed aside.
 - A **placeholder per spelling**: `[[PERSON_1]]` is the first spelling seen, `[[PERSON_1v2]]`
   the next one of the same person. A placeholder turns back into exactly the text it
   replaced, so file paths and search patterns in tool calls stay correct, and the model

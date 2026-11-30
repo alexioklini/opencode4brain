@@ -131,13 +131,35 @@ def digest(text: str) -> str:
     return hashlib.blake2b(text.encode("utf-8"), digest_size=16).hexdigest()
 
 
+NAME_PARTICLES = {"von", "van", "de", "der", "den", "zu", "zur", "vom", "und", "am", "an", "im", "in", "of", "the", "and", "&"}
+
+
+def _usual_spelling(text: str) -> bool:
+    """Written the way a name is: every word begins with a capital and goes on in lower case.
+    Small words in between (von, und) and short words in capitals (SE, AG, IT) may be there."""
+    words = [word for word in re.split(r"[\s\-/]+", text.strip()) if word]
+    if not words:
+        return False
+    for position, word in enumerate(words):
+        letters = re.sub(r"[^A-Za-zÄÖÜäöüß]", "", word)
+        if not letters:
+            continue
+        if position and word.lower() in NAME_PARTICLES:
+            continue
+        if letters.isupper() and len(letters) <= 4 and len(words) > 1:
+            continue
+        if not (letters[0].isupper() and letters[1:] == letters[1:].lower()):
+            return False
+    return True
+
+
 def token_for(entity_type: str, idx: int, variant: int) -> str:
     return f"[[{entity_type}_{idx}]]" if variant == 1 else f"[[{entity_type}_{idx}v{variant}]]"
 
 
 # Raised whenever detection finds something else in the same text (detect.py): what was
 # remembered under the old rules is then thrown away.
-DETECTION_RULES = 2
+DETECTION_RULES = 3
 
 class Detections:
     """What pieces of text hold, kept across restarts: a file that was searched once, by any chat
@@ -812,6 +834,32 @@ class SessionVault:
             return nz.street_key(clean)
         return None
 
+    def _usual_takes_over(self, entity: Entity, variant: int) -> bool:
+        """Somebody typed "stefan selden", a document writes "Stefan Selden": the usual spelling
+        becomes the main one (the token without a suffix), the typed one keeps a token of its own.
+        The model mostly copies the main token, and what it writes should carry the name as it is
+        written. True when the new spelling (just appended as `variant`) took the first place."""
+        if entity.entity_type not in ("PERSON", "ORGANIZATION", "LOCATION") or 1 in entity.cells:
+            return False
+        first, new = entity.surfaces[0], entity.surfaces[variant - 1]
+        if first.lower() != new.lower() or _usual_spelling(first) or not _usual_spelling(new):
+            return False
+        entity.surfaces[0], entity.surfaces[variant - 1] = new, first
+        self.by_surface.setdefault(new.lower(), entity.key)
+        self._profile(entity, new)
+        self._index(new, False, entity.key, (0, entity.seq, 1))
+        rows = [(self.session_id, entity.entity_type, entity.idx, 1, new, None),
+                (self.session_id, entity.entity_type, entity.idx, variant, first, None)]
+        if self._rows is not None:
+            self._rows["surfaces"].extend(rows)
+        else:
+            self.store.db.executemany(
+                "INSERT OR REPLACE INTO surfaces (session_id, entity_type, idx, variant, surface, scope) VALUES (?,?,?,?,?,?)", rows)
+        # Two tokens changed what they stand for: nothing masked so far may be kept.
+        self.epoch += 1
+        self.log.append(None)
+        return True
+
     def _add_surface(self, entity: Entity, surface: str, cell: bool = False) -> int:
         """The variant number of this exact spelling, new when it has not been seen.
         `cell`: the spelling of a table cell that has a token but is not looked for in other texts."""
@@ -819,6 +867,8 @@ class SessionVault:
             return entity.surfaces.index(surface) + 1
         entity.surfaces.append(surface)
         variant = len(entity.surfaces)
+        if not cell and self._usual_takes_over(entity, variant):
+            return 1
         if cell:
             entity.cells.add(variant)
             self.log.append(("c", surface))

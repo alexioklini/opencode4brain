@@ -27,10 +27,10 @@ NER_ENTITIES = ["PERSON", "ORGANIZATION", "LOCATION"]
 PATTERN_ENTITIES = [
     "EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "AT_SVNR", "AT_DE_UID",
     "AT_DE_COMPANY_REG", "AT_DE_TAX_ID", "PASSPORT_ID", "DATE_OF_BIRTH", "STREET_ADDRESS", "API_KEY",
-    "DB_URI", "IP_ADDRESS", "PERSON", "ORGANIZATION",
+    "DB_URI", "PERSON", "ORGANIZATION",
 ]
 # URLs are rarely personal and flood every web page and log; switch them on with PII_VAULT_EXTRA_ENTITIES=URL.
-OPTIONAL_ENTITIES = ["URL"]
+OPTIONAL_ENTITIES = ["URL", "IP_ADDRESS"]
 
 # A weak pattern counts only next to one of these words (looked for in the text before the match).
 CONTEXT = {
@@ -67,7 +67,10 @@ LEGAL_FORM = (r"(?:Ges\.?\s?m\.?\s?b\.?\s?H\.?|GmbH|GesmbH|AG|KG|OG|OHG|KGaA|SE|
 
 NOT_A_NAME = (r"(?!(?:Sie|Ihr|Ihre|Ihnen|Wir|Ich|Bitte|Danke|Und|Oder|Der|Die|Das|Hat|Ist|War|Wird|Mit|Von|Aus|Bei|Zu|"
               r"Am|Im|In|An|Auf|Für|Nach|Vor|Unter|The|And|Has|Is|Was|Will|Please)\b)")
-NAME_WORD = NOT_A_NAME + r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?"
+# "Mag. Handelswissenschaften", "Dr. Betriebswirtschaft": the subject of a degree, not a name.
+NOT_A_SUBJECT = (r"(?![A-Za-zÄÖÜäöüß]*(?i:wissenschaft(?:en)?|wirtschaft|informatik|technik|lehre|kunde|pädagogik|"
+                 r"logie|nomie|philosophie|medizin|pharmazie|architektur|wesen|studium)\b)")
+NAME_WORD = NOT_A_NAME + NOT_A_SUBJECT + r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?"
 TITLE_WORD = (r"(?:Herrn?|Frau|Hr\.|Fr\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.|DDr\.|Prof\.|Univ\.-Prof\.|Mag\.a?|MMag\.|Ing\.|DI|"
               r"Dipl\.-Ing\.|Dipl\.-Kfm\.|PD|Doz\.)")
 TITLE_TAIL = r"(?:\s+(?:" + TITLE_WORD + r"|med\.|iur\.|phil\.|techn\.|rer\.|nat\.|soc\.|oec\.|pol\.|\(FH\)|h\.\s?c\.))*"
@@ -241,12 +244,30 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
             return False
         if entity_type == "PERSON" and re.search(r"\d", text):
             return False
+        # ISMS, DORA, CISO, SWIFT: one word in capitals is an abbreviation, and the model takes
+        # nearly every one for an organisation or a place. A company with its legal form
+        # ("OMV AG") is still found, by the pattern.
+        if entity_type in ("ORGANIZATION", "LOCATION") and re.fullmatch(r"[A-ZÄÖÜ0-9&.\-]{2,8}", text):
+            return False
+        # IT-Security-Audits, E-Mail-Verteiler: a compound with an abbreviation in front or with
+        # several hyphens is a thing, not a person or a place.
+        if entity_type in ("PERSON", "LOCATION") and re.search(r"(?:^|\s)[A-ZÄÖÜ]{1,5}-\w|\w-\w+-\w", text):
+            return False
+        # For an organisation only both together: "T-Mobile" and "Hypo-Alpe-Adria" are companies.
+        if entity_type == "ORGANIZATION" and re.search(r"(?:^|\s)[A-ZÄÖÜ]{1,5}-\w+-\w", text):
+            return False
         # kunde.txt, example.org, v1.2: a dot inside a word is a file or host name, not a person or place.
         if re.search(r"\w\.\w", text) and entity_type != "ORGANIZATION":
             return False
     if entity_type == "PHONE_NUMBER":
         digits = re.sub(r"\D", "", text)
         if re.fullmatch(r"\d{1,4}[./\-]\d{1,2}[./\-]\d{1,4}", text.strip()) or not 7 <= len(digits) <= 15:
+            return False
+        # 0.352941, (0.117647: a decimal fraction (a colour value, a measurement), not a number to call.
+        if re.fullmatch(r"\(?\d\.\d+\)?", text.strip()):
+            return False
+        # 05/05/2025 12: a date with the hour of a time behind it, as file listings print it.
+        if re.match(r"\d{1,2}[./\-]\d{1,2}[./\-](?:19|20)\d{2}(?!\d)", text.strip()):
             return False
     if entity_type == "URL":
         return not re.search(r"localhost|127\.0\.0\.1|example\.(?:com|org|net)", text)

@@ -383,3 +383,56 @@ def test_lower_case_words_and_code_are_no_people():
                  "const getUserName = loadConfig(HTTP_PORT); // TODO README",
                  "elif isinstance(mask, tuple): return markitdown(detections)"):
         assert [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"] == [], text
+
+
+def test_decimal_fractions_and_dates_with_an_hour_are_no_phone_numbers():
+    """Seen in a chat: colour values of a PDF and the dates of a file listing were asked about as phone numbers."""
+    from pii_vault.detect import Detector
+
+    detector = Detector()
+
+    def phones(text):
+        return [f.text for f in detector.analyze(text, "fast") if f.entity_type == "PHONE_NUMBER"]
+
+    assert phones("[('November', 237.4, 'Helvetica', (0.352941, 0.392157, 0.447059))]") == []
+    assert phones("('x', 62.4, (0.117647, 0.152941, 0.207843)) und 3.1415926535") == []
+    assert phones("d-r---        05/05/2025     11:48                Users\nd-----        05.05.2025     12:31    inetpub") == []
+    assert phones("Tel: +43 681 10582877, 0664 1234567, +1.8777228662, 01/5550103, (01) 891 59-0") == [
+        "+43 681 10582877", "0664 1234567", "+1.8777228662", "01/5550103", "(01) 891 59-0"]
+
+
+def test_the_subject_of_a_degree_is_no_person():
+    """Seen in a chat: "Mag. Handelswissenschaften, WU Wien" was asked about as a person."""
+    from pii_vault.detect import Detector
+
+    detector = Detector()
+
+    def people(text):
+        return [f.text for f in detector.analyze(text, "fast") if f.entity_type == "PERSON"]
+
+    assert people("Mag. Handelswissenschaften, WU Wien (1999-2004).") == []
+    assert people("Dr. Rechtswissenschaften, Mag. Betriebswirtschaft, Dipl.-Ing. Informatik, Dr. Philosophie") == []
+    assert people("Herr Mag. Lukas Maier und Frau Dr. Sophie Wirth, Prof. Albrecht") == ["Herr Mag. Lukas Maier", "Frau Dr. Sophie Wirth", "Prof. Albrecht"]
+
+
+def test_abbreviations_and_compounds_are_no_organisations_people_or_places():
+    """Seen in a chat about an IT security policy: ISMS, DORA, CISO … were asked about one by one."""
+    from pii_vault.detect import Detector, _plausible
+
+    for word in ("ARL", "BMD", "ZAK", "ELBA", "SWIFT", "DSGVO", "DORA", "ISMS", "CISO", "ITRMP"):
+        assert not _plausible("ORGANIZATION", word), word
+        assert not _plausible("LOCATION", word), word
+    assert not _plausible("PERSON", "IT-Security-Audits")
+    assert not _plausible("LOCATION", "E-Mail-Verteiler")
+    assert not _plausible("ORGANIZATION", "IT-Security-Audits")
+    assert _plausible("ORGANIZATION", "Wiener Privatbank") and _plausible("ORGANIZATION", "OMV AG")
+    assert _plausible("ORGANIZATION", "T-Mobile") and _plausible("ORGANIZATION", "Hypo-Alpe-Adria")
+    assert _plausible("PERSON", "Hans-Peter Müller") and _plausible("PERSON", "HUBER")
+    assert _plausible("LOCATION", "Baden-Württemberg") and _plausible("LOCATION", "Wien")
+    detector = Detector()
+    found = [(f.entity_type, f.text) for f in detector.analyze(
+        "Das ISMS folgt DORA und der DSGVO; der CISO berichtet. Abschnitt 20.2.1.2 regelt IT-Security-Audits, "
+        "und die OMV AG sowie Frau Dr. Sabine Gruber aus Wien sind informiert.", "full")]
+    assert ("ORGANIZATION", "OMV AG") in found and ("LOCATION", "Wien") in found
+    assert any(kind == "PERSON" and "Sabine Gruber" in text for kind, text in found)
+    assert not [item for item in found if item[0] == "IP_ADDRESS" or item[1] in ("ISMS", "DORA", "DSGVO", "CISO", "IT-Security-Audits")], found

@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.2 · Dienst `pii-vault` 1.5.1
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.2
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -128,8 +128,8 @@ im selben Chat wieder ein, wird darin nichts Neues gesucht. Das Plugin liest das
 der Anfrage (die Aufrufe von `write` und `edit` stehen darin) und merkt sich nichts. Es gilt:
 
 - ab dem ersten erfolgreichen Schreiben oder Ändern; ein Lesen davor wird geprüft wie jede Datei,
-- für Werkzeuge, die eine Datei über ihren Pfad lesen – nicht für Befehle (`bash cat bericht.md`
-  bleibt „schnell“),
+- für Werkzeuge, die eine Datei über ihren Pfad lesen, und ab Plugin 0.11.3 auch für Befehle, die
+  nur solche Dateien zeigen oder durchsuchen (`cat bericht.md`),
 - auch für eine Datei von dir, die das Modell nur an einer Stelle geändert hat: Sie gilt ab dann
   als Dokument des Modells. Wer das nicht will, schaltet es mit `modelFiles: false` ab oder setzt
   für den Ordner eine Herkunftsregel (`sources`); eine Herkunftsregel geht immer vor,
@@ -173,6 +173,13 @@ Dateien gehören – auch ein lokales Modell:
   einzige andere Datei oder startet er ein Skript, wird seine Ausgabe geprüft wie jede andere
   (Muster). Als Datei zählt ein Wort mit Dateiendung, das einen Ordner trägt oder wie ein
   Dokument, eine Daten- oder Quelldatei endet; das Programm selbst (`python.exe`) zählt nicht.
+- **Per Befehl gezeigt oder durchsucht** (ab 0.11.3): Eine Datei, die das Modell in diesem Chat
+  mit seinen Schreibwerkzeugen geschrieben oder geändert hat, gehört ihm auch dann, wenn ein
+  Befehl sie ausgibt (`Get-Content`, `Select-String`, `cat`, `type`) – egal wo sie liegt und ob
+  sie ein Skript ist: nur Bekanntes wird gedeckt. Ein Skript zählt nur, solange der Befehl nichts
+  ausführt; und nennt der Befehl daneben eine Datei, die nicht dem Modell gehört, wird die
+  Ausgabe geprüft wie jede andere. Für Dateien außerhalb der beiden Ordner lässt sich das mit
+  `modelFiles: false` abschalten.
 - **In jedem anderen Chat wird eine Ausgabe voll geprüft**, wie jede Datei. Sie bleibt liegen,
   enthält die echten Werte und wird dort wieder geöffnet, wo diese Werte nicht bekannt sind.
   Dasselbe gilt für die Hilfsdateien eines anderen Chats und für eine Ausgabe, die es schon vor
@@ -347,7 +354,7 @@ Entscheidungen.
 | `ORGANIZATION` | spaCy; Muster „Name + Rechtsform“ (`GmbH`, `Ges.m.b.H.`, `AG`, `KG`, `e.U.`, `GmbH & Co KG`, `Ltd.`, `Inc.` …) | Die Rechtsform zählt nicht: `ACME Ges.m.b.H.`, `ACME GmbH`, `Acme` sind eins; ähnliche Kerne (Tippfehler) werden zusammengeführt | Der Kern muss mindestens 4 Zeichen haben, damit kurze Kürzel nicht verschmelzen. spaCy zerschneidet „Ges.m.b.H.“; die Rechtsform wird wieder angefügt. |
 | `LOCATION` | spaCy (Orte, Länder), höchstens drei Wörter | wie geschrieben, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaut-Schreibung | Städte und Länder werden als Fund gemeldet; einmal „Fehlalarm“ genügt für immer. |
 | `STREET_ADDRESS` | Muster: Straße mit Hausnummer (`…straße`, `…gasse`, `…platz`, `…weg`, `…ring` …, auch `Mariahilfer Straße 42/3`); PLZ mit Ort (`A-1070 Wien`; `1070 Wien` nur neben einem Adresswort) | `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`, `Mariahilferstrasse 42/3` sind eins; ebenso `A-1070 Wien` und `1070 Wien` (siehe 5.7) | Straße und PLZ/Ort sind zwei getrennte Werte. |
-| `PHONE_NUMBER` | Muster für AT/DE/CH und international, geprüft mit libphonenumber (nur gültige Nummern) | Alle Schreibweisen einer Nummer sind **ein** Wert: `+43 (0) 664 …`, `0043-664/…`, `+43 -0664 …`, `0664 …`. Gedeckt wird über die Ziffernfolge mit beliebigen Trennzeichen und Vorwahl-Schreibungen, auch über Zeilenumbrüche | Datumsangaben (`01.02.2026`) und beliebige Ziffernfolgen sind keine Nummern. Jede Schreibweise wird wieder zu sich selbst. |
+| `PHONE_NUMBER` | Muster für AT/DE/CH und international, geprüft mit libphonenumber (nur gültige Nummern) | Alle Schreibweisen einer Nummer sind **ein** Wert: `+43 (0) 664 …`, `0043-664/…`, `+43 -0664 …`, `0664 …`. Gedeckt wird über die Ziffernfolge mit beliebigen Trennzeichen und Vorwahl-Schreibungen, auch über Zeilenumbrüche | Datumsangaben (`01.02.2026`) und beliebige Ziffernfolgen sind keine Nummern. Jede Schreibweise wird wieder zu sich selbst. Keine Telefonnummer sind Dezimalbrüche (`0.352941`, etwa Farbwerte) und ein Datum mit der Stunde einer Uhrzeit dahinter (`05/05/2025 12` aus Dateilisten); ab Dienst 1.5.2. |
 | `EMAIL_ADDRESS` | Presidio | ohne Rücksicht auf Groß-/Kleinschreibung | |
 | `IBAN_CODE` | Presidio, mit Prüfsumme | Leerzeichen, Bindestriche, Zeilenumbrüche zwischen den Zeichen zählen nicht | |
 | `BIC_CODE` | Muster, **nur** neben einem Wort wie BIC, SWIFT, Bank, IBAN, Konto | wie IBAN | Ohne Kontext wäre jedes achtstellige Großbuchstabenwort ein Fund. |
@@ -360,7 +367,7 @@ Entscheidungen.
 | `DATE_OF_BIRTH` | Datum (`14.05.1985`, `1985-05-14`), **nur** wenn unmittelbar davor geb., geboren, Geburtsdatum, DOB, born oder `*` steht | wie geschrieben | Zeitstempel und sonstige Daten bleiben unberührt, auch wenn im selben Satz weiter vorne ein Geburtsdatum steht (Fenster: 24 Zeichen). |
 | `API_KEY` | bekannte Formate (`sk-…`, `ghp_…`, `AKIA…`, `xox…`, JWT, `Bearer …`, private Schlüssel); Zuweisungen `password = …`, `api_key: …`, `token=…` | wie geschrieben | Bei Zuweisungen wird nur der Wert gedeckt. Verweise im Code (`os.environ[…]`, `settings.token`, `${VAR}`) sind kein Geheimnis. |
 | `DB_URI` | Verbindungszeichenketten mit Zugangsdaten (`postgres://user:pass@host/…`, MySQL, MongoDB, Redis …) | wie geschrieben | Die ganze Adresse wird gedeckt. |
-| `IP_ADDRESS` | Presidio, nur **öffentliche** Adressen | wie geschrieben | Private, Loopback- und Link-Local-Adressen (`192.168.…`, `127.0.0.1`) bleiben; sonst wäre Entwicklerarbeit kaum möglich. |
+| `IP_ADDRESS` | **ab Dienst 1.5.2 aus**; einschalten mit `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS` (dann Presidio, nur öffentliche Adressen) | wie geschrieben | Abschnittsnummern wie `20.2.1.2` sehen genauso aus und wurden als Adressen gemeldet. |
 | `URL` | abgeschaltet | | Jede Webseite und jedes Log ist voll davon. Einschaltbar im Dienst mit `PII_VAULT_EXTRA_ENTITIES=URL`. |
 
 Schwache Muster (BIC, Ausweis, Geburtsdatum, SVNR, Steuer-ID, PLZ/Ort) gelten nur mit einem
@@ -393,6 +400,27 @@ Füllwörter und Anreden, Beschriftungen technischer Felder, Platzhalter selbst,
 Zeichen, Dateinamen und Hostnamen als „Person“ oder „Ort“.
 
 ### 5.7 Abkürzungen, Schreibweisen, Groß- und Kleinschreibung
+
+**Die übliche Schreibweise wird zur Hauptschreibweise (ab Dienst 1.5.2).** Wer `stefan selden`
+tippt, bekommt `[[PERSON_1]]` für genau diese Schreibweise. Taucht der Name später üblich
+geschrieben auf (`Stefan Selden`, etwa in einem Suchergebnis), steht `[[PERSON_1]]` ab dann für
+`Stefan Selden`, und die getippte Form behält einen eigenen Platzhalter. Anlass: Ein Modell hatte
+den Hauptplatzhalter in eine PDF übernommen, und der Name stand dort klein geschrieben. Gilt für
+Personen, Organisationen und Orte; eine schon übliche Schreibweise wird nie verdrängt, und eine
+ungewöhnliche (`aleXander kLINsky`) nicht durch eine andere ungewöhnliche.
+
+**Bewusst nicht gemeldet (ab Dienst 1.5.2)**, weil es in echten Chats nur Fehlalarme waren:
+
+| Was | Beispiel | Was bleibt |
+|---|---|---|
+| Ein einzelnes Wort in Großbuchstaben als Organisation oder Ort | `ISMS`, `DORA`, `CISO`, `SWIFT`, `DSGVO` | Firmen mit Rechtsform (`OMV AG`) und mehrteilige Namen (`Wiener Privatbank`) |
+| Zusammensetzungen mit Abkürzung vorn oder mehreren Bindestrichen als Person oder Ort; als Organisation nur beides zusammen | `IT-Security-Audits`, `E-Mail-Verteiler` | `Hans-Peter Müller`, `Baden-Württemberg`, `T-Mobile`, `Hypo-Alpe-Adria` |
+| Studienrichtung hinter einem Titel als Person | `Mag. Handelswissenschaften`, `Dipl.-Ing. Informatik` | `Mag. Lukas Maier`, `Dr. Sophie Wirth` |
+| Dezimalbruch oder Datum mit Stunde als Telefonnummer | `0.352941` (Farbwert), `05/05/2025 12` (Dateiliste) | alle üblichen Schreibweisen einer Nummer |
+| IP-Adressen | `20.2.1.2` (Abschnittsnummer) | einschaltbar, siehe Tabelle oben |
+
+Weiter möglich sind Fehlalarme bei einzelnen gewöhnlichen Wörtern, die das Sprachmodell für einen
+Namen hält (`Datenabfluss`), und bei abgeschnittenen Wörtern aus PDF-Umbrüchen (`Konkretisieru`).
 
 **Erkennen in ungewohnter Schreibweise (ab Dienst 1.5.1).** Wer im Chat alles klein tippt, nennt
 trotzdem Menschen. Die Namenserkennung behält deshalb auch eine Person ohne die üblichen

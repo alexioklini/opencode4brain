@@ -55,7 +55,8 @@ test("a file the model wrote or changed is not searched for new values when it i
     "before the model touched it the file was the user's")
   assert.deepEqual(modes([["write", "/p/bericht.md", "error"], ["read", "/p/bericht.md"]]), ["fast", "full"], "a failed write created nothing")
   assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md", "error"]]), ["vault", "fast"])
-  assert.deepEqual(modes([["write", "/p/bericht.md"], ["bash", "/p/bericht.md"]]), ["vault", "fast"], "a command is not a read of one file")
+  assert.deepEqual(modes([["write", "/p/bericht.md"], ["bash", "/p/bericht.md"]]), ["vault", "vault"], "shown by a command: the model's own all the same")
+  assert.deepEqual(modes([["bash", "/p/bericht.md"]]), ["fast"], "a command on a file the model did not write")
   assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]], { modelFiles: false }), ["vault", "full"])
   assert.deepEqual(modes([["write", "/p/bericht.md"], ["read", "/p/bericht.md"]], { sources: [{ tool: "read", match: "*.md", mode: "full" }] }),
     ["vault", "full"], "a rule of the user has the last word")
@@ -713,6 +714,26 @@ test("what a command prints is the model's own when it names only files of this 
   assert.deepEqual(modes([script, ["shell", { command: `${py} -c "print(open('kunden.csv').read()); PdfReader(r'${pdf}')"` }]]), ["fast"], "also without a folder")
   assert.deepEqual(modes([script, ["shell", { command: `type kunden.csv; ${py} -c "PdfReader(r'${pdf}')"` }]]), ["fast"], "also unquoted")
   assert.deepEqual(modes([script, ["shell", { command: `${py} -c "print(1)"` }]]), ["fast"], "no file named")
+  // Seen in a chat: the model searched its own script with PowerShell, and the user was asked
+  // about the companies named in the lines it printed.
+  const show = `$p="${work}build_cv.py"; $c=Get-Content $p -Raw -Encoding UTF8; $c=$c.Replace('bulletText="&ndash;"','bulletText="x"'); [IO.File]::WriteAllText($p,$c,(New-Object Text.UTF8Encoding $false)); Select-String -Path $p -Pattern 'ndash|ausge' | ForEach-Object { $_.LineNumber.ToString() + ': ' + $_.Line.Trim() }`
+  assert.deepEqual(modes([script, ["shell", { command: show }]]), ["vault"], "its own script, shown")
+  assert.deepEqual(modes([["shell", { command: `Get-Content "${work}make.py"` }]]), ["vault"])
+  assert.deepEqual(modes([["shell", { command: `Get-Content "${work}make.py"; python "${work}make.py"` }]]), ["fast"], "shown and run")
+  assert.deepEqual(modes([["shell", { command: `$p="${work}make.py"; & "C:\\Python\\python.exe" $p` }]]), ["fast"], "run through a variable")
+  assert.deepEqual(modes([["shell", { command: `Get-Content "C:\\Users\\a\\projekt\\app.py"` }]]), ["fast"], "a script of the user")
+  // Any file the model wrote in this chat with its write tools, script or not, wherever it lies.
+  const note = "C:\\Users\\a\\projekt\\notiz.md"
+  const tool = "C:\\Users\\a\\projekt\\werkzeug.py"
+  assert.deepEqual(modes([["write", { path: note, content: "x" }], ["shell", { command: `Get-Content "${note}"` }]]), ["vault", "vault"], "written here, shown")
+  assert.deepEqual(modes([["write", { path: note, content: "x" }], ["shell", { command: `Select-String -Path "${note}" -Pattern 'Bank'` }]]), ["vault", "vault"], "searched")
+  assert.deepEqual(modes([["edit", { path: note, oldString: "a", newString: "b" }], ["shell", { command: `type ${note}` }]]), ["vault", "vault"], "changed here")
+  assert.deepEqual(modes([["write", { path: tool, content: "x" }], ["shell", { command: `Get-Content "${tool}"` }]]), ["vault"], "a script too (the write itself is exempt as source code)")
+  assert.deepEqual(modes([["write", { path: tool, content: "x" }], ["shell", { command: `${py} "${tool}"` }]]), ["fast"], "but not when it is run")
+  assert.deepEqual(modes([["shell", { command: `Get-Content "${note}"` }], ["write", { path: note, content: "x" }]]), ["fast", "vault"], "before the model wrote it, it was the user's")
+  assert.deepEqual(modes([["write", { path: note, content: "x" }], ["shell", { command: `Get-Content "${note}"; Get-Content "C:\\Users\\a\\projekt\\kunden.csv"` }]]), ["vault", "fast"], "with a file of the user beside it")
+  assert.deepEqual(plain(core.piiCollect(request([["write", { path: note, content: "x" }], ["shell", { command: `Get-Content "${note}"` }]]), { modelFiles: false }, {}, files).items
+    .filter((item) => item.source).map((item) => item.mode)), ["vault", "fast"], "modelFiles: false brings the search back for files outside the folders")
   assert.deepEqual(modes([script, print], null), ["fast"], "nobody to ask")
 
   const named = (command) => plain(core.piiCommandFiles(command))

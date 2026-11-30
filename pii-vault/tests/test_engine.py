@@ -745,3 +745,34 @@ def test_what_was_remembered_under_older_rules_is_read_again(tmp_path):
     db.commit()
     db.close()
     assert cls(path).count() == 0                      # older rules: thrown away
+
+
+def test_the_usual_spelling_of_a_name_becomes_the_main_one():
+    """Seen in a chat: the user typed "stefan selden", the model copied the token into a PDF,
+    and the name stood there in lower case although every source wrote it properly."""
+    vault = SessionVault(Store(), "s")
+    vault.register("stefan selden", "PERSON")
+    assert vault.replace("suche nach stefan selden") == "suche nach [[PERSON_1]]"
+    masked = vault.replace("Mag. Stefan Selden war Vorstand. stefan selden, STEFAN SELDEN.")
+    assert masked == "Mag. [[PERSON_1]] war Vorstand. [[PERSON_1v2]], [[PERSON_1v3]]."
+    assert vault.restore("NAME = '[[PERSON_1]]'") == "NAME = 'Stefan Selden'"
+    assert vault.restore(masked) == "Mag. Stefan Selden war Vorstand. stefan selden, STEFAN SELDEN."
+    assert vault.replace("suche nach stefan selden") == "suche nach [[PERSON_1v2]]", "the typed spelling keeps a token of its own"
+    again = SessionVault(vault.store, "s")
+    assert again.restore("[[PERSON_1]] / [[PERSON_1v2]]") == "Stefan Selden / stefan selden", "kept across a restart"
+
+    capitals = SessionVault(Store(), "c")
+    capitals.register("WIENER PRIVATBANK SE", "ORGANIZATION")
+    capitals.replace("Die Wiener Privatbank SE berichtet.")
+    assert capitals.restore("[[ORGANIZATION_1]]") == "Wiener Privatbank SE"
+
+    usual = SessionVault(Store(), "u")
+    usual.register("Lukas Maier", "PERSON")
+    usual.replace("lukas maier und LUKAS MAIER")
+    assert usual.restore("[[PERSON_1]]") == "Lukas Maier", "a usual spelling is never pushed aside"
+    odd = SessionVault(Store(), "o")
+    odd.register("aleXander kLINsky", "PERSON")
+    odd.replace("alexander klinsky")
+    assert odd.restore("[[PERSON_1]]") == "aleXander kLINsky", "one odd spelling does not replace another"
+    odd.replace("Alexander Klinsky")
+    assert odd.restore("[[PERSON_1]]") == "Alexander Klinsky"
