@@ -7,3 +7,8 @@ wiki/package-lock.json
 
 pii-vault/.venv/
 .pytest_cache/
+
+# brain-setup built in place by "go build"
+setup/setup
+setup/setup.exe
+setup/brain-setup
