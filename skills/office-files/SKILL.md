@@ -18,7 +18,7 @@ If PY does not exist, its setup is still running or failed: read `__STATUS__`, t
 2. Otherwise run the helper above (several files: one path per line). It prints **only the path** of the Markdown version, converting when there is none. Read that path with `read`.
 3. Only for what Markdown cannot answer – one cell or page, formulas, formatting, comments, metadata – write Python with the libraries.
 
-**Never print a document's content to the shell** (no `cat`, no `print(text)`): only `read` is checked in full for personal data. Write what a script extracts to a file and `read` that.
+**Never print a document's content to the shell** (no `cat`, no `print(text)`): only `read` is checked in full for personal data. Write what a script extracts from a document of the user to a file beside that document and `read` that; never into the helper folder, whose files are not checked.
 
 The versions lie in `.opencode/files` beside the original; the helper keeps them current. Do not build their paths, edit or delete them.
 
@@ -43,9 +43,9 @@ Not installed: PyMuPDF, OCR, LibreOffice.
 
 ## Creating and changing
 
-Write a short script to a file (`write`, in a temp folder) and run it with the `shell` tool: `PY script.py`. Not `PY -c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
+Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `PY script.py`. Not `PY -c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
-- **Save** a new file in the working directory unless the user names a place, not in a temp folder, and tell the user its full path. Do not copy it anywhere else unasked.
+- **Save** where the system note "Files in this chat" says: scripts and other helper files in the helper folder, the result in the folder for results unless the user names a place. Without that note: the result in the working directory. Tell the user the full path; do not copy it anywhere else unasked.
 - **Change** a file by opening and saving it with the library, so that styles, formulas and layout stay. Never rebuild a document from its Markdown version.
 - `openpyxl.load_workbook(path, data_only=True)` gives computed values but **loses the formulas on save**: never save a workbook opened that way.
 - A PDF is not edited in place: create a new one, or rearrange pages with `pypdf`.

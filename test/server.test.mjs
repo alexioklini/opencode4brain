@@ -36,6 +36,9 @@ function vaultStub(script = {}) {
 }
 
 async function load(options, { sessions = {}, script, context } = {}) {
+  // No folders are made in the user's Documents while the hooks are tested; the tests of the
+  // folders name their own.
+  if (options && options.folders === undefined) options = { ...options, folders: false }
   const hooks = {}
   const stub = vaultStub(script)
   const previous = globalThis.fetch
@@ -371,4 +374,90 @@ test("every built half is of this version and carries the current core", async (
     assert.ok(built.includes(core), file + " does not carry src/core.js as it is now")
   }
   assert.equal(JSON.parse(fs.readFileSync(root + "dist/package.json", "utf8")).version, version)
+})
+
+test("folders of a chat: told to the model, helper files are its own, a write outside is refused", async () => {
+  const fs = await import("node:fs")
+  const os = await import("node:os")
+  const path = await import("node:path")
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "o4b-folders-"))
+  const project = path.join(tmp, "projekt")
+  const folders = { work: path.join(tmp, "hilfe"), output: path.join(tmp, "ausgaben"), allow: [path.join(tmp, "frei")] }
+  const sessions = { ses_1: { id: "ses_1", location: { directory: project } } }
+  const helper = path.join(folders.work, "ses_1", "pruef.txt")
+  const read = (file, id) => [
+    { role: "assistant", content: [{ type: "tool-call", id, name: "read", input: { path: file } }] },
+    { role: "tool", content: [{ type: "tool-result", id, name: "read", result: { type: "text", value: "Lukas Maier" } }] }]
+  const host = await load({ ...OPTIONS, folders }, { sessions })
+  try {
+    const input = { ...request(), messages: [...read(helper, "c1"), ...read(path.join(folders.output, "bericht.txt"), "c2"),
+      ...read(path.join(folders.work, "ses_2", "pruef.txt"), "c3")] }
+    await host.hooks.context(input)
+    const sent = host.calls.find((call) => call.path === "/v1/anonymize").body.items
+    assert.deepEqual(sent.filter((item) => item.source).map((item) => item.mode), ["vault", "full", "full"],
+      "the helper file of this chat: known values only; a result and another chat's helper file: in full")
+    const note = input.system.at(-1).text
+    assert.ok(note.includes(path.join(folders.work, "ses_1")) && note.includes(folders.output), note)
+    assert.ok(!sent.some((item) => item.text.includes("Helper files")), "the note is not sent to the vault")
+    assert.ok(fs.existsSync(path.join(folders.work, "ses_1")) && fs.existsSync(folders.output), "the folders are made")
+
+    // A result a command of this chat made, read back in this chat and in another one.
+    fs.writeFileSync(path.join(folders.output, "bericht.txt"), "Lukas Maier")
+    fs.mkdirSync(path.join(folders.output, ".opencode", "files"), { recursive: true })
+    fs.writeFileSync(path.join(folders.output, ".opencode", "files", "bericht.1a2b3c4d.md"), "Lukas Maier")
+    const made = (sessionID, created) => {
+      sessions[sessionID] = { id: sessionID, location: { directory: project }, time: { created } }
+      return { ...request(sessionID), messages: [
+        { role: "assistant", content: [{ type: "tool-call", id: "s1", name: "shell", input: { command: "python make.py > bericht.txt" } }] },
+        { role: "tool", content: [{ type: "tool-result", id: "s1", name: "shell", result: { type: "text", value: "ok" } }] },
+        ...read(path.join(folders.output, "bericht.txt"), "r1"), ...read(path.join(folders.output, ".opencode", "files", "bericht.1a2b3c4d.md"), "r2")] }
+    }
+    const modesOf = async (input) => {
+      host.calls.length = 0
+      await host.hooks.context(input)
+      return host.calls.find((call) => call.path === "/v1/anonymize").body.items.filter((item) => item.source).map((item) => item.mode)
+    }
+    assert.deepEqual(await modesOf(made("ses_neu", Date.now() - 60000)), ["fast", "vault", "vault"], "the chat that made the result")
+    assert.deepEqual(await modesOf(made("ses_spaeter", Date.now() + 60000)), ["fast", "full", "full"], "a chat that began after the file was there")
+
+    const before = host.hooks["execute.before"]
+    const write = (file, tool = "write") => before({ sessionID: "ses_1", tool, input: { path: file, content: "x" } })
+    await write(path.join(project, "src", "a.txt"))
+    await write("notiz.txt")
+    await write(helper)
+    await write(path.join(folders.output, "bericht.pdf"))
+    await write(path.join(tmp, "frei", "x.txt"))
+    await assert.rejects(write(path.join(tmp, "draussen.txt")), /Not written: .*draussen\.txt lies outside the folders/)
+    await assert.rejects(write(path.join(tmp, "draussen.txt"), "edit"), /Not written/)
+    await assert.rejects(write(path.join(project, "..", "draussen.txt")), /Not written/, "a way out through ..")
+    await before({ sessionID: "ses_1", tool: "read", input: { path: path.join(tmp, "draussen.txt") } })
+    await before({ sessionID: "ses_1", tool: "bash", input: { command: "echo x > " + path.join(tmp, "draussen.txt") } })
+  } finally {
+    host.restore()
+  }
+  for (const off of [{ ...OPTIONS, folders: { ...folders, restrict: false } }, { ...OPTIONS, folders: false }]) {
+    const open = await load(off, { sessions })
+    try {
+      await open.hooks["execute.before"]({ sessionID: "ses_1", tool: "write", input: { path: path.join(tmp, "draussen.txt"), content: "x" } })
+    } finally {
+      open.restore()
+    }
+  }
+  const quiet = await load({ ...OPTIONS, folders: { ...folders, note: false } }, { sessions })
+  try {
+    const input = request()
+    await quiet.hooks.context(input)
+    assert.ok(!JSON.stringify(input.system).includes("Helper files"))
+  } finally {
+    quiet.restore()
+  }
+  // A local model is told the folders too: it writes files all the same.
+  const local = await load({ ...OPTIONS, folders, localModels: ["llmrouter/epos-5.3"] }, { sessions })
+  try {
+    const input = request()
+    await local.hooks.context(input)
+    assert.ok(JSON.stringify(input.system).includes("Helper files") && !local.calls.length)
+  } finally {
+    local.restore()
+  }
 })

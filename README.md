@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.10.1"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.11.0"
 ```
 
 **Option B: a local folder.** Use the path of this repository's `dist/` folder (or the
@@ -107,7 +107,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.10.1",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.11.0",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -140,6 +140,7 @@ Optional plugin options:
 | `sources` | none | rules by tool and origin of the data, see [Tools](#tools) |
 | `codeFiles` | built-in list | source code is exempt: files with these endings are neither searched nor masked. A list replaces the built-in one, `false` switches it off, see [Exempt](#exempt-source-code-and-own-rules) |
 | `modelFiles` | on | a file the model wrote or changed in the chat is searched for known values only when it is read back. `"off"`: a file the model wrote as a whole (`write`) is exempt instead; `false`: treated like any file |
+| `folders` | on | where the model puts files, see [Folders](#folders). `false` switches it off |
 | `fullTools`, `fastTools`, `vaultTools` | see [Tools](#tools) | tool names, as a list or separated by commas |
 | `defaultMode` | `fast` | for tools in none of the lists: `full`, `fast` or `vault` |
 | `system` | `true` | `false`: leave the system prompt alone (it is only searched for known values) |
@@ -250,6 +251,7 @@ masked, whatever the tool.
 | `full` | `read`, `question` (your answer to a question of the model) | names (NER) and patterns |
 | `vault` | `webfetch`, `websearch` (public sources), `edit`, `write`, `patch`, `glob`, `list`, `todowrite`, `skill`, `task` and other subagent tools (their report is a model answer) … | known values only |
 | `vault` | `read` of a file the model wrote or changed earlier in the same chat (`write`, `edit`, `multiedit`, `patch`); switch off with `"modelFiles": false` | known values only |
+| `vault` | `read` of a helper file of this chat (its folder below `folders.work`) and of a result this chat made (`folders.output`); fixed, no rule or setting changes it | known values only |
 | `vault` | texts opencode itself inserts like a user message: the text of an invoked skill, the report of a background subagent, the summary after a compaction, notices | known values only |
 | `fast` | everything else: `bash`, `grep`, MCP tools … | patterns only (e-mail, phone, IBAN, keys, tax numbers …), no names |
 
@@ -330,6 +332,47 @@ wrote itself with real values in it (a placeholder in its `write` call is turned
 value on disk; reading the file back shows that value). Keep data out of files with code
 endings, or take an ending out of the list. `modelFiles: "off"` has the same effect for every
 file the model writes, which is why it is not the default.
+
+## Folders
+
+Where the model puts files, told to it with every request, also to a local model:
+
+| | Default | Option |
+|---|---|---|
+| **Helper files** of a chat: scripts, intermediate results, extracts the model makes to check its own work | `<temp>/opencode/<chat>` (Windows: `%TEMP%\opencode\<chat>`) | `folders.work`: the folder that holds one folder per chat |
+| **Results** for the user: documents, reports, exports, unless the user names a place | `~/Documents/opencode` | `folders.output` |
+
+```jsonc
+"folders": {
+  "work": "D:/opencode/hilfe",          // one folder per chat is made below it
+  "output": "~/Documents/Berichte",
+  "allow": ["~/Desktop"],               // further places the write tools may write to
+  "restrict": true,                     // false: nothing is refused
+  "note": true                          // false: the model is not told
+}
+```
+
+- **Helper files are the model's own.** A `read` of a file in the helper folder of *this* chat is
+  searched for known values only, never for new ones – fixed, whatever tool, rule or setting
+  says. In the chat this comes from, the model wrote the text of its own PDF to a file to check
+  it, read that file, and the user was asked about what the model had written.
+- **A result is the model's own in the chat that made it**, and only there: a file in the folder
+  for results that came into being after the chat began and that the model named before (in a
+  command, or in a script it wrote) is searched for known values only – also its Markdown
+  version. Fixed like the helper files.
+- **In every other chat a result is searched in full** like any file. It stays, holds the real
+  values and is opened again where those values are not known. The same holds for the helper
+  files of another chat, and for a result the model overwrote that was there before the chat.
+- **The write tools are held to these places.** `write`, `edit`, `multiedit` and `patch` outside
+  the chat's directory, the two folders and `folders.allow` are refused; the model reads why and
+  where the file belongs. This uses opencode's hook before a tool runs: no fork, no tool of the
+  plugin's own. What a shell command or a script writes cannot be held back that way; there only
+  the note counts. A chat whose directory is unknown is not restricted.
+- **A document of the user stays the user's.** What a script takes out of one belongs beside
+  that document, not into the helper folder (the note and the office skill say so): there it is
+  searched in full.
+
+Both folders are made when a chat first needs them. `"folders": false` switches all of it off.
 
 ## Models with their display names
 

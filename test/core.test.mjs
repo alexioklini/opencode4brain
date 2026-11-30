@@ -9,7 +9,7 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
-  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT })`, {})
+  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
 
@@ -625,4 +625,60 @@ test("MoA watcher announces each finished run once, not the ones already there",
   await watch("s")
   await watch("s")
   assert.deepEqual(announced, ["b"])
+})
+
+test("the helper files of a chat are searched for known values only, always", () => {
+  // The chat this comes from: a script of the model wrote the text of its own PDF to a file, the
+  // model read that file, and the user was asked about what the model itself had written.
+  const own = (file) => core.piiInside("C:\\Users\\a\\AppData\\Local\\Temp\\opencode\\ses_1", file)
+  const modes = (steps, options = {}, ask = own) => plain(core.piiCollect(fileRequest(steps), options, {}, ask && { helper: ask }).items
+    .filter((item) => item.source).map((item) => item.mode))
+  const check = "C:\\Users\\a\\AppData\\Local\\Temp\\opencode\\ses_1\\pdf_check.txt"
+  assert.deepEqual(modes([["read", check]]), ["vault"], "a helper file")
+  assert.deepEqual(modes([["read", "c:/users/a/appdata/local/temp/opencode/SES_1/pdf_check.txt"]]), ["vault"], "Windows paths without case")
+  assert.deepEqual(modes([["read", check]], { modelFiles: false }), ["vault"], "fixed: no setting brings the search back")
+  assert.deepEqual(modes([["read", check]], { sources: [{ tool: "read", mode: "full" }] }), ["vault"], "nor a rule")
+  assert.deepEqual(modes([["read", check]], { fullTools: "read" }), ["vault"])
+  assert.deepEqual(modes([["read", check, "error"]]), ["fast"], "an error message is not the file")
+  assert.deepEqual(modes([["read", "C:\\Users\\a\\AppData\\Local\\Temp\\opencode\\ses_2\\pdf_check.txt"]]), ["full"], "the helper file of another chat")
+  assert.deepEqual(modes([["read", "C:\\Users\\a\\Documents\\opencode\\bericht.txt"]]), ["full"], "a result stays, and is searched in full")
+  assert.deepEqual(modes([["read", "C:\\Users\\a\\Documents\\vertrag.txt"]]), ["full"], "the user's")
+  assert.deepEqual(modes([["read", check]], {}, null), ["full"], "nobody knows the folder: searched in full")
+  assert.deepEqual(modes([["read", "C:\\Users\\a\\AppData\\Local\\Temp\\opencode\\ses_1\\check.py"]]), [], "a script stays exempt")
+
+  assert.equal(core.piiInside("/tmp/opencode", "/tmp/opencode/ses/x.txt"), true)
+  assert.equal(core.piiInside("/tmp/opencode/", "/tmp/opencode"), true)
+  assert.equal(core.piiInside("/tmp/opencode", "/tmp/Opencode/x.txt"), false, "case counts outside Windows")
+  assert.equal(core.piiInside("/tmp/opencode", "/tmp/opencode2/x.txt"), false)
+  assert.equal(core.piiInside("", "/tmp/x"), false)
+  const note = core.piiFoldersNote("/t/opencode/ses_1", "/home/a/Documents/opencode")
+  assert.ok(note.includes("/t/opencode/ses_1") && note.includes("/home/a/Documents/opencode") && /never put it into the helper folder/.test(note))
+})
+
+test("a result is searched for known values only in the chat that made it", () => {
+  const request = (steps) => {
+    const messages = []
+    steps.forEach(([name, input], index) => {
+      messages.push({ role: "assistant", content: [{ type: "tool-call", id: "c" + index, name, input }] })
+      messages.push({ role: "tool", content: [{ type: "tool-result", id: "c" + index, name, result: { type: "text", value: "Inhalt " + index } }] })
+    })
+    return { messages }
+  }
+  // The server half answers with the name a fresh result goes by; here: two files are fresh.
+  const result = (file) => (/lebenslauf\.txt$/.test(file) ? "lebenslauf.txt" : /lebenslauf\.1a2b3c4d\.md$/.test(file) ? "lebenslauf.pdf" : "")
+  const modes = (steps, options = {}, files = { result }) => plain(core.piiCollect(request(steps), options, {}, files).items
+    .filter((item) => item.source).map((item) => item.mode))
+  const out = "C:\\Users\\a\\Documents\\opencode\\"
+  const run = ["shell", { command: "python.exe C:\\T\\make.py" }]
+  const script = ["write", { path: "C:\\T\\make.py", content: "doc.build(r'C:\\Users\\a\\Documents\\opencode\\Lebenslauf.pdf'); open('lebenslauf.txt', 'w')" }]
+  // The script is source code and exempt: only the command and the reads are in the request.
+  assert.deepEqual(modes([script, run, ["read", { path: out + "lebenslauf.txt" }]]), ["fast", "vault"], "named in a script the model wrote")
+  assert.deepEqual(modes([script, run, ["read", { path: out + ".opencode\\files\\lebenslauf.1a2b3c4d.md" }]]), ["fast", "vault"], "the Markdown version of its PDF")
+  assert.deepEqual(modes([["shell", { command: "make > lebenslauf.txt" }], ["read", { path: out + "lebenslauf.txt" }]]), ["fast", "vault"], "named in a command")
+  assert.deepEqual(modes([script, run, ["read", { path: out + "lebenslauf.txt" }]], { modelFiles: false, sources: [{ tool: "read", mode: "full" }] }), ["fast", "vault"], "fixed")
+  assert.deepEqual(modes([["read", { path: out + "lebenslauf.txt" }]]), ["full"], "fresh, but this chat never named it")
+  assert.deepEqual(modes([["read", { path: out + "lebenslauf.txt" }], run, script]), ["full", "fast"], "named only afterwards")
+  assert.deepEqual(modes([script, run, ["read", { path: out + "alt.txt" }]]), ["fast", "full"], "a result from another chat")
+  assert.deepEqual(modes([script, run, ["read", { path: out + "lebenslauf.txt" }]], {}, null), ["fast", "full"], "nobody to ask")
+  assert.deepEqual(modes([["websearch", { query: "lebenslauf.txt" }], ["read", { path: out + "lebenslauf.txt" }]]), ["vault", "full"], "a search makes no file")
 })

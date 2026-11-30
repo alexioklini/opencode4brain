@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.10.1 · Dienst `pii-vault` 1.5.1
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.0 · Dienst `pii-vault` 1.5.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -135,6 +135,40 @@ der Anfrage (die Aufrufe von `write` und `edit` stehen darin) und merkt sich nic
   für den Ordner eine Herkunftsregel (`sources`); eine Herkunftsregel geht immer vor,
 - nur solange der Schreibaufruf im Verlauf steht: nach einer Verdichtung des Chats oder in einem
   neuen Chat wird die Datei wieder geprüft wie jede andere.
+
+**Ordner des Modells (ab Plugin 0.11.0).** Das Modell bekommt mit jeder Anfrage gesagt, wohin
+Dateien gehören – auch ein lokales Modell:
+
+| | Vorgabe | Einstellung |
+|---|---|---|
+| **Hilfsdateien** eines Chats: Skripte, Zwischenergebnisse, Auszüge zur Kontrolle der eigenen Arbeit | `<Temp>/opencode/<Chat>` (Windows: `%TEMP%\opencode\<Chat>`) | `folders.work` (darunter entsteht ein Ordner je Chat) |
+| **Ausgaben** für dich: Dokumente, Berichte, Exporte, wenn du keinen Ort nennst | `~/Documents/opencode` | `folders.output` |
+
+- **Hilfsdateien gehören dem Modell.** Wird eine Datei aus dem Hilfsordner *dieses* Chats
+  gelesen, werden nur bekannte Werte gedeckt; nach neuen wird dort nie gesucht, es gibt also
+  keine Rückfrage. Das ist fest und hängt an keiner Regel und keiner Einstellung. Anlass: Ein
+  Modell hatte den Text seiner eigenen PDF zur Kontrolle in eine Datei geschrieben und gelesen,
+  und der Nutzer wurde zu dem befragt, was das Modell selbst geschrieben hatte.
+- **Eine Ausgabe gehört dem Modell in dem Chat, der sie erzeugt hat**, und nur dort: Eine Datei
+  im Ausgabeordner, die nach Beginn des Chats entstanden ist und die das Modell vorher genannt
+  hat (in einem Befehl oder in einem Skript, das es geschrieben hat), wird nur auf Bekanntes
+  geprüft – auch ihre Markdown-Fassung. Fest wie bei den Hilfsdateien.
+- **In jedem anderen Chat wird eine Ausgabe voll geprüft**, wie jede Datei. Sie bleibt liegen,
+  enthält die echten Werte und wird dort wieder geöffnet, wo diese Werte nicht bekannt sind.
+  Dasselbe gilt für die Hilfsdateien eines anderen Chats und für eine Ausgabe, die es schon vor
+  dem Chat gab und die das Modell nur überschrieben hat.
+- **Die Schreibwerkzeuge sind auf diese Orte beschränkt.** `write`, `edit`, `multiedit` und
+  `patch` außerhalb von Chat-Verzeichnis, Hilfsordner, Ausgabeordner und `folders.allow` werden
+  abgelehnt; das Modell liest, warum und wohin die Datei gehört. Das läuft über den Haken von
+  opencode vor einem Werkzeugaufruf, ohne Fork und ohne eigenes Werkzeug. Was ein Shell-Befehl
+  oder ein Skript schreibt, lässt sich so nicht aufhalten; dort gilt nur der Hinweis. Ist das
+  Verzeichnis des Chats nicht bekannt, wird nichts abgelehnt.
+- **Ein Dokument von dir bleibt deines.** Was ein Skript daraus herauszieht, gehört neben das
+  Dokument und nicht in den Hilfsordner (so steht es im Hinweis und im Office-Skill): dort wird
+  es voll geprüft. Hält sich ein Modell nicht daran, bleibt der Auszug ungeprüft.
+
+Abschalten: `"folders": false`; einzeln `folders.restrict: false` (nichts ablehnen) und
+`folders.note: false` (dem Modell nichts sagen); weitere Schreiborte in `folders.allow`.
 
 Steckt in einem Text der Stufen „voll“ oder „schnell“ eine **Tabelle** mit personenbezogenen
 Spalten, gilt für sie Abschnitt 14: Die Werte dieser Spalten werden ohne Suche aufgenommen, der
@@ -976,6 +1010,7 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `confidential` | an | Anfragen mit Vertraulichkeitskennzeichnung sperren |
 | `sources` | keine | Prüfstufe nach Werkzeug und Herkunft (Abschnitt 4) |
 | `modelFiles` | an | Dateien, die das Modell im Chat geschrieben oder geändert hat, beim Wiedereinlesen nur auf Bekanntes prüfen (Abschnitt 4); `"off"`: als Ganzes geschriebene Dateien ausnehmen (Abschnitt 4.2) |
+| `folders` | an | Ordner für Hilfsdateien (`work`) und Ausgaben (`output`), Schreibsperre außerhalb (`restrict`, `allow`), Hinweis ans Modell (`note`); `false` schaltet alles ab (Abschnitt 4) |
 | `codeFiles` | eingebaute Liste | Quellcode nach Endung ganz ausnehmen; eigene Liste oder `false` (Abschnitt 4.2) |
 | `fullTools`, `fastTools`, `vaultTools`, `defaultMode` | siehe Abschnitt 4 | Prüfstufe je Werkzeug |
 | `autoReview` | an | Prüfdialog von selbst öffnen |

@@ -16,6 +16,7 @@
 // model is masked. Nothing is cached or remembered here: the vault service holds all state.
 import fs from "node:fs"
 import os from "node:os"
+import path from "node:path"
 
 function vaultTransport(options) {
   const base = String(options.vaultURL || "").replace(/\/+$/, "")
@@ -96,6 +97,73 @@ const plugin = {
       return kinds
     }
 
+    // Where the model puts files (option `folders`; false switches all of it off):
+    //   work    helper files, one folder per chat below `folders.work` (default: <temp>/opencode)
+    //   out     results for the user, `folders.output` (default: ~/Documents/opencode)
+    //   allowed where the write tools may write: the chat's directory, these two, `folders.allow`
+    // The helper files of a chat are the model's own: read back, they are searched for known
+    // values only. So is a result in the chat that made it. In any other chat a result is
+    // searched in full: it stays, holds real values and is opened again where those values are
+    // not known. Nothing is kept here; the folders are made when needed.
+    const folderOptions = options.folders === false ? null : (options.folders && typeof options.folders === "object" ? options.folders : {})
+    const expand = (value) => {
+      const text = String(value || "").trim()
+      if (!text) return ""
+      return path.resolve(text === "~" || /^~[\\/]/.test(text) ? path.join(os.homedir(), text.slice(1)) : text)
+    }
+    async function folders(sessionID) {
+      if (!folderOptions || !sessionID) return null
+      const base = expand(folderOptions.work) || path.join(os.tmpdir(), "opencode")
+      const out = expand(folderOptions.output) || path.join(os.homedir(), "Documents", "opencode")
+      const work = path.join(base, String(sessionID).replace(/[^A-Za-z0-9_-]/g, "_"))
+      let directory = ""
+      let since = 0
+      try {
+        const session = await ctx.session.get({ sessionID })
+        directory = String((session && ((session.location && session.location.directory) || session.directory)) || "")
+        since = Number(session && session.time && session.time.created) || 0
+      } catch {
+        directory = ""
+      }
+      const absolute = (file) => path.resolve(directory || process.cwd(), String(file || ""))
+      const born = (file) => {
+        try {
+          const time = fs.statSync(file).birthtimeMs
+          return since > 0 && time > 0 && time >= since
+        } catch {
+          return false
+        }
+      }
+      // A result that came into being during this chat goes by its file name. The Markdown
+      // version of one (`.opencode/files/<name>.<8 hex>.md`) goes by the document it belongs to.
+      const result = (given) => {
+        const file = absolute(given)
+        if (!given || !piiInside(out, file)) return ""
+        const version = path.basename(file).match(/^(.+)\.[0-9a-f]{8}\.md$/)
+        if (version && path.basename(path.dirname(file)) === "files" && path.basename(path.dirname(path.dirname(file))) === ".opencode") {
+          const folder = path.dirname(path.dirname(path.dirname(file)))
+          try {
+            const original = fs.readdirSync(folder).find((name) => path.parse(name).name === version[1] && born(path.join(folder, name)))
+            return original || ""
+          } catch {
+            return ""
+          }
+        }
+        return born(file) ? path.basename(file) : ""
+      }
+      const extra = (Array.isArray(folderOptions.allow) ? folderOptions.allow : []).map(expand).filter(Boolean)
+      return {
+        work, out, directory,
+        make() {
+          for (const folder of [work, out]) {
+            try { fs.mkdirSync(folder, { recursive: true }) } catch {}
+          }
+        },
+        files: { helper: (file) => Boolean(file) && piiInside(work, absolute(file)), result },
+        allowed: (file) => !directory || [directory, base, out, ...extra].some((folder) => piiInside(folder, absolute(file))),
+      }
+    }
+
     // Stops a request for good: neither failOpen nor anything else lets it through.
     class Confidential extends Error {}
 
@@ -118,7 +186,8 @@ const plugin = {
     const protect = (interactive, onConfidential) => (input) => {
       if (piiLocalModel(input.model, options)) return
       return guarded(async () => {
-        const batch = piiCollect(input, options, await messageKinds(input.sessionID))
+        const place = await folders(input.sessionID)
+        const batch = piiCollect(input, options, await messageKinds(input.sessionID), place ? place.files : undefined)
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
         let result = await vault.anonymize(sessionID, batch.items, interactive && options.review !== false, options.confidential !== false)
@@ -142,7 +211,19 @@ const plugin = {
       })
     }
 
-    await ctx.session.hook("context", protect(true))
+    // The folders are told to every model, also a local one: it writes files all the same.
+    const check = protect(true)
+    await ctx.session.hook("context", async (input) => {
+      await check(input)
+      // Added after the check: the note is the plugin's own text and is not sent to the vault.
+      if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
+        const place = await folders(input.sessionID)
+        if (place) {
+          place.make()
+          input.system.push({ type: "text", text: piiFoldersNote(place.work, place.out) })
+        }
+      }
+    })
     // Side requests never ask: what they find is masked and comes up in the next review.
     // The title comes from the small model, usually a cloud one, even when the chat runs locally:
     // a marked chat gets a fixed title instead of a request.
@@ -209,6 +290,14 @@ const plugin = {
     })
 
     await ctx.tool.hook("execute.before", async (input) => {
+      // A write tool outside the allowed folders is refused; the model reads why and where to.
+      if (folderOptions && folderOptions.restrict !== false && PII_WRITE_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) {
+        const file = piiToolPath(input.input)
+        const place = file ? await folders(input.sessionID) : null
+        if (place && !place.allowed(file)) {
+          throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${place.work}, results for the user into ${place.out}, project files into ${place.directory}.`)
+        }
+      }
       if (!vault) return
       const args = piiClone(input.input)
       const found = []

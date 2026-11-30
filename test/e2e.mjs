@@ -90,7 +90,16 @@ const model = http.createServer((req, res) => {
       for (const piece of pieces(JSON.stringify(args))) send({ tool_calls: [{ index: 0, function: { arguments: piece } }] })
       send({}, "tool_calls")
     }
-    if (office && json.tools && json.tools.length && tools < 3) {
+    const users = JSON.stringify((json.messages || []).filter((message) => message.role === "user"))
+    const system = JSON.stringify((json.messages || []).filter((message) => message.role === "system"))
+    const helper = (system.match(/Helper files[^"]*? go into ([^\s"]+)/) || ["", ""])[1].replace(/\\\\/g, "\\")
+    if (users.includes("pruefbericht") && json.tools && json.tools.length && tools < 3) {
+      // A command of the model writes a helper file, the model reads it back; then it tries to
+      // write outside the folders of the chat.
+      if (tools === 0) call("call_1", "bash", { command: `printf 'Bericht von Hermine Zauner aus Gmunden\\n' > "${path.join(helper, "pruef.txt")}"`, description: "schreiben" })
+      else if (tools === 1) call("call_2", "read", { path: path.join(helper, "pruef.txt") })
+      else call("call_3", "write", { path: path.join(tmp, "draussen.txt"), content: "nicht hier" })
+    } else if (office && json.tools && json.tools.length && tools < 3) {
       // What the office-files skill teaches: ask the helper for the Markdown version, read that
       // with `read`, write the result with Python and the libraries.
       const python = officeInterpreter()
@@ -170,7 +179,7 @@ try {
     models: { m1: { id: "m1", name: "M1", limit: { context: 100000, output: 4000 } },
       lokal: { id: "lokal-upstream", name: "Lokal", limit: { context: 100000, output: 4000 } } } } }
   const write = (options) => fs.writeFileSync(path.join(config, "opencode.json"), JSON.stringify({
-    model: "mock/m1", small_model: "mock/m1", provider, plugins: [{ package: path.join(root, "dist"), options: { office: false, ...options } }] }))
+    model: "mock/m1", small_model: "mock/m1", provider, plugins: [{ package: path.join(root, "dist"), options: { office: false, folders: { work: path.join(tmp, "hilfe"), output: path.join(tmp, "ausgaben") }, ...options } }] }))
   const env = { ...process.env, XDG_CONFIG_HOME: path.join(tmp, "config"), XDG_DATA_HOME: path.join(tmp, "data"),
     XDG_STATE_HOME: path.join(tmp, "state"), XDG_CACHE_HOME: path.join(tmp, "cache") }
   delete env.OPENCODE_CONFIG
@@ -279,6 +288,18 @@ try {
   for (const column of ["PERSON by header", "EMAIL_ADDRESS by values", "PHONE_NUMBER by values"]) assert.ok(typed.includes(column), column + " is missing: " + typed.join(", "))
   assert.ok(!JSON.stringify(diary).includes("Brandstetter") && !JSON.stringify(diary).includes("Nachname"), "the diary holds values or headers")
   console.log("ok 6 - a table from a tool: personal columns are masked cell by cell, the rest stays; tool and user get real values")
+
+  // 6b. The folders of a chat: the model is told where helper files and results go; a helper file
+  // read back is not searched for new values; a write tool outside the folders is refused.
+  requests.length = 0
+  const placed = await opencode(["Schreibe einen pruefbericht und lies ihn."], env)
+  const told = JSON.stringify(requests.map((request) => request.messages.filter((message) => message.role === "system")))
+  assert.ok(/Helper files[^"]* go into /.test(told) && /Results for the user/.test(told), "the folders were not told to the model\n" + placed.output)
+  const results = requests.flatMap((request) => request.messages.filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content))).join("\n")
+  assert.ok(results.includes("Hermine Zauner"), "a helper file was searched for new values\n" + results + "\n" + placed.output)
+  assert.ok(/Not written: .*draussen\.txt lies outside the folders/.test(results), "the write outside the folders was not refused with the reason\n" + results + "\n" + placed.output)
+  assert.ok(!fs.existsSync(path.join(tmp, "draussen.txt")), "the file outside the folders was written")
+  console.log("ok 6b - folders of a chat: told to the model, helper files are its own, a write outside is refused")
 
   // 7. Two users in two teams, each with the own key in the configuration. What one decides
   // holds for that one; two who share no team make it hold for all, also for a third.
