@@ -354,3 +354,32 @@ def test_worker_processes_find_what_one_process_finds(detector):
         assert all(process.is_alive() for process in workers.processes)
     finally:
         workers.close()
+
+
+def test_a_name_is_found_however_it_is_spelled():
+    """Somebody who types everything in lower case, or carelessly, still names people."""
+    from pii_vault.detect import Detector
+
+    detector = Detector()
+
+    def people(text):
+        return [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"]
+
+    for name in ("alexander klinsky", "aleXander kLINsky", "ALEXANDER KLINSKY", "ALexander KLinsky",
+                 "Alexander klinsky", "Alexander Klinsky"):
+        text = f"suche in web nach {name}, it leiter aus wien und gib mir eine zusammenfassung seines lebenslaufes"
+        assert people(text) == [name], name
+    assert people("termin mit herrn klinsky am montag verschieben") == ["klinsky"]
+    assert people("bitte frau HUBER anrufen") == ["HUBER"]
+
+
+def test_lower_case_words_and_code_are_no_people():
+    from pii_vault.detect import Detector
+
+    detector = Detector()
+    for text in ("fasse die datei zusammen und liste alle fehler auf",
+                 "bitte den dienst neu starten und danach das protokoll prüfen",
+                 "erkläre mir den unterschied zwischen python und javascript",
+                 "const getUserName = loadConfig(HTTP_PORT); // TODO README",
+                 "elif isinstance(mask, tuple): return markitdown(detections)"):
+        assert [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"] == [], text

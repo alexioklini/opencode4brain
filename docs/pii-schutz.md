@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.10.0 · Dienst `pii-vault` 1.5.0
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.10.0 · Dienst `pii-vault` 1.5.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -339,6 +339,29 @@ Füllwörter und Anreden, Beschriftungen technischer Felder, Platzhalter selbst,
 Zeichen, Dateinamen und Hostnamen als „Person“ oder „Ort“.
 
 ### 5.7 Abkürzungen, Schreibweisen, Groß- und Kleinschreibung
+
+**Erkennen in ungewohnter Schreibweise (ab Dienst 1.5.1).** Wer im Chat alles klein tippt, nennt
+trotzdem Menschen. Die Namenserkennung behält deshalb auch eine Person ohne die üblichen
+Großbuchstaben: `alexander klinsky`, `aleXander kLINsky`, `ALEXANDER KLINSKY`, `ALexander KLinsky`.
+Dafür werden Zeilen mit einem Wort, das weder klein noch normal groß geschrieben ist, ein zweites
+Mal in Kleinschreibung gelesen. Behalten wird ein solcher Fund nur, wenn das Sprachmodell jedes
+Wort als Eigennamen liest und es entweder zwei Wörter sind (Vor- und Nachname) oder eines hinter
+einer Anrede (`herrn klinsky`, `frau HUBER`, `dr. stadlbauer`).
+
+| Grenze | Warum |
+|---|---|
+| Ein einzelnes Wort ohne Anrede (`klinsky`, `KLINSKY`, `sarah`) wird nicht als Person behalten. | Einzelne klein geschriebene Wörter hält das Modell zu oft für Namen (`elif`, `tuple`, `markitdown`). |
+| Orte und Organisationen brauchen weiterhin einen Großbuchstaben (`wien` bleibt unerkannt). | Dort sind die Fehlalarme am häufigsten. |
+| Kein Fund direkt an Programmzeichen (`elif isinstance(…)`). | Das ist Code, kein Name. |
+
+Die zweite Lesung kostet Zeit: an sieben Dateien dieses Repositorys gemessen rund ein Drittel
+mehr Erkennungszeit (7,7 s statt 5,7 s für 310 000 Zeichen), bei gleichen Funden bis auf einen
+neuen Fehlalarm.
+
+Was die Erkennung zu einem Text gefunden hat, merkt sich der Dienst. Damit ein Name, den die
+alten Regeln übersehen haben, nicht übersehen bleibt, verwirft der Dienst dieses Gedächtnis beim
+ersten Start mit geänderten Regeln (Tabelle `detection_rules`); jeder Text wird dann einmal neu
+gelesen.
 
 Presidio selbst kennt keine Varianten: Es findet jede Stelle für sich und hielte „Lukas Müller“,
 „L. Mueller“ und „MÜLLER“ für drei verschiedene Dinge. Das Zusammenführen macht der Dienst,

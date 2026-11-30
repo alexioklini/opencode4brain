@@ -212,14 +212,32 @@ def _public_ip(text: str) -> bool:
     return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved)
 
 
-def _plausible(entity_type: str, text: str) -> bool:
+# A word that is neither lower case nor capitalised: "kLINsky", "HUBER", "ALexander".
+ODD_WORD_RE = re.compile(r"(?<![^\W\d_])(?![a-zäöüß]+(?![^\W\d_]))(?![A-ZÄÖÜ][a-zäöüß]*(?![^\W\d_]))[^\W\d_]{3,}(?![^\W\d_])")
+
+
+ADDRESS_WORDS = r"(?:herrn?|frau|dr|prof|mag|ing|dipl|mr|mrs|ms|miss)\.?"
+ADDRESS_WORD_RE = re.compile(r"(?i)" + ADDRESS_WORDS)
+ADDRESSED_RE = re.compile(r"(?i)(?<![^\W\d_])" + ADDRESS_WORDS + r"[ \t]+$")
+
+
+def _lowered(text: str) -> str:
+    """The text in lower case, character for character: every position stays where it was."""
+    return "".join(low if len(low) == 1 else char for char, low in ((c, c.lower()) for c in text))
+
+
+def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
     if entity_type == "IP_ADDRESS":
         return _public_ip(text)
     if entity_type in NER_ENTITIES:
         # NER on German text tags plenty of ordinary nouns and code; keep what looks like a name.
-        if len(text) > 80 or "\n" in text or not re.search(r"[A-ZÄÖÜ]", text):
+        # Without a capital letter only a person is kept, and only when the model read every word
+        # of it as a proper noun (`lower_name`): somebody who types everything in lower case
+        # ("suche nach anna huber") still names people.
+        if len(text) > 80 or "\n" in text or not (re.search(r"[A-ZÄÖÜ]", text) or lower_name):
             return False
-        if re.search(r"[{}<>=;|\\/_@#$%^*`~]|\d{3,}", text) or re.search(r"[a-z][A-Z]", text) and entity_type == "PERSON":
+        if (re.search(r"[{}<>=;|\\/_@#$%^*`~]|\d{3,}", text)
+                or re.search(r"[a-z][A-Z]", text) and entity_type == "PERSON" and not lower_name):
             return False
         if entity_type == "PERSON" and re.search(r"\d", text):
             return False
@@ -373,20 +391,38 @@ class Detector:
         stretches = self._stretches(chunk)
         starts = [start for start, _ in stretches]
         present = {lang for _, lang in stretches}
+        # A name in unusual spelling ("aleXander kLINsky", "ANNA HUBER") is one the models miss or
+        # take for a company. They read it in lower case, so the text is read a second time in
+        # lower case, and from that reading only people are taken whose spelling was unusual.
+        # Only the lines with such a word are read again; the others are blanked, which keeps every
+        # position and costs next to nothing.
+        lowered = None
+        if ODD_WORD_RE.search(chunk):
+            lowered = "\n".join(_lowered(line) if ODD_WORD_RE.search(line) else " " * len(line)
+                                for line in chunk.split("\n"))
         for index, lang in enumerate(self.languages):
             if lang not in present:
                 continue
             score = 0.85 if index == 0 else 0.8
-            doc = self.nlp_engine.process_text(chunk, lang).tokens
-            for ent in doc.ents:
+            ents = [(ent, False) for ent in self.nlp_engine.process_text(chunk, lang).tokens.ents]
+            if lowered is not None:
+                ents += [(ent, True) for ent in self.nlp_engine.process_text(lowered, lang).tokens.ents
+                         if ODD_WORD_RE.search(chunk[ent.start_char:ent.end_char])]
+            for ent, second in ents:
                 entity_type = LABELS.get(ent.label_)
-                if not entity_type:
+                if not entity_type or second and entity_type != "PERSON":
                     continue
                 # The language of the line around the name decides, not spaCy's sentence: a German
                 # request wrapped in English boilerplate is still German where the name stands.
                 if stretches[bisect.bisect_right(starts, ent.start_char) - 1][1] != lang or ent.text.lower() in GREETINGS:
                     continue
                 tokens = [t for t in ent if not t.is_punct and not t.is_space]
+                # "herrn klinsky", "FRAU huber": in lower case the model takes the form of address
+                # into the name; it is not part of it.
+                start = ent.start_char
+                while len(tokens) > 1 and ADDRESS_WORD_RE.fullmatch(tokens[0].text):
+                    tokens = tokens[1:]
+                    start = tokens[0].idx
                 proper = [t for t in tokens if t.pos_ == "PROPN"]
                 if not proper or any(t.pos_ in ("VERB", "AUX", "PRON", "ADV", "SCONJ", "CCONJ", "INTJ") for t in tokens):
                     continue
@@ -394,7 +430,7 @@ class Detector:
                     continue
                 if entity_type == "LOCATION" and len(tokens) > 3:
                     continue
-                start, end = ent.start_char, ent.end_char
+                end = ent.end_char
                 # "Key: …", "Log timestamp: …": a label in front of a value, not a name.
                 if chunk[end:end + 1] == ":" or ent.text.lower() in LABEL_WORDS:
                     continue
@@ -403,7 +439,20 @@ class Detector:
                     tail = re.match(r"(?:\.?\s?(?:[mbHh]\.?){1,3}|[\s,]+" + LEGAL_FORM + r")(?!\w)", chunk[end:end + 24])
                     if tail:
                         end += tail.end()
-                results.append(RecognizerResult(entity_type, start, end, score, recognition_metadata={"ner": True}))
+                # A person without the usual capitals: every word a proper noun, and either two
+                # words (first and last name) or one behind a form of address. A single such word is
+                # too often an ordinary one ("elif", "tuple", "markitdown").
+                lower_name = (entity_type == "PERSON" and len(proper) == len(tokens)
+                              and all(len(t.text) > 2 and t.text.isalpha() for t in tokens)
+                              and (len(tokens) > 1 or bool(ADDRESSED_RE.search(chunk[max(0, start - 12):start]))))
+                # … and not a piece of code: "elif isinstance(…)", "config.load user".
+                if lower_name and (chunk[ent.end_char:ent.end_char + 1] in tuple("(=[{._")
+                                   or chunk[max(0, start - 1):start] in tuple("([{._=")):
+                    lower_name = False
+                if second and not lower_name:
+                    continue
+                results.append(RecognizerResult(entity_type, start, end, score,
+                                                recognition_metadata={"ner": True, "lower_name": lower_name}))
         return results
 
     def _stretches(self, chunk: str) -> list[tuple[int, str]]:
@@ -509,7 +558,9 @@ class Detector:
                     results += self._ner(chunk)
             for result in self._without_overlaps(results):
                 snippet = chunk[result.start:result.end].strip(" \t\n,;:")
-                if not snippet or not _plausible(result.entity_type, snippet) or nz.is_noise(snippet, result.entity_type):
+                lower_name = bool((result.recognition_metadata or {}).get("lower_name"))
+                if (not snippet or not _plausible(result.entity_type, snippet, lower_name)
+                        or nz.is_noise(snippet, result.entity_type)):
                     continue
                 key = (result.entity_type, nz.decision_key(snippet, result.entity_type))
                 if key in seen:

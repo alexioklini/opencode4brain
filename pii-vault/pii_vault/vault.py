@@ -135,6 +135,10 @@ def token_for(entity_type: str, idx: int, variant: int) -> str:
     return f"[[{entity_type}_{idx}]]" if variant == 1 else f"[[{entity_type}_{idx}v{variant}]]"
 
 
+# Raised whenever detection finds something else in the same text (detect.py): what was
+# remembered under the old rules is then thrown away.
+DETECTION_RULES = 2
+
 class Detections:
     """What pieces of text hold, kept across restarts: a file that was searched once, by any chat
     or in advance, costs only masking from then on. A connection and a lock of its own, so that
@@ -157,6 +161,13 @@ class Detections:
         self.db.execute("CREATE TABLE IF NOT EXISTS detection_refs (ref TEXT NOT NULL, digest TEXT NOT NULL, "
                         "PRIMARY KEY (ref, digest)) WITHOUT ROWID")
         self.db.execute("CREATE INDEX IF NOT EXISTS detection_refs_by_digest ON detection_refs (digest)")
+        # What is remembered was found by the rules of its day. When the rules change, a text is
+        # read again: otherwise a name the old rules missed stays missed for as long as it is kept.
+        self.db.execute("CREATE TABLE IF NOT EXISTS detection_rules (version INTEGER NOT NULL)")
+        if self.db.execute("SELECT version FROM detection_rules").fetchone() != (DETECTION_RULES,):
+            self.db.execute("DELETE FROM detections")
+            self.db.execute("DELETE FROM detection_rules")
+            self.db.execute("INSERT INTO detection_rules (version) VALUES (?)", (DETECTION_RULES,))
         self.db.commit()
 
     def set_ref(self, ref: str, digests: list[str]) -> None:

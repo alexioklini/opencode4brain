@@ -725,3 +725,23 @@ def test_values_from_before_findings_were_noted_count_as_findings(tmp_path):
     again = Store(path)
     assert dict(again.db.execute("SELECT norm_key, how FROM findings WHERE session_id='old'")) == {
         "a": "auto", "b": "known", "c": "fp_known"}
+
+
+def test_what_was_remembered_under_older_rules_is_read_again(tmp_path):
+    import sqlite3
+
+    from pii_vault import vault as v
+    from pii_vault.detect import Finding
+
+    cls = next(c for c in vars(v).values() if isinstance(c, type) and hasattr(c, "put_many") and hasattr(c, "purge"))
+    path = str(tmp_path / "d.db")
+    store = cls(path)
+    store.put_many("full", [("abc", [Finding("PERSON", "Anna Huber", 0.85, "")])])
+    assert store.count() == 1
+    store.db.close()
+    assert cls(path).count() == 1                      # same rules: kept
+    db = sqlite3.connect(path)
+    db.execute("UPDATE detection_rules SET version = version - 1")
+    db.commit()
+    db.close()
+    assert cls(path).count() == 0                      # older rules: thrown away

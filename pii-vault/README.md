@@ -23,6 +23,14 @@ for Austrian and German formats.
 | `STREET_ADDRESS` | pattern: street with number, postal code with town | full, fast |
 | `API_KEY`, `DB_URI` | known key formats, `password = …`, connection strings with credentials | full, fast |
 
+**Names in any spelling (since 1.5.1).** A person is found without the usual capitals too:
+`alexander klinsky`, `aleXander kLINsky`, `ALEXANDER KLINSKY`. Lines with a word that is neither
+lower case nor capitalised are read a second time in lower case. Such a finding is kept only when
+the model reads every word as a proper noun and it is two words, or one behind a form of address
+(`herrn klinsky`, `frau HUBER`). A single word without one (`klinsky`, `sarah`) is not kept, and
+places and organisations still need a capital letter. What was remembered about a text under
+older rules is thrown away on the first start with new ones (`DETECTION_RULES` in `vault.py`).
+
 Not detected on purpose: time stamps and plain dates, private and loopback IP addresses,
 posting codes (`KZ 000`, `Steuercode 20`). `URL` is off by default because every web page
 and log is full of them; switch it on with `PII_VAULT_EXTRA_ENTITIES=URL`.
