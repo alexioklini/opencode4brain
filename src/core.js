@@ -71,6 +71,27 @@ function piiInside(folder, file) {
   return b === a || b.startsWith(a + "/")
 }
 
+// The files a command names: quoted or bare words that end like a file and either carry a
+// folder, or end like a document, data or source file. Words of code (`r.pages`, `sys.stdout`)
+// and addresses are none.
+const PII_DATA_ENDINGS = ["txt", "csv", "tsv", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "msg", "eml",
+  "md", "json", "xml", "html", "htm", "log", "yaml", "yml", "ini", "db", "sqlite", "zip"]
+function piiCommandFiles(command, options) {
+  const text = String(command || "")
+  const found = new Set()
+  const take = (word) => {
+    const value = String(word || "").trim()
+    const ending = (value.match(/\.([A-Za-z0-9]{1,6})$/) || ["", ""])[1].toLowerCase()
+    if (!ending || !/[a-z]/.test(ending) || /^(https?:|ftp:|www\.)/i.test(value) || /[\n<>|*?]/.test(value)) return
+    const folder = /[\\/]/.test(value)
+    if (folder || PII_DATA_ENDINGS.includes(ending) || piiCodeFile(value, options) || ["exe", "com"].includes(ending)) found.add(value)
+  }
+  for (const match of text.matchAll(/'([^'\n]{1,400})'/g)) take(match[1])
+  for (const match of text.matchAll(/"([^"\n]{1,400})"/g)) take(match[1])
+  for (const word of text.split(/[\s'"();,=\[\]{}]+/)) take(word)
+  return [...found]
+}
+
 // How much a tool's result is searched for new personal data:
 // full = names (NER) and patterns, fast = patterns only, vault = only values already known,
 // off = exempt: the text is not sent to the service at all, so nothing in it is masked either.
@@ -287,9 +308,16 @@ function piiCollect(request, options, kinds, files) {
     if (typeof input === "string") said += "\n" + input.toLowerCase()
     else piiStrings(piiClone(input), (text) => { said += "\n" + text.toLowerCase() }, () => {})
   }
-  const madeHere = (file) => {
+  const madeHere = (file, before) => {
     const name = resultName ? String(resultName(file) || "").toLowerCase() : ""
-    return name.length >= 4 && said.includes(name)
+    return name.length >= 4 && (before === undefined ? said : before).includes(name)
+  }
+  // What a command prints is the model's own when every file it names is: a helper file of this
+  // chat (not a script: a script may read anything) or a result this chat made and named before
+  // this command. The program that runs it does not count. One other file, and it is not.
+  const ownCommand = (command, before) => {
+    const named = piiCommandFiles(command, settings).filter((file) => !/\.(exe|com)$/i.test(file))
+    return named.length > 0 && named.every((file) => ((ownFile && ownFile(file) === true && !piiCodeFile(file, settings)) || madeHere(file, before)))
   }
   const known = kinds || {}
   const own = (message) => message.role === "user"
@@ -313,7 +341,9 @@ function piiCollect(request, options, kinds, files) {
   for (const message of messages) {
     for (const part of Array.isArray(message.content) ? message.content : []) {
       if (part && part.type === "tool-call" && part.id) {
-        calls.set(part.id, { origin: piiToolOrigin(part.name, part.input), path: piiToolPath(part.input) })
+        const args = part.input && typeof part.input === "object" ? part.input : {}
+        const command = [args.command, args.cmd].find((value) => typeof value === "string" && value.trim()) || ""
+        calls.set(part.id, { origin: piiToolOrigin(part.name, part.input), path: piiToolPath(part.input), command })
       }
     }
   }
@@ -350,6 +380,8 @@ function piiCollect(request, options, kinds, files) {
     // values, whatever tool, rule or setting says: known values are masked.
     if (value.type !== "error" && call.path && mode !== "off" && !PII_WRITE_TOOLS.includes(tool)
       && ((ownFile && ownFile(call.path) === true) || madeHere(call.path))) mode = "vault"
+    // The same for what a command prints that names such files only.
+    if (value.type !== "error" && !call.path && call.command && mode !== "off" && ownCommand(call.command, call.before)) mode = "vault"
     if (mode === "off") return
     const label = piiOriginLabel(origin)
     const source = "Werkzeug " + (part.name || "") + (label ? " · " + label : "")
@@ -376,6 +408,7 @@ function piiCollect(request, options, kinds, files) {
       if (part.type === "text") add(part.text, own(message) ? "full" : "vault", own(message) ? "Eingabe" : "", (text) => { part.text = text })
       else if (part.type === "reasoning" && typeof part.text === "string") add(part.text, "vault", "", (text) => { part.text = text })
       else if (part.type === "tool-call") {
+        if (calls.has(part.id)) calls.get(part.id).before = said   // what was said before this call
         say(part.name, part.input)
         if (exempt(part.name, part.input)) continue
         part.input = piiClone(part.input)

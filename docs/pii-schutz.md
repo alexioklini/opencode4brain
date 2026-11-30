@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.1 · Dienst `pii-vault` 1.5.1
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.2 · Dienst `pii-vault` 1.5.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -165,6 +165,14 @@ Dateien gehören – auch ein lokales Modell:
   im Ausgabeordner, die nach Beginn des Chats entstanden ist und die das Modell vorher genannt
   hat (in einem Befehl oder in einem Skript, das es geschrieben hat), wird nur auf Bekanntes
   geprüft – auch ihre Markdown-Fassung. Fest wie bei den Hilfsdateien.
+- **Was ein Befehl ausgibt** (ab 0.11.2), gehört ebenfalls dem Modell, wenn jede Datei, die der
+  Befehl nennt, ihm gehört: eine Hilfsdatei dieses Chats (kein Skript – ein Skript kann alles
+  lesen) oder eine Ausgabe, die dieser Chat erzeugt und vorher genannt hat. Anlass: Ein Modell
+  hatte seine eben erzeugte PDF mit `python -c "…PdfReader(…)…print(…)"` auf den Bildschirm
+  ausgegeben, und der Nutzer wurde zu einer Firma darin befragt. Nennt der Befehl daneben eine
+  einzige andere Datei oder startet er ein Skript, wird seine Ausgabe geprüft wie jede andere
+  (Muster). Als Datei zählt ein Wort mit Dateiendung, das einen Ordner trägt oder wie ein
+  Dokument, eine Daten- oder Quelldatei endet; das Programm selbst (`python.exe`) zählt nicht.
 - **In jedem anderen Chat wird eine Ausgabe voll geprüft**, wie jede Datei. Sie bleibt liegen,
   enthält die echten Werte und wird dort wieder geöffnet, wo diese Werte nicht bekannt sind.
   Dasselbe gilt für die Hilfsdateien eines anderen Chats und für eine Ausgabe, die es schon vor

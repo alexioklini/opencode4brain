@@ -9,7 +9,7 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
-  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote })`, {})
+  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
 
@@ -681,4 +681,42 @@ test("a result is searched for known values only in the chat that made it", () =
   assert.deepEqual(modes([script, run, ["read", { path: out + "alt.txt" }]]), ["fast", "full"], "a result from another chat")
   assert.deepEqual(modes([script, run, ["read", { path: out + "lebenslauf.txt" }]], {}, null), ["fast", "full"], "nobody to ask")
   assert.deepEqual(modes([["websearch", { query: "lebenslauf.txt" }], ["read", { path: out + "lebenslauf.txt" }]]), ["vault", "full"], "a search makes no file")
+})
+
+test("what a command prints is the model's own when it names only files of this chat", () => {
+  // The chat this comes from: the model printed the text of the PDF it had just made, with
+  // python -c, and the user was asked about a company named in it.
+  const request = (steps) => {
+    const messages = []
+    steps.forEach(([name, input], index) => {
+      messages.push({ role: "assistant", content: [{ type: "tool-call", id: "c" + index, name, input }] })
+      messages.push({ role: "tool", content: [{ type: "tool-result", id: "c" + index, name, result: { type: "text", value: "Inhalt " + index } }] })
+    })
+    return { messages }
+  }
+  const py = '& "C:\\Users\\a\\AppData\\Roaming\\opencode\\python-env\\venv\\Scripts\\python.exe"'
+  const pdf = "C:\\Users\\a\\Documents\\p\\ausgaben\\CV-Uebersicht.pdf"
+  const work = "C:\\Users\\a\\Documents\\p\\.brainagent\\work\\ses_1\\"
+  const files = {
+    helper: (file) => core.piiInside(work, file),
+    result: (file) => (/CV-Uebersicht\.pdf$/i.test(file) ? "CV-Uebersicht.pdf" : ""),
+  }
+  const modes = (steps, given = files) => plain(core.piiCollect(request(steps), {}, {}, given).items.filter((item) => item.source).map((item) => item.mode))
+  const script = ["write", { path: work + "make.py", content: `OUT = r"${pdf}"` }]
+  const print = ["shell", { command: `${py} -c "import sys,io; sys.stdout=io.TextIOWrapper(sys.stdout.buffer,encoding='utf-8'); from pypdf import PdfReader; r=PdfReader(r'${pdf}'); print('pages', len(r.pages)); print(r.pages[0].extract_text()[:600])"` }]
+  assert.deepEqual(modes([script, print]), ["vault"], "the PDF this chat made, printed")
+  assert.deepEqual(modes([print]), ["fast"], "this chat never named the file before: not made here")
+  assert.deepEqual(modes([script, print], { helper: files.helper, result: () => "" }), ["fast"], "a file that was there before the chat")
+  assert.deepEqual(modes([script, ["shell", { command: `${py} "${work}make.py"` }]]), ["fast"], "a script may read anything")
+  assert.deepEqual(modes([script, ["shell", { command: `${py} -c "print(open('${work}pruef.txt').read())"` }]]), ["vault"], "a helper file")
+  assert.deepEqual(modes([script, ["shell", { command: `${py} -c "print(open(r'C:\\Users\\a\\Documents\\vertrag.txt').read()); PdfReader(r'${pdf}')"` }]]), ["fast"], "one file of the user among them")
+  assert.deepEqual(modes([script, ["shell", { command: `${py} -c "print(open('kunden.csv').read()); PdfReader(r'${pdf}')"` }]]), ["fast"], "also without a folder")
+  assert.deepEqual(modes([script, ["shell", { command: `type kunden.csv; ${py} -c "PdfReader(r'${pdf}')"` }]]), ["fast"], "also unquoted")
+  assert.deepEqual(modes([script, ["shell", { command: `${py} -c "print(1)"` }]]), ["fast"], "no file named")
+  assert.deepEqual(modes([script, print], null), ["fast"], "nobody to ask")
+
+  const named = (command) => plain(core.piiCommandFiles(command))
+  assert.deepEqual(named(`python -c "r=PdfReader(r'C:\\a\\x.pdf'); print(len(r.pages), sys.stdout, w['bottom']/2.0, 'utf-8', 'www.example.com', 'https://a.at/b.pdf')"`), ["C:\\a\\x.pdf"])
+  assert.deepEqual(named("cat notes.txt | grep a > out/b.log").sort(), ["notes.txt", "out/b.log"])
+  assert.deepEqual(named("python make.py"), ["make.py"])
 })

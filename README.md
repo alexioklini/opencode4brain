@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.11.1"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.11.2"
 ```
 
 **Option B: a local folder.** Use the path of this repository's `dist/` folder (or the
@@ -107,7 +107,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.11.1",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.11.2",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -251,7 +251,7 @@ masked, whatever the tool.
 | `full` | `read`, `question` (your answer to a question of the model) | names (NER) and patterns |
 | `vault` | `webfetch`, `websearch` (public sources), `edit`, `write`, `patch`, `glob`, `list`, `todowrite`, `skill`, `task` and other subagent tools (their report is a model answer) … | known values only |
 | `vault` | `read` of a file the model wrote or changed earlier in the same chat (`write`, `edit`, `multiedit`, `patch`); switch off with `"modelFiles": false` | known values only |
-| `vault` | `read` of a helper file of this chat (its folder below `folders.work`) and of a result this chat made (`folders.output`); fixed, no rule or setting changes it | known values only |
+| `vault` | `read` of a helper file of this chat (its folder below `folders.work`) and of a result this chat made (`folders.output`), and what a command prints that names only such files; fixed, no rule or setting changes it | known values only |
 | `vault` | texts opencode itself inserts like a user message: the text of an invoked skill, the report of a background subagent, the summary after a compaction, notices | known values only |
 | `fast` | everything else: `bash`, `grep`, MCP tools … | patterns only (e-mail, phone, IBAN, keys, tax numbers …), no names |
 
@@ -372,6 +372,11 @@ Where the model puts files, told to it with every request, also to a local model
   for results that came into being after the chat began and that the model named before (in a
   command, or in a script it wrote) is searched for known values only – also its Markdown
   version. Fixed like the helper files.
+- **What a command prints** is the model's own too when every file the command names is: a
+  helper file of this chat (not a script: a script may read anything) or a result this chat made
+  and named before. `python -c "…PdfReader(r'…\\ausgaben\\bericht.pdf')…print(…)"` on its own PDF
+  is searched for known values only (since 0.11.2); with one other file in the command, or with
+  a script, it is searched like any command.
 - **In every other chat a result is searched in full** like any file. It stays, holds the real
   values and is opened again where those values are not known. The same holds for the helper
   files of another chat, and for a result the model overwrote that was there before the chat.
