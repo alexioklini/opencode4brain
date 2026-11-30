@@ -444,11 +444,30 @@ class Detector:
                 while len(tokens) > 1 and ADDRESS_WORD_RE.fullmatch(tokens[0].text):
                     tokens = tokens[1:]
                     start = tokens[0].idx
+                # Without capitals the model no longer knows the parts of speech: "gernot purgstaller"
+                # is a person to it, made of an adjective and a noun. Such a name is kept when the
+                # model calls it a person, it is two words or more of letters only, each a proper
+                # noun, noun or adjective, and at least one of them a word the model does not know
+                # (a surname mostly; "bleibt dort und gilt" has none). Words in front that are
+                # none of these ("frag bitte …") go.
+                plain = entity_type == "PERSON" and (second or ent.text == ent.text.lower())
+                loose = False
+                if plain:
+                    kept = tokens
+                    while len(kept) > 2 and kept[0].pos_ not in ("PROPN", "NOUN", "ADJ"):
+                        kept = kept[1:]
+                    loose = (len(kept) >= 2 and all(t.pos_ in ("PROPN", "NOUN", "ADJ") for t in kept)
+                             and all(len(t.text) > 2 and t.text.isalpha() for t in kept)
+                             and any(t.is_oov for t in kept)
+                             and not re.search(r"[^\w\s\-'.]", chunk[kept[0].idx:ent.end_char]))
+                    if loose:
+                        tokens, start = kept, kept[0].idx
                 proper = [t for t in tokens if t.pos_ == "PROPN"]
-                if not proper or any(t.pos_ in ("VERB", "AUX", "PRON", "ADV", "SCONJ", "CCONJ", "INTJ") for t in tokens):
-                    continue
-                if entity_type != "ORGANIZATION" and any(t.pos_ in ("NOUN", "ADJ") for t in tokens):
-                    continue
+                if not loose:
+                    if not proper or any(t.pos_ in ("VERB", "AUX", "PRON", "ADV", "SCONJ", "CCONJ", "INTJ") for t in tokens):
+                        continue
+                    if entity_type != "ORGANIZATION" and any(t.pos_ in ("NOUN", "ADJ") for t in tokens):
+                        continue
                 if entity_type == "LOCATION" and len(tokens) > 3:
                     continue
                 end = ent.end_char
@@ -463,9 +482,9 @@ class Detector:
                 # A person without the usual capitals: every word a proper noun, and either two
                 # words (first and last name) or one behind a form of address. A single such word is
                 # too often an ordinary one ("elif", "tuple", "markitdown").
-                lower_name = (entity_type == "PERSON" and len(proper) == len(tokens)
-                              and all(len(t.text) > 2 and t.text.isalpha() for t in tokens)
-                              and (len(tokens) > 1 or bool(ADDRESSED_RE.search(chunk[max(0, start - 12):start]))))
+                lower_name = loose or (entity_type == "PERSON" and len(proper) == len(tokens)
+                                       and all(len(t.text) > 2 and t.text.isalpha() for t in tokens)
+                                       and (len(tokens) > 1 or bool(ADDRESSED_RE.search(chunk[max(0, start - 12):start]))))
                 # … and not a piece of code: "elif isinstance(…)", "config.load user".
                 if lower_name and (chunk[ent.end_char:ent.end_char + 1] in tuple("(=[{._")
                                    or chunk[max(0, start - 1):start] in tuple("([{._=")):

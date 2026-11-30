@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.2
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.3
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -429,6 +429,14 @@ Dafür werden Zeilen mit einem Wort, das weder klein noch normal groß geschrieb
 Mal in Kleinschreibung gelesen. Behalten wird ein solcher Fund nur, wenn das Sprachmodell jedes
 Wort als Eigennamen liest und es entweder zwei Wörter sind (Vor- und Nachname) oder eines hinter
 einer Anrede (`herrn klinsky`, `frau HUBER`, `dr. stadlbauer`).
+
+**Ab Dienst 1.5.3** auch dann, wenn das Sprachmodell die Wörter falsch einordnet: Klein
+geschrieben hält es `gernot purgstaller` zwar für eine Person, aber für ein Adjektiv und ein
+Substantiv statt für Eigennamen. Ein solcher Name wird behalten, wenn er aus mindestens zwei
+Wörtern nur aus Buchstaben besteht, jedes davon Eigenname, Substantiv oder Adjektiv ist und
+mindestens eines dem Modell unbekannt ist (meist der Nachname). Wörter davor, die nicht dazugehören
+(`frag bitte hermine zauner`), werden abgeschnitten. Anlass: `mag. gernot purgstaller` ging ohne
+Rückfrage und unmaskiert an das Modell.
 
 | Grenze | Warum |
 |---|---|

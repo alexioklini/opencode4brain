@@ -436,3 +436,24 @@ def test_abbreviations_and_compounds_are_no_organisations_people_or_places():
     assert ("ORGANIZATION", "OMV AG") in found and ("LOCATION", "Wien") in found
     assert any(kind == "PERSON" and "Sabine Gruber" in text for kind, text in found)
     assert not [item for item in found if item[0] == "IP_ADDRESS" or item[1] in ("ISMS", "DORA", "DSGVO", "CISO", "IT-Security-Audits")], found
+
+
+def test_a_lower_case_name_is_found_also_when_the_model_mislabels_its_words():
+    """Seen in a chat: "mag. gernot purgstaller" went to the model unmasked and without a question.
+    The model called it a person, but made of an adjective and a noun."""
+    from pii_vault.detect import Detector
+
+    detector = Detector()
+
+    def people(text):
+        return [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"]
+
+    assert people("suche im web nach mag. gernot purgstaller, bankmanager aus wien und erstelle eine zusammenfassung seines lebenslaufes") == ["gernot purgstaller"]
+    assert people("suche im web nach gernot purgstaller, bankmanager aus wien") == ["gernot purgstaller"]
+    assert people("anruf von sabine oberhuber wegen rechnung") == ["sabine oberhuber"]
+    assert people("frag bitte hermine zauner") == ["hermine zauner"]
+    assert people("suche nach GERNOT PURGSTALLER bitte") == ["GERNOT PURGSTALLER"]
+    for text in ("wir müssen glaube ich schreiben von dateien auf gewisse verzeichnisse einschränken",
+                 "mach bitte ein pdf", "erstelle eine tabelle mit umsatz je kunde und monat",
+                 "Das bleibt dort und gilt weiter. Danach geschah nichts."):
+        assert people(text) == [], text

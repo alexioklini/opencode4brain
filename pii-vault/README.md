@@ -28,7 +28,9 @@ for Austrian and German formats.
 lower case nor capitalised are read a second time in lower case. Such a finding is kept only when
 the model reads every word as a proper noun and it is two words, or one behind a form of address
 (`herrn klinsky`, `frau HUBER`). A single word without one (`klinsky`, `sarah`) is not kept, and
-places and organisations still need a capital letter. What was remembered about a text under
+places and organisations still need a capital letter. Since 1.5.3 a lower-case name is also kept
+when the model calls it a person but mislabels its words (`gernot purgstaller`: an adjective and
+a noun to it): two words or more, letters only, and at least one the model does not know. What was remembered about a text under
 older rules is thrown away on the first start with new ones (`DETECTION_RULES` in `vault.py`).
 
 Not detected on purpose, since 1.5.2: IP addresses (section numbers like `20.2.1.2` look the
