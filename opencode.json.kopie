@@ -1,0 +1,209 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "llmrouter/rhapsody-4.1",
+  "small_model": "llmrouter/elegy-5.3",
+  "provider": {
+    "llmrouter": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LLM-Router M4 (OpenAI)",
+      "options": {
+        "baseURL": "{file:llmrouter.url}",
+        "apiKey": "{file:llmrouter.key}"
+      },
+      "models": {
+        "canto-4": {
+          "name": "Canto 4 (Lokal)",
+          "limit": {
+            "context": 100000,
+            "output": 32000
+          },
+          "reasoning": true,
+          "id": "qwen3.6-35b-a3b:16gb",
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cache_read": 0,
+            "cache_write": 0
+          }
+        },
+        "rhapsody-4.1": {
+          "name": "Rhapsody 4.1 (Standard)",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "attachment": true,
+          "reasoning": true,
+          "id": "deepseek/deepseek-v4.1-flash",
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cache_read": 0.003,
+            "cache_write": 0.15
+          }
+        },
+        "epos-5.3": {
+          "name": "Epos 5.3 (Top-Tier)",
+          "limit": {
+            "context": 1000000,
+            "output": 32000
+          },
+          "reasoning": true,
+          "id": "glm-5.3",
+          "cost": {
+            "input": 1.4,
+            "output": 4.4,
+            "cache_read": 0.26,
+            "cache_write": 1.4
+          }
+        },
+        "epos-5.3-moa": {
+          "name": "Epos 5.3 MoA (Expertengremium)",
+          "id": "glm-5.3",
+          "limit": {
+            "context": 1000000,
+            "output": 32000
+          },
+          "reasoning": true,
+          "options": {
+            "metadata": {
+              "llmrouter_moa": true
+            }
+          },
+          "cost": {
+            "input": 1.4,
+            "output": 4.4,
+            "cache_read": 0.26,
+            "cache_write": 1.4
+          }
+        },
+        "elegy-5.3": {
+          "name": "Elegy 5.3 (Schnell)",
+          "limit": {
+            "context": 1000000,
+            "output": 32000
+          },
+          "reasoning": true,
+          "id": "glm-5.3-flash",
+          "cost": {
+            "input": 0.15,
+            "output": 0.5,
+            "cache_read": 0.03,
+            "cache_write": 0.15
+          }
+        },
+        "saga-3.5": {
+          "name": "Saga 3.5 (Komplex)",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          },
+          "attachment": true,
+          "reasoning": true,
+          "id": "mistral-medium-3.5",
+          "cost": {
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
+            "cache_write": 1.5
+          }
+        },
+        "ballad-4": {
+          "name": "Ballad 4 (Einfach)",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          },
+          "attachment": true,
+          "reasoning": true,
+          "id": "mistral-small-latest",
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cache_read": 0.015,
+            "cache_write": 0.15
+          }
+        },
+        "fable-5.2": {
+          "name": "Claude Fable 5.2",
+          "id": "claude-fable-5-2",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 8,
+            "output": 40,
+            "cache_read": 0.2,
+            "cache_write": 10
+          }
+        },
+        "opus-5.5": {
+          "name": "Claude Opus 5.5",
+          "id": "claude-opus-5-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 4,
+            "output": 20,
+            "cache_read": 0.2,
+            "cache_write": 5
+          }
+        },
+        "sonnet-5.5": {
+          "name": "Claude Sonnet 5.5",
+          "id": "claude-sonnet-5-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 2,
+            "output": 10,
+            "cache_read": 0.1,
+            "cache_write": 2.5
+          }
+        },
+        "haiku-5.5": {
+          "name": "Claude Haiku 5.5",
+          "id": "claude-haiku-5-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "attachment": true,
+          "reasoning": true,
+          "cost": {
+            "input": 0.1,
+            "output": 0.5,
+            "cache_read": 0.01,
+            "cache_write": 0.125
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.10.0",
+      "options": {
+        "vaultURL": "{file:piivault.url}",
+        "userKey": "{file:nutzer.key}",
+        "baseURL": "{file:llmrouter.url}",
+        "apiKey": "{file:llmrouter.key}",
+        "localModels": [
+          "llmrouter/canto-4"
+        ]
+      }
+    },
+    "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki"
+  ]
+}
