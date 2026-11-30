@@ -10,7 +10,7 @@ A Python with the libraries for these files is installed. Use only this one (bel
 - **PY:** `__PYTHON__`
 - **Markdown version of a file:** `__PYTHON__ __DOC2MD__ <file>`
 
-If PY does not exist, its setup is still running or failed: read `__STATUS__`, tell the user what it says, and do not work around it.
+If PY does not exist or does not start, its setup is still running or failed: read `__STATUS__`, tell the user what it says and stop: no repair, no `pip install`, no other Python.
 
 ## Reading
 

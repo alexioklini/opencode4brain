@@ -13,7 +13,7 @@ You write **one Markdown file**; a program turns it into the designed document. 
 3. It prints `ok: <path>` per file. An `error line N` means nothing was written: correct that line and run again. Act on a `warning` that a slide holds too much.
 4. Tell the user the full path. To change the document, change the Markdown file and run again.
 
-If `__PYTHON__` does not exist, read `__STATUS__`, tell the user what it says, and do not work around it.
+If `__PYTHON__` does not exist or does not start, read `__STATUS__`, tell the user what it says and stop: no repair, no `pip install`, no other Python.
 
 ## The Markdown file
 

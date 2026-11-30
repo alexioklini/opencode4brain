@@ -83,9 +83,15 @@
   }
 })
 
-#let kpis(items) = block(breakable: false, below: 14pt, grid(
-  columns: items.len() * (1fr,), column-gutter: 10pt,
-  ..items.map(k => box(width: 100%, inset: 12pt, radius: 9pt, fill: white, stroke: 0.8pt + c.line)[
+// Cards of one row share the height of the tallest.
+#let row-of-cards(items, card) = block(breakable: false, below: 14pt, layout(size => {
+  let gutter = 10pt
+  let w = (size.width - gutter * (items.len() - 1)) / items.len()
+  let h = calc.max(..items.map(k => measure(card(k, w, auto)).height))
+  grid(columns: items.len() * (w,), column-gutter: gutter, ..items.map(k => card(k, w, h)))
+}))
+
+#let kpis(items) = row-of-cards(items, (k, w, tall) => box(width: w, height: tall, inset: 12pt, radius: 9pt, fill: white, stroke: 0.8pt + c.line)[
     #grid(columns: (auto, 1fr), align: (left + horizon, right + horizon),
       if k.icon != none { image(k.icon, width: 29pt) },
       if k.delta != "" { box(fill: c.accentl, radius: 8pt, inset: (x: 6pt, y: 3pt), text(7.5pt, weight: "bold", fill: c.accentd, k.delta)) })
@@ -94,11 +100,8 @@
     #v(-3pt)
     #text(8.5pt, fill: c.muted, k.label)
   ])
-))
 
-#let cards(items) = block(breakable: false, below: 14pt, grid(
-  columns: items.len() * (1fr,), column-gutter: 10pt,
-  ..items.map(k => box(width: 100%, inset: 13pt, radius: 9pt, stroke: 0.8pt + c.line)[
+#let cards(items) = row-of-cards(items, (k, w, tall) => box(width: w, height: tall, inset: 13pt, radius: 9pt, stroke: 0.8pt + c.line)[
     #if k.icon != none [#image(k.icon, width: 29pt) #v(3pt)]
     #text(11pt, weight: "bold", fill: c.primary, k.title)
     #v(-5pt)
@@ -110,7 +113,6 @@
       #text(15pt, weight: "bold", fill: c.accent, k.value)
     ]
   ])
-))
 
 #let timeline(items) = block(breakable: false, below: 14pt, grid(
   columns: items.len() * (1fr,), column-gutter: 0pt,

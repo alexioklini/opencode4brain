@@ -383,3 +383,49 @@ Mal ohne Fehler des Formats.
    Skill `pptx` an; canto-4 nahm einmal diesen statt `office-create`.
    `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1` schaltet das ab.
 5. Inhaltliche Schwächen kleiner Modelle bleiben: erfundene Ergänzungen, dünn besetzte Folien.
+
+### Nachtrag 0.12.1: ein Einrichten je Rechner, auch bei mehreren Projekten
+
+Beim Ausrollen von 0.12.0 stand auf dem Mac kurz `"state":"failed"` in `status.json` (eine
+`.part`-Datei fehlte beim Umbenennen), eine halbe Minute später `ready`.
+
+**Ursache.** opencode lädt ein Plugin je Projekt, im selben Prozess. Jede Kopie startete das
+Einrichten für sich; die Sperrdatei hielt sie nicht auseinander, weil eine Sperre mit der
+eigenen Prozessnummer als verwaist galt. Alle Kopien luden dasselbe Paket in dieselbe
+`.part`-Datei. Nachgestellt im Test: drei Aufrufe, drei Abrufe.
+
+**Behoben.**
+
+- Im Prozess teilen sich alle Kopien einen Lauf (Liste an `globalThis`, weil jede Kopie des
+  Moduls eigene Variablen hat). Zwischen Prozessen gilt weiter die Sperrdatei.
+- Ein Abruf schreibt in eine Datei mit eigenem Namen (Prozessnummer und Zufallsteil) und
+  räumt sie bei einem Fehler weg. Ein Fehler des Schreibstroms ist jetzt eine Fehlermeldung
+  des Einrichtens; vorher hatte er keinen Abnehmer und wäre ein unbehandelter Fehler von
+  opencode selbst gewesen.
+- `versions.json` und `"ready"` werden geschrieben, bevor aufgeräumt wird. Scheitert das
+  Aufräumen (unter Windows hält etwa ein Virenscanner frische Dateien offen), gilt das
+  Einrichten trotzdem als fertig und beginnt beim nächsten Start nicht von vorn.
+- Löschen der alten Umgebung mit Wiederholungen (unter Windows ist `python.exe` kurz gesperrt).
+
+**Unter Windows** (Protokoll eines Chats vom 30.11.2026) blieb die Umgebung kaputt zurück:
+`venv` nur mit `Scripts`, ohne `pyvenv.cfg`, `status.json` mit „ensurepip … exit status 1“.
+Zwei Läufe hatten im selben Ordner gebaut, einer löschte dem anderen die Umgebung weg. Das
+Modell installierte daraufhin selbst alle Pakete ins Basis-Python. Dazu kommt: Auch ein kurzer
+Befehl wie `opencode plugin list` lädt das Plugin, beginnt das Einrichten und ist eine Sekunde
+später beendet.
+
+- Die neue Umgebung entsteht jetzt **neben** der benutzten (`venv.new.<Prozess>`), wird
+  geprüft und erst fertig an ihre Stelle gesetzt; startet sie dort nicht, kommt die alte
+  zurück. Ein Lauf, der mittendrin endet, lässt die funktionierende Umgebung stehen; seine
+  Reste räumt der nächste Lauf weg.
+- Beide Skills sagen jetzt: Startet der Interpreter nicht, `status.json` lesen, dem Nutzer
+  sagen, was dort steht, und aufhören – nichts reparieren, nichts installieren.
+
+**Nebenbei (PDF).** Karten einer Reihe sind gleich hoch; eine Spalte mit Zeiträumen
+(„2007 – 2010“) gilt als Text, nicht als Zahl.
+
+**Für den Betrieb.** `opencode plugin list` zeigt nach einem Neustart oder Versionswechsel
+erst „No plugins found“, bis die Plugins geholt und geladen sind (am Mac etwa 20 Sekunden,
+unter Windows am 30.11.2026 mehrere Minuten). Das ist kein Fehler; in dieser Zeit läuft
+opencode aber **ohne PII-Schutz**.
+

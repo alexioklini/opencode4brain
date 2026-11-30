@@ -272,7 +272,8 @@ def table(rows, no):
         column = [r[c] for r in body]
         if all(re.fullmatch(r"\d{1,3}([.,]\d)?\s?%", v) for v in column) and len(column) > 1:
             kinds.append("bar")
-        elif all(number(v) is not None and len(re.sub(r"[\d.,\s%€$+\-−]", "", v)) <= 4 for v in column if v):
+        elif all(number(v) is not None and len(re.sub(r"[\d.,\s%€$+\-−]", "", v)) <= 4 and not re.search(r"\d\s*[–—-]\s*\d", v)
+                 for v in column if v) and any(column):
             kinds.append("num")
         else:
             kinds.append("text")

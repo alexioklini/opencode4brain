@@ -526,7 +526,11 @@ against the SHA-256 the plugin carries, unpacked and installed without the netwo
 (`pip install --no-index`). This runs in the background and never delays the start; it takes
 about half a minute after the download (about 160 MB). Until then, and when it failed, the
 skill has the model read `python-env/status.json` and tell you what it says. A newer
-environment is left alone by an older plugin.
+environment is left alone by an older plugin. opencode loads a plugin once per project in the
+same process; since 0.12.1 these copies share one setup, and a second opencode process waits
+for the lock file `python-env/.lock`. New libraries are built beside the environment in use
+and take its place only when complete, so a setup that is cut off (a short command such as
+`opencode plugin list` starts it too) leaves a working environment as it was.
 
 The repository is public: the packages come from the open address of the release, without any
 GitHub account or token. (Should the open address ever refuse, the plugin falls back to your

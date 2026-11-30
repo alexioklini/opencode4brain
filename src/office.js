@@ -38,6 +38,11 @@ function officeInterpreter(envDir, platform = process.platform) {
   return platform === "win32" ? path.join(envDir, "venv", "Scripts", "python.exe") : path.join(envDir, "venv", "bin", "python")
 }
 
+// The interpreter of an environment folder, wherever that folder lies.
+function officeVenvPython(venv, platform = process.platform) {
+  return platform === "win32" ? path.join(venv, "Scripts", "python.exe") : path.join(venv, "bin", "python")
+}
+
 function officeBasePython(envDir, platform = process.platform) {
   return platform === "win32" ? path.join(envDir, "python", "python.exe") : path.join(envDir, "python", "bin", "python3")
 }
@@ -158,17 +163,30 @@ async function officeGithubToken(env = process.env) {
   return ""
 }
 
+// Written beside its place under a name of its own and moved there when complete: two writers
+// never share a file, and a half download is never taken for a whole one. A failure of the
+// stream is a rejection here; without a listener it would be an uncaught error of the process,
+// which is opencode itself.
 async function officeSave(response, file) {
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
-  const stream = fs.createWriteStream(file + ".part")
+  const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.part`
+  const stream = fs.createWriteStream(temp)
+  let failed = null
+  stream.on("error", (error) => { failed = failed || error })
   try {
     for await (const chunk of response.body) {
-      if (!stream.write(chunk)) await new Promise((resolve) => stream.once("drain", resolve))
+      if (failed) throw failed
+      if (!stream.write(chunk)) await new Promise((resolve) => { stream.once("drain", resolve); stream.once("error", resolve) })
     }
-  } finally {
-    await new Promise((resolve) => stream.end(resolve))
+    if (failed) throw failed
+    await new Promise((resolve) => { stream.once("error", resolve); stream.end(resolve) })
+    if (failed) throw failed
+    fs.renameSync(temp, file)
+  } catch (error) {
+    stream.destroy()
+    try { fs.rmSync(temp, { force: true }) } catch {}
+    throw error
   }
-  fs.renameSync(file + ".part", file)
 }
 
 /**
@@ -228,13 +246,47 @@ function officeTar(platform = process.platform, env = process.env) {
 }
 
 async function officeUnpack(zip, target, platform) {
-  fs.rmSync(target, { recursive: true, force: true })
+  fs.rmSync(target, OFFICE_REMOVE)
   fs.mkdirSync(target, { recursive: true })
   await officeRun(officeTar(platform), ["-xf", zip, "-C", target])
 }
 
-// One setup at a time, also across several opencode processes. A lock whose process is gone,
-// or that is older than half an hour, is taken over.
+// Removing a folder that a program still reads (Windows: python.exe of the old environment, a
+// virus scanner on new files) fails at first; a few tries later it works.
+const OFFICE_REMOVE = { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }
+
+// Renaming a folder fails on Windows while a program in it still runs; it is tried for a while.
+async function officeRename(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(from, to)
+      return
+    } catch (error) {
+      if (attempt >= 24 || !["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"].includes(error && error.code)) throw error
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+}
+
+// What an earlier run left behind when its process ended in the middle (a short command such
+// as `opencode plugin list` loads the plugin too and is gone a second later).
+function officeTidy(envDir) {
+  let names = []
+  try { names = fs.readdirSync(envDir) } catch {}
+  for (const name of names) {
+    if (!/^(venv\.new|venv\.old|libs\.new)(\.|$)/.test(name)) continue
+    try { fs.rmSync(path.join(envDir, name), { recursive: true, force: true, maxRetries: 2, retryDelay: 100 }) } catch {}
+  }
+}
+
+// One setup at a time in this process: opencode loads a plugin once per project, so several
+// copies of this code start at the same moment, with the same process number. They share one
+// run. The list hangs on globalThis because each copy of the module has its own variables.
+const OFFICE_RUNNING = (globalThis.__opencode4brainOfficeSetup ??= new Map())
+
+// One setup at a time across several opencode processes. A lock whose process is gone, or that
+// is older than half an hour, is taken over; so is one with this process's own number, which
+// can only be left over (runs of this process are held apart by OFFICE_RUNNING).
 function officeLock(envDir) {
   const file = path.join(envDir, ".lock")
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -264,7 +316,16 @@ function officeLock(envDir) {
  *   busy         another process is setting up
  *   failed       see `error`, also written to status.json for the skill
  */
-async function officeEnsure({ packages = OFFICE_PACKAGES, envDir = officeEnvDir(), platform = process.platform, arch = process.arch,
+function officeEnsure(options = {}) {
+  const envDir = options.envDir || officeEnvDir()
+  const running = OFFICE_RUNNING.get(envDir)
+  if (running) return running
+  const work = officeEnsureOnce({ ...options, envDir }).finally(() => OFFICE_RUNNING.delete(envDir))
+  OFFICE_RUNNING.set(envDir, work)
+  return work
+}
+
+async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnvDir(), platform = process.platform, arch = process.arch,
   source = "", fetchImpl = fetch, env = process.env } = {}) {
   const key = officePlatform(platform, arch)
   if (!key || !packages.python.files || !packages.python.files[key] || !packages.libs.files[key]) return { state: "unsupported" }
@@ -288,27 +349,55 @@ async function officeEnsure({ packages = OFFICE_PACKAGES, envDir = officeEnvDir(
       const zip = await officeObtain("python", packages.python.files[key], packages.python.version, options)
       step("Python wird entpackt")
       fs.rmSync(path.join(envDir, "versions.json"), { force: true })
-      fs.rmSync(path.join(envDir, "venv"), { recursive: true, force: true })
+      fs.rmSync(path.join(envDir, "venv"), OFFICE_REMOVE)
       await officeUnpack(zip, path.join(envDir, "python"), platform)
       versions.python = packages.python.version
     }
     step("Bibliotheken werden geholt")
     const zip = await officeObtain("libs", packages.libs.files[key], packages.libs.version, options)
     step("Bibliotheken werden installiert")
-    const wheels = path.join(envDir, "libs.new")
+    // The new environment is built beside the one in use, under a name of this process, and
+    // takes its place only when it is complete. A run that ends in the middle (see officeTidy)
+    // leaves the working environment as it was, and no two runs ever build in the same folder.
+    officeTidy(envDir)
+    const mark = `${process.pid}.${Date.now().toString(36)}`
+    const wheels = path.join(envDir, "libs.new." + mark)
+    const fresh = path.join(envDir, "venv.new." + mark)
+    const venv = path.join(envDir, "venv")
+    const old = path.join(envDir, "venv.old." + mark)
+    const imports = ["-c", "import " + OFFICE_MODULES]
     await officeUnpack(zip, wheels, platform)
-    fs.rmSync(path.join(envDir, "versions.json"), { force: true })
-    fs.rmSync(path.join(envDir, "venv"), { recursive: true, force: true })
-    await officeRun(officeBasePython(envDir, platform), ["-m", "venv", path.join(envDir, "venv")])
-    const python = officeInterpreter(envDir, platform)
-    await officeRun(python, ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-index",
+    await officeRun(officeBasePython(envDir, platform), ["-m", "venv", fresh])
+    await officeRun(officeVenvPython(fresh, platform), ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--no-index",
       "--find-links", path.join(wheels, "wheels"), "-r", path.join(wheels, "requirements.txt")])
-    await officeRun(python, ["-c", "import " + OFFICE_MODULES], { timeoutMs: 120000 })
+    await officeRun(officeVenvPython(fresh, platform), imports, { timeoutMs: 120000 })
+    step("Bibliotheken werden eingesetzt")
+    fs.rmSync(path.join(envDir, "versions.json"), { force: true })
+    const had = fs.existsSync(venv)
+    if (had) await officeRename(venv, old)
+    try {
+      await officeRename(fresh, venv)
+      // The interpreter must also start from its final place.
+      await officeRun(officeInterpreter(envDir, platform), imports, { timeoutMs: 120000 })
+    } catch (error) {
+      // Back to the environment that worked, with its versions.
+      try {
+        fs.rmSync(venv, OFFICE_REMOVE)
+        if (had) {
+          fs.renameSync(old, venv)
+          if (!need.python && need.installed.libs) officeWriteJSON(path.join(envDir, "versions.json"), need.installed)
+        }
+      } catch {}
+      throw error
+    }
     versions.libs = packages.libs.version
-    fs.rmSync(wheels, { recursive: true, force: true })
-    fs.rmSync(path.join(envDir, "downloads"), { recursive: true, force: true })
+    // The environment is complete here: say so first. Tidying up may fail (a file still held
+    // open) and must not turn a finished setup into a failed one that starts again next time.
     officeWriteJSON(path.join(envDir, "versions.json"), versions)
     officeWriteJSON(statusFile, { state: "ready", ...versions, at: new Date().toISOString() })
+    for (const folder of [wheels, old, path.join(envDir, "downloads")]) {
+      try { fs.rmSync(folder, OFFICE_REMOVE) } catch {}
+    }
     return { state: "ready", changed: true, versions }
   } catch (error) {
     const message = String((error && error.message) || error)

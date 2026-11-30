@@ -151,6 +151,8 @@ class Reading(unittest.TestCase):
         table = next(b for b in blocks if b["kind"] == "table")
         self.assertEqual(table["cols"], ["text", "bar", "num", "text"])
         self.assertEqual(table["rows"][1][3], {"pill": "warn", "text": "Aufholbedarf"})
+        _, periods, _ = read("| Zeitraum | Funktion |\n|---|---|\n| 2007 – 2010 | Vorstand |\n| seit 2025 | CFO |\n")
+        self.assertEqual(periods[0]["cols"], ["text", "text"], "a span of years is text, not a number")
         kpi = next(b for b in blocks if b["kind"] == "kpi")
         self.assertEqual((kpi["items"][0]["value"], kpi["items"][0]["unit"], kpi["items"][0]["icon"]), ("14,1", "Tsd.", "message-square"))
         self.assertEqual((kpi["items"][1]["delta"], kpi["items"][1]["icon"]), ("", "clock"))

@@ -153,3 +153,38 @@ test("a second process does not set up at the same time", async () => {
   fs.writeFileSync(path.join(envDir, ".lock"), "999999999")
   assert.equal((await office.ensure({ packages: packages("1.0.0", "1.0.0"), envDir, platform: "darwin", arch: "arm64", source: temp() })).state, "failed")
 })
+
+test("opencode loads the plugin once per project: copies in one process share one setup", async () => {
+  // A second copy of the module, as a second project gets it: own variables, same process number.
+  const { office: second } = await import("../dist/server.js?office-second" + Date.now())
+  const envDir = path.join(temp(), "python-env")
+  let fetched = 0
+  const fetchImpl = async () => {
+    fetched++
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    return new Response("not the package")
+  }
+  const options = { packages: packages("1.0.0", "1.0.0"), envDir, platform: "darwin", arch: "arm64", source: "https://pakete.example/office", fetchImpl }
+  const results = await Promise.all([office.ensure(options), second.ensure(options), office.ensure(options)])
+  assert.equal(fetched, 1, "the package was fetched more than once")
+  assert.deepEqual(results.map((result) => result.state), ["failed", "failed", "failed"])
+  assert.match(results[0].error, /Prüfsumme/)
+  assert.ok(!fs.existsSync(path.join(envDir, ".lock")), "the lock is left")
+  // Afterwards a new run starts again.
+  await office.ensure(options)
+  assert.equal(fetched, 2)
+})
+
+test("a download that breaks off is a failed setup, with nothing half left behind", async () => {
+  const envDir = path.join(temp(), "python-env")
+  const body = new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode("half")) },
+    pull(controller) { controller.error(new Error("Verbindung getrennt")) },
+  })
+  const fetchImpl = async () => new Response(body)
+  const result = await office.ensure({ packages: packages("1.0.0", "1.0.0"), envDir, platform: "darwin", arch: "arm64", source: "https://pakete.example/office", fetchImpl })
+  assert.equal(result.state, "failed")
+  assert.match(result.error, /Verbindung getrennt/)
+  assert.deepEqual(fs.readdirSync(path.join(envDir, "downloads")), [], "a part file is left")
+  assert.equal(JSON.parse(fs.readFileSync(path.join(envDir, "status.json"), "utf8")).state, "failed")
+})
