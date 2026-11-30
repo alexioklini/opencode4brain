@@ -1,0 +1,338 @@
+package main
+
+// The manifest: the wanted state of a device, one signed JSON file per channel. It is read
+// from an ordered list of sources (a local update server, a folder, GitHub); the files it
+// names are looked for beside it first and at their original address otherwise.
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	defaultSource  = "https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/channels"
+	manifestSchema = 1
+)
+
+type artifact struct {
+	File   string `json:"file"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size,omitempty"`
+}
+
+type product struct {
+	Version string `json:"version"`
+	// "exact": the device gets exactly this version; "minimum": a newer one is left alone.
+	Policy string              `json:"policy,omitempty"`
+	Files  map[string]artifact `json:"files"`
+}
+
+type setting struct {
+	Path  string          `json:"path"`
+	Value json.RawMessage `json:"value"`
+	// "enforce" (the default): always set. "default": only while the user has not chosen otherwise.
+	Mode string `json:"mode,omitempty"`
+}
+
+type healthCheck struct {
+	Name    string `json:"name"`
+	URLFile string `json:"urlFile"`
+	Path    string `json:"path"`
+}
+
+type manifest struct {
+	Schema   int      `json:"schema"`
+	Serial   int64    `json:"serial"`
+	Channel  string   `json:"channel"`
+	Released string   `json:"released,omitempty"`
+	Deadline string   `json:"deadline,omitempty"`
+	Setup    *product `json:"setup,omitempty"`
+	Opencode *product `json:"opencode,omitempty"`
+	Desktop  *product `json:"desktop,omitempty"`
+	Config   struct {
+		Settings      []setting         `json:"settings,omitempty"`
+		Plugins       []json.RawMessage `json:"plugins,omitempty"`
+		RequiredFiles []string          `json:"requiredFiles,omitempty"`
+		Files         map[string]string `json:"files,omitempty"`
+	} `json:"config"`
+	ReadyTimeout int           `json:"readyTimeoutSeconds,omitempty"`
+	Checks       []healthCheck `json:"checks,omitempty"`
+
+	raw, sig []byte
+	source   string
+}
+
+func (m *manifest) products() []*product {
+	var list []*product
+	for _, p := range []*product{m.Setup, m.Opencode, m.Desktop} {
+		if p != nil {
+			list = append(list, p)
+		}
+	}
+	return list
+}
+
+func (m *manifest) deadlinePassed(now time.Time) bool {
+	if m.Deadline == "" {
+		return false
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, m.Deadline, time.Local); err == nil {
+			return !now.Before(t)
+		}
+	}
+	return false
+}
+
+var httpClient = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	ResponseHeaderTimeout: 30 * time.Second,
+	TLSHandshakeTimeout:   20 * time.Second,
+}}
+
+// openAt opens a file of a source: an http(s) address, a file:// address or a folder.
+func openAt(source, name string) (io.ReadCloser, error) {
+	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
+		return openURL(strings.TrimRight(source, "/") + "/" + name)
+	}
+	dir := source
+	if strings.HasPrefix(source, "file://") {
+		u, err := url.Parse(source)
+		if err != nil {
+			return nil, err
+		}
+		dir = u.Path
+		// file:///C:/folder
+		if len(dir) > 2 && dir[0] == '/' && dir[2] == ':' {
+			dir = dir[1:]
+		}
+	}
+	return os.Open(filepath.Join(dir, filepath.FromSlash(name)))
+}
+
+func openURL(address string) (io.ReadCloser, error) {
+	req, err := http.NewRequest("GET", address, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "brain-setup/"+version)
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != 200 {
+		res.Body.Close()
+		return nil, fmt.Errorf("%s: HTTP %d", address, res.StatusCode)
+	}
+	return res.Body, nil
+}
+
+func readAt(source, name string, limit int64) ([]byte, error) {
+	r, err := openAt(source, name)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s ist zu groß", name)
+	}
+	return data, nil
+}
+
+// verifySignature checks a manifest against the keys built into the program.
+func verifySignature(data, sig []byte) error {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
+	if err != nil || len(raw) != ed25519.SignatureSize {
+		return errors.New("Signatur ist unlesbar")
+	}
+	for _, key := range trustedKeys {
+		pub, err := base64.StdEncoding.DecodeString(key)
+		if err == nil && len(pub) == ed25519.PublicKeySize && ed25519.Verify(ed25519.PublicKey(pub), data, raw) {
+			return nil
+		}
+	}
+	return errors.New("Signatur stimmt nicht")
+}
+
+func parseManifest(data, sig []byte, channel string) (*manifest, error) {
+	if err := verifySignature(data, sig); err != nil {
+		return nil, err
+	}
+	m := &manifest{}
+	if err := json.Unmarshal(data, m); err != nil {
+		return nil, fmt.Errorf("Manifest ist kein gültiges JSON: %v", err)
+	}
+	if m.Channel != channel {
+		return nil, fmt.Errorf("Manifest gehört zum Kanal %q, verlangt ist %q", m.Channel, channel)
+	}
+	m.raw, m.sig = data, sig
+	return m, nil
+}
+
+// loadManifest asks the sources in their order and takes the first one that answers with a
+// validly signed manifest that is not older than what this device has already applied.
+func loadManifest(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
+	var problems []string
+	for _, source := range sources {
+		data, err := readAt(source, channel+".json", 4<<20)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", source, err))
+			continue
+		}
+		sig, err := readAt(source, channel+".json.sig", 4096)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: Signatur fehlt (%v)", source, err))
+			continue
+		}
+		m, err := parseManifest(data, sig, channel)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", source, err))
+			continue
+		}
+		if m.Serial < minSerial {
+			problems = append(problems, fmt.Sprintf("%s: Stand %d ist älter als der schon angewandte Stand %d", source, m.Serial, minSerial))
+			continue
+		}
+		m.source = source
+		return m, problems, nil
+	}
+	return nil, problems, errors.New("kein gültiges Manifest gefunden")
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// fetchArtifact puts a file of the manifest into dir, checked against its checksum. Mirrors
+// (every source but GitHub) are asked first under files/<name>; the checksum comes from the
+// signed manifest, so it does not matter who delivers the bytes.
+func fetchArtifact(a artifact, sources []string, dir string, progress func(string)) (string, error) {
+	if a.File == "" || a.File != filepath.Base(a.File) || len(a.SHA256) != 64 {
+		return "", fmt.Errorf("ungültiger Eintrag im Manifest: %q", a.File)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	dest := filepath.Join(dir, a.File)
+	if sum, err := fileSHA256(dest); err == nil && sum == a.SHA256 {
+		return dest, nil
+	}
+	type origin struct {
+		label string
+		open  func() (io.ReadCloser, error)
+	}
+	var origins []origin
+	for _, source := range sources {
+		if source == defaultSource {
+			continue
+		}
+		source := source
+		origins = append(origins, origin{source, func() (io.ReadCloser, error) { return openAt(source, "files/"+a.File) }})
+	}
+	if a.URL != "" {
+		origins = append(origins, origin{a.URL, func() (io.ReadCloser, error) { return openURL(a.URL) }})
+	}
+	var problems []string
+	for _, o := range origins {
+		r, err := o.open()
+		if err != nil {
+			problems = append(problems, err.Error())
+			continue
+		}
+		if progress != nil {
+			size := ""
+			if a.Size > 0 {
+				size = " (" + strconv.FormatInt(a.Size>>20, 10) + " MB)"
+			}
+			progress(fmt.Sprintf("lade %s%s von %s", a.File, size, o.label))
+		}
+		part := dest + ".part"
+		f, err := os.Create(part)
+		if err != nil {
+			r.Close()
+			return "", err
+		}
+		h := sha256.New()
+		_, err = io.Copy(io.MultiWriter(f, h), r)
+		r.Close()
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil && hex.EncodeToString(h.Sum(nil)) != a.SHA256 {
+			err = fmt.Errorf("%s: Prüfsumme stimmt nicht", o.label)
+		}
+		if err != nil {
+			os.Remove(part)
+			problems = append(problems, err.Error())
+			continue
+		}
+		if err := os.Rename(part, dest); err != nil {
+			return "", err
+		}
+		return dest, nil
+	}
+	return "", fmt.Errorf("%s nicht zu bekommen: %s", a.File, strings.Join(problems, "; "))
+}
+
+// compareVersions orders dotted numbers: -1, 0 or 1.
+func compareVersions(a, b string) int {
+	x, y := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
+	for i := 0; i < len(x) || i < len(y); i++ {
+		var p, q int
+		if i < len(x) {
+			p, _ = strconv.Atoi(strings.SplitN(x[i], "-", 2)[0])
+		}
+		if i < len(y) {
+			q, _ = strconv.Atoi(strings.SplitN(y[i], "-", 2)[0])
+		}
+		if p != q {
+			if p < q {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+// wants says whether a product has to be installed over what is there.
+func (p *product) wants(installed, fallbackPolicy string) bool {
+	if installed == "" {
+		return true
+	}
+	policy := p.Policy
+	if policy == "" {
+		policy = fallbackPolicy
+	}
+	if policy == "minimum" {
+		return compareVersions(installed, p.Version) < 0
+	}
+	return compareVersions(installed, p.Version) != 0
+}

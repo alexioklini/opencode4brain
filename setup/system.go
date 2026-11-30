@@ -1,0 +1,381 @@
+package main
+
+// The device: where things lie, running programs, what is remembered between runs.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+)
+
+type env struct {
+	home   string
+	base   string // ~/.brain-setup: the program, its settings, state, log and downloads
+	goos   string
+	goarch string
+	out    io.Writer
+	log    io.Writer
+	now    func() time.Time
+	// PATH of the user's login shell (macOS): a scheduled run has only the system's own.
+	userPath string
+	// Where the desktop app may lie (macOS); nil for the usual places.
+	apps []string
+}
+
+func newEnv() (*env, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	e := &env{home: home, goos: runtime.GOOS, goarch: runtime.GOARCH, out: os.Stdout, log: io.Discard, now: time.Now}
+	e.base = os.Getenv("BRAIN_SETUP_HOME")
+	if e.base == "" {
+		e.base = filepath.Join(home, ".brain-setup")
+	}
+	return e, nil
+}
+
+// platform is the key of this device in the manifest: darwin-arm64, windows-x64, …
+func (e *env) platform() string {
+	arch := e.goarch
+	if arch == "amd64" {
+		arch = "x64"
+	}
+	return e.goos + "-" + arch
+}
+
+func (e *env) exe(name string) string {
+	if e.goos == "windows" {
+		return name + ".exe"
+	}
+	return name
+}
+
+func (e *env) selfPath() string { return filepath.Join(e.base, e.exe("brain-setup")) }
+func (e *env) cliPath() string  { return filepath.Join(e.home, ".opencode", "bin", e.exe("opencode")) }
+
+// configDir is where opencode reads its global configuration.
+func (e *env) configDir() string {
+	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
+		return filepath.Join(x, "opencode")
+	}
+	return filepath.Join(e.home, ".config", "opencode")
+}
+
+// configFile is opencode.json, or opencode.jsonc where only that one exists.
+func (e *env) configFile() string {
+	dir := e.configDir()
+	json, jsonc := filepath.Join(dir, "opencode.json"), filepath.Join(dir, "opencode.jsonc")
+	if !exists(json) && exists(jsonc) {
+		return jsonc
+	}
+	return json
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// say prints a line for the user and keeps it in the log.
+func (e *env) say(format string, args ...any) {
+	line := fmt.Sprintf(format, args...)
+	fmt.Fprintln(e.out, line)
+	fmt.Fprintf(e.log, "%s %s\n", e.now().Format("2006-01-02 15:04:05"), line)
+}
+
+// run starts a program and returns what it printed. Errors carry its own message.
+func (e *env) run(timeout time.Duration, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	if e.userPath != "" {
+		cmd.Env = append(os.Environ(), "PATH="+e.userPath)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if ctx.Err() == context.DeadlineExceeded {
+		return stdout.String(), fmt.Errorf("%s: keine Antwort nach %s", filepath.Base(name), timeout)
+	}
+	if err != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail == "" {
+			detail = strings.TrimSpace(stdout.String())
+		}
+		// One line, whatever the program printed.
+		detail = strings.Join(strings.Fields(detail), " ")
+		if len(detail) > 300 {
+			detail = detail[:300] + "…"
+		}
+		if detail != "" {
+			return stdout.String(), fmt.Errorf("%s: %v: %s", filepath.Base(name), err, detail)
+		}
+		return stdout.String(), fmt.Errorf("%s: %v", filepath.Base(name), err)
+	}
+	return stdout.String(), nil
+}
+
+// loadUserPath asks the user's login shell for its PATH (macOS). A run from launchd has
+// only /usr/bin:/bin:…; a service restarted from there would lose git, node and the like.
+func (e *env) loadUserPath() {
+	if e.goos != "darwin" || os.Getenv("BRAIN_SETUP_NO_SHELL") != "" {
+		return
+	}
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/zsh"
+	}
+	out, err := e.run(15*time.Second, shell, "-ilc", "echo __PATH__; /usr/bin/printenv PATH")
+	if err != nil {
+		return
+	}
+	if i := strings.LastIndex(out, "__PATH__"); i >= 0 {
+		if lines := strings.Fields(out[i+len("__PATH__"):]); len(lines) > 0 && strings.Contains(lines[0], "/") {
+			e.userPath = lines[0]
+		}
+	}
+}
+
+// ---- settings: how this device is set up -------------------------------------------------
+
+type settings struct {
+	Sources []string `json:"sources"`
+	Channel string   `json:"channel"`
+	Desktop *bool    `json:"desktop,omitempty"`
+}
+
+func (s *settings) wantsDesktop() bool { return s.Desktop == nil || *s.Desktop }
+
+func (e *env) loadSettings() *settings {
+	s := &settings{}
+	if data, err := os.ReadFile(filepath.Join(e.base, "settings.json")); err == nil {
+		_ = json.Unmarshal(data, s)
+	}
+	if len(s.Sources) == 0 {
+		s.Sources = []string{defaultSource}
+	}
+	if s.Channel == "" {
+		s.Channel = "stable"
+	}
+	return s
+}
+
+func (e *env) saveSettings(s *settings) error {
+	return writeJSON(filepath.Join(e.base, "settings.json"), s)
+}
+
+// ---- state: what this program remembers ---------------------------------------------------
+
+type failure struct {
+	Serial int64     `json:"serial"`
+	At     time.Time `json:"at"`
+	Reason string    `json:"reason"`
+}
+
+type state struct {
+	// The newest manifest this device has accepted; an older one is refused afterwards.
+	Serial int64 `json:"serial"`
+	// Defaults as this program last wrote them: a value still equal to it is not the user's own.
+	Defaults map[string]json.RawMessage `json:"defaults,omitempty"`
+	// Managed plugins (without version), to remove one that leaves the manifest.
+	Plugins    []string          `json:"plugins,omitempty"`
+	LastRun    string            `json:"lastRun,omitempty"`
+	LastResult string            `json:"lastResult,omitempty"`
+	Failed     *failure          `json:"failed,omitempty"`
+	Notified   map[string]string `json:"notified,omitempty"`
+}
+
+func (e *env) loadState() *state {
+	s := &state{}
+	if data, err := os.ReadFile(filepath.Join(e.base, "state.json")); err == nil {
+		_ = json.Unmarshal(data, s)
+	}
+	if s.Defaults == nil {
+		s.Defaults = map[string]json.RawMessage{}
+	}
+	if s.Notified == nil {
+		s.Notified = map[string]string{}
+	}
+	return s
+}
+
+func (e *env) saveState(s *state) error {
+	return writeJSON(filepath.Join(e.base, "state.json"), s)
+}
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path, append(data, '\n'), 0o600)
+}
+
+// writeAtomic writes beside the file and moves the result into place, so that nobody ever
+// reads half a file.
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	temp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
+	if err := os.WriteFile(temp, data, mode); err != nil {
+		return err
+	}
+	if err := os.Rename(temp, path); err != nil {
+		os.Remove(temp)
+		return err
+	}
+	return nil
+}
+
+// ---- lock: one run at a time ---------------------------------------------------------------
+
+func (e *env) lock() (func(), error) {
+	path := filepath.Join(e.base, "lock")
+	if err := os.MkdirAll(e.base, 0o755); err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(path); err == nil && e.now().Sub(info.ModTime()) > 2*time.Hour {
+		os.Remove(path) // left behind by a run that died
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, errors.New("ein anderer Lauf von brain-setup ist gerade tätig")
+	}
+	fmt.Fprintf(f, "%d\n", os.Getpid())
+	f.Close()
+	return func() { os.Remove(path) }, nil
+}
+
+// openLog appends to ~/.brain-setup/log.txt; a file over 1 MB becomes log.old.txt.
+func (e *env) openLog() func() {
+	path := filepath.Join(e.base, "log.txt")
+	if err := os.MkdirAll(e.base, 0o755); err != nil {
+		return func() {}
+	}
+	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
+		os.Rename(path, filepath.Join(e.base, "log.old.txt"))
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return func() {}
+	}
+	e.log = f
+	return func() { f.Close(); e.log = io.Discard }
+}
+
+// ---- opencode ------------------------------------------------------------------------------
+
+var versionPattern = regexp.MustCompile(`\d+\.\d+\.\d+`)
+
+// cliVersion is the version of the opencode this program manages, "" if there is none.
+func (e *env) cliVersion() string {
+	if !exists(e.cliPath()) {
+		return ""
+	}
+	out, err := e.run(30*time.Second, e.cliPath(), "--version")
+	if err != nil {
+		return ""
+	}
+	return versionPattern.FindString(out)
+}
+
+// activeSessions counts the sessions whose agent is running right now.
+func (e *env) activeSessions() (int, error) {
+	out, err := e.run(30*time.Second, e.cliPath(), "api", "session.active")
+	if err != nil {
+		return 0, err
+	}
+	var answer struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		return 0, fmt.Errorf("unerwartete Antwort des Dienstes")
+	}
+	return len(answer.Data), nil
+}
+
+type pluginState struct {
+	Status string
+	Error  string
+}
+
+// pluginStates asks the running service which package plugins it has loaded, by package.
+func (e *env) pluginStates() (map[string]pluginState, error) {
+	out, err := e.run(60*time.Second, e.cliPath(), "api", "plugin.list")
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Data []struct {
+			Source struct {
+				Type   string `json:"type"`
+				Target string `json:"target"`
+			} `json:"source"`
+			State struct {
+				Status string `json:"status"`
+				Error  string `json:"error"`
+			} `json:"state"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		return nil, fmt.Errorf("unerwartete Antwort des Dienstes")
+	}
+	states := map[string]pluginState{}
+	for _, p := range answer.Data {
+		if p.Source.Type == "package" {
+			states[p.Source.Target] = pluginState{p.State.Status, p.State.Error}
+		}
+	}
+	return states, nil
+}
+
+func (e *env) restartService() error {
+	_, err := e.run(2*time.Minute, e.cliPath(), "service", "restart")
+	return err
+}
+
+// waitReady waits until the service has loaded every wanted plugin. A plugin the service
+// reports as failed ends the wait at once.
+func (e *env) waitReady(targets []string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	var last string
+	for {
+		states, err := e.pluginStates()
+		if err != nil {
+			last = err.Error()
+		} else {
+			var waiting []string
+			for _, t := range targets {
+				switch s := states[t]; s.Status {
+				case "active":
+				case "failed":
+					return fmt.Errorf("Plugin %s lädt nicht: %s", t, s.Error)
+				default:
+					waiting = append(waiting, t)
+				}
+			}
+			if len(waiting) == 0 {
+				return nil
+			}
+			last = "noch nicht geladen: " + strings.Join(waiting, ", ")
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("nach %s %s", timeout, last)
+		}
+		time.Sleep(pollInterval)
+	}
+}
+
+var pollInterval = 3 * time.Second
