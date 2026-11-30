@@ -98,24 +98,61 @@ const plugin = {
     }
 
     // Where the model puts files (option `folders`; false switches all of it off):
-    //   work    helper files, one folder per chat below `folders.work` (default: <temp>/opencode)
-    //   out     results for the user, `folders.output` (default: ~/Documents/opencode)
-    //   allowed where the write tools may write: the chat's directory, these two, `folders.allow`
+    //   work     helper files, one folder per chat below `folders.work`
+    //   out      results for the user, `folders.output`
+    //   allowed  where the write tools may write: the chat's directory, these two, `folders.allow`
+    // `work` and `output` are the first choice and may be relative: then they lie in the chat's
+    // directory (a project keeps its files with it). `workFallback` and `outputFallback` are
+    // taken instead when the first choice cannot be used: it cannot be written to, or it is
+    // relative and the chat runs in no project (a drive root, the user's home, an unknown
+    // directory). A fallback is an absolute path; anything else, or nothing, means the default:
+    // <temp>/opencode and ~/Documents/opencode. Without a first choice the fallback is used.
     // The helper files of a chat are the model's own: read back, they are searched for known
     // values only. So is a result in the chat that made it. In any other chat a result is
     // searched in full: it stays, holds real values and is opened again where those values are
-    // not known. Nothing is kept here; the folders are made when needed.
+    // not known. Nothing about a chat is kept here; the folders are made when needed.
     const folderOptions = options.folders === false ? null : (options.folders && typeof options.folders === "object" ? options.folders : {})
-    const expand = (value) => {
+    const tilde = (value) => {
       const text = String(value || "").trim()
-      if (!text) return ""
-      return path.resolve(text === "~" || /^~[\\/]/.test(text) ? path.join(os.homedir(), text.slice(1)) : text)
+      return text === "~" || /^~[\\/]/.test(text) ? path.join(os.homedir(), text.slice(1)) : text
+    }
+    const expand = (value) => (tilde(value) ? path.resolve(tilde(value)) : "")
+    const fixed = (value, standard) => (tilde(value) && path.isAbsolute(tilde(value)) ? path.resolve(tilde(value)) : standard)
+    // Whether files can be put into a folder: it is made, and a file is written to it once. Asked
+    // again only for a folder that could not be used (access rights do not tell on Windows).
+    const usable = new Set()
+    const canWrite = (folder) => {
+      if (usable.has(folder)) return true
+      const probe = path.join(folder, ".opencode4brain-" + process.pid + ".tmp")
+      try {
+        fs.mkdirSync(folder, { recursive: true })
+        fs.writeFileSync(probe, "")
+        fs.rmSync(probe, { force: true })
+      } catch {
+        return false
+      }
+      if (usable.size > 2000) usable.clear()
+      usable.add(folder)
+      return true
+    }
+    // No project: a drive root, the user's home, or nothing known.
+    const noProject = (directory) => {
+      if (!directory) return true
+      const resolved = path.resolve(directory)
+      return resolved === path.parse(resolved).root || (piiInside(resolved, os.homedir()) && piiInside(os.homedir(), resolved))
+    }
+    const choose = (first, fallback, directory, below) => {
+      const wanted = tilde(first)
+      const tail = (folder) => (below ? path.join(folder, below) : folder)
+      if (wanted && (path.isAbsolute(wanted) || !noProject(directory))) {
+        const folder = path.isAbsolute(wanted) ? path.resolve(wanted) : path.resolve(directory, wanted)
+        if (canWrite(tail(folder))) return folder
+      }
+      canWrite(tail(fallback))
+      return fallback
     }
     async function folders(sessionID) {
       if (!folderOptions || !sessionID) return null
-      const base = expand(folderOptions.work) || path.join(os.tmpdir(), "opencode")
-      const out = expand(folderOptions.output) || path.join(os.homedir(), "Documents", "opencode")
-      const work = path.join(base, String(sessionID).replace(/[^A-Za-z0-9_-]/g, "_"))
       let directory = ""
       let since = 0
       try {
@@ -125,6 +162,10 @@ const plugin = {
       } catch {
         directory = ""
       }
+      const chat = String(sessionID).replace(/[^A-Za-z0-9_-]/g, "_")
+      const base = choose(folderOptions.work, fixed(folderOptions.workFallback, path.join(os.tmpdir(), "opencode")), directory, chat)
+      const out = choose(folderOptions.output, fixed(folderOptions.outputFallback, path.join(os.homedir(), "Documents", "opencode")), directory, "")
+      const work = path.join(base, chat)
       const absolute = (file) => path.resolve(directory || process.cwd(), String(file || ""))
       const born = (file) => {
         try {
@@ -154,11 +195,6 @@ const plugin = {
       const extra = (Array.isArray(folderOptions.allow) ? folderOptions.allow : []).map(expand).filter(Boolean)
       return {
         work, out, directory,
-        make() {
-          for (const folder of [work, out]) {
-            try { fs.mkdirSync(folder, { recursive: true }) } catch {}
-          }
-        },
         files: { helper: (file) => Boolean(file) && piiInside(work, absolute(file)), result },
         allowed: (file) => !directory || [directory, base, out, ...extra].some((folder) => piiInside(folder, absolute(file))),
       }
@@ -219,7 +255,6 @@ const plugin = {
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)
         if (place) {
-          place.make()
           input.system.push({ type: "text", text: piiFoldersNote(place.work, place.out) })
         }
       }

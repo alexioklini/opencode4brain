@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.0 · Dienst `pii-vault` 1.5.1
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.1 · Dienst `pii-vault` 1.5.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -136,13 +136,25 @@ der Anfrage (die Aufrufe von `write` und `edit` stehen darin) und merkt sich nic
 - nur solange der Schreibaufruf im Verlauf steht: nach einer Verdichtung des Chats oder in einem
   neuen Chat wird die Datei wieder geprüft wie jede andere.
 
-**Ordner des Modells (ab Plugin 0.11.0).** Das Modell bekommt mit jeder Anfrage gesagt, wohin
+**Ordner des Modells (ab Plugin 0.11.0; Haupt- und Rückfallort ab 0.11.1).** Das Modell bekommt mit jeder Anfrage gesagt, wohin
 Dateien gehören – auch ein lokales Modell:
 
-| | Vorgabe | Einstellung |
-|---|---|---|
-| **Hilfsdateien** eines Chats: Skripte, Zwischenergebnisse, Auszüge zur Kontrolle der eigenen Arbeit | `<Temp>/opencode/<Chat>` (Windows: `%TEMP%\opencode\<Chat>`) | `folders.work` (darunter entsteht ein Ordner je Chat) |
-| **Ausgaben** für dich: Dokumente, Berichte, Exporte, wenn du keinen Ort nennst | `~/Documents/opencode` | `folders.output` |
+| | Hauptort | Rückfallort | Vorgabe des Rückfallorts |
+|---|---|---|---|
+| **Hilfsdateien** eines Chats: Skripte, Zwischenergebnisse, Auszüge zur Kontrolle der eigenen Arbeit. Darunter entsteht ein Ordner je Chat. | `folders.work` | `folders.workFallback` | `<Temp>/opencode` (Windows: `%TEMP%\opencode`) |
+| **Ausgaben** für dich: Dokumente, Berichte, Exporte, wenn du keinen Ort nennst | `folders.output` | `folders.outputFallback` | `~/Documents/opencode` |
+
+- **Der Hauptort** darf relativ sein (dann liegt er im Verzeichnis, in dem der Chat läuft: ein
+  Projekt behält seine Dateien bei sich), absolut oder mit `~` beginnen. Fehlt er, gilt der
+  Rückfallort – so war es vor 0.11.1.
+- **Der Rückfallort greift**, wenn der Hauptort nicht benutzt werden kann: Es lässt sich dort
+  nicht schreiben, oder er ist relativ und der Chat läuft in keinem Projekt – im Stamm eines
+  Laufwerks (`C:\`), im Benutzerverzeichnis oder in einem unbekannten Verzeichnis. Ein
+  Rückfallort muss ein absoluter Pfad sein (oder mit `~` beginnen); steht etwas anderes oder
+  nichts da, gilt die Vorgabe. Ob sich schreiben lässt, wird ausprobiert und nicht aus den
+  Rechten gelesen.
+- Bei relativem Hauptort liegen die Dateien im Projekt: `.opencode/work/` gehört in die
+  `.gitignore`.
 
 - **Hilfsdateien gehören dem Modell.** Wird eine Datei aus dem Hilfsordner *dieses* Chats
   gelesen, werden nur bekannte Werte gedeckt; nach neuen wird dort nie gesucht, es gibt also
@@ -1010,7 +1022,7 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `confidential` | an | Anfragen mit Vertraulichkeitskennzeichnung sperren |
 | `sources` | keine | Prüfstufe nach Werkzeug und Herkunft (Abschnitt 4) |
 | `modelFiles` | an | Dateien, die das Modell im Chat geschrieben oder geändert hat, beim Wiedereinlesen nur auf Bekanntes prüfen (Abschnitt 4); `"off"`: als Ganzes geschriebene Dateien ausnehmen (Abschnitt 4.2) |
-| `folders` | an | Ordner für Hilfsdateien (`work`) und Ausgaben (`output`), Schreibsperre außerhalb (`restrict`, `allow`), Hinweis ans Modell (`note`); `false` schaltet alles ab (Abschnitt 4) |
+| `folders` | an | Ordner für Hilfsdateien (`work`, `workFallback`) und Ausgaben (`output`, `outputFallback`), Schreibsperre außerhalb (`restrict`, `allow`), Hinweis ans Modell (`note`); `false` schaltet alles ab (Abschnitt 4) |
 | `codeFiles` | eingebaute Liste | Quellcode nach Endung ganz ausnehmen; eigene Liste oder `false` (Abschnitt 4.2) |
 | `fullTools`, `fastTools`, `vaultTools`, `defaultMode` | siehe Abschnitt 4 | Prüfstufe je Werkzeug |
 | `autoReview` | an | Prüfdialog von selbst öffnen |

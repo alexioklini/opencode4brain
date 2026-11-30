@@ -461,3 +461,63 @@ test("folders of a chat: told to the model, helper files are its own, a write ou
     local.restore()
   }
 })
+
+test("folders: a relative first choice lies in the chat's directory; the fallback steps in where that cannot be used", async () => {
+  const fs = await import("node:fs")
+  const os = await import("node:os")
+  const path = await import("node:path")
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "o4b-fallback-")))
+  const project = path.join(tmp, "projekt")
+  fs.mkdirSync(project)
+  const locked = path.join(tmp, "gesperrt")
+  fs.mkdirSync(locked)
+  fs.chmodSync(locked, 0o555)
+  const fallbacks = { workFallback: path.join(tmp, "fb-hilfe"), outputFallback: path.join(tmp, "fb-ausgaben") }
+  const sessions = {
+    ses_p: { id: "ses_p", location: { directory: project } },
+    ses_root: { id: "ses_root", location: { directory: path.parse(tmp).root } },
+    ses_home: { id: "ses_home", location: { directory: os.homedir() } },
+    ses_locked: { id: "ses_locked", location: { directory: locked } },
+    ses_none: { id: "ses_none" },
+  }
+  const told = async (folders, sessionID) => {
+    const host = await load({ ...OPTIONS, folders }, { sessions })
+    try {
+      const input = request(sessionID)
+      await host.hooks.context(input)
+      const note = input.system.at(-1).text
+      return [note.match(/go into (\S+) Results/)[1], note.match(/exports\) go into (\S+) unless/)[1]]
+    } finally {
+      host.restore()
+    }
+  }
+  const relative = { work: ".opencode/work", output: "ausgaben", ...fallbacks }
+  assert.deepEqual(await told(relative, "ses_p"), [path.join(project, ".opencode", "work", "ses_p"), path.join(project, "ausgaben")], "in the project")
+  assert.ok(fs.existsSync(path.join(project, "ausgaben")) && fs.existsSync(path.join(project, ".opencode", "work", "ses_p")), "made")
+  const fallen = (id) => [path.join(fallbacks.workFallback, id), fallbacks.outputFallback]
+  assert.deepEqual(await told(relative, "ses_root"), fallen("ses_root"), "a drive root is no project")
+  assert.deepEqual(await told(relative, "ses_home"), fallen("ses_home"), "nor the user's home")
+  assert.deepEqual(await told(relative, "ses_none"), fallen("ses_none"), "nor an unknown directory")
+  if (process.getuid && process.getuid() !== 0) {
+    assert.deepEqual(await told(relative, "ses_locked"), fallen("ses_locked"), "no right to write there")
+    assert.deepEqual(await told({ work: path.join(locked, "h"), output: path.join(locked, "a"), ...fallbacks }, "ses_p"), fallen("ses_p"), "an absolute first choice that cannot be written to")
+  }
+  assert.deepEqual(await told({ work: path.join(tmp, "abs-hilfe"), output: path.join(tmp, "abs-aus"), ...fallbacks }, "ses_root"),
+    [path.join(tmp, "abs-hilfe", "ses_root"), path.join(tmp, "abs-aus")], "an absolute first choice holds everywhere")
+  assert.deepEqual(await told(fallbacks, "ses_p"), fallen("ses_p"), "no first choice: the fallback")
+  // A fallback that is not an absolute path is not one: the default is taken. With a home and a
+  // temp folder of the test's own, so that nothing is made in the user's Documents.
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, TMPDIR: process.env.TMPDIR }
+  Object.assign(process.env, { HOME: path.join(tmp, "heim"), USERPROFILE: path.join(tmp, "heim"), TMPDIR: path.join(tmp, "temp") })
+  fs.mkdirSync(path.join(tmp, "temp"))
+  try {
+    const standard = await told({ work: "x", output: "y", workFallback: "relativ", outputFallback: "auch/relativ" }, "ses_none")
+    assert.deepEqual(standard, [path.join(tmp, "temp", "opencode", "ses_none"), path.join(tmp, "heim", "Documents", "opencode")])
+  } finally {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+  fs.chmodSync(locked, 0o755)
+})

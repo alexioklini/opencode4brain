@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.11.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.11.1"
 ```
 
 **Option B: a local folder.** Use the path of this repository's `dist/` folder (or the
@@ -107,7 +107,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.11.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.11.1",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -337,20 +337,32 @@ file the model writes, which is why it is not the default.
 
 Where the model puts files, told to it with every request, also to a local model:
 
-| | Default | Option |
-|---|---|---|
-| **Helper files** of a chat: scripts, intermediate results, extracts the model makes to check its own work | `<temp>/opencode/<chat>` (Windows: `%TEMP%\opencode\<chat>`) | `folders.work`: the folder that holds one folder per chat |
-| **Results** for the user: documents, reports, exports, unless the user names a place | `~/Documents/opencode` | `folders.output` |
+| | First choice | Fallback | Default of the fallback |
+|---|---|---|---|
+| **Helper files** of a chat: scripts, intermediate results, extracts the model makes to check its own work. One folder per chat is made below the place. | `folders.work` | `folders.workFallback` | `<temp>/opencode` (Windows: `%TEMP%\opencode`) |
+| **Results** for the user: documents, reports, exports, unless the user names a place | `folders.output` | `folders.outputFallback` | `~/Documents/opencode` |
 
 ```jsonc
 "folders": {
-  "work": "D:/opencode/hilfe",          // one folder per chat is made below it
-  "output": "~/Documents/Berichte",
+  "work": ".opencode/work",             // relative: in the chat's directory, so a project keeps its files
+  "output": "ausgaben",
+  "workFallback": "D:/opencode/hilfe",  // absolute; left out: the default
+  "outputFallback": "~/Documents/Berichte",
   "allow": ["~/Desktop"],               // further places the write tools may write to
   "restrict": true,                     // false: nothing is refused
   "note": true                          // false: the model is not told
 }
 ```
+
+- **The first choice** may be relative (it then lies in the directory the chat runs in), absolute
+  or begin with `~`. Left out, the fallback is used: that is how it was before 0.11.1.
+- **The fallback steps in** when the first choice cannot be used: it cannot be written to, or it
+  is relative and the chat runs in no project – a drive root (`C:\`), the user's home, an
+  unknown directory. A fallback must be an absolute path (or begin with `~`); anything else, or
+  nothing, means the default. Whether a folder can be written to is tried, not read from its
+  rights.
+- With a relative first choice the files lie in the project: put `.opencode/work/` into
+  `.gitignore`.
 
 - **Helper files are the model's own.** A `read` of a file in the helper folder of *this* chat is
   searched for known values only, never for new ones – fixed, whatever tool, rule or setting
@@ -372,7 +384,7 @@ Where the model puts files, told to it with every request, also to a local model
   that document, not into the helper folder (the note and the office skill say so): there it is
   searched in full.
 
-Both folders are made when a chat first needs them. `"folders": false` switches all of it off.
+Both folders are made when a chat first needs them, also in a project when the first choice is relative. `"folders": false` switches all of it off.
 
 ## Models with their display names
 
