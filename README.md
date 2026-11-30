@@ -82,7 +82,7 @@ key: it reaches every chat and is only used when no `userKey` is configured.
 **Option A: from Git (for the CLI and desktop app together)**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.10.0"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#v0.10.1"
 ```
 
 **Option B: a local folder.** Use the path of this repository's `dist/` folder (or the
@@ -107,7 +107,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
 ```jsonc
 {
   "plugins": [{
-    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.10.0",   // or the local path
+    "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.10.1",   // or the local path
     "options": {
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
@@ -409,7 +409,11 @@ tool is added for it:
 - **The skill `office-files`** in `~/.config/opencode/skills`, with the interpreter of this
   machine written into it. It tells the model: look for a Markdown version first, read that
   with `read`, use Python and the libraries only for what Markdown cannot answer and for
-  writing and changing, and never install anything.
+  writing and changing, and never install anything. Since 0.10.1 also: a script goes into a
+  file and runs through `shell` (not `python -c`, not the JavaScript tool `execute`), a new
+  file is saved in the working directory, a worked example for a PDF with reportlab, and on
+  Windows that the shell is PowerShell (`;`, not `&&`). A local model needed about a dozen extra
+  calls for one PDF without these.
 - **Markdown versions beside the files.** The skill's helper `doc2md.py <file>` prints the path
   of the Markdown version and nothing else. It lies in `.opencode/files` in the folder of the
   file, named `<name>.<checksum>.md` (the first eight digits of the original's SHA-256, as in

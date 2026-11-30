@@ -88,7 +88,7 @@ test("the skill is copied with this machine's paths written into it", () => {
 
   const windows = temp()
   office.installSkill({ root: path.join(root, "dist"), config: windows, envDir: "C:\\Users\\Max Muster\\AppData\\Roaming\\opencode\\python-env", platform: "win32", version: "1" })
-  assert.match(fs.readFileSync(path.join(windows, "skills", "office-files", "SKILL.md"), "utf8"), /in PowerShell put `&` before the quoted path/)
+  assert.match(fs.readFileSync(path.join(windows, "skills", "office-files", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\. The path has a space: put `&` before the quoted path/)
 })
 
 test("nothing is fetched while the environment is as new as named, and none on other platforms", async () => {

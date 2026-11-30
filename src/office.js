@@ -96,8 +96,10 @@ function officeInstallSkill({ root, config = officeConfigDir(), envDir = officeE
     .replaceAll("__PYTHON__", quote(python))
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__STATUS__", path.join(envDir, "status.json"))
-  if (platform === "win32" && /\s/.test(python)) {
-    text = text.replace("\nIf PY does not exist", "\nThe path has a space: in PowerShell put `&` before the quoted path (`& \"…python.exe\" …`).\n\nIf PY does not exist")
+  if (platform === "win32") {
+    // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
+    const call = /\s/.test(python) ? " The path has a space: put `&` before the quoted path (`& \"…python.exe\" …`)." : ""
+    text = text.replace("\nIf PY does not exist", "\nThe shell is PowerShell: join commands with `;`, not `&&`." + call + "\n\nIf PY does not exist")
   }
   fs.writeFileSync(path.join(target, "SKILL.md"), text)
   fs.writeFileSync(marker, version + "\n" + envDir + "\n")

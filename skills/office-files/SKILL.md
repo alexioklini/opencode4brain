@@ -43,10 +43,27 @@ Not installed: PyMuPDF, OCR, LibreOffice.
 
 ## Creating and changing
 
-Run a short script with PY, on the file in its own format:
+Write a short script to a file (`write`, in a temp folder) and run it with the `shell` tool: `PY script.py`. Not `PY -c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
+- **Save** a new file in the working directory unless the user names a place, not in a temp folder, and tell the user its full path. Do not copy it anywhere else unasked.
 - **Change** a file by opening and saving it with the library, so that styles, formulas and layout stay. Never rebuild a document from its Markdown version.
 - `openpyxl.load_workbook(path, data_only=True)` gives computed values but **loses the formulas on save**: never save a workbook opened that way.
 - A PDF is not edited in place: create a new one, or rearrange pages with `pypdf`.
 - Do not overwrite a file the user did not ask you to replace; write beside it under a new name.
 - The Markdown version of a changed file renews itself on the next helper call.
+
+### A new PDF (reportlab)
+
+```python
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+
+s = getSampleStyleSheet()  # no arguments. Styles: Title, Heading1…Heading6, BodyText, Normal, Bullet, Italic, Code
+small = ParagraphStyle("small", parent=s["BodyText"], fontSize=9)
+SimpleDocTemplate(path, pagesize=A4).build([
+    Paragraph("Titel", s["Title"]), Spacer(1, 12),  # Spacer(width, height)
+    Paragraph("Text &amp; <b>fett</b><br/>neue Zeile", s["BodyText"]), Paragraph("klein", small)])
+```
+
+Paragraph text is a small HTML (`<b>`, `<i>`, `<br/>`; write `&` as `&amp;`). Umlauts need no extra font. Do not look the API up with `help()` or by listing styles: that floods the chat.
