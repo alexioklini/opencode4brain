@@ -87,7 +87,24 @@ CREATE TABLE IF NOT EXISTS column_rules (
     header TEXT NOT NULL, table_mark TEXT NOT NULL, label TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
     decision TEXT NOT NULL, origin TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (scope_id, entity_type, header, table_mark));
+CREATE TABLE IF NOT EXISTS findings (
+    session_id TEXT NOT NULL, entity_type TEXT NOT NULL, norm_key TEXT NOT NULL,
+    how TEXT NOT NULL, sample TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (session_id, entity_type, norm_key));
+CREATE TABLE IF NOT EXISTS session_counts (session_id TEXT PRIMARY KEY, placements INTEGER NOT NULL DEFAULT 0);
 """
+
+# Everything a chat's texts were found to hold is noted once (table `findings`), with how it was
+# settled, whether it got a placeholder or not:
+#   open      asked about, no decision yet
+#   auto      masked without anybody deciding
+#   known     masked by a decision or column rule from before (another chat, the administration)
+#   user      masked because somebody decided so in this chat
+#   fp_known  left as it is by a decision or column rule from before
+#   fp_user   called a false positive in this chat
+# A finding that belongs to a value of the chat is noted under that value's key.
+HOWS = ("open", "auto", "known", "user", "fp_known", "fp_user")
+DECIDED_HERE = ("user", "fp_user")
 
 GLOBAL = "GLOBAL"
 # Whom a decision holds for is its `scope_id`: a chat's id, "user:<id>", "team:<id>" or GLOBAL (all).
@@ -266,6 +283,12 @@ class Store:
         if "origin" not in {row[1] for row in self.db.execute("PRAGMA table_info(decisions)")}:
             self.db.execute("ALTER TABLE decisions ADD COLUMN origin TEXT NOT NULL DEFAULT ''")
             self.db.execute("UPDATE decisions SET origin='bestand' WHERE scope_id=?", (GLOBAL,))
+        # findings: values kept before findings were noted are findings as well. Who decided is
+        # not known for them: a rated value counts as decided before.
+        self.db.execute(
+            "INSERT OR IGNORE INTO findings (session_id, entity_type, norm_key, how, created_at) "
+            "SELECT session_id, entity_type, norm_key, CASE WHEN status='released' THEN 'fp_known' "
+            "WHEN origin='auto' THEN 'auto' ELSE 'known' END, created_at FROM entities")
 
     def event(self, kind: str, session_id: str = "", request_id: str = "", duration_ms: float | None = None, **data) -> None:
         """One line of the service's diary: what happened, for which chat, how long it took.
@@ -543,6 +566,8 @@ class SessionVault:
         self.next_idx: dict[str, int] = {}
         self._alias_seq = 0
         self._rows: dict[str, list] | None = None                         # what a bulk registration will write
+        self.noted: dict[tuple[str, str], str] = {}                       # every finding of this chat -> how it was settled
+        self.placements = 0                                               # most placeholders one request of this chat carried
         self._bulk_changed = False
         self._load()
 
@@ -571,6 +596,41 @@ class SessionVault:
                 "SELECT alias, ignore_case, entity_type, idx FROM aliases WHERE session_id=?", (self.session_id,)):
             if (etype, idx) in self.entities:
                 self._index_alias(alias, bool(ignore_case), (etype, idx))
+        for etype, key, how in db.execute("SELECT entity_type, norm_key, how FROM findings WHERE session_id=?", (self.session_id,)):
+            self.noted[(etype, key)] = how
+        row = db.execute("SELECT placements FROM session_counts WHERE session_id=?", (self.session_id,)).fetchone()
+        self.placements = row[0] if row else 0
+
+    def note(self, entity_type: str, key: str, how: str, sample: str = "", decided: bool = False) -> None:
+        """Notes a finding of this chat and how it was settled. What somebody decided in this chat
+        stays, whatever the same value is found by later; only a new decision (`decided`) moves it.
+        A question never replaces an answer, and "nobody decided" never a decision."""
+        old = self.noted.get((entity_type, key))
+        if old == how:
+            return
+        if not decided and old is not None:
+            if old in DECIDED_HERE or how == "open" or (how == "auto" and old == "known"):
+                return
+        self.noted[(entity_type, key)] = how
+        self.store.db.execute(
+            "INSERT INTO findings (session_id, entity_type, norm_key, how, sample) VALUES (?,?,?,?,?) "
+            "ON CONFLICT (session_id, entity_type, norm_key) DO UPDATE SET how=excluded.how, "
+            "sample=CASE WHEN excluded.sample<>'' THEN excluded.sample ELSE sample END",
+            (self.session_id, entity_type, key, how, sample))
+
+    def forget(self, entity_type: str, key: str) -> None:
+        """A finding whose decision was taken back and that holds no value: found anew when it comes again."""
+        if self.noted.pop((entity_type, key), None) is not None:
+            self.store.db.execute("DELETE FROM findings WHERE session_id=? AND entity_type=? AND norm_key=?",
+                                  (self.session_id, entity_type, key))
+
+    def placed(self, count: int) -> None:
+        """How many placeholders a request of this chat carried; the most is kept."""
+        if count > self.placements:
+            self.placements = count
+            self.store.db.execute(
+                "INSERT INTO session_counts (session_id, placements) VALUES (?,?) "
+                "ON CONFLICT (session_id) DO UPDATE SET placements=excluded.placements", (self.session_id, count))
 
     def _adopt(self, entity: Entity) -> None:
         entity.seq = len(self.entities)

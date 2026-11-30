@@ -313,8 +313,12 @@ def test_chat_list_with_counts_review_and_search(user):
     data = user.get("/ui/api/chats").json()
     chats = {chat["session_id"]: chat for chat in data["chats"]}
     assert data["total"] == 2 and set(chats) == {"ses_alpha", "ses_beta"}
-    assert chats["ses_alpha"]["values"] == 2 and chats["ses_alpha"]["review"] is None and chats["ses_alpha"]["errors"] == 1
-    assert chats["ses_beta"]["values"] == 0 and chats["ses_beta"]["review"]["findings"] == 2 and chats["ses_beta"]["errors"] == 0
+    assert chats["ses_alpha"]["findings"] == 2 and chats["ses_alpha"]["review"] is None and chats["ses_alpha"]["errors"] == 1
+    assert chats["ses_alpha"]["how"] == {"open": 0, "auto": 2, "known": 0, "user": 0, "fp_known": 0, "fp_user": 0}
+    assert chats["ses_alpha"]["placements"] == 2
+    # Asked about and not decided yet: found, though nothing is masked.
+    assert chats["ses_beta"]["findings"] == 2 and chats["ses_beta"]["how"]["open"] == 2 and chats["ses_beta"]["placements"] == 0
+    assert chats["ses_beta"]["review"]["findings"] == 2 and chats["ses_beta"]["errors"] == 0
     assert chats["ses_alpha"]["last_activity"] and chats["ses_alpha"]["events"] >= 1
     assert [chat["session_id"] for chat in user.get("/ui/api/chats?q=BETA").json()["chats"]] == ["ses_beta"]
     assert user.get("/ui/api/chats?q=gibtsnicht").json() == {"chats": [], "total": 0}
@@ -327,7 +331,7 @@ def test_values_are_hidden_until_revealed_and_the_reveal_is_in_the_diary(user):
     assert hidden.status_code == 200 and "Lukas" not in hidden.text and "example.org" not in hidden.text
     values = {value["token"]: value for value in hidden.json()["values"]}
     assert values["[[PERSON_1]]"] == {"token": "[[PERSON_1]]", "entity_type": "PERSON", "spellings": 1, "masked": True,
-                                      "rating": "open"}
+                                      "rating": "open", "how": "auto"}
     assert user.get("/ui/api/chat?id=s1&reveal=1").text == hidden.text      # no reveal by address
     assert not diary(user, "gui_reveal")
     shown = user.post("/ui/api/chat/reveal", json={"id": "s1"}, headers=ACT).json()
@@ -481,3 +485,27 @@ def test_a_decision_for_one_chat_becomes_general_when_changed(user):
     now = user.get("/ui/api/decisions").json()["decisions"]
     assert [(e["scope"], e["decision"]) for e in now] == [("global", "false_positive")]
     assert fill(user)["texts"] == ["Lukas Maier schreibt von [[EMAIL_ADDRESS_1]]"]
+
+
+def test_a_chat_whose_findings_were_all_false_positives_shows_them(user):
+    engine = engine_of(user)
+    text = [{"text": "Brief an Lukas Maier, lukas@example.org", "mode": "full", "source": "Eingabe"}]
+    review = engine.anonymize("ses_fp", text, True)["review"]
+    engine.resolve_review(review["id"], {1: "false_positive"}, "confirmed")
+    engine.anonymize("ses_fp", text, False)
+    engine.anonymize("ses_later", text, False)                 # another chat: both decisions hold for it
+    chats = {chat["session_id"]: chat for chat in user.get("/ui/api/chats").json()["chats"]}
+    assert chats["ses_fp"]["findings"] == 2 and chats["ses_fp"]["placements"] == 1
+    assert chats["ses_fp"]["how"] == {"open": 0, "auto": 0, "known": 0, "user": 1, "fp_known": 0, "fp_user": 1}
+    assert chats["ses_later"]["how"] == {"open": 0, "auto": 0, "known": 1, "user": 0, "fp_known": 1, "fp_user": 0}
+    hidden = user.get("/ui/api/chat?id=ses_fp")
+    assert "Lukas" not in hidden.text and "example.org" not in hidden.text
+    chat = hidden.json()
+    assert chat["finding_count"] == 2 and chat["value_count"] == 1 and chat["placements"] == 1 and chat["how"]["fp_user"] == 1
+    free = [value for value in chat["values"] if not value["token"]]
+    assert len(free) == 1 and free[0]["how"] == "fp_user" and free[0]["rating"] == "false_positive" and not free[0]["masked"]
+    shown = user.post("/ui/api/chat/reveal", json={"id": "ses_fp"}, headers=ACT).json()
+    texts = {surface["text"] for value in shown["values"] for surface in value.get("surfaces", [])}
+    assert texts == {"Lukas Maier", "lukas@example.org"}
+    engine.delete_session("ses_fp")
+    assert "ses_fp" not in {c["session_id"] for c in user.get("/ui/api/chats").json()["chats"] if c["findings"]}

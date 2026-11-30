@@ -364,11 +364,13 @@ class Engine:
             for record in group.records:
                 decision = decisions.get(record.norm_key)
                 if decision and decision[0] == "false_positive":
+                    vault.note(group.entity_type, record.norm_key, "fp_known", record.surface)
                     continue
                 entity = vault.lookup(record.surface, group.entity_type, record.norm_key, record.searchable)
                 if decision is None and rule is not None:
                     if rule[0] == "false_positive":
                         vault.waived.add((group.entity_type, record.norm_key))
+                        vault.note(group.entity_type, record.norm_key, "fp_known", record.surface)
                         continue
                     decision = rule
                 if decision:
@@ -380,15 +382,18 @@ class Engine:
                     if entity is not None:
                         covered.add(entity.key)
                         masked = True
+                    else:
+                        vault.note(group.entity_type, record.norm_key, "open", record.surface)
                     continue
                 else:
                     origin = "auto"
                 if entity is None or ORIGIN_RANK[origin] > ORIGIN_RANK.get(entity.origin, 0) \
                         or (record.searchable and record.surface not in entity.surfaces) \
                         or any(text not in entity.surfaces for text in record.texts):
-                    vault.add_record(record.surface, group.entity_type, origin, norm_key=record.norm_key,
-                                     searchable=record.searchable, bound=record.bound, texts=tuple(record.texts),
-                                     aliases=getattr(record, "aliases", None))
+                    entity = vault.add_record(record.surface, group.entity_type, origin, norm_key=record.norm_key,
+                                              searchable=record.searchable, bound=record.bound, texts=tuple(record.texts),
+                                              aliases=getattr(record, "aliases", None))
+                vault.note(entity.entity_type, entity.norm_key, "auto" if origin == "auto" else "known")
             if not waiting:
                 continue
             key = ("column", group.entity_type, group.header, group.table)
@@ -573,28 +578,40 @@ class Engine:
                         surface = nz.strip_titles(surface) or surface
                     if nz.is_noise(surface, found.entity_type):
                         continue
-                    decision = self._decisions(session_id, found.entity_type).get(nz.decision_key(surface, found.entity_type))
+                    found_key = nz.decision_key(surface, found.entity_type)
+                    decision = self._decisions(session_id, found.entity_type).get(found_key)
                     if decision and decision[0] == "false_positive":
+                        known = None if (found.entity_type, found_key) in vault.noted else vault.lookup(surface, found.entity_type)
+                        vault.note(*((known.entity_type, known.norm_key) if known else (found.entity_type, found_key)),
+                                   "fp_known", surface)
                         continue
                     if decision:
-                        vault.register(surface, found.entity_type, "confirmed" if decision[1] != "session" else "once")
+                        entity = vault.register(surface, found.entity_type, "confirmed" if decision[1] != "session" else "once")
+                        if entity is not None:
+                            vault.note(entity.entity_type, entity.norm_key, "known")
                         continue
-                    if (found.entity_type, nz.decision_key(surface, found.entity_type)) in vault.waived:
+                    if (found.entity_type, found_key) in vault.waived:
                         continue   # a value of a column that is a false positive in this chat
                     known = vault.find(surface, found.entity_type)
                     if known is not None and known.origin != "auto":
                         # Another spelling of a value that was already rated in this chat.
                         vault.register(surface, known.entity_type, known.origin)
+                        vault.note(known.entity_type, known.norm_key, "known")
                         continue
                     if interactive:
                         asked = True
-                        key = (found.entity_type, nz.decision_key(surface, found.entity_type))
+                        key = (found.entity_type, found_key)
                         if key not in pending:
                             pending[key] = {"entity_type": found.entity_type, "text": surface,
                                             "score": round(float(found.score), 2), "context": found.context,
                                             "source": item.get("source") or "", "masked": known is not None}
+                        vault.note(*((known.entity_type, known.norm_key) if known else key), "open", surface)
                     else:
-                        vault.register(surface, found.entity_type, "auto")
+                        entity = vault.register(surface, found.entity_type, "auto")
+                        if entity is not None:
+                            vault.note(entity.entity_type, entity.norm_key, "auto")
+                            if entity.norm_key != found_key:
+                                vault.forget(found.entity_type, found_key)   # it was asked about under its own spelling
                 if not asked:
                     if len(vault.applied) > 20000:
                         vault.applied.clear()
@@ -618,6 +635,8 @@ class Engine:
                     review = self._open_review(session_id, list(pending.values()))
             done = time.perf_counter()
             new = [vault.entities[key] for key in vault.entities if key not in known_before]
+            placeholders = sum(text.count("[[") for text in texts)
+            vault.placed(placeholders)
             by_type: dict[str, int] = {}
             by_column: list[dict] = []
             for entry in pending.values():
@@ -635,7 +654,7 @@ class Engine:
                 detected_texts=timing.get("texts", 0), masked_texts=self.masked.misses - misses_before,
                 new_values=[{"token": e.token(), "origin": e.origin} for e in new[:50]], new_count=len(new),
                 tables=tables[:20], pending=by_type, pending_columns=by_column, review=review["id"] if review else None,
-                placeholders=sum(text.count("[[") for text in texts))
+                placeholders=placeholders)
             return {"texts": texts, "review": review, "confidential": []}
 
     def deanonymize(self, session_id: str, texts: list[str], request_id: str = "") -> list[str]:
@@ -896,6 +915,7 @@ class Engine:
             # A chat that holds this value is read anew; what was masked for it is void with that.
             if moved:
                 self.vaults.pop(other, None)
+                self._renote(other, etype, key, found)
 
     def _drop(self, scope: str, etype: str, key: str, sample: str = "") -> set[str]:
         """Takes one decision away. A derived rule leaves a mark, so that the same votes do not
@@ -947,10 +967,14 @@ class Engine:
                     if entity is not None:
                         vault.set_origin(entity, decision)
                         vault.set_status(entity, "active")
+                        vault.note(entity.entity_type, entity.norm_key, "user", decided=True)
+                        if (entity.entity_type, entity.norm_key) != (etype, key):
+                            vault.forget(etype, key)
                 elif decision == "false_positive":
                     entity = vault.find(text, etype)
                     if entity is not None:
                         vault.set_status(entity, "released")
+                    vault.note(*((entity.entity_type, entity.norm_key) if entity else (etype, key)), "fp_user", text, decided=True)
                 elif decision == "reset":
                     entity = vault.find(text, etype)
                     if entity is not None:
@@ -958,6 +982,10 @@ class Engine:
                         found = store.effective(store.scopes(session_id), etype, key)
                         vault.set_origin(entity, "confirmed" if found and found[0] == "confirmed" else "auto")
                         vault.set_status(entity, "released" if found and found[0] == "false_positive" else "active")
+                        vault.note(entity.entity_type, entity.norm_key, "fp_known" if entity.status == "released"
+                                   else "known" if found else "auto", decided=True)
+                    else:
+                        vault.forget(etype, key)
             if decision != "once":
                 self._follow(etype, key, session_id, changed)
         store.commit()
@@ -984,11 +1012,12 @@ class Engine:
             if scope != session_id:
                 store.db.execute("DELETE FROM column_rules WHERE scope_id=? AND entity_type=? AND header=? AND table_mark=?",
                                  (session_id, entity_type, header, mark))
-        for key, _ in values:
+        for key, value in values:
             if decision == "false_positive":
                 vault.waived.add((entity_type, key))
             else:
                 vault.waived.discard((entity_type, key))
+            vault.note(entity_type, key, "fp_user" if decision == "false_positive" else "user", value, decided=True)
             entity = vault.entities.get(vault.by_norm.get((entity_type, key)))
             if entity is None:
                 continue
@@ -1007,6 +1036,14 @@ class Engine:
                 {"entity_type": entry["entity_type"], "decision": entry["decision"]} for entry in entries])
             return {"status": "ok", "saved": len(entries)}
 
+    def _renote(self, session_id: str, etype: str, key: str, found) -> None:
+        """A value of a chat whose treatment changed by a decision taken elsewhere: its finding
+        says so, unless somebody decided about it in that chat. The chat's vault is read anew."""
+        how = "fp_known" if found and found[0] == "false_positive" else "known" if found else "auto"
+        self.store.db.execute(
+            "UPDATE findings SET how=? WHERE session_id=? AND entity_type=? AND norm_key=? AND how NOT IN ('user','fp_user')",
+            (how, session_id, etype, key))
+
     def drop_decision(self, scope_id: str, entity_type: str, key: str) -> None:
         """The administration takes one decision away, whoever it holds for."""
         with self.lock:
@@ -1017,6 +1054,14 @@ class Engine:
                 found = self.store.effective(self.store.scopes(scope_id), entity_type, key)
                 self.store.db.execute("UPDATE entities SET status=? WHERE session_id=? AND entity_type=? AND norm_key=?",
                                       ("released" if found and found[0] == "false_positive" else "active", scope_id, entity_type, key))
+                self.store.db.execute(
+                    "UPDATE findings SET how=? WHERE session_id=? AND entity_type=? AND norm_key=?",
+                    ("fp_known" if found and found[0] == "false_positive" else "known" if found else "auto",
+                     scope_id, entity_type, key))
+                self.store.db.execute(
+                    "DELETE FROM findings WHERE session_id=? AND entity_type=? AND norm_key=? AND NOT EXISTS ("
+                    "SELECT 1 FROM entities e WHERE e.session_id=findings.session_id AND e.entity_type=findings.entity_type "
+                    "AND e.norm_key=findings.norm_key)", (scope_id, entity_type, key))
             self._follow(entity_type, key, "", changed)
             self.store.commit()
             self.global_epoch += 1
@@ -1123,7 +1168,8 @@ class Engine:
                 out.append({"entity_type": entity.entity_type, "index": entity.idx, "token": entity.token(),
                             "text": entity.surfaces[0] if entity.surfaces else "",
                             "surfaces": list(entity.surfaces), "masked": entity.status == "active",
-                            "rating": rating, "reason": reason, "by": by, "origin": origin})
+                            "rating": rating, "reason": reason, "by": by, "origin": origin,
+                            "how": vault.noted.get((entity.entity_type, entity.norm_key), "")})
             result = {"session_id": session_id, "values": len(out),
                       "open": sum(1 for f in out if f["rating"] == "open")}
             if columns in ("group", "only"):
@@ -1156,7 +1202,7 @@ class Engine:
     def delete_session(self, session_id: str) -> None:
         with self.lock:
             db = self.store.db
-            for table in ("entities", "surfaces", "aliases"):
+            for table in ("entities", "surfaces", "aliases", "findings", "session_counts"):
                 db.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
             if level(session_id) == "session":
                 db.execute("DELETE FROM decisions WHERE scope_id=?", (session_id,))
@@ -1170,8 +1216,11 @@ class Engine:
 
     def purge(self, older_than_days: int) -> int:
         with self.lock:
+            # A chat is as old as the last thing found in it; one whose findings were all false
+            # positives holds no values and goes by its findings.
             rows = self.store.db.execute(
-                "SELECT session_id FROM entities GROUP BY session_id HAVING MAX(created_at) < datetime('now', ?)",
+                "SELECT session_id FROM (SELECT session_id, created_at FROM entities UNION ALL "
+                "SELECT session_id, created_at FROM findings) GROUP BY session_id HAVING MAX(created_at) < datetime('now', ?)",
                 (f"-{int(older_than_days)} days",)).fetchall()
             for (session_id,) in rows:
                 self.delete_session(session_id)

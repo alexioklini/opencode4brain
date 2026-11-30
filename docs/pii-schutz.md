@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 29.11.2026 · Plugin `opencode4brain` 0.10.0 · Dienst `pii-vault` 1.4.0
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.10.0 · Dienst `pii-vault` 1.5.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -745,6 +745,8 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
 | `people` | je Nutzer, der den Dienst gerufen hat: Nummer, Kennung, Anzeigename und Teams, wie der Router sie zuletzt genannt hat – Grundlage der Ableitung |
 | `events` | das Protokoll des Dienstes (Abschnitt 10.1) |
 | `session_owners` | je Chat: Nummer und Kennung des Nutzers, dem er gehört (Abschnitt 9.1); die Nutzer selbst stehen im Router |
+| `findings` | je Chat: jeder Fund einmal (Art, vereinheitlichter Schlüssel) mit seiner Einstufung (`how`: `open`, `auto`, `known`, `user`, `fp_known`, `fp_user`; Abschnitt 15) und Zeitpunkt. Für Funde ohne Platzhalter (Fehlalarme, offene Fragen) steht der gefundene Text als Beispiel dabei, damit die Weboberfläche ihn nach „Echte Werte anzeigen“ nennen kann; geschützt wie der Rest der Datenbank, gelöscht mit dem Chat |
+| `session_counts` | je Chat: die höchste Zahl von Platzhaltern in einer Anfrage (die „Deckungen“ der Weboberfläche) |
 | `detections` | Funde je Textstück: Prüfstufe, Prüfsumme des Stücks, die Funde (Art, Wert, etwas Kontext), Tag der letzten Nutzung (Abschnitt 11) |
 | `detection_refs` | welche Stücke zu welcher Datei eines Wikis oder Korpus gehören: Referenz der Datei, Prüfsumme des Stücks |
 
@@ -1259,7 +1261,7 @@ entschieden wird weiterhin im Prüfdialog von opencode.
 | Bereich | Was er zeigt |
 |---|---|
 | **Übersicht** | Dienst läuft, Version, Startzeit; Zahl der Chats, Werte nach Art, gemerkte Entscheidungen; offene Prüfungen; Fehler und abgewiesene Anfragen der letzten 24 Stunden; Dauer einer Anfrage (Median, 95 %, längste – gesamt, Warten auf die Sperre, Erkennung, Decken); Zwischenspeicher |
-| **Chats** | Liste mit Chat-ID, Zahl der Werte, letzter Aktivität, offener Prüfung, Fehlern; Suche nach der ID. Im Chat: der Verlauf aus dem Protokoll (Anfragen mit Dauer und Zahlen, Prüfungen geöffnet / übernommen / entschieden / geschlossen samt Grund, Entscheidungen, Vertraulichkeitstreffer, vom Modell erfundene Platzhalter) und die Werte mit Platzhalter, Art, Zustand und Bewertung. Chat löschen (mit Nachfrage). |
+| **Chats** | Liste mit Chat-ID, Zahl der Funde und ihrer Einstufung (siehe unten), letzter Aktivität, offener Prüfung, Fehlern; Suche nach der ID. Im Chat: der Verlauf aus dem Protokoll (Anfragen mit Dauer und Zahlen, Prüfungen geöffnet / übernommen / entschieden / geschlossen samt Grund, Entscheidungen, Vertraulichkeitstreffer, vom Modell erfundene Platzhalter) und alle Funde mit Platzhalter, Art, Zustand, Bewertung und Einstufung, auch die ohne Platzhalter (Fehlalarme, offene Fragen). Chat löschen (mit Nachfrage). |
 | **Fehler** | Fehler und abgewiesene Anfragen, neueste zuerst, mit Vorgangsnummer, Pfad, Fehlerklasse, Meldung und Ablaufverfolgung |
 | **Entscheidungen** | Gemerkte Entscheidungen für alle, für Teams, für Nutzer und für einzelne Chats, je mit Herkunft (Bestand, aus Stimmen abgeleitet, von der Verwaltung); Filter nach Geltung, Art und Text. Entscheidungen für alle und für Chats ändern (maskieren ↔ Fehlalarm, gilt dann für alle) oder löschen; die Stimme eines Nutzers löschen; eine abgeleitete Regel **aufheben** und eine Aufhebung wieder zulassen. Darunter die **Spaltenregeln**: löschen oder für alle setzen. Alles mit Nachfrage und im Protokoll |
 | **Protokoll** | Das ganze Protokoll mit Filtern nach Art, Chat, Vorgang und Zeit; aktualisiert sich, solange es offen ist |
@@ -1269,6 +1271,27 @@ Nummer ins Suchfeld oben rechts tippen und Enter drücken – die Seite zeigt de
 Fehlerklasse, Meldung und Ablaufverfolgung. „Was davor und danach geschah“ öffnet das Protokoll
 rund um diesen Zeitpunkt. Das Suchfeld nimmt auch einen Teil einer Chat-ID. Alle Zeiten sind
 Wiener Zeit.
+
+**Funde und ihre Einstufung (ab Dienst 1.5.0).** Ein Fund ist ein Wert, den die Erkennung in
+den Texten eines Chats gefunden hat, jeder Wert einmal, gleich ob er einen Platzhalter bekam.
+Bis 1.4.0 zählte die Liste nur „Werte“, also Funde mit Platzhalter: Ein Chat, in dem alles als
+Fehlalarm entschieden wurde, stand mit 0 da. Die Chat-Liste zeigt je Chat:
+
+| Spalte | Zählt |
+|---|---|
+| **Funde** | alle Funde des Chats; die Summe der vier folgenden Spalten und der noch offenen |
+| **Fehlalarm, früher** | nicht maskiert, weil eine Entscheidung oder Spaltenregel von früher (ein anderer Chat, ein Team, die Verwaltung) den Wert als Fehlalarm führt |
+| **Fehlalarm, manuell** | in diesem Chat als Fehlalarm entschieden |
+| **Bestätigt, nicht interaktiv** | maskiert, ohne dass in diesem Chat jemand entschieden hat: durch eine Entscheidung von früher oder vorsorglich ohne Entscheidung (die zweite Zahl steht im Hinweis der Zelle) |
+| **Bestätigt, durch Nutzer** | in diesem Chat zum Maskieren bestätigt, gemerkt oder nur für diesen Chat |
+| **Deckungen** | maskierte Stellen: so viele Platzhalter standen höchstens in einer Anfrage des Chats; ein Name, der zwölfmal vorkommt, zählt zwölfmal |
+
+Was in einem Chat entschieden wurde, bleibt dort so eingestuft, auch wenn derselbe Wert danach
+wegen der nun gemerkten Entscheidung nicht mehr nachgefragt wird. Ein Fund, über den gefragt,
+aber nie entschieden wurde, bleibt „offen“, bis die nächste Anfrage des Chats ihn ohne
+Entscheidung maskiert. Werte aus der Zeit vor 1.5.0 werden beim ersten Start nachgetragen;
+wer über sie entschieden hat, ist nicht mehr bekannt, bewertete zählen als „früher“.
+Fehlalarme aus der Zeit davor wurden nirgends festgehalten und fehlen.
 
 **Echte Werte sind verborgen.** Ein Chat zeigt zunächst nur Platzhalter, Art und Bewertung, die
 Entscheidungen zeigen ihre Texte nicht. Erst „Echte Werte anzeigen“ bzw. „Texte anzeigen“ holt
@@ -1314,9 +1337,12 @@ Die Seite ist aus dem Internet erreichbar und zeigt personenbezogene Daten. Desh
 
 ### Tunnel
 
-Der Tunnel soll nur `/`, `/ui` und `/ui/*` an den Dienst weiterreichen. `/v1/*` und vor allem
-`/pair` (gibt bei geöffneter Kopplung den Zugangsschlüssel an den ersten Aufrufer) gehören nicht
-ins Internet. Der Tunnel muss den Hostnamen unverändert durchreichen und `X-Forwarded-Proto: https`
+Der Tunnel soll für die Weboberfläche nur `/`, `/ui` und `/ui/*` an den Dienst weiterreichen.
+`/pair` (gibt bei geöffneter Kopplung den Zugangsschlüssel an den ersten Aufrufer) gehört nie
+ins Internet. `/v1/*` und `/health` braucht nur, wer das Plugin von außerhalb des Heimnetzes
+nutzt (`piivault.url` = `https://pii.alexklinsky.dev`); die Schnittstelle steht dann im Internet
+und ist allein durch den Schlüssel geschützt. Auf dem M4 ist das seit 30.11.2026 so freigegeben
+(`~/.cloudflared/pii.yml`, Pfadregel `^/(ui(/.*)?|v1/.*|health)?$`). Der Tunnel muss den Hostnamen unverändert durchreichen und `X-Forwarded-Proto: https`
 setzen; Cloudflare tut beides und liefert mit `CF-Connecting-IP` die Adresse für die Sperre.
 
 ### Grenzen der Weboberfläche

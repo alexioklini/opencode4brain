@@ -175,7 +175,7 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 | `POST /v1/deanonymize` `{session_id, texts}` | placeholders back to values |
 | `GET /v1/sessions/{id}/tokens` | placeholder → value, every one of the chat |
 | `POST /v1/sessions/{id}/tokens` | `{tokens: [...]}` → only these placeholders with their values (since 1.4.0). The plugin asks for the ones its request to the model carried: a chat with a large table holds tens of thousands |
-| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings, and why: `reason` (`chat`, `user`, `team`, `all`, `column`), `by` (the team), `origin` (`bestand`, `rule`, `admin`). Since 1.4.0 for large chats: `limit` and `offset` give one page, sorted with undecided values first (`total` is the length before the cut, `values` and `open` count the whole chat); `columns=group` leaves the values a column rule decided out of the list and counts them in `groups` (one entry per type and rating with `count` and three `examples`); `columns=only&type=PERSON` lists just those |
+| `GET /v1/sessions/{id}/findings` | every value of the chat with rating and spellings, and why: `reason` (`chat`, `user`, `team`, `all`, `column`), `by` (the team), `origin` (`bestand`, `rule`, `admin`). Since 1.4.0 for large chats: `limit` and `offset` give one page, sorted with undecided values first (`total` is the length before the cut, `values` and `open` count the whole chat); `columns=group` leaves the values a column rule decided out of the list and counts them in `groups` (one entry per type and rating with `count` and three `examples`); `columns=only&type=PERSON` lists just those. Since 1.5.0 each value carries `how` (see `/ui/api/chats`); findings that never got a placeholder are not values and are not listed here |
 | `GET/POST/DELETE /v1/decisions` | list (a user: the own ones only), set (`confirmed`, `once`, `false_positive`, `reset`), delete |
 | `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` | rules for whole table columns (a user: the own ones only) |
 | `GET /v1/sessions` | chats that hold values, with counts |
@@ -192,7 +192,7 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 
 The service serves a page for watching chats and finding failures at `/ui/` (German). It shows
 the overview (version, counts, open reviews, errors of the last 24 hours, request latency, cache),
-the chats with their timeline and values, errors and rejected requests with traceback, the
+the chats with their timeline and findings (every value found, masked or not, with how it was settled), errors and rejected requests with traceback, the
 remembered decisions (change, delete) and the whole diary with filters. The search box in the
 header takes the request id the plugin shows to the user ("Vorgang abc123") or part of a chat id.
 
@@ -232,8 +232,8 @@ takes effect at once and ends every open session. Delete the file to switch the 
 | `GET /ui/`, `GET /ui/static/app.js`, `GET /ui/static/app.css` | the page; holds no data |
 | `GET /ui/api/session`, `POST /ui/api/login` `{password}`, `POST /ui/api/logout` | login state, login, logout |
 | `GET /ui/api/overview` | status, counts, open reviews, errors, latency (median, 95 %, longest), cache |
-| `GET /ui/api/chats?q=` | chats with number of values, last activity, open review, errors |
-| `GET /ui/api/chat?id=` | one chat: placeholders, types, ratings; no real values |
+| `GET /ui/api/chats?q=` | chats with their findings (since 1.5.0: `findings` counts every value found in the chat, masked or not; `how` splits them into `open`, `auto` = masked without a decision, `known` = masked by an earlier decision or column rule, `user` = confirmed in this chat, `fp_known` = false positive by an earlier decision, `fp_user` = called a false positive in this chat; `placements` = the most placeholders one request of the chat carried), last activity, open review, errors |
+| `GET /ui/api/chat?id=` | one chat: placeholders, types, ratings, `how` per finding; findings without a placeholder (false positives, open questions) come with an empty `token`; `finding_count`, `value_count`, `how`, `placements`; no real values |
 | `POST /ui/api/chat/reveal` `{id}` | the same with the real spellings; written to the diary |
 | `POST /ui/api/chat/delete` `{id}` | deletes the chat (through the engine) |
 | `GET /ui/api/events?kind=&chat=&request_id=&problems=&no404=&since_minutes=&start=&end=&before=&after=&limit=` | the diary; `start`/`end` in Vienna time (`2026-11-29T10:15`) |
@@ -243,9 +243,10 @@ takes effect at once and ends every open session. Delete the file to switch the 
 | `POST /ui/api/decisions/change` `{id, decision}`, `POST /ui/api/decisions/delete` `{id}` | `confirmed` or `false_positive`, always for all (decisions for all and for a chat only); delete resets (through the engine), lifts a derived rule (it stays lifted, `decision: "blocked"`) or deletes a user's vote |
 | `GET /ui/api/column-rules`, `POST /ui/api/column-rules/delete` `{id}`, `POST /ui/api/column-rules/widen` `{id}` | rules for whole columns; `widen` makes one hold for all |
 
-**Behind a tunnel.** Forward only `/`, `/ui` and `/ui/*` to the service. `/v1/*` and above all
-`/pair` (it hands the access token to the first caller while pairing is open) have no business on
-the internet. The tunnel must pass `Host` unchanged (or set `X-Forwarded-Host`) and set
+**Behind a tunnel.** For the web GUI forward only `/`, `/ui` and `/ui/*` to the service. `/pair`
+(it hands the access token to the first caller while pairing is open) never belongs on the
+internet. `/v1/*` and `/health` are needed only when the plugin is used from outside the home
+network; the API is then on the internet, protected by the key alone. The tunnel must pass `Host` unchanged (or set `X-Forwarded-Host`) and set
 `X-Forwarded-Proto: https`; Cloudflare does both and adds `CF-Connecting-IP`. Unauthenticated
 requests leave a `rejected` line in the diary; a rate limit or an access policy in front keeps
 scanners from filling it.

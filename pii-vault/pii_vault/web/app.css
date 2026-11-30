@@ -25,6 +25,8 @@ pre { margin: .4rem 0; padding: .6rem .7rem; background: var(--panel); border: 1
 .plain { padding: 1rem; }
 .dim { color: var(--dim); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th[title] { cursor: help; }
+th .sub { font-weight: 400; font-size: .85em; color: var(--dim); }
 .nowrap { white-space: nowrap; }
 td.time { font-variant-numeric: tabular-nums; }
 pre.trace { max-height: none; }

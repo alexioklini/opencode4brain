@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .vault import GLOBAL, level
+from .vault import GLOBAL, HOWS, level
 
 WEB = Path(__file__).resolve().parent / "web"
 STATIC = {"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8"}
@@ -326,15 +326,22 @@ class Gui:
         chats: dict[str, dict] = {}
 
         def chat(session_id: str) -> dict:
-            return chats.setdefault(session_id, {"session_id": session_id, "values": 0, "last_value_at": None,
+            # findings: everything found in the chat, by how it was settled (vault.HOWS);
+            # placements: the most placeholders one request of the chat carried.
+            return chats.setdefault(session_id, {"session_id": session_id, "findings": 0, "how": dict.fromkeys(HOWS, 0),
+                                                 "placements": 0, "last_value_at": None,
                                                  "last_event_at": None, "events": 0, "errors": 0, "review": None})
 
         with self.store.lock:
             db = self.store.db
-            for session_id, count, last in db.execute(
-                    "SELECT session_id, COUNT(*), MAX(created_at) FROM entities GROUP BY session_id"):
+            for session_id, how, count, last in db.execute(
+                    "SELECT session_id, how, COUNT(*), MAX(created_at) FROM findings GROUP BY session_id, how"):
                 entry = chat(session_id)
-                entry["values"], entry["last_value_at"] = count, last
+                entry["findings"] += count
+                entry["how"][how] = entry["how"].get(how, 0) + count
+                entry["last_value_at"] = max(entry["last_value_at"] or "", last or "") or None
+            for session_id, placements in db.execute("SELECT session_id, placements FROM session_counts"):
+                chat(session_id)["placements"] = placements
             for session_id, count, last, errors in db.execute(
                     "SELECT session_id, COUNT(*), MAX(ts), SUM(kind IN ('error','rejected')) FROM events "
                     "WHERE session_id NOT IN ('', ?) GROUP BY session_id", (GLOBAL,)):
@@ -360,11 +367,14 @@ class Gui:
         return found
 
     VALUES_SHOWN = 500
+    UNMASKED_SHOWN = 50   # findings without a placeholder that are listed one by one, per type and kind
 
     def values(self, session_id: str, reveal: bool) -> list[dict]:
-        """The values of a chat. Without `reveal` only placeholder, type and rating leave the service.
+        """The findings of a chat. Without `reveal` only placeholder, type and rating leave the service.
         Values a column rule decided (a table brings thousands) are one entry per type and rating
-        with their number (`count`); of the others the first VALUES_SHOWN are listed."""
+        with their number (`count`); of the others the first VALUES_SHOWN are listed. After them
+        come the findings that never got a placeholder (false positives, questions still open):
+        `token` is empty, `how` says what they are; many of one kind are one entry with their number."""
         found = self.engine.findings(session_id, limit=self.VALUES_SHOWN, columns="group")
         out = [{"group": True, "count": group["count"], "entity_type": group["entity_type"], "masked": bool(group["masked"]),
                 "rating": group["rating"], "token": "", "spellings": 0,
@@ -375,23 +385,47 @@ class Gui:
             token = finding.get("token", "")
             tokens = [token if number == 1 else token[:-2] + f"v{number}]]" for number in range(1, len(surfaces) + 1)]
             entry = {"token": token, "entity_type": finding.get("entity_type", ""), "spellings": len(surfaces),
-                     "masked": bool(finding.get("masked")), "rating": finding.get("rating", "")}
+                     "masked": bool(finding.get("masked")), "rating": finding.get("rating", ""), "how": finding.get("how", "")}
             if reveal:
                 entry["surfaces"] = [{"token": t, "text": s} for t, s in zip(tokens, surfaces)]
             out.append(entry)
+        without = "FROM findings f WHERE f.session_id=? AND NOT EXISTS (SELECT 1 FROM entities e WHERE e.session_id=f.session_id " \
+                  "AND e.entity_type=f.entity_type AND e.norm_key=f.norm_key)"
+        order = {"open": 0, "fp_user": 1, "fp_known": 2}
+        kinds = sorted(self.rows("SELECT f.entity_type, f.how, COUNT(*) " + without + " GROUP BY f.entity_type, f.how", (session_id,)),
+                       key=lambda row: (order.get(row[1], 9), row[0]))
+        for entity_type, how, count in kinds:
+            rating = "open" if how == "open" else "false_positive"
+            samples = [row[0] for row in self.rows(
+                "SELECT f.sample " + without + " AND f.entity_type=? AND f.how=? ORDER BY f.rowid LIMIT ?",
+                (session_id, entity_type, how, self.UNMASKED_SHOWN if count <= self.UNMASKED_SHOWN else 3))]
+            if count > self.UNMASKED_SHOWN:
+                out.append({"group": True, "unmasked": True, "count": count, "entity_type": entity_type, "masked": False,
+                            "rating": rating, "how": how, "token": "", "spellings": 0,
+                            **({"examples": [sample for sample in samples if sample]} if reveal else {})})
+                continue
+            for sample in samples:
+                entry = {"token": "", "entity_type": entity_type, "spellings": 1, "masked": False, "rating": rating, "how": how}
+                if reveal:
+                    entry["surfaces"] = [{"token": "", "text": sample}]
+                out.append(entry)
         return out
 
     def chat(self, session_id: str, reveal: bool = False) -> dict | None:
         known = self.rows("SELECT (SELECT COUNT(*) FROM entities WHERE session_id=?), "
                           "(SELECT COUNT(*) FROM events WHERE session_id=?), "
-                          "(SELECT COUNT(*) FROM decisions WHERE scope_id=?)", (session_id,) * 3)[0]
+                          "(SELECT COUNT(*) FROM decisions WHERE scope_id=?), "
+                          "(SELECT COUNT(*) FROM findings WHERE session_id=?), "
+                          "(SELECT placements FROM session_counts WHERE session_id=?)", (session_id,) * 5)[0]
         review = self.open_reviews().get(session_id)
         if session_id == GLOBAL or (not any(known) and review is None):
             return None
-        # A chat without values needs no vault in memory.
-        values = self.values(session_id, reveal) if known[0] else []
-        return {"session_id": session_id, "values": values, "value_count": known[0], "revealed": reveal, "events": known[1],
-                "decisions": known[2], "review": review}
+        how = dict.fromkeys(HOWS, 0)
+        how.update(self.rows("SELECT how, COUNT(*) FROM findings WHERE session_id=? GROUP BY how", (session_id,)))
+        # A chat without findings needs no vault in memory.
+        values = self.values(session_id, reveal) if known[0] or known[3] else []
+        return {"session_id": session_id, "values": values, "value_count": known[0], "finding_count": known[3], "how": how,
+                "placements": known[4] or 0, "revealed": reveal, "events": known[1], "decisions": known[2], "review": review}
 
     def decisions(self, scope: str = "", entity_type: str = "", query: str = "", reveal: bool = False) -> dict:
         """scope: '' | global | users | teams | chats | a chat's id. Each entry says whom it holds

@@ -23,6 +23,9 @@
   };
   const DECISION = { confirmed: 'maskieren', once: 'nur in diesem Chat maskieren', false_positive: 'Fehlalarm', reset: 'zurückgesetzt' };
   const RATING = { confirmed: 'maskieren, gemerkt', once: 'nur in diesem Chat', false_positive: 'Fehlalarm', open: 'offen, ohne Entscheidung' };
+  // How a finding of a chat was settled (the service's `how`).
+  const SETTLED = { open: 'offen, noch nicht entschieden', auto: 'ohne Entscheidung maskiert', known: 'bestätigt durch frühere Entscheidung',
+    user: 'bestätigt in diesem Chat', fp_known: 'Fehlalarm aus früherer Entscheidung', fp_user: 'Fehlalarm, in diesem Chat entschieden' };
   const ORIGIN = { confirmed: 'gemerkte Entscheidung', once: 'nur dieser Chat', auto: 'ohne Entscheidung' };
   const MODE = { full: 'voll', fast: 'schnell', vault: 'nur Bekanntes' };
   const CLOSED = { unattended: 'keine Oberfläche hat sie übernommen; die Werte wurden ohne Entscheidung gedeckt',
@@ -584,6 +587,20 @@
     return load(false);
   }
 
+  // A column head in two lines, with what it counts as a tooltip.
+  function head(title, sub, explanation) {
+    return h('th', { class: 'num', title: explanation }, title, sub ? h('div', { class: 'sub' }, sub) : null);
+  }
+
+  // A count in a table; nothing found is shown dimmed.
+  function amount(value, title) {
+    return h('td', Object.assign({ class: 'num' }, title ? { title } : {}), value ? count(value) : h('span', { class: 'dim' }, '0'));
+  }
+
+  function how(chat) {
+    return Object.assign({ open: 0, auto: 0, known: 0, user: 0, fp_known: 0, fp_user: 0 }, chat.how || {});
+  }
+
   function viewChats(root) {
     const token = shown;
     const search = h('input', { type: 'search', placeholder: 'Chat-ID enthält …', 'aria-label': 'Chat-ID' });
@@ -598,13 +615,23 @@
         return;
       }
       fill(body, h('div', { class: 'tablewrap' }, h('table', {},
-        h('thead', {}, h('tr', {}, h('th', {}, 'Chat'), h('th', {}, 'Nutzer'), h('th', { class: 'num' }, 'Werte'), h('th', {}, 'Letzte Aktivität'),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Chat'), h('th', {}, 'Nutzer'),
+          head('Funde', '', 'Alles, was in den Texten dieses Chats gefunden wurde, jeder Wert einmal: maskiert, Fehlalarm oder noch offen.'),
+          head('Fehlalarm', 'früher', 'Nicht maskiert, weil eine frühere Entscheidung oder Spaltenregel (aus einem anderen Chat oder der Verwaltung) den Wert als Fehlalarm führt.'),
+          head('Fehlalarm', 'manuell', 'In diesem Chat als Fehlalarm entschieden.'),
+          head('Bestätigt', 'nicht interaktiv', 'Maskiert, ohne dass in diesem Chat jemand entschieden hat: durch eine frühere Entscheidung oder vorsorglich ohne Entscheidung.'),
+          head('Bestätigt', 'durch Nutzer', 'In diesem Chat im Prüfdialog zum Maskieren bestätigt (gemerkt oder nur für diesen Chat).'),
+          head('Deckungen', 'Stellen', 'Maskierte Stellen: so viele Platzhalter standen höchstens in einer Anfrage dieses Chats. Ein Wert, der zwölfmal vorkommt, zählt zwölfmal.'),
+          h('th', {}, 'Letzte Aktivität'),
           h('th', {}, 'Prüfung'), h('th', { class: 'num' }, 'Fehler'), h('th', { class: 'num' }, 'Einträge'))),
         h('tbody', {}, data.chats.map((chat) => h('tr', { class: 'click' + (chat.errors ? ' bad' : ''),
           onclick: () => { window.location.hash = '#/chat/' + encodeURIComponent(chat.session_id); } },
         h('td', { class: 'id' }, chatLink(chat.session_id)),
         h('td', {}, chat.owner || h('span', { class: 'dim' }, '–')),
-        h('td', { class: 'num' }, count(chat.values)),
+        h('td', { class: 'num' }, count(chat.findings)),
+        amount(how(chat).fp_known), amount(how(chat).fp_user),
+        amount(how(chat).known + how(chat).auto, how(chat).auto ? count(how(chat).auto) + ' davon ohne Entscheidung' : ''),
+        amount(how(chat).user), amount(chat.placements),
         timeCell(chat.last_activity),
         h('td', {}, chat.review ? tag('offen, ' + some(chat.review.findings, 'Fund', 'Funde'), 'warn') : h('span', { class: 'dim' }, 'keine')),
         h('td', { class: 'num' }, chat.errors ? tag(count(chat.errors), 'bad') : '0'),
@@ -634,17 +661,22 @@
     const values = h('div');
     const timeline = h('div');
     add(root, [h('p', {}, h('a', { href: '#/chats' }, '← Alle Chats')), h('h1', {}, 'Chat ', h('span', { class: 'mono' }, id)),
-      head, h('h2', {}, 'Werte'), values, h('h2', {}, 'Verlauf'), timeline]);
+      head, h('h2', {}, 'Funde'), values, h('h2', {}, 'Verlauf'), timeline]);
     let revealed = false;
 
     function drawValues(chat) {
-      const grouped = chat.values.reduce((sum, value) => sum + (value.group ? value.count : 0), 0);
-      const listed = chat.values.filter((value) => !value.group).length;
-      const total = (chat.value_count === undefined ? chat.values.length : chat.value_count) - grouped;
+      // Findings with a placeholder are the chat's values; of those outside table columns only the first are listed.
+      const grouped = chat.values.reduce((sum, value) => sum + (value.group && !value.unmasked ? value.count : 0), 0);
+      const listed = chat.values.filter((value) => !value.group && value.token).length;
+      const total = (chat.value_count === undefined ? listed : chat.value_count) - grouped;
       if (!chat.values.length) {
-        fill(values, h('div', { class: 'empty' }, 'Dieser Chat hält keine Werte (nie welche gefunden, oder gelöscht).'));
+        fill(values, h('div', { class: 'empty' }, 'In diesem Chat wurde nichts gefunden (oder der Chat wurde gelöscht).'));
         return;
       }
+      const counts = how(chat);
+      const summary = [[counts.fp_known, 'Fehlalarm aus früheren Entscheidungen'], [counts.fp_user, 'Fehlalarm manuell'],
+        [counts.known + counts.auto, 'bestätigt nicht interaktiv' + (counts.auto ? ' (' + count(counts.auto) + ' davon ohne Entscheidung)' : '')],
+        [counts.user, 'bestätigt durch Nutzer'], [counts.open, 'offen']].filter((part) => part[0]);
       fill(values,
         h('div', { class: 'actions' },
           chat.revealed
@@ -652,25 +684,35 @@
               h('span', { class: 'notice' }, 'Echte Werte sind sichtbar. Das Anzeigen steht im Protokoll.')]
             : [h('button', { onclick: reveal }, 'Echte Werte anzeigen'),
               h('span', { class: 'dim' }, 'Verborgen. Das Anzeigen wird im Protokoll vermerkt.')]),
+        summary.length ? h('p', { class: 'dim' }, summary.map((part) => count(part[0]) + ' ' + part[1]).join(' · ')) : null,
         h('div', { class: 'tablewrap' }, h('table', {},
-          h('thead', {}, h('tr', {}, h('th', {}, 'Platzhalter'), h('th', {}, 'Art'), h('th', {}, 'Schreibweisen'), h('th', {}, 'Zustand'), h('th', {}, 'Bewertung'))),
+          h('thead', {}, h('tr', {}, h('th', {}, 'Platzhalter'), h('th', {}, 'Art'), h('th', {}, 'Schreibweisen'), h('th', {}, 'Zustand'),
+            h('th', {}, 'Bewertung'), h('th', {}, 'Einstufung'))),
           h('tbody', {}, chat.values.map((value) => value.group ? h('tr', {},
-            h('td', { class: 'nowrap' }, count(value.count) + ' Werte aus Tabellenspalten'),
+            h('td', { class: 'nowrap' }, value.unmasked ? count(value.count) + ' Funde ohne Platzhalter' : count(value.count) + ' Werte aus Tabellenspalten'),
             h('td', { class: 'mono' }, value.entity_type),
-            h('td', { class: 'wide' }, value.examples
+            h('td', { class: 'wide' }, value.examples && value.examples.length
               ? 'z. B. ' + value.examples.join(', ') + (value.count > value.examples.length ? ' …' : '')
-              : h('span', { class: 'dim' }, 'von einer Spaltenregel entschieden, verborgen')),
-            h('td', {}, value.masked ? tag('wird gedeckt', 'good') : tag('freigegeben')),
-            h('td', {}, (RATING[value.rating] || value.rating) + ' (Spaltenregel)')) : h('tr', {},
-            h('td', { class: 'mono nowrap' }, value.token),
+              : h('span', { class: 'dim' }, value.unmasked ? 'verborgen' : 'von einer Spaltenregel entschieden, verborgen')),
+            h('td', {}, state(value)),
+            h('td', {}, (RATING[value.rating] || value.rating) + (value.unmasked ? '' : ' (Spaltenregel)')),
+            h('td', {}, SETTLED[value.how] || '')) : h('tr', {},
+            h('td', { class: 'mono nowrap' }, value.token || h('span', { class: 'dim' }, 'keiner')),
             h('td', { class: 'mono' }, value.entity_type),
             h('td', { class: 'wide' }, value.surfaces
-              ? value.surfaces.map((surface) => h('div', {}, h('span', { class: 'mono dim' }, surface.token + ' '), surface.text))
+              ? value.surfaces.map((surface) => h('div', {}, surface.token ? h('span', { class: 'mono dim' }, surface.token + ' ') : null, surface.text))
               : h('span', { class: 'dim' }, count(value.spellings) + (value.spellings === 1 ? ' Schreibweise' : ' Schreibweisen') + ', verborgen')),
-            h('td', {}, value.masked ? tag('wird gedeckt', 'good') : tag('freigegeben')),
-            h('td', {}, value.rating === 'open' ? tag(RATING.open, 'warn') : (RATING[value.rating] || value.rating)))))),
-        listed < total ? h('div', { class: 'dim' }, 'Gezeigt sind die ersten ' + count(listed) + ' einzelnen Werte, unentschiedene zuerst; der Chat hält '
+            h('td', {}, state(value)),
+            h('td', {}, value.rating === 'open' ? tag(RATING.open, 'warn') : (RATING[value.rating] || value.rating)),
+            h('td', {}, SETTLED[value.how] || ''))))),
+        listed < total ? h('div', { class: 'dim' }, 'Gezeigt sind die ersten ' + count(listed) + ' einzelnen Werte mit Platzhalter, unentschiedene zuerst; der Chat hält '
           + count(total) + ' einzelne Werte außerhalb von Tabellenspalten.') : null));
+    }
+
+    // Masked, left as it is, or still waiting for a decision without a placeholder.
+    function state(value) {
+      if (value.masked) return tag('wird gedeckt', 'good');
+      return value.rating === 'open' ? tag('nicht gedeckt, offen', 'warn') : tag('freigegeben');
     }
 
     function draw(chat) {
@@ -678,7 +720,8 @@
         ? tag('Prüfung offen: ' + some(chat.review.findings, 'Fund', 'Funde') + ', ' + (chat.review.attended ? 'Dialog ist offen' : 'wartet auf eine Oberfläche'), 'warn')
         : h('span', { class: 'dim' }, 'Keine Prüfung offen.');
       fill(head, h('div', { class: 'actions' },
-        h('span', {}, some(chat.value_count === undefined ? chat.values.length : chat.value_count, 'Wert', 'Werte') + ' · ' + some(chat.events, 'Eintrag', 'Einträge') + ' im Protokoll · '),
+        h('span', {}, some(chat.finding_count === undefined ? chat.values.length : chat.finding_count, 'Fund', 'Funde') + ' · '
+          + some(chat.placements || 0, 'maskierte Stelle', 'maskierte Stellen') + ' · ' + some(chat.events, 'Eintrag', 'Einträge') + ' im Protokoll · '),
         chat.decisions ? h('a', { href: '#/entscheidungen' + qs({ chat: id }) }, some(chat.decisions, 'Entscheidung', 'Entscheidungen') + ' nur für diesen Chat') : h('span', { class: 'dim' }, 'keine eigenen Entscheidungen'),
         errorsNote,
         h('button', { class: 'danger', onclick: remove }, 'Chat löschen')));
@@ -697,7 +740,7 @@
     }
 
     async function remove() {
-      const sure = await ask('Chat löschen?', ['Werte, Schreibweisen und die Entscheidungen, die nur für diesen Chat gelten, werden gelöscht. '
+      const sure = await ask('Chat löschen?', ['Funde, Werte, Schreibweisen und die Entscheidungen, die nur für diesen Chat gelten, werden gelöscht. '
         + 'Platzhalter dieses Chats lassen sich danach nicht mehr zurückübersetzen.',
       'Die Einträge im Protokoll bleiben bis zum nächsten Aufräumen stehen.'], 'Chat löschen');
       if (!sure) return;
@@ -755,7 +798,7 @@
         data.events.some((event) => event.kind === 'error' && !event.session_id)
           ? h('p', { class: 'dim' }, 'Gescheiterte Anfragen stehen ohne Chat im Protokoll. „Was davor und danach geschah“ zeigt die Einträge um diesen Zeitpunkt.') : null,
         data.chats.length ? [h('h2', {}, 'Chats mit dieser ID'), h('ul', {}, data.chats.map((chat) => h('li', {}, chatLink(chat.session_id),
-          ' · ' + some(chat.values, 'Wert', 'Werte') + ' · ' + when(chat.last_activity))))] : null);
+          ' · ' + some(chat.findings, 'Fund', 'Funde') + ' · ' + when(chat.last_activity))))] : null);
     } catch (error) {
       if (token === shown) fill(body, failure(error));
     }

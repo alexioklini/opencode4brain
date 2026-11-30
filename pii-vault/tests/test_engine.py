@@ -666,3 +666,62 @@ def test_chats_that_are_idle_leave_the_memory_and_come_back_whole(make_engine):
     assert engine.deanonymize("chat3", ["[[PERSON_1]] und [[PERSON_2]]"]) == ["Lukas Maier und Anna Huber"]
     stats = engine.stats()["cache"]
     assert stats["budget_mb"] == 8 and stats["max_chats"] == 3 and stats["used_mb"]["masked"] < 8 * 0.55 + 0.01
+
+
+# ---- every finding is noted, with how it was settled ------------------------------------------
+
+def noted(engine, session_id):
+    return dict(((etype, how), count) for etype, how, count in engine.store.db.execute(
+        "SELECT entity_type, how, COUNT(*) FROM findings WHERE session_id=? GROUP BY entity_type, how", (session_id,)))
+
+
+def test_findings_are_noted_with_how_they_were_settled(make_engine):
+    engine = make_engine({"Lukas Maier": "PERSON", "Anna Huber": "PERSON", "Wien": "LOCATION"})
+    text = [{"text": "Lukas Maier und Anna Huber in Wien, Lukas Maier", "mode": "full", "source": "Eingabe"}]
+    review = engine.anonymize("a", text, True)["review"]
+    assert noted(engine, "a") == {("PERSON", "open"): 2, ("LOCATION", "open"): 1}
+    by_text = {item["text"]: item["index"] for item in engine.pending_reviews("a")[0]["items"]}
+    engine.resolve_review(review["id"], {by_text["Wien"]: "false_positive", by_text["Anna Huber"]: "once"}, "confirmed")
+    assert noted(engine, "a") == {("PERSON", "user"): 2, ("LOCATION", "fp_user"): 1}
+    # The same texts again: what was decided in this chat stays decided in this chat.
+    assert engine.anonymize("a", text, False)["texts"] == ["[[PERSON_1]] und [[PERSON_2]] in Wien, [[PERSON_1]]"]
+    assert noted(engine, "a") == {("PERSON", "user"): 2, ("LOCATION", "fp_user"): 1}
+    assert engine.vault("a").placements == 3
+    # Another chat follows the remembered decisions; "once" held for the first chat only.
+    engine.anonymize("b", text, False)
+    assert noted(engine, "b") == {("PERSON", "known"): 1, ("PERSON", "auto"): 1, ("LOCATION", "fp_known"): 1}
+    # Read from the database again, nothing is counted twice.
+    engine.vaults.clear()
+    engine.anonymize("b", text, False)
+    assert noted(engine, "b") == {("PERSON", "known"): 1, ("PERSON", "auto"): 1, ("LOCATION", "fp_known"): 1}
+    assert {f["how"] for f in engine.findings("b")["findings"]} == {"known", "auto"}
+    engine.delete_session("a")
+    assert noted(engine, "a") == {} and noted(engine, "b") != {}
+
+
+def test_a_question_nobody_answered_becomes_a_masking_without_decision(make_engine):
+    engine = make_engine({"Lukas Maier": "PERSON"})
+    text = [{"text": "Brief an Lukas Maier", "mode": "full", "source": "Eingabe"}]
+    engine.anonymize("s", text, True)
+    assert noted(engine, "s") == {("PERSON", "open"): 1} and engine.vault("s").placements == 0
+    engine.anonymize("s", text, False)
+    assert noted(engine, "s") == {("PERSON", "auto"): 1} and engine.vault("s").placements == 1
+    # Taking a decision back leaves the value as nobody's decision; a false positive that holds no value is found anew.
+    engine.decide("s", [{"entity_type": "PERSON", "text": "Lukas Maier", "decision": "false_positive"}])
+    assert noted(engine, "s") == {("PERSON", "fp_user"): 1}
+    engine.decide("s", [{"entity_type": "PERSON", "text": "Lukas Maier", "decision": "reset"}])
+    assert noted(engine, "s") == {("PERSON", "auto"): 1}
+
+
+def test_values_from_before_findings_were_noted_count_as_findings(tmp_path):
+    path = str(tmp_path / "vault.db")
+    store = Store(path)
+    store.db.execute("INSERT INTO entities (session_id, entity_type, idx, norm_key, status, origin) VALUES "
+                     "('old', 'PERSON', 1, 'a', 'active', 'auto'), ('old', 'PERSON', 2, 'b', 'active', 'confirmed'), "
+                     "('old', 'PERSON', 3, 'c', 'released', 'auto')")
+    store.db.execute("DELETE FROM findings")
+    store.db.commit()
+    store.db.close()
+    again = Store(path)
+    assert dict(again.db.execute("SELECT norm_key, how FROM findings WHERE session_id='old'")) == {
+        "a": "auto", "b": "known", "c": "fp_known"}
