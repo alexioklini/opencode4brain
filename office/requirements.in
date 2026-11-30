@@ -11,6 +11,9 @@ python-pptx
 pypdf
 pdfplumber
 reportlab
+# office-create: PDF through Typst, icons and charts from SVG to PNG.
+typst
+resvg_py
 extract-msg
 # markitdown does not read RTF; doc2md.py does it with this. (OpenDocument it reads without a library.)
 striprtf

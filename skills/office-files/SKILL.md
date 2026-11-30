@@ -1,6 +1,6 @@
 ---
 name: office-files
-description: Read, create and change PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg). Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one. Trigger on "lies die PDF", "was steht in der Excel-Datei", "erstelle eine Präsentation", "ändere das Word-Dokument".
+description: Read and change PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one. Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". A NEW Word, PowerPoint or PDF document: skill office-create.
 ---
 
 # Office and PDF files
@@ -36,34 +36,20 @@ Helper messages (stderr):
 | Excel | `openpyxl`; new files with charts: `xlsxwriter`; tables as data, old `.xls` (read only): `pandas` |
 | PowerPoint | `pptx` (python-pptx) |
 | PDF: text by page, tables | `pypdf`, `pdfplumber` |
-| PDF: create / merge, split, rotate | `reportlab` / `pypdf` |
+| PDF: merge, split, rotate | `pypdf` |
 | Outlook, RTF | `extract_msg`, `striprtf` |
 
 Not installed: PyMuPDF, OCR, LibreOffice.
 
 ## Creating and changing
 
+A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python. The rest of this section is for Excel and for changing files.
+
 Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `PY script.py`. Not `PY -c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
 - **Save** where the system note "Files in this chat" says: scripts and other helper files in the helper folder, the result in the folder for results unless the user names a place. Without that note: the result in the working directory. Tell the user the full path; do not copy it anywhere else unasked.
 - **Change** a file by opening and saving it with the library, so that styles, formulas and layout stay. Never rebuild a document from its Markdown version.
 - `openpyxl.load_workbook(path, data_only=True)` gives computed values but **loses the formulas on save**: never save a workbook opened that way.
-- A PDF is not edited in place: create a new one, or rearrange pages with `pypdf`.
+- A PDF is not edited in place: create a new one (office-create), or rearrange pages with `pypdf`.
 - Do not overwrite a file the user did not ask you to replace; write beside it under a new name.
 - The Markdown version of a changed file renews itself on the next helper call.
-
-### A new PDF (reportlab)
-
-```python
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-
-s = getSampleStyleSheet()  # no arguments. Styles: Title, Heading1…Heading6, BodyText, Normal, Bullet, Italic, Code
-small = ParagraphStyle("small", parent=s["BodyText"], fontSize=9)
-SimpleDocTemplate(path, pagesize=A4).build([
-    Paragraph("Titel", s["Title"]), Spacer(1, 12),  # Spacer(width, height)
-    Paragraph("Text &amp; <b>fett</b><br/>neue Zeile", s["BodyText"]), Paragraph("klein", small)])
-```
-
-Paragraph text is a small HTML (`<b>`, `<i>`, `<br/>`; write `&` as `&amp;`). Umlauts need no extra font. Do not look the API up with `help()` or by listing styles: that floods the chat.

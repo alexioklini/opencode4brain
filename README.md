@@ -468,9 +468,21 @@ tool is added for it:
 - **A Python environment** in `~/.config/opencode/python-env` (Windows:
   `%APPDATA%\opencode\python-env`): a standalone Python 3.12 that the plugin brings along,
   and in it markitdown, python-docx, openpyxl, xlsxwriter, python-pptx, pypdf, pdfplumber,
-  reportlab, pandas, extract-msg and striprtf, in fixed versions
+  reportlab, pandas, extract-msg, striprtf, typst and resvg-py, in fixed versions
   ([`office/requirements.lock`](office/requirements.lock)). Nothing has to be installed on the
   machine beforehand and the system's Python is neither used nor changed. About 600 MB on disk.
+- **The skill `office-create`** (since 0.12.0, needs the libraries 1.1.0) for a **new** Word,
+  PowerPoint or PDF document. The model writes no Python for it but one Markdown file with
+  design blocks (`::: kpi`, `::: chart`, `::: cards`, `::: timeline`, `::: callout`, tables with
+  bars and status labels, `::: columns`), and `scripts/mkdoc.py <file.md> --to docx,pptx,pdf`
+  builds the designed document: title page, header and footer, icons, charts (real charts in
+  PowerPoint), slides that lay themselves out. A mistake is answered with the line of the
+  Markdown file, so a small model can correct it. Colours, fonts, organisation name and logo
+  come from a theme (`themes/*.json` in the skill, or own ones in
+  `~/.config/opencode/office-themes/`). PDF is set with Typst and the bundled font Inter;
+  Word and PowerPoint use the theme's office font (Calibri by default), which has to exist
+  where the file is opened. Tried with the smallest local model (canto-4): report and deck
+  came out at the first run. See [`skills/office-create/SKILL.md`](skills/office-create/SKILL.md).
 - **The skill `office-files`** in `~/.config/opencode/skills`, with the interpreter of this
   machine written into it. It tells the model: look for a Markdown version first, read that
   with `read`, use Python and the libraries only for what Markdown cannot answer and for
@@ -532,7 +544,7 @@ Other ways:
   folder and run the script there. The plugin fetches nothing that is already set up.
 - **Not at all:** `"office": false` or `OPENCODE4BRAIN_OFFICE=off`.
 
-Remove it by deleting `python-env` and `skills/office-files`.
+Remove it by deleting `python-env`, `skills/office-files` and `skills/office-create`.
 
 ## Wiki (optional)
 
@@ -595,7 +607,7 @@ the way:
 | [docs/plan-last.md](docs/plan-last.md): the service for 70 concurrent users | **Done for the M4**: with users pausing between turns all four target times are met by a wide margin; with 70 requests in the very same moment a tool result takes 4.6 s in the median instead of 3 s. Large tables are done too: one rule per column (service 1.3.0), and since 0.10.0 / service 1.4.0 only the placeholders a request carried are fetched for its answer, the list of values comes in pages with column values as one line per type, and `bench.py --profile table` measures it. **Open:** running the service on a Windows server of its own, a measurement while the local model is generating, and several main processes for the service (described in the plan, not started): ten users reading a 5,000-row table each in the very same moment still wait for each other (5.3 s in the median, down from 8.2 s since the table analysis moved into the detection processes). |
 | [docs/plan-nutzer.md](docs/plan-nutzer.md): users, teams, decisions per user, column rules | done |
 | [docs/plan-korpus.md](docs/plan-korpus.md): project corpus in the wiki plugin | done (`wiki-v1.5.0`) |
-| [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`). **Open:** the Windows side was never run on a Windows machine. |
+| [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`); designed new documents (`office-create`) built for 0.12.0, **not yet published**. **Open:** the Windows side was never run on a Windows machine. |
 
 ## Development
 
@@ -605,7 +617,7 @@ npm run check          # node --test: core, the built server half, the built des
 npm run check-service  # pytest for the vault (needs pii-vault/.venv, see pii-vault/README.md)
 npm run check-e2e      # real vault + opencode + a scripted model, in a temporary folder
 npm run office-packages  # release/office/: standalone Python and wheels per platform, checksums into office/packages.json
-npm run check-office   # sets up a real environment from release/office and tests doc2md.py with it
+npm run check-office   # sets up a real environment from release/office and tests doc2md.py and mkdoc.py with it
 npm run pack-release   # release/opencode4brain-<version>.zip and release/opencode-wiki-<version>.zip
 ```
 
@@ -616,11 +628,13 @@ npm run pack-release   # release/opencode4brain-<version>.zip and release/openco
 | `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa` |
 | `src/office.js` | Office and PDF files: where the environment lies, what has to be set up, fetching and checking the packages, copying the skill (inlined into `dist/server.js`) |
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
+| `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |
 | `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |
 | `pii-vault/` | the service: `normalize.py` (spellings), `vault.py` (placeholders), `detect.py` (Presidio), `structured.py` (tables and column types), `engine.py` (decisions, reviews, diary), `app.py` (HTTP), `gui.py` and `web/` (web GUI), `tools/bench.py` (load test) |
 
 **Before every release** of either plugin, go through the skills that ship with them
-critically: [`skills/office-files/SKILL.md`](skills/office-files/SKILL.md) and
+critically: [`skills/office-files/SKILL.md`](skills/office-files/SKILL.md),
+[`skills/office-create/SKILL.md`](skills/office-create/SKILL.md) and
 [`wiki/skills/llm-wiki/SKILL.md`](wiki/skills/llm-wiki/SKILL.md). Check every command, switch,
 exit code and message they name against the code, check that they describe this release, and
 cut what the model does not need (repetition, administration knowledge that belongs in the

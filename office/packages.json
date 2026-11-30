@@ -23,7 +23,7 @@
     }
   },
   "libs": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "macos": "13.0",
     "fromSource": [
       "red-black-tree-mod",
@@ -31,14 +31,14 @@
     ],
     "files": {
       "macos_arm64": {
-        "name": "office-libs-1.0.0-macos_arm64.zip",
-        "sha256": "2eb88b4bbbdaf2d1bd0a1cf8a99ffd363644e46c4adb3be9039a9d38c7331860",
-        "size": 143353749
+        "name": "office-libs-1.1.0-macos_arm64.zip",
+        "sha256": "98a4f14dde95bb446252925a761e8b14ee82718050577493c75a671a31c84f46",
+        "size": 174740833
       },
       "win_amd64": {
-        "name": "office-libs-1.0.0-win_amd64.zip",
-        "sha256": "4c7c6b6b2f2a13cda745f087512c357be3acf34ac507850d4024256565b343cf",
-        "size": 122997730
+        "name": "office-libs-1.1.0-win_amd64.zip",
+        "sha256": "0d15cfff7af2c50bc886f619022032da39a9196fad281e84f490638bac75541b",
+        "size": 153705635
       }
     }
   }

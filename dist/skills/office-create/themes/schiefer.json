@@ -1,0 +1,9 @@
+{
+  "name": "schiefer",
+  "organisation": "",
+  "icon": "",
+  "logo": "",
+  "footer": "",
+  "colors": { "primary": "#1F2933", "accent": "#3B6FD4", "highlight": "#F26B4E" },
+  "fonts": { "office": "Calibri", "pdf": "Inter" }
+}

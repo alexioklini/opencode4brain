@@ -1,0 +1,9 @@
+{
+  "name": "standard",
+  "organisation": "",
+  "icon": "",
+  "logo": "",
+  "footer": "",
+  "colors": { "primary": "#0F2742", "accent": "#0E9AA7", "highlight": "#F2A541" },
+  "fonts": { "office": "Calibri", "pdf": "Inter" }
+}

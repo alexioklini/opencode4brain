@@ -337,3 +337,49 @@ vier neu für „eine Fassung je Original“), dazu von Hand drei echte Outlook-
 3. **Gescannte PDFs:** ohne Texterkennung, wie entschieden; das Hilfsskript meldet sie.
 4. **Messen bei großen Ordnern** (Nachsehen, Aufräumen, Lesen der Wiki-Verzeichnisse je
    Aufruf), bevor über die Datenbank entschieden wird.
+
+## Ergänzung 30.11.2026: gestaltete neue Dokumente (Skill `office-create`)
+
+Stand: gebaut und geprüft, **nicht veröffentlicht** (Plugin 0.12.0, Bibliotheken 1.1.0 liegen
+nur in `release/office`).
+
+**Anlass.** Neue Word-, PowerPoint- und PDF-Dateien schrieb das Modell bisher frei mit
+python-docx, python-pptx und reportlab. Das Ergebnis hatte kein Design, und kleine Modelle
+scheiterten an den Schnittstellen der Bibliotheken.
+
+**Lösung.** Das Modell schreibt **eine Markdown-Datei** mit wenigen Gestaltungsblöcken; ein
+festes Programm (`skills/office-create/scripts/mkdoc.py`) macht daraus das Dokument. Kein
+eigenes Werkzeug im Plugin, wie bisher: Programm plus Skill.
+
+- **Blöcke:** `kpi`, `chart` (bar, hbar, line, donut), `cards`, `timeline`, `steps`, `callout`,
+  `quote`, `banner`, `columns`; dazu Überschriften, Text, Listen, Bilder und Tabellen
+  (Prozentspalten werden Balken, `[ok]`/`[warn]`/`[bad]` werden farbige Marken).
+- **Ausgaben:** Word (echte Überschriften, Kopf- und Fußzeile, Titelseite), PowerPoint (jede
+  `#`-Überschrift eine Folie, Blöcke ordnen sich selbst an, Diagramme sind echte
+  Office-Diagramme), PDF über Typst.
+- **Themes:** Farben, Schriften, Name und Logo aus `themes/*.json`; eigene in
+  `~/.config/opencode/office-themes/`.
+- **Rückmeldung:** Fehler und Warnungen nennen die Zeile der Markdown-Datei; bei einem Fehler
+  wird nichts geschrieben.
+- **Neu in den Bibliotheken (1.1.0):** `typst` und `resvg_py`, beide als fertige Räder für
+  macOS arm64 und Windows x64. Mitgeliefert im Skill: 116 Symbole (Lucide, ISC) und die
+  Schrift Inter (OFL), zusammen 2,4 MB.
+- Der Skill `office-files` verweist für neue Word-, PowerPoint- und PDF-Dateien auf
+  `office-create`; sein reportlab-Beispiel ist entfallen.
+
+**Geprüft.** `npm run check` (70 Tests), `npm run check-office` (frische Umgebung aus den
+Paketen 1.1.0, `test/test_mkdoc.py`), und vier Läufe mit dem kleinsten lokalen Modell
+(canto-4) in echtem opencode: Bericht als PDF und Word sowie Präsentation, je zweimal, jedes
+Mal ohne Fehler des Formats.
+
+**Offen.**
+
+1. Veröffentlichen: Pakete `office-libs-v1.1.0`, danach Plugin `v0.12.0`.
+2. Word und PowerPoint wurden nur über LibreOffice als Bild geprüft, nicht in den Programmen
+   von Microsoft. Windows ist ungeprüft.
+3. Schrift für Word und PowerPoint: Calibri als Vorgabe; eine eigene Hausschrift muss auf den
+   Geräten installiert sein.
+4. Auf einem Rechner mit Claude-Code-Skills (`~/.claude/skills`) bietet opencode auch deren
+   Skill `pptx` an; canto-4 nahm einmal diesen statt `office-create`.
+   `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1` schaltet das ab.
+5. Inhaltliche Schwächen kleiner Modelle bleiben: erfundene Ergänzungen, dünn besetzte Folien.

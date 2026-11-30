@@ -65,6 +65,10 @@ try {
   assert.ok(skill.includes(python), "the skill does not name the interpreter")
   execFileSync(python, ["-m", "unittest", "-q", "test/test_doc2md.py"], { cwd: root, stdio: ["ignore", "inherit", "inherit"] })
   console.log("ok 4 - doc2md.py: formats, reuse, tidying, fallback folder, Git note, wiki versions, Outlook")
+
+  // 5. New documents from Markdown, with the same environment (needs typst and resvg_py: libs 1.1.0).
+  execFileSync(python, ["-m", "unittest", "-q", "test/test_mkdoc.py"], { cwd: root, stdio: ["ignore", "inherit", "inherit"] })
+  console.log("ok 5 - mkdoc.py: the blocks, Word, PowerPoint and PDF, themes, errors and warnings")
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }

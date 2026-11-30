@@ -1,0 +1,9 @@
+{
+  "name": "bordeaux",
+  "organisation": "",
+  "icon": "",
+  "logo": "",
+  "footer": "",
+  "colors": { "primary": "#4A1528", "accent": "#B4324F", "highlight": "#E0A93B" },
+  "fonts": { "office": "Calibri", "pdf": "Inter" }
+}

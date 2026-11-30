@@ -12,8 +12,9 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const OFFICE_REPO = "alexioklini/opencode4brain"
-const OFFICE_SKILL = "office-files"
-const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf"
+// office-files reads and changes files; office-create builds new designed documents from Markdown.
+const OFFICE_SKILLS = ["office-files", "office-create"]
+const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf, typst, resvg_py"
 
 function officePlatform(platform = process.platform, arch = process.arch) {
   if (platform === "darwin" && arch === "arm64") return "macos_arm64"
@@ -73,13 +74,19 @@ function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.pla
 }
 
 /**
- * Copies the skill to ~/.config/opencode/skills and writes this machine's paths into it.
+ * Copies the skills to ~/.config/opencode/skills and writes this machine's paths into them.
  * A copy from a newer plugin is left alone, as long as it names the same environment.
+ * Answers for the first skill; `changed` is true when any of them was written.
  */
-function officeInstallSkill({ root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform, version = OFFICE_PLUGIN_VERSION } = {}) {
-  const source = path.join(root, "skills", OFFICE_SKILL)
+function officeInstallSkill(options = {}) {
+  const results = OFFICE_SKILLS.map((name) => officeInstallOneSkill(name, options))
+  return { ...results[0], changed: results.some((result) => result.changed) }
+}
+
+function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform, version = OFFICE_PLUGIN_VERSION } = {}) {
+  const source = path.join(root, "skills", name)
   if (!fs.existsSync(path.join(source, "SKILL.md"))) return { changed: false, missing: true }
-  const target = path.join(config, "skills", OFFICE_SKILL)
+  const target = path.join(config, "skills", name)
   const marker = path.join(target, ".opencode4brain-version")
   let installed = []
   try {
@@ -95,11 +102,13 @@ function officeInstallSkill({ root, config = officeConfigDir(), envDir = officeE
   let text = fs.readFileSync(path.join(source, "SKILL.md"), "utf8")
     .replaceAll("__PYTHON__", quote(python))
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
+    .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
     .replaceAll("__STATUS__", path.join(envDir, "status.json"))
   if (platform === "win32") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
     const call = /\s/.test(python) ? " The path has a space: put `&` before the quoted path (`& \"…python.exe\" …`)." : ""
-    text = text.replace("\nIf PY does not exist", "\nThe shell is PowerShell: join commands with `;`, not `&&`. Change a file with `edit`, never with `Get-Content`/`Set-Content`: they read it in the wrong encoding and ruin umlauts." + call + "\n\nIf PY does not exist")
+    // Both skills carry a paragraph that starts with "If " and says what to do when the interpreter is missing.
+    text = text.replace(/\n(If (?:PY|`[^`\n]+`) does not exist)/, (_, start) => "\nThe shell is PowerShell: join commands with `;`, not `&&`. Change a file with `edit`, never with `Get-Content`/`Set-Content`: they read it in the wrong encoding and ruin umlauts." + call + "\n\n" + start)
   }
   fs.writeFileSync(path.join(target, "SKILL.md"), text)
   fs.writeFileSync(marker, version + "\n" + envDir + "\n")

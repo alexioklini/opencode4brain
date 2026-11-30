@@ -76,6 +76,14 @@ test("the skill is copied with this machine's paths written into it", () => {
   assert.ok(text.includes(`"/env dir/venv/bin/python" ${path.join(skill, "scripts", "doc2md.py")} <file>`), text.slice(0, 900))
   assert.ok(text.includes("/env dir/status.json"))
   for (const script of ["doc2md.py", "msg_extract.py"]) assert.ok(fs.existsSync(path.join(skill, "scripts", script)), script)
+  // The second skill, for new documents, comes with it: its program, building blocks, icons, fonts and themes.
+  const create = path.join(config, "skills", "office-create")
+  const createText = fs.readFileSync(path.join(create, "SKILL.md"), "utf8")
+  assert.ok(!/__[A-Z0-9]+__/.test(createText), "a placeholder is left in office-create")
+  assert.ok(createText.includes(`"/env dir/venv/bin/python" ${path.join(create, "scripts", "mkdoc.py")} <file.md> --to pdf`), createText.slice(0, 1400))
+  for (const file of ["scripts/mkdoc.py", "scripts/docgen/base.typ", "assets/icons/target.svg", "assets/fonts/Inter-Regular.ttf", "themes/standard.json"]) {
+    assert.ok(fs.existsSync(path.join(create, file)), file)
+  }
 
   fs.appendFileSync(path.join(skill, "SKILL.md"), "\nmarker")
   const same = { root: path.join(root, "dist"), config, envDir: "/env dir", platform: "darwin" }
@@ -88,6 +96,7 @@ test("the skill is copied with this machine's paths written into it", () => {
 
   const windows = temp()
   office.installSkill({ root: path.join(root, "dist"), config: windows, envDir: "C:\\Users\\Max Muster\\AppData\\Roaming\\opencode\\python-env", platform: "win32", version: "1" })
+  assert.match(fs.readFileSync(path.join(windows, "skills", "office-create", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\.[^\n]*put `&` before the quoted path[^\n]*\n\nIf `"C:/)
   assert.match(fs.readFileSync(path.join(windows, "skills", "office-files", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\. Change a file with `edit`, never with `Get-Content`\/`Set-Content`: they read it in the wrong encoding and ruin umlauts\. The path has a space: put `&` before the quoted path/)
 })
 
