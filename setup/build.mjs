@@ -4,10 +4,15 @@
 //                                                 raised, signed; checksums into install.sh/install.ps1
 //   node setup/build.mjs --sign stable         -> only raise the serial of channels/stable.json and sign it
 //                                                 (after editing the manifest by hand)
+//   node setup/build.mjs --wrap-desktop beta,stable
+//                                              -> the Windows installers of the desktop app named there
+//                                                 (.exe from opencode) zipped, attached to the release
+//                                                 "desktop-v<version>" of this repository, manifest signed
+// Windows files are always zipped: firewalls refuse .exe downloads.
 // The secret key lies outside the repository: $BRAIN_SETUP_KEY, else ~/.config/opencode4brain/setup-signing.key.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,13 +22,14 @@ const out = path.join(here, "..", "release", "setup")
 const version = readFileSync(path.join(here, "version.txt"), "utf8").trim()
 const key = process.env.BRAIN_SETUP_KEY || path.join(os.homedir(), ".config", "opencode4brain", "setup-signing.key")
 const release = `https://github.com/alexioklini/opencode4brain/releases/download/setup-v${version}/`
-// macOS needs cgo (menu bar, window); Windows gets a console program and the app without a
-// console window ("-app"), both without cgo.
+// macOS needs cgo (menu bar, window); Windows gets a console program ("-cli", brain-setup.exe)
+// and the app without a console window ("-app", brain-setup-app.exe), both without cgo, each
+// zipped on its own.
 const targets = [
   { platform: "darwin-arm64", GOOS: "darwin", GOARCH: "arm64", cgo: true },
   { platform: "darwin-x64", GOOS: "darwin", GOARCH: "amd64", cgo: true },
-  { platform: "windows-x64", GOOS: "windows", GOARCH: "amd64" },
-  { platform: "windows-arm64", GOOS: "windows", GOARCH: "arm64" },
+  { platform: "windows-x64-cli", GOOS: "windows", GOARCH: "amd64" },
+  { platform: "windows-arm64-cli", GOOS: "windows", GOARCH: "arm64" },
   { platform: "windows-x64-app", GOOS: "windows", GOARCH: "amd64", gui: true },
   { platform: "windows-arm64-app", GOOS: "windows", GOARCH: "arm64", gui: true },
 ]
@@ -52,21 +58,89 @@ if (arg("--sign").length) {
   process.exit(0)
 }
 
+// A zip with one file, the same bytes for the same file (fixed time, no extra fields).
+const zipOne = (file, zip) => {
+  const fixed = new Date("2020-01-01T00:00:00Z")
+  utimesSync(file, fixed, fixed)
+  rmSync(zip, { force: true })
+  execFileSync("zip", ["-q", "-X", "-j", zip, file])
+}
+const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex")
+
+if (arg("--wrap-desktop").length) {
+  const work = path.join(out, "desktop")
+  mkdirSync(work, { recursive: true })
+  const done = {}
+  for (const channel of arg("--wrap-desktop")) {
+    sign(channel, (manifest) => {
+      const desktop = manifest.desktop
+      const tag = `desktop-v${desktop.version}`
+      for (const [platform, a] of Object.entries(desktop.files)) {
+        if (!platform.startsWith("windows-") || !a.file.endsWith(".exe")) continue
+        const zipName = a.file.replace(/\.exe$/, ".zip")
+        if (!done[zipName]) {
+          const exe = path.join(work, path.basename(new URL(a.url).pathname))
+          if (!existsSync(exe) || sha(exe) !== a.sha256) {
+            console.log("loading", a.url)
+            execFileSync("curl", ["-fsSL", "-o", exe, a.url], { stdio: "inherit" })
+          }
+          if (sha(exe) !== a.sha256) throw new Error(`${a.url}: checksum differs from the manifest`)
+          const zip = path.join(work, zipName)
+          zipOne(exe, zip)
+          const repo = "alexioklini/opencode4brain"
+          try {
+            execFileSync("gh", ["release", "view", tag, "--repo", repo], { stdio: "ignore" })
+          } catch {
+            execFileSync("gh", ["release", "create", tag, "--repo", repo, "--title", `opencode Desktop ${desktop.version} für Windows (gezippt)`,
+              "--notes", "Die Windows-Installationsprogramme der opencode-Desktop-App unverändert in einer ZIP-Datei, weil Firewalls .exe-Downloads sperren. brain-setup lädt sie von hier; die Prüfsummen stehen im signierten Manifest."], { stdio: "inherit" })
+          }
+          execFileSync("gh", ["release", "upload", tag, zip, "--clobber", "--repo", repo], { stdio: "inherit" })
+          done[zipName] = {
+            file: zipName,
+            url: `https://github.com/${repo}/releases/download/${tag}/${zipName}`,
+            sha256: sha(zip),
+            size: readFileSync(zip).length,
+          }
+          console.log("wrapped", zipName, done[zipName].sha256)
+        }
+        desktop.files[platform] = done[zipName]
+      }
+    })
+  }
+  process.exit(0)
+}
+
 go(["vet", "."], quiet)
 go(["vet", "."], { GOOS: "windows", GOARCH: "amd64" })
 go(["test", "."], quiet)
+rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 const files = {}
 for (const t of targets) {
-  const base = t.gui ? `brain-setup-app-${t.platform.replace(/-app$/, "")}` : `brain-setup-${t.platform}`
-  const name = base + (t.GOOS === "windows" ? ".exe" : "")
   const flags = `-s -w -X main.version=${version}` + (t.gui ? " -X main.guiBuild=1 -H=windowsgui" : "")
-  // Without paths and version-control data the same source gives the same file.
-  go(["build", "-trimpath", "-buildvcs=false", "-ldflags", flags, "-o", path.join(out, name), "."],
-    { ...quiet, GOOS: t.GOOS, GOARCH: t.GOARCH, CGO_ENABLED: t.cgo ? "1" : "0" })
+  const build = (to) =>
+    // Without paths and version-control data the same source gives the same file.
+    go(["build", "-trimpath", "-buildvcs=false", "-ldflags", flags, "-o", to, "."],
+      { ...quiet, GOOS: t.GOOS, GOARCH: t.GOARCH, CGO_ENABLED: t.cgo ? "1" : "0" })
+  let name, file
+  if (t.GOOS === "windows") {
+    // brain-setup-cli-windows-x64.zip with brain-setup.exe, brain-setup-app-windows-x64.zip
+    // with brain-setup-app.exe.
+    const role = t.gui ? "app" : "cli"
+    const arch = t.platform.replace(/^windows-/, "").replace(/-(cli|app)$/, "")
+    const exe = path.join(out, `win-${role}-${arch}`, t.gui ? "brain-setup-app.exe" : "brain-setup.exe")
+    build(exe)
+    name = `brain-setup-${role}-windows-${arch}.zip`
+    zipOne(exe, path.join(out, name))
+    file = `brain-setup-${role}-${version}-windows-${arch}.zip`
+  } else {
+    name = `brain-setup-${t.platform}`
+    build(path.join(out, name))
+    file = `brain-setup-${version}-${t.platform}`
+  }
   const data = readFileSync(path.join(out, name))
   files[t.platform] = {
-    file: name.replace(/^brain-setup-(app-)?/, (m, app) => `brain-setup-${app || ""}${version}-`),
+    file,
     url: release + name,
     sha256: createHash("sha256").update(data).digest("hex"),
     size: data.length,
@@ -105,7 +179,7 @@ if (arg("--publish").length) {
   ])
   stamp("install.ps1", [
     [/^\$Version = .*$/m, `$Version = '${version}'`],
-    [/^\$ShaX64 = .*$/m, `$ShaX64 = '${files["windows-x64"].sha256}'`],
-    [/^\$ShaArm64 = .*$/m, `$ShaArm64 = '${files["windows-arm64"].sha256}'`],
+    [/^\$ShaX64 = .*$/m, `$ShaX64 = '${files["windows-x64-cli"].sha256}'`],
+    [/^\$ShaArm64 = .*$/m, `$ShaArm64 = '${files["windows-arm64-cli"].sha256}'`],
   ])
 }

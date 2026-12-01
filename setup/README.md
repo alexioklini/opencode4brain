@@ -24,8 +24,11 @@ Quellen, Grenzen – steht in [`docs/setup.md`](../docs/setup.md); hier steht di
 ## Einrichten
 
 **App:** aus der Veröffentlichung `Brain-Setup-macOS-arm64.zip` (Intel: `…-x64.zip`) entpacken
-und `Brain Setup.app` öffnen bzw. unter Windows `brain-setup-app-windows-x64.exe` starten. Der
-Assistent führt durch Admin-Schlüssel, Zugangsdaten (mit Verbindungsprüfung) und Installation.
+und `Brain Setup.app` öffnen bzw. unter Windows `brain-setup-app-windows-x64.zip` entpacken und
+`brain-setup-app.exe` starten. Der Assistent führt durch Admin-Schlüssel, Zugangsdaten (mit
+Verbindungsprüfung) und Installation. Für Windows gibt es nur ZIP-Dateien (Firewalls sperren
+`.exe`-Downloads); `brain-setup-cli-windows-…zip` ist die Konsolenversion fürs Terminal, die die
+App bei der Einrichtung selbst nachholt.
 
 **Terminal:**
 
@@ -79,7 +82,9 @@ git commit -am "…" && git push        # ein Gerät bekommt ihn beim nächsten 
 Eine neue Version von `brain-setup` selbst: `version.txt` erhöhen,
 `node setup/build.mjs --publish beta,stable` (braucht Go und die Xcode-Befehlszeilenwerkzeuge),
 committen, Tag `setup-v<Version>`, pushen, die Dateien aus `release/setup/` (ohne die Ordner
-`app-*`) an die Veröffentlichung hängen.
+`app-*` und `win-*`) an die Veröffentlichung hängen. Eine neue Desktop-Version im Manifest:
+danach `node setup/build.mjs --wrap-desktop beta,stable` (zippt das Windows-Installationsprogramm
+in die Veröffentlichung `desktop-v<Version>`).
 
 Geheim und nicht im Repository, beide auf dem Mac, der veröffentlicht:
 

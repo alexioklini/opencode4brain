@@ -56,9 +56,9 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	if os.Getenv("BRAIN_SETUP_REEXEC") != "" {
 		return false, 0, ""
 	}
-	a, ok := m.Setup.Files[e.platform()]
+	a, ok := m.Setup.Files[e.programKey()]
 	if !ok {
-		e.say("%s: für %s steht nichts im Manifest", label, e.platform())
+		e.say("%s: für %s steht nichts im Manifest", label, e.programKey())
 		return false, 0, ""
 	}
 	file, err := fetchArtifact(a, set.Sources, filepath.Join(e.base, "downloads"), func(s string) { e.say("%s", s) })
@@ -74,7 +74,7 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 		}
 		target = self
 	}
-	data, err := os.ReadFile(file)
+	data, err := programFrom(file, e.exe("brain-setup"))
 	if err == nil {
 		err = e.putProgram(data, target)
 	}

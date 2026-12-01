@@ -67,6 +67,15 @@ func (e *env) platform() string {
 	return e.goos + "-" + arch
 }
 
+// programKey is the key of this program's own file in the manifest's "setup" part: on
+// Windows the console program is "<platform>-cli" beside "<platform>-app".
+func (e *env) programKey() string {
+	if e.goos == "windows" {
+		return e.platform() + "-cli"
+	}
+	return e.platform()
+}
+
 func (e *env) exe(name string) string {
 	if e.goos == "windows" {
 		return name + ".exe"

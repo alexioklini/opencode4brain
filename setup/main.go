@@ -435,7 +435,9 @@ func mirror(e *env, o *options) int {
 	bad := false
 	for _, p := range m.products() {
 		for platform, a := range p.Files {
-			if len(only) > 0 && !only[platform] {
+			// "windows-x64" also takes its "windows-x64-cli" and "windows-x64-app".
+			base := strings.TrimSuffix(strings.TrimSuffix(platform, "-cli"), "-app")
+			if len(only) > 0 && !only[platform] && !only[base] {
 				continue
 			}
 			if _, err := fetchArtifact(a, set.Sources, filepath.Join(dir, "files"), func(s string) { e.say("%s", s) }); err != nil {

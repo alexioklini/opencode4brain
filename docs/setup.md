@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 01.12.2026 · `brain-setup` 0.3.0 · macOS und Windows · opencode 2.4.3
+Stand: 01.12.2026 · `brain-setup` 0.3.1 · macOS und Windows · opencode 2.4.3
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es später
 **auf Aufruf** auf den aktuellen Stand bringt:
@@ -79,7 +79,10 @@ Programm den Zustand an den Router.
 
 **Mit der App:** `Brain-Setup-macOS-arm64.zip` (Apple-Chip) bzw. `…-x64.zip` (Intel) aus der
 Veröffentlichung entpacken und `Brain Setup.app` öffnen, unter Windows
-`brain-setup-app-windows-x64.exe` starten. Der Einrichtungs-Assistent öffnet sich von selbst
+`brain-setup-app-windows-x64.zip` (ARM: `…-arm64.zip`) entpacken und `brain-setup-app.exe`
+starten. Alles für Windows kommt als ZIP, weil Firewalls `.exe`-Downloads sperren; die
+Konsolenversion (`brain-setup-cli-…zip`) braucht nur, wer am Terminal einrichtet – die App holt
+sie selbst nach. Der Einrichtungs-Assistent öffnet sich von selbst
 (Abschnitt 10). Für alles Weitere braucht es den Admin-Schlüssel (Abschnitt 11).
 
 **Am Terminal**, ebenfalls mit Admin-Schlüssel:
@@ -295,8 +298,24 @@ Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt a
 |---|---|
 | `brain-setup-darwin-arm64`, `brain-setup-darwin-x64` | macOS: Programm für Terminal, Selbst-Update und `install.sh`; enthält auch die App |
 | `Brain-Setup-macOS-arm64.zip`, `Brain-Setup-macOS-x64.zip` | macOS: `Brain Setup.app` zum Doppelklicken (ad hoc signiert) |
-| `brain-setup-windows-x64.exe`, `brain-setup-windows-arm64.exe` | Windows: Konsolenprogramm, `install.ps1` |
-| `brain-setup-app-windows-x64.exe`, `brain-setup-app-windows-arm64.exe` | Windows: Symbol und Fenster ohne Konsolenfenster (im Manifest `windows-x64-app`, `windows-arm64-app`) |
+| `brain-setup-cli-windows-x64.zip`, `brain-setup-cli-windows-arm64.zip` | Windows: Konsolenprogramm `brain-setup.exe` für Terminal und `install.ps1` (im Manifest `windows-x64-cli`, `windows-arm64-cli`) |
+| `brain-setup-app-windows-x64.zip`, `brain-setup-app-windows-arm64.zip` | Windows: `brain-setup-app.exe`, Symbol und Fenster ohne Konsolenfenster (im Manifest `windows-x64-app`, `windows-arm64-app`) |
+
+Windows bekommt nie eine `.exe` zum Herunterladen, sondern immer eine ZIP-Datei: Firewalls
+sperren `.exe`-Downloads. Zwei Programme braucht Windows, weil ein Programm dort entweder ein
+Konsolen- oder ein Fensterprogramm ist – das eine würde beim Symbol ein schwarzes Fenster
+öffnen, das andere am Terminal nicht warten und keine verdeckte Eingabe können. Bei der
+Einrichtung holt jedes das andere nach, ein Update erneuert beide.
+
+Auch das Installationsprogramm der Desktop-App liefert opencode für Windows als `.exe`. Es
+liegt deshalb unverändert gezippt in der Veröffentlichung `desktop-v<Version>` dieses
+Repositorys, und das Manifest nennt die ZIP-Datei; brain-setup entpackt sie und startet das
+Installationsprogramm ohne Fragen. Nach einer neuen Desktop-Version im Manifest (die Adressen
+und Prüfsummen von opencode eintragen):
+
+```sh
+node setup/build.mjs --wrap-desktop beta,stable   # lädt, prüft, zippt, hängt an, signiert
+```
 
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
@@ -305,7 +324,7 @@ Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt a
   aktualisiert – von selbst geschieht nichts; das Symbol zeigt „Update verfügbar“.
 - **Neue Version von `brain-setup`:** `setup/version.txt` erhöhen, `--publish`, committen,
   Tag `setup-v<Version>`, pushen, dann alle Dateien aus `release/setup/` (ohne die Ordner
-  `app-*`) an die Veröffentlichung hängen.
+  `app-*` und `win-*`) an die Veröffentlichung hängen.
 - **Admin-Schlüssel wechseln:** `brain-setup adminkey <neue Datei>` und den ausgegebenen Hash
   als `admin` in beide Manifeste, dann `--sign`. Der Schlüssel liegt heute in
   `~/.config/opencode4brain/setup-admin.key` auf dem Mac, der veröffentlicht.
@@ -362,7 +381,7 @@ Auf einem Gerät im Alltag eingerichtet ist `brain-setup` noch nicht.
   lesbar), nicht im Schlüsselbund: opencode liest sie über `{file:…}` selbst.
 - **Nicht signiert für Gatekeeper und SmartScreen.** Die Installationsskripte laden das
   Programm ohne Browser, dabei entsteht keine Quarantäne-Markierung. `Brain Setup.app` und
-  `brain-setup-app-*.exe` aus dem Browser lösen die Warnung des Systems aus (macOS:
+  `brain-setup-app.exe` aus einer im Browser geladenen ZIP-Datei lösen die Warnung des Systems aus (macOS:
   Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“).
 - **Plugins über einen Zweig statt eines Tags** aktualisiert opencode nicht von selbst (Test
   vom 30.11.2026); das Manifest nennt deshalb immer einen Tag.

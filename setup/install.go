@@ -182,6 +182,16 @@ func (e *env) desktopRunning(place string) bool {
 // is unpacked and swapped in, on Windows the installer runs without questions.
 func (e *env) installDesktop(file, place string) error {
 	if e.goos == "windows" {
+		if strings.HasSuffix(strings.ToLower(file), ".zip") {
+			work, err := os.MkdirTemp(filepath.Dir(file), "desktop-")
+			if err != nil {
+				return err
+			}
+			defer os.RemoveAll(work)
+			if file, err = unzipInstaller(file, work); err != nil {
+				return err
+			}
+		}
 		_, err := e.run(15*time.Minute, file, "/S")
 		return err
 	}
@@ -263,6 +273,47 @@ func (e *env) copySelf() error {
 		return err
 	}
 	return e.linkProgram()
+}
+
+// programFrom returns a program as loaded: the file itself, or out of a zip archive (the
+// Windows files come zipped, because firewalls refuse .exe downloads) the entry named name.
+func programFrom(file, name string) ([]byte, error) {
+	if !strings.HasSuffix(strings.ToLower(file), ".zip") {
+		return os.ReadFile(file)
+	}
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return nil, err
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if strings.EqualFold(filepath.Base(f.Name), name) && !f.FileInfo().IsDir() {
+			in, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer in.Close()
+			return io.ReadAll(in)
+		}
+	}
+	return nil, fmt.Errorf("%s enthält kein %s", filepath.Base(file), name)
+}
+
+// unzipInstaller takes the one .exe out of a zipped installer into dir.
+func unzipInstaller(file, dir string) (string, error) {
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return "", err
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		name := filepath.Base(f.Name)
+		if strings.HasSuffix(strings.ToLower(name), ".exe") && !f.FileInfo().IsDir() {
+			to := filepath.Join(dir, name)
+			return to, extract(f, to)
+		}
+	}
+	return "", fmt.Errorf("%s enthält kein Installationsprogramm", filepath.Base(file))
 }
 
 func (e *env) putProgram(data []byte, target string) error {

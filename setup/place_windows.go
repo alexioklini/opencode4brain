@@ -46,7 +46,7 @@ func (e *env) fetchProgram(m *manifest, set *settings, key, path string) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(file)
+	data, err := programFrom(file, filepath.Base(path))
 	os.Remove(file)
 	if err != nil {
 		return err
@@ -60,7 +60,7 @@ func (e *env) ensureCompanion(m *manifest, set *settings) error {
 		return nil // an update of this program brings both
 	}
 	if guiBuild != "" && !exists(e.cliProgram()) {
-		return e.fetchProgram(m, set, e.platform(), e.cliProgram())
+		return e.fetchProgram(m, set, e.programKey(), e.cliProgram())
 	}
 	if guiBuild == "" && !exists(e.appProgram()) {
 		return e.updateAppProgram(m, set)
