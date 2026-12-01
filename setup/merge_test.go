@@ -59,7 +59,7 @@ const wanted = `{
 }`
 
 func newState() *state {
-	return &state{Defaults: map[string]json.RawMessage{}, Notified: map[string]string{}}
+	return &state{Defaults: map[string]json.RawMessage{}}
 }
 
 func TestMergeKeepsWhatIsTheUsers(t *testing.T) {

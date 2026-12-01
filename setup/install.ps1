@@ -1,13 +1,14 @@
-# First installation of brain-setup on Windows (PowerShell 5.1 or newer, no administrator rights):
+# Sets opencode up on Windows (asks for addresses and keys, installs CLI and desktop app).
+# PowerShell 5.1 or newer, no administrator rights:
 #   irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.ps1 | iex
 # With arguments for "brain-setup install" (a local update server, the channel):
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.ps1))) --source http://updates.example/brain --channel beta
 # $env:BRAIN_SETUP_FROM names another place to load the program from (a local update server's files/ folder).
 $ErrorActionPreference = 'Stop'
 
-$Version = '0.1.0'
-$ShaX64 = 'bba0e10adf937530346aa0f643e68451a133b866aa538603ac3f6a2a494adaf4'
-$ShaArm64 = '1c707e7b3e0955d9723779a2a8b1c04001462de7dc6142f94f83eaff35e86de8'
+$Version = '0.2.0'
+$ShaX64 = '7b1e9fa174c950eab7a5aa3eb47da3dae743f4d3e7c68a23ec2e92ca2ed69ab2'
+$ShaArm64 = '84a7975c39bd6b853707834269c295eceaa0c8f3a18d517cf2e6d3acdb71807e'
 
 if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') {
   $platform = 'windows-arm64'; $sum = $ShaArm64

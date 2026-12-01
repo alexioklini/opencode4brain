@@ -1,7 +1,8 @@
 package main
 
 // One run: compare the device with the manifest and, unless it is only a check, bring it
-// there. Everything that would interrupt work waits while a session is running.
+// there. A run happens only when the user starts one; what would interrupt work is left
+// undone while a session is running.
 
 import (
 	"fmt"
@@ -17,24 +18,25 @@ const (
 	exitOK       = 0
 	exitProblem  = 1
 	exitDeviates = 2 // check: the device is not at the wanted state
-	exitDeferred = 3 // apply: something waits for a quiet moment
-	retryAfter   = 6 * time.Hour
+	exitDeferred = 3 // update: left undone because a session is running
 	keepBackups  = 5
+	busyNote     = " – es läuft gerade eine Sitzung; später erneut oder mit --force"
 	backupMarker = ".vor-setup-"
 )
 
 type runner struct {
-	e      *env
-	m      *manifest
-	st     *state
-	set    *settings
-	dry    bool
-	force  bool
-	notify bool
+	e     *env
+	m     *manifest
+	st    *state
+	set   *settings
+	dry   bool
+	force bool
+	// The access data changed: the service has to read them again.
+	restart bool
 
 	done       []string // changed in this run
 	deviations []string // check: what a run would change
-	deferred   []string // waits for a later run
+	deferred   []string // left for a later run
 	problems   []string
 
 	busyKnown bool
@@ -64,7 +66,7 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 		e.say("%s gescheitert: %v", label, err)
 		return false, 0, ""
 	}
-	// The installed copy is the one the schedule starts; without one, the running file.
+	// The installed copy is the one the user starts; without one, the running file.
 	self := e.selfPath()
 	if !exists(self) {
 		if self, err = os.Executable(); err != nil {
@@ -129,13 +131,7 @@ func (r *runner) run() int {
 	if !r.dry {
 		e.removeLeftovers()
 	}
-	// After a failed attempt the same manifest is not tried again at every run.
-	backoff := ""
-	if f := r.st.Failed; f != nil && f.Serial == m.Serial && !r.force && e.now().Sub(f.At) < retryAfter {
-		backoff = fmt.Sprintf("der letzte Versuch ist gescheitert (%s), nächster ab %s oder mit --force",
-			f.Reason, f.At.Add(retryAfter).Format("15:04"))
-	}
-	restart := false
+	restart := r.restart
 
 	// ---- opencode CLI
 	if m.Opencode != nil {
@@ -145,10 +141,8 @@ func (r *runner) run() int {
 			switch {
 			case r.dry:
 				r.deviations = append(r.deviations, label)
-			case backoff != "":
-				r.deferred = append(r.deferred, label+" – "+backoff)
 			case installed != "" && r.isBusy():
-				r.deferred = append(r.deferred, label+" – wartet, es läuft gerade eine Sitzung")
+				r.deferred = append(r.deferred, label+busyNote)
 			default:
 				if err := r.updateCLI(installed); err != nil {
 					r.problems = append(r.problems, label+" gescheitert: "+err.Error())
@@ -169,7 +163,7 @@ func (r *runner) run() int {
 			case r.dry:
 				r.deviations = append(r.deviations, label)
 			case e.desktopRunning(place):
-				r.deferred = append(r.deferred, label+" – wartet, bis die App geschlossen ist")
+				r.deferred = append(r.deferred, label+" – die App ist geöffnet; bitte schließen und »brain-setup update« erneut starten")
 			default:
 				if err := r.updateDesktop(place); err != nil {
 					r.problems = append(r.problems, label+" gescheitert: "+err.Error())
@@ -181,7 +175,7 @@ func (r *runner) run() int {
 	}
 
 	// ---- configuration
-	configChanged, backup, hadConfig, pending := r.config(backoff, &restart)
+	configChanged, backup, hadConfig, pending := r.config(&restart)
 
 	// ---- the service takes the new state
 	targets := make([]string, 0, len(m.Config.Plugins))
@@ -233,9 +227,6 @@ func (r *runner) run() int {
 			} else {
 				r.problems = append(r.problems, "nach dem Neustart: "+reason)
 			}
-			r.st.Failed = &failure{Serial: m.Serial, At: e.now(), Reason: reason}
-		} else {
-			r.st.Failed = nil
 		}
 	case pending != nil && len(targets) > 0 && len(r.deferred) == 0:
 		// Nothing was changed: the plugins should simply be there. Right after login they
@@ -272,7 +263,6 @@ func (r *runner) run() int {
 		}
 		r.st.LastRun = e.now().Format(time.RFC3339)
 		r.st.LastResult = r.summary()
-		r.tell()
 		if err := e.saveState(r.st); err != nil {
 			r.problems = append(r.problems, "Zustand nicht gespeichert: "+err.Error())
 		}
@@ -321,7 +311,7 @@ func (r *runner) updateDesktop(place string) error {
 // returns whether opencode.json was written, the copy of the state before, whether there
 // was a file before, and what the state has to remember (nil while the wanted state is
 // not in force).
-func (r *runner) config(backoff string, restart *bool) (changed bool, backup string, had bool, pending *mergeResult) {
+func (r *runner) config(restart *bool) (changed bool, backup string, had bool, pending *mergeResult) {
 	e, m := r.e, r.m
 	dir := e.configDir()
 
@@ -332,7 +322,7 @@ func (r *runner) config(backoff string, restart *bool) (changed bool, backup str
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if name != filepath.Base(name) || strings.HasPrefix(name, "opencode.json") || strings.HasPrefix(name, ".") {
+		if !plainFileName(name) {
 			r.problems = append(r.problems, fmt.Sprintf("Manifest: Datei %q ist nicht erlaubt", name))
 			continue
 		}
@@ -354,13 +344,13 @@ func (r *runner) config(backoff string, restart *bool) (changed bool, backup str
 
 	// Files only this user has (keys): without them opencode cannot read the configuration.
 	var missing []string
-	for _, name := range m.Config.RequiredFiles {
-		if data, err := os.ReadFile(filepath.Join(dir, name)); err != nil || strings.TrimSpace(string(data)) == "" {
-			missing = append(missing, name)
+	for _, c := range m.Config.Credentials {
+		if e.credentialValue(c) == "" {
+			missing = append(missing, c.File)
 		}
 	}
 	if len(missing) > 0 {
-		r.problems = append(r.problems, fmt.Sprintf("in %s fehlen: %s – opencode.json wird erst geschrieben, wenn sie da sind", dir, strings.Join(missing, ", ")))
+		r.problems = append(r.problems, fmt.Sprintf("Zugangsdaten fehlen (%s in %s) – »brain-setup credentials« fragt sie ab; opencode.json wird erst danach geschrieben", strings.Join(missing, ", "), dir))
 		return
 	}
 
@@ -392,20 +382,15 @@ func (r *runner) config(backoff string, restart *bool) (changed bool, backup str
 	if !had {
 		what += " (neu angelegt)"
 	}
-	for _, c := range res.changes {
-		switch {
-		case r.dry:
+	if r.dry {
+		for _, c := range res.changes {
 			r.deviations = append(r.deviations, what+": "+c)
-		case backoff != "":
-			r.deferred = append(r.deferred, what+": "+c+" – "+backoff)
 		}
-	}
-	if r.dry || backoff != "" {
 		return
 	}
 	if had && r.isBusy() {
 		for _, c := range res.changes {
-			r.deferred = append(r.deferred, what+": "+c+" – wartet, es läuft gerade eine Sitzung")
+			r.deferred = append(r.deferred, what+": "+c+busyNote)
 		}
 		return
 	}
@@ -459,37 +444,11 @@ func (r *runner) summary() string {
 	case len(r.problems) > 0:
 		return "Fehler: " + strings.Join(r.problems, "; ")
 	case len(r.deferred) > 0:
-		return "wartet: " + strings.Join(r.deferred, "; ")
+		return "offen: " + strings.Join(r.deferred, "; ")
 	case len(r.done) > 0:
 		return "aktualisiert: " + strings.Join(r.done, "; ")
 	}
 	return "auf dem Soll-Stand"
-}
-
-// tell shows the user a message after a scheduled run; the same one only once a day.
-func (r *runner) tell() {
-	if !r.notify {
-		return
-	}
-	var key, message string
-	switch {
-	case len(r.problems) > 0:
-		key, message = "problem", "opencode-Wartung: "+r.problems[0]
-	case len(r.deferred) > 0:
-		key, message = "deferred", "Ein Update für opencode wartet, bis keine Sitzung mehr läuft."
-	case len(r.done) > 0:
-		r.e.notifyUser("opencode wurde aktualisiert: " + r.done[0])
-		return
-	default:
-		return
-	}
-	key = fmt.Sprintf("%s-%d", key, r.m.Serial)
-	today := r.e.now().Format("2006-01-02")
-	if r.st.Notified[key] == today {
-		return
-	}
-	r.st.Notified = map[string]string{key: today}
-	r.e.notifyUser(message)
 }
 
 func (r *runner) report() int {
@@ -510,9 +469,10 @@ func (r *runner) report() int {
 	case len(r.problems) > 0:
 		return exitProblem
 	case len(r.deviations) > 0:
-		e.say("Das Gerät weicht vom Soll-Stand %d (%s) ab; »brain-setup apply« stellt ihn her.", r.m.Serial, r.m.Channel)
+		e.say("Das Gerät weicht vom Soll-Stand %d (%s) ab; »brain-setup update« stellt ihn her.", r.m.Serial, r.m.Channel)
 		return exitDeviates
 	case len(r.deferred) > 0:
+		e.say("Nicht alles wurde eingespielt; »brain-setup update« erneut starten, wenn nichts mehr im Weg ist.")
 		return exitDeferred
 	}
 	e.say("Auf dem Soll-Stand %d (%s).", r.m.Serial, r.m.Channel)

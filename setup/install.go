@@ -1,7 +1,6 @@
 package main
 
-// Putting programs in place: the opencode CLI, the desktop app, this program itself, the
-// schedule that runs it, and messages to the user.
+// Putting programs in place: the opencode CLI, the desktop app and this program itself.
 
 import (
 	"archive/zip"
@@ -276,109 +275,4 @@ func (e *env) putProgram(data []byte, target string) error {
 		return err
 	}
 	return nil
-}
-
-// ---- schedule ------------------------------------------------------------------------------
-
-const (
-	agentLabel = "dev.opencode4brain.setup"
-	taskName   = "brain-setup"
-	// Every four hours, and at login on macOS.
-	intervalHours = 4
-)
-
-func (e *env) agentPlist() string {
-	return filepath.Join(e.home, "Library", "LaunchAgents", agentLabel+".plist")
-}
-
-func xmlEscape(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
-}
-
-func (e *env) schedule() error {
-	if e.goos == "windows" {
-		if os.Getenv("BRAIN_SETUP_NO_SCHEDULE") != "" {
-			return nil
-		}
-		_, err := e.run(time.Minute, "schtasks", "/Create", "/F", "/TN", taskName, "/SC", "HOURLY", "/MO", fmt.Sprint(intervalHours),
-			"/TR", fmt.Sprintf(`"%s" apply --notify`, e.selfPath()))
-		return err
-	}
-	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>Label</key><string>%s</string>
-	<key>ProgramArguments</key>
-	<array><string>%s</string><string>apply</string><string>--notify</string></array>
-	<key>RunAtLoad</key><true/>
-	<key>StartInterval</key><integer>%d</integer>
-	<key>ProcessType</key><string>Background</string>
-	<key>StandardOutPath</key><string>%s</string>
-	<key>StandardErrorPath</key><string>%s</string>
-</dict>
-</plist>
-`, agentLabel, xmlEscape(e.selfPath()), intervalHours*3600,
-		xmlEscape(filepath.Join(e.base, "launchd.txt")), xmlEscape(filepath.Join(e.base, "launchd.txt")))
-	if err := writeAtomic(e.agentPlist(), []byte(plist), 0o644); err != nil {
-		return err
-	}
-	if os.Getenv("BRAIN_SETUP_NO_SCHEDULE") != "" {
-		return nil
-	}
-	domain := fmt.Sprintf("gui/%d", os.Getuid())
-	e.run(30*time.Second, "/bin/launchctl", "bootout", domain+"/"+agentLabel)
-	_, err := e.run(30*time.Second, "/bin/launchctl", "bootstrap", domain, e.agentPlist())
-	return err
-}
-
-func (e *env) unschedule() error {
-	if e.goos == "windows" {
-		if os.Getenv("BRAIN_SETUP_NO_SCHEDULE") != "" {
-			return nil
-		}
-		_, err := e.run(time.Minute, "schtasks", "/Delete", "/F", "/TN", taskName)
-		return err
-	}
-	if os.Getenv("BRAIN_SETUP_NO_SCHEDULE") == "" {
-		e.run(30*time.Second, "/bin/launchctl", "bootout", fmt.Sprintf("gui/%d/%s", os.Getuid(), agentLabel))
-	}
-	if err := os.Remove(e.agentPlist()); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
-}
-
-// scheduled says whether the regular run is set up.
-func (e *env) scheduled() bool {
-	if e.goos == "windows" {
-		_, err := e.run(time.Minute, "schtasks", "/Query", "/TN", taskName)
-		return err == nil
-	}
-	if !exists(e.agentPlist()) {
-		return false
-	}
-	if os.Getenv("BRAIN_SETUP_NO_SCHEDULE") != "" {
-		return true
-	}
-	_, err := e.run(30*time.Second, "/bin/launchctl", "print", fmt.Sprintf("gui/%d/%s", os.Getuid(), agentLabel))
-	return err == nil
-}
-
-// ---- messages to the user ------------------------------------------------------------------
-
-func (e *env) notifyUser(message string) {
-	if os.Getenv("BRAIN_SETUP_NO_NOTIFY") != "" {
-		return
-	}
-	if e.goos == "windows" {
-		os.Setenv("BRAIN_SETUP_MESSAGE", message)
-		script := `Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; ` +
-			`$n=New-Object System.Windows.Forms.NotifyIcon; $n.Icon=[System.Drawing.SystemIcons]::Information; $n.Visible=$true; ` +
-			`$n.ShowBalloonTip(10000,'opencode',$env:BRAIN_SETUP_MESSAGE,'Info'); Start-Sleep -Seconds 8; $n.Dispose()`
-		e.run(time.Minute, "powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
-		return
-	}
-	quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(message)
-	e.run(20*time.Second, "/usr/bin/osascript", "-e", fmt.Sprintf(`display notification "%s" with title "opencode"`, quoted))
 }

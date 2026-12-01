@@ -24,7 +24,7 @@ import (
 
 const (
 	defaultSource  = "https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/channels"
-	manifestSchema = 1
+	manifestSchema = 2
 )
 
 type artifact struct {
@@ -48,10 +48,23 @@ type setting struct {
 	Mode string `json:"mode,omitempty"`
 }
 
+// healthCheck is a service the device must reach: the address from a file in opencode's
+// configuration folder, and with keyFile the key from another one, which must be accepted.
 type healthCheck struct {
 	Name    string `json:"name"`
 	URLFile string `json:"urlFile"`
 	Path    string `json:"path"`
+	KeyFile string `json:"keyFile,omitempty"`
+}
+
+// credential is a value only this user or this installation has: an address or a key. It is
+// asked for at the installation and lies in a file of its own in opencode's configuration
+// folder, which opencode.json refers to with {file:…}. It is never part of the manifest.
+type credential struct {
+	File    string `json:"file"`
+	Label   string `json:"label"`
+	Secret  bool   `json:"secret,omitempty"`
+	Example string `json:"example,omitempty"`
 }
 
 type manifest struct {
@@ -64,10 +77,10 @@ type manifest struct {
 	Opencode *product `json:"opencode,omitempty"`
 	Desktop  *product `json:"desktop,omitempty"`
 	Config   struct {
-		Settings      []setting         `json:"settings,omitempty"`
-		Plugins       []json.RawMessage `json:"plugins,omitempty"`
-		RequiredFiles []string          `json:"requiredFiles,omitempty"`
-		Files         map[string]string `json:"files,omitempty"`
+		Settings    []setting         `json:"settings,omitempty"`
+		Plugins     []json.RawMessage `json:"plugins,omitempty"`
+		Credentials []credential      `json:"credentials,omitempty"`
+		Files       map[string]string `json:"files,omitempty"`
 	} `json:"config"`
 	ReadyTimeout int           `json:"readyTimeoutSeconds,omitempty"`
 	Checks       []healthCheck `json:"checks,omitempty"`

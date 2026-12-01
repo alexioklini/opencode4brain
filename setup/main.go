@@ -1,6 +1,7 @@
-// brain-setup keeps a device at the state a signed manifest describes: opencode CLI and
-// desktop app in the wanted version, the plugins, and an opencode.json in which the managed
-// parts are current while everything the user set up stays.
+// brain-setup sets a device up and, when asked to, brings it to the state a signed manifest
+// describes: opencode CLI and desktop app in the wanted version, the plugins, and an
+// opencode.json in which the managed parts are current while everything the user set up
+// stays. Addresses and keys are asked for and stay on the device. It runs only when called.
 package main
 
 import (
@@ -9,30 +10,31 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // Set by the build (-ldflags "-X main.version=…").
 var version = "dev"
 
-const usage = `brain-setup – hält opencode auf dem Soll-Stand
+const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuellen Stand
 
-  brain-setup check                 zeigt, was vom Soll-Stand abweicht (ändert nichts)
-  brain-setup apply [--force]       stellt den Soll-Stand her; --force wartet nicht auf laufende Sitzungen
-  brain-setup doctor                prüft Installation, Konfiguration, Dienste und Zeitplan
   brain-setup install [--source <Adresse oder Ordner>]… [--channel stable|beta] [--no-desktop]
-                                    richtet brain-setup auf diesem Gerät ein (Programm, Zeitplan, erster Lauf)
-  brain-setup uninstall             entfernt Zeitplan und brain-setup; opencode und die Konfiguration bleiben
+                                    komplette Einrichtung: fragt Adressen und Schlüssel ab, lädt und
+                                    installiert opencode CLI und Desktop-App, legt opencode.json an
+  brain-setup update [--force]      bringt alles auf den aktuellen Stand; --force auch während einer Sitzung
+  brain-setup check                 zeigt, was vom aktuellen Stand abweicht (ändert nichts)
+  brain-setup doctor                prüft Installation, Konfiguration, Zugangsdaten und Dienste (ändert nichts)
+  brain-setup credentials           fragt Adressen und Schlüssel neu ab
+  brain-setup uninstall             entfernt brain-setup; opencode, Konfiguration und Zugangsdaten bleiben
   brain-setup mirror <Ordner> [--channel <Kanal>] [--platform <Plattform>]…
                                     legt Manifest und Dateien für einen lokalen Update-Server ab
   brain-setup version
 
-Rückgabe: 0 in Ordnung, 1 Fehler, 2 Abweichung (check), 3 ein Update wartet (apply)
+brain-setup läuft nur, wenn es aufgerufen wird: kein Zeitplan, kein Hintergrunddienst.
+Rückgabe: 0 in Ordnung, 1 Fehler, 2 Abweichung (check), 3 nicht alles eingespielt (update)
 `
 
 func main() { os.Exit(realMain(os.Args[1:])) }
@@ -104,13 +106,15 @@ func dispatch(e *env, args []string) int {
 		fmt.Fprintln(e.out, "brain-setup "+version)
 		return exitOK
 	case "check":
-		return runManaged(e, o, append([]string{command}, args...), true, false)
-	case "apply":
-		return runManaged(e, o, append([]string{command}, args...), false, false)
+		return runManaged(e, o, append([]string{command}, args...), true, false, nil)
+	case "update", "apply":
+		return runManaged(e, o, append([]string{command}, args...), false, false, credentialStep(true))
 	case "doctor":
-		return runManaged(e, o, append([]string{command}, args...), true, true)
+		return runManaged(e, o, append([]string{command}, args...), true, true, nil)
+	case "credentials":
+		return runManaged(e, o, append([]string{command}, args...), false, false, credentialStep(false))
 	case "install":
-		return install(e, o)
+		return install(e, o, append([]string{command}, args...))
 	case "uninstall":
 		return uninstall(e)
 	case "mirror":
@@ -127,8 +131,34 @@ func dispatch(e *env, args []string) int {
 	return exitProblem
 }
 
-// runManaged is check, apply and doctor: load the manifest, then compare or change.
-func runManaged(e *env, o *options, args []string, dry, doctor bool) int {
+// credentialStep asks for the access data before a run: all of them, or only those missing.
+// While a session is running nothing is asked, because new access data restart the service.
+func credentialStep(onlyMissing bool) func(*runner) {
+	return func(r *runner) {
+		missing := false
+		for _, c := range r.m.Config.Credentials {
+			missing = missing || r.e.credentialValue(c) == ""
+		}
+		if onlyMissing && !missing {
+			return
+		}
+		if !r.e.interactive {
+			if !onlyMissing {
+				r.e.say("Hinweis: keine Eingabe möglich (kein Terminal) – Zugangsdaten werden nicht abgefragt")
+			}
+			return
+		}
+		if !missing && r.isBusy() {
+			r.e.say("Hinweis: es läuft gerade eine Sitzung – Zugangsdaten werden jetzt nicht abgefragt (später erneut oder mit --force)")
+			return
+		}
+		r.restart = r.e.enterCredentials(r.m, onlyMissing)
+	}
+}
+
+// runManaged is check, update, doctor and the run of an installation: load the manifest,
+// then compare or change. before runs once the manifest is known and nothing is changed yet.
+func runManaged(e *env, o *options, args []string, dry, doctor bool, before func(*runner)) int {
 	set := e.loadSettings()
 	st := e.loadState()
 	if !dry {
@@ -157,8 +187,7 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool) int {
 	if updated {
 		return code
 	}
-	e.loadUserPath()
-	r := &runner{e: e, m: m, st: st, set: set, dry: dry, force: o.has("force"), notify: o.has("notify")}
+	r := &runner{e: e, m: m, st: st, set: set, dry: dry, force: o.has("force")}
 	if pendingSelf != "" {
 		r.deviations = append(r.deviations, pendingSelf)
 	}
@@ -169,6 +198,9 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool) int {
 			return exitDeferred
 		}
 		defer unlock()
+	}
+	if before != nil {
+		before(r)
 	}
 	code = r.run()
 	if doctor {
@@ -195,15 +227,11 @@ func diagnose(e *env, m *manifest, set *settings, st *state) bool {
 	if st.LastRun != "" {
 		e.say("letzter Lauf %s: %s", st.LastRun, st.LastResult)
 	}
+	// The program works from anywhere; its place only matters for finding it again.
 	if exists(e.selfPath()) {
 		line(true, "Programm in %s", e.selfPath())
 	} else {
-		line(false, "brain-setup ist auf diesem Gerät nicht eingerichtet (»brain-setup install«)")
-	}
-	if e.scheduled() {
-		line(true, "regelmäßiger Lauf ist eingerichtet")
-	} else {
-		line(false, "kein regelmäßiger Lauf eingerichtet")
+		e.say("• brain-setup liegt nicht in %s (»brain-setup install« legt es dort ab)", e.base)
 	}
 
 	cli := e.cliVersion()
@@ -232,11 +260,11 @@ func diagnose(e *env, m *manifest, set *settings, st *state) bool {
 	if m == nil {
 		return bad
 	}
-	for _, name := range m.Config.RequiredFiles {
-		if data, err := os.ReadFile(filepath.Join(e.configDir(), name)); err == nil && strings.TrimSpace(string(data)) != "" {
-			line(true, "Datei %s vorhanden", name)
+	for _, c := range m.Config.Credentials {
+		if e.credentialValue(c) != "" {
+			line(true, "%s vorhanden (%s)", c.Label, c.File)
 		} else {
-			line(false, "Datei %s fehlt in %s", name, e.configDir())
+			line(false, "%s fehlt (%s in %s) – »brain-setup credentials«", c.Label, c.File, e.configDir())
 		}
 	}
 	if cli != "" {
@@ -246,30 +274,15 @@ func diagnose(e *env, m *manifest, set *settings, st *state) bool {
 			e.say("✓ opencode-Dienst läuft, %d laufende Sitzung(en)", n)
 		}
 	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	for _, c := range m.Checks {
-		data, err := os.ReadFile(filepath.Join(e.configDir(), c.URLFile))
-		if err != nil {
-			line(false, "%s: %s fehlt", c.Name, c.URLFile)
-			continue
-		}
-		address := strings.TrimRight(strings.TrimSpace(string(data)), "/") + c.Path
-		res, err := client.Get(address)
-		if err != nil {
-			line(false, "%s nicht erreichbar (%s)", c.Name, address)
-			continue
-		}
-		res.Body.Close()
-		if res.StatusCode < 500 {
-			line(true, "%s erreichbar (%s)", c.Name, address)
-		} else {
-			line(false, "%s meldet einen Fehler (%s, HTTP %d)", c.Name, address, res.StatusCode)
-		}
+	for _, r := range e.checkServices(m) {
+		line(r.ok, "%s", r.text)
 	}
 	return bad
 }
 
-func install(e *env, o *options) int {
+// install sets a device up from nothing: this program to its place, the access data asked
+// for, the programs loaded and installed, opencode.json written, and a look at the result.
+func install(e *env, o *options, args []string) int {
 	set := e.loadSettings()
 	if sources := o.flags["source"]; len(sources) > 0 {
 		// The given sources first, GitHub as the last resort unless it was named itself.
@@ -304,24 +317,16 @@ func install(e *env, o *options) int {
 		return exitProblem
 	}
 	e.say("brain-setup %s liegt in %s (Kanal %s)", version, e.selfPath(), set.Channel)
-	args := []string{"apply"}
-	if o.has("force") {
-		args = append(args, "--force")
+	code := runManaged(e, o, args, false, true, credentialStep(false))
+	e.say("")
+	if code == exitOK {
+		e.say("Fertig. opencode startet im Terminal mit »opencode« (neues Fenster) oder als Desktop-App.")
 	}
-	code := dispatch(e, args)
-	// The schedule comes last: its first run would otherwise meet this one.
-	if err := e.schedule(); err != nil {
-		e.say("✗ Zeitplan nicht eingerichtet: %v", err)
-		return exitProblem
-	}
-	e.say("✓ regelmäßiger Lauf eingerichtet (alle %d Stunden)", intervalHours)
+	e.say("Später auf den aktuellen Stand bringen: %s update", e.selfPath())
 	return code
 }
 
 func uninstall(e *env) int {
-	if err := e.unschedule(); err != nil {
-		e.say("Hinweis: Zeitplan: %v", err)
-	}
 	// On Windows the running program cannot delete itself; it steps aside and the folder
 	// goes at the next sign of life or by hand.
 	if err := os.RemoveAll(e.base); err != nil {

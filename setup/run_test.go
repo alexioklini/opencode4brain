@@ -6,6 +6,7 @@ package main
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -13,6 +14,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -48,6 +51,8 @@ type device struct {
 	source string
 	key    ed25519.PrivateKey
 	out    bytes.Buffer
+	// What the user types at the next run; empty: nobody is there to answer.
+	input string
 }
 
 func newDevice(t *testing.T) *device {
@@ -63,7 +68,6 @@ func newDevice(t *testing.T) *device {
 	t.Cleanup(func() { trustedKeys, pollInterval = saved, savedPoll })
 	for k, v := range map[string]string{
 		"HOME": d.home, "XDG_CONFIG_HOME": "", "BRAIN_SETUP_HOME": "", "BRAIN_SETUP_REEXEC": "",
-		"BRAIN_SETUP_NO_SCHEDULE": "1", "BRAIN_SETUP_NO_NOTIFY": "1", "BRAIN_SETUP_NO_SHELL": "1",
 	} {
 		t.Setenv(k, v)
 	}
@@ -114,7 +118,7 @@ func (d *device) cli(version string) string {
 // publish signs a manifest and puts it into the source.
 func (d *device) publish(serial int, body string) {
 	d.t.Helper()
-	text := fmt.Sprintf(`{"schema": 1, "serial": %d, "channel": "stable", "readyTimeoutSeconds": 1, %s}`, serial, body)
+	text := fmt.Sprintf(`{"schema": 2, "serial": %d, "channel": "stable", "readyTimeoutSeconds": 1, %s}`, serial, body)
 	os.WriteFile(filepath.Join(d.source, "stable.json"), []byte(text), 0o644)
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(d.key, []byte(text)))
 	os.WriteFile(filepath.Join(d.source, "stable.json.sig"), []byte(sig), 0o644)
@@ -129,6 +133,8 @@ func (d *device) run(args ...string) int {
 	d.out.Reset()
 	e.out = &d.out
 	e.apps = []string{d.path("Applications", desktopApp)}
+	e.in, e.interactive, e.hidden = bufio.NewReader(strings.NewReader(d.input)), d.input != "", false
+	d.input = ""
 	if !exists(filepath.Join(e.base, "settings.json")) {
 		e.saveSettings(&settings{Sources: []string{d.source}, Channel: "stable"})
 	}
@@ -146,7 +152,7 @@ func plugins(tag string) string {
 	return fmt.Sprintf(`"config": {
   "settings": [{"path": "/model", "value": "llmrouter/epos", "mode": "default"}],
   "plugins": [{"package": "git+https://example.org/pii.git#%s", "options": {"userKey": "{file:nutzer.key}"}}],
-  "requiredFiles": ["nutzer.key"],
+  "credentials": [{"file": "nutzer.key", "label": "Nutzerschlüssel", "secret": true}],
   "files": {"piivault.url": "http://vault.example:8765"}
 }`, tag)
 }
@@ -161,9 +167,9 @@ func TestFreshDeviceToWantedState(t *testing.T) {
 		t.Fatalf("check:\n%s", d.out.String())
 	}
 
-	// The key is not there: programs are installed, the configuration waits.
-	d.expect(d.run("apply"), exitProblem)
-	if !strings.Contains(d.out.String(), "fehlen: nutzer.key") || exists(d.path(".config", "opencode", "opencode.json")) {
+	// The key is not there and nobody to ask: programs are installed, the configuration waits.
+	d.expect(d.run("update"), exitProblem)
+	if !strings.Contains(d.out.String(), "Zugangsdaten fehlen (nutzer.key") || exists(d.path(".config", "opencode", "opencode.json")) {
 		t.Fatalf("apply without key:\n%s", d.out.String())
 	}
 	if got := d.read(".opencode", "bin", "opencode"); !strings.Contains(got, "v2.4.3") {
@@ -257,13 +263,7 @@ func TestFailedPluginTakesConfigurationBack(t *testing.T) {
 		t.Errorf("report:\n%s", d.out.String())
 	}
 
-	// The same manifest is not tried again at once …
-	os.Remove(d.path("fake", "calls"))
-	d.expect(d.run("apply"), exitDeferred)
-	if strings.Contains(d.read("fake", "calls"), "service restart") {
-		t.Error("tried again right away")
-	}
-	// … but a corrected one is.
+	// A corrected manifest goes through.
 	d.publish(3, plugins("v2"))
 	d.expect(d.run("apply"), exitOK)
 }
@@ -339,10 +339,98 @@ func TestDesktopAppIsInstalledWhenOlder(t *testing.T) {
 	}
 }
 
-func TestInstallMirrorAndUninstall(t *testing.T) {
+// A device with nothing on it: the installation asks for what only this user has, checks it
+// against the services, installs the programs and writes the configuration.
+func TestInstallAsksForAccessDataAndSetsEverythingUp(t *testing.T) {
+	d := newDevice(t)
+	var seen []string
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.URL.Path+" "+r.Header.Get("Authorization"))
+		if r.URL.Path == "/v1/me" && r.Header.Get("Authorization") != "Bearer richtig" {
+			w.WriteHeader(401)
+		}
+	}))
+	defer service.Close()
+	d.publish(1, fmt.Sprintf(`"opencode": {"version": "2.4.3", "files": {%q: %s}},
+"config": {
+  "plugins": [{"package": "git+https://example.org/pii.git#v1", "options": {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}}],
+  "credentials": [
+    {"file": "piivault.url", "label": "Adresse des PII-Dienstes", "example": "https://pii.example"},
+    {"file": "nutzer.key", "label": "Nutzerschlüssel", "secret": true}
+  ]
+},
+"checks": [{"name": "PII-Dienst", "urlFile": "piivault.url", "path": "/v1/me", "keyFile": "nutzer.key"}]`, platformKey(), d.cli("2.4.3")))
+
+	// A wrong address is asked for again; a refused key can be corrected.
+	d.input = "vault.example\n" + service.URL + "/\nfalsch\nj\n\nrichtig\n"
+	d.expect(d.run("install", "--source", d.source, "--no-github", "--no-desktop"), exitOK)
+	out := d.out.String()
+	for _, want := range []string{"http:// oder https://", "wird abgelehnt", "Adressen und Schlüssel funktionieren", "Schlüssel angenommen", "Fertig."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "richtig") || strings.Contains(d.read(".brain-setup", "log.txt"), "richtig") {
+		t.Error("the key was printed or logged")
+	}
+	if got := d.read(".config", "opencode", "piivault.url"); got != service.URL+"\n" {
+		t.Errorf("piivault.url: %q", got)
+	}
+	if got := d.read(".config", "opencode", "nutzer.key"); got != "richtig\n" {
+		t.Errorf("nutzer.key: %q", got)
+	}
+	if info, err := os.Stat(d.path(".config", "opencode", "nutzer.key")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Error("the key file is readable by others")
+	}
+	if !strings.Contains(d.read(".config", "opencode", "opencode.json"), "pii.git#v1") || !exists(d.path(".brain-setup", "brain-setup")) {
+		t.Fatalf("not set up:\n%s", out)
+	}
+	if exists(d.path("Library", "LaunchAgents")) {
+		t.Error("a schedule was set up")
+	}
+
+	// Up to date: an update asks nothing and changes nothing.
+	os.Remove(d.path("fake", "calls"))
+	d.input = "should not be read\n"
+	d.expect(d.run("update"), exitOK)
+	if strings.Contains(d.out.String(), "Zugangsdaten") || strings.Contains(d.read("fake", "calls"), "service restart") {
+		t.Errorf("update:\n%s", d.out.String())
+	}
+
+	// A new key: the service reads it after a restart; opencode.json stays as it is.
+	config := d.read(".config", "opencode", "opencode.json")
+	d.input = "\nrichtig2\nn\n"
+	d.expect(d.run("credentials"), exitOK)
+	if d.read(".config", "opencode", "nutzer.key") != "richtig2\n" || !strings.Contains(d.read("fake", "calls"), "service restart") {
+		t.Errorf("credentials:\n%s", d.out.String())
+	}
+	if d.read(".config", "opencode", "opencode.json") != config {
+		t.Error("opencode.json changed")
+	}
+	// While a session runs, access data are not touched.
+	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
+	d.input = "\nanders\n"
+	d.run("credentials")
+	if d.read(".config", "opencode", "nutzer.key") != "richtig2\n" {
+		t.Error("key changed while a session was running")
+	}
+}
+
+// A missing value is asked for at an update, too.
+func TestUpdateAsksOnlyForWhatIsMissing(t *testing.T) {
+	d := newDevice(t)
+	d.publish(1, fmt.Sprintf(`"opencode": {"version": "2.4.3", "files": {%q: %s}}, %s`, platformKey(), d.cli("2.4.3"), plugins("v1")))
+	d.input = "geheim\n"
+	d.expect(d.run("update"), exitOK)
+	if d.read(".config", "opencode", "nutzer.key") != "geheim\n" || !exists(d.path(".config", "opencode", "opencode.json")) {
+		t.Fatalf("update:\n%s", d.out.String())
+	}
+}
+
+func TestMirrorAndUninstall(t *testing.T) {
 	d := setUp(t)
 	d.expect(d.run("install", "--source", d.source, "--no-github", "--channel", "stable", "--no-desktop"), exitOK)
-	if !exists(d.path(".brain-setup", "brain-setup")) || !strings.Contains(d.read("Library", "LaunchAgents", agentLabel+".plist"), "<string>apply</string>") {
+	if !exists(d.path(".brain-setup", "brain-setup")) {
 		t.Fatalf("install:\n%s", d.out.String())
 	}
 	d.expect(d.run("doctor"), exitOK)
@@ -359,11 +447,11 @@ func TestInstallMirrorAndUninstall(t *testing.T) {
 	d.expect(d.run("check"), exitOK)
 
 	d.expect(d.run("uninstall"), exitOK)
-	if exists(d.path(".brain-setup")) || exists(d.path("Library", "LaunchAgents", agentLabel+".plist")) {
+	if exists(d.path(".brain-setup")) {
 		t.Error("uninstall left something behind")
 	}
-	if !exists(d.path(".config", "opencode", "opencode.json")) {
-		t.Error("uninstall removed the configuration")
+	if !exists(d.path(".config", "opencode", "opencode.json")) || !exists(d.path(".config", "opencode", "nutzer.key")) {
+		t.Error("uninstall removed configuration or access data")
 	}
 }
 

@@ -567,26 +567,31 @@ opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-
 or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
 [`wiki/README.md`](wiki/README.md); how wiki and corpus work: [`docs/wiki.md`](docs/wiki.md).
 
-## Keeping devices up to date: brain-setup
+## Setting a device up and bringing it up to date: brain-setup
 
-[`setup/`](setup/) holds **brain-setup**, a small program for macOS and Windows that keeps a
-device at a wanted state: the opencode CLI and desktop app in a given version, the plugins of
-this repository, and an `opencode.json` whose managed parts are current while everything the
-user set up stays (comments and layout included). The wanted state is a signed manifest per
-channel ([`setup/channels/`](setup/channels/)), read from GitHub or from a local update
-server; the device compares every four hours and changes only what differs, and only while no
-session is running. A configuration that does not load the plugins is taken back.
+[`setup/`](setup/) holds **brain-setup**, a small program for macOS and Windows that sets
+opencode up from nothing and, when called, brings it to the current state. It **asks** for
+what only this device has and what should not lie in a central place (addresses of LLM router
+and PII service, API key, user key; they stay in files on the device), **fetches** the rest
+from a signed manifest per channel ([`setup/channels/`](setup/channels/), from GitHub or a
+local update server: models, list of plugins, versions), **downloads and installs** the
+opencode CLI and desktop app, and **writes `opencode.json`** – or merges an existing one, so
+that everything the user set up stays, comments and layout included. A configuration that
+does not load the plugins is taken back. It runs only when called: no schedule, no background
+service.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.sh | sh    # macOS
 irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.ps1 | iex          # Windows
-brain-setup check | apply | doctor
+~/.brain-setup/brain-setup update | check | doctor | credentials
 ```
 
-Rolling out a new plugin or opencode version is an edit of the manifest and
-`node setup/build.mjs --sign <channel>`. Usage is in [setup/README.md](setup/README.md), the
-whole construct in German in [docs/setup.md](docs/setup.md). It has run against a real
-opencode 2.4.3 on a Mac in a separate home folder; **Windows is untested**.
+Providing a new plugin or opencode version or new models is an edit of the manifest and
+`node setup/build.mjs --sign <channel>`; a device takes it at its next `brain-setup update`.
+Usage is in [setup/README.md](setup/README.md), the whole construct in German in
+[docs/setup.md](docs/setup.md). The installation has run at a real terminal against a real
+opencode 2.4.3, router and PII service on a Mac in a separate home folder; **Windows is
+untested**.
 
 ## Limits
 
@@ -632,7 +637,7 @@ the way:
 | [docs/plan-last.md](docs/plan-last.md): the service for 70 concurrent users | **Done for the M4**: with users pausing between turns all four target times are met by a wide margin; with 70 requests in the very same moment a tool result takes 4.6 s in the median instead of 3 s. Large tables are done too: one rule per column (service 1.3.0), and since 0.10.0 / service 1.4.0 only the placeholders a request carried are fetched for its answer, the list of values comes in pages with column values as one line per type, and `bench.py --profile table` measures it. **Open:** running the service on a Windows server of its own, a measurement while the local model is generating, and several main processes for the service (described in the plan, not started): ten users reading a 5,000-row table each in the very same moment still wait for each other (5.3 s in the median, down from 8.2 s since the table analysis moved into the detection processes). |
 | [docs/plan-nutzer.md](docs/plan-nutzer.md): users, teams, decisions per user, column rules | done |
 | [docs/plan-korpus.md](docs/plan-korpus.md): project corpus in the wiki plugin | done (`wiki-v1.5.0`) |
-| [docs/setup.md](docs/setup.md): keeping devices at a wanted state (brain-setup) | built and published as `setup-v0.1.0`; run against a real opencode on a Mac in a separate home folder. **Open:** never run on Windows, not yet set up on a device in daily use, no distribution of the users' keys, no report back to a central place. |
+| [docs/setup.md](docs/setup.md): setting a device up and bringing it up to date (brain-setup) | built and published as `setup-v0.2.0`: asks for addresses and keys, installs CLI and desktop app, writes `opencode.json`, `doctor`, `update`; runs only when called (the schedule of 0.1.0 is gone). Run against a real opencode on a Mac in a separate home folder. **Open:** never run on Windows, the real desktop app never installed by it, not yet set up on a device in daily use. |
 | [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`); designed new documents (`office-create`) built for 0.12.0, **not yet published**. **Open:** the Windows side was never run on a Windows machine. |
 
 ## Development
@@ -657,7 +662,7 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |
 | `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |
-| `setup/` | brain-setup (Go): `apply.go` (one run), `merge.go` and `jsonc.go` (merging `opencode.json` in place), `manifest.go` (signature, sources), `install.go` (CLI, desktop app, schedule), `channels/` (the signed manifests), `build.mjs` |
+| `setup/` | brain-setup (Go): `main.go` (commands), `credentials.go` (asking for and checking addresses and keys), `apply.go` (one run), `merge.go` and `jsonc.go` (merging `opencode.json` in place), `manifest.go` (signature, sources), `install.go` (CLI, desktop app), `channels/` (the signed manifests), `build.mjs` |
 | `pii-vault/` | the service: `normalize.py` (spellings), `vault.py` (placeholders), `detect.py` (Presidio), `structured.py` (tables and column types), `engine.py` (decisions, reviews, diary), `app.py` (HTTP), `gui.py` and `web/` (web GUI), `tools/bench.py` (load test) |
 
 **Before every release** of either plugin, go through the skills that ship with them

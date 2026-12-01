@@ -3,6 +3,7 @@ package main
 // The device: where things lie, running programs, what is remembered between runs.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -26,8 +27,10 @@ type env struct {
 	out    io.Writer
 	log    io.Writer
 	now    func() time.Time
-	// PATH of the user's login shell (macOS): a scheduled run has only the system's own.
-	userPath string
+	// Answers of the user; asked only where there is somebody to answer.
+	in          *bufio.Reader
+	interactive bool
+	hidden      bool // a real terminal: keys are not shown while typed
 	// Where the desktop app may lie (macOS); nil for the usual places.
 	apps []string
 }
@@ -38,6 +41,10 @@ func newEnv() (*env, error) {
 		return nil, err
 	}
 	e := &env{home: home, goos: runtime.GOOS, goarch: runtime.GOARCH, out: os.Stdout, log: io.Discard, now: time.Now}
+	e.in = bufio.NewReader(os.Stdin)
+	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		e.interactive, e.hidden = true, true
+	}
 	e.base = os.Getenv("BRAIN_SETUP_HOME")
 	if e.base == "" {
 		e.base = filepath.Join(home, ".brain-setup")
@@ -99,9 +106,6 @@ func (e *env) run(timeout time.Duration, name string, args ...string) (string, e
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
-	if e.userPath != "" {
-		cmd.Env = append(os.Environ(), "PATH="+e.userPath)
-	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -124,27 +128,6 @@ func (e *env) run(timeout time.Duration, name string, args ...string) (string, e
 		return stdout.String(), fmt.Errorf("%s: %v", filepath.Base(name), err)
 	}
 	return stdout.String(), nil
-}
-
-// loadUserPath asks the user's login shell for its PATH (macOS). A run from launchd has
-// only /usr/bin:/bin:…; a service restarted from there would lose git, node and the like.
-func (e *env) loadUserPath() {
-	if e.goos != "darwin" || os.Getenv("BRAIN_SETUP_NO_SHELL") != "" {
-		return
-	}
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/zsh"
-	}
-	out, err := e.run(15*time.Second, shell, "-ilc", "echo __PATH__; /usr/bin/printenv PATH")
-	if err != nil {
-		return
-	}
-	if i := strings.LastIndex(out, "__PATH__"); i >= 0 {
-		if lines := strings.Fields(out[i+len("__PATH__"):]); len(lines) > 0 && strings.Contains(lines[0], "/") {
-			e.userPath = lines[0]
-		}
-	}
 }
 
 // ---- settings: how this device is set up -------------------------------------------------
@@ -177,23 +160,15 @@ func (e *env) saveSettings(s *settings) error {
 
 // ---- state: what this program remembers ---------------------------------------------------
 
-type failure struct {
-	Serial int64     `json:"serial"`
-	At     time.Time `json:"at"`
-	Reason string    `json:"reason"`
-}
-
 type state struct {
 	// The newest manifest this device has accepted; an older one is refused afterwards.
 	Serial int64 `json:"serial"`
 	// Defaults as this program last wrote them: a value still equal to it is not the user's own.
 	Defaults map[string]json.RawMessage `json:"defaults,omitempty"`
 	// Managed plugins (without version), to remove one that leaves the manifest.
-	Plugins    []string          `json:"plugins,omitempty"`
-	LastRun    string            `json:"lastRun,omitempty"`
-	LastResult string            `json:"lastResult,omitempty"`
-	Failed     *failure          `json:"failed,omitempty"`
-	Notified   map[string]string `json:"notified,omitempty"`
+	Plugins    []string `json:"plugins,omitempty"`
+	LastRun    string   `json:"lastRun,omitempty"`
+	LastResult string   `json:"lastResult,omitempty"`
 }
 
 func (e *env) loadState() *state {
@@ -203,9 +178,6 @@ func (e *env) loadState() *state {
 	}
 	if s.Defaults == nil {
 		s.Defaults = map[string]json.RawMessage{}
-	}
-	if s.Notified == nil {
-		s.Notified = map[string]string{}
 	}
 	return s
 }
