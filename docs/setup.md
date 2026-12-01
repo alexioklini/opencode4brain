@@ -196,6 +196,13 @@ stimmt, wird nicht angefasst – ein Lauf ohne Abweichung lässt die Datei Byte 
 Die Optionen der beiden Plugins gehören zum erzwungenen Teil, auch `localModels`: Welche
 Modelle Klartext sehen dürfen, soll kein Gerät für sich anders regeln.
 
+Ebenso die Ordner des Modells (seit 2026-12-01, Stand 7): `folders.work` = `.opencode/work`
+(Hilfsdateien, darunter ein Ordner je Chat) und `folders.output` = `Ergebnisse` (Dokumente,
+Berichte), beide **im Verzeichnis, in dem der Chat läuft**. Läuft ein Chat in keinem Projekt
+(Benutzerordner, Laufwerksstamm) oder lässt sich dort nicht schreiben, gelten die Vorgaben
+`%TEMP%\opencode` bzw. `~/Documents/opencode` (Regeln: `docs/pii-schutz.md`, „Ordner des
+Modells“). Für jedes Modell gleich, lokal wie in der Cloud.
+
 **Kaputte Datei.** Ist die vorhandene `opencode.json` kein gültiges JSON (das fehlende Komma
 vom 29.11.2026), lädt opencode ohne jede Meldung kein Plugin. `brain-setup` ändert eine solche
 Datei nicht, nennt aber Zeile und Spalte.

@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 6,
+  "serial": 7,
   "channel": "stable",
   "released": "2026-12-01",
   "setup": {
@@ -321,7 +321,11 @@
           "apiKey": "{file:llmrouter.key}",
           "localModels": [
             "llmrouter/canto-4"
-          ]
+          ],
+          "folders": {
+            "work": ".opencode/work",
+            "output": "Ergebnisse"
+          }
         }
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki"
