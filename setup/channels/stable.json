@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 7,
+  "serial": 8,
   "channel": "stable",
   "released": "2026-12-01",
   "setup": {
@@ -313,7 +313,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.12.1",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.13.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
