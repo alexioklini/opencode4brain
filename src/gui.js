@@ -17,6 +17,8 @@ const ServiceIpc = Ipc.define({
     },
     // Non-secret settings for the window, as JSON.
     settings: { output: Schema.String },
+    // A feedback (JSON body) to the router, with the user's key as x-user-token.
+    feedback: { input: Schema.Struct({ body: Schema.String }), output: Schema.String },
   },
 })
 
@@ -50,7 +52,22 @@ exports.default = Plugin.define({
         localModels: piiLocalModels(options),
         confidential: options.confidential !== false,
         modelNames: moaResolveNames((file) => fs.readFileSync(file, "utf8"), process.env, os.homedir()),
+        host: { hostname: os.hostname(), os: os.platform() + " " + os.release() },
       }),
+      feedback: async (input) => {
+        const target = targets.router
+        if (!target.base || !target.key) throw new Error("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.")
+        const response = await fetch(target.base + "/v1/feedback", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + target.key,
+            "Content-Type": "application/json",
+            ...(options.userKey ? { "x-user-token": options.userKey } : {}),
+          },
+          body: input.body,
+        })
+        return JSON.stringify({ status: response.status, body: await response.text() })
+      },
       call: async (input) => {
         const target = targets[input.target]
         if (!target || !target.base || !target.key) throw new Error("Nicht eingerichtet: " + input.target)
@@ -413,6 +430,80 @@ exports.default = Plugin.define({
       })
     }
 
+    // /feedback [good|bad] [comment]: a mask like /export – rating, comment, masked or plain
+    // text – then the whole chat goes to the router's feedback page.
+    async function openFeedback(session, input) {
+      const say = (description, variant) => ctx.toast.show({ variant: variant || "default", title: "Feedback", description })
+      const failed = (error) => say(String((error && error.message) || error), "error")
+      if (!options.router) return say("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.", "error")
+      let exported
+      try {
+        exported = await session.server.client.experimental.session.export({ sessionID: session.id })
+      } catch (error) {
+        return failed(error)
+      }
+      const state = { ...feedbackParse(input), masked: Boolean(vault), sending: false }
+      openDialog("Feedback an den LLM-Router", "normal", (view) => {
+        const section = (label) => {
+          const box = el("div", "display:flex;flex-direction:column;gap:6px")
+          box.append(el("div", "font-weight:600;font-size:13px", label))
+          view.root.append(box)
+          return box
+        }
+        const rating = el("div", "display:flex;gap:6px;flex-wrap:wrap")
+        for (const value of ["good", "bad", ""]) chip(rating, FEEDBACK_RATING_LABEL[value], state.rating === value, () => { state.rating = value; view.render() })
+        section("Bewertung").append(rating)
+
+        const comment = el("textarea", "min-height:90px;resize:vertical;padding:8px;border-radius:6px;border:" + LINE + ";font:inherit;color:inherit;background:transparent")
+        comment.placeholder = "Optional: was war gut oder schlecht?"
+        comment.maxLength = FEEDBACK_MAX_COMMENT
+        comment.value = state.comment
+        comment.addEventListener("input", () => { state.comment = comment.value })
+        section("Kommentar").append(comment)
+
+        const data = el("div", "display:flex;gap:6px;flex-wrap:wrap")
+        if (vault) chip(data, "Maskiert (Platzhalter)", state.masked, () => { state.masked = true; view.render() })
+        chip(data, "Klartext", !state.masked, () => { state.masked = false; view.render() })
+        const box = section("Daten")
+        box.append(data)
+        box.append(el("div", MUTED, state.masked
+          ? "Bekannte Personendaten gehen als Platzhalter wie [[PERSON_1]] hinaus – so, wie das Modell sie gesehen hat."
+          : "Achtung: Der Chat geht mit allen Namen, Adressen und Werten an den Router und ist dort auf der Seite „Feedback“ lesbar."))
+
+        const lines = feedbackSummary(state, exported).split("\n")
+        view.root.append(el("div", MUTED, lines[0] + " · " + lines[1]))
+
+        view.button(view.footer, "Abbrechen", "ghost", () => view.close())
+        view.button(view.footer, state.sending ? "Sende …" : state.masked ? "Senden" : "Klartext senden", "contrast", async () => {
+          if (state.sending) return
+          state.comment = comment.value.trim()
+          state.sending = true
+          view.render()
+          try {
+            let transcript = exported
+            let replaced = 0
+            if (state.masked) {
+              const masked = feedbackMask(exported, await vault.tokens(session.id))
+              transcript = masked.value
+              replaced = masked.replaced
+            }
+            const payload = feedbackPayload({
+              exported: transcript, sessionID: session.id, rating: state.rating, comment: state.comment, masked: state.masked,
+              client: { app: "desktop", plugin: feedbackPluginVersion(), ...(options.host || {}) },
+            })
+            const reply = JSON.parse(await ipc.feedback({ body: JSON.stringify(payload) }))
+            const result = await piiCaller(async () => reply, "Router")("POST", "/v1/feedback")
+            view.close()
+            say(`Feedback gesendet (Nr. ${result && result.id}${state.masked ? `, ${replaced} Wert(e) maskiert` : ", Klartext"}).`)
+          } catch (error) {
+            state.sending = false
+            view.render()
+            failed(error)
+          }
+        })
+      })
+    }
+
     async function openStatus() {
       const info = { dialog: !!dialog, autoReview: options.autoReview, url: options.vaultURL, options }
       if (vault) {
@@ -451,6 +542,21 @@ exports.default = Plugin.define({
         const sessionID = currentSession()
         if (!sessionID) return toast("Keine Sitzung geöffnet.")
         openFindings(sessionID)
+      },
+    }))
+
+    ctx.add(Command, () => ({
+      id: "feedback",
+      title: "Feedback senden",
+      description: "Diesen Chat mit Bewertung (gut/schlecht) und Kommentar an den LLM-Router schicken: /feedback [good|bad] [Kommentar]",
+      keywords: "feedback bewertung gut schlecht kommentar llm-router",
+      group: "llm-router",
+      section: "session",
+      slash: { name: "feedback", arguments: true },
+      run: (input) => {
+        const session = ctx.sessions.current()
+        if (!session) return toast("Keine Sitzung geöffnet.")
+        void openFeedback(session, input)
       },
     }))
 

@@ -9,7 +9,8 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
-  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles })`, {})
+  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
+  feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
 
@@ -740,4 +741,68 @@ test("what a command prints is the model's own when it names only files of this 
   assert.deepEqual(named(`python -c "r=PdfReader(r'C:\\a\\x.pdf'); print(len(r.pages), sys.stdout, w['bottom']/2.0, 'utf-8', 'www.example.com', 'https://a.at/b.pdf')"`), ["C:\\a\\x.pdf"])
   assert.deepEqual(named("cat notes.txt | grep a > out/b.log").sort(), ["notes.txt", "out/b.log"])
   assert.deepEqual(named("python make.py"), ["make.py"])
+})
+
+
+// ---- /feedback ----------------------------------------------------------------------
+
+test("feedback: the first word may be the rating, the rest is the comment", () => {
+  assert.deepEqual(plain(core.feedbackParse("bad die Zahlen sind erfunden")), { rating: "bad", comment: "die Zahlen sind erfunden" })
+  assert.deepEqual(plain(core.feedbackParse("gut")), { rating: "good", comment: "" })
+  assert.deepEqual(plain(core.feedbackParse("👍 passt")), { rating: "good", comment: "passt" })
+  assert.deepEqual(plain(core.feedbackParse("Antwort zu lang")), { rating: "", comment: "Antwort zu lang" })
+  assert.deepEqual(plain(core.feedbackParse("")), { rating: "", comment: "" })
+})
+
+const EXPORT = {
+  info: { id: "ses_1", title: "Lebenslauf Lukas Maier", agent: "build", model: { id: "canto-4", providerID: "llmrouter" } },
+  messages: [
+    { id: "m1", type: "user", text: "Fasse den Lebenslauf von Lukas Maier zusammen, Mail a@b.at" },
+    { id: "m2", type: "assistant", content: [
+      { type: "reasoning", text: "L. Maier arbeitet bei Firma \"Muster\" GmbH" },
+      { type: "tool", name: "websearch", state: { status: "completed", input: { query: "Lukas Maier" }, content: [{ type: "text", text: "Lukas Maier, CIO" }] } },
+      { type: "text", text: "Lukas Maier ist CIO." },
+    ] },
+    { id: "m3", type: "idle" },
+  ],
+}
+
+test("feedback: known values become their placeholders everywhere, longest first", () => {
+  const { value, replaced } = core.feedbackMask(EXPORT, MAP)
+  const text = JSON.stringify(value)
+  assert.ok(!text.includes("Lukas Maier") && !text.includes("a@b.at") && !text.includes("Muster"), text)
+  assert.equal(value.info.title, "Lebenslauf [[PERSON_1]]")
+  assert.equal(value.messages[1].content[0].text, "[[PERSON_1v2]] arbeitet bei [[ORGANIZATION_1]]")
+  assert.equal(value.messages[1].content[1].state.input.query, "[[PERSON_1]]")
+  assert.equal(replaced, 8)
+  assert.equal(EXPORT.info.title, "Lebenslauf Lukas Maier", "the original stays as it was")
+  assert.equal(core.feedbackMask(EXPORT, {}).replaced, 0)
+})
+
+test("feedback: the payload the router takes, and the mask's summary", () => {
+  const payload = core.feedbackPayload({ exported: EXPORT, sessionID: "ses_1", rating: "bad", comment: "x".repeat(5000), masked: true,
+    client: { app: "tui", plugin: "dev" } })
+  assert.equal(payload.session_id, "ses_1")
+  assert.equal(payload.model, "llmrouter/canto-4")
+  assert.equal(payload.agent, "build")
+  assert.equal(payload.rating, "bad")
+  assert.equal(payload.comment.length, 4000)
+  assert.equal(payload.masked, true)
+  assert.equal(payload.transcript, EXPORT)
+  assert.equal(core.feedbackPayload({ exported: EXPORT, rating: "" }).rating, null)
+  assert.deepEqual(plain(core.feedbackStats(EXPORT)).user, 1)
+  const summary = core.feedbackSummary({ rating: "good", comment: "", masked: false }, EXPORT)
+  assert.match(summary, /1 Nachricht\(en\) von dir, 1 Antwort\(en\), 1 Werkzeugaufruf/)
+  assert.match(summary, /KLARTEXT/)
+  assert.equal(core.feedbackPluginVersion(), "dev")
+})
+
+test("feedback: the router client posts to /v1/feedback", async () => {
+  const calls = []
+  const router = core.createRouterClient(async (method, path, body) => {
+    calls.push([method, path, body])
+    return { status: 200, body: JSON.stringify({ ok: true, id: 7 }) }
+  })
+  assert.equal((await router.feedback({ session_id: "s" })).id, 7)
+  assert.deepEqual(calls[0].slice(0, 2), ["POST", "/v1/feedback"])
 })

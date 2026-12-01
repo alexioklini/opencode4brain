@@ -112,7 +112,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
       "vaultURL": "{file:piivault.url}",
       "userKey": "{file:nutzer.key}",        // who you are; your chats in the vault are yours alone
       "localModels": ["llmrouter/canto-4"],  // no check, no masking; required for confidential data
-      "baseURL": "{file:llmrouter.url}",     // only for /moa
+      "baseURL": "{file:llmrouter.url}",     // only for /moa and /feedback
       "apiKey": "{file:llmrouter.key}"
     }
   }],
@@ -240,6 +240,21 @@ section 10.1 and 15 of [docs/pii-schutz.md](docs/pii-schutz.md).
 ### `/moa`
 
 Details of the router's MoA runs in this chat (needs `baseURL` and `apiKey`).
+
+### `/feedback [good|bad] [comment]`
+
+Sends **this chat** to the llm-router's page „Feedback“ (since plugin 0.13.0, router 0.1.280),
+for analysing what worked and what did not. Terminal and desktop open a mask like `/export`:
+
+- **rating** 👍 good, 👎 bad or none, **comment** – both pre-filled from what follows
+  `/feedback` (`/feedback bad invented numbers`);
+- **data**: *masked* (default) – every value the vault knows for this chat is replaced by its
+  placeholder (`[[PERSON_1]]`), as the model saw it – or *plain text*, after an extra
+  confirmation; then names and values are readable on the router.
+
+The chat is the JSON `opencode session export` prints (messages, reasoning, tool calls and
+results). The router learns who sent it from `userKey` (header `x-user-token`). Needs `baseURL`
+and `apiKey`; without the vault only plain text is possible.
 
 ## Tools
 
@@ -658,7 +673,7 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 |---|---|
 | `src/core.js` | shared: what is collected from a request, turning streams back, vault client, review helpers |
 | `src/server.js` | hooks at the model boundary (`context`, `title`, `compaction`, `generate`, `http.response`, `tool execute.before`) and the review event |
-| `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa` |
+| `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa`, `/feedback` |
 | `src/office.js` | Office and PDF files: where the environment lies, what has to be set up, fetching and checking the packages, copying the skill (inlined into `dist/server.js`) |
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |

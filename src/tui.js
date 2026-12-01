@@ -4,11 +4,12 @@
 import fs from "node:fs"
 import os from "node:os"
 
-function httpTransport(base, key) {
+function httpTransport(base, key, extra) {
   return async (method, path, body) => {
     const response = await fetch(base + path, {
       method,
       headers: {
+        ...(extra || {}),
         Authorization: "Bearer " + key,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
@@ -27,6 +28,10 @@ const plugin = {
     const vault = vaultURL && options.vaultKey ? createVaultClient(httpTransport(vaultURL, options.vaultKey)) : null
     const routerURL = String(options.baseURL || "").replace(/\/+$/, "").replace(/\/v1$/, "")
     const router = routerURL && options.apiKey ? createRouterClient(httpTransport(routerURL, options.apiKey)) : null
+    // A feedback names its sender: the user's key tells the router who it is.
+    const feedbackRouter = routerURL && options.apiKey
+      ? createRouterClient(httpTransport(routerURL, options.apiKey, options.userKey ? { "x-user-token": options.userKey } : {}))
+      : null
     const toast = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Schutz", message })
     const fail = (error) => toast(String((error && error.message) || error), "error")
     if (!vault) toast("vaultURL und userKey fehlen in den Plugin-Optionen: Anfragen werden nicht gesendet.", "error")
@@ -274,6 +279,86 @@ const plugin = {
       }
     }
 
+    // /feedback [good|bad] [comment]: a mask like /export – rating, comment, masked or plain
+    // text – then the whole chat goes to the router's feedback page.
+    async function feedbackPanel(sessionID, input) {
+      const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "Feedback", message })
+      const failed = (error) => say(String((error && error.message) || error), "error")
+      if (!feedbackRouter) return say("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.", "error")
+      if (!sessionID) return say("Keine Sitzung geöffnet.")
+      let exported
+      try {
+        exported = await ctx.client.experimental.session.export({ sessionID })
+      } catch (error) {
+        return failed(error)
+      }
+      const state = { ...feedbackParse(input), masked: Boolean(vault) }
+      let cursor = "send"
+      for (;;) {
+        const lines = feedbackSummary(state, exported).split("\n")
+        const choice = await ctx.ui.dialog.select({
+          title: "Feedback an den LLM-Router",
+          current: cursor,
+          options: [
+            { title: "Bewertung: " + FEEDBACK_RATING_LABEL[state.rating || ""], value: "rating", description: "gut, schlecht oder ohne" },
+            { title: "Kommentar: " + (state.comment || "–"), value: "comment", description: "was gut oder schlecht war" },
+            {
+              title: state.masked ? "Daten: maskiert" : "Daten: KLARTEXT",
+              value: "masked",
+              description: vault ? "umschalten: maskiert (Platzhalter) oder Klartext (echte Namen und Werte)" : "ohne PII-Dienst nur Klartext",
+            },
+            { title: "Senden", value: "send", description: lines[0] + " · " + lines[1] },
+            { title: "Abbrechen", value: "cancel" },
+          ],
+        })
+        if (!choice || choice === "cancel") return
+        cursor = choice
+        if (choice === "rating") {
+          const rating = await ctx.ui.dialog.select({
+            title: "Bewertung",
+            current: state.rating || "",
+            options: [
+              { title: FEEDBACK_RATING_LABEL.good, value: "good" },
+              { title: FEEDBACK_RATING_LABEL.bad, value: "bad" },
+              { title: FEEDBACK_RATING_LABEL[""], value: "" },
+            ],
+          })
+          if (rating !== undefined) state.rating = rating
+        } else if (choice === "comment") {
+          const comment = await ctx.ui.dialog.prompt({ title: "Kommentar", description: "Optional: was war gut oder schlecht?", value: state.comment })
+          if (comment !== undefined) state.comment = comment.trim().slice(0, FEEDBACK_MAX_COMMENT)
+        } else if (choice === "masked") {
+          if (vault) state.masked = !state.masked
+        } else if (choice === "send") {
+          if (!state.masked) {
+            const sure = await ctx.ui.dialog.confirm({
+              title: "Klartext senden?",
+              message: "Der Chat geht mit allen Namen, Adressen und Werten an den Router und ist dort auf der Seite „Feedback“ lesbar.",
+              label: { confirm: "Klartext senden", cancel: "Zurück" },
+            })
+            if (!sure) continue
+          }
+          try {
+            let transcript = exported
+            let replaced = 0
+            if (state.masked) {
+              const masked = feedbackMask(exported, await vault.tokens(sessionID))
+              transcript = masked.value
+              replaced = masked.replaced
+            }
+            const result = await feedbackRouter.feedback(feedbackPayload({
+              exported: transcript, sessionID, rating: state.rating, comment: state.comment, masked: state.masked,
+              client: { app: "tui", plugin: feedbackPluginVersion(), hostname: os.hostname(), os: os.platform() + " " + os.release() },
+            }))
+            say(`Feedback gesendet (Nr. ${result && result.id}${state.masked ? `, ${replaced} Wert(e) maskiert` : ", Klartext"}).`, "success")
+          } catch (error) {
+            failed(error)
+          }
+          return
+        }
+      }
+    }
+
     const statusPanel = async () => {
       const info = { dialog: open, autoReview: options.autoReview, url: vaultURL, options }
       if (vault) {
@@ -307,6 +392,14 @@ const plugin = {
         palette: true,
         slash: { name: "pii" },
         run: () => void findingsPanel(currentSession()),
+      }, {
+        id: "opencode4brain.feedback",
+        title: "Feedback senden",
+        description: "Diesen Chat mit Bewertung (gut/schlecht) und Kommentar an den LLM-Router schicken: /feedback [good|bad] [Kommentar]",
+        group: "llm-router",
+        palette: true,
+        slash: { name: "feedback", arguments: true },
+        run: (input) => void feedbackPanel(currentSession(), input),
       }, {
         id: "opencode4brain.moa",
         title: "MoA-Details",

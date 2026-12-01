@@ -694,6 +694,8 @@ function createVaultClient(transport) {
 function createRouterClient(transport) {
   const call = piiCaller(transport, "Router")
   return {
+    // A rated chat for the router's feedback page (feedbackPayload); answers {ok, id, received_at}.
+    feedback: (payload) => call("POST", "/v1/feedback", payload),
     // MoA runs of this opencode session, newest first; metadata only (no texts).
     async moaRuns(sessionID, limit) {
       const query = "?client_session=" + encodeURIComponent(sessionID) + (limit ? "&limit=" + Number(limit) : "")
@@ -1086,3 +1088,101 @@ function createMoaWatcher(client, announce) {
     }
   }
 }
+
+// ---- /feedback: a chat, rated, to the router ------------------------------------------
+
+const FEEDBACK_RATING_LABEL = { good: "👍 gut", bad: "👎 schlecht", "": "ohne Bewertung" }
+const FEEDBACK_MAX_COMMENT = 4000
+
+// "/feedback bad die Antwort erfand Zahlen": the first word may be the rating.
+function feedbackParse(input) {
+  const text = String(input || "").trim()
+  const match = text.match(/^(\S+)\s*([\s\S]*)$/)
+  if (!match) return { rating: "", comment: "" }
+  const word = match[1].toLowerCase()
+  if (["good", "gut", "+", "👍", "+1"].includes(word)) return { rating: "good", comment: match[2].trim() }
+  if (["bad", "schlecht", "-", "👎", "-1"].includes(word)) return { rating: "bad", comment: match[2].trim() }
+  return { rating: "", comment: text }
+}
+
+// Replaces every value the vault knows for the chat by its placeholder, in every string of
+// the export (texts, tool input and output, titles). Longer values first, so "Lukas Maier"
+// becomes one placeholder and not "Lukas [[PERSON_2]]". Returns the copy and the count.
+function feedbackMask(value, tokens) {
+  const pairs = Object.entries(tokens || {})
+    .filter(([token, text]) => typeof text === "string" && text.trim().length >= 2 && /^\[\[/.test(token))
+    .map(([token, text]) => [text, token])
+    .sort((a, b) => b[0].length - a[0].length)
+  let replaced = 0
+  const mask = (text) => {
+    let out = text
+    for (const [plain, token] of pairs) {
+      if (!out.includes(plain)) continue
+      const parts = out.split(plain)
+      replaced += parts.length - 1
+      out = parts.join(token)
+    }
+    return out
+  }
+  const walk = (item) => {
+    if (typeof item === "string") return pairs.length ? mask(item) : item
+    if (Array.isArray(item)) return item.map(walk)
+    if (item && typeof item === "object") {
+      const copy = {}
+      for (const [key, inner] of Object.entries(item)) copy[key] = walk(inner)
+      return copy
+    }
+    return item
+  }
+  return { value: walk(value), replaced }
+}
+
+// Counts for the mask: how much of the chat goes out.
+function feedbackStats(exported) {
+  const messages = (exported && Array.isArray(exported.messages)) ? exported.messages : []
+  const count = (type) => messages.filter((m) => m && m.type === type).length
+  let tools = 0
+  for (const m of messages) for (const part of (m && Array.isArray(m.content) ? m.content : [])) if (part && part.type === "tool") tools++
+  return { user: count("user"), assistant: count("assistant"), tools, bytes: JSON.stringify(exported || {}).length }
+}
+
+function feedbackModel(exported) {
+  const model = (exported && exported.info && exported.info.model) || {}
+  return [model.providerID, model.id].filter(Boolean).join("/")
+}
+
+// What /v1/feedback of the router takes (llm-router docs/feedback.md).
+function feedbackPayload({ exported, sessionID, rating, comment, masked, client }) {
+  const info = (exported && exported.info) || {}
+  return {
+    session_id: String(sessionID || info.id || ""),
+    title: String(info.title || "").slice(0, 300),
+    rating: rating === "good" || rating === "bad" ? rating : null,
+    comment: String(comment || "").slice(0, FEEDBACK_MAX_COMMENT),
+    masked: Boolean(masked),
+    model: feedbackModel(exported).slice(0, 200),
+    agent: String(info.agent || "").slice(0, 60),
+    client: client || {},
+    transcript: exported,
+  }
+}
+
+// The mask's summary, the same in terminal and desktop.
+function feedbackSummary(state, exported) {
+  const stats = feedbackStats(exported)
+  return [
+    `Chat: ${(exported && exported.info && exported.info.title) || "ohne Titel"} (${feedbackModel(exported) || "Modell unbekannt"})`,
+    `Inhalt: ${stats.user} Nachricht(en) von dir, ${stats.assistant} Antwort(en), ${stats.tools} Werkzeugaufruf(e), ${Math.max(1, Math.round(stats.bytes / 1024))} KB`,
+    `Bewertung: ${FEEDBACK_RATING_LABEL[state.rating || ""]}`,
+    `Kommentar: ${state.comment ? state.comment : "–"}`,
+    state.masked
+      ? "Daten: maskiert – bekannte Personendaten als Platzhalter wie [[PERSON_1]], so wie das Modell sie gesehen hat"
+      : "Daten: KLARTEXT – der Chat geht mit allen Namen und Werten an den Router",
+  ].join("\n")
+}
+
+// The version of this plugin, stamped in by build.mjs.
+function feedbackPluginVersion() {
+  return typeof OPENCODE4BRAIN_VERSION === "string" ? OPENCODE4BRAIN_VERSION : "dev"
+}
+

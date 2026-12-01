@@ -24,7 +24,7 @@ du ──► opencode ──► Plugin (Server-Teil, Hooks) ──► LLM-Router
 |---|---|---|
 | **PII-Vault** (`pii-vault/`) | M4, Port 8765, launchd `dev.piivault.server` | Erkennung (Microsoft Presidio + spaCy), Platzhalter, Entscheidungen, Prüfungen, Zwischenspeicher. Hält **alle** Daten. |
 | **Plugin, Server-Teil** (`src/server.js`) | im opencode-Server auf deinem Rechner | Hooks an der Modellgrenze: decken, zurückübersetzen, sperren. Hält **keine** Daten. |
-| **Plugin, Terminal und Desktop** (`src/tui.js`, `src/gui.js`) | in der Oberfläche | Prüfdialog, `/pii`, `/pii-status`, `/moa`. Halten **keine** Daten. |
+| **Plugin, Terminal und Desktop** (`src/tui.js`, `src/gui.js`) | in der Oberfläche | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback`. Halten **keine** Daten. |
 | **LLM-Router** | M4, Port 8424 | Reicht Anfragen an die Modelle weiter. Hat mit PII nichts mehr zu tun. |
 
 Grundsätze:
@@ -911,6 +911,15 @@ Platzhalter und Art.
 - **Aufbewahrung:** Der wöchentliche Aufräumlauf löscht Protokollzeilen, die älter als 30 Tage sind.
 - Zusätzlich schreibt der Dienst unerwartete Fehler in `~/.pii-vault/server.error.log`.
 
+**Feedback (`/feedback`, ab Plugin 0.13.0).** Ein Feedback schickt den ganzen Chat an den
+LLM-Router (Seite „Feedback“, `llm-router/docs/feedback.md`). Die Maske in Terminal und
+Desktop steht auf **maskiert**: Das Plugin holt die Platzhalter des Chats vom Dienst
+(`GET /v1/sessions/<Chat>/tokens`) und ersetzt jeden bekannten Wert im Export durch seinen
+Platzhalter, längere Werte zuerst – der Router sieht den Chat so, wie ihn das Modell gesehen hat.
+Werte, die der Dienst nie gefunden hat (etwa in Antworten eines lokalen Modells, das ungeprüft
+arbeitet), bleiben stehen. **Klartext** wählt der Nutzer ausdrücklich, mit einer zweiten
+Bestätigung; dann liegen Personendaten im Router. Entscheidung des Nutzers vom 01.12.2026.
+
 ## 11. Zwischenspeicher und Geschwindigkeit
 
 Bei jeder Modellanfrage geht der ganze Verlauf an den Dienst. Rechenzeit kostet nur, was neu ist.
@@ -1076,7 +1085,7 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `failOpen` | aus | an: bei Ausfall des Dienstes ungeschützt senden |
 | `protect` | an | aus: Schutz ganz abschalten |
 | `timeoutMs` | 120000 | Höchstdauer eines Aufrufs beim Dienst |
-| `baseURL`, `apiKey` | – | Router, nur für `/moa` |
+| `baseURL`, `apiKey` | – | Router, nur für `/moa` und `/feedback` |
 
 Dienst (Umgebungsvariablen in der launchd-Datei):
 
@@ -1511,5 +1520,5 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `src/core.js` | gemeinsamer Kern: Texte sammeln, Prüfstufen und Herkunft, Ströme zurückübersetzen, Dienst-Aufrufe |
 | `src/server.js` | Hooks und Ereignis |
 | `src/office.js`, `skills/office-files/`, `office/` | Office- und PDF-Dateien: Einrichten der Python-Umgebung, Skill mit `doc2md.py`, Bau der Pakete |
-| `src/tui.js`, `src/gui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa` |
+| `src/tui.js`, `src/gui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback` |
 | `test/`, `pii-vault/tests/` | Tests; `test/e2e.mjs` fährt echten Dienst, echtes opencode und ein Schein-Modell |
