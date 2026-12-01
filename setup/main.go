@@ -273,8 +273,9 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 		agentLine(e, m)
 	}
 	// A device that was set up by hand (or with a version before the service) gets the
-	// update service with its next change.
-	if !dry && !e.unattended && exists(e.cliPath()) && os.Getenv("BRAIN_SETUP_REEXEC") == "" {
+	// update service with its next change – also in the run a previous version starts after
+	// it replaced itself (that version knows no service).
+	if !dry && !e.unattended && exists(e.cliPath()) {
 		if err := e.ensureAgent(); err != nil {
 			e.say("Hinweis: Update-Dienst nicht eingerichtet: %v", err)
 		}
