@@ -6,9 +6,9 @@
 # $env:BRAIN_SETUP_FROM names another place to load the program from (a local update server's files/ folder).
 $ErrorActionPreference = 'Stop'
 
-$Version = '0.2.0'
-$ShaX64 = '7b1e9fa174c950eab7a5aa3eb47da3dae743f4d3e7c68a23ec2e92ca2ed69ab2'
-$ShaArm64 = '84a7975c39bd6b853707834269c295eceaa0c8f3a18d517cf2e6d3acdb71807e'
+$Version = '0.3.0'
+$ShaX64 = '4cc1b9211e21d3a40ebb14892997ec7a9ef05a41a23edfaab8c4704d4ece2e61'
+$ShaArm64 = '871521aae9e508f793aebcf8aaf6f9290ef08288cad28692d6a25be7f9fd1dda'
 
 if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') {
   $platform = 'windows-arm64'; $sum = $ShaArm64
