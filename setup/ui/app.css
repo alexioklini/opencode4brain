@@ -88,6 +88,7 @@ main { flex: 1; overflow: auto; padding: 20px 22px 8px; }
 .hero-text { flex: 1; min-width: 0; }
 .hero-title { font-size: 18px; font-weight: 650; }
 .hero-sub { color: var(--muted); margin-top: 2px; }
+.agent-line { color: var(--text); margin-top: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .hero-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
 .hero-list li { padding: 2px 0; display: flex; gap: 7px; align-items: baseline; }
 .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

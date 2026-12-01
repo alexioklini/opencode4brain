@@ -618,6 +618,15 @@ exports.default = Plugin.define({
         openReview(review)
       }).catch(() => {})
     }
+    // What brain-setup's update service says: a new version, an update the administrator
+    // forces (also as a system notification), done, failed.
+    function onUpdate(event) {
+      const notice = (event && event.data) || {}
+      if (!notice.message) return
+      ctx.toast.show({ variant: updateToastVariant(notice.kind, "gui"), title: notice.title, description: notice.message,
+        ...(notice.kind === "forced" ? { duration: 60000 } : {}) })
+      if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
+    }
     function onTurn(event) {
       const sessionID = event && event.data && event.data.sessionID
       if (watchMoa && sessionID && sessionID === currentSession()) watchMoa(sessionID).catch(() => {})
@@ -629,6 +638,7 @@ exports.default = Plugin.define({
         const server = ctx.servers.get(id)
         if (!server || !server.data || typeof server.data.on !== "function") continue
         offs.push(server.data.on(PII_REVIEW_EVENT, onReview))
+        offs.push(server.data.on(UPDATE_EVENT, onUpdate))
         offs.push(server.data.on("session.execution.started", onTurn))
         offs.push(server.data.on("session.execution.succeeded", onTurn))
       }

@@ -12,3 +12,4 @@ pii-vault/.venv/
 setup/setup
 setup/setup.exe
 setup/brain-setup
+setup/*.syso

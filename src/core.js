@@ -36,8 +36,12 @@ const PII_COLUMN_NOTE = "Eine Spalte gilt als Ganzes und wird als Regel gemerkt,
 
 // The server half tells terminal and desktop about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
-const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } } } }
+const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } } } }
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
+// The same way the server half passes on what brain-setup's update service says (a new
+// version, an update the administrator forces, done, failed): UPDATE_EVENT with
+// {id, kind, title, message}.
+const UPDATE_EVENT = "rpc.opencode4brain.update"
 
 const PII_TOKEN = /\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]/g
 
@@ -1229,3 +1233,65 @@ function feedbackMineDetails(item) {
   return lines.join("\n")
 }
 
+
+// ---- brain-setup's update service ------------------------------------------------------------
+// The service (setup/agent.go) writes ~/.brain-setup/agent.json; its `notice` is what the user
+// should hear about. The server half reads the file now and then and passes each notice on
+// once; a new version is said again after an hour, a forced update once more shortly before it
+// runs, a finished or failed update only while it is fresh.
+const UPDATE_REPEAT_MS = 60 * 60 * 1000
+const UPDATE_FRESH_MS = 30 * 60 * 1000
+
+function createUpdateWatcher(read, emit, now = () => Date.now()) {
+  let lastID = ""
+  let lastAt = 0
+  let warned = ""
+  return function tick() {
+    let info
+    try {
+      info = JSON.parse(read())
+    } catch {
+      return null
+    }
+    const notice = info && info.notice
+    if (!notice || !notice.id || !notice.kind) {
+      lastID = ""
+      return null
+    }
+    const time = now()
+    let say = notice.id !== lastID
+    if (notice.kind === "available" && !say) say = time - lastAt >= UPDATE_REPEAT_MS
+    if ((notice.kind === "updated" || notice.kind === "failed") && say) {
+      const at = Date.parse(notice.at || "")
+      if (!(time - at < UPDATE_FRESH_MS)) {
+        lastID = notice.id
+        return null
+      }
+    }
+    if (notice.kind === "forced" && !say && warned !== notice.id) {
+      // Shortly before it runs: once more.
+      const deadline = Date.parse((info.forced && info.forced.deadline) || "")
+      if (deadline - time <= 90 * 1000) {
+        warned = notice.id
+        say = true
+      }
+    }
+    if (!say) return null
+    lastID = notice.id
+    lastAt = time
+    const event = { id: notice.id, kind: notice.kind, title: String(notice.title || "opencode"), message: String(notice.message || "") }
+    try {
+      void Promise.resolve(emit(event)).catch(() => {})
+    } catch {
+      // A screen that is gone hears it next time.
+    }
+    return event
+  }
+}
+
+// How terminal and desktop show a notice: the kind decides the colour; a forced update is
+// also announced by the system, as the user may be looking elsewhere.
+function updateToastVariant(kind, ui) {
+  if (ui === "tui") return { available: "info", updated: "success", failed: "warning", forced: "warning" }[kind] || "info"
+  return { available: "default", updated: "success", failed: "default", forced: "error" }[kind] || "default"
+}

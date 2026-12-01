@@ -15,8 +15,13 @@ oder am Terminal:
   im Terminal;
 - meldet den Zustand des Geräts an den LLM-Router (Seite „Geräte“ dort).
 
-**Jede Änderung braucht den Admin-Schlüssel**; Ansehen, Prüfen und Doctor nicht. Es gibt keinen
-Zeitplan und keine Änderung von selbst – das Symbol schaut nur alle 30 Minuten nach.
+- hält das Gerät mit einem **Update-Dienst** aktuell: alle 10 Minuten prüfen, einen neuen Stand
+  einspielen, sobald 5 Minuten lang kein Chat lief, ein gescheitertes Update zurücknehmen und
+  nicht wiederholen; App, `status` und opencode zeigen, was ansteht; der Router kann ein Update
+  erzwingen.
+
+**Jede Änderung von Hand braucht den Admin-Schlüssel**; Ansehen, Prüfen und Doctor nicht. Der
+Update-Dienst braucht keinen: Er spielt nur den signierten zentralen Stand ein.
 
 Wie alles zusammenhängt – App, Admin-Schlüssel, Meldung, Zusammenführen, Manifest, Signatur,
 Quellen, Grenzen – steht in [`docs/setup.md`](../docs/setup.md); hier steht die Bedienung.
@@ -53,6 +58,8 @@ die Eingaben werden sofort gegen die Dienste geprüft. Mit lokalem Update-Server
 |---|---|
 | `brain-setup install` | komplette Einrichtung: Zugangsdaten abfragen, CLI und Desktop-App installieren, `opencode.json` anlegen, Ergebnis prüfen (Admin-Schlüssel) |
 | `brain-setup update` | bringt alles auf den aktuellen Stand; fragt nur nach Zugangsdaten, die fehlen (Admin-Schlüssel; `--force`: auch während einer Sitzung) |
+| `brain-setup status` | Zustand des Update-Dienstes: neuer Stand, Update ausstehend (und warum), eingespielt, gescheitert (Rückgabe 0 aktuell, 2 steht an, 1 Fehler) |
+| `brain-setup autoupdate on\|off` | neue Stände selbst einspielen (Vorgabe) oder nur melden (Admin-Schlüssel; in der App: „Updates selbst einspielen“) |
 | `brain-setup check` | zeigt, was vom aktuellen Stand abweicht; ändert nichts (Rückgabe 2 bei Abweichung) |
 | `brain-setup doctor` | `check`, dazu Programme, `opencode.json`, Zugangsdaten, Dienst, Router und PII-Dienst samt Schlüsseln; ändert nichts |
 | `brain-setup credentials` | fragt Adressen und Schlüssel neu ab und startet den Dienst neu (Admin-Schlüssel) |
@@ -107,12 +114,14 @@ go run . app --serve      # nur der Dienst der App; die ausgegebene Adresse im B
 | `admin.go` | Admin-Schlüssel: Hash, Prüfung, Abfrage, `adminkey` |
 | `credentials.go` | Zugangsdaten abfragen, ablegen und gegen die Dienste prüfen |
 | `status.go` | Zustand des Geräts, Kosten, Nutzer, Meldung an den Router |
+| `agent.go` | der Update-Dienst: prüfen, auf eine Chat-Pause warten, einspielen, Befehle des Routers, `agent.json`, `status`, `autoupdate` |
+| `winres.go` | das Symbol der Windows-Programme als Ressource (`winicon`, vom Bau aufgerufen) |
 | `foreign.go` | ein anderes opencode im Suchpfad erkennen und (npm) entfernen |
 | `app.go`, `app_server.go` | App: ein Exemplar, Fenster-Prozess, lokaler Dienst mit Token und Vorgängen |
 | `tray.go`, `window_darwin.go`, `window_windows.go` | Symbol und Menü, Fenster (WebKit bzw. WebView2) |
 | `ui/` | die Seite des Fensters (HTML, CSS, JavaScript, ohne fremde Bibliotheken) |
 | `icons.go` | Symbole, gezeichnet: Menüleiste, Infobereich, App |
-| `place_darwin.go`, `place_windows.go` | App-Paket, Start bei der Anmeldung, opencode öffnen, System |
+| `place_darwin.go`, `place_windows.go` | App-Paket, Start bei der Anmeldung, Update-Dienst (LaunchAgent bzw. Run-Eintrag), opencode öffnen, System |
 | `apply.go` | ein Lauf: vergleichen, ändern, Neustart, Zurücknehmen |
 | `merge.go`, `jsonc.go` | `opencode.json` zusammenführen, JSON mit Kommentaren an Ort und Stelle ändern |
 | `manifest.go` | Manifest, Signatur, Quellen, Dateien mit Prüfsumme laden |

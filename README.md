@@ -597,21 +597,27 @@ versions), **installs** the opencode CLI and desktop app and **writes `opencode.
 merges an existing one, so that everything the user set up stays. The window shows state,
 versions and the user's costs as the LLM router reports them (today, this week, 7 and 30 days),
 has wizards for setting up and fixing, and opens opencode as desktop app (a running one comes to
-the front) or in a terminal. **Every change needs a predefined admin key**; looking does not.
-Each device reports its state to the router, which lists all devices on its "Geräte" page. No
-schedule and no change by itself.
+the front) or in a terminal. **Every change by hand needs a predefined admin key**; looking does
+not. Since 0.4.0 an **update service** (`brain-setup agent`: LaunchAgent on macOS, the user's
+Run key on Windows) checks every 10 minutes and brings a new state in once no chat has run for
+5 minutes, otherwise it looks again 10 minutes later; a failed update is taken back
+(configuration and CLI) and not tried again. App, `brain-setup status` and opencode itself (a
+message from the plugin, terminal and desktop) show "new version", "update pending", done or
+failed. In the router's "Geräte" page an admin forces an update on chosen devices or on all,
+with a lead time; opencode then tells its users to finish their work. Each device reports its
+state to the router, which lists all devices there.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.sh | sh    # macOS
 irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.ps1 | iex          # Windows
-~/.brain-setup/brain-setup app | update | check | doctor | credentials
+~/.brain-setup/brain-setup app | status | update | check | doctor | credentials | autoupdate on|off
 ```
 
 Providing a new plugin or opencode version or new models is an edit of the manifest and
 `node setup/build.mjs --sign <channel>`. Usage is in [setup/README.md](setup/README.md), the
 whole construct in German in [docs/setup.md](docs/setup.md). Tested on a Mac in separate home
 folders against a real opencode 2.4.3, router and PII service; costs and device reports need
-llm-router 0.1.279. **Windows is untested.**
+llm-router 0.1.279, forcing updates llm-router 0.1.281. **Windows is untested.**
 
 ## Limits
 
@@ -657,7 +663,7 @@ the way:
 | [docs/plan-last.md](docs/plan-last.md): the service for 70 concurrent users | **Done for the M4**: with users pausing between turns all four target times are met by a wide margin; with 70 requests in the very same moment a tool result takes 4.6 s in the median instead of 3 s. Large tables are done too: one rule per column (service 1.3.0), and since 0.10.0 / service 1.4.0 only the placeholders a request carried are fetched for its answer, the list of values comes in pages with column values as one line per type, and `bench.py --profile table` measures it. **Open:** running the service on a Windows server of its own, a measurement while the local model is generating, and several main processes for the service (described in the plan, not started): ten users reading a 5,000-row table each in the very same moment still wait for each other (5.3 s in the median, down from 8.2 s since the table analysis moved into the detection processes). |
 | [docs/plan-nutzer.md](docs/plan-nutzer.md): users, teams, decisions per user, column rules | done |
 | [docs/plan-korpus.md](docs/plan-korpus.md): project corpus in the wiki plugin | done (`wiki-v1.5.0`) |
-| [docs/setup.md](docs/setup.md): setting a device up and bringing it up to date (brain-setup) | `setup-v0.3.2`: app with menu bar / notification area icon and window (state, versions, costs, setup and fix wizards, opening opencode), admin key for every change, device reports to the router; runs only when called. Windows files (both programs and the desktop installer) come only as zip files, because firewalls block `.exe` downloads. A progress bar per download; an opencode from npm ahead on the search path is reported and removed by the fix wizard. Tested on a Mac in separate home folders. **Open:** never run on Windows, the real desktop app never installed by it, not yet set up on a device in daily use. |
+| [docs/setup.md](docs/setup.md): setting a device up and bringing it up to date (brain-setup) | `setup-v0.4.0`: app with menu bar / notification area icon and window (state, versions, costs, setup and fix wizards, opening opencode), admin key for every change by hand, device reports to the router; an update service brings new states in during a pause of the chats, takes a failed update back and does not retry it, and runs an update the router forces; the Windows programs carry the app icon. Windows files (both programs and the desktop installer) come only as zip files, because firewalls block `.exe` downloads. A progress bar per download; an opencode from npm ahead on the search path is reported and removed by the fix wizard. Tested on a Mac in separate home folders. **Open:** never run on Windows, the real desktop app never installed by it, not yet set up on a device in daily use; the update service tested only against a stand-in opencode and router (not the real LaunchAgent/Run entry, its restart after a self-update, nor the messages in real opencode). |
 | [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`); designed new documents (`office-create`) built for 0.12.0, **not yet published**. **Open:** the Windows side was never run on a Windows machine. |
 
 ## Development
@@ -682,7 +688,7 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |
 | `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |
-| `setup/` | brain-setup (Go): `main.go` (commands), `admin.go` (admin key), `credentials.go`, `status.go` (state, costs, report), `app.go`/`app_server.go`/`tray.go`/`window_*.go`/`ui/` (the app), `apply.go` (one run), `merge.go` and `jsonc.go` (merging `opencode.json` in place), `manifest.go` (signature, sources), `install.go`/`place_*.go` (programs, app bundle, login item), `channels/` (the signed manifests), `build.mjs` |
+| `setup/` | brain-setup (Go): `main.go` (commands), `admin.go` (admin key), `credentials.go`, `status.go` (state, costs, report), `agent.go` (update service), `winres.go` (icon of the Windows programs), `app.go`/`app_server.go`/`tray.go`/`window_*.go`/`ui/` (the app), `apply.go` (one run), `merge.go` and `jsonc.go` (merging `opencode.json` in place), `manifest.go` (signature, sources), `install.go`/`place_*.go` (programs, app bundle, login item), `channels/` (the signed manifests), `build.mjs` |
 | `pii-vault/` | the service: `normalize.py` (spellings), `vault.py` (placeholders), `detect.py` (Presidio), `structured.py` (tables and column types), `engine.py` (decisions, reviews, diary), `app.py` (HTTP), `gui.py` and `web/` (web GUI), `tools/bench.py` (load test) |
 
 **Before every release** of either plugin, go through the skills that ship with them

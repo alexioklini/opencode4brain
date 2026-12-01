@@ -72,7 +72,8 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 			if showAtStart || (s != nil && s.Overall == "setup") {
 				keeper.show()
 			}
-			// The state is looked at again every half hour; nothing is changed.
+			// The state is looked at again every half hour, and whenever the update service
+			// reports something (watchAgent); the icon itself changes nothing.
 			for range time.Tick(30 * time.Minute) {
 				srv.refresh()
 			}
@@ -87,6 +88,7 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 				case <-window.ClickedCh:
 					keeper.show()
 				case <-check.ClickedCh:
+					e.triggerAgent()
 					go srv.refresh()
 				case <-quit.ClickedCh:
 					systray.Quit()

@@ -1,9 +1,9 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 01.12.2026 · `brain-setup` 0.3.2 · macOS und Windows · opencode 2.4.3
+Stand: 01.12.2026 · `brain-setup` 0.4.0 · macOS und Windows · opencode 2.4.3
 
-`brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es später
-**auf Aufruf** auf den aktuellen Stand bringt:
+`brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
+**von selbst** auf dem aktuellen Stand hält:
 
 - Es **fragt ab**, was nur dieses Gerät bzw. dieser Nutzer hat und was nicht zentral liegen
   soll: Adressen von LLM-Router und PII-Dienst, API-Schlüssel, Nutzerschlüssel. Diese Werte
@@ -18,15 +18,21 @@ Stand: 01.12.2026 · `brain-setup` 0.3.2 · macOS und Windows · opencode 2.4.3
   bzw. im Infobereich der Taskleiste (Windows) und ein Fenster mit Zustand, Versionen, Kosten
   des Nutzers und Assistenten für Einrichtung und Beheben. Von dort öffnet sich opencode als
   Desktop-App (eine laufende kommt nach vorne) oder im Terminal.
-- **Jede Änderung braucht den Admin-Schlüssel** (Abschnitt 11): Einrichten, Aktualisieren,
-  Zugangsdaten ändern, Dienst neu starten, Entfernen. Ansehen, `check` und `doctor` sind frei.
+- Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 10 Minuten und spielt
+  einen neuen Stand ein, sobald 5 Minuten lang kein Chat lief. Ein gescheitertes Update wird
+  zurückgenommen und nicht wiederholt. App, `brain-setup status` und opencode selbst zeigen,
+  was ansteht; im LLM-Router lässt sich ein Update für einzelne oder alle Geräte erzwingen.
+- **Jede Änderung von Hand braucht den Admin-Schlüssel** (Abschnitt 11): Einrichten,
+  Aktualisieren, Zugangsdaten ändern, Dienst neu starten, Entfernen. Ansehen, `check` und
+  `doctor` sind frei. Der Update-Dienst braucht keinen: Er spielt nur ein, was das signierte
+  Manifest nennt.
 - Jedes Gerät **meldet seinen Zustand an den LLM-Router**, der ihn auf der Seite „Geräte“
   zeigt (Abschnitt 12).
 
-**Kein Zeitplan, keine Änderung von selbst.** `brain-setup` ändert nur etwas, wenn jemand es
-mit dem Admin-Schlüssel anstößt. Das Symbol der App schaut alle 30 Minuten nach dem Zustand
-und meldet ihn dem Router; es lädt und installiert dabei nichts. (Version 0.1.0 lief alle vier
-Stunden von selbst; das ist seit 0.2.0 entfernt.)
+**Änderungen von selbst nur durch den Update-Dienst.** Er spielt ausschließlich den signierten
+zentralen Stand ein, nie etwas anderes, und nur in einer Chat-Pause (außer der Router erzwingt
+es). Mit `brain-setup autoupdate off` (oder dem Schalter „Updates selbst einspielen“ in der App)
+meldet er einen neuen Stand nur noch.
 
 Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fyne.io/systray`,
 `webview_go` auf macOS und `go-webview2` auf Windows), die Kurzfassung für die Bedienung in
@@ -38,6 +44,8 @@ Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fy
 |---|---|---|
 | Programm | macOS: `~/Applications/Brain Setup.app`, dazu `~/.brain-setup/brain-setup` als Verweis für das Terminal; Windows: `~/.brain-setup/brain-setup.exe` (Konsole) und `brain-setup-app.exe` (Symbol und Fenster) | einrichten, prüfen, aktualisieren, App |
 | Start bei der Anmeldung (wählbar) | macOS: LaunchAgent `dev.opencode4brain.setup.app` (nur `RunAtLoad`); Windows: `HKCU\…\Run` Wert `brain-setup` | startet nur das Symbol |
+| Update-Dienst (immer, seit 0.4.0) | macOS: LaunchAgent `dev.opencode4brain.setup.agent` (`RunAtLoad`, `KeepAlive` bei Fehler-Ende); Windows: `HKCU\…\Run` Wert `brain-setup-agent` (`brain-setup-app.exe agent`, ohne Fenster) | prüft und aktualisiert (Abschnitt 13) |
+| Zustand des Dienstes | `~/.brain-setup/agent.json` | was er sieht und tut, seine Meldung an opencode; App, `status` und Plugin lesen sie |
 | Einstellungen des Geräts | `~/.brain-setup/settings.json` | Quellen, Kanal, ob die Desktop-App dazugehört |
 | Gedächtnis | `~/.brain-setup/state.json` | zuletzt angenommener Stand, selbst geschriebene Vorgaben, verwaltete Plugins, letzter Lauf |
 | Protokoll | `~/.brain-setup/log.txt` | jede Zeile jedes ändernden Laufs, ohne Zugangsdaten (ab 1 MB: `log.old.txt`) |
@@ -54,7 +62,9 @@ App kommt in diesem Fall nach `~/Applications`.
 ```
 brain-setup install      komplette Einrichtung (--source …, --channel …, --no-desktop)
 brain-setup update       bringt alles auf den aktuellen Stand (--force: auch während einer Sitzung)
-brain-setup check        zeigt, was abweicht, und ändert nichts
+brain-setup status       Zustand des Update-Dienstes: neuer Stand, ausstehend, eingespielt, gescheitert
+brain-setup autoupdate on|off   neue Stände selbst einspielen (Vorgabe) oder nur melden (Admin-Schlüssel)
+brain-setup check        zeigt, was abweicht, und ändert nichts (dazu eine Zeile zum Update-Dienst)
 brain-setup doctor       check, dazu: Programme, opencode.json, Zugangsdaten, Dienst, Router, PII-Dienst
 brain-setup credentials  fragt Adressen und Schlüssel neu ab
 brain-setup remove-other entfernt ein opencode aus npm (@opencode/cli, opencode-ai), das im Suchpfad
@@ -63,7 +73,11 @@ brain-setup uninstall    entfernt brain-setup; opencode, Konfiguration und Zugan
 brain-setup mirror DIR   legt Manifest und alle Dateien für einen lokalen Update-Server ab
 brain-setup app          Symbol und Fenster (--background: ohne Fenster beim Start)
 brain-setup adminkey F   erzeugt einen Admin-Schlüssel in der Datei F und gibt den Hash für das Manifest aus
+brain-setup agent        der Update-Dienst selbst (startet von allein; von Hand nur zum Prüfen)
 ```
+
+`status` endet mit 0 (aktuell), 2 (ein neuer Stand steht an) oder 1 (gescheitert, Dienst läuft
+nicht).
 
 `apply` ist ein zweiter Name für `update`. `install`, `update`, `credentials` und `uninstall`
 fragen am Terminal nach dem Admin-Schlüssel (verdeckt, drei Versuche); ohne Terminal kommt er
@@ -167,6 +181,12 @@ gefragt (außer mit `--force`).
    (`opencode api plugin.list`, Zustand `active`). Meldet er eines als fehlgeschlagen oder
    läuft die Wartezeit ab (`readyTimeoutSeconds`, sonst 10 Minuten), wird die Sicherung
    **zurückgespielt**, der Dienst nochmals neu gestartet und der Fehlschlag gemeldet.
+8. **Zurücknehmen der CLI** (seit 0.4.0): Die bisherige CLI liegt während des Laufs in
+   `~/.brain-setup/rollback/`. Endet der Lauf mit einem Fehler, kommt sie zurück und der Dienst
+   startet nochmals neu – das Gerät steht dann wieder vollständig auf dem Stand davor. Die
+   Desktop-App wird nicht zurückgenommen (sie aktualisiert sich ohnehin selbst, »mindestens«).
+9. **Update-Dienst einrichten**: Nach jedem Lauf von Hand (`install`, `update`) wird der
+   Update-Dienst angelegt bzw. auf das aktuelle Programm gesetzt und gestartet.
 
 **Laufende Sitzung.** Ein Tausch der CLI und jede Änderung der `opencode.json` ziehen einen
 Neustart des Dienstes nach sich. Solange der Dienst eine laufende Sitzung meldet
@@ -301,7 +321,10 @@ node setup/build.mjs --sign stable      # nach einer Änderung von Hand: Stand +
 ```
 
 Der Bau braucht Go und, für macOS, die Xcode-Befehlszeilenwerkzeuge (cgo für Symbol und
-Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt ab:
+Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt ab. Die beiden
+Windows-Programme tragen seit 0.4.0 das App-Symbol (Explorer, Taskleiste): `brain-setup winicon`
+schreibt es als Ressource `setup/rsrc_windows_<arch>.syso` (9 Größen bis 256 px), Go bindet sie
+ein, der Bau löscht sie danach wieder.
 
 | Datei | Für |
 |---|---|
@@ -329,8 +352,8 @@ node setup/build.mjs --wrap-desktop beta,stable   # lädt, prüft, zippt, hängt
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
   `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`), `--sign <Kanal>`,
-  committen, pushen. Ein Gerät bekommt den Stand, wenn dort jemand mit dem Admin-Schlüssel
-  aktualisiert – von selbst geschieht nichts; das Symbol zeigt „Update verfügbar“.
+  committen, pushen. Jedes Gerät holt den Stand binnen 10 Minuten und spielt ihn in der nächsten
+  Chat-Pause ein (Abschnitt 13); sofort geht es mit „Update erzwingen“ im LLM-Router.
 - **Neue Version von `brain-setup`:** `setup/version.txt` erhöhen, `--publish`, committen,
   Tag `setup-v<Version>`, pushen, dann alle Dateien aus `release/setup/` (ohne die Ordner
   `app-*` und `win-*`) an die Veröffentlichung hängen.
@@ -360,6 +383,13 @@ Erprobt am 01.12.2026 am Mac mit echtem opencode 2.4.3 in eigenen, leeren Benutz
 - App als echtes Programm aus `Brain Setup.app`: Symbol und Fenster starten, die Seite lädt,
   ein zweiter Start übergibt an den ersten, Beenden schließt beides.
 - Meldung an den Router und Kostenabfrage gegen eine lokale Test-Instanz des Routers 0.1.279.
+
+Update-Dienst (0.4.0), erprobt am 01.12.2026 nur in den Tests gegen ein nachgestelltes opencode
+und einen nachgestellten Router (Warten auf die Chat-Pause, Einspielen, Zurücknehmen ohne
+Wiederholung, vom Router erzwungen während eines Chats, schon aktuell) sowie die Router-Seite
+„Geräte“ mit Beispielgeräten. **Nicht erprobt:** der echte LaunchAgent bzw. Run-Eintrag, der
+Neustart des Dienstes nach einem Selbst-Update, die Meldungen in opencode-TUI und -Desktop mit
+echtem opencode.
 
 Auf einem Gerät im Alltag eingerichtet ist `brain-setup` noch nicht.
 
@@ -419,12 +449,12 @@ ein zweiter Start nur deren Fenster nach vorne.
 | Bereich | Inhalt |
 |---|---|
 | Kopf | Nutzer, Rechner, System; „Terminal“, „Desktop öffnen“ |
-| Zustand | Alles in Ordnung · Update verfügbar · Es gibt Probleme · Nicht eingerichtet, mit der Liste der Punkte; „Prüfen“, „Doctor“ (beide ohne Änderung, Ausgabe im Fenster) und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“ |
+| Zustand | Alles in Ordnung · Neue Version da (– Update ausstehend / wird eingespielt / angeordnet) · Es gibt Probleme (auch: Update gescheitert) · Nicht eingerichtet, mit der Liste der Punkte und dem Satz des Update-Dienstes; „Prüfen“ (stößt auch den Dienst an), „Doctor“ (beide ohne Änderung, Ausgabe im Fenster) und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“ |
 | Kosten | heute, diese Woche, letzte 7 Tage, letzte 30 Tage, je mit Anfragen und Tokens, wie der LLM-Router sie für den API-Schlüssel des Geräts meldet |
 | Konto und Zugangsdaten | Nutzer und Teams (vom PII-Dienst), Adressen; Schlüssel nur als „hinterlegt“; „Ändern“ |
 | Versionen | opencode CLI, Desktop-App, brain-setup, Plugins je mit Soll-Stand und Ladezustand |
 | Dienste und Prüfungen | opencode-Dienst, `opencode.json`, Router und PII-Dienst samt Schlüsseln, Desktop-App |
-| Fuß | Version, Kanal, Stand; „Beim Anmelden starten“; `opencode.json`, Konfigurationsordner, Protokoll öffnen |
+| Fuß | Version, Kanal, Stand; „Beim Anmelden starten“; „Updates selbst einspielen“; `opencode.json`, Konfigurationsordner, Protokoll öffnen |
 
 **Assistenten:**
 
@@ -443,6 +473,10 @@ ein zweiter Start nur deren Fenster nach vorne.
 in einer Zeile, in einer Datei oder Pipe in Vierteln –, damit bei großen Dateien (Desktop-App
 rund 300 MB) sichtbar ist, dass es weitergeht.
 
+**Von selbst aktuell.** Das Symbol schaut alle 10 Sekunden in `agent.json`; meldet der
+Update-Dienst etwas Neues (neuer Stand, wartet, spielt ein, fertig, gescheitert), zeigen Fenster
+und Symbol es sofort, ohne „Prüfen“. Läuft der Dienst nicht, startet das Symbol ihn neu.
+
 **Technik.** Das Symbol-Programm hält einen kleinen Dienst auf `127.0.0.1` (zufälliger Port,
 zufälliges Token je Start, `~/.brain-setup/app.json`); das Fenster ist ein eigener Prozess mit
 einer Web-Ansicht (macOS WebKit, Windows WebView2), der die Seite von dort lädt. Ein neues
@@ -450,9 +484,11 @@ einer Web-Ansicht (macOS WebKit, Windows WebView2), der die Seite von dort lädt
 
 ## 11. Der Admin-Schlüssel
 
-Einrichten und jede Änderung (Aktualisieren, Zugangsdaten, Dienst neu starten, Start bei der
-Anmeldung, Entfernen) verlangen einen vorab festgelegten Admin-Schlüssel – in der App wie am
-Terminal. Ansehen, „Prüfen“ und „Doctor“ brauchen ihn nicht.
+Einrichten und jede Änderung von Hand (Aktualisieren, Zugangsdaten, Dienst neu starten, Start
+bei der Anmeldung, „Updates selbst einspielen“, Entfernen) verlangen einen vorab festgelegten
+Admin-Schlüssel – in der App wie am Terminal. Ansehen, „Prüfen“ und „Doctor“ brauchen ihn nicht.
+Der Update-Dienst braucht ihn auch nicht: Er spielt nur den signierten Stand ein; ein Befehl
+dafür ist von außen nicht aufrufbar.
 
 - Im Manifest steht nur ein **PBKDF2-SHA256-Hash** mit 600 000 Durchgängen (`admin`), nie der
   Schlüssel; das Manifest ist signiert, ein fremder Hash würde abgelehnt. Das Gerät merkt sich
@@ -469,10 +505,13 @@ Nach jeder Prüfung der App (beim Start, alle 30 Minuten, nach jedem Vorgang) un
 an `POST <llmrouter.url>/devices/report` – mit dem API-Schlüssel des Geräts und dem
 Nutzerschlüssel im Kopf `x-user-token`, damit der Router die Person nennen kann.
 
-Gemeldet werden: eine zufällige Geräte-ID (bleibt), Rechnername, System, Gesamtzustand,
+Gemeldet wird auch vom Update-Dienst nach jeder Prüfung und jedem Update: eine zufällige
+Geräte-ID (bleibt), Rechnername, System, Gesamtzustand,
 installierte und Soll-Version von brain-setup, CLI und Desktop-App, die Plugins mit
 Ladezustand, Stand und Kanal, ob der Dienst läuft, Probleme und Abweichungen als Text (Adressen
-darin ersetzt durch `<Adresse>`, der Benutzerordner durch `~`). Keine Schlüssel, keine
+darin ersetzt durch `<Adresse>`, der Benutzerordner durch `~`), der Zustand des Update-Dienstes
+(`agent`: Zustand, sein Satz, ob er läuft, ob er selbst einspielt, letztes Update, gescheiterter
+Stand). Keine Schlüssel, keine
 Adressen, nichts aus der `opencode.json`.
 
 Der Router zeigt alle Geräte auf der Seite **„Geräte“** seiner Oberfläche: aktuell, veraltet,
@@ -481,3 +520,48 @@ mit Problemen, seit 48 Stunden nicht gemeldet (Beschreibung in `llm-router/docs/
 Die Kosten holt die App von `GET <llmrouter.url>/usage/summary` mit der Zeitzone des Geräts:
 was der API-Schlüssel des Geräts heute, diese Woche, in 7 und in 30 Tagen gekostet hat
 (`cost_usd`, also der echte Betrag; bei einem Flat-Plan 0).
+
+## 13. Der Update-Dienst
+
+`brain-setup agent` läuft ab der Anmeldung im Hintergrund, als der Nutzer selbst (macOS:
+LaunchAgent, den launchd nach einem Absturz neu startet; Windows: Run-Eintrag, ohne Fenster).
+Ein echter Windows-Dienst bräuchte Administratorrechte und liefe als SYSTEM in einer anderen
+Sitzung, ohne Zugang zum opencode des Nutzers.
+
+| Wann | Was |
+|---|---|
+| 2 Minuten nach dem Start, dann alle 10 Minuten | Manifest holen und vergleichen (wie `check`) |
+| neuer Stand, kein Chat läuft und der letzte ist über 5 Minuten her | einspielen (wie `update`, ohne Admin-Schlüssel und Fragen) |
+| neuer Stand, ein Chat läuft oder lief vor weniger als 5 Minuten | „Update ausstehend“, in 10 Minuten erneut prüfen |
+| Update gescheitert | Konfiguration und CLI werden zurückgenommen (Abschnitt 4); dieser Stand wird **nicht** wiederholt, bis ein neuerer kommt, jemand „Aktualisieren“ wählt oder der Router das Update erzwingt |
+| neue Version von `brain-setup` | das Programm wird getauscht, der Dienst startet sich neu und macht weiter |
+| jede Minute | beim Router nachfragen, ob ein Update erzwungen ist |
+| `autoupdate off` | ein neuer Stand wird nur gemeldet |
+
+„Chat läuft“ heißt: `opencode api session.active` meldet eine laufende Sitzung; „der letzte
+Chat“ ist der jüngste Zeitpunkt aus `opencode api session.list` (angelegt, geändert, Antwort
+begonnen oder beendet). Antwortet der opencode-Dienst nicht, läuft auch kein Chat.
+
+**Was der Nutzer sieht.** Der Dienst schreibt `~/.brain-setup/agent.json`; darin eine Meldung
+(`notice`). Das Plugin (ab 0.14.0) liest sie alle 30 Sekunden und zeigt sie in opencode, im
+Terminal wie in der Desktop-App:
+
+| Meldung | Wann | Wiederholt |
+|---|---|---|
+| „Neue Version vorhanden“ – wird von selbst eingespielt, sobald 5 Minuten lang kein Chat läuft | ein neuer Stand wartet | stündlich, solange er wartet |
+| „Update wird eingespielt“ – bitte alle Arbeiten beenden, opencode startet um … neu (dazu die Nachricht des Admins; auch als Systemmitteilung) | der Router erzwingt es | einmal kurz vor dem Neustart |
+| „opencode aktualisiert“ | nach dem Update (opencode startet dabei neu und zeigt es danach) | nein; nur in den ersten 30 Minuten |
+| „Update gescheitert“ – der vorige Stand wurde wiederhergestellt | nach einem Fehlschlag | nein |
+
+`brain-setup status`, `check` und das Fenster der App zeigen denselben Satz.
+
+**Erzwingen im LLM-Router** (ab 0.1.281, Seite „Geräte“): Geräte auswählen → „Update
+erzwingen“, oder „Alle jetzt aktualisieren“; Vorlaufzeit (sofort bis 30 Minuten) und eine
+eigene Nachricht. Das Gerät holt die Anordnung binnen einer Minute, meldet sie in opencode und
+spielt das Update nach der Vorlaufzeit ein, **auch während eines Chats** (wie `update
+--force`). Ist es schon aktuell, antwortet es nur „war schon aktuell“. Der Router zeigt je Gerät,
+wie weit es ist (angeordnet, eingespielt, gescheitert, nicht alles eingespielt, zurückgenommen);
+„Zurücknehmen“ hebt eine noch offene Anordnung auf. Abfrage und Rückmeldung:
+`GET`/`POST <llmrouter.url>/devices/command` mit dem API-Schlüssel des Geräts
+(`llm-router/docs/devices.md`). Der Router kann damit nur das Einspielen des signierten Stands
+anstoßen, nie einen anderen Inhalt.

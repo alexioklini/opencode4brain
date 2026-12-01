@@ -35,6 +35,19 @@ function vaultTransport(options) {
   }
 }
 
+// brain-setup's update service writes its view to ~/.brain-setup/agent.json (a device without
+// brain-setup has none: then nothing happens). Read every half minute, the first time a moment
+// after the start so that the screens are listening; each notice goes out once.
+function watchUpdates(emit) {
+  const base = process.env.BRAIN_SETUP_HOME || path.join(os.homedir(), ".brain-setup")
+  const file = path.join(base, "agent.json")
+  const tick = createUpdateWatcher(() => fs.readFileSync(file, "utf8"), emit)
+  const first = setTimeout(tick, 15000)
+  const every = setInterval(tick, 30000)
+  if (first.unref) first.unref()
+  if (every.unref) every.unref()
+}
+
 const plugin = {
   id: "opencode4brain",
   async setup(ctx) {
@@ -46,19 +59,20 @@ const plugin = {
     } catch {
       // Never keeps opencode from starting.
     }
-    if (options.protect === false) return
-    const configured = Boolean(options.vaultURL && options.vaultKey)
-    const vault = configured ? createVaultClient(vaultTransport(options)) : null
-    const failOpen = options.failOpen === true
-
-    // New reviews are announced on opencode's event stream; terminal and desktop listen.
+    // New reviews and what brain-setup's update service says are announced on opencode's event
+    // stream; terminal and desktop listen.
     let announce = async () => {}
     try {
       const registration = await ctx.rpc.register(PII_RPC, {})
       announce = (data) => registration.events.emit("review", data)
+      watchUpdates((notice) => registration.events.emit("update", notice))
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
     }
+    if (options.protect === false) return
+    const configured = Boolean(options.vaultURL && options.vaultKey)
+    const vault = configured ? createVaultClient(vaultTransport(options)) : null
+    const failOpen = options.failOpen === true
 
     // A subagent shares the vault of the chat that started it: the same placeholders, and its
     // reviews show up where the user is looking.

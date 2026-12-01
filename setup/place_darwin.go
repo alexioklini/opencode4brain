@@ -129,6 +129,90 @@ func (e *env) setAutostart(on bool) error {
 	return writeAtomic(e.loginPlist(), []byte(plist), 0o644)
 }
 
+// ---- the update service: a LaunchAgent that launchd keeps running ---------------------------
+
+const agentLabel = "dev.opencode4brain.setup.agent"
+
+func (e *env) agentPlist() string {
+	return filepath.Join(e.home, "Library", "LaunchAgents", agentLabel+".plist")
+}
+
+func (e *env) agentInstalled() bool { return exists(e.agentPlist()) }
+
+func (e *env) agentPlistText() string {
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>%s</string>
+	<key>ProgramArguments</key>
+	<array><string>%s</string><string>agent</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key>
+	<dict><key>SuccessfulExit</key><false/></dict>
+	<key>ThrottleInterval</key><integer>30</integer>
+	<key>ProcessType</key><string>Background</string>
+	<key>StandardErrorPath</key><string>%s</string>
+</dict>
+</plist>
+`, agentLabel, xmlEscape(e.appProgram()), xmlEscape(filepath.Join(e.base, "agent-stderr.txt")))
+}
+
+func (e *env) launchDomain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
+
+func (e *env) agentLoaded() bool {
+	return exec.Command("/bin/launchctl", "print", e.launchDomain()+"/"+agentLabel).Run() == nil
+}
+
+// ensureAgent puts the LaunchAgent in place and has launchd start it (also now, not only at
+// the next login). A changed file is loaded anew.
+func (e *env) ensureAgent() error {
+	if os.Getenv("BRAIN_SETUP_NO_AGENT") != "" {
+		return nil
+	}
+	if !exists(e.appProgram()) {
+		return fmt.Errorf("%s fehlt", e.appProgram())
+	}
+	want := e.agentPlistText()
+	have, _ := os.ReadFile(e.agentPlist())
+	changed := string(have) != want
+	if changed {
+		if err := writeAtomic(e.agentPlist(), []byte(want), 0o644); err != nil {
+			return err
+		}
+	}
+	loaded := e.agentLoaded()
+	if loaded && !changed {
+		return nil
+	}
+	if loaded {
+		exec.Command("/bin/launchctl", "bootout", e.launchDomain()+"/"+agentLabel).Run()
+	}
+	if out, err := exec.Command("/bin/launchctl", "bootstrap", e.launchDomain(), e.agentPlist()).CombinedOutput(); err != nil {
+		return fmt.Errorf("launchctl bootstrap: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// startAgent: launchd starts it again (the icon's watch, when it has stopped).
+func (e *env) startAgent() error {
+	if !e.agentLoaded() {
+		return e.ensureAgent()
+	}
+	return exec.Command("/bin/launchctl", "kickstart", e.launchDomain()+"/"+agentLabel).Run()
+}
+
+func (e *env) removeAgent() {
+	exec.Command("/bin/launchctl", "bootout", e.launchDomain()+"/"+agentLabel).Run()
+	os.Remove(e.agentPlist())
+}
+
+// restartAgentProcess ends the service so that launchd starts the new program (KeepAlive
+// starts it again after an exit that is not 0).
+func (e *env) restartAgentProcess() {
+	os.Exit(exitRestart)
+}
+
 func xmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }

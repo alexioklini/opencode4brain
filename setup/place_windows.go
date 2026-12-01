@@ -97,6 +97,83 @@ func (e *env) setAutostart(on bool) error {
 	return k.SetStringValue("brain-setup", `"`+e.appProgram()+`" app --background`)
 }
 
+// ---- the update service --------------------------------------------------------------------
+// A Windows service would need administrator rights and run as SYSTEM in another session,
+// away from the user's opencode. The service therefore runs as the user: started at every
+// login from the Run key, and again by the icon if it stopped.
+
+const agentRunValue = "brain-setup-agent"
+
+func (e *env) agentInstalled() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	_, _, err = k.GetStringValue(agentRunValue)
+	return err == nil
+}
+
+func (e *env) ensureAgent() error {
+	if os.Getenv("BRAIN_SETUP_NO_AGENT") != "" {
+		return nil
+	}
+	if !exists(e.appProgram()) {
+		return fmt.Errorf("%s fehlt", e.appProgram())
+	}
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE|registry.QUERY_VALUE)
+	if err != nil {
+		return err
+	}
+	want := `"` + e.appProgram() + `" agent`
+	if have, _, err := k.GetStringValue(agentRunValue); err != nil || have != want {
+		err = k.SetStringValue(agentRunValue, want)
+		k.Close()
+		if err != nil {
+			return err
+		}
+	} else {
+		k.Close()
+	}
+	if !e.readAgent().alive(e.now()) {
+		return e.startAgent()
+	}
+	return nil
+}
+
+// startAgent starts the service on its own, without a window.
+func (e *env) startAgent() error {
+	return e.spawnAgent("agent")
+}
+
+func (e *env) spawnAgent(args ...string) error {
+	cmd := exec.Command(e.appProgram(), args...)
+	cmd.Dir = e.base
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x00000200} // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+
+func (e *env) removeAgent() {
+	if k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE); err == nil {
+		k.DeleteValue(agentRunValue)
+		k.Close()
+	}
+	if a := e.readAgent(); a.alive(e.now()) {
+		if p, err := os.FindProcess(a.PID); err == nil {
+			p.Kill()
+		}
+	}
+}
+
+// restartAgentProcess starts the new program and ends this one.
+func (e *env) restartAgentProcess() {
+	e.spawnAgent("agent", "--replace")
+	os.Exit(0)
+}
+
 func (e *env) osDescription() string {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
 	if err != nil {

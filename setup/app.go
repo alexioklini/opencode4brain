@@ -120,6 +120,7 @@ func runApp(e *env, o *options) int {
 
 	keeper := &windowKeeper{url: srv.url(), srv: srv}
 	srv.onShow = keeper.show
+	go srv.watchAgent()
 	showAtStart := !o.has("background")
 	runTray(e, srv, keeper, showAtStart)
 	keeper.close()
@@ -132,7 +133,7 @@ func statusLines(s *deviceStatus) (head, versions, cost string) {
 	case "ok":
 		head = "✓ Alles in Ordnung"
 	case "update":
-		head = "↓ Update verfügbar"
+		head = "↓ " + s.Headline
 	case "problem":
 		head = "⚠ " + s.Headline
 		if list := s.problemList(); len(list) > 0 {

@@ -10,7 +10,8 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
-  feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate })`, {})
+  feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate,
+  createUpdateWatcher, updateToastVariant, UPDATE_EVENT })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
 
@@ -827,4 +828,47 @@ test("feedback: the router's UTC time without zone is read as UTC", () => {
   assert.equal(core.feedbackDate("2026-12-01 15:50:41"), expected)
   assert.equal(core.feedbackDate("2026-12-01T15:50:41Z"), expected)
   assert.equal(core.feedbackDate(""), "")
+})
+
+// ---- brain-setup's update service ------------------------------------------------------------
+
+test("a notice of the update service is passed on once, a new version again after an hour", () => {
+  let file = "{}"
+  let time = Date.parse("2026-12-01T10:00:00Z")
+  const said = []
+  const tick = core.createUpdateWatcher(() => file, (event) => said.push(event.kind + ":" + event.id), () => time)
+  assert.equal(core.UPDATE_EVENT, "rpc." + core.PII_RPC.id + ".update")
+  assert.ok(core.PII_RPC.events.update)
+
+  assert.equal(tick(), null)
+  file = JSON.stringify({ state: "waiting", notice: { id: "available-9", kind: "available", title: "Neue Version vorhanden", message: "…" } })
+  assert.equal(tick().title, "Neue Version vorhanden")
+  time += 10 * 60 * 1000
+  assert.equal(tick(), null)
+  time += 60 * 60 * 1000
+  assert.ok(tick())
+
+  // Forced: at once, and once more shortly before it runs.
+  const deadline = new Date(time + 5 * 60 * 1000).toISOString()
+  file = JSON.stringify({ state: "forced", forced: { deadline }, notice: { id: "forced-c1", kind: "forced", title: "Update wird eingespielt", message: "bitte alle Arbeiten beenden" } })
+  assert.equal(tick().kind, "forced")
+  time += 2 * 60 * 1000
+  assert.equal(tick(), null)
+  time += 2 * 60 * 1000
+  assert.equal(tick().kind, "forced")
+  time += 30 * 1000
+  assert.equal(tick(), null)
+
+  // Done: told while fresh; an old one (opencode started much later) is not.
+  file = JSON.stringify({ state: "updated", notice: { id: "updated-9", kind: "updated", title: "opencode aktualisiert", message: "", at: new Date(time).toISOString() } })
+  assert.equal(tick().kind, "updated")
+  const late = core.createUpdateWatcher(() => file, () => {}, () => time + 2 * 60 * 60 * 1000)
+  assert.equal(late(), null)
+
+  // No file, a broken file: nothing.
+  file = "kaputt"
+  assert.equal(tick(), null)
+  assert.deepEqual(said, ["available:available-9", "available:available-9", "forced:forced-c1", "forced:forced-c1", "updated:updated-9"])
+  assert.equal(core.updateToastVariant("forced", "tui"), "warning")
+  assert.equal(core.updateToastVariant("forced", "gui"), "error")
 })

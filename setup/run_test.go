@@ -33,6 +33,7 @@ echo "$*" >> "$D/calls"
 case "$1 $2" in
   "--version ") echo "opencode vVERSION" ;;
   "api session.active") cat "$D/active" 2>/dev/null || echo '{"data":{}}' ;;
+  "api session.list") cat "$D/sessions" 2>/dev/null || echo '{"data":[]}' ;;
   "api plugin.list")
     printf '{"location":{},"data":[{"id":"x","source":{"type":"builtin"},"features":{},"state":{"status":"active"}}'
     for p in $(grep -o 'git+[^"]*' "$HOME/.config/opencode/opencode.json" 2>/dev/null); do
@@ -68,7 +69,7 @@ func newDevice(t *testing.T) *device {
 	trustedKeys, pollInterval = []string{base64.StdEncoding.EncodeToString(pub)}, 5*time.Millisecond
 	t.Cleanup(func() { trustedKeys, pollInterval = saved, savedPoll })
 	for k, v := range map[string]string{
-		"HOME": d.home, "XDG_CONFIG_HOME": "", "BRAIN_SETUP_HOME": "", "BRAIN_SETUP_REEXEC": "",
+		"HOME": d.home, "XDG_CONFIG_HOME": "", "BRAIN_SETUP_NO_AGENT": "1", "BRAIN_SETUP_HOME": "", "BRAIN_SETUP_REEXEC": "",
 		adminKeyEnv: testAdminKey,
 	} {
 		t.Setenv(k, v)

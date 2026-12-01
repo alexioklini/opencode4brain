@@ -803,6 +803,7 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `session.hook("http.response")` | Antwortstrom zurückübersetzen |
 | `tool.hook("execute.before")` | Werkzeugargumente zurückübersetzen |
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
+| Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an Terminal und Desktop: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
 | Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)` | Ereignis empfangen |
 
 Im Desktop bleibt der Schlüssel im Hauptprozess; das Fenster ruft den Dienst über ihn auf.

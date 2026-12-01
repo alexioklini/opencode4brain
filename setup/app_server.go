@@ -139,6 +139,39 @@ func (a *appServer) refresh() *deviceStatus {
 	return s
 }
 
+// watchAgent follows the update service: whenever it reports something new (a new state,
+// waiting, updating, done, failed) the window and the icon show it at once, without
+// »Prüfen«. A service that has stopped is started again.
+func (a *appServer) watchAgent() {
+	last := ""
+	lastStart := time.Time{}
+	for range time.Tick(10 * time.Second) {
+		e := a.base
+		info := e.readAgent()
+		key := ""
+		if info != nil {
+			key = info.State + "\x00" + info.Text + "\x00" + info.LastUpdate + "\x00" + fmt.Sprint(info.Serial)
+		}
+		if key != last {
+			last = key
+			a.broadcast(event{"agent", info})
+			go a.refresh() // waits while a change of the window runs
+		}
+		if !info.alive(e.now()) && exists(e.cliPath()) && time.Since(lastStart) > 5*time.Minute {
+			lastStart = time.Now()
+			var err error
+			if e.agentInstalled() {
+				err = e.startAgent()
+			} else if exists(e.selfPath()) {
+				err = e.ensureAgent()
+			}
+			if err != nil {
+				e.log.Write([]byte("Update-Dienst nicht gestartet: " + err.Error() + "\n"))
+			}
+		}
+	}
+}
+
 func (a *appServer) current() *deviceStatus {
 	a.mu.Lock()
 	s := a.status
@@ -304,8 +337,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "open":
 		a.open(w, req.What)
 		return
+	case "trigger":
+		// The update service looks now instead of at its next turn.
+		a.base.triggerAgent()
+		answer(w, 200, map[string]bool{"ok": true})
+		return
 	case "run":
 		if req.Op == "check" || req.Op == "doctor" {
+			a.base.triggerAgent()
 			a.start(w, req.Op, "", func(e *env) int { return dispatch(e, []string{req.Op}) })
 			return
 		}
@@ -387,6 +426,17 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		results, problems := testCredentials(a.base, m, req.Values)
 		answer(w, 200, map[string]any{"results": results, "problems": problems})
+	case "autoupdate":
+		set := a.base.loadSettings()
+		on := req.On
+		set.AutoUpdate = &on
+		if err := a.base.saveSettings(set); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		a.base.triggerAgent()
+		go a.refresh()
+		answer(w, 200, map[string]bool{"ok": true})
 	case "autostart":
 		if err := a.base.setAutostart(req.On); err != nil {
 			fail(w, 500, err.Error())

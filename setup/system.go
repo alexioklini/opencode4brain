@@ -39,6 +39,10 @@ type env struct {
 	hidden            bool // a real terminal: keys are not shown while typed
 	// Where the desktop app may lie (macOS); nil for the usual places.
 	apps []string
+	// Run by the update service (agent.go): no admin key (the signed manifest is the
+	// authority), no questions, and a newer version of this program is not started from
+	// inside the run – the service starts anew with it.
+	unattended bool
 	// How far a download is; the app shows a bar per file. Without it: a bar in the terminal.
 	onProgress func(file string, done, total int64)
 }
@@ -214,9 +218,12 @@ type settings struct {
 	Sources []string `json:"sources"`
 	Channel string   `json:"channel"`
 	Desktop *bool    `json:"desktop,omitempty"`
+	// The update service brings a new state in by itself; false: it only tells.
+	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 }
 
 func (s *settings) wantsDesktop() bool { return s.Desktop == nil || *s.Desktop }
+func (s *settings) autoUpdate() bool   { return s.AutoUpdate == nil || *s.AutoUpdate }
 
 func (e *env) loadSettings() *settings {
 	s := &settings{}
@@ -251,6 +258,13 @@ type state struct {
 	DeviceID   string `json:"deviceId,omitempty"`
 	LastRun    string `json:"lastRun,omitempty"`
 	LastResult string `json:"lastResult,omitempty"`
+	// An update the service brought in failed and was taken back: this state is not tried
+	// again by itself (a newer one is; a run by hand or one the router forces is).
+	FailedSerial int64  `json:"failedSerial,omitempty"`
+	FailedAt     string `json:"failedAt,omitempty"`
+	FailedReason string `json:"failedReason,omitempty"`
+	// The last command of the router this device took (agent.go), so that none runs twice.
+	LastCommand string `json:"lastCommand,omitempty"`
 }
 
 func (e *env) loadState() *state {
@@ -358,6 +372,40 @@ func (e *env) activeSessions() (int, error) {
 		return 0, fmt.Errorf("unerwartete Antwort des Dienstes")
 	}
 	return len(answer.Data), nil
+}
+
+// lastActivity is the newest moment any chat was worked on: started, answered, changed.
+// Zero time if there is no chat at all.
+func (e *env) lastActivity() (time.Time, error) {
+	out, err := e.run(30*time.Second, e.cliPath(), "api", "session.list")
+	if err != nil {
+		return time.Time{}, err
+	}
+	var answer struct {
+		Data []struct {
+			Time struct {
+				Created int64 `json:"created"`
+				Updated int64 `json:"updated"`
+				Busy    int64 `json:"busy"`
+				Idle    int64 `json:"idle"`
+			} `json:"time"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		return time.Time{}, fmt.Errorf("unerwartete Antwort des Dienstes")
+	}
+	var newest int64
+	for _, s := range answer.Data {
+		for _, t := range []int64{s.Time.Created, s.Time.Updated, s.Time.Busy, s.Time.Idle} {
+			if t > newest {
+				newest = t
+			}
+		}
+	}
+	if newest == 0 {
+		return time.Time{}, nil
+	}
+	return time.UnixMilli(newest), nil
 }
 
 type pluginState struct {

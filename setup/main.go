@@ -28,6 +28,8 @@ const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuel
                                     komplette Einrichtung: fragt Adressen und Schlüssel ab, lädt und
                                     installiert opencode CLI und Desktop-App, legt opencode.json an
   brain-setup update [--force]      bringt alles auf den aktuellen Stand; --force auch während einer Sitzung
+  brain-setup status                Zustand des Update-Dienstes: neuer Stand, ausstehend, eingespielt, gescheitert
+  brain-setup autoupdate on|off     neue Stände selbst einspielen (Vorgabe) oder nur melden
   brain-setup check                 zeigt, was vom aktuellen Stand abweicht (ändert nichts)
   brain-setup doctor                prüft Installation, Konfiguration, Zugangsdaten und Dienste (ändert nichts)
   brain-setup credentials           fragt Adressen und Schlüssel neu ab
@@ -38,7 +40,8 @@ const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuel
                                     legt Manifest und Dateien für einen lokalen Update-Server ab
   brain-setup version
 
-brain-setup läuft nur, wenn es aufgerufen wird: kein Zeitplan, kein Hintergrunddienst.
+Der Update-Dienst (»brain-setup agent«, nach der Einrichtung bei jeder Anmeldung) prüft alle
+10 Minuten und spielt einen neuen Stand ein, sobald 5 Minuten lang kein Chat lief.
 Rückgabe: 0 in Ordnung, 1 Fehler, 2 Abweichung (check), 3 nicht alles eingespielt (update)
 `
 
@@ -140,6 +143,12 @@ func dispatch(e *env, args []string) int {
 		return mirror(e, o)
 	case "app":
 		return runApp(e, o)
+	case "agent":
+		return runAgent(e, o)
+	case "status":
+		return agentStatusCommand(e)
+	case "autoupdate":
+		return autoUpdateCommand(e, o)
 	case "window":
 		if len(o.values) != 1 {
 			return exitProblem
@@ -155,6 +164,8 @@ func dispatch(e *env, args []string) int {
 			return exitProblem
 		}
 		return exitOK
+	case "winicon":
+		return winIconCommand(e, o)
 	case "adminkey":
 		return adminKeyCommand(e, o)
 	case "keygen":
@@ -214,9 +225,12 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 		return exitProblem
 	}
 	if !dry {
-		if err := requireAdmin(e, adminFor(m, st)); err != nil {
-			e.say("✗ %v", err)
-			return exitProblem
+		// The service needs no key: it only brings in what the signed manifest says.
+		if !e.unattended {
+			if err := requireAdmin(e, adminFor(m, st)); err != nil {
+				e.say("✗ %v", err)
+				return exitProblem
+			}
 		}
 		if m.Admin != nil {
 			st.Admin = m.Admin
@@ -255,8 +269,18 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 			code = exitProblem
 		}
 	}
+	if dry {
+		agentLine(e, m)
+	}
+	// A device that was set up by hand (or with a version before the service) gets the
+	// update service with its next change.
+	if !dry && !e.unattended && exists(e.cliPath()) && os.Getenv("BRAIN_SETUP_REEXEC") == "" {
+		if err := e.ensureAgent(); err != nil {
+			e.say("Hinweis: Update-Dienst nicht eingerichtet: %v", err)
+		}
+	}
 	// The router learns the state after a change or a doctor at the terminal; the app
-	// reports by itself.
+	// and the service report by themselves.
 	if (!dry || doctor) && !e.gui && os.Getenv("BRAIN_SETUP_REEXEC") == "" {
 		reportQuietly(e)
 	}
@@ -400,6 +424,7 @@ func uninstall(e *env) int {
 		return exitProblem
 	}
 	e.removeApp()
+	e.removeAgent()
 	// On Windows the running program cannot delete itself; it steps aside and the folder
 	// goes at the next sign of life or by hand.
 	if err := os.RemoveAll(e.base); err != nil {

@@ -71,6 +71,10 @@ function listen() {
     else if (ev.kind === 'line') { opLine(ev.data); }
     else if (ev.kind === 'progress') { opProgress(ev.data); }
     else if (ev.kind === 'op') { opState(ev.data); }
+    else if (ev.kind === 'agent') {
+      // The update service reported something; a fresh status follows by itself.
+      if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
+    }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain Setup startet in der neuen Version neu …'); }
   };
@@ -153,6 +157,8 @@ function render() {
     (s.manifest.serial ? ' · Stand ' + esc(s.manifest.serial) : '') + ' · geprüft ' + esc(ago(s.checked_at)) + '</span>' +
     '<span class="links"><label class="switch" title="Das Symbol in der Menüleiste bzw. im Infobereich bei der Anmeldung starten">' +
     '<input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '> Beim Anmelden starten</label>' +
+    '<label class="switch" title="Neue Stände von selbst einspielen, sobald 5 Minuten lang kein Chat lief; sonst nur melden">' +
+    '<input type="checkbox" id="autoupdate"' + (s.auto_update ? ' checked' : '') + '> Updates selbst einspielen</label>' +
     '<a id="open-config">opencode.json</a><a id="open-folder">Konfigurationsordner</a><a id="open-log">Protokoll</a></span>';
   $('autostart').onchange = function (ev) {
     var on = ev.target.checked;
@@ -161,6 +167,17 @@ function render() {
       api('POST', 'autostart', { on: on }, true).then(function () {
         $('autostart').checked = on;
         toast(on ? 'Das Symbol startet bei der Anmeldung.' : 'Das Symbol startet nicht mehr bei der Anmeldung.');
+      }).catch(function (e) { toast(e.message); });
+    });
+  };
+  $('autoupdate').onchange = function (ev) {
+    var on = ev.target.checked;
+    ev.target.checked = !on;
+    withAdmin(function () {
+      api('POST', 'autoupdate', { on: on }, true).then(function () {
+        closeSheet();
+        $('autoupdate').checked = on;
+        toast(on ? 'Neue Stände werden von selbst eingespielt.' : 'Neue Stände werden nur noch gemeldet.');
       }).catch(function (e) { toast(e.message); });
     });
   };
@@ -180,18 +197,33 @@ function heroCard(s) {
   else if (s.overall === 'problem') actions += '<button class="btn btn-primary" data-act="fix">' + icon('wrench') + 'Beheben</button>';
   else if (s.overall === 'update') actions += '<button class="btn btn-primary" data-act="update">' + icon('download') + 'Aktualisieren</button>';
   else actions += '<button class="btn" data-act="update">' + icon('download') + 'Aktualisieren</button>';
+  var agent = agentLine(s);
   var sub = s.overall === 'ok' ? 'opencode, Desktop-App, Plugins und Konfiguration entsprechen dem Stand ' + (s.manifest.serial || '') + '.'
-    : s.overall === 'update' ? 'Der zentrale Stand ist neuer als dieses Gerät. Ein Update braucht den Admin-Schlüssel.'
+    : s.overall === 'update' ? (agent ? '' : 'Der zentrale Stand ist neuer als dieses Gerät. „Aktualisieren“ spielt ihn ein (Admin-Schlüssel).')
     : s.overall === 'setup' ? 'Der Assistent fragt die Zugangsdaten ab und installiert alles Nötige.'
     : 'Der Assistent „Beheben“ schlägt die passenden Schritte vor.';
   return '<section class="card span2 hero state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
-    '<div class="hero-text"><div class="hero-title">' + esc(head[1]) + '</div><div class="hero-sub">' + esc(sub) + '</div>' +
+    '<div class="hero-text"><div class="hero-title">' + esc(s.headline || head[1]) + '</div>' +
+    (sub ? '<div class="hero-sub">' + esc(sub) + '</div>' : '') + (agent ? '<div class="hero-sub agent-line">' + agent + '</div>' : '') +
     (items.length ? '<ul class="hero-list">' + items.slice(0, 6).join('') + '</ul>' : '') + '</div>' +
     '<div class="hero-actions">' + actions + '</div></section>';
 }
 
+// What the update service says, for the head card ('' when there is nothing to say).
+function agentLine(s) {
+  var a = s.agent;
+  if (!s.cli.installed) return '';
+  if (!a || !s.agent_running) return icon('alert') + 'Der Update-Dienst läuft nicht' + (s.agent_installed ? ' – das Symbol startet ihn neu.' : ' – „Aktualisieren“ richtet ihn ein.');
+  if (a.state === 'current' || a.state === 'starting') return '';
+  var text = esc(a.text);
+  if (a.state === 'updating') text = '<span class="spinner small"></span> ' + text;
+  if (a.state === 'forced' && a.forced && a.forced.message) text += ' <span class="muted">„' + esc(a.forced.message) + '“</span>';
+  return text;
+}
+
 function problemsOf(s) {
   var list = [];
+  if (s.failed) list.push('Update auf Stand ' + s.failed.serial + ' gescheitert und zurückgenommen' + (s.failed.reason ? ': ' + s.failed.reason : '') + ' – es wird nicht von selbst wiederholt; „Aktualisieren“ versucht es erneut.');
   if (s.manifest.error) list.push('Zentraler Stand nicht erreichbar: ' + s.manifest.error);
   if (s.config.exists && !s.config.valid) list.push('opencode.json ist kein gültiges JSON (' + s.config.error + ')');
   if (s.cli.installed && !s.service.running) list.push('Der opencode-Dienst antwortet nicht');
@@ -290,6 +322,7 @@ function servicesCard(s) {
   add(s.config.exists && s.config.valid, !s.config.exists ? 'opencode.json fehlt' : s.config.valid ? 'opencode.json ist gültig' : 'opencode.json: ' + s.config.error);
   (s.checks || []).forEach(function (c) { add(c.ok, c.text); });
   if (s.desktop.installed) add(true, 'Desktop-App ' + (s.desktop.running ? 'ist geöffnet' : 'ist geschlossen'));
+  if (s.cli.installed) add(s.agent_running, s.agent_running ? 'Update-Dienst läuft' + (s.auto_update ? ' und spielt neue Stände selbst ein' : ' und meldet neue Stände') : 'Update-Dienst läuft nicht', !s.agent_running && s.agent_installed);
   if (!s.installed) add(false, 'brain-setup ist nicht an seinem Platz eingerichtet', true);
   return '<section class="card span2"><h2>Dienste und Prüfungen</h2><ul class="checks">' + items.join('') + '</ul></section>';
 }
@@ -390,7 +423,9 @@ function updateDialog() {
     sheet('<div class="sheet-head"><div class="sheet-title">Aktualisieren</div></div><div class="sheet-body">' +
       '<p class="lead">Bringt opencode CLI, Desktop-App, Plugins und Konfiguration auf den zentralen Stand. Eigene Einstellungen in der opencode.json bleiben erhalten; vorher wird eine Sicherung angelegt.</p>' +
       (list ? '<ul>' + list + '</ul>' : '<div class="callout ok">' + icon('check') + '<span>Nach dem letzten Prüfen ist nichts zu tun; das Update prüft trotzdem alles erneut.</span></div>') +
-      (busy ? '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotz laufender Sitzung<div class="hint">Der Dienst startet neu; eine laufende Antwort bricht ab.</div></span></label>' : '') +
+      (busy ? '<div class="callout warn">' + icon('alert') + '<span>Es läuft gerade ein Chat. Ein Update startet opencode neu; eine laufende Antwort bricht ab. ' +
+        (s.agent_running && s.auto_update ? 'Ohne Eingriff spielt der Update-Dienst es von selbst ein, sobald 5 Minuten lang kein Chat lief.' : 'Am besten nach dem Chat aktualisieren.') + '</span></div>' +
+        '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotz laufender Sitzung jetzt einspielen<div class="hint">Der Dienst startet neu; eine laufende Antwort bricht ab.</div></span></label>' : '') +
       '</div><div class="sheet-foot"><div class="right"><button class="btn" id="upd-cancel">Abbrechen</button><button class="btn btn-primary" id="upd-go">' + icon('download') + 'Aktualisieren</button></div></div>');
     $('upd-cancel').onclick = closeSheet;
     $('upd-go').onclick = function () {

@@ -440,6 +440,15 @@ const plugin = {
     // and this screen takes it. A review of another chat is left alone (its values are masked
     // and can be rated through /pii).
     const listeners = []
+    // What brain-setup's update service says: a new version, an update the administrator
+    // forces (also as a system notification), done, failed.
+    listeners.push(ctx.data.on(UPDATE_EVENT, (event) => {
+      const notice = (event && event.data) || {}
+      if (!notice.message) return
+      ctx.ui.toast.show({ variant: updateToastVariant(notice.kind, "tui"), title: notice.title, message: notice.message,
+        ...(notice.kind === "forced" ? { duration: 60000 } : {}) })
+      if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
+    }))
     if (vault && options.autoReview !== false) {
       listeners.push(ctx.data.on(PII_REVIEW_EVENT, (event) => {
         const data = (event && event.data) || {}

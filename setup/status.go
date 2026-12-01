@@ -117,7 +117,18 @@ type deviceStatus struct {
 	Costs      *costs         `json:"costs,omitempty"`
 	CostsError string         `json:"costs_error,omitempty"`
 	OtherCLI   *foreignCLI    `json:"other_cli,omitempty"`
+	// The update service: its view (agent.json), whether it is alive, whether it is set up.
+	Agent          *agentInfo `json:"agent,omitempty"`
+	AgentRunning   bool       `json:"agent_running"`
+	AgentInstalled bool       `json:"agent_installed"`
+	// An update that failed and was taken back; the service does not try this state again.
+	Failed *struct {
+		Serial int64  `json:"serial"`
+		At     string `json:"at"`
+		Reason string `json:"reason"`
+	} `json:"failed,omitempty"`
 	Autostart  bool           `json:"autostart"`
+	AutoUpdate bool           `json:"auto_update"`
 	Channel    string         `json:"channel"`
 	Sources    []string       `json:"sources"`
 	CheckedAt  string         `json:"checked_at"`
@@ -160,6 +171,7 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 	s.Autostart = e.autostartEnabled()
 	set, st := e.loadSettings(), e.loadState()
 	s.Channel, s.Sources = set.Channel, set.Sources
+	s.AutoUpdate = set.autoUpdate()
 
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
 	if err != nil {
@@ -249,6 +261,16 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 	} else if m != nil {
 		s.Deviations = append(s.Deviations, fmt.Sprintf("neues Manifest-Format %d: brain-setup muss aktualisiert werden", m.Schema))
 	}
+	s.Agent = e.readAgent()
+	s.AgentRunning = s.Agent.alive(e.now())
+	s.AgentInstalled = e.agentInstalled()
+	if m != nil && st.FailedSerial != 0 && st.FailedSerial >= m.Serial && len(s.Deviations) > 0 {
+		s.Failed = &struct {
+			Serial int64  `json:"serial"`
+			At     string `json:"at"`
+			Reason string `json:"reason"`
+		}{st.FailedSerial, st.FailedAt, st.FailedReason}
+	}
 	if m != nil && withServices {
 		s.Checks = e.checkServices(m)
 		s.User = e.fetchUser(m)
@@ -289,14 +311,27 @@ func (s *deviceStatus) assess() {
 	if s.CLI.Installed != "" && !s.Service.Running {
 		bad = true
 	}
-	bad = bad || s.OtherCLI != nil
+	bad = bad || s.OtherCLI != nil || s.Failed != nil
 	switch {
 	case s.CLI.Installed == "" || !s.Config.Exists || missing:
 		s.Overall, s.Headline = "setup", "opencode ist nicht eingerichtet"
 	case bad:
 		s.Overall, s.Headline = "problem", "Es gibt Probleme"
+		if s.Failed != nil && len(s.problemList()) == 1 {
+			s.Headline = "Update gescheitert"
+		}
 	case len(s.Deviations) > 0:
-		s.Overall, s.Headline = "update", "Ein Update ist verfügbar"
+		s.Overall, s.Headline = "update", "Neue Version da"
+		if s.AgentRunning && s.Agent != nil {
+			switch s.Agent.State {
+			case "waiting":
+				s.Headline = "Neue Version da – Update ausstehend"
+			case "updating":
+				s.Headline = "Update wird eingespielt"
+			case "forced":
+				s.Headline = "Update angeordnet"
+			}
+		}
 	default:
 		s.Overall, s.Headline = "ok", "Alles in Ordnung"
 	}
@@ -316,6 +351,9 @@ func (s *deviceStatus) problemList() []string {
 	}
 	if s.OtherCLI != nil {
 		list = append(list, s.OtherCLI.describe())
+	}
+	if s.Failed != nil {
+		list = append(list, fmt.Sprintf("Update auf Stand %d gescheitert und zurückgenommen: %s", s.Failed.Serial, orDefault(s.Failed.Reason, "ohne Angabe")))
 	}
 	for _, p := range s.Plugins {
 		if p.Status != "" && p.Status != "active" {
@@ -481,8 +519,28 @@ func (e *env) report(s *deviceStatus) error {
 		"manifest": map[string]any{"serial": s.Manifest.Serial, "channel": s.Manifest.Channel},
 		"service":  map[string]bool{"running": s.Service.Running},
 		"problems": clean(s.problemList()), "deviations": clean(s.Deviations), "checked_at": s.CheckedAt,
+		"agent": agentReport(s, clean),
 	})
 	return e.call(s.manifest.Report, "POST", "", body, nil)
+}
+
+// agentReport: the service's view for the router's device page.
+func agentReport(s *deviceStatus, clean func([]string) []string) map[string]any {
+	r := map[string]any{"running": s.AgentRunning, "installed": s.AgentInstalled}
+	if a := s.Agent; a != nil {
+		text := clean([]string{a.Text})
+		r["state"], r["text"], r["auto"] = a.State, text[0], a.Auto
+		if !s.AgentRunning {
+			r["state"] = "stopped"
+		}
+		if a.LastUpdate != "" {
+			r["last_update"] = a.LastUpdate
+		}
+	}
+	if s.Failed != nil {
+		r["failed_serial"] = s.Failed.Serial
+	}
+	return r
 }
 
 // reportQuietly: after a run at the terminal; nothing of it is shown.

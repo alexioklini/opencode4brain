@@ -19,7 +19,9 @@ const (
 	exitProblem  = 1
 	exitDeviates = 2 // check: the device is not at the wanted state
 	exitDeferred = 3 // update: left undone because a session is running
-	keepBackups  = 5
+	// The service replaced this program: it has to start anew before it goes on.
+	exitRestart = 75
+	keepBackups = 5
 	busyNote     = " – es läuft gerade eine Sitzung; später erneut oder mit --force"
 	backupMarker = ".vor-setup-"
 )
@@ -88,6 +90,10 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 		return false, 0, ""
 	}
 	e.say("%s", label)
+	if e.unattended {
+		// The service starts anew with the new version and goes on from there.
+		return true, exitRestart, ""
+	}
 	cmd := exec.Command(self, args...)
 	cmd.Env = append(os.Environ(), "BRAIN_SETUP_REEXEC=1")
 	if e.adminKey != "" {
@@ -146,6 +152,8 @@ func (r *runner) run() int {
 	restart := r.restart
 
 	// ---- opencode CLI
+	// The program before stays aside until the run is through: a run with errors puts it back.
+	cliBackup, cliBefore, cliLabel := "", "", ""
 	if m.Opencode != nil {
 		installed := e.cliVersion()
 		if m.Opencode.wants(installed, "exact") {
@@ -156,10 +164,19 @@ func (r *runner) run() int {
 			case installed != "" && r.isBusy():
 				r.deferred = append(r.deferred, label+busyNote)
 			default:
+				if installed != "" {
+					cliBackup = filepath.Join(e.base, "rollback", e.exe("opencode"))
+					if err := copyFile(e.cliPath(), cliBackup); err != nil {
+						e.say("Hinweis: keine Sicherung der CLI (%v) – sie kann nicht zurückgenommen werden", err)
+						cliBackup = ""
+					}
+					cliBefore = installed
+				}
 				if err := r.updateCLI(installed); err != nil {
 					r.problems = append(r.problems, label+" gescheitert: "+err.Error())
 				} else {
 					r.done = append(r.done, label)
+					cliLabel = label
 					restart = true
 				}
 			}
@@ -265,6 +282,33 @@ func (r *runner) run() int {
 		}
 	}
 
+	// ---- a run with errors: the CLI before comes back as well (the configuration already is)
+	if cliBackup != "" && len(r.problems) > 0 && !r.dry {
+		reason := ""
+		if err := r.restoreCLI(cliBackup, cliBefore); err != nil {
+			reason = "; Zurücknehmen der CLI gescheitert: " + err.Error()
+		} else if cli {
+			if err := e.restartService(); err != nil {
+				reason = "; Neustart nach dem Zurücknehmen gescheitert: " + err.Error()
+			}
+		}
+		if reason == "" {
+			r.problems = append(r.problems, "opencode CLI auf "+cliBefore+" zurückgenommen")
+			kept := r.done[:0]
+			for _, d := range r.done {
+				if d != cliLabel {
+					kept = append(kept, d)
+				}
+			}
+			r.done = kept
+		} else {
+			r.problems = append(r.problems, strings.TrimPrefix(reason, "; "))
+		}
+	}
+	if cliBackup != "" {
+		os.Remove(cliBackup)
+	}
+
 	// ---- remember
 	if !r.dry {
 		if pending != nil {
@@ -272,6 +316,10 @@ func (r *runner) run() int {
 		}
 		if m.Serial > r.st.Serial {
 			r.st.Serial = m.Serial
+		}
+		if len(r.problems) == 0 && len(r.deferred) == 0 {
+			// Through without errors: a failure before does not hold any longer.
+			r.st.FailedSerial, r.st.FailedAt, r.st.FailedReason = 0, "", ""
 		}
 		r.st.LastRun = e.now().Format(time.RFC3339)
 		r.st.LastResult = r.summary()
@@ -301,6 +349,34 @@ func (r *runner) updateCLI(installed string) error {
 		}
 	}
 	return nil
+}
+
+// restoreCLI puts the program from before the run back.
+func (r *runner) restoreCLI(backup, before string) error {
+	e := r.e
+	fresh := fmt.Sprintf("%s.new-%d", e.cliPath(), os.Getpid())
+	if err := copyFile(backup, fresh); err != nil {
+		return err
+	}
+	if err := e.replaceFile(fresh, e.cliPath()); err != nil {
+		os.Remove(fresh)
+		return err
+	}
+	if got := e.cliVersion(); got != before {
+		return fmt.Errorf("das zurückgelegte Programm meldet %q", got)
+	}
+	return nil
+}
+
+func copyFile(from, to string) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(to, data, 0o755)
 }
 
 func (r *runner) updateDesktop(place string) error {

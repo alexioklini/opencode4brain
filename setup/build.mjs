@@ -115,6 +115,11 @@ go(["vet", "."], { GOOS: "windows", GOARCH: "amd64" })
 go(["test", "."], quiet)
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
+// The icon of the Windows programs (Explorer, taskbar): a resource object Go links in by
+// itself, made by the program from its drawn icon (winres.go); removed after the build.
+const syso = ["amd64", "arm64"].map((arch) => path.join(here, `rsrc_windows_${arch}.syso`))
+for (const file of syso) go(["run", ".", "winicon", file, file.match(/_(amd64|arm64)\.syso$/)[1]], quiet)
+process.on("exit", () => syso.forEach((file) => rmSync(file, { force: true })))
 const files = {}
 for (const t of targets) {
   const flags = `-s -w -X main.version=${version}` + (t.gui ? " -X main.guiBuild=1 -H=windowsgui" : "")
