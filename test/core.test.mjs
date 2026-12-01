@@ -10,7 +10,7 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
-  feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL })`, {})
+  feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
 
@@ -805,4 +805,26 @@ test("feedback: the router client posts to /v1/feedback", async () => {
   })
   assert.equal((await router.feedback({ session_id: "s" })).id, 7)
   assert.deepEqual(calls[0].slice(0, 2), ["POST", "/v1/feedback"])
+})
+
+test("feedback: own feedbacks open first, then in progress, then done; newest first within", () => {
+  const items = [
+    { id: 1, status: "done", received_at: "2026-12-01T10:00:00Z", title: "a" },
+    { id: 2, status: "new", received_at: "2026-11-30T10:00:00Z", title: "b" },
+    { id: 3, status: "in_progress", received_at: "2026-12-01T09:00:00Z", title: "c" },
+    { id: 4, status: "new", received_at: "2026-12-01T08:00:00Z", title: "d", rating: "bad", comments: [{ at: "2026-12-01T09:00:00Z", text: "angesehen", author: "admin" }] },
+  ]
+  assert.deepEqual(plain(core.feedbackMineSorted(items).map((i) => i.id)), [4, 2, 3, 1])
+  assert.match(core.feedbackMineLine(items[3]), /👎 d · 1 Antwort/)
+  const details = core.feedbackMineDetails(items[3])
+  assert.match(details, /Status: Offen/)
+  assert.match(details, /admin: angesehen/)
+  assert.match(core.feedbackMineDetails(items[0]), /7 Tage/)
+})
+
+test("feedback: the router's UTC time without zone is read as UTC", () => {
+  const expected = new Date(Date.UTC(2026, 11, 1, 15, 50)).toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" })
+  assert.equal(core.feedbackDate("2026-12-01 15:50:41"), expected)
+  assert.equal(core.feedbackDate("2026-12-01T15:50:41Z"), expected)
+  assert.equal(core.feedbackDate(""), "")
 })

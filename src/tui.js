@@ -292,6 +292,28 @@ const plugin = {
       } catch (error) {
         return failed(error)
       }
+      const mineList = async () => {
+        let items
+        try {
+          items = feedbackMineSorted(await feedbackRouter.myFeedback(50))
+        } catch (error) {
+          return failed(error)
+        }
+        if (!items.length) return ctx.ui.dialog.alert({ title: "Meine Feedbacks", message: "Du hast noch kein Feedback gesendet." })
+        for (;;) {
+          const item = await ctx.ui.dialog.select({
+            title: "Meine Feedbacks",
+            options: items.map((entry) => ({
+              title: feedbackMineLine(entry),
+              value: entry,
+              category: FEEDBACK_STATUS_LABEL[entry.status] || "Offen",
+              description: entry.comment || undefined,
+            })),
+          })
+          if (!item) return
+          await ctx.ui.dialog.alert({ title: item.title || "Feedback", message: feedbackMineDetails(item) })
+        }
+      }
       const state = { ...feedbackParse(input), masked: Boolean(vault) }
       let cursor = "send"
       for (;;) {
@@ -308,6 +330,7 @@ const plugin = {
               description: vault ? "umschalten: maskiert (Platzhalter) oder Klartext (echte Namen und Werte)" : "ohne PII-Dienst nur Klartext",
             },
             { title: "Senden", value: "send", description: lines[0] + " · " + lines[1] },
+            { title: "Meine Feedbacks ansehen", value: "mine", description: "was du gesendet hast, mit Status und Antworten" },
             { title: "Abbrechen", value: "cancel" },
           ],
         })
@@ -327,6 +350,8 @@ const plugin = {
         } else if (choice === "comment") {
           const comment = await ctx.ui.dialog.prompt({ title: "Kommentar", description: "Optional: was war gut oder schlecht?", value: state.comment })
           if (comment !== undefined) state.comment = comment.trim().slice(0, FEEDBACK_MAX_COMMENT)
+        } else if (choice === "mine") {
+          await mineList()
         } else if (choice === "masked") {
           if (vault) state.masked = !state.masked
         } else if (choice === "send") {

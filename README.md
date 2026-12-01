@@ -243,7 +243,7 @@ Details of the router's MoA runs in this chat (needs `baseURL` and `apiKey`).
 
 ### `/feedback [good|bad] [comment]`
 
-Sends **this chat** to the llm-router's page „Feedback“ (since plugin 0.13.0, router 0.1.280),
+Sends **this chat** to the llm-router's page „Feedback“ (since plugin 0.13.1, router 0.1.280),
 for analysing what worked and what did not. Terminal and desktop open a mask like `/export`:
 
 - **rating** 👍 good, 👎 bad or none, **comment** – both pre-filled from what follows
@@ -251,6 +251,10 @@ for analysing what worked and what did not. Terminal and desktop open a mask lik
 - **data**: *masked* (default) – every value the vault knows for this chat is replaced by its
   placeholder (`[[PERSON_1]]`), as the model saw it – or *plain text*, after an extra
   confirmation; then names and values are readable on the router.
+
+**My feedbacks** (button in the mask): what you sent, open first, then in progress, then
+done, newest first, with the status the router's handler set and their answers. Done feedbacks
+are deleted on the router 7 days after they were closed.
 
 The chat is the JSON `opencode session export` prints (messages, reasoning, tool calls and
 results). The router learns who sent it from `userKey` (header `x-user-token`). Needs `baseURL`

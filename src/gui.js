@@ -17,8 +17,8 @@ const ServiceIpc = Ipc.define({
     },
     // Non-secret settings for the window, as JSON.
     settings: { output: Schema.String },
-    // A feedback (JSON body) to the router, with the user's key as x-user-token.
-    feedback: { input: Schema.Struct({ body: Schema.String }), output: Schema.String },
+    // /v1/feedback… of the router, with the user's key as x-user-token.
+    feedback: { input: Schema.Struct({ method: Schema.String, path: Schema.String, body: Schema.String }), output: Schema.String },
   },
 })
 
@@ -57,14 +57,15 @@ exports.default = Plugin.define({
       feedback: async (input) => {
         const target = targets.router
         if (!target.base || !target.key) throw new Error("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.")
-        const response = await fetch(target.base + "/v1/feedback", {
-          method: "POST",
+        if (!/^\/v1\/feedback(\/mine)?(\?[\w=&]*)?$/.test(input.path)) throw new Error("Nicht erlaubt: " + input.path)
+        const response = await fetch(target.base + input.path, {
+          method: input.method,
           headers: {
             Authorization: "Bearer " + target.key,
-            "Content-Type": "application/json",
+            ...(input.body ? { "Content-Type": "application/json" } : {}),
             ...(options.userKey ? { "x-user-token": options.userKey } : {}),
           },
-          body: input.body,
+          body: input.body || undefined,
         })
         return JSON.stringify({ status: response.status, body: await response.text() })
       },
@@ -442,8 +443,32 @@ exports.default = Plugin.define({
       } catch (error) {
         return failed(error)
       }
-      const state = { ...feedbackParse(input), masked: Boolean(vault), sending: false }
+      // The router client for /v1/feedback goes through the main process (keys stay there).
+      const feedbackRouter = createRouterClient(async (method, path, body) =>
+        JSON.parse(await ipc.feedback({ method, path, body: body === undefined ? "" : JSON.stringify(body) })))
+      const state = { ...feedbackParse(input), masked: Boolean(vault), sending: false, view: "form", mine: null, open: null }
       openDialog("Feedback an den LLM-Router", "normal", (view) => {
+        if (state.view === "mine") {
+          view.root.style.cssText += ";max-height:65vh;overflow:auto"
+          if (!state.mine) view.root.append(el("div", MUTED, "Lade …"))
+          else if (!state.mine.length) view.root.append(el("div", MUTED, "Du hast noch kein Feedback gesendet."))
+          let group = ""
+          for (const item of state.mine || []) {
+            const label = FEEDBACK_STATUS_LABEL[item.status] || "Offen"
+            if (label !== group) {
+              group = label
+              view.root.append(el("div", "font-weight:600;font-size:13px;margin-top:6px", label))
+            }
+            const row = el("button", "text-align:left;padding:8px 10px;border-radius:8px;border:" + LINE + ";font:inherit;color:inherit;background:transparent;cursor:pointer", feedbackMineLine(item))
+            row.type = "button"
+            row.addEventListener("click", () => { state.open = state.open === item ? null : item; view.render() })
+            view.root.append(row)
+            if (state.open === item) view.root.append(el("pre", "margin:0 0 6px;padding:8px 10px;white-space:pre-wrap;font:12px/1.55 ui-monospace,monospace;border-left:2px solid currentColor;opacity:.85", feedbackMineDetails(item)))
+          }
+          view.button(view.footer, "← Zurück", "ghost", () => { state.view = "form"; view.render() })
+          view.button(view.footer, "Schließen", "contrast", () => view.close())
+          return
+        }
         const section = (label) => {
           const box = el("div", "display:flex;flex-direction:column;gap:6px")
           box.append(el("div", "font-weight:600;font-size:13px", label))
@@ -473,6 +498,14 @@ exports.default = Plugin.define({
         const lines = feedbackSummary(state, exported).split("\n")
         view.root.append(el("div", MUTED, lines[0] + " · " + lines[1]))
 
+        view.button(view.footer, "Meine Feedbacks", "ghost", () => {
+          state.comment = comment.value
+          state.view = "mine"
+          state.mine = null
+          view.render()
+          feedbackRouter.myFeedback(50).then((items) => { state.mine = feedbackMineSorted(items); view.render() })
+            .catch((error) => { state.view = "form"; view.render(); failed(error) })
+        })
         view.button(view.footer, "Abbrechen", "ghost", () => view.close())
         view.button(view.footer, state.sending ? "Sende …" : state.masked ? "Senden" : "Klartext senden", "contrast", async () => {
           if (state.sending) return
@@ -491,8 +524,7 @@ exports.default = Plugin.define({
               exported: transcript, sessionID: session.id, rating: state.rating, comment: state.comment, masked: state.masked,
               client: { app: "desktop", plugin: feedbackPluginVersion(), ...(options.host || {}) },
             })
-            const reply = JSON.parse(await ipc.feedback({ body: JSON.stringify(payload) }))
-            const result = await piiCaller(async () => reply, "Router")("POST", "/v1/feedback")
+            const result = await feedbackRouter.feedback(payload)
             view.close()
             say(`Feedback gesendet (Nr. ${result && result.id}${state.masked ? `, ${replaced} Wert(e) maskiert` : ", Klartext"}).`)
           } catch (error) {

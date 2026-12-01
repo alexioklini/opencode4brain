@@ -696,6 +696,8 @@ function createRouterClient(transport) {
   return {
     // A rated chat for the router's feedback page (feedbackPayload); answers {ok, id, received_at}.
     feedback: (payload) => call("POST", "/v1/feedback", payload),
+    // The user's own feedbacks with status and the answers of whoever handles them.
+    myFeedback: async (limit) => ((await call("GET", "/v1/feedback/mine?limit=" + Number(limit || 50))) || {}).items || [],
     // MoA runs of this opencode session, newest first; metadata only (no texts).
     async moaRuns(sessionID, limit) {
       const query = "?client_session=" + encodeURIComponent(sessionID) + (limit ? "&limit=" + Number(limit) : "")
@@ -1184,5 +1186,46 @@ function feedbackSummary(state, exported) {
 // The version of this plugin, stamped in by build.mjs.
 function feedbackPluginVersion() {
   return typeof OPENCODE4BRAIN_VERSION === "string" ? OPENCODE4BRAIN_VERSION : "dev"
+}
+
+const FEEDBACK_STATUS_LABEL = { new: "Offen", in_progress: "In Bearbeitung", done: "Erledigt" }
+const FEEDBACK_STATUS_ORDER = ["new", "in_progress", "done"]
+
+// The router writes UTC as "YYYY-MM-DD HH:MM:SS" (no zone): read it as UTC, shown in local time.
+function feedbackDate(value) {
+  const text = String(value || "")
+  const date = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(text) ? text.replace(" ", "T") + "Z" : text)
+  return isNaN(date) ? "" : date.toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" })
+}
+
+// Own feedbacks: open first, then in progress, then done; newest first within each.
+function feedbackMineSorted(items) {
+  const rank = (item) => {
+    const at = FEEDBACK_STATUS_ORDER.indexOf(item && item.status)
+    return at < 0 ? 0 : at
+  }
+  return [...(items || [])].sort((a, b) => rank(a) - rank(b) || String(b.received_at || "").localeCompare(String(a.received_at || "")))
+}
+
+function feedbackMineLine(item) {
+  const rating = item.rating === "good" ? "👍 " : item.rating === "bad" ? "👎 " : ""
+  const answers = (item.comments || []).length
+  return `${feedbackDate(item.received_at)} · ${rating}${item.title || "ohne Titel"}${answers ? ` · ${answers} Antwort(en)` : ""}`
+}
+
+function feedbackMineDetails(item) {
+  const lines = [
+    `Status: ${FEEDBACK_STATUS_LABEL[item.status] || item.status || "Offen"}${item.status_changed_at ? " seit " + feedbackDate(item.status_changed_at) : ""}`,
+    `Gesendet: ${feedbackDate(item.received_at)}${item.hostname ? " von " + item.hostname : ""}${item.model ? " · " + item.model : ""}`,
+    `Bewertung: ${FEEDBACK_RATING_LABEL[item.rating || ""]}`,
+    `Dein Kommentar: ${item.comment || "–"}`,
+  ]
+  const comments = item.comments || []
+  if (comments.length) {
+    lines.push("", "Antworten:")
+    for (const c of comments) lines.push(`${feedbackDate(c.at)}${c.author ? " · " + c.author : ""}: ${c.text}`)
+  }
+  if (item.status === "done") lines.push("", "Erledigte Feedbacks werden 7 Tage nach dem Abschluss gelöscht.")
+  return lines.join("\n")
 }
 

@@ -911,7 +911,7 @@ Platzhalter und Art.
 - **Aufbewahrung:** Der wöchentliche Aufräumlauf löscht Protokollzeilen, die älter als 30 Tage sind.
 - Zusätzlich schreibt der Dienst unerwartete Fehler in `~/.pii-vault/server.error.log`.
 
-**Feedback (`/feedback`, ab Plugin 0.13.0).** Ein Feedback schickt den ganzen Chat an den
+**Feedback (`/feedback`, ab Plugin 0.13.1).** Ein Feedback schickt den ganzen Chat an den
 LLM-Router (Seite „Feedback“, `llm-router/docs/feedback.md`). Die Maske in Terminal und
 Desktop steht auf **maskiert**: Das Plugin holt die Platzhalter des Chats vom Dienst
 (`GET /v1/sessions/<Chat>/tokens`) und ersetzt jeden bekannten Wert im Export durch seinen
