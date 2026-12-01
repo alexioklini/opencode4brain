@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brain Setup</title>
+<link rel="stylesheet" href="/static/app.css?v={{VERSION}}">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M16 5.5 25 8.8v7.2c0 5-3.6 8.8-9 10.6-5.4-1.8-9-5.6-9-10.6V8.8z" fill="#fff"/><path d="m11.5 16 3 3 6-6.5" stroke="var(--brand)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div>
+      <div class="brand-title">opencode</div>
+      <div class="brand-sub" id="who">…</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="btn" id="open-cli" title="opencode in einem neuen Terminalfenster starten"><span class="i i-terminal"></span>Terminal</button>
+    <button class="btn btn-primary" id="open-desktop" title="Desktop-App öffnen oder nach vorne holen"><span class="i i-window"></span>Desktop öffnen</button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="loading"><div class="spinner"></div><div>Zustand wird ermittelt …</div></div>
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<div class="overlay hidden" id="overlay"><div class="sheet" id="sheet"></div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script src="/static/app.js?v={{VERSION}}"></script>
+</body>
+</html>

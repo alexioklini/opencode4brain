@@ -16,8 +16,12 @@ import (
 	"strings"
 )
 
-// Set by the build (-ldflags "-X main.version=…").
-var version = "dev"
+// Set by the build (-ldflags "-X main.version=…"); guiBuild marks the Windows program
+// without a console window.
+var (
+	version  = "dev"
+	guiBuild = ""
+)
 
 const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuellen Stand
 
@@ -38,6 +42,11 @@ Rückgabe: 0 in Ordnung, 1 Fehler, 2 Abweichung (check), 3 nicht alles eingespie
 `
 
 func main() { os.Exit(realMain(os.Args[1:])) }
+
+func executablePath() string {
+	p, _ := os.Executable()
+	return p
+}
 
 func realMain(args []string) int {
 	e, err := newEnv()
@@ -93,10 +102,17 @@ func (o *options) last(name string) string {
 
 func dispatch(e *env, args []string) int {
 	command := "help"
+	// Started from Finder (an old macOS adds -psn_…) or as the Windows app: the app.
+	if len(args) > 0 && strings.HasPrefix(args[0], "-psn_") {
+		args = args[1:]
+	}
+	if len(args) == 0 && (guiBuild != "" || (e.goos == "darwin" && !e.interactive && strings.Contains(executablePath(), ".app/Contents/MacOS/"))) {
+		command = "app"
+	}
 	if len(args) > 0 {
 		command, args = args[0], args[1:]
 	}
-	o, err := parseOptions(args, "source", "channel", "platform", "key")
+	o, err := parseOptions(args, "source", "channel", "platform", "key", "version")
 	if err != nil {
 		fmt.Fprintln(e.out, err)
 		return exitProblem
@@ -119,6 +135,25 @@ func dispatch(e *env, args []string) int {
 		return uninstall(e)
 	case "mirror":
 		return mirror(e, o)
+	case "app":
+		return runApp(e, o)
+	case "window":
+		if len(o.values) != 1 {
+			return exitProblem
+		}
+		return runWindow(e, o.values[0])
+	case "makebundle":
+		// For the release: an app bundle around a built program (macOS).
+		if len(o.values) != 2 {
+			return exitProblem
+		}
+		if err := makeBundle(o.values[0], o.values[1], o.last("version")); err != nil {
+			fmt.Fprintln(e.out, err)
+			return exitProblem
+		}
+		return exitOK
+	case "adminkey":
+		return adminKeyCommand(e, o)
 	case "keygen":
 		return keygen(e, o)
 	case "sign":
@@ -143,7 +178,7 @@ func credentialStep(onlyMissing bool) func(*runner) {
 			return
 		}
 		if !r.e.interactive {
-			if !onlyMissing {
+			if !onlyMissing && !r.e.gui {
 				r.e.say("Hinweis: keine Eingabe möglich (kein Terminal) – Zugangsdaten werden nicht abgefragt")
 			}
 			return
@@ -174,6 +209,15 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 			diagnose(e, nil, set, st)
 		}
 		return exitProblem
+	}
+	if !dry {
+		if err := requireAdmin(e, adminFor(m, st)); err != nil {
+			e.say("✗ %v", err)
+			return exitProblem
+		}
+		if m.Admin != nil {
+			st.Admin = m.Admin
+		}
 	}
 	if m.Schema != manifestSchema {
 		// A newer program may understand it: only the update of this program is tried.
@@ -207,6 +251,11 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 		if diagnose(e, m, set, st) && code == exitOK {
 			code = exitProblem
 		}
+	}
+	// The router learns the state after a change or a doctor at the terminal; the app
+	// reports by itself.
+	if (!dry || doctor) && !e.gui && os.Getenv("BRAIN_SETUP_REEXEC") == "" {
+		reportQuietly(e)
 	}
 	return code
 }
@@ -284,6 +333,7 @@ func diagnose(e *env, m *manifest, set *settings, st *state) bool {
 // for, the programs loaded and installed, opencode.json written, and a look at the result.
 func install(e *env, o *options, args []string) int {
 	set := e.loadSettings()
+	st := e.loadState()
 	if sources := o.flags["source"]; len(sources) > 0 {
 		// The given sources first, GitHub as the last resort unless it was named itself.
 		set.Sources = nil
@@ -308,7 +358,21 @@ func install(e *env, o *options, args []string) int {
 	} else if o.has("desktop") {
 		set.Desktop = nil
 	}
+	// The key is asked before anything is put on the device.
+	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
+	if err != nil {
+		e.say("✗ %v – ohne Manifest wird nichts eingerichtet", err)
+		return exitProblem
+	}
+	if err := requireAdmin(e, adminFor(m, st)); err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
 	if err := e.copySelf(); err != nil {
+		e.say("✗ Programm nicht abgelegt: %v", err)
+		return exitProblem
+	}
+	if err := e.ensureCompanion(m, set); err != nil {
 		e.say("✗ Programm nicht abgelegt: %v", err)
 		return exitProblem
 	}
@@ -327,6 +391,13 @@ func install(e *env, o *options, args []string) int {
 }
 
 func uninstall(e *env) int {
+	set, st := e.loadSettings(), e.loadState()
+	m, _, _ := loadManifest(set.Sources, set.Channel, st.Serial)
+	if err := requireAdmin(e, adminFor(m, st)); err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
+	e.removeApp()
 	// On Windows the running program cannot delete itself; it steps aside and the folder
 	// goes at the next sign of life or by hand.
 	if err := os.RemoveAll(e.base); err != nil {

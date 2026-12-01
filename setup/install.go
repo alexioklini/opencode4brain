@@ -251,15 +251,18 @@ func (e *env) copySelf() error {
 	if resolved, err := filepath.EvalSymlinks(self); err == nil {
 		self = resolved
 	}
-	target := e.selfPath()
+	target := e.ownProgram()
 	if resolved, err := filepath.EvalSymlinks(target); err == nil && resolved == self {
-		return nil
+		return e.linkProgram()
 	}
 	data, err := os.ReadFile(self)
 	if err != nil {
 		return err
 	}
-	return e.putProgram(data, target)
+	if err := e.putProgram(data, target); err != nil {
+		return err
+	}
+	return e.linkProgram()
 }
 
 func (e *env) putProgram(data []byte, target string) error {

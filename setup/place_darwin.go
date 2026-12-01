@@ -1,0 +1,170 @@
+//go:build darwin
+
+package main
+
+// macOS: the program lives in an app bundle in ~/Applications, so that the menu bar icon
+// starts from Finder, Launchpad and at login; ~/.brain-setup/brain-setup points to it for
+// the terminal.
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const (
+	appName       = "Brain Setup"
+	bundleID      = "dev.opencode4brain.setup"
+	loginLabel    = "dev.opencode4brain.setup.app"
+	desktopBundle = "ai.opencode.desktop"
+)
+
+func (e *env) appBundle() string { return filepath.Join(e.home, "Applications", appName+".app") }
+
+// cliProgram is the file the terminal command leads to; ownProgram the running variant's
+// place; appProgram the program the menu bar icon runs. On macOS they are one file.
+func (e *env) cliProgram() string {
+	return filepath.Join(e.appBundle(), "Contents", "MacOS", "brain-setup")
+}
+func (e *env) ownProgram() string { return e.cliProgram() }
+func (e *env) appProgram() string { return e.cliProgram() }
+
+func (e *env) updateAppProgram(m *manifest, set *settings) error { return e.writeBundleFiles() }
+func (e *env) ensureCompanion(m *manifest, set *settings) error  { return nil }
+
+// linkProgram completes the bundle and points ~/.brain-setup/brain-setup at it.
+func (e *env) linkProgram() error {
+	if err := e.writeBundleFiles(); err != nil {
+		return err
+	}
+	link := e.selfPath()
+	if target, err := os.Readlink(link); err == nil && target == e.cliProgram() {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return err
+	}
+	os.Remove(link)
+	return os.Symlink(e.cliProgram(), link)
+}
+
+func (e *env) writeBundleFiles() error { return writeBundle(e.appBundle(), version) }
+
+// makeBundle builds an app bundle around a program file (for the release).
+func makeBundle(bundle, program, v string) error {
+	if v == "" {
+		v = version
+	}
+	data, err := os.ReadFile(program)
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(filepath.Join(bundle, "Contents", "MacOS", "brain-setup"), data, 0o755); err != nil {
+		return err
+	}
+	return writeBundle(bundle, v)
+}
+
+func writeBundle(bundle, version string) error {
+	contents := filepath.Join(bundle, "Contents")
+	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>%s</string>
+	<key>CFBundleDisplayName</key><string>%s</string>
+	<key>CFBundleIdentifier</key><string>%s</string>
+	<key>CFBundleExecutable</key><string>brain-setup</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>%s</string>
+	<key>CFBundleVersion</key><string>%s</string>
+	<key>LSMinimumSystemVersion</key><string>11.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+`, appName, appName, bundleID, version, version)
+	if err := writeAtomic(filepath.Join(contents, "Info.plist"), []byte(plist), 0o644); err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(contents, "Resources", "AppIcon.icns"), appIconICNS(), 0o644)
+}
+
+func (e *env) removeApp() {
+	e.setAutostart(false)
+	os.RemoveAll(e.appBundle())
+}
+
+func (e *env) loginPlist() string {
+	return filepath.Join(e.home, "Library", "LaunchAgents", loginLabel+".plist")
+}
+
+func (e *env) autostartEnabled() bool { return exists(e.loginPlist()) }
+
+// setAutostart: the menu bar icon at login. Only the icon starts; it changes nothing.
+// The file is read by launchd at the next login; the icon running now stays the only one.
+func (e *env) setAutostart(on bool) error {
+	if !on {
+		if err := os.Remove(e.loginPlist()); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>%s</string>
+	<key>ProgramArguments</key>
+	<array><string>%s</string><string>app</string><string>--background</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+`, loginLabel, xmlEscape(e.appProgram()))
+	return writeAtomic(e.loginPlist(), []byte(plist), 0o644)
+}
+
+func xmlEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+func (e *env) osDescription() string {
+	out, err := e.run(10*time.Second, "/usr/bin/sw_vers", "-productVersion")
+	if err != nil {
+		return "macOS " + e.goarch
+	}
+	arch := e.goarch
+	if arch == "amd64" {
+		arch = "Intel"
+	}
+	return "macOS " + strings.TrimSpace(out) + " (" + arch + ")"
+}
+
+// openDesktop starts the desktop app, or brings the running one to the front.
+func (e *env) openDesktop() error {
+	if _, place := e.desktopVersion(); place != "" {
+		return exec.Command("/usr/bin/open", "-a", place).Run()
+	}
+	return exec.Command("/usr/bin/open", "-b", desktopBundle).Run()
+}
+
+// openTerminal opens opencode in a new Terminal window, in the home folder.
+func (e *env) openTerminal() error {
+	if !exists(e.cliPath()) {
+		return fmt.Errorf("die opencode CLI ist nicht installiert")
+	}
+	script := filepath.Join(e.base, "opencode.command")
+	text := "#!/bin/zsh -l\ncd ~\nexec '" + strings.ReplaceAll(e.cliPath(), "'", `'\''`) + "'\n"
+	if err := writeAtomic(script, []byte(text), 0o755); err != nil {
+		return err
+	}
+	return exec.Command("/usr/bin/open", "-a", "Terminal", script).Run()
+}
+
+func (e *env) openFile(path string) error   { return exec.Command("/usr/bin/open", "-t", path).Run() }
+func (e *env) openURL(address string) error { return exec.Command("/usr/bin/open", address).Run() }

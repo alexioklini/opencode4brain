@@ -67,17 +67,22 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 		return false, 0, ""
 	}
 	// The installed copy is the one the user starts; without one, the running file.
-	self := e.selfPath()
+	self, target := e.selfPath(), e.cliProgram()
 	if !exists(self) {
 		if self, err = os.Executable(); err != nil {
 			return false, 0, ""
 		}
+		target = self
 	}
 	data, err := os.ReadFile(file)
 	if err == nil {
-		err = e.putProgram(data, self)
+		err = e.putProgram(data, target)
 	}
 	os.Remove(file)
+	if err == nil && exists(e.selfPath()) {
+		// The app's own file where it is a second one (Windows).
+		err = e.updateAppProgram(m, set)
+	}
 	if err != nil {
 		e.say("%s gescheitert: %v", label, err)
 		return false, 0, ""
@@ -85,7 +90,14 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	e.say("%s", label)
 	cmd := exec.Command(self, args...)
 	cmd.Env = append(os.Environ(), "BRAIN_SETUP_REEXEC=1")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if e.adminKey != "" {
+		cmd.Env = append(cmd.Env, adminKeyEnv+"="+e.adminKey)
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, e.out, e.out
+	if e.gui {
+		cmd.Stdin = nil
+	}
+	hideWindow(cmd)
 	if err := cmd.Run(); err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
 			return true, exit.ExitCode(), ""

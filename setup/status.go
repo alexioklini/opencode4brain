@@ -1,0 +1,487 @@
+package main
+
+// The state of the device in one structure: what the app shows, and what the device
+// reports to the router. Collecting it changes nothing on the device.
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+)
+
+type componentStatus struct {
+	Installed string `json:"installed"`
+	Wanted    string `json:"wanted"`
+	Policy    string `json:"policy,omitempty"`
+	Place     string `json:"place,omitempty"`
+	Running   bool   `json:"running,omitempty"`
+}
+
+// current: the installed version satisfies the wanted one.
+func (c componentStatus) current() bool {
+	if c.Wanted == "" {
+		return true
+	}
+	if c.Installed == "" {
+		return false
+	}
+	if c.Policy == "minimum" {
+		return compareVersions(c.Installed, c.Wanted) >= 0
+	}
+	return c.Installed == c.Wanted
+}
+
+type pluginStatus struct {
+	Package string `json:"package"`
+	Name    string `json:"name"`
+	Tag     string `json:"tag"`
+	Status  string `json:"status"`
+	Error   string `json:"error,omitempty"`
+}
+
+type credentialStatus struct {
+	File    string `json:"file"`
+	Label   string `json:"label"`
+	Secret  bool   `json:"secret"`
+	Example string `json:"example,omitempty"`
+	Present bool   `json:"present"`
+	// Only an address is shown; a key never leaves the device.
+	Value string `json:"value,omitempty"`
+}
+
+type costPeriod struct {
+	Requests     int     `json:"requests"`
+	CostUSD      float64 `json:"cost_usd"`
+	CostListUSD  float64 `json:"cost_list_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+}
+
+type costs struct {
+	Key      struct{ Name string } `json:"key"`
+	Currency string                `json:"currency"`
+	Periods  map[string]costPeriod `json:"periods"`
+	Complete bool                  `json:"complete"`
+}
+
+type userInfo struct {
+	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
+	Teams       []string `json:"teams"`
+}
+
+type deviceStatus struct {
+	Version   string `json:"version"`
+	Installed bool   `json:"installed"` // this program is in its place
+	Platform  string `json:"platform"`
+	Hostname  string `json:"hostname"`
+	OS        string `json:"os"`
+	// ok · update (something to bring up to date) · problem · setup (not set up yet)
+	Overall  string `json:"overall"`
+	Headline string `json:"headline"`
+	Manifest struct {
+		Serial  int64  `json:"serial"`
+		Channel string `json:"channel"`
+		Error   string `json:"error,omitempty"`
+	} `json:"manifest"`
+	Setup   componentStatus `json:"setup"`
+	CLI     componentStatus `json:"cli"`
+	Desktop componentStatus `json:"desktop"`
+	Config  struct {
+		Path   string `json:"path"`
+		Exists bool   `json:"exists"`
+		Valid  bool   `json:"valid"`
+		Error  string `json:"error,omitempty"`
+	} `json:"config"`
+	Credentials []credentialStatus `json:"credentials"`
+	Service     struct {
+		Running  bool   `json:"running"`
+		Sessions int    `json:"sessions"`
+		Error    string `json:"error,omitempty"`
+	} `json:"service"`
+	Plugins    []pluginStatus `json:"plugins"`
+	Checks     []checkResult  `json:"checks"`
+	Deviations []string       `json:"deviations"`
+	Problems   []string       `json:"problems"`
+	User       *userInfo      `json:"user,omitempty"`
+	Costs      *costs         `json:"costs,omitempty"`
+	CostsError string         `json:"costs_error,omitempty"`
+	Autostart  bool           `json:"autostart"`
+	Channel    string         `json:"channel"`
+	Sources    []string       `json:"sources"`
+	CheckedAt  string         `json:"checked_at"`
+
+	manifest *manifest
+}
+
+// MarshalJSON of checkResult: the app reads these fields.
+func (c checkResult) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		OK   bool   `json:"ok"`
+		Text string `json:"text"`
+	}{c.ok, c.text})
+}
+
+var pluginTag = regexp.MustCompile(`#([^:]+)`)
+
+func pluginLabel(pkg string) (string, string) {
+	name := pkg
+	if i := strings.LastIndex(strings.Split(pkg, "#")[0], "/"); i >= 0 {
+		name = strings.TrimSuffix(strings.Split(pkg, "#")[0][i+1:], ".git")
+	}
+	if strings.Contains(pkg, "::path:") {
+		name += " (" + pkg[strings.Index(pkg, "::path:")+7:] + ")"
+	}
+	tag := ""
+	if m := pluginTag.FindStringSubmatch(pkg); m != nil {
+		tag = m[1]
+	}
+	return name, tag
+}
+
+// collectStatus looks at everything without changing anything. withServices adds the
+// calls to router and PII service (costs, user, checks).
+func collectStatus(e *env, withServices bool) *deviceStatus {
+	s := &deviceStatus{Version: version, Platform: e.platform(), CheckedAt: e.now().Format(time.RFC3339)}
+	s.Hostname, _ = os.Hostname()
+	s.OS = e.osDescription()
+	s.Installed = exists(e.selfPath())
+	s.Autostart = e.autostartEnabled()
+	set, st := e.loadSettings(), e.loadState()
+	s.Channel, s.Sources = set.Channel, set.Sources
+
+	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
+	if err != nil {
+		s.Manifest.Error = err.Error()
+	} else {
+		s.manifest = m
+		s.Manifest.Serial, s.Manifest.Channel = m.Serial, m.Channel
+	}
+
+	s.Setup = componentStatus{Installed: version}
+	s.CLI = componentStatus{Installed: e.cliVersion()}
+	desktop, place := e.desktopVersion()
+	s.Desktop = componentStatus{Installed: desktop, Place: place, Running: desktop != "" && e.desktopRunning(place)}
+	if m != nil {
+		if m.Setup != nil {
+			s.Setup.Wanted, s.Setup.Policy = m.Setup.Version, "minimum"
+		}
+		if m.Opencode != nil {
+			s.CLI.Wanted, s.CLI.Policy = m.Opencode.Version, orDefault(m.Opencode.Policy, "exact")
+		}
+		if m.Desktop != nil && set.wantsDesktop() {
+			s.Desktop.Wanted, s.Desktop.Policy = m.Desktop.Version, orDefault(m.Desktop.Policy, "minimum")
+		}
+	}
+
+	file := e.configFile()
+	s.Config.Path = file
+	if data, err := os.ReadFile(file); err == nil {
+		s.Config.Exists = true
+		if _, err := openDocument(string(data)); err != nil {
+			s.Config.Error = describeSyntaxError(string(data), err)
+		} else {
+			s.Config.Valid = true
+		}
+	}
+
+	if m != nil {
+		for _, c := range m.Config.Credentials {
+			value := e.credentialValue(c)
+			entry := credentialStatus{File: c.File, Label: c.Label, Secret: c.Secret, Example: c.Example, Present: value != ""}
+			if !c.Secret && c.isURL() {
+				entry.Value = value
+			}
+			s.Credentials = append(s.Credentials, entry)
+		}
+	}
+
+	var states map[string]pluginState
+	if s.CLI.Installed != "" {
+		if n, err := e.activeSessions(); err != nil {
+			s.Service.Error = shortError(err)
+		} else {
+			s.Service.Running, s.Service.Sessions = true, n
+			states, _ = e.pluginStates()
+		}
+	}
+	if m != nil {
+		for _, entry := range m.Config.Plugins {
+			pkg := pluginPackage(entry)
+			name, tag := pluginLabel(pkg)
+			p := pluginStatus{Package: pkg, Name: name, Tag: tag}
+			if st, ok := states[pkg]; ok {
+				p.Status, p.Error = st.Status, st.Error
+			} else if s.Service.Running {
+				p.Status = "missing"
+			}
+			s.Plugins = append(s.Plugins, p)
+		}
+	}
+
+	// What a run would change: the runner's own comparison, without output.
+	if m != nil && m.Schema == manifestSchema {
+		quiet := *e
+		quiet.out, quiet.log = io.Discard, io.Discard
+		r := &runner{e: &quiet, m: m, st: st, set: set, dry: true}
+		r.run()
+		// The plugins have their own place in the status.
+		for _, d := range r.deviations {
+			if !strings.HasPrefix(d, "Plugin ") {
+				s.Deviations = append(s.Deviations, d)
+			}
+		}
+		s.Problems = r.problems
+	} else if m != nil {
+		s.Deviations = append(s.Deviations, fmt.Sprintf("neues Manifest-Format %d: brain-setup muss aktualisiert werden", m.Schema))
+	}
+	if m != nil && withServices {
+		s.Checks = e.checkServices(m)
+		s.User = e.fetchUser(m)
+		s.Costs, s.CostsError = e.fetchCosts(m)
+	}
+	s.assess()
+	return s
+}
+
+func orDefault(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
+}
+
+func shortError(err error) string {
+	text := err.Error()
+	if len(text) > 200 {
+		text = text[:200] + "…"
+	}
+	return text
+}
+
+// assess sets Overall and Headline.
+func (s *deviceStatus) assess() {
+	missing := false
+	for _, c := range s.Credentials {
+		missing = missing || !c.Present
+	}
+	bad := len(s.Problems) > 0 || s.Manifest.Error != "" || (s.Config.Exists && !s.Config.Valid)
+	for _, c := range s.Checks {
+		bad = bad || !c.ok
+	}
+	for _, p := range s.Plugins {
+		bad = bad || (p.Status != "" && p.Status != "active")
+	}
+	if s.CLI.Installed != "" && !s.Service.Running {
+		bad = true
+	}
+	switch {
+	case s.CLI.Installed == "" || !s.Config.Exists || missing:
+		s.Overall, s.Headline = "setup", "opencode ist nicht eingerichtet"
+	case bad:
+		s.Overall, s.Headline = "problem", "Es gibt Probleme"
+	case len(s.Deviations) > 0:
+		s.Overall, s.Headline = "update", "Ein Update ist verfügbar"
+	default:
+		s.Overall, s.Headline = "ok", "Alles in Ordnung"
+	}
+}
+
+// problemList: everything that is wrong, in words, for the overview and the router.
+func (s *deviceStatus) problemList() []string {
+	var list []string
+	if s.Manifest.Error != "" {
+		list = append(list, "Manifest: "+s.Manifest.Error)
+	}
+	if s.Config.Exists && !s.Config.Valid {
+		list = append(list, "opencode.json ist kein gültiges JSON: "+s.Config.Error)
+	}
+	if s.CLI.Installed != "" && !s.Service.Running {
+		list = append(list, "opencode-Dienst antwortet nicht")
+	}
+	for _, p := range s.Plugins {
+		if p.Status != "" && p.Status != "active" {
+			list = append(list, fmt.Sprintf("Plugin %s %s: %s", p.Name, p.Tag, orDefault(p.Error, p.Status)))
+		}
+	}
+	for _, c := range s.Checks {
+		if !c.ok {
+			list = append(list, c.text)
+		}
+	}
+	return append(list, s.Problems...)
+}
+
+// call asks a service named in the manifest with the address and key from the
+// credential files.
+func (e *env) call(c *serviceCall, method, query string, body []byte, out any) error {
+	if c == nil {
+		return fmt.Errorf("im Manifest nicht vorgesehen")
+	}
+	base := e.credentialValue(credential{File: c.URLFile})
+	key := e.credentialValue(credential{File: c.KeyFile})
+	if base == "" || key == "" {
+		return fmt.Errorf("Zugangsdaten fehlen")
+	}
+	address := strings.TrimRight(base, "/") + c.Path
+	if query != "" {
+		address += "?" + query
+	}
+	var reader io.Reader
+	if body != nil {
+		reader = strings.NewReader(string(body))
+	}
+	req, err := http.NewRequest(method, address, reader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("User-Agent", "brain-setup/"+version)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.UserKeyFile != "" {
+		if user := e.credentialValue(credential{File: c.UserKeyFile}); user != "" {
+			req.Header.Set("x-user-token", user)
+		}
+	}
+	res, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("nicht erreichbar")
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	switch {
+	case res.StatusCode == 404:
+		return fmt.Errorf("der Dienst kennt diese Abfrage nicht (HTTP 404)")
+	case res.StatusCode == 401 || res.StatusCode == 403:
+		return fmt.Errorf("Schlüssel abgelehnt (HTTP %d)", res.StatusCode)
+	case res.StatusCode >= 300:
+		return fmt.Errorf("HTTP %d", res.StatusCode)
+	}
+	if out != nil {
+		return json.Unmarshal(data, out)
+	}
+	return nil
+}
+
+func (e *env) fetchUser(m *manifest) *userInfo {
+	var answer struct {
+		User struct {
+			Name        string `json:"name"`
+			DisplayName string `json:"display_name"`
+			Teams       []struct {
+				Name string `json:"name"`
+			} `json:"teams"`
+		} `json:"user"`
+		Teams []struct {
+			Name string `json:"name"`
+		} `json:"teams"`
+	}
+	if m.Identity == nil || e.call(m.Identity, "GET", "", nil, &answer) != nil || answer.User.Name == "" {
+		return nil
+	}
+	u := &userInfo{Name: answer.User.Name, DisplayName: orDefault(answer.User.DisplayName, answer.User.Name)}
+	for _, t := range append(answer.User.Teams, answer.Teams...) {
+		u.Teams = append(u.Teams, t.Name)
+	}
+	return u
+}
+
+func (e *env) fetchCosts(m *manifest) (*costs, string) {
+	if m.Usage == nil {
+		return nil, ""
+	}
+	query := url.Values{}
+	if zone := e.timeZoneName(); zone != "" {
+		query.Set("tz", zone)
+	} else {
+		_, offset := e.now().Zone()
+		query.Set("utc_offset_minutes", fmt.Sprint(offset/60))
+	}
+	var c costs
+	if err := e.call(m.Usage, "GET", query.Encode(), nil, &c); err != nil {
+		return nil, err.Error()
+	}
+	return &c, ""
+}
+
+// timeZoneName is the IANA name of the local zone where the system tells it.
+func (e *env) timeZoneName() string {
+	if tz := os.Getenv("TZ"); tz != "" && !strings.HasPrefix(tz, ":") && strings.Contains(tz, "/") {
+		return tz
+	}
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	target, err := os.Readlink("/etc/localtime")
+	if err != nil {
+		return ""
+	}
+	if i := strings.Index(target, "zoneinfo/"); i >= 0 {
+		return target[i+len("zoneinfo/"):]
+	}
+	return ""
+}
+
+var addressPattern = regexp.MustCompile(`https?://[^\s)]+`)
+
+// report tells the router the state of this device. Addresses and keys are not part
+// of it; an address inside a message is replaced.
+func (e *env) report(s *deviceStatus) error {
+	if s.manifest == nil || s.manifest.Report == nil {
+		return nil
+	}
+	st := e.loadState()
+	if st.DeviceID == "" {
+		raw := make([]byte, 12)
+		rand.Read(raw)
+		st.DeviceID = hex.EncodeToString(raw)
+		if err := e.saveState(st); err != nil {
+			return err
+		}
+	}
+	clean := func(list []string) []string {
+		out := []string{}
+		for _, item := range list {
+			item = addressPattern.ReplaceAllString(item, "<Adresse>")
+			item = strings.ReplaceAll(item, e.home, "~")
+			out = append(out, item)
+		}
+		return out
+	}
+	plugins := []map[string]string{}
+	for _, p := range s.Plugins {
+		plugins = append(plugins, map[string]string{"package": p.Package, "status": p.Status, "error": p.Error})
+	}
+	body, _ := json.Marshal(map[string]any{
+		"device_id": st.DeviceID, "hostname": s.Hostname, "os": s.OS, "overall": s.Overall,
+		"setup":    map[string]string{"installed": s.Setup.Installed, "wanted": s.Setup.Wanted},
+		"cli":      map[string]string{"installed": s.CLI.Installed, "wanted": s.CLI.Wanted},
+		"desktop":  map[string]string{"installed": s.Desktop.Installed, "wanted": s.Desktop.Wanted},
+		"plugins":  plugins,
+		"manifest": map[string]any{"serial": s.Manifest.Serial, "channel": s.Manifest.Channel},
+		"service":  map[string]bool{"running": s.Service.Running},
+		"problems": clean(s.problemList()), "deviations": clean(s.Deviations), "checked_at": s.CheckedAt,
+	})
+	return e.call(s.manifest.Report, "POST", "", body, nil)
+}
+
+// reportQuietly: after a run at the terminal; nothing of it is shown.
+func reportQuietly(e *env) {
+	quiet := *e
+	quiet.out, quiet.log = io.Discard, io.Discard
+	quiet.report(collectStatus(&quiet, true))
+}
+
+var _ = filepath.Join

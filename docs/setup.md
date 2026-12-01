@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 01.12.2026 · `brain-setup` 0.2.0 · macOS und Windows · opencode 2.4.3
+Stand: 01.12.2026 · `brain-setup` 0.3.0 · macOS und Windows · opencode 2.4.3
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es später
 **auf Aufruf** auf den aktuellen Stand bringt:
@@ -14,19 +14,30 @@ Stand: 01.12.2026 · `brain-setup` 0.2.0 · macOS und Windows · opencode 2.4.3
 - Es **legt die `opencode.json` an** bzw. führt eine vorhandene zusammen: der verwaltete Teil
   wird aktuell, alles, was der Nutzer selbst eingestellt hat, bleibt.
 - `doctor` prüft das Ergebnis, `update` bringt ein eingerichtetes Gerät auf den aktuellen Stand.
+- Seit 0.3.0 gibt es dazu eine **App** (Abschnitt 10): ein Symbol in der Menüleiste (macOS)
+  bzw. im Infobereich der Taskleiste (Windows) und ein Fenster mit Zustand, Versionen, Kosten
+  des Nutzers und Assistenten für Einrichtung und Beheben. Von dort öffnet sich opencode als
+  Desktop-App (eine laufende kommt nach vorne) oder im Terminal.
+- **Jede Änderung braucht den Admin-Schlüssel** (Abschnitt 11): Einrichten, Aktualisieren,
+  Zugangsdaten ändern, Dienst neu starten, Entfernen. Ansehen, `check` und `doctor` sind frei.
+- Jedes Gerät **meldet seinen Zustand an den LLM-Router**, der ihn auf der Seite „Geräte“
+  zeigt (Abschnitt 12).
 
-**Es gibt keinen Zeitplan und keine Aktion von selbst.** `brain-setup` tut nur etwas, wenn es
-aufgerufen wird; es richtet keinen Hintergrunddienst, keinen LaunchAgent und keine geplante
-Aufgabe ein. (Version 0.1.0 lief alle vier Stunden von selbst; das ist seit 0.2.0 entfernt.)
+**Kein Zeitplan, keine Änderung von selbst.** `brain-setup` ändert nur etwas, wenn jemand es
+mit dem Admin-Schlüssel anstößt. Das Symbol der App schaut alle 30 Minuten nach dem Zustand
+und meldet ihn dem Router; es lädt und installiert dabei nichts. (Version 0.1.0 lief alle vier
+Stunden von selbst; das ist seit 0.2.0 entfernt.)
 
-Der Quelltext liegt unter [`setup/`](../setup/) (Go, keine fremden Pakete), die Kurzfassung
-für die Bedienung in [`setup/README.md`](../setup/README.md).
+Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fyne.io/systray`,
+`webview_go` auf macOS und `go-webview2` auf Windows), die Kurzfassung für die Bedienung in
+[`setup/README.md`](../setup/README.md).
 
 ## 1. Aufbau
 
 | Teil | Wo | Aufgabe |
 |---|---|---|
-| Programm | `~/.brain-setup/brain-setup` (Windows: `brain-setup.exe`) | einrichten, prüfen, aktualisieren |
+| Programm | macOS: `~/Applications/Brain Setup.app`, dazu `~/.brain-setup/brain-setup` als Verweis für das Terminal; Windows: `~/.brain-setup/brain-setup.exe` (Konsole) und `brain-setup-app.exe` (Symbol und Fenster) | einrichten, prüfen, aktualisieren, App |
+| Start bei der Anmeldung (wählbar) | macOS: LaunchAgent `dev.opencode4brain.setup.app` (nur `RunAtLoad`); Windows: `HKCU\…\Run` Wert `brain-setup` | startet nur das Symbol |
 | Einstellungen des Geräts | `~/.brain-setup/settings.json` | Quellen, Kanal, ob die Desktop-App dazugehört |
 | Gedächtnis | `~/.brain-setup/state.json` | zuletzt angenommener Stand, selbst geschriebene Vorgaben, verwaltete Plugins, letzter Lauf |
 | Protokoll | `~/.brain-setup/log.txt` | jede Zeile jedes ändernden Laufs, ohne Zugangsdaten (ab 1 MB: `log.old.txt`) |
@@ -48,9 +59,14 @@ brain-setup doctor       check, dazu: Programme, opencode.json, Zugangsdaten, Di
 brain-setup credentials  fragt Adressen und Schlüssel neu ab
 brain-setup uninstall    entfernt brain-setup; opencode, Konfiguration und Zugangsdaten bleiben
 brain-setup mirror DIR   legt Manifest und alle Dateien für einen lokalen Update-Server ab
+brain-setup app          Symbol und Fenster (--background: ohne Fenster beim Start)
+brain-setup adminkey F   erzeugt einen Admin-Schlüssel in der Datei F und gibt den Hash für das Manifest aus
 ```
 
-`apply` ist ein zweiter Name für `update`.
+`apply` ist ein zweiter Name für `update`. `install`, `update`, `credentials` und `uninstall`
+fragen am Terminal nach dem Admin-Schlüssel (verdeckt, drei Versuche); ohne Terminal kommt er
+aus `$BRAIN_SETUP_ADMIN_KEY`. Nach `install`, `update`, `credentials` und `doctor` meldet das
+Programm den Zustand an den Router.
 
 | Rückgabe | Bedeutung |
 |---|---|
@@ -60,6 +76,13 @@ brain-setup mirror DIR   legt Manifest und alle Dateien für einen lokalen Updat
 | 3 | `update`: nicht alles eingespielt (laufende Sitzung, offene Desktop-App) – später erneut aufrufen |
 
 ## 3. Einrichtung eines Geräts
+
+**Mit der App:** `Brain-Setup-macOS-arm64.zip` (Apple-Chip) bzw. `…-x64.zip` (Intel) aus der
+Veröffentlichung entpacken und `Brain Setup.app` öffnen, unter Windows
+`brain-setup-app-windows-x64.exe` starten. Der Einrichtungs-Assistent öffnet sich von selbst
+(Abschnitt 10). Für alles Weitere braucht es den Admin-Schlüssel (Abschnitt 11).
+
+**Am Terminal**, ebenfalls mit Admin-Schlüssel:
 
 macOS:
 
@@ -177,7 +200,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "serial": 2,
   "channel": "stable",
   "setup":    { "version": "0.2.0", "files": { "darwin-arm64": { "file": "…", "url": "…", "sha256": "…" } } },
@@ -194,6 +217,10 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
       { "file": "llmrouter.key", "label": "API-Schlüssel für den LLM-Router", "secret": true }
     ]
   },
+  "admin": { "salt": "…", "iterations": 600000, "hash": "…" },
+  "identity": { "urlFile": "piivault.url", "path": "/v1/me", "keyFile": "nutzer.key" },
+  "usage":    { "urlFile": "llmrouter.url", "path": "/usage/summary", "keyFile": "llmrouter.key" },
+  "report":   { "urlFile": "llmrouter.url", "path": "/devices/report", "keyFile": "llmrouter.key", "userKeyFile": "nutzer.key" },
   "readyTimeoutSeconds": 900,
   "checks": [
     { "name": "LLM-Router", "urlFile": "llmrouter.url", "path": "/models", "keyFile": "llmrouter.key" },
@@ -204,7 +231,9 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
 
 | Feld | Bedeutung |
 |---|---|
-| `schema` | Format des Manifests, heute 2. Ein Programm, das das Format nicht kennt, aktualisiert nur sich selbst |
+| `admin` | PBKDF2-SHA256-Hash des Admin-Schlüssels (Abschnitt 11); nie der Schlüssel selbst |
+| `identity`, `usage`, `report` | welche Dienste die App fragt: wer der Nutzer ist, was der API-Schlüssel gekostet hat, wohin das Gerät seinen Zustand meldet. Adresse und Schlüssel kommen aus den genannten Dateien |
+| `schema` | Format des Manifests, heute 3. Ein Programm, das das Format nicht kennt, aktualisiert nur sich selbst |
 | `serial` | steigt mit jeder Veröffentlichung. Ein Gerät nimmt nie einen kleineren Stand an als den, den es schon hatte – auch **zurückrollen** heißt: neuer Stand mit höherer Nummer, der die alten Versionen nennt |
 | `policy` | `exact`: genau diese Version; `minimum`: mindestens diese |
 | `files` je Plattform | `darwin-arm64`, `darwin-x64`, `windows-x64`, `windows-arm64`; `file` ist der Name im Spiegel, `url` die Herkunft, `sha256` die Prüfsumme |
@@ -254,60 +283,163 @@ opencode weiterhin von der Adresse, die im Manifest steht (heute GitHub).
 ## 8. Veröffentlichen
 
 ```sh
-node setup/build.mjs                    # vier Programme nach release/setup/
+node setup/build.mjs                    # alle Programme nach release/setup/
 node setup/build.mjs --publish beta     # dazu: neue Version in channels/beta.json, Stand +1, signiert
 node setup/build.mjs --sign stable      # nach einer Änderung von Hand: Stand +1, signiert
 ```
 
+Der Bau braucht Go und, für macOS, die Xcode-Befehlszeilenwerkzeuge (cgo für Symbol und
+Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt ab:
+
+| Datei | Für |
+|---|---|
+| `brain-setup-darwin-arm64`, `brain-setup-darwin-x64` | macOS: Programm für Terminal, Selbst-Update und `install.sh`; enthält auch die App |
+| `Brain-Setup-macOS-arm64.zip`, `Brain-Setup-macOS-x64.zip` | macOS: `Brain Setup.app` zum Doppelklicken (ad hoc signiert) |
+| `brain-setup-windows-x64.exe`, `brain-setup-windows-arm64.exe` | Windows: Konsolenprogramm, `install.ps1` |
+| `brain-setup-app-windows-x64.exe`, `brain-setup-app-windows-arm64.exe` | Windows: Symbol und Fenster ohne Konsolenfenster (im Manifest `windows-x64-app`, `windows-arm64-app`) |
+
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
   `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`), `--sign <Kanal>`,
-  committen, pushen. Ein Gerät bekommt den Stand, wenn dort `brain-setup update` läuft – von
-  selbst geschieht nichts.
+  committen, pushen. Ein Gerät bekommt den Stand, wenn dort jemand mit dem Admin-Schlüssel
+  aktualisiert – von selbst geschieht nichts; das Symbol zeigt „Update verfügbar“.
 - **Neue Version von `brain-setup`:** `setup/version.txt` erhöhen, `--publish`, committen,
-  Tag `setup-v<Version>`, pushen, dann die vier Dateien aus `release/setup/` an die
-  Veröffentlichung hängen. Der Bau ist wiederholbar (gleicher Quelltext, gleiche Go-Version,
-  gleiche Datei), die Prüfsummen im Manifest und in den beiden Installationsskripten stammen
-  aus demselben Lauf.
+  Tag `setup-v<Version>`, pushen, dann alle Dateien aus `release/setup/` (ohne die Ordner
+  `app-*`) an die Veröffentlichung hängen.
+- **Admin-Schlüssel wechseln:** `brain-setup adminkey <neue Datei>` und den ausgegebenen Hash
+  als `admin` in beide Manifeste, dann `--sign`. Der Schlüssel liegt heute in
+  `~/.config/opencode4brain/setup-admin.key` auf dem Mac, der veröffentlicht.
 
-Tests: `cd setup && go test .` – das Zusammenführen an Beispielen und ganze Läufe gegen ein
-Gerät in einem temporären Ordner mit einem nachgestellten opencode (Einrichtung mit Abfrage
-und Prüfung der Zugangsdaten, falsche Adresse, abgelehnter Schlüssel, Schlüssel nicht im
-Protokoll, laufende Sitzung, Zurücknehmen, gefälschtes und veraltetes Manifest, falsche
-Prüfsumme, kaputte Datei, Desktop-App, Spiegel).
+Tests: `cd setup && go test .` – das Zusammenführen an Beispielen, ganze Läufe gegen ein Gerät
+in einem temporären Ordner mit einem nachgestellten opencode (Einrichtung mit Abfrage und
+Prüfung der Zugangsdaten, Admin-Schlüssel fehlt, falsch, am Terminal, laufende Sitzung,
+Zurücknehmen, gefälschtes und veraltetes Manifest, falsche Prüfsumme, kaputte Datei,
+Desktop-App, Spiegel), dazu Zustand, Kosten, Nutzer und Meldung gegen einen nachgestellten
+Router sowie der Dienst der App (Token, Admin-Schlüssel, Aktualisieren aus dem Fenster).
 
 ## 9. Grenzen und Offenes
 
-Erprobt am 01.12.2026 am Mac mit echtem opencode 2.4.3 in einem eigenen, leeren
-Benutzerordner (eigener Dienst auf eigenem Port), an einem echten Terminal: `install` fragte
-die vier Zugangsdaten ab (Schlüssel ohne Anzeige), prüfte sie gegen den echten Router und den
-echten PII-Dienst, lud die CLI von GitHub, legte die `opencode.json` an und startete den
-Dienst; beide Plugins waren geladen, `doctor` meldete alles in Ordnung. Aus dem Stand vom
-30.11.2026 (0.1.0) unverändert erprobt: Zusammenführen einer vorhandenen `opencode.json` mit
-Kommentar und eigenen Einstellungen, Liegenlassen während einer laufenden Sitzung,
-Zurückspielen nach einem Dienst, der nicht starten konnte. Auf einem Gerät im Alltag
-eingerichtet ist `brain-setup` noch nicht.
+Erprobt am 01.12.2026 am Mac mit echtem opencode 2.4.3 in eigenen, leeren Benutzerordnern
+(eigener Dienst auf eigenem Port):
+
+- Kommandozeile: `install` fragte die vier Zugangsdaten ab (Schlüssel ohne Anzeige), prüfte sie
+  gegen den echten Router und PII-Dienst, lud die CLI von GitHub, legte die `opencode.json` an;
+  beide Plugins geladen, `doctor` in Ordnung.
+- App, im Browser durchgeklickt: Einrichtungs-Assistent von leerem Ordner bis „Alles in
+  Ordnung“ (falscher und richtiger Admin-Schlüssel, Verbindungsprüfung, Installation, Start
+  bei der Anmeldung); Doctor; Assistent „Beheben“ mit einem absichtlich falschen
+  Router-Schlüssel.
+- App als echtes Programm aus `Brain Setup.app`: Symbol und Fenster starten, die Seite lädt,
+  ein zweiter Start übergibt an den ersten, Beenden schließt beides.
+- Meldung an den Router und Kostenabfrage gegen eine lokale Test-Instanz des Routers 0.1.279.
+
+Auf einem Gerät im Alltag eingerichtet ist `brain-setup` noch nicht.
 
 - **Windows ist unerprobt.** Das Programm wird für Windows gebaut, gelaufen ist es dort noch
-  nicht. Betroffen sind vor allem: die Version der Desktop-App aus der Registrierung, der
-  stille Installer und die verdeckte Eingabe der Schlüssel (gelingt sie nicht, wird sichtbar
-  getippt).
+  nicht. Betroffen sind vor allem: Symbol im Infobereich und Fenster (WebView2; ohne die
+  Laufzeit öffnet sich die Seite im Browser), das Nach-vorne-Holen der Desktop-App, die Version
+  der Desktop-App aus der Registrierung, der stille Installer, Terminal (Windows Terminal oder
+  Konsole) und die verdeckte Eingabe der Schlüssel.
+- **Das Fenster und das Menüleisten-Symbol habe ich nicht gesehen**, nur geprüft, dass sie
+  starten und die Seite laden (ohne Bildschirmaufnahme-Recht). Einsetzen mit ⌘V im Fenster
+  hängt am Bearbeiten-Menü, das die App selbst anlegt.
+- **Kosten und Geräteübersicht brauchen den Router ab 0.1.279.** Ältere Router antworten mit
+  404; die App zeigt dann „Kosten nicht abrufbar“.
+- **Der Admin-Schlüssel schützt nicht vor dem Nutzer selbst.** Wer auf seinem Konto Dateien
+  ändern kann, kann auch `opencode.json` oder die Programme von Hand ändern; der Schlüssel
+  verhindert, dass dies über brain-setup ohne Administrator geschieht.
 - **Die echte Desktop-App wurde nicht installiert oder getauscht**, nur eine nachgestellte in
   den Tests: auf dem Testrechner lag die App schon in der verlangten Version.
 - **Neustart, wenn die Desktop-App den Dienst gestartet hat.** Läuft die Desktop-App, gehört
   ihr der Hintergrunddienst (sie startet ihn mit ihrer eigenen, mitgelieferten CLI). Ob
   `opencode service restart` dann sauber übernimmt, ist nur für den Dienst erprobt, den die
-  CLI selbst gestartet hat.
+  CLI selbst gestartet hat. Eine Abfrage des Zustands startet einen gestoppten Dienst neu (so
+  verhält sich opencode).
 - **Die Desktop-App aktualisiert sich selbst** und kann der festgelegten CLI vorauslaufen;
   deshalb gilt für sie »mindestens«, nicht »genau«.
-- **Kein Gerät aktualisiert sich von selbst.** Ein neuer Stand kommt erst an, wenn jemand
-  `brain-setup update` aufruft; ob ein Gerät zurückliegt, zeigt dort `brain-setup check`.
-  Eine Rückmeldung an eine Zentrale gibt es nicht.
 - **`brain-setup` steht nicht im Suchpfad.** Der Aufruf ist `~/.brain-setup/brain-setup update`.
 - **Die Zugangsdaten liegen als Klartext-Dateien** im Konfigurationsordner (nur für den Nutzer
   lesbar), nicht im Schlüsselbund: opencode liest sie über `{file:…}` selbst.
 - **Nicht signiert für Gatekeeper und SmartScreen.** Die Installationsskripte laden das
-  Programm ohne Browser, dabei entsteht keine Quarantäne-Markierung; wer die Datei im Browser
-  lädt, bekommt die Warnung des Systems.
+  Programm ohne Browser, dabei entsteht keine Quarantäne-Markierung. `Brain Setup.app` und
+  `brain-setup-app-*.exe` aus dem Browser lösen die Warnung des Systems aus (macOS:
+  Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“).
 - **Plugins über einen Zweig statt eines Tags** aktualisiert opencode nicht von selbst (Test
   vom 30.11.2026); das Manifest nennt deshalb immer einen Tag.
+
+## 10. Die App
+
+Start: `Brain Setup.app` (macOS, nach der Einrichtung in `~/Applications`, auch über
+Launchpad), `brain-setup-app.exe` (Windows) oder `brain-setup app`. Läuft schon eine, holt
+ein zweiter Start nur deren Fenster nach vorne.
+
+**Symbol** in der Menüleiste bzw. im Infobereich, Farbe nach Zustand (macOS: schwarz bei
+„in Ordnung“, farbig sonst). Menü:
+
+- Zustand in einer Zeile, Versionen von opencode und den Plugins, Kosten heute und 30 Tage
+- „opencode Desktop öffnen“ – startet die Desktop-App oder holt die laufende nach vorne
+- „opencode im Terminal öffnen“ – macOS: neues Terminal-Fenster im Benutzerordner; Windows:
+  Windows Terminal, sonst eine Konsole
+- „Status und Wartung …“ – das Fenster; „Jetzt prüfen“; „Beenden“
+
+**Fenster:**
+
+| Bereich | Inhalt |
+|---|---|
+| Kopf | Nutzer, Rechner, System; „Terminal“, „Desktop öffnen“ |
+| Zustand | Alles in Ordnung · Update verfügbar · Es gibt Probleme · Nicht eingerichtet, mit der Liste der Punkte; „Prüfen“, „Doctor“ (beide ohne Änderung, Ausgabe im Fenster) und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“ |
+| Kosten | heute, diese Woche, letzte 7 Tage, letzte 30 Tage, je mit Anfragen und Tokens, wie der LLM-Router sie für den API-Schlüssel des Geräts meldet |
+| Konto und Zugangsdaten | Nutzer und Teams (vom PII-Dienst), Adressen; Schlüssel nur als „hinterlegt“; „Ändern“ |
+| Versionen | opencode CLI, Desktop-App, brain-setup, Plugins je mit Soll-Stand und Ladezustand |
+| Dienste und Prüfungen | opencode-Dienst, `opencode.json`, Router und PII-Dienst samt Schlüsseln, Desktop-App |
+| Fuß | Version, Kanal, Stand; „Beim Anmelden starten“; `opencode.json`, Konfigurationsordner, Protokoll öffnen |
+
+**Assistenten:**
+
+- *Einrichten* (öffnet sich von selbst, wenn opencode fehlt): Willkommen mit Wahl von
+  Desktop-App, Start bei der Anmeldung, Quelle und Kanal → Admin-Schlüssel → Zugangsdaten mit
+  „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Desktop öffnen“ und
+  „Im Terminal öffnen“.
+- *Beheben*: zeigt, was gefunden wurde, und schlägt Schritte vor (Zugangsdaten neu eingeben;
+  auf den aktuellen Stand bringen; Dienst neu starten). Eine kaputte `opencode.json` ändert er
+  nicht, sondern öffnet sie. Danach das Ergebnis.
+- *Zugangsdaten ändern* und *Aktualisieren* (mit „Trotz laufender Sitzung“, wenn eine läuft).
+
+**Technik.** Das Symbol-Programm hält einen kleinen Dienst auf `127.0.0.1` (zufälliger Port,
+zufälliges Token je Start, `~/.brain-setup/app.json`); das Fenster ist ein eigener Prozess mit
+einer Web-Ansicht (macOS WebKit, Windows WebView2), der die Seite von dort lädt. Ein neues
+`brain-setup` aus einem Update startet das Symbol selbst neu.
+
+## 11. Der Admin-Schlüssel
+
+Einrichten und jede Änderung (Aktualisieren, Zugangsdaten, Dienst neu starten, Start bei der
+Anmeldung, Entfernen) verlangen einen vorab festgelegten Admin-Schlüssel – in der App wie am
+Terminal. Ansehen, „Prüfen“ und „Doctor“ brauchen ihn nicht.
+
+- Im Manifest steht nur ein **PBKDF2-SHA256-Hash** mit 600 000 Durchgängen (`admin`), nie der
+  Schlüssel; das Manifest ist signiert, ein fremder Hash würde abgelehnt. Das Gerät merkt sich
+  den Hash des zuletzt angenommenen Manifests für den Fall, dass keine Quelle erreichbar ist.
+- Der Schlüssel ist 32 Zeichen in Vierergruppen (`brain-setup adminkey`); ein falscher kostet
+  eine Sekunde, damit Raten langsam bleibt. In der App bleibt ein richtiger Schlüssel 15
+  Minuten im Speicher des Fensters, nie auf der Platte.
+- Fehlt `admin` im Manifest, ist jede Änderung gesperrt.
+
+## 12. Meldung an den Router und Kosten
+
+Nach jeder Prüfung der App (beim Start, alle 30 Minuten, nach jedem Vorgang) und nach
+`install`, `update`, `credentials` und `doctor` am Terminal schickt das Gerät seinen Zustand
+an `POST <llmrouter.url>/devices/report` – mit dem API-Schlüssel des Geräts und dem
+Nutzerschlüssel im Kopf `x-user-token`, damit der Router die Person nennen kann.
+
+Gemeldet werden: eine zufällige Geräte-ID (bleibt), Rechnername, System, Gesamtzustand,
+installierte und Soll-Version von brain-setup, CLI und Desktop-App, die Plugins mit
+Ladezustand, Stand und Kanal, ob der Dienst läuft, Probleme und Abweichungen als Text (Adressen
+darin ersetzt durch `<Adresse>`, der Benutzerordner durch `~`). Keine Schlüssel, keine
+Adressen, nichts aus der `opencode.json`.
+
+Der Router zeigt alle Geräte auf der Seite **„Geräte“** seiner Oberfläche: aktuell, veraltet,
+mit Problemen, seit 48 Stunden nicht gemeldet (Beschreibung in `llm-router/docs/devices.md`).
+
+Die Kosten holt die App von `GET <llmrouter.url>/usage/summary` mit der Zeitzone des Geräts:
+was der API-Schlüssel des Geräts heute, diese Woche, in 7 und in 30 Tagen gekostet hat
+(`cost_usd`, also der echte Betrag; bei einem Flat-Plan 0).

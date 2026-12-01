@@ -24,7 +24,7 @@ import (
 
 const (
 	defaultSource  = "https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/channels"
-	manifestSchema = 2
+	manifestSchema = 3
 )
 
 type artifact struct {
@@ -57,6 +57,14 @@ type healthCheck struct {
 	KeyFile string `json:"keyFile,omitempty"`
 }
 
+// serviceCall names a service by the files of its address and key, plus a path.
+type serviceCall struct {
+	URLFile     string `json:"urlFile"`
+	Path        string `json:"path"`
+	KeyFile     string `json:"keyFile"`
+	UserKeyFile string `json:"userKeyFile,omitempty"`
+}
+
 // credential is a value only this user or this installation has: an address or a key. It is
 // asked for at the installation and lies in a file of its own in opencode's configuration
 // folder, which opencode.json refers to with {file:…}. It is never part of the manifest.
@@ -76,7 +84,9 @@ type manifest struct {
 	Setup    *product `json:"setup,omitempty"`
 	Opencode *product `json:"opencode,omitempty"`
 	Desktop  *product `json:"desktop,omitempty"`
-	Config   struct {
+	// The hash of the admin key: without that key nothing on a device is changed.
+	Admin  *adminHash `json:"admin,omitempty"`
+	Config struct {
 		Settings    []setting         `json:"settings,omitempty"`
 		Plugins     []json.RawMessage `json:"plugins,omitempty"`
 		Credentials []credential      `json:"credentials,omitempty"`
@@ -84,6 +94,11 @@ type manifest struct {
 	} `json:"config"`
 	ReadyTimeout int           `json:"readyTimeoutSeconds,omitempty"`
 	Checks       []healthCheck `json:"checks,omitempty"`
+	// Services the app asks: who the user is, what the API key cost, where the device
+	// reports its state. Addresses and keys come from the credential files.
+	Identity *serviceCall `json:"identity,omitempty"`
+	Usage    *serviceCall `json:"usage,omitempty"`
+	Report   *serviceCall `json:"report,omitempty"`
 
 	raw, sig []byte
 	source   string

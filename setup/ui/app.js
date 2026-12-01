@@ -1,0 +1,682 @@
+/* Brain Setup – the window of the app. Talks only to the app's own service on 127.0.0.1
+   (app_server.go). Looking needs nothing; every change needs the admin key, which stays in
+   this page's memory for a quarter of an hour and is never stored. */
+'use strict';
+
+var TOKEN = new URLSearchParams(location.search).get('t') || '';
+var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [] };
+
+// ---- helpers -------------------------------------------------------------------------------
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function icon(name) { return '<span class="i i-' + name + '"></span>'; }
+function api(method, path, body, admin) {
+  var headers = { 'X-Token': TOKEN };
+  if (body) headers['Content-Type'] = 'application/json';
+  if (admin) headers['X-Admin-Key'] = state.admin || '';
+  return fetch('/api/' + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined })
+    .then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          if (res.status === 403 && admin) { state.admin = null; state.adminUntil = 0; }
+          throw new Error(data.error || ('HTTP ' + res.status));
+        }
+        return data;
+      });
+    });
+}
+function toast(text) {
+  var t = $('toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(function () { t.classList.add('hidden'); }, 3500);
+}
+var usd = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD' });
+var num = new Intl.NumberFormat('de-DE');
+function money(v) { return usd.format(v || 0); }
+function tokens(v) {
+  if (!v) return '0';
+  if (v >= 1e6) return num.format(Math.round(v / 1e5) / 10) + ' Mio.';
+  if (v >= 1e3) return num.format(Math.round(v / 100) / 10) + ' Tsd.';
+  return num.format(v);
+}
+function ago(iso) {
+  if (!iso) return '';
+  var s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return 'gerade eben';
+  if (s < 3600) return 'vor ' + Math.round(s / 60) + ' Min.';
+  return new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+}
+function lineClass(line) {
+  if (/^\s*✓/.test(line)) return 'l-ok';
+  if (/^\s*✗/.test(line)) return 'l-err';
+  if (/^\s*(…|Hinweis)/.test(line)) return 'l-warn';
+  if (/^\s*•/.test(line)) return 'l-info';
+  return '';
+}
+
+// ---- events from the app -------------------------------------------------------------------
+
+function listen() {
+  var source = new EventSource('/api/events?t=' + encodeURIComponent(TOKEN));
+  source.onmessage = function (msg) {
+    var ev = JSON.parse(msg.data);
+    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); }
+    else if (ev.kind === 'line') { opLine(ev.data); }
+    else if (ev.kind === 'op') { opState(ev.data); }
+    else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
+    else if (ev.kind === 'restart') { toast('Brain Setup startet in der neuen Version neu …'); }
+  };
+  source.onerror = function () { /* the browser reconnects by itself */ };
+}
+
+// A running change: lines go to the open log, the end resolves the waiting promise.
+var opLog = null;
+function opLine(line) {
+  if (!opLog) return;
+  opLog.insertAdjacentHTML('beforeend', '<div class="' + lineClass(line) + '">' + (esc(line) || '&nbsp;') + '</div>');
+  opLog.scrollTop = opLog.scrollHeight;
+}
+function opState(op) {
+  state.op = op;
+  if (!op.running) {
+    var waiters = state.opWaiters;
+    state.opWaiters = [];
+    waiters.forEach(function (w) { w(op); });
+  }
+}
+function runOp(body, admin, logElement, keep) {
+  opLog = logElement || null;
+  if (opLog && !keep) opLog.innerHTML = '';
+  return new Promise(function (resolve, reject) {
+    state.opWaiters.push(resolve);
+    api('POST', 'run', body, admin).catch(function (e) {
+      state.opWaiters = state.opWaiters.filter(function (w) { return w !== resolve; });
+      reject(e);
+    });
+  });
+}
+
+// ---- overview ------------------------------------------------------------------------------
+
+var HEAD = {
+  ok: ['check', 'Alles in Ordnung'],
+  update: ['download', 'Ein Update ist verfügbar'],
+  problem: ['alert', 'Es gibt Probleme'],
+  setup: ['wrench', 'opencode ist nicht eingerichtet'],
+};
+
+function render() {
+  var s = state.status;
+  if (!s) return;
+  $('who').textContent = [s.user ? s.user.display_name : null, s.hostname, s.os].filter(Boolean).join(' · ');
+  if (s.overall === 'setup' && !render.setupShown && !s.cli.installed) {
+    render.setupShown = true;
+    setTimeout(setupWizard, 50);
+  }
+  var html = '<div class="grid">' + heroCard(s) + costsCard(s) + accountCard(s) + versionsCard(s) + servicesCard(s) + '</div>';
+  $('main').innerHTML = html;
+  bindHero();
+  $('foot').innerHTML = '<span>brain-setup ' + esc(s.version) + ' · Kanal ' + esc(s.channel) +
+    (s.manifest.serial ? ' · Stand ' + esc(s.manifest.serial) : '') + ' · geprüft ' + esc(ago(s.checked_at)) + '</span>' +
+    '<span class="links"><label class="switch" title="Das Symbol in der Menüleiste bzw. im Infobereich bei der Anmeldung starten">' +
+    '<input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '> Beim Anmelden starten</label>' +
+    '<a id="open-config">opencode.json</a><a id="open-folder">Konfigurationsordner</a><a id="open-log">Protokoll</a></span>';
+  $('autostart').onchange = function (ev) {
+    var on = ev.target.checked;
+    ev.target.checked = !on;
+    withAdmin(function () {
+      api('POST', 'autostart', { on: on }, true).then(function () {
+        $('autostart').checked = on;
+        toast(on ? 'Das Symbol startet bei der Anmeldung.' : 'Das Symbol startet nicht mehr bei der Anmeldung.');
+      }).catch(function (e) { toast(e.message); });
+    });
+  };
+  $('open-config').onclick = function () { open('config'); };
+  $('open-folder').onclick = function () { open('folder'); };
+  $('open-log').onclick = function () { open('log'); };
+}
+
+function heroCard(s) {
+  var head = HEAD[s.overall] || HEAD.problem;
+  var items = [];
+  problemsOf(s).forEach(function (p) { items.push('<li class="text-err">' + icon('x') + esc(p) + '</li>'); });
+  (s.deviations || []).forEach(function (d) { items.push('<li class="text-warn">' + icon('download') + esc(d) + '</li>'); });
+  var actions = '<button class="btn" data-act="check">' + icon('refresh') + 'Prüfen</button>' +
+    '<button class="btn" data-act="doctor">' + icon('stetho') + 'Doctor</button>';
+  if (s.overall === 'setup') actions += '<button class="btn btn-primary" data-act="setup">' + icon('wrench') + 'Einrichten</button>';
+  else if (s.overall === 'problem') actions += '<button class="btn btn-primary" data-act="fix">' + icon('wrench') + 'Beheben</button>';
+  else if (s.overall === 'update') actions += '<button class="btn btn-primary" data-act="update">' + icon('download') + 'Aktualisieren</button>';
+  else actions += '<button class="btn" data-act="update">' + icon('download') + 'Aktualisieren</button>';
+  var sub = s.overall === 'ok' ? 'opencode, Desktop-App, Plugins und Konfiguration entsprechen dem Stand ' + (s.manifest.serial || '') + '.'
+    : s.overall === 'update' ? 'Der zentrale Stand ist neuer als dieses Gerät. Ein Update braucht den Admin-Schlüssel.'
+    : s.overall === 'setup' ? 'Der Assistent fragt die Zugangsdaten ab und installiert alles Nötige.'
+    : 'Der Assistent „Beheben“ schlägt die passenden Schritte vor.';
+  return '<section class="card span2 hero state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
+    '<div class="hero-text"><div class="hero-title">' + esc(head[1]) + '</div><div class="hero-sub">' + esc(sub) + '</div>' +
+    (items.length ? '<ul class="hero-list">' + items.slice(0, 6).join('') + '</ul>' : '') + '</div>' +
+    '<div class="hero-actions">' + actions + '</div></section>';
+}
+
+function problemsOf(s) {
+  var list = [];
+  if (s.manifest.error) list.push('Zentraler Stand nicht erreichbar: ' + s.manifest.error);
+  if (s.config.exists && !s.config.valid) list.push('opencode.json ist kein gültiges JSON (' + s.config.error + ')');
+  if (s.cli.installed && !s.service.running) list.push('Der opencode-Dienst antwortet nicht');
+  (s.plugins || []).forEach(function (p) {
+    if (p.status && p.status !== 'active') list.push('Plugin ' + p.name + ' ' + p.tag + ': ' + (p.error || (p.status === 'missing' ? 'nicht geladen' : p.status)));
+  });
+  (s.checks || []).forEach(function (c) { if (!c.ok) list.push(c.text); });
+  (s.credentials || []).forEach(function (c) { if (!c.present) list.push(c.label + ' fehlt'); });
+  (s.problems || []).forEach(function (p) { if (list.indexOf(p) < 0) list.push(p); });
+  return list;
+}
+
+function bindHero() {
+  document.querySelectorAll('[data-act]').forEach(function (b) {
+    b.onclick = function () {
+      var act = b.dataset.act;
+      if (act === 'check' || act === 'doctor') lookDialog(act);
+      else if (act === 'update') updateDialog();
+      else if (act === 'setup') setupWizard();
+      else if (act === 'fix') fixWizard();
+      else if (act === 'credentials') credentialsWizard();
+    };
+  });
+}
+
+function costsCard(s) {
+  var body;
+  if (s.costs && s.costs.periods) {
+    var p = s.costs.periods;
+    var tile = function (label, x) {
+      x = x || {};
+      return '<div class="tile"><div class="tile-label">' + label + '</div><div class="tile-value">' + money(x.cost_usd) + '</div>' +
+        '<div class="tile-sub">' + num.format(x.requests || 0) + ' Anfragen · ' + tokens((x.input_tokens || 0) + (x.output_tokens || 0)) + ' Tokens</div></div>';
+    };
+    body = '<div class="tiles">' + tile('Heute', p.today) + tile('Diese Woche', p.week) + tile('Letzte 7 Tage', p.last_7_days) +
+      tile('Letzte 30 Tage', p.last_30_days) + '</div>' +
+      '<div class="note">Wie vom LLM-Router für den API-Schlüssel' + (s.costs.key && s.costs.key.Name ? ' „' + esc(s.costs.key.Name) + '“' : '') +
+      ' gemeldet' + (s.costs.complete ? '' : ' (der Router hält weniger als 30 Tage vor)') + '.</div>';
+  } else {
+    body = '<div class="muted">' + (s.costs_error ? 'Kosten nicht abrufbar: ' + esc(s.costs_error) : 'Noch keine Kostenangaben.') + '</div>';
+  }
+  return '<section class="card span2"><h2>Kosten</h2>' + body + '</section>';
+}
+
+function accountCard(s) {
+  var rows = [];
+  if (s.user) {
+    rows.push(['Nutzer', esc(s.user.display_name) + (s.user.display_name !== s.user.name ? ' <span class="muted">(' + esc(s.user.name) + ')</span>' : '')]);
+    if (s.user.teams && s.user.teams.length) rows.push(['Teams', esc(s.user.teams.join(', '))]);
+  }
+  (s.credentials || []).forEach(function (c) {
+    var value = !c.present ? '<span class="badge b-err">fehlt</span>'
+      : c.secret ? '<span class="badge b-ok">' + icon('lock') + 'hinterlegt</span>'
+      : '<span class="mono selectable" title="' + esc(c.value) + '">' + esc(c.value) + '</span>';
+    rows.push([esc(c.label), value]);
+  });
+  return '<section class="card"><h2>Konto und Zugangsdaten <button class="btn btn-sm" data-act="credentials">' + icon('key') + 'Ändern</button></h2>' +
+    '<div class="rows">' + rows.map(function (r) {
+      return '<div class="row"><span class="row-label">' + r[0] + '</span><span class="row-value">' + r[1] + '</span></div>';
+    }).join('') + '</div></section>';
+}
+
+function versionBadge(c) {
+  if (!c.installed) return '<span class="badge b-err">nicht installiert</span>' + (c.wanted ? ' <span class="muted">→ ' + esc(c.wanted) + '</span>' : '');
+  var ok = !c.wanted || (c.policy === 'minimum' ? cmpVersion(c.installed, c.wanted) >= 0 : c.installed === c.wanted);
+  return '<span class="mono">' + esc(c.installed) + '</span> ' + (ok ? '<span class="badge b-ok">' + icon('check') + 'aktuell</span>'
+    : '<span class="badge b-warn">→ ' + esc(c.wanted) + '</span>');
+}
+function cmpVersion(a, b) {
+  var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (var i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
+  return 0;
+}
+
+function versionsCard(s) {
+  var rows = [['opencode CLI', versionBadge(s.cli)], ['Desktop-App', s.desktop.wanted || s.desktop.installed ? versionBadge(s.desktop) : '<span class="muted">nicht vorgesehen</span>'],
+    ['brain-setup', versionBadge(s.setup)]];
+  (s.plugins || []).forEach(function (p) {
+    var badge = p.status === 'active' ? '<span class="badge b-ok">' + icon('check') + 'geladen</span>'
+      : !p.status ? '<span class="badge">unbekannt</span>'
+      : '<span class="badge b-err" title="' + esc(p.error) + '">' + (p.status === 'missing' ? 'nicht geladen' : esc(p.status)) + '</span>';
+    rows.push(['Plugin ' + esc(p.name), '<span class="mono">' + esc(p.tag) + '</span> ' + badge]);
+  });
+  return '<section class="card"><h2>Versionen</h2><div class="rows">' + rows.map(function (r) {
+    return '<div class="row"><span class="row-label">' + r[0] + '</span><span class="row-value">' + r[1] + '</span></div>';
+  }).join('') + '</div></section>';
+}
+
+function servicesCard(s) {
+  var items = [];
+  var add = function (ok, text, warn) {
+    items.push('<li><span class="dot ' + (ok ? 'dot-ok' : warn ? 'dot-warn' : 'dot-err') + '">' + icon(ok ? 'check' : warn ? 'alert' : 'x') + '</span><span>' + esc(text) + '</span></li>');
+  };
+  if (s.cli.installed) add(s.service.running, s.service.running ? 'opencode-Dienst läuft' + (s.service.sessions ? ', ' + s.service.sessions + ' laufende Sitzung(en)' : '') : 'opencode-Dienst antwortet nicht');
+  add(s.config.exists && s.config.valid, !s.config.exists ? 'opencode.json fehlt' : s.config.valid ? 'opencode.json ist gültig' : 'opencode.json: ' + s.config.error);
+  (s.checks || []).forEach(function (c) { add(c.ok, c.text); });
+  if (s.desktop.installed) add(true, 'Desktop-App ' + (s.desktop.running ? 'ist geöffnet' : 'ist geschlossen'));
+  if (!s.installed) add(false, 'brain-setup ist nicht an seinem Platz eingerichtet', true);
+  return '<section class="card span2"><h2>Dienste und Prüfungen</h2><ul class="checks">' + items.join('') + '</ul></section>';
+}
+
+function open(what) {
+  api('POST', 'open', { what: what }).catch(function (e) { toast(e.message); });
+}
+
+// ---- sheets ---------------------------------------------------------------------------------
+
+function sheet(html, wide) {
+  var o = $('overlay'), s = $('sheet');
+  s.className = 'sheet' + (wide ? ' wide' : '');
+  s.innerHTML = html;
+  o.classList.remove('hidden');
+  return s;
+}
+function closeSheet() {
+  $('overlay').classList.add('hidden');
+  $('overlay').classList.remove('open-op');
+  opLog = null;
+  render();
+}
+
+// The admin key: asked once, then kept in memory for fifteen minutes.
+function withAdmin(then, cancel) {
+  if (state.admin && Date.now() < state.adminUntil) { then(); return; }
+  var s = sheet('<div class="sheet-head"><div class="sheet-title">' + icon('lock') + ' Admin-Schlüssel</div></div>' +
+    '<div class="sheet-body"><p class="lead">Änderungen an diesem Gerät brauchen den Admin-Schlüssel.</p>' +
+    '<div class="field"><input type="password" id="admin-key" autocomplete="off" placeholder="xxxx-xxxx-…"></div>' +
+    '<div class="callout err hidden" id="admin-err"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="admin-cancel">Abbrechen</button>' +
+    '<button class="btn btn-primary" id="admin-ok">Entsperren</button></div></div>');
+  var input = $('admin-key');
+  input.focus();
+  var submit = function () {
+    var key = input.value.trim();
+    if (!key) return;
+    $('admin-ok').disabled = true;
+    $('admin-ok').innerHTML = '<span class="spinner small"></span> Prüfe …';
+    api('POST', 'admin', { key: key }).then(function () {
+      state.admin = key;
+      state.adminUntil = Date.now() + 15 * 60 * 1000;
+      then();
+    }).catch(function (e) {
+      $('admin-err').textContent = e.message;
+      $('admin-err').classList.remove('hidden');
+      $('admin-ok').disabled = false;
+      $('admin-ok').textContent = 'Entsperren';
+      input.select();
+    });
+  };
+  $('admin-ok').onclick = submit;
+  input.onkeydown = function (ev) { if (ev.key === 'Enter') submit(); };
+  $('admin-cancel').onclick = function () { if (cancel) cancel(); else closeSheet(); };
+  return s;
+}
+
+// Check and doctor: a look, no change.
+function lookDialog(kind) {
+  var title = kind === 'check' ? 'Prüfen' : 'Doctor';
+  var lead = kind === 'check' ? 'Vergleicht das Gerät mit dem zentralen Stand. Es wird nichts geändert.'
+    : 'Prüft Installation, Konfiguration, Zugangsdaten, Dienst, LLM-Router und PII-Dienst. Es wird nichts geändert.';
+  sheet('<div class="sheet-head"><div class="sheet-title">' + title + '</div></div><div class="sheet-body"><p class="lead">' + lead + '</p>' +
+    '<div class="log" id="look-log"><span class="spinner small"></span></div><div id="look-result"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn btn-primary" id="look-close">Schließen</button></div></div>', true);
+  $('overlay').classList.add('open-op');
+  $('look-close').onclick = closeSheet;
+  runOp({ op: kind }, false, $('look-log')).then(function (op) {
+    var text = op.code === 0 ? ['ok', 'check', 'In Ordnung.'] : op.code === 2 ? ['warn', 'download', 'Das Gerät weicht vom zentralen Stand ab.'] : ['err', 'alert', 'Es gibt Probleme.'];
+    $('look-result').innerHTML = '<div class="callout ' + text[0] + '" style="margin-top:12px">' + icon(text[1]) + '<span>' + text[2] + '</span></div>';
+  }).catch(function (e) { $('look-log').textContent = e.message; });
+}
+
+// A change with its log, after the admin key.
+function progressSheet(title, lead) {
+  sheet('<div class="sheet-head"><div class="sheet-title">' + esc(title) + '</div></div><div class="sheet-body">' +
+    (lead ? '<p class="lead">' + lead + '</p>' : '') + '<div class="log" id="op-log"></div><div id="op-result"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn btn-primary" id="op-close" disabled><span class="spinner small"></span> Läuft …</button></div></div>', true);
+  $('overlay').classList.add('open-op');
+  return $('op-log');
+}
+function progressDone(op, okText) {
+  var ok = op.code === 0, deferred = op.code === 3;
+  $('op-result').innerHTML = '<div class="callout ' + (ok ? 'ok' : deferred ? 'warn' : 'err') + '" style="margin-top:12px">' +
+    icon(ok ? 'check' : 'alert') + '<span>' + (ok ? okText : deferred ? 'Nicht alles wurde eingespielt, weil gerade eine Sitzung läuft. Später erneut oder mit „Trotz laufender Sitzung“.' :
+      'Es gab Fehler – Einzelheiten stehen oben.') + '</span></div>';
+  var close = $('op-close');
+  close.disabled = false;
+  close.textContent = 'Schließen';
+  close.onclick = closeSheet;
+}
+
+function updateDialog() {
+  withAdmin(function () {
+    var s = state.status, busy = s.service && s.service.sessions > 0;
+    var list = (s.deviations || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('');
+    sheet('<div class="sheet-head"><div class="sheet-title">Aktualisieren</div></div><div class="sheet-body">' +
+      '<p class="lead">Bringt opencode CLI, Desktop-App, Plugins und Konfiguration auf den zentralen Stand. Eigene Einstellungen in der opencode.json bleiben erhalten; vorher wird eine Sicherung angelegt.</p>' +
+      (list ? '<ul>' + list + '</ul>' : '<div class="callout ok">' + icon('check') + '<span>Nach dem letzten Prüfen ist nichts zu tun; das Update prüft trotzdem alles erneut.</span></div>') +
+      (busy ? '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotz laufender Sitzung<div class="hint">Der Dienst startet neu; eine laufende Antwort bricht ab.</div></span></label>' : '') +
+      '</div><div class="sheet-foot"><div class="right"><button class="btn" id="upd-cancel">Abbrechen</button><button class="btn btn-primary" id="upd-go">' + icon('download') + 'Aktualisieren</button></div></div>');
+    $('upd-cancel').onclick = closeSheet;
+    $('upd-go').onclick = function () {
+      var force = $('upd-force') && $('upd-force').checked;
+      var log = progressSheet('Aktualisieren');
+      runOp({ op: 'update', force: force }, true, log).then(function (op) { progressDone(op, 'Das Gerät ist auf dem aktuellen Stand.'); })
+        .catch(function (e) { log.textContent = e.message; progressDone({ code: 1 }); });
+    };
+  });
+}
+
+// ---- wizards --------------------------------------------------------------------------------
+
+function wizard(title, steps) {
+  var index = 0, ctx = {};
+  function show() {
+    var step = steps[index];
+    var bars = steps.map(function (_, i) { return '<div class="step' + (i <= index ? ' done' : '') + '"></div>'; }).join('');
+    sheet('<div class="sheet-head"><div class="sheet-title">' + esc(title) + '</div><div class="steps">' + bars + '</div>' +
+      '<div class="step-label">Schritt ' + (index + 1) + ' von ' + steps.length + ': ' + esc(step.title) + '</div></div>' +
+      '<div class="sheet-body" id="wz-body"></div><div class="sheet-foot"><button class="btn btn-ghost" id="wz-cancel">Abbrechen</button>' +
+      '<div class="right"><button class="btn" id="wz-back">Zurück</button><button class="btn btn-primary" id="wz-next">Weiter</button></div></div>', true);
+    var nav = { next: $('wz-next'), back: $('wz-back'), cancel: $('wz-cancel') };
+    nav.back.classList.toggle('hidden', index === 0 || !!step.noBack);
+    nav.cancel.onclick = closeSheet;
+    nav.back.onclick = function () { index--; show(); };
+    nav.next.onclick = function () {
+      Promise.resolve(step.leave ? step.leave(ctx, nav) : true).then(function (ok) {
+        if (ok === false) return;
+        if (index === steps.length - 1) { closeSheet(); return; }
+        index++;
+        show();
+      });
+    };
+    step.enter($('wz-body'), ctx, nav);
+  }
+  show();
+}
+
+function adminStep() {
+  return {
+    title: 'Admin-Schlüssel',
+    enter: function (body, ctx, nav) {
+      if (state.admin && Date.now() < state.adminUntil) {
+        body.innerHTML = '<div class="callout ok">' + icon('check') + '<span>Entsperrt – der Admin-Schlüssel wurde bereits eingegeben.</span></div>';
+        return;
+      }
+      body.innerHTML = '<p class="lead">Einrichten und Ändern braucht den Admin-Schlüssel. Er wird nicht gespeichert.</p>' +
+        '<div class="field"><label for="wz-admin">Admin-Schlüssel</label><input type="password" id="wz-admin" autocomplete="off" placeholder="xxxx-xxxx-…"></div>' +
+        '<div class="callout err hidden" id="wz-admin-err"></div>';
+      var input = $('wz-admin');
+      input.focus();
+      input.onkeydown = function (ev) { if (ev.key === 'Enter') nav.next.click(); };
+    },
+    leave: function () {
+      if (state.admin && Date.now() < state.adminUntil) return true;
+      var key = ($('wz-admin').value || '').trim();
+      if (!key) return false;
+      $('wz-next').disabled = true;
+      return api('POST', 'admin', { key: key }).then(function () {
+        state.admin = key;
+        state.adminUntil = Date.now() + 15 * 60 * 1000;
+        return true;
+      }).catch(function (e) {
+        $('wz-next').disabled = false;
+        $('wz-admin-err').textContent = e.message;
+        $('wz-admin-err').classList.remove('hidden');
+        return false;
+      });
+    },
+  };
+}
+
+// The form for the access data; empty fields keep what is there.
+function credentialsStep(required) {
+  return {
+    title: 'Zugangsdaten',
+    enter: function (body, ctx) {
+      var creds = state.status.credentials || [];
+      ctx.values = ctx.values || {};
+      body.innerHTML = '<p class="lead">Diese Angaben gehören nur zu diesem Gerät bzw. Nutzer. Sie bleiben im Konfigurationsordner von opencode und werden nirgends zentral abgelegt.</p>' +
+        creds.map(function (c) {
+          var hint = c.present ? (c.secret ? 'Hinterlegt – leer lassen, um den vorhandenen Schlüssel zu behalten.' : 'Leer lassen, um ' + c.value + ' zu behalten.') : '';
+          return '<div class="field"><label for="cr-' + esc(c.file) + '">' + esc(c.label) + '</label><div class="input-wrap">' +
+            '<input type="' + (c.secret ? 'password' : 'text') + '" id="cr-' + esc(c.file) + '" data-file="' + esc(c.file) + '" autocomplete="off" spellcheck="false" ' +
+            'placeholder="' + esc(c.present ? (c.secret ? '••••••••' : c.value) : (c.example || '')) + '" value="' + esc(ctx.values[c.file] || '') + '">' +
+            (c.secret ? '<button class="btn btn-sm" data-eye="' + esc(c.file) + '" title="Anzeigen">' + icon('eye') + '</button>' : '') + '</div>' +
+            '<div class="hint" id="hint-' + esc(c.file) + '">' + esc(hint) + '</div></div>';
+        }).join('') +
+        '<button class="btn" id="cr-test">' + icon('refresh') + 'Verbindung prüfen</button><div id="cr-result" style="margin-top:12px"></div>';
+      body.querySelectorAll('[data-eye]').forEach(function (b) {
+        b.onclick = function () { var i = $('cr-' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; };
+      });
+      body.querySelectorAll('input[data-file]').forEach(function (i) {
+        i.oninput = function () { ctx.values[i.dataset.file] = i.value.trim(); ctx.tested = false; };
+      });
+      $('cr-test').onclick = function () { testCredentials(ctx); };
+      var first = body.querySelector('input'); if (first) first.focus();
+    },
+    leave: function (ctx) {
+      var missing = (state.status.credentials || []).filter(function (c) { return !c.present && !ctx.values[c.file]; });
+      if (required && missing.length) {
+        missing.forEach(function (c) { $('cr-' + c.file).classList.add('bad'); $('hint-' + c.file).textContent = 'Bitte angeben.'; });
+        return false;
+      }
+      if (ctx.tested === 'ok') return true;
+      return testCredentials(ctx).then(function (ok) {
+        if (ok) return true;
+        if (ctx.tested === 'warned') return true;
+        ctx.tested = 'warned';
+        $('cr-result').insertAdjacentHTML('beforeend', '<div class="callout warn">' + icon('alert') + '<span>Mit „Weiter“ trotzdem fortfahren.</span></div>');
+        return false;
+      });
+    },
+  };
+}
+
+function testCredentials(ctx) {
+  var box = $('cr-result');
+  box.innerHTML = '<span class="spinner small"></span> Prüfe Router und PII-Dienst …';
+  return api('POST', 'credentials/test', { values: ctx.values }, true).then(function (res) {
+    var bad = false;
+    Object.keys(res.problems || {}).forEach(function (file) {
+      bad = true;
+      var input = $('cr-' + file);
+      if (input) input.classList.add('bad');
+      var hint = $('hint-' + file);
+      if (hint) { hint.textContent = res.problems[file]; hint.className = 'hint text-err'; }
+    });
+    var items = (res.results || []).map(function (r) {
+      bad = bad || !r.ok;
+      return '<li><span class="dot ' + (r.ok ? 'dot-ok' : 'dot-err') + '">' + icon(r.ok ? 'check' : 'x') + '</span><span>' + esc(r.text) + '</span></li>';
+    }).join('');
+    box.innerHTML = items ? '<ul class="checks">' + items + '</ul>' : '';
+    ctx.tested = bad ? 'bad' : 'ok';
+    return !bad;
+  }).catch(function (e) { box.innerHTML = '<div class="callout err">' + esc(e.message) + '</div>'; return false; });
+}
+
+function runStep(title, lead, job) {
+  return {
+    title: title, noBack: true,
+    enter: function (body, ctx, nav) {
+      body.innerHTML = '<p class="lead">' + lead + '</p><div class="log" id="wz-log"></div><div id="wz-result"></div>';
+      nav.next.disabled = true;
+      nav.back.classList.add('hidden');
+      nav.cancel.classList.add('hidden');
+      nav.next.innerHTML = '<span class="spinner small"></span> Läuft …';
+      $('overlay').classList.add('open-op');
+      job(ctx, $('wz-log')).then(function (code) {
+        ctx.code = code;
+        nav.next.disabled = false;
+        nav.next.textContent = 'Weiter';
+        var ok = code === 0;
+        $('wz-result').innerHTML = '<div class="callout ' + (ok ? 'ok' : code === 3 ? 'warn' : 'err') + '" style="margin-top:12px">' + icon(ok ? 'check' : 'alert') +
+          '<span>' + (ok ? 'Fertig.' : code === 3 ? 'Nicht alles wurde eingespielt (laufende Sitzung).' : 'Es gab Fehler – Einzelheiten stehen oben.') + '</span></div>';
+      }).catch(function (e) {
+        $('wz-log').textContent = e.message;
+        nav.next.disabled = false;
+        nav.next.textContent = 'Weiter';
+      });
+    },
+  };
+}
+
+function resultStep() {
+  return {
+    title: 'Ergebnis', noBack: true,
+    enter: function (body, ctx, nav) {
+      $('overlay').classList.remove('open-op');
+      nav.cancel.classList.add('hidden');
+      nav.next.textContent = 'Fertig';
+      body.innerHTML = '<div class="loading" style="height:180px"><div class="spinner"></div><div>Prüfe das Ergebnis …</div></div>';
+      api('GET', 'status?refresh=1').then(function (s) {
+        state.status = s;
+        var head = HEAD[s.overall] || HEAD.problem;
+        var problems = problemsOf(s);
+        body.innerHTML = '<div class="big-result state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
+          '<div class="hero-title">' + esc(head[1]) + '</div></div>' +
+          (problems.length ? '<ul class="checks" style="margin-top:14px">' + problems.map(function (p) {
+            return '<li><span class="dot dot-err">' + icon('x') + '</span><span>' + esc(p) + '</span></li>';
+          }).join('') + '</ul>' : '') +
+          (s.overall === 'ok' ? '<p class="lead" style="text-align:center;margin-top:10px">opencode ist bereit.</p>' +
+            '<div style="display:flex;gap:8px;justify-content:center"><button class="btn" id="res-cli">' + icon('terminal') + 'Im Terminal öffnen</button>' +
+            '<button class="btn btn-primary" id="res-desktop">' + icon('window') + 'Desktop öffnen</button></div>' : '');
+        if ($('res-cli')) $('res-cli').onclick = function () { open('cli'); };
+        if ($('res-desktop')) $('res-desktop').onclick = function () { open('desktop'); };
+      });
+    },
+  };
+}
+
+function setupWizard() {
+  var s = state.status;
+  wizard('opencode einrichten', [
+    {
+      title: 'Willkommen',
+      enter: function (body, ctx) {
+        ctx.desktop = ctx.desktop !== false;
+        ctx.autostart = ctx.autostart !== false;
+        body.innerHTML = '<p class="lead">Der Assistent richtet opencode auf diesem Gerät vollständig ein:</p><ul class="checks">' +
+          ['Zugangsdaten abfragen und prüfen (bleiben auf diesem Gerät)', 'Modelle, Plugins und Versionen vom zentralen Stand holen',
+           'opencode CLI und Desktop-App laden und installieren', 'opencode.json anlegen und den Dienst starten'].map(function (t) {
+            return '<li><span class="dot dot-ok">' + icon('check') + '</span><span>' + t + '</span></li>';
+          }).join('') + '</ul><div style="margin-top:14px">' +
+          '<label class="check-line"><input type="checkbox" id="opt-desktop"' + (ctx.desktop ? ' checked' : '') + '><span>Desktop-App installieren<div class="hint">Sonst nur die opencode CLI für das Terminal.</div></span></label>' +
+          '<label class="check-line"><input type="checkbox" id="opt-autostart"' + (ctx.autostart ? ' checked' : '') + '><span>Symbol bei der Anmeldung starten<div class="hint">Zeigt Zustand und Kosten in der Menüleiste bzw. im Infobereich. Es ändert nichts von selbst.</div></span></label>' +
+          '<details><summary>Erweitert: Quelle und Kanal</summary><div class="field" style="margin-top:10px"><label for="opt-source">Lokaler Update-Server oder Ordner (leer: GitHub)</label>' +
+          '<input type="text" id="opt-source" placeholder="http://updates.example/brain" value="' + esc(ctx.source || '') + '"></div>' +
+          '<div class="field"><label for="opt-channel">Kanal</label><select id="opt-channel"><option value="stable">stable</option><option value="beta">beta</option></select></div></details></div>';
+        $('opt-channel').value = ctx.channel || s.channel || 'stable';
+      },
+      leave: function (ctx) {
+        ctx.desktop = $('opt-desktop').checked;
+        ctx.autostart = $('opt-autostart').checked;
+        ctx.source = $('opt-source').value.trim();
+        ctx.channel = $('opt-channel').value;
+        return true;
+      },
+    },
+    adminStep(),
+    credentialsStep(true),
+    runStep('Installation', 'opencode wird geladen und eingerichtet. Das kann einige Minuten dauern (CLI rund 110 MB, Desktop-App rund 300 MB).', function (ctx, log) {
+      return runOp({ op: 'install', values: ctx.values, desktop: ctx.desktop, on: ctx.autostart, source: ctx.source, channel: ctx.channel }, true, log)
+        .then(function (op) { return op.code; });
+    }),
+    resultStep(),
+  ]);
+}
+
+function credentialsWizard() {
+  wizard('Zugangsdaten ändern', [
+    adminStep(),
+    credentialsStep(false),
+    runStep('Speichern', 'Die Zugangsdaten werden gespeichert und geprüft; der opencode-Dienst startet neu, damit er sie liest.', function (ctx, log) {
+      return runOp({ op: 'credentials', values: ctx.values }, true, log).then(function (op) { return op.code; });
+    }),
+    resultStep(),
+  ]);
+}
+
+// Fixing: from what is wrong to the steps that help, chosen by the user.
+function fixWizard() {
+  var s = state.status;
+  var actions = [];
+  var credIssue = (s.credentials || []).some(function (c) { return !c.present; }) ||
+    (s.checks || []).some(function (c) { return !c.ok; });
+  if (credIssue) actions.push({ id: 'credentials', title: 'Zugangsdaten neu eingeben und prüfen', hint: 'Eine Adresse oder ein Schlüssel fehlt, oder ein Dienst lehnt ihn ab bzw. ist nicht erreichbar.' });
+  var needsUpdate = (s.deviations || []).length || (s.plugins || []).some(function (p) { return p.status && p.status !== 'active'; }) || !s.config.exists;
+  if (needsUpdate) actions.push({ id: 'update', title: 'Auf den aktuellen Stand bringen', hint: 'Installiert, was fehlt oder veraltet ist, schreibt die opencode.json und startet den Dienst neu.' });
+  if (s.cli.installed && !s.service.running && !needsUpdate) actions.push({ id: 'restart', title: 'opencode-Dienst neu starten', hint: 'Der Dienst antwortet nicht.' });
+  var manual = [];
+  if (s.config.exists && !s.config.valid) manual.push('Die opencode.json ist kein gültiges JSON (' + s.config.error + '). brain-setup ändert eine kaputte Datei nicht – bitte die Stelle von Hand richten.');
+  if (s.manifest.error) manual.push('Der zentrale Stand ist nicht erreichbar: ' + s.manifest.error + '. Netzwerkverbindung prüfen.');
+
+  var steps = [adminStep(), {
+    title: 'Was getan wird',
+    enter: function (body, ctx) {
+      ctx.chosen = ctx.chosen || actions.map(function (a) { return a.id; });
+      body.innerHTML = '<p class="lead">Gefunden:</p><ul class="checks">' + problemsOf(s).concat(s.deviations || []).map(function (p) {
+        return '<li><span class="dot dot-err">' + icon('x') + '</span><span>' + esc(p) + '</span></li>';
+      }).join('') + '</ul>' +
+        manual.map(function (m) {
+          return '<div class="callout warn" style="margin-top:12px">' + icon('alert') + '<span>' + esc(m) + '</span></div>';
+        }).join('') +
+        (s.config.exists && !s.config.valid ? '<button class="btn" id="fix-open">opencode.json öffnen</button>' : '') +
+        (actions.length ? '<p class="lead" style="margin-top:16px">Vorgeschlagene Schritte:</p>' + actions.map(function (a) {
+          return '<label class="check-line"><input type="checkbox" data-action="' + a.id + '"' + (ctx.chosen.indexOf(a.id) >= 0 ? ' checked' : '') + '><span>' + esc(a.title) +
+            '<div class="hint">' + esc(a.hint) + '</div></span></label>';
+        }).join('') : '<p class="lead" style="margin-top:16px">Hier lässt sich nichts automatisch beheben.</p>');
+      if ($('fix-open')) $('fix-open').onclick = function () { open('config'); };
+    },
+    leave: function (ctx) {
+      ctx.chosen = Array.prototype.filter.call(document.querySelectorAll('[data-action]'), function (i) { return i.checked; })
+        .map(function (i) { return i.dataset.action; });
+      return true;
+    },
+  }];
+  var credStep = credentialsStep(false);
+  steps.push({
+    title: 'Zugangsdaten',
+    enter: function (body, ctx, nav) {
+      if (ctx.chosen.indexOf('credentials') < 0) { body.innerHTML = '<p class="lead">Die Zugangsdaten bleiben, wie sie sind.</p>'; return; }
+      credStep.enter(body, ctx, nav);
+    },
+    leave: function (ctx, nav) { return ctx.chosen.indexOf('credentials') < 0 ? true : credStep.leave(ctx, nav); },
+  });
+  steps.push(runStep('Beheben', 'Die gewählten Schritte laufen nacheinander.', function (ctx, log) {
+    var queue = [];
+    if (ctx.chosen.indexOf('credentials') >= 0 && Object.keys(ctx.values || {}).some(function (k) { return ctx.values[k]; })) queue.push({ op: 'credentials', values: ctx.values });
+    if (ctx.chosen.indexOf('update') >= 0) queue.push({ op: 'update' });
+    if (ctx.chosen.indexOf('restart') >= 0) queue.push({ op: 'restart' });
+    if (!queue.length) { log.textContent = 'Nichts gewählt.'; return Promise.resolve(0); }
+    var worst = 0;
+    log.innerHTML = '';
+    return queue.reduce(function (p, body) {
+      return p.then(function () {
+        return runOp(body, true, log, true).then(function (op) { if (op.code > worst) worst = op.code; });
+      });
+    }, Promise.resolve()).then(function () { return worst; });
+  }));
+  steps.push(resultStep());
+  wizard('Probleme beheben', steps);
+}
+
+// ---- start ---------------------------------------------------------------------------------
+
+$('open-desktop').onclick = function () { open('desktop'); };
+$('open-cli').onclick = function () { open('cli'); };
+listen();
+api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
+  $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
+});
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape' && !$('overlay').classList.contains('hidden') && !$('overlay').classList.contains('open-op')) closeSheet();
+});

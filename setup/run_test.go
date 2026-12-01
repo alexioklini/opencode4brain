@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -68,6 +69,7 @@ func newDevice(t *testing.T) *device {
 	t.Cleanup(func() { trustedKeys, pollInterval = saved, savedPoll })
 	for k, v := range map[string]string{
 		"HOME": d.home, "XDG_CONFIG_HOME": "", "BRAIN_SETUP_HOME": "", "BRAIN_SETUP_REEXEC": "",
+		adminKeyEnv: testAdminKey,
 	} {
 		t.Setenv(k, v)
 	}
@@ -118,7 +120,7 @@ func (d *device) cli(version string) string {
 // publish signs a manifest and puts it into the source.
 func (d *device) publish(serial int, body string) {
 	d.t.Helper()
-	text := fmt.Sprintf(`{"schema": 2, "serial": %d, "channel": "stable", "readyTimeoutSeconds": 1, %s}`, serial, body)
+	text := fmt.Sprintf(`{"schema": 3, "serial": %d, "channel": "stable", "readyTimeoutSeconds": 1, "admin": %s, %s}`, serial, testAdminJSON(), body)
 	os.WriteFile(filepath.Join(d.source, "stable.json"), []byte(text), 0o644)
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(d.key, []byte(text)))
 	os.WriteFile(filepath.Join(d.source, "stable.json.sig"), []byte(sig), 0o644)
@@ -453,6 +455,47 @@ func TestMirrorAndUninstall(t *testing.T) {
 	if !exists(d.path(".config", "opencode", "opencode.json")) || !exists(d.path(".config", "opencode", "nutzer.key")) {
 		t.Error("uninstall removed configuration or access data")
 	}
+}
+
+const testAdminKey = "test-admin-key"
+
+var testAdmin string
+
+func testAdminJSON() string {
+	if testAdmin == "" {
+		h, _ := makeAdminHash(testAdminKey, 1000)
+		data, _ := json.Marshal(h)
+		testAdmin = string(data)
+	}
+	return testAdmin
+}
+
+// Without the admin key nothing is changed; looking needs none.
+func TestChangesNeedTheAdminKey(t *testing.T) {
+	d := newDevice(t)
+	d.write("geheim\n", ".config", "opencode", "nutzer.key")
+	d.publish(1, fmt.Sprintf(`"opencode": {"version": "2.4.3", "files": {%q: %s}}, %s`, platformKey(), d.cli("2.4.3"), plugins("v1")))
+	t.Setenv(adminKeyEnv, "")
+	d.expect(d.run("update"), exitProblem)
+	if exists(d.path(".opencode")) || !strings.Contains(d.out.String(), "Admin-Schlüssel") {
+		t.Fatalf("changed without the key:\n%s", d.out.String())
+	}
+	d.expect(d.run("install", "--source", d.source, "--no-github"), exitProblem)
+	if exists(d.path(".brain-setup", "brain-setup")) {
+		t.Fatal("installed without the key")
+	}
+	t.Setenv(adminKeyEnv, "wrong")
+	d.expect(d.run("update"), exitProblem)
+	// Typed at the terminal: three tries.
+	t.Setenv(adminKeyEnv, "")
+	d.input = "falsch\n" + testAdminKey + "\n"
+	d.expect(d.run("update"), exitOK)
+	if !exists(d.path(".opencode", "bin", "opencode")) || !strings.Contains(d.out.String(), "falscher Admin-Schlüssel") {
+		t.Fatalf("with the key:\n%s", d.out.String())
+	}
+	d.expect(d.run("check"), exitOK)
+	d.run("doctor") // looks only; the missing desktop app makes it report a problem
+	d.expect(d.run("uninstall"), exitProblem)
 }
 
 func platformKey() string {

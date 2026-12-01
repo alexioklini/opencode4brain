@@ -1,0 +1,173 @@
+package main
+
+// The app: an icon in the menu bar (macOS) or the notification area (Windows) and a
+// window with the state, the costs and the wizards. Only one runs at a time; a second
+// start shows the window of the first.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type appLock struct {
+	PID   int    `json:"pid"`
+	Port  int    `json:"port"`
+	Token string `json:"token"`
+}
+
+func (e *env) appLockFile() string { return filepath.Join(e.base, "app.json") }
+
+// knock asks a running app to show its window (or to quit); false if none answers.
+func (e *env) knock(what string) bool {
+	data, err := os.ReadFile(e.appLockFile())
+	if err != nil {
+		return false
+	}
+	var l appLock
+	if json.Unmarshal(data, &l) != nil || l.Port == 0 {
+		return false
+	}
+	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/%s", l.Port, what), bytes.NewReader([]byte("{}")))
+	req.Header.Set("X-Token", l.Token)
+	res, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return res.StatusCode == 200
+}
+
+// window is the separate process that shows the page; the icon's process keeps it.
+type windowKeeper struct {
+	mu   sync.Mutex
+	cmd  *exec.Cmd
+	url  string
+	srv  *appServer
+	done chan struct{}
+}
+
+func (w *windowKeeper) show() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.cmd != nil {
+		select {
+		case <-w.done:
+		default:
+			allowForeground()
+			w.srv.broadcast(event{"focus", nil})
+			return
+		}
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(self, "window", w.url)
+	if cmd.Start() != nil {
+		return
+	}
+	done := make(chan struct{})
+	go func() { cmd.Wait(); close(done) }()
+	w.cmd, w.done = cmd, done
+}
+
+func (w *windowKeeper) close() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.cmd != nil && w.cmd.Process != nil {
+		w.cmd.Process.Kill()
+	}
+}
+
+// runApp starts the icon and the service behind the window. --background: no window at
+// the start (login); --serve: only the service, its address on standard output (tests).
+func runApp(e *env, o *options) int {
+	if !o.has("replace") && !o.has("serve") && e.knock("show") {
+		return exitOK
+	}
+	if o.has("replace") {
+		// The previous version hands over: give it a moment to quit.
+		for i := 0; i < 20 && e.knock("quit"); i++ {
+			time.Sleep(300 * time.Millisecond)
+		}
+	}
+	defer e.openLog()()
+	srv, err := newAppServer(e)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return exitProblem
+	}
+	if o.has("serve") {
+		fmt.Println(srv.url())
+		srv.refresh()
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, os.Interrupt)
+		<-stop
+		return exitOK
+	}
+	lock, _ := json.Marshal(appLock{PID: os.Getpid(), Port: srv.port, Token: srv.token})
+	writeAtomic(e.appLockFile(), lock, 0o600)
+	defer os.Remove(e.appLockFile())
+
+	keeper := &windowKeeper{url: srv.url(), srv: srv}
+	srv.onShow = keeper.show
+	showAtStart := !o.has("background")
+	runTray(e, srv, keeper, showAtStart)
+	keeper.close()
+	return exitOK
+}
+
+// statusLines: the short form of the state for the icon's menu.
+func statusLines(s *deviceStatus) (head, versions, cost string) {
+	switch s.Overall {
+	case "ok":
+		head = "✓ Alles in Ordnung"
+	case "update":
+		head = "↓ Update verfügbar"
+	case "problem":
+		head = "⚠ " + s.Headline
+		if list := s.problemList(); len(list) > 0 {
+			head = "⚠ " + truncate(list[0], 60)
+		}
+	case "setup":
+		head = "⚠ Nicht eingerichtet"
+	case "busy":
+		head = "… Vorgang läuft"
+	}
+	var parts []string
+	if s.CLI.Installed != "" {
+		parts = append(parts, "opencode "+s.CLI.Installed)
+	}
+	for _, p := range s.Plugins {
+		if p.Tag != "" {
+			parts = append(parts, p.Tag)
+		}
+	}
+	versions = strings.Join(parts, " · ")
+	if s.Costs != nil {
+		cost = fmt.Sprintf("Kosten heute %s · 30 Tage %s", dollars(s.Costs.Periods["today"].CostUSD),
+			dollars(s.Costs.Periods["last_30_days"].CostUSD))
+	}
+	return
+}
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
+
+func dollars(v float64) string {
+	return strings.Replace(fmt.Sprintf("%.2f $", v), ".", ",", 1)
+}

@@ -7,7 +7,7 @@
 // The secret key lies outside the repository: $BRAIN_SETUP_KEY, else ~/.config/opencode4brain/setup-signing.key.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,12 +17,17 @@ const out = path.join(here, "..", "release", "setup")
 const version = readFileSync(path.join(here, "version.txt"), "utf8").trim()
 const key = process.env.BRAIN_SETUP_KEY || path.join(os.homedir(), ".config", "opencode4brain", "setup-signing.key")
 const release = `https://github.com/alexioklini/opencode4brain/releases/download/setup-v${version}/`
+// macOS needs cgo (menu bar, window); Windows gets a console program and the app without a
+// console window ("-app"), both without cgo.
 const targets = [
-  { platform: "darwin-arm64", GOOS: "darwin", GOARCH: "arm64" },
-  { platform: "darwin-x64", GOOS: "darwin", GOARCH: "amd64" },
+  { platform: "darwin-arm64", GOOS: "darwin", GOARCH: "arm64", cgo: true },
+  { platform: "darwin-x64", GOOS: "darwin", GOARCH: "amd64", cgo: true },
   { platform: "windows-x64", GOOS: "windows", GOARCH: "amd64" },
   { platform: "windows-arm64", GOOS: "windows", GOARCH: "arm64" },
+  { platform: "windows-x64-app", GOOS: "windows", GOARCH: "amd64", gui: true },
+  { platform: "windows-arm64-app", GOOS: "windows", GOARCH: "arm64", gui: true },
 ]
+const quiet = { CGO_CFLAGS: "-Wno-deprecated-literal-operator", CGO_CXXFLAGS: "-Wno-deprecated-literal-operator" }
 const go = (args, env = {}) => execFileSync("go", args, { cwd: here, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...env } }).toString()
 const arg = (name) => {
   const i = process.argv.indexOf(name)
@@ -47,23 +52,38 @@ if (arg("--sign").length) {
   process.exit(0)
 }
 
-go(["vet", "."])
-go(["test", "."])
+go(["vet", "."], quiet)
+go(["vet", "."], { GOOS: "windows", GOARCH: "amd64" })
+go(["test", "."], quiet)
 mkdirSync(out, { recursive: true })
 const files = {}
 for (const t of targets) {
-  const name = `brain-setup-${t.platform}${t.GOOS === "windows" ? ".exe" : ""}`
+  const base = t.gui ? `brain-setup-app-${t.platform.replace(/-app$/, "")}` : `brain-setup-${t.platform}`
+  const name = base + (t.GOOS === "windows" ? ".exe" : "")
+  const flags = `-s -w -X main.version=${version}` + (t.gui ? " -X main.guiBuild=1 -H=windowsgui" : "")
   // Without paths and version-control data the same source gives the same file.
-  go(["build", "-trimpath", "-buildvcs=false", "-ldflags", `-s -w -X main.version=${version}`, "-o", path.join(out, name), "."],
-    { GOOS: t.GOOS, GOARCH: t.GOARCH, CGO_ENABLED: "0" })
+  go(["build", "-trimpath", "-buildvcs=false", "-ldflags", flags, "-o", path.join(out, name), "."],
+    { ...quiet, GOOS: t.GOOS, GOARCH: t.GOARCH, CGO_ENABLED: t.cgo ? "1" : "0" })
   const data = readFileSync(path.join(out, name))
   files[t.platform] = {
-    file: name.replace("brain-setup-", `brain-setup-${version}-`),
+    file: name.replace(/^brain-setup-(app-)?/, (m, app) => `brain-setup-${app || ""}${version}-`),
     url: release + name,
     sha256: createHash("sha256").update(data).digest("hex"),
     size: data.length,
   }
   console.log("built", name, files[t.platform].sha256)
+}
+
+// The app for a double click on macOS: "Brain Setup.app", zipped per processor.
+for (const arch of ["arm64", "x64"]) {
+  const bundle = path.join(out, `app-${arch}`, "Brain Setup.app")
+  rmSync(path.dirname(bundle), { recursive: true, force: true })
+  execFileSync(path.join(out, "brain-setup-darwin-arm64"), ["makebundle", bundle, path.join(out, `brain-setup-darwin-${arch}`), "--version", version])
+  execFileSync("codesign", ["--force", "--sign", "-", bundle])
+  const zip = path.join(out, `Brain-Setup-macOS-${arch}.zip`)
+  rmSync(zip, { force: true })
+  execFileSync("ditto", ["-c", "-k", "--keepParent", bundle, zip])
+  console.log("built", path.basename(zip))
 }
 
 if (arg("--publish").length) {

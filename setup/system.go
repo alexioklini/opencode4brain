@@ -30,7 +30,13 @@ type env struct {
 	// Answers of the user; asked only where there is somebody to answer.
 	in          *bufio.Reader
 	interactive bool
-	hidden      bool // a real terminal: keys are not shown while typed
+	// The admin key once it was accepted; passed on to a newer version of this program.
+	adminKey string
+	// Running inside the app: no questions at the terminal.
+	gui bool
+	// A folder in place of opencode's configuration folder (trying access data).
+	configDirOverride string
+	hidden            bool // a real terminal: keys are not shown while typed
 	// Where the desktop app may lie (macOS); nil for the usual places.
 	apps []string
 }
@@ -73,6 +79,9 @@ func (e *env) cliPath() string  { return filepath.Join(e.home, ".opencode", "bin
 
 // configDir is where opencode reads its global configuration.
 func (e *env) configDir() string {
+	if e.configDirOverride != "" {
+		return e.configDirOverride
+	}
 	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
 		return filepath.Join(x, "opencode")
 	}
@@ -106,6 +115,7 @@ func (e *env) run(timeout time.Duration, name string, args ...string) (string, e
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	hideWindow(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -166,9 +176,13 @@ type state struct {
 	// Defaults as this program last wrote them: a value still equal to it is not the user's own.
 	Defaults map[string]json.RawMessage `json:"defaults,omitempty"`
 	// Managed plugins (without version), to remove one that leaves the manifest.
-	Plugins    []string `json:"plugins,omitempty"`
-	LastRun    string   `json:"lastRun,omitempty"`
-	LastResult string   `json:"lastResult,omitempty"`
+	Plugins []string `json:"plugins,omitempty"`
+	// The admin key's hash of the last accepted manifest.
+	Admin *adminHash `json:"admin,omitempty"`
+	// A random name of this device towards the router, kept for good.
+	DeviceID   string `json:"deviceId,omitempty"`
+	LastRun    string `json:"lastRun,omitempty"`
+	LastResult string `json:"lastResult,omitempty"`
 }
 
 func (e *env) loadState() *state {

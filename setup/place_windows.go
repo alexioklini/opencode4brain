@@ -1,0 +1,255 @@
+//go:build windows
+
+package main
+
+// Windows: two programs in ~/.brain-setup, brain-setup.exe for the console and
+// brain-setup-app.exe (no console window) for the icon in the notification area.
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+
+func (e *env) cliProgram() string { return e.selfPath() }
+func (e *env) appProgram() string { return filepath.Join(e.base, "brain-setup-app.exe") }
+func (e *env) ownProgram() string {
+	if guiBuild != "" {
+		return e.appProgram()
+	}
+	return e.cliProgram()
+}
+
+// updateAppProgram fetches the app's program of the manifest's version.
+func (e *env) updateAppProgram(m *manifest, set *settings) error {
+	return e.fetchProgram(m, set, e.platform()+"-app", e.appProgram())
+}
+
+func (e *env) fetchProgram(m *manifest, set *settings, key, path string) error {
+	if m == nil || m.Setup == nil {
+		return nil
+	}
+	a, ok := m.Setup.Files[key]
+	if !ok {
+		return nil
+	}
+	file, err := fetchArtifact(a, set.Sources, filepath.Join(e.base, "downloads"), func(s string) { e.say("%s", s) })
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(file)
+	os.Remove(file)
+	if err != nil {
+		return err
+	}
+	return e.putProgram(data, path)
+}
+
+// ensureCompanion puts the other variant beside the running one at the installation.
+func (e *env) ensureCompanion(m *manifest, set *settings) error {
+	if m == nil || m.Setup == nil || m.Setup.Version != version {
+		return nil // an update of this program brings both
+	}
+	if guiBuild != "" && !exists(e.cliProgram()) {
+		return e.fetchProgram(m, set, e.platform(), e.cliProgram())
+	}
+	if guiBuild == "" && !exists(e.appProgram()) {
+		return e.updateAppProgram(m, set)
+	}
+	return nil
+}
+
+func (e *env) linkProgram() error { return nil }
+
+func (e *env) removeApp() { e.setAutostart(false) }
+
+func (e *env) autostartEnabled() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	_, _, err = k.GetStringValue("brain-setup")
+	return err == nil
+}
+
+func (e *env) setAutostart(on bool) error {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	if !on {
+		if err := k.DeleteValue("brain-setup"); err != nil && err != registry.ErrNotExist {
+			return err
+		}
+		return nil
+	}
+	return k.SetStringValue("brain-setup", `"`+e.appProgram()+`" app --background`)
+}
+
+func (e *env) osDescription() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
+	if err != nil {
+		return "Windows " + e.goarch
+	}
+	defer k.Close()
+	name, _, _ := k.GetStringValue("ProductName")
+	display, _, _ := k.GetStringValue("DisplayVersion")
+	build, _, _ := k.GetStringValue("CurrentBuild")
+	// Windows 11 still calls itself Windows 10 here; the build number tells.
+	var n int
+	fmt.Sscan(build, &n)
+	if n >= 22000 {
+		name = strings.Replace(name, "Windows 10", "Windows 11", 1)
+	}
+	arch := e.goarch
+	if arch == "amd64" {
+		arch = "x64"
+	}
+	return strings.TrimSpace(name + " " + display + " (" + arch + ")")
+}
+
+// desktopExe finds OpenCode.exe: from the uninstall entry, else the usual place.
+func (e *env) desktopExe() string {
+	for _, root := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
+		base, err := registry.OpenKey(root, `Software\Microsoft\Windows\CurrentVersion\Uninstall`, registry.ENUMERATE_SUB_KEYS)
+		if err != nil {
+			continue
+		}
+		names, _ := base.ReadSubKeyNames(-1)
+		base.Close()
+		for _, name := range names {
+			k, err := registry.OpenKey(root, `Software\Microsoft\Windows\CurrentVersion\Uninstall\`+name, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			display, _, _ := k.GetStringValue("DisplayName")
+			location, _, _ := k.GetStringValue("InstallLocation")
+			icon, _, _ := k.GetStringValue("DisplayIcon")
+			k.Close()
+			if !strings.HasPrefix(strings.ToLower(display), "opencode") {
+				continue
+			}
+			if location != "" {
+				for _, exe := range []string{"OpenCode.exe", "opencode.exe"} {
+					if p := filepath.Join(strings.Trim(location, `"`), exe); exists(p) {
+						return p
+					}
+				}
+			}
+			if icon != "" {
+				p := strings.Trim(strings.Split(icon, ",")[0], `"`)
+				if strings.HasSuffix(strings.ToLower(p), ".exe") && exists(p) {
+					return p
+				}
+			}
+		}
+	}
+	p := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "OpenCode", "OpenCode.exe")
+	if exists(p) {
+		return p
+	}
+	return ""
+}
+
+var (
+	user32                  = windows.NewLazySystemDLL("user32.dll")
+	procEnumWindows         = user32.NewProc("EnumWindows")
+	procGetWindowThreadPID  = user32.NewProc("GetWindowThreadProcessId")
+	procIsWindowVisible     = user32.NewProc("IsWindowVisible")
+	procGetWindow           = user32.NewProc("GetWindow")
+	procShowWindow          = user32.NewProc("ShowWindow")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procIsIconic            = user32.NewProc("IsIconic")
+)
+
+// focusProcessWindow brings the main window of a running program to the front.
+func focusProcessWindow(exe string) bool {
+	exe = strings.ToLower(filepath.Base(exe))
+	var found uintptr
+	callback := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		if visible, _, _ := procIsWindowVisible.Call(hwnd); visible == 0 {
+			return 1
+		}
+		if owner, _, _ := procGetWindow.Call(hwnd, 4); owner != 0 { // GW_OWNER
+			return 1
+		}
+		var pid uint32
+		procGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+		if err != nil {
+			return 1
+		}
+		defer windows.CloseHandle(h)
+		buf := make([]uint16, windows.MAX_PATH)
+		size := uint32(len(buf))
+		if windows.QueryFullProcessImageName(h, 0, &buf[0], &size) != nil {
+			return 1
+		}
+		if strings.ToLower(filepath.Base(windows.UTF16ToString(buf[:size]))) == exe {
+			found = hwnd
+			return 0
+		}
+		return 1
+	})
+	procEnumWindows.Call(callback, 0)
+	if found == 0 {
+		return false
+	}
+	focusWindow(found)
+	return true
+}
+
+func focusWindow(hwnd uintptr) {
+	if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
+		procShowWindow.Call(hwnd, 9) // SW_RESTORE
+	}
+	procSetForegroundWindow.Call(hwnd)
+}
+
+func (e *env) openDesktop() error {
+	exe := e.desktopExe()
+	if exe == "" {
+		return fmt.Errorf("die Desktop-App ist nicht installiert")
+	}
+	if focusProcessWindow(exe) {
+		return nil
+	}
+	cmd := exec.Command(exe)
+	cmd.Dir = filepath.Dir(exe)
+	return cmd.Start()
+}
+
+// openTerminal opens opencode in a new window: Windows Terminal where it is installed,
+// otherwise a console window.
+func (e *env) openTerminal() error {
+	if !exists(e.cliPath()) {
+		return fmt.Errorf("die opencode CLI ist nicht installiert")
+	}
+	if wt, err := exec.LookPath("wt.exe"); err == nil {
+		cmd := exec.Command(wt, "-d", e.home, e.cliPath())
+		return cmd.Start()
+	}
+	cmd := exec.Command(e.cliPath())
+	cmd.Dir = e.home
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000010} // CREATE_NEW_CONSOLE
+	return cmd.Start()
+}
+
+func (e *env) openFile(path string) error {
+	return exec.Command("notepad.exe", path).Start()
+}
+
+func (e *env) openURL(address string) error {
+	return exec.Command("rundll32", "url.dll,FileProtocolHandler", address).Start()
+}

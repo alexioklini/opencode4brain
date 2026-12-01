@@ -1,0 +1,603 @@
+package main
+
+// The app's own small web service on 127.0.0.1: the window shows its page, the icon in the
+// menu bar or notification area asks it for the state. Every call carries a random token
+// of this start; every change needs the admin key besides.
+
+import (
+	"bytes"
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed ui
+var uiFiles embed.FS
+
+type appServer struct {
+	base   *env
+	token  string
+	port   int
+	server *http.Server
+
+	mu         sync.Mutex
+	status     *deviceStatus
+	collecting bool
+	op         *operation
+	listeners  map[chan event]bool
+
+	// Called when the state changed (icon) and when the window is asked for (tray).
+	onStatus func(*deviceStatus)
+	onShow   func()
+	onQuit   func()
+}
+
+type operation struct {
+	Name    string   `json:"name"`
+	Lines   []string `json:"lines"`
+	Running bool     `json:"running"`
+	Code    int      `json:"code"`
+}
+
+type event struct {
+	Kind string `json:"kind"`
+	Data any    `json:"data"`
+}
+
+func newAppServer(base *env) (*appServer, error) {
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	a := &appServer{base: base, token: hex.EncodeToString(raw), port: listener.Addr().(*net.TCPAddr).Port,
+		listeners: map[chan event]bool{}}
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(uiFiles, "ui")
+	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
+	mux.HandleFunc("/", a.page)
+	mux.HandleFunc("/api/", a.api)
+	a.server = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go a.server.Serve(listener)
+	return a, nil
+}
+
+func (a *appServer) url() string {
+	return fmt.Sprintf("http://127.0.0.1:%d/?t=%s", a.port, a.token)
+}
+
+func (a *appServer) page(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" || r.URL.Query().Get("t") != a.token {
+		http.Error(w, "not found", 404)
+		return
+	}
+	data, _ := uiFiles.ReadFile("ui/index.html")
+	data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(data)
+}
+
+func answer(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, message string) {
+	answer(w, code, map[string]string{"error": message})
+}
+
+// ---- state ---------------------------------------------------------------------------------
+
+// refresh collects the state anew (not while a change runs) and tells everybody.
+func (a *appServer) refresh() *deviceStatus {
+	a.mu.Lock()
+	// Somebody is collecting already: wait for that result rather than return the old one.
+	for a.collecting {
+		a.mu.Unlock()
+		time.Sleep(100 * time.Millisecond)
+		a.mu.Lock()
+	}
+	if a.op != nil && a.op.Running {
+		s := a.status
+		a.mu.Unlock()
+		return s
+	}
+	a.collecting = true
+	a.mu.Unlock()
+	quiet := a.newEnv(io.Discard)
+	s := collectStatus(quiet, true)
+	a.mu.Lock()
+	a.status, a.collecting = s, false
+	a.mu.Unlock()
+	a.broadcast(event{"status", s})
+	if a.onStatus != nil {
+		a.onStatus(s)
+	}
+	go func() {
+		if err := quiet.report(s); err != nil {
+			quiet.log.Write([]byte("Meldung an den Router: " + err.Error() + "\n"))
+		}
+	}()
+	return s
+}
+
+func (a *appServer) current() *deviceStatus {
+	a.mu.Lock()
+	s := a.status
+	a.mu.Unlock()
+	if s == nil {
+		return a.refresh()
+	}
+	return s
+}
+
+func (a *appServer) newEnv(out io.Writer) *env {
+	e := *a.base
+	e.out, e.log = out, io.Discard
+	e.in = nil
+	e.interactive, e.hidden, e.gui = false, false, true
+	e.adminKey = ""
+	return &e
+}
+
+// ---- events --------------------------------------------------------------------------------
+
+func (a *appServer) broadcast(ev event) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for ch := range a.listeners {
+		select {
+		case ch <- ev:
+		default:
+		}
+	}
+}
+
+func (a *appServer) events(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		fail(w, 500, "kein Streaming")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	ch := make(chan event, 256)
+	a.mu.Lock()
+	a.listeners[ch] = true
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		delete(a.listeners, ch)
+		a.mu.Unlock()
+	}()
+	fmt.Fprint(w, ": hallo\n\n")
+	flusher.Flush()
+	ping := time.NewTicker(20 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev := <-ch:
+			data, _ := json.Marshal(ev)
+			fmt.Fprintf(w, "data: %s\n\n", data)
+			flusher.Flush()
+		case <-ping.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		}
+	}
+}
+
+// lineWriter turns what a run prints into events, line by line.
+type lineWriter struct {
+	a    *appServer
+	op   *operation
+	part []byte
+}
+
+func (l *lineWriter) Write(p []byte) (int, error) {
+	l.part = append(l.part, p...)
+	for {
+		i := bytes.IndexByte(l.part, '\n')
+		if i < 0 {
+			break
+		}
+		line := string(bytes.TrimRight(l.part[:i], "\r"))
+		l.part = l.part[i+1:]
+		l.a.mu.Lock()
+		l.op.Lines = append(l.op.Lines, line)
+		l.a.mu.Unlock()
+		l.a.broadcast(event{"line", line})
+	}
+	return len(p), nil
+}
+
+// ---- the API -------------------------------------------------------------------------------
+
+type request struct {
+	Key     string            `json:"key"`
+	Op      string            `json:"op"`
+	Force   bool              `json:"force"`
+	Values  map[string]string `json:"values"`
+	What    string            `json:"what"`
+	On      bool              `json:"on"`
+	Desktop *bool             `json:"desktop"`
+	Source  string            `json:"source"`
+	Channel string            `json:"channel"`
+}
+
+func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
+	token := r.Header.Get("X-Token")
+	if token == "" {
+		token = r.URL.Query().Get("t")
+	}
+	if token != a.token {
+		fail(w, 401, "unbekannt")
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/api/")
+	if r.Method == "GET" {
+		switch path {
+		case "status":
+			if r.URL.Query().Get("refresh") != "" {
+				answer(w, 200, a.refresh())
+				return
+			}
+			answer(w, 200, a.current())
+		case "events":
+			a.events(w, r)
+		case "op":
+			a.mu.Lock()
+			op := a.op
+			a.mu.Unlock()
+			answer(w, 200, op)
+		default:
+			fail(w, 404, "unbekannt")
+		}
+		return
+	}
+	if r.Method != "POST" {
+		fail(w, 405, "nur GET und POST")
+		return
+	}
+	var req request
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && err != io.EOF {
+		fail(w, 400, "ungültige Anfrage")
+		return
+	}
+	// Looking and opening need no key.
+	switch path {
+	case "show":
+		if a.onShow != nil {
+			a.onShow()
+		}
+		answer(w, 200, map[string]bool{"ok": true})
+		return
+	case "quit":
+		answer(w, 200, map[string]bool{"ok": true})
+		if a.onQuit != nil {
+			go a.onQuit()
+		}
+		return
+	case "open":
+		a.open(w, req.What)
+		return
+	case "run":
+		if req.Op == "check" || req.Op == "doctor" {
+			a.start(w, req.Op, "", func(e *env) int { return dispatch(e, []string{req.Op}) })
+			return
+		}
+	case "admin":
+		if a.adminHash().verify(req.Key) {
+			answer(w, 200, map[string]bool{"ok": true})
+		} else {
+			fail(w, 403, "Der Admin-Schlüssel stimmt nicht.")
+		}
+		return
+	}
+
+	key := r.Header.Get("X-Admin-Key")
+	if !a.adminHash().verify(key) {
+		fail(w, 403, "Diese Änderung braucht den Admin-Schlüssel.")
+		return
+	}
+	switch path {
+	case "run":
+		switch req.Op {
+		case "update":
+			args := []string{"update"}
+			if req.Force {
+				args = append(args, "--force")
+			}
+			a.start(w, "update", key, func(e *env) int { return dispatch(e, args) })
+		case "install":
+			args := []string{"install"}
+			if req.Desktop != nil && !*req.Desktop {
+				args = append(args, "--no-desktop")
+			}
+			if req.Source != "" {
+				args = append(args, "--source", req.Source)
+			}
+			if req.Channel != "" {
+				args = append(args, "--channel", req.Channel)
+			}
+			autostart, values, m := req.On, req.Values, a.current().manifest
+			a.start(w, "install", key, func(e *env) int {
+				if m != nil {
+					for _, c := range m.Config.Credentials {
+						value := strings.TrimSpace(values[c.File])
+						if value == "" || !plainFileName(c.File) {
+							continue
+						}
+						if clean, problem := c.clean(value); problem != "" {
+							e.say("✗ %s: %s", c.Label, problem)
+							return exitProblem
+						} else if err := writeAtomic(filepath.Join(e.configDir(), c.File), []byte(clean+"\n"), 0o600); err != nil {
+							e.say("✗ %s nicht gespeichert: %v", c.Label, err)
+							return exitProblem
+						}
+					}
+					e.say("✓ Zugangsdaten gespeichert")
+				}
+				code := dispatch(e, args)
+				if err := e.setAutostart(autostart); err != nil {
+					e.say("✗ Start bei der Anmeldung: %v", err)
+				} else if autostart {
+					e.say("✓ Das Symbol startet bei der Anmeldung")
+				}
+				return code
+			})
+		case "restart":
+			a.start(w, "restart", key, func(e *env) int { return restartAndWait(e) })
+		case "credentials":
+			values := req.Values
+			a.start(w, "credentials", key, func(e *env) int { return saveCredentials(e, values) })
+		default:
+			fail(w, 400, "unbekannter Vorgang")
+		}
+	case "credentials/test":
+		m := a.current().manifest
+		if m == nil {
+			fail(w, 503, "kein Manifest")
+			return
+		}
+		results, problems := testCredentials(a.base, m, req.Values)
+		answer(w, 200, map[string]any{"results": results, "problems": problems})
+	case "autostart":
+		if err := a.base.setAutostart(req.On); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		go a.refresh()
+		answer(w, 200, map[string]bool{"ok": true})
+	default:
+		fail(w, 404, "unbekannt")
+	}
+}
+
+func (a *appServer) adminHash() *adminHash {
+	var m *manifest
+	if s := a.current(); s != nil {
+		m = s.manifest
+	}
+	return adminFor(m, a.base.loadState())
+}
+
+// start runs a change or a look in the background; its lines go to the window.
+func (a *appServer) start(w http.ResponseWriter, name, adminKey string, job func(*env) int) {
+	a.mu.Lock()
+	if a.op != nil && a.op.Running {
+		a.mu.Unlock()
+		fail(w, 409, "Es läuft schon ein Vorgang.")
+		return
+	}
+	op := &operation{Name: name, Running: true}
+	a.op = op
+	a.mu.Unlock()
+	writer := &lineWriter{a: a, op: op}
+	e := a.newEnv(writer)
+	e.adminKey = adminKey
+	a.broadcast(event{"op", op})
+	if a.onStatus != nil {
+		a.onStatus(&deviceStatus{Overall: "busy"})
+	}
+	go func() {
+		code := func() (code int) {
+			defer func() {
+				if p := recover(); p != nil {
+					e.say("✗ interner Fehler: %v", p)
+					code = exitProblem
+				}
+			}()
+			return job(e)
+		}()
+		writer.Write([]byte("\n"))
+		a.mu.Lock()
+		op.Running, op.Code = false, code
+		a.mu.Unlock()
+		a.broadcast(event{"op", op})
+		a.refresh()
+		if name == "update" || name == "install" {
+			a.restartIfReplaced()
+		}
+	}()
+	answer(w, 202, op)
+}
+
+// restartIfReplaced: a newer version of this program came in; the icon starts anew with it.
+func (a *appServer) restartIfReplaced() {
+	program := a.base.appProgram()
+	out, err := exec.Command(program, "version").Output()
+	if err != nil || strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), "brain-setup")) == version {
+		return
+	}
+	running, _ := os.Executable()
+	if resolved, err := filepath.EvalSymlinks(running); err == nil {
+		running = resolved
+	}
+	if resolvedProgram, _ := filepath.EvalSymlinks(program); resolvedProgram != running && guiBuild == "" && a.base.goos == "windows" {
+		return
+	}
+	a.broadcast(event{"restart", nil})
+	time.Sleep(500 * time.Millisecond)
+	cmd := exec.Command(program, "app", "--replace")
+	hideWindow(cmd)
+	if cmd.Start() == nil && a.onQuit != nil {
+		a.onQuit()
+	}
+}
+
+func (a *appServer) open(w http.ResponseWriter, what string) {
+	e := a.base
+	var err error
+	switch what {
+	case "desktop":
+		err = e.openDesktop()
+	case "cli":
+		err = e.openTerminal()
+	case "config":
+		err = e.openFile(e.configFile())
+	case "log":
+		err = e.openFile(filepath.Join(e.base, "log.txt"))
+	case "folder":
+		err = e.openURL("file://" + filepath.ToSlash(e.configDir()))
+	default:
+		fail(w, 400, "unbekannt")
+		return
+	}
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	answer(w, 200, map[string]bool{"ok": true})
+}
+
+// ---- jobs ----------------------------------------------------------------------------------
+
+// testCredentials tries entered values against the services without storing them.
+func testCredentials(e *env, m *manifest, values map[string]string) ([]checkResult, map[string]string) {
+	problems := map[string]string{}
+	try := *e
+	dir, err := os.MkdirTemp("", "brain-setup-test-")
+	if err != nil {
+		return nil, map[string]string{"": err.Error()}
+	}
+	defer os.RemoveAll(dir)
+	for _, c := range m.Config.Credentials {
+		value := strings.TrimSpace(values[c.File])
+		if value == "" {
+			value = e.credentialValue(c)
+		} else if clean, problem := c.clean(value); problem != "" {
+			problems[c.File] = problem
+			value = e.credentialValue(c) // the others are tried with what is there
+		} else {
+			value = clean
+		}
+		if value != "" {
+			os.WriteFile(filepath.Join(dir, c.File), []byte(value+"\n"), 0o600)
+		}
+	}
+	try.configDirOverride = dir
+	return try.checkServices(m), problems
+}
+
+// saveCredentials stores entered values, checks them and restarts the service so that
+// opencode reads them.
+func saveCredentials(e *env, values map[string]string) int {
+	set, st := e.loadSettings(), e.loadState()
+	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
+	if err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
+	if err := requireAdmin(e, adminFor(m, st)); err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
+	changed, bad := false, false
+	for _, c := range m.Config.Credentials {
+		value := strings.TrimSpace(values[c.File])
+		if value == "" || !plainFileName(c.File) {
+			continue
+		}
+		clean, problem := c.clean(value)
+		if problem != "" {
+			e.say("✗ %s: %s", c.Label, problem)
+			bad = true
+			continue
+		}
+		if clean == e.credentialValue(c) {
+			continue
+		}
+		if err := writeAtomic(filepath.Join(e.configDir(), c.File), []byte(clean+"\n"), 0o600); err != nil {
+			e.say("✗ %s nicht gespeichert: %v", c.Label, err)
+			bad = true
+			continue
+		}
+		e.say("✓ %s gespeichert", c.Label)
+		changed = true
+	}
+	for _, r := range e.checkServices(m) {
+		mark := "✓"
+		if !r.ok {
+			mark, bad = "✗", true
+		}
+		e.say("%s %s", mark, r.text)
+	}
+	if changed && exists(e.cliPath()) && exists(e.configFile()) {
+		if code := restartAndWait(e); code != exitOK {
+			return code
+		}
+	}
+	if bad {
+		return exitProblem
+	}
+	return exitOK
+}
+
+func restartAndWait(e *env) int {
+	set, st := e.loadSettings(), e.loadState()
+	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
+	if err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
+	e.say("starte den opencode-Dienst neu und warte, bis die Plugins geladen sind …")
+	if err := e.restartService(); err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
+	var targets []string
+	for _, entry := range m.Config.Plugins {
+		targets = append(targets, pluginPackage(entry))
+	}
+	timeout := time.Duration(m.ReadyTimeout) * time.Second
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	if err := e.waitReady(targets, timeout); err != nil {
+		e.say("✗ %v", err)
+		return exitProblem
+	}
+	e.say("✓ Dienst läuft, Plugins geladen")
+	return exitOK
+}

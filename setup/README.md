@@ -1,22 +1,33 @@
 # brain-setup
 
 Richtet opencode auf einem Gerät (macOS, Windows) komplett ein und bringt es auf Wunsch auf
-den aktuellen Stand:
+den aktuellen Stand – als App mit Symbol in der Menüleiste bzw. im Infobereich und Fenster,
+oder am Terminal:
 
 - fragt ab, was nur dieses Gerät hat – Adressen von LLM-Router und PII-Dienst, API-Schlüssel,
   Nutzerschlüssel – und legt es **nur lokal** ab;
 - holt alles andere zentral aus einem signierten Manifest (GitHub oder lokaler Update-Server):
   Modelle, Liste der Plugins, Versionen;
-- lädt und installiert opencode CLI und Desktop-App;
-- legt die `opencode.json` an bzw. führt sie zusammen (Eigenes des Nutzers bleibt).
+- lädt und installiert opencode CLI und Desktop-App, legt die `opencode.json` an bzw. führt sie
+  zusammen (Eigenes des Nutzers bleibt);
+- zeigt Zustand, Versionen und die Kosten des Nutzers (heute, Woche, 7 und 30 Tage, wie der
+  LLM-Router sie meldet), öffnet opencode als Desktop-App (eine laufende kommt nach vorne) oder
+  im Terminal;
+- meldet den Zustand des Geräts an den LLM-Router (Seite „Geräte“ dort).
 
-`brain-setup` läuft **nur, wenn es aufgerufen wird**: kein Zeitplan, kein Hintergrunddienst,
-keine Aktion von selbst.
+**Jede Änderung braucht den Admin-Schlüssel**; Ansehen, Prüfen und Doctor nicht. Es gibt keinen
+Zeitplan und keine Änderung von selbst – das Symbol schaut nur alle 30 Minuten nach.
 
-Wie alles zusammenhängt – Ablauf, Zusammenführen, Manifest, Signatur, Quellen, Grenzen – steht
-in [`docs/setup.md`](../docs/setup.md); hier steht die Bedienung.
+Wie alles zusammenhängt – App, Admin-Schlüssel, Meldung, Zusammenführen, Manifest, Signatur,
+Quellen, Grenzen – steht in [`docs/setup.md`](../docs/setup.md); hier steht die Bedienung.
 
 ## Einrichten
+
+**App:** aus der Veröffentlichung `Brain-Setup-macOS-arm64.zip` (Intel: `…-x64.zip`) entpacken
+und `Brain Setup.app` öffnen bzw. unter Windows `brain-setup-app-windows-x64.exe` starten. Der
+Assistent führt durch Admin-Schlüssel, Zugangsdaten (mit Verbindungsprüfung) und Installation.
+
+**Terminal:**
 
 ```sh
 # macOS
@@ -28,34 +39,32 @@ curl -fsSL https://raw.githubusercontent.com/alexioklini/opencode4brain/main/set
 irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.ps1 | iex
 ```
 
-Das Programm fragt der Reihe nach (Schlüssel werden beim Tippen nicht angezeigt), prüft die
-Eingaben sofort gegen die Dienste und installiert dann:
-
-```
-Adresse des LLM-Routers (z. B. https://router.example/v1):
-API-Schlüssel für den LLM-Router:
-Adresse des PII-Dienstes (z. B. https://pii.example):
-Persönlicher Nutzerschlüssel für den PII-Dienst:
-```
-
-Mit lokalem Update-Server und Kanal: `… | sh -s -- --source http://updates.example/brain --channel beta`.
-Ohne Desktop-App: `--no-desktop`.
+Erst der Admin-Schlüssel, dann die Zugangsdaten (Schlüssel werden beim Tippen nicht angezeigt);
+die Eingaben werden sofort gegen die Dienste geprüft. Mit lokalem Update-Server und Kanal:
+`… | sh -s -- --source http://updates.example/brain --channel beta`. Ohne Desktop-App:
+`--no-desktop`.
 
 ## Befehle
 
 | Befehl | |
 |---|---|
-| `brain-setup install` | komplette Einrichtung: Zugangsdaten abfragen, CLI und Desktop-App installieren, `opencode.json` anlegen, Ergebnis prüfen |
-| `brain-setup update` | bringt alles auf den aktuellen Stand; fragt nur nach Zugangsdaten, die fehlen. Während einer Sitzung bleibt liegen, was sie unterbräche (`--force`: nicht) |
+| `brain-setup install` | komplette Einrichtung: Zugangsdaten abfragen, CLI und Desktop-App installieren, `opencode.json` anlegen, Ergebnis prüfen (Admin-Schlüssel) |
+| `brain-setup update` | bringt alles auf den aktuellen Stand; fragt nur nach Zugangsdaten, die fehlen (Admin-Schlüssel; `--force`: auch während einer Sitzung) |
 | `brain-setup check` | zeigt, was vom aktuellen Stand abweicht; ändert nichts (Rückgabe 2 bei Abweichung) |
 | `brain-setup doctor` | `check`, dazu Programme, `opencode.json`, Zugangsdaten, Dienst, Router und PII-Dienst samt Schlüsseln; ändert nichts |
-| `brain-setup credentials` | fragt Adressen und Schlüssel neu ab und startet den Dienst neu |
-| `brain-setup uninstall` | entfernt `~/.brain-setup`; opencode, Konfiguration und Zugangsdaten bleiben |
+| `brain-setup credentials` | fragt Adressen und Schlüssel neu ab und startet den Dienst neu (Admin-Schlüssel) |
+| `brain-setup app` | Symbol und Fenster (`--background`: ohne Fenster beim Start) |
+| `brain-setup uninstall` | entfernt die App und `~/.brain-setup`; opencode, Konfiguration und Zugangsdaten bleiben (Admin-Schlüssel) |
 | `brain-setup mirror <Ordner>` | Manifest und alle Dateien für einen lokalen Update-Server |
 
-Das Programm liegt nach der Einrichtung in `~/.brain-setup/brain-setup` (Windows:
-`brain-setup.exe`). Protokoll: `~/.brain-setup/log.txt` (ohne Zugangsdaten). Sicherungen der
-Konfiguration: `opencode.json.vor-setup-<Stand>-<Zeit>` neben der Datei (die letzten fünf).
+Ohne Terminal (Skript, Softwareverteilung) kommt der Admin-Schlüssel aus
+`$BRAIN_SETUP_ADMIN_KEY`.
+
+Das Programm liegt nach der Einrichtung in `~/Applications/Brain Setup.app` mit dem Verweis
+`~/.brain-setup/brain-setup` (macOS) bzw. in `~/.brain-setup\brain-setup.exe` und
+`brain-setup-app.exe` (Windows). Protokoll: `~/.brain-setup/log.txt` (ohne Zugangsdaten).
+Sicherungen der Konfiguration: `opencode.json.vor-setup-<Stand>-<Zeit>` neben der Datei (die
+letzten fünf).
 
 ## Einen neuen Stand bereitstellen
 
@@ -64,30 +73,41 @@ Prüfsummen, Modelle, abzufragende Zugangsdaten), dann:
 
 ```sh
 node setup/build.mjs --sign beta      # Stand +1, signiert
-git commit -am "…" && git push        # ein Gerät bekommt ihn beim nächsten »brain-setup update«
+git commit -am "…" && git push        # ein Gerät bekommt ihn beim nächsten Aktualisieren
 ```
 
 Eine neue Version von `brain-setup` selbst: `version.txt` erhöhen,
-`node setup/build.mjs --publish beta,stable`, committen, Tag `setup-v<Version>`, pushen, die
-vier Dateien aus `release/setup/` an die Veröffentlichung hängen.
+`node setup/build.mjs --publish beta,stable` (braucht Go und die Xcode-Befehlszeilenwerkzeuge),
+committen, Tag `setup-v<Version>`, pushen, die Dateien aus `release/setup/` (ohne die Ordner
+`app-*`) an die Veröffentlichung hängen.
 
-Der geheime Schlüssel zum Signieren liegt in `~/.config/opencode4brain/setup-signing.key`
-(oder `$BRAIN_SETUP_KEY`), nicht im Repository.
+Geheim und nicht im Repository, beide auf dem Mac, der veröffentlicht:
+
+| Datei | |
+|---|---|
+| `~/.config/opencode4brain/setup-signing.key` (oder `$BRAIN_SETUP_KEY`) | signiert die Manifeste |
+| `~/.config/opencode4brain/setup-admin.key` | der Admin-Schlüssel; im Manifest steht nur sein Hash. Neu: `brain-setup adminkey <Datei>` |
 
 ## Entwickeln
 
 ```sh
-cd setup && go test .     # Zusammenführen an Beispielen, ganze Läufe gegen ein nachgestelltes opencode
+cd setup && go test .     # Zusammenführen, ganze Läufe gegen ein nachgestelltes opencode, App-Dienst, Meldung
+go run . app --serve      # nur der Dienst der App; die ausgegebene Adresse im Browser öffnen
 ```
 
 | Datei | |
 |---|---|
 | `main.go` | Befehle, `doctor`, `install`, `mirror`, Schlüssel und Signieren |
+| `admin.go` | Admin-Schlüssel: Hash, Prüfung, Abfrage, `adminkey` |
 | `credentials.go` | Zugangsdaten abfragen, ablegen und gegen die Dienste prüfen |
-| `tty_unix.go`, `tty_windows.go` | Eingabe eines Schlüssels nicht anzeigen |
+| `status.go` | Zustand des Geräts, Kosten, Nutzer, Meldung an den Router |
+| `app.go`, `app_server.go` | App: ein Exemplar, Fenster-Prozess, lokaler Dienst mit Token und Vorgängen |
+| `tray.go`, `window_darwin.go`, `window_windows.go` | Symbol und Menü, Fenster (WebKit bzw. WebView2) |
+| `ui/` | die Seite des Fensters (HTML, CSS, JavaScript, ohne fremde Bibliotheken) |
+| `icons.go` | Symbole, gezeichnet: Menüleiste, Infobereich, App |
+| `place_darwin.go`, `place_windows.go` | App-Paket, Start bei der Anmeldung, opencode öffnen, System |
 | `apply.go` | ein Lauf: vergleichen, ändern, Neustart, Zurücknehmen |
-| `merge.go` | `opencode.json` zusammenführen (erzwungen, Vorgabe, Plugins) |
-| `jsonc.go` | JSON mit Kommentaren lesen und an Ort und Stelle ändern |
+| `merge.go`, `jsonc.go` | `opencode.json` zusammenführen, JSON mit Kommentaren an Ort und Stelle ändern |
 | `manifest.go` | Manifest, Signatur, Quellen, Dateien mit Prüfsumme laden |
 | `install.go` | CLI, Desktop-App, das Programm selbst |
 | `system.go` | Pfade, Einstellungen, Gedächtnis, Sperre, Abfragen an opencode |
