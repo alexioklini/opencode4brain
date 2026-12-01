@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -32,6 +31,8 @@ const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuel
   brain-setup check                 zeigt, was vom aktuellen Stand abweicht (ändert nichts)
   brain-setup doctor                prüft Installation, Konfiguration, Zugangsdaten und Dienste (ändert nichts)
   brain-setup credentials           fragt Adressen und Schlüssel neu ab
+  brain-setup remove-other          entfernt ein anderes opencode, das im Suchpfad vor dem eigenen steht
+                                    (eine Installation mit npm, z. B. @opencode/cli oder opencode-ai)
   brain-setup uninstall             entfernt brain-setup; opencode, Konfiguration und Zugangsdaten bleiben
   brain-setup mirror <Ordner> [--channel <Kanal>] [--platform <Plattform>]…
                                     legt Manifest und Dateien für einen lokalen Update-Server ab
@@ -133,6 +134,8 @@ func dispatch(e *env, args []string) int {
 		return install(e, o, append([]string{command}, args...))
 	case "uninstall":
 		return uninstall(e)
+	case "remove-other":
+		return removeForeign(e)
 	case "mirror":
 		return mirror(e, o)
 	case "app":
@@ -285,11 +288,10 @@ func diagnose(e *env, m *manifest, set *settings, st *state) bool {
 
 	cli := e.cliVersion()
 	line(cli != "", "opencode CLI %s (%s)", orNone(cli), e.cliPath())
-	if found, err := exec.LookPath("opencode"); err == nil {
-		resolved, _ := filepath.EvalSymlinks(found)
-		managed, _ := filepath.EvalSymlinks(e.cliPath())
-		if resolved != managed {
-			line(false, "im Suchpfad steht ein anderes opencode zuerst: %s", found)
+	if f := e.foreignCLI(); f != nil {
+		line(false, "%s", f.describe())
+		if f.Manager == "npm" {
+			e.say("  entfernen: %s remove-other (oder in der App „Beheben“)", e.selfPath())
 		}
 	}
 	if desktop, place := e.desktopVersion(); desktop != "" {
@@ -440,7 +442,7 @@ func mirror(e *env, o *options) int {
 			if len(only) > 0 && !only[platform] && !only[base] {
 				continue
 			}
-			if _, err := fetchArtifact(a, set.Sources, filepath.Join(dir, "files"), func(s string) { e.say("%s", s) }); err != nil {
+			if _, err := e.fetch(a, set.Sources, filepath.Join(dir, "files")); err != nil {
 				e.say("✗ %v", err)
 				bad = true
 			}

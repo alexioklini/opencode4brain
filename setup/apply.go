@@ -61,7 +61,7 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 		e.say("%s: für %s steht nichts im Manifest", label, e.programKey())
 		return false, 0, ""
 	}
-	file, err := fetchArtifact(a, set.Sources, filepath.Join(e.base, "downloads"), func(s string) { e.say("%s", s) })
+	file, err := e.fetch(a, set.Sources, filepath.Join(e.base, "downloads"))
 	if err != nil {
 		e.say("%s gescheitert: %v", label, err)
 		return false, 0, ""
@@ -135,7 +135,7 @@ func (r *runner) fetch(p *product) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("für %s steht nichts im Manifest", r.e.platform())
 	}
-	return fetchArtifact(a, r.set.Sources, filepath.Join(r.e.base, "downloads"), func(s string) { r.e.say("%s", s) })
+	return r.e.fetch(a, r.set.Sources, filepath.Join(r.e.base, "downloads"))
 }
 
 func (r *runner) run() int {

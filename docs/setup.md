@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 01.12.2026 · `brain-setup` 0.3.1 · macOS und Windows · opencode 2.4.3
+Stand: 01.12.2026 · `brain-setup` 0.3.2 · macOS und Windows · opencode 2.4.3
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es später
 **auf Aufruf** auf den aktuellen Stand bringt:
@@ -57,6 +57,8 @@ brain-setup update       bringt alles auf den aktuellen Stand (--force: auch wä
 brain-setup check        zeigt, was abweicht, und ändert nichts
 brain-setup doctor       check, dazu: Programme, opencode.json, Zugangsdaten, Dienst, Router, PII-Dienst
 brain-setup credentials  fragt Adressen und Schlüssel neu ab
+brain-setup remove-other entfernt ein opencode aus npm (@opencode/cli, opencode-ai), das im Suchpfad
+                         vor dem eigenen steht, samt verwaister Starter (Admin-Schlüssel)
 brain-setup uninstall    entfernt brain-setup; opencode, Konfiguration und Zugangsdaten bleiben
 brain-setup mirror DIR   legt Manifest und alle Dateien für einen lokalen Update-Server ab
 brain-setup app          Symbol und Fenster (--background: ohne Fenster beim Start)
@@ -376,6 +378,10 @@ Auf einem Gerät im Alltag eingerichtet ist `brain-setup` noch nicht.
   verhält sich opencode).
 - **Die Desktop-App aktualisiert sich selbst** und kann der festgelegten CLI vorauslaufen;
   deshalb gilt für sie »mindestens«, nicht »genau«.
+- **Ein früher mit npm installiertes opencode** (`@opencode/cli`, `opencode-ai`) steht oft im
+  Suchpfad vor `~/.opencode/bin`; `doctor` und der Zustand melden es, `remove-other` bzw.
+  „Beheben“ entfernt es (`npm uninstall -g …`, dann verwaiste Starter in npms Ordner, aber nur
+  solche, deren Paket weg ist). Erkannt wird nur npm; andere Wege (Homebrew, Scoop) bleiben Handarbeit.
 - **`brain-setup` steht nicht im Suchpfad.** Der Aufruf ist `~/.brain-setup/brain-setup update`.
 - **Die Zugangsdaten liegen als Klartext-Dateien** im Konfigurationsordner (nur für den Nutzer
   lesbar), nicht im Schlüsselbund: opencode liest sie über `{file:…}` selbst.
@@ -420,9 +426,15 @@ ein zweiter Start nur deren Fenster nach vorne.
   „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Desktop öffnen“ und
   „Im Terminal öffnen“.
 - *Beheben*: zeigt, was gefunden wurde, und schlägt Schritte vor (Zugangsdaten neu eingeben;
-  auf den aktuellen Stand bringen; Dienst neu starten). Eine kaputte `opencode.json` ändert er
+  ein anderes opencode aus npm entfernen, das im Suchpfad vor dem eigenen steht; auf den
+  aktuellen Stand bringen; Dienst neu starten). Ein anderes opencode, das nicht von npm stammt,
+  nennt er nur. Eine kaputte `opencode.json` ändert er
   nicht, sondern öffnet sie. Danach das Ergebnis.
 - *Zugangsdaten ändern* und *Aktualisieren* (mit „Trotz laufender Sitzung“, wenn eine läuft).
+
+**Downloads** zeigen einen Fortschrittsbalken je Datei – im Fenster, im Terminal als Balken
+in einer Zeile, in einer Datei oder Pipe in Vierteln –, damit bei großen Dateien (Desktop-App
+rund 300 MB) sichtbar ist, dass es weitergeht.
 
 **Technik.** Das Symbol-Programm hält einen kleinen Dienst auf `127.0.0.1` (zufälliger Port,
 zufälliges Token je Start, `~/.brain-setup/app.json`); das Fenster ist ein eigener Prozess mit

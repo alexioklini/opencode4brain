@@ -261,7 +261,8 @@ func fileSHA256(path string) (string, error) {
 // fetchArtifact puts a file of the manifest into dir, checked against its checksum. Mirrors
 // (every source but GitHub) are asked first under files/<name>; the checksum comes from the
 // signed manifest, so it does not matter who delivers the bytes.
-func fetchArtifact(a artifact, sources []string, dir string, progress func(string)) (string, error) {
+// onBytes, if given, hears how far a download is (done, total in bytes); done < 0 says it broke off.
+func fetchArtifact(a artifact, sources []string, dir string, progress func(string), onBytes func(done, total int64)) (string, error) {
 	if a.File == "" || a.File != filepath.Base(a.File) || len(a.SHA256) != 64 {
 		return "", fmt.Errorf("ungültiger Eintrag im Manifest: %q", a.File)
 	}
@@ -308,8 +309,19 @@ func fetchArtifact(a artifact, sources []string, dir string, progress func(strin
 			return "", err
 		}
 		h := sha256.New()
-		_, err = io.Copy(io.MultiWriter(f, h), r)
+		var sink io.Writer = io.MultiWriter(f, h)
+		if onBytes != nil {
+			sink = &countingWriter{w: sink, total: a.Size, report: onBytes}
+		}
+		_, err = io.Copy(sink, r)
 		r.Close()
+		if onBytes != nil {
+			if err != nil {
+				onBytes(-1, a.Size)
+			} else {
+				onBytes(a.Size, a.Size)
+			}
+		}
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -363,4 +375,21 @@ func (p *product) wants(installed, fallbackPolicy string) bool {
 		return compareVersions(installed, p.Version) < 0
 	}
 	return compareVersions(installed, p.Version) != 0
+}
+
+// countingWriter passes the bytes on and tells how many went through.
+type countingWriter struct {
+	w      io.Writer
+	done   int64
+	total  int64
+	report func(done, total int64)
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.done += int64(n)
+	if c.done < c.total {
+		c.report(c.done, c.total)
+	}
+	return n, err
 }

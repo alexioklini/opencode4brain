@@ -192,6 +192,7 @@ func (e *env) installDesktop(file, place string) error {
 				return err
 			}
 		}
+		e.say("installiere die Desktop-App (das dauert ein paar Minuten) …")
 		_, err := e.run(15*time.Minute, file, "/S")
 		return err
 	}

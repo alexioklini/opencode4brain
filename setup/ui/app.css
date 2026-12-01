@@ -171,6 +171,13 @@ details { margin-top: 6px; }
 summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .log { background: var(--soft); border-radius: 10px; padding: 10px 12px; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   max-height: 340px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.log .dl { margin: 6px 0 8px; font-family: inherit; }
+.log .dl-head { display: flex; justify-content: space-between; gap: 12px; }
+.log .dl-num { color: var(--muted, inherit); white-space: nowrap; }
+.log .dl-track { height: 6px; border-radius: 3px; background: var(--line, rgba(127,127,127,.25)); overflow: hidden; margin-top: 4px; }
+.log .dl-fill { height: 100%; width: 0; background: var(--accent, #3b82f6); transition: width .25s ease; }
+.log .dl-done .dl-fill { background: var(--ok); }
+.log .dl-failed .dl-fill { background: var(--err); }
 .log .l-ok { color: var(--ok); } .log .l-err { color: var(--err); } .log .l-warn { color: var(--warn); } .log .l-info { color: var(--info); }
 .callout { display: flex; gap: 10px; padding: 11px 13px; border-radius: 10px; background: var(--soft); margin-bottom: 14px; font-size: 13px; }
 .callout.err { background: var(--err-soft); color: var(--err); }

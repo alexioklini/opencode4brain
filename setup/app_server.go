@@ -155,6 +155,9 @@ func (a *appServer) newEnv(out io.Writer) *env {
 	e.in = nil
 	e.interactive, e.hidden, e.gui = false, false, true
 	e.adminKey = ""
+	e.onProgress = func(file string, done, total int64) {
+		a.broadcast(event{"progress", map[string]any{"file": file, "done": done, "total": total}})
+	}
 	return &e
 }
 
@@ -368,6 +371,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			})
 		case "restart":
 			a.start(w, "restart", key, func(e *env) int { return restartAndWait(e) })
+		case "removeother":
+			a.start(w, "removeother", key, func(e *env) int { return removeForeign(e) })
 		case "credentials":
 			values := req.Values
 			a.start(w, "credentials", key, func(e *env) int { return saveCredentials(e, values) })

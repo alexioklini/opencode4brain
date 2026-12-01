@@ -116,6 +116,7 @@ type deviceStatus struct {
 	User       *userInfo      `json:"user,omitempty"`
 	Costs      *costs         `json:"costs,omitempty"`
 	CostsError string         `json:"costs_error,omitempty"`
+	OtherCLI   *foreignCLI    `json:"other_cli,omitempty"`
 	Autostart  bool           `json:"autostart"`
 	Channel    string         `json:"channel"`
 	Sources    []string       `json:"sources"`
@@ -170,6 +171,9 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 
 	s.Setup = componentStatus{Installed: version}
 	s.CLI = componentStatus{Installed: e.cliVersion()}
+	if s.CLI.Installed != "" {
+		s.OtherCLI = e.foreignCLI()
+	}
 	desktop, place := e.desktopVersion()
 	s.Desktop = componentStatus{Installed: desktop, Place: place, Running: desktop != "" && e.desktopRunning(place)}
 	if m != nil {
@@ -285,6 +289,7 @@ func (s *deviceStatus) assess() {
 	if s.CLI.Installed != "" && !s.Service.Running {
 		bad = true
 	}
+	bad = bad || s.OtherCLI != nil
 	switch {
 	case s.CLI.Installed == "" || !s.Config.Exists || missing:
 		s.Overall, s.Headline = "setup", "opencode ist nicht eingerichtet"
@@ -308,6 +313,9 @@ func (s *deviceStatus) problemList() []string {
 	}
 	if s.CLI.Installed != "" && !s.Service.Running {
 		list = append(list, "opencode-Dienst antwortet nicht")
+	}
+	if s.OtherCLI != nil {
+		list = append(list, s.OtherCLI.describe())
 	}
 	for _, p := range s.Plugins {
 		if p.Status != "" && p.Status != "active" {

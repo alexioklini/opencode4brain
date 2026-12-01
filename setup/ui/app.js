@@ -69,6 +69,7 @@ function listen() {
     var ev = JSON.parse(msg.data);
     if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); }
     else if (ev.kind === 'line') { opLine(ev.data); }
+    else if (ev.kind === 'progress') { opProgress(ev.data); }
     else if (ev.kind === 'op') { opState(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain Setup startet in der neuen Version neu …'); }
@@ -81,6 +82,31 @@ var opLog = null;
 function opLine(line) {
   if (!opLog) return;
   opLog.insertAdjacentHTML('beforeend', '<div class="' + lineClass(line) + '">' + (esc(line) || '&nbsp;') + '</div>');
+  opLog.scrollTop = opLog.scrollHeight;
+}
+// A download: one bar per file in the open log, updated in place.
+function opProgress(p) {
+  if (!opLog) return;
+  var row = null;
+  Array.prototype.forEach.call(opLog.querySelectorAll('.dl'), function (r) { if (r.dataset.file === p.file) row = r; });
+  if (!row) {
+    row = document.createElement('div');
+    row.className = 'dl';
+    row.dataset.file = p.file;
+    row.innerHTML = '<div class="dl-head"><span class="dl-name"></span><span class="dl-num"></span></div><div class="dl-track"><div class="dl-fill"></div></div>';
+    row.querySelector('.dl-name').textContent = p.file;
+    opLog.appendChild(row);
+  }
+  var mb = function (n) { return Math.round(n / 1048576); };
+  if (p.done < 0) {
+    row.classList.add('dl-failed');
+    row.querySelector('.dl-num').textContent = 'abgebrochen';
+  } else if (p.total > 0) {
+    var pct = Math.min(100, Math.floor(p.done * 100 / p.total));
+    row.querySelector('.dl-fill').style.width = pct + '%';
+    row.querySelector('.dl-num').textContent = pct + ' %  ·  ' + mb(p.done) + ' von ' + mb(p.total) + ' MB';
+    if (p.done >= p.total) row.classList.add('dl-done');
+  }
   opLog.scrollTop = opLog.scrollHeight;
 }
 function opState(op) {
@@ -169,6 +195,7 @@ function problemsOf(s) {
   if (s.manifest.error) list.push('Zentraler Stand nicht erreichbar: ' + s.manifest.error);
   if (s.config.exists && !s.config.valid) list.push('opencode.json ist kein gültiges JSON (' + s.config.error + ')');
   if (s.cli.installed && !s.service.running) list.push('Der opencode-Dienst antwortet nicht');
+  if (s.other_cli) list.push('Im Suchpfad steht ein anderes opencode zuerst: ' + s.other_cli.path + (s.other_cli.package ? ' (npm-Paket ' + s.other_cli.package + ')' : ''));
   (s.plugins || []).forEach(function (p) {
     if (p.status && p.status !== 'active') list.push('Plugin ' + p.name + ' ' + p.tag + ': ' + (p.error || (p.status === 'missing' ? 'nicht geladen' : p.status)));
   });
@@ -614,9 +641,11 @@ function fixWizard() {
   if (credIssue) actions.push({ id: 'credentials', title: 'Zugangsdaten neu eingeben und prüfen', hint: 'Eine Adresse oder ein Schlüssel fehlt, oder ein Dienst lehnt ihn ab bzw. ist nicht erreichbar.' });
   var needsUpdate = (s.deviations || []).length || (s.plugins || []).some(function (p) { return p.status && p.status !== 'active'; }) || !s.config.exists;
   if (needsUpdate) actions.push({ id: 'update', title: 'Auf den aktuellen Stand bringen', hint: 'Installiert, was fehlt oder veraltet ist, schreibt die opencode.json und startet den Dienst neu.' });
+  if (s.other_cli && s.other_cli.manager === 'npm') actions.push({ id: 'removeother', title: 'Anderes opencode entfernen' + (s.other_cli.package ? ' (npm-Paket ' + s.other_cli.package + ')' : ' (Reste einer npm-Installation)'), hint: '»opencode« im Terminal startet sonst ' + s.other_cli.path + ' statt der von brain-setup verwalteten Version.' });
   if (s.cli.installed && !s.service.running && !needsUpdate) actions.push({ id: 'restart', title: 'opencode-Dienst neu starten', hint: 'Der Dienst antwortet nicht.' });
   var manual = [];
   if (s.config.exists && !s.config.valid) manual.push('Die opencode.json ist kein gültiges JSON (' + s.config.error + '). brain-setup ändert eine kaputte Datei nicht – bitte die Stelle von Hand richten.');
+  if (s.other_cli && s.other_cli.manager !== 'npm') manual.push('Im Suchpfad steht ein anderes opencode zuerst: ' + s.other_cli.path + '. Es stammt nicht von npm – bitte mit dem Programm entfernen, mit dem es installiert wurde.');
   if (s.manifest.error) manual.push('Der zentrale Stand ist nicht erreichbar: ' + s.manifest.error + '. Netzwerkverbindung prüfen.');
 
   var steps = [adminStep(), {
@@ -654,6 +683,7 @@ function fixWizard() {
   steps.push(runStep('Beheben', 'Die gewählten Schritte laufen nacheinander.', function (ctx, log) {
     var queue = [];
     if (ctx.chosen.indexOf('credentials') >= 0 && Object.keys(ctx.values || {}).some(function (k) { return ctx.values[k]; })) queue.push({ op: 'credentials', values: ctx.values });
+    if (ctx.chosen.indexOf('removeother') >= 0) queue.push({ op: 'removeother' });
     if (ctx.chosen.indexOf('update') >= 0) queue.push({ op: 'update' });
     if (ctx.chosen.indexOf('restart') >= 0) queue.push({ op: 'restart' });
     if (!queue.length) { log.textContent = 'Nichts gewählt.'; return Promise.resolve(0); }

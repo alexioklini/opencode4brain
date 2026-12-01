@@ -42,7 +42,7 @@ func (e *env) fetchProgram(m *manifest, set *settings, key, path string) error {
 	if !ok {
 		return nil
 	}
-	file, err := fetchArtifact(a, set.Sources, filepath.Join(e.base, "downloads"), func(s string) { e.say("%s", s) })
+	file, err := e.fetch(a, set.Sources, filepath.Join(e.base, "downloads"))
 	if err != nil {
 		return err
 	}

@@ -39,6 +39,8 @@ type env struct {
 	hidden            bool // a real terminal: keys are not shown while typed
 	// Where the desktop app may lie (macOS); nil for the usual places.
 	apps []string
+	// How far a download is; the app shows a bar per file. Without it: a bar in the terminal.
+	onProgress func(file string, done, total int64)
 }
 
 func newEnv() (*env, error) {
@@ -117,6 +119,63 @@ func (e *env) say(format string, args ...any) {
 	line := fmt.Sprintf(format, args...)
 	fmt.Fprintln(e.out, line)
 	fmt.Fprintf(e.log, "%s %s\n", e.now().Format("2006-01-02 15:04:05"), line)
+}
+
+// fetch loads a file of the manifest and shows how far it is.
+func (e *env) fetch(a artifact, sources []string, dir string) (string, error) {
+	return fetchArtifact(a, sources, dir, func(s string) { e.say("%s", s) }, e.meter(a.File))
+}
+
+// meter reports a download's progress: to the app, as a bar in a terminal, or in quarters
+// where the output is a file or a pipe. At most a few times a second.
+func (e *env) meter(file string) func(done, total int64) {
+	var last time.Time
+	quarter := 0
+	open := false
+	return func(done, total int64) {
+		end := done < 0 || done >= total
+		if !end && time.Since(last) < 250*time.Millisecond {
+			return
+		}
+		last = time.Now()
+		switch {
+		case e.onProgress != nil:
+			e.onProgress(file, done, total)
+		case total <= 0:
+		case e.interactive && !e.gui:
+			if done < 0 {
+				if open {
+					fmt.Fprintln(e.out)
+				}
+				return
+			}
+			fmt.Fprintf(e.out, "\r  %s", progressBar(done, total))
+			open = true
+			if end {
+				fmt.Fprintln(e.out)
+				open = false
+			}
+		default:
+			if done < 0 {
+				return
+			}
+			for q := int(done * 4 / total); quarter < q && quarter < 4; {
+				quarter++
+				fmt.Fprintf(e.out, "  … %d %%\n", quarter*25)
+			}
+		}
+	}
+}
+
+// progressBar: [██████░░░░░░░░░░░░░░]  31 %   86 von 275 MB
+func progressBar(done, total int64) string {
+	const width = 24
+	if done > total {
+		done = total
+	}
+	filled := int(done * width / total)
+	return fmt.Sprintf("[%s%s] %3d %%  %4d von %d MB", strings.Repeat("█", filled), strings.Repeat("░", width-filled),
+		done*100/total, done>>20, total>>20)
 }
 
 // run starts a program and returns what it printed. Errors carry its own message.

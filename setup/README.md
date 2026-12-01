@@ -57,6 +57,7 @@ die Eingaben werden sofort gegen die Dienste geprüft. Mit lokalem Update-Server
 | `brain-setup doctor` | `check`, dazu Programme, `opencode.json`, Zugangsdaten, Dienst, Router und PII-Dienst samt Schlüsseln; ändert nichts |
 | `brain-setup credentials` | fragt Adressen und Schlüssel neu ab und startet den Dienst neu (Admin-Schlüssel) |
 | `brain-setup app` | Symbol und Fenster (`--background`: ohne Fenster beim Start) |
+| `brain-setup remove-other` | entfernt ein opencode aus npm (`@opencode/cli`, `opencode-ai`), das im Suchpfad vor dem eigenen steht (Admin-Schlüssel; in der App: „Beheben“) |
 | `brain-setup uninstall` | entfernt die App und `~/.brain-setup`; opencode, Konfiguration und Zugangsdaten bleiben (Admin-Schlüssel) |
 | `brain-setup mirror <Ordner>` | Manifest und alle Dateien für einen lokalen Update-Server |
 
@@ -106,6 +107,7 @@ go run . app --serve      # nur der Dienst der App; die ausgegebene Adresse im B
 | `admin.go` | Admin-Schlüssel: Hash, Prüfung, Abfrage, `adminkey` |
 | `credentials.go` | Zugangsdaten abfragen, ablegen und gegen die Dienste prüfen |
 | `status.go` | Zustand des Geräts, Kosten, Nutzer, Meldung an den Router |
+| `foreign.go` | ein anderes opencode im Suchpfad erkennen und (npm) entfernen |
 | `app.go`, `app_server.go` | App: ein Exemplar, Fenster-Prozess, lokaler Dienst mit Token und Vorgängen |
 | `tray.go`, `window_darwin.go`, `window_windows.go` | Symbol und Menü, Fenster (WebKit bzw. WebView2) |
 | `ui/` | die Seite des Fensters (HTML, CSS, JavaScript, ohne fremde Bibliotheken) |
