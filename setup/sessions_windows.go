@@ -47,13 +47,14 @@ func processes() map[uint32]process {
 // (with the folder) comes from WMI, which Toolhelp does not give.
 func (e *env) terminalSessions() []openSession {
 	out, err := e.run(15*time.Second, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		`[Console]::OutputEncoding = [Text.Encoding]::UTF8; @(Get-CimInstance Win32_Process -Filter "Name='opencode.exe'" | Select-Object ProcessId,ParentProcessId,CommandLine) | ConvertTo-Json -Compress`)
+		`[Console]::OutputEncoding = [Text.Encoding]::UTF8; @(Get-CimInstance Win32_Process -Filter "Name='opencode.exe'" | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine) | ConvertTo-Json -Compress`)
 	if err != nil || strings.TrimSpace(out) == "" {
 		return nil
 	}
 	var found []struct {
 		ProcessID       uint32 `json:"ProcessId"`
 		ParentProcessID uint32 `json:"ParentProcessId"`
+		ExecutablePath  string `json:"ExecutablePath"`
 		CommandLine     string `json:"CommandLine"`
 	}
 	text := strings.TrimSpace(out)
@@ -64,16 +65,25 @@ func (e *env) terminalSessions() []openSession {
 		return nil
 	}
 	procs := processes()
+	// The name filter of WMI ignores case: the desktop app (OpenCode.exe) and its Electron
+	// helpers match too. Everything in its folder is the desktop app, not a terminal.
+	desktopDir := ""
+	if exe := e.desktopExe(); exe != "" {
+		desktopDir = strings.ToLower(filepath.Dir(exe)) + `\`
+	}
 	var list []openSession
 	for _, p := range found {
 		if strings.EqualFold(procs[p.ParentProcessID].exe, "opencode.exe") {
+			continue
+		}
+		if desktopDir != "" && strings.HasPrefix(strings.ToLower(p.ExecutablePath), desktopDir) {
 			continue
 		}
 		args := splitCommandLine(p.CommandLine)
 		if len(args) > 0 {
 			args = args[1:]
 		}
-		if !interactiveArgs(args) {
+		if !interactiveArgs(args) || electronArgs(args) {
 			continue
 		}
 		dir := ""
@@ -85,6 +95,45 @@ func (e *env) terminalSessions() []openSession {
 		list = append(list, openSession{Kind: "terminal", ID: strconv.Itoa(int(p.ProcessID)), Directory: dir, App: consoleHost(procs, p.ProcessID)})
 	}
 	return list
+}
+
+// processRunning: a process runs the program at this path (compared in full, case ignored).
+func processRunning(path string) bool {
+	if path == "" {
+		return false
+	}
+	name := filepath.Base(path)
+	for _, p := range processes() {
+		if strings.EqualFold(p.exe, name) && strings.EqualFold(processPath(p.pid), path) {
+			return true
+		}
+	}
+	return false
+}
+
+// processPath: the full path of a process's program; "" when it cannot be asked.
+func processPath(pid uint32) string {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, windows.MAX_PATH)
+	size := uint32(len(buf))
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &size) != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:size])
+}
+
+// electronArgs: a process of an Electron app (--type=renderer, gpu-process, …).
+func electronArgs(args []string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, "--type=") {
+			return true
+		}
+	}
+	return false
 }
 
 func consoleHost(procs map[uint32]process, pid uint32) string {

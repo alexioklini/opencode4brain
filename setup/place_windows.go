@@ -252,6 +252,10 @@ var (
 
 // focusProcessWindow brings the main window of a running program to the front.
 func focusProcessWindow(exe string) bool {
+	full := ""
+	if filepath.IsAbs(exe) {
+		full = exe // the desktop app: OpenCode.exe and the CLI opencode.exe differ only in case
+	}
 	exe = strings.ToLower(filepath.Base(exe))
 	var found uintptr
 	callback := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
@@ -273,7 +277,8 @@ func focusProcessWindow(exe string) bool {
 		if windows.QueryFullProcessImageName(h, 0, &buf[0], &size) != nil {
 			return 1
 		}
-		if strings.ToLower(filepath.Base(windows.UTF16ToString(buf[:size]))) == exe {
+		path := windows.UTF16ToString(buf[:size])
+		if strings.ToLower(filepath.Base(path)) == exe && (full == "" || strings.EqualFold(path, full)) {
 			found = hwnd
 			return 0
 		}

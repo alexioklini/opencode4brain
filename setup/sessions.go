@@ -104,7 +104,8 @@ func (e *env) sessionsView() map[string]any {
 			}
 		}
 	}
-	if _, place := e.desktopVersion(); place != "" && e.desktopRunning(place) {
+	// On Windows the version comes without a place (the installer knows it).
+	if v, place := e.desktopVersion(); v != "" && (place != "" || e.goos == "windows") && e.desktopRunning(place) {
 		sessions = append(sessions, openSession{Kind: "desktop", ID: "desktop", App: "Desktop-App"})
 	}
 	var folders []string

@@ -180,3 +180,9 @@ func (e *env) chooseFile() (string, error) {
 
 // revealFile shows the file selected in the Finder.
 func (e *env) revealFile(path string) error { return exec.Command("/usr/bin/open", "-R", path).Run() }
+
+// processRunning is only asked on Windows (desktopRunning).
+func processRunning(string) bool { return false }
+
+// desktopExe is the Windows program of the desktop app; macOS finds the app by its place.
+func (e *env) desktopExe() string { return "" }

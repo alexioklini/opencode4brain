@@ -252,8 +252,9 @@ func (e *env) desktopVersion() (string, string) {
 
 func (e *env) desktopRunning(place string) bool {
 	if e.goos == "windows" {
-		out, _ := e.run(30*time.Second, "tasklist", "/FI", "IMAGENAME eq OpenCode.exe", "/NH")
-		return strings.Contains(strings.ToLower(out), "opencode.exe")
+		// By the full path: the name alone (OpenCode.exe) also matches the CLI (opencode.exe),
+		// Windows does not tell case apart.
+		return processRunning(e.desktopExe())
 	}
 	if place == "" {
 		return false

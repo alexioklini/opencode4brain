@@ -347,7 +347,9 @@ function agentGroups() {
 function agentFilter() {
   var groups = agentGroups();
   if (state.agentCat && !groups.some(function (g) { return g.id === state.agentCat; })) state.agentCat = '';
-  var chips = groups.length > 1 ? '<button class="chip' + (state.agentCat ? '' : ' on') + '" data-cat="">Alle <span>' + state.agents.length + '</span></button>' +
+  // Shown as soon as the router names a category, even with only one: the filter is where the
+  // agents are found once there are many.
+  var chips = groups.some(function (g) { return g.cat; }) ? '<button class="chip' + (state.agentCat ? '' : ' on') + '" data-cat="">Alle <span>' + state.agents.length + '</span></button>' +
     groups.map(function (g) {
       return '<button class="chip' + (state.agentCat === g.id ? ' on' : '') + '" data-cat="' + esc(g.id) + '"><span class="agent-cat-dot" style="background:' +
         esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + ' <span>' + g.list.length + '</span></button>';
