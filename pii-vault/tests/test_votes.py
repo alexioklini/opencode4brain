@@ -171,6 +171,14 @@ def test_a_user_without_a_team_counts_as_apart_and_sensitive_types_never_rise(cl
     assert [r["level"] for r in rules(client, "rule_derived")] == ["global"]
 
 
+def test_every_type_that_never_rises_is_one_the_service_finds():
+    # A name in NO_RISE that no recognizer reports (a pattern's name instead of its type) protects nothing.
+    from pii_vault.detect import NER_ENTITIES, OPTIONAL_ENTITIES, PATTERN_ENTITIES
+    from pii_vault.engine import NO_RISE
+    assert set(NO_RISE) <= set(PATTERN_ENTITIES + OPTIONAL_ENTITIES + NER_ENTITIES)
+    assert "DB_URI" in NO_RISE
+
+
 def test_the_administration_lifts_a_rule_and_it_stays_lifted(client, tmp_path):
     from pii_vault import gui
     gui.write_password(tmp_path, "ein langes Passwort 1")

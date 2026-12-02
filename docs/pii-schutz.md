@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.3
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.4
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -648,7 +648,8 @@ Jeder „Fehlalarm, für mich merken“ ist eine **Stimme**. Der Dienst leitet d
   Regel unter der Schwelle entfällt sofort. Die Entscheidungen der Einzelnen bleiben für sie bestehen.
 - **Unabhängig** heißt: verschiedene Nutzer ohne gemeinsames Team. Ein Nutzer ohne Team hat mit
   niemandem eines gemeinsam. Ein Nutzer in mehreren Teams zählt in jedem.
-- **Steigen nie auf:** Zugangsschlüssel (`API_KEY`), Datenbankzugänge (`DB_CONN`), IBAN, BIC,
+- **Steigen nie auf:** Zugangsschlüssel (`API_KEY`), Datenbankzugänge (`DB_URI`, bis Dienst 1.5.3
+  wegen eines falschen Namens nicht geschützt), IBAN, BIC,
   Kartennummern, Ausweis-, Sozialversicherungs- und Steuernummern (`PII_VAULT_NO_RISE`), und
   alles, was über eine **Spalte** entschieden wurde (Abschnitt 14.4).
 - **Teams** kennt der Dienst so, wie der Router sie beim letzten Aufruf des Nutzers genannt hat.
@@ -1108,7 +1109,7 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | `PII_VAULT_IDENTITY_TTL` | 120 | Sekunden, die sich der Dienst eine Auskunft des Routers merkt |
 | `PII_VAULT_RISE_TEAM` | 2 | so viele Nutzer eines Teams machen aus einem Fehlalarm eine Regel für das Team; 0 = nie |
 | `PII_VAULT_RISE_ALL` | 2 | so viele Nutzer ohne gemeinsames Team machen daraus eine Regel für alle; 0 = nie |
-| `PII_VAULT_NO_RISE` | `API_KEY,DB_CONN,IBAN_CODE,BIC_CODE,CREDIT_CARD,PASSPORT_ID,AT_SVNR,AT_DE_TAX_ID` | Arten, deren Fehlalarme nie aufsteigen |
+| `PII_VAULT_NO_RISE` | `API_KEY,DB_URI,IBAN_CODE,BIC_CODE,CREDIT_CARD,PASSPORT_ID,AT_SVNR,AT_DE_TAX_ID` | Arten, deren Fehlalarme nie aufsteigen |
 | `PII_VAULT_GRACE` | 2 | Sekunden, die eine Prüfung auf eine Oberfläche wartet |
 | `PII_VAULT_GRACE_UNATTENDED` | 0,5 | dasselbe für Chats, deren letzte Prüfung niemand übernommen hat |
 | `PII_VAULT_REVIEW_TIMEOUT` | 7200 | Höchstdauer einer gehaltenen Anfrage |

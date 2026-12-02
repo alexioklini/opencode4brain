@@ -22,7 +22,7 @@ MODES = ("full", "fast", "vault")
 DECISIONS = ("confirmed", "once", "false_positive")
 # A false positive for these never rises from a user to a team or to all, however many say so:
 # what they hold opens something, or names exactly one person.
-NO_RISE = ("API_KEY", "DB_CONN", "IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "PASSPORT_ID", "AT_SVNR", "AT_DE_TAX_ID")
+NO_RISE = ("API_KEY", "DB_URI","IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "PASSPORT_ID", "AT_SVNR", "AT_DE_TAX_ID")
 
 
 @dataclass
