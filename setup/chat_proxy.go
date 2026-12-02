@@ -1,0 +1,175 @@
+package main
+
+// The chat on the right side of the window is opencode's own web interface of the background
+// service, shown in a frame. It comes through this proxy on 127.0.0.1 (a port of its own: the
+// interface needs the root of its origin):
+//
+//   - the proxy signs the requests in with the service's password; the page never sees it;
+//   - only the app's window gets in: /__brain/enter takes the token of the app's page and sets
+//     a cookie, every other request needs it; requests for another host name are refused
+//     (no DNS rebinding);
+//   - every page gets embed.css and embed.js: they hide opencode's tab bar, so that only the
+//     session is left, and let the app's list open a session without loading the page anew.
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const chatCookie = "brain_chat"
+
+type chatProxy struct {
+	a      *appServer
+	port   int
+	secret string
+}
+
+func newChatProxy(a *appServer) (*chatProxy, error) {
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	p := &chatProxy{a: a, port: listener.Addr().(*net.TCPAddr).Port, secret: hex.EncodeToString(raw)}
+	server := &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second}
+	go server.Serve(listener)
+	return p, nil
+}
+
+func (p *chatProxy) host() string   { return "127.0.0.1:" + strconv.Itoa(p.port) }
+func (p *chatProxy) origin() string { return "http://" + p.host() }
+
+// serverKey: how opencode's interface names its server in addresses (/server/<key>/session/…).
+func (p *chatProxy) serverKey() string {
+	return base64.RawURLEncoding.EncodeToString([]byte(p.origin()))
+}
+
+func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Host != p.host() {
+		http.Error(w, "unbekannt", 403)
+		return
+	}
+	switch r.URL.Path {
+	case "/__brain/enter":
+		p.enter(w, r)
+		return
+	case "/__brain/embed.js", "/__brain/embed.css":
+		p.embedFile(w, r)
+		return
+	}
+	if c, err := r.Cookie(chatCookie); err != nil || c.Value != p.secret {
+		p.page(w, 403, "Bitte den Chat aus dem Brain-Agent-Fenster öffnen.")
+		return
+	}
+	service, err := p.a.base.opencodeService()
+	if err != nil {
+		p.page(w, 502, err.Error())
+		return
+	}
+	target, _ := url.Parse(service.URL)
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.Host = target.Host
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Del("Referer")
+			// The page can be rewritten only when it comes uncompressed; on 127.0.0.1 that costs nothing.
+			pr.Out.Header.Del("Accept-Encoding")
+			if pr.Out.Header.Get("Origin") != "" {
+				pr.Out.Header.Set("Origin", service.URL)
+			}
+			pr.Out.SetBasicAuth("opencode", service.Password)
+		},
+		ModifyResponse: p.inject,
+		FlushInterval:  -1, // events and answers stream through at once
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			forgetService(service)
+			p.page(w, 502, "Der Brain-Agent-Dienst antwortet nicht – er wird neu gestartet. Bitte gleich noch einmal versuchen.")
+		},
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+// enter: the frame's first address; with the app's token it gets the cookie and goes on.
+func (p *chatProxy) enter(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("t") != p.a.token {
+		p.page(w, 403, "Bitte den Chat aus dem Brain-Agent-Fenster öffnen.")
+		return
+	}
+	to := r.URL.Query().Get("to")
+	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, "/__brain") || strings.ContainsAny(to, "\\\r\n") {
+		to = "/"
+	}
+	http.SetCookie(w, &http.Cookie{Name: chatCookie, Value: p.secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, to, http.StatusFound)
+}
+
+func (p *chatProxy) embedFile(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/__brain/")
+	data, err := uiFiles.ReadFile("ui/" + name)
+	if err != nil {
+		http.Error(w, "unbekannt", 404)
+		return
+	}
+	if strings.HasSuffix(name, ".js") {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		data = bytes.ReplaceAll(data, []byte("{{PARENT}}"), []byte(fmt.Sprintf("http://127.0.0.1:%d", p.a.port)))
+	} else {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(data)
+}
+
+// inject adds the app's stylesheet and script to every page of the interface.
+func (p *chatProxy) inject(res *http.Response) error {
+	res.Header.Del("X-Frame-Options")
+	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") || res.Header.Get("Content-Encoding") != "" {
+		return nil
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	res.Body.Close()
+	if err != nil {
+		return err
+	}
+	tags := []byte(`<link rel="stylesheet" href="/__brain/embed.css"><script src="/__brain/embed.js"></script>`)
+	if i := bytes.Index(body, []byte("</head>")); i >= 0 {
+		body = append(body[:i], append(tags, body[i:]...)...)
+	}
+	res.Body = io.NopCloser(bytes.NewReader(body))
+	res.ContentLength = int64(len(body))
+	res.Header.Set("Content-Length", strconv.Itoa(len(body)))
+	res.Header.Set("Cache-Control", "no-store")
+	res.Header.Del("ETag")
+	return nil
+}
+
+// page: a short message in the frame, in the app's look.
+func (p *chatProxy) page(w http.ResponseWriter, code int, message string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	fmt.Fprintf(w, `<!doctype html><html lang="de"><meta charset="utf-8"><style>
+body{margin:0;height:100vh;display:grid;place-items:center;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#667085;background:#fafafa}
+@media(prefers-color-scheme:dark){body{background:#131417;color:#98a2b3}}
+div{max-width:420px;text-align:center;padding:24px}</style><div>%s</div></html>`, htmlEscape(message))
+}
+
+func htmlEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
+}

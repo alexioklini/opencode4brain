@@ -44,6 +44,8 @@ type appServer struct {
 	onShow   func()
 	runs     agentRuns // the specialised agents started from this app
 	onQuit   func()
+	chat     chatState  // the chats of the left list (chat.go)
+	proxy    *chatProxy // the chat on the right (chat_proxy.go)
 }
 
 type operation struct {
@@ -69,6 +71,11 @@ func newAppServer(base *env) (*appServer, error) {
 	}
 	a := &appServer{base: base, token: hex.EncodeToString(raw), port: listener.Addr().(*net.TCPAddr).Port,
 		listeners: map[chan event]bool{}}
+	a.chat.parents, a.chat.fresh = map[string]string{}, map[string]bool{}
+	if a.proxy, err = newChatProxy(a); err != nil {
+		listener.Close()
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(uiFiles, "ui")
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
@@ -296,6 +303,7 @@ type request struct {
 	Channel string            `json:"channel"`
 	Dir     string            `json:"dir"`
 	ID      string            `json:"id"`
+	Title   string            `json:"title"`
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -324,6 +332,22 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			a.agentsView(w)
 		case "agents/history":
 			answer(w, 200, map[string]any{"runs": a.allRuns()})
+		case "chats", "automations":
+			var view map[string]any
+			var err error
+			if path == "chats" {
+				view, err = a.chatsView()
+			} else {
+				view, err = a.automationsView()
+			}
+			if err != nil {
+				fail(w, 503, err.Error())
+				return
+			}
+			answer(w, 200, view)
+		case "chat":
+			// Where the chat on the right is shown.
+			answer(w, 200, map[string]string{"base": a.proxy.origin(), "key": a.proxy.serverKey()})
 		case "op":
 			a.mu.Lock()
 			op := a.op
@@ -369,6 +393,12 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "agents/run", "agents/permission", "agents/stop", "agents/open", "choosefile":
 		a.agentAction(w, path, req)
+		return
+	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder":
+		a.chatAction(w, path, req)
+		return
+	case "automations/pause", "automations/resume", "automations/run":
+		a.automationAction(w, path, req)
 		return
 	case "choose":
 		dir, err := a.base.chooseFolder()
@@ -808,20 +838,11 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 			if def.ID != req.ID {
 				continue
 			}
-			run, err := e.startSpecialAgent(def, req.Values, "manual")
+			run, err := a.startRun(def, req.Values, "manual")
 			if err != nil {
 				fail(w, 400, err.Error())
 				return
 			}
-			a.runs.mu.Lock()
-			a.runs.list = append(a.runs.list, run)
-			if len(a.runs.list) > 20 {
-				a.runs.list = a.runs.list[len(a.runs.list)-20:]
-			}
-			a.runs.mu.Unlock()
-			e.saveRun(*run)
-			a.agentsChanged()
-			go e.watchRun(run, &a.runs, a.agentsChanged)
 			answer(w, 200, run)
 			return
 		}

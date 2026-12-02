@@ -460,30 +460,51 @@ Quadrat –, das Quadrat rot/orange bei Problemen, im Schild das Zeichen des Zus
   Windows Terminal, sonst eine Konsole)
 - „Fenster öffnen …“; „Beenden“. Prüfen und Aktualisieren gibt es nur im Admin-Bereich.
 
-**Fenster** mit drei Reitern:
+**Fenster** (seit 0.7.0): links eine Liste, rechts der Chat oder die gewählte Seite – ohne
+eigenes Terminal- oder Desktop-App-Fenster. Beides bleibt möglich („Stattdessen im Terminal“,
+„Stattdessen in der Desktop-App“, „Im Terminal weiterführen“).
 
-| Reiter | Inhalt |
+| Links, von oben | Inhalt |
 |---|---|
-| **Start** (für alle) | „Terminal Agent“ und „Desktop Agent“ starten je eine neue Sitzung im gewählten **Arbeitsverzeichnis** (Persönlicher Ordner, die Ordner der letzten Chats, „Anderer Ordner …“ über den Ordnerdialog des Systems – das App-Fenster öffnet ihn unter macOS und Windows selbst, damit er vorne erscheint; der Dialog des Dienstes blieb unter Windows hinter dem Fenster). Darunter die **offenen Sitzungen** – opencode im Terminal mit Ordner, Terminal-Programm und letztem Chat in diesem Ordner, dazu die geöffnete Desktop-App – je mit „Nach vorne“ (unter Windows erkennt die App die Desktop-App am vollen Programmpfad: `OpenCode.exe` und die CLI `opencode.exe` unterscheiden sich nur in der Schreibweise, die Windows nicht beachtet); die Liste erneuert sich alle 5 Sekunden. **Spezialisierte Agenten** als Karten mit Formular (filterbar nach Kategorie) und darunter die letzten Läufe, die übrigen in der Historie (Abschnitt 14), eine Zeile zum Zustand |
-| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage |
-| **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll); im Fuß Version, Kanal, Stand |
+| **Neuer Chat** | legt im gewählten Ordner einen Chat an und öffnet ihn rechts; das Ordner-Symbol daneben bietet die Ordner der letzten Chats, „Anderer Ordner …“ (Ordnerdialog des Fensters selbst, damit er vorne erscheint) und Terminal bzw. Desktop-App. Ein neuer Chat, in den niemand schreibt, wird beim Verlassen wieder gelöscht. ⌘N/Strg+N |
+| **Automationen** (aufklappbar) | die opencode-Automationen; aktive vor pausierten, darin der nächste Lauf zuerst, Ereignis-Auslöser danach; roter Punkt, wenn der letzte Lauf scheiterte. Rechts: Plan (Agent, Auslöser, nächster und letzter Lauf) und letzte Läufe, jeder als Chat zu öffnen; „Jetzt ausführen“ bei Zeitplan-Agenten; Pausieren/Fortsetzen nur bei eigenen Automationen (die der Agenten plant die IT im Router) |
+| **Agenten** (aufklappbar) | die spezialisierten Agenten nach Kategorie in der Reihenfolge des Routers. Rechts das Formular; „Starten“ öffnet den Lauf sofort als Chat. „Alle Läufe“ führt zur Historie (Abschnitt 14) |
+| **Braucht dich · läuft** | Chats, die auf eine Freigabe oder Rückfrage warten, dann gescheiterte der letzten 24 Stunden, die noch niemand angesehen hat, dann laufende – darin jeweils die neueste Änderung zuerst, gleich ob von Hand oder von einem Agenten gestartet |
+| **Chats** | alle übrigen Chats des Dienstes, neueste Änderung zuerst, gruppiert nach Heute, Gestern, Letzte 7 Tage, Letzte 30 Tage, Älter (erst 40, dann „Weitere anzeigen“); fett und mit blauem Punkt, was seit dem letzten Ansehen neu ist. Das Menü „…“ je Chat: Umbenennen, Im Terminal weiterführen, Ordner öffnen, Archivieren |
+| **Einstellungen**, **Admin** (unten) | wie bisher die Reiter; neben „Einstellungen“ der Zustand (OK, Update, Problem, Einrichten) |
 
-**Sitzungen – Technik.** Offene Terminal-Sitzungen sind laufende `opencode`-Programme mit
-ihrer Oberfläche (ohne Unterbefehle wie `api` oder `serve`). macOS: `ps` und `lsof` (Ordner);
-„Nach vorne“ wählt in Terminal und iTerm2 über AppleScript genau den Tab der Sitzung (beim
-ersten Mal fragt macOS, ob Brain Setup das Terminal steuern darf), andere Terminal-Programme
-werden als Ganzes nach vorne geholt. Windows: Prozessliste und Befehlszeile (WMI); der Ordner
-steht in der Befehlszeile, weil die App ihn mitgibt; „Nach vorne“ holt das Konsolenfenster
-bzw. das Windows-Terminal-Fenster (nicht den einzelnen Tab). Neue Desktop-Sitzung: Link
-`opencode://new-session?directory=…` der Desktop-App. Die letzten Chats und ihre Ordner liefert
-der opencode-Dienst (`session.list`); Ordner unter dem Temp-Verzeichnis werden nicht angeboten.
+Die Suche oben filtert Chats, Automationen und Agenten zugleich (⌘F/Strg+F). Die Liste erneuert
+sich alle 4 Sekunden, solange das Fenster sichtbar ist.
+
+| Seite | Inhalt |
+|---|---|
+| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage |
+| **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll) |
+
+**Chat – Technik.** Der Chat rechts ist die Web-Oberfläche, die der opencode-Hintergrunddienst
+selbst ausliefert (dieselbe wie in der Desktop-App), in einem Rahmen. Sie kommt über einen
+kleinen Proxy der App auf einem eigenen Port von 127.0.0.1 (`chat_proxy.go`): Er meldet die
+Anfragen mit dem Passwort des Dienstes an (aus `~/.local/state/opencode/service.json`; die
+Seite sieht es nie), lässt nur das App-Fenster herein (`/__brain/enter` nimmt den Token der
+App-Seite und setzt ein HttpOnly-Cookie; andere Hostnamen werden abgewiesen) und fügt jeder
+Seite `embed.css` und `embed.js` hinzu: Sie blenden die Reiterleiste von opencode aus und
+öffnen den Chat, den die Liste wählt, ohne die Seite neu zu laden (`postMessage`). Die Liste
+selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/session`,
+`/api/session/active`, Freigaben und Rückfragen je laufendem Chat, auch in Unter-Sitzungen,
+`/api/experimental/automation`). Läuft der Dienst nicht, startet die App ihn
+(`opencode service start`). Die Oberfläche ist keine zugesicherte Schnittstelle von opencode:
+Nach jedem opencode-Update ist zu prüfen, dass Reiterleiste (`#root > div > header`) und
+Adressen (`/server/<Schlüssel>/session/<id>`) noch stimmen.
+
+**Terminal und Desktop-App – Technik.** Neue Terminal-Sitzung: macOS über ein `.command`-Skript
+im Terminal, Windows über Windows Terminal oder eine Konsole; „Im Terminal weiterführen“ gibt
+`--session <id>` mit. Neue Desktop-Sitzung: Link `opencode://new-session?directory=…`.
 
 **Assistenten:**
 
 - *Einrichten* (öffnet sich von selbst, wenn opencode fehlt): Willkommen mit Wahl von
   Desktop-App, Start bei der Anmeldung, Quelle und Kanal → Admin-Schlüssel → Zugangsdaten mit
-  „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Terminal Agent“
-  und „Desktop Agent“.
+  „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Neuer Chat“.
 - *Beheben*: zeigt, was gefunden wurde, und schlägt Schritte vor (Zugangsdaten neu eingeben;
   ein anderes opencode aus npm entfernen, das im Suchpfad vor dem eigenen steht; auf den
   aktuellen Stand bringen; Dienst neu starten). Ein anderes opencode, das nicht von npm stammt,

@@ -237,8 +237,9 @@ func (e *env) openDesktop() error {
 	return exec.Command("/usr/bin/open", "-b", desktopBundle).Run()
 }
 
-// openTerminal opens opencode in a new Terminal window, in the folder (home when empty).
-func (e *env) openTerminal(dir string) error {
+// openTerminal opens opencode in a new Terminal window, in the folder (home when empty); args
+// go to opencode (--session <id> continues a chat).
+func (e *env) openTerminal(dir string, args ...string) error {
 	if !exists(e.cliPath()) {
 		return fmt.Errorf("die opencode CLI ist nicht installiert")
 	}
@@ -249,7 +250,11 @@ func (e *env) openTerminal(dir string) error {
 	}
 	// One script per start: two quick starts in different folders do not overwrite each other.
 	script := filepath.Join(e.base, fmt.Sprintf("opencode-%d.command", time.Now().UnixNano()))
-	text := "#!/bin/zsh -l\nrm -f " + quote(script) + "\n" + cd + "\nexec " + quote(e.cliPath()) + "\n"
+	command := quote(e.cliPath())
+	for _, a := range args {
+		command += " " + quote(a)
+	}
+	text := "#!/bin/zsh -l\nrm -f " + quote(script) + "\n" + cd + "\nexec " + command + "\n"
 	if err := writeAtomic(script, []byte(text), 0o755); err != nil {
 		return err
 	}

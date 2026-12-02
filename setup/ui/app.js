@@ -1,22 +1,32 @@
 /* Brain-Agent – the window of the app. Talks only to the app's own service on 127.0.0.1
-   (app_server.go). Three tabs: "Start" opens the harness (Terminal Agent, Desktop Agent),
-   lists the open sessions and later the specialised agents, "Einstellungen" shows whether all is set up and the costs, "Admin"
-   holds the details and every change, behind the admin key, which stays in this page's
-   memory for a quarter of an hour and is never stored. For users the harness is called
-   Brain-Agent; "opencode" appears only where it is technical (admin). */
+   (app_server.go). On the left a list: »Neuer Chat«, the automations, the specialised agents,
+   then the chats – first those that need the user or still run, then the others by their last
+   change – and at the bottom »Einstellungen« and »Admin«. On the right what was chosen: a chat
+   is opencode's own interface of the background service, reduced to the session
+   (chat_proxy.go, embed.js); everything else is a page of this app. »Admin« holds the details
+   and every change, behind the admin key, which stays in this page's memory for a quarter of
+   an hour and is never stored. For users the harness is called Brain-Agent; "opencode" appears
+   only where it is technical (admin). */
 'use strict';
 
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
-var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [], tab: 'start',
-  sessions: null, folders: [], home: '', dir: '', agents: null, categories: [], runs: [], agentsError: '',
-  agentCat: store('agentCat'), agentQuery: '', history: null, hist: { agent: '', state: '', trigger: '', from: '', to: '', q: '', open: {} } };
-// Per-viewer conveniences only (the chosen category); the page works without them.
+var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
+  view: readView(), chats: null, chatsError: '', folders: [], home: '', dir: store('dir'), more: false,
+  autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '',
+  q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1' },
+  frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
+  history: null, hist: { agent: '', state: '', trigger: '', from: '', to: '', q: '', open: {} } };
+// Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
 function store(key, value) {
   try {
     if (value === undefined) return localStorage.getItem('brain.' + key) || '';
     localStorage.setItem('brain.' + key, value);
   } catch (e) { /* no storage: nothing is remembered */ }
   return '';
+}
+function readView() {
+  try { var v = JSON.parse(store('view')); if (v && v.kind) return v; } catch (e) { /* none */ }
+  return { kind: 'home' };
 }
 
 // ---- helpers -------------------------------------------------------------------------------
@@ -73,6 +83,44 @@ function lineClass(line) {
   if (/^\s*•/.test(line)) return 'l-info';
   return '';
 }
+function startOfDay(t) { var d = new Date(t); d.setHours(0, 0, 0, 0); return +d; }
+// A moment in the list: the time today, »Gestern«, the weekday within a week, else the date.
+function rel(ms) {
+  if (!ms) return '';
+  var today = startOfDay(Date.now());
+  if (ms >= today) return new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (ms >= today - 864e5) return 'Gestern';
+  if (ms >= today - 6 * 864e5) return new Date(ms).toLocaleDateString('de-DE', { weekday: 'short' });
+  return new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+}
+// A moment ahead: »in 20 Min.«, »in 5 Std.«, else weekday, date and time.
+function until(ms) {
+  var s = (ms - Date.now()) / 1000;
+  if (s < 60) return 'gleich';
+  if (s < 3600) return 'in ' + Math.round(s / 60) + ' Min.';
+  if (s < 12 * 3600) return 'in ' + Math.round(s / 3600) + ' Std.';
+  return new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' ' +
+    new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+function dayGroup(ms) {
+  var today = startOfDay(Date.now());
+  if (ms >= today) return 'Heute';
+  if (ms >= today - 864e5) return 'Gestern';
+  if (ms >= today - 6 * 864e5) return 'Letzte 7 Tage';
+  if (ms >= today - 29 * 864e5) return 'Letzte 30 Tage';
+  return 'Älter';
+}
+function shortPath(dir) {
+  var home = state.home || '';
+  if (!dir || dir === home) return 'Persönlicher Ordner';
+  if (home && dir.indexOf(home) === 0) return '~' + dir.slice(home.length);
+  return dir;
+}
+function lastPart(dir) {
+  if (!dir || dir === state.home) return 'Persönlicher Ordner';
+  var parts = dir.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || dir;
+}
 
 // ---- events from the app -------------------------------------------------------------------
 
@@ -88,8 +136,8 @@ function listen() {
       // The update service reported something; a fresh status follows by itself.
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
-    else if (ev.kind === 'agents') { state.runs = ev.data || []; drawAgents(true); }
-    else if (ev.kind === 'agentdefs') { loadAgents(); }
+    else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
+    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -148,7 +196,7 @@ function runOp(body, admin, logElement, keep) {
   });
 }
 
-// ---- overview ------------------------------------------------------------------------------
+// ---- the state of the device: the pages »Einstellungen« and »Admin«, the line at the bottom --
 
 var HEAD = {
   ok: ['check', 'Alles in Ordnung'],
@@ -159,225 +207,371 @@ var HEAD = {
 
 function unlocked() { return !!state.admin && Date.now() < state.adminUntil; }
 
+// render: a new state of the device. Only the pages showing it are drawn anew – never the chat.
 function render() {
   var s = state.status;
   if (!s) return;
-  $('who').textContent = [s.user ? s.user.display_name : null, s.hostname, s.os].filter(Boolean).join(' · ');
+  drawFoot();
   if (s.overall === 'setup' && !render.setupShown && !s.cli.installed) {
     render.setupShown = true;
     setTimeout(setupWizard, 50);
   }
-  document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === (state.tab === 'history' ? 'start' : state.tab)); });
-  $('admin-icon').className = 'i ' + (unlocked() ? 'i-unlock' : 'i-lock');
-  if (state.tab === 'start') $('main').innerHTML = startView(s);
-  else if (state.tab === 'history') {
-    // A fresh state must not throw away the filters being used or the opened rows.
-    if (!$('history')) { $('main').innerHTML = historyView(); bindHistory(); loadHistory(); }
-  }
-  else if (state.tab === 'settings') $('main').innerHTML = settingsView(s);
-  else if (unlocked()) $('main').innerHTML = adminView(s);
-  else {
-    // A fresh state must not wipe a key being typed.
-    var typed = $('unlock-key') ? $('unlock-key').value : '';
-    $('main').innerHTML = lockView();
-    bindLock();
-    $('unlock-key').value = typed;
-  }
+  var kind = state.view.kind;
+  if (kind === 'settings') $('main').innerHTML = pageHead('Einstellungen', 'Ist alles richtig eingerichtet? Und was kostet es?') + settingsView(s);
+  else if (kind === 'admin') {
+    if (unlocked()) $('main').innerHTML = pageHead('Admin', 'Einrichten, Zugangsdaten, Versionen und Updates') + adminView(s);
+    else {
+      // A fresh state must not wipe a key being typed.
+      var typed = $('unlock-key') ? $('unlock-key').value : '';
+      $('main').innerHTML = lockView();
+      bindLock();
+      $('unlock-key').value = typed;
+    }
+  } else return;
   bindHero();
-  bindStart();
-  if ($('go-settings')) $('go-settings').onclick = function () { showTab('settings'); };
-  if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); };
+  if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); drawFoot(); };
   if ($('autostart')) bindAdminSwitches();
-  $('foot').innerHTML = '<span>' + (state.tab === 'admin' && unlocked()
-    ? 'brain-setup ' + esc(s.version) + ' · Kanal ' + esc(s.channel) + (s.manifest.serial ? ' · Stand ' + esc(s.manifest.serial) : '')
-    : 'Brain-Agent') + ' · geprüft ' + esc(ago(s.checked_at)) + '</span>';
 }
 
-function showTab(tab) {
-  state.tab = tab;
-  if (tab === 'start') loadSessions();
-  render();
-  $('main').scrollTop = 0;
+var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['pill-err', 'Problem'], setup: ['pill-warn', 'Einrichten'], busy: ['pill-muted', '…'] };
+function drawFoot() {
+  var s = state.status, pill = s ? (PILL[s.overall] || PILL.problem) : null;
+  $('side-foot').innerHTML =
+    '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
+      '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
+    '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
+      '<span class="item-main"><span class="item-title">Admin</span></span>' + (unlocked() ? '<span class="pill pill-warn">offen</span>' : '') + '</button>' +
+    '<div class="who" title="' + esc(s ? [s.hostname, s.os].filter(Boolean).join(' · ') : '') + '">' +
+      esc(s ? [s.user ? s.user.display_name : null, s.hostname].filter(Boolean).join(' · ') : '…') + '</div>';
+  bindGo($('side-foot'));
 }
 
-// ---- start: the harness and the own applications ----
+// ---- the left list ------------------------------------------------------------------------
 
-function startView(s) {
-  var cli = !!s.cli.installed, desktop = !!s.desktop.installed;
-  var head = HEAD[s.overall] || HEAD.problem;
-  var dot = s.overall === 'ok' ? 'dot-ok' : s.overall === 'update' || s.overall === 'busy' ? 'dot-warn' : 'dot-err';
-  return '<div class="launch">' +
-    '<button id="go-cli"' + (cli ? '' : ' disabled') + '><div class="big-i">' + icon('terminal') + '</div><div><div class="launch-title">Terminal Agent</div>' +
-    '<div class="launch-sub">' + (cli ? 'Neue Sitzung im Terminal' : 'Noch nicht eingerichtet') + '</div></div></button>' +
-    '<button class="main" id="go-desktop"' + (desktop ? '' : ' disabled') + '><div class="big-i">' + icon('window') + '</div><div><div class="launch-title">Desktop Agent</div>' +
-    '<div class="launch-sub">' + (desktop ? 'Neue Sitzung in der Desktop-App' : 'Auf diesem Gerät nicht installiert') + '</div></div></button></div>' +
-    '<div class="folder-bar"><span class="folder-label">Arbeitsverzeichnis</span><select id="work-dir">' + folderOptions() + '</select>' +
-    '<button class="btn btn-sm" id="choose-dir">Anderer Ordner …</button></div>' +
-    '<div class="section-title">Offene Sitzungen</div><div id="open-sessions">' + sessionsList() + '</div>' +
-    '<div class="section-title">Spezialisierte Agenten <span>laufen im Hintergrund in Brain-Agent</span></div>' +
-    '<div id="special-agents">' + agentsBlock() + '</div>' +
-    '<div class="statusline"><span class="dot ' + dot + '">' + icon(s.overall === 'ok' ? 'check' : s.overall === 'update' ? 'download' : 'alert') + '</span>' +
-    '<span><b>' + esc(s.overall === 'setup' ? head[1] : (s.headline || head[1])) + '</b> – ' + esc(userSub(s)) + '</span><a id="go-settings">Einzelheiten</a></div>';
+// A coloured square with a white symbol, as the system settings show them.
+function tile(name, color) { return '<span class="tile t-' + color + '">' + icon(name) + '</span>'; }
+function agentDef(id) { return (state.agents || []).filter(function (a) { return a.id === id; })[0]; }
+function categoryOf(a) { return a ? (state.categories || []).filter(function (c) { return c.id === a.category; })[0] : null; }
+function initials(name) {
+  return String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase();
 }
-
-// The folder a new session starts in: the home folder, the folders worked in lately, or
-// one chosen in the system's dialog.
-function shortPath(dir) {
-  var home = state.home || '';
-  if (!dir || dir === home) return 'Persönlicher Ordner';
-  if (home && dir.indexOf(home) === 0) return '~' + dir.slice(home.length);
-  return dir;
-}
-function folderOptions() {
-  var dirs = (state.folders || []).slice();
-  if (state.dir && dirs.indexOf(state.dir) < 0) dirs.unshift(state.dir);
-  return '<option value="">Persönlicher Ordner</option>' + dirs.filter(function (d) { return d !== state.home; }).map(function (d) {
-    return '<option value="' + esc(d) + '"' + (d === state.dir ? ' selected' : '') + '>' + esc(shortPath(d)) + '</option>';
-  }).join('');
-}
-function sessionsList() {
-  if (!state.sessions) return '<div class="muted sessions-empty"><span class="spinner small"></span> Suche offene Sitzungen …</div>';
-  if (!state.sessions.length) return '<div class="muted sessions-empty">Keine offenen Sitzungen – oben eine neue starten.</div>';
-  return '<div class="sessions">' + state.sessions.map(function (x) {
-    var desk = x.kind === 'desktop';
-    var title = desk ? 'Desktop Agent' : 'Terminal Agent' + (x.app ? ' <span class="muted">· ' + esc(x.app) + '</span>' : '');
-    var sub = desk ? 'Die Desktop-App ist geöffnet' : (x.directory ? esc(shortPath(x.directory)) : 'Ordner unbekannt') + (x.chat ? ' · zuletzt „' + esc(x.chat) + '“' : '');
-    return '<div class="session"><span class="session-i">' + icon(desk ? 'window' : 'terminal') + '</span><div class="session-text"><div>' + title + '</div>' +
-      '<div class="session-sub">' + sub + '</div></div><button class="btn btn-sm" data-focus="' + esc(x.id) + '">Nach vorne</button></div>';
-  }).join('') + '</div>';
-}
-function bindStart() {
-  if (!$('go-cli')) return;
-  $('go-cli').onclick = function () { startSession('cli'); };
-  $('go-desktop').onclick = function () { startSession('desktop-new'); };
-  $('work-dir').onchange = function (ev) { state.dir = ev.target.value; };
-  $('choose-dir').onclick = function () {
-    var b = $('choose-dir');
-    b.disabled = true;
-    choose('folder').then(function (dir) {
-      if (dir) { state.dir = dir; $('work-dir').innerHTML = folderOptions(); }
-    }).catch(function (e) { toast(e.message); }).then(function () { if ($('choose-dir')) $('choose-dir').disabled = false; });
-  };
-  bindSessions();
-  bindAgents();
-}
-function bindSessions() {
-  document.querySelectorAll('[data-focus]').forEach(function (b) {
-    b.onclick = function () {
-      api('POST', 'focus', { id: b.dataset.focus }).catch(function (e) { toast(e.message); loadSessions(); });
-    };
-  });
-}
-// The folder or file dialog: in the app window (macOS, Windows) its own, in front of the window;
-// in a browser the service's. Resolves to the path, "" when cancelled.
-function choose(kind) {
-  if (window.brainChoose) return window.brainChoose(kind);
-  return api('POST', kind === 'file' ? 'choosefile' : 'choose', {}).then(function (res) { return res.dir || res.file || ''; });
-}
-function startSession(what) {
-  api('POST', 'open', { what: what, dir: state.dir }).then(function () {
-    toast((what === 'cli' ? 'Terminal Agent' : 'Desktop Agent') + ' startet in ' + shortPath(state.dir) + ' …');
-    setTimeout(loadSessions, 2500);
-  }).catch(function (e) { toast(e.message); });
-}
-function loadSessions() {
-  if (loadSessions.busy) return;
-  loadSessions.busy = true;
-  api('GET', 'sessions').then(function (res) {
-    state.sessions = res.sessions || [];
-    state.home = res.home || '';
-    var before = JSON.stringify(state.folders || []);
-    state.folders = res.folders || [];
-    if ($('open-sessions')) { $('open-sessions').innerHTML = sessionsList(); bindSessions(); }
-    if ($('work-dir') && before !== JSON.stringify(state.folders) && document.activeElement !== $('work-dir')) $('work-dir').innerHTML = folderOptions();
-  }).catch(function () { /* the list stays as it was */ }).then(function () { loadSessions.busy = false; });
-}
-
-// ---- specialised agents: a form, then an ordinary opencode session in the background ----
-
+// The agent's own symbol, else its initials in the colour of its category.
 function agentIcon(a, size) {
   var svg = a && a.icon && /^\s*<svg[\s>]/.test(a.icon) ? a.icon : '';
-  return svg ? '<img class="agent-icon" style="width:' + size + 'px;height:' + size + 'px" alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">'
-    : '<span class="agent-icon fallback" style="width:' + size + 'px;height:' + size + 'px">' + icon('apps') + '</span>';
+  var style = 'width:' + size + 'px;height:' + size + 'px';
+  if (svg) return '<img class="agent-icon" style="' + style + '" alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">';
+  var cat = categoryOf(a);
+  return '<span class="agent-icon initials" style="' + style + ';font-size:' + Math.round(size * 0.38) + 'px;background:' + esc((cat && cat.color) || '#64748b') + '">' + esc(initials(a && a.name)) + '</span>';
 }
-function agentDef(id) { return (state.agents || []).filter(function (a) { return a.id === id; })[0]; }
-function loadAgents() {
-  return api('GET', 'agents').then(function (res) {
-    state.agents = res.agents || [];
-    state.categories = res.categories || [];
-    state.runs = res.runs || [];
-    state.agentsError = res.error || '';
-    drawAgents();
-  }).catch(function (e) { state.agents = []; state.agentsError = e.message; drawAgents(); });
+function matches(text) { var q = state.q.trim().toLowerCase(); return !q || String(text).toLowerCase().indexOf(q) >= 0; }
+function isView(kind, id) { return state.view.kind === kind && (id === undefined || state.view.id === id); }
+
+// The order of the list:
+//   needs you   waiting for a permission or a question, then failed and not yet seen, then
+//               running – each newest change first, whoever started it
+//   chats       newest change first, grouped by day
+//   automations active before paused, the next run first, event triggers after them
+//   agents      the categories in the router's order, the agents as the router lists them
+//   (a failure stays on top only for a day, and only until the chat was looked at)
+var RANK = { waiting: 0, failed: 1, busy: 2 };
+function attention(c) {
+  return c.state === 'waiting' || c.state === 'busy' || (c.state === 'failed' && c.unread && Date.now() - c.updated < 864e5);
 }
-// Redraws only what changed: run events touch the run list, so a search being typed keeps its focus.
-function drawAgents(onlyRuns) {
-  if (state.tab === 'history') { loadHistory(); return; }
-  if (!$('special-agents')) return;
-  if (onlyRuns && $('agent-runs')) $('agent-runs').innerHTML = runsBlock();
-  else $('special-agents').innerHTML = agentsBlock();
-  bindAgents();
+function chatTitle(c) { return c.title || (c.id === state.fresh ? 'Neuer Chat' : 'Ohne Titel'); }
+function filteredChats() {
+  return (state.chats || []).filter(function (c) {
+    var def = c.agent ? agentDef(c.agent) : null;
+    return matches(chatTitle(c) + ' ' + c.directory + ' ' + (def ? def.name : ''));
+  });
 }
-function drawAgentList() {
-  if ($('agent-list')) $('agent-list').innerHTML = agentList();
-  document.querySelectorAll('[data-cat]').forEach(function (b) { b.classList.toggle('on', b.dataset.cat === state.agentCat); });
-  bindAgents();
+function sortedAutos() {
+  return (state.autos || []).filter(function (x) { return matches(x.name + ' ' + (x.cron || '') + ' ' + (x.when || '')); })
+    .sort(function (x, y) {
+      var ax = x.status === 'active', ay = y.status === 'active';
+      if (ax !== ay) return ax ? -1 : 1;
+      return (x.next || Infinity) - (y.next || Infinity) || x.name.localeCompare(y.name, 'de');
+    });
 }
-function agentsBlock() {
-  if (state.agents === null) return '<div class="muted sessions-empty"><span class="spinner small"></span> Lade Agenten …</div>';
-  var html = '';
-  if (state.agentsError) html += '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>';
-  if (!state.agents.length) {
-    html += '<div class="apps-empty"><div class="app-i">' + icon('apps') + '</div><div>Für dich sind noch keine spezialisierten Agenten freigegeben.</div></div>';
-  } else {
-    html += agentFilter() + '<div id="agent-list">' + agentList() + '</div>';
-  }
-  return html + '<div id="agent-runs">' + runsBlock() + '</div>';
-}
-// The categories in the router's order; agents without a known category go to "Weitere".
-function agentGroups() {
+function agentGroups(all) {
+  var list = (state.agents || []).filter(function (a) { return all || matches(a.name + ' ' + (a.description || '')); });
   var known = {};
   var groups = (state.categories || []).slice().sort(function (x, y) { return (x.position || 0) - (y.position || 0); })
-    .map(function (c) { known[c.id] = true; return { id: c.id, cat: c, list: state.agents.filter(function (a) { return a.category === c.id; }) }; });
-  var rest = state.agents.filter(function (a) { return !known[a.category]; });
+    .map(function (c) { known[c.id] = true; return { id: c.id, cat: c, list: list.filter(function (a) { return a.category === c.id; }) }; });
+  var rest = list.filter(function (a) { return !known[a.category]; });
   if (rest.length) groups.push({ id: '_rest', cat: null, list: rest });
   return groups.filter(function (g) { return g.list.length; });
 }
-// Category chips and a search: with many agents the page would otherwise not end.
-function agentFilter() {
-  var groups = agentGroups();
-  if (state.agentCat && !groups.some(function (g) { return g.id === state.agentCat; })) state.agentCat = '';
-  // Shown as soon as the router names a category, even with only one: the filter is where the
-  // agents are found once there are many.
-  var chips = groups.some(function (g) { return g.cat; }) ? '<button class="chip' + (state.agentCat ? '' : ' on') + '" data-cat="">Alle <span>' + state.agents.length + '</span></button>' +
-    groups.map(function (g) {
-      return '<button class="chip' + (state.agentCat === g.id ? ' on' : '') + '" data-cat="' + esc(g.id) + '"><span class="agent-cat-dot" style="background:' +
-        esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + ' <span>' + g.list.length + '</span></button>';
-    }).join('') : '';
-  var search = state.agents.length > 6 ? '<input type="search" id="agent-search" placeholder="Agent suchen …" autocomplete="off" value="' + esc(state.agentQuery) + '">' : '';
-  return chips || search ? '<div class="agent-filter">' + chips + search + '</div>' : '';
+
+function chatItem(c) {
+  var def = c.agent ? agentDef(c.agent) : null;
+  var mark = c.state === 'waiting' ? 'm-wait' : c.state === 'busy' ? 'm-busy' : c.state === 'failed' ? 'm-err' : c.unread ? 'm-unread' : '';
+  var sub = c.state === 'waiting' ? '<span class="text-warn">' + esc(c.ask || 'Wartet auf dich') + '</span>'
+    : c.state === 'busy' ? '<span class="text-info">arbeitet …</span>'
+    : c.state === 'failed' ? '<span class="text-err">' + esc(c.error || 'Fehlgeschlagen') + '</span>'
+    : (def ? esc(def.name) + ' · ' : '') + esc(lastPart(c.directory));
+  return '<div class="item chat-item' + (isView('chat', c.id) ? ' on' : '') + (c.unread ? ' unread' : '') + '" data-chat="' + esc(c.id) + '" role="button" tabindex="0">' +
+    '<span class="item-i">' + (def ? agentIcon(def, 26) : '<span class="chat-i">' + icon('chat') + '</span>') + (mark ? '<span class="mark ' + mark + '"></span>' : '') + '</span>' +
+    '<span class="item-main"><span class="item-title">' + esc(chatTitle(c)) + '</span><span class="item-sub">' + sub + '</span></span>' +
+    '<span class="item-time">' + esc(rel(c.updated)) + '</span>' +
+    '<button class="more-btn" data-chat-menu="' + esc(c.id) + '" title="Mehr" aria-label="Mehr">' + icon('more') + '</button></div>';
 }
-function agentList() {
-  var q = (state.agentQuery || '').toLowerCase().trim();
-  var groups = agentGroups().filter(function (g) { return !state.agentCat || g.id === state.agentCat; }).map(function (g) {
-    return { id: g.id, cat: g.cat, list: g.list.filter(function (a) { return !q || (a.name + ' ' + (a.description || '')).toLowerCase().indexOf(q) >= 0; }) };
-  }).filter(function (g) { return g.list.length; });
-  if (!groups.length) return '<div class="muted sessions-empty">Kein Agent passt zum Filter.</div>';
-  var many = groups.length > 1, html = '';
-  groups.forEach(function (g) {
-    if (many || g.cat) html += '<div class="agent-cat"><span class="agent-cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' +
-      esc(g.cat ? g.cat.name : 'Weitere') + (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>';
-    html += '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
+function autoWhen(x) {
+  if (x.status === 'paused') return '<span class="pill pill-muted">pausiert</span>';
+  if (x.status === 'done') return '<span class="pill pill-muted">erledigt</span>';
+  if (x.next) return esc(until(x.next));
+  return x.kind === 'event' ? '<span class="pill pill-info">Ereignis</span>' : '';
+}
+function autoFailed(x) { return x.last_outcome === 'failed' || (x.runs && x.runs[0] && x.runs[0].state === 'failed'); }
+function autoTrigger(x) { return x.cron ? cronText(x.cron) : x.kind === 'event' ? 'bei Ereignis' : x.when || x.kind; }
+function autoItem(x) {
+  var def = x.agent ? agentDef(x.agent) : null;
+  return '<button class="item" data-auto="' + esc(x.id) + '"' + (isView('auto', x.id) ? ' aria-current="true"' : '') + '>' +
+    '<span class="item-i">' + (def ? agentIcon(def, 24) : '<span class="chat-i auto-i">' + icon('clock') + '</span>') + (autoFailed(x) ? '<span class="mark m-err"></span>' : '') + '</span>' +
+    '<span class="item-main"><span class="item-title">' + esc(x.name) + '</span><span class="item-sub">' + esc(autoTrigger(x)) + '</span></span>' +
+    '<span class="item-time">' + autoWhen(x) + '</span></button>';
+}
+function agentItem(a) {
+  return '<button class="item" data-agent="' + esc(a.id) + '"' + (isView('agent', a.id) ? ' aria-current="true"' : '') + '>' +
+    '<span class="item-i">' + agentIcon(a, 24) + '</span>' +
+    '<span class="item-main"><span class="item-title">' + esc(a.name) + (a.draft ? ' <span class="pill pill-warn">Test</span>' : '') + '</span>' +
+    '<span class="item-sub">' + esc(a.description || '') + '</span></span></button>';
+}
+function section(id, tileName, color, label, count, open) {
+  return '<div class="item menu-item' + (isView(id + 's') ? ' on' : '') + '" data-go="' + id + 's" role="button" tabindex="0">' + tile(tileName, color) +
+    '<span class="item-main"><span class="item-title">' + label + '</span></span>' +
+    (count != null ? '<span class="count">' + count + '</span>' : '') +
+    '<button class="chev' + (open ? ' open' : '') + '" data-toggle="' + id + '" title="' + (open ? 'Zuklappen' : 'Aufklappen') + '">' + icon('chevron') + '</button></div>';
+}
+
+function drawSide() {
+  var html = '', searching = !!state.q.trim();
+  html += '<div class="item menu-item new-chat' + (isView('home') ? ' on' : '') + '" data-new role="button" tabindex="0">' + tile('plus', 'brand') +
+    '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(lastPart(state.dir || state.home)) + '</span></span>' +
+    '<button class="more-btn show" id="new-menu" title="Ordner wählen und weitere Möglichkeiten">' + icon('folder') + '</button></div>';
+
+  var autos = state.autos ? sortedAutos() : [];
+  var openAuto = state.open.auto || (searching && autos.length > 0);
+  html += section('auto', 'clock', 'violet', 'Automationen', state.autos ? autos.length : null, openAuto);
+  if (openAuto) {
+    html += '<div class="sub-list">' + (state.autos === null ? '<div class="empty"><span class="spinner small"></span></div>'
+      : autos.length ? autos.map(autoItem).join('') : '<div class="empty">' + (state.autosError ? esc(state.autosError) : searching ? 'Keine Treffer.' : 'Keine Automationen.') + '</div>') + '</div>';
+  }
+  var groups = state.agents ? agentGroups() : [];
+  var nAgents = groups.reduce(function (n, g) { return n + g.list.length; }, 0);
+  var openAgent = state.open.agent || (searching && nAgents > 0);
+  html += section('agent', 'spark', 'teal', 'Agenten', state.agents ? nAgents : null, openAgent);
+  if (openAgent) {
+    html += '<div class="sub-list">';
+    if (state.agents === null) html += '<div class="empty"><span class="spinner small"></span></div>';
+    else if (!nAgents) html += '<div class="empty">' + (searching ? 'Keine Treffer.' : 'Noch keine Agenten freigegeben.') + '</div>';
+    groups.forEach(function (g) {
+      if (groups.length > 1 || g.cat) html += '<div class="group sub"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + '</div>';
+      html += g.list.map(agentItem).join('');
+    });
+    html += '</div>';
+  }
+  html += '<div class="sep"></div>';
+
+  if (state.chats === null && !state.chatsError) html += '<div class="empty"><span class="spinner small"></span> Lade Chats …</div>';
+  else if (state.chatsError) {
+    html += '<div class="side-callout">' + icon('alert') + '<div>' + esc(state.chatsError) +
+      (state.status && state.status.overall === 'setup' ? '<div><a class="link" data-go="admin">Einrichten im Admin-Bereich</a></div>' : '') + '</div></div>';
+  }
+  var chats = filteredChats();
+  var top = chats.filter(attention).sort(function (x, y) { return RANK[x.state] - RANK[y.state] || y.updated - x.updated; });
+  if (top.length) html += '<div class="group attn">' + icon('bell') + 'Braucht dich · läuft<span class="count">' + top.length + '</span></div>' + top.map(chatItem).join('');
+  var rest = chats.filter(function (c) { return !attention(c); });
+  if (state.chats) {
+    html += '<div class="group">Chats</div>';
+    if (!rest.length) html += '<div class="empty">' + (searching ? 'Kein Chat passt zur Suche.' : top.length ? 'Keine weiteren Chats.' : 'Noch keine Chats – oben einen neuen beginnen.') + '</div>';
+    var limit = state.more || searching ? rest.length : 40, last = '';
+    rest.slice(0, limit).forEach(function (c) {
+      var g = dayGroup(c.updated);
+      if (g !== last) { html += '<div class="group day">' + g + '</div>'; last = g; }
+      html += chatItem(c);
+    });
+    if (rest.length > limit) html += '<button class="more-link" id="more-chats">Weitere ' + (rest.length - limit) + ' Chats anzeigen</button>';
+  }
+  var list = $('side-list'), scroll = list.scrollTop;
+  list.innerHTML = html;
+  list.scrollTop = scroll;
+  bindSide();
+}
+
+function bindGo(root) {
+  root.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go({ kind: b.dataset.go }); }; });
+}
+function bindSide() {
+  var list = $('side-list');
+  bindGo(list);
+  list.querySelectorAll('[data-toggle]').forEach(function (b) {
+    b.onclick = function (ev) {
+      ev.stopPropagation();
+      var id = b.dataset.toggle;
+      state.open[id] = !state.open[id];
+      store('open.' + id, state.open[id] ? '1' : '0');
+      drawSide();
+    };
   });
-  return html;
+  list.querySelectorAll('[data-chat]').forEach(function (b) {
+    b.onclick = function (ev) { if (!ev.target.closest('[data-chat-menu]')) go({ kind: 'chat', id: b.dataset.chat }); };
+    b.onkeydown = function (ev) { if (ev.key === 'Enter') b.onclick(ev); };
+  });
+  list.querySelectorAll('[data-chat-menu]').forEach(function (b) {
+    b.onclick = function (ev) { ev.stopPropagation(); chatMenu(b, b.dataset.chatMenu); };
+  });
+  list.querySelectorAll('[data-auto]').forEach(function (b) { b.onclick = function () { go({ kind: 'auto', id: b.dataset.auto }); }; });
+  list.querySelectorAll('[data-agent]').forEach(function (b) { b.onclick = function () { go({ kind: 'agent', id: b.dataset.agent }); }; });
+  var n = list.querySelector('[data-new]');
+  n.onclick = function (ev) { if (!ev.target.closest('#new-menu')) newChat(); };
+  $('new-menu').onclick = function (ev) { ev.stopPropagation(); newMenu($('new-menu')); };
+  if ($('more-chats')) $('more-chats').onclick = function () { state.more = true; drawSide(); };
 }
-// The start page: what still runs and the newest finished runs (the app sends at most five
-// finished); everything else is in the history.
-function runsBlock() {
-  if (!state.runs || !state.runs.length) return '';
-  return '<div class="section-title" style="margin-top:18px">Letzte Läufe <a class="link" id="go-history">Alle Läufe anzeigen ' + icon('chevron') + '</a></div>' +
-    '<div class="sessions">' + state.runs.map(runRow).join('') + '</div>';
+
+// ---- small menus ----------------------------------------------------------------------------
+
+// popup shows a menu below the button: [{label, icon, act, check, sep, danger}].
+function popup(anchor, items) {
+  closePopup();
+  var m = document.createElement('div');
+  m.className = 'popup';
+  m.id = 'popup';
+  m.innerHTML = items.map(function (x, i) {
+    if (x.sep) return '<div class="popup-sep"></div>';
+    if (x.head) return '<div class="popup-head">' + esc(x.head) + '</div>';
+    return '<button data-i="' + i + '"' + (x.danger ? ' class="danger"' : '') + '>' + (x.icon ? icon(x.icon) : '<span class="i"></span>') +
+      '<span>' + esc(x.label) + '</span>' + (x.check ? icon('check') : '') + '</button>';
+  }).join('');
+  document.body.appendChild(m);
+  var r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  m.querySelectorAll('[data-i]').forEach(function (b) {
+    b.onclick = function () { closePopup(); items[+b.dataset.i].act(); };
+  });
 }
+function closePopup() { var m = $('popup'); if (m) m.remove(); }
+document.addEventListener('mousedown', function (ev) { if ($('popup') && !ev.target.closest('#popup')) closePopup(); });
+
+function newMenu(anchor) {
+  var dirs = (state.folders || []).slice(), cur = state.dir || state.home;
+  if (dirs.indexOf(state.home) < 0) dirs.unshift(state.home);
+  if (cur && dirs.indexOf(cur) < 0) dirs.unshift(cur);
+  var items = [{ head: 'Neuer Chat in …' }].concat(dirs.slice(0, 9).map(function (d) {
+    return { label: shortPath(d), icon: 'folder', check: d === cur, act: function () { setDir(d); newChat(); } };
+  }));
+  items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
+    choose('folder').then(function (d) { if (d) { setDir(d); newChat(); } }).catch(function (e) { toast(e.message); });
+  } });
+  var s = state.status || { cli: {}, desktop: {} };
+  items.push({ sep: true });
+  items.push({ label: 'Stattdessen im Terminal', icon: 'terminal', act: function () { openOutside('cli'); } });
+  if (s.desktop && s.desktop.installed) items.push({ label: 'Stattdessen in der Desktop-App', icon: 'window', act: function () { openOutside('desktop-new'); } });
+  popup(anchor, items);
+}
+function setDir(d) { state.dir = d === state.home ? '' : d; store('dir', state.dir); drawSide(); }
+function openOutside(what) {
+  api('POST', 'open', { what: what, dir: state.dir }).then(function () {
+    toast((what === 'cli' ? 'Das Terminal' : 'Die Desktop-App') + ' öffnet sich in ' + shortPath(state.dir || state.home) + ' …');
+  }).catch(function (e) { toast(e.message); });
+}
+
+function chatMenu(anchor, id) {
+  var c = (state.chats || []).filter(function (x) { return x.id === id; })[0];
+  if (!c) return;
+  popup(anchor, [
+    { label: 'Umbenennen …', icon: 'pencil', act: function () { renameChat(c); } },
+    { label: 'Im Terminal weiterführen', icon: 'terminal', act: function () { chatCall('terminal', c, 'Der Chat öffnet sich im Terminal …'); } },
+    { label: 'Ordner öffnen', icon: 'folder', act: function () { chatCall('folder', c); } },
+    { sep: true },
+    { label: 'Archivieren', icon: 'archive', danger: true, act: function () {
+      chatCall('archive', c, '„' + chatTitle(c) + '“ archiviert.').then(function () {
+        if (isView('chat', c.id)) go({ kind: 'home' });
+      });
+    } },
+  ]);
+}
+function chatCall(what, c, done) {
+  return api('POST', 'chat/' + what, { id: c.id }).then(function () { if (done) toast(done); loadChats(); })
+    .catch(function (e) { toast(e.message); });
+}
+function renameChat(c) {
+  sheet('<div class="sheet-head"><div class="sheet-title">Chat umbenennen</div></div>' +
+    '<div class="sheet-body"><div class="field"><input type="text" id="rn-title" value="' + esc(c.title) + '" autocomplete="off"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="rn-cancel">Abbrechen</button><button class="btn btn-primary" id="rn-ok">Speichern</button></div></div>');
+  var input = $('rn-title');
+  input.focus();
+  input.select();
+  $('rn-cancel').onclick = closeSheet;
+  var ok = function () {
+    api('POST', 'chat/rename', { id: c.id, title: input.value }).then(function () { closeSheet(); loadChats(); }).catch(function (e) { toast(e.message); });
+  };
+  $('rn-ok').onclick = ok;
+  input.onkeydown = function (ev) { if (ev.key === 'Enter') ok(); };
+}
+
+// ---- what the right side shows ----------------------------------------------------------------
+
+function go(view) {
+  closePopup();
+  var before = state.view;
+  // A chat »Neuer Chat« opened and nobody wrote in goes again.
+  if (state.fresh && before.kind === 'chat' && before.id === state.fresh && !(view.kind === 'chat' && view.id === state.fresh)) {
+    var id = state.fresh;
+    state.fresh = '';
+    api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
+  }
+  state.view = view;
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' ? view : { kind: view.kind }));
+  drawSide();
+  drawFoot();
+  drawPane();
+}
+
+function drawPane() {
+  var v = state.view, chat = v.kind === 'chat';
+  $('chat').classList.toggle('hidden', !chat);
+  $('main').classList.toggle('hidden', chat);
+  if (chat) { showChat(v.id); return; }
+  $('main').scrollTop = 0;
+  if (v.kind === 'settings' || v.kind === 'admin') {
+    if (state.status) render();
+    else $('main').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  } else if (v.kind === 'autos') { $('main').innerHTML = autosPage(); bindPage(); }
+  else if (v.kind === 'auto') { $('main').innerHTML = autoPage(v.id); bindPage(); }
+  else if (v.kind === 'agents') { $('main').innerHTML = agentsPage(); bindPage(); }
+  else if (v.kind === 'agent') { $('main').innerHTML = agentPage(v.id); bindAgentPage(v.id); }
+  else if (v.kind === 'history') { $('main').innerHTML = historyView(); bindHistory(); loadHistory(); }
+  else { $('main').innerHTML = homePage(); bindPage(); }
+}
+// Pages whose data came anew are drawn again (not the agent form being filled in).
+function redrawPage(kinds) {
+  if (kinds.indexOf(state.view.kind) >= 0 && $('overlay').classList.contains('hidden')) {
+    var scroll = $('main').scrollTop;
+    drawPane();
+    $('main').scrollTop = scroll;
+  }
+}
+
+function pageHead(title, sub, actions, lead) {
+  return '<div class="page-head">' + (lead || '') + '<div class="page-head-text"><h1>' + title + '</h1>' + (sub ? '<div class="page-sub">' + sub + '</div>' : '') + '</div>' +
+    (actions ? '<div class="page-actions">' + actions + '</div>' : '') + '</div>';
+}
+
+function homePage() {
+  var s = state.status;
+  var who = s && s.user ? s.user.display_name.split(' ')[0] : '';
+  return '<div class="welcome"><div class="welcome-mark">' + tile('chat', 'brand') + '</div>' +
+    '<h1>' + (who ? 'Hallo ' + esc(who) + ', woran' : 'Woran') + ' arbeiten wir?</h1>' +
+    '<p class="lead">Ein neuer Chat beginnt in <b>' + esc(shortPath(state.dir || state.home)) + '</b>. Dateien darin kann Brain-Agent lesen und bearbeiten.</p>' +
+    '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
+    '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
+    '<div class="welcome-hints"><div>' + tile('clock', 'violet') + '<span><b>Automationen</b> laufen nach Plan; jeder Lauf ist ein Chat.</span></div>' +
+    '<div>' + tile('spark', 'teal') + '<span><b>Agenten</b> erledigen eine Aufgabe nach einem kurzen Formular.</span></div></div></div>';
+}
+
+// ---- automations ---------------------------------------------------------------------------
+
 var WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 // A short German line for a cron of the router's editor (minute hour * * weekdays); others raw.
 function cronText(cron) {
@@ -391,17 +585,272 @@ function cronText(cron) {
   });
   return days.join(', ') + ' ' + time;
 }
+function autoById(id) { return (state.autos || []).filter(function (x) { return x.id === id; })[0]; }
+function autosPage() {
+  var list = state.autos ? sortedAutos() : null;
+  var body = list === null ? '<div class="loading small"><div class="spinner"></div></div>'
+    : state.autosError ? '<div class="callout err">' + icon('alert') + '<span>' + esc(state.autosError) + '</span></div>'
+    : !list.length ? '<div class="empty-card">' + tile('clock', 'violet') + '<div><b>Keine Automationen</b><div class="muted">Automationen plant die IT im LLM-Router; sie erscheinen hier von selbst.</div></div></div>'
+    : '<div class="card list-card">' + list.map(function (x) {
+      var def = x.agent ? agentDef(x.agent) : null;
+      return '<button class="list-row" data-auto="' + esc(x.id) + '">' + (def ? agentIcon(def, 34) : tile('clock', 'violet')) +
+        '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + esc(autoTrigger(x)) + (autoFailed(x) ? ' · <span class="text-err">letzter Lauf fehlgeschlagen</span>' : '') + '</span></span>' +
+        '<span class="list-side">' + (x.status === 'active' && x.next ? '<span class="muted">nächster Lauf</span><b>' + esc(until(x.next)) + '</b>' : autoWhen(x)) + '</span>' + icon('chevron') + '</button>';
+    }).join('') + '</div>';
+  return pageHead('Automationen', 'Aktive zuerst, nach dem nächsten Lauf; jeder Lauf ist ein eigener Chat.', '<button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
+}
+function autoPage(id) {
+  var x = autoById(id);
+  if (!x) return pageHead('Automation', '') + (state.autos === null ? '<div class="loading small"><div class="spinner"></div></div>' : '<div class="callout">Diese Automation gibt es nicht mehr.</div>');
+  var def = x.agent ? agentDef(x.agent) : null;
+  var actions = '';
+  if (x.managed && x.kind === 'cron') actions += '<button class="btn btn-primary" data-auto-act="run">' + icon('play') + 'Jetzt ausführen</button>';
+  if (!x.managed && x.status !== 'done') actions += '<button class="btn" data-auto-act="' + (x.status === 'paused' ? 'resume' : 'pause') + '">' + icon(x.status === 'paused' ? 'play' : 'pause') + (x.status === 'paused' ? 'Fortsetzen' : 'Pausieren') + '</button>';
+  var rows = [
+    ['Auslöser', esc(x.cron ? 'Zeitplan: ' + cronText(x.cron) : x.kind === 'event' ? 'Ereignis: ' + x.when : x.when || x.kind)],
+    ['Nächster Lauf', x.status === 'active' ? (x.next ? esc(until(x.next)) : x.kind === 'event' ? 'beim nächsten Ereignis' : '–') : x.status === 'paused' ? 'pausiert' : 'erledigt'],
+    ['Zuletzt', x.last ? esc(new Date(x.last).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })) + (x.last_outcome === 'failed' ? ' <span class="pill pill-err">fehlgeschlagen</span>' : '') : 'noch nie'],
+    ['Läufe', esc(String(x.run_count || 0))],
+  ];
+  if (def) rows.unshift(['Agent', '<span class="inline-agent">' + agentIcon(def, 18) + esc(def.name) + '</span>']);
+  if (x.managed) rows.push(['Geplant', 'zentral im LLM-Router – Änderungen macht die IT']);
+  var runs = (x.runs || []);
+  return pageHead(esc(x.name), esc(autoTrigger(x)), actions, def ? agentIcon(def, 44) : tile('clock', 'violet')) +
+    '<div class="card"><h2>Plan</h2><div class="rows">' + rows.map(function (r) {
+      return '<div class="row"><span class="row-label">' + r[0] + '</span><span class="row-value">' + r[1] + '</span></div>';
+    }).join('') + '</div></div>' +
+    '<div class="card list-card"><h2 class="pad">Letzte Läufe</h2>' + (runs.length ? runs.map(runLine).join('')
+      : '<div class="empty pad">' + (x.managed ? 'Auf diesem Gerät noch nicht gelaufen.' : 'Läufe dieser Automation zeigt opencode selbst.') + '</div>') + '</div>';
+}
+var STATES = { running: ['Läuft', 'pill-info'], waiting: ['Wartet auf Freigabe', 'pill-warn'], done: ['Fertig', 'pill-ok'], failed: ['Fehlgeschlagen', 'pill-err'], stopped: ['Abgebrochen', 'pill-muted'] };
+var TRIGGERS = { schedule: 'Zeitplan', event: 'Ereignis' };
+function runLine(r) {
+  var st = STATES[r.state] || [r.state, 'pill-muted'];
+  return '<button class="list-row" data-open-chat="' + esc(r.session_id) + '"><span class="pill ' + st[1] + ' fixed">' + esc(st[0]) + '</span>' +
+    '<span class="list-main"><b>' + esc(r.title || r.name) + '</b><span class="muted">' + esc(when(r.started)) + (r.error ? ' · ' + esc(r.error) : '') + '</span></span>' +
+    '<span class="list-side muted">Chat öffnen</span>' + icon('chevron') + '</button>';
+}
+
+// ---- agents --------------------------------------------------------------------------------
+
+function agentsPage() {
+  var groups = state.agents ? agentGroups(true) : null;
+  var body = groups === null ? '<div class="loading small"><div class="spinner"></div></div>'
+    : (state.agentsError ? '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>' : '') +
+      (!groups.length ? '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine Agenten</b><div class="muted">Für dich sind noch keine spezialisierten Agenten freigegeben.</div></div></div>'
+      : groups.map(function (g) {
+        return '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') +
+          (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>' +
+          '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
+      }).join(''));
+  return pageHead('Agenten', 'Vom LLM-Router für dich freigegeben – ein kurzes Formular, dann arbeitet der Agent in einem eigenen Chat.', '<button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
+}
 function agentCard(a) {
   var run = a.run || {}, mode = run.mode || 'manual';
-  var startable = mode === 'manual' || run.manual;
-  var badges = (a.draft ? '<span class="badge b-warn">Test</span>' : '') +
-    (mode === 'schedule' && run.schedule ? '<span class="badge">' + icon('refresh') + esc(cronText(run.schedule.cron)) + '</span>' : '') +
-    (mode === 'event' && run.event ? '<span class="badge">' + icon('alert') + 'bei Ereignis</span>' : '');
-  return '<button class="agent-card"' + (startable ? ' data-agent="' + esc(a.id) + '"' : ' disabled title="Läuft automatisch"') + '>' + agentIcon(a, 40) +
-    '<div><div class="agent-name">' + esc(a.name) + (badges ? ' <span class="agent-badges">' + badges + '</span>' : '') + '</div>' +
-    '<div class="agent-desc">' + esc(a.description || '') + '</div>' +
-    (!startable ? '<div class="agent-desc"><i>Läuft automatisch</i></div>' : '') + '</div></button>';
+  var badges = (a.draft ? '<span class="pill pill-warn">Test</span>' : '') +
+    (mode === 'schedule' && run.schedule ? '<span class="pill pill-muted">' + icon('clock') + esc(cronText(run.schedule.cron)) + '</span>' : '') +
+    (mode === 'event' && run.event ? '<span class="pill pill-muted">' + icon('bell') + 'bei Ereignis</span>' : '');
+  return '<button class="agent-card" data-agent="' + esc(a.id) + '">' + agentIcon(a, 40) +
+    '<div><div class="agent-name">' + esc(a.name) + '</div>' + (badges ? '<div class="agent-badges">' + badges + '</div>' : '') +
+    '<div class="agent-desc">' + esc(a.description || '') + '</div></div></button>';
 }
+function startable(a) { var r = a.run || {}; return !r.mode || r.mode === 'manual' || r.manual; }
+function agentPage(id) {
+  var a = agentDef(id);
+  if (!a) return pageHead('Agent', '') + (state.agents === null ? '<div class="loading small"><div class="spinner"></div></div>' : '<div class="callout">Dieser Agent ist nicht mehr freigegeben.</div>');
+  var cat = categoryOf(a);
+  var sub = (cat ? '<span class="cat-dot" style="background:' + esc(cat.color || '#94a3b8') + '"></span>' + esc(cat.name) : 'Spezialisierter Agent') + (a.draft ? ' · <span class="pill pill-warn">Testversion</span>' : '');
+  var head = pageHead(esc(a.name), sub, '', agentIcon(a, 48));
+  if (!startable(a)) {
+    var auto = (state.autos || []).filter(function (x) { return x.agent === a.id; })[0];
+    return head + '<div class="card"><p class="lead" style="margin:0 0 12px">' + esc(a.description || '') + '</p>' +
+      '<div class="callout">' + icon('clock') + '<span>Dieser Agent läuft automatisch' + (a.run && a.run.schedule ? ' (' + esc(cronText(a.run.schedule.cron)) + ')' : a.run && a.run.event ? ' bei einem Ereignis' : '') + '.</span></div>' +
+      (auto ? '<button class="btn" data-auto="' + esc(auto.id) + '">' + icon('clock') + 'Zur Automation</button>' : '') + '</div>';
+  }
+  var fields = (a.inputs || []).map(function (f) {
+    var fid = 'af-' + f.id, req = f.required ? ' <span class="text-err">*</span>' : ' <span class="muted">(optional)</span>';
+    var value = f.default || '', control;
+    if (f.type === 'select') {
+      control = '<select id="' + fid + '">' + (f.required ? '' : '<option value="">–</option>') + (f.options || []).map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+    } else if (f.type === 'textarea') {
+      control = '<textarea id="' + fid + '" rows="4" placeholder="' + esc(f.placeholder || '') + '">' + esc(value) + '</textarea>';
+    } else if (f.type === 'folder' || f.type === 'file') {
+      control = '<div class="input-wrap"><input type="text" id="' + fid + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" spellcheck="false">' +
+        '<button class="btn btn-sm" data-pick="' + esc(f.type) + '" data-for="' + fid + '">Wählen …</button></div>';
+    } else {
+      control = '<input type="' + (f.type === 'date' ? 'date' : 'text') + '" id="' + fid + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off">';
+    }
+    return '<div class="field"><label for="' + fid + '">' + esc(f.label) + req + '</label>' + control +
+      '<div class="hint" id="' + fid + '-hint">' + esc(f.hint || '') + '</div></div>';
+  }).join('');
+  var recent = (state.runs || []).filter(function (r) { return r.agent === a.id; }).slice(0, 5);
+  return head + '<div class="card form-card"><p class="lead">' + esc(a.description || '') + '</p>' + fields +
+    '<div class="callout err hidden" id="af-err"></div>' +
+    '<div class="form-foot"><span class="muted">Der Agent arbeitet in einem eigenen Chat – du siehst ihm dabei zu und kannst nachfragen.</span>' +
+    '<button class="btn btn-primary btn-lg" id="af-go">' + icon('play') + 'Starten</button></div></div>' +
+    (recent.length ? '<div class="card list-card"><h2 class="pad">Zuletzt</h2>' + recent.map(runLine).join('') + '</div>' : '');
+}
+function bindAgentPage(id) {
+  bindPage();
+  var a = agentDef(id);
+  if (!a || !$('af-go')) return;
+  document.querySelectorAll('[data-pick]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      choose(b.dataset.pick).then(function (v) { if (v) $(b.dataset.for).value = v; })
+        .catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
+    };
+  });
+  var first = document.querySelector('#main .form-card input, #main .form-card textarea');
+  if (first) first.focus();
+  $('af-go').onclick = function () {
+    var values = {}, missing = false;
+    (a.inputs || []).forEach(function (f) {
+      var el = $('af-' + f.id), v = (el.value || '').trim();
+      el.classList.remove('bad');
+      if (f.required && !v) { el.classList.add('bad'); $('af-' + f.id + '-hint').textContent = 'Bitte angeben.'; missing = true; }
+      values[f.id] = v;
+    });
+    if (missing) return;
+    var b = $('af-go');
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner small light"></span> Startet …';
+    api('POST', 'agents/run', { id: a.id, values: values }).then(function (run) {
+      state.runs = [run].concat((state.runs || []).filter(function (r) { return r.id !== run.id; }));
+      openRunChat(run);
+    }).catch(function (e) {
+      $('af-err').textContent = e.message;
+      $('af-err').classList.remove('hidden');
+      b.disabled = false;
+      b.innerHTML = icon('play') + 'Starten';
+    });
+  };
+}
+// A run that was just started: its chat comes at once, before the list knows it.
+function openRunChat(run) {
+  if (state.chats && !state.chats.some(function (c) { return c.id === run.session_id; })) {
+    state.chats.unshift({ id: run.session_id, title: run.title, directory: run.directory, updated: Date.now(), state: 'busy', agent: run.agent });
+  }
+  go({ kind: 'chat', id: run.session_id });
+  loadChats();
+}
+
+function bindPage() {
+  var main = $('main');
+  bindGo(main);
+  main.querySelectorAll('[data-auto]').forEach(function (b) { b.onclick = function () { go({ kind: 'auto', id: b.dataset.auto }); }; });
+  main.querySelectorAll('[data-agent]').forEach(function (b) { b.onclick = function () { go({ kind: 'agent', id: b.dataset.agent }); }; });
+  main.querySelectorAll('[data-open-chat]').forEach(function (b) {
+    b.onclick = function () { if (b.dataset.openChat) go({ kind: 'chat', id: b.dataset.openChat }); };
+  });
+  main.querySelectorAll('[data-auto-act]').forEach(function (b) {
+    b.onclick = function () {
+      var act = b.dataset.autoAct;
+      b.disabled = true;
+      api('POST', 'automations/' + act, { id: state.view.id }).then(function (res) {
+        if (act === 'run') openRunChat(res);
+        else { toast(act === 'pause' ? 'Automation pausiert.' : 'Automation läuft wieder.'); loadAutos(); }
+      }).catch(function (e) { toast(e.message); b.disabled = false; });
+    };
+  });
+  var n = main.querySelector('[data-act-new]');
+  if (n) n.onclick = function () { newChat(); };
+  var d = main.querySelector('[data-act-dir]');
+  if (d) d.onclick = function () { choose('folder').then(function (x) { if (x) { setDir(x); newChat(); } }).catch(function (e) { toast(e.message); }); };
+}
+
+// ---- the chat: opencode's interface in a frame ------------------------------------------------
+
+function newChat() {
+  if (newChat.busy) return;
+  newChat.busy = true;
+  api('POST', 'chat/new', { dir: state.dir }).then(function (res) {
+    state.fresh = res.id;
+    if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: state.dir || state.home, updated: Date.now(), state: 'idle' });
+    go({ kind: 'chat', id: res.id, focus: true });
+    loadChats();
+  }).catch(function (e) { toast(e.message); }).then(function () { newChat.busy = false; });
+}
+
+function showChat(id) {
+  var f = state.frame, frame = $('chat-frame');
+  var focus = !!state.view.focus;
+  if (!f.base) {
+    $('chat-cover').classList.remove('hidden');
+    api('GET', 'chat').then(function (info) { f.base = info.base; f.key = info.key; if (isView('chat')) showChat(state.view.id); })
+      .catch(function (e) { $('chat-cover').innerHTML = '<div class="muted">' + esc(e.message) + '</div>'; });
+    return;
+  }
+  if (!frame.getAttribute('src')) {
+    $('chat-cover').classList.remove('hidden');
+    frame.src = f.base + '/__brain/enter?t=' + encodeURIComponent(TOKEN) + '&to=' + encodeURIComponent('/server/' + f.key + '/session/' + encodeURIComponent(id));
+    f.pending = focus ? id : '';
+    return;
+  }
+  if (!f.ready) { f.pending = id; return; }
+  if (f.session !== id || focus) frame.contentWindow.postMessage({ brain: 'open', session: id, focus: focus }, f.base);
+}
+
+window.addEventListener('message', function (ev) {
+  var f = state.frame;
+  if (!f.base || ev.origin !== f.base || !ev.data || typeof ev.data.brain !== 'string') return;
+  if (ev.data.brain === 'ready') {
+    f.ready = true;
+    $('chat-cover').classList.add('hidden');
+    if (f.pending && isView('chat')) $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id, focus: true }, f.base);
+    f.pending = '';
+  } else if (ev.data.brain === 'route') {
+    f.session = ev.data.session || '';
+    if (!isView('chat')) return;
+    if (!f.session) {
+      // The interface left the session (its start page): back to the chat of the list.
+      $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id }, f.base);
+    } else if (f.session !== state.view.id && (state.chats || []).some(function (c) { return c.id === f.session; })) {
+      // Another chat was opened inside (a fork, a link): the list follows.
+      state.view = { kind: 'chat', id: f.session };
+      store('view', JSON.stringify(state.view));
+      drawSide();
+    }
+  }
+});
+
+// ---- loading -------------------------------------------------------------------------------
+
+function loadChats() {
+  if (loadChats.busy) { loadChats.again = true; return; }
+  loadChats.busy = true;
+  api('GET', 'chats').then(function (res) {
+    var fresh = state.fresh && (state.chats || []).filter(function (c) { return c.id === state.fresh; })[0];
+    state.chats = res.chats || [];
+    if (fresh && !state.chats.some(function (c) { return c.id === fresh.id; })) state.chats.unshift(fresh);
+    state.folders = res.folders || [];
+    state.home = res.home || '';
+    state.chatsError = '';
+  }).catch(function (e) { state.chatsError = e.message; if (!state.chats) state.chats = null; })
+    .then(function () {
+      loadChats.busy = false;
+      drawSide();
+      if (loadChats.again) { loadChats.again = false; loadChats(); }
+    });
+}
+function loadAutos() {
+  return api('GET', 'automations').then(function (res) { state.autos = res.automations || []; state.autosError = ''; })
+    .catch(function (e) { state.autos = state.autos || []; state.autosError = e.message; })
+    .then(function () { drawSide(); redrawPage(['autos', 'auto']); });
+}
+function loadAgents() {
+  return api('GET', 'agents').then(function (res) {
+    state.agents = res.agents || [];
+    state.categories = res.categories || [];
+    state.runs = res.runs || [];
+    state.agentsError = res.error || '';
+  }).catch(function (e) { state.agents = []; state.agentsError = e.message; })
+    .then(function () { drawSide(); redrawPage(['agents', 'autos', 'auto', 'home']); });
+}
+
+// The run rows of the history: what still runs, waits or ended, with what can be done.
 function minutes(iso) {
   var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
   return m < 1 ? 'gerade gestartet' : 'seit ' + m + ' Min.';
@@ -414,46 +863,36 @@ function runRow(r) {
   } else if (r.state === 'waiting') {
     var p = r.permission || {};
     sub = '<span class="text-warn">' + icon('alert') + ' Wartet auf Freigabe: ' + esc(p.action || '') + (p.resources && p.resources.length ? ' – ' + esc(p.resources.join(', ')) : '') + '</span>';
-    actions = '<button class="btn btn-sm" data-run-perm="reject" data-id="' + esc(r.id) + '">Ablehnen</button><button class="btn btn-sm btn-primary" data-run-perm="once" data-id="' + esc(r.id) + '">Erlauben</button>';
   } else if (r.state === 'done') {
     sub = '<span class="text-ok">' + icon('check') + ' Fertig</span>' + (r.output ? ' · ' + esc(shortPath(r.output)) : '');
-    if (r.output) actions = '<button class="btn btn-sm" data-run-open="folder" data-id="' + esc(r.id) + '">Im Ordner zeigen</button><button class="btn btn-sm btn-primary" data-run-open="file" data-id="' + esc(r.id) + '">Öffnen</button>';
+    if (r.output) actions = '<button class="btn btn-sm" data-run-open="folder" data-id="' + esc(r.id) + '">Im Ordner zeigen</button><button class="btn btn-sm" data-run-open="file" data-id="' + esc(r.id) + '">Öffnen</button>';
   } else if (r.state === 'stopped') {
     sub = '<span class="muted">Abgebrochen</span>';
   } else {
     sub = '<span class="text-err">' + icon('x') + ' ' + esc(r.error || 'Fehlgeschlagen') + '</span>';
-    actions = '<button class="btn btn-sm" data-run-open="folder" data-id="' + esc(r.id) + '">Ordner öffnen</button>';
   }
-  var reply = r.text && (r.state === 'done' || r.state === 'failed') ? '<details class="run-reply"><summary>Antwort des Agenten</summary><div class="selectable">' + esc(r.text) + '</div></details>' : '';
-  var how = r.trigger === 'schedule' ? ' <span class="badge">Zeitplan</span>' : r.trigger === 'event' ? ' <span class="badge">Ereignis</span>' : '';
-  if (r.draft) how += ' <span class="badge b-warn">Test</span>';
-  return '<div class="session run"><span class="run-i">' + agentIcon(def, 32) + '</span><div class="session-text"><div>' + esc(r.title || r.name) + how + '</div>' +
-    '<div class="session-sub run-sub">' + sub + '</div>' + reply + '</div><div class="run-actions">' + actions + '</div></div>';
+  if (r.session_id) actions += '<button class="btn btn-sm btn-primary" data-open-chat="' + esc(r.session_id) + '">' + icon('chat') + 'Chat öffnen</button>';
+  var how = r.trigger === 'schedule' ? ' <span class="pill pill-muted">Zeitplan</span>' : r.trigger === 'event' ? ' <span class="pill pill-muted">Ereignis</span>' : '';
+  if (r.draft) how += ' <span class="pill pill-warn">Test</span>';
+  return '<div class="session run"><span class="run-i">' + agentIcon(def || { name: r.name }, 32) + '</span><div class="session-text"><div>' + esc(r.title || r.name) + how + '</div>' +
+    '<div class="session-sub run-sub">' + sub + '</div></div><div class="run-actions">' + actions + '</div></div>';
 }
 function bindAgents() {
-  document.querySelectorAll('[data-cat]').forEach(function (b) {
-    b.onclick = function () { state.agentCat = b.dataset.cat; store('agentCat', state.agentCat); drawAgentList(); };
-  });
-  if ($('agent-search')) $('agent-search').oninput = function (ev) { state.agentQuery = ev.target.value; drawAgentList(); };
-  if ($('go-history')) $('go-history').onclick = function () { showTab('history'); };
-  document.querySelectorAll('[data-agent]').forEach(function (b) { b.onclick = function () { agentForm(agentDef(b.dataset.agent)); }; });
+  bindPage();
   document.querySelectorAll('[data-run-stop]').forEach(function (b) {
     b.onclick = function () { api('POST', 'agents/stop', { id: b.dataset.runStop }).catch(function (e) { toast(e.message); }); };
-  });
-  document.querySelectorAll('[data-run-perm]').forEach(function (b) {
-    b.onclick = function () { api('POST', 'agents/permission', { id: b.dataset.id, what: b.dataset.runPerm }).catch(function (e) { toast(e.message); }); };
   });
   document.querySelectorAll('[data-run-open]').forEach(function (b) {
     b.onclick = function () { api('POST', 'agents/open', { id: b.dataset.id, what: b.dataset.runOpen }).catch(function (e) { toast(e.message); }); };
   });
 }
+
 // ---- history: every run kept on this device, as a table; a row opens to the run as on the start page
 
 function historyView() {
   var h = state.hist;
   var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-  return '<div id="history"><div class="hist-head"><a class="link" id="hist-back">' + icon('back') + ' Start</a>' +
-    '<div class="hist-title">Alle Läufe der spezialisierten Agenten</div></div>' +
+  return '<div id="history">' + pageHead('Alle Läufe', 'Jeder Lauf eines Agenten auf diesem Gerät – von Hand, nach Plan oder bei einem Ereignis.', '', '<a class="link back" id="hist-back">' + icon('back') + '</a>') +
     '<div class="hist-filter">' +
     '<label>Agent<select id="hf-agent"><option value="">Alle</option></select></label>' +
     '<label>Status<select id="hf-state">' + opt('', 'Alle', h.state) + opt('active', 'Läuft / wartet', h.state) + opt('done', 'Fertig', h.state) +
@@ -467,7 +906,7 @@ function historyView() {
     '<div id="hist-table"><div class="muted sessions-empty"><span class="spinner small"></span> Lade Läufe …</div></div></div>';
 }
 function bindHistory() {
-  $('hist-back').onclick = function () { showTab('start'); };
+  $('hist-back').onclick = function () { go({ kind: 'agents' }); };
   var h = state.hist;
   [['hf-agent', 'agent'], ['hf-state', 'state'], ['hf-trigger', 'trigger'], ['hf-from', 'from'], ['hf-to', 'to'], ['hf-q', 'q']].forEach(function (x) {
     var el = $(x[0]);
@@ -491,7 +930,7 @@ function loadHistory() {
     .then(function () {
       setTimeout(function () {
         loadHistory.busy = false;
-        if (loadHistory.again && state.tab === 'history') { loadHistory.again = false; loadHistory(); }
+        if (loadHistory.again && state.view.kind === 'history') { loadHistory.again = false; loadHistory(); }
       }, 3000);
     });
 }
@@ -504,8 +943,6 @@ function duration(r) {
   var s = Math.max(0, Math.round((Date.parse(r.finished) - Date.parse(r.started)) / 1000));
   return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' Min.' : Math.floor(s / 3600) + ' Std. ' + Math.round((s % 3600) / 60) + ' Min.';
 }
-var STATES = { running: ['Läuft', 'b-info'], waiting: ['Wartet auf Freigabe', 'b-warn'], done: ['Fertig', 'b-ok'], failed: ['Fehlgeschlagen', 'b-err'], stopped: ['Abgebrochen', ''] };
-var TRIGGERS = { schedule: 'Zeitplan', event: 'Ereignis' };
 function drawHistory() {
   if (!$('hist-table') || !state.history) return;
   var h = state.hist, runs = state.history;
@@ -536,7 +973,7 @@ function drawHistory() {
       var st = STATES[r.state] || [r.state, ''], open = !!h.open[r.id];
       return '<div class="hist-item' + (open ? ' open' : '') + '"><button class="hist-row" data-hist="' + esc(r.id) + '"><span class="hist-caret">' + icon('chevron') + '</span>' +
         '<span>' + esc(when(r.started)) + '</span><span class="hist-agent">' + agentIcon(agentDef(r.agent), 20) + '<span>' + esc(names[r.agent]) + '</span></span>' +
-        '<span class="hist-text">' + esc(r.title || r.name) + (r.draft ? ' <span class="badge b-warn">Test</span>' : '') + '</span>' +
+        '<span class="hist-text">' + esc(r.title || r.name) + (r.draft ? ' <span class="pill pill-warn">Test</span>' : '') + '</span>' +
         '<span>' + esc(TRIGGERS[r.trigger] || 'Von Hand') + '</span><span><span class="badge ' + st[1] + '">' + esc(st[0]) + '</span></span>' +
         '<span>' + esc(duration(r)) + '</span></button>' + (open ? '<div class="hist-detail">' + runRow(r) + '</div>' : '') + '</div>';
     }).join('') + '</div>';
@@ -547,73 +984,6 @@ function drawHistory() {
     };
   });
   bindAgents();
-}
-
-// Running jobs show their minutes; the list redraws itself while one runs.
-setInterval(function () {
-  if (state.tab === 'start' && (state.runs || []).some(function (r) { return r.state === 'running'; }) && $('overlay').classList.contains('hidden')) drawAgents(true);
-}, 30000);
-
-function agentForm(a) {
-  if (!a) return;
-  var fields = (a.inputs || []).map(function (f) {
-    var id = 'af-' + f.id, req = f.required ? ' <span class="text-err">*</span>' : ' <span class="muted">(optional)</span>';
-    var value = f.default || '', control;
-    if (f.type === 'select') {
-      control = '<select id="' + id + '">' + (f.required ? '' : '<option value="">–</option>') + (f.options || []).map(function (o) {
-        return '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-      }).join('') + '</select>';
-    } else if (f.type === 'textarea') {
-      control = '<textarea id="' + id + '" rows="4" placeholder="' + esc(f.placeholder || '') + '">' + esc(value) + '</textarea>';
-    } else if (f.type === 'folder' || f.type === 'file') {
-      control = '<div class="input-wrap"><input type="text" id="' + id + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" spellcheck="false">' +
-        '<button class="btn btn-sm" data-pick="' + esc(f.type) + '" data-for="' + id + '">Wählen …</button></div>';
-    } else {
-      control = '<input type="' + (f.type === 'date' ? 'date' : 'text') + '" id="' + id + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off">';
-    }
-    return '<div class="field"><label for="' + id + '">' + esc(f.label) + req + '</label>' + control +
-      '<div class="hint" id="' + id + '-hint">' + esc(f.hint || '') + '</div></div>';
-  }).join('');
-  sheet('<div class="sheet-head"><div class="sheet-title agent-head">' + agentIcon(a, 36) + '<span>' + esc(a.name) + '</span></div></div>' +
-    '<div class="sheet-body"><p class="lead">' + esc(a.description || '') + '</p>' + fields +
-    '<div class="callout err hidden" id="af-err"></div>' +
-    '<p class="muted" style="font-size:12.5px;margin:4px 0 0">Läuft als Chat im Brain-Agent-Dienst dieses Geräts; er erscheint auch in Terminal Agent und Desktop Agent.</p></div>' +
-    '<div class="sheet-foot"><div class="right"><button class="btn" id="af-cancel">Abbrechen</button><button class="btn btn-primary" id="af-go">Starten</button></div></div>');
-  $('af-cancel').onclick = closeSheet;
-  document.querySelectorAll('[data-pick]').forEach(function (b) {
-    b.onclick = function () {
-      b.disabled = true;
-      choose(b.dataset.pick).then(function (v) {
-        if (v) $(b.dataset.for).value = v;
-      }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
-    };
-  });
-  var first = document.querySelector('#sheet input, #sheet textarea');
-  if (first) first.focus();
-  $('af-go').onclick = function () {
-    var values = {}, missing = false;
-    (a.inputs || []).forEach(function (f) {
-      var el = $('af-' + f.id), v = (el.value || '').trim();
-      el.classList.remove('bad');
-      if (f.required && !v) { el.classList.add('bad'); $('af-' + f.id + '-hint').textContent = 'Bitte angeben.'; missing = true; }
-      values[f.id] = v;
-    });
-    if (missing) return;
-    var go = $('af-go');
-    go.disabled = true;
-    go.innerHTML = '<span class="spinner small"></span> Startet …';
-    api('POST', 'agents/run', { id: a.id, values: values }).then(function (run) {
-      closeSheet();
-      toast(a.name + ' läuft – das Ergebnis erscheint unter „Letzte Läufe“.');
-      state.runs = [run].concat((state.runs || []).filter(function (r) { return r.id !== run.id; }));
-      drawAgents(true);
-    }).catch(function (e) {
-      $('af-err').textContent = e.message;
-      $('af-err').classList.remove('hidden');
-      go.disabled = false;
-      go.textContent = 'Starten';
-    });
-  };
 }
 
 // The state in words for users: what it means for them, not how it is made.
@@ -1174,10 +1544,8 @@ function resultStep() {
             return '<li><span class="dot dot-err">' + icon('x') + '</span><span>' + esc(p) + '</span></li>';
           }).join('') + '</ul>' : '') +
           (s.overall === 'ok' ? '<p class="lead" style="text-align:center;margin-top:10px">Brain-Agent ist bereit.</p>' +
-            '<div style="display:flex;gap:8px;justify-content:center"><button class="btn" id="res-cli">' + icon('terminal') + 'Terminal Agent</button>' +
-            '<button class="btn btn-primary" id="res-desktop">' + icon('window') + 'Desktop Agent</button></div>' : '');
-        if ($('res-cli')) $('res-cli').onclick = function () { closeSheet(); showTab('start'); startSession('cli'); };
-        if ($('res-desktop')) $('res-desktop').onclick = function () { closeSheet(); showTab('start'); startSession('desktop-new'); };
+            '<div style="display:flex;gap:8px;justify-content:center"><button class="btn btn-primary" id="res-chat">' + icon('plus') + 'Neuer Chat</button></div>' : '');
+        if ($('res-chat')) $('res-chat').onclick = function () { closeSheet(); loadChats(); newChat(); };
       });
     },
   };
@@ -1301,21 +1669,33 @@ function fixWizard() {
 
 // ---- start ---------------------------------------------------------------------------------
 
-document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
-// The open sessions: looked at while the start page is shown.
-setInterval(function () { if (state.tab === 'start' && !document.hidden) loadSessions(); }, 5000);
-// The admin key runs out after a quarter of an hour: the admin tab locks itself again.
+$('search').oninput = function (ev) { state.q = ev.target.value; drawSide(); };
+$('search').onkeydown = function (ev) { if (ev.key === 'Escape') { ev.target.value = ''; state.q = ''; drawSide(); } };
+// The chats are looked at every few seconds while the window is seen; automations less often.
+setInterval(function () { if (!document.hidden) loadChats(); }, 4000);
+setInterval(function () { if (!document.hidden) loadAutos(); }, 60000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) loadChats(); });
+// The admin key runs out after a quarter of an hour: the admin page locks itself again.
 setInterval(function () {
-  if (state.tab !== 'admin' || !state.admin || !$('overlay').classList.contains('hidden')) return;
-  if (!unlocked()) { state.admin = null; state.adminUntil = 0; }
-  render();
+  if (!state.admin || !$('overlay').classList.contains('hidden')) return;
+  if (!unlocked()) { state.admin = null; state.adminUntil = 0; drawFoot(); }
+  if (state.view.kind === 'admin') render();
 }, 30000);
 listen();
-loadSessions();
+drawFoot();
+drawSide();
+// A chat or page from last time comes back; an old chat that is gone shows the start.
+if (state.view.kind === 'chat') state.view.focus = false;
+drawPane();
+loadChats();
 loadAgents();
+loadAutos();
 api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
-  $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
+  if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });
 document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape' && $('popup')) { closePopup(); return; }
   if (ev.key === 'Escape' && !$('overlay').classList.contains('hidden') && !$('overlay').classList.contains('open-op')) closeSheet();
+  if ((ev.metaKey || ev.ctrlKey) && (ev.key === 'n' || ev.key === 'N') && $('overlay').classList.contains('hidden')) { ev.preventDefault(); newChat(); }
+  if ((ev.metaKey || ev.ctrlKey) && (ev.key === 'f' || ev.key === 'k') && $('overlay').classList.contains('hidden')) { ev.preventDefault(); $('search').focus(); }
 });

@@ -315,7 +315,7 @@ func (e *env) openDesktop() error {
 // openTerminal opens opencode in a new window: Windows Terminal where it is installed,
 // otherwise a console window.
 // The folder is also given as argument, so the session list finds it in the command line.
-func (e *env) openTerminal(dir string) error {
+func (e *env) openTerminal(dir string, args ...string) error {
 	if !exists(e.cliPath()) {
 		return fmt.Errorf("die opencode CLI ist nicht installiert")
 	}
@@ -323,10 +323,10 @@ func (e *env) openTerminal(dir string) error {
 		dir = e.home
 	}
 	if wt, err := exec.LookPath("wt.exe"); err == nil {
-		cmd := exec.Command(wt, "-w", "new", "-d", dir, e.cliPath(), dir)
+		cmd := exec.Command(wt, append([]string{"-w", "new", "-d", dir, e.cliPath(), dir}, args...)...)
 		return cmd.Start()
 	}
-	cmd := exec.Command(e.cliPath(), dir)
+	cmd := exec.Command(e.cliPath(), append([]string{dir}, args...)...)
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000010} // CREATE_NEW_CONSOLE
 	return cmd.Start()

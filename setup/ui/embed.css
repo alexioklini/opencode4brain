@@ -1,0 +1,3 @@
+/* Brain-Agent: inside the app window only the session of opencode's interface is shown – its
+   own tab bar (home, search, history, tabs) gives way to the app's list on the left. */
+#root > div > header:first-child { display: none !important; }

@@ -1,0 +1,226 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// A stand-in for opencode's background service: sessions in every state, and a page.
+type fakeOcService struct {
+	*httptest.Server
+	mu      sync.Mutex
+	created []string // directories of created sessions
+	deleted []string
+	seen    http.Header // headers of the last /api/echo
+}
+
+const fakePassword = "pw-123"
+
+func newFakeOcService(t *testing.T, d *device) *fakeOcService {
+	f := &fakeOcService{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if user, pass, ok := r.BasicAuth(); !ok || user != "opencode" || pass != fakePassword {
+			w.WriteHeader(401)
+			return
+		}
+		data := func(v string) { fmt.Fprintf(w, `{"data":%s}`, v) }
+		switch {
+		case r.URL.Path == "/":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<!doctype html><html><head><title>x</title></head><body>opencode</body></html>`)
+		case r.URL.Path == "/api/info":
+			data(`{}`)
+		case r.URL.Path == "/api/echo":
+			f.mu.Lock()
+			f.seen = r.Header.Clone()
+			f.mu.Unlock()
+			data(`{}`)
+		case r.URL.Path == "/api/session" && r.Method == "GET":
+			now := int64(1_800_000_000_000)
+			data(fmt.Sprintf(`[
+				{"id":"s-idle","title":"Gelesen","time":{"created":%[1]d,"updated":%[1]d,"idle":%[1]d,"viewed":%[1]d},"location":{"directory":%[2]q}},
+				{"id":"s-busy","title":"Läuft","time":{"created":%[1]d,"updated":%[3]d}},
+				{"id":"s-wait","title":"Wartet","time":{"created":%[1]d,"updated":%[1]d}},
+				{"id":"s-failed","title":"Kaputt","outcome":"failed","time":{"created":%[1]d,"updated":%[1]d,"idle":%[1]d,"viewed":1}},
+				{"id":"s-agent","title":"KYC Muster","metadata":{"brainAgent":"kyc","trigger":"schedule"},"time":{"created":%[1]d,"updated":%[1]d}},
+				{"id":"s-setup","title":"Einrichtung","metadata":{"setup":true},"time":{"created":%[1]d,"updated":%[1]d}},
+				{"id":"s-old","title":"Archiviert","time":{"created":1,"updated":1,"archived":5}}
+			]`, now, d.home, now+5))
+		case r.URL.Path == "/api/session" && r.Method == "POST":
+			var body struct {
+				Location struct {
+					Directory string `json:"directory"`
+				} `json:"location"`
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			f.mu.Lock()
+			f.created = append(f.created, body.Location.Directory)
+			f.mu.Unlock()
+			data(`{"id":"s-new"}`)
+		case r.URL.Path == "/api/session/active":
+			data(`{"s-busy":{"type":"running"},"s-wait-child":{"type":"running"}}`)
+		case r.URL.Path == "/api/session/s-wait-child":
+			data(`{"id":"s-wait-child","parentID":"s-wait"}`)
+		case r.URL.Path == "/api/session/s-wait-child/permission":
+			data(`[{"action":"webfetch","resources":["handelsregister.example"]}]`)
+		case strings.HasSuffix(r.URL.Path, "/permission"), strings.HasSuffix(r.URL.Path, "/form"), strings.HasSuffix(r.URL.Path, "/message"):
+			data(`[]`)
+		case r.URL.Path == "/api/session/s-new" && r.Method == "DELETE":
+			f.mu.Lock()
+			f.deleted = append(f.deleted, "s-new")
+			f.mu.Unlock()
+			w.WriteHeader(204)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(f.Close)
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	os.MkdirAll(filepath.Join(state, "opencode"), 0o755)
+	os.WriteFile(filepath.Join(state, "opencode", "service.json"), []byte(fmt.Sprintf(`{"url":%q,"password":%q}`, f.URL, fakePassword)), 0o600)
+	forgetService(ocCached)
+	t.Cleanup(func() { forgetService(ocCached) })
+	return f
+}
+
+func TestChatsListStatesAndHidesSetupAndArchived(t *testing.T) {
+	d := newDevice(t)
+	newFakeOcService(t, d)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := srv.chatsView()
+	if err != nil {
+		t.Fatal(err)
+	}
+	chats := view["chats"].([]*chatItem)
+	got := map[string]*chatItem{}
+	var order []string
+	for _, c := range chats {
+		got[c.ID] = c
+		order = append(order, c.ID)
+	}
+	if got["s-setup"] != nil || got["s-old"] != nil {
+		t.Errorf("setup or archived session listed: %v", order)
+	}
+	if order[0] != "s-busy" {
+		t.Errorf("newest change first: %v", order)
+	}
+	want := map[string]string{"s-idle": "idle", "s-busy": "busy", "s-wait": "waiting", "s-failed": "failed", "s-agent": "idle"}
+	for id, st := range want {
+		if got[id] == nil || got[id].State != st {
+			t.Errorf("%s: want %s, got %+v", id, st, got[id])
+		}
+	}
+	if !strings.Contains(got["s-wait"].Ask, "webfetch") || !strings.Contains(got["s-wait"].Ask, "handelsregister.example") {
+		t.Errorf("a permission of a sub-session belongs to its chat: %q", got["s-wait"].Ask)
+	}
+	if !got["s-failed"].Unread || got["s-idle"].Unread {
+		t.Errorf("unread: failed %v, idle %v", got["s-failed"].Unread, got["s-idle"].Unread)
+	}
+	if got["s-agent"].Agent != "kyc" || got["s-agent"].Trigger != "schedule" {
+		t.Errorf("agent run: %+v", got["s-agent"])
+	}
+	// The test's home lies in a temporary folder: such folders are not offered for a new chat.
+	if folders := view["folders"].([]string); len(folders) != 0 {
+		t.Errorf("temporary folder offered: %v", folders)
+	}
+}
+
+func TestNewChatIsDiscardedWhenLeftEmpty(t *testing.T) {
+	d := newDevice(t)
+	f := newFakeOcService(t, d)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := srv.newChat("")
+	if err != nil || id != "s-new" {
+		t.Fatalf("new chat: %q %v", id, err)
+	}
+	if len(f.created) != 1 || f.created[0] != d.home {
+		t.Errorf("an empty folder is the home folder: %v", f.created)
+	}
+	// A chat the app did not open stays, whatever happens.
+	if err := srv.discardChat("s-idle"); err != nil || len(f.deleted) != 0 {
+		t.Errorf("foreign chat touched: %v %v", err, f.deleted)
+	}
+	if err := srv.discardChat(id); err != nil || len(f.deleted) != 1 {
+		t.Errorf("empty new chat not removed: %v %v", err, f.deleted)
+	}
+}
+
+func TestChatProxyLetsOnlyTheWindowInAndSignsIn(t *testing.T) {
+	d := newDevice(t)
+	f := newFakeOcService(t, d)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := srv.proxy
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(path string, header map[string]string) (*http.Response, string) {
+		req, _ := http.NewRequest("GET", p.origin()+path, nil)
+		for k, v := range header {
+			if k == "Host" {
+				req.Host = v
+				continue
+			}
+			req.Header.Set(k, v)
+		}
+		res, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res, string(body)
+	}
+
+	if res, _ := get("/", nil); res.StatusCode != 403 {
+		t.Errorf("without the cookie: %d", res.StatusCode)
+	}
+	if res, _ := get("/__brain/enter?t=wrong&to=/", nil); res.StatusCode != 403 || res.Header.Get("Set-Cookie") != "" {
+		t.Errorf("wrong token: %d %q", res.StatusCode, res.Header.Get("Set-Cookie"))
+	}
+	res, _ := get("/__brain/enter?t="+srv.token+"&to=//evil.example/", nil)
+	if res.StatusCode != 302 || res.Header.Get("Location") != "/" {
+		t.Errorf("enter must stay on the proxy: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	var cookie string
+	for _, c := range res.Cookies() {
+		if c.Name == chatCookie {
+			cookie = c.Name + "=" + c.Value
+			if !c.HttpOnly {
+				t.Error("cookie readable by scripts")
+			}
+		}
+	}
+	if cookie == "" {
+		t.Fatal("no cookie")
+	}
+	if res, _ := get("/", map[string]string{"Cookie": cookie, "Host": "evil.example:80"}); res.StatusCode != 403 {
+		t.Errorf("another host name: %d", res.StatusCode)
+	}
+	res, body := get("/", map[string]string{"Cookie": cookie})
+	if res.StatusCode != 200 || !strings.Contains(body, `<script src="/__brain/embed.js"></script></head>`) || !strings.Contains(body, "/__brain/embed.css") {
+		t.Errorf("page without the app's script: %d %s", res.StatusCode, body)
+	}
+	get("/api/echo", map[string]string{"Cookie": cookie, "Origin": p.origin()})
+	if f.seen.Get("Cookie") != "" || f.seen.Get("Origin") != f.URL {
+		t.Errorf("forwarded headers: cookie %q origin %q", f.seen.Get("Cookie"), f.seen.Get("Origin"))
+	}
+	if _, js := get("/__brain/embed.js", nil); !strings.Contains(js, fmt.Sprintf("'http://127.0.0.1:%d'", srv.port)) {
+		t.Error("embed.js does not know the window")
+	}
+}

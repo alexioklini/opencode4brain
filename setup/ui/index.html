@@ -7,26 +7,27 @@
 <link rel="stylesheet" href="/static/app.css?v={{VERSION}}">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M16 5.5 25 8.8v7.2c0 5-3.6 8.8-9 10.6-5.4-1.8-9-5.6-9-10.6V8.8z" fill="#fff"/><path d="m11.5 16 3 3 6-6.5" stroke="var(--brand)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div>
-      <div class="brand-title">Brain-Agent</div>
-      <div class="brand-sub" id="who">…</div>
+<div class="shell">
+  <aside class="side">
+    <div class="side-top">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M16 5.5 25 8.8v7.2c0 5-3.6 8.8-9 10.6-5.4-1.8-9-5.6-9-10.6V8.8z" fill="#fff"/><path d="m11.5 16 3 3 6-6.5" stroke="var(--brand)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="brand-title">Brain-Agent</div>
+      </div>
+      <div class="search-wrap"><span class="i i-search"></span><input type="search" id="search" placeholder="Suchen …" autocomplete="off" spellcheck="false"></div>
     </div>
-  </div>
-  <nav class="nav" id="nav">
-    <button data-tab="start" class="on"><span class="i i-home"></span>Start</button>
-    <button data-tab="settings"><span class="i i-sliders"></span>Einstellungen</button>
-    <button data-tab="admin"><span class="i i-lock" id="admin-icon"></span>Admin</button>
-  </nav>
-</header>
+    <nav class="side-list" id="side-list"></nav>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
 
-<main id="main">
-  <div class="loading"><div class="spinner"></div><div>Zustand wird ermittelt …</div></div>
-</main>
-
-<footer class="foot" id="foot"></footer>
+  <section class="pane">
+    <div class="chat hidden" id="chat">
+      <iframe id="chat-frame" title="Chat" allow="clipboard-read; clipboard-write; microphone"></iframe>
+      <div class="chat-cover hidden" id="chat-cover"><div class="spinner"></div></div>
+    </div>
+    <main id="main"><div class="loading"><div class="spinner"></div></div></main>
+  </section>
+</div>
 
 <div class="overlay hidden" id="overlay"><div class="sheet" id="sheet"></div></div>
 <div class="toast hidden" id="toast"></div>
