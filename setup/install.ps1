@@ -7,9 +7,9 @@
 # The program comes zipped, because firewalls refuse .exe downloads.
 $ErrorActionPreference = 'Stop'
 
-$Version = '0.6.0'
-$ShaX64 = '26f4ef84fd584febfd5b4dd931b67bf56efe612e89f92a714f24a421eb2138ad'
-$ShaArm64 = '7426db2c9e74bcb2a6e492ec94771f967b74fbf3d370a7eb09c599c5f42e3fb4'
+$Version = '0.6.1'
+$ShaX64 = 'f8304006f8f5f63271472eee34adefab61987ce69179d1efd856e52f4e5d0c00'
+$ShaArm64 = 'eb6f418e1c3953a37a5724491ba09df47669fc9ddc927c71510d47194951a72d'
 
 if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') {
   $platform = 'windows-arm64'; $sum = $ShaArm64
