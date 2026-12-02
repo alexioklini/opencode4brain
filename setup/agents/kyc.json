@@ -1,0 +1,33 @@
+{
+  "id": "kyc",
+  "name": "KYC",
+  "description": "KYC-Vorprüfung einer natürlichen Person für die Wiener Privatbank: PEP, Sanktionslisten, negative Medienberichte, wirtschaftliche Verflechtungen – als Bericht mit Quellen.",
+  "icon": "kyc.svg",
+  "agent": "build",
+  "title": "KYC {{vorname}} {{nachname}}",
+  "inputs": [
+    { "id": "vorname", "label": "Vorname", "type": "text", "required": true, "placeholder": "z. B. Maria" },
+    { "id": "nachname", "label": "Nachname", "type": "text", "required": true, "placeholder": "z. B. Muster" },
+    { "id": "geburtsdatum", "label": "Geburtsdatum", "type": "date", "hint": "Optional – hilft, Personen mit gleichem Namen zu unterscheiden." },
+    {
+      "id": "format", "label": "Ausgabeformat", "type": "select", "required": true, "default": "pdf",
+      "options": [
+        { "value": "pdf", "label": "PDF" },
+        { "value": "docx", "label": "Word (DOCX)" },
+        { "value": "html", "label": "HTML" }
+      ]
+    },
+    { "id": "ort", "label": "Ausgabeort", "type": "folder", "required": true, "default": "~/Documents/KYC" }
+  ],
+  "output": { "type": "file", "folder": "{{ort}}", "name": "KYC_{{nachname}}_{{vorname}}_{{date}}.{{format}}" },
+  "permissions": [
+    { "action": "websearch", "resource": "*", "effect": "allow" },
+    { "action": "webfetch", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "write", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "question", "resource": "*", "effect": "deny" }
+  ],
+  "prompt": "Erstelle eine KYC-Analyse (Know Your Customer) für die Wiener Privatbank SE zu folgender natürlicher Person:\n\n- Vorname: {{vorname}}\n- Nachname: {{nachname}}\n- Geburtsdatum: {{geburtsdatum.de|nicht angegeben}}\n\nZweck: Vorprüfung im Rahmen der Sorgfaltspflichten nach dem österreichischen Finanzmarkt-Geldwäschegesetz (FM-GwG) und der EU-Geldwäscherichtlinie. Arbeite ohne Rückfragen; triff nötige Annahmen selbst und nenne sie im Bericht.\n\n## Recherche (websearch, webfetch)\n\n1. Identität: öffentlich auffindbare Angaben (Beruf, Funktionen, Wohnsitzland, Staatsangehörigkeit, soweit öffentlich). Bei häufigen Namen mögliche Verwechslungen ausdrücklich nennen; ein angegebenes Geburtsdatum zur Unterscheidung nutzen.\n2. PEP-Status: politisch exponierte Person, Familienmitglied oder bekanntermaßen nahestehende Person (§ 2 Z 6 bis 8 FM-GwG) – Ämter in Regierung, Parlament, Höchstgerichten, Zentralbanken, Diplomatie, Streitkräften, Leitung staatseigener Unternehmen, internationale Organisationen; auch frühere Ämter.\n3. Sanktionen: konsolidierte Finanzsanktionsliste der EU, UN-Sicherheitsrat, OFAC SDN (USA), UK OFSI.\n4. Negative Medienberichte (Adverse Media): Geldwäsche, Betrug, Korruption, Steuerdelikte, Terrorismusfinanzierung, organisierte Kriminalität, Strafverfahren – auf Deutsch und Englisch suchen.\n5. Wirtschaftliche Verflechtungen: Funktionen und Beteiligungen in Unternehmen (Firmenbuch, Unternehmensregister, Wirtschaftspresse), Hinweise auf die Herkunft des Vermögens.\n\nRegeln: Erfinde nichts. Jede Aussage über die Person braucht eine Quelle mit Adresse und Abrufdatum. Unterscheide „bestätigt“ (eindeutig dieselbe Person), „möglicher Treffer“ (Namensgleichheit, nicht eindeutig) und „kein Treffer gefunden“. Kein Treffer ist kein Beweis der Unbedenklichkeit – sage das so.\n\n## Bericht\n\nTitel „KYC-Analyse {{vorname}} {{nachname}}“, Organisation Wiener Privatbank SE, Datum {{date.de}}, Vermerk „Vertraulich – nur für den internen Gebrauch“. Gliederung:\n\n1. Zusammenfassung mit Risikoeinstufung (niedrig, mittel oder hoch) und Begründung in drei bis fünf Sätzen\n2. Angaben zur Person (eingegeben und gefunden)\n3. PEP-Prüfung\n4. Sanktionslisten (Tabelle: Liste, Ergebnis, Quelle, Datum)\n5. Negative Medienberichte\n6. Wirtschaftliche Verflechtungen und Herkunft des Vermögens\n7. Offene Punkte und empfohlene nächste Schritte (zum Beispiel Unterlagen beim Kunden anfordern, verstärkte Sorgfaltspflichten)\n8. Quellen, nummeriert, mit Abrufdatum\n\nAm Ende der Hinweis: „Automatisierte Vorrecherche aus öffentlichen Quellen vom {{date.de}}. Ersetzt nicht die Prüfung durch Compliance und die Abfrage der von der Bank lizenzierten Datenbanken.“\n\n## Ausgabe\n\nFormat: {{format.label}}. Lege das Ergebnis genau als diese Datei ab: {{output.file}}\n\n- HTML: eine einzige, eigenständige HTML-Datei (Stile eingebettet, keine externen Dateien), übersichtlich und druckbar; mit dem Werkzeug write schreiben.\n- PDF oder Word: mit dem Skill office-create (Markdown-Datei schreiben, umwandeln mit --to {{format}} --out {{output.folder}}). Heißt die erzeugte Datei anders, benenne sie in {{output.name}} um. Keine Hilfsdateien im Ausgabeordner liegen lassen.\n\nLege nur diese eine Datei im gewählten Format ab – keine zusätzlichen Fassungen in anderen Formaten.\n\nAntworte zum Schluss in zwei bis drei Sätzen: Risikoeinstufung, wichtigste Befunde, Pfad der Datei."
+}

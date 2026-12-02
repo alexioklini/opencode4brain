@@ -237,13 +237,19 @@ func (e *env) openDesktop() error {
 	return exec.Command("/usr/bin/open", "-b", desktopBundle).Run()
 }
 
-// openTerminal opens opencode in a new Terminal window, in the home folder.
-func (e *env) openTerminal() error {
+// openTerminal opens opencode in a new Terminal window, in the folder (home when empty).
+func (e *env) openTerminal(dir string) error {
 	if !exists(e.cliPath()) {
 		return fmt.Errorf("die opencode CLI ist nicht installiert")
 	}
-	script := filepath.Join(e.base, "opencode.command")
-	text := "#!/bin/zsh -l\ncd ~\nexec '" + strings.ReplaceAll(e.cliPath(), "'", `'\''`) + "'\n"
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	cd := "cd ~"
+	if dir != "" {
+		cd = "cd " + quote(dir)
+	}
+	// One script per start: two quick starts in different folders do not overwrite each other.
+	script := filepath.Join(e.base, fmt.Sprintf("opencode-%d.command", time.Now().UnixNano()))
+	text := "#!/bin/zsh -l\nrm -f " + quote(script) + "\n" + cd + "\nexec " + quote(e.cliPath()) + "\n"
 	if err := writeAtomic(script, []byte(text), 0o755); err != nil {
 		return err
 	}

@@ -128,7 +128,7 @@ func runApp(e *env, o *options) int {
 }
 
 // statusLines: the short form of the state for the icon's menu.
-func statusLines(s *deviceStatus) (head, versions, cost string) {
+func statusLines(s *deviceStatus) (head, cost string) {
 	switch s.Overall {
 	case "ok":
 		head = "✓ Alles in Ordnung"
@@ -144,16 +144,6 @@ func statusLines(s *deviceStatus) (head, versions, cost string) {
 	case "busy":
 		head = "… Vorgang läuft"
 	}
-	var parts []string
-	if s.CLI.Installed != "" {
-		parts = append(parts, "opencode "+s.CLI.Installed)
-	}
-	for _, p := range s.Plugins {
-		if p.Tag != "" {
-			parts = append(parts, p.Tag)
-		}
-	}
-	versions = strings.Join(parts, " · ")
 	if s.Costs != nil {
 		cost = fmt.Sprintf("Kosten heute %s · 30 Tage %s", dollars(s.Costs.Periods["today"].CostUSD),
 			dollars(s.Costs.Periods["last_30_days"].CostUSD))

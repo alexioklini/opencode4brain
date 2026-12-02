@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 01.12.2026 · `brain-setup` 0.4.1 · macOS und Windows · opencode 2.4.3
+Stand: 02.12.2026 · `brain-setup` 0.4.2 · macOS und Windows · opencode 2.4.3
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
 **von selbst** auf dem aktuellen Stand hält:
@@ -429,39 +429,51 @@ Auf einem Gerät im Alltag eingerichtet ist `brain-setup` noch nicht.
 - **Plugins über einen Zweig statt eines Tags** aktualisiert opencode nicht von selbst (Test
   vom 30.11.2026); das Manifest nennt deshalb immer einen Tag.
 
-## 10. Die App
+## 10. Die App „Brain-Agent“
+
+Für Nutzer heißt die App seit 0.4.2 **Brain-Agent** (Fenstertitel, Kopf, Symbol-Menü,
+Tooltip, Meldungen in opencode); opencode ist der Harness darunter und erscheint nur noch im
+Admin-Bereich, wo es technisch gemeint ist. Programm und Pfade heißen weiter `brain-setup`
+bzw. `Brain Setup.app`.
 
 Start: `Brain Setup.app` (macOS, nach der Einrichtung in `~/Applications`, auch über
 Launchpad), `brain-setup-app.exe` (Windows) oder `brain-setup app`. Läuft schon eine, holt
 ein zweiter Start nur deren Fenster nach vorne.
 
 **Symbol** in der Menüleiste bzw. im Infobereich, Farbe nach Zustand (macOS: schwarz bei
-„in Ordnung“, farbig sonst). Menü:
+„in Ordnung“, farbig sonst; Windows seit 0.4.2: das App-Symbol – weißes Schild auf blauem
+Quadrat –, das Quadrat rot/orange bei Problemen, im Schild das Zeichen des Zustands). Menü:
 
-- Zustand in einer Zeile, Versionen von opencode und den Plugins, Kosten heute und 30 Tage
-- „opencode Desktop öffnen“ – startet die Desktop-App oder holt die laufende nach vorne
-- „opencode im Terminal öffnen“ – macOS: neues Terminal-Fenster im Benutzerordner; Windows:
-  Windows Terminal, sonst eine Konsole
-- „Status und Wartung …“ – das Fenster; „Jetzt prüfen“; „Beenden“
+- Zustand in einer Zeile, Kosten heute und 30 Tage
+- „Desktop Agent öffnen“ – startet die Desktop-App oder holt die laufende nach vorne
+- „Terminal Agent öffnen“ – neue Sitzung im Benutzerordner (macOS: Terminal; Windows:
+  Windows Terminal, sonst eine Konsole)
+- „Fenster öffnen …“; „Beenden“. Prüfen und Aktualisieren gibt es nur im Admin-Bereich.
 
-**Fenster:**
+**Fenster** mit drei Reitern:
 
-| Bereich | Inhalt |
+| Reiter | Inhalt |
 |---|---|
-| Kopf | Nutzer, Rechner, System; „Terminal“, „Desktop öffnen“ |
-| Zustand | Alles in Ordnung · Neue Version da (– Update ausstehend / wird eingespielt / angeordnet) · Es gibt Probleme (auch: Update gescheitert) · Nicht eingerichtet, mit der Liste der Punkte und dem Satz des Update-Dienstes; „Prüfen“ (stößt auch den Dienst an), „Doctor“ (beide ohne Änderung, Ausgabe im Fenster) und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“ |
-| Kosten | heute, diese Woche, letzte 7 Tage, letzte 30 Tage, je mit Anfragen und Tokens, wie der LLM-Router sie für den API-Schlüssel des Geräts meldet |
-| Konto und Zugangsdaten | Nutzer und Teams (vom PII-Dienst), Adressen; Schlüssel nur als „hinterlegt“; „Ändern“ |
-| Versionen | opencode CLI, Desktop-App, brain-setup, Plugins je mit Soll-Stand und Ladezustand |
-| Dienste und Prüfungen | opencode-Dienst, `opencode.json`, Router und PII-Dienst samt Schlüsseln, Desktop-App |
-| Fuß | Version, Kanal, Stand; „Beim Anmelden starten“; „Updates selbst einspielen“; `opencode.json`, Konfigurationsordner, Protokoll öffnen |
+| **Start** (für alle) | „Terminal Agent“ und „Desktop Agent“ starten je eine neue Sitzung im gewählten **Arbeitsverzeichnis** (Persönlicher Ordner, die Ordner der letzten Chats, „Anderer Ordner …“ über den Ordnerdialog des Systems). Darunter die **offenen Sitzungen** – opencode im Terminal mit Ordner, Terminal-Programm und letztem Chat in diesem Ordner, dazu die geöffnete Desktop-App – je mit „Nach vorne“; die Liste erneuert sich alle 5 Sekunden. **Spezialisierte Agenten** als Karten mit Formular und darunter ihre Aufträge (Abschnitt 14), eine Zeile zum Zustand |
+| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage |
+| **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll); im Fuß Version, Kanal, Stand |
+
+**Sitzungen – Technik.** Offene Terminal-Sitzungen sind laufende `opencode`-Programme mit
+ihrer Oberfläche (ohne Unterbefehle wie `api` oder `serve`). macOS: `ps` und `lsof` (Ordner);
+„Nach vorne“ wählt in Terminal und iTerm2 über AppleScript genau den Tab der Sitzung (beim
+ersten Mal fragt macOS, ob Brain Setup das Terminal steuern darf), andere Terminal-Programme
+werden als Ganzes nach vorne geholt. Windows: Prozessliste und Befehlszeile (WMI); der Ordner
+steht in der Befehlszeile, weil die App ihn mitgibt; „Nach vorne“ holt das Konsolenfenster
+bzw. das Windows-Terminal-Fenster (nicht den einzelnen Tab). Neue Desktop-Sitzung: Link
+`opencode://new-session?directory=…` der Desktop-App. Die letzten Chats und ihre Ordner liefert
+der opencode-Dienst (`session.list`); Ordner unter dem Temp-Verzeichnis werden nicht angeboten.
 
 **Assistenten:**
 
 - *Einrichten* (öffnet sich von selbst, wenn opencode fehlt): Willkommen mit Wahl von
   Desktop-App, Start bei der Anmeldung, Quelle und Kanal → Admin-Schlüssel → Zugangsdaten mit
-  „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Desktop öffnen“ und
-  „Im Terminal öffnen“.
+  „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Terminal Agent“
+  und „Desktop Agent“.
 - *Beheben*: zeigt, was gefunden wurde, und schlägt Schritte vor (Zugangsdaten neu eingeben;
   ein anderes opencode aus npm entfernen, das im Suchpfad vor dem eigenen steht; auf den
   aktuellen Stand bringen; Dienst neu starten). Ein anderes opencode, das nicht von npm stammt,
@@ -486,7 +498,9 @@ einer Web-Ansicht (macOS WebKit, Windows WebView2), der die Seite von dort lädt
 
 Einrichten und jede Änderung von Hand (Aktualisieren, Zugangsdaten, Dienst neu starten, Start
 bei der Anmeldung, „Updates selbst einspielen“, Entfernen) verlangen einen vorab festgelegten
-Admin-Schlüssel – in der App wie am Terminal. Ansehen, „Prüfen“ und „Doctor“ brauchen ihn nicht.
+Admin-Schlüssel – in der App wie am Terminal. Am Terminal brauchen Ansehen, `check` und
+`doctor` ihn nicht; in der App liegen Prüfen und Doctor im Admin-Bereich, den der Schlüssel als
+Ganzes entsperrt. Start, offene Sitzungen, Einstellungen und Kosten sind ohne Schlüssel.
 Der Update-Dienst braucht ihn auch nicht: Er spielt nur den signierten Stand ein; ein Befehl
 dafür ist von außen nicht aufrufbar.
 
@@ -565,3 +579,57 @@ wie weit es ist (angeordnet, eingespielt, gescheitert, nicht alles eingespielt, 
 `GET`/`POST <llmrouter.url>/devices/command` mit dem API-Schlüssel des Geräts
 (`llm-router/docs/devices.md`). Der Router kann damit nur das Einspielen des signierten Stands
 anstoßen, nie einen anderen Inhalt.
+
+## 14. Spezialisierte Agenten
+
+Ein spezialisierter Agent ist ein **Formular für eine wiederkehrende Aufgabe** auf der
+Startseite der App, zum Beispiel „KYC“. Er baut keinen eigenen Harness: Die App legt im
+laufenden opencode-Dienst des Geräts eine normale Sitzung an und schickt den ausgefüllten
+Prompt – genau so, als hätte der Nutzer ihn eingetippt. Der Chat erscheint deshalb auch in
+Terminal Agent und Desktop Agent; Plugins (PII-Schutz), Skills und Modelle gelten wie sonst.
+
+**Zentral definiert, lokal bereitgestellt.** Jede Definition liegt im Repository unter
+[`setup/agents/`](../setup/agents/) als `<id>.json`, das Symbol als SVG daneben.
+`node setup/build.mjs --agents beta,stable` packt alle in eine Datei, legt sie im Manifest unter
+`config.files["brain-agents.json"]` ab und signiert neu; ein Lauf von brain-setup (Update-Dienst
+oder „Aktualisieren“) schreibt sie als `brain-agents.json` in den opencode-Konfigurationsordner.
+Der opencode-Dienst startet dafür nicht neu. `--agents-out <Datei>` erzeugt nur die Datei, zum
+Ausprobieren.
+
+**Aufbau einer Definition:**
+
+| Feld | Bedeutung |
+|---|---|
+| `id`, `name`, `description`, `icon` | Kennung, Name und Beschreibung auf der Karte, Symbol (`kyc.svg` → eingelesen) |
+| `agent`, `model` | opencode-Agent der Sitzung (z. B. `build`), wahlweise ein Modell (`{"id": …, "providerID": "llmrouter"}`) |
+| `title` | Titel des Chats, mit Platzhaltern |
+| `inputs` | Felder des Formulars: `id`, `label`, `type` (`text`, `textarea`, `date`, `select` mit `options`, `file`, `folder`), `required`, `default`, `placeholder`, `hint` |
+| `prompt` | der Auftrag mit Platzhaltern |
+| `output` | `{"type": "text"}` (die Antwort genügt) oder `{"type": "file", "folder": "{{ort}}", "name": "…{{format}}"}` |
+| `permissions` | Freigaben der Sitzung zusätzlich zu denen des Agenten (`action`, `resource`, `effect`) |
+
+**Platzhalter:** `{{feld}}` ist der Wert eines Feldes, `{{feld|Ersatz}}` mit Ersatztext, wenn
+es leer ist; `{{feld.de}}` ein Datum als TT.MM.JJJJ, `{{feld.label}}` der angezeigte Text einer
+Auswahl; `{{date}}`, `{{date.de}}`, `{{time}}`, `{{home}}`; bei Ausgabe in eine Datei
+`{{output.file}}`, `{{output.folder}}`, `{{output.name}}`, `{{output.stem}}`.
+
+**Ablauf.** Die App prüft die Eingaben (Pflichtfelder, Datum, Auswahl, Datei vorhanden), legt
+den Ausgabeordner an und bildet den Dateinamen (ohne Zeichen, die Systeme ablehnen; gibt es die
+Datei schon, mit `_2`, `_3` …). Die Sitzung entsteht im Ausgabeordner (`session.create` mit
+Agent, Ordner, Freigaben), dann folgt `session.prompt`, Dateien aus `file`-Feldern als Anhang.
+Unter „Aufträge“ zeigt die App alle 3 Sekunden den Stand: läuft (mit „Abbrechen“), wartet auf
+eine Freigabe (mit „Erlauben“ und „Ablehnen“), fertig (mit „Öffnen“ und „Im Ordner zeigen“,
+dazu die letzte Antwort des Agenten) oder gescheitert (etwa wenn die Datei nicht angelegt
+wurde). Die Liste gehört zum Programm des Symbols; nach einem Neustart der App ist sie leer,
+die Chats bleiben in opencode. Start und Bedienung brauchen keinen Admin-Schlüssel.
+
+**KYC** ([`setup/agents/kyc.json`](../setup/agents/kyc.json)): Vorname, Nachname, Geburtsdatum
+(optional), Ausgabeformat PDF, Word oder HTML, Ausgabeort (Vorgabe `~/Documents/KYC`). Der
+Agent `build` recherchiert im Web Identität, PEP-Status nach FM-GwG, Sanktionslisten (EU, UN,
+OFAC, UK), negative Medienberichte und wirtschaftliche Verflechtungen, trennt „bestätigt“,
+„möglicher Treffer“ und „kein Treffer“ und schreibt einen Bericht mit Risikoeinstufung und
+Quellen für die Wiener Privatbank: HTML direkt, PDF und Word über den Skill `office-create`.
+Freigegeben sind Websuche, Webabruf, Lesen, Schreiben, Shell (für `office-create`) und Skills;
+Rückfragen sind abgeschaltet, damit der Auftrag ohne Eingriff durchläuft. Namen gehen wie in
+jedem Chat maskiert an das Modell; die Werkzeuge bekommen die echten Werte (PII-Schutz,
+`tool.execute.before`).

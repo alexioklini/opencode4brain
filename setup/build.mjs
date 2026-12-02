@@ -8,11 +8,15 @@
 //                                              -> the Windows installers of the desktop app named there
 //                                                 (.exe from opencode) zipped, attached to the release
 //                                                 "desktop-v<version>" of this repository, manifest signed
+//   node setup/build.mjs --agents beta,stable  -> the specialised agents of setup/agents/ (one .json each,
+//                                                 icon as .svg beside it) as brain-agents.json into
+//                                                 config.files of the channels, manifest signed
+//   node setup/build.mjs --agents-out <file>   -> only that file, to try it on this computer
 // Windows files are always zipped: firewalls refuse .exe downloads.
 // The secret key lies outside the repository: $BRAIN_SETUP_KEY, else ~/.config/opencode4brain/setup-signing.key.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -51,6 +55,29 @@ const sign = (channel, change = () => {}) => {
   writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n")
   process.stdout.write(go(["run", ".", "sign", file, "--key", key]))
   console.log(`${channel}: serial ${manifest.serial}`)
+}
+
+// The specialised agents: definitions made centrally, one file each, the icon read in.
+const agentsJSON = () => {
+  const dir = path.join(here, "agents")
+  const agents = readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => {
+    const a = JSON.parse(readFileSync(path.join(dir, f), "utf8"))
+    for (const key of ["id", "name", "prompt", "inputs", "output"]) if (!a[key]) throw new Error(`${f}: ${key} fehlt`)
+    if (a.icon && a.icon.endsWith(".svg")) a.icon = readFileSync(path.join(dir, a.icon), "utf8").trim()
+    return a
+  })
+  return JSON.stringify({ agents })
+}
+if (arg("--agents-out").length) {
+  writeFileSync(arg("--agents-out")[0], agentsJSON() + "\n")
+  process.exit(0)
+}
+if (arg("--agents").length) {
+  const text = agentsJSON()
+  for (const channel of arg("--agents")) sign(channel, (manifest) => {
+    manifest.config.files = { ...(manifest.config.files || {}), "brain-agents.json": text }
+  })
+  process.exit(0)
 }
 
 if (arg("--sign").length) {

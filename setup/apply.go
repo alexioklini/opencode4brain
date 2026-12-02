@@ -20,8 +20,8 @@ const (
 	exitDeviates = 2 // check: the device is not at the wanted state
 	exitDeferred = 3 // update: left undone because a session is running
 	// The service replaced this program: it has to start anew before it goes on.
-	exitRestart = 75
-	keepBackups = 5
+	exitRestart  = 75
+	keepBackups  = 5
 	busyNote     = " – es läuft gerade eine Sitzung; später erneut oder mit --force"
 	backupMarker = ".vor-setup-"
 )
@@ -426,7 +426,10 @@ func (r *runner) config(restart *bool) (changed bool, backup string, had bool, p
 			r.problems = append(r.problems, label+" gescheitert: "+err.Error())
 		} else {
 			r.done = append(r.done, label)
-			*restart = true
+			// The specialised agents are read by the app, not by opencode.
+			if name != agentsFile {
+				*restart = true
+			}
 		}
 	}
 

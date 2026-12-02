@@ -152,12 +152,12 @@ func windowsIconObject(arch string) ([]byte, error) {
 		w(relocType)
 	}
 	out.WriteString(".rsrc\x00\x00\x00")
-	w(uint32(0))  // value
-	w(uint16(1))  // section number
-	w(uint16(0))  // type
+	w(uint32(0))     // value
+	w(uint16(1))     // section number
+	w(uint16(0))     // type
 	out.WriteByte(3) // static
 	out.WriteByte(0) // no auxiliary symbols
-	w(uint32(4)) // string table: only its size
+	w(uint32(4))     // string table: only its size
 	return out.Bytes(), nil
 }
 

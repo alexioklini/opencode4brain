@@ -41,6 +41,7 @@ type appServer struct {
 	// Called when the state changed (icon) and when the window is asked for (tray).
 	onStatus func(*deviceStatus)
 	onShow   func()
+	runs     agentRuns // the specialised agents started from this app
 	onQuit   func()
 }
 
@@ -279,6 +280,8 @@ type request struct {
 	Desktop *bool             `json:"desktop"`
 	Source  string            `json:"source"`
 	Channel string            `json:"channel"`
+	Dir     string            `json:"dir"`
+	ID      string            `json:"id"`
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -301,6 +304,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, a.current())
 		case "events":
 			a.events(w, r)
+		case "sessions":
+			answer(w, 200, a.base.sessionsView())
+		case "agents":
+			a.agentsView(w)
 		case "op":
 			a.mu.Lock()
 			op := a.op
@@ -335,7 +342,25 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	case "open":
-		a.open(w, req.What)
+		a.open(w, req.What, req.Dir)
+		return
+	case "focus":
+		if err := a.base.focusSession(req.ID); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]bool{"ok": true})
+		return
+	case "agents/run", "agents/permission", "agents/stop", "agents/open", "choosefile":
+		a.agentAction(w, path, req)
+		return
+	case "choose":
+		dir, err := a.base.chooseFolder()
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]string{"dir": dir})
 		return
 	case "trigger":
 		// The update service looks now instead of at its next turn.
@@ -521,14 +546,22 @@ func (a *appServer) restartIfReplaced() {
 	}
 }
 
-func (a *appServer) open(w http.ResponseWriter, what string) {
+func (a *appServer) open(w http.ResponseWriter, what, dir string) {
 	e := a.base
 	var err error
+	if what == "cli" || what == "desktop-new" {
+		if dir, err = e.workDir(dir); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	}
 	switch what {
 	case "desktop":
 		err = e.openDesktop()
+	case "desktop-new":
+		err = e.newDesktopSession(dir)
 	case "cli":
-		err = e.openTerminal()
+		err = e.openTerminal(dir)
 	case "config":
 		err = e.openFile(e.configFile())
 	case "log":
@@ -655,4 +688,112 @@ func restartAndWait(e *env) int {
 	}
 	e.say("✓ Dienst läuft, Plugins geladen")
 	return exitOK
+}
+
+// ---- specialised agents --------------------------------------------------------------------
+
+func (a *appServer) agentsView(w http.ResponseWriter) {
+	defs, err := a.base.specialAgents()
+	view := map[string]any{"agents": defs, "runs": a.runs.snapshot()}
+	if defs == nil {
+		view["agents"] = []specialAgent{}
+	}
+	if err != nil {
+		view["error"] = err.Error()
+	}
+	answer(w, 200, view)
+}
+
+func (a *appServer) agentsChanged() { a.broadcast(event{"agents", a.runs.snapshot()}) }
+
+// agentAction: starting, answering a permission, stopping and opening the result need no
+// admin key – they do what the user could do in opencode.
+func (a *appServer) agentAction(w http.ResponseWriter, path string, req request) {
+	e := a.base
+	if path == "choosefile" {
+		file, err := e.chooseFile()
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]string{"file": file})
+		return
+	}
+	if path == "agents/run" {
+		defs, err := e.specialAgents()
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		for _, def := range defs {
+			if def.ID != req.ID {
+				continue
+			}
+			run, err := e.startSpecialAgent(def, req.Values)
+			if err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+			a.runs.mu.Lock()
+			a.runs.list = append(a.runs.list, run)
+			if len(a.runs.list) > 20 {
+				a.runs.list = a.runs.list[len(a.runs.list)-20:]
+			}
+			a.runs.mu.Unlock()
+			a.agentsChanged()
+			go e.watchRun(run, &a.runs, a.agentsChanged)
+			answer(w, 200, run)
+			return
+		}
+		fail(w, 404, "unbekannter Agent")
+		return
+	}
+	run := a.runs.find(req.ID)
+	if run == nil {
+		fail(w, 404, "unbekannter Lauf")
+		return
+	}
+	var err error
+	switch path {
+	case "agents/permission":
+		a.runs.mu.Lock()
+		ask := run.Permission
+		a.runs.mu.Unlock()
+		if ask == nil || (req.What != "once" && req.What != "reject") {
+			fail(w, 400, "keine offene Freigabe")
+			return
+		}
+		err = e.api("session.permission.reply", map[string]string{"sessionID": run.SessionID, "requestID": ask.ID},
+			map[string]string{"decision": req.What}, nil)
+		if err == nil {
+			a.runs.mu.Lock()
+			run.Permission, run.State = nil, "running"
+			a.runs.mu.Unlock()
+			a.agentsChanged()
+		}
+	case "agents/stop":
+		err = e.api("session.interrupt", map[string]string{"sessionID": run.SessionID}, map[string]any{}, nil)
+		if err == nil {
+			a.runs.mu.Lock()
+			run.State = "stopped"
+			a.runs.mu.Unlock()
+			a.agentsChanged()
+		}
+	case "agents/open":
+		switch {
+		case req.What == "folder" && run.Output != "":
+			err = e.revealFile(run.Output)
+		case req.What == "folder":
+			err = e.openURL("file://" + filepath.ToSlash(run.Directory))
+		case run.Output != "" && exists(run.Output):
+			err = e.openURL(fileURI(run.Output))
+		default:
+			err = fmt.Errorf("die Datei ist nicht da")
+		}
+	}
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	answer(w, 200, map[string]bool{"ok": true})
 }

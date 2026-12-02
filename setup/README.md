@@ -1,8 +1,8 @@
 # brain-setup
 
 Richtet opencode auf einem Gerät (macOS, Windows) komplett ein und bringt es auf Wunsch auf
-den aktuellen Stand – als App mit Symbol in der Menüleiste bzw. im Infobereich und Fenster,
-oder am Terminal:
+den aktuellen Stand – als App „Brain-Agent“ mit Symbol in der Menüleiste bzw. im Infobereich
+und Fenster (Start mit offenen Sitzungen, Einstellungen, Admin-Bereich), oder am Terminal:
 
 - fragt ab, was nur dieses Gerät hat – Adressen von LLM-Router und PII-Dienst, API-Schlüssel,
   Nutzerschlüssel – und legt es **nur lokal** ab;
@@ -119,6 +119,8 @@ go run . app --serve      # nur der Dienst der App; die ausgegebene Adresse im B
 | `foreign.go` | ein anderes opencode im Suchpfad erkennen und (npm) entfernen |
 | `app.go`, `app_server.go` | App: ein Exemplar, Fenster-Prozess, lokaler Dienst mit Token und Vorgängen |
 | `tray.go`, `window_darwin.go`, `window_windows.go` | Symbol und Menü, Fenster (WebKit bzw. WebView2) |
+| `agents.go`, `agents/` | spezialisierte Agenten: Definitionen (zentral, je `.json` und `.svg`), Formularwerte prüfen, Sitzung im opencode-Dienst anlegen und verfolgen |
+| `sessions.go`, `sessions_darwin.go`, `sessions_windows.go` | offene Sitzungen (Terminal, Desktop-App) finden und nach vorne holen, neue in einem Ordner, Ordnerdialog |
 | `ui/` | die Seite des Fensters (HTML, CSS, JavaScript, ohne fremde Bibliotheken) |
 | `icons.go` | Symbole, gezeichnet: Menüleiste, Infobereich, App |
 | `place_darwin.go`, `place_windows.go` | App-Paket, Start bei der Anmeldung, Update-Dienst (LaunchAgent bzw. Run-Eintrag), opencode öffnen, System |

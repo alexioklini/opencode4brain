@@ -26,21 +26,18 @@ func setTrayIcon(state string) {
 func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 	systray.Run(func() {
 		setTrayIcon("busy")
-		systray.SetTooltip("opencode – Zustand wird ermittelt")
+		systray.SetTooltip("Brain-Agent – Zustand wird ermittelt")
 		head := systray.AddMenuItem("Zustand wird ermittelt …", "")
 		head.Disable()
-		versions := systray.AddMenuItem("", "")
-		versions.Disable()
-		versions.Hide()
 		cost := systray.AddMenuItem("", "")
 		cost.Disable()
 		cost.Hide()
 		systray.AddSeparator()
-		desktop := systray.AddMenuItem("opencode Desktop öffnen", "Desktop-App öffnen oder nach vorne holen")
-		terminal := systray.AddMenuItem("opencode im Terminal öffnen", "opencode in einem neuen Terminalfenster")
+		desktop := systray.AddMenuItem("Desktop Agent öffnen", "Desktop-App öffnen oder nach vorne holen")
+		terminal := systray.AddMenuItem("Terminal Agent öffnen", "Brain-Agent in einem neuen Terminalfenster")
 		systray.AddSeparator()
-		window := systray.AddMenuItem("Status und Wartung …", "Zustand, Kosten, Prüfen, Aktualisieren, Beheben")
-		check := systray.AddMenuItem("Jetzt prüfen", "Zustand neu ermitteln")
+		// Checking, updating and fixing are in the window's admin tab, behind the key.
+		window := systray.AddMenuItem("Fenster öffnen …", "Start, Einstellungen und Kosten, Admin-Bereich")
 		systray.AddSeparator()
 		quit := systray.AddMenuItem("Beenden", "Symbol beenden")
 		systray.SetOnTapped(keeper.show) // Windows: a click on the icon opens the window
@@ -51,13 +48,9 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 				head.SetTitle("… Vorgang läuft")
 				return
 			}
-			h, v, c := statusLines(s)
+			h, c := statusLines(s)
 			head.SetTitle(h)
-			systray.SetTooltip("opencode – " + strings_trim(h))
-			if v != "" {
-				versions.SetTitle(v)
-				versions.Show()
-			}
+			systray.SetTooltip("Brain-Agent – " + strings_trim(h))
 			if c != "" {
 				cost.SetTitle(c)
 				cost.Show()
@@ -84,12 +77,9 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 				case <-desktop.ClickedCh:
 					go e.openDesktop()
 				case <-terminal.ClickedCh:
-					go e.openTerminal()
+					go e.openTerminal("")
 				case <-window.ClickedCh:
 					keeper.show()
-				case <-check.ClickedCh:
-					e.triggerAgent()
-					go srv.refresh()
 				case <-quit.ClickedCh:
 					systray.Quit()
 				}

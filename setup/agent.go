@@ -240,7 +240,7 @@ func (a *agent) check() {
 	a.info.Serial = m.Serial
 	defer a.report()
 	if !exists(e.cliPath()) || !exists(e.configFile()) {
-		a.set("setup", "opencode ist noch nicht eingerichtet – das macht der Assistent „Einrichten“ in Brain Setup.")
+		a.set("setup", "Brain-Agent ist noch nicht eingerichtet – das übernimmt die IT im Admin-Bereich.")
 		a.info.Pending = nil
 		return
 	}
@@ -256,20 +256,20 @@ func (a *agent) check() {
 	if st.FailedSerial != 0 && st.FailedSerial >= m.Serial {
 		a.set("failed", fmt.Sprintf("Das Update auf Stand %d ist gescheitert und wurde zurückgenommen; es wird nicht von selbst wiederholt. „Aktualisieren“ in Brain Setup versucht es erneut.", m.Serial))
 		a.notice("failed", fmt.Sprintf("failed-%d", m.Serial), "Update gescheitert",
-			"Das Update von opencode ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
+			"Das Update von Brain-Agent ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
 		return
 	}
 	if !set.autoUpdate() {
 		a.set("available", fmt.Sprintf("Neuer Stand %d vorhanden – „Aktualisieren“ in Brain Setup spielt ihn ein.", m.Serial))
 		a.notice("available", fmt.Sprintf("available-%d", m.Serial), "Neue Version vorhanden",
-			"Für opencode gibt es ein Update. Es wird in Brain Setup mit „Aktualisieren“ eingespielt.")
+			"Für Brain-Agent gibt es ein Update. Die IT spielt es ein.")
 		return
 	}
 	if busy := a.busy(); busy != "" {
 		a.set("waiting", fmt.Sprintf("Neuer Stand %d vorhanden – Update ausstehend: %s. Es wird eingespielt, sobald 5 Minuten lang kein Chat lief (nächste Prüfung %s).",
 			m.Serial, busy, clock(a.nextCheck)))
 		a.notice("available", fmt.Sprintf("available-%d", m.Serial), "Neue Version vorhanden",
-			"Für opencode gibt es ein Update. Es wird von selbst eingespielt, sobald 5 Minuten lang kein Chat läuft; opencode startet dabei kurz neu.")
+			"Für Brain-Agent gibt es ein Update. Es wird von selbst eingespielt, sobald 5 Minuten lang kein Chat läuft; Brain-Agent startet dabei kurz neu.")
 		return
 	}
 	a.update(false)
@@ -341,7 +341,7 @@ func (a *agent) update(forced bool) {
 	a.info.Forced = nil
 	if !exists(e.cliPath()) || !exists(e.configFile()) {
 		a.ack(commandID, "failed", "opencode ist auf diesem Gerät nicht eingerichtet")
-		a.set("setup", "opencode ist noch nicht eingerichtet – das macht der Assistent „Einrichten“ in Brain Setup.")
+		a.set("setup", "Brain-Agent ist noch nicht eingerichtet – das übernimmt die IT im Admin-Bereich.")
 		a.info.Notice = nil
 		return
 	}
@@ -388,8 +388,8 @@ func (a *agent) update(forced bool) {
 	case exitOK:
 		a.info.Pending = nil
 		a.set("updated", fmt.Sprintf("Stand %d um %s eingespielt.", serial, clock(now)))
-		a.notice("updated", fmt.Sprintf("updated-%d", serial), "opencode aktualisiert",
-			"Das Update ist eingespielt; opencode läuft im neuen Stand.")
+		a.notice("updated", fmt.Sprintf("updated-%d", serial), "Brain-Agent aktualisiert",
+			"Das Update ist eingespielt; Brain-Agent läuft im neuen Stand.")
 		a.ack(commandID, "done", fmt.Sprintf("Stand %d eingespielt", serial))
 	case exitDeferred:
 		reason := lastLines(out.String(), "…", 2)
@@ -402,7 +402,7 @@ func (a *agent) update(forced bool) {
 		a.info.FailedSerial, a.info.FailedReason = st.FailedSerial, st.FailedReason
 		a.set("failed", fmt.Sprintf("Das Update auf Stand %d ist gescheitert und wurde zurückgenommen (%s); es wird nicht von selbst wiederholt.", serial, truncate(reason, 200)))
 		a.notice("failed", fmt.Sprintf("failed-%d", serial), "Update gescheitert",
-			"Das Update von opencode ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
+			"Das Update von Brain-Agent ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
 		a.ack(commandID, "failed", truncate(reason, 300))
 	}
 	a.save()
@@ -514,7 +514,7 @@ func (a *agent) pollCommand() {
 		when = "um " + clock(deadline)
 	}
 	a.set("forced", fmt.Sprintf("Der Administrator hat ein Update angeordnet; es wird %s eingespielt, auch wenn ein Chat läuft.", when))
-	message := fmt.Sprintf("Ein neues Update wird %s eingespielt – bitte alle Arbeiten beenden. opencode startet dabei neu; eine laufende Antwort bricht ab.", when)
+	message := fmt.Sprintf("Ein neues Update wird %s eingespielt – bitte alle Arbeiten beenden. Brain-Agent startet dabei neu; eine laufende Antwort bricht ab.", when)
 	if a.info.Forced.Message != "" {
 		message += " " + a.info.Forced.Message
 	}

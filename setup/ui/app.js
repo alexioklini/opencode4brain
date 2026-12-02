@@ -1,10 +1,14 @@
-/* Brain Setup – the window of the app. Talks only to the app's own service on 127.0.0.1
-   (app_server.go). Looking needs nothing; every change needs the admin key, which stays in
-   this page's memory for a quarter of an hour and is never stored. */
+/* Brain-Agent – the window of the app. Talks only to the app's own service on 127.0.0.1
+   (app_server.go). Three tabs: "Start" opens the harness (Terminal Agent, Desktop Agent),
+   lists the open sessions and later the specialised agents, "Einstellungen" shows whether all is set up and the costs, "Admin"
+   holds the details and every change, behind the admin key, which stays in this page's
+   memory for a quarter of an hour and is never stored. For users the harness is called
+   Brain-Agent; "opencode" appears only where it is technical (admin). */
 'use strict';
 
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
-var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [] };
+var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [], tab: 'start',
+  sessions: null, folders: [], home: '', dir: '', agents: null, runs: [], agentsError: '' };
 
 // ---- helpers -------------------------------------------------------------------------------
 
@@ -75,8 +79,9 @@ function listen() {
       // The update service reported something; a fresh status follows by itself.
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
+    else if (ev.kind === 'agents') { state.runs = ev.data || []; drawAgents(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
-    else if (ev.kind === 'restart') { toast('Brain Setup startet in der neuen Version neu …'); }
+    else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
   source.onerror = function () { /* the browser reconnects by itself */ };
 }
@@ -139,8 +144,10 @@ var HEAD = {
   ok: ['check', 'Alles in Ordnung'],
   update: ['download', 'Ein Update ist verfügbar'],
   problem: ['alert', 'Es gibt Probleme'],
-  setup: ['wrench', 'opencode ist nicht eingerichtet'],
+  setup: ['wrench', 'Brain-Agent ist nicht eingerichtet'],
 };
+
+function unlocked() { return !!state.admin && Date.now() < state.adminUntil; }
 
 function render() {
   var s = state.status;
@@ -150,21 +157,380 @@ function render() {
     render.setupShown = true;
     setTimeout(setupWizard, 50);
   }
-  var html = '<div class="grid">' + heroCard(s) + costsCard(s) + accountCard(s) + versionsCard(s) + servicesCard(s) + '</div>';
-  $('main').innerHTML = html;
+  document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === state.tab); });
+  $('admin-icon').className = 'i ' + (unlocked() ? 'i-unlock' : 'i-lock');
+  if (state.tab === 'start') $('main').innerHTML = startView(s);
+  else if (state.tab === 'settings') $('main').innerHTML = settingsView(s);
+  else if (unlocked()) $('main').innerHTML = adminView(s);
+  else {
+    // A fresh state must not wipe a key being typed.
+    var typed = $('unlock-key') ? $('unlock-key').value : '';
+    $('main').innerHTML = lockView();
+    bindLock();
+    $('unlock-key').value = typed;
+  }
   bindHero();
-  $('foot').innerHTML = '<span>brain-setup ' + esc(s.version) + ' · Kanal ' + esc(s.channel) +
-    (s.manifest.serial ? ' · Stand ' + esc(s.manifest.serial) : '') + ' · geprüft ' + esc(ago(s.checked_at)) + '</span>' +
-    '<span class="links"><label class="switch" title="Das Symbol in der Menüleiste bzw. im Infobereich bei der Anmeldung starten">' +
-    '<input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '> Beim Anmelden starten</label>' +
-    '<label class="switch" title="Neue Stände von selbst einspielen, sobald 5 Minuten lang kein Chat lief; sonst nur melden">' +
-    '<input type="checkbox" id="autoupdate"' + (s.auto_update ? ' checked' : '') + '> Updates selbst einspielen</label>' +
-    '<a id="open-config">opencode.json</a><a id="open-folder">Konfigurationsordner</a><a id="open-log">Protokoll</a></span>';
+  bindStart();
+  if ($('go-settings')) $('go-settings').onclick = function () { showTab('settings'); };
+  if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); };
+  if ($('autostart')) bindAdminSwitches();
+  $('foot').innerHTML = '<span>' + (state.tab === 'admin' && unlocked()
+    ? 'brain-setup ' + esc(s.version) + ' · Kanal ' + esc(s.channel) + (s.manifest.serial ? ' · Stand ' + esc(s.manifest.serial) : '')
+    : 'Brain-Agent') + ' · geprüft ' + esc(ago(s.checked_at)) + '</span>';
+}
+
+function showTab(tab) {
+  state.tab = tab;
+  if (tab === 'start') loadSessions();
+  render();
+  $('main').scrollTop = 0;
+}
+
+// ---- start: the harness and the own applications ----
+
+function startView(s) {
+  var cli = !!s.cli.installed, desktop = !!s.desktop.installed;
+  var head = HEAD[s.overall] || HEAD.problem;
+  var dot = s.overall === 'ok' ? 'dot-ok' : s.overall === 'update' || s.overall === 'busy' ? 'dot-warn' : 'dot-err';
+  return '<div class="launch">' +
+    '<button id="go-cli"' + (cli ? '' : ' disabled') + '><div class="big-i">' + icon('terminal') + '</div><div><div class="launch-title">Terminal Agent</div>' +
+    '<div class="launch-sub">' + (cli ? 'Neue Sitzung im Terminal' : 'Noch nicht eingerichtet') + '</div></div></button>' +
+    '<button class="main" id="go-desktop"' + (desktop ? '' : ' disabled') + '><div class="big-i">' + icon('window') + '</div><div><div class="launch-title">Desktop Agent</div>' +
+    '<div class="launch-sub">' + (desktop ? 'Neue Sitzung in der Desktop-App' : 'Auf diesem Gerät nicht installiert') + '</div></div></button></div>' +
+    '<div class="folder-bar"><span class="folder-label">Arbeitsverzeichnis</span><select id="work-dir">' + folderOptions() + '</select>' +
+    '<button class="btn btn-sm" id="choose-dir">Anderer Ordner …</button></div>' +
+    '<div class="section-title">Offene Sitzungen</div><div id="open-sessions">' + sessionsList() + '</div>' +
+    '<div class="section-title">Spezialisierte Agenten <span>laufen im Hintergrund in Brain-Agent</span></div>' +
+    '<div id="special-agents">' + agentsBlock() + '</div>' +
+    '<div class="statusline"><span class="dot ' + dot + '">' + icon(s.overall === 'ok' ? 'check' : s.overall === 'update' ? 'download' : 'alert') + '</span>' +
+    '<span><b>' + esc(s.overall === 'setup' ? head[1] : (s.headline || head[1])) + '</b> – ' + esc(userSub(s)) + '</span><a id="go-settings">Einzelheiten</a></div>';
+}
+
+// The folder a new session starts in: the home folder, the folders worked in lately, or
+// one chosen in the system's dialog.
+function shortPath(dir) {
+  var home = state.home || '';
+  if (!dir || dir === home) return 'Persönlicher Ordner';
+  if (home && dir.indexOf(home) === 0) return '~' + dir.slice(home.length);
+  return dir;
+}
+function folderOptions() {
+  var dirs = (state.folders || []).slice();
+  if (state.dir && dirs.indexOf(state.dir) < 0) dirs.unshift(state.dir);
+  return '<option value="">Persönlicher Ordner</option>' + dirs.filter(function (d) { return d !== state.home; }).map(function (d) {
+    return '<option value="' + esc(d) + '"' + (d === state.dir ? ' selected' : '') + '>' + esc(shortPath(d)) + '</option>';
+  }).join('');
+}
+function sessionsList() {
+  if (!state.sessions) return '<div class="muted sessions-empty"><span class="spinner small"></span> Suche offene Sitzungen …</div>';
+  if (!state.sessions.length) return '<div class="muted sessions-empty">Keine offenen Sitzungen – oben eine neue starten.</div>';
+  return '<div class="sessions">' + state.sessions.map(function (x) {
+    var desk = x.kind === 'desktop';
+    var title = desk ? 'Desktop Agent' : 'Terminal Agent' + (x.app ? ' <span class="muted">· ' + esc(x.app) + '</span>' : '');
+    var sub = desk ? 'Die Desktop-App ist geöffnet' : (x.directory ? esc(shortPath(x.directory)) : 'Ordner unbekannt') + (x.chat ? ' · zuletzt „' + esc(x.chat) + '“' : '');
+    return '<div class="session"><span class="session-i">' + icon(desk ? 'window' : 'terminal') + '</span><div class="session-text"><div>' + title + '</div>' +
+      '<div class="session-sub">' + sub + '</div></div><button class="btn btn-sm" data-focus="' + esc(x.id) + '">Nach vorne</button></div>';
+  }).join('') + '</div>';
+}
+function bindStart() {
+  if (!$('go-cli')) return;
+  $('go-cli').onclick = function () { startSession('cli'); };
+  $('go-desktop').onclick = function () { startSession('desktop-new'); };
+  $('work-dir').onchange = function (ev) { state.dir = ev.target.value; };
+  $('choose-dir').onclick = function () {
+    var b = $('choose-dir');
+    b.disabled = true;
+    api('POST', 'choose', {}).then(function (res) {
+      if (res.dir) { state.dir = res.dir; $('work-dir').innerHTML = folderOptions(); }
+    }).catch(function (e) { toast(e.message); }).then(function () { if ($('choose-dir')) $('choose-dir').disabled = false; });
+  };
+  bindSessions();
+  bindAgents();
+}
+function bindSessions() {
+  document.querySelectorAll('[data-focus]').forEach(function (b) {
+    b.onclick = function () {
+      api('POST', 'focus', { id: b.dataset.focus }).catch(function (e) { toast(e.message); loadSessions(); });
+    };
+  });
+}
+function startSession(what) {
+  api('POST', 'open', { what: what, dir: state.dir }).then(function () {
+    toast((what === 'cli' ? 'Terminal Agent' : 'Desktop Agent') + ' startet in ' + shortPath(state.dir) + ' …');
+    setTimeout(loadSessions, 2500);
+  }).catch(function (e) { toast(e.message); });
+}
+function loadSessions() {
+  if (loadSessions.busy) return;
+  loadSessions.busy = true;
+  api('GET', 'sessions').then(function (res) {
+    state.sessions = res.sessions || [];
+    state.home = res.home || '';
+    var before = JSON.stringify(state.folders || []);
+    state.folders = res.folders || [];
+    if ($('open-sessions')) { $('open-sessions').innerHTML = sessionsList(); bindSessions(); }
+    if ($('work-dir') && before !== JSON.stringify(state.folders) && document.activeElement !== $('work-dir')) $('work-dir').innerHTML = folderOptions();
+  }).catch(function () { /* the list stays as it was */ }).then(function () { loadSessions.busy = false; });
+}
+
+// ---- specialised agents: a form, then an ordinary opencode session in the background ----
+
+function agentIcon(a, size) {
+  var svg = a && a.icon && /^\s*<svg[\s>]/.test(a.icon) ? a.icon : '';
+  return svg ? '<img class="agent-icon" style="width:' + size + 'px;height:' + size + 'px" alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">'
+    : '<span class="agent-icon fallback" style="width:' + size + 'px;height:' + size + 'px">' + icon('apps') + '</span>';
+}
+function agentDef(id) { return (state.agents || []).filter(function (a) { return a.id === id; })[0]; }
+function loadAgents() {
+  return api('GET', 'agents').then(function (res) {
+    state.agents = res.agents || [];
+    state.runs = res.runs || [];
+    state.agentsError = res.error || '';
+    drawAgents();
+  }).catch(function (e) { state.agents = []; state.agentsError = e.message; drawAgents(); });
+}
+function drawAgents() {
+  if (!$('special-agents')) return;
+  $('special-agents').innerHTML = agentsBlock();
+  bindAgents();
+}
+function agentsBlock() {
+  if (state.agents === null) return '<div class="muted sessions-empty"><span class="spinner small"></span> Lade Agenten …</div>';
+  var html = '';
+  if (state.agentsError) html += '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>';
+  if (!state.agents.length) {
+    html += '<div class="apps-empty"><div class="app-i">' + icon('apps') + '</div><div>Für dieses Gerät sind noch keine spezialisierten Agenten freigegeben.</div></div>';
+  } else {
+    html += '<div class="agents">' + state.agents.map(function (a) {
+      return '<button class="agent-card" data-agent="' + esc(a.id) + '">' + agentIcon(a, 40) +
+        '<div><div class="agent-name">' + esc(a.name) + '</div><div class="agent-desc">' + esc(a.description || '') + '</div></div></button>';
+    }).join('') + '</div>';
+  }
+  if (state.runs && state.runs.length) {
+    html += '<div class="section-title" style="margin-top:18px">Aufträge</div><div class="sessions">' + state.runs.map(runRow).join('') + '</div>';
+  }
+  return html;
+}
+function minutes(iso) {
+  var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  return m < 1 ? 'gerade gestartet' : 'seit ' + m + ' Min.';
+}
+function runRow(r) {
+  var def = agentDef(r.agent), sub = '', actions = '';
+  if (r.state === 'running') {
+    sub = '<span class="spinner small"></span> läuft ' + minutes(r.started);
+    actions = '<button class="btn btn-sm" data-run-stop="' + esc(r.id) + '">Abbrechen</button>';
+  } else if (r.state === 'waiting') {
+    var p = r.permission || {};
+    sub = '<span class="text-warn">' + icon('alert') + ' Wartet auf Freigabe: ' + esc(p.action || '') + (p.resources && p.resources.length ? ' – ' + esc(p.resources.join(', ')) : '') + '</span>';
+    actions = '<button class="btn btn-sm" data-run-perm="reject" data-id="' + esc(r.id) + '">Ablehnen</button><button class="btn btn-sm btn-primary" data-run-perm="once" data-id="' + esc(r.id) + '">Erlauben</button>';
+  } else if (r.state === 'done') {
+    sub = '<span class="text-ok">' + icon('check') + ' Fertig</span>' + (r.output ? ' · ' + esc(shortPath(r.output)) : '');
+    if (r.output) actions = '<button class="btn btn-sm" data-run-open="folder" data-id="' + esc(r.id) + '">Im Ordner zeigen</button><button class="btn btn-sm btn-primary" data-run-open="file" data-id="' + esc(r.id) + '">Öffnen</button>';
+  } else if (r.state === 'stopped') {
+    sub = '<span class="muted">Abgebrochen</span>';
+  } else {
+    sub = '<span class="text-err">' + icon('x') + ' ' + esc(r.error || 'Fehlgeschlagen') + '</span>';
+    actions = '<button class="btn btn-sm" data-run-open="folder" data-id="' + esc(r.id) + '">Ordner öffnen</button>';
+  }
+  var reply = r.text && (r.state === 'done' || r.state === 'failed') ? '<details class="run-reply"><summary>Antwort des Agenten</summary><div class="selectable">' + esc(r.text) + '</div></details>' : '';
+  return '<div class="session run"><span class="run-i">' + agentIcon(def, 32) + '</span><div class="session-text"><div>' + esc(r.title || r.name) + '</div>' +
+    '<div class="session-sub run-sub">' + sub + '</div>' + reply + '</div><div class="run-actions">' + actions + '</div></div>';
+}
+function bindAgents() {
+  document.querySelectorAll('[data-agent]').forEach(function (b) { b.onclick = function () { agentForm(agentDef(b.dataset.agent)); }; });
+  document.querySelectorAll('[data-run-stop]').forEach(function (b) {
+    b.onclick = function () { api('POST', 'agents/stop', { id: b.dataset.runStop }).catch(function (e) { toast(e.message); }); };
+  });
+  document.querySelectorAll('[data-run-perm]').forEach(function (b) {
+    b.onclick = function () { api('POST', 'agents/permission', { id: b.dataset.id, what: b.dataset.runPerm }).catch(function (e) { toast(e.message); }); };
+  });
+  document.querySelectorAll('[data-run-open]').forEach(function (b) {
+    b.onclick = function () { api('POST', 'agents/open', { id: b.dataset.id, what: b.dataset.runOpen }).catch(function (e) { toast(e.message); }); };
+  });
+}
+// Running jobs show their minutes; the list redraws itself while one runs.
+setInterval(function () {
+  if (state.tab === 'start' && (state.runs || []).some(function (r) { return r.state === 'running'; }) && $('overlay').classList.contains('hidden')) drawAgents();
+}, 30000);
+
+function agentForm(a) {
+  if (!a) return;
+  var fields = (a.inputs || []).map(function (f) {
+    var id = 'af-' + f.id, req = f.required ? ' <span class="text-err">*</span>' : ' <span class="muted">(optional)</span>';
+    var value = f.default || '', control;
+    if (f.type === 'select') {
+      control = '<select id="' + id + '">' + (f.required ? '' : '<option value="">–</option>') + (f.options || []).map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+    } else if (f.type === 'textarea') {
+      control = '<textarea id="' + id + '" rows="4" placeholder="' + esc(f.placeholder || '') + '">' + esc(value) + '</textarea>';
+    } else if (f.type === 'folder' || f.type === 'file') {
+      control = '<div class="input-wrap"><input type="text" id="' + id + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" spellcheck="false">' +
+        '<button class="btn btn-sm" data-pick="' + esc(f.type) + '" data-for="' + id + '">Wählen …</button></div>';
+    } else {
+      control = '<input type="' + (f.type === 'date' ? 'date' : 'text') + '" id="' + id + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off">';
+    }
+    return '<div class="field"><label for="' + id + '">' + esc(f.label) + req + '</label>' + control +
+      '<div class="hint" id="' + id + '-hint">' + esc(f.hint || '') + '</div></div>';
+  }).join('');
+  sheet('<div class="sheet-head"><div class="sheet-title agent-head">' + agentIcon(a, 36) + '<span>' + esc(a.name) + '</span></div></div>' +
+    '<div class="sheet-body"><p class="lead">' + esc(a.description || '') + '</p>' + fields +
+    '<div class="callout err hidden" id="af-err"></div>' +
+    '<p class="muted" style="font-size:12.5px;margin:4px 0 0">Läuft als Chat im Brain-Agent-Dienst dieses Geräts; er erscheint auch in Terminal Agent und Desktop Agent.</p></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="af-cancel">Abbrechen</button><button class="btn btn-primary" id="af-go">Starten</button></div></div>');
+  $('af-cancel').onclick = closeSheet;
+  document.querySelectorAll('[data-pick]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      api('POST', b.dataset.pick === 'file' ? 'choosefile' : 'choose', {}).then(function (res) {
+        var v = res.dir || res.file;
+        if (v) $(b.dataset.for).value = v;
+      }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
+    };
+  });
+  var first = document.querySelector('#sheet input, #sheet textarea');
+  if (first) first.focus();
+  $('af-go').onclick = function () {
+    var values = {}, missing = false;
+    (a.inputs || []).forEach(function (f) {
+      var el = $('af-' + f.id), v = (el.value || '').trim();
+      el.classList.remove('bad');
+      if (f.required && !v) { el.classList.add('bad'); $('af-' + f.id + '-hint').textContent = 'Bitte angeben.'; missing = true; }
+      values[f.id] = v;
+    });
+    if (missing) return;
+    var go = $('af-go');
+    go.disabled = true;
+    go.innerHTML = '<span class="spinner small"></span> Startet …';
+    api('POST', 'agents/run', { id: a.id, values: values }).then(function (run) {
+      closeSheet();
+      toast(a.name + ' läuft – das Ergebnis erscheint unter „Aufträge“.');
+      state.runs = [run].concat((state.runs || []).filter(function (r) { return r.id !== run.id; }));
+      drawAgents();
+    }).catch(function (e) {
+      $('af-err').textContent = e.message;
+      $('af-err').classList.remove('hidden');
+      go.disabled = false;
+      go.textContent = 'Starten';
+    });
+  };
+}
+
+// The state in words for users: what it means for them, not how it is made.
+function userSub(s) {
+  var a = s.agent;
+  switch (s.overall) {
+    case 'ok': return 'Brain-Agent ist bereit.';
+    case 'update':
+      if (a && s.agent_running && a.state === 'updating') return 'Die neue Version wird gerade eingespielt.';
+      if (a && s.agent_running && a.state === 'forced') return 'Die neue Version wird gleich eingespielt – bitte laufende Arbeiten beenden.';
+      return s.agent_running && s.auto_update ? 'Sie wird von selbst eingespielt, sobald 5 Minuten lang kein Chat lief.' : 'Die IT spielt sie ein.';
+    case 'setup': return 'Die Einrichtung erfolgt im Admin-Bereich.';
+    case 'busy': return 'Ein Vorgang läuft.';
+  }
+  return 'Einzelheiten unter „Einstellungen“; bleibt es so, bitte an die IT wenden.';
+}
+
+// ---- settings: is all set up, and the costs ----
+
+function settingsView(s) {
+  var head = HEAD[s.overall] || HEAD.problem;
+  return '<div class="grid"><section class="card span2 hero state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
+    '<div class="hero-text"><div class="hero-title">' + esc(s.overall === 'setup' ? head[1] : (s.headline || head[1])) + '</div>' +
+    '<div class="hero-sub">' + esc(userSub(s)) + '</div></div></section>' +
+    '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
+      return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
+        icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
+    }).join('') + '</ul></section>' + costsCard(s) + '</div>';
+}
+
+// [ok (true | 'warn' | false), text, detail]
+function userChecks(s) {
+  var list = [];
+  if (!s.cli.installed) list.push([false, 'Brain-Agent ist nicht installiert', 'Die Einrichtung erfolgt im Admin-Bereich.']);
+  else list.push([true, 'Brain-Agent ist installiert', s.desktop.installed ? 'Desktop-App und Terminal' : 'Terminal']);
+  if (s.user) list.push([true, 'Angemeldet als ' + s.user.display_name, s.user.teams && s.user.teams.length ? 'Team ' + s.user.teams.join(', ') : '']);
+  var missing = (s.credentials || []).filter(function (c) { return !c.present; });
+  if (missing.length) list.push([false, 'Zugangsdaten fehlen', missing.map(function (c) { return c.label; }).join(', ')]);
+  (s.checks || []).forEach(function (c) {
+    var i = c.text.indexOf(': ');
+    var name = i > 0 ? c.text.slice(0, i) : c.text, detail = i > 0 ? c.text.slice(i + 2).replace(/\s*\([^)]*\)\s*$/, '') : '';
+    list.push([c.ok, name, detail]);
+  });
+  if (s.cli.installed) {
+    list.push([s.service.running, s.service.running ? 'Brain-Agent-Dienst läuft' : 'Der Brain-Agent-Dienst antwortet nicht',
+      s.service.running && s.service.sessions ? s.service.sessions + ' laufende Sitzung(en)' : '']);
+    var bad = (s.plugins || []).filter(function (p) { return p.status && p.status !== 'active'; });
+    if (bad.length) list.push([false, 'Erweiterungen nicht geladen', bad.map(function (p) { return p.name; }).join(', ')]);
+  }
+  if (s.config.exists && !s.config.valid) list.push([false, 'Die Konfiguration ist fehlerhaft', 'Bitte an die IT wenden.']);
+  if (s.other_cli) list.push([false, 'Eine zweite Installation stört', 'Bitte an die IT wenden.']);
+  if (s.failed) list.push([false, 'Das letzte Update ist gescheitert', 'Es wurde zurückgenommen; die IT kümmert sich.']);
+  else if ((s.deviations || []).length) list.push(['warn', 'Neue Version da', userSub(Object.assign({}, s, { overall: 'update' }))]);
+  else if (s.cli.installed && !s.manifest.error) list.push([true, 'Aktuelle Version', s.manifest.serial ? 'Stand ' + s.manifest.serial : '']);
+  if (s.manifest.error) list.push(['warn', 'Der zentrale Stand ist nicht erreichbar', 'Neue Versionen werden erst danach erkannt.']);
+  if (s.cli.installed) list.push([s.agent_running ? true : 'warn', s.agent_running ? (s.auto_update ? 'Updates kommen von selbst' : 'Neue Versionen werden gemeldet') : 'Der Update-Dienst läuft nicht', '']);
+  return list;
+}
+
+// ---- admin: behind the key ----
+
+function lockView() {
+  return '<div class="card lockcard"><div class="hero-icon">' + icon('lock') + '</div>' +
+    '<div class="hero-title" style="font-size:17px">Admin-Bereich</div>' +
+    '<p class="lead" style="margin-top:6px">Einrichten, Zugangsdaten, Versionen, Prüfungen und Updates – nur mit dem Admin-Schlüssel. Er wird nicht gespeichert.</p>' +
+    '<div class="field"><input type="password" id="unlock-key" autocomplete="off" placeholder="xxxx-xxxx-…"></div>' +
+    '<div class="callout err hidden" id="unlock-err"></div>' +
+    '<button class="btn btn-primary" id="unlock-ok" style="width:100%;justify-content:center">' + icon('unlock') + 'Entsperren</button></div>';
+}
+
+function bindLock() {
+  var input = $('unlock-key');
+  input.focus();
+  var submit = function () {
+    var key = input.value.trim();
+    if (!key) return;
+    $('unlock-ok').disabled = true;
+    api('POST', 'admin', { key: key }).then(function () {
+      state.admin = key;
+      state.adminUntil = Date.now() + 15 * 60 * 1000;
+      render();
+    }).catch(function (e) {
+      $('unlock-err').textContent = e.message;
+      $('unlock-err').classList.remove('hidden');
+      $('unlock-ok').disabled = false;
+      input.select();
+    });
+  };
+  $('unlock-ok').onclick = submit;
+  input.onkeydown = function (ev) { if (ev.key === 'Enter') submit(); };
+}
+
+function adminView(s) {
+  var left = Math.max(1, Math.ceil((state.adminUntil - Date.now()) / 60000));
+  return '<div class="admin-bar"><span>' + icon('unlock') + 'Entsperrt – noch ' + left + ' Min.</span>' +
+    '<button class="btn btn-sm" id="lock">' + icon('lock') + 'Sperren</button></div>' +
+    '<div class="grid">' + heroCard(s) + accountCard(s) + versionsCard(s) + servicesCard(s) + deviceCard(s) + '</div>';
+}
+
+function deviceCard(s) {
+  return '<section class="card span2"><h2>Einstellungen des Geräts</h2>' +
+    '<label class="check-line"><input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '><span>Beim Anmelden starten' +
+    '<div class="hint">Das Brain-Agent-Symbol startet mit der Anmeldung (Menüleiste bzw. Infobereich).</div></span></label>' +
+    '<label class="check-line"><input type="checkbox" id="autoupdate"' + (s.auto_update ? ' checked' : '') + '><span>Updates selbst einspielen' +
+    '<div class="hint">Neue Stände werden eingespielt, sobald 5 Minuten lang kein Chat lief; sonst nur gemeldet.</div></span></label>' +
+    '<div class="tools"><button class="btn btn-sm" id="open-config">opencode.json</button><button class="btn btn-sm" id="open-folder">Konfigurationsordner</button>' +
+    '<button class="btn btn-sm" id="open-log">Protokoll</button></div></section>';
+}
+
+function bindAdminSwitches() {
   $('autostart').onchange = function (ev) {
     var on = ev.target.checked;
     ev.target.checked = !on;
     withAdmin(function () {
       api('POST', 'autostart', { on: on }, true).then(function () {
+        closeSheet();
         $('autostart').checked = on;
         toast(on ? 'Das Symbol startet bei der Anmeldung.' : 'Das Symbol startet nicht mehr bei der Anmeldung.');
       }).catch(function (e) { toast(e.message); });
@@ -608,11 +974,11 @@ function resultStep() {
           (problems.length ? '<ul class="checks" style="margin-top:14px">' + problems.map(function (p) {
             return '<li><span class="dot dot-err">' + icon('x') + '</span><span>' + esc(p) + '</span></li>';
           }).join('') + '</ul>' : '') +
-          (s.overall === 'ok' ? '<p class="lead" style="text-align:center;margin-top:10px">opencode ist bereit.</p>' +
-            '<div style="display:flex;gap:8px;justify-content:center"><button class="btn" id="res-cli">' + icon('terminal') + 'Im Terminal öffnen</button>' +
-            '<button class="btn btn-primary" id="res-desktop">' + icon('window') + 'Desktop öffnen</button></div>' : '');
-        if ($('res-cli')) $('res-cli').onclick = function () { open('cli'); };
-        if ($('res-desktop')) $('res-desktop').onclick = function () { open('desktop'); };
+          (s.overall === 'ok' ? '<p class="lead" style="text-align:center;margin-top:10px">Brain-Agent ist bereit.</p>' +
+            '<div style="display:flex;gap:8px;justify-content:center"><button class="btn" id="res-cli">' + icon('terminal') + 'Terminal Agent</button>' +
+            '<button class="btn btn-primary" id="res-desktop">' + icon('window') + 'Desktop Agent</button></div>' : '');
+        if ($('res-cli')) $('res-cli').onclick = function () { closeSheet(); showTab('start'); startSession('cli'); };
+        if ($('res-desktop')) $('res-desktop').onclick = function () { closeSheet(); showTab('start'); startSession('desktop-new'); };
       });
     },
   };
@@ -620,13 +986,13 @@ function resultStep() {
 
 function setupWizard() {
   var s = state.status;
-  wizard('opencode einrichten', [
+  wizard('Brain-Agent einrichten', [
     {
       title: 'Willkommen',
       enter: function (body, ctx) {
         ctx.desktop = ctx.desktop !== false;
         ctx.autostart = ctx.autostart !== false;
-        body.innerHTML = '<p class="lead">Der Assistent richtet opencode auf diesem Gerät vollständig ein:</p><ul class="checks">' +
+        body.innerHTML = '<p class="lead">Der Assistent richtet Brain-Agent (opencode) auf diesem Gerät vollständig ein:</p><ul class="checks">' +
           ['Zugangsdaten abfragen und prüfen (bleiben auf diesem Gerät)', 'Modelle, Plugins und Versionen vom zentralen Stand holen',
            'opencode CLI und Desktop-App laden und installieren', 'opencode.json anlegen und den Dienst starten'].map(function (t) {
             return '<li><span class="dot dot-ok">' + icon('check') + '</span><span>' + t + '</span></li>';
@@ -736,9 +1102,18 @@ function fixWizard() {
 
 // ---- start ---------------------------------------------------------------------------------
 
-$('open-desktop').onclick = function () { open('desktop'); };
-$('open-cli').onclick = function () { open('cli'); };
+document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
+// The open sessions: looked at while the start page is shown.
+setInterval(function () { if (state.tab === 'start' && !document.hidden) loadSessions(); }, 5000);
+// The admin key runs out after a quarter of an hour: the admin tab locks itself again.
+setInterval(function () {
+  if (state.tab !== 'admin' || !state.admin || !$('overlay').classList.contains('hidden')) return;
+  if (!unlocked()) { state.admin = null; state.adminUntil = 0; }
+  render();
+}, 30000);
 listen();
+loadSessions();
+loadAgents();
 api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
   $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });

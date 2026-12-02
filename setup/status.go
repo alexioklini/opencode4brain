@@ -127,11 +127,11 @@ type deviceStatus struct {
 		At     string `json:"at"`
 		Reason string `json:"reason"`
 	} `json:"failed,omitempty"`
-	Autostart  bool           `json:"autostart"`
-	AutoUpdate bool           `json:"auto_update"`
-	Channel    string         `json:"channel"`
-	Sources    []string       `json:"sources"`
-	CheckedAt  string         `json:"checked_at"`
+	Autostart  bool     `json:"autostart"`
+	AutoUpdate bool     `json:"auto_update"`
+	Channel    string   `json:"channel"`
+	Sources    []string `json:"sources"`
+	CheckedAt  string   `json:"checked_at"`
 
 	manifest *manifest
 }
@@ -314,7 +314,7 @@ func (s *deviceStatus) assess() {
 	bad = bad || s.OtherCLI != nil || s.Failed != nil
 	switch {
 	case s.CLI.Installed == "" || !s.Config.Exists || missing:
-		s.Overall, s.Headline = "setup", "opencode ist nicht eingerichtet"
+		s.Overall, s.Headline = "setup", "Brain-Agent ist nicht eingerichtet"
 	case bad:
 		s.Overall, s.Headline = "problem", "Es gibt Probleme"
 		if s.Failed != nil && len(s.problemList()) == 1 {
@@ -485,7 +485,7 @@ var addressPattern = regexp.MustCompile(`https?://[^\s)]+`)
 // report tells the router the state of this device. Addresses and keys are not part
 // of it; an address inside a message is replaced.
 func (e *env) report(s *deviceStatus) error {
-	if s.manifest == nil || s.manifest.Report == nil {
+	if s.manifest == nil || s.manifest.Report == nil || os.Getenv("BRAIN_SETUP_NO_REPORT") != "" { // tests on a real device
 		return nil
 	}
 	st := e.loadState()

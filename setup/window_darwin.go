@@ -55,7 +55,7 @@ func runWindow(e *env, url string) int {
 		return exitOK
 	}
 	defer w.Destroy()
-	w.SetTitle("Brain Setup – opencode")
+	w.SetTitle("Brain-Agent")
 	w.SetSize(1060, 800, webview.HintNone)
 	w.SetSize(760, 560, webview.HintMin)
 	w.Bind("brainFocus", func() {

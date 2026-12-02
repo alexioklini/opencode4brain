@@ -20,7 +20,7 @@ func runWindow(e *env, url string) int {
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		AutoFocus:     true,
 		DataPath:      filepath.Join(e.base, "webview"),
-		WindowOptions: webview2.WindowOptions{Title: "Brain Setup – opencode", Width: 1060, Height: 800, Center: true},
+		WindowOptions: webview2.WindowOptions{Title: "Brain-Agent", Width: 1060, Height: 800, Center: true},
 	})
 	if w == nil {
 		// Without the WebView2 runtime the page opens in the browser.

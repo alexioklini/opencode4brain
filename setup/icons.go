@@ -133,12 +133,18 @@ func trayColorPNG(state string) []byte {
 	return encodePNG(draw(36, state, stateColor[state], color.NRGBA{255, 255, 255, 255}, false, nil))
 }
 
-// trayICO: the coloured shield for the Windows notification area, in three sizes.
+// trayICO: the app icon for the Windows notification area (white shield on a rounded
+// square), the sign of the state cut out; the square in the colour of the state, blue as
+// the app icon while all is well or the state is being found out.
 func trayICO(state string) []byte {
+	bg := appBlue
+	if state != "ok" && state != "busy" {
+		bg = stateColor[state]
+	}
 	var images [][]byte
-	sizes := []int{16, 32, 48}
+	sizes := []int{16, 20, 24, 32, 48}
 	for _, s := range sizes {
-		images = append(images, encodePNG(draw(s, state, stateColor[state], color.NRGBA{255, 255, 255, 255}, false, nil)))
+		images = append(images, encodePNG(draw(s, state, color.NRGBA{255, 255, 255, 255}, bg, true, &bg)))
 	}
 	var buf bytes.Buffer
 	binary.Write(&buf, binary.LittleEndian, []uint16{0, 1, uint16(len(images))})
@@ -157,8 +163,10 @@ func trayICO(state string) []byte {
 }
 
 // appIconPNG: white shield with a check on a blue rounded square.
+var appBlue = color.NRGBA{0x25, 0x4b, 0xd6, 255}
+
 func appIconPNG(size int) []byte {
-	bg := color.NRGBA{0x25, 0x4b, 0xd6, 255}
+	bg := appBlue
 	return encodePNG(draw(size, "ok", color.NRGBA{255, 255, 255, 255}, bg, true, &bg))
 }
 
