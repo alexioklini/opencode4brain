@@ -718,6 +718,13 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   – ein spezialisierter Agent, gestartet aus der brain-setup-App oder einer opencode-Automation –
   fragt gar nicht erst: Neue Funde werden sofort gedeckt, ohne Ereignis und ohne Wartezeit. Derselbe
   Agent als Befehl im normalen Chat fragt wie gewohnt.
+  Ab 0.14.2 wird dort außerdem enger gesucht (Anlass: ein KYC-Auftrag am 02.12.2026, in dem eine
+  Befehlsausgabe mit dem Impressum einer Webseite Adresse, Firmenbuchnummer und eine Seitenangabe
+  als neue Funde lieferte): Nur die Werte des Formulars (`metadata.piiInput`) werden voll
+  durchsucht, der feste Text des Auftrags nur auf sie. Hat das Formular kein Dateifeld
+  (`metadata.piiTools: "known"`), werden auch Befehle, Code Mode und MCP-Werkzeuge nur auf
+  Bekanntes geprüft. Gelesene Dateien (`read`) bleiben voll geprüft; mit Dateifeld bleibt alles wie
+  in einem normalen Chat, damit eine Kundendatei, die der Agent per Befehl ausliest, gedeckt wird.
 - **Niemand da:** Übernimmt innerhalb von 2 Sekunden keine Oberfläche die Prüfung (etwa bei
   `opencode run`), werden die Werte ohne Entscheidung gedeckt. Sie gelten als „offen“ und
   werden bei der nächsten Anfrage des Chats wieder zur Entscheidung vorgelegt.

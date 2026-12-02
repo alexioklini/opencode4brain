@@ -80,15 +80,22 @@ const plugin = {
     // Chats nobody watches: a specialised agent started from the brain-setup app, by a schedule or
     // an event marks its session `metadata.unattended`. There nothing is put to a person – new
     // findings are masked at once. The same agent typed into a normal chat asks as usual.
+    // `metadata.piiInput` (the values of the form) and `metadata.piiTools: "known"` (no file in
+    // the form) narrow the search: only the form values are searched in full; the fixed text of
+    // the task and every tool result except a read file are searched for known values only – a
+    // command that reworks a web page finds nothing new there.
     const unattended = new Map()
     async function vaultSession(sessionID) {
       if (roots.has(sessionID)) return roots.get(sessionID)
       let root = sessionID
-      let alone = false
+      let alone = null
       try {
         for (let depth = 0; depth < 8; depth++) {
           const session = await ctx.session.get({ sessionID: root })
-          if (session && session.metadata && session.metadata.unattended === true) alone = true
+          const meta = session && session.metadata
+          if (meta && meta.unattended === true && !alone) {
+            alone = { input: typeof meta.piiInput === "string" ? meta.piiInput : "", known: meta.piiTools === "known" }
+          }
           const parent = session && (session.parentID || (session.parent && session.parent.id))
           if (!parent) break
           root = parent
@@ -250,8 +257,19 @@ const plugin = {
         const batch = piiCollect(input, options, await messageKinds(input.sessionID), place ? place.files : undefined)
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
-        const ask = interactive && options.review !== false && !unattended.get(input.sessionID)
-        let result = await vault.anonymize(sessionID, batch.items, ask, options.confidential !== false)
+        const run = unattended.get(input.sessionID)
+        const ask = interactive && options.review !== false && !run
+        let items = batch.items
+        if (run && run.input) {
+          // The form values are searched in full on their own; the rest of the task only for them.
+          items = [{ text: run.input, mode: "full", source: "Eingabe" }, ...batch.items.map((item) =>
+            item.source === "Eingabe" && item.mode === "full" ? { ...item, mode: "vault" }
+              : run.known && item.mode === "fast" ? { ...item, mode: "vault" } : item)]
+        } else if (run && run.known) {
+          items = batch.items.map((item) => item.mode === "fast" ? { ...item, mode: "vault" } : item)
+        }
+        const skip = items.length - batch.items.length
+        let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false)
         if (result.confidential && result.confidential.length) {
           if (onConfidential && onConfidential(input)) return
           throw new Confidential(piiConfidentialMessage(result.confidential, input.model, options))
@@ -263,9 +281,9 @@ const plugin = {
             const status = await vault.wait(result.review.id)
             if (status !== "waiting") break
           }
-          result = await vault.anonymize(sessionID, batch.items, false, false)
+          result = await vault.anonymize(sessionID, items, false, false)
         }
-        const masked = batch.apply(result.texts)
+        const masked = batch.apply(skip ? result.texts.slice(skip) : result.texts)
         if (masked && Array.isArray(input.system) && options.modelNote !== false) {
           input.system.push({ type: "text", text: PII_MODEL_NOTE })
         }

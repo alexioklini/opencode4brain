@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 02.12.2026 · `brain-setup` 0.5.0 · macOS und Windows · opencode 2.4.3
+Stand: 02.12.2026 · `brain-setup` 0.5.1 · macOS und Windows · opencode 2.4.3
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
 **von selbst** auf dem aktuellen Stand hält:
@@ -629,6 +629,10 @@ der Sitzung `metadata.unattended`. Dort sind Fragen des Agenten verboten, und da
 (≥ 0.14.1) legt neue Funde keinem Menschen vor, sondern deckt sie sofort – bei einem
 Cloud-Modell; ein lokales Modell bekommt die Werte wie immer ungedeckt. Werkzeuge (Websuche)
 bekommen die echten Werte. Derselbe Agent als `/befehl` im normalen Chat fragt wie gewohnt.
+Seit 0.5.1 (Plugin 0.14.2) legt die App die Formularwerte in `metadata.piiInput` ab: nur sie werden
+voll durchsucht, der Vorlagentext („Wiener Privatbank SE“, OFAC …) bleibt lesbar. Ohne Dateifeld
+(`metadata.piiTools: "known"`) prüft der PII-Schutz Befehlsausgaben und andere Werkzeuge nur auf
+bekannte Werte – öffentliche Webinhalte, die der Agent weiterverarbeitet, ergeben keine neuen Funde.
 
 **Aufträge.** Die App zeigt die letzten Aufträge (aus der App und aus Automationen,
 `~/.brain-setup/runs.json`): läuft (mit „Abbrechen“), wartet auf eine Freigabe (mit „Erlauben“

@@ -348,12 +348,36 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 		title = fill(def.Title, v)
 	}
 
+	// For the PII protection (plugin ≥ 0.14.2): the values typed into the form are the only text
+	// searched in full; without a file in the form, tool results only for those known values.
+	var typed []string
+	hasFile := false
+	for _, in := range def.Inputs {
+		switch in.Type {
+		case "file":
+			hasFile = true
+		case "text", "textarea", "date":
+			if val := v[in.ID]; val != "" {
+				if in.Type == "date" && v[in.ID+".de"] != "" {
+					val = v[in.ID+".de"]
+				}
+				typed = append(typed, in.Label+": "+val)
+			}
+		}
+	}
+	meta := map[string]any{"brainAgent": def.ID, "version": def.Version, "trigger": trigger, "unattended": true}
+	if len(typed) > 0 {
+		meta["piiInput"] = strings.Join(typed, "\n")
+	}
+	if !hasFile {
+		meta["piiTools"] = "known"
+	}
 	create := map[string]any{
 		"title":    title,
 		"location": map[string]string{"directory": dir},
 		// unattended: nobody answers here – no questions, and the PII protection masks new findings
 		// at once (plugin ≥ 0.14.1). The same agent used in a normal chat asks as usual.
-		"metadata": map[string]any{"brainAgent": def.ID, "version": def.Version, "trigger": trigger, "unattended": true},
+		"metadata": meta,
 	}
 	if def.Agent != "" {
 		create["agent"] = def.Agent

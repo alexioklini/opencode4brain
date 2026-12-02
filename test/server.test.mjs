@@ -184,6 +184,34 @@ test("a chat of a specialised agent started from the app never asks: findings ar
   }
 })
 
+test("a specialised agent from the app: only the form values are searched in full, commands and the task text for known values", async () => {
+  const host = await load(OPTIONS, { sessions: { ses_kyc: { id: "ses_kyc", metadata: { brainAgent: "kyc", unattended: true,
+    piiTools: "known", piiInput: "Vorname: Lukas\nNachname: Maier" } } } })
+  try {
+    const input = {
+      sessionID: "ses_kyc", model: { providerID: "llmrouter", modelID: "epos-5.3" }, system: [],
+      messages: [
+        { role: "user", content: [{ type: "text", text: "KYC für die Wiener Privatbank: Lukas Maier" }] },
+        { role: "assistant", content: [
+          { type: "tool-call", id: "s1", name: "shell", input: { command: "python seite.py" } },
+          { type: "tool-call", id: "r1", name: "read", input: { path: "/tmp/kunde.txt" } }] },
+        { role: "tool", content: [
+          { type: "tool-result", id: "s1", name: "shell", result: { type: "text", value: "Impressum Lukas Maier, Tel. +43 1 534 31" } },
+          { type: "tool-result", id: "r1", name: "read", result: { type: "text", value: "Akte" } }] }],
+    }
+    await host.hooks.context(input)
+    const sent = host.calls.find((call) => call.path === "/v1/anonymize").body.items
+    const mode = (start) => sent.find((item) => item.text.startsWith(start)).mode
+    assert.equal(sent[0].text, "Vorname: Lukas\nNachname: Maier")
+    assert.deepEqual([mode("Vorname"), mode("KYC für"), mode("Impressum"), mode("Akte")], ["full", "vault", "vault", "full"])
+    // The extra item is not written anywhere: the request keeps its own parts, masked.
+    assert.equal(input.messages[0].content[0].text, "KYC für die Wiener Privatbank: [[PERSON_1]]")
+    assert.equal(input.messages[2].content[0].result.value, "Impressum [[PERSON_1]], Tel. +43 1 534 31")
+  } finally {
+    host.restore()
+  }
+})
+
 test("title, compaction and generate requests are masked without asking", async () => {
   const host = await load(OPTIONS)
   try {
