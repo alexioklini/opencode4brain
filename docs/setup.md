@@ -187,6 +187,14 @@ gefragt (außer mit `--force`).
    `~/.brain-setup/rollback/`. Endet der Lauf mit einem Fehler, kommt sie zurück und der Dienst
    startet nochmals neu – das Gerät steht dann wieder vollständig auf dem Stand davor. Die
    Desktop-App wird nicht zurückgenommen (sie aktualisiert sich ohnehin selbst, »mindestens«).
+   Ein fehlerfreier Lauf räumt danach den Plugin-Cache von opencode auf (seit 0.6.1): opencode
+   legt für jede Plugin-Version einen eigenen Ordner in `~/.cache/opencode/npm/` an (Windows:
+   `%USERPROFILE%\.cache\opencode\npm\`) und löscht alte nie. Entfernt werden nur Ordner, deren
+   `package.json` auf dieses Repository zeigt und deren Version (Plugin oder Wiki) die
+   `opencode.json`/`tui.json` nicht mehr nennt; nennt die Konfiguration keine, bleibt alles. Ein
+   unter Windows noch belegter Ordner geht beim nächsten Update. Übrige Reste: alte Programme
+   (`.old-…`, unter Windows) verschwinden beim nächsten Lauf, Downloads gleich nach dem
+   Installieren, die Desktop-App wird ersetzt (macOS) bzw. von ihrem Installer überschrieben.
 9. **Update-Dienst einrichten**: Nach jedem Lauf von Hand (`install`, `update`) wird der
    Update-Dienst angelegt bzw. auf das aktuelle Programm gesetzt und gestartet.
 

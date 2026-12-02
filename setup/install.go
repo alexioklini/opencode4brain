@@ -4,6 +4,7 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,89 @@ func (e *env) replaceFile(fresh, target string) error {
 		return nil
 	}
 	return os.Rename(fresh, target)
+}
+
+// pluginRepo: the plugins from this repository (opencode4brain, wiki) as opencode caches them.
+const pluginRepo = "alexioklini/opencode4brain"
+
+var pluginRef = regexp.MustCompile(`alexioklini/opencode4brain(?:\.git)?#([^"'\s]+)`)
+
+// pluginCacheDir: where opencode keeps the installed plugin packages, one folder per version
+// (xdg-basedir: ~/.cache/opencode on every system unless XDG_CACHE_HOME says otherwise).
+func (e *env) pluginCacheDir() string {
+	if x := os.Getenv("XDG_CACHE_HOME"); x != "" {
+		return filepath.Join(x, "opencode", "npm")
+	}
+	return filepath.Join(e.home, ".cache", "opencode", "npm")
+}
+
+// prunePluginCache removes the folders opencode keeps for plugin versions of this repository
+// that the configuration no longer names: opencode loads a new folder for every version and
+// never deletes the old ones. Only folders whose package.json points at this repository are
+// touched; nothing at all when the configuration names none (unreadable, not set up). A folder
+// still in use on Windows stays and goes at the next update.
+func (e *env) prunePluginCache() {
+	keep := map[string]bool{}
+	for _, f := range []string{e.configFile(), filepath.Join(e.configDir(), "tui.json")} {
+		data, _ := os.ReadFile(f)
+		for _, m := range pluginRef.FindAllStringSubmatch(string(data), -1) {
+			keep[m[1]] = true
+		}
+	}
+	if len(keep) == 0 {
+		return
+	}
+	dirs, _ := os.ReadDir(e.pluginCacheDir())
+	removed := 0
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		dir := filepath.Join(e.pluginCacheDir(), d.Name())
+		refs := cachedPluginRefs(dir)
+		if len(refs) == 0 {
+			continue
+		}
+		used := false
+		for _, ref := range refs {
+			used = used || keep[ref]
+		}
+		if !used && os.RemoveAll(dir) == nil {
+			removed++
+		}
+	}
+	if removed > 0 {
+		e.say("• %d alte Plugin-Versionen aus dem Cache von opencode entfernt", removed)
+	}
+}
+
+// cachedPluginRefs: the git refs of this repository a cache folder holds (package.json in the
+// folder or one level down); none when it holds anything else.
+func cachedPluginRefs(dir string) []string {
+	files, _ := filepath.Glob(filepath.Join(dir, "*", "package.json"))
+	files = append(files, filepath.Join(dir, "package.json"))
+	var refs []string
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var pkg struct {
+			Dependencies map[string]string `json:"dependencies"`
+		}
+		if json.Unmarshal(data, &pkg) != nil {
+			continue
+		}
+		for _, spec := range pkg.Dependencies {
+			if !strings.Contains(spec, pluginRepo) {
+				return nil // something else in the same folder: leave it alone
+			}
+			if m := pluginRef.FindStringSubmatch(spec); m != nil {
+				refs = append(refs, m[1])
+			}
+		}
+	}
+	return refs
 }
 
 // removeLeftovers deletes files an earlier replacement had to leave behind.

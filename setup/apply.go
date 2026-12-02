@@ -308,6 +308,9 @@ func (r *runner) run() int {
 	if cliBackup != "" {
 		os.Remove(cliBackup)
 	}
+	if !r.dry && len(r.problems) == 0 {
+		e.prunePluginCache()
+	}
 
 	// ---- remember
 	if !r.dry {
