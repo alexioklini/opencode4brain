@@ -393,7 +393,10 @@ func (e *env) loadRuns() []agentRun {
 	return list
 }
 
-// saveRun replaces the run of the same ID or adds it; the newest 40 are kept.
+// keptRuns: how many runs runs.json holds – the history of the app.
+const keptRuns = 500
+
+// saveRun replaces the run of the same ID or adds it; the newest keptRuns are kept.
 func (e *env) saveRun(r agentRun) {
 	runsMu.Lock()
 	defer runsMu.Unlock()
@@ -408,8 +411,8 @@ func (e *env) saveRun(r agentRun) {
 		list = append(list, r)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Started.After(list[j].Started) })
-	if len(list) > 40 {
-		list = list[:40]
+	if len(list) > keptRuns {
+		list = list[:keptRuns]
 	}
 	data, _ := json.MarshalIndent(list, "", "  ")
 	writeAtomic(e.runsFile(), data, 0o600)

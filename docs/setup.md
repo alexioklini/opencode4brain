@@ -456,7 +456,7 @@ Quadrat –, das Quadrat rot/orange bei Problemen, im Schild das Zeichen des Zus
 
 | Reiter | Inhalt |
 |---|---|
-| **Start** (für alle) | „Terminal Agent“ und „Desktop Agent“ starten je eine neue Sitzung im gewählten **Arbeitsverzeichnis** (Persönlicher Ordner, die Ordner der letzten Chats, „Anderer Ordner …“ über den Ordnerdialog des Systems). Darunter die **offenen Sitzungen** – opencode im Terminal mit Ordner, Terminal-Programm und letztem Chat in diesem Ordner, dazu die geöffnete Desktop-App – je mit „Nach vorne“; die Liste erneuert sich alle 5 Sekunden. **Spezialisierte Agenten** als Karten mit Formular und darunter ihre Aufträge (Abschnitt 14), eine Zeile zum Zustand |
+| **Start** (für alle) | „Terminal Agent“ und „Desktop Agent“ starten je eine neue Sitzung im gewählten **Arbeitsverzeichnis** (Persönlicher Ordner, die Ordner der letzten Chats, „Anderer Ordner …“ über den Ordnerdialog des Systems – das App-Fenster öffnet ihn unter macOS und Windows selbst, damit er vorne erscheint; der Dialog des Dienstes blieb unter Windows hinter dem Fenster). Darunter die **offenen Sitzungen** – opencode im Terminal mit Ordner, Terminal-Programm und letztem Chat in diesem Ordner, dazu die geöffnete Desktop-App – je mit „Nach vorne“; die Liste erneuert sich alle 5 Sekunden. **Spezialisierte Agenten** als Karten mit Formular (filterbar nach Kategorie) und darunter die letzten Läufe, die übrigen in der Historie (Abschnitt 14), eine Zeile zum Zustand |
 | **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage |
 | **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll); im Fuß Version, Kanal, Stand |
 
@@ -634,11 +634,19 @@ voll durchsucht, der Vorlagentext („Wiener Privatbank SE“, OFAC …) bleibt 
 (`metadata.piiTools: "known"`) prüft der PII-Schutz Befehlsausgaben und andere Werkzeuge nur auf
 bekannte Werte – öffentliche Webinhalte, die der Agent weiterverarbeitet, ergeben keine neuen Funde.
 
-**Aufträge.** Die App zeigt die letzten Aufträge (aus der App und aus Automationen,
-`~/.brain-setup/runs.json`): läuft (mit „Abbrechen“), wartet auf eine Freigabe (mit „Erlauben“
-und „Ablehnen“), fertig („Öffnen“, „Im Ordner zeigen“, letzte Antwort) oder gescheitert. Das
-Ende jedes Auftrags geht an den Router (`POST /v1/agents/runs`) für die Testläufe und die
-Übersicht.
+**Läufe.** Alle Läufe (aus der App und aus Automationen) liegen in `~/.brain-setup/runs.json`,
+die neuesten 500. Die Startseite zeigt unter „Letzte Läufe“ alles, was noch läuft oder wartet,
+und die neuesten fertigen bis fünf insgesamt: läuft (mit „Abbrechen“), wartet auf eine Freigabe
+(mit „Erlauben“ und „Ablehnen“), fertig („Öffnen“, „Im Ordner zeigen“, letzte Antwort) oder
+gescheitert. „Alle Läufe anzeigen“ führt zur Historie: eine Tabelle (Start, Agent, Titel,
+Auslöser, Status, Dauer) mit Filtern nach Agent, Status, Auslöser, Zeitraum und Suchtext; eine
+Zeile klappt zum Lauf wie auf der Startseite auf, mit denselben Knöpfen. Die Knöpfe wirken auch
+auf Läufe der Automationen und früherer App-Starts (aus `runs.json`). Läufe aus der App, die beim
+Beenden der App noch liefen, verfolgt sie beim nächsten Start weiter. Das Ende jedes Laufs geht
+an den Router (`POST /v1/agents/runs`) für die Testläufe und die Übersicht.
+
+Über den Agenten-Karten filtern Kategorie-Chips (mit Anzahl; die Wahl merkt sich das Fenster)
+und ab sieben Agenten ein Suchfeld nach Name und Beschreibung.
 
 **Aufbau einer Definition** (vom Router erzeugt, Felder siehe Vertrag):
 

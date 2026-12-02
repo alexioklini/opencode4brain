@@ -6,6 +6,7 @@ package main
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework Cocoa
 #import <Cocoa/Cocoa.h>
+#include <stdlib.h>
 
 // A window without a menu cannot paste: the edit menu gives Cmd-V and its friends.
 static void brainSetupMenu(void) {
@@ -37,10 +38,34 @@ static void brainFocus(void *window) {
 	[(NSWindow *)window makeKeyAndOrderFront:nil];
 	[(NSWindow *)window center];
 }
+// The folder or file dialog of the window itself: osascript from the service is a background
+// process, its dialog stays behind the window. Returns a malloc'd path, NULL when cancelled.
+static char *brainChoose(void *window, int folder) {
+	__block char *result = NULL;
+	void (^show)(void) = ^{
+		NSOpenPanel *panel = [NSOpenPanel openPanel];
+		panel.canChooseDirectories = folder ? YES : NO;
+		panel.canChooseFiles = folder ? NO : YES;
+		panel.allowsMultipleSelection = NO;
+		panel.canCreateDirectories = folder ? YES : NO;
+		panel.message = folder ? @"Ordner für Brain-Agent wählen" : @"Datei für Brain-Agent wählen";
+		panel.directoryURL = [NSURL fileURLWithPath:(folder ? NSHomeDirectory()
+			: [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"])];
+		[NSApp activateIgnoringOtherApps:YES];
+		[(NSWindow *)window makeKeyAndOrderFront:nil];
+		if ([panel runModal] == NSModalResponseOK && panel.URL.path) {
+			result = strdup(panel.URL.path.fileSystemRepresentation);
+		}
+	};
+	if ([NSThread isMainThread]) show(); else dispatch_sync(dispatch_get_main_queue(), show);
+	return result;
+}
 */
 import "C"
 
 import (
+	"unsafe"
+
 	webview "github.com/webview/webview_go"
 )
 
@@ -60,6 +85,20 @@ func runWindow(e *env, url string) int {
 	w.SetSize(760, 560, webview.HintMin)
 	w.Bind("brainFocus", func() {
 		w.Dispatch(func() { C.brainFocus(w.Window()) })
+	})
+	// brainChoose("folder"|"file") → the chosen path, "" when cancelled (the page uses it
+	// before the service's dialog).
+	w.Bind("brainChoose", func(kind string) string {
+		folder := C.int(0)
+		if kind == "folder" {
+			folder = 1
+		}
+		p := C.brainChoose(w.Window(), folder)
+		if p == nil {
+			return ""
+		}
+		defer C.free(unsafe.Pointer(p))
+		return C.GoString(p)
 	})
 	w.Dispatch(func() {
 		C.brainSetupMenu()

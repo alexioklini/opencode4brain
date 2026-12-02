@@ -322,6 +322,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, a.base.sessionsView())
 		case "agents":
 			a.agentsView(w)
+		case "agents/history":
+			answer(w, 200, map[string]any{"runs": a.allRuns()})
 		case "op":
 			a.mu.Lock()
 			op := a.op
@@ -723,8 +725,52 @@ func (a *appServer) agentsView(w http.ResponseWriter) {
 
 func (a *appServer) agentsChanged() { a.broadcast(event{"agents", a.runSnapshot()}) }
 
-// runSnapshot: the runs of this app (live) and those of the automations (runs.json), newest first.
+// recentRuns: how many finished runs the start page shows; the rest is in the history.
+const recentRuns = 5
+
+// runSnapshot: what the start page shows – every run still going, then the newest finished
+// ones up to recentRuns in all.
 func (a *appServer) runSnapshot() []agentRun {
+	out := []agentRun{}
+	for _, r := range a.allRuns() {
+		if r.State == "running" || r.State == "waiting" || len(out) < recentRuns {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// runFor finds a run: one this app follows (live), else the stored copy from runs.json – runs of
+// the automations and of an earlier start of the app, which the app no longer has in memory.
+func (a *appServer) runFor(id string) (*agentRun, bool) {
+	if r := a.runs.find(id); r != nil {
+		return r, true
+	}
+	for _, r := range a.base.loadRuns() {
+		if r.ID == id {
+			return &r, false
+		}
+	}
+	return nil, false
+}
+
+// resumeRuns follows again the runs started from the app that were still going when it ended;
+// without this they would stay »läuft« for ever. Automations follow their own runs.
+func (a *appServer) resumeRuns() {
+	for _, r := range a.base.loadRuns() {
+		if (r.Trigger != "" && r.Trigger != "manual") || (r.State != "running" && r.State != "waiting") {
+			continue
+		}
+		run := r
+		a.runs.mu.Lock()
+		a.runs.list = append(a.runs.list, &run)
+		a.runs.mu.Unlock()
+		go a.base.watchRun(&run, &a.runs, a.agentsChanged)
+	}
+}
+
+// allRuns: the runs of this app (live) and those of runs.json, newest first.
+func (a *appServer) allRuns() []agentRun {
 	live := a.runs.snapshot()
 	seen := map[string]bool{}
 	for _, r := range live {
@@ -736,9 +782,6 @@ func (a *appServer) runSnapshot() []agentRun {
 		}
 	}
 	sort.Slice(live, func(i, j int) bool { return live[i].Started.After(live[j].Started) })
-	if len(live) > 20 {
-		live = live[:20]
-	}
 	return live
 }
 
@@ -785,10 +828,14 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 		fail(w, 404, "unbekannter Agent")
 		return
 	}
-	run := a.runs.find(req.ID)
+	run, live := a.runFor(req.ID)
 	if run == nil {
 		fail(w, 404, "unbekannter Lauf")
 		return
+	}
+	// A run nobody here follows (automation, earlier start of the app) keeps its state in runs.json.
+	if !live {
+		defer func() { e.saveRun(*run); a.agentsChanged() }()
 	}
 	var err error
 	switch path {

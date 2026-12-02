@@ -32,6 +32,10 @@ func runWindow(e *env, url string) int {
 	w.Bind("brainFocus", func() {
 		w.Dispatch(func() { focusWindow(uintptr(w.Window())) })
 	})
+	// brainChoose("folder"|"file") → the chosen path, "" when cancelled (choose_windows.go).
+	w.Bind("brainChoose", func(kind string) (string, error) {
+		return chooseInWindow(uintptr(w.Window()), kind == "folder")
+	})
 	w.Navigate(url)
 	w.Run()
 	_ = os.Getpid

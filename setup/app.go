@@ -106,6 +106,7 @@ func runApp(e *env, o *options) int {
 		fmt.Fprintln(os.Stderr, err)
 		return exitProblem
 	}
+	srv.resumeRuns()
 	if o.has("serve") {
 		fmt.Println(srv.url())
 		srv.refresh()

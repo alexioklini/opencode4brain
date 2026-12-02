@@ -8,7 +8,16 @@
 
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
 var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [], tab: 'start',
-  sessions: null, folders: [], home: '', dir: '', agents: null, categories: [], runs: [], agentsError: '' };
+  sessions: null, folders: [], home: '', dir: '', agents: null, categories: [], runs: [], agentsError: '',
+  agentCat: store('agentCat'), agentQuery: '', history: null, hist: { agent: '', state: '', trigger: '', from: '', to: '', q: '', open: {} } };
+// Per-viewer conveniences only (the chosen category); the page works without them.
+function store(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem('brain.' + key) || '';
+    localStorage.setItem('brain.' + key, value);
+  } catch (e) { /* no storage: nothing is remembered */ }
+  return '';
+}
 
 // ---- helpers -------------------------------------------------------------------------------
 
@@ -79,7 +88,7 @@ function listen() {
       // The update service reported something; a fresh status follows by itself.
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
-    else if (ev.kind === 'agents') { state.runs = ev.data || []; drawAgents(); }
+    else if (ev.kind === 'agents') { state.runs = ev.data || []; drawAgents(true); }
     else if (ev.kind === 'agentdefs') { loadAgents(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
@@ -158,9 +167,13 @@ function render() {
     render.setupShown = true;
     setTimeout(setupWizard, 50);
   }
-  document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === state.tab); });
+  document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === (state.tab === 'history' ? 'start' : state.tab)); });
   $('admin-icon').className = 'i ' + (unlocked() ? 'i-unlock' : 'i-lock');
   if (state.tab === 'start') $('main').innerHTML = startView(s);
+  else if (state.tab === 'history') {
+    // A fresh state must not throw away the filters being used or the opened rows.
+    if (!$('history')) { $('main').innerHTML = historyView(); bindHistory(); loadHistory(); }
+  }
   else if (state.tab === 'settings') $('main').innerHTML = settingsView(s);
   else if (unlocked()) $('main').innerHTML = adminView(s);
   else {
@@ -241,8 +254,8 @@ function bindStart() {
   $('choose-dir').onclick = function () {
     var b = $('choose-dir');
     b.disabled = true;
-    api('POST', 'choose', {}).then(function (res) {
-      if (res.dir) { state.dir = res.dir; $('work-dir').innerHTML = folderOptions(); }
+    choose('folder').then(function (dir) {
+      if (dir) { state.dir = dir; $('work-dir').innerHTML = folderOptions(); }
     }).catch(function (e) { toast(e.message); }).then(function () { if ($('choose-dir')) $('choose-dir').disabled = false; });
   };
   bindSessions();
@@ -254,6 +267,12 @@ function bindSessions() {
       api('POST', 'focus', { id: b.dataset.focus }).catch(function (e) { toast(e.message); loadSessions(); });
     };
   });
+}
+// The folder or file dialog: in the app window (macOS, Windows) its own, in front of the window;
+// in a browser the service's. Resolves to the path, "" when cancelled.
+function choose(kind) {
+  if (window.brainChoose) return window.brainChoose(kind);
+  return api('POST', kind === 'file' ? 'choosefile' : 'choose', {}).then(function (res) { return res.dir || res.file || ''; });
 }
 function startSession(what) {
   api('POST', 'open', { what: what, dir: state.dir }).then(function () {
@@ -291,9 +310,17 @@ function loadAgents() {
     drawAgents();
   }).catch(function (e) { state.agents = []; state.agentsError = e.message; drawAgents(); });
 }
-function drawAgents() {
+// Redraws only what changed: run events touch the run list, so a search being typed keeps its focus.
+function drawAgents(onlyRuns) {
+  if (state.tab === 'history') { loadHistory(); return; }
   if (!$('special-agents')) return;
-  $('special-agents').innerHTML = agentsBlock();
+  if (onlyRuns && $('agent-runs')) $('agent-runs').innerHTML = runsBlock();
+  else $('special-agents').innerHTML = agentsBlock();
+  bindAgents();
+}
+function drawAgentList() {
+  if ($('agent-list')) $('agent-list').innerHTML = agentList();
+  document.querySelectorAll('[data-cat]').forEach(function (b) { b.classList.toggle('on', b.dataset.cat === state.agentCat); });
   bindAgents();
 }
 function agentsBlock() {
@@ -303,25 +330,51 @@ function agentsBlock() {
   if (!state.agents.length) {
     html += '<div class="apps-empty"><div class="app-i">' + icon('apps') + '</div><div>Für dich sind noch keine spezialisierten Agenten freigegeben.</div></div>';
   } else {
-    // By category, in the order the router gives; agents without a known category at the end.
-    var groups = (state.categories || []).slice().sort(function (x, y) { return (x.position || 0) - (y.position || 0); })
-      .map(function (c) { return { cat: c, list: state.agents.filter(function (a) { return a.category === c.id; }) }; });
-    var known = {};
-    (state.categories || []).forEach(function (c) { known[c.id] = true; });
-    var rest = state.agents.filter(function (a) { return !known[a.category]; });
-    if (rest.length) groups.push({ cat: null, list: rest });
-    var many = groups.filter(function (g) { return g.list.length; }).length > 1;
-    groups.forEach(function (g) {
-      if (!g.list.length) return;
-      if (many || g.cat) html += '<div class="agent-cat"><span class="agent-cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' +
-        esc(g.cat ? g.cat.name : 'Weitere') + (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>';
-      html += '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
-    });
+    html += agentFilter() + '<div id="agent-list">' + agentList() + '</div>';
   }
-  if (state.runs && state.runs.length) {
-    html += '<div class="section-title" style="margin-top:18px">Aufträge</div><div class="sessions">' + state.runs.map(runRow).join('') + '</div>';
-  }
+  return html + '<div id="agent-runs">' + runsBlock() + '</div>';
+}
+// The categories in the router's order; agents without a known category go to "Weitere".
+function agentGroups() {
+  var known = {};
+  var groups = (state.categories || []).slice().sort(function (x, y) { return (x.position || 0) - (y.position || 0); })
+    .map(function (c) { known[c.id] = true; return { id: c.id, cat: c, list: state.agents.filter(function (a) { return a.category === c.id; }) }; });
+  var rest = state.agents.filter(function (a) { return !known[a.category]; });
+  if (rest.length) groups.push({ id: '_rest', cat: null, list: rest });
+  return groups.filter(function (g) { return g.list.length; });
+}
+// Category chips and a search: with many agents the page would otherwise not end.
+function agentFilter() {
+  var groups = agentGroups();
+  if (state.agentCat && !groups.some(function (g) { return g.id === state.agentCat; })) state.agentCat = '';
+  var chips = groups.length > 1 ? '<button class="chip' + (state.agentCat ? '' : ' on') + '" data-cat="">Alle <span>' + state.agents.length + '</span></button>' +
+    groups.map(function (g) {
+      return '<button class="chip' + (state.agentCat === g.id ? ' on' : '') + '" data-cat="' + esc(g.id) + '"><span class="agent-cat-dot" style="background:' +
+        esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + ' <span>' + g.list.length + '</span></button>';
+    }).join('') : '';
+  var search = state.agents.length > 6 ? '<input type="search" id="agent-search" placeholder="Agent suchen …" autocomplete="off" value="' + esc(state.agentQuery) + '">' : '';
+  return chips || search ? '<div class="agent-filter">' + chips + search + '</div>' : '';
+}
+function agentList() {
+  var q = (state.agentQuery || '').toLowerCase().trim();
+  var groups = agentGroups().filter(function (g) { return !state.agentCat || g.id === state.agentCat; }).map(function (g) {
+    return { id: g.id, cat: g.cat, list: g.list.filter(function (a) { return !q || (a.name + ' ' + (a.description || '')).toLowerCase().indexOf(q) >= 0; }) };
+  }).filter(function (g) { return g.list.length; });
+  if (!groups.length) return '<div class="muted sessions-empty">Kein Agent passt zum Filter.</div>';
+  var many = groups.length > 1, html = '';
+  groups.forEach(function (g) {
+    if (many || g.cat) html += '<div class="agent-cat"><span class="agent-cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' +
+      esc(g.cat ? g.cat.name : 'Weitere') + (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>';
+    html += '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
+  });
   return html;
+}
+// The start page: what still runs and the newest finished runs (the app sends at most five
+// finished); everything else is in the history.
+function runsBlock() {
+  if (!state.runs || !state.runs.length) return '';
+  return '<div class="section-title" style="margin-top:18px">Letzte Läufe <a class="link" id="go-history">Alle Läufe anzeigen ' + icon('chevron') + '</a></div>' +
+    '<div class="sessions">' + state.runs.map(runRow).join('') + '</div>';
 }
 var WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 // A short German line for a cron of the router's editor (minute hour * * weekdays); others raw.
@@ -376,6 +429,11 @@ function runRow(r) {
     '<div class="session-sub run-sub">' + sub + '</div>' + reply + '</div><div class="run-actions">' + actions + '</div></div>';
 }
 function bindAgents() {
+  document.querySelectorAll('[data-cat]').forEach(function (b) {
+    b.onclick = function () { state.agentCat = b.dataset.cat; store('agentCat', state.agentCat); drawAgentList(); };
+  });
+  if ($('agent-search')) $('agent-search').oninput = function (ev) { state.agentQuery = ev.target.value; drawAgentList(); };
+  if ($('go-history')) $('go-history').onclick = function () { showTab('history'); };
   document.querySelectorAll('[data-agent]').forEach(function (b) { b.onclick = function () { agentForm(agentDef(b.dataset.agent)); }; });
   document.querySelectorAll('[data-run-stop]').forEach(function (b) {
     b.onclick = function () { api('POST', 'agents/stop', { id: b.dataset.runStop }).catch(function (e) { toast(e.message); }); };
@@ -387,9 +445,111 @@ function bindAgents() {
     b.onclick = function () { api('POST', 'agents/open', { id: b.dataset.id, what: b.dataset.runOpen }).catch(function (e) { toast(e.message); }); };
   });
 }
+// ---- history: every run kept on this device, as a table; a row opens to the run as on the start page
+
+function historyView() {
+  var h = state.hist;
+  var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+  return '<div id="history"><div class="hist-head"><a class="link" id="hist-back">' + icon('back') + ' Start</a>' +
+    '<div class="hist-title">Alle Läufe der spezialisierten Agenten</div></div>' +
+    '<div class="hist-filter">' +
+    '<label>Agent<select id="hf-agent"><option value="">Alle</option></select></label>' +
+    '<label>Status<select id="hf-state">' + opt('', 'Alle', h.state) + opt('active', 'Läuft / wartet', h.state) + opt('done', 'Fertig', h.state) +
+      opt('failed', 'Fehlgeschlagen', h.state) + opt('stopped', 'Abgebrochen', h.state) + '</select></label>' +
+    '<label>Auslöser<select id="hf-trigger">' + opt('', 'Alle', h.trigger) + opt('manual', 'Von Hand', h.trigger) + opt('schedule', 'Zeitplan', h.trigger) +
+      opt('event', 'Ereignis', h.trigger) + '</select></label>' +
+    '<label>Von<input type="date" id="hf-from" value="' + esc(h.from) + '"></label>' +
+    '<label>Bis<input type="date" id="hf-to" value="' + esc(h.to) + '"></label>' +
+    '<label class="grow">Suche<input type="search" id="hf-q" placeholder="Titel, Antwort, Datei …" value="' + esc(h.q) + '" autocomplete="off"></label>' +
+    '<button class="btn btn-sm" id="hf-reset">Zurücksetzen</button></div>' +
+    '<div id="hist-table"><div class="muted sessions-empty"><span class="spinner small"></span> Lade Läufe …</div></div></div>';
+}
+function bindHistory() {
+  $('hist-back').onclick = function () { showTab('start'); };
+  var h = state.hist;
+  [['hf-agent', 'agent'], ['hf-state', 'state'], ['hf-trigger', 'trigger'], ['hf-from', 'from'], ['hf-to', 'to'], ['hf-q', 'q']].forEach(function (x) {
+    var el = $(x[0]);
+    el.oninput = el.onchange = function () { h[x[1]] = el.value; drawHistory(); };
+  });
+  $('hf-reset').onclick = function () {
+    state.hist = { agent: '', state: '', trigger: '', from: '', to: '', q: '', open: h.open };
+    $('main').innerHTML = historyView();
+    bindHistory();
+    drawHistory();
+  };
+}
+// Loaded when the page opens and on every change of a run; a run going on asks only every few seconds.
+function loadHistory() {
+  if (loadHistory.busy) { loadHistory.again = true; return; }
+  loadHistory.busy = true;
+  api('GET', 'agents/history').then(function (res) {
+    state.history = res.runs || [];
+    drawHistory();
+  }).catch(function (e) { if ($('hist-table')) $('hist-table').innerHTML = '<div class="callout err">' + esc(e.message) + '</div>'; })
+    .then(function () {
+      setTimeout(function () {
+        loadHistory.busy = false;
+        if (loadHistory.again && state.tab === 'history') { loadHistory.again = false; loadHistory(); }
+      }, 3000);
+    });
+}
+function day(iso) { var d = new Date(iso); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function when(iso) {
+  return new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+function duration(r) {
+  if (!r.finished || r.finished.indexOf('0001-') === 0) return r.state === 'running' || r.state === 'waiting' ? 'läuft' : '–';
+  var s = Math.max(0, Math.round((Date.parse(r.finished) - Date.parse(r.started)) / 1000));
+  return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' Min.' : Math.floor(s / 3600) + ' Std. ' + Math.round((s % 3600) / 60) + ' Min.';
+}
+var STATES = { running: ['Läuft', 'b-info'], waiting: ['Wartet auf Freigabe', 'b-warn'], done: ['Fertig', 'b-ok'], failed: ['Fehlgeschlagen', 'b-err'], stopped: ['Abgebrochen', ''] };
+var TRIGGERS = { schedule: 'Zeitplan', event: 'Ereignis' };
+function drawHistory() {
+  if (!$('hist-table') || !state.history) return;
+  var h = state.hist, runs = state.history;
+  // The agent list: every agent with a run here, also ones no longer released.
+  var names = {};
+  runs.forEach(function (r) { names[r.agent] = (agentDef(r.agent) || {}).name || r.name || r.agent; });
+  var sel = $('hf-agent'), ids = Object.keys(names).sort(function (x, y) { return names[x].localeCompare(names[y], 'de'); });
+  sel.innerHTML = '<option value="">Alle</option>' + ids.map(function (id) {
+    return '<option value="' + esc(id) + '"' + (id === h.agent ? ' selected' : '') + '>' + esc(names[id]) + '</option>';
+  }).join('');
+  var q = h.q.toLowerCase().trim();
+  var list = runs.filter(function (r) {
+    if (h.agent && r.agent !== h.agent) return false;
+    if (h.state === 'active' ? (r.state !== 'running' && r.state !== 'waiting') : (h.state && r.state !== h.state)) return false;
+    if (h.trigger && (r.trigger || 'manual') !== h.trigger) return false;
+    if (h.from && day(r.started) < h.from) return false;
+    if (h.to && day(r.started) > h.to) return false;
+    if (q && [r.title, r.name, r.text, r.output, r.error].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  if (!list.length) {
+    $('hist-table').innerHTML = '<div class="muted sessions-empty">' + (runs.length ? 'Kein Lauf passt zum Filter.' : 'Noch keine Läufe auf diesem Gerät.') + '</div>';
+    return;
+  }
+  $('hist-table').innerHTML = '<div class="hist-count muted">' + list.length + (list.length === runs.length ? ' Läufe' : ' von ' + runs.length + ' Läufen') + '</div>' +
+    '<div class="sessions hist"><div class="hist-row hist-th"><span></span><span>Gestartet</span><span>Agent</span><span>Titel</span><span>Auslöser</span><span>Status</span><span>Dauer</span></div>' +
+    list.map(function (r) {
+      var st = STATES[r.state] || [r.state, ''], open = !!h.open[r.id];
+      return '<div class="hist-item' + (open ? ' open' : '') + '"><button class="hist-row" data-hist="' + esc(r.id) + '"><span class="hist-caret">' + icon('chevron') + '</span>' +
+        '<span>' + esc(when(r.started)) + '</span><span class="hist-agent">' + agentIcon(agentDef(r.agent), 20) + '<span>' + esc(names[r.agent]) + '</span></span>' +
+        '<span class="hist-text">' + esc(r.title || r.name) + (r.draft ? ' <span class="badge b-warn">Test</span>' : '') + '</span>' +
+        '<span>' + esc(TRIGGERS[r.trigger] || 'Von Hand') + '</span><span><span class="badge ' + st[1] + '">' + esc(st[0]) + '</span></span>' +
+        '<span>' + esc(duration(r)) + '</span></button>' + (open ? '<div class="hist-detail">' + runRow(r) + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+  document.querySelectorAll('[data-hist]').forEach(function (b) {
+    b.onclick = function () {
+      if (h.open[b.dataset.hist]) delete h.open[b.dataset.hist]; else h.open[b.dataset.hist] = true;
+      drawHistory();
+    };
+  });
+  bindAgents();
+}
+
 // Running jobs show their minutes; the list redraws itself while one runs.
 setInterval(function () {
-  if (state.tab === 'start' && (state.runs || []).some(function (r) { return r.state === 'running'; }) && $('overlay').classList.contains('hidden')) drawAgents();
+  if (state.tab === 'start' && (state.runs || []).some(function (r) { return r.state === 'running'; }) && $('overlay').classList.contains('hidden')) drawAgents(true);
 }, 30000);
 
 function agentForm(a) {
@@ -421,8 +581,7 @@ function agentForm(a) {
   document.querySelectorAll('[data-pick]').forEach(function (b) {
     b.onclick = function () {
       b.disabled = true;
-      api('POST', b.dataset.pick === 'file' ? 'choosefile' : 'choose', {}).then(function (res) {
-        var v = res.dir || res.file;
+      choose(b.dataset.pick).then(function (v) {
         if (v) $(b.dataset.for).value = v;
       }).catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
     };
@@ -443,9 +602,9 @@ function agentForm(a) {
     go.innerHTML = '<span class="spinner small"></span> Startet …';
     api('POST', 'agents/run', { id: a.id, values: values }).then(function (run) {
       closeSheet();
-      toast(a.name + ' läuft – das Ergebnis erscheint unter „Aufträge“.');
+      toast(a.name + ' läuft – das Ergebnis erscheint unter „Letzte Läufe“.');
       state.runs = [run].concat((state.runs || []).filter(function (r) { return r.id !== run.id; }));
-      drawAgents();
+      drawAgents(true);
     }).catch(function (e) {
       $('af-err').textContent = e.message;
       $('af-err').classList.remove('hidden');
