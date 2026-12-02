@@ -598,7 +598,7 @@ merges an existing one, so that everything the user set up stays. For users the 
 **Brain-Agent** (since 0.4.2; opencode is the harness underneath). Its window has three tabs:
 **Start** starts a new "Terminal Agent" or "Desktop Agent" session in a chosen working folder,
 lists the open sessions (opencode in a terminal, the desktop app) with "Nach vorne" to bring one
-to the front, and offers **specialised agents** – a form per recurring task (first: KYC), run as an ordinary session of the local opencode service, defined centrally in `setup/agents/` and delivered signed as `brain-agents.json`; **Einstellungen** shows in plain
+to the front, and offers **specialised agents** – a form per recurring task (first: KYC), managed in the LLM router (categories, versions, assignment to all, teams or users, testers), fetched by the device every minute, run as an ordinary session of the local opencode service; also usable in a normal chat as `/<id>` and on a schedule or MCP event as opencode automations; **Einstellungen** shows in plain
 words whether everything is set up, and the costs as the LLM router reports them (today, this
 week, 7 and 30 days); **Admin**, behind the admin key, holds state, versions, account, checks,
 doctor, update and the setup and fix wizards. **Every change by hand needs a predefined admin key**; looking does

@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -144,7 +145,7 @@ func (a *appServer) refresh() *deviceStatus {
 // waiting, updating, done, failed) the window and the icon show it at once, without
 // »Prüfen«. A service that has stopped is started again.
 func (a *appServer) watchAgent() {
-	last := ""
+	last, lastFiles := "", ""
 	lastStart := time.Time{}
 	for range time.Tick(10 * time.Second) {
 		e := a.base
@@ -157,6 +158,19 @@ func (a *appServer) watchAgent() {
 			last = key
 			a.broadcast(event{"agent", info})
 			go a.refresh() // waits while a change of the window runs
+		}
+		// New definitions from the router, runs of the automations: the window shows them.
+		files := ""
+		for _, f := range []string{filepath.Join(e.configDir(), agentsFile), e.runsFile()} {
+			if st, err := os.Stat(f); err == nil {
+				files += st.ModTime().String()
+			}
+		}
+		if files != lastFiles {
+			if lastFiles != "" {
+				a.broadcast(event{"agentdefs", nil})
+			}
+			lastFiles = files
 		}
 		if !info.alive(e.now()) && exists(e.cliPath()) && time.Since(lastStart) > 5*time.Minute {
 			lastStart = time.Now()
@@ -693,9 +707,12 @@ func restartAndWait(e *env) int {
 // ---- specialised agents --------------------------------------------------------------------
 
 func (a *appServer) agentsView(w http.ResponseWriter) {
-	defs, err := a.base.specialAgents()
-	view := map[string]any{"agents": defs, "runs": a.runs.snapshot()}
-	if defs == nil {
+	data, err := a.base.readAgentsData()
+	if data == nil {
+		data = &agentsData{}
+	}
+	view := map[string]any{"agents": data.Agents, "categories": data.Categories, "fetched": data.Fetched, "runs": a.runSnapshot()}
+	if data.Agents == nil {
 		view["agents"] = []specialAgent{}
 	}
 	if err != nil {
@@ -704,7 +721,26 @@ func (a *appServer) agentsView(w http.ResponseWriter) {
 	answer(w, 200, view)
 }
 
-func (a *appServer) agentsChanged() { a.broadcast(event{"agents", a.runs.snapshot()}) }
+func (a *appServer) agentsChanged() { a.broadcast(event{"agents", a.runSnapshot()}) }
+
+// runSnapshot: the runs of this app (live) and those of the automations (runs.json), newest first.
+func (a *appServer) runSnapshot() []agentRun {
+	live := a.runs.snapshot()
+	seen := map[string]bool{}
+	for _, r := range live {
+		seen[r.ID] = true
+	}
+	for _, r := range a.base.loadRuns() {
+		if !seen[r.ID] {
+			live = append(live, r)
+		}
+	}
+	sort.Slice(live, func(i, j int) bool { return live[i].Started.After(live[j].Started) })
+	if len(live) > 20 {
+		live = live[:20]
+	}
+	return live
+}
 
 // agentAction: starting, answering a permission, stopping and opening the result need no
 // admin key – they do what the user could do in opencode.
@@ -729,7 +765,7 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 			if def.ID != req.ID {
 				continue
 			}
-			run, err := e.startSpecialAgent(def, req.Values)
+			run, err := e.startSpecialAgent(def, req.Values, "manual")
 			if err != nil {
 				fail(w, 400, err.Error())
 				return
@@ -740,6 +776,7 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 				a.runs.list = a.runs.list[len(a.runs.list)-20:]
 			}
 			a.runs.mu.Unlock()
+			e.saveRun(*run)
 			a.agentsChanged()
 			go e.watchRun(run, &a.runs, a.agentsChanged)
 			answer(w, 200, run)

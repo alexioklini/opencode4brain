@@ -44,6 +44,8 @@ case "$1 $2" in
     done
     echo ']}' ;;
   "service restart") echo restarted ;;
+  "api experimental.automation.list") cat "$D/automations" 2>/dev/null || echo '{"data":[]}' ;;
+  "api experimental.automation.create"|"api experimental.automation.delete") echo '{"data":{}}' ;;
 esac
 `
 

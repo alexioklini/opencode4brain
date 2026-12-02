@@ -180,6 +180,10 @@ func (a *agent) turn() {
 	if !now.Before(a.nextCmd) {
 		a.nextCmd = now.Add(agentCommandEvery)
 		a.pollCommand()
+		// The specialised agents assigned at the router: asked with the command, cheap (etag).
+		if _, err := a.e.syncAgents(a.m, false); err != nil {
+			a.e.say("Spezialisierte Agenten: %v", err)
+		}
 	}
 	if f := a.info.Forced; f != nil {
 		if deadline, err := time.Parse(time.RFC3339, f.Deadline); err != nil || !now.Before(deadline) {
@@ -238,6 +242,10 @@ func (a *agent) check() {
 	}
 	a.m = m
 	a.info.Serial = m.Serial
+	// Automations someone deleted or paused in opencode come back with the next check.
+	if data, err := e.readAgentsData(); err == nil && len(data.Agents) > 0 {
+		e.syncAutomations(data, st.DeviceID)
+	}
 	defer a.report()
 	if !exists(e.cliPath()) || !exists(e.configFile()) {
 		a.set("setup", "Brain-Agent ist noch nicht eingerichtet – das übernimmt die IT im Admin-Bereich.")

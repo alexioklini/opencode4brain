@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 02.12.2026 · `brain-setup` 0.4.2 · macOS und Windows · opencode 2.4.3
+Stand: 02.12.2026 · `brain-setup` 0.5.0 · macOS und Windows · opencode 2.4.3
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
 **von selbst** auf dem aktuellen Stand hält:
@@ -74,6 +74,8 @@ brain-setup mirror DIR   legt Manifest und alle Dateien für einen lokalen Updat
 brain-setup app          Symbol und Fenster (--background: ohne Fenster beim Start)
 brain-setup adminkey F   erzeugt einen Admin-Schlüssel in der Datei F und gibt den Hash für das Manifest aus
 brain-setup agent        der Update-Dienst selbst (startet von allein; von Hand nur zum Prüfen)
+brain-setup agents sync  holt die spezialisierten Agenten jetzt vom Router (Abschnitt 14)
+brain-setup agents run ID  startet einen spezialisierten Agenten mit seinen festen Werten (für Zeitpläne)
 ```
 
 `status` endet mit 0 (aktuell), 2 (ein neuer Stand steht an) oder 1 (gescheitert, Dienst läuft
@@ -582,54 +584,79 @@ anstoßen, nie einen anderen Inhalt.
 
 ## 14. Spezialisierte Agenten
 
-Ein spezialisierter Agent ist ein **Formular für eine wiederkehrende Aufgabe** auf der
-Startseite der App, zum Beispiel „KYC“. Er baut keinen eigenen Harness: Die App legt im
-laufenden opencode-Dienst des Geräts eine normale Sitzung an und schickt den ausgefüllten
-Prompt – genau so, als hätte der Nutzer ihn eingetippt. Der Chat erscheint deshalb auch in
-Terminal Agent und Desktop Agent; Plugins (PII-Schutz), Skills und Modelle gelten wie sonst.
+Ein spezialisierter Agent ist eine **wiederkehrende Aufgabe mit Formular**, zum Beispiel „KYC“.
+Er baut keinen eigenen Harness: Jeder Auftrag ist eine normale Sitzung im opencode-Dienst des
+Geräts, angelegt und mit dem ausgefüllten Prompt versehen über dessen Schnittstelle
+(`session.create`, `session.prompt`) – so, als hätte der Nutzer ihn eingetippt. Plugins
+(PII-Schutz), Skills und Modelle gelten wie sonst, der Chat erscheint auch in Terminal Agent
+und Desktop Agent.
 
-**Zentral definiert, lokal bereitgestellt.** Jede Definition liegt im Repository unter
-[`setup/agents/`](../setup/agents/) als `<id>.json`, das Symbol als SVG daneben.
-`node setup/build.mjs --agents beta,stable` packt alle in eine Datei, legt sie im Manifest unter
-`config.files["brain-agents.json"]` ab und signiert neu; ein Lauf von brain-setup (Update-Dienst
-oder „Aktualisieren“) schreibt sie als `brain-agents.json` in den opencode-Konfigurationsordner.
-Der opencode-Dienst startet dafür nicht neu. `--agents-out <Datei>` erzeugt nur die Datei, zum
-Ausprobieren.
+**Verwaltet im LLM-Router** (seit Router 0.1.282, Seite „Agenten“, siehe
+`llm-router/docs/agents.md`): Kategorien (frei anlegbar, mit Zuweisung an alle, Teams oder
+Nutzer), Agenten mit Entwurf, Versionen, Testnutzern und Zusatz-Zuweisung. Die Schnittstelle
+zwischen Router und Gerät steht in [`agents-contract.md`](agents-contract.md).
 
-**Aufbau einer Definition:**
+**Ausrollen.** Der Update-Dienst fragt jede Minute `GET /v1/agents` (mit Gerätekennung,
+API-Schlüssel und Nutzerschlüssel wie bei der Gerätemeldung; `If-None-Match` → 304, solange
+sich nichts geändert hat). Bei einer Änderung schreibt er drei Dinge:
+
+| Was | Wo | Wofür |
+|---|---|---|
+| `brain-agents.json` | opencode-Konfigurationsordner | Karten der App, nach Kategorien geordnet; Testfassungen mit „Test“ |
+| `commands/<id>.md` | dort | der Agent im **normalen Chat**: `/kyc` fragt die Felder mit opencodes `question`-Werkzeug ab und führt dann den Auftrag aus – mit Rückfragen und Prüfdialog wie in jedem Chat. Eigene Dateien gleichen Namens bleiben unberührt; Befehle nicht mehr zugewiesener Agenten verschwinden. |
+| opencode-Automation | opencode-Dienst | Agenten mit Zeitplan oder Auslöser (unten) |
+
+`brain-setup agents sync` holt sofort ab. Ein Router ohne Agenten (404) ändert nichts.
+Bis 0.4.2 kam `brain-agents.json` mit dem Manifest (`config.files`); das Manifest trägt sie nicht mehr.
+
+**Ausführung.**
+
+- *Manuell:* Karte in der App, Formular, „Starten“.
+- *Zeitgesteuert:* eine **opencode-Automation** mit Auslöser `cron` und der Aktion
+  `brain-setup agents run <id> --trigger schedule` – jeder Lauf ist eine neue Sitzung mit den
+  festen Werten des Agenten, wie aus der App. brain-setup legt sie an, ersetzt sie bei einer
+  neuen Version und löscht sie, wenn der Agent nicht mehr zugewiesen ist; gelöschte kommen beim
+  nächsten Prüfen (10 Minuten) wieder. Nur Automationen mit `(brain-agent <id>@<version>)` im
+  Namen werden angefasst. `run.devices` beschränkt auf bestimmte Geräte.
+- *Externer Auslöser (MCP-Ereignis):* eine opencode-Automation mit Auslöser `event` und der
+  Aktion `prompt`. opencode erlaubt einen solchen Auslöser nur über sein Werkzeug
+  `automation_create` in einer lokalen Sitzung, nicht über die HTTP-Schnittstelle; brain-setup
+  legt dafür einmal je Version eine Sitzung „Einrichtung: … (Auslöser)“ an, die genau das tut.
+  **Noch nicht mit einem echten MCP-Server mit Push-Ereignissen erprobt.**
+
+**Ohne Rückfragen nur, wo niemand da ist.** Aufträge aus der App und den Automationen tragen in
+der Sitzung `metadata.unattended`. Dort sind Fragen des Agenten verboten, und das Plugin
+(≥ 0.14.1) legt neue Funde keinem Menschen vor, sondern deckt sie sofort – bei einem
+Cloud-Modell; ein lokales Modell bekommt die Werte wie immer ungedeckt. Werkzeuge (Websuche)
+bekommen die echten Werte. Derselbe Agent als `/befehl` im normalen Chat fragt wie gewohnt.
+
+**Aufträge.** Die App zeigt die letzten Aufträge (aus der App und aus Automationen,
+`~/.brain-setup/runs.json`): läuft (mit „Abbrechen“), wartet auf eine Freigabe (mit „Erlauben“
+und „Ablehnen“), fertig („Öffnen“, „Im Ordner zeigen“, letzte Antwort) oder gescheitert. Das
+Ende jedes Auftrags geht an den Router (`POST /v1/agents/runs`) für die Testläufe und die
+Übersicht.
+
+**Aufbau einer Definition** (vom Router erzeugt, Felder siehe Vertrag):
 
 | Feld | Bedeutung |
 |---|---|
-| `id`, `name`, `description`, `icon` | Kennung, Name und Beschreibung auf der Karte, Symbol (`kyc.svg` → eingelesen) |
-| `agent`, `model` | opencode-Agent der Sitzung (z. B. `build`), wahlweise ein Modell (`{"id": …, "providerID": "llmrouter"}`) |
-| `title` | Titel des Chats, mit Platzhaltern |
-| `inputs` | Felder des Formulars: `id`, `label`, `type` (`text`, `textarea`, `date`, `select` mit `options`, `file`, `folder`), `required`, `default`, `placeholder`, `hint` |
-| `prompt` | der Auftrag mit Platzhaltern |
-| `output` | `{"type": "text"}` (die Antwort genügt) oder `{"type": "file", "folder": "{{ort}}", "name": "…{{format}}"}` |
-| `permissions` | Freigaben der Sitzung zusätzlich zu denen des Agenten (`action`, `resource`, `effect`) |
+| `id`, `version`, `draft`, `category` | Kennung, veröffentlichte Version bzw. Testfassung, Kategorie |
+| `name`, `description`, `icon` | Karte in der App (SVG, vom Router bereinigt) |
+| `agent`, `model` | opencode-Agent; Modell mit `variant` als Reasoning-Stufe – beides optional |
+| `title`, `inputs`, `prompt` | Chat-Titel, Formularfelder (`text`, `textarea`, `date`, `select`, `file`, `folder`), Auftrag mit Platzhaltern |
+| `output` | `text` oder `file` mit Ordner und Dateiname |
+| `permissions` | Freigaben der Sitzung (`allow`, `ask`, `deny`); `question` ist bei Aufträgen immer `deny` |
+| `run` | `mode` (`manual`, `schedule`, `event`), `manual` (zusätzlich als Karte), `schedule.cron`/`tz`, `event.server`/`event`/`args`, feste `values`, `devices` |
 
-**Platzhalter:** `{{feld}}` ist der Wert eines Feldes, `{{feld|Ersatz}}` mit Ersatztext, wenn
-es leer ist; `{{feld.de}}` ein Datum als TT.MM.JJJJ, `{{feld.label}}` der angezeigte Text einer
-Auswahl; `{{date}}`, `{{date.de}}`, `{{time}}`, `{{home}}`; bei Ausgabe in eine Datei
-`{{output.file}}`, `{{output.folder}}`, `{{output.name}}`, `{{output.stem}}`.
+**Platzhalter:** `{{feld}}`, `{{feld|Ersatz}}`, `{{feld.de}}` (Datum TT.MM.JJJJ), `{{feld.label}}`
+(Text einer Auswahl), `{{date}}`, `{{date.de}}`, `{{time}}`, `{{home}}`; bei Ausgabe in eine
+Datei `{{output.file}}`, `{{output.folder}}`, `{{output.name}}`, `{{output.stem}}`.
 
-**Ablauf.** Die App prüft die Eingaben (Pflichtfelder, Datum, Auswahl, Datei vorhanden), legt
-den Ausgabeordner an und bildet den Dateinamen (ohne Zeichen, die Systeme ablehnen; gibt es die
-Datei schon, mit `_2`, `_3` …). Die Sitzung entsteht im Ausgabeordner (`session.create` mit
-Agent, Ordner, Freigaben), dann folgt `session.prompt`, Dateien aus `file`-Feldern als Anhang.
-Unter „Aufträge“ zeigt die App alle 3 Sekunden den Stand: läuft (mit „Abbrechen“), wartet auf
-eine Freigabe (mit „Erlauben“ und „Ablehnen“), fertig (mit „Öffnen“ und „Im Ordner zeigen“,
-dazu die letzte Antwort des Agenten) oder gescheitert (etwa wenn die Datei nicht angelegt
-wurde). Die Liste gehört zum Programm des Symbols; nach einem Neustart der App ist sie leer,
-die Chats bleiben in opencode. Start und Bedienung brauchen keinen Admin-Schlüssel.
-
-**KYC** ([`setup/agents/kyc.json`](../setup/agents/kyc.json)): Vorname, Nachname, Geburtsdatum
-(optional), Ausgabeformat PDF, Word oder HTML, Ausgabeort (Vorgabe `~/Documents/KYC`). Der
-Agent `build` recherchiert im Web Identität, PEP-Status nach FM-GwG, Sanktionslisten (EU, UN,
-OFAC, UK), negative Medienberichte und wirtschaftliche Verflechtungen, trennt „bestätigt“,
-„möglicher Treffer“ und „kein Treffer“ und schreibt einen Bericht mit Risikoeinstufung und
-Quellen für die Wiener Privatbank: HTML direkt, PDF und Word über den Skill `office-create`.
-Freigegeben sind Websuche, Webabruf, Lesen, Schreiben, Shell (für `office-create`) und Skills;
-Rückfragen sind abgeschaltet, damit der Auftrag ohne Eingriff durchläuft. Namen gehen wie in
-jedem Chat maskiert an das Modell; die Werkzeuge bekommen die echten Werte (PII-Schutz,
-`tool.execute.before`).
+**KYC** ([`setup/agents/kyc.json`](../setup/agents/kyc.json), im Router als Vorlage importiert):
+Vorname, Nachname, Geburtsdatum (optional), Ausgabeformat PDF, Word oder HTML, Ausgabeort. Der
+Agent recherchiert Identität, PEP-Status nach FM-GwG, Sanktionslisten (EU, UN, OFAC, UK), negative
+Medienberichte und wirtschaftliche Verflechtungen, trennt „bestätigt“, „möglicher Treffer“ und
+„kein Treffer“ und schreibt einen Bericht mit Risikoeinstufung und Quellen für die Wiener
+Privatbank (HTML direkt, PDF und Word über den Skill `office-create`). Zwei echte Läufe am
+02.12.2026 (HTML, PDF, je etwa 7 Minuten); die Risikoeinstufung schwankte dabei zwischen „mittel“
+und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.

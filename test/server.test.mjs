@@ -166,6 +166,24 @@ test("new findings hold the request until the review is over, then it is masked 
   }
 })
 
+test("a chat of a specialised agent started from the app never asks: findings are masked at once", async () => {
+  const host = await load(OPTIONS, { script: {
+    "POST /v1/anonymize": (body) => body.interactive
+      ? { texts: body.items.map((item) => item.text), review: { id: "r1", count: 1 } }
+      : { texts: body.items.map((item) => mask(item.text)), review: null },
+  }, sessions: { ses_app: { id: "ses_app", metadata: { brainAgent: "kyc", unattended: true } } } })
+  try {
+    const input = request("ses_app")
+    await host.hooks.context(input)
+    assert.deepEqual(host.calls.map((call) => call.path), ["/v1/anonymize"])
+    assert.equal(host.calls[0].body.interactive, false)
+    assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    assert.deepEqual(host.events, [])
+  } finally {
+    host.restore()
+  }
+})
+
 test("title, compaction and generate requests are masked without asking", async () => {
   const host = await load(OPTIONS)
   try {

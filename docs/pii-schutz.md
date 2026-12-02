@@ -714,6 +714,10 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   - bei Läufen ohne Oberfläche (`opencode run`),
   - wenn die Oberfläche gerade einen anderen Chat zeigt als den, in dem die Anfrage läuft,
   - wenn der Dialog mit `autoReview: false` abgeschaltet ist.
+- **Unbeaufsichtigt gekennzeichnet** (ab Plugin 0.14.1): Eine Sitzung mit `metadata.unattended`
+  – ein spezialisierter Agent, gestartet aus der brain-setup-App oder einer opencode-Automation –
+  fragt gar nicht erst: Neue Funde werden sofort gedeckt, ohne Ereignis und ohne Wartezeit. Derselbe
+  Agent als Befehl im normalen Chat fragt wie gewohnt.
 - **Niemand da:** Übernimmt innerhalb von 2 Sekunden keine Oberfläche die Prüfung (etwa bei
   `opencode run`), werden die Werte ohne Entscheidung gedeckt. Sie gelten als „offen“ und
   werden bei der nächsten Anfrage des Chats wieder zur Entscheidung vorgelegt.

@@ -116,7 +116,7 @@ func dispatch(e *env, args []string) int {
 	if len(args) > 0 {
 		command, args = args[0], args[1:]
 	}
-	o, err := parseOptions(args, "source", "channel", "platform", "key", "version")
+	o, err := parseOptions(args, "source", "channel", "platform", "key", "version", "trigger")
 	if err != nil {
 		fmt.Fprintln(e.out, err)
 		return exitProblem
@@ -147,6 +147,8 @@ func dispatch(e *env, args []string) int {
 		return runAgent(e, o)
 	case "status":
 		return agentStatusCommand(e)
+	case "agents":
+		return agentsCommand(e, o)
 	case "autoupdate":
 		return autoUpdateCommand(e, o)
 	case "window":

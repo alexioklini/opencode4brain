@@ -42,8 +42,41 @@ type agentOutput struct {
 	Name   string `json:"name,omitempty"`   // template of the file name, e.g. KYC_{{nachname}}.{{format}}
 }
 
+// agentRunMode: how a specialised agent starts – by the user in the app (manual), by an opencode
+// automation on a cron (schedule) or on an MCP event (event).
+type agentRunMode struct {
+	Mode     string `json:"mode,omitempty"`   // manual (default) | schedule | event
+	Manual   bool   `json:"manual,omitempty"` // with schedule/event: also a card in the app
+	Schedule *struct {
+		Cron string `json:"cron"`
+		TZ   string `json:"tz,omitempty"`
+	} `json:"schedule,omitempty"`
+	Event *struct {
+		Server string          `json:"server"`
+		Event  string          `json:"event"`
+		Args   json.RawMessage `json:"args,omitempty"`
+	} `json:"event,omitempty"`
+	Values  map[string]string `json:"values,omitempty"`  // fixed values without a form
+	Devices []string          `json:"devices,omitempty"` // empty: every device of the assigned users
+}
+
+// startable: whether the app shows a card the user can start.
+func (r agentRunMode) startable() bool { return r.Mode == "" || r.Mode == "manual" || r.Manual }
+
+type agentCategory struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Color       string `json:"color,omitempty"`
+	Description string `json:"description,omitempty"`
+	Position    int    `json:"position,omitempty"`
+}
+
 type specialAgent struct {
 	ID          string            `json:"id"`
+	Version     int               `json:"version,omitempty"`
+	Draft       bool              `json:"draft,omitempty"` // the test version for testers
+	Category    string            `json:"category,omitempty"`
+	Run         agentRunMode      `json:"run,omitempty"`
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
 	Icon        string            `json:"icon,omitempty"` // SVG
@@ -56,22 +89,52 @@ type specialAgent struct {
 	Permissions []json.RawMessage `json:"permissions,omitempty"`
 }
 
-// specialAgents reads brain-agents.json; nil without the file.
-func (e *env) specialAgents() ([]specialAgent, error) {
+// agentsData is brain-agents.json: what the router assigned to this user (since 0.5.0; before,
+// the file came with the manifest and had only agents).
+type agentsData struct {
+	Etag       string          `json:"etag,omitempty"`
+	Fetched    string          `json:"fetched,omitempty"`
+	Categories []agentCategory `json:"categories,omitempty"`
+	Agents     []specialAgent  `json:"agents"`
+	// Event automations whose setup was asked for once per version (id@version).
+	EventTried []string `json:"event_tried,omitempty"`
+}
+
+func (e *env) readAgentsData() (*agentsData, error) {
 	data, err := os.ReadFile(filepath.Join(e.configDir(), agentsFile))
 	if os.IsNotExist(err) {
-		return nil, nil
+		return &agentsData{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var file struct {
-		Agents []specialAgent `json:"agents"`
-	}
+	var file agentsData
 	if err := json.Unmarshal(data, &file); err != nil {
 		return nil, fmt.Errorf("%s ist kein gültiges JSON: %v", agentsFile, err)
 	}
+	return &file, nil
+}
+
+// specialAgents reads brain-agents.json; nil without the file.
+func (e *env) specialAgents() ([]specialAgent, error) {
+	file, err := e.readAgentsData()
+	if err != nil {
+		return nil, err
+	}
 	return file.Agents, nil
+}
+
+func (e *env) specialAgent(id string) (*specialAgent, error) {
+	defs, err := e.specialAgents()
+	if err != nil {
+		return nil, err
+	}
+	for i := range defs {
+		if defs[i].ID == id {
+			return &defs[i], nil
+		}
+	}
+	return nil, fmt.Errorf("unbekannter Agent %q", id)
 }
 
 var placeholder = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|([^}]*))?\}\}`)
@@ -93,7 +156,9 @@ var unsafeName = regexp.MustCompile(`[^\p{L}\p{N}._ -]+`)
 // fileName makes a file name from user input: no path, no characters systems refuse.
 func fileName(s string) string {
 	s = unsafeName.ReplaceAllString(s, "_")
-	s = strings.Trim(strings.Join(strings.Fields(s), "_"), "._-")
+	s = strings.Join(strings.Fields(s), "_")
+	s = regexp.MustCompile(`_{2,}`).ReplaceAllString(s, "_")
+	s = strings.Trim(s, "._-")
 	if s == "" {
 		s = "Ergebnis"
 	}
@@ -121,8 +186,11 @@ type agentRun struct {
 	SessionID  string             `json:"session_id"`
 	Directory  string             `json:"directory"`
 	Output     string             `json:"output,omitempty"` // the expected file
-	State      string             `json:"state"`            // running, waiting, done, failed, stopped
-	Text       string             `json:"text,omitempty"`   // the last reply
+	Version    int                `json:"version,omitempty"`
+	Draft      bool               `json:"draft,omitempty"`
+	Trigger    string             `json:"trigger,omitempty"` // manual, schedule, event
+	State      string             `json:"state"`             // running, waiting, done, failed, stopped
+	Text       string             `json:"text,omitempty"`    // the last reply
 	Error      string             `json:"error,omitempty"`
 	Permission *pendingPermission `json:"permission,omitempty"`
 	Started    time.Time          `json:"started"`
@@ -194,7 +262,7 @@ func (e *env) api(op string, params map[string]string, body any, answer any) err
 }
 
 // startSpecialAgent checks the values against the form, fills the prompt, and starts the session.
-func (e *env) startSpecialAgent(def specialAgent, values map[string]string) (*agentRun, error) {
+func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trigger string) (*agentRun, error) {
 	if !exists(e.cliPath()) {
 		return nil, fmt.Errorf("Brain-Agent ist nicht installiert")
 	}
@@ -283,21 +351,23 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string) (*ag
 	create := map[string]any{
 		"title":    title,
 		"location": map[string]string{"directory": dir},
-		"metadata": map[string]string{"brainAgent": def.ID},
+		// unattended: nobody answers here – no questions, and the PII protection masks new findings
+		// at once (plugin ≥ 0.14.1). The same agent used in a normal chat asks as usual.
+		"metadata": map[string]any{"brainAgent": def.ID, "version": def.Version, "trigger": trigger, "unattended": true},
 	}
 	if def.Agent != "" {
 		create["agent"] = def.Agent
 	}
-	if len(def.Model) > 0 {
-		create["model"] = def.Model
+	if len(def.Model) > 0 && string(def.Model) != "null" {
+		create["model"] = e.opencodeModel(def.Model)
 	}
-	if len(def.Permissions) > 0 {
-		var rules []json.RawMessage
-		for _, p := range def.Permissions {
-			rules = append(rules, json.RawMessage(fill(string(p), jsonEscaped(v))))
-		}
-		create["permissions"] = rules
+	var rules []json.RawMessage
+	for _, p := range def.Permissions {
+		rules = append(rules, json.RawMessage(fill(string(p), jsonEscaped(v))))
 	}
+	// Nobody is there to answer a question: the agent decides itself (last rule wins).
+	rules = append(rules, json.RawMessage(`{"action":"question","resource":"*","effect":"deny"}`))
+	create["permissions"] = rules
 	var session struct {
 		ID string `json:"id"`
 	}
@@ -312,6 +382,7 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string) (*ag
 		return nil, err
 	}
 	return &agentRun{ID: session.ID, Agent: def.ID, Name: def.Name, Title: title, SessionID: session.ID,
+		Version: def.Version, Draft: def.Draft, Trigger: trigger,
 		Directory: dir, Output: output, State: "running", Started: now}, nil
 }
 
@@ -339,9 +410,17 @@ func (e *env) watchRun(run *agentRun, runs *agentRuns, changed func()) {
 	set := func(f func()) {
 		runs.mu.Lock()
 		f()
+		copy := *run
 		runs.mu.Unlock()
+		e.saveRun(copy)
 		changed()
 	}
+	defer func() {
+		runs.mu.Lock()
+		copy := *run
+		runs.mu.Unlock()
+		e.reportRun(copy)
+	}()
 	seen := false // the session was seen running: before that an idle one has not started yet
 	for {
 		time.Sleep(3 * time.Second)
@@ -436,4 +515,47 @@ func (e *env) lastReply(sessionID string) (string, string) {
 		}
 	}
 	return text, outcome
+}
+
+// opencodeModel: the router names a model by its own id (glm-5.3); opencode knows it by the key
+// in opencode.json (provider.llmrouter.models["epos-5.3"].id = "glm-5.3"). A key is kept as it
+// is; an id is turned into the key that carries it.
+func (e *env) opencodeModel(raw json.RawMessage) json.RawMessage {
+	var model map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &model) != nil {
+		return raw
+	}
+	id, _ := model["id"].(string)
+	provider, _ := model["providerID"].(string)
+	data, err := os.ReadFile(e.configFile())
+	if id == "" || provider == "" || err != nil {
+		return raw
+	}
+	doc, err := openDocument(string(data))
+	if err != nil {
+		return raw
+	}
+	var models map[string]struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(doc.value([]string{"provider", provider, "models"}), &models) != nil {
+		return raw
+	}
+	if _, ok := models[id]; ok {
+		return raw
+	}
+	// Several keys may carry one id (epos-5.3 and epos-5.3-moa): the shortest, then the first
+	// in order, is the plain model.
+	best := ""
+	for key, m := range models {
+		if m.ID == id && (best == "" || len(key) < len(best) || (len(key) == len(best) && key < best)) {
+			best = key
+		}
+	}
+	if best == "" {
+		return raw
+	}
+	model["id"] = best
+	out, _ := json.Marshal(model)
+	return out
 }

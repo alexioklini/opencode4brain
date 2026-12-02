@@ -8,7 +8,7 @@
 
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
 var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [], tab: 'start',
-  sessions: null, folders: [], home: '', dir: '', agents: null, runs: [], agentsError: '' };
+  sessions: null, folders: [], home: '', dir: '', agents: null, categories: [], runs: [], agentsError: '' };
 
 // ---- helpers -------------------------------------------------------------------------------
 
@@ -80,6 +80,7 @@ function listen() {
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; drawAgents(); }
+    else if (ev.kind === 'agentdefs') { loadAgents(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -284,6 +285,7 @@ function agentDef(id) { return (state.agents || []).filter(function (a) { return
 function loadAgents() {
   return api('GET', 'agents').then(function (res) {
     state.agents = res.agents || [];
+    state.categories = res.categories || [];
     state.runs = res.runs || [];
     state.agentsError = res.error || '';
     drawAgents();
@@ -299,17 +301,51 @@ function agentsBlock() {
   var html = '';
   if (state.agentsError) html += '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>';
   if (!state.agents.length) {
-    html += '<div class="apps-empty"><div class="app-i">' + icon('apps') + '</div><div>Für dieses Gerät sind noch keine spezialisierten Agenten freigegeben.</div></div>';
+    html += '<div class="apps-empty"><div class="app-i">' + icon('apps') + '</div><div>Für dich sind noch keine spezialisierten Agenten freigegeben.</div></div>';
   } else {
-    html += '<div class="agents">' + state.agents.map(function (a) {
-      return '<button class="agent-card" data-agent="' + esc(a.id) + '">' + agentIcon(a, 40) +
-        '<div><div class="agent-name">' + esc(a.name) + '</div><div class="agent-desc">' + esc(a.description || '') + '</div></div></button>';
-    }).join('') + '</div>';
+    // By category, in the order the router gives; agents without a known category at the end.
+    var groups = (state.categories || []).slice().sort(function (x, y) { return (x.position || 0) - (y.position || 0); })
+      .map(function (c) { return { cat: c, list: state.agents.filter(function (a) { return a.category === c.id; }) }; });
+    var known = {};
+    (state.categories || []).forEach(function (c) { known[c.id] = true; });
+    var rest = state.agents.filter(function (a) { return !known[a.category]; });
+    if (rest.length) groups.push({ cat: null, list: rest });
+    var many = groups.filter(function (g) { return g.list.length; }).length > 1;
+    groups.forEach(function (g) {
+      if (!g.list.length) return;
+      if (many || g.cat) html += '<div class="agent-cat"><span class="agent-cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' +
+        esc(g.cat ? g.cat.name : 'Weitere') + (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>';
+      html += '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
+    });
   }
   if (state.runs && state.runs.length) {
     html += '<div class="section-title" style="margin-top:18px">Aufträge</div><div class="sessions">' + state.runs.map(runRow).join('') + '</div>';
   }
   return html;
+}
+var WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+// A short German line for a cron of the router's editor (minute hour * * weekdays); others raw.
+function cronText(cron) {
+  var f = String(cron || '').trim().split(/\s+/);
+  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || f[2] !== '*' || f[3] !== '*') return cron;
+  var time = ('0' + f[1]).slice(-2) + ':' + ('0' + f[0]).slice(-2);
+  if (f[4] === '*') return 'täglich ' + time;
+  var days = f[4].split(',').map(function (d) {
+    var r = d.split('-');
+    return r.length === 2 ? WEEKDAYS[+r[0] % 7] + '–' + WEEKDAYS[+r[1] % 7] : WEEKDAYS[+d % 7];
+  });
+  return days.join(', ') + ' ' + time;
+}
+function agentCard(a) {
+  var run = a.run || {}, mode = run.mode || 'manual';
+  var startable = mode === 'manual' || run.manual;
+  var badges = (a.draft ? '<span class="badge b-warn">Test</span>' : '') +
+    (mode === 'schedule' && run.schedule ? '<span class="badge">' + icon('refresh') + esc(cronText(run.schedule.cron)) + '</span>' : '') +
+    (mode === 'event' && run.event ? '<span class="badge">' + icon('alert') + 'bei Ereignis</span>' : '');
+  return '<button class="agent-card"' + (startable ? ' data-agent="' + esc(a.id) + '"' : ' disabled title="Läuft automatisch"') + '>' + agentIcon(a, 40) +
+    '<div><div class="agent-name">' + esc(a.name) + (badges ? ' <span class="agent-badges">' + badges + '</span>' : '') + '</div>' +
+    '<div class="agent-desc">' + esc(a.description || '') + '</div>' +
+    (!startable ? '<div class="agent-desc"><i>Läuft automatisch</i></div>' : '') + '</div></button>';
 }
 function minutes(iso) {
   var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
@@ -334,7 +370,9 @@ function runRow(r) {
     actions = '<button class="btn btn-sm" data-run-open="folder" data-id="' + esc(r.id) + '">Ordner öffnen</button>';
   }
   var reply = r.text && (r.state === 'done' || r.state === 'failed') ? '<details class="run-reply"><summary>Antwort des Agenten</summary><div class="selectable">' + esc(r.text) + '</div></details>' : '';
-  return '<div class="session run"><span class="run-i">' + agentIcon(def, 32) + '</span><div class="session-text"><div>' + esc(r.title || r.name) + '</div>' +
+  var how = r.trigger === 'schedule' ? ' <span class="badge">Zeitplan</span>' : r.trigger === 'event' ? ' <span class="badge">Ereignis</span>' : '';
+  if (r.draft) how += ' <span class="badge b-warn">Test</span>';
+  return '<div class="session run"><span class="run-i">' + agentIcon(def, 32) + '</span><div class="session-text"><div>' + esc(r.title || r.name) + how + '</div>' +
     '<div class="session-sub run-sub">' + sub + '</div>' + reply + '</div><div class="run-actions">' + actions + '</div></div>';
 }
 function bindAgents() {

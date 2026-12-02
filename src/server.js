@@ -77,12 +77,18 @@ const plugin = {
     // A subagent shares the vault of the chat that started it: the same placeholders, and its
     // reviews show up where the user is looking.
     const roots = new Map()
+    // Chats nobody watches: a specialised agent started from the brain-setup app, by a schedule or
+    // an event marks its session `metadata.unattended`. There nothing is put to a person – new
+    // findings are masked at once. The same agent typed into a normal chat asks as usual.
+    const unattended = new Map()
     async function vaultSession(sessionID) {
       if (roots.has(sessionID)) return roots.get(sessionID)
       let root = sessionID
+      let alone = false
       try {
         for (let depth = 0; depth < 8; depth++) {
           const session = await ctx.session.get({ sessionID: root })
+          if (session && session.metadata && session.metadata.unattended === true) alone = true
           const parent = session && (session.parentID || (session.parent && session.parent.id))
           if (!parent) break
           root = parent
@@ -90,8 +96,12 @@ const plugin = {
       } catch {
         root = sessionID
       }
-      if (roots.size > 500) roots.clear()
+      if (roots.size > 500) {
+        roots.clear()
+        unattended.clear()
+      }
       roots.set(sessionID, root)
+      unattended.set(sessionID, alone)
       return root
     }
 
@@ -240,7 +250,8 @@ const plugin = {
         const batch = piiCollect(input, options, await messageKinds(input.sessionID), place ? place.files : undefined)
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
-        let result = await vault.anonymize(sessionID, batch.items, interactive && options.review !== false, options.confidential !== false)
+        const ask = interactive && options.review !== false && !unattended.get(input.sessionID)
+        let result = await vault.anonymize(sessionID, batch.items, ask, options.confidential !== false)
         if (result.confidential && result.confidential.length) {
           if (onConfidential && onConfidential(input)) return
           throw new Confidential(piiConfidentialMessage(result.confidential, input.model, options))
