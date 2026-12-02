@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 10,
+  "serial": 12,
   "channel": "beta",
-  "released": "2026-12-01",
+  "released": "2026-12-02",
   "setup": {
-    "version": "0.4.1",
+    "version": "0.4.2",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.4.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.1/brain-setup-darwin-arm64",
-        "sha256": "f109774e2c3b47649242e42019243e6acc9bd4934bcb15e0534a4473d732a404",
-        "size": 8236770
+        "file": "brain-setup-0.4.2-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.2/brain-setup-darwin-arm64",
+        "sha256": "299589af808e59f259daab55942af30396798afc27fd9db3e71598082b9438d3",
+        "size": 8335938
       },
       "darwin-x64": {
-        "file": "brain-setup-0.4.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.1/brain-setup-darwin-x64",
-        "sha256": "c162ddce070eda278d647dcf508d7ae371a8b6cca327ffbbf7f64e1a77d39f72",
-        "size": 8871544
+        "file": "brain-setup-0.4.2-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.2/brain-setup-darwin-x64",
+        "sha256": "9f4e9294b374de3d2d6fe797dabdc184f316d1204498b8422d294b078936c9af",
+        "size": 8974032
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.4.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "340318a3d85b48baa4fc48deb18ba9c331dac31ad93e175f156aabbff562c74a",
-        "size": 3919601
+        "file": "brain-setup-cli-0.4.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.2/brain-setup-cli-windows-x64.zip",
+        "sha256": "8dd121c646d68becdf5f65053b5c684302089f63967650de09c3893ec76a5f72",
+        "size": 3957298
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.4.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "deade07d6412f73662ce3e3c9e32e94c5ee166d7499e831928c22e5e69744261",
-        "size": 3487033
+        "file": "brain-setup-cli-0.4.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.2/brain-setup-cli-windows-arm64.zip",
+        "sha256": "f33d89467fb5f75309aef35f030c36e0c3d5099462a058eb001c42711b407d15",
+        "size": 3520414
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.4.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.1/brain-setup-app-windows-x64.zip",
-        "sha256": "f64d4502326515c12f9401a11d9e5d0bd562373721d2599c170abd882962f5d1",
-        "size": 3919629
+        "file": "brain-setup-app-0.4.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.2/brain-setup-app-windows-x64.zip",
+        "sha256": "7880e4452b1f0d4fb4578acfbf80efe649ffd64de2b1b7772b584540662c84af",
+        "size": 3957418
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.4.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "e3437a5e833a8dd974ecfbb066c985f9b18cb2dab08385de8f02956aea9d4064",
-        "size": 3486930
+        "file": "brain-setup-app-0.4.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.4.2/brain-setup-app-windows-arm64.zip",
+        "sha256": "d4b40403a9382bd82b671bdaef5edc1531099786482de14a9050a01f58741f62",
+        "size": 3520363
       }
     }
   },
@@ -351,7 +351,10 @@
         "label": "Persönlicher Nutzerschlüssel für den PII-Dienst",
         "secret": true
       }
-    ]
+    ],
+    "files": {
+      "brain-agents.json": "{\"agents\":[{\"id\":\"kyc\",\"name\":\"KYC\",\"description\":\"KYC-Vorprüfung einer natürlichen Person für die Wiener Privatbank: PEP, Sanktionslisten, negative Medienberichte, wirtschaftliche Verflechtungen – als Bericht mit Quellen.\",\"icon\":\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 48 48\\\" fill=\\\"none\\\">\\n  <rect width=\\\"48\\\" height=\\\"48\\\" rx=\\\"12\\\" fill=\\\"#0f766e\\\"/>\\n  <path d=\\\"M24 9 36 13.5v9.2c0 7.4-5.1 13-12 15.3-6.9-2.3-12-7.9-12-15.3v-9.2z\\\" fill=\\\"#fff\\\"/>\\n  <circle cx=\\\"22.5\\\" cy=\\\"21.5\\\" r=\\\"4.6\\\" stroke=\\\"#0f766e\\\" stroke-width=\\\"2.4\\\"/>\\n  <path d=\\\"m26 25 4.2 4.2\\\" stroke=\\\"#0f766e\\\" stroke-width=\\\"2.6\\\" stroke-linecap=\\\"round\\\"/>\\n</svg>\",\"agent\":\"build\",\"title\":\"KYC {{vorname}} {{nachname}}\",\"inputs\":[{\"id\":\"vorname\",\"label\":\"Vorname\",\"type\":\"text\",\"required\":true,\"placeholder\":\"z. B. Maria\"},{\"id\":\"nachname\",\"label\":\"Nachname\",\"type\":\"text\",\"required\":true,\"placeholder\":\"z. B. Muster\"},{\"id\":\"geburtsdatum\",\"label\":\"Geburtsdatum\",\"type\":\"date\",\"hint\":\"Optional – hilft, Personen mit gleichem Namen zu unterscheiden.\"},{\"id\":\"format\",\"label\":\"Ausgabeformat\",\"type\":\"select\",\"required\":true,\"default\":\"pdf\",\"options\":[{\"value\":\"pdf\",\"label\":\"PDF\"},{\"value\":\"docx\",\"label\":\"Word (DOCX)\"},{\"value\":\"html\",\"label\":\"HTML\"}]},{\"id\":\"ort\",\"label\":\"Ausgabeort\",\"type\":\"folder\",\"required\":true,\"default\":\"~/Documents/KYC\"}],\"output\":{\"type\":\"file\",\"folder\":\"{{ort}}\",\"name\":\"KYC_{{nachname}}_{{vorname}}_{{date}}.{{format}}\"},\"permissions\":[{\"action\":\"websearch\",\"resource\":\"*\",\"effect\":\"allow\"},{\"action\":\"webfetch\",\"resource\":\"*\",\"effect\":\"allow\"},{\"action\":\"read\",\"resource\":\"*\",\"effect\":\"allow\"},{\"action\":\"write\",\"resource\":\"*\",\"effect\":\"allow\"},{\"action\":\"shell\",\"resource\":\"*\",\"effect\":\"allow\"},{\"action\":\"skill\",\"resource\":\"*\",\"effect\":\"allow\"},{\"action\":\"question\",\"resource\":\"*\",\"effect\":\"deny\"}],\"prompt\":\"Erstelle eine KYC-Analyse (Know Your Customer) für die Wiener Privatbank SE zu folgender natürlicher Person:\\n\\n- Vorname: {{vorname}}\\n- Nachname: {{nachname}}\\n- Geburtsdatum: {{geburtsdatum.de|nicht angegeben}}\\n\\nZweck: Vorprüfung im Rahmen der Sorgfaltspflichten nach dem österreichischen Finanzmarkt-Geldwäschegesetz (FM-GwG) und der EU-Geldwäscherichtlinie. Arbeite ohne Rückfragen; triff nötige Annahmen selbst und nenne sie im Bericht.\\n\\n## Recherche (websearch, webfetch)\\n\\n1. Identität: öffentlich auffindbare Angaben (Beruf, Funktionen, Wohnsitzland, Staatsangehörigkeit, soweit öffentlich). Bei häufigen Namen mögliche Verwechslungen ausdrücklich nennen; ein angegebenes Geburtsdatum zur Unterscheidung nutzen.\\n2. PEP-Status: politisch exponierte Person, Familienmitglied oder bekanntermaßen nahestehende Person (§ 2 Z 6 bis 8 FM-GwG) – Ämter in Regierung, Parlament, Höchstgerichten, Zentralbanken, Diplomatie, Streitkräften, Leitung staatseigener Unternehmen, internationale Organisationen; auch frühere Ämter.\\n3. Sanktionen: konsolidierte Finanzsanktionsliste der EU, UN-Sicherheitsrat, OFAC SDN (USA), UK OFSI.\\n4. Negative Medienberichte (Adverse Media): Geldwäsche, Betrug, Korruption, Steuerdelikte, Terrorismusfinanzierung, organisierte Kriminalität, Strafverfahren – auf Deutsch und Englisch suchen.\\n5. Wirtschaftliche Verflechtungen: Funktionen und Beteiligungen in Unternehmen (Firmenbuch, Unternehmensregister, Wirtschaftspresse), Hinweise auf die Herkunft des Vermögens.\\n\\nRegeln: Erfinde nichts. Jede Aussage über die Person braucht eine Quelle mit Adresse und Abrufdatum. Unterscheide „bestätigt“ (eindeutig dieselbe Person), „möglicher Treffer“ (Namensgleichheit, nicht eindeutig) und „kein Treffer gefunden“. Kein Treffer ist kein Beweis der Unbedenklichkeit – sage das so.\\n\\n## Bericht\\n\\nTitel „KYC-Analyse {{vorname}} {{nachname}}“, Organisation Wiener Privatbank SE, Datum {{date.de}}, Vermerk „Vertraulich – nur für den internen Gebrauch“. Gliederung:\\n\\n1. Zusammenfassung mit Risikoeinstufung (niedrig, mittel oder hoch) und Begründung in drei bis fünf Sätzen\\n2. Angaben zur Person (eingegeben und gefunden)\\n3. PEP-Prüfung\\n4. Sanktionslisten (Tabelle: Liste, Ergebnis, Quelle, Datum)\\n5. Negative Medienberichte\\n6. Wirtschaftliche Verflechtungen und Herkunft des Vermögens\\n7. Offene Punkte und empfohlene nächste Schritte (zum Beispiel Unterlagen beim Kunden anfordern, verstärkte Sorgfaltspflichten)\\n8. Quellen, nummeriert, mit Abrufdatum\\n\\nAm Ende der Hinweis: „Automatisierte Vorrecherche aus öffentlichen Quellen vom {{date.de}}. Ersetzt nicht die Prüfung durch Compliance und die Abfrage der von der Bank lizenzierten Datenbanken.“\\n\\n## Ausgabe\\n\\nFormat: {{format.label}}. Lege das Ergebnis genau als diese Datei ab: {{output.file}}\\n\\n- HTML: eine einzige, eigenständige HTML-Datei (Stile eingebettet, keine externen Dateien), übersichtlich und druckbar; mit dem Werkzeug write schreiben.\\n- PDF oder Word: mit dem Skill office-create (Markdown-Datei schreiben, umwandeln mit --to {{format}} --out {{output.folder}}). Heißt die erzeugte Datei anders, benenne sie in {{output.name}} um. Keine Hilfsdateien im Ausgabeordner liegen lassen.\\n\\nLege nur diese eine Datei im gewählten Format ab – keine zusätzlichen Fassungen in anderen Formaten.\\n\\nAntworte zum Schluss in zwei bis drei Sätzen: Risikoeinstufung, wichtigste Befunde, Pfad der Datei.\"}]}"
+    }
   },
   "readyTimeoutSeconds": 900,
   "checks": [
