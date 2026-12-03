@@ -243,7 +243,11 @@ func (a *agent) check() {
 	a.m = m
 	a.info.Serial = m.Serial
 	// Automations someone deleted or paused in opencode come back with the next check.
-	if data, err := e.readAgentsData(); err == nil && len(data.Agents) > 0 {
+	// Own executions too (local_agents.go); the skill for own agents in the chat (local_cli.go).
+	if exists(e.configFile()) {
+		e.syncSkill()
+	}
+	if data, err := e.readAgentsData(); err == nil {
 		e.syncAutomations(data, st.DeviceID)
 	}
 	defer a.report()

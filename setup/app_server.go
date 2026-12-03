@@ -168,7 +168,7 @@ func (a *appServer) watchAgent() {
 		}
 		// New definitions from the router, runs of the automations: the window shows them.
 		files := ""
-		for _, f := range []string{filepath.Join(e.configDir(), agentsFile), e.runsFile()} {
+		for _, f := range []string{filepath.Join(e.configDir(), agentsFile), e.runsFile(), e.localFile()} {
 			if st, err := os.Stat(f); err == nil {
 				files += st.ModTime().String()
 			}
@@ -176,6 +176,7 @@ func (a *appServer) watchAgent() {
 		if files != lastFiles {
 			if lastFiles != "" {
 				a.broadcast(event{"agentdefs", nil})
+				a.resumeRuns() // a test run started in a chat (agents local test)
 			}
 			lastFiles = files
 		}
@@ -304,6 +305,10 @@ type request struct {
 	Dir     string            `json:"dir"`
 	ID      string            `json:"id"`
 	Title   string            `json:"title"`
+	Version int               `json:"version"`
+	Note    string            `json:"note"`
+	Agent   json.RawMessage   `json:"agent"` // own agents: the draft
+	Exec    json.RawMessage   `json:"exec"`  // own executions
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -332,6 +337,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			a.agentsView(w)
 		case "agents/history":
 			answer(w, 200, map[string]any{"runs": a.allRuns()})
+		case "local":
+			a.localView(w)
 		case "chats", "automations":
 			var view map[string]any
 			var err error
@@ -393,6 +400,11 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "agents/run", "agents/permission", "agents/stop", "agents/open", "choosefile":
 		a.agentAction(w, path, req)
+		return
+	case "local/save", "local/live", "local/offline", "local/restore", "local/delete", "local/copy", "local/test",
+		"exec/save", "exec/delete", "exec/run":
+		// Own agents and executions are the user's – like a chat, no admin key.
+		a.localAction(w, path, req)
 		return
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder":
 		a.chatAction(w, path, req)
@@ -743,10 +755,23 @@ func (a *appServer) agentsView(w http.ResponseWriter) {
 	if data == nil {
 		data = &agentsData{}
 	}
-	view := map[string]any{"agents": data.Agents, "categories": data.Categories, "fetched": data.Fetched, "runs": a.runSnapshot()}
-	if data.Agents == nil {
-		view["agents"] = []specialAgent{}
+	agents := []specialAgent{}
+	for _, d := range data.Agents {
+		d.Key = agentKey(d)
+		agents = append(agents, d)
 	}
+	categories := data.Categories
+	if local, lerr := a.base.readLocal(); lerr == nil {
+		if own := local.liveAgents(); len(own) > 0 {
+			for _, d := range own {
+				d.Key, d.Category = agentKey(d), localCategory
+				agents = append(agents, d)
+			}
+			categories = append(append([]agentCategory{}, categories...), agentCategory{ID: localCategory, Name: "Meine Agenten",
+				Color: "#2563eb", Description: "nur auf diesem Gerät", Position: 1 << 20})
+		}
+	}
+	view := map[string]any{"agents": agents, "categories": categories, "fetched": data.Fetched, "runs": a.runSnapshot()}
 	if err != nil {
 		view["error"] = err.Error()
 	}
@@ -788,7 +813,8 @@ func (a *appServer) runFor(id string) (*agentRun, bool) {
 // without this they would stay »läuft« for ever. Automations follow their own runs.
 func (a *appServer) resumeRuns() {
 	for _, r := range a.base.loadRuns() {
-		if (r.Trigger != "" && r.Trigger != "manual") || (r.State != "running" && r.State != "waiting") {
+		if (r.Trigger != "" && r.Trigger != "manual" && r.Trigger != "test") || (r.State != "running" && r.State != "waiting") ||
+			a.runs.find(r.ID) != nil {
 			continue
 		}
 		run := r
@@ -829,24 +855,17 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 		return
 	}
 	if path == "agents/run" {
-		defs, err := e.specialAgents()
+		def, err := e.findAgent(req.ID, false)
 		if err != nil {
-			fail(w, 500, err.Error())
+			fail(w, 404, err.Error())
 			return
 		}
-		for _, def := range defs {
-			if def.ID != req.ID {
-				continue
-			}
-			run, err := a.startRun(def, req.Values, "manual")
-			if err != nil {
-				fail(w, 400, err.Error())
-				return
-			}
-			answer(w, 200, run)
+		run, err := a.startRun(*def, req.Values, "manual", "")
+		if err != nil {
+			fail(w, 400, err.Error())
 			return
 		}
-		fail(w, 404, "unbekannter Agent")
+		answer(w, 200, run)
 		return
 	}
 	run, live := a.runFor(req.ID)

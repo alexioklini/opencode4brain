@@ -452,6 +452,7 @@ type automationItem struct {
 	RunCount    int        `json:"run_count"`
 	Agent       string     `json:"agent,omitempty"` // managed: a specialised agent of the router
 	Managed     bool       `json:"managed"`
+	Execution   string     `json:"execution,omitempty"` // the user's own execution (local_agents.go)
 	Runs        []agentRun `json:"runs"`
 }
 
@@ -460,10 +461,15 @@ func (a *appServer) automationsView() (map[string]any, error) {
 	if err := a.base.oc("GET", "/api/experimental/automation", nil, &list); err != nil {
 		return nil, err
 	}
-	defs, _ := a.base.specialAgents()
 	names := map[string]string{}
-	for _, d := range defs {
-		names[d.ID] = d.Name
+	for _, d := range a.base.allAgents() {
+		names[agentKey(d)] = d.Name
+	}
+	execs := map[string]localExecution{}
+	if local, err := a.base.readLocal(); err == nil {
+		for _, x := range local.Executions {
+			execs[x.ID] = x
+		}
 	}
 	runs := a.allRuns()
 	items := []automationItem{}
@@ -489,7 +495,22 @@ func (a *appServer) automationsView() (map[string]any, error) {
 				it.Name = strings.TrimSpace(strings.TrimPrefix(automationTag.ReplaceAllString(x.Name, ""), "Brain-Agent"))
 			}
 			for _, r := range runs {
-				if r.Agent == it.Agent && r.Trigger != "" && r.Trigger != "manual" {
+				if r.Agent == it.Agent && r.Execution == "" && r.Trigger != "" && r.Trigger != "manual" && r.Trigger != "test" {
+					it.Runs = append(it.Runs, r)
+					if len(it.Runs) == 10 {
+						break
+					}
+				}
+			}
+		} else if m := execTag.FindStringSubmatch(x.Name); m != nil {
+			// The user's own execution: pausable here, changed under »Meine Ausführungen«.
+			it.Execution = m[1]
+			it.Name = strings.TrimSpace(strings.TrimPrefix(execTag.ReplaceAllString(x.Name, ""), "Brain-Agent"))
+			if ex, ok := execs[m[1]]; ok {
+				it.Agent, it.Name = ex.Agent, ex.Name
+			}
+			for _, r := range runs {
+				if r.Execution == it.Execution {
 					it.Runs = append(it.Runs, r)
 					if len(it.Runs) == 10 {
 						break
@@ -523,7 +544,7 @@ func (a *appServer) automationAction(w http.ResponseWriter, path string, req req
 	case "automations/pause", "automations/resume":
 		// The automations of the specialised agents are given centrally; only the own ones change here.
 		if m != nil {
-			fail(w, 403, "Diese Automation wird zentral im LLM-Router geplant.")
+			fail(w, 403, "Diese Automation plant die IT.")
 			return
 		}
 		if err := a.base.oc("POST", "/api/experimental/automation/"+url.PathEscape(x.ID)+"/"+strings.TrimPrefix(path, "automations/"), map[string]any{}, nil); err != nil {
@@ -533,6 +554,20 @@ func (a *appServer) automationAction(w http.ResponseWriter, path string, req req
 		answer(w, 200, map[string]bool{"ok": true})
 	case "automations/run":
 		// Now, by hand: a run of the agent with the values of its plan, as the schedule would start it.
+		if em := execTag.FindStringSubmatch(x.Name); em != nil {
+			ex, def, err := a.base.executionAgent(em[1])
+			if err != nil {
+				fail(w, 404, err.Error())
+				return
+			}
+			run, err := a.startRun(*def, ex.Values, "manual", ex.ID)
+			if err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+			answer(w, 200, run)
+			return
+		}
 		if m == nil || x.Trigger.Type != "cron" {
 			fail(w, 400, "Diese Automation lässt sich nicht von Hand starten.")
 			return
@@ -542,7 +577,7 @@ func (a *appServer) automationAction(w http.ResponseWriter, path string, req req
 			fail(w, 404, err.Error())
 			return
 		}
-		run, err := a.startRun(*def, def.Run.Values, "manual")
+		run, err := a.startRun(*def, def.Run.Values, "manual", "")
 		if err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -554,12 +589,13 @@ func (a *appServer) automationAction(w http.ResponseWriter, path string, req req
 }
 
 // startRun starts a specialised agent and follows it, as from its card.
-func (a *appServer) startRun(def specialAgent, values map[string]string, trigger string) (*agentRun, error) {
+func (a *appServer) startRun(def specialAgent, values map[string]string, trigger, execution string) (*agentRun, error) {
 	e := a.base
 	run, err := e.startSpecialAgent(def, values, trigger)
 	if err != nil {
 		return nil, err
 	}
+	run.Execution = execution
 	a.runs.mu.Lock()
 	a.runs.list = append(a.runs.list, run)
 	if len(a.runs.list) > 20 {

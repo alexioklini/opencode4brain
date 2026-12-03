@@ -1,0 +1,142 @@
+package main
+
+// Own agents and executions: a draft goes live as a version, gets a /command, and an execution on
+// a schedule becomes an opencode automation that runs »agents exec«; a router agent keeps its
+// command name; runs of own agents are not reported.
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestOwnAgentGoesLive(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+
+	draft := specialAgent{ID: "brief", Name: "Brief", Prompt: "Schreibe an {{name}}",
+		Inputs: []agentInput{{ID: "name", Label: "Name", Type: "text", Required: true}}, Output: agentOutput{Type: "text"}}
+	if _, err := e.saveLocalDraft(draft, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.findAgent("local:brief", false); err == nil {
+		t.Fatal("a draft that was never live is startable")
+	}
+	test, err := e.findAgent("local:brief", true)
+	if err != nil || !test.Draft || test.Version != 1 || agentKey(*test) != "local:brief" {
+		t.Fatalf("test of the draft: %+v %v", test, err)
+	}
+	if _, err := e.goLive("brief", "erste"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.goLive("brief", ""); err == nil {
+		t.Error("an unchanged draft went live again")
+	}
+	live, err := e.findAgent("local:brief", false)
+	if err != nil || live.Version != 1 || live.Scope != localScope {
+		t.Fatalf("live: %+v %v", live, err)
+	}
+	e.syncLocal()
+	if cmd := d.read(".config", "opencode", "commands", "brief.md"); !strings.Contains(cmd, "Schreibe an {{name}}") {
+		t.Errorf("no command for the own agent:\n%s", cmd)
+	}
+
+	// Incomplete definitions do not go live.
+	bad := specialAgent{ID: "leer", Inputs: []agentInput{{ID: "1x", Type: "select"}}, Output: agentOutput{Type: "file"}}
+	e.saveLocalDraft(bad, "")
+	_, err = e.goLive("leer", "")
+	if p, ok := err.(problemList); !ok || len(p) < 5 {
+		t.Errorf("problems of an incomplete draft: %v", err)
+	}
+
+	// An execution on a schedule: an automation that runs »agents exec«.
+	x, err := e.saveExecution(localExecution{Agent: "local:brief", Mode: "schedule",
+		Schedule: &agentSchedule{Cron: "0 8 * * 1-5"}, Values: map[string]string{"name": "Team"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x.Schedule.TZ != "Europe/Vienna" || x.Name != "Brief" {
+		t.Errorf("defaults of the execution: %+v", x)
+	}
+	if _, err := e.saveExecution(localExecution{Agent: "local:brief", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 8 * * 1-5"}}); err == nil {
+		t.Error("a schedule without the required value was taken")
+	}
+	e.syncLocal()
+	calls := d.read("fake", "calls")
+	if !strings.Contains(calls, "agents exec "+x.ID+" --trigger schedule") ||
+		!strings.Contains(calls, `"name":"Brain-Agent Brief (brain-exec `+x.ID+`@l1)"`) {
+		t.Errorf("automation of the execution:\n%s", calls)
+	}
+
+	// The automation is there; deleting the execution deletes it.
+	list, _ := json.Marshal(map[string]any{"data": []automationInfo{{ID: "aut_x", Name: "Brain-Agent Brief (brain-exec " + x.ID + "@l1)", Status: "active"}}})
+	d.write(string(list), "fake", "automations")
+	if err := e.deleteExecution(x.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "experimental.automation.delete --param automationID=aut_x") {
+		t.Errorf("automation of a deleted execution stays:\n%s", calls)
+	}
+}
+
+func TestCommandNamesAndCopies(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	d.write(routerAgents, ".config", "opencode", agentsFile)
+	// An own agent with the id of a router agent: the router's command stays.
+	own := specialAgent{ID: "kyc", Name: "Mein KYC", Prompt: "anders", Output: agentOutput{Type: "text"}}
+	e.saveLocalDraft(own, "")
+	e.goLive("kyc", "")
+	router, _ := e.specialAgents()
+	names := []string{}
+	for _, a := range e.commandAgents(router) {
+		names = append(names, agentKey(a))
+	}
+	if strings.Join(names, ",") != "kyc,markt" {
+		t.Errorf("command agents: %v", names)
+	}
+	// A copy of a router agent is an own draft that no longer follows.
+	c, err := e.copyAgent("kyc")
+	if err != nil || c.ID != "kyc-kopie" || c.From != "kyc@3" || c.Draft.Name != "KYC (Kopie)" || c.Live != nil {
+		t.Fatalf("copy: %+v %v", c, err)
+	}
+	c2, _ := e.copyAgent("kyc")
+	if c2.ID != "kyc-kopie2" {
+		t.Errorf("second copy: %s", c2.ID)
+	}
+	// Runs of own agents stay on the device.
+	e.reportRun(agentRun{Agent: "local:kyc", Scope: localScope, State: "done"})
+	if strings.Contains(d.read("fake", "calls"), "/runs") {
+		t.Error("an own run was reported")
+	}
+}
+
+// The LLM in a chat goes the same way over »agents local«: save a draft from a file, see what
+// is missing, switch it live; the skill names this program.
+func TestOwnAgentsFromTheCommandLine(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	d.write(`{"id":"notiz","name":"Notiz","prompt":"","output":{"type":"text"}}`, "tmp", "a.json")
+	d.expect(d.run("agents", "local", "save", d.path("tmp", "a.json")), exitOK)
+	if out := d.out.String(); !strings.Contains(out, `"problems_before_live"`) || !strings.Contains(out, "Bitte beschreiben, was der Agent tun soll") {
+		t.Errorf("save: %s", out)
+	}
+	d.expect(d.run("agents", "local", "live", "notiz"), exitProblem)
+	d.write(`{"id":"notiz","name":"Notiz","prompt":"Fasse {{text}} zusammen","inputs":[{"id":"text","label":"Text","type":"textarea"}],"output":{"type":"text"}}`, "tmp", "a.json")
+	d.expect(d.run("agents", "local", "save", d.path("tmp", "a.json")), exitOK)
+	d.expect(d.run("agents", "local", "live", "notiz", "--note", "erste Fassung"), exitOK)
+	if out := d.out.String(); !strings.Contains(out, `"version": 1`) || !strings.Contains(out, `"/notiz"`) {
+		t.Errorf("live: %s", out)
+	}
+	d.expect(d.run("agents", "local", "list"), exitOK)
+	if out := d.out.String(); !strings.Contains(out, `"state": "live v1"`) {
+		t.Errorf("list: %s", out)
+	}
+	skill := d.read(".config", "opencode", "skills", "brain-agenten", "SKILL.md")
+	if !strings.Contains(skill, skillMark) || !strings.Contains(skill, "agents local <command>") || strings.Contains(skill, "__PROGRAM__") {
+		t.Errorf("skill:\n%s", skill)
+	}
+}

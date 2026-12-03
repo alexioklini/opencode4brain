@@ -677,6 +677,64 @@ an den Router (`POST /v1/agents/runs`) für die Testläufe und die Übersicht.
 Über den Agenten-Karten filtern Kategorie-Chips (mit Anzahl, schon ab einer Kategorie; die Wahl merkt sich das Fenster)
 und ab sieben Agenten ein Suchfeld nach Name und Beschreibung.
 
+### 14.1 Eigene Agenten und eigene Ausführungen (seit 0.8.0)
+
+Neben den Agenten des Routers legt jeder Nutzer **eigene Agenten** an – nur auf seinem Gerät,
+in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup agents local`).
+
+- **Im Fenster:** Seitenleiste „Agenten“ → „Eigene Agenten“. Der Editor spricht die Sprache der
+  Nutzer, ohne Technik: Allgemein (Name, Kurzbeschreibung), Formular (Bezeichnung, Art, vorbelegt mit,
+  „muss ausgefüllt werden“, Hilfetext, Möglichkeiten einer Auswahl eine pro Zeile), Auftrag mit
+  Einfügeknöpfen (im Text steht `{{Name des Kunden}}`; gespeichert wird `{{name_des_kunden}}`, beim
+  Umbenennen eines Felds wandert der Platzhalter mit), Ergebnis (Antwort im Chat oder Datei mit Ordner
+  und Dateiname), Modell, Gründlichkeit (`variant`) und „Was der Agent darf“ (Im Internet suchen,
+  Webseiten öffnen, Dateien lesen, Dateien anlegen und ändern, außerhalb des Arbeitsordners arbeiten,
+  Programme ausführen – je „wie üblich / ohne Nachfrage / nachfragen / nie“, also `websearch`,
+  `webfetch`, `read`, `edit`, `external_directory`, `bash` mit Ressource `*`; andere Regeln aus dem
+  Chat bleiben erhalten). Kennungen des Agenten und der Felder entstehen aus den Namen und bleiben
+  danach fest; Symbol und opencode-Agent setzt nur der Chat. „Speichern“ darf unvollständig sein;
+  „Ausprobieren“ startet den Stand in einem eigenen Chat (Auslöser `test`); „Freischalten“ prüft die
+  Definition und macht sie zur nächsten **Version** (die letzten 20 bleiben als „Frühere Fassungen“
+  mit „Wiederherstellen“). Freigeschaltet heißt: Karte unter „Meine Agenten“ und Befehl `/kennung`
+  im Chat – außer ein Router-Agent trägt dieselbe Kennung, dann gilt dessen Befehl. „Nicht mehr
+  anbieten“ entfernt Karte und Befehl.
+- **Im Chat:** brain-setup schreibt den Skill `skills/brain-agenten/SKILL.md` in den
+  opencode-Konfigurationsordner (mit dem Pfad des Programms; ein eigener Skill gleichen Namens bleibt
+  unberührt). Damit legt das LLM auf „Erstelle mir einen Agenten, der …“ einen Entwurf an, ändert
+  einen bestehenden, testet ihn und schaltet ihn erst nach Zustimmung live – über
+  `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> --note …
+  | offline | delete | restore <id> <version> | test <id> [--values werte.json] | exec-save <datei.json> | exec-delete <id>`
+  (Antworten als JSON; dieselben Prüfungen wie im Fenster). Einen im Chat gestarteten Testlauf
+  verfolgt die App, sobald sie `runs.json` sich ändern sieht.
+- **Kopie:** „Als eigene Kopie“ bei einem Agenten des Routers (oder `agents local copy <id>`) macht
+  einen eigenen Entwurf `<id>-kopie`, der dem Original nicht mehr folgt.
+
+**Eigene Ausführungen** gibt es für jeden Agenten – eigenen, des Teams, global („Ausführung
+anlegen“ auf seiner Seite) mit der Wahl „Wann“: *Wenn ich es starte* (Werte schon ausgefüllt, beim
+Start änderbar), *Regelmäßig* (Tage und Uhrzeit; jedes Pflichtfeld braucht einen Wert; Zeitzone
+Europe/Vienna; ein im Chat gesetzter freier Zeitplan bleibt, bis Tage gewählt werden) oder *Wenn etwas
+passiert* (MCP-Ereignis – nur im Chat einzurichten, weil es Server- und Ereignisnamen braucht; im
+Fenster wird ein vorhandenes angezeigt). Eine Ausführung **folgt ihrem Agenten**: eine
+neue Version gilt ab dem nächsten Lauf. Zeitplan und Ereignis werden opencode-Automationen mit
+`(brain-exec <id>@<version>)` im Namen; der Zeitplan ruft `brain-setup agents exec <id> --trigger
+schedule`. Anders als die des Routers lassen sie sich unter „Automationen“ pausieren und ändern.
+Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation.
+
+**Läufe eigener Agenten bleiben auf dem Gerät** (keine Meldung an den Router). Jeder Lauf trägt
+`scope` (`local`, `team:<id>`, `global`; leer bei einem Router vor den Bereichen) und gegebenenfalls
+`execution`. „Alle Läufe“ trennt nach Herkunft: Alle · Eigene · Team · Für alle · Bereitgestellt
+(Router-Agent ohne `scope`).
+
+**Sprache im Fenster:** keine Erklärungen der inneren Arbeitsweise und kein Fachjargon (Cron, MCP,
+JSON, Kennung, opencode, Router); Auslöser heißen „Selbst gestartet“, „Regelmäßig“, „Bei Ereignis“,
+„Ausprobiert“. Technisches steht hier und im Admin-Bereich.
+
+**Noch offen (folgende Stufen):** Einreichen eines eigenen Agenten für ein Team oder global, Prüfung
+und Freigabe durch die Verantwortlichen des Bereichs – alles aus der App; zentral ausgeführte
+Agenten auf zentral definierten opencode-Instanzen je Team und global, deren Ausführungsorte die
+Verantwortlichen wählen; Ergebnisse zentraler Läufe beim Runner, sichtbar für alle zugewiesenen
+Nutzer. Ereignis-Läufe (Router und eigene) erzeugen weiterhin keinen Eintrag in `runs.json`.
+
 **Aufbau einer Definition** (vom Router erzeugt, Felder siehe Vertrag):
 
 | Feld | Bedeutung |

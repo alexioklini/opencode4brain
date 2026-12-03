@@ -115,7 +115,8 @@ func (e *env) syncAgents(m *manifest, force bool) (changed bool, err error) {
 	if err := writeAtomic(filepath.Join(e.configDir(), agentsFile), append(text, '\n'), 0o600); err != nil {
 		return false, err
 	}
-	e.syncCommands(got.Agents)
+	e.syncCommands(e.commandAgents(got.Agents))
+	e.syncSkill()
 	e.syncAutomations(&got, st.DeviceID)
 	return true, nil
 }
@@ -269,10 +270,11 @@ type automationInfo struct {
 	Status string `json:"status"`
 }
 
-// syncAutomations keeps one opencode automation per scheduled or event agent of this device:
-// a schedule runs »brain-setup agents run <id>« (a new unattended session each time, as from the
-// app); an event sends the filled prompt. Automations of agents no longer assigned, or of an
-// older version, are deleted. Only automations named by brain-setup are touched.
+// syncAutomations keeps one opencode automation per scheduled or event agent of this device and
+// per own execution on a schedule or an event: a schedule runs »brain-setup agents run <id>« (or
+// »agents exec <id>«; a new unattended session each time, as from the app); an event sends the
+// filled prompt. Automations of agents no longer assigned, of executions deleted, or of an older
+// version, are deleted. Only automations named by brain-setup are touched.
 func (e *env) syncAutomations(data *agentsData, deviceID string) {
 	if !exists(e.cliPath()) {
 		return
@@ -282,17 +284,49 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		e.say("Hinweis: opencode-Automationen nicht lesbar: %v", err)
 		return
 	}
-	want := map[string]specialAgent{}
+	type plan struct {
+		def     specialAgent
+		x       *localExecution
+		command string
+		values  map[string]string
+		mode    string
+		sched   *agentSchedule
+		event   *agentEvent
+	}
+	want := map[string]plan{}
 	for _, a := range data.Agents {
 		if (a.Run.Mode == "schedule" && a.Run.Schedule != nil) || (a.Run.Mode == "event" && a.Run.Event != nil) {
 			if a.runsHere(deviceID) {
-				want[automationName(a)] = a
+				want[automationName(a)] = plan{def: a, command: "agents run " + a.ID + " --trigger schedule",
+					values: a.Run.Values, mode: a.Run.Mode, sched: a.Run.Schedule, event: a.Run.Event}
 			}
+		}
+	}
+	if local, err := e.readLocal(); err == nil {
+		router := map[string]specialAgent{}
+		for _, a := range data.Agents {
+			router[a.ID] = a
+		}
+		live := map[string]specialAgent{}
+		for _, a := range local.liveAgents() {
+			live[agentKey(a)] = a
+		}
+		for i := range local.Executions {
+			x := &local.Executions[i]
+			def, ok := router[x.Agent]
+			if !ok {
+				def, ok = live[x.Agent]
+			}
+			if !ok || (x.Mode != "schedule" && x.Mode != "event") {
+				continue // an agent no longer assigned or offline: its execution waits
+			}
+			want[execAutomationName(*x, def)] = plan{def: def, x: x, command: "agents exec " + x.ID + " --trigger " + x.Mode,
+				values: x.Values, mode: x.Mode, sched: x.Schedule, event: x.Event}
 		}
 	}
 	present := map[string]bool{}
 	for _, x := range have {
-		if !automationTag.MatchString(x.Name) {
+		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) {
 			continue
 		}
 		if _, ok := want[x.Name]; ok {
@@ -312,49 +346,62 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		if present[name] {
 			continue
 		}
-		a := want[name]
+		p := want[name]
 		var err error
-		if a.Run.Mode == "schedule" {
-			trigger := map[string]string{"type": "cron", "cron": a.Run.Schedule.Cron}
-			if a.Run.Schedule.TZ != "" {
-				trigger["tz"] = a.Run.Schedule.TZ
+		if p.mode == "schedule" && p.sched != nil {
+			trigger := map[string]string{"type": "cron", "cron": p.sched.Cron}
+			if p.sched.TZ != "" {
+				trigger["tz"] = p.sched.TZ
 			}
-			command := quoteArg(e.cliProgram()) + " agents run " + a.ID + " --trigger schedule"
+			command := quoteArg(e.cliProgram()) + " " + p.command
 			err = e.api("experimental.automation.create", nil, map[string]any{
 				"name": name, "directory": e.home, "trigger": trigger,
 				"action": map[string]string{"type": "shell", "command": command},
 			}, nil)
-		} else {
-			err = e.setupEventAutomation(data, a, name)
+		} else if p.event != nil {
+			tried := func(tag string) bool { return data.tried(e, tag) }
+			if p.x != nil {
+				tried = e.eventTried
+			}
+			err = e.setupEventAutomation(p.def, p.values, *p.event, name, tried)
 		}
 		if err != nil {
-			e.say("Hinweis: Automation für %s nicht angelegt: %v", a.Name, err)
+			e.say("Hinweis: Automation für %s nicht angelegt: %v", p.def.Name, err)
 		}
 	}
 }
 
-// setupEventAutomation: opencode lets only its automation_create tool, in a local session, watch
-// an MCP event – not the HTTP interface. So a session is asked to create it, once per version.
-func (e *env) setupEventAutomation(data *agentsData, a specialAgent, name string) error {
-	tag := strings.TrimSuffix(automationTag.FindStringSubmatch(name)[0], ")")
+// tried: whether the event automation of a router agent was asked for already; else it is noted.
+func (data *agentsData) tried(e *env, tag string) bool {
 	for _, t := range data.EventTried {
 		if t == tag {
-			return nil
+			return true
 		}
 	}
 	data.EventTried = append(data.EventTried, tag)
 	text, _ := json.MarshalIndent(data, "", "  ")
 	writeAtomic(filepath.Join(e.configDir(), agentsFile), append(text, '\n'), 0o600)
+	return false
+}
 
+var anyTag = regexp.MustCompile(`\(brain-(?:agent|exec) [a-z0-9-]+@[0-9a-z-]+\)$`)
+
+// setupEventAutomation: opencode lets only its automation_create tool, in a local session, watch
+// an MCP event – not the HTTP interface. So a session is asked to create it, once per version.
+func (e *env) setupEventAutomation(a specialAgent, fixed map[string]string, event agentEvent, name string, tried func(string) bool) error {
+	tag := strings.TrimSuffix(anyTag.FindString(name), ")") // as kept since 0.5.0: "(brain-agent kyc@3"
+	if tried(tag) {
+		return nil
+	}
 	values := map[string]string{}
-	for k, v := range a.Run.Values {
+	for k, v := range fixed {
 		values[k] = v
 	}
 	values["date"], values["date.de"], values["home"] = "{{date}}", "{{date.de}}", e.home
 	prompt := fill(a.Prompt, values) + "\n\nDas auslösende Ereignis steht unten. Fehlende Angaben liest du daraus; frage niemanden."
-	trigger := map[string]any{"type": "event", "server": a.Run.Event.Server, "event": a.Run.Event.Event}
-	if len(a.Run.Event.Args) > 0 {
-		trigger["args"] = a.Run.Event.Args
+	trigger := map[string]any{"type": "event", "server": event.Server, "event": event.Event}
+	if len(event.Args) > 0 {
+		trigger["args"] = event.Args
 	}
 	spec, _ := json.MarshalIndent(map[string]any{
 		"name": name, "trigger": trigger, "action": map[string]any{"type": "prompt", "prompt": prompt},
@@ -365,7 +412,7 @@ func (e *env) setupEventAutomation(data *agentsData, a specialAgent, name string
 	if err := e.api("session.create", nil, map[string]any{
 		"title":    "Einrichtung: " + a.Name + " (Auslöser)",
 		"location": map[string]string{"directory": e.home},
-		"metadata": map[string]any{"brainAgent": a.ID, "setup": true, "unattended": true},
+		"metadata": map[string]any{"brainAgent": agentKey(a), "setup": true, "unattended": true},
 		"permissions": []map[string]string{
 			{"action": "automation_create", "resource": "*", "effect": "allow"},
 			{"action": "question", "resource": "*", "effect": "deny"},
@@ -418,8 +465,12 @@ func (e *env) saveRun(r agentRun) {
 	writeAtomic(e.runsFile(), data, 0o600)
 }
 
-// reportRun tells the router how a run ended (for the test runs and the overview).
+// reportRun tells the router how a run ended (for the test runs and the overview); runs of own
+// agents stay on the device.
 func (e *env) reportRun(r agentRun) {
+	if r.Scope == localScope || strings.HasPrefix(r.Agent, localPrefix) {
+		return
+	}
 	set, st := e.loadSettings(), e.loadState()
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
 	call := agentsCall(m, "/runs")
@@ -434,14 +485,21 @@ func (e *env) reportRun(r agentRun) {
 	e.request(call, "POST", "", body, nil)
 }
 
-// agentsCommand: brain-setup agents sync | run <id> [--trigger schedule] (the automations call
-// run; it waits for the session and records the run like the app).
+// agentsCommand: brain-setup agents sync | run <key> | exec <id> [--trigger schedule|event] (the
+// automations call run and exec; they wait for the session and record the run like the app).
 func agentsCommand(e *env, o *options) int {
+	usage := "brain-setup agents sync | run <id> | exec <ausführung> [--trigger schedule|event] | local …"
 	if len(o.values) == 0 {
-		fmt.Fprintln(e.out, "brain-setup agents sync | run <id> [--trigger schedule|event]")
+		fmt.Fprintln(e.out, usage)
 		return exitProblem
 	}
+	trigger := o.last("trigger")
+	if trigger == "" {
+		trigger = "manual"
+	}
 	switch o.values[0] {
+	case "local":
+		return localCommand(e, o)
 	case "sync":
 		set, st := e.loadSettings(), e.loadState()
 		m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
@@ -454,28 +512,45 @@ func agentsCommand(e *env, o *options) int {
 			fmt.Fprintln(e.out, err)
 			return exitProblem
 		}
+		if !changed {
+			e.syncLocal()
+		}
 		defs, _ := e.specialAgents()
-		fmt.Fprintf(e.out, "%d spezialisierte Agenten%s\n", len(defs), map[bool]string{true: " (neu geschrieben)", false: ""}[changed])
+		own := 0
+		if d, err := e.readLocal(); err == nil {
+			own = len(d.liveAgents())
+		}
+		fmt.Fprintf(e.out, "%d spezialisierte Agenten%s, %d eigene\n", len(defs), map[bool]string{true: " (neu geschrieben)", false: ""}[changed], own)
 		return exitOK
-	case "run":
+	case "run", "exec":
 		if len(o.values) < 2 {
-			fmt.Fprintln(e.out, "brain-setup agents run <id>")
+			fmt.Fprintln(e.out, usage)
 			return exitProblem
 		}
-		def, err := e.specialAgent(o.values[1])
+		var def *specialAgent
+		var values map[string]string
+		execution := ""
+		var err error
+		if o.values[0] == "run" {
+			if def, err = e.findAgent(o.values[1], false); err == nil {
+				values = def.Run.Values
+			}
+		} else {
+			var x *localExecution
+			if x, def, err = e.executionAgent(o.values[1]); err == nil {
+				values, execution = x.Values, x.ID
+			}
+		}
 		if err != nil {
 			fmt.Fprintln(e.out, err)
 			return exitProblem
 		}
-		trigger := o.last("trigger")
-		if trigger == "" {
-			trigger = "manual"
-		}
-		run, err := e.startSpecialAgent(*def, def.Run.Values, trigger)
+		run, err := e.startSpecialAgent(*def, values, trigger)
 		if err != nil {
 			fmt.Fprintln(e.out, err)
 			return exitProblem
 		}
+		run.Execution = execution
 		e.saveRun(*run)
 		var runs agentRuns
 		runs.list = []*agentRun{run}
@@ -486,6 +561,6 @@ func agentsCommand(e *env, o *options) int {
 		}
 		return exitOK
 	}
-	fmt.Fprintln(e.out, "brain-setup agents sync | run <id>")
+	fmt.Fprintln(e.out, usage)
 	return exitProblem
 }

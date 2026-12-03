@@ -45,19 +45,23 @@ type agentOutput struct {
 // agentRunMode: how a specialised agent starts – by the user in the app (manual), by an opencode
 // automation on a cron (schedule) or on an MCP event (event).
 type agentRunMode struct {
-	Mode     string `json:"mode,omitempty"`   // manual (default) | schedule | event
-	Manual   bool   `json:"manual,omitempty"` // with schedule/event: also a card in the app
-	Schedule *struct {
-		Cron string `json:"cron"`
-		TZ   string `json:"tz,omitempty"`
-	} `json:"schedule,omitempty"`
-	Event *struct {
-		Server string          `json:"server"`
-		Event  string          `json:"event"`
-		Args   json.RawMessage `json:"args,omitempty"`
-	} `json:"event,omitempty"`
-	Values  map[string]string `json:"values,omitempty"`  // fixed values without a form
-	Devices []string          `json:"devices,omitempty"` // empty: every device of the assigned users
+	Mode     string            `json:"mode,omitempty"`   // manual (default) | schedule | event
+	Manual   bool              `json:"manual,omitempty"` // with schedule/event: also a card in the app
+	Schedule *agentSchedule    `json:"schedule,omitempty"`
+	Event    *agentEvent       `json:"event,omitempty"`
+	Values   map[string]string `json:"values,omitempty"`  // fixed values without a form
+	Devices  []string          `json:"devices,omitempty"` // empty: every device of the assigned users
+}
+
+type agentSchedule struct {
+	Cron string `json:"cron"`
+	TZ   string `json:"tz,omitempty"`
+}
+
+type agentEvent struct {
+	Server string          `json:"server"`
+	Event  string          `json:"event"`
+	Args   json.RawMessage `json:"args,omitempty"`
 }
 
 // startable: whether the app shows a card the user can start.
@@ -75,6 +79,10 @@ type specialAgent struct {
 	ID          string            `json:"id"`
 	Version     int               `json:"version,omitempty"`
 	Draft       bool              `json:"draft,omitempty"` // the test version for testers
+	// Where it is defined: local (on this device, local_agents.go), team:<id> or global (the
+	// router; empty from a router before the scopes).
+	Scope       string            `json:"scope,omitempty"`
+	Key         string            `json:"key,omitempty"` // only in the app's view: agentKey
 	Category    string            `json:"category,omitempty"`
 	Run         agentRunMode      `json:"run,omitempty"`
 	Name        string            `json:"name"`
@@ -188,7 +196,9 @@ type agentRun struct {
 	Output     string             `json:"output,omitempty"` // the expected file
 	Version    int                `json:"version,omitempty"`
 	Draft      bool               `json:"draft,omitempty"`
-	Trigger    string             `json:"trigger,omitempty"` // manual, schedule, event
+	Scope      string             `json:"scope,omitempty"`     // as the agent's: local, team:<id>, global
+	Execution  string             `json:"execution,omitempty"` // the user's own execution that started it
+	Trigger    string             `json:"trigger,omitempty"`   // manual, schedule, event, test
 	State      string             `json:"state"`             // running, waiting, done, failed, stopped
 	Text       string             `json:"text,omitempty"`    // the last reply
 	Error      string             `json:"error,omitempty"`
@@ -365,7 +375,7 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 			}
 		}
 	}
-	meta := map[string]any{"brainAgent": def.ID, "version": def.Version, "trigger": trigger, "unattended": true}
+	meta := map[string]any{"brainAgent": agentKey(def), "version": def.Version, "trigger": trigger, "unattended": true}
 	if len(typed) > 0 {
 		meta["piiInput"] = strings.Join(typed, "\n")
 	}
@@ -405,8 +415,8 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	if err := e.api("session.prompt", map[string]string{"sessionID": session.ID}, prompt, nil); err != nil {
 		return nil, err
 	}
-	return &agentRun{ID: session.ID, Agent: def.ID, Name: def.Name, Title: title, SessionID: session.ID,
-		Version: def.Version, Draft: def.Draft, Trigger: trigger,
+	return &agentRun{ID: session.ID, Agent: agentKey(def), Name: def.Name, Title: title, SessionID: session.ID,
+		Version: def.Version, Draft: def.Draft, Scope: def.Scope, Trigger: trigger,
 		Directory: dir, Output: output, State: "running", Started: now}, nil
 }
 

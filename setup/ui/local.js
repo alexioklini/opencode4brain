@@ -1,0 +1,619 @@
+/* Brain-Agent – own agents and own executions (local_agents.go, app_local.go). Loaded before
+   app.js, whose helpers ($, esc, api, sheet, go, …) it uses when its functions are called.
+
+   »Eigene Agenten« lists the user's agents (draft, live vN, draft changed) and the executions of
+   any agent. The editor holds one agent: general, fields, task, result, model and permissions,
+   versions; »Testen« runs the draft in an own chat, »Live schalten« makes it a card and a
+   /command. An execution runs an agent – own, of a team or global – by hand with saved values,
+   on a schedule or on an MCP event. The same can be done from a chat (skill brain-agenten). */
+'use strict';
+
+// ---- data ----------------------------------------------------------------------------------
+
+function loadLocal() {
+  return api('GET', 'local').then(function (res) { state.local = res; })
+    .catch(function (e) { state.local = state.local || { agents: [], executions: [], models: [], error: e.message }; })
+    .then(function () { redrawPage(['mine']); if (state.view.kind === 'edit' && !state.edit) drawPane(); });
+}
+function localAgentById(id) { return ((state.local || {}).agents || []).filter(function (l) { return l.id === id; })[0]; }
+function execById(id) { return ((state.local || {}).executions || []).filter(function (x) { return x.id === id; })[0]; }
+function sameDef(a, b) {
+  var x = JSON.parse(JSON.stringify(a || {})), y = JSON.parse(JSON.stringify(b || {}));
+  delete x.version; delete y.version;
+  return JSON.stringify(x) === JSON.stringify(y);
+}
+function localState(l) {
+  if (!l.live) return ['Noch nicht freigeschaltet', 'pill-muted'];
+  return sameDef(l.live, l.draft) ? ['Freigeschaltet', 'pill-ok'] : ['Freigeschaltet · Änderungen nicht freigeschaltet', 'pill-warn'];
+}
+// The name of an agent by key – also of an own agent that is not live.
+function agentName(key) {
+  var a = agentDef(key);
+  if (a) return a.name;
+  var l = key.indexOf('local:') === 0 ? localAgentById(key.slice(6)) : null;
+  return l ? l.draft.name || l.id : key;
+}
+
+// Where an agent (and so its run) is defined: own, a team, everyone, or a router before the scopes.
+var SCOPES = { '': 'Alle', local: 'Eigene', team: 'Team', global: 'Für alle', router: 'Bereitgestellt' };
+function runScope(r) {
+  var s = r.scope || (String(r.agent).indexOf('local:') === 0 ? 'local' : '');
+  if (s === 'local' || s === 'global') return s;
+  if (s.indexOf('team:') === 0) return 'team';
+  return 'router';
+}
+function scopeTabs(cur) {
+  return '<div class="seg scope-tabs">' + ['', 'local', 'team', 'global', 'router'].map(function (k) {
+    return '<button class="' + (k === (cur || '') ? 'on' : '') + '" data-scope="' + k + '">' + esc(SCOPES[k]) + '</button>';
+  }).join('') + '</div>';
+}
+
+// ---- on an agent's page --------------------------------------------------------------------
+
+function agentActions(a) {
+  var own = agentKey(a).indexOf('local:') === 0;
+  return '<button class="btn" data-exec-new>' + icon('clock') + 'Ausführung anlegen</button>' +
+    (own ? '<button class="btn" data-go-edit="' + esc(a.id) + '">' + icon('pencil') + 'Bearbeiten</button>'
+      : '<button class="btn" data-copy="' + esc(agentKey(a)) + '">' + icon('pencil') + 'Als eigene Kopie</button>');
+}
+function bindAgentActions(a) {
+  var main = $('main');
+  var n = main.querySelector('[data-exec-new]');
+  if (n) n.onclick = function () { execSheet(agentKey(a)); };
+  bindLocalButtons(main);
+}
+function bindLocalButtons(root) {
+  root.querySelectorAll('[data-go-edit]').forEach(function (b) { b.onclick = function () { state.edit = null; go({ kind: 'edit', id: b.dataset.goEdit }); }; });
+  root.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      api('POST', 'local/copy', { id: b.dataset.copy }).then(function (l) {
+        toast('Kopie „' + l.draft.name + '“ angelegt.');
+        state.edit = null;
+        return loadLocal().then(function () { go({ kind: 'edit', id: l.id }); });
+      }).catch(function (e) { toast(e.message); b.disabled = false; });
+    };
+  });
+  root.querySelectorAll('[data-exec-edit]').forEach(function (b) {
+    b.onclick = function () { var x = execById(b.dataset.execEdit); if (x) execSheet(x.agent, x); };
+  });
+  root.querySelectorAll('[data-exec-run]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      api('POST', 'exec/run', { id: b.dataset.execRun }).then(openRunChat).catch(function (e) { toast(e.message); b.disabled = false; });
+    };
+  });
+}
+function execWhen(x) {
+  if (x.mode === 'schedule' && x.schedule) return 'Regelmäßig: ' + cronText(x.schedule.cron);
+  if (x.mode === 'event' && x.event) return 'Wenn etwas passiert: ' + x.event.event;
+  return 'Startest du selbst, Werte schon ausgefüllt';
+}
+function execRow(x, withAgent) {
+  var def = agentDef(x.agent);
+  return '<div class="list-row">' + agentIcon(def || { name: agentName(x.agent) }, 32) +
+    '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + esc(execWhen(x)) + (withAgent ? ' · ' + esc(agentName(x.agent)) : '') +
+    (!def ? ' · <span class="text-warn">Agent zurzeit nicht verfügbar</span>' : '') + '</span></span>' +
+    '<span class="row-btns">' + (x.mode === 'manual' && def ? '<button class="btn btn-sm btn-primary" data-exec-run="' + esc(x.id) + '">' + icon('play') + 'Starten</button>' : '') +
+    '<button class="btn btn-sm" data-exec-edit="' + esc(x.id) + '">Ändern</button></span></div>';
+}
+// The agent page is drawn anew only after a change of its executions (not while its form is filled).
+function redrawAgent() { if (state.view.kind === 'agent') drawPane(); }
+function executionsCard(a) {
+  var list = ((state.local || {}).executions || []).filter(function (x) { return x.agent === agentKey(a); });
+  if (!list.length) return '';
+  return '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + list.map(function (x) { return execRow(x, false); }).join('') + '</div>';
+}
+
+// ---- form fields (test run, execution values) ------------------------------------------------
+
+function formFields(inputs, values, prefix, optional) {
+  return (inputs || []).map(function (f) {
+    var fid = prefix + f.id, req = f.required && !optional ? ' <span class="text-err">*</span>' : ' <span class="muted">(optional)</span>';
+    var value = values && values[f.id] != null ? values[f.id] : f.default || '', control;
+    if (f.type === 'select') {
+      control = '<select id="' + fid + '"><option value="">–</option>' + (f.options || []).map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+    } else if (f.type === 'textarea') {
+      control = '<textarea id="' + fid + '" rows="3" placeholder="' + esc(f.placeholder || '') + '">' + esc(value) + '</textarea>';
+    } else if (f.type === 'folder' || f.type === 'file') {
+      control = '<div class="input-wrap"><input type="text" id="' + fid + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" spellcheck="false">' +
+        '<button class="btn btn-sm" data-pick="' + esc(f.type) + '" data-for="' + fid + '">Wählen …</button></div>';
+    } else {
+      control = '<input type="' + (f.type === 'date' ? 'date' : 'text') + '" id="' + fid + '" value="' + esc(value) + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off">';
+    }
+    return '<div class="field"><label for="' + fid + '">' + esc(f.label || f.id) + req + '</label>' + control +
+      (f.hint ? '<div class="hint">' + esc(f.hint) + '</div>' : '') + '</div>';
+  }).join('');
+}
+function readFields(inputs, prefix) {
+  var values = {};
+  (inputs || []).forEach(function (f) { var el = $(prefix + f.id); if (el && el.value.trim()) values[f.id] = el.value.trim(); });
+  return values;
+}
+function bindPickers(root) {
+  root.querySelectorAll('[data-pick]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      choose(b.dataset.pick).then(function (v) { if (v) $(b.dataset.for).value = v; })
+        .catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
+    };
+  });
+}
+function problemsHtml(message) {
+  var list = String(message || '').split(' · ');
+  return list.length > 1 ? '<ul class="problems">' + list.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : esc(message);
+}
+
+// ---- execution sheet -----------------------------------------------------------------------
+
+var DAYS = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'Fr'], ['6', 'Sa'], ['0', 'So']];
+// A cron of the simple builder: minute hour * * days (ranges for consecutive days).
+function buildCron(time, days) {
+  var hm = (time || '07:00').split(':');
+  var nums = days.map(Number).map(function (d) { return d === 0 ? 7 : d; }).sort(function (a, b) { return a - b; });
+  var part = nums.length === 7 || !nums.length ? '*' : '';
+  if (!part) {
+    var runs = [], start = nums[0], prev = nums[0];
+    nums.slice(1).concat([null]).forEach(function (n) {
+      if (n === prev + 1) { prev = n; return; }
+      runs.push(start === prev ? String(start % 7) : start + '-' + (prev % 7 === 0 ? 7 : prev));
+      start = prev = n;
+    });
+    part = runs.join(',');
+  }
+  return (+hm[1] || 0) + ' ' + (+hm[0] || 0) + ' * * ' + part;
+}
+function parseCron(cron) {
+  var f = String(cron || '').trim().split(/\s+/);
+  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || f[2] !== '*' || f[3] !== '*') return null;
+  var days = [];
+  if (f[4] === '*') days = ['0', '1', '2', '3', '4', '5', '6'];
+  else f[4].split(',').forEach(function (p) {
+    var r = p.split('-').map(Number);
+    if (r.length === 1) days.push(String(r[0] % 7));
+    else for (var d = r[0]; d <= r[1]; d++) days.push(String(d % 7));
+  });
+  return { time: ('0' + f[1]).slice(-2) + ':' + ('0' + f[0]).slice(-2), days: days };
+}
+function execSheet(key, x) {
+  x = x || { agent: key, mode: 'manual', values: {} };
+  var def = agentDef(key);
+  var local = !def && key.indexOf('local:') === 0 ? localAgentById(key.slice(6)) : null;
+  var inputs = def ? def.inputs : local ? (local.live || local.draft).inputs : [];
+  var simple = parseCron(x.schedule && x.schedule.cron) || { time: '07:00', days: ['1', '2', '3', '4', '5'] };
+  // A plan the simple choice cannot show (made in a chat) stays until days are chosen anew.
+  var raw = x.schedule && x.schedule.cron && !parseCron(x.schedule.cron) ? x.schedule.cron : '';
+  var mode = function (m, label, sub) {
+    return '<label class="mode"><input type="radio" name="xm" value="' + m + '"' + (x.mode === m ? ' checked' : '') + '><span><b>' + label + '</b><span class="muted">' + sub + '</span></span></label>';
+  };
+  sheet('<div class="sheet-head"><div class="sheet-title">' + (x.id ? 'Ausführung ändern' : 'Ausführung anlegen') + '</div>' +
+    '<div class="muted">' + esc(agentName(key)) + '</div></div>' +
+    '<div class="sheet-body">' +
+    '<div class="field"><label for="x-name">Name</label><input type="text" id="x-name" value="' + esc(x.name || '') + '" placeholder="' + esc(agentName(key)) + '"></div>' +
+    '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Wenn ich es starte', 'Werte sind schon ausgefüllt') +
+      mode('schedule', 'Regelmäßig', 'an festen Tagen zur festen Zeit') + mode('event', 'Wenn etwas passiert', 'z. B. eine E-Mail eintrifft') + '</div></div>' +
+    '<div id="x-schedule" class="sub-block">' +
+      (raw ? '<div class="callout" id="x-rawnote">' + icon('clock') + '<span>Bisher: ' + esc(cronText(raw)) + ' (im Chat festgelegt). Wähle Tage und Uhrzeit, um das zu ersetzen.</span></div>' : '') +
+      '<div class="field"><label>An diesen Tagen</label><div class="days">' + DAYS.map(function (d) {
+        return '<label class="day"><input type="checkbox" value="' + d[0] + '"' + (!raw && simple.days.indexOf(d[0]) >= 0 ? ' checked' : '') + '>' + d[1] + '</label>';
+      }).join('') + '</div></div>' +
+      '<div class="field"><label for="x-time">Um</label><input type="time" id="x-time" value="' + esc(simple.time) + '" style="max-width:140px"></div></div>' +
+    '<div id="x-event" class="sub-block">' + (x.event && x.event.server
+      ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + ' (' + esc(x.event.server) + ') – im Chat festgelegt.</span></div>'
+      : '<div class="callout">' + icon('chat') + '<span>Das richtest du am einfachsten im Chat ein, zum Beispiel: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
+    (inputs && inputs.length ? '<div class="field-group"><div class="section-title">Werte</div><div class="hint" id="x-vhint"></div>' + formFields(inputs, x.values, 'xv-') + '</div>' : '') +
+    '<div class="callout err hidden" id="x-err"></div></div>' +
+    '<div class="sheet-foot">' + (x.id ? '<button class="btn btn-danger" id="x-del">Löschen</button>' : '') +
+    '<div class="right"><button class="btn" id="x-cancel">Abbrechen</button><button class="btn btn-primary" id="x-save">Speichern</button></div></div>', true);
+  var show = function () {
+    var m = (document.querySelector('[name=xm]:checked') || {}).value || 'manual';
+    $('x-schedule').classList.toggle('hidden', m !== 'schedule');
+    $('x-event').classList.toggle('hidden', m !== 'event');
+    if ($('x-vhint')) $('x-vhint').textContent = m === 'manual' ? 'Sind beim Start schon ausgefüllt und lassen sich dort noch ändern.' : m === 'schedule' ? 'Es fragt niemand nach – bitte alles mit * ausfüllen.' : 'Was fehlt, entnimmt der Agent dem Ereignis.';
+    $('x-save').disabled = m === 'event' && !(x.event && x.event.server);
+  };
+  document.querySelectorAll('[name=xm]').forEach(function (r) { r.onchange = show; });
+  show();
+  bindPickers($('sheet'));
+  $('x-cancel').onclick = closeSheet;
+  if ($('x-del')) {
+    $('x-del').onclick = function () {
+      if (!$('x-del').dataset.sure) { $('x-del').dataset.sure = '1'; $('x-del').textContent = 'Wirklich löschen?'; return; }
+      api('POST', 'exec/delete', { id: x.id }).then(function () { closeSheet(); toast('Ausführung gelöscht.'); loadLocal().then(redrawAgent); loadAutos(); })
+        .catch(function (e) { $('x-err').innerHTML = problemsHtml(e.message); $('x-err').classList.remove('hidden'); });
+    };
+  }
+  $('x-save').onclick = function () {
+    var m = (document.querySelector('[name=xm]:checked') || {}).value || 'manual';
+    var out = { id: x.id || '', agent: key, name: $('x-name').value.trim(), mode: m, values: readFields(inputs, 'xv-') };
+    if (m === 'schedule') {
+      var days = [].slice.call(document.querySelectorAll('.days input:checked')).map(function (c) { return c.value; });
+      if (raw && !days.length) out.schedule = x.schedule;
+      else if (!days.length) { $('x-err').textContent = 'Bitte mindestens einen Tag wählen.'; $('x-err').classList.remove('hidden'); return; }
+      else out.schedule = { cron: buildCron($('x-time').value, days), tz: (x.schedule && x.schedule.tz) || '' };
+    }
+    if (m === 'event') out.event = x.event;
+    $('x-save').disabled = true;
+    api('POST', 'exec/save', { exec: out }).then(function () {
+      closeSheet();
+      toast(m === 'manual' ? 'Gespeichert.' : 'Gespeichert – steht jetzt unter Automationen.');
+      loadLocal().then(redrawAgent);
+      setTimeout(loadAutos, 1500);
+    }).catch(function (e) { $('x-err').innerHTML = problemsHtml(e.message); $('x-err').classList.remove('hidden'); $('x-save').disabled = false; });
+  };
+}
+
+// ---- »Eigene Agenten« ------------------------------------------------------------------------
+
+function minePage() {
+  var L = state.local;
+  var head = pageHead('Eigene Agenten', 'Selbst erstellen, ausprobieren und freischalten.',
+    '<button class="btn btn-primary" data-new-agent>' + icon('plus') + 'Neuer Agent</button>');
+  if (!L) return head + '<div class="loading small"><div class="spinner"></div></div>';
+  var agents = L.agents || [], execs = L.executions || [];
+  var list = agents.length ? '<div class="card list-card"><h2 class="pad">Meine Agenten</h2>' + agents.map(function (l) {
+    var st = localState(l), d = l.draft || {};
+    return '<button class="list-row" data-go-edit="' + esc(l.id) + '">' + agentIcon({ name: d.name || l.id, icon: d.icon, category: '_local' }, 34) +
+      '<span class="list-main"><b>' + esc(d.name || l.id) + '</b><span class="muted">' + esc(d.description || '') + '</span></span>' +
+      '<span class="list-side"><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></span>' + icon('chevron') + '</button>';
+  }).join('') + '</div>'
+    : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine eigenen Agenten</b><div class="muted">Lege einen neuen an oder übernimm einen bestehenden mit „Als eigene Kopie“.</div></div></div>';
+  var xs = '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + (execs.length ? execs.map(function (x) { return execRow(x, true); }).join('')
+    : '<div class="empty pad">Noch keine. Bei jedem Agenten kannst du mit „Ausführung anlegen“ festlegen, dass er regelmäßig läuft oder mit fertig ausgefüllten Werten startet.</div>') + '</div>';
+  var tip = '<div class="callout">' + icon('chat') + '<span>Geht auch im Chat: „Erstelle mir einen Agenten, der …“</span></div>';
+  return head + (L.error ? '<div class="callout err">' + esc(L.error) + '</div>' : '') + list + xs + tip;
+}
+function bindMine() {
+  bindPage();
+  bindLocalButtons($('main'));
+  var n = $('main').querySelector('[data-new-agent]');
+  if (n) n.onclick = function () { state.edit = null; go({ kind: 'edit', id: '' }); };
+}
+
+// ---- the editor ------------------------------------------------------------------------------
+// The user sees words, not internals: fields by their label ({{Name des Kunden}} in the task,
+// turned into {{name_des_kunden}} when saved), ids made from names, permissions as plain choices.
+
+var TYPES = [['text', 'Text'], ['textarea', 'Längerer Text'], ['date', 'Datum'], ['select', 'Auswahl'], ['file', 'Datei'], ['folder', 'Ordner']];
+var ABILITIES = [['websearch', 'Im Internet suchen'], ['webfetch', 'Webseiten öffnen'], ['read', 'Dateien lesen'], ['edit', 'Dateien anlegen und ändern'],
+  ['external_directory', 'Außerhalb des Arbeitsordners arbeiten'], ['bash', 'Programme auf dem Rechner ausführen']];
+// Values every agent knows, by the words the user sees.
+var BUILTIN_WORDS = { 'date.de': 'Datum heute', date: 'Datum heute (JJJJ-MM-TT)', time: 'Uhrzeit', home: 'Persönlicher Ordner',
+  'output.file': 'Ergebnisdatei', 'output.folder': 'Ergebnisordner', 'output.name': 'Dateiname', 'output.stem': 'Dateiname ohne Endung' };
+
+function slug(text, sep) {
+  return String(text || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, sep).replace(new RegExp('^\\' + sep + '+|\\' + sep + '+$', 'g'), '');
+}
+// The words of each placeholder for these fields.
+function wordsOf(inputs) {
+  var w = {};
+  Object.keys(BUILTIN_WORDS).forEach(function (k) { w[k] = BUILTIN_WORDS[k]; });
+  inputs.forEach(function (f) {
+    if (!f.id) return;
+    var label = f.label || f.id;
+    if (f.type === 'date') { w[f.id + '.de'] = label; w[f.id] = label + ' (JJJJ-MM-TT)'; }
+    else if (f.type === 'select') { w[f.id + '.label'] = label; w[f.id] = label + ' (Kürzel)'; }
+    else w[f.id] = label;
+  });
+  return w;
+}
+var PH = /\{\{\s*([^}|]+?)\s*(\|[^}]*)?\}\}/g;
+function toWords(text, inputs) {
+  var w = wordsOf(inputs);
+  return String(text || '').replace(PH, function (m, name, rest) { return w[name] ? '{{' + w[name] + (rest || '') + '}}' : m; });
+}
+function fromWords(text, inputs) {
+  var w = wordsOf(inputs), back = {};
+  Object.keys(w).forEach(function (k) { back[w[k].toLowerCase()] = k; });
+  return String(text || '').replace(PH, function (m, name, rest) {
+    var k = back[name.toLowerCase()];
+    return k ? '{{' + k + (rest || '') + '}}' : m;
+  });
+}
+
+function editState(id) {
+  if (state.edit && state.edit.id === id) return state.edit;
+  var l = id ? localAgentById(id) : null;
+  if (id && !l) return null;
+  var def = l ? JSON.parse(JSON.stringify(l.draft)) : { id: '', name: '', description: '', inputs: [], prompt: '', output: { type: 'text' }, permissions: [] };
+  def.inputs = def.inputs || [];
+  def.permissions = (def.permissions || []).map(function (p) { return typeof p === 'string' ? JSON.parse(p) : p; });
+  def.output = def.output || { type: 'text' };
+  // Texts as the user reads them.
+  ['prompt', 'title'].forEach(function (k) { def[k] = toWords(def[k], def.inputs); });
+  def.output.folder = toWords(def.output.folder, def.inputs);
+  def.output.name = toWords(def.output.name, def.inputs);
+  state.edit = { id: id, def: def, local: l, dirty: false };
+  return state.edit;
+}
+// The choice of a permission for an ability: the rule for all of it (resource *), else none.
+function abilityChoice(perms, action) {
+  var p = perms.filter(function (x) { return x.action === action && (x.resource || '*') === '*'; })[0];
+  return p ? p.effect : '';
+}
+function editPage(id) {
+  if (!state.local) return pageHead('Agent', '') + '<div class="loading small"><div class="spinner"></div></div>';
+  var ed = editState(id);
+  if (!ed) return pageHead('Agent', '') + '<div class="callout">Diesen Agenten gibt es nicht mehr.</div>';
+  var d = ed.def, l = ed.local, st = l ? localState(l) : ['Neu', 'pill-muted'];
+  var model = d.model || {};
+  var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+  var models = (state.local.models || []);
+  var inputs = d.inputs.map(function (f, i) {
+    return '<div class="ed-input" data-in="' + i + '">' +
+      '<div class="ed-grid">' +
+      '<label>Bezeichnung<input type="text" data-k="label" value="' + esc(f.label || '') + '" placeholder="z. B. Name des Kunden"></label>' +
+      '<label>Art<select data-k="type">' + TYPES.map(function (t) { return opt(t[0], t[1], f.type || 'text'); }).join('') + '</select></label>' +
+      '<label>Vorbelegt mit<input type="text" data-k="default" value="' + esc(f.default || '') + '"></label>' +
+      '<label class="switch ed-req"><input type="checkbox" data-k="required"' + (f.required ? ' checked' : '') + '> Muss ausgefüllt werden</label>' +
+      '<label class="span2">Hilfetext unter dem Feld<input type="text" data-k="hint" value="' + esc(f.hint || '') + '"></label>' +
+      (f.type === 'select' ? '<label class="span2">Möglichkeiten – eine pro Zeile<textarea data-k="options" rows="3">' +
+        esc((f.options || []).map(function (o) { return o.label; }).join('\n')) + '</textarea></label>' : '') +
+      '</div><div class="ed-row-btns"><button class="btn btn-sm btn-ghost" data-mv="-1" title="Nach oben">↑</button><button class="btn btn-sm btn-ghost" data-mv="1" title="Nach unten">↓</button>' +
+      '<button class="btn btn-sm btn-ghost" data-rm title="Entfernen">' + icon('x') + '</button></div></div>';
+  }).join('');
+  var abilities = ABILITIES.map(function (a) {
+    var cur = abilityChoice(d.permissions, a[0]);
+    return '<div class="ed-perm"><span>' + esc(a[1]) + '</span><select data-ability="' + a[0] + '">' + opt('', 'wie üblich', cur) +
+      opt('allow', 'ohne Nachfrage', cur) + opt('ask', 'nachfragen', cur) + opt('deny', 'nie', cur) + '</select></div>';
+  }).join('');
+  var fileOut = d.output.type === 'file';
+  var versions = l && (l.versions || []).length ? '<div class="card list-card"><h2 class="pad">Frühere Fassungen</h2>' + l.versions.slice().reverse().map(function (v) {
+    return '<div class="list-row"><span class="pill ' + (l.live && l.live.version === v.version ? 'pill-ok' : 'pill-muted') + ' fixed">' + v.version + '</span>' +
+      '<span class="list-main"><b>' + esc(v.note || 'ohne Notiz') + '</b><span class="muted">' + esc(when(v.at)) + '</span></span>' +
+      '<button class="btn btn-sm" data-restore="' + v.version + '">Wiederherstellen</button></div>';
+  }).join('') + '</div>' : '';
+  var actions = '<button class="btn" id="ed-save">Speichern</button><button class="btn" id="ed-test">' + icon('play') + 'Ausprobieren</button>' +
+    '<button class="btn btn-primary" id="ed-live">Freischalten</button><button class="btn btn-ghost" id="ed-more" title="Mehr">' + icon('more') + '</button>';
+  return pageHead(esc(d.name || 'Neuer Agent'), '<span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (l && l.from ? ' · Kopie von ' + esc(agentName(l.from.split('@')[0])) : ''),
+      actions, '<a class="link back" data-go="mine">' + icon('back') + '</a>') +
+    '<div class="callout err hidden" id="ed-err"></div>' +
+    '<div class="card"><h2>Allgemein</h2><div class="ed-grid">' +
+      '<label>Name<input type="text" id="ed-name" value="' + esc(d.name || '') + '" placeholder="z. B. Kundenbrief"></label>' +
+      '<label>Kurzbeschreibung<input type="text" id="ed-desc" value="' + esc(d.description || '') + '" placeholder="Was der Agent erledigt"></label>' +
+    '</div></div>' +
+    '<div class="card"><h2>Formular</h2>' + (inputs || '<div class="muted" style="margin-bottom:12px">Ohne Felder startet der Agent sofort.</div>') +
+      '<button class="btn btn-sm" id="ed-add-in">' + icon('plus') + 'Feld hinzufügen</button></div>' +
+    '<div class="card"><h2>Auftrag</h2>' +
+      '<div class="field"><label for="ed-prompt">Was soll der Agent tun?</label><textarea id="ed-prompt" rows="10" placeholder="Beschreibe die Aufgabe vollständig – der Agent kann unterwegs nicht nachfragen.">' + esc(d.prompt || '') + '</textarea>' +
+      '<div class="hint">Einfügen, was im Formular eingegeben wurde:</div><div class="chips" id="ed-chips">' + chipsHtml(d) + '</div></div>' +
+      '<div class="field"><label for="ed-title">Titel des Chats</label><input type="text" id="ed-title" value="' + esc(d.title || '') + '" placeholder="z. B. Brief an …"></div></div>' +
+    '<div class="card"><h2>Ergebnis</h2>' +
+      '<div class="modes"><label class="mode"><input type="radio" name="ed-out" value="text"' + (!fileOut ? ' checked' : '') + '><span><b>Antwort im Chat</b></span></label>' +
+      '<label class="mode"><input type="radio" name="ed-out" value="file"' + (fileOut ? ' checked' : '') + '><span><b>Datei</b><span class="muted">z. B. Word, PDF oder Excel</span></span></label></div>' +
+      '<div class="ed-grid' + (fileOut ? '' : ' hidden') + '" id="ed-file" style="margin-top:12px">' +
+      '<label>Speichern in<div class="input-wrap"><input type="text" id="ed-folder" value="' + esc(d.output.folder || '') + '" spellcheck="false">' +
+        '<button class="btn btn-sm" data-pick="folder" data-for="ed-folder">Wählen …</button></div></label>' +
+      '<label>Dateiname<input type="text" id="ed-fname" value="' + esc(d.output.name || '') + '" placeholder="z. B. Brief.docx"></label></div></div>' +
+    '<div class="card"><h2>Modell und Rechte</h2><div class="ed-grid">' +
+      '<label>Modell<select id="ed-model">' + opt('', 'Standard', model.id || '') + models.map(function (m) { return opt(m, m, model.id || ''); }).join('') +
+        (model.id && models.indexOf(model.id) < 0 ? opt(model.id, model.id, model.id) : '') + '</select></label>' +
+      '<label>Gründlichkeit<select id="ed-variant">' + opt('', 'Standard', model.variant || '') + opt('low', 'schnell', model.variant) + opt('medium', 'mittel', model.variant) + opt('high', 'gründlich', model.variant) + '</select></label></div>' +
+      '<div class="section-title" style="margin-top:14px">Was der Agent darf</div><div class="ed-perms">' + abilities + '</div></div>' + versions;
+}
+
+function chipsHtml(d) {
+  return d.inputs.filter(function (f) { return f.label; }).map(function (f) { return f.label; })
+    .concat(['Datum heute', 'Uhrzeit']).concat(d.output.type === 'file' ? ['Ergebnisdatei'] : [])
+    .map(function (c) { return '<button class="chip" data-ph="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
+}
+// readEditor: what the page shows into state.edit.def (texts still in words).
+function readEditor() {
+  var ed = state.edit;
+  if (!ed || !$('ed-name')) return ed;
+  var d = ed.def;
+  d.name = $('ed-name').value.trim();
+  d.description = $('ed-desc').value.trim();
+  d.title = $('ed-title').value;
+  d.prompt = $('ed-prompt').value;
+  var out = (document.querySelector('[name=ed-out]:checked') || {}).value || 'text';
+  d.output = out === 'file' ? { type: 'file', folder: $('ed-folder').value.trim(), name: $('ed-fname').value.trim() } : { type: 'text' };
+  var m = $('ed-model').value, v = $('ed-variant').value;
+  d.model = m ? { id: m, providerID: 'llmrouter' } : undefined;
+  if (d.model && v) d.model.variant = v;
+  var used = {};
+  d.inputs = [].slice.call(document.querySelectorAll('[data-in]')).map(function (row) {
+    var before = d.inputs[+row.dataset.in] || {};
+    var get = function (k) { var el = row.querySelector('[data-k=' + k + ']'); return el ? (el.type === 'checkbox' ? el.checked : el.value) : undefined; };
+    var f = { id: before.id || '', label: get('label').trim(), type: get('type'), required: get('required'),
+      default: get('default'), placeholder: before.placeholder, hint: get('hint') };
+    // A field keeps its id once it has one; a new one gets it from its label.
+    if (!f.id && f.label) {
+      var base = slug(f.label, '_').replace(/^(\d)/, 'f$1') || 'feld', n = base;
+      for (var i = 2; used[n] || d.inputs.some(function (x, j) { return x.id === n && j !== +row.dataset.in; }); i++) n = base + i;
+      f.id = n;
+    }
+    used[f.id] = true;
+    var opts = get('options');
+    if (f.type === 'select') {
+      var old = before.options || [];
+      f.options = opts === undefined ? old : opts.split('\n').map(function (line) {
+        var label = line.trim();
+        if (!label) return null;
+        var had = old.filter(function (o) { return o.label === label; })[0];
+        return { value: had ? had.value : slug(label, '-') || label, label: label };
+      }).filter(Boolean);
+    }
+    Object.keys(f).forEach(function (k) { if (k !== 'id' && (f[k] === '' || f[k] === false || f[k] === undefined)) delete f[k]; });
+    if (!f.type) f.type = 'text';
+    return f;
+  });
+  // The plain choices replace the rules for all of an ability; other rules (from a chat) stay.
+  var keep = d.permissions.filter(function (p) {
+    return !ABILITIES.some(function (a) { return a[0] === p.action && (p.resource || '*') === '*'; });
+  });
+  document.querySelectorAll('[data-ability]').forEach(function (s) {
+    if (s.value) keep.push({ action: s.dataset.ability, resource: '*', effect: s.value });
+  });
+  d.permissions = keep;
+  if (!ed.id) d.id = slug(d.name, '-').slice(0, 40);
+  return ed;
+}
+function redrawEditor() {
+  var scroll = $('main').scrollTop;
+  $('main').innerHTML = editPage(state.edit.id);
+  bindEdit(state.edit.id);
+  $('main').scrollTop = scroll;
+}
+function editError(message) {
+  var box = $('ed-err');
+  if (!message) { box.classList.add('hidden'); return; }
+  box.innerHTML = icon('alert') + '<div>' + problemsHtml(message) + '</div>';
+  box.classList.remove('hidden');
+  $('main').scrollTop = 0;
+}
+// saveDraft stores what the editor shows, the texts turned back into placeholders.
+function saveDraft() {
+  var ed = readEditor(), d = ed.def;
+  if (!d.name) return Promise.reject(new Error('Bitte einen Namen angeben.'));
+  var body = JSON.parse(JSON.stringify(d));
+  ['prompt', 'title'].forEach(function (k) { body[k] = fromWords(body[k], body.inputs); });
+  if (body.output.type === 'file') {
+    body.output.folder = fromWords(body.output.folder, body.inputs);
+    body.output.name = fromWords(body.output.name, body.inputs);
+  }
+  return api('POST', 'local/save', { agent: body }).then(function (l) {
+    ed.dirty = false;
+    var wasNew = !ed.id;
+    state.edit = null;
+    return loadLocal().then(function () {
+      if (wasNew) { state.view = { kind: 'edit', id: l.id }; store('view', JSON.stringify(state.view)); }
+      state.edit = null;
+      editState(l.id);
+      redrawEditor();
+      drawSide();
+      return l;
+    });
+  });
+}
+function bindEdit(id) {
+  bindGo($('main'));
+  if (!state.edit || !$('ed-name')) return;
+  var main = $('main');
+  main.oninput = function () { if (state.edit) state.edit.dirty = true; };
+  bindPickers(main);
+  var lastText = $('ed-prompt');
+  ['ed-prompt', 'ed-title', 'ed-fname', 'ed-folder'].forEach(function (x) { $(x).onfocus = function () { lastText = $(x); }; });
+  var bindChips = function () {
+    main.querySelectorAll('[data-ph]').forEach(function (b) {
+      b.onclick = function () {
+        var el = lastText, text = '{{' + b.dataset.ph + '}}', at = el.selectionStart || el.value.length;
+        el.value = el.value.slice(0, at) + text + el.value.slice(el.selectionEnd || at);
+        el.focus();
+        el.selectionStart = el.selectionEnd = at + text.length;
+        state.edit.dirty = true;
+      };
+    });
+  };
+  bindChips();
+  document.querySelectorAll('[name=ed-out]').forEach(function (r) { r.onchange = function () { readEditor(); redrawEditor(); }; });
+  $('ed-add-in').onclick = function () { readEditor().def.inputs.push({ label: '', type: 'text' }); redrawEditor(); };
+  main.querySelectorAll('[data-in]').forEach(function (row) {
+    var i = +row.dataset.in;
+    row.querySelector('[data-k=type]').onchange = function () { readEditor(); redrawEditor(); };
+    // A renamed field keeps its place in the texts.
+    // Only texts and chips change here: a redraw would take the focus from the next field.
+    row.querySelector('[data-k=label]').onchange = function () {
+      var before = (state.edit.def.inputs[i] || {}).label, ed = readEditor(), after = ed.def.inputs[i].label;
+      if (before && after && before !== after) {
+        var re = new RegExp('\\{\\{\\s*' + before.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\s*(?:\\([^)]*\\))?\\s*(?:\\|[^}]*)?)\\}\\}', 'g');
+        var d = ed.def, fix = function (t) { return String(t || '').replace(re, '{{' + after + '$1}}'); };
+        d.prompt = fix(d.prompt); d.title = fix(d.title);
+        if (d.output.type === 'file') { d.output.folder = fix(d.output.folder); d.output.name = fix(d.output.name); }
+        $('ed-prompt').value = d.prompt; $('ed-title').value = d.title;
+        $('ed-folder').value = d.output.folder || ''; $('ed-fname').value = d.output.name || '';
+      }
+      $('ed-chips').innerHTML = chipsHtml(ed.def);
+      bindChips();
+    };
+    row.querySelector('[data-rm]').onclick = function () { readEditor().def.inputs.splice(i, 1); redrawEditor(); };
+    row.querySelectorAll('[data-mv]').forEach(function (b) {
+      b.onclick = function () {
+        var list = readEditor().def.inputs, j = i + +b.dataset.mv;
+        if (j < 0 || j >= list.length) return;
+        var x = list[i]; list[i] = list[j]; list[j] = x;
+        redrawEditor();
+      };
+    });
+  });
+  main.querySelectorAll('[data-restore]').forEach(function (b) {
+    b.onclick = function () {
+      api('POST', 'local/restore', { id: id, version: +b.dataset.restore }).then(function () {
+        toast('Fassung ' + b.dataset.restore + ' wiederhergestellt – noch nicht freigeschaltet.');
+        state.edit = null;
+        return loadLocal().then(function () { editState(id); redrawEditor(); });
+      }).catch(function (e) { editError(e.message); });
+    };
+  });
+  $('ed-save').onclick = function () {
+    editError('');
+    saveDraft().then(function () { toast('Gespeichert.'); }).catch(function (e) { editError(e.message); });
+  };
+  $('ed-test').onclick = function () {
+    editError('');
+    saveDraft().then(function (l) { testSheet(l); }).catch(function (e) { editError(e.message); });
+  };
+  $('ed-live').onclick = function () {
+    editError('');
+    saveDraft().then(function (l) { liveSheet(l); }).catch(function (e) { editError(e.message); });
+  };
+  $('ed-more').onclick = function () {
+    var l = state.edit.local, items = [];
+    if (l && l.live) items.push({ label: 'Ausführung anlegen …', icon: 'clock', act: function () { execSheet('local:' + l.id); } });
+    if (l && l.live) items.push({ label: 'Nicht mehr anbieten', icon: 'pause', act: function () {
+      api('POST', 'local/offline', { id: l.id }).then(function () { toast('„' + l.draft.name + '“ wird nicht mehr angeboten.'); state.edit = null; loadAgents(); loadLocal().then(function () { editState(l.id); redrawEditor(); }); })
+        .catch(function (e) { editError(e.message); });
+    } });
+    if (l) items.push({ sep: true }, { label: 'Löschen …', icon: 'x', danger: true, act: function () { deleteSheet(l); } });
+    if (!items.length) items.push({ label: 'Erst speichern', icon: 'pencil', act: function () {} });
+    popup($('ed-more'), items);
+  };
+}
+function testSheet(l) {
+  var d = l.draft;
+  sheet('<div class="sheet-head"><div class="sheet-title">Ausprobieren</div><div class="muted">„' + esc(d.name) + '“ arbeitet in einem eigenen Chat – so, wie es später andere sehen.</div></div>' +
+    '<div class="sheet-body">' + (formFields(d.inputs, {}, 'tv-') || '<div class="muted">Keine Felder – es geht sofort los.</div>') +
+    '<div class="callout err hidden" id="tv-err"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="tv-cancel">Abbrechen</button><button class="btn btn-primary" id="tv-go">' + icon('play') + 'Starten</button></div></div>', true);
+  bindPickers($('sheet'));
+  $('tv-cancel').onclick = closeSheet;
+  $('tv-go').onclick = function () {
+    $('tv-go').disabled = true;
+    api('POST', 'local/test', { id: l.id, values: readFields(d.inputs, 'tv-') }).then(function (run) { closeSheet(); openRunChat(run); })
+      .catch(function (e) { $('tv-err').innerHTML = problemsHtml(e.message); $('tv-err').classList.remove('hidden'); $('tv-go').disabled = false; });
+  };
+}
+function liveSheet(l) {
+  sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(l.draft.name) + '“ freischalten</div>' +
+    '<div class="muted">Danach steht er unter „Meine Agenten“ und lässt sich im Chat mit /' + esc(l.id) + ' aufrufen.</div></div>' +
+    '<div class="sheet-body"><div class="field"><label for="lv-note">Was ist neu? (optional)</label><input type="text" id="lv-note" placeholder="z. B. Brief jetzt als Word-Datei"></div>' +
+    '<div class="callout err hidden" id="lv-err"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="lv-cancel">Abbrechen</button><button class="btn btn-primary" id="lv-go">Freischalten</button></div></div>');
+  $('lv-note').focus();
+  $('lv-cancel').onclick = closeSheet;
+  $('lv-go').onclick = function () {
+    $('lv-go').disabled = true;
+    api('POST', 'local/live', { id: l.id, note: $('lv-note').value }).then(function (res) {
+      closeSheet();
+      toast('„' + res.draft.name + '“ ist freigeschaltet.');
+      state.edit = null;
+      loadAgents();
+      loadLocal().then(function () { editState(l.id); if (isView('edit', l.id)) redrawEditor(); });
+    }).catch(function (e) { $('lv-err').innerHTML = problemsHtml(e.message); $('lv-err').classList.remove('hidden'); $('lv-go').disabled = false; });
+  };
+}
+function deleteSheet(l) {
+  var n = ((state.local || {}).executions || []).filter(function (x) { return x.agent === 'local:' + l.id; }).length;
+  sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(l.draft.name || l.id) + '“ löschen?</div>' +
+    '<div class="muted">' + (n ? 'Auch ' + n + (n === 1 ? ' Ausführung wird' : ' Ausführungen werden') + ' gelöscht. ' : '') + 'Frühere Läufe bleiben in der Übersicht.</div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="dl-cancel">Abbrechen</button><button class="btn btn-danger" id="dl-go">Löschen</button></div></div>');
+  $('dl-cancel').onclick = closeSheet;
+  $('dl-go').onclick = function () {
+    api('POST', 'local/delete', { id: l.id }).then(function () {
+      closeSheet(); state.edit = null; toast('Gelöscht.'); loadAgents(); loadLocal(); go({ kind: 'mine' });
+    }).catch(function (e) { toast(e.message); });
+  };
+}

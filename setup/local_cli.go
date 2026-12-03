@@ -1,0 +1,337 @@
+package main
+
+// »brain-setup agents local …«: the own agents from the command line, for the LLM in an opencode
+// chat (skill brain-agenten, written by syncSkill) as much as for a person. The same file and the
+// same checks as the app (local_agents.go); every answer is JSON.
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+func localCommand(e *env, o *options) int {
+	args := o.values[1:]
+	out := func(v any) int {
+		data, _ := json.MarshalIndent(v, "", "  ")
+		fmt.Fprintln(e.out, string(data))
+		return exitOK
+	}
+	bad := func(err error) int {
+		res := map[string]any{"ok": false, "error": err.Error()}
+		if p, ok := err.(problemList); ok {
+			res["problems"] = []string(p)
+		}
+		data, _ := json.MarshalIndent(res, "", "  ")
+		fmt.Fprintln(e.out, string(data))
+		return exitProblem
+	}
+	need := func(n int) bool {
+		if len(args) < n+1 {
+			fmt.Fprintln(e.out, localUsage)
+			return false
+		}
+		return true
+	}
+	readJSON := func(file string, v any) error {
+		var data []byte
+		var err error
+		if file == "-" {
+			data, err = readAllLimited(os.Stdin)
+		} else {
+			data, err = os.ReadFile(e.expandHome(file))
+		}
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(data, v); err != nil {
+			return fmt.Errorf("%s ist kein gültiges JSON: %v", file, err)
+		}
+		return nil
+	}
+	changed := func(v any) int {
+		e.syncLocal()
+		return out(v)
+	}
+	if len(args) == 0 {
+		fmt.Fprintln(e.out, localUsage)
+		return exitProblem
+	}
+	switch args[0] {
+	case "list":
+		return out(e.localOverview())
+	case "schema":
+		fmt.Fprintln(e.out, definitionSchema)
+		return exitOK
+	case "show":
+		if !need(1) {
+			return exitProblem
+		}
+		key := args[1]
+		d, err := e.readLocal()
+		if err != nil {
+			return bad(err)
+		}
+		if l := d.agent(strings.TrimPrefix(key, localPrefix)); l != nil && (strings.HasPrefix(key, localPrefix) || e.routerOnly(key) == nil) {
+			def := l.Draft
+			def.ID = l.ID
+			versions := []int{}
+			for _, v := range l.Versions {
+				versions = append(versions, v.Version)
+			}
+			live := 0
+			if l.Live != nil {
+				live = l.Live.Version
+			}
+			return out(map[string]any{"scope": "local", "draft": def, "live_version": live, "versions": versions,
+				"changed": l.Live == nil || !sameDefinition(*l.Live, def), "problems": checkDefinition(def), "from": l.From})
+		}
+		def, err := e.findAgent(key, false)
+		if err != nil {
+			return bad(err)
+		}
+		return out(map[string]any{"scope": scopeName(def.Scope), "readonly": true, "definition": def,
+			"hint": "Agenten des Routers ändert hier niemand; »copy " + key + "« macht einen eigenen Entwurf daraus."})
+	case "save":
+		if !need(1) {
+			return exitProblem
+		}
+		var def specialAgent
+		if err := readJSON(args[1], &def); err != nil {
+			return bad(err)
+		}
+		l, err := e.saveLocalDraft(def, "")
+		if err != nil {
+			return bad(err)
+		}
+		problems := checkDefinition(func() specialAgent { d := l.Draft; d.ID = l.ID; return d }())
+		return changed(map[string]any{"ok": true, "id": l.ID, "saved": "Entwurf", "problems_before_live": problems})
+	case "copy":
+		if !need(1) {
+			return exitProblem
+		}
+		l, err := e.copyAgent(args[1])
+		if err != nil {
+			return bad(err)
+		}
+		return changed(map[string]any{"ok": true, "id": l.ID, "from": l.From})
+	case "live":
+		if !need(1) {
+			return exitProblem
+		}
+		l, err := e.goLive(args[1], o.last("note"))
+		if err != nil {
+			return bad(err)
+		}
+		return changed(map[string]any{"ok": true, "id": l.ID, "version": l.Live.Version, "command": "/" + l.ID})
+	case "offline", "delete":
+		if !need(1) {
+			return exitProblem
+		}
+		var err error
+		if args[0] == "offline" {
+			err = e.takeOffline(args[1])
+		} else {
+			err = e.deleteLocal(args[1])
+		}
+		if err != nil {
+			return bad(err)
+		}
+		return changed(map[string]any{"ok": true})
+	case "restore":
+		if !need(2) {
+			return exitProblem
+		}
+		v, _ := strconv.Atoi(args[2])
+		if err := e.restoreVersion(args[1], v); err != nil {
+			return bad(err)
+		}
+		return out(map[string]any{"ok": true, "draft": "Version " + args[2] + " ist jetzt der Entwurf"})
+	case "test":
+		// Starts the draft in an own chat and returns at once; the app follows the run.
+		if !need(1) {
+			return exitProblem
+		}
+		values := map[string]string{}
+		if f := o.last("values"); f != "" {
+			if err := readJSON(f, &values); err != nil {
+				return bad(err)
+			}
+		}
+		def, err := e.findAgent(localPrefix+args[1], true)
+		if err != nil {
+			return bad(err)
+		}
+		run, err := e.startSpecialAgent(*def, values, "test")
+		if err != nil {
+			return bad(err)
+		}
+		e.saveRun(*run)
+		return out(map[string]any{"ok": true, "session": run.SessionID, "title": run.Title, "output": run.Output,
+			"hint": "Der Testlauf arbeitet als eigener Chat; Ergebnis in der App unter »Alle Läufe«."})
+	case "exec-save":
+		if !need(1) {
+			return exitProblem
+		}
+		var x localExecution
+		if err := readJSON(args[1], &x); err != nil {
+			return bad(err)
+		}
+		saved, err := e.saveExecution(x)
+		if err != nil {
+			return bad(err)
+		}
+		return changed(map[string]any{"ok": true, "execution": saved})
+	case "exec-delete":
+		if !need(1) {
+			return exitProblem
+		}
+		if err := e.deleteExecution(args[1]); err != nil {
+			return bad(err)
+		}
+		return changed(map[string]any{"ok": true})
+	}
+	fmt.Fprintln(e.out, localUsage)
+	return exitProblem
+}
+
+const localUsage = `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> [--note text]
+  | offline <id> | delete <id> | restore <id> <version> | test <id> [--values werte.json]
+  | exec-save <datei.json> | exec-delete <ausführung>`
+
+// routerOnly: the router agent of that id, if there is one.
+func (e *env) routerOnly(id string) *specialAgent {
+	def, err := e.specialAgent(id)
+	if err != nil {
+		return nil
+	}
+	return def
+}
+
+func scopeName(scope string) string {
+	if scope == "" {
+		return "router"
+	}
+	return scope
+}
+
+// localOverview: what »list« shows – own agents with their state, the executions, and the
+// router's agents by key (read-only, to copy or to execute).
+func (e *env) localOverview() map[string]any {
+	d, _ := e.readLocal()
+	if d == nil {
+		d = &localData{}
+	}
+	own := []map[string]any{}
+	for _, l := range d.Agents {
+		def := l.Draft
+		def.ID = l.ID
+		state := "Entwurf"
+		if l.Live != nil {
+			state = fmt.Sprintf("live v%d", l.Live.Version)
+			if !sameDefinition(*l.Live, def) {
+				state += ", Entwurf geändert"
+			}
+		}
+		own = append(own, map[string]any{"id": l.ID, "key": localPrefix + l.ID, "name": l.Draft.Name, "state": state, "updated": l.Updated})
+	}
+	router := []map[string]any{}
+	if defs, err := e.specialAgents(); err == nil {
+		for _, a := range defs {
+			router = append(router, map[string]any{"key": a.ID, "name": a.Name, "version": a.Version, "scope": scopeName(a.Scope)})
+		}
+	}
+	return map[string]any{"own": own, "router": router, "executions": d.Executions}
+}
+
+func readAllLimited(f *os.File) ([]byte, error) {
+	buf := make([]byte, 0, 4096)
+	tmp := make([]byte, 4096)
+	for len(buf) < 1<<20 {
+		n, err := f.Read(tmp)
+		buf = append(buf, tmp[:n]...)
+		if err != nil {
+			break
+		}
+	}
+	return buf, nil
+}
+
+// ---- the skill ------------------------------------------------------------------------------
+
+const skillMark = "<!-- brain-setup: Skill brain-agenten"
+
+// syncSkill writes the skill that lets the LLM in a chat create and change own agents with this
+// program; a skill of the same name the user made is left alone.
+func (e *env) syncSkill() {
+	dir := filepath.Join(e.configDir(), "skills", "brain-agenten")
+	file := filepath.Join(dir, "SKILL.md")
+	if data, err := os.ReadFile(file); err == nil && !strings.Contains(string(data), skillMark) {
+		return
+	}
+	text := strings.ReplaceAll(agentSkill, "__PROGRAM__", `"`+e.cliProgram()+`"`)
+	text = strings.Replace(text, "__MARK__", skillMark+" "+version+" – wird von brain-setup geschrieben -->", 1)
+	if data, err := os.ReadFile(file); err == nil && string(data) == text {
+		return
+	}
+	os.MkdirAll(dir, 0o755)
+	if err := writeAtomic(file, []byte(text), 0o644); err != nil {
+		e.say("Hinweis: Skill brain-agenten: %v", err)
+	}
+}
+
+const agentSkill = `---
+name: brain-agenten
+description: Create, change, test and switch live the user's own specialised agents (Brain-Agent "Meine Agenten") and their executions (by hand, schedule, MCP event). Use when the user says "erstelle einen Agenten", "spezialisierter Agent", "ändere meinen Agenten", "mach daraus einen Agenten", "Agent soll jeden Montag …", "Kopie des KYC-Agenten", "/command anlegen".
+---
+__MARK__
+
+# Own specialised agents
+
+A specialised agent is a form plus a prompt: the user fills in the fields (in the Brain-Agent app or as /<id> in a chat) and the prompt runs unattended in its own chat. Own agents live only on this device. Everything goes through one program – never edit its files yourself:
+
+    __PROGRAM__ agents local <command>
+
+Every answer is JSON. Commands: ` + "`list`" + ` (own agents, router agents, executions), ` + "`schema`" + ` (the definition format – read it before writing one), ` + "`show <id>`" + `, ` + "`save <file.json>`" + ` (stores the draft), ` + "`copy <router-id>`" + `, ` + "`test <id> [--values values.json]`" + `, ` + "`live <id> --note \"…\"`" + `, ` + "`offline <id>`" + `, ` + "`delete <id>`" + `, ` + "`restore <id> <version>`" + `, ` + "`exec-save <file.json>`" + `, ` + "`exec-delete <id>`" + `.
+
+## Creating or changing an agent
+
+1. ` + "`list`" + `; to change one, ` + "`show <id>`" + ` and start from its ` + "`draft`" + `. Agents of the router (team, global) are read-only: ` + "`copy`" + ` makes an own draft that no longer follows the original.
+2. Ask only what you cannot sensibly decide: the task, the fields the user wants to fill in each time, text or a file as result. Choose the id (a–z, 0–9, -) yourself.
+3. Write the definition with the write tool into a file in a temporary folder (not into the user's documents), then ` + "`save <file>`" + `. Fix every entry of ` + "`problems_before_live`" + ` and save again.
+4. Offer a test run (` + "`test`" + ` with sample values); it runs as its own chat.
+5. Switch live only after the user agreed: ` + "`live <id> --note \"what changed\"`" + `. Then it is a card under "Meine Agenten" in the app and the command /<id>. A field's ` + "`id`" + ` and the agent's id stay once live.
+
+Talk to the user in plain words: "freischalten", "ausprobieren", "regelmäßig montags um 7" – never JSON, ids, cron, MCP, version numbers or file paths of this program.
+
+The prompt is the whole task for an unattended agent: nobody answers questions, so it must say what to do when something is missing. Use ` + "`{{field}}`" + ` placeholders for the form values; for a file result tell it to write exactly ` + "`{{output.file}}`" + `.
+
+## Executions
+
+An execution runs any agent (own or of the router) with fixed values: ` + "`{\"agent\": \"local:<id>\" or \"<router-id>\", \"name\": \"…\", \"mode\": \"manual|schedule|event\", \"schedule\": {\"cron\": \"0 7 * * 1-5\", \"tz\": \"Europe/Vienna\"}, \"event\": {\"server\": \"…\", \"event\": \"…\"}, \"values\": {…}}`" + `. Omit ` + "`id`" + ` for a new one, keep it to change one. A schedule needs every required field in ` + "`values`" + `. It follows its agent: a new live version is used from the next run. Deleting asks the user first – like ` + "`delete`" + ` and ` + "`offline`" + `.
+`
+
+const definitionSchema = `Definition eines eigenen Agenten (JSON):
+{
+  "id": "brief-kunde",                      // a–z, 0–9, -; höchstens 40; bleibt nach dem ersten Live-Schalten
+  "name": "Kundenbrief",
+  "description": "Entwirft einen Brief an einen Kunden",
+  "icon": "<svg …>",                        // optional, SVG bis 20 KB
+  "agent": "build",                         // optional: opencode-Agent
+  "model": {"id": "epos-5.3", "providerID": "llmrouter", "variant": "high"},   // optional
+  "title": "Brief an {{name}}",             // Titel des Chats
+  "inputs": [
+    {"id": "name", "label": "Name", "type": "text", "required": true, "placeholder": "", "hint": "", "default": ""},
+    {"id": "anlass", "label": "Anlass", "type": "select", "options": [{"value": "geb", "label": "Geburtstag"}]},
+    {"id": "ort", "label": "Ablage", "type": "folder", "default": "~/Documents/Briefe"}
+  ],                                        // type: text | textarea | date | select | file | folder
+  "prompt": "Schreibe einen Brief an {{name}} zum Anlass {{anlass.label}} … Speichere ihn als {{output.file}}.",
+  "output": {"type": "file", "folder": "{{ort}}", "name": "Brief_{{name}}_{{date}}.docx"},   // oder {"type": "text"}
+  "permissions": [{"action": "websearch", "resource": "*", "effect": "allow"}]               // allow | ask | deny
+}
+Platzhalter: {{feld}}, {{feld|Ersatz}}, {{feld.de}} (Datum TT.MM.JJJJ), {{feld.label}} (Auswahl), {{date}}, {{date.de}},
+{{time}}, {{home}}, {{output.file}}, {{output.folder}}, {{output.name}}, {{output.stem}}.
+Ein Feld vom Typ file wird dem Auftrag als Datei angehängt. Rückfragen gibt es nicht: der Agent läuft unbeaufsichtigt.`

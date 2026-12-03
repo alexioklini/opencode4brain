@@ -1,6 +1,6 @@
 # Spezialisierte Agenten – Vertrag Router ↔ Gerät
 
-Stand 02.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0.
+Stand 03.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0).
 
 ## Definition (was ein Gerät bekommt)
 
@@ -9,6 +9,7 @@ Stand 02.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0.
   "id": "kyc",                       // [a-z0-9-]{1,40}, fest nach dem ersten Veröffentlichen
   "version": 3,                      // veröffentlichte Version; bei Testfassung die Entwurfsnummer
   "draft": false,                    // true = Testfassung für Testnutzer
+  "scope": "global",                 // optional, ab den Bereichen: "global" | "team:<id>"; fehlt = unbekannt
   "category": "compliance",          // id der Kategorie
   "name": "KYC",
   "description": "…",
@@ -54,3 +55,11 @@ Platzhalter wie in brain-setup (`setup/agents.go`): `{{feld}}`, `{{feld|Ersatz}}
   Agenten. Der Router merkt sich je Gerät, welche Version es abgeholt hat (Ausroll-Stand).
 - `POST /v1/agents/runs` `{"device_id", "agent_id", "version", "draft", "trigger": "manual|schedule|event",
   "state": "done|failed|stopped", "started", "finished", "error"}` → 204. Für „Testläufe“ und Übersicht.
+
+## Eigene Agenten (nur Gerät, brain-setup ≥ 0.8.0)
+
+Eigene Agenten haben dasselbe Definitionsformat ohne `version`/`draft`/`run`, liegen in
+`~/.brain-setup/agents-local.json` und werden nie an den Router gemeldet. Ihr Schlüssel auf dem
+Gerät ist `local:<id>` (Läufe: `agent`, Sitzung: `metadata.brainAgent`); Router-Agenten behalten
+ihre `id`. Läufe tragen zusätzlich `scope` und bei eigenen Ausführungen `execution`;
+`POST /v1/agents/runs` geht nur für Router-Agenten.

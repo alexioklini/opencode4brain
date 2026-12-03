@@ -12,10 +12,10 @@
 var TOKEN = new URLSearchParams(location.search).get('t') || '';
 var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   view: readView(), chats: null, chatsError: '', folders: [], home: '', dir: store('dir'), more: false,
-  autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '',
+  autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '', local: null, edit: null,
   q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1' },
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
-  history: null, hist: { agent: '', state: '', trigger: '', from: '', to: '', q: '', open: {} } };
+  history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
 function store(key, value) {
   try {
@@ -137,7 +137,7 @@ function listen() {
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
-    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); }
+    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -250,7 +250,9 @@ function drawFoot() {
 
 // A coloured square with a white symbol, as the system settings show them.
 function tile(name, color) { return '<span class="tile t-' + color + '">' + icon(name) + '</span>'; }
-function agentDef(id) { return (state.agents || []).filter(function (a) { return a.id === id; })[0]; }
+// Agents are named by their key: own ones »local:<id>«, the router's by their id.
+function agentKey(a) { return a.key || a.id; }
+function agentDef(id) { return (state.agents || []).filter(function (a) { return agentKey(a) === id; })[0]; }
 function categoryOf(a) { return a ? (state.categories || []).filter(function (c) { return c.id === a.category; })[0] : null; }
 function initials(name) {
   return String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase();
@@ -331,7 +333,7 @@ function autoItem(x) {
     '<span class="item-time">' + autoWhen(x) + '</span></button>';
 }
 function agentItem(a) {
-  return '<button class="item" data-agent="' + esc(a.id) + '"' + (isView('agent', a.id) ? ' aria-current="true"' : '') + '>' +
+  return '<button class="item" data-agent="' + esc(agentKey(a)) + '"' + (isView('agent', agentKey(a)) ? ' aria-current="true"' : '') + '>' +
     '<span class="item-i">' + agentIcon(a, 24) + '</span>' +
     '<span class="item-main"><span class="item-title">' + esc(a.name) + (a.draft ? ' <span class="pill pill-warn">Test</span>' : '') + '</span>' +
     '<span class="item-sub">' + esc(a.description || '') + '</span></span></button>';
@@ -368,6 +370,9 @@ function drawSide() {
       if (groups.length > 1 || g.cat) html += '<div class="group sub"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + '</div>';
       html += g.list.map(agentItem).join('');
     });
+    html += '<button class="item" data-go="mine"' + (isView('mine') || isView('edit') ? ' aria-current="true"' : '') + '>' +
+      '<span class="item-i"><span class="chat-i">' + icon('pencil') + '</span></span><span class="item-main"><span class="item-title">Eigene Agenten</span>' +
+      '<span class="item-sub">selbst erstellen</span></span></button>';
     html += '</div>';
   }
   html += '<div class="sep"></div>';
@@ -522,7 +527,7 @@ function go(view) {
     api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
   }
   state.view = view;
-  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' ? view : { kind: view.kind }));
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' ? view : { kind: view.kind }));
   drawSide();
   drawFoot();
   drawPane();
@@ -542,6 +547,8 @@ function drawPane() {
   else if (v.kind === 'agents') { $('main').innerHTML = agentsPage(); bindPage(); }
   else if (v.kind === 'agent') { $('main').innerHTML = agentPage(v.id); bindAgentPage(v.id); }
   else if (v.kind === 'history') { $('main').innerHTML = historyView(); bindHistory(); loadHistory(); }
+  else if (v.kind === 'mine') { $('main').innerHTML = minePage(); bindMine(); }
+  else if (v.kind === 'edit') { $('main').innerHTML = editPage(v.id); bindEdit(v.id); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
@@ -576,7 +583,7 @@ var WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 // A short German line for a cron of the router's editor (minute hour * * weekdays); others raw.
 function cronText(cron) {
   var f = String(cron || '').trim().split(/\s+/);
-  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || f[2] !== '*' || f[3] !== '*') return cron;
+  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || f[2] !== '*' || f[3] !== '*') return 'nach eigenem Plan';
   var time = ('0' + f[1]).slice(-2) + ':' + ('0' + f[0]).slice(-2);
   if (f[4] === '*') return 'täglich ' + time;
   var days = f[4].split(',').map(function (d) {
@@ -590,7 +597,7 @@ function autosPage() {
   var list = state.autos ? sortedAutos() : null;
   var body = list === null ? '<div class="loading small"><div class="spinner"></div></div>'
     : state.autosError ? '<div class="callout err">' + icon('alert') + '<span>' + esc(state.autosError) + '</span></div>'
-    : !list.length ? '<div class="empty-card">' + tile('clock', 'violet') + '<div><b>Keine Automationen</b><div class="muted">Automationen plant die IT im LLM-Router; sie erscheinen hier von selbst.</div></div></div>'
+    : !list.length ? '<div class="empty-card">' + tile('clock', 'violet') + '<div><b>Keine Automationen</b><div class="muted">Automationen plant die IT im LLM-Router; eigene legst du bei einem Agenten mit »Ausführung anlegen« an.</div></div></div>'
     : '<div class="card list-card">' + list.map(function (x) {
       var def = x.agent ? agentDef(x.agent) : null;
       return '<button class="list-row" data-auto="' + esc(x.id) + '">' + (def ? agentIcon(def, 34) : tile('clock', 'violet')) +
@@ -604,26 +611,28 @@ function autoPage(id) {
   if (!x) return pageHead('Automation', '') + (state.autos === null ? '<div class="loading small"><div class="spinner"></div></div>' : '<div class="callout">Diese Automation gibt es nicht mehr.</div>');
   var def = x.agent ? agentDef(x.agent) : null;
   var actions = '';
-  if (x.managed && x.kind === 'cron') actions += '<button class="btn btn-primary" data-auto-act="run">' + icon('play') + 'Jetzt ausführen</button>';
+  if ((x.managed || x.execution) && x.kind === 'cron') actions += '<button class="btn btn-primary" data-auto-act="run">' + icon('play') + 'Jetzt ausführen</button>';
+  if (x.execution) actions += '<button class="btn" data-exec-edit="' + esc(x.execution) + '">' + icon('pencil') + 'Ändern</button>';
   if (!x.managed && x.status !== 'done') actions += '<button class="btn" data-auto-act="' + (x.status === 'paused' ? 'resume' : 'pause') + '">' + icon(x.status === 'paused' ? 'play' : 'pause') + (x.status === 'paused' ? 'Fortsetzen' : 'Pausieren') + '</button>';
   var rows = [
-    ['Auslöser', esc(x.cron ? 'Zeitplan: ' + cronText(x.cron) : x.kind === 'event' ? 'Ereignis: ' + x.when : x.when || x.kind)],
+    ['Wann', esc(x.cron ? 'Regelmäßig: ' + cronText(x.cron) : x.kind === 'event' ? 'Bei einem Ereignis' : x.when || '–')],
     ['Nächster Lauf', x.status === 'active' ? (x.next ? esc(until(x.next)) : x.kind === 'event' ? 'beim nächsten Ereignis' : '–') : x.status === 'paused' ? 'pausiert' : 'erledigt'],
     ['Zuletzt', x.last ? esc(new Date(x.last).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })) + (x.last_outcome === 'failed' ? ' <span class="pill pill-err">fehlgeschlagen</span>' : '') : 'noch nie'],
     ['Läufe', esc(String(x.run_count || 0))],
   ];
   if (def) rows.unshift(['Agent', '<span class="inline-agent">' + agentIcon(def, 18) + esc(def.name) + '</span>']);
-  if (x.managed) rows.push(['Geplant', 'zentral im LLM-Router – Änderungen macht die IT']);
+  if (x.managed) rows.push(['Geplant', 'von der IT']);
+  if (x.execution) rows.push(['Geplant', 'von dir']);
   var runs = (x.runs || []);
   return pageHead(esc(x.name), esc(autoTrigger(x)), actions, def ? agentIcon(def, 44) : tile('clock', 'violet')) +
     '<div class="card"><h2>Plan</h2><div class="rows">' + rows.map(function (r) {
       return '<div class="row"><span class="row-label">' + r[0] + '</span><span class="row-value">' + r[1] + '</span></div>';
     }).join('') + '</div></div>' +
     '<div class="card list-card"><h2 class="pad">Letzte Läufe</h2>' + (runs.length ? runs.map(runLine).join('')
-      : '<div class="empty pad">' + (x.managed ? 'Auf diesem Gerät noch nicht gelaufen.' : 'Läufe dieser Automation zeigt opencode selbst.') + '</div>') + '</div>';
+      : '<div class="empty pad">' + (x.managed || x.execution ? 'Auf diesem Gerät noch nicht gelaufen.' : 'Noch keine Läufe.') + '</div>') + '</div>';
 }
 var STATES = { running: ['Läuft', 'pill-info'], waiting: ['Wartet auf Freigabe', 'pill-warn'], done: ['Fertig', 'pill-ok'], failed: ['Fehlgeschlagen', 'pill-err'], stopped: ['Abgebrochen', 'pill-muted'] };
-var TRIGGERS = { schedule: 'Zeitplan', event: 'Ereignis' };
+var TRIGGERS = { schedule: 'Regelmäßig', event: 'Bei Ereignis', test: 'Ausprobiert' };
 function runLine(r) {
   var st = STATES[r.state] || [r.state, 'pill-muted'];
   return '<button class="list-row" data-open-chat="' + esc(r.session_id) + '"><span class="pill ' + st[1] + ' fixed">' + esc(st[0]) + '</span>' +
@@ -643,14 +652,14 @@ function agentsPage() {
           (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>' +
           '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
       }).join(''));
-  return pageHead('Agenten', 'Vom LLM-Router für dich freigegeben – ein kurzes Formular, dann arbeitet der Agent in einem eigenen Chat.', '<button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
+  return pageHead('Agenten', 'Für dich freigegeben und selbst erstellt – ein kurzes Formular, dann arbeitet der Agent in einem eigenen Chat.', '<button class="btn" data-go="mine">' + icon('pencil') + 'Eigene Agenten</button><button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
 }
 function agentCard(a) {
   var run = a.run || {}, mode = run.mode || 'manual';
   var badges = (a.draft ? '<span class="pill pill-warn">Test</span>' : '') +
     (mode === 'schedule' && run.schedule ? '<span class="pill pill-muted">' + icon('clock') + esc(cronText(run.schedule.cron)) + '</span>' : '') +
     (mode === 'event' && run.event ? '<span class="pill pill-muted">' + icon('bell') + 'bei Ereignis</span>' : '');
-  return '<button class="agent-card" data-agent="' + esc(a.id) + '">' + agentIcon(a, 40) +
+  return '<button class="agent-card" data-agent="' + esc(agentKey(a)) + '">' + agentIcon(a, 40) +
     '<div><div class="agent-name">' + esc(a.name) + '</div>' + (badges ? '<div class="agent-badges">' + badges + '</div>' : '') +
     '<div class="agent-desc">' + esc(a.description || '') + '</div></div></button>';
 }
@@ -660,12 +669,12 @@ function agentPage(id) {
   if (!a) return pageHead('Agent', '') + (state.agents === null ? '<div class="loading small"><div class="spinner"></div></div>' : '<div class="callout">Dieser Agent ist nicht mehr freigegeben.</div>');
   var cat = categoryOf(a);
   var sub = (cat ? '<span class="cat-dot" style="background:' + esc(cat.color || '#94a3b8') + '"></span>' + esc(cat.name) : 'Spezialisierter Agent') + (a.draft ? ' · <span class="pill pill-warn">Testversion</span>' : '');
-  var head = pageHead(esc(a.name), sub, '', agentIcon(a, 48));
+  var head = pageHead(esc(a.name), sub, agentActions(a), agentIcon(a, 48));
   if (!startable(a)) {
     var auto = (state.autos || []).filter(function (x) { return x.agent === a.id; })[0];
     return head + '<div class="card"><p class="lead" style="margin:0 0 12px">' + esc(a.description || '') + '</p>' +
       '<div class="callout">' + icon('clock') + '<span>Dieser Agent läuft automatisch' + (a.run && a.run.schedule ? ' (' + esc(cronText(a.run.schedule.cron)) + ')' : a.run && a.run.event ? ' bei einem Ereignis' : '') + '.</span></div>' +
-      (auto ? '<button class="btn" data-auto="' + esc(auto.id) + '">' + icon('clock') + 'Zur Automation</button>' : '') + '</div>';
+      (auto ? '<button class="btn" data-auto="' + esc(auto.id) + '">' + icon('clock') + 'Zur Automation</button>' : '') + '</div>' + executionsCard(a);
   }
   var fields = (a.inputs || []).map(function (f) {
     var fid = 'af-' + f.id, req = f.required ? ' <span class="text-err">*</span>' : ' <span class="muted">(optional)</span>';
@@ -685,16 +694,17 @@ function agentPage(id) {
     return '<div class="field"><label for="' + fid + '">' + esc(f.label) + req + '</label>' + control +
       '<div class="hint" id="' + fid + '-hint">' + esc(f.hint || '') + '</div></div>';
   }).join('');
-  var recent = (state.runs || []).filter(function (r) { return r.agent === a.id; }).slice(0, 5);
+  var recent = (state.runs || []).filter(function (r) { return r.agent === agentKey(a); }).slice(0, 5);
   return head + '<div class="card form-card"><p class="lead">' + esc(a.description || '') + '</p>' + fields +
     '<div class="callout err hidden" id="af-err"></div>' +
     '<div class="form-foot"><span class="muted">Der Agent arbeitet in einem eigenen Chat – du siehst ihm dabei zu und kannst nachfragen.</span>' +
     '<button class="btn btn-primary btn-lg" id="af-go">' + icon('play') + 'Starten</button></div></div>' +
-    (recent.length ? '<div class="card list-card"><h2 class="pad">Zuletzt</h2>' + recent.map(runLine).join('') + '</div>' : '');
+    executionsCard(a) + (recent.length ? '<div class="card list-card"><h2 class="pad">Zuletzt</h2>' + recent.map(runLine).join('') + '</div>' : '');
 }
 function bindAgentPage(id) {
   bindPage();
   var a = agentDef(id);
+  if (a) bindAgentActions(a);
   if (!a || !$('af-go')) return;
   document.querySelectorAll('[data-pick]').forEach(function (b) {
     b.onclick = function () {
@@ -717,7 +727,7 @@ function bindAgentPage(id) {
     var b = $('af-go');
     b.disabled = true;
     b.innerHTML = '<span class="spinner small light"></span> Startet …';
-    api('POST', 'agents/run', { id: a.id, values: values }).then(function (run) {
+    api('POST', 'agents/run', { id: agentKey(a), values: values }).then(function (run) {
       state.runs = [run].concat((state.runs || []).filter(function (r) { return r.id !== run.id; }));
       openRunChat(run);
     }).catch(function (e) {
@@ -744,6 +754,9 @@ function bindPage() {
   main.querySelectorAll('[data-agent]').forEach(function (b) { b.onclick = function () { go({ kind: 'agent', id: b.dataset.agent }); }; });
   main.querySelectorAll('[data-open-chat]').forEach(function (b) {
     b.onclick = function () { if (b.dataset.openChat) go({ kind: 'chat', id: b.dataset.openChat }); };
+  });
+  main.querySelectorAll('[data-exec-edit]').forEach(function (b) {
+    b.onclick = function () { var x = execById(b.dataset.execEdit); if (x) execSheet(x.agent, x); else toast('Diese Ausführung gibt es nicht mehr.'); };
   });
   main.querySelectorAll('[data-auto-act]').forEach(function (b) {
     b.onclick = function () {
@@ -873,6 +886,7 @@ function runRow(r) {
   }
   if (r.session_id) actions += '<button class="btn btn-sm btn-primary" data-open-chat="' + esc(r.session_id) + '">' + icon('chat') + 'Chat öffnen</button>';
   var how = r.trigger === 'schedule' ? ' <span class="pill pill-muted">Zeitplan</span>' : r.trigger === 'event' ? ' <span class="pill pill-muted">Ereignis</span>' : '';
+  if (r.trigger === 'test') how += ' <span class="pill pill-muted">Ausprobiert</span>';
   if (r.draft) how += ' <span class="pill pill-warn">Test</span>';
   return '<div class="session run"><span class="run-i">' + agentIcon(def || { name: r.name }, 32) + '</span><div class="session-text"><div>' + esc(r.title || r.name) + how + '</div>' +
     '<div class="session-sub run-sub">' + sub + '</div></div><div class="run-actions">' + actions + '</div></div>';
@@ -893,12 +907,12 @@ function historyView() {
   var h = state.hist;
   var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
   return '<div id="history">' + pageHead('Alle Läufe', 'Jeder Lauf eines Agenten auf diesem Gerät – von Hand, nach Plan oder bei einem Ereignis.', '', '<a class="link back" id="hist-back">' + icon('back') + '</a>') +
-    '<div class="hist-filter">' +
+    scopeTabs(h.scope) + '<div class="hist-filter">' +
     '<label>Agent<select id="hf-agent"><option value="">Alle</option></select></label>' +
     '<label>Status<select id="hf-state">' + opt('', 'Alle', h.state) + opt('active', 'Läuft / wartet', h.state) + opt('done', 'Fertig', h.state) +
       opt('failed', 'Fehlgeschlagen', h.state) + opt('stopped', 'Abgebrochen', h.state) + '</select></label>' +
-    '<label>Auslöser<select id="hf-trigger">' + opt('', 'Alle', h.trigger) + opt('manual', 'Von Hand', h.trigger) + opt('schedule', 'Zeitplan', h.trigger) +
-      opt('event', 'Ereignis', h.trigger) + '</select></label>' +
+    '<label>Auslöser<select id="hf-trigger">' + opt('', 'Alle', h.trigger) + opt('manual', 'Selbst gestartet', h.trigger) + opt('schedule', 'Regelmäßig', h.trigger) +
+      opt('event', 'Bei Ereignis', h.trigger) + opt('test', 'Ausprobiert', h.trigger) + '</select></label>' +
     '<label>Von<input type="date" id="hf-from" value="' + esc(h.from) + '"></label>' +
     '<label>Bis<input type="date" id="hf-to" value="' + esc(h.to) + '"></label>' +
     '<label class="grow">Suche<input type="search" id="hf-q" placeholder="Titel, Antwort, Datei …" value="' + esc(h.q) + '" autocomplete="off"></label>' +
@@ -908,12 +922,19 @@ function historyView() {
 function bindHistory() {
   $('hist-back').onclick = function () { go({ kind: 'agents' }); };
   var h = state.hist;
+  document.querySelectorAll('[data-scope]').forEach(function (b) {
+    b.onclick = function () {
+      h.scope = b.dataset.scope;
+      document.querySelectorAll('[data-scope]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      drawHistory();
+    };
+  });
   [['hf-agent', 'agent'], ['hf-state', 'state'], ['hf-trigger', 'trigger'], ['hf-from', 'from'], ['hf-to', 'to'], ['hf-q', 'q']].forEach(function (x) {
     var el = $(x[0]);
     el.oninput = el.onchange = function () { h[x[1]] = el.value; drawHistory(); };
   });
   $('hf-reset').onclick = function () {
-    state.hist = { agent: '', state: '', trigger: '', from: '', to: '', q: '', open: h.open };
+    state.hist = { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: h.open };
     $('main').innerHTML = historyView();
     bindHistory();
     drawHistory();
@@ -958,6 +979,7 @@ function drawHistory() {
     if (h.agent && r.agent !== h.agent) return false;
     if (h.state === 'active' ? (r.state !== 'running' && r.state !== 'waiting') : (h.state && r.state !== h.state)) return false;
     if (h.trigger && (r.trigger || 'manual') !== h.trigger) return false;
+    if (h.scope && runScope(r) !== h.scope) return false;
     if (h.from && day(r.started) < h.from) return false;
     if (h.to && day(r.started) > h.to) return false;
     if (q && [r.title, r.name, r.text, r.output, r.error].join(' ').toLowerCase().indexOf(q) < 0) return false;
@@ -973,8 +995,8 @@ function drawHistory() {
       var st = STATES[r.state] || [r.state, ''], open = !!h.open[r.id];
       return '<div class="hist-item' + (open ? ' open' : '') + '"><button class="hist-row" data-hist="' + esc(r.id) + '"><span class="hist-caret">' + icon('chevron') + '</span>' +
         '<span>' + esc(when(r.started)) + '</span><span class="hist-agent">' + agentIcon(agentDef(r.agent), 20) + '<span>' + esc(names[r.agent]) + '</span></span>' +
-        '<span class="hist-text">' + esc(r.title || r.name) + (r.draft ? ' <span class="pill pill-warn">Test</span>' : '') + '</span>' +
-        '<span>' + esc(TRIGGERS[r.trigger] || 'Von Hand') + '</span><span><span class="badge ' + st[1] + '">' + esc(st[0]) + '</span></span>' +
+        '<span class="hist-text">' + esc(r.title || r.name) + (r.draft ? ' <span class="pill pill-warn">Test</span>' : '') + ' <span class="pill pill-muted">' + esc(SCOPES[runScope(r)]) + '</span></span>' +
+        '<span>' + esc(TRIGGERS[r.trigger] || 'Selbst gestartet') + '</span><span><span class="badge ' + st[1] + '">' + esc(st[0]) + '</span></span>' +
         '<span>' + esc(duration(r)) + '</span></button>' + (open ? '<div class="hist-detail">' + runRow(r) + '</div>' : '') + '</div>';
     }).join('') + '</div>';
   document.querySelectorAll('[data-hist]').forEach(function (b) {
@@ -1690,6 +1712,7 @@ drawPane();
 loadChats();
 loadAgents();
 loadAutos();
+loadLocal();
 api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });
