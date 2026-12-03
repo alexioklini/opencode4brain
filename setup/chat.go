@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -436,7 +437,8 @@ type ocAutomation struct {
 		Event  string          `json:"event"`
 	} `json:"trigger"`
 	Action struct {
-		Type string `json:"type"`
+		Type    string `json:"type"`
+		Command string `json:"command"`
 	} `json:"action"`
 	NextDueAt   int64  `json:"nextDueAt"`
 	LastRunAt   int64  `json:"lastRunAt"`
@@ -458,7 +460,7 @@ type automationItem struct {
 	LastOutcome string     `json:"last_outcome,omitempty"`
 	RunCount    int        `json:"run_count"`
 	Output      string     `json:"output,omitempty"` // the last run's message, when it failed
-	Agent       string     `json:"agent,omitempty"` // managed: a specialised agent of the router
+	Agent       string     `json:"agent,omitempty"`  // managed: a specialised agent of the router
 	Managed     bool       `json:"managed"`
 	Execution   string     `json:"execution,omitempty"` // the user's own execution (local_agents.go)
 	Runs        []agentRun `json:"runs"`
@@ -513,7 +515,7 @@ func (a *appServer) automationsView() (map[string]any, error) {
 					}
 				}
 			}
-		} else if m := execTag.FindStringSubmatch(x.Name); m != nil {
+		} else if m := execOf(x); m != nil {
 			// The user's own execution: pausable here, changed under »Meine Ausführungen«.
 			it.Execution = m[1]
 			it.Name = strings.TrimSpace(strings.TrimPrefix(execTag.ReplaceAllString(x.Name, ""), "Brain-Agent"))
@@ -565,7 +567,7 @@ func (a *appServer) automationAction(w http.ResponseWriter, path string, req req
 		answer(w, 200, map[string]bool{"ok": true})
 	case "automations/run":
 		// Now, by hand: a run of the agent with the values of its plan, as the schedule would start it.
-		if em := execTag.FindStringSubmatch(x.Name); em != nil {
+		if em := execOf(*x); em != nil {
 			ex, def, err := a.base.executionAgent(em[1])
 			if err != nil {
 				fail(w, 404, err.Error())
@@ -630,4 +632,20 @@ func tailText(text string, limit int) string {
 		text = text[i+1:]
 	}
 	return "…\n" + text
+}
+
+var execCommand = regexp.MustCompile(`\sagents\s+exec\s+([a-z0-9]+)\b`)
+
+// execOf: the own execution an automation runs – by its name (brain-setup made it) or by its
+// command (made in a chat); nil for other automations.
+func execOf(x ocAutomation) []string {
+	if m := execTag.FindStringSubmatch(x.Name); m != nil {
+		return m
+	}
+	if x.Action.Type == "shell" {
+		if m := execCommand.FindStringSubmatch(" " + x.Action.Command); m != nil {
+			return m
+		}
+	}
+	return nil
 }

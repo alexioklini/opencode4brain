@@ -76,9 +76,9 @@ type agentCategory struct {
 }
 
 type specialAgent struct {
-	ID          string            `json:"id"`
-	Version     int               `json:"version,omitempty"`
-	Draft       bool              `json:"draft,omitempty"` // the test version for testers
+	ID      string `json:"id"`
+	Version int    `json:"version,omitempty"`
+	Draft   bool   `json:"draft,omitempty"` // the test version for testers
 	// Where it is defined: local (on this device, local_agents.go), team:<id> or global (the
 	// router; empty from a router before the scopes).
 	Scope       string            `json:"scope,omitempty"`
@@ -90,7 +90,7 @@ type specialAgent struct {
 	Icon        string            `json:"icon,omitempty"` // SVG
 	Agent       string            `json:"agent,omitempty"`
 	Model       json.RawMessage   `json:"model,omitempty"`
-	Title       string            `json:"title,omitempty"` // template of the session title
+	Title       string            `json:"title,omitempty"`     // template of the session title
 	Directory   string            `json:"directory,omitempty"` // the working folder, template; empty: result folder or home
 	Inputs      []agentInput      `json:"inputs"`
 	Prompt      string            `json:"prompt"`
@@ -200,8 +200,8 @@ type agentRun struct {
 	Scope      string             `json:"scope,omitempty"`     // as the agent's: local, team:<id>, global
 	Execution  string             `json:"execution,omitempty"` // the user's own execution that started it
 	Trigger    string             `json:"trigger,omitempty"`   // manual, schedule, event, test
-	State      string             `json:"state"`             // running, waiting, done, failed, stopped
-	Text       string             `json:"text,omitempty"`    // the last reply
+	State      string             `json:"state"`               // running, waiting, done, failed, stopped
+	Text       string             `json:"text,omitempty"`      // the last reply
 	Error      string             `json:"error,omitempty"`
 	Permission *pendingPermission `json:"permission,omitempty"`
 	Started    time.Time          `json:"started"`

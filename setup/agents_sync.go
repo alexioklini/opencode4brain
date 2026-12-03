@@ -377,6 +377,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 	present := map[string]bool{}
 	for _, x := range have {
 		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) {
+			e.mendForeignCommand(x)
 			continue
 		}
 		if p, ok := want[x.Name]; ok {
@@ -624,4 +625,35 @@ func agentsCommand(e *env, o *options) int {
 	}
 	fmt.Fprintln(e.out, usage)
 	return exitProblem
+}
+
+// ownCommand: a shell command that runs this program's agents, e.g. made by an LLM in a chat with
+// automation_create: the program (quoted or not) and »agents exec|run …«.
+var ownCommand = regexp.MustCompile(`^\s*(?:&\s*)?["']?([^"']*brain-setup(?:\.exe)?)["']?\s+(agents\s+(?:exec|run)\s+.*)$`)
+
+// mendForeignCommand: an automation brain-setup did not name but that runs its agents keeps its
+// name and plan; only a command the shell cannot run (an old form) is written anew.
+func (e *env) mendForeignCommand(x automationInfo) {
+	m := ownCommand.FindStringSubmatch(x.Action.Command)
+	if x.Action.Type != "shell" || m == nil || x.Trigger.Type != "cron" {
+		return
+	}
+	want := shellProgram(e.cliProgram()) + " " + strings.TrimSpace(m[2])
+	if x.Action.Command == want {
+		return
+	}
+	trigger := map[string]string{"type": "cron", "cron": x.Trigger.Cron}
+	if x.Trigger.TZ != "" {
+		trigger["tz"] = x.Trigger.TZ
+	}
+	if err := e.api("experimental.automation.create", nil, map[string]any{
+		"name": x.Name, "directory": e.home, "trigger": trigger,
+		"action": map[string]string{"type": "shell", "command": want},
+	}, nil); err != nil {
+		e.say("Hinweis: Automation %s nicht erneuert: %v", x.Name, err)
+		return
+	}
+	if err := e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil); err != nil {
+		e.say("Hinweis: alte Automation %s nicht entfernt: %v", x.Name, err)
+	}
 }

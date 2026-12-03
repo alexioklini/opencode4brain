@@ -311,7 +311,7 @@ The prompt is the whole task for an unattended agent: nobody answers questions, 
 
 ## Executions
 
-An execution runs any agent (own or of the router) with fixed values: ` + "`{\"agent\": \"local:<id>\" or \"<router-id>\", \"name\": \"…\", \"mode\": \"manual|schedule|event\", \"schedule\": {\"cron\": \"0 7 * * 1-5\", \"tz\": \"Europe/Vienna\"}, \"event\": {\"server\": \"…\", \"event\": \"…\"}, \"values\": {…}}`" + `. Omit ` + "`id`" + ` for a new one, keep it to change one. A schedule needs every required field in ` + "`values`" + `. It follows its agent: a new live version is used from the next run. Deleting asks the user first – like ` + "`delete`" + ` and ` + "`offline`" + `.
+An execution runs any agent (own or of the router) with fixed values: ` + "`{\"agent\": \"local:<id>\" or \"<router-id>\", \"name\": \"…\", \"mode\": \"manual|schedule|event\", \"schedule\": {\"cron\": \"0 7 * * 1-5\", \"tz\": \"Europe/Vienna\"}, \"event\": {\"server\": \"…\", \"event\": \"…\"}, \"values\": {…}}`" + `. Omit ` + "`id`" + ` for a new one, keep it to change one. Never create an opencode automation yourself (no automation_create, no cron): ` + "`exec-save`" + ` makes it and keeps it working. A schedule needs every required field in ` + "`values`" + `. It follows its agent: a new live version is used from the next run. Deleting asks the user first – like ` + "`delete`" + ` and ` + "`offline`" + `.
 `
 
 const definitionSchema = `Definition eines eigenen Agenten (JSON):

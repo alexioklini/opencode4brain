@@ -307,8 +307,8 @@ type request struct {
 	Title   string            `json:"title"`
 	Version int               `json:"version"`
 	Note    string            `json:"note"`
-	Agent   json.RawMessage   `json:"agent"` // own agents: the draft
-	Exec    json.RawMessage   `json:"exec"`  // own executions
+	Agent   json.RawMessage   `json:"agent"`  // own agents: the draft
+	Exec    json.RawMessage   `json:"exec"`   // own executions
 	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
 }
 

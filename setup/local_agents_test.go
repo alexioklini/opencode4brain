@@ -213,3 +213,30 @@ func TestAgentWorksInItsFolder(t *testing.T) {
 		t.Errorf("directory %q, calls:\n%s", run.Directory, d.read("fake", "calls"))
 	}
 }
+
+// An automation made in a chat that runs »agents exec« with an old command keeps its name and plan
+// and gets a command the shell runs; other automations are left alone.
+func TestChatMadeAutomationIsMended(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	old := `"C:\Users\x\.brain-setup\brain-setup.exe" agents exec x87adab4aa --trigger schedule`
+	data, _ := json.Marshal(map[string]any{"data": []map[string]any{
+		{"id": "aut_llm", "name": "ORF-Headlines jede Stunde", "status": "active",
+			"trigger": map[string]string{"type": "cron", "cron": "0 * * * *", "tz": "Europe/Vienna"},
+			"action":  map[string]string{"type": "shell", "command": old}},
+		{"id": "aut_user", "name": "Backup", "status": "active", "trigger": map[string]string{"type": "cron", "cron": "0 2 * * *"},
+			"action": map[string]string{"type": "shell", "command": "rsync -a a b"}}}})
+	d.write(string(data), "fake", "automations")
+	e.syncLocal()
+	calls := d.read("fake", "calls")
+	want := shellProgram(e.cliProgram()) + " agents exec x87adab4aa --trigger schedule"
+	wantJSON, _ := json.Marshal(want)
+	if !strings.Contains(calls, "automationID=aut_llm") || !strings.Contains(calls, `"name":"ORF-Headlines jede Stunde"`) ||
+		!strings.Contains(calls, string(wantJSON)) || !strings.Contains(calls, `"cron":"0 * * * *"`) {
+		t.Errorf("not mended:\n%s", calls)
+	}
+	if strings.Contains(calls, "aut_user") {
+		t.Errorf("a foreign automation was touched:\n%s", calls)
+	}
+}
