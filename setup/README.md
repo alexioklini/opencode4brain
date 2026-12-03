@@ -109,6 +109,9 @@ cd setup && go test .     # Zusammenführen, ganze Läufe gegen ein nachgestellt
 go run . app --serve      # nur der Dienst der App; die ausgegebene Adresse im Browser öffnen
 ```
 
+Die Tests nehmen Ordner mit einem opencode aus dem Suchpfad (`main_test.go`); ein auf dem
+Rechner installiertes opencode stört sie nicht.
+
 | Datei | |
 |---|---|
 | `main.go` | Befehle, `doctor`, `install`, `mirror`, Schlüssel und Signieren |
