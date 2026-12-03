@@ -217,8 +217,62 @@ func parseManifest(data, sig []byte, channel string) (*manifest, error) {
 
 // loadManifest asks the sources in their order and takes the first one that answers with a
 // validly signed manifest that is not older than what this device has already applied.
+// updateRouter gives the LLM router's address and this device's API key (llmrouter.url/.key in
+// the opencode configuration folder); set by newEnv. Empty: no router.
+var updateRouter func() (base, key string)
+
+// routerManifest reads manifest and signature from the router (GET /v1/updates/<channel>.json and
+// .sig, router ≥ 0.1.285): fresh, where GitHub's raw files are a copy of up to five minutes. Any
+// failure (no router, an older one, offline) leaves the sources to answer.
+func routerManifest(channel string) ([]byte, []byte, bool) {
+	if updateRouter == nil {
+		return nil, nil, false
+	}
+	base, key := updateRouter()
+	if base == "" || key == "" {
+		return nil, nil, false
+	}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: httpClient.Transport}
+	get := func(name string, limit int64) ([]byte, error) {
+		req, err := http.NewRequest("GET", strings.TrimRight(base, "/")+"/v1/updates/"+name, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("User-Agent", "brain-setup/"+version)
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			return nil, fmt.Errorf("HTTP %d", res.StatusCode)
+		}
+		return io.ReadAll(io.LimitReader(res.Body, limit))
+	}
+	data, err := get(channel+".json", 4<<20)
+	if err != nil {
+		return nil, nil, false
+	}
+	sig, err := get(channel+".json.sig", 4096)
+	if err != nil {
+		return nil, nil, false
+	}
+	return data, sig, true
+}
+
 func loadManifest(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
 	var problems []string
+	// The router first: a new state at once. Its files are checked like any source's – the
+	// signature makes them genuine; the large files still come from their addresses.
+	if data, sig, ok := routerManifest(channel); ok {
+		if m, err := parseManifest(data, sig, channel); err == nil && m.Serial >= minSerial {
+			if len(sources) > 0 {
+				m.source = sources[0]
+			}
+			return m, nil, nil
+		}
+	}
 	// GitHub's raw files are a copy of up to five minutes (max-age=300); a query or no-cache does
 	// not get past it (tried 2026-12-03): a new state shows up to five minutes late.
 	for _, source := range sources {

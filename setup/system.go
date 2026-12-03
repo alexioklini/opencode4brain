@@ -61,6 +61,9 @@ func newEnv() (*env, error) {
 	if e.base == "" {
 		e.base = filepath.Join(home, ".brain-setup")
 	}
+	updateRouter = func() (string, string) {
+		return e.credentialValue(credential{File: "llmrouter.url"}), e.credentialValue(credential{File: "llmrouter.key"})
+	}
 	return e, nil
 }
 

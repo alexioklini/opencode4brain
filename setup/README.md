@@ -84,6 +84,7 @@ Prüfsummen, Modelle, abzufragende Zugangsdaten), dann:
 
 ```sh
 node setup/build.mjs --sign beta      # Stand +1, signiert
+# danach setup/channels/<Kanal>.json und .json.sig per InfraScout nach ~/.llm-router/updates/ auf dem M4 (Router ≥ 0.1.285)
 git commit -am "…" && git push        # ein Gerät bekommt ihn beim nächsten Aktualisieren
 ```
 
