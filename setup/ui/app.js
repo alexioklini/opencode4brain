@@ -790,7 +790,7 @@ function agentPage(id) {
   var recent = (state.runs || []).filter(function (r) { return r.agent === agentKey(a); }).slice(0, 5);
   return head + '<div class="card form-card"><p class="lead">' + esc(a.description || '') + '</p>' + fields +
     '<div class="callout err hidden" id="af-err"></div>' +
-    '<div class="form-foot"><span class="muted">Der Agent arbeitet in einem eigenen Chat – du siehst ihm dabei zu und kannst nachfragen.</span>' +
+    '<div class="form-foot"><span></span>' +
     '<button class="btn btn-primary btn-lg" id="af-go">' + icon('play') + 'Starten</button></div></div>' +
     executionsCard(a) + (recent.length ? '<div class="card list-card"><h2 class="pad">Zuletzt</h2>' + recent.map(runLine).join('') + '</div>' : '');
 }

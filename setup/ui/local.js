@@ -228,7 +228,7 @@ function scheduleFields(p, cron) {
   var kind = function (k, label) {
     return '<label class="mode"><input type="radio" name="' + p + 'kind" value="' + k + '"' + (plan.kind === k ? ' checked' : '') + '><span><b>' + label + '</b></span></label>';
   };
-  return (raw ? '<div class="callout" id="' + p + 'raw">' + icon('clock') + '<span>Bisher: ' + esc(cronText(cron)) + ' (im Chat festgelegt). Eine Wahl unten ersetzt das.</span></div>' : '') +
+  return (raw ? '<div class="callout" id="' + p + 'raw">' + icon('clock') + '<span>Bisher: ' + esc(cronText(cron)) + '</span></div>' : '') +
     '<div class="field"><div class="modes">' + kind('every', 'In Abständen') + kind('times', 'Zu festen Zeiten') + '</div></div>' +
     '<div id="' + p + 'every"><div class="field"><label>Alle</label><div class="span-row"><select id="' + p + 'n"></select><select id="' + p + 'unit">' +
       opt('min', 'Minuten', plan.unit) + opt('hour', 'Stunden', plan.unit) + '</select></div></div>' +
@@ -302,20 +302,20 @@ function execSheet(key, x) {
   var auto = x.id && (state.autos || []).filter(function (a) { return a.execution === x.id; })[0];
   var next = auto && auto.status === 'active' ? auto.next : 0;
   var mode = function (m, label, sub) {
-    return '<label class="mode"><input type="radio" name="xm" value="' + m + '"' + (x.mode === m ? ' checked' : '') + '><span><b>' + label + '</b><span class="muted">' + sub + '</span></span></label>';
+    return '<label class="mode"><input type="radio" name="xm" value="' + m + '"' + (x.mode === m ? ' checked' : '') + '><span><b>' + label + '</b></span></label>';
   };
   sheet('<div class="sheet-head"><div class="sheet-title">' + (x.id ? 'Ausführung ändern' : 'Ausführung anlegen') + '</div>' +
     '<div class="muted">' + esc(agentName(key)) + '</div></div>' +
     '<div class="sheet-body">' +
     '<div class="field"><label for="x-name">Name</label><input type="text" id="x-name" value="' + esc(x.name || '') + '" placeholder="' + esc(agentName(key)) + '"></div>' +
-    '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Auf Knopfdruck', 'startet sofort mit diesen Werten') +
-      mode('schedule', 'Regelmäßig', 'nach einem festen Plan') + mode('event', 'Wenn etwas passiert', 'z. B. eine E-Mail eintrifft') + '</div></div>' +
+    '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Auf Knopfdruck') +
+      mode('schedule', 'Regelmäßig') + mode('event', 'Wenn etwas passiert') + '</div></div>' +
     '<div id="x-schedule" class="sub-block">' +
       scheduleFields('xs-', x.schedule && x.schedule.cron) + (next ? '<div class="callout">' + icon('clock') + '<span>Nächster Lauf: ' + esc(until(next)) + '</span></div>' : '') + '</div>' +
     '<div id="x-event" class="sub-block">' + (x.event && x.event.server
-      ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + ' (' + esc(x.event.server) + ') – im Chat festgelegt.</span></div>'
+      ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + '</span></div>'
       : '<div class="callout">' + icon('chat') + '<span>Das richtest du am einfachsten im Chat ein, zum Beispiel: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
-    (inputs && inputs.length ? '<div class="field-group"><div class="section-title">Werte</div><div class="hint" id="x-vhint"></div>' + formFields(inputs, x.values, 'xv-') + '</div>' : '') +
+    (inputs && inputs.length ? '<div class="field-group"><div class="section-title">Werte</div>' + formFields(inputs, x.values, 'xv-') + '</div>' : '') +
     '<div class="callout err hidden" id="x-err"></div></div>' +
     '<div class="sheet-foot">' + (x.id ? '<button class="btn btn-danger" id="x-del">Löschen</button>' : '') +
     '<div class="right"><button class="btn" id="x-cancel">Abbrechen</button><button class="btn btn-primary" id="x-save">Speichern</button></div></div>', true);
@@ -323,7 +323,6 @@ function execSheet(key, x) {
     var m = (document.querySelector('[name=xm]:checked') || {}).value || 'manual';
     $('x-schedule').classList.toggle('hidden', m !== 'schedule');
     $('x-event').classList.toggle('hidden', m !== 'event');
-    if ($('x-vhint')) $('x-vhint').textContent = m === 'manual' ? 'Werden bei jedem Start so verwendet.' : m === 'schedule' ? 'Es fragt niemand nach – bitte alles mit * ausfüllen.' : 'Was fehlt, entnimmt der Agent dem Ereignis.';
     $('x-save').disabled = m === 'event' && !(x.event && x.event.server);
   };
   document.querySelectorAll('[name=xm]').forEach(function (r) { r.onchange = show; });
@@ -350,7 +349,7 @@ function execSheet(key, x) {
     $('x-save').disabled = true;
     api('POST', 'exec/save', { exec: out }).then(function () {
       closeSheet();
-      toast(m === 'manual' ? 'Gespeichert.' : 'Gespeichert – steht jetzt unter Automationen.');
+      toast('Gespeichert.');
       loadLocal().then(redrawAgent);
       setTimeout(loadAutos, 1500);
     }).catch(function (e) { $('x-err').innerHTML = problemsHtml(e.message); $('x-err').classList.remove('hidden'); $('x-save').disabled = false; });
@@ -371,9 +370,9 @@ function minePage() {
       '<span class="list-main"><b>' + esc(d.name || l.id) + '</b><span class="muted">' + esc(d.description || '') + '</span></span>' +
       '<span class="list-side"><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + submissionPill(l.id) + '</span>' + icon('chevron') + '</button>';
   }).join('') + '</div>'
-    : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine eigenen Agenten</b><div class="muted">Lege einen neuen an oder übernimm einen bestehenden mit „Als eigene Kopie“.</div></div></div>';
+    : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine eigenen Agenten</b><div class="muted">Noch keine.</div></div></div>';
   var xs = '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + (execs.length ? execs.map(function (x) { return execRow(x, true); }).join('')
-    : '<div class="empty pad">Noch keine. Bei jedem Agenten kannst du mit „Ausführung anlegen“ festlegen, dass er regelmäßig läuft oder mit fertig ausgefüllten Werten startet.</div>') + '</div>';
+    : '<div class="empty pad">Noch keine.</div>') + '</div>';
   var tip = '<div class="callout">' + icon('chat') + '<span>Geht auch im Chat: „Erstelle mir einen Agenten, der …“</span></div>';
   return head + (L.error ? '<div class="callout err">' + esc(L.error) + '</div>' : '') + list + xs + tip;
 }
@@ -507,10 +506,10 @@ function editPage(id) {
       '<label>Kurzbeschreibung<input type="text" id="ed-desc" value="' + esc(d.description || '') + '" placeholder="Was der Agent erledigt"></label>' +
       (r ? '<label>Gruppe<select id="ed-cat">' + ((state.manage || {}).categories || []).map(function (c) { return opt(c.id, c.name, d.category); }).join('') + '</select></label>' : '') +
     '</div></div>' +
-    '<div class="card"><h2>Formular</h2>' + (inputs || '<div class="muted" style="margin-bottom:12px">Ohne Felder startet der Agent sofort.</div>') +
+    '<div class="card"><h2>Formular</h2>' + inputs +
       '<button class="btn btn-sm" id="ed-add-in">' + icon('plus') + 'Feld hinzufügen</button></div>' +
     '<div class="card"><h2>Auftrag</h2>' +
-      '<div class="field"><label for="ed-prompt">Was soll der Agent tun?</label><textarea id="ed-prompt" rows="10" placeholder="Beschreibe die Aufgabe vollständig – der Agent kann unterwegs nicht nachfragen.">' + esc(d.prompt || '') + '</textarea>' +
+      '<div class="field"><label for="ed-prompt">Was soll der Agent tun?</label><textarea id="ed-prompt" rows="10" placeholder="Beschreibe die Aufgabe vollständig.">' + esc(d.prompt || '') + '</textarea>' +
       '<div class="hint">Einfügen, was im Formular eingegeben wurde:</div><div class="chips" id="ed-chips">' + chipsHtml(d) + '</div></div>' +
       '<div class="field"><label for="ed-title">Titel des Chats</label><input type="text" id="ed-title" value="' + esc(d.title || '') + '" placeholder="z. B. Brief an …"></div></div>' +
     '<div class="card"><h2>Ergebnis</h2>' +
@@ -712,8 +711,8 @@ function bindEdit(id) {
 }
 function testSheet(l) {
   var d = l.draft;
-  sheet('<div class="sheet-head"><div class="sheet-title">Ausprobieren</div><div class="muted">„' + esc(d.name) + '“ arbeitet in einem eigenen Chat – so, wie es später andere sehen.</div></div>' +
-    '<div class="sheet-body">' + (formFields(d.inputs, {}, 'tv-') || '<div class="muted">Keine Felder – es geht sofort los.</div>') +
+  sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(d.name) + '“ ausprobieren</div></div>' +
+    '<div class="sheet-body">' + (formFields(d.inputs, {}, 'tv-')) +
     '<div class="callout err hidden" id="tv-err"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="tv-cancel">Abbrechen</button><button class="btn btn-primary" id="tv-go">' + icon('play') + 'Starten</button></div></div>', true);
   bindPickers($('sheet'));
@@ -726,8 +725,8 @@ function testSheet(l) {
 }
 // trySheet: a definition that is not stored here (handed in, or of a team) tried in an own chat.
 function trySheet(def) {
-  sheet('<div class="sheet-head"><div class="sheet-title">Ausprobieren</div><div class="muted">„' + esc(def.name) + '“ arbeitet in einem eigenen Chat – nur für dich.</div></div>' +
-    '<div class="sheet-body">' + (formFields(def.inputs, {}, 'tv-') || '<div class="muted">Keine Felder – es geht sofort los.</div>') +
+  sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(def.name) + '“ ausprobieren</div></div>' +
+    '<div class="sheet-body">' + (formFields(def.inputs, {}, 'tv-')) +
     '<div class="callout err hidden" id="tv-err"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="tv-cancel">Abbrechen</button><button class="btn btn-primary" id="tv-go">' + icon('play') + 'Starten</button></div></div>', true);
   bindPickers($('sheet'));
@@ -740,7 +739,7 @@ function trySheet(def) {
 }
 function liveSheet(l) {
   sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(l.draft.name) + '“ freischalten</div>' +
-    '<div class="muted">Danach steht er unter „Meine Agenten“ und lässt sich im Chat mit /' + esc(l.id) + ' aufrufen.</div></div>' +
+    '</div>' +
     '<div class="sheet-body"><div class="field"><label for="lv-note">Was ist neu? (optional)</label><input type="text" id="lv-note" placeholder="z. B. Brief jetzt als Word-Datei"></div>' +
     '<div class="callout err hidden" id="lv-err"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="lv-cancel">Abbrechen</button><button class="btn btn-primary" id="lv-go">Freischalten</button></div></div>');
@@ -760,7 +759,7 @@ function liveSheet(l) {
 function deleteSheet(l) {
   var n = ((state.local || {}).executions || []).filter(function (x) { return x.agent === 'local:' + l.id; }).length;
   sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(l.draft.name || l.id) + '“ löschen?</div>' +
-    '<div class="muted">' + (n ? 'Auch ' + n + (n === 1 ? ' Ausführung wird' : ' Ausführungen werden') + ' gelöscht. ' : '') + 'Frühere Läufe bleiben in der Übersicht.</div></div>' +
+    '<div class="muted">' + (n ? 'Auch ' + n + (n === 1 ? ' Ausführung wird' : ' Ausführungen werden') + ' gelöscht. ' : '') + '</div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="dl-cancel">Abbrechen</button><button class="btn btn-danger" id="dl-go">Löschen</button></div></div>');
   $('dl-cancel').onclick = closeSheet;
   $('dl-go').onclick = function () {

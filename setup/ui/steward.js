@@ -53,8 +53,8 @@ function submitSheet(l) {
   var back = last && last.state === 'rejected' && last.comment ? '<div class="callout warn">' + icon('alert') + '<span>Zuletzt zurückgegeben: ' + esc(last.comment) + '</span></div>' : '';
   var open = last && last.state === 'open';
   sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(l.draft.name) + '“ für andere einreichen</div>' +
-    '<div class="muted">Die Verantwortlichen sehen ihn sich an und geben ihn frei oder melden sich mit einer Begründung.</div></div>' +
-    '<div class="sheet-body">' + back + (open ? '<div class="callout">' + icon('clock') + '<span>Wird gerade geprüft (' + esc(scopeName(last.scope)) + '). Neu einreichen ersetzt die Einreichung.</span></div>' : '') +
+    '</div>' +
+    '<div class="sheet-body">' + back + (open ? '<div class="callout">' + icon('clock') + '<span>Wird geprüft (' + esc(scopeName(last.scope)) + ').</span></div>' : '') +
     '<div class="field"><label>Für wen?</label><div class="modes">' + scopes.map(function (sc, i) {
       return '<label class="mode"><input type="radio" name="sb-scope" value="' + esc(sc) + '"' + ((open ? sc === last.scope : i === 0) ? ' checked' : '') + '><span><b>' + esc(scopeName(sc)) + '</b></span></label>';
     }).join('') + '</div></div>' +
@@ -75,7 +75,7 @@ function submitSheet(l) {
     $('sb-go').disabled = true;
     rapi('POST', '/submissions', { scope: scope, definition: def, note: $('sb-note').value.trim() }).then(function () {
       closeSheet();
-      toast('Eingereicht – du siehst hier, wenn er freigegeben ist.');
+      toast('Eingereicht.');
       loadSubs();
       if (isSteward()) loadManage();
     }).catch(function (e) { $('sb-err').innerHTML = problemsHtml(e.message); $('sb-err').classList.remove('hidden'); $('sb-go').disabled = false; });
@@ -101,7 +101,7 @@ function remoteEdit(id, redraw) {
 }
 function publishSheet(ed) {
   sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(ed.def.name) + '“ freischalten</div>' +
-    '<div class="muted">Danach haben ihn alle in ' + esc(scopeName(ed.remote.scope)) + ' – beim nächsten Abgleich ihrer App.</div></div>' +
+    '<div class="muted">' + esc(scopeName(ed.remote.scope)) + '</div></div>' +
     '<div class="sheet-body"><div class="field"><label for="lv-note">Was ist neu? (optional)</label><input type="text" id="lv-note"></div>' +
     '<div class="callout err hidden" id="lv-err"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="lv-cancel">Abbrechen</button><button class="btn btn-primary" id="lv-go">Freischalten</button></div></div>');
@@ -122,7 +122,7 @@ function remoteMenu(ed) {
 }
 function deleteRemoteSheet(agent) {
   sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(agent.name) + '“ löschen?</div>' +
-    '<div class="muted">Er verschwindet bei allen in ' + esc(scopeName(agent.scope)) + '. Frühere Fassungen gehen mit.</div></div>' +
+    '<div class="muted">' + esc(scopeName(agent.scope)) + '</div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="dl-cancel">Abbrechen</button><button class="btn btn-danger" id="dl-go">Löschen</button></div></div>');
   $('dl-cancel').onclick = closeSheet;
   $('dl-go').onclick = function () {
@@ -181,7 +181,7 @@ function managePage() {
         '<span class="list-main"><b>' + esc(d.name || x.agent_id) + ' <span class="pill pill-muted">' + (x.kind === 'change' ? 'Änderung' : 'neu') + '</span></b>' +
         '<span class="muted">' + esc(x.author_name) + ' · ' + esc(scopeName(x.scope)) + ' · ' + esc(when(x.created_at)) + (x.note ? ' · „' + esc(x.note) + '“' : '') + '</span></span>' +
         '<span class="row-btns"><button class="btn btn-sm btn-primary" data-review="' + x.id + '">Ansehen</button></span></div>';
-    }).join('') + '</div>' : '<div class="empty-card">' + tile('check', 'teal') + '<div><b>Nichts zu prüfen</b><div class="muted">Eingereichte Agenten erscheinen hier.</div></div></div>';
+    }).join('') + '</div>' : '<div class="empty-card">' + tile('check', 'teal') + '<div><b>Nichts zu prüfen</b><div class="muted">Alles erledigt.</div></div></div>';
   } else if (tab === 'agents') {
     var list = M.agents || [];
     body = list.length ? (M.scopes || []).map(function (sc) {
@@ -197,12 +197,12 @@ function managePage() {
           (a.central && (a.central.runners || []).length && a.published_version ? '<button class="btn btn-sm btn-primary" data-runnow="' + esc(a.id) + '">' + icon('play') + 'Starten</button>' : '') +
           '</span></div>';
       }).join('') + '</div>';
-    }).join('') : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine Agenten</b><div class="muted">Lege einen an oder gib einen eingereichten frei.</div></div></div>';
+    }).join('') : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine Agenten</b><div class="muted">Noch keine.</div></div></div>';
     var runners = M.runners || [];
     body += '<div class="card list-card"><h2 class="pad">Zentrale Rechner</h2>' + (runners.length ? runners.map(function (r) {
       return '<div class="list-row"><span class="dot ' + (r.online ? 'dot-ok' : 'dot-err') + '"></span><span class="list-main"><b>' + esc(r.name) + '</b>' +
         '<span class="muted">' + esc(scopeName(r.scope)) + ' · ' + (r.online ? 'erreichbar' : 'zuletzt ' + esc(r.last_seen ? when(r.last_seen) : 'nie')) + '</span></span></div>';
-    }).join('') : '<div class="empty pad">Noch keine zentralen Rechner – die richtet die IT ein.</div>') + '</div>';
+    }).join('') : '<div class="empty pad">Noch keine.</div>') + '</div>';
   } else {
     var audit = M.audit || [];
     body = '<div class="card list-card">' + (audit.length ? audit.map(function (x) {
@@ -270,7 +270,7 @@ function approveSheet(x) {
   var cur = (x.current && x.current.category) || d.category || (cats[0] && cats[0].id);
   var global = (state.me.steward || []).indexOf('global') >= 0;
   sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(d.name || x.agent_id) + '“ freigeben</div>' +
-    '<div class="muted">Danach haben ihn alle in ' + esc(scopeName(x.scope)) + '.</div></div>' +
+    '<div class="muted">' + esc(scopeName(x.scope)) + '</div></div>' +
     '<div class="sheet-body"><div class="field"><label for="ap-cat">Gruppe</label><select id="ap-cat">' + cats.map(function (c) {
       return '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name) + '</option>';
     }).join('') + (global ? '<option value="_new">Neue Gruppe …</option>' : '') + '</select>' +
@@ -292,7 +292,7 @@ function approveSheet(x) {
   };
 }
 function rejectSheet(x) {
-  sheet('<div class="sheet-head"><div class="sheet-title">Zurückgeben</div><div class="muted">' + esc(x.author_name) + ' sieht deine Begründung.</div></div>' +
+  sheet('<div class="sheet-head"><div class="sheet-title">Zurückgeben an ' + esc(x.author_name) + '</div></div>' +
     '<div class="sheet-body"><div class="field"><label for="rj-text">Was fehlt oder sollte anders sein?</label><textarea id="rj-text" rows="4"></textarea></div>' +
     '<div class="callout err hidden" id="rj-err"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="rj-cancel">Abbrechen</button><button class="btn btn-danger" id="rj-go">Zurückgeben</button></div></div>');
@@ -321,16 +321,16 @@ function centralSheet(agent) {
   rapi('GET', '/manage/agents/' + agent.id).then(function (res) {
     var def = res.published || res.draft || {};
     var mode = function (m, label, sub) {
-      return '<label class="mode"><input type="radio" name="cm" value="' + m + '"' + ((c.mode || 'manual') === m ? ' checked' : '') + '><span><b>' + label + '</b><span class="muted">' + sub + '</span></span></label>';
+      return '<label class="mode"><input type="radio" name="cm" value="' + m + '"' + ((c.mode || 'manual') === m ? ' checked' : '') + '><span><b>' + label + '</b></span></label>';
     };
     sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(agent.name) + '“ zentral ausführen</div>' +
-      '<div class="muted">Läuft auf einem zentralen Rechner statt bei jedem selbst. Ergebnisse sehen alle in ' + esc(scopeName(agent.scope)) + '.</div></div>' +
+      '<div class="muted">' + esc(scopeName(agent.scope)) + '</div></div>' +
       '<div class="sheet-body">' +
       '<div class="field"><label>Auf welchen Rechnern?</label>' + (runners.length ? '<div class="days">' + runners.map(function (r) {
         return '<label class="day"><input type="checkbox" value="' + r.id + '"' + ((c.runners || []).indexOf(r.id) >= 0 ? ' checked' : '') + '>' + esc(r.name) + '</label>';
-      }).join('') + '</div>' : '<div class="muted">Für diesen Bereich gibt es noch keinen zentralen Rechner – den richtet die IT ein.</div>') + '</div>' +
-      '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Wenn ich starte', 'mit „Starten“ in „Verwalten“') +
-        mode('schedule', 'Regelmäßig', 'nach einem festen Plan') + '</div></div>' +
+      }).join('') + '</div>' : '<div class="muted">Noch keine zentralen Rechner.</div>') + '</div>' +
+      '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Auf Knopfdruck') +
+        mode('schedule', 'Regelmäßig') + '</div></div>' +
       '<div id="c-schedule">' + scheduleFields('cs-', c.schedule && c.schedule.cron) + '</div>' +
       ((def.inputs || []).length ? '<div class="field-group"><div class="section-title">Werte</div>' + formFields(def.inputs, c.values, 'cv-') + '</div>' : '') +
       '<div class="callout err hidden" id="c-err"></div></div>' +
@@ -377,7 +377,7 @@ function runNowSheet(agent) {
     $('rn-go').onclick = function () {
       $('rn-go').disabled = true;
       rapi('POST', '/manage/agents/' + agent.id + '/run', { runner_id: +$('rn-runner').value, values: readFields(def.inputs, 'rn-') }).then(function () {
-        closeSheet(); toast('Gestartet – das Ergebnis steht unter „Alle Läufe“ → Zentral.');
+        closeSheet(); toast('Gestartet.');
       }).catch(function (e) { $('rn-err').innerHTML = problemsHtml(e.message); $('rn-err').classList.remove('hidden'); $('rn-go').disabled = false; });
     };
   }).catch(function (e) { toast(e.message); });
