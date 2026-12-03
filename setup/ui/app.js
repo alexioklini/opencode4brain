@@ -588,17 +588,32 @@ function homePage() {
 // ---- automations ---------------------------------------------------------------------------
 
 var WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-// A short German line for a cron of the router's editor (minute hour * * weekdays); others raw.
-function cronText(cron) {
-  var f = String(cron || '').trim().split(/\s+/);
-  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || f[2] !== '*' || f[3] !== '*') return 'nach eigenem Plan';
-  var time = ('0' + f[1]).slice(-2) + ':' + ('0' + f[0]).slice(-2);
-  if (f[4] === '*') return 'täglich ' + time;
-  var days = f[4].split(',').map(function (d) {
+// cronText: a plan in words – »täglich um 07:00«, »Mo–Fr jede volle Stunde von 8 bis 18 Uhr«,
+// »alle 15 Minuten«; what it cannot say plainly is »nach eigenem Plan«.
+function cronDays(field) {
+  if (field === '*') return '';
+  if (!/^[0-7,-]+$/.test(field)) return null;
+  return field.split(',').map(function (d) {
     var r = d.split('-');
     return r.length === 2 ? WEEKDAYS[+r[0] % 7] + '–' + WEEKDAYS[+r[1] % 7] : WEEKDAYS[+d % 7];
-  });
-  return days.join(', ') + ' ' + time;
+  }).join(', ');
+}
+function cronText(cron) {
+  var f = String(cron || '').trim().split(/\s+/);
+  if (f.length !== 5 || f[2] !== '*' || f[3] !== '*') return 'nach eigenem Plan';
+  var days = cronDays(f[4]), m = f[0], h = f[1], part = null, two = function (n) { return ('0' + n).slice(-2); };
+  var range = /^(\d+)-(\d+)$/.exec(h), every = /^(?:\*|0)\/(\d+)$/.exec(m), everyH = /^(?:\*|0)\/(\d+)$/.exec(h);
+  var span = range ? ' von ' + (+range[1]) + ' bis ' + (+range[2]) + ' Uhr' : '';
+  if (/^\d+$/.test(m) && /^\d+$/.test(h)) part = 'um ' + two(h) + ':' + two(m);
+  else if (/^\d+$/.test(m) && /^\d+(,\d+)+$/.test(h)) part = 'um ' + h.split(',').map(function (x) { return two(x) + ':' + two(m); }).join(', ');
+  else if (/^\d+$/.test(m) && (h === '*' || range)) part = (+m === 0 ? 'jede volle Stunde' : 'stündlich um :' + two(m)) + span;
+  else if (every && (h === '*' || range)) part = 'alle ' + every[1] + ' Minuten' + span;
+  else if (m === '0,30' && (h === '*' || range)) part = 'alle 30 Minuten' + span;
+  else if (m === '*' && (h === '*' || range)) part = 'jede Minute' + span;
+  else if (/^\d+$/.test(m) && everyH) part = 'alle ' + everyH[1] + ' Stunden';
+  if (part === null || days === null) return 'nach eigenem Plan';
+  if (!days) return part.indexOf('um ') === 0 ? 'täglich ' + part : part;
+  return days + ' ' + part;
 }
 function autoById(id) { return (state.autos || []).filter(function (x) { return x.id === id; })[0]; }
 function autosPage() {

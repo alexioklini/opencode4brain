@@ -317,7 +317,6 @@ function centralSheet(agent) {
   if (!agent) return;
   var c = agent.central || { runners: [], mode: 'manual', values: {} };
   var runners = runnersFor(agent);
-  var simple = parseCron(c.schedule && c.schedule.cron) || { time: '07:00', days: ['1', '2', '3', '4', '5'] };
   // The form of the version in use (or the draft before the first switch on).
   rapi('GET', '/manage/agents/' + agent.id).then(function (res) {
     var def = res.published || res.draft || {};
@@ -331,11 +330,8 @@ function centralSheet(agent) {
         return '<label class="day"><input type="checkbox" value="' + r.id + '"' + ((c.runners || []).indexOf(r.id) >= 0 ? ' checked' : '') + '>' + esc(r.name) + '</label>';
       }).join('') + '</div>' : '<div class="muted">Für diesen Bereich gibt es noch keinen zentralen Rechner – den richtet die IT ein.</div>') + '</div>' +
       '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Wenn ich starte', 'mit „Starten“ in „Verwalten“') +
-        mode('schedule', 'Regelmäßig', 'an festen Tagen zur festen Zeit') + '</div></div>' +
-      '<div id="c-schedule"><div class="field"><label>An diesen Tagen</label><div class="days" id="c-days">' + DAYS.map(function (d) {
-          return '<label class="day"><input type="checkbox" value="' + d[0] + '"' + (simple.days.indexOf(d[0]) >= 0 ? ' checked' : '') + '>' + d[1] + '</label>';
-        }).join('') + '</div></div>' +
-        '<div class="field"><label for="c-time">Um</label><input type="time" id="c-time" value="' + esc(simple.time) + '" style="max-width:140px"></div></div>' +
+        mode('schedule', 'Regelmäßig', 'nach einem festen Plan') + '</div></div>' +
+      '<div id="c-schedule">' + scheduleFields('cs-', c.schedule && c.schedule.cron) + '</div>' +
       ((def.inputs || []).length ? '<div class="field-group"><div class="section-title">Werte</div>' + formFields(def.inputs, c.values, 'cv-') + '</div>' : '') +
       '<div class="callout err hidden" id="c-err"></div></div>' +
       '<div class="sheet-foot">' + ((c.runners || []).length ? '<button class="btn btn-danger" id="c-off">Nicht mehr zentral</button>' : '') +
@@ -343,6 +339,7 @@ function centralSheet(agent) {
     var show = function () { $('c-schedule').classList.toggle('hidden', ((document.querySelector('[name=cm]:checked') || {}).value || 'manual') !== 'schedule'); };
     document.querySelectorAll('[name=cm]').forEach(function (r) { r.onchange = show; });
     show();
+    bindSchedule('cs-');
     bindPickers($('sheet'));
     $('c-cancel').onclick = closeSheet;
     var save = function (body, done) {
@@ -356,9 +353,9 @@ function centralSheet(agent) {
       var m = (document.querySelector('[name=cm]:checked') || {}).value || 'manual';
       var body = { runners: picked, mode: m, values: readFields(def.inputs, 'cv-') };
       if (m === 'schedule') {
-        var days = [].slice.call(document.querySelectorAll('#c-days input:checked')).map(function (x) { return x.value; });
-        if (!days.length) { $('c-err').textContent = 'Bitte mindestens einen Tag wählen.'; $('c-err').classList.remove('hidden'); return; }
-        body.schedule = { cron: buildCron($('c-time').value, days), tz: 'Europe/Vienna' };
+        var plan = readSchedule('cs-');
+        if (plan.error) { $('c-err').textContent = plan.error; $('c-err').classList.remove('hidden'); return; }
+        body.schedule = plan.keep ? c.schedule : { cron: plan.cron, tz: 'Europe/Vienna' };
       }
       save(body, 'Gespeichert.');
     };

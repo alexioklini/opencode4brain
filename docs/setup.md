@@ -711,7 +711,7 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
 
 **Eigene Ausführungen** gibt es für jeden Agenten – eigenen, des Teams, global („Ausführung
 anlegen“ auf seiner Seite) mit der Wahl „Wann“: *Wenn ich es starte* (Werte schon ausgefüllt, beim
-Start änderbar), *Regelmäßig* (Tage und Uhrzeit; jedes Pflichtfeld braucht einen Wert; Zeitzone
+Start änderbar), *Regelmäßig* („Wie oft“: einmal am Tag um eine Uhrzeit, jede Stunde, alle 30 oder alle 15 Minuten – die letzten drei auf Wunsch nur zwischen zwei Uhrzeiten –, an gewählten Tagen; der Dialog sagt den Plan in Worten und den nächsten Lauf; jedes Pflichtfeld braucht einen Wert; Zeitzone
 Europe/Vienna; ein im Chat gesetzter freier Zeitplan bleibt, bis Tage gewählt werden) oder *Wenn etwas
 passiert* (MCP-Ereignis – nur im Chat einzurichten, weil es Server- und Ereignisnamen braucht; im
 Fenster wird ein vorhandenes angezeigt). Eine Ausführung **folgt ihrem Agenten**: eine

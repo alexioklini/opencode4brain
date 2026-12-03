@@ -515,3 +515,5 @@ ul.problems { margin: 0; padding-left: 18px; }
 .chips .chip { height: 24px; font-size: 12px; cursor: pointer; background: var(--card); color: var(--text); }
 .row-btns { display: flex; gap: 6px; flex: none; }
 .pill.fixed { min-width: 38px; justify-content: center; }
+.span-row { display: flex; align-items: center; gap: 8px; max-width: 360px; }
+.span-row select { flex: 1; }

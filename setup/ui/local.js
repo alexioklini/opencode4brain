@@ -149,42 +149,98 @@ function problemsHtml(message) {
 // ---- execution sheet -----------------------------------------------------------------------
 
 var DAYS = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'Fr'], ['6', 'Sa'], ['0', 'So']];
-// A cron of the simple builder: minute hour * * days (ranges for consecutive days).
-function buildCron(time, days) {
-  var hm = (time || '07:00').split(':');
+// ---- the plan of a regular run --------------------------------------------------------------
+// What the user picks: how often (once a day at a time, every hour, every 30 or 15 minutes, the
+// latter optionally only between two hours) and on which days. Stored as a cron; a cron made in
+// a chat that the choice cannot show stays until the user picks anew.
+function cronDaysField(days) {
   var nums = days.map(Number).map(function (d) { return d === 0 ? 7 : d; }).sort(function (a, b) { return a - b; });
-  var part = nums.length === 7 || !nums.length ? '*' : '';
-  if (!part) {
-    var runs = [], start = nums[0], prev = nums[0];
-    nums.slice(1).concat([null]).forEach(function (n) {
-      if (n === prev + 1) { prev = n; return; }
-      runs.push(start === prev ? String(start % 7) : start + '-' + (prev % 7 === 0 ? 7 : prev));
-      start = prev = n;
-    });
-    part = runs.join(',');
-  }
-  return (+hm[1] || 0) + ' ' + (+hm[0] || 0) + ' * * ' + part;
+  if (nums.length === 7 || !nums.length) return '*';
+  var runs = [], start = nums[0], prev = nums[0];
+  nums.slice(1).concat([null]).forEach(function (n) {
+    if (n === prev + 1) { prev = n; return; }
+    runs.push(start === prev ? String(start % 7) : start + '-' + (prev % 7 === 0 ? 7 : prev));
+    start = prev = n;
+  });
+  return runs.join(',');
 }
-function parseCron(cron) {
-  var f = String(cron || '').trim().split(/\s+/);
-  if (f.length !== 5 || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || f[2] !== '*' || f[3] !== '*') return null;
+function parseDays(field) {
   var days = [];
-  if (f[4] === '*') days = ['0', '1', '2', '3', '4', '5', '6'];
-  else f[4].split(',').forEach(function (p) {
+  if (field === '*') return ['0', '1', '2', '3', '4', '5', '6'];
+  if (!/^[0-7,-]+$/.test(field)) return null;
+  field.split(',').forEach(function (p) {
     var r = p.split('-').map(Number);
     if (r.length === 1) days.push(String(r[0] % 7));
     else for (var d = r[0]; d <= r[1]; d++) days.push(String(d % 7));
   });
-  return { time: ('0' + f[1]).slice(-2) + ':' + ('0' + f[0]).slice(-2), days: days };
+  return days;
 }
+// parsePlan: the choice a cron stands for, or null.
+function parsePlan(cron) {
+  var f = String(cron || '').trim().split(/\s+/);
+  if (f.length !== 5 || f[2] !== '*' || f[3] !== '*') return null;
+  var days = parseDays(f[4]), m = f[0], h = f[1], range = /^(\d+)-(\d+)$/.exec(h);
+  if (!days) return null;
+  var plan = { days: days, time: '07:00', from: range ? range[1] : '', to: range ? range[2] : '' };
+  if (/^\d+$/.test(m) && /^\d+$/.test(h)) { plan.freq = 'day'; plan.time = ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2); return plan; }
+  if (h !== '*' && !range) return null;
+  if (m === '0') plan.freq = 'hour';
+  else if (m === '*/30' || m === '0/30' || m === '0,30') plan.freq = '30';
+  else if (m === '*/15' || m === '0/15') plan.freq = '15';
+  else return null;
+  return plan;
+}
+function planCron(plan) {
+  var d = cronDaysField(plan.days);
+  if (plan.freq === 'day') { var hm = (plan.time || '07:00').split(':'); return (+hm[1] || 0) + ' ' + (+hm[0] || 0) + ' * * ' + d; }
+  var h = plan.from !== '' && plan.to !== '' ? (+plan.from) + '-' + (+plan.to) : '*';
+  return (plan.freq === 'hour' ? '0' : '*/' + plan.freq) + ' ' + h + ' * * ' + d;
+}
+// scheduleFields: the choice in a sheet; ids start with the prefix.
+function scheduleFields(p, cron) {
+  var plan = parsePlan(cron), raw = cron && !plan;
+  plan = plan || { freq: 'day', time: '07:00', days: ['1', '2', '3', '4', '5'], from: '', to: '' };
+  var opt = function (v, label, cur) { return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + label + '</option>'; };
+  var hours = function (cur) { var o = opt('', '–', cur); for (var i = 0; i < 24; i++) o += opt(String(i), i + ' Uhr', cur); return o; };
+  return (raw ? '<div class="callout" id="' + p + 'raw">' + icon('clock') + '<span>Bisher: ' + esc(cronText(cron)) + ' (im Chat festgelegt). Eine Wahl unten ersetzt das.</span></div>' : '') +
+    '<div class="field"><label for="' + p + 'freq">Wie oft</label><select id="' + p + 'freq" style="max-width:260px">' +
+      opt('day', 'Einmal am Tag', plan.freq) + opt('hour', 'Jede Stunde', plan.freq) + opt('30', 'Alle 30 Minuten', plan.freq) + opt('15', 'Alle 15 Minuten', plan.freq) + '</select></div>' +
+    '<div class="field"><label>An diesen Tagen</label><div class="days" id="' + p + 'days">' + DAYS.map(function (d) {
+      return '<label class="day"><input type="checkbox" value="' + d[0] + '"' + (!raw && plan.days.indexOf(d[0]) >= 0 ? ' checked' : '') + '>' + d[1] + '</label>';
+    }).join('') + '</div></div>' +
+    '<div class="field" id="' + p + 'at"><label for="' + p + 'time">Um</label><input type="time" id="' + p + 'time" value="' + esc(plan.time) + '" style="max-width:140px"></div>' +
+    '<div class="field" id="' + p + 'span"><label>Nur zwischen (optional)</label><div class="span-row"><select id="' + p + 'from">' + hours(plan.from) + '</select>' +
+      '<span>und</span><select id="' + p + 'to">' + hours(plan.to) + '</select></div></div>' +
+    '<div class="hint" id="' + p + 'says"></div>';
+}
+function bindSchedule(p) {
+  var show = function () {
+    var freq = $(p + 'freq').value;
+    $(p + 'at').classList.toggle('hidden', freq !== 'day');
+    $(p + 'span').classList.toggle('hidden', freq === 'day');
+    var r = readSchedule(p);
+    $(p + 'says').textContent = r.cron ? 'Läuft: ' + cronText(r.cron) + '.' : '';
+  };
+  [p + 'freq', p + 'time', p + 'from', p + 'to'].forEach(function (id) { $(id).onchange = $(id).oninput = show; });
+  $(p + 'days').querySelectorAll('input').forEach(function (c) { c.onchange = show; });
+  show();
+}
+// readSchedule: {cron} or {error}; {keep: true} when nothing was picked for a plan from a chat.
+function readSchedule(p) {
+  var days = [].slice.call($(p + 'days').querySelectorAll('input:checked')).map(function (c) { return c.value; });
+  if (!days.length) return $(p + 'raw') ? { keep: true } : { error: 'Bitte mindestens einen Tag wählen.' };
+  var from = $(p + 'from').value, to = $(p + 'to').value;
+  if ((from === '') !== (to === '') || (from !== '' && +from > +to)) return { error: 'Bitte zwei Uhrzeiten wählen, die erste früher.' };
+  return { cron: planCron({ freq: $(p + 'freq').value, time: $(p + 'time').value, days: days, from: from, to: to }) };
+}
+
 function execSheet(key, x) {
   x = x || { agent: key, mode: 'manual', values: {} };
   var def = agentDef(key);
   var local = !def && key.indexOf('local:') === 0 ? localAgentById(key.slice(6)) : null;
   var inputs = def ? def.inputs : local ? (local.live || local.draft).inputs : [];
-  var simple = parseCron(x.schedule && x.schedule.cron) || { time: '07:00', days: ['1', '2', '3', '4', '5'] };
-  // A plan the simple choice cannot show (made in a chat) stays until days are chosen anew.
-  var raw = x.schedule && x.schedule.cron && !parseCron(x.schedule.cron) ? x.schedule.cron : '';
+  var auto = x.id && (state.autos || []).filter(function (a) { return a.execution === x.id; })[0];
+  var next = auto && auto.status === 'active' ? auto.next : 0;
   var mode = function (m, label, sub) {
     return '<label class="mode"><input type="radio" name="xm" value="' + m + '"' + (x.mode === m ? ' checked' : '') + '><span><b>' + label + '</b><span class="muted">' + sub + '</span></span></label>';
   };
@@ -193,13 +249,9 @@ function execSheet(key, x) {
     '<div class="sheet-body">' +
     '<div class="field"><label for="x-name">Name</label><input type="text" id="x-name" value="' + esc(x.name || '') + '" placeholder="' + esc(agentName(key)) + '"></div>' +
     '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Wenn ich es starte', 'Werte sind schon ausgefüllt') +
-      mode('schedule', 'Regelmäßig', 'an festen Tagen zur festen Zeit') + mode('event', 'Wenn etwas passiert', 'z. B. eine E-Mail eintrifft') + '</div></div>' +
+      mode('schedule', 'Regelmäßig', 'nach einem festen Plan') + mode('event', 'Wenn etwas passiert', 'z. B. eine E-Mail eintrifft') + '</div></div>' +
     '<div id="x-schedule" class="sub-block">' +
-      (raw ? '<div class="callout" id="x-rawnote">' + icon('clock') + '<span>Bisher: ' + esc(cronText(raw)) + ' (im Chat festgelegt). Wähle Tage und Uhrzeit, um das zu ersetzen.</span></div>' : '') +
-      '<div class="field"><label>An diesen Tagen</label><div class="days">' + DAYS.map(function (d) {
-        return '<label class="day"><input type="checkbox" value="' + d[0] + '"' + (!raw && simple.days.indexOf(d[0]) >= 0 ? ' checked' : '') + '>' + d[1] + '</label>';
-      }).join('') + '</div></div>' +
-      '<div class="field"><label for="x-time">Um</label><input type="time" id="x-time" value="' + esc(simple.time) + '" style="max-width:140px"></div></div>' +
+      scheduleFields('xs-', x.schedule && x.schedule.cron) + (next ? '<div class="callout">' + icon('clock') + '<span>Nächster Lauf: ' + esc(until(next)) + '</span></div>' : '') + '</div>' +
     '<div id="x-event" class="sub-block">' + (x.event && x.event.server
       ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + ' (' + esc(x.event.server) + ') – im Chat festgelegt.</span></div>'
       : '<div class="callout">' + icon('chat') + '<span>Das richtest du am einfachsten im Chat ein, zum Beispiel: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
@@ -216,6 +268,7 @@ function execSheet(key, x) {
   };
   document.querySelectorAll('[name=xm]').forEach(function (r) { r.onchange = show; });
   show();
+  bindSchedule('xs-');
   bindPickers($('sheet'));
   $('x-cancel').onclick = closeSheet;
   if ($('x-del')) {
@@ -229,10 +282,9 @@ function execSheet(key, x) {
     var m = (document.querySelector('[name=xm]:checked') || {}).value || 'manual';
     var out = { id: x.id || '', agent: key, name: $('x-name').value.trim(), mode: m, values: readFields(inputs, 'xv-') };
     if (m === 'schedule') {
-      var days = [].slice.call(document.querySelectorAll('.days input:checked')).map(function (c) { return c.value; });
-      if (raw && !days.length) out.schedule = x.schedule;
-      else if (!days.length) { $('x-err').textContent = 'Bitte mindestens einen Tag wählen.'; $('x-err').classList.remove('hidden'); return; }
-      else out.schedule = { cron: buildCron($('x-time').value, days), tz: (x.schedule && x.schedule.tz) || '' };
+      var plan = readSchedule('xs-');
+      if (plan.error) { $('x-err').textContent = plan.error; $('x-err').classList.remove('hidden'); return; }
+      out.schedule = plan.keep ? x.schedule : { cron: plan.cron, tz: (x.schedule && x.schedule.tz) || '' };
     }
     if (m === 'event') out.event = x.event;
     $('x-save').disabled = true;
