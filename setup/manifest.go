@@ -219,13 +219,20 @@ func parseManifest(data, sig []byte, channel string) (*manifest, error) {
 // validly signed manifest that is not older than what this device has already applied.
 func loadManifest(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
 	var problems []string
+	// A web server may keep a copy for minutes (GitHub: 5): the same fresh query for the manifest
+	// and its signature reads the current state and never a new manifest with an old signature.
+	fresh := fmt.Sprintf("?t=%d", time.Now().Unix())
 	for _, source := range sources {
-		data, err := readAt(source, channel+".json", 4<<20)
+		q := ""
+		if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
+			q = fresh
+		}
+		data, err := readAt(source, channel+".json"+q, 4<<20)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", source, err))
 			continue
 		}
-		sig, err := readAt(source, channel+".json.sig", 4096)
+		sig, err := readAt(source, channel+".json.sig"+q, 4096)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: Signatur fehlt (%v)", source, err))
 			continue
