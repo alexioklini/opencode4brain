@@ -278,9 +278,14 @@ function fitSvg(svg) {
   fitted[svg] = out;
   return out;
 }
-// centreMotif: the shapes on a full-size background (a tile) moved so that their outline sits in
-// the middle – icons drawn by an LLM are often a little off. Measured off screen; anything odd
-// (no background, transforms on the root, nothing to measure) stays as it is.
+// centreMotif: the shapes of an icon moved so that their outline sits in the middle – icons
+// drawn by an LLM are often a little off. Every shape is measured where it is drawn (in groups,
+// with transforms); one covering most of the area is the background and stays; without one
+// the whole drawing is centred. Measured off screen; anything that cannot be measured stays.
+var SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon,text,use,image';
+function drawn(svg) {
+  return [].slice.call(svg.querySelectorAll(SHAPES)).filter(function (n) { return !n.closest('defs,clipPath,mask,pattern,symbol,marker'); });
+}
 function centreMotif(el) {
   var vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
   if (vb.length !== 4 || !(vb[2] > 0 && vb[3] > 0)) return;
@@ -289,27 +294,43 @@ function centreMotif(el) {
   var live = document.importNode(el, true);
   live.setAttribute('width', vb[2]);
   live.setAttribute('height', vb[3]);
+  live.setAttribute('preserveAspectRatio', 'none');
   box.appendChild(live);
   document.body.appendChild(box);
   try {
-    var shapes = [].slice.call(live.children).filter(function (c) { return typeof c.getBBox === 'function' && !/^(defs|style|title|desc)$/i.test(c.nodeName); });
-    var covers = function (b) { return b.width >= vb[2] * 0.9 && b.height >= vb[3] * 0.9; };
-    var boxes = shapes.map(function (c) { try { return c.getBBox(); } catch (e) { return null; } });
-    var bg = boxes.findIndex(function (b) { return b && covers(b); });
-    if (bg < 0) return;
-    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    boxes.forEach(function (b, i) {
-      if (i <= bg || !b || covers(b) || !(b.width || b.height)) return;
-      x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height);
+    var root = live.getBoundingClientRect(), sx = vb[2] / root.width, sy = vb[3] / root.height;
+    if (!(root.width > 0 && root.height > 0)) return;
+    var shapes = drawn(live), originals = drawn(el);
+    if (!shapes.length || shapes.length !== originals.length) return;
+    var boxes = shapes.map(function (n) {
+      var r = n.getBoundingClientRect();
+      return { x1: (r.left - root.left) * sx + vb[0], y1: (r.top - root.top) * sy + vb[1], x2: (r.right - root.left) * sx + vb[0], y2: (r.bottom - root.top) * sy + vb[1] };
     });
+    var bg = boxes.map(function (b) { return b.x2 - b.x1 >= vb[2] * 0.8 && b.y2 - b.y1 >= vb[3] * 0.8; });
+    var motif = boxes.map(function (b, i) { return !bg[i] && (b.x2 > b.x1 || b.y2 > b.y1); });
+    var area = { x1: vb[0], y1: vb[1], x2: vb[0] + vb[2], y2: vb[1] + vb[3] };
+    if (bg.some(Boolean)) {
+      // The middle of the background, not of the whole picture (a tile may not fill it).
+      area = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+      boxes.forEach(function (b, i) { if (bg[i]) { area.x1 = Math.min(area.x1, b.x1); area.y1 = Math.min(area.y1, b.y1); area.x2 = Math.max(area.x2, b.x2); area.y2 = Math.max(area.y2, b.y2); } });
+    }
+    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    boxes.forEach(function (b, i) { if (motif[i]) { x1 = Math.min(x1, b.x1); y1 = Math.min(y1, b.y1); x2 = Math.max(x2, b.x2); y2 = Math.max(y2, b.y2); } });
     if (!isFinite(x1)) return;
-    var dx = Math.round((vb[0] + vb[2] / 2 - (x1 + x2) / 2) * 100) / 100, dy = Math.round((vb[1] + vb[3] / 2 - (y1 + y2) / 2) * 100) / 100;
-    if (Math.abs(dx) < vb[2] * 0.02 && Math.abs(dy) < vb[3] * 0.02) return;
-    var g = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
-    g.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')');
-    var kids = [].slice.call(el.children).filter(function (c) { return typeof c.nodeName === 'string' && !/^(defs|style|title|desc)$/i.test(c.nodeName); });
-    kids.slice(kids.indexOf(kids[bg]) + 1).forEach(function (c) { g.appendChild(c); });
-    el.appendChild(g);
+    var dx = (area.x1 + area.x2) / 2 - (x1 + x2) / 2, dy = (area.y1 + area.y2) / 2 - (y1 + y2) / 2;
+    if (Math.abs(dx) < vb[2] * 0.015 && Math.abs(dy) < vb[3] * 0.015) return;
+    shapes.forEach(function (n, i) {
+      if (!motif[i]) return;
+      // The shift in the shape's own units: its parent may scale or turn.
+      var m = n.parentNode.getCTM ? n.parentNode.getCTM() : null, lx = dx / sx * 1, ly = dy / sy * 1;
+      var px = dx / sx, py = dy / sy; // in viewport pixels
+      if (m) {
+        var det = m.a * m.d - m.b * m.c;
+        if (Math.abs(det) > 1e-9) { lx = (m.d * px - m.c * py) / det; ly = (-m.b * px + m.a * py) / det; }
+      }
+      var o = originals[i], t = o.getAttribute('transform') || '';
+      o.setAttribute('transform', ('translate(' + Math.round(lx * 100) / 100 + ' ' + Math.round(ly * 100) / 100 + ') ' + t).trim());
+    });
   } finally {
     box.remove();
   }

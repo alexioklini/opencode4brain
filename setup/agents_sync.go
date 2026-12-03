@@ -264,10 +264,45 @@ func quoteArg(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
+// shellProgram: this program as the start of an automation's shell command. On Windows opencode
+// runs it in PowerShell or cmd.exe – whichever the user chose. Only a bare path works in both:
+// without spaces as it is, else its 8.3 short form; without one, the PowerShell form.
+func shellProgram(path string) string {
+	if runtime.GOOS != "windows" {
+		return quoteArg(path)
+	}
+	bare := func(p string) bool { return p != "" && !strings.ContainsAny(p, " &'\"`$;()%^") }
+	if bare(path) {
+		return path
+	}
+	if short := shortPathName(path); bare(short) {
+		return short
+	}
+	return "& '" + strings.ReplaceAll(path, "'", "''") + "'"
+}
+
 type automationInfo struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Trigger struct {
+		Type string `json:"type"`
+		Cron string `json:"cron"`
+		TZ   string `json:"tz"`
+	} `json:"trigger"`
+	Action struct {
+		Type    string `json:"type"`
+		Command string `json:"command"`
+	} `json:"action"`
+}
+
+// stale: an automation of brain-setup whose plan or command is no longer the wanted one (a plan
+// changed, an older command) – it is made anew.
+func (x automationInfo) stale(cron, tz, command string) bool {
+	if x.Trigger.Type == "cron" && cron != "" && (x.Trigger.Cron != cron || (tz != "" && x.Trigger.TZ != "" && x.Trigger.TZ != tz)) {
+		return true
+	}
+	return x.Action.Type == "shell" && command != "" && x.Action.Command != command
 }
 
 // syncAutomations keeps one opencode automation per scheduled or event agent of this device and
@@ -344,9 +379,15 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) {
 			continue
 		}
-		if _, ok := want[x.Name]; ok {
-			present[x.Name] = true
-			continue
+		if p, ok := want[x.Name]; ok {
+			cron, tz, command := "", "", ""
+			if p.mode == "schedule" && p.sched != nil {
+				cron, tz, command = p.sched.Cron, p.sched.TZ, shellProgram(e.cliProgram())+" "+p.command
+			}
+			if !x.stale(cron, tz, command) {
+				present[x.Name] = true
+				continue
+			}
 		}
 		if err := e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil); err != nil {
 			e.say("Hinweis: Automation %s nicht entfernt: %v", x.Name, err)
@@ -368,7 +409,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			if p.sched.TZ != "" {
 				trigger["tz"] = p.sched.TZ
 			}
-			command := quoteArg(e.cliProgram()) + " " + p.command
+			command := shellProgram(e.cliProgram()) + " " + p.command
 			err = e.api("experimental.automation.create", nil, map[string]any{
 				"name": name, "directory": e.home, "trigger": trigger,
 				"action": map[string]string{"type": "shell", "command": command},

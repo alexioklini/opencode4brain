@@ -162,3 +162,37 @@ func TestExecutionAtSeveralTimes(t *testing.T) {
 		t.Errorf("automations for two times:\n%s", calls)
 	}
 }
+
+// An automation with an old command or plan is made anew; one that fits stays.
+func TestStaleAutomationIsMadeAnew(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	e.saveLocalDraft(specialAgent{ID: "orf", Name: "ORF", Prompt: "Schlagzeilen", Output: agentOutput{Type: "text"}}, "")
+	e.goLive("orf", "")
+	x, _ := e.saveExecution(localExecution{Agent: "local:orf", Name: "ORF", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 * * * *"}})
+	name := "Brain-Agent ORF (brain-exec " + x.ID + "@l1)"
+	good := shellProgram(e.cliProgram()) + " agents exec " + x.ID + " --trigger schedule"
+	list := func(cron, command string) {
+		data, _ := json.Marshal(map[string]any{"data": []map[string]any{{"id": "aut_1", "name": name, "status": "active",
+			"trigger": map[string]string{"type": "cron", "cron": cron, "tz": "Europe/Vienna"},
+			"action":  map[string]string{"type": "shell", "command": command}}}})
+		d.write(string(data), "fake", "automations")
+		d.write("", "fake", "calls")
+	}
+	list("0 * * * *", good)
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); strings.Contains(calls, "automation.delete") || strings.Contains(calls, "automation.create") {
+		t.Errorf("a fitting automation was touched:\n%s", calls)
+	}
+	list("0 * * * *", `"C:\alt\brain-setup.exe" agents exec `+x.ID+` --trigger schedule`)
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "automationID=aut_1") || !strings.Contains(calls, "automation.create") {
+		t.Errorf("an old command stayed:\n%s", calls)
+	}
+	list("0 7 * * *", good)
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "automationID=aut_1") || !strings.Contains(calls, `"cron":"0 * * * *"`) {
+		t.Errorf("an old plan stayed:\n%s", calls)
+	}
+}

@@ -719,7 +719,7 @@ Fenster wird ein vorhandenes angezeigt). Eine Ausführung **folgt ihrem Agenten*
 neue Version gilt ab dem nächsten Lauf. Zeitplan und Ereignis werden opencode-Automationen mit
 `(brain-exec <id>@<version>)` im Namen; der Zeitplan ruft `brain-setup agents exec <id> --trigger
 schedule`. Anders als die des Routers lassen sie sich unter „Automationen“ pausieren und ändern.
-Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation.
+Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation. Unter Windows beginnt der Befehl mit dem Programmpfad ohne Anführungszeichen (bei Leerzeichen die 8.3-Kurzform), damit er in PowerShell und cmd.exe gleich läuft – opencode lässt beide Shells zu. Eine Automation, deren Befehl oder Plan nicht mehr stimmt (alte Version, geänderter Zeitplan), legt der Abgleich neu an.
 
 **Fehlgeschlagene Automationen** zeigen ihren Grund: die Ausgabe des letzten Laufs aus opencode (`lastOutput`, die letzten 4000 Zeichen) als „Letzter Fehler“ auf ihrer Seite und die letzte Zeile in der Liste. Ein Lauf, der schon beim Start scheitert (`agents run`/`agents exec`, z. B. ein fehlender Wert), steht als „Fehlgeschlagen“ mit Grund unter „Alle Läufe“.
 

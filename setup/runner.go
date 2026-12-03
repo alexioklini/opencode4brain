@@ -334,9 +334,15 @@ func (e *env) syncCentralAutomations(s *centralState) {
 		if !centralTag.MatchString(x.Name) {
 			continue
 		}
-		if _, ok := want[x.Name]; ok {
-			delete(want, x.Name)
-			continue
+		if a, ok := want[x.Name]; ok {
+			cron, tz, command := "", "", ""
+			if a.Central.Mode == "schedule" && a.Central.Schedule != nil {
+				cron, tz, command = a.Central.Schedule.Cron, a.Central.Schedule.TZ, shellProgram(e.cliProgram())+" runner run "+a.ID+" --trigger schedule"
+			}
+			if !x.stale(cron, tz, command) {
+				delete(want, x.Name)
+				continue
+			}
 		}
 		e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil)
 	}
@@ -355,7 +361,7 @@ func (e *env) syncCentralAutomations(s *centralState) {
 			}
 			err = e.api("experimental.automation.create", nil, map[string]any{
 				"name": name, "directory": e.home, "trigger": trigger,
-				"action": map[string]string{"type": "shell", "command": quoteArg(e.cliProgram()) + " runner run " + a.ID + " --trigger schedule"},
+				"action": map[string]string{"type": "shell", "command": shellProgram(e.cliProgram()) + " runner run " + a.ID + " --trigger schedule"},
 			}, nil)
 		} else {
 			tried := func(tag string) bool {
