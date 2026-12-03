@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -260,5 +261,16 @@ func TestChatMadeAutomationOfAnExecutionIsTakenOver(t *testing.T) {
 	if !strings.Contains(calls, "automationID=aut_llm") || strings.Count(calls, "automation.create") != 1 ||
 		!strings.Contains(calls, `"name":"Brain-Agent ORF jede Stunde (brain-exec `+x.ID+`@l1)"`) {
 		t.Errorf("not taken over:\n%s", calls)
+	}
+}
+
+// Time zones are known without the system's database (Windows has none Go reads).
+func TestTimeZoneWithoutSystemDatabase(t *testing.T) {
+	t.Setenv("ZONEINFO", filepath.Join(t.TempDir(), "keine.zip"))
+	x := localExecution{Agent: "x", Mode: "schedule", Schedule: &agentSchedule{Cron: "*/10 * * * *", TZ: "Europe/Vienna"}}
+	for _, p := range checkExecution(x, &specialAgent{}) {
+		if strings.Contains(p, "Zeitzone") {
+			t.Fatalf("Europe/Vienna unknown: %v", p)
+		}
 	}
 }
