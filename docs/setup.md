@@ -638,7 +638,7 @@ sich nichts geändert hat). Bei einer Änderung schreibt er drei Dinge:
 | `commands/<id>.md` | dort | der Agent im **normalen Chat**: `/kyc` fragt die Felder mit opencodes `question`-Werkzeug ab und führt dann den Auftrag aus – mit Rückfragen und Prüfdialog wie in jedem Chat. Eigene Dateien gleichen Namens bleiben unberührt; Befehle nicht mehr zugewiesener Agenten verschwinden. |
 | opencode-Automation | opencode-Dienst | Agenten mit Zeitplan oder Auslöser (unten) |
 
-`brain-setup agents sync` holt sofort ab. Das Manifest und seine Signatur werden von einer Web-Quelle immer mit derselben frischen Abfrage (`?t=<Zeit>`) geholt (seit 0.9.5): GitHub hält Dateien sonst bis zu 5 Minuten zwischengespeichert, „Prüfen“ zeigte dann noch den alten Stand, und Manifest und Signatur konnten aus verschiedenen Ständen kommen. Ein Router ohne Agenten (404) ändert nichts.
+`brain-setup agents sync` holt sofort ab. GitHub liefert Manifest und Signatur als Kopie von bis zu 5 Minuten aus (`max-age=300`); weder ein Zusatz an der Adresse noch `no-cache` umgeht das (geprüft 03.12.2026). Ein neuer Stand erscheint deshalb bis zu 5 Minuten nach dem Veröffentlichen. Ein Router ohne Agenten (404) ändert nichts.
 Bis 0.4.2 kam `brain-agents.json` mit dem Manifest (`config.files`); das Manifest trägt sie nicht mehr.
 
 **Ausführung.**
