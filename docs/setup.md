@@ -18,7 +18,7 @@ Stand: 02.12.2026 · `brain-setup` 0.5.1 · macOS und Windows · opencode 2.4.3
   bzw. im Infobereich der Taskleiste (Windows) und ein Fenster mit Zustand, Versionen, Kosten
   des Nutzers und Assistenten für Einrichtung und Beheben. Von dort öffnet sich opencode als
   Desktop-App (eine laufende kommt nach vorne) oder im Terminal.
-- Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 10 Minuten und spielt
+- Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 2 Minuten (seit 0.9.8; vorher 10) und spielt
   einen neuen Stand ein, sobald 5 Minuten lang kein Chat lief. Ein gescheitertes Update wird
   zurückgenommen und nicht wiederholt. App, `brain-setup status` und opencode selbst zeigen,
   was ansteht; im LLM-Router lässt sich ein Update für einzelne oder alle Geräte erzwingen.
@@ -362,7 +362,7 @@ node setup/build.mjs --wrap-desktop beta,stable   # lädt, prüft, zippt, hängt
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
   `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`), `--sign <Kanal>`,
-  committen, pushen. Jedes Gerät holt den Stand binnen 10 Minuten und spielt ihn in der nächsten
+  committen, pushen. Jedes Gerät holt den Stand binnen etwa 7 Minuten (2 Minuten Prüfabstand plus bis zu 5 Minuten Zwischenspeicher bei GitHub) und spielt ihn in der nächsten
   Chat-Pause ein (Abschnitt 13); sofort geht es mit „Update erzwingen“ im LLM-Router.
 - **Neue Version von `brain-setup`:** `setup/version.txt` erhöhen, `--publish`, committen,
   Tag `setup-v<Version>`, pushen, dann alle Dateien aus `release/setup/` (ohne die Ordner
@@ -578,9 +578,9 @@ Sitzung, ohne Zugang zum opencode des Nutzers.
 
 | Wann | Was |
 |---|---|
-| 2 Minuten nach dem Start, dann alle 10 Minuten | Manifest holen und vergleichen (wie `check`) |
+| 2 Minuten nach dem Start, dann alle 2 Minuten | Manifest holen und vergleichen (wie `check`) |
 | neuer Stand, kein Chat läuft und der letzte ist über 5 Minuten her | einspielen (wie `update`, ohne Admin-Schlüssel und Fragen) |
-| neuer Stand, ein Chat läuft oder lief vor weniger als 5 Minuten | „Update ausstehend“, in 10 Minuten erneut prüfen |
+| neuer Stand, ein Chat läuft oder lief vor weniger als 5 Minuten | „Update ausstehend“, in 2 Minuten erneut prüfen |
 | Update gescheitert | Konfiguration und CLI werden zurückgenommen (Abschnitt 4); dieser Stand wird **nicht** wiederholt, bis ein neuerer kommt, jemand „Aktualisieren“ wählt oder der Router das Update erzwingt |
 | neue Version von `brain-setup` | das Programm wird getauscht, der Dienst startet sich neu und macht weiter |
 | jede Minute | beim Router nachfragen, ob ein Update erzwungen ist |
@@ -648,7 +648,7 @@ Bis 0.4.2 kam `brain-agents.json` mit dem Manifest (`config.files`); das Manifes
   `brain-setup agents run <id> --trigger schedule` – jeder Lauf ist eine neue Sitzung mit den
   festen Werten des Agenten, wie aus der App. brain-setup legt sie an, ersetzt sie bei einer
   neuen Version und löscht sie, wenn der Agent nicht mehr zugewiesen ist; gelöschte kommen beim
-  nächsten Prüfen (10 Minuten) wieder. Nur Automationen mit `(brain-agent <id>@<version>)` im
+  nächsten Prüfen (2 Minuten) wieder. Nur Automationen mit `(brain-agent <id>@<version>)` im
   Namen werden angefasst. `run.devices` beschränkt auf bestimmte Geräte.
 - *Externer Auslöser (MCP-Ereignis):* eine opencode-Automation mit Auslöser `event` und der
   Aktion `prompt`. opencode erlaubt einen solchen Auslöser nur über sein Werkzeug

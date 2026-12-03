@@ -95,7 +95,7 @@ func TestAgentWaitsForAPauseOfTheChats(t *testing.T) {
 	if !strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.3") {
 		t.Fatal("updated during a chat")
 	}
-	if a.nextCheck.Sub(time.Now()) < 9*time.Minute {
+	if a.nextCheck.Sub(time.Now()) < agentCheckEvery-time.Minute {
 		t.Errorf("next check %s", a.nextCheck)
 	}
 

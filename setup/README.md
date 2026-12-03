@@ -15,7 +15,7 @@ und Fenster (Start mit offenen Sitzungen, Einstellungen, Admin-Bereich), oder am
   im Terminal;
 - meldet den Zustand des Geräts an den LLM-Router (Seite „Geräte“ dort).
 
-- hält das Gerät mit einem **Update-Dienst** aktuell: alle 10 Minuten prüfen, einen neuen Stand
+- hält das Gerät mit einem **Update-Dienst** aktuell: alle 2 Minuten prüfen (seit 0.9.8; vorher 10), einen neuen Stand
   einspielen, sobald 5 Minuten lang kein Chat lief, ein gescheitertes Update zurücknehmen und
   nicht wiederholen; App, `status` und opencode zeigen, was ansteht; der Router kann ein Update
   erzwingen.

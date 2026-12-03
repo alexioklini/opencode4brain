@@ -32,7 +32,7 @@ import (
 )
 
 var (
-	agentCheckEvery   = 10 * time.Minute
+	agentCheckEvery   = 2 * time.Minute
 	agentIdleNeeded   = 5 * time.Minute
 	agentCommandEvery = time.Minute
 	// forcedPatience: how long a forced update waits for a newer state to show before it counts
