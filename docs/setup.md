@@ -448,7 +448,10 @@ bzw. `Brain Setup.app`.
 
 Start: `Brain Setup.app` (macOS, nach der Einrichtung in `~/Applications`, auch über
 Launchpad), `brain-setup-app.exe` (Windows) oder `brain-setup app`. Läuft schon eine, holt
-ein zweiter Start nur deren Fenster nach vorne.
+ein zweiter Start nur deren Fenster nach vorne. Ob ein Aufruf ohne Befehl die App oder die
+Hilfe meint, entscheidet die Eingabe: nur ein echtes Terminal gilt als Terminal. Finder und
+`open` starten mit `/dev/null`, das bis 0.9.9 ebenfalls als Terminal galt – ein Doppelklick
+zeigte dann nur die Hilfe, und es öffnete sich nichts (behoben in 0.9.10).
 
 **Symbol** in der Menüleiste bzw. im Infobereich, Farbe nach Zustand (macOS: schwarz bei
 „in Ordnung“, farbig sonst; Windows seit 0.4.2: das App-Symbol – weißes Schild auf blauem

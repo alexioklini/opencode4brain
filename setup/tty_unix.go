@@ -33,3 +33,14 @@ func hideInput() (func(), bool) {
 		stty("echo")
 	}, true
 }
+
+// stdinIsTerminal says whether someone can type: a character device that is not /dev/null.
+// Finder and open start an app with /dev/null as its input, which is a character device too.
+func stdinIsTerminal() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(info, null)
+}

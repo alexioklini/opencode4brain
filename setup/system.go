@@ -54,7 +54,7 @@ func newEnv() (*env, error) {
 	}
 	e := &env{home: home, goos: runtime.GOOS, goarch: runtime.GOARCH, out: os.Stdout, log: io.Discard, now: time.Now}
 	e.in = bufio.NewReader(os.Stdin)
-	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+	if stdinIsTerminal() {
 		e.interactive, e.hidden = true, true
 	}
 	e.base = os.Getenv("BRAIN_SETUP_HOME")

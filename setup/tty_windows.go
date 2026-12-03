@@ -22,3 +22,9 @@ func hideInput() (func(), bool) {
 	}
 	return func() { setConsoleMode.Call(uintptr(handle), uintptr(mode)) }, true
 }
+
+// stdinIsTerminal says whether someone can type in a console.
+func stdinIsTerminal() bool {
+	info, err := os.Stdin.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
