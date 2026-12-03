@@ -417,7 +417,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "local/try":
 		a.tryDefinition(w, req.Agent, req.Values)
 		return
-	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder":
+	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move":
 		a.chatAction(w, path, req)
 		return
 	case "automations/pause", "automations/resume", "automations/run":

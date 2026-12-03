@@ -91,6 +91,7 @@ type specialAgent struct {
 	Agent       string            `json:"agent,omitempty"`
 	Model       json.RawMessage   `json:"model,omitempty"`
 	Title       string            `json:"title,omitempty"` // template of the session title
+	Directory   string            `json:"directory,omitempty"` // the working folder, template; empty: result folder or home
 	Inputs      []agentInput      `json:"inputs"`
 	Prompt      string            `json:"prompt"`
 	Output      agentOutput       `json:"output"`
@@ -352,6 +353,18 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 		v["output.folder"] = dir
 		v["output.name"] = filepath.Base(output)
 		v["output.stem"] = strings.TrimSuffix(filepath.Base(output), ext)
+	}
+	// The working folder of the agent (since 0.9.4): where it reads and writes; a template like
+	// the output folder. Without it, the result's folder or the home folder as before.
+	if def.Directory != "" {
+		work := filepath.Clean(e.expandHome(fill(def.Directory, v)))
+		if !filepath.IsAbs(work) {
+			return nil, fmt.Errorf("Der Arbeitsordner ist kein vollständiger Ordner")
+		}
+		if err := os.MkdirAll(work, 0o755); err != nil {
+			return nil, fmt.Errorf("Arbeitsordner: %v", err)
+		}
+		dir = work
 	}
 	title := def.Name
 	if def.Title != "" {

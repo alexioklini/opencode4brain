@@ -196,3 +196,20 @@ func TestStaleAutomationIsMadeAnew(t *testing.T) {
 		t.Errorf("an old plan stayed:\n%s", calls)
 	}
 }
+
+// An agent with a working folder works there; the folder is made from the form's values.
+func TestAgentWorksInItsFolder(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	def := specialAgent{ID: "akte", Name: "Akte", Prompt: "Lies die Akte", Directory: "~/Akten/{{kunde}}",
+		Inputs: []agentInput{{ID: "kunde", Label: "Kunde", Type: "text", Required: true}}, Output: agentOutput{Type: "text"}}
+	run, err := e.startSpecialAgent(def, map[string]string{"kunde": "Huber"}, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := d.path("Akten", "Huber")
+	if run.Directory != want || !isDir(want) || !strings.Contains(d.read("fake", "calls"), want) {
+		t.Errorf("directory %q, calls:\n%s", run.Directory, d.read("fake", "calls"))
+	}
+}

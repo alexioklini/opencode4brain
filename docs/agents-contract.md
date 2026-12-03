@@ -17,6 +17,7 @@ Stand 03.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (ei
   "agent": "build",                  // opencode-Agent, leer = Standard
   "model": {"id": "epos-5.3", "providerID": "llmrouter", "variant": "high"},  // oder null; variant = Reasoning-Stufe, optional
   "title": "KYC {{vorname}} {{nachname}}",
+  "directory": "~/Documents/KYC/{{nachname}}",   // optional (Router ≥ 0.1.284, brain-setup ≥ 0.9.4): Arbeitsordner, Vorlage
   "inputs": [ {"id": "vorname", "label": "Vorname", "type": "text|textarea|date|select|file|folder",
                "required": true, "default": "", "placeholder": "", "hint": "",
                "options": [{"value": "pdf", "label": "PDF"}]} ],

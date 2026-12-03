@@ -471,6 +471,8 @@ eigenes Terminal- oder Desktop-App-Fenster. Beides bleibt möglich („Stattdess
 | **Agenten** (aufklappbar) | die spezialisierten Agenten nach Kategorie in der Reihenfolge des Routers. Rechts das Formular; „Starten“ öffnet den Lauf sofort als Chat. „Alle Läufe“ führt zur Historie (Abschnitt 14) |
 | **Braucht dich** | Chats, die auf eine Freigabe oder Rückfrage warten, dann gescheiterte der letzten 24 Stunden, die noch niemand angesehen hat – neueste Änderung zuerst, gleich ob von Hand oder von einem Agenten gestartet |
 | **Läuft** | Chats, die gerade arbeiten (seit 0.9.3 eine eigene Gruppe) |
+
+**Ordner eines Chats wechseln** (seit 0.9.4): Über jedem Chat steht sein Ordner als Knopf; er bietet die zuletzt benutzten Ordner und „Anderer Ordner …“. Der Wechsel geht über opencodes `session.move` (`POST /api/session/{id}/move`, `delivery: queue` – arbeitet der Chat gerade, nach dem laufenden Schritt).
 | **Chats** | alle übrigen Chats des Dienstes, neueste Änderung zuerst, gruppiert nach Heute, Gestern, Letzte 7 Tage, Letzte 30 Tage, Älter (erst 40, dann „Weitere anzeigen“); fett und mit blauem Punkt, was seit dem letzten Ansehen neu ist. Das Menü „…“ je Chat: Umbenennen, Im Terminal weiterführen, Ordner öffnen, Archivieren |
 | **Einstellungen**, **Admin** (unten) | wie bisher die Reiter; neben „Einstellungen“ der Zustand (OK, Update, Problem, Einrichten) |
 
@@ -684,7 +686,7 @@ Neben den Agenten des Routers legt jeder Nutzer **eigene Agenten** an – nur au
 in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup agents local`).
 
 - **Im Fenster:** Seitenleiste „Agenten“ → „Eigene Agenten“. Der Editor spricht die Sprache der
-  Nutzer, ohne Technik: Allgemein (Name, Kurzbeschreibung), Formular (Bezeichnung, Art, vorbelegt mit,
+  Nutzer, ohne Technik: Allgemein (Name, Kurzbeschreibung, Arbeitsordner – optional, mit „Wählen …“ und Einfügeknöpfen, z. B. `~/Akten/{{Kunde}}`; der Agent arbeitet dort, ohne Angabe im Ordner der Ergebnisdatei bzw. im persönlichen Ordner), Formular (Bezeichnung, Art, vorbelegt mit,
   „muss ausgefüllt werden“, Hilfetext, Möglichkeiten einer Auswahl eine pro Zeile), Auftrag mit
   Einfügeknöpfen (im Text steht `{{Name des Kunden}}`; gespeichert wird `{{name_des_kunden}}`, beim
   Umbenennen eines Felds wandert der Platzhalter mit), Ergebnis (Antwort im Chat oder Datei mit Ordner

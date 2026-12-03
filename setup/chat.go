@@ -386,6 +386,12 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 			return
 		}
 		err = e.oc("PATCH", "/api/session/"+url.PathEscape(req.ID), map[string]any{"title": truncate(title, 200)}, nil)
+	case "chat/move":
+		// Another working folder for the chat; while it works, from its next step on.
+		var dir string
+		if dir, err = e.workDir(req.Dir); err == nil {
+			err = e.oc("POST", "/api/session/"+url.PathEscape(req.ID)+"/move", map[string]any{"directory": dir, "delivery": "queue"}, nil)
+		}
 	case "chat/archive":
 		err = e.oc("PATCH", "/api/session/"+url.PathEscape(req.ID), map[string]any{"archived": true}, nil)
 	case "chat/terminal", "chat/folder":

@@ -444,6 +444,7 @@ function prepareDef(def) {
   ['prompt', 'title'].forEach(function (k) { def[k] = toWords(def[k], def.inputs); });
   def.output.folder = toWords(def.output.folder, def.inputs);
   def.output.name = toWords(def.output.name, def.inputs);
+  def.directory = toWords(def.directory, def.inputs);
   return def;
 }
 // storedDef: the editor's definition with the texts turned back into placeholders.
@@ -454,6 +455,8 @@ function storedDef(d) {
     body.output.folder = fromWords(body.output.folder, body.inputs);
     body.output.name = fromWords(body.output.name, body.inputs);
   }
+  body.directory = fromWords(body.directory, body.inputs);
+  if (!body.directory) delete body.directory;
   return body;
 }
 // The choice of a permission for an ability: the rule for all of it (resource *), else none.
@@ -504,6 +507,8 @@ function editPage(id) {
     '<div class="card"><h2>Allgemein</h2><div class="ed-grid">' +
       '<label>Name<input type="text" id="ed-name" value="' + esc(d.name || '') + '" placeholder="z. B. Kundenbrief"></label>' +
       '<label>Kurzbeschreibung<input type="text" id="ed-desc" value="' + esc(d.description || '') + '" placeholder="Was der Agent erledigt"></label>' +
+      '<label class="span2">Arbeitsordner (optional)<div class="input-wrap"><input type="text" id="ed-dir" value="' + esc(d.directory || '') + '" spellcheck="false">' +
+        '<button class="btn btn-sm" data-pick="folder" data-for="ed-dir">Wählen …</button></div></label>' +
       (r ? '<label>Gruppe<select id="ed-cat">' + ((state.manage || {}).categories || []).map(function (c) { return opt(c.id, c.name, d.category); }).join('') + '</select></label>' : '') +
     '</div></div>' +
     '<div class="card"><h2>Formular</h2>' + inputs +
@@ -538,6 +543,7 @@ function readEditor() {
   var d = ed.def;
   d.name = $('ed-name').value.trim();
   d.description = $('ed-desc').value.trim();
+  d.directory = $('ed-dir').value.trim();
   if ($('ed-cat')) d.category = $('ed-cat').value;
   d.title = $('ed-title').value;
   d.prompt = $('ed-prompt').value;
@@ -629,7 +635,7 @@ function bindEdit(id) {
   main.oninput = function () { if (state.edit) state.edit.dirty = true; };
   bindPickers(main);
   var lastText = $('ed-prompt');
-  ['ed-prompt', 'ed-title', 'ed-fname', 'ed-folder'].forEach(function (x) { $(x).onfocus = function () { lastText = $(x); }; });
+  ['ed-prompt', 'ed-title', 'ed-fname', 'ed-folder', 'ed-dir'].forEach(function (x) { $(x).onfocus = function () { lastText = $(x); }; });
   var bindChips = function () {
     main.querySelectorAll('[data-ph]').forEach(function (b) {
       b.onclick = function () {
@@ -658,6 +664,7 @@ function bindEdit(id) {
         if (d.output.type === 'file') { d.output.folder = fix(d.output.folder); d.output.name = fix(d.output.name); }
         $('ed-prompt').value = d.prompt; $('ed-title').value = d.title;
         $('ed-folder').value = d.output.folder || ''; $('ed-fname').value = d.output.name || '';
+        d.directory = fix(d.directory); $('ed-dir').value = d.directory || '';
       }
       $('ed-chips').innerHTML = chipsHtml(ed.def);
       bindChips();

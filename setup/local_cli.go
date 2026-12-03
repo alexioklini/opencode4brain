@@ -323,6 +323,7 @@ const definitionSchema = `Definition eines eigenen Agenten (JSON):
   "agent": "build",                         // optional: opencode-Agent
   "model": {"id": "epos-5.3", "providerID": "llmrouter", "variant": "high"},   // optional
   "title": "Brief an {{name}}",             // Titel des Chats
+  "directory": "~/Documents/Briefe/{{name}}", // optional: Arbeitsordner, in dem der Agent liest und schreibt
   "inputs": [
     {"id": "name", "label": "Name", "type": "text", "required": true, "placeholder": "", "hint": "", "default": ""},
     {"id": "anlass", "label": "Anlass", "type": "select", "options": [{"value": "geb", "label": "Geburtstag"}]},

@@ -20,6 +20,7 @@ type fakeOcService struct {
 	created []string // directories of created sessions
 	deleted []string
 	seen    http.Header // headers of the last /api/echo
+	moved   []string    // session → directory of /move
 }
 
 const fakePassword = "pw-123"
@@ -73,6 +74,13 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 			data(`[{"action":"webfetch","resources":["handelsregister.example"]}]`)
 		case strings.HasSuffix(r.URL.Path, "/permission"), strings.HasSuffix(r.URL.Path, "/form"), strings.HasSuffix(r.URL.Path, "/message"):
 			data(`[]`)
+		case strings.HasSuffix(r.URL.Path, "/move") && r.Method == "POST":
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			f.mu.Lock()
+			f.moved = append(f.moved, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/session/"), "/move")+" → "+fmt.Sprint(body["directory"])+" "+fmt.Sprint(body["delivery"]))
+			f.mu.Unlock()
+			w.WriteHeader(204)
 		case r.URL.Path == "/api/experimental/automation":
 			data(`[{"id":"aut_1","name":"ORF-Headlines jede Stunde","status":"active","trigger":{"type":"cron","cron":"0 * * * *"},
 			  "lastOutcome":"failed","lastOutput":"starte …\nunbekannter eigener Agent \"orf\""},
@@ -244,5 +252,32 @@ func TestFailedAutomationShowsItsReason(t *testing.T) {
 	items := view["automations"].([]automationItem)
 	if len(items) != 2 || !strings.Contains(items[0].Output, "unbekannter eigener Agent") || items[1].Output != "" {
 		t.Fatalf("automations: %+v", items)
+	}
+}
+
+// A chat moves to another folder; one that does not exist is refused.
+func TestChatMovesToAnotherFolder(t *testing.T) {
+	d := newDevice(t)
+	f := newFakeOcService(t, d)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := d.path("Projekte")
+	os.MkdirAll(target, 0o755)
+	rec := httptest.NewRecorder()
+	srv.chatAction(rec, "chat/move", request{ID: "s-idle", Dir: target})
+	if rec.Code != 200 {
+		t.Fatalf("move: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	srv.chatAction(rec, "chat/move", request{ID: "s-idle", Dir: d.path("gibt-es-nicht")})
+	if rec.Code == 200 {
+		t.Error("moved to a folder that does not exist")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.moved) != 1 || f.moved[0] != "s-idle → "+target+" queue" {
+		t.Errorf("moves: %v", f.moved)
 	}
 }

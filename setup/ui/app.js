@@ -917,7 +917,37 @@ function newChat() {
   }).catch(function (e) { toast(e.message); }).then(function () { newChat.busy = false; });
 }
 
+// The chat's folder above it: a click offers the recent folders and any other.
+function drawChatBar(id) {
+  var c = (state.chats || []).filter(function (x) { return x.id === id; })[0];
+  var bar = $('chat-bar');
+  if (!c) { bar.innerHTML = ''; return; }
+  bar.innerHTML = '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>';
+  $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
+}
+function chatFolderMenu(anchor, c) {
+  var dirs = (state.folders || []).slice(), cur = c.directory || state.home;
+  if (dirs.indexOf(state.home) < 0) dirs.unshift(state.home);
+  if (cur && dirs.indexOf(cur) < 0) dirs.unshift(cur);
+  var move = function (d) {
+    if (d === cur) return;
+    api('POST', 'chat/move', { id: c.id, dir: d }).then(function () {
+      c.directory = d;
+      drawChatBar(c.id);
+      toast('Ordner: ' + shortPath(d));
+      loadChats();
+    }).catch(function (e) { toast(e.message); });
+  };
+  var items = [{ head: 'Ordner des Chats' }].concat(dirs.slice(0, 9).map(function (d) {
+    return { label: shortPath(d), icon: 'folder', check: d === cur, act: function () { move(d); } };
+  }));
+  items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
+    choose('folder').then(function (d) { if (d) move(d); }).catch(function (e) { toast(e.message); });
+  } });
+  popup(anchor, items);
+}
 function showChat(id) {
+  drawChatBar(id);
   var f = state.frame, frame = $('chat-frame');
   var focus = !!state.view.focus;
   if (!f.base) {
@@ -955,6 +985,7 @@ window.addEventListener('message', function (ev) {
       state.view = { kind: 'chat', id: f.session };
       store('view', JSON.stringify(state.view));
       drawSide();
+      drawChatBar(f.session);
     }
   }
 });
@@ -975,6 +1006,7 @@ function loadChats() {
     .then(function () {
       loadChats.busy = false;
       drawSide();
+      if (isView('chat') && !$('popup')) drawChatBar(state.view.id);
       if (loadChats.again) { loadChats.again = false; loadChats(); }
     });
 }
