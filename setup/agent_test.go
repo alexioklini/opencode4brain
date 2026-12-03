@@ -236,3 +236,16 @@ func TestRouterForcesAnUpdateDuringAChat(t *testing.T) {
 		t.Errorf("command when current: %+v\n%s", a.info.Forced, acks)
 	}
 }
+
+// A new state that changes nothing here (only brain-setup itself was new, and it restarted) is
+// still written down as the device's state.
+func TestStateIsWrittenDownWhenNothingIsLeft(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:9")
+	d.agentManifest(2, "2.4.3", "v1", "http://127.0.0.1:9") // same contents, next state
+	a := d.agent()
+	a.check()
+	if st := d.env().loadState(); st.Serial != 2 || a.info.State != "current" {
+		t.Errorf("state %d, service %s: %s", st.Serial, a.info.State, a.info.Text)
+	}
+}

@@ -283,6 +283,12 @@ func (a *agent) check() {
 	pending := a.pending(m, set, st)
 	a.info.Pending = pending
 	if len(pending) == 0 {
+		// Nothing left to do: this state is the device's. When an update only replaced this program
+		// (and restarted the service), no run wrote it down – the app showed the old state.
+		if st.Serial < m.Serial {
+			st.Serial = m.Serial
+			e.saveState(st)
+		}
 		a.set("current", fmt.Sprintf("Auf dem aktuellen Stand %d.", m.Serial))
 		if n := a.info.Notice; n != nil && (n.Kind != "updated" || a.older(n.At, agentNoticeKeep)) {
 			a.info.Notice = nil
