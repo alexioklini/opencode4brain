@@ -320,8 +320,23 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			if !ok || (x.Mode != "schedule" && x.Mode != "event") {
 				continue // an agent no longer assigned or offline: its execution waits
 			}
-			want[execAutomationName(*x, def)] = plan{def: def, x: x, command: "agents exec " + x.ID + " --trigger " + x.Mode,
+			p := plan{def: def, x: x, command: "agents exec " + x.ID + " --trigger " + x.Mode,
 				values: x.Values, mode: x.Mode, sched: x.Schedule, event: x.Event}
+			name := execAutomationName(*x, def)
+			if x.Mode == "schedule" && x.Schedule != nil {
+				// Fixed times with different minutes: one automation per time plan.
+				for i, part := range cronParts(x.Schedule.Cron) {
+					one := p
+					one.sched = &agentSchedule{Cron: part, TZ: x.Schedule.TZ}
+					n := name
+					if i > 0 {
+						n = strings.Replace(name, " (brain-exec ", fmt.Sprintf(" · %d (brain-exec ", i+1), 1)
+					}
+					want[n] = one
+				}
+				continue
+			}
+			want[name] = p
 		}
 	}
 	present := map[string]bool{}

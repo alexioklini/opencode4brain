@@ -140,3 +140,25 @@ func TestOwnAgentsFromTheCommandLine(t *testing.T) {
 		t.Errorf("skill:\n%s", skill)
 	}
 }
+
+// Fixed times with different minutes: one automation per plan.
+func TestExecutionAtSeveralTimes(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	e.saveLocalDraft(specialAgent{ID: "news", Name: "News", Prompt: "Schlagzeilen", Output: agentOutput{Type: "text"}}, "")
+	e.goLive("news", "")
+	x, err := e.saveExecution(localExecution{Agent: "local:news", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 7 * * 1-5; 30 12 * * 1-5"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.saveExecution(localExecution{Agent: "local:news", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 7 * * 1-5; kaputt"}}); err == nil {
+		t.Error("a broken second plan was taken")
+	}
+	e.syncLocal()
+	calls := d.read("fake", "calls")
+	if !strings.Contains(calls, `"name":"Brain-Agent News (brain-exec `+x.ID+`@l1)"`) || !strings.Contains(calls, `"name":"Brain-Agent News · 2 (brain-exec `+x.ID+`@l1)"`) ||
+		!strings.Contains(calls, `"cron":"30 12 * * 1-5"`) || !strings.Contains(calls, `"cron":"0 7 * * 1-5"`) {
+		t.Errorf("automations for two times:\n%s", calls)
+	}
+}

@@ -517,3 +517,6 @@ ul.problems { margin: 0; padding-left: 18px; }
 .pill.fixed { min-width: 38px; justify-content: center; }
 .span-row { display: flex; align-items: center; gap: 8px; max-width: 360px; }
 .span-row select { flex: 1; }
+.times { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.time-item { display: inline-flex; align-items: center; gap: 2px; }
+.time-item input { width: 120px; }

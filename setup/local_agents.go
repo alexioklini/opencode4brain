@@ -275,7 +275,32 @@ func checkDefinition(def specialAgent) []string {
 	return problems
 }
 
+// cronParts: an own execution may run at several fixed times with different minutes – several
+// cron expressions separated by »;«, one opencode automation each.
+func cronParts(cron string) []string {
+	var out []string
+	for _, p := range strings.Split(cron, ";") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func checkCron(cron string) bool {
+	parts := cronParts(cron)
+	if len(parts) == 0 || len(parts) > 24 {
+		return false
+	}
+	for _, p := range parts {
+		if !checkOneCron(p) {
+			return false
+		}
+	}
+	return true
+}
+
+func checkOneCron(cron string) bool {
 	f := strings.Fields(cron)
 	if len(f) != 5 {
 		return false

@@ -599,18 +599,32 @@ function cronDays(field) {
   }).join(', ');
 }
 function cronText(cron) {
+  // Several plans (fixed times with different minutes): the times together.
+  var parts = String(cron || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (parts.length > 1) {
+    var f0 = parts.map(function (x) { return x.split(/\s+/); });
+    if (f0.every(function (f) { return f.length === 5 && /^\d+$/.test(f[0]) && /^\d+(,\d+)*$/.test(f[1]) && f[2] === '*' && f[3] === '*' && f[4] === f0[0][4]; })) {
+      var times = [];
+      f0.forEach(function (f) { f[1].split(',').forEach(function (h) { times.push(('0' + h).slice(-2) + ':' + ('0' + f[0]).slice(-2)); }); });
+      var d = cronDays(f0[0][4]);
+      return (d ? d + ' um ' : 'täglich um ') + times.sort().join(', ');
+    }
+    return 'nach eigenem Plan';
+  }
   var f = String(cron || '').trim().split(/\s+/);
   if (f.length !== 5 || f[2] !== '*' || f[3] !== '*') return 'nach eigenem Plan';
   var days = cronDays(f[4]), m = f[0], h = f[1], part = null, two = function (n) { return ('0' + n).slice(-2); };
-  var range = /^(\d+)-(\d+)$/.exec(h), every = /^(?:\*|0)\/(\d+)$/.exec(m), everyH = /^(?:\*|0)\/(\d+)$/.exec(h);
+  var rangeH = /^(\d+)-(\d+)\/(\d+)$/.exec(h);
+  var range = /^(\d+)-(\d+)$/.exec(h) || rangeH, every = /^(?:\*|0)\/(\d+)$/.exec(m), everyH = /^(?:\*|0)\/(\d+)$/.exec(h);
   var span = range ? ' von ' + (+range[1]) + ' bis ' + (+range[2]) + ' Uhr' : '';
   if (/^\d+$/.test(m) && /^\d+$/.test(h)) part = 'um ' + two(h) + ':' + two(m);
   else if (/^\d+$/.test(m) && /^\d+(,\d+)+$/.test(h)) part = 'um ' + h.split(',').map(function (x) { return two(x) + ':' + two(m); }).join(', ');
-  else if (/^\d+$/.test(m) && (h === '*' || range)) part = (+m === 0 ? 'jede volle Stunde' : 'stündlich um :' + two(m)) + span;
-  else if (every && (h === '*' || range)) part = 'alle ' + every[1] + ' Minuten' + span;
+  else if (/^\d+$/.test(m) && (h === '*' || range) && !rangeH) part = (+m === 0 ? 'jede volle Stunde' : 'stündlich um :' + two(m)) + span;
+  else if (every && (h === '*' || range) && !rangeH) part = 'alle ' + every[1] + ' Minuten' + span;
   else if (m === '0,30' && (h === '*' || range)) part = 'alle 30 Minuten' + span;
   else if (m === '*' && (h === '*' || range)) part = 'jede Minute' + span;
   else if (/^\d+$/.test(m) && everyH) part = 'alle ' + everyH[1] + ' Stunden';
+  else if (/^\d+$/.test(m) && rangeH) part = 'alle ' + rangeH[3] + ' Stunden' + span;
   if (part === null || days === null) return 'nach eigenem Plan';
   if (!days) return part.indexOf('um ') === 0 ? 'täglich ' + part : part;
   return days + ' ' + part;

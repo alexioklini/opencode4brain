@@ -150,9 +150,11 @@ function problemsHtml(message) {
 
 var DAYS = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'Fr'], ['6', 'Sa'], ['0', 'So']];
 // ---- the plan of a regular run --------------------------------------------------------------
-// What the user picks: how often (once a day at a time, every hour, every 30 or 15 minutes, the
-// latter optionally only between two hours) and on which days. Stored as a cron; a cron made in
-// a chat that the choice cannot show stays until the user picks anew.
+// Two ways: »in Abständen« – every x minutes or hours on chosen days, optionally only between two
+// hours – or »zu festen Zeiten« – one or more times on chosen days. Stored as a cron; fixed times
+// with different minutes need several (»;«, own executions only; the router takes one). A plan
+// made in a chat that this cannot show stays until the user picks anew.
+var EVERY = { min: [5, 10, 15, 20, 30], hour: [1, 2, 3, 4, 6, 8, 12] };
 function cronDaysField(days) {
   var nums = days.map(Number).map(function (d) { return d === 0 ? 7 : d; }).sort(function (a, b) { return a - b; });
   if (nums.length === 7 || !nums.length) return '*';
@@ -173,65 +175,123 @@ function parseDays(field) {
     if (r.length === 1) days.push(String(r[0] % 7));
     else for (var d = r[0]; d <= r[1]; d++) days.push(String(d % 7));
   });
-  return days;
+  return days.filter(function (d, i) { return days.indexOf(d) === i; });
 }
+function two(n) { return ('0' + n).slice(-2); }
 // parsePlan: the choice a cron stands for, or null.
 function parsePlan(cron) {
-  var f = String(cron || '').trim().split(/\s+/);
-  if (f.length !== 5 || f[2] !== '*' || f[3] !== '*') return null;
-  var days = parseDays(f[4]), m = f[0], h = f[1], range = /^(\d+)-(\d+)$/.exec(h);
+  var parts = String(cron || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (!parts.length) return null;
+  var fields = parts.map(function (x) { return x.split(/\s+/); });
+  if (fields.some(function (f) { return f.length !== 5 || f[2] !== '*' || f[3] !== '*' || f[4] !== fields[0][4]; })) return null;
+  var days = parseDays(fields[0][4]);
   if (!days) return null;
-  var plan = { days: days, time: '07:00', from: range ? range[1] : '', to: range ? range[2] : '' };
-  if (/^\d+$/.test(m) && /^\d+$/.test(h)) { plan.freq = 'day'; plan.time = ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2); return plan; }
-  if (h !== '*' && !range) return null;
-  if (m === '0') plan.freq = 'hour';
-  else if (m === '*/30' || m === '0/30' || m === '0,30') plan.freq = '30';
-  else if (m === '*/15' || m === '0/15') plan.freq = '15';
+  // Fixed times: every part a minute and one or more hours.
+  if (fields.every(function (f) { return /^\d+$/.test(f[0]) && /^\d+(,\d+)*$/.test(f[1]); })) {
+    var times = [];
+    fields.forEach(function (f) { f[1].split(',').forEach(function (h) { times.push(two(h) + ':' + two(f[0])); }); });
+    times.sort();
+    return { kind: 'times', times: times, days: days, every: 1, unit: 'hour', from: '', to: '' };
+  }
+  if (parts.length !== 1) return null;
+  var m = fields[0][0], h = fields[0][1];
+  var hm = /^(\*|(\d+)-(\d+))(?:\/(\d+))?$/.exec(h);
+  if (!hm) return null;
+  var plan = { kind: 'every', days: days, times: ['07:00'], from: hm[2] || '', to: hm[3] || '' };
+  var mm = /^(?:\*|0)\/(\d+)$/.exec(m);
+  if (mm && !hm[4]) { plan.unit = 'min'; plan.every = +mm[1]; }
+  else if (m === '0,30' && !hm[4]) { plan.unit = 'min'; plan.every = 30; }
+  else if (m === '0') { plan.unit = 'hour'; plan.every = +(hm[4] || 1); }
   else return null;
-  return plan;
+  return EVERY[plan.unit].indexOf(plan.every) >= 0 ? plan : null;
 }
+// planCron: the cron of a choice; fixed times are grouped by their minute.
 function planCron(plan) {
   var d = cronDaysField(plan.days);
-  if (plan.freq === 'day') { var hm = (plan.time || '07:00').split(':'); return (+hm[1] || 0) + ' ' + (+hm[0] || 0) + ' * * ' + d; }
-  var h = plan.from !== '' && plan.to !== '' ? (+plan.from) + '-' + (+plan.to) : '*';
-  return (plan.freq === 'hour' ? '0' : '*/' + plan.freq) + ' ' + h + ' * * ' + d;
+  if (plan.kind === 'times') {
+    var byMinute = {};
+    plan.times.forEach(function (t) { var x = t.split(':'); (byMinute[+x[1]] = byMinute[+x[1]] || []).push(+x[0]); });
+    return Object.keys(byMinute).sort(function (a, b) { return a - b; }).map(function (m) {
+      return m + ' ' + byMinute[m].sort(function (a, b) { return a - b; }).filter(function (h, i, all) { return all.indexOf(h) === i; }).join(',') + ' * * ' + d;
+    }).join('; ');
+  }
+  var span = plan.from !== '' && plan.to !== '' ? (+plan.from) + '-' + (+plan.to) : '*';
+  if (plan.unit === 'min') return '*/' + plan.every + ' ' + span + ' * * ' + d;
+  return '0 ' + (plan.every > 1 ? span + '/' + plan.every : span) + ' * * ' + d;
 }
-// scheduleFields: the choice in a sheet; ids start with the prefix.
+// scheduleFields: the choice in a sheet; ids start with the prefix. One: only one cron (router).
 function scheduleFields(p, cron) {
   var plan = parsePlan(cron), raw = cron && !plan;
-  plan = plan || { freq: 'day', time: '07:00', days: ['1', '2', '3', '4', '5'], from: '', to: '' };
+  plan = plan || { kind: 'times', times: ['07:00'], days: ['1', '2', '3', '4', '5'], every: 1, unit: 'hour', from: '', to: '' };
   var opt = function (v, label, cur) { return '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + label + '</option>'; };
   var hours = function (cur) { var o = opt('', '–', cur); for (var i = 0; i < 24; i++) o += opt(String(i), i + ' Uhr', cur); return o; };
+  var kind = function (k, label) {
+    return '<label class="mode"><input type="radio" name="' + p + 'kind" value="' + k + '"' + (plan.kind === k ? ' checked' : '') + '><span><b>' + label + '</b></span></label>';
+  };
   return (raw ? '<div class="callout" id="' + p + 'raw">' + icon('clock') + '<span>Bisher: ' + esc(cronText(cron)) + ' (im Chat festgelegt). Eine Wahl unten ersetzt das.</span></div>' : '') +
-    '<div class="field"><label for="' + p + 'freq">Wie oft</label><select id="' + p + 'freq" style="max-width:260px">' +
-      opt('day', 'Einmal am Tag', plan.freq) + opt('hour', 'Jede Stunde', plan.freq) + opt('30', 'Alle 30 Minuten', plan.freq) + opt('15', 'Alle 15 Minuten', plan.freq) + '</select></div>' +
+    '<div class="field"><div class="modes">' + kind('every', 'In Abständen') + kind('times', 'Zu festen Zeiten') + '</div></div>' +
+    '<div id="' + p + 'every"><div class="field"><label>Alle</label><div class="span-row"><select id="' + p + 'n"></select><select id="' + p + 'unit">' +
+      opt('min', 'Minuten', plan.unit) + opt('hour', 'Stunden', plan.unit) + '</select></div></div>' +
+      '<div class="field"><label>Nur zwischen (optional)</label><div class="span-row"><select id="' + p + 'from">' + hours(plan.from) + '</select>' +
+      '<span>und</span><select id="' + p + 'to">' + hours(plan.to) + '</select></div></div></div>' +
+    '<div id="' + p + 'times" class="field"><label>Um</label><div class="times" id="' + p + 'tlist">' + plan.times.map(function (t) {
+      return '<span class="time-item"><input type="time" value="' + esc(t) + '"><button class="btn btn-sm btn-ghost" data-tdel title="Entfernen">' + icon('x') + '</button></span>';
+    }).join('') + '<button class="btn btn-sm" id="' + p + 'tadd">' + icon('plus') + 'Zeit</button></div></div>' +
     '<div class="field"><label>An diesen Tagen</label><div class="days" id="' + p + 'days">' + DAYS.map(function (d) {
       return '<label class="day"><input type="checkbox" value="' + d[0] + '"' + (!raw && plan.days.indexOf(d[0]) >= 0 ? ' checked' : '') + '>' + d[1] + '</label>';
     }).join('') + '</div></div>' +
-    '<div class="field" id="' + p + 'at"><label for="' + p + 'time">Um</label><input type="time" id="' + p + 'time" value="' + esc(plan.time) + '" style="max-width:140px"></div>' +
-    '<div class="field" id="' + p + 'span"><label>Nur zwischen (optional)</label><div class="span-row"><select id="' + p + 'from">' + hours(plan.from) + '</select>' +
-      '<span>und</span><select id="' + p + 'to">' + hours(plan.to) + '</select></div></div>' +
-    '<div class="hint" id="' + p + 'says"></div>';
+    '<div class="hint" id="' + p + 'says"></div>' +
+    '<span class="hidden" id="' + p + 'every0">' + (plan.kind === 'every' ? plan.every : '') + '</span>';
 }
 function bindSchedule(p) {
-  var show = function () {
-    var freq = $(p + 'freq').value;
-    $(p + 'at').classList.toggle('hidden', freq !== 'day');
-    $(p + 'span').classList.toggle('hidden', freq === 'day');
-    var r = readSchedule(p);
-    $(p + 'says').textContent = r.cron ? 'Läuft: ' + cronText(r.cron) + '.' : '';
+  var fillN = function (keep) {
+    var unit = $(p + 'unit').value, cur = keep || $(p + 'n').value;
+    $(p + 'n').innerHTML = EVERY[unit].map(function (n) { return '<option value="' + n + '"' + (String(n) === String(cur) ? ' selected' : '') + '>' + n + '</option>'; }).join('');
   };
-  [p + 'freq', p + 'time', p + 'from', p + 'to'].forEach(function (id) { $(id).onchange = $(id).oninput = show; });
+  var show = function () {
+    var kind = (document.querySelector('[name=' + p + 'kind]:checked') || {}).value || 'times';
+    $(p + 'every').classList.toggle('hidden', kind !== 'every');
+    $(p + 'times').classList.toggle('hidden', kind !== 'times');
+    var r = readSchedule(p);
+    $(p + 'says').textContent = r.cron ? 'Läuft: ' + cronText(r.cron) + '.' : r.error || '';
+  };
+  var bindTimes = function () {
+    $(p + 'tlist').querySelectorAll('input').forEach(function (i) { i.onchange = i.oninput = show; });
+    $(p + 'tlist').querySelectorAll('[data-tdel]').forEach(function (b) {
+      b.onclick = function () { if ($(p + 'tlist').querySelectorAll('.time-item').length > 1) b.parentNode.remove(); show(); };
+    });
+  };
+  fillN($(p + 'every0').textContent);
+  $(p + 'unit').onchange = function () { fillN(); show(); };
+  [p + 'n', p + 'from', p + 'to'].forEach(function (id) { $(id).onchange = show; });
+  document.querySelectorAll('[name=' + p + 'kind]').forEach(function (r) { r.onchange = show; });
   $(p + 'days').querySelectorAll('input').forEach(function (c) { c.onchange = show; });
+  $(p + 'tadd').onclick = function () {
+    var item = document.createElement('span');
+    item.className = 'time-item';
+    item.innerHTML = '<input type="time" value="12:00"><button class="btn btn-sm btn-ghost" data-tdel title="Entfernen">' + icon('x') + '</button>';
+    $(p + 'tlist').insertBefore(item, $(p + 'tadd'));
+    bindTimes();
+    show();
+  };
+  bindTimes();
   show();
 }
 // readSchedule: {cron} or {error}; {keep: true} when nothing was picked for a plan from a chat.
-function readSchedule(p) {
+function readSchedule(p, one) {
   var days = [].slice.call($(p + 'days').querySelectorAll('input:checked')).map(function (c) { return c.value; });
   if (!days.length) return $(p + 'raw') ? { keep: true } : { error: 'Bitte mindestens einen Tag wählen.' };
+  var kind = (document.querySelector('[name=' + p + 'kind]:checked') || {}).value || 'times';
+  if (kind === 'times') {
+    var times = [].slice.call($(p + 'tlist').querySelectorAll('input')).map(function (i) { return i.value; }).filter(Boolean);
+    if (!times.length) return { error: 'Bitte mindestens eine Uhrzeit angeben.' };
+    var cron = planCron({ kind: 'times', times: times, days: days });
+    if (one && cron.indexOf(';') >= 0) return { error: 'Hier müssen alle Uhrzeiten dieselben Minuten haben (z. B. 07:00 und 12:00).' };
+    return { cron: cron };
+  }
   var from = $(p + 'from').value, to = $(p + 'to').value;
   if ((from === '') !== (to === '') || (from !== '' && +from > +to)) return { error: 'Bitte zwei Uhrzeiten wählen, die erste früher.' };
-  return { cron: planCron({ freq: $(p + 'freq').value, time: $(p + 'time').value, days: days, from: from, to: to }) };
+  return { cron: planCron({ kind: 'every', every: +$(p + 'n').value, unit: $(p + 'unit').value, days: days, from: from, to: to }) };
 }
 
 function execSheet(key, x) {

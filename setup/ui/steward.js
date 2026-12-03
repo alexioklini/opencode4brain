@@ -353,7 +353,7 @@ function centralSheet(agent) {
       var m = (document.querySelector('[name=cm]:checked') || {}).value || 'manual';
       var body = { runners: picked, mode: m, values: readFields(def.inputs, 'cv-') };
       if (m === 'schedule') {
-        var plan = readSchedule('cs-');
+        var plan = readSchedule('cs-', true);
         if (plan.error) { $('c-err').textContent = plan.error; $('c-err').classList.remove('hidden'); return; }
         body.schedule = plan.keep ? c.schedule : { cron: plan.cron, tz: 'Europe/Vienna' };
       }
