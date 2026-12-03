@@ -1164,6 +1164,7 @@ function settingsView(s) {
 }
 
 // [ok (true | 'warn' | false), text, detail]
+var CHECK_WORDS = { 'LLM-Router': 'Verbindung zu den Sprachmodellen', 'PII-Dienst': 'Datenschutz-Prüfung', 'PII-Dienst, Nutzerschlüssel': 'Datenschutz-Prüfung: Anmeldung' };
 function userChecks(s) {
   var list = [];
   if (!s.cli.installed) list.push([false, 'Brain-Agent ist nicht installiert', 'Die Einrichtung erfolgt im Admin-Bereich.']);
@@ -1171,16 +1172,20 @@ function userChecks(s) {
   if (s.user) list.push([true, 'Angemeldet als ' + s.user.display_name, s.user.teams && s.user.teams.length ? 'Team ' + s.user.teams.join(', ') : '']);
   var missing = (s.credentials || []).filter(function (c) { return !c.present; });
   if (missing.length) list.push([false, 'Zugangsdaten fehlen', missing.map(function (c) { return c.label; }).join(', ')]);
+  // The checks of the manifest are named for the IT (»LLM-Router«, »PII-Dienst«); here in the users' words.
   (s.checks || []).forEach(function (c) {
     var i = c.text.indexOf(': ');
-    var name = i > 0 ? c.text.slice(0, i) : c.text, detail = i > 0 ? c.text.slice(i + 2).replace(/\s*\([^)]*\)\s*$/, '') : '';
-    list.push([c.ok, name, detail]);
+    var name = i > 0 ? c.text.slice(0, i) : c.text, detail = i > 0 ? c.text.slice(i + 2) : '';
+    var word = CHECK_WORDS[name] || name;
+    var why = c.ok ? '' : /abgelehnt/.test(detail) ? 'Zugang abgelehnt – bitte an die IT wenden.'
+      : /nicht erreichbar/.test(detail) ? 'Keine Verbindung – bitte an die IT wenden.' : 'Funktioniert gerade nicht – bitte an die IT wenden.';
+    list.push([c.ok, word, why]);
   });
   if (s.cli.installed) {
-    list.push([s.service.running, s.service.running ? 'Brain-Agent-Dienst läuft' : 'Der Brain-Agent-Dienst antwortet nicht',
-      s.service.running && s.service.sessions ? s.service.sessions + ' laufende Sitzung(en)' : '']);
+    list.push([s.service.running, s.service.running ? 'Brain-Agent arbeitet im Hintergrund' : 'Brain-Agent antwortet gerade nicht',
+      s.service.running && s.service.sessions ? (s.service.sessions === 1 ? 'Ein Chat arbeitet gerade' : s.service.sessions + ' Chats arbeiten gerade') : '']);
     var bad = (s.plugins || []).filter(function (p) { return p.status && p.status !== 'active'; });
-    if (bad.length) list.push([false, 'Erweiterungen nicht geladen', bad.map(function (p) { return p.name; }).join(', ')]);
+    if (bad.length) list.push([false, 'Nicht alles ist geladen', 'Bitte an die IT wenden.']);
   }
   if (s.config.exists && !s.config.valid) list.push([false, 'Die Konfiguration ist fehlerhaft', 'Bitte an die IT wenden.']);
   if (s.other_cli) list.push([false, 'Eine zweite Installation stört', 'Bitte an die IT wenden.']);
