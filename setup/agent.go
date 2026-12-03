@@ -100,7 +100,10 @@ func (e *env) readAgent() *agentInfo {
 
 // alive: the service wrote a sign of life in the last three minutes.
 func (a *agentInfo) alive(now time.Time) bool {
-	if a == nil || a.PID == 0 || a.State == "stopped" {
+	// A service that is handing over (restarting) or whose process is gone is not alive: else the
+	// successor launchd starts after an update took it for a running one and quit with 0 – and
+	// launchd does not start a service again after an exit of 0 (2026-12-03, MacBook Air).
+	if a == nil || a.PID == 0 || a.State == "stopped" || a.State == "restarting" || !processAlive(a.PID) {
 		return false
 	}
 	beat, err := time.Parse(time.RFC3339, a.Beat)

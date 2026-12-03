@@ -727,6 +727,8 @@ Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Au
 
 **Löschen** einer Automation (seit 0.9.5): eine eigene Ausführung wird mitsamt Automation gelöscht (sonst legte der Abgleich sie wieder an); eine von Hand oder im Chat angelegte direkt; eine von der IT geplante (Router-Agent) nicht.
 
+**Der Update-Dienst kommt nach seinem Selbst-Update wieder** (seit 0.9.8): Ein Dienst gilt nur als lebendig, wenn sein Prozess wirklich läuft und er nicht gerade übergibt („restarting“). Vorher hielt der Nachfolger, den launchd nach dem Update startete, den gerade beendeten Vorgänger für aktiv, beendete sich mit 0 – und launchd startet nach einem Ende mit 0 nicht neu (`KeepAlive/SuccessfulExit=false`). Der Dienst blieb weg, bis die App ihn nach einigen Minuten wieder anstieß.
+
 **Die App folgt dem Update-Dienst** (seit 0.9.7): Tauscht der Update-Dienst das Programm aus, merkt die App das am Zeitstempel der Datei, startet sich mit der neuen Version neu (das Fenster nur, wenn es offen war) und meldet danach die neue Version. Vorher lief sie mit dem alten Code weiter, zeigte die alte Oberfläche und meldete die alte Version an den Router; eine alte App (bis 0.9.6) lud außerdem alle 5 Minuten den Update-Dienst neu. Einmal muss eine alte App noch von Hand beendet und geöffnet werden.
 
 **Erzwungene Updates warten auf den neuen Stand** (seit 0.9.7): Zeigt das Manifest beim Eintreffen des Befehls noch keinen neueren Stand (GitHubs Kopie von bis zu 5 Minuten), fragt der Update-Dienst 10 Minuten lang jede Minute nach, bevor er „war schon aktuell“ meldet.

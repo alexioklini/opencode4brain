@@ -4,6 +4,7 @@ package main
 
 import (
 	"os/exec"
+	"syscall"
 	"time"
 )
 
@@ -14,3 +15,12 @@ func shortPathName(path string) string { return "" }
 
 // holdAgentLock: launchd keeps one update service; nothing to hold here.
 func holdAgentLock(wait time.Duration) bool { return true }
+
+// processAlive: a process of that id exists (signal 0 asks without sending anything).
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
+}
