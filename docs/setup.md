@@ -727,6 +727,10 @@ Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Au
 
 **Löschen** einer Automation (seit 0.9.5): eine eigene Ausführung wird mitsamt Automation gelöscht (sonst legte der Abgleich sie wieder an); eine von Hand oder im Chat angelegte direkt; eine von der IT geplante (Router-Agent) nicht.
 
+**Die App folgt dem Update-Dienst** (seit 0.9.7): Tauscht der Update-Dienst das Programm aus, merkt die App das am Zeitstempel der Datei, startet sich mit der neuen Version neu (das Fenster nur, wenn es offen war) und meldet danach die neue Version. Vorher lief sie mit dem alten Code weiter, zeigte die alte Oberfläche und meldete die alte Version an den Router; eine alte App (bis 0.9.6) lud außerdem alle 5 Minuten den Update-Dienst neu. Einmal muss eine alte App noch von Hand beendet und geöffnet werden.
+
+**Erzwungene Updates warten auf den neuen Stand** (seit 0.9.7): Zeigt das Manifest beim Eintreffen des Befehls noch keinen neueren Stand (GitHubs Kopie von bis zu 5 Minuten), fragt der Update-Dienst 10 Minuten lang jede Minute nach, bevor er „war schon aktuell“ meldet.
+
 **Ein Update-Dienst** unter Windows (seit 0.9.5): ein benannter Mutex `Local\brain-setup-update-service` lässt nur einen laufen; ein Nachfolger nach einem Update (`--replace`) wartet bis 30 Sekunden auf die Freigabe. Vorher konnten mehrere gleichzeitig laufen (Anmeldung, Fenster, Update) und sich gegenseitig Downloads sperren.
 
 **Fehlgeschlagene Automationen** zeigen ihren Grund: die Ausgabe des letzten Laufs aus opencode (`lastOutput`, die letzten 4000 Zeichen) als „Letzter Fehler“ auf ihrer Seite und die letzte Zeile in der Liste. Ein Lauf, der schon beim Start scheitert (`agents run`/`agents exec`, z. B. ein fehlender Wert), steht als „Fehlgeschlagen“ mit Grund unter „Alle Läufe“.

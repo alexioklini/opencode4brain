@@ -42,10 +42,12 @@ type appServer struct {
 	// Called when the state changed (icon) and when the window is asked for (tray).
 	onStatus func(*deviceStatus)
 	onShow   func()
-	runs     agentRuns // the specialised agents started from this app
-	onQuit   func()
-	chat     chatState  // the chats of the left list (chat.go)
-	proxy    *chatProxy // the chat on the right (chat_proxy.go)
+	// windowOpen: whether the window is up (a restart for a new version opens it again only then).
+	windowOpen func() bool
+	runs       agentRuns // the specialised agents started from this app
+	onQuit     func()
+	chat       chatState  // the chats of the left list (chat.go)
+	proxy      *chatProxy // the chat on the right (chat_proxy.go)
 }
 
 type operation struct {
@@ -154,8 +156,20 @@ func (a *appServer) refresh() *deviceStatus {
 func (a *appServer) watchAgent() {
 	last, lastFiles := "", ""
 	lastStart := time.Time{}
+	program := programStamp(a.base.appProgram())
 	for range time.Tick(10 * time.Second) {
 		e := a.base
+		// The update service put a new version of this program in place: the app starts anew with
+		// it, or it would go on with the old window and report the old version.
+		if now := programStamp(e.appProgram()); !now.IsZero() && !now.Equal(program) {
+			program = now
+			a.mu.Lock()
+			busy := a.op != nil && a.op.Running
+			a.mu.Unlock()
+			if !busy {
+				a.restartIfReplaced()
+			}
+		}
 		info := e.readAgent()
 		key := ""
 		if info != nil {
@@ -608,7 +622,11 @@ func (a *appServer) restartIfReplaced() {
 	}
 	a.broadcast(event{"restart", nil})
 	time.Sleep(500 * time.Millisecond)
-	cmd := exec.Command(program, "app", "--replace")
+	args := []string{"app", "--replace"}
+	if a.windowOpen != nil && !a.windowOpen() {
+		args = append(args, "--background")
+	}
+	cmd := exec.Command(program, args...)
 	hideWindow(cmd)
 	if cmd.Start() == nil && a.onQuit != nil {
 		a.onQuit()
@@ -931,4 +949,16 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 		return
 	}
 	answer(w, 200, map[string]bool{"ok": true})
+}
+
+// programStamp: when the file behind a program path (a link on macOS) last changed.
+func programStamp(path string) time.Time {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }

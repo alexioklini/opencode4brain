@@ -80,6 +80,21 @@ func (w *windowKeeper) show() {
 	w.cmd, w.done = cmd, done
 }
 
+// open: the window is up now.
+func (w *windowKeeper) open() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.cmd == nil {
+		return false
+	}
+	select {
+	case <-w.done:
+		return false
+	default:
+		return true
+	}
+}
+
 func (w *windowKeeper) close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -121,6 +136,7 @@ func runApp(e *env, o *options) int {
 
 	keeper := &windowKeeper{url: srv.url(), srv: srv}
 	srv.onShow = keeper.show
+	srv.windowOpen = keeper.open
 	go srv.watchAgent()
 	showAtStart := !o.has("background")
 	runTray(e, srv, keeper, showAtStart)

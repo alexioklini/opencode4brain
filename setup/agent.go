@@ -35,7 +35,10 @@ var (
 	agentCheckEvery   = 10 * time.Minute
 	agentIdleNeeded   = 5 * time.Minute
 	agentCommandEvery = time.Minute
-	agentTick         = 15 * time.Second
+	// forcedPatience: how long a forced update waits for a newer state to show before it counts
+	// as »already current« (GitHub serves the manifest as a copy of up to five minutes).
+	forcedPatience = 10 * time.Minute
+	agentTick      = 15 * time.Second
 	// A notice about a finished update stays this long (a new opencode window still sees it).
 	agentNoticeKeep = 30 * time.Minute
 	// The longest lead time the router may ask for.
@@ -116,6 +119,8 @@ type agent struct {
 	nextCheck time.Time
 	nextCmd   time.Time
 	stamp     time.Time // of this program's file at the start
+	// commandSeen: forced updates that met no newer state yet, since when (forcedPatience).
+	commandSeen map[string]time.Time
 }
 
 func runAgent(e *env, o *options) int {
@@ -510,20 +515,37 @@ func (a *agent) pollCommand() {
 	if c.ID == st.LastCommand || (a.info.Forced != nil && a.info.Forced.ID == c.ID) {
 		return
 	}
-	st.LastCommand = c.ID
-	e.saveState(st)
-	e.say("Update-Dienst: der Router erzwingt ein Update (%s)", c.ID)
-
-	// Up to date already: nothing to tell anybody.
+	// Up to date already? A command given right after a new state was published often meets
+	// GitHub's copy of the old manifest (up to five minutes): it is asked again every minute for
+	// a while before it counts as »already current« – else the command would just fade away.
 	set := e.loadSettings()
 	if m, _, err := loadManifest(set.Sources, set.Channel, st.Serial); err == nil {
 		a.m = m
 		a.info.Serial = m.Serial
 		if exists(e.cliPath()) && exists(e.configFile()) && len(a.pending(m, set, st)) == 0 {
+			if a.commandSeen == nil {
+				a.commandSeen = map[string]time.Time{}
+			}
+			first, seen := a.commandSeen[c.ID]
+			if !seen {
+				a.commandSeen[c.ID] = e.now()
+				e.say("Update-Dienst: der Router erzwingt ein Update (%s); noch kein neuer Stand sichtbar, ich frage weiter", c.ID)
+				return
+			}
+			if e.now().Sub(first) < forcedPatience {
+				return
+			}
+			st.LastCommand = c.ID
+			e.saveState(st)
+			delete(a.commandSeen, c.ID)
 			a.ack(c.ID, "current", fmt.Sprintf("bereits auf Stand %d", m.Serial))
 			return
 		}
 	}
+	st.LastCommand = c.ID
+	e.saveState(st)
+	delete(a.commandSeen, c.ID)
+	e.say("Update-Dienst: der Router erzwingt ein Update (%s)", c.ID)
 	grace := time.Duration(c.GraceSeconds) * time.Second
 	if grace < 0 {
 		grace = 0

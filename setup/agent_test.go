@@ -213,10 +213,20 @@ func TestRouterForcesAnUpdateDuringAChat(t *testing.T) {
 		t.Errorf("acks:\n%s", acks)
 	}
 
-	// Already at the state: a new command is answered at once, nobody is bothered.
+	// Already at the state: nobody is bothered. The command is asked again for a while (the
+	// manifest may still be GitHub's old copy), then answered as current.
 	f.mu.Lock()
 	f.command, f.acks = `{"id":"c2","kind":"update","grace_seconds":0}`, nil
 	f.mu.Unlock()
+	a.nextCmd = time.Time{}
+	a.turn()
+	f.mu.Lock()
+	acks = strings.Join(f.acks, "\n")
+	f.mu.Unlock()
+	if a.info.Forced != nil || strings.Contains(acks, `"state":"current"`) {
+		t.Errorf("answered at once although a newer state may still come: %+v\n%s", a.info.Forced, acks)
+	}
+	a.commandSeen["c2"] = time.Now().Add(-forcedPatience - time.Second)
 	a.nextCmd = time.Time{}
 	a.turn()
 	f.mu.Lock()
