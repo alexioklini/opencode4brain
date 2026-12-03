@@ -45,7 +45,14 @@ case "$1 $2" in
     echo ']}' ;;
   "service restart") echo restarted ;;
   "api experimental.automation.list") cat "$D/automations" 2>/dev/null || echo '{"data":[]}' ;;
-  "api experimental.automation.create"|"api experimental.automation.delete") echo '{"data":{}}' ;;
+  "api experimental.automation.delete") echo '{"data":{}}' ;;
+  "api experimental.automation.create")
+    # as opencode 2.4.3: a shell action needs a session
+    case "$*" in
+      *'"type":"shell"'*) case "$*" in *'"sessionID":"ses_'*) echo '{"data":{}}' ;; *) echo 'A shell action needs a session' >&2; exit 1 ;; esac ;;
+      *) echo '{"data":{}}' ;;
+    esac ;;
+  "api session.get") echo '{"data":{"id":"ses_run"}}' ;;
   "api session.create") echo '{"data":{"id":"ses_run"}}' ;;
   "api session.prompt") echo '{"data":{}}' ;;
   "api session.permission.list") echo '{"data":[]}' ;;

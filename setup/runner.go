@@ -359,10 +359,7 @@ func (e *env) syncCentralAutomations(s *centralState) {
 			if a.Central.Schedule.TZ != "" {
 				trigger["tz"] = a.Central.Schedule.TZ
 			}
-			err = e.api("experimental.automation.create", nil, map[string]any{
-				"name": name, "directory": e.home, "trigger": trigger,
-				"action": map[string]string{"type": "shell", "command": shellProgram(e.cliProgram()) + " runner run " + a.ID + " --trigger schedule"},
-			}, nil)
+			err = e.createShellAutomation(name, trigger, shellProgram(e.cliProgram())+" runner run "+a.ID+" --trigger schedule")
 		} else {
 			tried := func(tag string) bool {
 				for _, t := range s.EventTried {

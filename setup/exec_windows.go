@@ -5,6 +5,9 @@ package main
 import (
 	"os/exec"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // hideWindow keeps a console program started from the app (powershell, opencode, tasklist)
@@ -25,4 +28,23 @@ func shortPathName(path string) string {
 		return ""
 	}
 	return syscall.UTF16ToString(buf[:n])
+}
+
+var agentMutex windows.Handle
+
+// holdAgentLock: one update service per user. The named mutex is held for the life of the
+// process; a successor (--replace) waits for the old one to let go. false: another one runs.
+func holdAgentLock(wait time.Duration) bool {
+	name, _ := windows.UTF16PtrFromString(`Local\brain-setup-update-service`)
+	h, err := windows.CreateMutex(nil, false, name)
+	if err != nil && h == 0 {
+		return true // no lock to be had: as before
+	}
+	ev, _ := windows.WaitForSingleObject(h, uint32(wait/time.Millisecond))
+	if ev == windows.WAIT_OBJECT_0 || ev == windows.WAIT_ABANDONED {
+		agentMutex = h
+		return true
+	}
+	windows.CloseHandle(h)
+	return false
 }

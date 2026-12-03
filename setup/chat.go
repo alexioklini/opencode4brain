@@ -565,6 +565,28 @@ func (a *appServer) automationAction(w http.ResponseWriter, path string, req req
 			return
 		}
 		answer(w, 200, map[string]bool{"ok": true})
+	case "automations/delete":
+		// The IT's automations come back from the router: not here. An own execution's automation
+		// goes with its execution (else the next sync makes it anew); any other one directly.
+		if m != nil {
+			fail(w, 403, "Diese Automation plant die IT.")
+			return
+		}
+		if em := execOf(*x); em != nil {
+			if ex, _, _ := a.base.executionAgent(em[1]); ex != nil {
+				if err := a.base.deleteExecution(ex.ID); err != nil {
+					fail(w, 500, err.Error())
+					return
+				}
+			}
+		}
+		if err := a.base.oc("DELETE", "/api/experimental/automation/"+url.PathEscape(x.ID), nil, nil); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		a.base.syncLocal()
+		a.broadcast(event{"agentdefs", nil})
+		answer(w, 200, map[string]bool{"ok": true})
 	case "automations/run":
 		// Now, by hand: a run of the agent with the values of its plan, as the schedule would start it.
 		if em := execOf(*x); em != nil {

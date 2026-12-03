@@ -429,10 +429,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				trigger["tz"] = p.sched.TZ
 			}
 			command := shellProgram(e.cliProgram()) + " " + p.command
-			err = e.api("experimental.automation.create", nil, map[string]any{
-				"name": name, "directory": e.home, "trigger": trigger,
-				"action": map[string]string{"type": "shell", "command": command},
-			}, nil)
+			err = e.createShellAutomation(name, trigger, command)
 		} else if p.event != nil {
 			tried := func(tag string) bool { return data.tried(e, tag) }
 			if p.x != nil {
@@ -667,10 +664,7 @@ func (e *env) mendForeignCommand(x automationInfo) {
 	if x.Trigger.TZ != "" {
 		trigger["tz"] = x.Trigger.TZ
 	}
-	if err := e.api("experimental.automation.create", nil, map[string]any{
-		"name": x.Name, "directory": e.home, "trigger": trigger,
-		"action": map[string]string{"type": "shell", "command": want},
-	}, nil); err != nil {
+	if err := e.createShellAutomation(x.Name, trigger, want); err != nil {
 		e.say("Hinweis: Automation %s nicht erneuert: %v", x.Name, err)
 		return
 	}
@@ -706,4 +700,56 @@ func (e *env) execProblems() map[string]string {
 		json.Unmarshal(data, &out)
 	}
 	return out
+}
+
+// ---- the session of the shell automations ----------------------------------------------------
+
+// opencode (≥ 2.4.3) takes a shell automation only with a session it belongs to (»A shell action
+// needs a session«). All of brain-setup's hang on one session of their own, hidden in the app's
+// chat list (metadata.setup); its id is kept and the session made anew when it is gone.
+func (e *env) automationSessionFile() string { return filepath.Join(e.base, "automation-session.json") }
+
+func (e *env) automationSession() (string, error) {
+	var kept struct {
+		ID string `json:"id"`
+	}
+	if data, err := os.ReadFile(e.automationSessionFile()); err == nil {
+		json.Unmarshal(data, &kept)
+	}
+	if kept.ID != "" {
+		var s struct {
+			ID string `json:"id"`
+		}
+		if e.api("session.get", map[string]string{"sessionID": kept.ID}, nil, &s) == nil && s.ID == kept.ID {
+			return kept.ID, nil
+		}
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err := e.api("session.create", nil, map[string]any{
+		"title":    "Brain-Agent: Automationen",
+		"location": map[string]string{"directory": e.home},
+		"metadata": map[string]any{"setup": true, "unattended": true},
+	}, &made); err != nil {
+		return "", err
+	}
+	if made.ID == "" {
+		return "", fmt.Errorf("keine Sitzung für die Automationen")
+	}
+	data, _ := json.Marshal(map[string]string{"id": made.ID})
+	writeAtomic(e.automationSessionFile(), data, 0o600)
+	return made.ID, nil
+}
+
+// createShellAutomation makes a cron automation that runs a command, in brain-setup's session.
+func (e *env) createShellAutomation(name string, trigger map[string]string, command string) error {
+	session, err := e.automationSession()
+	if err != nil {
+		return err
+	}
+	return e.api("experimental.automation.create", nil, map[string]any{
+		"sessionID": session, "name": name, "directory": e.home, "trigger": trigger,
+		"action": map[string]string{"type": "shell", "command": command},
+	}, nil)
 }

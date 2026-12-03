@@ -129,6 +129,16 @@ func runAgent(e *env, o *options) int {
 			time.Sleep(250 * time.Millisecond)
 		}
 	}
+	// One update service only (Windows: a named mutex). Several started at once – at login, by
+	// the window, after an update – each saw no other and ran on, multiplying with every update.
+	wait := time.Duration(0)
+	if o.has("replace") {
+		wait = 30 * time.Second
+	}
+	if !holdAgentLock(wait) {
+		fmt.Fprintln(e.out, "Der Update-Dienst läuft schon.")
+		return exitOK
+	}
 	defer e.openLog()()
 	quiet := *e
 	quiet.out = io.Discard

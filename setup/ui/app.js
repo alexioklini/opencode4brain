@@ -741,6 +741,7 @@ function autoPage(id) {
   var actions = '';
   if ((x.managed || x.execution) && x.kind === 'cron') actions += '<button class="btn btn-primary" data-auto-act="run">' + icon('play') + 'Jetzt ausführen</button>';
   if (x.execution) actions += '<button class="btn" data-exec-edit="' + esc(x.execution) + '">' + icon('pencil') + 'Ändern</button>';
+  if (!x.managed) actions += '<button class="btn btn-danger" data-auto-del>Löschen</button>';
   if (!x.managed && x.status !== 'done') actions += '<button class="btn" data-auto-act="' + (x.status === 'paused' ? 'resume' : 'pause') + '">' + icon(x.status === 'paused' ? 'play' : 'pause') + (x.status === 'paused' ? 'Fortsetzen' : 'Pausieren') + '</button>';
   var rows = [
     ['Wann', esc(x.cron ? 'Regelmäßig: ' + cronText(x.cron) : x.kind === 'event' ? 'Bei einem Ereignis' : x.when || '–')],
@@ -888,6 +889,14 @@ function bindPage() {
   main.querySelectorAll('[data-exec-edit]').forEach(function (b) {
     b.onclick = function () { var x = execById(b.dataset.execEdit); if (x) execSheet(x.agent, x); else toast('Diese Ausführung gibt es nicht mehr.'); };
   });
+  var del = main.querySelector('[data-auto-del]');
+  if (del) del.onclick = function () {
+    if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich löschen?'; return; }
+    del.disabled = true;
+    api('POST', 'automations/delete', { id: state.view.id }).then(function () {
+      toast('Gelöscht.'); loadAutos(); loadLocal(); go({ kind: 'autos' });
+    }).catch(function (e) { toast(e.message); del.disabled = false; });
+  };
   main.querySelectorAll('[data-auto-act]').forEach(function (b) {
     b.onclick = function () {
       var act = b.dataset.autoAct;

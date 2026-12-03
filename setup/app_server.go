@@ -420,7 +420,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move":
 		a.chatAction(w, path, req)
 		return
-	case "automations/pause", "automations/resume", "automations/run":
+	case "automations/pause", "automations/resume", "automations/run", "automations/delete":
 		a.automationAction(w, path, req)
 		return
 	case "choose":

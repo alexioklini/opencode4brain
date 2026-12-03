@@ -723,6 +723,12 @@ neue Version gilt ab dem nächsten Lauf. Zeitplan und Ereignis werden opencode-A
 schedule`. Anders als die des Routers lassen sie sich unter „Automationen“ pausieren und ändern.
 Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation. Unter Windows beginnt der Befehl mit dem Programmpfad ohne Anführungszeichen (bei Leerzeichen die 8.3-Kurzform), damit er in PowerShell und cmd.exe gleich läuft – opencode lässt beide Shells zu. Eine Automation, deren Befehl oder Plan nicht mehr stimmt (alte Version, geänderter Zeitplan), legt der Abgleich neu an.
 
+**Shell-Automationen brauchen eine Sitzung** (opencode ≥ 2.4.3, sonst „A shell action needs a session“, HTTP 400): brain-setup hängt alle an eine eigene, in der Chatliste verborgene Sitzung „Brain-Agent: Automationen“ (`metadata.setup`), deren Kennung in `~/.brain-setup/automation-session.json` steht; fehlt sie, wird sie neu angelegt (seit 0.9.5). Kann eine Automation nicht angelegt werden, steht der Grund bei der Ausführung („Läuft nicht von selbst: …“). Im Chat angelegte Automationen, die `agents exec <id>` einer vorhandenen Ausführung aufrufen, übernimmt brain-setup (gelöscht und unter eigenem Namen neu angelegt, nie doppelt); andere, die brain-setup aufrufen, bekommen einen lauffähigen Befehl.
+
+**Löschen** einer Automation (seit 0.9.5): eine eigene Ausführung wird mitsamt Automation gelöscht (sonst legte der Abgleich sie wieder an); eine von Hand oder im Chat angelegte direkt; eine von der IT geplante (Router-Agent) nicht.
+
+**Ein Update-Dienst** unter Windows (seit 0.9.5): ein benannter Mutex `Local\brain-setup-update-service` lässt nur einen laufen; ein Nachfolger nach einem Update (`--replace`) wartet bis 30 Sekunden auf die Freigabe. Vorher konnten mehrere gleichzeitig laufen (Anmeldung, Fenster, Update) und sich gegenseitig Downloads sperren.
+
 **Fehlgeschlagene Automationen** zeigen ihren Grund: die Ausgabe des letzten Laufs aus opencode (`lastOutput`, die letzten 4000 Zeichen) als „Letzter Fehler“ auf ihrer Seite und die letzte Zeile in der Liste. Ein Lauf, der schon beim Start scheitert (`agents run`/`agents exec`, z. B. ein fehlender Wert), steht als „Fehlgeschlagen“ mit Grund unter „Alle Läufe“.
 
 **Läufe eigener Agenten bleiben auf dem Gerät** (keine Meldung an den Router). Jeder Lauf trägt

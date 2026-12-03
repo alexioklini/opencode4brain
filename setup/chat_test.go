@@ -84,7 +84,13 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 		case r.URL.Path == "/api/experimental/automation":
 			data(`[{"id":"aut_1","name":"ORF-Headlines jede Stunde","status":"active","trigger":{"type":"cron","cron":"0 * * * *"},
 			  "lastOutcome":"failed","lastOutput":"starte …\nunbekannter eigener Agent \"orf\""},
-			 {"id":"aut_2","name":"Ruhig","status":"active","trigger":{"type":"cron","cron":"0 7 * * *"},"lastOutcome":"fired","lastOutput":"alles gut"}]`)
+			 {"id":"aut_2","name":"Ruhig","status":"active","trigger":{"type":"cron","cron":"0 7 * * *"},"lastOutcome":"fired","lastOutput":"alles gut"},
+			 {"id":"aut_it","name":"Brain-Agent KYC (brain-agent kyc@3)","status":"active","trigger":{"type":"cron","cron":"0 6 * * *"}}]`)
+		case strings.HasPrefix(r.URL.Path, "/api/experimental/automation/") && r.Method == "DELETE":
+			f.mu.Lock()
+			f.deleted = append(f.deleted, strings.TrimPrefix(r.URL.Path, "/api/experimental/automation/"))
+			f.mu.Unlock()
+			w.WriteHeader(204)
 		case r.URL.Path == "/api/session/s-new" && r.Method == "DELETE":
 			f.mu.Lock()
 			f.deleted = append(f.deleted, "s-new")
@@ -250,7 +256,7 @@ func TestFailedAutomationShowsItsReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := view["automations"].([]automationItem)
-	if len(items) != 2 || !strings.Contains(items[0].Output, "unbekannter eigener Agent") || items[1].Output != "" {
+	if len(items) != 3 || !strings.Contains(items[0].Output, "unbekannter eigener Agent") || items[1].Output != "" {
 		t.Fatalf("automations: %+v", items)
 	}
 }
@@ -279,5 +285,30 @@ func TestChatMovesToAnotherFolder(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.moved) != 1 || f.moved[0] != "s-idle → "+target+" queue" {
 		t.Errorf("moves: %v", f.moved)
+	}
+}
+
+// An automation made by hand or in a chat is deleted; one the IT plans is not.
+func TestDeleteAutomation(t *testing.T) {
+	d := newDevice(t)
+	f := newFakeOcService(t, d)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	srv.automationAction(rec, "automations/delete", request{ID: "aut_it"})
+	if rec.Code != 403 {
+		t.Errorf("the IT's automation: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	srv.automationAction(rec, "automations/delete", request{ID: "aut_2"})
+	if rec.Code != 200 {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if strings.Join(f.deleted, ",") != "aut_2" {
+		t.Errorf("deleted: %v", f.deleted)
 	}
 }
