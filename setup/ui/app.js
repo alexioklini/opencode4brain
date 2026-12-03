@@ -565,6 +565,12 @@ function newMenu(anchor) {
   if (s.desktop && s.desktop.installed) items.push({ label: 'Stattdessen in der Desktop-App', icon: 'window', act: function () { openOutside('desktop-new'); } });
   popup(anchor, items);
 }
+// choose opens the folder or file dialog: the window's own (Windows: brainChoose, in front of it),
+// else the app's; resolves to the path, "" when cancelled.
+function choose(kind) {
+  if (window.brainChoose) return Promise.resolve(window.brainChoose(kind));
+  return api('POST', kind === 'file' ? 'choosefile' : 'choose', {}).then(function (res) { return res.dir || res.file || ''; });
+}
 function setDir(d) { state.dir = d === state.home ? '' : d; store('dir', state.dir); drawSide(); }
 function openOutside(what) {
   api('POST', 'open', { what: what, dir: state.dir }).then(function () {
