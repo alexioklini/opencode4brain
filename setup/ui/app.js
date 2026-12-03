@@ -258,8 +258,64 @@ function initials(name) {
   return String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase();
 }
 // The agent's own symbol, else its initials in the colour of its category.
+// fitSvg: an icon drawn for a fixed size (width/height, no viewBox – often so from an LLM) is
+// cut to its top left corner when shown smaller; with a viewBox it scales and stays centred.
+var fitted = {};
+function fitSvg(svg) {
+  if (fitted[svg]) return fitted[svg];
+  var out = svg;
+  try {
+    var doc = new DOMParser().parseFromString(svg, 'image/svg+xml'), el = doc.documentElement;
+    if (el && el.nodeName.toLowerCase() === 'svg' && !doc.querySelector('parsererror')) {
+      var w = parseFloat(el.getAttribute('width')), h = parseFloat(el.getAttribute('height'));
+      if (!el.getAttribute('viewBox') && w > 0 && h > 0) el.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      if (el.getAttribute('viewBox')) { el.removeAttribute('width'); el.removeAttribute('height'); }
+      if (!el.getAttribute('xmlns')) el.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      centreMotif(el);
+      out = new XMLSerializer().serializeToString(el);
+    }
+  } catch (e) { /* shown as it is */ }
+  fitted[svg] = out;
+  return out;
+}
+// centreMotif: the shapes on a full-size background (a tile) moved so that their outline sits in
+// the middle – icons drawn by an LLM are often a little off. Measured off screen; anything odd
+// (no background, transforms on the root, nothing to measure) stays as it is.
+function centreMotif(el) {
+  var vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || !(vb[2] > 0 && vb[3] > 0)) return;
+  var box = document.createElement('div');
+  box.style.cssText = 'position:absolute;left:-9999px;top:0;width:' + vb[2] + 'px;height:' + vb[3] + 'px;visibility:hidden';
+  var live = document.importNode(el, true);
+  live.setAttribute('width', vb[2]);
+  live.setAttribute('height', vb[3]);
+  box.appendChild(live);
+  document.body.appendChild(box);
+  try {
+    var shapes = [].slice.call(live.children).filter(function (c) { return typeof c.getBBox === 'function' && !/^(defs|style|title|desc)$/i.test(c.nodeName); });
+    var covers = function (b) { return b.width >= vb[2] * 0.9 && b.height >= vb[3] * 0.9; };
+    var boxes = shapes.map(function (c) { try { return c.getBBox(); } catch (e) { return null; } });
+    var bg = boxes.findIndex(function (b) { return b && covers(b); });
+    if (bg < 0) return;
+    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    boxes.forEach(function (b, i) {
+      if (i <= bg || !b || covers(b) || !(b.width || b.height)) return;
+      x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height);
+    });
+    if (!isFinite(x1)) return;
+    var dx = Math.round((vb[0] + vb[2] / 2 - (x1 + x2) / 2) * 100) / 100, dy = Math.round((vb[1] + vb[3] / 2 - (y1 + y2) / 2) * 100) / 100;
+    if (Math.abs(dx) < vb[2] * 0.02 && Math.abs(dy) < vb[3] * 0.02) return;
+    var g = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')');
+    var kids = [].slice.call(el.children).filter(function (c) { return typeof c.nodeName === 'string' && !/^(defs|style|title|desc)$/i.test(c.nodeName); });
+    kids.slice(kids.indexOf(kids[bg]) + 1).forEach(function (c) { g.appendChild(c); });
+    el.appendChild(g);
+  } finally {
+    box.remove();
+  }
+}
 function agentIcon(a, size) {
-  var svg = a && a.icon && /^\s*<svg[\s>]/.test(a.icon) ? a.icon : '';
+  var svg = a && a.icon && /^\s*<svg[\s>]/.test(a.icon) ? fitSvg(a.icon) : '';
   var style = 'width:' + size + 'px;height:' + size + 'px';
   if (svg) return '<img class="agent-icon" style="' + style + '" alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">';
   var cat = categoryOf(a);

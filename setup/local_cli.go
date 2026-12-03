@@ -319,7 +319,7 @@ const definitionSchema = `Definition eines eigenen Agenten (JSON):
   "id": "brief-kunde",                      // a–z, 0–9, -; höchstens 40; bleibt nach dem ersten Live-Schalten
   "name": "Kundenbrief",
   "description": "Entwirft einen Brief an einen Kunden",
-  "icon": "<svg …>",                        // optional, SVG bis 20 KB
+  "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\">…</svg>",   // optional, bis 20 KB: immer viewBox 0 0 48 48, keine width/height, Motiv mittig mit Rand, als Hintergrund ein rx=\"10\" Quadrat über die ganze Fläche
   "agent": "build",                         // optional: opencode-Agent
   "model": {"id": "epos-5.3", "providerID": "llmrouter", "variant": "high"},   // optional
   "title": "Brief an {{name}}",             // Titel des Chats
