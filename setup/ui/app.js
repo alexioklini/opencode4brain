@@ -452,7 +452,9 @@ function drawSide() {
   }
   var chats = filteredChats();
   var top = chats.filter(attention).sort(function (x, y) { return RANK[x.state] - RANK[y.state] || y.updated - x.updated; });
-  if (top.length) html += '<div class="group attn">' + icon('bell') + 'Braucht dich · läuft<span class="count">' + top.length + '</span></div>' + top.map(chatItem).join('');
+  var needs = top.filter(function (c) { return c.state !== 'busy'; }), busy = top.filter(function (c) { return c.state === 'busy'; });
+  if (needs.length) html += '<div class="group attn">' + icon('bell') + 'Braucht dich<span class="count">' + needs.length + '</span></div>' + needs.map(chatItem).join('');
+  if (busy.length) html += '<div class="group">Läuft<span class="count">' + busy.length + '</span></div>' + busy.map(chatItem).join('');
   var rest = chats.filter(function (c) { return !attention(c); });
   if (state.chats) {
     html += '<div class="group">Chats</div>';
