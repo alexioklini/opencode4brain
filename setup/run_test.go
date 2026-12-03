@@ -46,6 +46,10 @@ case "$1 $2" in
   "service restart") echo restarted ;;
   "api experimental.automation.list") cat "$D/automations" 2>/dev/null || echo '{"data":[]}' ;;
   "api experimental.automation.create"|"api experimental.automation.delete") echo '{"data":{}}' ;;
+  "api session.create") echo '{"data":{"id":"ses_run"}}' ;;
+  "api session.prompt") echo '{"data":{}}' ;;
+  "api session.permission.list") echo '{"data":[]}' ;;
+  "api session.message.list") echo '{"data":[{"type":"idle","outcome":"succeeded"},{"type":"assistant","content":[{"type":"text","text":"Bericht fertig"}]}]}' ;;
 esac
 `
 

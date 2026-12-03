@@ -35,7 +35,7 @@ function agentName(key) {
 }
 
 // Where an agent (and so its run) is defined: own, a team, everyone, or a router before the scopes.
-var SCOPES = { '': 'Alle', local: 'Eigene', team: 'Team', global: 'Für alle', router: 'Bereitgestellt' };
+var SCOPES = { '': 'Alle', local: 'Eigene', team: 'Team', global: 'Für alle', router: 'Bereitgestellt', central: 'Zentral' };
 function runScope(r) {
   var s = r.scope || (String(r.agent).indexOf('local:') === 0 ? 'local' : '');
   if (s === 'local' || s === 'global') return s;
@@ -43,7 +43,7 @@ function runScope(r) {
   return 'router';
 }
 function scopeTabs(cur) {
-  return '<div class="seg scope-tabs">' + ['', 'local', 'team', 'global', 'router'].map(function (k) {
+  return '<div class="seg scope-tabs">' + ['', 'local', 'team', 'global', 'router', 'central'].map(function (k) {
     return '<button class="' + (k === (cur || '') ? 'on' : '') + '" data-scope="' + k + '">' + esc(SCOPES[k]) + '</button>';
   }).join('') + '</div>';
 }
@@ -257,7 +257,7 @@ function minePage() {
     var st = localState(l), d = l.draft || {};
     return '<button class="list-row" data-go-edit="' + esc(l.id) + '">' + agentIcon({ name: d.name || l.id, icon: d.icon, category: '_local' }, 34) +
       '<span class="list-main"><b>' + esc(d.name || l.id) + '</b><span class="muted">' + esc(d.description || '') + '</span></span>' +
-      '<span class="list-side"><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span></span>' + icon('chevron') + '</button>';
+      '<span class="list-side"><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + submissionPill(l.id) + '</span>' + icon('chevron') + '</button>';
   }).join('') + '</div>'
     : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine eigenen Agenten</b><div class="muted">Lege einen neuen an oder übernimm einen bestehenden mit „Als eigene Kopie“.</div></div></div>';
   var xs = '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + (execs.length ? execs.map(function (x) { return execRow(x, true); }).join('')
@@ -315,10 +315,17 @@ function fromWords(text, inputs) {
 }
 
 function editState(id) {
-  if (state.edit && state.edit.id === id) return state.edit;
+  var remote = state.view.kind === 'redit';
+  if (state.edit && state.edit.id === id && !!state.edit.remote === remote) return state.edit;
+  if (remote) return null; // loaded by remoteEdit (steward.js)
   var l = id ? localAgentById(id) : null;
   if (id && !l) return null;
   var def = l ? JSON.parse(JSON.stringify(l.draft)) : { id: '', name: '', description: '', inputs: [], prompt: '', output: { type: 'text' }, permissions: [] };
+  state.edit = { id: id, def: prepareDef(def), local: l, dirty: false };
+  return state.edit;
+}
+// prepareDef: a definition as the editor shows it – texts in words.
+function prepareDef(def) {
   def.inputs = def.inputs || [];
   def.permissions = (def.permissions || []).map(function (p) { return typeof p === 'string' ? JSON.parse(p) : p; });
   def.output = def.output || { type: 'text' };
@@ -326,8 +333,17 @@ function editState(id) {
   ['prompt', 'title'].forEach(function (k) { def[k] = toWords(def[k], def.inputs); });
   def.output.folder = toWords(def.output.folder, def.inputs);
   def.output.name = toWords(def.output.name, def.inputs);
-  state.edit = { id: id, def: def, local: l, dirty: false };
-  return state.edit;
+  return def;
+}
+// storedDef: the editor's definition with the texts turned back into placeholders.
+function storedDef(d) {
+  var body = JSON.parse(JSON.stringify(d));
+  ['prompt', 'title'].forEach(function (k) { body[k] = fromWords(body[k], body.inputs); });
+  if (body.output.type === 'file') {
+    body.output.folder = fromWords(body.output.folder, body.inputs);
+    body.output.name = fromWords(body.output.name, body.inputs);
+  }
+  return body;
 }
 // The choice of a permission for an ability: the rule for all of it (resource *), else none.
 function abilityChoice(perms, action) {
@@ -337,8 +353,8 @@ function abilityChoice(perms, action) {
 function editPage(id) {
   if (!state.local) return pageHead('Agent', '') + '<div class="loading small"><div class="spinner"></div></div>';
   var ed = editState(id);
-  if (!ed) return pageHead('Agent', '') + '<div class="callout">Diesen Agenten gibt es nicht mehr.</div>';
-  var d = ed.def, l = ed.local, st = l ? localState(l) : ['Neu', 'pill-muted'];
+  if (!ed) return pageHead('Agent', '') + (state.view.kind === 'redit' ? '<div class="loading small"><div class="spinner"></div></div>' : '<div class="callout">Diesen Agenten gibt es nicht mehr.</div>');
+  var d = ed.def, l = ed.local, r = ed.remote, st = r ? remoteState(r) : l ? localState(l) : ['Neu', 'pill-muted'];
   var model = d.model || {};
   var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
   var models = (state.local.models || []);
@@ -361,19 +377,23 @@ function editPage(id) {
       opt('allow', 'ohne Nachfrage', cur) + opt('ask', 'nachfragen', cur) + opt('deny', 'nie', cur) + '</select></div>';
   }).join('');
   var fileOut = d.output.type === 'file';
-  var versions = l && (l.versions || []).length ? '<div class="card list-card"><h2 class="pad">Frühere Fassungen</h2>' + l.versions.slice().reverse().map(function (v) {
-    return '<div class="list-row"><span class="pill ' + (l.live && l.live.version === v.version ? 'pill-ok' : 'pill-muted') + ' fixed">' + v.version + '</span>' +
-      '<span class="list-main"><b>' + esc(v.note || 'ohne Notiz') + '</b><span class="muted">' + esc(when(v.at)) + '</span></span>' +
+  var vlist = r ? (r.versions || []).slice() : l ? (l.versions || []).slice().reverse() : [];
+  var liveVersion = r ? r.published_version : l && l.live ? l.live.version : 0;
+  var versions = vlist.length ? '<div class="card list-card"><h2 class="pad">Frühere Fassungen</h2>' + vlist.map(function (v) {
+    return '<div class="list-row"><span class="pill ' + (liveVersion === v.version ? 'pill-ok' : 'pill-muted') + ' fixed">' + v.version + '</span>' +
+      '<span class="list-main"><b>' + esc(v.note || 'ohne Notiz') + '</b><span class="muted">' + esc(when(v.at || v.created_at)) + (v.author ? ' · ' + esc(v.author) : '') + '</span></span>' +
       '<button class="btn btn-sm" data-restore="' + v.version + '">Wiederherstellen</button></div>';
   }).join('') + '</div>' : '';
   var actions = '<button class="btn" id="ed-save">Speichern</button><button class="btn" id="ed-test">' + icon('play') + 'Ausprobieren</button>' +
     '<button class="btn btn-primary" id="ed-live">Freischalten</button><button class="btn btn-ghost" id="ed-more" title="Mehr">' + icon('more') + '</button>';
-  return pageHead(esc(d.name || 'Neuer Agent'), '<span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (l && l.from ? ' · Kopie von ' + esc(agentName(l.from.split('@')[0])) : ''),
-      actions, '<a class="link back" data-go="mine">' + icon('back') + '</a>') +
+  var sub = '<span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (r ? ' · ' + esc(scopeName(r.scope)) : '') +
+    (l && l.from ? ' · Kopie von ' + esc(agentName(l.from.split('@')[0])) : '') + (l ? submissionPill(l.id) : '');
+  return pageHead(esc(d.name || 'Neuer Agent'), sub, actions, '<a class="link back" data-go="' + (r ? 'manage' : 'mine') + '">' + icon('back') + '</a>') +
     '<div class="callout err hidden" id="ed-err"></div>' +
     '<div class="card"><h2>Allgemein</h2><div class="ed-grid">' +
       '<label>Name<input type="text" id="ed-name" value="' + esc(d.name || '') + '" placeholder="z. B. Kundenbrief"></label>' +
       '<label>Kurzbeschreibung<input type="text" id="ed-desc" value="' + esc(d.description || '') + '" placeholder="Was der Agent erledigt"></label>' +
+      (r ? '<label>Gruppe<select id="ed-cat">' + ((state.manage || {}).categories || []).map(function (c) { return opt(c.id, c.name, d.category); }).join('') + '</select></label>' : '') +
     '</div></div>' +
     '<div class="card"><h2>Formular</h2>' + (inputs || '<div class="muted" style="margin-bottom:12px">Ohne Felder startet der Agent sofort.</div>') +
       '<button class="btn btn-sm" id="ed-add-in">' + icon('plus') + 'Feld hinzufügen</button></div>' +
@@ -407,6 +427,7 @@ function readEditor() {
   var d = ed.def;
   d.name = $('ed-name').value.trim();
   d.description = $('ed-desc').value.trim();
+  if ($('ed-cat')) d.category = $('ed-cat').value;
   d.title = $('ed-title').value;
   d.prompt = $('ed-prompt').value;
   var out = (document.querySelector('[name=ed-out]:checked') || {}).value || 'text';
@@ -469,11 +490,12 @@ function editError(message) {
 function saveDraft() {
   var ed = readEditor(), d = ed.def;
   if (!d.name) return Promise.reject(new Error('Bitte einen Namen angeben.'));
-  var body = JSON.parse(JSON.stringify(d));
-  ['prompt', 'title'].forEach(function (k) { body[k] = fromWords(body[k], body.inputs); });
-  if (body.output.type === 'file') {
-    body.output.folder = fromWords(body.output.folder, body.inputs);
-    body.output.name = fromWords(body.output.name, body.inputs);
+  var body = storedDef(d);
+  if (ed.remote) {
+    return rapi('PUT', '/manage/agents/' + ed.id + '/draft', { definition: body }).then(function () {
+      ed.dirty = false;
+      return remoteEdit(ed.id, true).then(function () { return state.edit; });
+    });
   }
   return api('POST', 'local/save', { agent: body }).then(function (l) {
     ed.dirty = false;
@@ -541,8 +563,10 @@ function bindEdit(id) {
   });
   main.querySelectorAll('[data-restore]').forEach(function (b) {
     b.onclick = function () {
-      api('POST', 'local/restore', { id: id, version: +b.dataset.restore }).then(function () {
+      var remote = state.edit.remote;
+      (remote ? rapi('POST', '/manage/agents/' + id + '/restore', { version: +b.dataset.restore }) : api('POST', 'local/restore', { id: id, version: +b.dataset.restore })).then(function () {
         toast('Fassung ' + b.dataset.restore + ' wiederhergestellt – noch nicht freigeschaltet.');
+        if (remote) return remoteEdit(id, true);
         state.edit = null;
         return loadLocal().then(function () { editState(id); redrawEditor(); });
       }).catch(function (e) { editError(e.message); });
@@ -554,15 +578,17 @@ function bindEdit(id) {
   };
   $('ed-test').onclick = function () {
     editError('');
-    saveDraft().then(function (l) { testSheet(l); }).catch(function (e) { editError(e.message); });
+    saveDraft().then(function (l) { if (state.edit.remote) trySheet(storedDef(state.edit.def)); else testSheet(l); }).catch(function (e) { editError(e.message); });
   };
   $('ed-live').onclick = function () {
     editError('');
-    saveDraft().then(function (l) { liveSheet(l); }).catch(function (e) { editError(e.message); });
+    saveDraft().then(function (l) { if (state.edit.remote) publishSheet(state.edit); else liveSheet(l); }).catch(function (e) { editError(e.message); });
   };
   $('ed-more').onclick = function () {
+    if (state.edit.remote) { popup($('ed-more'), remoteMenu(state.edit)); return; }
     var l = state.edit.local, items = [];
     if (l && l.live) items.push({ label: 'Ausführung anlegen …', icon: 'clock', act: function () { execSheet('local:' + l.id); } });
+    if (l && submitScopes().length) items.push({ label: 'Für andere einreichen …', icon: 'spark', act: function () { submitSheet(l); } });
     if (l && l.live) items.push({ label: 'Nicht mehr anbieten', icon: 'pause', act: function () {
       api('POST', 'local/offline', { id: l.id }).then(function () { toast('„' + l.draft.name + '“ wird nicht mehr angeboten.'); state.edit = null; loadAgents(); loadLocal().then(function () { editState(l.id); redrawEditor(); }); })
         .catch(function (e) { editError(e.message); });
@@ -583,6 +609,20 @@ function testSheet(l) {
   $('tv-go').onclick = function () {
     $('tv-go').disabled = true;
     api('POST', 'local/test', { id: l.id, values: readFields(d.inputs, 'tv-') }).then(function (run) { closeSheet(); openRunChat(run); })
+      .catch(function (e) { $('tv-err').innerHTML = problemsHtml(e.message); $('tv-err').classList.remove('hidden'); $('tv-go').disabled = false; });
+  };
+}
+// trySheet: a definition that is not stored here (handed in, or of a team) tried in an own chat.
+function trySheet(def) {
+  sheet('<div class="sheet-head"><div class="sheet-title">Ausprobieren</div><div class="muted">„' + esc(def.name) + '“ arbeitet in einem eigenen Chat – nur für dich.</div></div>' +
+    '<div class="sheet-body">' + (formFields(def.inputs, {}, 'tv-') || '<div class="muted">Keine Felder – es geht sofort los.</div>') +
+    '<div class="callout err hidden" id="tv-err"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="tv-cancel">Abbrechen</button><button class="btn btn-primary" id="tv-go">' + icon('play') + 'Starten</button></div></div>', true);
+  bindPickers($('sheet'));
+  $('tv-cancel').onclick = closeSheet;
+  $('tv-go').onclick = function () {
+    $('tv-go').disabled = true;
+    api('POST', 'local/try', { agent: def, values: readFields(def.inputs, 'tv-') }).then(function (run) { closeSheet(); openRunChat(run); })
       .catch(function (e) { $('tv-err').innerHTML = problemsHtml(e.message); $('tv-err').classList.remove('hidden'); $('tv-go').disabled = false; });
   };
 }

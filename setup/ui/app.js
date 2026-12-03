@@ -137,7 +137,7 @@ function listen() {
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
-    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); }
+    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -373,6 +373,12 @@ function drawSide() {
     html += '<button class="item" data-go="mine"' + (isView('mine') || isView('edit') ? ' aria-current="true"' : '') + '>' +
       '<span class="item-i"><span class="chat-i">' + icon('pencil') + '</span></span><span class="item-main"><span class="item-title">Eigene Agenten</span>' +
       '<span class="item-sub">selbst erstellen</span></span></button>';
+    if (isSteward()) {
+      var open = ((state.manage || {}).submissions || []).length;
+      html += '<button class="item" data-go="manage"' + (isView('manage') || isView('redit') ? ' aria-current="true"' : '') + '>' +
+        '<span class="item-i"><span class="chat-i">' + icon('check') + '</span>' + (open ? '<span class="mark m-wait"></span>' : '') + '</span>' +
+        '<span class="item-main"><span class="item-title">Verwalten</span><span class="item-sub">' + (open ? open + ' zur Prüfung' : 'Agenten für andere') + '</span></span></button>';
+    }
     html += '</div>';
   }
   html += '<div class="sep"></div>';
@@ -527,7 +533,7 @@ function go(view) {
     api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
   }
   state.view = view;
-  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' ? view : { kind: view.kind }));
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' ? view : { kind: view.kind }));
   drawSide();
   drawFoot();
   drawPane();
@@ -549,6 +555,8 @@ function drawPane() {
   else if (v.kind === 'history') { $('main').innerHTML = historyView(); bindHistory(); loadHistory(); }
   else if (v.kind === 'mine') { $('main').innerHTML = minePage(); bindMine(); }
   else if (v.kind === 'edit') { $('main').innerHTML = editPage(v.id); bindEdit(v.id); }
+  else if (v.kind === 'redit') { $('main').innerHTML = remotePage(v.id); bindEdit(v.id); }
+  else if (v.kind === 'manage') { $('main').innerHTML = managePage(); bindManage(); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
@@ -906,7 +914,7 @@ function bindAgents() {
 function historyView() {
   var h = state.hist;
   var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-  return '<div id="history">' + pageHead('Alle Läufe', 'Jeder Lauf eines Agenten auf diesem Gerät – von Hand, nach Plan oder bei einem Ereignis.', '', '<a class="link back" id="hist-back">' + icon('back') + '</a>') +
+  return '<div id="history">' + pageHead('Alle Läufe', 'Deine Läufe und die zentralen Läufe deiner Teams – selbst gestartet, regelmäßig oder bei einem Ereignis.', '', '<a class="link back" id="hist-back">' + icon('back') + '</a>') +
     scopeTabs(h.scope) + '<div class="hist-filter">' +
     '<label>Agent<select id="hf-agent"><option value="">Alle</option></select></label>' +
     '<label>Status<select id="hf-state">' + opt('', 'Alle', h.state) + opt('active', 'Läuft / wartet', h.state) + opt('done', 'Fertig', h.state) +
@@ -955,16 +963,19 @@ function loadHistory() {
       }, 3000);
     });
 }
-function day(iso) { var d = new Date(iso); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+// The router writes some times as »2026-12-03 12:38:48« (UTC); WebKit reads only ISO.
+function ts(iso) { return /^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(iso || '') ? iso.replace(' ', 'T') + 'Z' : iso; }
+function day(iso) { var d = new Date(ts(iso)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function when(iso) {
-  return new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(ts(iso)).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 function duration(r) {
   if (!r.finished || r.finished.indexOf('0001-') === 0) return r.state === 'running' || r.state === 'waiting' ? 'läuft' : '–';
-  var s = Math.max(0, Math.round((Date.parse(r.finished) - Date.parse(r.started)) / 1000));
+  var s = Math.max(0, Math.round((Date.parse(ts(r.finished)) - Date.parse(ts(r.started))) / 1000));
   return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' Min.' : Math.floor(s / 3600) + ' Std. ' + Math.round((s % 3600) / 60) + ' Min.';
 }
 function drawHistory() {
+  if (state.hist.scope === 'central') { drawCentral(); return; }
   if (!$('hist-table') || !state.history) return;
   var h = state.hist, runs = state.history;
   // The agent list: every agent with a run here, also ones no longer released.
@@ -1696,6 +1707,8 @@ $('search').onkeydown = function (ev) { if (ev.key === 'Escape') { ev.target.val
 // The chats are looked at every few seconds while the window is seen; automations less often.
 setInterval(function () { if (!document.hidden) loadChats(); }, 4000);
 setInterval(function () { if (!document.hidden) loadAutos(); }, 60000);
+// Handed-in agents and the stewards' list change at the router: looked at every minute.
+setInterval(function () { if (document.hidden) return; if (state.me) loadSubs(); if (isSteward()) loadManage(); }, 60000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) loadChats(); });
 // The admin key runs out after a quarter of an hour: the admin page locks itself again.
 setInterval(function () {
@@ -1713,6 +1726,7 @@ loadChats();
 loadAgents();
 loadAutos();
 loadLocal();
+loadMe();
 api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });

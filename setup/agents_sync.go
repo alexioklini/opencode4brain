@@ -468,7 +468,7 @@ func (e *env) saveRun(r agentRun) {
 // reportRun tells the router how a run ended (for the test runs and the overview); runs of own
 // agents stay on the device.
 func (e *env) reportRun(r agentRun) {
-	if r.Scope == localScope || strings.HasPrefix(r.Agent, localPrefix) {
+	if r.Scope == localScope || r.Scope == "central" || strings.HasPrefix(r.Agent, localPrefix) || r.Trigger == "test" {
 		return
 	}
 	set, st := e.loadSettings(), e.loadState()

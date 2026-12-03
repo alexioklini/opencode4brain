@@ -152,6 +152,8 @@ func runAgent(e *env, o *options) int {
 	a.save()
 	e.say("Update-Dienst %s gestartet", version)
 
+	// A central opencode instance (runner.key) runs its agents from here (runner.go).
+	go quiet.runnerLoop()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	for {

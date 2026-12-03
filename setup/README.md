@@ -121,6 +121,8 @@ go run . app --serve      # nur der Dienst der App; die ausgegebene Adresse im B
 | `tray.go`, `window_darwin.go`, `window_windows.go` | Symbol und Menü, Fenster (WebKit bzw. WebView2) |
 | `agents.go`, `agents/` | spezialisierte Agenten: Definitionen (zentral, je `.json` und `.svg`), Formularwerte prüfen, Sitzung im opencode-Dienst anlegen und verfolgen |
 | `local_agents.go`, `local_cli.go`, `app_local.go`, `ui/local.js` | eigene Agenten (Entwurf, Test, Live, Versionen) und eigene Ausführungen jedes Agenten; `agents local …` und der Skill `brain-agenten` für den Chat |
+| `app_router.go`, `ui/steward.js` | Einreichen, Verwalten (Verantwortliche), zentrale Läufe – die App reicht erlaubte Pfade an den Router weiter |
+| `runner.go` | zentraler Rechner: `runner setup`, Abruf, Automationen, Läufe, Meldungen, Ergebnis-Dienst |
 | `sessions.go`, `sessions_darwin.go`, `sessions_windows.go` | offene Sitzungen (Terminal, Desktop-App) finden und nach vorne holen, neue in einem Ordner, Ordnerdialog |
 | `ui/` | die Seite des Fensters (HTML, CSS, JavaScript, ohne fremde Bibliotheken) |
 | `icons.go` | Symbole, gezeichnet: Menüleiste, Infobereich, App |

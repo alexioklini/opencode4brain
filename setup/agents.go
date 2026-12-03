@@ -441,19 +441,25 @@ func fileURI(path string) string {
 // watchRun follows a run until its session is idle: a permission the agent waits for is
 // shown in the app; at the end the last reply and whether the file is there.
 func (e *env) watchRun(run *agentRun, runs *agentRuns, changed func()) {
+	// Central runs (runner.go) are reported by the runner, not kept in this device's history.
+	central := run.Scope == "central"
 	set := func(f func()) {
 		runs.mu.Lock()
 		f()
 		copy := *run
 		runs.mu.Unlock()
-		e.saveRun(copy)
+		if !central {
+			e.saveRun(copy)
+		}
 		changed()
 	}
 	defer func() {
 		runs.mu.Lock()
 		copy := *run
 		runs.mu.Unlock()
-		e.reportRun(copy)
+		if !central {
+			e.reportRun(copy)
+		}
 	}()
 	seen := false // the session was seen running: before that an idle one has not started yet
 	for {

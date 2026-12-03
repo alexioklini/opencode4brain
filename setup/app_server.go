@@ -309,6 +309,7 @@ type request struct {
 	Note    string            `json:"note"`
 	Agent   json.RawMessage   `json:"agent"` // own agents: the draft
 	Exec    json.RawMessage   `json:"exec"`  // own executions
+	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -370,7 +371,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req request
-	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && err != io.EOF {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&req); err != nil && err != io.EOF {
 		fail(w, 400, "ungültige Anfrage")
 		return
 	}
@@ -405,6 +406,16 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		"exec/save", "exec/delete", "exec/run":
 		// Own agents and executions are the user's – like a chat, no admin key.
 		a.localAction(w, path, req)
+		return
+	case "router":
+		// Handing in, the stewards' work and central runs: the user's key decides at the router.
+		a.routerProxy(w, req.Router)
+		return
+	case "central/file":
+		a.centralFile(w, req.ID)
+		return
+	case "local/try":
+		a.tryDefinition(w, req.Agent, req.Values)
 		return
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder":
 		a.chatAction(w, path, req)

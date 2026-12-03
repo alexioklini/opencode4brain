@@ -204,7 +204,7 @@ func (e *env) findAgent(key string, draft bool) (*specialAgent, error) {
 // ---- checking a definition --------------------------------------------------------------------
 
 var (
-	inputID    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{0,39}$`)
+	inputID    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 	inputTypes = map[string]bool{"text": true, "textarea": true, "date": true, "select": true, "file": true, "folder": true}
 	effects    = map[string]bool{"allow": true, "ask": true, "deny": true}
 	cronField  = regexp.MustCompile(`^[0-9*/,\-]+$`)

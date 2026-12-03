@@ -729,11 +729,51 @@ Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Au
 JSON, Kennung, opencode, Router); Auslöser heißen „Selbst gestartet“, „Regelmäßig“, „Bei Ereignis“,
 „Ausprobiert“. Technisches steht hier und im Admin-Bereich.
 
-**Noch offen (folgende Stufen):** Einreichen eines eigenen Agenten für ein Team oder global, Prüfung
-und Freigabe durch die Verantwortlichen des Bereichs – alles aus der App; zentral ausgeführte
-Agenten auf zentral definierten opencode-Instanzen je Team und global, deren Ausführungsorte die
-Verantwortlichen wählen; Ergebnisse zentraler Läufe beim Runner, sichtbar für alle zugewiesenen
-Nutzer. Ereignis-Läufe (Router und eigene) erzeugen weiterhin keinen Eintrag in `runs.json`.
+### 14.2 Für andere: Einreichen, Verwalten, zentral ausführen (seit 0.9.0, Router ≥ 0.1.283)
+
+Router-Agenten gehören einem **Bereich**: „Für alle“ (`global`) oder einem Team (`team:<id>`). Je
+Bereich legt der Router-Admin **Verantwortliche** fest (Router-GUI, einzige Ausnahme neben den
+zentralen Rechnern); alles Weitere geschieht in der Brain-Agent-App. Schnittstellen:
+[`agents-contract.md`](agents-contract.md), Abschnitt „Bereiche, Verantwortliche …“. Die App geht dafür
+über `POST /api/router` (`app_router.go`): die Seite nennt nur einen erlaubten Pfad unter
+`/v1/agents/`, die App setzt API-Schlüssel und Nutzerschlüssel ein; der Router entscheidet nach der Person.
+
+- **Einreichen:** Bei einem eigenen Agenten „Für andere einreichen …“ → für alle oder ein eigenes Team,
+  mit Notiz. Der Stand steht als Hinweis am Agenten (wird geprüft, freigegeben, zurückgegeben mit
+  Begründung); offene Einreichungen lassen sich zurückziehen oder ersetzen.
+- **Verwalten** (nur Verantwortliche, Eintrag in der Seitenleiste mit der Zahl offener Prüfungen):
+  *Zur Prüfung* – ansehen (was sich gegenüber der freigeschalteten Fassung ändert), ausprobieren (läuft
+  in einem eigenen Chat, nur für die prüfende Person, über `POST /api/local/try`), freigeben mit
+  Gruppe (globale Verantwortliche können eine neue Gruppe anlegen) oder zurückgeben mit Begründung;
+  Selbstfreigabe ist erlaubt. *Agenten* – Team- und Firmen-Agenten im selben Editor wie eigene
+  bearbeiten (zusätzlich „Gruppe“), freischalten, frühere Fassungen wiederherstellen, löschen, neu
+  anlegen; die zentralen Rechner des Bereichs mit „erreichbar“. *Protokoll* – wer was getan hat.
+- **Zentral ausführen:** je Agent die Rechner wählen (Team-Agent: Rechner des Teams oder globale;
+  globaler Agent: globale) und wann – „Wenn ich starte“ oder „Regelmäßig“ (Tage, Uhrzeit) – mit festen
+  Werten; „Starten“ legt einen Lauf von Hand an. Ereignisse für zentrale Agenten sind in der App noch
+  nicht einstellbar.
+- **Zentrale Läufe** sehen alle, die der Agent erreicht, unter „Alle Läufe“ → *Zentral*: Wo, Status,
+  Dauer; „Ergebnis ansehen“ (Text) und „Datei speichern“ (nach `~/Downloads`, dann im Finder bzw.
+  Explorer gezeigt). Die Ergebnisse bleiben auf dem zentralen Rechner; der Router holt sie nur auf
+  Anfrage und speichert sie nicht.
+
+**Zentraler Rechner (Runner).** Ein Rechner mit brain-setup wie jedes Gerät, dazu einmal
+`brain-setup runner setup --token lrr-… --url http://<rechner>:8431 [--listen :8431]` (Token vom
+Router-Admin, Seite Agenten → Ausführungsorte; `url` = Adresse, unter der der Router den Rechner
+erreicht). Das legt `runner.key` und `runner.json` in den opencode-Konfigurationsordner. Der
+Update-Dienst fragt dann alle 10 Sekunden `GET /v1/runner/poll` ab, schreibt
+`~/.brain-setup/central-agents.json`, hält je regelmäßigem Agenten eine opencode-Automation
+`Zentral … (brain-central <id>@<version>)` mit `brain-setup runner run <id> --trigger schedule`, führt
+von Hand gestartete Läufe sofort aus (Werte der Verantwortlichen vor den festen Werten) und meldet
+Beginn und Ende (`POST /v1/runner/runs`). Eine Ergebnisdatei landet in
+`~/.brain-setup/central-results/<sitzung>/`, dazu `result.json` mit der letzten Antwort. Der kleine
+Ergebnis-Dienst auf `listen` gibt sie nur mit `Authorization: Bearer <fetch_secret>` heraus (der
+Router teilt das Geheimnis beim Abruf mit). Zentrale Läufe stehen nicht im eigenen Verlauf des
+Rechners und gehen nicht an `POST /v1/agents/runs`. `brain-setup runner status` zeigt den Stand.
+
+**Noch offen:** Ereignis-Läufe (Router, eigene, zentrale) erzeugen keinen Eintrag im Verlauf; Ereignisse
+für zentrale Agenten nur über den Router-Admin; der Runner nimmt Läufe, die bei einem Neustart des
+Update-Diensts liefen, nicht wieder auf (sie bleiben beim Router „läuft“).
 
 **Aufbau einer Definition** (vom Router erzeugt, Felder siehe Vertrag):
 
