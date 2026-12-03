@@ -240,3 +240,25 @@ func TestChatMadeAutomationIsMended(t *testing.T) {
 		t.Errorf("a foreign automation was touched:\n%s", calls)
 	}
 }
+
+// A chat-made automation for an execution brain-setup keeps is taken over: removed and made anew
+// under brain-setup's name – one automation, never two.
+func TestChatMadeAutomationOfAnExecutionIsTakenOver(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	e.saveLocalDraft(specialAgent{ID: "orf", Name: "ORF", Prompt: "Schlagzeilen", Output: agentOutput{Type: "text"}}, "")
+	e.goLive("orf", "")
+	x, _ := e.saveExecution(localExecution{Agent: "local:orf", Name: "ORF jede Stunde", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 * * * *"}})
+	data, _ := json.Marshal(map[string]any{"data": []map[string]any{{"id": "aut_llm", "name": "ORF jede Stunde", "status": "active",
+		"trigger": map[string]string{"type": "cron", "cron": "0 * * * *"},
+		"action":  map[string]string{"type": "shell", "command": `"C:\x\brain-setup.exe" agents exec ` + x.ID + ` --trigger schedule`}}}})
+	d.write(string(data), "fake", "automations")
+	d.write("", "fake", "calls")
+	e.syncLocal()
+	calls := d.read("fake", "calls")
+	if !strings.Contains(calls, "automationID=aut_llm") || strings.Count(calls, "automation.create") != 1 ||
+		!strings.Contains(calls, `"name":"Brain-Agent ORF jede Stunde (brain-exec `+x.ID+`@l1)"`) {
+		t.Errorf("not taken over:\n%s", calls)
+	}
+}

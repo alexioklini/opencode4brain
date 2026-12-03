@@ -374,9 +374,24 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			want[name] = p
 		}
 	}
+	wantedExec := map[string]bool{}
+	for _, p := range want {
+		if p.x != nil && p.mode == "schedule" {
+			wantedExec[p.x.ID] = true
+		}
+	}
 	present := map[string]bool{}
 	for _, x := range have {
 		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) {
+			// Made in a chat for an own execution brain-setup keeps: taken over – removed here,
+			// made anew below under its name – so it never runs twice. Others only get a command
+			// the shell runs.
+			if m := execCommand.FindStringSubmatch(" " + x.Action.Command); x.Action.Type == "shell" && m != nil && wantedExec[m[1]] {
+				if err := e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil); err != nil {
+					e.say("Hinweis: Automation %s nicht übernommen: %v", x.Name, err)
+				}
+				continue
+			}
 			e.mendForeignCommand(x)
 			continue
 		}
@@ -399,6 +414,9 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	// Why an own execution has no automation – shown at the execution in the app.
+	execProblems := map[string]string{}
+	defer e.saveExecProblems(execProblems)
 	for _, name := range names {
 		if present[name] {
 			continue
@@ -424,6 +442,9 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		}
 		if err != nil {
 			e.say("Hinweis: Automation für %s nicht angelegt: %v", p.def.Name, err)
+		}
+		if p.x != nil {
+			execProblems[p.x.ID] = errText(err)
 		}
 	}
 }
@@ -656,4 +677,33 @@ func (e *env) mendForeignCommand(x automationInfo) {
 	if err := e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil); err != nil {
 		e.say("Hinweis: alte Automation %s nicht entfernt: %v", x.Name, err)
 	}
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// execProblemsFile: per own execution the reason its automation could not be made, last sync.
+func (e *env) execProblemsFile() string { return filepath.Join(e.base, "exec-problems.json") }
+
+func (e *env) saveExecProblems(problems map[string]string) {
+	keep := map[string]string{}
+	for id, text := range problems {
+		if text != "" {
+			keep[id] = tailText(text, 1500)
+		}
+	}
+	data, _ := json.Marshal(keep)
+	writeAtomic(e.execProblemsFile(), data, 0o600)
+}
+
+func (e *env) execProblems() map[string]string {
+	out := map[string]string{}
+	if data, err := os.ReadFile(e.execProblemsFile()); err == nil {
+		json.Unmarshal(data, &out)
+	}
+	return out
 }

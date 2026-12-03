@@ -93,7 +93,8 @@ function execRow(x, withAgent) {
   var def = agentDef(x.agent);
   return '<div class="list-row">' + agentIcon(def || { name: agentName(x.agent) }, 32) +
     '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + esc(execWhen(x)) + (withAgent ? ' · ' + esc(agentName(x.agent)) : '') +
-    (!def ? ' · <span class="text-warn">Agent zurzeit nicht verfügbar</span>' : '') + '</span></span>' +
+    (!def ? ' · <span class="text-warn">Agent zurzeit nicht verfügbar</span>' : '') +
+    ((state.local.problems || {})[x.id] ? '<span class="text-err exec-problem">Läuft nicht von selbst: ' + esc((state.local.problems || {})[x.id]) + '</span>' : '') + '</span></span>' +
     '<span class="row-btns">' + (x.mode === 'manual' && def ? '<button class="btn btn-sm btn-primary" data-exec-run="' + esc(x.id) + '">' + icon('play') + 'Starten</button>' : '') +
     '<button class="btn btn-sm" data-exec-edit="' + esc(x.id) + '">Ändern</button></span></div>';
 }
