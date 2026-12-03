@@ -1344,9 +1344,7 @@ function costsCard(s) {
         '<div class="tile-sub">' + num.format(x.requests || 0) + ' Anfragen · ' + tokens((x.input_tokens || 0) + (x.output_tokens || 0)) + ' Tokens</div></div>';
     };
     body = '<div class="tiles">' + tile('Heute', p.today) + tile('Diese Woche', p.week) + tile('Letzte 7 Tage', p.last_7_days) +
-      tile('Letzte 30 Tage', p.last_30_days) + '</div>' +
-      '<div class="note">Wie vom LLM-Router für den API-Schlüssel' + (s.costs.key && s.costs.key.Name ? ' „' + esc(s.costs.key.Name) + '“' : '') +
-      ' gemeldet' + (s.costs.complete ? '' : ' (der Router hält weniger als 30 Tage vor)') + '.</div>';
+      tile('Letzte 30 Tage', p.last_30_days) + '</div>';
   } else {
     body = '<div class="muted">' + (s.costs_error ? 'Kosten nicht abrufbar: ' + esc(s.costs_error) : 'Noch keine Kostenangaben.') + '</div>';
   }
