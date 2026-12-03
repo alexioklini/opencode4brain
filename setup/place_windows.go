@@ -149,6 +149,7 @@ func (e *env) startAgent() error {
 func (e *env) spawnAgent(args ...string) error {
 	cmd := exec.Command(e.appProgram(), args...)
 	cmd.Dir = e.base
+	cmd.Env = withoutReexec(os.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x00000200} // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 	if err := cmd.Start(); err != nil {
 		return err

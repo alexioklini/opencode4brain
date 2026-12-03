@@ -572,3 +572,14 @@ func (r *runner) report() int {
 	e.say("Auf dem Soll-Stand %d (%s).", r.m.Serial, r.m.Channel)
 	return exitOK
 }
+
+// withoutReexec: an environment for a process that must update itself (the update service).
+func withoutReexec(env []string) []string {
+	out := env[:0:0]
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "BRAIN_SETUP_REEXEC=") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}

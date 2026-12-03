@@ -260,6 +260,10 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 			}
 		}
 		s.Problems = r.problems
+		// A newer brain-setup is an update too (it is not the runner's part: selfUpdate comes first).
+		if m.Setup != nil && version != "dev" && compareVersions(version, m.Setup.Version) < 0 {
+			s.Deviations = append(s.Deviations, fmt.Sprintf("brain-setup: %s → %s", version, m.Setup.Version))
+		}
 	} else if m != nil {
 		s.Deviations = append(s.Deviations, fmt.Sprintf("neues Manifest-Format %d: brain-setup muss aktualisiert werden", m.Schema))
 	}
