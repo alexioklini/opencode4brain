@@ -710,8 +710,8 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
   einen eigenen Entwurf `<id>-kopie`, der dem Original nicht mehr folgt.
 
 **Eigene Ausführungen** gibt es für jeden Agenten – eigenen, des Teams, global („Ausführung
-anlegen“ auf seiner Seite) mit der Wahl „Wann“: *Wenn ich es starte* (Werte schon ausgefüllt, beim
-Start änderbar), *Regelmäßig* – *in Abständen* (alle 5, 10, 15, 20 oder 30 Minuten bzw. 1, 2, 3, 4, 6, 8 oder 12 Stunden, auf Wunsch nur zwischen zwei Uhrzeiten) oder *zu festen Zeiten* (eine oder mehrere Uhrzeiten), jeweils an gewählten Tagen; der Dialog sagt den Plan in Worten und den nächsten Lauf. Feste Zeiten mit verschiedenen Minuten werden mehrere Cron-Ausdrücke (`0 7 * * 1-5; 30 12 * * 1-5`) und je eine Automation (`… · 2 (brain-exec …)`); bei zentralen Agenten nimmt der Router nur einen, dort müssen die Minuten gleich sein; jedes Pflichtfeld braucht einen Wert; Zeitzone
+anlegen“ auf seiner Seite) mit der Wahl „Wann“: *Auf Knopfdruck* (gespeicherte Werte; „Starten“ unter „Meine
+Ausführungen“ startet sofort damit, ohne Formular), *Regelmäßig* – *in Abständen* (alle 5, 10, 15, 20 oder 30 Minuten bzw. 1, 2, 3, 4, 6, 8 oder 12 Stunden, auf Wunsch nur zwischen zwei Uhrzeiten) oder *zu festen Zeiten* (eine oder mehrere Uhrzeiten), jeweils an gewählten Tagen; der Dialog sagt den Plan in Worten und den nächsten Lauf. Feste Zeiten mit verschiedenen Minuten werden mehrere Cron-Ausdrücke (`0 7 * * 1-5; 30 12 * * 1-5`) und je eine Automation (`… · 2 (brain-exec …)`); bei zentralen Agenten nimmt der Router nur einen, dort müssen die Minuten gleich sein; jedes Pflichtfeld braucht einen Wert; Zeitzone
 Europe/Vienna; ein im Chat gesetzter freier Zeitplan bleibt, bis Tage gewählt werden) oder *Wenn etwas
 passiert* (MCP-Ereignis – nur im Chat einzurichten, weil es Server- und Ereignisnamen braucht; im
 Fenster wird ein vorhandenes angezeigt). Eine Ausführung **folgt ihrem Agenten**: eine

@@ -87,7 +87,7 @@ function bindLocalButtons(root) {
 function execWhen(x) {
   if (x.mode === 'schedule' && x.schedule) return 'Regelmäßig: ' + cronText(x.schedule.cron);
   if (x.mode === 'event' && x.event) return 'Wenn etwas passiert: ' + x.event.event;
-  return 'Startest du selbst, Werte schon ausgefüllt';
+  return 'Auf Knopfdruck mit gespeicherten Werten';
 }
 function execRow(x, withAgent) {
   var def = agentDef(x.agent);
@@ -308,7 +308,7 @@ function execSheet(key, x) {
     '<div class="muted">' + esc(agentName(key)) + '</div></div>' +
     '<div class="sheet-body">' +
     '<div class="field"><label for="x-name">Name</label><input type="text" id="x-name" value="' + esc(x.name || '') + '" placeholder="' + esc(agentName(key)) + '"></div>' +
-    '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Wenn ich es starte', 'Werte sind schon ausgefüllt') +
+    '<div class="field"><label>Wann</label><div class="modes">' + mode('manual', 'Auf Knopfdruck', 'startet sofort mit diesen Werten') +
       mode('schedule', 'Regelmäßig', 'nach einem festen Plan') + mode('event', 'Wenn etwas passiert', 'z. B. eine E-Mail eintrifft') + '</div></div>' +
     '<div id="x-schedule" class="sub-block">' +
       scheduleFields('xs-', x.schedule && x.schedule.cron) + (next ? '<div class="callout">' + icon('clock') + '<span>Nächster Lauf: ' + esc(until(next)) + '</span></div>' : '') + '</div>' +
@@ -323,7 +323,7 @@ function execSheet(key, x) {
     var m = (document.querySelector('[name=xm]:checked') || {}).value || 'manual';
     $('x-schedule').classList.toggle('hidden', m !== 'schedule');
     $('x-event').classList.toggle('hidden', m !== 'event');
-    if ($('x-vhint')) $('x-vhint').textContent = m === 'manual' ? 'Sind beim Start schon ausgefüllt und lassen sich dort noch ändern.' : m === 'schedule' ? 'Es fragt niemand nach – bitte alles mit * ausfüllen.' : 'Was fehlt, entnimmt der Agent dem Ereignis.';
+    if ($('x-vhint')) $('x-vhint').textContent = m === 'manual' ? 'Werden bei jedem Start so verwendet.' : m === 'schedule' ? 'Es fragt niemand nach – bitte alles mit * ausfüllen.' : 'Was fehlt, entnimmt der Agent dem Ereignis.';
     $('x-save').disabled = m === 'event' && !(x.event && x.event.server);
   };
   document.querySelectorAll('[name=xm]').forEach(function (r) { r.onchange = show; });
