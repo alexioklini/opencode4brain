@@ -380,6 +380,12 @@ function autoWhen(x) {
   return x.kind === 'event' ? '<span class="pill pill-info">Ereignis</span>' : '';
 }
 function autoFailed(x) { return x.last_outcome === 'failed' || (x.runs && x.runs[0] && x.runs[0].state === 'failed'); }
+// failReason: the first telling line of the last failure, for the lists.
+function failReason(x) {
+  var text = x.output || (x.runs && x.runs[0] && x.runs[0].state === 'failed' && x.runs[0].error) || '';
+  var line = text.split('\n').map(function (l) { return l.replace(/^[…✗\s]+/, '').trim(); }).filter(Boolean).pop() || '';
+  return line.length > 90 ? line.slice(0, 88) + '…' : line;
+}
 function autoTrigger(x) { return x.cron ? cronText(x.cron) : x.kind === 'event' ? 'bei Ereignis' : x.when || x.kind; }
 function autoItem(x) {
   var def = x.agent ? agentDef(x.agent) : null;
@@ -694,10 +700,10 @@ function autosPage() {
     : '<div class="card list-card">' + list.map(function (x) {
       var def = x.agent ? agentDef(x.agent) : null;
       return '<button class="list-row" data-auto="' + esc(x.id) + '">' + (def ? agentIcon(def, 34) : tile('clock', 'violet')) +
-        '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + esc(autoTrigger(x)) + (autoFailed(x) ? ' · <span class="text-err">letzter Lauf fehlgeschlagen</span>' : '') + '</span></span>' +
+        '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + esc(autoTrigger(x)) + (autoFailed(x) ? ' · <span class="text-err">' + esc(failReason(x) || 'letzter Lauf fehlgeschlagen') + '</span>' : '') + '</span></span>' +
         '<span class="list-side">' + (x.status === 'active' && x.next ? '<span class="muted">nächster Lauf</span><b>' + esc(until(x.next)) + '</b>' : autoWhen(x)) + '</span>' + icon('chevron') + '</button>';
     }).join('') + '</div>';
-  return pageHead('Automationen', 'Aktive zuerst, nach dem nächsten Lauf; jeder Lauf ist ein eigener Chat.', '<button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
+  return pageHead('Automationen', '', '<button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
 }
 function autoPage(id) {
   var x = autoById(id);
@@ -717,7 +723,9 @@ function autoPage(id) {
   if (x.managed) rows.push(['Geplant', 'von der IT']);
   if (x.execution) rows.push(['Geplant', 'von dir']);
   var runs = (x.runs || []);
+  var failed = x.output || (autoFailed(x) && runs[0] && runs[0].error);
   return pageHead(esc(x.name), esc(autoTrigger(x)), actions, def ? agentIcon(def, 44) : tile('clock', 'violet')) +
+    (failed ? '<div class="card"><h2>Letzter Fehler</h2><div class="run-reply err-text">' + esc(x.output || runs[0].error) + '</div></div>' : '') +
     '<div class="card"><h2>Plan</h2><div class="rows">' + rows.map(function (r) {
       return '<div class="row"><span class="row-label">' + r[0] + '</span><span class="row-value">' + r[1] + '</span></div>';
     }).join('') + '</div></div>' +

@@ -720,6 +720,8 @@ neue Version gilt ab dem nächsten Lauf. Zeitplan und Ereignis werden opencode-A
 schedule`. Anders als die des Routers lassen sie sich unter „Automationen“ pausieren und ändern.
 Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation.
 
+**Fehlgeschlagene Automationen** zeigen ihren Grund: die Ausgabe des letzten Laufs aus opencode (`lastOutput`, die letzten 4000 Zeichen) als „Letzter Fehler“ auf ihrer Seite und die letzte Zeile in der Liste. Ein Lauf, der schon beim Start scheitert (`agents run`/`agents exec`, z. B. ein fehlender Wert), steht als „Fehlgeschlagen“ mit Grund unter „Alle Läufe“.
+
 **Läufe eigener Agenten bleiben auf dem Gerät** (keine Meldung an den Router). Jeder Lauf trägt
 `scope` (`local`, `team:<id>`, `global`; leer bei einem Router vor den Bereichen) und gegebenenfalls
 `execution`. „Alle Läufe“ trennt nach Herkunft: Alle · Eigene · Team · Für alle · Bereitgestellt

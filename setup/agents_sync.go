@@ -562,6 +562,11 @@ func agentsCommand(e *env, o *options) int {
 		}
 		run, err := e.startSpecialAgent(*def, values, trigger)
 		if err != nil {
+			// A run that could not start is in the history too, with its reason.
+			now := e.now()
+			e.saveRun(agentRun{ID: fmt.Sprintf("fehler-%d", now.UnixNano()), Agent: agentKey(*def), Name: def.Name, Title: def.Name,
+				Version: def.Version, Scope: def.Scope, Execution: execution, Trigger: trigger, State: "failed",
+				Error: err.Error(), Started: now, Finished: now})
 			fmt.Fprintln(e.out, err)
 			return exitProblem
 		}

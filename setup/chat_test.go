@@ -73,6 +73,10 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 			data(`[{"action":"webfetch","resources":["handelsregister.example"]}]`)
 		case strings.HasSuffix(r.URL.Path, "/permission"), strings.HasSuffix(r.URL.Path, "/form"), strings.HasSuffix(r.URL.Path, "/message"):
 			data(`[]`)
+		case r.URL.Path == "/api/experimental/automation":
+			data(`[{"id":"aut_1","name":"ORF-Headlines jede Stunde","status":"active","trigger":{"type":"cron","cron":"0 * * * *"},
+			  "lastOutcome":"failed","lastOutput":"starte …\nunbekannter eigener Agent \"orf\""},
+			 {"id":"aut_2","name":"Ruhig","status":"active","trigger":{"type":"cron","cron":"0 7 * * *"},"lastOutcome":"fired","lastOutput":"alles gut"}]`)
 		case r.URL.Path == "/api/session/s-new" && r.Method == "DELETE":
 			f.mu.Lock()
 			f.deleted = append(f.deleted, "s-new")
@@ -222,5 +226,23 @@ func TestChatProxyLetsOnlyTheWindowInAndSignsIn(t *testing.T) {
 	}
 	if _, js := get("/__brain/embed.js", nil); !strings.Contains(js, fmt.Sprintf("'http://127.0.0.1:%d'", srv.port)) {
 		t.Error("embed.js does not know the window")
+	}
+}
+
+// A failed automation brings its reason; a good one none.
+func TestFailedAutomationShowsItsReason(t *testing.T) {
+	d := newDevice(t)
+	newFakeOcService(t, d)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := srv.automationsView()
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := view["automations"].([]automationItem)
+	if len(items) != 2 || !strings.Contains(items[0].Output, "unbekannter eigener Agent") || items[1].Output != "" {
+		t.Fatalf("automations: %+v", items)
 	}
 }

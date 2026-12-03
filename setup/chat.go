@@ -436,6 +436,7 @@ type ocAutomation struct {
 	LastRunAt   int64  `json:"lastRunAt"`
 	RunCount    int    `json:"runCount"`
 	LastOutcome string `json:"lastOutcome"`
+	LastOutput  string `json:"lastOutput"` // what the last run printed – the reason of a failure
 }
 
 // automationItem is one automation of the left list.
@@ -450,6 +451,7 @@ type automationItem struct {
 	Last        int64      `json:"last,omitempty"`
 	LastOutcome string     `json:"last_outcome,omitempty"`
 	RunCount    int        `json:"run_count"`
+	Output      string     `json:"output,omitempty"` // the last run's message, when it failed
 	Agent       string     `json:"agent,omitempty"` // managed: a specialised agent of the router
 	Managed     bool       `json:"managed"`
 	Execution   string     `json:"execution,omitempty"` // the user's own execution (local_agents.go)
@@ -476,6 +478,9 @@ func (a *appServer) automationsView() (map[string]any, error) {
 	for _, x := range list {
 		it := automationItem{ID: x.ID, Name: x.Name, Status: x.Status, Kind: x.Trigger.Type, Next: x.NextDueAt,
 			Last: x.LastRunAt, LastOutcome: x.LastOutcome, RunCount: x.RunCount, Runs: []agentRun{}}
+		if x.LastOutcome == "failed" {
+			it.Output = tailText(x.LastOutput, 4000)
+		}
 		switch x.Trigger.Type {
 		case "cron":
 			it.Cron = x.Trigger.Cron
@@ -606,4 +611,17 @@ func (a *appServer) startRun(def specialAgent, values map[string]string, trigger
 	a.agentsChanged()
 	go e.watchRun(run, &a.runs, a.agentsChanged)
 	return run, nil
+}
+
+// tailText: the end of a long output, at most limit bytes, cut at a line.
+func tailText(text string, limit int) string {
+	text = strings.TrimSpace(text)
+	if len(text) <= limit {
+		return text
+	}
+	text = text[len(text)-limit:]
+	if i := strings.IndexByte(text, '\n'); i >= 0 {
+		text = text[i+1:]
+	}
+	return "…\n" + text
 }
