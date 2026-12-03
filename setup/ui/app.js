@@ -212,6 +212,13 @@ function render() {
   var s = state.status;
   if (!s) return;
   drawFoot();
+  // The state this device has, beside the name; amber while a newer one waits.
+  var stand = $('brand-stand');
+  if (stand) {
+    stand.textContent = s.applied ? 'Stand ' + s.applied : '';
+    stand.classList.toggle('behind', !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
+    stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : '';
+  }
   if (s.overall === 'setup' && !render.setupShown && !s.cli.installed) {
     render.setupShown = true;
     setTimeout(setupWizard, 50);

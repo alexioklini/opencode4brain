@@ -87,6 +87,7 @@ type deviceStatus struct {
 	Hostname  string `json:"hostname"`
 	OS        string `json:"os"`
 	// ok · update (something to bring up to date) · problem · setup (not set up yet)
+	Applied  int64  `json:"applied"` // the state this device has taken in (shown beside the name)
 	Overall  string `json:"overall"`
 	Headline string `json:"headline"`
 	Manifest struct {
@@ -172,6 +173,7 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 	set, st := e.loadSettings(), e.loadState()
 	s.Channel, s.Sources = set.Channel, set.Sources
 	s.AutoUpdate = set.autoUpdate()
+	s.Applied = st.Serial
 
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
 	if err != nil {

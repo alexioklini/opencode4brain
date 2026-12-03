@@ -530,3 +530,5 @@ ul.problems { margin: 0; padding-left: 18px; }
 .tiles .tile { width: auto; height: auto; padding: 12px; display: block; color: inherit; box-shadow: none; border-radius: 10px; background: var(--soft); }
 .chat-dir .i-chevron { transform: rotate(90deg); width: 11px; height: 11px; }
 .exec-problem { display: block; white-space: pre-wrap; font-size: 12px; margin-top: 3px; }
+.brand-stand { margin-left: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brand-stand.behind { color: var(--warn); font-weight: 600; }
