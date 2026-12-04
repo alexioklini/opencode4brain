@@ -473,7 +473,9 @@ zeigte dann nur die Hilfe, und es öffnete sich nichts (behoben in 0.9.10).
 Seit 0.11.3 ist das Motiv ein Funkeln – ein großer und ein kleiner vierzackiger Stern, weiß
 auf einem Verlauf von Blau nach Violett – statt des Schilds, das wie ein Virenschutz aussah.
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
-(Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Menü:
+(Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
+Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien
+Bildschirmfläche, damit Chatliste und Chat nebeneinander Platz haben. Menü:
 
 - Zustand in einer Zeile, Kosten heute und 30 Tage
 - „Desktop Agent öffnen“ – startet die Desktop-App oder holt die laufende nach vorne

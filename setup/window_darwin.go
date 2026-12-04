@@ -33,6 +33,13 @@ static void brainSetupMenu(void) {
 	[NSApp activateIgnoringOtherApps:YES];
 }
 
+// The free part of the main screen (without menu bar and Dock), in points.
+static void brainScreen(int *width, int *height) {
+	NSRect r = [[NSScreen mainScreen] visibleFrame];
+	*width = (int)r.size.width;
+	*height = (int)r.size.height;
+}
+
 static void brainFocus(void *window) {
 	[NSApp activateIgnoringOtherApps:YES];
 	[(NSWindow *)window makeKeyAndOrderFront:nil];
@@ -81,7 +88,10 @@ func runWindow(e *env, url string) int {
 	}
 	defer w.Destroy()
 	w.SetTitle("Brain-Agent")
-	w.SetSize(1060, 800, webview.HintNone)
+	var sw, sh C.int
+	C.brainScreen(&sw, &sh)
+	width, height := windowSize(int(sw), int(sh))
+	w.SetSize(width, height, webview.HintNone)
 	w.SetSize(760, 560, webview.HintMin)
 	w.Bind("brainFocus", func() {
 		w.Dispatch(func() { C.brainFocus(w.Window()) })
