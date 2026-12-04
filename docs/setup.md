@@ -18,9 +18,11 @@ Stand: 02.12.2026 · `brain-setup` 0.5.1 · macOS und Windows · opencode 2.4.3
   bzw. im Infobereich der Taskleiste (Windows) und ein Fenster mit Zustand, Versionen, Kosten
   des Nutzers und Assistenten für Einrichtung und Beheben. Von dort öffnet sich opencode als
   Desktop-App (eine laufende kommt nach vorne) oder im Terminal.
-- Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 2 Minuten (seit 0.9.8; vorher 10) und spielt
-  einen neuen Stand ein, sobald 5 Minuten lang kein Chat lief. Ein gescheitertes Update wird
-  zurückgenommen und nicht wiederholt. App, `brain-setup status` und opencode selbst zeigen,
+- Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 2 Minuten und spielt
+  einen neuen Stand ein – seit 0.11.0 auch während eines Chats: Er kündigt das Update 5 Minuten
+  vorher an („bitte Arbeit beenden“), unterbricht laufende Chats, startet alles neu und setzt die
+  Chats danach fort. Ein gescheitertes Update wird zurückgenommen und später noch zweimal
+  versucht. App, `brain-setup status` und opencode selbst zeigen,
   was ansteht; im LLM-Router lässt sich ein Update für einzelne oder alle Geräte erzwingen.
 - **Jede Änderung von Hand braucht den Admin-Schlüssel** (Abschnitt 11): Einrichten,
   Aktualisieren, Zugangsdaten ändern, Dienst neu starten, Entfernen. Ansehen, `check` und
@@ -30,8 +32,7 @@ Stand: 02.12.2026 · `brain-setup` 0.5.1 · macOS und Windows · opencode 2.4.3
   zeigt (Abschnitt 12).
 
 **Änderungen von selbst nur durch den Update-Dienst.** Er spielt ausschließlich den signierten
-zentralen Stand ein, nie etwas anderes, und nur in einer Chat-Pause (außer der Router erzwingt
-es). Mit `brain-setup autoupdate off` (oder dem Schalter „Updates selbst einspielen“ in der App)
+zentralen Stand ein, nie etwas anderes; läuft ein Chat, nach einer Ankündigung (Abschnitt 13). Mit `brain-setup autoupdate off` (oder dem Schalter „Updates selbst einspielen“ in der App)
 meldet er einen neuen Stand nur noch.
 
 Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fyne.io/systray`,
@@ -362,11 +363,19 @@ node setup/build.mjs --wrap-desktop beta,stable   # lädt, prüft, zippt, hängt
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
   `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`), `--sign <Kanal>`,
-  committen, pushen. Jedes Gerät holt den Stand binnen etwa 7 Minuten (2 Minuten Prüfabstand plus bis zu 5 Minuten Zwischenspeicher bei GitHub) und spielt ihn in der nächsten
-  Chat-Pause ein (Abschnitt 13); sofort geht es mit „Update erzwingen“ im LLM-Router.
-- **Neue Version von `brain-setup`:** `setup/version.txt` erhöhen, `--publish`, committen,
-  Tag `setup-v<Version>`, pushen, dann alle Dateien aus `release/setup/` (ohne die Ordner
-  `app-*` und `win-*`) an die Veröffentlichung hängen.
+  committen, pushen, Manifest und Signatur auf den Router legen. Jedes Gerät nimmt den Stand
+  innerhalb von etwa 12 Minuten (2 Minuten Prüfabstand plus ein fester Versatz von bis zu
+  10 Minuten je Gerät, damit nicht alle zugleich laden) und kündigt ihn an, wenn gerade ein
+  Chat läuft (Abschnitt 13); ohne Versatz und Ankündigung mit „Update erzwingen“ im LLM-Router.
+- **Neue Version von `brain-setup`**, in dieser Reihenfolge – sonst holt ein Gerät ein Manifest,
+  dessen Dateien es noch nicht gibt:
+  1. `setup/version.txt` erhöhen, `node setup/build.mjs --publish beta,stable`, committen;
+  2. Tag `setup-v<Version>` pushen (nur den Tag, noch nicht `main`) und die Dateien aus
+     `release/setup/` (ohne die Ordner `app-*` und `win-*`) an die Veröffentlichung hängen;
+  3. `node setup/build.mjs --verify beta,stable` – jede Adresse muss mit der richtigen Größe
+     antworten, sonst nichts verteilen;
+  4. `main` pushen und `setup/channels/*.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
+     auf dem M4 legen (die Seite „Geräte“ zeigt danach oben den neuen Stand).
 - **Admin-Schlüssel wechseln:** `brain-setup adminkey <neue Datei>` und den ausgegebenen Hash
   als `admin` in beide Manifeste, dann `--sign`. Der Schlüssel liegt heute in
   `~/.config/opencode4brain/setup-admin.key` auf dem Mac, der veröffentlicht.
@@ -582,16 +591,22 @@ Sitzung, ohne Zugang zum opencode des Nutzers.
 | Wann | Was |
 |---|---|
 | 2 Minuten nach dem Start, dann alle 2 Minuten | Manifest holen und vergleichen (wie `check`) |
-| neuer Stand, kein Chat läuft und der letzte ist über 5 Minuten her | einspielen (wie `update`, ohne Admin-Schlüssel und Fragen) |
-| neuer Stand, ein Chat läuft oder lief vor weniger als 5 Minuten | „Update ausstehend“, in 2 Minuten erneut prüfen |
-| Update gescheitert | Konfiguration und CLI werden zurückgenommen (Abschnitt 4); dieser Stand wird **nicht** wiederholt, bis ein neuerer kommt, jemand „Aktualisieren“ wählt oder der Router das Update erzwingt |
-| neue Version von `brain-setup` | das Programm wird getauscht, der Dienst startet sich neu und macht weiter |
-| jede Minute | beim Router nachfragen, ob ein Update erzwungen ist |
+| neuer Stand | erst zur Minute dieses Geräts: ein fester Versatz von bis zu 10 Minuten aus seiner Kennung, damit 70 Geräte nicht zugleich laden |
+| neuer Stand, kein Chat läuft | einspielen (wie `update`, ohne Admin-Schlüssel und Fragen) |
+| neuer Stand, ein Chat läuft | **ankündigen**: „Update um HH:MM – bitte Arbeit beenden“; nach 5 Minuten (oder sobald kein Chat mehr läuft) laufende Chats unterbrechen (`session.interrupt`), einspielen, opencode und die Desktop-App neu starten und die unterbrochenen Chats mit „Bitte mach dort weiter, wo du aufgehört hast“ fortsetzen |
+| Update gescheitert | Konfiguration und CLI werden zurückgenommen (Abschnitt 4) und das Update nach 5, dann 10 Minuten noch einmal versucht (ein Download, der abbrach, kommt meist nicht wieder); erst nach dem dritten Fehlschlag gilt der Stand als gescheitert und wird nicht wiederholt, bis ein neuerer kommt, jemand „Aktualisieren“ wählt oder der Router das Update erzwingt |
+| neue Version von `brain-setup` | die neue Version muss erst einmal starten und ihre Version nennen; erst dann wird das Programm getauscht, der Dienst startet sich neu und macht weiter |
+| jede Minute | beim Router nachfragen, ob ein Update erzwungen ist; eine Rückmeldung, die nicht ankam, wird wiederholt |
 | `autoupdate off` | ein neuer Stand wird nur gemeldet |
 
-„Chat läuft“ heißt: `opencode api session.active` meldet eine laufende Sitzung; „der letzte
-Chat“ ist der jüngste Zeitpunkt aus `opencode api session.list` (angelegt, geändert, Antwort
-begonnen oder beendet). Antwortet der opencode-Dienst nicht, läuft auch kein Chat.
+„Chat läuft“ heißt: `opencode api session.active` meldet eine laufende Sitzung. Antwortet der
+opencode-Dienst nicht, läuft auch kein Chat.
+
+**Damit es bei vielen Geräten hält** (seit 0.11.0): Downloads brechen ab, wenn 60 Sekunden lang
+nichts kommt (sonst hing der Dienst hinter einem Proxy für immer); eine Sperrdatei, deren
+Prozess nicht mehr lebt, wird übernommen; mitten im Update meldet nur der Dienst selbst an den
+Router (das Fenster schickte vorher den Zwischenstand „Plugin fehlt“); alle 30 Minuten fragt er
+neben dem Router auch GitHub, damit eine vergessene Router-Kopie keinen neueren Stand verdeckt.
 
 **Was der Nutzer sieht.** Der Dienst schreibt `~/.brain-setup/agent.json`; darin eine Meldung
 (`notice`). Das Plugin (ab 0.14.0) liest sie alle 30 Sekunden und zeigt sie in opencode, im
@@ -599,18 +614,22 @@ Terminal wie in der Desktop-App:
 
 | Meldung | Wann | Wiederholt |
 |---|---|---|
-| „Neue Version vorhanden“ – wird von selbst eingespielt, sobald 5 Minuten lang kein Chat läuft | ein neuer Stand wartet | stündlich, solange er wartet |
-| „Update wird eingespielt“ – bitte alle Arbeiten beenden, opencode startet um … neu (dazu die Nachricht des Admins; auch als Systemmitteilung) | der Router erzwingt es | einmal kurz vor dem Neustart |
+| „Update um HH:MM – bitte Arbeit beenden“ – ein laufender Chat wird kurz unterbrochen und danach fortgesetzt | ein neuer Stand, während ein Chat läuft | einmal kurz vor dem Neustart |
+| „Update wird eingespielt“ – bitte alle Arbeiten beenden (dazu die Nachricht des Admins; auch als Systemmitteilung) | der Router erzwingt es | einmal kurz vor dem Neustart |
 | „opencode aktualisiert“ | nach dem Update (opencode startet dabei neu und zeigt es danach) | nein; nur in den ersten 30 Minuten |
-| „Update gescheitert“ – der vorige Stand wurde wiederhergestellt | nach einem Fehlschlag | nein |
+| „Update gescheitert“ – der vorige Stand wurde wiederhergestellt | nach dem dritten Fehlschlag | nein |
 
 `brain-setup status`, `check` und das Fenster der App zeigen denselben Satz.
 
 **Erzwingen im LLM-Router** (ab 0.1.281, Seite „Geräte“): Geräte auswählen → „Update
 erzwingen“, oder „Alle jetzt aktualisieren“; Vorlaufzeit (sofort bis 30 Minuten) und eine
 eigene Nachricht. Das Gerät holt die Anordnung binnen einer Minute, meldet sie in opencode und
-spielt das Update nach der Vorlaufzeit ein, **auch während eines Chats** (wie `update
---force`). Ist es schon aktuell, antwortet es nur „war schon aktuell“. Der Router zeigt je Gerät,
+spielt das Update nach der Vorlaufzeit (plus bis zu 3 Minuten Versatz je Gerät) ein, **auch
+während eines Chats** (wie `update --force`; die Chats werden danach fortgesetzt). Ist es schon
+aktuell, antwortet es sofort „war schon aktuell“ (bei einem Manifest von GitHub nach bis zu
+5 Minuten). Eine Anordnung, zu der 30 Minuten nach der Vorlaufzeit keine Rückmeldung kam, endet
+als „keine Rückmeldung vom Gerät“; „Alle jetzt aktualisieren“ lässt Geräte aus, die sich seit
+7 Tagen nicht gemeldet haben. Der Router zeigt je Gerät,
 wie weit es ist (angeordnet, eingespielt, gescheitert, nicht alles eingespielt, zurückgenommen);
 „Zurücknehmen“ hebt eine noch offene Anordnung auf. Abfrage und Rückmeldung:
 `GET`/`POST <llmrouter.url>/devices/command` mit dem API-Schlüssel des Geräts
@@ -734,7 +753,7 @@ Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Au
 
 **Die App folgt dem Update-Dienst** (seit 0.9.7): Tauscht der Update-Dienst das Programm aus, merkt die App das am Zeitstempel der Datei, startet sich mit der neuen Version neu (das Fenster nur, wenn es offen war) und meldet danach die neue Version. Vorher lief sie mit dem alten Code weiter, zeigte die alte Oberfläche und meldete die alte Version an den Router; eine alte App (bis 0.9.6) lud außerdem alle 5 Minuten den Update-Dienst neu. Einmal muss eine alte App noch von Hand beendet und geöffnet werden.
 
-**Erzwungene Updates warten auf den neuen Stand** (seit 0.9.7): Zeigt das Manifest beim Eintreffen des Befehls noch keinen neueren Stand (GitHubs Kopie von bis zu 5 Minuten), fragt der Update-Dienst 10 Minuten lang jede Minute nach, bevor er „war schon aktuell“ meldet.
+**Erzwungene Updates warten auf den neuen Stand** (seit 0.9.7; seit 0.11.0 nur bei einem Manifest von GitHub und 5 statt 10 Minuten): Zeigt das Manifest beim Eintreffen des Befehls noch keinen neueren Stand, fragt der Update-Dienst eine Weile jede Minute nach, bevor er „war schon aktuell“ meldet. Kam das Manifest vom Router, ist es frisch: Die Antwort kommt sofort.
 
 **Ein Update-Dienst** unter Windows (seit 0.9.5): ein benannter Mutex `Local\brain-setup-update-service` lässt nur einen laufen; ein Nachfolger nach einem Update (`--replace`) wartet bis 30 Sekunden auf die Freigabe. Vorher konnten mehrere gleichzeitig laufen (Anmeldung, Fenster, Update) und sich gegenseitig Downloads sperren.
 

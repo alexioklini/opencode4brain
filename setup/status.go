@@ -494,6 +494,12 @@ func (e *env) report(s *deviceStatus) error {
 	if s.manifest == nil || s.manifest.Report == nil || os.Getenv("BRAIN_SETUP_NO_REPORT") != "" { // tests on a real device
 		return nil
 	}
+	// While the update service brings a state in, opencode restarts and its plugins are briefly
+	// not loaded: what the window or a terminal sees then is no state of the device. The service
+	// reports itself once it is through.
+	if a := e.readAgent(); a != nil && a.PID != os.Getpid() && a.alive(e.now()) && (a.State == "updating" || a.State == "restarting") {
+		return nil
+	}
 	st := e.loadState()
 	if st.DeviceID == "" {
 		raw := make([]byte, 12)

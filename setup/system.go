@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -317,8 +318,13 @@ func (e *env) lock() (func(), error) {
 	if err := os.MkdirAll(e.base, 0o755); err != nil {
 		return nil, err
 	}
-	if info, err := os.Stat(path); err == nil && e.now().Sub(info.ModTime()) > 2*time.Hour {
-		os.Remove(path) // left behind by a run that died
+	if info, err := os.Stat(path); err == nil {
+		// Left behind by a run that died: its process is gone, or it is very old.
+		data, _ := os.ReadFile(path)
+		pid, perr := strconv.Atoi(strings.TrimSpace(string(data)))
+		if e.now().Sub(info.ModTime()) > 2*time.Hour || (perr == nil && pid > 0 && pid != os.Getpid() && !processAlive(pid)) {
+			os.Remove(path)
+		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {

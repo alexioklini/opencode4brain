@@ -12,6 +12,9 @@
 //                                                 icon as .svg beside it) as brain-agents.json into
 //                                                 config.files of the channels, manifest signed
 //   node setup/build.mjs --agents-out <file>   -> only that file, to try it on this computer
+//   node setup/build.mjs --verify beta,stable  -> every file a manifest names can be downloaded and is as
+//                                                 large as it says; run before the manifests go to the
+//                                                 router or main is pushed (devices take them at once)
 // Windows files are always zipped: firewalls refuse .exe downloads.
 // The secret key lies outside the repository: $BRAIN_SETUP_KEY, else ~/.config/opencode4brain/setup-signing.key.
 import { execFileSync } from "node:child_process"
@@ -67,6 +70,34 @@ const agentsJSON = () => {
     return a
   })
   return JSON.stringify({ agents })
+}
+// Before the devices see a state: every address answers, with the size the manifest gives. A
+// device that met a missing file would count the update as failed.
+if (arg("--verify").length) {
+  let bad = 0
+  for (const channel of arg("--verify")) {
+    const manifest = JSON.parse(readFileSync(path.join(here, "channels", `${channel}.json`), "utf8"))
+    for (const part of ["setup", "opencode", "desktop"]) {
+      for (const [platform, file] of Object.entries((manifest[part] || {}).files || {})) {
+        if (!file.url) continue
+        let res
+        try {
+          res = await fetch(file.url, { method: "HEAD", redirect: "follow" })
+        } catch (err) {
+          res = { ok: false, status: err.message }
+        }
+        const size = Number(res.headers?.get("content-length") || 0)
+        const ok = res.ok && (!file.size || !size || size === file.size)
+        if (!ok) bad++
+        console.log(`${ok ? "ok  " : "FEHLT"} ${channel} ${part} ${platform} ${res.status} ${file.url}`)
+      }
+    }
+  }
+  if (bad) {
+    console.error(`${bad} Datei(en) nicht erreichbar – Stand NICHT verteilen`)
+    process.exit(1)
+  }
+  process.exit(0)
 }
 if (arg("--agents-out").length) {
   writeFileSync(arg("--agents-out")[0], agentsJSON() + "\n")

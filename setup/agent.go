@@ -3,12 +3,15 @@ package main
 // The update service (»brain-setup agent«): runs from login on (macOS: LaunchAgent, Windows:
 // the user's Run key) and keeps the device at the central state by itself.
 //
-//   every 10 minutes   fetch the signed manifest and compare
-//   a new state        brought in once no chat has run for 5 minutes; otherwise looked at
-//                      again 10 minutes later
-//   a failed update    taken back (configuration and CLI, apply.go) and not tried again
-//                      until a newer state comes, somebody updates by hand, or the router
-//                      forces it
+//   every 2 minutes    fetch the signed manifest and compare
+//   a new state        each device at its own minute within agentSpread (not all at once);
+//                      brought in at once when no chat runs, otherwise announced (»Update um
+//                      HH:MM – bitte Arbeit beenden«) and brought in after agentAnnounce:
+//                      running chats are interrupted, everything restarts, and the chats that
+//                      were interrupted are told to go on
+//   a failed update    taken back (configuration and CLI, apply.go) and tried again later
+//                      (agentRetries in all); only then it counts as failed and waits for a
+//                      newer state, somebody updating by hand, or the router forcing it
 //   every minute       ask the router whether an update is forced on this device; then the
 //                      user is told to finish their work and the update runs after the lead
 //                      time the router gave, running chat or not
@@ -21,11 +24,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -33,11 +38,20 @@ import (
 
 var (
 	agentCheckEvery   = 2 * time.Minute
-	agentIdleNeeded   = 5 * time.Minute
 	agentCommandEvery = time.Minute
+	// agentAnnounce: the lead time of an update while a chat runs.
+	agentAnnounce = 5 * time.Minute
+	// agentSpread: a new state reaches each device at its own minute within this time, from its
+	// id – 70 devices do not download at the same moment. Forced updates get forcedSpread.
+	agentSpread  = 10 * time.Minute
+	forcedSpread = 3 * time.Minute
+	// A failed update is tried agentRetries times in all, agentRetryWait × attempt apart.
+	agentRetries   = 3
+	agentRetryWait = 5 * time.Minute
 	// forcedPatience: how long a forced update waits for a newer state to show before it counts
-	// as »already current« (GitHub serves the manifest as a copy of up to five minutes).
-	forcedPatience = 10 * time.Minute
+	// as »already current« – only where the manifest came from GitHub (a copy of up to five
+	// minutes); the router's is fresh.
+	forcedPatience = 5 * time.Minute
 	agentTick      = 15 * time.Second
 	// A notice about a finished update stays this long (a new opencode window still sees it).
 	agentNoticeKeep = 30 * time.Minute
@@ -53,6 +67,8 @@ type agentNotice struct {
 	At      string `json:"at"`
 }
 
+// agentForced: an update that runs at Deadline, chat or not – ordered by the router (ID), or
+// announced by the device itself because a chat ran when a new state came (ID "").
 type agentForced struct {
 	ID       string `json:"id"`
 	Deadline string `json:"deadline"`
@@ -81,6 +97,24 @@ type agentInfo struct {
 	FailedSerial int64        `json:"failedSerial,omitempty"`
 	FailedReason string       `json:"failedReason,omitempty"`
 	Notice       *agentNotice `json:"notice,omitempty"`
+	// SeenSerial/SeenAt: when this device first saw the newest state (agentSpread).
+	SeenSerial int64  `json:"seenSerial,omitempty"`
+	SeenAt     string `json:"seenAt,omitempty"`
+	// Attempts at TriesSerial that failed; the next one not before RetryAt.
+	TriesSerial int64  `json:"triesSerial,omitempty"`
+	Tries       int    `json:"tries,omitempty"`
+	RetryAt     string `json:"retryAt,omitempty"`
+	// Resume: chats an update interrupted; they are told to go on once it is through.
+	Resume []string `json:"resume,omitempty"`
+	// LastAck: the last answer to a forced update; Unsent while the router did not get it.
+	LastAck *agentAck `json:"lastAck,omitempty"`
+}
+
+type agentAck struct {
+	ID     string `json:"id"`
+	State  string `json:"state"`
+	Detail string `json:"detail,omitempty"`
+	Unsent bool   `json:"unsent,omitempty"`
 }
 
 func (e *env) agentFile() string    { return filepath.Join(e.base, "agent.json") }
@@ -167,6 +201,8 @@ func runAgent(e *env, o *options) int {
 	if old := e.readAgent(); old != nil {
 		// What the users were told stays (a finished update is announced after the restart).
 		a.info.Notice, a.info.LastUpdate, a.info.LastResult, a.info.Forced = old.Notice, old.LastUpdate, old.LastResult, old.Forced
+		a.info.SeenSerial, a.info.SeenAt, a.info.TriesSerial, a.info.Tries, a.info.RetryAt = old.SeenSerial, old.SeenAt, old.TriesSerial, old.Tries, old.RetryAt
+		a.info.Resume, a.info.LastAck = old.Resume, old.LastAck
 	}
 	if info, err := os.Stat(e.ownProgram()); err == nil {
 		a.stamp = info.ModTime()
@@ -204,6 +240,13 @@ func (a *agent) turn() {
 	if !now.Before(a.nextCmd) {
 		a.nextCmd = now.Add(agentCommandEvery)
 		a.pollCommand()
+		// An announced update need not wait once no chat runs any more.
+		if f := a.info.Forced; f != nil && f.ID == "" && a.running() == 0 {
+			f.Deadline = now.Format(time.RFC3339)
+		}
+		if len(a.info.Resume) > 0 && a.info.State != "updating" {
+			a.resume()
+		}
 		// The specialised agents assigned at the router: asked with the command, cheap (etag).
 		if _, err := a.e.syncAgents(a.m, false); err != nil {
 			a.e.say("Spezialisierte Agenten: %v", err)
@@ -307,14 +350,54 @@ func (a *agent) check() {
 			"Für Brain-Agent gibt es ein Update. Die IT spielt es ein.")
 		return
 	}
-	if busy := a.busy(); busy != "" {
-		a.set("waiting", fmt.Sprintf("Neuer Stand %d vorhanden – Update ausstehend: %s. Es wird eingespielt, sobald 5 Minuten lang kein Chat lief (nächste Prüfung %s).",
-			m.Serial, busy, clock(a.nextCheck)))
-		a.notice("available", fmt.Sprintf("available-%d", m.Serial), "Neue Version vorhanden",
-			"Für Brain-Agent gibt es ein Update. Es wird von selbst eingespielt, sobald 5 Minuten lang kein Chat läuft; Brain-Agent startet dabei kurz neu.")
+	// Each device at its own minute: not all 70 download at the same moment.
+	if a.info.SeenSerial != m.Serial {
+		a.info.SeenSerial, a.info.SeenAt = m.Serial, now.Format(time.RFC3339)
+	}
+	seen, err := time.Parse(time.RFC3339, a.info.SeenAt)
+	if err != nil {
+		seen = now
+	}
+	if at := seen.Add(spreadOffset(st.DeviceID, agentSpread)); now.Before(at) {
+		a.set("waiting", fmt.Sprintf("Neuer Stand %d vorhanden – wird um %s eingespielt.", m.Serial, clock(at)))
+		if at.Before(a.nextCheck) {
+			a.nextCheck = at
+		}
+		return
+	}
+	// A failed attempt is tried again a while later.
+	if a.info.TriesSerial == m.Serial && a.info.RetryAt != "" {
+		if retry, err := time.Parse(time.RFC3339, a.info.RetryAt); err == nil && now.Before(retry) {
+			a.set("waiting", fmt.Sprintf("Das Update auf Stand %d hat nicht geklappt und wurde zurückgenommen – neuer Versuch um %s.", m.Serial, clock(retry)))
+			if retry.Before(a.nextCheck) {
+				a.nextCheck = retry
+			}
+			return
+		}
+	}
+	if a.running() > 0 {
+		a.announce(m.Serial, now.Add(agentAnnounce))
 		return
 	}
 	a.update(false)
+}
+
+// announce: a chat runs – the users are told, and the update comes at the deadline anyway.
+func (a *agent) announce(serial int64, deadline time.Time) {
+	a.info.Forced = &agentForced{Deadline: deadline.Format(time.RFC3339)}
+	a.set("forced", fmt.Sprintf("Neuer Stand %d – wird um %s eingespielt, auch wenn ein Chat läuft.", serial, clock(deadline)))
+	a.notice("forced", fmt.Sprintf("announce-%d", serial), "Update um "+clock(deadline)+" – bitte Arbeit beenden",
+		fmt.Sprintf("Brain-Agent wird um %s aktualisiert und startet dabei neu. Bitte schließe deine Arbeit bis dahin ab; ein laufender Chat wird kurz unterbrochen und danach von selbst fortgesetzt.", clock(deadline)))
+}
+
+// spreadOffset: this device's fixed place within span, from its id.
+func spreadOffset(id string, span time.Duration) time.Duration {
+	if id == "" || span < time.Second {
+		return 0
+	}
+	h := fnv.New32a()
+	h.Write([]byte(id))
+	return time.Duration(h.Sum32()%uint32(span/time.Second)) * time.Second
 }
 
 func (a *agent) older(at string, d time.Duration) bool {
@@ -343,32 +426,40 @@ func (a *agent) pending(m *manifest, set *settings, st *state) []string {
 	return list
 }
 
-// busy says why an update has to wait: a chat is running or ran in the last 5 minutes.
-// "" when nothing is in the way. A service that does not answer has no chat running.
-func (a *agent) busy() string {
-	e := a.e
-	a.info.Sessions, a.info.LastActivity = 0, ""
-	n, err := e.activeSessions()
-	if err != nil {
-		return ""
+// running counts the chats running now; a service that does not answer has none.
+func (a *agent) running() int {
+	a.info.Sessions = len(a.runningChats())
+	return a.info.Sessions
+}
+
+func (a *agent) runningChats() []string {
+	var active map[string]json.RawMessage
+	if err := a.e.api("session.active", nil, nil, &active); err != nil {
+		return nil
 	}
-	a.info.Sessions = n
-	if n > 0 {
-		return "es läuft gerade ein Chat"
+	ids := make([]string, 0, len(active))
+	for id := range active {
+		ids = append(ids, id)
 	}
-	last, err := e.lastActivity()
-	if err != nil || last.IsZero() {
-		return ""
-	}
-	a.info.LastActivity = last.Format(time.RFC3339)
-	if quiet := e.now().Sub(last); quiet < agentIdleNeeded {
-		minutes := int(quiet.Minutes())
-		if minutes < 1 {
-			return "eben wurde noch gechattet"
+	sort.Strings(ids)
+	return ids
+}
+
+// resume tells the chats an update interrupted to go on.
+func (a *agent) resume() {
+	var left []string
+	for _, id := range a.info.Resume {
+		err := a.e.api("session.prompt", map[string]string{"sessionID": id}, map[string]string{
+			"text": "Brain-Agent wurde gerade für ein Update neu gestartet und hat dich dabei unterbrochen. Bitte mach dort weiter, wo du aufgehört hast.",
+		}, nil)
+		if err != nil {
+			left = append(left, id)
 		}
-		return fmt.Sprintf("der letzte Chat war vor %d Minute%s", minutes, map[bool]string{true: "", false: "n"}[minutes == 1])
 	}
-	return ""
+	if len(left) > 0 {
+		a.e.say("Update-Dienst: %d unterbrochene Chats noch nicht fortgesetzt", len(left))
+	}
+	a.info.Resume = left
 }
 
 // update brings the state in, as »brain-setup update« would, but without key and questions.
@@ -386,6 +477,14 @@ func (a *agent) update(forced bool) {
 		a.set("setup", "Brain-Agent ist noch nicht eingerichtet – das übernimmt die IT im Admin-Bereich.")
 		a.info.Notice = nil
 		return
+	}
+	if forced {
+		// Running chats are stopped cleanly before the restart and told to go on afterwards.
+		for _, id := range a.runningChats() {
+			if a.e.api("session.interrupt", map[string]string{"sessionID": id}, map[string]any{}, nil) == nil {
+				a.info.Resume = append(a.info.Resume, id)
+			}
+		}
 	}
 	a.set("updating", "Das Update wird eingespielt …")
 	a.save()
@@ -429,16 +528,27 @@ func (a *agent) update(forced bool) {
 		return
 	case exitOK:
 		a.info.Pending = nil
+		a.info.Tries, a.info.TriesSerial, a.info.RetryAt = 0, 0, ""
 		a.set("updated", fmt.Sprintf("Stand %d um %s eingespielt.", serial, clock(now)))
 		a.notice("updated", fmt.Sprintf("updated-%d", serial), "Brain-Agent aktualisiert",
 			"Das Update ist eingespielt; Brain-Agent läuft im neuen Stand.")
 		a.ack(commandID, "done", fmt.Sprintf("Stand %d eingespielt", serial))
 	case exitDeferred:
 		reason := lastLines(out.String(), "…", 2)
-		a.set("waiting", fmt.Sprintf("Nicht alles eingespielt: %s – nächster Versuch %s.", orDefault(reason, "etwas war im Weg"), clock(a.nextCheck)))
-		a.ack(commandID, "deferred", reason)
+		if !forced {
+			// A chat started meanwhile: announced, then in it goes.
+			a.announce(serial, now.Add(agentAnnounce))
+			break
+		}
+		if !a.retry(serial, commandID, orDefault(reason, "etwas war im Weg"), now) {
+			a.set("waiting", fmt.Sprintf("Nicht alles eingespielt: %s – nächster Versuch %s.", orDefault(reason, "etwas war im Weg"), clock(a.nextCheck)))
+			a.ack(commandID, "deferred", reason)
+		}
 	default:
 		reason := orDefault(lastLines(out.String(), "✗", 3), "unbekannter Fehler")
+		if a.retry(serial, commandID, reason, now) {
+			break
+		}
 		st.FailedSerial, st.FailedAt, st.FailedReason = serial, now.Format(time.RFC3339), truncate(reason, 400)
 		e.saveState(st)
 		a.info.FailedSerial, a.info.FailedReason = st.FailedSerial, st.FailedReason
@@ -447,8 +557,34 @@ func (a *agent) update(forced bool) {
 			"Das Update von Brain-Agent ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
 		a.ack(commandID, "failed", truncate(reason, 300))
 	}
+	if len(a.info.Resume) > 0 {
+		a.resume()
+	}
 	a.save()
 	a.report()
+}
+
+// retry plans another attempt at serial when attempts are left (a download that broke off, a
+// service that took too long – most failures do not come back). A forced one stays forced.
+func (a *agent) retry(serial int64, commandID, reason string, now time.Time) bool {
+	if a.info.TriesSerial != serial {
+		a.info.TriesSerial, a.info.Tries = serial, 0
+	}
+	a.info.Tries++
+	if a.info.Tries >= agentRetries {
+		a.info.Tries, a.info.TriesSerial, a.info.RetryAt = 0, 0, ""
+		return false
+	}
+	at := now.Add(agentRetryWait * time.Duration(a.info.Tries))
+	a.info.RetryAt = at.Format(time.RFC3339)
+	a.nextCheck = at
+	a.info.NextCheck = at.Format(time.RFC3339)
+	if commandID != "" {
+		a.info.Forced = &agentForced{ID: commandID, Deadline: at.Format(time.RFC3339)}
+		a.ack(commandID, "accepted", fmt.Sprintf("Versuch %d nicht gelungen (%s); neuer Versuch um %s", a.info.Tries, truncate(reason, 150), clock(at)))
+	}
+	a.set("waiting", fmt.Sprintf("Das Update auf Stand %d hat nicht geklappt (%s) und wurde zurückgenommen – neuer Versuch um %s.", serial, truncate(reason, 200), clock(at)))
+	return true
 }
 
 // lastLines: the lines of a run's output that start with mark, joined, without the mark.
@@ -508,6 +644,9 @@ func (a *agent) pollCommand() {
 	if call == nil || st.DeviceID == "" {
 		return
 	}
+	if l := a.info.LastAck; l != nil && l.Unsent {
+		a.ack(l.ID, l.State, l.Detail)
+	}
 	var answer struct {
 		Command *routerCommand `json:"command"`
 	}
@@ -525,7 +664,19 @@ func (a *agent) pollCommand() {
 		}
 		return
 	}
-	if c.ID == st.LastCommand || (a.info.Forced != nil && a.info.Forced.ID == c.ID) {
+	if a.info.Forced != nil && a.info.Forced.ID == c.ID {
+		return
+	}
+	if c.ID == st.LastCommand {
+		// The router still holds it open: the last answer was lost, or the run was cut off.
+		l := a.info.LastAck
+		switch {
+		case l == nil || l.ID != c.ID || l.State == "accepted" || l.State == "restart":
+			e.say("Update-Dienst: das erzwungene Update %s wurde unterbrochen; es läuft jetzt", c.ID)
+			a.info.Forced = &agentForced{ID: c.ID, Deadline: e.now().Format(time.RFC3339)}
+		default:
+			a.ack(l.ID, l.State, l.Detail)
+		}
 		return
 	}
 	// Up to date already? A command given right after a new state was published often meets
@@ -536,6 +687,13 @@ func (a *agent) pollCommand() {
 		a.m = m
 		a.info.Serial = m.Serial
 		if exists(e.cliPath()) && exists(e.configFile()) && len(a.pending(m, set, st)) == 0 {
+			if m.fromRouter {
+				// The router's manifest is fresh: no newer state is on its way.
+				st.LastCommand = c.ID
+				e.saveState(st)
+				a.ack(c.ID, "current", fmt.Sprintf("bereits auf Stand %d", m.Serial))
+				return
+			}
 			if a.commandSeen == nil {
 				a.commandSeen = map[string]time.Time{}
 			}
@@ -566,14 +724,15 @@ func (a *agent) pollCommand() {
 	if grace > agentMaxGrace {
 		grace = agentMaxGrace
 	}
-	deadline := e.now().Add(grace)
+	// »Alle jetzt aktualisieren« must not send every device out at the same second.
+	deadline := e.now().Add(grace + spreadOffset(st.DeviceID, forcedSpread))
 	a.info.Forced = &agentForced{ID: c.ID, Deadline: deadline.Format(time.RFC3339), Message: truncate(strings.TrimSpace(c.Message), 300)}
 	when := "jetzt"
 	if grace >= time.Minute {
 		when = "um " + clock(deadline)
 	}
 	a.set("forced", fmt.Sprintf("Der Administrator hat ein Update angeordnet; es wird %s eingespielt, auch wenn ein Chat läuft.", when))
-	message := fmt.Sprintf("Ein neues Update wird %s eingespielt – bitte alle Arbeiten beenden. Brain-Agent startet dabei neu; eine laufende Antwort bricht ab.", when)
+	message := fmt.Sprintf("Ein neues Update wird %s eingespielt – bitte alle Arbeiten beenden. Brain-Agent startet dabei neu; ein laufender Chat wird kurz unterbrochen und danach von selbst fortgesetzt.", when)
 	if a.info.Forced.Message != "" {
 		message += " " + a.info.Forced.Message
 	}
@@ -592,10 +751,13 @@ func (a *agent) ack(id, state, detail string) {
 	if call == nil || st.DeviceID == "" {
 		return
 	}
+	a.info.LastAck = &agentAck{ID: id, State: state, Detail: detail, Unsent: true}
 	body, _ := json.Marshal(map[string]string{"device_id": st.DeviceID, "id": id, "state": state, "detail": detail})
 	if err := a.e.call(call, "POST", "", body, nil); err != nil {
-		a.e.say("Rückmeldung an den Router: %v", err)
+		a.e.say("Rückmeldung an den Router: %v – sie wird wiederholt", err)
+		return
 	}
+	a.info.LastAck.Unsent = false
 }
 
 // ---- for the terminal -------------------------------------------------------------------------
@@ -672,7 +834,7 @@ func autoUpdateCommand(e *env, o *options) int {
 	}
 	e.triggerAgent()
 	if on {
-		e.say("✓ Neue Stände werden von selbst eingespielt, sobald 5 Minuten lang kein Chat lief.")
+		e.say("✓ Neue Stände werden von selbst eingespielt; läuft gerade ein Chat, nach einer Ankündigung von 5 Minuten.")
 	} else {
 		e.say("✓ Neue Stände werden nur gemeldet; eingespielt wird mit »brain-setup update«.")
 	}

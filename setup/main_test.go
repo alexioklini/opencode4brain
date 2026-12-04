@@ -19,5 +19,7 @@ func TestMain(m *testing.M) {
 		keep = append(keep, dir)
 	}
 	os.Setenv("PATH", strings.Join(keep, string(os.PathListSeparator)))
+	// Tests take a new state at once; TestAgentSpreadsANewStateOverTheDevices sets it.
+	agentSpread, forcedSpread = 0, 0
 	os.Exit(m.Run())
 }

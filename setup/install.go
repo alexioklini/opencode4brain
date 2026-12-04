@@ -402,6 +402,28 @@ func unzipInstaller(file, dir string) (string, error) {
 	return "", fmt.Errorf("%s enthält kein Installationsprogramm", filepath.Base(file))
 }
 
+// tryProgram runs a new brain-setup once (»version«) from a file of its own and checks that it
+// starts and is the version it should be.
+func (e *env) tryProgram(data []byte, want string) error {
+	dir := filepath.Join(e.base, "downloads")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	trial := filepath.Join(dir, e.exe(fmt.Sprintf("brain-setup-probe-%d", os.Getpid())))
+	if err := os.WriteFile(trial, data, 0o755); err != nil {
+		return err
+	}
+	defer os.Remove(trial)
+	out, err := e.run(30*time.Second, trial, "version")
+	if err != nil {
+		return fmt.Errorf("die neue Version startet nicht: %v", err)
+	}
+	if !strings.Contains(out, want) {
+		return fmt.Errorf("die neue Version meldet sich als %q statt %s", strings.TrimSpace(out), want)
+	}
+	return nil
+}
+
 func (e *env) putProgram(data []byte, target string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err

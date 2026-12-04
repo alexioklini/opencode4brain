@@ -271,3 +271,28 @@ if ($d.ShowDialog($owner) -eq 'OK') { $d.FileName }`)
 func (e *env) revealFile(path string) error {
 	return exec.Command("explorer.exe", "/select,", path).Start()
 }
+
+// quitDesktop ends the desktop app before an update that must not wait for it.
+func (e *env) quitDesktop(string) error {
+	path := e.desktopExe()
+	if path == "" {
+		return nil
+	}
+	name := filepath.Base(path)
+	for _, p := range processes() {
+		if !strings.EqualFold(p.exe, name) || !strings.EqualFold(processPath(p.pid), path) {
+			continue
+		}
+		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, p.pid); err == nil {
+			windows.TerminateProcess(h, 0)
+			windows.CloseHandle(h)
+		}
+	}
+	for i := 0; i < 20 && processRunning(path); i++ {
+		time.Sleep(500 * time.Millisecond)
+	}
+	if processRunning(path) {
+		return fmt.Errorf("die Desktop-App lässt sich nicht beenden")
+	}
+	return nil
+}

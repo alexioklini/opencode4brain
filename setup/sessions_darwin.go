@@ -186,3 +186,21 @@ func processRunning(string) bool { return false }
 
 // desktopExe is the Windows program of the desktop app; macOS finds the app by its place.
 func (e *env) desktopExe() string { return "" }
+
+// quitDesktop ends the desktop app before an update that must not wait for it: asked to quit
+// first, ended if it does not within 20 seconds.
+func (e *env) quitDesktop(place string) error {
+	exec.Command("/usr/bin/osascript", "-e", `tell application id "`+desktopBundle+`" to quit`).Run()
+	for i := 0; i < 40; i++ {
+		if !e.desktopRunning(place) {
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	exec.Command("/usr/bin/pkill", "-f", place+"/Contents/MacOS/").Run()
+	time.Sleep(time.Second)
+	if e.desktopRunning(place) {
+		return fmt.Errorf("die Desktop-App lässt sich nicht beenden")
+	}
+	return nil
+}

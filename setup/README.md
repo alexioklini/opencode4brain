@@ -16,8 +16,8 @@ und Fenster (Start mit offenen Sitzungen, Einstellungen, Admin-Bereich), oder am
 - meldet den Zustand des Geräts an den LLM-Router (Seite „Geräte“ dort).
 
 - hält das Gerät mit einem **Update-Dienst** aktuell: alle 2 Minuten prüfen (seit 0.9.8; vorher 10), einen neuen Stand
-  einspielen, sobald 5 Minuten lang kein Chat lief, ein gescheitertes Update zurücknehmen und
-  nicht wiederholen; App, `status` und opencode zeigen, was ansteht; der Router kann ein Update
+  einspielen (läuft ein Chat, nach einer Ankündigung von 5 Minuten; die Chats werden danach
+  fortgesetzt), ein gescheitertes Update zurücknehmen und noch zweimal versuchen; App, `status` und opencode zeigen, was ansteht; der Router kann ein Update
   erzwingen.
 
 **Jede Änderung von Hand braucht den Admin-Schlüssel**; Ansehen, Prüfen und Doctor nicht. Der
@@ -90,8 +90,10 @@ git commit -am "…" && git push        # ein Gerät bekommt ihn beim nächsten 
 
 Eine neue Version von `brain-setup` selbst: `version.txt` erhöhen,
 `node setup/build.mjs --publish beta,stable` (braucht Go und die Xcode-Befehlszeilenwerkzeuge),
-committen, Tag `setup-v<Version>`, pushen, die Dateien aus `release/setup/` (ohne die Ordner
-`app-*` und `win-*`) an die Veröffentlichung hängen. Eine neue Desktop-Version im Manifest:
+committen, nur den Tag `setup-v<Version>` pushen, die Dateien aus `release/setup/` (ohne die
+Ordner `app-*` und `win-*`) an die Veröffentlichung hängen, `node setup/build.mjs --verify
+beta,stable` (jede Datei erreichbar?), erst dann `main` pushen und die Manifeste auf den Router
+legen ([`docs/setup.md`](../docs/setup.md), Abschnitt 8). Eine neue Desktop-Version im Manifest:
 danach `node setup/build.mjs --wrap-desktop beta,stable` (zippt das Windows-Installationsprogramm
 in die Veröffentlichung `desktop-v<Version>`).
 

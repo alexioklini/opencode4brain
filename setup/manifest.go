@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -102,6 +103,8 @@ type manifest struct {
 
 	raw, sig []byte
 	source   string
+	// fromRouter: read from the LLM router, which serves the release's files fresh.
+	fromRouter bool
 }
 
 func (m *manifest) products() []*product {
@@ -128,9 +131,40 @@ func (m *manifest) deadlinePassed(now time.Time) bool {
 
 var httpClient = &http.Client{Transport: &http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 	ResponseHeaderTimeout: 30 * time.Second,
 	TLSHandshakeTimeout:   20 * time.Second,
 }}
+
+// downloadIdle: a download that sends nothing for this long is broken off (a proxy that holds
+// the line open would otherwise stall the update service for good).
+var downloadIdle = 60 * time.Second
+
+// idleBody closes the body when no byte came for idle; the read then fails.
+type idleBody struct {
+	r     io.ReadCloser
+	idle  time.Duration
+	timer *time.Timer
+}
+
+func withIdle(r io.ReadCloser, idle time.Duration) io.ReadCloser {
+	b := &idleBody{r: r, idle: idle}
+	b.timer = time.AfterFunc(idle, func() { r.Close() })
+	return b
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if n > 0 {
+		b.timer.Reset(b.idle)
+	}
+	return n, err
+}
+
+func (b *idleBody) Close() error {
+	b.timer.Stop()
+	return b.r.Close()
+}
 
 // openAt opens a file of a source: an http(s) address, a file:// address or a folder.
 func openAt(source, name string) (io.ReadCloser, error) {
@@ -166,7 +200,7 @@ func openURL(address string) (io.ReadCloser, error) {
 		res.Body.Close()
 		return nil, fmt.Errorf("%s: HTTP %d", address, res.StatusCode)
 	}
-	return res.Body, nil
+	return withIdle(res.Body, downloadIdle), nil
 }
 
 func readAt(source, name string, limit int64) ([]byte, error) {
@@ -262,17 +296,41 @@ func routerManifest(channel string) ([]byte, []byte, bool) {
 }
 
 func loadManifest(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
-	var problems []string
 	// The router first: a new state at once. Its files are checked like any source's – the
 	// signature makes them genuine; the large files still come from their addresses.
+	var fromRouter *manifest
 	if data, sig, ok := routerManifest(channel); ok {
 		if m, err := parseManifest(data, sig, channel); err == nil && m.Serial >= minSerial {
 			if len(sources) > 0 {
 				m.source = sources[0]
 			}
-			return m, nil, nil
+			m.fromRouter = true
+			// A copy on the router somebody forgot to renew must not hide a newer state: now and
+			// then the sources are asked too, and the higher state wins.
+			if time.Since(sourcesAsked) < sourcesEvery {
+				return m, nil, nil
+			}
+			fromRouter = m
 		}
 	}
+	if fromRouter != nil {
+		sourcesAsked = time.Now()
+		if other, _, err := loadFromSources(sources, channel, fromRouter.Serial+1); err == nil && other.Serial > fromRouter.Serial {
+			return other, []string{fmt.Sprintf("der Router hat Stand %d, die Quelle schon %d", fromRouter.Serial, other.Serial)}, nil
+		}
+		return fromRouter, nil, nil
+	}
+	return loadFromSources(sources, channel, minSerial)
+}
+
+// sourcesAsked: when the sources were last asked although the router answered.
+var (
+	sourcesAsked time.Time
+	sourcesEvery = 30 * time.Minute
+)
+
+func loadFromSources(sources []string, channel string, minSerial int64) (*manifest, []string, error) {
+	var problems []string
 	// GitHub's raw files are a copy of up to five minutes (max-age=300); a query or no-cache does
 	// not get past it (tried 2026-12-03): a new state shows up to five minutes late.
 	for _, source := range sources {

@@ -77,54 +77,100 @@ func (d *device) setUp(router string) {
 	d.expect(d.run("update"), exitOK)
 }
 
-func TestAgentWaitsForAPauseOfTheChats(t *testing.T) {
+func TestAgentAnnouncesAnUpdateDuringAChatAndResumesIt(t *testing.T) {
 	d := newDevice(t)
 	d.setUp("http://127.0.0.1:9")
 	d.agentManifest(2, "2.4.4", "v2", "http://127.0.0.1:9")
 	a := d.agent()
 
-	// A chat a minute ago: the update waits and the user is told.
-	d.lastChat(time.Minute)
-	a.check()
-	if a.info.State != "waiting" || !strings.Contains(a.info.Text, "der letzte Chat war vor 1 Minute") {
-		t.Fatalf("recent chat: %s: %s", a.info.State, a.info.Text)
-	}
-	if a.info.Notice == nil || a.info.Notice.Kind != "available" || a.info.Notice.Title != "Neue Version vorhanden" {
-		t.Fatalf("notice: %+v", a.info.Notice)
-	}
-	if !strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.3") {
-		t.Fatal("updated during a chat")
-	}
-	if a.nextCheck.Sub(time.Now()) < agentCheckEvery-time.Minute {
-		t.Errorf("next check %s", a.nextCheck)
-	}
-
-	// A chat running now, however old the last one.
-	d.lastChat(time.Hour)
+	// A chat runs: the users are told when the update comes; nothing happens yet.
 	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
 	a.check()
-	if a.info.State != "waiting" || !strings.Contains(a.info.Text, "es läuft gerade ein Chat") {
-		t.Fatalf("running chat: %s: %s", a.info.State, a.info.Text)
+	if a.info.State != "forced" || a.info.Forced == nil || a.info.Forced.ID != "" {
+		t.Fatalf("announced: %s: %s %+v", a.info.State, a.info.Text, a.info.Forced)
+	}
+	if n := a.info.Notice; n == nil || n.Kind != "forced" || !strings.Contains(n.Title, "bitte Arbeit beenden") ||
+		!strings.Contains(n.Message, "von selbst fortgesetzt") {
+		t.Fatalf("notice: %+v", a.info.Notice)
+	}
+	if deadline, _ := time.Parse(time.RFC3339, a.info.Forced.Deadline); deadline.Sub(time.Now()) < agentAnnounce-time.Minute {
+		t.Errorf("deadline %s", a.info.Forced.Deadline)
+	}
+	a.turn()
+	if !strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.3") {
+		t.Fatal("updated before the announced time")
 	}
 
-	// Quiet for more than five minutes: in it goes.
+	// The time is up: the chat is interrupted, the update runs, the chat is told to go on.
+	d.write("", "fake", "calls")
+	a.info.Forced.Deadline = time.Now().Add(-time.Second).Format(time.RFC3339)
+	a.turn()
+	calls := d.read("fake", "calls")
+	if a.info.State != "updated" || !strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.4") {
+		t.Fatalf("update after the announcement: %s: %s\n%s", a.info.State, a.info.Text, d.read(".brain-setup", "log.txt"))
+	}
+	interrupt, restart, prompt := strings.Index(calls, "session.interrupt --param sessionID=ses_1"),
+		strings.Index(calls, "service restart"), strings.LastIndex(calls, "session.prompt --param sessionID=ses_1")
+	if interrupt < 0 || restart < interrupt || prompt < restart || len(a.info.Resume) != 0 {
+		t.Fatalf("interrupt, restart, resume in this order:\n%s", calls)
+	}
+
+	// No chat running: a new state goes in at once.
 	d.write(`{"data":{}}`, "fake", "active")
-	d.lastChat(6 * time.Minute)
+	d.agentManifest(3, "2.4.4", "v3", "http://127.0.0.1:9")
+	d.write("", "fake", "calls")
 	a.check()
-	if a.info.State != "updated" || !strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.4") ||
-		!strings.Contains(d.read(".config", "opencode", "opencode.json"), "pii.git#v2") {
-		t.Fatalf("update after the pause: %s: %s\n%s", a.info.State, a.info.Text, d.read(".brain-setup", "log.txt"))
+	if a.info.State != "updated" || strings.Contains(d.read("fake", "calls"), "session.interrupt") {
+		t.Fatalf("without a chat: %s: %s", a.info.State, a.info.Text)
 	}
-	if a.info.Notice == nil || a.info.Notice.Kind != "updated" {
-		t.Errorf("notice after the update: %+v", a.info.Notice)
+	// An announced update goes earlier once the chats are over.
+	d.agentManifest(4, "2.4.4", "v4", "http://127.0.0.1:9")
+	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
+	a.check()
+	d.write(`{"data":{}}`, "fake", "active")
+	a.nextCmd = time.Time{}
+	a.turn()
+	if a.info.State != "updated" {
+		t.Fatalf("after the chat ended: %s: %s", a.info.State, a.info.Text)
 	}
-	// What the window and »brain-setup status« read.
 	if got := d.env().readAgent(); got == nil || got.State != "updated" {
 		t.Errorf("agent.json: %+v", got)
 	}
+}
+
+func TestAgentSpreadsANewStateOverTheDevices(t *testing.T) {
+	defer func(s time.Duration) { agentSpread = s }(agentSpread)
+	agentSpread = 10 * time.Minute
+	if spreadOffset("", agentSpread) != 0 || spreadOffset("a", 0) != 0 {
+		t.Error("no id, no span: no wait")
+	}
+	seen := map[time.Duration]bool{}
+	for i := 0; i < 70; i++ {
+		o := spreadOffset(fmt.Sprintf("geraet-%d", i), agentSpread)
+		if o < 0 || o >= agentSpread || o != spreadOffset(fmt.Sprintf("geraet-%d", i), agentSpread) {
+			t.Fatalf("offset %s", o)
+		}
+		seen[o/time.Minute] = true
+	}
+	if len(seen) < 8 {
+		t.Errorf("70 devices in only %d minutes", len(seen))
+	}
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:9")
+	st := d.env().loadState()
+	for st.DeviceID = "g"; spreadOffset(st.DeviceID, agentSpread) < time.Minute; st.DeviceID += "g" {
+	}
+	d.env().saveState(st)
+	d.agentManifest(2, "2.4.4", "v2", "http://127.0.0.1:9")
+	a := d.agent()
 	a.check()
-	if a.info.State != "current" {
-		t.Errorf("after the update: %s: %s", a.info.State, a.info.Text)
+	if a.info.State != "waiting" || !strings.Contains(a.info.Text, "wird um") || a.info.SeenSerial != 2 {
+		t.Fatalf("its own minute: %s: %s", a.info.State, a.info.Text)
+	}
+	a.info.SeenAt = time.Now().Add(-agentSpread).Format(time.RFC3339)
+	a.check()
+	if a.info.State != "updated" {
+		t.Fatalf("after its minute: %s: %s", a.info.State, a.info.Text)
 	}
 }
 
@@ -135,6 +181,21 @@ func TestAgentTakesAFailedUpdateBackAndDoesNotRetry(t *testing.T) {
 	d.agentManifest(2, "2.4.4", "bad2", "http://127.0.0.1:9")
 	d.lastChat(time.Hour)
 	a := d.agent()
+	// A failure may pass (a download broke off): taken back and tried again later, quietly.
+	for try := 1; try < agentRetries; try++ {
+		a.check()
+		if a.info.State != "waiting" || !strings.Contains(a.info.Text, "neuer Versuch") || d.env().loadState().FailedSerial != 0 {
+			t.Fatalf("attempt %d: %s: %s", try, a.info.State, a.info.Text)
+		}
+		if got := d.read(".opencode", "bin", "opencode"); !strings.Contains(got, "v2.4.3") {
+			t.Fatalf("attempt %d: the CLI was not taken back", try)
+		}
+		a.check() // before the time of the next attempt: nothing
+		if a.info.State != "waiting" || a.info.Tries != try {
+			t.Fatalf("waited not: %s %d", a.info.State, a.info.Tries)
+		}
+		a.info.RetryAt = time.Now().Add(-time.Second).Format(time.RFC3339)
+	}
 	a.check()
 	if a.info.State != "failed" || a.info.Notice == nil || a.info.Notice.Kind != "failed" {
 		t.Fatalf("failed update: %s: %s", a.info.State, a.info.Text)
@@ -180,8 +241,8 @@ func TestRouterForcesAnUpdateDuringAChat(t *testing.T) {
 	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
 	a := d.agent()
 	a.check()
-	if a.info.State != "waiting" {
-		t.Fatalf("before the command: %s", a.info.State)
+	if a.info.State != "forced" || a.info.Forced == nil || a.info.Forced.ID != "" {
+		t.Fatalf("before the command (announced by the device): %s %+v", a.info.State, a.info.Forced)
 	}
 
 	// Five minutes of lead time: the user is told, nothing happens yet.
@@ -247,5 +308,40 @@ func TestStateIsWrittenDownWhenNothingIsLeft(t *testing.T) {
 	a.check()
 	if st := d.env().loadState(); st.Serial != 2 || a.info.State != "current" {
 		t.Errorf("state %d, service %s: %s", st.Serial, a.info.State, a.info.Text)
+	}
+}
+
+// An answer the router did not get is sent again; an order the device took but never finished
+// (a crash, a power loss) runs again; a current device answers at once on a fresh manifest.
+func TestForcedUpdatesAreNeverLeftOpen(t *testing.T) {
+	d := newDevice(t)
+	f := newFakeRouter(t)
+	d.setUp(f.URL)
+	st := d.env().loadState()
+	st.DeviceID, st.LastCommand = "geraet1", "c1"
+	d.env().saveState(st)
+	a := d.agent()
+	a.info.LastAck = &agentAck{ID: "c0", State: "done", Detail: "Stand 1 eingespielt", Unsent: true}
+	f.mu.Lock()
+	f.command = `{"id":"c1","kind":"update","grace_seconds":0}`
+	f.mu.Unlock()
+	a.nextCmd = time.Time{}
+	a.info.LastAck = &agentAck{ID: "c1", State: "accepted", Unsent: true}
+	a.turn()
+	f.mu.Lock()
+	acks := strings.Join(f.acks, "\n")
+	f.mu.Unlock()
+	if !strings.Contains(acks, `"id":"c1"`) || a.info.LastAck.Unsent {
+		t.Fatalf("the lost answer was not sent again: %s", acks)
+	}
+	// The order was taken (accepted) but the run never ended: it runs now.
+	if a.info.State != "updated" && a.info.Forced == nil {
+		t.Fatalf("the cut-off order: %s %+v", a.info.State, a.info.Forced)
+	}
+	f.mu.Lock()
+	acks = strings.Join(f.acks, "\n")
+	f.mu.Unlock()
+	if !strings.Contains(acks, `"state":"done"`) && !strings.Contains(acks, `"state":"current"`) {
+		t.Errorf("the cut-off order ended without an answer: %s", acks)
 	}
 }

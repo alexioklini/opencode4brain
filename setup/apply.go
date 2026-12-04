@@ -78,6 +78,11 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	}
 	data, err := programFrom(file, e.exe("brain-setup"))
 	if err == nil {
+		// A new program that does not even start must never replace the one that works: on 70
+		// devices nothing could bring them back from afar.
+		err = e.tryProgram(data, m.Setup.Version)
+	}
+	if err == nil {
 		err = e.putProgram(data, target)
 	}
 	os.Remove(file)
@@ -191,13 +196,28 @@ func (r *runner) run() int {
 			switch {
 			case r.dry:
 				r.deviations = append(r.deviations, label)
-			case e.desktopRunning(place):
+			case e.desktopRunning(place) && !(r.force && e.unattended):
 				r.deferred = append(r.deferred, label+" – die App ist geöffnet; bitte schließen und »brain-setup update« erneut starten")
 			default:
+				// An update that must not wait (forced, or announced to the users) ends the open app,
+				// brings the new one and opens it again.
+				reopen := false
+				if e.desktopRunning(place) {
+					if err := e.quitDesktop(place); err != nil {
+						r.deferred = append(r.deferred, label+" – "+err.Error())
+						break
+					}
+					reopen = true
+				}
 				if err := r.updateDesktop(place); err != nil {
 					r.problems = append(r.problems, label+" gescheitert: "+err.Error())
 				} else {
 					r.done = append(r.done, label)
+				}
+				if reopen {
+					if err := e.openDesktop(); err != nil {
+						e.say("Hinweis: die Desktop-App ließ sich nicht wieder öffnen: %v", err)
+					}
 				}
 			}
 		}
