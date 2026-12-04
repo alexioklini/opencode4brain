@@ -636,6 +636,12 @@ wie weit es ist (angeordnet, eingespielt, gescheitert, nicht alles eingespielt, 
 (`llm-router/docs/devices.md`). Der Router kann damit nur das Einspielen des signierten Stands
 anstoßen, nie einen anderen Inhalt.
 
+**Oberflächen ohne Erklärtexte** (seit 0.11.1): App und LLM-Router zeigen nur Bezeichnung, Wert, kurze
+Bestätigung und Fehler – keine Unterzeilen, die Abläufe erklären, keine Fachbegriffe (Stand-Nummer, Kanal,
+Update-Dienst, opencode.json). Die Meldungen des Update-Diensts sind kurz: „Update wird um HH:MM
+eingespielt.“, „Update um HH:MM – bitte Arbeit beenden“ / „Brain-Agent startet um HH:MM neu.“, „Update
+eingespielt.“, „Update gescheitert; vorige Version wieder aktiv.“ Was dahinter passiert, steht hier.
+
 ## 14. Spezialisierte Agenten
 
 Ein spezialisierter Agent ist eine **wiederkehrende Aufgabe mit Formular**, zum Beispiel „KYC“.
@@ -875,10 +881,10 @@ sagt die Seite, dass das Wiki noch nicht eingerichtet ist. Plan:
 | Seite: Kennzahlen, Stand, Rechte | `status`, `permissions` |
 | Ordner mit Dateianzahl und „erreichbar“, hinzufügen, herausnehmen | `sources` · `import` · `sync --drop` |
 | Dateien mit Filter und „Ohne Text“ samt Grund | `files --limit 500` · `files --unreadable` (Feld `reason`) |
-| Quellen ohne Seite (nur Wiki), „Dateien aufnehmen …“ | `pending` · `import` |
-| „Im Chat Seiten schreiben lassen“, „Im Chat beheben lassen“ | ein neuer Chat „Wissen: N“ mit dem Auftrag des Skills (Ingest bzw. `lint`) |
+| Noch nicht verarbeitet (nur Wiki), „Dateien aufnehmen …“ | `pending` · `import` |
+| „Verarbeiten“, „Prüfen“ → „Beheben“ | ein neuer Chat „Wissen: N“ mit dem Auftrag des Skills (Ingest bzw. `lint`) |
 | Prüfen (nur Wiki) | `lint` |
-| Probesuche | `search <Wörter> --wiki N` |
+| Suchen | `search <Wörter> --wiki N` |
 | Jetzt abgleichen | `sync --wiki N` |
 | Auswählen, „Im Chat verwenden“ | `use N` |
 | Rechte (Lesen, Ändern) | `config --wiki N --read/--no-read --write/--no-write` |

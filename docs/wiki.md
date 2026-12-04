@@ -420,7 +420,7 @@ Fast alle Befehle kennen `--json`; `-v` schreibt den Fortschritt auf die Fehlera
 fehlt ein Leser), `empty` (kein Text), `error` (alles andere).
 
 **Verwalten in der Brain-Agent-App:** Unter „Wissen“ geht alles davon auch mit Knöpfen:
-anlegen, Ordner hinzufügen und herausnehmen, abgleichen (auch regelmäßig), Probesuche,
+anlegen, Ordner hinzufügen und herausnehmen, abgleichen (auch regelmäßig), Suchen,
 Suchmodus, Rechte, umbenennen, abmelden. Die App ruft dafür dieselben Befehle mit `--json` auf;
 Seiten schreibt weiterhin das Modell, die App öffnet dafür einen Chat. Siehe
 [`setup.md`](setup.md), Abschnitt 15.

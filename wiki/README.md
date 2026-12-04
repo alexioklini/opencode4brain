@@ -315,7 +315,7 @@ ein Korpus das Schild „Korpus“.
 
 **In der Brain-Agent-App.** Wer die App von opencode4brain hat, verwaltet Wikis und Korpora
 dort unter **Wissen**: anlegen, Ordner hinzufügen und herausnehmen, regelmäßig abgleichen,
-Dateien ohne Text mit Grund, Probesuche, Suchmodus, Rechte. Die App ruft dafür `wiki.py` auf;
+Dateien ohne Text mit Grund, Suchen, Suchmodus, Rechte. Die App ruft dafür `wiki.py` auf;
 neu sind dafür die Befehle `sources` (Ordner eines Korpus) und `pending` (Quellen eines Wikis
 ohne Seite) sowie das Feld `reason` in `files --unreadable --json`. Siehe
 [`docs/setup.md`](../docs/setup.md), Abschnitt 15.

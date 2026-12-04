@@ -315,7 +315,7 @@ function execSheet(key, x) {
       scheduleFields('xs-', x.schedule && x.schedule.cron) + (next ? '<div class="callout">' + icon('clock') + '<span>Nächster Lauf: ' + esc(until(next)) + '</span></div>' : '') + '</div>' +
     '<div id="x-event" class="sub-block">' + (x.event && x.event.server
       ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + '</span></div>'
-      : '<div class="callout">' + icon('chat') + '<span>Das richtest du am einfachsten im Chat ein, zum Beispiel: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
+      : '<div class="callout">' + icon('chat') + '<span>Im Chat einrichten: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
     (inputs && inputs.length ? '<div class="field-group"><div class="section-title">Werte</div>' + formFields(inputs, x.values, 'xv-') + '</div>' : '') +
     '<div class="callout err hidden" id="x-err"></div></div>' +
     '<div class="sheet-foot">' + (x.id ? '<button class="btn btn-danger" id="x-del">Löschen</button>' : '') +
@@ -361,7 +361,7 @@ function execSheet(key, x) {
 
 function minePage() {
   var L = state.local;
-  var head = pageHead('Eigene Agenten', 'Selbst erstellen, ausprobieren und freischalten.',
+  var head = pageHead('Eigene Agenten', '',
     '<button class="btn btn-primary" data-new-agent>' + icon('plus') + 'Neuer Agent</button>');
   if (!L) return head + '<div class="loading small"><div class="spinner"></div></div>';
   var agents = L.agents || [], execs = L.executions || [];
@@ -374,7 +374,7 @@ function minePage() {
     : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine eigenen Agenten</b><div class="muted">Noch keine.</div></div></div>';
   var xs = '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + (execs.length ? execs.map(function (x) { return execRow(x, true); }).join('')
     : '<div class="empty pad">Noch keine.</div>') + '</div>';
-  var tip = '<div class="callout">' + icon('chat') + '<span>Geht auch im Chat: „Erstelle mir einen Agenten, der …“</span></div>';
+  var tip = '';
   return head + (L.error ? '<div class="callout err">' + esc(L.error) + '</div>' : '') + sharedCard() + list + xs + tip;
 }
 function bindMine() {

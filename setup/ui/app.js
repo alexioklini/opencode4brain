@@ -226,9 +226,9 @@ function render() {
     setTimeout(setupWizard, 50);
   }
   var kind = state.view.kind;
-  if (kind === 'settings') $('main').innerHTML = pageHead('Einstellungen', 'Ist alles richtig eingerichtet? Und was kostet es?') + settingsView(s);
+  if (kind === 'settings') $('main').innerHTML = pageHead('Einstellungen', '') + settingsView(s);
   else if (kind === 'admin') {
-    if (unlocked()) $('main').innerHTML = pageHead('Admin', 'Einrichten, Zugangsdaten, Versionen und Updates') + adminView(s);
+    if (unlocked()) $('main').innerHTML = pageHead('Admin', '') + adminView(s);
     else {
       // A fresh state must not wipe a key being typed.
       var typed = $('unlock-key') ? $('unlock-key').value : '';
@@ -683,7 +683,7 @@ function homePage() {
   var who = s && s.user ? s.user.display_name.split(' ')[0] : '';
   return '<div class="welcome"><div class="welcome-mark">' + tile('chat', 'brand') + '</div>' +
     '<h1>' + (who ? 'Hallo ' + esc(who) + ', woran' : 'Woran') + ' arbeiten wir?</h1>' +
-    '<p class="lead">Ein neuer Chat beginnt in <b>' + esc(shortPath(state.dir || state.home)) + '</b>. Dateien darin kann Brain-Agent lesen und bearbeiten.</p>' +
+    '<p class="lead">Ordner: <b>' + esc(shortPath(state.dir || state.home)) + '</b></p>' +
     '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
     '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
     '<div class="welcome-hints"><div>' + tile('clock', 'violet') + '<span><b>Automationen</b> laufen nach Plan; jeder Lauf ist ein Chat.</span></div>' +
@@ -739,7 +739,7 @@ function autosPage() {
   var list = state.autos ? sortedAutos() : null;
   var body = list === null ? '<div class="loading small"><div class="spinner"></div></div>'
     : state.autosError ? '<div class="callout err">' + icon('alert') + '<span>' + esc(state.autosError) + '</span></div>'
-    : !list.length ? '<div class="empty-card">' + tile('clock', 'violet') + '<div><b>Keine Automationen</b><div class="muted">Automationen plant die IT im LLM-Router; eigene legst du bei einem Agenten mit »Ausführung anlegen« an.</div></div></div>'
+    : !list.length ? '<div class="empty-card">' + tile('clock', 'violet') + '<div><b>Keine Automationen</b></div></div>'
     : '<div class="card list-card">' + list.map(function (x) {
       var def = x.agent ? agentDef(x.agent) : null;
       return '<button class="list-row" data-auto="' + esc(x.id) + '">' + (def ? agentIcon(def, 34) : tile('clock', 'violet')) +
@@ -791,13 +791,13 @@ function agentsPage() {
   var groups = state.agents ? agentGroups(true) : null;
   var body = groups === null ? '<div class="loading small"><div class="spinner"></div></div>'
     : (state.agentsError ? '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>' : '') +
-      (!groups.length ? '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine Agenten</b><div class="muted">Für dich sind noch keine spezialisierten Agenten freigegeben.</div></div></div>'
+      (!groups.length ? '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine Agenten</b></div></div>'
       : groups.map(function (g) {
         return '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') +
           (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>' +
           '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
       }).join(''));
-  return pageHead('Agenten', 'Für dich freigegeben und selbst erstellt – ein kurzes Formular, dann arbeitet der Agent in einem eigenen Chat.', '<button class="btn" data-go="mine">' + icon('pencil') + 'Eigene Agenten</button><button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
+  return pageHead('Agenten', '', '<button class="btn" data-go="mine">' + icon('pencil') + 'Eigene Agenten</button><button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>') + body;
 }
 function agentCard(a) {
   var run = a.run || {}, mode = run.mode || 'manual';
@@ -1091,7 +1091,7 @@ function bindAgents() {
 function historyView() {
   var h = state.hist;
   var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-  return '<div id="history">' + pageHead('Alle Läufe', 'Deine Läufe und die zentralen Läufe deiner Teams – selbst gestartet, regelmäßig oder bei einem Ereignis.', '', '<a class="link back" id="hist-back">' + icon('back') + '</a>') +
+  return '<div id="history">' + pageHead('Alle Läufe', '', '', '<a class="link back" id="hist-back">' + icon('back') + '</a>') +
     scopeTabs(h.scope) + '<div class="hist-filter">' +
     '<label>Agent<select id="hf-agent"><option value="">Alle</option></select></label>' +
     '<label>Status<select id="hf-state">' + opt('', 'Alle', h.state) + opt('active', 'Läuft / wartet', h.state) + opt('done', 'Fertig', h.state) +
@@ -1252,9 +1252,9 @@ function userChecks(s) {
   if (s.other_cli) list.push([false, 'Eine zweite Installation stört', 'Bitte an die IT wenden.']);
   if (s.failed) list.push([false, 'Das letzte Update ist gescheitert', 'Es wurde zurückgenommen; die IT kümmert sich.']);
   else if ((s.deviations || []).length) list.push(['warn', 'Neue Version da', userSub(Object.assign({}, s, { overall: 'update' }))]);
-  else if (s.cli.installed && !s.manifest.error) list.push([true, 'Aktuelle Version', s.manifest.serial ? 'Stand ' + s.manifest.serial : '']);
-  if (s.manifest.error) list.push(['warn', 'Der zentrale Stand ist nicht erreichbar', 'Neue Versionen werden erst danach erkannt.']);
-  if (s.cli.installed) list.push([s.agent_running ? true : 'warn', s.agent_running ? (s.auto_update ? 'Updates kommen von selbst' : 'Neue Versionen werden gemeldet') : 'Der Update-Dienst läuft nicht', '']);
+  else if (s.cli.installed && !s.manifest.error) list.push([true, 'Aktuelle Version', '']);
+  if (s.manifest.error) list.push(['warn', 'Updates gerade nicht erreichbar', '']);
+  if (s.cli.installed) list.push([s.agent_running ? true : 'warn', s.agent_running ? (s.auto_update ? 'Updates kommen von selbst' : 'Neue Versionen werden gemeldet') : 'Automatische Updates laufen nicht', '']);
   return list;
 }
 
@@ -1263,7 +1263,7 @@ function userChecks(s) {
 function lockView() {
   return '<div class="card lockcard"><div class="hero-icon">' + icon('lock') + '</div>' +
     '<div class="hero-title" style="font-size:17px">Admin-Bereich</div>' +
-    '<p class="lead" style="margin-top:6px">Einrichten, Zugangsdaten, Versionen, Prüfungen und Updates – nur mit dem Admin-Schlüssel. Er wird nicht gespeichert.</p>' +
+    
     '<div class="field"><input type="password" id="unlock-key" autocomplete="off" placeholder="xxxx-xxxx-…"></div>' +
     '<div class="callout err hidden" id="unlock-err"></div>' +
     '<button class="btn btn-primary" id="unlock-ok" style="width:100%;justify-content:center">' + icon('unlock') + 'Entsperren</button></div>';
@@ -1300,11 +1300,9 @@ function adminView(s) {
 
 function deviceCard(s) {
   return '<section class="card span2"><h2>Einstellungen des Geräts</h2>' +
-    '<label class="check-line"><input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '><span>Beim Anmelden starten' +
-    '<div class="hint">Das Brain-Agent-Symbol startet mit der Anmeldung (Menüleiste bzw. Infobereich).</div></span></label>' +
-    '<label class="check-line"><input type="checkbox" id="autoupdate"' + (s.auto_update ? ' checked' : '') + '><span>Updates selbst einspielen' +
-    '<div class="hint">Neue Stände werden eingespielt, sobald 5 Minuten lang kein Chat lief; sonst nur gemeldet.</div></span></label>' +
-    '<div class="tools"><button class="btn btn-sm" id="open-config">opencode.json</button><button class="btn btn-sm" id="open-folder">Konfigurationsordner</button>' +
+    '<label class="check-line"><input type="checkbox" id="autostart"' + (s.autostart ? ' checked' : '') + '><span>Beim Anmelden starten</span></label>' +
+    '<label class="check-line"><input type="checkbox" id="autoupdate"' + (s.auto_update ? ' checked' : '') + '><span>Updates selbst einspielen</span></label>' +
+    '<div class="tools"><button class="btn btn-sm" id="open-config">Konfiguration</button><button class="btn btn-sm" id="open-folder">Ordner</button>' +
     '<button class="btn btn-sm" id="open-log">Protokoll</button></div></section>';
 }
 
@@ -1348,10 +1346,7 @@ function heroCard(s) {
   else if (s.overall === 'update') actions += '<button class="btn btn-primary" data-act="update">' + icon('download') + 'Aktualisieren</button>';
   else actions += '<button class="btn" data-act="update">' + icon('download') + 'Aktualisieren</button>';
   var agent = agentLine(s);
-  var sub = s.overall === 'ok' ? 'opencode, Desktop-App, Plugins und Konfiguration entsprechen dem Stand ' + (s.manifest.serial || '') + '.'
-    : s.overall === 'update' ? (agent ? '' : 'Der zentrale Stand ist neuer als dieses Gerät. „Aktualisieren“ spielt ihn ein (Admin-Schlüssel).')
-    : s.overall === 'setup' ? 'Der Assistent fragt die Zugangsdaten ab und installiert alles Nötige.'
-    : 'Der Assistent „Beheben“ schlägt die passenden Schritte vor.';
+  var sub = '';
   return '<section class="card span2 hero state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
     '<div class="hero-text"><div class="hero-title">' + esc(s.headline || head[1]) + '</div>' +
     (sub ? '<div class="hero-sub">' + esc(sub) + '</div>' : '') + (agent ? '<div class="hero-sub agent-line">' + agent + '</div>' : '') +
@@ -1363,7 +1358,7 @@ function heroCard(s) {
 function agentLine(s) {
   var a = s.agent;
   if (!s.cli.installed) return '';
-  if (!a || !s.agent_running) return icon('alert') + 'Der Update-Dienst läuft nicht' + (s.agent_installed ? ' – das Symbol startet ihn neu.' : ' – „Aktualisieren“ richtet ihn ein.');
+  if (!a || !s.agent_running) return icon('alert') + 'Automatische Updates laufen nicht';
   if (a.state === 'current' || a.state === 'starting') return '';
   var text = esc(a.text);
   if (a.state === 'updating') text = '<span class="spinner small"></span> ' + text;
@@ -1499,7 +1494,7 @@ function closeSheet() {
 function withAdmin(then, cancel) {
   if (state.admin && Date.now() < state.adminUntil) { then(); return; }
   var s = sheet('<div class="sheet-head"><div class="sheet-title">' + icon('lock') + ' Admin-Schlüssel</div></div>' +
-    '<div class="sheet-body"><p class="lead">Änderungen an diesem Gerät brauchen den Admin-Schlüssel.</p>' +
+    '<div class="sheet-body">' +
     '<div class="field"><input type="password" id="admin-key" autocomplete="off" placeholder="xxxx-xxxx-…"></div>' +
     '<div class="callout err hidden" id="admin-err"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="admin-cancel">Abbrechen</button>' +
@@ -1532,9 +1527,7 @@ function withAdmin(then, cancel) {
 // Check and doctor: a look, no change.
 function lookDialog(kind) {
   var title = kind === 'check' ? 'Prüfen' : 'Doctor';
-  var lead = kind === 'check' ? 'Vergleicht das Gerät mit dem zentralen Stand. Es wird nichts geändert.'
-    : 'Prüft Installation, Konfiguration, Zugangsdaten, Dienst, LLM-Router und PII-Dienst. Es wird nichts geändert.';
-  sheet('<div class="sheet-head"><div class="sheet-title">' + title + '</div></div><div class="sheet-body"><p class="lead">' + lead + '</p>' +
+  sheet('<div class="sheet-head"><div class="sheet-title">' + title + '</div></div><div class="sheet-body">' +
     '<div class="log" id="look-log"><span class="spinner small"></span></div><div id="look-result"></div></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn btn-primary" id="look-close">Schließen</button></div></div>', true);
   $('overlay').classList.add('open-op');
@@ -1569,11 +1562,9 @@ function updateDialog() {
     var s = state.status, busy = s.service && s.service.sessions > 0;
     var list = (s.deviations || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('');
     sheet('<div class="sheet-head"><div class="sheet-title">Aktualisieren</div></div><div class="sheet-body">' +
-      '<p class="lead">Bringt opencode CLI, Desktop-App, Plugins und Konfiguration auf den zentralen Stand. Eigene Einstellungen in der opencode.json bleiben erhalten; vorher wird eine Sicherung angelegt.</p>' +
-      (list ? '<ul>' + list + '</ul>' : '<div class="callout ok">' + icon('check') + '<span>Nach dem letzten Prüfen ist nichts zu tun; das Update prüft trotzdem alles erneut.</span></div>') +
-      (busy ? '<div class="callout warn">' + icon('alert') + '<span>Es läuft gerade ein Chat. Ein Update startet opencode neu; eine laufende Antwort bricht ab. ' +
-        (s.agent_running && s.auto_update ? 'Ohne Eingriff spielt der Update-Dienst es von selbst ein, sobald 5 Minuten lang kein Chat lief.' : 'Am besten nach dem Chat aktualisieren.') + '</span></div>' +
-        '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotz laufender Sitzung jetzt einspielen<div class="hint">Der Dienst startet neu; eine laufende Antwort bricht ab.</div></span></label>' : '') +
+      (list ? '<ul>' + list + '</ul>' : '<div class="callout ok">' + icon('check') + '<span>Alles aktuell.</span></div>') +
+      (busy ? '<div class="callout warn">' + icon('alert') + '<span>Gerade läuft ein Chat.</span></div>' +
+        '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotzdem jetzt einspielen</span></label>' : '') +
       '</div><div class="sheet-foot"><div class="right"><button class="btn" id="upd-cancel">Abbrechen</button><button class="btn btn-primary" id="upd-go">' + icon('download') + 'Aktualisieren</button></div></div>');
     $('upd-cancel').onclick = closeSheet;
     $('upd-go').onclick = function () {
@@ -1621,7 +1612,7 @@ function adminStep() {
         body.innerHTML = '<div class="callout ok">' + icon('check') + '<span>Entsperrt – der Admin-Schlüssel wurde bereits eingegeben.</span></div>';
         return;
       }
-      body.innerHTML = '<p class="lead">Einrichten und Ändern braucht den Admin-Schlüssel. Er wird nicht gespeichert.</p>' +
+      body.innerHTML = '' +
         '<div class="field"><label for="wz-admin">Admin-Schlüssel</label><input type="password" id="wz-admin" autocomplete="off" placeholder="xxxx-xxxx-…"></div>' +
         '<div class="callout err hidden" id="wz-admin-err"></div>';
       var input = $('wz-admin');
@@ -1654,7 +1645,7 @@ function credentialsStep(required) {
     enter: function (body, ctx) {
       var creds = state.status.credentials || [];
       ctx.values = ctx.values || {};
-      body.innerHTML = '<p class="lead">Diese Angaben gehören nur zu diesem Gerät bzw. Nutzer. Sie bleiben im Konfigurationsordner von opencode und werden nirgends zentral abgelegt.</p>' +
+      body.innerHTML = '' +
         creds.map(function (c) {
           var hint = c.present ? (c.secret ? 'Hinterlegt – leer lassen, um den vorhandenen Schlüssel zu behalten.' : 'Leer lassen, um ' + c.value + ' zu behalten.') : '';
           return '<div class="field"><label for="cr-' + esc(c.file) + '">' + esc(c.label) + '</label><div class="input-wrap">' +
@@ -1717,7 +1708,7 @@ function runStep(title, lead, job) {
   return {
     title: title, noBack: true,
     enter: function (body, ctx, nav) {
-      body.innerHTML = '<p class="lead">' + lead + '</p><div class="log" id="wz-log"></div><div id="wz-result"></div>';
+      body.innerHTML = (lead ? '<p class="lead">' + lead + '</p>' : '') + '<div class="log" id="wz-log"></div><div id="wz-result"></div>';
       nav.next.disabled = true;
       nav.back.classList.add('hidden');
       nav.cancel.classList.add('hidden');
@@ -1772,13 +1763,9 @@ function setupWizard() {
       enter: function (body, ctx) {
         ctx.desktop = ctx.desktop !== false;
         ctx.autostart = ctx.autostart !== false;
-        body.innerHTML = '<p class="lead">Der Assistent richtet Brain-Agent (opencode) auf diesem Gerät vollständig ein:</p><ul class="checks">' +
-          ['Zugangsdaten abfragen und prüfen (bleiben auf diesem Gerät)', 'Modelle, Plugins und Versionen vom zentralen Stand holen',
-           'opencode CLI und Desktop-App laden und installieren', 'opencode.json anlegen und den Dienst starten'].map(function (t) {
-            return '<li><span class="dot dot-ok">' + icon('check') + '</span><span>' + t + '</span></li>';
-          }).join('') + '</ul><div style="margin-top:14px">' +
-          '<label class="check-line"><input type="checkbox" id="opt-desktop"' + (ctx.desktop ? ' checked' : '') + '><span>Desktop-App installieren<div class="hint">Sonst nur die opencode CLI für das Terminal.</div></span></label>' +
-          '<label class="check-line"><input type="checkbox" id="opt-autostart"' + (ctx.autostart ? ' checked' : '') + '><span>Symbol bei der Anmeldung starten<div class="hint">Zeigt Zustand und Kosten in der Menüleiste bzw. im Infobereich. Es ändert nichts von selbst.</div></span></label>' +
+        body.innerHTML = '<div>' +
+          '<label class="check-line"><input type="checkbox" id="opt-desktop"' + (ctx.desktop ? ' checked' : '') + '><span>Desktop-App installieren</span></label>' +
+          '<label class="check-line"><input type="checkbox" id="opt-autostart"' + (ctx.autostart ? ' checked' : '') + '><span>Beim Anmelden starten</span></label>' +
           '<details><summary>Erweitert: Quelle und Kanal</summary><div class="field" style="margin-top:10px"><label for="opt-source">Lokaler Update-Server oder Ordner (leer: GitHub)</label>' +
           '<input type="text" id="opt-source" placeholder="http://updates.example/brain" value="' + esc(ctx.source || '') + '"></div>' +
           '<div class="field"><label for="opt-channel">Kanal</label><select id="opt-channel"><option value="stable">stable</option><option value="beta">beta</option></select></div></details></div>';
@@ -1794,7 +1781,7 @@ function setupWizard() {
     },
     adminStep(),
     credentialsStep(true),
-    runStep('Installation', 'opencode wird geladen und eingerichtet. Das kann einige Minuten dauern (CLI rund 110 MB, Desktop-App rund 300 MB).', function (ctx, log) {
+    runStep('Installation', 'Das kann einige Minuten dauern.', function (ctx, log) {
       return runOp({ op: 'install', values: ctx.values, desktop: ctx.desktop, on: ctx.autostart, source: ctx.source, channel: ctx.channel }, true, log)
         .then(function (op) { return op.code; });
     }),
@@ -1806,7 +1793,7 @@ function credentialsWizard() {
   wizard('Zugangsdaten ändern', [
     adminStep(),
     credentialsStep(false),
-    runStep('Speichern', 'Die Zugangsdaten werden gespeichert und geprüft; der opencode-Dienst startet neu, damit er sie liest.', function (ctx, log) {
+    runStep('Speichern', '', function (ctx, log) {
       return runOp({ op: 'credentials', values: ctx.values }, true, log).then(function (op) { return op.code; });
     }),
     resultStep(),
@@ -1819,11 +1806,11 @@ function fixWizard() {
   var actions = [];
   var credIssue = (s.credentials || []).some(function (c) { return !c.present; }) ||
     (s.checks || []).some(function (c) { return !c.ok; });
-  if (credIssue) actions.push({ id: 'credentials', title: 'Zugangsdaten neu eingeben und prüfen', hint: 'Eine Adresse oder ein Schlüssel fehlt, oder ein Dienst lehnt ihn ab bzw. ist nicht erreichbar.' });
+  if (credIssue) actions.push({ id: 'credentials', title: 'Zugangsdaten neu eingeben und prüfen', hint: '' });
   var needsUpdate = (s.deviations || []).length || (s.plugins || []).some(function (p) { return p.status && p.status !== 'active'; }) || !s.config.exists;
-  if (needsUpdate) actions.push({ id: 'update', title: 'Auf den aktuellen Stand bringen', hint: 'Installiert, was fehlt oder veraltet ist, schreibt die opencode.json und startet den Dienst neu.' });
+  if (needsUpdate) actions.push({ id: 'update', title: 'Auf den aktuellen Stand bringen', hint: '' });
   if (s.other_cli && s.other_cli.manager === 'npm') actions.push({ id: 'removeother', title: 'Anderes opencode entfernen' + (s.other_cli.package ? ' (npm-Paket ' + s.other_cli.package + ')' : ' (Reste einer npm-Installation)'), hint: '»opencode« im Terminal startet sonst ' + s.other_cli.path + ' statt der von brain-setup verwalteten Version.' });
-  if (s.cli.installed && !s.service.running && !needsUpdate) actions.push({ id: 'restart', title: 'opencode-Dienst neu starten', hint: 'Der Dienst antwortet nicht.' });
+  if (s.cli.installed && !s.service.running && !needsUpdate) actions.push({ id: 'restart', title: 'Dienst neu starten', hint: '' });
   var manual = [];
   if (s.config.exists && !s.config.valid) manual.push('Die opencode.json ist kein gültiges JSON (' + s.config.error + '). brain-setup ändert eine kaputte Datei nicht – bitte die Stelle von Hand richten.');
   if (s.other_cli && s.other_cli.manager !== 'npm') manual.push('Im Suchpfad steht ein anderes opencode zuerst: ' + s.other_cli.path + '. Es stammt nicht von npm – bitte mit dem Programm entfernen, mit dem es installiert wurde.');
@@ -1842,7 +1829,7 @@ function fixWizard() {
         (s.config.exists && !s.config.valid ? '<button class="btn" id="fix-open">opencode.json öffnen</button>' : '') +
         (actions.length ? '<p class="lead" style="margin-top:16px">Vorgeschlagene Schritte:</p>' + actions.map(function (a) {
           return '<label class="check-line"><input type="checkbox" data-action="' + a.id + '"' + (ctx.chosen.indexOf(a.id) >= 0 ? ' checked' : '') + '><span>' + esc(a.title) +
-            '<div class="hint">' + esc(a.hint) + '</div></span></label>';
+            (a.hint ? '<div class="hint">' + esc(a.hint) + '</div>' : '') + '</span></label>';
         }).join('') : '<p class="lead" style="margin-top:16px">Hier lässt sich nichts automatisch beheben.</p>');
       if ($('fix-open')) $('fix-open').onclick = function () { open('config'); };
     },

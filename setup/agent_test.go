@@ -90,7 +90,7 @@ func TestAgentAnnouncesAnUpdateDuringAChatAndResumesIt(t *testing.T) {
 		t.Fatalf("announced: %s: %s %+v", a.info.State, a.info.Text, a.info.Forced)
 	}
 	if n := a.info.Notice; n == nil || n.Kind != "forced" || !strings.Contains(n.Title, "bitte Arbeit beenden") ||
-		!strings.Contains(n.Message, "von selbst fortgesetzt") {
+		!strings.Contains(n.Message, "startet um") {
 		t.Fatalf("notice: %+v", a.info.Notice)
 	}
 	if deadline, _ := time.Parse(time.RFC3339, a.info.Forced.Deadline); deadline.Sub(time.Now()) < agentAnnounce-time.Minute {

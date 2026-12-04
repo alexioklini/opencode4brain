@@ -304,7 +304,7 @@ func (a *agent) check() {
 	a.info.FailedSerial, a.info.FailedReason = st.FailedSerial, st.FailedReason
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
 	if err != nil {
-		a.set("error", "Der zentrale Stand ist nicht erreichbar: "+shortError(err)+" – nächster Versuch "+clock(a.nextCheck))
+		a.set("error", "Updates gerade nicht erreichbar.")
 		return
 	}
 	a.m = m
@@ -319,7 +319,7 @@ func (a *agent) check() {
 	}
 	defer a.report()
 	if !exists(e.cliPath()) || !exists(e.configFile()) {
-		a.set("setup", "Brain-Agent ist noch nicht eingerichtet – das übernimmt die IT im Admin-Bereich.")
+		a.set("setup", "Noch nicht eingerichtet.")
 		a.info.Pending = nil
 		return
 	}
@@ -339,15 +339,15 @@ func (a *agent) check() {
 		return
 	}
 	if st.FailedSerial != 0 && st.FailedSerial >= m.Serial {
-		a.set("failed", fmt.Sprintf("Das Update auf Stand %d ist gescheitert und wurde zurückgenommen; es wird nicht von selbst wiederholt. „Aktualisieren“ in Brain Setup versucht es erneut.", m.Serial))
+		a.set("failed", "Update gescheitert; vorige Version wieder aktiv.")
 		a.notice("failed", fmt.Sprintf("failed-%d", m.Serial), "Update gescheitert",
-			"Das Update von Brain-Agent ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
+			"Du kannst normal weiterarbeiten.")
 		return
 	}
 	if !set.autoUpdate() {
-		a.set("available", fmt.Sprintf("Neuer Stand %d vorhanden – „Aktualisieren“ in Brain Setup spielt ihn ein.", m.Serial))
+		a.set("available", "Neue Version vorhanden.")
 		a.notice("available", fmt.Sprintf("available-%d", m.Serial), "Neue Version vorhanden",
-			"Für Brain-Agent gibt es ein Update. Die IT spielt es ein.")
+			"Für Brain-Agent gibt es ein Update.")
 		return
 	}
 	// Each device at its own minute: not all 70 download at the same moment.
@@ -359,7 +359,7 @@ func (a *agent) check() {
 		seen = now
 	}
 	if at := seen.Add(spreadOffset(st.DeviceID, agentSpread)); now.Before(at) {
-		a.set("waiting", fmt.Sprintf("Neuer Stand %d vorhanden – wird um %s eingespielt.", m.Serial, clock(at)))
+		a.set("waiting", fmt.Sprintf("Update wird um %s eingespielt.", clock(at)))
 		if at.Before(a.nextCheck) {
 			a.nextCheck = at
 		}
@@ -368,7 +368,7 @@ func (a *agent) check() {
 	// A failed attempt is tried again a while later.
 	if a.info.TriesSerial == m.Serial && a.info.RetryAt != "" {
 		if retry, err := time.Parse(time.RFC3339, a.info.RetryAt); err == nil && now.Before(retry) {
-			a.set("waiting", fmt.Sprintf("Das Update auf Stand %d hat nicht geklappt und wurde zurückgenommen – neuer Versuch um %s.", m.Serial, clock(retry)))
+			a.set("waiting", fmt.Sprintf("Update hat nicht geklappt – neuer Versuch um %s.", clock(retry)))
 			if retry.Before(a.nextCheck) {
 				a.nextCheck = retry
 			}
@@ -385,9 +385,9 @@ func (a *agent) check() {
 // announce: a chat runs – the users are told, and the update comes at the deadline anyway.
 func (a *agent) announce(serial int64, deadline time.Time) {
 	a.info.Forced = &agentForced{Deadline: deadline.Format(time.RFC3339)}
-	a.set("forced", fmt.Sprintf("Neuer Stand %d – wird um %s eingespielt, auch wenn ein Chat läuft.", serial, clock(deadline)))
+	a.set("forced", fmt.Sprintf("Update um %s.", clock(deadline)))
 	a.notice("forced", fmt.Sprintf("announce-%d", serial), "Update um "+clock(deadline)+" – bitte Arbeit beenden",
-		fmt.Sprintf("Brain-Agent wird um %s aktualisiert und startet dabei neu. Bitte schließe deine Arbeit bis dahin ab; ein laufender Chat wird kurz unterbrochen und danach von selbst fortgesetzt.", clock(deadline)))
+		fmt.Sprintf("Brain-Agent startet um %s neu.", clock(deadline)))
 }
 
 // spreadOffset: this device's fixed place within span, from its id.
@@ -474,7 +474,7 @@ func (a *agent) update(forced bool) {
 	a.info.Forced = nil
 	if !exists(e.cliPath()) || !exists(e.configFile()) {
 		a.ack(commandID, "failed", "opencode ist auf diesem Gerät nicht eingerichtet")
-		a.set("setup", "Brain-Agent ist noch nicht eingerichtet – das übernimmt die IT im Admin-Bereich.")
+		a.set("setup", "Noch nicht eingerichtet.")
 		a.info.Notice = nil
 		return
 	}
@@ -531,7 +531,7 @@ func (a *agent) update(forced bool) {
 		a.info.Tries, a.info.TriesSerial, a.info.RetryAt = 0, 0, ""
 		a.set("updated", fmt.Sprintf("Stand %d um %s eingespielt.", serial, clock(now)))
 		a.notice("updated", fmt.Sprintf("updated-%d", serial), "Brain-Agent aktualisiert",
-			"Das Update ist eingespielt; Brain-Agent läuft im neuen Stand.")
+			"Update eingespielt.")
 		a.ack(commandID, "done", fmt.Sprintf("Stand %d eingespielt", serial))
 	case exitDeferred:
 		reason := lastLines(out.String(), "…", 2)
@@ -541,7 +541,7 @@ func (a *agent) update(forced bool) {
 			break
 		}
 		if !a.retry(serial, commandID, orDefault(reason, "etwas war im Weg"), now) {
-			a.set("waiting", fmt.Sprintf("Nicht alles eingespielt: %s – nächster Versuch %s.", orDefault(reason, "etwas war im Weg"), clock(a.nextCheck)))
+			a.set("waiting", fmt.Sprintf("Update hat nicht ganz geklappt – neuer Versuch um %s.", clock(a.nextCheck)))
 			a.ack(commandID, "deferred", reason)
 		}
 	default:
@@ -552,9 +552,9 @@ func (a *agent) update(forced bool) {
 		st.FailedSerial, st.FailedAt, st.FailedReason = serial, now.Format(time.RFC3339), truncate(reason, 400)
 		e.saveState(st)
 		a.info.FailedSerial, a.info.FailedReason = st.FailedSerial, st.FailedReason
-		a.set("failed", fmt.Sprintf("Das Update auf Stand %d ist gescheitert und wurde zurückgenommen (%s); es wird nicht von selbst wiederholt.", serial, truncate(reason, 200)))
+		a.set("failed", "Update gescheitert; vorige Version wieder aktiv.")
 		a.notice("failed", fmt.Sprintf("failed-%d", serial), "Update gescheitert",
-			"Das Update von Brain-Agent ist gescheitert; der vorige Stand wurde wiederhergestellt. Du kannst normal weiterarbeiten.")
+			"Du kannst normal weiterarbeiten.")
 		a.ack(commandID, "failed", truncate(reason, 300))
 	}
 	if len(a.info.Resume) > 0 {
@@ -581,9 +581,9 @@ func (a *agent) retry(serial int64, commandID, reason string, now time.Time) boo
 	a.info.NextCheck = at.Format(time.RFC3339)
 	if commandID != "" {
 		a.info.Forced = &agentForced{ID: commandID, Deadline: at.Format(time.RFC3339)}
-		a.ack(commandID, "accepted", fmt.Sprintf("Versuch %d nicht gelungen (%s); neuer Versuch um %s", a.info.Tries, truncate(reason, 150), clock(at)))
+		a.ack(commandID, "accepted", fmt.Sprintf("Versuch %d nicht gelungen, neuer Versuch um %s", a.info.Tries, clock(at)))
 	}
-	a.set("waiting", fmt.Sprintf("Das Update auf Stand %d hat nicht geklappt (%s) und wurde zurückgenommen – neuer Versuch um %s.", serial, truncate(reason, 200), clock(at)))
+	a.set("waiting", fmt.Sprintf("Update hat nicht geklappt – neuer Versuch um %s.", clock(at)))
 	return true
 }
 
@@ -731,8 +731,8 @@ func (a *agent) pollCommand() {
 	if grace >= time.Minute {
 		when = "um " + clock(deadline)
 	}
-	a.set("forced", fmt.Sprintf("Der Administrator hat ein Update angeordnet; es wird %s eingespielt, auch wenn ein Chat läuft.", when))
-	message := fmt.Sprintf("Ein neues Update wird %s eingespielt – bitte alle Arbeiten beenden. Brain-Agent startet dabei neu; ein laufender Chat wird kurz unterbrochen und danach von selbst fortgesetzt.", when)
+	a.set("forced", fmt.Sprintf("Update %s.", when))
+	message := fmt.Sprintf("Update %s – bitte alle Arbeiten beenden.", when)
 	if a.info.Forced.Message != "" {
 		message += " " + a.info.Forced.Message
 	}
