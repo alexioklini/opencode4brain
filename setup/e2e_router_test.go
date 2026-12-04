@@ -187,3 +187,70 @@ func TestEndToEndWithTheRouter(t *testing.T) {
 		}
 	}
 }
+
+// Max shares an own agent with Anna by her name (as the LLM does with »agents local share«);
+// Anna takes it as her own draft.
+func TestEndToEndSharingWithAColleague(t *testing.T) {
+	raw := os.Getenv("BRAIN_E2E")
+	if raw == "" {
+		t.Skip("BRAIN_E2E not set")
+	}
+	var cfg struct{ URL, Key, Anna, Max string }
+	json.Unmarshal([]byte(raw), &cfg)
+	max := newDevice(t)
+	trusted := trustedKeys
+	max.routerDevice(cfg.URL, cfg.Key, cfg.Max)
+	em := max.env()
+	anna := newDevice(t)
+	anna.key, trustedKeys = max.key, trusted
+	anna.routerDevice(cfg.URL, cfg.Key, cfg.Anna)
+	ea := anna.env()
+	var who struct {
+		User struct {
+			DisplayName string `json:"display_name"`
+		} `json:"user"`
+	}
+	call(t, ea, "GET", "/me", nil, &who)
+	em.saveLocalDraft(specialAgent{ID: "geteilt-e2e", Name: "Geteilt E2E", Prompt: "Hallo", Output: agentOutput{Type: "text"}}, "")
+	res, err := em.shareLocal("geteilt-e2e", []string{who.User.DisplayName}, "zum Ausprobieren")
+	if err != nil || fmt.Sprint(res["shared_with"]) != "["+who.User.DisplayName+"]" {
+		t.Fatalf("share: %v %v", res, err)
+	}
+	if _, err := em.shareLocal("geteilt-e2e", []string{"niemand-xyz"}, ""); err == nil || !strings.Contains(err.Error(), "Niemanden") {
+		t.Errorf("unknown name: %v", err)
+	}
+	var box struct {
+		Incoming []struct {
+			ID         int          `json:"id"`
+			FromName   string       `json:"from_name"`
+			Note       string       `json:"note"`
+			Definition specialAgent `json:"definition"`
+		} `json:"incoming"`
+	}
+	call(t, ea, "GET", "/shares", nil, &box)
+	var mine *struct {
+		ID         int          `json:"id"`
+		FromName   string       `json:"from_name"`
+		Note       string       `json:"note"`
+		Definition specialAgent `json:"definition"`
+	}
+	for i := range box.Incoming {
+		if box.Incoming[i].Definition.ID == "geteilt-e2e" {
+			mine = &box.Incoming[i]
+		}
+	}
+	if mine == nil || mine.Note != "zum Ausprobieren" {
+		t.Fatalf("anna's shares: %+v", box)
+	}
+	var taken struct {
+		Definition specialAgent `json:"definition"`
+		FromName   string       `json:"from_name"`
+	}
+	if call(t, ea, "POST", fmt.Sprintf("/shares/%d/accept", mine.ID), nil, &taken) != 200 {
+		t.Fatal("accept")
+	}
+	l, err := ea.adoptShared(taken.Definition, taken.FromName)
+	if err != nil || l.Draft.Prompt != "Hallo" || l.Live != nil || !strings.HasPrefix(l.From, sharedFrom) {
+		t.Fatalf("adopt: %+v %v", l, err)
+	}
+}

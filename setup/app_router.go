@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var routerPaths = regexp.MustCompile(`^/(me|submissions(/mine|/\d+/withdraw)?|manage(/agents(/[a-z0-9-]{1,40}(/(draft|publish|restore|central|run))?)?|/submissions/\d+/(approve|reject)|/categories)?|central/runs(/\d+/result)?)$`)
+var routerPaths = regexp.MustCompile(`^/(me|people|shares(/\d+/(accept|decline))?|submissions(/mine|/\d+/withdraw)?|manage(/agents(/[a-z0-9-]{1,40}(/(draft|publish|restore|central|run|assignment|test))?)?|/submissions/\d+/(approve|reject)|/categories)?|central/runs(/\d+/result)?)$`)
 
 type routerRequest struct {
 	Method string          `json:"method"`

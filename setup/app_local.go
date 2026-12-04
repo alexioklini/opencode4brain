@@ -63,6 +63,14 @@ func (a *appServer) localAction(w http.ResponseWriter, path string, req request)
 		err = e.restoreVersion(req.ID, req.Version)
 	case "local/delete":
 		err = e.deleteLocal(req.ID)
+	case "local/adopt":
+		// A colleague's agent, taken from the router (shares), as an own draft.
+		var def specialAgent
+		if json.Unmarshal(req.Agent, &def) != nil {
+			fail(w, 400, "ungültiger Agent")
+			return
+		}
+		result, err = e.adoptShared(def, req.Note)
 	case "local/copy":
 		result, err = e.copyAgent(req.ID)
 	case "local/test":

@@ -274,3 +274,43 @@ func TestTimeZoneWithoutSystemDatabase(t *testing.T) {
 		}
 	}
 }
+
+// A colleague's agent becomes an own draft; shared again by the same colleague it replaces that
+// draft, from another one it gets a free id.
+func TestSharedAgentIsTakenAsOwnDraft(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	def := specialAgent{ID: "fristen", Name: "Fristen", Prompt: "p", Output: agentOutput{Type: "text"}, Run: agentRunMode{Mode: "schedule"}}
+	l, err := e.adoptShared(def, "Anna Berger")
+	if err != nil || l.ID != "fristen" || l.From != "shared:Anna Berger" || l.Live != nil || l.Draft.Run.Mode != "" {
+		t.Fatalf("adopt: %+v %v", l, err)
+	}
+	def.Prompt = "neu"
+	l2, _ := e.adoptShared(def, "Anna Berger")
+	if l2.ID != "fristen" || l2.Draft.Prompt != "neu" {
+		t.Errorf("again from Anna: %+v", l2)
+	}
+	l3, _ := e.adoptShared(def, "Bert Huber")
+	if l3.ID != "fristen-2" || l3.From != "shared:Bert Huber" {
+		t.Errorf("from Bert: %+v", l3)
+	}
+	def.ID = "../böse"
+	if l4, _ := e.adoptShared(def, ""); l4.ID != "geteilt" || l4.From != "shared:Kollege" {
+		t.Errorf("bad id: %+v", l4)
+	}
+}
+
+func TestRouterPathsForSharingAndAssignment(t *testing.T) {
+	for _, p := range []string{"/people", "/shares", "/shares/12/accept", "/shares/3/decline",
+		"/manage/agents/kyc/assignment", "/manage/agents/kyc/test", "/me"} {
+		if !routerPaths.MatchString(p) {
+			t.Errorf("%s refused", p)
+		}
+	}
+	for _, p := range []string{"/shares/x/accept", "/people/1", "/manage/agents/kyc/assignment/x", "/admin/agents"} {
+		if routerPaths.MatchString(p) {
+			t.Errorf("%s allowed", p)
+		}
+	}
+}

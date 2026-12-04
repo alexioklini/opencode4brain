@@ -373,6 +373,20 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			}
 			want[name] = p
 		}
+		// Corpora kept up to date on a schedule: »brain-setup wissen sync <name>«, no model.
+		for _, w := range local.Wissen {
+			if w.Schedule == nil || !wikiNamePattern.MatchString(w.Name) {
+				continue
+			}
+			for i, part := range cronParts(w.Schedule.Cron) {
+				n := wikiAutomationName(w.Name)
+				if i > 0 {
+					n = strings.Replace(n, " (brain-wiki ", fmt.Sprintf(" · %d (brain-wiki ", i+1), 1)
+				}
+				want[n] = plan{def: specialAgent{Name: "Wissen " + w.Name}, command: "wissen sync " + w.Name,
+					mode: "schedule", sched: &agentSchedule{Cron: part, TZ: w.Schedule.TZ}}
+			}
+		}
 	}
 	wantedExec := map[string]bool{}
 	for _, p := range want {
@@ -382,7 +396,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 	}
 	present := map[string]bool{}
 	for _, x := range have {
-		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) {
+		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) && !wikiTag.MatchString(x.Name) {
 			// Made in a chat for an own execution brain-setup keeps: taken over – removed here,
 			// made anew below under its name – so it never runs twice. Others only get a command
 			// the shell runs.

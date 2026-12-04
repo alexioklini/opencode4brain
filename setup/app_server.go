@@ -47,6 +47,7 @@ type appServer struct {
 	runs       agentRuns // the specialised agents started from this app
 	onQuit     func()
 	chat       chatState  // the chats of the left list (chat.go)
+	wissen     wikiJobs   // imports and syncs of wikis and corpora running in the background (wissen.go)
 	proxy      *chatProxy // the chat on the right (chat_proxy.go)
 }
 
@@ -324,6 +325,7 @@ type request struct {
 	Agent   json.RawMessage   `json:"agent"`  // own agents: the draft
 	Exec    json.RawMessage   `json:"exec"`   // own executions
 	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
+	Wissen  json.RawMessage   `json:"wissen"` // wikis and corpora (wissen.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -354,6 +356,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]any{"runs": a.allRuns()})
 		case "local":
 			a.localView(w)
+		case "wissen/jobs":
+			answer(w, 200, map[string]any{"jobs": a.wissen.list()})
+		case "wissen":
+			view, err := a.wissenView()
+			if err != nil {
+				fail(w, 503, err.Error())
+				return
+			}
+			answer(w, 200, view)
 		case "chats", "automations":
 			var view map[string]any
 			var err error
@@ -416,10 +427,20 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "agents/run", "agents/permission", "agents/stop", "agents/open", "choosefile":
 		a.agentAction(w, path, req)
 		return
-	case "local/save", "local/live", "local/offline", "local/restore", "local/delete", "local/copy", "local/test",
+	case "local/save", "local/live", "local/offline", "local/restore", "local/delete", "local/copy", "local/adopt", "local/test",
 		"exec/save", "exec/delete", "exec/run":
 		// Own agents and executions are the user's – like a chat, no admin key.
 		a.localAction(w, path, req)
+		return
+	case "wissen/suggest", "wissen/detail", "wissen/create", "wissen/import", "wissen/sync", "wissen/drop", "wissen/search",
+		"wissen/mode", "wissen/use", "wissen/rights", "wissen/rename", "wissen/remove", "wissen/lint", "wissen/schedule", "wissen/write", "wissen/open":
+		// The user's own wikis and corpora; wiki.py checks the rights.
+		result, err := a.wissenAction(path, req.Wissen)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		answer(w, 200, result)
 		return
 	case "router":
 		// Handing in, the stewards' work and central runs: the user's key decides at the router.

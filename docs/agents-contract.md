@@ -1,6 +1,6 @@
 # Spezialisierte Agenten – Vertrag Router ↔ Gerät
 
-Stand 03.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0).
+Stand 04.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0; Teilen und Zuweisen: Router ≥ 0.1.286, brain-setup ≥ 0.10.0).
 
 ## Definition (was ein Gerät bekommt)
 
@@ -126,6 +126,25 @@ und jedes eigene Team.
   Agent im Bereich der Einreichung anlegen; Änderung → Entwurf ersetzen; beides veröffentlichen.
 - `POST /v1/agents/manage/submissions/{id}/reject` `{"comment"}` (Pflicht) → `{"ok": true}`.
 - `POST /v1/agents/manage/categories` `{"name", "color"}` → `{"id"}` (nur globale Verantwortliche; für alle).
+
+- `PUT /v1/agents/manage/agents/{id}/assignment` `{"user_ids", "tester_ids"}` → `{"users": [{id, name}],
+  "testers": [{id, name}], "test": {number, sent_at} | null}` (Router ≥ 0.1.286); Teams bleiben dem Router-Admin.
+  `GET /v1/agents/manage/agents/{id}` liefert dasselbe als `assignment`.
+- `POST /v1/agents/manage/agents/{id}/test` `{}` → `{"number"}` (Entwurf an die Testnutzer) · `{"end": true}` →
+  `{"ok": true}` (Test beenden).
+
+### Gerät: teilen mit Kollegen (jede Person, ohne Verantwortliche; Router ≥ 0.1.286)
+
+- `GET /v1/agents/people?q=…` → `{"people": [{id, name, teams}]}`: aktive Personen ohne die fragende, ohne `q`
+  die Mitglieder der eigenen Teams, höchstens 20.
+- `POST /v1/agents/shares` `{"definition", "user_ids", "note"}` → 201 `{"shared", "problems"}`; höchstens 50
+  Personen, nicht an sich selbst; `run`, `scope`, `category`, `version`, `draft`, `key` werden entfernt. Eine
+  offene Freigabe desselben Agenten an dieselbe Person wird ersetzt.
+- `GET /v1/agents/shares` → `{"incoming": [{id, from_name, agent_id, name, note, created_at, definition}],
+  "sent": [{id, to_name, agent_id, name, state: "open"|"accepted"|"declined"|"expired", created_at, decided_at}]}`;
+  offene verfallen nach 30 Tagen.
+- `POST /v1/agents/shares/{id}/accept` → `{"definition", "from_name"}` · `…/decline` → `{"ok": true}`; nur die
+  Empfängerin (sonst 404), nur einmal (sonst 409). Das Gerät legt die Definition als eigenen Entwurf ab.
 
 ### Gerät: zentrale Läufe (alle, die der Agent erreicht, und die Verantwortlichen des Bereichs)
 

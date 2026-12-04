@@ -463,6 +463,7 @@ type automationItem struct {
 	Agent       string     `json:"agent,omitempty"`  // managed: a specialised agent of the router
 	Managed     bool       `json:"managed"`
 	Execution   string     `json:"execution,omitempty"` // the user's own execution (local_agents.go)
+	Wiki        string     `json:"wiki,omitempty"`      // keeps a corpus up to date (wissen.go)
 	Runs        []agentRun `json:"runs"`
 }
 
@@ -514,6 +515,11 @@ func (a *appServer) automationsView() (map[string]any, error) {
 						break
 					}
 				}
+			}
+		} else if m := wikiTag.FindStringSubmatch(x.Name); m != nil {
+			it.Name = strings.TrimSpace(strings.TrimPrefix(wikiTag.ReplaceAllString(x.Name, ""), "Brain-Agent"))
+			if f := strings.Fields(it.Name); len(f) >= 2 {
+				it.Wiki = f[1]
 			}
 		} else if m := execOf(x); m != nil {
 			// The user's own execution: pausable here, changed under »Meine Ausführungen«.

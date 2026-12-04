@@ -253,7 +253,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
       { "path": "/model", "value": "llmrouter/rhapsody-4.1", "mode": "default" },
       { "path": "/provider/llmrouter", "value": { … } }
     ],
-    "plugins": [ { "package": "git+https://…#v0.12.1", "options": { … } }, "git+https://…#wiki-v1.7.0::path:wiki" ],
+    "plugins": [ { "package": "git+https://…#v0.12.1", "options": { … } }, "git+https://…#wiki-v1.8.0::path:wiki" ],
     "credentials": [
       { "file": "llmrouter.url", "label": "Adresse des LLM-Routers", "example": "https://router.example/v1" },
       { "file": "llmrouter.key", "label": "API-Schlüssel für den LLM-Router", "secret": true }
@@ -819,3 +819,63 @@ Medienberichte und wirtschaftliche Verflechtungen, trennt „bestätigt“, „m
 Privatbank (HTML direkt, PDF und Word über den Skill `office-create`). Zwei echte Läufe am
 02.12.2026 (HTML, PDF, je etwa 7 Minuten); die Risikoeinstufung schwankte dabei zwischen „mittel“
 und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.
+
+### 14.3 Teilen mit Kollegen, Zuweisen (seit 0.10.0, Router ≥ 0.1.286)
+
+- **Mit Kollegen teilen …** bei einem eigenen Agenten: eine oder mehrere Personen suchen (ohne
+  Eingabe die Mitglieder der eigenen Teams), dazu eine Nachricht. Kein Verantwortlicher ist
+  beteiligt. Der Router hält nur die Definition (ohne Ausführung und Bereich), bis die Person sie
+  annimmt oder ablehnt oder 30 Tage vergehen. Im Chat: `brain-setup agents local share <id> --to
+  "<Name>" [--note …]` (Skill `brain-agenten`, nur auf Wunsch des Nutzers).
+- **Geteilt mit dir** (auf der Seite „Agenten“): ansehen (Formular, Auftrag, was der Agent darf),
+  **Übernehmen** oder **Ablehnen**. Übernommen wird ein eigener Entwurf (`POST /api/local/adopt`,
+  Herkunft `shared:<Name>`), nicht live; er folgt dem Original nicht. Teilt dieselbe Person ihn
+  noch einmal, ersetzt das den Entwurf; ein anderer Agent mit derselben Kennung bekommt eine freie.
+- **Zuweisen** (nur Verantwortliche, im Editor eines Team- oder Firmen-Agenten): *Weitere
+  Personen* über den Bereich hinaus und *Zum Ausprobieren vorab* (Testnutzer); „Zum Ausprobieren
+  schicken“ gibt den Entwurf, wie er gerade ist, an die Testnutzer, „Wird ausprobiert seit …“ mit
+  Beenden. Teams weist weiterhin der Router-Admin zu.
+
+Schnittstellen: [`agents-contract.md`](agents-contract.md), „Gerät: verwalten“ und „Gerät: teilen mit Kollegen“.
+
+## 15. Wissen: Wikis und Korpora verwalten (seit 0.10.0, Wiki-Plugin ≥ 1.8.0)
+
+Unter **Wissen** in der Seitenleiste verwaltet die App die Wikis und Korpora des Plugins
+`opencode-wiki` ([`wiki.md`](wiki.md)), mit Knöpfen statt mit `/wiki …` im Chat. Die App hat
+dafür keine eigene Logik: `wissen.go` ruft `wiki.py … --json` auf, die Kopie im Skill-Ordner
+(`<opencode-Konfiguration>/skills/llm-wiki/scripts/wiki.py`), mit dem Interpreter der
+gemeinsamen Python-Umgebung oder sonst einem Python ab 3.10 aus dem Suchpfad. Fehlt der Skill,
+sagt die Seite, dass das Wiki noch nicht eingerichtet ist. Plan:
+[`plan-wiki-gui.md`](plan-wiki-gui.md).
+
+| In der App | Wiki-Befehl |
+|---|---|
+| Liste mit Art, Herkunft, Anzahl, „ausgewählt“ und Suchmodus | `list` · `config --wiki N --search M` |
+| **Neu anlegen**, „Ordner durchsuchbar machen“ (Korpus, auch mehrere Ordner, größte Datei) | `init <Ordner>/.wiki --corpus --name N --search M`, dann `import` je Ordner |
+| **Neu anlegen**, „Wissenssammlung anlegen“ (Wiki) | `init <Ordner> --name N --search M` |
+| Seite: Kennzahlen, Stand, Rechte | `status`, `permissions` |
+| Ordner mit Dateianzahl und „erreichbar“, hinzufügen, herausnehmen | `sources` · `import` · `sync --drop` |
+| Dateien mit Filter und „Ohne Text“ samt Grund | `files --limit 500` · `files --unreadable` (Feld `reason`) |
+| Quellen ohne Seite (nur Wiki), „Dateien aufnehmen …“ | `pending` · `import` |
+| „Im Chat Seiten schreiben lassen“, „Im Chat beheben lassen“ | ein neuer Chat „Wissen: N“ mit dem Auftrag des Skills (Ingest bzw. `lint`) |
+| Prüfen (nur Wiki) | `lint` |
+| Probesuche | `search <Wörter> --wiki N` |
+| Jetzt abgleichen | `sync --wiki N` |
+| Auswählen, „Im Chat verwenden“ | `use N` |
+| Rechte (Lesen, Ändern) | `config --wiki N --read/--no-read --write/--no-write` |
+| Umbenennen, „Aus der Liste nehmen“ | `rename N neu --keep-folder` · `unregister N` |
+
+- **Aufnehmen und Abgleichen** laufen im Hintergrund, eines je Eintrag zur selben Zeit. Die Seite
+  zeigt den Fortschritt: Die App liest die Zeilen `[n/gesamt]`, die `wiki.py -v` schreibt, und
+  meldet sie über das Ereignis `wissen`. `GET /api/wissen/jobs` liefert nur diesen Stand,
+  `GET /api/wissen` die ganze Liste.
+- **Regelmäßig abgleichen** (nur Korpora mit Schreibrecht): Der Zeitplan steht in
+  `~/.brain-setup/agents-local.json` unter `wissen`. Die App hält je Zeitplan eine
+  opencode-Automation `Brain-Agent Wissen N abgleichen (brain-wiki <Prüfsumme>@s)` mit
+  `brain-setup wissen sync N`. Das ist ein Befehl ohne Modell und ohne Chat; er steht unter
+  „Automationen“.
+- **Aus der Liste nehmen** löscht nichts: Ordner und Dateien bleiben. Die Art (Wiki oder Korpus)
+  lässt sich nach dem Anlegen nicht ändern.
+- Zentrale Einträge (globale und Team-Listen) sind lesbar und durchsuchbar. Suchmodus, Rechte und
+  Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und einzureichen ist geplant (Schritte
+  W5 und W6 des Plans) und braucht den Router.

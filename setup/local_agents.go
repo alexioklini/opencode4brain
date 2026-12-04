@@ -78,6 +78,7 @@ type localExecution struct {
 type localData struct {
 	Agents     []localAgent     `json:"agents"`
 	Executions []localExecution `json:"executions"`
+	Wissen     []wikiSchedule   `json:"wissen,omitempty"` // corpora kept up to date on a schedule (wissen.go)
 }
 
 var localMu sync.Mutex
@@ -500,6 +501,39 @@ func (e *env) copyAgent(key string) (*localAgent, error) {
 	copy := *def
 	copy.ID, copy.Name = id, def.Name+" (Kopie)"
 	return e.saveLocalDraft(copy, fmt.Sprintf("%s@%d", key, def.Version))
+}
+
+// sharedFrom marks an own agent that a colleague shared (From: »shared:<name>«).
+const sharedFrom = "shared:"
+
+// adoptShared takes a colleague's agent as an own draft (not live): one shared again by the same
+// colleague replaces that draft; another one of the same id gets a free one.
+func (e *env) adoptShared(def specialAgent, from string) (*localAgent, error) {
+	from = strings.TrimSpace(from)
+	if from == "" {
+		from = "Kollege"
+	}
+	d, err := e.readLocal()
+	if err != nil {
+		return nil, err
+	}
+	base := strings.TrimSpace(def.ID)
+	if !commandName.MatchString(base) {
+		base = "geteilt"
+	}
+	if len(base) > 34 {
+		base = base[:34]
+	}
+	id := base
+	for i := 2; ; i++ {
+		l := d.agent(id)
+		if l == nil || l.From == sharedFrom+from {
+			break
+		}
+		id = fmt.Sprintf("%s-%d", base, i)
+	}
+	def.ID = id
+	return e.saveLocalDraft(def, sharedFrom+from)
 }
 
 // saveExecution adds or changes an own execution; an empty id makes a new one.

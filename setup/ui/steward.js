@@ -24,7 +24,7 @@ function loadMe() {
     .then(function () {
       drawSide();
       if (isSteward()) loadManage();
-      if (state.me) loadSubs();
+      if (state.me) { loadSubs(); loadShares(true); }
     });
 }
 function loadSubs() {
@@ -95,7 +95,7 @@ function remoteEdit(id, redraw) {
     var changed = !!res.published && JSON.stringify(res.published) !== JSON.stringify(draft);
     state.edit = { id: id, def: prepareDef(JSON.parse(JSON.stringify(draft))), dirty: false,
       remote: { scope: res.scope, published_version: res.published_version, versions: res.versions || [], central: res.central,
-        published: res.published, draft_changed: changed, problems: res.problems || [] } };
+        published: res.published, draft_changed: changed, problems: res.problems || [], assignment: res.assignment } };
     if (redraw !== false && isView('redit', id)) redrawEditor();
   }).catch(function (e) { toast(e.message); });
 }
@@ -439,4 +439,159 @@ function paintCentral() {
         .catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
     };
   });
+}
+
+// ---- people, sharing with colleagues, assignment ---------------------------------------------
+// A person picker: a search field, the matches below, the chosen ones as chips. `chosen` is a
+// list of {id, name}; `changed` is called after every pick or removal.
+function peoplePicker(root, chosen, changed) {
+  root.innerHTML = '<div class="chips pp-chosen"></div><input type="search" class="pp-q" placeholder="Name suchen …" autocomplete="off">' +
+    '<div class="pp-found"></div>';
+  var q = root.querySelector('.pp-q'), found = root.querySelector('.pp-found'), box = root.querySelector('.pp-chosen'), seq = 0;
+  var draw = function () {
+    box.innerHTML = chosen.map(function (p, i) {
+      return '<span class="chip on">' + esc(p.name) + '<button class="chip-x" data-i="' + i + '" title="Entfernen">' + icon('x') + '</button></span>';
+    }).join('');
+    box.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { chosen.splice(+b.dataset.i, 1); draw(); changed && changed(); }; });
+  };
+  var search = function () {
+    var my = ++seq;
+    rapi('GET', '/people', null, 'q=' + encodeURIComponent(q.value.trim())).then(function (res) {
+      if (my !== seq) return;
+      var ids = chosen.map(function (p) { return p.id; });
+      var list = (res.people || []).filter(function (p) { return ids.indexOf(p.id) < 0; });
+      found.innerHTML = list.length ? list.map(function (p, i) {
+        return '<button class="list-row pp-row" data-p="' + i + '"><span class="list-main"><b>' + esc(p.name) + '</b>' +
+          (p.teams && p.teams.length ? '<span class="muted">' + esc(p.teams.join(', ')) + '</span>' : '') + '</span>' + icon('plus') + '</button>';
+      }).join('') : (q.value.trim() ? '<div class="muted small pad">Niemand gefunden.</div>' : '');
+      found.querySelectorAll('[data-p]').forEach(function (b) {
+        b.onclick = function () { var p = list[+b.dataset.p]; chosen.push({ id: p.id, name: p.name }); q.value = ''; draw(); search(); q.focus(); changed && changed(); };
+      });
+    }).catch(function (e) { if (my === seq) found.innerHTML = '<div class="text-err small pad">' + esc(e.message) + '</div>'; });
+  };
+  var t = null;
+  q.oninput = function () { clearTimeout(t); t = setTimeout(search, 200); };
+  draw();
+  search();
+  return q;
+}
+
+function loadShares(force) {
+  if (!state.me) return Promise.resolve();
+  if (!force && state.sharesAt && Date.now() - state.sharesAt < 30000) return Promise.resolve();
+  state.sharesAt = Date.now();
+  var before = JSON.stringify((state.shares || {}).incoming || []);
+  return rapi('GET', '/shares').then(function (res) { state.shares = res; })
+    .catch(function () { state.shares = state.shares || { incoming: [], sent: [] }; })
+    .then(function () { if (JSON.stringify(state.shares.incoming || []) !== before) { redrawPage(['mine']); drawSide(); } });
+}
+function sharedCount() { return ((state.shares || {}).incoming || []).length; }
+
+function shareSheet(l) {
+  var chosen = [];
+  sheet('<div class="sheet-head"><div class="sheet-title">„' + esc(l.draft.name || l.id) + '“ teilen</div></div>' +
+    '<div class="sheet-body"><div class="field"><label>Mit wem?</label><div id="sh-people"></div></div>' +
+    '<div class="field"><label for="sh-note">Nachricht (optional)</label><input type="text" id="sh-note" placeholder="z. B. Für die Fristen am Monatsende"></div>' +
+    '<div class="callout err hidden" id="sh-err"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="sh-cancel">Abbrechen</button><button class="btn btn-primary" id="sh-go" disabled>Teilen</button></div></div>');
+  var q = peoplePicker($('sh-people'), chosen, function () { $('sh-go').disabled = !chosen.length; });
+  q.focus();
+  $('sh-cancel').onclick = closeSheet;
+  $('sh-go').onclick = function () {
+    var def = JSON.parse(JSON.stringify(l.draft));
+    def.id = l.id;
+    ['scope', 'key', 'draft', 'version', 'run'].forEach(function (k) { delete def[k]; });
+    $('sh-go').disabled = true;
+    rapi('POST', '/shares', { definition: def, user_ids: chosen.map(function (p) { return p.id; }), note: $('sh-note').value.trim() }).then(function () {
+      closeSheet();
+      toast('Geteilt mit ' + chosen.map(function (p) { return p.name; }).join(', ') + '.');
+    }).catch(function (e) { $('sh-err').innerHTML = problemsHtml(e.message); $('sh-err').classList.remove('hidden'); $('sh-go').disabled = false; });
+  };
+}
+
+function sharedCard() {
+  var list = (state.shares || {}).incoming || [];
+  if (!list.length) return '';
+  return '<div class="card list-card"><h2 class="pad">Geteilt mit dir</h2>' + list.map(function (s) {
+    var d = s.definition || {};
+    return '<div class="list-row">' + agentIcon({ name: d.name || s.name, icon: d.icon, category: '_local' }, 34) +
+      '<span class="list-main"><b>' + esc(d.name || s.name) + '</b><span class="muted">von ' + esc(s.from_name) + ' · ' + esc(when(s.created_at)) +
+      (s.note ? ' · „' + esc(s.note) + '“' : '') + '</span></span>' +
+      '<span class="row-btns"><button class="btn btn-sm" data-sh-view="' + s.id + '">Ansehen</button>' +
+      '<button class="btn btn-sm" data-sh-no="' + s.id + '">Ablehnen</button>' +
+      '<button class="btn btn-sm btn-primary" data-sh-yes="' + s.id + '">Übernehmen</button></span></div>';
+  }).join('') + '</div>';
+}
+function shareById(id) { return ((state.shares || {}).incoming || []).filter(function (s) { return String(s.id) === String(id); })[0]; }
+function acceptShare(s, btn) {
+  if (btn) btn.disabled = true;
+  return rapi('POST', '/shares/' + s.id + '/accept').then(function (res) {
+    return api('POST', 'local/adopt', { agent: res.definition, note: res.from_name || s.from_name });
+  }).then(function (l) {
+    closeSheet();
+    toast('„' + (l.draft.name || l.id) + '“ übernommen.');
+    loadShares(true);
+    state.edit = null;
+    return loadLocal().then(function () { go({ kind: 'edit', id: l.id }); });
+  }).catch(function (e) { toast(e.message); if (btn) btn.disabled = false; });
+}
+function declineShare(s, btn) {
+  if (btn) btn.disabled = true;
+  return rapi('POST', '/shares/' + s.id + '/decline').then(function () { closeSheet(); toast('Abgelehnt.'); loadShares(true); })
+    .catch(function (e) { toast(e.message); if (btn) btn.disabled = false; });
+}
+function viewShareSheet(s) {
+  var d = s.definition || {}, out = d.output || {};
+  var allowed = (d.permissions || []).map(function (p) {
+    var a = ABILITIES.filter(function (x) { return x[0] === p.action; })[0];
+    return a ? a[1] + ': ' + ({ allow: 'ohne Nachfrage', ask: 'nachfragen', deny: 'nie' }[p.effect] || p.effect) : '';
+  }).filter(Boolean);
+  sheet('<div class="sheet-head"><div class="sheet-title">' + esc(d.name || s.name) + '</div><div class="muted">von ' + esc(s.from_name) + '</div></div>' +
+    '<div class="sheet-body">' + (d.description ? '<p>' + esc(d.description) + '</p>' : '') +
+    ((d.inputs || []).length ? '<div class="section-title">Formular</div><div class="chips">' + d.inputs.map(function (f) { return '<span class="chip">' + esc(f.label || f.id) + '</span>'; }).join('') + '</div>' : '') +
+    '<div class="section-title" style="margin-top:12px">Auftrag</div><div class="pre-box selectable">' + esc(toWords(d.prompt || '', d.inputs || [])) + '</div>' +
+    '<div class="section-title" style="margin-top:12px">Ergebnis</div><div>' + (out.type === 'file' ? 'Datei' + (out.name ? ': ' + esc(toWords(out.name, d.inputs || [])) : '') : 'Antwort im Chat') + '</div>' +
+    (allowed.length ? '<div class="section-title" style="margin-top:12px">Was der Agent darf</div><div>' + allowed.map(esc).join('<br>') + '</div>' : '') +
+    '</div><div class="sheet-foot"><div class="right"><button class="btn" id="vs-close">Schließen</button><button class="btn" id="vs-no">Ablehnen</button>' +
+    '<button class="btn btn-primary" id="vs-yes">Übernehmen</button></div></div>', true);
+  $('vs-close').onclick = closeSheet;
+  $('vs-no').onclick = function () { declineShare(s, $('vs-no')); };
+  $('vs-yes').onclick = function () { acceptShare(s, $('vs-yes')); };
+}
+function bindShared(root) {
+  root.querySelectorAll('[data-sh-view]').forEach(function (b) { b.onclick = function () { var s = shareById(b.dataset.shView); if (s) viewShareSheet(s); }; });
+  root.querySelectorAll('[data-sh-yes]').forEach(function (b) { b.onclick = function () { var s = shareById(b.dataset.shYes); if (s) acceptShare(s, b); }; });
+  root.querySelectorAll('[data-sh-no]').forEach(function (b) { b.onclick = function () { var s = shareById(b.dataset.shNo); if (s) declineShare(s, b); }; });
+}
+
+// The steward's card in a team or global agent: extra people and testers.
+function assignmentCard(r) {
+  var a = r.assignment || { users: [], testers: [] };
+  return '<div class="card"><h2>Wer ihn außerdem bekommt</h2>' +
+    '<div class="field"><label>Weitere Personen</label><div id="as-users"></div></div>' +
+    '<div class="field"><label>Zum Ausprobieren vorab</label><div id="as-testers"></div>' +
+    '<div class="row-btns" style="margin-top:10px"><button class="btn btn-sm" id="as-test"' + (a.testers.length ? '' : ' disabled') + '>' + icon('play') + 'Entwurf zum Ausprobieren schicken</button>' +
+    (a.test ? '<span class="pill pill-warn">Wird ausprobiert seit ' + esc(when(a.test.sent_at)) + '</span><button class="btn btn-sm" id="as-end">Beenden</button>' : '') + '</div></div></div>';
+}
+function bindAssignment(id, r) {
+  if (!$('as-users')) return;
+  var a = r.assignment || { users: [], testers: [] };
+  var users = (a.users || []).slice(), testers = (a.testers || []).slice();
+  var save = function () {
+    rapi('PUT', '/manage/agents/' + id + '/assignment', { user_ids: users.map(function (p) { return p.id; }), tester_ids: testers.map(function (p) { return p.id; }) })
+      .then(function (res) { r.assignment = res; $('as-test').disabled = !res.testers.length; toast('Gespeichert.'); })
+      .catch(function (e) { editError(e.message); });
+  };
+  peoplePicker($('as-users'), users, save);
+  peoplePicker($('as-testers'), testers, save);
+  $('as-test').onclick = function () {
+    $('as-test').disabled = true;
+    saveDraft().then(function () { return rapi('POST', '/manage/agents/' + id + '/test', {}); })
+      .then(function () { toast('Zum Ausprobieren geschickt.'); remoteEdit(id); })
+      .catch(function (e) { editError(e.message); $('as-test').disabled = false; });
+  };
+  if ($('as-end')) $('as-end').onclick = function () {
+    rapi('POST', '/manage/agents/' + id + '/test', { end: true }).then(function () { toast('Beendet.'); remoteEdit(id); })
+      .catch(function (e) { editError(e.message); });
+  };
 }

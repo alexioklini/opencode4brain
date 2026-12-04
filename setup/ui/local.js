@@ -375,11 +375,13 @@ function minePage() {
   var xs = '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + (execs.length ? execs.map(function (x) { return execRow(x, true); }).join('')
     : '<div class="empty pad">Noch keine.</div>') + '</div>';
   var tip = '<div class="callout">' + icon('chat') + '<span>Geht auch im Chat: „Erstelle mir einen Agenten, der …“</span></div>';
-  return head + (L.error ? '<div class="callout err">' + esc(L.error) + '</div>' : '') + list + xs + tip;
+  return head + (L.error ? '<div class="callout err">' + esc(L.error) + '</div>' : '') + sharedCard() + list + xs + tip;
 }
 function bindMine() {
   bindPage();
   bindLocalButtons($('main'));
+  bindShared($('main'));
+  loadShares();
   var n = $('main').querySelector('[data-new-agent]');
   if (n) n.onclick = function () { state.edit = null; go({ kind: 'edit', id: '' }); };
 }
@@ -502,7 +504,7 @@ function editPage(id) {
   var actions = '<button class="btn" id="ed-save">Speichern</button><button class="btn" id="ed-test">' + icon('play') + 'Ausprobieren</button>' +
     '<button class="btn btn-primary" id="ed-live">Freischalten</button><button class="btn btn-ghost" id="ed-more" title="Mehr">' + icon('more') + '</button>';
   var sub = '<span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (r ? ' · ' + esc(scopeName(r.scope)) : '') +
-    (l && l.from ? ' · Kopie von ' + esc(agentName(l.from.split('@')[0])) : '') + (l ? submissionPill(l.id) : '');
+    (l && l.from ? (l.from.indexOf('shared:') === 0 ? ' · Von ' + esc(l.from.slice(7)) + ' geteilt' : ' · Kopie von ' + esc(agentName(l.from.split('@')[0]))) : '') + (l ? submissionPill(l.id) : '');
   return pageHead(esc(d.name || 'Neuer Agent'), sub, actions, '<a class="link back" data-go="' + (r ? 'manage' : 'mine') + '">' + icon('back') + '</a>') +
     '<div class="callout err hidden" id="ed-err"></div>' +
     '<div class="card"><h2>Allgemein</h2><div class="ed-grid">' +
@@ -529,7 +531,8 @@ function editPage(id) {
       '<label>Modell<select id="ed-model">' + opt('', 'Standard', model.id || '') + models.map(function (m) { return opt(m, m, model.id || ''); }).join('') +
         (model.id && models.indexOf(model.id) < 0 ? opt(model.id, model.id, model.id) : '') + '</select></label>' +
       '<label>Gründlichkeit<select id="ed-variant">' + opt('', 'Standard', model.variant || '') + opt('low', 'schnell', model.variant) + opt('medium', 'mittel', model.variant) + opt('high', 'gründlich', model.variant) + '</select></label></div>' +
-      '<div class="section-title" style="margin-top:14px">Was der Agent darf</div><div class="ed-perms">' + abilities + '</div></div>' + versions;
+      '<div class="section-title" style="margin-top:14px">Was der Agent darf</div><div class="ed-perms">' + abilities + '</div></div>' +
+    (r && r.assignment ? assignmentCard(r) : '') + versions;
 }
 
 function chipsHtml(d) {
@@ -691,6 +694,7 @@ function bindEdit(id) {
       }).catch(function (e) { editError(e.message); });
     };
   });
+  if (state.edit.remote) bindAssignment(id, state.edit.remote);
   $('ed-save').onclick = function () {
     editError('');
     saveDraft().then(function () { toast('Gespeichert.'); }).catch(function (e) { editError(e.message); });
@@ -707,6 +711,7 @@ function bindEdit(id) {
     if (state.edit.remote) { popup($('ed-more'), remoteMenu(state.edit)); return; }
     var l = state.edit.local, items = [];
     if (l && l.live) items.push({ label: 'Ausführung anlegen …', icon: 'clock', act: function () { execSheet('local:' + l.id); } });
+    if (l && state.me) items.push({ label: 'Mit Kollegen teilen …', icon: 'user', act: function () { shareSheet(l); } });
     if (l && submitScopes().length) items.push({ label: 'Für andere einreichen …', icon: 'spark', act: function () { submitSheet(l); } });
     if (l && l.live) items.push({ label: 'Nicht mehr anbieten', icon: 'pause', act: function () {
       api('POST', 'local/offline', { id: l.id }).then(function () { toast('„' + l.draft.name + '“ wird nicht mehr angeboten.'); state.edit = null; loadAgents(); loadLocal().then(function () { editState(l.id); redrawEditor(); }); })

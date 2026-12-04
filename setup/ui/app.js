@@ -13,7 +13,8 @@ var TOKEN = new URLSearchParams(location.search).get('t') || '';
 var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   view: readView(), chats: null, chatsError: '', folders: [], home: '', dir: store('dir'), more: false,
   autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '', local: null, edit: null,
-  q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1' },
+  q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1', wissen: store('open.wissen') === '1' },
+  wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '',
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
@@ -138,6 +139,7 @@ function listen() {
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
     else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
+    else if (ev.kind === 'wissen') { wissenEvent(); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -471,6 +473,7 @@ function drawSide() {
     }
     html += '</div>';
   }
+  html += wissenSide(searching);
   html += '<div class="sep"></div>';
 
   if (state.chats === null && !state.chatsError) html += '<div class="empty"><span class="spinner small"></span> Lade Chats …</div>';
@@ -507,6 +510,7 @@ function bindGo(root) {
 function bindSide() {
   var list = $('side-list');
   bindGo(list);
+  bindWissenSide(list);
   list.querySelectorAll('[data-toggle]').forEach(function (b) {
     b.onclick = function (ev) {
       ev.stopPropagation();
@@ -631,7 +635,7 @@ function go(view) {
     api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
   }
   state.view = view;
-  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' ? view : { kind: view.kind }));
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' ? view : { kind: view.kind }));
   drawSide();
   drawFoot();
   drawPane();
@@ -655,6 +659,9 @@ function drawPane() {
   else if (v.kind === 'edit') { $('main').innerHTML = editPage(v.id); bindEdit(v.id); }
   else if (v.kind === 'redit') { $('main').innerHTML = remotePage(v.id); bindEdit(v.id); }
   else if (v.kind === 'manage') { $('main').innerHTML = managePage(); bindManage(); }
+  else if (v.kind === 'wissens') { $('main').innerHTML = wissensPage(); bindWissens(); }
+  else if (v.kind === 'wnew') { $('main').innerHTML = wnewPage(); bindWnew(); }
+  else if (v.kind === 'wiki') { $('main').innerHTML = wikiPage(v.id); bindWiki(v.id); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
@@ -1899,6 +1906,7 @@ loadChats();
 loadAgents();
 loadAutos();
 loadLocal();
+loadWissen();
 loadMe();
 api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';

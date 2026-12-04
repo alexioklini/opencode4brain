@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -185,6 +186,16 @@ func localCommand(e *env, o *options) int {
 			return bad(err)
 		}
 		return changed(map[string]any{"ok": true, "execution": saved})
+	case "share":
+		if !need(1) || len(o.flags["to"]) == 0 {
+			fmt.Fprintln(e.out, localUsage)
+			return exitProblem
+		}
+		res, err := e.shareLocal(args[1], o.flags["to"], o.last("note"))
+		if err != nil {
+			return bad(err)
+		}
+		return out(res)
 	case "exec-delete":
 		if !need(1) {
 			return exitProblem
@@ -200,7 +211,7 @@ func localCommand(e *env, o *options) int {
 
 const localUsage = `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> [--note text]
   | offline <id> | delete <id> | restore <id> <version> | test <id> [--values werte.json]
-  | exec-save <datei.json> | exec-delete <ausführung>`
+  | exec-save <datei.json> | exec-delete <ausführung> | share <id> --to <Name> [--to <Name>] [--note text]`
 
 // routerOnly: the router agent of that id, if there is one.
 func (e *env) routerOnly(id string) *specialAgent {
@@ -295,7 +306,7 @@ A specialised agent is a form plus a prompt: the user fills in the fields (in th
 
     __PROGRAM__ agents local <command>
 
-Every answer is JSON. Commands: ` + "`list`" + ` (own agents, router agents, executions), ` + "`schema`" + ` (the definition format – read it before writing one), ` + "`show <id>`" + `, ` + "`save <file.json>`" + ` (stores the draft), ` + "`copy <router-id>`" + `, ` + "`test <id> [--values values.json]`" + `, ` + "`live <id> --note \"…\"`" + `, ` + "`offline <id>`" + `, ` + "`delete <id>`" + `, ` + "`restore <id> <version>`" + `, ` + "`exec-save <file.json>`" + `, ` + "`exec-delete <id>`" + `.
+Every answer is JSON. Commands: ` + "`list`" + ` (own agents, router agents, executions), ` + "`schema`" + ` (the definition format – read it before writing one), ` + "`show <id>`" + `, ` + "`save <file.json>`" + ` (stores the draft), ` + "`copy <router-id>`" + `, ` + "`test <id> [--values values.json]`" + `, ` + "`live <id> --note \"…\"`" + `, ` + "`offline <id>`" + `, ` + "`delete <id>`" + `, ` + "`restore <id> <version>`" + `, ` + "`exec-save <file.json>`" + `, ` + "`exec-delete <id>`" + `, ` + "`share <id> --to \"<name>\" [--to …] [--note \"…\"]`" + ` (hands a copy of the draft to colleagues; they take it as their own draft – only when the user asks for it, with the names the user gave).
 
 ## Creating or changing an agent
 
@@ -336,3 +347,86 @@ const definitionSchema = `Definition eines eigenen Agenten (JSON):
 Platzhalter: {{feld}}, {{feld|Ersatz}}, {{feld.de}} (Datum TT.MM.JJJJ), {{feld.label}} (Auswahl), {{date}}, {{date.de}},
 {{time}}, {{home}}, {{output.file}}, {{output.folder}}, {{output.name}}, {{output.stem}}.
 Ein Feld vom Typ file wird dem Auftrag als Datei angehängt. Rückfragen gibt es nicht: der Agent läuft unbeaufsichtigt.`
+
+// shareLocal hands the draft of an own agent to colleagues by name (router /v1/agents/people,
+// /v1/agents/shares). A name must match one person: exactly, or as the only one found.
+func (e *env) shareLocal(id string, names []string, note string) (map[string]any, error) {
+	d, err := e.readLocal()
+	if err != nil {
+		return nil, err
+	}
+	l := d.agent(strings.TrimPrefix(id, localPrefix))
+	if l == nil {
+		return nil, fmt.Errorf("Einen eigenen Agenten „%s“ gibt es nicht", id)
+	}
+	def := l.Draft
+	def.ID, def.Scope, def.Key, def.Draft, def.Version, def.Run = l.ID, "", "", false, 0, agentRunMode{}
+	type person struct {
+		ID    int64    `json:"id"`
+		Name  string   `json:"name"`
+		Teams []string `json:"teams"`
+	}
+	var ids []int64
+	var who []string
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		status, data, err := e.routerCall("GET", "/people", "q="+url.QueryEscape(name), nil)
+		if err != nil {
+			return nil, fmt.Errorf("Der Router ist gerade nicht erreichbar.")
+		}
+		if status != 200 {
+			return nil, routerError(status, data)
+		}
+		var found struct {
+			People []person `json:"people"`
+		}
+		json.Unmarshal(data, &found)
+		var match []person
+		for _, p := range found.People {
+			if strings.EqualFold(p.Name, name) {
+				match = []person{p}
+				break
+			}
+		}
+		if len(match) == 0 {
+			match = found.People
+		}
+		switch len(match) {
+		case 0:
+			return nil, fmt.Errorf("Niemanden namens „%s“ gefunden", name)
+		case 1:
+			ids, who = append(ids, match[0].ID), append(who, match[0].Name)
+		default:
+			var some []string
+			for _, p := range match {
+				some = append(some, p.Name)
+			}
+			return nil, fmt.Errorf("„%s“ passt auf mehrere: %s", name, strings.Join(some, ", "))
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"definition": def, "user_ids": ids, "note": strings.TrimSpace(note)})
+	status, data, err := e.routerCall("POST", "/shares", "", body)
+	if err != nil {
+		return nil, fmt.Errorf("Der Router ist gerade nicht erreichbar.")
+	}
+	if status >= 300 {
+		return nil, routerError(status, data)
+	}
+	return map[string]any{"ok": true, "shared_with": who}, nil
+}
+
+// routerError: the router's German error (with its problems), or the status.
+func routerError(status int, data []byte) error {
+	var res struct {
+		Error    any      `json:"error"`
+		Problems []string `json:"problems"`
+	}
+	json.Unmarshal(data, &res)
+	if len(res.Problems) > 0 {
+		return problemList(res.Problems)
+	}
+	if msg, ok := res.Error.(string); ok && msg != "" {
+		return fmt.Errorf("%s", msg)
+	}
+	return fmt.Errorf("Der Router antwortet mit %d", status)
+}
