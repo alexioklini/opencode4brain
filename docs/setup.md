@@ -396,11 +396,18 @@ Router sowie der Dienst der App (Token, Admin-Schlüssel, Aktualisieren aus dem 
 ## 9. Grenzen und Offenes
 
 **macOS-Freigabe „Lokales Netzwerk“** (gesehen 04.12.2026 auf einem frisch eingerichteten MacBook
-Air): Liegen Router und PII-Dienst im lokalen Netz (`192.168.…`), darf `Brain Setup.app` sie erst
-erreichen, wenn der Nutzer in Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk
-„Brain Setup“ einschaltet. Bis dahin zeigen App und Update-Dienst „nicht erreichbar“, obwohl
-`install` und `doctor` im Terminal grün waren (das Terminal hat die Freigabe schon). Nach dem
-Einrichten eines Macs deshalb darauf hinweisen.
+Air mit einer Beta von macOS): Liegen Router und PII-Dienst im lokalen Netz (`192.168.…`), darf
+`Brain Setup.app` sie erst erreichen, wenn der Nutzer in Systemeinstellungen → Datenschutz &
+Sicherheit → Lokales Netzwerk „Brain Setup“ einschaltet. Bis dahin zeigen App und Update-Dienst
+„nicht erreichbar“, obwohl `install` und `doctor` im Terminal grün waren (das Terminal hat die
+Freigabe schon). macOS bindet die Freigabe an die Signatur des Programms: Bis 0.11.4 trug es die
+Kennung `a.out` (so signiert Go), und die Freigabe griff auf dem Air nicht. Seit 0.11.5 signiert
+brain-setup die App beim Ablegen und nach jedem Update ad hoc mit der Kennung
+`dev.opencode4brain.setup` (nur wenn nötig, denn eine neue Signatur ändert die Datei). Geprüft:
+Mit dieser Kennung hält die Freigabe auch, wenn das Programm wechselt (0.11.3 ↔ 0.11.4); mit
+`a.out` sperrte macOS wieder. Wer vor 0.11.5 eine Freigabe gegeben hat, schaltet „Brain Setup“
+nach dem Update einmal aus und wieder ein, falls die App „nicht erreichbar“ meldet. Nach dem
+Einrichten eines Macs auf die Freigabe hinweisen.
 
 Erprobt am 01.12.2026 am Mac mit echtem opencode 2.4.3 in eigenen, leeren Benutzerordnern
 (eigener Dienst auf eigenem Port):

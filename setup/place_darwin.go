@@ -91,7 +91,25 @@ func writeBundle(bundle, version string) error {
 	if err := writeAtomic(filepath.Join(contents, "Info.plist"), []byte(plist), 0o644); err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(contents, "Resources", "AppIcon.icns"), appIconICNS(), 0o644)
+	if err := writeAtomic(filepath.Join(contents, "Resources", "AppIcon.icns"), appIconICNS(), 0o644); err != nil {
+		return err
+	}
+	signBundle(bundle)
+	return nil
+}
+
+// signBundle seals the bundle with an ad hoc signature under the bundle's identifier. The Go
+// linker signs the program as "a.out"; macOS then does not match the program to the app's
+// entry under Privacy & Security, and a router in the local network stays unreachable even
+// with "Local Network" switched on for Brain Setup. Signed only when needed: a new
+// signature changes the program file, and the running app restarts on that.
+func signBundle(bundle string) {
+	info, _ := exec.Command("codesign", "-dv", bundle).CombinedOutput()
+	if strings.Contains(string(info), "Identifier="+bundleID+"\n") &&
+		exec.Command("codesign", "--verify", "--strict", bundle).Run() == nil {
+		return
+	}
+	exec.Command("codesign", "--force", "--sign", "-", "--identifier", bundleID, bundle).Run()
 }
 
 func (e *env) removeApp() {

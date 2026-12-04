@@ -216,7 +216,7 @@ for (const arch of ["arm64", "x64"]) {
   const bundle = path.join(out, `app-${arch}`, "Brain Setup.app")
   rmSync(path.dirname(bundle), { recursive: true, force: true })
   execFileSync(path.join(out, "brain-setup-darwin-arm64"), ["makebundle", bundle, path.join(out, `brain-setup-darwin-${arch}`), "--version", version])
-  execFileSync("codesign", ["--force", "--sign", "-", bundle])
+  execFileSync("codesign", ["--force", "--sign", "-", "--identifier", "dev.opencode4brain.setup", bundle])
   const zip = path.join(out, `Brain-Setup-macOS-${arch}.zip`)
   rmSync(zip, { force: true })
   execFileSync("ditto", ["-c", "-k", "--keepParent", bundle, zip])
