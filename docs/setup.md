@@ -469,8 +469,11 @@ Hilfe meint, entscheidet die Eingabe: nur ein echtes Terminal gilt als Terminal.
 zeigte dann nur die Hilfe, und es öffnete sich nichts (behoben in 0.9.10).
 
 **Symbol** in der Menüleiste bzw. im Infobereich, Farbe nach Zustand (macOS: schwarz bei
-„in Ordnung“, farbig sonst; Windows seit 0.4.2: das App-Symbol – weißes Schild auf blauem
-Quadrat –, das Quadrat rot/orange bei Problemen, im Schild das Zeichen des Zustands). Menü:
+„in Ordnung“, farbig sonst; Windows: das App-Symbol, das Quadrat rot/orange bei Problemen).
+Seit 0.11.3 ist das Motiv ein Funkeln – ein großer und ein kleiner vierzackiger Stern, weiß
+auf einem Verlauf von Blau nach Violett – statt des Schilds, das wie ein Virenschutz aussah.
+Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
+(Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Menü:
 
 - Zustand in einer Zeile, Kosten heute und 30 Tage
 - „Desktop Agent öffnen“ – startet die Desktop-App oder holt die laufende nach vorne
