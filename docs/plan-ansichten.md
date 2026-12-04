@@ -5,6 +5,7 @@ Ausgangspunkt für die Umsetzung: brain-setup 0.11.2, Router 0.1.288, opencode 2
 (Wikis und Korpora in der App), seit 0.11.0 Updates auch während eines Chats.
 Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
 Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen.
+Auftrag für den nächsten Schritt (4.0, Modelltest): `docs/plan-ansichten-4.0.md`.
 
 ## Ziel
 
