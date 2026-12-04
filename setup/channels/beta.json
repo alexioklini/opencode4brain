@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 31,
+  "serial": 32,
   "channel": "beta",
   "released": "2026-12-04",
   "setup": {
-    "version": "0.10.0",
+    "version": "0.11.0",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.10.0-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.10.0/brain-setup-darwin-arm64",
-        "sha256": "d0d0b0a033a56225843758da48779233508be6e1342198eebe1483b7974d3acf",
-        "size": 9443586
+        "file": "brain-setup-0.11.0-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.11.0/brain-setup-darwin-arm64",
+        "sha256": "ba375a099dd5a85f90f499f80d5e111e59cc1a947b3972a30bebd499615b733b",
+        "size": 9443618
       },
       "darwin-x64": {
-        "file": "brain-setup-0.10.0-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.10.0/brain-setup-darwin-x64",
-        "sha256": "748a63bc2761c0db65e10aac4387b68696ad446fe53d54fea5c9ca2350d535de",
-        "size": 10118192
+        "file": "brain-setup-0.11.0-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.11.0/brain-setup-darwin-x64",
+        "sha256": "09033a5587fabd175375774a098502bf2bbf0e175f7b446f9ac280095ababd8b",
+        "size": 10134592
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.10.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.10.0/brain-setup-cli-windows-x64.zip",
-        "sha256": "980bf0f1c8b253f7ee10ad888e4b0a21cca3c7fc2aa08fef5da46fb19a84100a",
-        "size": 4351170
+        "file": "brain-setup-cli-0.11.0-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.11.0/brain-setup-cli-windows-x64.zip",
+        "sha256": "6bf3ea31559f0563b866c52423e623cc2170d19d2a22898398ef29551ecf5fe0",
+        "size": 4358548
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.10.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.10.0/brain-setup-cli-windows-arm64.zip",
-        "sha256": "19587f2d3306a0af5cb925abd35c3d0f3f631a58936bcb3c2e4db5d724552dc2",
-        "size": 3885130
+        "file": "brain-setup-cli-0.11.0-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.11.0/brain-setup-cli-windows-arm64.zip",
+        "sha256": "870b049a17637e4e3ab7b314427a49f3808b9ac1142fb4a3a2dcea3280642517",
+        "size": 3891808
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.10.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.10.0/brain-setup-app-windows-x64.zip",
-        "sha256": "28e1d6762b38b7c11be96b7391ba1b36df6e16f02a00594058c0de90985f513c",
-        "size": 4351467
+        "file": "brain-setup-app-0.11.0-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.11.0/brain-setup-app-windows-x64.zip",
+        "sha256": "7d0054490b24f992c4cc98397ea630972d2fe18d4cf1ef4f58c38ea0eab70415",
+        "size": 4358448
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.10.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.10.0/brain-setup-app-windows-arm64.zip",
-        "sha256": "6667400de67f67837873464205df71931a5f9294252c35889582180cda9fc774",
-        "size": 3884723
+        "file": "brain-setup-app-0.11.0-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.11.0/brain-setup-app-windows-arm64.zip",
+        "sha256": "65572e95e467c698282137c7ef7ebfec78c98afda49b7843d5a65f39b55d88c4",
+        "size": 3891290
       }
     }
   },
@@ -374,9 +374,9 @@
     }
   ],
   "admin": {
-    "salt": "pZ8M5OZE7LJtY/eJkBlC2Q==",
+    "salt": "0RaK0gB3VOPV+gu8QIejTQ==",
     "iterations": 600000,
-    "hash": "0HBOxQw2uB4sc6iOBV93HxJt6kt6PGSQmQRc1FfLPkw="
+    "hash": "qiaFX/rwwCM9Lubbh4ds5QdrgC6Epp+aCbbxG0qO1GE="
   },
   "identity": {
     "urlFile": "piivault.url",
