@@ -395,6 +395,13 @@ Router sowie der Dienst der App (Token, Admin-Schlüssel, Aktualisieren aus dem 
 
 ## 9. Grenzen und Offenes
 
+**macOS-Freigabe „Lokales Netzwerk“** (gesehen 04.12.2026 auf einem frisch eingerichteten MacBook
+Air): Liegen Router und PII-Dienst im lokalen Netz (`192.168.…`), darf `Brain Setup.app` sie erst
+erreichen, wenn der Nutzer in Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk
+„Brain Setup“ einschaltet. Bis dahin zeigen App und Update-Dienst „nicht erreichbar“, obwohl
+`install` und `doctor` im Terminal grün waren (das Terminal hat die Freigabe schon). Nach dem
+Einrichten eines Macs deshalb darauf hinweisen.
+
 Erprobt am 01.12.2026 am Mac mit echtem opencode 2.4.3 in eigenen, leeren Benutzerordnern
 (eigener Dienst auf eigenem Port):
 
