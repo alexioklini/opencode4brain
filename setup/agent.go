@@ -196,7 +196,7 @@ func runAgent(e *env, o *options) int {
 		first = e.now()
 	}
 	a := &agent{e: &quiet, nextCheck: first}
-	a.info = agentInfo{PID: os.Getpid(), Version: version, State: "starting", Text: "Der Update-Dienst startet …",
+	a.info = agentInfo{PID: os.Getpid(), Version: version, State: "starting", Text: "Startet …",
 		Auto: e.loadSettings().autoUpdate()}
 	if old := e.readAgent(); old != nil {
 		// What the users were told stays (a finished update is announced after the restart).
@@ -218,7 +218,7 @@ func runAgent(e *env, o *options) int {
 		a.turn()
 		select {
 		case <-stop:
-			a.info.State, a.info.Text = "stopped", "Der Update-Dienst wurde beendet."
+			a.info.State, a.info.Text = "stopped", "Beendet."
 			a.save()
 			return exitOK
 		case <-time.After(agentTick):
@@ -269,7 +269,7 @@ func (a *agent) replaced() bool {
 }
 
 func (a *agent) restart() {
-	a.info.State, a.info.Text = "restarting", "Der Update-Dienst startet in der neuen Version neu …"
+	a.info.State, a.info.Text = "restarting", "Startet neu …"
 	a.save()
 	a.e.say("Update-Dienst: neue Version, Neustart")
 	a.e.restartAgentProcess()
@@ -332,7 +332,7 @@ func (a *agent) check() {
 			st.Serial = m.Serial
 			e.saveState(st)
 		}
-		a.set("current", fmt.Sprintf("Auf dem aktuellen Stand %d.", m.Serial))
+		a.set("current", "Aktuell.")
 		if n := a.info.Notice; n != nil && (n.Kind != "updated" || a.older(n.At, agentNoticeKeep)) {
 			a.info.Notice = nil
 		}
@@ -529,7 +529,7 @@ func (a *agent) update(forced bool) {
 	case exitOK:
 		a.info.Pending = nil
 		a.info.Tries, a.info.TriesSerial, a.info.RetryAt = 0, 0, ""
-		a.set("updated", fmt.Sprintf("Stand %d um %s eingespielt.", serial, clock(now)))
+		a.set("updated", fmt.Sprintf("Update um %s eingespielt.", clock(now)))
 		a.notice("updated", fmt.Sprintf("updated-%d", serial), "Brain-Agent aktualisiert",
 			"Update eingespielt.")
 		a.ack(commandID, "done", fmt.Sprintf("Stand %d eingespielt", serial))

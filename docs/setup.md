@@ -639,8 +639,9 @@ anstoßen, nie einen anderen Inhalt.
 **Oberflächen ohne Erklärtexte** (seit 0.11.1): App und LLM-Router zeigen nur Bezeichnung, Wert, kurze
 Bestätigung und Fehler – keine Unterzeilen, die Abläufe erklären, keine Fachbegriffe (Stand-Nummer, Kanal,
 Update-Dienst, opencode.json). Die Meldungen des Update-Diensts sind kurz: „Update wird um HH:MM
-eingespielt.“, „Update um HH:MM – bitte Arbeit beenden“ / „Brain-Agent startet um HH:MM neu.“, „Update
-eingespielt.“, „Update gescheitert; vorige Version wieder aktiv.“ Was dahinter passiert, steht hier.
+eingespielt.“, „Update um HH:MM – bitte Arbeit beenden“ / „Brain-Agent startet um HH:MM neu.“, „Update um
+HH:MM eingespielt.“, „Aktuell.“, „Update gescheitert; vorige Version wieder aktiv.“ (seit 0.11.2 ohne
+Stand-Nummer) Was dahinter passiert, steht hier.
 
 ## 14. Spezialisierte Agenten
 
