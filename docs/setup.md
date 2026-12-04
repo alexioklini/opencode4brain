@@ -471,7 +471,7 @@ zeigte dann nur die Hilfe, und es öffnete sich nichts (behoben in 0.9.10).
 **Symbol** in der Menüleiste bzw. im Infobereich, Farbe nach Zustand (macOS: schwarz bei
 „in Ordnung“, farbig sonst; Windows: das App-Symbol, das Quadrat rot/orange bei Problemen).
 Seit 0.11.3 ist das Motiv ein Funkeln – ein großer und ein kleiner vierzackiger Stern, weiß
-auf einem Verlauf von Blau nach Violett – statt des Schilds, das wie ein Virenschutz aussah.
+auf einem Verlauf von Blau nach Violett – statt des Schilds, das wie ein Virenschutz aussah (seit 0.11.4 auch das Logo oben im Fenster).
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
 (Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
 Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien
