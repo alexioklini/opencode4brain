@@ -70,6 +70,9 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/__brain/embed.js", "/__brain/embed.css":
 		p.embedFile(w, r)
 		return
+	case "/__brain/scheme.js":
+		p.schemeFile(w)
+		return
 	}
 	if c, err := r.Cookie(chatCookie); err != nil || c.Value != p.secret {
 		p.page(w, 403, "Bitte den Chat aus dem Brain-Agent-Fenster öffnen.")
@@ -136,6 +139,18 @@ func (p *chatProxy) embedFile(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
+// schemeFile: opencode's light or dark look as chosen in the app, set before opencode's own
+// first script reads it (that is why it comes first in the page's head).
+func (p *chatProxy) schemeFile(w http.ResponseWriter) {
+	scheme := p.a.base.loadSettings().theme()
+	if scheme == "auto" {
+		scheme = "system"
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	fmt.Fprintf(w, "try{localStorage.setItem(\"opencode-color-scheme\",%q)}catch(e){}\n", scheme)
+}
+
 // inject adds the app's stylesheet and script to every page of the interface.
 func (p *chatProxy) inject(res *http.Response) error {
 	res.Header.Del("X-Frame-Options")
@@ -150,6 +165,14 @@ func (p *chatProxy) inject(res *http.Response) error {
 	tags := []byte(`<link rel="stylesheet" href="/__brain/embed.css"><script src="/__brain/embed.js"></script>`)
 	if i := bytes.Index(body, []byte("</head>")); i >= 0 {
 		body = append(body[:i], append(tags, body[i:]...)...)
+	}
+	// The look first of all, before opencode's own scripts in the head.
+	if i := bytes.Index(body, []byte("<head")); i >= 0 {
+		if j := bytes.IndexByte(body[i:], '>'); j >= 0 {
+			at := i + j + 1
+			scheme := []byte(`<script src="/__brain/scheme.js"></script>`)
+			body = append(body[:at], append(scheme, body[at:]...)...)
+		}
 	}
 	res.Body = io.NopCloser(bytes.NewReader(body))
 	res.ContentLength = int64(len(body))

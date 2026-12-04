@@ -518,7 +518,7 @@ sich alle 4 Sekunden, solange das Fenster sichtbar ist.
 
 | Seite | Inhalt |
 |---|---|
-| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage |
+| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage; seit 0.11.6 „Darstellung“: Automatisch (wie das System), Hell oder Dunkel – gilt für Fenster und Chat, wird in `settings.json` gemerkt und ohne Admin-Schlüssel gewählt |
 | **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll) |
 
 **Chat – Technik.** Der Chat rechts ist die Web-Oberfläche, die der opencode-Hintergrunddienst

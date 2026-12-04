@@ -1,0 +1,87 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// The look of the window: chosen without a key, kept in settings.json, given to the page at
+// once and to opencode's interface in the frame before it draws.
+func TestThemeChoiceIsKeptAndReachesPageAndChat(t *testing.T) {
+	d := newDevice(t)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(url string) string {
+		res, err := http.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return string(body)
+	}
+	scheme := func() string {
+		rec := httptest.NewRecorder()
+		srv.proxy.schemeFile(rec)
+		return rec.Body.String()
+	}
+	if page := get(srv.url()); !strings.Contains(page, `data-scheme-pref="auto"`) {
+		t.Fatalf("default is the system's look")
+	}
+	if s := scheme(); !strings.Contains(s, `"system"`) {
+		t.Errorf("chat follows the system by default: %s", s)
+	}
+	post := func(what string) int {
+		req, _ := http.NewRequest("POST", strings.Replace(srv.url(), "/?t=", "/api/theme?t=", 1), strings.NewReader(`{"what":"`+what+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if code := post("dark"); code != 200 {
+		t.Fatalf("dark: %d", code)
+	}
+	if page := get(srv.url()); !strings.Contains(page, `data-scheme-pref="dark"`) {
+		t.Error("the page does not open dark")
+	}
+	if s := scheme(); !strings.Contains(s, `"dark"`) {
+		t.Errorf("chat not dark: %s", s)
+	}
+	if d.env().loadSettings().Theme != "dark" {
+		t.Error("choice not kept")
+	}
+	if code := post("lila"); code != 400 {
+		t.Errorf("unknown look accepted: %d", code)
+	}
+	if code := post("auto"); code != 200 || d.env().loadSettings().Theme != "" {
+		t.Errorf("back to the system's look: %d %q", code, d.env().loadSettings().Theme)
+	}
+}
+
+// The scheme script comes first in the head, before opencode's own theme script.
+func TestChatPageGetsSchemeBeforeOpencodesScripts(t *testing.T) {
+	d := newDevice(t)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := `<!doctype html><html><head lang="x"><script src="/oc-theme-preload.js"></script></head><body></body></html>`
+	res := &http.Response{Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader(page))}
+	if err := srv.proxy.inject(res); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	s := string(body)
+	at, oc, embed := strings.Index(s, "/__brain/scheme.js"), strings.Index(s, "oc-theme-preload"), strings.Index(s, "/__brain/embed.js")
+	if at < 0 || at > oc || embed < oc {
+		t.Errorf("order wrong: %s", s)
+	}
+}

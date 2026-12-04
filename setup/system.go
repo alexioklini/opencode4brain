@@ -224,6 +224,16 @@ type settings struct {
 	Desktop *bool    `json:"desktop,omitempty"`
 	// The update service brings a new state in by itself; false: it only tells.
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
+	// Theme: the window's look – "light", "dark", or empty for the system's.
+	Theme string `json:"theme,omitempty"`
+}
+
+// theme: "light", "dark" or "auto" (as the system).
+func (s *settings) theme() string {
+	if s.Theme == "light" || s.Theme == "dark" {
+		return s.Theme
+	}
+	return "auto"
 }
 
 func (s *settings) wantsDesktop() bool { return s.Desktop == nil || *s.Desktop }

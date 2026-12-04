@@ -37,6 +37,16 @@
 
   window.addEventListener('message', function (ev) {
     if (ev.origin !== PARENT || !ev.data || typeof ev.data.brain !== 'string') return;
+    // Light or dark as chosen in the app: opencode follows a change of its stored scheme.
+    if (ev.data.brain === 'scheme' && /^(system|light|dark)$/.test(ev.data.scheme)) {
+      try {
+        if (localStorage.getItem('opencode-color-scheme') !== ev.data.scheme) {
+          localStorage.setItem('opencode-color-scheme', ev.data.scheme);
+          window.dispatchEvent(new StorageEvent('storage', { key: 'opencode-color-scheme', newValue: ev.data.scheme, storageArea: localStorage }));
+        }
+      } catch (e) { /* no storage */ }
+      return;
+    }
     if (ev.data.brain === 'open' && ev.data.session) {
       var path = '/server/' + key + '/session/' + encodeURIComponent(ev.data.session);
       if (location.pathname !== path) {

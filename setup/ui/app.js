@@ -240,6 +240,7 @@ function render() {
   bindHero();
   if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); drawFoot(); };
   if ($('autostart')) bindAdminSwitches();
+  if ($('scheme-seg')) bindScheme();
 }
 
 var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['pill-err', 'Problem'], setup: ['pill-warn', 'Einrichten'], busy: ['pill-muted', '…'] };
@@ -989,6 +990,37 @@ function showChat(id) {
   if (f.session !== id || focus) frame.contentWindow.postMessage({ brain: 'open', session: id, focus: focus }, f.base);
 }
 
+// ---- light or dark: as the system, or as chosen under »Einstellungen« ----------------------
+var SCHEMES = [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']];
+var darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function schemePref() { return document.documentElement.getAttribute('data-scheme-pref') || 'auto'; }
+function applyScheme() {
+  var p = schemePref(), dark = p === 'dark' || (p !== 'light' && darkQuery && darkQuery.matches);
+  document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
+  var f = state.frame, frame = $('chat-frame');
+  if (f && f.base && f.ready && frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ brain: 'scheme', scheme: p === 'auto' ? 'system' : p }, f.base);
+  }
+}
+if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyScheme);
+function schemeCard() {
+  var p = schemePref();
+  return '<section class="card span2"><h2>Darstellung</h2><div class="seg" id="scheme-seg">' + SCHEMES.map(function (o) {
+    return '<button type="button" data-scheme="' + o[0] + '"' + (o[0] === p ? ' class="on"' : '') + '>' + o[1] + '</button>';
+  }).join('') + '</div></section>';
+}
+function bindScheme() {
+  Array.prototype.forEach.call($('scheme-seg').querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      var p = b.getAttribute('data-scheme');
+      document.documentElement.setAttribute('data-scheme-pref', p);
+      applyScheme();
+      Array.prototype.forEach.call($('scheme-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+      api('POST', 'theme', { what: p }).catch(function () { /* stays for this window */ });
+    };
+  });
+}
+
 window.addEventListener('message', function (ev) {
   var f = state.frame;
   if (!f.base || ev.origin !== f.base || !ev.data || typeof ev.data.brain !== 'string') return;
@@ -997,6 +1029,7 @@ window.addEventListener('message', function (ev) {
     $('chat-cover').classList.add('hidden');
     if (f.pending && isView('chat')) $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id, focus: true }, f.base);
     f.pending = '';
+    applyScheme();
   } else if (ev.data.brain === 'route') {
     f.session = ev.data.session || '';
     if (!isView('chat')) return;
@@ -1221,7 +1254,7 @@ function settingsView(s) {
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
-    }).join('') + '</ul></section>' + costsCard(s) + '</div>';
+    }).join('') + '</ul></section>' + costsCard(s) + schemeCard() + '</div>';
 }
 
 // [ok (true | 'warn' | false), text, detail]
