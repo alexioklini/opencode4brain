@@ -42,6 +42,7 @@ python scripts/wiki.py import "<folder>" --wiki projekt-x
 python scripts/wiki.py sync --wiki projekt-x              # new, changed and removed files
 python scripts/wiki.py search "<words>"
 python scripts/wiki.py files --wiki projekt-x             # --offset N: next 50 · --unreadable: no text, and why
+python scripts/wiki.py sources --wiki projekt-x           # its folders, reachable or not
 ```
 
 1. **Create and take in:** `init --corpus`, then `import`. Afterwards say how many files are listed and how many gave no text.
@@ -99,7 +100,7 @@ One command prepares any source – a file, a folder or a share – and you writ
 python scripts/wiki.py ingest "<file|folder|share>" --wiki <root> [--dry-run] [--limit N] [-v]
 ```
 
-It scans, converts PDF, Office and `.msg` to Markdown, skips duplicates (by checksum), lock files, hidden folders, unknown extensions and files above `--max-size` (50 MB), and writes a manifest `.wiki-cache/imports/import-<time>.json` with `source`, `markdown`, `kind` and `status` per file. It writes no pages. Originals stay where they are (`--copy` puts a copy into `raw/` for a self-contained wiki). A file that already has a Markdown version in `.opencode/files` is not converted again. Relay progress yourself; OpenCode shows tool output collapsed.
+It scans, converts PDF, Office and `.msg` to Markdown, skips duplicates (by checksum), lock files, hidden folders, unknown extensions and files above `--max-size` (50 MB), and writes a manifest `.wiki-cache/imports/import-<time>.json` with `source`, `markdown`, `kind` and `status` per file. It writes no pages; `wiki.py pending --wiki <root>` lists imported sources that still have none. Originals stay where they are (`--copy` puts a copy into `raw/` for a self-contained wiki). A file that already has a Markdown version in `.opencode/files` is not converted again. Relay progress yourself; OpenCode shows tool output collapsed.
 
 Formats: `.pdf .docx .xlsx .xls .pptx .epub .msg`; `.rtf .odt .ods .odp` when the opencode4brain Python environment is installed; `.doc` and `.ppt` usually fail – ask for `.docx`/`.pptx`. Text, data and code are read in place. A failed conversion is in the manifest as `error`.
 

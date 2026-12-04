@@ -2757,6 +2757,73 @@ def cmd_files(args) -> int:
     return 0
 
 
+def cmd_sources(args) -> int:
+    """The folders a corpus took in: how many files each gave, how many without text, and
+    whether it can be reached just now."""
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    module = corpus_module()
+    if not module.is_corpus(root):
+        raise SystemExit(f"wiki: {root} is not a corpus")
+    rows = module.source_folders(root)
+    if args.json:
+        print(json.dumps({"wiki": str(root), "sources": rows}, ensure_ascii=False, indent=2))
+        return 0
+    for row in rows:
+        state = "" if row["reachable"] else "  (not reachable)"
+        extra = f", {row['unreadable']} without text" if row["unreadable"] else ""
+        print(f"{row['path']}: {row['files']} files{extra}{state}")
+    if not rows:
+        print("no folders taken in yet")
+    return 0
+
+
+def cmd_pending(args) -> int:
+    """A wiki's imported files that no source page names yet (frontmatter `raw`): the work the
+    agent still has to do after an import."""
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    module = corpus_module()
+    if module.is_corpus(root):
+        raise SystemExit(f"wiki: {root} is a corpus; it has no pages")
+    covered = set()
+    for page in collect_pages(root):
+        if page.type == "source":
+            raw = str(page.meta.get("raw") or "").strip()
+            if raw:
+                covered.add(os.path.normcase(os.path.normpath(raw.replace("\\", "/"))))
+    total, rows = 0, []
+    for digest, entry in module.imports_index(root).items():
+        if not isinstance(entry, dict):
+            continue
+        paths = [str(entry.get("raw") or "")] + list(module.entry_paths(entry))
+        paths = [p for p in paths if p]
+        if not paths:
+            continue
+        total += 1
+        if any(os.path.normcase(os.path.normpath(p.replace("\\", "/"))) in covered for p in paths):
+            continue
+        source = str(entry.get("source") or paths[0])
+        rows.append({
+            "original": source,
+            "name": Path(source.replace("\\", "/")).name,
+            "folder": Path(source.replace("\\", "/")).parent.name,
+            "text": str(entry.get("markdown") or ""),
+            "imported": str(entry.get("imported") or ""),
+            "error": str(entry.get("error") or ""),
+            "reason": module.reason(str(entry.get("error") or "")) if not entry.get("markdown") else "",
+        })
+    rows.sort(key=lambda row: row["imported"], reverse=True)
+    if args.json:
+        print(json.dumps({"wiki": str(root), "imported": total, "with_page": total - len(rows),
+                          "pending": rows}, ensure_ascii=False, indent=2))
+        return 0
+    for row in rows:
+        print(f"{row['original']}" + (f"\n      Text: {row['text']}" if row["text"] else "\n      (no text)"))
+    print(f"{len(rows)} of {total} imported files have no source page yet")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     configure_streams()
     parser = argparse.ArgumentParser(description="Lightweight Markdown wiki CLI")
@@ -2955,6 +3022,16 @@ def main(argv: list[str] | None = None) -> int:
     p_files.add_argument("--unreadable", action="store_true", help="the files that gave no text, and why")
     p_files.add_argument("--json", action="store_true")
     p_files.set_defaults(func=cmd_files)
+
+    p_sources = sub.add_parser("sources", help="the folders a corpus took in, with counts and reachability")
+    p_sources.add_argument("--wiki")
+    p_sources.add_argument("--json", action="store_true")
+    p_sources.set_defaults(func=cmd_sources)
+
+    p_pending = sub.add_parser("pending", help="imported files of a wiki without a source page yet")
+    p_pending.add_argument("--wiki")
+    p_pending.add_argument("--json", action="store_true")
+    p_pending.set_defaults(func=cmd_pending)
 
     args = parser.parse_args(argv)
     if getattr(args, "global_scope", False) and not args.path:

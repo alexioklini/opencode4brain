@@ -216,14 +216,57 @@ def files(root: Path, previous: list[dict] = ()) -> list[dict]:
     return out
 
 
+def reason(error: str) -> str:
+    """A fixed code for why a file gave no text, for a surface that says it in its own words:
+    scan (OCR is off), ocr (OCR ran and found nothing), reader (a reader is missing for this
+    format), empty (the conversion gave nothing), error (anything else)."""
+    text = (error or "").lower()
+    if "ocr is switched off" in text or "ocr.mode = reject" in text or "scanned pdf" in text:
+        return "scan"
+    if "ocr" in text:
+        return "ocr"
+    if "not installed" in text or "no reader" in text or "python-env" in text or "office-files" in text \
+            or "cannot read" in text or "not supported" in text:
+        return "reader"
+    if not text or text == "no text" or "produced no text" in text:
+        return "empty"
+    return "error"
+
+
 def unreadable(root: Path) -> list[dict]:
     """Files that were taken in but gave no text (a scan while OCR is off, a broken file)."""
     out = []
     for entry in imports_index(root).values():
         if isinstance(entry, dict) and not entry.get("markdown"):
             for source in entry_paths(entry):
-                out.append({"original": source, "error": str(entry.get("error") or "no text")})
+                error = str(entry.get("error") or "no text")
+                out.append({"original": source, "error": error, "reason": reason(error)})
     return sorted(out, key=lambda row: row["original"].lower())
+
+
+def source_folders(root: Path) -> list[dict]:
+    """The folders (or single files) the corpus took in, with how many listed files and files
+    without text lie below each and whether it can be reached just now."""
+    listed = [Path(row.get("original") or "") for row in listing(root)]
+    without = [Path(row["original"]) for row in unreadable(root)]
+    out = []
+    for item in load_marker(root).get("sources", []):
+        path = Path(str(item.get("path") or ""))
+        if not str(path):
+            continue
+        try:
+            reachable = path.exists()
+        except OSError:
+            reachable = False
+        out.append({
+            "path": str(path),
+            "file": bool(item.get("file")),
+            "max_size": item.get("max_size", 50.0),
+            "reachable": reachable,
+            "files": sum(1 for f in listed if f == path or below(path, f)),
+            "unreadable": sum(1 for f in without if f == path or below(path, f)),
+        })
+    return out
 
 
 def rebuild(root: Path) -> list[dict]:

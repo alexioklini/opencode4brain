@@ -17,7 +17,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.8.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -297,7 +297,7 @@ OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/w
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.7.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.8.0::path:wiki",
       "options": { "wiki": "D:/kunden/a/wiki" } }
   ]
 }
@@ -312,6 +312,13 @@ die private Liste ein und nimmt den Ordner auf – dasselbe wie `wiki.py init --
 Text ergaben. Aktiv wird der Korpus dadurch nicht; das geschieht im Chat mit `/wiki use <name>`.
 Ein Name, der schon einem anderen Projekt gehört, wird abgelehnt. In der Liste der Wikis trägt
 ein Korpus das Schild „Korpus“.
+
+**In der Brain-Agent-App.** Wer die App von opencode4brain hat, verwaltet Wikis und Korpora
+dort unter **Wissen**: anlegen, Ordner hinzufügen und herausnehmen, regelmäßig abgleichen,
+Dateien ohne Text mit Grund, Probesuche, Suchmodus, Rechte. Die App ruft dafür `wiki.py` auf;
+neu sind dafür die Befehle `sources` (Ordner eines Korpus) und `pending` (Quellen eines Wikis
+ohne Seite) sowie das Feld `reason` in `files --unreadable --json`. Siehe
+[`docs/setup.md`](../docs/setup.md), Abschnitt 15.
 
 ## Entwicklung
 

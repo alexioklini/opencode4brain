@@ -1,6 +1,6 @@
 # Wiki und Projektkorpus in opencode: das Plugin `opencode-wiki`
 
-Stand: 29.11.2026 · Plugin `opencode-wiki` 1.7.0 · opencode ≥ 2.4.1
+Stand: 04.12.2026 · Plugin `opencode-wiki` 1.8.0 · opencode ≥ 2.4.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was ein Wiki und was ein Korpus ist, wie
 Dateien aufgenommen und umgewandelt werden, wie gesucht wird, wie Listen und Rechte wirken, was
@@ -411,8 +411,19 @@ Im Chat: `/wiki` (Status), `/wiki use`, `/wiki list`, `/wiki search`, `/wiki mod
 | `permissions`, `guard --right R`, `grant`, `config` | Rechte, Suchmodus, Vorgabe |
 | `status`, `dashboard`, `stats`, `lint` | Zustand, Kennzahlen, Prüfung der Verweise |
 | `reindex`, `relink` | `index.md` neu schreiben; Verweise auf Original und Textfassung |
+| `sources [--wiki]` | nur Korpus: die aufgenommenen Ordner mit Dateianzahl, Dateien ohne Text und ob sie gerade erreichbar sind |
+| `pending [--wiki]` | nur Wiki: aufgenommene Dateien, die noch keine Quellenseite haben (Feld `raw` im Kopf der Seite) |
 
 Fast alle Befehle kennen `--json`; `-v` schreibt den Fortschritt auf die Fehlerausgabe.
+`files --unreadable --json` nennt je Datei zusätzlich `reason`, einen festen Code für den Grund:
+`scan` (Scan, Texterkennung aus), `ocr` (Texterkennung fand nichts), `reader` (für das Format
+fehlt ein Leser), `empty` (kein Text), `error` (alles andere).
+
+**Verwalten in der Brain-Agent-App:** Unter „Wissen“ geht alles davon auch mit Knöpfen:
+anlegen, Ordner hinzufügen und herausnehmen, abgleichen (auch regelmäßig), Probesuche,
+Suchmodus, Rechte, umbenennen, abmelden. Die App ruft dafür dieselben Befehle mit `--json` auf;
+Seiten schreibt weiterhin das Modell, die App öffnet dafür einen Chat. Siehe
+[`setup.md`](setup.md), Abschnitt 15.
 
 ## 12. Grenzen
 
@@ -457,5 +468,5 @@ Der Plan, nach dem der Korpus gebaut wurde, mit den Entscheidungen des Auftragge
 | `wiki/skills/llm-wiki/scripts/wiki_cmd.py`, `wiki/commands/wiki.md.template` | der Befehl `/wiki` |
 | `wiki/src/gui.tsx`, `wiki/src/contract.ts`, `wiki/gui-experimental.cjs` | Side-Panel und sein Kanal zum Hauptprozess |
 | `wiki/src/create.js` | Korpus aus dem Side-Panel anlegen (ruft `wiki.py` auf) |
-| `wiki/test/` | Tests: Listen und Rechte, OCR, Korpus und PII-Anmeldung (mit Schein-Dienst), eine Fassung je Original (`test_shared_versions.py`), `server.js`, Anlegen aus dem Panel |
+| `wiki/test/` | Tests: was die App liest (`test_app_views.py`), Listen und Rechte, OCR, Korpus und PII-Anmeldung (mit Schein-Dienst), eine Fassung je Original (`test_shared_versions.py`), `server.js`, Anlegen aus dem Panel |
 | `wiki/README.md` | Installation und Bedienung |
