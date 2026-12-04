@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Brain-Agent – Ansichten (Mockup)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --bg: #f4f5f8; --card: #fff; --line: #e3e6ec; --text: #161a22; --muted: #667085; --soft: #f0f2f6;
+  --brand: #254bd6; --brand-soft: #e8edfd;
+  --ok: #1f9d55; --ok-soft: #e5f5ec; --warn: #b45309; --warn-soft: #fdf1e3;
+  --err: #d92d20; --err-soft: #fdecea;
+  --c1: #254bd6; --c2: #0e9384; --c3: #d97706; --c4: #9333ea; --c5: #db2777;
+  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --radius: 12px; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318; --card: #1a1d24; --line: #2a2f3a; --text: #e8eaf0; --muted: #98a2b3; --soft: #222630;
+    --brand: #5b7cf5; --brand-soft: #1e2645;
+    --ok: #3ccf7e; --ok-soft: #14301f; --warn: #f5a524; --warn-soft: #33260f; --err: #f97066; --err-soft: #3a1714;
+    --c1: #6c8cff; --c2: #2dd4bf; --c3: #fbbf24; --c4: #c084fc; --c5: #f472b6;
+    --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg);
+  color: var(--text); display: flex; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.side { width: 250px; flex: none; background: var(--card); border-right: 1px solid var(--line); padding: 16px 12px;
+  display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 14px; font-weight: 650; font-size: 15px; }
+.brand svg { width: 30px; height: 30px; }
+.brand small { display: block; font-weight: 500; color: var(--muted); font-size: 11.5px; }
+.side h4 { margin: 14px 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.side button { display: flex; gap: 10px; align-items: center; border: 0; background: transparent; padding: 8px 10px;
+  border-radius: 8px; cursor: pointer; text-align: left; color: var(--text); }
+.side button:hover { background: var(--soft); }
+.side button.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.side .num { width: 22px; height: 22px; border-radius: 6px; background: var(--soft); display: grid; place-items: center;
+  font-size: 11.5px; font-weight: 650; color: var(--muted); flex: none; }
+.side button.on .num { background: var(--brand); color: #fff; }
+.main { flex: 1; overflow: auto; display: flex; flex-direction: column; min-width: 0; }
+.note { margin: 18px 28px 0; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted);
+  font-size: 12.5px; background: transparent; }
+.note b { color: var(--text); }
+.stage { padding: 18px 28px 40px; flex: 1; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 550; white-space: nowrap; }
+.btn:hover { background: var(--soft); }
+.btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn-primary:hover { background: var(--brand); filter: brightness(1.08); }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn-ghost { border-color: transparent; background: transparent; }
+input[type=text], input[type=number], input[type=date], select, textarea { height: 34px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--card); padding: 0 10px; outline: none; }
+textarea { height: auto; padding: 8px 10px; resize: vertical; }
+input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); font-weight: 550; }
+label.f > * { color: var(--text); font-weight: 400; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.grid { display: grid; gap: 12px; }
+.g4 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.kpi { padding: 14px 16px; }
+.kpi .l { color: var(--muted); font-size: 12.5px; font-weight: 550; }
+.kpi .v { font-size: 24px; font-weight: 680; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi .d { font-size: 12px; margin-top: 2px; }
+.up { color: var(--ok); } .down { color: var(--err); }
+.kpi.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.kpi.warn .v { color: var(--warn); }
+.sec { padding: 14px 16px; }
+.sec h3 { margin: 0 0 10px; font-size: 14px; font-weight: 650; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line);
+  cursor: pointer; white-space: nowrap; user-select: none; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; }
+tfoot td { font-weight: 650; border-top: 1px solid var(--line); }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.p-ok { background: var(--ok-soft); color: var(--ok); } .p-warn { background: var(--warn-soft); color: var(--warn); }
+.p-err { background: var(--err-soft); color: var(--err); } .p-mut { background: var(--soft); color: var(--muted); }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.head .ic { width: 40px; height: 40px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; }
+.head h2 { margin: 0; font-size: 18px; }
+.head .sub { color: var(--muted); font-size: 12.5px; }
+.head .sp { flex: 1; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { height: 28px; padding: 0 11px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-size: 12.5px; }
+.chip.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+/* chat */
+.chat { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.msg { display: flex; gap: 10px; }
+.msg .av { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.msg.u { flex-direction: row-reverse; }
+.msg.u .av { background: var(--soft); color: var(--muted); }
+.msg.a .av { background: var(--brand); color: #fff; }
+.bub { padding: 10px 14px; border-radius: 12px; max-width: 100%; }
+.msg.u .bub { background: var(--brand-soft); }
+.msg.a .bub { background: transparent; padding-left: 0; flex: 1; min-width: 0; }
+.composer { display: flex; gap: 8px; margin-top: 6px; }
+.composer input { flex: 1; height: 40px; }
+.view { margin-top: 8px; padding: 14px; }
+.view + .view { margin-top: 10px; }
+.vtitle { font-weight: 650; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.vfoot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.cite { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 4px; border-radius: 5px;
+  background: var(--soft); color: var(--brand); font-size: 11px; font-weight: 650; cursor: pointer; vertical-align: 1px; }
+.cite:hover { background: var(--brand-soft); }
+.diff-old { background: var(--err-soft); text-decoration: line-through; padding: 0 3px; border-radius: 3px; }
+.diff-new { background: var(--ok-soft); padding: 0 3px; border-radius: 3px; }
+.cell-bad { box-shadow: inset 0 0 0 2px var(--err); background: var(--err-soft); }
+td input { width: 100%; height: 28px; border-color: transparent; background: transparent; padding: 0 6px; }
+td input:hover { border-color: var(--line); }
+.steps { display: flex; gap: 0; margin-bottom: 14px; }
+.steps div { flex: 1; text-align: center; font-size: 12px; color: var(--muted); position: relative; padding-top: 22px; }
+.steps div::before { content: attr(data-n); position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 20px; height: 20px;
+  border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-weight: 700; font-size: 11px; }
+.steps div.on { color: var(--text); font-weight: 600; }
+.steps div.on::before, .steps div.done::before { background: var(--brand); color: #fff; }
+.check { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.check:last-child { border-bottom: 0; }
+.check input { width: 16px; height: 16px; accent-color: var(--brand); }
+.opt { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; margin-top: 8px; }
+.opt:hover { border-color: var(--brand); }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--err); background: var(--err-soft); }
+.bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.bar > div { height: 100%; background: var(--brand); border-radius: 99px; transition: width .2s; }
+.letter { background: #fff; color: #1b1b1b; padding: 34px 40px; border-radius: 6px; box-shadow: var(--shadow); font: 13.5px/1.6 Georgia, "Times New Roman", serif; min-height: 420px; }
+.letter .addr { margin-bottom: 26px; }
+.letter .date { text-align: right; margin-bottom: 18px; }
+.hl { background: #fff4c2; border-radius: 3px; padding: 0 2px; }
+input[type=range] { width: 100%; accent-color: var(--brand); }
+svg text { fill: var(--muted); font-size: 11px; }
+.tip { position: fixed; pointer-events: none; background: var(--text); color: var(--card); font-size: 12px; padding: 5px 8px; border-radius: 6px; display: none; z-index: 9; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--card); padding: 9px 16px; border-radius: 8px; font-size: 13px; display: none; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.tile { padding: 14px; cursor: pointer; display: flex; gap: 12px; align-items: center; }
+.tile:hover { border-color: var(--brand); }
+.tile .ic { width: 42px; height: 42px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex: none; }
+.tile b { display: block; }
+.tabs { display: flex; gap: 4px; background: var(--soft); padding: 4px; border-radius: 10px; width: fit-content; margin-bottom: 14px; }
+.tabs button { border: 0; background: transparent; color: var(--muted); height: 30px; padding: 0 13px; border-radius: 7px; cursor: pointer; font-weight: 550; }
+.tabs button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+.shade { position: fixed; inset: 0; background: rgba(10,14,22,.38); display: grid; place-items: center; z-index: 5; }
+.sheet { width: min(560px, 92vw); max-height: 88vh; overflow: auto; padding: 20px 22px; }
+.sheet h3 { margin: 0 0 14px; font-size: 16px; }
+.seg { display: flex; gap: 4px; background: var(--soft); padding: 4px; border-radius: 10px; margin-bottom: 14px; }
+.seg button { flex: 1; border: 0; background: transparent; color: var(--muted); height: 32px; border-radius: 7px; cursor: pointer; font-weight: 550; }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.fld { margin-bottom: 12px; }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.applist { width: 270px; flex: none; border-right: 1px solid var(--line); padding: 12px 10px; background: var(--card); border-radius: var(--radius) 0 0 var(--radius); }
+.applist h5 { margin: 12px 6px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ci { display: flex; gap: 9px; align-items: center; padding: 8px; border-radius: 8px; cursor: pointer; }
+.ci:hover { background: var(--soft); }
+.ci.on { background: var(--brand-soft); }
+.ci .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ci b { display: block; font-weight: 600; font-size: 13px; }
+.ci span.s { font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<nav class="side">
+  <div class="brand">
+    <svg viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="var(--brand)"/><path d="M14 30c0-6 4-12 10-12s10 6 10 12" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="24" cy="31" r="3.5" fill="#fff"/></svg>
+    <div>Brain-Agent<small>Ansichten · Mockup</small></div>
+  </div>
+  <h4>Gespeichert</h4>
+  <button data-v="liste"><span class="num">A</span>Auswertungen</button>
+  <button data-v="board"><span class="num">1</span>Auswertung</button>
+  <h4>Im Chat</h4>
+  <button data-v="antwort"><span class="num">2</span>Antwort als Übersicht</button>
+  <button data-v="analyse"><span class="num">3</span>Analyse im Gespräch</button>
+  <button data-v="rueckfrage"><span class="num">4</span>Rückfrage als Formular</button>
+  <button data-v="bestaetigen"><span class="num">5</span>Bestätigen vor Aktion</button>
+  <button data-v="vergleich"><span class="num">6</span>Dokumentvergleich</button>
+  <button data-v="korrigieren"><span class="num">7</span>Daten korrigieren</button>
+  <button data-v="rechner"><span class="num">8</span>Rechner &amp; Ablauf</button>
+  <button data-v="schulung"><span class="num">9</span>Schulung</button>
+  <button data-v="brief"><span class="num">10</span>Brief mit Vorschau</button>
+  <h4>Mit Automationen</h4>
+  <button data-v="wann"><span class="num">11</span>Aktualisieren</button>
+  <button data-v="wartet"><span class="num">12</span>Lauf braucht dich</button>
+</nav>
+<div class="main">
+  <div class="note" id="note"></div>
+  <div class="stage" id="stage"></div>
+</div>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ───────── helpers ─────────
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'html') n.innerHTML = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(k));
+  return n;
+};
+const eur = (v, d = 0) => v.toLocaleString('de-AT', { style: 'currency', currency: 'EUR', maximumFractionDigits: d, minimumFractionDigits: d });
+const num = v => v.toLocaleString('de-AT');
+const dt = s => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };
+const toast = t => { const n = $('#toast'); n.textContent = t; n.style.display = 'block'; clearTimeout(n._t); n._t = setTimeout(() => n.style.display = 'none', 1800); };
+const tip = $('#tip');
+const showTip = (e, t) => { tip.textContent = t; tip.style.display = 'block'; tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY - 30 + 'px'; };
+const hideTip = () => tip.style.display = 'none';
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
+const icon = p => el('span', { html: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>` });
+const IC = {
+  chart: '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/>',
+  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  euro: '<path d="M18 7a7 7 0 1 0 0 10"/><path d="M4 10h10M4 14h10"/>'
+};
+
+// ───────── charts (own SVG) ─────────
+function barChart(rows, { x, series, height = 220, stacked = false, fmt = v => num(v), w = 640 }) {
+  const W = w, H = height, L = 54, B = 26, T = 10, R = 8;
+  const totals = rows.map(r => stacked ? series.reduce((s, k) => s + r[k.key], 0) : Math.max(...series.map(k => r[k.key])));
+  const max = niceMax(Math.max(1, ...totals));
+  const s = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%' });
+  grid(s, max, W, H, L, B, T, R, fmt);
+  const bw = (W - L - R) / rows.length;
+  rows.forEach((r, i) => {
+    let acc = 0;
+    const inner = stacked ? 1 : series.length;
+    series.forEach((k, j) => {
+      const v = r[k.key], h = (H - B - T) * v / max;
+      const w = (bw * .62) / inner, x0 = L + i * bw + bw * .19 + (stacked ? 0 : j * w);
+      const y0 = H - B - h - (stacked ? (H - B - T) * acc / max : 0);
+      const rect = sv('rect', { x: x0, y: y0, width: w, height: Math.max(0, h), rx: 3, fill: k.color || COLORS[j] });
+      rect.addEventListener('mousemove', e => showTip(e, `${r[x]} · ${k.label}: ${fmt(v)}`)); rect.addEventListener('mouseleave', hideTip);
+      s.append(rect); if (stacked) acc += v;
+    });
+    const t = sv('text', { x: L + i * bw + bw / 2, y: H - 8, 'text-anchor': 'middle' }); t.textContent = r[x]; s.append(t);
+  });
+  return s;
+}
+function lineChart(rows, { x, series, height = 220, fmt = v => num(v), area = false, w = 640 }) {
+  const W = w, H = height, L = 54, B = 26, T = 10, R = 12;
+  const max = niceMax(Math.max(1, ...rows.flatMap(r => series.map(k => r[k.key]))));
+  const s = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%' });
+  grid(s, max, W, H, L, B, T, R, fmt);
+  const px = i => L + (W - L - R) * (rows.length === 1 ? .5 : i / (rows.length - 1));
+  const py = v => H - B - (H - B - T) * v / max;
+  series.forEach((k, j) => {
+    const c = k.color || COLORS[j];
+    const d = rows.map((r, i) => `${i ? 'L' : 'M'}${px(i)},${py(r[k.key])}`).join('');
+    if (area) s.append(sv('path', { d: `${d}L${px(rows.length - 1)},${H - B}L${px(0)},${H - B}Z`, fill: c, opacity: .14 }));
+    s.append(sv('path', { d, fill: 'none', stroke: c, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }));
+    rows.forEach((r, i) => {
+      const p = sv('circle', { cx: px(i), cy: py(r[k.key]), r: 3.5, fill: 'var(--card)', stroke: c, 'stroke-width': 2 });
+      p.addEventListener('mousemove', e => showTip(e, `${r[x]} · ${k.label}: ${fmt(r[k.key])}`)); p.addEventListener('mouseleave', hideTip);
+      s.append(p);
+    });
+  });
+  rows.forEach((r, i) => { if (rows.length > 8 && i % 2) return; const t = sv('text', { x: px(i), y: H - 8, 'text-anchor': 'middle' }); t.textContent = r[x]; s.append(t); });
+  return s;
+}
+function ring(parts, { size = 170, fmt = v => num(v) } = {}) {
+  const tot = parts.reduce((s, p) => s + p.value, 0) || 1, R = 64, C = 2 * Math.PI * R;
+  const s = sv('svg', { viewBox: '0 0 170 170', width: size, height: size });
+  let off = 0;
+  parts.forEach((p, i) => {
+    const len = C * p.value / tot;
+    const c = sv('circle', { cx: 85, cy: 85, r: R, fill: 'none', stroke: p.color || COLORS[i], 'stroke-width': 22,
+      'stroke-dasharray': `${Math.max(0, len - 2)} ${C}`, 'stroke-dashoffset': -off, transform: 'rotate(-90 85 85)' });
+    c.addEventListener('mousemove', e => showTip(e, `${p.label}: ${fmt(p.value)} (${Math.round(p.value / tot * 100)} %)`)); c.addEventListener('mouseleave', hideTip);
+    s.append(c); off += len;
+  });
+  const t = sv('text', { x: 85, y: 82, 'text-anchor': 'middle', style: 'font-size:20px;font-weight:700;fill:var(--text)' }); t.textContent = fmt(tot); s.append(t);
+  const t2 = sv('text', { x: 85, y: 100, 'text-anchor': 'middle' }); t2.textContent = 'gesamt'; s.append(t2);
+  return s;
+}
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
+function grid(s, max, W, H, L, B, T, R, fmt) {
+  for (let i = 0; i <= 4; i++) {
+    const y = H - B - (H - B - T) * i / 4;
+    s.append(sv('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: 'var(--line)' }));
+    const t = sv('text', { x: L - 8, y: y + 4, 'text-anchor': 'end' }); t.textContent = fmt(max * i / 4); s.append(t);
+  }
+}
+const legend = series => el('div', { class: 'legend' }, series.map((k, j) => el('span', {}, el('i', { style: `background:${k.color || COLORS[j]}` }), k.label)));
+const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('de-AT', { maximumFractionDigits: 1 }) + ' Mio.' : v >= 1e3 ? Math.round(v / 1e3) + ' Tsd.' : num(v);
+
+// sortable table
+function table(rows, cols, { sum = [], onRow } = {}) {
+  let key = null, dir = 1;
+  const wrap = el('div', { style: 'overflow:auto' });
+  const draw = () => {
+    const rs = key ? [...rows].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir) : rows;
+    const t = el('table', {},
+      el('thead', {}, el('tr', {}, cols.map(c => el('th', { class: c.n ? 'n' : '', onclick: () => { dir = key === c.k ? -dir : 1; key = c.k; draw(); } },
+        c.l + (key === c.k ? (dir > 0 ? ' ▲' : ' ▼') : ''))))),
+      el('tbody', {}, rs.map(r => el('tr', onRow ? { style: 'cursor:pointer', onclick: () => onRow(r) } : {},
+        cols.map(c => el('td', { class: c.n ? 'n' : '' }, c.f ? c.f(r[c.k], r) : r[c.k]))))),
+      sum.length ? el('tfoot', {}, el('tr', {}, cols.map((c, i) => el('td', { class: c.n ? 'n' : '' },
+        i === 0 ? 'Summe' : sum.includes(c.k) ? (c.f ? c.f(rs.reduce((s, r) => s + r[c.k], 0)) : num(rs.reduce((s, r) => s + r[c.k], 0))) : '')))) : null);
+    wrap.replaceChildren(t);
+  };
+  draw();
+  return wrap;
+}
+const statusPill = s => el('span', { class: 'pill ' + ({ 'genehmigt': 'p-ok', 'offen': 'p-warn', 'abgelehnt': 'p-err', 'in Prüfung': 'p-mut' }[s] || 'p-mut') }, s);
+
+// chat frame
+function chat(msgs, after) {
+  const c = el('div', { class: 'chat' });
+  const add = m => {
+    const n = el('div', { class: 'msg ' + m.who }, el('div', { class: 'av' }, m.who === 'u' ? 'Du' : 'B'),
+      el('div', { class: 'bub' }, m.text ? el('div', {}, m.text) : null, m.view || null));
+    c.append(n); return n;
+  };
+  msgs.forEach(add);
+  const inp = el('input', { type: 'text', placeholder: 'Nachricht …' });
+  const comp = el('div', { class: 'composer' }, inp, el('button', { class: 'btn btn-primary', onclick: () => { if (inp.value) { add({ who: 'u', text: inp.value }); inp.value = ''; } } }, 'Senden'));
+  c.append(comp);
+  c.add = m => { const n = add(m); c.append(comp); n.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return n; };
+  if (after) after(c);
+  return c;
+}
+
+// ───────── data ─────────
+const FIL = ['Graz', 'Linz', 'Salzburg', 'Wien Mitte', 'Wien Nord'];
+const ST = ['genehmigt', 'genehmigt', 'genehmigt', 'offen', 'in Prüfung', 'abgelehnt'];
+const NAMES = ['Huber', 'Gruber', 'Bauer', 'Wagner', 'Müller', 'Pichler', 'Steiner', 'Moser', 'Mayer', 'Hofer', 'Leitner', 'Berger', 'Fuchs', 'Eder', 'Fischer', 'Schmid', 'Winkler', 'Weber', 'Schwarz', 'Maier'];
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const ANTR = Array.from({ length: 86 }, (_, i) => {
+  const m = 6 + Math.floor(rnd() * 6), d = 1 + Math.floor(rnd() * 27);
+  return { nr: 'K-' + (24100 + i), kunde: NAMES[Math.floor(rnd() * NAMES.length)], filiale: FIL[Math.floor(rnd() * FIL.length)],
+    betrag: Math.round((15 + rnd() * 380) * 1000 / 500) * 500, eingang: `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    status: ST[Math.floor(rnd() * ST.length)], tage: 1 + Math.floor(rnd() * 14) };
+});
+const MON = ['Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov'];
+
+// ───────── views ─────────
+const VIEWS = {};
+
+VIEWS.liste = {
+  note: '<b>Gespeicherte Ansichten.</b> Eigener Menüpunkt mit denselben Reitern wie die Agenten. Die Kachel zeigt den Stand der Daten des letzten Laufs.',
+  draw(st) {
+    const tiles = [
+      ['Kreditanträge', 'Stand 03.12., 08:00', IC.chart, 'Team', 'board'],
+      ['Fristen Kreditverträge', 'Stand 03.12., 07:30', IC.clock, 'Zentral', 'antwort'],
+      ['Geldwäsche-Hinweise', 'Stand 02.12., 18:00', IC.shield, 'Für alle', null],
+      ['Konditionen im Vergleich', 'Stand 01.12., 09:12', IC.euro, 'Eigene', null],
+      ['Richtlinien-Änderungen', 'Stand 28.11., 14:40', IC.doc, 'Team', 'vergleich']
+    ];
+    st.append(el('div', { class: 'head' }, el('h2', {}, 'Auswertungen'), el('div', { class: 'sp' })),
+      el('div', { class: 'tabs' }, ['Alle', 'Eigene', 'Team', 'Für alle', 'Zentral'].map((t, i) => el('button', { class: i ? '' : 'on' }, t))),
+      el('div', { class: 'tiles' }, tiles.map(([n, s, ic, sc, go]) => el('div', { class: 'card tile', onclick: () => go ? show(go) : toast('Nur im Mockup ohne Inhalt') },
+        el('div', { class: 'ic' }, icon(ic)), el('div', {}, el('b', {}, n), el('span', { class: 'small muted' }, s + ' · ' + sc))))));
+  }
+};
+
+VIEWS.board = {
+  note: '<b>1 · Auswertung.</b> Gespeicherte Seite; ein Agentenlauf liefert die Daten. Filter wirken sofort auf alle Bausteine. „Neu laden“ startet einen Lauf, „Frühere Stände“ wechselt den Datenstand. Kennzahlen vergleichen mit dem vorigen Lauf.',
+  draw(st) {
+    const f = { filiale: new Set(), status: 'alle', von: '2026-06-01', bis: '2026-11-30' };
+    const body = el('div');
+    const redraw = () => {
+      const rs = ANTR.filter(r => (!f.filiale.size || f.filiale.has(r.filiale)) && (f.status === 'alle' || r.status === f.status) && r.eingang >= f.von && r.eingang <= f.bis);
+      const vol = rs.reduce((s, r) => s + r.betrag, 0), open = rs.filter(r => r.status === 'offen' || r.status === 'in Prüfung').length;
+      const ok = rs.filter(r => r.status === 'genehmigt').length;
+      const avgT = rs.length ? (rs.reduce((s, r) => s + r.tage, 0) / rs.length) : 0;
+      const byF = FIL.map(x => ({ f: x.replace('Wien ', 'W. '), gen: rs.filter(r => r.filiale === x && r.status === 'genehmigt').reduce((s, r) => s + r.betrag, 0),
+        off: rs.filter(r => r.filiale === x && r.status !== 'genehmigt' && r.status !== 'abgelehnt').reduce((s, r) => s + r.betrag, 0) }));
+      const byM = MON.map((m, i) => ({ m, n: rs.filter(r => +r.eingang.slice(5, 7) === i + 6).length, v: rs.filter(r => +r.eingang.slice(5, 7) === i + 6).reduce((s, r) => s + r.betrag, 0) }));
+      const bySt = ['genehmigt', 'offen', 'in Prüfung', 'abgelehnt'].map((s, i) => ({ label: s, value: rs.filter(r => r.status === s).length, color: ['var(--ok)', 'var(--warn)', 'var(--muted)', 'var(--err)'][i] }));
+      body.replaceChildren(
+        el('div', { class: 'grid g4' },
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Anträge'), el('div', { class: 'v' }, num(rs.length)), el('div', { class: 'd up' }, '▲ 6 seit letztem Stand')),
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Volumen'), el('div', { class: 'v' }, short(vol) + ' €'), el('div', { class: 'd up' }, '▲ 4,2 %')),
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Genehmigungsquote'), el('div', { class: 'v' }, rs.length ? Math.round(ok / rs.length * 100) + ' %' : '–'), el('div', { class: 'd down' }, '▼ 1 Punkt')),
+          el('div', { class: 'card kpi' + (open > 25 ? ' warn' : '') }, el('div', { class: 'l' }, 'Offen'), el('div', { class: 'v' }, num(open)), el('div', { class: 'd muted' }, 'Ø ' + avgT.toLocaleString('de-AT', { maximumFractionDigits: 1 }) + ' Tage Bearbeitung'))),
+        el('div', { class: 'grid g2', style: 'margin-top:12px' },
+          el('div', { class: 'card sec' }, el('h3', {}, 'Volumen je Filiale'),
+            barChart(byF, { x: 'f', w: 460, height: 230, stacked: true, fmt: short, series: [{ key: 'gen', label: 'genehmigt', color: 'var(--c1)' }, { key: 'off', label: 'offen', color: 'var(--c3)' }] }),
+            legend([{ label: 'genehmigt', color: 'var(--c1)' }, { label: 'offen', color: 'var(--c3)' }])),
+          el('div', { class: 'card sec' }, el('h3', {}, 'Eingänge je Monat'),
+            lineChart(byM, { x: 'm', w: 460, height: 230, area: true, series: [{ key: 'n', label: 'Anträge' }] }))),
+        el('div', { class: 'grid', style: 'margin-top:12px;grid-template-columns:minmax(220px,300px) 1fr' },
+          el('div', { class: 'card sec' }, el('h3', {}, 'Status'), el('div', { style: 'display:grid;place-items:center' }, ring(bySt)), legend(bySt)),
+          el('div', { class: 'card sec' }, el('h3', {}, 'Anträge (' + rs.length + ')'),
+            el('div', { style: 'max-height:330px;overflow:auto' }, table(rs.slice().sort((a, b) => a.eingang < b.eingang ? 1 : -1), [
+              { k: 'nr', l: 'Nr.' }, { k: 'eingang', l: 'Eingang', f: dt }, { k: 'kunde', l: 'Kunde' }, { k: 'filiale', l: 'Filiale' },
+              { k: 'betrag', l: 'Betrag', n: 1, f: v => eur(v) }, { k: 'status', l: 'Status', f: statusPill }], { sum: ['betrag'] })))));
+    };
+    const chips = el('div', { class: 'chips' }, FIL.map(x => el('button', { class: 'chip', onclick: e => { f.filiale.has(x) ? f.filiale.delete(x) : f.filiale.add(x); e.target.classList.toggle('on'); redraw(); } }, x)));
+    const sel = el('select', { onchange: e => { f.status = e.target.value; redraw(); } }, ['alle', 'genehmigt', 'offen', 'in Prüfung', 'abgelehnt'].map(s => el('option', { value: s }, s === 'alle' ? 'Alle' : s)));
+    const von = el('input', { type: 'date', value: f.von, onchange: e => { f.von = e.target.value; redraw(); } });
+    const bis = el('input', { type: 'date', value: f.bis, onchange: e => { f.bis = e.target.value; redraw(); } });
+    st.append(
+      el('div', { class: 'head' }, el('div', { class: 'ic' }, icon(IC.chart)),
+        el('div', {}, el('h2', {}, 'Kreditanträge'), el('div', { class: 'sub', id: 'board-sub' }, 'Stand 03.12.2026, 07:30 · ' + planText())), el('div', { class: 'sp' }),
+        el('select', { class: 'btn-sm', onchange: () => toast('Früherer Stand geladen') }, ['Stand 03.12., 08:00', 'Stand 02.12., 08:00', 'Stand 01.12., 08:00', 'Stand 30.11., 08:00'].map(s => el('option', {}, s))),
+        el('button', { class: 'btn', onclick: () => show('analyse') }, 'Im Chat nachfragen'),
+        el('button', { class: 'btn', onclick: () => toast('Als Excel gespeichert') }, 'Herunterladen'),
+        el('button', { class: 'btn', onclick: () => wannSheet() }, 'Aktualisieren …'),
+        el('button', { class: 'btn btn-primary', onclick: () => toast('Wird neu geladen …') }, 'Neu laden')),
+      el('div', { class: 'card sec filters' },
+        el('label', { class: 'f' }, 'Filiale', chips), el('label', { class: 'f' }, 'Status', sel),
+        el('label', { class: 'f' }, 'Von', von), el('label', { class: 'f' }, 'Bis', bis)),
+      body);
+    redraw();
+  }
+};
+
+VIEWS.antwort = {
+  note: '<b>2 · Antwort als Übersicht.</b> Statt Fließtext antwortet das LLM mit Bausteinen direkt im Chat. Ein Klick auf eine Zeile fragt im Chat nach.',
+  draw(st) {
+    const rows = [
+      { kunde: 'Bauer GmbH', vertrag: 'KV-3381', art: 'Zinsbindung endet', frist: '2026-12-15', tage: 12 },
+      { kunde: 'Huber Anna', vertrag: 'KV-2210', art: 'Kündigungsfrist', frist: '2026-12-20', tage: 17 },
+      { kunde: 'Steiner KG', vertrag: 'KV-4102', art: 'Covenant-Prüfung', frist: '2026-12-05', tage: 2 },
+      { kunde: 'Moser Peter', vertrag: 'KV-1987', art: 'Tilgungsaussetzung endet', frist: '2027-01-10', tage: 38 },
+      { kunde: 'Wagner & Söhne', vertrag: 'KV-3920', art: 'Sicherheiten neu bewerten', frist: '2026-12-09', tage: 6 }
+    ];
+    const amp = t => el('span', { class: 'pill ' + (t <= 7 ? 'p-err' : t <= 21 ? 'p-warn' : 'p-ok') }, t <= 7 ? 'dringend' : t <= 21 ? 'bald' : 'später');
+    let c;
+    c = chat([
+      { who: 'u', text: 'Welche Fristen laufen bei meinen Kreditkunden in den nächsten Wochen ab?' },
+      { who: 'a', text: 'In den nächsten sechs Wochen laufen fünf Fristen ab, zwei davon diese Woche.', view: el('div', {},
+        el('div', { class: 'grid g4' },
+          el('div', { class: 'card kpi warn' }, el('div', { class: 'l' }, 'Diese Woche'), el('div', { class: 'v' }, '2')),
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Bis Jahresende'), el('div', { class: 'v' }, '4')),
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Danach'), el('div', { class: 'v' }, '1'))),
+        el('div', { class: 'card view' }, table(rows.sort((a, b) => a.tage - b.tage), [
+          { k: 'frist', l: 'Frist', f: dt }, { k: 'kunde', l: 'Kunde' }, { k: 'vertrag', l: 'Vertrag' }, { k: 'art', l: 'Was' },
+          { k: 'tage', l: 'In Tagen', n: 1 }, { k: 'tage', l: '', f: amp }], { onRow: r => c.add({ who: 'u', text: `Was muss ich bei ${r.kunde} (${r.vertrag}) vorbereiten?` }) })),
+        el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-sm', onclick: () => toast('In den Kalender eingetragen') }, 'In den Kalender'),
+          el('button', { class: 'btn btn-sm', onclick: () => toast('Als Auswertung gespeichert') }, 'Als Auswertung speichern'))) }
+    ]);
+    st.append(c);
+  }
+};
+
+VIEWS.analyse = {
+  note: '<b>3 · Analyse im Gespräch.</b> Jede Frage verändert die Ansicht; das LLM liefert dafür eine kleine Änderung an der vorherigen statt einer neuen Seite. Das Ergebnis lässt sich als Auswertung speichern.',
+  draw(st) {
+    const mk = (rs, title) => {
+      const byM = MON.map((m, i) => ({ m, v: rs.filter(r => +r.eingang.slice(5, 7) === i + 6).reduce((s, r) => s + r.betrag, 0),
+        w: rs.filter(r => +r.eingang.slice(5, 7) === i + 6 && r.filiale.startsWith('Wien')).reduce((s, r) => s + r.betrag, 0) }));
+      return byM;
+    };
+    const all = mk(ANTR);
+    const steps = [
+      { q: 'Wie hat sich das Kreditvolumen im zweiten Halbjahr entwickelt?', a: 'Das Volumen schwankt zwischen rund 2 und 4 Millionen Euro pro Monat.',
+        v: () => el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Volumen je Monat'), lineChart(all, { x: 'm', area: true, fmt: short, series: [{ key: 'v', label: 'Alle Filialen' }] })) },
+      { q: 'Und nur Wien im Vergleich?', a: 'Wien trägt etwa zwei Fünftel bei.',
+        v: () => el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Volumen je Monat'), lineChart(all, { x: 'm', fmt: short, series: [{ key: 'v', label: 'Alle Filialen' }, { key: 'w', label: 'Wien' }] }),
+          legend([{ label: 'Alle Filialen' }, { label: 'Wien' }])) },
+      { q: 'Zeig es als Balken je Filiale, nur genehmigte.', a: 'Genehmigtes Volumen je Filiale:',
+        v: () => el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Genehmigt je Filiale'),
+          barChart(FIL.map(f => ({ f, v: ANTR.filter(r => r.filiale === f && r.status === 'genehmigt').reduce((s, r) => s + r.betrag, 0) })), { x: 'f', fmt: short, series: [{ key: 'v', label: 'genehmigt' }] }),
+          el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-sm', onclick: () => toast('Als Auswertung gespeichert') }, 'Als Auswertung speichern'))) }
+    ];
+    let i = 0;
+    const c = chat([]);
+    const next = () => { const s = steps[i++]; c.add({ who: 'u', text: s.q }); setTimeout(() => { c.add({ who: 'a', text: s.a, view: s.v() }); if (i < steps.length) c.add({ who: 'a', view: el('button', { class: 'btn btn-sm', onclick: e => { e.target.closest('.msg').remove(); next(); } }, 'Nächste Frage: „' + steps[i].q + '“') }); }, 350); };
+    next();
+    st.append(c);
+  }
+};
+
+VIEWS.rueckfrage = {
+  note: '<b>4 · Rückfrage als Formular.</b> Fehlen dem LLM Angaben, fragt es mit einem vorausgefüllten Formular statt mit Text. „Weiter“ schickt die Werte als nächste Nachricht in den Chat.',
+  draw(st) {
+    let c;
+    const form = el('div', { class: 'card view' },
+      el('div', { class: 'vtitle' }, 'Angaben zum Kreditrahmen'),
+      el('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr' },
+        el('label', { class: 'f' }, 'Kunde', el('input', { type: 'text', value: 'Steiner KG', name: 'Kunde' })),
+        el('label', { class: 'f' }, 'Art', el('select', { name: 'Art' }, ['Betriebsmittelkredit', 'Investitionskredit', 'Kontokorrent'].map(x => el('option', {}, x)))),
+        el('label', { class: 'f' }, 'Betrag (€)', el('input', { type: 'number', value: '250000', step: '5000', name: 'Betrag' })),
+        el('label', { class: 'f' }, 'Laufzeit', el('select', { name: 'Laufzeit' }, ['12 Monate', '24 Monate', '36 Monate', '60 Monate'].map((x, i) => el('option', i === 2 ? { selected: '' } : {}, x)))),
+        el('label', { class: 'f' }, 'Sicherheiten', el('select', { name: 'Sicherheiten' }, ['Liegenschaft', 'Bürgschaft', 'Forderungsabtretung', 'keine'].map(x => el('option', {}, x)))),
+        el('label', { class: 'f' }, 'Bilanz liegt vor bis', el('input', { type: 'date', value: '2025-12-31', name: 'Bilanz' }))),
+      el('label', { class: 'f', style: 'margin-top:12px' }, 'Anmerkung', el('textarea', { rows: 2, name: 'Anmerkung', placeholder: 'optional' })),
+      el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-primary', onclick: e => {
+        const v = [...form.querySelectorAll('[name]')].filter(n => n.value).map(n => `${n.name}: ${n.value}`).join(' · ');
+        form.querySelectorAll('input,select,textarea,button').forEach(n => n.disabled = true);
+        c.add({ who: 'u', text: v });
+        setTimeout(() => c.add({ who: 'a', text: 'Danke. Ich bereite die Kreditvorlage für die Steiner KG über 250.000 € auf 36 Monate vor und prüfe die Bilanz 2025.' }), 400);
+      } }, 'Weiter')));
+    c = chat([
+      { who: 'u', text: 'Bereite mir eine Kreditvorlage für die Steiner KG vor.' },
+      { who: 'a', text: 'Dafür brauche ich noch ein paar Angaben. Was ich aus der Kundenakte kenne, ist schon eingetragen.', view: form }
+    ]);
+    st.append(c);
+  }
+};
+
+VIEWS.bestaetigen = {
+  note: '<b>5 · Bestätigen vor einer Aktion.</b> Bevor das LLM etwas tut (Dateien schreiben, Entwurf ablegen, Termin anlegen), zeigt es eine Zusammenfassung. Erst „Ausführen“ gibt es frei.',
+  draw(st) {
+    let c;
+    const items = [
+      ['Kreditvorlage anlegen', 'Kreditvorlage_Steiner_KG.docx', 'Ordner Kredit/2026/Steiner KG'],
+      ['Bilanz auswerten', 'Kennzahlen_Steiner_KG.xlsx', 'Ordner Kredit/2026/Steiner KG'],
+      ['Mail an die Marktfolge entwerfen', 'Entwurf, nicht gesendet', 'Postfach Entwürfe'],
+      ['Wiedervorlage eintragen', '10.12.2026, 09:00', 'Kalender']
+    ];
+    const box = el('div', { class: 'card view' },
+      el('div', { class: 'vtitle' }, 'Das wird gemacht'),
+      items.map(([a, b, d]) => el('div', { class: 'check' }, el('input', { type: 'checkbox', checked: '' }),
+        el('div', { style: 'flex:1' }, el('b', {}, a), el('div', { class: 'small muted' }, b + ' · ' + d)))),
+      el('div', { class: 'vfoot' },
+        el('button', { class: 'btn', onclick: () => c.add({ who: 'u', text: 'Bitte die Mail weglassen und die Wiedervorlage auf den 12.12. legen.' }) }, 'Ändern'),
+        el('button', { class: 'btn btn-primary', onclick: e => {
+          const n = [...box.querySelectorAll('input:checked')].length;
+          box.querySelectorAll('input,button').forEach(x => x.disabled = true);
+          c.add({ who: 'u', text: `Ausführen (${n} von ${items.length})` });
+          setTimeout(() => c.add({ who: 'a', view: el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, el('span', { class: 'pill p-ok' }, 'Erledigt'), `${n} Schritte ausgeführt`),
+            el('div', { class: 'small muted' }, 'Kreditvorlage_Steiner_KG.docx · Kennzahlen_Steiner_KG.xlsx'),
+            el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-sm' }, 'Ordner öffnen'))) }), 500);
+        } }, 'Ausführen')));
+    c = chat([
+      { who: 'u', text: 'Kunde Steiner KG, Betriebsmittelkredit 250.000 €, 36 Monate, Liegenschaft als Sicherheit.' },
+      { who: 'a', text: 'Ich habe alles beisammen.', view: box }
+    ]);
+    st.append(c);
+  }
+};
+
+VIEWS.vergleich = {
+  note: '<b>6 · Dokumentvergleich mit Fundstellen.</b> Zwei Fassungen aus dem Korpus nebeneinander, Abweichungen markiert, jede Aussage mit Fundstelle. Ein Klick auf die Fundstelle öffnet die Seite des Dokuments.',
+  draw(st) {
+    const rows = [
+      ['Zinsanpassung', 'quartalsweise, gebunden an den 3-Monats-Euribor', [['quartalsweise', 'monatlich']], 'S. 4', 'S. 4', 'hoch'],
+      ['Aufschlag', '1,85 % p. a.', [['1,85 %', '2,10 %']], 'S. 4', 'S. 5', 'hoch'],
+      ['Sondertilgung', 'jederzeit bis 10 % jährlich, ohne Entgelt', [], 'S. 6', 'S. 6', ''],
+      ['Kündigung durch die Bank', 'bei wesentlicher Verschlechterung der Vermögenslage', [['', ' sowie bei Verletzung der Informationspflichten']], 'S. 9', 'S. 10', 'mittel'],
+      ['Informationspflichten', 'Jahresabschluss binnen 6 Monaten', [['6 Monaten', '4 Monaten']], 'S. 11', 'S. 12', 'mittel'],
+      ['Gerichtsstand', 'Wien', [], 'S. 14', 'S. 15', '']
+    ];
+    const txt = (t, ch, side) => {
+      if (!ch.length) return el('span', {}, t);
+      const [o, n] = ch[0];
+      if (!o) return el('span', {}, t, side ? el('span', { class: 'diff-new' }, n) : null);
+      const i = t.indexOf(o);
+      return el('span', {}, t.slice(0, i), el('span', { class: side ? 'diff-new' : 'diff-old' }, side ? n : o), t.slice(i + o.length));
+    };
+    const cite = s => el('span', { class: 'cite', onclick: () => toast('Dokument auf ' + s + ' geöffnet') }, s);
+    let filter = false;
+    const tb = el('div');
+    const draw = () => tb.replaceChildren(el('table', {},
+      el('thead', {}, el('tr', {}, el('th', {}, 'Punkt'), el('th', {}, 'Rahmenvertrag 2024'), el('th', {}, 'Rahmenvertrag 2026'), el('th', {}, 'Bedeutung'))),
+      el('tbody', {}, rows.filter(r => !filter || r[2].length).map(r => el('tr', {},
+        el('td', {}, el('b', {}, r[0])),
+        el('td', {}, txt(r[1], r[2], false), cite(r[3])),
+        el('td', {}, txt(r[1], r[2], true), cite(r[4])),
+        el('td', {}, r[5] ? el('span', { class: 'pill ' + (r[5] === 'hoch' ? 'p-err' : 'p-warn') }, r[5]) : el('span', { class: 'pill p-mut' }, 'gleich')))))));
+    draw();
+    const c = chat([
+      { who: 'u', text: 'Vergleiche den Rahmenvertrag 2024 mit der neuen Fassung 2026.' },
+      { who: 'a', text: 'Vier Punkte haben sich geändert, zwei davon betreffen die Kosten für den Kunden.', view: el('div', { class: 'card view' },
+        el('div', { class: 'vtitle' }, 'Rahmenvertrag 2024 ↔ 2026', el('span', { style: 'flex:1' }),
+          el('label', { class: 'small muted', style: 'display:flex;gap:6px;align-items:center;font-weight:500' }, el('input', { type: 'checkbox', onchange: e => { filter = e.target.checked; draw(); } }), 'nur Änderungen')),
+        tb,
+        el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-sm', onclick: () => toast('Als Word gespeichert') }, 'Als Dokument speichern'))) }
+    ]);
+    st.append(c);
+  }
+};
+
+VIEWS.korrigieren = {
+  note: '<b>7 · Daten korrigieren.</b> Das LLM liest Werte aus Unterlagen; unsichere oder unplausible Felder sind markiert. Der Mitarbeiter korrigiert direkt in der Tabelle, „Übernehmen“ gibt die Werte an das LLM zurück.',
+  draw(st) {
+    const rows = [
+      { pos: 'Umsatzerlöse', v24: 4820000, v25: 5135000, src: 'S. 3' },
+      { pos: 'Materialaufwand', v24: 2210000, v25: 2390000, src: 'S. 3' },
+      { pos: 'Personalaufwand', v24: 1180000, v25: 1265000, src: 'S. 3' },
+      { pos: 'Abschreibungen', v24: 310000, v25: 3290000, src: 'S. 4', bad: 'v25' },
+      { pos: 'Zinsaufwand', v24: 96000, v25: null, src: 'S. 4', bad: 'v25' },
+      { pos: 'Eigenkapital', v24: 1640000, v25: 1795000, src: 'S. 6' },
+      { pos: 'Bankverbindlichkeiten', v24: 2050000, v25: 1980000, src: 'S. 7' }
+    ];
+    let c;
+    const t = el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Posten'), el('th', { class: 'n' }, '2024'), el('th', { class: 'n' }, '2025'), el('th', {}, 'Fundstelle'))),
+      el('tbody', {}, rows.map(r => el('tr', {}, el('td', {}, r.pos),
+        ['v24', 'v25'].map(k => el('td', { class: 'n' + (r.bad === k ? ' cell-bad' : ''), title: r.bad === k ? (r[k] == null ? 'nicht gefunden' : 'zehnmal so hoch wie im Vorjahr') : '' },
+          el('input', { type: 'text', value: r[k] == null ? '' : num(r[k]), style: 'text-align:right', placeholder: 'fehlt',
+            oninput: e => { e.target.parentNode.classList.remove('cell-bad'); upd(); } }))),
+        el('td', {}, el('span', { class: 'cite', onclick: () => toast('Bilanz auf ' + r.src + ' geöffnet') }, r.src))))));
+    const status = el('span', { class: 'small' });
+    const upd = () => { const n = t.querySelectorAll('.cell-bad').length; status.replaceChildren(n ? el('span', { class: 'pill p-warn' }, n + ' Felder prüfen') : el('span', { class: 'pill p-ok' }, 'alles geprüft')); };
+    upd();
+    const view = el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Bilanz Steiner KG 2025', el('span', { style: 'flex:1' }), status), t,
+      el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-primary', onclick: () => {
+        t.querySelectorAll('input').forEach(i => i.disabled = true);
+        c.add({ who: 'u', text: 'Übernehmen' });
+        setTimeout(() => c.add({ who: 'a', text: 'Übernommen. Eigenkapitalquote 2025: 31,4 %, Verschuldungsgrad leicht gesunken. Die Kennzahlen liegen in Kennzahlen_Steiner_KG.xlsx.' }), 400);
+      } }, 'Übernehmen')));
+    c = chat([{ who: 'u', text: 'Lies die Bilanz 2025 der Steiner KG aus.' }, { who: 'a', text: 'Zwei Werte solltest du kontrollieren.', view }]);
+    st.append(c);
+  }
+};
+
+VIEWS.rechner = {
+  note: '<b>8 · Rechner und geführter Ablauf.</b> Das LLM baut einen Rechner, der ohne weitere Fragen sofort rechnet, und eine Schritt-für-Schritt-Prüfung. Beide lassen sich als Ansicht speichern und wieder öffnen.',
+  draw(st) {
+    const s = { b: 250000, j: 3, z: 4.2 };
+    const out = el('div');
+    const calc = () => {
+      const n = s.j * 12, r = s.z / 100 / 12, rate = r ? s.b * r / (1 - Math.pow(1 + r, -n)) : s.b / n;
+      const rows = []; let rest = s.b;
+      for (let y = 1; y <= s.j; y++) { let zi = 0, ti = 0; for (let m = 0; m < 12; m++) { const z = rest * r; zi += z; ti += rate - z; rest -= rate - z; } rows.push({ j: 'Jahr ' + y, z: Math.round(zi), t: Math.round(ti) }); }
+      out.replaceChildren(
+        el('div', { class: 'grid g4', style: 'margin-top:12px' },
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Monatliche Rate'), el('div', { class: 'v' }, eur(rate, 2))),
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Zinsen gesamt'), el('div', { class: 'v' }, eur(rate * n - s.b))),
+          el('div', { class: 'card kpi' }, el('div', { class: 'l' }, 'Gesamt'), el('div', { class: 'v' }, eur(rate * n)))),
+        el('div', { style: 'margin-top:10px' }, barChart(rows, { x: 'j', stacked: true, height: 180, fmt: short, series: [{ key: 't', label: 'Tilgung' }, { key: 'z', label: 'Zinsen', color: 'var(--c3)' }] }),
+          legend([{ label: 'Tilgung' }, { label: 'Zinsen', color: 'var(--c3)' }])));
+    };
+    const slider = (k, l, min, max, step, f) => { const v = el('b', {}, f(s[k])); return el('label', { class: 'f' }, el('span', { style: 'display:flex;justify-content:space-between' }, l, v),
+      el('input', { type: 'range', min, max, step, value: s[k], oninput: e => { s[k] = +e.target.value; v.textContent = f(s[k]); calc(); } })); };
+    const calcView = el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Kreditrechner'),
+      el('div', { class: 'grid', style: 'grid-template-columns:repeat(3,1fr);gap:18px' },
+        slider('b', 'Betrag', 10000, 1000000, 5000, v => eur(v)), slider('j', 'Laufzeit', 1, 10, 1, v => v + (v === 1 ? ' Jahr' : ' Jahre')), slider('z', 'Zinssatz', 0.5, 9, 0.05, v => v.toLocaleString('de-AT', { minimumFractionDigits: 2 }) + ' %')),
+      out);
+    calc();
+    const docs = ['Ausweis aller Zeichnungsberechtigten', 'Firmenbuchauszug (nicht älter als 3 Monate)', 'Jahresabschlüsse der letzten 2 Jahre', 'Aktuelle Saldenliste', 'Liquiditätsplanung 12 Monate', 'Grundbuchauszug der Liegenschaft'];
+    let step = 0;
+    const flow = el('div', { class: 'card view' });
+    const drawFlow = () => {
+      const labels = ['Unterlagen', 'Sicherheiten', 'Ergebnis'];
+      flow.replaceChildren(el('div', { class: 'vtitle' }, 'Vollständigkeit prüfen'),
+        el('div', { class: 'steps' }, labels.map((l, i) => el('div', { 'data-n': i + 1, class: i === step ? 'on' : i < step ? 'done' : '' }, l))),
+        step === 0 ? el('div', {}, docs.map((d, i) => el('label', { class: 'check' }, el('input', { type: 'checkbox', ...(i < 4 ? { checked: '' } : {}) }), d))) :
+        step === 1 ? el('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr' },
+          el('label', { class: 'f' }, 'Art', el('select', {}, ['Liegenschaft', 'Bürgschaft'].map(x => el('option', {}, x)))),
+          el('label', { class: 'f' }, 'Schätzwert (€)', el('input', { type: 'number', value: '420000' })),
+          el('label', { class: 'f' }, 'Belehnung', el('select', {}, ['60 %', '70 %', '80 %'].map(x => el('option', {}, x)))),
+          el('label', { class: 'f' }, 'Rang', el('select', {}, ['1. Rang', '2. Rang'].map(x => el('option', {}, x))))) :
+        el('div', {}, el('div', { class: 'row', style: 'align-items:center' }, el('span', { class: 'pill p-warn' }, '2 Unterlagen fehlen'), el('span', { class: 'small muted' }, 'Liquiditätsplanung, Grundbuchauszug')),
+          el('div', { class: 'small', style: 'margin-top:8px' }, 'Belehnungswert 252.000 € deckt den Kredit zu 100,8 %.')),
+        el('div', { class: 'vfoot' }, step ? el('button', { class: 'btn', onclick: () => { step--; drawFlow(); } }, 'Zurück') : null,
+          step < 2 ? el('button', { class: 'btn btn-primary', onclick: () => { step++; drawFlow(); } }, 'Weiter') : el('button', { class: 'btn btn-primary', onclick: () => toast('Nachforderung als Entwurf abgelegt') }, 'Fehlende Unterlagen anfordern')));
+    };
+    drawFlow();
+    st.append(chat([
+      { who: 'u', text: 'Was kostet ein Betriebsmittelkredit über 250.000 € auf 3 Jahre?' },
+      { who: 'a', text: 'Bei 4,20 % sind es rund 7.400 € im Monat. Probier andere Werte direkt aus:', view: calcView },
+      { who: 'u', text: 'Und sind die Unterlagen der Steiner KG vollständig?' },
+      { who: 'a', view: flow }
+    ]));
+  }
+};
+
+VIEWS.schulung = {
+  note: '<b>9 · Schulung.</b> Aus einer neuen Richtlinie im Korpus erzeugt das LLM eine Kurzfassung und eine Wissensabfrage mit Rückmeldung und Fundstelle.',
+  draw(st) {
+    const Q = [
+      { q: 'Ab welchem Betrag ist bei Bareinzahlungen von Nicht-Kunden ein Herkunftsnachweis nötig?', o: ['1.000 €', '3.000 €', '10.000 €', '15.000 €'], r: 1, s: 'Abschnitt 4.2' },
+      { q: 'Wie lange sind die Identifikationsunterlagen aufzubewahren?', o: ['3 Jahre', '5 Jahre', '7 Jahre', '10 Jahre'], r: 3, s: 'Abschnitt 7.1' },
+      { q: 'Wer muss bei einer Verdachtsmeldung informiert werden?', o: ['Der Kunde', 'Die Filialleitung', 'Der Geldwäschebeauftragte', 'Die Marktfolge'], r: 2, s: 'Abschnitt 5.3' }
+    ];
+    let i = 0, ok = 0;
+    const box = el('div', { class: 'card view' });
+    const draw = () => {
+      if (i >= Q.length) {
+        box.replaceChildren(el('div', { class: 'vtitle' }, 'Ergebnis'), el('div', { class: 'kpi', style: 'padding:0' }, el('div', { class: 'v' }, `${ok} von ${Q.length} richtig`)),
+          el('div', { class: 'vfoot' }, el('button', { class: 'btn', onclick: () => { i = 0; ok = 0; draw(); } }, 'Nochmal'), el('button', { class: 'btn btn-primary', onclick: () => toast('Bestätigung gespeichert') }, 'Abschließen')));
+        return;
+      }
+      const q = Q[i];
+      let done = false;
+      const fb = el('div', { class: 'small', style: 'margin-top:10px;min-height:20px' });
+      box.replaceChildren(
+        el('div', { class: 'row', style: 'align-items:center;margin-bottom:10px' }, el('span', { class: 'small muted' }, `Frage ${i + 1} von ${Q.length}`), el('div', { class: 'bar', style: 'flex:1' }, el('div', { style: `width:${i / Q.length * 100}%` }))),
+        el('b', {}, q.q),
+        q.o.map((o, j) => el('div', { class: 'opt', onclick: e => {
+          if (done) return; done = true;
+          const opts = box.querySelectorAll('.opt'); opts[q.r].classList.add('right'); if (j !== q.r) e.currentTarget.classList.add('wrong'); else ok++;
+          fb.replaceChildren(j === q.r ? 'Richtig. ' : 'Nicht ganz. ', el('span', { class: 'muted' }, 'Richtlinie Geldwäsche, '), el('span', { class: 'cite' }, q.s));
+          setTimeout(() => { i++; draw(); }, 1400);
+        } }, el('span', { class: 'num', style: 'width:22px;height:22px;border-radius:6px;background:var(--soft);display:grid;place-items:center;font-size:12px;font-weight:700' }, 'ABCD'[j]), o)),
+        fb);
+    };
+    draw();
+    st.append(chat([
+      { who: 'u', text: 'Was ist neu in der Geldwäsche-Richtlinie 2026? Und frag mich danach ab.' },
+      { who: 'a', view: el('div', {}, el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Die drei wichtigsten Änderungen'),
+        el('div', { class: 'check' }, el('span', { class: 'pill p-warn' }, 'neu'), el('span', {}, 'Herkunftsnachweis bei Nicht-Kunden schon ab 3.000 €', el('span', { class: 'cite' }, '4.2'))),
+        el('div', { class: 'check' }, el('span', { class: 'pill p-warn' }, 'neu'), el('span', {}, 'Aufbewahrung der Unterlagen 10 statt 7 Jahre', el('span', { class: 'cite' }, '7.1'))),
+        el('div', { class: 'check' }, el('span', { class: 'pill p-mut' }, 'genauer'), el('span', {}, 'Verdachtsmeldung immer über den Geldwäschebeauftragten', el('span', { class: 'cite' }, '5.3')))), box) }
+    ]));
+  }
+};
+
+VIEWS.brief = {
+  note: '<b>10 · Brief mit Vorschau.</b> Das LLM entwirft einen Kundenbrief. Felder links ändern die Vorschau sofort; „Als Word speichern“ legt die Datei ab, „Im Chat ändern“ lässt das LLM umformulieren.',
+  draw(st) {
+    const f = { anrede: 'Sehr geehrte Frau Huber', vertrag: 'KV-2210', datum: '2026-12-20', ton: 'freundlich', termin: true };
+    const prev = el('div', { class: 'letter' });
+    const draw = () => {
+      const p = f.ton === 'knapp' ? ['wir möchten Sie darauf hinweisen, dass die Kündigungsfrist Ihres Kreditvertrags ', ` am ${dt(f.datum)} endet.`] :
+        ['wir möchten Sie rechtzeitig daran erinnern, dass die Kündigungsfrist Ihres Kreditvertrags ', ` am ${dt(f.datum)} endet. Gerne besprechen wir mit Ihnen, wie es danach am besten weitergeht.`];
+      prev.replaceChildren(
+        el('div', { class: 'addr' }, 'Frau', el('br'), 'Anna Huber', el('br'), 'Hauptstraße 12', el('br'), '8010 Graz'),
+        el('div', { class: 'date' }, 'Graz, 03.12.2026'),
+        el('b', {}, `Ihr Kreditvertrag ${f.vertrag}`), el('p', {}, el('span', { class: 'hl' }, f.anrede), ','),
+        el('p', {}, p[0], el('span', { class: 'hl' }, f.vertrag), p[1]),
+        f.termin ? el('p', {}, 'Für ein Gespräch stehe ich Ihnen gerne in unserer Filiale oder telefonisch zur Verfügung. Vereinbaren Sie einfach einen Termin unter 0316 123 456.') : null,
+        el('p', {}, 'Mit freundlichen Grüßen'), el('p', {}, 'Ihre Kundenbetreuerin'));
+    };
+    const inp = (k, l, t = 'text') => el('label', { class: 'f' }, l, el('input', { type: t, value: f[k], oninput: e => { f[k] = e.target.value; draw(); } }));
+    draw();
+    const view = el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Kundenbrief'),
+      el('div', { class: 'grid', style: 'grid-template-columns:240px 1fr;align-items:start' },
+        el('div', { class: 'grid' }, inp('anrede', 'Anrede'), inp('vertrag', 'Vertrag'), inp('datum', 'Frist', 'date'),
+          el('label', { class: 'f' }, 'Ton', el('select', { onchange: e => { f.ton = e.target.value; draw(); } }, ['freundlich', 'knapp'].map(x => el('option', {}, x)))),
+          el('label', { class: 'check', style: 'border:0' }, el('input', { type: 'checkbox', checked: '', onchange: e => { f.termin = e.target.checked; draw(); } }), 'Terminangebot')),
+        prev),
+      el('div', { class: 'vfoot' }, el('button', { class: 'btn', onclick: () => toast('Im Chat: „Formuliere den Brief um …“') }, 'Im Chat ändern'),
+        el('button', { class: 'btn btn-primary', onclick: () => toast('Als Word gespeichert') }, 'Als Word speichern')));
+    st.append(chat([{ who: 'u', text: 'Schreib Frau Huber wegen der Kündigungsfrist von KV-2210.' }, { who: 'a', view }]));
+  }
+};
+
+// ───────── Aktualisieren (schedule sheet) ─────────
+const PLAN = { mode: 'regel', art: 'zeiten', n: 1, unit: 'Stunden', zeiten: ['07:30'], tage: new Set([0, 1, 2, 3, 4]), event: 'datei', ordner: 'Kredit/Eingang', melden: false, kpi: 'Offen', grenze: 25 };
+const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+function tageText() {
+  const t = [...PLAN.tage].sort();
+  if (t.length === 7) return 'täglich';
+  if (t.join() === '0,1,2,3,4') return 'werktags';
+  return t.map(i => TAGE[i]).join(', ');
+}
+function planText() {
+  if (PLAN.mode === 'hand') return 'von Hand';
+  if (PLAN.mode === 'ereignis') return PLAN.event === 'datei' ? 'bei neuer Datei in ' + PLAN.ordner : 'bei neuer Mail an das Postfach Kredit';
+  const w = PLAN.art === 'abstand' ? `alle ${PLAN.n} ${PLAN.n === 1 ? PLAN.unit.replace(/n$/, '') : PLAN.unit}` : 'um ' + PLAN.zeiten.join(', ');
+  return tageText() + ' ' + w + (PLAN.melden ? ` · meldet sich bei ${PLAN.kpi} über ${PLAN.grenze}` : '');
+}
+function wannSheet(inline) {
+  const box = el('div', { class: 'card sheet' });
+  const draw = () => {
+    const seg = (opts, key, cb) => el('div', { class: 'seg' }, opts.map(([v, l]) => el('button', { class: PLAN[key] === v ? 'on' : '', onclick: () => { PLAN[key] = v; draw(); } }, l)));
+    const tage = el('div', { class: 'chips' }, TAGE.map((t, i) => el('button', { class: 'chip' + (PLAN.tage.has(i) ? ' on' : ''), onclick: () => { PLAN.tage.has(i) ? PLAN.tage.delete(i) : PLAN.tage.add(i); draw(); } }, t)));
+    let body;
+    if (PLAN.mode === 'hand') body = el('div');
+    else if (PLAN.mode === 'regel') {
+      body = el('div', {}, seg([['abstand', 'In Abständen'], ['zeiten', 'Zu festen Zeiten']], 'art'),
+        PLAN.art === 'abstand'
+          ? el('div', { class: 'fld inline' }, 'alle', el('select', { onchange: e => { PLAN.n = +e.target.value; } }, (PLAN.unit === 'Minuten' ? [5, 10, 15, 20, 30] : [1, 2, 3, 4, 6, 8, 12]).map(v => el('option', v === PLAN.n ? { selected: '' } : {}, v))),
+              el('select', { onchange: e => { PLAN.unit = e.target.value; PLAN.n = PLAN.unit === 'Minuten' ? 15 : 1; draw(); } }, ['Minuten', 'Stunden'].map(u => el('option', u === PLAN.unit ? { selected: '' } : {}, u))))
+          : el('div', { class: 'fld inline' }, PLAN.zeiten.map((z, i) => el('span', { class: 'inline' }, el('input', { type: 'time', value: z, onchange: e => PLAN.zeiten[i] = e.target.value }),
+              PLAN.zeiten.length > 1 ? el('button', { class: 'btn btn-sm btn-ghost', onclick: () => { PLAN.zeiten.splice(i, 1); draw(); } }, '✕') : null)),
+              el('button', { class: 'btn btn-sm', onclick: () => { PLAN.zeiten.push('12:00'); draw(); } }, '+ Zeit')),
+        el('label', { class: 'f fld' }, 'An diesen Tagen', tage));
+    } else {
+      body = el('div', {}, el('label', { class: 'f fld' }, 'Wenn', el('select', { onchange: e => { PLAN.event = e.target.value; draw(); } },
+        [['datei', 'eine neue Datei in einem Ordner liegt'], ['mail', 'eine neue Mail im Postfach Kredit ankommt']].map(([v, l]) => el('option', { value: v, ...(PLAN.event === v ? { selected: '' } : {}) }, l)))),
+        PLAN.event === 'datei' ? el('label', { class: 'f fld' }, 'Ordner', el('div', { class: 'inline' }, el('input', { type: 'text', value: PLAN.ordner, style: 'flex:1', oninput: e => PLAN.ordner = e.target.value }), el('button', { class: 'btn btn-sm' }, 'Wählen …'))) : null);
+    }
+    const melden = PLAN.mode === 'hand' ? null : el('div', { class: 'fld', style: 'border-top:1px solid var(--line);padding-top:12px' },
+      el('label', { class: 'check', style: 'border:0;padding:0 0 8px' }, el('input', { type: 'checkbox', ...(PLAN.melden ? { checked: '' } : {}), onchange: e => { PLAN.melden = e.target.checked; draw(); } }), 'Nur melden, wenn'),
+      PLAN.melden ? el('div', { class: 'inline' }, el('select', { onchange: e => PLAN.kpi = e.target.value }, ['Offen', 'Anträge', 'Volumen', 'Genehmigungsquote'].map(k => el('option', k === PLAN.kpi ? { selected: '' } : {}, k))),
+        el('select', {}, ['über', 'unter'].map(k => el('option', {}, k))), el('input', { type: 'number', value: PLAN.grenze, style: 'width:90px', oninput: e => PLAN.grenze = +e.target.value })) : null);
+    box.replaceChildren(el('h3', {}, 'Kreditanträge aktualisieren'),
+      seg([['hand', 'Von Hand'], ['regel', 'Regelmäßig'], ['ereignis', 'Wenn etwas passiert']], 'mode'), body, melden,
+      el('div', { class: 'vfoot' }, inline ? null : el('button', { class: 'btn', onclick: () => shade.remove() }, 'Abbrechen'),
+        el('button', { class: 'btn btn-primary', onclick: () => { const sub = $('#board-sub'); if (sub) sub.textContent = 'Stand 03.12.2026, 07:30 · ' + planText(); if (!inline) shade.remove(); toast('Gespeichert.'); if (inline) $('#plan-now').textContent = planText(); } }, 'Speichern')));
+  };
+  draw();
+  if (inline) return box;
+  const shade = el('div', { class: 'shade', onclick: e => { if (e.target === shade) shade.remove(); } }, box);
+  document.body.append(shade);
+}
+
+VIEWS.wann = {
+  note: '<b>11 · Aktualisieren.</b> Jede Auswertung bekommt dieselben Ausführungsarten wie ein Agent. Optional meldet sie sich nur, wenn eine Kennzahl eine Grenze überschreitet. Die Läufe erscheinen nicht in der Chatliste, nur als neuer Stand. Ob die Daten mit oder ohne LLM geholt werden, sieht der Nutzer nicht.',
+  draw(st) {
+    st.append(el('div', { class: 'head' }, el('div', { class: 'ic' }, icon(IC.chart)), el('div', {}, el('h2', {}, 'Kreditanträge'),
+      el('div', { class: 'sub' }, 'Wird aktualisiert: ', el('b', { id: 'plan-now' }, planText())))),
+      el('div', { style: 'display:grid;grid-template-columns:minmax(0,560px) 1fr;gap:16px;align-items:start' }, wannSheet(true),
+        el('div', { class: 'card sec' }, el('h3', {}, 'Frühere Stände'),
+          table([['03.12.2026, 07:30', 86, 'normal'], ['02.12.2026, 07:30', 80, 'normal'], ['01.12.2026, 07:30', 78, 'gemeldet'], ['30.11.2026, 07:30', 0, 'fehlgeschlagen'], ['28.11.2026, 07:30', 75, 'normal']]
+            .map(([d, n, x]) => ({ d, n, x })), [{ k: 'd', l: 'Stand' }, { k: 'n', l: 'Anträge', n: 1, f: v => v ? num(v) : '–' },
+            { k: 'x', l: '', f: v => v === 'normal' ? '' : el('span', { class: 'pill ' + (v === 'gemeldet' ? 'p-warn' : 'p-err') }, v === 'gemeldet' ? 'Offen über 25' : 'Fehlgeschlagen') }],
+            { onRow: () => show('board') }))));
+  }
+};
+
+VIEWS.wartet = {
+  note: '<b>12 · Lauf braucht dich.</b> Ein regelmäßiger Lauf endet mit einem Formular statt mit einem Ergebnis. Nur solche Läufe erscheinen in der Chatliste unter „Braucht dich“; nach „Übernehmen“ verschwinden sie wieder und der Lauf macht weiter.',
+  draw(st) {
+    let waiting = true;
+    const list = el('div', { class: 'applist' });
+    const pane = el('div', { style: 'flex:1;padding:16px 20px;min-width:0' });
+    const drawList = () => list.replaceChildren(
+      waiting ? el('h5', {}, 'Braucht dich') : null,
+      waiting ? el('div', { class: 'ci on' }, el('span', { class: 'dot', style: 'background:var(--warn)' }), el('div', {}, el('b', {}, 'Neue Bilanzen'), el('span', { class: 's' }, 'Steiner KG · 2 Werte prüfen'))) : null,
+      el('h5', {}, 'Heute'),
+      el('div', { class: 'ci' }, el('span', { class: 'dot', style: 'background:var(--line)' }), el('div', {}, el('b', {}, 'Kreditvorlage Steiner KG'), el('span', { class: 's' }, '10:12'))),
+      el('div', { class: 'ci' }, el('span', { class: 'dot', style: 'background:var(--line)' }), el('div', {}, el('b', {}, 'Fristen Kreditverträge'), el('span', { class: 's' }, '08:40'))),
+      el('h5', {}, 'Gestern'),
+      el('div', { class: 'ci' }, el('span', { class: 'dot', style: 'background:var(--line)' }), el('div', {}, el('b', {}, 'Rahmenvertrag 2024 ↔ 2026'), el('span', { class: 's' }, '16:05'))));
+    const rows = [['Umsatzerlöse', '4.820.000', '5.135.000', 0], ['Abschreibungen', '310.000', '3.290.000', 1], ['Zinsaufwand', '96.000', '', 1], ['Eigenkapital', '1.640.000', '1.795.000', 0]];
+    const drawPane = () => {
+      if (!waiting) { pane.replaceChildren(el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, el('span', { class: 'pill p-ok' }, 'Erledigt'), 'Neue Bilanzen · Steiner KG'),
+        el('div', { class: 'small muted' }, 'Kennzahlen_Steiner_KG.xlsx · Auswertung „Kreditnehmer-Kennzahlen“ aktualisiert'),
+        el('div', { class: 'vfoot' }, el('button', { class: 'btn btn-sm', onclick: () => show('board') }, 'Auswertung öffnen')))); return; }
+      pane.replaceChildren(
+        el('div', { class: 'head' }, el('div', {}, el('h2', {}, 'Neue Bilanzen'), el('div', { class: 'sub' }, 'Bilanz_2025_Steiner_KG.pdf · heute 07:02'))),
+        el('div', { class: 'card view' }, el('div', { class: 'vtitle' }, 'Bilanz Steiner KG 2025'),
+          el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Posten'), el('th', { class: 'n' }, '2024'), el('th', { class: 'n' }, '2025'))),
+            el('tbody', {}, rows.map(([p, a, b, bad]) => el('tr', {}, el('td', {}, p), el('td', { class: 'n' }, a),
+              el('td', { class: 'n' + (bad ? ' cell-bad' : '') }, el('input', { type: 'text', value: b, placeholder: 'fehlt', style: 'text-align:right', oninput: e => e.target.parentNode.classList.remove('cell-bad') })))))),
+          el('div', { class: 'vfoot' }, el('button', { class: 'btn' }, 'Im Chat nachfragen'), el('button', { class: 'btn btn-primary', onclick: () => { waiting = false; drawList(); drawPane(); toast('Übernommen.'); } }, 'Übernehmen'))));
+    };
+    drawList(); drawPane();
+    st.append(el('div', { class: 'card', style: 'display:flex;min-height:520px;padding:0' }, list, pane));
+  }
+};
+
+// ───────── navigation ─────────
+function show(v) {
+  document.querySelectorAll('.side button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#note').innerHTML = VIEWS[v].note;
+  const st = $('#stage'); st.replaceChildren(); VIEWS[v].draw(st);
+  $('.main').scrollTop = 0; location.hash = v;
+}
+document.querySelectorAll('.side button').forEach(b => b.onclick = () => show(b.dataset.v));
+show(VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'board');
+</script>
+</body>
+</html>

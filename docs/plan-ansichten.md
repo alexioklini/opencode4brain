@@ -1,7 +1,9 @@
 # Plan: Ansichten – Auswertungen, Antworten und Formulare aus dem LLM (Phase 4)
 
-Stand 04.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), die Ansichten (4.0–4.7) noch offen**. Grundlage: OpenUI-Recherche vom 03.12.2026
-(thesysdev/openui, Klon nur gelesen) und der Stand von brain-setup 0.9.9 / Router 0.1.285.
+Stand 04.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), die Ansichten (4.0–4.7) noch offen**.
+Ausgangspunkt für die Umsetzung: brain-setup 0.11.2, Router 0.1.288, opencode 2.4.3; seit 0.10.0 gibt es „Wissen“
+(Wikis und Korpora in der App), seit 0.11.0 Updates auch während eines Chats.
+Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
 Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen.
 
 ## Ziel
@@ -30,6 +32,11 @@ dar. Format und Renderer werden an drei Stellen verwendet:
 | 8 | **Rechner und geführter Ablauf**: rechnet sofort ohne LLM; Schritt-für-Schritt-Prüfung | Chat, gespeichert | prox |
 | 9 | **Schulung**: Kurzfassung einer Richtlinie und Wissensabfrage mit Fundstellen | Chat, gespeichert | Learnify |
 | 10 | **Brief mit Vorschau**: Felder ändern die Vorschau, als Word speichern | Rückweg | React Email |
+| 11 | **Aktualisieren**: von Hand, regelmäßig, wenn etwas passiert, zentral; „Nur melden, wenn“ | gespeichert | – |
+| 12 | **Lauf braucht dich**: ein automatischer Lauf endet mit einem Formular und wartet | Rückweg | – |
+
+Nr. 1–10 sind Ausgaben des LLM und Gegenstand des Modelltests (4.0). Nr. 11 und 12 sind Abläufe
+der App rund um diese Ausgaben.
 
 Nicht vorgesehen: Betriebsansichten für die IT (gehört zu InfraScout), fremde Oberflächen von
 MCP-Servern als HTML (widerspricht „kein HTML vom LLM“).
@@ -68,7 +75,7 @@ Eine Auswertung ist **ein Agent mit dem Ausgabetyp `board`**. Sie besteht aus zw
 
 1. **Auftrag (Prompt) und Eingabefelder** wie bisher. Der Lauf holt die Daten mit den Mitteln,
    die opencode schon hat: Dateien im Arbeitsverzeichnis, Office/PDF über die Python-Umgebung,
-   MCP-Server, Websuche, Korpus. Am Ende schreibt er **eine Datendatei** (`daten.json`) nach dem
+   MCP-Server, Websuche, Wikis und Korpora aus „Wissen“. Am Ende schreibt er **eine Datendatei** (`daten.json`) nach dem
    Datenschema der Auswertung.
 2. **Die Seite (`board`)**: die Bausteinbeschreibung, gespeichert in der Agentendefinition. Sie
    kennt nur benannte Datensätze und deren Spalten, keine Datenquellen.
@@ -127,6 +134,24 @@ ohne Verstehen von Text lesen.
 **Formulare in Automationen (Mockup Nr. 12):** Ein regelmäßiger Lauf kann mit einer Ansicht mit
 Rückweg enden, z. B. „Daten korrigieren“ oder „Bestätigen vor Aktion“. Er wartet dann auf den
 Nutzer und macht nach dem Abschluss weiter.
+
+## Updates während eines Laufs oder Formulars
+
+Seit brain-setup 0.11.0 wartet ein Update nicht auf eine Pause: Es wird 5 Minuten vorher
+angekündigt, laufende Chats werden abgebrochen, alles startet neu und die Chats werden danach
+fortgesetzt. Für Ansichten heißt das:
+
+- **Wartendes Formular:** Ansicht und eingegebene, noch nicht abgeschickte Werte liegen auf dem
+  Gerät (je Sitzung und Nachricht), nicht nur im Fenster. Nach dem Neustart steht das Formular
+  wieder unter „Braucht dich“, mit den Werten von vorher. Abgeschickte Formulare bleiben gesperrt.
+- **Neu laden mit LLM:** Der abgebrochene Lauf wird wie jeder Chat fortgesetzt. Schreibt er
+  danach eine gültige `daten.json`, zählt der Stand normal; sonst gilt er als fehlgeschlagen und
+  der vorige Stand bleibt sichtbar.
+- **Neu laden ohne LLM:** `holen.py` wird abgebrochen und nach dem Neustart einmal neu gestartet.
+  Eine halb geschriebene Datei wird nie übernommen (erst in eine Zwischendatei, dann umbenennen).
+- **Zentrale Läufe** auf Runnern folgen derselben Regel; die Wiederaufnahme nach dem Neustart
+  ist ohnehin offen (siehe Agentenplan) und gehört in 4.6.
+- **Tests:** Update während eines wartenden Formulars, eines Laufs mit LLM und eines Programms.
 
 ## Chatliste: Läufe nicht bei jedem Mal als Chat
 
@@ -365,7 +390,12 @@ sind nur für die Besprechung und kommen nicht in die App.
 - Auf der Seite sind oben die Filter, rechts die Knöpfe „Neu laden“ (startet einen Lauf, bei
   zentralen Auswertungen nur für Verantwortliche) und „Frühere Stände“.
 - Bei Auswertungen mit Eingabefeldern fragt „Neu laden“ wie bisher nach den Werten.
-- Vor dem Abschluss prüfe ich jeden Text gegen die Regel „keine Erklärungen, kein Jargon“.
+- **Pflicht vor jedem Release** (Brain-Agent-App und Router-Oberfläche): alle neuen und geänderten
+  Texte auf Interna, Fachbegriffe und unnötige Beschreibungen prüfen. Keine Unterzeilen, keine
+  Hinweissätze über Abläufe, keine erklärenden Toasts; nur Bezeichnung, Wert, kurze Bestätigung
+  und Fehlermeldung. Ohne diese Prüfung kein Release.
+- Das Mockup zeigt Inhalte und Aufbau, nicht die endgültigen Texte. Auch seine Texte werden
+  bei der Umsetzung nach dieser Regel gekürzt.
 
 ## Router
 
@@ -381,15 +411,15 @@ Der Router bleibt inhaltsfrei. Nötig sind:
 
 | Schritt | Inhalt | Wo | Aufwand (geschätzt) |
 |---|---|---|---|
-| 4.0 | **Modelltest:** die 10 Einsatzzwecke als Aufgaben mit den Modellen des Routers, JSON gegen OpenUI Lang; gemessen werden gültig beim ersten Mal und nach der Reparatur, außerdem ob das LLM von selbst merkt, wann eine Ansicht passt. **Dazu** Weg A (im Chat ersetzen) an opencode 2.4.3 ausprobieren | Skript in `tools/`, über den Router | 1–2 Tage |
+| 4.0 | **Modelltest:** die Einsatzzwecke 1–10 als Aufgaben mit den Modellen des Routers, JSON gegen OpenUI Lang; gemessen werden gültig beim ersten Mal und nach der Reparatur, außerdem ob das LLM von selbst merkt, wann eine Ansicht passt. **Dazu** Weg A (im Chat ersetzen) an opencode 2.4.3 ausprobieren | Skript in `tools/`, über den Router | 1–2 Tage |
 | 4.1 | Format, `board.go` (Prüfung und Ausdrücke), Testfälle, `board-schema`/`board-check` | brain-setup | 2–3 Tage |
 | 4.2 | Renderer `ui/board.js` mit Bausteinen, SVG-Diagrammen und Filtern; Vorschau | brain-setup | 3–4 Tage |
 | 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen | brain-setup | 2 Tage |
-| 4.3a | Aktualisieren ohne LLM: Feld `fetch`, `board-refresh`, Befehls-Automation, Grenzen, Rückfall auf den Agentenlauf; „Nur melden, wenn“ | brain-setup | 2 Tage |
+| 4.3a | Aktualisieren ohne LLM: Feld `fetch`, `board-refresh`, Befehls-Automation, Grenzen, Rückfall auf den Agentenlauf; „Nur melden, wenn“; Verhalten bei Updates | brain-setup | 2 Tage |
 | 4.3b | Chatliste: Läufe von Auswertungen und automatischen Agenten ausblenden, archivieren, unter „Braucht dich“ nur bei Bedarf | brain-setup | 1 Tag |
 | 4.4 | Skill `brain-ansichten`, Reparaturschleife, „Im Chat ändern“, „Im Chat nachfragen“ | brain-setup | 1–2 Tage |
 | 4.5a | **Ansichten im Chat** (Weg B, Leiste neben dem Chat): Nr. 2, 3, 6, 9 | brain-setup | 2–3 Tage |
-| 4.5b | **Rückweg**: Eingaben, Abschlussknöpfe, Senden an die Sitzung, Sperren nach dem Absenden: Nr. 4, 5, 7, 10 | brain-setup | 2 Tage |
+| 4.5b | **Rückweg**: Eingaben, Abschlussknöpfe, Senden an die Sitzung, Sperren nach dem Absenden, Formular übersteht ein Update: Nr. 4, 5, 7, 10, 12 | brain-setup | 2 Tage |
 | 4.5c | Rechner mit Formeln und Schrittfolge: Nr. 8; „Als Auswertung speichern“ aus dem Chat | brain-setup | 1–2 Tage |
 | 4.5d | Weg A (im Chat ersetzen), falls der Test in 4.0 trägt | brain-setup | 1–2 Tage |
 | 4.S | **Mit Kollegen teilen** (für alle lokalen Agenten): Router-Endpunkte, Protokoll, Reiter „Geteilt mit dir“, Übernehmen als Entwurf, CLI `share`; unabhängig von den Ansichten, kann vorgezogen werden | Router + brain-setup | 2 Tage |
@@ -436,7 +466,7 @@ gespeicherte Auswertungen, kommen 4.5a/b direkt nach 4.2.
   4. Ansichten im Chat und Rückweg (4.5a–d)
   5. 4.6 Teilen von Auswertungen mit Team und global
   6. 4.7 Herunterladen und Doku
-- **Umfang der ersten Fassung:** alle zwölf Einsatzzwecke aus dem Mockup.
+- **Umfang der ersten Fassung:** alle zwölf Einsatzzwecke aus dem Mockup (Nr. 1–12 in der Tabelle oben).
 - **Datenquellen:** Dateien, Korpus, Websuche und MCP-Server. Keine direkte
   Datenbankverbindung; Datenbanken kommen über einen MCP-Server samt Skill.
 - **Zuweisen in der App:** Verantwortliche weisen in der App zusätzliche Personen und
