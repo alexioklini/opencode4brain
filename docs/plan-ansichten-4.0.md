@@ -1,6 +1,6 @@
 # Auftrag 4.0: Modelltest für Ansichten
 
-Stand 04.12.2026 · vorbereitet für eine neue Session. Gehört zu `docs/plan-ansichten.md`
+Stand 04.12.2026 · **erledigt**, Ergebnis in `docs/plan-ansichten-4.0-ergebnis.md`. Gehört zu `docs/plan-ansichten.md`
 (Phase 4, Schritt 4.0). Danach entscheidet sich das Format für 4.1.
 
 ## Fragen, die 4.0 beantwortet

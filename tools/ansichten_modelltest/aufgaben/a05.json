@@ -1,0 +1,11 @@
+{
+ "id": "a05",
+ "group": "format",
+ "nr": 5,
+ "title": "Bestätigen vor Aktion",
+ "prompt": "Antworte mit einer Ansicht. Kunde Tom Wagner (Kd.-Nr. 77-20931) hat die Auflösung seiner Konten beantragt. Geplante Schritte: 1. Daueraufträge (3 Stück) löschen, 2. Restguthaben Girokonto 1.245,30 Euro auf das Konto DE12 7005 0000 0000 1234 56 überweisen, 3. Tagesgeldkonto schließen, 4. Girokonto schließen, 5. Bestätigungsschreiben an den Kunden erzeugen. Zeige mir die Schritte zum Bestätigen; ich will einzelne abwählen können und dann ausführen oder abbrechen.",
+ "must": [
+  "checklist",
+  "buttons"
+ ]
+}

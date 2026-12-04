@@ -1,0 +1,12 @@
+{
+ "id": "a09",
+ "group": "format",
+ "nr": 9,
+ "title": "Schulung",
+ "prompt": "Antworte mit einer Ansicht. Erstelle für neue Kolleginnen und Kollegen eine kurze Schulung zur Geldwäsche-Richtlinie (Datei richtlinie_gw_2026.pdf). Kernpunkte: Identifizierung bei Kontoeröffnung (S. 4), Verdachtsmeldung unverzüglich an den Geldwäschebeauftragten (S. 7), Bargeldeinzahlungen ab 10.000 Euro mit Herkunftsnachweis (S. 9), keine Information des Kunden über eine Meldung (S. 11). Zeige eine Kurzfassung mit Fundstellen und drei Wissensfragen mit Auflösung.",
+ "must": [
+  "text",
+  "quiz",
+  "source"
+ ]
+}

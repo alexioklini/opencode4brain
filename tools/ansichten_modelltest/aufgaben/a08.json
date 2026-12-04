@@ -1,0 +1,11 @@
+{
+ "id": "a08",
+ "group": "format",
+ "nr": 8,
+ "title": "Rechner",
+ "prompt": "Antworte mit einer Ansicht. Baue mir einen Ratenrechner für Annuitätendarlehen: Eingaben Kreditbetrag (Vorgabe 200.000 Euro), Sollzins pro Jahr (Vorgabe 3,8 %), Laufzeit in Monaten (Schieberegler 12 bis 360, Vorgabe 240). Anzeigen sollen sofort die Monatsrate, die Gesamtzahlung und die Zinskosten gesamt, ohne dass du jedes Mal neu rechnen musst.",
+ "must": [
+  "input",
+  "kpi"
+ ]
+}

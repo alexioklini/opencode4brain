@@ -1,0 +1,11 @@
+{
+ "id": "a03",
+ "group": "format",
+ "nr": 3,
+ "title": "Analyse Einlagen",
+ "prompt": "Antworte mit einer Ansicht. Wie haben sich unsere Einlagen je Produkt im zweiten Halbjahr entwickelt? Daten in Mio. Euro:\nMonat;Tagesgeld;Festgeld;Sparbrief\n2026-06;412;188;95\n2026-07;405;201;93\n2026-08;398;219;92\n2026-09;391;236;90\n2026-10;387;248;88\n2026-11;380;262;87\nZeige die Entwicklung als Liniendiagramm je Produkt und als Kennzahlen den Bestand im November je Produkt und gesamt.",
+ "must": [
+  "chart",
+  "kpi"
+ ]
+}

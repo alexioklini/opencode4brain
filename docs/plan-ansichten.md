@@ -1,6 +1,6 @@
 # Plan: Ansichten – Auswertungen, Antworten und Formulare aus dem LLM (Phase 4)
 
-Stand 04.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), die Ansichten (4.0–4.7) noch offen**.
+Stand 04.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), 4.0 Modelltest erledigt (JSON bleibt, Weg A trägt; `docs/plan-ansichten-4.0-ergebnis.md`), 4.1–4.7 offen**.
 Ausgangspunkt für die Umsetzung: brain-setup 0.11.2, Router 0.1.288, opencode 2.4.3; seit 0.10.0 gibt es „Wissen“
 (Wikis und Korpora in der App), seit 0.11.0 Updates auch während eines Chats.
 Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
@@ -225,7 +225,9 @@ und Testnutzer für die Agenten ihres Bereichs zu. Bisher ging das nur in der Ro
 - Die Tokenkosten spielen kaum eine Rolle, weil eine Seite einmal erzeugt wird und danach nur
   noch Daten kommen.
 
-Schritt 4.0 prüft diese Annahme, bevor gebaut wird.
+Schritt 4.0 hat die Annahme bestätigt (`docs/plan-ansichten-4.0-ergebnis.md`). Abweichend von der Skizze trägt
+jeder Baustein ein Feld `"type"` (`{"type": "kpi", "label": …, "value": …}`); der Bausteinname als erster Schlüssel
+war für die Modelle fehleranfällig.
 
 Skizze:
 
@@ -306,7 +308,9 @@ Block kommt im Strom der Antwort mit.
   Chat bleibt eine kurze Zeile „Ansicht: Fristen der nächsten Wochen“. Das ist robust, weil
   `board.js` im Fenster der App läuft und nicht im fremden Rahmen.
 
-**Vorschlag:** zuerst **B** bauen und A in 4.0 an der aktuellen opencode-Fassung ausprobieren.
+**Ergebnis 4.0:** A trägt mit opencode 2.4.3 und 2.4.4 (Block bleibt beim Streamen derselbe Knoten, der Ersatz
+wird nicht überschrieben, nach Neuladen und Sitzungswechsel wiedergefunden). **A wird gebaut, B bleibt Rückfall.**
+Ursprünglicher Vorschlag war: zuerst **B** bauen und A in 4.0 an der aktuellen opencode-Fassung ausprobieren.
 Hält A die Updates von 2.4.x aus, kommt es danach dazu. B bleibt dann als Rückfall, wenn A den
 Block nicht findet.
 
@@ -422,7 +426,7 @@ Der Router bleibt inhaltsfrei. Nötig sind:
 | 4.5a | **Ansichten im Chat** (Weg B, Leiste neben dem Chat): Nr. 2, 3, 6, 9 | brain-setup | 2–3 Tage |
 | 4.5b | **Rückweg**: Eingaben, Abschlussknöpfe, Senden an die Sitzung, Sperren nach dem Absenden, Formular übersteht ein Update: Nr. 4, 5, 7, 10, 12 | brain-setup | 2 Tage |
 | 4.5c | Rechner mit Formeln und Schrittfolge: Nr. 8; „Als Auswertung speichern“ aus dem Chat | brain-setup | 1–2 Tage |
-| 4.5d | Weg A (im Chat ersetzen), falls der Test in 4.0 trägt | brain-setup | 1–2 Tage |
+| 4.5d | Weg A (im Chat ersetzen); der Test in 4.0 trägt, kann deshalb mit 4.5a kommen | brain-setup | 1–2 Tage |
 | 4.S | **Mit Kollegen teilen** (für alle lokalen Agenten): Router-Endpunkte, Protokoll, Reiter „Geteilt mit dir“, Übernehmen als Entwurf, CLI `share`; unabhängig von den Ansichten, kann vorgezogen werden | Router + brain-setup | 2 Tage |
 | 4.Z | **Zuweisen in der App:** zusätzliche Personen und Testnutzer für Agenten des eigenen Bereichs; Router-Endpunkt mit Prüfung der Verantwortlichen, Protokoll | Router + brain-setup | 1 Tag |
 | 4.6 | Teilen: Einreichen und Freigeben mit Vorschau, zentrale Auswertungen (Daten vom Runner), Router-Feld und Vertrag | Router + brain-setup | 2 Tage |
@@ -473,6 +477,21 @@ gespeicherte Auswertungen, kommen 4.5a/b direkt nach 4.2.
 - **Zuweisen in der App:** Verantwortliche weisen in der App zusätzliche Personen und
   Testnutzer zu (Schritt 4.Z).
 - **Format:** JSON, sofern der Modelltest in 4.0 nichts anderes ergibt.
+
+## Entscheidungen (04.12.2026, nach dem Modelltest 4.0)
+
+- **Format: JSON** mit `"type"` je Baustein. Rhapsody 4.1: gültig beim ersten Mal 97 % (OpenUI Lang 93 %), nach
+  Reparatur beide 100 %. Canto 4: 80 % gegen 67 %, nach Reparatur beide 100 %. OpenUI Lang hat keinen Vorsprung,
+  spart kaum Tokens und fällt bei Formularen und beim Rechner ab.
+- **Maßgebliche Modelle: rhapsody-4.1 und canto-4.** Funktioniert es mit beiden, reicht das; die anderen Modelle
+  werden für die Umsetzung vorerst nicht berücksichtigt. Ein Hinweis „Ansichten nur auf Nachfrage“ ist für keines
+  der beiden nötig.
+- **Reparatur mit `board-check` ist Pflicht**, auch im Chat: etwa jede sechste Ansicht hat beim ersten Mal einen
+  kleinen Fehler.
+- **Weg A wird gebaut** (4.5d mit 4.5a), Weg B bleibt Rückfall. Nach jedem opencode-Update prüfen, ob
+  `code.language-brain-ansicht` in `markdown-code` noch so ankommt.
+- **Ergänzungen für 4.1:** `type` darf in `filters` fehlen; Diagramm ohne `agg` rechnet `sum` (mit `y`) bzw.
+  `count`; Datentyp `month` (`JJJJ-MM`); Spalten mit oder ohne Datensatz.
 
 Noch offen und mit Vorschlag:
 

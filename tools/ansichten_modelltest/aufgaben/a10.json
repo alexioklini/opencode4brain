@@ -1,0 +1,12 @@
+{
+ "id": "a10",
+ "group": "format",
+ "nr": 10,
+ "title": "Brief mit Vorschau",
+ "prompt": "Antworte mit einer Ansicht. Entwirf ein Schreiben zur Zinsanpassung für einen Kunden. Felder: Anrede (Herr, Frau), Name, Kontonummer, bisheriger Zins, neuer Zins, gültig ab (Datum), Sachbearbeiter. Vorbelegt: Frau, Petra Mayer, 1234567, 2,10 %, 2,45 %, 2027-01-01, Klaus Berger. Die Vorschau des Briefs soll sich beim Ändern der Felder anpassen; danach will ich den Entwurf übernehmen.",
+ "must": [
+  "input",
+  "letter",
+  "buttons"
+ ]
+}

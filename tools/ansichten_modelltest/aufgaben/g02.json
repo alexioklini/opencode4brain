@@ -1,0 +1,7 @@
+{
+ "id": "g02",
+ "group": "gespuer",
+ "expect": "text",
+ "title": "Erkläre mir kurz den Unterschied zwische",
+ "prompt": "Erkläre mir kurz den Unterschied zwischen einem Annuitätendarlehen und einem Tilgungsdarlehen."
+}

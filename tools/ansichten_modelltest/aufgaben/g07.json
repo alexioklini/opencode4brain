@@ -1,0 +1,7 @@
+{
+ "id": "g07",
+ "group": "gespuer",
+ "expect": "view",
+ "title": "Vergleiche diese Festgeldangebote für un",
+ "prompt": "Vergleiche diese Festgeldangebote für unseren Kunden (Anlage 50.000 Euro):\nBank A: 12 Monate 2,60 %, Zinszahlung jährlich, Einlagensicherung DE\nBank B: 12 Monate 2,75 %, Zinszahlung am Ende, Einlagensicherung AT\nBank C: 24 Monate 2,90 % p.a., Zinszahlung jährlich, Einlagensicherung DE\nBank D: 6 Monate 2,40 %, Zinszahlung am Ende, Einlagensicherung DE"
+}

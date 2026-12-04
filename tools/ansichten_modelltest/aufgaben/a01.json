@@ -1,0 +1,13 @@
+{
+ "id": "a01",
+ "group": "format",
+ "nr": 1,
+ "title": "Auswertung Kreditanträge",
+ "prompt": "Antworte mit einer Ansicht. Erstelle eine gespeicherte Auswertung für die Kreditanträge des Monats. Die Daten kommen bei jedem Lauf neu als Datensatz \"antraege\" mit den Spalten antrag (text), filiale (text), kunde (text), betrag (money), eingang (date), status (text: offen, genehmigt, abgelehnt). Nimm in data nur die Spalten auf, keine Zeilen.\nGewünscht: Filter nach Filiale und nach Zeitraum (Eingang); Kennzahlen Anzahl Anträge, Volumen und offenes Volumen, jeweils mit Vergleich zum vorigen Lauf; Balkendiagramm Volumen je Filiale; Tabelle aller Anträge, neueste zuerst.",
+ "must": [
+  "filter",
+  "kpi",
+  "chart",
+  "table"
+ ]
+}

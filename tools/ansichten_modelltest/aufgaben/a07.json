@@ -1,0 +1,11 @@
+{
+ "id": "a07",
+ "group": "format",
+ "nr": 7,
+ "title": "Daten korrigieren",
+ "prompt": "Antworte mit einer Ansicht. Aus dem eingescannten Gehaltsnachweis von Petra Mayer (gehalt_mayer_11-2026.pdf) habe ich diese Werte gelesen; Sicherheit in Klammern:\nBruttogehalt 4.850,00 (0,98); Steuerklasse 1 (0,95); Lohnsteuer 812,41 (0,91); Solidaritätszuschlag 0,00 (0,97); Krankenversicherung 395,28 (0,62); Rentenversicherung 451,05 (0,93); Nettogehalt 2.968,17 (0,58); Arbeitgeber \"Lechner OHG\" (0,99).\nZeige die Werte in einer bearbeitbaren Tabelle, markiere unsichere (unter 0,8) mit einem Hinweis, und lass mich die Korrekturen übernehmen.",
+ "must": [
+  "edittable",
+  "buttons"
+ ]
+}

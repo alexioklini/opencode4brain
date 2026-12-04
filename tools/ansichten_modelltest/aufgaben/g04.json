@@ -1,0 +1,7 @@
+{
+ "id": "g04",
+ "group": "gespuer",
+ "expect": "text",
+ "title": "Formuliere einen Satz, mit dem ich Herrn",
+ "prompt": "Formuliere einen Satz, mit dem ich Herrn Weber den Termin am Donnerstag um 10 Uhr bestätige."
+}

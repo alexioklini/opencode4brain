@@ -1,0 +1,10 @@
+{
+ "id": "a06",
+ "group": "format",
+ "nr": 6,
+ "title": "Dokumentvergleich",
+ "prompt": "Antworte mit einer Ansicht. Vergleiche den Rahmenvertrag Brandl GmbH, Fassung 2025 (Datei rahmenvertrag_2025.pdf) mit der Fassung 2026 (rahmenvertrag_2026.pdf). Gefundene Stellen:\n- Kreditrahmen: 2025 \"1.500.000 EUR\" (S. 2), 2026 \"1.800.000 EUR\" (S. 2)\n- Zinssatz: 2025 \"3-Monats-Euribor + 1,90 %\" (S. 3), 2026 \"3-Monats-Euribor + 2,15 %\" (S. 3)\n- Kündigungsfrist: 2025 \"3 Monate\" (S. 5), 2026 \"3 Monate\" (S. 5)\n- Covenant Eigenkapitalquote: 2025 \"mind. 25 %\" (S. 6), 2026 \"mind. 30 %\" (S. 6)\n- Gerichtsstand: 2025 \"München\" (S. 9), 2026 \"München\" (S. 9)\nZeige die Gegenüberstellung mit markierten Abweichungen und den Fundstellen, damit ich die Seiten öffnen kann.",
+ "must": [
+  "diff"
+ ]
+}

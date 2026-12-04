@@ -1,0 +1,10 @@
+{
+ "id": "a02",
+ "group": "format",
+ "nr": 2,
+ "title": "Fristen als Übersicht",
+ "prompt": "Antworte mit einer Ansicht. Welche Fristen laufen in den nächsten Wochen ab? Hier die Liste aus der Akte (Stand 04.12.2026):\nKunde;Vorgang;Frist;Tage\nSteiner KG;Unterlagen Jahresabschluss;2026-12-08;4\nBrandl GmbH;Zinsbindung endet;2026-12-15;11\nMayer, Petra;Widerrufsfrist Ratenkredit;2026-12-06;2\nHuber Bau AG;Covenant-Prüfung Q4;2026-12-31;27\nLechner OHG;Avalverlängerung;2026-12-10;6\nWagner, Tom;Kontoauflösung bestätigen;2026-12-22;18\nZeige sie als Tabelle mit Ampel (rot unter 5 Tagen, gelb bis 14 Tage, sonst grün). Ein Klick auf eine Zeile soll mich nach dem Stand des Vorgangs fragen lassen.",
+ "must": [
+  "table"
+ ]
+}

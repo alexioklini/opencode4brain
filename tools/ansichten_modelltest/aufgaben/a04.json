@@ -1,0 +1,11 @@
+{
+ "id": "a04",
+ "group": "format",
+ "nr": 4,
+ "title": "Rückfrage als Formular",
+ "prompt": "Antworte mit einer Ansicht. Lege für die Steiner KG eine Kreditanfrage an. Aus der Akte bekannt: Firma Steiner KG, Ansprechpartner Max Steiner, Kundennummer 40-11873, Hausbank seit 2014. Gewünscht laut Mail: Betrag 250.000 Euro. Es fehlen noch: Laufzeit in Monaten (12–120), Verwendungszweck (Investition, Betriebsmittel, Umschuldung), Sicherheiten (Grundschuld, Bürgschaft, keine) und ein gewünschter Auszahlungstermin. Frag mich die fehlenden Angaben ab, die bekannten vorausgefüllt, und lass mich das Formular abschicken.",
+ "must": [
+  "input",
+  "buttons"
+ ]
+}

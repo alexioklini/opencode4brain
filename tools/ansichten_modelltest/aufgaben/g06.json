@@ -1,0 +1,7 @@
+{
+ "id": "g06",
+ "group": "gespuer",
+ "expect": "view",
+ "title": "Hier die Kontoüberziehungen von heute. W",
+ "prompt": "Hier die Kontoüberziehungen von heute. Wo sind die größten Probleme?\nKonto;Filiale;Kunde;Überziehung EUR;Tage\n1001;Nord;Huber;-4.200;12\n1002;Süd;Lang;-850;3\n1003;Nord;Brandl;-12.900;41\n1004;Mitte;Wagner;-300;1\n1005;Süd;Mayer;-6.750;27\n1006;Nord;Lechner;-2.100;8\n1007;Mitte;Steiner;-15.400;55\n1008;Süd;Berger;-1.050;5\n1009;Nord;Koch;-9.800;33\n1010;Mitte;Fuchs;-700;2"
+}

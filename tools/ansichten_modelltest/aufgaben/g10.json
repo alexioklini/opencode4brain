@@ -1,0 +1,7 @@
+{
+ "id": "g10",
+ "group": "gespuer",
+ "expect": "text",
+ "title": "Wie viel ist 2,45 % Zinsen auf 50.000 Eu",
+ "prompt": "Wie viel ist 2,45 % Zinsen auf 50.000 Euro für ein Jahr?"
+}
