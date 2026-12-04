@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 02.12.2026 · `brain-setup` 0.5.1 · macOS und Windows · opencode 2.4.3
+Stand: 04.12.2026 · macOS und Windows · opencode 2.4.4 (Manifest-Stand 35)
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
 **von selbst** auf dem aktuellen Stand hält:
@@ -219,13 +219,19 @@ stimmt, wird nicht angefasst – ein Lauf ohne Abweichung lässt die Datei Byte 
 
 | Art | Im Manifest | Verhalten |
 |---|---|---|
-| Erzwungen | `settings` ohne `mode` (heute `$schema`, `provider.llmrouter`) | wird immer auf den Soll-Stand gesetzt, als Ganzes: ein Modell, das dort nicht mehr steht, verschwindet |
+| Erzwungen | `settings` ohne `mode` (heute `$schema`, `enabled_providers`, `provider.llmrouter`) | wird immer auf den Soll-Stand gesetzt, als Ganzes: ein Modell, das dort nicht mehr steht, verschwindet |
 | Vorgabe | `settings` mit `"mode": "default"` (heute `model`, `small_model`) | wird gesetzt, wenn nichts dasteht, und folgt dem Manifest, solange der Wert noch der ist, den `brain-setup` zuletzt geschrieben hat. Hat der Nutzer ihn geändert, bleibt seiner |
 | Plugins | `plugins` | ein Eintrag wird am Paket **ohne Version** erkannt (`…opencode4brain.git`, `…opencode4brain.git::path:wiki`) und samt Optionen ersetzt; fehlt er, kommt er ans Ende. Doppelte Einträge desselben Plugins gehen, ebenso ein Plugin, das aus dem Manifest verschwindet |
-| Alles andere | – | wird nie angefasst: weitere Provider, MCP-Server, Tasten, Berechtigungen, eigene Plugins |
+| Alles andere | – | wird nie angefasst: weitere Provider (sie bleiben aber unsichtbar, siehe unten), MCP-Server, Tasten, Berechtigungen, eigene Plugins |
 
 Die Optionen der beiden Plugins gehören zum erzwungenen Teil, auch `localModels`: Welche
 Modelle Klartext sehen dürfen, soll kein Gerät für sich anders regeln.
+
+**Nur die Modelle des Routers** (seit Stand 35, 04.12.2026): `enabled_providers` = `["llmrouter"]`
+ist erzwungen. Ohne die Einstellung bietet opencode in der Modellauswahl (Chat im Fenster,
+Desktop, Terminal) auch seine kostenlosen Modelle und Anbieter mit einem Schlüssel aus der
+Umgebung an (etwa Mistral), an Router und PII-Schutz vorbei. Geprüft mit opencode 2.4.3 und 2.4.4:
+danach nur noch die Router-Modelle.
 
 Ebenso die Ordner des Modells (seit 2026-12-01, Stand 7): `folders.work` = `.opencode/work`
 (Hilfsdateien, darunter ein Ordner je Chat) und `folders.output` = `Ergebnisse` (Dokumente,
@@ -247,8 +253,8 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
   "serial": 2,
   "channel": "stable",
   "setup":    { "version": "0.2.0", "files": { "darwin-arm64": { "file": "…", "url": "…", "sha256": "…" } } },
-  "opencode": { "version": "2.4.3", "policy": "exact",   "files": { … } },
-  "desktop":  { "version": "2.4.3", "policy": "minimum", "files": { … } },
+  "opencode": { "version": "2.4.4", "policy": "exact",   "files": { … } },
+  "desktop":  { "version": "2.4.4", "policy": "minimum", "files": { … } },
   "config": {
     "settings": [
       { "path": "/model", "value": "llmrouter/rhapsody-4.1", "mode": "default" },

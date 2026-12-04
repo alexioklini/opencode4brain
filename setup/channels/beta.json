@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 34,
+  "serial": 35,
   "channel": "beta",
   "released": "2026-12-04",
   "setup": {
@@ -45,62 +45,62 @@
     }
   },
   "opencode": {
-    "version": "2.4.3",
+    "version": "2.4.4",
     "policy": "exact",
     "files": {
       "darwin-arm64": {
-        "file": "opencode-2.4.3-darwin-arm64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-darwin-arm64.zip",
-        "sha256": "81a7abcf4587e2d48ff814206a41ae9ff3937efec155eb4e74d4ba034e678233",
-        "size": 114965807
+        "file": "opencode-2.4.4-darwin-arm64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-darwin-arm64.zip",
+        "sha256": "c625fe4af6a9351b80f11eecb3932a58484bd3c83dd71dfe4428fbe327317b7b",
+        "size": 115557588
       },
       "darwin-x64": {
-        "file": "opencode-2.4.3-darwin-x64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-darwin-x64.zip",
-        "sha256": "59b31589021b96f6817e04c6e4d0ca5ee929233a39e11aec35f1fb89b8277aac",
-        "size": 115157388
+        "file": "opencode-2.4.4-darwin-x64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-darwin-x64.zip",
+        "sha256": "388128cce52ff78f4f28ec72a3d3e99b237c8c474b16bb7e406939d42035644b",
+        "size": 115685816
       },
       "windows-x64": {
-        "file": "opencode-2.4.3-windows-x64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-windows-x64.zip",
-        "sha256": "4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad92d",
-        "size": 132301057
+        "file": "opencode-2.4.4-windows-x64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-windows-x64.zip",
+        "sha256": "17b890858f5d13a1adca08bacaf866d15baa63c46cf68ff9309493989a7ffa2d",
+        "size": 132938540
       },
       "windows-arm64": {
-        "file": "opencode-2.4.3-windows-arm64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-windows-arm64.zip",
-        "sha256": "60318d6b6eaf8d5d11d76553452fe0fa516b4c1068843344ab13550b4afb7651",
-        "size": 125112258
+        "file": "opencode-2.4.4-windows-arm64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-windows-arm64.zip",
+        "sha256": "49cad4a0b338f173e17f559d6f12bcce121d5615ac331a98eaff5056f8b83dfb",
+        "size": 125738679
       }
     }
   },
   "desktop": {
-    "version": "2.4.3",
+    "version": "2.4.4",
     "policy": "minimum",
     "files": {
       "darwin-arm64": {
-        "file": "opencode-2.4.3-desktop-mac-arm64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-desktop-mac-arm64.zip",
-        "sha256": "6ed36eb57d7008e3d7cc306564f693bd6526069ddacd0c3eccc580ad0e35bcd5",
-        "size": 311716735
+        "file": "opencode-2.4.4-desktop-mac-arm64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-desktop-mac-arm64.zip",
+        "sha256": "3ef8666a623635109bea3fda8b4608efe3a6a5272188f7924715cd15d4018414",
+        "size": 312548340
       },
       "darwin-x64": {
-        "file": "opencode-2.4.3-desktop-mac-x64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-desktop-mac-x64.zip",
-        "sha256": "5fe27aaf774dad3a821b5879eb0548a1606ebd7667a1b6f3c572c1a0f25145be",
-        "size": 318899646
+        "file": "opencode-2.4.4-desktop-mac-x64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-desktop-mac-x64.zip",
+        "sha256": "c0ecadf211aaf98ae441299a6392f22f282e3c4fe5502f2f3ec9c326cbdb65de",
+        "size": 319673134
       },
       "windows-x64": {
-        "file": "opencode-2.4.3-desktop-win-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/desktop-v2.4.3/opencode-2.4.3-desktop-win-x64.zip",
-        "sha256": "f5b8ab887a41d4b92b32b4eab61e965a8a079c9ae52f357fa8069da8658337cf",
-        "size": 274642151
+        "file": "opencode-2.4.4-desktop-win-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/desktop-v2.4.4/opencode-2.4.4-desktop-win-x64.zip",
+        "sha256": "bcd10abef15658116aababa29748f04cdef35a4ff62b72aa80e8dcc5740fdf6c",
+        "size": 275632542
       },
       "windows-arm64": {
-        "file": "opencode-2.4.3-desktop-win-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/desktop-v2.4.3/opencode-2.4.3-desktop-win-arm64.zip",
-        "sha256": "28f9ba174527323aea663aebbc4f1550cd9b2290f50837d738b41cf922f8a203",
-        "size": 261311652
+        "file": "opencode-2.4.4-desktop-win-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/desktop-v2.4.4/opencode-2.4.4-desktop-win-arm64.zip",
+        "sha256": "c4cef410362ded91f35af849a8e4e5fe9b71eb397bcc30ec80bc9fa5c920510a",
+        "size": 262350276
       }
     }
   },
@@ -109,6 +109,12 @@
       {
         "path": "/$schema",
         "value": "https://opencode.ai/config.json"
+      },
+      {
+        "path": "/enabled_providers",
+        "value": [
+          "llmrouter"
+        ]
       },
       {
         "path": "/model",
