@@ -13,7 +13,7 @@ import time
 import traceback
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -71,6 +71,11 @@ class DecisionEntry(BaseModel):
 class DecisionBody(BaseModel):
     session_id: str = GLOBAL
     decisions: list[DecisionEntry]
+
+
+class ColumnBody(BaseModel):
+    key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")   # a group's key from the chat's findings
+    decision: str             # confirmed | once | false_positive
 
 
 class ResolveEntry(BaseModel):
@@ -310,11 +315,21 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
 
     @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
     def findings(session_id: str, request: Request, limit: int | None = None, offset: int = 0,
-                 columns: str = "", type: str = ""):
+                 columns: str = "", type: str = "", column: str = Query("", pattern=r"^[A-Za-z0-9_-]{0,80}$")):
         own(request, session_id)
         if limit is not None and not 0 <= limit <= 5000:
             raise HTTPException(422, "limit: 0 bis 5000")
-        return engine.findings(session_id, limit, max(0, offset), columns, type)
+        return engine.findings(session_id, limit, max(0, offset), columns, type, column)
+
+    @app.post("/v1/sessions/{session_id}/columns", dependencies=guard)
+    def decide_column(session_id: str, body: ColumnBody, request: Request):
+        """Rates a whole table column of the chat anew, as named by its group in the findings."""
+        own(request, session_id)
+        check(body.decision in DECISIONS, "unbekannte Entscheidung: " + body.decision)
+        result = engine.decide_column(session_id, body.key, body.decision, request.state.user)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Diese Spalte gibt es in diesem Chat nicht")
+        return result
 
     @app.get("/v1/sessions/{session_id}/export", dependencies=guard)
     def export(session_id: str, request: Request):

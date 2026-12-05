@@ -689,7 +689,7 @@
           h('thead', {}, h('tr', {}, h('th', {}, 'Platzhalter'), h('th', {}, 'Art'), h('th', {}, 'Schreibweisen'), h('th', {}, 'Zustand'),
             h('th', {}, 'Bewertung'), h('th', {}, 'Einstufung'))),
           h('tbody', {}, chat.values.map((value) => value.group ? h('tr', {},
-            h('td', { class: 'nowrap' }, value.unmasked ? count(value.count) + ' Funde ohne Platzhalter' : count(value.count) + ' Werte aus Tabellenspalten'),
+            h('td', { class: 'nowrap' }, value.unmasked ? count(value.count) + ' Funde ohne Platzhalter' : count(value.count) + (value.column ? ' Werte aus Spalte „' + value.column + '“' : ' Werte aus Tabellenspalten')),
             h('td', { class: 'mono' }, value.entity_type),
             h('td', { class: 'wide' }, value.examples && value.examples.length
               ? 'z. B. ' + value.examples.join(', ') + (value.count > value.examples.length ? ' …' : '')

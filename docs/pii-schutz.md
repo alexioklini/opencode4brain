@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.4
+Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.5
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -748,23 +748,36 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   niemand übernommen, und jeder Fund wurde ohne Rückfrage gedeckt (gesehen am 05.12.2026:
   `review_closed` mit `unattended` bei jeder Anfrage des Chats). **Jede Änderung an Ablauf,
   Entscheidungen oder Texten des Dialogs wird an allen drei Stellen gleich nachgezogen**; was
-  geht, gehört in `src/core.js`, das alle drei verwenden.
+  geht, gehört in `src/core.js`, das alle drei verwenden. Seit Plugin 0.15.0 zeigen alle drei
+  dieselben kurzen Texte: keine Erklärsätze, keine Platzhalter wie `[[PERSON_1]]`, Rückmeldung
+  „Übernommen.“ bzw. „Nur für diesen Chat maskiert.“
 - **Dialog geschlossen ohne Entscheidung:** alles wird für diesen Chat gedeckt.
 - **Zeitgrenze:** Eine gehaltene Anfrage endet nach zwei Stunden.
 - Je Chat gibt es höchstens eine offene Prüfung; eine neuere Anfrage ersetzt die ältere.
 - Nebenanfragen (Titel, Zusammenfassung) fragen nie; ihre Funde werden gedeckt und kommen mit
   der nächsten Prüfung.
 
-Der Dialog zeigt alle Funde der Anfrage in einer Liste, gruppiert nach Art, jeweils mit
-Kontext und Herkunft. Eine personenbezogene Tabellenspalte ist darin **eine** Zeile, zuoberst
-unter „Ganze Spalten“: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber, Maier,
-Gruber, …`, mit den Entscheidungen im Wortlaut für eine Spalte und dem Hinweis, dass ein
-Fehlalarm bei einer Spalte nur für diesen Chat gilt. Terminal: Enter wechselt die Einstufung, `ctrl+g`/`ctrl+f`/`ctrl+o`
-setzen alle auf einmal, die erste Zeile übernimmt. Desktop: drei Schaltflächen je Zeile,
-Filter nach Art, Suche, Sammelaktionen, „Übernehmen und fortfahren“.
+Der Dialog zeigt alle Funde der Anfrage in einer Liste, jeweils mit Kontext und Herkunft:
+oben **„Ohne Entscheidung“**, darunter **„Bewertet“**. Ein Wert bleibt beim Bewerten an seinem
+Platz (nichts springt) und rückt erst beim nächsten Aufbau nach unten. Eine personenbezogene
+Tabellenspalte ist **eine** Zeile: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber,
+Maier, Gruber, …`, mit den Entscheidungen im Wortlaut für eine Spalte.
 
-`/pii` zeigt jederzeit alle Werte des Chats mit Platzhalter, Schreibweisen und Bewertung und
-lässt jede Bewertung ändern; dort stehen auch die für alle Chats gemerkten Entscheidungen.
+| | Terminal | Desktop-App und Brain-Agent-App |
+|---|---|---|
+| Suchen | tippen | Suchfeld (Wert, Kontext, Herkunft, Art, Spalte), Chips je Art |
+| Sortieren | `ctrl+s`: Reihenfolge → Inhalt → Art → Bewertung → wie gefunden | Klick auf den Spaltenkopf (#, Inhalt, Art, Bewertung) |
+| Mehrere wählen | `tab` markiert die Zeile, `alt+a` alles, was einen Text enthält (leer: alle; nochmals: aufheben) | Häkchen, Umschalt-Klick für einen Bereich, „Alle auswählen“ je Teil |
+| Gewählte bewerten | `ctrl+g` / `ctrl+f` / `ctrl+o` | Leiste über der Liste |
+| Alle auf einmal (nichts gewählt) | `ctrl+g` / `ctrl+f` (mit Rückfrage) / `ctrl+o` | „Alle maskieren und merken“, „Alle Fehlalarm“ (mit Rückfrage) |
+| Fertig | erste Zeile „✔ Übernehmen und fortfahren“ | „Übernehmen und fortfahren“ |
+
+`/pii` zeigt jederzeit alle Werte des Chats mit Schreibweisen und Bewertung, mit derselben
+Suche, Sortierung und Mehrfachwahl (Terminal zusätzlich `ctrl+r`: Markierte zurücksetzen).
+Werte einer Tabellenspalte sind eine Zeile je Spalte, die als Ganzes neu bewertet wird (ab
+Dienst 1.5.5); „Werte anzeigen“ listet ihre Werte. Geladen wird je 1000 Werte („Weitere
+laden“). „Gemerkte Entscheidungen“ (Terminal `ctrl+d`) zeigt die für alle Chats gemerkten
+Entscheidungen und Spaltenregeln; durchsuchen, mehrere wählen und auf einmal löschen.
 
 ## 8. Lokale Modelle und streng vertrauliche Daten
 
@@ -806,7 +819,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/deanonymize` `{session_id, texts}` |
 | Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
-| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer nur die eigenen; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“), `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` |
+| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer nur die eigenen; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“), `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
@@ -1331,7 +1344,12 @@ schnell; teuer waren zwei Nebenwege, die jetzt nicht mehr mit dem Chat wachsen:
 - **Liste der Werte** (`/pii` im Terminal und in der Desktop-App, Chat-Ansicht der
   Weboberfläche). Werte, die eine Spaltenregel entschieden hat, stehen als **eine Zeile je Art**
   („5 000 × Person aus Tabellenspalten“, mit drei Beispielen); wer sie sehen will, öffnet die
-  Gruppe. Alles andere kommt seitenweise, Unentschiedenes zuerst, mit „Weitere anzeigen“. Der
+  Gruppe. Ab Dienst 1.5.5 ist es **eine Zeile je Tabellenspalte** (mit Spaltenname und Quelle;
+  zwei Mail-Spalten sind zwei Zeilen), und eine Spalte lässt sich als Ganzes neu bewerten
+  (`POST /v1/sessions/{id}/columns`) – auch eine, die in der Prüfung als Fehlalarm galt: ihre
+  Werte haben keinen Platzhalter (`token` leer, in `values` nicht gezählt) und werden nach dem
+  Umbewerten maskiert, sobald die Tabelle wieder kommt. Welche Spalte ein Wert brachte, merkt sich der Dienst je
+  Chat (Tabelle `column_members`, die erste Spalte zählt); er wird mit dem Chat gelöscht. Alles andere kommt seitenweise, Unentschiedenes zuerst, mit „Weitere anzeigen“. Der
   Dienst liest dafür die Entscheidungen des Chats in einer Abfrage statt je Wert.
 
 Gemessen mit `pii-vault/tools/bench.py --profile table` auf dem Entwicklungsrechner (ein Nutzer,

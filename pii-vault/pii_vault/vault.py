@@ -92,6 +92,12 @@ CREATE TABLE IF NOT EXISTS findings (
     how TEXT NOT NULL, sample TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (session_id, entity_type, norm_key));
 CREATE TABLE IF NOT EXISTS session_counts (session_id TEXT PRIMARY KEY, placements INTEGER NOT NULL DEFAULT 0);
+-- Which table column a value of a chat came from (the first one it stood in): the chat's list
+-- shows such values per column, and a column can be rated anew as a whole.
+CREATE TABLE IF NOT EXISTS column_members (
+    session_id TEXT NOT NULL, entity_type TEXT NOT NULL, norm_key TEXT NOT NULL,
+    header TEXT NOT NULL, table_mark TEXT NOT NULL, label TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (session_id, entity_type, norm_key));
 """
 
 # Everything a chat's texts were found to hold is noted once (table `findings`), with how it was
@@ -601,6 +607,7 @@ class SessionVault:
         self._rows: dict[str, list] | None = None                         # what a bulk registration will write
         self.noted: dict[tuple[str, str], str] = {}                       # every finding of this chat -> how it was settled
         self.placements = 0                                               # most placeholders one request of this chat carried
+        self.members: set[tuple[str, str]] | None = None                 # values noted in column_members (read when first needed)
         self._bulk_changed = False
         self._load()
 

@@ -371,13 +371,15 @@ class Gui:
 
     def values(self, session_id: str, reveal: bool) -> list[dict]:
         """The findings of a chat. Without `reveal` only placeholder, type and rating leave the service.
-        Values a column rule decided (a table brings thousands) are one entry per type and rating
-        with their number (`count`); of the others the first VALUES_SHOWN are listed. After them
+        Values a column rule decided (a table brings thousands) are one entry per column and rating
+        with their number (`count`) and the column's header (`column`, not a value; since 1.5.5,
+        before per type); of the others the first VALUES_SHOWN are listed. After them
         come the findings that never got a placeholder (false positives, questions still open):
         `token` is empty, `how` says what they are; many of one kind are one entry with their number."""
         found = self.engine.findings(session_id, limit=self.VALUES_SHOWN, columns="group")
         out = [{"group": True, "count": group["count"], "entity_type": group["entity_type"], "masked": bool(group["masked"]),
                 "rating": group["rating"], "token": "", "spellings": 0,
+                **({"column": group["column"]["label"]} if group.get("column") else {}),
                 **({"examples": list(group["examples"])} if reveal else {})}
                for group in found.get("groups", [])]
         for finding in found.get("findings", []):

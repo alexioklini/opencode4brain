@@ -14,6 +14,9 @@
 
 var piiState = { review: false, findings: false, open: null };
 var PII_PAGE = 100;
+// /pii loads up to this many values at once, so sorting covers them all (a column rule's values are
+// one line per type and do not count).
+var PII_LOAD = 1000;
 
 var piiVault = BrainPII.createVaultClient(function (method, path, body) {
   return api('POST', 'pii', { pii: { method: method, path: path, body: body === undefined ? '' : JSON.stringify(body) } });
@@ -68,14 +71,26 @@ function piiChip(parent, label, pressed, onClick) {
   parent.append(b);
   return b;
 }
-// Three choices as one control; a column's are worded for the whole column.
-function piiChoice(parent, current, onChoose, item) {
+// Three choices as one control; a column's are worded for the whole column. `preset`: the choice
+// is only what happens without one (in the review, „maskieren“), shown lighter than a real one.
+function piiChoice(parent, current, onChoose, item, preset) {
   var box = piiEl('div', 'pii-choice');
   box.setAttribute('role', 'group');
   BrainPII.PII_DECISION_ORDER.forEach(function (decision) {
-    piiChip(box, BrainPII.piiDecisionLabel(item, decision, true), current === decision, function () { onChoose(decision); })
-      .title = BrainPII.piiDecisionLabel(item, decision);
+    var chip = piiChip(box, BrainPII.piiDecisionLabel(item, decision, true), current === decision && !preset, function () { onChoose(decision); });
+    chip.title = BrainPII.piiDecisionLabel(item, decision);
+    if (preset && current === decision) chip.classList.add('preset');
   });
+  parent.append(box);
+  return box;
+}
+function piiCheck(parent, checked, mixed, label, onClick) {
+  var box = piiEl('input', 'pii-check');
+  box.type = 'checkbox';
+  box.checked = checked;
+  box.indeterminate = Boolean(mixed);
+  box.setAttribute('aria-label', label);
+  box.addEventListener('click', function (ev) { ev.preventDefault(); onClick(ev); });
   parent.append(box);
   return box;
 }
@@ -93,16 +108,24 @@ function piiDialog(kind, title, build) {
   document.body.append(overlay);
   var view = {
     kind: kind,
+    title: title,
     render: function () {
+      // What the user was at stays: where a list was scrolled to, the search being typed in.
+      var kept = [].map.call(node.querySelectorAll('.pii-list'), function (list) { return list.scrollTop; });
+      var typing = document.activeElement && document.activeElement.classList.contains('pii-search')
+        ? { at: document.activeElement.selectionStart } : null;
       node.replaceChildren();
       var head = piiEl('div', 'sheet-head pii-top');
-      head.append(piiEl('div', 'sheet-title', title));
+      head.append(piiEl('div', 'sheet-title', view.title));
       piiButton(head, '×', 'btn-ghost pii-x', view.close).setAttribute('aria-label', 'Schließen');
       view.body = piiEl('div', 'sheet-body');
       view.foot = piiEl('div', 'sheet-foot');
       build(view);
       node.append(head, view.body);
       if (view.foot.childNodes.length) node.append(view.foot);
+      [].forEach.call(node.querySelectorAll('.pii-list'), function (list, index) { if (kept[index]) list.scrollTop = kept[index]; });
+      var search = typing && node.querySelector('.pii-search');
+      if (search) { search.focus(); search.setSelectionRange(typing.at, typing.at); }
     },
     close: function () {
       if (!overlay.isConnected) return;
@@ -116,6 +139,151 @@ function piiDialog(kind, title, build) {
   return view;
 }
 
+// ---- the table both dialogs show ---------------------------------------------------------------
+//
+// A list of values as a table (#, Inhalt, Art, Bewertung) with a search, a filter by type, sorting
+// by a column and a selection that is rated at once. Without a decision on top, rated below;
+// within each part a fixed order or the column chosen.
+//
+// st (kept by the dialog): search, type, sort, sel {key: true}, anchor, limit, asking.
+// o: entries, key(e), number(e), decided(e), ratingOf(e) (for sorting), cells(e) -> {content, rating},
+//    openCount (shown in the heading; defaults to the entries without a decision),
+//    extra(list) (rows at the top of the rated part, not selectable), parts (false: one list without
+//    the two parts), bulk [{label, decision, ask, confirm}],
+//    onBulk(entries, decision), empty (text without entries), render().
+function piiNewList() {
+  return { search: '', type: '', sort: null, sel: {}, anchor: null, limit: PII_PAGE, asking: null };
+}
+function piiTable(parent, st, o) {
+  var P = BrainPII;
+  var filtered = P.piiFilter(o.entries, st.search, st.type);
+  var open = P.piiSortList(filtered.filter(function (e) { return !o.decided(e); }), st.sort, o.ratingOf);
+  var done = P.piiSortList(filtered.filter(function (e) { return o.decided(e); }), st.sort, o.ratingOf);
+  var ordered = open.concat(done);
+  var shown = ordered.slice(0, st.limit);
+  var selected = filtered.filter(function (e) { return st.sel[o.key(e)]; });
+  function reset() { st.sel = {}; st.anchor = null; st.asking = null; st.limit = PII_PAGE; }
+
+  // Search and the types the list holds.
+  var bar = piiEl('div', 'pii-bar');
+  var search = piiEl('input', 'pii-search');
+  search.type = 'search';
+  search.placeholder = 'Suchen';
+  search.setAttribute('aria-label', 'Suchen');
+  search.value = st.search;
+  var timer = null;
+  search.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { st.search = search.value; reset(); o.render(); }, 120);
+  });
+  bar.append(search);
+  var types = P.piiTypeCounts(o.entries);
+  if (types.length > 1) {
+    piiChip(bar, 'Alle ' + o.entries.length, !st.type, function () { st.type = ''; reset(); o.render(); });
+    types.forEach(function (t) {
+      piiChip(bar, t.title + ' ' + t.count, st.type === t.type, function () { st.type = st.type === t.type ? '' : t.type; reset(); o.render(); });
+    });
+  }
+  parent.append(bar);
+
+  // What is selected, rated at once; the bar keeps its height when nothing is selected.
+  var act = piiEl('div', 'pii-bar pii-selbar' + (selected.length ? '' : ' idle'));
+  if (st.asking) {
+    act.append(piiEl('span', 'pii-strong', st.asking.question));
+    piiButton(act, 'Abbrechen', '', function () { st.asking = null; o.render(); });
+    var asked = st.asking;
+    piiButton(act, asked.confirm, 'btn-primary', function () { st.asking = null; o.onBulk(asked.entries, asked.decision); });
+  } else {
+    act.append(piiEl('span', 'pii-strong', selected.length + ' ausgewählt'));
+    (o.bulk || []).forEach(function (b) {
+      piiChip(act, b.label, false, function () {
+        if (!selected.length) return;
+        if (b.ask) { st.asking = { question: b.ask(selected.length), confirm: b.confirm || 'Merken', entries: selected, decision: b.decision }; o.render(); return; }
+        o.onBulk(selected, b.decision);
+      }).disabled = !selected.length;
+    });
+    piiButton(act, 'Auswahl aufheben', 'btn-ghost', function () { st.sel = {}; st.anchor = null; o.render(); }).disabled = !selected.length;
+  }
+  parent.append(act);
+
+  // The head: all shown at once, then the columns to sort by.
+  var head = piiEl('div', 'pii-cells pii-thead');
+  var first = piiEl('div', 'pii-first');
+  var all = filtered.length && selected.length === filtered.length;
+  piiCheck(first, all, selected.length && !all, 'Alle auswählen', function () {
+    if (all) st.sel = {}; else filtered.forEach(function (e) { st.sel[o.key(e)] = true; });
+    o.render();
+  });
+  head.append(first);
+  P.PII_SORT_KEYS.forEach(function (pair, at) {
+    var on = Boolean(st.sort && st.sort.key === pair[0]);
+    var b = piiEl('button', 'pii-th' + (on ? ' on' : ''), pair[1] + (on ? (st.sort.desc ? ' ↓' : ' ↑') : ''));
+    b.type = 'button';
+    b.setAttribute('aria-sort', on ? (st.sort.desc ? 'descending' : 'ascending') : 'none');
+    b.addEventListener('click', function () { st.sort = P.piiNextSort(st.sort, pair[0]); o.render(); });
+    if (at === 0) first.append(b); else head.append(b);
+  });
+  parent.append(head);
+
+  var list = piiEl('div', 'pii-list');
+  function part(label, entries) {
+    var row = piiEl('div', 'pii-part');
+    if (entries.length) {
+      var every = entries.every(function (e) { return st.sel[o.key(e)]; });
+      var some = entries.some(function (e) { return st.sel[o.key(e)]; });
+      piiCheck(row, every, some && !every, label + ' auswählen', function () {
+        entries.forEach(function (e) { if (every) delete st.sel[o.key(e)]; else st.sel[o.key(e)] = true; });
+        o.render();
+      });
+    }
+    row.append(piiEl('span', '', label));
+    list.append(row);
+  }
+  function line(e) {
+    var key = o.key(e);
+    var row = piiEl('div', 'pii-row pii-cells' + (st.sel[key] ? ' selected' : ''));
+    var firstCell = piiEl('div', 'pii-first');
+    piiCheck(firstCell, Boolean(st.sel[key]), false, 'Auswählen', function (ev) {
+      // Shift extends from the last one clicked, over the rows as they stand.
+      var keys = shown.map(o.key);
+      var from = keys.indexOf(st.anchor), to = keys.indexOf(key);
+      var on = !st.sel[key];
+      if (ev.shiftKey && from >= 0 && to >= 0) {
+        keys.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(function (k) { if (on) st.sel[k] = true; else delete st.sel[k]; });
+      } else if (on) st.sel[key] = true; else delete st.sel[key];
+      st.anchor = key;
+      o.render();
+    });
+    var n = o.number(e);
+    firstCell.append(piiEl('span', 'pii-muted pii-num', n === undefined || n === null ? '' : String(n)));
+    var cells = o.cells(e);
+    row.append(firstCell, cells.content, piiEl('div', 'pii-muted', P.piiIsColumn(e) ? 'Ganze Spalte' : P.piiType(e.entity_type)), cells.rating);
+    list.append(row);
+  }
+  if (!o.entries.length && !(o.extraCount || 0)) {
+    list.append(piiEl('div', 'pii-muted pii-more', o.empty));
+  } else if (o.parts === false) {
+    shown.forEach(line);
+    if (!filtered.length) list.append(piiEl('div', 'pii-muted pii-more', 'Keine Treffer.'));
+  } else {
+    part('Ohne Entscheidung (' + (o.openCount !== undefined && !st.search && !st.type ? o.openCount : open.length) + ')', open);
+    shown.slice(0, open.length).forEach(line);
+    if (done.length || o.extra) {
+      part('Bewertet (' + done.length + ')', done);
+      if (o.extra && !st.search && !st.type) o.extra(list);
+      shown.slice(open.length).forEach(line);
+    }
+    if (!filtered.length) list.append(piiEl('div', 'pii-muted pii-more', 'Keine Treffer.'));
+  }
+  if (ordered.length > st.limit) {
+    var more = piiEl('div', 'pii-more');
+    piiButton(more, 'Weitere anzeigen (' + (ordered.length - st.limit) + ')', 'btn-ghost', function () { st.limit += PII_PAGE; o.render(); });
+    list.append(more);
+  }
+  parent.append(list);
+  return { filtered: filtered, selected: selected };
+}
+
 // ---- review of new findings: the request waits for this ---------------------------------------
 
 function piiReview(review) {
@@ -123,15 +291,10 @@ function piiReview(review) {
   var all = review.items || [];
   // Whole columns first: one of them stands for hundreds of values.
   var items = all.filter(P.piiIsColumn).concat(all.filter(function (item) { return !P.piiIsColumn(item); }));
-  var st = { choices: {}, type: '', search: '', limit: PII_PAGE, busy: false, done: false, asking: false };
+  var st = { choices: {}, busy: false, done: false, asking: false, list: piiNewList() };
   var dialog = null;
+  function choiceOf(item) { return st.choices[item.index] || 'confirmed'; }
 
-  function shown() {
-    return items.filter(function (item) {
-      return (!st.type || P.piiItemGroup(item) === st.type)
-        && (!st.search || (P.piiItemTitle(item) + ' ' + (item.context || '')).toLocaleLowerCase('de').indexOf(st.search) >= 0);
-    });
-  }
   function finish(decisions, rest, message) {
     if (st.busy) return;
     st.busy = true;
@@ -143,82 +306,49 @@ function piiReview(review) {
   }
 
   dialog = piiDialog('review', 'PII-Prüfung · ' + items.length + ' ' + (items.length === 1 ? 'neuer Fund' : 'neue Funde'), function (view) {
-    var visible = shown();
-    var body = view.body;
-    body.append(piiEl('p', 'lead', 'Die Anfrage wartet auf deine Entscheidung.'));
-    var bar = piiEl('div', 'pii-bar');
-    if (items.length > 8) {
-      var search = piiEl('input', 'pii-search');
-      search.type = 'search';
-      search.placeholder = 'Suchen in Wert und Kontext';
-      search.setAttribute('aria-label', 'Funde durchsuchen');
-      search.value = st.search;
-      search.addEventListener('change', function () { st.search = search.value.trim().toLocaleLowerCase('de'); view.render(); });
-      bar.append(search);
-    }
-    var groups = P.piiReviewGroups(items);
-    if (groups.length > 1) {
-      piiChip(bar, 'Alle ' + items.length, !st.type, function () { st.type = ''; view.render(); });
-      groups.forEach(function (group) {
-        piiChip(bar, group.title + ' ' + group.items.length, st.type === group.type, function () {
-          st.type = st.type === group.type ? '' : group.type; view.render();
-        });
-      });
-    }
-    if (bar.childNodes.length) body.append(bar);
-    if (visible.length > 1) {
-      var bulk = piiEl('div', 'pii-bar');
-      bulk.append(piiEl('span', 'pii-muted', 'Angezeigte (' + visible.length + ') setzen auf:'));
-      P.PII_DECISION_ORDER.forEach(function (decision) {
-        piiChip(bulk, P.PII_DECISION_SHORT[decision], false, function () {
-          visible.forEach(function (item) { st.choices[item.index] = decision; });
-          view.render();
-        });
-      });
-      body.append(bulk);
-    }
-    var list = piiEl('div', 'pii-list');
-    visible.slice(0, st.limit).forEach(function (item) {
-      var row = piiEl('div', 'pii-row');
-      var text = piiEl('div', 'pii-text');
-      var line = piiEl('div', 'pii-head');
-      line.append(piiEl('strong', '', P.piiIsColumn(item) ? P.piiColumnName(item) : item.text), piiEl('span', 'pii-muted', P.piiType(item.entity_type)));
-      if (P.piiIsColumn(item)) line.append(piiEl('span', 'pii-muted', P.piiColumnCount(item)));
-      if (item.source) line.append(piiEl('span', 'pii-muted', item.source));
-      if (item.masked) line.append(piiEl('span', 'pii-muted', 'bisher ohne Entscheidung maskiert'));
-      text.append(line);
-      var context = P.piiIsColumn(item) ? P.piiColumnSamples(item) : P.piiContextLine(item, 70);
-      if (context) text.append(piiEl('div', 'pii-muted pii-context', context));
-      row.append(text);
-      piiChoice(row, st.choices[item.index] || 'confirmed', function (decision) { st.choices[item.index] = decision; view.render(); }, item);
-      list.append(row);
+    view.body.append(piiEl('p', 'lead', 'Die Anfrage wartet auf deine Entscheidung.'));
+    piiTable(view.body, st.list, {
+      entries: items,
+      key: function (item) { return String(item.index); },
+      number: function (item) { return item.index; },
+      decided: function (item) { return Boolean(st.choices[item.index]); },
+      ratingOf: choiceOf,
+      empty: 'Keine Funde.',
+      render: view.render,
+      bulk: P.PII_DECISION_ORDER.map(function (decision) { return { label: P.PII_DECISION_SHORT[decision], decision: decision }; }),
+      onBulk: function (entries, decision) {
+        entries.forEach(function (item) { st.choices[item.index] = decision; });
+        st.list.sel = {};
+        st.list.anchor = null;
+        view.render();
+      },
+      cells: function (item) {
+        var text = piiEl('div', 'pii-text');
+        var line = piiEl('div', 'pii-head');
+        line.append(piiEl('strong', '', P.piiIsColumn(item) ? P.piiColumnName(item) : item.text));
+        if (P.piiIsColumn(item)) line.append(piiEl('span', 'pii-muted', P.piiType(item.entity_type) + ' · ' + P.piiColumnCount(item)));
+        if (item.source) line.append(piiEl('span', 'pii-muted', item.source));
+        if (item.masked) line.append(piiEl('span', 'pii-muted', 'bisher ohne Entscheidung maskiert'));
+        text.append(line);
+        var context = P.piiIsColumn(item) ? P.piiColumnSamples(item) : P.piiContextLine(item, 70);
+        if (context) text.append(piiEl('div', 'pii-muted pii-context', context));
+        var rating = piiEl('div', '');
+        piiChoice(rating, choiceOf(item), function (decision) { st.choices[item.index] = decision; view.render(); }, item, !st.choices[item.index]);
+        return { content: text, rating: rating };
+      },
     });
-    if (visible.length > st.limit) {
-      var more = piiEl('div', 'pii-more');
-      piiButton(more, 'Weitere anzeigen (' + (visible.length - st.limit) + ')', 'btn-ghost', function () { st.limit += PII_PAGE; view.render(); });
-      list.append(more);
-    }
-    if (!visible.length) list.append(piiEl('div', 'pii-muted pii-more', 'Keine Treffer.'));
-    body.append(list);
 
     var foot = view.foot;
     var right = piiEl('div', 'right');
     if (st.asking) {
-      // „Alle Fehlalarm“ asks first, as the desktop app does.
       foot.append(piiEl('span', 'pii-muted pii-summary', 'Alle ' + items.length + ' als Fehlalarm merken?'));
       piiButton(right, 'Abbrechen', '', function () { st.asking = false; view.render(); });
-      piiButton(right, 'Merken', 'btn-primary', function () {
-        finish({}, 'false_positive', 'Übernommen.');
-      });
+      piiButton(right, 'Merken', 'btn-primary', function () { finish({}, 'false_positive', 'Übernommen.'); });
     } else {
       foot.append(piiEl('span', 'pii-muted pii-summary', P.piiChoiceSummary(items, st.choices)));
       piiButton(right, 'Alle Fehlalarm', 'btn-ghost', function () { st.asking = true; view.render(); });
-      piiButton(right, 'Alle maskieren und merken', '', function () {
-        finish({}, 'confirmed', 'Übernommen.');
-      });
-      piiButton(right, 'Übernehmen und fortfahren', 'btn-primary', function () {
-        finish(st.choices, 'confirmed', 'Übernommen.');
-      });
+      piiButton(right, 'Alle maskieren und merken', '', function () { finish({}, 'confirmed', 'Übernommen.'); });
+      piiButton(right, 'Übernehmen und fortfahren', 'btn-primary', function () { finish(st.choices, 'confirmed', 'Übernommen.'); });
     }
     foot.append(right);
   });
@@ -237,129 +367,170 @@ function piiReview(review) {
 
 function piiFindings(sessionID) {
   var P = BrainPII;
-  // Loaded a page at a time; values a column rule decided are one line per type, and st.group is
-  // the type whose values are being looked at.
-  var st = { data: null, decisions: null, rules: null, showDecisions: false, limit: PII_PAGE, busy: false, group: null, asking: null };
+  // Up to PII_LOAD values at once; values a column rule decided come as one line per column, and
+  // st.group is the column whose values are being looked at. st.mode: 'values' or 'decisions'.
+  var st = { data: null, decisions: null, rules: null, mode: 'values', busy: false, group: null, order: null, load: PII_LOAD,
+    list: piiNewList(), saved: piiNewList() };
   var dialog = null;
   function load() {
-    var query = st.group ? { limit: st.limit, columns: 'only', type: st.group.entity_type } : { limit: st.limit, columns: 'group' };
-    return piiVault.findings(sessionID, query).then(function (data) {
-      st.data = data;
-      if (!st.showDecisions) { st.decisions = null; st.rules = null; return; }
-      return piiVault.decisions().then(function (d) {
+    var query = st.group
+      ? (st.group.column ? { limit: st.load, columns: 'only', column: st.group.key } : { limit: st.load, columns: 'only', type: st.group.entity_type })
+      : { limit: st.load, columns: 'group' };
+    var work = st.mode === 'decisions'
+      ? piiVault.decisions().then(function (d) {
         st.decisions = d;
         return piiVault.columnRules().catch(function () { return []; });
-      }).then(function (r) { st.rules = r; });
-    }).catch(function (e) {
-      // A chat the service has never seen holds nothing yet.
-      if (e && e.status === 404) st.data = { findings: [], groups: [] };
-      else piiFail(e);
-    }).then(function () { if (dialog && piiState.open === dialog) dialog.render(); });
+      }).then(function (r) { st.rules = r; })
+      : piiVault.findings(sessionID, query).then(function (data) { st.data = data; }, function (e) {
+        // A chat the service has never seen holds nothing yet.
+        if (e && e.status === 404) st.data = { findings: [], groups: [] }; else throw e;
+      });
+    return work.catch(piiFail).then(function () { if (dialog && piiState.open === dialog) dialog.render(); });
   }
   function run(work) {
     if (st.busy) return;
     st.busy = true;
-    Promise.resolve().then(work).catch(piiFail).then(function () { st.busy = false; st.asking = null; return load(); });
+    Promise.resolve().then(work).catch(piiFail).then(function () {
+      st.busy = false;
+      st.list.sel = {}; st.list.anchor = null; st.saved.sel = {}; st.saved.anchor = null;
+      return load();
+    });
   }
   function rate(findings, decision) {
     run(function () {
       return piiVault.decide(sessionID, findings.map(function (f) { return { entity_type: f.entity_type, text: f.text, decision: decision }; }));
     });
   }
-  function row(parent) {
-    var r = piiEl('div', 'pii-row');
-    parent.append(r);
-    return r;
-  }
+  function show(group) { st.group = group; st.data = null; st.order = null; st.load = PII_LOAD; st.list = piiNewList(); dialog.render(); load(); }
+  function mode(next) { st.mode = next; st.data = null; st.decisions = null; dialog.render(); load(); }
 
-  dialog = piiDialog('findings', 'PII in diesem Chat', function (view) {
+  function values(view) {
     var body = view.body;
     if (!st.data) { body.append(piiEl('p', 'lead', 'Lädt …')); return; }
-    var findings = P.piiSortedFindings(st.data.findings);
-    var openOnes = findings.filter(function (f) { return f.rating === 'open'; });
+    var findings = P.piiKeepOrder(st.order, st.data.findings);
+    st.order = findings.map(P.piiFindingKey);
     var groups = st.group ? [] : st.data.groups || [];
     var total = typeof st.data.total === 'number' ? st.data.total : findings.length;
-    var values = typeof st.data.values === 'number' ? st.data.values : findings.length;
-    var undecided = typeof st.data.open === 'number' ? st.data.open : openOnes.length;
-    function show(group) { st.group = group; st.limit = PII_PAGE; st.data = null; view.render(); load(); }
+    var count = typeof st.data.values === 'number' ? st.data.values : findings.length;
+    var undecided = typeof st.data.open === 'number' ? st.data.open : findings.filter(function (f) { return f.rating === 'open'; }).length;
     if (st.group) {
       var back = piiEl('div', 'pii-bar');
       piiButton(back, '← Übersicht', 'btn-ghost', function () { show(null); });
-      back.append(piiEl('span', 'pii-muted', P.piiType(st.group.entity_type) + ' aus Tabellenspalten · ' + total + ' Werte'));
+      back.append(piiEl('span', 'pii-muted', (st.group.column ? P.piiGroupTitle(st.group) : P.piiType(st.group.entity_type) + ' aus Tabellenspalten') + ' · ' + total + ' Werte'));
       body.append(back);
     } else {
-      body.append(piiEl('p', 'lead', values + ' Werte · ' + undecided + ' ohne Entscheidung'));
+      body.append(piiEl('p', 'lead', count + ' Werte · ' + undecided + ' ohne Entscheidung'));
     }
-    var list = piiEl('div', 'pii-list');
-    if (!findings.length && !groups.length) list.append(piiEl('div', 'pii-muted pii-more', 'Keine PII-Funde in diesem Chat.'));
-    groups.forEach(function (group) {
-      var r = row(list);
-      var text = piiEl('div', 'pii-text');
-      text.append(piiEl('strong', 'pii-strong', P.piiGroupTitle(group)));
-      text.append(piiEl('div', 'pii-muted pii-context', [P.piiGroupExamples(group), group.masked ? 'maskiert' : 'nicht maskiert'].filter(Boolean).join(' · ')));
-      r.append(text);
-      piiButton(r, 'Werte anzeigen', 'btn-ghost', function () { show(group); });
-    });
-    findings.forEach(function (finding) {
-      var r = row(list);
-      var text = piiEl('div', 'pii-text');
-      var line = piiEl('div', 'pii-head');
-      line.append(piiEl('strong', '', finding.text), piiEl('span', 'pii-muted', P.piiType(finding.entity_type)),
-        piiEl('span', 'pii-muted', P.piiFindingFooter(finding)));
-      text.append(line);
-      if (finding.surfaces && finding.surfaces.length > 1) text.append(piiEl('div', 'pii-muted pii-context', 'Schreibweisen: ' + finding.surfaces.join(' · ')));
-      r.append(text);
-      var actions = piiChoice(r, finding.rating, function (decision) { rate([finding], decision); });
-      if (finding.rating !== 'open') piiChip(actions, 'zurücksetzen', false, function () { rate([finding], 'reset'); }).title = 'Entscheidung löschen';
+    piiTable(body, st.list, {
+      entries: findings,
+      key: P.piiFindingKey,
+      number: function (f) { return typeof f.order === 'number' ? f.order : f.index; },
+      decided: function (f) { return f.rating !== 'open'; },
+      openCount: st.group ? undefined : undecided,
+      empty: 'Keine PII-Funde in diesem Chat.',
+      render: view.render,
+      extraCount: groups.length,
+      extra: groups.length ? function (list) { groups.forEach(function (g) { list.append(groupRow(g)); }); } : null,
+      bulk: P.PII_DECISION_ORDER.map(function (decision) {
+        return { label: P.PII_DECISION_SHORT[decision], decision: decision,
+          ask: decision === 'false_positive' ? function (n) { return n + ' als Fehlalarm merken?'; } : null };
+      }).concat([{ label: 'zurücksetzen', decision: 'reset' }]),
+      onBulk: rate,
+      cells: function (f) {
+        var text = piiEl('div', 'pii-text');
+        text.append(piiEl('strong', 'pii-strong', f.text));
+        text.append(piiEl('div', 'pii-muted pii-context', P.piiFindingFooter(f)));
+        if (f.surfaces && f.surfaces.length > 1) text.append(piiEl('div', 'pii-muted pii-context', 'Schreibweisen: ' + f.surfaces.join(' · ')));
+        var rating = piiEl('div', '');
+        var actions = piiChoice(rating, f.rating, function (decision) { rate([f], decision); });
+        // Always in its place, so the row keeps its width; hidden while there is nothing to reset.
+        var reset = piiChip(actions, 'zurücksetzen', false, function () { rate([f], 'reset'); });
+        reset.title = 'Entscheidung löschen';
+        if (f.rating === 'open') { reset.style.visibility = 'hidden'; reset.disabled = true; }
+        return { content: text, rating: rating };
+      },
     });
     if (total > findings.length) {
       var more = piiEl('div', 'pii-more');
-      piiButton(more, 'Weitere anzeigen (' + (total - findings.length) + ')', 'btn-ghost', function () { st.limit += PII_PAGE; load(); });
-      list.append(more);
+      piiButton(more, 'Weitere laden (' + (total - findings.length) + ')', 'btn-ghost', function () { st.load += PII_LOAD; load(); });
+      body.append(more);
     }
-    body.append(list);
-    if (st.showDecisions) {
-      var box = piiEl('div', 'pii-list pii-decisions');
-      box.append(piiEl('div', 'pii-subtitle', 'Meine gemerkten Entscheidungen'));
-      var decisions = st.decisions || [], rules = st.rules || [];
-      if (!decisions.length && !rules.length) box.append(piiEl('div', 'pii-muted pii-more', 'Keine Entscheidungen gespeichert.'));
-      rules.forEach(function (rule) {
-        var r = row(box);
-        r.append(piiEl('div', 'pii-text', P.piiColumnRuleLine(rule)));
-        piiButton(r, 'Löschen', 'btn-ghost', function () { run(function () { return piiVault.deleteColumnRule(rule.id); }); });
-      });
-      decisions.forEach(function (item) {
-        var r = row(box);
-        var text = piiEl('div', 'pii-text pii-head');
-        text.append(piiEl('strong', '', item.text), piiEl('span', 'pii-muted',
-          P.piiType(item.entity_type) + ' · ' + (item.decision === 'false_positive' ? 'Fehlalarm' : 'maskieren') + ' · ' + P.piiDecisionReach(item)));
-        r.append(text);
-        piiButton(r, 'Löschen', 'btn-ghost', function () {
-          run(function () { return piiVault.decide(item.scope_id, [{ entity_type: item.entity_type, text: item.text, decision: 'reset' }]); });
-        });
-      });
-      body.append(box);
-    }
-
-    var foot = view.foot;
-    var right = piiEl('div', 'right');
-    if (st.asking) {
-      // „Offene Fehlalarm“ asks first, as the desktop app does.
-      foot.append(piiEl('span', 'pii-muted pii-summary', st.asking.length + ' Werte als Fehlalarm merken?'));
-      piiButton(right, 'Abbrechen', '', function () { st.asking = null; view.render(); });
-      var asked = st.asking;
-      piiButton(right, 'Merken', 'btn-primary', function () { rate(asked, 'false_positive'); });
+  }
+  // A table column: one line, rated as a whole (service ≥ 1.5.5; before, per type, only to look at).
+  function groupRow(g) {
+    var row = piiEl('div', 'pii-row pii-cells');
+    var text = piiEl('div', 'pii-text');
+    text.append(piiEl('strong', 'pii-strong', P.piiGroupTitle(g)));
+    text.append(piiEl('div', 'pii-muted pii-context', [P.piiGroupExamples(g), g.masked ? 'maskiert' : 'nicht maskiert'].filter(Boolean).join(' · ')));
+    var rating = piiEl('div', 'pii-choice');
+    if (g.column && g.key) {
+      var column = { column: { headers: [g.column.label] }, entity_type: g.entity_type, text: g.column.label };
+      var box = piiChoice(rating, g.rating, function (decision) {
+        if (decision === g.rating) return;
+        run(function () { return piiVault.decideColumn(sessionID, g.key, decision); });
+      }, column);
+      piiButton(box, 'Werte anzeigen', 'btn-ghost', function () { show(g); });
     } else {
-      if (openOnes.length) {
-        piiButton(right, 'Offene maskieren und für mich merken (' + openOnes.length + ')', '', function () { rate(openOnes, 'confirmed'); });
-        piiButton(right, 'Offene Fehlalarm (' + openOnes.length + ')', '', function () { st.asking = openOnes; view.render(); });
-      }
-      piiButton(right, st.showDecisions ? 'Entscheidungen ausblenden' : 'Gemerkte Entscheidungen', 'btn-ghost', function () {
-        st.showDecisions = !st.showDecisions; load();
-      });
-      piiButton(right, 'Schließen', 'btn-primary', function () { view.close(); });
+      rating.append(piiEl('span', 'pii-muted', P.PII_DECISION_SHORT[g.rating] || ''));
+      piiButton(rating, 'Werte anzeigen', 'btn-ghost', function () { show(g); });
     }
-    foot.append(right);
+    row.append(piiEl('div', 'pii-first'), text, piiEl('div', 'pii-muted', P.piiType(g.entity_type)), rating);
+    return row;
+  }
+
+  // The decisions remembered for all chats: search, select, delete.
+  function saved(view) {
+    var body = view.body;
+    var back = piiEl('div', 'pii-bar');
+    piiButton(back, '← Werte dieses Chats', 'btn-ghost', function () { mode('values'); });
+    body.append(back);
+    if (!st.decisions) { body.append(piiEl('p', 'lead', 'Lädt …')); return; }
+    var entries = (st.rules || []).map(function (rule, at) {
+      return { kind: 'rule', rule: rule, key: 'r' + rule.id, index: at + 1, entity_type: rule.entity_type, text: P.piiColumnRuleLine(rule),
+        rating: rule.decision };
+    }).concat(st.decisions.map(function (item, at) {
+      return { kind: 'value', item: item, key: 'v' + item.scope_id + '|' + item.entity_type + '|' + item.text, index: (st.rules || []).length + at + 1,
+        entity_type: item.entity_type, text: item.text, rating: item.decision };
+    }));
+    function remove(list) {
+      run(function () {
+        return list.reduce(function (chain, e) {
+          return chain.then(function () {
+            return e.kind === 'rule' ? piiVault.deleteColumnRule(e.rule.id)
+              : piiVault.decide(e.item.scope_id, [{ entity_type: e.item.entity_type, text: e.item.text, decision: 'reset' }]);
+          });
+        }, Promise.resolve());
+      });
+    }
+    piiTable(body, st.saved, {
+      entries: entries,
+      key: function (e) { return e.key; },
+      number: function () { return ''; },
+      decided: function () { return true; },
+      parts: false,
+      empty: 'Keine Entscheidungen gespeichert.',
+      render: view.render,
+      bulk: [{ label: 'Löschen', decision: 'delete', confirm: 'Löschen', ask: function (n) { return n + ' Entscheidungen löschen?'; } }],
+      onBulk: function (list) { remove(list); },
+      cells: function (e) {
+        var text = piiEl('div', 'pii-text');
+        text.append(piiEl('strong', 'pii-strong', e.kind === 'rule' ? 'Spalte „' + e.rule.label + '“' : e.text));
+        var rating = piiEl('div', 'pii-choice');
+        rating.append(piiEl('span', 'pii-muted', (e.rating === 'false_positive' ? 'Fehlalarm' : 'maskieren') + ' · '
+          + (e.kind === 'rule' ? (e.rule.level === 'global' ? 'alle' : e.rule.level === 'user' ? 'alle meine Chats' : 'nur ein Chat') : P.piiDecisionReach(e.item))));
+        piiButton(rating, 'Löschen', 'btn-ghost', function () { remove([e]); });
+        return { content: text, rating: rating };
+      },
+    });
+  }
+
+  dialog = piiDialog('findings', 'PII in diesem Chat', function (view) {
+    view.title = st.mode === 'decisions' ? 'Gemerkte Entscheidungen' : 'PII in diesem Chat';
+    if (st.mode === 'decisions') saved(view); else values(view);
+    var right = piiEl('div', 'right');
+    if (st.mode === 'values') piiButton(right, 'Gemerkte Entscheidungen', 'btn-ghost', function () { mode('decisions'); });
+    piiButton(right, 'Schließen', 'btn-primary', function () { view.close(); });
+    view.foot.append(right);
   });
   if (dialog) load();
 }

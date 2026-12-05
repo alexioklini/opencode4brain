@@ -23,6 +23,11 @@ const ServiceIpc = Ipc.define({
 })
 
 const PAGE = 100
+// /pii loads up to this many values at once, so sorting covers them all (a column rule's values
+// are one line per type and do not count).
+const LOAD = 1000
+// The lists are tables: #, Inhalt, Art, Bewertung, every row on the same columns.
+const CELLS = "display:grid;grid-template-columns:2.6rem minmax(0,1fr) 6.5rem 26rem;gap:12px;align-items:start"
 const LINE = "1px solid color-mix(in srgb, currentColor 14%, transparent)"
 const MUTED = "opacity:.72;font-size:12px"
 
@@ -131,9 +136,19 @@ exports.default = Plugin.define({
           if (dispose) dispose()
           solid.createRoot((disposeRoot) => {
             dispose = disposeRoot
+            // A list keeps where it was scrolled to: with hundreds of values, a click far down
+            // would otherwise start over at the top.
+            const lists = () => (root.querySelectorAll ? [...root.querySelectorAll("[data-scroll]")] : [])
+            const kept = lists().map((list) => list.scrollTop)
+            // And the search being typed in keeps its focus.
+            const active = typeof document !== "undefined" ? document.activeElement : null
+            const typing = active && active.hasAttribute && active.hasAttribute("data-search") ? active.selectionStart : null
             root.replaceChildren()
             footer.replaceChildren()
             build(api)
+            lists().forEach((list, index) => { if (kept[index]) list.scrollTop = kept[index] })
+            const search = typing !== null && root.querySelector ? root.querySelector("[data-search]") : null
+            if (search) { search.focus(); search.setSelectionRange(typing, typing) }
           }, owner)
         },
       }
@@ -163,13 +178,167 @@ exports.default = Plugin.define({
 
     // Three choices as one control; the chosen one is pressed. `item`: a review item, whose
     // choices are worded for a whole column when it stands for one.
-    function choice(parent, current, onChoose, item) {
+    // `preset`: the choice is only what happens without one (in the review, „maskieren“), shown
+    // lighter than a real one.
+    function choice(parent, current, onChoose, item, preset) {
       const box = el("div", "display:flex;gap:4px;flex-wrap:wrap")
       box.setAttribute("role", "group")
       for (const decision of PII_DECISION_ORDER) {
-        chip(box, piiDecisionLabel(item, decision, true), current === decision, () => onChoose(decision)).title = piiDecisionLabel(item, decision)
+        const node = chip(box, piiDecisionLabel(item, decision, true), current === decision && !preset, () => onChoose(decision))
+        node.title = piiDecisionLabel(item, decision)
+        if (preset && current === decision) node.style.cssText += ";border-style:dashed"
       }
       parent.append(box)
+    }
+
+    // ---- the table both dialogs show -----------------------------------------------
+    //
+    // A list of values as a table (#, Inhalt, Art, Bewertung) with a search, a filter by type,
+    // sorting by a column and a selection that is rated at once. Without a decision on top, rated
+    // below; within each part a fixed order or the column chosen. The same as the app's
+    // (setup/ui/pii.js piiTable) and, as far as a terminal goes, the terminal's.
+    //
+    // st (kept by the dialog): search, type, sort, sel {key: true}, anchor, limit, asking.
+    // o: entries, key(e), number(e), decided(e), ratingOf(e), cells(e) -> {content, rating}, openCount,
+    //    extra(list), parts (false: one list), bulk [{label, decision, ask, confirm}], onBulk(entries, decision), empty.
+    const newList = () => ({ search: "", type: "", sort: null, sel: {}, anchor: null, limit: PAGE, asking: null })
+    function check(parent, checked, mixed, label, onClick) {
+      const box = el("input", "width:15px;height:15px;margin:0;cursor:pointer;flex:none")
+      box.type = "checkbox"
+      box.checked = checked
+      box.indeterminate = Boolean(mixed)
+      box.setAttribute("aria-label", label)
+      box.addEventListener("click", (event) => { if (event && event.preventDefault) event.preventDefault(); onClick(event || {}) })
+      parent.append(box)
+      return box
+    }
+    function table(view, st, o) {
+      const filtered = piiFilter(o.entries, st.search, st.type)
+      const open = piiSortList(filtered.filter((e) => !o.decided(e)), st.sort, o.ratingOf)
+      const done = piiSortList(filtered.filter((e) => o.decided(e)), st.sort, o.ratingOf)
+      const ordered = [...open, ...done]
+      const shown = ordered.slice(0, st.limit)
+      const selected = filtered.filter((e) => st.sel[o.key(e)])
+      const reset = () => { st.sel = {}; st.anchor = null; st.asking = null; st.limit = PAGE }
+
+      const bar = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center")
+      const search = el("input", "flex:1 1 200px;min-width:0;padding:5px 8px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit")
+      search.type = "search"
+      search.placeholder = "Suchen"
+      search.setAttribute("aria-label", "Suchen")
+      search.setAttribute("data-search", "")
+      search.value = st.search
+      let timer = null
+      search.addEventListener("input", () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => { st.search = search.value; reset(); view.render() }, 120)
+      })
+      bar.append(search)
+      const types = piiTypeCounts(o.entries)
+      if (types.length > 1) {
+        chip(bar, `Alle ${o.entries.length}`, !st.type, () => { st.type = ""; reset(); view.render() })
+        for (const t of types) chip(bar, `${t.title} ${t.count}`, st.type === t.type, () => { st.type = st.type === t.type ? "" : t.type; reset(); view.render() })
+      }
+      view.root.append(bar)
+
+      // What is selected, rated at once; the bar keeps its height when nothing is selected.
+      const act = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px;padding:2px 8px;border-radius:8px;"
+        + (selected.length || st.asking ? "background:color-mix(in srgb, currentColor 8%, transparent)" : "opacity:.55"))
+      act.setAttribute("data-selection", "")
+      if (st.asking) {
+        const asked = st.asking
+        act.append(el("span", "font-size:12px;font-weight:600", asked.question))
+        view.button(act, "Abbrechen", "ghost", () => { st.asking = null; view.render() })
+        view.button(act, asked.confirm, "contrast", () => { st.asking = null; o.onBulk(asked.entries, asked.decision) })
+      } else {
+        act.append(el("span", "font-size:12px;font-weight:600", `${selected.length} ausgewählt`))
+        for (const b of o.bulk || []) {
+          chip(act, b.label, false, () => {
+            if (!selected.length) return
+            if (b.ask) { st.asking = { question: b.ask(selected.length), confirm: b.confirm || "Merken", entries: selected, decision: b.decision }; view.render(); return }
+            o.onBulk(selected, b.decision)
+          }).disabled = !selected.length
+        }
+        chip(act, "Auswahl aufheben", false, () => { st.sel = {}; st.anchor = null; view.render() }).disabled = !selected.length
+      }
+      view.root.append(act)
+
+      const head = el("div", CELLS + ";padding:0 4px 6px;border-bottom:" + LINE)
+      const first = el("div", "display:flex;gap:8px;align-items:center;justify-content:space-between")
+      const all = filtered.length > 0 && selected.length === filtered.length
+      check(first, all, selected.length > 0 && !all, "Alle auswählen", () => {
+        if (all) st.sel = {}
+        else for (const e of filtered) st.sel[o.key(e)] = true
+        view.render()
+      })
+      head.append(first)
+      for (const [at, [key, label]] of PII_SORT_KEYS.entries()) {
+        const on = Boolean(st.sort && st.sort.key === key)
+        const button = el("button", "border:0;background:transparent;padding:2px 0;font:inherit;font-size:12px;font-weight:600;cursor:pointer;color:inherit;"
+          + "text-align:" + (at === 0 ? "right" : "left") + ";opacity:" + (on ? "1" : ".7"), label + (on ? (st.sort.desc ? " ↓" : " ↑") : ""))
+        button.type = "button"
+        button.setAttribute("aria-sort", on ? (st.sort.desc ? "descending" : "ascending") : "none")
+        button.addEventListener("click", () => { st.sort = piiNextSort(st.sort, key); view.render() })
+        ;(at === 0 ? first : head).append(button)
+      }
+      view.root.append(head)
+
+      const list = el("div", "display:flex;flex-direction:column;max-height:48vh;overflow:auto")
+      list.setAttribute("data-scroll", "")
+      const partRow = (label, entries) => {
+        const row = el("div", "display:flex;gap:8px;align-items:center;font-size:12px;font-weight:600;opacity:.8;padding:10px 4px 6px;border-bottom:" + LINE)
+        if (entries.length) {
+          const every = entries.every((e) => st.sel[o.key(e)])
+          const some = entries.some((e) => st.sel[o.key(e)])
+          check(row, every, some && !every, label + " auswählen", () => {
+            for (const e of entries) { if (every) delete st.sel[o.key(e)]; else st.sel[o.key(e)] = true }
+            view.render()
+          })
+        }
+        row.append(el("span", "", label))
+        list.append(row)
+      }
+      const line = (e) => {
+        const key = o.key(e)
+        const row = el("div", CELLS + ";padding:8px 4px;border-bottom:" + LINE + (st.sel[key] ? ";background:color-mix(in srgb, currentColor 7%, transparent)" : ""))
+        const cell = el("div", "display:flex;gap:8px;align-items:center;justify-content:space-between")
+        check(cell, Boolean(st.sel[key]), false, "Auswählen", (event) => {
+          // Shift extends from the last one clicked, over the rows as they stand.
+          const keys = shown.map(o.key)
+          const from = keys.indexOf(st.anchor)
+          const to = keys.indexOf(key)
+          const on = !st.sel[key]
+          if (event.shiftKey && from >= 0 && to >= 0) {
+            for (const k of keys.slice(Math.min(from, to), Math.max(from, to) + 1)) { if (on) st.sel[k] = true; else delete st.sel[k] }
+          } else if (on) st.sel[key] = true
+          else delete st.sel[key]
+          st.anchor = key
+          view.render()
+        })
+        const number = o.number(e)
+        cell.append(el("span", MUTED + ";font-variant-numeric:tabular-nums", number === undefined || number === null ? "" : String(number)))
+        const cells = o.cells(e)
+        row.append(cell, cells.content, el("div", MUTED, piiIsColumn(e) ? "Ganze Spalte" : piiType(e.entity_type)), cells.rating)
+        list.append(row)
+      }
+      if (!o.entries.length && !o.extraCount) list.append(el("div", "opacity:.7;padding:12px 0", o.empty))
+      else if (o.parts === false) shown.forEach(line)
+      else {
+        partRow(`Ohne Entscheidung (${o.openCount !== undefined && !st.search && !st.type ? o.openCount : open.length})`, open)
+        shown.slice(0, open.length).forEach(line)
+        if (done.length || o.extra) {
+          partRow(`Bewertet (${done.length})`, done)
+          if (o.extra && !st.search && !st.type) o.extra(list)
+          shown.slice(open.length).forEach(line)
+        }
+      }
+      if (o.entries.length && !filtered.length) list.append(el("div", "opacity:.7;padding:12px 0", "Keine Treffer."))
+      if (ordered.length > st.limit) {
+        const more = el("div", "padding:6px 0")
+        view.button(more, `Weitere anzeigen (${ordered.length - st.limit})`, "ghost", () => { st.limit += PAGE; view.render() })
+        list.append(more)
+      }
+      view.root.append(list)
     }
 
     // ---- review of new findings: the request waits for this -----------------------
@@ -177,16 +346,15 @@ exports.default = Plugin.define({
     function openReview(review) {
       // Whole columns first: one of them stands for hundreds of values.
       const items = [...(review.items || []).filter(piiIsColumn), ...(review.items || []).filter((item) => !piiIsColumn(item))]
-      const state = { choices: {}, type: "", search: "", limit: PAGE, busy: false, done: false }
-      const shown = () => items.filter((item) => (!state.type || piiItemGroup(item) === state.type)
-        && (!state.search || (piiItemTitle(item) + " " + (item.context || "")).toLocaleLowerCase("de").includes(state.search)))
+      const state = { choices: {}, busy: false, done: false, asking: false, list: newList() }
+      const choiceOf = (item) => state.choices[item.index] || "confirmed"
       const finish = async (decisions, rest, message) => {
         if (state.busy) return
         state.busy = true
         try {
           const result = await vault.resolve(review.id, decisions, rest)
           state.done = true
-          toast(result && result.status === "resolved" ? message : "Diese Prüfung ist nicht mehr offen; die Werte wurden für diesen Chat maskiert.",
+          toast(result && result.status === "resolved" ? message : "Nur für diesen Chat maskiert.",
             result && result.status === "resolved" ? "success" : "default")
           api.close()
         } catch (error) {
@@ -196,99 +364,78 @@ exports.default = Plugin.define({
         }
       }
       const api = openDialog(`PII-Prüfung · ${items.length} ${items.length === 1 ? "neuer Fund" : "neue Funde"}`, "x-large", (view) => {
-        const visible = shown()
-        view.root.append(el("div", MUTED, "Die Anfrage wartet. Lege fest, was maskiert wird: „maskieren“ gilt ab jetzt in allen Chats, "
-          + "„Fehlalarm“ wird nie mehr maskiert, „nur dieser Chat“ fragt beim nächsten Mal wieder."))
-        if (items.some(piiIsColumn)) view.root.append(el("div", MUTED, PII_COLUMN_NOTE))
-        const bar = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center")
-        if (items.length > 8) {
-          const search = el("input", "flex:1 1 200px;min-width:0;padding:5px 8px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit")
-          search.type = "search"
-          search.placeholder = "Suchen in Wert und Kontext"
-          search.setAttribute("aria-label", "Funde durchsuchen")
-          search.value = state.search
-          search.addEventListener("change", () => { state.search = search.value.trim().toLocaleLowerCase("de"); view.render() })
-          bar.append(search)
-        }
-        const groups = piiReviewGroups(items)
-        if (groups.length > 1) {
-          chip(bar, `Alle ${items.length}`, !state.type, () => { state.type = ""; view.render() })
-          for (const group of groups) {
-            chip(bar, `${group.title} ${group.items.length}`, state.type === group.type,
-              () => { state.type = state.type === group.type ? "" : group.type; view.render() })
-          }
-        }
-        view.root.append(bar)
-        if (visible.length > 1) {
-          const bulk = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center")
-          bulk.append(el("span", MUTED, `Angezeigte (${visible.length}) setzen auf:`))
-          for (const decision of PII_DECISION_ORDER) {
-            chip(bulk, PII_DECISION_SHORT[decision], false, () => {
-              for (const item of visible) state.choices[item.index] = decision
-              view.render()
-            })
-          }
-          view.root.append(bulk)
-        }
-        const list = el("div", "display:flex;flex-direction:column;max-height:52vh;overflow:auto")
-        for (const item of visible.slice(0, state.limit)) {
-          const row = el("div", "display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:" + LINE)
-          const text = el("div", "min-width:0;flex:1")
-          const head = el("div", "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap")
-          head.append(el("strong", "font-size:13px;word-break:break-word", piiIsColumn(item) ? piiColumnName(item) : item.text),
-            el("span", MUTED, piiType(item.entity_type)))
-          if (piiIsColumn(item)) head.append(el("span", MUTED, piiColumnCount(item)))
-          if (item.source) head.append(el("span", MUTED, item.source))
-          if (item.masked) head.append(el("span", MUTED, "bisher ohne Entscheidung maskiert"))
-          text.append(head)
-          const context = piiIsColumn(item) ? piiColumnSamples(item) : piiContextLine(item, 70)
-          if (context) text.append(el("div", MUTED + ";word-break:break-word", context))
-          row.append(text)
-          choice(row, state.choices[item.index] || "confirmed", (decision) => { state.choices[item.index] = decision; view.render() }, item)
-          list.append(row)
-        }
-        if (visible.length > state.limit) {
-          const more = el("div", "padding:6px 0")
-          view.button(more, `Weitere anzeigen (${visible.length - state.limit})`, "ghost", () => { state.limit += PAGE; view.render() })
-          list.append(more)
-        }
-        if (!visible.length) list.append(el("div", "opacity:.7;padding:12px 0", "Keine Treffer."))
-        view.root.append(list)
-        view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", piiChoiceSummary(items, state.choices)))
-        view.button(view.footer, "Alle Fehlalarm", "ghost", async () => {
-          if (await ctx.dialogs.confirm({ title: `Alle ${items.length} Einträge als Fehlalarm merken?`, confirm: "Merken",
-            description: piiFalsePositiveQuestion(items) })) {
-            await finish({}, "false_positive", `${items.length} Funde: Fehlalarm. Die Anfrage läuft weiter.`)
-          }
+        view.root.append(el("div", MUTED, "Die Anfrage wartet auf deine Entscheidung."))
+        table(view, state.list, {
+          entries: items,
+          key: (item) => String(item.index),
+          number: (item) => item.index,
+          decided: (item) => Boolean(state.choices[item.index]),
+          ratingOf: choiceOf,
+          empty: "Keine Funde.",
+          bulk: PII_DECISION_ORDER.map((decision) => ({ label: PII_DECISION_SHORT[decision], decision })),
+          onBulk: (entries, decision) => {
+            for (const item of entries) state.choices[item.index] = decision
+            state.list.sel = {}
+            state.list.anchor = null
+            view.render()
+          },
+          cells: (item) => {
+            const text = el("div", "min-width:0")
+            const head = el("div", "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap")
+            head.append(el("strong", "font-size:13px;word-break:break-word", piiIsColumn(item) ? piiColumnName(item) : item.text))
+            if (piiIsColumn(item)) head.append(el("span", MUTED, `${piiType(item.entity_type)} · ${piiColumnCount(item)}`))
+            if (item.source) head.append(el("span", MUTED, item.source))
+            if (item.masked) head.append(el("span", MUTED, "bisher ohne Entscheidung maskiert"))
+            text.append(head)
+            const context = piiIsColumn(item) ? piiColumnSamples(item) : piiContextLine(item, 70)
+            if (context) text.append(el("div", MUTED + ";word-break:break-word", context))
+            const rating = el("div", "")
+            choice(rating, choiceOf(item), (decision) => { state.choices[item.index] = decision; view.render() }, item, !state.choices[item.index])
+            return { content: text, rating }
+          },
         })
-        view.button(view.footer, "Alle maskieren und merken", "neutral", () =>
-          finish({}, "confirmed", `${items.length} Funde: maskieren und merken. Die Anfrage läuft weiter.`))
-        view.button(view.footer, "Übernehmen und fortfahren", "contrast", () =>
-          finish(state.choices, "confirmed", piiChoiceSummary(items, state.choices) + ". Die Anfrage läuft weiter."))
+        if (state.asking) {
+          view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", `Alle ${items.length} als Fehlalarm merken?`))
+          view.button(view.footer, "Abbrechen", "ghost", () => { state.asking = false; view.render() })
+          view.button(view.footer, "Merken", "contrast", () => finish({}, "false_positive", "Übernommen."))
+          return
+        }
+        view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", piiChoiceSummary(items, state.choices)))
+        view.button(view.footer, "Alle Fehlalarm", "ghost", () => { state.asking = true; view.render() })
+        view.button(view.footer, "Alle maskieren und merken", "neutral", () => finish({}, "confirmed", "Übernommen."))
+        view.button(view.footer, "Übernehmen und fortfahren", "contrast", () => finish(state.choices, "confirmed", "Übernommen."))
       })
       if (!api) return
       // Closed without deciding: safe side, and asked again in the next chat.
       api.onClose = () => {
         if (state.done) return
-        vault.resolve(review.id, {}, "once").then(() => toast("Nicht entschieden: für diesen Chat maskiert. /pii zeigt die Funde."), () => {})
+        vault.resolve(review.id, {}, "once").then(() => toast("Nur für diesen Chat maskiert."), () => {})
       }
     }
 
     // ---- /pii: what this chat holds and how it is rated --------------------------------
 
     function openFindings(sessionID) {
-      // The list is loaded a page at a time; values a column rule decided are one line per type,
-      // and `state.group` is the type whose values are being looked at.
-      const state = { data: null, decisions: null, rules: null, showDecisions: false, limit: PAGE, busy: false, group: null }
+      // Up to LOAD values at once; values a column rule decided come as one line per column, and
+      // `state.group` is the column whose values are being looked at. `state.mode`: values or decisions.
+      const state = { data: null, decisions: null, rules: null, mode: "values", busy: false, group: null, order: null, load: LOAD,
+        list: newList(), saved: newList() }
       let api = null
       async function load() {
         try {
-          state.data = await vault.findings(sessionID, state.group
-            ? { limit: state.limit, columns: "only", type: state.group.entity_type } : { limit: state.limit, columns: "group" })
-          state.decisions = state.showDecisions ? await vault.decisions() : null
-          state.rules = state.showDecisions ? await vault.columnRules().catch(() => []) : null
+          if (state.mode === "decisions") {
+            state.decisions = await vault.decisions()
+            state.rules = await vault.columnRules().catch(() => [])
+          } else {
+            const group = state.group
+            state.data = await vault.findings(sessionID, group
+              ? (group.column ? { limit: state.load, columns: "only", column: group.key } : { limit: state.load, columns: "only", type: group.entity_type })
+              : { limit: state.load, columns: "group" })
+          }
         } catch (error) {
-          fail(error)
+          // A chat the service has never seen holds nothing yet.
+          if (error && error.status === 404 && state.mode === "values") state.data = { findings: [], groups: [] }
+          else fail(error)
         }
         if (api) api.render()
       }
@@ -301,98 +448,130 @@ exports.default = Plugin.define({
           fail(error)
         } finally {
           state.busy = false
+          state.list.sel = {}
+          state.list.anchor = null
+          state.saved.sel = {}
+          state.saved.anchor = null
         }
         await load()
       }
       const rate = (findings, decision) => run(() =>
         vault.decide(sessionID, findings.map((finding) => ({ entity_type: finding.entity_type, text: finding.text, decision }))))
-      api = openDialog("PII in diesem Chat", "x-large", (view) => {
+      const show = (group) => { state.group = group; state.data = null; state.order = null; state.load = LOAD; state.list = newList(); api.render(); void load() }
+      const mode = (next) => { state.mode = next; state.data = null; state.decisions = null; api.render(); void load() }
+
+      // A table column: one line, rated as a whole (service ≥ 1.5.5; before, per type, only to look at).
+      const groupRow = (view, list, group) => {
+        const row = el("div", CELLS + ";padding:8px 4px;border-bottom:" + LINE)
+        const text = el("div", "min-width:0")
+        text.append(el("strong", "font-size:13px", piiGroupTitle(group)))
+        text.append(el("div", MUTED + ";word-break:break-word", [piiGroupExamples(group), group.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · ")))
+        const rating = el("div", "display:flex;gap:6px;align-items:center;flex-wrap:wrap")
+        if (group.column && group.key) {
+          const column = { column: { headers: [group.column.label] }, entity_type: group.entity_type, text: group.column.label }
+          choice(rating, group.rating, (decision) => {
+            if (decision !== group.rating) void run(() => vault.decideColumn(sessionID, group.key, decision))
+          }, column)
+        } else rating.append(el("span", MUTED, PII_DECISION_SHORT[group.rating] || ""))
+        view.button(rating, "Werte anzeigen", "ghost", () => show(group))
+        row.append(el("div", ""), text, el("div", MUTED, piiType(group.entity_type)), rating)
+        list.append(row)
+      }
+
+      const values = (view) => {
         if (!state.data) return view.root.append(el("div", MUTED, "Lädt …"))
-        const findings = piiSortedFindings(state.data.findings)
-        const openOnes = findings.filter((finding) => finding.rating === "open")
+        const findings = piiKeepOrder(state.order, state.data.findings)
+        state.order = findings.map(piiFindingKey)
         const groups = state.group ? [] : state.data.groups || []
         const total = typeof state.data.total === "number" ? state.data.total : findings.length
-        const values = typeof state.data.values === "number" ? state.data.values : findings.length
-        const undecided = typeof state.data.open === "number" ? state.data.open : openOnes.length
-        const show = (group) => { state.group = group; state.limit = PAGE; state.data = null; view.render(); void load() }
+        const count = typeof state.data.values === "number" ? state.data.values : findings.length
+        const undecided = typeof state.data.open === "number" ? state.data.open : findings.filter((finding) => finding.rating === "open").length
         if (state.group) {
           const back = el("div", "display:flex;gap:8px;align-items:center")
           view.button(back, "← Übersicht", "ghost", () => show(null))
-          back.append(el("span", MUTED, `${piiType(state.group.entity_type)} aus Tabellenspalten · ${total} Werte, von einer Spaltenregel entschieden.`))
+          back.append(el("span", MUTED, `${state.group.column ? piiGroupTitle(state.group) : piiType(state.group.entity_type) + " aus Tabellenspalten"} · ${total} Werte`))
           view.root.append(back)
         } else {
-          view.root.append(el("div", MUTED, `${values} Werte · ${undecided} ohne Entscheidung. `
-            + "Maskierte Werte sieht das Modell nur als Platzhalter; du siehst immer den echten Wert."))
+          view.root.append(el("div", MUTED, `${count} Werte · ${undecided} ohne Entscheidung`))
         }
-        const list = el("div", "display:flex;flex-direction:column;max-height:48vh;overflow:auto")
-        if (!findings.length && !groups.length) list.append(el("div", "opacity:.7;padding:12px 0", "Keine PII-Funde in diesem Chat."))
-        for (const group of groups) {
-          const row = el("div", "display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:" + LINE)
-          const text = el("div", "min-width:0;flex:1")
-          text.append(el("strong", "font-size:13px", piiGroupTitle(group)))
-          text.append(el("div", MUTED + ";word-break:break-word", [piiGroupExamples(group), "Spaltenregel",
-            group.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · ")))
-          row.append(text)
-          view.button(row, "Werte anzeigen", "ghost", () => show(group))
-          list.append(row)
-        }
-        for (const finding of findings) {
-          const row = el("div", "display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:" + LINE)
-          const text = el("div", "min-width:0;flex:1")
-          const head = el("div", "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap")
-          head.append(el("strong", "font-size:13px;word-break:break-word", finding.text), el("span", MUTED, piiType(finding.entity_type)),
-            el("span", MUTED, piiFindingFooter(finding)))
-          text.append(head)
-          text.append(el("div", MUTED + ";word-break:break-word", finding.surfaces.length > 1
-            ? `${finding.token} · Schreibweisen: ${finding.surfaces.join(" · ")}` : finding.token))
-          row.append(text)
-          const actions = el("div", "display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end")
-          choice(actions, finding.rating, (decision) => rate([finding], decision))
-          if (finding.rating !== "open") chip(actions, "zurücksetzen", false, () => rate([finding], "reset")).title = "Entscheidung löschen"
-          row.append(actions)
-          list.append(row)
-        }
+        table(view, state.list, {
+          entries: findings,
+          key: piiFindingKey,
+          number: (finding) => (typeof finding.order === "number" ? finding.order : finding.index),
+          decided: (finding) => finding.rating !== "open",
+          openCount: state.group ? undefined : undecided,
+          empty: "Keine PII-Funde in diesem Chat.",
+          extraCount: groups.length,
+          extra: groups.length ? (list) => { for (const group of groups) groupRow(view, list, group) } : null,
+          bulk: [...PII_DECISION_ORDER.map((decision) => ({ label: PII_DECISION_SHORT[decision], decision,
+            ask: decision === "false_positive" ? (n) => `${n} als Fehlalarm merken?` : null })), { label: "zurücksetzen", decision: "reset" }],
+          onBulk: (entries, decision) => void rate(entries, decision),
+          cells: (finding) => {
+            const text = el("div", "min-width:0")
+            text.append(el("strong", "font-size:13px;word-break:break-word", finding.text))
+            text.append(el("div", MUTED, piiFindingFooter(finding)))
+            if (finding.surfaces.length > 1) text.append(el("div", MUTED + ";word-break:break-word", `Schreibweisen: ${finding.surfaces.join(" · ")}`))
+            const actions = el("div", "display:flex;gap:4px;flex-wrap:wrap")
+            choice(actions, finding.rating, (decision) => rate([finding], decision))
+            // Always in its place, so the row keeps its width; hidden while there is nothing to reset.
+            const reset = chip(actions, "zurücksetzen", false, () => rate([finding], "reset"))
+            reset.title = "Entscheidung löschen"
+            if (finding.rating === "open") { reset.style.visibility = "hidden"; reset.disabled = true }
+            return { content: text, rating: actions }
+          },
+        })
         if (total > findings.length) {
           const more = el("div", "padding:6px 0")
-          view.button(more, `Weitere anzeigen (${total - findings.length})`, "ghost", () => { state.limit += PAGE; void load() })
-          list.append(more)
+          view.button(more, `Weitere laden (${total - findings.length})`, "ghost", () => { state.load += LOAD; void load() })
+          view.root.append(more)
         }
-        view.root.append(list)
-        if (state.showDecisions) {
-          const box = el("div", "display:flex;flex-direction:column;gap:4px;max-height:28vh;overflow:auto")
-          box.append(el("div", "font-weight:600;margin-top:6px", "Meine gemerkten Entscheidungen"))
-          const decisions = state.decisions || []
-          const rules = state.rules || []
-          if (!decisions.length && !rules.length) box.append(el("div", MUTED, "Keine Entscheidungen gespeichert."))
-          for (const rule of rules) {
-            const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
-            row.append(el("span", "font-size:13px;word-break:break-word", piiColumnRuleLine(rule)))
-            const side = el("span", "margin-left:auto")
-            view.button(side, "Löschen", "ghost", () => run(() => vault.deleteColumnRule(rule.id)))
-            row.append(side)
-            box.append(row)
+      }
+
+      // The decisions remembered for all chats: search, select, delete.
+      const saved = (view) => {
+        const back = el("div", "display:flex;gap:8px;align-items:center")
+        view.button(back, "← Werte dieses Chats", "ghost", () => mode("values"))
+        back.append(el("strong", "font-size:13px", "Gemerkte Entscheidungen"))
+        view.root.append(back)
+        if (!state.decisions) return view.root.append(el("div", MUTED, "Lädt …"))
+        const rules = state.rules || []
+        const entries = [
+          ...rules.map((rule, at) => ({ kind: "rule", rule, key: "r" + rule.id, index: at + 1, entity_type: rule.entity_type,
+            text: piiColumnRuleLine(rule), rating: rule.decision })),
+          ...state.decisions.map((item, at) => ({ kind: "value", item, key: `v${item.scope_id}|${item.entity_type}|${item.text}`,
+            index: rules.length + at + 1, entity_type: item.entity_type, text: item.text, rating: item.decision })),
+        ]
+        const remove = (list) => run(async () => {
+          for (const e of list) {
+            if (e.kind === "rule") await vault.deleteColumnRule(e.rule.id)
+            else await vault.decide(e.item.scope_id, [{ entity_type: e.item.entity_type, text: e.item.text, decision: "reset" }])
           }
-          for (const item of decisions) {
-            const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:" + LINE)
-            row.append(el("span", "font-size:13px;word-break:break-word", item.text), el("span", MUTED,
-              `${piiType(item.entity_type)} · ${item.decision === "false_positive" ? "Fehlalarm" : "maskieren"} · ${piiDecisionReach(item)}`))
-            const side = el("span", "margin-left:auto")
-            view.button(side, "Löschen", "ghost", () => run(() =>
-              vault.decide(item.scope_id, [{ entity_type: item.entity_type, text: item.text, decision: "reset" }])))
-            row.append(side)
-            box.append(row)
-          }
-          view.root.append(box)
-        }
-        if (openOnes.length) {
-          view.button(view.footer, `Offene maskieren und für mich merken (${openOnes.length})`, "neutral", () => rate(openOnes, "confirmed"))
-          view.button(view.footer, `Offene Fehlalarm (${openOnes.length})`, "neutral", async () => {
-            if (await ctx.dialogs.confirm({ title: `${openOnes.length} Werte als Fehlalarm merken?`, confirm: "Merken",
-              description: "Sie werden für dich nie mehr maskiert, auch nicht in deinen anderen Chats." })) await rate(openOnes, "false_positive")
-          })
-        }
-        view.button(view.footer, state.showDecisions ? "Entscheidungen ausblenden" : "Gemerkte Entscheidungen", "ghost",
-          () => { state.showDecisions = !state.showDecisions; void load() })
+        })
+        table(view, state.saved, {
+          entries,
+          key: (e) => e.key,
+          number: () => "",
+          decided: () => true,
+          parts: false,
+          empty: "Keine Entscheidungen gespeichert.",
+          bulk: [{ label: "Löschen", decision: "delete", confirm: "Löschen", ask: (n) => `${n} Entscheidungen löschen?` }],
+          onBulk: (list) => void remove(list),
+          cells: (e) => {
+            const text = el("div", "min-width:0")
+            text.append(el("strong", "font-size:13px;word-break:break-word", e.kind === "rule" ? `Spalte „${e.rule.label}“` : e.text))
+            const rating = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap")
+            rating.append(el("span", MUTED, `${e.rating === "false_positive" ? "Fehlalarm" : "maskieren"} · ${e.kind === "rule"
+              ? (e.rule.level === "global" ? "alle" : e.rule.level === "user" ? "alle meine Chats" : "nur ein Chat") : piiDecisionReach(e.item)}`))
+            view.button(rating, "Löschen", "ghost", () => void remove([e]))
+            return { content: text, rating }
+          },
+        })
+      }
+
+      api = openDialog("PII in diesem Chat", "x-large", (view) => {
+        if (state.mode === "decisions") saved(view)
+        else values(view)
+        if (state.mode === "values") view.button(view.footer, "Gemerkte Entscheidungen", "ghost", () => mode("decisions"))
         view.button(view.footer, "Schließen", "contrast", () => view.close())
       })
       if (api) void load()

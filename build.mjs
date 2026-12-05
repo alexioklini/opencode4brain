@@ -58,7 +58,7 @@ writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n'
 const PII_WINDOW_NAMES = ["createVaultClient", "PII_DECISION_ORDER", "PII_DECISION_SHORT", "piiChoiceSummary",
   "piiColumnCount", "piiColumnName", "piiColumnSamples", "piiContextLine", "piiDecisionLabel",
   "piiIsColumn", "piiItemGroup", "piiItemTitle", "piiReviewGroups", "piiType",
-  "piiSortedFindings", "piiGroupTitle", "piiGroupExamples", "piiFindingFooter", "piiColumnRuleLine", "piiDecisionReach"]
+  "piiSortedFindings", "piiKeepOrder", "piiFindingKey", "piiReviewParts", "PII_SORT_KEYS", "piiSortList", "piiNextSort", "piiFilter", "piiTypeCounts", "piiGroupTitle", "piiGroupExamples", "piiFindingFooter", "piiColumnRuleLine", "piiDecisionReach"]
 writeFileSync(path.join(root, "setup", "ui", "pii-core.js"), banner + "// The plugin's core for the PII review in the app's window (setup/ui/pii.js).\n"
   + "var BrainPII = (function () {\n\"use strict\";\n" + stamp + read("core.js") + "\nreturn { " + PII_WINDOW_NAMES.join(", ") + " }\n})();\n")
 // dist/ alone is a complete local plugin folder.

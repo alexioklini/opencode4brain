@@ -6,8 +6,8 @@ import vm from "node:vm"
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
-  piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings,
-  piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup, piiFalsePositiveQuestion, PII_COLUMN_NOTE,
+  piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
+  piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
   piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
   feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate,
@@ -469,11 +469,6 @@ test("a column is one review item: its title, its group, its choices", () => {
   assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(single, decision, true)),
     ["maskieren", "nur dieser Chat", "Fehlalarm"])
   assert.equal(core.piiDecisionLabel(undefined, "false_positive"), "Fehlalarm, für mich merken")
-  assert.match(core.PII_COLUMN_NOTE, /Fehlalarm“ gilt bei einer Spalte nur für diesen Chat/)
-  assert.equal(core.piiFalsePositiveQuestion(items),
-    "2 Werte werden für dich nie mehr maskiert, auch nicht in deinen anderen Chats. 2 Spalten gelten nur in diesem Chat als Fehlalarm.")
-  assert.equal(core.piiFalsePositiveQuestion([COLUMN]), "1 Spalte gilt nur in diesem Chat als Fehlalarm.")
-  assert.equal(core.piiFalsePositiveQuestion([single]), "1 Wert wird für dich nie mehr maskiert, auch nicht in deinen anderen Chats.")
   // A column counts as one entry of the review, whatever it holds.
   assert.equal(core.piiChoiceSummary(items, { 4: "false_positive", 5: "once" }), "2 maskieren und merken · 1 nur dieser Chat · 1 Fehlalarm")
 })
@@ -871,4 +866,60 @@ test("a notice of the update service is passed on once, a new version again afte
   assert.deepEqual(said, ["available:available-9", "available:available-9", "forced:forced-c1", "forced:forced-c1", "updated:updated-9"])
   assert.equal(core.updateToastVariant("forced", "tui"), "warning")
   assert.equal(core.updateToastVariant("forced", "gui"), "error")
+})
+
+test("an open /pii list: undecided on top, rated below, each in a fixed order", () => {
+  const f = (entity_type, index, rating) => ({ entity_type, index, rating, text: entity_type + index })
+  const first = core.piiKeepOrder(null, [f("PERSON", 1, "confirmed"), f("PERSON", 2, "open"), f("IBAN_CODE", 1, "open")])
+  assert.deepEqual(plain(first.map(core.piiFindingKey)), ["IBAN_CODE#1", "PERSON#2", "PERSON#1"], "opened anew: open values first")
+  const order = first.map(core.piiFindingKey)
+  const next = core.piiKeepOrder(order, [f("PERSON", 1, "confirmed"), f("PERSON", 2, "false_positive"), f("IBAN_CODE", 1, "open"), f("EMAIL_ADDRESS", 1, "open")])
+  assert.deepEqual(plain(next.map(core.piiFindingKey)), ["IBAN_CODE#1", "EMAIL_ADDRESS#1", "PERSON#2", "PERSON#1"],
+    "open values on top, a rated one moves down; within each part the order holds")
+  const parts = core.piiReviewParts([{ index: 1 }, { index: 2 }, { index: 3 }], { 2: "false_positive" })
+  assert.deepEqual(plain(parts.open.map((item) => item.index)), [1, 3])
+  assert.deepEqual(plain(parts.decided.map((item) => item.index)), [2])
+})
+
+test("lists sort by #, content, type or rating; equal entries keep their order", () => {
+  const list = [
+    { entity_type: "PERSON", index: 2, order: 3, text: "Zoe", rating: "false_positive" },
+    { entity_type: "IBAN_CODE", index: 1, order: 1, text: "AT61", rating: "open" },
+    { entity_type: "PERSON", index: 1, order: 2, text: "Ärger", rating: "confirmed" },
+  ]
+  const texts = (sort, ratingOf) => plain(core.piiSortList(list, sort, ratingOf).map((entry) => entry.text))
+  assert.deepEqual(texts(null), ["Zoe", "AT61", "Ärger"])
+  assert.deepEqual(texts({ key: "order" }), ["AT61", "Ärger", "Zoe"])
+  assert.deepEqual(texts({ key: "text" }), ["Ärger", "AT61", "Zoe"], "German order: Ä with A")
+  assert.deepEqual(texts({ key: "type", desc: true }), ["Zoe", "Ärger", "AT61"])
+  assert.deepEqual(texts({ key: "rating" }), ["AT61", "Ärger", "Zoe"])
+  assert.deepEqual(texts({ key: "rating" }, () => "confirmed"), ["Zoe", "AT61", "Ärger"], "all alike: as they were")
+  assert.deepEqual(plain(core.piiNextSort({ key: "text", desc: false }, "text")), { key: "text", desc: true })
+  assert.deepEqual(plain(core.piiNextSort({ key: "text", desc: true }, "type")), { key: "type", desc: false })
+  assert.deepEqual(plain(core.PII_SORT_KEYS.map((pair) => pair[1])), ["#", "Inhalt", "Art", "Bewertung"])
+  const cycle = []
+  for (let sort = core.piiCycleSort(null); sort; sort = core.piiCycleSort(sort)) cycle.push(core.piiSortLabel(sort))
+  assert.deepEqual(cycle, ["sortiert: Reihenfolge", "sortiert: Inhalt", "sortiert: Art", "sortiert: Bewertung"])
+})
+
+test("search and type filter: words anywhere in value, spellings, context or type", () => {
+  const list = [
+    { entity_type: "PERSON", index: 1, text: "Lukas Maier", surfaces: ["Lukas Maier", "L. Maier"], context: "Bericht an Herrn Mag." },
+    { entity_type: "IBAN_CODE", index: 1, text: "AT61 1904", surfaces: ["AT61 1904"], context: "Konto" },
+    { entity_type: "PERSON", index: 2, text: "Anna Huber", surfaces: ["Anna Huber"], context: "" },
+  ]
+  const texts = (query, type) => plain(core.piiFilter(list, query, type).map((entry) => entry.text))
+  assert.deepEqual(texts(""), ["Lukas Maier", "AT61 1904", "Anna Huber"])
+  assert.deepEqual(texts("l. maier"), ["Lukas Maier"], "a spelling")
+  assert.deepEqual(texts("herrn maier"), ["Lukas Maier"], "every word, anywhere")
+  assert.deepEqual(texts("iban"), ["AT61 1904"], "the type's name")
+  assert.deepEqual(texts("", "PERSON"), ["Lukas Maier", "Anna Huber"])
+  assert.deepEqual(texts("anna", "IBAN_CODE"), [])
+  assert.deepEqual(plain(core.piiTypeCounts(list)), [{ type: "PERSON", title: "Person", count: 2 }, { type: "IBAN_CODE", title: "IBAN", count: 1 }])
+})
+
+test("a column of a table is one line in /pii, by its name", () => {
+  assert.match(core.piiGroupTitle({ entity_type: "PERSON", count: 1200, column: { label: "Nachname", source: "kunden.csv" } }), /^Spalte „Nachname“ · 1.200 Werte$/)
+  assert.equal(core.piiGroupExamples({ count: 1200, examples: ["Huber", "Koch"], column: { label: "Nachname", source: "kunden.csv" } }), "kunden.csv · z. B. Huber, Koch …")
+  assert.equal(core.piiGroupTitle({ entity_type: "PERSON", count: 3 }), "3 × Person aus Tabellenspalten", "a service before 1.5.5")
 })

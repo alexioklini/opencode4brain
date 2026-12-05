@@ -40,6 +40,7 @@ var piiRoutes = []struct {
 }{
 	{"POST", regexp.MustCompile(`^/v1/review/[A-Za-z0-9_-]{1,80}/(attend|resolve)$`)},
 	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/findings(\?[A-Za-z0-9_=&%.-]{0,200})?$`)},
+	{"POST", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/columns$`)},
 	{"GET", regexp.MustCompile(`^/v1/(decisions|column-rules)$`)},
 	{"POST", regexp.MustCompile(`^/v1/decisions$`)},
 	{"DELETE", regexp.MustCompile(`^/v1/column-rules/[A-Za-z0-9_-]{1,80}$`)},

@@ -337,8 +337,9 @@ def test_a_large_table_is_listed_as_groups_and_in_pages_and_only_asked_placehold
     grouped = engine.findings("s", limit=50, columns="group")
     assert [f["text"] for f in grouped["findings"]] == ["Konrad Wiesinger"]
     assert (grouped["total"], grouped["values"], grouped["open"]) == (1, everything["values"], 1)
-    assert [(g["entity_type"], g["rating"], g["masked"]) for g in grouped["groups"]] == \
-        [("EMAIL_ADDRESS", "confirmed", True), ("PERSON", "confirmed", True), ("PHONE_NUMBER", "confirmed", True)]
+    assert [(g["column"]["label"], g["entity_type"], g["rating"], g["masked"]) for g in grouped["groups"]] == \
+        [("E-Mail", "EMAIL_ADDRESS", "confirmed", True), ("Telefon", "PHONE_NUMBER", "confirmed", True),
+         ("Vorname + Nachname", "PERSON", "confirmed", True)]
     assert sum(g["count"] for g in grouped["groups"]) == len(by_rule)
     assert all(1 <= len(g["examples"]) <= 3 for g in grouped["groups"])
 
@@ -368,6 +369,88 @@ def test_a_large_table_is_listed_as_groups_and_in_pages_and_only_asked_placehold
     assert (len(paged["findings"]), paged["total"]) == (1, count)
     assert client.get("/v1/sessions/s/findings?limit=999999", headers=auth).status_code == 422
     assert client.get("/v1/sessions/s/findings", headers=auth).json()["findings"] == everything["findings"]
+
+
+MAILS = ("Nachname;E-Mail;E-Mail privat\nHuber;a@b.at;a@privat.at\nKoch;k@b.at;k@privat.at\n"
+         "Gruber;g@b.at;g@privat.at\n")
+
+
+def test_columns_of_the_same_type_are_listed_and_rated_apart(make_engine):
+    engine = make_engine({})
+    result, _ = review(engine, text=MAILS)
+    engine.resolve_review(result["review"]["id"], {}, "once")
+    anon(engine, "s", MAILS)
+    groups = engine.findings("s", columns="group")["groups"]
+    assert [(g["column"], g["entity_type"], g["rating"], g["count"]) for g in groups] == [
+        ({"label": "E-Mail", "source": "Werkzeug read · kunden.csv"}, "EMAIL_ADDRESS", "once", 3),
+        ({"label": "E-Mail privat", "source": "Werkzeug read · kunden.csv"}, "EMAIL_ADDRESS", "once", 3),
+        ({"label": "Nachname", "source": "Werkzeug read · kunden.csv"}, "PERSON", "once", 3)]
+    work, private = groups[0], groups[1]
+    assert work["key"] != private["key"] and work["examples"] == ["a@b.at", "k@b.at", "g@b.at"]
+    only = engine.findings("s", columns="only", column=private["key"])["findings"]
+    assert sorted(f["text"] for f in only) == ["a@privat.at", "g@privat.at", "k@privat.at"]
+
+    # One column called a false positive: only its values are released, the other column stays.
+    assert engine.decide_column("s", private["key"], "false_positive") == {"status": "ok", "values": 3}
+    assert engine.decide_column("s", "unbekannt", "confirmed") is None
+    assert engine.decide_column("t", private["key"], "confirmed") is None
+    after = {g["column"]["label"]: (g["key"], g["rating"], g["masked"]) for g in engine.findings("s", columns="group")["groups"]}
+    assert after["E-Mail privat"] == (private["key"], "false_positive", False)
+    assert after["E-Mail"] == (work["key"], "once", True)
+    masked = anon(engine, "s", MAILS)["texts"][0]
+    assert "[[EMAIL_ADDRESS_1]];a@privat.at" in masked and "k@privat.at" in masked
+    assert engine.store.events(kind="decision")[0]["data"]["column"] == private["key"]
+
+    # Deleting the chat takes its columns along.
+    engine.delete_session("s")
+    assert engine.store.db.execute("SELECT COUNT(*) FROM column_members WHERE session_id='s'").fetchone()[0] == 0
+
+
+def test_a_column_is_rated_anew_over_http(make_engine):
+    engine = make_engine({})
+    result, _ = review(engine, text=MAILS)
+    engine.resolve_review(result["review"]["id"], {}, "once")
+    anon(engine, "s", MAILS)
+    client = TestClient(create_app(engine, "geheim"))
+    auth = {"Authorization": "Bearer geheim"}
+    groups = client.get("/v1/sessions/s/findings?columns=group", headers=auth).json()["groups"]
+    key = next(g["key"] for g in groups if g["column"]["label"] == "E-Mail")
+    listed = client.get(f"/v1/sessions/s/findings?columns=only&column={key}", headers=auth).json()
+    assert sorted(f["text"] for f in listed["findings"]) == ["a@b.at", "g@b.at", "k@b.at"]
+    assert client.get("/v1/sessions/s/findings?columns=only&column=a/b", headers=auth).status_code == 422
+    assert client.post("/v1/sessions/s/columns", headers=auth, json={"key": key, "decision": "false_positive"}).json() == \
+        {"status": "ok", "values": 3}
+    assert client.post("/v1/sessions/s/columns", headers=auth, json={"key": key, "decision": "vielleicht"}).status_code == 400
+    assert client.post("/v1/sessions/s/columns", headers=auth, json={"key": "gibtsnicht", "decision": "once"}).status_code == 404
+    assert client.post("/v1/sessions/s/columns", headers=auth, json={"key": "a b", "decision": "once"}).status_code == 422
+    ratings = {g["column"]["label"]: g["rating"] for g in client.get("/v1/sessions/s/findings?columns=group", headers=auth).json()["groups"]}
+    assert ratings == {"E-Mail": "false_positive", "E-Mail privat": "once", "Nachname": "once"}
+
+
+def test_a_column_called_a_false_positive_in_the_review_is_listed_and_can_be_rated_anew(make_engine):
+    engine = make_engine({})
+    result, items = review(engine)
+    mails = next(item["index"] for item in items if item["text"] == "E-Mail")
+    engine.resolve_review(result["review"]["id"], {mails: "false_positive"}, "once")
+    assert "anna.huber@example.at" in anon(engine, "s", CSV)["texts"][0]
+    found = engine.findings("s", columns="group")
+    group = next(g for g in found["groups"] if g["column"]["label"] == "E-Mail")
+    assert {k: group[k] for k in ("entity_type", "rating", "masked", "count")} == \
+        {"entity_type": "EMAIL_ADDRESS", "rating": "false_positive", "masked": False, "count": 3}
+    assert group["examples"] == ["anna.huber@example.at", "max.koch@example.at", "eva@example.org"]
+    assert group["column"]["source"] == "Werkzeug read · kunden.csv"
+    # Not values of the vault (no placeholder): `values` counts as before.
+    assert found["values"] == engine.findings("s")["values"]
+    only = engine.findings("s", columns="only", column=group["key"])
+    assert only["total"] == 3 and {(f["text"], f["token"], f["rating"], f["reason"], f["masked"]) for f in only["findings"]} == {
+        (text, "", "false_positive", "column", False) for text in ("anna.huber@example.at", "max.koch@example.at", "eva@example.org")}
+
+    # Rated anew: masked from the next time the table comes.
+    assert engine.decide_column("s", group["key"], "once") == {"status": "ok", "values": 3}
+    masked = anon(engine, "s", CSV)["texts"][0]
+    assert "@example" not in masked and "[[EMAIL_ADDRESS_1]]" in masked
+    after = next(g for g in engine.findings("s", columns="group")["groups"] if g["key"] == group["key"])
+    assert (after["rating"], after["masked"], after["count"]) == ("once", True, 3)
 
 
 def test_mask_and_remember_a_column_holds_in_every_chat(make_engine):

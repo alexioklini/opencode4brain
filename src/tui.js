@@ -47,6 +47,18 @@ const plugin = {
       return route && route.type === "session" ? route.sessionID : ""
     }
 
+    // Marking in the terminal, as in fzf: Tab marks the value under the cursor, alt+a every value
+    // that contains a text (asked for; empty: all, again: none). What is marked is rated at once
+    // with the keys that otherwise act on all. The app and the desktop app tick boxes instead.
+    const MARK = "✓ "
+    async function markMatching(entries, marks, keyOf) {
+      const query = await ctx.ui.dialog.prompt({ title: "Markieren", placeholder: "Suchen (leer: alle)" })
+      if (query === undefined || query === null) return
+      const hits = piiFilter(entries, query, "")
+      const all = hits.length > 0 && hits.every((entry) => marks.has(keyOf(entry)))
+      for (const entry of hits) { if (all) marks.delete(keyOf(entry)); else marks.add(keyOf(entry)) }
+    }
+
     // ---- review of new findings: the request waits for this -----------------------
 
     async function reviewDialog(review) {
@@ -54,57 +66,83 @@ const plugin = {
       open = true
       const items = review.items || []
       const choices = {}
+      const marks = new Set()
       let cursor = "apply"
+      let sort = null
       const finish = async (decisions, rest, message) => {
         const result = await vault.resolve(review.id, decisions, rest)
         if (result && result.status === "resolved") toast(message, "success")
-        else toast("Diese Prüfung ist nicht mehr offen; die Werte wurden für diesen Chat maskiert.")
+        else toast("Nur für diesen Chat maskiert.")
       }
       try {
         for (;;) {
           let next = null
-          const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
+          let picked = null
+          const close = (action) => (value) => { next = action; picked = value; ctx.ui.dialog.clear() }
           const rows = [{
             title: "✔ Übernehmen und fortfahren",
             value: "apply",
             description: piiChoiceSummary(items, choices),
           }]
-          for (const group of piiReviewGroups(items)) {
+          // Not yet decided on top, decided below; the cursor stays on the value just chosen.
+          // Sorted (ctrl+s) each part is one list; otherwise grouped by type.
+          const parts = piiReviewParts(items, choices)
+          const choiceOf = (item) => choices[item.index] || "confirmed"
+          const grouped = (list) => (sort ? [{ title: piiSortLabel(sort), items: piiSortList(list, sort, choiceOf) }].filter((group) => group.items.length)
+            : piiReviewGroups(list))
+          for (const [label, list] of [["Ohne Entscheidung", parts.open], ["Bewertet", parts.decided]]) for (const group of grouped(list)) {
             for (const item of group.items) {
               rows.push({
-                title: piiItemTitle(item),
+                title: (marks.has(item.index) ? MARK : "") + piiItemTitle(item),
                 value: item.index,
-                category: `${group.title} (${group.items.length})`,
-                description: [piiContextLine(item, 30), item.source, item.masked && "bisher ohne Entscheidung maskiert",
-                  piiIsColumn(item) && PII_COLUMN_NOTE].filter(Boolean).join(" · "),
-                footer: piiDecisionLabel(item, choices[item.index] || "confirmed", true),
+                category: `${label} · ${group.title} (${group.items.length})`,
+                description: [piiContextLine(item, 30), item.source, item.masked && "bisher ohne Entscheidung maskiert"].filter(Boolean).join(" · "),
+                footer: choices[item.index] ? piiDecisionLabel(item, choices[item.index], true) : "(" + piiDecisionLabel(item, "confirmed", true) + ")",
               })
             }
           }
+          const some = marks.size
           const chosen = await ctx.ui.dialog.select({
-            title: `PII-Prüfung · ${items.length} ${items.length === 1 ? "neuer Fund" : "neue Funde"} · die Anfrage wartet`,
-            placeholder: "Enter wechselt die Einstufung: maskieren → Fehlalarm → nur dieser Chat",
+            title: `PII-Prüfung · ${items.length} ${items.length === 1 ? "neuer Fund" : "neue Funde"} · die Anfrage wartet`
+              + (some ? ` · ${some} markiert` : "") + (sort ? " · " + piiSortLabel(sort) : ""),
+            placeholder: "Enter: maskieren → Fehlalarm → nur dieser Chat",
             current: cursor,
             options: rows,
             actions: [
-              { bind: "ctrl+g", title: "Alle maskieren und merken", selection: "none", onTrigger: close("confirmed") },
-              { bind: "ctrl+f", title: "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
-              { bind: "ctrl+o", title: "Alle nur dieser Chat", selection: "none", onTrigger: close("once") },
+              { bind: "tab", title: "Markieren", onTrigger: close("mark") },
+              { bind: "alt+a", title: "Treffer markieren", selection: "none", onTrigger: close("match") },
+              { bind: "ctrl+g", title: some ? "Markierte maskieren" : "Alle maskieren und merken", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+f", title: some ? "Markierte Fehlalarm" : "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "ctrl+o", title: some ? "Markierte nur dieser Chat" : "Alle nur dieser Chat", selection: "none", onTrigger: close("once") },
+              { bind: "ctrl+s", title: "Sortieren", selection: "none", onTrigger: close("sort") },
             ],
           })
+          if (next === "sort") { sort = piiCycleSort(sort); continue }
+          if (next === "mark") {
+            if (typeof picked === "number") { if (marks.has(picked)) marks.delete(picked); else marks.add(picked); cursor = picked }
+            continue
+          }
+          if (next === "match") { await markMatching(items, marks, (item) => item.index); continue }
+          if (next && some) {
+            // The marked ones get the choice and move down; the dialog stays.
+            for (const index of marks) choices[index] = next
+            marks.clear()
+            continue
+          }
           if (next === "false_positive") {
             const ok = await ctx.ui.dialog.confirm({ title: "Fehlalarm",
-              message: `Alle ${items.length} Einträge als Fehlalarm merken? ${piiFalsePositiveQuestion(items)}`,
+              message: `Alle ${items.length} als Fehlalarm merken?`,
               label: { confirm: "Merken" } })
             if (!ok) continue
           }
-          if (next) return await finish({}, next, `${items.length} Funde: ${PII_DECISION[next]}. Die Anfrage läuft weiter.`)
+          if (next) return await finish({}, next, "Übernommen.")
           if (chosen === undefined || chosen === null) {
             // Closed without deciding: safe side, and asked again in the next chat.
-            return await finish({}, "once", "Nicht entschieden: für diesen Chat maskiert. /pii zeigt die Funde.")
+            return await finish({}, "once", "Nur für diesen Chat maskiert.")
           }
-          if (chosen === "apply") return await finish(choices, "confirmed", piiChoiceSummary(items, choices) + ". Die Anfrage läuft weiter.")
-          choices[chosen] = piiNextDecision(choices[chosen] || "confirmed")
+          if (chosen === "apply") return await finish(choices, "confirmed", "Übernommen.")
+          // Enter: first „maskieren“ (the value is decided now), then on through the three.
+          choices[chosen] = choices[chosen] ? piiNextDecision(choices[chosen]) : "confirmed"
           cursor = chosen
         }
       } catch (error) {
@@ -124,52 +162,93 @@ const plugin = {
       const choice = await ctx.ui.dialog.select({
         title: `${finding.text} (${piiType(finding.entity_type)}, ${piiFindingFooter(finding)})`,
         options: [
-          { title: PII_DECISION.confirmed, value: "confirmed", description: "In allen deinen Chats, ohne erneut zu fragen" },
-          { title: PII_DECISION.once, value: "once", description: "Im nächsten Chat wird wieder gefragt" },
-          { title: PII_DECISION.false_positive, value: "false_positive", description: "Für dich nie mehr maskieren, in keinem deiner Chats" },
-          { title: "Entscheidung löschen", value: "reset", description: "Bleibt in diesem Chat maskiert; beim nächsten Mal wird gefragt" },
-          { title: "Schreibweisen und Platzhalter", value: "details" },
+          ...PII_DECISION_ORDER.map((decision) => ({ title: PII_DECISION[decision], value: decision })),
+          ...(finding.rating !== "open" ? [{ title: "Zurücksetzen", value: "reset" }] : []),
           { title: "Zurück", value: "back" },
         ],
       })
       if (!choice || choice === "back") return
-      if (choice === "details") {
-        return ctx.ui.dialog.alert({ title: finding.text,
-          message: [`Art: ${piiType(finding.entity_type)} · ${piiFindingFooter(finding)}`, "", "Schreibweisen in diesem Chat:",
-            ...finding.surfaces.map((surface, index) => `  ${index ? finding.token.replace("]]", "v" + (index + 1) + "]]") : finding.token}  ${surface}`)].join("\n") })
-      }
       await rate(sessionID, [finding], choice)
     }
 
+    // A table column: rated as a whole (service ≥ 1.5.5), or its values looked at.
+    async function columnMenu(sessionID, group) {
+      const column = { column: { headers: [group.column.label] }, entity_type: group.entity_type, text: group.column.label }
+      const choice = await ctx.ui.dialog.select({
+        title: piiGroupTitle(group),
+        options: [
+          { title: "Werte anzeigen", value: "show" },
+          ...PII_DECISION_ORDER.filter((decision) => decision !== group.rating)
+            .map((decision) => ({ title: piiDecisionLabel(column, decision), value: decision })),
+          { title: "Zurück", value: "back" },
+        ],
+      })
+      if (!choice || choice === "back") return null
+      if (choice === "show") return "show"
+      await vault.decideColumn(sessionID, group.key, choice)
+      toast("Übernommen.", "success")
+      return null
+    }
+
     async function decisionsPanel() {
+      const marks = new Set()
+      let cursor
       for (;;) {
         const [values, rules] = await Promise.all([vault.decisions(), vault.columnRules().catch(() => [])])
-        const decisions = [...rules.map((rule) => ({ rule })), ...values]
+        const decisions = [
+          ...rules.map((rule) => ({ rule, key: "r" + rule.id, text: piiColumnRuleLine(rule), entity_type: rule.entity_type })),
+          ...values.map((item) => ({ item, key: `v${item.scope_id}|${item.entity_type}|${item.text}`, text: item.text, entity_type: item.entity_type })),
+        ]
+        for (const key of [...marks]) if (!decisions.some((entry) => entry.key === key)) marks.delete(key)
+        let next = null
+        let picked = null
+        const close = (action) => (value) => { next = action; picked = value; ctx.ui.dialog.clear() }
         const chosen = await ctx.ui.dialog.select({
-          title: "Meine gemerkten Entscheidungen",
+          title: "Gemerkte Entscheidungen" + (marks.size ? ` · ${marks.size} markiert` : ""),
+          placeholder: "Suchen …",
+          ...(cursor !== undefined && cursor < decisions.length ? { current: cursor } : {}),
           options: decisions.length
-            ? decisions.map((item, index) => item.rule
-              ? { title: "Spalte „" + item.rule.label + "“", value: index, category: "Spaltenregeln",
-                  description: piiColumnRuleLine(item.rule), footer: "Enter löscht" }
+            ? decisions.map((entry, index) => entry.rule
+              ? { title: (marks.has(entry.key) ? MARK : "") + entry.text, value: index, footer: "Enter löscht" }
               : {
-                title: item.text, value: index, category: piiDecisionReach(item) === "nur ein Chat" ? "Einzelne Chats" : "Alle meine Chats",
-                description: piiType(item.entity_type), footer: (item.decision === "false_positive" ? "Fehlalarm" : "maskieren") + " – Enter löscht",
+                title: (marks.has(entry.key) ? MARK : "") + entry.text, value: index,
+                description: `${piiType(entry.item.entity_type)} · ${entry.item.decision === "false_positive" ? "Fehlalarm" : "maskieren"} · ${piiDecisionReach(entry.item)}`,
+                footer: "Enter löscht",
               })
             : [{ title: "Keine Entscheidungen gespeichert", value: null, disabled: true }],
+          actions: [
+            { bind: "tab", title: "Markieren", onTrigger: close("mark") },
+            { bind: "alt+a", title: "Treffer markieren", selection: "none", onTrigger: close("match") },
+            { bind: "ctrl+d", title: "Markierte löschen", selection: "none", onTrigger: close("delete") },
+          ],
         })
-        if (chosen === undefined || chosen === null) return
-        const item = decisions[chosen]
-        if (item.rule) {
-          const sure = await ctx.ui.dialog.confirm({ title: "Spaltenregel löschen",
-            message: `${piiColumnRuleLine(item.rule)}: Regel löschen? Beim nächsten Mal wird wieder nach der Spalte gefragt.`,
-            label: { confirm: "Löschen" } })
-          if (sure) await vault.deleteColumnRule(item.rule.id)
+        const remove = async (list) => {
+          for (const entry of list) {
+            if (entry.rule) await vault.deleteColumnRule(entry.rule.id)
+            else await vault.decide(entry.item.scope_id, [{ entity_type: entry.item.entity_type, text: entry.item.text, decision: "reset" }])
+          }
+        }
+        if (next === "mark") {
+          if (typeof picked === "number") { const key = decisions[picked].key; if (marks.has(key)) marks.delete(key); else marks.add(key); cursor = picked }
           continue
         }
-        const ok = await ctx.ui.dialog.confirm({ title: "Entscheidung löschen",
-          message: `„${item.text}“ (${piiType(item.entity_type)}): Entscheidung löschen? Beim nächsten Vorkommen wird wieder gefragt.`,
+        if (next === "match") { await markMatching(decisions, marks, (entry) => entry.key); continue }
+        if (next === "delete") {
+          const list = decisions.filter((entry) => marks.has(entry.key))
+          if (!list.length) { toast("Nichts markiert."); continue }
+          if (await ctx.ui.dialog.confirm({ title: "Löschen", message: `${list.length} Entscheidungen löschen?`, label: { confirm: "Löschen" } })) {
+            await remove(list)
+            marks.clear()
+          }
+          continue
+        }
+        if (chosen === undefined || chosen === null) return
+        const entry = decisions[chosen]
+        cursor = chosen
+        const ok = await ctx.ui.dialog.confirm({ title: "Löschen",
+          message: entry.rule ? `${entry.text} löschen?` : `„${entry.text}“ (${piiType(entry.entity_type)}) löschen?`,
           label: { confirm: "Löschen" } })
-        if (ok) await vault.decide(item.scope_id, [{ entity_type: item.entity_type, text: item.text, decision: "reset" }])
+        if (ok) await remove([entry])
       }
     }
 
@@ -178,68 +257,116 @@ const plugin = {
       if (!sessionID) return toast("Keine Sitzung geöffnet.")
       if (open) return
       open = true
-      // The list is loaded a page at a time. Values that a column rule decided (a table brings
-      // thousands) are one line per type; `group` is the type whose values are being looked at.
-      let limit = PII_PAGE
+      // Up to 1000 values at once. Values that a column rule decided (a table brings thousands) are
+      // one line per column; `group` is the column whose values are being looked at.
+      let load = 1000
       let group = null
+      // The list keeps its order while it is open, and the cursor stays on the value just rated.
+      let order = null
+      let sort = null
+      let cursor
+      const marks = new Set()
       const rated = (rating) => (PII_RATING[rating] ? PII_RATING[rating][0].toUpperCase() + PII_RATING[rating].slice(1) : rating)
+      const leave = () => { group = null; load = 1000; order = null; cursor = undefined; marks.clear() }
       try {
         for (;;) {
-          const data = await vault.findings(sessionID, group ? { limit, columns: "only", type: group.entity_type } : { limit, columns: "group" })
-          const findings = piiSortedFindings(data.findings)
+          // A chat the service has never seen holds nothing yet.
+          const query = group
+            ? (group.column ? { limit: load, columns: "only", column: group.key } : { limit: load, columns: "only", type: group.entity_type })
+            : { limit: load, columns: "group" }
+          const data = await vault.findings(sessionID, query)
+            .catch((error) => { if (error && error.status === 404) return { findings: [], groups: [] }; throw error })
+          const kept = piiKeepOrder(order, data.findings)
+          order = kept.map(piiFindingKey)
+          // Sorted (ctrl+s) within each part: undecided on top stays.
+          const findings = [...piiSortList(kept.filter((finding) => finding.rating === "open"), sort),
+            ...piiSortList(kept.filter((finding) => finding.rating !== "open"), sort)]
           const openOnes = findings.filter((finding) => finding.rating === "open")
           const groups = group ? [] : data.groups || []
           const total = typeof data.total === "number" ? data.total : findings.length
           const values = typeof data.values === "number" ? data.values : findings.length
           let next = null
-          const close = (action) => () => { next = action; ctx.ui.dialog.clear() }
+          let picked = null
+          const close = (action) => (value) => { next = action; picked = value; ctx.ui.dialog.clear() }
+          // Without a decision on top, rated below (columns a rule decided among them).
+          const row = (finding, index) => ({
+            title: (marks.has(piiFindingKey(finding)) ? MARK : "") + finding.text,
+            value: index,
+            category: finding.rating === "open" ? "Ohne Entscheidung" : "Bewertet",
+            description: [piiType(finding.entity_type), finding.surfaces.length > 1 && "Schreibweisen: " + finding.surfaces.join(" · ")].filter(Boolean).join(" · "),
+            footer: piiFindingFooter(finding),
+          })
           const options = [
+            ...findings.map(row).filter((option) => option.category === "Ohne Entscheidung"),
             ...groups.map((entry, index) => ({
-              title: piiGroupTitle(entry), value: "group:" + index, category: "Tabellenspalten",
+              title: piiGroupTitle(entry), value: "group:" + index, category: "Bewertet",
               description: piiGroupExamples(entry),
-              footer: [rated(entry.rating), "Spaltenregel", entry.masked ? "maskiert" : "nicht maskiert"].join(" · "),
+              footer: [rated(entry.rating), entry.masked ? "maskiert" : "nicht maskiert"].join(" · "),
             })),
-            ...findings.map((finding, index) => ({
-              title: finding.text + (finding.surfaces.length > 1 ? ` (+${finding.surfaces.length - 1} Schreibweisen)` : ""),
-              value: index,
-              category: rated(finding.rating),
-              description: `${piiType(finding.entity_type)} · ${finding.token}`,
-              footer: [piiReason(finding), finding.masked ? "maskiert" : "nicht maskiert"].filter(Boolean).join(" · "),
-            })),
-            ...(total > findings.length ? [{ title: `Weitere anzeigen (${total - findings.length})`, value: "more", category: "Mehr" }] : []),
+            ...findings.map(row).filter((option) => option.category === "Bewertet"),
+            ...(total > findings.length ? [{ title: `Weitere laden (${total - findings.length})`, value: "more", category: "Mehr" }] : []),
             ...(group ? [{ title: "Zurück zur Übersicht", value: "back", category: "Mehr" }] : []),
           ]
+          const some = marks.size
           const chosen = await ctx.ui.dialog.select({
-            title: group
-              ? `${piiType(group.entity_type)} aus Tabellenspalten · ${total} Werte`
-              : `PII in diesem Chat · ${values} Werte · ${typeof data.open === "number" ? data.open : openOnes.length} ohne Entscheidung`,
+            title: (group
+              ? `${group.column ? piiGroupTitle(group) : piiType(group.entity_type) + " aus Tabellenspalten"} · ${total} Werte`
+              : `PII in diesem Chat · ${values} Werte · ${typeof data.open === "number" ? data.open : openOnes.length} ohne Entscheidung`)
+              + (some ? ` · ${some} markiert` : "") + (sort ? " · " + piiSortLabel(sort) : ""),
             placeholder: "Suchen …",
+            // The cursor stays on the value just rated, wherever it stands now.
+            ...(cursor !== undefined && findings.some((finding) => piiFindingKey(finding) === cursor)
+              ? { current: findings.findIndex((finding) => piiFindingKey(finding) === cursor) } : {}),
             options: options.length ? options : [{ title: "Keine PII-Funde in diesem Chat.", value: null, disabled: true }],
             actions: [
-              { bind: "ctrl+g", title: "Offene maskieren und für mich merken", selection: "none", onTrigger: close("confirmed") },
-              { bind: "ctrl+f", title: "Offene Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "tab", title: "Markieren", onTrigger: close("mark") },
+              { bind: "alt+a", title: "Treffer markieren", selection: "none", onTrigger: close("match") },
+              { bind: "ctrl+g", title: some ? "Markierte maskieren" : "Offene maskieren", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+f", title: some ? "Markierte Fehlalarm" : "Offene Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "ctrl+o", title: some ? "Markierte nur dieser Chat" : "Offene nur dieser Chat", selection: "none", onTrigger: close("once") },
+              { bind: "ctrl+r", title: "Markierte zurücksetzen", selection: "none", onTrigger: close("reset") },
               { bind: "ctrl+d", title: "Gemerkte Entscheidungen", selection: "none", onTrigger: close("decisions") },
+              { bind: "ctrl+s", title: "Sortieren", selection: "none", onTrigger: close("sort") },
             ],
           })
           try {
             if (next === "decisions") { await decisionsPanel(); continue }
-            if (next) {
-              if (!openOnes.length) { toast("Keine Werte ohne Entscheidung."); continue }
-              if (next === "false_positive" && !(await ctx.ui.dialog.confirm({ title: "Fehlalarm",
-                message: `${openOnes.length} Werte als Fehlalarm merken? Sie werden für dich nie mehr maskiert.`, label: { confirm: "Merken" } }))) continue
-              await rate(sessionID, openOnes, next)
-              toast(`${openOnes.length} Werte: ${PII_DECISION[next]}.`, "success")
+            if (next === "sort") { sort = piiCycleSort(sort); continue }
+            if (next === "mark") {
+              if (typeof picked === "number") {
+                const key = piiFindingKey(findings[picked])
+                if (marks.has(key)) marks.delete(key); else marks.add(key)
+                cursor = key
+              }
               continue
             }
-            if (chosen === "more") { limit += PII_PAGE; continue }
-            if (chosen === "back") { group = null; limit = PII_PAGE; continue }
-            if (typeof chosen === "string" && chosen.startsWith("group:")) { group = groups[Number(chosen.slice(6))]; limit = PII_PAGE; continue }
+            if (next === "match") { await markMatching(findings, marks, piiFindingKey); continue }
+            if (next) {
+              // The marked ones, else (except for a reset) those without a decision.
+              const list = some ? findings.filter((finding) => marks.has(piiFindingKey(finding))) : next === "reset" ? [] : openOnes
+              if (!list.length) { toast(next === "reset" ? "Nichts markiert." : "Keine Werte ohne Entscheidung."); continue }
+              if (next === "false_positive" && !(await ctx.ui.dialog.confirm({ title: "Fehlalarm",
+                message: `${list.length} Werte als Fehlalarm merken?`, label: { confirm: "Merken" } }))) continue
+              await rate(sessionID, list, next)
+              marks.clear()
+              toast("Übernommen.", "success")
+              continue
+            }
+            if (chosen === "more") { load += 1000; continue }
+            if (chosen === "back") { leave(); continue }
+            if (typeof chosen === "string" && chosen.startsWith("group:")) {
+              const column = groups[Number(chosen.slice(6))]
+              if (column.column && column.key && (await columnMenu(sessionID, column)) !== "show") continue
+              leave()
+              group = column
+              continue
+            }
             if (chosen === undefined || chosen === null) {
               if (!group) return
-              group = null
-              limit = PII_PAGE
+              leave()
               continue
             }
+            cursor = piiFindingKey(findings[chosen])
             await findingMenu(sessionID, findings[chosen])
           } catch (error) {
             fail(error)

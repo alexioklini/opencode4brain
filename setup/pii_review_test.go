@@ -89,13 +89,13 @@ func TestPiiCallPassesOnlyTheReviewWithTheUsersKey(t *testing.T) {
 		t.Errorf("at the vault: %q", seen)
 	}
 	for _, ok := range [][2]string{{"GET", "/v1/sessions/ses_1/findings?limit=100&columns=group"}, {"GET", "/v1/decisions"},
-		{"GET", "/v1/column-rules"}, {"POST", "/v1/decisions"}, {"DELETE", "/v1/column-rules/7"}} {
+		{"GET", "/v1/column-rules"}, {"POST", "/v1/decisions"}, {"DELETE", "/v1/column-rules/7"}, {"POST", "/v1/sessions/ses_1/columns"}} {
 		if code, _ := call(ok[0], ok[1], ""); code != 200 {
 			t.Errorf("%s %s refused: %d", ok[0], ok[1], code)
 		}
 	}
-	if last := seen[len(seen)-1]; !strings.HasPrefix(last, "DELETE /v1/column-rules/7 Bearer lru-user") {
-		t.Errorf("at the vault: %q", last)
+	if got := seen[len(seen)-2]; !strings.HasPrefix(got, "DELETE /v1/column-rules/7 Bearer lru-user") {
+		t.Errorf("at the vault: %q", got)
 	}
 	seen = seen[:1]
 	for _, bad := range [][2]string{{"GET", "/v1/review/r-1/attend"}, {"POST", "/v1/review/../stats/attend"},

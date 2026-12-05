@@ -552,7 +552,7 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   Hinweis); ist es geschlossen, übernimmt niemand und es gilt der Ablauf „Niemand da“.
 - Die Texte folgen der Regel für Oberflächen der App: keine Erklärsätze, keine Platzhalter
   (`[[PERSON_1]]`), keine Fachbegriffe; die Bedeutung der drei Entscheidungen steht im Tooltip.
-  Terminal und Desktop-App haben noch die längeren Texte.
+  Seit Plugin 0.15.0 zeigen Terminal und Desktop-App dieselben kurzen Texte.
 - Was der Dialog weiß (Gruppen, Spalten, Beschriftungen, Rückfrage bei „Alle Fehlalarm“, der
   Aufruf beim Dienst), kommt aus dem Kern des Plugins: `build.mjs` schreibt `src/core.js` als
   `setup/ui/pii-core.js` (wird mit eingecheckt, ein Test prüft, dass sie aktuell ist).
@@ -560,13 +560,16 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   der `opencode.json` (`vaultURL`, `userKey` bzw. `vaultKey`, `{file:…}` aufgelöst); die Seite
   sieht ihn nie. Durch kommen nur `POST /v1/review/<id>/attend` und `…/resolve`.
 - `autoReview: false` oder `protect: false` in den Plugin-Optionen schaltet auch diesen Dialog ab.
+- Bedienung wie in der Desktop-App (seit 0.12.1): oben „Ohne Entscheidung“, darunter „Bewertet“,
+  Werte bleiben beim Bewerten an ihrem Platz; Suche, Chips je Art, Sortieren per Spaltenkopf,
+  Häkchen mit Umschalt-Bereich und „Alle auswählen“, die Gewählten auf einmal bewerten.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
-  in der Desktop-App – alle Werte des Chats mit Platzhalter, Schreibweisen und Bewertung, je Wert
-  „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, Spaltenregeln als eine Zeile je Art,
-  „Offene maskieren …“, „Offene Fehlalarm“ (mit Rückfrage) und „Gemerkte Entscheidungen“ (auch
-  Spaltenregeln, je mit „Löschen“). Dafür lässt der App-Dienst zusätzlich `GET
-  /v1/sessions/<id>/findings`, `GET`/`POST /v1/decisions`, `GET /v1/column-rules` und `DELETE
-  /v1/column-rules/<id>` durch; was davon dem Nutzer gehört, entscheidet der Dienst an seinem
+  in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
+  „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,
+  eine Zeile je Tabellenspalte (als Ganzes bewertbar, „Werte anzeigen“) und „Gemerkte
+  Entscheidungen“ (auch Spaltenregeln; suchen, mehrere wählen, auf einmal löschen). Dafür lässt
+  der App-Dienst zusätzlich `GET /v1/sessions/<id>/findings`, `POST /v1/sessions/<id>/columns`,
+  `GET`/`POST /v1/decisions`, `GET /v1/column-rules` und `DELETE /v1/column-rules/<id>` durch; was davon dem Nutzer gehört, entscheidet der Dienst an seinem
   Schlüssel. Ein Prüfdialog geht vor: ein offenes `/pii` schließt sich für ihn.
 
 Der Prüfdialog besteht damit an **drei Stellen**: Terminal (`src/tui.js`), Desktop-App

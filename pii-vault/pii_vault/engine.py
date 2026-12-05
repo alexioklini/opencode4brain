@@ -20,6 +20,11 @@ from .vault import (GLOBAL, ORIGIN_RANK, TEAM, USER, Cache, Detections, SessionV
 
 MODES = ("full", "fast", "vault")
 DECISIONS = ("confirmed", "once", "false_positive")
+
+
+def column_key(entity_type: str, header: str, mark: str) -> str:
+    """A table column as the chat's list names it: short, the same for the same column."""
+    return digest("\x00".join((entity_type, header, mark)))[:16]
 # A false positive for these never rises from a user to a team or to all, however many say so:
 # what they hold opens something, or names exactly one person.
 NO_RISE = ("API_KEY", "DB_URI","IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "PASSPORT_ID", "AT_SVNR", "AT_DE_TAX_ID")
@@ -357,6 +362,7 @@ class Engine:
         or masked when nobody is asked."""
         rules = self._column_rules(session_id)
         for group in plan.groups:
+            self._note_members(session_id, vault, group, source)
             decisions = self._decisions(session_id, group.entity_type)
             rule = rules.get((group.entity_type, group.header, group.table))
             waiting: list[structured.Record] = []
@@ -410,6 +416,21 @@ class Engine:
             item["column"]["count"] = len(item["_values"])
             item["column"]["samples"] = list(item["_values"].values())[:3]
         vault.flush()
+
+    def _note_members(self, session_id: str, vault: SessionVault, group: structured.Group, source: str) -> None:
+        """Notes which column the values of `group` came from; a value keeps the first column it
+        stood in. Only values not noted before are written: the same table comes with every request."""
+        if vault.members is None:
+            vault.members = set(self.store.db.execute(
+                "SELECT entity_type, norm_key FROM column_members WHERE session_id=?", (session_id,)))
+        new = [record.norm_key for record in group.records if (group.entity_type, record.norm_key) not in vault.members]
+        if not new:
+            return
+        vault.members.update((group.entity_type, key) for key in new)
+        self.store.db.executemany(
+            "INSERT OR IGNORE INTO column_members (session_id, entity_type, norm_key, header, table_mark, label, source) "
+            "VALUES (?,?,?,?,?,?,?)",
+            [(session_id, group.entity_type, key, group.header, group.table, group.label, source) for key in new])
 
     def _mask_plan(self, vault: SessionVault, text: str, plan: structured.Plan) -> str:
         """Masks a text with tables: the cells of personal columns directly, everything else by
@@ -1036,6 +1057,32 @@ class Engine:
                 {"entity_type": entry["entity_type"], "decision": entry["decision"]} for entry in entries])
             return {"status": "ok", "saved": len(entries)}
 
+    def decide_column(self, session_id: str, key: str, decision: str, user: dict | None = None) -> dict | None:
+        """Rates a whole column of this chat anew (`key` as `findings` names its group).
+        None when the chat has no such column."""
+        with self.lock:
+            columns: dict[tuple, list[str]] = {}
+            for etype, norm_key, header, mark, label, source in self.store.db.execute(
+                    "SELECT entity_type, norm_key, header, table_mark, label, source FROM column_members WHERE session_id=?",
+                    (session_id,)):
+                if column_key(etype, header, mark) == key:
+                    columns.setdefault((etype, header, mark, label, source), []).append(norm_key)
+            if not columns:
+                return None
+            vault = self.vault(session_id)
+            count = 0
+            for (etype, header, mark, label, source), keys in columns.items():
+                values = []
+                for norm_key in keys:
+                    entity = vault.entities.get(vault.by_norm.get((etype, norm_key)))
+                    values.append((norm_key, entity.surfaces[0] if entity is not None and entity.surfaces else ""))
+                self._decide_column(session_id, etype, values, decision, (header, mark, label, source), user)
+                count += len(values)
+            self.store.event("decision", session_id, user=user["id"] if user else None,
+                             decisions=[{"entity_type": etype, "decision": decision} for etype, *_ in columns],
+                             column=key, values=count)
+            return {"status": "ok", "values": count}
+
     def _renote(self, session_id: str, etype: str, key: str, found) -> None:
         """A value of a chat whose treatment changed by a decision taken elsewhere: its finding
         says so, unless somebody decided about it in that chat. The chat's vault is read anew."""
@@ -1123,14 +1170,16 @@ class Engine:
     RATING_ORDER = {"open": 0, "confirmed": 1, "once": 2, "false_positive": 3}
 
     def findings(self, session_id: str, limit: int | None = None, offset: int = 0, columns: str = "",
-                 entity_type: str = "") -> dict:
+                 entity_type: str = "", column: str = "") -> dict:
         """The values of this chat with their tokens, spellings and how they are rated.
 
         Without arguments: every value, as always. A chat that took in a large table holds
         thousands of values that one column rule decided; for those there is
           columns="group"  they are left out of `findings` and counted in `groups`, one entry
-                           per type and rating with a few examples,
-          columns="only"   only they are listed (with `entity_type`: of that type),
+                           per table column and rating with a few examples (values from before
+                           columns were noted: per type and rating, without `column`),
+          columns="only"   only they are listed (with `column`: of that group's column, else
+                           with `entity_type`: of that type),
           limit, offset    one page of the list, sorted: undecided first, then by type.
         `total` is the length of the list before the page was cut, `values` and `open` count
         the whole chat.
@@ -1146,7 +1195,15 @@ class Engine:
                 effective = self.store.effective_all(scopes)
             else:
                 effective = lambda entity_type, key: self.store.effective(scopes, entity_type, key)
-            for entity in vault.entities.values():
+            # The column each value of a table came from, for the groups.
+            members = {} if columns not in ("group", "only") else {
+                (row[0], row[1]): row[2:] for row in self.store.db.execute(
+                    "SELECT entity_type, norm_key, header, table_mark, label, source FROM column_members WHERE session_id=?",
+                    (session_id,))}
+            homes: dict[int, tuple] = {}
+            # `order`: where the value first came up in the chat (the vault keeps them in that order),
+            # so a list sorted otherwise can be put back in the chat's order.
+            for order, entity in enumerate(vault.entities.values(), 1):
                 scope = effective(entity.entity_type, nz.decision_key(entity.surfaces[0], entity.entity_type)) \
                     if entity.surfaces else None
                 # Why it is treated this way: chat | user | team | all (the decision that holds), or
@@ -1165,7 +1222,13 @@ class Engine:
                     rating, reason = entity.origin, "column"
                 else:
                     rating = "open"
-                out.append({"entity_type": entity.entity_type, "index": entity.idx, "token": entity.token(),
+                if reason == "column" and members:
+                    home = members.get((entity.entity_type, entity.norm_key))
+                    if home is None and entity.surfaces:
+                        home = members.get((entity.entity_type, nz.decision_key(entity.surfaces[0], entity.entity_type)))
+                    if home is not None:
+                        homes[len(out)] = home
+                out.append({"entity_type": entity.entity_type, "index": entity.idx, "order": order, "token": entity.token(),
                             "text": entity.surfaces[0] if entity.surfaces else "",
                             "surfaces": list(entity.surfaces), "masked": entity.status == "active",
                             "rating": rating, "reason": reason, "by": by, "origin": origin,
@@ -1173,20 +1236,45 @@ class Engine:
             result = {"session_id": session_id, "values": len(out),
                       "open": sum(1 for f in out if f["rating"] == "open")}
             if columns in ("group", "only"):
-                by_rule = [f for f in out if f["reason"] == "column"]
+                # A group's `key`: its column's (column_key), or the type for values without a column.
+                keyed = []
+                for position, f in enumerate(out):
+                    if f["reason"] == "column":
+                        home = homes.get(position)
+                        keyed.append((f, home, column_key(f["entity_type"], home[0], home[1]) if home else f["entity_type"]))
+                # Values of a column that was called a false positive before any of them got a
+                # placeholder: no value of the vault, only a finding. They are listed with their
+                # column, so that it can be rated anew; `values` does not count them (no placeholder).
+                for etype, norm_key, header, mark, label, source, sample, how in self.store.db.execute(
+                        "SELECT m.entity_type, m.norm_key, m.header, m.table_mark, m.label, m.source, f.sample, f.how "
+                        "FROM column_members m JOIN findings f ON f.session_id=m.session_id AND f.entity_type=m.entity_type "
+                        "AND f.norm_key=m.norm_key WHERE m.session_id=? AND f.how IN ('fp_user','fp_known') ORDER BY m.rowid", (session_id,)):
+                    if (etype, norm_key) in vault.by_norm or effective(etype, norm_key) is not None:
+                        continue   # a value of the vault, or one rated on its own
+                    f = {"entity_type": etype, "index": 0, "order": len(out) + len(keyed) + 1, "token": "", "text": sample,
+                         "surfaces": [sample] if sample else [], "masked": False, "rating": "false_positive",
+                         "reason": "column", "by": "", "origin": "", "how": how}
+                    keyed.append((f, (header, mark, label, source), column_key(etype, header, mark)))
                 if columns == "group":
                     groups: dict[tuple[str, str], dict] = {}
-                    for f in by_rule:
-                        group = groups.setdefault((f["entity_type"], f["rating"]), {
-                            "entity_type": f["entity_type"], "rating": f["rating"], "masked": f["masked"],
-                            "count": 0, "examples": []})
+                    for f, home, key in keyed:
+                        group = groups.get((key, f["rating"]))
+                        if group is None:
+                            group = groups[(key, f["rating"])] = {
+                                "key": key, "entity_type": f["entity_type"], "rating": f["rating"], "masked": f["masked"],
+                                "count": 0, "examples": []}
+                            if home is not None:
+                                group["column"] = {"label": home[2], "source": home[3]}
                         group["count"] += 1
-                        if len(group["examples"]) < 3:
+                        if len(group["examples"]) < 3 and f["text"]:
                             group["examples"].append(f["text"])
-                    result["groups"] = sorted(groups.values(), key=lambda g: (g["entity_type"], self.RATING_ORDER.get(g["rating"], 9)))
+                    result["groups"] = sorted(groups.values(), key=lambda g: (
+                        g["column"]["label"] if "column" in g else g["entity_type"], self.RATING_ORDER.get(g["rating"], 9), g["key"]))
                     out = [f for f in out if f["reason"] != "column"]
+                elif column:
+                    out = [f for f, _, key in keyed if key == column]
                 else:
-                    out = [f for f in by_rule if not entity_type or f["entity_type"] == entity_type]
+                    out = [f for f, _, _ in keyed if not entity_type or f["entity_type"] == entity_type]
             if limit is not None or columns:
                 out.sort(key=lambda f: (self.RATING_ORDER.get(f["rating"], 9), f["entity_type"], f["index"]))
             result["total"] = len(out)
@@ -1202,7 +1290,7 @@ class Engine:
     def delete_session(self, session_id: str) -> None:
         with self.lock:
             db = self.store.db
-            for table in ("entities", "surfaces", "aliases", "findings", "session_counts"):
+            for table in ("entities", "surfaces", "aliases", "findings", "session_counts", "column_members"):
                 db.execute(f"DELETE FROM {table} WHERE session_id=?", (session_id,))
             if level(session_id) == "session":
                 db.execute("DELETE FROM decisions WHERE scope_id=?", (session_id,))

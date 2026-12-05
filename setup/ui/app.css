@@ -592,6 +592,24 @@ ul.problems { margin: 0; padding-left: 18px; }
 .pii-list { display: flex; flex-direction: column; max-height: 52vh; overflow: auto; }
 .pii-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .pii-text { min-width: 0; flex: 1; }
+/* The lists as tables: #, Inhalt, Art, Bewertung; every row on the same columns. */
+.pii-cells { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr) 6.5rem 26rem; gap: 12px; align-items: start; }
+.pii-first { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.pii-check { width: 15px; height: 15px; margin: 0; accent-color: var(--brand); cursor: pointer; flex: none; }
+.pii-row.selected { background: var(--brand-soft); }
+.pii-row.pii-cells { padding-left: 4px; padding-right: 4px; }
+.pii-selbar { min-height: 30px; padding: 4px 8px; border-radius: 8px; background: var(--brand-soft); }
+.pii-selbar.idle { background: transparent; opacity: .55; }
+.pii-selbar .chip:disabled { cursor: default; }
+.pii-choice .chip.preset { border-style: dashed; color: var(--brand); }
+.pii-part { display: flex; gap: 8px; align-items: center; }
+.pii-cells .pii-choice { justify-content: flex-start; }
+.pii-num { text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.pii-thead { padding: 0 4px 6px; border-bottom: 1px solid var(--line); }
+.pii-th { border: 0; background: transparent; padding: 2px 0; font: inherit; font-size: 12px; font-weight: 650; color: var(--muted);
+  text-align: left; cursor: pointer; }
+.pii-first .pii-th { text-align: right; }
+.pii-th:hover, .pii-th.on { color: var(--brand); }
 .pii-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .pii-head strong { font-size: 13px; word-break: break-word; }
 .pii-muted { color: var(--muted); font-size: 12px; }
@@ -603,4 +621,6 @@ ul.problems { margin: 0; padding-left: 18px; }
 .chat-pii .i { width: 15px; height: 15px; }
 .pii-strong { font-size: 13px; }
 .pii-subtitle { font-weight: 650; margin: 14px 0 4px; }
+.pii-part { position: sticky; top: 0; z-index: 1; background: var(--card); font-weight: 650; font-size: 12px; color: var(--muted);
+  padding: 8px 4px 6px; border-bottom: 1px solid var(--line); }
 .pii-decisions { max-height: 28vh; }

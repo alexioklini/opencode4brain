@@ -699,6 +699,17 @@ def test_findings_are_noted_with_how_they_were_settled(make_engine):
     assert noted(engine, "a") == {} and noted(engine, "b") != {}
 
 
+def test_findings_carry_the_order_they_came_up_in(make_engine):
+    engine = make_engine({"Lukas Maier": "PERSON", "Anna Huber": "PERSON", "Wien": "LOCATION"})
+    engine.anonymize("a", [{"text": "Anna Huber", "mode": "full", "source": "Eingabe"}], False)
+    engine.anonymize("a", [{"text": "Wien", "mode": "full", "source": "Eingabe"}], False)
+    engine.anonymize("a", [{"text": "Lukas Maier", "mode": "full", "source": "Eingabe"}], False)
+    # A page is sorted by rating and type; `order` still says which came up first in the chat.
+    page = engine.findings("a", limit=10)["findings"]
+    assert [f["text"] for f in page] != ["Anna Huber", "Wien", "Lukas Maier"]
+    assert {f["text"]: f["order"] for f in page} == {"Anna Huber": 1, "Wien": 2, "Lukas Maier": 3}
+
+
 def test_a_question_nobody_answered_becomes_a_masking_without_decision(make_engine):
     engine = make_engine({"Lukas Maier": "PERSON"})
     text = [{"text": "Brief an Lukas Maier", "mode": "full", "source": "Eingabe"}]
