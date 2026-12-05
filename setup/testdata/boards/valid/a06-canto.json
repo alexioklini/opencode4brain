@@ -1,0 +1,111 @@
+{
+ "board": 1,
+ "title": "Rahmenvertrag-Abgleich 2025 vs. 2026",
+ "data": {},
+ "layout": [
+  {
+   "type": "diff",
+   "left": "rahmenvertrag_2025.pdf",
+   "right": "rahmenvertrag_2026.pdf",
+   "items": [
+    {
+     "topic": "Kreditrahmen",
+     "left": "1.500.000 EUR",
+     "right": "1.800.000 EUR",
+     "changed": true,
+     "page": 2
+    },
+    {
+     "topic": "Zinssatz",
+     "left": "3-Monats-Euribor + 1,90 %",
+     "right": "3-Monats-Euribor + 2,15 %",
+     "changed": true,
+     "page": 3
+    },
+    {
+     "topic": "Kündigungsfrist",
+     "left": "3 Monate",
+     "right": "3 Monate",
+     "changed": false,
+     "page": 5
+    },
+    {
+     "topic": "Covenant Eigenkapitalquote",
+     "left": "mind. 25 %",
+     "right": "mind. 30 %",
+     "changed": true,
+     "page": 6
+    },
+    {
+     "topic": "Gerichtsstand",
+     "left": "München",
+     "right": "München",
+     "changed": false,
+     "page": 9
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Fundstellen öffnen",
+   "children": [
+    {
+     "type": "grid",
+     "cols": 2,
+     "children": [
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 2
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 2
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 3
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 3
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 5
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 5
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 6
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 6
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 9
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 9
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,110 @@
+{
+ "board": {
+  "board": 1,
+  "title": "T",
+  "data": {
+   "antraege": {
+    "columns": {
+     "filiale": "text",
+     "betrag": "money",
+     "eingang": "date",
+     "status": "text",
+     "monat": "month"
+    },
+    "rows": []
+   },
+   "kunden": {
+    "columns": {
+     "name": "text",
+     "filiale": "text"
+    }
+   }
+  },
+  "layout": [
+   {
+    "type": "text",
+    "text": "a"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "Datendatei passt",
+   "data": {
+    "antraege": [
+     {
+      "filiale": "Wels",
+      "betrag": 5,
+      "eingang": "2026-12-01",
+      "status": "offen",
+      "monat": "2026-12"
+     }
+    ],
+    "kunden": {
+     "rows": [
+      {
+       "name": "A",
+       "filiale": "Linz"
+      }
+     ]
+    }
+   },
+   "want": []
+  },
+  {
+   "name": "Datensatz fehlt",
+   "data": {
+    "antraege": []
+   },
+   "want": [
+    "missing-dataset"
+   ]
+  },
+  {
+   "name": "unbekannter Datensatz",
+   "data": {
+    "kunden": [],
+    "extra": []
+   },
+   "want": [
+    "unknown-dataset extra"
+   ]
+  },
+  {
+   "name": "Zahl in einer Textspalte ist erlaubt",
+   "data": {
+    "kunden": [
+     {
+      "name": "A",
+      "filiale": 3.5
+     }
+    ]
+   },
+   "want": []
+  },
+  {
+   "name": "Zahl als Text in Geldspalte",
+   "data": {
+    "kunden": [],
+    "antraege": [
+     {
+      "betrag": "5"
+     }
+    ]
+   },
+   "want": [
+    "bad-value antraege[0]"
+   ]
+  },
+  {
+   "name": "kein Objekt",
+   "data": [
+    1,
+    2
+   ],
+   "want": [
+    "type-mismatch"
+   ]
+  }
+ ]
+}

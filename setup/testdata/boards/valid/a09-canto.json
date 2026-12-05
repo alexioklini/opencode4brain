@@ -1,0 +1,81 @@
+{
+ "board": 1,
+ "title": "Schulung: Geldwäsche-Richtlinie 2026",
+ "data": {},
+ "filters": [],
+ "layout": [
+  {
+   "type": "section",
+   "title": "Kurzfassung & Fundstellen",
+   "children": [
+    {
+     "type": "source",
+     "doc": "richtlinie_gw_2026.pdf",
+     "page": 4,
+     "quote": "Identifizierungspflicht bei Kontoeröffnung"
+    },
+    {
+     "type": "source",
+     "doc": "richtlinie_gw_2026.pdf",
+     "page": 7,
+     "quote": "Verdachtsmeldung unverzüglich an den Geldwäschebeauftragten"
+    },
+    {
+     "type": "source",
+     "doc": "richtlinie_gw_2026.pdf",
+     "page": 9,
+     "quote": "Bargeldeinzahlungen ab 10.000 € mit Herkunftsnachweis"
+    },
+    {
+     "type": "source",
+     "doc": "richtlinie_gw_2026.pdf",
+     "page": 11,
+     "quote": "Keine Information des Kunden über eine Meldung (Tipping-Off)"
+    },
+    {
+     "type": "text",
+     "text": "Alle Maßnahmen sind dokumentationspflichtig. Bei Unsicherheit immer Rückfrage beim Compliance-Bereich."
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Wissenscheck",
+   "children": [
+    {
+     "type": "quiz",
+     "question": "Wer muss bei der Kontoeröffnung identifiziert werden?",
+     "options": [
+      "Nur der Kontoinhaber",
+      "Kontoinhaber und wirtschaftlich Berechtigte",
+      "Nur natürliche Personen"
+     ],
+     "answer": 1,
+     "explain": "Gemäß S. 4 sind Kontoinhaber und wirtschaftlich Berechtigte vollständig zu identifizieren."
+    },
+    {
+     "type": "quiz",
+     "question": "Was ist bei einem Bargeldeinzahl von 12.000 € zu tun?",
+     "options": [
+      "Einzahlung direkt verbuchen",
+      "Herkunftsnachweis einholen",
+      "Kunde informieren"
+     ],
+     "answer": 1,
+     "explain": "Ab 10.000 € ist ein Herkunftsnachweis zwingend erforderlich (S. 9)."
+    },
+    {
+     "type": "quiz",
+     "question": "Dürfen Sie den Kunden über eine Verdachtsmeldung informieren?",
+     "options": [
+      "Ja, zur Transparenz",
+      "Nein, striktes Verbot",
+      "Nur bei hoher Wahrscheinlichkeit"
+     ],
+     "answer": 1,
+     "explain": "S. 11 verbietet das Tipping-Off ausdrücklich. Keine Information des Kunden."
+    }
+   ]
+  }
+ ]
+}

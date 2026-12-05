@@ -1,0 +1,106 @@
+{
+ "board": 1,
+ "title": "Kontenauflösung – Tom Wagner (77-20931)",
+ "data": {
+  "konten": {
+   "columns": {
+    "konto": "text",
+    "saldo": "money",
+    "status": "text"
+   },
+   "rows": [
+    {
+     "konto": "Girokonto",
+     "saldo": 1245.3,
+     "status": "offen"
+    },
+    {
+     "konto": "Tagesgeldkonto",
+     "saldo": 0,
+     "status": "offen"
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Restguthaben Girokonto",
+     "value": "sum(konten.saldo, konto = 'Girokonto')",
+     "format": "money",
+     "tone": "warn"
+    },
+    {
+     "type": "kpi",
+     "label": "Daueraufträge",
+     "value": "3",
+     "tone": "warn"
+    },
+    {
+     "type": "kpi",
+     "label": "Zu schließende Konten",
+     "value": "count(konten, status = 'offen')"
+    },
+    {
+     "type": "kpi",
+     "label": "Geplante Schritte",
+     "value": "5"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Auftrag",
+   "children": [
+    {
+     "type": "text",
+     "text": "**Kunde:** Tom Wagner · **Kd.-Nr.:** 77-20931\n\n**Zielkonto für Restguthaben:** DE12 7005 0000 0000 1234 56\n\nBitte prüfen Sie die Schritte und wählen Sie ab, was **nicht** ausgeführt werden soll."
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Schritte bestätigen",
+   "children": [
+    {
+     "type": "checklist",
+     "id": "freigabe",
+     "items": [
+      "1. Daueraufträge (3 Stück) löschen",
+      "2. Restguthaben Girokonto 1.245,30 € auf DE12 7005 0000 0000 1234 56 überweisen",
+      "3. Tagesgeldkonto schließen",
+      "4. Girokonto schließen",
+      "5. Bestätigungsschreiben an den Kunden erzeugen"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Bestätigungsschreiben (Vorschau)",
+   "children": [
+    {
+     "type": "letter",
+     "title": "Bestätigung der Kontenauflösung",
+     "body": "Sehr geehrter Herr Wagner,\n\nhiermit bestätigen wir die Auflösung Ihrer bei uns geführten Konten zum heutigen Tag.\n\nIhr Restguthaben aus dem Girokonto in Höhe von 1.245,30 € überweisen wir auf das von Ihnen benannte Konto DE12 7005 0000 0000 1234 56. Die bestehenden Daueraufträge wurden gelöscht.\n\nBitte beachten Sie, dass Kontoauszüge und Unterlagen nach Auflösung noch zeitlich begrenzt abrufbar sind.\n\nMit freundlichen Grüßen\nIhre Bank"
+    }
+   ]
+  },
+  {
+   "type": "buttons",
+   "buttons": [
+    {
+     "label": "Ausführen",
+     "action": "send"
+    },
+    {
+     "label": "Abbrechen",
+     "action": "cancel"
+    }
+   ]
+  }
+ ]
+}

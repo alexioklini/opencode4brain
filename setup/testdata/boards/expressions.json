@@ -1,0 +1,246 @@
+{
+ "rows": {
+  "antraege": [
+   {
+    "filiale": "Linz",
+    "betrag": 120000,
+    "status": "offen",
+    "eingang": "2026-11-28",
+    "aktiv": true
+   },
+   {
+    "filiale": "Wels",
+    "betrag": 80000,
+    "status": "genehmigt",
+    "eingang": "2026-12-01",
+    "aktiv": false
+   },
+   {
+    "filiale": "Linz",
+    "betrag": 50000,
+    "status": "offen",
+    "eingang": "2026-10-15",
+    "aktiv": true
+   },
+   {
+    "filiale": "Steyr",
+    "betrag": null,
+    "status": "abgelehnt",
+    "eingang": "2026-11-02",
+    "aktiv": true
+   }
+  ]
+ },
+ "inputs": {
+  "filiale": "Linz",
+  "betrag": 250000,
+  "zins": 2.5,
+  "monate": 60,
+  "name": "Steiner",
+  "zahltext": "5",
+  "leer": null
+ },
+ "note": "Gleiche Fälle für Go (board_test.go) und board.js. Zahlen werden auf 1e-9 verglichen.",
+ "cases": [
+  {
+   "expr": "count(antraege)",
+   "want": 4
+  },
+  {
+   "expr": "count(antraege, status = 'offen')",
+   "want": 2
+  },
+  {
+   "expr": "count(antraege.betrag)",
+   "want": 3
+  },
+  {
+   "expr": "sum(antraege.betrag)",
+   "want": 250000
+  },
+  {
+   "expr": "sum(antraege.betrag, filiale = 'Linz')",
+   "want": 170000
+  },
+  {
+   "expr": "sum(antraege.betrag, status = 'nichts')",
+   "want": 0
+  },
+  {
+   "expr": "avg(antraege.betrag)",
+   "want": 83333.33333333333
+  },
+  {
+   "expr": "round(avg(antraege.betrag), 2)",
+   "want": 83333.33
+  },
+  {
+   "expr": "avg(antraege.betrag, status = 'nichts')",
+   "want": null
+  },
+  {
+   "expr": "min(antraege.betrag)",
+   "want": 50000
+  },
+  {
+   "expr": "max(antraege.betrag)",
+   "want": 120000
+  },
+  {
+   "expr": "max(antraege.eingang)",
+   "want": "2026-12-01"
+  },
+  {
+   "expr": "min(antraege.eingang, filiale = 'Linz')",
+   "want": "2026-10-15"
+  },
+  {
+   "expr": "share(antraege, status = 'offen')",
+   "want": 50
+  },
+  {
+   "expr": "count(antraege, aktiv)",
+   "want": 3
+  },
+  {
+   "expr": "count(antraege, aktiv = false)",
+   "want": 1
+  },
+  {
+   "expr": "count(antraege, betrag > 60000 and filiale = 'Linz')",
+   "want": 1
+  },
+  {
+   "expr": "count(antraege, status = 'offen' or status = 'abgelehnt')",
+   "want": 3
+  },
+  {
+   "expr": "count(antraege, eingang >= '2026-11-01')",
+   "want": 3
+  },
+  {
+   "expr": "count(antraege, filiale = $filiale)",
+   "want": 2
+  },
+  {
+   "expr": "count(antraege, antraege.filiale = 'Wels')",
+   "want": 1
+  },
+  {
+   "expr": "count(antraege, betrag > avg(antraege.betrag))",
+   "want": 1
+  },
+  {
+   "expr": "antraege.filiale",
+   "want": "Linz"
+  },
+  {
+   "expr": "1 + 2 * 3",
+   "want": 7
+  },
+  {
+   "expr": "(1 + 2) * 3",
+   "want": 9
+  },
+  {
+   "expr": "-2 - -3",
+   "want": 1
+  },
+  {
+   "expr": "10 / 4",
+   "want": 2.5
+  },
+  {
+   "expr": "1 / 0",
+   "want": null
+  },
+  {
+   "expr": "7 - 2 - 1",
+   "want": 4
+  },
+  {
+   "expr": "round(2.5)",
+   "want": 3
+  },
+  {
+   "expr": "round(-2.5)",
+   "want": -3
+  },
+  {
+   "expr": "round(1.005, 2)",
+   "want": 1.01
+  },
+  {
+   "expr": "round(1234.5678, -2)",
+   "want": 1200
+  },
+  {
+   "expr": "pow(2, 10)",
+   "want": 1024
+  },
+  {
+   "expr": "rate(0, 12, 1200)",
+   "want": 100
+  },
+  {
+   "expr": "round(rate(3.6, 120, 100000), 2)",
+   "want": 993.55
+  },
+  {
+   "expr": "round(rate($zins, $monate, $betrag), 2)",
+   "want": 4436.84
+  },
+  {
+   "expr": "if($betrag > 100000, 'hoch', 'normal')",
+   "want": "hoch"
+  },
+  {
+   "expr": "if(1 = 2, 1, 2)",
+   "want": 2
+  },
+  {
+   "expr": "'Rate: ' + 5",
+   "want": "Rate: 5"
+  },
+  {
+   "expr": "$name + ' KG'",
+   "want": "Steiner KG"
+  },
+  {
+   "expr": "$zahltext + 1",
+   "want": 6
+  },
+  {
+   "expr": "2 = 2",
+   "want": true
+  },
+  {
+   "expr": "2 == 2.0",
+   "want": true
+  },
+  {
+   "expr": "'a' != 'b'",
+   "want": true
+  },
+  {
+   "expr": "$leer = 0",
+   "want": false
+  },
+  {
+   "expr": "$leer * 2",
+   "want": null
+  },
+  {
+   "expr": "'Ö' = 'Ö'",
+   "want": true
+  },
+  {
+   "expr": "true and false",
+   "want": false
+  },
+  {
+   "expr": "1 < 2 and 3 >= 3",
+   "want": true
+  }
+ ]
+}

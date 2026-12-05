@@ -1,0 +1,66 @@
+{
+ "board": 1,
+ "title": "Fristen im Überblick",
+ "data": {
+  "fristen": {
+   "columns": {
+    "kunde": "text",
+    "vorgang": "text",
+    "frist": "date",
+    "tage": "number"
+   },
+   "rows": [
+    {
+     "kunde": "Steiner KG",
+     "vorgang": "Unterlagen Jahresabschluss",
+     "frist": "2026-12-08",
+     "tage": 4
+    },
+    {
+     "kunde": "Mayer, Petra",
+     "vorgang": "Widerrufsfrist Ratenkredit",
+     "frist": "2026-12-06",
+     "tage": 2
+    },
+    {
+     "kunde": "Lechner OHG",
+     "vorgang": "Avalverlängerung",
+     "frist": "2026-12-10",
+     "tage": 6
+    },
+    {
+     "kunde": "Brandl GmbH",
+     "vorgang": "Zinsbindung endet",
+     "frist": "2026-12-15",
+     "tage": 11
+    },
+    {
+     "kunde": "Wagner, Tom",
+     "vorgang": "Kontoauflösung bestätigen",
+     "frist": "2026-12-22",
+     "tage": 18
+    },
+    {
+     "kunde": "Huber Bau AG",
+     "vorgang": "Covenant-Prüfung Q4",
+     "frist": "2026-12-31",
+     "tage": 27
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "table",
+   "data": "fristen",
+   "columns": [
+    "kunde",
+    "vorgang",
+    "frist",
+    "tage"
+   ],
+   "sort": "tage",
+   "ask": "Wie ist der Stand des Vorgangs '{vorgang}' für {kunde}?"
+  }
+ ]
+}

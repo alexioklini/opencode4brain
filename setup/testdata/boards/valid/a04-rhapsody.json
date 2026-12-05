@@ -1,0 +1,91 @@
+{
+ "board": 1,
+ "title": "Kreditanfrage Steiner KG",
+ "layout": [
+  {
+   "type": "section",
+   "title": "Antragsteller (aus der Akte vorbelegt)",
+   "children": [
+    {
+     "type": "grid",
+     "cols": 2,
+     "children": [
+      {
+       "type": "text",
+       "text": "**Firma:** Steiner KG\n**Ansprechpartner:** Max Steiner"
+      },
+      {
+       "type": "text",
+       "text": "**Kundennummer:** 40-11873\n**Hausbank seit:** 2014"
+      }
+     ]
+    },
+    {
+     "type": "kpi",
+     "label": "Gewünschter Kreditbetrag",
+     "value": "250000",
+     "format": "money"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Noch offen – bitte ergänzen",
+   "children": [
+    {
+     "type": "input",
+     "id": "laufzeit",
+     "label": "Laufzeit (Monate, 12–120)",
+     "kind": "slider",
+     "min": 12,
+     "max": 120,
+     "step": 6,
+     "value": 60,
+     "hint": "Auszahlung in Monaten bis zur vollständigen Tilgung"
+    },
+    {
+     "type": "input",
+     "id": "zweck",
+     "label": "Verwendungszweck",
+     "kind": "choice",
+     "options": [
+      "Investition",
+      "Betriebsmittel",
+      "Umschuldung"
+     ],
+     "value": "Investition"
+    },
+    {
+     "type": "input",
+     "id": "sicherheiten",
+     "label": "Sicherheiten",
+     "kind": "choice",
+     "options": [
+      "Grundschuld",
+      "Bürgschaft",
+      "keine"
+     ]
+    },
+    {
+     "type": "input",
+     "id": "termin",
+     "label": "Gewünschter Auszahlungstermin",
+     "kind": "date"
+    }
+   ]
+  },
+  {
+   "type": "buttons",
+   "buttons": [
+    {
+     "label": "Kreditanfrage abschicken",
+     "action": "send"
+    },
+    {
+     "label": "Abbrechen",
+     "action": "cancel"
+    }
+   ]
+  }
+ ]
+}

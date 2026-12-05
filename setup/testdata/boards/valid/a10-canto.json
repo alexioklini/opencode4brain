@@ -1,0 +1,93 @@
+{
+ "board": 1,
+ "title": "Zinsanpassung",
+ "layout": [
+  {
+   "type": "section",
+   "title": "Kundendaten",
+   "children": [
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "input",
+       "id": "anrede",
+       "label": "Anrede",
+       "kind": "choice",
+       "options": [
+        "Herr",
+        "Frau"
+       ],
+       "value": "Frau"
+      },
+      {
+       "type": "input",
+       "id": "name",
+       "label": "Name",
+       "kind": "text",
+       "value": "Petra Mayer"
+      },
+      {
+       "type": "input",
+       "id": "kontonummer",
+       "label": "Kontonummer",
+       "kind": "text",
+       "value": "1234567"
+      }
+     ]
+    },
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "input",
+       "id": "bisheriger_zins",
+       "label": "Bisheriger Zins",
+       "kind": "percent",
+       "value": "2.1"
+      },
+      {
+       "type": "input",
+       "id": "neuer_zins",
+       "label": "Neuer Zins",
+       "kind": "percent",
+       "value": "2.45"
+      },
+      {
+       "type": "input",
+       "id": "gueltig_ab",
+       "label": "Gültig ab",
+       "kind": "date",
+       "value": "2027-01-01"
+      }
+     ]
+    },
+    {
+     "type": "input",
+     "id": "sachbearbeiter",
+     "label": "Sachbearbeiter",
+     "kind": "text",
+     "value": "Klaus Berger"
+    }
+   ]
+  },
+  {
+   "type": "letter",
+   "title": "Briefvorschau",
+   "body": "Sehr geehrte(r) {{anrede}} {{name}},\n\nhiermit teilen wir Ihnen eine Anpassung des Zinssatzes für Ihr Konto {{kontonummer}} mit.\n\nDer bisherige Zins von {{bisheriger_zins}} % wird ab dem {{gueltig_ab}} auf {{neuer_zins}} % angepasst.\n\nBitte beachten Sie, dass diese Änderung ab dem genannten Datum gültig ist. Für Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n{{sachbearbeiter}}"
+  },
+  {
+   "type": "buttons",
+   "buttons": [
+    {
+     "label": "Entwurf übernehmen",
+     "action": "send"
+    },
+    {
+     "label": "Abbrechen",
+     "action": "cancel"
+    }
+   ]
+  }
+ ]
+}

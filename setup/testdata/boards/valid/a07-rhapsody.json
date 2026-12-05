@@ -1,0 +1,141 @@
+{
+ "board": 1,
+ "title": "Gehaltsnachweis Petra Mayer – Prüfung der gelesenen Werte",
+ "data": {
+  "felder": {
+   "columns": {
+    "feld": "text",
+    "wert": "text",
+    "konfidenz": "percent",
+    "unsicher": "bool",
+    "pruefhinweis": "text"
+   },
+   "rows": [
+    {
+     "feld": "Bruttogehalt",
+     "wert": "4.850,00",
+     "konfidenz": 0.98,
+     "unsicher": false,
+     "pruefhinweis": ""
+    },
+    {
+     "feld": "Steuerklasse",
+     "wert": "1",
+     "konfidenz": 0.95,
+     "unsicher": false,
+     "pruefhinweis": ""
+    },
+    {
+     "feld": "Lohnsteuer",
+     "wert": "812,41",
+     "konfidenz": 0.91,
+     "unsicher": false,
+     "pruefhinweis": ""
+    },
+    {
+     "feld": "Solidaritätszuschlag",
+     "wert": "0,00",
+     "konfidenz": 0.97,
+     "unsicher": false,
+     "pruefhinweis": ""
+    },
+    {
+     "feld": "Krankenversicherung",
+     "wert": "395,28",
+     "konfidenz": 0.62,
+     "unsicher": true,
+     "pruefhinweis": "Scan unscharf – Betrag bitte am Dokument prüfen (evtl. 355,28)"
+    },
+    {
+     "feld": "Rentenversicherung",
+     "wert": "451,05",
+     "konfidenz": 0.93,
+     "unsicher": false,
+     "pruefhinweis": ""
+    },
+    {
+     "feld": "Nettogehalt",
+     "wert": "2.968,17",
+     "konfidenz": 0.58,
+     "unsicher": true,
+     "pruefhinweis": "Geringe Sicherheit – Summe stimmt nicht mit Abzügen überein, bitte nachrechnen"
+    },
+    {
+     "feld": "Arbeitgeber",
+     "wert": "Lechner OHG",
+     "konfidenz": 0.99,
+     "unsicher": false,
+     "pruefhinweis": ""
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "text",
+   "text": "Aus **gehalt_mayer_11-2026.pdf** gelesene Werte. Zeilen mit weniger als 80 % Sicherheit sind markiert – bitte korrigieren und anschließend übernehmen."
+  },
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Gelesene Felder",
+     "value": "count(felder)"
+    },
+    {
+     "type": "kpi",
+     "label": "Unsichere Felder",
+     "value": "count(felder, konfidenz < 0.8)",
+     "tone": "warn"
+    },
+    {
+     "type": "kpi",
+     "label": "Ø Sicherheit",
+     "value": "avg(felder.konfidenz)",
+     "format": "percent"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Werte prüfen und korrigieren",
+   "children": [
+    {
+     "type": "edittable",
+     "id": "korrekturen",
+     "data": "felder",
+     "edit": [
+      "wert"
+     ],
+     "flag": "unsicher",
+     "note": "pruefhinweis"
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "source",
+     "doc": "gehalt_mayer_11-2026.pdf",
+     "page": 1,
+     "quote": "Krankenversicherung / Nettogehalt"
+    }
+   ]
+  },
+  {
+   "type": "buttons",
+   "buttons": [
+    {
+     "label": "Korrekturen übernehmen",
+     "action": "send"
+    },
+    {
+     "label": "Abbrechen",
+     "action": "cancel"
+    }
+   ]
+  }
+ ]
+}

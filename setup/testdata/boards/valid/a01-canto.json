@@ -1,0 +1,100 @@
+{
+ "board": 1,
+ "title": "Kreditanträge - Monatliche Auswertung",
+ "data": {
+  "antraege": {
+   "columns": {
+    "antrag": "text",
+    "filiale": "text",
+    "kunde": "text",
+    "betrag": "money",
+    "eingang": "date",
+    "status": "text"
+   },
+   "rows": []
+  }
+ },
+ "filters": [
+  {
+   "type": "filter",
+   "id": "f_filiale",
+   "label": "Filiale",
+   "kind": "choice",
+   "on": "antraege.filiale"
+  },
+  {
+   "type": "filter",
+   "id": "f_datum",
+   "label": "Eingang",
+   "kind": "daterange",
+   "on": "antraege.eingang"
+  }
+ ],
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "filter",
+     "id": "f_filiale",
+     "label": "Filiale",
+     "kind": "choice",
+     "on": "antraege.filiale"
+    },
+    {
+     "type": "filter",
+     "id": "f_datum",
+     "label": "Eingang",
+     "kind": "daterange",
+     "on": "antraege.eingang"
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Anträge",
+     "value": "count(antraege)",
+     "compare": true
+    },
+    {
+     "type": "kpi",
+     "label": "Volumen",
+     "value": "sum(antraege.betrag)",
+     "format": "money",
+     "compare": true
+    },
+    {
+     "type": "kpi",
+     "label": "Offenes Volumen",
+     "value": "sum(antraege.betrag, status = 'offen')",
+     "format": "money",
+     "compare": true
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "kind": "bar",
+   "title": "Volumen je Filiale",
+   "x": "antraege.filiale",
+   "agg": "sum",
+   "y": "antraege.betrag"
+  },
+  {
+   "type": "table",
+   "data": "antraege",
+   "columns": [
+    "antrag",
+    "filiale",
+    "kunde",
+    "betrag",
+    "eingang",
+    "status"
+   ],
+   "sort": "-eingang"
+  }
+ ]
+}

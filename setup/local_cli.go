@@ -67,6 +67,14 @@ func localCommand(e *env, o *options) int {
 	case "schema":
 		fmt.Fprintln(e.out, definitionSchema)
 		return exitOK
+	case "board-schema":
+		fmt.Fprint(e.out, boardSchema())
+		return exitOK
+	case "board-check":
+		if !need(1) {
+			return exitProblem
+		}
+		return e.boardCheck(args[1], o.last("data"))
 	case "show":
 		if !need(1) {
 			return exitProblem
@@ -211,7 +219,8 @@ func localCommand(e *env, o *options) int {
 
 const localUsage = `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> [--note text]
   | offline <id> | delete <id> | restore <id> <version> | test <id> [--values werte.json]
-  | exec-save <datei.json> | exec-delete <ausführung> | share <id> --to <Name> [--to <Name>] [--note text]`
+  | exec-save <datei.json> | exec-delete <ausführung> | share <id> --to <Name> [--to <Name>] [--note text]
+  | board-schema | board-check <datei> [--data <daten.json>]`
 
 // routerOnly: the router agent of that id, if there is one.
 func (e *env) routerOnly(id string) *specialAgent {
@@ -429,4 +438,43 @@ func routerError(status int, data []byte) error {
 		return fmt.Errorf("%s", msg)
 	}
 	return fmt.Errorf("Der Router antwortet mit %d", status)
+}
+
+// boardCheck: »board-check« – checks a page (JSON, or a reply with a brain-ansicht block) and
+// with --data the data file of a run. Problems: exit code 1 and the list.
+func (e *env) boardCheck(file, dataFile string) int {
+	read := func(f string) ([]byte, error) {
+		if f == "-" {
+			return readAllLimited(os.Stdin)
+		}
+		return os.ReadFile(e.expandHome(f))
+	}
+	print := func(v any) {
+		data, _ := json.MarshalIndent(v, "", "  ")
+		fmt.Fprintln(e.out, string(data))
+	}
+	raw, err := read(file)
+	if err != nil {
+		print(map[string]any{"ok": false, "error": err.Error()})
+		return exitProblem
+	}
+	info, problems := checkBoard(extractBoard(raw))
+	if dataFile != "" && len(problems) == 0 {
+		data, err := read(dataFile)
+		if err != nil {
+			print(map[string]any{"ok": false, "error": err.Error()})
+			return exitProblem
+		}
+		problems = checkBoardData(info, data)
+	}
+	if len(problems) > 0 {
+		list := make([]string, len(problems))
+		for i, p := range problems {
+			list[i] = p.String()
+		}
+		print(map[string]any{"ok": false, "problems": list})
+		return exitProblem
+	}
+	print(map[string]any{"ok": true, "blocks": info.Blocks})
+	return exitOK
 }

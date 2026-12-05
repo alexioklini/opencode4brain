@@ -1,0 +1,183 @@
+{
+ "board": 1,
+ "title": "Einlagen je Produkt – 2. Halbjahr 2026",
+ "data": {
+  "einlagen": {
+   "columns": {
+    "monat": "text",
+    "produkt": "text",
+    "bestand": "number"
+   },
+   "rows": [
+    {
+     "monat": "2026-06",
+     "produkt": "Tagesgeld",
+     "bestand": 412
+    },
+    {
+     "monat": "2026-06",
+     "produkt": "Festgeld",
+     "bestand": 188
+    },
+    {
+     "monat": "2026-06",
+     "produkt": "Sparbrief",
+     "bestand": 95
+    },
+    {
+     "monat": "2026-07",
+     "produkt": "Tagesgeld",
+     "bestand": 405
+    },
+    {
+     "monat": "2026-07",
+     "produkt": "Festgeld",
+     "bestand": 201
+    },
+    {
+     "monat": "2026-07",
+     "produkt": "Sparbrief",
+     "bestand": 93
+    },
+    {
+     "monat": "2026-08",
+     "produkt": "Tagesgeld",
+     "bestand": 398
+    },
+    {
+     "monat": "2026-08",
+     "produkt": "Festgeld",
+     "bestand": 219
+    },
+    {
+     "monat": "2026-08",
+     "produkt": "Sparbrief",
+     "bestand": 92
+    },
+    {
+     "monat": "2026-09",
+     "produkt": "Tagesgeld",
+     "bestand": 391
+    },
+    {
+     "monat": "2026-09",
+     "produkt": "Festgeld",
+     "bestand": 236
+    },
+    {
+     "monat": "2026-09",
+     "produkt": "Sparbrief",
+     "bestand": 90
+    },
+    {
+     "monat": "2026-10",
+     "produkt": "Tagesgeld",
+     "bestand": 387
+    },
+    {
+     "monat": "2026-10",
+     "produkt": "Festgeld",
+     "bestand": 248
+    },
+    {
+     "monat": "2026-10",
+     "produkt": "Sparbrief",
+     "bestand": 88
+    },
+    {
+     "monat": "2026-11",
+     "produkt": "Tagesgeld",
+     "bestand": 380
+    },
+    {
+     "monat": "2026-11",
+     "produkt": "Festgeld",
+     "bestand": 262
+    },
+    {
+     "monat": "2026-11",
+     "produkt": "Sparbrief",
+     "bestand": 87
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "section",
+   "title": "Bestand im November 2026 (Mio. €)",
+   "children": [
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "kpi",
+       "label": "Tagesgeld",
+       "value": "sum(einlagen.bestand, produkt = 'Tagesgeld' and monat = '2026-11')",
+       "format": "number",
+       "tone": "bad"
+      },
+      {
+       "type": "kpi",
+       "label": "Festgeld",
+       "value": "sum(einlagen.bestand, produkt = 'Festgeld' and monat = '2026-11')",
+       "format": "number",
+       "tone": "ok"
+      },
+      {
+       "type": "kpi",
+       "label": "Sparbrief",
+       "value": "sum(einlagen.bestand, produkt = 'Sparbrief' and monat = '2026-11')",
+       "format": "number",
+       "tone": "warn"
+      },
+      {
+       "type": "kpi",
+       "label": "Gesamt",
+       "value": "sum(einlagen.bestand, monat = '2026-11')",
+       "format": "number"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Entwicklung Juni – November",
+   "children": [
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "Einlagen je Produkt (Mio. €)",
+     "x": "einlagen.monat",
+     "agg": "sum",
+     "y": "einlagen.bestand",
+     "series": "einlagen.produkt"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Werte im Detail",
+   "children": [
+    {
+     "type": "filter",
+     "id": "produktfilter",
+     "label": "Produkt",
+     "kind": "choice",
+     "on": "einlagen.produkt"
+    },
+    {
+     "type": "table",
+     "data": "einlagen",
+     "columns": [
+      "monat",
+      "produkt",
+      "bestand"
+     ],
+     "sort": "-monat"
+    }
+   ]
+  }
+ ]
+}

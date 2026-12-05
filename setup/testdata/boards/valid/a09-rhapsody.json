@@ -1,0 +1,151 @@
+{
+ "board": 1,
+ "title": "Schulung: Geldwäsche-Richtlinie 2026",
+ "data": {
+  "kernpunkte": {
+   "columns": {
+    "thema": "text",
+    "regel": "text",
+    "seite": "number"
+   },
+   "rows": [
+    {
+     "thema": "Identifizierung",
+     "regel": "Bei Kontoeröffnung Identität der Kundin oder des Kunden feststellen und dokumentieren",
+     "seite": 4
+    },
+    {
+     "thema": "Verdachtsmeldung",
+     "regel": "Unverzüglich an den Geldwäschebeauftragten – keine eigene Abklärung, keine Meldung an die Polizei",
+     "seite": 7
+    },
+    {
+     "thema": "Bargeld ab 10.000 Euro",
+     "regel": "Herkunft des Bargelds erfragen und Nachweis einholen und ablegen",
+     "seite": 9
+    },
+    {
+     "thema": "Keine Information",
+     "regel": "Kundin oder Kunde darf über eine erstattete Meldung nicht informiert werden",
+     "seite": 11
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "text",
+   "text": "Diese Kurzfassung fasst die vier wichtigsten Pflichten aus der Richtlinie zusammen. Für neue Kolleginnen und Kollegen gilt: **im Zweifel melden** – der Geldwäschebeauftragte entscheidet, nicht die Beratung."
+  },
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Kernpunkte",
+     "value": "4"
+    },
+    {
+     "type": "kpi",
+     "label": "Meldeschwelle Bargeld",
+     "value": "10000",
+     "format": "money",
+     "tone": "warn"
+    },
+    {
+     "type": "light",
+     "label": "Verdacht erkannt?",
+     "value": "'Meldung unverzüglich an den Geldwäschebeauftragten'",
+     "tone": "bad"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Kurzfassung",
+   "children": [
+    {
+     "type": "table",
+     "data": "kernpunkte",
+     "columns": [
+      "thema",
+      "regel",
+      "seite"
+     ],
+     "sort": "seite"
+    },
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "source",
+       "doc": "richtlinie_gw_2026.pdf",
+       "page": 4,
+       "quote": "Identifizierung bei Kontoeröffnung"
+      },
+      {
+       "type": "source",
+       "doc": "richtlinie_gw_2026.pdf",
+       "page": 7,
+       "quote": "Verdachtsmeldung unverzüglich an den Geldwäschebeauftragten"
+      },
+      {
+       "type": "source",
+       "doc": "richtlinie_gw_2026.pdf",
+       "page": 9,
+       "quote": "Bargeldeinzahlungen ab 10.000 Euro mit Herkunftsnachweis"
+      },
+      {
+       "type": "source",
+       "doc": "richtlinie_gw_2026.pdf",
+       "page": 11,
+       "quote": "Keine Information des Kunden über eine Meldung"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Wissensfragen",
+   "children": [
+    {
+     "type": "quiz",
+     "question": "Wann müssen Sie die Identität einer Kundin oder eines Kunden feststellen?",
+     "options": [
+      "Erst bei der ersten Überweisung",
+      "Bei der Kontoeröffnung",
+      "Nur ab 10.000 Euro",
+      "Nur bei konkretem Verdacht"
+     ],
+     "answer": 1,
+     "explain": "Die Identifizierung erfolgt bei der Kontoeröffnung und wird dokumentiert (S. 4)."
+    },
+    {
+     "type": "quiz",
+     "question": "Eine Kundin zahlt 14.000 Euro in bar ein. Was ist zu tun?",
+     "options": [
+      "Nichts, Bargeld ist nicht prüfpflichtig",
+      "Nur den Betrag erfassen",
+      "Herkunft erfragen und Nachweis einholen und dokumentieren",
+      "Das Konto sofort sperren"
+     ],
+     "answer": 2,
+     "explain": "Ab 10.000 Euro Bargeldeinzahlung ist der Herkunftsnachweis einzuholen und zu dokumentieren (S. 9)."
+    },
+    {
+     "type": "quiz",
+     "question": "Ein Kunde fragt, ob gegen ihn eine Meldung erstattet wurde. Wie reagieren Sie?",
+     "options": [
+      "Offen Auskunft geben",
+      "Nur mündlich bestätigen",
+      "Keine Information – der Kunde darf nicht informiert werden",
+      "Auf die Polizei verweisen"
+     ],
+     "answer": 2,
+     "explain": "Der Kunde darf über eine Meldung nicht informiert werden; zuständig ist ausschließlich der Geldwäschebeauftragte (S. 11, S. 7)."
+    }
+   ]
+  }
+ ]
+}

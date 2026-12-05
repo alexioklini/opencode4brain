@@ -116,7 +116,7 @@ func dispatch(e *env, args []string) int {
 	if len(args) > 0 {
 		command, args = args[0], args[1:]
 	}
-	o, err := parseOptions(args, "source", "channel", "platform", "key", "version", "trigger", "note", "values", "token", "url", "listen", "to")
+	o, err := parseOptions(args, "source", "channel", "platform", "key", "version", "trigger", "note", "values", "token", "url", "listen", "to", "data")
 	if err != nil {
 		fmt.Fprintln(e.out, err)
 		return exitProblem

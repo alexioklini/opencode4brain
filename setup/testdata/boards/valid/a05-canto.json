@@ -1,0 +1,96 @@
+{
+ "board": 1,
+ "title": "Kontenaufhebung Tom Wagner",
+ "data": {
+  "kunde": {
+   "columns": {
+    "name": "text",
+    "id": "text",
+    "guthaben": "money"
+   },
+   "rows": [
+    {
+     "name": "Tom Wagner",
+     "id": "77-20931",
+     "guthaben": 1245.3
+    }
+   ]
+  },
+  "zielskonto": {
+   "columns": {
+    "iban": "text"
+   },
+   "rows": [
+    {
+     "iban": "DE12 7005 0000 0000 1234 56"
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Kunde",
+     "value": "kunde.name"
+    },
+    {
+     "type": "kpi",
+     "label": "Kd.-Nr.",
+     "value": "kunde.id"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Kontendaten",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Giro-Restguthaben",
+     "value": "round(kunde.guthaben, 2)",
+     "format": "money"
+    },
+    {
+     "type": "kpi",
+     "label": "Ziel-IBAN",
+     "value": "zielskonto.iban"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Geplante Schritte (abwählbar)",
+   "children": [
+    {
+     "type": "checklist",
+     "id": "ausfuehrung",
+     "items": [
+      "Daueraufträge (3 Stück) löschen",
+      "Restguthaben 1.245,30 € auf DE12 7005 0000 0000 1234 56 überweisen",
+      "Tagesgeldkonto schließen",
+      "Girokonto schließen",
+      "Bestätigungsschreiben an Kunden erzeugen"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "buttons",
+   "buttons": [
+    {
+     "type": "button",
+     "label": "Ausgewählte Schritte ausführen",
+     "action": "send"
+    },
+    {
+     "type": "button",
+     "label": "Abbrechen",
+     "action": "cancel"
+    }
+   ]
+  }
+ ]
+}

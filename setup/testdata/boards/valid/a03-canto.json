@@ -1,0 +1,90 @@
+{
+ "board": 1,
+ "title": "Einlagenentwicklung H2 2026",
+ "data": {
+  "einlagen": {
+   "columns": {
+    "monat": "date",
+    "tagesgeld": "money",
+    "festgeld": "money",
+    "sparbrief": "money"
+   },
+   "rows": [
+    {
+     "monat": "2026-06-01",
+     "tagesgeld": 412,
+     "festgeld": 188,
+     "sparbrief": 95
+    },
+    {
+     "monat": "2026-07-01",
+     "tagesgeld": 405,
+     "festgeld": 201,
+     "sparbrief": 93
+    },
+    {
+     "monat": "2026-08-01",
+     "tagesgeld": 398,
+     "festgeld": 219,
+     "sparbrief": 92
+    },
+    {
+     "monat": "2026-09-01",
+     "tagesgeld": 391,
+     "festgeld": 236,
+     "sparbrief": 90
+    },
+    {
+     "monat": "2026-10-01",
+     "tagesgeld": 387,
+     "festgeld": 248,
+     "sparbrief": 88
+    },
+    {
+     "monat": "2026-11-01",
+     "tagesgeld": 380,
+     "festgeld": 262,
+     "sparbrief": 87
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Tagesgeld (Nov)",
+     "value": "sum(einlagen.tagesgeld, monat = '2026-11-01')",
+     "format": "money"
+    },
+    {
+     "type": "kpi",
+     "label": "Festgeld (Nov)",
+     "value": "sum(einlagen.festgeld, monat = '2026-11-01')",
+     "format": "money"
+    },
+    {
+     "type": "kpi",
+     "label": "Sparbrief (Nov)",
+     "value": "sum(einlagen.sparbrief, monat = '2026-11-01')",
+     "format": "money"
+    },
+    {
+     "type": "kpi",
+     "label": "Gesamt (Nov)",
+     "value": "sum(einlagen.tagesgeld, monat = '2026-11-01') + sum(einlagen.festgeld, monat = '2026-11-01') + sum(einlagen.sparbrief, monat = '2026-11-01')",
+     "format": "money"
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "kind": "line",
+   "title": "Bestand je Monat",
+   "x": "monat",
+   "y": "tagesgeld"
+  }
+ ]
+}

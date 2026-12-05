@@ -1,0 +1,192 @@
+{
+ "board": 1,
+ "title": "Rahmenvertrag Brandl GmbH – 2025 vs. 2026",
+ "data": {
+  "klauseln": {
+   "columns": {
+    "thema": "text",
+    "alt": "text",
+    "neu": "text",
+    "abweichung": "bool",
+    "seite": "number"
+   },
+   "rows": [
+    {
+     "thema": "Kreditrahmen",
+     "alt": "1.500.000 EUR",
+     "neu": "1.800.000 EUR",
+     "abweichung": true,
+     "seite": 2
+    },
+    {
+     "thema": "Zinssatz",
+     "alt": "3-Monats-Euribor + 1,90 %",
+     "neu": "3-Monats-Euribor + 2,15 %",
+     "abweichung": true,
+     "seite": 3
+    },
+    {
+     "thema": "Kündigungsfrist",
+     "alt": "3 Monate",
+     "neu": "3 Monate",
+     "abweichung": false,
+     "seite": 5
+    },
+    {
+     "thema": "Covenant Eigenkapitalquote",
+     "alt": "mind. 25 %",
+     "neu": "mind. 30 %",
+     "abweichung": true,
+     "seite": 6
+    },
+    {
+     "thema": "Gerichtsstand",
+     "alt": "München",
+     "neu": "München",
+     "abweichung": false,
+     "seite": 9
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Geprüfte Klauseln",
+     "value": "count(klauseln)"
+    },
+    {
+     "type": "kpi",
+     "label": "Abweichungen",
+     "value": "count(klauseln, abweichung = true)",
+     "tone": "warn"
+    },
+    {
+     "type": "kpi",
+     "label": "Unverändert",
+     "value": "count(klauseln, abweichung = false)",
+     "tone": "ok"
+    },
+    {
+     "type": "kpi",
+     "label": "Kreditrahmen 2026",
+     "value": "1800000",
+     "format": "money"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Gegenüberstellung (Abweichungen markiert)",
+   "children": [
+    {
+     "type": "diff",
+     "left": "Fassung 2025",
+     "right": "Fassung 2026",
+     "items": [
+      {
+       "topic": "Kreditrahmen",
+       "left": "1.500.000 EUR",
+       "right": "1.800.000 EUR",
+       "changed": true,
+       "page": 2
+      },
+      {
+       "topic": "Zinssatz",
+       "left": "3-Monats-Euribor + 1,90 %",
+       "right": "3-Monats-Euribor + 2,15 %",
+       "changed": true,
+       "page": 3
+      },
+      {
+       "topic": "Kündigungsfrist",
+       "left": "3 Monate",
+       "right": "3 Monate",
+       "changed": false,
+       "page": 5
+      },
+      {
+       "topic": "Covenant Eigenkapitalquote",
+       "left": "mind. 25 %",
+       "right": "mind. 30 %",
+       "changed": true,
+       "page": 6
+      },
+      {
+       "topic": "Gerichtsstand",
+       "left": "München",
+       "right": "München",
+       "changed": false,
+       "page": 9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Fundstellen – geänderte Klauseln",
+   "children": [
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 2,
+       "quote": "Kreditrahmen: 1.800.000 EUR"
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 3,
+       "quote": "3-Monats-Euribor + 2,15 %"
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2026.pdf",
+       "page": 6,
+       "quote": "Eigenkapitalquote mind. 30 %"
+      }
+     ]
+    },
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 2,
+       "quote": "Kreditrahmen: 1.500.000 EUR"
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 3,
+       "quote": "3-Monats-Euribor + 1,90 %"
+      },
+      {
+       "type": "source",
+       "doc": "rahmenvertrag_2025.pdf",
+       "page": 6,
+       "quote": "Eigenkapitalquote mind. 25 %"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Hinweise",
+   "children": [
+    {
+     "type": "text",
+     "text": "**Kreditrahmen** steigt um 300.000 EUR (+20 %), dafür **Marge +0,25 %-Punkte**.\n\n**Covenant verschärft:** Eigenkapitalquote mind. 30 % statt 25 % – Kreditnehmer muss die Schwelle prüfen, sonst Kündigungsrecht des Kreditgebers.\n\nUnverändert: Kündigungsfrist (3 Monate) und Gerichtsstand (München)."
+    }
+   ]
+  }
+ ]
+}

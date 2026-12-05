@@ -1,0 +1,71 @@
+{
+ "board": 1,
+ "title": "Annuitäten-Ratenrechner",
+ "data": {},
+ "layout": [
+  {
+   "type": "section",
+   "title": "Einstellungen",
+   "children": [
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "input",
+       "id": "betrag",
+       "label": "Kreditbetrag",
+       "kind": "money",
+       "value": 200000
+      },
+      {
+       "type": "input",
+       "id": "zins",
+       "label": "Sollzins p.a.",
+       "kind": "percent",
+       "value": 3.8
+      },
+      {
+       "type": "input",
+       "id": "monate",
+       "label": "Laufzeit",
+       "kind": "slider",
+       "min": 12,
+       "max": 360,
+       "step": 12,
+       "value": 240
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Ergebnis",
+   "children": [
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "kpi",
+       "label": "Monatsrate",
+       "value": "rate($zins, $monate, $betrag)",
+       "format": "money"
+      },
+      {
+       "type": "kpi",
+       "label": "Gesamtzahlung",
+       "value": "round($monate * rate($zins, $monate, $betrag), 2)",
+       "format": "money"
+      },
+      {
+       "type": "kpi",
+       "label": "Zinskosten gesamt",
+       "value": "round($monate * rate($zins, $monate, $betrag) - $betrag, 2)",
+       "format": "money"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

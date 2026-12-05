@@ -1,0 +1,1988 @@
+[
+ {
+  "name": "gültig: Filter ohne type, Diagramm ohne agg, Spalte ohne Datensatz, Monat",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "T",
+     "x": "monat",
+     "y": "betrag"
+    },
+    {
+     "type": "table",
+     "data": "antraege",
+     "columns": [
+      "eingang",
+      "antraege.betrag"
+     ],
+     "sort": "-eingang",
+     "total": [
+      "betrag"
+     ],
+     "ask": "Warum ist {filiale} offen?"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "count(antraege, status = 'offen' and filiale = $f)"
+    }
+   ],
+   "filters": [
+    {
+     "id": "f",
+     "label": "Filiale",
+     "kind": "choice",
+     "on": "antraege.filiale"
+    }
+   ]
+  },
+  "want": []
+ },
+ {
+  "name": "gültig: derselbe Filter auch im layout",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "filter",
+     "id": "f",
+     "label": "Filiale",
+     "kind": "choice",
+     "on": "antraege.filiale"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "count(antraege)"
+    }
+   ],
+   "filters": [
+    {
+     "id": "f",
+     "label": "Filiale",
+     "kind": "choice",
+     "on": "antraege.filiale"
+    }
+   ]
+  },
+  "want": []
+ },
+ {
+  "name": "kaputtes JSON",
+  "board": "{\"board\": 1, \"title\": \"x\", \"layout\": [}",
+  "want": [
+   "json-syntax"
+  ]
+ },
+ {
+  "name": "Text nach dem JSON",
+  "board": "{\"board\": 1, \"title\": \"x\", \"layout\": [{\"type\": \"text\", \"text\": \"a\"}]}}",
+  "want": [
+   "json-syntax"
+  ]
+ },
+ {
+  "name": "falsche Version und fehlender Titel",
+  "board": {
+   "board": 2,
+   "layout": [
+    {
+     "type": "text",
+     "text": "a"
+    }
+   ]
+  },
+  "want": [
+   "bad-version board",
+   "missing-required title"
+  ]
+ },
+ {
+  "name": "unbekanntes Feld oben",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ],
+   "extra": 1
+  },
+  "want": [
+   "unknown-field"
+  ]
+ },
+ {
+  "name": "Baustein ohne type",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "missing-type layout[0]"
+  ]
+ },
+ {
+  "name": "unbekannter Baustein",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "html",
+     "html": "<b>"
+    }
+   ]
+  },
+  "want": [
+   "unknown-block layout[0]"
+  ]
+ },
+ {
+  "name": "unbekanntes Feld im Baustein",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1",
+     "color": "red"
+    }
+   ]
+  },
+  "want": [
+   "unknown-field layout[0]"
+  ]
+ },
+ {
+  "name": "Pflichtfeld fehlt",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K"
+    }
+   ]
+  },
+  "want": [
+   "missing-required layout[0]"
+  ]
+ },
+ {
+  "name": "Wert nicht in der Liste",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "chart",
+     "kind": "pie",
+     "title": "T",
+     "x": "antraege.filiale"
+    }
+   ]
+  },
+  "want": [
+   "bad-enum layout[0].kind"
+  ]
+ },
+ {
+  "name": "unbekannte Spalte",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "T",
+     "x": "antraege.filiale",
+     "y": "betrg"
+    }
+   ]
+  },
+  "want": [
+   "unknown-column layout[0].y"
+  ]
+ },
+ {
+  "name": "unbekannter Datensatz",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "table",
+     "data": "antrag"
+    }
+   ]
+  },
+  "want": [
+   "unknown-dataset layout[0].data"
+  ]
+ },
+ {
+  "name": "Spalte in zwei Datensätzen",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "T",
+     "x": "filiale"
+    }
+   ]
+  },
+  "want": [
+   "ambiguous-column layout[0].x"
+  ]
+ },
+ {
+  "name": "Spalte eines anderen Datensatzes",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "table",
+     "data": "antraege",
+     "columns": [
+      "kunden.name"
+     ]
+    }
+   ]
+  },
+  "want": [
+   "unknown-column layout[0].columns[0]"
+  ]
+ },
+ {
+  "name": "Frage mit unbekannter Spalte",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "table",
+     "data": "antraege",
+     "ask": "Was ist mit {kunde}?"
+    }
+   ]
+  },
+  "want": [
+   "unknown-column layout[0].ask"
+  ]
+ },
+ {
+  "name": "tab außerhalb von tabs",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "tab",
+     "label": "A",
+     "children": []
+    }
+   ]
+  },
+  "want": [
+   "misplaced layout[0]"
+  ]
+ },
+ {
+  "name": "falscher Baustein in tabs",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "tabs",
+     "tabs": [
+      {
+       "type": "kpi",
+       "label": "K",
+       "value": "1"
+      }
+     ]
+    }
+   ]
+  },
+  "want": [
+   "misplaced layout[0].tabs[0]"
+  ]
+ },
+ {
+  "name": "Kinder ohne type in tabs",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "tabs",
+     "tabs": [
+      {
+       "label": "A",
+       "children": [
+        {
+         "type": "kpi",
+         "label": "K",
+         "value": "1"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "want": []
+ },
+ {
+  "name": "doppelte id",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "input",
+     "id": "x",
+     "label": "A",
+     "kind": "text"
+    },
+    {
+     "type": "input",
+     "id": "x",
+     "label": "B",
+     "kind": "text"
+    }
+   ]
+  },
+  "want": [
+   "duplicate-id layout[1].id"
+  ]
+ },
+ {
+  "name": "Auswahl ohne Möglichkeiten",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "input",
+     "id": "x",
+     "label": "A",
+     "kind": "choice"
+    }
+   ]
+  },
+  "want": [
+   "missing-required layout[0]"
+  ]
+ },
+ {
+  "name": "Schieberegler ohne Grenzen",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "input",
+     "id": "x",
+     "label": "A",
+     "kind": "slider",
+     "min": 1
+    }
+   ]
+  },
+  "want": [
+   "missing-required layout[0]"
+  ]
+ },
+ {
+  "name": "Quiz-Antwort außerhalb",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "quiz",
+     "question": "Q",
+     "options": [
+      "a",
+      "b"
+     ],
+     "answer": 2
+    }
+   ]
+  },
+  "want": [
+   "bad-value layout[0].answer"
+  ]
+ },
+ {
+  "name": "ganze Zahl erwartet",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "source",
+     "doc": "a.pdf",
+     "page": 1.5
+    }
+   ]
+  },
+  "want": [
+   "type-mismatch layout[0].page"
+  ]
+ },
+ {
+  "name": "Brief mit unbekannter Eingabe",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "letter",
+     "title": "B",
+     "body": "Sehr geehrte {{anrede}}"
+    }
+   ]
+  },
+  "want": [
+   "unknown-input layout[0].body"
+  ]
+ },
+ {
+  "name": "Brief mit bekannter Eingabe",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "input",
+     "id": "anrede",
+     "label": "Anrede",
+     "kind": "text"
+    },
+    {
+     "type": "letter",
+     "title": "B",
+     "body": "Sehr geehrte {{anrede}}"
+    }
+   ]
+  },
+  "want": []
+ },
+ {
+  "name": "Diagramm max ohne y",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "T",
+     "x": "antraege.filiale",
+     "agg": "max"
+    }
+   ]
+  },
+  "want": [
+   "missing-required layout[0]"
+  ]
+ },
+ {
+  "name": "Ausdruck: Syntax",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "count(antraege"
+    }
+   ]
+  },
+  "want": [
+   "bad-expression layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: && statt and",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "count(antraege, status = 'offen' && betrag > 1)"
+    }
+   ]
+  },
+  "want": [
+   "bad-expression layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: unbekannte Funktion",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "median(antraege.betrag)"
+    }
+   ]
+  },
+  "want": [
+   "unknown-function layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: sum ohne Spalte",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "sum(antraege)"
+    }
+   ]
+  },
+  "want": [
+   "bad-args layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: zu viele Argumente",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "round(1, 2, 3)"
+    }
+   ]
+  },
+  "want": [
+   "bad-args layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: unbekannte Eingabe",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "$betrag * 2"
+    }
+   ]
+  },
+  "want": [
+   "unknown-input layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: Spalte in der Bedingung unbekannt",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "count(antraege, stat = 'offen')"
+    }
+   ]
+  },
+  "want": [
+   "unknown-column layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: Datensatz ohne count",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "antraege"
+    }
+   ]
+  },
+  "want": [
+   "dataset-outside-aggregate layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: unbekannter Name",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "zins * 2"
+    }
+   ]
+  },
+  "want": [
+   "unknown-name layout[0].value"
+  ]
+ },
+ {
+  "name": "Ausdruck: Wert der ersten Zeile",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "antraege.betrag"
+    }
+   ]
+  },
+  "want": []
+ },
+ {
+  "name": "unbekannter Datentyp",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "x": {
+     "columns": {
+      "a": "string"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "unknown-type data.x.columns.a"
+  ]
+ },
+ {
+  "name": "Zeile passt nicht zum Typ",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "x": {
+     "columns": {
+      "d": "date"
+     },
+     "rows": [
+      {
+       "d": "2026-6"
+      }
+     ]
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "bad-value data.x.rows[0]"
+  ]
+ },
+ {
+  "name": "Datum gibt es nicht",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "x": {
+     "columns": {
+      "d": "date"
+     },
+     "rows": [
+      {
+       "d": "2026-02-30"
+      }
+     ]
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "bad-value data.x.rows[0]"
+  ]
+ },
+ {
+  "name": "Monat als Datum",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "x": {
+     "columns": {
+      "d": "date"
+     },
+     "rows": [
+      {
+       "d": "2026-06"
+      }
+     ]
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "bad-value data.x.rows[0]"
+  ]
+ },
+ {
+  "name": "Zeile mit fremder Spalte",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "x": {
+     "columns": {
+      "a": "text"
+     },
+     "rows": [
+      {
+       "b": "x"
+      }
+     ]
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "unknown-column data.x.rows[0]"
+  ]
+ },
+ {
+  "name": "zu viele Bausteine",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    },
+    {
+     "type": "kpi",
+     "label": "K",
+     "value": "1"
+    }
+   ]
+  },
+  "want": [
+   "too-many-blocks"
+  ]
+ },
+ {
+  "name": "leeres layout",
+  "board": {
+   "board": 1,
+   "title": "Test",
+   "data": {
+    "antraege": {
+     "columns": {
+      "filiale": "text",
+      "betrag": "money",
+      "eingang": "date",
+      "status": "text",
+      "monat": "month"
+     },
+     "rows": [
+      {
+       "filiale": "Linz",
+       "betrag": 120000,
+       "eingang": "2026-11-28",
+       "status": "offen",
+       "monat": "2026-11"
+      }
+     ]
+    },
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "filiale": "text"
+     }
+    }
+   },
+   "layout": []
+  },
+  "want": [
+   "missing-required layout"
+  ]
+ }
+]

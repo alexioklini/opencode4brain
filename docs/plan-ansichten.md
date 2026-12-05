@@ -1,6 +1,6 @@
 # Plan: Ansichten – Auswertungen, Antworten und Formulare aus dem LLM (Phase 4)
 
-Stand 04.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), 4.0 Modelltest erledigt (JSON bleibt, Weg A trägt; `docs/plan-ansichten-4.0-ergebnis.md`), 4.1–4.7 offen**.
+Stand 05.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), 4.0 Modelltest erledigt (JSON bleibt, Weg A trägt; `docs/plan-ansichten-4.0-ergebnis.md`), 4.1 umgesetzt (`setup/board.go`, noch nicht ausgerollt), 4.2–4.7 offen**.
 Ausgangspunkt für die Umsetzung: brain-setup 0.11.2, Router 0.1.288, opencode 2.4.3; seit 0.10.0 gibt es „Wissen“
 (Wikis und Korpora in der App), seit 0.11.0 Updates auch während eines Chats.
 Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
@@ -355,6 +355,34 @@ weil es weiß, woher sie kamen. Danach läuft alles wie bei Nr. 1.
 - Dieselben Testfälle (`setup/testdata/boards/*.json` samt erwarteter Fehler) laufen in Go und
   über einen kleinen Node-Test für `board.js`.
 
+**Umgesetzt in 4.1 (05.12.2026, `setup/board.go`, `board_test.go`):**
+
+- Bausteinliste wie im Modelltest (23 Bausteine), daraus der Text von `agents local board-schema`.
+  `agents local board-check <datei|-> [--data <daten.json>]` nimmt JSON oder eine ganze Antwort mit
+  `brain-ansicht`-Block; Fehler als Liste `code detail (stelle)`, Exitcode 1.
+- Ergänzungen aus 4.0: `type` darf in `filters` (und in `tabs`, `steps`, `buttons`) fehlen; Diagramm ohne
+  `agg` rechnet `sum` mit `y`, sonst `count` (`min`/`max`/`avg` ohne `y` ist ein Fehler); Datentyp `month`;
+  Spalten mit oder ohne Datensatz – ohne Datensatz nimmt der Prüfer den des Bausteins oder den einzigen,
+  der die Spalte hat (sonst `ambiguous-column`).
+- Abweichungen vom Plan, aus den Rohdaten von 4.0: Filter dürfen auch im `layout` stehen (Rhapsody
+  macht das; derselbe Filter in `filters` und `layout` zählt einmal). `ds.spalte` außerhalb einer
+  Funktion ist der Wert der ersten Zeile (Stammdaten mit einer Zeile, z. B. Kundenname). Spaltennamen
+  dürfen mit Ziffern beginnen (`2025`). `group` entfällt bei den Ausdrücken; das Gruppieren macht das
+  Diagramm über `x`.
+- Neue Prüfungen: doppelte ids, `choice` ohne `options`, `slider` ohne `min`/`max`, Quiz-Antwort außerhalb
+  der Liste, Datum, das es nicht gibt, Text nach dem JSON, Datensatz statt Wert (`dataset-outside-aggregate`).
+- Grenzen: Seite ohne Datenzeilen 64 KB, mit Zeilen im Block 200 KB; Datendatei 5 MB und 50.000 Zeilen je
+  Datensatz; 40 Bausteine.
+- Auswerten in Go (`evalBoardExpr`): leere Summe 0, Mittel/Min/Max ohne Werte und Division durch 0 ergeben
+  „kein Wert“; `round` rundet halb weg von 0 (board.js darf nicht `Math.round` nehmen); Text, der eine Zahl
+  ist, zählt als Zahl; `+` mit Text verkettet; `min`/`max` gehen auch über Datumsspalten.
+- Testfälle: 20 echte gültige Antworten von Rhapsody und Canto aus 4.0 (`testdata/boards/valid`), 44
+  Fehlerfälle (`invalid.json`), Datendatei (`data.json`), 50 Ausdrücke mit Ergebnis (`expressions.json`, für
+  board.js wiederverwenden).
+- Gegenprobe mit den Rohdaten aus 4.0 (332 JSON-Antworten): gültig beim ersten Mal Rhapsody 96 % (wie das
+  Testskript), Canto 90 % (Testskript 80 %, der Unterschied sind die Ergänzungen oben). Wo nur Go Fehler
+  meldet, sind es echte (doppelte ids bei Ballad, `max` ohne Spalte).
+
 ## Erstellen und Ändern über das LLM
 
 Auch hier gilt die Regel: keine Plugin-Werkzeuge, sondern Skill plus Programm.
@@ -417,7 +445,7 @@ Der Router bleibt inhaltsfrei. Nötig sind:
 | Schritt | Inhalt | Wo | Aufwand (geschätzt) |
 |---|---|---|---|
 | 4.0 | **Modelltest:** die Einsatzzwecke 1–10 als Aufgaben mit den Modellen des Routers, JSON gegen OpenUI Lang; gemessen werden gültig beim ersten Mal und nach der Reparatur, außerdem ob das LLM von selbst merkt, wann eine Ansicht passt. **Dazu** Weg A (im Chat ersetzen) an opencode 2.4.3 ausprobieren | Skript in `tools/`, über den Router | 1–2 Tage |
-| 4.1 | Format, `board.go` (Prüfung und Ausdrücke), Testfälle, `board-schema`/`board-check` | brain-setup | 2–3 Tage |
+| 4.1 | Format, `board.go` (Prüfung und Ausdrücke), Testfälle, `board-schema`/`board-check` – **erledigt 05.12.2026** | brain-setup | 2–3 Tage |
 | 4.2 | Renderer `ui/board.js` mit Bausteinen, SVG-Diagrammen und Filtern; Vorschau | brain-setup | 3–4 Tage |
 | 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen | brain-setup | 2 Tage |
 | 4.3a | Aktualisieren ohne LLM: Feld `fetch`, `board-refresh`, Befehls-Automation, Grenzen, Rückfall auf den Agentenlauf; „Nur melden, wenn“; Verhalten bei Updates | brain-setup | 2 Tage |

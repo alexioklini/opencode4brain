@@ -1,0 +1,85 @@
+{
+ "board": 1,
+ "title": "Gehaltsnachweis: Petra Mayer",
+ "data": {
+  "gehalt": {
+   "columns": {
+    "bezeichnung": "text",
+    "wert": "text",
+    "sicherheit": "percent",
+    "flag": "bool",
+    "note": "text"
+   },
+   "rows": [
+    {
+     "bezeichnung": "Bruttogehalt",
+     "wert": "4.850,00",
+     "sicherheit": 0.98,
+     "flag": false,
+     "note": ""
+    },
+    {
+     "bezeichnung": "Steuerklasse",
+     "wert": "1",
+     "sicherheit": 0.95,
+     "flag": false,
+     "note": ""
+    },
+    {
+     "bezeichnung": "Lohnsteuer",
+     "wert": "812,41",
+     "sicherheit": 0.91,
+     "flag": false,
+     "note": ""
+    },
+    {
+     "bezeichnung": "Solidaritätszuschlag",
+     "wert": "0,00",
+     "sicherheit": 0.97,
+     "flag": false,
+     "note": ""
+    },
+    {
+     "bezeichnung": "Krankenversicherung",
+     "wert": "395,28",
+     "sicherheit": 0.62,
+     "flag": true,
+     "note": "Unsicher (KI-Konfidenz 0.62)"
+    },
+    {
+     "bezeichnung": "Rentenversicherung",
+     "wert": "451,05",
+     "sicherheit": 0.93,
+     "flag": false,
+     "note": ""
+    },
+    {
+     "bezeichnung": "Nettogehalt",
+     "wert": "2.968,17",
+     "sicherheit": 0.58,
+     "flag": true,
+     "note": "Unsicher (KI-Konfidenz 0.58)"
+    },
+    {
+     "bezeichnung": "Arbeitgeber",
+     "wert": "Lechner OHG",
+     "sicherheit": 0.99,
+     "flag": false,
+     "note": ""
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "edittable",
+   "id": "gehalt_edt",
+   "data": "gehalt",
+   "edit": [
+    "wert"
+   ],
+   "flag": "flag",
+   "note": "note"
+  }
+ ]
+}

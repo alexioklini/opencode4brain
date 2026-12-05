@@ -1,0 +1,106 @@
+{
+ "board": 1,
+ "title": "Fristen – nächste Wochen (Stand 04.12.2026)",
+ "data": {
+  "fristen": {
+   "columns": {
+    "kunde": "text",
+    "vorgang": "text",
+    "frist": "date",
+    "tage": "number",
+    "ampel": "tone"
+   },
+   "rows": [
+    {
+     "kunde": "Steiner KG",
+     "vorgang": "Unterlagen Jahresabschluss",
+     "frist": "2026-12-08",
+     "tage": 4,
+     "ampel": "bad"
+    },
+    {
+     "kunde": "Mayer, Petra",
+     "vorgang": "Widerrufsfrist Ratenkredit",
+     "frist": "2026-12-06",
+     "tage": 2,
+     "ampel": "bad"
+    },
+    {
+     "kunde": "Lechner OHG",
+     "vorgang": "Avalverlängerung",
+     "frist": "2026-12-10",
+     "tage": 6,
+     "ampel": "warn"
+    },
+    {
+     "kunde": "Brandl GmbH",
+     "vorgang": "Zinsbindung endet",
+     "frist": "2026-12-15",
+     "tage": 11,
+     "ampel": "warn"
+    },
+    {
+     "kunde": "Wagner, Tom",
+     "vorgang": "Kontoauflösung bestätigen",
+     "frist": "2026-12-22",
+     "tage": 18,
+     "ampel": "ok"
+    },
+    {
+     "kunde": "Huber Bau AG",
+     "vorgang": "Covenant-Prüfung Q4",
+     "frist": "2026-12-31",
+     "tage": 27,
+     "ampel": "ok"
+    }
+   ]
+  }
+ },
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Fristen gesamt",
+     "value": "count(fristen)"
+    },
+    {
+     "type": "kpi",
+     "label": "Kritisch (< 5 Tage)",
+     "value": "count(fristen, tage < 5)",
+     "tone": "bad"
+    },
+    {
+     "type": "kpi",
+     "label": "Innerhalb 14 Tagen",
+     "value": "count(fristen, tage <= 14)",
+     "tone": "warn"
+    },
+    {
+     "type": "kpi",
+     "label": "Nächste Frist in Tagen",
+     "value": "min(fristen.tage)",
+     "tone": "bad"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "data": "fristen",
+   "columns": [
+    "kunde",
+    "vorgang",
+    "frist",
+    "tage",
+    "ampel"
+   ],
+   "sort": "frist",
+   "ask": "Wie ist der Stand des Vorgangs „{vorgang}“ bei {kunde} (Frist {frist})?"
+  },
+  {
+   "type": "text",
+   "text": "Ampel: **rot** unter 5 Tagen, **gelb** bis 14 Tage, **grün** darüber. Klick auf eine Zeile erfragt den Sachstand."
+  }
+ ]
+}

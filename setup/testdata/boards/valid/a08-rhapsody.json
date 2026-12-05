@@ -1,0 +1,79 @@
+{
+ "board": 1,
+ "title": "Ratenrechner Annuitätendarlehen",
+ "layout": [
+  {
+   "type": "section",
+   "title": "Eingaben",
+   "children": [
+    {
+     "type": "grid",
+     "cols": 3,
+     "children": [
+      {
+       "type": "input",
+       "id": "betrag",
+       "label": "Kreditbetrag",
+       "kind": "money",
+       "value": 200000,
+       "step": 1000
+      },
+      {
+       "type": "input",
+       "id": "zins",
+       "label": "Sollzins pro Jahr",
+       "kind": "percent",
+       "value": 3.8,
+       "step": 0.1,
+       "hint": "Nominalzins, z. B. 3,8"
+      },
+      {
+       "type": "input",
+       "id": "monate",
+       "label": "Laufzeit in Monaten",
+       "kind": "slider",
+       "min": 12,
+       "max": 360,
+       "step": 1,
+       "value": 240
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Ergebnis",
+   "children": [
+    {
+     "type": "row",
+     "children": [
+      {
+       "type": "kpi",
+       "label": "Monatsrate",
+       "value": "rate($zins, $monate, $betrag)",
+       "format": "money"
+      },
+      {
+       "type": "kpi",
+       "label": "Gesamtzahlung",
+       "value": "rate($zins, $monate, $betrag) * $monate",
+       "format": "money"
+      },
+      {
+       "type": "kpi",
+       "label": "Zinskosten gesamt",
+       "value": "rate($zins, $monate, $betrag) * $monate - $betrag",
+       "format": "money",
+       "tone": "warn"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Monatsrate = Annuität aus Sollzins, Laufzeit und Kreditbetrag. Zinskosten = Gesamtzahlung − Kreditbetrag. Alle Werte aktualisieren sich sofort bei jeder Änderung."
+    }
+   ]
+  }
+ ]
+}

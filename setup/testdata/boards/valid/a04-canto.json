@@ -1,0 +1,90 @@
+{
+ "board": 1,
+ "title": "Kreditanfrage – Steiner KG",
+ "layout": [
+  {
+   "type": "section",
+   "title": "Kundenstamm",
+   "children": [
+    {
+     "type": "text",
+     "text": "**Firma:** Steiner KG"
+    },
+    {
+     "type": "text",
+     "text": "**Ansprechpartner:** Max Steiner"
+    },
+    {
+     "type": "text",
+     "text": "**Kundennummer:** 40-11873"
+    },
+    {
+     "type": "text",
+     "text": "**Hausbank seit:** 2014"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Kreditdaten",
+   "children": [
+    {
+     "type": "input",
+     "id": "betrag",
+     "label": "Betrag",
+     "kind": "money",
+     "value": 250000
+    },
+    {
+     "type": "input",
+     "id": "laufzeit",
+     "label": "Laufzeit in Monaten",
+     "kind": "number",
+     "min": 12,
+     "max": 120
+    },
+    {
+     "type": "input",
+     "id": "verwendung",
+     "label": "Verwendungszweck",
+     "kind": "choice",
+     "options": [
+      "Investition",
+      "Betriebsmittel",
+      "Umschuldung"
+     ]
+    },
+    {
+     "type": "input",
+     "id": "sicherheiten",
+     "label": "Sicherheiten",
+     "kind": "choice",
+     "options": [
+      "Grundschuld",
+      "Bürgschaft",
+      "Keine"
+     ]
+    },
+    {
+     "type": "input",
+     "id": "auszahlungstermin",
+     "label": "Gewünschter Auszahlungstermin",
+     "kind": "date"
+    }
+   ]
+  },
+  {
+   "type": "buttons",
+   "buttons": [
+    {
+     "label": "Antrag erstellen",
+     "action": "send"
+    },
+    {
+     "label": "Abbrechen",
+     "action": "cancel"
+    }
+   ]
+  }
+ ]
+}

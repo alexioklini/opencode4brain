@@ -760,8 +760,10 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
   unberührt). Damit legt das LLM auf „Erstelle mir einen Agenten, der …“ einen Entwurf an, ändert
   einen bestehenden, testet ihn und schaltet ihn erst nach Zustimmung live – über
   `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> --note …
-  | offline | delete | restore <id> <version> | test <id> [--values werte.json] | exec-save <datei.json> | exec-delete <id>`
-  (Antworten als JSON; dieselben Prüfungen wie im Fenster). Einen im Chat gestarteten Testlauf
+  | offline | delete | restore <id> <version> | test <id> [--values werte.json] | exec-save <datei.json> | exec-delete <id>
+  | board-schema | board-check <datei> [--data <daten.json>]`
+  (Antworten als JSON; dieselben Prüfungen wie im Fenster). `board-schema` und `board-check` beschreiben und prüfen
+  Ansichten (`docs/plan-ansichten.md`, Schritt 4.1); in der App erscheinen sie erst mit 4.3. Einen im Chat gestarteten Testlauf
   verfolgt die App, sobald sie `runs.json` sich ändern sieht.
 - **Kopie:** „Als eigene Kopie“ bei einem Agenten des Routers (oder `agents local copy <id>`) macht
   einen eigenen Entwurf `<id>-kopie`, der dem Original nicht mehr folgt.
