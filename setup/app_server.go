@@ -327,6 +327,7 @@ type request struct {
 	Exec    json.RawMessage   `json:"exec"`   // own executions
 	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
 	Wissen  json.RawMessage   `json:"wissen"` // wikis and corpora (wissen.go)
+	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -379,6 +380,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			answer(w, 200, view)
+		case "pii":
+			answer(w, 200, a.piiSettings())
 		case "chat":
 			// Where the chat on the right is shown.
 			answer(w, 200, map[string]string{"base": a.proxy.origin(), "key": a.proxy.serverKey()})
@@ -456,6 +459,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, result)
+		return
+	case "pii":
+		// The review of new findings in the chat: the user's own decision, no admin key.
+		a.piiCall(w, req.Pii)
 		return
 	case "router":
 		// Handing in, the stewards' work and central runs: the user's key decides at the router.

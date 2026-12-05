@@ -52,6 +52,15 @@ writeFileSync(path.join(out, "skills", "office-files", "scripts", "msg_extract.p
   readFileSync(path.join(root, "wiki", "skills", "llm-wiki", "scripts", "msg_extract.py")))
 writeFileSync(path.join(out, "tui.js"), esm("tui.js"))
 writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n' + stamp + read("core.js") + "\n" + read("gui.js"))
+// The brain-setup app's chat shows the same review (setup/ui/pii.js): the core goes in as it is,
+// closed in a function, so its names do not meet the window's. Generated, committed with the
+// app (Go embeds setup/ui), so building the app needs no node.
+const PII_WINDOW_NAMES = ["createVaultClient", "PII_DECISION_ORDER", "PII_DECISION_SHORT", "piiChoiceSummary",
+  "piiColumnCount", "piiColumnName", "piiColumnSamples", "piiContextLine", "piiDecisionLabel",
+  "piiIsColumn", "piiItemGroup", "piiItemTitle", "piiReviewGroups", "piiType",
+  "piiSortedFindings", "piiGroupTitle", "piiGroupExamples", "piiFindingFooter", "piiColumnRuleLine", "piiDecisionReach"]
+writeFileSync(path.join(root, "setup", "ui", "pii-core.js"), banner + "// The plugin's core for the PII review in the app's window (setup/ui/pii.js).\n"
+  + "var BrainPII = (function () {\n\"use strict\";\n" + stamp + read("core.js") + "\nreturn { " + PII_WINDOW_NAMES.join(", ") + " }\n})();\n")
 // dist/ alone is a complete local plugin folder.
 writeFileSync(path.join(out, "package.json"), JSON.stringify({
   name: pkg.name, version: pkg.version, type: "module", private: true, description: pkg.description,

@@ -122,6 +122,7 @@ func runApp(e *env, o *options) int {
 		return exitProblem
 	}
 	srv.resumeRuns()
+	go srv.watchReviews()
 	if o.has("serve") {
 		fmt.Println(srv.url())
 		srv.refresh()

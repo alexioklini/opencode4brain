@@ -140,6 +140,7 @@ function listen() {
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
     else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
+    else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -948,6 +949,7 @@ function drawChatBar(id) {
   if (!c) { bar.innerHTML = ''; return; }
   bar.innerHTML = '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>';
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
+  piiBarButton(bar, c.id);
 }
 function chatFolderMenu(anchor, c) {
   var dirs = (state.folders || []).slice(), cur = c.directory || state.home;
@@ -1917,6 +1919,7 @@ setInterval(function () {
   if (state.view.kind === 'admin') render();
 }, 30000);
 listen();
+piiLoad();
 drawFoot();
 drawSide();
 // A chat or page from last time comes back; an old chat that is gone shows the start.

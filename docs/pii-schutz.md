@@ -741,6 +741,14 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   gemerkt. Im Protokoll steht `review_closed` mit dem Grund `unattended` und ob nur kurz
   gewartet wurde (`waited_short`).
 - **Anderer Chat:** Eine Oberfläche übernimmt nur Prüfungen des Chats, den sie gerade zeigt.
+- **Drei Oberflächen:** Den Dialog zeigen das Terminal (`src/tui.js`), die Desktop-App
+  (`src/gui.js`) und seit brain-setup 0.12.0 der Chat im Fenster der App „Brain-Agent“
+  (`setup/ui/pii.js`, `setup/pii_review.go`; `docs/setup.md` Abschnitt 10). Dieser Chat ist
+  opencodes Web-Oberfläche, die keine Plugin-Oberflächen lädt; bis brain-setup 0.11.6 hat dort
+  niemand übernommen, und jeder Fund wurde ohne Rückfrage gedeckt (gesehen am 05.12.2026:
+  `review_closed` mit `unattended` bei jeder Anfrage des Chats). **Jede Änderung an Ablauf,
+  Entscheidungen oder Texten des Dialogs wird an allen drei Stellen gleich nachgezogen**; was
+  geht, gehört in `src/core.js`, das alle drei verwenden.
 - **Dialog geschlossen ohne Entscheidung:** alles wird für diesen Chat gedeckt.
 - **Zeitgrenze:** Eine gehaltene Anfrage endet nach zwei Stunden.
 - Je Chat gibt es höchstens eine offene Prüfung; eine neuere Anfrage ersetzt die ältere.
@@ -816,9 +824,10 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `tool.hook("execute.before")` | Werkzeugargumente zurückübersetzen |
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
 | Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an Terminal und Desktop: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
-| Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)` | Ereignis empfangen |
+| Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)`, App „Brain-Agent“ `GET /api/event` des Hintergrunddienstes | Ereignis empfangen |
 
-Im Desktop bleibt der Schlüssel im Hauptprozess; das Fenster ruft den Dienst über ihn auf.
+Im Desktop bleibt der Schlüssel im Hauptprozess; das Fenster ruft den Dienst über ihn auf. In der
+App „Brain-Agent“ entsprechend im App-Dienst (Go); er lässt nur `attend` und `resolve` durch.
 
 ### 9.1 Wer ruft: Nutzer und Verwaltung (ab Dienst 1.2.0)
 

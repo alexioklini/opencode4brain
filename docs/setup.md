@@ -536,6 +536,43 @@ selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/ses
 Nach jedem opencode-Update ist zu prüfen, dass Reiterleiste (`#root > div > header`) und
 Adressen (`/server/<Schlüssel>/session/<id>`) noch stimmen.
 
+**PII-Prüfung im Chat (seit 0.12.0).** Die Web-Oberfläche lädt keine Plugin-Oberflächen (das tut
+nur die Desktop-App, über ihren eigenen Hauptprozess). Bis 0.11.6 hat deshalb im Chat der App
+niemand eine PII-Prüfung übernommen: Neue Funde wurden nach 2 Sekunden ohne Rückfrage gedeckt
+und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App das selbst
+(`pii_review.go`, `ui/pii.js`):
+
+- Der App-Dienst hört den Ereignisstrom des Hintergrunddienstes mit (`GET /api/event`, ohne
+  Abfragen im Takt; eine abgerissene Verbindung wird nach 1 bis 15 Sekunden wieder aufgenommen)
+  und gibt `rpc.opencode4brain.review` an das Fenster weiter.
+- Zeigt das Fenster gerade diesen Chat, übernimmt es die Prüfung und zeigt denselben Dialog wie
+  die Desktop-App: Funde nach Art, je Zeile die drei Entscheidungen, Sammelaktionen,
+  „Übernehmen und fortfahren“; schließen ohne Entscheidung deckt für diesen Chat. Liegt das
+  Fenster im Hintergrund, kommt es nach vorn (die Desktop-App meldet sich stattdessen mit einem
+  Hinweis); ist es geschlossen, übernimmt niemand und es gilt der Ablauf „Niemand da“.
+- Die Texte folgen der Regel für Oberflächen der App: keine Erklärsätze, keine Platzhalter
+  (`[[PERSON_1]]`), keine Fachbegriffe; die Bedeutung der drei Entscheidungen steht im Tooltip.
+  Terminal und Desktop-App haben noch die längeren Texte.
+- Was der Dialog weiß (Gruppen, Spalten, Beschriftungen, Rückfrage bei „Alle Fehlalarm“, der
+  Aufruf beim Dienst), kommt aus dem Kern des Plugins: `build.mjs` schreibt `src/core.js` als
+  `setup/ui/pii-core.js` (wird mit eingecheckt, ein Test prüft, dass sie aktuell ist).
+- Die Aufrufe beim PII-Dienst macht der App-Dienst mit dem Schlüssel aus den Plugin-Optionen
+  der `opencode.json` (`vaultURL`, `userKey` bzw. `vaultKey`, `{file:…}` aufgelöst); die Seite
+  sieht ihn nie. Durch kommen nur `POST /v1/review/<id>/attend` und `…/resolve`.
+- `autoReview: false` oder `protect: false` in den Plugin-Optionen schaltet auch diesen Dialog ab.
+- **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
+  in der Desktop-App – alle Werte des Chats mit Platzhalter, Schreibweisen und Bewertung, je Wert
+  „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, Spaltenregeln als eine Zeile je Art,
+  „Offene maskieren …“, „Offene Fehlalarm“ (mit Rückfrage) und „Gemerkte Entscheidungen“ (auch
+  Spaltenregeln, je mit „Löschen“). Dafür lässt der App-Dienst zusätzlich `GET
+  /v1/sessions/<id>/findings`, `GET`/`POST /v1/decisions`, `GET /v1/column-rules` und `DELETE
+  /v1/column-rules/<id>` durch; was davon dem Nutzer gehört, entscheidet der Dienst an seinem
+  Schlüssel. Ein Prüfdialog geht vor: ein offenes `/pii` schließt sich für ihn.
+
+Der Prüfdialog besteht damit an **drei Stellen**: Terminal (`src/tui.js`), Desktop-App
+(`src/gui.js`) und Chat der App (`setup/ui/pii.js`). Jede Änderung an Ablauf, Entscheidungen oder
+Texten wird an allen dreien gleich nachgezogen.
+
 **Terminal und Desktop-App – Technik.** Neue Terminal-Sitzung: macOS über ein `.command`-Skript
 im Terminal, Windows über Windows Terminal oder eine Konsole; „Im Terminal weiterführen“ gibt
 `--session <id>` mit. Neue Desktop-Sitzung: Link `opencode://new-session?directory=…`.

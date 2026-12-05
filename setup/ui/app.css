@@ -68,6 +68,7 @@ main { flex: 1; overflow: auto; padding: 26px clamp(18px, 4vw, 44px) 32px; min-h
 .i-check { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'); }
 .i-x { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'); }
 .i-alert { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round"><path d="M12 3 2 21h20z" stroke-linejoin="round"/><line x1="12" y1="10" x2="12" y2="14"/><circle cx="12" cy="17.5" r=".6"/></svg>'); }
+.i-shield { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'); }
 .i-lock { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'); }
 
 /* ── cards ── */
@@ -575,3 +576,31 @@ ul.problems { margin: 0; padding-left: 18px; }
 .w-rows .row select { width: auto; min-width: 200px; flex: none; }
 .list-card .pad.w-head { padding-top: 14px; padding-bottom: 6px; }
 .list-card .hint.pad { padding-top: 0; padding-bottom: 8px; }
+
+/* ── PII review in the chat (pii.js): above every other sheet ── */
+.pii-overlay { z-index: 40; }
+.sheet.pii-sheet { width: min(920px, 100%); }
+.pii-top { display: flex; align-items: flex-start; gap: 8px; }
+.pii-top .sheet-title { flex: 1; }
+.pii-x { font-size: 18px; line-height: 1; }
+.pii-sheet .lead { margin: 0 0 10px; }
+.pii-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.pii-bar .chip, .pii-choice .chip { height: 26px; font-size: 12px; cursor: pointer; background: var(--card); color: var(--text); font-weight: 400; }
+.pii-bar .chip.on, .pii-choice .chip.on { background: var(--brand-soft); color: var(--brand); }
+.pii-search { flex: 1 1 200px; min-width: 0; height: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); font: inherit; }
+.pii-list { display: flex; flex-direction: column; max-height: 52vh; overflow: auto; }
+.pii-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.pii-text { min-width: 0; flex: 1; }
+.pii-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.pii-head strong { font-size: 13px; word-break: break-word; }
+.pii-muted { color: var(--muted); font-size: 12px; }
+.pii-context { word-break: break-word; margin-top: 2px; }
+.pii-choice { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.pii-more { padding: 8px 0; }
+.pii-summary { align-self: center; }
+.chat-pii { padding: 0 7px; }
+.chat-pii .i { width: 15px; height: 15px; }
+.pii-strong { font-size: 13px; }
+.pii-subtitle { font-weight: 650; margin: 14px 0 4px; }
+.pii-decisions { max-height: 28vh; }
