@@ -75,6 +75,28 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
   „Eigene Agenten“). „Neu laden“ (`boardReload`) klappt unverändert (Antwort: Lauf mit `session_id: ""`,
   `board: true`). In `ui/app.js` nichts nötig.
 
+**Stand 4.5a (06.12.2026, Unteragent, nicht released):** Weg B umgesetzt, Einzelheiten in `docs/setup.md` 14.5.
+
+- `setup/board_chat.go`: liest in `followEvents` (`pii_review.go`) zusätzlich `session.text.started|delta|ended` und
+  `session.message.content.updated` (Namen und Felder aus opencode 2.4.4), erkennt vollständige Blöcke, prüft jede
+  Fassung einmal über das Plugin (Hash), merkt gültig/ungültig je Chat+Nachricht+Blocknummer, meldet `chatboards`.
+  Gefolgt wird den vier zuletzt gezeigten Chats; ein geöffneter Chat wird einmal über die Nachrichtenliste
+  durchgesehen (auch nach Neuaufbau des Stroms). Grenze 200 KB je Block.
+- API `GET chat/<id>/boards`, `POST chat/ask` (Nachfrage aus einer Zeile mit `ask`, `delivery: queue`),
+  `POST chat/source` (Fundstelle). Geändert dafür: `app_server.go` (Feld, drei Routen), `pii_review.go` (Strom),
+  `ui/index.html` (`chat-body` mit Leiste `#bchat`), `ui/app.js` (Ereignis, `showChat`, `drawChatBar`), `ui/app.css`.
+- Fenster `setup/ui/boardchat.js` (in `ui_test.go`): Leiste rechts, neueste Ansicht, Auswahl bei mehreren, schließbar
+  mit Knopf „Ansicht“ zum Zurückholen, ungültig „Kann nicht angezeigt werden“, ohne Plugin nichts; Abschlussknöpfe
+  gesperrt (4.5b). `ui/board.js` blieb unberührt (liegt im Plugin).
+- Abweichung: Fundstellen öffnen nur Dokumente (Liste von Endungen), alles andere zeigt den Ordner – der Pfad kommt
+  vom Modell; die Seitenzahl geht nicht mit. Der vorhandene Weg `wissen/open` öffnete jede Datei und wurde darum nicht
+  genommen.
+- Tests: `setup/board_chat_test.go` (Blöcke beim Streamen, einmal prüfen, mehrere/ungültig/>200 KB, Hash, nicht
+  gezeigter Chat, Durchsehen beim Öffnen, API mit gefälschtem Dienst, Ereignisstrom bis zum Fenster). Sichttest mit
+  gefälschtem Dienst (Nachrichtenliste, Strom, Seite) und dem echten Plugin, hell/dunkel.
+- Offen: Handtest mit echtem opencode (Ereignisnamen und `ordinal` sind aus dem Programm gelesen, nicht gegen einen
+  laufenden Dienst probiert); ob die Ereignisse im Strom schon zurückübersetzte PII-Werte tragen.
+
 ## Rollen
 
 **Hauptsitzung** (plant, führt zusammen, gibt frei):

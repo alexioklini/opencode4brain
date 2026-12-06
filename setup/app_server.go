@@ -46,9 +46,10 @@ type appServer struct {
 	windowOpen func() bool
 	runs       agentRuns // the specialised agents started from this app
 	onQuit     func()
-	chat       chatState  // the chats of the left list (chat.go)
-	wissen     wikiJobs   // sources taken in and syncs of collections running in the background (wissen.go)
-	proxy      *chatProxy // the chat on the right (chat_proxy.go)
+	chat       chatState   // the chats of the left list (chat.go)
+	wissen     wikiJobs    // sources taken in and syncs of collections running in the background (wissen.go)
+	proxy      *chatProxy  // the chat on the right (chat_proxy.go)
+	boardChat  *boardChats // views in the chats the window shows (board_chat.go)
 }
 
 type operation struct {
@@ -75,6 +76,7 @@ func newAppServer(base *env) (*appServer, error) {
 	a := &appServer{base: base, token: hex.EncodeToString(raw), port: listener.Addr().(*net.TCPAddr).Port,
 		listeners: map[chan event]bool{}}
 	a.chat.parents, a.chat.fresh = map[string]string{}, map[string]bool{}
+	a.boardChat = newBoardChats(a)
 	if a.proxy, err = newChatProxy(a); err != nil {
 		listener.Close()
 		return nil, err
@@ -407,6 +409,11 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			a.mu.Unlock()
 			answer(w, 200, op)
 		default:
+			// The views of a chat (board_chat.go): chat/<session>/boards.
+			if id, ok := strings.CutSuffix(strings.TrimPrefix(path, "chat/"), "/boards"); ok && strings.HasPrefix(path, "chat/") {
+				a.chatBoards(w, id)
+				return
+			}
 			fail(w, 404, "unbekannt")
 		}
 		return
@@ -498,6 +505,13 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "local/try":
 		a.tryDefinition(w, req.Agent, req.Values)
+		return
+	case "chat/ask":
+		// A row of a view asks in its chat (board_chat.go).
+		a.chatAsk(w, req.ID, req.Note)
+		return
+	case "chat/source":
+		a.chatSource(w, req.ID, req.What)
 		return
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move":
 		a.chatAction(w, path, req)
