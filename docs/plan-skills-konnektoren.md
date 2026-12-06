@@ -47,7 +47,10 @@ Das Wort „MCP“ steht in keiner Oberfläche (Regel „GUI ohne Interna“).
 4. **Zwei eigene Menüpunkte**, „Skills“ und „Konnektoren“, wie „Wissen“ und „Agenten“.
 5. **Cache-stabil.** Das Dazu- oder Wegschalten in einem laufenden Chat darf den schon gesendeten
    Anfang der Unterhaltung nicht ändern (System-Prompt, Werkzeugdefinitionen, Skill-Liste), sonst
-   verfällt der Prompt-Cache und jede weitere Nachricht kostet voll. Neues darf nur hinten dazukommen.
+   verfällt der Cache. Neues darf nur hinten dazukommen. Zwei Fälle zählen:
+   - **canto-4** (lokal): Ein geänderter Anfang wird ganz neu eingelesen; der Benutzer wartet lange
+     auf das erste Wort. Das ist der wichtigere Fall.
+   - **DeepSeek** (über den Router): Die folgenden Turns sollen den Cache treffen (Kosten).
 
 ## Ziel
 
@@ -127,8 +130,8 @@ Ein Skript wie `tools/ansichten_modelltest.py` klärt mit echtem opencode 2.4.4,
    selbst mit `events/list`. Ein Konnektor ohne die Erweiterung hat keinen Abschnitt „Ereignisse“.
 
 6. **Cache:** Wo stehen Skill-Liste und Werkzeugdefinitionen in der Anfrage ans Modell? Welcher Weg
-   lässt sie beim Umschalten unverändert? Gemessen an der mitgeschnittenen Anfrage und an den
-   Cache-Zählern der Antwort. Dieselbe Frage gilt für den Satz von „Wissen je Chat“.
+   lässt sie beim Umschalten unverändert? Gemessen an der mitgeschnittenen Anfrage, bei canto-4 an
+   der Zeit bis zum ersten Wort vor und nach dem Umschalten, bei DeepSeek an den Cache-Zählern. Dieselbe Frage gilt für den Satz von „Wissen je Chat“.
 
 Ergebnis als `docs/plan-skills-konnektoren-0-ergebnis.md`. Wegen Festlegung 5 gilt vorab: Die
 Definitionen bleiben im Chat stehen; gesperrt wird bei der Ausführung, und ein angehängter Hinweis
