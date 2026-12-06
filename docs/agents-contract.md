@@ -1,6 +1,6 @@
 # Spezialisierte Agenten – Vertrag Router ↔ Gerät
 
-Stand 04.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0; Teilen und Zuweisen: Router ≥ 0.1.286, brain-setup ≥ 0.10.0).
+Version 2.1, Stand 06.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0; Teilen und Zuweisen: Router ≥ 0.1.286, brain-setup ≥ 0.10.0; Auswertungen und Wissen: Router ≥ 0.1.289).
 
 ## Definition (was ein Gerät bekommt)
 
@@ -22,7 +22,10 @@ Stand 04.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (ei
                "required": true, "default": "", "placeholder": "", "hint": "",
                "options": [{"value": "pdf", "label": "PDF"}]} ],
   "prompt": "… {{vorname}} …",
-  "output": {"type": "text"} | {"type": "file", "folder": "{{ort}}", "name": "KYC_{{nachname}}.{{format}}"},
+  "output": {"type": "text"} | {"type": "file", "folder": "{{ort}}", "name": "KYC_{{nachname}}.{{format}}"} | {"type": "board"},
+  "board": {"board": 1, "title": "…", "data": {…}, "layout": […]},   // nur Auswertungen (Router ≥ 0.1.289), siehe unten
+  "knowledge": {"collections": ["Verträge"], "only": true},          // optional (Router ≥ 0.1.289), siehe unten
+  "fetch": "import json\n…",                                        // optional, nur bei output board (Router ≥ 0.1.289)
   "permissions": [ {"action": "websearch", "resource": "*", "effect": "allow|ask|deny"} ],
   "run": {
     "mode": "manual|schedule|event",
@@ -38,6 +41,32 @@ Stand 04.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (ei
 Platzhalter wie in brain-setup (`setup/agents.go`): `{{feld}}`, `{{feld|Ersatz}}`, `{{feld.de}}` (Datum),
 `{{feld.label}}` (Auswahl), `{{date}}`, `{{date.de}}`, `{{time}}`, `{{home}}`, `{{output.file}}`,
 `{{output.folder}}`, `{{output.name}}`, `{{output.stem}}`.
+
+## Auswertungen und Wissen (v2.1, Router ≥ 0.1.289)
+
+- **Ausgabetyp `board`:** Der Agent ist eine Auswertung. Ein Lauf schreibt die Datendatei `daten.json`
+  nach dem Datenschema der Seite; die App zeigt sie mit der Seite aus `board`.
+- **Feld `board`:** die Seite als JSON-Objekt (Format in `docs/plan-ansichten.md`, „Format der Seite“). Der
+  Router prüft nur: kompakt serialisiert (UTF-8) höchstens 64 KB und `"board": 1`; sonst 400 mit `problems`
+  („Seite der Auswertung: höchstens 64 KB (jetzt … KB)“, „Seite der Auswertung: Fassung „board“ muss 1 sein“),
+  auch schon beim Speichern eines Entwurfs. Die Fachprüfung (Bausteine, Ausdrücke, Datenschema) macht
+  brain-setup beim Einreichen und Freigeben. Bei `output.type = "board"` ohne `board` kann der Agent nicht
+  veröffentlicht oder eingereicht werden („Ausgabe als Auswertung: die Seite (board) fehlt“).
+- **Feld `knowledge`:** welche Sammlungen aus „Wissen“ ein Lauf sieht. `collections`: Namen (höchstens 50, je
+  höchstens 200 Zeichen; Leerraum am Rand und doppelte fallen weg); `only`: `true` = nur diese (Vorgabe, wenn
+  es fehlt), `false` = zusätzlich zur Vorbelegung des Nutzers. Andere Angaben → 400. Der Router prüft nur die
+  Form, nicht, ob es die Sammlungen gibt. Ohne das Feld gilt die Vorbelegung wie in jedem Chat.
+- **Feld `fetch`:** das Programm, das die Daten ohne LLM holt (`holen.py`), als Python-Quelltext (Text). Höchstens
+  64 KB UTF-8 und nur bei `output.type = "board"`; sonst 400 („Programm zum Datenholen: höchstens 64 KB (jetzt … KB)“,
+  „Programm zum Datenholen (fetch) gibt es nur bei Ausgabe als Auswertung (board)“). Leerer Text = kein Programm.
+  Der Router führt es nie aus; Verantwortliche sehen es bei der Prüfung im Klartext (Router-GUI: Reiter „Ausgabe“).
+- `board`, `knowledge` und `fetch` reisen unverändert mit, wo die Definition ausgeliefert wird: `GET /v1/agents`, Runner-`poll`,
+  Einreichungen (`manage.submissions[].definition`, `current`), `manage/agents/{id}` (`published`, `draft`),
+  Teilen (`shares.incoming[].definition`, `accept`). Die Agentenliste der Router-GUI zeigt den Typ „Auswertung“.
+- **Ergebnis eines zentralen Laufs:** Der Runner liefert bei einer Auswertung den Inhalt von `daten.json` als
+  Datei des Laufs (`has_file: true`, `file_name: "daten.json"`). Das Gerät holt ihn über den vorhandenen
+  Abruf `GET /v1/agents/central/runs/{id}/file`; der Router reicht die Bytes durch, ohne sie zu speichern.
+  Neue Schnittstellen gibt es dafür nicht.
 
 ## Kategorie
 
