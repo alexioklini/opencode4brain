@@ -27,7 +27,7 @@ func problemKeys(problems []boardProblem) []string {
 // Real answers of rhapsody-4.1 and canto-4 from the model test 4.0 (purposes 1–10, invented
 // bank data) stay valid.
 func TestBoardRealAnswersAreValid(t *testing.T) {
-	files, _ := filepath.Glob("testdata/boards/valid/*.json")
+	files, _ := filepath.Glob("../ansichten/test/boards/valid/*.json")
 	if len(files) < 20 {
 		t.Fatalf("only %d examples", len(files))
 	}
@@ -50,7 +50,7 @@ func TestBoardMistakesAreFound(t *testing.T) {
 		Board json.RawMessage
 		Want  []string
 	}
-	raw, _ := os.ReadFile("testdata/boards/invalid.json")
+	raw, _ := os.ReadFile("../ansichten/test/boards/invalid.json")
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestBoardDataFile(t *testing.T) {
 			Want []string
 		}
 	}
-	raw, _ := os.ReadFile("testdata/boards/data.json")
+	raw, _ := os.ReadFile("../ansichten/test/boards/data.json")
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestBoardExpressions(t *testing.T) {
 			Want any
 		}
 	}
-	raw, _ := os.ReadFile("testdata/boards/expressions.json")
+	raw, _ := os.ReadFile("../ansichten/test/boards/expressions.json")
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}

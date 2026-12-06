@@ -1,0 +1,165 @@
+// Server half of opencode-ansichten: keeps the skill brain-ansichten (text, check script and
+// renderer) in ~/.config/opencode/skills/brain-ansichten in step with this package. brain-setup
+// reads ui/board.js and ui/board.css from there and runs scripts/ansichten.py to check pages.
+// Plain JavaScript on purpose: it has to load from a Git install, a release zip and a local
+// folder without a build.
+import { spawnSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const packageRoot = path.dirname(fileURLToPath(import.meta.url))
+const MARKER = ".opencode-ansichten-version"
+const NAME = "opencode-ansichten"
+const SKILL = "brain-ansichten"
+
+export function configDirectory(env = process.env, home = os.homedir()) {
+  return env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "opencode") : path.join(home, ".config", "opencode")
+}
+
+/** -1, 0 or 1 for dotted numeric versions; anything unreadable counts as 0.0.0. */
+export function compareVersions(a, b) {
+  const parts = (value) => String(value || "").trim().split(/[.+-]/).slice(0, 3).map((part) => Number.parseInt(part, 10) || 0)
+  const left = parts(a), right = parts(b)
+  for (let i = 0; i < 3; i++) {
+    const difference = (left[i] || 0) - (right[i] || 0)
+    if (difference) return difference < 0 ? -1 : 1
+  }
+  return 0
+}
+
+function runs(command, args) {
+  try {
+    const result = spawnSync(command, [...args, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"], {
+      stdio: "ignore", timeout: 8000, windowsHide: true,
+    })
+    return result.status === 0
+  } catch {
+    return false
+  }
+}
+
+/** The interpreter of ~/.config/opencode/python-env (Windows: %APPDATA%\\opencode\\python-env), if set up. */
+export function sharedPython(platform = process.platform, env = process.env, home = os.homedir()) {
+  const base = env.OPENCODE_PYTHON_ENV || (env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "opencode", "python-env")
+    : platform === "win32" && env.APPDATA ? path.join(env.APPDATA, "opencode", "python-env") : path.join(home, ".config", "opencode", "python-env"))
+  const python = platform === "win32" ? path.join(base, "venv", "Scripts", "python.exe") : path.join(base, "venv", "bin", "python")
+  return fs.existsSync(python) ? python : ""
+}
+
+function quote(file) {
+  return /\s/.test(file) ? `"${file}"` : file
+}
+
+/**
+ * The command line that starts Python 3.10+: the shared python-env of opencode4brain first (as
+ * brain-setup does), else python3, python or the py launcher (Windows).
+ */
+export function findPython(platform = process.platform, probe = runs, shared = sharedPython(platform)) {
+  if (shared && probe(shared, [])) return quote(shared)
+  const candidates = platform === "win32"
+    ? [["python", []], ["py", ["-3"]], ["python3", []]]
+    : [["python3", []], ["python", []]]
+  for (const [command, args] of candidates) {
+    if (probe(command, args)) return [command, ...args].join(" ")
+  }
+  return platform === "win32" ? "python" : "python3"
+}
+
+function readVersion(file) {
+  try {
+    return fs.readFileSync(file, "utf8").trim()
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * Copies the skill (SKILL.md, scripts/, ui/) when it is missing or comes from an older package.
+ * A newer installed version is left alone, so an older copy of the plugin never downgrades it.
+ * In SKILL.md `python scripts/ansichten.py` becomes the interpreter and the full path of the
+ * installed script.
+ */
+export function installAssets({ root = packageRoot, config = configDirectory(), python } = {}) {
+  const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
+  const skill = path.join(config, "skills", SKILL)
+  const marker = path.join(skill, MARKER)
+  const installed = readVersion(marker)
+  const present = ["SKILL.md", path.join("scripts", "ansichten.py"), path.join("ui", "board.js"), path.join("ui", "board.css")]
+    .every((file) => fs.existsSync(path.join(skill, file)))
+  if (present && installed && compareVersions(installed, version) >= 0) {
+    return { changed: false, version: installed }
+  }
+  const interpreter = python || findPython()
+  fs.rmSync(skill, { recursive: true, force: true })
+  fs.mkdirSync(skill, { recursive: true })
+  fs.cpSync(path.join(root, "skills", SKILL), skill, {
+    recursive: true, force: true, filter: (source) => !/__pycache__|\.pyc$/.test(source),
+  })
+  const skillFile = path.join(skill, "SKILL.md")
+  const script = quote(path.join(skill, "scripts", "ansichten.py"))
+  fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython scripts\/ansichten\.py\b/g, () => `${interpreter} ${script}`))
+  fs.writeFileSync(marker, version + "\n")
+  return { changed: true, version, previous: installed, python: interpreter }
+}
+
+/**
+ * True when opencode.json names a package install of this plugin (Git or registry).
+ * Searched in the raw text, so comments in the file do not matter.
+ */
+export function packageInstallConfigured(config = configDirectory()) {
+  for (const name of ["opencode.json", "opencode.jsonc"]) {
+    let text = ""
+    try {
+      text = fs.readFileSync(path.join(config, name), "utf8")
+    } catch {
+      continue
+    }
+    for (const match of text.matchAll(/"((?:\\.|[^"\\])*)"/g)) {
+      const value = match[1]
+      if (/^(?:[./~]|[A-Za-z]:[\\/]|file:)/.test(value)) continue
+      if (/::path:ansichten$/.test(value) || /^(?:npm:)?opencode-ansichten(?:@|$)/.test(value)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * A plugin folder under plugins/ loads on its own, next to a package install of the same
+ * plugin; opencode then runs only the folder. So the folder is moved out of plugins/ and kept as
+ * a backup once opencode.json names a package install (same as opencode-wiki).
+ */
+export function retireLocalCopy({ root = packageRoot, config = configDirectory() } = {}) {
+  for (const folder of ["plugins", "plugin"]) {
+    const local = path.join(config, folder, NAME)
+    let same = false
+    try {
+      same = fs.realpathSync(local) === fs.realpathSync(root)
+    } catch {
+      continue
+    }
+    if (same && !packageInstallConfigured(config)) continue
+    try {
+      if (JSON.parse(fs.readFileSync(path.join(local, "package.json"), "utf8")).name !== NAME) continue
+      const backup = path.join(config, `${NAME}.local-copy-${Date.now()}`)
+      fs.renameSync(local, backup)
+      return backup
+    } catch {
+      // Unreadable or locked (Windows): leave it; `opencode plugin list` shows two entries.
+    }
+  }
+  return ""
+}
+
+export default {
+  id: NAME,
+  async setup() {
+    try {
+      installAssets()
+      retireLocalCopy()
+    } catch {
+      // The plugin must never keep opencode from starting; brain-setup reports a missing skill.
+    }
+  },
+}

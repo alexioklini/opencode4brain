@@ -1,0 +1,41 @@
+---
+name: brain-ansichten
+description: Answer with a view (brain-ansicht) in the Brain-Agent chat – table, chart, key figures, form, confirmation before an action, draft – and save one as an evaluation that reloads its data. Use when the answer compares options, holds many numbers or records, needs details the user has not given, or prepares an action with several steps; also for "zeig mir …", "Übersicht", "Dashboard", "Auswertung", "Formular".
+---
+
+# Views (brain-ansicht)
+
+The Brain-Agent app draws a view from JSON made of fixed blocks – no HTML, no code, no links.
+
+## View or text
+
+A view when it helps the user to see or decide:
+- comparisons (offers, options, before and after),
+- numbers in quantity (lists, sums, trends, deadlines),
+- details missing for the task → a form the user fills in,
+- an action with several steps → show what will happen and let the user confirm first,
+- drafts the user checks (letter, mail, text block).
+
+Short answers, explanations, a single figure and small talk stay text.
+
+## In the chat
+
+Put the view as a code block into your reply, with the data in the block (`rows`):
+
+    ```brain-ansicht
+    {"board": 1, "title": "…", "data": {…}, "layout": […]}
+    ```
+
+Read the format once per chat: `python scripts/ansichten.py schema` (blocks, expressions, limits, example). Do not guess fields. Columns of type `percent` take 12.5 for 12,5 % (not 0.125).
+
+## Check – always, also in the chat
+
+Before you show a view, check it: `python scripts/ansichten.py check -` with the block on stdin, or `python scripts/ansichten.py check <file>`. Fix every problem it lists (code, detail, place) and check again – at most 3 rounds. Still broken after 3: answer with text.
+
+Protected values reach you as placeholders like `[[PERSON_1]]`; copy them character for character, then the user sees the real value. `pii-placeholder` means one was not recognised: use exactly the placeholder from the conversation or leave the value out – never leave a `[[TYPE_n]]` standing.
+
+## Saved evaluation
+
+An evaluation that reloads its data is an own agent with output type `board`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten. Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.
+
+Talk to the user in plain words ("Ansicht", "Auswertung") – never JSON, problem codes or paths of this program.

@@ -1,0 +1,24 @@
+{
+  "name": "opencode-ansichten",
+  "version": "1.0.0",
+  "description": "Views (Ansichten) for the Brain-Agent app: skill brain-ansichten with the page format, its check (ansichten.py, Python standard library) and the renderer board.js/board.css that brain-setup draws pages with",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "exports": {
+    "./server": "./server.js"
+  },
+  "files": [
+    "server.js",
+    "skills/",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "engines": {
+    "opencode": ">=2.4.1"
+  },
+  "scripts": {
+    "check": "node --test test/*.test.mjs && python3 -m unittest discover -s test -p \"test_*.py\""
+  }
+}
