@@ -46,10 +46,11 @@ type appServer struct {
 	windowOpen func() bool
 	runs       agentRuns // the specialised agents started from this app
 	onQuit     func()
-	chat       chatState   // the chats of the left list (chat.go)
-	wissen     wikiJobs    // sources taken in and syncs of collections running in the background (wissen.go)
-	proxy      *chatProxy  // the chat on the right (chat_proxy.go)
-	boardChat  *boardChats // views in the chats the window shows (board_chat.go)
+	capLogins  map[string]bool // connectors whose sign-in with the browser runs (faehigkeiten_chat.go)
+	chat       chatState       // the chats of the left list (chat.go)
+	wissen     wikiJobs        // sources taken in and syncs of collections running in the background (wissen.go)
+	proxy      *chatProxy      // the chat on the right (chat_proxy.go)
+	boardChat  *boardChats     // views in the chats the window shows (board_chat.go)
 }
 
 type operation struct {
@@ -144,6 +145,7 @@ func (a *appServer) refresh() *deviceStatus {
 	a.status, a.collecting = s, false
 	a.mu.Unlock()
 	a.broadcast(event{"status", s})
+	go a.reconcileCaps(true) // what the manifest fixes holds without a click (faehigkeiten_chat.go)
 	if a.onStatus != nil {
 		a.onStatus(s)
 	}
@@ -512,7 +514,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, result)
 		return
 	case "skills/mode", "skills/add", "skills/save", "skills/remove", "skills/open", "skills/edit",
-		"connectors/mode", "connectors/add", "connectors/save", "connectors/remove", "connectors/key", "connectors/reconnect":
+		"connectors/mode", "connectors/add", "connectors/save", "connectors/remove", "connectors/key", "connectors/reconnect",
+		"skills/chat", "connectors/chat", "connectors/login", "connectors/logout":
 		// The user's own skills and connectors and the level of each; what is fixed centrally and
 		// whether own connectors are allowed, the manifest decides (faehigkeiten.go).
 		result, err := a.capAction(path, req.Cap)

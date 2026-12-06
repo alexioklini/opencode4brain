@@ -17,7 +17,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
   boards: null, bview: null, bsel: {}, btab: '', bpreview: undefined,
-  faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null },
+  faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null }, fchat: { skills: {}, connectors: {} },
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
 function store(key, value) {
@@ -964,6 +964,7 @@ function drawChatBar(id) {
   bar.innerHTML = '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>';
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
+  capBarButtons(bar, c);
   wissenBarButton(bar, c);
   bchatBar();
 }

@@ -12,7 +12,8 @@ package main
 //   - The level of each (off · ask · always) lies in <configDir>/brain-faehigkeiten.json; the
 //     manifest may fix one (faehigkeiten) and decides whether own connectors are allowed.
 //
-// Not here yet (later waves): the choice per chat, signing in with the browser, events.
+// What a level does in opencode.json, the choice per chat and signing in with the browser:
+// faehigkeiten_chat.go (wave 2a). Not here yet: the events of a connector.
 
 import (
 	"bytes"
@@ -40,6 +41,7 @@ const (
 	skillGone          = "Diesen Skill gibt es nicht mehr."
 	connectorGone      = "Diesen Konnektor gibt es nicht mehr."
 	connectorForbidden = "Eigene Konnektoren sind auf diesem Gerät nicht erlaubt."
+	connectorAlike     = "Diesen Namen gibt es schon so ähnlich. Bitte einen anderen wählen."
 	maxSkillBytes      = 100 << 20
 	maxSkillFiles      = 5000
 	maxSkillText       = 64 << 10
@@ -53,7 +55,16 @@ var (
 	skillMarkRE  = regexp.MustCompile(regexp.QuoteMeta(skillMark) + ` (\S+)`)
 	// The connectors that come centrally. None yet: the central list (plugin konnektoren/) fills it.
 	centralConnectors = map[string]bool{}
-	capMu             sync.Mutex // one change at a time
+	// What the skills that come with the plugins are called in the window, and their one line.
+	givenSkillNames = map[string][2]string{
+		"office-files":    {"Office-Dateien", "Word, Excel, PowerPoint und PDF lesen und ändern"},
+		"office-create":   {"Dokumente gestalten", "Neue Dokumente im Layout der Bank"},
+		"llm-wiki":        {"Wissen", "Sammlungen durchsuchen und ergänzen"},
+		"brain-ansichten": {"Ansichten", "Auswertungen und Formulare"},
+		"make-it-click":   {"Erklären", "Klare Texte, Diagramme, Erklärvideos"},
+		"brain-agenten":   {"Agenten", "Agenten anlegen und ändern"},
+	}
+	capMu sync.Mutex // one change at a time
 )
 
 // ---- what the manifest says ------------------------------------------------------------------
@@ -306,6 +317,9 @@ func readSkill(dir string) (s skillView, ok bool) {
 			body = body[i+3:] // the rest of this program's marker line
 		}
 	}
+	if title, ok := givenSkillNames[s.ID]; ok && s.Given {
+		s.Name, s.Description = title[0], title[1]
+	}
 	body = strings.TrimSpace(body)
 	if len(body) > maxSkillText {
 		body = strings.ToValidUTF8(body[:maxSkillText], "") + " …"
@@ -314,8 +328,9 @@ func readSkill(dir string) (s skillView, ok bool) {
 	return s, true
 }
 
-func (e *env) skillsView(p *capabilityPolicy) []skillView {
-	levels := e.loadLevels()
+func (e *env) skillsView(p *capabilityPolicy) []skillView { return e.skillList(p, e.loadLevels()) }
+
+func (e *env) skillList(p *capabilityPolicy, levels *capLevels) []skillView {
 	list := []skillView{}
 	entries, _ := os.ReadDir(e.skillsDir())
 	for _, entry := range entries {
@@ -580,7 +595,7 @@ type connectorView struct {
 	Address     string `json:"address"` // the address, or the program with its arguments
 	Auth        string `json:"auth"`    // login · key · none
 	HasKey      bool   `json:"has_key"`
-	State       string `json:"state"` // ok · login · err · off · "" (not known)
+	State       string `json:"state"` // ok · login · err · wait · off · "" (not known)
 	Editable    bool   `json:"editable"`
 }
 
@@ -711,17 +726,39 @@ func (c connectorEntry) auth(info connectorInfo) string {
 	return "login"
 }
 
-// connectorStates asks the running service: name → connected · pending · disabled · failed ·
-// needs_auth (GET /api/mcp answers {location, data: [{name, status: {status, error?}, title?,
-// integrationID?}]}). nil when it does not answer. A variable so that tests need no service.
-var connectorStates = func(e *env) map[string]string {
-	var list []struct {
-		Name   string `json:"name"`
-		Status struct {
-			Status string `json:"status"`
-		} `json:"status"`
+// connectorLevel: the file decides whether a connector is off; the level says how it takes part
+// when on.
+func connectorLevel(c connectorEntry, p *capabilityPolicy, levels *capLevels) (string, bool) {
+	stored := levels.Connectors[c.name]
+	if c.disabled() {
+		stored = "off"
+	} else if stored == "off" {
+		stored = ""
 	}
-	if e.oc("GET", "/api/mcp", nil, &list) != nil {
+	return level(p.connector(c.name), stored, p.givenConnector(c.name))
+}
+
+// mcpServer: one connector as the running service tells it (GET /api/mcp answers {location,
+// data: [{name, status: {status, error?}, title?, integrationID?}]}).
+type mcpServer struct {
+	Name   string `json:"name"`
+	Status struct {
+		Status string `json:"status"`
+	} `json:"status"`
+	IntegrationID string `json:"integrationID"`
+}
+
+func (e *env) mcpList() ([]mcpServer, error) {
+	var list []mcpServer
+	err := e.oc("GET", "/api/mcp", nil, &list)
+	return list, err
+}
+
+// connectorStates asks the running service: name → connected · pending · disabled · failed ·
+// needs_auth. nil when it does not answer. A variable so that tests need no service.
+var connectorStates = func(e *env) map[string]string {
+	list, err := e.mcpList()
+	if err != nil {
 		return nil
 	}
 	states := map[string]string{}
@@ -731,7 +768,7 @@ var connectorStates = func(e *env) map[string]string {
 	return states
 }
 
-var connectorStateWord = map[string]string{"connected": "ok", "needs_auth": "login", "failed": "err", "disabled": "off"}
+var connectorStateWord = map[string]string{"connected": "ok", "needs_auth": "login", "failed": "err", "disabled": "off", "pending": "wait"}
 
 func (e *env) connectorsView(p *capabilityPolicy, states map[string]string) ([]connectorView, error) {
 	entries, err := e.readConnectors()
@@ -747,14 +784,7 @@ func (e *env) connectorsView(p *capabilityPolicy, states map[string]string) ([]c
 		if v.Name == "" {
 			v.Name = c.name
 		}
-		stored := levels.Connectors[c.name]
-		// The file decides whether it is off; the level says how it takes part when on.
-		if c.disabled() {
-			stored = "off"
-		} else if stored == "off" {
-			stored = ""
-		}
-		v.Mode, v.Fixed = level(p.connector(c.name), stored, v.Given)
+		v.Mode, v.Fixed = connectorLevel(c, p, levels)
 		if v.Auth == "key" {
 			data, _ := os.ReadFile(filepath.Join(e.configDir(), connectorKeyFile(c.name)))
 			v.HasKey = strings.TrimSpace(string(data)) != ""
@@ -973,6 +1003,11 @@ func writeConnector(d *document, path []string, name string, f connectorFields, 
 	}
 	ref := connectorKeyRef(name)
 	var steps []error
+	// Never without code mode: its tools would stand in every request, and each switch in a chat
+	// would change the beginning of the conversation (docs/plan-skills-konnektoren-0-ergebnis.md, 7).
+	if string(d.value(at("codemode"))) == "false" {
+		steps = append(steps, drop("codemode"))
+	}
 	if f.Local {
 		steps = append(steps, set("local", "type"), drop("url"), drop("headers"), drop("oauth"), set(command, "command"))
 		if f.Auth == "key" {
@@ -1012,6 +1047,7 @@ func (e *env) connectorAdd(f connectorFields, p *capabilityPolicy) (string, erro
 		return "", err
 	}
 	name := ""
+	levels := e.loadLevels()
 	err = e.changeConfig(func(d *document) error {
 		if mcp := d.lookup([]string{"mcp"}); mcp != nil && mcp.kind != 'o' {
 			return errors.New(capFailed)
@@ -1031,16 +1067,25 @@ func (e *env) connectorAdd(f connectorFields, p *capabilityPolicy) (string, erro
 		for i := 2; taken[name] || p.givenConnector(name); i++ {
 			name = fmt.Sprintf("%s-%d", base, i)
 		}
+		// A rule for »<name>_*« must not meet another connector (faehigkeiten_chat.go).
+		for other := range taken {
+			if strings.HasPrefix(other, name+"_") || strings.HasPrefix(name, other+"_") {
+				return errors.New(connectorAlike)
+			}
+		}
 		path := []string{"mcp", "servers", name}
 		if _, err := d.set(path, []byte(`{}`)); err != nil {
 			return errors.New(capFailed)
 		}
-		return writeConnector(d, path, name, f, command)
+		if err := writeConnector(d, path, name, f, command); err != nil {
+			return err
+		}
+		delete(levels.Connectors, name)
+		return e.applyCaps(d, p, levels, nil, nil)
 	})
 	if err != nil {
 		return "", err
 	}
-	levels := e.loadLevels()
 	levels.Info[name] = connectorInfo{Title: f.Name, Description: f.Description, Auth: f.Auth}
 	delete(levels.Connectors, name)
 	os.Remove(filepath.Join(e.configDir(), connectorKeyFile(name))) // none of an earlier one of this name
@@ -1086,6 +1131,9 @@ func (e *env) connectorSave(name string, f connectorFields, p *capabilityPolicy)
 }
 
 func (e *env) connectorRemove(name string, p *capabilityPolicy) error {
+	levels := e.loadLevels()
+	delete(levels.Info, name)
+	delete(levels.Connectors, name)
 	err := e.changeConfig(func(d *document) error {
 		c, err := ownConnector(d, name, p)
 		if err != nil {
@@ -1101,20 +1149,18 @@ func (e *env) connectorRemove(name string, p *capabilityPolicy) error {
 		if n := d.lookup([]string{"mcp", "servers"}); n != nil && n.kind == 'o' && len(n.members) == 0 && strings.TrimSpace(d.text[n.start+1:n.end-1]) == "" {
 			d.remove([]string{"mcp", "servers"})
 		}
-		return nil
+		return e.applyCaps(d, p, levels, nil, []string{name})
 	})
 	if err != nil {
 		return err
 	}
 	os.Remove(filepath.Join(e.configDir(), connectorKeyFile(name)))
-	levels := e.loadLevels()
-	delete(levels.Info, name)
-	delete(levels.Connectors, name)
 	return e.saveLevels(levels)
 }
 
 // connectorMode stores the level; »Aus« also switches the entry off in opencode.json
-// (disabled: true, in the older form enabled: false), every other level switches it on.
+// (disabled: true, in the older form enabled: false), every other level switches it on. The
+// rules of the file follow in the same change (applyCaps).
 func (e *env) connectorMode(name, mode string, p *capabilityPolicy) error {
 	if !validMode(mode) {
 		return errors.New(capFailed)
@@ -1122,26 +1168,33 @@ func (e *env) connectorMode(name, mode string, p *capabilityPolicy) error {
 	if p.connector(name).fixed() {
 		return errors.New(capFixed)
 	}
+	levels := e.loadLevels()
+	levels.Connectors[name] = mode
 	err := e.changeConfig(func(d *document) error {
 		c, ok := findConnector(d, name)
 		if !ok {
 			return errors.New(connectorGone)
 		}
-		key, value := "disabled", mode == "off"
-		if c.legacy {
-			key, value = "enabled", mode != "off"
+		if err := setDisabled(d, c, mode == "off"); err != nil {
+			return err
 		}
-		if _, err := d.set(append(append([]string{}, c.path...), key), quoted(value)); err != nil {
-			return errors.New(capFailed)
-		}
-		return nil
+		return e.applyCaps(d, p, levels, nil, nil)
 	})
 	if err != nil {
 		return err
 	}
-	levels := e.loadLevels()
-	levels.Connectors[name] = mode
 	return e.saveLevels(levels)
+}
+
+func setDisabled(d *document, c connectorEntry, off bool) error {
+	key, value := "disabled", off
+	if c.legacy {
+		key, value = "enabled", !off
+	}
+	if _, err := d.set(append(append([]string{}, c.path...), key), quoted(value)); err != nil {
+		return errors.New(capFailed)
+	}
+	return nil
 }
 
 // connectorKey stores the key of an own connector in a file of its own (as the access data of
@@ -1192,10 +1245,12 @@ func (a *appServer) capPolicy() *capabilityPolicy {
 }
 
 func (a *appServer) skillsView() map[string]any {
+	a.reconcileCaps(false)
 	return map[string]any{"skills": a.base.skillsView(a.capPolicy())}
 }
 
 func (a *appServer) connectorsView() (map[string]any, error) {
+	a.reconcileCaps(false)
 	p := a.capPolicy()
 	entries, err := a.base.readConnectors()
 	if err != nil {
@@ -1209,6 +1264,11 @@ func (a *appServer) connectorsView() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	for i := range list {
+		if list[i].Mode != "off" && a.loginRunning(list[i].ID) {
+			list[i].State = "wait"
+		}
+	}
 	return map[string]any{"connectors": list, "may_add": p.ownConnectors()}, nil
 }
 
@@ -1219,6 +1279,9 @@ type capRequest struct {
 	Name        string  `json:"name"` // a skill's new name
 	Description *string `json:"description"`
 	Key         string  `json:"key"`
+	Session     string  `json:"session"` // the choice of a chat (faehigkeiten_chat.go)
+	On          *bool   `json:"on"`
+	Reset       bool    `json:"reset"`
 	connectorFields
 }
 
@@ -1244,15 +1307,33 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 		}
 		return ok, nil
 	}
+	// A skill changed: the rules of opencode.json follow (gone: names that are no more).
+	skill := func(id string, err error, gone ...string) (any, error) {
+		if err == nil {
+			_, err = e.syncCaps(p, gone, nil)
+		}
+		return changed(id, err)
+	}
 	switch path {
 	case "skills/mode":
-		return changed("", e.skillMode(r.ID, r.Mode, p))
+		return skill("", e.skillMode(r.ID, r.Mode, p))
 	case "skills/add":
-		return changed(e.skillAdd(r.Folder))
+		id, err := e.skillAdd(r.Folder)
+		return skill(id, err)
 	case "skills/save":
-		return changed(e.skillSave(r.ID, r.Name, r.Description))
+		id, err := e.skillSave(r.ID, r.Name, r.Description)
+		if id != r.ID {
+			return skill(id, err, r.ID)
+		}
+		return skill(id, err)
 	case "skills/remove":
-		return changed("", e.skillRemove(r.ID))
+		return skill("", e.skillRemove(r.ID), r.ID)
+	case "skills/chat", "connectors/chat":
+		return a.chatCaps(strings.TrimSuffix(path, "/chat"), r)
+	case "connectors/login":
+		return ok, a.connectorLogin(r.ID)
+	case "connectors/logout":
+		return changed("", a.connectorLogout(r.ID))
 	case "skills/open", "skills/edit":
 		_, dir, err := e.ownSkill(r.ID)
 		if err != nil {
@@ -1278,9 +1359,7 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 	case "connectors/key":
 		return changed("", e.connectorKey(r.ID, r.Key, p))
 	case "connectors/reconnect":
-		// Wave 2 connects here (POST /api/experimental/mcp/<name>/connect of the service, and the
-		// sign-in with the browser beside it); until then the window only loads the state anew.
-		return ok, nil
+		return changed("", a.connectorReconnect(r.ID))
 	}
 	return nil, errors.New("unbekannt")
 }
