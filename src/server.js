@@ -55,7 +55,9 @@ const plugin = {
     // Office and PDF files: skill and Python environment, in the background (office.js).
     // Independent of the PII protection: it also runs with `protect: false`.
     try {
-      void officeStart(ctx.options && ctx.options.office !== undefined ? ctx.options.office : options.office)
+      const officeDone = officeStart(ctx.options && ctx.options.office !== undefined ? ctx.options.office : options.office)
+      // Explainer videos: skill now, environment after the office one (video.js).
+      void videoStart(ctx.options && ctx.options.video !== undefined ? ctx.options.video : options.video, officeDone)
     } catch {
       // Never keeps opencode from starting.
     }

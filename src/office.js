@@ -194,7 +194,7 @@ async function officeSave(response, file) {
  * a download folder) or a base URL; without it the file comes from the GitHub release
  * `office-<part>-v<version>`.
  */
-async function officeObtain(part, entry, version, { source, envDir, fetchImpl = fetch, env = process.env }) {
+async function officeObtain(part, entry, version, { source, envDir, fetchImpl = fetch, env = process.env, tag: releaseTag }) {
   const check = async (file) => {
     if ((await officeSha256(file)) !== entry.sha256) throw new Error(`Prüfsumme von ${entry.name} stimmt nicht`)
     return file
@@ -214,7 +214,7 @@ async function officeObtain(part, entry, version, { source, envDir, fetchImpl = 
       fs.rmSync(file, { force: true })
     }
   }
-  const tag = `office-${part}-v${version}`
+  const tag = releaseTag || `office-${part}-v${version}`
   if (source) {
     await officeSave(await fetchImpl(source.replace(/\/+$/, "") + "/" + entry.name), file)
     return check(file)
@@ -274,7 +274,7 @@ function officeTidy(envDir) {
   let names = []
   try { names = fs.readdirSync(envDir) } catch {}
   for (const name of names) {
-    if (!/^(venv\.new|venv\.old|libs\.new)(\.|$)/.test(name)) continue
+    if (!/^(venv\.new|venv\.old|libs\.new|voice\.new)(\.|$)/.test(name)) continue
     try { fs.rmSync(path.join(envDir, name), { recursive: true, force: true, maxRetries: 2, retryDelay: 100 }) } catch {}
   }
 }

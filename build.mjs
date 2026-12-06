@@ -35,8 +35,13 @@ const esm = (entry, ...parts) => {
 // Which packages it needs, with their checksums, comes from office/packages.json.
 const office = JSON.parse(readFileSync(path.join(root, "office", "packages.json"), "utf8"))
 const officePackages = Object.fromEntries(["python", "libs"].map((part) => [part, { version: office[part].version, files: office[part].files || {} }]))
+// Explainer videos (src/video.js) run on the office Python; their packages: video/packages.json.
+const videoSpec = JSON.parse(readFileSync(path.join(root, "video", "packages.json"), "utf8"))
+const videoPackages = { libs: { version: videoSpec.libs.version, files: videoSpec.libs.files || {} },
+  voice: { version: videoSpec.voice.version, model: videoSpec.voice.model, files: videoSpec.voice.files || {} } }
 writeFileSync(path.join(out, "server.js"), esm("server.js",
-  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js")))
+  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}\nconst VIDEO_PACKAGES = ${JSON.stringify(videoPackages)}`,
+  read("office.js"), read("video.js")))
 // The skill goes out with the plugin; the Outlook extractor is the wiki's, kept in one place.
 // File by file through writeFileSync above, and over what is there instead of after a delete.
 const copyTree = (from, to) => {

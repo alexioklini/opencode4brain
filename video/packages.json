@@ -1,0 +1,43 @@
+{
+  "python": "office",
+  "libs": {
+    "version": "1.0.0",
+    "macos": "27.0",
+    "fromSource": [
+      "srt"
+    ],
+    "buildMac": [
+      "pycairo"
+    ],
+    "macosLibraries": "27.2",
+    "files": {
+      "macos_arm64": {
+        "name": "video-libs-1.0.0-macos_arm64.zip",
+        "sha256": "b65fc2234e0fd61631950d949bdcb431d6b3a98af93ce459cb9284447369fd1c",
+        "size": 154882073
+      },
+      "win_amd64": {
+        "name": "video-libs-1.0.0-win_amd64.zip",
+        "sha256": "7622670d3e3614358587153ead575ee90ef6163be532bf65a868911f9ea5d547",
+        "size": 192617327
+      }
+    }
+  },
+  "voice": {
+    "version": "1.0.0",
+    "model": "de_DE-thorsten-high",
+    "upstream": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/",
+    "sha256": {
+      "de_DE-thorsten-high.onnx": "9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1",
+      "de_DE-thorsten-high.onnx.json": "6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a",
+      "MODEL_CARD": "a49334fc36286c9d67f007605969a33f416cc4e35eb770c9c7f716d44711fc3a"
+    },
+    "files": {
+      "all": {
+        "name": "video-voice-1.0.0.zip",
+        "sha256": "a1e955adba4d5081930b21602c7be04da9f3694498aace7fbf4bbaf37b8ed08f",
+        "size": 105529148
+      }
+    }
+  }
+}

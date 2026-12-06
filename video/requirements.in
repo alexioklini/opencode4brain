@@ -1,0 +1,4 @@
+# Explainer videos (skill make-it-click): animation, voice, assembling. Locked by build.mjs --lock.
+manim==0.22.1
+piper-tts==1.9.0
+imageio-ffmpeg
