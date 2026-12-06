@@ -111,10 +111,19 @@ Eine Sammlung liefert Dateien (immer) und Zusammenfassungen (auf Wunsch). Für A
 
 - **Welche Sammlungen ein Lauf sieht:** Ein Chat startet mit den Sammlungen „immer dabei“ und denen „auf
   Anfrage“ im Arbeitsordner; der Nutzer ändert das je Chat. Ein Lauf einer Auswertung soll nicht davon
-  abhängen, was der Nutzer gerade eingestellt hat. Deshalb nennt die Definition die Sammlungen, die der Lauf
-  braucht (Feld `knowledge`, Namen). Beim Start setzt brain-setup für die Sitzung des Laufs genau diese
-  (`wiki.py chat --session <id> --reset`, dann `--set <name> --on`, die übrigen `--off`). Ohne das Feld gilt
-  die Vorbelegung wie in jedem Chat.
+  abhängen, was der Nutzer gerade eingestellt hat. Deshalb ist das Wissen eine **Einstellung der
+  Auswertung** (entschieden am 06.12.2026), im Editor der App wählbar wie Name und Eingabefelder und vom
+  LLM über die Definition setzbar:
+  - **Sammlungen:** welche der Lauf braucht (Auswahl aus den Sammlungen, die der Ersteller sieht).
+  - **Nur diese** (Vorgabe) oder **zusätzlich zu meinen**: Bei „nur diese“ sieht der Lauf genau die
+    gewählten, bei jedem Nutzer gleich. Bei „zusätzlich zu meinen“ kommen die Vorbelegung des Nutzers
+    (immer dabei, Arbeitsordner) dazu; die Ergebnisse können sich dann von Person zu Person unterscheiden.
+  - In der Definition: `"knowledge": {"collections": ["Verträge"], "only": true}`. Ohne das Feld gilt die
+    Vorbelegung wie in jedem Chat.
+  - Beim Start setzt brain-setup das für die Sitzung des Laufs: `wiki.py chat --session <id> --reset`, dann
+    die gewählten `--on`, bei „nur diese“ alle übrigen `--off`.
+  - Fehlt eine gewählte Sammlung beim Nutzer (gelöscht, keine Rechte, Freigabe nicht erreichbar), schlägt der
+    Lauf mit dieser Meldung fehl, statt still ohne sie zu rechnen.
 - **Ohne LLM (`holen.py`):** Es gibt keine Sitzung; das Programm nennt die Sammlung ausdrücklich
   (`wiki.py files|search|grep --wiki <name> --json`).
 - **Fundstelle (Nr. 6 und 9):** `source.doc` ist der Pfad des Originals, wie er in der Dateiliste der
@@ -513,7 +522,7 @@ Der Router bleibt inhaltsfrei. Nötig sind:
 | 4.0 | **Modelltest:** die Einsatzzwecke 1–10 als Aufgaben mit den Modellen des Routers, JSON gegen OpenUI Lang; gemessen werden gültig beim ersten Mal und nach der Reparatur, außerdem ob das LLM von selbst merkt, wann eine Ansicht passt. **Dazu** Weg A (im Chat ersetzen) an opencode 2.4.3 ausprobieren | Skript in `tools/`, über den Router | 1–2 Tage |
 | 4.1 | Format, `board.go` (Prüfung und Ausdrücke), Testfälle, `board-schema`/`board-check` – **erledigt 05.12.2026** | brain-setup | 2–3 Tage |
 | 4.2 | Renderer `ui/board.js` und `ui/board.css` mit Bausteinen, SVG-Diagrammen und Filtern im Aussehen von 0.14.0; Vorschau; Ausdrücke gegen `testdata/boards/expressions.json`; Mockup im neuen Aussehen | brain-setup | 3–4 Tage |
-| 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen; Feld `knowledge` (Sammlungen des Laufs) | brain-setup | 2 Tage |
+| 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen; Einstellung „Wissen“ der Auswertung (Sammlungen, nur diese / zusätzlich) im Editor und im Lauf | brain-setup | 2 Tage |
 | 4.3a | Aktualisieren ohne LLM: Feld `fetch`, `board-refresh`, Befehls-Automation, Grenzen, Rückfall auf den Agentenlauf; „Nur melden, wenn“; Verhalten bei Updates | brain-setup | 2 Tage |
 | 4.3b | Chatliste: Läufe von Auswertungen und automatischen Agenten ausblenden, archivieren, unter „Braucht dich“ nur bei Bedarf | brain-setup | 1 Tag |
 | 4.4 | Skill `brain-ansichten`, Reparaturschleife, „Im Chat ändern“, „Im Chat nachfragen“; `pii-placeholder` in `board-check` | brain-setup | 1–2 Tage |
@@ -592,9 +601,8 @@ Noch offen und mit Vorschlag:
 
 - **Vergleich über die Zeit:** nur Kennzahl gegen den vorigen Lauf.
 - **Zentrale Auswertung neu laden:** nur Verantwortliche.
-- **Sammlungen eines Laufs (neu, 06.12.2026):** Nennt die Definition Sammlungen (`knowledge`), sieht der Lauf
-  nur diese – nicht zusätzlich die Vorbelegung des Nutzers. So liefert die Auswertung bei jedem dieselbe
-  Grundlage.
+- **Sammlungen eines Laufs (entschieden 06.12.2026):** Einstellung je Auswertung – gewählte Sammlungen und
+  „nur diese“ (Vorgabe, bei jedem gleich) oder „zusätzlich zu meinen“. Abschnitt „Wissen als Quelle“.
 - **Diagrammfarben (neu, 06.12.2026):** Reihen in Abstufungen von Tinte und Grau statt bunter Palette,
   passend zu 0.14.0; Farbe bleibt Zuständen vorbehalten.
 - **Mockup (neu, 06.12.2026):** wird mit 4.2 im Aussehen von 0.14.0 neu gezeichnet; bis dahin gilt es nur für
