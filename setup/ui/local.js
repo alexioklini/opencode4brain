@@ -801,7 +801,8 @@ function trySheet(def) {
   $('tv-cancel').onclick = closeSheet;
   $('tv-go').onclick = function () {
     $('tv-go').disabled = true;
-    api('POST', 'local/try', { agent: def, values: readFields(def.inputs, 'tv-') }).then(function (run) { closeSheet(); openRunChat(run); })
+    // An evaluation with a program runs without a chat; its data show in the review.
+    api('POST', 'local/try', { agent: def, values: readFields(def.inputs, 'tv-') }).then(function (run) { closeSheet(); if (run.session_id) openRunChat(run); else toast('Gestartet.'); })
       .catch(function (e) { $('tv-err').innerHTML = problemsHtml(e.message); $('tv-err').classList.remove('hidden'); $('tv-go').disabled = false; });
   };
 }

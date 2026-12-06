@@ -100,7 +100,7 @@ FILES = [{"name": "a.pdf", "original": "/x/a.pdf", "folder": "x", "kind": "pdf",
           "summarized": "2026-11-01", "page": "sources/a.md", "status": "old"}]
 cmd = args[0] if args else ""
 if cmd == "list":
-    out({"wikis": [{"name": w["name"], "path": w["path"], "kind": "collection", "files": 3, "pages": 1, "search": "always"} for w in wikis]})
+    out({"wikis": [{"name": w["name"], "path": w["path"], "scope": w.get("scope", "private"), "kind": "collection", "files": 3, "pages": 1, "search": "always"} for w in wikis]})
 if cmd == "init":
     if os.listdir(args[1]):
         print(json.dumps({"error": "folder is not empty: " + args[1], "code": 2, "reason": "not_empty"}))

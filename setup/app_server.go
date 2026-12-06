@@ -415,6 +415,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 				a.chatBoards(w, id)
 				return
 			}
+			if a.boardShareGet(w, path, r.URL.Query()) { // board/review (app_board_central.go)
+				return
+			}
 			fail(w, 404, "unbekannt")
 		}
 		return
@@ -503,6 +506,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "central/file":
 		a.centralFile(w, req.ID)
+		return
+	case "board/central/sync":
+		// The newest data of the central evaluations (app_board_central.go).
+		a.centralBoardSync(w)
 		return
 	case "local/try":
 		a.tryDefinition(w, req.Agent, req.Values)

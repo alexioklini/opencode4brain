@@ -1045,6 +1045,45 @@ Daten ohne Modell und ohne Chat:
   Editor (Ausführung anlegen/ändern): „Nur melden, wenn“ mit Auswahl der Kennzahlen (`kpi`-Bausteine der Seite,
   Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld.
 
+**Teilen und zentral (Schritt 4.6b, noch nicht released, `setup/app_board_central.go`).** Auswertungen gehen wie
+Agenten an Team oder alle (14.2); dazu:
+
+- **Prüfung vor dem Router.** `routerProxy` prüft bei `POST /submissions` (Einreichen), `POST
+  /manage/submissions/{id}/approve` (Freigeben; Definition aus `GET /manage`) und `POST
+  /manage/agents/{id}/publish` (Freischalten; Entwurf aus `GET /manage/agents/{id}`) jede Auswertung, bevor der
+  Aufruf weitergeht: Seite über das Plugin (`boardCheck`; „Die Seite der Auswertung fehlt.“ / „… ist fehlerhaft.“ /
+  „Ansichten sind nicht installiert.“) und die Sammlungen aus `knowledge` gegen `wiki.py list --json`: Merkmal
+  `scope` – `private` (Vorgabe, persönliche Sammlung) → „Die Sammlung „X“ sehen andere nicht.“; `team`, `global`
+  (zentral verwaltet) und `shared` (Freigabe) gehen. Beim Einreichen auch „Die Sammlung „X“ ist nicht verfügbar.“
+  für eine, die es beim Einreichenden nicht gibt; beim Freigeben nicht (Verantwortliche sehen nicht jede
+  Team-Sammlung). Abgewiesen → 400 mit den Problemen (`·`-getrennt), der Router sieht nichts.
+- **Prüfen/Freigeben.** „Zur Prüfung“ zeigt bei Auswertungen „Ergebnis: Auswertung“, die Sammlungen als Liste, die
+  **Vorschau** (`drawBoard` mit den Daten des neuesten Ausprobierens auf diesem Gerät, `GET board/review?id=<agent>`
+  → `{data}`; sonst leer) und das **Programm zum Datenholen** im Klartext (`textContent`). „Ausprobieren“
+  (`local/try`) einer Auswertung mit Programm führt das Programm aus (`startBoardFetch`, kein Chat, „Gestartet.“);
+  die Daten liegen als Test-Stand unter `auswertungen/<id>/`. „Geändert:“ nennt auch Seite, Programm, Wissen.
+- **Runner.** `runCentral` legt bei Auswertungen die geprüften Daten des Laufs als `central-results/<run_key>/
+  daten.json` ab (`keepCentralBoard`: der Stand des Laufs, sonst `daten.json` im Arbeitsordner) und meldet
+  `has_file: true, file_name: "daten.json"` – mit und ohne Programm. `run_key` eines Programmlaufs ist seine
+  Kennung `holen-…` (vorher `fehler-…`). Abruf über den vorhandenen `GET /results/<run_key>/file`.
+- **Gerät.** `POST board/central/sync` (das Fenster nach dem Laden der Auswertungen, höchstens alle 2 Minuten;
+  „Aktualisieren“ sofort) holt `GET /v1/agents/central/runs?limit=200`, behält die Läufe der Auswertungen des
+  Routers, die dieser Nutzer hat (`auswertungen/zentral.json`), und holt je Auswertung bis zu 10 noch fehlende
+  `daten.json` fertiger Läufe über `GET /v1/agents/central/runs/{id}/file` (`centralFileResponse`, wie „Datei
+  speichern“). Jede Datei wird gegen die Seite geprüft und als Stand `auswertungen/central_<id>/<Zeit>-z<Lauf>.json`
+  abgelegt (höchstens 50); passende Daten nur einmal, nicht passende werden mit Grund gemerkt und nicht wieder
+  geholt; Router/Runner nicht erreichbar → beim nächsten Mal. Eine Auswertung mit zentralen Läufen erscheint als
+  Kachel `central:<id>` (Reiter „Zentral“) statt ihrer Team- oder Für-alle-Kachel; Stand = neuester zentraler Lauf,
+  „Frühere Stände“ = die geholten, „Wird geladen …“ bei `queued|running`, „Letzter Fehler“ bei `failed` oder nicht
+  passenden Daten. `GET board?key=central:<id>` antwortet wie sonst (dazu `central: true`).
+- **Knöpfe** (`ui/boards_central.js`): „Neu laden“ nur für Verantwortliche des Bereichs, wenn die Auswertung
+  zentrale Rechner hat (ein Rechner, keine Felder: sofort `POST /manage/agents/{id}/run`; sonst „Jetzt zentral
+  starten“), danach alle 15 s der neueste Stand, bis der Lauf fertig ist (höchstens 10 Minuten). Alle anderen:
+  „Aktualisieren“ (nur den neuesten zentralen Stand holen).
+- Tests: `setup/board_share_test.go` (private/fehlende Sammlung und kaputte Seite abgewiesen, gültige eingereicht,
+  Freigeben prüft, Vorschau-Daten, Runner legt `daten.json` ab – mit Programm, ohne, fehlgeschlagen –, zentraler
+  Stand geholt, gespeichert, Kachel unter „Zentral“, nicht passende Daten, kein zweites Holen).
+
 ### 14.5 Ansichten im Chat (Schritte 4.5a–c, Weg B, noch nicht released)
 
 Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block

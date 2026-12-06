@@ -242,13 +242,15 @@ function changesOf(def, current) {
   if (!current) return [];
   var out = [], same = function (k) { return JSON.stringify(def[k] || null) === JSON.stringify(current[k] || null); };
   [['name', 'Name'], ['description', 'Kurzbeschreibung'], ['inputs', 'Formular'], ['prompt', 'Auftrag'], ['title', 'Titel des Chats'],
-    ['output', 'Ergebnis'], ['model', 'Modell'], ['permissions', 'Rechte']].forEach(function (x) { if (!same(x[0])) out.push(x[1]); });
+    ['output', 'Ergebnis'], ['model', 'Modell'], ['permissions', 'Rechte'], ['board', 'Seite'], ['fetch', 'Programm zum Datenholen'],
+    ['knowledge', 'Wissen']].forEach(function (x) { if (!same(x[0])) out.push(x[1]); });
   return out;
 }
 function reviewSheet(x) {
   var d = x.definition || {}, shown = prepareDef(JSON.parse(JSON.stringify(d)));
   var changes = changesOf(d, x.current);
   var fields = (shown.inputs || []).map(function (f) { return esc(f.label) + (f.required ? ' *' : ''); }).join(', ') || 'keine';
+  var board = !!(d.output && d.output.type === 'board'), colls = (d.knowledge && d.knowledge.collections) || [];
   sheet('<div class="sheet-head"><div class="sheet-title">' + esc(d.name || x.agent_id) + '</div>' +
     '<div class="muted">' + (x.kind === 'change' ? 'Änderung' : 'Neu') + ' von ' + esc(x.author_name) + ' für ' + esc(scopeName(x.scope)) + (x.note ? ' – „' + esc(x.note) + '“' : '') + '</div></div>' +
     '<div class="sheet-body">' +
@@ -256,14 +258,28 @@ function reviewSheet(x) {
     '<div class="rows">' +
       '<div class="row"><span class="row-label">Tut</span><span class="row-value">' + esc(d.description || '–') + '</span></div>' +
       '<div class="row"><span class="row-label">Formular</span><span class="row-value">' + fields + '</span></div>' +
-      '<div class="row"><span class="row-label">Ergebnis</span><span class="row-value">' + (d.output && d.output.type === 'file' ? 'Datei ' + esc(shown.output.name || '') : 'Antwort im Chat') + '</span></div>' +
-    '</div><div class="section-title" style="margin-top:12px">Auftrag</div><div class="run-reply">' + esc(shown.prompt || '') + '</div>' +
+      '<div class="row"><span class="row-label">Ergebnis</span><span class="row-value">' + (d.output && d.output.type === 'file' ? 'Datei ' + esc(shown.output.name || '')
+        : board ? 'Auswertung' : 'Antwort im Chat') + '</span></div>' +
+      (board ? '<div class="row"><span class="row-label">Sammlungen</span><span class="row-value">' + (colls.length
+        ? '<ul class="problems">' + colls.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : 'keine') + '</span></div>' : '') +
+    '</div>' + (shown.prompt || !board ? '<div class="section-title" style="margin-top:12px">Auftrag</div><div class="run-reply">' + esc(shown.prompt || '') + '</div>' : '') +
+    (board ? '<div class="section-title" style="margin-top:12px">Vorschau</div><div class="board-host rv-board" id="rv-board"></div>' : '') +
+    (board && d.fetch ? '<div class="section-title" style="margin-top:12px">Programm zum Datenholen</div><pre id="rv-fetch" style="white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:var(--soft);padding:10px 12px;border-radius:8px;max-height:320px;overflow:auto;margin:6px 0 0"></pre>' : '') +
     '<div class="callout err hidden" id="rv-err"></div></div>' +
     '<div class="sheet-foot"><button class="btn" id="rv-try">' + icon('play') + 'Ausprobieren</button>' +
     '<div class="right"><button class="btn btn-danger" id="rv-no">Zurückgeben …</button><button class="btn btn-primary" id="rv-yes">Freigeben …</button></div></div>', true);
   $('rv-try').onclick = function () { trySheet(d); };
   $('rv-no').onclick = function () { rejectSheet(x); };
   $('rv-yes').onclick = function () { approveSheet(x); };
+  if (board) reviewBoard(d);
+}
+// reviewBoard: the page of an evaluation handed in, with the data of the newest try here (else
+// empty), and its program as plain text.
+function reviewBoard(d) {
+  if ($('rv-fetch')) $('rv-fetch').textContent = d.fetch;
+  api('GET', 'board/review?id=' + encodeURIComponent(d.id || '')).then(function (res) { return res.data || null; })
+    .catch(function () { return null; })
+    .then(function (data) { if ($('rv-board')) drawInto($('rv-board'), d.board, data, { hideTitle: true }); });
 }
 function approveSheet(x) {
   var cats = (state.manage || {}).categories || [], d = x.definition || {};
