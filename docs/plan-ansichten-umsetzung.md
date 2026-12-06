@@ -149,6 +149,24 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
   gezeichnet hat, blitzt die Leiste kurz auf (`boardchat.js` öffnet sie für neue Ansichten; `boards.js` schließt sie
   wieder) – sauberer wäre, wenn `boardchat.js` gemeldete Ansichten gar nicht öffnet.
 
+**Stand 4.6b (06.12.2026, Unteragent, nicht released):** Einzelheiten in `docs/setup.md` 14.4 („Teilen und zentral“).
+
+- Neu `setup/app_board_central.go`: Prüfung in `routerProxy` vor Einreichen, Freigeben und Freischalten (Seite über
+  das Plugin; Sammlung mit `scope: private` aus `wiki.py list --json` → „Die Sammlung „X“ sehen andere nicht.“;
+  `team`, `global`, `shared` gehen); `GET board/review?id=` (Daten des neuesten Ausprobierens); zentrale
+  Auswertungen auf dem Gerät (`POST board/central/sync`, Stände unter `auswertungen/central_<id>/`, Kachel
+  `central:<id>` im Reiter „Zentral“ statt der Team-/Für-alle-Kachel).
+- `setup/runner.go`: `keepCentralBoard` legt `daten.json` als Datei des Laufs ab (mit und ohne Programm), `run_key`
+  eines Programmlaufs = `holen-…`. `setup/app_router.go`: `centralFileResponse` (aus `centralFile` gelöst),
+  `tryDefinition` führt bei Auswertungen mit Programm das Programm aus.
+- Fenster: `ui/steward.js` (Prüfen: Ergebnis „Auswertung“, Sammlungen, Vorschau, „Programm zum Datenholen“ als
+  Text), neu `ui/boards_central.js` („Neu laden“ nur für Verantwortliche, sonst „Aktualisieren“; in `ui_test.go`
+  und `index.html`), `ui/boards.js` nur drei Zeilen (Aufrufe), `ui/local.js` eine Zeile (Ausprobieren ohne Chat),
+  `app_server.go` zwei Routen, `app_board.go` zwei Zeilen.
+- Tests: `setup/board_share_test.go`; `fakeWiki` (`wissen_test.go`) meldet `scope`.
+- Offen: Bildschirmfotos und Handtest mit echtem Router/Runner (Hauptsitzung); ob eine Auswertung mit zentralen
+  Läufen auch lokal (eigene Rechte) laufen soll – jetzt ersetzt die Kachel „Zentral“ die Team-Kachel.
+
 ## Rollen
 
 **Hauptsitzung** (plant, führt zusammen, gibt frei):

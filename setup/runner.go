@@ -246,7 +246,7 @@ func (e *env) runCentral(def centralAgent, values map[string]string, trigger str
 			run = &agentRun{Agent: agent.ID, Name: agent.Name, Version: agent.Version, Trigger: trigger, State: "failed",
 				Error: err.Error(), Started: now, Finished: now}
 		}
-		e.reportCentral(*run, runID, "")
+		e.reportCentral(*run, runID, e.keepCentralBoard(agent, run))
 		return run
 	}
 	pending := filepath.Join(e.resultsDir(), fmt.Sprintf("pending-%d-%d", runID, time.Now().UnixNano()))
@@ -272,6 +272,11 @@ func (e *env) runCentral(def centralAgent, values map[string]string, trigger str
 	var runs agentRuns
 	runs.list = []*agentRun{run}
 	e.watchRun(run, &runs, func() {})
+	if agent.Output.Type == "board" {
+		// An evaluation: its data (daten.json) are the run's file.
+		e.reportCentral(*run, id, e.keepCentralBoard(agent, run))
+		return run
+	}
 	result := map[string]string{"text": run.Text}
 	if run.Output != "" && exists(run.Output) {
 		result["file_name"] = filepath.Base(run.Output)
@@ -281,6 +286,53 @@ func (e *env) runCentral(def centralAgent, values map[string]string, trigger str
 	writeAtomic(filepath.Join(dir, "result.json"), data, 0o600)
 	e.reportCentral(*run, id, result["file_name"])
 	return run
+}
+
+// centralKeyOf: the name of a run towards the router – its session, or the run of a program.
+func centralKeyOf(r agentRun) string {
+	if r.SessionID != "" {
+		return r.SessionID
+	}
+	if centralRunKey.MatchString(r.ID) {
+		return r.ID
+	}
+	return ""
+}
+
+// keepCentralBoard: after a central run of an evaluation, its checked data as daten.json in the
+// run's folder, the file the router fetches for the devices (contract v2.1). Returns the file's
+// name, "" when the run brought no data.
+func (e *env) keepCentralBoard(def specialAgent, run *agentRun) string {
+	key := centralKeyOf(*run)
+	if key == "" || run.State != "done" {
+		return ""
+	}
+	var data []byte
+	for _, s := range e.boardStates(agentKey(def)) {
+		if s.Run == run.ID {
+			if full, err := e.boardStateFile(agentKey(def), s.ID); err == nil {
+				data = full.Data
+			}
+			break
+		}
+	}
+	if len(data) == 0 && run.Directory != "" {
+		data, _ = os.ReadFile(filepath.Join(run.Directory, boardDataFile))
+	}
+	if len(data) == 0 {
+		return ""
+	}
+	dir := filepath.Join(e.resultsDir(), key)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return ""
+	}
+	file := filepath.Join(dir, boardDataFile)
+	if writeAtomic(file, data, 0o600) != nil {
+		return ""
+	}
+	result, _ := json.MarshalIndent(map[string]string{"text": run.Text, "file_name": boardDataFile, "file": file}, "", "  ")
+	writeAtomic(filepath.Join(dir, "result.json"), result, 0o600)
+	return boardDataFile
 }
 
 // agent2run starts the session (watchRun reports nothing here: reportRun is for devices).
@@ -296,10 +348,10 @@ func agent2run(e *env, def specialAgent, values map[string]string, trigger strin
 
 // reportCentral tells the router about a run; it answers with the router's run id.
 func (e *env) reportCentral(r agentRun, runID int, fileName string) int {
-	body := map[string]any{"run_key": r.SessionID, "agent_id": r.Agent, "version": r.Version, "trigger": r.Trigger,
+	body := map[string]any{"run_key": centralKeyOf(r), "agent_id": r.Agent, "version": r.Version, "trigger": r.Trigger,
 		"state": r.State, "title": r.Title, "started": r.Started.Format(time.RFC3339), "error": r.Error,
 		"has_file": fileName != "", "file_name": fileName}
-	if r.SessionID == "" {
+	if body["run_key"] == "" {
 		body["run_key"] = fmt.Sprintf("fehler-%d", time.Now().UnixNano())
 	}
 	if !r.Finished.IsZero() {

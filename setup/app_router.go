@@ -8,6 +8,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -58,6 +59,11 @@ func (a *appServer) routerProxy(w http.ResponseWriter, raw json.RawMessage) {
 	if len(req.Body) > 0 && string(req.Body) != "null" {
 		body = req.Body
 	}
+	// An evaluation handed in, approved or switched on is checked here first (app_board_central.go).
+	if problems := a.base.shareProblems(req.Method, req.Path, body); len(problems) > 0 {
+		fail(w, 400, strings.Join(problems, " · "))
+		return
+	}
 	status, data, err := a.base.routerCall(req.Method, req.Path, req.Query, body)
 	if err != nil {
 		fail(w, 503, "Der Router ist gerade nicht erreichbar.")
@@ -87,19 +93,15 @@ func (a *appServer) routerProxy(w http.ResponseWriter, raw json.RawMessage) {
 	}
 }
 
-// centralFile fetches the file of a central run into Downloads and shows it.
-func (a *appServer) centralFile(w http.ResponseWriter, id string) {
-	e := a.base
-	if !regexp.MustCompile(`^\d{1,12}$`).MatchString(id) {
-		fail(w, 400, "unbekannt")
-		return
-	}
+// centralFileResponse asks the router for the file of a central run (the router fetches it from
+// the runner and passes the bytes through). The caller closes the body; another status than 200
+// comes back with the router's words as err.
+func (e *env) centralFileResponse(id string) (*http.Response, int, error) {
 	set, st := e.loadSettings(), e.loadState()
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
 	call := agentsCall(m, "/central/runs/"+id+"/file")
 	if err != nil || call == nil {
-		fail(w, 503, "Der Router ist nicht eingerichtet.")
-		return
+		return nil, 503, errors.New("Der Router ist nicht eingerichtet.")
 	}
 	base := e.credentialValue(credential{File: call.URLFile})
 	key := e.credentialValue(credential{File: call.KeyFile})
@@ -111,15 +113,29 @@ func (a *appServer) centralFile(w http.ResponseWriter, id string) {
 	}
 	res, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
 	if err != nil {
-		fail(w, 503, "Der Router ist gerade nicht erreichbar.")
+		return nil, 503, errors.New("Der Router ist gerade nicht erreichbar.")
+	}
+	if res.StatusCode != 200 {
+		data, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		res.Body.Close()
+		return nil, res.StatusCode, errors.New(shortBody(data))
+	}
+	return res, 200, nil
+}
+
+// centralFile fetches the file of a central run into Downloads and shows it.
+func (a *appServer) centralFile(w http.ResponseWriter, id string) {
+	e := a.base
+	if !regexp.MustCompile(`^\d{1,12}$`).MatchString(id) {
+		fail(w, 400, "unbekannt")
+		return
+	}
+	res, status, err := e.centralFileResponse(id)
+	if err != nil {
+		fail(w, status, err.Error())
 		return
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		data, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		fail(w, res.StatusCode, shortBody(data))
-		return
-	}
 	name := "Ergebnis"
 	if _, params, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil {
 		if n := params["filename"]; n != "" {
@@ -152,7 +168,8 @@ func (a *appServer) centralFile(w http.ResponseWriter, id string) {
 }
 
 // tryDefinition runs a definition that is not stored here – one handed in, or a team agent a
-// steward edits – in an own chat, as a try.
+// steward edits – in an own chat, as a try. An evaluation with a program runs that program, without
+// a chat; its data are the preview of the review (board/review).
 func (a *appServer) tryDefinition(w http.ResponseWriter, raw json.RawMessage, values map[string]string) {
 	var def specialAgent
 	if json.Unmarshal(raw, &def) != nil || def.ID == "" {
@@ -160,7 +177,11 @@ func (a *appServer) tryDefinition(w http.ResponseWriter, raw json.RawMessage, va
 		return
 	}
 	def.Draft, def.Scope, def.Key = true, "try", ""
-	run, err := a.startRun(def, values, "test", "")
+	start := a.startRun
+	if def.hasFetch() {
+		start = a.startBoardFetch
+	}
+	run, err := start(def, values, "test", "")
 	if err != nil {
 		fail(w, 400, err.Error())
 		return

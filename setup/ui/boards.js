@@ -59,7 +59,7 @@ function drawInto(el, page, data, st) {
 function loadBoards() {
   return api('GET', 'boards').then(function (res) { state.boards = res; })
     .catch(function () { state.boards = state.boards || { installed: false, boards: [] }; })
-    .then(function () { drawSide(); redrawPage(['boards']); });
+    .then(function () { drawSide(); redrawPage(['boards']); centralAfterLoad(); });
 }
 function boardsShown() { var b = state.boards; return !!b && (b.installed || (b.boards || []).length > 0); }
 // loadBoard: one evaluation; drawn anew only when something it shows changed.
@@ -157,7 +157,7 @@ function boardPage(key) {
     (shown ? '<button class="btn" id="bd-ask">' + icon('chat') + 'Im Chat nachfragen</button>' : '') +
     (own ? '<button class="btn" id="bd-change">' + icon('chat') + 'Im Chat ändern</button>' : '') +
     (own ? '<button class="btn" data-go-edit="' + esc(a.id) + '">' + icon('pencil') + 'Bearbeiten</button>' : '') +
-    '<button class="btn btn-primary" id="bd-reload"' + (r.running ? ' disabled' : '') + '>' + icon('refresh') + 'Neu laden</button>';
+    (isCentralBoard(key) ? centralBoardButton(r) : '<button class="btn btn-primary" id="bd-reload"' + (r.running ? ' disabled' : '') + '>' + icon('refresh') + 'Neu laden</button>');
   var older = shown && newest && shown.id !== newest.id;
   return pageHead(esc(a.name), sub, actions, '<a class="link back" data-go="boards">' + icon('back') + '</a>' + agentIcon(a, 40)) +
     (r.error ? '<div class="callout err">' + icon('alert') + '<span>' + esc(r.error) + '</span></div>' : '') +
@@ -185,7 +185,7 @@ function bindBoard(key) {
       } };
     })));
   };
-  $('bd-reload').onclick = function () { boardReload(r.agent); };
+  if (isCentralBoard(key)) bindCentralBoard(key, r); else $('bd-reload').onclick = function () { boardReload(r.agent); };
   if ($('bd-change')) $('bd-change').onclick = function () { boardChange(key, $('bd-change')); };
   if ($('bd-ask')) $('bd-ask').onclick = function () { boardFollowUp(key, r, $('bd-ask')); };
 }

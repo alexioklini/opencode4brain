@@ -107,7 +107,7 @@ func (a *appServer) boardsView() map[string]any {
 		}
 		cards = append(cards, c)
 	}
-	return map[string]any{"installed": e.boardInstalled(), "boards": cards}
+	return map[string]any{"installed": e.boardInstalled(), "boards": a.centralBoardCards(cards)}
 }
 
 // boardView: one evaluation – its definition (with the page), the chosen state (default the
@@ -115,6 +115,9 @@ func (a *appServer) boardsView() map[string]any {
 // is going and the last failure. draft: an own agent's draft, for the editor's preview; its
 // states include those of test runs.
 func (a *appServer) boardView(key, stateID string, draft bool) (map[string]any, error) {
+	if strings.HasPrefix(key, centralBoardPrefix) {
+		return a.centralBoardView(key, stateID) // app_board_central.go
+	}
 	e := a.base
 	def, err := e.findAgent(key, draft && strings.HasPrefix(key, localPrefix))
 	if err != nil {
