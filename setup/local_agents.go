@@ -72,6 +72,7 @@ type localExecution struct {
 	Schedule *agentSchedule    `json:"schedule,omitempty"`
 	Event    *agentEvent       `json:"event,omitempty"`
 	Values   map[string]string `json:"values,omitempty"`
+	Notify   *execNotify       `json:"notify,omitempty"` // an evaluation: »Nur melden, wenn« (board_fetch.go)
 	Created  string            `json:"created"`
 }
 
@@ -360,6 +361,7 @@ func checkExecution(x localExecution, def *specialAgent) []string {
 	if def == nil {
 		return append(problems, "Diesen Agenten gibt es nicht mehr")
 	}
+	problems = append(problems, checkNotify(x.Notify, def)...)
 	if x.Mode == "manual" {
 		return problems
 	}
@@ -568,6 +570,9 @@ func (e *env) saveExecution(x localExecution) (*localExecution, error) {
 	if x.Mode != "event" {
 		x.Event = nil
 	}
+	if x.Notify != nil {
+		x.Notify.Value, x.Notify.Label = strings.TrimSpace(x.Notify.Value), strings.TrimSpace(x.Notify.Label)
+	}
 	if x.Schedule != nil && x.Schedule.TZ == "" {
 		x.Schedule.TZ = "Europe/Vienna"
 	}
@@ -625,16 +630,19 @@ func (e *env) executionAgent(id string) (*localExecution, *specialAgent, error) 
 // ---- in step with opencode ---------------------------------------------------------------
 
 // commandAgents: the agents that get a /command – the router's, then own live ones whose id no
-// router agent uses (the router's wins).
+// router agent uses (the router's wins). Evaluations get none: they are opened under »Auswertungen«.
 func (e *env) commandAgents(router []specialAgent) []specialAgent {
-	out := append([]specialAgent{}, router...)
+	out := []specialAgent{}
 	taken := map[string]bool{}
 	for _, a := range router {
 		taken[a.ID] = true
+		if a.Output.Type != "board" {
+			out = append(out, a)
+		}
 	}
 	if d, err := e.readLocal(); err == nil {
 		for _, a := range d.liveAgents() {
-			if !taken[a.ID] {
+			if !taken[a.ID] && a.Output.Type != "board" {
 				out = append(out, a)
 			}
 		}

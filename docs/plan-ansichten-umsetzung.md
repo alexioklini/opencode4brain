@@ -53,6 +53,28 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
 - Offen: `knowledge` bei Team/Alle-Auswertungen gegen private Sammlungen prüfen (4.6); zentrale Auswertungen
   (Daten vom Runner) zeigt die App noch nicht.
 
+**Stand 4.3a (06.12.2026, Unteragent, nicht released):** Einzelheiten in `docs/setup.md` 14.4 („Ohne Modell“).
+
+- Neu `setup/board_fetch.go`: `agents board-refresh <id> [--execution x]` schreibt `fetch` als `holen.py`, führt es
+  mit der Python der gemeinsamen Umgebung im Arbeitsordner aus (60 s, `BRAIN_DATEN` = Zwischendatei, dazu
+  `BRAIN_ARBEIT`, `BRAIN_WIKI`, `BRAIN_WERTE`), prüft mit `boardCheck`, erst dann `daten.json` und Stand. Kein Chat;
+  Lauf `holen-…` in `runs.json`. Zwei Fehlschläge in Folge (`holen.json`) + Auftrag → Lauf mit Modell. Marke
+  `laeuft.json`; `resumeBoardFetches` beim Start von Update-Dienst und App startet ein abgebrochenes Programm
+  einmal neu. `agents run|exec`, „Neu laden“ (`agents/run`) und `exec/run` nehmen bei `fetch` diesen Weg; Zeitpläne
+  werden Befehls-Automationen mit `board-refresh` (Ereignis: Shell-Aktion über die Einrichtungssitzung,
+  ungetestet gegen echtes opencode); `runCentral` ebenso.
+- „Nur melden, wenn“ (`notify` an der Ausführung): `ansichten.py eval` (neu, mit Test) nach jedem neuen Stand, auch
+  nach Läufen mit Modell (`finishBoardRunReport`); gemeldet in `gemeldet.json`, an Lauf (`reported`), Kachel
+  (`GET boards` → `reported`), Symbol der Statusleiste (eigener Zustand `report`, Menüzeile „Gemeldet: …“); Öffnen
+  (`GET board`) hebt die Meldung auf. Editor in `local.js`: Kennzahl (kpi-Bausteine), über/unter, Grenze.
+- Auswertungen haben keinen `/befehl` mehr (`commandAgents`). Skill `brain-ansichten`: kurz, wann `fetch`.
+- Tests: `setup/board_fetch_test.go` (gültig, kaputt, Zeitüberschreitung, Zwischendatei nie übernommen, zwei
+  Fehlschläge → Rückfall, über/unter, Automation, kein Befehl, Wiederaufnahme, Fenster).
+- **Fehlt in `ui/boards.js`** (nicht angefasst, paralleler Agent): „gemeldet“ an der Kachel und auf der Seite
+  anzeigen (`card.reported`, `res.reported`); „Ausführung anlegen“ auf der Seite der Auswertung (sonst nur über
+  „Eigene Agenten“). „Neu laden“ (`boardReload`) klappt unverändert (Antwort: Lauf mit `session_id: ""`,
+  `board: true`). In `ui/app.js` nichts nötig.
+
 ## Rollen
 
 **Hauptsitzung** (plant, führt zusammen, gibt frei):
@@ -160,7 +182,7 @@ oder `setup/agents.go` ändern. Oberflächenschritte laufen nacheinander.
 
 ## Welle 3 – parallel, wenn Dateien getrennt
 
-- **4.3a ohne LLM** – Feld `fetch`, `board-refresh`, Befehls-Automation, 60 s, Rückfall auf den Lauf,
+- **4.3a ohne LLM** (erledigt, s. Stand) – Feld `fetch`, `board-refresh`, Befehls-Automation, 60 s, Rückfall auf den Lauf,
   „Nur melden, wenn“; `holen.py` mit `wiki.py … --wiki <name>`. Dateien: `setup/runner.go`, `setup/agents.go`.
 - **4.3b Chatliste** – Läufe von Auswertungen und automatischen Agenten ausblenden/archivieren.
   Dateien: `setup/chat.go`, `setup/ui/app.js` (nicht gleichzeitig mit 4.5a!).

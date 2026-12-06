@@ -122,6 +122,7 @@ func runApp(e *env, o *options) int {
 		return exitProblem
 	}
 	srv.resumeRuns()
+	go e.resumeBoardFetches() // a program of an evaluation an update cut off (board_fetch.go)
 	go srv.watchReviews()
 	go srv.wissenMigrate()
 	if o.has("serve") {

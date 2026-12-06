@@ -961,7 +961,7 @@ und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.
 
 Schnittstellen: [`agents-contract.md`](agents-contract.md), „Gerät: verwalten“ und „Gerät: teilen mit Kollegen“.
 
-### 14.4 Auswertungen (Schritt 4.3, noch nicht released)
+### 14.4 Auswertungen (Schritte 4.3 und 4.3a, noch nicht released)
 
 Eine **Auswertung** ist ein Agent mit dem Ausgabetyp `board` (Vertrag v2.1): Die Seite aus festen
 Bausteinen steht im Feld `board` der Definition, jeder Lauf liefert die Daten dazu (`docs/plan-ansichten.md`).
@@ -976,7 +976,7 @@ installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
   Freischalten prüft das Plugin die Seite („Die Seite der Auswertung ist fehlerhaft.“, die Einzelheiten mit Code
   und Stelle stehen für das LLM in `board_problems` von `agents local save|show`). `knowledge`
   (`{"collections": [...], "only": true}`, `only` fehlt = `true`) und `fetch` (nur gespeichert und weitergereicht,
-  ausgeführt ab 4.3a) reisen mit Router-Abgleich, Teilen und Einreichen unverändert mit.
+  ausgeführt seit 4.3a, s. u.) reisen mit Router-Abgleich, Teilen und Einreichen unverändert mit.
 - **Lauf:** Arbeitsordner ist `directory`, sonst ein eigener je Auswertung,
   `~/.brain-setup/auswertungen/<key>/arbeit` (`local:x` → `local_x`) – damit Hilfsdateien des Laufs nicht im
   persönlichen Ordner landen und ein Lauf Dateien des vorigen wiederfindet. Vor dem Start prüft das Plugin die Seite
@@ -1005,6 +1005,45 @@ installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
   das Fenster mit „Vorschau“ öffnet; läuft keine, öffnet die App beim nächsten Start eine höchstens 10 Minuten alte
   Vorschau einmal.
 - API (`/api`): `GET boards`, `GET board?key=…[&state=…][&draft=1]`, `GET|POST board/preview`.
+
+**Ohne Modell (Schritt 4.3a, noch nicht released, `setup/board_fetch.go`).** Hat eine Auswertung ein
+Programm (`fetch`, Python), holt `brain-setup agents board-refresh <id> [--execution <x>] [--trigger …]` die
+Daten ohne Modell und ohne Chat:
+
+- Das Programm wird als `holen.py` in den Arbeitsordner geschrieben und mit der Python der gemeinsamen Umgebung
+  (wie `wiki.py`) dort ausgeführt, höchstens 60 s (`boardFetchTimeout`). Umgebung: `BRAIN_DATEN` (die
+  Zwischendatei `.daten-<lauf>.tmp` im Arbeitsordner, dorthin schreibt es das JSON), `BRAIN_ARBEIT`, `BRAIN_WIKI`
+  (Pfad von `wiki.py`, für `files|search|grep --wiki <name> --json`), `BRAIN_WERTE` (Werte der Ausführung als JSON).
+  Ausgabe des Programms (stdout/stderr, Ende) in `auswertungen/<key>/holen.log` – für die Reparatur.
+- Erst nach `check-data` wird die Zwischendatei zu `daten.json` umbenannt und als Stand abgelegt; sonst wird sie
+  gelöscht und nie übernommen. Fehlschlag (zu lange: „Das Programm hat länger als 60 Sekunden gebraucht.“, Fehler:
+  „Das Programm ist fehlgeschlagen.“, keine Datei: „Die Daten fehlen.“, Daten passen nicht: wie beim Lauf) → der
+  Stand bleibt, „Letzter Fehler“. Der Lauf steht in `runs.json` (Kennung `holen-…`, ohne Sitzung).
+- Fehlschläge in Folge zählt `holen.json`; ab dem zweiten in Folge holt, wenn die Definition einen Auftrag hat,
+  ein gewöhnlicher Lauf mit Modell die Daten (CLI: wird abgewartet; App: `startRun`). Ein Erfolg setzt zurück.
+  Läuft das Programm schon (`laeuft.json` mit lebendem Prozess): „Läuft gerade schon.“
+- **Update mitten im Programm:** `laeuft.json` (Prozess, Lauf, Ausführung, Werte) bleibt liegen. Beim Start des
+  Update-Dienstes und der App (`resumeBoardFetches`) wird eine Marke ohne lebenden Prozess per Umbenennen
+  übernommen (nur ein Prozess gewinnt), der alte Lauf auf „stopped“ gesetzt und das Programm genau einmal neu
+  gestartet (ein zweites Mal nicht, `again`).
+- **Wer es aufruft:** „Neu laden“ im Fenster (`POST agents/run`) und „Starten“ einer Ausführung (`exec/run`)
+  starten bei Auswertungen mit Programm `startBoardFetch` statt eines Laufs – die Antwort kommt sofort, der Lauf
+  erscheint als „Wird geladen …“. `agents run|exec` von solchen Auswertungen leiten ebenfalls dorthin. Regelmäßige
+  Ausführungen werden Befehls-Automationen `Brain-Agent <Name> (brain-exec <x>@l<v>)` mit
+  `agents board-refresh <key> --execution <x> --trigger schedule` in der versteckten Sitzung „Brain-Agent:
+  Automationen“; zugewiesene Auswertungen mit Zeitplan `agents board-refresh <id> --trigger schedule`. Bei
+  „Wenn etwas passiert“ legt die Einrichtungssitzung die Automation mit einer Shell-Aktion statt eines Auftrags an.
+  Zentrale Auswertungen mit Programm laufen auf dem Runner ebenso (`runCentral`, Stände bleiben dort).
+- **Kein `/befehl`:** Auswertungen bekommen keinen Befehl im Chat mehr (`commandAgents`).
+- **„Nur melden, wenn“** je Ausführung: `"notify": {"value": "<Ausdruck>", "label": "<Bezeichnung>", "op":
+  "over|under", "limit": 100}`. Nach jedem neuen Stand eines Laufs dieser Ausführung (mit oder ohne Modell) rechnet
+  `ansichten.py eval <seite> <daten> <ausdruck> --json` den Wert über alle Zeilen (ohne Filter); ist er eine Zahl
+  über bzw. unter der Grenze, steht die Auswertung als gemeldet in `auswertungen/<key>/gemeldet.json`
+  („Anträge über 1.000“), der Lauf trägt `reported`, die Kachel `reported` (`GET boards`). Das Symbol in der
+  Statusleiste zeigt dann (wenn sonst alles in Ordnung ist) ein eigenes Abzeichen und im Menü „Gemeldet: <Namen>“
+  (alle 30 s nachgesehen). Öffnen der Auswertung (`GET board`) zeigt `reported` einmal und hebt die Meldung auf.
+  Editor (Ausführung anlegen/ändern): „Nur melden, wenn“ mit Auswahl der Kennzahlen (`kpi`-Bausteine der Seite,
+  Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld.
 
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 

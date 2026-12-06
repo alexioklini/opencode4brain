@@ -212,6 +212,8 @@ func runAgent(e *env, o *options) int {
 
 	// A central opencode instance (runner.key) runs its agents from here (runner.go).
 	go quiet.runnerLoop()
+	// A program of an evaluation an update cut off is started once more (board_fetch.go).
+	go quiet.resumeBoardFetches()
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	for {

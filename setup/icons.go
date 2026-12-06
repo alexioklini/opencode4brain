@@ -49,6 +49,8 @@ func glyph(state string, p point) bool {
 	case "problem", "setup":
 		return segmentDistance(p, point{0.5, 0.26}, point{0.5, 0.55}) < w ||
 			math.Hypot(p.x-0.5, p.y-0.71) < w*1.2
+	case "report": // an evaluation reported something (»Nur melden, wenn«)
+		return math.Hypot(p.x-0.5, p.y-0.5) < 0.17
 	case "busy":
 		for _, x := range []float64{0.27, 0.5, 0.73} {
 			if math.Hypot(p.x-x, p.y-0.5) < 0.085 {
@@ -155,6 +157,7 @@ var stateColor = map[string]color.NRGBA{
 	"problem": {0xdc, 0x26, 0x26, 255},
 	"setup":   {0xd9, 0x77, 0x06, 255},
 	"busy":    {0x64, 0x74, 0x8b, 255},
+	"report":  {0x7c, 0x3a, 0xed, 255},
 }
 
 // trayTemplatePNG: black sparkle, the badge's sign cut out, for the macOS menu bar.

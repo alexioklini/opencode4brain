@@ -97,7 +97,7 @@ type specialAgent struct {
 	Output      agentOutput       `json:"output"`
 	Permissions []json.RawMessage `json:"permissions,omitempty"`
 	// Evaluations (contract v2.1): the page of output type board, which collections of »Wissen« a
-	// run sees, and the program that fetches the data without a model (kept and passed on only).
+	// run sees, and the program that fetches the data without a model (board_fetch.go).
 	Board     json.RawMessage `json:"board,omitempty"`
 	Knowledge *agentKnowledge `json:"knowledge,omitempty"`
 	Fetch     string          `json:"fetch,omitempty"`
@@ -209,6 +209,7 @@ type agentRun struct {
 	State      string             `json:"state"`               // running, waiting, done, failed, stopped
 	Text       string             `json:"text,omitempty"`      // the last reply
 	Error      string             `json:"error,omitempty"`
+	Reported   string             `json:"reported,omitempty"` // an evaluation: »Nur melden, wenn« was met (board_fetch.go)
 	Permission *pendingPermission `json:"permission,omitempty"`
 	Started    time.Time          `json:"started"`
 	Finished   time.Time          `json:"finished,omitempty"`
@@ -544,16 +545,18 @@ func (e *env) watchRun(run *agentRun, runs *agentRuns, changed func()) {
 		}
 		// An evaluation: its data file, checked against the page, becomes a state.
 		var boardErr error
+		reported := ""
 		runs.mu.Lock()
 		copy := *run
 		runs.mu.Unlock()
 		if copy.Board && copy.State != "stopped" {
-			boardErr = e.finishBoardRun(copy)
+			reported, boardErr = e.finishBoardRunReport(copy)
 		}
 		set(func() {
 			run.Permission = nil
 			run.Text = text
 			run.Finished = time.Now()
+			run.Reported = reported
 			switch {
 			case run.State == "stopped":
 			case run.Board && boardErr == nil:

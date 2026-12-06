@@ -40,7 +40,7 @@
   "zahltext": "5",
   "leer": null
  },
- "note": "Gleiche Fälle für Go (board_test.go) und board.js. Zahlen werden auf 1e-9 verglichen.",
+ "note": "Gleiche Fälle für ansichten.py und board.js. Zahlen werden auf 1e-9 verglichen.",
  "cases": [
   {
    "expr": "count(antraege)",

@@ -911,7 +911,7 @@ func (a *appServer) runFor(id string) (*agentRun, bool) {
 func (a *appServer) resumeRuns() {
 	for _, r := range a.base.loadRuns() {
 		if (r.Trigger != "" && r.Trigger != "manual" && r.Trigger != "test") || (r.State != "running" && r.State != "waiting") ||
-			a.runs.find(r.ID) != nil {
+			a.runs.find(r.ID) != nil || strings.HasPrefix(r.ID, boardFetchPrefix) { // a program: resumeBoardFetches
 			continue
 		}
 		run := r
@@ -957,7 +957,11 @@ func (a *appServer) agentAction(w http.ResponseWriter, path string, req request)
 			fail(w, 404, err.Error())
 			return
 		}
-		run, err := a.startRun(*def, req.Values, "manual", "")
+		start := a.startRun
+		if def.hasFetch() {
+			start = a.startBoardFetch // an evaluation with a program: fast, no chat
+		}
+		run, err := start(*def, req.Values, "manual", "")
 		if err != nil {
 			fail(w, 400, err.Error())
 			return

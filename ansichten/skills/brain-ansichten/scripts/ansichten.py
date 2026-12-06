@@ -1508,7 +1508,8 @@ z. B. unknown-column antraege.betrg (layout[1].y). Fehler beheben und erneut pr�
 USAGE = """Aufruf:
   ansichten.py schema
   ansichten.py check <datei|-> [--data <daten.json>] [--json]
-  ansichten.py check-data <seite> <daten.json> [--json]"""
+  ansichten.py check-data <seite> <daten.json> [--json]
+  ansichten.py eval <seite> <daten.json> <ausdruck> [--json]"""
 
 
 def _read(name: str) -> bytes:
@@ -1546,6 +1547,49 @@ def run_check(page_file: str, data_file: str, as_json: bool) -> int:
     return 1 if problems else 0
 
 
+def run_eval(page_file: str, data_file: str, expr: str, as_json: bool) -> int:
+    """eval: one expression (e.g. the value of a kpi) over all rows of a run – the page's own rows
+    and those of the data file, without filters; inputs ($name) have no value. For »Nur melden,
+    wenn« in brain-setup: {"ok": true, "value": 12.5} (null: no value). A broken page, data file
+    or expression: {"ok": false, "error": …}, exit code 2."""
+    try:
+        raw, data = extract_board(_read(page_file)), _read(data_file)
+    except OSError as err:
+        return _report_error(str(err), as_json)
+    info, problems = check_board(raw)
+    if not problems:
+        problems = check_board_data(info, data)
+    if problems:
+        return _report_error("; ".join(str(p) for p in problems[:3]), as_json)
+    rows = {}
+    for name, ds in (decode_board_json(raw).get("data") or {}).items():
+        if isinstance(ds, dict) and isinstance(ds.get("rows"), list):
+            rows[name] = ds["rows"]
+    for name, v in decode_board_json(data).items():
+        if isinstance(v, dict):
+            v = v.get("rows")
+        if isinstance(v, list):
+            rows[name] = v
+    try:
+        e = parse_expr(expr)
+    except ExprError as err:
+        return _report_error("bad-expression %s" % err, as_json)
+    c = Checker()
+    c.info = info
+    c.check_expr(e, "", "")
+    bad = [p for p in c.problems if p.code != "unknown-input"]
+    if bad:
+        return _report_error("; ".join(str(p) for p in bad[:3]), as_json)
+    value = eval_expr(e, Env(rows, {}))
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        value = None
+    if as_json:
+        _write(json.dumps({"ok": True, "value": value}, ensure_ascii=False))
+    else:
+        _write("" if value is None else expr_text(value))
+    return 0
+
+
 def _report_error(message: str, as_json: bool) -> int:
     if as_json:
         _write(json.dumps({"ok": False, "error": message, "problems": [], "info": None}, ensure_ascii=False, indent=2))
@@ -1577,6 +1621,8 @@ def main(argv=None) -> int:
         return run_check(rest[0], data_file, as_json)
     if command == "check-data" and len(rest) == 2 and not data_file:
         return run_check(rest[0], rest[1], as_json)
+    if command == "eval" and len(rest) == 3 and not data_file:
+        return run_eval(rest[0], rest[1], rest[2], as_json)
     print(USAGE, file=sys.stderr)
     return 2
 

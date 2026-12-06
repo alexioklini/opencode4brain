@@ -58,6 +58,7 @@ type boardCard struct {
 	Running     bool       `json:"running,omitempty"`
 	Error       string     `json:"error,omitempty"` // the last run failed after the newest state
 	ErrorAt     *time.Time `json:"error_at,omitempty"`
+	Reported    string     `json:"reported,omitempty"` // »Nur melden, wenn« was met, not yet opened
 }
 
 // boardRuns: per evaluation its newest run, of the runs this app follows and runs.json.
@@ -100,6 +101,9 @@ func (a *appServer) boardsView() map[string]any {
 		c.Running = running
 		if last != nil && last.State == "failed" && (newest == nil || last.Finished.After(newest.At)) {
 			c.Error, c.ErrorAt = last.Error, &last.Finished
+		}
+		if r := e.boardReported(d.Key); r != nil {
+			c.Reported = r.Text
 		}
 		cards = append(cards, c)
 	}
@@ -152,6 +156,11 @@ func (a *appServer) boardView(key, stateID string, draft bool) (map[string]any, 
 	if last != nil && last.State == "failed" && (len(list) == 0 || last.Finished.After(list[0].At)) {
 		out["error"] = last.Error
 		out["error_at"] = last.Finished
+	}
+	// Opened: a report of »Nur melden, wenn« is shown once more here, then it is done.
+	if r := e.boardReported(def.Key); r != nil && !draft {
+		out["reported"] = r.Text
+		e.boardSeen(def.Key)
 	}
 	return out, nil
 }
@@ -208,6 +217,55 @@ func (e *env) boardPreview(id, dataFile string) (map[string]any, error) {
 	}
 	shown := e.knock("board/preview")
 	return map[string]any{"ok": true, "shown": shown}, nil
+}
+
+// ---- »Neu laden« of an evaluation with a program (board_fetch.go) ---------------------------
+
+// trackRun: a run without a model in the list of this app, so the window sees it go.
+func (a *appServer) trackRun(r agentRun) {
+	a.runs.mu.Lock()
+	defer a.runs.mu.Unlock()
+	for _, x := range a.runs.list {
+		if x.ID == r.ID {
+			*x = r
+			return
+		}
+	}
+	a.runs.list = append(a.runs.list, &r)
+	if len(a.runs.list) > 20 {
+		a.runs.list = a.runs.list[len(a.runs.list)-20:]
+	}
+}
+
+// startBoardFetch runs the program of an evaluation in the background and answers with its run at
+// once; after two failures in a row a run with the model follows (startRun).
+func (a *appServer) startBoardFetch(def specialAgent, values map[string]string, trigger, execution string) (*agentRun, error) {
+	first, failed := make(chan agentRun, 1), make(chan error, 1)
+	go func() {
+		started := false
+		run, fallback, err := a.base.boardFetch(def, boardFetchOptions{Execution: execution, Trigger: trigger, Values: values,
+			Changed: func(r agentRun) {
+				a.trackRun(r)
+				if !started {
+					started = true
+					first <- r
+				}
+				a.agentsChanged()
+			}})
+		if err != nil {
+			failed <- err
+			return
+		}
+		if fallback {
+			a.startRun(def, values, run.Trigger, execution)
+		}
+	}()
+	select {
+	case r := <-first:
+		return &r, nil
+	case err := <-failed:
+		return nil, err
+	}
 }
 
 // readBoardPreview: the preview if it is fresh.
