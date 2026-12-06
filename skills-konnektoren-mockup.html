@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skills und Konnektoren (Entwurf)</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: #e9e8e4; color: #1d1d1b;
+  -webkit-font-smoothing: antialiased; padding: 16px 20px 32px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+.bar h1 { font-size: 16px; font-weight: 600; margin: 0 8px 0 0; }
+.bar .tip { font-size: 12.5px; color: #6b6962; }
+.seg { display: inline-flex; background: #d9d7d0; border-radius: 9px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 4px 12px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; color: #55534c; }
+.seg button.on { background: #fff; color: #141413; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+.win { --bg:#faf9f5; --main:#fbfaf7; --side:#f3f1ea; --card:#fff; --line:rgba(31,30,29,.12); --text:#1f1e1d; --muted:#75736c; --soft:#efede6;
+  --hover:rgba(31,30,29,.05); --sel:#e7e5dc; --brand:#1f1e1d; --on-brand:#fff; --link:#2b6cc4;
+  --ok:#2e8a4f; --ok-soft:#e4f1e7; --warn:#a8620d; --warn-soft:#f8ecdb; --err:#c4392d; --err-soft:#f9e5e2;
+  --pop: 0 12px 32px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.08);
+  height: min(780px, calc(100vh - 90px)); min-height: 560px; max-width: 1400px; border-radius: 11px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.18); display: flex; background: var(--main); color: var(--text); }
+.win.dark { --bg:#1f1e1d; --main:#1f1e1d; --side:#262624; --card:#2b2a28; --line:rgba(240,238,230,.1); --text:#e9e7df; --muted:#9d9b93; --soft:#30302e;
+  --hover:rgba(240,238,230,.05); --sel:#383835; --brand:#e9e7df; --on-brand:#1f1e1d; --link:#6aa6ee;
+  --ok:#5cc27e; --ok-soft:#1e3326; --warn:#e0a04a; --warn-soft:#3a2d18; --err:#ec7a6c; --err-soft:#3d2320;
+  --pop: 0 12px 32px rgba(0,0,0,.5); }
+button, input, select { font: inherit; color: inherit; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.side { width: 232px; flex: none; background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; overflow: auto; }
+.side .brand { font-weight: 650; font-size: 15px; padding: 0 8px 12px; }
+.nav { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; cursor: pointer; }
+.nav:hover { background: var(--hover); }
+.nav.on { background: var(--sel); font-weight: 600; }
+.nav .grow { flex: 1; }
+.nav .count { font-size: 12px; color: var(--muted); font-weight: 400; }
+.side h6 { margin: 14px 9px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.page { flex: 1; overflow: auto; padding: 26px 32px 40px; }
+.page-in { max-width: 860px; margin: 0 auto; }
+.head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.head h2 { font-size: 20px; font-weight: 650; margin: 0 auto 0 0; }
+.back { cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: 13px; }
+.seg2 { display: inline-flex; background: var(--soft); border-radius: 9px; padding: 3px; margin-bottom: 12px; }
+.seg2 button { border: 0; background: transparent; padding: 4px 13px; border-radius: 7px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.seg2 button.on { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); font-weight: 550; }
+select.msel { height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 0 8px; flex: none; }
+select.msel:disabled { opacity: .55; }
+.grp { margin: 20px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row.click { cursor: pointer; }
+.row.click:hover { background: var(--hover); }
+.ic { width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--muted); display: grid; place-items: center; flex: none; }
+.t { flex: 1; min-width: 0; }
+.t b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t span { font-size: 12.5px; color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.err { background: var(--err-soft); color: var(--err); }
+.mode { display: inline-flex; background: var(--soft); border-radius: 8px; padding: 2px; flex: none; }
+.mode button { border: 0; background: transparent; padding: 3px 10px; border-radius: 6px; font-size: 12.5px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.mode button.on { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); font-weight: 550; }
+.mode.lock button { cursor: default; }
+.mode.lock button:not(.on) { opacity: .4; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); cursor: pointer; font-size: 13px; font-weight: 550; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.pri { background: var(--brand); color: var(--on-brand); border-color: transparent; }
+.btn.danger { color: var(--err); }
+.field { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+.field:first-child { border-top: 0; }
+.field label { color: var(--muted); font-size: 13px; }
+.field input, .field select { height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 0 10px; width: 100%; outline: none; }
+.field .val { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.field textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 8px 10px; outline: none; resize: vertical; font: inherit; color: inherit; }
+pre.doc { margin: 0; padding: 14px 16px; font: 13px/1.55 inherit; font-family: inherit; white-space: pre-wrap; color: var(--text); }
+.back { width: max-content; }
+.ev { display: grid; grid-template-columns: 74px 1fr 190px; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 13px; align-items: center; }
+.ev:first-child { border-top: 0; }
+.ev .z, .ev .c { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev.err b { color: var(--err); font-weight: 550; }
+.ev b { font-weight: 500; }
+
+.top { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-bottom: 1px solid var(--line); }
+.top .title { font-weight: 650; margin-right: auto; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.pill:hover { background: var(--hover); }
+.pill.on { background: var(--sel); }
+.pill .n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--brand); color: var(--on-brand); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.pop { position: absolute; top: 48px; right: 16px; width: 370px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--pop); z-index: 5; overflow: hidden; }
+.pop-head { padding: 12px 14px 8px; font-weight: 650; }
+.pop input.q { display: block; width: calc(100% - 28px); margin: 0 14px 6px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 0 10px; outline: none; }
+.pop .g { padding: 8px 14px 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.pop .list { max-height: 380px; overflow: auto; padding-bottom: 6px; }
+.item { display: flex; align-items: center; gap: 10px; padding: 7px 14px; cursor: pointer; }
+.item:hover { background: var(--hover); }
+.item .ic { width: 28px; height: 28px; }
+.tog { width: 34px; height: 20px; border-radius: 99px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+.tog::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.item.on .tog { background: var(--brand); }
+.item.on .tog::after { left: 16px; }
+.win.dark .item.on .tog::after { background: #1f1e1d; }
+.pop-foot { display: flex; justify-content: space-between; padding: 9px 14px; border-top: 1px solid var(--line); }
+.msgs { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 14px; max-width: 800px; width: 100%; margin: 0 auto; }
+.msg { line-height: 1.55; }
+.msg.me { align-self: flex-end; background: var(--soft); padding: 9px 14px; border-radius: 14px; }
+.compose { padding: 0 24px 20px; max-width: 800px; width: 100%; margin: 0 auto; }
+.compose div { border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 13px 15px; color: var(--muted); }
+.veil { position: absolute; inset: 0; background: rgba(0,0,0,.28); display: grid; place-items: center; z-index: 9; }
+.dlg { width: 480px; background: var(--card); border-radius: 14px; box-shadow: var(--pop); overflow: hidden; }
+.dlg h3 { margin: 0; padding: 16px 16px 10px; font-size: 16px; }
+.dlg .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.hidden { display: none !important; }
+@media (max-width: 760px) { .side { display: none; } .ev { grid-template-columns: 60px 1fr; } .ev .c { display: none; } .mode button { padding: 3px 7px; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Skills und Konnektoren – Entwurf</h1>
+  <div class="seg" id="scheme"><button data-s="" class="on">Hell</button><button data-s="dark">Dunkel</button></div>
+  <span class="tip">Alles ist klickbar: Menü links, Schalter, ein Skill, ein Konnektor, „+ Agent“ bei einem Ereignis, die Knöpfe oben im Chat.</span>
+</div>
+
+<div class="win" id="win">
+  <nav class="side" id="side"></nav>
+  <div class="main" id="main"></div>
+</div>
+
+<script>
+'use strict';
+var I = {
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+  skill: '<path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  agent: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  view: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 15v-3M12 15V9M16 15v-5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', chev: '<path d="M9 6l6 6-6 6"/>', left: '<path d="M15 6l-6 6 6 6"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+};
+function ic(n) { return '<svg class="i" viewBox="0 0 24 24">' + I[n] + '</svg>'; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+// mode: off = Aus, ask = Auf Anfrage (im Chat einschaltbar), always = Immer dabei. fixed = von zentral festgelegt.
+var S = [
+  { name: 'Office-Dateien', sub: 'Word, Excel, PowerPoint und PDF lesen und ändern', central: true, mode: 'always', fixed: true, ver: '1.1.0', ag: ['Kontoänderung prüfen'] },
+  { name: 'Dokumente gestalten', sub: 'Neue Dokumente im Layout der Bank', central: true, mode: 'always', ver: '1.1.0', ag: [] },
+  { name: 'Wissen', sub: 'Sammlungen durchsuchen und ergänzen', central: true, mode: 'always', fixed: true, ver: '2.0.0', ag: ['Rückläufer melden'] },
+  { name: 'Ansichten', sub: 'Auswertungen und Formulare', central: true, mode: 'always', ver: '1.0.0', ag: [] },
+  { name: 'Erklären', sub: 'Klare Texte, Diagramme, Erklärvideos', central: true, mode: 'ask', ver: '1.0.0', ag: [] },
+  { name: 'Kreditvotum prüfen', sub: 'Eigene Prüfliste für Voten', mode: 'ask', dir: '~/Skills/kreditvotum', ag: [] },
+  { name: 'Protokollstil', sub: 'Sitzungsprotokolle im Stil der Abteilung', mode: 'off', dir: '~/Skills/protokollstil', ag: [] }
+];
+// ev: Ereignisse, die der Konnektor auslösen kann (n Name, f Filter, a Agenten, die darauf starten). Ohne ev: kein Abschnitt.
+var K = [
+  { name: 'Kernbanksystem', sub: 'Kunden, Konten, Produkte', central: true, mode: 'always', fixed: true, state: 'ok', auth: 'login', user: 'a.klinsky', addr: 'https://kernbank.intern/verbinden',
+    ev: [{ n: 'Konto geändert', f: ['Kontoart'], a: ['Kontoänderung prüfen'] }, { n: 'Neuer Kunde', f: ['Kundengruppe'], a: [] }, { n: 'Zahlung zurückgewiesen', f: ['Betrag ab'], a: ['Rückläufer melden'] }, { n: 'Kunde gesperrt', f: [], a: [] }] },
+  { name: 'Ticketsystem', sub: 'Störungen und Aufträge', central: true, mode: 'ask', state: 'login', auth: 'login', addr: 'https://tickets.intern/verbinden',
+    ev: [{ n: 'Neues Ticket', f: ['Bereich', 'Dringlichkeit'], a: [] }, { n: 'Ticket geschlossen', f: ['Bereich'], a: [] }] },
+  { name: 'Rückmeldungen', sub: 'Probleme und Wünsche melden', central: true, mode: 'ask', state: 'ok', auth: 'none', addr: 'https://rueckmeldung.intern/verbinden' },
+  { name: 'Kalender', sub: 'Termine lesen und anlegen', mode: 'ask', state: 'ok', auth: 'login', user: 'a.klinsky', addr: 'https://kalender.intern/verbinden',
+    ev: [{ n: 'Termin beginnt bald', f: ['Minuten vorher'], a: [] }] },
+  { name: 'Notizen', sub: 'Programm auf diesem Gerät', mode: 'off', state: 'err', auth: 'key', local: true, addr: 'notizen-dienst' }
+];
+var view = { kind: 'chat' }, pop = '', q = '', dlg = false, tab = '';
+var MODE = { off: 'Aus', ask: 'Auf Anfrage', always: 'Immer dabei' };
+// Auswahl je Chat: vorbelegt mit „Immer dabei“; „Auf Anfrage“ schaltet der Benutzer zu.
+function preset(list) { var o = {}; list.forEach(function (x) { o[x.name] = x.mode === 'always'; }); return o; }
+var chat = { S: preset(S), K: preset(K) };
+
+function modeCtl(x, kind, i) {
+  var m = [['off', 'Aus'], ['ask', 'Auf Anfrage'], ['always', 'Immer dabei']];
+  return '<span class="mode' + (x.fixed ? ' lock' : '') + '" data-kind="' + kind + '" data-i="' + i + '">' + m.map(function (o) {
+    return '<button data-m="' + o[0] + '" class="' + (x.mode === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</span>' +
+    (x.fixed ? '<span title="Vorgegeben" style="color:var(--muted)">' + ic('lock') + '</span>' : '');
+}
+function stateTag(k) {
+  if (k.mode === 'off') return '';
+  return k.state === 'ok' ? '<span class="tag ok">Verbunden</span>' : k.state === 'login' ? '<span class="tag warn">Anmeldung nötig</span>' : '<span class="tag err">Nicht erreichbar</span>';
+}
+function field(label, html) { return '<div class="field"><label>' + label + '</label><div class="val">' + html + '</div></div>'; }
+function tags(a) { return a.length ? a.map(function (x) { return '<span class="tag">' + esc(x) + '</span>'; }).join('') : '<span style="color:var(--muted)">Keine</span>'; }
+function sub(title, right) { return '<div class="head" style="margin:26px 0 8px"><h2 style="font-size:15px">' + title + '</h2>' + (right || '') + '</div>'; }
+// Übersicht, gebaut wie die Seite „Wissen“: Kopf mit „Neu“, Reiter, je Zeile Auswahl und „Öffnen“.
+function listPage(kind) {
+  var list = kind === 'S' ? S : K, icon = kind === 'S' ? 'skill' : 'plug';
+  var tabs = '<div class="seg2">' + [['', 'Alle'], ['own', 'Eigene'], ['central', 'Vorgegeben']].map(function (t) {
+    return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  var rows = list.map(function (x, i) {
+    if (tab && (tab === 'own') === !!x.central) return '';
+    var st = kind === 'K' && x.mode !== 'off' ? ' · ' + (x.state === 'ok' ? 'verbunden' : x.state === 'login' ? 'Anmeldung nötig' : 'nicht erreichbar') : '';
+    return '<div class="row"><span class="ic">' + ic(icon) + '</span><span class="t"><b>' + esc(x.name) + '</b><span>' + (x.central ? 'Vorgegeben' : 'Eigene') + st + '</span></span>' +
+      '<select class="msel" data-kind="' + kind + '" data-i="' + i + '"' + (x.fixed ? ' disabled' : '') + '>' + Object.keys(MODE).map(function (m) {
+        return '<option value="' + m + '"' + (x.mode === m ? ' selected' : '') + '>' + MODE[m] + '</option>'; }).join('') + '</select>' +
+      '<button class="btn" data-open="' + i + '">Öffnen</button></div>'; }).join('');
+  return '<div class="page"><div class="page-in"><div class="head"><h2>' + (kind === 'S' ? 'Skills' : 'Konnektoren') + '</h2>' +
+    '<button class="btn pri" id="add">' + ic('plus') + 'Neu</button></div>' + tabs + '<div class="card">' + rows + '</div></div></div>';
+}
+// Einstellungen eines Skills
+function skillPage(i) {
+  var s = S[i], own = !s.central;
+  return '<div class="page"><div class="page-in"><div class="back" data-go="S">' + ic('left') + 'Skills</div>' +
+    '<div class="head"><span class="ic">' + ic('skill') + '</span><h2>' + esc(s.name) + '</h2>' + modeCtl(s, 'S', i) + '</div>' +
+    '<div class="card">' +
+      (own ? field('Name', '<input value="' + esc(s.name) + '">') : '') +
+      field('Beschreibung', own ? '<input value="' + esc(s.sub) + '">' : '<span>' + esc(s.sub) + '</span>') +
+      (own ? field('Ordner', '<span>' + esc(s.dir) + '</span><button class="btn">Öffnen</button>') : field('Version', '<span>' + s.ver + '</span>')) +
+      field('Agenten', tags(s.ag)) +
+    '</div>' +
+    sub('Anleitung', own ? '<button class="btn">Bearbeiten</button>' : '') +
+    '<div class="card"><pre class="doc">' + esc(own
+      ? 'Prüfe jedes Votum in dieser Reihenfolge.\n\n1. Stimmen Kreditnehmer und Betrag mit dem Antrag überein?\n2. Sind alle Sicherheiten bewertet?\n3. Nennt das Votum die Abweichungen von der Richtlinie?\n\nSchreibe das Ergebnis als Liste mit „erfüllt“ oder „offen“.'
+      : 'Lies Dateien dieser Art nie direkt.\n\n1. Wandle die Datei in Text um.\n2. Lies den Text.\n3. Schreibe Änderungen in eine Kopie und nenne den Speicherort.') + '</pre></div>' +
+    (own ? '<div style="margin-top:22px"><button class="btn danger">Entfernen</button></div>' : '') + '</div></div>';
+}
+// Einstellungen eines Konnektors
+function konnPage(i) {
+  var k = K[i], own = !k.central, auth;
+  if (k.auth === 'login') auth = k.state === 'ok' ? '<span>' + esc(k.user) + '</span><button class="btn" data-act="logout">Abmelden</button>' : '<button class="btn pri" data-act="login">Anmelden</button>';
+  else if (k.auth === 'key') auth = '<input type="password" value="geheim-geheim" style="max-width:260px"><button class="btn">Speichern</button>';
+  else auth = '<span style="color:var(--muted)">Nicht nötig</span>';
+  var sel = function (opts, cur) { return '<select style="max-width:260px">' + opts.map(function (o) { return '<option' + (o === cur ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'; };
+  var evs = (k.ev || []).map(function (e, j) {
+    return '<div class="row"><span class="t"><b style="font-weight:500">' + esc(e.n) + '</b></span>' + e.a.map(function (a) { return '<span class="tag">' + esc(a) + '</span>'; }).join('') +
+      '<button class="btn" data-agent="' + j + '">' + ic('plus') + 'Agent</button></div>'; }).join('');
+  return '<div class="page"><div class="page-in"><div class="back" data-go="K">' + ic('left') + 'Konnektoren</div>' +
+    '<div class="head"><span class="ic">' + ic('plug') + '</span><h2>' + esc(k.name) + '</h2>' + stateTag(k) + modeCtl(k, 'K', i) + '</div>' +
+    '<div class="card">' +
+      (own ? field('Name', '<input value="' + esc(k.name) + '">') + field('Beschreibung', '<input value="' + esc(k.sub) + '">') : field('Beschreibung', '<span>' + esc(k.sub) + '</span>')) +
+      (own ? field('Art', sel(['Adresse im Netz', 'Programm auf diesem Gerät'], k.local ? 'Programm auf diesem Gerät' : 'Adresse im Netz')) : '') +
+      field(k.local ? 'Programm' : 'Adresse', own ? '<input value="' + esc(k.addr) + '">' : '<span>' + esc(k.addr) + '</span>') +
+    '</div>' +
+    sub('Anmeldung') + '<div class="card">' +
+      (own ? field('Art', sel(['Im Browser anmelden', 'Schlüssel', 'Nicht nötig'], k.auth === 'login' ? 'Im Browser anmelden' : k.auth === 'key' ? 'Schlüssel' : 'Nicht nötig')) : '') +
+      field(k.auth === 'key' ? 'Schlüssel' : 'Angemeldet', auth) +
+      (k.mode !== 'off' && k.state === 'err' ? field('Verbindung', '<button class="btn">Erneut verbinden</button>') : '') +
+    '</div>' +
+    (k.ev ? sub('Ereignisse') + '<div class="card">' + evs + '</div>' : '') +
+    (own ? '<div style="margin-top:22px"><button class="btn danger">Entfernen</button></div>' : '') + '</div></div>';
+}
+// Agent mit „Wenn etwas passiert“: Konnektor und Ereignis kommen aus derselben Liste.
+function agentPage(v) {
+  var ks = K.map(function (k, i) { return { k: k, i: i }; }).filter(function (o) { return o.k.ev && o.k.mode !== 'off'; });
+  var k = K[v.k], e = k.ev[v.e];
+  return '<div class="page"><div class="page-in"><div class="back" data-back="' + v.k + '">' + ic('left') + esc(k.name) + '</div>' +
+    '<div class="head"><span class="ic">' + ic('agent') + '</span><h2>Neuer Agent</h2></div>' +
+    '<div class="card">' + field('Name', '<input id="a-name" placeholder="Name">') +
+      field('Start', '<span class="mode"><button>Auf Knopfdruck</button><button>Regelmäßig</button><button class="on">Wenn etwas passiert</button></span>') +
+      field('Konnektor', '<select id="a-k" style="max-width:260px">' + ks.map(function (o) { return '<option value="' + o.i + '"' + (o.i === v.k ? ' selected' : '') + '>' + esc(o.k.name) + '</option>'; }).join('') + '</select>') +
+      field('Ereignis', '<select id="a-e" style="max-width:260px">' + k.ev.map(function (x, j) { return '<option value="' + j + '"' + (j === v.e ? ' selected' : '') + '>' + esc(x.n) + '</option>'; }).join('') + '</select>') +
+      e.f.map(function (f) { return field(esc(f), '<input placeholder="Alle" style="max-width:260px">'); }).join('') +
+      field('Auftrag', '<textarea rows="4" placeholder="Was soll der Agent tun?"></textarea>') +
+    '</div><div style="margin-top:18px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-back="' + v.k + '">Abbrechen</button><button class="btn pri" id="a-save">Speichern</button></div></div></div>';
+}
+function chatPage() {
+  function n(kind) { var c = chat[kind], list = kind === 'S' ? S : K; return list.filter(function (x) { return x.mode !== 'off' && c[x.name]; }).length; }
+  var h = '<div class="top"><span class="title">Kreditrichtlinie prüfen</span>' +
+    '<button class="pill">' + ic('folder') + 'Kreditprozess</button>' +
+    '<button class="pill' + (pop === 'S' ? ' on' : '') + '" data-pop="S">' + ic('skill') + 'Skills<span class="n">' + n('S') + '</span></button>' +
+    '<button class="pill' + (pop === 'K' ? ' on' : '') + '" data-pop="K">' + ic('plug') + 'Konnektoren<span class="n">' + n('K') + '</span></button>' +
+    '<button class="pill">' + ic('book') + 'Wissen<span class="n">3</span></button></div>';
+  if (pop) h += popover(pop);
+  return h + '<div class="msgs"><div class="msg me">Welche Konten hat der Kunde, und passt das zur Richtlinie?</div>' +
+    '<div class="msg">Der Kunde hat zwei Geschäftskonten und ein Darlehen. Laut „Kreditrichtlinie 2026“, Abschnitt 4.2 …</div></div>' +
+    '<div class="compose"><div>Nachricht …</div></div>';
+}
+function popover(kind) {
+  var list = (kind === 'S' ? S : K).filter(function (x) { return x.mode !== 'off' && x.name.toLowerCase().indexOf(q) >= 0; }), c = chat[kind];
+  function rows(on) { return list.filter(function (x) { return !!c[x.name] === on; }).map(function (x) {
+    var need = kind === 'K' && x.state !== 'ok';
+    return '<div class="item' + (on ? ' on' : '') + '" data-n="' + esc(x.name) + '"><span class="ic">' + ic(kind === 'S' ? 'skill' : 'plug') + '</span><span class="t"><b>' + esc(x.name) + '</b>' +
+      (need ? '<span>' + (x.state === 'login' ? 'Anmeldung nötig' : 'Nicht erreichbar') + '</span>' : '') + '</span>' +
+      (x.fixed ? '<span style="color:var(--muted)">' + ic('lock') + '</span>' : '<span class="tog"></span>') + '</div>'; }).join(''); }
+  var a = rows(true), b = rows(false), def = preset(kind === 'S' ? S : K);
+  var same = Object.keys(def).every(function (k) { return !!c[k] === def[k]; });
+  return '<div class="pop" id="pop"><div class="pop-head">' + (kind === 'S' ? 'Skills' : 'Konnektoren') + ' in diesem Chat</div>' +
+    '<input class="q" id="q" placeholder="Suchen" value="' + esc(q) + '"><div class="list">' +
+    (a ? '<div class="g">Dabei</div>' + a : '') + (b ? '<div class="g">Nicht dabei</div>' + b : '') + '</div>' +
+    '<div class="pop-foot"><span></span><button class="btn" id="reset"' + (same ? ' disabled style="opacity:.45"' : '') + '>Zurücksetzen</button></div></div>';
+}
+function dialog() {
+  var k = view.kind === 'K';
+  return '<div class="veil"><div class="dlg"><h3>' + (k ? 'Konnektor hinzufügen' : 'Skill hinzufügen') + '</h3><div>' +
+    (k ? '<div class="field"><label>Name</label><input></div><div class="field"><label>Art</label><select><option>Adresse im Netz</option><option>Programm auf diesem Gerät</option></select></div>' +
+         '<div class="field"><label>Adresse</label><input placeholder="https://"></div><div class="field"><label>Anmeldung</label><select><option>Im Browser anmelden</option><option>Schlüssel</option><option>Nicht nötig</option></select></div>'
+       : '<div class="field"><label>Ordner</label><div class="val"><input placeholder="Ordner mit dem Skill" style="flex:1"><button class="btn">Wählen …</button></div></div>') +
+    '</div><div class="foot"><button class="btn" id="dlg-x">Abbrechen</button><button class="btn pri" id="dlg-x2">Hinzufügen</button></div></div></div>';
+}
+function draw() {
+  var on = view.kind === 'konn' || view.kind === 'agent' ? 'K' : view.kind === 'skill' ? 'S' : view.kind;
+  function nav(id, icon, label, n) { return '<div class="nav' + (on === id ? ' on' : '') + '" data-go="' + id + '">' + ic(icon) + '<span class="grow">' + label + '</span>' + (n ? '<span class="count">' + n + '</span>' : '') + '</div>'; }
+  document.getElementById('side').innerHTML = '<div class="brand">Brain Agent</div>' +
+    '<div class="nav">' + ic('plus') + 'Neuer Chat</div><div class="nav">' + ic('agent') + 'Agenten</div><div class="nav">' + ic('view') + 'Ansichten</div><div class="nav">' + ic('book') + '<span class="grow">Wissen</span><span class="count">6</span></div>' +
+    nav('S', 'skill', 'Skills', S.length) + nav('K', 'plug', 'Konnektoren', K.length) +
+    '<h6>Chats</h6>' + nav('chat', 'chat', 'Kreditrichtlinie prüfen') + '<div class="nav">' + ic('chat') + 'Protokoll zusammenfassen</div>';
+  var v = view, m = document.getElementById('main');
+  m.innerHTML = (v.kind === 'chat' ? chatPage() : v.kind === 'konn' ? konnPage(v.i) : v.kind === 'skill' ? skillPage(v.i) : v.kind === 'agent' ? agentPage(v) : listPage(v.kind)) + (dlg ? dialog() : '');
+  var qi = document.getElementById('q'); if (qi && pop) { qi.focus(); qi.setSelectionRange(q.length, q.length); }
+}
+document.getElementById('win').addEventListener('click', function (e) {
+  var t = e.target, el;
+  if ((el = t.closest('[data-tab]'))) tab = el.dataset.tab;
+  else if ((el = t.closest('[data-go]'))) { view = { kind: el.dataset.go }; pop = ''; q = ''; tab = ''; }
+  else if ((el = t.closest('[data-back]'))) view = { kind: 'konn', i: +el.dataset.back };
+  else if ((el = t.closest('.mode[data-kind] button'))) { var w = el.parentNode, x = (w.dataset.kind === 'S' ? S : K)[+w.dataset.i];
+    if (!x.fixed) { x.mode = el.dataset.m; chat[w.dataset.kind][x.name] = x.mode === 'always'; } }
+  else if (t.closest('#add')) dlg = true;
+  else if (t.closest('#dlg-x, #dlg-x2')) dlg = false;
+  else if ((el = t.closest('[data-act]'))) { var k = K[view.i]; if (el.dataset.act === 'login') { k.state = 'ok'; k.user = 'a.klinsky'; } else k.state = 'login'; }
+  else if ((el = t.closest('[data-agent]'))) view = { kind: 'agent', k: view.i, e: +el.dataset.agent };
+  else if (t.closest('#a-save')) { var nm = (document.getElementById('a-name') || {}).value || 'Neuer Agent'; K[view.k].ev[view.e].a.push(nm); view = { kind: 'konn', i: view.k }; }
+  else if ((el = t.closest('[data-open]'))) view = { kind: view.kind === 'S' ? 'skill' : 'konn', i: +el.dataset.open };
+  else if ((el = t.closest('[data-pop]'))) { pop = pop === el.dataset.pop ? '' : el.dataset.pop; q = ''; }
+  else if (t.closest('#reset')) chat[pop] = preset(pop === 'S' ? S : K);
+  else if ((el = t.closest('.item'))) { var x2 = (pop === 'S' ? S : K).filter(function (y) { return y.name === el.dataset.n; })[0];
+    if (!x2.fixed) chat[pop][x2.name] = !chat[pop][x2.name]; }
+  else if (pop && !t.closest('#pop')) pop = '';
+  else return;
+  draw();
+});
+document.getElementById('win').addEventListener('change', function (e) {
+  if (e.target.classList && e.target.classList.contains('msel')) { var x = (e.target.dataset.kind === 'S' ? S : K)[+e.target.dataset.i];
+    x.mode = e.target.value; chat[e.target.dataset.kind][x.name] = x.mode === 'always'; draw(); }
+  else if (e.target.id === 'a-k') { view = { kind: 'agent', k: +e.target.value, e: 0 }; draw(); }
+  else if (e.target.id === 'a-e') { view.e = +e.target.value; draw(); }
+});
+document.getElementById('win').addEventListener('input', function (e) { if (e.target.id === 'q') { q = e.target.value.toLowerCase(); draw(); } });
+document.getElementById('scheme').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return;
+  [].forEach.call(this.children, function (c) { c.classList.toggle('on', c === b); }); document.getElementById('win').className = 'win ' + b.dataset.s; });
+draw();
+</script>
+</body>
+</html>
