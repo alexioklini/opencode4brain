@@ -17,7 +17,8 @@ Wiki 2.0.0, Plugin 0.17.0, PII-Dienst 1.5.6. Was sich seit 4.1 geändert hat und
 Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
 Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen. Seit 06.12.2026 im
 Aussehen von 0.14.0 (Farben der App, Diagramme monochrom, Umschalter Automatisch/Hell/Dunkel oben links).
-Auftrag 4.0 (erledigt): `docs/plan-ansichten-4.0.md`. Nächster Schritt: 4.2.
+Auftrag 4.0 (erledigt): `docs/plan-ansichten-4.0.md`. Umsetzung 4.2–4.7 in Wellen mit Unteragenten:
+`docs/plan-ansichten-umsetzung.md`. Nächster Schritt: Welle 1 (4.2, 4.4a, 4.6a).
 
 ## Ziel
 

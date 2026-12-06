@@ -1,0 +1,161 @@
+# Auftrag: Ansichten umsetzen (4.2–4.7) mit Unteragenten
+
+Stand 06.12.2026 · Grundlage: `docs/plan-ansichten.md` (Entscheidungen, Format, Schritte),
+`ansichten-mockup.html` (Aussehen, Vorlage), `docs/plan-ansichten-4.0-ergebnis.md` (Modelltest).
+Fertig sind 4.0 (Modelltest), 4.1 (`setup/board.go`, `board-schema`/`board-check`), 4.S und 4.Z.
+
+Start in einer frischen Sitzung: „Setze `docs/plan-ansichten-umsetzung.md` Welle 1 um.“
+Nach jeder Welle diesen Auftrag fortschreiben: Stand je Schritt, Abweichungen, offene Punkte.
+
+## Rollen
+
+**Hauptsitzung** (plant, führt zusammen, gibt frei):
+
+- verteilt die Schritte einer Welle an Unteragenten, je einer eigenen Arbeitskopie (`isolation: worktree`);
+- liest jedes Ergebnis gegen (Diff, nicht nur die Zusammenfassung), führt zusammen, lässt die ganze
+  Testsuite laufen;
+- probiert in der echten App aus (Fenster und Chat, hell und dunkel; Brain Setup per `go run`/Build);
+- macht die **Pflichtprüfung der Oberfläche** (s. u.), die Doku, Commits, Release und Ausrollen;
+- alles auf verwalteten Rechnern (M4-Router, Manifeste, Geräte) **nur über InfraScout** – das machen
+  keine Unteragenten.
+
+**Unteragent** (setzt einen Schritt um):
+
+- bekommt Schritt, Dateien, Tests und „fertig, wenn“ aus diesem Auftrag; liest dazu die genannten
+  Abschnitte des Plans und das Mockup;
+- ändert nur die genannten Dateien (neue dazu, wenn nötig), schreibt Tests, lässt sie laufen;
+- committet in seiner Arbeitskopie, pusht nicht, released nicht, fasst nichts außerhalb des Repos an;
+- meldet zurück: geänderte Dateien, Testergebnis, Abweichungen vom Plan mit Grund, offene Fragen.
+
+**Nie gleichzeitig:** Zwei Unteragenten, die `setup/ui/app.js`, `setup/ui/app.css`, `setup/app_server.go`
+oder `setup/agents.go` ändern. Oberflächenschritte laufen nacheinander.
+
+## Regeln für alle (aus Plan und Vorgaben)
+
+- Keine eigenen Plugin-Werkzeuge: neue Fähigkeiten über das Programm (`brain-setup agents local …`) plus Skill.
+- Kein Code und kein HTML vom LLM; Text immer als Text einsetzen (kein `innerHTML` mit fremdem Inhalt).
+- Oberfläche ohne Interna, Fachbegriffe und Erklärsätze: nur Bezeichnung, Wert, kurze Bestätigung,
+  Fehlermeldung. Deutsch, Aussehen von 0.14.0 (Variablen aus `app.css`, Systemschrift, Diagramme
+  monochrom, Farbe nur für `tone` und Verweise), hell und dunkel über `data-scheme`.
+- Maßgebliche Modelle: rhapsody-4.1 und canto-4. Klappt es mit beiden, reicht das.
+- Ausdrücke rechnen in Go und JavaScript gleich: `setup/testdata/boards/expressions.json` ist die Messlatte
+  (Runden halb weg von 0, „kein Wert“ statt Fehler, Text-Zahlen zählen als Zahl).
+- Doku vor jedem Commit: README (Zeile `plan-ansichten`, Zeile `setup.md`), `docs/setup.md`, betroffene docs.
+- Nach Änderung an `opencode.json`-Erzeugung: JSON parsen und `opencode plugin list` prüfen.
+
+## Tests
+
+| Was | Befehl |
+|---|---|
+| brain-setup | `cd setup && go vet . && go test .` (ganze Suite, ca. 20 s) |
+| Oberfläche: aufgerufene Funktionen definiert | in `go test .` (`ui_test.go`); neue `ui/*.js` dort eintragen |
+| board.js | neuer Node-Test `setup/ui/board.test.mjs` (`node --test`), liest `testdata/boards/*.json` |
+| Plugin | `npm test` im Hauptverzeichnis (nur falls berührt) |
+| Router | `cd ../llm-router && python3 -m pytest tests/test_agents.py tests/test_agent_scopes.py -q` |
+| Prüfer gegen echte Antworten | `agents local board-check` über `testdata/boards/valid/*.json` (in `board_test.go`) |
+
+## Welle 1 – parallel, kein Release
+
+### 4.2 Renderer (Unteragent A)
+
+- **Ziel:** `setup/ui/board.js` mit `drawBoard(el, board, data, state)` und `setup/ui/board.css`: alle 23
+  Bausteine, SVG-Diagramme (bar, stacked, line, area, donut), Filter (choice, daterange, search), Ausdrücke,
+  deutsche Formate (Tausenderpunkt, Komma, TT.MM.JJJJ, MM.JJJJ für `month`), „Kann nicht angezeigt werden“
+  je Baustein statt Abbruch.
+- **Dateien:** neu `setup/ui/board.js`, `setup/ui/board.css`, `setup/ui/board.test.mjs`; Vorschauseite nur
+  zum Entwickeln (z. B. `setup/ui/board-preview.html`, nicht ausgeliefert) oder Vorschau über `board-preview`.
+- **Vorlage:** `ansichten-mockup.html` (Aufbau, Diagrammstil, Farben) – Code daraus darf übernommen werden.
+- **Plan:** Abschnitte „Format der Seite“, „Renderer in der App“, „Umgesetzt in 4.1“.
+- **Fertig, wenn:** alle Fälle aus `expressions.json` in Node grün; die 20 Seiten in `testdata/boards/valid`
+  zeichnen ohne Ausnahme (Node mit minimalem DOM oder Prüfung im Browser); Vorschau hell/dunkel als
+  Bildschirmfoto für die Hauptsitzung; `go test .` grün.
+
+### 4.4a Skill und Platzhalter (Unteragent B)
+
+- **Ziel:** Skill `brain-ansichten` (wie `brain-agenten`: von `syncSkill` geschrieben, mit Programmpfad):
+  wann Ansicht, wann Text (Abschnitt „Wann eine Ansicht“ aus 4.0), Format über `board-schema`, Reparatur mit
+  `board-check` (höchstens 3 Runden, Pflicht auch im Chat). Dazu in `board-check` den Code
+  `pii-placeholder` für stehen gebliebene Platzhalter `[[TYP_n]]`.
+- **Dateien:** `setup/local_cli.go` (Skill schreiben), `setup/board.go`, `setup/board_test.go`,
+  `testdata/boards/invalid.json`.
+- **Fertig, wenn:** Skill wird geschrieben und bei Änderung erneuert (Test wie für `brain-agenten`);
+  `pii-placeholder` als Fehlerfall getestet; Skill kurz (Vorgabe: Skills vor Release kritisch kürzen).
+- Nicht Teil: „Im Chat ändern“/„Im Chat nachfragen“ (braucht 4.3, kommt in Welle 3).
+
+### 4.6a Router (Unteragent C, Repo `../llm-router`)
+
+- **Ziel:** Ausgabetyp `board` zulassen, Feld `board` in der Definition speichern und ausliefern; Router
+  prüft nur Größe (64 KB) und `"board": 1`. Agentenliste der Router-GUI zeigt den Typ „Auswertung“.
+  Feld `knowledge` (`{"collections": [...], "only": bool}`) durchreichen. Vertrag `docs/agents-contract.md`
+  in opencode4brain auf v2.1.
+- **Dateien:** `../llm-router/router/agents.py`, zugehörige Tests, GUI-Agentenliste; hier nur
+  `docs/agents-contract.md`.
+- **Fertig, wenn:** Router-Tests grün, neuer Test für `board` (zu groß, falsche Version, Durchreichen).
+  **Nicht ausrollen** – das macht die Hauptsitzung über InfraScout zusammen mit Welle 2.
+
+## Welle 2 – nacheinander, danach erstes Release
+
+### 4.3 Auswertungen (ein Unteragent, dann Hauptsitzung)
+
+- **Ziel:** Ausgabetyp `board` im Lauf: `daten.json` mit `checkBoardData` prüfen (kaputte Daten = Lauf
+  fehlgeschlagen, Grund in „Letzter Fehler“), Stand im Verlauf ablegen, Menüpunkt „Auswertungen“ mit
+  Reitern wie bei Agenten, Kachel mit Stand der Daten, Seite mit Filtern, „Neu laden“, „Frühere Stände“,
+  Kennzahl gegen den vorigen Lauf (`compare`). Einstellung „Wissen“ im Editor (Sammlungen; „nur diese“
+  als Vorgabe oder „zusätzlich zu meinen“) und beim Start des Laufs per `wiki.py chat` setzen; fehlende
+  Sammlung = Lauf mit Meldung fehlgeschlagen. `agents local board-preview <id> [--data]`.
+- **Dateien:** `setup/agents.go`, `setup/local_agents.go`, `setup/local_cli.go`, `setup/app_local.go`,
+  `setup/app_server.go`, `setup/ui/app.js`, `setup/ui/local.js`, `setup/ui/index.html`, Tests.
+- **Plan:** „Grundentscheidung“, „Wissen als Quelle“, „Oberfläche“.
+- **Fertig, wenn:** Lauf mit gefälschtem opencode schreibt gültige bzw. kaputte `daten.json` (Test);
+  Auswertung im Fenster sichtbar und neu ladbar; drei Handtests aus dem Plan („Tests“) auf dem Mac.
+- **Release (Hauptsitzung):** 4.1 + 4.2 + 4.3 zusammen; Router 0.1.289+ vorher auf den M4 (InfraScout);
+  brain-setup wie gewohnt (`node setup/build.mjs --publish beta,stable`, Tag, `gh release`, `--verify`,
+  Manifeste auf den M4, Router-Abruf prüfen); danach Geräte prüfen.
+
+## Welle 3 – parallel, wenn Dateien getrennt
+
+- **4.3a ohne LLM** – Feld `fetch`, `board-refresh`, Befehls-Automation, 60 s, Rückfall auf den Lauf,
+  „Nur melden, wenn“; `holen.py` mit `wiki.py … --wiki <name>`. Dateien: `setup/runner.go`, `setup/agents.go`.
+- **4.3b Chatliste** – Läufe von Auswertungen und automatischen Agenten ausblenden/archivieren.
+  Dateien: `setup/chat.go`, `setup/ui/app.js` (nicht gleichzeitig mit 4.5a!).
+- **4.5a Ansichten im Chat** – Ereignisstrom wie `pii_review.go` (`/api/event`), vollständigen
+  `brain-ansicht`-Block erkennen, in Go prüfen, an das Fenster melden; Weg B (Leiste neben dem Chat).
+  Dateien: neu `setup/board_chat.go`, `setup/ui/app.js`, `setup/ui/board.js`.
+- **4.4b** „Im Chat ändern“ und „Im Chat nachfragen“ (Ausschnitt als Kontext).
+
+## Welle 4 – nach 4.5a
+
+- **4.5b Rückweg** – Eingaben, Abschlussknöpfe, `POST /api/session/{id}/prompt`, Felder nach dem Senden
+  gesperrt, Warten auf die PII-Prüfung, Formular übersteht ein Update (Nr. 4, 5, 7, 10, 12).
+- **4.5c Rechner** – Formeln bei jeder Eingabe, Schrittfolge (Nr. 8); „Als Auswertung speichern“.
+- **4.5d Weg A** – Ersetzen im Chat (`embed.js`, `code.language-brain-ansicht` in
+  `[data-component="markdown-code"]`), Platzhalter „lädt“ während des Streamens; Weg B bleibt Rückfall.
+
+## Welle 5
+
+- **4.6b Teilen in der App** – Einreichen und Freigeben mit Vorschau und Programm im Klartext, zentrale
+  Auswertungen (Daten vom Runner), Prüfung der Sammlungen (keine privaten bei Team/Alle).
+- **4.7** – Herunterladen (Tabelle als Excel über die Python-Umgebung, Seite als PDF über den Druckdialog),
+  Doku (`docs/setup.md`, README, `docs/wiki.md`, Wiki).
+
+Jeder Schritt ab Welle 3 kann einzeln ausgerollt werden; vor jedem Release die Pflichtprüfung.
+
+## Pflichtprüfung vor jedem Release
+
+1. Alle neuen und geänderten Texte in App und Router-GUI: keine Interna, keine Fachbegriffe (Board, JSON,
+   Renderer, Lauf-ID …), keine Unterzeilen oder Erklärsätze, keine erklärenden Toasts.
+2. Hell und dunkel ansehen (Fenster und Chat), Bildschirmfotos.
+3. Ganze Testsuiten grün (brain-setup, Plugin falls berührt, Router falls berührt).
+4. Doku aktualisiert (README, `docs/setup.md`, dieser Auftrag, `docs/plan-ansichten.md` Stand).
+
+## Vorlage für den Auftrag an einen Unteragenten
+
+```
+Du setzt Schritt <X> aus docs/plan-ansichten-umsetzung.md im Repo opencode4brain um (eigene Arbeitskopie).
+Lies dazu: den Abschnitt zu <X> in diesem Auftrag, in docs/plan-ansichten.md die Abschnitte <…>,
+ansichten-mockup.html (Aussehen) und die genannten Dateien.
+Ändere nur: <Dateien>. Regeln: Abschnitt „Regeln für alle“.
+Fertig, wenn: <aus dem Auftrag>. Lass `cd setup && go vet . && go test .` <und …> laufen.
+Committe in deiner Arbeitskopie, pushe nicht, released nicht, nichts außerhalb des Repos.
+Melde: geänderte Dateien, Testausgabe (Zusammenfassung), Abweichungen vom Plan mit Grund, offene Fragen.
+```
