@@ -52,6 +52,30 @@ Das Wort „MCP“ steht in keiner Oberfläche (Regel „GUI ohne Interna“).
      auf das erste Wort. Das ist der wichtigere Fall.
    - **rhapsody-4.1** (DeepSeek, über den Router): Die folgenden Turns sollen den Cache treffen (Kosten).
 
+## Ergebnis der Vorprüfung (06.12.2026)
+
+Belege und Messwerte: [plan-skills-konnektoren-0-ergebnis.md](plan-skills-konnektoren-0-ergebnis.md).
+Wo der Abschnitt „Umsetzung“ unten etwas anderes sagt, gilt dieser Abschnitt.
+
+- **Weg je Chat: Regeln der Sitzung (Weg A).** Die Wahl je Chat ist nur die Regel-Liste der Sitzung;
+  es gibt keine eigene Datei je Chat und kein Plugin mit Hooks dafür.
+- **Cache-stabil.** opencode friert den Anfang einer Sitzung ein und hängt Änderungen als Mitteilung
+  an. Gemessen beim Umschalten: canto-4 0,19 s → 0,47 s Einlesezeit, rhapsody-4.1 11.648 → 11.776
+  Tokens aus dem Cache. Auch das erste Zuschalten eines „Auf Anfrage“-Eintrags wird nur angehängt.
+- **Stufen in `opencode.json`:** „Aus“ = `policies` (`skill.use`, `mcp.use`) und abgeschalteter
+  Konnektor; „Auf Anfrage“ = `permissions` mit `deny`, im Chat hebt `allow` der Sitzung es auf;
+  „Immer dabei“ = keine Regel, im Chat schaltet `deny` der Sitzung ab.
+- **Nie `codemode: false`** an einem Konnektor: Dann stehen seine Werkzeuge im Anfang, und jedes
+  Umschalten bricht den Cache (canto-4 12,8 s, rhapsody-4.1 11.904 → 4.224).
+- **Anmeldung** über die Routen von opencode; einen Benutzernamen liefert opencode nicht. Die
+  Oberfläche zeigt „Angemeldet“ und „Abmelden“.
+- **Ereignisse:** opencode gibt die Liste nicht über seine Schnittstelle heraus. brain-setup fragt
+  den Konnektor selbst mit `events/list`.
+- **Wissen je Chat** bricht heute bei jeder Änderung der Auswahl den Cache (canto-4 23,5 s). Das wird
+  im Wiki-Plugin mit behoben.
+- **PII:** Ergebnisse von Konnektoren werden heute nur nach Mustern geprüft, und Platzhalter in den
+  Aufrufen werden für jedes Werkzeug aufgelöst. Entscheidung des Auftraggebers offen.
+
 ## Ziel
 
 ### Drei Stufen je Eintrag
