@@ -770,3 +770,19 @@ tr.w-r:hover td { background: var(--hover); }
 .callout.board-old .btn { margin-left: auto; }
 .ed-board { margin-top: 14px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
 .ed-know { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+
+/* views beside the chat (boardchat.js) */
+.chat-body { flex: 1; min-height: 0; display: flex; }
+.chat-body iframe { width: auto; min-width: 0; }
+.bchat { flex: none; width: clamp(320px, 42%, 600px); display: flex; flex-direction: column; min-height: 0;
+  border-left: 1px solid var(--line); background: var(--bg); }
+.bchat-head { flex: none; display: flex; align-items: center; gap: 8px; height: 39px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line); background: var(--side, var(--bg)); }
+.bchat-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bchat-head select.bchat-pick { flex: 1; min-width: 0; width: auto; height: 28px; padding: 0 8px; font-size: 13px; font-weight: 600; }
+.bchat-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+.bchat-close:hover { background: var(--hover); color: var(--text); }
+.bchat-close .i { width: 14px; height: 14px; }
+.bchat-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+.bchat-bad { padding: 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
+.bchat .bb-buttons .bb-btn { opacity: .5; pointer-events: none; }
+.chat-bchat .i { width: 14px; height: 14px; }

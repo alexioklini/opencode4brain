@@ -275,11 +275,21 @@ func (a *appServer) followEvents(s *ocService) {
 	if res.StatusCode != 200 {
 		return
 	}
+	// The same stream brings the text of the answers: views in the chat (board_chat.go).
+	if a.boardChat != nil {
+		a.boardChat.connected()
+	}
 	scan := bufio.NewScanner(res.Body)
 	scan.Buffer(make([]byte, 64<<10), 16<<20)
 	for scan.Scan() {
 		line := scan.Bytes()
-		if !bytes.HasPrefix(line, []byte("data:")) || !bytes.Contains(line, []byte(piiReviewEvent)) {
+		if !bytes.HasPrefix(line, []byte("data:")) {
+			continue
+		}
+		if !bytes.Contains(line, []byte(piiReviewEvent)) {
+			if a.boardChat != nil && boardChatWanted(line) {
+				a.boardChat.event(bytes.TrimSpace(line[5:]))
+			}
 			continue
 		}
 		if review := parseReviewEvent(bytes.TrimSpace(line[5:])); review != nil {

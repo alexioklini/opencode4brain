@@ -143,6 +143,7 @@ function listen() {
     else if (ev.kind === 'boardpreview') { previewEvent(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
+    else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
   };
@@ -958,6 +959,7 @@ function drawChatBar(id) {
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
   wissenBarButton(bar, c);
+  bchatBar();
 }
 function chatFolderMenu(anchor, c) {
   var dirs = (state.folders || []).slice(), cur = c.directory || state.home;
@@ -982,6 +984,9 @@ function chatFolderMenu(anchor, c) {
 }
 function showChat(id) {
   drawChatBar(id);
+  // The views of this chat in the panel beside it (boardchat.js).
+  bchatDraw();
+  bchatLoad(id);
   var f = state.frame, frame = $('chat-frame');
   var focus = !!state.view.focus;
   if (!f.base) {
@@ -1052,6 +1057,7 @@ window.addEventListener('message', function (ev) {
       store('view', JSON.stringify(state.view));
       drawSide();
       drawChatBar(f.session);
+      bchatLoad(f.session);
     }
   }
 });

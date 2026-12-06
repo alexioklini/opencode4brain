@@ -1006,6 +1006,43 @@ installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
   Vorschau einmal.
 - API (`/api`): `GET boards`, `GET board?key=…[&state=…][&draft=1]`, `GET|POST board/preview`.
 
+### 14.5 Ansichten im Chat (Schritt 4.5a, Weg B, noch nicht released)
+
+Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block
+(`docs/plan-ansichten.md` „Ansichten im Chat und der Rückweg“). Die App zeigt sie in einer **Leiste rechts neben
+dem Chat**; der Chat selbst bleibt unverändert (Weg A, das Ersetzen im Chat, kommt mit 4.5d).
+
+- **Erkennen** (`setup/board_chat.go`): dieselbe Verbindung zum Ereignisstrom des Dienstes wie die PII-Prüfung
+  (`/api/event`, `followEvents`) liefert die Textteile der Antworten: `session.text.started|delta|ended`
+  (`sessionID`, `assistantMessageID`, `ordinal`, `delta` bzw. ganzer `text`) und `session.message.content.updated`.
+  Ein Block zählt erst, wenn er vollständig ist: öffnende Zeile ```` ```brain-ansicht ```` (auch mehr Backticks),
+  schließende Zeile mit mindestens so vielen Backticks – während des Streamens erst mit dem Zeilenumbruch danach,
+  am Ende eines Textteils auch ohne. Ein Delta wird nur angehängt, wenn der Anfang des Teils gesehen wurde; sonst
+  bringt das Ende (`ended`) den ganzen Text.
+- **Prüfen:** jede Fassung eines Blocks einmal über das Plugin (`boardCheck`, die Seite mit ihren Zeilen); das
+  Ergebnis bleibt nach dem SHA-256 des Blocks gemerkt (256 Fassungen), derselbe Block in einer anderen Antwort wird
+  nicht neu geprüft. Höchstens zwei Prüfungen gleichzeitig. Ein Block über 200 KB wird nicht geprüft und gilt als
+  ungültig. Fehlt das Plugin, gibt es keine Ansicht.
+- **Gemerkt** je Chat, Nachricht und Nummer des Blocks in der Nachricht: gültig mit Seite, ungültig nur mit Titel;
+  höchstens 50 je Chat. Gefolgt wird nur den Chats, die das Fenster zuletzt gezeigt hat (vier); ein Chat, den das
+  Fenster öffnet, wird einmal über `GET /api/session/<id>/message?type=assistant&order=desc&limit=100` durchgesehen,
+  ebenso nach jedem neuen Aufbau des Ereignisstroms. Jede neue oder geänderte Ansicht meldet die App dem Fenster
+  (Ereignis `chatboards`, `{session}`).
+- **Fenster** (`setup/ui/boardchat.js`): Die Leiste erscheint, sobald der gezeigte Chat Ansichten hat, und zeigt die
+  neueste; bei mehreren darüber eine Auswahl „Ansicht: <Titel>“. Gezeichnet mit `drawBoard` des Plugins (wie
+  „Auswertungen“), Filter, Reiter und Sortierung je Ansicht im Speicher des Fensters. Ungültig: Titel und „Kann nicht
+  angezeigt werden“. Schließbar (×); geschlossen bringt der Knopf „Ansicht“ neben dem Ordner des Chats sie zurück,
+  eine neue Ansicht öffnet sie von selbst. Breite 42 % (320–600 px), hell und dunkel wie das Fenster. Ohne Plugin
+  keine Leiste. Abschlussknöpfe sind sichtbar, aber gesperrt (Rückweg mit 4.5b).
+- **Nachfragen und Fundstellen:** Eine Tabellenzeile mit `ask` schickt den Text der Frage als Nachricht in denselben
+  Chat (`POST /api/session/<id>/prompt`, `delivery: queue`, höchstens 2000 Zeichen), kurz bestätigt mit „Frage
+  gesendet.“. Eine Fundstelle öffnet ihre Datei: Pfad relativ zum Ordner des Chats, absolut, mit `~/` oder
+  `file://`; nur Dokumente (PDF, Office, Text, Bilder, E-Mails) öffnen im Programm des Systems, jede andere Datei
+  (ein Programm, ein Skript) wird nur im Finder bzw. Explorer gezeigt; fehlt sie: „Die Datei ist gerade nicht
+  erreichbar.“ Die Seitenzahl der Fundstelle geht dabei nicht mit.
+- API (`/api`): `GET chat/<session>/boards` → `{installed, boards: [{message, index, title, ok, board}]}` (älteste
+  zuerst; der Abruf lässt die App dem Chat folgen), `POST chat/ask` (`id`, `note`), `POST chat/source` (`id`, `what`).
+
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 
 Unter **Wissen** in der Seitenleiste verwaltet die App die Sammlungen des Plugins

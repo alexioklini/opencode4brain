@@ -24,7 +24,10 @@
   <section class="pane">
     <div class="chat hidden" id="chat">
       <div class="chat-bar" id="chat-bar"></div>
-      <iframe id="chat-frame" title="Chat" allow="clipboard-read; clipboard-write; microphone"></iframe>
+      <div class="chat-body">
+        <iframe id="chat-frame" title="Chat" allow="clipboard-read; clipboard-write; microphone"></iframe>
+        <aside class="bchat hidden" id="bchat"></aside>
+      </div>
       <div class="chat-cover hidden" id="chat-cover"><div class="spinner"></div></div>
     </div>
     <main id="main"><div class="loading"><div class="spinner"></div></div></main>
@@ -39,6 +42,7 @@
 <script src="/static/steward.js?v={{VERSION}}"></script>
 <script src="/static/wissen.js?v={{VERSION}}"></script>
 <script src="/static/boards.js?v={{VERSION}}"></script>
+<script src="/static/boardchat.js?v={{VERSION}}"></script>
 <script src="/static/pii-core.js?v={{VERSION}}"></script>
 <script src="/static/pii.js?v={{VERSION}}"></script>
 <script src="/static/app.js?v={{VERSION}}"></script>
