@@ -208,6 +208,8 @@ def test_the_administration_lifts_a_rule_and_it_stays_lifted(client, tmp_path):
     # A user's vote can be deleted there as well.
     assert client.post("/ui/api/decisions/delete", json={"id": vote["id"]}, headers=act).json() == {"status": "deleted"}
     assert client.get("/v1/decisions", headers=ANNA).json()["decisions"] == []
+    listed = client.get("/v1/decisions", headers=ANNA, params={"limit": 50}).json()["decisions"]
+    assert [(d["level"], d["origin"], d["own"]) for d in listed] == [("global", "rule", False)]   # her own is gone
     assert finding(client, ANNA, "a1", "LoggerFactory")["reason"] == "all"       # Carl and Dora still carry the rule
 
 
@@ -254,3 +256,167 @@ def test_scopes_are_no_chat_ids(client):
             "session_id": session, "decisions": [{"entity_type": "PERSON", "text": "Lukas Maier", "decision": "false_positive"}]})
         assert answer.status_code == 400
         assert client.get("/v1/decisions", headers=ANNA, params={"scope_id": session}).status_code == 400
+
+
+def seed_reach(client):
+    """Anna (team Buchhaltung): one decision of her chat, one of her own; one for her team, one
+    for the other team, two for all (one of them on the same value as her own); one of Bert's."""
+    store = client.app.state.engine.store
+    mask(client, ANNA, "a1")
+    mask(client, BERT, "b1")
+    decide(client, ANNA, "a1", "Lukas Maier", "once", "PERSON")
+    decide(client, ANNA, "a2", "LoggerFactory", "false_positive")
+    decide(client, BERT, "b1", "AT611904300234573201", "confirmed", "IBAN_CODE")
+    store.set_decision("team:7", "ORGANIZATION", "Müller Bau", "confirmed", "admin")
+    store.set_decision("team:8", "ORGANIZATION", "Vertriebsfirma", "confirmed", "admin")
+    store.set_decision(GLOBAL, "ORGANIZATION", "Österreich Werke", "false_positive", "bestand")
+    store.set_decision(GLOBAL, "ORGANIZATION", "LoggerFactory", "confirmed", "admin")
+    store.set_decision(GLOBAL, "PERSON", "Gesperrt", "blocked", "admin")
+    store.commit()
+
+
+def test_a_user_sees_what_her_teams_and_all_decided_and_can_reset_only_her_own(client):
+    seed_reach(client)
+    # Without `limit` (older plugins) her own ones only, as before.
+    old = client.get("/v1/decisions", headers=ANNA).json()["decisions"]
+    assert sorted((d["level"], d["text"], d["own"]) for d in old) == [("session", "Lukas Maier", True), ("user", "LoggerFactory", True)]
+    listing = lambda who: client.get("/v1/decisions", headers=who, params={"limit": 500}).json()["decisions"]
+    mine = listing(ANNA)
+    # What her team and all mask stays hidden (PII of others); what they released is readable.
+    assert sorted((d["level"], d["scope_id"], d["name"], d["text"] or "", d["own"], d.get("hidden", False)) for d in mine) == [
+        ("global", GLOBAL, "", "", False, True), ("global", GLOBAL, "", "Österreich Werke", False, False),
+        ("session", "a1", "", "Lukas Maier", True, False), ("team", "team:7", "Buchhaltung", "", False, True),
+        ("user", GLOBAL, "", "LoggerFactory", True, False)]
+    assert all(d["norm_key"] is None for d in mine if d.get("hidden"))
+    assert set(next(d for d in mine if not d.get("hidden"))) == {
+        "scope_id", "level", "name", "entity_type", "norm_key", "text", "decision", "created_at", "origin", "own"}
+    assert {d["origin"] for d in mine if d["level"] == "global"} == {"admin", "bestand"}
+    # Carl (the other team) sees his team's, not hers; the administration sees all, all its own.
+    assert sorted((d["level"], d["name"]) for d in listing(CARL)) == [
+        ("global", ""), ("global", ""), ("team", "Vertrieb")]
+    every = client.get("/v1/decisions", headers=ADMIN).json()["decisions"]
+    assert len(every) == 7 and all(d["own"] and d["text"] and "hidden" not in d for d in every)
+    assert {d["scope_id"]: d["name"] for d in every if d["level"] == "team"} == {"team:7": "Buchhaltung", "team:8": "Vertrieb"}
+    # Not hers to reset: a team or all is no chat, and resetting "all my chats" leaves them as they are.
+    for session in ("team:7", "team:8", "user:2"):
+        answer = client.post("/v1/decisions", headers=ANNA, json={"session_id": session, "decisions": [
+            {"entity_type": "ORGANIZATION", "text": "Müller Bau", "decision": "reset"}]})
+        assert answer.status_code == 400, session
+    assert client.post("/v1/decisions", headers=ANNA, json={"session_id": "b1", "decisions": [
+        {"entity_type": "IBAN_CODE", "text": "AT611904300234573201", "decision": "reset"}]}).status_code == 403
+    for text, etype in (("Müller Bau", "ORGANIZATION"), ("Österreich Werke", "ORGANIZATION"), ("LoggerFactory", "ORGANIZATION")):
+        decide(client, ANNA, GLOBAL, text, "reset", etype)
+    after = listing(ANNA)
+    assert sorted((d["level"], d["text"] or "") for d in after) == [
+        ("global", ""), ("global", "Österreich Werke"), ("session", "Lukas Maier"), ("team", "")]
+    assert len(client.get("/v1/decisions", headers=ADMIN).json()["decisions"]) == 6   # only her own went
+    # Column rules: hers are own, the team's and all's hold for her too.
+    store = client.app.state.engine.store
+    for scope in ("user:1", "team:7", "team:8", GLOBAL):
+        store.set_column_rule(scope, "PERSON", "name", "t", "Name " + scope, "Werkzeug read · kunden-" + scope, "confirmed")
+    store.commit()
+    assert [(r["level"], r["own"]) for r in client.get("/v1/column-rules", headers=ANNA).json()["rules"]] == [("user", True)]
+    rules_of = client.get("/v1/column-rules", headers=ANNA, params={"all": 1}).json()["rules"]
+    assert sorted((r["level"], r["name"], r["own"]) for r in rules_of) == [
+        ("global", "", False), ("team", "Buchhaltung", False), ("user", "anna", True)]
+    # The call a column came from may name someone else's values: she reads it on her own rules only.
+    assert sorted((r["level"], r["source"]) for r in rules_of) == [
+        ("global", None), ("team", None), ("user", "Werkzeug read · kunden-user:1")]
+    assert all(r["own"] and r["source"] for r in client.get("/v1/column-rules", headers=ADMIN).json()["rules"])
+    team_rule = next(r for r in rules_of if r["level"] == "team")
+    assert client.delete(f"/v1/column-rules/{team_rule['id']}", headers=ANNA).status_code == 404
+
+
+def test_the_list_of_decisions_is_paged_filtered_and_sorted_by_the_service(client):
+    seed_reach(client)
+    page = lambda who=ANNA, **params: client.get("/v1/decisions", headers=who, params=params)
+    first = page(limit=2).json()
+    assert first["total"] == 5 and first["counts"] == {"session": 1, "user": 1, "team": 1, "global": 2}
+    assert len(first["decisions"]) == 2
+    rest = page(limit=2, offset=2).json()["decisions"] + page(limit=2, offset=4).json()["decisions"]
+    whole = page(limit=500).json()["decisions"]
+    assert first["decisions"] + rest == whole                                 # newest first
+    assert page().json()["decisions"] == [d for d in whole if d["own"]]        # without paging: her own ones only
+    # Search ignores case, also beyond ASCII; counts ignore the level filter.
+    found = page(limit=50, q="ÖSTERREICH").json()
+    assert [d["text"] for d in found["decisions"]] == ["Österreich Werke"] and found["total"] == 1
+    # A hidden value is found by no search: the list is no way to probe what others mask.
+    found = page(limit=50, q="loggerfactory").json()
+    assert [(d["level"], d["own"]) for d in found["decisions"]] == [("user", True)]
+    assert found["total"] == 1 and found["counts"] == {"session": 0, "user": 1, "team": 0, "global": 0}
+    for probe in ("müller", "mueller", "vertrieb", "österreich werke"[:3] + "x"):
+        assert page(limit=50, q=probe).json()["total"] == 0, probe
+    assert page(limit=50, q="loggerfactory", level="global").json()["decisions"] == []
+    assert [d["text"] for d in page(ADMIN, limit=50, q="müller").json()["decisions"]] == ["Müller Bau"]   # the administration finds all
+    both = page(limit=50, level=["session", "team"]).json()
+    assert both == page(limit=50, level="session,team").json() and both["total"] == 2
+    twice = page(limit=50, level="session,session").json()
+    assert twice == page(limit=50, level=["session", "session"]).json()
+    assert twice["total"] == 1 and len(twice["decisions"]) == 1
+    assert {d["level"] for d in both["decisions"]} == {"session", "team"}
+    assert {d["text"] for d in page(limit=50, decision="false_positive").json()["decisions"]} == {"Österreich Werke", "LoggerFactory"}
+    assert {d["entity_type"] for d in page(limit=50, entity_type="PERSON").json()["decisions"]} == {"PERSON"}
+    # Sorting: by reach (chat, own, team, all), by text, and the other way round.
+    assert [d["level"] for d in page(limit=50, sort="reach").json()["decisions"]] == ["session", "user", "team", "global", "global"]
+    assert [d["level"] for d in page(limit=50, sort="reach", order="desc").json()["decisions"]][:2] == ["global", "global"]
+    texts = [d["text"] for d in page(limit=50, sort="text").json()["decisions"]]
+    assert texts[:2] == [None, None] and texts[2:] == sorted(texts[2:], key=str.lower)   # hidden ones first, not in between
+    assert [d["text"] for d in page(limit=50, sort="text", order="desc").json()["decisions"]][0] == "Österreich Werke"
+    # The administration's view sorts teams by name (once their members were seen).
+    client.get("/v1/me", headers=CARL)
+    admin = [d["name"] for d in page(ADMIN, limit=50, sort="reach").json()["decisions"] if d["level"] == "team"]
+    assert admin == ["Buchhaltung", "Vertrieb"]
+    for wrong in ({"sort": "x"}, {"order": "up"}, {"level": "chat"}, {"decision": "blocked"}):
+        assert page(limit=5, **wrong).status_code == 400, wrong
+    assert page(limit=501).status_code == 422
+    assert page(limit=0).json()["decisions"] == []
+
+
+def test_a_user_resets_her_matching_decisions_and_only_hers(client):
+    seed_reach(client)
+    reset = lambda who=ANNA, **body: client.post("/v1/decisions/reset-matching", headers=who, json=body)
+    assert reset(ADMIN).status_code == 403
+    assert reset(level=["chat"]).status_code == 400
+    # A hidden value of her team or all is found by no search, not even as `kept`.
+    assert reset(q="müller").json() == {"reset": 0, "kept": 0}
+    assert reset(q="österreich").json() == {"reset": 0, "kept": 1}             # released by all: readable
+    assert reset(q="loggerfactory", level=["user", "user,user"]).json() == {"reset": 1, "kept": 0}   # one row, counted once
+    assert finding(client, ANNA, "a1", "LoggerFactory")["reason"] == "all"         # what holds for all applies again
+    assert reset(level=["session", "global"]).json() == {"reset": 1, "kept": 2}
+    assert finding(client, ANNA, "a1", "Lukas Maier")["rating"] == "open"
+    assert client.get("/v1/decisions", headers=ANNA).json()["decisions"] == []
+    assert all(not d["own"] for d in client.get("/v1/decisions", headers=ANNA, params={"limit": 50}).json()["decisions"])
+    assert len(client.get("/v1/decisions", headers=ADMIN).json()["decisions"]) == 5   # Bert's and the general ones stay
+
+
+def test_a_page_of_many_decisions_answers_quickly(client):
+    import time
+    store = client.app.state.engine.store
+    mask(client, ANNA, "a1")
+    store.set_decisions(GLOBAL, "PERSON", [(f"bestand {i}", f"Bestand {i}") for i in range(20_000)], "false_positive", "bestand")
+    store.set_decisions("user:1", "PERSON", [(f"eigen {i}", f"Eigen {i}") for i in range(4_000)], "confirmed")
+    store.set_decisions("a1", "PERSON", [(f"chat {i}", f"Chat {i}") for i in range(1_000)], "confirmed")
+    store.commit()
+    for params in ({}, {"sort": "reach"}, {"sort": "text"}, {"q": "eigen 39"}, {"level": "session,user"}, {"offset": 20_000}):
+        started = time.perf_counter()
+        answer = client.get("/v1/decisions", headers=ANNA, params={"limit": 100, **params})
+        took = time.perf_counter() - started
+        assert answer.status_code == 200 and took < 0.2, (params, took)
+    assert answer.json()["counts"] == {"session": 1_000, "user": 4_000, "team": 0, "global": 20_000}
+
+
+def test_sorting_by_reach_without_any_team_names(client):
+    """The administration before any team's members were seen, and a user without teams (ORDER BY
+    must not end with a constant: SQLite takes it for a column number, HTTP 500)."""
+    store = client.app.state.engine.store
+    store.set_decision("team:9", "ORGANIZATION", "Irgendwas", "confirmed", "admin")
+    store.set_decision(GLOBAL, "ORGANIZATION", "Allen bekannt", "false_positive", "bestand")
+    store.commit()
+    for order in ("asc", "desc"):
+        admin = client.get("/v1/decisions", headers=ADMIN, params={"limit": 50, "sort": "reach", "order": order})
+        assert admin.status_code == 200, admin.text
+        assert {d["level"] for d in admin.json()["decisions"]} == {"team", "global"}
+        dora = client.get("/v1/decisions", headers=DORA, params={"limit": 50, "sort": "reach", "order": order})
+        assert dora.status_code == 200, dora.text
+        assert [(d["level"], d["text"]) for d in dora.json()["decisions"]] == [("global", "Allen bekannt")]
+        assert dora.json()["counts"] == {"session": 0, "user": 0, "team": 0, "global": 1}

@@ -36,6 +36,8 @@ const PAGE = 100
 const LOAD = 1000
 // The lists are tables: #, Inhalt, Art, Bewertung, every row on the same columns.
 const CELLS = "display:grid;grid-template-columns:2.6rem minmax(0,1fr) 6.5rem 26rem;gap:12px;align-items:start"
+// The remembered decisions: select, Inhalt, Art, Bewertung, Gültigkeit, Bewertet am, reset.
+const SAVED_CELLS = "display:grid;grid-template-columns:1.6rem minmax(0,1fr) 7rem 6rem 11rem 6.5rem 7.5rem;gap:10px;align-items:start"
 const LINE = "1px solid color-mix(in srgb, currentColor 14%, transparent)"
 const MUTED = "opacity:.72;font-size:12px"
 
@@ -159,15 +161,16 @@ exports.default = Plugin.define({
             // would otherwise start over at the top.
             const lists = () => (root.querySelectorAll ? [...root.querySelectorAll("[data-scroll]")] : [])
             const kept = lists().map((list) => list.scrollTop)
-            // And the search being typed in keeps its focus.
+            // And the search being typed in keeps its focus and what is typed in it.
             const active = typeof document !== "undefined" ? document.activeElement : null
             const typing = active && active.hasAttribute && active.hasAttribute("data-search") ? active.selectionStart : null
+            const typed = typing !== null ? active.value : null
             root.replaceChildren()
             footer.replaceChildren()
             build(api)
             lists().forEach((list, index) => { if (kept[index]) list.scrollTop = kept[index] })
             const search = typing !== null && root.querySelector ? root.querySelector("[data-search]") : null
-            if (search) { search.focus(); search.setSelectionRange(typing, typing) }
+            if (search) { search.value = typed; search.focus(); search.setSelectionRange(typing, typing) }
           }, owner)
         },
       }
@@ -217,10 +220,12 @@ exports.default = Plugin.define({
     // below; within each part a fixed order or the column chosen. The same as the app's
     // (setup/ui/pii.js piiTable) and, as far as a terminal goes, the terminal's.
     //
-    // st (kept by the dialog): search, type, sort, sel {key: true}, anchor, limit, asking.
+    // st (kept by the dialog): search, type, sort, sel {key: true}, anchor, limit, asking, parts
+    //    (which of the two parts are open: "Bewertet" starts closed, a closed one builds no rows).
     // o: entries, key(e), number(e), decided(e), ratingOf(e), cells(e) -> {content, rating}, openCount,
-    //    extra(list), parts (false: one list), bulk [{label, decision, ask, confirm}], onBulk(entries, decision), empty.
-    const newList = () => ({ search: "", type: "", sort: null, sel: {}, anchor: null, limit: PAGE, asking: null })
+    //    doneCount, extra(list), parts (false: one list), bulk [{label, decision, ask, confirm}],
+    //    onBulk(entries, decision), empty.
+    const newList = () => ({ search: "", type: "", sort: null, sel: {}, anchor: null, limit: PAGE, asking: null, parts: piiPartsOpen() })
     function check(parent, checked, mixed, label, onClick) {
       const box = el("input", "width:15px;height:15px;margin:0;cursor:pointer;flex:none")
       box.type = "checkbox"
@@ -235,7 +240,8 @@ exports.default = Plugin.define({
       const filtered = piiFilter(o.entries, st.search, st.type)
       const open = piiSortList(filtered.filter((e) => !o.decided(e)), st.sort, o.ratingOf)
       const done = piiSortList(filtered.filter((e) => o.decided(e)), st.sort, o.ratingOf)
-      const ordered = [...open, ...done]
+      const parted = o.parts !== false
+      const ordered = parted ? [...(st.parts.open ? open : []), ...(st.parts.decided ? done : [])] : [...open, ...done]
       const shown = ordered.slice(0, st.limit)
       const selected = filtered.filter((e) => st.sel[o.key(e)])
       const reset = () => { st.sel = {}; st.anchor = null; st.asking = null; st.limit = PAGE }
@@ -246,11 +252,12 @@ exports.default = Plugin.define({
       search.placeholder = "Suchen"
       search.setAttribute("aria-label", "Suchen")
       search.setAttribute("data-search", "")
+      search.maxLength = PII_SEARCH_MAX
       search.value = st.search
       let timer = null
       search.addEventListener("input", () => {
         clearTimeout(timer)
-        timer = setTimeout(() => { st.search = search.value; reset(); view.render() }, 120)
+        timer = setTimeout(() => { st.search = piiSearchInput(search.value); reset(); view.render() }, 120)
       })
       bar.append(search)
       const types = piiTypeCounts(o.entries)
@@ -284,10 +291,10 @@ exports.default = Plugin.define({
 
       const head = el("div", CELLS + ";padding:0 4px 6px;border-bottom:" + LINE)
       const first = el("div", "display:flex;gap:8px;align-items:center;justify-content:space-between")
-      const all = filtered.length > 0 && selected.length === filtered.length
+      // "Alle auswählen": the rows of the parts that are open, never those of a closed one.
+      const all = ordered.length > 0 && ordered.every((e) => st.sel[o.key(e)])
       check(first, all, selected.length > 0 && !all, "Alle auswählen", () => {
-        if (all) st.sel = {}
-        else for (const e of filtered) st.sel[o.key(e)] = true
+        for (const e of ordered) { if (all) delete st.sel[o.key(e)]; else st.sel[o.key(e)] = true }
         view.render()
       })
       head.append(first)
@@ -304,7 +311,8 @@ exports.default = Plugin.define({
 
       const list = el("div", "display:flex;flex-direction:column;max-height:48vh;overflow:auto")
       list.setAttribute("data-scroll", "")
-      const partRow = (label, entries) => {
+      // A part's head: its check selects the part, a click on its name opens or closes it.
+      const partRow = (part, label, entries) => {
         const row = el("div", "display:flex;gap:8px;align-items:center;font-size:12px;font-weight:600;opacity:.8;padding:10px 4px 6px;border-bottom:" + LINE)
         if (entries.length) {
           const every = entries.every((e) => st.sel[o.key(e)])
@@ -314,7 +322,12 @@ exports.default = Plugin.define({
             view.render()
           })
         }
-        row.append(el("span", "", label))
+        const toggle = el("button", "border:0;background:transparent;padding:0;font:inherit;font-weight:600;cursor:pointer;color:inherit",
+          (st.parts[part] ? "▾ " : "▸ ") + label)
+        toggle.type = "button"
+        toggle.setAttribute("aria-expanded", String(Boolean(st.parts[part])))
+        toggle.addEventListener("click", () => { st.parts[part] = !st.parts[part]; view.render() })
+        row.append(toggle)
         list.append(row)
       }
       const line = (e) => {
@@ -343,12 +356,16 @@ exports.default = Plugin.define({
       if (!o.entries.length && !o.extraCount) list.append(el("div", "opacity:.7;padding:12px 0", o.empty))
       else if (o.parts === false) shown.forEach(line)
       else {
-        partRow(`Ohne Entscheidung (${o.openCount !== undefined && !st.search && !st.type ? o.openCount : open.length})`, open)
-        shown.slice(0, open.length).forEach(line)
+        const whole = !st.search && !st.type
+        const before = st.parts.open ? open.length : 0
+        partRow("open", `Ohne Entscheidung (${o.openCount !== undefined && whole ? o.openCount : open.length})`, open)
+        if (st.parts.open) shown.slice(0, before).forEach(line)
         if (done.length || o.extra) {
-          partRow(`Bewertet (${done.length})`, done)
-          if (o.extra && !st.search && !st.type) o.extra(list)
-          shown.slice(open.length).forEach(line)
+          partRow("decided", `Bewertet (${o.doneCount !== undefined && whole ? o.doneCount : done.length})`, done)
+          if (st.parts.decided) {
+            if (o.extra && whole) o.extra(list)
+            shown.slice(before).forEach(line)
+          }
         }
       }
       if (o.entries.length && !filtered.length) list.append(el("div", "opacity:.7;padding:12px 0", "Keine Treffer."))
@@ -366,6 +383,8 @@ exports.default = Plugin.define({
       // Whole columns first: one of them stands for hundreds of values.
       const items = [...(review.items || []).filter(piiIsColumn), ...(review.items || []).filter((item) => !piiIsColumn(item))]
       const state = { choices: {}, busy: false, done: false, asking: false, list: newList() }
+      // The parts as the dialog opened: a value chosen now stays in its place.
+      const fixed = piiFixParts(null, items, (item) => String(item.index), () => true)
       const choiceOf = (item) => state.choices[item.index] || "confirmed"
       const finish = async (decisions, rest, message) => {
         if (state.busy) return
@@ -388,7 +407,7 @@ exports.default = Plugin.define({
           entries: items,
           key: (item) => String(item.index),
           number: (item) => item.index,
-          decided: (item) => Boolean(state.choices[item.index]),
+          decided: (item) => !fixed.get(String(item.index)),
           ratingOf: choiceOf,
           empty: "Keine Funde.",
           bulk: PII_DECISION_ORDER.map((decision) => ({ label: PII_DECISION_SHORT[decision], decision })),
@@ -434,17 +453,39 @@ exports.default = Plugin.define({
 
     // ---- /pii: what this chat holds and how it is rated --------------------------------
 
-    function openFindings(sessionID) {
+    // The chat a decision for one chat belongs to, by its title: from the server's synced data,
+    // else asked of the server; once per chat.
+    const titles = new Map()
+    async function chatTitles(server, ids) {
+      await Promise.all(ids.filter((id) => !titles.has(id)).map(async (id) => {
+        let info
+        let failed = false
+        try {
+          const sessions = server && server.data && server.data.session
+          if (sessions && !(typeof sessions.missing === "function" && sessions.missing(id))) info = sessions.get(id)
+        } catch {}
+        if (!(info && info.title) && server && server.client && server.client.session && typeof server.client.session.get === "function") {
+          try { info = await server.client.session.get({ sessionID: id }) } catch { failed = true }
+        }
+        // A failed lookup is not kept: asked again the next time.
+        if (!failed || (info && info.title)) titles.set(id, (info && info.title) || "")
+      }))
+    }
+
+    function openFindings(sessionID, server) {
       // Up to LOAD values at once; values a column rule decided come as one line per column, and
       // `state.group` is the column whose values are being looked at. `state.mode`: values or decisions.
-      const state = { data: null, decisions: null, rules: null, mode: "values", busy: false, group: null, order: null, load: LOAD,
-        list: newList(), saved: newList() }
+      // `state.saved`: the remembered decisions, a page at a time (piiSavedState) with its selection.
+      // `state.parts`: the parts as the list was opened (piiFixParts), so a value rated now stays.
+      const state = { data: null, mode: "values", busy: false, group: null, order: null, parts: null, load: LOAD,
+        list: newList(), saved: null }
       let api = null
-      async function load() {
+      async function load(more) {
         try {
           if (state.mode === "decisions") {
-            state.decisions = await vault.decisions()
-            state.rules = await vault.columnRules().catch(() => [])
+            if (!state.saved) state.saved = { ...piiSavedState(), sel: {}, asking: null }
+            await (more ? piiSavedMore(vault, state.saved) : piiSavedLoad(vault, state.saved))
+            await chatTitles(server, piiSavedChats(piiSavedList(state.saved).entries))
           } else {
             const group = state.group
             state.data = await vault.findings(sessionID, group
@@ -469,15 +510,14 @@ exports.default = Plugin.define({
           state.busy = false
           state.list.sel = {}
           state.list.anchor = null
-          state.saved.sel = {}
-          state.saved.anchor = null
+          if (state.saved) state.saved.sel = {}
         }
         await load()
       }
       const rate = (findings, decision) => run(() =>
         vault.decide(sessionID, findings.map((finding) => ({ entity_type: finding.entity_type, text: finding.text, decision }))))
-      const show = (group) => { state.group = group; state.data = null; state.order = null; state.load = LOAD; state.list = newList(); api.render(); void load() }
-      const mode = (next) => { state.mode = next; state.data = null; state.decisions = null; api.render(); void load() }
+      const show = (group) => { state.group = group; state.data = null; state.order = null; state.parts = null; state.load = LOAD; state.list = { ...newList(), parts: state.list.parts }; api.render(); void load() }
+      const mode = (next) => { state.mode = next; state.data = null; state.order = null; state.parts = null; state.saved = null; api.render(); void load() }
 
       // A table column: one line, rated as a whole (service ≥ 1.5.5; before, per type, only to look at).
       const groupRow = (view, list, group) => {
@@ -499,7 +539,9 @@ exports.default = Plugin.define({
 
       const values = (view) => {
         if (!state.data) return view.root.append(el("div", MUTED, "Lädt …"))
-        const findings = piiKeepOrder(state.order, state.data.findings)
+        state.parts = piiFixParts(state.parts, state.data.findings, piiFindingKey, (finding) => finding.rating === "open")
+        const inOpen = (finding) => state.parts.get(piiFindingKey(finding))
+        const findings = piiKeepOrder(state.order, state.data.findings, inOpen)
         state.order = findings.map(piiFindingKey)
         const groups = state.group ? [] : state.data.groups || []
         const total = typeof state.data.total === "number" ? state.data.total : findings.length
@@ -517,8 +559,9 @@ exports.default = Plugin.define({
           entries: findings,
           key: piiFindingKey,
           number: (finding) => (typeof finding.order === "number" ? finding.order : finding.index),
-          decided: (finding) => finding.rating !== "open",
+          decided: (finding) => !inOpen(finding),
           openCount: state.group ? undefined : undecided,
+          doneCount: state.group ? undefined : count - undecided,
           empty: "Keine PII-Funde in diesem Chat.",
           extraCount: groups.length,
           extra: groups.length ? (list) => { for (const group of groups) groupRow(view, list, group) } : null,
@@ -546,45 +589,121 @@ exports.default = Plugin.define({
         }
       }
 
-      // The decisions remembered for all chats: search, select, delete.
+      // The decisions remembered for all chats: Inhalt, Art, Bewertung, Gültigkeit, Bewertet am.
+      // Searched, filtered by Gültigkeit and sorted by the service, a page at a time; the user's
+      // own ones can be reset, those of a team or for all not.
       const saved = (view) => {
         const back = el("div", "display:flex;gap:8px;align-items:center")
         view.button(back, "← Werte dieses Chats", "ghost", () => mode("values"))
         back.append(el("strong", "font-size:13px", "Gemerkte Entscheidungen"))
+        const st = state.saved
+        if (st && st.loaded) back.append(el("span", MUTED, String(piiSavedList(st).total)))
         view.root.append(back)
-        if (!state.decisions) return view.root.append(el("div", MUTED, "Lädt …"))
-        const rules = state.rules || []
-        const entries = [
-          ...rules.map((rule, at) => ({ kind: "rule", rule, key: "r" + rule.id, index: at + 1, entity_type: rule.entity_type,
-            text: piiColumnRuleLine(rule), rating: rule.decision })),
-          ...state.decisions.map((item, at) => ({ kind: "value", item, key: `v${item.scope_id}|${item.entity_type}|${item.text}`,
-            index: rules.length + at + 1, entity_type: item.entity_type, text: item.text, rating: item.decision })),
-        ]
-        const remove = (list) => run(async () => {
-          for (const e of list) {
-            if (e.kind === "rule") await vault.deleteColumnRule(e.rule.id)
-            else await vault.decide(e.item.scope_id, [{ entity_type: e.item.entity_type, text: e.item.text, decision: "reset" }])
-          }
+        if (!st || !st.loaded) return view.root.append(el("div", MUTED, "Lädt …"))
+        const list = piiSavedList(st)
+        const entries = list.entries
+        const own = entries.filter((e) => e.own)
+        const selected = own.filter((e) => st.sel[e.key])
+        const ownFound = piiSavedOwnCount(st)
+        const changed = () => { st.sel = {}; st.asking = null; if (piiSavedChanged(st)) void load(); else view.render() }
+        const remove = (chosen) => run(() => piiSavedRemove(vault, chosen))
+        const resetAll = () => run(async () => {
+          const result = await piiSavedResetAll(vault, st)
+          toast(`${result.reset} zurückgesetzt.`, "success")
         })
-        table(view, state.saved, {
-          entries,
-          key: (e) => e.key,
-          number: () => "",
-          decided: () => true,
-          parts: false,
-          empty: "Keine Entscheidungen gespeichert.",
-          bulk: [{ label: "Löschen", decision: "delete", confirm: "Löschen", ask: (n) => `${n} Entscheidungen löschen?` }],
-          onBulk: (list) => void remove(list),
-          cells: (e) => {
-            const text = el("div", "min-width:0")
-            text.append(el("strong", "font-size:13px;word-break:break-word", e.kind === "rule" ? `Spalte „${e.rule.label}“` : e.text))
-            const rating = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap")
-            rating.append(el("span", MUTED, `${e.rating === "false_positive" ? "Fehlalarm" : "maskieren"} · ${e.kind === "rule"
-              ? (e.rule.level === "global" ? "alle" : e.rule.level === "user" ? "alle meine Chats" : "nur ein Chat") : piiDecisionReach(e.item)}`))
-            view.button(rating, "Löschen", "ghost", () => void remove([e]))
-            return { content: text, rating }
-          },
+
+        const bar = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center")
+        const search = el("input", "flex:1 1 200px;min-width:0;padding:5px 8px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit")
+        search.type = "search"
+        search.placeholder = "Suchen"
+        search.setAttribute("aria-label", "Suchen")
+        search.setAttribute("data-search", "")
+        search.maxLength = PII_SEARCH_MAX
+        // As typed (spaces included); trimmed only for the query (piiSavedQuery).
+        search.value = st.search
+        let timer = null
+        search.addEventListener("input", () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            const typed = piiSearchInput(search.value)
+            const before = st.search.trim()
+            st.search = typed
+            if (typed.trim() !== before) changed()
+          }, 300)
         })
+        bar.append(search)
+        chip(bar, "Alle", !st.levels.length, () => { st.levels = []; changed() })
+        for (const c of piiReachChips(st, list.counts)) chip(bar, `${c.title} ${c.count}`, c.on, () => { piiToggleLevel(st, c.level); changed() })
+        view.root.append(bar)
+
+        const act = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px;padding:2px 8px;border-radius:8px;"
+          + (selected.length || st.asking ? "background:color-mix(in srgb, currentColor 8%, transparent)" : "opacity:.55"))
+        act.setAttribute("data-selection", "")
+        if (st.asking) {
+          const asked = st.asking
+          act.append(el("span", "font-size:12px;font-weight:600", asked.question))
+          view.button(act, "Abbrechen", "ghost", () => { st.asking = null; view.render() })
+          view.button(act, "Zurücksetzen", "contrast", () => { st.asking = null; asked.run() })
+        } else {
+          act.append(el("span", "font-size:12px;font-weight:600", `${selected.length} ausgewählt`))
+          chip(act, "Zurücksetzen", false, () => {
+            if (!selected.length) return
+            st.asking = { question: `${selected.length} Entscheidungen zurücksetzen?`, run: () => void remove(selected) }
+            view.render()
+          }).disabled = !selected.length
+          chip(act, "Auswahl aufheben", false, () => { st.sel = {}; view.render() }).disabled = !selected.length
+          chip(act, `Alle gefundenen zurücksetzen (${ownFound})`, false, () => {
+            if (!ownFound) return
+            st.asking = { question: `Alle ${ownFound} gefundenen Entscheidungen zurücksetzen?`, run: () => void resetAll() }
+            view.render()
+          }).disabled = !ownFound
+        }
+        view.root.append(act)
+
+        const head = el("div", SAVED_CELLS + ";padding:0 4px 6px;border-bottom:" + LINE)
+        const all = own.length > 0 && selected.length === own.length
+        const first = el("div", "")
+        check(first, all, selected.length > 0 && !all, "Alle auswählen", () => {
+          if (all) st.sel = {}
+          else for (const e of own) st.sel[e.key] = true
+          view.render()
+        })
+        head.append(first)
+        for (const [key, label] of PII_SAVED_SORT_KEYS) {
+          const on = Boolean(st.sort && st.sort.key === key)
+          const button = el("button", "border:0;background:transparent;padding:2px 0;font:inherit;font-size:12px;font-weight:600;cursor:pointer;color:inherit;"
+            + "text-align:left;opacity:" + (on ? "1" : ".7"), label + (on ? (st.sort.desc ? " ↓" : " ↑") : ""))
+          button.type = "button"
+          button.setAttribute("aria-sort", on ? (st.sort.desc ? "descending" : "ascending") : "none")
+          button.addEventListener("click", () => { st.sort = piiNextSort(st.sort, key); changed() })
+          head.append(button)
+        }
+        head.append(el("div", ""))
+        view.root.append(head)
+
+        const rows = el("div", "display:flex;flex-direction:column;max-height:48vh;overflow:auto")
+        rows.setAttribute("data-scroll", "")
+        if (!entries.length) rows.append(el("div", "opacity:.7;padding:12px 0", st.search.trim() || st.levels.length ? "Keine Treffer." : "Keine Entscheidungen gespeichert."))
+        for (const e of entries) {
+          const row = el("div", SAVED_CELLS + ";padding:8px 4px;border-bottom:" + LINE + (st.sel[e.key] ? ";background:color-mix(in srgb, currentColor 7%, transparent)" : ""))
+          row.setAttribute("data-row", "")
+          const box = el("div", "")
+          if (e.own) check(box, Boolean(st.sel[e.key]), false, "Auswählen", () => { if (st.sel[e.key]) delete st.sel[e.key]; else st.sel[e.key] = true; view.render() })
+          row.append(box, el("strong", "font-size:13px;word-break:break-word", e.text), el("div", MUTED, piiType(e.entity_type)),
+            el("div", MUTED, piiRatingWord(e.rating)), el("div", MUTED + ";word-break:break-word", piiReach(e, titles.get(e.scope_id))),
+            el("div", MUTED + ";font-variant-numeric:tabular-nums", piiDay(e.created_at)))
+          const cell = el("div", "")
+          if (e.own) view.button(cell, "Zurücksetzen", "ghost", () => void remove([e]))
+          row.append(cell)
+          rows.append(row)
+        }
+        if (list.more) {
+          const more = el("div", "padding:6px 0")
+          // Not twice while a page is on its way.
+          view.button(more, st.loading ? "Lädt …" : `Weitere laden (${list.more})`, "ghost", () => { if (!st.loading) { void load(true); view.render() } }, { disabled: st.loading })
+          rows.append(more)
+        }
+        view.root.append(rows)
       }
 
       api = openDialog("PII in diesem Chat", "x-large", (view) => {
@@ -843,7 +962,7 @@ exports.default = Plugin.define({
         if (!vault) return toast("Der PII-Dienst ist nicht eingerichtet.", "error")
         const sessionID = currentSession()
         if (!sessionID) return toast("Kein Chat geöffnet.")
-        openFindings(sessionID)
+        openFindings(sessionID, (ctx.sessions.current() || {}).server)
       },
     }))
 

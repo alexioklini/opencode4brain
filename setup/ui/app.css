@@ -740,3 +740,10 @@ tr.w-r:hover td { background: var(--hover); }
 .pii-part { position: sticky; top: 0; z-index: 1; background: var(--card); font-weight: 650; font-size: 12px; color: var(--muted);
   padding: 8px 4px 6px; border-bottom: 1px solid var(--line); }
 .pii-decisions { max-height: 28vh; }
+/* A part's head opens and closes it. */
+.pii-toggle { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 650; color: inherit; cursor: pointer; }
+.pii-toggle:hover { color: var(--brand); }
+/* The remembered decisions: select, Inhalt, Art, Bewertung, Gültigkeit, Bewertet am, reset. */
+.pii-saved { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) 7rem 6rem 11rem 6.5rem 7.5rem; gap: 10px; align-items: start; }
+.pii-row.pii-saved { padding-left: 4px; padding-right: 4px; }
+.pii-date { font-variant-numeric: tabular-nums; }

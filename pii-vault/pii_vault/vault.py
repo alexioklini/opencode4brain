@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS decisions (
     raw_sample TEXT NOT NULL, decision TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (scope_id, entity_type, norm_key));
 CREATE INDEX IF NOT EXISTS decisions_by_key ON decisions (entity_type, norm_key);
+-- The list of remembered decisions is paged, newest first: per scope and over all.
+CREATE INDEX IF NOT EXISTS decisions_by_scope ON decisions (scope_id, created_at);
+CREATE INDEX IF NOT EXISTS decisions_by_time ON decisions (created_at);
 CREATE INDEX IF NOT EXISTS entities_by_key ON entities (entity_type, norm_key);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
@@ -291,6 +294,8 @@ class Store:
             # moments can be missing, the database stays whole.
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=NORMAL")
+        # fold(): case-insensitive search beyond ASCII (SQLite's lower() and LIKE know ASCII only).
+        self.db.create_function("fold", 1, lambda text: text.casefold() if isinstance(text, str) else "", deterministic=True)
         self.db.executescript(SCHEMA)
         self._migrate()
         self.db.commit()

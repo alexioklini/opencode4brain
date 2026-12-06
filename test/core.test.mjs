@@ -8,7 +8,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
   piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
-  piiFindingFooter, piiReason, piiDecisionReach, piiColumnRuleLine, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
+  piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
   feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate,
   createUpdateWatcher, updateToastVariant, UPDATE_EVENT })`, {})
@@ -491,11 +491,6 @@ test("a finding says whose decision holds for it", () => {
   assert.equal(footer({ reason: "all", origin: "bestand" }), "Fehlalarm · alle (Bestand) · nicht maskiert")
   assert.equal(core.piiFindingFooter({ rating: "confirmed", masked: true, reason: "column" }), "bestätigt · Spaltenregel · maskiert")
   assert.equal(core.piiFindingFooter({ rating: "once", masked: true, reason: "chat" }), "nur dieser Chat · maskiert")
-  assert.equal(core.piiDecisionReach({ scope_id: "GLOBAL", level: "user" }), "alle meine Chats")
-  assert.equal(core.piiDecisionReach({ scope_id: "GLOBAL", level: "global" }), "alle")
-  assert.equal(core.piiDecisionReach({ scope_id: "ses_1", level: "session" }), "nur ein Chat")
-  assert.equal(core.piiColumnRuleLine({ label: "Nachname", entity_type: "PERSON", decision: "confirmed", level: "user" }),
-    "Spalte „Nachname“ · " + core.piiType("PERSON") + " · maskieren · alle meine Chats")
 })
 
 test("column rules are listed and deleted through the service", async () => {
@@ -922,4 +917,200 @@ test("a column of a table is one line in /pii, by its name", () => {
   assert.match(core.piiGroupTitle({ entity_type: "PERSON", count: 1200, column: { label: "Nachname", source: "kunden.csv" } }), /^Spalte „Nachname“ · 1.200 Werte$/)
   assert.equal(core.piiGroupExamples({ count: 1200, examples: ["Huber", "Koch"], column: { label: "Nachname", source: "kunden.csv" } }), "kunden.csv · z. B. Huber, Koch …")
   assert.equal(core.piiGroupTitle({ entity_type: "PERSON", count: 3 }), "3 × Person aus Tabellenspalten", "a service before 1.5.5")
+})
+
+// ---- remembered decisions ---------------------------------------------------------
+
+test("remembered decisions: Gültigkeit, Bewertung, date; team and all are not the user's", () => {
+  assert.equal(core.piiReach({ level: "user", scope_id: "GLOBAL" }), "Alle meine Chats")
+  assert.equal(core.piiReach({ level: "team", name: "Buchhaltung" }), "Team Buchhaltung")
+  assert.equal(core.piiReach({ level: "global" }), "Für alle")
+  assert.equal(core.piiReach({ level: "session", scope_id: "ses_1" }, "Kreditantrag Huber"), "Kreditantrag Huber")
+  assert.equal(core.piiReach({ level: "session", scope_id: "ses_1" }, ""), "Ein Chat")
+  // An older service: no level, the user's decisions under GLOBAL.
+  assert.equal(core.piiDecisionLevel({ scope_id: "GLOBAL" }), "user")
+  assert.equal(core.piiDecisionLevel({ scope_id: "ses_9" }), "session")
+  assert.equal(core.piiIsOwn({}), true, "without `own`: the user's")
+  assert.equal(core.piiIsOwn({ own: false }), false)
+  assert.equal(core.piiRatingWord("false_positive"), "Fehlalarm")
+  assert.equal(core.piiRatingWord("confirmed"), "maskieren")
+  assert.equal(core.piiDay("2026-03-04 10:00:00"), "04.03.2026")
+  assert.equal(core.piiDay(""), "")
+  const rows = plain(core.piiSavedEntries(
+    [{ scope_id: "GLOBAL", level: "user", entity_type: "PERSON", text: "Lukas Maier", decision: "confirmed", created_at: "2026-01-02 08:00:00" }],
+    [{ id: 7, label: "Nachname", entity_type: "PERSON", decision: "false_positive", level: "team", name: "HR", own: false }]))
+  assert.deepEqual(rows.map((e) => [e.kind, e.text, e.level, e.own]), [["rule", "Spalte „Nachname“", "team", false], ["value", "Lukas Maier", "user", true]])
+  assert.deepEqual(plain(core.PII_SAVED_SORT_KEYS).map((pair) => pair[1]), ["Inhalt", "Art", "Bewertung", "Gültigkeit", "Bewertet am"])
+})
+
+test("remembered decisions sort by date and by Gültigkeit (one chat, mine, teams by name, all)", () => {
+  const list = core.piiSavedEntries([
+    { scope_id: "GLOBAL", level: "global", text: "a", created_at: "2026-01-05 00:00:00" },
+    { scope_id: "team:2", level: "team", name: "Zentrale", text: "b", created_at: "2026-01-01 00:00:00" },
+    { scope_id: "team:1", level: "team", name: "Buchhaltung", text: "c", created_at: "2026-01-02 00:00:00" },
+    { scope_id: "ses_1", level: "session", text: "d", created_at: "2026-01-03 00:00:00" },
+    { scope_id: "GLOBAL", level: "user", text: "e", created_at: "2026-01-04 00:00:00" },
+  ], [])
+  const texts = (sort) => core.piiSavedSort(list, sort).map((e) => e.text).join("")
+  assert.equal(texts({ key: "reach" }), "decba")
+  assert.equal(texts({ key: "reach", desc: true }), "acbed")
+  assert.equal(texts({ key: "created_at", desc: true }), "aedcb")
+  assert.equal(texts({ key: "created_at" }), "bcdea")
+  assert.equal(texts(null), "abcde", "without a sort: as the service sent them")
+  assert.deepEqual(plain(core.piiCycleSavedSort(null)), { key: "text", desc: false })
+  assert.deepEqual(plain(core.piiCycleSavedSort({ key: "reach" })), { key: "created_at", desc: true })
+  assert.equal(core.piiCycleSavedSort({ key: "created_at", desc: true }), null)
+  assert.equal(core.piiSavedSortLabel({ key: "created_at" }), "sortiert: Bewertet am")
+})
+
+test("remembered decisions: pages, filter and sort go to the service; reset of everything found", async () => {
+  const calls = []
+  const page = (offset) => Array.from({ length: offset ? 20 : 100 }, (_, i) => ({ scope_id: "ses_" + (offset + i), level: "session",
+    entity_type: "PERSON", text: "P" + (offset + i), decision: "confirmed", created_at: "2026-01-01 00:00:00", own: true }))
+  const vault = core.createVaultClient(async (method, path, body) => {
+    calls.push([method, path, body])
+    if (path.startsWith("/v1/column-rules")) return { status: 200, body: JSON.stringify({ rules: [{ id: 3, label: "IBAN", level: "global", own: false, entity_type: "IBAN_CODE", decision: "confirmed" }] }) }
+    if (path.startsWith("/v1/decisions?")) {
+      const offset = Number(new URLSearchParams(path.split("?")[1]).get("offset"))
+      return { status: 200, body: JSON.stringify({ decisions: page(offset), total: 120, counts: { session: 120, user: 4, team: 2, global: 1 } }) }
+    }
+    return { status: 200, body: JSON.stringify({ reset: 120, kept: 0 }) }
+  })
+  const st = core.piiSavedState()
+  await core.piiSavedLoad(vault, st)
+  assert.equal(calls[0][1], "/v1/decisions?limit=100&offset=0")
+  assert.equal(calls[1][1], "/v1/column-rules?all=1")
+  let list = core.piiSavedList(st)
+  assert.equal(list.entries.length, 101, "the column rule on top, one page")
+  assert.equal(list.total, 121)
+  assert.equal(list.more, 20)
+  assert.equal(list.counts.global, 2, "the rule for all counts too")
+  await core.piiSavedMore(vault, st)
+  assert.match(calls.at(-1)[1], /offset=100/)
+  list = core.piiSavedList(st)
+  assert.equal(list.entries.length, 121)
+  assert.equal(list.more, 0)
+  // Search, Gültigkeit and sort: a new query, from the first page.
+  st.search = "Müller (x)"
+  core.piiToggleLevel(st, "session")
+  core.piiToggleLevel(st, "user")
+  st.sort = { key: "reach", desc: true }
+  assert.equal(core.piiSavedChanged(st), true)
+  await core.piiSavedLoad(vault, st)
+  assert.equal(calls.at(-2)[1], "/v1/decisions?limit=100&offset=0&q=M%C3%BCller%20%28x%29&level=session%2Cuser&sort=reach&order=desc")
+  assert.deepEqual(plain(core.piiReachChips(st, { user: 4 })).map((c) => [c.level, c.on, c.count]),
+    [["user", true, 4], ["team", false, 0], ["global", false, 0], ["session", true, 0]])
+  // Only the user's own ones: her chats and her own, not the rule for all.
+  assert.equal(core.piiSavedOwnCount(st), 124)
+  assert.equal((await core.piiSavedResetAll(vault, st)).reset, 120)
+  assert.deepEqual(plain(calls.at(-1)), ["POST", "/v1/decisions/reset-matching", { q: "Müller (x)", level: ["session", "user"] }])
+  // Not the user's: not reset one by one either.
+  const before = calls.length
+  await core.piiSavedRemove(vault, core.piiSavedList(st).entries.filter((e) => !e.own))
+  assert.equal(calls.length, before)
+  assert.deepEqual(plain(core.piiSavedChats(core.piiSavedList(st).entries.slice(0, 3))), ["ses_0", "ses_1", "ses_2"], "the rule for all is filtered out")
+})
+
+test("remembered decisions from an older service (no total): searched, sorted and paged here", async () => {
+  const calls = []
+  const decisions = Array.from({ length: 150 }, (_, i) => ({ scope_id: i % 2 ? "GLOBAL" : "ses_" + i, entity_type: "PERSON",
+    text: "Wert " + i, decision: "confirmed", created_at: `2026-01-01 00:00:${String(i % 60).padStart(2, "0")}` }))
+  const vault = core.createVaultClient(async (method, path, body) => {
+    calls.push([method, path, body])
+    if (path.startsWith("/v1/column-rules")) return { status: 200, body: JSON.stringify({ rules: [] }) }
+    if (method === "GET") return { status: 200, body: JSON.stringify({ decisions }) }
+    return { status: 200, body: JSON.stringify({ status: "ok" }) }
+  })
+  const st = core.piiSavedState()
+  await core.piiSavedLoad(vault, st)
+  assert.equal(st.paged, false)
+  let list = core.piiSavedList(st)
+  assert.equal(list.entries.length, 100)
+  assert.equal(list.more, 50)
+  assert.equal(list.counts.user, 75)
+  await core.piiSavedMore(vault, st)
+  assert.equal(core.piiSavedList(st).entries.length, 150)
+  st.search = "wert 1"
+  core.piiToggleLevel(st, "user")
+  assert.equal(core.piiSavedChanged(st), false, "nothing to ask the service")
+  list = core.piiSavedList(st)
+  assert.ok(list.entries.every((e) => e.level === "user" && e.text.includes("1")))
+  assert.equal(list.total, 39)
+  assert.equal(core.piiSavedOwnCount(st), list.total)
+  const before = calls.length
+  assert.equal((await core.piiSavedResetAll(vault, st)).reset, list.total)
+  const resets = calls.slice(before)
+  assert.equal(resets.length, list.total, "one by one")
+  assert.ok(resets.every((call) => call[1] === "/v1/decisions" && call[2].session_id === "GLOBAL" && call[2].decisions[0].decision === "reset"))
+})
+
+test("the parts are set when a list opens: a value rated meanwhile stays where it is", () => {
+  const f = (entity_type, index, rating) => ({ entity_type, index, rating, text: entity_type + index })
+  const opened = [f("PERSON", 1, "confirmed"), f("PERSON", 2, "open"), f("IBAN_CODE", 1, "open")]
+  let parts = core.piiFixParts(null, opened, core.piiFindingKey, (x) => x.rating === "open")
+  const inOpen = (x) => parts.get(core.piiFindingKey(x))
+  let order = core.piiKeepOrder(null, opened, inOpen).map(core.piiFindingKey)
+  assert.deepEqual(plain(order), ["IBAN_CODE#1", "PERSON#2", "PERSON#1"])
+  // PERSON#2 rated, PERSON#1 reset, a new open value comes: nothing jumps, the new one joins at the end of its part.
+  const later = [f("PERSON", 1, "open"), f("PERSON", 2, "confirmed"), f("IBAN_CODE", 1, "open"), f("EMAIL_ADDRESS", 1, "open")]
+  parts = core.piiFixParts(parts, later, core.piiFindingKey, (x) => x.rating === "open")
+  order = core.piiKeepOrder(order, later, inOpen).map(core.piiFindingKey)
+  assert.deepEqual(plain(order), ["IBAN_CODE#1", "PERSON#2", "EMAIL_ADDRESS#1", "PERSON#1"])
+  assert.equal(parts.get("PERSON#2"), true, "rated, still in „Ohne Entscheidung“")
+  assert.equal(parts.get("PERSON#1"), false, "reset, still in „Bewertet“")
+  // The review: a choice made in the dialog keeps the value in its part.
+  const items = [{ index: 1 }, { index: 2 }]
+  const fixed = core.piiFixParts(null, items, (item) => String(item.index), () => true)
+  const review = core.piiReviewParts(items, { 1: "false_positive" }, fixed)
+  assert.deepEqual(plain(review.open.map((item) => item.index)), [1, 2])
+  assert.equal(review.decided.length, 0)
+})
+
+test("remembered decisions: keys hold the level; hidden values are told apart, never found, sorted first by Inhalt", () => {
+  const rows = core.piiSavedEntries([
+    { scope_id: "GLOBAL", level: "user", entity_type: "PERSON", text: "Lukas Maier", decision: "confirmed", own: true },
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: "Lukas Maier", decision: "false_positive", own: false },
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: null, norm_key: null, hidden: true, decision: "confirmed", own: false, created_at: "2026-01-01 00:00:00" },
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: null, norm_key: null, hidden: true, decision: "confirmed", own: false, created_at: "2026-01-01 00:00:00" },
+  ], [])
+  assert.equal(new Set(rows.map((e) => e.key)).size, 4, "no two rows share a key")
+  assert.deepEqual(plain(rows.map((e) => [e.text, e.own])), [["Lukas Maier", true], ["Lukas Maier", false], ["••••", false], ["••••", false]])
+  assert.deepEqual(plain(core.piiSavedFilter(rows, "•", []).map((e) => e.text)), [])
+  assert.equal(core.piiSavedFilter(rows, "", ["global"]).length, 3)
+  assert.deepEqual(plain(core.piiSavedSort(rows, { key: "text" }).map((e) => e.text)), ["••••", "••••", "Lukas Maier", "Lukas Maier"])
+  assert.deepEqual(plain(core.piiSavedSort(rows, { key: "text", desc: true }).map((e) => e.text)), ["Lukas Maier", "Lukas Maier", "••••", "••••"])
+})
+
+test("remembered decisions: an older answer is dropped, the next page not asked twice, the search capped", async () => {
+  const waiting = []
+  const vault = {
+    decisionsPage: (query) => new Promise((resolve) => waiting.push({ query, resolve })),
+    columnRules: async () => [],
+  }
+  const answer = (at, text, total) => waiting[at].resolve({ decisions: [{ scope_id: "GLOBAL", level: "user", entity_type: "PERSON", text, decision: "confirmed" }], total, counts: {} })
+  const st = core.piiSavedState()
+  const first = core.piiSavedLoad(vault, st)
+  st.search = "neu"
+  const second = core.piiSavedLoad(vault, st)
+  answer(1, "Neu", 1)
+  await second
+  answer(0, "Alt", 1)
+  await first
+  assert.deepEqual(plain(st.rows.map((row) => row.text)), ["Neu"], "the answer to the older search is dropped")
+  assert.equal(st.loading, false)
+  st.total = 300
+  const more = core.piiSavedMore(vault, st)
+  assert.equal(st.loading, true)
+  await core.piiSavedMore(vault, st)
+  assert.equal(waiting.length, 3, "one page asked for")
+  answer(2, "Zwei", 300)
+  await more
+  assert.deepEqual(plain(st.rows.map((row) => row.text)), ["Neu", "Zwei"])
+  st.search = "  " + "x".repeat(150)
+  assert.equal(core.piiSearchInput(st.search).length, core.PII_SEARCH_MAX)
+  assert.equal(core.piiSavedQuery(st, 0).q, "x".repeat(98), "trimmed and capped")
+})
+
+test("the rated part starts closed", () => {
+  assert.deepEqual(plain(core.piiPartsOpen()), { open: true, decided: false })
 })

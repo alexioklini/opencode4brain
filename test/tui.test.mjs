@@ -21,9 +21,9 @@ const REVIEW = { id: "r1", session_id: "ses_1", items: [
   { index: 3, entity_type: "PERSON", text: "Anna Berger", context: "", source: "", masked: true },
 ] }
 
-function start({ findings = [], decisions = [] } = {}) {
+function start({ findings = [], decisions = [], paged = false, rules = [], sessions = {} } = {}) {
   const calls = []
-  const state = { findings, decisions }
+  const state = { findings, decisions, rules }
   globalThis.fetch = async (url, init) => {
     const path = String(url).replace("http://vault", "")
     const body = init && init.body ? JSON.parse(init.body) : undefined
@@ -50,15 +50,30 @@ function start({ findings = [], decisions = [] } = {}) {
     } else if (path.endsWith("/columns")) {
       for (const finding of state.findings) if (finding.col && finding.col.key === body.key) finding.rating = body.decision
       answer = { status: "ok" }
-    } else if (path === "/v1/decisions" && init.method === "GET") answer = { decisions: state.decisions }
-    else if (path === "/v1/decisions") {
+    } else if (path.startsWith("/v1/decisions?") && paged) {
+      // The service pages, filters and sorts.
+      const query = new URLSearchParams(path.split("?")[1])
+      const levels = (query.get("level") || "").split(",").filter(Boolean)
+      let list = state.decisions.filter((item) => (!levels.length || levels.includes(item.level))
+        && (!query.get("q") || (item.text || "").toLowerCase().includes(query.get("q").toLowerCase())))
+      if (query.get("sort") === "created_at") list = [...list].sort((a, b) => a.created_at.localeCompare(b.created_at) * (query.get("order") === "desc" ? -1 : 1))
+      const offset = Number(query.get("offset") || 0), limit = Number(query.get("limit") || 100)
+      const counts = { session: 0, user: 0, team: 0, global: 0 }
+      for (const item of state.decisions) counts[item.level]++
+      answer = { decisions: list.slice(offset, offset + limit), total: list.length, counts }
+    } else if (path.startsWith("/v1/decisions") && init.method === "GET") answer = { decisions: state.decisions }
+    else if (path === "/v1/decisions/reset-matching") {
+      const before = state.decisions.length
+      state.decisions = state.decisions.filter((item) => item.own === false || (body.level.length && !body.level.includes(item.level)))
+      answer = { reset: before - state.decisions.length, kept: state.decisions.length }
+    } else if (path === "/v1/decisions") {
       for (const decision of body.decisions) {
         const finding = state.findings.find((item) => item.text === decision.text)
         if (finding) finding.rating = decision.decision === "reset" ? "open" : decision.decision
         if (decision.decision === "reset") state.decisions = state.decisions.filter((item) => item.text !== decision.text)
       }
       answer = { status: "ok" }
-    } else if (path === "/v1/column-rules") answer = { rules: [] }
+    } else if (path.startsWith("/v1/column-rules")) answer = { rules: state.rules }
     return { status: 200, text: async () => JSON.stringify(answer) }
   }
 
@@ -87,7 +102,8 @@ function start({ findings = [], decisions = [] } = {}) {
     },
     keymap: { layer: (make) => { commands = make().commands } },
     data: { on: (type, listener) => { listeners[type] = listener; return () => {} },
-      session: { get: (id) => ({ id, location: { directory: "/work/kredit" } }) } },
+      session: { get: (id) => (id === "ses_1" || sessions[id] ? { id, title: sessions[id], location: { directory: "/work/kredit" } } : undefined),
+        sync: async () => {} } },
     attention: { notify: async () => {} },
   }
   plugin.setup(ctx)
@@ -107,15 +123,17 @@ function start({ findings = [], decisions = [] } = {}) {
     await settle()
   }
   const titles = async () => (await dialog()).options.options.map((option) => option.title)
-  return { calls, state, toasts, listeners, dialog, choose, press, titles, run: (id) => commands.find((c) => c.id === id).run() }
+  // The rows of values, without those on top that stand for a key (Suchen …, Treffer markieren …).
+  const values = (d) => d.options.options.filter((option) => !/^(do|find):/.test(String(option.value)))
+  return { calls, state, toasts, listeners, dialog, choose, press, titles, values, run: (id) => commands.find((c) => c.id === id).run() }
 }
 
-test("review: Tab and alt+a mark, ctrl+f rates what is marked, which moves down; Enter decides", async () => {
+test("review: Tab and alt+a mark, ctrl+f rates what is marked, which stays in its place; Enter decides", async () => {
   const app = start()
   app.listeners["rpc.opencode4brain.review"]({ data: { sessionID: "ses_1", reviewID: "r1" } })
   let d = await app.dialog()
   assert.match(d.options.title, /3 neue Funde · die Anfrage wartet/)
-  assert.ok(d.options.options.filter((o) => o.value !== "apply").every((o) => o.category.startsWith("Ohne Entscheidung")))
+  assert.ok(app.values(d).filter((o) => o.value !== "apply").every((o) => o.category.startsWith("Ohne Entscheidung")))
   await app.press("tab", 1)
   await app.press("tab", 3)
   d = await app.dialog()
@@ -125,13 +143,13 @@ test("review: Tab and alt+a mark, ctrl+f rates what is marked, which moves down;
   await app.press("ctrl+f")
   d = await app.dialog()
   assert.ok(!/markiert/.test(d.options.title), "the marks are used up")
-  const byValue = Object.fromEntries(d.options.options.map((o) => [o.value, o]))
-  assert.match(byValue[1].category, /^Bewertet/)
-  assert.equal(byValue[1].footer, "Fehlalarm")
-  assert.match(byValue[2].category, /^Ohne Entscheidung/)
-  assert.equal(byValue[2].footer, "(maskieren)", "without a decision: what happens, in brackets")
-  // alt+a: everything that contains a text.
-  await app.press("alt+a")
+  // Rated in the dialog: the values stay where they are, with their new rating; nothing jumps.
+  assert.ok(!d.options.options.some((o) => o.value === "part:decided"), "no part „Bewertet“ while the dialog is open")
+  assert.deepEqual(app.values(d).filter((o) => typeof o.value === "number").map((o) => [o.value, o.footer]),
+    [[1, "Fehlalarm"], [3, "Fehlalarm"], [2, "(maskieren)"]])
+  assert.ok(app.values(d).filter((o) => typeof o.value === "number").every((o) => o.category.startsWith("Ohne Entscheidung")))
+  // alt+a (or the row „Treffer markieren …“): everything shown that contains a text.
+  await app.choose("do:match")
   await app.choose("logger")
   d = await app.dialog()
   assert.deepEqual(d.options.options.filter((o) => o.title.startsWith("✓ ")).map((o) => o.value), [2])
@@ -147,14 +165,21 @@ test("review: Tab and alt+a mark, ctrl+f rates what is marked, which moves down;
   assert.deepEqual(resolve.body, { decisions: [{ index: 1, decision: "false_positive" }, { index: 2, decision: "once" }, { index: 3, decision: "once" }], default: "confirmed" })
 })
 
-test("review: Enter on a value without a decision makes it „maskieren“ first", async () => {
+test("review: Enter rates the value under the cursor, again and again – it stays in its place", async () => {
   const app = start()
   app.listeners["rpc.opencode4brain.review"]({ data: { sessionID: "ses_1", reviewID: "r1" } })
-  await app.choose(2)
-  const d = await app.dialog()
-  const row = d.options.options.find((o) => o.value === 2)
-  assert.equal(row.footer, "maskieren")
-  assert.match(row.category, /^Bewertet/)
+  const footers = []
+  for (let i = 0; i < 3; i++) {
+    await app.choose(2)
+    const d = await app.dialog()
+    const row = d.options.options.find((o) => o.value === 2)
+    assert.ok(row, "still shown")
+    assert.match(row.category, /^Ohne Entscheidung/)
+    assert.equal(d.options.current, 2, "the cursor stays on it")
+    footers.push(row.footer)
+  }
+  assert.deepEqual(footers, ["maskieren", "Fehlalarm", "nur dieser Chat"])
+  assert.equal((await app.dialog()).options.options.find((o) => o.value === 1).footer, "(maskieren)", "the next value untouched")
 })
 
 test("review without marks: ctrl+f is for all and asks first", async () => {
@@ -176,9 +201,13 @@ test("/pii: mark, rate the marked at once; a whole column rated from its line", 
   app.run("opencode4brain.review")
   let d = await app.dialog()
   assert.match(d.options.title, /3 Werte · 3 ohne Entscheidung|4 Werte · 3 ohne Entscheidung/)
+  assert.ok(!d.options.options.some((o) => String(o.value).startsWith("group:")), "Bewertet starts closed")
+  assert.equal(d.options.options.find((o) => o.value === "part:decided").category, "Bewertet (1)")
+  await app.choose("part:decided")
+  d = await app.dialog()
   const column = d.options.options.find((o) => String(o.value).startsWith("group:"))
   assert.equal(column.title, "Spalte „Nachname“ · 1 Wert")
-  assert.equal(column.category, "Bewertet")
+  assert.equal(column.category, "Bewertet (1)")
   await app.press("tab", 0)
   await app.press("tab", 2)
   d = await app.dialog()
@@ -188,7 +217,10 @@ test("/pii: mark, rate the marked at once; a whole column rated from its line", 
   const rated = app.calls.filter((call) => call.method === "POST" && call.path === "/v1/decisions").at(-1)
   assert.deepEqual(rated.body.decisions.map((x) => x.text + "=" + x.decision), ["Person 1=confirmed", "Person 3=confirmed"])
   d = await app.dialog()
-  assert.deepEqual(d.options.options.filter((o) => o.category === "Ohne Entscheidung").map((o) => o.title), ["Person 2"])
+  // Rated: they stay in their part (with their rating) until /pii is opened anew.
+  assert.deepEqual(d.options.options.filter((o) => o.category === "Ohne Entscheidung (1)").map((o) => o.title),
+    ["▾ Zuklappen", "Person 1", "Person 2", "Person 3"])
+  assert.match(d.options.options.find((o) => o.title === "Person 1").footer, /^bestätigt/)
   // The column: its own menu, rated as a whole.
   await app.choose(column.value)
   const menu = await app.dialog()
@@ -203,26 +235,134 @@ test("/pii: mark, rate the marked at once; a whole column rated from its line", 
   assert.match(d.options.title, /^Spalte „Nachname“/)
 })
 
-test("remembered decisions: mark several, delete them at once", async () => {
+test("remembered decisions (older service): mark several, reset them at once", async () => {
   const app = start({ decisions: [
-    { scope_id: "user:1", entity_type: "PERSON", text: "Lukas Maier", decision: "confirmed", level: "user" },
-    { scope_id: "user:1", entity_type: "PERSON", text: "Anna Berger", decision: "false_positive", level: "user" },
-    { scope_id: "user:1", entity_type: "IBAN_CODE", text: "AT61", decision: "confirmed", level: "user" },
+    { scope_id: "GLOBAL", entity_type: "PERSON", text: "Lukas Maier", decision: "confirmed", level: "user" },
+    { scope_id: "GLOBAL", entity_type: "PERSON", text: "Anna Berger", decision: "false_positive", level: "user" },
+    { scope_id: "GLOBAL", entity_type: "IBAN_CODE", text: "AT61", decision: "confirmed", level: "user" },
   ] })
   app.run("opencode4brain.review")
   await app.press("ctrl+d")
   await app.press("alt+a")
-  await app.choose("person")
+  await app.choose("berger")
+  await app.press("alt+a")
+  await app.choose("maier")
   let d = await app.dialog()
   assert.match(d.options.title, /2 markiert/)
-  await app.press("ctrl+d")
+  await app.press("ctrl+r")
   const asked = await app.dialog()
-  assert.equal(asked.options.message, "2 Entscheidungen löschen?")
+  assert.equal(asked.options.message, "2 Entscheidungen zurücksetzen?")
   await app.choose(true)
   d = await app.dialog()
-  assert.deepEqual(d.options.options.map((o) => o.title), ["AT61"])
+  assert.deepEqual(app.values(d).map((o) => o.title), ["AT61"])
   const resets = app.calls.filter((call) => call.method === "POST" && call.path === "/v1/decisions").map((call) => call.body.decisions[0].text)
-  assert.deepEqual(resets, ["Lukas Maier", "Anna Berger"])
+  assert.deepEqual(resets.sort(), ["Anna Berger", "Lukas Maier"])
+})
+
+test("remembered decisions: columns, chat titles, pages, sort by date, Gültigkeit; others' not to reset", async () => {
+  const many = Array.from({ length: 130 }, (_, i) => ({ scope_id: "ses_" + (i % 2 ? "2" : "1"), level: "session", entity_type: "PERSON",
+    text: "Wert " + i, decision: "confirmed", created_at: `2026-02-${String(1 + (i % 28)).padStart(2, "0")} 10:00:00`, own: true }))
+  const app = start({ paged: true, sessions: { ses_1: "Kreditantrag Huber" }, rules: [
+    { id: 5, label: "IBAN", entity_type: "IBAN_CODE", decision: "confirmed", level: "global", own: false, created_at: "2026-01-02 09:00:00" },
+  ], decisions: [
+    { scope_id: "team:1", level: "team", name: "Buchhaltung", entity_type: "PERSON", text: "Team-Wert", decision: "false_positive", created_at: "2026-03-01 08:00:00", own: false },
+    { scope_id: "GLOBAL", level: "user", entity_type: "PERSON", text: "Meiner", decision: "confirmed", created_at: "2026-03-02 08:00:00", own: true },
+    ...many,
+  ] })
+  app.run("opencode4brain.review")
+  await app.press("ctrl+d")
+  let d = await app.dialog()
+  assert.equal(d.options.title, "Gemerkte Entscheidungen · 133")
+  assert.deepEqual(d.options.options.slice(0, 4).map((o) => o.title),
+    ["Suchen …", "Gültigkeit …", "Treffer markieren …", "Alle gefundenen zurücksetzen (131)"])
+  const rows = app.values(d)
+  assert.equal(rows.length, 102, "the rule, a page of 100 and „Weitere laden“")
+  assert.deepEqual([rows[0].title, rows[0].description, rows[0].footer], ["Spalte „IBAN“", "IBAN · maskieren · Für alle", "02.01.2026"])
+  assert.equal(rows[1].description, "Person · Fehlalarm · Team Buchhaltung")
+  assert.equal(rows[2].description, "Person · maskieren · Alle meine Chats")
+  assert.equal(rows[3].description, "Person · maskieren · Kreditantrag Huber")
+  assert.equal(rows[4].description, "Person · maskieren · Ein Chat", "a chat without a title")
+  assert.equal(rows.at(-1).title, "Weitere laden (32)")
+  // Not the user's: no mark, no reset.
+  await app.press("tab", 1)
+  d = await app.dialog()
+  assert.ok(!/markiert/.test(d.options.title))
+  await app.choose(1)
+  d = await app.dialog()
+  assert.equal(d.kind, "select", "nothing asked for a team's decision")
+  // The next page is appended.
+  await app.choose("more")
+  d = await app.dialog()
+  assert.equal(app.values(d).length, 133)
+  assert.match(app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).at(-1).path, /offset=100/)
+  // ctrl+s: Inhalt, Art, Bewertung, Gültigkeit, Bewertet am (newest first) – asked of the service.
+  for (let i = 0; i < 5; i++) await app.press("ctrl+s")
+  d = await app.dialog()
+  assert.match(d.options.title, /sortiert: Bewertet am/)
+  assert.match(app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).at(-1).path, /sort=created_at&order=desc/)
+  assert.equal(app.values(d)[1].title, "Meiner")
+  // Gültigkeit: one of them.
+  await app.press("alt+g")
+  const levels = await app.dialog()
+  assert.deepEqual(levels.options.options.map((o) => o.title), ["✓ Alle", "Alle meine Chats", "Team", "Für alle", "Einzelne Chats"])
+  assert.equal(levels.options.options[1].footer, "1")
+  await app.choose("user")
+  await app.choose(undefined)
+  d = await app.dialog()
+  assert.match(app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).at(-1).path, /level=user/)
+  assert.deepEqual(app.values(d).map((o) => o.title), ["Meiner"])
+  // Everything found: only the user's own.
+  assert.equal(d.options.actions.find((a) => a.bind === "alt+r").title, "Alle gefundenen zurücksetzen (1)")
+  await app.press("alt+r")
+  await app.choose(true)
+  await app.dialog()
+  assert.deepEqual(app.calls.find((call) => call.path === "/v1/decisions/reset-matching").body, { q: "", level: ["user"] })
+})
+
+test("remembered decisions: rows for search, Gültigkeit and reset; typing searches all; hidden values", async () => {
+  const app = start({ paged: true, rules: [
+    { id: 7, label: "Nachname", entity_type: "PERSON", decision: "confirmed", level: "user", own: true, created_at: "2026-01-02 09:00:00" },
+  ], decisions: [
+    { scope_id: "GLOBAL", level: "user", entity_type: "PERSON", text: "Lukas Maier", decision: "confirmed", own: true, created_at: "2026-03-02 08:00:00" },
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: null, hidden: true, decision: "confirmed", own: false, created_at: "2026-03-01 08:00:00" },
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: null, hidden: true, decision: "confirmed", own: false, created_at: "2026-03-01 08:00:00" },
+  ] })
+  app.run("opencode4brain.review")
+  await app.press("ctrl+d")
+  let d = await app.dialog()
+  assert.deepEqual(app.values(d).map((o) => o.title), ["Spalte „Nachname“", "Lukas Maier", "••••", "••••"])
+  // Hidden values: not to mark, nothing asked on Enter.
+  await app.press("tab", 2)
+  d = await app.dialog()
+  assert.ok(!/markiert/.test(d.options.title))
+  // Typing: the first row searches all remembered decisions, below the loaded ones that hold it.
+  const found = d.options.search("  maier ", d.options.options)
+  assert.deepEqual(found.map((o) => o.title), ["Alle durchsuchen: „maier“", "Lukas Maier"])
+  await app.choose(found[0].value)
+  d = await app.dialog()
+  assert.match(app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).at(-1).path, /q=maier(&|$)/)
+  assert.match(d.options.title, /„maier“/)
+  // „Suchen …“: kept as typed, trimmed for the query, at most 100 characters.
+  await app.choose("do:search")
+  const asked = await app.dialog()
+  assert.equal(asked.kind, "prompt")
+  await app.choose("x".repeat(150))
+  assert.match(app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).at(-1).path, new RegExp(`q=x{100}(&|$)`))
+  await app.choose("do:search")
+  await app.choose("")
+  // „Gültigkeit …“ opens the same choice as alt+g.
+  await app.choose("do:levels")
+  assert.equal((await app.dialog()).options.title, "Gültigkeit")
+  await app.choose(undefined)
+  // „Alle gefundenen zurücksetzen (n)“: the toast counts the column rule as well.
+  d = await app.dialog()
+  const all = d.options.options.find((o) => o.value === "do:all")
+  assert.equal(all.title, "Alle gefundenen zurücksetzen (2)")
+  await app.choose("do:all")
+  await app.choose(true)
+  await app.dialog()
+  assert.ok(app.calls.some((call) => call.method === "DELETE" && call.path === "/v1/column-rules/7"))
+  assert.equal(app.toasts.at(-1).message, "2 zurückgesetzt.")
 })
 
 // A stand-in for the wiki plugin's script: `chat --session … --dir … [--set N --on|--off | --reset] --json`,

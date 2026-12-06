@@ -41,12 +41,22 @@ var piiRoutes = []struct {
 	{"POST", regexp.MustCompile(`^/v1/review/[A-Za-z0-9_-]{1,80}/(attend|resolve)$`)},
 	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/findings(\?[A-Za-z0-9_=&%.-]{0,200})?$`)},
 	{"POST", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/columns$`)},
-	{"GET", regexp.MustCompile(`^/v1/(decisions|column-rules)$`)},
-	{"POST", regexp.MustCompile(`^/v1/decisions$`)},
+	// The remembered decisions a page at a time (searched, filtered and sorted by the service), and
+	// the column rules with those of teams and for all (?all=1). The search is at most 100
+	// characters, up to 9 each when encoded (pii-core.js PII_SEARCH_MAX): the length is checked in
+	// piiAllowed (piiMaxPath), a regexp counts to 1000 at most.
+	{"GET", regexp.MustCompile(`^/v1/(decisions|column-rules)(\?[A-Za-z0-9_=&%.-]*)?$`)},
+	{"POST", regexp.MustCompile(`^/v1/decisions(/reset-matching)?$`)},
 	{"DELETE", regexp.MustCompile(`^/v1/column-rules/[A-Za-z0-9_-]{1,80}$`)},
 }
 
+// piiMaxPath: the longest path the window may send (the remembered decisions with the longest search).
+const piiMaxPath = 1300
+
 func piiAllowed(method, path string) bool {
+	if len(path) > piiMaxPath {
+		return false
+	}
 	for _, r := range piiRoutes {
 		if r.method == method && r.path.MatchString(path) {
 			return true

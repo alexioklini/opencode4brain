@@ -73,6 +73,14 @@ class DecisionBody(BaseModel):
     decisions: list[DecisionEntry]
 
 
+class MatchingBody(BaseModel):
+    """The filter of the list of decisions (GET /v1/decisions)."""
+    q: str = Field("", max_length=200)
+    level: list[str] = []
+    decision: str = ""
+    entity_type: str = Field("", max_length=64)
+
+
 class ColumnBody(BaseModel):
     key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")   # a group's key from the chat's findings
     decision: str             # confirmed | once | false_positive
@@ -405,16 +413,51 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         check(session_id == GLOBAL or level(session_id) == "session", "ungültige Chat-Kennung")
         own(request, session_id, claim)
 
+    def decision_levels(values: list[str] | None) -> list[str]:
+        """`level` may repeat or be a list separated by commas."""
+        out = list(dict.fromkeys(part.strip() for value in values or () for part in value.split(",") if part.strip()))
+        for one in out:
+            check(one in Engine.LEVELS, "unbekannte Ebene: " + one)
+        return out
+
+    def decision_filter(decision: str, entity_type: str) -> None:
+        check(not decision or decision in ("confirmed", "false_positive"), "unbekannte Entscheidung: " + decision)
+        check(len(entity_type) <= 64, "entity_type zu lang")
+
     @app.get("/v1/decisions", dependencies=guard)
-    def decisions(request: Request, scope_id: str | None = None):
-        """With the service's token every decision; a user's own otherwise: those of the own chats
-        and those that hold for the user in every chat (scope GLOBAL, level "user")."""
+    def decisions(request: Request, scope_id: str | None = None, q: str = Query("", max_length=200),
+                  level: list[str] | None = Query(None), decision: str = "", entity_type: str = "",
+                  sort: str = "created_at", order: str = "", limit: int | None = None, offset: int = 0):
+        """With the service's token every decision. A user sees what holds for her: her chats'
+        and her own ones (scope GLOBAL, level "user"; `own`: she can reset them) and those of her
+        teams and for all – those only with `limit` (older plugins ask without it and would take
+        them for her own). Without `limit` the whole list; with `limit` (at most 500) one page with
+        `total` and `counts` per level, filtered (q, level, decision, entity_type) and sorted."""
         user = request.state.user
         if scope_id:
             chat_or_all(request, scope_id)
             if user is not None and scope_id == GLOBAL:
                 scope_id = user_scope(user["id"])
-        return {"decisions": engine.decisions(scope_id, user)}
+        levels = decision_levels(level)
+        decision_filter(decision, entity_type)
+        check(sort in Engine.DECISION_SORTS, "unbekannte Sortierung: " + sort)
+        check(order in ("", "asc", "desc"), "unbekannte Reihenfolge: " + order)
+        if limit is not None and not 0 <= limit <= 500:
+            raise HTTPException(422, "limit: 0 bis 500")
+        found = engine.decisions(scope_id, user, q=q, levels=levels, decision=decision, entity_type=entity_type,
+                                 sort=sort, order=order, limit=limit, offset=max(0, offset))
+        return found if limit is not None else {"decisions": found}
+
+    @app.post("/v1/decisions/reset-matching", dependencies=guard)
+    def reset_matching(body: MatchingBody, request: Request):
+        """A user resets her own decisions that match the list's filter (her chats', her own);
+        those of her teams and for all are not hers to reset (`kept`)."""
+        user = request.state.user
+        if user is None:
+            raise HTTPException(status_code=403, detail="Nur für Nutzer: die Verwaltung entfernt Entscheidungen einzeln")
+        levels = decision_levels(body.level)
+        decision_filter(body.decision, body.entity_type)
+        return engine.reset_matching(user, q=body.q, levels=levels, decision=body.decision, entity_type=body.entity_type)
 
     @app.post("/v1/decisions", dependencies=guard)
     def decide(body: DecisionBody, request: Request):
@@ -430,9 +473,10 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         return engine.decide(session_id, [{"entity_type": entity_type, "text": text, "decision": "reset"}], request.state.user)
 
     @app.get("/v1/column-rules", dependencies=guard)
-    def column_rules(request: Request):
-        """Rules for whole table columns: a user's own, with the service's token all."""
-        return {"rules": engine.column_rules(request.state.user)}
+    def column_rules(request: Request, all: bool = False):
+        """Rules for whole table columns: a user's own (with `all=1` also those of her teams and
+        for all), with the service's token all."""
+        return {"rules": engine.column_rules(request.state.user, all)}
 
     @app.delete("/v1/column-rules/{rule_id}", dependencies=guard)
     def delete_column_rule(rule_id: int, request: Request):

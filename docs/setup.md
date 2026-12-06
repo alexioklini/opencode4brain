@@ -560,16 +560,22 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   der `opencode.json` (`vaultURL`, `userKey` bzw. `vaultKey`, `{file:…}` aufgelöst); die Seite
   sieht ihn nie. Durch kommen nur `POST /v1/review/<id>/attend` und `…/resolve`.
 - `autoReview: false` oder `protect: false` in den Plugin-Optionen schaltet auch diesen Dialog ab.
-- Bedienung wie in der Desktop-App (seit 0.12.1): oben „Ohne Entscheidung“, darunter „Bewertet“,
+- Bedienung wie in der Desktop-App (seit 0.12.1): oben „Ohne Entscheidung“, darunter „Bewertet“
+  (seit 0.13.1 anfangs zugeklappt; Klick auf den Kopf mit ▸/▾ klappt jeden Teil auf und zu),
   Werte bleiben beim Bewerten an ihrem Platz; Suche, Chips je Art, Sortieren per Spaltenkopf,
   Häkchen mit Umschalt-Bereich und „Alle auswählen“, die Gewählten auf einmal bewerten.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
   in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
   „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,
   eine Zeile je Tabellenspalte (als Ganzes bewertbar, „Werte anzeigen“) und „Gemerkte
-  Entscheidungen“ (auch Spaltenregeln; suchen, mehrere wählen, auf einmal löschen). Dafür lässt
+  Entscheidungen“ (seit 0.13.1 eine Tabelle mit Inhalt, Art, Bewertung, Gültigkeit – bei einem
+  einzelnen Chat dessen Titel – und Bewertet am; je Spalte sortierbar, Chips für die Gültigkeit,
+  100 Einträge je Seite mit „Weitere laden“, „Alle gefundenen zurücksetzen“; Einträge von Team
+  und für alle ohne Häkchen und ohne Zurücksetzen; siehe [pii-schutz.md](pii-schutz.md) 7.2).
+  Die Titel holt die Seite aus der Chatliste, sonst über `GET /api/chat/titles?ids=…`. Dafür lässt
   der App-Dienst zusätzlich `GET /v1/sessions/<id>/findings`, `POST /v1/sessions/<id>/columns`,
-  `GET`/`POST /v1/decisions`, `GET /v1/column-rules` und `DELETE /v1/column-rules/<id>` durch; was davon dem Nutzer gehört, entscheidet der Dienst an seinem
+  `GET /v1/decisions` und `GET /v1/column-rules` (je mit Abfrage), `POST /v1/decisions`,
+  `POST /v1/decisions/reset-matching` und `DELETE /v1/column-rules/<id>` durch; was davon dem Nutzer gehört, entscheidet der Dienst an seinem
   Schlüssel. Ein Prüfdialog geht vor: ein offenes `/pii` schließt sich für ihn.
 
 Der Prüfdialog besteht damit an **drei Stellen**: Terminal (`src/tui.js`), Desktop-App

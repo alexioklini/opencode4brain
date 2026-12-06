@@ -12,7 +12,7 @@
    belongs in all three. */
 'use strict';
 
-var piiState = { review: false, findings: false, open: null };
+var piiState = { review: false, findings: false, open: null, titles: {} };
 var PII_PAGE = 100;
 // /pii loads up to this many values at once, so sorting covers them all (a column rule's values are
 // one line per type and do not count).
@@ -46,6 +46,27 @@ function piiEvent(data) {
     // sends a notice instead).
     if (document.hidden || !document.hasFocus()) api('POST', 'show').catch(function () { /* stays */ });
   }).catch(function () { /* taken elsewhere or gone */ });
+}
+
+// The chat a decision for one chat belongs to, by its title: from the chat list, else asked of the
+// app (older or archived chats), up to 100 at a time; once per chat. A failed question is not kept:
+// asked again the next time the list is opened (`failed`: the ids that failed while it is open).
+var PII_TITLES_BATCH = 100;
+function piiChatTitles(ids, failed) {
+  var missing = ids.filter(function (id) {
+    if (Object.prototype.hasOwnProperty.call(piiState.titles, id)) return false;
+    if (failed && failed[id]) return false;
+    var c = (state.chats || []).filter(function (x) { return x.id === id; })[0];
+    if (c) { piiState.titles[id] = c.title || ''; return false; }
+    return true;
+  });
+  var batches = [];
+  for (var at = 0; at < missing.length; at += PII_TITLES_BATCH) batches.push(missing.slice(at, at + PII_TITLES_BATCH));
+  return Promise.all(batches.map(function (batch) {
+    return api('GET', 'chat/titles?ids=' + encodeURIComponent(batch.join(','))).then(function (res) {
+      batch.forEach(function (id) { piiState.titles[id] = (res.titles && res.titles[id]) || ''; });
+    }, function () { batch.forEach(function (id) { if (failed) failed[id] = true; }); });
+  })).then(function () { /* done */ });
 }
 
 // ---- building blocks -------------------------------------------------------------------------
@@ -112,8 +133,9 @@ function piiDialog(kind, title, build) {
     render: function () {
       // What the user was at stays: where a list was scrolled to, the search being typed in.
       var kept = [].map.call(node.querySelectorAll('.pii-list'), function (list) { return list.scrollTop; });
+      // (its value too: a render while typing must not take back what was typed).
       var typing = document.activeElement && document.activeElement.classList.contains('pii-search')
-        ? { at: document.activeElement.selectionStart } : null;
+        ? { at: document.activeElement.selectionStart, value: document.activeElement.value } : null;
       node.replaceChildren();
       var head = piiEl('div', 'sheet-head pii-top');
       head.append(piiEl('div', 'sheet-title', view.title));
@@ -125,7 +147,7 @@ function piiDialog(kind, title, build) {
       if (view.foot.childNodes.length) node.append(view.foot);
       [].forEach.call(node.querySelectorAll('.pii-list'), function (list, index) { if (kept[index]) list.scrollTop = kept[index]; });
       var search = typing && node.querySelector('.pii-search');
-      if (search) { search.focus(); search.setSelectionRange(typing.at, typing.at); }
+      if (search) { search.value = typing.value; search.focus(); search.setSelectionRange(typing.at, typing.at); }
     },
     close: function () {
       if (!overlay.isConnected) return;
@@ -145,21 +167,23 @@ function piiDialog(kind, title, build) {
 // by a column and a selection that is rated at once. Without a decision on top, rated below;
 // within each part a fixed order or the column chosen.
 //
-// st (kept by the dialog): search, type, sort, sel {key: true}, anchor, limit, asking.
+// st (kept by the dialog): search, type, sort, sel {key: true}, anchor, limit, asking, parts (which
+// of the two parts are open: "Bewertet" starts closed, a closed one builds no rows).
 // o: entries, key(e), number(e), decided(e), ratingOf(e) (for sorting), cells(e) -> {content, rating},
-//    openCount (shown in the heading; defaults to the entries without a decision),
+//    openCount, doneCount (shown in the heads; default: the entries of each part),
 //    extra(list) (rows at the top of the rated part, not selectable), parts (false: one list without
 //    the two parts), bulk [{label, decision, ask, confirm}],
 //    onBulk(entries, decision), empty (text without entries), render().
 function piiNewList() {
-  return { search: '', type: '', sort: null, sel: {}, anchor: null, limit: PII_PAGE, asking: null };
+  return { search: '', type: '', sort: null, sel: {}, anchor: null, limit: PII_PAGE, asking: null, parts: BrainPII.piiPartsOpen() };
 }
 function piiTable(parent, st, o) {
   var P = BrainPII;
   var filtered = P.piiFilter(o.entries, st.search, st.type);
   var open = P.piiSortList(filtered.filter(function (e) { return !o.decided(e); }), st.sort, o.ratingOf);
   var done = P.piiSortList(filtered.filter(function (e) { return o.decided(e); }), st.sort, o.ratingOf);
-  var ordered = open.concat(done);
+  var parted = o.parts !== false;
+  var ordered = parted ? (st.parts.open ? open : []).concat(st.parts.decided ? done : []) : open.concat(done);
   var shown = ordered.slice(0, st.limit);
   var selected = filtered.filter(function (e) { return st.sel[o.key(e)]; });
   function reset() { st.sel = {}; st.anchor = null; st.asking = null; st.limit = PII_PAGE; }
@@ -170,11 +194,12 @@ function piiTable(parent, st, o) {
   search.type = 'search';
   search.placeholder = 'Suchen';
   search.setAttribute('aria-label', 'Suchen');
+  search.maxLength = P.PII_SEARCH_MAX;
   search.value = st.search;
   var timer = null;
   search.addEventListener('input', function () {
     clearTimeout(timer);
-    timer = setTimeout(function () { st.search = search.value; reset(); o.render(); }, 120);
+    timer = setTimeout(function () { st.search = P.piiSearchInput(search.value); reset(); o.render(); }, 120);
   });
   bar.append(search);
   var types = P.piiTypeCounts(o.entries);
@@ -209,9 +234,10 @@ function piiTable(parent, st, o) {
   // The head: all shown at once, then the columns to sort by.
   var head = piiEl('div', 'pii-cells pii-thead');
   var first = piiEl('div', 'pii-first');
-  var all = filtered.length && selected.length === filtered.length;
-  piiCheck(first, all, selected.length && !all, 'Alle auswählen', function () {
-    if (all) st.sel = {}; else filtered.forEach(function (e) { st.sel[o.key(e)] = true; });
+  // "Alle auswählen": the rows of the parts that are open, never those of a closed one.
+  var all = ordered.length > 0 && ordered.every(function (e) { return st.sel[o.key(e)]; });
+  piiCheck(first, all, selected.length > 0 && !all, 'Alle auswählen', function () {
+    ordered.forEach(function (e) { if (all) delete st.sel[o.key(e)]; else st.sel[o.key(e)] = true; });
     o.render();
   });
   head.append(first);
@@ -226,7 +252,8 @@ function piiTable(parent, st, o) {
   parent.append(head);
 
   var list = piiEl('div', 'pii-list');
-  function part(label, entries) {
+  // A part's head: its check selects the part, a click on its name opens or closes it.
+  function part(name, label, entries) {
     var row = piiEl('div', 'pii-part');
     if (entries.length) {
       var every = entries.every(function (e) { return st.sel[o.key(e)]; });
@@ -236,7 +263,11 @@ function piiTable(parent, st, o) {
         o.render();
       });
     }
-    row.append(piiEl('span', '', label));
+    var toggle = piiEl('button', 'pii-toggle', (st.parts[name] ? '▾ ' : '▸ ') + label);
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', String(Boolean(st.parts[name])));
+    toggle.addEventListener('click', function () { st.parts[name] = !st.parts[name]; o.render(); });
+    row.append(toggle);
     list.append(row);
   }
   function line(e) {
@@ -266,12 +297,16 @@ function piiTable(parent, st, o) {
     shown.forEach(line);
     if (!filtered.length) list.append(piiEl('div', 'pii-muted pii-more', 'Keine Treffer.'));
   } else {
-    part('Ohne Entscheidung (' + (o.openCount !== undefined && !st.search && !st.type ? o.openCount : open.length) + ')', open);
-    shown.slice(0, open.length).forEach(line);
+    var whole = !st.search && !st.type;
+    var before = st.parts.open ? open.length : 0;
+    part('open', 'Ohne Entscheidung (' + (o.openCount !== undefined && whole ? o.openCount : open.length) + ')', open);
+    if (st.parts.open) shown.slice(0, before).forEach(line);
     if (done.length || o.extra) {
-      part('Bewertet (' + done.length + ')', done);
-      if (o.extra && !st.search && !st.type) o.extra(list);
-      shown.slice(open.length).forEach(line);
+      part('decided', 'Bewertet (' + (o.doneCount !== undefined && whole ? o.doneCount : done.length) + ')', done);
+      if (st.parts.decided) {
+        if (o.extra && whole) o.extra(list);
+        shown.slice(before).forEach(line);
+      }
     }
     if (!filtered.length) list.append(piiEl('div', 'pii-muted pii-more', 'Keine Treffer.'));
   }
@@ -292,6 +327,8 @@ function piiReview(review) {
   // Whole columns first: one of them stands for hundreds of values.
   var items = all.filter(P.piiIsColumn).concat(all.filter(function (item) { return !P.piiIsColumn(item); }));
   var st = { choices: {}, busy: false, done: false, asking: false, list: piiNewList() };
+  // The parts as the dialog opened: a value chosen now stays in its place.
+  var fixed = P.piiFixParts(null, items, function (item) { return String(item.index); }, function () { return true; });
   var dialog = null;
   function choiceOf(item) { return st.choices[item.index] || 'confirmed'; }
 
@@ -311,7 +348,7 @@ function piiReview(review) {
       entries: items,
       key: function (item) { return String(item.index); },
       number: function (item) { return item.index; },
-      decided: function (item) { return Boolean(st.choices[item.index]); },
+      decided: function (item) { return !fixed.get(String(item.index)); },
       ratingOf: choiceOf,
       empty: 'Keine Funde.',
       render: view.render,
@@ -369,18 +406,21 @@ function piiFindings(sessionID) {
   var P = BrainPII;
   // Up to PII_LOAD values at once; values a column rule decided come as one line per column, and
   // st.group is the column whose values are being looked at. st.mode: 'values' or 'decisions'.
-  var st = { data: null, decisions: null, rules: null, mode: 'values', busy: false, group: null, order: null, load: PII_LOAD,
-    list: piiNewList(), saved: piiNewList() };
+  // st.saved: the remembered decisions, a page at a time (piiSavedState) with its selection.
+  // st.parts: the parts as the list was opened (piiFixParts), so a value rated now stays where it is.
+  // st.failed: chats whose title could not be asked for while the dialog is open.
+  var st = { data: null, mode: 'values', busy: false, group: null, order: null, parts: null, load: PII_LOAD,
+    list: piiNewList(), saved: null, failed: {} };
   var dialog = null;
-  function load() {
+  function load(more) {
     var query = st.group
       ? (st.group.column ? { limit: st.load, columns: 'only', column: st.group.key } : { limit: st.load, columns: 'only', type: st.group.entity_type })
       : { limit: st.load, columns: 'group' };
+    if (st.mode === 'decisions' && !st.saved) st.saved = Object.assign(P.piiSavedState(), { sel: {}, asking: null });
     var work = st.mode === 'decisions'
-      ? piiVault.decisions().then(function (d) {
-        st.decisions = d;
-        return piiVault.columnRules().catch(function () { return []; });
-      }).then(function (r) { st.rules = r; })
+      ? (more ? P.piiSavedMore(piiVault, st.saved) : P.piiSavedLoad(piiVault, st.saved)).then(function () {
+        return piiChatTitles(P.piiSavedChats(P.piiSavedList(st.saved).entries), st.failed);
+      })
       : piiVault.findings(sessionID, query).then(function (data) { st.data = data; }, function (e) {
         // A chat the service has never seen holds nothing yet.
         if (e && e.status === 404) st.data = { findings: [], groups: [] }; else throw e;
@@ -392,7 +432,8 @@ function piiFindings(sessionID) {
     st.busy = true;
     Promise.resolve().then(work).catch(piiFail).then(function () {
       st.busy = false;
-      st.list.sel = {}; st.list.anchor = null; st.saved.sel = {}; st.saved.anchor = null;
+      st.list.sel = {}; st.list.anchor = null;
+      if (st.saved) st.saved.sel = {};
       return load();
     });
   }
@@ -401,13 +442,15 @@ function piiFindings(sessionID) {
       return piiVault.decide(sessionID, findings.map(function (f) { return { entity_type: f.entity_type, text: f.text, decision: decision }; }));
     });
   }
-  function show(group) { st.group = group; st.data = null; st.order = null; st.load = PII_LOAD; st.list = piiNewList(); dialog.render(); load(); }
-  function mode(next) { st.mode = next; st.data = null; st.decisions = null; dialog.render(); load(); }
+  function show(group) { st.group = group; st.data = null; st.order = null; st.parts = null; st.load = PII_LOAD; st.list = Object.assign(piiNewList(), { parts: st.list.parts }); dialog.render(); load(); }
+  function mode(next) { st.mode = next; st.data = null; st.order = null; st.parts = null; st.saved = null; dialog.render(); load(); }
 
   function values(view) {
     var body = view.body;
     if (!st.data) { body.append(piiEl('p', 'lead', 'Lädt …')); return; }
-    var findings = P.piiKeepOrder(st.order, st.data.findings);
+    st.parts = P.piiFixParts(st.parts, st.data.findings, P.piiFindingKey, function (f) { return f.rating === 'open'; });
+    function inOpen(f) { return st.parts.get(P.piiFindingKey(f)); }
+    var findings = P.piiKeepOrder(st.order, st.data.findings, inOpen);
     st.order = findings.map(P.piiFindingKey);
     var groups = st.group ? [] : st.data.groups || [];
     var total = typeof st.data.total === 'number' ? st.data.total : findings.length;
@@ -425,8 +468,9 @@ function piiFindings(sessionID) {
       entries: findings,
       key: P.piiFindingKey,
       number: function (f) { return typeof f.order === 'number' ? f.order : f.index; },
-      decided: function (f) { return f.rating !== 'open'; },
+      decided: function (f) { return !inOpen(f); },
       openCount: st.group ? undefined : undecided,
+      doneCount: st.group ? undefined : count - undecided,
       empty: 'Keine PII-Funde in diesem Chat.',
       render: view.render,
       extraCount: groups.length,
@@ -478,50 +522,123 @@ function piiFindings(sessionID) {
     return row;
   }
 
-  // The decisions remembered for all chats: search, select, delete.
+  // The decisions remembered for all chats: Inhalt, Art, Bewertung, Gültigkeit, Bewertet am.
+  // Searched, filtered by Gültigkeit and sorted by the service, a page at a time; the user's own
+  // ones can be reset, those of a team or for all not.
   function saved(view) {
     var body = view.body;
     var back = piiEl('div', 'pii-bar');
     piiButton(back, '← Werte dieses Chats', 'btn-ghost', function () { mode('values'); });
     body.append(back);
-    if (!st.decisions) { body.append(piiEl('p', 'lead', 'Lädt …')); return; }
-    var entries = (st.rules || []).map(function (rule, at) {
-      return { kind: 'rule', rule: rule, key: 'r' + rule.id, index: at + 1, entity_type: rule.entity_type, text: P.piiColumnRuleLine(rule),
-        rating: rule.decision };
-    }).concat(st.decisions.map(function (item, at) {
-      return { kind: 'value', item: item, key: 'v' + item.scope_id + '|' + item.entity_type + '|' + item.text, index: (st.rules || []).length + at + 1,
-        entity_type: item.entity_type, text: item.text, rating: item.decision };
-    }));
-    function remove(list) {
+    var s = st.saved;
+    if (!s || !s.loaded) { body.append(piiEl('p', 'lead', 'Lädt …')); return; }
+    var list = P.piiSavedList(s);
+    var entries = list.entries;
+    back.append(piiEl('span', 'pii-muted', String(list.total)));
+    var own = entries.filter(function (e) { return e.own; });
+    var selected = own.filter(function (e) { return s.sel[e.key]; });
+    var ownFound = P.piiSavedOwnCount(s);
+    function changed() { s.sel = {}; s.asking = null; if (P.piiSavedChanged(s)) load(); else view.render(); }
+    function remove(chosen) { run(function () { return P.piiSavedRemove(piiVault, chosen); }); }
+    function resetAll() {
       run(function () {
-        return list.reduce(function (chain, e) {
-          return chain.then(function () {
-            return e.kind === 'rule' ? piiVault.deleteColumnRule(e.rule.id)
-              : piiVault.decide(e.item.scope_id, [{ entity_type: e.item.entity_type, text: e.item.text, decision: 'reset' }]);
-          });
-        }, Promise.resolve());
+        return P.piiSavedResetAll(piiVault, s).then(function (result) {
+          toast(result.reset + ' zurückgesetzt.');
+        });
       });
     }
-    piiTable(body, st.saved, {
-      entries: entries,
-      key: function (e) { return e.key; },
-      number: function () { return ''; },
-      decided: function () { return true; },
-      parts: false,
-      empty: 'Keine Entscheidungen gespeichert.',
-      render: view.render,
-      bulk: [{ label: 'Löschen', decision: 'delete', confirm: 'Löschen', ask: function (n) { return n + ' Entscheidungen löschen?'; } }],
-      onBulk: function (list) { remove(list); },
-      cells: function (e) {
-        var text = piiEl('div', 'pii-text');
-        text.append(piiEl('strong', 'pii-strong', e.kind === 'rule' ? 'Spalte „' + e.rule.label + '“' : e.text));
-        var rating = piiEl('div', 'pii-choice');
-        rating.append(piiEl('span', 'pii-muted', (e.rating === 'false_positive' ? 'Fehlalarm' : 'maskieren') + ' · '
-          + (e.kind === 'rule' ? (e.rule.level === 'global' ? 'alle' : e.rule.level === 'user' ? 'alle meine Chats' : 'nur ein Chat') : P.piiDecisionReach(e.item))));
-        piiButton(rating, 'Löschen', 'btn-ghost', function () { remove([e]); });
-        return { content: text, rating: rating };
-      },
+
+    var bar = piiEl('div', 'pii-bar');
+    var search = piiEl('input', 'pii-search');
+    search.type = 'search';
+    search.placeholder = 'Suchen';
+    search.setAttribute('aria-label', 'Suchen');
+    search.maxLength = P.PII_SEARCH_MAX;
+    // As typed (spaces included); trimmed only for the query (piiSavedQuery).
+    search.value = s.search;
+    var timer = null;
+    search.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var typed = P.piiSearchInput(search.value);
+        var before = s.search.trim();
+        s.search = typed;
+        if (typed.trim() !== before) changed();
+      }, 300);
     });
+    bar.append(search);
+    piiChip(bar, 'Alle', !s.levels.length, function () { s.levels = []; changed(); });
+    P.piiReachChips(s, list.counts).forEach(function (c) {
+      piiChip(bar, c.title + ' ' + c.count, c.on, function () { P.piiToggleLevel(s, c.level); changed(); });
+    });
+    body.append(bar);
+
+    var act = piiEl('div', 'pii-bar pii-selbar' + (selected.length || s.asking ? '' : ' idle'));
+    if (s.asking) {
+      var asked = s.asking;
+      act.append(piiEl('span', 'pii-strong', asked.question));
+      piiButton(act, 'Abbrechen', '', function () { s.asking = null; view.render(); });
+      piiButton(act, 'Zurücksetzen', 'btn-primary', function () { s.asking = null; asked.run(); });
+    } else {
+      act.append(piiEl('span', 'pii-strong', selected.length + ' ausgewählt'));
+      piiChip(act, 'Zurücksetzen', false, function () {
+        if (!selected.length) return;
+        s.asking = { question: selected.length + ' Entscheidungen zurücksetzen?', run: function () { remove(selected); } };
+        view.render();
+      }).disabled = !selected.length;
+      piiButton(act, 'Auswahl aufheben', 'btn-ghost', function () { s.sel = {}; view.render(); }).disabled = !selected.length;
+      piiChip(act, 'Alle gefundenen zurücksetzen (' + ownFound + ')', false, function () {
+        if (!ownFound) return;
+        s.asking = { question: 'Alle ' + ownFound + ' gefundenen Entscheidungen zurücksetzen?', run: resetAll };
+        view.render();
+      }).disabled = !ownFound;
+    }
+    body.append(act);
+
+    var head = piiEl('div', 'pii-saved pii-thead');
+    var first = piiEl('div', '');
+    var all = own.length > 0 && selected.length === own.length;
+    piiCheck(first, all, selected.length > 0 && !all, 'Alle auswählen', function () {
+      if (all) s.sel = {}; else own.forEach(function (e) { s.sel[e.key] = true; });
+      view.render();
+    });
+    head.append(first);
+    P.PII_SAVED_SORT_KEYS.forEach(function (pair) {
+      var on = Boolean(s.sort && s.sort.key === pair[0]);
+      var b = piiEl('button', 'pii-th' + (on ? ' on' : ''), pair[1] + (on ? (s.sort.desc ? ' ↓' : ' ↑') : ''));
+      b.type = 'button';
+      b.setAttribute('aria-sort', on ? (s.sort.desc ? 'descending' : 'ascending') : 'none');
+      b.addEventListener('click', function () { s.sort = P.piiNextSort(s.sort, pair[0]); changed(); });
+      head.append(b);
+    });
+    head.append(piiEl('div', ''));
+    body.append(head);
+
+    var rows = piiEl('div', 'pii-list');
+    if (!entries.length) rows.append(piiEl('div', 'pii-muted pii-more', s.search.trim() || s.levels.length ? 'Keine Treffer.' : 'Keine Entscheidungen gespeichert.'));
+    entries.forEach(function (e) {
+      var row = piiEl('div', 'pii-row pii-saved' + (s.sel[e.key] ? ' selected' : ''));
+      var box = piiEl('div', '');
+      if (e.own) piiCheck(box, Boolean(s.sel[e.key]), false, 'Auswählen', function () { if (s.sel[e.key]) delete s.sel[e.key]; else s.sel[e.key] = true; view.render(); });
+      row.append(box, piiEl('strong', 'pii-strong pii-context', e.text), piiEl('div', 'pii-muted', P.piiType(e.entity_type)),
+        piiEl('div', 'pii-muted', P.piiRatingWord(e.rating)), piiEl('div', 'pii-muted pii-context', P.piiReach(e, piiState.titles[e.scope_id])),
+        piiEl('div', 'pii-muted pii-date', P.piiDay(e.created_at)));
+      var cell = piiEl('div', '');
+      if (e.own) piiButton(cell, 'Zurücksetzen', 'btn-ghost', function () { remove([e]); });
+      row.append(cell);
+      rows.append(row);
+    });
+    if (list.more) {
+      var more = piiEl('div', 'pii-more');
+      // Not twice while a page is on its way.
+      piiButton(more, s.loading ? 'Lädt …' : 'Weitere laden (' + list.more + ')', 'btn-ghost', function () {
+        if (s.loading) return;
+        load(true);
+        view.render();
+      }).disabled = Boolean(s.loading);
+      rows.append(more);
+    }
+    body.append(rows);
   }
 
   dialog = piiDialog('findings', 'PII in diesem Chat', function (view) {

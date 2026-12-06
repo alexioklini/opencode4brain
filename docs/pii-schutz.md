@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 30.11.2026 · Plugin `opencode4brain` 0.11.3 · Dienst `pii-vault` 1.5.5
+Stand: 06.12.2026 · Plugin `opencode4brain` 0.17.0 · Dienst `pii-vault` 1.5.6
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -758,8 +758,16 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   der nächsten Prüfung.
 
 Der Dialog zeigt alle Funde der Anfrage in einer Liste, jeweils mit Kontext und Herkunft:
-oben **„Ohne Entscheidung“**, darunter **„Bewertet“**. Ein Wert bleibt beim Bewerten an seinem
-Platz (nichts springt) und rückt erst beim nächsten Aufbau nach unten. Eine personenbezogene
+oben **„Ohne Entscheidung“** (offen), darunter **„Bewertet“** (anfangs zugeklappt). Jeder Teil
+hat einen Kopf mit seiner Anzahl, der ihn auf- und zuklappt (Terminal: die Zeile „▸ Aufklappen“
+/ „▾ Zuklappen“ unter dem Namen des Teils, Enter; Fenster: Klick auf „▸ Bewertet (n)“); ein
+zugeklappter Teil baut keine Zeilen. **Ein Wert bleibt beim Bewerten an seinem Platz** (nichts
+springt): Die Teile werden festgelegt, wenn der Dialog öffnet (in `/pii` auch beim Wechsel zu den
+Werten einer Spalte und zurück zur Übersicht). Ein dabei bewerteter Wert steht weiter unter „Ohne
+Entscheidung“, mit seiner neuen Bewertung, und der Cursor bleibt auf ihm – Enter im Terminal geht
+so weiter durch die drei Entscheidungen desselben Werts (maskieren → Fehlalarm → nur dieser Chat).
+Unter „Bewertet“ steht er erst, wenn der Dialog neu geöffnet wird; ein zurückgesetzter Wert bleibt
+ebenso, wo er war. Eine personenbezogene
 Tabellenspalte ist **eine** Zeile: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber,
 Maier, Gruber, …`, mit den Entscheidungen im Wortlaut für eine Spalte.
 
@@ -767,17 +775,126 @@ Maier, Gruber, …`, mit den Entscheidungen im Wortlaut für eine Spalte.
 |---|---|---|
 | Suchen | tippen | Suchfeld (Wert, Kontext, Herkunft, Art, Spalte), Chips je Art |
 | Sortieren | `ctrl+s`: Reihenfolge → Inhalt → Art → Bewertung → wie gefunden | Klick auf den Spaltenkopf (#, Inhalt, Art, Bewertung) |
-| Mehrere wählen | `tab` markiert die Zeile, `alt+a` alles, was einen Text enthält (leer: alle; nochmals: aufheben) | Häkchen, Umschalt-Klick für einen Bereich, „Alle auswählen“ je Teil |
+| Mehrere wählen | `tab` markiert die Zeile, `alt+a` oder die Zeile „Treffer markieren …“ alle gezeigten, die einen Text enthalten (leer: alle; nochmals: aufheben; nie Zeilen eines zugeklappten Teils) | Häkchen, Umschalt-Klick für einen Bereich, „Alle auswählen“ (nur Zeilen der aufgeklappten Teile), Häkchen im Kopf eines Teils |
 | Gewählte bewerten | `ctrl+g` / `ctrl+f` / `ctrl+o` | Leiste über der Liste |
 | Alle auf einmal (nichts gewählt) | `ctrl+g` / `ctrl+f` (mit Rückfrage) / `ctrl+o` | „Alle maskieren und merken“, „Alle Fehlalarm“ (mit Rückfrage) |
 | Fertig | erste Zeile „✔ Übernehmen und fortfahren“ | „Übernehmen und fortfahren“ |
 
 `/pii` zeigt jederzeit alle Werte des Chats mit Schreibweisen und Bewertung, mit derselben
-Suche, Sortierung und Mehrfachwahl (Terminal zusätzlich `ctrl+r`: Markierte zurücksetzen).
-Werte einer Tabellenspalte sind eine Zeile je Spalte, die als Ganzes neu bewertet wird (ab
-Dienst 1.5.5); „Werte anzeigen“ listet ihre Werte. Geladen wird je 1000 Werte („Weitere
-laden“). „Gemerkte Entscheidungen“ (Terminal `ctrl+d`) zeigt die für alle Chats gemerkten
-Entscheidungen und Spaltenregeln; durchsuchen, mehrere wählen und auf einmal löschen.
+Suche, Sortierung, Mehrfachwahl und denselben zuklappbaren Teilen („Bewertet“ anfangs zu;
+Terminal zusätzlich `ctrl+r`: Markierte zurücksetzen). Werte einer Tabellenspalte sind eine
+Zeile je Spalte, die als Ganzes neu bewertet wird (ab Dienst 1.5.5); „Werte anzeigen“ listet ihre
+Werte. Geladen wird je 1000 Werte („Weitere laden“).
+
+**„Gemerkte Entscheidungen“** (Terminal `ctrl+d`, ab Plugin 0.17.0) ist eine Tabelle mit den
+Spalten **Inhalt**, **Art**, **Bewertung** (maskieren / Fehlalarm), **Gültigkeit** und
+**Bewertet am** (TT.MM.JJJJ aus `created_at`). Gültigkeit: „Alle meine Chats“ (`user`),
+„Team <Name>“ (`team`), „Für alle“ (`global`) oder bei `session` der **Titel des Chats** („Ein
+Chat“, wenn er nicht zu finden ist). Spaltenregeln stehen oben als „Spalte „Nachname““ mit
+denselben Spalten. Die Liste kommt seitenweise vom Dienst (Abschnitt 7.3): 100 Einträge,
+„Weitere laden“ hängt die nächsten an, Suche (verzögert), Gültigkeit und Sortierung fragt der
+Dienst neu; ein Dienst ohne `total` schickt alles, dann sucht, filtert und sortiert das Plugin
+selbst. Einträge von Team und für alle (`own: false`) stehen in der Liste, lassen sich aber
+weder wählen noch zurücksetzen; fehlt `own`, gilt der Eintrag als eigener.
+
+| | Terminal | Desktop-App und Brain-Agent-App |
+|---|---|---|
+| Spalten | Titel = Inhalt; darunter Art · Bewertung · Gültigkeit; rechts das Datum | je eine Spalte |
+| Suchen | tippen: erste Zeile „Alle durchsuchen: „…““ fragt den Dienst, darunter die geladenen Treffer; oder Zeile „Suchen …“ / `alt+f` | Suchfeld |
+| Gültigkeit | Zeile „Gültigkeit …“ / `alt+g`: Alle meine Chats, Team, Für alle, Einzelne Chats (mehrere; keine = alle) | Chips mit Anzahl |
+| Sortieren | `ctrl+s`: Inhalt → Art → Bewertung → Gültigkeit → Bewertet am (neueste zuerst) → wie geliefert | Klick auf den Spaltenkopf, nochmals dreht |
+| Einzelne / markierte zurücksetzen | Enter / `tab`, `alt+a` oder Zeile „Treffer markieren …“, dann `ctrl+r` | „Zurücksetzen“ in der Zeile / Häkchen und „Zurücksetzen“ |
+| Alle gefundenen zurücksetzen | Zeile „Alle gefundenen zurücksetzen (n)“ / `alt+r` | gleichnamige Schaltfläche, Rückfrage in der Leiste |
+
+Die Zeilen oben in der Liste des Terminals gibt es, weil Option nicht in jedem macOS-Terminal als
+Meta-Taste gilt (Terminal.app, iTerm2 ohne Einstellung): `alt+…` kommt dort nicht an.
+
+- **Suche:** höchstens 100 Zeichen (der Dienst nimmt bis 200, der App-Dienst begrenzt die Länge
+  der Anfrage); im Suchfeld bleibt stehen, was getippt ist, auch Leerzeichen, und ein Neuaufbau
+  während des Tippens nimmt nichts zurück. An den Dienst geht die Suche ohne Leerraum an den Enden.
+- **Seiten:** „Weitere laden“ fragt eine Seite nach der anderen (während eine kommt, ist die
+  Schaltfläche gesperrt). Jede neue Suche, Gültigkeit oder Sortierung zählt einen Zähler hoch;
+  eine Antwort auf eine ältere Anfrage wird verworfen.
+- **Verborgene Werte:** Einträge von Team oder für alle, deren Text der Nutzer nicht sehen darf,
+  schickt der Dienst mit `text: null` und `hidden: true`. Sie stehen als „••••“ in der Spalte
+  Inhalt, werden von keiner Suche gefunden, stehen beim Sortieren nach Inhalt vorn (aufsteigend)
+  bzw. hinten und lassen sich weder wählen noch zurücksetzen.
+- **Schlüssel der Zeilen:** Ebene, Kennung, Art und Text; eine eigene Entscheidung für alle meine
+  Chats und eine für alle teilen sich `scope_id: "GLOBAL"` und unterscheiden sich so an der Ebene.
+  Verborgene Werte unterscheiden sich an Zeitpunkt und Platz in der Liste.
+
+„Alle gefundenen zurücksetzen“ zählt nur Eigenes (`session`, `user`, eigene Spaltenregeln) und
+ruft `POST /v1/decisions/reset-matching` mit Suche und Gültigkeit; eigene Spaltenregeln des
+Filters werden einzeln gelöscht. Die Rückmeldung „n zurückgesetzt.“ zählt beides. Die Titel der Chats werden nur für die gezeigten Zeilen
+gesucht und je Chat gemerkt: im Terminal aus opencodes Sitzungsdaten (`ctx.data.session`), in
+der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in der App aus ihrer
+Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
+die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
+
+### 7.3 Gemerkte Entscheidungen: was für mich gilt (ab Dienst 1.5.6)
+
+Die Liste zeigt einem Nutzer alles, was für ihn gilt, je mit Geltung (`level`) – Team und alle
+nur, wenn `limit` mitgeht (siehe unten):
+
+| `level` | Bedeutung | `own` | Zurücksetzen |
+|---|---|---|---|
+| `session` | nur in einem meiner Chats (`scope_id` = Chat) | `true` | ja |
+| `user` | in allen meinen Chats (`scope_id: "GLOBAL"`, wie bisher) | `true` | ja |
+| `team` | für eines meiner Teams (`scope_id: "team:<id>"`, `name` = Teamname) | `false` | nein |
+| `global` | für alle (`scope_id: "GLOBAL"`; Herkunft `bestand`, `rule` oder `admin`) | `false` | nein |
+
+Jeder Eintrag: `scope_id`, `level`, `name` (Teamname bei `team`, sonst leer), `entity_type`,
+`norm_key`, `text`, `decision`, `created_at` (wie gespeichert), `origin`, `own`. **Verdeckt:**
+Was ein Team oder alle als personenbezogen decken (`own: false`, `decision: "confirmed"`), kommt
+ohne Wert: `text: null`, `norm_key: null`, dazu `hidden: true` – der Nutzer erfährt, dass eine
+Entscheidung gilt, nicht welcher Wert. Freigegebenes von Team und allen (`false_positive`, keine
+personenbezogenen Daten) bleibt lesbar. Teams sind die,
+denen der Nutzer laut Router angehört; Entscheidungen anderer Teams und anderer Nutzer sieht er
+nicht. Gibt es für denselben Wert eine eigene Entscheidung und eine des Teams oder für alle,
+stehen beide in der Liste (die eigene gilt, Abschnitt 7.1). Die Verwaltung (Dienstschlüssel)
+sieht alles, jeden Eintrag mit `own: true`.
+
+**Seitenweise (ab 1.5.6).** Entscheidungen für alle (`bestand`) können Tausende sein. Deshalb
+filtert, sortiert und teilt der Dienst die Liste selbst:
+
+| Parameter | Wirkung |
+|---|---|
+| `q` | Teiltext von Text oder Schlüssel, ohne Groß-/Kleinschreibung (auch Umlaute); für einen Nutzer nur in Eigenem und in Freigegebenem von Team und allen – verdeckte Werte findet keine Suche (sonst ließe sich die Liste der anderen abfragen) |
+| `level` | `session`, `user`, `team`, `global`; mehrfach oder mit Komma, doppelte zählen einmal |
+| `decision` | `confirmed` oder `false_positive` |
+| `entity_type` | eine Art, z. B. `PERSON` |
+| `sort` | `created_at` (Vorgabe), `text` (verdeckte Einträge ohne Wert: bei `asc` vorn, bei `desc` hinten, nie dazwischen), `entity_type`, `decision`, `reach` (Chat → ich → Team → alle; Teams nach Name, sonst neueste zuerst; auch ohne Teams bzw. ohne bekannte Teamnamen) |
+| `order` | `asc` / `desc`; Vorgabe `desc` bei `created_at`, sonst `asc` |
+| `limit`, `offset` | eine Seite, `limit` höchstens 500 |
+
+Mit `limit` antwortet der Dienst `{decisions, total, counts}`: `total` zählt alle Treffer des
+Filters, `counts` je Ebene (`session`, `user`, `team`, `global`) mit `q`, `decision` und
+`entity_type`, aber ohne den `level`-Filter (für die Reiter der Oberfläche). Ohne `limit` kommt
+wie bisher die ganze Liste `{decisions}` und für einen Nutzer **nur das Eigene** (`session`,
+`user`, dazu die neuen Felder): Ältere Plugins auf den Geräten fragen so und würden Einträge für
+alle (`scope_id: "GLOBAL"`) sonst als „alle meine Chats“ zeigen. Neue Oberflächen schicken
+immer `limit`.
+Indizes `decisions (scope_id, created_at)` und `decisions (created_at)` legt der Dienst beim
+Start selbst an. Gemessen mit 20 000 Entscheidungen für alle, 4 000 eigenen, 1 000 in Chats und
+500 des Teams: eine Seite mit 100 Einträgen 8–16 ms, mit `offset` 20 000 rund 33 ms, die ganze
+Liste ohne `limit` rund 46 ms.
+
+**Zurücksetzen.** Ein Nutzer setzt nur Eigenes zurück: `POST /v1/decisions` mit `reset` wirkt
+auf seine Entscheidung für alle seine Chats bzw. den eigenen Chat; `team:…`, `user:…` oder
+`GLOBAL` als Chat-Kennung weist der Dienst ab (400), den Chat eines anderen ebenso (403). Eine
+Entscheidung des Teams oder für alle bleibt dabei unberührt. `POST /v1/decisions/reset-matching`
+`{q, level, decision, entity_type}` setzt alle eigenen Entscheidungen zurück, die dem Filter der
+Liste entsprechen (nur `session` und `user`), und antwortet `{reset, kept}`: `reset` zählt die
+tatsächlich gelöschten Einträge, `kept` die passenden von Team und alle, die stehen bleiben (mit
+`q` wie in der Liste ohne verdeckte Werte). Für die Verwaltung ist der Aufruf
+gesperrt (403), sie löscht einzeln in der Weboberfläche. Danach gilt wieder, was von weiter
+außen gilt (Team, alle); der Vorgang steht im Protokoll (`decisions_reset`).
+
+`GET /v1/column-rules` trägt ebenfalls `own`; mit `all=1` zeigt es einem Nutzer auch die
+Spaltenregeln seiner Teams und für alle (`own: false`, `name` = Teamname), ohne `all` wie bisher
+nur die eigenen. Bei fremden Regeln ist `source` leer (`null`): Es nennt Datei, Befehl oder Suche
+des Aufrufs, aus dem die Spalte kam, und kann Werte aus anderen Chats tragen; die Spaltenbezeichnung
+(`label`) bleibt. Löschen kann er nur die eigenen.
 
 ## 8. Lokale Modelle und streng vertrauliche Daten
 
@@ -819,7 +936,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/deanonymize` `{session_id, texts}` |
 | Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
-| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer nur die eigenen; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“), `GET /v1/column-rules`, `DELETE /v1/column-rules/{id}` |
+| Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer seine eigenen, ab 1.5.6 mit `limit` auch die seiner Teams und für alle, mit `own` und `name`, gedeckte davon mit `hidden: true` ohne `text`/`norm_key`; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“; ab 1.5.6 seitenweise mit `limit`, `offset`, `q`, `level`, `decision`, `entity_type`, `sort`, `order`, Abschnitt 7.3), `POST /v1/decisions/reset-matching` (ab 1.5.6), `GET /v1/column-rules` (ab 1.5.6 mit `own`, mit `all=1` auch Team und alle), `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
@@ -863,13 +980,17 @@ Der Dienst führt keine Nutzer. Personen, Teams und ihre Schlüssel verwaltet de
   Entscheidung für den Chat). Jeder andere Nutzer bekommt für diesen Chat 403, auf jeder Route:
   Werte, Funde, Export, Löschen, Prüfungen (sehen, übernehmen, abwarten, entscheiden),
   Entscheidungen und Protokoll des Chats. `GET /v1/sessions`, `GET /v1/review/pending` und
-  `GET /v1/decisions` zeigen einem Nutzer nur Eigenes.
+  `GET /v1/decisions` zeigen einem Nutzer nur Eigenes (`GET /v1/decisions` ab 1.5.6 dazu, was
+  seine Teams und alle entschieden haben, wenn `limit` mitgeht – gedeckte Werte davon verdeckt,
+  Abschnitt 7.3).
 - **Chats von früher** haben keinen Besitzer. Wer einen fortsetzt, übernimmt ihn; bis dahin
   erreicht ihn nur die Verwaltung. Ein gelöschter Chat ist wieder frei.
 - **Nur Verwaltung:** `POST /v1/sessions/purge` und `GET /v1/events` ohne Chat.
 - **Entscheidungen je Nutzer (ab 1.3.0):** Was ein Nutzer entscheidet, gilt für ihn; Team und
   alle folgen aus Stimmen (Abschnitt 7.1). `GET /v1/decisions` und `GET /v1/column-rules` zeigen
-  einem Nutzer nur die eigenen Einträge, nicht die Werte anderer. Als Chat-Kennung sind `GLOBAL`,
+  einem Nutzer die eigenen Einträge und (ab 1.5.6, mit `limit` bzw. `all=1`) die seiner Teams und für alle, nie die
+  anderer Nutzer oder fremder Teams; gedeckte Werte von Team und allen und die Herkunft (`source`)
+  fremder Spaltenregeln bleiben verdeckt; zurücksetzen kann er nur die eigenen (`own: true`). Als Chat-Kennung sind `GLOBAL`,
   `user:…` und `team:…` nicht zulässig.
 - Die vorab geprüften Textstücke (Abschnitt 11) teilen sich alle; sie enthalten Funde, keine
   Zuordnung zu Chats.

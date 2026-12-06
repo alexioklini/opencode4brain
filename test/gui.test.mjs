@@ -65,13 +65,13 @@ const TABLE_REVIEW = { id: "r1", session_id: "ses_1", items: [
     column: { headers: ["E-Mail"], format: "csv", rows: 5000, count: 2, samples: ["a@b.at", "p@b.at"] } },
 ] }
 
-function start({ pending = [REVIEW], findings = [], wissen = null } = {}) {
+function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [], rules = [], titles = {} } = {}) {
   const calls = []
   const toasts = []
   const commands = []
   const host = new Node("host")
   const listeners = {}
-  const state = { pending, findings, confirm: true, decisions: [] }
+  const state = { pending, findings, confirm: true, decisions, rules }
   const answer = (method, path, body) => {
     calls.push({ method, path, body })
     if (path.endsWith("/attend")) return state.pending[0] || {}
@@ -101,7 +101,22 @@ function start({ pending = [REVIEW], findings = [], wissen = null } = {}) {
       for (const finding of state.findings) if (finding.col && finding.col.key === body.key) finding.rating = body.decision
       return { status: "ok" }
     }
-    if (path === "/v1/decisions" && method === "GET") return { decisions: state.decisions }
+    if (path.startsWith("/v1/decisions?")) {
+      // A service that pages, filters and sorts.
+      const query = new URLSearchParams(path.split("?")[1])
+      const levels = (query.get("level") || "").split(",").filter(Boolean)
+      let list = state.decisions.filter((item) => (!levels.length || levels.includes(item.level))
+        && (!query.get("q") || (item.text || "").toLowerCase().includes(query.get("q").toLowerCase())))
+      const rank = { session: 0, user: 1, team: 2, global: 3 }
+      if (query.get("sort") === "reach") list = [...list].sort((a, b) => (rank[a.level] - rank[b.level]) * (query.get("order") === "desc" ? -1 : 1))
+      if (query.get("sort") === "created_at") list = [...list].sort((a, b) => a.created_at.localeCompare(b.created_at) * (query.get("order") === "desc" ? -1 : 1))
+      const offset = Number(query.get("offset") || 0)
+      const counts = { session: 0, user: 0, team: 0, global: 0 }
+      for (const item of state.decisions) counts[item.level]++
+      return { decisions: list.slice(offset, offset + Number(query.get("limit"))), total: list.length, counts }
+    }
+    if (path.startsWith("/v1/column-rules")) return { rules: state.rules }
+    if (path === "/v1/decisions/reset-matching") return { reset: 3, kept: 1 }
     if (path === "/v1/decisions") {
       // The service takes the rating: the next list shows it.
       for (const decision of (body && body.decisions) || []) {
@@ -145,7 +160,10 @@ function start({ pending = [REVIEW], findings = [], wissen = null } = {}) {
       Button: (p) => { const node = new Node("button"); node.textContent = [].concat(p.children).join(""); node.onclick = p.onClick; return node },
       Dialog: (p) => { const node = new Node("section"); node.title = p.title; node.append(p.children, p.footer); return node },
     },
-    sessions: { current: () => ({ id: "ses_1", directory: "/work/kredit" }) },
+    sessions: { current: () => ({ id: "ses_1", directory: "/work/kredit", server: {
+      data: { session: { missing: (id) => !(id in titles) || id === "ses_far", get: (id) => ({ id, title: titles[id] }) } },
+      client: { session: { get: async ({ sessionID }) => ({ id: sessionID, title: sessionID === "ses_far" ? titles.ses_far : undefined }) } },
+    } }) },
     servers: { list: () => ["sidecar"], get: () => ({ data: { on: (type, handler) => { listeners[type] = handler; return () => {} } } }) },
     add: (_registry, make) => commands.push(make()),
     main: () => ({
@@ -166,6 +184,14 @@ function start({ pending = [REVIEW], findings = [], wissen = null } = {}) {
     await settle()
   }
   return { host, calls, toasts, commands, state, settle, tick: announce, listeners, ctx }
+}
+
+// "Bewertet" starts closed: a click on its head opens it.
+async function openRated(app) {
+  const head = app.host.find((node) => node.tag === "button" && node.textContent.startsWith("▸ Bewertet"))[0]
+  assert.ok(head, "a closed part „Bewertet“")
+  await head.click()
+  await app.settle()
 }
 
 test("a review opens on the event from the server half; another chat's review is left alone", async () => {
@@ -203,7 +229,7 @@ test("choices per finding are applied in one step", async () => {
   assert.equal(app.calls.filter((call) => call.path.endsWith("/resolve")).length, 1, "closing after deciding does not decide again")
 })
 
-test("type chips filter; what is selected is rated at once and moves down", async () => {
+test("type chips filter; what is selected is rated at once and stays in its place", async () => {
   const app = start()
   await app.settle()
   await app.tick()
@@ -216,7 +242,9 @@ test("type chips filter; what is selected is rated at once and moves down", asyn
   assert.match(app.host.selection.text, /2 ausgewählt/)
   await app.host.selection.button("nur dieser Chat").click()
   await app.settle()
-  assert.match(app.host.text, /Ohne Entscheidung \(0\)[\s\S]*Bewertet \(2\)/)
+  assert.match(app.host.text, /Ohne Entscheidung \(2\)/)
+  assert.ok(!/Bewertet/.test(app.host.text), "nothing moves while the dialog is open")
+  assert.equal(app.host.find((node) => node.attributes.role === "group").length, 2)
   assert.match(app.host.selection.text, /0 ausgewählt/)
   await app.host.button("Übernehmen und fortfahren").click()
   await app.settle()
@@ -307,6 +335,7 @@ test("/pii lists the chat's values; a rating can be changed and reset", async ()
   await app.settle()
   app.commands.find((command) => command.id === "review").run()
   await app.settle()
+  await openRated(app)
   assert.match(app.host.text, /2 Werte · 1 ohne Entscheidung/)
   assert.match(app.host.text, /Schreibweisen: Lukas Maier · L\. Maier/)
   const strong = app.host.find((node) => node.tag === "strong").map((node) => node.textContent)
@@ -334,6 +363,7 @@ test("/pii keeps a rated value in its place; reset only where there is something
   await app.settle()
   app.commands.find((command) => command.id === "review").run()
   await app.settle()
+  await openRated(app)
   const names = () => app.host.find((node) => node.tag === "strong").map((node) => node.textContent)
   const resets = () => app.host.find((node) => node.tag === "button" && node.title === "Entscheidung löschen")
   assert.deepEqual(names(), ["AT61 1904 3002 3457 3201", "Lukas Maier"])
@@ -355,6 +385,7 @@ test("columns sort the list: by content, turned on a second click; the parts sta
   await app.settle()
   app.commands.find((command) => command.id === "review").run()
   await app.settle()
+  await openRated(app)
   const names = () => app.host.find((node) => node.tag === "strong").map((node) => node.textContent)
   const head = (label) => app.host.find((node) => node.tag === "button" && node.textContent.startsWith(label) && node.attributes["aria-sort"])[0]
   await head("Inhalt").click()
@@ -381,6 +412,7 @@ test("/pii with a large table: column values are one line per type, the rest loa
   await app.settle()
   app.commands.find((command) => command.id === "review").run()
   await app.settle()
+  await openRated(app)
   const asked = () => app.calls.filter((call) => call.path.includes("/findings")).map((call) => call.path.split("?")[1])
   assert.deepEqual(asked(), ["limit=1000&columns=group"], "up to 1000 at once, so sorting covers them all")
   assert.match(app.host.text, /1350 Werte · 150 ohne Entscheidung/)
@@ -417,6 +449,7 @@ test("/pii: search, shift selects a range, a whole column is rated in one go", a
   await app.settle()
   app.commands.find((command) => command.id === "review").run()
   await app.settle()
+  await openRated(app)
   const names = () => app.host.find((node) => node.tag === "strong").map((node) => node.textContent)
   // The column: one line, with its name, rated as a whole.
   assert.match(app.host.text, /Spalte „Nachname“ · 3 Werte/)
@@ -445,6 +478,172 @@ test("/pii: search, shift selects a range, a whole column is rated in one go", a
   await new Promise((resolve) => setTimeout(resolve, 150))
   await app.settle()
   assert.deepEqual(names(), ["Person 5"])
+})
+
+test("/pii: „Bewertet“ starts closed and opens on a click; „Ohne Entscheidung“ open", async () => {
+  const app = start({ pending: [], findings: [
+    { entity_type: "PERSON", index: 1, token: "[[PERSON_1]]", text: "Lukas Maier", surfaces: ["Lukas Maier"], masked: true, rating: "confirmed" },
+    { entity_type: "IBAN_CODE", index: 1, token: "[[IBAN_CODE_1]]", text: "AT61", surfaces: ["AT61"], masked: true, rating: "open" },
+  ] })
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  const names = () => app.host.find((node) => node.tag === "strong").map((node) => node.textContent)
+  const head = (label) => app.host.find((node) => node.tag === "button" && node.textContent.includes(label))[0]
+  assert.equal(head("Ohne Entscheidung").textContent, "▾ Ohne Entscheidung (1)")
+  assert.equal(head("Bewertet").textContent, "▸ Bewertet (1)")
+  assert.equal(head("Bewertet").attributes["aria-expanded"], "false")
+  assert.deepEqual(names(), ["AT61"], "a closed part builds no rows")
+  await head("Bewertet").click()
+  await app.settle()
+  assert.deepEqual(names(), ["AT61", "Lukas Maier"])
+  await head("Ohne Entscheidung").click()
+  await app.settle()
+  assert.deepEqual(names(), ["Lukas Maier"])
+  assert.equal(head("Ohne Entscheidung").textContent, "▸ Ohne Entscheidung (1)")
+})
+
+test("remembered decisions: own columns, chat titles, sort by date and Gültigkeit, pages, chips, reset of all found", async () => {
+  const many = Array.from({ length: 105 }, (_, i) => ({ scope_id: "ses_9", level: "session", entity_type: "PERSON", text: "Wert " + i,
+    decision: "confirmed", created_at: "2026-02-01 10:00:00", own: true }))
+  const app = start({ pending: [], titles: { ses_1: "Kreditantrag Huber", ses_far: "Alter Chat" }, rules: [
+    { id: 5, label: "IBAN", entity_type: "IBAN_CODE", decision: "confirmed", level: "user", own: true, created_at: "2026-01-02 09:00:00" },
+  ], decisions: [
+    { scope_id: "team:1", level: "team", name: "Buchhaltung", entity_type: "PERSON", text: "Team-Wert", decision: "false_positive", created_at: "2026-03-01 08:00:00", own: false },
+    { scope_id: "ses_1", level: "session", entity_type: "PERSON", text: "Im Chat", decision: "confirmed", created_at: "2026-03-05 08:00:00" },
+    { scope_id: "ses_far", level: "session", entity_type: "PERSON", text: "Fern", decision: "confirmed", created_at: "2026-01-05 08:00:00" },
+    ...many,
+  ] })
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  await app.host.button("Gemerkte Entscheidungen").click()
+  await app.settle()
+  const rows = () => app.host.find((node) => "data-row" in node.attributes)
+  const cells = (row) => row.children.slice(1, 6).map((cell) => cell.textContent)
+  const asked = () => app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).map((call) => call.path.split("?")[1])
+  assert.deepEqual(asked(), ["limit=100&offset=0"])
+  assert.ok(app.calls.some((call) => call.path === "/v1/column-rules?all=1"))
+  assert.equal(rows().length, 101, "the rule and one page")
+  assert.deepEqual(cells(rows()[0]), ["Spalte „IBAN“", "IBAN", "maskieren", "Alle meine Chats", "02.01.2026"])
+  assert.deepEqual(cells(rows()[1]), ["Team-Wert", "Person", "Fehlalarm", "Team Buchhaltung", "01.03.2026"])
+  assert.deepEqual(cells(rows()[2]).slice(3), ["Kreditantrag Huber", "05.03.2026"])
+  assert.equal(cells(rows()[3])[3], "Alter Chat", "asked of the server")
+  assert.equal(cells(rows()[4])[3], "Ein Chat")
+  // A team's decision: no box, no reset.
+  assert.equal(rows()[1].find((node) => node.tag === "input").length, 0)
+  assert.equal(rows()[1].find((node) => node.tag === "button").length, 0)
+  assert.equal(rows()[2].find((node) => node.tag === "input").length, 1)
+  // Every column sorts, through the service.
+  const head = (label) => app.host.find((node) => node.tag === "button" && node.textContent.startsWith(label) && node.attributes["aria-sort"])[0]
+  assert.deepEqual(app.host.find((node) => node.attributes["aria-sort"]).map((node) => node.textContent), ["Inhalt", "Art", "Bewertung", "Gültigkeit", "Bewertet am"])
+  await head("Bewertet am").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=0&sort=created_at&order=asc")
+  assert.equal(cells(rows()[1])[0], "Fern")
+  await head("Gültigkeit").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=0&sort=reach&order=asc")
+  // The next page is appended.
+  await app.host.button("Weitere laden (8)").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=100&sort=reach&order=asc")
+  assert.equal(rows().length, 109)
+  // Gültigkeit chips with counts; several at once.
+  const chipOf = (label) => app.host.find((node) => node.tag === "button" && node.textContent.startsWith(label) && node.attributes["aria-pressed"])[0]
+  assert.equal(chipOf("Einzelne Chats").textContent, "Einzelne Chats 107")
+  assert.equal(chipOf("Alle meine Chats").textContent, "Alle meine Chats 1", "the user's column rule counts")
+  await chipOf("Team").click()
+  await app.settle()
+  await chipOf("Alle meine Chats").click()
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=0&level=team%2Cuser&sort=reach&order=asc")
+  // Reset of all found: only the own ones, asked in the dialog, then loaded anew.
+  assert.equal(app.host.button("Alle gefundenen zurücksetzen (1)").textContent, "Alle gefundenen zurücksetzen (1)")
+  await app.host.button("Alle gefundenen zurücksetzen (1)").click()
+  await app.settle()
+  assert.match(app.host.selection.text, /Alle 1 gefundenen Entscheidungen zurücksetzen\?/)
+  await app.host.selection.button("Zurücksetzen").click()
+  await app.settle()
+  assert.ok(app.calls.some((call) => call.method === "DELETE" && call.path === "/v1/column-rules/5"))
+  assert.deepEqual(app.calls.find((call) => call.path === "/v1/decisions/reset-matching").body, { q: "", level: ["team", "user"] })
+  assert.equal(app.toasts.at(-1).description, "4 zurückgesetzt.", "the column rule counts as well")
+})
+
+test("/pii: a value rated stays in „Ohne Entscheidung“ until opened anew; „Alle auswählen“ only takes open parts", async () => {
+  const findings = [
+    { entity_type: "PERSON", index: 1, token: "[[PERSON_1]]", text: "Lukas Maier", surfaces: ["Lukas Maier"], masked: true, rating: "confirmed" },
+    { entity_type: "IBAN_CODE", index: 1, token: "[[IBAN_CODE_1]]", text: "AT61", surfaces: ["AT61"], masked: true, rating: "open" },
+    { entity_type: "PERSON", index: 2, token: "[[PERSON_2]]", text: "Anna Huber", surfaces: ["Anna Huber"], masked: true, rating: "open" },
+  ]
+  const app = start({ pending: [], findings })
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  const names = () => app.host.find((node) => node.tag === "strong").map((node) => node.textContent)
+  await app.host.check("Alle auswählen").click()
+  await app.settle()
+  assert.match(app.host.selection.text, /2 ausgewählt/, "not the rows of the closed part")
+  await app.host.selection.button("Fehlalarm").click()
+  await app.settle()
+  await app.host.selection.button("Merken").click()
+  await app.settle()
+  assert.deepEqual(names(), ["AT61", "Anna Huber"], "still in their place")
+  assert.match(app.host.text, /▾ Ohne Entscheidung/)
+  assert.match(app.host.text, /▸ Bewertet/)
+  assert.equal(app.calls.filter((call) => call.method === "POST" && call.path === "/v1/decisions").at(-1).body.decisions.length, 2)
+  // Opened anew: they are rated now.
+  app.host.button("Schließen").click()
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  assert.deepEqual(names(), [])
+  assert.match(app.host.text, /▸ Bewertet \(3\)/)
+})
+
+test("remembered decisions: the search keeps what is typed, at most 100; hidden values; the next page once", async () => {
+  const many = Array.from({ length: 150 }, (_, i) => ({ scope_id: "GLOBAL", level: "user", entity_type: "PERSON", text: "Wert " + i,
+    decision: "confirmed", created_at: "2026-02-01 10:00:00", own: true }))
+  const app = start({ pending: [], decisions: [
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: null, hidden: true, decision: "confirmed", created_at: "2026-03-01 08:00:00", own: false },
+    { scope_id: "GLOBAL", level: "global", entity_type: "PERSON", text: null, hidden: true, decision: "confirmed", created_at: "2026-03-01 08:00:00", own: false },
+    ...many,
+  ] })
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  await app.host.button("Gemerkte Entscheidungen").click()
+  await app.settle()
+  const rows = () => app.host.find((node) => "data-row" in node.attributes)
+  const asked = () => app.calls.filter((call) => call.path.startsWith("/v1/decisions?")).map((call) => call.path.split("?")[1])
+  assert.deepEqual(rows().slice(0, 2).map((row) => row.children[1].textContent), ["••••", "••••"])
+  assert.equal(rows()[0].find((node) => node.tag === "input").length, 0, "a hidden value cannot be chosen")
+  // „Weitere laden“ twice in a row: one page.
+  const more = app.host.button("Weitere laden (52)")
+  more.click()
+  more.click()
+  await app.settle()
+  assert.deepEqual(asked(), ["limit=100&offset=0", "limit=100&offset=100"])
+  assert.equal(rows().length, 152)
+  // The search: as typed, with its spaces; trimmed for the query; at most 100 characters.
+  const search = () => app.host.find((node) => node.tag === "input" && node.attributes["data-search"] !== undefined)[0]
+  assert.equal(search().maxLength, 100)
+  search().value = "Wert 1 "
+  search().listeners.input()
+  await new Promise((resolve) => setTimeout(resolve, 320))
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=0&q=Wert%201")
+  assert.equal(search().value, "Wert 1 ", "the space stays")
+  search().value = "Wert 1  "
+  search().listeners.input()
+  await new Promise((resolve) => setTimeout(resolve, 320))
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=0&q=Wert%201", "a space more asks nothing new")
+  search().value = "y".repeat(150)
+  search().listeners.input()
+  await new Promise((resolve) => setTimeout(resolve, 320))
+  await app.settle()
+  assert.equal(asked().at(-1), "limit=100&offset=0&q=" + "y".repeat(100))
 })
 
 test("/pii-status asks the service and shows what it holds", async () => {

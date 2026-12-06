@@ -335,6 +335,27 @@ func (a *appServer) chatsView() (map[string]any, error) {
 	return map[string]any{"chats": items, "folders": folders, "home": e.home}, nil
 }
 
+// chatTitles: the titles of chats by id, for the remembered PII decisions of single chats that
+// the list on the left does not hold (older or archived ones). Unknown ids are left out.
+var chatIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
+
+func (e *env) chatTitles(ids []string) map[string]string {
+	titles := map[string]string{}
+	for i, id := range ids {
+		if i == 100 {
+			break
+		}
+		if !chatIDPattern.MatchString(id) {
+			continue
+		}
+		var s ocSession
+		if e.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s) == nil {
+			titles[id] = s.Title
+		}
+	}
+	return titles
+}
+
 // newChat opens an empty chat in the folder; the app shows it at once.
 func (a *appServer) newChat(dir string) (string, error) {
 	e := a.base

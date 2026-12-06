@@ -1113,36 +1113,218 @@ class Engine:
             self.store.commit()
             self.global_epoch += 1
 
-    def decisions(self, scope_id: str | None = None, user: dict | None = None) -> list[dict]:
-        """The administration sees every decision. A user sees the own ones: those of the own
-        chats and those that hold for the user in every chat (shown with scope GLOBAL, as the
-        plugin names "all my chats")."""
-        with self.lock:
-            sql = "SELECT scope_id, entity_type, norm_key, raw_sample, decision, created_at, origin FROM decisions WHERE decision<>'blocked'"
-            rows = self.store.db.execute(sql + (" AND scope_id=?" if scope_id else "") + " ORDER BY created_at DESC, rowid DESC",
-                                         (scope_id,) if scope_id else ()).fetchall()
-            mine = None if user is None else self.store.owned(user["id"]) | {user_scope(user["id"])}
-            out = []
-            for r in rows:
-                if mine is not None and r[0] not in mine:
-                    continue
-                kind = level(r[0])
-                out.append({"scope_id": GLOBAL if user is not None and kind == "user" else r[0], "level": kind,
-                            "entity_type": r[1], "norm_key": r[2], "text": r[3], "decision": r[4], "created_at": r[5],
-                            "origin": r[6]})
-            return out
+    LEVELS = ("session", "user", "team", "global")
+    DECISION_SORTS = ("text", "entity_type", "decision", "reach", "created_at")
 
-    def column_rules(self, user: dict | None = None) -> list[dict]:
-        """Rules for whole columns: all of them for the administration, a user's own otherwise."""
+    def _team_names(self, user: dict | None) -> dict[str, str]:
+        """team scope -> name: a user's teams as the router named them, all known for the administration."""
+        if user is None:
+            return {scope: name for scope, name in self.store.names().items() if level(scope) == "team"}
+        teams = user.get("teams")
+        if teams is None:
+            teams = self.store.teams(user["id"])
+        return {team_scope(team["id"]): team.get("name") or "" for team in teams}
+
+    def _decision_filter(self, user: dict | None, teams: dict[str, str], scope_id: str | None, q: str,
+                         decision: str, entity_type: str) -> tuple[str, list, dict[str, tuple[str, list]]]:
+        """WHERE clause (without the levels) and, per level, the clause that selects it. For a user
+        the levels are what reaches her: her chats, herself, her teams, all. `q` finds for a user
+        only what she may read: her own ones and what her teams and all released (not PII); the
+        values her teams and all mask are hidden from her (`_HIDDEN`) and found by no search."""
+        where, args = ["decision<>'blocked'"], []
+        if scope_id:
+            where.append("scope_id=?")
+            args.append(scope_id)
+        parts = self._decision_parts(user, teams)
+        if q:
+            match = "(instr(fold(raw_sample), ?) > 0 OR instr(norm_key, ?) > 0)"
+            if user is None:
+                where.append(match)
+                args += [q.casefold(), q.casefold()]
+            else:
+                where.append(f"({match} AND ({parts['session'][0]} OR {parts['user'][0]} OR decision='false_positive'))")
+                args += [q.casefold(), q.casefold()] + parts["session"][1] + parts["user"][1]
+        if decision:
+            where.append("decision=?")
+            args.append(decision)
+        if entity_type:
+            where.append("entity_type=?")
+            args.append(entity_type)
+        return " AND ".join(where), args, parts
+
+    @staticmethod
+    def _decision_parts(user: dict | None, teams: dict[str, str]) -> dict[str, tuple[str, list]]:
+        """Per level the clause that selects its decisions."""
+        # scope ids of users and teams start with "user:" / "team:"; ";" follows ":" (a range the index serves).
+        if user is None:
+            parts = {"global": ("scope_id=?", [GLOBAL]),
+                     "user": ("(scope_id>=? AND scope_id<?)", [USER, USER[:-1] + ";"]),
+                     "team": ("(scope_id>=? AND scope_id<?)", [TEAM, TEAM[:-1] + ";"]),
+                     "session": ("(scope_id<>? AND NOT (scope_id>=? AND scope_id<?) AND NOT (scope_id>=? AND scope_id<?))",
+                                 [GLOBAL, USER, USER[:-1] + ";", TEAM, TEAM[:-1] + ";"])}
+        else:
+            parts = {"session": ("scope_id IN (SELECT session_id FROM session_owners WHERE user_id=?)", [user["id"]]),
+                     "user": ("scope_id=?", [user_scope(user["id"])]),
+                     "team": ("scope_id IN (%s)" % ",".join("?" * len(teams)), list(teams)) if teams else ("0", []),
+                     "global": ("scope_id=?", [GLOBAL])}
+        return parts
+
+    def decisions(self, scope_id: str | None = None, user: dict | None = None, *, q: str = "", levels=(),
+                  decision: str = "", entity_type: str = "", sort: str = "created_at", order: str = "",
+                  limit: int | None = None, offset: int = 0):
+        """The remembered decisions. The administration sees every one. A user sees what holds
+        for her: those of her chats (level session) and those for her in every chat (level user,
+        shown with scope GLOBAL, as the plugin names "all my chats") – `own`, she can reset them –
+        and those of her teams and for all, which she cannot.
+
+        Without `limit` the whole list as before paging (for a user her own ones only, as older
+        plugins expect). With `limit` one page, filtered and
+        sorted by the service: {"decisions", "total", "counts"}; `counts` per level ignore `levels`.
+        `sort`: text | entity_type | decision | reach (session, user, team, all; teams by name) |
+        created_at; `order` asc | desc (desc for created_at, asc otherwise)."""
+        if sort not in self.DECISION_SORTS:
+            raise ValueError("unknown sort: " + str(sort))
+        order = (order or ("desc" if sort == "created_at" else "asc")).lower()
+        if order not in ("asc", "desc"):
+            raise ValueError("unknown order: " + str(order))
+        levels = list(dict.fromkeys(one for one in levels if one)) or list(self.LEVELS)
+        if user is not None and limit is None:
+            # The whole list is what older plugins ask for: they would show the decisions of the
+            # teams and for all (scope GLOBAL) as the user's own. They get her own ones only.
+            levels = [one for one in levels if one in ("session", "user")] or ["0"]
         with self.lock:
+            teams = self._team_names(user)
+            where, args, parts = self._decision_filter(user, teams, scope_id, q, decision, entity_type)
+            parts["0"] = ("0", [])
+            chosen = " OR ".join(parts[one][0] for one in levels)
+            chosen_args = [arg for one in levels for arg in parts[one][1]]
+            rank = "CASE " + " ".join(f"WHEN {parts[one][0]} THEN {i}" for i, one in enumerate(self.LEVELS)) + " END"
+            rank_args = [arg for one in self.LEVELS for arg in parts[one][1]]
+            direction = order.upper()
+            if sort == "reach":
+                ordered = sorted(teams.items(), key=lambda item: item[1].casefold())
+                # Teams by name; one whose name is not known (yet) after them.
+                by_name = ("CASE scope_id " + " ".join("WHEN ? THEN ?" for _ in ordered) + f" ELSE {len(ordered)} END") if ordered else "NULL"
+                order_sql = f"{rank} {direction}, {by_name} ASC, created_at DESC, rowid DESC"
+                order_args = rank_args + [value for pair in ((scope, i) for i, (scope, _) in enumerate(ordered)) for value in pair]
+            else:
+                column = {"text": "raw_sample COLLATE NOCASE", "entity_type": "entity_type", "decision": "decision",
+                          "created_at": "created_at"}[sort]
+                order_args = []
+                if sort == "text" and user is not None:
+                    # Hidden values have no place among the others: their position would tell them.
+                    hidden = f"(decision='confirmed' AND ({parts['team'][0]} OR {parts['global'][0]}))"
+                    column = f"(CASE WHEN {hidden} THEN NULL ELSE raw_sample END) COLLATE NOCASE"
+                    order_args = parts["team"][1] + parts["global"][1]
+                order_sql = f"{column} {direction}, created_at DESC, rowid DESC"
+            sql = (f"SELECT scope_id, entity_type, norm_key, raw_sample, decision, created_at, origin FROM decisions "
+                   f"WHERE {where} AND ({chosen}) ORDER BY {order_sql}")
+            page_args = args + chosen_args + order_args
+            if limit is not None:
+                sql += " LIMIT ? OFFSET ?"
+                page_args += [int(limit), max(0, int(offset))]
+            names = teams if user is not None else self.store.names()
+            out = []
+            for r in self.store.db.execute(sql, page_args):
+                kind = level(r[0])
+                own = user is None or kind in ("session", "user")
+                entry = {"scope_id": GLOBAL if user is not None and kind == "user" else r[0], "level": kind,
+                         "name": names.get(r[0], "") if kind == "team" else "",
+                         "entity_type": r[1], "norm_key": r[2], "text": r[3], "decision": r[4], "created_at": r[5],
+                         "origin": r[6], "own": own}
+                if not own and r[4] == "confirmed":
+                    # What her teams or all mask is PII: she learns that it holds, not the value.
+                    entry.update(text=None, norm_key=None, hidden=True)
+                out.append(entry)
+            if limit is None:
+                return out
+            counts = dict.fromkeys(self.LEVELS, 0)
+            for kind, count in self.store.db.execute(
+                    f"SELECT {rank}, COUNT(*) FROM decisions WHERE {where} AND ({' OR '.join(parts[one][0] for one in self.LEVELS)}) "
+                    f"GROUP BY 1", rank_args + args + [arg for one in self.LEVELS for arg in parts[one][1]]):
+                if kind is not None:
+                    counts[self.LEVELS[kind]] = count
+            return {"decisions": out, "total": sum(counts[one] for one in levels), "counts": counts}
+
+    def reset_matching(self, user: dict, *, q: str = "", levels=(), decision: str = "", entity_type: str = "") -> dict:
+        """Resets a user's own decisions (her chats', her own) that match the filter of the list;
+        those of her teams and for all stay, they are counted as `kept`."""
+        levels = list(dict.fromkeys(one for one in levels if one)) or list(self.LEVELS)
+        with self.lock:
+            teams = self._team_names(user)
+            where, args, parts = self._decision_filter(user, teams, None, q, decision, entity_type)
+            rows = []
+            kept = 0
+            for one in levels:
+                clause, extra = parts[one]
+                found = self.store.db.execute(
+                    f"SELECT scope_id, entity_type, norm_key, raw_sample FROM decisions WHERE {where} AND {clause}",
+                    args + extra).fetchall()
+                if one in ("session", "user"):
+                    rows += found
+                else:
+                    kept += len(found)
+            done = 0
+            with self.store.batch():
+                for scope, etype, key, text in dict.fromkeys(rows):
+                    done += self._reset_one(scope, etype, key, text)
+            self.global_epoch += 1
+            self.store.event("decisions_reset", user=user["id"], reset=done, kept=kept,
+                             levels=sorted(levels), filtered=bool(q or decision or entity_type))
+            return {"reset": done, "kept": kept}
+
+    def _reset_one(self, scope: str, etype: str, key: str, text: str) -> int:
+        """One own decision of a user away (as "reset" in `_decide`, but only this scope's):
+        what holds from further out applies again. Returns the rows deleted."""
+        store = self.store
+        deleted = store.db.execute("DELETE FROM decisions WHERE scope_id=? AND entity_type=? AND norm_key=?",
+                                   (scope, etype, key)).rowcount
+        if not deleted:
+            return 0
+        changed = {scope}
+        session = ""
+        if level(scope) == "user":
+            changed |= self._derive(etype, key)   # her vote is gone
+        else:
+            session = scope
+            vault = self.vault(scope)
+            entity = vault.find(text, etype) if text else None
+            if entity is None:
+                entity = vault.entities.get(vault.by_norm.get((etype, key)))
+            if entity is not None:
+                found = store.effective(store.scopes(scope), etype, key)
+                vault.set_origin(entity, "confirmed" if found and found[0] == "confirmed" else "auto")
+                vault.set_status(entity, "released" if found and found[0] == "false_positive" else "active")
+                vault.note(entity.entity_type, entity.norm_key, "fp_known" if entity.status == "released"
+                           else "known" if found else "auto", decided=True)
+            else:
+                vault.forget(etype, key)
+        self._follow(etype, key, session, changed)
+        return deleted
+
+    def column_rules(self, user: dict | None = None, wide: bool = False) -> list[dict]:
+        """Rules for whole columns: all of them for the administration; for a user her own (`own`),
+        with `wide` also those of her teams and for all, which hold for her as well."""
+        with self.lock:
+            if user is None:
+                reach = None
+            else:
+                reach = self.store.owned(user["id"]) | {user_scope(user["id"])}
+                if wide:
+                    reach |= {GLOBAL} | set(self._team_names(user))
             mine = None if user is None else self.store.owned(user["id"]) | {user_scope(user["id"])}
             names = self.store.names()
+            if user is not None:
+                names.update(self._team_names(user))
+            # `source` (file, command, search of the call the column came from) can carry values of
+            # someone else's chat: a user reads it on her own rules only.
             return [{"id": r[0], "level": level(r[1]), "scope_id": r[1], "name": names.get(r[1], ""), "entity_type": r[2],
-                     "label": r[3], "source": r[4], "decision": r[5], "origin": r[6], "created_at": r[7]}
+                     "label": r[3], "source": r[4] if mine is None or r[1] in mine else None, "decision": r[5],
+                     "origin": r[6], "created_at": r[7], "own": mine is None or r[1] in mine}
                     for r in self.store.db.execute(
                         "SELECT id, scope_id, entity_type, label, source, decision, origin, created_at FROM column_rules "
                         "ORDER BY created_at DESC, id DESC")
-                    if mine is None or r[1] in mine]
+                    if reach is None or r[1] in reach]
 
     def drop_column_rule(self, rule_id: int, user: dict | None = None, widen: bool = False) -> bool:
         """Takes a rule away; with `widen` (administration only) it holds for all from now on.

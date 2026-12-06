@@ -382,6 +382,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, view)
 		case "pii":
 			answer(w, 200, a.piiSettings())
+		case "chat/titles":
+			// Titles of chats for the remembered PII decisions (ui/pii.js): ids separated by commas.
+			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
 		case "chat":
 			// Where the chat on the right is shown.
 			answer(w, 200, map[string]string{"base": a.proxy.origin(), "key": a.proxy.serverKey()})

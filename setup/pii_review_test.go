@@ -89,6 +89,11 @@ func TestPiiCallPassesOnlyTheReviewWithTheUsersKey(t *testing.T) {
 		t.Errorf("at the vault: %q", seen)
 	}
 	for _, ok := range [][2]string{{"GET", "/v1/sessions/ses_1/findings?limit=100&columns=group"}, {"GET", "/v1/decisions"},
+		{"GET", "/v1/decisions?limit=100&offset=200&q=M%C3%BCller%20%28x%29&level=user%2Csession&sort=reach&order=desc"},
+		{"POST", "/v1/decisions/reset-matching"},
+		{"GET", "/v1/column-rules?all=1"},
+		// The longest search: 100 characters of three bytes each, encoded.
+		{"GET", "/v1/decisions?limit=100&offset=100000&q=" + strings.Repeat("%E2%82%AC", 100) + "&level=session%2Cuser%2Cteam%2Cglobal&sort=created_at&order=desc"},
 		{"GET", "/v1/column-rules"}, {"POST", "/v1/decisions"}, {"DELETE", "/v1/column-rules/7"}, {"POST", "/v1/sessions/ses_1/columns"}} {
 		if code, _ := call(ok[0], ok[1], ""); code != 200 {
 			t.Errorf("%s %s refused: %d", ok[0], ok[1], code)
@@ -100,7 +105,8 @@ func TestPiiCallPassesOnlyTheReviewWithTheUsersKey(t *testing.T) {
 	seen = seen[:1]
 	for _, bad := range [][2]string{{"GET", "/v1/review/r-1/attend"}, {"POST", "/v1/review/../stats/attend"},
 		{"POST", "/v1/sessions/x/findings"}, {"GET", "/v1/stats"}, {"GET", "/v1/sessions"}, {"DELETE", "/v1/sessions/x"},
-		{"GET", "/v1/sessions/x/export"}, {"DELETE", "/v1/decisions"}, {"GET", "/v1/sessions/x/findings?a=b#c"}} {
+		{"GET", "/v1/sessions/x/export"}, {"DELETE", "/v1/decisions"}, {"GET", "/v1/sessions/x/findings?a=b#c"},
+		{"GET", "/v1/decisions?q=a b"}, {"GET", "/v1/decisions?q=" + strings.Repeat("a", 1300)}, {"GET", "/v1/decisions/reset-matching"}, {"POST", "/v1/decisions/x"}} {
 		if code, _ := call(bad[0], bad[1], ""); code != 400 {
 			t.Errorf("%s %s passed: %d", bad[0], bad[1], code)
 		}

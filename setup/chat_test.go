@@ -68,6 +68,8 @@ func newFakeOcService(t *testing.T, d *device) *fakeOcService {
 			data(`{"id":"s-new"}`)
 		case r.URL.Path == "/api/session/active":
 			data(`{"s-busy":{"type":"running"},"s-wait-child":{"type":"running"}}`)
+		case r.URL.Path == "/api/session/s-idle" && r.Method == "GET":
+			data(`{"id":"s-idle","title":"Gelesen"}`)
 		case r.URL.Path == "/api/session/s-wait-child":
 			data(`{"id":"s-wait-child","parentID":"s-wait"}`)
 		case r.URL.Path == "/api/session/s-wait-child/permission":
@@ -310,5 +312,15 @@ func TestDeleteAutomation(t *testing.T) {
 	defer f.mu.Unlock()
 	if strings.Join(f.deleted, ",") != "aut_2" {
 		t.Errorf("deleted: %v", f.deleted)
+	}
+}
+
+// The titles of chats for the remembered PII decisions: known ones by id, the rest left out.
+func TestChatTitlesById(t *testing.T) {
+	d := newDevice(t)
+	newFakeOcService(t, d)
+	titles := d.env().chatTitles([]string{"s-idle", "s-wait-child", "unbekannt", "../x"})
+	if len(titles) != 2 || titles["s-idle"] != "Gelesen" || titles["s-wait-child"] != "" {
+		t.Errorf("titles: %v", titles)
 	}
 }
