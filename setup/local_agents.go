@@ -15,6 +15,7 @@ package main
 // The file is ~/.brain-setup/agents-local.json; only the app (and »brain-setup agents …«) write it.
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -564,6 +565,21 @@ func (e *env) saveExecution(x localExecution) (*localExecution, error) {
 	if p := checkExecution(x, def); len(p) > 0 {
 		return nil, problemList(p)
 	}
+	// The trigger as it stood: a new or changed one names an event its connector offers, and
+	// the automation of a changed one is made anew (faehigkeiten_events.go).
+	var before *localExecution
+	if d, err := e.readLocal(); err == nil && x.ID != "" {
+		if have := d.execution(x.ID); have != nil {
+			copy := *have
+			before = &copy
+		}
+	}
+	if p := e.checkEvent(x, before); len(p) > 0 {
+		return nil, problemList(p)
+	}
+	if x.Mode == "event" && x.Event != nil && string(bytes.TrimSpace(x.Event.Args)) == "null" {
+		x.Event.Args = nil
+	}
 	if x.Mode != "schedule" {
 		x.Schedule = nil
 	}
@@ -594,6 +610,9 @@ func (e *env) saveExecution(x localExecution) (*localExecution, error) {
 		*have = x
 		return nil
 	})
+	if err == nil && before != nil && before.Mode == "event" && before.Event != nil && x.Event != nil && !sameEvent(before.Event, x.Event) {
+		e.redoEvent(x.ID)
+	}
 	return &x, err
 }
 
@@ -695,4 +714,15 @@ func (e *env) eventTried(tag string) bool {
 	data, _ := json.Marshal(tried)
 	writeAtomic(e.eventsTriedFile(), data, 0o600)
 	return false
+}
+
+// sameEvent: the same connector, event and filters.
+func sameEvent(a, b *agentEvent) bool {
+	args := func(raw json.RawMessage) []byte {
+		if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
+			return []byte(`{}`)
+		}
+		return raw
+	}
+	return a.Server == b.Server && a.Event == b.Event && sameJSON(args(a.Args), args(b.Args))
 }

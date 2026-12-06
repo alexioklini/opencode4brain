@@ -288,6 +288,11 @@ func runRules(def specialAgent, v map[string]string) []json.RawMessage {
 	for _, p := range def.Permissions {
 		rules = append(rules, json.RawMessage(fill(string(p), jsonEscaped(v))))
 	}
+	// An agent that starts on an event works with the connector the event comes from, also
+	// when that is »Auf Anfrage« on this device (faehigkeiten_events.go).
+	if def.Run.Event != nil && def.Run.Event.Server != "" {
+		rules = append(rules, eventRule(def.Run.Event))
+	}
 	// Nobody is there to answer a question: the agent decides itself (last rule wins).
 	return append(rules, json.RawMessage(`{"action":"question","resource":"*","effect":"deny"}`))
 }

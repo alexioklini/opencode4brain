@@ -17,7 +17,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
   boards: null, bview: null, bsel: {}, btab: '', bpreview: undefined,
-  faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null }, fchat: { skills: {}, connectors: {} },
+  faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null, events: null }, fchat: { skills: {}, connectors: {} },
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
 function store(key, value) {
@@ -140,7 +140,7 @@ function listen() {
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); boardsEvent(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
-    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); loadBoards(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
+    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); loadEvents(); loadBoards(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
     else if (ev.kind === 'boardpreview') { previewEvent(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
     else if (ev.kind === 'faehigkeiten') { faehEvent(); }

@@ -842,8 +842,8 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
 anlegen“ auf seiner Seite) mit der Wahl „Wann“: *Auf Knopfdruck* (gespeicherte Werte; „Starten“ unter „Meine
 Ausführungen“ startet sofort damit, ohne Formular), *Regelmäßig* – *in Abständen* (alle 5, 10, 15, 20 oder 30 Minuten bzw. 1, 2, 3, 4, 6, 8 oder 12 Stunden, auf Wunsch nur zwischen zwei Uhrzeiten) oder *zu festen Zeiten* (eine oder mehrere Uhrzeiten), jeweils an gewählten Tagen; der Dialog sagt den Plan in Worten und den nächsten Lauf. Feste Zeiten mit verschiedenen Minuten werden mehrere Cron-Ausdrücke (`0 7 * * 1-5; 30 12 * * 1-5`) und je eine Automation (`… · 2 (brain-exec …)`); bei zentralen Agenten nimmt der Router nur einen, dort müssen die Minuten gleich sein; jedes Pflichtfeld braucht einen Wert; Zeitzone
 Europe/Vienna; ein im Chat gesetzter freier Zeitplan bleibt, bis Tage gewählt werden) oder *Wenn etwas
-passiert* (MCP-Ereignis – nur im Chat einzurichten, weil es Server- und Ereignisnamen braucht; im
-Fenster wird ein vorhandenes angezeigt). Eine Ausführung **folgt ihrem Agenten**: eine
+passiert* (MCP-Ereignis – Konnektor, Ereignis und Filter wählt man im Fenster aus dem, was die
+Konnektoren anbieten, Abschnitt 16; ohne einen Konnektor mit Ereignissen bleibt der Weg über den Chat). Eine Ausführung **folgt ihrem Agenten**: eine
 neue Version gilt ab dem nächsten Lauf. Zeitplan und Ereignis werden opencode-Automationen mit
 `(brain-exec <id>@<version>)` im Namen; der Zeitplan ruft `brain-setup agents exec <id> --trigger
 schedule`. Anders als die des Routers lassen sie sich unter „Automationen“ pausieren und ändern.
@@ -1325,14 +1325,15 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
   Zusammenfassen, Quellen, Rechte und Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und
   einzureichen ist geplant (Schritte W5 und W6 des Plans) und braucht den Router.
 
-## 16. Skills und Konnektoren (Wellen 1 und 2a, noch nicht veröffentlicht)
+## 16. Skills und Konnektoren (Wellen 1, 2a und 2b, noch nicht veröffentlicht)
 
 Zwei Menüpunkte unter „Wissen“: **Skills** und **Konnektoren**, je mit Zähler. Jeder öffnet eine Übersicht
 wie „Wissen“ (Reiter Alle / Eigene / Vorgegeben, je Zeile Herkunft, Stufe und „Öffnen“) und je Eintrag eine
 Seite mit Einstellungen. Plan: [`plan-skills-konnektoren.md`](plan-skills-konnektoren.md). Code:
-`setup/faehigkeiten.go`, `setup/faehigkeiten_chat.go` (Regeln, Wahl je Chat, Anmeldung), `setup/ui/faehigkeiten.js`.
+`setup/faehigkeiten.go`, `setup/faehigkeiten_chat.go` (Regeln, Wahl je Chat, Anmeldung),
+`setup/faehigkeiten_events.go` (Ereignisse), `setup/ui/faehigkeiten.js`.
 Gemessene Grundlage: [`plan-skills-konnektoren-0-ergebnis.md`](plan-skills-konnektoren-0-ergebnis.md). Noch nicht
-enthalten: die Ereignisse eines Konnektors und Skills/Konnektoren im Agenten-Editor.
+enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connectors`).
 
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
   unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,
@@ -1382,7 +1383,7 @@ enthalten: die Ereignisse eines Konnektors und Skills/Konnektoren im Agenten-Edi
   festgelegt) und `"defaults"` gleicher Form (Vorgaben des Manifests ohne Festlegung) – nur wenn sich etwas ändert.
 - **Wahl je Chat**: Über dem Chat stehen „Skills“ und „Konnektoren“ mit Zähler (nur, wenn es etwas zu wählen
   gibt), daneben „Wissen“. Das Fenster ist wie das von Wissen gebaut (Suche, „Dabei“, „Nicht dabei“, Schalter,
-  „Zurücksetzen“; zentral Festgelegtes mit Schloss statt Schalter; bei Konnektoren ohne Verbindung „Anmeldung
+  „Zurücksetzen“; ein zentral festgelegtes „Immer dabei“ mit Schloss statt Schalter; bei Konnektoren ohne Verbindung „Anmeldung
   nötig“, „Nicht erreichbar“ oder „wird verbunden“). Der Zustand ist **nur** die Regel-Liste der Sitzung, keine
   eigene Datei: „dabei“ = Stufe „Immer dabei“ ohne `deny` der Sitzung, oder Stufe „Auf Anfrage“ mit `allow` der
   Sitzung (das `allow` der Sitzung schlägt das `deny` der Datei). Umschalten: `GET /api/session/<id>`, die eigene
@@ -1390,7 +1391,14 @@ enthalten: die Ereignisse eines Konnektors und Skills/Konnektoren im Agenten-Edi
   behalten, `PATCH`; ändert sich nichts, wird nichts gesendet. Danach dasselbe für alle Sitzungen unterhalb des
   Chats (Unteragenten, bis 6 Ebenen; bestehende erben spätere Änderungen nicht). Scheitert eine, bleibt der Chat
   geschaltet und die Oberfläche meldet „Bei einem Unteragenten hat das nicht geklappt.“ „Zurücksetzen“ entfernt
-  die eigenen Regeln der nicht festgelegten Einträge.
+  die eigenen Regeln aller Einträge mit Schalter.
+  Zentral festgelegt ist nur die **Stufe**. Im Chat ist allein ein festgelegtes „Immer dabei“ gesperrt; ein
+  festgelegtes „Auf Anfrage“ schaltet der Benutzer zu und wieder weg wie jedes andere. App und Plugin
+  `konnektoren/` rechnen Stufe, „dabei“ und „umschaltbar“ gleich: Beide prüfen die Tabelle
+  `konnektoren/test/stufen-faelle.json` (in der App `TestLevelsAsThePluginReckons`).
+- **Reihenfolge beim Setzen einer Stufe**: erst die Regeln in `opencode.json`, dann die Stufe in
+  `brain-faehigkeiten.json`. Lässt sich die Datei nicht schreiben (nicht lesbar, `permissions` keine Liste),
+  bleibt die Stufe, wie sie war.
 - **Cache**: opencode lässt beim Umschalten den Anfang der Unterhaltung stehen und hängt ein `<system-update>`
   an. Das prüft die Probe `setup/cache_probe_test.go` über die Routen der App gegen ein echtes opencode mit
   Modell-Attrappe (eigener Dienst im Scratch-Ordner, freie Ports; läuft nur auf Wunsch):
@@ -1400,6 +1408,55 @@ enthalten: die Ereignisse eines Konnektors und Skills/Konnektoren im Agenten-Edi
   wiederholen.
 - **Agentenläufe** bekommen ihre `permissions` wie bisher (`runRules`). Ein Agent mit
   `{"action": "skill", "resource": "*", "effect": "allow"}` behält damit auch Skills der Stufe „Auf Anfrage“.
+- **Ereignisse eines Konnektors** (Welle 2b): die Ereignisse, auf die ein Agent starten kann – kein Verlauf.
+  opencode gibt die Liste über keine Route heraus, also fragt brain-setup den Konnektor selbst, so wie opencode
+  2.4.4 es tut (MCP-Erweiterung „Events“, SEP-3415): `server/discover` mit
+  `_meta["io.modelcontextprotocol/protocolVersion"] = "2026-07-28"`; nennt die Antwort
+  `capabilities.extensions["io.modelcontextprotocol/events"]`, folgt `events/list` (Seiten über `nextCursor`).
+  - *Programm auf dem Gerät*: `command` mit `environment` (`{file:…}`, `{env:…}` aufgelöst) starten, je Zeile
+    ein JSON senden und lesen, beenden. Zeitgrenze 8 Sekunden für alles; danach wird die ganze Prozessgruppe
+    beendet (Windows: `taskkill /T /F`).
+  - *Adresse im Netz*: `POST <url>` je Anfrage mit `MCP-Protocol-Version`, `MCP-Method` und den `headers` des
+    Eintrags (Schlüssel aus seiner Datei). Antwort als JSON oder als Ereignisstrom. Bei Anmeldung im Browser
+    kommt `Authorization: Bearer …` aus `GET /api/credential` des Dienstes (`value.access` zur
+    `integrationID` des Konnektors) – nur, wenn `metadata.serverUrl` zur Adresse des Eintrags passt (gleiches
+    Schema, gleicher Host). Weiterleitungen werden nicht verfolgt. Das Token steht in keinem Protokoll und
+    geht nicht an die Oberfläche.
+  - Ein Konnektor, der „Aus“ ist, wird nicht gefragt. Ohne die Erweiterung, ohne Verbindung, ohne Anmeldung
+    oder bei einem Fehler ist die Liste leer; der Grund steht nur in `log.txt`
+    („Ereignisse von Konnektor <name>: …“, ohne Adresse und ohne Kopfzeilen).
+  - Gezeigt werden nur Ereignisse, auf die opencode einen Agenten starten kann (`delivery` enthält `push` oder
+    fehlt). Je Ereignis: `name`, `title`, `description` und die Filter als Felder aus `inputSchema.properties`
+    in deren Reihenfolge: `string` → Text, `integer`/`number` → Zahl, `enum` → Auswahl, `boolean` → Ja/Nein;
+    `required` → Pflicht; Beschriftung = `title` des Felds, sonst sein Name. Listen und Objekte werden
+    ausgelassen.
+  - Zwischenspeicher im Speicher je Konnektor: 5 Minuten, eine leere Liste 1 Minute. Neu gefragt wird nach
+    jeder Änderung an einem Konnektor (Eintrag, Schlüssel, Stufe, An-/Abmelden, `mcp.status.changed`).
+  - Route `GET /api/connectors/events?name=<Konnektor>` →
+    `{"events": [{"name", "title"?, "description"?, "fields": [{"name", "title"?, "type": "text|number|select|bool", "options"?, "numeric"?, "required"?}], "agents": [{"id", "name"}]}]}`;
+    ohne `name` für alle Konnektoren, die nicht „Aus“ sind: `{"connectors": {"<name>": […]}}`. `agents` sind die
+    Agenten, die auf das Ereignis starten: zugewiesene mit `run.event` (`brain-agents.json`, nur für dieses
+    Gerät) und Agenten mit einer eigenen Ausführung „Wenn etwas passiert“ (`agents-local.json`).
+  - *Seite des Konnektors*: Abschnitt „Ereignisse“ (nur wenn die Liste nicht leer ist), je Zeile der Titel –
+    der technische Name nur ohne Titel –, die Agenten als Marken und „+ Agent“. „+ Agent“ öffnet den Editor
+    für einen neuen eigenen Agenten; der Auslöser gehört zur Ausführung (14.1), also öffnet sich nach dem
+    Freischalten „Ausführung anlegen“ mit „Wenn etwas passiert“, diesem Konnektor und diesem Ereignis.
+  - *Ausführung, „Wenn etwas passiert“*: zwei Auswahlfelder „Konnektor“ (nur Konnektoren mit Ereignissen, nicht
+    „Aus“) und „Ereignis“, darunter die Filter als Felder (leer = alle). Gespeichert wird wie bisher
+    `event: {server, event, args}`, `args` nur mit den ausgefüllten Filtern (Zahl als Zahl, Ja/Nein als
+    Wahrheitswert). Ein gespeichertes Ereignis, dessen Konnektor fehlt oder „Aus“ ist oder das der Konnektor
+    nicht mehr nennt, bleibt erhalten: „Startet bei: …“ mit „Konnektor nicht verfügbar“, auch an der Zeile der
+    Ausführung. Gibt es keinen Konnektor mit Ereignissen, bleibt der Hinweis auf den Chat.
+  - *Prüfung beim Speichern* (`saveExecution`, auch `agents local exec-save`): Ein neuer oder geänderter Auslöser
+    muss ein Ereignis nennen, das der Konnektor anbietet – wenn die Liste zu haben ist; sonst zählt wie bisher
+    nur die Form. Ändern sich Konnektor, Ereignis oder Filter einer Ausführung, wird ihre Automation beim
+    nächsten Abgleich entfernt und neu angelegt (`events-redo.json`).
+  - *Regeln des Laufs*: Die Sitzung, die die Automation anlegt, und der Lauf eines Agenten mit `run.event`
+    tragen `{"action": "<server>_*", "resource": "*", "effect": "allow"}`. So nutzt der Agent den Konnektor
+    seines Ereignisses auch bei der Stufe „Auf Anfrage“.
+  - *Konnektor „Aus“*: Es startet nichts. Der Abgleich legt keine Automation an und entfernt eine vorhandene;
+    die Ausführung zeigt „Konnektor nicht verfügbar“. Ist der Konnektor wieder an, wird die Automation neu
+    angelegt. Ein Auslöser, dessen Konnektor nicht in `opencode.json` steht, bleibt unberührt.
 - **Anmeldung im Browser**: „Anmelden“ = `POST /api/integration/<integrationID>/connect/oauth` am Dienst, die
   gelieferte Adresse im Browser öffnen, den Versuch abfragen, bis er nicht mehr `pending` ist (höchstens 10
   Minuten, dann Abbruch); solange zeigt die Seite „wird verbunden“. Danach „Angemeldet“ und „Abmelden“ – einen
@@ -1420,5 +1477,6 @@ enthalten: die Ereignisse eines Konnektors und Skills/Konnektoren im Agenten-Edi
   `{"cap": {…}}` für `mode`, `add`, `save`, `remove`, `open`, `edit`; `POST /api/connectors/<was>` für
   `mode`, `add`, `save`, `remove`, `key`, `reconnect`, `login`, `logout`. Wahl je Chat:
   `POST /api/skills/chat` und `POST /api/connectors/chat` mit `{"cap": {"session", "name"?, "on"?, "reset"?}}` →
-  `{"items": [{"name", "title", "on", "preset", "fixed", "state"?}], "changed", "warning"?}`. Nach jeder
-  Änderung sendet die App das Ereignis `faehigkeiten`.
+  `{"items": [{"name", "title", "on", "preset", "fixed", "state"?}], "changed", "warning"?}` (`fixed` hier:
+  im Chat nicht schaltbar). Ereignisse: `GET /api/connectors/events` (oben). Nach jeder Änderung sendet die App
+  das Ereignis `faehigkeiten`.

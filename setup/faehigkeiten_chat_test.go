@@ -275,6 +275,7 @@ type fakeCapService struct {
 	calls    []string
 	asked    int    // how often the state of the attempt was asked
 	broken   string // a session that cannot be written
+	credURL  string // the address the access data are kept for (else the one of »kalender«)
 }
 
 const fakeToken = "tok-GEHEIM-4711"
@@ -334,9 +335,13 @@ func newFakeCapService(t *testing.T) *fakeCapService {
 			w.WriteHeader(204)
 		case path == "/api/credential" && r.Method == "GET":
 			list := []map[string]any{{"id": "cred_fremd", "integrationID": "mcp_anderer", "value": map[string]string{"access": fakeToken + "-fremd"}}}
+			at := "https://kalender.intern/x"
+			if f.credURL != "" {
+				at = f.credURL
+			}
 			for _, id := range f.creds {
 				list = append(list, map[string]any{"id": id, "integrationID": "mcp_k1",
-					"value": map[string]string{"access": fakeToken, "refresh": fakeToken + "-r"}, "metadata": map[string]string{"serverUrl": "https://kalender.intern/x"}})
+					"value": map[string]string{"access": fakeToken, "refresh": fakeToken + "-r"}, "metadata": map[string]string{"serverUrl": at}})
 			}
 			data(list)
 		case strings.HasPrefix(path, "/api/credential/") && r.Method == "DELETE":

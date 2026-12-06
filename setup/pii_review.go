@@ -288,6 +288,7 @@ func (a *appServer) followEvents(s *ocService) {
 		}
 		// A connector connected, lost its connection or wants a sign-in (faehigkeiten_chat.go).
 		if bytes.Contains(line, []byte(mcpStatusEvent)) && isMcpStatusEvent(bytes.TrimSpace(line[5:])) {
+			forgetEvents()
 			a.broadcast(event{"faehigkeiten", nil})
 			continue
 		}

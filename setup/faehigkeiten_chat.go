@@ -15,8 +15,11 @@ package main
 //     leaves the beginning of the conversation as it is and appends a <system-update>, so the
 //     cache of the model holds (cache_probe_test.go shows it against a real opencode).
 //   - Signing in with the browser runs over the service: start an attempt, open its address, ask
-//     until it is over. Signing out removes the access data there. No token is read into a
-//     variable of this program, sent to the window or written to a log.
+//     until it is over. Signing out removes the access data there. No token is sent to the
+//     window or written to a log; only asking a connector for its events reads one
+//     (faehigkeiten_events.go).
+//   - What is fixed centrally is the level. In a chat only a fixed »Immer dabei« cannot be
+//     switched; a fixed »Auf Anfrage« is switched on and off like any other.
 
 import (
 	"bytes"
@@ -301,8 +304,8 @@ type chatCap struct {
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
 	On          bool   `json:"on"`
-	Preset      bool   `json:"preset"` // »Immer dabei«: on unless the chat says otherwise
-	Fixed       bool   `json:"fixed"`
+	Preset      bool   `json:"preset"`          // »Immer dabei«: on unless the chat says otherwise
+	Fixed       bool   `json:"fixed"`           // »Immer dabei«, fixed centrally: the chat cannot switch it
 	State       string `json:"state,omitempty"` // connectors: ok · login · err · wait
 }
 
@@ -314,7 +317,7 @@ func (a *appServer) chatChoices(kind string) ([]chatCap, map[string]bool, error)
 		for _, s := range e.skillsView(p) {
 			names[s.ID] = true
 			if s.Mode != "off" {
-				items = append(items, chatCap{Name: s.ID, Title: s.Name, Description: s.Description, Preset: s.Mode == "always", Fixed: s.Fixed})
+				items = append(items, chatCap{Name: s.ID, Title: s.Name, Description: s.Description, Preset: s.Mode == "always", Fixed: s.Fixed && s.Mode == "always"})
 			}
 		}
 		return items, names, nil
@@ -326,7 +329,7 @@ func (a *appServer) chatChoices(kind string) ([]chatCap, map[string]bool, error)
 	for _, c := range view["connectors"].([]connectorView) {
 		names[c.ID] = true
 		if c.Mode != "off" {
-			items = append(items, chatCap{Name: c.ID, Title: c.Name, Preset: c.Mode == "always", Fixed: c.Fixed, State: c.State})
+			items = append(items, chatCap{Name: c.ID, Title: c.Name, Preset: c.Mode == "always", Fixed: c.Fixed && c.Mode == "always", State: c.State})
 		}
 	}
 	return items, names, nil
