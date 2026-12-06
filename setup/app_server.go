@@ -332,6 +332,7 @@ type request struct {
 	Wissen  json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
 	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
 	Form    json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
+	Cap     json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -378,6 +379,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]any{"jobs": a.wissen.list()})
 		case "wissen":
 			view, err := a.wissenView()
+			if err != nil {
+				fail(w, 503, err.Error())
+				return
+			}
+			answer(w, 200, view)
+		case "skills":
+			answer(w, 200, a.skillsView())
+		case "connectors":
+			view, err := a.connectorsView()
 			if err != nil {
 				fail(w, 503, err.Error())
 				return
@@ -495,6 +505,17 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		"wissen/rename", "wissen/remove", "wissen/schedule", "wissen/write", "wissen/open", "wissen/chat":
 		// The user's own collections and the knowledge of a chat; wiki.py checks the rights.
 		result, err := a.wissenAction(path, req.Wissen)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		answer(w, 200, result)
+		return
+	case "skills/mode", "skills/add", "skills/save", "skills/remove", "skills/open", "skills/edit",
+		"connectors/mode", "connectors/add", "connectors/save", "connectors/remove", "connectors/key", "connectors/reconnect":
+		// The user's own skills and connectors and the level of each; what is fixed centrally and
+		// whether own connectors are allowed, the manifest decides (faehigkeiten.go).
+		result, err := a.capAction(path, req.Cap)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return

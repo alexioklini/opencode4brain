@@ -455,3 +455,50 @@ func (d *document) removeElem(arr *node, i int) error {
 	}
 	return d.splice(lead, e.end, "")
 }
+
+// remove takes the member at a path out of its object, with the comma that belonged to it.
+// It reports whether there was one.
+func (d *document) remove(path []string) (bool, error) {
+	if len(path) == 0 {
+		return false, fmt.Errorf("leerer Pfad")
+	}
+	key, found := path[len(path)-1], false
+	for {
+		obj := d.lookup(path[:len(path)-1])
+		at := -1
+		if obj != nil && obj.kind == 'o' {
+			for i, m := range obj.members {
+				if m.key == key {
+					at = i
+				}
+			}
+		}
+		if at < 0 {
+			return found, nil // a key written twice went twice
+		}
+		m := obj.members[at]
+		// The space in front of it (its line break and indent) goes with it.
+		lead := m.keyStart
+		for lead > obj.start+1 && strings.ContainsRune(" \t\r\n", rune(d.text[lead-1])) {
+			lead--
+		}
+		var err error
+		switch {
+		case m.val.comma > 0:
+			end := m.val.comma
+			for lead == m.keyStart && end < len(d.text) && (d.text[end] == ' ' || d.text[end] == '\t') {
+				end++ // on one line with the bracket: the blank after its comma goes instead
+			}
+			err = d.splice(lead, end, "")
+		case at > 0:
+			// The last of several, without a comma of its own: the one before loses its comma.
+			err = d.splice(obj.members[at-1].val.end, m.val.end, "")
+		default:
+			err = d.splice(lead, m.val.end, "")
+		}
+		if err != nil {
+			return found, err
+		}
+		found = true
+	}
+}

@@ -1,0 +1,282 @@
+/* Brain-Agent – »Skills« und »Konnektoren« (faehigkeiten.go). Loaded before app.js, whose helpers
+   ($, esc, api, sheet, go, …) it uses when its functions are called.
+
+   Two menu entries, each with a list built like »Wissen« (tabs, the level per row, »Öffnen«) and a
+   page of settings per entry. Every entry has one of three levels. What comes centrally is shown
+   and only its level can be changed, unless that is fixed too; own skills and – where allowed –
+   own connectors are managed here.
+
+   Not here yet: the choice per chat, signing in with the browser (connectorLogin, connectorLogout)
+   and the events of a connector. */
+'use strict';
+
+var F_MODES = [['off', 'Aus'], ['ask', 'Auf Anfrage'], ['always', 'Immer dabei']];
+var F_TABS = [['', 'Alle'], ['own', 'Eigene'], ['given', 'Vorgegeben']];
+var F_KINDS = [['net', 'Adresse im Netz'], ['local', 'Programm auf diesem Gerät']];
+var F_AUTH = [['login', 'Im Browser anmelden'], ['key', 'Schlüssel'], ['none', 'Nicht nötig']];
+// state of a connector: the pill of its page, the word of its row
+var F_STATE = { ok: ['Verbunden', 'pill-ok', 'verbunden'], login: ['Anmeldung nötig', 'pill-warn', 'Anmeldung nötig'],
+  err: ['Nicht erreichbar', 'pill-err', 'nicht erreichbar'] };
+// The two kinds of entries: the view of the list and of one entry, the icon, the words.
+var F = {
+  skills: { one: 'skill', icon: 'star', title: 'Skills', gone: 'Diesen Skill gibt es nicht mehr.' },
+  connectors: { one: 'connector', icon: 'plug', title: 'Konnektoren', gone: 'Diesen Konnektor gibt es nicht mehr.' }
+};
+
+// ---- data ------------------------------------------------------------------------------------
+
+function fList(kind) { var d = state.faeh[kind]; return d ? d.list : null; }
+function fById(kind, id) { return (fList(kind) || []).filter(function (x) { return x.id === id; })[0]; }
+function loadFaeh(kind) {
+  var d = state.faeh;
+  return api('GET', kind).then(function (res) { d[kind] = { list: res[kind] || [], mayAdd: kind === 'skills' || !!res.may_add }; d.error[kind] = ''; })
+    .catch(function (e) { d[kind] = d[kind] || { list: [], mayAdd: false }; d.error[kind] = e.message; })
+    .then(function () {
+      // A field the user went on to keeps the cursor when the page is drawn anew.
+      var at = document.activeElement, field = at && /^f[cs]-/.test(at.id || '') ? at.id : '';
+      drawSide();
+      redrawPage([kind, F[kind].one]);
+      if (field && $(field)) $(field).focus();
+    });
+}
+function loadSkills() { return loadFaeh('skills'); }
+function loadConnectors() { return loadFaeh('connectors'); }
+// Something changed (here, or in another window).
+function faehEvent() { loadSkills(); loadConnectors(); }
+function fCall(kind, what, body) { return api('POST', kind + '/' + what, { cap: body }); }
+function fByName(a, b) { return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }) || a.name.localeCompare(b.name, 'de'); }
+
+// ---- pieces ----------------------------------------------------------------------------------
+
+function fIcon(kind, size) {
+  return '<span class="w-ic" style="width:' + (size || 34) + 'px;height:' + (size || 34) + 'px">' + icon(F[kind].icon) + '</span>';
+}
+function fOptions(list, cur) {
+  return list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+}
+function fOrigin(x) { return x.given ? 'Vorgegeben' : 'Eigene'; }
+// The level of an entry as three buttons; fixed centrally: a lock, nothing to press.
+function fModeSeg(x) {
+  return '<div class="seg w-seg">' + F_MODES.map(function (m) {
+    return '<button data-fmode="' + m[0] + '" class="' + (x.mode === m[0] ? 'on' : '') + '"' + (x.fixed ? ' disabled' : '') + '>' + m[1] + '</button>';
+  }).join('') + '</div>' + (x.fixed ? '<span class="f-lock" title="Vorgegeben">' + icon('lock') + '</span>' : '');
+}
+function fRow(label, html) { return '<div class="f-row"><label>' + label + '</label><div class="f-val">' + html + '</div></div>'; }
+function fText(v) { return '<span>' + (v ? esc(v) : '–') + '</span>'; }
+function fSub(title, right) { return '<div class="f-sub"><h2>' + title + '</h2>' + (right || '') + '</div>'; }
+function fBack(kind) { return '<a class="link back" data-go="' + kind + '" title="Zurück">' + icon('back') + '</a>'; }
+function fSetMode(kind, id, mode) {
+  return fCall(kind, 'mode', { id: id, mode: mode }).then(function () { toast('Gespeichert.'); })
+    .catch(function (e) { toast(e.message); }).then(function () { return loadFaeh(kind); });
+}
+
+// ---- left list -------------------------------------------------------------------------------
+
+function faehSide() {
+  return ['skills', 'connectors'].map(function (kind) {
+    var list = fList(kind);
+    return '<div class="item menu-item' + (isView(kind) || isView(F[kind].one) ? ' on' : '') + '" data-go="' + kind + '" role="button" tabindex="0">' + tile(F[kind].icon, 'slate') +
+      '<span class="item-main"><span class="item-title">' + F[kind].title + '</span></span>' + (list ? '<span class="count">' + list.length + '</span>' : '') + '</div>';
+  }).join('');
+}
+
+// ---- the lists -------------------------------------------------------------------------------
+
+function faehPage(kind) {
+  var d = state.faeh[kind], error = state.faeh.error[kind];
+  var head = pageHead(F[kind].title, '', d && d.mayAdd ? '<button class="btn btn-primary" id="f-new">' + icon('plus') + 'Neu</button>' : '');
+  if (!d) return head + '<div class="loading small"><div class="spinner"></div></div>';
+  var tab = state.faeh.tab[kind] || '';
+  var rows = d.list.slice().sort(fByName).filter(function (x) { return !tab || (tab === 'given') === !!x.given; });
+  var tabs = '<div class="seg">' + F_TABS.map(function (t) {
+    return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-ftab="' + t[0] + '">' + t[1] + '</button>';
+  }).join('') + '</div>';
+  var list = rows.length ? '<div class="card list-card">' + rows.map(function (x) {
+    var st = kind === 'connectors' && x.mode !== 'off' && F_STATE[x.state] ? ' · ' + F_STATE[x.state][2] : '';
+    return '<div class="list-row w-row">' + fIcon(kind) +
+      '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + fOrigin(x) + st + '</span></span>' +
+      '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Stufe"' + (x.fixed ? ' disabled' : '') + '>' + fOptions(F_MODES, x.mode) + '</select></span>' +
+      '<button class="btn btn-sm" data-fopen="' + esc(x.id) + '">Öffnen</button></div>';
+  }).join('') + '</div>'
+    : '<div class="empty-card">' + tile(F[kind].icon, 'slate') + '<div><b>' + (tab ? 'Hier ist nichts.' : 'Noch nichts angelegt') + '</b></div></div>';
+  return head + (error ? '<div class="callout err">' + esc(error) + '</div>' : '') + tabs + list;
+}
+function bindFaeh(kind) {
+  bindPage();
+  var main = $('main');
+  main.querySelectorAll('[data-ftab]').forEach(function (b) { b.onclick = function () { state.faeh.tab[kind] = b.dataset.ftab; drawPane(); }; });
+  main.querySelectorAll('[data-fmode-of]').forEach(function (s) { s.onchange = function () { fSetMode(kind, s.dataset.fmodeOf, s.value); }; });
+  main.querySelectorAll('[data-fopen]').forEach(function (b) { b.onclick = function () { state.faeh.draft = null; go({ kind: F[kind].one, id: b.dataset.fopen }); }; });
+  if ($('f-new')) $('f-new').onclick = function () { if (kind === 'skills') skillNew(); else connectorSheet(); };
+}
+
+// What an entry's page shows while the list loads or when the entry is gone; '' when it is there.
+function fMissing(kind, id) {
+  if (fById(kind, id)) return '';
+  var head = pageHead(F[kind].title, '', '', fBack(kind));
+  if (!state.faeh[kind]) return head + '<div class="loading small"><div class="spinner"></div></div>';
+  return head + '<div class="callout err">' + esc(state.faeh.error[kind] || F[kind].gone) + '</div>';
+}
+function bindFEntry(kind, id) {
+  bindPage();
+  var main = $('main');
+  main.querySelectorAll('[data-fmode]').forEach(function (b) { b.onclick = function () { fSetMode(kind, id, b.dataset.fmode); }; });
+  var del = $('f-remove');
+  if (del) del.onclick = function () {
+    if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Wirklich entfernen?'; return; }
+    del.disabled = true;
+    fCall(kind, 'remove', { id: id }).then(function () { toast('Entfernt.'); go({ kind: kind }); return loadFaeh(kind); })
+      .catch(function (e) { toast(e.message); del.disabled = false; });
+  };
+}
+
+// ---- a skill ---------------------------------------------------------------------------------
+
+// »Neu«: a folder with a skill is taken in.
+function skillNew() {
+  choose('folder').then(function (dir) {
+    if (!dir) return null;
+    return fCall('skills', 'add', { folder: dir }).then(function (res) {
+      toast('Hinzugefügt.');
+      return loadSkills().then(function () { go({ kind: 'skill', id: res.id }); });
+    });
+  }).catch(function (e) { toast(e.message); });
+}
+function skillPage(id) {
+  var missing = fMissing('skills', id);
+  if (missing) return missing;
+  var s = fById('skills', id), own = !s.given;
+  return '<div class="w-narrow">' + pageHead(esc(s.name), '', fModeSeg(s), fBack('skills') + fIcon('skills', 44)) +
+    '<div class="card f-rows">' +
+      (own ? fRow('Name', '<input type="text" id="fs-name" value="' + esc(s.id) + '" spellcheck="false" autocomplete="off">') : '') +
+      fRow('Beschreibung', own ? '<input type="text" id="fs-desc" value="' + esc(s.description) + '" autocomplete="off">' : fText(s.description)) +
+      (own ? fRow('Ordner', '<span title="' + esc(s.dir) + '">' + esc(shortPath(s.dir)) + '</span><button class="btn btn-sm" id="fs-open">Öffnen</button>')
+        : s.version ? fRow('Version', fText(s.version)) : '') +
+    '</div>' +
+    fSub('Anleitung', own ? '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>' : '') +
+    '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' +
+    (own ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
+}
+function bindSkill(id) {
+  bindFEntry('skills', id);
+  var save = function () {
+    fCall('skills', 'save', { id: id, name: $('fs-name').value.trim(), description: $('fs-desc').value }).then(function (res) {
+      toast('Gespeichert.');
+      if (res.id && res.id !== id) { state.view = { kind: 'skill', id: res.id }; store('view', JSON.stringify(state.view)); }
+      return loadSkills();
+    }).catch(function (e) { toast(e.message); drawPane(); });
+  };
+  ['fs-name', 'fs-desc'].forEach(function (f) { if ($(f)) $(f).onchange = save; });
+  ['open', 'edit'].forEach(function (what) {
+    if ($('fs-' + what)) $('fs-' + what).onclick = function () { fCall('skills', what, { id: id }).catch(function (e) { toast(e.message); }); };
+  });
+}
+
+// ---- a connector -----------------------------------------------------------------------------
+
+// The fields of a connector as the page or the dialog holds them (prefix: fc for the page, fn for
+// the dialog).
+function connectorFields(prefix) {
+  var local = $(prefix + '-kind').value === 'local';
+  return { title: $(prefix + '-name').value.trim(), description: $(prefix + '-desc') ? $(prefix + '-desc').value : '',
+    local: local, address: $(prefix + '-addr').value.trim(), auth: local && $(prefix + '-auth').value === 'login' ? 'none' : $(prefix + '-auth').value };
+}
+// A program on this device has no sign-in with the browser.
+function fAuthOptions(local, cur) {
+  return fOptions(F_AUTH.filter(function (o) { return !local || o[0] !== 'login'; }), local && cur === 'login' ? 'none' : cur);
+}
+// »Neu«: the dialog.
+function connectorSheet() {
+  var n = { title: '', local: false, address: '', auth: 'login' };
+  var draw = function () {
+    sheet('<div class="sheet-head"><div class="sheet-title">Konnektor hinzufügen</div></div><div class="sheet-body">' +
+      '<div class="field"><label for="fn-name">Name</label><input type="text" id="fn-name" value="' + esc(n.title) + '" autocomplete="off"></div>' +
+      '<div class="field"><label for="fn-kind">Art</label><select id="fn-kind">' + fOptions(F_KINDS, n.local ? 'local' : 'net') + '</select></div>' +
+      '<div class="field"><label for="fn-addr">' + (n.local ? 'Programm' : 'Adresse') + '</label><input type="text" id="fn-addr" value="' + esc(n.address) + '"' +
+        (n.local ? '' : ' placeholder="https://"') + ' spellcheck="false" autocomplete="off"></div>' +
+      '<div class="field"><label for="fn-auth">Anmeldung</label><select id="fn-auth">' + fAuthOptions(n.local, n.auth) + '</select></div>' +
+      '<div class="callout err hidden" id="fn-err"></div></div>' +
+      '<div class="sheet-foot"><div class="right"><button class="btn" id="fn-cancel">Abbrechen</button>' +
+        '<button class="btn btn-primary" id="fn-ok">Hinzufügen</button></div></div>');
+    $('fn-kind').onchange = function () { n = connectorFields('fn'); n.address = ''; draw(); };
+    $('fn-cancel').onclick = closeSheet;
+    $('fn-ok').onclick = function () {
+      n = connectorFields('fn');
+      $('fn-ok').disabled = true;
+      fCall('connectors', 'add', n).then(function (res) {
+        closeSheet();
+        toast('Hinzugefügt.');
+        return loadConnectors().then(function () { go({ kind: 'connector', id: res.id }); });
+      }).catch(function (e) { $('fn-err').textContent = e.message; $('fn-err').classList.remove('hidden'); $('fn-ok').disabled = false; });
+    };
+    $('fn-name').focus();
+  };
+  draw();
+}
+// Signing in with the browser and signing out: wave 2 fills these two; until then their buttons
+// cannot be pressed.
+function connectorLogin(id) { return fCall('connectors', 'login', { id: id }); }
+function connectorLogout(id) { return fCall('connectors', 'logout', { id: id }); }
+
+function connectorPage(id) {
+  var missing = fMissing('connectors', id);
+  if (missing) return missing;
+  var c = fById('connectors', id), edit = c.editable;
+  // »Art« was switched and the new address is not typed yet: the page holds that until it is saved.
+  var draft = state.faeh.draft && state.faeh.draft.id === id ? state.faeh.draft : null;
+  var local = draft ? draft.local : c.local, auth = draft ? draft.auth : c.auth, address = draft ? draft.address : c.address;
+  var st = c.mode !== 'off' && F_STATE[c.state] ? '<span class="pill ' + F_STATE[c.state][1] + '">' + F_STATE[c.state][0] + '</span>' : '';
+  var sign;
+  if (auth === 'key') {
+    sign = fRow('Schlüssel', edit ? '<input type="password" id="fc-key" autocomplete="off"' + (c.has_key ? ' placeholder="••••••••"' : '') + '>' +
+      '<button class="btn btn-sm" id="fc-key-save">Speichern</button>' : fText(c.has_key ? '••••••••' : ''));
+  } else if (auth === 'login') {
+    sign = fRow('Angemeldet', c.state === 'ok' && c.mode !== 'off' ? '<button class="btn btn-sm" id="fc-logout" disabled>Abmelden</button>'
+      : '<button class="btn btn-sm btn-primary" id="fc-login" disabled>Anmelden</button>');
+  } else sign = fRow('Angemeldet', '<span class="muted">Nicht nötig</span>');
+  return '<div class="w-narrow">' + pageHead(esc(c.name), '', st + fModeSeg(c), fBack('connectors') + fIcon('connectors', 44)) +
+    '<div class="card f-rows">' +
+      (edit ? fRow('Name', '<input type="text" id="fc-name" value="' + esc(c.name) + '" autocomplete="off">') +
+          fRow('Beschreibung', '<input type="text" id="fc-desc" value="' + esc(c.description) + '" autocomplete="off">') +
+          fRow('Art', '<select id="fc-kind">' + fOptions(F_KINDS, local ? 'local' : 'net') + '</select>')
+        : fRow('Beschreibung', fText(c.description))) +
+      fRow(local ? 'Programm' : 'Adresse', edit ? '<input type="text" id="fc-addr" value="' + esc(address) + '"' + (local ? '' : ' placeholder="https://"') +
+        ' spellcheck="false" autocomplete="off">' : fText(c.address)) +
+    '</div>' +
+    fSub('Anmeldung') + '<div class="card f-rows">' +
+      (edit ? fRow('Art', '<select id="fc-auth">' + fAuthOptions(local, auth) + '</select>') : '') + sign +
+      (c.mode !== 'off' && c.state === 'err' ? fRow('Verbindung', '<button class="btn btn-sm" id="fc-again">Erneut verbinden</button>') : '') +
+    '</div>' +
+    (edit ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
+}
+function bindConnector(id) {
+  bindFEntry('connectors', id);
+  var c = fById('connectors', id);
+  if (!c) return;
+  var save = function () {
+    var f = connectorFields('fc');
+    if (!f.address) { state.faeh.draft = { id: id, local: f.local, auth: f.auth, address: '' }; return; }
+    fCall('connectors', 'save', { id: id, title: f.title, description: f.description, local: f.local, address: f.address, auth: f.auth }).then(function () {
+      state.faeh.draft = null;
+      toast('Gespeichert.');
+      return loadConnectors();
+    }).catch(function (e) { toast(e.message); });
+  };
+  ['fc-name', 'fc-desc', 'fc-addr', 'fc-auth'].forEach(function (f) { if ($(f)) $(f).onchange = save; });
+  if ($('fc-kind')) $('fc-kind').onchange = function () {
+    var f = connectorFields('fc');
+    state.faeh.draft = f.local === c.local ? null : { id: id, local: f.local, auth: f.auth, address: '' };
+    drawPane();
+    if ($('fc-addr')) $('fc-addr').focus();
+  };
+  if ($('fc-key-save')) $('fc-key-save').onclick = function () {
+    fCall('connectors', 'key', { id: id, key: $('fc-key').value }).then(function () { toast('Gespeichert.'); return loadConnectors(); })
+      .catch(function (e) { toast(e.message); });
+  };
+  if ($('fc-login')) $('fc-login').onclick = function () { connectorLogin(id).then(loadConnectors).catch(function (e) { toast(e.message); }); };
+  if ($('fc-logout')) $('fc-logout').onclick = function () { connectorLogout(id).then(loadConnectors).catch(function (e) { toast(e.message); }); };
+  if ($('fc-again')) $('fc-again').onclick = function () {
+    $('fc-again').disabled = true;
+    fCall('connectors', 'reconnect', { id: id }).catch(function (e) { toast(e.message); }).then(loadConnectors);
+  };
+}
