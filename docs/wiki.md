@@ -1,6 +1,6 @@
 # Wissenssammlungen in opencode: das Plugin `opencode-wiki`
 
-Stand: 06.12.2026 · Plugin `opencode-wiki` 2.0.0 · opencode ≥ 2.4.1
+Stand: 06.12.2026 · Plugin `opencode-wiki` 2.0.1 · opencode ≥ 2.4.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was eine Sammlung ist, wie Quellen aufgenommen
 und umgewandelt werden, wann Zusammenfassungen entstehen, welches Wissen ein Chat sieht, wie
@@ -356,14 +356,58 @@ Hauptsitzung, auch bei Unteragenten) und setzt in `shell` `create.before` für g
 nehmen) – nur bei genau gleichem Befehlstext. Ändert ein anderes Plugin den Befehl unterwegs,
 bleibt die Umgebung, wie sie ist, und `wiki.py` nimmt `OPENCODE_SESSION_ID`, das opencode jedem
 Shell-Befehl des Agenten mitgibt (bei Unteragenten deren eigene Sitzung). Antwortet opencode auf
-die Frage nach der Hauptsitzung nicht binnen 2 Sekunden, gilt die Sitzung selbst. Im
-`context`-Hook bekommt das Modell einen Satz mit den Sammlungen des Chats (welche beschreibbar
-sind), höchstens alle 20 Sekunden neu ermittelt; ein Modellaufruf wartet darauf höchstens
-1,5 Sekunden (sonst der zuletzt bekannte Satz, die Abfrage läuft im Hintergrund weiter). Geprüft
+die Frage nach der Hauptsitzung nicht binnen 2 Sekunden, gilt die Sitzung selbst. Geprüft
 mit opencode 2.4.4: Ein Shell-Befehl des Agenten sah `LLM_WIKI_SESSION`, `LLM_WIKI_DIR` und
 `OPENCODE_SESSION_ID`; ein Shell-Aufruf in einer Befehlsvorlage (`/wiki`) sieht dagegen keine
 Sitzung – `/wiki` zeigt deshalb keine Chat-Wahl, und `/wiki search` durchsucht die Vorbelegung
 für das Arbeitsverzeichnis.
+
+**Hinweis an das Modell (ab 2.0.1 cache-stabil).** Das Modell bekommt einen Satz mit den
+Sammlungen des Chats und welche beschreibbar sind („Knowledge collections in this chat: …“). Er
+steht als Eintrag `wissen` in den Anweisungen der Sitzung (`ctx.session.instructions.entry`,
+dasselbe wie `PUT /api/experimental/session/<id>/instructions/entries/wissen`), nicht mehr als
+Text aus dem `context`-Hook. Der Unterschied: Was der `context`-Hook schreibt, steht am Ende des
+Systemtexts. Ändert es sich, ändert sich der Anfang der Unterhaltung – canto-4 liest dann den
+ganzen Chat neu ein, bei rhapsody-4.1 fällt der Cache-Treffer weg. Einen Eintrag setzt opencode
+vor der ersten Nachricht in den Systemtext; jede spätere Änderung hängt es als Mitteilung an
+(`<system-update> The context under "wissen" changed and supersedes the previous value: …`),
+das Entfernen ebenso. Der Anfang bleibt byte-gleich.
+
+- Abgleich im Hook `session` `prompt`, also bevor eine Nachricht in die Sitzung kommt: `wiki.py
+  chat --json` fragen, mit dem Eintrag der Sitzung vergleichen, nur bei einem Unterschied
+  schreiben. Die Hauptsitzung wird bei jeder Nachricht neu gefragt, weil die Wahl von außen
+  geändert wird (Fenster in Terminal, Desktop und Brain Agent schreiben über `wiki.py chat --set`
+  die Datei des Chats). Eine Änderung steht damit vor der nächsten Nachricht des Benutzers beim
+  Modell; in einer laufenden Antwort ändert sich nichts.
+- Unteragenten haben eine eigene Sitzung und erben Einträge nicht. Ihr Eintrag wird beim Start
+  mit der Wahl der Hauptsitzung gesetzt (höchstens 20 Sekunden alt).
+- Die Nachricht wartet höchstens 1,5 Sekunden auf `wiki.py`. Dauert es länger, wird der Eintrag
+  gesetzt, sobald die Antwort da ist, und opencode hängt ihn an die nächste Anfrage an. Gibt
+  `wiki.py` keine Antwort, bleibt der Eintrag, wie er ist.
+- Auch ohne Zutun des Benutzers kann sich der Satz ändern: wenn eine Sammlung nicht mehr
+  erreichbar ist oder ihr Schreibrecht wechselt. Auch das wird angehängt.
+- Der Satz von früher bleibt im Verlauf stehen, bis opencode den Chat verdichtet.
+
+Messung (06.12.2026, opencode 2.4.4, rund 15.000 Tokens; Nachricht 1 mit Fülltext, drei weitere,
+Auswahl ändern, Nachricht 5, Nachricht 6). „Treffer“ = `cached_tokens` von `prompt_tokens`; bei
+canto-4 dazu die Einlesezeit (`kapitsa.prefill_ms`), praktisch die Zeit bis zum ersten Token:
+
+| | Anfang bei Nachricht 5 | rhapsody-4.1: Nachricht 4 → 5 → 6 | canto-4: Nachricht 4 → 5 → 6 |
+|---|---|---|---|
+| 2.0.0 (Satz im `context`-Hook) | Systemtext geändert | 15.360 → **3.200 von 15.587** → 15.360 | 14.530 (0,11 s) → **0 von 14.593 (16,0 s)** → 14.611 (0,08 s) |
+| 2.0.1 (Eintrag der Sitzung) | byte-gleich, Mitteilung angehängt | 15.360 → 15.488 von 15.670 → 15.488 | 14.471 (0,28 s) → 14.511 von 14.652 (0,38 s) → 14.551 (0,50 s) |
+| 2.0.1, Kontrolle ohne Wechsel | byte-gleich | 15.360 → 15.360 von 15.596 → 15.360 | 14.539 (0,31 s) → 14.588 von 14.655 (0,21 s) → 14.637 (0,31 s) |
+
+Der Wechsel liegt in der Messung vor Nachricht 5 und nicht vor Nachricht 3, weil canto-4 einmal je
+Chat auch ohne jede Änderung auf das Ende des Systemtexts zurückfällt (hier 7.000 Tokens im Cache,
+9 bis 17 s), und zwar bei der Nachricht nach dem ersten Cache-Treffer – mit 2.0.0, mit 2.0.1 und in
+der Kontrolle gleich. Das liegt am Dienst von canto, nicht an der Auswahl
+(`plan-skills-konnektoren-0-ergebnis.md`, 7 b).
+
+Wiederholen: `python3 wiki/test/cache_probe.py <leerer Ordner> [--vergleich main] [--modelle
+rhapsody-4.1,canto-4]` (eigener opencode-Dienst, Modell-Attrappe; jede Zeile `OK`, `ANDERS` oder
+`INFO`). Nach jedem Update von opencode laufen lassen: Die Route heißt noch `experimental`. Ein
+opencode ohne diese Einträge bekommt keinen Satz; die Suche gilt trotzdem für die Wahl des Chats.
 
 **Welche Sammlung ein Befehl ohne `--wiki` meint:** Umgebungsvariable `LLM_WIKI` →
 Projekt-Konfiguration (`.opencode/llm-wiki.json`, `llm-wiki.json`, `.wiki.json`) → die eine
@@ -534,7 +578,7 @@ Die Pläne mit den Entscheidungen des Auftraggebers: [`plan-korpus.md`](plan-kor
 
 | Datei | Inhalt |
 |---|---|
-| `wiki/server.js` | Skill und Befehl nach `~/.config/opencode` bringen, Python finden, Sitzung an Shell-Befehle, Hinweis an das Modell, `migrate` nach Update |
+| `wiki/server.js` | Skill und Befehl nach `~/.config/opencode` bringen, Python finden, Sitzung an Shell-Befehle, Hinweis an das Modell (Eintrag der Sitzung), `migrate` nach Update |
 | `wiki/skills/llm-wiki/SKILL.md` | Anweisungen an das Modell |
 | `wiki/skills/llm-wiki/scripts/wiki.py` | alle Befehle, Dateiarten, Status, Wissen je Chat, Listen, Rechte, Import, Suche |
 | `wiki/skills/llm-wiki/scripts/corpus.py` | Dateiebene: Markierung, Dateiliste, Namenssuche, Streichen; Anmelden beim PII-Dienst |
@@ -543,5 +587,5 @@ Die Pläne mit den Entscheidungen des Auftraggebers: [`plan-korpus.md`](plan-kor
 | `wiki/skills/llm-wiki/scripts/wiki_cmd.py`, `wiki/commands/wiki.md.template` | der Befehl `/wiki` |
 | `wiki/src/gui.tsx`, `wiki/src/contract.ts`, `wiki/gui-experimental.cjs` | Side-Panel und sein Kanal zum Hauptprozess |
 | `wiki/src/create.js` | Sammlung aus dem Side-Panel anlegen (ruft `wiki.py` auf) |
-| `wiki/test/` | Tests: was die App liest (`test_app_views.py`), Listen und Rechte, OCR, Dateiebene und PII-Anmeldung (mit Schein-Dienst), Filter, Status, Wissen je Chat, Übernahme (`test_collections.py`), Regressionen aus dem Review (`test_review_fixes.py`), eine Fassung je Original (`test_shared_versions.py`), `server.js`, Anlegen aus dem Panel |
+| `wiki/test/` | Tests: was die App liest (`test_app_views.py`), Listen und Rechte, OCR, Dateiebene und PII-Anmeldung (mit Schein-Dienst), Filter, Status, Wissen je Chat, Übernahme (`test_collections.py`), Regressionen aus dem Review (`test_review_fixes.py`), eine Fassung je Original (`test_shared_versions.py`), `server.js`, Anlegen aus dem Panel; `cache_probe.py`: Probe mit eigenem opencode-Dienst, ob eine geänderte Wahl den Anfang des Chats unverändert lässt |
 | `wiki/README.md` | Installation und Bedienung |

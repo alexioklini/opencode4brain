@@ -191,17 +191,23 @@ export function runWiki(args, { python, script = wikiScript(), timeout = 15000, 
   })
 }
 
-/** One short line for the model: the collections of this chat. Empty when there are none. */
+/**
+ * One short line for the model: the collections of this chat. Empty when there are none,
+ * undefined when wiki.py gave no answer (then nothing is known and nothing must change).
+ */
 export function chatNote(report) {
-  const rows = (report && Array.isArray(report.collections) ? report.collections : []).filter((row) => row.on && row.reachable !== false)
+  if (!report || !Array.isArray(report.collections)) return undefined
+  const rows = report.collections.filter((row) => row.on && row.reachable !== false)
   if (!rows.length) return ""
   const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
   return `Knowledge collections in this chat: ${names}. \`wiki.py search\` covers exactly these; others only when the user asks (--with NAME).`
 }
 
+export const NOTE_KEY = "wissen"   // the session's instruction entry that carries the line
+
 const PENDING_MS = 60000   // a shell call waits this long for its shell
 const RESOLVE_MS = 2000    // longest wait for opencode to name the chat of a session
-const NOTE_MS = 1500       // longest a model turn waits for the note; a slow refresh finishes in the background
+const NOTE_MS = 1500       // longest a message waits for the line; a slow lookup finishes in the background
 
 /** `promise`, or `fallback` once `ms` have passed. */
 export function within(promise, ms, fallback) {
@@ -219,19 +225,65 @@ export function within(promise, ms, fallback) {
  * is left alone: wiki.py then takes OPENCODE_SESSION_ID, which opencode sets for the agent's
  * shells. `resolve(sessionID)` gives the chat ({session, directory}: the root session, so a
  * subagent searches what its chat chose).
+ *
+ * The line about the chat's collections is an instruction entry of the session (`entries`:
+ * opencode's list/put/remove), never text a hook writes into the system prompt. opencode puts an
+ * entry set before the first message into the system prompt and appends every later change as a
+ * message, so the start of the conversation stays byte for byte what the model has cached,
+ * whatever the user switches. `sync` runs before a message enters a session and writes only
+ * when the line differs from the entry.
  */
-export function createChatPlumbing({ resolve, chat, now = Date.now, ttl = 20000, wait = NOTE_MS }) {
+export function createChatPlumbing({ resolve, chat, entries, now = Date.now, ttl = 20000, wait = NOTE_MS, key = NOTE_KEY }) {
   const pending = []
-  const notes = new Map()
-  const last = new Map()
-  const refreshing = new Map()
+  const notes = new Map()       // chat -> { at, text, order }: for the subagents of a chat
+  const refreshing = new Map()  // chat -> lookup under way
+  const queues = new Map()      // session -> its writes, one after the other
+  const applied = new Map()     // session -> number of the lookup its entry comes from
+  let lookups = 0
   const tidy = () => {
     const limit = now() - PENDING_MS
     while (pending.length && (pending[0].at < limit || pending.length > 200)) pending.shift()
   }
-  const remember = (map, key, value) => {
+  const remember = (map, name, value) => {
     if (map.size > 200) map.clear()
-    map.set(key, value)
+    map.set(name, value)
+  }
+  /** { text, order } of a chat; text undefined when wiki.py gave no answer. */
+  const lookup = (place, fresh) => {
+    const id = place.session + "\n" + (place.directory || "")
+    const known = notes.get(id)
+    if (!fresh && known && known.at > now() - ttl) return Promise.resolve(known)
+    if (!fresh && refreshing.has(id)) return refreshing.get(id)
+    const order = ++lookups
+    const work = Promise.resolve()
+      .then(() => chat(place))
+      .then((report) => {
+        const found = { at: now(), text: chatNote(report), order }
+        if (found.text !== undefined) remember(notes, id, found)
+        return found
+      })
+      .catch(() => ({ text: undefined, order }))
+      .finally(() => {
+        if (refreshing.get(id) === work) refreshing.delete(id)
+      })
+    refreshing.set(id, work)
+    return work
+  }
+  /** Makes the session's entry say `text`: reads it, writes only on a difference. */
+  const apply = (sessionID, { text, order }) => {
+    const step = (queues.get(sessionID) || Promise.resolve()).then(async () => {
+      // An older lookup that ends after a newer one must not bring the old choice back.
+      if (text === undefined || (applied.get(sessionID) || 0) > order) return false
+      remember(applied, sessionID, order)
+      const list = await entries.list({ sessionID })
+      const have = (Array.isArray(list) ? list : []).find((entry) => entry && entry.key === key)
+      if (text ? have && have.value === text : !have) return false
+      if (text) await entries.put({ sessionID, key, value: text })
+      else await entries.remove({ sessionID, key })
+      return true
+    }).catch(() => false)
+    remember(queues, sessionID, step)
+    return step
   }
   return {
     pending,
@@ -254,31 +306,21 @@ export function createChatPlumbing({ resolve, chat, now = Date.now, ttl = 20000,
       input.env.LLM_WIKI_SESSION = hit.session
       if (hit.directory) input.env.LLM_WIKI_DIR = hit.directory
     },
-    note(sessionID) {
+    /**
+     * Brings the entry of `sessionID` in step with the chat's collections; resolves to true when
+     * it wrote. The chat itself is asked anew every time (the app and `wiki.py chat --set` change
+     * the choice from outside); a subagent takes what its chat was told in the last `ttl` ms.
+     * Never holds a message up for longer than `wait`: a slow lookup still writes when it is
+     * done, and opencode appends the change to the next request.
+     */
+    sync(sessionID) {
+      if (!entries || !sessionID) return Promise.resolve(false)
       const work = (async () => {
         const place = await resolve(sessionID)
-        if (!place || !place.session) return ""
-        const key = place.session + "\n" + (place.directory || "")
-        const known = notes.get(key)
-        if (known && known.at > now() - ttl) return known.text
-        let refresh = refreshing.get(key)
-        if (!refresh) {
-          refresh = Promise.resolve(chat(place))
-            .then((report) => {
-              const text = chatNote(report)
-              remember(notes, key, { at: now(), text })
-              return text
-            })
-            .catch(() => (known ? known.text : ""))
-            .finally(() => refreshing.delete(key))
-          refreshing.set(key, refresh)
-        }
-        const text = await refresh
-        remember(last, sessionID, text)
-        return text
-      })().catch(() => "")
-      // Never hold a turn up: what this chat was told last time, while the refresh goes on.
-      return within(work, wait, last.has(sessionID) ? last.get(sessionID) : "")
+        if (!place || !place.session) return false
+        return apply(String(sessionID), await lookup(place, place.session === String(sessionID)))
+      })().catch(() => false)
+      return within(work, wait, false)
     },
   }
 }
@@ -339,8 +381,11 @@ export default {
     }
     if (!ctx || !ctx.tool || !ctx.shell || !ctx.session) return
     const interpreter = () => python || (python = findPython())
+    const entry = ctx.session.instructions && ctx.session.instructions.entry
+    const entries = entry && entry.list && entry.put && entry.remove ? entry : null
     const plumbing = createChatPlumbing({
       resolve: sessionResolver(ctx),
+      entries,
       chat: (place) => runWiki(["chat", "--session", place.session, ...(place.directory ? ["--dir", place.directory] : []), "--json"],
         { python: interpreter() }),
     })
@@ -352,14 +397,9 @@ export default {
         // Without the variables wiki.py falls back to OPENCODE_SESSION_ID.
       }
     }))
-    await register(() => ctx.session.hook("context", async (input) => {
-      try {
-        if (!Array.isArray(input.system)) return
-        const text = await plumbing.note(input.sessionID)
-        if (text) input.system.push({ type: "text", text })
-      } catch {
-        // No note: the agent searches the preset.
-      }
-    }))
+    // The line about the chat's collections: an entry of the session, brought in step before each
+    // message. No `context` hook: text written there sits in the system prompt, and a change of
+    // it makes the model read the whole conversation again.
+    if (entries) await register(() => ctx.session.hook("prompt", (input) => plumbing.sync(input && input.sessionID).then(() => {}, () => {})))
   },
 }
