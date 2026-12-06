@@ -314,6 +314,8 @@ func (a *appServer) chatsView() (map[string]any, error) {
 			c.State, c.Ask = "waiting", "Rückfrage"
 		}
 	}
+	// A chat whose newest answer is a form not sent yet waits for the user (board_chat_form.go).
+	a.formsWaiting(items)
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Updated > items[j].Updated })
 
 	var folders []string

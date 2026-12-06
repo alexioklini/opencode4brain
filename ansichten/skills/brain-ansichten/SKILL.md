@@ -34,6 +34,14 @@ Before you show a view, check it: `python scripts/ansichten.py check -` with the
 
 Protected values reach you as placeholders like `[[PERSON_1]]`; copy them character for character, then the user sees the real value. `pii-placeholder` means one was not recognised: use exactly the placeholder from the conversation or leave the value out – never leave a `[[TYPE_n]]` standing.
 
+If the app still finds problems, it sends you their list: answer only with the whole corrected block.
+
+## Forms
+
+A view with inputs and `buttons` waits for the user. A button sends the values back as the user's next message: a line like `Weiter – Kunde: Steiner KG · Betrag: 250.000 €`, below it JSON `{"ansicht": title, "knopf": label, "aktion": "send|cancel", "werte": {id: value}}`. Take the values from the JSON and go on with the task; `cancel` means stop. Give every input a clear `label`. A calculator needs no buttons: `kpi` with expressions over `$id` recompute while the user types.
+
+"Als Auswertung speichern": the user asks you to save a view from your answer as an evaluation – see "Saved evaluation".
+
 ## Saved evaluation
 
 An evaluation that reloads its data is an own agent with output type `board`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten. Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.

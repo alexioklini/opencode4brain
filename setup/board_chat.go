@@ -17,7 +17,20 @@ package main
 //
 // The window lists the views of the chat it shows (GET /api/chat/<id>/boards) and draws them in a
 // panel beside the chat (ui/boardchat.js). Asking about a row of a table goes to the same chat
-// (chat/ask), a source opens its file (chat/source). The closing buttons come with step 4.5b.
+// (chat/ask), a source opens its file (chat/source). Forms and »Als Auswertung speichern« (step
+// 4.5b/c): board_chat_form.go.
+//
+// Repair (canto-4 often writes a view that does not check, and does not check it itself): when a
+// turn of the service ends (session.execution.*) and an answer streamed in it holds a view that
+// does not check, the problems (code detail (place), at most 10) go back to the same chat as a
+// synthetic message without description – opencode 2.4.4 gives it to the model as the user's
+// input and does not show it in the chat (web interface: a synthetic message without description
+// is left out). At most 3 rounds per answer the chain began with (the answer to a repair belongs to
+// the same chain) and at most boardRepairHour per chat and hour; the window shows »Wird korrigiert
+// …« meanwhile. A chain that ends with a view that checks replaces the broken ones. Only answers
+// seen streaming are repaired, never one looked through later. Followed are the chats the window
+// shows and the chats of brain-setup's own agent runs (metadata brainAgent): nobody watches those,
+// and a form at their end (Nr. 12) has to be usable.
 
 import (
 	"bytes"
@@ -38,13 +51,17 @@ import (
 )
 
 const (
-	boardChatEvent   = "chatboards" // to the window: {session}
-	boardChatMax     = 200 << 10    // a block with its rows
-	boardChatWatch   = 4            // chats followed at once (the window's newest)
-	boardChatCache   = 256          // results kept by hash
-	boardChatPerChat = 50           // views kept per chat (the newest)
-	boardChatScan    = 100          // answers looked through when a chat is opened
-	boardChatAskMax  = 2000         // a question from a view
+	boardChatEvent    = "chatboards" // to the window: {session}
+	boardChatMax      = 200 << 10    // a block with its rows
+	boardChatWatch    = 4            // chats followed at once (the window's newest)
+	boardChatCache    = 256          // results kept by hash
+	boardChatPerChat  = 50           // views kept per chat (the newest)
+	boardChatScan     = 100          // answers looked through when a chat is opened
+	boardChatAskMax   = 2000         // a question from a view
+	boardRepairRounds = 3            // repairs per chain
+	boardRepairIssues = 10           // problems named in one repair
+	boardRepairHour   = 10           // repairs per chat and hour (a backstop)
+	boardChatRuns     = 8            // agent runs followed at once
 )
 
 // boardChatView: one view of a chat as the window gets it.
@@ -54,8 +71,13 @@ type boardChatView struct {
 	Title   string          `json:"title"`
 	OK      bool            `json:"ok"`
 	Board   json.RawMessage `json:"board,omitempty"`
+	Kind    string          `json:"kind,omitempty"`   // form · calc · data (boardKind)
+	Fixing  bool            `json:"fixing,omitempty"` // does not check, a repair is on its way
+	Form    *boardFormEntry `json:"form,omitempty"`   // what the window keeps of it (board_chat_form.go)
 	order   int64
 	hash    string
+	issues  []boardIssue
+	gone    bool // replaced by a repair that checks
 }
 
 // boardChatPart: one text part of an answer. ordinal: as the stream numbers it; -1 when it came
@@ -69,17 +91,29 @@ type boardChatPart struct {
 type boardChatMsg struct {
 	order int64
 	parts []*boardChatPart
+	// live: seen in the stream; ended: its turn is over; origin: the answer its repair chain began
+	// with (empty: it began one); repaired: looked at for a repair.
+	live, ended, repaired bool
+	complete              bool // from the message list: the answer was complete
+	origin                string
 }
 
 type boardChatSession struct {
 	messages map[string]*boardChatMsg
 	views    map[string]*boardChatView // message + "#" + index
 	scanned  bool
+	run      bool            // an agent run's chat, not shown by the window
+	repairs  map[string]int  // rounds per chain
+	fixing   map[string]bool // chains waiting for the answer to a repair
+	awaiting string          // the chain the next answer belongs to
+	sent     []int64         // when repairs were sent (the last hour)
 }
 
 type boardChatResult struct {
-	ok    bool
-	title string
+	ok     bool
+	title  string
+	issues []boardIssue
+	kind   string
 }
 
 type boardChatKey struct {
@@ -114,20 +148,39 @@ type boardChats struct {
 
 	// check: the page through the plugin (errBoardMissing: no plugin, no view); fetch: the newest
 	// answers of a chat; notify: tell the window; now: milliseconds.
-	check  func(page []byte) (bool, error)
+	check  func(page []byte) (bool, []boardIssue, *boardInfo, error)
 	fetch  func(session string) ([]boardChatAnswer, error)
 	notify func(session string)
 	now    func() int64
+	// repair: a synthetic message to a chat (hidden from the user); isRun: whether a chat is one of
+	// brain-setup's agent runs (nil: none followed); runs: what isRun said, by chat.
+	repair func(session, text string) error
+	isRun  func(session string) bool
+	runs   map[string]bool
+	runOrd []string
+	asking map[string]bool
+
+	forms boardForms // board_chat_form.go
 }
 
 func newBoardChats(a *appServer) *boardChats {
 	c := &boardChats{sessions: map[string]*boardChatSession{}, cache: map[string]boardChatResult{},
-		inflight: map[string][]boardChatKey{}, sem: make(chan struct{}, 2)}
+		inflight: map[string][]boardChatKey{}, sem: make(chan struct{}, 2), runs: map[string]bool{}, asking: map[string]bool{}}
 	c.now = func() int64 { return time.Now().UnixMilli() }
 	if a != nil {
-		c.check = func(page []byte) (bool, error) {
-			ok, _, _, err := a.base.boardCheck(page, nil)
-			return ok, err
+		c.check = func(page []byte) (bool, []boardIssue, *boardInfo, error) { return a.base.boardCheck(page, nil) }
+		c.forms.dir = filepath.Join(a.base.base, "ansichten-chat")
+		c.repair = func(session, text string) error {
+			return a.base.oc("POST", "/api/session/"+url.PathEscape(session)+"/synthetic",
+				map[string]any{"text": text, "delivery": "queue", "metadata": map[string]any{"brainAnsicht": "repair"}}, nil)
+		}
+		c.isRun = func(session string) bool {
+			var s ocSession
+			if a.base.oc("GET", "/api/session/"+url.PathEscape(session), nil, &s) != nil {
+				return false
+			}
+			agent, _ := s.Metadata["brainAgent"].(string)
+			return agent != ""
 		}
 		c.fetch = func(session string) ([]boardChatAnswer, error) {
 			var list []boardChatAnswer
@@ -247,7 +300,9 @@ func (c *boardChats) show(session string) {
 	}
 	c.watched = append(c.watched, session)
 	for len(c.watched) > boardChatWatch {
-		delete(c.sessions, c.watched[0])
+		if s := c.sessions[c.watched[0]]; s != nil && !s.run {
+			delete(c.sessions, c.watched[0])
+		}
 		c.watched = c.watched[1:]
 	}
 	s := c.session(session)
@@ -279,19 +334,75 @@ func (c *boardChats) connected() {
 func (c *boardChats) session(id string) *boardChatSession {
 	s := c.sessions[id]
 	if s == nil {
-		s = &boardChatSession{messages: map[string]*boardChatMsg{}, views: map[string]*boardChatView{}}
+		s = &boardChatSession{messages: map[string]*boardChatMsg{}, views: map[string]*boardChatView{},
+			repairs: map[string]int{}, fixing: map[string]bool{}}
 		c.sessions[id] = s
 	}
 	return s
 }
 
+// followed: the chat's state if it is followed – shown by the window, or an agent run (c.mu held).
 func (c *boardChats) followed(id string) *boardChatSession {
 	for _, s := range c.watched {
 		if s == id {
 			return c.session(id)
 		}
 	}
+	if c.runs[id] {
+		s := c.session(id)
+		s.run = true
+		return s
+	}
 	return nil
+}
+
+// followRun: an agent run's chat is followed from now on (c.mu held); the oldest beyond
+// boardChatRuns is let go (its state stays while the window shows it).
+func (c *boardChats) followRun(id string) {
+	if c.runs[id] {
+		return
+	}
+	c.runs[id] = true
+	c.runOrd = append(c.runOrd, id)
+	for len(c.runOrd) > boardChatRuns {
+		old := c.runOrd[0]
+		c.runOrd = c.runOrd[1:]
+		delete(c.runs, old)
+		if s := c.sessions[old]; s != nil {
+			s.run = false
+			if !contains(c.watched, old) {
+				delete(c.sessions, old)
+			}
+		}
+	}
+}
+
+// lookUp: whether an unknown chat is an agent run, asked of the service once, in the background.
+func (c *boardChats) lookUp(id string) {
+	if c.isRun == nil || id == "" {
+		return
+	}
+	c.mu.Lock()
+	known := c.runs[id] || c.asking[id] || contains(c.watched, id)
+	if !known {
+		if len(c.asking) > 500 {
+			c.asking = map[string]bool{} // asked again if they come back
+		}
+		c.asking[id] = true
+	}
+	c.mu.Unlock()
+	if known {
+		return
+	}
+	c.pending.Add(1)
+	go func() {
+		defer c.pending.Done()
+		if c.isRun(id) {
+			c.mu.Lock()
+			c.followRun(id)
+			c.mu.Unlock()
+		}
+	}()
 }
 
 // scanSession: the newest answers of a chat from the service's message list.
@@ -323,7 +434,7 @@ func (c *boardChats) scanSession(session string) {
 		if msg != nil && msg.streamed() {
 			continue // the stream knows it better
 		}
-		msg = &boardChatMsg{order: m.Time.Created}
+		msg = &boardChatMsg{order: m.Time.Created, complete: m.Time.Completed != 0}
 		for _, part := range m.Content {
 			if part.Type == "text" {
 				p := &boardChatPart{ordinal: -1, final: m.Time.Completed != 0}
@@ -337,6 +448,7 @@ func (c *boardChats) scanSession(session string) {
 		s.messages[m.ID] = msg
 		c.find(session, m.ID, msg)
 	}
+	c.updateOpen(session, s)
 }
 
 func (m *boardChatMsg) streamed() bool {
@@ -350,9 +462,10 @@ func (m *boardChatMsg) streamed() bool {
 
 // ---- the event stream ------------------------------------------------------------------------------
 
-// boardChatWanted: a line of the stream that may change an answer's text.
+// boardChatWanted: a line of the stream that may change an answer's text, or starts or ends a turn.
 func boardChatWanted(line []byte) bool {
-	return bytes.Contains(line, []byte(`"session.text.`)) || bytes.Contains(line, []byte(`"session.message.content.updated"`))
+	return bytes.Contains(line, []byte(`"session.text.`)) || bytes.Contains(line, []byte(`"session.message.content.updated"`)) ||
+		bytes.Contains(line, []byte(`"session.execution.`))
 }
 
 // event takes one line of the stream (its JSON after »data:«).
@@ -376,10 +489,24 @@ func (c *boardChats) event(data []byte) {
 		return
 	}
 	d := ev.Data
+	if strings.HasPrefix(ev.Type, "session.execution.") {
+		if ev.Type == "session.execution.started" {
+			c.lookUp(d.SessionID) // an agent run's chat is followed before its answer streams
+		} else {
+			c.turnEnded(d.SessionID)
+		}
+		return
+	}
+	c.mu.Lock()
+	s := c.followed(d.SessionID)
+	c.mu.Unlock()
+	if s == nil {
+		c.lookUp(d.SessionID)
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	s := c.followed(d.SessionID)
-	if s == nil {
+	if s = c.followed(d.SessionID); s == nil {
 		return
 	}
 	id := d.Assistant
@@ -392,8 +519,11 @@ func (c *boardChats) event(data []byte) {
 	msg := s.messages[id]
 	if msg == nil {
 		msg = &boardChatMsg{order: c.now()}
+		// The answer to a repair belongs to its chain.
+		msg.origin, s.awaiting = s.awaiting, ""
 		s.messages[id] = msg
 	}
+	msg.live = true
 	part := func() *boardChatPart {
 		for _, p := range msg.parts {
 			if p.ordinal == d.Ordinal {
@@ -458,6 +588,177 @@ func (c *boardChats) event(data []byte) {
 	}
 }
 
+// ---- repair --------------------------------------------------------------------------------------
+
+// turnEnded: a turn of a chat is over (succeeded, failed or stopped): the answers streamed so far
+// are complete; a repair that got no answer in it stops waiting; broken views are repaired.
+func (c *boardChats) turnEnded(session string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.followed(session)
+	if s == nil {
+		return
+	}
+	for _, m := range s.messages {
+		if m.live {
+			m.ended = true
+		}
+	}
+	changed := false
+	if s.awaiting != "" {
+		s.fixing[s.awaiting] = false
+		s.awaiting = ""
+		changed = true
+	}
+	if c.repairs(session, s) || changed {
+		c.tell(session)
+	}
+	c.updateOpen(session, s)
+}
+
+func (m *boardChatMsg) chain(id string) string {
+	if m != nil && m.origin != "" {
+		return m.origin
+	}
+	return id
+}
+
+// budget: a repair may go to this chat now (fewer than boardRepairHour in the last hour).
+func (c *boardChats) budget(s *boardChatSession) bool {
+	now := c.now()
+	keep := s.sent[:0]
+	for _, t := range s.sent {
+		if now-t < int64(time.Hour/time.Millisecond) {
+			keep = append(keep, t)
+		}
+	}
+	s.sent = keep
+	return len(s.sent) < boardRepairHour
+}
+
+// checking: a block of the answer is still being checked (c.mu held).
+func (c *boardChats) checking(session, message string) bool {
+	for _, keys := range c.inflight {
+		for _, k := range keys {
+			if k.session == session && k.message == message {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// repairs looks at every answer of the chat whose turn is over and that was not looked at yet: its
+// broken views go back to the model, or its chain ends (c.mu held). true: the window's list changed.
+func (c *boardChats) repairs(session string, s *boardChatSession) bool {
+	changed := false
+	for id, m := range s.messages {
+		if !m.live || !m.ended || m.repaired || c.checking(session, id) {
+			continue
+		}
+		m.repaired = true
+		origin := m.chain(id)
+		var good bool
+		var bad []*boardChatView
+		for _, v := range s.views {
+			if v.Message != id || v.gone {
+				continue
+			}
+			if v.OK {
+				good = true
+			} else if len(v.issues) > 0 {
+				bad = append(bad, v)
+			}
+		}
+		if len(bad) == 0 {
+			// The chain ends: with a view that checks, it replaces the broken ones before it.
+			if s.fixing[origin] {
+				s.fixing[origin] = false
+				changed = true
+			}
+			if good && m.origin != "" {
+				for _, v := range s.views {
+					if !v.OK && !v.gone && s.messages[v.Message].chain(v.Message) == origin && v.Message != id {
+						v.gone = true
+						changed = true
+					}
+				}
+			}
+			continue
+		}
+		if c.repair == nil || s.repairs[origin] >= boardRepairRounds || !c.budget(s) {
+			if s.fixing[origin] {
+				s.fixing[origin] = false
+			}
+			changed = true // »Wird korrigiert …« becomes »Kann nicht angezeigt werden«
+			continue
+		}
+		sort.Slice(bad, func(i, j int) bool { return bad[i].Index < bad[j].Index })
+		s.repairs[origin]++
+		s.fixing[origin] = true
+		s.awaiting = origin
+		s.sent = append(s.sent, c.now())
+		text := repairText(bad, s.repairs[origin])
+		c.pending.Add(1)
+		go func() {
+			defer c.pending.Done()
+			if err := c.repair(session, text); err != nil {
+				c.mu.Lock()
+				if s.awaiting == origin {
+					s.awaiting = ""
+				}
+				s.fixing[origin] = false
+				c.mu.Unlock()
+				c.tell(session)
+			}
+		}()
+		changed = true
+	}
+	return changed
+}
+
+// repairText: what the model is told – the broken views with their problems (at most
+// boardRepairIssues in all), in the language of the skill.
+func repairText(bad []*boardChatView, round int) string {
+	var b strings.Builder
+	b.WriteString("The view")
+	if len(bad) > 1 {
+		b.WriteString("s")
+	}
+	b.WriteString(" (brain-ansicht) in your last answer cannot be shown. Fix these problems and give the whole view again as a brain-ansicht block (round " +
+		strconv.Itoa(round) + " of " + strconv.Itoa(boardRepairRounds) + "; do not mention this to the user):\n")
+	n := 0
+	for _, v := range bad {
+		title := v.Title
+		if title == "" {
+			title = "block " + strconv.Itoa(v.Index+1)
+		}
+		b.WriteString("\n" + title + ":\n")
+		for _, p := range v.issues {
+			if n == boardRepairIssues {
+				b.WriteString("- …\n")
+				break
+			}
+			b.WriteString("- " + truncate(p.String(), 300) + "\n")
+			n++
+		}
+	}
+	return b.String()
+}
+
+// fixingView: a broken view a repair is on its way for, or will be (c.mu held).
+func (c *boardChats) fixingView(s *boardChatSession, v *boardChatView) bool {
+	if v.OK || len(v.issues) == 0 {
+		return false
+	}
+	m := s.messages[v.Message]
+	origin := m.chain(v.Message)
+	if s.fixing[origin] {
+		return true
+	}
+	return m != nil && m.live && !m.repaired && c.repair != nil && s.repairs[origin] < boardRepairRounds && len(s.sent) < boardRepairHour
+}
+
 // find: the complete blocks of an answer, each checked once per version (c.mu held).
 func (c *boardChats) find(session, message string, msg *boardChatMsg) {
 	s := c.sessions[session]
@@ -483,7 +784,8 @@ func (c *boardChats) find(session, message string, msg *boardChatMsg) {
 				continue
 			}
 			if len(block) > boardChatMax {
-				c.cacheResult(hash, boardChatResult{false, boardTitle(block)})
+				c.cacheResult(hash, boardChatResult{ok: false, title: boardTitle(block),
+					issues: []boardIssue{{Code: "too-large", Detail: "over 200 KB – show fewer rows"}}})
 			}
 			if r, ok := c.cache[hash]; ok {
 				changed = c.setView(key, hash, r, block) || changed
@@ -506,9 +808,12 @@ func viewKey(message string, index int) string { return message + "#" + strconv.
 func (c *boardChats) checkBlock(hash, block string) {
 	defer c.pending.Done()
 	c.sem <- struct{}{}
-	ok, err := c.check([]byte(block))
+	ok, issues, info, err := c.check([]byte(block))
 	<-c.sem
-	r := boardChatResult{ok && err == nil && json.Valid([]byte(block)), boardTitle(block)}
+	r := boardChatResult{ok: ok && err == nil && json.Valid([]byte(block)), title: boardTitle(block), issues: issues, kind: boardKind(info)}
+	if !r.ok && err == nil && len(r.issues) == 0 {
+		r.issues = []boardIssue{{Code: "invalid-json"}}
+	}
 	c.mu.Lock()
 	keys := c.inflight[hash]
 	delete(c.inflight, hash)
@@ -523,6 +828,12 @@ func (c *boardChats) checkBlock(hash, block string) {
 	for _, k := range keys {
 		if c.setView(k, hash, r, block) && !contains(told, k.session) {
 			told = append(told, k.session)
+		}
+	}
+	for _, id := range told {
+		if s := c.followed(id); s != nil {
+			c.repairs(id, s)
+			c.updateOpen(id, s)
 		}
 	}
 	c.mu.Unlock()
@@ -561,8 +872,10 @@ func (c *boardChats) setView(k boardChatKey, hash string, r boardChatResult, blo
 	if s == nil {
 		return false
 	}
-	v := &boardChatView{Message: k.message, Index: k.index, Title: r.title, OK: r.ok, order: k.order, hash: hash}
+	v := &boardChatView{Message: k.message, Index: k.index, Title: r.title, OK: r.ok, order: k.order, hash: hash,
+		issues: r.issues}
 	if r.ok {
+		v.Kind = r.kind
 		v.Board = json.RawMessage(block)
 	}
 	s.views[viewKey(k.message, k.index)] = v
@@ -601,10 +914,43 @@ func (c *boardChats) views(session string) []boardChatView {
 	if s == nil {
 		return out
 	}
+	file := c.forms.get(session)
 	for _, v := range c.sorted(s) {
-		out = append(out, *v)
+		if v.gone {
+			continue
+		}
+		x := *v
+		x.Fixing = c.fixingView(s, v)
+		if file != nil && v.OK {
+			if f := file.Views[viewKey(v.Message, v.Index)]; f != nil {
+				kept := *f
+				x.Form = &kept
+			}
+		}
+		out = append(out, x)
 	}
 	return out
+}
+
+// boardKind: what a view that checks is for – form: it has closing buttons (the user sends it);
+// calc: inputs without them; data: datasets without inputs (it can be kept as an evaluation).
+func boardKind(info *boardInfo) string {
+	if info == nil {
+		return ""
+	}
+	kinds := map[string]bool{}
+	for _, t := range info.Types {
+		kinds[t] = true
+	}
+	switch {
+	case kinds["buttons"] || kinds["button"]:
+		return "form"
+	case kinds["input"] || kinds["edittable"] || kinds["checklist"]:
+		return "calc"
+	case len(info.Datasets) > 0:
+		return "data"
+	}
+	return ""
 }
 
 // ---- the window's calls ----------------------------------------------------------------------------

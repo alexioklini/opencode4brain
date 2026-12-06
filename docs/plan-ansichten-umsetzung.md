@@ -96,6 +96,30 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
   gefälschtem Dienst (Nachrichtenliste, Strom, Seite) und dem echten Plugin, hell/dunkel.
 - Offen: Handtest mit echtem opencode (Ereignisnamen und `ordinal` sind aus dem Programm gelesen, nicht gegen einen
   laufenden Dienst probiert); ob die Ereignisse im Strom schon zurückübersetzte PII-Werte tragen.
+  Nachtrag 4.5b: `session.text.*` mit `assistantMessageID`/`ordinal` und `session.execution.started|succeeded` an einem
+  eigenen opencode 2.4.4 (`--standalone`-Konfiguration, Testmodell) bestätigt.
+
+**Stand 4.5b/4.5c + Reparatur (06.12.2026, Unteragent, nicht released):** Einzelheiten in `docs/setup.md` 14.5.
+
+- Reparatur in `setup/board_chat.go`: am Ende eines Zuges (`session.execution.*`) gehen die Probleme ungültiger,
+  gestreamter Ansichten als synthetische Nachricht ohne Beschreibung an denselben Chat (in der Weboberfläche von
+  opencode 2.4.4 unsichtbar, geprüft); Kette je Ursprungsantwort, 3 Runden, 10 je Chat und Stunde; „Wird korrigiert …“.
+  Auch für Chats von Agentenläufen (`metadata.brainAgent`), entschieden: dort sieht niemand die kaputte Ansicht.
+- Rückweg, Rechner, „Als Auswertung speichern“ in neu `setup/board_chat_form.go` (Routen `chat/form|submit|keep` in
+  `app_server.go`, Feld `form`); Zeile für den Nutzer über `metadata.displayText` (opencode zeigt sie statt des
+  Textes), Werte als JSON im selben Text – kein zweiter Textteil nötig. Gerätedatei
+  `~/.brain-setup/ansichten-chat/<Chat>.json`. „Braucht dich“: eine Zeile in `chat.go` (`a.formsWaiting(items)`).
+- Fenster: `setup/ui/boardchat.js` (Sperre nach dem Senden, „Wird gesendet …“ auch während der PII-Prüfung,
+  „Gesendet“, Knopf „Als Auswertung speichern“), `setup/ui/app.css` (drei Zeilen der Leiste; die CSS-Sperre der
+  Abschlussknöpfe aus 4.5a entfernt), `ui_test.go` (`MutationObserver`). Skill `ansichten/.../SKILL.md`: Formulare,
+  Reparatur, „Als Auswertung speichern“ (51 Zeilen).
+- Tests: `setup/board_chat_form_test.go` (Reparatur: 3 Runden und Schluss, gültige Korrektur beendet und ersetzt,
+  nur gestreamte, Stundengrenze, höchstens 10 Probleme; Agentenlauf repariert und „braucht dich“; Rückweg über die API:
+  Werte überstehen Neustart, Zeile und JSON, zweites Senden 409, gesperrt, nicht mehr wartend; „Als Auswertung
+  speichern“ einmal; Lauf ohne laufende App wird durchgesehen; Formatierung). Sichttest mit gefälschtem Dienst.
+- Offen: Plugin-Version von `ansichten` für den geänderten Skill erhöhen (Release); Reparaturzähler nur im Speicher
+  (nach einem Neustart mitten in einer Kette beginnt sie neu, durch die Stundengrenze begrenzt); der Eintrag des
+  Laufs im Verlauf bleibt nach dem Senden „Fertig“, nur der Chat läuft weiter; Handtest mit canto-4.
 
 ## Rollen
 
