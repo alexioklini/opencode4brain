@@ -332,7 +332,11 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 	for _, a := range data.Agents {
 		if (a.Run.Mode == "schedule" && a.Run.Schedule != nil) || (a.Run.Mode == "event" && a.Run.Event != nil) {
 			if a.runsHere(deviceID) {
-				want[automationName(a)] = plan{def: a, command: "agents run " + a.ID + " --trigger schedule",
+				command := "agents run " + a.ID + " --trigger schedule"
+				if a.hasFetch() {
+					command = "agents board-refresh " + a.ID + " --trigger " + a.Run.Mode
+				}
+				want[automationName(a)] = plan{def: a, command: command,
 					values: a.Run.Values, mode: a.Run.Mode, sched: a.Run.Schedule, event: a.Run.Event}
 			}
 		}
@@ -355,8 +359,12 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			if !ok || (x.Mode != "schedule" && x.Mode != "event") {
 				continue // an agent no longer assigned or offline: its execution waits
 			}
-			p := plan{def: def, x: x, command: "agents exec " + x.ID + " --trigger " + x.Mode,
-				values: x.Values, mode: x.Mode, sched: x.Schedule, event: x.Event}
+			command := "agents exec " + x.ID + " --trigger " + x.Mode
+			if def.hasFetch() {
+				// An evaluation with a program: no model, no chat (board_fetch.go).
+				command = "agents board-refresh " + agentKey(def) + " --execution " + x.ID + " --trigger " + x.Mode
+			}
+			p := plan{def: def, x: x, command: command, values: x.Values, mode: x.Mode, sched: x.Schedule, event: x.Event}
 			name := execAutomationName(*x, def)
 			if x.Mode == "schedule" && x.Schedule != nil {
 				// Fixed times with different minutes: one automation per time plan.
@@ -449,7 +457,11 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			if p.x != nil {
 				tried = e.eventTried
 			}
-			err = e.setupEventAutomation(p.def, p.values, *p.event, name, tried)
+			shell := ""
+			if p.def.hasFetch() {
+				shell = shellProgram(e.cliProgram()) + " " + p.command
+			}
+			err = e.setupEventAutomation(p.def, p.values, *p.event, name, tried, shell)
 		}
 		if err != nil {
 			e.say("Hinweis: Automation für %s nicht angelegt: %v", p.def.Name, err)
@@ -477,7 +489,8 @@ var anyTag = regexp.MustCompile(`\(brain-(?:agent|exec) [a-z0-9-]+@[0-9a-z-]+\)$
 
 // setupEventAutomation: opencode lets only its automation_create tool, in a local session, watch
 // an MCP event – not the HTTP interface. So a session is asked to create it, once per version.
-func (e *env) setupEventAutomation(a specialAgent, fixed map[string]string, event agentEvent, name string, tried func(string) bool) error {
+// shell: instead of the prompt, a command (an evaluation with a program, board_fetch.go).
+func (e *env) setupEventAutomation(a specialAgent, fixed map[string]string, event agentEvent, name string, tried func(string) bool, shell string) error {
 	tag := strings.TrimSuffix(anyTag.FindString(name), ")") // as kept since 0.5.0: "(brain-agent kyc@3"
 	if tried(tag) {
 		return nil
@@ -492,9 +505,11 @@ func (e *env) setupEventAutomation(a specialAgent, fixed map[string]string, even
 	if len(event.Args) > 0 {
 		trigger["args"] = event.Args
 	}
-	spec, _ := json.MarshalIndent(map[string]any{
-		"name": name, "trigger": trigger, "action": map[string]any{"type": "prompt", "prompt": prompt},
-	}, "", "  ")
+	action := map[string]any{"type": "prompt", "prompt": prompt}
+	if shell != "" {
+		action = map[string]any{"type": "shell", "command": shell}
+	}
+	spec, _ := json.MarshalIndent(map[string]any{"name": name, "trigger": trigger, "action": action}, "", "  ")
 	var session struct {
 		ID string `json:"id"`
 	}
@@ -577,7 +592,7 @@ func (e *env) reportRun(r agentRun) {
 // agentsCommand: brain-setup agents sync | run <key> | exec <id> [--trigger schedule|event] (the
 // automations call run and exec; they wait for the session and record the run like the app).
 func agentsCommand(e *env, o *options) int {
-	usage := "brain-setup agents sync | run <id> | exec <ausführung> [--trigger schedule|event] | local …"
+	usage := "brain-setup agents sync | run <id> | exec <ausführung> [--trigger schedule|event] | board-refresh <id> [--execution <ausführung>] | local …"
 	if len(o.values) == 0 {
 		fmt.Fprintln(e.out, usage)
 		return exitProblem
@@ -589,6 +604,49 @@ func agentsCommand(e *env, o *options) int {
 	switch o.values[0] {
 	case "local":
 		return localCommand(e, o)
+	case "board-refresh":
+		// An evaluation anew: its program (no model, no chat), or a run when it has none.
+		if len(o.values) < 2 {
+			fmt.Fprintln(e.out, usage)
+			return exitProblem
+		}
+		var def *specialAgent
+		var values map[string]string
+		var err error
+		execution := strings.TrimSpace(o.last("execution"))
+		if execution != "" {
+			var x *localExecution
+			if x, def, err = e.executionAgent(execution); err == nil && x.Agent != o.values[1] {
+				err = fmt.Errorf("Die Ausführung gehört zu einem anderen Agenten")
+			} else if err == nil {
+				values = x.Values
+			}
+		} else if def, err = e.findAgent(o.values[1], false); err == nil {
+			values = def.Run.Values
+		}
+		if err != nil {
+			fmt.Fprintln(e.out, err)
+			return exitProblem
+		}
+		if def.Output.Type != "board" {
+			fmt.Fprintln(e.out, "Das ist keine Auswertung.")
+			return exitProblem
+		}
+		if !def.hasFetch() {
+			run, err := e.startSpecialAgent(*def, values, trigger)
+			if err != nil {
+				fmt.Fprintln(e.out, err)
+				return exitProblem
+			}
+			run.Execution = execution
+			e.saveRun(*run)
+			var runs agentRuns
+			runs.list = []*agentRun{run}
+			e.watchRun(run, &runs, func() {})
+			fmt.Fprintf(e.out, "%s: %s %s\n", def.Name, run.State, run.Error)
+			return map[bool]int{true: exitOK, false: exitProblem}[run.State == "done"]
+		}
+		return boardRefreshCommand(e, *def, boardFetchOptions{Execution: execution, Trigger: trigger, Values: values})
 	case "sync":
 		set, st := e.loadSettings(), e.loadState()
 		m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
@@ -633,6 +691,9 @@ func agentsCommand(e *env, o *options) int {
 		if err != nil {
 			fmt.Fprintln(e.out, err)
 			return exitProblem
+		}
+		if def.hasFetch() {
+			return boardRefreshCommand(e, *def, boardFetchOptions{Execution: execution, Trigger: trigger, Values: values})
 		}
 		run, err := e.startSpecialAgent(*def, values, trigger)
 		if err != nil {

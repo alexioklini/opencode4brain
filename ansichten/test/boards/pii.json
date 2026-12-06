@@ -1,5 +1,5 @@
 {
- "note": "PII-Platzhalter, die stehen geblieben sind (pii-placeholder): nur ansichten.py prüft das, setup/board.go noch nicht – deshalb nicht in invalid.json, das auch board_test.go liest.",
+ "note": "PII-Platzhalter, die stehen geblieben sind (pii-placeholder): nur ansichten.py prüft das (die frühere Go-Prüfung nicht) – deshalb getrennt von invalid.json.",
  "pages": [
   {
    "name": "Platzhalter stehen geblieben",

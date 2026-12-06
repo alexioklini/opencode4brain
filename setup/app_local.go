@@ -100,7 +100,11 @@ func (a *appServer) localAction(w http.ResponseWriter, path string, req request)
 			for k, v := range req.Values { // a manual execution's form may change a value this once
 				values[k] = v
 			}
-			result, err = a.startRun(*def, values, "manual", x.ID)
+			start := a.startRun
+			if def.hasFetch() {
+				start = a.startBoardFetch
+			}
+			result, err = start(*def, values, "manual", x.ID)
 		}
 	}
 	if err != nil {

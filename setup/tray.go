@@ -3,6 +3,8 @@
 package main
 
 import (
+	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/systray"
@@ -41,9 +43,37 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 		systray.AddSeparator()
 		quit := systray.AddMenuItem("Beenden", "Symbol beenden")
 		systray.SetOnTapped(keeper.show) // Windows: a click on the icon opens the window
+		// Evaluations that reported something (»Nur melden, wenn«, board_fetch.go): a line in the
+		// menu and, while all else is well, the icon's badge – until they are opened.
+		reported := systray.AddMenuItem("", "")
+		reported.Hide()
+		var overallMu sync.Mutex
+		overall := "busy"
+		showReports := func() {
+			names := e.boardReports()
+			overallMu.Lock()
+			state := overall
+			overallMu.Unlock()
+			if len(names) == 0 {
+				reported.Hide()
+				if state == "ok" {
+					setTrayIcon("ok")
+				}
+				return
+			}
+			reported.SetTitle(truncate("Gemeldet: "+strings.Join(names, ", "), 60))
+			reported.Show()
+			if state == "ok" {
+				setTrayIcon("report")
+			}
+		}
 
 		srv.onStatus = func(s *deviceStatus) {
 			setTrayIcon(s.Overall)
+			overallMu.Lock()
+			overall = s.Overall
+			overallMu.Unlock()
+			go showReports()
 			if s.Overall == "busy" {
 				head.SetTitle("… Vorgang läuft")
 				return
@@ -72,8 +102,15 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 			}
 		}()
 		go func() {
+			for range time.Tick(30 * time.Second) {
+				showReports()
+			}
+		}()
+		go func() {
 			for {
 				select {
+				case <-reported.ClickedCh:
+					keeper.show()
 				case <-desktop.ClickedCh:
 					go e.openDesktop()
 				case <-terminal.ClickedCh:

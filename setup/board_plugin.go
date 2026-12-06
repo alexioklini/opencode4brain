@@ -263,7 +263,8 @@ func (e *env) boardStates(key string) []boardState {
 	entries, _ := os.ReadDir(dir)
 	var names []string
 	for _, x := range entries {
-		if !x.IsDir() && strings.HasSuffix(x.Name(), ".json") {
+		// States are named by their time; holen.json, gemeldet.json … beside them are not states.
+		if n := x.Name(); !x.IsDir() && strings.HasSuffix(n, ".json") && n[0] >= '0' && n[0] <= '9' {
 			names = append(names, x.Name())
 		}
 	}
@@ -395,31 +396,37 @@ func (e *env) prepareBoardRun(def specialAgent, dir string) (string, error) {
 // finishBoardRun: at the end of a run of an evaluation, its data file checked against the page and
 // kept as a state. The error is the run's reason for the user.
 func (e *env) finishBoardRun(run agentRun) error {
+	_, err := e.finishBoardRunReport(run)
+	return err
+}
+
+// finishBoardRunReport: finishBoardRun, and the report of »Nur melden, wenn« ("" if none).
+func (e *env) finishBoardRunReport(run agentRun) (string, error) {
 	page, err := os.ReadFile(filepath.Join(run.Directory, boardPageFile))
 	if err != nil {
-		return errors.New("Die Seite der Auswertung fehlt.")
+		return "", errors.New("Die Seite der Auswertung fehlt.")
 	}
 	file := filepath.Join(run.Directory, boardDataFile)
 	info, err := os.Stat(file)
 	if err != nil || info.ModTime().Before(run.Started.Add(-2*time.Second)) {
-		return errors.New("Die Daten fehlen.")
+		return "", errors.New("Die Daten fehlen.")
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return errors.New("Die Daten fehlen.")
+		return "", errors.New("Die Daten fehlen.")
 	}
 	ok, problems, _, err := e.boardCheck(page, data)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !ok {
-		return boardDataError(problems)
+		return "", boardDataError(problems)
 	}
 	if err := e.saveBoardState(run, data); err != nil {
-		return fmt.Errorf("Die Daten ließen sich nicht ablegen: %v", err)
+		return "", fmt.Errorf("Die Daten ließen sich nicht ablegen: %v", err)
 	}
 	os.Remove(filepath.Join(run.Directory, boardPageFile))
-	return nil
+	return e.boardReport(run, page, data), nil
 }
 
 // ---- knowledge of a run -----------------------------------------------------------------------

@@ -341,7 +341,7 @@ The prompt is the whole task for an unattended agent: nobody answers questions, 
 
 ## Executions
 
-An execution runs any agent (own or of the router) with fixed values: ` + "`{\"agent\": \"local:<id>\" or \"<router-id>\", \"name\": \"…\", \"mode\": \"manual|schedule|event\", \"schedule\": {\"cron\": \"0 7 * * 1-5\", \"tz\": \"Europe/Vienna\"}, \"event\": {\"server\": \"…\", \"event\": \"…\"}, \"values\": {…}}`" + `. Omit ` + "`id`" + ` for a new one, keep it to change one. Never create an opencode automation yourself (no automation_create, no cron): ` + "`exec-save`" + ` makes it and keeps it working. A schedule needs every required field in ` + "`values`" + `. It follows its agent: a new live version is used from the next run. Deleting asks the user first – like ` + "`delete`" + ` and ` + "`offline`" + `.
+An execution runs any agent (own or of the router) with fixed values: ` + "`{\"agent\": \"local:<id>\" or \"<router-id>\", \"name\": \"…\", \"mode\": \"manual|schedule|event\", \"schedule\": {\"cron\": \"0 7 * * 1-5\", \"tz\": \"Europe/Vienna\"}, \"event\": {\"server\": \"…\", \"event\": \"…\"}, \"values\": {…}}`" + `; for an evaluation optionally ` + "`\"notify\": {\"value\": \"<kpi expression>\", \"label\": \"<kpi label>\", \"op\": \"over|under\", \"limit\": 100}`" + ` (report only then). Omit ` + "`id`" + ` for a new one, keep it to change one. Never create an opencode automation yourself (no automation_create, no cron): ` + "`exec-save`" + ` makes it and keeps it working. A schedule needs every required field in ` + "`values`" + `. It follows its agent: a new live version is used from the next run. Deleting asks the user first – like ` + "`delete`" + ` and ` + "`offline`" + `.
 `
 
 const definitionSchema = `Definition eines eigenen Agenten (JSON):
@@ -362,6 +362,7 @@ const definitionSchema = `Definition eines eigenen Agenten (JSON):
   "prompt": "Schreibe einen Brief an {{name}} zum Anlass {{anlass.label}} … Speichere ihn als {{output.file}}.",
   "output": {"type": "file", "folder": "{{ort}}", "name": "Brief_{{name}}_{{date}}.docx"},   // oder {"type": "text"}; Auswertung: {"type": "board"} mit "board": Seite (Skill brain-ansichten)
   "knowledge": {"collections": ["Verträge"], "only": true},  // optional: Sammlungen aus „Wissen“, die ein Lauf sieht; only false = zusätzlich zur Vorbelegung
+  "fetch": "import json, os …",             // optional, nur Auswertung: Python-Programm, holt die Daten ohne Modell (Skill brain-ansichten)
   "permissions": [{"action": "websearch", "resource": "*", "effect": "allow"}]               // allow | ask | deny
 }
 Platzhalter: {{feld}}, {{feld|Ersatz}}, {{feld.de}} (Datum TT.MM.JJJJ), {{feld.label}} (Auswahl), {{date}}, {{date.de}},

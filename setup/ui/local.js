@@ -80,14 +80,20 @@ function bindLocalButtons(root) {
   root.querySelectorAll('[data-exec-run]').forEach(function (b) {
     b.onclick = function () {
       b.disabled = true;
-      api('POST', 'exec/run', { id: b.dataset.execRun }).then(openRunChat).catch(function (e) { toast(e.message); b.disabled = false; });
+      api('POST', 'exec/run', { id: b.dataset.execRun }).then(function (run) {
+        // An evaluation with a program makes no chat: its page shows the new state.
+        if (!run.session_id && run.board) go({ kind: 'board', id: run.agent });
+        else openRunChat(run);
+      }).catch(function (e) { toast(e.message); b.disabled = false; });
     };
   });
 }
 function execWhen(x) {
-  if (x.mode === 'schedule' && x.schedule) return 'Regelmäßig: ' + cronText(x.schedule.cron);
-  if (x.mode === 'event' && x.event) return 'Wenn etwas passiert: ' + x.event.event;
-  return 'Auf Knopfdruck mit gespeicherten Werten';
+  var n = x.notify && x.notify.value ? ' · Nur melden, wenn ' + (x.notify.label || 'Kennzahl') + (x.notify.op === 'under' ? ' unter ' : ' über ') +
+    Number(x.notify.limit).toLocaleString('de-DE') : '';
+  if (x.mode === 'schedule' && x.schedule) return 'Regelmäßig: ' + cronText(x.schedule.cron) + n;
+  if (x.mode === 'event' && x.event) return 'Wenn etwas passiert: ' + x.event.event + n;
+  return 'Auf Knopfdruck mit gespeicherten Werten' + n;
 }
 function execRow(x, withAgent) {
   var def = agentDef(x.agent);
@@ -295,11 +301,41 @@ function readSchedule(p, one) {
   return { cron: planCron({ kind: 'every', every: +$(p + 'n').value, unit: $(p + 'unit').value, days: days, from: from, to: to }) };
 }
 
+// boardKpis: the kpi blocks of an evaluation's page – label and expression, for »Nur melden, wenn«.
+function boardKpis(page) {
+  var out = [];
+  (function walk(v) {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (!v || typeof v !== 'object') return;
+    if (v.type === 'kpi' && typeof v.value === 'string') out.push({ label: String(v.label || v.value), value: v.value });
+    Object.keys(v).forEach(function (k) { if (k !== 'data') walk(v[k]); });
+  })(page && page.layout);
+  return out;
+}
+// notifyFields: »Nur melden, wenn« – Kennzahl, über/unter, Grenze; '' without kpis.
+function notifyFields(kpis, n) {
+  n = n || {};
+  if (!kpis.length) return '';
+  return '<div class="field"><label for="x-kpi">Nur melden, wenn</label><div class="span-row">' +
+    '<select id="x-kpi"><option value="">–</option>' + kpis.map(function (k, i) {
+      return '<option value="' + i + '"' + (k.value === n.value ? ' selected' : '') + '>' + esc(k.label) + '</option>';
+    }).join('') + '</select>' +
+    '<select id="x-op"><option value="over"' + (n.op !== 'under' ? ' selected' : '') + '>über</option>' +
+    '<option value="under"' + (n.op === 'under' ? ' selected' : '') + '>unter</option></select>' +
+    '<input type="number" step="any" id="x-limit" aria-label="Grenze" placeholder="Grenze" value="' + (n.value && n.limit != null ? esc(String(n.limit)) : '') + '">' +
+    '</div></div>';
+}
+
 function execSheet(key, x) {
   x = x || { agent: key, mode: 'manual', values: {} };
   var def = agentDef(key);
   var local = !def && key.indexOf('local:') === 0 ? localAgentById(key.slice(6)) : null;
   var inputs = def ? def.inputs : local ? (local.live || local.draft).inputs : [];
+  var shape = def || (local ? local.live || local.draft : null) || {};
+  var kpis = shape.output && shape.output.type === 'board' ? boardKpis(shape.board) : [];
+  if (x.notify && x.notify.value && !kpis.some(function (k) { return k.value === x.notify.value; })) {
+    kpis = kpis.concat([{ label: x.notify.label || 'Kennzahl', value: x.notify.value }]);
+  }
   var auto = x.id && (state.autos || []).filter(function (a) { return a.execution === x.id; })[0];
   var next = auto && auto.status === 'active' ? auto.next : 0;
   var mode = function (m, label, sub) {
@@ -317,6 +353,7 @@ function execSheet(key, x) {
       ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + '</span></div>'
       : '<div class="callout">' + icon('chat') + '<span>Im Chat einrichten: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
     (inputs && inputs.length ? '<div class="field-group"><div class="section-title">Werte</div>' + formFields(inputs, x.values, 'xv-') + '</div>' : '') +
+    notifyFields(kpis, x.notify) +
     '<div class="callout err hidden" id="x-err"></div></div>' +
     '<div class="sheet-foot">' + (x.id ? '<button class="btn btn-danger" id="x-del">Löschen</button>' : '') +
     '<div class="right"><button class="btn" id="x-cancel">Abbrechen</button><button class="btn btn-primary" id="x-save">Speichern</button></div></div>', true);
@@ -325,8 +362,13 @@ function execSheet(key, x) {
     $('x-schedule').classList.toggle('hidden', m !== 'schedule');
     $('x-event').classList.toggle('hidden', m !== 'event');
     $('x-save').disabled = m === 'event' && !(x.event && x.event.server);
+    if ($('x-kpi')) {
+      $('x-op').classList.toggle('hidden', !$('x-kpi').value);
+      $('x-limit').classList.toggle('hidden', !$('x-kpi').value);
+    }
   };
   document.querySelectorAll('[name=xm]').forEach(function (r) { r.onchange = show; });
+  if ($('x-kpi')) $('x-kpi').onchange = show;
   show();
   bindSchedule('xs-');
   bindPickers($('sheet'));
@@ -347,6 +389,11 @@ function execSheet(key, x) {
       out.schedule = plan.keep ? x.schedule : { cron: plan.cron, tz: (x.schedule && x.schedule.tz) || '' };
     }
     if (m === 'event') out.event = x.event;
+    if ($('x-kpi') && $('x-kpi').value) {
+      var k = kpis[+$('x-kpi').value], limit = parseFloat($('x-limit').value);
+      if (!isFinite(limit)) { $('x-err').textContent = 'Bitte eine Grenze angeben.'; $('x-err').classList.remove('hidden'); return; }
+      out.notify = { value: k.value, label: k.label, op: $('x-op').value, limit: limit };
+    }
     $('x-save').disabled = true;
     api('POST', 'exec/save', { exec: out }).then(function () {
       closeSheet();

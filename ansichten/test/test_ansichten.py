@@ -1,5 +1,5 @@
-"""Tests for ansichten.py (cd ansichten && python3 -m unittest discover -s test): the same cases as
-setup/board_test.go and board.test.mjs in test/boards, plus the PII placeholders (pii.json)."""
+"""Tests for ansichten.py (cd ansichten && python3 -m unittest discover -s test): the cases in test/boards (as
+board.test.mjs reads them), plus the PII placeholders (pii.json)."""
 
 import importlib.util
 import json
@@ -192,6 +192,30 @@ class CommandLine(unittest.TestCase):
         good = self.write("ok.json", '{"a":[{"x":1}]}')
         r = run("check-data", page, good, "--json")
         self.assertEqual((r.returncode, json.loads(r.stdout)["ok"]), (0, True))
+
+    def test_eval(self):
+        page = self.write("b.json", '{"board":1,"title":"T","data":{"a":{"columns":{"x":"number","s":"text"}},'
+                                    '"k":{"columns":{"n":"number"},"rows":[{"n":4},{"n":6}]}},'
+                                    '"layout":[{"type":"kpi","label":"K","value":"sum(a.x)"}]}')
+        data = self.write("d.json", '{"a":[{"x":1.5,"s":"o"},{"x":2,"s":"z"},{"x":3,"s":"o"}]}')
+        cases = [("sum(a.x)", 6.5), ("count(a, s = 'o')", 2.0), ("avg(k.n) + 1", 6.0), ("count(a) > 2", True),
+                 ("sum(a.x) / 0", None), ("$zins", None)]
+        for expr, want in cases:
+            with self.subTest(expr):
+                r = run("eval", page, data, expr, "--json")
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertEqual(json.loads(r.stdout), {"ok": True, "value": want})
+        r = run("eval", page, data, "sum(a.x)")
+        self.assertEqual(r.stdout.decode().strip(), "6.5")
+        for expr in ("sum(a.y)", "sum(", "nix(a)"):
+            with self.subTest(expr):
+                r = run("eval", page, data, expr, "--json")
+                self.assertEqual(r.returncode, 2)
+                self.assertEqual(json.loads(r.stdout)["ok"], False)
+        bad = self.write("bad.json", '{"a":[{"x":"eins"}]}')
+        r = run("eval", page, bad, "sum(a.x)", "--json")
+        self.assertEqual((r.returncode, json.loads(r.stdout)["ok"]), (2, False))
+        self.assertEqual(run("eval", page, data).returncode, 2)
 
     def test_json_from_stdin(self):
         r = run("check", "-", "--json", stdin=('{"board":1,"title":"[[PERSON_1]]","data":{"a":{"columns":{"x":"number"}}},'

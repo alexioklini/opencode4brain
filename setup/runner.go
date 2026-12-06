@@ -236,6 +236,19 @@ var centralRunKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 // into this run's folder. It reports start and end and keeps the result for the router.
 func (e *env) runCentral(def centralAgent, values map[string]string, trigger string, runID int) *agentRun {
 	agent := def.specialAgent
+	if agent.hasFetch() {
+		// An evaluation with a program: run here without a model (board_fetch.go); its states stay
+		// on this runner, the router hears how it ended.
+		agent.Scope = "central"
+		run, err := e.boardRefresh(agent, boardFetchOptions{Trigger: trigger, Values: values})
+		if err != nil {
+			now := e.now()
+			run = &agentRun{Agent: agent.ID, Name: agent.Name, Version: agent.Version, Trigger: trigger, State: "failed",
+				Error: err.Error(), Started: now, Finished: now}
+		}
+		e.reportCentral(*run, runID, "")
+		return run
+	}
 	pending := filepath.Join(e.resultsDir(), fmt.Sprintf("pending-%d-%d", runID, time.Now().UnixNano()))
 	if agent.Output.Type == "file" {
 		agent.Output.Folder = pending
@@ -371,7 +384,7 @@ func (e *env) syncCentralAutomations(s *centralState) {
 				e.writeCentral(s)
 				return false
 			}
-			err = e.setupEventAutomation(a.specialAgent, a.Central.Values, *a.Central.Event, name, tried)
+			err = e.setupEventAutomation(a.specialAgent, a.Central.Values, *a.Central.Event, name, tried, "")
 		}
 		if err != nil {
 			e.say("Hinweis: Automation für %s nicht angelegt: %v", a.Name, err)

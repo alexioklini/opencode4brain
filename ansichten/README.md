@@ -9,7 +9,7 @@ Plugin bringt alles außer der App-Anbindung:
 | Skill für das Modell (wann eine Ansicht, Format lesen, prüfen, Platzhalter) | `skills/brain-ansichten/SKILL.md` |
 | Format und Prüfung (Python ≥ 3.10, nur Standardbibliothek) | `skills/brain-ansichten/scripts/ansichten.py` |
 | Renderer (Vanilla JS, SVG-Diagramme) und Aussehen | `skills/brain-ansichten/ui/board.js`, `ui/board.css` |
-| Testfälle (gelten für Python, JavaScript und vorerst Go) | `test/boards/` |
+| Testfälle (gelten für Python und JavaScript) | `test/boards/` |
 | Vorschau zum Entwickeln | `dev/board-preview.html` |
 
 Menü, Läufe und das Erkennen von `brain-ansicht`-Blöcken im Chat macht brain-setup (`setup/`);
@@ -42,11 +42,14 @@ python3 $P check - < antwort.md                     # von stdin
 python3 $P check seite.json --data daten.json       # dazu die Datendatei eines Laufs (nur wenn die Seite gültig ist)
 python3 $P check seite.json --json                  # maschinenlesbar
 python3 $P check-data seite.json daten.json --json  # Datendatei gegen ihre Seite (wie check --data)
+python3 $P eval seite.json daten.json 'sum(antraege.betrag)' --json   # ein Ausdruck über alle Zeilen
 ```
 
 Exitcode 0 = gültig, 1 = Fehler gefunden, 2 = falscher Aufruf oder Datei nicht lesbar.
 
-Ohne `--json` wie `brain-setup agents local board-check`: `{"ok": true, "blocks": 6}` oder
+brain-setup ruft nur `check … --json`, `check-data … --json` und `eval … --json` auf (`setup/board_plugin.go`,
+`setup/board_fetch.go`); eine eigene Prüfung hat es nicht mehr. Ohne `--json` (für das Modell):
+`{"ok": true, "blocks": 6}` oder
 `{"ok": false, "problems": ["unknown-column antraege.betrg (layout[1].y)", …]}`. Mit `--json`:
 
 ```json
@@ -58,6 +61,11 @@ Ohne `--json` wie `brain-setup agents local board-check`: `{"ok": true, "blocks"
 `detail` und `at` sind immer da (leer, wenn es nichts gibt). Bei unlesbarer Datei:
 `{"ok": false, "error": "…", "problems": [], "info": null}`.
 
+`eval` (für „Nur melden, wenn“ in brain-setup) rechnet einen Ausdruck – z. B. den `value` eines `kpi` – über alle
+Zeilen der Seite und der Datendatei, ohne Filter; Eingaben (`$name`) haben keinen Wert. Antwort
+`{"ok": true, "value": 12.5}` (`null` = kein Wert), Exitcode 0. Ist Seite, Datendatei oder Ausdruck fehlerhaft:
+`{"ok": false, "error": "…"}`, Exitcode 2.
+
 ## Format kurz
 
 `{"board": 1, "title": …, "data": {datensatz: {"columns": {spalte: typ}, "rows": [...]}}, "filters": [...], "layout": [...]}`.
@@ -66,7 +74,7 @@ Ohne `--json` wie `brain-setup agents local board-check`: `{"ok": true, "blocks"
 aus `daten.json` des Laufs. Höchstens 40 Bausteine, 64 KB Seite (200 KB mit Zeilen), 5 MB und
 50 000 Zeilen je Datensatz in der Datendatei. Vollständig: `ansichten.py schema`.
 
-Zusätzlich zu Go meldet `ansichten.py` stehen gebliebene PII-Platzhalter (`[[PERSON_1]]`,
+Zusätzlich zur früheren Go-Prüfung meldet `ansichten.py` stehen gebliebene PII-Platzhalter (`[[PERSON_1]]`,
 `[[EMAIL_ADDRESS_2v2]]`) als `pii-placeholder` – in der Seite, in Zeilen im Block und in der
 Datendatei.
 
@@ -78,8 +86,9 @@ npm run check     # = node --test test/*.test.mjs && python3 -m unittest discove
 ```
 
 `test/board.test.mjs` (Renderer), `test/server.test.mjs` (Installation), `test/test_ansichten.py`
-(Prüfung und Ausdrücke). Die Fälle in `test/boards/` liest vorerst auch `setup/board_test.go`;
-PII-Fälle stehen deshalb getrennt in `pii.json`. Vorschau: im Hauptverzeichnis
+(Prüfung, Ausdrücke, `eval`). Die Fälle in `test/boards/` lesen Python und JavaScript; die PII-Fälle stehen
+getrennt in `pii.json` (aus der Zeit, als auch Go sie las). brain-setup testet seine Aufrufe mit einem
+Stellvertreter für `ansichten.py` (`setup/board_plugin_test.go`, `setup/board_fetch_test.go`). Vorschau: im Hauptverzeichnis
 `python3 -m http.server 8123`, dann
 `http://localhost:8123/ansichten/dev/board-preview.html?page=a01-rhapsody&scheme=dark`.
 
