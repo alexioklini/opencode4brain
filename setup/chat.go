@@ -211,6 +211,58 @@ type chatItem struct {
 	Error     string `json:"error,omitempty"` // why a run failed
 	Agent     string `json:"agent,omitempty"` // the specialised agent that started it
 	Trigger   string `json:"trigger,omitempty"`
+	hidden    bool   // a run kept out of the list (hiddenRun)
+}
+
+// ---- runs that are not chats (docs/plan-ansichten.md, »Chatliste«, step 4.3b) -------------------
+//
+// A run of an evaluation and a run of an agent started by a schedule or an event carries
+// metadata.view: it is not shown in the list of chats, and once it is over (its state taken over,
+// its result there, or failed) it is archived. It shows up only while it needs the user (a
+// permission or a question open) or after »Im Chat nachfragen« opened it (metadata.kept). Agents
+// started by hand stay chats as before.
+
+// viewRun: a run of this kind is not a chat.
+func viewRun(board bool, trigger string) bool {
+	return board || trigger == "schedule" || trigger == "event"
+}
+
+// hiddenRun: the session of such a run, not opened by the user.
+func hiddenRun(meta map[string]any) bool {
+	view, _ := meta["view"].(bool)
+	kept, _ := meta["kept"].(bool)
+	return view && !kept
+}
+
+// archiveViewRun: a run of this kind that is over goes to the archive (not one the user opened).
+func (e *env) archiveViewRun(r agentRun) {
+	if r.SessionID == "" || !viewRun(r.Board, r.Trigger) || r.State == "running" || r.State == "waiting" {
+		return
+	}
+	var s ocSession
+	if e.api("session.get", map[string]string{"sessionID": r.SessionID}, nil, &s) == nil {
+		if kept, _ := s.Metadata["kept"].(bool); kept {
+			return
+		}
+	}
+	if err := e.api("session.update", map[string]string{"sessionID": r.SessionID}, map[string]any{"archived": true}, nil); err != nil {
+		e.say("Lauf %s nicht archiviert: %v", r.SessionID, err)
+	}
+}
+
+// keepRun: the user opened a run's session (»Im Chat nachfragen«) – back from the archive, and in
+// the list from now on.
+func (e *env) keepRun(id string) error {
+	var s ocSession
+	if err := e.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s); err != nil {
+		return err
+	}
+	meta := map[string]any{}
+	for k, v := range s.Metadata {
+		meta[k] = v
+	}
+	meta["kept"] = true
+	return e.oc("PATCH", "/api/session/"+url.PathEscape(id), map[string]any{"archived": false, "metadata": meta}, nil)
 }
 
 type chatState struct {
@@ -268,7 +320,8 @@ func (a *appServer) chatsView() (map[string]any, error) {
 		if setup, _ := s.Metadata["setup"].(bool); setup {
 			continue // the session that sets up an event automation
 		}
-		c := &chatItem{ID: s.ID, Title: s.Title, Directory: s.dir(), Created: s.Time.Created, Updated: s.Time.Updated, State: "idle"}
+		c := &chatItem{ID: s.ID, Title: s.Title, Directory: s.dir(), Created: s.Time.Created, Updated: s.Time.Updated, State: "idle",
+			hidden: hiddenRun(s.Metadata)}
 		if c.Updated == 0 {
 			c.Updated = c.Created
 		}
@@ -314,6 +367,14 @@ func (a *appServer) chatsView() (map[string]any, error) {
 			c.State, c.Ask = "waiting", "Rückfrage"
 		}
 	}
+	// Runs of evaluations and automatic agents only while they need the user (4.3b).
+	shown := []*chatItem{}
+	for _, c := range items {
+		if !c.hidden || c.State == "waiting" {
+			shown = append(shown, c)
+		}
+	}
+	items = shown
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Updated > items[j].Updated })
 
 	var folders []string
@@ -373,6 +434,89 @@ func (a *appServer) newChat(dir string) (string, error) {
 	return s.ID, nil
 }
 
+// ---- an evaluation in the chat (docs/plan-ansichten.md, step 4.4b) -----------------------------
+
+const (
+	boardQuestionMax = 2000  // the user's question
+	boardContextMax  = 12000 // what the window sends of the cut-out shown: filters and rows
+)
+
+// chatWith opens a chat in the folder (the home folder if it is gone) and sends the text as the
+// user's first message.
+func (a *appServer) chatWith(dir, text string) (string, error) {
+	e := a.base
+	dir, err := e.workDir(dir)
+	if err != nil {
+		dir = e.home
+	}
+	var s ocSession
+	if err := e.oc("POST", "/api/session", map[string]any{"location": map[string]string{"directory": dir}}, &s); err != nil {
+		return "", err
+	}
+	if err := e.oc("POST", "/api/session/"+url.PathEscape(s.ID)+"/prompt", map[string]any{"text": text}, nil); err != nil {
+		return "", err
+	}
+	return s.ID, nil
+}
+
+// changeInChat: »Im Chat ändern« – a new chat with the task; the skill brain-ansichten knows how
+// (the key names the agent for the model).
+func (a *appServer) changeInChat(key, dir string) (string, error) {
+	def, err := a.base.findAgent(key, true)
+	if err != nil {
+		return "", err
+	}
+	if def.Scope != localScope {
+		return "", fmt.Errorf("Diese Auswertung lässt sich hier nicht ändern.")
+	}
+	return a.chatWith(dir, fmt.Sprintf("Ich möchte die Auswertung „%s“ ändern (%s).", def.Name, agentKey(*def)))
+}
+
+// followUpInChat: »Im Chat nachfragen« – the chat of the run whose state is shown, if it had one
+// (kept in the list from now on); else, with the user's question, a new chat with the cut-out
+// shown (filters and visible rows, from the window) as context. Without a question and without a
+// chat of the run: {ask: true}, the window asks for it.
+func (a *appServer) followUpInChat(key, runID, question, context string) (map[string]any, error) {
+	e := a.base
+	def, err := e.findAgent(key, false)
+	if err != nil {
+		return nil, err
+	}
+	if def.Output.Type != "board" {
+		return nil, fmt.Errorf("Das ist keine Auswertung.")
+	}
+	key = agentKey(*def)
+	dir := ""
+	if runID != "" {
+		for _, r := range a.allRuns() {
+			if r.ID != runID || r.Agent != key {
+				continue
+			}
+			dir = r.Directory
+			if r.SessionID != "" && e.keepRun(r.SessionID) == nil {
+				a.agentsChanged()
+				return map[string]any{"id": r.SessionID}, nil
+			}
+		}
+	}
+	question = strings.TrimSpace(question)
+	if question == "" {
+		return map[string]any{"ask": true}, nil
+	}
+	if strings.HasPrefix(dir, e.base) {
+		dir = "" // the evaluation's own folder of this program: the chat goes to the home folder
+	}
+	text := truncate(question, boardQuestionMax) + "\n\nZur Auswertung „" + def.Name + "“ (" + key + ")"
+	if context = strings.TrimSpace(context); context != "" {
+		text += ":\n\n" + truncate(context, boardContextMax)
+	}
+	id, err := a.chatWith(dir, text)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"id": id}, nil
+}
+
 // discardChat removes a chat »Neuer Chat« opened and nobody wrote in.
 func (a *appServer) discardChat(id string) error {
 	a.chat.mu.Lock()
@@ -399,6 +543,23 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 			answer(w, 200, map[string]string{"id": id})
 			return
 		}
+	case "chat/change", "chat/followup":
+		// »Im Chat ändern« and »Im Chat nachfragen« of an evaluation (4.4b).
+		var out map[string]any
+		if path == "chat/change" {
+			var id string
+			if id, err = a.changeInChat(req.Key, req.Dir); err == nil {
+				out = map[string]any{"id": id}
+			}
+		} else {
+			out, err = a.followUpInChat(req.Key, req.ID, req.Note, req.What)
+		}
+		if err == nil {
+			answer(w, 200, out)
+			return
+		}
+		fail(w, 400, err.Error())
+		return
 	case "chat/discard":
 		err = a.discardChat(req.ID)
 	case "chat/rename":

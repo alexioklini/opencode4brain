@@ -6,7 +6,9 @@
    the page, drawn by drawBoard from the plugin opencode-ansichten (/board/board.js, loaded when
    first needed). »Neu laden« starts a run (with the form, if the agent has fields), »Frühere
    Stände« shows an older state; key figures compare with the state before the one shown. The
-   filters of each evaluation are kept in this window's storage. */
+   filters of each evaluation are kept in this window's storage. »Gemeldet« shows a report of »Nur
+   melden, wenn«; »Im Chat ändern« and »Im Chat nachfragen« open a chat (chat.go, 4.4b). At the end:
+   the window's side of views drawn in the chat itself (embed.js, way A). */
 'use strict';
 
 // ---- the renderer of the plugin ------------------------------------------------------------
@@ -110,6 +112,7 @@ function boardTile(b) {
   var sub = b.running ? '<span class="spinner small"></span> Wird geladen …' : b.at ? 'Stand ' + esc(bTime(b.at)) : 'Noch keine Daten';
   return '<button class="agent-card board-tile" data-board="' + esc(b.key) + '">' + agentIcon(b, 40) +
     '<div><div class="agent-name">' + esc(b.name) + '</div><div class="agent-desc">' + sub + '</div>' +
+    (b.reported ? '<div class="agent-desc"><span class="text-warn">Gemeldet: ' + esc(b.reported) + '</span></div>' : '') +
     (b.error ? '<div class="agent-desc" title="' + esc(b.error) + '"><span class="text-err">Letzter Fehler ' + esc(bTime(b.error_at)) + '</span></div>' : '') + '</div></button>';
 }
 function boardsPage() {
@@ -151,11 +154,14 @@ function boardPage(key) {
   if (r.running && shown) sub = 'Stand ' + esc(bTime(shown.at, true)) + ' · ' + sub;
   var own = key.indexOf('local:') === 0;
   var actions = ((r.states || []).length > 1 ? '<button class="btn" id="bd-states">' + icon('history') + 'Frühere Stände</button>' : '') +
+    (shown ? '<button class="btn" id="bd-ask">' + icon('chat') + 'Im Chat nachfragen</button>' : '') +
+    (own ? '<button class="btn" id="bd-change">' + icon('chat') + 'Im Chat ändern</button>' : '') +
     (own ? '<button class="btn" data-go-edit="' + esc(a.id) + '">' + icon('pencil') + 'Bearbeiten</button>' : '') +
     '<button class="btn btn-primary" id="bd-reload"' + (r.running ? ' disabled' : '') + '>' + icon('refresh') + 'Neu laden</button>';
   var older = shown && newest && shown.id !== newest.id;
   return pageHead(esc(a.name), sub, actions, '<a class="link back" data-go="boards">' + icon('back') + '</a>' + agentIcon(a, 40)) +
     (r.error ? '<div class="callout err">' + icon('alert') + '<span>' + esc(r.error) + '</span></div>' : '') +
+    (r.reported ? '<div class="callout warn">' + icon('bell') + '<span>Gemeldet: ' + esc(r.reported) + '</span></div>' : '') +
     (older ? '<div class="callout board-old">' + icon('history') + '<span>Stand ' + esc(bTime(shown.at, true)) + '</span><button class="btn btn-sm" id="bd-newest">Neuester Stand</button></div>' : '') +
     (r.installed ? '' : '<div class="callout warn">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>') +
     '<div class="board-host" id="board-host"></div>';
@@ -180,8 +186,122 @@ function bindBoard(key) {
     })));
   };
   $('bd-reload').onclick = function () { boardReload(r.agent); };
+  if ($('bd-change')) $('bd-change').onclick = function () { boardChange(key, $('bd-change')); };
+  if ($('bd-ask')) $('bd-ask').onclick = function () { boardFollowUp(key, r, $('bd-ask')); };
 }
-// boardReload starts a run; an evaluation with fields asks for their values first, as a card does.
+
+// ---- in the chat: change an own evaluation, ask about what is shown (4.4b) ---------------------
+
+// boardOpenChat: a chat the app opened for the window – shown at once.
+function boardOpenChat(id) {
+  go({ kind: 'chat', id: id, focus: true });
+  loadChats();
+}
+// boardChange: »Im Chat ändern« – a new chat with the task.
+function boardChange(key, btn) {
+  if (btn) btn.disabled = true;
+  api('POST', 'chat/change', { key: key, dir: state.dir || '' }).then(function (res) { boardOpenChat(res.id); })
+    .catch(function (e) { toast(e.message); }).then(function () { if (btn) btn.disabled = false; });
+}
+// boardFollowUp: »Im Chat nachfragen« – the chat of the run shown; a run without one asks for the
+// question first and opens a new chat with the cut-out shown.
+function boardFollowUp(key, r, btn) {
+  var run = r.state ? r.state.run : '';
+  if (btn) btn.disabled = true;
+  api('POST', 'chat/followup', { key: key, id: run }).then(function (res) {
+    if (res.id) { boardOpenChat(res.id); return; }
+    sheet('<div class="sheet-head"><div class="sheet-title">' + esc(r.agent.name) + '</div></div>' +
+      '<div class="sheet-body"><div class="field"><label for="bq-text">Frage</label><textarea id="bq-text" rows="3"></textarea></div>' +
+      '<div class="callout err hidden" id="bq-err"></div></div>' +
+      '<div class="sheet-foot"><div class="right"><button class="btn" id="bq-cancel">Abbrechen</button><button class="btn btn-primary" id="bq-go">' + icon('chat') + 'Fragen</button></div></div>', true);
+    $('bq-text').focus();
+    $('bq-cancel').onclick = closeSheet;
+    $('bq-go').onclick = function () {
+      var q = $('bq-text').value.trim();
+      if (!q) { $('bq-text').focus(); return; }
+      $('bq-go').disabled = true;
+      api('POST', 'chat/followup', { key: key, id: run, note: q, what: boardCutOut(key, r) }).then(function (res2) {
+        closeSheet();
+        boardOpenChat(res2.id);
+      }).catch(function (e) { $('bq-err').textContent = e.message; $('bq-err').classList.remove('hidden'); $('bq-go').disabled = false; });
+    };
+  }).catch(function (e) { toast(e.message); }).then(function () { if (btn) btn.disabled = false; });
+}
+
+// boardCutOut: what the page shows – the stand, the filters set and the rows of its tables as they
+// are drawn (filtered, sorted), shortened to a sensible size.
+var BOARD_CUT_ROWS = 40, BOARD_CUT_CHARS = 10000;
+function boardCutOut(key, r) {
+  var lines = [], st = boardKept[key] || {}, page = r.agent.board || {};
+  if (r.state && r.state.at) lines.push('Stand ' + bTime(r.state.at, true));
+  var labels = {};
+  (function walk(x) {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    if (!x || typeof x !== 'object') return;
+    if (x.type === 'filter' && typeof x.id === 'string') labels[x.id] = x.label || x.id;
+    Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === 'object') walk(x[k]); });
+  })(page.layout);
+  (Array.isArray(page.filters) ? page.filters : []).forEach(function (x) {
+    if (x && typeof x.id === 'string') labels[x.id] = x.label || x.id;
+  });
+  Object.keys(st.filters || {}).forEach(function (id) {
+    var v = st.filters[id], text = '';
+    if (Array.isArray(v)) text = v.join(', ');
+    else if (v && typeof v === 'object') text = [v.from || '', v.to || ''].join(' – ');
+    else if (v !== null && v !== undefined) text = String(v);
+    if (text.replace(/[\s–]/g, '')) lines.push('Filter ' + (labels[id] || id) + ': ' + text);
+  });
+  var host = $('board-host');
+  (host ? [].slice.call(host.querySelectorAll('table')) : []).forEach(function (t) {
+    var card = t.closest('.bb-card'), head = card && card.querySelector('.bb-h');
+    var cells = function (tr) {
+      return [].slice.call(tr.children).map(function (c) { return c.textContent.replace(/[▲▼]/g, '').replace(/\s+/g, ' ').trim(); }).join(' | ');
+    };
+    var rows = [].slice.call(t.querySelectorAll('tbody tr'));
+    lines.push('');
+    if (head && head.textContent.trim()) lines.push(head.textContent.trim());
+    var th = t.querySelector('thead tr');
+    if (th) lines.push(cells(th));
+    rows.slice(0, BOARD_CUT_ROWS).forEach(function (tr) { lines.push(cells(tr)); });
+    if (rows.length > BOARD_CUT_ROWS) lines.push('… ' + (rows.length - BOARD_CUT_ROWS) + ' weitere Zeilen');
+  });
+  var text = lines.join('\n');
+  return text.length > BOARD_CUT_CHARS ? text.slice(0, BOARD_CUT_CHARS) + '\n…' : text;
+}
+
+// ---- views drawn in the chat itself (embed.js, way A) ---------------------------------------------
+// The frame tells which views it drew in place of their block: the panel beside the chat then holds
+// back (its button »Ansicht« stays). A question from a row and a source go the same way as from
+// the panel. A closing button sends {type: 'brain-board-submit', …} – passed on by the way back
+// (4.5b), not here.
+var boardInline = {};
+window.addEventListener('message', function (ev) {
+  var f = state.frame, d = ev.data;
+  if (!f || !f.base || ev.origin !== f.base || !d || typeof d.brain !== 'string' || typeof d.session !== 'string') return;
+  if (d.brain === 'board-inline') {
+    var seen = boardInline[d.session] || (boardInline[d.session] = {});
+    var k = d.message + '#' + d.index;
+    if (seen[k]) return;
+    seen[k] = true;
+    // Also when the panel learns of this view only after the frame drew it (then it would come to
+    // the front): checked again a little later.
+    var hold = function (first) {
+      var n = bchat.session === d.session && bchat.list.length ? bchat.list[bchat.list.length - 1] : null;
+      if (!first && !(n && seen[n.message + '#' + n.index])) return;
+      if (bchat.closed[d.session] && !first) return;
+      bchat.closed[d.session] = true;
+      if (isView('chat') && state.view.id === d.session) bchatDraw();
+    };
+    hold(true);
+    setTimeout(hold, 1500);
+    setTimeout(hold, 4000);
+  } else if (d.brain === 'board-ask') {
+    api('POST', 'chat/ask', { id: d.session, note: String(d.text || '') }).then(function () { toast('Frage gesendet.'); })
+      .catch(function (e) { toast(e.message); });
+  } else if (d.brain === 'board-open') {
+    api('POST', 'chat/source', { id: d.session, what: String(d.doc || '') }).catch(function (e) { toast(e.message); });
+  }
+});// boardReload starts a run; an evaluation with fields asks for their values first, as a card does.
 function boardReload(a) {
   var start = function (values, done) {
     return api('POST', 'agents/run', { id: agentKey(a), values: values }).then(function (run) {
@@ -252,6 +372,17 @@ function editorBoard(ed) {
   var host = $('ed-board');
   if (!host) return;
   var page = ed.def.board;
+  // »Im Chat ändern«: the page is changed by the model, not here.
+  if (ed.id && !$('ed-board-chat')) {
+    var b = document.createElement('button');
+    b.className = 'btn btn-sm';
+    b.id = 'ed-board-chat';
+    b.type = 'button';
+    b.style.marginTop = '10px';
+    b.innerHTML = icon('chat') + 'Im Chat ändern';
+    b.onclick = function () { boardChange('local:' + ed.id, b); };
+    host.parentNode.insertBefore(b, host.nextSibling);
+  }
   if (!page || !ed.id) { drawInto(host, page, null, { hideTitle: true }); return; }
   api('GET', 'board?draft=1&key=' + encodeURIComponent('local:' + ed.id)).then(function (res) {
     var st = { hideTitle: true, previous: res.previous || null };

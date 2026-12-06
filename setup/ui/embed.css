@@ -30,3 +30,27 @@ html[data-color-scheme="dark"] {
 }
 html[data-color-scheme="light"] { background-color: #faf9f5 !important; }
 html[data-color-scheme="dark"] { background-color: #1f1e1d !important; }
+
+/* Views in place of their block (embed.js, way A): the block itself is hidden, the box beside it
+   holds the view of board.js in the app's colours (board.css reads these variables; opencode's own
+   of the same names, if any, do not count inside the box). */
+[data-brain-bv="hidden"] { display: none !important; }
+.brain-bv {
+  --bg: #faf9f5; --card: #ffffff; --line: #e6e3d9; --text: #1f1e1d; --muted: #75736c; --soft: #f0eee7;
+  --brand: #1f1e1d; --brand-soft: #ebe9e1; --on-brand: #ffffff; --link: #2b6cc4;
+  --ok: #2e8a4f; --ok-soft: #e4f1e7; --warn: #a8620d; --warn-soft: #f8ecdb;
+  --err: #c4392d; --err-soft: #fbe9e6;
+  --shadow: 0 1px 2px rgba(31, 30, 29, .05), 0 1px 3px rgba(31, 30, 29, .06);
+  --radius: 12px;
+  margin: 8px 0 12px;
+}
+html[data-color-scheme="dark"] .brain-bv {
+  --bg: #1f1e1d; --card: #2a2a28; --line: #383734; --text: #e9e7df; --muted: #9d9b93; --soft: #30302e;
+  --brand: #e9e7df; --brand-soft: #383835; --on-brand: #1f1e1d; --link: #6aa6ee;
+  --ok: #5cc27e; --ok-soft: #1e3326; --warn: #e0a04a; --warn-soft: #3a2d18;
+  --err: #ec7a6c; --err-soft: #3d211d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+.brain-bv:empty, .brain-bv.brain-bv-off { display: none; }
+.brain-bv-wait, .brain-bv-bad { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
+.brain-bv-sent { opacity: .75; }

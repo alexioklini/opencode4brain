@@ -1,6 +1,7 @@
 /* Brain-Agent: runs inside opencode's interface when the app window shows it in its frame
    (chat_proxy.go adds it to every page). It tells the window which session is open and opens
-   the one the window's list asks for, without loading the page anew. */
+   the one the window's list asks for, without loading the page anew; it draws views of the chat
+   in place of their brain-ansicht blocks (way A, below). */
 (function () {
   'use strict';
   var PARENT = '{{PARENT}}';
@@ -18,6 +19,7 @@
     if (now === last) return;
     last = now;
     post({ brain: 'route', session: current(), path: now });
+    bvSchedule();
   }
   ['pushState', 'replaceState'].forEach(function (name) {
     var original = history[name];
@@ -57,7 +59,162 @@
     }
   });
 
-  function ready() { report(); post({ brain: 'ready' }); }
+  // ---- views in place of their block (board_inline.go, docs/plan-ansichten.md step 4.5d, way A) --
+  // A brain-ansicht block of an answer is hidden and the view drawn beside it, by board.js of the
+  // plugin. Whether a block is complete and valid the app decides (it reads the event stream); while
+  // it streams, »Wird geladen …«; an invalid one stays a block with »Kann nicht angezeigt werden«.
+  // The window learns which views are shown here (its panel beside the chat then holds back).
+  // Questions from a row, sources and closing buttons go to the window. Text from the model goes in
+  // as text only.
+  var BV_WAIT = 60000; // a block that does not become a view in this time stays a block
+  var bv = { lib: null, timer: 0 };
+
+  function bvLib() {
+    if (window.drawBoard) return Promise.resolve();
+    if (bv.lib) return bv.lib;
+    bv.lib = new Promise(function (resolve, reject) {
+      var css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = '/__brain/board.css';
+      document.head.appendChild(css);
+      var js = document.createElement('script');
+      js.src = '/__brain/board.js';
+      js.onload = function () { if (window.drawBoard) resolve(); else reject(new Error('none')); };
+      js.onerror = function () { bv.lib = null; js.remove(); reject(new Error('none')); };
+      document.head.appendChild(js);
+    });
+    return bv.lib;
+  }
+
+  function bvSchedule() {
+    if (!bv.timer) bv.timer = setTimeout(bvScan, 150);
+  }
+  function bvScan() {
+    bv.timer = 0;
+    var session = current();
+    if (!session) return;
+    var codes = document.querySelectorAll('[data-component="markdown-code"] code.language-brain-ansicht');
+    for (var i = 0; i < codes.length; i++) bvItem(codes[i], session);
+  }
+
+  // bvItem: one block – a box beside it shows the view, the wait or the hint.
+  function bvItem(code, session) {
+    var wrap = code.closest('[data-component="markdown-code"]');
+    if (!wrap || !wrap.parentNode) return;
+    var it = code.__brainBv;
+    if (!it || it.session !== session) {
+      it = code.__brainBv = { session: session, text: null, state: '', since: 0, busy: false, again: false, drawn: '', st: {} };
+    }
+    if (!it.box || !it.box.isConnected) {
+      it.box = document.createElement('div');
+      it.box.className = 'brain-bv';
+      wrap.parentNode.insertBefore(it.box, wrap.nextSibling);
+      it.drawn = '';
+      if (it.state === 'ok') it.state = '';
+    }
+    var text = code.textContent || '';
+    if (text === it.text) return;
+    it.text = text;
+    it.since = Date.now();
+    if (it.state !== 'ok') bvShow(it, wrap, 'wait');
+    bvAsk(it, wrap);
+  }
+
+  function bvAsk(it, wrap) {
+    if (it.busy) { it.again = true; return; }
+    it.busy = true;
+    var text = it.text;
+    fetch('/__brain/board', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ session: it.session, text: text }) })
+      .then(function (r) { return r.ok ? r.json() : { state: 'wait' }; })
+      .catch(function () { return { state: 'wait' }; })
+      .then(function (res) {
+        it.busy = false;
+        if (it.again || text !== it.text) { it.again = false; bvAsk(it, wrap); return; }
+        if (res.state === 'ok' && res.board) { bvDraw(it, wrap, res); return; }
+        if (res.state === 'invalid') {
+          bvShow(it, wrap, 'invalid');
+          post({ brain: 'board-inline', session: it.session, message: res.message, index: res.index });
+          return;
+        }
+        if (res.state === 'off') { bvShow(it, wrap, 'off'); return; }
+        if (Date.now() - it.since > BV_WAIT) { bvShow(it, wrap, 'off'); return; }
+        setTimeout(function () { if (text === it.text && it.box.isConnected) bvAsk(it, wrap); }, 700);
+      });
+  }
+
+  // bvShow: wait (box with »Wird geladen …«, block hidden), invalid (block with the hint), off (the
+  // block as opencode shows it).
+  function bvShow(it, wrap, state) {
+    it.state = state;
+    it.drawn = '';
+    it.box.textContent = '';
+    it.box.className = 'brain-bv';
+    if (state === 'wait') {
+      wrap.setAttribute('data-brain-bv', 'hidden');
+      it.box.classList.add('brain-bv-wait');
+      it.box.textContent = 'Wird geladen …';
+    } else {
+      wrap.removeAttribute('data-brain-bv');
+      if (state === 'invalid') {
+        it.box.classList.add('brain-bv-bad');
+        it.box.textContent = 'Kann nicht angezeigt werden';
+      } else {
+        it.box.classList.add('brain-bv-off');
+      }
+    }
+  }
+
+  function bvDraw(it, wrap, res) {
+    var sig = res.message + '#' + res.index + '|' + JSON.stringify(res.board);
+    if (it.state === 'ok' && it.drawn === sig) return;
+    bvLib().then(function () {
+      if (!it.box.isConnected) return;
+      it.state = 'ok';
+      it.drawn = sig;
+      wrap.setAttribute('data-brain-bv', 'hidden');
+      it.box.className = 'brain-bv';
+      var host = document.createElement('div');
+      it.box.replaceChildren(host);
+      var session = it.session, st = it.st;
+      st.onAsk = function (text) { post({ brain: 'board-ask', session: session, text: String(text || '') }); };
+      st.onOpen = function (doc) { post({ brain: 'board-open', session: session, doc: String(doc || '') }); };
+      st.onSubmit = function (button, values) {
+        // The window passes it on the way back (as from its panel) and answers board-unlock if it failed.
+        post({ type: 'brain-board-submit', session: session, message: res.message, index: res.index, button: button, values: values });
+        bvLock(it.box, true);
+      };
+      window.drawBoard(host, res.board, {}, st);
+      post({ brain: 'board-inline', session: session, message: res.message, index: res.index });
+    }).catch(function () { bvShow(it, wrap, 'off'); });
+  }
+
+  function bvLock(box, on) {
+    box.classList.toggle('brain-bv-sent', on);
+    var list = box.querySelectorAll('button, input, select, textarea');
+    for (var i = 0; i < list.length; i++) list[i].disabled = on;
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== PARENT || !ev.data || ev.data.brain !== 'board-unlock') return;
+    var codes = document.querySelectorAll('[data-component="markdown-code"] code.language-brain-ansicht');
+    for (var i = 0; i < codes.length; i++) {
+      var it = codes[i].__brainBv;
+      if (it && it.box && it.drawn.indexOf(ev.data.message + '#' + ev.data.index + '|') === 0) bvLock(it.box, false);
+    }
+  });
+
+  if (window.MutationObserver) {
+    new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i].target;
+        var el = t.nodeType === 1 ? t : t.parentNode;
+        if (!el || !el.closest || !el.closest('.brain-bv')) { bvSchedule(); return; }
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  }
+
+  function ready() { report(); post({ brain: 'ready' }); bvSchedule(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
   else ready();
 })();

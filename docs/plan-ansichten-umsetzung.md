@@ -70,8 +70,8 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
 - Auswertungen haben keinen `/befehl` mehr (`commandAgents`). Skill `brain-ansichten`: kurz, wann `fetch`.
 - Tests: `setup/board_fetch_test.go` (gültig, kaputt, Zeitüberschreitung, Zwischendatei nie übernommen, zwei
   Fehlschläge → Rückfall, über/unter, Automation, kein Befehl, Wiederaufnahme, Fenster).
-- **Fehlt in `ui/boards.js`** (nicht angefasst, paralleler Agent): „gemeldet“ an der Kachel und auf der Seite
-  anzeigen (`card.reported`, `res.reported`); „Ausführung anlegen“ auf der Seite der Auswertung (sonst nur über
+- **Fehlt in `ui/boards.js`** (nicht angefasst, paralleler Agent): ~~„gemeldet“ an der Kachel und auf der Seite
+  anzeigen (`card.reported`, `res.reported`)~~ (erledigt mit 4.4b); „Ausführung anlegen“ auf der Seite der Auswertung (sonst nur über
   „Eigene Agenten“). „Neu laden“ (`boardReload`) klappt unverändert (Antwort: Lauf mit `session_id: ""`,
   `board: true`). In `ui/app.js` nichts nötig.
 
@@ -96,6 +96,34 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
   gefälschtem Dienst (Nachrichtenliste, Strom, Seite) und dem echten Plugin, hell/dunkel.
 - Offen: Handtest mit echtem opencode (Ereignisnamen und `ordinal` sind aus dem Programm gelesen, nicht gegen einen
   laufenden Dienst probiert); ob die Ereignisse im Strom schon zurückübersetzte PII-Werte tragen.
+
+**Stand 4.3b, 4.4b, „gemeldet“, 4.5d (06.12.2026, Unteragent, nicht released):** Einzelheiten in `docs/setup.md`
+14.4 („Läufe sind keine Chats“, „Im Chat ändern und nachfragen“) und 14.5 („Weg A“).
+
+- 4.3b (`chat.go`, in `agents.go` nur die Marke beim Anlegen und das Archivieren am Ende von `watchRun`): Läufe von
+  Auswertungen und von Agenten mit `schedule`/`event` tragen `metadata.view`, die Chatliste lässt sie weg, außer
+  „braucht dich“ (`waiting`, der vorhandene Mechanismus – ein wartendes Formular zählt, sobald es dort als
+  `waiting` erscheint) oder `metadata.kept` (über „Im Chat nachfragen“ geöffnet). Vorbei → archiviert
+  (`session.update`, außer `kept`), auch fehlgeschlagene.
+- 4.4b (`boards.js`, `chat.go`, eine Zeile in `app_server.go`): „Im Chat ändern“ (Seite und Editor, nur eigene) →
+  neuer Chat mit „Ich möchte die Auswertung „X“ ändern (local:x).“, sofort gesendet (kein vorausgefülltes
+  Eingabefeld). „Im Chat nachfragen“ → Chat des Laufs (aus dem Archiv, `kept`) oder, ohne Chat, ein Blatt „Frage“
+  und ein neuer Chat mit Frage + Ausschnitt (Filter, gezeichnete Tabellen, gekürzt) als Text. „Gemeldet: …“ an Kachel
+  und Seite. `app.js` nicht angefasst.
+- 4.5d (`embed.js`, `embed.css`, neu `board_inline.go`, Routen in `chat_proxy.go`): wie geplant; Zuordnung über den
+  Hash des Blocktexts, Rückfall Titel. Die Leiste hält sich zurück (`boards.js` hört auf `board-inline`).
+  Abschlussknöpfe im Chat schicken `{type: 'brain-board-submit', session, message, index, button, values}` an das
+  Fenster – **das Fenster muss ihn an den Rückweg (4.5b) weiterreichen** und bei Fehlschlag
+  `{brain: 'board-unlock', message, index}` an den Rahmen schicken.
+- Tests: `setup/chat_view_test.go` (Liste, Marke, Archiv, `kept`, ändern/nachfragen über die API, Proxy-Route und
+  Renderer). Gegen das echte opencode 2.4.4 (`opencode serve` in eigenem HOME im Scratchpad, ein nachgebautes
+  Modell streamt den Block, `brain-setup app --serve`, Chromium ohne Fenster): Platzhalter beim Streamen, Ansicht
+  an Stelle des Blocks, ungültig mit Hinweis, nach Neuladen wiedergefunden, Abschlussknopf → Meldung + gesperrt,
+  Leiste zurückgehalten; `session.update` archiviert/holt zurück, Metadaten werden ganz ersetzt (darum zusammengeführt).
+- Offen: Ob die Ereignisse des Stroms und der Text im Chat bei geschützten Werten gleich sind (sonst greift der
+  Titel-Rückfall, der den Text aus dem Chat zeichnet). Kommt eine neue Ansicht in der Leiste an, bevor der Rahmen sie
+  gezeichnet hat, blitzt die Leiste kurz auf (`boardchat.js` öffnet sie für neue Ansichten; `boards.js` schließt sie
+  wieder) – sauberer wäre, wenn `boardchat.js` gemeldete Ansichten gar nicht öffnet.
 
 ## Rollen
 

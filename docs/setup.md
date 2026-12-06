@@ -1043,13 +1043,37 @@ Daten ohne Modell und ohne Chat:
   Statusleiste zeigt dann (wenn sonst alles in Ordnung ist) ein eigenes Abzeichen und im Menü „Gemeldet: <Namen>“
   (alle 30 s nachgesehen). Öffnen der Auswertung (`GET board`) zeigt `reported` einmal und hebt die Meldung auf.
   Editor (Ausführung anlegen/ändern): „Nur melden, wenn“ mit Auswahl der Kennzahlen (`kpi`-Bausteine der Seite,
-  Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld.
+  Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld. Im Fenster (4.4b):
+  Kachel mit „Gemeldet: …“ (Zustandsfarbe), auf der Seite ein Hinweis „Gemeldet: …“ über den Bausteinen.
 
-### 14.5 Ansichten im Chat (Schritt 4.5a, Weg B, noch nicht released)
+**Läufe sind keine Chats (Schritt 4.3b, noch nicht released, `setup/chat.go`).** Ein Lauf einer Auswertung (jeder
+Auslöser, auch „Neu laden“ und Testläufe) und ein Lauf eines Agenten mit Auslöser `schedule` oder `event` bekommt
+beim Anlegen `metadata.view: true` (`startSpecialAgent`). Die Chatliste (`GET chats`) lässt solche Sitzungen weg,
+außer sie **brauchen dich** (Zustand `waiting`: Freigabe oder Rückfrage offen, auch in einer Unter-Sitzung) oder
+der Nutzer hat sie über „Im Chat nachfragen“ geöffnet (`metadata.kept: true`). Ist der Lauf vorbei (fertig,
+fehlgeschlagen oder angehalten), archiviert `watchRun` die Sitzung (`opencode api session.update --data
+{"archived":true}`), außer sie trägt `kept`. Fehlgeschlagene Läufe stehen nur unter „Letzter Fehler“ und im
+Verlauf. Agenten von Hand bleiben Chats wie bisher; ältere Sitzungen ohne `view` bleiben sichtbar.
+
+**Im Chat ändern und nachfragen (Schritt 4.4b, noch nicht released).** Auf der Seite einer Auswertung:
+
+- **„Im Chat ändern“** (nur eigene Auswertungen; ebenso im Editor unter der Vorschau): `POST chat/change`
+  (`key`, `dir`) legt einen Chat im gewählten Ordner an und schickt „Ich möchte die Auswertung „<Name>“ ändern
+  (local:<id>).“ – der Skill `brain-ansichten`/`brain-agenten` weiß, wie; das Fenster zeigt den Chat sofort.
+- **„Im Chat nachfragen“** (wenn ein Stand gezeigt wird): `POST chat/followup` (`key`, `id` = Lauf des gezeigten
+  Stands). Hatte der Lauf einen Chat, wird er geöffnet, aus dem Archiv geholt und mit `metadata.kept` in der Liste
+  gehalten. Sonst (Programm ohne Modell, Chat gelöscht) antwortet die App `{ask: true}`, das Fenster fragt nach der
+  Frage („Frage“, „Fragen“) und schickt sie mit dem gezeigten Ausschnitt (`what`): Stand, gesetzte Filter mit
+  Bezeichnung und die Tabellen, wie sie gezeichnet sind (Kopfzeile, höchstens 40 Zeilen je Tabelle, „… weitere
+  Zeilen“, höchstens 10 000 Zeichen). Der neue Chat bekommt „<Frage>\n\nZur Auswertung „<Name>“ (<key>):\n\n
+  <Ausschnitt>“ (Frage höchstens 2000, Ausschnitt höchstens 12 000 Zeichen) im Arbeitsordner der Auswertung, ist
+  das der eigene unter `~/.brain-setup`, im persönlichen Ordner. Der Text geht wie jede Nachricht durch die PII-Prüfung.
+
+### 14.5 Ansichten im Chat (Schritte 4.5a, Weg B, und 4.5d, Weg A, noch nicht released)
 
 Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block
-(`docs/plan-ansichten.md` „Ansichten im Chat und der Rückweg“). Die App zeigt sie in einer **Leiste rechts neben
-dem Chat**; der Chat selbst bleibt unverändert (Weg A, das Ersetzen im Chat, kommt mit 4.5d).
+(`docs/plan-ansichten.md` „Ansichten im Chat und der Rückweg“). Die App zeichnet sie **an Stelle des Blocks im
+Chat** (Weg A, unten); findet sie den Block dort nicht, in einer **Leiste rechts neben dem Chat** (Weg B).
 
 - **Erkennen** (`setup/board_chat.go`): dieselbe Verbindung zum Ereignisstrom des Dienstes wie die PII-Prüfung
   (`/api/event`, `followEvents`) liefert die Textteile der Antworten: `session.text.started|delta|ended`
@@ -1081,6 +1105,32 @@ dem Chat**; der Chat selbst bleibt unverändert (Weg A, das Ersetzen im Chat, ko
   erreichbar.“ Die Seitenzahl der Fundstelle geht dabei nicht mit.
 - API (`/api`): `GET chat/<session>/boards` → `{installed, boards: [{message, index, title, ok, board}]}` (älteste
   zuerst; der Abruf lässt die App dem Chat folgen), `POST chat/ask` (`id`, `note`), `POST chat/source` (`id`, `what`).
+
+**Weg A – im Chat ersetzen (4.5d, `setup/ui/embed.js`, `setup/board_inline.go`).** `embed.js` beobachtet die
+Seite (MutationObserver) und sucht `code.language-brain-ansicht` in `[data-component="markdown-code"]` (die zwei
+Merkmale der opencode-Oberfläche, geprüft mit 2.4.4; nach jedem opencode-Update kurz prüfen). Ob ein Block fertig
+und gültig ist, entscheidet weiter die App (Ereignisstrom, oben), nicht das DOM:
+
+- Je Block fragt `embed.js` den Proxy: `POST /__brain/board` (`{session, text}`, nur mit dem Cookie des Fensters).
+  Die App sucht unter den Ansichten des Chats die mit demselben SHA-256 (Text, ohne Zeilenende am Schluss) bzw.,
+  wenn der Text im Chat andere Werte zeigt als der Strom (geschützte Werte), die einzige mit demselben Titel – dann
+  wird der Text aus dem Chat gezeichnet. Antwort `{state: ok|invalid|wait|off, message, index, board}`; unbekannt
+  heißt `wait`, und die App folgt dem Chat ab dann.
+- Anzeige: Der Block wird ausgeblendet (`data-brain-bv="hidden"`), daneben steht ein Kasten `.brain-bv`. Während
+  des Streamens und bis die Prüfung da ist „Wird geladen …“ (Nachfragen alle 0,7 s, solange sich der Text nicht
+  ändert); gültig: die Ansicht von `drawBoard` (mit Titel), geladen über `/__brain/board.js` und `/__brain/board.css`
+  (dieselben zwei Dateien des Plugins wie `/board/`); ungültig: der Block wie bisher mit „Kann nicht angezeigt
+  werden“ darunter; ohne Plugin oder nach 60 s ohne Ergebnis bleibt der Block unverändert. Nach Neuladen und
+  Sitzungswechsel wird der Block wiedergefunden.
+- Farben: `embed.css` setzt im Kasten die Variablen der App (`--bg`, `--card`, `--line`, `--text`, `--muted`,
+  `--soft`, `--brand`, `--brand-soft`, `--on-brand`, `--link`, `--ok|warn|err(-soft)`, `--shadow`, `--radius`) für
+  hell und dunkel (`html[data-color-scheme]`), damit gleichnamige Variablen von opencode nicht durchschlagen.
+- Meldungen an das Fenster (`postMessage`): `{brain: 'board-inline', session, message, index}` für jede im Chat
+  gezeigte (auch ungültige) Ansicht – die Leiste daneben hält sich dann zurück (geschlossen, Knopf „Ansicht“ holt
+  sie); `{brain: 'board-ask', session, text}` und `{brain: 'board-open', session, doc}` gehen wie aus der Leiste an
+  `chat/ask` bzw. `chat/source` (`boards.js`). Ein Abschlussknopf schickt `{type: 'brain-board-submit', session,
+  message, index, button, values}` und sperrt die Felder der Ansicht; das Fenster reicht ihn an den Rückweg (4.5b)
+  weiter und antwortet bei einem Fehler mit `{brain: 'board-unlock', message, index}`.
 
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 

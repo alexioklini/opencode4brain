@@ -513,7 +513,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "chat/source":
 		a.chatSource(w, req.ID, req.What)
 		return
-	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move":
+	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
 		a.chatAction(w, path, req)
 		return
 	case "automations/pause", "automations/resume", "automations/run", "automations/delete":
