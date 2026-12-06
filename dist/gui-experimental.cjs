@@ -53,6 +53,7 @@ const PII_MODEL_NOTE = [
   "Treat a placeholder as the real value: copy it exactly, character for character, wherever that value is needed (answers, file paths, commands, tool arguments).",
   "The same number means the same person or thing; a suffix like v2 is another spelling of it.",
   "Files and programs hold the real values; what a tool shows you is masked again. So a placeholder is never found in a file (grep, Python): that is correct, do not repair it.",
+  "To search for such a value in a shell command, use fixed-string search (grep -F, rg -F) or the grep tool.",
   "Never alter, shorten, translate, guess or explain placeholders, and do not mention that values are masked: the user sees the real values.",
 ].join(" ")
 
@@ -341,6 +342,7 @@ function piiCollect(request, options, kinds, files) {
     && !(message.id && typeof known[message.id] === "string" && !PII_USER_KINDS.includes(known[message.id]))
   const items = []
   const writers = []
+  const aligned = []   // items whose masked text is laid back onto an escaped original (piiRemask)
   const add = (text, mode, source, write, format) => {
     if (typeof text !== "string" || !text.trim()) return
     items.push(format ? { text, mode, source, format } : { text, mode, source })
@@ -430,14 +432,32 @@ function piiCollect(request, options, kinds, files) {
         if (exempt(part.name, part.input)) continue
         part.input = piiClone(part.input)
         if (typeof part.input === "string") add(part.input, "vault", "", (text) => { part.input = text })
-        else piiStrings(part.input, (text, set) => add(text, "vault", "", set), () => {})
+        else if (part.input && typeof part.input === "object" && !Array.isArray(part.input)) {
+          // A value escaped for its place (piiRestoreIn) is searched with the escapes undone.
+          const input = part.input
+          const contexts = piiArgContexts(part.name, input) || {}
+          for (const key of Object.keys(input)) {
+            const raw = input[key]
+            const found = contexts[key] ? piiEscapeView(contexts[key], raw, settings.platform) : null
+            if (found) {
+              const before = items.length
+              add(found.view, "vault", "", (text, map) => { input[key] = piiRemask(raw, found, text, map || {}) ?? text })
+              if (items.length > before) aligned.push(items.length - 1)
+            } else piiStrings(raw, (text, set) => add(text, "vault", "", set), (text) => { input[key] = text })
+          }
+        } else piiStrings(part.input, (text, set) => add(text, "vault", "", set), () => {})
       } else if (part.type === "tool-result") result(part)
     }
   }
   return {
     items,
-    apply(texts) {
-      texts.forEach((text, index) => { if (typeof text === "string") writers[index](text) })
+    // The placeholders whose values `apply` needs in `map`: those in the masked texts of
+    // escaped tool arguments.
+    tokens(texts) {
+      return piiTokensIn(aligned.map((index) => (typeof texts[index] === "string" ? texts[index] : "")).join("\n"))
+    },
+    apply(texts, map) {
+      texts.forEach((text, index) => { if (typeof text === "string") writers[index](text, map) })
       if (request.messages) request.messages.splice(0, request.messages.length, ...messages)
       return texts.some((text) => typeof text === "string" && text.includes("[["))
     },
@@ -452,6 +472,320 @@ function piiRestoreText(text, map, escape) {
     if (!Object.prototype.hasOwnProperty.call(map, token)) return token
     return escape ? JSON.stringify(map[token]).slice(1, -1) : map[token]
   })
+}
+
+// ---- a value in its place: tool arguments with a syntax of their own -------------------
+//
+// A value turned back into a search pattern, a shell command or a script counts there as the
+// text it is: "(0662) 123-456" in a regular expression, "O'Brien" between single quotes, "Anna
+// Berger" as one word. Which fields have such a syntax, by tool (opencode 2.4.4); every other
+// field gets the value as it is. Shell commands on Windows stay as they are: there the shell is
+// Git Bash, PowerShell or cmd, and the plugin cannot tell which.
+
+function piiPlatform() {
+  return typeof process !== "undefined" && process && typeof process.platform === "string" ? process.platform : ""
+}
+
+// field -> kind of text for a call of `name`; `args` (when known) tells a literal grep from a regex one.
+function piiArgContexts(name, args) {
+  switch (String(name || "").toLowerCase()) {
+    case "grep": return args && args.literal === true ? { include: "glob" } : { pattern: "regex", include: "glob" }
+    case "glob": return { pattern: "glob" }
+    case "shell": case "bash": return { command: "shell" }
+    case "execute": return { code: "js" }
+    default: return null
+  }
+}
+
+function piiHasToken(map, token) {
+  return Object.prototype.hasOwnProperty.call(map, token)
+}
+
+const PII_REGEX_META = "\\.+*?()|[]{}^$#&-~"   // ripgrep (Rust regex) takes each of these escaped
+const PII_GLOB_META = "\\*?[]{}!,"
+
+function piiRegexEscape(value) {
+  return value.replace(/[\\.+*?()|[\]{}^$#&~-]/g, "\\$&")
+}
+
+// Windows globs take a backslash as a path separator: a character class instead.
+function piiGlobEscape(value, platform) {
+  return platform === "win32" ? value.replace(/[*?[\]{},]/g, "[$&]") : value.replace(/[\\*?[\]{}!,]/g, "\\$&")
+}
+
+// The context of every character of a POSIX shell command (sh, bash, zsh): plain (outside quotes,
+// also inside $( ) and backticks), sq '…', dq "…", ansi $'…', doc (here-document that expands),
+// lit (here-document taken as it is), comment.
+function piiShellKinds(text) {
+  const kinds = new Array(text.length).fill("plain")
+  const mark = (from, to, kind) => { for (let at = from; at < to && at < text.length; at++) kinds[at] = kind }
+  const stack = ["plain"]
+  const depth = [0]
+  const pending = []
+  const push = (kind) => { stack.push(kind); depth.push(0) }
+  const pop = () => { if (stack.length > 1) { stack.pop(); depth.pop() } }
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+    const kind = stack[stack.length - 1]
+    if (kind === "sq") {
+      mark(i, i + 1, "sq")
+      if (ch === "'") pop()
+      i++
+      continue
+    }
+    if (kind === "ansi" || kind === "dq") {
+      if (ch === "\\") { mark(i, i + 2, kind); i += 2; continue }
+      mark(i, i + 1, kind)
+      if (kind === "ansi" ? ch === "'" : ch === '"') pop()
+      else if (kind === "dq" && text.startsWith("$(", i)) { mark(i, i + 2, "dq"); i += 2; push("sub"); continue }
+      else if (kind === "dq" && ch === "`") push("bq")
+      i++
+      continue
+    }
+    // Command text: plain, $( ) and backticks.
+    if (ch === "\\") { i += 2; continue }
+    if (ch === "#" && (i === 0 || /[\s;&|()]/.test(text[i - 1]))) {
+      const end = text.indexOf("\n", i)
+      const stop = end < 0 ? text.length : end
+      mark(i, stop, "comment")
+      i = stop
+      continue
+    }
+    if (text.startsWith("<<", i) && !text.startsWith("<<<", i)) {
+      const found = /^<<(-?)[ \t]*((?:[^\s;&|<>()'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+)/.exec(text.slice(i))
+      if (found) {
+        pending.push({ strip: found[1] === "-", literal: /['"\\]/.test(found[2]), end: found[2].replace(/\\(.)|['"]/g, "$1") })
+        i += found[0].length
+        continue
+      }
+    }
+    if (ch === "\n" && pending.length) {
+      // The bodies of the here-documents of this line, one after the other.
+      i++
+      while (pending.length) {
+        const doc = pending.shift()
+        while (i < text.length) {
+          const end = text.indexOf("\n", i)
+          const next = end < 0 ? text.length : end + 1
+          const line = text.slice(i, end < 0 ? text.length : end)
+          const last = (doc.strip ? line.replace(/^\t+/, "") : line) === doc.end
+          mark(i, next, doc.literal || last ? "lit" : "doc")
+          i = next
+          if (last) break
+        }
+      }
+      continue
+    }
+    if (text.startsWith("$'", i)) { i += 2; push("ansi"); continue }
+    if (text.startsWith("$(", i)) { i += 2; push("sub"); continue }
+    if (ch === "'") push("sq")
+    else if (ch === '"') push("dq")
+    else if (ch === "`") { if (kind === "bq") pop(); else push("bq") }
+    else if (kind === "sub" && ch === "(") depth[depth.length - 1]++
+    else if (kind === "sub" && ch === ")") { if (depth[depth.length - 1]) depth[depth.length - 1]--; else pop() }
+    i++
+  }
+  return kinds
+}
+
+function piiShellValue(value, kind) {
+  if (kind === "sq") return value.replace(/'/g, "'\\''")
+  if (kind === "dq") return value.replace(/[\\"$`]/g, "\\$&")
+  if (kind === "ansi") return value.replace(/[\\']/g, "\\$&")
+  if (kind === "doc") return value.replace(/[\\$`]/g, "\\$&")
+  if (kind === "lit") return value
+  if (kind === "comment") return value.replace(/[\n\r]/g, " ")   // a value must not end the comment
+  return value.replace(/[^A-Za-z0-9_@%+=:,./-]/gu, (ch) => ch === "\n" ? "'\n'" : "\\" + ch)
+}
+
+// The context of every character of a JavaScript program: code, sq '…', dq "…", tpl `…`,
+// regex /…/, line (// comment), lit (/* comment */).
+function piiScriptKinds(text) {
+  const kinds = new Array(text.length).fill("code")
+  const mark = (from, to, kind) => { for (let at = from; at < to && at < text.length; at++) kinds[at] = kind }
+  const stack = [{ kind: "code", braces: 0 }]
+  let i = 0
+  let last = ""   // the last character of code: a regex or a division
+  const division = () => {
+    if (!/[\w$)\]]/.test(last)) return false
+    const word = /([A-Za-z_$][\w$]*)\s*$/.exec(text.slice(Math.max(0, i - 40), i))
+    return !(word && /^(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/.test(word[1]))
+  }
+  while (i < text.length) {
+    const frame = stack[stack.length - 1]
+    const ch = text[i]
+    if (frame.kind !== "code") {
+      if (ch === "\\") { mark(i, i + 2, frame.kind); i += 2; continue }
+      if (frame.kind === "tpl" && text.startsWith("${", i)) { mark(i, i + 2, "tpl"); i += 2; stack.push({ kind: "code", braces: 0 }); last = "("; continue }
+      mark(i, i + 1, frame.kind)
+      i++
+      let closed = false
+      if (frame.kind === "sq") closed = ch === "'" || ch === "\n"
+      else if (frame.kind === "dq") closed = ch === '"' || ch === "\n"
+      else if (frame.kind === "tpl") closed = ch === "`"
+      else if (ch === "[") frame.cls = true
+      else if (ch === "]") frame.cls = false
+      else closed = (ch === "/" && !frame.cls) || ch === "\n"
+      if (closed) { stack.pop(); last = "a" }
+      continue
+    }
+    if (text.startsWith("//", i) || text.startsWith("/*", i)) {
+      const end = text[i + 1] === "/" ? text.indexOf("\n", i) : text.indexOf("*/", i + 2)
+      const stop = end < 0 ? text.length : text[i + 1] === "/" ? end : end + 2
+      mark(i, stop, text[i + 1] === "/" ? "line" : "lit")
+      i = stop
+      continue
+    }
+    if (ch === "'") stack.push({ kind: "sq" })
+    else if (ch === '"') stack.push({ kind: "dq" })
+    else if (ch === "`") stack.push({ kind: "tpl" })
+    else if (ch === "/" && !division()) stack.push({ kind: "regex", cls: false })
+    else if (ch === "{") frame.braces++
+    else if (ch === "}") {
+      if (frame.braces) frame.braces--
+      else if (stack.length > 1) { stack.pop(); kinds[i] = "tpl" }
+    }
+    if (!/\s/.test(ch)) last = ch
+    i++
+  }
+  return kinds
+}
+
+const PII_SCRIPT_SPECIAL = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" }
+
+function piiScriptValue(value, kind) {
+  const escape = (pattern) => value.replace(pattern, (ch) => PII_SCRIPT_SPECIAL[ch] || "\\" + ch)
+  if (kind === "sq") return escape(/[\\'\n\r\u2028\u2029]/g)
+  if (kind === "dq") return escape(/[\\"\n\r\u2028\u2029]/g)
+  if (kind === "tpl") return escape(/[\\`$\r]/g)
+  if (kind === "regex") return escape(/[\\^$.*+?()[\]{}|/\n\r]/g)
+  // In a comment a value must not end it.
+  if (kind === "line") return value.replace(/[\n\r\u2028\u2029]/g, " ")
+  if (kind === "lit") return value.replace(/\*\//g, "* /")
+  return value
+}
+
+// Turns the placeholders of one argument back, each value escaped for its place.
+function piiRestoreIn(kind, text, map, platform) {
+  if (typeof text !== "string" || !text.includes("[[")) return text
+  const where = platform === undefined ? piiPlatform() : platform
+  const each = (escape) => text.replace(PII_TOKEN, (token, a, b, c, at) => piiHasToken(map, token) ? escape(map[token], at) : token)
+  if (kind === "regex") return each(piiRegexEscape)
+  if (kind === "glob") return each((value) => piiGlobEscape(value, where))
+  if (kind === "shell" && where !== "win32") {
+    const kinds = piiShellKinds(text)
+    return each((value, at) => piiShellValue(value, kinds[at]))
+  }
+  if (kind === "js") {
+    const kinds = piiScriptKinds(text)
+    return each((value, at) => piiScriptValue(value, kinds[at]))
+  }
+  return piiRestoreText(text, map, false)
+}
+
+// The arguments of a tool call as an object (changed in place and returned).
+function piiRestoreToolInput(name, args, map, platform) {
+  const contexts = piiArgContexts(name, args) || {}
+  for (const key of Object.keys(args)) {
+    if (contexts[key] && typeof args[key] === "string") args[key] = piiRestoreIn(contexts[key], args[key], map, platform)
+    else piiStrings(args[key], (value, set) => { if (value.includes("[[")) set(piiRestoreText(value, map, false)) }, (value) => { args[key] = value })
+  }
+  return args
+}
+
+// The arguments of a tool call as JSON text. Not JSON (or a tool without such fields): every
+// value as it is, JSON-escaped, as before.
+function piiRestoreToolArgs(name, text, map, platform) {
+  if (typeof text !== "string" || !text.includes("[[")) return text
+  if (piiArgContexts(name)) {
+    try {
+      const args = JSON.parse(text)
+      if (args && typeof args === "object" && !Array.isArray(args)) return JSON.stringify(piiRestoreToolInput(name, args, map, platform))
+    } catch {
+      // as before
+    }
+  }
+  return piiRestoreText(text, map, true)
+}
+
+// The way back, for masking: a tool call in the history holds the escaped value ("Anna\ Berger",
+// "\(0662\) 123\-456"), which the service would not know. It is searched with the escapes
+// undone; `spans[k]` is where character k of that view lies in the text. Null: nothing to undo.
+function piiEscapeView(kind, text, platform) {
+  if (typeof text !== "string") return null
+  const where = platform === undefined ? piiPlatform() : platform
+  let step = null
+  const escaped = (set, at) => text[at] === "\\" && at + 1 < text.length && set.includes(text[at + 1]) ? [text[at + 1], 2] : null
+  if (kind === "regex") step = (at) => escaped(PII_REGEX_META, at)
+  else if (kind === "glob" && where === "win32") step = (at) => text[at] === "[" && text[at + 2] === "]" && "*?[]{},".includes(text[at + 1]) ? [text[at + 1], 3] : null
+  else if (kind === "glob") step = (at) => escaped(PII_GLOB_META, at)
+  else if (kind === "shell" && where !== "win32") {
+    const kinds = piiShellKinds(text)
+    step = (at) => {
+      const here = kinds[at]
+      if (here === "sq") return text.startsWith("'\\''", at) ? ["'", 4] : null
+      if (here === "dq") return escaped('\\"$`', at)
+      if (here === "ansi") return escaped("\\'", at)
+      if (here === "doc") return escaped("\\$`", at)
+      if (here !== "plain") return null
+      if (text.startsWith("'\n'", at)) return ["\n", 3]
+      return text[at] === "\\" && at + 1 < text.length && text[at + 1] !== "\n" ? [text[at + 1], 2] : null
+    }
+  } else if (kind === "js") {
+    const kinds = piiScriptKinds(text)
+    const named = (at) => {
+      if (text.startsWith("\\n", at)) return ["\n", 2]
+      if (text.startsWith("\\r", at)) return ["\r", 2]
+      if (text.startsWith("\\u2028", at)) return ["\u2028", 6]
+      if (text.startsWith("\\u2029", at)) return ["\u2029", 6]
+      return null
+    }
+    step = (at) => {
+      const here = kinds[at]
+      if (here === "sq" || here === "dq") return escaped("\\'\"", at) || named(at)
+      if (here === "tpl") return escaped("\\`$", at) || (text.startsWith("\\r", at) ? ["\r", 2] : null)
+      if (here === "regex") return escaped("\\^$.*+?()[]{}|/", at) || named(at)
+      return null
+    }
+  }
+  if (!step) return null
+  let view = ""
+  const spans = []
+  let changed = false
+  for (let at = 0; at < text.length;) {
+    const hit = step(at)
+    const size = hit ? hit[1] : 1
+    view += hit ? hit[0] : text[at]
+    spans.push([at, at + size])
+    changed = changed || Boolean(hit)
+    at += size
+  }
+  return changed ? { view, spans } : null
+}
+
+// The masked view laid back onto the text: each value found in the view becomes its
+// placeholder in place of its escaped spelling. Null when the two do not match up.
+function piiRemask(text, found, masked, map) {
+  const { view, spans } = found
+  let out = ""
+  let from = 0
+  let at = 0
+  let last = 0
+  for (const hit of masked.matchAll(PII_TOKEN)) {
+    const literal = masked.slice(last, hit.index)
+    if (view.slice(at, at + literal.length) !== literal) return null
+    at += literal.length
+    last = hit.index + hit[0].length
+    if (view.startsWith(hit[0], at)) { at += hit[0].length; continue }
+    const value = piiHasToken(map, hit[0]) ? String(map[hit[0]]) : ""
+    if (!value || !view.startsWith(value, at)) return null
+    out += text.slice(from, spans[at][0]) + hit[0]
+    from = spans[at + value.length - 1][1]
+    at += value.length
+  }
+  if (view.slice(at) !== masked.slice(last)) return null
+  return out + text.slice(from)
 }
 
 // For text that arrives in pieces: a placeholder cut in two by the stream is held back
@@ -476,10 +810,13 @@ function createPiiRestorer(map, escape) {
 
 // Rewrites a model response stream (server-sent events). Chat-completions deltas are
 // followed across events (content, reasoning, tool arguments); other event shapes get
-// every complete placeholder inside one event turned back.
-function createPiiSseRewriter(map) {
+// every complete placeholder inside one event turned back. The arguments of a call to a tool
+// with fields of their own syntax (piiArgContexts) are held until the call is complete and then
+// go on as one piece, each value escaped for its place; other tools stream as they come.
+function createPiiSseRewriter(map, platform) {
   let buffer = ""
   const streams = new Map()
+  const calls = new Map()   // index|tool|n -> {name, hold, text}
   let last = null
   const restorer = (key, escape) => {
     if (!streams.has(key)) streams.set(key, createPiiRestorer(map, escape))
@@ -489,8 +826,12 @@ function createPiiSseRewriter(map) {
 
   function flushInto(event) {
     // Whatever is still held belongs in front of the event that ends the choice.
-    for (const [key, stream] of streams) {
-      const rest = stream.flush()
+    const rests = [...streams].map(([key, stream]) => [key, stream.flush()])
+    for (const [key, call] of calls) {
+      if (call.hold && call.text) rests.push([key, piiRestoreToolArgs(call.name, call.text, map, platform)])
+    }
+    calls.clear()
+    for (const [key, rest] of rests) {
       if (!rest) continue
       const [index, field, tool] = key.split("|")
       let choice = (event.choices || []).find((item) => String(item.index || 0) === index)
@@ -524,13 +865,24 @@ function createPiiSseRewriter(map) {
           if (typeof delta[field] === "string") delta[field] = restorer(index + "|" + field, false).push(delta[field])
         }
         for (const call of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
-          if (call && call.function && typeof call.function.arguments === "string") {
-            call.function.arguments = restorer(index + "|tool|" + String(call.index || 0), true).push(call.function.arguments)
+          if (!call || !call.function) continue
+          const key = index + "|tool|" + String(call.index || 0)
+          if (!calls.has(key)) calls.set(key, { name: "", hold: null, text: "" })
+          const state = calls.get(key)
+          // The name comes with the first delta of the call.
+          if (!state.name && typeof call.function.name === "string") state.name = call.function.name
+          if (typeof call.function.arguments !== "string") continue
+          if (state.hold === null) state.hold = Boolean(piiArgContexts(state.name))
+          if (state.hold) {
+            state.text += call.function.arguments
+            call.function.arguments = ""
+          } else {
+            call.function.arguments = restorer(key, true).push(call.function.arguments)
           }
         }
       }
       // A complete message instead of deltas (some servers send it at the end).
-      if (choice.message && typeof choice.message === "object") piiRestoreMessage(choice.message, map)
+      if (choice.message && typeof choice.message === "object") piiRestoreMessage(choice.message, map, platform)
       if (choice.finish_reason) finished = true
     }
     if (finished) flushInto(event)
@@ -577,19 +929,19 @@ function createPiiSseRewriter(map) {
   }
 }
 
-function piiRestoreMessage(message, map) {
+function piiRestoreMessage(message, map, platform) {
   for (const field of ["content", "reasoning_content", "reasoning"]) {
     if (typeof message[field] === "string") message[field] = piiRestoreText(message[field], map, false)
   }
   for (const call of Array.isArray(message.tool_calls) ? message.tool_calls : []) {
     if (call && call.function && typeof call.function.arguments === "string") {
-      call.function.arguments = piiRestoreText(call.function.arguments, map, true)
+      call.function.arguments = piiRestoreToolArgs(call.function.name, call.function.arguments, map, platform)
     }
   }
 }
 
 // A response that is one JSON document (no stream).
-function piiRestoreBody(text, map) {
+function piiRestoreBody(text, map, platform) {
   if (!text.includes("[[")) return text
   let body
   try {
@@ -598,7 +950,7 @@ function piiRestoreBody(text, map) {
     return text
   }
   if (body && Array.isArray(body.choices)) {
-    for (const choice of body.choices) if (choice && choice.message) piiRestoreMessage(choice.message, map)
+    for (const choice of body.choices) if (choice && choice.message) piiRestoreMessage(choice.message, map, platform)
   } else {
     piiStrings(body, (value, set) => { if (value.includes("[[")) set(piiRestoreText(value, map, false)) }, () => {})
   }

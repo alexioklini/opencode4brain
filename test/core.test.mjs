@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import vm from "node:vm"
@@ -6,6 +7,7 @@ import vm from "node:vm"
 const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
+  piiRestoreIn, piiRestoreToolArgs, piiRestoreToolInput, piiEscapeView, piiRemask, piiRestoreMessage,
   piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
   piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
@@ -343,7 +345,8 @@ test("a streamed answer is turned back across deltas: text, reasoning and tool a
     const result = rewrite(stream, size)
     assert.equal(result.content, "Hallo Lukas Maier, Mail an a@b.at", "content, network piece " + size)
     assert.equal(result.reasoning, "denke an L. Maier")
-    assert.deepEqual(JSON.parse(result.args), { command: 'echo Firma "Muster" GmbH > Lukas Maier.txt' })
+    // A shell command: each value is one word of the command.
+    assert.deepEqual(JSON.parse(result.args), { command: 'echo Firma\\ \\"Muster\\"\\ GmbH > Lukas\\ Maier.txt' })
     assert.ok(result.out.trimEnd().endsWith("data: [DONE]"))
     assert.ok(!result.out.includes("[[PERSON"), "a placeholder is left")
   }
@@ -373,6 +376,166 @@ test("a response that is one JSON document is turned back", () => {
   assert.deepEqual(JSON.parse(restored.choices[0].message.tool_calls[0].function.arguments), { to: 'Firma "Muster" GmbH' })
   assert.equal(core.piiRestoreBody("kein json [[PERSON_1]]", MAP), "kein json [[PERSON_1]]")
   assert.equal(core.piiRestoreBody('{"output":"[[PERSON_1]]"}', MAP), '{"output":"Lukas Maier"}')
+})
+
+// ---- a value in its place: search patterns, shell commands, scripts ------------------
+
+const ODD = ["O'Brien", "(0662) 123-456", "a+b.c", "$HOME", "Anna Berger", "C:\\Temp\\neu", 'Firma "Muster" `x` GmbH', "Müller & Söhne; ~ok #1", "a*b?[c]{d,e}!"]
+const oddMap = (value) => ({ "[[PERSON_1]]": value })
+
+test("grep: the pattern takes the value as literal text, include and glob patterns as a literal name", () => {
+  for (const value of ODD) {
+    const pattern = core.piiRestoreIn("regex", "^[[PERSON_1]]$", oddMap(value))
+    assert.ok(new RegExp(pattern).test(value), `${value} -> ${pattern}`)
+    assert.ok(!new RegExp(pattern).test(value + "x"), pattern)
+  }
+  assert.equal(core.piiRestoreIn("regex", "[[PERSON_1]]|Brief", oddMap("(0662) 123-456")), "\\(0662\\) 123\\-456|Brief", "the model's own syntax stays")
+  assert.equal(core.piiRestoreIn("glob", "**/[[PERSON_1]]*.txt", oddMap("a*b?[c]{d,e}!"), "darwin"), "**/a\\*b\\?\\[c\\]\\{d\\,e\\}\\!*.txt")
+  assert.equal(core.piiRestoreIn("glob", "**/[[PERSON_1]]*.txt", oddMap("a*b?[c]{d,e}"), "win32"), "**/a[*]b[?][[]c[]][{]d[,]e[}]*.txt")
+  // A grep call: pattern as regex, include as glob, other fields as they are; `literal` takes the value as it is.
+  const args = core.piiRestoreToolArgs("grep", JSON.stringify({ pattern: "Tel. [[PERSON_1]]", include: "[[PERSON_1]].md", path: "/x/[[PERSON_1]]" }), oddMap("(0662) 123-456"), "darwin")
+  assert.deepEqual(JSON.parse(args), { pattern: "Tel. \\(0662\\) 123\\-456", include: "(0662) 123-456.md", path: "/x/(0662) 123-456" })
+  const literal = core.piiRestoreToolArgs("grep", JSON.stringify({ pattern: "[[PERSON_1]]", literal: true }), oddMap("a+b.c"))
+  assert.deepEqual(JSON.parse(literal), { pattern: "a+b.c", literal: true })
+  const glob = core.piiRestoreToolArgs("glob", JSON.stringify({ pattern: "*[[PERSON_1]]*", path: "[[PERSON_1]]" }), oddMap("a[1]"), "linux")
+  assert.deepEqual(JSON.parse(glob), { pattern: "*a\\[1\\]*", path: "a[1]" })
+})
+
+// Runs a command in a real shell and returns what it printed.
+function shell(program, command) {
+  return execFileSync(program, ["-c", command], { encoding: "utf8", env: { ...process.env, HOME: "/home/nobody" } })
+}
+
+test("shell: a value counts as the text it is in every quoting of a POSIX command", () => {
+  const commands = [
+    "printf '%s\\n' [[PERSON_1]]",
+    "printf '%s\\n' '[[PERSON_1]]'",
+    "printf '%s\\n' \"[[PERSON_1]]\"",
+    "printf '%s\\n' x[[PERSON_1]]y",
+    "printf '%s\\n' 'a'[[PERSON_1]]\"b\"",
+    "printf '%s\\n' \"$(printf '%s' [[PERSON_1]])\"",
+    "printf '%s\\n' \"$(printf '%s' \"[[PERSON_1]]\")\"",
+    "printf '%s\\n' $'[[PERSON_1]]'",
+    "printf '%s\\n' \"`printf '%s' '[[PERSON_1]]'`\"  # [[PERSON_1]] in a comment",
+    "cat <<'EOF'\n[[PERSON_1]]\nEOF",
+    "cat <<EOF\n[[PERSON_1]]\nEOF",
+    "cat <<-\"EOF\"; printf '%s\\n' [[PERSON_1]]\n\t[[PERSON_1]]\n\tEOF",
+  ]
+  const expected = (command, value) => {
+    if (command.startsWith("cat <<-")) return value + "\n" + value + "\n"
+    if (command.includes("x[[PERSON_1]]y")) return "x" + value + "y\n"
+    if (command.includes("'a'[[")) return "a" + value + "b\n"
+    return value + "\n"
+  }
+  for (const program of ["/bin/bash", "/bin/zsh"]) {
+    for (const value of ODD) {
+      for (const command of commands) {
+        if (command.includes("`") && /[`\\$]/.test(value)) continue   // backticks nest their own escapes
+        // bash 3.2 (macOS) expands braces in "$(… "{d,e}")" though they are quoted; zsh does not.
+        if (program === "/bin/bash" && command.includes("$(printf '%s' \"") && value.includes("{")) continue
+        const restored = core.piiRestoreIn("shell", command, oddMap(value), "darwin")
+        assert.equal(shell(program, restored), expected(command, value), `${program}: ${JSON.stringify(value)} in ${JSON.stringify(command)} -> ${JSON.stringify(restored)}`)
+      }
+    }
+  }
+  assert.equal(core.piiRestoreIn("shell", "echo [[PERSON_1]]", oddMap("Anna Berger"), "darwin"), "echo Anna\\ Berger")
+  assert.equal(core.piiRestoreIn("shell", "echo '[[PERSON_1]]'", oddMap("O'Brien"), "darwin"), "echo 'O'\\''Brien'")
+  assert.equal(core.piiRestoreIn("shell", "echo \"[[PERSON_1]]\"", oddMap("$HOME"), "darwin"), "echo \"\\$HOME\"")
+  assert.equal(core.piiRestoreIn("shell", "cat <<'EOF'\n[[PERSON_1]] $x\nEOF", oddMap("$HOME"), "darwin"), "cat <<'EOF'\n$HOME $x\nEOF", "a quoted here-document takes the value as it is")
+  // Windows: Git Bash, PowerShell or cmd; the plugin cannot tell which, the value stays as it is.
+  assert.equal(core.piiRestoreIn("shell", "echo '[[PERSON_1]]'", oddMap("O'Brien"), "win32"), "echo 'O'Brien'")
+})
+
+test("execute: a value in a JavaScript string, template or regex counts as the text it is", () => {
+  const code = [
+    "const out = []",
+    "out.push('[[PERSON_1]]', \"[[PERSON_1]]\", `[[PERSON_1]]`, `${'x'}[[PERSON_1]]${1 + 1}`)",
+    "out.push(/^[[PERSON_1]]$/.test(value), 6 / 2 / 3) // [[PERSON_1]]",
+    "/* [[PERSON_1]] */ out",
+  ].join("\n")
+  for (const value of [...ODD, "line\nbreak", "${HOME}", "a/b"]) {
+    const restored = core.piiRestoreIn("js", code, oddMap(value))
+    const out = vm.runInNewContext(restored, { value })
+    assert.deepEqual(plain(out), [value, value, value, "x" + value + "2", true, 1], `${JSON.stringify(value)} -> ${restored}`)
+  }
+  assert.equal(core.piiRestoreIn("js", "const name = '[[PERSON_1]]'", oddMap("O'Brien")), "const name = 'O\\'Brien'")
+  assert.equal(core.piiRestoreIn("js", "f([[PERSON_1]])", oddMap("O'Brien")), "f(O'Brien)", "outside a string the value stays as it is")
+})
+
+test("tool calls in the stream: tools with a syntax of their own are held until complete, others stream", () => {
+  const map = { ...MAP, "[[PHONE_NUMBER_1]]": "(0662) 123-456", "[[PERSON_2]]": "O'Brien" }
+  const args = { pattern: "[[PHONE_NUMBER_1]]", path: "/akte/[[PERSON_2]]" }
+  const text = JSON.stringify(args)
+  const pieces = (value, size) => value.match(new RegExp(`[\\s\\S]{1,${size}}`, "g"))
+  for (const size of [1, 3, 7, 1000]) {
+    const events = [
+      chunk({ tool_calls: [{ index: 0, id: "t1", type: "function", function: { name: "grep", arguments: "" } }] }),
+      ...pieces(text, size).map((piece) => chunk({ tool_calls: [{ index: 0, function: { arguments: piece } }] })),
+      chunk({ tool_calls: [{ index: 1, id: "t2", type: "function", function: { name: "write", arguments: "" } }] }),
+      ...pieces(JSON.stringify({ path: "/a.txt", content: "Für [[PERSON_2]], Tel. [[PHONE_NUMBER_1]]" }), size).map((piece) => chunk({ tool_calls: [{ index: 1, function: { arguments: piece } }] })),
+      chunk({}, "tool_calls"),
+    ]
+    for (const ending of [["[DONE]"], []]) {
+      const rewriter = core.createPiiSseRewriter(map)
+      const stream = sse([...events, ...ending])
+      let out = ""
+      for (let at = 0; at < stream.length; at += 5) out += rewriter.push(stream.slice(at, at + 5))
+      out += rewriter.flush()
+      const parsed = out.split("\n").filter((line) => line.startsWith("data: {")).map((line) => JSON.parse(line.slice(6)))
+      const argsOf = (index) => parsed.map((event) => ((event.choices[0].delta || {}).tool_calls || []).filter((call) => call.index === index).map((call) => call.function.arguments || "").join(""))
+      const grep = argsOf(0)
+      assert.deepEqual(JSON.parse(grep.join("")), { pattern: "\\(0662\\) 123\\-456", path: "/akte/O'Brien" }, "piece " + size)
+      assert.equal(grep.filter(Boolean).length, 1, "grep's arguments come as one piece")
+      assert.ok(parsed[grep.findIndex(Boolean)].choices[0].finish_reason, "held until the call is complete")
+      const write = argsOf(1)
+      assert.deepEqual(JSON.parse(write.join("")), { path: "/a.txt", content: "Für O'Brien, Tel. (0662) 123-456" })
+      if (size < 1000) assert.ok(write.filter(Boolean).length > 1, "write streams as it comes")
+    }
+  }
+  // Not JSON: every value as it is, as before.
+  assert.equal(core.piiRestoreToolArgs("shell", '{"command":"echo [[PERSON_2]]"', map), '{"command":"echo O\'Brien"')
+  // A whole message (no stream) and a response body.
+  const message = { tool_calls: [{ function: { name: "shell", arguments: JSON.stringify({ command: "echo [[PERSON_1]]" }) } }] }
+  core.piiRestoreMessage(message, map)
+  assert.deepEqual(JSON.parse(message.tool_calls[0].function.arguments), { command: "echo Lukas\\ Maier" })
+  const body = JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: "grep", arguments: JSON.stringify({ pattern: "[[PHONE_NUMBER_1]]" }) } }] } }] })
+  assert.deepEqual(JSON.parse(JSON.parse(core.piiRestoreBody(body, map)).choices[0].message.tool_calls[0].function.arguments), { pattern: "\\(0662\\) 123\\-456" })
+})
+
+test("an escaped value in an earlier tool call is masked as its placeholder again", () => {
+  const cases = [
+    ["regex", "^[[PERSON_1]]|x\\.y"],
+    ["glob", "**/[[PERSON_1]]*"],
+    ["shell", "printf '%s\\n' [[PERSON_1]] '[[PERSON_1]]' \"[[PERSON_1]]\" $'[[PERSON_1]]' > a\\ b.txt\ncat <<EOF\n[[PERSON_1]]\nEOF"],
+    ["js", "f('[[PERSON_1]]', \"[[PERSON_1]]\", `[[PERSON_1]]`, /[[PERSON_1]]/, 'it\\'s')"],
+  ]
+  for (const value of [...ODD, "Lukas Maier"]) {
+    for (const [kind, original] of cases) {
+      const restored = core.piiRestoreIn(kind, original, oddMap(value), "darwin")
+      const found = core.piiEscapeView(kind, restored, "darwin")
+      if (!found) {
+        assert.equal(restored.split(value).join("[[PERSON_1]]"), original, `${kind}: nothing escaped for ${value}`)
+        continue
+      }
+      // What the service does: the known value becomes its placeholder.
+      const masked = found.view.split(value).join("[[PERSON_1]]")
+      assert.equal(core.piiRemask(restored, found, masked, oddMap(value)), original, `${kind}: ${JSON.stringify(value)} -> ${restored}`)
+    }
+  }
+  assert.equal(core.piiRemask("a\\ b", core.piiEscapeView("shell", "a\\ b", "darwin"), "[[PERSON_1]]", { "[[PERSON_1]]": "x" }), null, "values that do not match up")
+  // In a request: the call is searched with the escapes undone and laid back.
+  const batch = core.piiCollect({ messages: [{ role: "assistant", content: [{ type: "tool-call", id: "c1", name: "grep",
+    input: { pattern: "Tel\\. \\(0662\\) 123\\-456", include: "*.md" } }] }] }, { platform: "darwin" })
+  assert.deepEqual(plain(batch.items).map((item) => item.text), ["Tel. (0662) 123-456", "*.md"])
+  const texts = ["Tel. [[PHONE_NUMBER_1]]", "*.md"]
+  assert.deepEqual(plain(batch.tokens(texts)), ["[[PHONE_NUMBER_1]]"])
+  const request = { messages: [{ role: "assistant", content: [{ type: "tool-call", id: "c1", name: "grep", input: { pattern: "Tel\\. \\(0662\\) 123\\-456", include: "*.md" } }] }] }
+  const again = core.piiCollect(request, { platform: "darwin" })
+  again.apply(texts, { "[[PHONE_NUMBER_1]]": "(0662) 123-456" })
+  assert.deepEqual(plain(request.messages[0].content[0].input), { pattern: "Tel\\. [[PHONE_NUMBER_1]]", include: "*.md" })
+  const lost = { messages: [{ role: "assistant", content: [{ type: "tool-call", id: "c1", name: "grep", input: { pattern: "Tel\\. \\(0662\\) 123\\-456" } }] }] }
+  core.piiCollect(lost, { platform: "darwin" }).apply(["Tel. [[PHONE_NUMBER_1]]"], {})
+  assert.equal(lost.messages[0].content[0].input.pattern, "Tel. [[PHONE_NUMBER_1]]", "without the values the masked view goes, never the value")
 })
 
 // ---- the vault client -----------------------------------------------------------------

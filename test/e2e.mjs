@@ -99,6 +99,12 @@ const model = http.createServer((req, res) => {
       const file = path.join(helper, "akte.md")
       if (tools === 0) call("call_1", "write", { path: file, content: `Ansprechpartner ist ${person} (${phone}), Sachbearbeiter A. Klinsky.\n` })
       else call("call_2", "read", { path: file })
+    } else if (users.includes("Rueckruf") && json.tools && json.tools.length && tools < 2) {
+      // A value in its place: a name with spaces as one word of a command without quotes, a
+      // number in brackets as the pattern of the grep tool (a regular expression).
+      const phone = tokens.find((token) => token.startsWith("[[PHONE_NUMBER")) || "KEINE"
+      if (tools === 0) call("call_1", "shell", { command: `printf '%s|' ${person} > ${path.join(work, "name.txt")}`, description: "Name" })
+      else call("call_2", "grep", { pattern: phone, path: work, include: "telefon*.txt" })
     } else if (users.includes("pruefbericht") && json.tools && json.tools.length && tools < 3) {
       // A command of the model writes a helper file, the model reads it back; then it tries to
       // write outside the folders of the chat.
@@ -320,6 +326,22 @@ try {
   assert.ok(akteFile && fs.readFileSync(path.join(tmp, "hilfe", String(akteFile)), "utf8").includes("(0662 123456)"),
     "the file does not hold the real number in brackets\n" + readBack + "\n" + akte.output)
   console.log("ok 6c - a number in brackets in the model's own file keeps its placeholder when read back")
+
+  // 6d. A value counts as the text it is where the model puts it: a name with spaces in a
+  // command without quotes stays one word, a number in brackets as a grep pattern finds its line.
+  fs.writeFileSync(path.join(work, "telefon.txt"), "Rückruf erbeten: Hans Peter Wimmer, (0662) 123456, ab 14 Uhr\n")
+  requests.length = 0
+  const callback = await opencode(["Rueckruf an Hans Peter Wimmer, Telefon (0662) 123456: finde die Notiz dazu."], env)
+  const asked = JSON.stringify(requests)
+  assert.ok(!asked.includes("Wimmer") && !asked.includes("123456"), "a value reached the model\n" + callback.output)
+  assert.ok(/\[\[PERSON_\d+\]\]/.test(asked) && /\[\[PHONE_NUMBER_\d+\]\]/.test(asked), "name or number was not masked\n" + asked.slice(0, 800) + "\n" + callback.output)
+  assert.equal(fs.readFileSync(path.join(work, "name.txt"), "utf8"), "Hans Peter Wimmer|", "the name did not reach the command as one word\n" + callback.output)
+  const searched = requests.at(-1).messages.filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content)).join("\n")
+  assert.ok(/telefon\.txt/.test(searched) && !/No matches found/.test(searched), "grep did not find the number in brackets\n" + searched + "\n" + callback.output)
+  // What the model sees of its own calls: the placeholders it wrote, not the escaped values.
+  const history = JSON.stringify(requests.at(-1).messages.filter((message) => message.role === "assistant"))
+  assert.ok(!history.includes("Wimmer") && !history.includes("123456") && !history.includes("0662"), "an escaped value went back to the model\n" + history)
+  console.log("ok 6d - a value in its place: a name with spaces stays one word in a command, a number in brackets is found by grep")
 
   // 7. Two users in two teams, each with the own key in the configuration. What one decides
   // holds for that one; two who share no team make it hold for all, also for a third.

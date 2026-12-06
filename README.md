@@ -43,7 +43,10 @@ you ──► opencode ──► plugin (server half) ──► model           
    second request of such a chat on, the wait is half a second.
 3. **While the answer streams in**, placeholders in the text, the reasoning and tool
    arguments are turned back. A tool gets the real value (the right file name, the right
-   search word); its result is masked again before the model sees it.
+   search word); its result is masked again before the model sees it. Since 0.19.1 a value
+   counts as the text it is where it lands: escaped for the regex of `grep`, for globs, for
+   its quoting in a shell command and for strings in an `execute` script (`Anna\ Berger`,
+   `'O'\''Brien'`, `\(0662\) 123\-456`); see `docs/pii-schutz.md` section 6.1.
 4. **Every spelling has its own placeholder** (`[[PERSON_1]]`, `[[PERSON_1v2]]` …), so a
    value comes back exactly as it was written. Same number, same person. Files and programs
    hold the real values, so the model is told (since 0.19.1) that a placeholder is never found

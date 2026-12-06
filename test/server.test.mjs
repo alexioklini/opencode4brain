@@ -232,7 +232,7 @@ test("a subagent uses the vault of the chat that started it", async () => {
     await host.hooks.context(request("ses_child"))
     assert.equal(host.calls[0].body.session_id, "ses_root")
     await host.hooks["tool.execute.before" in host.hooks ? "tool.execute.before" : "execute.before"]({ sessionID: "ses_child", tool: "bash", input: { command: "echo [[PERSON_1]]" } })
-    assert.equal(host.calls.at(-1).body.session_id, "ses_root")
+    assert.ok(host.calls.at(-1).path.startsWith("/v1/sessions/ses_root/"), host.calls.at(-1).path)
   } finally {
     host.restore()
   }
@@ -241,15 +241,36 @@ test("a subagent uses the vault of the chat that started it", async () => {
 test("placeholders in tool arguments are turned back before the tool runs", async () => {
   const host = await load(OPTIONS)
   try {
-    const input = { sessionID: "ses_1", tool: "shell", input: { command: "grep '[[PERSON_1]]' kunden.csv", env: { NAME: "[[PERSON_1]]" }, limit: 3, flags: ["-i"] } }
+    const input = { sessionID: "ses_1", tool: "shell", input: { command: "grep '[[PERSON_1]]' kunden.csv > [[PERSON_1]].txt", env: { NAME: "[[PERSON_1]]" }, limit: 3, flags: ["-i"] } }
     const original = input.input
     await host.hooks["execute.before"](input)
-    assert.deepEqual(input.input, { command: "grep 'Lukas Maier' kunden.csv", env: { NAME: "Lukas Maier" }, limit: 3, flags: ["-i"] })
-    assert.equal(original.command, "grep '[[PERSON_1]]' kunden.csv", "the stored call is not changed in place")
-    assert.deepEqual(host.calls[0].body.texts, ["grep '[[PERSON_1]]' kunden.csv", "[[PERSON_1]]"])
+    // Each value escaped for its place in the command; other fields as they are.
+    assert.deepEqual(input.input, { command: "grep 'Lukas Maier' kunden.csv > Lukas\\ Maier.txt", env: { NAME: "Lukas Maier" }, limit: 3, flags: ["-i"] })
+    assert.equal(original.command, "grep '[[PERSON_1]]' kunden.csv > [[PERSON_1]].txt", "the stored call is not changed in place")
+    assert.deepEqual([host.calls[0].method, host.calls[0].path, host.calls[0].body], ["POST", "/v1/sessions/ses_1/tokens", { tokens: ["[[PERSON_1]]"] }])
+    const grep = { sessionID: "ses_1", tool: "grep", input: { pattern: "[[PERSON_1]]|x.y", include: "*.csv" } }
+    await host.hooks["execute.before"](grep)
+    assert.deepEqual(grep.input, { pattern: "Lukas Maier|x.y", include: "*.csv" })
     const calls = host.calls.length
     await host.hooks["execute.before"]({ sessionID: "ses_1", tool: "shell", input: { command: "ls" } })
     assert.equal(host.calls.length, calls, "nothing to turn back, nobody asked")
+  } finally {
+    host.restore()
+  }
+})
+
+test("an escaped value in an earlier tool call goes back to the model as its placeholder", async () => {
+  const host = await load(OPTIONS)
+  try {
+    const input = { ...request(), messages: [
+      { role: "user", content: [{ type: "text", text: "Hallo" }] },
+      { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "shell", input: { command: "echo Lukas\\ Maier > 'out.txt' # ok", description: "Lukas Maier" } }] },
+    ] }
+    await host.hooks.context(input)
+    const sent = host.calls.find((call) => call.path === "/v1/anonymize").body.items.map((item) => item.text)
+    assert.ok(sent.includes("echo Lukas Maier > 'out.txt' # ok"), "the escapes were not undone for the search: " + JSON.stringify(sent))
+    assert.deepEqual(input.messages[1].content[0].input, { command: "echo [[PERSON_1]] > 'out.txt' # ok", description: "[[PERSON_1]]" })
+    assert.ok(host.calls.some((call) => call.path === "/v1/sessions/ses_1/tokens" || call.path === "/v1/sessions/ses_1/tokens?"), "the values were not asked for")
   } finally {
     host.restore()
   }

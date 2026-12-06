@@ -284,7 +284,12 @@ const plugin = {
           }
           result = await vault.anonymize(sessionID, items, false, false)
         }
-        const masked = batch.apply(skip ? result.texts.slice(skip) : result.texts)
+        const texts = skip ? result.texts.slice(skip) : result.texts
+        // Escaped values in earlier tool calls become their placeholders again, in their place;
+        // for that the values of the placeholders found there are needed (piiRemask).
+        const wanted = batch.tokens(texts)
+        const values = wanted.length ? await vault.tokens(sessionID, wanted).catch(() => ({})) : {}
+        const masked = batch.apply(texts, values)
         if (masked && Array.isArray(input.system) && options.modelNote !== false) {
           input.system.push({ type: "text", text: PII_MODEL_NOTE })
         }
@@ -378,18 +383,20 @@ const plugin = {
         }
       }
       if (!vault) return
+      // What the answer stream left: placeholders turned back here, each value escaped for its
+      // place like in the stream (piiRestoreToolInput). Values the stream put in stay as they are.
       const args = piiClone(input.input)
-      const found = []
-      if (typeof args === "string") {
-        if (args.includes("[[")) found.push({ text: args, set: (text) => { input.input = text } })
-      } else {
-        piiStrings(args, (text, set) => { if (text.includes("[[")) found.push({ text, set }) }, () => {})
-      }
-      if (!found.length) return
+      const only = piiTokensIn(typeof args === "string" ? args : JSON.stringify(args === undefined ? "" : args))
+      if (!only.length) return
       await guarded(async () => {
-        const texts = await vault.deanonymize(await vaultSession(input.sessionID), found.map((item) => item.text))
-        found.forEach((item, index) => item.set(texts[index]))
-        if (typeof args !== "string") input.input = args
+        const map = await vault.tokens(await vaultSession(input.sessionID), only)
+        const name = String(input.tool || input.name || "")
+        if (typeof args === "string") input.input = piiRestoreText(args, map, false)
+        else if (args && typeof args === "object" && !Array.isArray(args)) input.input = piiRestoreToolInput(name, args, map)
+        else {
+          piiStrings(args, (text, set) => { if (text.includes("[[")) set(piiRestoreText(text, map, false)) }, () => {})
+          input.input = args
+        }
       })
     })
   },

@@ -60,10 +60,11 @@ Grundsätze:
    übernehmen soll.
 5. **Antwort** (Hook `http.response`): Während die Antwort einläuft, werden Platzhalter im
    Text, in der Begründung (Reasoning) und in Werkzeugargumenten zurückübersetzt. Du liest
-   echte Werte.
+   echte Werte. In Suchmustern, Shell-Befehlen und Skripten gilt ein Wert an seiner Stelle
+   wörtlich (Abschnitt 6.1).
 6. **Werkzeugaufruf** (Hook `tool execute.before`): Platzhalter, die doch noch in den
-   Argumenten stehen, werden vor der Ausführung zurückübersetzt. Das Werkzeug arbeitet mit
-   dem echten Dateinamen, dem echten Suchwort.
+   Argumenten stehen, werden vor der Ausführung zurückübersetzt, ebenso an ihrer Stelle. Das
+   Werkzeug arbeitet mit dem echten Dateinamen, dem echten Suchwort.
 7. **Werkzeugergebnis:** Es wird unverändert gespeichert und bei der nächsten Modellanfrage
    (Schritt 1) geprüft und gedeckt.
 
@@ -614,8 +615,8 @@ eines Chats bekannt ist, wird überall ersetzt, wo es vorkommt.
 | Stelle | Wie |
 |---|---|
 | Antwortstrom des Modells | Im Plugin, mit der Platzhalterliste des Chats (einmal je Antwort vom Dienst geholt). Chat-Completions-Ströme werden Stück für Stück verfolgt: ein vom Strom zerschnittener Platzhalter (`[[PER` + `SON_1]]`) wird zurückgehalten, bis er vollständig ist. Gilt für Text, Reasoning und Werkzeugargumente. |
-| Werkzeugargumente im Strom | Sie sind JSON-Text; der eingesetzte Wert wird deshalb JSON-gerecht maskiert (Anführungszeichen, Backslash, Zeilenumbruch), damit die Argumente gültig bleiben. |
-| Vor der Werkzeugausführung | Sicherheitsnetz: alle Zeichenketten der Argumente gehen durch den Dienst; die gespeicherten Argumente werden nicht verändert, nur die ausgeführten. |
+| Werkzeugargumente im Strom | Sie sind JSON-Text; der eingesetzte Wert wird deshalb JSON-gerecht maskiert (Anführungszeichen, Backslash, Zeilenumbruch), damit die Argumente gültig bleiben. Bei `grep`, `glob`, `shell` und `execute` zusätzlich passend zu seiner Stelle (Abschnitt 6.1). |
+| Vor der Werkzeugausführung | Sicherheitsnetz: Platzhalter, die noch in den Argumenten stehen, werden mit ihren Werten vom Dienst (`POST …/tokens`, nur diese Platzhalter) zurückübersetzt, nach denselben Regeln wie im Strom; schon eingesetzte Werte bleiben, wie sie sind. Die gespeicherten Argumente werden nicht verändert, nur die ausgeführten. |
 
 Andere Stromformate als Chat-Completions werden je Ereignis zurückübersetzt; ein über zwei
 Ereignisse zerschnittener Platzhalter bleibt dort ein Platzhalter (es geht nichts verloren,
@@ -623,6 +624,54 @@ er wird nur nicht ersetzt).
 
 Wird ein Wert später zum Fehlalarm erklärt, wird er nicht mehr gedeckt – die Platzhalter, die
 das Modell bereits kennt, lassen sich aber weiterhin zurückübersetzen.
+
+### 6.1 Ein Wert an seiner Stelle (ab Plugin 0.19.1)
+
+Bis Plugin 0.19.0 wurde ein Platzhalter in Werkzeugargumenten ohne Rücksicht auf die Stelle
+eingesetzt. Werte mit Sonderzeichen machten den Aufruf dann kaputt: `(0662) 123-456` als
+Suchmuster von `grep` ist ein regulärer Ausdruck mit Gruppe und findet die Zeile nicht,
+`O'Brien` in `echo '[[PERSON_1]]'` beendet das Anführungszeichen, `Anna Berger` ohne
+Anführungszeichen wird zu zwei Argumenten. Seither gilt ein eingesetzter Wert an seiner Stelle
+**wörtlich**:
+
+| Werkzeug, Feld | Wie der Wert eingesetzt wird |
+|---|---|
+| `grep.pattern` | Sonderzeichen regulärer Ausdrücke (ripgrep) mit `\`: `\(0662\) 123\-456`. Mit `literal: true` unverändert. |
+| `grep.include`, `glob.pattern` | Glob-Zeichen `* ? [ ] { } , !` mit `\`; unter Windows als Zeichenklasse (`[*]`), weil `\` dort Pfadtrenner ist |
+| `shell.command` (auch `bash`) | nach der Stelle im Befehl (POSIX: bash, zsh, sh): in `'…'` wird `'` zu `'\''`; in `"…"` bekommen `\ " $` und Backtick einen `\`; ohne Anführungszeichen jedes Zeichen außer `A–Z a–z 0–9 _ @ % + = : , . / -` (`Anna\ Berger`); in `$'…'` `\` und `'`; in Here-Documents mit `<<EOF` `\ $` und Backtick, mit `<<'EOF'` unverändert; in Kommentaren unverändert, ein Zeilenumbruch wird dort zum Leerzeichen. `$( … )` und Backticks werden verfolgt. |
+| `execute.code` (JavaScript) | in `'…'` und `"…"` wie in einem JavaScript-String (`\'`, `\"`, `\\`, `\n`); in `` `…` `` zusätzlich `$` und Backtick, damit kein `${` entsteht; in `/…/` wie in einem regulären Ausdruck; außerhalb von Strings unverändert |
+| alle anderen Werkzeuge und Felder (`write`, `edit`, `read`, Pfade …) | unverändert, wie bisher |
+
+- **Im Strom** werden die Argumente eines Aufrufs dieser vier Werkzeuge gesammelt, bis er
+  vollständig ist (`finish_reason` oder `[DONE]`), dann als JSON gelesen, Feld für Feld
+  zurückübersetzt und als ein Stück weitergegeben. Den Werkzeugnamen nennt das erste Stück des
+  Aufrufs. Alle anderen Werkzeuge laufen wie bisher Stück für Stück durch, damit `write` und
+  `edit` live sichtbar bleiben. Lassen sich die Argumente nicht als JSON lesen, wird wie bisher
+  eingesetzt. Dieselben Regeln gelten für eine Antwort in einem Stück und vor der Ausführung.
+- **Zurück zum Modell:** opencode schickt frühere Aufrufe in der nächsten Anfrage wieder mit,
+  jetzt mit dem eingesetzten Wert in seiner Schreibweise (`Anna\ Berger`), die der Dienst nicht
+  als bekannten Wert erkennen würde. Das Plugin schickt deshalb von diesen Feldern eine Fassung
+  ohne die Maskierung zum Decken (`Anna Berger`), holt für die gefundenen Platzhalter die Werte
+  (`POST …/tokens`) und setzt jeden Platzhalter an die Stelle der maskierten Schreibweise. Das
+  Modell sieht seinen Aufruf so, wie es ihn geschrieben hat (`echo [[PERSON_1]]`). Passt das
+  nicht zusammen, geht die gedeckte Fassung ohne Maskierung an das Modell – nie der Wert.
+- **Suchen in Shell-Befehlen:** Ob ein Wert in `grep`, `sed` oder `rg` innerhalb eines Befehls
+  als Muster steht, lässt sich nicht sicher erkennen. Der Hinweis an das Modell sagt deshalb:
+  wer nach einem Wert sucht, nimmt feste Suche (`grep -F`, `rg -F`) oder das Werkzeug `grep`.
+
+Offen:
+
+- **Windows:** opencode nimmt dort Git Bash, wenn es installiert ist, sonst PowerShell (oder
+  eine eingestellte Shell); welche, sieht das Plugin nicht. Shell-Befehle bekommen unter
+  Windows deshalb den Wert unverändert wie bisher.
+- **Verschachtelte Sprachen:** ein Wert in `python -c '…'` ist für die Shell richtig maskiert,
+  nicht für Python darin; dasselbe gilt für `tools.shell(…)` in einem `execute`-Skript und für
+  `\`, `$` und Backtick in Backticks. Eine Zeile eines Werts, die genau dem Endwort eines
+  Here-Documents gleicht, beendet es.
+- **JavaScript:** ob `/` eine Division oder einen regulären Ausdruck beginnt, wird aus dem
+  Zeichen davor geschätzt.
+- Das Protokoll des Dienstes bekommt das Ereignis `deanonymize` (erfundene Platzhalter) nicht
+  mehr vom Plugin, seit dieses vor einem Werkzeug `…/tokens` fragt.
 
 ## 7. Entscheidungen und Prüfdialog
 
@@ -959,7 +1008,8 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` → `{texts, review, confidential}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück |
 | Server-Teil | wenn eine Prüfung offen ist | `POST /v1/review/{id}/wait?timeout=25` → `resolved` / `unattended` / `timeout` / `waiting` |
 | Server-Teil | je Antwort eines Cloud-Modells | `POST /v1/sessions/{id}/tokens` mit den Platzhaltern, die die Anfrage enthielt → nur diese mit ihren Werten (ab Dienst 1.4.0, Abschnitt 14.5). Enthielt die Anfrage keinen Platzhalter, wird der Dienst gar nicht gefragt. Ein älterer Dienst: `GET …/tokens`, die ganze Liste |
-| Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/deanonymize` `{session_id, texts}` |
+| Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/sessions/{id}/tokens` mit diesen Platzhaltern (ab Plugin 0.19.1, Abschnitt 6.1; vorher `POST /v1/deanonymize` `{session_id, texts}`) |
+| Server-Teil | vor einer Modellanfrage, wenn frühere Werkzeugaufrufe maskierte Werte enthielten | `POST /v1/sessions/{id}/tokens` mit den dort gefundenen Platzhaltern (Abschnitt 6.1) |
 | Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
 | Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer seine eigenen, ab 1.5.6 mit `limit` auch die seiner Teams und für alle, mit `own` und `name`, gedeckte davon mit `hidden: true` ohne `text`/`norm_key`; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“; ab 1.5.6 seitenweise mit `limit`, `offset`, `q`, `level`, `decision`, `entity_type`, `sort`, `order`, Abschnitt 7.3), `POST /v1/decisions/reset-matching` (ab 1.5.6), `GET /v1/column-rules` (ab 1.5.6 mit `own`, mit `all=1` auch Team und alle), `DELETE /v1/column-rules/{id}` |
@@ -1077,7 +1127,7 @@ Platzhalter und Art.
 | `decision` | Bewertung über `/pii` oder die Verwaltung | Art und Entscheidung, Nummer des Nutzers |
 | `rule_derived`, `rule_withdrawn`, `rule_lifted` | eine Regel für ein Team oder für alle entsteht aus Stimmen, entfällt, oder wird von der Verwaltung aufgehoben (Abschnitt 7.1.1) | Stufe, Team, Art, Nummern der Nutzer, die gestimmt haben – nie der Wert |
 | `session_claimed`, `column_rule_deleted`, `column_rule_widened` | ein Chat bekommt seinen Besitzer; eine Spaltenregel wird gelöscht oder für alle gesetzt | Nutzer, Art |
-| `deanonymize` | Rückübersetzung vor einem Werkzeug | Zahl der Texte und **Platzhalter, die es im Chat nicht gibt** – das übliche Zeichen dafür, dass das Modell einen Platzhalter erfunden oder verändert hat |
+| `deanonymize` | Rückübersetzung vor einem Werkzeug (bis Plugin 0.19.0; seither fragt das Plugin `…/tokens`) | Zahl der Texte und **Platzhalter, die es im Chat nicht gibt** – das übliche Zeichen dafür, dass das Modell einen Platzhalter erfunden oder verändert hat |
 | `error` | eine Anfrage ist im Dienst gescheitert | Pfad, Fehlerklasse, Meldung, Ablaufverfolgung |
 | `rejected` | eine Anfrage wurde abgewiesen (4xx) | Pfad und Status |
 | `prepare` | ein vorab geschickter Text ist geprüft | Zeichen, Stücke, davon schon bekannt, Dauer |
@@ -1312,6 +1362,8 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 - **Dialoge** in Terminal und Desktop sind gegen Nachbauten der Oberfläche getestet, nicht in
   der echten Anwendung.
 - **Tabellen** haben eigene Grenzen, siehe Abschnitt 14.6.
+- **Werte in Befehlen und Skripten** werden an ihrer Stelle maskiert, mit Lücken: Shell unter
+  Windows, verschachtelte Sprachen, Suchmuster in Shell-Befehlen (Abschnitt 6.1).
 
 ## 14. Tabellarische Daten
 
