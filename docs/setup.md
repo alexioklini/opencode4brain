@@ -1045,7 +1045,7 @@ Daten ohne Modell und ohne Chat:
   Editor (Ausführung anlegen/ändern): „Nur melden, wenn“ mit Auswahl der Kennzahlen (`kpi`-Bausteine der Seite,
   Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld.
 
-### 14.5 Ansichten im Chat (Schritt 4.5a, Weg B, noch nicht released)
+### 14.5 Ansichten im Chat (Schritte 4.5a–c, Weg B, noch nicht released)
 
 Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block
 (`docs/plan-ansichten.md` „Ansichten im Chat und der Rückweg“). Die App zeigt sie in einer **Leiste rechts neben
@@ -1072,15 +1072,59 @@ dem Chat**; der Chat selbst bleibt unverändert (Weg A, das Ersetzen im Chat, ko
   „Auswertungen“), Filter, Reiter und Sortierung je Ansicht im Speicher des Fensters. Ungültig: Titel und „Kann nicht
   angezeigt werden“. Schließbar (×); geschlossen bringt der Knopf „Ansicht“ neben dem Ordner des Chats sie zurück,
   eine neue Ansicht öffnet sie von selbst. Breite 42 % (320–600 px), hell und dunkel wie das Fenster. Ohne Plugin
-  keine Leiste. Abschlussknöpfe sind sichtbar, aber gesperrt (Rückweg mit 4.5b).
+  keine Leiste. Abschlussknöpfe: Rückweg unten (4.5b).
 - **Nachfragen und Fundstellen:** Eine Tabellenzeile mit `ask` schickt den Text der Frage als Nachricht in denselben
   Chat (`POST /api/session/<id>/prompt`, `delivery: queue`, höchstens 2000 Zeichen), kurz bestätigt mit „Frage
   gesendet.“. Eine Fundstelle öffnet ihre Datei: Pfad relativ zum Ordner des Chats, absolut, mit `~/` oder
   `file://`; nur Dokumente (PDF, Office, Text, Bilder, E-Mails) öffnen im Programm des Systems, jede andere Datei
   (ein Programm, ein Skript) wird nur im Finder bzw. Explorer gezeigt; fehlt sie: „Die Datei ist gerade nicht
   erreichbar.“ Die Seitenzahl der Fundstelle geht dabei nicht mit.
-- API (`/api`): `GET chat/<session>/boards` → `{installed, boards: [{message, index, title, ok, board}]}` (älteste
-  zuerst; der Abruf lässt die App dem Chat folgen), `POST chat/ask` (`id`, `note`), `POST chat/source` (`id`, `what`).
+- API (`/api`): `GET chat/<session>/boards` → `{installed, boards: [{message, index, title, ok, board, kind, fixing,
+  form}]}` (älteste zuerst; der Abruf lässt die App dem Chat folgen), `POST chat/ask` (`id`, `note`), `POST chat/source`
+  (`id`, `what`), `POST chat/form|chat/submit|chat/keep` (`id`, `what` = `<Nachricht>#<Nummer>`, `form`).
+
+**Reparatur (4.5b, noch nicht released).** canto-4 liefert oft ungültige Blöcke und prüft nicht selbst. Endet ein Zug
+des Dienstes (`session.execution.succeeded|failed|…`) und hat eine darin gestreamte Antwort eine ungültige Ansicht,
+schickt die App die Probleme (`code detail (Stelle)`, höchstens 10, Titel je Ansicht) an denselben Chat zurück:
+`POST /api/session/<id>/synthetic` ohne `description`, `delivery: queue`. opencode 2.4.4 gibt das dem Modell als
+Eingabe des Nutzers und **zeigt es im Chat nicht an** (Weboberfläche: eine synthetische Nachricht ohne Beschreibung
+wird ausgelassen; mit einem echten Dienst und Testmodell geprüft). Die Antwort darauf gehört zur selben Kette:
+höchstens **3 Runden je Ursprungsantwort**, dazu höchstens 10 Reparaturen je Chat und Stunde; ist die Antwort wieder
+ungültig, endet die Kette nach Runde 3, ohne Antwort auf die Reparatur (Zug ohne Antwort, Fehler beim Senden) sofort.
+Nur gestreamte Antworten werden repariert, nie beim Durchsehen gefundene (keine Reparatur alter Chats). Während eine
+Reparatur aussteht oder ansteht, zeigt die Leiste „Wird korrigiert …“, danach „Kann nicht angezeigt werden“. Endet
+eine Kette mit einer gültigen Ansicht, verschwinden die ungültigen davor aus der Auswahl. Gefolgt wird dafür auch den
+Chats der Agentenläufe von brain-setup (`metadata.brainAgent`, beim Start eines Zuges einmal nachgefragt, höchstens 8
+zugleich): Dort sieht niemand eine kaputte Ansicht, und ein Formular am Ende eines Laufs muss bedienbar sein.
+
+**Rückweg (4.5b, noch nicht released).** Eingaben und der Schritt einer Schrittfolge liegen auf dem Gerät
+(`~/.brain-setup/ansichten-chat/<Chat>.json`, je Nachricht und Blocknummer; `chat/form` 0,6 s nach der letzten
+Änderung; 60 Tage, höchstens 500 Chats) und kommen nach Neustart oder Update zurück. Ein Abschlussknopf
+(`chat/submit`) schickt eine Nachricht des Nutzers (`POST /api/session/<id>/prompt`, `delivery: queue`):
+`metadata.displayText` ist die Zeile, die opencode im Chat zeigt, z. B. „Kreditanfrage abschicken – Laufzeit: 84 ·
+Sicherheiten: Grundschuld · Gewünschter Auszahlungstermin: 01.03.2027“ (Knopf voran, Bezeichnungen der Felder,
+deutsche Formate: `250.000 €`, `3,8 %`, `TT.MM.JJJJ`, ja/nein, Liste der angehakten Schritte, „n Zeilen geändert“ bei
+bearbeitbaren Tabellen; leere Felder fehlen); der Text für das Modell ist dieselbe Zeile und darunter JSON
+`{ansicht, knopf, aktion, werte}` (nur Felder der Seite). Ein Knopf mit `action: cancel` schickt nur seine Beschriftung
+und die Werte im JSON. Vor dem Senden steht „sending“ auf dem Gerät, danach „sent“: ein zweites Senden wird mit
+„Schon gesendet.“ abgewiesen, Felder und Abschlussknöpfe bleiben gesperrt (Filter, Reiter, Sortierung und die
+Schritte bleiben bedienbar), unter der Ansicht „Gesendet“. Während des Sendens und solange danach eine PII-Prüfung
+offen ist: „Wird gesendet …“. Bricht die App mitten im Senden ab, gilt die Ansicht wieder als offen.
+
+**Braucht dich.** Ist die neueste Antwort eines Chats vollständig und enthält ein nicht gesendetes Formular (Ansicht
+mit Abschlussknöpfen), steht der Chat in der Liste unter „Braucht dich“ mit „Formular“ (`chatsView` →
+`formsWaiting`), bis es gesendet ist oder eine neuere Antwort kommt; der Zustand liegt in derselben Datei und
+übersteht einen Neustart. Chats von Agentenläufen (Nr. 12), die seit dem letzten Blick geändert wurden (7 Tage,
+höchstens 5 je Abruf der Liste), sieht die App dafür im Hintergrund einmal durch – auch wenn der Lauf endete, während
+die App nicht lief. Die gesendete Nachricht startet den Chat wieder; der Eintrag des Laufs in „Verlauf“ bleibt beendet.
+
+**Rechner und „Als Auswertung speichern“ (4.5c, noch nicht released).** Formeln (`$feld`, `rate`, `pow`, `if`) rechnet
+`board.js` bei jeder Eingabe neu, die Eingaben bleiben wie beim Formular auf dem Gerät; ein Rechner ohne Abschlussknöpfe
+braucht niemanden. Eine gültige Ansicht mit Daten und ohne Eingaben zeigt oben „Als Auswertung speichern“
+(`chat/keep`, einmal je Ansicht): eine Nachricht „Als Auswertung speichern: <Titel>“ in denselben Chat, für das Modell
+mit dem Auftrag, nach den Skills `brain-ansichten`/`brain-agenten` einen eigenen Agenten mit Ausgabetyp `board`
+anzulegen (Seite ohne Zeilen, Auftrag, der die Daten holt, ggf. `fetch`, `agents local save`); im Fenster
+„Auftrag gesendet.“.
 
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 

@@ -331,6 +331,7 @@ type request struct {
 	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
 	Wissen  json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
 	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
+	Form    json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -512,6 +513,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "chat/source":
 		a.chatSource(w, req.ID, req.What)
+		return
+	case "chat/form", "chat/submit", "chat/keep":
+		// A form of a view in the chat: kept, sent, or saved as an evaluation (board_chat_form.go).
+		a.chatForm(w, path, req)
 		return
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move":
 		a.chatAction(w, path, req)

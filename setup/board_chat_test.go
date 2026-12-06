@@ -29,12 +29,43 @@ type fakeBoardChats struct {
 
 func newFakeBoardChats() *fakeBoardChats {
 	f := &fakeBoardChats{boardChats: newBoardChats(nil)}
-	f.check = func(page []byte) (bool, error) {
+	f.check = func(page []byte) (bool, []boardIssue, *boardInfo, error) {
 		f.mu.Lock()
 		f.checked = append(f.checked, string(page))
 		f.mu.Unlock()
 		var p map[string]any
-		return json.Unmarshal(page, &p) == nil && p["board"] == float64(1), nil
+		if json.Unmarshal(page, &p) != nil {
+			return false, []boardIssue{{Code: "json", Detail: "no JSON"}}, nil, nil
+		}
+		if p["board"] != float64(1) {
+			return false, []boardIssue{{Code: "board", Detail: "must be 1", At: "board"}}, nil, nil
+		}
+		info := &boardInfo{Datasets: map[string]map[string]string{}}
+		if sets, ok := p["data"].(map[string]any); ok {
+			for k := range sets {
+				info.Datasets[k] = map[string]string{}
+			}
+		}
+		var walk func(x any)
+		walk = func(x any) {
+			switch t := x.(type) {
+			case []any:
+				for _, y := range t {
+					walk(y)
+				}
+			case map[string]any:
+				if s, ok := t["type"].(string); ok {
+					info.Types = append(info.Types, s)
+				}
+				for k, y := range t {
+					if k != "data" && k != "rows" {
+						walk(y)
+					}
+				}
+			}
+		}
+		walk(p["layout"])
+		return true, nil, info, nil
 	}
 	f.fetch = func(string) ([]boardChatAnswer, error) { return f.answers, nil }
 	f.notify = func(s string) { f.mu.Lock(); f.told = append(f.told, s); f.mu.Unlock() }
