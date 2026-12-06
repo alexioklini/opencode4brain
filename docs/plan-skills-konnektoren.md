@@ -45,6 +45,9 @@ Das Wort „MCP“ steht in keiner Oberfläche (Regel „GUI ohne Interna“).
    kein Protokoll.
 3. **Terminal und Desktop** bekommen die Wahl je Chat zugleich mit der App.
 4. **Zwei eigene Menüpunkte**, „Skills“ und „Konnektoren“, wie „Wissen“ und „Agenten“.
+5. **Cache-stabil.** Das Dazu- oder Wegschalten in einem laufenden Chat darf den schon gesendeten
+   Anfang der Unterhaltung nicht ändern (System-Prompt, Werkzeugdefinitionen, Skill-Liste), sonst
+   verfällt der Prompt-Cache und jede weitere Nachricht kostet voll. Neues darf nur hinten dazukommen.
 
 ## Ziel
 
@@ -123,8 +126,14 @@ Ein Skript wie `tools/ansichten_modelltest.py` klärt mit echtem opencode 2.4.4,
    opencode das Ergebnis von `events/list` heraus? Wenn über keine: brain-setup fragt den Konnektor
    selbst mit `events/list`. Ein Konnektor ohne die Erweiterung hat keinen Abschnitt „Ereignisse“.
 
-Ergebnis als `docs/plan-skills-konnektoren-0-ergebnis.md`. Empfehlung vorab: A, wenn es trägt;
-sonst C, weil diese Hooks schon im Einsatz sind.
+6. **Cache:** Wo stehen Skill-Liste und Werkzeugdefinitionen in der Anfrage ans Modell? Welcher Weg
+   lässt sie beim Umschalten unverändert? Gemessen an der mitgeschnittenen Anfrage und an den
+   Cache-Zählern der Antwort. Dieselbe Frage gilt für den Satz von „Wissen je Chat“.
+
+Ergebnis als `docs/plan-skills-konnektoren-0-ergebnis.md`. Wegen Festlegung 5 gilt vorab: Die
+Definitionen bleiben im Chat stehen; gesperrt wird bei der Ausführung, und ein angehängter Hinweis
+sagt dem Modell, was gerade dabei ist (Weg C). Die Wege A und B kommen nur in Frage, wenn die
+Messung zeigt, dass sie den Anfang nicht ändern.
 
 ### 1. Plugin `konnektoren/` (eigenes Plugin, eigener Tag)
 
@@ -191,7 +200,9 @@ parsen und `opencode plugin list`, Test mit canto-4 und rhapsody-4.1.
 - **Experimentelle Schnittstellen:** Mehrere Routen heißen `experimental`. Bei `policy: exact` im
   Manifest ist das tragbar; nach jedem opencode-Update muss die Vorprüfung neu laufen.
 - **`opencode.json`:** Ein Syntaxfehler schaltet die Plugins still ab. Deshalb schreibt nur brain-setup.
-- **Token:** Bei Weg C bleiben die Werkzeuge abgeschalteter Konnektoren im Kontext.
+- **Token:** Bei Weg C bleiben die Werkzeuge abgeschalteter Konnektoren im Kontext. Das ist gewollt:
+  Sie liegen im Cache und kosten wenig; ein Umbau des Anfangs kostet bei jedem Umschalten voll.
+  Offen ist, was ein „Auf Anfrage“-Konnektor kostet, der beim Start des Chats nicht dabei war.
 
 ## Offen
 
