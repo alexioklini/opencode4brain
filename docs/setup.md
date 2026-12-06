@@ -486,6 +486,13 @@ zeigte dann nur die Hilfe, und es öffnete sich nichts (behoben in 0.9.10).
 „in Ordnung“, farbig sonst; Windows: das App-Symbol, das Quadrat rot/orange bei Problemen).
 Seit 0.11.3 ist das Motiv ein Funkeln – ein großer und ein kleiner vierzackiger Stern, weiß
 auf einem Verlauf von Blau nach Violett – statt des Schilds, das wie ein Virenschutz aussah (seit 0.11.4 auch das Logo oben im Fenster).
+Seit 0.14.0 sehen Fenster und eingebetteter Chat aus wie die Claude-App: warme, ruhige Farben
+(cremeweiß bzw. warmes Anthrazit), die Systemschrift auch im Chat (statt Inter), Überschriften ohne
+Großbuchstaben, Symbole einfarbig in dünner Linie ohne farbige Kästchen. Auch das Logo oben im
+Fenster ist nur noch das Funkeln in Textfarbe, Agenten-Bilder und Kategorie-Punkte sind grau;
+farbig bleiben nur Zustände (grün/gelb/rot), Links und das App-Symbol in Dock, Taskleiste und
+Menüleiste. Die Farben des Chats setzt `setup/ui/embed.css` über Variablen von opencodes
+Oberfläche – nach einem opencode-Update prüfen, ob sie noch greifen.
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
 (Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
 Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien

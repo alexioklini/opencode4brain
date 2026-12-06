@@ -188,8 +188,8 @@ func (p *chatProxy) page(w http.ResponseWriter, code int, message string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
 	fmt.Fprintf(w, `<!doctype html><html lang="de"><meta charset="utf-8"><style>
-body{margin:0;height:100vh;display:grid;place-items:center;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#667085;background:#fafafa}
-@media(prefers-color-scheme:dark){body{background:#131417;color:#98a2b3}}
+body{margin:0;height:100vh;display:grid;place-items:center;font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#75736c;background:#faf9f5}
+@media(prefers-color-scheme:dark){body{background:#1f1e1d;color:#9d9b93}}
 div{max-width:420px;text-align:center;padding:24px}</style><div>%s</div></html>`, htmlEscape(message))
 }
 
