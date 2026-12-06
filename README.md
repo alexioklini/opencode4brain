@@ -715,6 +715,27 @@ comparisons, sources, letters) that the app draws – no HTML, no code from the 
   [`docs/agents-contract.md`](docs/agents-contract.md)). Details: [`docs/setup.md`](docs/setup.md)
   14.4 and 14.5, plan [`docs/plan-ansichten.md`](docs/plan-ansichten.md).
 
+## Skills and connectors per chat (konnektoren)
+
+[`konnektoren/`](konnektoren) holds **opencode-konnektoren**, a separate plugin in this repository
+with its own version and tags (`konnektoren-vX.Y.Z`): the commands **`/skills`** and
+**`/konnektoren`** for the terminal and the desktop app. Each opens a list like `/wissen` – search,
+"Dabei", "Nicht dabei", a switch per entry, "Zurücksetzen" – and decides which skills and which
+connectors (MCP servers) take part in the one chat and its subagents. The level of an entry
+(off, on request, always) comes from `brain-faehigkeiten.json`, which brain-setup writes.
+
+The choice is kept in the session's own rules (`permissions`) and nowhere else. The plugin has no
+hook and no tool: opencode itself tells the model what changed in a message it appends, so system
+text, tool list and every earlier message stay as they were and the model's cache holds
+([measurements](docs/plan-skills-konnektoren-0-ergebnis.md)).
+
+```sh
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.0::path:konnektoren"
+```
+
+or from `opencode-konnektoren-<version>.zip` in the releases. Details and the probe against a real
+opencode in [`konnektoren/README.md`](konnektoren/README.md).
+
 ## Setting a device up and bringing it up to date: brain-setup
 
 [`setup/`](setup/) holds **brain-setup** for macOS and Windows: an app with an icon in the menu
@@ -822,10 +843,11 @@ npm run check-service  # pytest for the vault (needs pii-vault/.venv, see pii-va
 npm run check-e2e      # real vault + opencode + a scripted model, in a temporary folder
 npm run office-packages  # release/office/: standalone Python and wheels per platform, checksums into office/packages.json
 npm run check-office   # sets up a real environment from release/office and tests doc2md.py and mkdoc.py with it
-npm run pack-release   # release/opencode4brain-<version>.zip, release/opencode-wiki-<version>.zip, release/opencode-make-it-click-<version>.zip and release/opencode-ansichten-<version>.zip
+npm run pack-release   # release/opencode4brain-<version>.zip, release/opencode-wiki-<version>.zip, release/opencode-make-it-click-<version>.zip, release/opencode-ansichten-<version>.zip and release/opencode-konnektoren-<version>.zip
 (cd make-it-click && npm test)  # the make-it-click plugin's own checks
 node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (needs Go); go vet and go test first
 (cd ansichten && npm run check)  # views plugin: renderer, install, check and expressions (Node + Python)
+(cd konnektoren && npm run check)  # skills and connectors per chat: rules, both halves against stand-ins
 ```
 
 | Path | |
