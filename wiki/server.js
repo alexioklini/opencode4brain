@@ -1,7 +1,7 @@
 // Server half of opencode-wiki: keeps the llm-wiki skill and the /wiki command in
 // ~/.config/opencode in step with this package. Plain JavaScript on purpose: it has
 // to load from a Git install, a release zip and a local folder without a build.
-import { spawnSync } from "node:child_process"
+import { execFile, spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -156,15 +156,210 @@ export function retireLocalCopy({ root = packageRoot, config = configDirectory()
   return ""
 }
 
+/** The command line of findPython() as [file, ...args] for execFile. */
+export function splitCommand(command) {
+  const text = String(command || "").trim()
+  if (text.startsWith('"')) {
+    const end = text.indexOf('"', 1)
+    return [text.slice(1, end), ...text.slice(end + 1).split(/\s+/).filter(Boolean)]
+  }
+  return text.split(/\s+/).filter(Boolean)
+}
+
+/** wiki.py: the copy installed for the agent, else the one in this package. */
+export function wikiScript({ root = packageRoot, config = configDirectory() } = {}) {
+  const installed = path.join(config, "skills", "llm-wiki", "scripts", "wiki.py")
+  return fs.existsSync(installed) ? installed : path.join(root, "skills", "llm-wiki", "scripts", "wiki.py")
+}
+
+/** Runs wiki.py with arguments; resolves to the parsed JSON on stdout or null. Never rejects. */
+export function runWiki(args, { python, script = wikiScript(), timeout = 15000, env = process.env } = {}) {
+  return new Promise((resolve) => {
+    const [command, ...prefix] = splitCommand(python || findPython())
+    try {
+      execFile(command, [...prefix, script, ...args], { timeout, windowsHide: true, env: { ...env, PYTHONUTF8: "1" }, maxBuffer: 16 * 1024 * 1024 },
+        (error, stdout) => {
+          try {
+            resolve(error ? null : JSON.parse(String(stdout || "")))
+          } catch {
+            resolve(null)
+          }
+        })
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+/** One short line for the model: the collections of this chat. Empty when there are none. */
+export function chatNote(report) {
+  const rows = (report && Array.isArray(report.collections) ? report.collections : []).filter((row) => row.on && row.reachable !== false)
+  if (!rows.length) return ""
+  const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
+  return `Knowledge collections in this chat: ${names}. \`wiki.py search\` covers exactly these; others only when the user asks (--with NAME).`
+}
+
+const PENDING_MS = 60000   // a shell call waits this long for its shell
+const RESOLVE_MS = 2000    // longest wait for opencode to name the chat of a session
+const NOTE_MS = 1500       // longest a model turn waits for the note; a slow refresh finishes in the background
+
+/** `promise`, or `fallback` once `ms` have passed. */
+export function within(promise, ms, fallback) {
+  let timer
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms)
+  })
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Hands the chat to every wiki.py the agent runs: `tool` `execute.before` remembers command ->
+ * chat, `shell` `create.before` sets LLM_WIKI_SESSION and LLM_WIKI_DIR for exactly that command
+ * (the shell hook does not say which chat it belongs to). A shell whose command matches no call
+ * is left alone: wiki.py then takes OPENCODE_SESSION_ID, which opencode sets for the agent's
+ * shells. `resolve(sessionID)` gives the chat ({session, directory}: the root session, so a
+ * subagent searches what its chat chose).
+ */
+export function createChatPlumbing({ resolve, chat, now = Date.now, ttl = 20000, wait = NOTE_MS }) {
+  const pending = []
+  const notes = new Map()
+  const last = new Map()
+  const refreshing = new Map()
+  const tidy = () => {
+    const limit = now() - PENDING_MS
+    while (pending.length && (pending[0].at < limit || pending.length > 200)) pending.shift()
+  }
+  const remember = (map, key, value) => {
+    if (map.size > 200) map.clear()
+    map.set(key, value)
+  }
+  return {
+    pending,
+    async toolBefore(input) {
+      const args = input && input.input
+      const command = args && typeof args === "object" && typeof args.command === "string" ? args.command : ""
+      if (!command || !input.sessionID) return
+      const place = await resolve(input.sessionID)
+      if (!place || !place.session) return
+      tidy()
+      pending.push({ command, session: place.session, directory: place.directory || "", at: now() })
+    },
+    shellBefore(input) {
+      if (!input || !input.env) return
+      tidy()
+      const command = String(input.command || "")
+      const index = pending.findIndex((item) => item.command === command)
+      if (index < 0) return
+      const [hit] = pending.splice(index, 1)
+      input.env.LLM_WIKI_SESSION = hit.session
+      if (hit.directory) input.env.LLM_WIKI_DIR = hit.directory
+    },
+    note(sessionID) {
+      const work = (async () => {
+        const place = await resolve(sessionID)
+        if (!place || !place.session) return ""
+        const key = place.session + "\n" + (place.directory || "")
+        const known = notes.get(key)
+        if (known && known.at > now() - ttl) return known.text
+        let refresh = refreshing.get(key)
+        if (!refresh) {
+          refresh = Promise.resolve(chat(place))
+            .then((report) => {
+              const text = chatNote(report)
+              remember(notes, key, { at: now(), text })
+              return text
+            })
+            .catch(() => (known ? known.text : ""))
+            .finally(() => refreshing.delete(key))
+          refreshing.set(key, refresh)
+        }
+        const text = await refresh
+        remember(last, sessionID, text)
+        return text
+      })().catch(() => "")
+      // Never hold a turn up: what this chat was told last time, while the refresh goes on.
+      return within(work, wait, last.has(sessionID) ? last.get(sessionID) : "")
+    },
+  }
+}
+
+/** The root session of a chat and its folder, asked from opencode; the session itself when opencode is slow. */
+export function sessionResolver(ctx, { timeout = RESOLVE_MS } = {}) {
+  const cache = new Map()
+  return async (sessionID) => {
+    if (!sessionID) return null
+    if (cache.has(sessionID)) return cache.get(sessionID)
+    const lookup = async () => {
+      let root = sessionID
+      let directory = ""
+      try {
+        for (let depth = 0; depth < 8; depth++) {
+          const session = await ctx.session.get({ sessionID: root })
+          directory = String((session && ((session.location && session.location.directory) || session.directory)) || directory)
+          const parent = session && (session.parentID || (session.parent && session.parent.id))
+          if (!parent) break
+          root = parent
+        }
+      } catch {
+        // Without an answer the chat is the session itself.
+      }
+      return { session: String(root), directory }
+    }
+    const place = await within(lookup(), timeout, null)
+    if (!place) return { session: String(sessionID), directory: "" }  // not kept: next time opencode may answer
+    if (cache.size > 500) cache.clear()
+    cache.set(sessionID, place)
+    return place
+  }
+}
+
+async function register(step) {
+  try {
+    await step()
+  } catch {
+    // An opencode without this hook: the agent's commands run without the chat's choice.
+  }
+}
+
 export default {
   id: NAME,
-  setup() {
+  async setup(ctx) {
+    let python = ""
     try {
       // Assets first: this may be the folder copy on its last run.
-      installAssets()
+      const installed = installAssets()
+      python = installed.python || ""
       retireLocalCopy()
+      if (installed.changed) {
+        // A new version: earlier corpora and wikis become the one kind of collection (idempotent).
+        void runWiki(["migrate", "--json"], { python: python || undefined, timeout: 10 * 60000 })
+      }
     } catch {
       // The plugin must never keep opencode from starting; /wiki reports what is missing.
     }
+    if (!ctx || !ctx.tool || !ctx.shell || !ctx.session) return
+    const interpreter = () => python || (python = findPython())
+    const plumbing = createChatPlumbing({
+      resolve: sessionResolver(ctx),
+      chat: (place) => runWiki(["chat", "--session", place.session, ...(place.directory ? ["--dir", place.directory] : []), "--json"],
+        { python: interpreter() }),
+    })
+    await register(() => ctx.tool.hook("execute.before", (input) => plumbing.toolBefore(input).catch(() => {})))
+    await register(() => ctx.shell.hook("create.before", (input) => {
+      try {
+        plumbing.shellBefore(input)
+      } catch {
+        // Without the variables wiki.py falls back to OPENCODE_SESSION_ID.
+      }
+    }))
+    await register(() => ctx.session.hook("context", async (input) => {
+      try {
+        if (!Array.isArray(input.system)) return
+        const text = await plumbing.note(input.sessionID)
+        if (text) input.system.push({ type: "text", text })
+      } catch {
+        // No note: the agent searches the preset.
+      }
+    }))
   },
 }

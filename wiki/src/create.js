@@ -1,12 +1,13 @@
-// Creating a corpus for a folder from the side panel: what the chat does with
-// "lege einen Korpus für diesen Ordner an", run directly. Plain JavaScript, so that
-// the test can load it without a build; the panel bundles it.
+// Creating a collection for a folder from the side panel: what the chat does with
+// "mach diesen Ordner durchsuchbar", run directly. Plain JavaScript, so that the test can
+// load it without a build; the panel bundles it.
 import { execFile } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-export const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+// As wiki.py takes it: letters (also ä ö ü ß), digits, spaces, '.', '_' and '-'; no path characters.
+export const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u
 
 /** A registry name from a folder name: "Akten Müller & Co" -> "akten-mueller-co". */
 export function suggestName(folder) {
@@ -57,11 +58,6 @@ export async function findPython(env, platform = process.platform, exec = run) {
   return null
 }
 
-function lastLine(text) {
-  const lines = String(text || "").trim().split("\n").filter((line) => line.trim())
-  return (lines[lines.length - 1] || "").replace(/^wiki:\s*/, "").slice(0, 300)
-}
-
 function parse(text) {
   try {
     return JSON.parse(text)
@@ -70,49 +66,79 @@ function parse(text) {
   }
 }
 
+/** Where wiki.py stores a new collection: ~/Wissen/<name> (LLM_WIKI_HOME overrides). */
+export function storageFor(name, env = process.env) {
+  const home = env.HOME || env.USERPROFILE || os.homedir()
+  return path.join(env.LLM_WIKI_HOME || path.join(home, "Wissen"), name)
+}
+
+// What a surface says for the `reason` of a failed wiki.py call (never its `error` text).
+export const SENTENCES = {
+  unknown: "Die Sammlung gibt es nicht mehr.",
+  exists: "Den Namen gibt es schon.",
+  invalid_name: "Der Name ist nicht zulässig.",
+  not_empty: "Der Ordner ist nicht leer. Bitte einen leeren Ordner wählen.",
+  inside_source: "Der Speicherort darf nicht in einer Quelle liegen.",
+  not_source: "Die Quelle gibt es nicht mehr.",
+  unreachable: "Nicht erreichbar.",
+  no_permission: "Keine Berechtigung.",
+  busy: "Läuft gerade schon.",
+}
+export const OTHER = "Das hat nicht geklappt."
+export const NOT_SET_UP = "Wissen ist noch nicht eingerichtet."
+
+/** The sentence for a wiki.py answer that failed. */
+export function sentence(answer) {
+  return SENTENCES[answer?.reason] || OTHER
+}
+
 /**
- * Creates the corpus `<folder>/.wiki`, registers it as `name` and takes the folder in.
+ * Creates the collection `name` (stored in ~/Wissen/<name>) and takes the folder in as its source;
+ * for a name that already has this folder as a source, takes it in again where it is stored.
  * Returns { ok, error?, name, path, files, unreadable, converted, pii }. Never throws.
  */
 export async function createCorpus(input, deps = {}) {
   const env = deps.env || childEnv()
   const exec = deps.exec || run
   const folder = String(input?.folder || "").trim()
-  const name = String(input?.name || "").trim()
+  const name = String(input?.name || "").trim().normalize("NFC")
   const fail = (error) => ({ ok: false, error })
-  if (!folder || !path.isAbsolute(folder)) return fail("Bitte einen Ordner mit vollem Pfad angeben.")
+  if (!folder || !path.isAbsolute(folder)) return fail("Bitte einen Ordner wählen.")
   let stat = null
   try {
     stat = fs.statSync(folder)
   } catch {}
-  if (!stat?.isDirectory()) return fail(`Kein Ordner: ${folder}`)
-  if (!NAME.test(name)) return fail("Der Name darf Buchstaben, Ziffern, '.', '_' und '-' enthalten und muss mit Buchstabe oder Ziffer beginnen.")
+  if (!stat?.isDirectory()) return fail(SENTENCES.unreachable)
+  if (!NAME.test(name) || /[ .]$/.test(name)) return fail(SENTENCES.invalid_name)
   const script = deps.script ?? findScript(deps.packageRoot || "")
-  if (!script) return fail("wiki.py nicht gefunden. opencode neu starten, damit das Plugin den Skill installiert.")
+  if (!script) return fail(NOT_SET_UP)
   const python = deps.python || (await findPython(env, deps.platform, exec))
-  if (!python) return fail("Python 3.10 oder neuer nicht gefunden.")
-  const wiki = (args, timeout) => exec(python[0], [...python.slice(1), script, ...args], { env, timeout, cwd: folder })
-  const target = path.join(folder, ".wiki")
+  if (!python) return fail(NOT_SET_UP)
+  const wiki = (args, timeout) => exec(python[0], [...python.slice(1), script, ...args, "--json"], { env, timeout, cwd: folder })
 
-  // A name that is taken by another project is not handed to this one.
-  const listed = parse((await wiki(["list", "--json"], 60_000)).stdout)
-  const taken = (listed?.wikis || []).find((row) => row.name === name)
-  if (taken && path.resolve(taken.path) !== path.resolve(target)) {
-    return fail(`Der Name „${name}“ ist schon vergeben (${taken.path}).`)
+  // A name that is taken by another collection is not handed to this one; the same folder is taken in
+  // again where that collection is stored (never a new storage location for it).
+  const listed = parse((await wiki(["list"], 60_000)).stdout)
+  if (!listed || listed.error) return fail(NOT_SET_UP)
+  const taken = (listed.wikis || []).find((row) => row.name === name)
+  let target = storageFor(name, env)
+  if (taken) {
+    const sources = parse((await wiki(["sources", "--wiki", name], 60_000)).stdout)?.sources || []
+    if (!sources.some((row) => path.resolve(row.path) === path.resolve(folder))) return fail(SENTENCES.exists)
+    target = taken.path
+  } else {
+    const made = await wiki(["init", target, "--name", name], 60_000)
+    if (made.code !== 0) return fail(sentence(parse(made.stdout)))
   }
-
-  const made = await wiki(["init", target, "--corpus", "--name", name, "--json"], 60_000)
-  if (made.code !== 0) return fail(lastLine(made.stderr) || "Der Korpus konnte nicht angelegt werden.")
-  const taken_in = await wiki(["import", folder, "--wiki", name, "--json"], 60 * 60_000)
-  const report = parse(taken_in.stdout)
-  if (!report) return fail(lastLine(taken_in.stderr) || "Der Ordner konnte nicht aufgenommen werden.")
-  if (deps.dashboard) await wiki(["dashboard", "--wiki", deps.dashboard], 60_000)
+  const takenIn = await wiki(["source", "add", folder, "--wiki", name], 60 * 60_000)
+  const report = parse(takenIn.stdout)
+  if (!report || report.error || takenIn.code !== 0) return fail(sentence(report))
   return {
     ok: true,
     name,
     path: target,
-    files: report.corpus?.files ?? 0,
-    unreadable: report.corpus?.unreadable ?? 0,
+    files: report.collection?.files ?? report.corpus?.files ?? 0,
+    unreadable: report.collection?.unreadable ?? report.corpus?.unreadable ?? 0,
     converted: report.counts?.converted ?? 0,
     pii: report.pii?.status ?? "",
   }
@@ -120,9 +146,6 @@ export async function createCorpus(input, deps = {}) {
 
 /** One line for the panel. */
 export function summary(result) {
-  if (!result?.ok) return result?.error || "Fehlgeschlagen."
-  const parts = [`Korpus „${result.name}“ angelegt: ${result.files} Dateien`]
-  if (result.unreadable) parts.push(`${result.unreadable} ohne Text`)
-  if (result.pii === "ok") parts.push("beim PII-Dienst angemeldet")
-  return parts.join(", ") + ". Im Chat: /wiki use " + result.name
+  if (!result?.ok) return result?.error || OTHER
+  return `„${result.name}“ angelegt: ${result.files} Dateien` + (result.unreadable ? `, ${result.unreadable} ohne Text.` : ".")
 }

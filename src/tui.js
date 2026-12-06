@@ -1,8 +1,11 @@
 // Terminal UI half: the review of new PII findings while a request is held (opened by an event
 // from the server half, never by polling), /pii for the
-// findings and ratings of the chat, /pii-status, and /moa (details of the router's MoA runs).
+// findings and ratings of the chat, /pii-status, /moa (details of the router's MoA runs) and
+// /wissen (which collections take part in the chat).
+import { spawn } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
+import path from "node:path"
 
 function httpTransport(base, key, extra) {
   return async (method, path, body) => {
@@ -254,7 +257,7 @@ const plugin = {
 
     async function findingsPanel(sessionID) {
       if (!vault) return toast("Der PII-Dienst ist nicht eingerichtet.", "error")
-      if (!sessionID) return toast("Keine Sitzung geöffnet.")
+      if (!sessionID) return toast("Kein Chat geöffnet.")
       if (open) return
       open = true
       // Up to 1000 values at once. Values that a column rule decided (a table brings thousands) are
@@ -381,15 +384,15 @@ const plugin = {
 
     async function moaPanel(sessionID) {
       if (!router) return toast("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.", "error")
-      if (!sessionID) return toast("Keine Sitzung geöffnet.")
+      if (!sessionID) return toast("Kein Chat geöffnet.")
       try {
         const runs = await router.moaRuns(sessionID, 10)
         if (!runs.length) {
-          return ctx.ui.dialog.alert({ title: "MoA", message: "Keine MoA-Läufe in dieser Sitzung (der Router behält sie eine Stunde)." })
+          return ctx.ui.dialog.alert({ title: "MoA", message: "Keine MoA-Läufe in diesem Chat." })
         }
         while (true) {
           const run = await ctx.ui.dialog.select({
-            title: "MoA-Läufe dieser Sitzung",
+            title: "MoA-Läufe dieses Chats",
             options: runs.map((item) => {
               const started = moaStarted(item)
               return {
@@ -412,7 +415,7 @@ const plugin = {
       const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "Feedback", message })
       const failed = (error) => say(String((error && error.message) || error), "error")
       if (!feedbackRouter) return say("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.", "error")
-      if (!sessionID) return say("Keine Sitzung geöffnet.")
+      if (!sessionID) return say("Kein Chat geöffnet.")
       let exported
       try {
         exported = await ctx.client.experimental.session.export({ sessionID })
@@ -511,6 +514,63 @@ const plugin = {
       }
     }
 
+    // ---- /wissen: which collections take part in this chat ---------------------------------
+
+    const wissen = createWissenRunner({ spawn, exists: (file) => fs.existsSync(file), path, env: process.env, home: os.homedir(), platform: process.platform })
+    // The chat's working directory: where the session runs, else where the terminal was started.
+    async function sessionDirectory(sessionID) {
+      const sessions = ctx.data && ctx.data.session
+      let info = sessions && typeof sessions.get === "function" ? sessions.get(sessionID) : undefined
+      if (!info && sessions && typeof sessions.sync === "function") {
+        try { await sessions.sync(sessionID) } catch {}
+        info = sessions.get(sessionID)
+      }
+      return (info && info.location && info.location.directory) || (ctx.location && ctx.location.directory) || process.cwd()
+    }
+
+    let wissenOpen = false
+    async function wissenPanel(sessionID) {
+      const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "Wissen", message })
+      if (!sessionID) return say("Kein Chat geöffnet.")
+      if (wissenOpen) return
+      wissenOpen = true
+      try {
+        const directory = await sessionDirectory(sessionID)
+        const call = (change, name) => wissen(wissenChatArgs(sessionID, directory, change, name))
+        let data = await call("")
+        let cursor
+        for (;;) {
+          // Dabei on top, Nicht dabei below; the opencode search filters by name (results flat, so
+          // the footer says whether a collection is on).
+          const groups = wissenGroups(data, "")
+          const row = (category) => (item) => ({ title: item.name, value: item.name, category, description: wissenFiles(item.files), footer: item.on ? "an" : "aus" })
+          const options = [...groups.on.map(row("Dabei")), ...groups.off.map(row("Nicht dabei"))]
+          let next = null
+          const chosen = await ctx.ui.dialog.select({
+            title: "Wissen in diesem Chat",
+            placeholder: "Suchen",
+            ...(cursor !== undefined && options.some((option) => option.value === cursor) ? { current: cursor } : {}),
+            options: options.length ? options : [{ title: "Keine Sammlungen.", value: null, disabled: true }],
+            actions: data.changed ? [{ bind: "ctrl+r", title: "Zurücksetzen", selection: "none", onTrigger: () => { next = "reset"; ctx.ui.dialog.clear() } }] : [],
+          })
+          try {
+            if (next === "reset") { data = await call("reset"); continue }
+            if (chosen === undefined || chosen === null) return
+            const item = (data.collections || []).find((entry) => entry.name === chosen)
+            if (!item) continue
+            cursor = chosen
+            data = await call(item.on ? "off" : "on", item.name)
+          } catch (error) {
+            say(wissenMessage(error), "error")
+          }
+        }
+      } catch (error) {
+        say(wissenMessage(error), "error")
+      } finally {
+        wissenOpen = false
+      }
+    }
+
     const statusPanel = async () => {
       const info = { dialog: open, autoReview: options.autoReview, url: vaultURL, options }
       if (vault) {
@@ -552,6 +612,14 @@ const plugin = {
         palette: true,
         slash: { name: "feedback", arguments: true },
         run: (input) => void feedbackPanel(currentSession(), input),
+      }, {
+        id: "opencode4brain.wissen",
+        title: "Wissen in diesem Chat",
+        description: "Wissen in diesem Chat",
+        group: "Wissen",
+        palette: true,
+        slash: { name: "wissen" },
+        run: () => void wissenPanel(currentSession()),
       }, {
         id: "opencode4brain.moa",
         title: "MoA-Details",

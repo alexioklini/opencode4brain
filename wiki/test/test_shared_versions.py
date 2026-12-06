@@ -42,7 +42,7 @@ class SharedVersionsTest(unittest.TestCase):
         self.original.write_bytes(b"PK first state")
         self.corpus = box.root / "korpus"
         self.assertEqual(box.run("init", str(self.corpus), "--corpus", "--name", "akten").returncode, 0)
-        self.assertEqual(box.run("use", "akten").returncode, 0)
+        box.env["LLM_WIKI"] = "akten"
 
     def digest(self) -> str:
         return hashlib.sha256(self.original.read_bytes()).hexdigest()[:8]
@@ -78,7 +78,7 @@ class SharedVersionsTest(unittest.TestCase):
         self.assertEqual(self.text(), str(self.beside()))
         self.assertEqual(self.parsed(), [], "a second version was written")
         self.assertIn("Text:     " + str(self.beside()), self.box.run("search", "angebot").stdout)
-        self.assertIn("Angebot Huber.docx — Angebot", (self.corpus / "index.md").read_text(encoding="utf-8"))
+        self.assertIn("Angebot Huber.docx — Angebot", (self.corpus / "files.md").read_text(encoding="utf-8"))
         self.assertEqual(self.run_json("sync")["sources"][0]["hashed"], 0)
         self.assertEqual(self.text(), str(self.beside()))
 

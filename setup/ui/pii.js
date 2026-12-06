@@ -542,7 +542,7 @@ function piiBarButton(bar, chatID) {
   b.type = 'button';
   b.title = 'PII in diesem Chat';
   b.setAttribute('aria-label', 'PII in diesem Chat');
-  b.innerHTML = icon('shield');
+  b.innerHTML = icon('shield') + '<span>PII</span>';
   b.addEventListener('click', function () { piiFindings(chatID); });
   bar.append(b);
 }

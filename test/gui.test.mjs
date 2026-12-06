@@ -2,7 +2,10 @@
 // DOM, solid-js, the app's Button and Dialog, and the IPC to the main process.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import os from "node:os"
+import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import vm from "node:vm"
@@ -62,7 +65,7 @@ const TABLE_REVIEW = { id: "r1", session_id: "ses_1", items: [
     column: { headers: ["E-Mail"], format: "csv", rows: 5000, count: 2, samples: ["a@b.at", "p@b.at"] } },
 ] }
 
-function start({ pending = [REVIEW], findings = [] } = {}) {
+function start({ pending = [REVIEW], findings = [], wissen = null } = {}) {
   const calls = []
   const toasts = []
   const commands = []
@@ -142,7 +145,7 @@ function start({ pending = [REVIEW], findings = [] } = {}) {
       Button: (p) => { const node = new Node("button"); node.textContent = [].concat(p.children).join(""); node.onclick = p.onClick; return node },
       Dialog: (p) => { const node = new Node("section"); node.title = p.title; node.append(p.children, p.footer); return node },
     },
-    sessions: { current: () => ({ id: "ses_1" }) },
+    sessions: { current: () => ({ id: "ses_1", directory: "/work/kredit" }) },
     servers: { list: () => ["sidecar"], get: () => ({ data: { on: (type, handler) => { listeners[type] = handler; return () => {} } } }) },
     add: (_registry, make) => commands.push(make()),
     main: () => ({
@@ -151,6 +154,7 @@ function start({ pending = [REVIEW], findings = [] } = {}) {
         assert.equal(target, "vault")
         return JSON.stringify({ status: 200, body: JSON.stringify(answer(method, path, body ? JSON.parse(body) : undefined)) })
       },
+      wissen: async (input) => JSON.stringify(wissen(input)),
     }),
   }
   exports.default.setup(ctx)
@@ -450,4 +454,93 @@ test("/pii-status asks the service and shows what it holds", async () => {
   await app.settle()
   assert.match(app.host.text, /PII-Dienst: http:\/\/m4:8765 · erreichbar, Version 1\.0\.0/)
   assert.match(app.host.text, /Streng vertrauliche Daten: sperren Cloud-Modelle/)
+})
+
+// /wissen: the window asks the main process, which runs the wiki plugin's script.
+const COLLECTIONS = [
+  { name: "Richtlinien", files: 1240, pages: 30, preset: true, writable: false, reachable: true },
+  { name: "Projekt Kreditprozess", files: 412, pages: 0, preset: true, writable: true, reachable: true },
+  { name: "Altes Archiv", files: 5210, pages: 0, preset: false, writable: true, reachable: true },
+]
+function wissenStandIn() {
+  const calls = []
+  const selected = {}
+  const handler = (input) => {
+    calls.push(input)
+    if (input.change === "on" || input.change === "off") selected[input.name] = input.change === "on"
+    if (input.change === "reset") for (const name of Object.keys(selected)) delete selected[name]
+    const collections = COLLECTIONS.map((item) => ({ ...item, on: item.name in selected ? selected[item.name] : item.preset }))
+    return { data: { session: input.session, directory: input.directory, changed: collections.some((item) => item.on !== item.preset), collections } }
+  }
+  return { calls, handler }
+}
+const switches = (host) => host.find((node) => node.attributes.role === "switch")
+
+test("/wissen: Dabei and Nicht dabei, a click switches, search filters, Zurücksetzen only when changed", async () => {
+  const wiki = wissenStandIn()
+  const app = start({ pending: [], wissen: wiki.handler })
+  await app.settle()
+  app.commands.find((command) => command.id === "wissen").run()
+  await app.settle()
+  assert.deepEqual({ ...wiki.calls[0] }, { session: "ses_1", directory: "/work/kredit", change: "", name: "" })
+  assert.match(app.host.text, /Dabei[\s\S]*Projekt Kreditprozess[\s\S]*412 Dateien[\s\S]*Richtlinien[\s\S]*1\.240 Dateien[\s\S]*Nicht dabei[\s\S]*Altes Archiv/)
+  assert.deepEqual(switches(app.host).map((node) => node.attributes["aria-checked"]), ["true", "true", "false"])
+  assert.equal(app.host.find((node) => node.tag === "button" && node.textContent === "Zurücksetzen").length, 0)
+  await switches(app.host)[2].click()
+  await app.settle()
+  assert.deepEqual({ ...wiki.calls[1] }, { session: "ses_1", directory: "/work/kredit", change: "on", name: "Altes Archiv" })
+  assert.deepEqual(switches(app.host).map((node) => node.attributes["aria-label"]), ["Altes Archiv", "Projekt Kreditprozess", "Richtlinien"])
+  assert.ok(!/Nicht dabei/.test(app.host.text))
+  const search = app.host.find((node) => node.tag === "input" && "data-search" in node.attributes)[0]
+  search.value = "archiv"
+  search.listeners.input()
+  await app.settle()
+  assert.deepEqual(switches(app.host).map((node) => node.attributes["aria-label"]), ["Altes Archiv"])
+  await app.host.button("Zurücksetzen").click()
+  await app.settle()
+  assert.equal(wiki.calls[2].change, "reset")
+  assert.deepEqual(switches(app.host).map((node) => node.attributes["aria-checked"]), ["false"])
+  assert.equal(app.host.find((node) => node.tag === "button" && node.textContent === "Zurücksetzen").length, 0)
+})
+
+test("/wissen without the wiki plugin: a message, no window", async () => {
+  const app = start({ pending: [], wissen: () => ({ error: "Wissen ist noch nicht eingerichtet." }) })
+  await app.settle()
+  app.commands.find((command) => command.id === "wissen").run()
+  await app.settle()
+  assert.equal(app.host.children.length, 0)
+  assert.deepEqual(app.toasts.filter((toast) => toast.title === "Wissen").map((toast) => toast.description), ["Wissen ist noch nicht eingerichtet."])
+})
+
+test("/wissen in the window: a text that is not one of the fixed sentences is never shown", async () => {
+  const app = start({ pending: [], wissen: () => ({ error: "KeyError: 'collections' in wiki.py line 812" }) })
+  await app.settle()
+  app.commands.find((command) => command.id === "wissen").run()
+  await app.settle()
+  assert.deepEqual(app.toasts.filter((toast) => toast.title === "Wissen").map((toast) => toast.description), ["Das hat nicht geklappt."])
+})
+
+test("/wissen in the main process: runs wiki.py chat with only what the window may choose", async () => {
+  const config = mkdtempSync(path.join(os.tmpdir(), "o4b-wissen-"))
+  const scripts = path.join(config, "opencode", "skills", "llm-wiki", "scripts")
+  mkdirSync(scripts, { recursive: true })
+  writeFileSync(path.join(scripts, "wiki.py"), "import json, sys\nprint(json.dumps({'args': sys.argv[1:], 'collections': []}))\n")
+  const nodeRequire = createRequire(import.meta.url)
+  const exports = {}
+  vm.runInNewContext(bundle, {
+    require: (name) => ({ "@opencode/plugin/gui": { Plugin: { define: (d) => d }, Command: "Command", Ipc: { define: (spec) => spec } },
+      effect: { Schema: new Proxy({}, { get: () => (x) => x }) } })[name] || nodeRequire(name),
+    exports, module: { exports }, process: { ...process, env: { ...process.env, XDG_CONFIG_HOME: config } },
+    JSON, Object, Map, Set, Date, Math, Promise, Array, String, Number, Boolean, Error, RegExp, setTimeout, clearTimeout, console,
+  })
+  let methods = null
+  exports.default.main({ options: {}, provide: (_ipc, impl) => { methods = impl } })
+  const answer = JSON.parse(await methods.wissen({ session: "ses_1", directory: "/work/kredit", change: "off", name: "Richtlinien" }))
+  assert.deepEqual(answer.data.args, ["chat", "--session", "ses_1", "--dir", "/work/kredit", "--set", "Richtlinien", "--off", "--json"])
+  assert.equal(JSON.parse(await methods.wissen({ session: "ses_1", directory: "", change: "rm -rf", name: "" })).error, "Das hat nicht geklappt.")
+  // wiki.py's error answer: the sentence for its reason, not its English text.
+  writeFileSync(path.join(scripts, "wiki.py"), "import json, sys\nprint(json.dumps({'error': 'unknown collection: X', 'code': 2, 'reason': 'unknown'}))\nsys.exit(2)\n")
+  assert.deepEqual(JSON.parse(await methods.wissen({ session: "ses_1", directory: "", change: "on", name: "X" })), { error: "Die Sammlung gibt es nicht mehr." })
+  writeFileSync(path.join(scripts, "wiki.py"), "import json, sys\nprint(json.dumps({'error': 'boom', 'code': 1}))\nsys.exit(1)\n")
+  assert.deepEqual(JSON.parse(await methods.wissen({ session: "ses_1", directory: "", change: "", name: "" })), { error: "Das hat nicht geklappt." })
 })

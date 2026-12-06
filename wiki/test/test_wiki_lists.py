@@ -21,7 +21,9 @@ class Sandbox:
         self.env = dict(os.environ, HOME=str(self.root), USERPROFILE=str(self.root),
                         LLM_WIKI_REGISTRY=str(self.registry), LLM_WIKI_USER="anna",
                         LLM_WIKI_SHARE=str(self.root / "share"))
-        self.env.pop("LLM_WIKI", None)
+        for key in ("LLM_WIKI", "LLM_WIKI_SESSION", "LLM_WIKI_DIR", "OPENCODE_SESSION_ID", "LLM_WIKI_CHATS",
+                    "LLM_WIKI_HOME", "XDG_CONFIG_HOME", "PII_VAULT_URL", "PII_VAULT_KEY", "LLM_WIKI_SHARED"):
+            self.env.pop(key, None)
 
     def run(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd or self.work,
@@ -74,8 +76,8 @@ class ListsTest(unittest.TestCase):
         rows = {row["name"]: row for row in listing["wikis"]}
         self.assertEqual({name: (row["scope"], row["search"], row["managed"]) for name, row in rows.items()}, {
             "handbuch": ("global", "always", True), "archiv": ("global", "on-demand", True),
-            "vertrieb": ("team", "always", True), "meins": ("private", "active", False),
-            "notizen": ("private", "active", False)})
+            "vertrieb": ("team", "always", True), "meins": ("private", "on-demand", False),
+            "notizen": ("private", "on-demand", False)})
         self.assertFalse(rows["handbuch"]["permissions"]["write"])
         self.assertTrue(any("fehlt.json" in warning for warning in listing["warnings"]))
         stored = json.loads(self.private.read_text(encoding="utf-8"))
@@ -84,41 +86,44 @@ class ListsTest(unittest.TestCase):
         self.assertIn("sources", json.loads(self.box.registry.read_text(encoding="utf-8")))
         self.assertNotIn("wikis", json.loads(self.box.registry.read_text(encoding="utf-8")))
 
-    def test_default_search_is_active_plus_always(self) -> None:
-        self.assertEqual(self.box.run("use", "meins").returncode, 0)
-        self.assertEqual(self.titles(), ["handbuch", "meins", "vertrieb"])
-        self.assertEqual(self.titles("--only-active"), ["meins"])
-        self.assertEqual(self.titles("--on-demand"), ["archiv", "handbuch", "meins", "vertrieb"])
-        self.assertEqual(self.titles("--with", "notizen"), ["handbuch", "meins", "notizen", "vertrieb"])
+    def test_without_a_chat_search_takes_the_always_ones_plus_switches(self) -> None:
+        self.assertEqual(self.titles(), ["handbuch", "vertrieb"])
+        self.assertEqual(self.titles("--on-demand"), ["archiv", "handbuch", "meins", "notizen", "vertrieb"])
+        self.assertEqual(self.titles("--with", "notizen"), ["handbuch", "notizen", "vertrieb"])
         self.assertEqual(self.titles("--all"), ["archiv", "handbuch", "meins", "notizen", "vertrieb"])
         self.assertEqual(self.titles("--wiki", "archiv"), ["archiv"])
         text = self.box.run("search", "Reisekosten").stdout
         self.assertIn("[handbuch]", text)
-        self.assertIn("on demand, not searched: archiv", text)
+        self.assertIn("searched: handbuch, vertrieb | not in this chat: archiv, meins, notizen", text)
+        # A collection stored in the folder the command runs in belongs to the preset.
+        result = self.box.run("search", "Reisekosten", "--json", cwd=self.mine)
+        self.assertEqual(sorted(row["title"].split()[0] for row in json.loads(result.stdout)),
+                         ["handbuch", "meins", "vertrieb"])
 
-    def test_status_and_dashboard_show_origin_and_search_mode(self) -> None:
-        self.box.run("use", "meins")
-        report = json.loads(self.box.run("status", "--json").stdout)
-        self.assertEqual((report["name"], report["scope"], report["search"]), ("meins", "private", "active"))
+    def test_status_and_dashboard_show_origin_and_visibility(self) -> None:
+        report = json.loads(self.box.run("status", "--wiki", "meins", "--json").stdout)
+        self.assertEqual((report["name"], report["scope"], report["search"], report["kind"]),
+                         ("meins", "private", "on-demand", "collection"))
+        self.assertEqual(report["counts"], {"ok": 0, "old": 0, "miss": 0, "none": 0})
         rows = {row["name"]: row for row in report["wikis"]}
         self.assertEqual({name: (row["scope"], row["search"], row["in_search"]) for name, row in rows.items()}, {
             "handbuch": ("global", "always", True), "archiv": ("global", "on-demand", False),
-            "vertrieb": ("team", "always", True), "meins": ("private", "active", True),
-            "notizen": ("private", "active", False)})
+            "vertrieb": ("team", "always", True), "meins": ("private", "on-demand", False),
+            "notizen": ("private", "on-demand", False)})
         self.assertEqual(report["ocr"], {"mode": "reject", "model": ""})
-        text = self.box.run("status").stdout
-        self.assertIn("name:    meins (origin private, search active)", text)
+        text = self.box.run("status", "--wiki", "meins").stdout
+        self.assertIn("name:    meins (origin private, visible on-demand)", text)
         self.assertRegex(text, r"handbuch\s+global\s+always\s+yes")
-        self.assertEqual(self.box.run("dashboard").returncode, 0)
+        self.assertEqual(self.box.run("dashboard", "--wiki", "meins").returncode, 0)
         panel = json.loads((self.mine / ".wiki-cache" / "dashboard.json").read_text(encoding="utf-8"))
         self.assertEqual(sorted(row["name"] for row in panel["wikis"]), sorted(rows))
         self.assertEqual((panel["name"], panel["scope"]), ("meins", "private"))
+        self.assertNotIn("active", panel)
         self.assertIn("<th>Herkunft</th>", (self.mine / ".wiki-cache" / "dashboard.html").read_text(encoding="utf-8"))
 
-    def test_rename_moves_entry_folder_and_cache_paths(self) -> None:
+    def test_rename_moves_entry_folder_cache_paths_and_chat_choices(self) -> None:
         box = self.box
-        box.run("use", "meins")
-        box.run("config", "--default", "meins")
+        self.assertEqual(box.run("chat", "--session", "s1", "--set", "meins", "--on").returncode, 0)
         cache = self.mine / ".wiki-cache" / "imports"
         cache.mkdir(parents=True)
         parsed = self.mine / ".wiki-cache" / "parsed" / "a.md"
@@ -134,12 +139,14 @@ class ListsTest(unittest.TestCase):
         stored = json.loads(self.private.read_text(encoding="utf-8"))
         self.assertEqual(stored["wikis"]["projekt-a"]["path"], str(target))
         self.assertNotIn("meins", stored["wikis"])
-        self.assertEqual((stored["active"], stored["default"]), ("projekt-a", "projekt-a"))
+        self.assertNotIn("active", stored)
         index = json.loads((target / ".wiki-cache" / "imports" / "index.json").read_text(encoding="utf-8"))
         self.assertEqual(index["abc"], {"source": "/elsewhere/a.pdf",
                                         "markdown": str(target / ".wiki-cache" / "parsed" / "a.md")})
-        self.assertEqual(self.titles("--only-active"), ["meins"])  # page titles are untouched
-        self.assertEqual(box.run("which").stdout.strip(), str(target))
+        self.assertEqual(self.titles("--wiki", "projekt-a"), ["meins"])  # page titles are untouched
+        self.assertEqual(box.run("which", "--wiki", "projekt-a").stdout.strip(), str(target))
+        chat = json.loads(box.run("chat", "--session", "s1", "--json").stdout)
+        self.assertIn("projekt-a", [row["name"] for row in chat["collections"] if row["on"]])
 
     def test_rename_can_keep_or_force_the_folder_and_refuses_collisions(self) -> None:
         box = self.box
@@ -172,13 +179,13 @@ class ListsTest(unittest.TestCase):
         self.assertEqual((rows["sales"]["scope"], rows["sales"]["exists"]), ("team", True))
         self.assertNotIn("vertrieb", rows)
 
-    def test_user_can_put_a_private_wiki_into_every_search(self) -> None:
-        self.box.run("use", "meins")
+    def test_user_can_put_a_private_wiki_into_every_chat(self) -> None:
         result = self.box.run("config", "--wiki", "notizen", "--search", "always")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.titles(), ["handbuch", "meins", "notizen", "vertrieb"])
-        self.box.run("config", "--wiki", "notizen", "--search", "active")
-        self.assertEqual(self.titles(), ["handbuch", "meins", "vertrieb"])
+        self.assertEqual(self.titles(), ["handbuch", "notizen", "vertrieb"])
+        self.box.run("config", "--wiki", "notizen", "--search", "active")  # the earlier mode means on-demand
+        self.assertEqual(self.titles(), ["handbuch", "vertrieb"])
+        self.assertNotIn("search", json.loads(self.private.read_text(encoding="utf-8"))["wikis"]["notizen"])
 
     def test_central_entries_cannot_be_changed_by_the_user(self) -> None:
         for args in (("config", "--wiki", "handbuch", "--search", "active"),
@@ -222,13 +229,18 @@ class SingleFileTest(unittest.TestCase):
         data["ocr"] = {"mode": "router", "model": "m"}
         box.write(box.registry, data)
         self.assertEqual(box.run("config", "--wiki", "eins", "--search", "on-demand").returncode, 0)
-        self.assertEqual(box.run("use", "zwei").returncode, 0)
         self.assertEqual(json.loads(box.registry.read_text(encoding="utf-8"))["ocr"], {"mode": "router", "model": "m"})
-        box.run("use", "eins")
         result = box.run("search", "Reisekosten", "--json")
+        self.assertEqual([row["title"].split()[0] for row in json.loads(result.stdout)], ["zwei"])
+        result = box.run("search", "Reisekosten", "--all", "--json")
         self.assertEqual(sorted(row["title"].split()[0] for row in json.loads(result.stdout)), ["eins", "zwei"])
-        result = box.run("search", "Reisekosten", "--only-active", "--json")
-        self.assertEqual([row["title"].split()[0] for row in json.loads(result.stdout)], ["eins"])
+        # The earlier selection keys go with the next write.
+        data = json.loads(box.registry.read_text(encoding="utf-8"))
+        data.update(active="eins", default="eins")
+        box.write(box.registry, data)
+        self.assertEqual(box.run("config", "--wiki", "eins", "--search", "always").returncode, 0)
+        data = json.loads(box.registry.read_text(encoding="utf-8"))
+        self.assertFalse({"active", "default"} & set(data))
 
 
 if __name__ == "__main__":

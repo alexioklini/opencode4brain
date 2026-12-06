@@ -931,44 +931,78 @@ und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.
 
 Schnittstellen: [`agents-contract.md`](agents-contract.md), „Gerät: verwalten“ und „Gerät: teilen mit Kollegen“.
 
-## 15. Wissen: Wikis und Korpora verwalten (seit 0.10.0, Wiki-Plugin ≥ 1.8.0)
+## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 
-Unter **Wissen** in der Seitenleiste verwaltet die App die Wikis und Korpora des Plugins
-`opencode-wiki` ([`wiki.md`](wiki.md)), mit Knöpfen statt mit `/wiki …` im Chat. Die App hat
-dafür keine eigene Logik: `wissen.go` ruft `wiki.py … --json` auf, die Kopie im Skill-Ordner
-(`<opencode-Konfiguration>/skills/llm-wiki/scripts/wiki.py`), mit dem Interpreter der
-gemeinsamen Python-Umgebung oder sonst einem Python ab 3.10 aus dem Suchpfad. Fehlt der Skill,
-sagt die Seite, dass das Wiki noch nicht eingerichtet ist. Plan:
-[`plan-wiki-gui.md`](plan-wiki-gui.md).
+Unter **Wissen** in der Seitenleiste verwaltet die App die Sammlungen des Plugins
+`opencode-wiki` ([`wiki.md`](wiki.md)), mit Knöpfen statt mit `/wiki …` im Chat. Seit 0.13.0 gibt es
+nur noch eine Art: Eine Sammlung hat einen Speicherort und beliebig viele Quellen (Ordner mit
+Filtern oder einzelne Dateien), die am Ort gelesen werden. Ihre Dateien sind immer aufgelistet;
+Zusammenfassungen schreibt das Modell nur für gewählte Dateiarten oder Dateien und nur auf
+Knopfdruck. Plan und verbindliche Schnittstelle: [`plan-wissen-vereint.md`](plan-wissen-vereint.md).
+
+Die App hat dafür keine eigene Logik: `wissen.go` ruft `wiki.py … --json` auf, die Kopie im
+Skill-Ordner (`<opencode-Konfiguration>/skills/llm-wiki/scripts/wiki.py`), mit dem Interpreter der
+gemeinsamen Python-Umgebung oder sonst einem Python ab 3.10 aus dem Suchpfad. Fehlt der Skill oder
+ein passendes Python, steht dort „Wissen ist noch nicht eingerichtet.“ Beim Start ruft die App einmal
+`migrate --json` im Hintergrund auf (alte Korpora und Wikis werden zu Sammlungen; ohne den Befehl
+geschieht nichts).
 
 | In der App | Wiki-Befehl |
 |---|---|
-| Liste mit Art, Herkunft, Anzahl, „ausgewählt“ und Suchmodus | `list` · `config --wiki N --search M` |
-| **Neu anlegen**, „Ordner durchsuchbar machen“ (Korpus, auch mehrere Ordner, größte Datei) | `init <Ordner>/.wiki --corpus --name N --search M`, dann `import` je Ordner |
-| **Neu anlegen**, „Wissenssammlung anlegen“ (Wiki) | `init <Ordner> --name N --search M` |
-| Seite: Kennzahlen, Stand, Rechte | `status`, `permissions` |
-| Ordner mit Dateianzahl und „erreichbar“, hinzufügen, herausnehmen | `sources` · `import` · `sync --drop` |
-| Dateien mit Filter und „Ohne Text“ samt Grund | `files --limit 500` · `files --unreadable` (Feld `reason`) |
-| Noch nicht verarbeitet (nur Wiki), „Dateien aufnehmen …“ | `pending` · `import` |
-| „Verarbeiten“, „Prüfen“ → „Beheben“ | ein neuer Chat „Wissen: N“ mit dem Auftrag des Skills (Ingest bzw. `lint`) |
-| Prüfen (nur Wiki) | `lint` |
-| Suchen | `search <Wörter> --wiki N` |
-| Jetzt abgleichen | `sync --wiki N` |
-| Auswählen, „Im Chat verwenden“ | `use N` |
-| Rechte (Lesen, Ändern) | `config --wiki N --read/--no-read --write/--no-write` |
-| Umbenennen, „Aus der Liste nehmen“ | `rename N neu --keep-folder` · `unregister N` |
+| Liste (Seitenleiste und Seite „Wissen“) mit Herkunft, Dateizahl und „Im Chat“ | `list` · `config --wiki N --search always\|on-demand` |
+| **Neu anlegen**: Name, Quellen (je Ordner „Unterordner“, „Ordner ausnehmen …“, Dateiarten alle / nur diese / alle außer diesen), Zusammenfassungen (Keine / Für Dateiarten), unter „Weitere Einstellungen“ Speicherort (Vorgabe `~/Wissen/<Name>`) und „Größere Dateien auslassen als“ | `init <Speicherort> --name N` · `summaries --wiki N --kinds …` · je Quelle `source add --wiki N <Pfad> [--no-recursive] [--exclude D]… [--types only\|except --kinds …] --max-size MB -v` („keine Grenze“ = `--max-size 0`) |
+| Nach „Anlegen“: Fortschritt, dann Dateizahl und „n zum Zusammenfassen vorgemerkt“; „Jetzt zusammenfassen“ nur, wenn etwas offen ist | `files --wiki N --limit 1` (`total`, `counts`) |
+| Seite einer Sammlung: „Abgeglichen …“, Rechte | `status`, `permissions` |
+| Kacheln Dateien / Aktuell / Veraltet / Fehlt / Ohne Zusammenfassung (filtern die Liste wie die gleichnamigen Filter darüber) | `counts` aus `files` |
+| Im Chat: Immer dabei / Auf Anfrage | `config --wiki N --search always\|on-demand` |
+| Zusammenfassen: Dateiarten-Chips (schnelle Klicks nacheinander, immer mit der zuletzt gewählten Auswahl) | `summaries --wiki N --kinds k,k` |
+| Quellen mit Filtern in Worten, „Ändern“, Entfernen, „Quelle …“ (Ordner mit Filtern oder Datei) | `sources` · `source set` mit dem ganzen Stand (`--recursive\|--no-recursive`, `--clear-exclude` und die `--exclude`, `--types all` bzw. `--types only\|except --kinds …`, `--max-size`), damit sich Filter auch wieder lockern lassen · `source remove` · `source add` |
+| Dateien: Suche, Filter, je 25 mehr, Mehrfachauswahl → „Zusammenfassen“ | `files --wiki N [--status S] [--query Q] --limit 25 --offset O` |
+| Klick auf eine Datei: Seitenblatt mit der Zusammenfassung, Daten, Status, Hinweis bei veralteter Zusammenfassung, „Datei öffnen“, „(Neu) zusammenfassen“ | `summary --wiki N --file <Original>` |
+| „Zusammenfassen (n)“ oben, „Zusammenfassen“ für gewählte Dateien | ein neuer Chat „Wissen: N“ (Ordner: Home) mit dem Auftrag des Skills (Ingest), der `--wiki "N"` nennt; gewählte Dateien vorher `summaries --pick` (schlägt das fehl, öffnet sich kein Chat); im Chat ist genau diese Sammlung an (`chat --session <Chat> --dir ~ --set N --on`, jede andere dort eingeschaltete `--off`). Höchstens 40 Dateien je Chat; bei mehr meldet die App „40 von n werden zusammengefasst.“ |
+| Probesuche | `search <Wörter> --wiki N` |
+| „Abgleichen“ oben | `sync --wiki N` |
+| Abgleichen: Von Hand / Täglich / Wöchentlich | Zeitplan `0 12 * * *` bzw. `0 12 * * 1` (siehe unten) |
+| Rechte (Lesen und suchen, Ändern und abgleichen) | `config --wiki N --read/--no-read --write/--no-write` |
+| „…“: Umbenennen, „Aus der Liste nehmen“, „Speicherort öffnen“ | `rename N neu --keep-folder` · `unregister N` |
 
-- **Aufnehmen und Abgleichen** laufen im Hintergrund, eines je Eintrag zur selben Zeit. Die Seite
+**Wissen im Chat.** Über jedem Chat steht neben Ordner und PII der Knopf **Wissen** mit der Zahl
+der Sammlungen, die dieser Chat nutzt. Er öffnet „Wissen in diesem Chat“: Suchfeld, Gruppen
+„Dabei“ und „Nicht dabei“, je Sammlung ein Schalter mit Name und Dateizahl, „Zurücksetzen“ nur nach
+einer Änderung. Dahinter `chat --session <Chat> --dir <Ordner des Chats> --json`, beim Schalten
+`--set N --on|--off`, beim Zurücksetzen `--reset`. Schnelle Klicks werden der Reihe nach geschickt,
+einer nach dem anderen; die Anzeige folgt dem letzten Klick. Die Wahl gilt je Chat und bleibt beim Fortsetzen;
+ohne Wahl gilt die Vorbelegung (alle „Immer dabei“ und die „Auf Anfrage“-Sammlungen, deren
+Speicherort im Ordner des Chats liegt). Ohne Sammlung steht im Fenster „Keine Sammlungen.“, ohne Wiki oder Python „Wissen ist noch nicht
+eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
+
+- **Speicherort**: Ohne eigene Wahl nimmt die App `~/Wissen/<Name>` (bzw. `$LLM_WIKI_HOME/<Name>`), wenn
+  der Ordner neu oder leer ist, sonst still `~/Wissen/<Name> 2`, `… 3` usw. Ein selbst gewählter
+  Ordner muss leer sein („Der Ordner ist nicht leer. Bitte einen leeren Ordner wählen.“, Grund
+  `not_empty` von `init`) und darf nicht in einer der Quellen liegen („Der Speicherort darf nicht in
+  einer Quelle liegen.“, prüft die App vor `init`, Grund `inside_source`).
+- **Namen** werden zusammengesetzt übernommen (macOS liefert „ä“ aus Ordnernamen oft als „a“ + Akzent;
+  die App setzt die üblichen lateinischen Buchstaben zusammen, sonst gilt der Name als nicht zulässig).
+  Die Listen sind ohne Rücksicht auf Groß-/Kleinschreibung sortiert.
+- **Fehlermeldungen** zeigt die App nie als Text von `wiki.py` oder des Systems, sondern nur als den
+  festen Satz zum `reason` der JSON-Antwort (Tabelle „Fehlergründe“ in
+  [`plan-wissen-vereint.md`](plan-wissen-vereint.md)); ohne bekannten Grund „Das hat nicht geklappt.“
+- **Aufnehmen und Abgleichen** laufen im Hintergrund, eines je Sammlung zur selben Zeit. Die Seite
   zeigt den Fortschritt: Die App liest die Zeilen `[n/gesamt]`, die `wiki.py -v` schreibt, und
   meldet sie über das Ereignis `wissen`. `GET /api/wissen/jobs` liefert nur diesen Stand,
-  `GET /api/wissen` die ganze Liste.
-- **Regelmäßig abgleichen** (nur Korpora mit Schreibrecht): Der Zeitplan steht in
+  `GET /api/wissen` die ganze Liste. Alle übrigen Aufrufe sind `POST /api/wissen/<was>` mit
+  `{"wissen": {…}}`: `suggest`, `detail`, `create`, `source-add`, `source-set`, `source-remove`,
+  `sync`, `summaries`, `files`, `summary`, `search`, `mode`, `rights`, `rename`, `remove`,
+  `schedule`, `write`, `open`, `chat`. Entfallen sind `import`, `drop`, `use` und `lint`.
+- **Regelmäßig abgleichen** (mit Schreibrecht): Der Zeitplan steht in
   `~/.brain-setup/agents-local.json` unter `wissen`. Die App hält je Zeitplan eine
   opencode-Automation `Brain-Agent Wissen N abgleichen (brain-wiki <Prüfsumme>@s)` mit
   `brain-setup wissen sync N`. Das ist ein Befehl ohne Modell und ohne Chat; er steht unter
-  „Automationen“.
-- **Aus der Liste nehmen** löscht nichts: Ordner und Dateien bleiben. Die Art (Wiki oder Korpus)
-  lässt sich nach dem Anlegen nicht ändern.
-- Zentrale Einträge (globale und Team-Listen) sind lesbar und durchsuchbar. Suchmodus, Rechte und
-  Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und einzureichen ist geplant (Schritte
-  W5 und W6 des Plans) und braucht den Router.
+  „Automationen“. Ein älterer, eigener Plan wird als „Täglich“ (jeder Tag oder Mo–Fr) bzw.
+  „Wöchentlich“ angezeigt, bis er neu gewählt wird.
+- **Nie automatisch zusammengefasst**: Abgleich und Anlegen merken passende Dateien nur vor
+  („Fehlt“); geschrieben wird erst im Chat.
+- **Aus der Liste nehmen** löscht nichts: Speicherort, Quellen und Dateien bleiben.
+- Zentrale Einträge (globale und Team-Listen) sind lesbar und durchsuchbar. „Im Chat“,
+  Zusammenfassen, Quellen, Rechte und Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und
+  einzureichen ist geplant (Schritte W5 und W6 des Plans) und braucht den Router.

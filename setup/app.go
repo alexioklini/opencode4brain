@@ -123,6 +123,7 @@ func runApp(e *env, o *options) int {
 	}
 	srv.resumeRuns()
 	go srv.watchReviews()
+	go srv.wissenMigrate()
 	if o.has("serve") {
 		fmt.Println(srv.url())
 		srv.refresh()

@@ -1,21 +1,16 @@
 ---
-description: Wiki-Status, Wiki auswählen, Liste oder Suche
+description: Wissen – Sammlungen, Suche, Abgleich
 ---
-Fasse die Ausgabe unten kurz auf Deutsch zusammen:
+Fasse die Ausgabe unten kurz auf Deutsch zusammen, ohne Pfade, außer der Benutzer fragt danach:
 
-- ohne Argument: Status (Name des aktiven Wikis mit Herkunft und Suchmodus, Seiten, Links, letzter Import, letzte Aktivitäten, Warnungen, nächster Schritt). Gib danach die Zeilen unter `wikis:` als kleine Tabelle wieder: Name, Herkunft (global, Team, privat), Suchmodus (always = immer, on-demand = bei Bedarf, active = nur wenn aktiv) und ob eine normale Suche das Wiki erfasst. Nenne die `ocr:`-Zeile in einem Satz.
-- `use <name>`: bestätige das aktive Wiki und zeige den Status
-- `use` ohne Namen: die Liste unten zeigt die Wikis mit Rechten. Stelle die verfügbaren Wikis zusätzlich mit dem question-Tool als Auswahl bereit (Optionen: die Namen aus der Liste), setze die Wahl danach mit `__PYTHON__ __WIKI_CMD__ use <name>` und zeige den Status. Alternativ funktioniert `/wiki use <nummer>`.
-- `use <nummer>`: die Nummer bezieht sich auf die Reihenfolge der Wiki-Liste.
-- `list`: Tabelle der Wikis mit Herkunft (scope), Suchmodus (search) und read/write/create; Warnungen am Ende nennen
-- `search <begriff>`: die Top-Treffer mit Titel, Wiki-Name (in eckigen Klammern, falls vorhanden) und Original-Link; nenne die letzte Zeile „searched: …“ sinngemäß, damit klar ist, welche Wikis durchsucht wurden. Schalter: `--on-demand`, `--with <name>`, `--all`, `--only-active`
-- `mode <name> always|on-demand|active`: bestätige den neuen Suchmodus des Wikis in einem Satz und zeige die Tabelle; bei einem Fehler nenne den Grund (zentrale Einträge sind fest). Ohne Angaben: Tabelle und die drei Modi erklären.
-- `rename <alt> <neu>`: sage in einem Satz, was umbenannt wurde (Eintrag, und ob auch der Ordner mit altem und neuem Pfad), gib die `note:`-Zeilen wieder und zeige die Tabelle. Bei einem Fehler nenne den Grund. Ohne Angaben: Tabelle und Nutzung.
-- `lint`: nur die Befunde, als Vorschläge formuliert
-- `sync [name]`: sage in ein bis zwei Sätzen, was der Abgleich ergab (je Quelle neu/unverändert, entfernte Dateien, Zahl der lesbaren Dateien, Dateien ohne Text, Zeile `pii:`). Steht dort „not done“, hat der Benutzer hier nur Leserecht: sage das, es ist kein Fehler.
-- `files [name]`: die Dateien als kurze Liste (Name, Titel falls vorhanden, Ordner, Datum) und die Gesamtzahl; nenne nicht die langen Pfade, außer der Benutzer fragt danach.
-
-Zeigt der Status `kind: corpus`, ist das aktive Projekt ein Korpus: Nenne statt Seiten die Zahl der Dateien, die Dateien ohne Text und die Quellen (`source:`).
+- ohne Argument oder `list`: Tabelle der Sammlungen mit Herkunft (global, Team, privat), Sichtbarkeit (always = immer dabei, on-demand = auf Anfrage), Lese-/Schreibrecht, Dateien und Seiten; Warnungen und die `ocr:`-Zeile in einem Satz.
+- `status [name]`: Dateien, Zusammenfassungen (ok/old/miss/none als „aktuell / veraltet / fehlt / nicht vorgesehen“), Quellen, letzte Aktivität. Endet die Ausgabe mit mehreren Namen, frage, welche Sammlung gemeint ist.
+- `search <begriff>`: Top-Treffer mit Titel, Sammlung und Original-Link; nenne sinngemäß, welche Sammlungen durchsucht wurden.
+- `mode <name> always|on-demand`: bestätige die neue Sichtbarkeit in einem Satz; bei einem Fehler den Grund (zentrale Einträge sind fest).
+- `rename <alt> <neu>`: was umbenannt wurde (Eintrag, ggf. Ordner) und die `note:`-Zeilen.
+- `sync [name]`: was der Abgleich ergab (neu, entfernt, lesbare Dateien, ohne Text, `pii:`). „not done“ heißt: nur Leserecht, kein Fehler.
+- `files [name]`, `pending [name]`, `sources [name]`: kurze Liste und Gesamtzahl.
+- `lint [name]`: nur die Befunde, als Vorschläge.
 
 Erfinde nichts, was nicht in der Ausgabe steht.
 

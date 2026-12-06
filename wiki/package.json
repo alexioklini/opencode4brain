@@ -1,7 +1,7 @@
 {
   "name": "opencode-wiki",
-  "version": "1.8.0",
-  "description": "Markdown wiki and project corpus for opencode: markitdown ingestion, /wiki command and a desktop side panel",
+  "version": "2.0.0",
+  "description": "Knowledge collections for opencode: files always searchable, summary pages on request; /wiki command, chat selection and a desktop side panel",
   "type": "module",
   "license": "UNLICENSED",
   "private": true,

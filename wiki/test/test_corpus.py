@@ -1,4 +1,4 @@
-"""Project corpus: files of a folder listed and found by name; texts announced to the PII vault."""
+"""The file layer of a collection: files of a folder listed and found by name; texts announced to the PII vault."""
 import json
 import os
 import threading
@@ -81,9 +81,9 @@ class CorpusTest(unittest.TestCase):
         self.write("notiz.txt", "Reisekosten gelten ab Januar.\n")
         self.write("bild.xyz", "unbekannte Art")
         self.corpus = box.root / "korpus"
-        result = box.run("init", str(self.corpus), "--corpus", "--name", "akten")
+        result = box.run("init", str(self.corpus), "--corpus", "--name", "akten")  # --corpus: earlier switch, ignored
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(box.run("use", "akten").returncode, 0)
+        box.env["LLM_WIKI"] = "akten"
 
     def write(self, rel: str, text: str) -> Path:
         path = self.folder / rel
@@ -104,16 +104,14 @@ class CorpusTest(unittest.TestCase):
     def serve(self) -> None:
         serve(self, self.box)
 
-    def test_init_makes_a_corpus_without_page_folders_and_lists_it(self) -> None:
+    def test_init_makes_one_kind_of_collection_and_lists_it(self) -> None:
         self.assertEqual(sorted(path.name for path in self.corpus.iterdir()),
-                         [".gitignore", ".wiki-cache", "corpus.json", "index.md", "log.md"])
+                         [".gitignore", ".wiki-cache", "collection.json", "concepts", "entities", "files.md",
+                          "index.md", "log.md", "sources", "synthesis"])
         rows = {row["name"]: row for row in self.run_json("list")["wikis"]}
         self.assertEqual((rows["akten"]["kind"], rows["akten"]["scope"], rows["akten"]["search"]),
-                         ("corpus", "private", "active"))
-        wiki = self.box.wiki("seiten", "x")
-        self.assertEqual(self.box.run("init", str(wiki), "--corpus").returncode, 2)
-        self.assertFalse((wiki / "corpus.json").exists())
-        self.assertIn("corpus", self.box.run("list").stdout)
+                         ("collection", "private", "always"))
+        self.assertEqual(rows["akten"]["counts"], {"ok": 0, "old": 0, "miss": 0, "none": 0})
 
     def test_import_lists_files_and_search_answers_with_files_only(self) -> None:
         report = self.take_in()
@@ -121,12 +119,13 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(report["corpus"], {"files": 2, "unreadable": 0, "removed": 0})
         self.assertEqual(report["pii"], {"status": "not configured"})
         self.assertEqual(self.names(), ["mietvertrag-2025.md", "notiz.txt"])
-        index = (self.corpus / "index.md").read_text(encoding="utf-8")
+        index = (self.corpus / "files.md").read_text(encoding="utf-8")
         self.assertIn("- mietvertrag-2025.md — Mietvertrag Lindenstraße", index)
+        self.assertIn("No pages yet.", (self.corpus / "index.md").read_text(encoding="utf-8"))
         self.assertIn("import | ", (self.corpus / "log.md").read_text(encoding="utf-8"))
-        marker = json.loads((self.corpus / "corpus.json").read_text(encoding="utf-8"))
-        self.assertEqual([(item["path"], item["mode"], item["file"]) for item in marker["sources"]],
-                         [(str(self.folder), "in-place", False)])
+        marker = json.loads((self.corpus / "collection.json").read_text(encoding="utf-8"))
+        self.assertEqual([(item["path"], item["recursive"], item["file"]) for item in marker["sources"]],
+                         [(str(self.folder), True, False)])
 
         for query, expected in (("mietvertrag", ["mietvertrag-2025.md"]), ("Kündigung", ["mietvertrag-2025.md"]),
                                 ("vertrag", ["mietvertrag-2025.md"]), ("notiz", ["notiz.txt"]),
@@ -135,7 +134,7 @@ class CorpusTest(unittest.TestCase):
             self.assertEqual([row["title"] for row in rows], expected, query)
         row = self.run_json("search", "mietvertrag")[0]
         self.assertEqual((row["kind"], row["snippet"], row["path"], row["source"]),
-                         ("corpus", "", str(self.folder / "vertrag" / "mietvertrag-2025.md"),
+                         ("file", "", str(self.folder / "vertrag" / "mietvertrag-2025.md"),
                           str(self.folder / "vertrag" / "mietvertrag-2025.md")))
         text = self.box.run("search", "mietvertrag").stdout
         self.assertIn("Text:     " + str(self.folder / "vertrag" / "mietvertrag-2025.md"), text)
@@ -176,9 +175,10 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(len(index), 2)
         away.rename(self.folder)
         self.assertEqual(self.names(), ["mietvertrag-2025.md", "notiz.txt"])
-        self.assertEqual(self.box.run("sync", "--drop", str(self.box.root / "anders")).returncode, 2)
-        report = self.run_json("sync", "--drop", str(self.folder))
-        self.assertEqual((len(report["removed"]), report["files"], report["sources"]), (2, 0, []))
+        self.assertEqual(self.box.run("source", "remove", str(self.box.root / "anders")).returncode, 2)
+        report = self.run_json("source", "remove", str(self.folder))
+        self.assertEqual((len(report["removed"]), report["files"]), (2, 0))
+        self.assertEqual(self.run_json("sources")["sources"], [])
 
     def test_only_who_may_write_syncs(self) -> None:
         self.take_in()
@@ -197,33 +197,34 @@ class CorpusTest(unittest.TestCase):
         wiki = self.box.wiki("handbuch", "konzernweit")
         self.assertEqual(self.box.run("register", "handbuch", str(wiki), "--search", "always").returncode, 0)
         rows = self.run_json("search", "Reisekosten")
-        self.assertEqual([(row.get("kind", "wiki"), row["wiki_name"], row["title"]) for row in rows],
-                         [("wiki", "handbuch", "handbuch konzernweit"), ("corpus", "akten", "reisekosten-tabelle.txt")])
+        self.assertEqual([(row["kind"], row["wiki_name"], row["title"]) for row in rows],
+                         [("page", "handbuch", "handbuch konzernweit"), ("file", "akten", "reisekosten-tabelle.txt")])
         text = self.box.run("search", "Reisekosten").stdout
         self.assertIn("[handbuch] handbuch konzernweit", text)
         self.assertIn("[akten] reisekosten-tabelle.txt", text)
         self.assertIn("searched: akten, handbuch", text)
         self.assertEqual(self.run_json("search", "Reisekosten", "--type", "concept")[0]["title"], "handbuch konzernweit")
         report = self.run_json("status")
-        self.assertEqual((report["kind"], report["files"], report["pages"]), ("corpus", 3, 0))
-        self.assertEqual({row["name"]: row["kind"] for row in report["wikis"]}, {"akten": "corpus", "handbuch": "wiki"})
-        self.assertIn("kind:    corpus", self.box.run("status").stdout)
-        self.assertEqual(self.box.run("reindex").stdout.strip(), "index rebuilt: 3 files")
+        self.assertEqual((report["kind"], report["files"], report["pages"]), ("collection", 3, 0))
+        self.assertEqual({row["name"]: row["kind"] for row in report["wikis"]},
+                         {"akten": "collection", "handbuch": "collection"})
+        self.assertIn("files:   3 to read", self.box.run("status").stdout)
+        self.assertEqual(self.box.run("reindex").stdout.strip(), "index rebuilt: 0 pages, 3 files")
 
     def test_texts_are_announced_changed_ones_again_and_gone_ones_released(self) -> None:
         self.serve()
         report = self.take_in()["pii"]
-        self.assertEqual((report["status"], report["sent"], report["released"]), ("ok", 3, 0))
+        self.assertEqual((report["status"], report["sent"], report["released"]), ("ok", 4, 0))
         state = json.loads((self.corpus / ".wiki-cache" / "pii" / "state.json").read_text(encoding="utf-8"))
         prefix = f"wiki:{state['id']}/"
         notiz = prefix + "file/" + str(self.folder / "notiz.txt").replace("\\", "/")
         vertrag = prefix + "file/" + str(self.folder / "vertrag" / "mietvertrag-2025.md").replace("\\", "/")
-        self.assertEqual(sorted(Vault.held), sorted([notiz, vertrag, prefix + "page/index.md"]))
+        self.assertEqual(sorted(Vault.held), sorted([notiz, vertrag, prefix + "page/index.md", prefix + "page/files.md"]))
         self.assertIn("Anton Beispiel", Vault.held[vertrag])
 
         Vault.calls.clear()
         report = self.run_json("sync")["pii"]
-        self.assertEqual((report["sent"], report["released"], report["held"]), (0, 0, 3))
+        self.assertEqual((report["sent"], report["released"], report["held"]), (0, 0, 4))
         self.assertEqual([call[0] for call in Vault.calls], ["refs"])
 
         time.sleep(0.01)
@@ -231,23 +232,23 @@ class CorpusTest(unittest.TestCase):
         (self.folder / "vertrag" / "mietvertrag-2025.md").unlink()
         Vault.calls.clear()
         report = self.run_json("sync")["pii"]
-        self.assertEqual((report["sent"], report["released"]), (2, 1))  # the note and the new index.md
-        self.assertEqual(sorted(Vault.held), sorted([notiz, prefix + "page/index.md"]))
+        self.assertEqual((report["sent"], report["released"]), (2, 1))  # the note and the new files.md
+        self.assertEqual(sorted(Vault.held), sorted([notiz, prefix + "page/index.md", prefix + "page/files.md"]))
         self.assertIn("Berta Muster", Vault.held[notiz])
 
         self.assertEqual(self.run_json("sync", "--no-pii").get("pii"), None)
         result = self.box.run("unregister", "akten")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("released 2", result.stdout)
+        self.assertIn("released 3", result.stdout)
         self.assertEqual(Vault.held, {})
 
     def test_a_text_the_service_did_not_take_or_does_not_hold_yet_goes_again(self) -> None:
         self.serve()
         Vault.refuse = True
         report = self.take_in()["pii"]
-        self.assertEqual((report["sent"], report["refused"]), (0, 3))
+        self.assertEqual((report["sent"], report["refused"]), (0, 4))
         Vault.refuse = False
-        self.assertEqual(self.run_json("sync")["pii"]["sent"], 3)
+        self.assertEqual(self.run_json("sync")["pii"]["sent"], 4)
         # Sent, but the service has not searched it yet: not sent again within the hour …
         Vault.held.clear()
         self.assertEqual(self.run_json("sync")["pii"]["sent"], 0)
@@ -257,7 +258,7 @@ class CorpusTest(unittest.TestCase):
         for entry in state["sent"].values():
             entry["at"] -= 7200
         path.write_text(json.dumps(state), encoding="utf-8")
-        self.assertEqual(self.run_json("sync")["pii"]["sent"], 3)
+        self.assertEqual(self.run_json("sync")["pii"]["sent"], 4)
 
     def test_without_a_reachable_service_everything_else_works(self) -> None:
         config = self.box.root / ".config" / "opencode"
@@ -294,8 +295,8 @@ class WikiTextVersionTest(unittest.TestCase):
         self.page.write_text(
             "---\ntype: source\ntitle: Bericht\nraw: /share/akten/bericht.pdf\ntags: [x]\nupdated: 2026-11-29\n---\n"
             "Reisekosten laut Bericht.\n\n- **Original:** [alt](file:///alt)\n\n## Where this fits\n", encoding="utf-8")
-        self.assertEqual(box.run("register", "meins", str(self.wiki)).returncode, 0)
-        box.run("use", "meins")
+        self.assertEqual(box.run("register", "meins", str(self.wiki), "--search", "always").returncode, 0)
+        box.env["LLM_WIKI"] = "meins"
 
     def test_search_grep_and_relink_name_the_text(self) -> None:
         box = self.box
@@ -316,9 +317,9 @@ class WikiTextVersionTest(unittest.TestCase):
     def test_sync_of_a_wiki_announces_pages_and_converted_texts(self) -> None:
         serve(self, self.box)
         report = json.loads(self.box.run("sync", "--json").stdout)
-        self.assertEqual((report["kind"], report["pii"]["status"], report["pii"]["sent"]), ("wiki", "ok", 4))
+        self.assertEqual((report["kind"], report["pii"]["status"], report["pii"]["sent"]), ("collection", "ok", 5))
         self.assertEqual(sorted(ref.split("/", 1)[1] for ref in Vault.held),
-                         ["file//share/akten/bericht.pdf", "page/concepts/meins.md", "page/index.md",
+                         ["file//share/akten/bericht.pdf", "page/concepts/meins.md", "page/files.md", "page/index.md",
                           "page/sources/bericht.md"])
 
 

@@ -1,0 +1,73 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// wissenUIHarness loads ui/wissen.js into a bare Node context with stand-ins for the window's
+// helpers; api answers in the order the test releases them.
+const wissenUIHarness = `
+const vm = require('vm'), fs = require('fs');
+const calls = [], toasts = [], waiting = [];
+const el = () => ({ addEventListener() {}, classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } });
+const ctx = {
+  console, JSON, Promise, Object, Array, String, Math, Intl, setTimeout, clearTimeout,
+  document: { getElementById: el, addEventListener() {}, querySelector() { return null; } },
+  window: { addEventListener() {}, removeEventListener() {} },
+  state: { wissen: null, wchat: {} },
+  toast: (t) => toasts.push(t),
+  api: (method, path, body) => new Promise((ok, fail) => { calls.push([path, JSON.parse(JSON.stringify(body.wissen))]); waiting.push({ ok, fail }); }),
+};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), ctx);
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const release = async (answer) => { const w = waiting.shift(); answer instanceof Error ? w.fail(answer) : w.ok(answer); for (let i = 0; i < 5; i++) await tick(); };
+const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg + ' calls=' + JSON.stringify(calls) + ' toasts=' + JSON.stringify(toasts)); process.exitCode = 1; } };
+(async () => {
+  // Names composed; list order without regard to case.
+  check(ctx.wName(' Prüfung ') === 'Prüfung', 'wName');
+  const names = [{ name: 'beta' }, { name: 'Alpha' }, { name: 'ärzte' }, { name: 'Zeta' }].sort(ctx.wByName).map((w) => w.name).join(',');
+  check(names === 'Alpha,ärzte,beta,Zeta', 'wByName ' + names);
+
+  // Kind chips: three quick clicks give two calls (one at a time, the second with the latest
+  // choice), and the page is loaded once, at the end.
+  let reloads = 0;
+  ctx.state.wd = { name: 'akte', summaries: { kinds: ['pdf'], files: [] } };
+  ctx.state.wsk = { akte: { kinds: ['pdf', 'word'], busy: false } };
+  ctx.sendKinds('akte', () => reloads++);
+  ctx.state.wsk.akte.kinds = ['pdf', 'word', 'excel'];
+  ctx.sendKinds('akte', () => reloads++); // busy: nothing sent now
+  ctx.state.wsk.akte.kinds = ['word', 'excel'];
+  check(calls.length === 1 && calls[0][1].kinds.join() === 'pdf,word', 'first call');
+  await release({ kinds: ['pdf', 'word'] });
+  check(calls.length === 2 && calls[1][1].kinds.join() === 'word,excel', 'second call with the latest choice');
+  check(reloads === 0, 'no reload in between');
+  await release({ kinds: ['word', 'excel'] });
+  check(reloads === 1 && !ctx.state.wsk.akte, 'one reload at the end');
+  check(ctx.state.wd.summaries.kinds.join() === 'word,excel', 'stored choice is the start for the next click');
+  // A failure: the message, the choice dropped, the page loaded anew.
+  ctx.state.wsk.akte = { kinds: ['code'], busy: false };
+  ctx.sendKinds('akte', () => reloads++);
+  await release(new Error('Keine Berechtigung.'));
+  check(reloads === 2 && !ctx.state.wsk.akte && toasts.includes('Keine Berechtigung.'), 'failure');
+  console.log(process.exitCode ? 'failed' : 'ok');
+})();
+`
+
+func TestWissenUIQueuesKinds(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	dir := t.TempDir()
+	harness := dir + "/harness.js"
+	if err := os.WriteFile(harness, []byte(wissenUIHarness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("node", harness, "ui/wissen.js").CombinedOutput()
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(out)), "ok") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

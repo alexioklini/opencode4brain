@@ -1,22 +1,14 @@
 #!/usr/bin/env python3
-"""Lightweight maintenance CLI for Markdown wikis (stdlib only).
+"""Knowledge collections for OpenCode (stdlib only).
 
-Commands:
-    init [path] [--name NAME] [--global|--shared] [--register]
-    list                                  known wikis + current one
-    which [--wiki NAME|PATH]              print the resolved wiki root
-    register NAME PATH [--scope SCOPE]    add a wiki to the registry
-    unregister NAME
-    search <query> [--wiki NAME|PATH]
-    lint [--wiki NAME|PATH]
-    stats [--wiki NAME|PATH]
+A collection has one storage location (collection.json, index.md, files.md, log.md, page
+folders, .wiki-cache/) and any number of sources (folders or files) that are read where they
+lie. The file layer (file list, converted texts, sync, PII preparation) always exists; summary
+pages are written by the agent, only for chosen file kinds or files.
 
-Resolution order: --wiki (name or path) > LLM_WIKI > nearest `wiki/` or
-`.wiki/` from the current directory upwards > registry default > ~/wiki.
-
-Registry: %USERPROFILE%\\.config\\opencode\\llm-wiki.json (override with
-LLM_WIKI_REGISTRY). Shared default root: %PUBLIC%\\llm-wiki (override with
-LLM_WIKI_SHARED).
+Which collections a chat sees: `chat --session ID` (LLM_WIKI_SESSION / LLM_WIKI_DIR in the
+environment). Registry: ~/.config/opencode/llm-wiki.json (override LLM_WIKI_REGISTRY).
+`wiki.py -h` lists the commands.
 """
 
 from __future__ import annotations
@@ -34,10 +26,12 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
+import uuid
 from pathlib import Path
 from urllib.parse import quote
 
-EXCLUDED_NAMES = {"index.md", "log.md", "schema.md", "agents.md", "readme.md"}
+EXCLUDED_NAMES = {"index.md", "files.md", "log.md", "schema.md", "agents.md", "readme.md"}
 EXCLUDED_DIRS = {".wiki-cache", ".git", "raw", "assets", "node_modules", ".obsidian"}
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FM_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|$)", re.S)
@@ -45,10 +39,67 @@ TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 STALE_DAYS = 365
 SOFT_LINES, HARD_LINES = 400, 800
 
+# The one table of file kinds: every readable extension belongs to exactly one kind.
+FILE_KINDS = {
+    "pdf": (".pdf",),
+    "word": (".docx", ".doc", ".docm", ".odt", ".rtf", ".epub"),
+    "excel": (".xlsx", ".xls", ".xlsm", ".ods", ".csv", ".tsv"),
+    "ppt": (".pptx", ".ppt", ".pptm", ".odp"),
+    "mail": (".msg",),
+    "text": (".txt", ".md", ".markdown", ".rst", ".log"),
+    "image": (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"),
+    "code": (".xml", ".json", ".jsonl", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties",
+             ".html", ".htm", ".css", ".scss", ".js", ".ts", ".jsx", ".tsx", ".vue",
+             ".py", ".ipynb", ".sql", ".ddl", ".dml", ".jcl", ".cbl", ".cob", ".cpy", ".rexx", ".rex",
+             ".sh", ".bash", ".ps1", ".bat", ".cmd", ".java", ".cs", ".go", ".rs", ".rb", ".php", ".scl"),
+}
+KIND_BY_EXT = {ext: kind for kind, exts in FILE_KINDS.items() for ext in exts}
+CHAT_KEEP_DAYS = 90
 
-def die(message: str, code: int = 2) -> None:
+
+def file_kind(path) -> str:
+    """pdf, word, excel, ppt, mail, text, image or code; an unknown extension counts as text."""
+    return KIND_BY_EXT.get(Path(str(path).replace("\\", "/")).suffix.lower(), "text")
+
+
+def parse_kinds(value) -> list[str]:
+    """`pdf,word` -> ["pdf", "word"]; empty or `none` -> []. Unknown kinds end the command."""
+    if value is None:
+        return []
+    parts = [part.strip().lower() for chunk in ([value] if isinstance(value, str) else value)
+             for part in str(chunk).split(",") if part.strip()]
+    parts = [part for part in parts if part != "none"]
+    unknown = sorted(set(parts) - set(FILE_KINDS))
+    if unknown:
+        die(f"unknown file kind: {', '.join(unknown)}. Kinds: {', '.join(FILE_KINDS)}")
+    return list(dict.fromkeys(parts))
+
+
+JSON_ERRORS = False  # set by main() for --json: errors also go to stdout as {"error", "code", "reason"}
+# Why a command failed, for surfaces that say it in their own words (docs/plan-wissen-vereint.md).
+REASONS = ("unknown", "exists", "invalid_name", "not_empty", "inside_source", "not_source", "unreachable",
+           "no_permission", "several_writable", "busy", "other")
+
+
+def die(message: str, code: int = 2, reason: str = "other") -> None:
     print(f"wiki: {message}", file=sys.stderr)
+    if JSON_ERRORS:
+        print(json.dumps({"error": message, "code": code, "reason": reason if reason in REASONS else "other"},
+                         ensure_ascii=False), flush=True)
     raise SystemExit(code)
+
+
+class Parser(argparse.ArgumentParser):
+    """Argument errors end like every other error (also as JSON with --json)."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self.print_usage(sys.stderr)
+        die(f"{self.prog}: {message}", 2)
+
+
+def nfc(name):
+    """Names compare in one Unicode form (macOS hands over decomposed umlauts)."""
+    return unicodedata.normalize("NFC", name) if isinstance(name, str) else name
 
 
 def configure_streams() -> None:
@@ -99,19 +150,28 @@ def shared_root() -> Path:
     return Path("/srv/llm-wiki")
 
 
-SEARCH_MODES = ("always", "on-demand", "active")
+SEARCH_MODES = ("always", "on-demand")
 MANAGED_SCOPES = ("global", "team")
 PRIVATE_LIST = "llm-wiki.private.json"
 
 
 def normalize_search(value, scope: str) -> str:
-    """Search mode of a wiki; lists rolled out centrally default to `always`."""
+    """Visibility of a collection: `always` (in every chat) or `on-demand` (only when chosen,
+    or when its storage lies in the chat's folder). The earlier `active` reads as `on-demand`;
+    central lists default to `always`."""
     text = str(value or "").strip().lower().replace("_", "-")
-    if text == "ondemand":
+    if text in ("ondemand", "active"):
         text = "on-demand"
     if text in SEARCH_MODES:
         return text
-    return "always" if scope in MANAGED_SCOPES else "active"
+    return "always" if scope in MANAGED_SCOPES else "on-demand"
+
+
+def search_mode(value: str) -> str:
+    """argparse type for --search; `active` is taken as `on-demand`."""
+    if str(value).strip().lower() not in ("always", "on-demand", "ondemand", "active"):
+        raise argparse.ArgumentTypeError("always or on-demand")
+    return normalize_search(value, "private")
 
 
 def _list_path(value: str, base: Path) -> Path:
@@ -125,7 +185,7 @@ def load_registry() -> dict:
     Without `sources` the registry file holds everything (one user, one file).
     With `sources` it only points at list files: lists with scope `global` or
     `team` are maintained centrally and read-only here, the `private` list is
-    the user's own and also keeps `active`, `default` and personal rights.
+    the user's own and also keeps personal rights.
     Keys starting with `_` are bookkeeping and never written back.
     """
     path = registry_file()
@@ -138,8 +198,6 @@ def load_registry() -> dict:
         if not isinstance(main, dict):
             main = {}
     registry: dict = {
-        "default": main.get("default"),
-        "active": main.get("active"),
         "permissions": dict(main.get("permissions") or {}),
         "wikis": {},
         "_main": main,
@@ -151,6 +209,7 @@ def load_registry() -> dict:
     def add(name: str, entry, scope: str, source: Path, managed: bool) -> None:
         if not isinstance(entry, dict) or not entry.get("path"):
             return
+        name = nfc(name)
         if name in registry["wikis"]:
             registry["_warnings"].append(
                 f"'{name}' in {source} is hidden by the entry from {registry['wikis'][name]['_source']}"
@@ -222,8 +281,6 @@ def load_registry() -> dict:
 
     user = registry["_user"]
     registry["_private_file"] = private_file
-    registry["active"] = user["active"] if "active" in user else main.get("active")
-    registry["default"] = user.get("default") or main.get("default")
     base = main.get("permissions") or {}
     mine = user.get("permissions") or {}
     rights: dict[str, bool] = {}
@@ -246,10 +303,42 @@ def _stored(entry: dict) -> dict:
 
 
 def _write_text(path: Path, text: str) -> None:
+    """Whole or not at all; a temporary name of its own, so two writers never share one."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_text(text, encoding="utf-8")
-    os.replace(temp, path)
+    temp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        temp.write_text(text, encoding="utf-8")
+        os.replace(temp, path)
+    finally:
+        with contextlib.suppress(OSError):
+            temp.unlink()
+
+
+@contextlib.contextmanager
+def file_lock(path: Path, timeout: float = 10.0, stale: float = 30.0):
+    """A lock file made with O_EXCL (works on every system and share); a lock older than
+    `stale` seconds is left from a crashed run and is taken over."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.time() + timeout
+    while True:
+        try:
+            handle = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(handle, str(os.getpid()).encode())
+            os.close(handle)
+            break
+        except FileExistsError:
+            with contextlib.suppress(OSError):
+                if time.time() - path.stat().st_mtime > stale:
+                    path.unlink()
+                    continue
+            if time.time() > deadline:
+                die(f"{path.name} is held by another run", 1, "busy")
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            path.unlink()
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -264,6 +353,8 @@ def save_registry(data: dict) -> Path:
         # (such as `ocr`) must survive a write.
         out = dict(data.get("_main") or {})
         out.update({key: value for key, value in data.items() if not key.startswith("_")})
+        for key in ("active", "default"):  # the earlier selection; chats choose now
+            out.pop(key, None)
         out["wikis"] = {name: _stored(entry) for name, entry in data["wikis"].items()}
         if not out.get("permissions"):
             out.pop("permissions", None)
@@ -277,11 +368,8 @@ def save_registry(data: dict) -> Path:
     out["wikis"] = {
         name: _stored(entry) for name, entry in data["wikis"].items() if not entry.get("_managed")
     }
-    out["active"] = data.get("active")
-    if data.get("default") and data.get("default") != main.get("default"):
-        out["default"] = data["default"]
-    else:
-        out.pop("default", None)
+    for key in ("active", "default"):  # the earlier selection; chats choose now
+        out.pop(key, None)
     base = main.get("permissions") or {}
     mine = {
         key: value
@@ -302,25 +390,26 @@ def require_own_entry(registry: dict, name: str) -> None:
         die(
             f"wiki '{name}' comes from the central list {entry.get('_source')} "
             f"(scope {entry.get('scope')}) and cannot be changed here.",
-            3,
+            3, "no_permission",
         )
 
 
 def is_wiki(path: Path) -> bool:
-    return path.is_dir() and (path / "index.md").is_file() and (path / "log.md").is_file()
-
-
-def is_corpus(path: Path) -> bool:
-    """A corpus is a wiki without written pages: the files of a folder, converted and listed."""
-    return (path / "corpus.json").is_file()
+    """A collection: its marker, or index.md and log.md (collections from before the marker)."""
+    try:
+        return path.is_dir() and ((path / "collection.json").is_file() or (path / "corpus.json").is_file()
+                                  or ((path / "index.md").is_file() and (path / "log.md").is_file()))
+    except OSError:
+        return False
 
 
 def corpus_module():
-    """corpus.py (file list, PII preparation); loaded only where it is needed."""
+    """corpus.py (file layer, PII preparation); loaded only where it is needed."""
     here = str(Path(__file__).resolve().parent)
     if here not in sys.path:
         sys.path.insert(0, here)
     import corpus
+    corpus.FILE_KIND = file_kind
     return corpus
 
 
@@ -329,7 +418,7 @@ def pii_prepare(root: Path, args) -> dict:
     Never fails: without the service everything else works the same."""
     try:
         pages = [(page.rel + ".md", page.path) for page in collect_pages(root)]
-        pages.append(("index.md", root / "index.md"))
+        pages += [(name, root / name) for name in ("index.md", "files.md") if (root / name).is_file()]
         return corpus_module().pii_sync(root, pages, say=lambda message: status(args, message))
     except Exception as exc:  # noqa: BLE001 - preparation is an extra, never a reason to fail
         return {"status": "failed", "error": str(exc)[:200]}
@@ -435,7 +524,7 @@ def require_permission(root: Path | None, right: str, registry: dict | None = No
         die(
             f"permission denied: '{right}' on {target} for user '{info['user']}'. "
             "See `wiki.py permissions` and the policy file.",
-            3,
+            3, "no_permission",
         )
     return info
 
@@ -484,31 +573,53 @@ def find_project_wiki_config(start: Path) -> tuple[Path, dict] | None:
     return None
 
 
-def find_wiki(explicit: str | None) -> Path:
+def entry_root(registry: dict, name: str) -> Path | None:
+    entry = registry["wikis"].get(name)
+    if not entry:
+        return None
+    path = Path(os.path.expandvars(str(entry["path"]))).expanduser()
+    try:
+        return path.resolve()
+    except OSError:
+        return path
+
+
+def find_wiki(explicit: str | None, right: str = "read") -> Path:
+    """The collection a command works on.
+
+    --wiki NAME|PATH > LLM_WIKI > a project config > the collections of this chat (one that
+    has `right`; several end the command with exit 2 and their names) > a `wiki/` or `.wiki/`
+    folder upwards from here.
+    """
     registry = load_registry()
 
     if explicit:
-        if looks_like_path(explicit):
+        if looks_like_path(explicit) and explicit not in registry["wikis"]:
             root = Path(explicit).expanduser().resolve()
             if not is_wiki(root):
-                die(f"not a wiki (index.md + log.md missing): {root}")
+                die(f"not a collection: {root}", reason="unreachable")
             return root
-        entry = registry["wikis"].get(explicit)
-        if not entry:
-            die(f"unknown wiki '{explicit}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
-        return Path(entry["path"]).expanduser().resolve()
+        root = entry_root(registry, explicit)
+        if root is None:
+            die(f"unknown collection '{explicit}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
+                reason="unknown")
+        if not is_wiki(root):
+            die(f"collection '{explicit}' is not reachable: {root}", reason="unreachable")
+        return root
 
     env = os.environ.get("LLM_WIKI")
+    if env and not looks_like_path(env):
+        env = nfc(env)
     if env:
         if looks_like_path(env):
             root = Path(env).expanduser().resolve()
             if not is_wiki(root):
-                die(f"LLM_WIKI points at a non-wiki: {root}")
+                die(f"LLM_WIKI points at no collection: {root}", reason="unreachable")
             return root
-        entry = registry["wikis"].get(env)
-        if not entry:
-            die(f"LLM_WIKI names unknown wiki '{env}'")
-        return Path(entry["path"]).expanduser().resolve()
+        root = entry_root(registry, env)
+        if root is None:
+            die(f"LLM_WIKI names unknown collection '{env}'", reason="unknown")
+        return root
 
     project = find_project_wiki_config(Path.cwd())
     if project is not None:
@@ -520,29 +631,31 @@ def find_wiki(explicit: str | None) -> Path:
             if not root.is_absolute():
                 root = (base / root).resolve()
             if not is_wiki(root):
-                die(f"project config {source}: not a wiki: {root}")
+                die(f"project config {source}: not a collection: {root}", reason="unreachable")
             return root
-        entry = registry["wikis"].get(str(value))
-        if not entry:
-            die(f"project config {source}: unknown wiki '{value}'")
-        return Path(entry["path"]).expanduser().resolve()
+        root = entry_root(registry, str(value))
+        if root is None:
+            die(f"project config {source}: unknown collection '{value}'", reason="unknown")
+        return root
 
-    active = registry.get("active")
-    if active:
-        if looks_like_path(active):
-            root = Path(active).expanduser().resolve()
-        else:
-            entry = registry["wikis"].get(active)
-            root = Path(entry["path"]).expanduser().resolve() if entry else None
-        if root and is_wiki(root):
-            return root
-        die(f"active wiki '{active}' is missing or unregistered; run `wiki.py use auto`")
+    state = chat_state(registry, session_from_env())
+    usable = []
+    for name in state["selected"]:
+        root = entry_root(registry, name)
+        if root is not None and is_wiki(root) and effective_permissions(root, registry)["permissions"].get(right):
+            usable.append((name, root))
+    if len(usable) == 1:
+        return usable[0][1]
+    if len(usable) > 1:
+        label = "writable " if right == "write" else ""
+        die(f"several {label}collections in this chat: {', '.join(sorted(name for name, _ in usable))}. "
+            "Ask which one is meant and pass --wiki NAME.", 2, "several_writable")
 
     cwd = Path.cwd()
     home = Path.home().resolve()
     for base in [cwd, *cwd.parents]:
         if base == home and cwd != home:
-            continue  # ~/wiki is the fallback below, not a catch-all for the whole home tree
+            continue
         for name in ("wiki", ".wiki"):
             candidate = base / name
             if is_wiki(candidate):
@@ -550,19 +663,174 @@ def find_wiki(explicit: str | None) -> Path:
         if is_wiki(base):
             return base.resolve()
 
-    default = registry.get("default")
-    if default and default in registry["wikis"]:
-        return Path(registry["wikis"][default]["path"]).expanduser().resolve()
+    label = "writable " if right == "write" else ""
+    die(f"no {label}collection in this chat. Pass --wiki NAME; `wiki.py chat` shows the chat's "
+        f"collections, `wiki.py list` all of them.", 2)
 
-    home_wiki = Path.home() / "wiki"
-    if is_wiki(home_wiki):
-        return home_wiki.resolve()
 
-    known = ", ".join(sorted(registry["wikis"])) or "none"
-    die(
-        "no wiki found. Create one with `wiki.py init --global` or "
-        f"`wiki.py init`, or pass --wiki NAME|PATH. Registered: {known}"
-    )
+# --------------------------------------------------------------------------
+# knowledge per chat
+
+
+def chats_dir() -> Path:
+    override = os.environ.get("LLM_WIKI_CHATS")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".config" / "opencode" / "llm-wiki-chats"
+
+
+def session_from_env() -> str:
+    """The chat a command runs in: LLM_WIKI_SESSION (set by the plugin), else the session id
+    opencode gives every shell command of a chat."""
+    return (os.environ.get("LLM_WIKI_SESSION") or os.environ.get("OPENCODE_SESSION_ID") or "").strip()
+
+
+def chat_file(session: str) -> Path:
+    return chats_dir() / (re.sub(r"[^A-Za-z0-9_-]", "_", session)[:120] + ".json")
+
+
+def read_chat(session: str) -> dict | None:
+    if not session:
+        return None
+    try:
+        data = json.loads(chat_file(session).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("selected"), list):
+        return None
+    return data
+
+
+def write_chat(session: str, directory: str, selected: list[str]) -> None:
+    _write_json(chat_file(session), {"directory": directory, "selected": selected})
+    cutoff = time.time() - CHAT_KEEP_DAYS * 86400
+    with contextlib.suppress(OSError):
+        for old in chats_dir().glob("*.json"):
+            with contextlib.suppress(OSError):
+                if old.stat().st_mtime < cutoff:
+                    old.unlink()
+
+
+def _same_or_below(path: Path, base: Path) -> bool:
+    left = os.path.normcase(str(path))
+    right = os.path.normcase(str(base)).rstrip("\\/")
+    return left == right or left.startswith(right + os.sep) or left.startswith(right + "/")
+
+
+def preset_names(registry: dict, directory: str) -> list[str]:
+    """What a new chat starts with: every `always` collection, plus the `on-demand` ones whose
+    storage lies in the chat's folder (or is it). Not for the home folder: every collection
+    under ~/Wissen would be in it."""
+    base = None
+    if directory:
+        try:
+            base = Path(directory).expanduser().resolve()
+        except OSError:
+            base = Path(directory).expanduser()
+        with contextlib.suppress(OSError):
+            if base == Path.home().resolve():
+                base = None
+    out = []
+    for name, entry in sorted(registry["wikis"].items()):
+        if entry.get("search") == "always":
+            out.append(name)
+        elif base is not None:
+            root = entry_root(registry, name)
+            if root is not None and _same_or_below(root, base):
+                out.append(name)
+    return out
+
+
+def chat_state(registry: dict, session: str, directory: str | None = None) -> dict:
+    """The collections of a chat: the stored choice, else the preset for its folder."""
+    stored = read_chat(session)
+    directory = (directory or (stored or {}).get("directory") or os.environ.get("LLM_WIKI_DIR")
+                 or str(Path.cwd()))
+    preset = preset_names(registry, directory)
+    if stored is not None:
+        selected = [name for name in dict.fromkeys(nfc(str(item)) for item in stored["selected"])
+                    if name in registry["wikis"]]
+    else:
+        selected = preset
+    return {"session": session, "directory": directory, "changed": stored is not None,
+            "selected": selected, "preset": preset}
+
+
+def page_files(root: Path) -> list[Path]:
+    """The page files of a collection, sorted; never walks the cache, `raw/` or dot folders."""
+    root = Path(root)
+    # An earlier corpus converted where it lay can be its own source: then the user's files around
+    # it are no pages, only the page folders count.
+    own = not any(not item["file"] and real(item["path"]) == real(root)
+                  for item in corpus_module().load_marker(root)["sources"])
+    out = []
+    for folder, dirs, names in os.walk(root, onerror=lambda error: None):
+        top = folder == str(root)
+        dirs[:] = sorted(name for name in dirs if not name.startswith(".") and not (top and name in EXCLUDED_DIRS)
+                         and (own or not top or name in PAGE_DIRS))
+        if top and not own:
+            continue
+        for name in names:
+            if name.lower().endswith(".md") and name.lower() not in EXCLUDED_NAMES:
+                out.append(Path(folder) / name)
+    return sorted(out)
+
+
+def count_pages(root: Path) -> int:
+    """Pages without reading them (a list of many collections stays fast)."""
+    return len(page_files(root))
+
+
+def cmd_chat(args) -> int:
+    registry = load_registry()
+    session = args.session or session_from_env()
+    if not session and (args.set or args.reset):
+        die("which chat? Pass --session ID (or set LLM_WIKI_SESSION)")
+    if args.set and args.set not in registry["wikis"]:
+        die(f"unknown collection '{args.set}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
+            reason="unknown")
+    if args.set and args.on is None:
+        die("--set needs --on or --off")
+    if args.reset or args.set:
+        # Two switches at once (two windows, quick clicks) must not lose one: read and write under a lock.
+        with file_lock(chat_file(session).with_suffix(".lock")):
+            if args.reset:
+                args.dir = args.dir or (read_chat(session) or {}).get("directory")
+                chat_file(session).unlink(missing_ok=True)
+            else:
+                state = chat_state(registry, session, args.dir)
+                selected = [name for name in state["selected"] if name != args.set]
+                if args.on:
+                    selected.append(args.set)
+                write_chat(session, state["directory"], selected)
+    state = chat_state(registry, session, args.dir)
+    module = corpus_module()
+    rows = []
+    for name in sorted(registry["wikis"]):
+        root = entry_root(registry, name)
+        reachable = root is not None and is_wiki(root)
+        rights = effective_permissions(root, registry)["permissions"] if reachable else {}
+        rows.append({
+            "name": name,
+            "files": module.stored_count(root) if reachable and rights.get("read") else 0,
+            "pages": count_pages(root) if reachable and rights.get("read") else 0,
+            "on": name in state["selected"],
+            "preset": name in state["preset"],
+            "writable": bool(reachable and rights.get("write")),
+            "reachable": reachable,
+            "search": registry["wikis"][name].get("search"),
+        })
+    report = {"session": session, "directory": state["directory"], "changed": state["changed"],
+              "collections": rows}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+    print(f"chat:    {session or '-'}" + ("  (own choice)" if state["changed"] else "  (preset)"))
+    print(f"folder:  {state['directory']}")
+    for row in rows:
+        flags = ("writable" if row["writable"] else "read only") if row["reachable"] else "not reachable"
+        print(f"  [{'x' if row['on'] else ' '}] {row['name']:<20} {row['files']:>5} files {row['pages']:>4} pages  {flags}")
+    return 0
 
 
 # --------------------------------------------------------------------------
@@ -620,15 +888,7 @@ class Page:
 
 
 def collect_pages(root: Path) -> list[Page]:
-    pages = []
-    for path in sorted(root.rglob("*.md")):
-        rel = path.relative_to(root)
-        if rel.parts[0] in EXCLUDED_DIRS or any(p.startswith(".") for p in rel.parts[:-1]):
-            continue
-        if path.name.lower() in EXCLUDED_NAMES:
-            continue
-        pages.append(Page(root, path))
-    return pages
+    return [Page(root, path) for path in page_files(root)]
 
 
 def normalize_link(target: str) -> str:
@@ -744,6 +1004,7 @@ def search_pages(root: Path, query: str, limit: int, type_filter: str | None,
                 {
                     "wiki": str(root),
                     "wiki_name": wiki_name,
+                    "kind": "page",
                     "path": page.rel,
                     "title": page.title,
                     "type": page.type,
@@ -761,6 +1022,98 @@ def search_pages(root: Path, query: str, limit: int, type_filter: str | None,
     return results[:limit]
 
 
+def norm_path(value) -> str:
+    return os.path.normcase(os.path.normpath(str(value).replace("\\", "/")))
+
+
+def pages_by_original(root: Path, pages: list[Page]) -> dict[str, Page]:
+    """Normalised original path (frontmatter `raw:` of a source page) -> its page."""
+    out: dict[str, Page] = {}
+    for page in pages:
+        raw = str(page.meta.get("raw") or "").strip() if page.type == "source" else ""
+        if raw:
+            out[norm_path(raw)] = page
+            if not Path(raw).is_absolute() and not raw.startswith("\\\\"):
+                out[norm_path(root / raw)] = page  # `raw/<file>` of collections that copied
+    return out
+
+
+def page_of(by_raw: dict[str, Page], original: str, entry: dict | None = None) -> Page | None:
+    page = by_raw.get(norm_path(original))
+    if page is None and entry and entry.get("raw"):
+        page = by_raw.get(norm_path(entry["raw"]))
+    return page
+
+
+def iso_time(timestamp: float) -> str:
+    return dt.datetime.fromtimestamp(timestamp).isoformat(timespec="seconds")
+
+
+def is_current(summarized: str, modified: str) -> bool:
+    """summarized >= modified; a date without time compares by day."""
+    left = str(summarized or "").strip().replace(" ", "T")
+    right = str(modified or "").strip().replace(" ", "T")
+    if not left:
+        return False
+    if "T" not in left or "T" not in right:
+        return left[:10] >= right[:10]
+    return left[:19] >= right[:19]
+
+
+STATUSES = ("ok", "old", "miss", "none")
+ORDER = {"old": 0, "miss": 1, "ok": 2, "none": 3}  # how `files` and `pending` list them
+
+
+def file_rows(root: Path, pages: list[Page] | None = None) -> list[dict]:
+    """The files of a collection with their summary status.
+
+    ok: the page is as new as the file · old: the file changed after its page · miss: meant to
+    be summarised (`summaries`), no page yet · none: not meant to be, no page."""
+    module = corpus_module()
+    marker = module.load_marker(root)
+    kinds = set(marker["summaries"]["kinds"])
+    picked = {norm_path(file) for file in marker["summaries"]["files"]}
+    index = module.imports_index(root)
+    by_raw = pages_by_original(root, collect_pages(root) if pages is None else pages)
+    rows = []
+    for row in module.listing(root):
+        original = str(row.get("original") or "")
+        entry = index.get(row.get("sha256")) if isinstance(index.get(row.get("sha256")), dict) else None
+        page = page_of(by_raw, original, entry)
+        kind = file_kind(original)
+        modified = str(row.get("modified") or "")
+        summarized = ""
+        if page is not None:
+            summarized = str(page.meta.get("updated") or "").strip()
+            if not summarized:
+                with contextlib.suppress(OSError):
+                    summarized = iso_time(page.path.stat().st_mtime)
+            state = "ok" if is_current(summarized, modified) else "old"
+        else:
+            state = "miss" if kind in kinds or norm_path(original) in picked else "none"
+        rows.append({
+            "name": row.get("name") or Path(original).name,
+            "original": original,
+            "folder": row.get("folder") or "",
+            "kind": kind,
+            "text": row.get("text") or "",
+            "bytes": int(row.get("bytes") or 0),
+            "modified": modified,
+            "summarized": summarized,
+            "page": page.rel + ".md" if page is not None else "",
+            "status": state,
+            "title": row.get("title") or "",
+        })
+    return rows
+
+
+def status_counts(rows: list[dict]) -> dict[str, int]:
+    counts = {key: 0 for key in STATUSES}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+    return counts
+
+
 def format_size(size: int) -> str:
     return f"{size / 1048576:.1f} MB" if size >= 1048576 else f"{max(1, round(size / 1024))} KB"
 
@@ -776,114 +1129,104 @@ def wiki_label(registry: dict, root: Path) -> str:
 
 
 def search_targets(args, registry: dict | None = None) -> list[tuple[str, Path]]:
-    """Which wikis a search covers.
+    """Which collections a search covers.
 
     --wiki X      only X
-    --only-active only the active wiki (the behaviour before lists existed)
-    default       the active wiki plus every wiki with search mode `always`
-    --on-demand   additionally every wiki with search mode `on-demand`
-    --with A,B    additionally the named wikis, whatever their mode
-    --all         every readable wiki
-    Unreadable or unreachable wikis are skipped, the active one is searched first.
+    --all         every readable collection
+    default       the collections of this chat (LLM_WIKI_SESSION), without a chat the preset
+                  for this folder: every `always` one plus the `on-demand` ones stored here
+    --on-demand   additionally every `on-demand` collection
+    --with A,B    additionally the named ones
+    Unreadable or unreachable collections are skipped.
     """
     registry = registry if registry is not None else load_registry()
     if getattr(args, "wiki", None):
         root = find_wiki(args.wiki)
         require_permission(root, "read", registry)
-        return [("", root)]
+        return [(wiki_label(registry, root), root)]
 
-    extra: set[str] = set()
+    extra: list[str] = []
     for chunk in getattr(args, "with_wikis", None) or []:
-        extra.update(part.strip() for part in str(chunk).split(",") if part.strip())
-    unknown = sorted(extra - set(registry["wikis"]))
+        extra += [part.strip() for part in str(chunk).split(",") if part.strip()]
+    unknown = sorted(set(extra) - set(registry["wikis"]))
     if unknown:
-        die(f"unknown wiki in --with: {', '.join(unknown)}. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+        die(f"unknown collection in --with: {', '.join(unknown)}. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
+            reason="unknown")
 
-    only_active = bool(getattr(args, "only_active", False))
+    if getattr(args, "all", False):
+        names = sorted(registry["wikis"])
+    else:
+        names = list(chat_state(registry, session_from_env())["selected"])
+        if getattr(args, "on_demand", False):
+            names += sorted(name for name, entry in registry["wikis"].items() if entry.get("search") == "on-demand")
+        names += extra
     roots: list[tuple[str, Path]] = []
     seen: set[Path] = set()
-    try:
-        # Without lists a missing active wiki is the error; with them it is normal.
-        with contextlib.redirect_stderr(io.StringIO()):
-            active = find_wiki(None)
-    except SystemExit:
-        active = None
-    if active is not None:
-        if only_active:
-            require_permission(active, "read", registry)
-        if effective_permissions(active, registry)["permissions"].get("read"):
-            roots.append((wiki_label(registry, active) or "(active)", active))
-            seen.add(active)
-        else:
-            status(args, f"skip active wiki {active}: no read permission")
-
-    if not only_active:
-        for name, entry in sorted(registry["wikis"].items()):
-            mode = entry.get("search") or "active"
-            wanted = (
-                getattr(args, "all", False)
-                or name in extra
-                or mode == "always"
-                or (mode == "on-demand" and getattr(args, "on_demand", False))
-            )
-            if not wanted:
-                continue
-            try:
-                target = Path(entry["path"]).expanduser().resolve()
-            except OSError:
-                status(args, f"skip {name}: path not reachable")
-                continue
-            if target in seen:
-                continue
-            if not is_wiki(target):
-                status(args, f"skip {name}: not reachable ({target})")
-                continue
-            if not effective_permissions(target, registry)["permissions"].get("read"):
-                status(args, f"skip {name}: no read permission")
-                continue
-            seen.add(target)
-            roots.append((name, target))
+    for name in dict.fromkeys(names):
+        target = entry_root(registry, name)
+        if target is None or target in seen:
+            continue
+        if not is_wiki(target):
+            status(args, f"skip {name}: not reachable ({target})")
+            continue
+        if not effective_permissions(target, registry)["permissions"].get("read"):
+            status(args, f"skip {name}: no read permission")
+            continue
+        seen.add(target)
+        roots.append((name, target))
 
     if not roots:
-        die("no readable wiki to search. See `wiki.py list`.", 2)
+        die("no readable collection in this chat. Pass --wiki NAME or --with NAME; see `wiki.py chat`.", 2)
     return roots
 
 
 def scope_note(registry: dict, roots: list[tuple[str, Path]]) -> str:
     """One line that tells the reader what was searched and what else exists."""
     searched = {name for name, _ in roots}
-    on_demand = sorted(
-        name for name, entry in registry["wikis"].items()
-        if entry.get("search") == "on-demand" and name not in searched
-    )
+    others = sorted(name for name in registry["wikis"] if name not in searched)
     line = "searched: " + ", ".join(name or "(selected)" for name, _ in roots)
-    if on_demand:
-        line += " | on demand, not searched: " + ", ".join(on_demand) + " (add --on-demand or --with NAME)"
+    if others:
+        shown = ", ".join(others[:8]) + (", …" if len(others) > 8 else "")
+        line += f" | not in this chat: {shown} (add --with NAME)"
     return line
 
 
 def cmd_search(args) -> int:
+    """Files and pages together; a file that has a page shows up through its page."""
     registry = load_registry()
     roots = search_targets(args, registry)
     several = len(roots) > 1
     results: list[dict] = []
     files: list[dict] = []
+    module = corpus_module()
     for name, root in roots:
-        if is_corpus(root):
-            # A corpus answers with files, found by name, folder, title and headings.
-            if not args.type or args.type == "file":
-                files.extend(corpus_module().search(root, args.query, args.limit, name if several else ""))
+        label = name
+        found = search_pages(root, args.query, args.limit, args.type, label)
+        if args.type and args.type != "file":
+            results.extend(found)
             continue
-        results.extend(search_pages(root, args.query, args.limit, args.type, name if several else ""))
-    if several:
-        results.sort(key=lambda r: r["score"], reverse=True)
-        results = results[: args.limit]
-        files.sort(key=lambda r: (-r["score"], r["title"].lower()))
-        files = files[: args.limit]
+        pages = collect_pages(root)
+        by_raw = pages_by_original(root, pages)
+        shown = {row["path"] for row in found}
+        for row in module.search(root, args.query, args.limit, label):
+            page = None if args.type == "file" else page_of(by_raw, row["original"])
+            if page is None:
+                files.append(row)
+            elif page.rel not in shown:
+                shown.add(page.rel)
+                found.append({"wiki": str(root), "wiki_name": label, "kind": "page", "path": page.rel,
+                              "title": page.title, "type": page.type, "score": row["score"], "snippet": "",
+                              "original": page.original_url, "updated": page.meta.get("updated", ""),
+                              "text": row["path"]})
+        results.extend(found)
+    results.sort(key=lambda r: r["score"], reverse=True)
+    results = results[: args.limit]
+    files.sort(key=lambda r: (-r["score"], r["title"].lower()))
+    files = files[: args.limit]
     for row in files:
         row["source"] = row["original"]
         row["original"] = file_url(row["source"])
-    status(args, f"searched {len(roots)} wikis, {len(results)} pages, {len(files)} files")
+    status(args, f"searched {len(roots)} collections, {len(results)} pages, {len(files)} files")
 
     if args.json:
         print(json.dumps(results + files, ensure_ascii=False, indent=2))
@@ -906,10 +1249,10 @@ def cmd_search(args) -> int:
             print(f"{rank:2}. {row['score']:6.2f}  {prefix}{row['title']}{title}")
             print(f"      Text:     {row['path']}")
             print(f"      Original: {row['original']}")
-            print(f"      {row['folder']}, {format_size(row['bytes'])}, {row['updated']}")
+            print(f"      {row['folder']}, {format_size(row['bytes'])}, {str(row['updated'])[:10]}")
         if not results and not files:
             print("no matches")
-        if several or any(entry.get("search") == "on-demand" for entry in registry["wikis"].values()):
+        if not args.wiki:
             print(scope_note(registry, roots))
     return 0
 
@@ -1138,12 +1481,14 @@ def safe_relative(rel: Path) -> Path:
     return Path(*parts)
 
 
-def iter_source_files(base: Path):
+def iter_source_files(base: Path, recursive: bool = True, exclude=()):
     """Yield (path, rel, size, mtime_ns) via scandir attributes.
 
     Directory listings carry the file attributes on Windows, so this avoids
     extra stat calls that flake out on some SMB shares (WinError 59).
+    Subfolders only with `recursive`; folders in `exclude` (absolute paths) are left out.
     """
+    skip = {norm_path(folder) for folder in exclude}
     stack = [base]
     while stack:
         current = stack.pop()
@@ -1152,9 +1497,9 @@ def iter_source_files(base: Path):
                 for entry in entries:
                     try:
                         if entry.is_dir(follow_symlinks=False):
-                            if entry.name.lower() in SKIP_DIRS or (
+                            if not recursive or entry.name.lower() in SKIP_DIRS or (
                                 entry.name.startswith(".") and entry.name not in (".", "..")
-                            ):
+                            ) or norm_path(entry.path) in skip:
                                 continue
                             stack.append(Path(entry.path))
                         elif entry.is_file(follow_symlinks=False):
@@ -1171,26 +1516,73 @@ def iter_source_files(base: Path):
             continue
 
 
-def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
-    """Scans, converts and records the files of `source`; returns the manifest.
+def source_spec(path: Path, args=None, before: dict | None = None) -> dict:
+    """A source with its filters: from the switches given, else as it was, else the defaults."""
+    spec = dict(before or {"path": str(path), "recursive": True, "exclude": [],
+                           "types": {"mode": "all", "kinds": []}, "max_size": 50})
+    spec["path"] = str(path)
+    with contextlib.suppress(OSError):
+        spec["file"] = path.is_file()
+    if args is not None:
+        if getattr(args, "recursive", None) is not None:
+            spec["recursive"] = args.recursive
+        if getattr(args, "clear_exclude", False):
+            spec["exclude"] = []
+        if getattr(args, "exclude", None):
+            spec["exclude"] = list(dict.fromkeys(
+                str(Path(os.path.abspath(path / Path(folder).expanduser()))) for folder in args.exclude))
+        if getattr(args, "types", None) or getattr(args, "kinds", None) is not None:
+            mode = getattr(args, "types", None) or (spec.get("types") or {}).get("mode") or "all"
+            kinds = parse_kinds(args.kinds) if getattr(args, "kinds", None) is not None \
+                else list((spec.get("types") or {}).get("kinds") or [])
+            if mode != "all" and not kinds:
+                die("--types only/except needs --kinds k,k")
+            spec["types"] = {"mode": mode, "kinds": kinds if mode != "all" else []}
+        if getattr(args, "max_size", None) is not None:
+            spec["max_size"] = args.max_size
+    return corpus_module().normalize_source(spec)
 
-    `sync` is the repeated run over a source a corpus remembers: a file that gave no text
-    before and has not changed is not tried again (unless the OCR setting changed), and a
-    run that found nothing new leaves no manifest behind.
+
+def kind_allowed(spec: dict, path: Path) -> bool:
+    types = spec.get("types") or {}
+    mode, kinds = types.get("mode") or "all", set(types.get("kinds") or [])
+    if mode == "only":
+        return file_kind(path) in kinds
+    if mode == "except":
+        return file_kind(path) not in kinds
+    return True
+
+
+def run_import(args, root: Path, source: Path, sync: bool = False, spec: dict | None = None) -> dict:
+    """Scans, converts and records the files of `source`, read where they lie; returns the
+    manifest. `manifest["_kept"]` holds every file the filters took in (for `prune`).
+
+    `sync` is the repeated run over a remembered source: a file that gave no text before and
+    has not changed is not tried again (unless the OCR setting changed), and a run that found
+    nothing new leaves no manifest behind.
     """
-    corpus = is_corpus(root)
+    spec = spec or source_spec(source, args)
     try:
         is_dir = source.is_dir()
     except OSError:
         is_dir = False
+    # The storage location as it is reached through this source: a collection never takes in itself.
+    storage = None
+    with contextlib.suppress(ValueError):
+        storage = source / real(root).relative_to(real(source))
+    own_files: set[Path] = set()
+    if storage == source:
+        # An earlier corpus that lies in its own source (converted in place): only its own files stay out.
+        own_files = {source / name for name in ("collection.json", "corpus.json", "files.md", "log.md", "index.md")}
+        storage = None
     if is_dir:
         base = source
-        candidates = list(iter_source_files(source))
+        candidates = list(iter_source_files(source, spec["recursive"], [*spec["exclude"], *([storage] if storage else [])]))
     elif source.suffix:
         base = source.parent
         candidates = [(source, Path(source.name), None, None)]
     else:
-        die(f"source not found: {source}")
+        die(f"source not found: {source}", reason="unreachable")
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import markitdown_convert as converter
@@ -1202,11 +1594,12 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
     # Images are only taken in when OCR goes to a model (ocr.mode = router).
     convertible = converter.CONVERTIBLE | converter.ocr_image_sources()
     allowed = convertible | converter.TEXT_SOURCES | {".msg"}
-    max_bytes = int(args.max_size * 1024 * 1024) if args.max_size > 0 else None
-    raw_root = root / "raw"
+    max_size = float(spec.get("max_size") or 0)
+    max_bytes = int(max_size * 1024 * 1024) if max_size > 0 else None
     cache_dir = root / ".wiki-cache" / "parsed"
     converter_script = Path(__file__).resolve().parent / "markitdown_convert.py"
-    mode = "in-place" if args.in_place else "copy"
+    mode = "in-place"
+    kept: set[str] = set()
 
     imports_dir = root / ".wiki-cache" / "imports"
     index_path = imports_dir / "index.json"
@@ -1230,7 +1623,7 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
     entries: list[dict] = []
     counts = {"new": 0, "duplicate": 0, "already": 0, "renamed": 0,
               "converted": 0, "text": 0, "errors": 0}
-    skipped = {"unsupported": 0, "too_large": 0, "lock_or_system": 0, "excluded_dir": 0}
+    skipped = {"unsupported": 0, "too_large": 0, "lock_or_system": 0, "excluded_dir": 0, "filtered": 0}
     if sync:
         skipped["failed_before"] = 0
 
@@ -1243,7 +1636,7 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
         if any(
             part.lower() in SKIP_DIRS or (part.startswith(".") and part not in (".", ".."))
             for part in rel.parts[:-1]
-        ) or (corpus and root in path.parents):  # a corpus never takes in itself
+        ) or (storage is not None and (storage in path.parents or root in path.parents)) or path in own_files:
             skipped["excluded_dir"] += 1
             status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (excluded dir)")
             continue
@@ -1257,6 +1650,10 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
             skipped["unsupported"] += 1
             status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (unsupported {ext or 'file'})")
             continue
+        if not kind_allowed(spec, path):
+            skipped["filtered"] += 1
+            status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (kind {file_kind(path)} left out)")
+            continue
         size = known_size
         if size is None:
             try:
@@ -1268,6 +1665,7 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
             status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  ({size / 1048576:.1f} MB too large)")
             continue
 
+        kept.add(str(path))
         t0 = time.perf_counter()
         mtime = known_mtime
         if mtime is None:
@@ -1303,32 +1701,17 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
             status(args, f"[{position:>4}/{total}] skip    {rel.as_posix()}  (gave no text before, unchanged)")
             continue
 
-        if args.in_place:
-            target = path
-            if known and known.get("source") == str(path):
-                state = "already"
-            elif known:
-                state = "duplicate"
-            else:
-                state = "new"
+        target = path
+        if known and known.get("source") == str(path):
+            state = "already"
+        elif known:
+            state = "duplicate"
         else:
-            target = raw_root / safe_relative(rel)
             state = "new"
-            if target.exists():
-                if target.is_file() and converter.file_sha256(target) == digest:
-                    state = "already" if known else "duplicate"
-                else:
-                    hashed = target.with_name(f"{target.stem}.{digest[:8]}{target.suffix}")
-                    if hashed.exists() and converter.file_sha256(hashed) == digest:
-                        target = hashed
-                        state = "duplicate"
-                    else:
-                        target = hashed
-                        state = "renamed"
 
         entry = {
             "source": str(path),
-            "raw": target.relative_to(root).as_posix() if not args.in_place else str(target),
+            "raw": str(target),
             "mode": mode,
             "bytes": size,
             "sha256": digest,
@@ -1338,10 +1721,6 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
         }
 
         if not args.dry_run:
-            if not args.in_place and state == "new" and not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, target)
-
             reusable = (
                 state in ("already", "duplicate")
                 and known
@@ -1446,6 +1825,7 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
         "skipped": skipped,
         "hashed": hashed,
         "files": entries,
+        "_kept": kept,
     }
     news = counts["new"] + counts["duplicate"] + counts["renamed"] + counts["errors"]
     if not args.dry_run:
@@ -1453,10 +1833,11 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
         if news or not sync:
             manifest_path = imports_dir / f"import-{dt.datetime.now():%Y%m%d-%H%M%S}.json"
             number = 1
-            while sync and manifest_path.exists():
+            while manifest_path.exists():
                 number += 1
                 manifest_path = manifest_path.with_name(f"{manifest_path.stem.split('.')[0]}.{number}.json")
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            saved = {key: value for key, value in manifest.items() if not key.startswith("_")}
+            manifest_path.write_text(json.dumps(saved, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             manifest["manifest"] = str(manifest_path)
         index_after = json.dumps(index, ensure_ascii=False, indent=2) + "\n"
         if index_after != index_before:
@@ -1464,59 +1845,151 @@ def run_import(args, root: Path, source: Path, sync: bool = False) -> dict:
     return manifest
 
 
-def cmd_import(args) -> int:
-    root = find_wiki(args.wiki)
-    require_permission(root, "write")
-    source = Path(args.source).expanduser()
-    corpus = is_corpus(root)
-    if corpus:
-        # A corpus looks at its sources again later: it needs the whole path.
-        source = Path(os.path.abspath(source))
-    manifest = run_import(args, root, source)
+def mark_synced(root: Path) -> None:
+    module = corpus_module()
+    marker = module.load_marker(root)
+    marker["last_sync"] = dt.datetime.now().isoformat(timespec="seconds")
+    module.save_marker(root, marker)
+
+
+def taken_by(spec: dict, path: Path) -> bool:
+    """Whether the source `spec` takes in `path` with its filters (the size limit aside)."""
+    base = Path(spec["path"])
+    if spec.get("file"):
+        return norm_path(base) == norm_path(path)
+    try:
+        rel = Path(os.path.relpath(path, base))
+    except ValueError:  # another drive
+        return False
+    if rel.parts[:1] == ("..",) or str(rel) == ".":
+        return False
+    folders = rel.parts[:-1]
+    if folders and not spec.get("recursive", True):
+        return False
+    if any(part.lower() in SKIP_DIRS or part.startswith(".") for part in folders):
+        return False
+    skip = {norm_path(folder) for folder in spec.get("exclude") or []}
+    if skip and any(norm_path(parent) in skip for parent in path.parents):
+        return False
+    return kind_allowed(spec, path)
+
+
+def other_sources(root: Path, but: str = ""):
+    """A test for prune: is a file taken in by another source of the collection (its filters applied)?"""
+    specs = [item for item in corpus_module().load_marker(root)["sources"] if item["path"] != but]
+    return lambda original: any(taken_by(spec, Path(original)) for spec in specs)
+
+
+def take_in(args, root: Path, source: Path, spec: dict) -> dict:
+    """Imports one source and brings the file list, the indexes and the PII preparation up to
+    date; files below it the filters no longer take in go."""
+    manifest = run_import(args, root, source, spec=spec)
+    kept = manifest.pop("_kept")
+    manifest["source_spec"] = spec
+    if args.dry_run:
+        return manifest
+    module = corpus_module()
+    module.add_source(root, spec)
+    mark_synced(root)
+    removed = [] if getattr(args, "limit", 0) else module.prune(
+        root, [source], kept=kept, protect=other_sources(root, but=str(source)))
+    listing = rebuild_all(root)
+    info = {"files": len(listing), "unreadable": len(module.unreadable(root)), "removed": len(removed)}
+    manifest["corpus"] = manifest["collection"] = info
+    counts = manifest["counts"]
+    if counts["new"] + counts["duplicate"] + len(removed):
+        log_line(root, f"import | {source} ({len(manifest['files'])} files, {len(listing)} in the collection)")
+    if not getattr(args, "no_pii", False):
+        manifest["pii"] = pii_prepare(root, args)
+    return manifest
+
+
+def print_import(manifest: dict, root: Path) -> None:
     counts, skipped, entries = manifest["counts"], manifest["skipped"], manifest["files"]
-    mode = manifest["mode"]
-    manifest_path = manifest.get("manifest")
-
-    if not args.dry_run:
-        if corpus:
-            module = corpus_module()
-            module.add_source(root, source, mode, args.max_size)
-            removed = module.prune(root, [source])
-            listing = module.rebuild(root)
-            manifest["corpus"] = {"files": len(listing), "unreadable": len(module.unreadable(root)),
-                                  "removed": len(removed)}
-            if counts["new"] + counts["duplicate"] + counts["renamed"] + len(removed):
-                log_line(root, f"import | {source} ({len(entries)} files, {len(listing)} in the corpus)")
-        if not getattr(args, "no_pii", False):
-            manifest["pii"] = pii_prepare(root, args)
-
-    if args.json:
-        print(json.dumps(manifest, ensure_ascii=False, indent=2))
-        return 1 if counts["errors"] and not corpus else 0
-
-    print(f"source:    {source}")
+    spec = manifest.get("source_spec") or {}
+    print(f"source:    {manifest['source']}")
     print(f"wiki:      {root}")
-    print(f"mode:      {mode}" + (" (nothing copied)" if args.in_place else " (copied into raw/)"))
-    print(f"files:     {len(entries)}  new={counts['new']} already={counts['already']} "
-          f"duplicate={counts['duplicate']} renamed={counts['renamed']}")
+    filters = []
+    if not spec.get("recursive", True):
+        filters.append("no subfolders")
+    if spec.get("exclude"):
+        filters.append(f"{len(spec['exclude'])} folders left out")
+    if (spec.get("types") or {}).get("mode", "all") != "all":
+        filters.append(f"{spec['types']['mode']} {','.join(spec['types']['kinds'])}")
+    if filters:
+        print("filters:   " + ", ".join(filters))
+    print(f"files:     {len(entries)}  new={counts['new']} already={counts['already']} duplicate={counts['duplicate']}")
     print(f"converted: {counts['converted']}  text={counts['text']}  errors={counts['errors']}"
           + (f"  ({counts['shared']} already had a Markdown version in .opencode/files)" if counts.get("shared") else ""))
-    print("skipped:   " + ", ".join(f"{key}={value}" for key, value in skipped.items()))
-    print(f"manifest:  {manifest_path}" if manifest_path else "dry run:   nothing converted or recorded")
-    if manifest.get("corpus"):
-        info = manifest["corpus"]
-        print(f"corpus:    {info['files']} files to read"
+    print("skipped:   " + (", ".join(f"{key}={value}" for key, value in skipped.items() if value) or "none"))
+    if manifest.get("dry_run"):
+        print("dry run:   nothing converted or recorded")
+    if manifest.get("collection"):
+        info = manifest["collection"]
+        print(f"listed:    {info['files']} files to read"
               + (f", {info['unreadable']} gave no text (`wiki.py files --unreadable`)" if info["unreadable"] else "")
               + (f", {info['removed']} removed" if info["removed"] else ""))
-        print("next:      nothing to write; `wiki.py search \"<words>\"` or `wiki.py files` lists what to read")
+        print("next:      `wiki.py search \"<words>\"` or `wiki.py files`; summaries only for chosen kinds or "
+              "files (`wiki.py pending`)")
     if manifest.get("pii") and manifest["pii"].get("status") != "not configured":
         print(f"pii:       {pii_line(manifest['pii'])}")
-    # In a corpus a file without text (a scan while OCR is off) is listed as such, not a failure.
-    return 1 if counts["errors"] and not corpus else 0
+
+
+def cmd_import(args) -> int:
+    """`source add` and its earlier name `import`: remember a source and take it in."""
+    root = find_wiki(args.wiki, "write")
+    require_permission(root, "write")
+    source = Path(os.path.abspath(Path(args.source).expanduser()))
+    try:
+        exists = source.exists()
+    except OSError:
+        exists = False
+    if not exists:
+        die(f"source not found: {source}", reason="unreachable")
+    if storage_clash(root, source):
+        die(f"the source {source} is the storage location of the collection or lies inside it", reason="inside_source")
+    module = corpus_module()
+    before = next((item for item in module.load_marker(root)["sources"] if item["path"] == str(source)), None)
+    if getattr(args, "action", "") == "set" and before is None:
+        known = ", ".join(item["path"] for item in module.load_marker(root)["sources"]) or "none"
+        die(f"not a source of this collection: {source}. Sources: {known}", reason="not_source")
+    manifest = take_in(args, root, source, source_spec(source, args, before))
+    if args.json:
+        print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    else:
+        print_import(manifest, root)
+    return 0
+
+
+def cmd_source_remove(args) -> int:
+    root = find_wiki(args.wiki, "write")
+    require_permission(root, "write")
+    source = Path(os.path.abspath(Path(args.source).expanduser()))
+    module = corpus_module()
+    if not module.drop_source(root, source):
+        known = ", ".join(item["path"] for item in module.load_marker(root)["sources"]) or "none"
+        die(f"not a source of this collection: {source}. Sources: {known}", reason="not_source")
+    removed = module.prune(root, [], dropped=[source], protect=other_sources(root))
+    listing = rebuild_all(root)
+    log_line(root, f"source removed | {source} ({len(removed)} files)")
+    report = {"wiki": str(root), "source": str(source), "removed": removed, "files": len(listing)}
+    if not args.no_pii:
+        report["pii"] = pii_prepare(root, args)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"removed:   {source} and {len(removed)} files; {len(listing)} files remain")
+    return 0
+
+
+def cmd_source(args) -> int:
+    if args.action == "remove":
+        return cmd_source_remove(args)
+    return cmd_import(args)
 
 
 def log_line(root: Path, text: str) -> None:
-    """One line for log.md; a corpus keeps its log itself, because no agent writes there."""
+    """One line for log.md."""
     try:
         with (root / "log.md").open("a", encoding="utf-8") as handle:
             handle.write(f"\n## [{dt.date.today().isoformat()}] {text} [{current_user()}]\n")
@@ -1593,7 +2066,7 @@ def wiki_overview(root: Path | None = None, registry: dict | None = None) -> dic
         reachable = is_wiki(path)
         readable = bool(effective_permissions(path, registry)["permissions"].get("read"))
         is_current = root is not None and path == root
-        mode = entry.get("search") or "active"
+        mode = entry.get("search") or "on-demand"
         row = {
             "name": name,
             "scope": entry.get("scope", "private"),
@@ -1602,18 +2075,18 @@ def wiki_overview(root: Path | None = None, registry: dict | None = None) -> dic
             "current": is_current,
             "reachable": reachable,
             "readable": readable,
-            "in_search": reachable and readable and (is_current or mode == "always"),
+            "in_search": reachable and readable and mode == "always",
             "path": str(path),
-            "kind": "corpus" if reachable and is_corpus(path) else "wiki",
+            "kind": "collection",
         }
         rows.append(row)
         if is_current:
             current = row
     if root is not None and current is None:
         # A wiki found by folder or project config that is in no list.
-        current = {"name": "(unregistered)", "scope": "private", "search": "active", "managed": False,
-                   "current": True, "reachable": True, "readable": True, "in_search": True, "path": str(root),
-                   "kind": "corpus" if is_corpus(root) else "wiki"}
+        current = {"name": "(unregistered)", "scope": "private", "search": "on-demand", "managed": False,
+                   "current": True, "reachable": True, "readable": True, "in_search": False, "path": str(root),
+                   "kind": "collection"}
         rows.insert(0, current)
     import markitdown_convert as converter
     ocr = converter.ocr_settings()
@@ -1626,7 +2099,7 @@ def wiki_overview(root: Path | None = None, registry: dict | None = None) -> dic
 
 
 SCOPE_LABEL = {"global": "global", "team": "Team", "private": "privat", "shared": "geteilt"}
-SEARCH_LABEL = {"always": "immer", "on-demand": "bei Bedarf", "active": "nur wenn aktiv"}
+SEARCH_LABEL = {"always": "immer dabei", "on-demand": "auf Anfrage"}
 
 
 def cmd_status(args) -> int:
@@ -1706,31 +2179,33 @@ def cmd_status(args) -> int:
                    "search": (overview["current"] or {}).get("search"),
                    "wikis": overview["wikis"], "ocr": overview["ocr"],
                    "warnings": overview["warnings"]})
-    report["kind"] = "corpus" if is_corpus(root) else "wiki"
-    if report["kind"] == "corpus":
-        module = corpus_module()
-        report["files"] = len(module.listing(root))
-        report["unreadable"] = len(module.unreadable(root))
-        report["sources"] = module.load_marker(root)["sources"]
+    module = corpus_module()
+    rows = file_rows(root, pages)
+    marker = module.load_marker(root)
+    report.update(kind="collection", files=len(rows), unreadable=len(module.unreadable(root)),
+                  counts=status_counts(rows), sources=marker["sources"], summaries=marker["summaries"],
+                  last_sync=marker.get("last_sync") or (last_import or {}).get("created") or "")
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
 
     print(f"wiki:    {root}")
-    print(f"name:    {report['name']} (origin {report['scope']}, search {report['search']})")
-    if report["kind"] == "corpus":
-        print(f"kind:    corpus – {report['files']} files to read, {report['unreadable']} gave no text; "
-              "no pages are written here")
-        for item in report["sources"]:
-            print(f"source:  {item.get('path')} ({item.get('mode')})")
+    print(f"name:    {report['name']} (origin {report['scope']}, visible {report['search']})")
+    counts = report["counts"]
+    print(f"files:   {report['files']} to read, {report['unreadable']} gave no text; summaries ok={counts['ok']} "
+          f"old={counts['old']} miss={counts['miss']} none={counts['none']}")
+    for item in report["sources"]:
+        print(f"source:  {item['path']}" + ("" if item["recursive"] else " (no subfolders)"))
+    wanted = report["summaries"]
+    if wanted["kinds"] or wanted["files"]:
+        print(f"summarise: kinds {','.join(wanted['kinds']) or '-'}; {len(wanted['files'])} chosen files")
     types = ", ".join(f"{k}={v}" for k, v in sorted(by_type.items()))
     print(f"pages:   {len(pages)}" + (f" ({types})" if types else ""))
     print(f"words:   {report['words']}")
     print(f"links:   {links} (orphans={orphans}, broken={broken})")
     print(f"cache:   {len(cache_files)} converted files, {cache_bytes / 1048576:.1f} MB")
-    print(f"active:  {load_registry().get('active') or 'auto'}")
-    print("wikis:   name / origin / search mode / covered by a plain search")
+    print("all:     name / origin / visibility / in every chat")
     for row in overview["wikis"]:
         note = "" if row["reachable"] else "  (not reachable)"
         if row["reachable"] and not row["readable"]:
@@ -1778,6 +2253,7 @@ def cmd_dashboard(args) -> int:
 
     cache_dir = root / ".wiki-cache" / "parsed"
     cache_files = [f for f in cache_dir.glob("*") if f.is_file()] if cache_dir.is_dir() else []
+    files = corpus_module().stored_count(root)
 
     imports = sorted((root / ".wiki-cache" / "imports").glob("import-*.json"))
     last_import = None
@@ -1852,16 +2328,14 @@ def cmd_dashboard(args) -> int:
         f"<td>{'ja' if row['in_search'] else 'nein'}"
         f"{'' if row['reachable'] else ' (nicht erreichbar)'}</td></tr>"
         for row in overview["wikis"]
-    ) or '<tr><td colspan="4">keine Wikis registriert</td></tr>'
-    ocr_line = (f"über Modell {overview['ocr']['model'] or '(fehlt)'}" if overview["ocr"]["mode"] == "router"
-                else "aus (Scans werden abgelehnt)")
+    ) or '<tr><td colspan="4">noch keine Sammlung</td></tr>'
 
     document = f"""<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 {meta_refresh}
-<title>Wiki-Dashboard · {esc(root.name)}</title>
+<title>Wissen · {esc(root.name)}</title>
 <style>
   :root {{ --ink:#123a54; --teal:#0f8b8d; --muted:#5c7f92; --line:#dbe8ef; --bg:#f4fafb; }}
   * {{ box-sizing: border-box; }}
@@ -1894,16 +2368,16 @@ def cmd_dashboard(args) -> int:
 </head>
 <body>
 <header>
-  <h1>Wiki-Dashboard</h1>
-  <p>{esc(str(root))} · aktiv: {esc(load_registry().get("active") or "auto")} · Stand {esc(dt.datetime.now().strftime("%d.%m.%Y %H:%M"))}</p>
+  <h1>Wissen</h1>
+  <p>{esc((overview["current"] or {}).get("name") or root.name)}</p>
 </header>
 <section class="kpis">
   <div class="kpi"><b>{len(pages)}</b><span>Seiten</span></div>
   <div class="kpi"><b>{len(sources)}</b><span>Quellen</span></div>
-  <div class="kpi"><b>{len(concepts)}</b><span>Concepts</span></div>
-  <div class="kpi"><b>{links}</b><span>Links</span></div>
-  <div class="kpi"><b>{orphans}</b><span>Waisen</span></div>
-  <div class="kpi"><b>{len(cache_files)}</b><span>Cache-Dateien</span></div>
+  <div class="kpi"><b>{len(concepts)}</b><span>Themen</span></div>
+  <div class="kpi"><b>{links}</b><span>Verweise</span></div>
+  <div class="kpi"><b>{orphans}</b><span>Ohne Verweis</span></div>
+  <div class="kpi"><b>{files}</b><span>Dateien</span></div>
 </section>
 <main>
   <h2>Letzter Import</h2>
@@ -1912,12 +2386,11 @@ def cmd_dashboard(args) -> int:
   <h2>Themen</h2>
   <div class="cards">{"".join(concept_rows)}</div>
 
-  <h2>Wikis</h2>
+  <h2>Wissen</h2>
   <table>
-    <thead><tr><th>Name</th><th>Herkunft</th><th>Suche</th><th>In der Suche</th></tr></thead>
+    <thead><tr><th>Name</th><th>Herkunft</th><th>Sichtbar</th><th>In jedem Chat</th></tr></thead>
     <tbody>{wiki_rows}</tbody>
   </table>
-  <p class="muted" style="margin:6px 0 0">Texterkennung: {esc(ocr_line)}</p>
 
   <h2>Aktuelle Aktivitäten</h2>
   <ul class="log">{log_items or "<li>keine Einträge</li>"}</ul>
@@ -1928,7 +2401,7 @@ def cmd_dashboard(args) -> int:
     <tbody>{"".join(source_rows)}</tbody>
   </table>
 </main>
-<footer>Generiert von wiki.py · Auto-Reload alle {args.refresh}s · Originale liegen auf dem Share.</footer>
+<footer>Stand {esc(dt.datetime.now().strftime("%d.%m.%Y %H:%M"))}</footer>
 </body>
 </html>
 """
@@ -1939,7 +2412,6 @@ def cmd_dashboard(args) -> int:
     payload = {
         "generated": dt.datetime.now().isoformat(timespec="seconds"),
         "wiki": str(root),
-        "active": load_registry().get("active") or "auto",
         "name": (overview["current"] or {}).get("name"),
         "scope": (overview["current"] or {}).get("scope"),
         "search": (overview["current"] or {}).get("search"),
@@ -1953,6 +2425,7 @@ def cmd_dashboard(args) -> int:
             "links": links,
             "orphans": orphans,
             "cache_files": len(cache_files),
+            "files": files,
         },
         "import": last_import,
         "concepts": concept_data,
@@ -1967,21 +2440,15 @@ def cmd_dashboard(args) -> int:
     return 0
 
 
-def cmd_reindex(args) -> int:
-    root = find_wiki(args.wiki)
-    require_permission(root, "write")
-    if is_corpus(root):
-        listing = corpus_module().rebuild(root)
-        status(args, f"reindex: {len(listing)} files")
-        print(f"index rebuilt: {len(listing)} files")
-        return 0
-    pages = collect_pages(root)
+def write_pages_index(root: Path, pages: list[Page] | None = None) -> int:
+    """index.md: one line per page, grouped by type."""
+    pages = collect_pages(root) if pages is None else pages
     groups = [("source", "Sources"), ("entity", "Entities"),
               ("concept", "Concepts"), ("synthesis", "Synthesis")]
     lines = [
-        "# Wiki Index",
+        "# Index",
         "",
-        "Entry point: one line per page, `- [[path]] — summary`. Read this before grepping.",
+        "One line per page, `- [[path]] — summary`. The files of this collection are in files.md.",
         "",
     ]
     seen: set[str] = set()
@@ -2003,9 +2470,74 @@ def cmd_reindex(args) -> int:
         for page in sorted(rest, key=lambda item: item.rel):
             lines.append(f"- [[{page.rel}]] — {first_summary(page.body) or page.title}")
         lines.append("")
-    (root / "index.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-    status(args, f"reindex: {len(pages)} pages")
-    print(f"index rebuilt: {len(pages)} pages")
+    if not pages:
+        lines.append("No pages yet.")
+    if own_index(root / "index.md"):
+        _write_text(root / "index.md", "\n".join(lines).rstrip() + "\n")
+    return len(pages)
+
+
+GENERATED_INDEX = ("# Index", "# Wiki Index", "# Corpus Index")  # what this script and its earlier versions wrote
+
+
+def own_index(path: Path) -> bool:
+    """index.md is missing or was written by this script: an index.md of the user stays as it is."""
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            return handle.readline().strip() in GENERATED_INDEX
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+def rebuild_all(root: Path) -> list[dict]:
+    """files.md (file list), index.md (pages) and the stored counts `list` shows; returns the
+    file list."""
+    module = corpus_module()
+    listing = module.rebuild(root)
+    pages = collect_pages(root)
+    write_pages_index(root, pages)
+    write_counts(root, pages)
+    return listing
+
+
+def write_counts(root: Path, pages: list[Page] | None = None) -> None:
+    pages = collect_pages(root) if pages is None else pages
+    rows = file_rows(root, pages)
+    with contextlib.suppress(OSError):
+        corpus_module().write_json(counts_file(root), {
+            "files": len(rows), "pages": len(pages), "counts": status_counts(rows),
+            "summaries": corpus_module().load_marker(root)["summaries"]})
+
+
+def counts_file(root: Path) -> Path:
+    return root / ".wiki-cache" / "corpus" / "counts.json"
+
+
+def stored_counts(root: Path) -> dict:
+    """Files, pages and summary status as the last sync, source change or reindex left them;
+    computed (pages read) only when there is nothing stored or pages were added or removed since."""
+    pages = count_pages(root)
+    try:
+        data = json.loads(counts_file(root).read_text(encoding="utf-8"))
+        if (isinstance(data, dict) and data.get("pages") == pages and isinstance(data.get("counts"), dict)
+                and data.get("summaries") == corpus_module().load_marker(root)["summaries"]):
+            return {"files": int(data.get("files") or 0), "pages": pages,
+                    "counts": {key: int(data["counts"].get(key) or 0) for key in STATUSES}}
+    except (OSError, ValueError, TypeError):
+        pass
+    rows = file_rows(root)
+    return {"files": len(rows), "pages": pages, "counts": status_counts(rows)}
+
+
+def cmd_reindex(args) -> int:
+    root = find_wiki(args.wiki, "write")
+    require_permission(root, "write")
+    listing = rebuild_all(root)
+    pages = count_pages(root)
+    status(args, f"reindex: {pages} pages, {len(listing)} files")
+    print(f"index rebuilt: {pages} pages, {len(listing)} files")
     return 0
 
 
@@ -2072,77 +2604,123 @@ def cmd_relink(args) -> int:
     return 0
 
 
-INDEX_TEMPLATE = """# Wiki Index
-
-Entry point: one line per page, `- [[path]] — summary`. Read this before grepping.
-
-## Sources
-
-## Entities
-
-## Concepts
-
-## Synthesis
-"""
-
-LOG_TEMPLATE = """# Wiki Log
+LOG_TEMPLATE = """# Log
 
 Append-only. One entry per operation:
 
 ## [YYYY-MM-DD] ingest | <source title>
 """
 
+PAGE_DIRS = ("sources", "entities", "concepts", "synthesis")
 
-def cmd_init(args) -> int:
-    corpus = bool(getattr(args, "corpus", False))
-    if args.path:
-        root = Path(args.path).expanduser()
-    elif args.shared:
-        root = shared_root()
-    else:
-        # A corpus hides in `.wiki`: an import of the folder around it then leaves it out.
-        root = Path.cwd() / (".wiki" if corpus else "wiki")
-    root = root.resolve()
 
-    require_permission(None, "create")
-    if is_wiki(root):
-        require_permission(root, "write")
-        if corpus and not is_corpus(root):
-            die(f"{root} is a wiki with pages; a corpus needs a folder of its own")
-    corpus = corpus or is_corpus(root)
+def knowledge_home() -> Path:
+    """Where new collections are stored by default: ~/Wissen (override LLM_WIKI_HOME)."""
+    override = os.environ.get("LLM_WIKI_HOME")
+    return Path(override).expanduser() if override else Path.home() / "Wissen"
 
+
+IGNORED_FILES = {".ds_store", "thumbs.db", "desktop.ini"}
+
+
+def empty_folder(path: Path) -> bool:
+    """Missing, or a folder with nothing in it but what the system leaves there."""
+    try:
+        with os.scandir(path) as entries:
+            return not any(entry.name.lower() not in IGNORED_FILES for entry in entries)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+def real(path) -> Path:
+    """The path as the file system resolves it (symlinks, /var -> /private/var, ~)."""
+    path = Path(os.path.expandvars(str(path))).expanduser()
+    try:
+        return path.resolve()
+    except OSError:
+        return Path(os.path.abspath(path))
+
+
+def storage_clash(root: Path, source) -> bool:
+    """The storage location is the source, or the source lies inside the storage location (a
+    collection would take in itself). A storage location inside a source is fine: it is left out."""
+    storage, folder = real(root), real(source)
+    return storage == folder or storage in folder.parents
+
+
+def ensure_layout(root: Path, created: list[str], skipped: list[str], folders: bool = True) -> None:
+    """collection.json, page folders, log.md, index.md and files.md; nothing of the user is
+    overwritten (an index.md this script did not write stays). `folders=False`: no page folders
+    and no .gitignore (a collection that lies in a folder of the user's)."""
+    module = corpus_module()
     root.mkdir(parents=True, exist_ok=True)
-    created, skipped = [], []
-    if corpus and not is_corpus(root):
-        module = corpus_module()
-        module.save_marker(root, {"kind": "corpus", "sources": []})
+    if not (root / module.MARKER).is_file():
+        module.save_marker(root, module.load_marker(root))  # takes over corpus.json, if any
         created.append(module.MARKER)
-        if not (root / "index.md").exists():
-            module.rebuild(root)
-            created.append("index.md")
-    for name in () if corpus else ("sources", "entities", "concepts", "synthesis", "raw"):
+    for name in PAGE_DIRS if folders else ():
         target = root / name
         if target.is_dir():
             skipped.append(name + "/")
         else:
             target.mkdir()
             created.append(name + "/")
-
-    log_template = "# Corpus Log\n\nAppend-only. One entry per import or sync that changed something.\n" if corpus else LOG_TEMPLATE
-    for name, template in (("index.md", INDEX_TEMPLATE), ("log.md", log_template)):
-        target = root / name
-        if name in created:
-            continue
-        if target.exists():
-            skipped.append(name)
-        else:
-            target.write_text(template, encoding="utf-8")
-            created.append(name)
-
+    if (root / "log.md").exists():
+        skipped.append("log.md")
+    else:
+        (root / "log.md").write_text(LOG_TEMPLATE, encoding="utf-8")
+        created.append("log.md")
     gitignore = root / ".gitignore"
-    if not gitignore.exists():
+    if folders and not gitignore.exists():
         gitignore.write_text(".wiki-cache/\n", encoding="utf-8")
         created.append(".gitignore")
+    fresh = [name for name in ("index.md", "files.md") if not (root / name).exists()]
+    if (root / "index.md").exists() and not own_index(root / "index.md"):
+        skipped.append("index.md")
+    if fresh or (root / module.LEGACY_MARKER).is_file():
+        rebuild_all(root)
+        created += fresh
+
+
+def cmd_init(args) -> int:
+    if args.path:
+        root = Path(args.path).expanduser()
+    elif args.shared:
+        root = shared_root()
+    elif args.name:
+        root = knowledge_home() / folder_name(args.name)
+    else:
+        root = Path.cwd() / "wiki"
+    root = root.resolve()
+
+    name = args.name
+    if not name and args.shared:
+        name = "shared"
+    if not name and args.global_scope:
+        name = "global"
+    if name:
+        if not valid_name(name):
+            die(f"the name may contain {NAME_RULE}", reason="invalid_name")
+        known = entry_root(load_registry(), name)
+        if known is not None and known != root:
+            die(f"a collection named '{name}' already exists ({known})", reason="exists")
+
+    require_permission(None, "create")
+    if is_wiki(root):
+        require_permission(root, "write")
+        for item in corpus_module().load_marker(root)["sources"]:
+            if storage_clash(root, item["path"]):
+                die(f"the storage location {root} is the source {item['path']} or holds it", reason="inside_source")
+    elif not empty_folder(root):
+        die(f"{root} is not empty and no collection; choose an empty folder", reason="not_empty")
+
+    created: list[str] = []
+    skipped: list[str] = []
+    ensure_layout(root, created, skipped)
+    legacy = root / corpus_module().LEGACY_MARKER
+    if legacy.is_file():
+        legacy.unlink()
 
     if args.shared:
         policy = policy_file(root)
@@ -2155,42 +2733,31 @@ def cmd_init(args) -> int:
             created.append(".wiki-policy.json")
 
     registered = None
-    name = args.name
-    if not name and args.shared:
-        name = "shared"
-    if not name and args.global_scope:
-        name = "global"
     if name:
         registry = load_registry()
         require_own_entry(registry, name)
         scope_value = "shared" if (args.shared or name == "shared") else "private"
-        registry["wikis"][name] = {"path": str(root), "scope": scope_value}
-        if corpus:
-            registry["wikis"][name]["kind"] = "corpus"  # for display; the marker in the folder decides
-        if getattr(args, "search", None):
-            registry["wikis"][name]["search"] = args.search
-        if not registry.get("default"):
-            registry["default"] = name
+        before = registry["wikis"].get(name) or {}
+        registry["wikis"][name] = {**{k: v for k, v in before.items() if not k.startswith("_")},
+                                   "path": str(root), "scope": scope_value,
+                                   "search": args.search or before.get("search") if before else args.search or "always"}
+        registry["wikis"][name].pop("kind", None)
         save_registry(registry)
         registered = {"name": name, "scope": scope_value}
 
-    report = {"wiki": str(root), "created": created, "skipped": skipped, "registered": registered}
-    if corpus:
-        report["kind"] = "corpus"
+    report = {"name": name or "", "path": str(root), "wiki": str(root), "kind": "collection",
+              "created": created, "skipped": skipped, "registered": registered}
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        print(f"{'corpus' if corpus else 'wiki'} ready: {root}")
+        print(f"collection ready: {root}")
         if created:
             print("created: " + ", ".join(created))
         if skipped:
             print("kept:    " + ", ".join(skipped))
         if registered:
             print(f"registered as '{registered['name']}' ({registered['scope']})")
-        if corpus:
-            print(f"next:    wiki.py import <folder> --wiki {registered['name'] if registered else root}")
-        else:
-            print(f"raw sources go to: {root / 'raw'}")
+        print(f"next:    wiki.py source add --wiki {name or root} <folder or file>")
     return 0
 
 
@@ -2198,66 +2765,54 @@ def cmd_list(args) -> int:
     registry = load_registry()
     entries = []
     for name, entry in sorted(registry["wikis"].items()):
-        path = Path(entry["path"]).expanduser()
+        path = Path(os.path.expandvars(str(entry["path"]))).expanduser()
         exists = is_wiki(path)
         rights = effective_permissions(path, registry)["permissions"]
+        stored = stored_counts(path) if exists and rights.get("read") else \
+            {"files": 0, "pages": 0, "counts": status_counts([])}
         entries.append(
             {
                 "name": name,
                 "path": str(path),
                 "scope": entry.get("scope", "private"),
-                "search": entry.get("search", "active"),
+                "search": entry.get("search", "on-demand"),
                 "managed": bool(entry.get("_managed")),
                 "source": entry.get("_source", ""),
                 "exists": exists,
-                "kind": "corpus" if exists and is_corpus(path) else "wiki",
-                "files": len(corpus_module().listing(path)) if exists and is_corpus(path) else 0,
-                "pages": len(collect_pages(path)) if exists else 0,
-                "default": name == registry.get("default"),
+                "kind": "collection",
+                "files": stored["files"],
+                "pages": stored["pages"],
+                "counts": stored["counts"],
                 "permissions": rights,
             }
         )
-
-    current = None
-    try:
-        with contextlib.redirect_stderr(io.StringIO()):
-            current = str(find_wiki(None))
-    except SystemExit:
-        current = None
 
     private = registry.get("_private_file")
     if args.json:
         print(json.dumps({"registry": str(registry_file()),
                           "private_list": str(private) if private else None,
-                          "wikis": entries, "current": current,
+                          "wikis": entries,
                           "warnings": registry.get("_warnings", [])},
                          ensure_ascii=False, indent=2))
         return 0
 
-    active = registry.get("active")
     print(f"registry: {registry_file()}")
     if private:
         print(f"private:  {private}")
-    print(f"   {'name':<16} {'scope':<8} {'search':<10} {'read':<5} {'write':<5} {'create':<6} {'pages':>6}  "
-          f"{'kind':<6}  path")
+    print(f"  {'name':<16} {'scope':<8} {'visible':<10} {'read':<5} {'write':<5} {'files':>6} {'pages':>6}  path")
     if not entries:
-        print("no wikis registered yet")
+        print("no collections registered yet")
     for row in entries:
         perms = row["permissions"]
-        flags = ("*" if row["default"] else " ") + (">" if row["name"] == active else " ")
-        pages = str(row["files"] if row["kind"] == "corpus" else row["pages"]) if row["exists"] else "-"
+        files = str(row["files"]) if row["exists"] else "-"
+        pages = str(row["pages"]) if row["exists"] else "-"
         print(
-            f" {flags} {row['name']:<16} {row['scope']:<8} {row['search']:<10} "
+            f"  {row['name']:<16} {row['scope']:<8} {row['search']:<10} "
             f"{'yes' if perms['read'] else 'no':<5} {'yes' if perms['write'] else 'no':<5} "
-            f"{'yes' if perms['create'] else 'no':<6} {pages:>6}  {row['kind']:<6}  {row['path']}"
+            f"{files:>6} {pages:>6}  {row['path']}"
         )
-    print(f"active:   {active or 'auto'}")
-    print(f"current:  {current or 'none'}")
-    print("search:   always = in every search, on-demand = only with --on-demand/--with, "
-          "active = only while it is the active wiki")
-    if any(row["kind"] == "corpus" for row in entries):
-        print("kind:     corpus = the files of a folder, listed (the count under `pages` is its files); "
-              "a search answers with files to read")
+    print("visible:  always = in every chat, on-demand = only when chosen for a chat "
+          "(or stored in the chat's folder)")
     import markitdown_convert as converter
     ocr = converter.ocr_settings()
     print("ocr:      " + (f"router, model {ocr.get('model') or '(missing)'}" if ocr["mode"] == "router"
@@ -2274,45 +2829,6 @@ def cmd_which(args) -> int:
         print(json.dumps({"wiki": str(root)}, ensure_ascii=False))
     else:
         print(root)
-    return 0
-
-
-def cmd_use(args) -> int:
-    registry = load_registry()
-    target = args.target
-    if target is None:
-        active = registry.get("active") or "auto"
-        print(f"active wiki: {active}")
-        try:
-            print(f"resolved:    {find_wiki(None)}")
-        except SystemExit:
-            pass
-        return 0
-
-    if target.lower() in ("auto", "clear", "-"):
-        registry["active"] = None
-        save_registry(registry)
-        print("active wiki: auto (explicit > LLM_WIKI > cwd > default > ~/wiki)")
-        return 0
-
-    if looks_like_path(target):
-        path = Path(target).expanduser().resolve()
-        if not is_wiki(path):
-            die(f"not a wiki (index.md + log.md missing): {path}")
-        name = next(
-            (key for key, entry in registry["wikis"].items()
-             if Path(entry["path"]).expanduser().resolve() == path),
-            None,
-        )
-        registry["active"] = name or str(path)
-    else:
-        if target not in registry["wikis"]:
-            die(f"unknown wiki '{target}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
-        registry["active"] = target
-
-    save_registry(registry)
-    path = find_wiki(None)
-    print(f"active wiki: {registry['active']} -> {path}")
     return 0
 
 
@@ -2390,16 +2906,14 @@ def cmd_grant(args) -> int:
 def cmd_register(args) -> int:
     path = Path(args.path).expanduser().resolve()
     if not is_wiki(path):
-        die(f"not a wiki (index.md + log.md missing): {path}")
+        die(f"not a collection: {path}", reason="unreachable")
     registry = load_registry()
     require_own_entry(registry, args.name)
     registry["wikis"][args.name] = {"path": str(path), "scope": args.scope}
     if args.search:
         registry["wikis"][args.name]["search"] = args.search
-    if args.default or not registry.get("default"):
-        registry["default"] = args.name
     target = save_registry(registry)
-    mode = registry["wikis"][args.name].get("search") or "active"
+    mode = registry["wikis"][args.name].get("search") or "on-demand"
     print(f"registered '{args.name}' -> {path} ({args.scope}, search {mode}) in {target}")
     return 0
 
@@ -2411,17 +2925,18 @@ def cmd_config(args) -> int:
         for key in PERMISSIONS
         if getattr(args, key) is not None
     }
-    if not changes and not args.default and not args.search:
+    if not changes and not args.search:
         die(
             "nothing to change: pass --read/--no-read, --write/--no-write, "
-            "--create/--no-create, --default NAME or --wiki NAME --search MODE"
+            "--create/--no-create or --wiki NAME --search always|on-demand"
         )
     if args.search and not args.wiki:
         die("--search needs --wiki NAME")
 
     if args.wiki:
         if args.wiki not in registry["wikis"]:
-            die(f"unknown wiki '{args.wiki}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+            die(f"unknown wiki '{args.wiki}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
+                reason="unknown")
         require_own_entry(registry, args.wiki)
         label = f"wiki '{args.wiki}'"
         if args.search:
@@ -2436,28 +2951,33 @@ def cmd_config(args) -> int:
             and registry.get("_private_file") is not None
         ]
         if denied:
-            die(f"'{', '.join(denied)}' is switched off centrally in {registry_file()}", 3)
+            die(f"'{', '.join(denied)}' is switched off centrally in {registry_file()}", 3, "no_permission")
 
     if not isinstance(target, dict):
         die("registry entry has a malformed permissions block")
     target.update(changes)
 
-    if args.default:
-        if args.default not in registry["wikis"]:
-            die(f"unknown default wiki '{args.default}'")
-        registry["default"] = args.default
-
     written = save_registry(registry)
     parts = [f"{key}={'on' if value else 'off'}" for key, value in changes.items()]
     if args.search:
         parts.append(f"search={args.search}")
-    if args.default:
-        parts.append(f"default={args.default}")
     print(f"updated {written}: {label}: {', '.join(parts)}")
     return 0
 
 
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# What users type, e.g. "Projekt Kreditprozess" or "Prüfung 2026": letters (any script), digits,
+# spaces, '.', '_' and '-'; never a path character, a comma (lists of names) or a trailing dot/space.
+NAME_RE = re.compile(r"^[^\W_][\w .-]{0,63}$")
+NAME_RULE = "letters, digits, spaces, '.', '_' and '-', starting with a letter or digit"
+
+
+def valid_name(name: str) -> bool:
+    return bool(NAME_RE.match(name or "")) and not name.endswith((" ", "."))
+
+
+def folder_name(name: str) -> str:
+    """A folder name for a collection name that holds on Windows too."""
+    return INVALID_PATH_CHARS.sub("_", name).strip(" .") or "_"
 
 
 def _replace_root(value, old: str, new: str):
@@ -2479,7 +2999,7 @@ def _replace_root(value, old: str, new: str):
 def move_wiki_folder(old_root: Path, new_root: Path) -> list[str]:
     """Rename the folder and repair the paths the cache keeps inside it."""
     if new_root.exists():
-        die(f"target folder already exists: {new_root}")
+        die(f"target folder already exists: {new_root}", reason="exists")
     if old_root.parent != new_root.parent:
         die("the folder can only be renamed in place; give a name, not another location")
     try:
@@ -2507,11 +3027,22 @@ def move_wiki_folder(old_root: Path, new_root: Path) -> list[str]:
     return notes
 
 
+def rename_in_chats(old: str, new: str) -> None:
+    """Chats that chose the collection keep it under its new name."""
+    with contextlib.suppress(OSError):
+        for file in chats_dir().glob("*.json"):
+            with contextlib.suppress(OSError, ValueError):
+                data = json.loads(file.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and old in (data.get("selected") or []):
+                    data["selected"] = [new if name == old else name for name in data["selected"]]
+                    _write_json(file, data)
+
+
 def cmd_rename(args) -> int:
     """Rename a wiki: its list entry and, unless told otherwise, its folder."""
     old, new = args.old, args.new
-    if not NAME_RE.match(new):
-        die("the new name may contain letters, digits, '.', '_' and '-' and must start with a letter or digit")
+    if not valid_name(new):
+        die(f"the new name may contain {NAME_RULE}", reason="invalid_name")
 
     list_file = Path(args.list).expanduser().resolve() if args.list else None
     if list_file is not None:
@@ -2522,18 +3053,19 @@ def cmd_rename(args) -> int:
             die(f"cannot read list {list_file}: {exc}")
         wikis = listing.get("wikis") if isinstance(listing, dict) else None
         if not isinstance(wikis, dict) or old not in wikis:
-            die(f"'{old}' is not in {list_file}")
+            die(f"'{old}' is not in {list_file}", reason="unknown")
         if new in wikis:
-            die(f"'{new}' already exists in {list_file}")
+            die(f"'{new}' already exists in {list_file}", reason="exists")
         entry = wikis[old]
         registry = None
     else:
         registry = load_registry()
         if old not in registry["wikis"]:
-            die(f"unknown wiki '{old}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}")
+            die(f"unknown wiki '{old}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
+                reason="unknown")
         require_own_entry(registry, old)
         if new in registry["wikis"]:
-            die(f"a wiki named '{new}' already exists")
+            die(f"a collection named '{new}' already exists", reason="exists")
         entry = registry["wikis"][old]
 
     old_root = Path(os.path.expandvars(str(entry["path"]))).expanduser().resolve()
@@ -2543,18 +3075,18 @@ def cmd_rename(args) -> int:
         folder = None
     elif args.folder:
         folder = args.folder
-    elif old_root.name == old:
-        folder = new
+    elif old_root.name in (old, folder_name(old)):
+        folder = folder_name(new)
     else:
         folder = None
-    if folder is not None and (Path(folder).name != folder or not NAME_RE.match(folder)):
+    if folder is not None and (Path(folder).name != folder or folder != folder_name(folder)):
         die("--folder takes a plain folder name, not a path")
     new_root = old_root.parent / folder if folder else old_root
 
     notes: list[str] = []
     if new_root != old_root:
         if not is_wiki(old_root):
-            die(f"the folder of '{old}' is not reachable: {old_root}")
+            die(f"the folder of '{old}' is not reachable: {old_root}", reason="unreachable")
         require_permission(old_root, "write", registry)
         notes += move_wiki_folder(old_root, new_root)
 
@@ -2566,7 +3098,7 @@ def cmd_rename(args) -> int:
                             for key, value in wikis.items()}
         _write_json(list_file, listing)
         written = list_file
-        notes.append("users get the new name when the list is rolled out; an own `use` or project "
+        notes.append("users get the new name when the list is rolled out; a project "
                      f"config naming '{old}' has to be changed by its owner")
     else:
         updated = dict(entry)
@@ -2574,13 +3106,8 @@ def cmd_rename(args) -> int:
             updated["path"] = str(new_root)
         registry["wikis"] = {(new if key == old else key): (updated if key == old else value)
                              for key, value in registry["wikis"].items()}
-        if registry.get("default") == old:
-            registry["default"] = new
-        if registry.get("active") == old:
-            registry["active"] = new
-        elif registry.get("active") and new_root != old_root and str(registry["active"]) == str(old_root):
-            registry["active"] = str(new_root)
         written = save_registry(registry)
+        rename_in_chats(old, new)
         if (updated.get("scope") or "private") != "private":
             notes.append("other users who registered this wiki by its old path have to register it again")
 
@@ -2607,7 +3134,7 @@ def cmd_rename(args) -> int:
 def cmd_unregister(args) -> int:
     registry = load_registry()
     if args.name not in registry["wikis"]:
-        die(f"unknown wiki '{args.name}'")
+        die(f"unknown collection '{args.name}'", reason="unknown")
     require_own_entry(registry, args.name)
     released = None
     if not getattr(args, "keep_pii", False):
@@ -2621,8 +3148,6 @@ def cmd_unregister(args) -> int:
         except Exception as exc:  # noqa: BLE001 - never a reason to keep the entry
             released = {"status": "failed", "error": str(exc)[:200]}
     del registry["wikis"][args.name]
-    if registry.get("default") == args.name:
-        registry["default"] = next(iter(registry["wikis"]), None)
     save_registry(registry)
     print(f"unregistered '{args.name}'")
     if released and released.get("status") != "not configured":
@@ -2633,14 +3158,13 @@ def cmd_unregister(args) -> int:
 
 
 def cmd_sync(args) -> int:
-    """Brings a corpus up to date with its folders and tells the PII vault service what is
-    there to read. For a wiki only the second part. Done by those who may write; everybody
-    else reads what they left."""
+    """Brings a collection up to date with its sources (new, changed, removed files, filters)
+    and tells the PII vault service what is there to read. Done by those who may write;
+    everybody else reads what they left."""
     registry = load_registry()
     root = find_wiki(args.wiki)
     require_permission(root, "read", registry)
-    corpus = is_corpus(root)
-    report: dict = {"wiki": str(root), "kind": "corpus" if corpus else "wiki", "synced": False}
+    report: dict = {"wiki": str(root), "kind": "collection", "synced": False}
 
     def finish(code: int = 0) -> int:
         if args.json:
@@ -2650,7 +3174,7 @@ def cmd_sync(args) -> int:
     if not effective_permissions(root, registry)["permissions"].get("write"):
         report["reason"] = "no write permission"
         if not args.json:
-            print(f"{report['kind']}:    {root}")
+            print(f"wiki:      {root}")
             print("sync:      not done – you read here; it is kept up to date by those who may write")
         return finish()
     module = corpus_module()
@@ -2662,59 +3186,60 @@ def cmd_sync(args) -> int:
         return finish()
 
     if not args.json:
-        print(f"{report['kind']}:    {root}")
-    if corpus:
-        dropped: list[Path] = []
-        if args.drop:
-            target = Path(os.path.abspath(Path(args.drop).expanduser()))
-            if not module.drop_source(root, target):
-                known = ", ".join(str(item.get("path")) for item in module.load_marker(root)["sources"]) or "none"
-                die(f"not a source of this corpus: {target}. Sources: {known}")
-            dropped.append(target)
-        report["sources"] = []
-        reachable: list[Path] = []
-        for item in module.load_marker(root)["sources"]:
-            source = Path(str(item.get("path") or ""))
-            try:
-                # A single file counts as looked at when its folder is there: it may be gone.
-                # A folder that is missing counts as offline, never as emptied.
-                found = retry_io(lambda: source.parent.is_dir() if item.get("file") else source.is_dir(), attempts=2)
-            except OSError:
-                found = False
-            row = {"path": str(source), "reachable": bool(found)}
-            report["sources"].append(row)
-            if not found:
-                if not args.json:
-                    print(f"source:    {source}  not reachable – its files stay as they are")
-                continue
-            reachable.append(source)
-            if not source.exists():
-                continue
-            options = argparse.Namespace(
-                limit=0, dry_run=False, in_place=item.get("mode") != "copy", verbose=args.verbose,
-                max_size=float(item.get("max_size") or 50.0))
-            manifest = run_import(options, root, source, sync=True)
-            row.update(counts=manifest["counts"], skipped=manifest["skipped"], hashed=manifest["hashed"],
-                       files=len(manifest["files"]))
+        print(f"wiki:      {root}")
+    dropped: list[Path] = []
+    if args.drop:  # earlier form of `source remove`
+        target = Path(os.path.abspath(Path(args.drop).expanduser()))
+        if not module.drop_source(root, target):
+            known = ", ".join(item["path"] for item in module.load_marker(root)["sources"]) or "none"
+            die(f"not a source of this collection: {target}. Sources: {known}", reason="not_source")
+        dropped.append(target)
+    report["sources"] = []
+    reachable: list[Path] = []
+    offline: list[Path] = []
+    kept: set[str] = set()
+    for item in module.load_marker(root)["sources"]:
+        source = Path(item["path"])
+        try:
+            # A single file counts as looked at when its folder is there: it may be gone.
+            # A folder that is missing counts as offline, never as emptied.
+            found = retry_io(lambda: source.parent.is_dir() if item.get("file") else source.is_dir(), attempts=2)
+        except OSError:
+            found = False
+        row = {"path": str(source), "reachable": bool(found)}
+        report["sources"].append(row)
+        if not found:
+            offline.append(source)
             if not args.json:
-                counts = manifest["counts"]
-                print(f"source:    {source}  files={len(manifest['files'])} new={counts['new']} "
-                      f"already={counts['already']} duplicate={counts['duplicate']} errors={counts['errors']}")
-        removed = module.prune(root, reachable, dropped)
-        listing = module.rebuild(root)
-        report.update(removed=removed, files=len(listing), unreadable=len(module.unreadable(root)))
-        added = sum(row.get("counts", {}).get(key, 0) for row in report["sources"] for key in ("new", "duplicate", "renamed"))
-        if added or removed:
-            log_line(root, f"sync | {added} new or changed, {len(removed)} removed, {len(listing)} files")
+                print(f"source:    {source}  not reachable – its files stay as they are")
+            continue
+        reachable.append(source)
+        if not source.exists():
+            continue
+        options = argparse.Namespace(limit=0, dry_run=False, verbose=args.verbose)
+        manifest = run_import(options, root, source, sync=True, spec=item)
+        kept |= manifest.pop("_kept")
+        row.update(counts=manifest["counts"], skipped=manifest["skipped"], hashed=manifest["hashed"],
+                   files=len(manifest["files"]))
         if not args.json:
-            if removed:
-                print(f"removed:   {len(removed)} (no longer in their folder)")
-            print(f"files:     {len(listing)} to read"
-                  + (f", {report['unreadable']} gave no text (`wiki.py files --unreadable`)" if report["unreadable"] else ""))
-            if not report["sources"]:
-                print("sources:   none yet – take a folder in with `wiki.py import <folder> --wiki <corpus>`")
-    elif args.drop:
-        die("--drop is for a corpus")
+            counts = manifest["counts"]
+            print(f"source:    {source}  files={len(manifest['files'])} new={counts['new']} "
+                  f"already={counts['already']} duplicate={counts['duplicate']} errors={counts['errors']}")
+    removed = module.prune(root, reachable, dropped, kept=kept, protected=offline,
+                           protect=lambda original: original in kept)
+    mark_synced(root)
+    listing = rebuild_all(root)
+    report.update(removed=removed, files=len(listing), unreadable=len(module.unreadable(root)))
+    added = sum(row.get("counts", {}).get(key, 0) for row in report["sources"] for key in ("new", "duplicate"))
+    if added or removed:
+        log_line(root, f"sync | {added} new or changed, {len(removed)} removed, {len(listing)} files")
+    if not args.json:
+        if removed:
+            print(f"removed:   {len(removed)} (gone or no longer taken in)")
+        print(f"files:     {len(listing)} to read"
+              + (f", {report['unreadable']} gave no text (`wiki.py files --unreadable`)" if report["unreadable"] else ""))
+        if not report["sources"]:
+            print("sources:   none yet – add one with `wiki.py source add --wiki <name> <folder>`")
     report["synced"] = True
     if not args.no_pii:
         report["pii"] = pii_prepare(root, args)
@@ -2724,7 +3249,7 @@ def cmd_sync(args) -> int:
 
 
 def cmd_files(args) -> int:
-    """The files of a corpus (or the files a wiki took in), with the text to read for each."""
+    """The files of a collection with the text to read and their summary status."""
     root = find_wiki(args.wiki)
     require_permission(root, "read")
     module = corpus_module()
@@ -2737,306 +3262,484 @@ def cmd_files(args) -> int:
             print(f"{row['original']}\n      {row['error'].splitlines()[0][:160] if row['error'] else ''}")
         print(f"{len(rows)} files gave no text" if rows else "every file gave a text")
         return 0
-    rows = module.listing(root)
+    rows = file_rows(root)
+    counts = status_counts(rows)
+    rows.sort(key=lambda row: row["modified"], reverse=True)
+    rows.sort(key=lambda row: ORDER[row["status"]])
+    if args.status:
+        rows = [row for row in rows if row["status"] == args.status]
+    if args.query:
+        terms = corpus_module().tokens(args.query)
+        rows = [row for row in rows
+                if all(term in f"{row['name']} {row['title']} {row['folder']}".lower() for term in terms)]
     total = len(rows)
     offset = max(0, args.offset)
     page = rows[offset:offset + args.limit] if args.limit > 0 else rows[offset:]
     if args.json:
-        print(json.dumps({"wiki": str(root), "total": total, "offset": offset, "files": page},
+        print(json.dumps({"wiki": str(root), "total": total, "offset": offset, "counts": counts, "files": page},
                          ensure_ascii=False, indent=2))
         return 0
     for number, row in enumerate(page, offset + 1):
-        title = "" if row["title"] == Path(row["name"]).stem else f" — {row['title']}"
-        print(f"{number:4}. {row['name']}{title}")
+        title = "" if row["title"] == Path(row["name"]).stem or not row["title"] else f" — {row['title']}"
+        print(f"{number:4}. {row['name']}{title}  [{row['status']}]")
         print(f"      Text:     {row['text']}")
         if row["text"] != row["original"]:
             print(f"      Original: {row['original']}")
-        print(f"      {row['folder']}, {format_size(row['bytes'])}, {row['modified']}")
+        if row["page"]:
+            print(f"      Page:     {row['page']}")
+        print(f"      {row['folder']}, {format_size(row['bytes'])}, {row['modified'][:10]}")
     shown = offset + len(page)
     print(f"{total} files" + (f"; shown {offset + 1}–{shown}, next: --offset {shown}" if shown < total else ""))
     return 0
 
 
 def cmd_sources(args) -> int:
-    """The folders a corpus took in: how many files each gave, how many without text, and
-    whether it can be reached just now."""
+    """The sources of a collection with their filters, counts and reachability."""
     root = find_wiki(args.wiki)
     require_permission(root, "read")
-    module = corpus_module()
-    if not module.is_corpus(root):
-        raise SystemExit(f"wiki: {root} is not a corpus")
-    rows = module.source_folders(root)
+    rows = corpus_module().source_folders(root)
     if args.json:
         print(json.dumps({"wiki": str(root), "sources": rows}, ensure_ascii=False, indent=2))
         return 0
     for row in rows:
         state = "" if row["reachable"] else "  (not reachable)"
         extra = f", {row['unreadable']} without text" if row["unreadable"] else ""
-        print(f"{row['path']}: {row['files']} files{extra}{state}")
+        filters = []
+        if not row["recursive"]:
+            filters.append("no subfolders")
+        if row["exclude"]:
+            filters.append("without " + ", ".join(Path(folder).name for folder in row["exclude"]))
+        if row["types"]["mode"] != "all":
+            filters.append(f"{row['types']['mode']} {','.join(row['types']['kinds'])}")
+        print(f"{row['path']}: {row['files']} files{extra}{state}" + (f" [{'; '.join(filters)}]" if filters else ""))
     if not rows:
-        print("no folders taken in yet")
+        print("no sources yet")
+    return 0
+
+
+def cmd_summaries(args) -> int:
+    """Which file kinds and which single files get a summary page."""
+    root = find_wiki(args.wiki, "write" if (args.kinds is not None or args.pick or args.unpick) else "read")
+    module = corpus_module()
+    marker = module.load_marker(root)
+    wanted = marker["summaries"]
+    if args.kinds is not None or args.pick or args.unpick:
+        require_permission(root, "write")
+        if args.kinds is not None:
+            wanted["kinds"] = parse_kinds(args.kinds)
+        files = list(wanted["files"])
+        if args.pick:
+            # Only files of this collection can be picked.
+            known = {norm_path(row["original"]): row["original"] for row in file_rows(root, collect_pages(root))}
+            for file in args.pick:
+                path = known.get(norm_path(os.path.abspath(Path(file).expanduser())))
+                if path is None:
+                    die(f"not a file of this collection: {file}", 2, "not_source")
+                if norm_path(path) not in {norm_path(item) for item in files}:
+                    files.append(path)
+        gone = {norm_path(os.path.abspath(Path(file).expanduser())) for file in args.unpick or []}
+        wanted["files"] = [item for item in files if norm_path(item) not in gone]
+        module.save_marker(root, marker)
+        write_counts(root)
+    else:
+        require_permission(root, "read")
+    if args.json:
+        print(json.dumps({"wiki": str(root), "kinds": wanted["kinds"], "files": wanted["files"]},
+                         ensure_ascii=False, indent=2))
+    else:
+        print(f"kinds:  {', '.join(wanted['kinds']) or 'none'}")
+        for file in wanted["files"]:
+            print(f"file:   {file}")
+        print("`wiki.py pending` lists what is to be summarised")
+    return 0
+
+
+def cmd_summary(args) -> int:
+    """The summary page of one file, with its status."""
+    root = find_wiki(args.wiki)
+    require_permission(root, "read")
+    pages = collect_pages(root)
+    wanted = norm_path(args.file)
+    row = next((row for row in file_rows(root, pages) if norm_path(row["original"]) == wanted), None)
+    if row is None:
+        die(f"not a file of this collection: {args.file}", 2, "not_source")
+    page = next((page for page in pages if page.rel + ".md" == row["page"]), None) if row["page"] else None
+    report = {"original": row["original"], "page": row["page"], "modified": row["modified"],
+              "summarized": row["summarized"], "status": row["status"],
+              "title": page.title if page else row["title"] or row["name"],
+              "markdown": page.body.strip() + "\n" if page else "", "text": row["text"]}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    elif page:
+        print(f"# {report['title']}  [{row['status']}]\n\n{report['markdown']}")
+    else:
+        print(f"{row['name']}: no summary yet [{row['status']}]; Text: {row['text']}")
     return 0
 
 
 def cmd_pending(args) -> int:
-    """A wiki's imported files that no source page names yet (frontmatter `raw`): the work the
-    agent still has to do after an import."""
+    """What is to be summarised: files whose page is older than the file (old), and files
+    meant to get one that have none (miss)."""
     root = find_wiki(args.wiki)
     require_permission(root, "read")
-    module = corpus_module()
-    if module.is_corpus(root):
-        raise SystemExit(f"wiki: {root} is a corpus; it has no pages")
-    covered = set()
-    for page in collect_pages(root):
-        if page.type == "source":
-            raw = str(page.meta.get("raw") or "").strip()
-            if raw:
-                covered.add(os.path.normcase(os.path.normpath(raw.replace("\\", "/"))))
-    total, rows = 0, []
-    for digest, entry in module.imports_index(root).items():
-        if not isinstance(entry, dict):
-            continue
-        paths = [str(entry.get("raw") or "")] + list(module.entry_paths(entry))
-        paths = [p for p in paths if p]
-        if not paths:
-            continue
-        total += 1
-        if any(os.path.normcase(os.path.normpath(p.replace("\\", "/"))) in covered for p in paths):
-            continue
-        source = str(entry.get("source") or paths[0])
-        rows.append({
-            "original": source,
-            "name": Path(source.replace("\\", "/")).name,
-            "folder": Path(source.replace("\\", "/")).parent.name,
-            "text": str(entry.get("markdown") or ""),
-            "imported": str(entry.get("imported") or ""),
-            "error": str(entry.get("error") or ""),
-            "reason": module.reason(str(entry.get("error") or "")) if not entry.get("markdown") else "",
-        })
-    rows.sort(key=lambda row: row["imported"], reverse=True)
+    rows = file_rows(root)
+    counts = status_counts(rows)
+    rows = [row for row in rows if row["status"] in ("old", "miss")]
+    rows.sort(key=lambda row: row["modified"], reverse=True)
+    rows.sort(key=lambda row: ORDER[row["status"]])
     if args.json:
-        print(json.dumps({"wiki": str(root), "imported": total, "with_page": total - len(rows),
-                          "pending": rows}, ensure_ascii=False, indent=2))
+        print(json.dumps({"wiki": str(root), "counts": counts, "files": rows}, ensure_ascii=False, indent=2))
         return 0
     for row in rows:
-        print(f"{row['original']}" + (f"\n      Text: {row['text']}" if row["text"] else "\n      (no text)"))
-    print(f"{len(rows)} of {total} imported files have no source page yet")
+        print(f"[{row['status']}] {row['original']}\n      Text: {row['text']}"
+              + (f"\n      Page: {row['page']}" if row["page"] else ""))
+    print(f"{len(rows)} to summarise ({counts['old']} changed since their page, {counts['miss']} without page)"
+          if rows else "nothing to summarise")
     return 0
 
 
+# --------------------------------------------------------------------------
+# migration
+
+
+# What an earlier `init --corpus` left in `<folder>/.wiki`; a folder holding anything else is not moved.
+GENERATED_LAYOUT = {"corpus.json", "collection.json", "index.md", "files.md", "log.md", ".wiki-cache", ".gitignore",
+                    ".wiki-policy.json", "sources", "entities", "concepts", "synthesis", ".ds_store", "thumbs.db",
+                    "desktop.ini"}
+
+
+def movable_corpus(root: Path, sources: list[dict]) -> bool:
+    """The generated `.wiki` folder strictly inside one of its sources, below the home folder, with
+    nothing but the known layout in it. Anything else (a corpus in the user's own folder, on a share
+    or another disk) is converted where it lies."""
+    if root.name != ".wiki":
+        return False
+    home = real(Path.home())
+    here = real(root)
+    if here == home or home not in here.parents:
+        return False
+    if not any(real(item["path"]) != here and real(item["path"]) in here.parents
+               for item in sources if not item.get("file")):
+        return False
+    try:
+        with os.scandir(root) as entries:
+            return all(entry.name.lower() in GENERATED_LAYOUT for entry in entries)
+    except OSError:
+        return False
+
+
+def sources_from_imports(root: Path) -> list[dict]:
+    """The sources of an earlier wiki, from the manifests of its imports: a folder as a source with
+    subfolders, a file as a file; one inside another folder source is left out."""
+    seen: dict[str, dict] = {}
+    for manifest in sorted((root / ".wiki-cache" / "imports").glob("import-*.json")):
+        with contextlib.suppress(OSError, ValueError):
+            source = json.loads(manifest.read_text(encoding="utf-8")).get("source")
+            if not source or norm_path(source) in seen:
+                continue
+            path = Path(source)
+            try:
+                is_file = path.is_file() if path.exists() else bool(path.suffix)
+            except OSError:
+                is_file = bool(path.suffix)
+            seen[norm_path(source)] = corpus_module().normalize_source({"path": str(path), "file": is_file})
+    specs = list(seen.values())
+    folders = [Path(spec["path"]) for spec in specs if not spec["file"]]
+    return [spec for spec in specs
+            if not any(folder != Path(spec["path"]) and folder in Path(spec["path"]).parents for folder in folders)]
+
+
+def migrate_one(name: str, entry: dict, registry: dict) -> dict | None:
+    """Gives a collection its marker. Only the generated `.wiki` of an earlier corpus that lies
+    inside one of its sources moves, to a storage location of its own under ~/Wissen; every other
+    collection is converted where it lies. Original files are never moved or changed."""
+    module = corpus_module()
+    root = entry_root(registry, name)
+    if root is None or not is_wiki(root) or (root / module.MARKER).is_file():
+        return None
+    if not effective_permissions(root, registry)["permissions"].get("write"):
+        return {"name": name, "from": str(root), "to": str(root), "skipped": "no write permission"}
+    legacy = (root / module.LEGACY_MARKER).is_file()
+    marker = module.load_marker(root)
+    if not legacy:
+        # A wiki: its sources were not remembered; what was imported and has no page yet was
+        # meant to get one.
+        if not marker["sources"]:
+            marker["sources"] = sources_from_imports(root)
+        rows = file_rows(root)
+        marker["summaries"]["files"] = [row["original"] for row in rows if not row["page"]]
+    target = root
+    if legacy and not entry.get("_managed") and movable_corpus(root, marker["sources"]):
+        target = knowledge_home() / folder_name(name)
+        number = 1
+        while target.exists():
+            number += 1
+            target = knowledge_home() / f"{folder_name(name)}-{number}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.move(str(root), str(target))
+        except OSError as exc:
+            return {"name": name, "from": str(root), "to": str(root), "skipped": f"cannot move: {exc}"}
+        imports = target / ".wiki-cache" / "imports"
+        for file in imports.glob("*.json") if imports.is_dir() else []:
+            with contextlib.suppress(OSError, ValueError):
+                data = json.loads(file.read_text(encoding="utf-8"))
+                updated = _replace_root(data, str(root), str(target))
+                if updated != data:
+                    file.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
+        (target / ".wiki-cache" / "corpus" / "files.json").unlink(missing_ok=True)
+    module.save_marker(target, marker)
+    (target / module.LEGACY_MARKER).unlink(missing_ok=True)
+    # A collection in a folder of the user's (or in one of its sources) gets no page folders there.
+    own_folder = target != root or not legacy or not any(
+        storage_clash(target, item["path"]) or real(item["path"]) in real(target).parents for item in marker["sources"])
+    ensure_layout(target, [], [], folders=own_folder)
+    rebuild_all(target)
+    log_line(target, f"migrate | {root} -> {target}" if target != root else "migrate | collection.json")
+    return {"name": name, "from": str(root), "to": str(target)}
+
+
+def cmd_migrate(args) -> int:
+    """Brings every collection of the lists into the one kind; running it again changes nothing."""
+    lock = chats_dir().parent / "llm-wiki-migrate.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if lock.exists() and time.time() - lock.stat().st_mtime < 600:
+            report = {"migrated": [], "busy": True}
+            print(json.dumps(report) if args.json else "migrate: another run is busy")
+            return 0
+        lock.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        pass
+    try:
+        registry = load_registry()
+        migrated, skipped = [], []
+        changed = False
+        for name, entry in sorted(registry["wikis"].items()):
+            try:
+                result = migrate_one(name, entry, registry)
+            except Exception as exc:  # noqa: BLE001 - one broken collection must not stop the rest
+                result = {"name": name, "from": entry.get("path"), "to": entry.get("path"), "skipped": str(exc)[:200]}
+            if result is None:
+                continue
+            if result.get("skipped"):
+                skipped.append(result)
+                continue
+            migrated.append(result)
+            if result["to"] != result["from"] and not entry.get("_managed"):
+                registry["wikis"][name]["path"] = result["to"]
+                changed = True
+        for entry in registry["wikis"].values():
+            if "kind" in entry and not entry.get("_managed"):
+                entry.pop("kind")  # the earlier `corpus` / `wiki`: there is one kind now
+                changed = True
+        main = registry.get("_main") or {}
+        user = registry.get("_user") or {}
+        if changed or any(key in main or key in user for key in ("active", "default")):
+            save_registry(registry)
+    finally:
+        with contextlib.suppress(OSError):
+            lock.unlink()
+    if args.json:
+        print(json.dumps({"migrated": migrated, "skipped": skipped}, ensure_ascii=False, indent=2))
+    else:
+        for row in migrated:
+            print(f"{row['name']}: " + (f"{row['from']} -> {row['to']}" if row["from"] != row["to"] else "marked"))
+        for row in skipped:
+            print(f"{row['name']}: not migrated ({row['skipped']})")
+        if not migrated and not skipped:
+            print("nothing to migrate")
+    return 0
+
+
+def add_source_switches(parser, defaults: bool) -> None:
+    """The filters of a source; `source set` changes only what is given."""
+    parser.add_argument("--recursive", action=argparse.BooleanOptionalAction, default=None,
+                        help="include subfolders (default: yes)")
+    parser.add_argument("--exclude", action="append", metavar="DIR", help="leave out this folder (repeatable)")
+    if not defaults:
+        parser.add_argument("--clear-exclude", dest="clear_exclude", action="store_true",
+                            help="leave out no folder any more")
+    parser.add_argument("--types", choices=["all", "only", "except"], help="which file kinds")
+    parser.add_argument("--kinds", metavar="K,K", help=f"file kinds for --types: {','.join(FILE_KINDS)}")
+    parser.add_argument("--max-size", dest="max_size", type=float, default=50.0 if defaults else None,
+                        help="per file in MB, 0 = unlimited")
+
+
 def main(argv: list[str] | None = None) -> int:
+    global JSON_ERRORS
     configure_streams()
-    parser = argparse.ArgumentParser(description="Lightweight Markdown wiki CLI")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    JSON_ERRORS = "--json" in argv  # before parsing: argument errors are answered as JSON too
+    parser = Parser(description="Knowledge collections: files always, summary pages on request")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_init = sub.add_parser("init", help="create a wiki layout")
-    p_init.add_argument("path", nargs="?", help="target directory (default: ./wiki)")
-    p_init.add_argument("--name", help="registry name for this wiki")
+    def add(name: str, func, help_text: str, wiki: bool = True, json_out: bool = True, verbose: bool = False):
+        command = sub.add_parser(name, help=help_text)
+        if wiki:
+            command.add_argument("--wiki", help="collection name or path")
+        if json_out:
+            command.add_argument("--json", action="store_true")
+        if verbose:
+            command.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
+        command.set_defaults(func=func)
+        return command
+
+    p_init = add("init", cmd_init, "create a collection", wiki=False)
+    p_init.add_argument("path", nargs="?", help="storage location (default: ~/Wissen/NAME)")
+    p_init.add_argument("--name", help="name in the list")
     scope = p_init.add_mutually_exclusive_group()
     scope.add_argument("--shared", action="store_true", help="use the machine-wide root")
     scope.add_argument("--global", dest="global_scope", action="store_true", help="use ~/wiki")
-    p_init.add_argument("--corpus", action="store_true",
-                        help="a corpus: the files of a folder, converted and listed; no pages are written")
-    p_init.add_argument("--search", choices=list(SEARCH_MODES),
-                        help="when the wiki takes part in searches (default: active)")
-    p_init.add_argument("--json", action="store_true")
-    p_init.set_defaults(func=cmd_init)
+    p_init.add_argument("--corpus", action="store_true", help=argparse.SUPPRESS)  # earlier kind; ignored
+    p_init.add_argument("--search", type=search_mode, help="always (default) or on-demand")
 
-    for name in ("ingest", "import"):
-        p_ingest = sub.add_parser(
-            name, help="ingest a file, folder or share in place (default: no copying)"
-        )
-        p_ingest.add_argument("source", help="file, folder or share to ingest")
-        p_ingest.add_argument("--wiki")
+    p_source = sub.add_parser("source", help="add, change or remove a source (folder or file)")
+    source_sub = p_source.add_subparsers(dest="action", required=True)
+    for action, help_text in (("add", "remember a source and take it in"),
+                              ("set", "change the filters of a source, then take it in again"),
+                              ("remove", "forget a source and its files")):
+        command = source_sub.add_parser(action, help=help_text)
+        command.add_argument("source", metavar="PATH")
+        command.add_argument("--wiki")
+        command.add_argument("--json", action="store_true")
+        command.add_argument("--no-pii", dest="no_pii", action="store_true", help="do not announce texts to the PII vault")
+        command.add_argument("-v", "--verbose", action="store_true", help="per-file progress on stderr")
+        if action != "remove":
+            add_source_switches(command, defaults=action == "add")
+            command.add_argument("--dry-run", action="store_true", help=argparse.SUPPRESS)
+            command.add_argument("--limit", type=int, default=0, help=argparse.SUPPRESS)
+        command.set_defaults(func=cmd_source)
+
+    for name in ("ingest", "import"):  # earlier names of `source add`
+        p_ingest = add(name, cmd_import, "= source add", verbose=True)
+        p_ingest.add_argument("source")
         p_ingest.add_argument("--dry-run", action="store_true", help="only report what would happen")
-        mode = p_ingest.add_mutually_exclusive_group()
-        mode.add_argument("--in-place", dest="in_place", action="store_true", default=True,
-                          help="reference files where they are, copy nothing (default)")
-        mode.add_argument("--copy", dest="in_place", action="store_false",
-                          help="copy files into raw/ before converting")
-        p_ingest.add_argument("--max-size", type=float, default=50.0,
-                              help="per file in MB, 0 = unlimited")
+        p_ingest.add_argument("--in-place", action="store_true", help=argparse.SUPPRESS)
         p_ingest.add_argument("--limit", type=int, default=0, help="stop after N files")
-        p_ingest.add_argument("--json", action="store_true")
-        p_ingest.add_argument("--no-pii", dest="no_pii", action="store_true",
-                              help="do not announce the texts to the PII vault service")
-        p_ingest.add_argument("-v", "--verbose", action="store_true",
-                              help="per-file progress on stderr")
-        p_ingest.set_defaults(func=cmd_import)
+        p_ingest.add_argument("--no-pii", dest="no_pii", action="store_true")
+        add_source_switches(p_ingest, defaults=True)
 
-    p_list = sub.add_parser("list", help="list registered wikis and the current one")
-    p_list.add_argument("--json", action="store_true")
-    p_list.set_defaults(func=cmd_list)
+    add("sources", cmd_sources, "the sources with filters, counts and reachability")
 
-    p_which = sub.add_parser("which", help="print the resolved wiki root")
-    p_which.add_argument("--wiki")
-    p_which.add_argument("--json", action="store_true")
-    p_which.set_defaults(func=cmd_which)
+    p_sync = add("sync", cmd_sync, "take in what changed in all sources; announce texts to the PII vault", verbose=True)
+    p_sync.add_argument("--no-pii", dest="no_pii", action="store_true")
+    p_sync.add_argument("--release", action="store_true", help="only let go what was announced to the PII vault")
+    p_sync.add_argument("--drop", metavar="SOURCE", help=argparse.SUPPRESS)  # earlier `source remove`
 
-    p_use = sub.add_parser("use", help="set the wiki for future queries")
-    p_use.add_argument("target", nargs="?", help="wiki name or path; omit to show, 'auto' to reset")
-    p_use.set_defaults(func=cmd_use)
-
-    p_perms = sub.add_parser("permissions", help="show effective rights for this user")
-    p_perms.add_argument("--wiki")
-    p_perms.add_argument("--json", action="store_true")
-    p_perms.set_defaults(func=cmd_permissions)
-
-    p_guard = sub.add_parser("guard", help="check a right; exit 3 when denied")
-    p_guard.add_argument("--right", choices=list(PERMISSIONS), required=True)
-    p_guard.add_argument("--wiki")
-    p_guard.add_argument("--json", action="store_true")
-    p_guard.set_defaults(func=cmd_guard)
-
-    p_grant = sub.add_parser("grant", help="edit a wiki policy file")
-    p_grant.add_argument("--wiki", required=True)
-    p_grant.add_argument("--user", help="user name (omit for all users)")
-    p_grant.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
-    p_grant.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
-    p_grant.set_defaults(func=cmd_grant)
-
-    p_config = sub.add_parser("config", help="set general or per-wiki user rights")
-    p_config.add_argument("--wiki", help="per-wiki override (omit for all wikis)")
-    p_config.add_argument("--default", help="set the default wiki")
-    p_config.add_argument("--search", choices=list(SEARCH_MODES),
-                          help="with --wiki: when this private wiki takes part in searches")
-    p_config.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
-    p_config.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
-    p_config.add_argument("--create", action=argparse.BooleanOptionalAction, default=None)
-    p_config.set_defaults(func=cmd_config)
-
-    p_reg = sub.add_parser("register", help="add a wiki to the registry")
-    p_reg.add_argument("name")
-    p_reg.add_argument("path")
-    p_reg.add_argument("--scope", default="private", choices=["private", "shared"])
-    p_reg.add_argument("--default", action="store_true")
-    p_reg.add_argument("--search", choices=list(SEARCH_MODES),
-                       help="when the wiki takes part in searches (default: active)")
-    p_reg.set_defaults(func=cmd_register)
-
-    p_rename = sub.add_parser("rename", help="rename a wiki: list entry and folder")
-    p_rename.add_argument("old")
-    p_rename.add_argument("new")
-    folder = p_rename.add_mutually_exclusive_group()
-    folder.add_argument("--folder", metavar="NAME",
-                        help="rename the folder to NAME even if it did not carry the old wiki name")
-    folder.add_argument("--keep-folder", dest="keep_folder", action="store_true",
-                        help="rename the list entry only")
-    p_rename.add_argument("--list", metavar="FILE",
-                          help="maintainers: rename inside this global or team list file")
-    p_rename.add_argument("--json", action="store_true")
-    p_rename.set_defaults(func=cmd_rename)
-
-    p_unreg = sub.add_parser("unregister", help="remove a wiki from the registry")
-    p_unreg.add_argument("name")
-    p_unreg.add_argument("--keep-pii", dest="keep_pii", action="store_true",
-                         help="leave what was announced to the PII vault service (others still use this wiki)")
-    p_unreg.set_defaults(func=cmd_unregister)
-
-    p_search = sub.add_parser("search", help="rank pages for a query")
-    p_search.add_argument("query")
-    search_target = p_search.add_mutually_exclusive_group()
-    search_target.add_argument("--wiki", help="only this wiki")
-    search_target.add_argument("--all", action="store_true", help="every readable wiki")
-    search_target.add_argument("--only-active", dest="only_active", action="store_true",
-                              help="only the active wiki, without the `always` wikis")
-    p_search.add_argument("--on-demand", dest="on_demand", action="store_true",
-                          help="also search wikis with search mode on-demand")
-    p_search.add_argument("--with", dest="with_wikis", action="append", metavar="NAME[,NAME]",
-                          help="also search these wikis")
-    p_search.add_argument("--limit", type=int, default=10)
-    p_search.add_argument("--type")
-    p_search.add_argument("--json", action="store_true")
-    p_search.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_search.set_defaults(func=cmd_search)
-
-    p_grep = sub.add_parser("grep", help="search inside converted originals and text sources")
-    p_grep.add_argument("pattern")
-    grep_target = p_grep.add_mutually_exclusive_group()
-    grep_target.add_argument("--wiki", help="only this wiki")
-    grep_target.add_argument("--all", action="store_true", help="every readable wiki")
-    grep_target.add_argument("--only-active", dest="only_active", action="store_true",
-                              help="only the active wiki, without the `always` wikis")
-    p_grep.add_argument("--on-demand", dest="on_demand", action="store_true",
-                        help="also search wikis with search mode on-demand")
-    p_grep.add_argument("--with", dest="with_wikis", action="append", metavar="NAME[,NAME]",
-                        help="also search these wikis")
-    p_grep.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_grep.add_argument("--limit", type=int, default=20, help="max files in the result")
-    p_grep.add_argument("--max-hits", type=int, default=5, help="max lines per file")
-    p_grep.add_argument("--json", action="store_true")
-    p_grep.set_defaults(func=cmd_grep)
-
-    p_lint = sub.add_parser("lint", help="check links, orphans, frontmatter, size")
-    p_lint.add_argument("--wiki")
-    p_lint.add_argument("--json", action="store_true")
-    p_lint.add_argument("--max-items", type=int, default=30)
-    p_lint.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_lint.set_defaults(func=cmd_lint)
-
-    p_stats = sub.add_parser("stats", help="wiki size and link statistics")
-    p_stats.add_argument("--wiki")
-    p_stats.add_argument("--json", action="store_true")
-    p_stats.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_stats.set_defaults(func=cmd_stats)
-
-    p_reindex = sub.add_parser("reindex", help="rebuild index.md from the pages")
-    p_reindex.add_argument("--wiki")
-    p_reindex.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_reindex.set_defaults(func=cmd_reindex)
-
-    p_status = sub.add_parser("status", help="wiki status, last import and recent activity")
-    p_status.add_argument("--wiki")
-    p_status.add_argument("--limit", type=int, default=6)
-    p_status.add_argument("--json", action="store_true")
-    p_status.set_defaults(func=cmd_status)
-
-    p_dash = sub.add_parser("dashboard", help="render an HTML dashboard of the wiki")
-    p_dash.add_argument("--wiki")
-    p_dash.add_argument("--out", help="output path (default: <wiki>/.wiki-cache/dashboard.html)")
-    p_dash.add_argument("--refresh", type=int, default=30,
-                        help="auto-reload interval in seconds, 0 = off")
-    p_dash.add_argument("-v", "--verbose", action="store_true")
-    p_dash.set_defaults(func=cmd_dashboard)
-
-    p_relink = sub.add_parser("relink", help="point source references at the original files")
-    p_relink.add_argument("--wiki")
-    p_relink.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_relink.set_defaults(func=cmd_relink)
-
-    p_sync = sub.add_parser("sync", help="bring a corpus up to date with its folders; announce texts to the PII vault")
-    p_sync.add_argument("--wiki")
-    p_sync.add_argument("--no-pii", dest="no_pii", action="store_true",
-                        help="do not announce the texts to the PII vault service")
-    p_sync.add_argument("--release", action="store_true",
-                        help="only let go everything this wiki or corpus announced to the PII vault service")
-    p_sync.add_argument("--drop", metavar="SOURCE", help="forget a folder of the corpus and its files")
-    p_sync.add_argument("--json", action="store_true")
-    p_sync.add_argument("-v", "--verbose", action="store_true", help="progress on stderr")
-    p_sync.set_defaults(func=cmd_sync)
-
-    p_files = sub.add_parser("files", help="list the files of a corpus with the text to read")
-    p_files.add_argument("--wiki")
+    p_files = add("files", cmd_files, "the files with the text to read and their summary status")
+    p_files.add_argument("--status", choices=list(STATUSES))
+    p_files.add_argument("--query", help="words in name, title or folder")
     p_files.add_argument("--limit", type=int, default=50)
     p_files.add_argument("--offset", type=int, default=0)
     p_files.add_argument("--unreadable", action="store_true", help="the files that gave no text, and why")
-    p_files.add_argument("--json", action="store_true")
-    p_files.set_defaults(func=cmd_files)
 
-    p_sources = sub.add_parser("sources", help="the folders a corpus took in, with counts and reachability")
-    p_sources.add_argument("--wiki")
-    p_sources.add_argument("--json", action="store_true")
-    p_sources.set_defaults(func=cmd_sources)
+    p_summaries = add("summaries", cmd_summaries, "which file kinds and files get a summary page")
+    p_summaries.add_argument("--kinds", metavar="K,K", help=f"{','.join(FILE_KINDS)}; '' or none = no kind")
+    p_summaries.add_argument("--pick", action="append", metavar="FILE")
+    p_summaries.add_argument("--unpick", action="append", metavar="FILE")
 
-    p_pending = sub.add_parser("pending", help="imported files of a wiki without a source page yet")
-    p_pending.add_argument("--wiki")
-    p_pending.add_argument("--json", action="store_true")
-    p_pending.set_defaults(func=cmd_pending)
+    p_summary = add("summary", cmd_summary, "the summary page of one file")
+    p_summary.add_argument("--file", required=True, metavar="ORIGINAL")
+
+    add("pending", cmd_pending, "files to summarise: changed since their page (old) or without one (miss)")
+
+    p_chat = add("chat", cmd_chat, "the collections of a chat; change or reset its choice", wiki=False)
+    p_chat.add_argument("--session", help="chat id (default: LLM_WIKI_SESSION)")
+    p_chat.add_argument("--dir", help="the chat's folder (default: stored, LLM_WIKI_DIR or here)")
+    p_chat.add_argument("--set", metavar="NAME")
+    switch = p_chat.add_mutually_exclusive_group()
+    switch.add_argument("--on", dest="on", action="store_true", default=None)
+    switch.add_argument("--off", dest="on", action="store_false")
+    p_chat.add_argument("--reset", action="store_true", help="back to the preset")
+
+    add("migrate", cmd_migrate, "bring earlier corpora and wikis into the one kind (idempotent)", wiki=False)
+
+    for name, func, help_text in (("search", cmd_search, "files and pages for a query"),
+                                  ("grep", cmd_grep, "a pattern inside the texts of the files")):
+        command = add(name, func, help_text, wiki=False, verbose=True)
+        command.add_argument("pattern" if name == "grep" else "query")
+        target = command.add_mutually_exclusive_group()
+        target.add_argument("--wiki", help="only this collection")
+        target.add_argument("--all", action="store_true", help="every readable collection")
+        command.add_argument("--on-demand", dest="on_demand", action="store_true",
+                             help="also every on-demand collection")
+        command.add_argument("--with", dest="with_wikis", action="append", metavar="NAME[,NAME]",
+                             help="also these collections")
+        if name == "search":
+            command.add_argument("--limit", type=int, default=10)
+            command.add_argument("--type", help="page type, or `file`")
+        else:
+            command.add_argument("--limit", type=int, default=20, help="max files in the result")
+            command.add_argument("--max-hits", type=int, default=5, help="max lines per file")
+
+    add("list", cmd_list, "all collections with visibility, rights and counts", wiki=False)
+    add("which", cmd_which, "print the resolved collection")
+
+    p_perms = add("permissions", cmd_permissions, "effective rights for this user")
+    p_guard = add("guard", cmd_guard, "check a right; exit 3 when denied")
+    p_guard.add_argument("--right", choices=list(PERMISSIONS), required=True)
+
+    p_grant = add("grant", cmd_grant, "edit a collection's policy file", json_out=False)
+    p_grant.add_argument("--user", help="user name (omit for all users)")
+    p_grant.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
+    p_grant.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
+
+    p_config = add("config", cmd_config, "general or per-collection rights; visibility", json_out=False)
+    p_config.add_argument("--search", type=search_mode, help="with --wiki: always or on-demand")
+    p_config.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
+    p_config.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
+    p_config.add_argument("--create", action=argparse.BooleanOptionalAction, default=None)
+
+    p_reg = add("register", cmd_register, "add a collection to the own list", wiki=False, json_out=False)
+    p_reg.add_argument("name")
+    p_reg.add_argument("path")
+    p_reg.add_argument("--scope", default="private", choices=["private", "shared"])
+    p_reg.add_argument("--search", type=search_mode, help="always or on-demand (default)")
+
+    p_rename = add("rename", cmd_rename, "rename a collection: list entry and folder", wiki=False)
+    p_rename.add_argument("old")
+    p_rename.add_argument("new")
+    folder = p_rename.add_mutually_exclusive_group()
+    folder.add_argument("--folder", metavar="NAME", help="rename the folder to NAME")
+    folder.add_argument("--keep-folder", dest="keep_folder", action="store_true", help="rename the list entry only")
+    p_rename.add_argument("--list", metavar="FILE", help="maintainers: rename inside this global or team list file")
+
+    p_unreg = add("unregister", cmd_unregister, "remove a collection from the own list", wiki=False, json_out=False)
+    p_unreg.add_argument("name")
+    p_unreg.add_argument("--keep-pii", dest="keep_pii", action="store_true",
+                         help="leave what was announced to the PII vault (others still use it)")
+
+    p_lint = add("lint", cmd_lint, "check links, orphans, frontmatter, size", verbose=True)
+    p_lint.add_argument("--max-items", type=int, default=30)
+    add("stats", cmd_stats, "page and link statistics", verbose=True)
+    add("reindex", cmd_reindex, "rebuild index.md (pages) and files.md (files)", json_out=False, verbose=True)
+    p_status = add("status", cmd_status, "status, last import and recent activity")
+    p_status.add_argument("--limit", type=int, default=6)
+    p_dash = add("dashboard", cmd_dashboard, "render an HTML dashboard", json_out=False, verbose=True)
+    p_dash.add_argument("--out", help="output path (default: <collection>/.wiki-cache/dashboard.html)")
+    p_dash.add_argument("--refresh", type=int, default=30, help="auto-reload interval in seconds, 0 = off")
+    add("relink", cmd_relink, "write the Original: and Text: lines of source pages", json_out=False, verbose=True)
 
     args = parser.parse_args(argv)
+    JSON_ERRORS = bool(getattr(args, "json", False))
+    for key in ("name", "wiki", "set", "old", "new"):
+        value = getattr(args, key, None)
+        if isinstance(value, str) and not (key == "wiki" and any(char in value for char in "/\\~")):
+            setattr(args, key, nfc(value))
+    if getattr(args, "with_wikis", None):
+        args.with_wikis = [nfc(item) for item in args.with_wikis]
     if getattr(args, "global_scope", False) and not args.path:
         args.path = str(Path.home() / "wiki")
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except Exception as exc:  # noqa: BLE001 - with --json a surface gets an answer it can read
+        if not JSON_ERRORS:
+            raise
+        die(f"unexpected error: {type(exc).__name__}: {exc}", 1)
+    return 1
 
 
 if __name__ == "__main__":

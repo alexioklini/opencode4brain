@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Project corpus and PII preparation for wiki.py (stdlib only).
+"""File layer of a collection and PII preparation for wiki.py (stdlib only).
 
-A corpus is a wiki without written pages: the files of a project are converted and listed,
-nothing is summarised and no model is involved. A search answers with a list of files; the
-agent picks which to read. It lives in the same lists (global, team, private) and takes part
-in searches the same way a wiki does.
+Every collection has a file layer: the files of its sources are converted and listed, nothing
+is summarised and no model is involved. Summary pages (written by the agent) are optional.
 
-Marker: `corpus.json` in the root. The files are those of `.wiki-cache/imports/index.json`,
-which `wiki.py import` maintains; `.wiki-cache/corpus/files.json` is the list derived from it.
+Marker: `collection.json` in the storage location, with the sources and their filters and the
+choice of what gets a summary. `corpus.json` (the earlier corpus marker) is read the same way.
+The files are those of `.wiki-cache/imports/index.json`, which `wiki.py` maintains;
+`.wiki-cache/corpus/files.json` is the list derived from it and `files.md` its readable form.
 
-PII preparation (both kinds): the texts an agent will read later – converted originals, text
-sources, wiki pages – are announced to the PII vault service, which searches them in the
-background and keeps what it found while the file is held here. Reading the file in a chat
-then costs no detection. Without `~/.config/opencode/piivault.url` and `piivault.key` (or
-PII_VAULT_URL / PII_VAULT_KEY) nothing is sent; everything else works the same.
+PII preparation: the texts an agent will read later – converted originals, text sources,
+pages – are announced to the PII vault service, which searches them in the background and keeps
+what it found while the file is held here. Reading the file in a chat then costs no detection.
+Without `~/.config/opencode/piivault.url` and `piivault.key` (or PII_VAULT_URL / PII_VAULT_KEY)
+nothing is sent; everything else works the same.
 """
 
 from __future__ import annotations
@@ -31,34 +31,79 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-MARKER = "corpus.json"
+MARKER = "collection.json"
+LEGACY_MARKER = "corpus.json"
+TYPE_MODES = ("all", "only", "except")
 TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 HEADING_RE = re.compile(r"^\s{0,3}(#{1,4})\s+(.+?)\s*#*\s*$")
 MAX_TEXT_BYTES = 30 * 1024 * 1024      # a text longer than this is not announced
 BATCH_CHARS = 2_000_000                # per request to the service
-INDEX_LINES = 2000                     # index.md lists at most this many files
+INDEX_LINES = 2000                     # files.md lists at most this many files
 RESEND_AFTER = 3600                    # a text the service does not hold yet is sent again after this
 
-INDEX_HEAD = """# Corpus Index
+FILES_HEAD = """# Files
 
-Files of this corpus, one per line: `- name — title  (folder, changed)`. Nothing here is a
-summary; read the file itself. `python scripts/wiki.py search "<words>"` lists matching files
-with the path to read (`Text:`), `python scripts/wiki.py files` lists all.
+Files of this collection, one per line: `- name — title  (folder, changed)`. Nothing here is a
+summary. `wiki.py search "<words>"` or `wiki.py files` name the text to read (`Text:`).
 """
+
+# wiki.py sets this to its kind table (extension -> pdf, word, excel, ppt, mail, text, image, code).
+FILE_KIND = lambda path: "text"  # noqa: E731
 
 
 def is_corpus(root: Path) -> bool:
-    return (root / MARKER).is_file()
+    """A collection still marked the earlier way (`corpus.json`)."""
+    return (root / LEGACY_MARKER).is_file() and not (root / MARKER).is_file()
+
+
+def has_marker(root: Path) -> bool:
+    return (root / MARKER).is_file() or (root / LEGACY_MARKER).is_file()
+
+
+def _size(value) -> float | int:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = 50.0
+    return int(number) if number.is_integer() else number
+
+
+def normalize_source(item) -> dict | None:
+    """One source with all its fields; earlier records (`mode`, no filters) included."""
+    if not isinstance(item, dict) or not item.get("path"):
+        return None
+    types = item.get("types") if isinstance(item.get("types"), dict) else {}
+    mode = str(types.get("mode") or "all").lower()
+    mode = mode if mode in TYPE_MODES else "all"
+    kinds = [str(kind) for kind in types.get("kinds") or [] if kind] if mode != "all" else []
+    return {
+        "path": str(item["path"]),
+        "file": bool(item.get("file")),
+        "recursive": item.get("recursive") is not False,
+        "exclude": [str(entry) for entry in item.get("exclude") or [] if entry],
+        "types": {"mode": mode, "kinds": kinds},
+        "max_size": _size(item.get("max_size", 50)),
+    }
 
 
 def load_marker(root: Path) -> dict:
-    try:
-        data = json.loads((root / MARKER).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data.setdefault("kind", "corpus")
-    data.setdefault("sources", [])
-    return data
+    data = None
+    for name in (MARKER, LEGACY_MARKER):
+        try:
+            data = json.loads((root / name).read_text(encoding="utf-8"))
+            break
+        except (OSError, ValueError):
+            continue
+    data = data if isinstance(data, dict) else {}
+    out = {key: value for key, value in data.items() if key not in ("kind", "version", "sources", "summaries")}
+    out = {"kind": "collection", "version": 1, **out}
+    out["sources"] = [source for source in map(normalize_source, data.get("sources") or []) if source]
+    summaries = data.get("summaries") if isinstance(data.get("summaries"), dict) else {}
+    out["summaries"] = {
+        "kinds": [str(kind) for kind in summaries.get("kinds") or [] if kind],
+        "files": [str(file) for file in summaries.get("files") or [] if file],
+    }
+    return out
 
 
 def save_marker(root: Path, data: dict) -> None:
@@ -67,18 +112,29 @@ def save_marker(root: Path, data: dict) -> None:
 
 def write_json(path: Path, data, indent: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
-    os.replace(temp, path)
+    write_text(path, json.dumps(data, ensure_ascii=False, indent=indent) + "\n")
 
 
-def add_source(root: Path, source: Path, mode: str, max_size: float = 50.0) -> None:
-    """Remembers a folder or file that was imported, so that `sync` can look at it again."""
+def write_text(path: Path, text: str) -> None:
+    """Whole or not at all; a temporary name of its own, so two writers never share one."""
+    temp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        temp.write_text(text, encoding="utf-8")
+        os.replace(temp, path)
+    finally:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+
+
+def add_source(root: Path, source: dict) -> dict:
+    """Remembers a source (folder or file) with its filters, so that `sync` looks at it again."""
     data = load_marker(root)
-    entry = {"path": str(source), "mode": mode, "max_size": max_size, "file": source.is_file()}
-    if entry not in data["sources"]:
-        data["sources"] = [item for item in data["sources"] if item.get("path") != str(source)] + [entry]
-        save_marker(root, data)
+    entry = normalize_source(source)
+    data["sources"] = [item for item in data["sources"] if item["path"] != entry["path"]] + [entry]
+    save_marker(root, data)
+    return entry
 
 
 def drop_source(root: Path, source: Path) -> bool:
@@ -209,8 +265,9 @@ def files(root: Path, previous: list[dict] = ()) -> list[dict]:
             "headings": headings,
             "bytes": int(size or 0),
             "text_bytes": text_stat.st_size,
-            "modified": dt.datetime.fromtimestamp(mtime / 1e9).strftime("%Y-%m-%d"),
-            "kind": entry.get("kind") or "text",
+            "modified": dt.datetime.fromtimestamp(mtime / 1e9).isoformat(timespec="seconds"),
+            "kind": FILE_KIND(source),
+            "conversion": entry.get("kind") or "text",
             "sha256": digest,
         })
     return out
@@ -245,32 +302,28 @@ def unreadable(root: Path) -> list[dict]:
 
 
 def source_folders(root: Path) -> list[dict]:
-    """The folders (or single files) the corpus took in, with how many listed files and files
-    without text lie below each and whether it can be reached just now."""
+    """The sources with their filters, how many listed files and files without text lie below
+    each, and whether it can be reached just now."""
     listed = [Path(row.get("original") or "") for row in listing(root)]
     without = [Path(row["original"]) for row in unreadable(root)]
     out = []
     for item in load_marker(root).get("sources", []):
-        path = Path(str(item.get("path") or ""))
-        if not str(path):
-            continue
+        path = Path(item["path"])
         try:
             reachable = path.exists()
         except OSError:
             reachable = False
         out.append({
-            "path": str(path),
-            "file": bool(item.get("file")),
-            "max_size": item.get("max_size", 50.0),
+            **item,
             "reachable": reachable,
-            "files": sum(1 for f in listed if f == path or below(path, f)),
-            "unreadable": sum(1 for f in without if f == path or below(path, f)),
+            "files": sum(1 for f in listed if below(path, f)),
+            "unreadable": sum(1 for f in without if below(path, f)),
         })
     return out
 
 
 def rebuild(root: Path) -> list[dict]:
-    """Writes the file list and index.md from the import records."""
+    """Writes the file list (`.wiki-cache/corpus/files.json` and `files.md`) from the import records."""
     path = root / ".wiki-cache" / "corpus" / "files.json"
     try:
         previous = json.loads(path.read_text(encoding="utf-8"))
@@ -279,19 +332,17 @@ def rebuild(root: Path) -> list[dict]:
     listing = files(root, previous if isinstance(previous, list) else [])
     write_json(path, listing, indent=1)
     listing = [located(root, entry) for entry in listing]
-    lines = [INDEX_HEAD, f"{len(listing)} files, as of {dt.datetime.now():%Y-%m-%d %H:%M}.", ""]
+    lines = [FILES_HEAD, f"{len(listing)} files, as of {dt.datetime.now():%Y-%m-%d %H:%M}.", ""]
     for entry in listing[:INDEX_LINES]:
         title = "" if entry["title"] == Path(entry["name"]).stem else f" — {entry['title']}"
-        lines.append(f"- {entry['name']}{title}  ({entry['folder']}, {entry['modified']})")
+        lines.append(f"- {entry['name']}{title}  ({entry['folder']}, {str(entry['modified'])[:10]})")
     missing = unreadable(root)
     if missing:
         lines += ["", f"{len(missing)} more files gave no text (scans while OCR is off, or broken files); "
                       "`wiki.py files --unreadable` lists them."]
     if len(listing) > INDEX_LINES:
         lines.append(f"- … and {len(listing) - INDEX_LINES} more: use `wiki.py search` or `wiki.py files`.")
-    temp = root / "index.md.tmp"
-    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.replace(temp, root / "index.md")
+    write_text(root / "files.md", "\n".join(lines) + "\n")
     return listing
 
 
@@ -300,6 +351,15 @@ def located(root: Path, entry: dict) -> dict:
     it, so that it holds for every user of a share."""
     text = Path(entry["text"])
     return entry if text.is_absolute() else dict(entry, text=str(root / text))
+
+
+def stored_count(root: Path) -> int:
+    """How many files the stored list holds; reads nothing else (for quick overviews)."""
+    try:
+        data = json.loads((root / ".wiki-cache" / "corpus" / "files.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    return len(data) if isinstance(data, list) else 0
 
 
 def listing(root: Path) -> list[dict]:
@@ -335,7 +395,7 @@ def search(root: Path, query: str, limit: int, wiki_name: str) -> list[dict]:
                 score += 1
         if score > 0 or not terms:
             rows.append({
-                "wiki": str(root), "wiki_name": wiki_name, "kind": "corpus", "score": round(score, 2),
+                "wiki": str(root), "wiki_name": wiki_name, "kind": "file", "score": round(score, 2),
                 "title": entry["name"], "path": entry["text"], "original": entry["original"],
                 "folder": entry["folder"], "bytes": entry["bytes"], "updated": entry["modified"],
                 "document_title": entry["title"], "type": "file", "snippet": "",
@@ -344,10 +404,16 @@ def search(root: Path, query: str, limit: int, wiki_name: str) -> list[dict]:
     return rows[:limit] if limit else rows
 
 
-def prune(root: Path, reachable: list[Path], dropped: list[Path] = ()) -> list[str]:
-    """Drops the files that are gone, and the records no file carries any more (the earlier
-    state of a file that changed). Only below folders that could be read just now: a share
-    that is offline loses nothing. Everything below `dropped` goes, whether it exists or not."""
+def prune(root: Path, reachable: list[Path], dropped: list[Path] = (), kept: set[str] | None = None,
+          protected: list[Path] = (), protect=None) -> list[str]:
+    """Drops the files that are gone or no longer taken in, and the records no file carries any
+    more (the earlier state of a file that changed).
+
+    Only below the sources in `reachable` that could be read just now: a share that is offline
+    loses nothing. With `kept` (the files the last run took in, filters applied) a file below
+    them that is not in it goes; without, a file that no longer exists. Everything below
+    `dropped` goes, whether it exists or not. Nothing below `protected` (sources offline just now)
+    goes, nor a file `protect(path)` says another source takes in."""
     index = imports_index(root)
     gone: list[str] = []
     orphaned: list[str] = []
@@ -358,8 +424,11 @@ def prune(root: Path, reachable: list[Path], dropped: list[Path] = ()) -> list[s
         paths = dict(entry_paths(entry))
         for source in list(paths):
             path = Path(source)
+            if any(below(base, path) for base in protected) or (protect is not None and protect(source)):
+                continue
             if any(below(base, path) for base in dropped) or (
-                    any(below(base, path) for base in reachable) and not path.exists()):
+                    any(below(base, path) for base in reachable)
+                    and (source not in kept if kept is not None else not path.exists())):
                 del paths[source]
                 gone.append(source)
         if not paths:

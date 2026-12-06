@@ -375,7 +375,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		}
 		// Corpora kept up to date on a schedule: »brain-setup wissen sync <name>«, no model.
 		for _, w := range local.Wissen {
-			if w.Schedule == nil || !wikiNamePattern.MatchString(w.Name) {
+			if w.Schedule == nil || !validWikiName(w.Name) {
 				continue
 			}
 			for i, part := range cronParts(w.Schedule.Cron) {
@@ -383,7 +383,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				if i > 0 {
 					n = strings.Replace(n, " (brain-wiki ", fmt.Sprintf(" · %d (brain-wiki ", i+1), 1)
 				}
-				want[n] = plan{def: specialAgent{Name: "Wissen " + w.Name}, command: "wissen sync " + w.Name,
+				want[n] = plan{def: specialAgent{Name: "Wissen " + w.Name}, command: "wissen sync " + wikiArg(w.Name),
 					mode: "schedule", sched: &agentSchedule{Cron: part, TZ: w.Schedule.TZ}}
 			}
 		}

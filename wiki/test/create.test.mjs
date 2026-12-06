@@ -16,7 +16,7 @@ function sandbox() {
   fs.writeFileSync(path.join(folder, "vertrag", "mietvertrag.md"), "# Mietvertrag\n\nText.\n")
   fs.writeFileSync(path.join(folder, "notiz.txt"), "Notiz.\n")
   const env = { ...childEnv(process.env, home), HOME: home, USERPROFILE: home, LLM_WIKI_REGISTRY: path.join(home, "llm-wiki.json") }
-  for (const key of ["LLM_WIKI", "PII_VAULT_URL", "PII_VAULT_KEY", "XDG_CONFIG_HOME"]) delete env[key]
+  for (const key of ["LLM_WIKI", "PII_VAULT_URL", "PII_VAULT_KEY", "XDG_CONFIG_HOME", "LLM_WIKI_HOME", "LLM_WIKI_SESSION", "OPENCODE_SESSION_ID"]) delete env[key]
   return { home, folder, env }
 }
 
@@ -37,23 +37,36 @@ test("the installed copy of wiki.py goes before the packaged one", () => {
   assert.equal(findScript(path.join(home, "nichts"), path.join(home, "leer"), {}), "")
 })
 
-test("a corpus is created for a folder, taken in and listed", async () => {
+test("a collection is created for a folder, taken in and listed", async () => {
   const { home, folder, env } = sandbox()
   const result = await createCorpus({ folder, name: "akten" }, { env, script })
-  assert.deepEqual({ ...result, converted: 0 }, { ok: true, name: "akten", path: path.join(folder, ".wiki"), files: 2, unreadable: 0, converted: 0, pii: "not configured" })
-  assert.match(summary(result), /Korpus „akten“ angelegt: 2 Dateien\. Im Chat: \/wiki use akten/)
-  assert.ok(fs.existsSync(path.join(folder, ".wiki", "corpus.json")))
+  const target = path.join(home, "Wissen", "akten")
+  assert.deepEqual({ ...result, converted: 0 }, { ok: true, name: "akten", path: target, files: 2, unreadable: 0, converted: 0, pii: "not configured" })
+  assert.equal(summary(result), "„akten“ angelegt: 2 Dateien.")
+  assert.ok(fs.existsSync(path.join(target, "collection.json")))
+  assert.ok(!fs.existsSync(path.join(folder, ".wiki")))
   const registry = JSON.parse(fs.readFileSync(path.join(home, "llm-wiki.json"), "utf8"))
-  assert.equal(registry.wikis.akten.path, path.join(folder, ".wiki"))
-  // Again for the same folder: the same corpus, nothing doubled.
-  assert.equal((await createCorpus({ folder, name: "akten" }, { env, script })).files, 2)
+  assert.equal(registry.wikis.akten.path, target)
+  // Again for the same folder: the same collection where it is stored, nothing doubled, no new storage.
+  const moved = path.join(home, "Woanders", "akten")
+  fs.mkdirSync(path.dirname(moved))
+  fs.renameSync(target, moved)
+  registry.wikis.akten.path = moved
+  fs.writeFileSync(path.join(home, "llm-wiki.json"), JSON.stringify(registry))
+  const again = await createCorpus({ folder, name: "akten" }, { env, script })
+  assert.deepEqual([again.ok, again.path, again.files], [true, moved, 2])
+  assert.ok(!fs.existsSync(target))
   // The name belongs to this folder: another folder does not get it.
   const other = path.join(home, "anders")
   fs.mkdirSync(other)
   const refused = await createCorpus({ folder: other, name: "akten" }, { env, script })
-  assert.equal(refused.ok, false)
-  assert.match(refused.error, /schon vergeben/)
-  assert.ok(!fs.existsSync(path.join(other, ".wiki")))
+  assert.deepEqual(refused, { ok: false, error: "Den Namen gibt es schon." })
+  assert.equal(JSON.parse(fs.readFileSync(path.join(moved, "collection.json"), "utf8")).sources.length, 1)
+  // A storage folder that is in use by something else: the fixed sentence, never wiki.py's own text.
+  fs.mkdirSync(path.join(home, "Wissen", "voll"), { recursive: true })
+  fs.writeFileSync(path.join(home, "Wissen", "voll", "x.txt"), "x")
+  assert.deepEqual(await createCorpus({ folder, name: "voll" }, { env, script }),
+    { ok: false, error: "Der Ordner ist nicht leer. Bitte einen leeren Ordner wählen." })
 })
 
 test("what cannot work is said without running anything", async () => {
@@ -61,16 +74,31 @@ test("what cannot work is said without running anything", async () => {
   const calls = []
   const exec = async (...args) => (calls.push(args), { code: 1, stdout: "", stderr: "" })
   for (const [input, pattern] of [
-    [{ folder: "relativ", name: "a" }, /vollem Pfad/],
-    [{ folder: path.join(folder, "fehlt"), name: "a" }, /Kein Ordner/],
-    [{ folder, name: "../oben" }, /Name darf/],
-    [{ folder, name: "" }, /Name darf/],
+    [{ folder: "relativ", name: "a" }, /^Bitte einen Ordner wählen\.$/],
+    [{ folder: path.join(folder, "fehlt"), name: "a" }, /^Nicht erreichbar\.$/],
+    [{ folder, name: "../oben" }, /^Der Name ist nicht zulässig\.$/],
+    [{ folder, name: "" }, /^Der Name ist nicht zulässig\.$/],
   ]) {
     const result = await createCorpus(input, { env, script, exec })
     assert.equal(result.ok, false)
     assert.match(result.error, pattern)
   }
   assert.equal(calls.length, 0)
-  assert.match((await createCorpus({ folder, name: "a" }, { env, script: "", exec })).error, /wiki\.py nicht gefunden/)
-  assert.match((await createCorpus({ folder, name: "a" }, { env, script, exec })).error, /Python 3\.10/)
+  assert.equal((await createCorpus({ folder, name: "a" }, { env, script: "", exec })).error, "Wissen ist noch nicht eingerichtet.")
+  assert.equal((await createCorpus({ folder, name: "a" }, { env, script, exec })).error, "Wissen ist noch nicht eingerichtet.")
+  // wiki.py's own words (stderr, `error`) never reach the panel.
+  const answers = [{ code: 0, stdout: "", stderr: "" }, { code: 0, stdout: '{"wikis": []}', stderr: "" },
+    { code: 2, stdout: '{"error": "Traceback /secret/path", "code": 2, "reason": "busy"}', stderr: "Traceback" }]
+  const scripted = async () => answers.shift() || { code: 1, stdout: "", stderr: "boom" }
+  assert.equal((await createCorpus({ folder, name: "a" }, { env, script, exec: scripted })).error, "Läuft gerade schon.")
+})
+
+test("the side panel shows no internals, explanations or raw errors", () => {
+  for (const file of ["src/gui.tsx", "src/create.js", "gui-experimental.cjs"]) {
+    const text = fs.readFileSync(path.join(root, file), "utf8")
+    for (const banned of ["voller Pfad", "Texterkennung", "Umgewandelt", "Liste(n)", "wiki.py nicht gefunden", "Python 3.10 oder",
+      "werden durchsuchbar", "Herkunft der Liste", "Fehlgeschlagen:", "lastLine", "error.message", "\"Links\"", "dashboard.json"]) {
+      assert.ok(!text.includes(banned), `${file}: ${banned}`)
+    }
+  }
 })

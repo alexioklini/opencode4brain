@@ -40,19 +40,46 @@ class AppViewsTest(unittest.TestCase):
         rows = {Path(r["path"]).name: r for r in self.json("sources", "--wiki", "akte")["sources"]}
         self.assertFalse(rows["mails"]["reachable"])
 
-    def test_pending_names_imports_without_a_source_page(self) -> None:
+    def test_pending_names_files_meant_for_a_summary_and_changed_ones(self) -> None:
         root = self.box.root / "wiki"
         self.json("init", str(root), "--name", "notizen")
         src = self.box.root / "quellen"
         src.mkdir()
-        for name in ("a", "b"):
+        for name in ("a", "b", "c"):
             (src / f"{name}.md").write_text(f"# {name}\n", encoding="utf-8")
-        self.json("import", str(src), "--wiki", "notizen", "--no-pii")
+        (src / "d.py").write_text("x = 1\n", encoding="utf-8")
+        self.json("source", "add", str(src), "--wiki", "notizen", "--no-pii")
         (root / "sources" / "a.md").write_text(
-            f"---\ntitle: A\ntype: source\nraw: {src / 'a.md'}\n---\n# A\n", encoding="utf-8")
-        data = self.json("pending", "--wiki", "notizen")
-        self.assertEqual((data["imported"], data["with_page"]), (2, 1))
-        self.assertEqual([r["name"] for r in data["pending"]], ["b.md"])
+            f"---\ntitle: A\ntype: source\nraw: {src / 'a.md'}\nupdated: 2999-01-01\n---\n# A\n", encoding="utf-8")
+        (root / "sources" / "c.md").write_text(
+            f"---\ntitle: C\ntype: source\nraw: {src / 'c.md'}\nupdated: 2000-01-01\n---\n# C\n", encoding="utf-8")
+        status = lambda data: {row["name"]: row["status"] for row in data["files"]}  # noqa: E731
+        self.assertEqual(status(self.json("files", "--wiki", "notizen")),
+                         {"a.md": "ok", "b.md": "none", "c.md": "old", "d.py": "none"})
+        self.assertEqual(self.json("summaries", "--wiki", "notizen", "--kinds", "text"), {
+            "wiki": str(root), "kinds": ["text"], "files": []})
+        self.assertEqual(self.json("summaries", "--wiki", "notizen", "--pick", str(src / "d.py"))["files"],
+                         [str(src / "d.py")])
+        data = self.json("files", "--wiki", "notizen")
+        self.assertEqual(status(data), {"a.md": "ok", "b.md": "miss", "c.md": "old", "d.py": "miss"})
+        self.assertEqual(data["counts"], {"ok": 1, "old": 1, "miss": 2, "none": 0})
+        self.assertEqual([r["status"] for r in data["files"]], ["old", "miss", "miss", "ok"])
+        row = next(r for r in data["files"] if r["name"] == "a.md")
+        self.assertEqual((row["kind"], row["page"], row["summarized"]), ("text", "sources/a.md", "2999-01-01"))
+        self.assertRegex(row["modified"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")
+        pending = [r["name"] for r in self.json("pending", "--wiki", "notizen")["files"]]
+        self.assertEqual((pending[0], sorted(pending[1:])), ("c.md", ["b.md", "d.py"]))
+        self.assertEqual(self.json("summaries", "--wiki", "notizen", "--kinds", "")["kinds"], [])
+        self.json("summaries", "--wiki", "notizen", "--kinds", "text")
+        self.assertTrue(self.json("status", "--wiki", "notizen")["last_sync"].startswith("20"))
+        only = self.json("files", "--wiki", "notizen", "--status", "miss", "--query", "py")
+        self.assertEqual((only["total"], [r["name"] for r in only["files"]]), (1, ["d.py"]))
+        self.json("summaries", "--wiki", "notizen", "--kinds", "none", "--unpick", str(src / "d.py"))
+        self.assertEqual(status(self.json("files", "--wiki", "notizen"))["d.py"], "none")
+        one = self.json("summary", "--wiki", "notizen", "--file", str(src / "a.md"))
+        self.assertEqual((one["status"], one["page"], one["title"], one["markdown"]), ("ok", "sources/a.md", "A", "# A\n"))
+        self.assertEqual(self.json("summary", "--wiki", "notizen", "--file", str(src / "b.md"))["markdown"], "")
+        self.assertEqual(self.box.run("summaries", "--wiki", "notizen", "--kinds", "bilder").returncode, 2)
         self.assertNotEqual(self.box.run("pending", "--wiki", "notizen-x").returncode, 0)
 
     def test_reason_codes(self) -> None:

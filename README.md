@@ -272,6 +272,23 @@ The chat is the JSON `opencode session export` prints (messages, reasoning, tool
 results). The router learns who sent it from `userKey` (header `x-user-token`). Needs `baseURL`
 and `apiKey`; without the vault only plain text is possible.
 
+### `/wissen`
+
+**Wissen in diesem Chat** (since plugin 0.16.0; terminal and desktop, the app has the same
+window): every collection of the wiki plugin with its number of files, in two groups
+**Dabei** / **Nicht dabei**, a search over the names, one switch per collection
+(terminal: Enter; desktop: click) and **Zurücksetzen** (terminal `ctrl+r`), offered only when
+the choice differs from the preset. A new chat starts with all collections set to „Immer dabei“
+plus those stored inside the chat's working directory; the choice is kept per chat. Everything
+goes through `wiki.py chat --session <id> --dir <directory> [--set NAME --on|--off | --reset] --json`
+of the wiki plugin (`~/.config/opencode/skills/llm-wiki/scripts/wiki.py`, run with the
+plugin's own Python if set up, else `python3`/`python`); in the desktop app the main process
+runs it (IPC `wissen`), the window cannot start programs; on Windows a Store alias (exit 9009)
+or a Python without our JSON answer makes it try the next one. Without the wiki plugin or Python:
+„Wissen ist noch nicht eingerichtet.“ Errors show only the fixed sentence for wiki.py's `reason`
+(never its `error` text), otherwise „Das hat nicht geklappt.“ Needs a wiki plugin that knows `chat` (see
+[docs/plan-wissen-vereint.md](docs/plan-wissen-vereint.md)).
+
 ## Tools
 
 How much of a tool's result is searched for **new** personal data. Known values are always
@@ -583,20 +600,25 @@ Remove it by deleting `python-env`, `skills/office-files` and `skills/office-cre
 
 ## Wiki (optional)
 
-[`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: a Markdown
-knowledge base with markitdown ingestion, a `/wiki` command and a desktop side panel. Since
-1.5.0 it also keeps a **project corpus** (the files of a folder, converted and listed, no
-pages written, no model involved) and announces the texts of a wiki or corpus to the PII
-vault ahead of time, so that reading them in a chat costs no detection. It
-does not need the router and is installed on its own, with its own version and tags
-(`wiki-vX.Y.Z`):
+[`wiki/`](wiki) holds **opencode-wiki**, a separate plugin in this repository: **knowledge
+collections** for the agent. Since 2.0.0 there is one kind: a collection has one storage
+location (default `~/Wissen/<name>`) and any number of **sources** (folders or files, read where
+they lie, never copied) with filters per source (subfolders, folders left out, file kinds,
+size). Every collection lists and converts its files (markitdown, OCR through the router if set
+up); summary pages are written by the agent only for chosen file kinds or files. Which
+collections a chat sees is chosen per chat (`always` / `on-demand`, window „Wissen in diesem
+Chat“ through `/wissen` and in the app); the plugin hands the chat to every `wiki.py` the agent
+runs. Texts are announced to the PII vault ahead of time, so that reading them in a chat costs
+no detection. Earlier corpora and wikis are taken over by `wiki.py migrate` (only the generated
+`.wiki` folder inside a source moves; everything else is converted in place). It does not need
+the router and is installed on its own, with its own version and tags (`wiki-vX.Y.Z`):
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.8.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.0::path:wiki"
 ```
 
 or from `opencode-wiki-<version>.zip` in the releases. Installation and use:
-[`wiki/README.md`](wiki/README.md); how wiki and corpus work: [`docs/wiki.md`](docs/wiki.md).
+[`wiki/README.md`](wiki/README.md); how collections work: [`docs/wiki.md`](docs/wiki.md).
 
 ## Setting a device up and bringing it up to date: brain-setup
 
@@ -692,6 +714,7 @@ the way:
 | [docs/plan-office.md](docs/plan-office.md): Office and PDF files | done (0.8.0, `wiki-v1.7.0`); designed new documents (`office-create`) built for 0.12.0, **not yet published**. **Open:** the Windows side was never run on a Windows machine. |
 | [docs/plan-ansichten.md](docs/plan-ansichten.md): phase 4, views from the LLM; sharing and assigning agents | 4.S sharing and 4.Z assigning done (`setup-v0.10.0`, router 0.1.286); model test 4.0 done ([result](docs/plan-ansichten-4.0-ergebnis.md): JSON stays the format, replacing the block inside the chat works; rhapsody-4.1 and canto-4 decide); the views themselves (4.1–4.7) **open**, next 4.1 |
 | [docs/plan-wiki-gui.md](docs/plan-wiki-gui.md): managing wikis and corpora in the app | W1–W4 done (`setup-v0.10.0`, `wiki-v1.8.0`); **open:** central lists through the router (W5), central sync (W6), side panel text (W7), sync on folder change |
+| [docs/plan-wissen-vereint.md](docs/plan-wissen-vereint.md): one kind of collection (files always, pages on request), sources with filters, knowledge per chat | released 06.12.2026: `wiki-v2.0.0` (one kind, `collection.json`, sources with filters, summary status, `chat`, `migrate`, JSON errors with a fixed `reason`), `/wissen` in terminal and desktop (plugin 0.16.0) and the app's „Wissen“ page (`setup-v0.13.0`); review fixes in: migration never moves a user's folder, `init` only into an empty folder, storage location never a source. **Open:** a real migration of existing collections on a device in use, Windows |
 
 ## Development
 
@@ -710,7 +733,8 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 |---|---|
 | `src/core.js` | shared: what is collected from a request, turning streams back, vault client, review helpers |
 | `src/server.js` | hooks at the model boundary (`context`, `title`, `compaction`, `generate`, `http.response`, `tool execute.before`) and the review event |
-| `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa`, `/feedback` (the app's chat: `setup/ui/pii.js`) |
+| `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-status`, `/moa`, `/feedback`, `/wissen` (the app's chat: `setup/ui/pii.js`) |
+| `src/wissen.js` | `/wissen`: running `wiki.py chat` and the two groups (inlined into `dist/tui.js` and `dist/gui-experimental.cjs`, not into the app) |
 | `src/office.js` | Office and PDF files: where the environment lies, what has to be set up, fetching and checking the packages, copying the skill (inlined into `dist/server.js`) |
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |

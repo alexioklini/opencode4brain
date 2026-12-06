@@ -14,7 +14,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   view: readView(), chats: null, chatsError: '', folders: [], home: '', dir: store('dir'), more: false,
   autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '', local: null, edit: null,
   q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1', wissen: store('open.wissen') === '1' },
-  wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '',
+  wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
@@ -950,6 +950,7 @@ function drawChatBar(id) {
   bar.innerHTML = '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>';
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
+  wissenBarButton(bar, c);
 }
 function chatFolderMenu(anchor, c) {
   var dirs = (state.folders || []).slice(), cur = c.directory || state.home;
@@ -1514,13 +1515,14 @@ function open(what) {
 function sheet(html, wide) {
   var o = $('overlay'), s = $('sheet');
   s.className = 'sheet' + (wide ? ' wide' : '');
+  o.classList.remove('w-side-open');
   s.innerHTML = html;
   o.classList.remove('hidden');
   return s;
 }
 function closeSheet() {
   $('overlay').classList.add('hidden');
-  $('overlay').classList.remove('open-op');
+  $('overlay').classList.remove('open-op', 'w-side-open');
   opLog = null;
   render();
 }

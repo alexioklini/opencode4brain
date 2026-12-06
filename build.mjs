@@ -50,8 +50,9 @@ const copyTree = (from, to) => {
 copyTree(path.join(root, "skills"), path.join(out, "skills"))
 writeFileSync(path.join(out, "skills", "office-files", "scripts", "msg_extract.py"),
   readFileSync(path.join(root, "wiki", "skills", "llm-wiki", "scripts", "msg_extract.py")))
-writeFileSync(path.join(out, "tui.js"), esm("tui.js"))
-writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n' + stamp + read("core.js") + "\n" + read("gui.js"))
+// Knowledge per chat (/wissen) for terminal and desktop only; the app has its own.
+writeFileSync(path.join(out, "tui.js"), esm("tui.js", read("wissen.js")))
+writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n' + stamp + read("core.js") + "\n" + read("wissen.js") + "\n" + read("gui.js"))
 // The brain-setup app's chat shows the same review (setup/ui/pii.js): the core goes in as it is,
 // closed in a function, so its names do not meet the window's. Generated, committed with the
 // app (Go embeds setup/ui), so building the app needs no node.

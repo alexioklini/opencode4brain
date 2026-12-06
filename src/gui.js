@@ -4,6 +4,8 @@
 // Review of new findings: one table for the whole batch. Chips filter by type, every row
 // has the three choices, bulk buttons act on what is shown, one button applies everything.
 // /pii lists what the chat holds with its ratings, and the decisions remembered for all chats.
+// /wissen switches the collections of the wiki plugin on and off for the chat (the script runs
+// in the main process: the window cannot start programs).
 const { Plugin, Command, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 
@@ -19,6 +21,12 @@ const ServiceIpc = Ipc.define({
     settings: { output: Schema.String },
     // /v1/feedback… of the router, with the user's key as x-user-token.
     feedback: { input: Schema.Struct({ method: Schema.String, path: Schema.String, body: Schema.String }), output: Schema.String },
+    // Knowledge of one chat through `wiki.py chat`; change: "" (read), "on", "off" (with name) or "reset".
+    // Answers {data} or {error} as JSON.
+    wissen: {
+      input: Schema.Struct({ session: Schema.String, directory: Schema.String, change: Schema.String, name: Schema.String }),
+      output: Schema.String,
+    },
   },
 })
 
@@ -43,6 +51,8 @@ exports.default = Plugin.define({
   main(ctx) {
     const fs = require("node:fs")
     const os = require("node:os")
+    const wissen = createWissenRunner({ spawn: require("node:child_process").spawn, exists: (file) => fs.existsSync(file),
+      path: require("node:path"), env: process.env, home: os.homedir(), platform: process.platform })
     const options = piiResolveOptions(ctx.options, (file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
     const targets = {
       vault: { base: String(options.vaultURL || "").replace(/\/+$/, ""), key: options.vaultKey },
@@ -73,6 +83,15 @@ exports.default = Plugin.define({
           body: input.body || undefined,
         })
         return JSON.stringify({ status: response.status, body: await response.text() })
+      },
+      wissen: async (input) => {
+        // Only the one command, with what the window may choose.
+        if (!["", "on", "off", "reset"].includes(input.change) || !input.session) return JSON.stringify({ error: WISSEN_FAILED })
+        try {
+          return JSON.stringify({ data: await wissen(wissenChatArgs(input.session, input.directory, input.change, input.name)) })
+        } catch (error) {
+          return JSON.stringify({ error: wissenMessage(error) })
+        }
       },
       call: async (input) => {
         const target = targets[input.target]
@@ -596,9 +615,9 @@ exports.default = Plugin.define({
       } catch (error) {
         return fail(error)
       }
-      openDialog("MoA-Läufe dieser Sitzung", "large", (view) => {
+      openDialog("MoA-Läufe dieses Chats", "large", (view) => {
         view.root.style.cssText += ";max-height:60vh;overflow:auto"
-        if (!runs.length) view.root.append(el("div", MUTED, "Keine MoA-Läufe in dieser Sitzung (der Router behält sie eine Stunde)."))
+        if (!runs.length) view.root.append(el("div", MUTED, "Keine MoA-Läufe in diesem Chat."))
         for (const run of runs) {
           const box = el("section", "border:" + LINE + ";border-radius:8px;padding:10px 12px")
           const started = moaStarted(run)
@@ -715,6 +734,78 @@ exports.default = Plugin.define({
       })
     }
 
+    // ---- /wissen: which collections take part in this chat ---------------------------------
+
+    async function openWissen(session) {
+      const say = (error) => ctx.toast.show({ variant: "error", title: "Wissen", description: wissenMessage(error) })
+      // The chat's working directory decides which collections it starts with.
+      const directory = session.directory || (session.location && session.location.directory) || ""
+      const ask = async (change, name) => {
+        const answer = JSON.parse(await ipc.wissen({ session: session.id, directory, change, name: name || "" }))
+        if (answer.error) throw new Error(answer.error)
+        return answer.data
+      }
+      const state = { data: null, query: "", busy: false }
+      try {
+        state.data = await ask("")
+      } catch (error) {
+        return say(error)
+      }
+      const run = async (view, change, name) => {
+        if (state.busy) return
+        state.busy = true
+        try {
+          state.data = await ask(change, name)
+        } catch (error) {
+          say(error)
+        } finally {
+          state.busy = false
+        }
+        view.render()
+      }
+      const row = (view, item) => {
+        const node = el("button", "display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:8px;"
+          + "background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer")
+        node.type = "button"
+        node.setAttribute("role", "switch")
+        node.setAttribute("aria-checked", String(Boolean(item.on)))
+        node.setAttribute("aria-label", item.name)
+        const text = el("span", "flex:1;min-width:0;display:flex;flex-direction:column")
+        text.append(el("strong", "font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", item.name))
+        text.append(el("span", MUTED, wissenFiles(item.files)))
+        const track = el("span", "position:relative;flex:none;width:34px;height:20px;border-radius:999px;background:"
+          + (item.on ? "color-mix(in srgb, currentColor 70%, transparent)" : "color-mix(in srgb, currentColor 18%, transparent)"))
+        track.append(el("span", "position:absolute;top:2px;left:" + (item.on ? "16px" : "2px") + ";width:16px;height:16px;border-radius:50%;background:Canvas"))
+        node.append(text, track)
+        node.addEventListener("click", () => void run(view, item.on ? "off" : "on", item.name))
+        return node
+      }
+      openDialog("Wissen in diesem Chat", "normal", (view) => {
+        const search = el("input", "padding:5px 8px;border-radius:6px;border:" + LINE + ";background:transparent;color:inherit;font:inherit")
+        search.type = "search"
+        search.placeholder = "Suchen"
+        search.setAttribute("aria-label", "Suchen")
+        search.setAttribute("data-search", "")
+        search.value = state.query
+        search.addEventListener("input", () => { state.query = search.value; view.render() })
+        view.root.append(search)
+        const list = el("div", "display:flex;flex-direction:column;max-height:50vh;overflow:auto")
+        list.setAttribute("data-scroll", "")
+        const groups = wissenGroups(state.data, state.query)
+        for (const [label, items] of [["Dabei", groups.on], ["Nicht dabei", groups.off]]) {
+          if (!items.length) continue
+          list.append(el("div", "font-size:11.5px;font-weight:600;opacity:.7;text-transform:uppercase;letter-spacing:.05em;padding:8px 6px 4px", label))
+          for (const item of items) list.append(row(view, item))
+        }
+        if (!groups.on.length && !groups.off.length) {
+          list.append(el("div", "opacity:.7;padding:12px 6px", ((state.data && state.data.collections) || []).length ? "Keine Treffer." : "Keine Sammlungen."))
+        }
+        view.root.append(list)
+        if (state.data && state.data.changed) view.button(view.footer, "Zurücksetzen", "ghost", () => void run(view, "reset"))
+        view.button(view.footer, "Schließen", "contrast", () => view.close())
+      })
+    }
+
     async function openStatus() {
       const info = { dialog: !!dialog, autoReview: options.autoReview, url: options.vaultURL, options }
       if (vault) {
@@ -751,7 +842,7 @@ exports.default = Plugin.define({
       run: () => {
         if (!vault) return toast("Der PII-Dienst ist nicht eingerichtet.", "error")
         const sessionID = currentSession()
-        if (!sessionID) return toast("Keine Sitzung geöffnet.")
+        if (!sessionID) return toast("Kein Chat geöffnet.")
         openFindings(sessionID)
       },
     }))
@@ -766,8 +857,23 @@ exports.default = Plugin.define({
       slash: { name: "feedback", arguments: true },
       run: (input) => {
         const session = ctx.sessions.current()
-        if (!session) return toast("Keine Sitzung geöffnet.")
+        if (!session) return toast("Kein Chat geöffnet.")
         void openFeedback(session, input)
+      },
+    }))
+
+    ctx.add(Command, () => ({
+      id: "wissen",
+      title: "Wissen in diesem Chat",
+      description: "Wissen in diesem Chat",
+      keywords: "wissen wiki sammlung sammlungen korpus",
+      group: "Wissen",
+      section: "session",
+      slash: { name: "wissen" },
+      run: () => {
+        const session = ctx.sessions.current()
+        if (!session) return ctx.toast.show({ variant: "default", title: "Wissen", description: "Kein Chat geöffnet." })
+        void openWissen(session)
       },
     }))
 
@@ -782,7 +888,7 @@ exports.default = Plugin.define({
       run: () => {
         if (!router) return toast("baseURL und apiKey des Routers fehlen in den Plugin-Optionen.", "error")
         const sessionID = currentSession()
-        if (!sessionID) return toast("Keine Sitzung geöffnet.")
+        if (!sessionID) return toast("Kein Chat geöffnet.")
         void openMoa(sessionID)
       },
     }))

@@ -1,13 +1,14 @@
 # opencode-wiki
 
-Markdown-Wissensbasis für opencode: Import von PDF, Office und Outlook-`.msg` über
-markitdown, der Befehl `/wiki` und ein Side-Panel in der Desktop-App. Dazu der
-**Projektkorpus**: die Dateien eines Ordners, umgewandelt und gelistet, ohne dass ein Modell
-Seiten schreibt. Eigenständiges
-Plugin; es braucht opencode4brain nicht und den LLM-Router nur für OCR.
+Wissenssammlungen für opencode: Ordner und Dateien werden durchsuchbar (PDF, Office,
+Outlook-`.msg`, Text, Code über markitdown), Zusammenfassungsseiten schreibt das Modell nur für
+gewählte Dateiarten oder Dateien. Dazu das Wissen je Chat, der Befehl `/wiki` und ein
+Side-Panel in der Desktop-App. Eigenständiges Plugin; es braucht opencode4brain nicht und den
+LLM-Router nur für OCR.
 
-Wie alles zusammenhängt – Wiki und Korpus, Aufnehmen, Suche, Rechte, Vorab-Prüfung beim
-PII-Dienst – steht in [`docs/wiki.md`](../docs/wiki.md); hier stehen Installation und Bedienung.
+Wie alles zusammenhängt – Sammlung, Quellen, Zusammenfassungen, Wissen je Chat, Suche, Rechte,
+Vorab-Prüfung beim PII-Dienst – steht in [`docs/wiki.md`](../docs/wiki.md); hier stehen
+Installation und Bedienung.
 
 Voraussetzungen: opencode ≥ 2.4.1, Python 3.10+, `uv` (für markitdown und OCR). Der
 LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
@@ -17,7 +18,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.8.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.0::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -75,86 +76,104 @@ opencode neu starten.
 ## Erste Schritte
 
 ```sh
-# persönliches Wiki anlegen (~/wiki); am Mac python3, unter Windows python oder py -3
-python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py init --global
-
-# Quelle aufnehmen (in-place, nichts wird kopiert)
-python3 ~/.config/opencode/skills/llm-wiki/scripts/wiki.py ingest "/pfad/zum/ordner" --wiki global -v
+W=~/.config/opencode/skills/llm-wiki/scripts/wiki.py   # am Mac python3, unter Windows python oder py -3
+python3 $W init --name "Projekt Kreditprozess"          # Speicherort ~/Wissen/Projekt Kreditprozess
+python3 $W source add "/pfad/zum/ordner" --wiki "Projekt Kreditprozess" -v
+python3 $W search "angebot 2025"
 ```
 
-Im Chat: `/wiki`, `/wiki use <name>`, `/wiki list`, `/wiki search <begriff>`,
-`/wiki mode <name> always|on-demand|active`, `/wiki rename <alt> <neu>`, `/wiki lint`,
-`/wiki sync [name]`, `/wiki files [name]`.
+Im Chat genügt „mach diesen Ordner durchsuchbar“; der Skill führt die Befehle aus. Befehl
+`/wiki` (Liste), `/wiki status [name]`, `/wiki search <begriff>`,
+`/wiki mode <name> always|on-demand`, `/wiki rename <alt> <neu>`, `/wiki sync [name]`,
+`/wiki files [name]`, `/wiki pending [name]`, `/wiki sources [name]`, `/wiki lint [name]`.
 
-## Projektkorpus
+## Sammlungen (ab 2.0.0)
 
-Ein Korpus ist die zweite Art von Projekt neben dem Wiki. Er nimmt die Dateien eines Ordners
-auf, wandelt sie in Text um und listet sie. Es werden keine Seiten geschrieben und kein
-Modell gefragt; das Aufnehmen kostet nur die Umwandlung.
+Es gibt nur noch eine Art. Was früher „Korpus“ (Ordner durchsuchbar) und „Wiki“
+(Wissenssammlung mit Seiten) hieß, ist dasselbe: **Dateien immer, Seiten auf Wunsch.**
+
+- **Speicherort und Quellen getrennt.** Eine Sammlung hat einen Speicherort (Vorgabe
+  `~/Wissen/<Name>`) mit `collection.json`, `files.md` (Dateiliste), `index.md` (Seiten),
+  `log.md`, den Seitenordnern und `.wiki-cache/`. Dazu beliebig viele Quellen (Ordner oder
+  Dateien), die nur am Ort gelesen werden; kopiert wird nichts mehr (`--copy` und `raw/`
+  entfallen, ein altes `raw/` wird weiter gelesen). `init` legt nur in einem leeren Ordner an
+  und überschreibt kein `index.md`/`log.md`, das es nicht selbst schrieb; der Speicherort ist
+  nie selbst eine Quelle, liegt er in einer, bleibt er bei deren Aufnahme außen vor.
+- **Filter je Quelle:** `--no-recursive` (ohne Unterordner), `--exclude DIR` (ganze Ordner
+  auslassen), `--types only|except --kinds pdf,word` (Dateiarten), `--max-size MB`.
+  `source set` ändert die Filter und gleicht ab, `source remove` nimmt eine Quelle samt
+  ihren Dateien heraus, `sources` zeigt Quellen, Filter, Zahlen und Erreichbarkeit.
+  Dateiarten: `pdf`, `word`, `excel`, `ppt`, `mail`, `text`, `image`, `code`.
+- **Abgleich:** `sync` liest alle Quellen erneut: neue und geänderte Dateien werden
+  umgewandelt, entfernte oder nicht mehr erfasste gestrichen. Eine Datei mit gleicher Größe
+  und Änderungszeit wird nicht noch einmal gelesen; eine Quelle, die gerade nicht erreichbar
+  ist, behält ihre Dateien. Nur wer Schreibrecht hat, gleicht ab; alle anderen lesen, was
+  dabei entstand.
+- **Zusammenfassungen nur auf Wunsch:** `summaries --kinds pdf,word` bzw. `--pick <datei>`
+  legt fest, was eine Seite bekommen soll. Jede Datei hat einen Status: `ok` (Seite aktuell),
+  `old` (Datei nach der Seite geändert), `miss` (soll eine Seite bekommen, hat keine), `none`
+  (nicht vorgesehen). `files --status …` und `pending` (old + miss) zeigen ihn, `summary
+  --file <original>` die Seite einer Datei. Geschrieben wird nie automatisch, sondern im Chat.
+- **Suche:** `search` liefert Dateien (gefunden über Name, Ordner, Titel und Überschriften,
+  nicht den Inhalt) und Seiten (über den Inhalt) zusammen; eine Datei mit Seite erscheint
+  über ihre Seite. `grep` durchsucht die Texte selbst. `read` liefert für PDF und Office
+  nichts; gelesen wird immer die Textfassung (`Text:`).
+- **Zentrale Sammlungen auf einer Freigabe:** Die Textfassungen stehen in der Liste relativ
+  zum Speicherort, gelten also für jeden, gleich unter welchem Laufwerk er die Freigabe sieht;
+  die Originale stehen so darin, wie sie angegeben wurden (UNC-Pfade verwenden).
+- **Namen** dürfen Buchstaben (auch ä ö ü ß), Ziffern, Leerzeichen, `.`, `_` und `-` enthalten.
+- **Übernahme:** `wiki.py migrate` (beim ersten Start von 2.0.0 automatisch, wiederholbar)
+  gibt jeder Sammlung `collection.json`. Nur der erzeugte Ordner `<Quelle>/.wiki` eines
+  früheren Korpus zieht nach `~/Wissen/<Name>` um – wenn er unter dem Home-Ordner liegt und nur
+  enthält, was `init --corpus` anlegte; jeder andere Korpus (der Projektordner selbst, eine
+  Freigabe, ein `.wiki` mit eigenen Dateien) wird an Ort und Stelle umgestellt, Originale
+  werden nie bewegt. Ein früheres Wiki bekommt seine Quellen aus den Import-Manifesten zurück;
+  die aufgenommenen Dateien ohne Seite werden als „zusammenzufassen“ vorgemerkt.
+
+## Wissen je Chat
+
+Jede Sammlung ist entweder **immer dabei** (`always`, Vorgabe für neue und zentrale) oder
+**auf Anfrage** (`on-demand`; das frühere `active` gilt als `on-demand`). Ein neuer Chat
+beginnt mit allen „immer dabei“ und den „auf Anfrage“-Sammlungen, deren Speicherort im
+Arbeitsverzeichnis des Chats liegt (nicht, wenn das der Home-Ordner ist). Der Benutzer kann das je Chat ändern; die Wahl steht in
+`~/.config/opencode/llm-wiki-chats/<Sitzung>.json` (nach 90 Tagen aufgeräumt).
 
 ```sh
-wiki.py init --corpus --name projekt-x        # legt ./.wiki im aktuellen Ordner an
-wiki.py import /pfad/zum/ordner --wiki projekt-x
-wiki.py sync --wiki projekt-x                 # Ordner erneut ansehen
-wiki.py search "angebot 2025"                 # Dateien mit dem Pfad, den der Agent liest
-wiki.py files --wiki projekt-x                # alle Dateien; --unreadable: die ohne Text
+wiki.py chat --session ID --dir D --json                 # Wissen dieses Chats
+wiki.py chat --session ID --set "Projekt X" --on|--off   # an- oder abwählen
+wiki.py chat --session ID --reset                        # zurück zur Vorbelegung
 ```
 
-Im Chat genügt „lege einen Korpus für diesen Ordner an“; der Skill führt die Befehle aus.
-In der Desktop-App geht es auch ohne Chat: im Side-Panel **Korpus …** (siehe „Side-Panel“).
-
-- **Was ein Korpus ist:** ein Ordner mit `index.md`, `log.md` und der Markierung
-  `corpus.json` (darin die aufgenommenen Ordner). Listen, Suchmodi und Rechte gelten wie
-  beim Wiki; `wiki.py list` zeigt in der Spalte `kind`, was ein Korpus ist, und unter
-  `pages` die Zahl seiner Dateien. `index.md` und `log.md` schreibt das Skript selbst.
-- **Ein Ordner je Projekt.** Ohne Pfad legt `init --corpus` den Korpus als `.wiki` im
-  aktuellen Ordner an; ein Import dieses Ordners lässt ihn aus.
-- **Suche:** `search` sieht bei einem Korpus auf Dateiname, Ordner, Titel und Überschriften,
-  **nicht auf den Inhalt**, und liefert eine Dateiliste ohne Textauszüge: je Treffer Name,
-  `Text:` (die Textfassung, die der Agent mit `read` liest), `Original:`, Ordner, Größe und
-  Datum. In einer Suche über mehrere Projekte stehen Wiki-Seiten und Korpus-Dateien
-  untereinander. `grep` durchsucht wie bisher die Texte selbst. Gedacht ist die Namenssuche
-  für Ordner bis zu einigen Hundert Dateien; `index.md` listet höchstens 2 000.
-- **Abgleich:** `sync` wandelt neue und geänderte Dateien um, streicht entfernte und
-  schreibt die Liste neu. Eine Datei, deren Größe und Änderungszeit gleich geblieben sind,
-  wird nicht noch einmal gelesen. Ein Ordner, der gerade nicht erreichbar ist (Freigabe
-  offline), behält seine Dateien in der Liste. Der Skill ruft `sync` zu Beginn der Arbeit mit
-  einem Korpus auf; es gibt keinen Hintergrunddienst. `sync --drop <ordner>` nimmt einen
-  Ordner wieder heraus.
-- **Zentrale Korpora auf einer Freigabe:** `sync` und `import` führt nur aus, wer
-  Schreibrecht auf den Korpus hat. Alle anderen lesen die Liste, die dabei entstand; `sync`
-  meldet ihnen das und endet ohne Fehler. Die Textfassungen stehen in der Liste relativ zum
-  Korpus, gelten also für jeden, gleich unter welchem Laufwerk er die Freigabe sieht; die
-  Originale stehen so darin, wie sie beim Aufnehmen angegeben wurden (UNC-Pfade verwenden).
-- **Scans:** Der Korpus übernimmt die Einstellung `ocr` (siehe unten) und schaltet OCR nicht
-  von sich aus ein. Mit `reject` steht ein gescanntes PDF unter `files --unreadable`; nach
-  dem Umstellen auf `router` nimmt der nächste `sync` es auf.
-
-Auch ein Wiki nennt jetzt die Textfassung: `search` und `grep` geben neben `Original:` den
-Pfad `Text:` aus, und `relink` schreibt ihn in die Quellenseiten. `read` liefert für ein PDF
-oder eine Office-Datei keinen Text; gelesen wird deshalb immer die Textfassung.
+Das Plugin setzt für jeden Shell-Befehl des Agenten `LLM_WIKI_SESSION` und `LLM_WIKI_DIR`
+(Hooks `tool` `execute.before` und `shell` `create.before`) und nennt dem Modell die
+Sammlungen des Chats in einem Satz (`session` `context`). `search` und `grep` ohne `--wiki`,
+`--with` oder `--all` durchsuchen genau diese; Schreibbefehle ohne `--wiki` nehmen die eine
+beschreibbare Sammlung des Chats und brechen bei mehreren mit Exit 2 und den Namen ab. Fehlt
+`LLM_WIKI_SESSION`, gilt `OPENCODE_SESSION_ID`, das opencode jedem Shell-Befehl des Agenten
+mitgibt (nicht aber der Befehlsvorlage `/wiki`: dort gilt die Vorbelegung des Ordners).
+Fenster dafür gibt es im Terminal, in der Desktop-App und in Brain Agent (opencode4brain).
 
 ### Vorab-Prüfung beim PII-Dienst
 
 Ist der PII-Dienst von opencode4brain eingerichtet (`~/.config/opencode/piivault.url` und
 `piivault.key`, oder `PII_VAULT_URL` und `PII_VAULT_KEY`), melden `import` und `sync` dort
 die Texte an, die ein Agent später liest: die Textfassungen der aufgenommenen Dateien, beim
-Wiki zusätzlich die Seiten. Der Dienst sucht sie im Hintergrund durch; das Lesen im Chat
+Sammlung auch die Seiten, `index.md` und `files.md`. Der Dienst sucht sie im Hintergrund durch; das Lesen im Chat
 kostet dann keine Erkennung mehr.
 
 - Geschickt wird nur, was neu ist oder sich geändert hat; was es hier nicht mehr gibt, wird
-  freigegeben. Der Dienst behält die Funde, solange die Datei im Wiki oder Korpus liegt.
+  freigegeben. Der Dienst behält die Funde, solange die Datei in der Sammlung liegt.
 - Angemeldet wird unter `wiki:<Kennung>/file/<Pfad des Originals>` und
-  `wiki:<Kennung>/page/<Seite>`; die Kennung ist eine Zufallszahl je Wiki oder Korpus in
+  `wiki:<Kennung>/page/<Seite>`; die Kennung ist eine Zufallszahl je Sammlung in
   `.wiki-cache/pii/state.json`.
 - Der Dienst ist nie Voraussetzung: Ohne Einrichtung oder ohne Verbindung steht das in der
   Zeile `pii:` und alles andere läuft unverändert. `--no-pii` lässt die Anmeldung aus.
-- `wiki.py unregister <name>` gibt alles frei, was das Wiki oder der Korpus angemeldet hat
+- `wiki.py unregister <name>` gibt alles frei, was die Sammlung angemeldet hat
   (`--keep-pii`, wenn andere es weiter nutzen); `wiki.py sync --release` tut nur das.
-- An den Dienst gehen nur Texte von Dateien, die der Benutzer selbst in ein Wiki oder einen
-  Korpus aufgenommen hat.
+- An den Dienst gehen nur Texte von Dateien, die der Benutzer selbst in eine Sammlung
+  aufgenommen hat.
 
-## Mehrere Wikis: global, Team, privat
+## Mehrere Listen: global, Team, privat
 
 Für einen Rollout an viele Arbeitsplätze verweist `~/.config/opencode/llm-wiki.json` nur
 noch auf Listen. Die zentrale Datei und die globalen und Team-Listen pflegst und verteilst
@@ -167,7 +186,6 @@ du; die private Liste gehört dem Benutzer.
     { "file": "\\\\server\\share\\llm-wiki\\team-vertrieb.json", "scope": "team" },
     { "file": "llm-wiki.private.json", "scope": "private" }
   ],
-  "default": "handbuch",
   "permissions": { "create": true }
 }
 ```
@@ -187,22 +205,20 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 
 | `search` | Bedeutung | Vorgabe für |
 |---|---|---|
-| `always` | bei jeder Suche dabei | globale und Team-Listen |
-| `on-demand` | nur auf Wunsch (`--on-demand`, `--with <name>`) | – |
-| `active` | nur, solange es das aktive Wiki ist | private Wikis |
+| `always` | in jedem Chat dabei | globale und Team-Listen, neu angelegte |
+| `on-demand` | nur, wenn für den Chat gewählt (oder im Arbeitsverzeichnis gespeichert) | private ohne Angabe |
 
-- **Suche:** `/wiki search <begriff>` durchsucht das aktive Wiki und alle `always`-Wikis.
-  Mit `--on-demand` kommen die `on-demand`-Wikis dazu, mit `--with <name>` einzelne,
-  `--all` nimmt alle lesbaren, `--only-active` nur das aktive. Treffer tragen den
-  Wiki-Namen in eckigen Klammern.
+- **Suche:** ohne Schalter die Sammlungen des Chats; `--with <name>` nimmt einzelne dazu,
+  `--on-demand` alle `on-demand`-Sammlungen, `--all` alle lesbaren, `--wiki <name>` nur eine.
+  Treffer tragen den Namen der Sammlung in eckigen Klammern.
 - **Zentral gepflegt, lokal schreibgeschützt:** Einträge aus globalen und Team-Listen kann
   der Benutzer nicht ändern, abmelden oder überschreiben. Welchem Team jemand angehört,
   bestimmt, welche Team-Listen in seiner zentralen Datei stehen.
-- **Privat:** `wiki.py init --name …`, `register`, `use` und `config` schreiben nur in die
-  private Liste; dort stehen auch `active`, `default` und persönliche Rechte. Ob ein
-  eigenes Wiki immer mitsucht, stellt der Benutzer selbst ein:
-  im Chat `/wiki mode notizen always` (zurück: `/wiki mode notizen active`), am Skript
-  `wiki.py config --wiki notizen --search always`.
+- **Privat:** `wiki.py init --name …`, `register` und `config` schreiben nur in die
+  private Liste; dort stehen auch persönliche Rechte. Ob eine eigene Sammlung immer dabei
+  ist, stellt der Benutzer selbst ein: im Chat `/wiki mode notizen always` (zurück:
+  `/wiki mode notizen on-demand`), am Skript `wiki.py config --wiki notizen --search always`.
+  `active` und `default` aus früheren Versionen werden beim nächsten Schreiben entfernt.
 - **Rollout:** Die zentrale Datei wird vom Skript nicht mehr beschrieben, sobald sie
   `sources` enthält, und kann jederzeit neu verteilt werden. Pfade dürfen `~`, `$HOME`
   oder `%USERPROFILE%` enthalten; ein relativer `file`-Pfad gilt ab dem Ordner der
@@ -215,16 +231,16 @@ Eine Liste (`global.json`, `team-vertrieb.json`, …):
 - **Gleicher Name in zwei Listen:** global vor Team vor privat.
 - Ohne `sources` bleibt alles wie bisher in der einen Datei.
 
-`/wiki`, `/wiki list` und das Side-Panel zeigen je Wiki Herkunft, Suchmodus und ob eine
-normale Suche es erfasst; `wiki.py list` zusätzlich die Rechte und die Art (Wiki oder Korpus).
+`/wiki` und das Side-Panel zeigen je Sammlung Herkunft und Sichtbarkeit; `wiki.py list`
+zusätzlich Rechte, Dateien, Seiten und die Zahlen je Status.
 
-## Wiki umbenennen
+## Sammlung umbenennen
 
 ```sh
 wiki.py rename notizen merkzettel          # im Chat: /wiki rename notizen merkzettel
 ```
 
-benennt den Listeneintrag um und führt `default` und `active` mit. Der Ordner wird mit
+benennt den Listeneintrag und die Wahl in gespeicherten Chats um. Der Ordner wird mit
 umbenannt, wenn er wie das Wiki hieß (`…/notizen` → `…/merkzettel`); die Pfade im
 Umwandlungs-Cache werden dabei angepasst.
 
@@ -237,8 +253,7 @@ Umwandlungs-Cache werden dabei angepasst.
   ändert Eintrag und Ordner in dieser Liste; die Benutzer bekommen den neuen Namen mit
   dem nächsten Ausrollen der Liste.
 - Was der Befehl nicht findet: Projekt-Konfigurationen (`.opencode/llm-wiki.json` usw.),
-  die das Wiki beim alten Namen oder Pfad nennen, und ein per `/wiki use` gewähltes
-  zentrales Wiki bei anderen Benutzern. Für die Projekt-Konfiguration im aktuellen Ordner
+  die die Sammlung beim alten Namen oder Pfad nennen, und Chats anderer Benutzer. Für die Projekt-Konfiguration im aktuellen Ordner
   gibt er einen Hinweis aus.
 - Unter Windows scheitert das Umbenennen, solange ein Programm Dateien des Wikis geöffnet
   hat.
@@ -288,36 +303,37 @@ speichert die Antwort als Markdown im Cache. Dann nimmt der Import auch `.png .j
 
 ## Side-Panel
 
-Das Panel zeigt neben Kennzahlen und Quellen alle Wikis mit Herkunft (global, Team,
-privat), Suchmodus und einem Punkt für „bei einer normalen Suche dabei“; unten steht die
-OCR-Einstellung. Es liest `<wiki>/.wiki-cache/dashboard.json`, erzeugt durch `/wiki` oder
-`wiki.py dashboard`. Standard ist `~/wiki`; ein anderer Pfad über die Plugin-Option
-`wiki` in `opencode.json`:
+Das Panel zeigt eine Sammlung mit Kennzahlen (Seiten, Zusammenfassungen, Themen, Verweise,
+Seiten ohne Verweis, Dateien) und ihren Zusammenfassungen, darunter alle Sammlungen mit Herkunft
+(global, Team, privat), Sichtbarkeit und einem Punkt für „in jedem Chat dabei“. Beim Öffnen und
+bei **Aktualisieren** ruft es `wiki.py dashboard --out <Temp-Ordner>` auf und zeigt, was gerade
+gilt; in die Sammlung schreibt es dabei nichts. Gezeigt wird die erste erreichbare Sammlung der
+Liste (`wiki.py list`), `LLM_WIKI` oder eine feste über die Plugin-Option `wiki` (Name oder Pfad)
+in `opencode.json`:
 
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v1.8.0::path:wiki",
-      "options": { "wiki": "D:/kunden/a/wiki" } }
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.0::path:wiki",
+      "options": { "wiki": "Projekt Kreditprozess" } }
   ]
 }
 ```
 
-**Korpus anlegen (ab 1.6.0).** Der Knopf **Korpus …** im Kopf des Panels öffnet ein kleines
+**Neue Sammlung.** Der Knopf **Neue Sammlung …** im Kopf des Panels öffnet ein kleines
 Formular: Ordner (vorbelegt mit dem Ordner des offenen Chats; **Wählen…** öffnet den
-Ordner-Dialog des Systems, wo die App ihn anbietet), Name (aus dem Ordnernamen vorgeschlagen)
-und **Anlegen**. Das Panel legt den Korpus als `<Ordner>/.wiki` an, trägt ihn unter dem Namen in
-die private Liste ein und nimmt den Ordner auf – dasselbe wie `wiki.py init --corpus` und
-`wiki.py import`. Darunter steht danach, wie viele Dateien gelistet sind und wie viele keinen
-Text ergaben. Aktiv wird der Korpus dadurch nicht; das geschieht im Chat mit `/wiki use <name>`.
-Ein Name, der schon einem anderen Projekt gehört, wird abgelehnt. In der Liste der Wikis trägt
-ein Korpus das Schild „Korpus“.
+Ordner-Dialog), Name (aus dem Ordnernamen vorgeschlagen) und **Anlegen**. Das Panel legt die
+Sammlung in `~/Wissen/<Name>` an und nimmt den Ordner als Quelle auf – dasselbe wie
+`wiki.py init --name` und `wiki.py source add`. Sie ist danach in jedem Chat dabei. Ein Name,
+der schon einer anderen Sammlung gehört, wird abgelehnt („Den Namen gibt es schon.“); hat die
+Sammlung den Ordner schon als Quelle, wird er dort abgeglichen, wo sie liegt. Fehler zeigt das
+Panel nur als festen Satz (z. B. „Der Ordner ist nicht leer. Bitte einen leeren Ordner
+wählen.“), nie den Text von `wiki.py`.
 
 **In der Brain-Agent-App.** Wer die App von opencode4brain hat, verwaltet Wikis und Korpora
-dort unter **Wissen**: anlegen, Ordner hinzufügen und herausnehmen, regelmäßig abgleichen,
-Dateien ohne Text mit Grund, Suchen, Suchmodus, Rechte. Die App ruft dafür `wiki.py` auf;
-neu sind dafür die Befehle `sources` (Ordner eines Korpus) und `pending` (Quellen eines Wikis
-ohne Seite) sowie das Feld `reason` in `files --unreadable --json`. Siehe
+dort unter **Wissen**: anlegen, Quellen mit Filtern, abgleichen, Dateien mit
+Zusammenfassungs-Status, Suchen, Sichtbarkeit, Rechte. Die App ruft dafür nur `wiki.py … --json`
+auf (Schnittstelle in [`docs/plan-wissen-vereint.md`](../docs/plan-wissen-vereint.md)). Siehe
 [`docs/setup.md`](../docs/setup.md), Abschnitt 15.
 
 ## Entwicklung

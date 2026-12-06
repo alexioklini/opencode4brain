@@ -47,7 +47,7 @@ type appServer struct {
 	runs       agentRuns // the specialised agents started from this app
 	onQuit     func()
 	chat       chatState  // the chats of the left list (chat.go)
-	wissen     wikiJobs   // imports and syncs of wikis and corpora running in the background (wissen.go)
+	wissen     wikiJobs   // sources taken in and syncs of collections running in the background (wissen.go)
 	proxy      *chatProxy // the chat on the right (chat_proxy.go)
 }
 
@@ -326,7 +326,7 @@ type request struct {
 	Agent   json.RawMessage   `json:"agent"`  // own agents: the draft
 	Exec    json.RawMessage   `json:"exec"`   // own executions
 	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
-	Wissen  json.RawMessage   `json:"wissen"` // wikis and corpora (wissen.go)
+	Wissen  json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
 	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
 }
 
@@ -450,9 +450,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		// Own agents and executions are the user's – like a chat, no admin key.
 		a.localAction(w, path, req)
 		return
-	case "wissen/suggest", "wissen/detail", "wissen/create", "wissen/import", "wissen/sync", "wissen/drop", "wissen/search",
-		"wissen/mode", "wissen/use", "wissen/rights", "wissen/rename", "wissen/remove", "wissen/lint", "wissen/schedule", "wissen/write", "wissen/open":
-		// The user's own wikis and corpora; wiki.py checks the rights.
+	case "wissen/suggest", "wissen/detail", "wissen/create", "wissen/source-add", "wissen/source-set", "wissen/source-remove",
+		"wissen/sync", "wissen/summaries", "wissen/files", "wissen/summary", "wissen/search", "wissen/mode", "wissen/rights",
+		"wissen/rename", "wissen/remove", "wissen/schedule", "wissen/write", "wissen/open", "wissen/chat":
+		// The user's own collections and the knowledge of a chat; wiki.py checks the rights.
 		result, err := a.wissenAction(path, req.Wissen)
 		if err != nil {
 			fail(w, 400, err.Error())

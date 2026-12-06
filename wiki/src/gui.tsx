@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs"
+import { execFile } from "node:child_process"
 import { readFile } from "node:fs/promises"
-import { homedir } from "node:os"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { For, Show, createResource, createSignal } from "solid-js"
 import {
@@ -12,7 +12,7 @@ import {
   type PanelTab,
 } from "@opencode/plugin/gui"
 import { WikiIpc } from "./contract"
-import { createCorpus, suggestName, summary } from "./create.js"
+import { OTHER, childEnv, createCorpus, findPython, findScript, suggestName, summary } from "./create.js"
 
 const LINE = "1px solid rgba(128,128,128,0.25)"
 
@@ -46,7 +46,6 @@ interface WikiRow {
 interface Snapshot {
   generated?: string
   wiki?: string
-  active?: string
   name?: string
   scope?: string
   search?: string
@@ -69,12 +68,11 @@ function Kpi(props: { label: string; value: number }) {
 }
 
 const SCOPE: Record<string, string> = { global: "global", team: "Team", private: "privat", shared: "geteilt" }
-const SEARCH: Record<string, string> = { always: "immer", "on-demand": "bei Bedarf", active: "nur wenn aktiv" }
+const SEARCH: Record<string, string> = { always: "immer dabei", "on-demand": "auf Anfrage", active: "auf Anfrage" }
 
-function Badge(props: { text: string; title: string; strong?: boolean }) {
+function Badge(props: { text: string; strong?: boolean }) {
   return (
     <span
-      title={props.title}
       style={{
         border: LINE,
         "border-radius": "999px",
@@ -94,28 +92,22 @@ function WikiList(props: { rows: WikiRow[] }) {
   return (
     <div style={{ padding: "0 12px 10px" }}>
       <div style={{ "font-size": "10px", opacity: 0.6, "margin-bottom": "4px" }}>
-        Wikis · Herkunft · Suche
+        Wissen · Herkunft · Sichtbar
       </div>
       <For each={props.rows}>
         {(row) => (
           <div
-            title={row.path}
             style={{ display: "flex", "align-items": "center", gap: "6px", padding: "3px 0", opacity: row.reachable && row.readable ? 1 : 0.5 }}
           >
             <span
-              title={row.in_search ? "wird bei einer normalen Suche durchsucht" : "bei einer normalen Suche nicht dabei"}
               style={{ width: "7px", height: "7px", "border-radius": "50%", border: LINE, background: row.in_search ? "currentColor" : "transparent", flex: "none" }}
             />
             <span style={{ flex: 1, overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", "font-weight": row.current ? 700 : 400 }}>
               {row.name}
-              {row.current ? " (aktiv)" : ""}
               {!row.reachable ? " · nicht erreichbar" : !row.readable ? " · kein Leserecht" : ""}
             </span>
-            <Show when={row.kind === "corpus"}>
-              <Badge text="Korpus" title="Die Dateien eines Ordners, gelistet; eine Suche liefert Dateien" />
-            </Show>
-            <Badge text={SCOPE[row.scope] ?? row.scope} title="Herkunft der Liste: global, Team oder privat" />
-            <Badge text={SEARCH[row.search] ?? row.search} title="Suchmodus: immer, bei Bedarf oder nur wenn aktiv" strong={row.search === "always"} />
+            <Badge text={SCOPE[row.scope] ?? row.scope} />
+            <Badge text={SEARCH[row.search] ?? row.search} strong={row.search === "always"} />
           </div>
         )}
       </For>
@@ -126,7 +118,7 @@ function WikiList(props: { rows: WikiRow[] }) {
 const FIELD = { width: "100%", padding: "6px 8px", border: LINE, "border-radius": "6px", background: "transparent", color: "inherit" }
 const BUTTON = { cursor: "pointer", background: "transparent", color: "inherit", border: LINE, "border-radius": "6px", padding: "3px 8px" }
 
-/** A corpus for a folder: what "lege einen Korpus für diesen Ordner an" does in the chat. */
+/** A collection for a folder: what "mach diesen Ordner durchsuchbar" does in the chat. */
 function CorpusForm(props: { onDone: () => void }) {
   const ctx = usePlugin()
   const [folder, setFolder] = createSignal(ctx.sessions.current()?.directory ?? "")
@@ -140,29 +132,26 @@ function CorpusForm(props: { onDone: () => void }) {
     if (!named()) setName(suggestName(value))
   }
   const pick = async () => {
-    const [picked] = (await ctx.desktop?.pick?.({ directory: true, title: "Ordner für den Korpus" })) ?? []
+    const [picked] = (await ctx.desktop?.pick?.({ directory: true, title: "Ordner für die Sammlung" })) ?? []
     if (picked) take(picked)
   }
   const create = async () => {
     setBusy(true)
-    setNote("Ordner wird aufgenommen und umgewandelt …")
+    setNote("Läuft …")
     try {
       const result = JSON.parse(await ctx.main(WikiIpc).create(JSON.stringify({ folder: folder().trim(), name: name().trim() })))
       setNote(summary(result))
       if (result.ok) props.onDone()
-    } catch (error) {
-      setNote(`Fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`)
+    } catch {
+      setNote(OTHER)
     }
     setBusy(false)
   }
 
   return (
     <div style={{ padding: "0 12px 10px", display: "flex", "flex-direction": "column", gap: "6px" }}>
-      <div style={{ "font-size": "10px", opacity: 0.6 }}>
-        Korpus für einen Ordner: Dateien werden umgewandelt und gelistet, es werden keine Seiten geschrieben.
-      </div>
       <div style={{ display: "flex", gap: "6px" }}>
-        <input value={folder()} onInput={(event) => take(event.currentTarget.value)} placeholder="Ordner (voller Pfad)" style={FIELD} />
+        <input value={folder()} onInput={(event) => take(event.currentTarget.value)} placeholder="Ordner" style={FIELD} />
         <Show when={ctx.desktop?.pick}>
           <button onClick={pick} disabled={busy()} style={BUTTON}>Wählen…</button>
         </Show>
@@ -174,7 +163,7 @@ function CorpusForm(props: { onDone: () => void }) {
             setNamed(true)
             setName(event.currentTarget.value)
           }}
-          placeholder="Name, z. B. projekt-x"
+          placeholder="Name, z. B. Projekt Kreditprozess"
           style={FIELD}
         />
         <button onClick={create} disabled={busy() || !folder().trim() || !name().trim()} style={{ ...BUTTON, "white-space": "nowrap" }}>
@@ -219,10 +208,10 @@ function WikiPanel() {
       <div style={{ padding: "10px 12px", "border-bottom": LINE, display: "flex", gap: "8px", "align-items": "center" }}>
         <strong style={{ "font-size": "13px" }}>Wiki</strong>
         <span style={{ opacity: 0.6, overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", flex: 1 }}>
-          {data().wiki ?? ""}
+          {data().name ?? ""}
         </span>
-        <button onClick={() => setForm((open) => !open)} title="Einen Korpus für einen Ordner anlegen" style={BUTTON}>
-          {form() ? "Schließen" : "Korpus …"}
+        <button onClick={() => setForm((open) => !open)} style={BUTTON}>
+          {form() ? "Schließen" : "Neue Sammlung …"}
         </button>
         <button
           onClick={() => setTick((n) => n + 1)}
@@ -238,11 +227,11 @@ function WikiPanel() {
 
       <div style={{ display: "grid", "grid-template-columns": "repeat(3, 1fr)", gap: "6px", padding: "10px 12px" }}>
         <Kpi label="Seiten" value={kpi("pages")} />
-        <Kpi label="Quellen" value={kpi("sources")} />
-        <Kpi label="Concepts" value={kpi("concepts")} />
-        <Kpi label="Links" value={kpi("links")} />
-        <Kpi label="Waisen" value={kpi("orphans")} />
-        <Kpi label="Cache" value={kpi("cache_files")} />
+        <Kpi label="Zusammenfassungen" value={kpi("sources")} />
+        <Kpi label="Themen" value={kpi("concepts")} />
+        <Kpi label="Verweise" value={kpi("links")} />
+        <Kpi label="Ohne Verweis" value={kpi("orphans")} />
+        <Kpi label="Dateien" value={kpi("files")} />
       </div>
 
       <Show when={(data().wikis ?? []).length > 0}>
@@ -253,7 +242,7 @@ function WikiPanel() {
         <input
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
-          placeholder="Quellen filtern …"
+          placeholder="Zusammenfassungen filtern …"
           style={{ width: "100%", padding: "6px 8px", border: LINE, "border-radius": "6px", background: "transparent", color: "inherit" }}
         />
       </div>
@@ -275,7 +264,7 @@ function WikiPanel() {
       <div style={{ flex: 1, "overflow-y": "auto", padding: "0 12px 12px" }}>
         <Show
           when={(data().sources ?? []).length > 0}
-          fallback={<p style={{ opacity: 0.6 }}>Kein Dashboard gefunden. `wiki.py dashboard` ausführen.</p>}
+          fallback={<p style={{ opacity: 0.6 }}>Noch keine Zusammenfassungen.</p>}
         >
           <For each={sources()}>
             {(source) => (
@@ -298,40 +287,65 @@ function WikiPanel() {
       </div>
 
       <div style={{ padding: "6px 12px", "border-top": LINE, opacity: 0.55, "font-size": "10px" }}>
-        aktiv: {data().active ?? "auto"} · OCR:{" "}
-        {data().ocr?.mode === "router" ? data().ocr?.model || "Modell fehlt" : "aus"} · Stand {data().generated ?? "?"}
+        Stand {stand(data().generated)}
         <Show when={(data().warnings ?? []).length > 0}>
-          <div title={(data().warnings ?? []).join("\n")}>Hinweis: {(data().warnings ?? []).length} Liste(n) nicht lesbar</div>
+          <div>Nicht erreichbar</div>
         </Show>
       </div>
     </div>
   )
 }
 
+/** "2026-12-06T10:15:00" -> "06.12.2026 10:15". */
+function stand(value?: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value ?? "")
+  return match ? `${match[3]}.${match[2]}.${match[1]} ${match[4]}:${match[5]}` : "–"
+}
+
+function call(command: string[], args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(command[0], [...command.slice(1), ...args], { env, timeout: 120_000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout) => resolve(error ? "" : String(stdout || "")))
+  })
+}
+
 export default Plugin.define({
   i18n: { en: { title: "Wiki" }, de: { title: "Wiki" } },
   main(ctx) {
     const options = (ctx.options ?? {}) as { wiki?: unknown }
-    const configured =
-      typeof options.wiki === "string" && options.wiki.trim() ? options.wiki.trim() : ""
-    const root = configured || process.env.LLM_WIKI || join(homedir(), "wiki")
-    const dashboard = join(root, ".wiki-cache", "dashboard.json")
+    const configured = typeof options.wiki === "string" && options.wiki.trim() ? options.wiki.trim() : ""
+    const env = childEnv()
+
+    /** The panel shows one collection: the configured one, else LLM_WIKI, else the first of the list. Written fresh on every read. */
+    const snapshot = async () => {
+      const script = findScript(__dirname)
+      const python = script ? await findPython(env) : null
+      if (!script || !python) return "{}"
+      let target = configured || process.env.LLM_WIKI || ""
+      if (!target) {
+        try {
+          const rows = (JSON.parse(await call(python, [script, "list", "--json"], env)).wikis ?? []) as { name: string; exists: boolean }[]
+          target = rows.find((row) => row.exists)?.name ?? ""
+        } catch {}
+      }
+      if (!target) return "{}"
+      const out = join(tmpdir(), `opencode-wiki-panel-${process.pid}.html`)
+      await call(python, [script, "dashboard", "--wiki", target, "--refresh", "0", "--out", out], env)
+      try {
+        return await readFile(out.replace(/\.html$/, ".json"), "utf8")
+      } catch {
+        return "{}"
+      }
+    }
 
     ctx.provide(WikiIpc, {
-      read: async () => {
-        try {
-          return await readFile(dashboard, "utf8")
-        } catch {
-          return "{}"
-        }
-      },
+      read: snapshot,
       create: async (input) => {
         let request: { folder?: string; name?: string } = {}
         try {
           request = JSON.parse(input)
         } catch {}
-        // The list of wikis in the panel comes from the dashboard file: write it anew when there is one.
-        return JSON.stringify(await createCorpus(request, { packageRoot: __dirname, dashboard: existsSync(dashboard) ? root : "" }))
+        return JSON.stringify(await createCorpus(request, { packageRoot: __dirname }))
       },
     })
   },

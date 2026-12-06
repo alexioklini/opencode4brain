@@ -65,7 +65,8 @@ class OcrTest(unittest.TestCase):
     def convert(self, source: Path) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(SCRIPTS / "markitdown_convert.py"), str(source), "--json",
                                "--cache-dir", str(self.root / "cache")], capture_output=True, text=True,
-                              env=dict(os.environ))
+                              env={**{key: value for key, value in os.environ.items() if key != "XDG_CONFIG_HOME"},
+                                   "HOME": str(self.root), "USERPROFILE": str(self.root)})
 
     def test_default_and_unknown_modes_refuse(self) -> None:
         for ocr in (None, {}, {"mode": "reject", "model": "x"}, {"mode": "something"}, "router"):
