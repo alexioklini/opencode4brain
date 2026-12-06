@@ -1,0 +1,8 @@
+{
+  "name": "konnektoren-vorpruefung-plugin",
+  "version": "0.0.1",
+  "description": "Nur für die Vorprüfung: schreibt mit, was die Hooks von opencode bekommen",
+  "type": "module",
+  "private": true,
+  "exports": { "./server": "./server.js" }
+}
