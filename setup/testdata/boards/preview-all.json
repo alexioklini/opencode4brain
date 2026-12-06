@@ -1,0 +1,640 @@
+{
+ "board": 1,
+ "title": "Alle Bausteine",
+ "data": {
+  "antraege": {
+   "columns": {
+    "antrag": "text",
+    "kunde": "text",
+    "filiale": "text",
+    "betrag": "money",
+    "eingang": "date",
+    "monat": "month",
+    "status": "text",
+    "ampel": "tone"
+   },
+   "rows": [
+    {
+     "antrag": "K-24100",
+     "kunde": "Steiner",
+     "filiale": "Innsbruck",
+     "betrag": 368000,
+     "eingang": "2026-10-09",
+     "monat": "2026-10",
+     "status": "in Prüfung",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24101",
+     "kunde": "Hofer",
+     "filiale": "Innsbruck",
+     "betrag": 142000,
+     "eingang": "2026-06-27",
+     "monat": "2026-06",
+     "status": "offen",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24102",
+     "kunde": "Steiner",
+     "filiale": "Graz",
+     "betrag": 141000,
+     "eingang": "2026-07-04",
+     "monat": "2026-07",
+     "status": "abgelehnt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24103",
+     "kunde": "Berger",
+     "filiale": "Wels",
+     "betrag": 21000,
+     "eingang": "2026-10-04",
+     "monat": "2026-10",
+     "status": "genehmigt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24104",
+     "kunde": "Bauer",
+     "filiale": "Innsbruck",
+     "betrag": 214000,
+     "eingang": "2026-09-09",
+     "monat": "2026-09",
+     "status": "genehmigt",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24105",
+     "kunde": "Berger",
+     "filiale": "Salzburg",
+     "betrag": 242000,
+     "eingang": "2026-06-05",
+     "monat": "2026-06",
+     "status": "genehmigt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24106",
+     "kunde": "Huber",
+     "filiale": "Wels",
+     "betrag": 125000,
+     "eingang": "2026-07-01",
+     "monat": "2026-07",
+     "status": "genehmigt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24107",
+     "kunde": "Steiner",
+     "filiale": "Wels",
+     "betrag": 291000,
+     "eingang": "2026-07-10",
+     "monat": "2026-07",
+     "status": "genehmigt",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24108",
+     "kunde": "Wagner",
+     "filiale": "Graz",
+     "betrag": 167000,
+     "eingang": "2026-07-23",
+     "monat": "2026-07",
+     "status": "offen",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24109",
+     "kunde": "Bauer",
+     "filiale": "Wels",
+     "betrag": 150000,
+     "eingang": "2026-08-14",
+     "monat": "2026-08",
+     "status": "offen",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24110",
+     "kunde": "Berger",
+     "filiale": "Salzburg",
+     "betrag": 16000,
+     "eingang": "2026-08-10",
+     "monat": "2026-08",
+     "status": "in Prüfung",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24111",
+     "kunde": "Steiner",
+     "filiale": "Linz",
+     "betrag": 173000,
+     "eingang": "2026-11-23",
+     "monat": "2026-11",
+     "status": "genehmigt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24112",
+     "kunde": "Steiner",
+     "filiale": "Wels",
+     "betrag": 261000,
+     "eingang": "2026-08-16",
+     "monat": "2026-08",
+     "status": "abgelehnt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24113",
+     "kunde": "Huber",
+     "filiale": "Steyr",
+     "betrag": 26000,
+     "eingang": "2026-11-06",
+     "monat": "2026-11",
+     "status": "genehmigt",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24114",
+     "kunde": "Leitner",
+     "filiale": "Innsbruck",
+     "betrag": 229000,
+     "eingang": "2026-09-01",
+     "monat": "2026-09",
+     "status": "genehmigt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24115",
+     "kunde": "Huber",
+     "filiale": "Graz",
+     "betrag": 38000,
+     "eingang": "2026-09-19",
+     "monat": "2026-09",
+     "status": "genehmigt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24116",
+     "kunde": "Gruber",
+     "filiale": "Innsbruck",
+     "betrag": 140000,
+     "eingang": "2026-10-07",
+     "monat": "2026-10",
+     "status": "abgelehnt",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24117",
+     "kunde": "Steiner",
+     "filiale": "Salzburg",
+     "betrag": 143000,
+     "eingang": "2026-08-17",
+     "monat": "2026-08",
+     "status": "abgelehnt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24118",
+     "kunde": "Steiner",
+     "filiale": "Innsbruck",
+     "betrag": 166000,
+     "eingang": "2026-06-19",
+     "monat": "2026-06",
+     "status": "offen",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24119",
+     "kunde": "Wagner",
+     "filiale": "Steyr",
+     "betrag": 277000,
+     "eingang": "2026-09-03",
+     "monat": "2026-09",
+     "status": "in Prüfung",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24120",
+     "kunde": "Steiner",
+     "filiale": "Steyr",
+     "betrag": 374000,
+     "eingang": "2026-08-05",
+     "monat": "2026-08",
+     "status": "in Prüfung",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24121",
+     "kunde": "Steiner",
+     "filiale": "Steyr",
+     "betrag": 105000,
+     "eingang": "2026-06-10",
+     "monat": "2026-06",
+     "status": "offen",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24122",
+     "kunde": "Moser",
+     "filiale": "Graz",
+     "betrag": 97000,
+     "eingang": "2026-11-05",
+     "monat": "2026-11",
+     "status": "offen",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24123",
+     "kunde": "Leitner",
+     "filiale": "Graz",
+     "betrag": 31000,
+     "eingang": "2026-06-20",
+     "monat": "2026-06",
+     "status": "genehmigt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24124",
+     "kunde": "Steiner",
+     "filiale": "Innsbruck",
+     "betrag": 143000,
+     "eingang": "2026-11-20",
+     "monat": "2026-11",
+     "status": "abgelehnt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24125",
+     "kunde": "Bauer",
+     "filiale": "Linz",
+     "betrag": 341000,
+     "eingang": "2026-11-14",
+     "monat": "2026-11",
+     "status": "offen",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24126",
+     "kunde": "Wagner",
+     "filiale": "Wels",
+     "betrag": 389000,
+     "eingang": "2026-09-11",
+     "monat": "2026-09",
+     "status": "in Prüfung",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24127",
+     "kunde": "Mayer",
+     "filiale": "Linz",
+     "betrag": 101000,
+     "eingang": "2026-07-21",
+     "monat": "2026-07",
+     "status": "abgelehnt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24128",
+     "kunde": "Huber",
+     "filiale": "Innsbruck",
+     "betrag": 230000,
+     "eingang": "2026-08-05",
+     "monat": "2026-08",
+     "status": "genehmigt",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24129",
+     "kunde": "Berger",
+     "filiale": "Innsbruck",
+     "betrag": 101000,
+     "eingang": "2026-07-15",
+     "monat": "2026-07",
+     "status": "in Prüfung",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24130",
+     "kunde": "Steiner",
+     "filiale": "Graz",
+     "betrag": 155000,
+     "eingang": "2026-09-16",
+     "monat": "2026-09",
+     "status": "genehmigt",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24131",
+     "kunde": "Bauer",
+     "filiale": "Linz",
+     "betrag": 208000,
+     "eingang": "2026-09-13",
+     "monat": "2026-09",
+     "status": "in Prüfung",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24132",
+     "kunde": "Hofer",
+     "filiale": "Innsbruck",
+     "betrag": 188000,
+     "eingang": "2026-07-21",
+     "monat": "2026-07",
+     "status": "genehmigt",
+     "ampel": "bad"
+    },
+    {
+     "antrag": "K-24133",
+     "kunde": "Moser",
+     "filiale": "Salzburg",
+     "betrag": 295000,
+     "eingang": "2026-06-16",
+     "monat": "2026-06",
+     "status": "in Prüfung",
+     "ampel": "ok"
+    },
+    {
+     "antrag": "K-24134",
+     "kunde": "Steiner",
+     "filiale": "Wien",
+     "betrag": 315000,
+     "eingang": "2026-08-03",
+     "monat": "2026-08",
+     "status": "offen",
+     "ampel": "warn"
+    },
+    {
+     "antrag": "K-24135",
+     "kunde": "Leitner",
+     "filiale": "Wien",
+     "betrag": 357000,
+     "eingang": "2026-08-12",
+     "monat": "2026-08",
+     "status": "genehmigt",
+     "ampel": "bad"
+    }
+   ]
+  }
+ },
+ "filters": [
+  {
+   "id": "f_filiale",
+   "label": "Filiale",
+   "kind": "choice",
+   "on": "antraege.filiale"
+  },
+  {
+   "id": "f_eingang",
+   "label": "Eingang",
+   "kind": "daterange",
+   "on": "antraege.eingang"
+  },
+  {
+   "id": "f_kunde",
+   "label": "Kunde",
+   "kind": "search",
+   "on": "antraege.kunde"
+  }
+ ],
+ "layout": [
+  {
+   "type": "row",
+   "children": [
+    {
+     "type": "kpi",
+     "label": "Anträge",
+     "value": "count(antraege)",
+     "compare": true
+    },
+    {
+     "type": "kpi",
+     "label": "Volumen",
+     "value": "sum(antraege.betrag)",
+     "compare": true
+    },
+    {
+     "type": "kpi",
+     "label": "Genehmigt",
+     "value": "share(antraege, status = 'genehmigt')",
+     "tone": "ok"
+    },
+    {
+     "type": "light",
+     "label": "Offene Anträge",
+     "value": "if(count(antraege, status = 'offen') > 5, 'viele offen', 'im Rahmen')",
+     "tone": "warn"
+    }
+   ]
+  },
+  {
+   "type": "tabs",
+   "tabs": [
+    {
+     "label": "Diagramme",
+     "children": [
+      {
+       "type": "grid",
+       "cols": 2,
+       "children": [
+        {
+         "type": "chart",
+         "kind": "stacked",
+         "title": "Volumen je Filiale und Status",
+         "x": "antraege.filiale",
+         "y": "betrag",
+         "series": "status"
+        },
+        {
+         "type": "chart",
+         "kind": "area",
+         "title": "Volumen je Monat",
+         "x": "antraege.monat",
+         "y": "betrag"
+        },
+        {
+         "type": "chart",
+         "kind": "donut",
+         "title": "Anträge nach Status",
+         "x": "antraege.status"
+        },
+        {
+         "type": "chart",
+         "kind": "bar",
+         "title": "Anträge je Monat und Status",
+         "x": "antraege.monat",
+         "series": "status"
+        },
+        {
+         "type": "chart",
+         "kind": "line",
+         "title": "Anträge je Monat und Filiale",
+         "x": "antraege.monat",
+         "agg": "count",
+         "series": "filiale"
+        },
+        {
+         "type": "chart",
+         "kind": "bar",
+         "title": "Durchschnitt je Filiale",
+         "x": "antraege.filiale",
+         "agg": "avg",
+         "y": "betrag"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "label": "Liste",
+     "children": [
+      {
+       "type": "list",
+       "data": "antraege",
+       "text": "kunde",
+       "detail": "filiale"
+      },
+      {
+       "type": "table",
+       "data": "antraege",
+       "columns": [
+        "antrag",
+        "kunde",
+        "betrag",
+        "eingang",
+        "ampel"
+       ],
+       "sort": "-betrag",
+       "total": [
+        "betrag"
+       ],
+       "ask": "Was ist mit Antrag {antrag} von {kunde}?"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "steps",
+   "steps": [
+    {
+     "title": "Angaben",
+     "children": [
+      {
+       "type": "grid",
+       "cols": 3,
+       "children": [
+        {
+         "type": "input",
+         "id": "kunde",
+         "label": "Kunde",
+         "kind": "text",
+         "value": "Steiner KG"
+        },
+        {
+         "type": "input",
+         "id": "betrag",
+         "label": "Betrag",
+         "kind": "money",
+         "value": 250000
+        },
+        {
+         "type": "input",
+         "id": "zins",
+         "label": "Zinssatz",
+         "kind": "percent",
+         "value": 3.6,
+         "step": 0.1
+        },
+        {
+         "type": "input",
+         "id": "monate",
+         "label": "Laufzeit in Monaten",
+         "kind": "slider",
+         "min": 12,
+         "max": 120,
+         "step": 12,
+         "value": 60
+        },
+        {
+         "type": "input",
+         "id": "start",
+         "label": "Auszahlung",
+         "kind": "date",
+         "value": "2027-01-15"
+        },
+        {
+         "type": "input",
+         "id": "termin",
+         "label": "Terminangebot",
+         "kind": "check",
+         "value": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Ergebnis",
+     "children": [
+      {
+       "type": "row",
+       "children": [
+        {
+         "type": "kpi",
+         "label": "Monatsrate",
+         "value": "rate($zins, $monate, $betrag)",
+         "format": "money"
+        },
+        {
+         "type": "kpi",
+         "label": "Zinsen gesamt",
+         "value": "rate($zins, $monate, $betrag) * $monate - $betrag",
+         "format": "money",
+         "tone": "warn"
+        }
+       ]
+      },
+      {
+       "type": "letter",
+       "title": "Angebot",
+       "body": "Sehr geehrte Damen und Herren der {{kunde}},\n\nwir bieten Ihnen einen Kredit über {{betrag}} € zu {{zins}} % für {{monate}} Monate an, Auszahlung am {{start}}.\n\nMit freundlichen Grüßen"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Abschluss",
+   "children": [
+    {
+     "type": "checklist",
+     "id": "schritte",
+     "items": [
+      "Angebot ablegen",
+      "Termin eintragen",
+      "Kunden informieren"
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Mit **Ausführen** werden die angehakten Schritte erledigt:\n- ablegen\n- eintragen\n\n`Hinweis` und *kursiv*."
+    },
+    {
+     "type": "buttons",
+     "buttons": [
+      {
+       "label": "Ausführen",
+       "action": "send"
+      },
+      {
+       "label": "Abbrechen",
+       "action": "cancel"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<title>Ansicht – Vorschau zum Entwickeln</title>
+<!-- Only for development, not part of the app (ui/ is embedded, testdata/ is not).
+     Serve setup/ over HTTP, e.g.  cd setup && python3 -m http.server 8123
+     and open http://localhost:8123/testdata/board-preview.html?page=a01-rhapsody&scheme=dark -->
+<link rel="stylesheet" href="../ui/app.css">
+<link rel="stylesheet" href="../ui/board.css">
+<style>
+  body { user-select: text; -webkit-user-select: text; }
+  .pv-bar { display: flex; gap: 8px; align-items: center; padding: 10px 22px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .pv-bar select { height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); padding: 0 8px; }
+  .pv-main { flex: 1; overflow: auto; padding: 24px clamp(18px, 4vw, 44px) 40px; }
+  .pv-page { max-width: 1100px; margin: 0 auto; }
+  .pv-log { max-width: 1100px; margin: 16px auto 0; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+</style>
+<script src="../ui/board.js"></script>
+</head>
+<body>
+<div class="pv-bar">
+  <select id="page"></select>
+  <button class="btn btn-sm" id="light">Hell</button>
+  <button class="btn btn-sm" id="dark">Dunkel</button>
+</div>
+<div class="pv-main"><div class="pv-page" id="board"></div><div class="pv-log" id="log"></div></div>
+<script>
+(function () {
+  var pages = ['preview-all', 'a01-canto', 'a01-rhapsody', 'a02-canto', 'a02-rhapsody', 'a03-canto', 'a03-rhapsody', 'a04-canto', 'a04-rhapsody',
+    'a05-canto', 'a05-rhapsody', 'a06-canto', 'a06-rhapsody', 'a07-canto', 'a07-rhapsody', 'a08-canto', 'a08-rhapsody',
+    'a09-canto', 'a09-rhapsody', 'a10-canto', 'a10-rhapsody'];
+  var q = new URLSearchParams(location.search);
+  var page = q.get('page') || 'a01-rhapsody';
+  var scheme = q.get('scheme') || 'light';
+  document.documentElement.setAttribute('data-scheme', scheme);
+  var sel = document.getElementById('page');
+  pages.forEach(function (p) { var o = document.createElement('option'); o.value = p; o.textContent = p; if (p === page) o.selected = true; sel.appendChild(o); });
+  function go(p, s) { q.set('page', p); q.set('scheme', s); location.search = q.toString(); }
+  sel.onchange = function () { go(sel.value, scheme); };
+  document.getElementById('light').onclick = function () { go(page, 'light'); };
+  document.getElementById('dark').onclick = function () { go(page, 'dark'); };
+
+  // rows for datasets that bring none (in the app they come from the run)
+  function sample(board) {
+    var seed = 11, out = {};
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var filialen = ['Linz', 'Wels', 'Steyr', 'Graz', 'Salzburg'], kunden = ['Huber', 'Gruber', 'Bauer', 'Wagner', 'Moser', 'Steiner', 'Mayer', 'Hofer'];
+    Object.keys(board.data || {}).forEach(function (name) {
+      var ds = board.data[name];
+      if (Array.isArray(ds.rows) && ds.rows.length) return;
+      var rows = [];
+      for (var i = 0; i < 48; i++) {
+        var r = {}, m = 6 + Math.floor(rnd() * 6), d = 1 + Math.floor(rnd() * 28);
+        Object.keys(ds.columns || {}).forEach(function (c) {
+          var t = ds.columns[c];
+          if (t === 'text') r[c] = c === 'status' ? ['offen', 'genehmigt', 'genehmigt', 'abgelehnt'][Math.floor(rnd() * 4)]
+            : c === 'filiale' ? filialen[Math.floor(rnd() * filialen.length)] : c === 'antrag' ? 'K-' + (24100 + i)
+            : kunden[Math.floor(rnd() * kunden.length)];
+          else if (t === 'money') r[c] = Math.round(15 + rnd() * 380) * 1000;
+          else if (t === 'number') r[c] = Math.round(rnd() * 100);
+          else if (t === 'percent') r[c] = Math.round(rnd() * 1000) / 10;
+          else if (t === 'date') r[c] = '2026-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+          else if (t === 'month') r[c] = '2026-' + String(m).padStart(2, '0');
+          else if (t === 'bool') r[c] = rnd() > 0.5;
+          else if (t === 'tone') r[c] = ['ok', 'warn', 'bad'][i % 3];
+        });
+        rows.push(r);
+      }
+      out[name] = rows;
+    });
+    // the previous run: a little less, for kpi with compare
+    var prev = {};
+    Object.keys(out).forEach(function (n) { prev[n] = out[n].slice(6); });
+    return { data: out, previous: prev };
+  }
+
+  var log = document.getElementById('log');
+  fetch(page === 'preview-all' ? 'boards/preview-all.json' : 'boards/valid/' + page + '.json').then(function (r) { return r.json(); }).then(function (board) {
+    var s = sample(board);
+    var state = {
+      previous: s.previous,
+      onSubmit: function (b, v) { log.textContent = 'onSubmit ' + b.label + ' ' + JSON.stringify(v); },
+      onOpen: function (doc, p) { log.textContent = 'onOpen ' + doc + ' ' + p; },
+      onAsk: function (t) { log.textContent = 'onAsk ' + t; },
+      onChange: function () { log.textContent = 'onChange'; },
+      // preview-all: open a tab and a step from the address (tab=1, step=1)
+      tabs: { 'layout.1': +(q.get('tab') || 0) }, steps: { 'layout.2': +(q.get('step') || 0) }
+    };
+    drawBoard(document.getElementById('board'), board, s.data, state);
+  });
+})();
+</script>
+</body>
+</html>

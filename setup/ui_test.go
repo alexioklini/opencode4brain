@@ -13,7 +13,7 @@ import (
 
 func TestWindowScriptsDefineWhatTheyCall(t *testing.T) {
 	var all strings.Builder
-	for _, f := range []string{"ui/local.js", "ui/steward.js", "ui/wissen.js", "ui/pii.js", "ui/app.js"} {
+	for _, f := range []string{"ui/local.js", "ui/steward.js", "ui/wissen.js", "ui/pii.js", "ui/app.js", "ui/board.js"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
