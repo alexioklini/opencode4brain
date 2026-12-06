@@ -329,8 +329,24 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		event   *agentEvent
 	}
 	want := map[string]plan{}
+	// An event starts nothing while its connector is »Aus«: no automation is kept, and it is
+	// asked for again once the connector is back on (faehigkeiten_events.go).
+	connectors := map[string]bool{}
+	available := func(ev *agentEvent) bool {
+		on, seen := connectors[ev.Server]
+		if !seen {
+			on = !e.connectorOff(ev.Server)
+			connectors[ev.Server] = on
+		}
+		return on
+	}
+	unavailable := map[string]bool{} // own executions
 	for _, a := range data.Agents {
 		if (a.Run.Mode == "schedule" && a.Run.Schedule != nil) || (a.Run.Mode == "event" && a.Run.Event != nil) {
+			if a.Run.Mode == "event" && a.runsHere(deviceID) && !available(a.Run.Event) {
+				data.untry(e, a.ID)
+				continue
+			}
 			if a.runsHere(deviceID) {
 				command := "agents run " + a.ID + " --trigger schedule"
 				if a.hasFetch() {
@@ -358,6 +374,11 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			}
 			if !ok || (x.Mode != "schedule" && x.Mode != "event") {
 				continue // an agent no longer assigned or offline: its execution waits
+			}
+			if x.Mode == "event" && x.Event != nil && !available(x.Event) {
+				unavailable[x.ID] = true
+				e.untryEvent(x.ID)
+				continue
 			}
 			command := "agents exec " + x.ID + " --trigger " + x.Mode
 			if def.hasFetch() {
@@ -402,8 +423,20 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			wantedExec[p.x.ID] = true
 		}
 	}
+	redo := map[string]bool{} // own executions whose trigger changed: made anew
+	for _, id := range e.eventsRedo() {
+		redo[id] = true
+	}
+	redone := true
 	present := map[string]bool{}
 	for _, x := range have {
+		if m := execTag.FindStringSubmatch(x.Name); m != nil && redo[m[1]] && x.Trigger.Type == "event" {
+			if err := e.api("experimental.automation.delete", map[string]string{"automationID": x.ID}, nil, nil); err != nil {
+				e.say("Hinweis: Automation %s nicht entfernt: %v", x.Name, err)
+				redone = false
+			}
+			continue
+		}
 		if !automationTag.MatchString(x.Name) && !execTag.MatchString(x.Name) && !wikiTag.MatchString(x.Name) {
 			// Made in a chat for an own execution brain-setup keeps: taken over – removed here,
 			// made anew below under its name – so it never runs twice. Others only get a command
@@ -439,6 +472,15 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 	// Why an own execution has no automation – shown at the execution in the app.
 	execProblems := map[string]string{}
 	defer e.saveExecProblems(execProblems)
+	for id := range unavailable {
+		execProblems[id] = connectorUnavailable
+	}
+	if redone && len(redo) > 0 {
+		for id := range redo {
+			e.untryEvent(id)
+		}
+		os.Remove(e.eventsRedoFile())
+	}
 	for _, name := range names {
 		if present[name] {
 			continue
@@ -517,9 +559,12 @@ func (e *env) setupEventAutomation(a specialAgent, fixed map[string]string, even
 		"title":    "Einrichtung: " + a.Name + " (Auslöser)",
 		"location": map[string]string{"directory": e.home},
 		"metadata": map[string]any{"brainAgent": agentKey(a), "setup": true, "unattended": true},
-		"permissions": []map[string]string{
-			{"action": "automation_create", "resource": "*", "effect": "allow"},
-			{"action": "question", "resource": "*", "effect": "deny"},
+		// The runs of the automation go by the rules of the session that made it: the connector
+		// of the event is theirs to use, also when it is »Auf Anfrage« (faehigkeiten_events.go).
+		"permissions": []any{
+			map[string]string{"action": "automation_create", "resource": "*", "effect": "allow"},
+			eventRule(&event),
+			map[string]string{"action": "question", "resource": "*", "effect": "deny"},
 		},
 	}, &session); err != nil {
 		return err

@@ -10,7 +10,9 @@
    window like the one of »Wissen« (search, »Dabei«, »Nicht dabei«, a switch per entry,
    »Zurücksetzen«). What is fixed centrally shows a lock there.
 
-   Not here yet: the events of a connector. */
+   A connector that can raise events lists them on its page, each with the agents that start on
+   it and »+ Agent«. The same lists fill »Wenn etwas passiert« of an execution (local.js): the
+   connector, the event and its filters as fields. Every name there comes from outside. */
 'use strict';
 
 var F_MODES = [['off', 'Aus'], ['ask', 'Auf Anfrage'], ['always', 'Immer dabei']];
@@ -43,7 +45,7 @@ function loadFaeh(kind) {
     });
 }
 function loadSkills() { return loadFaeh('skills'); }
-function loadConnectors() { return loadFaeh('connectors'); }
+function loadConnectors() { return loadFaeh('connectors').then(function () { loadEvents(); }); }
 // Something changed (here, in another window, or the connection of a connector).
 function faehEvent() {
   loadSkills(); loadConnectors();
@@ -255,12 +257,16 @@ function connectorPage(id) {
       (edit ? fRow('Art', '<select id="fc-auth">' + fAuthOptions(local, auth) + '</select>') : '') + sign +
       (c.mode !== 'off' && c.state === 'err' ? fRow('Verbindung', '<button class="btn btn-sm" id="fc-again">Erneut verbinden</button>') : '') +
     '</div>' +
+    eventsCard(c) +
     (edit ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
 }
 function bindConnector(id) {
   bindFEntry('connectors', id);
   var c = fById('connectors', id);
   if (!c) return;
+  $('main').querySelectorAll('[data-fevent]').forEach(function (b) {
+    b.onclick = function () { var ev = fEvents(id)[+b.dataset.fevent]; if (ev) eventAgentNew(id, ev.name); };
+  });
   var save = function () {
     var f = connectorFields('fc');
     if (!f.address) { state.faeh.draft = { id: id, local: f.local, auth: f.auth, address: '' }; return; }
@@ -292,6 +298,150 @@ function bindConnector(id) {
     $('fc-again').disabled = true;
     fCall('connectors', 'reconnect', { id: id }).catch(function (e) { toast(e.message); }).then(loadConnectors);
   };
+}
+
+// ---- the events of a connector ----------------------------------------------------------------
+
+// loadEvents: per connector that is not »Aus« the events it can raise, with the agents that start
+// on them. An open execution takes the lists when they come.
+function loadEvents() {
+  var before = JSON.stringify(state.faeh.events);
+  return api('GET', 'connectors/events').then(function (res) { state.faeh.events = res.connectors || {}; }, function () { state.faeh.events = state.faeh.events || {}; })
+    .then(function () {
+      if (JSON.stringify(state.faeh.events) === before) return;
+      var at = document.activeElement, field = at && /^f[cs]-/.test(at.id || '') ? at.id : '';
+      redrawPage(['connector', 'mine']);
+      if (field && $(field)) $(field).focus();
+      if (state.faeh.eventSheet && $('x-event')) state.faeh.eventSheet();
+    });
+}
+function fEvents(id) { return (state.faeh.events || {})[id] || []; }
+function eventFind(server, name) { return fEvents(server).filter(function (ev) { return ev.name === name; })[0]; }
+// The title of an event; its name only when the connector gave none.
+function eventLabel(server, name) { var ev = eventFind(server, name); return ev && ev.title ? ev.title : name; }
+// The connectors an agent can start on: not »Aus«, with events.
+function eventConnectors() {
+  return (fList('connectors') || []).filter(function (c) { return c.mode !== 'off' && fEvents(c.id).length; }).sort(fByName);
+}
+// eventGone: the connector of a stored trigger is gone or »Aus«, or no longer names the event.
+// Nothing is said before the lists are there.
+function eventGone(ev) {
+  if (!ev || !ev.server || !fList('connectors')) return false;
+  var c = fById('connectors', ev.server);
+  if (!c || c.mode === 'off') return true;
+  return !!state.faeh.events && !eventFind(ev.server, ev.event);
+}
+var EVENT_GONE = 'Konnektor nicht verfügbar';
+
+// The section of a connector's page; nothing without events.
+function eventsCard(c) {
+  var list = c.mode === 'off' ? [] : fEvents(c.id);
+  if (!list.length) return '';
+  return fSub('Ereignisse') + '<div class="card list-card">' + list.map(function (ev, i) {
+    return '<div class="list-row"><span class="list-main"><b>' + esc(ev.title || ev.name) + '</b></span>' +
+      (ev.agents || []).map(function (a) { return '<span class="pill pill-muted">' + esc(a.name) + '</span>'; }).join('') +
+      '<span class="row-btns"><button class="btn btn-sm" data-fevent="' + i + '">' + icon('plus') + 'Agent</button></span></div>';
+  }).join('') + '</div>';
+}
+// »+ Agent«: a new own agent; once it is switched live, its execution opens with this event.
+function eventAgentNew(server, name) {
+  state.edit = null;
+  state.eventStart = { server: server, event: name, id: '' };
+  go({ kind: 'edit', id: '' });
+}
+
+// eventChoice: what »Wenn etwas passiert« of an execution holds – the stored trigger and what the
+// two lists show. A stored one that cannot be chosen any more stays until another is picked; a
+// new execution starts with the first event there is.
+function eventChoice(stored) {
+  var ch = { stored: stored && stored.server ? stored : null, server: '', event: '', args: {}, touched: false };
+  eventChoiceInit(ch);
+  return ch;
+}
+function eventChoiceInit(ch) {
+  var s = ch.stored, cs = eventConnectors();
+  ch.server = ch.event = ''; ch.args = {};
+  if (s && !eventGone(s) && cs.some(function (c) { return c.id === s.server; }) && eventFind(s.server, s.event)) {
+    ch.server = s.server; ch.event = s.event; ch.args = s.args && typeof s.args === 'object' ? s.args : {};
+  } else if (!s && cs.length) {
+    ch.server = cs[0].id; ch.event = fEvents(cs[0].id)[0].name;
+  }
+}
+function eventChosen(ch) { return !!(ch.server && ch.event) || !!ch.stored; }
+function eventFieldHtml(f, i, value) {
+  var id = 'xe-f' + i, v = value == null ? '' : String(value), control;
+  var opt = function (val, label) { return '<option value="' + esc(val) + '"' + (val === v ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+  if (f.type === 'select') control = '<select id="' + id + '">' + opt('', 'Alle') + (f.options || []).map(function (o) { return opt(String(o), String(o)); }).join('') + '</select>';
+  else if (f.type === 'bool') control = '<select id="' + id + '">' + opt('', 'Alle') + opt('true', 'Ja') + opt('false', 'Nein') + '</select>';
+  else control = '<input type="' + (f.type === 'number' ? 'number" step="any' : 'text') + '" id="' + id + '" value="' + esc(v) + '" placeholder="Alle" autocomplete="off">';
+  return '<div class="field"><label for="' + id + '">' + esc(f.title || f.name) + (f.required ? ' <span class="text-err">*</span>' : '') + '</label>' + control + '</div>';
+}
+// eventBlock: the stored trigger as text while none is chosen, the two lists, the filters of the
+// chosen event. Without a connector that has events: the stored one, or how to set one up.
+function eventBlock(ch, agent) {
+  var cs = eventConnectors(), s = ch.stored, html = '';
+  if (s && !ch.server) {
+    html = '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(eventLabel(s.server, s.event)) +
+      (eventGone(s) ? ' · <span class="text-err">' + EVENT_GONE + '</span>' : '') + '</span></div>';
+  }
+  if (!cs.length) {
+    return html || '<div class="callout">' + icon('chat') + '<span>Im Chat einrichten: „Starte ' + esc(agent) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>';
+  }
+  var opt = function (val, label, cur) { return '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+  var none = ch.server ? '' : opt('', '–', '');
+  var ev = eventFind(ch.server, ch.event);
+  return html +
+    '<div class="field"><label for="xe-conn">Konnektor</label><select id="xe-conn">' + none + cs.map(function (c) { return opt(c.id, c.name, ch.server); }).join('') + '</select></div>' +
+    '<div class="field"><label for="xe-event">Ereignis</label><select id="xe-event"' + (ch.server ? '' : ' disabled') + '>' + none +
+      fEvents(ch.server).map(function (e) { return opt(e.name, e.title || e.name, ch.event); }).join('') + '</select></div>' +
+    (ev ? (ev.fields || []).map(function (f, i) { return eventFieldHtml(f, i, ch.args[f.name]); }).join('') : '');
+}
+// eventValue: what a field holds as the connector expects it; undefined for an empty one.
+function eventValue(f, text) {
+  text = String(text == null ? '' : text).trim();
+  if (!text) return undefined;
+  if (f.type === 'bool') return text === 'true';
+  if (f.type === 'number' || (f.type === 'select' && f.numeric)) { var n = Number(text.replace(',', '.')); return isFinite(n) ? n : undefined; }
+  return text;
+}
+// eventRead: {event: {server, event, args}} as it is stored – only the filters filled in – or
+// {error}. Nothing chosen: the stored trigger stays as it is.
+function eventRead(ch, get) {
+  if (!ch.server || !ch.event) return ch.stored ? { event: ch.stored } : { error: 'Bitte ein Ereignis wählen.' };
+  var ev = eventFind(ch.server, ch.event), args = {}, missing = '';
+  ((ev || {}).fields || []).forEach(function (f, i) {
+    var v = eventValue(f, get('xe-f' + i));
+    if (v !== undefined) args[f.name] = v;
+    else if (f.required && !missing) missing = f.title || f.name;
+  });
+  if (missing) return { error: '„' + missing + '“ fehlt.' };
+  var out = { server: ch.server, event: ch.event };
+  if (Object.keys(args).length) out.args = args;
+  return { event: out };
+}
+// bindEventBlock draws the block of an execution's sheet and keeps it in step with the choice.
+function bindEventBlock(ch, agent, changed) {
+  var draw = function () {
+    $('x-event').innerHTML = eventBlock(ch, agent);
+    if ($('xe-conn')) $('xe-conn').onchange = function () {
+      ch.touched = true;
+      ch.server = $('xe-conn').value;
+      ch.event = ch.server ? fEvents(ch.server)[0].name : '';
+      ch.args = {};
+      draw();
+    };
+    if ($('xe-event')) $('xe-event').onchange = function () { ch.touched = true; ch.event = $('xe-event').value; ch.args = {}; draw(); };
+    changed();
+  };
+  // The lists came (or changed) while the sheet is open: a choice nobody touched follows them.
+  state.faeh.eventSheet = function () {
+    if (ch.touched) {
+      if (!eventFind(ch.server, ch.event)) { ch.server = ch.event = ''; ch.args = {}; }
+      else ch.args = (eventRead(ch, function (id) { return $(id) ? $(id).value : ''; }).event || {}).args || ch.args;
+    } else eventChoiceInit(ch);
+    draw();
+  };
+  draw();
 }
 
 // ---- »Skills« and »Konnektoren« above a chat --------------------------------------------------
@@ -397,7 +547,7 @@ function capPopover(anchor, kind, c) {
   var row = function (x) {
     var sub = kind === 'connectors' && FC_STATE[x.state] ? '<span>' + FC_STATE[x.state] + '</span>' : '';
     var inner = '<span class="w-pop-ic">' + icon(F[kind].icon) + '</span><span class="w-pop-t"><b>' + esc(x.title || x.name) + '</b>' + sub + '</span>';
-    // fixed centrally: a lock, nothing to switch
+    // »Immer dabei«, fixed centrally: a lock, nothing to switch
     if (x.fixed) return '<div class="w-pop-item' + (x.on ? ' on' : '') + '" style="cursor:default">' + inner + '<span class="f-lock" title="Vorgegeben">' + icon('lock') + '</span></div>';
     return '<button class="w-pop-item' + (x.on ? ' on' : '') + '" data-fset="' + esc(x.name) + '" role="switch" aria-checked="' + (x.on ? 'true' : 'false') + '">' +
       inner + '<span class="w-tog"></span></button>';

@@ -4,6 +4,7 @@ package main
 
 import (
 	"os/exec"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -64,4 +65,18 @@ func processAlive(pid int) bool {
 		return false
 	}
 	return code == 259 // STILL_ACTIVE
+}
+
+// ownGroup: nothing to prepare here; killGroup ends the program together with whatever it
+// started (faehigkeiten_events.go).
+func ownGroup(cmd *exec.Cmd) {}
+
+func killGroup(cmd *exec.Cmd) {
+	if cmd.Process == nil {
+		return
+	}
+	kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
+	hideWindow(kill)
+	kill.Run()
+	cmd.Process.Kill()
 }

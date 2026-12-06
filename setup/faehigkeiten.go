@@ -13,7 +13,7 @@ package main
 //     manifest may fix one (faehigkeiten) and decides whether own connectors are allowed.
 //
 // What a level does in opencode.json, the choice per chat and signing in with the browser:
-// faehigkeiten_chat.go (wave 2a). Not here yet: the events of a connector.
+// faehigkeiten_chat.go (wave 2a). The events of a connector: faehigkeiten_events.go (wave 2b).
 
 import (
 	"bytes"
@@ -373,6 +373,8 @@ func (e *env) ownSkill(id string) (skillView, string, error) {
 	return s, dir, err
 }
 
+// skillMode stores the level of a skill. The rules of opencode.json come first: when they cannot
+// be written, the level is not stored either.
 func (e *env) skillMode(id, mode string, p *capabilityPolicy) error {
 	if !validMode(mode) {
 		return errors.New(capFailed)
@@ -385,6 +387,11 @@ func (e *env) skillMode(id, mode string, p *capabilityPolicy) error {
 	}
 	levels := e.loadLevels()
 	levels.Skills[id] = mode
+	if exists(e.configFile()) { // a device without the file gets none (syncCaps)
+		if err := e.changeConfig(func(d *document) error { return e.applyCaps(d, p, levels, nil, nil) }); err != nil {
+			return err
+		}
+	}
 	return e.saveLevels(levels)
 }
 
@@ -1301,6 +1308,13 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 	changed := func(id string, err error) (any, error) {
 		if err != nil {
 			return nil, err
+		}
+		if strings.HasPrefix(path, "connectors/") {
+			forgetEvents()
+			// An agent that starts on an event of this connector follows (agents_sync.go).
+			if (path == "connectors/mode" || path == "connectors/remove") && e.eventUses(r.ID) {
+				go func() { e.syncLocal(); a.broadcast(event{"agentdefs", nil}) }()
+			}
 		}
 		a.broadcast(event{"faehigkeiten", nil})
 		if id != "" {

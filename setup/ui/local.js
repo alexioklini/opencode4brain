@@ -63,7 +63,7 @@ function bindAgentActions(a) {
   bindLocalButtons(main);
 }
 function bindLocalButtons(root) {
-  root.querySelectorAll('[data-go-edit]').forEach(function (b) { b.onclick = function () { state.edit = null; go({ kind: 'edit', id: b.dataset.goEdit }); }; });
+  root.querySelectorAll('[data-go-edit]').forEach(function (b) { b.onclick = function () { state.edit = null; state.eventStart = null; go({ kind: 'edit', id: b.dataset.goEdit }); }; });
   root.querySelectorAll('[data-copy]').forEach(function (b) {
     b.onclick = function () {
       b.disabled = true;
@@ -92,15 +92,19 @@ function execWhen(x) {
   var n = x.notify && x.notify.value ? ' · Nur melden, wenn ' + (x.notify.label || 'Kennzahl') + (x.notify.op === 'under' ? ' unter ' : ' über ') +
     Number(x.notify.limit).toLocaleString('de-DE') : '';
   if (x.mode === 'schedule' && x.schedule) return 'Regelmäßig: ' + cronText(x.schedule.cron) + n;
-  if (x.mode === 'event' && x.event) return 'Wenn etwas passiert: ' + x.event.event + n;
+  if (x.mode === 'event' && x.event) return 'Wenn etwas passiert: ' + eventLabel(x.event.server, x.event.event) + n;
   return 'Auf Knopfdruck mit gespeicherten Werten' + n;
 }
 function execRow(x, withAgent) {
-  var def = agentDef(x.agent);
+  var def = agentDef(x.agent), problem = (state.local.problems || {})[x.id];
+  // The connector of its event is gone or »Aus«, or no longer names the event.
+  var gone = x.mode === 'event' && eventGone(x.event);
+  if (problem === EVENT_GONE) { gone = true; problem = ''; }
   return '<div class="list-row">' + agentIcon(def || { name: agentName(x.agent) }, 32) +
     '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + esc(execWhen(x)) + (withAgent ? ' · ' + esc(agentName(x.agent)) : '') +
     (!def ? ' · <span class="text-warn">Agent zurzeit nicht verfügbar</span>' : '') +
-    ((state.local.problems || {})[x.id] ? '<span class="text-err exec-problem">Läuft nicht von selbst: ' + esc((state.local.problems || {})[x.id]) + '</span>' : '') + '</span></span>' +
+    (gone ? '<span class="text-err exec-problem">' + EVENT_GONE + '</span>' : '') +
+    (problem ? '<span class="text-err exec-problem">Läuft nicht von selbst: ' + esc(problem) + '</span>' : '') + '</span></span>' +
     '<span class="row-btns">' + (x.mode === 'manual' && def ? '<button class="btn btn-sm btn-primary" data-exec-run="' + esc(x.id) + '">' + icon('play') + 'Starten</button>' : '') +
     '<button class="btn btn-sm" data-exec-edit="' + esc(x.id) + '">Ändern</button></span></div>';
 }
@@ -338,6 +342,7 @@ function execSheet(key, x) {
   }
   var auto = x.id && (state.autos || []).filter(function (a) { return a.execution === x.id; })[0];
   var next = auto && auto.status === 'active' ? auto.next : 0;
+  var choice = eventChoice(x.event);
   var mode = function (m, label, sub) {
     return '<label class="mode"><input type="radio" name="xm" value="' + m + '"' + (x.mode === m ? ' checked' : '') + '><span><b>' + label + '</b></span></label>';
   };
@@ -349,9 +354,7 @@ function execSheet(key, x) {
       mode('schedule', 'Regelmäßig') + mode('event', 'Wenn etwas passiert') + '</div></div>' +
     '<div id="x-schedule" class="sub-block">' +
       scheduleFields('xs-', x.schedule && x.schedule.cron) + (next ? '<div class="callout">' + icon('clock') + '<span>Nächster Lauf: ' + esc(until(next)) + '</span></div>' : '') + '</div>' +
-    '<div id="x-event" class="sub-block">' + (x.event && x.event.server
-      ? '<div class="callout">' + icon('bell') + '<span>Startet bei: ' + esc(x.event.event) + '</span></div>'
-      : '<div class="callout">' + icon('chat') + '<span>Im Chat einrichten: „Starte ' + esc(agentName(key)) + ', wenn eine E-Mail von einem Kunden eintrifft.“</span></div>') + '</div>' +
+    '<div id="x-event" class="sub-block"></div>' +
     (inputs && inputs.length ? '<div class="field-group"><div class="section-title">Werte</div>' + formFields(inputs, x.values, 'xv-') + '</div>' : '') +
     notifyFields(kpis, x.notify) +
     '<div class="callout err hidden" id="x-err"></div></div>' +
@@ -361,7 +364,7 @@ function execSheet(key, x) {
     var m = (document.querySelector('[name=xm]:checked') || {}).value || 'manual';
     $('x-schedule').classList.toggle('hidden', m !== 'schedule');
     $('x-event').classList.toggle('hidden', m !== 'event');
-    $('x-save').disabled = m === 'event' && !(x.event && x.event.server);
+    $('x-save').disabled = m === 'event' && !eventChosen(choice);
     if ($('x-kpi')) {
       $('x-op').classList.toggle('hidden', !$('x-kpi').value);
       $('x-limit').classList.toggle('hidden', !$('x-kpi').value);
@@ -369,7 +372,7 @@ function execSheet(key, x) {
   };
   document.querySelectorAll('[name=xm]').forEach(function (r) { r.onchange = show; });
   if ($('x-kpi')) $('x-kpi').onchange = show;
-  show();
+  bindEventBlock(choice, agentName(key), show);
   bindSchedule('xs-');
   bindPickers($('sheet'));
   $('x-cancel').onclick = closeSheet;
@@ -388,7 +391,11 @@ function execSheet(key, x) {
       if (plan.error) { $('x-err').textContent = plan.error; $('x-err').classList.remove('hidden'); return; }
       out.schedule = plan.keep ? x.schedule : { cron: plan.cron, tz: (x.schedule && x.schedule.tz) || '' };
     }
-    if (m === 'event') out.event = x.event;
+    if (m === 'event') {
+      var picked = eventRead(choice, function (id) { return $(id) ? $(id).value : ''; });
+      if (picked.error) { $('x-err').textContent = picked.error; $('x-err').classList.remove('hidden'); return; }
+      out.event = picked.event;
+    }
     if ($('x-kpi') && $('x-kpi').value) {
       var k = kpis[+$('x-kpi').value], limit = parseFloat($('x-limit').value);
       if (!isFinite(limit)) { $('x-err').textContent = 'Bitte eine Grenze angeben.'; $('x-err').classList.remove('hidden'); return; }
@@ -430,7 +437,7 @@ function bindMine() {
   bindShared($('main'));
   loadShares();
   var n = $('main').querySelector('[data-new-agent]');
-  if (n) n.onclick = function () { state.edit = null; go({ kind: 'edit', id: '' }); };
+  if (n) n.onclick = function () { state.edit = null; state.eventStart = null; go({ kind: 'edit', id: '' }); };
 }
 
 // ---- the editor ------------------------------------------------------------------------------
@@ -553,6 +560,7 @@ function editPage(id) {
   var actions = '<button class="btn" id="ed-save">Speichern</button><button class="btn" id="ed-test">' + icon('play') + 'Ausprobieren</button>' +
     '<button class="btn btn-primary" id="ed-live">Freischalten</button><button class="btn btn-ghost" id="ed-more" title="Mehr">' + icon('more') + '</button>';
   var sub = '<span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + (r ? ' · ' + esc(scopeName(r.scope)) : '') +
+    (!r && state.eventStart && state.eventStart.id === (id || '') ? ' · Startet bei: ' + esc(eventLabel(state.eventStart.server, state.eventStart.event)) : '') +
     (l && l.from ? (l.from.indexOf('shared:') === 0 ? ' · Von ' + esc(l.from.slice(7)) + ' geteilt' : ' · Kopie von ' + esc(agentName(l.from.split('@')[0]))) : '') + (l ? submissionPill(l.id) : '');
   return pageHead(esc(d.name || 'Neuer Agent'), sub, actions, '<a class="link back" data-go="' + (r ? 'manage' : 'mine') + '">' + icon('back') + '</a>') +
     '<div class="callout err hidden" id="ed-err"></div>' +
@@ -674,6 +682,8 @@ function saveDraft() {
   return api('POST', 'local/save', { agent: body }).then(function (l) {
     ed.dirty = false;
     var wasNew = !ed.id;
+    // An agent begun with »+ Agent« at an event keeps that event for its execution.
+    if (wasNew && state.eventStart && !state.eventStart.id) state.eventStart.id = l.id;
     state.edit = null;
     return loadLocal().then(function () {
       if (wasNew) { state.view = { kind: 'edit', id: l.id }; store('view', JSON.stringify(state.view)); }
@@ -821,7 +831,14 @@ function liveSheet(l) {
       toast('„' + res.draft.name + '“ ist freigeschaltet.');
       state.edit = null;
       loadAgents();
-      loadLocal().then(function () { editState(l.id); if (isView('edit', l.id)) redrawEditor(); });
+      var start = state.eventStart && state.eventStart.id === l.id ? state.eventStart : null;
+      if (start) state.eventStart = null;
+      loadLocal().then(function () {
+        editState(l.id);
+        if (isView('edit', l.id)) redrawEditor();
+        // Begun with »+ Agent« at an event: its execution, with that event chosen.
+        if (start) execSheet('local:' + l.id, { agent: 'local:' + l.id, mode: 'event', values: {}, event: { server: start.server, event: start.event } });
+      });
     }).catch(function (e) { $('lv-err').innerHTML = problemsHtml(e.message); $('lv-err').classList.remove('hidden'); $('lv-go').disabled = false; });
   };
 }
