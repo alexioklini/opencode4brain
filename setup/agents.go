@@ -37,7 +37,7 @@ type agentInput struct {
 }
 
 type agentOutput struct {
-	Type   string `json:"type"`             // text | file
+	Type   string `json:"type"`             // text | file | board (an evaluation, board_plugin.go)
 	Folder string `json:"folder,omitempty"` // template, e.g. {{ort}}
 	Name   string `json:"name,omitempty"`   // template of the file name, e.g. KYC_{{nachname}}.{{format}}
 }
@@ -96,6 +96,11 @@ type specialAgent struct {
 	Prompt      string            `json:"prompt"`
 	Output      agentOutput       `json:"output"`
 	Permissions []json.RawMessage `json:"permissions,omitempty"`
+	// Evaluations (contract v2.1): the page of output type board, which collections of »Wissen« a
+	// run sees, and the program that fetches the data without a model (kept and passed on only).
+	Board     json.RawMessage `json:"board,omitempty"`
+	Knowledge *agentKnowledge `json:"knowledge,omitempty"`
+	Fetch     string          `json:"fetch,omitempty"`
 }
 
 // agentsData is brain-agents.json: what the router assigned to this user (since 0.5.0; before,
@@ -195,6 +200,7 @@ type agentRun struct {
 	SessionID  string             `json:"session_id"`
 	Directory  string             `json:"directory"`
 	Output     string             `json:"output,omitempty"` // the expected file
+	Board      bool               `json:"board,omitempty"`  // an evaluation: daten.json in Directory becomes a state
 	Version    int                `json:"version,omitempty"`
 	Draft      bool               `json:"draft,omitempty"`
 	Scope      string             `json:"scope,omitempty"`     // as the agent's: local, team:<id>, global
@@ -366,6 +372,24 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 		}
 		dir = work
 	}
+	// An evaluation without a working folder works in its own one, not in the home folder.
+	board := def.Output.Type == "board"
+	tail := ""
+	if board {
+		if def.Directory == "" {
+			dir = filepath.Join(e.boardFolder(agentKey(def)), "arbeit")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return nil, fmt.Errorf("Arbeitsordner: %v", err)
+			}
+		}
+		var err error
+		if tail, err = e.prepareBoardRun(def, dir); err != nil {
+			return nil, err
+		}
+	}
+	if missing := e.knowledgeMissing(def.Knowledge); missing != "" {
+		return nil, fmt.Errorf("Sammlung „%s“ ist nicht verfügbar.", missing)
+	}
 	title := def.Name
 	if def.Title != "" {
 		title = fill(def.Title, v)
@@ -421,7 +445,11 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	if err := e.api("session.create", nil, create, &session); err != nil {
 		return nil, err
 	}
-	prompt := map[string]any{"text": fill(def.Prompt, v)}
+	// The collections of »Wissen« the run sees, set before it starts (wiki.py chat).
+	if err := e.setKnowledge(session.ID, dir, def.Knowledge); err != nil {
+		return nil, err
+	}
+	prompt := map[string]any{"text": fill(def.Prompt, v) + tail}
 	if len(files) > 0 {
 		prompt["files"] = files
 	}
@@ -430,7 +458,7 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	}
 	return &agentRun{ID: session.ID, Agent: agentKey(def), Name: def.Name, Title: title, SessionID: session.ID,
 		Version: def.Version, Draft: def.Draft, Scope: def.Scope, Trigger: trigger,
-		Directory: dir, Output: output, State: "running", Started: now}, nil
+		Directory: dir, Output: output, Board: board, State: "running", Started: now}, nil
 }
 
 // jsonEscaped: the values for a template inside JSON (permission rules).
@@ -514,12 +542,25 @@ func (e *env) watchRun(run *agentRun, runs *agentRuns, changed func()) {
 		if !seen && outcome == "" && !stopped && time.Since(run.Started) < time.Minute {
 			continue
 		}
+		// An evaluation: its data file, checked against the page, becomes a state.
+		var boardErr error
+		runs.mu.Lock()
+		copy := *run
+		runs.mu.Unlock()
+		if copy.Board && copy.State != "stopped" {
+			boardErr = e.finishBoardRun(copy)
+		}
 		set(func() {
 			run.Permission = nil
 			run.Text = text
 			run.Finished = time.Now()
 			switch {
 			case run.State == "stopped":
+			case run.Board && boardErr == nil:
+				run.State = "done"
+			case run.Board:
+				run.State = "failed"
+				run.Error = boardErr.Error()
 			case run.Output != "" && exists(run.Output):
 				run.State = "done"
 			case run.Output != "":

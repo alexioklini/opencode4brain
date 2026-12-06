@@ -16,6 +16,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1', wissen: store('open.wissen') === '1' },
   wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
+  boards: null, bview: null, bsel: {}, btab: '', bpreview: undefined,
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
 function store(key, value) {
@@ -137,8 +138,9 @@ function listen() {
       // The update service reported something; a fresh status follows by itself.
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
     }
-    else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
-    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
+    else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); boardsEvent(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
+    else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); loadBoards(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
+    else if (ev.kind === 'boardpreview') { previewEvent(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
@@ -383,7 +385,8 @@ function sortedAutos() {
     });
 }
 function agentGroups(all) {
-  var list = (state.agents || []).filter(function (a) { return all || matches(a.name + ' ' + (a.description || '')); });
+  // Evaluations have their own menu entry (boards.js).
+  var list = (state.agents || []).filter(function (a) { return (a.output || {}).type !== 'board' && (all || matches(a.name + ' ' + (a.description || ''))); });
   var known = {};
   var groups = (state.categories || []).slice().sort(function (x, y) { return (x.position || 0) - (y.position || 0); })
     .map(function (c) { known[c.id] = true; return { id: c.id, cat: c, list: list.filter(function (a) { return a.category === c.id; }) }; });
@@ -475,6 +478,7 @@ function drawSide() {
     }
     html += '</div>';
   }
+  html += boardsSide();
   html += wissenSide(searching);
   html += '<div class="sep"></div>';
 
@@ -637,7 +641,7 @@ function go(view) {
     api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
   }
   state.view = view;
-  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' ? view : { kind: view.kind }));
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' || view.kind === 'board' ? view : { kind: view.kind }));
   drawSide();
   drawFoot();
   drawPane();
@@ -661,6 +665,9 @@ function drawPane() {
   else if (v.kind === 'edit') { $('main').innerHTML = editPage(v.id); bindEdit(v.id); }
   else if (v.kind === 'redit') { $('main').innerHTML = remotePage(v.id); bindEdit(v.id); }
   else if (v.kind === 'manage') { $('main').innerHTML = managePage(); bindManage(); }
+  else if (v.kind === 'boards') { $('main').innerHTML = boardsPage(); bindBoards(); }
+  else if (v.kind === 'board') { $('main').innerHTML = boardPage(v.id); bindBoard(v.id); }
+  else if (v.kind === 'bpreview') { $('main').innerHTML = previewPage(); bindPreview(); }
   else if (v.kind === 'wissens') { $('main').innerHTML = wissensPage(); bindWissens(); }
   else if (v.kind === 'wnew') { $('main').innerHTML = wnewPage(); bindWnew(); }
   else if (v.kind === 'wiki') { $('main').innerHTML = wikiPage(v.id); bindWiki(v.id); }
@@ -1932,6 +1939,8 @@ loadAgents();
 loadAutos();
 loadLocal();
 loadWissen();
+loadBoards();
+previewAtStart();
 loadMe();
 api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';

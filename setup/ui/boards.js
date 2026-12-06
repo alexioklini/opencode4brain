@@ -1,0 +1,295 @@
+/* Brain-Agent – evaluations (Auswertungen, app_board.go, board_plugin.go). Loaded before app.js,
+   whose helpers ($, esc, api, go, pageHead, popup, sheet, …) it uses when its functions are called.
+
+   An evaluation is an agent with output type board: a page of fixed blocks and, per run, the data
+   (a state). »Auswertungen« lists them as tiles with the time of their newest state; a tile opens
+   the page, drawn by drawBoard from the plugin opencode-ansichten (/board/board.js, loaded when
+   first needed). »Neu laden« starts a run (with the form, if the agent has fields), »Frühere
+   Stände« shows an older state; key figures compare with the state before the one shown. The
+   filters of each evaluation are kept in this window's storage. */
+'use strict';
+
+// ---- the renderer of the plugin ------------------------------------------------------------
+
+var boardLibLoad = null;
+function boardLib() {
+  if (window.drawBoard) return Promise.resolve();
+  if (boardLibLoad) return boardLibLoad;
+  boardLibLoad = new Promise(function (resolve, reject) {
+    var css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = '/board/board.css';
+    document.head.appendChild(css);
+    var js = document.createElement('script');
+    js.src = '/board/board.js';
+    js.onload = function () { if (window.drawBoard) resolve(); else reject(new Error('Ansichten sind nicht installiert.')); };
+    js.onerror = function () { boardLibLoad = null; js.remove(); reject(new Error('Ansichten sind nicht installiert.')); };
+    document.head.appendChild(js);
+  });
+  return boardLibLoad;
+}
+
+// The state drawBoard keeps per evaluation (filters, tabs, sorting, inputs), also in the storage.
+var boardKept = {};
+function boardDrawState(key) {
+  if (!boardKept[key]) {
+    var s = {};
+    try { s = JSON.parse(store('board.' + key)) || {}; } catch (e) { s = {}; }
+    boardKept[key] = s;
+  }
+  var st = boardKept[key];
+  st.hideTitle = true;
+  st.onChange = function () {
+    store('board.' + key, JSON.stringify({ filters: st.filters, tabs: st.tabs, sort: st.sort, values: st.values }));
+  };
+  return st;
+}
+// drawInto: a page with its data into an element; a missing renderer is a short message.
+function drawInto(el, page, data, st) {
+  if (!el) return;
+  if (!page) { el.innerHTML = '<div class="empty-card">' + tile('chart', 'teal') + '<div><b>Noch keine Seite</b></div></div>'; return; }
+  boardLib().then(function () { window.drawBoard(el, page, data || {}, st); })
+    .catch(function (e) { el.innerHTML = '<div class="callout warn">' + icon('alert') + '<span>' + esc(e.message) + '</span></div>'; });
+}
+
+// ---- data ----------------------------------------------------------------------------------
+
+function loadBoards() {
+  return api('GET', 'boards').then(function (res) { state.boards = res; })
+    .catch(function () { state.boards = state.boards || { installed: false, boards: [] }; })
+    .then(function () { drawSide(); redrawPage(['boards']); });
+}
+function boardsShown() { var b = state.boards; return !!b && (b.installed || (b.boards || []).length > 0); }
+// loadBoard: one evaluation; drawn anew only when something it shows changed.
+function loadBoard(key) {
+  var pick = (state.bsel || {})[key] || '';
+  return api('GET', 'board?key=' + encodeURIComponent(key) + (pick ? '&state=' + encodeURIComponent(pick) : '')).then(function (res) {
+    var sig = JSON.stringify([(res.states || []).map(function (s) { return s.id; }), res.running, res.error, pick]);
+    var old = state.bview && state.bview.key === key ? state.bview : null;
+    state.bview = { key: key, res: res, sig: sig, error: '' };
+    if (isView('board', key) && (!old || old.sig !== sig)) redrawPage(['board']);
+  }).catch(function (e) {
+    if (pick) { delete state.bsel[key]; return loadBoard(key); }
+    state.bview = { key: key, res: null, error: e.message };
+    if (isView('board', key)) redrawPage(['board']);
+  });
+}
+// A run of an evaluation started or ended: its tile and its page follow.
+function boardsEvent() {
+  if (!boardsShown()) return;
+  loadBoards();
+  if (state.view.kind === 'board') loadBoard(state.view.id);
+}
+
+// ---- dates ---------------------------------------------------------------------------------
+
+function bTime(iso, year) {
+  var d = new Date(iso);
+  if (isNaN(d)) return '';
+  return two(d.getDate()) + '.' + two(d.getMonth() + 1) + '.' + (year ? d.getFullYear() : '') + ', ' + two(d.getHours()) + ':' + two(d.getMinutes());
+}
+
+// ---- the left list and the tiles ---------------------------------------------------------------
+
+function boardsSide() {
+  if (!boardsShown()) return '';
+  var n = (state.boards.boards || []).length;
+  return '<div class="item menu-item' + (isView('boards') || isView('board') ? ' on' : '') + '" data-go="boards" role="button" tabindex="0">' + tile('chart', 'teal') +
+    '<span class="item-main"><span class="item-title">Auswertungen</span></span>' + (n ? '<span class="count">' + n + '</span>' : '') + '</div>';
+}
+// Where an evaluation comes from, for the tabs: own, a team, everyone, central.
+function boardScope(b) {
+  var s = b.scope || '';
+  if (s === 'local') return 'local';
+  if (s.indexOf('team:') === 0) return 'team';
+  if (s === 'central') return 'central';
+  return 'global';
+}
+var BOARD_TABS = [['', 'Alle'], ['local', 'Eigene'], ['team', 'Team'], ['global', 'Für alle'], ['central', 'Zentral']];
+function boardTile(b) {
+  var sub = b.running ? '<span class="spinner small"></span> Wird geladen …' : b.at ? 'Stand ' + esc(bTime(b.at)) : 'Noch keine Daten';
+  return '<button class="agent-card board-tile" data-board="' + esc(b.key) + '">' + agentIcon(b, 40) +
+    '<div><div class="agent-name">' + esc(b.name) + '</div><div class="agent-desc">' + sub + '</div>' +
+    (b.error ? '<div class="agent-desc" title="' + esc(b.error) + '"><span class="text-err">Letzter Fehler ' + esc(bTime(b.error_at)) + '</span></div>' : '') + '</div></button>';
+}
+function boardsPage() {
+  var B = state.boards;
+  var head = pageHead('Auswertungen', '');
+  if (!B) return head + '<div class="loading small"><div class="spinner"></div></div>';
+  if (!B.installed && !(B.boards || []).length) return head + '<div class="callout">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>';
+  var all = (B.boards || []).filter(function (b) { return matches(b.name + ' ' + (b.description || '')); });
+  var have = {};
+  all.forEach(function (b) { have[boardScope(b)] = true; });
+  var cur = state.btab || '';
+  if (cur && !have[cur]) cur = '';
+  var tabs = BOARD_TABS.filter(function (t) { return !t[0] || have[t[0]]; });
+  var list = all.filter(function (b) { return !cur || boardScope(b) === cur; });
+  return head + (!B.installed ? '<div class="callout warn">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>' : '') +
+    (tabs.length > 2 ? '<div class="seg">' + tabs.map(function (t) {
+      return '<button class="' + (t[0] === cur ? 'on' : '') + '" data-btab="' + t[0] + '">' + esc(t[1]) + '</button>';
+    }).join('') + '</div>' : '') +
+    (list.length ? '<div class="agents">' + list.map(boardTile).join('') + '</div>'
+      : '<div class="empty-card">' + tile('chart', 'teal') + '<div><b>Noch keine Auswertungen</b></div></div>');
+}
+function bindBoards() {
+  bindPage();
+  var main = $('main');
+  main.querySelectorAll('[data-btab]').forEach(function (b) { b.onclick = function () { state.btab = b.dataset.btab; drawPane(); }; });
+  main.querySelectorAll('[data-board]').forEach(function (b) { b.onclick = function () { go({ kind: 'board', id: b.dataset.board }); }; });
+}
+
+// ---- one evaluation ----------------------------------------------------------------------------
+
+function boardPage(key) {
+  var v = state.bview && state.bview.key === key ? state.bview : null;
+  if (!v) { loadBoard(key); return pageHead('Auswertung', '') + '<div class="loading small"><div class="spinner"></div></div>'; }
+  if (!v.res) return pageHead('Auswertung', '') + '<div class="callout">' + esc(v.error || 'Diese Auswertung gibt es nicht mehr.') + '</div>';
+  var r = v.res, a = r.agent, shown = r.state;
+  var newest = (r.states || [])[0];
+  var sub = r.running ? '<span class="spinner small"></span> Wird geladen …'
+    : shown ? 'Stand ' + esc(bTime(shown.at, true)) : 'Noch keine Daten';
+  if (r.running && shown) sub = 'Stand ' + esc(bTime(shown.at, true)) + ' · ' + sub;
+  var own = key.indexOf('local:') === 0;
+  var actions = ((r.states || []).length > 1 ? '<button class="btn" id="bd-states">' + icon('history') + 'Frühere Stände</button>' : '') +
+    (own ? '<button class="btn" data-go-edit="' + esc(a.id) + '">' + icon('pencil') + 'Bearbeiten</button>' : '') +
+    '<button class="btn btn-primary" id="bd-reload"' + (r.running ? ' disabled' : '') + '>' + icon('refresh') + 'Neu laden</button>';
+  var older = shown && newest && shown.id !== newest.id;
+  return pageHead(esc(a.name), sub, actions, '<a class="link back" data-go="boards">' + icon('back') + '</a>' + agentIcon(a, 40)) +
+    (r.error ? '<div class="callout err">' + icon('alert') + '<span>' + esc(r.error) + '</span></div>' : '') +
+    (older ? '<div class="callout board-old">' + icon('history') + '<span>Stand ' + esc(bTime(shown.at, true)) + '</span><button class="btn btn-sm" id="bd-newest">Neuester Stand</button></div>' : '') +
+    (r.installed ? '' : '<div class="callout warn">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>') +
+    '<div class="board-host" id="board-host"></div>';
+}
+function bindBoard(key) {
+  bindPage();
+  bindLocalButtons($('main'));
+  var v = state.bview && state.bview.key === key ? state.bview : null;
+  if (!v || !v.res) return;
+  var r = v.res, st = boardDrawState(key);
+  st.previous = r.previous || null;
+  if (r.installed) drawInto($('board-host'), r.agent.board, r.state ? r.state.data : null, st);
+  if ($('bd-newest')) $('bd-newest').onclick = function () { delete state.bsel[key]; loadBoard(key); };
+  if ($('bd-states')) $('bd-states').onclick = function () {
+    var cur = r.state ? r.state.id : '';
+    popup($('bd-states'), [{ head: 'Frühere Stände' }].concat((r.states || []).slice(0, 50).map(function (s, i) {
+      return { label: 'Stand ' + bTime(s.at, true), icon: 'clock', check: s.id === cur, act: function () {
+        state.bsel = state.bsel || {};
+        if (i === 0) delete state.bsel[key]; else state.bsel[key] = s.id;
+        loadBoard(key);
+      } };
+    })));
+  };
+  $('bd-reload').onclick = function () { boardReload(r.agent); };
+}
+// boardReload starts a run; an evaluation with fields asks for their values first, as a card does.
+function boardReload(a) {
+  var start = function (values, done) {
+    return api('POST', 'agents/run', { id: agentKey(a), values: values }).then(function (run) {
+      state.runs = [run].concat((state.runs || []).filter(function (x) { return x.id !== run.id; }));
+      state.bsel = state.bsel || {};
+      delete state.bsel[agentKey(a)];
+      if (done) done();
+      loadBoard(agentKey(a));
+      loadBoards();
+    });
+  };
+  if (!(a.inputs || []).length) {
+    $('bd-reload').disabled = true;
+    start({}).catch(function (e) { toast(e.message); loadBoard(agentKey(a)); $('bd-reload').disabled = false; });
+    return;
+  }
+  sheet('<div class="sheet-head"><div class="sheet-title">' + esc(a.name) + '</div></div>' +
+    '<div class="sheet-body">' + formFields(a.inputs, store('board.values.' + agentKey(a)) ? JSON.parse(store('board.values.' + agentKey(a))) : {}, 'bv-') +
+    '<div class="callout err hidden" id="bv-err"></div></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="bv-cancel">Abbrechen</button><button class="btn btn-primary" id="bv-go">' + icon('refresh') + 'Neu laden</button></div></div>', true);
+  bindPickers($('sheet'));
+  $('bv-cancel').onclick = closeSheet;
+  $('bv-go').onclick = function () {
+    var values = readFields(a.inputs, 'bv-'), missing = (a.inputs || []).filter(function (f) { return f.required && !values[f.id] && !f.default; });
+    if (missing.length) { $('bv-err').textContent = '„' + (missing[0].label || missing[0].id) + '“ fehlt'; $('bv-err').classList.remove('hidden'); return; }
+    $('bv-go').disabled = true;
+    store('board.values.' + agentKey(a), JSON.stringify(values));
+    start(values, closeSheet).catch(function (e) { $('bv-err').textContent = e.message; $('bv-err').classList.remove('hidden'); $('bv-go').disabled = false; });
+  };
+}
+
+// ---- the preview the command line asks for --------------------------------------------------------
+
+function previewPage() {
+  var p = state.bpreview;
+  if (p === undefined) {
+    api('GET', 'board/preview').then(function (res) { state.bpreview = res.preview || null; if (isView('bpreview')) redrawPage(['bpreview']); })
+      .catch(function () { state.bpreview = null; });
+    return pageHead('Vorschau', '') + '<div class="loading small"><div class="spinner"></div></div>';
+  }
+  if (!p) return pageHead('Vorschau', '') + '<div class="empty-card">' + tile('chart', 'teal') + '<div><b>Keine Vorschau</b></div></div>';
+  return pageHead(esc(p.name || 'Vorschau'), '<span class="pill pill-warn">Vorschau</span>') + '<div class="board-host" id="board-host"></div>';
+}
+function bindPreview() {
+  bindPage();
+  var p = state.bpreview;
+  if (p) drawInto($('board-host'), p.board, p.data, { hideTitle: true });
+}
+// A new preview: shown at once, also when the window opened for it.
+function previewEvent() {
+  state.bpreview = undefined;
+  go({ kind: 'bpreview' });
+}
+// At the start: a fresh preview not yet seen opens.
+function previewAtStart() {
+  api('GET', 'board/preview').then(function (res) {
+    var p = res.preview;
+    if (!p || store('preview.seen') === p.at) return;
+    store('preview.seen', p.at);
+    state.bpreview = p;
+    go({ kind: 'bpreview' });
+  }).catch(function () { /* none */ });
+}
+
+// ---- in the editor: the page with the newest data, and the knowledge of a run -------------------
+
+function editorBoard(ed) {
+  var host = $('ed-board');
+  if (!host) return;
+  var page = ed.def.board;
+  if (!page || !ed.id) { drawInto(host, page, null, { hideTitle: true }); return; }
+  api('GET', 'board?draft=1&key=' + encodeURIComponent('local:' + ed.id)).then(function (res) {
+    var st = { hideTitle: true, previous: res.previous || null };
+    drawInto($('ed-board'), page, res.state ? res.state.data : null, st);
+  }).catch(function () { drawInto($('ed-board'), page, null, { hideTitle: true }); });
+}
+// knowledgeCard: the collections a run sees – none chosen: as in any chat.
+function knowledgeCard(d) {
+  return '<div class="card"><h2>Wissen</h2><div id="ed-know">' + knowledgeBody(d) + '</div></div>';
+}
+function knowledgeBody(d) {
+  if (!state.wissen) return '<div class="loading small"><div class="spinner"></div></div>';
+  var k = d.knowledge || { collections: [], only: true };
+  var names = ((state.wissen || {}).wikis || []).map(function (w) { return w.name; });
+  (k.collections || []).forEach(function (c) { if (names.indexOf(c) < 0) names.push(c); });
+  names.sort(function (x, y) { return x.localeCompare(y, 'de'); });
+  if (!names.length) return '<div class="muted">Keine Sammlungen.</div>';
+  var known = ((state.wissen || {}).wikis || []).map(function (w) { return w.name; });
+  var only = k.only !== false;
+  return '<div class="ed-know">' + names.map(function (n, i) {
+    var on = (k.collections || []).indexOf(n) >= 0;
+    return '<label class="switch"><input type="checkbox" data-know="' + i + '" value="' + esc(n) + '"' + (on ? ' checked' : '') + '> ' + esc(n) +
+      (known.indexOf(n) < 0 ? ' <span class="text-err">nicht verfügbar</span>' : '') + '</label>';
+  }).join('') + '</div>' +
+    '<div class="modes" style="margin-top:12px"><label class="mode"><input type="radio" name="ed-know-only" value="1"' + (only ? ' checked' : '') + '><span><b>Nur diese</b></span></label>' +
+    '<label class="mode"><input type="radio" name="ed-know-only" value="0"' + (!only ? ' checked' : '') + '><span><b>Zusätzlich zu meinen</b></span></label></div>';
+}
+// readKnowledge: the editor's choice into the definition.
+function readKnowledge(d) {
+  if (!$('ed-know') || !state.wissen) return;
+  var chosen = [].slice.call(document.querySelectorAll('[data-know]')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+  var only = (document.querySelector('[name=ed-know-only]:checked') || {}).value !== '0';
+  if (chosen.length) d.knowledge = { collections: chosen, only: only };
+  else delete d.knowledge;
+}
+function bindKnowledge(ed) {
+  if (state.wissen) return;
+  loadWissen().then(function () {
+    if (state.edit === ed && $('ed-know')) $('ed-know').innerHTML = knowledgeBody(ed.def);
+  });
+}

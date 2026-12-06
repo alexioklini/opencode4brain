@@ -255,8 +255,28 @@ func checkDefinition(def specialAgent) []string {
 		if strings.TrimSpace(def.Output.Folder) == "" || strings.TrimSpace(def.Output.Name) == "" {
 			problems = append(problems, "Ergebnis als Datei: bitte Ordner und Dateiname angeben")
 		}
+	case "board":
+		// The page itself is checked by the plugin (checkAgent).
+		if !hasJSON(def.Board) {
+			problems = append(problems, "Ausgabe als Auswertung: die Seite fehlt")
+		} else if len(def.Board) > 64<<10 {
+			problems = append(problems, "Die Seite der Auswertung ist zu groß")
+		}
 	default:
 		problems = append(problems, "Bitte wählen, wie das Ergebnis kommen soll")
+	}
+	if strings.TrimSpace(def.Fetch) != "" && def.Output.Type != "board" {
+		problems = append(problems, "Ein Programm zum Datenholen gibt es nur bei Auswertungen")
+	}
+	if k := def.Knowledge; k != nil {
+		if len(k.Collections) > 50 {
+			problems = append(problems, "Wissen: höchstens 50 Sammlungen")
+		}
+		for _, c := range k.Collections {
+			if !validWikiName(nfcName(c)) {
+				problems = append(problems, "Wissen: „"+c+"“ ist kein Name einer Sammlung")
+			}
+		}
 	}
 	for i, raw := range def.Permissions {
 		var p struct{ Action, Resource, Effect string }
@@ -403,7 +423,7 @@ func (e *env) goLive(id, note string) (*localAgent, error) {
 		}
 		def := l.Draft
 		def.ID = id
-		if p := checkDefinition(def); len(p) > 0 {
+		if p := e.checkAgent(def); len(p) > 0 {
 			return problemList(p)
 		}
 		if l.Live != nil && sameDefinition(*l.Live, def) {

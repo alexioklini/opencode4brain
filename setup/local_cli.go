@@ -67,14 +67,15 @@ func localCommand(e *env, o *options) int {
 	case "schema":
 		fmt.Fprintln(e.out, definitionSchema)
 		return exitOK
-	case "board-schema":
-		fmt.Fprint(e.out, boardSchema())
-		return exitOK
-	case "board-check":
+	case "board-preview":
 		if !need(1) {
 			return exitProblem
 		}
-		return e.boardCheck(args[1], o.last("data"))
+		res, err := e.boardPreview(args[1], o.last("data"))
+		if err != nil {
+			return bad(err)
+		}
+		return out(res)
 	case "show":
 		if !need(1) {
 			return exitProblem
@@ -95,8 +96,12 @@ func localCommand(e *env, o *options) int {
 			if l.Live != nil {
 				live = l.Live.Version
 			}
-			return out(map[string]any{"scope": "local", "draft": def, "live_version": live, "versions": versions,
-				"changed": l.Live == nil || !sameDefinition(*l.Live, def), "problems": checkDefinition(def), "from": l.From})
+			res := map[string]any{"scope": "local", "draft": def, "live_version": live, "versions": versions,
+				"changed": l.Live == nil || !sameDefinition(*l.Live, def), "problems": e.checkAgent(def), "from": l.From}
+			if bp, _ := e.boardPageProblems(def); len(bp) > 0 {
+				res["board_problems"] = bp
+			}
+			return out(res)
 		}
 		def, err := e.findAgent(key, false)
 		if err != nil {
@@ -116,8 +121,13 @@ func localCommand(e *env, o *options) int {
 		if err != nil {
 			return bad(err)
 		}
-		problems := checkDefinition(func() specialAgent { d := l.Draft; d.ID = l.ID; return d }())
-		return changed(map[string]any{"ok": true, "id": l.ID, "saved": "Entwurf", "problems_before_live": problems})
+		draft := l.Draft
+		draft.ID = l.ID
+		res := map[string]any{"ok": true, "id": l.ID, "saved": "Entwurf", "problems_before_live": e.checkAgent(draft)}
+		if bp, _ := e.boardPageProblems(draft); len(bp) > 0 {
+			res["board_problems"] = bp // what ansichten.py check reports, to fix the page
+		}
+		return changed(res)
 	case "copy":
 		if !need(1) {
 			return exitProblem
@@ -220,7 +230,7 @@ func localCommand(e *env, o *options) int {
 const localUsage = `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> [--note text]
   | offline <id> | delete <id> | restore <id> <version> | test <id> [--values werte.json]
   | exec-save <datei.json> | exec-delete <ausführung> | share <id> --to <Name> [--to <Name>] [--note text]
-  | board-schema | board-check <datei> [--data <daten.json>]`
+  | board-preview <id> [--data <daten.json>]`
 
 // routerOnly: the router agent of that id, if there is one.
 func (e *env) routerOnly(id string) *specialAgent {
@@ -350,7 +360,8 @@ const definitionSchema = `Definition eines eigenen Agenten (JSON):
     {"id": "ort", "label": "Ablage", "type": "folder", "default": "~/Documents/Briefe"}
   ],                                        // type: text | textarea | date | select | file | folder
   "prompt": "Schreibe einen Brief an {{name}} zum Anlass {{anlass.label}} … Speichere ihn als {{output.file}}.",
-  "output": {"type": "file", "folder": "{{ort}}", "name": "Brief_{{name}}_{{date}}.docx"},   // oder {"type": "text"}
+  "output": {"type": "file", "folder": "{{ort}}", "name": "Brief_{{name}}_{{date}}.docx"},   // oder {"type": "text"}; Auswertung: {"type": "board"} mit "board": Seite (Skill brain-ansichten)
+  "knowledge": {"collections": ["Verträge"], "only": true},  // optional: Sammlungen aus „Wissen“, die ein Lauf sieht; only false = zusätzlich zur Vorbelegung
   "permissions": [{"action": "websearch", "resource": "*", "effect": "allow"}]               // allow | ask | deny
 }
 Platzhalter: {{feld}}, {{feld|Ersatz}}, {{feld.de}} (Datum TT.MM.JJJJ), {{feld.label}} (Auswahl), {{date}}, {{date.de}},
@@ -438,43 +449,4 @@ func routerError(status int, data []byte) error {
 		return fmt.Errorf("%s", msg)
 	}
 	return fmt.Errorf("Der Router antwortet mit %d", status)
-}
-
-// boardCheck: »board-check« – checks a page (JSON, or a reply with a brain-ansicht block) and
-// with --data the data file of a run. Problems: exit code 1 and the list.
-func (e *env) boardCheck(file, dataFile string) int {
-	read := func(f string) ([]byte, error) {
-		if f == "-" {
-			return readAllLimited(os.Stdin)
-		}
-		return os.ReadFile(e.expandHome(f))
-	}
-	print := func(v any) {
-		data, _ := json.MarshalIndent(v, "", "  ")
-		fmt.Fprintln(e.out, string(data))
-	}
-	raw, err := read(file)
-	if err != nil {
-		print(map[string]any{"ok": false, "error": err.Error()})
-		return exitProblem
-	}
-	info, problems := checkBoard(extractBoard(raw))
-	if dataFile != "" && len(problems) == 0 {
-		data, err := read(dataFile)
-		if err != nil {
-			print(map[string]any{"ok": false, "error": err.Error()})
-			return exitProblem
-		}
-		problems = checkBoardData(info, data)
-	}
-	if len(problems) > 0 {
-		list := make([]string, len(problems))
-		for i, p := range problems {
-			list[i] = p.String()
-		}
-		print(map[string]any{"ok": false, "problems": list})
-		return exitProblem
-	}
-	print(map[string]any{"ok": true, "blocks": info.Blocks})
-	return exitOK
 }

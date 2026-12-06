@@ -18,7 +18,8 @@ func (a *appServer) localView(w http.ResponseWriter) {
 		fail(w, 500, err.Error())
 		return
 	}
-	answer(w, 200, map[string]any{"agents": d.Agents, "executions": d.Executions, "models": e.routerModels(), "problems": e.execProblems()})
+	answer(w, 200, map[string]any{"agents": d.Agents, "executions": d.Executions, "models": e.routerModels(), "problems": e.execProblems(),
+		"board": e.boardInstalled()})
 }
 
 // routerModels: the keys of the router's models in opencode.json, for the editor's choice.
