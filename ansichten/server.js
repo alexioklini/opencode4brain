@@ -152,14 +152,33 @@ export function retireLocalCopy({ root = packageRoot, config = configDirectory()
   return ""
 }
 
+/**
+ * Told to the model in every chat: smaller models do not open the skill on their own (canto-4 on
+ * 06.12.2026 answered comparisons and deadline lists with Markdown tables). Short on purpose.
+ */
+export const VIEW_NOTE = [
+  "This chat runs in the Brain-Agent app, which can draw a view (table, chart, key figures, form) from a ```brain-ansicht block.",
+  "When your answer compares options, lists several records, numbers or deadlines, needs details the user has not given, or prepares an action with several steps:",
+  "load the skill brain-ansichten first, check the block as it says, then answer with the view. Never write a brain-ansicht block without the skill. Short answers and explanations stay text.",
+].join(" ")
+
 export default {
   id: NAME,
-  async setup() {
+  async setup(ctx) {
+    const options = (ctx && ctx.options) || {}
     try {
       installAssets()
       retireLocalCopy()
     } catch {
       // The plugin must never keep opencode from starting; brain-setup reports a missing skill.
+    }
+    if (!ctx || !ctx.session || options.note === false) return
+    try {
+      await ctx.session.hook("context", async (input) => {
+        if (Array.isArray(input.system)) input.system.push({ type: "text", text: VIEW_NOTE })
+      })
+    } catch {
+      // An opencode without this hook: the skill is still offered by its description.
     }
   },
 }
