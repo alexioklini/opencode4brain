@@ -727,7 +727,8 @@ func (c connectorEntry) auth(info connectorInfo) string {
 }
 
 // connectorLevel: the file decides whether a connector is off; the level says how it takes part
-// when on.
+// when on. Without a level a connector is »Auf Anfrage«, wherever it comes from – so the plugin
+// konnektoren/ (terminal, desktop), which cannot read the manifest, reckons the same.
 func connectorLevel(c connectorEntry, p *capabilityPolicy, levels *capLevels) (string, bool) {
 	stored := levels.Connectors[c.name]
 	if c.disabled() {
@@ -735,7 +736,7 @@ func connectorLevel(c connectorEntry, p *capabilityPolicy, levels *capLevels) (s
 	} else if stored == "off" {
 		stored = ""
 	}
-	return level(p.connector(c.name), stored, p.givenConnector(c.name))
+	return level(p.connector(c.name), stored, false)
 }
 
 // mcpServer: one connector as the running service tells it (GET /api/mcp answers {location,

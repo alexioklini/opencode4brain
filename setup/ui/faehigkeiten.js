@@ -372,8 +372,8 @@ function capPopover(anchor, kind, c) {
         if (b.reset) x.on = !!x.preset;
         else if (b.name === x.name) x.on = b.on;
       });
+      if (b.reset || b.name) d.changed = (d.items || []).some(function (x) { return !x.fixed && !!x.on !== !!x.preset; });
     });
-    d.changed = (d.items || []).some(function (x) { return !x.fixed && !!x.on !== !!x.preset; });
     return d;
   };
   var count = function () { var n = $(anchor.id + '-n'); if (n) n.textContent = chatCapOn(store[c.id] || {}); };
@@ -388,7 +388,7 @@ function capPopover(anchor, kind, c) {
     var body = { session: c.id };
     if (flight.reset) body.reset = true;
     if (flight.name) { body.name = flight.name; body.on = flight.on; }
-    fCall(kind, 'chat', body).then(function (res) { good = res; }, function (e) {
+    fCall(kind, 'chat', body).then(function (res) { good = res; if (res.warning) toast(res.warning); }, function (e) {
       if (!flight.fetch) toast(e.message);
       if (!good) store[c.id] = { error: 'Das hat nicht geklappt.' };
     }).then(function () { flight = null; show(); pump(); });

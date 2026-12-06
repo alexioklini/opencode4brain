@@ -13,7 +13,7 @@ package main
 //     file). A switch reads the session, replaces our rule for that name and writes the list back;
 //     the sessions of its subagents follow, since they do not inherit a later change. opencode
 //     leaves the beginning of the conversation as it is and appends a <system-update>, so the
-//     cache of the model holds (tools/konnektoren_vorpruefung/cache_probe.py shows it).
+//     cache of the model holds (cache_probe_test.go shows it against a real opencode).
 //   - Signing in with the browser runs over the service: start an attempt, open its address, ask
 //     until it is over. Signing out removes the access data there. No token is read into a
 //     variable of this program, sent to the window or written to a log.
@@ -34,6 +34,8 @@ import (
 const (
 	mcpStatusEvent = "mcp.status.changed"
 	loginFailed    = "Die Anmeldung ist gerade nicht möglich."
+	childFailed    = "Bei einem Unteragenten hat das nicht geklappt."
+	childDepth     = 6 // as the plugin konnektoren/ follows them
 )
 
 var (
@@ -229,6 +231,52 @@ func (e *env) syncCaps(p *capabilityPolicy, goneSkills, goneConnectors []string)
 	})
 }
 
+// notePolicy writes what the manifest says into the levels file, where the plugin konnektoren/
+// reads it (it cannot read the manifest): fixed: {skills: {id: mode}, connectors: {name: mode}}
+// for what is laid down, defaults of the same shape for what is only suggested. Written only
+// when it differs.
+func (e *env) notePolicy(p *capabilityPolicy) {
+	type modes struct {
+		Skills     map[string]string `json:"skills"`
+		Connectors map[string]string `json:"connectors"`
+	}
+	fixed, defaults := modes{map[string]string{}, map[string]string{}}, modes{map[string]string{}, map[string]string{}}
+	sort := func(rules map[string]capabilityRule, f, d map[string]string) {
+		for name, rule := range rules {
+			if rule.fixed() {
+				f[name] = rule.Mode
+			} else if validMode(rule.Mode) {
+				d[name] = rule.Mode
+			}
+		}
+	}
+	if p != nil {
+		sort(p.Skills, fixed.Skills, defaults.Skills)
+		sort(p.Connectors, fixed.Connectors, defaults.Connectors)
+	}
+	levels := e.loadLevels()
+	changed := false
+	for key, m := range map[string]modes{"fixed": fixed, "defaults": defaults} {
+		var want json.RawMessage
+		if len(m.Skills)+len(m.Connectors) > 0 {
+			want, _ = json.Marshal(m)
+		}
+		have := levels.rest[key]
+		if (want == nil) == (have == nil) && (want == nil || sameJSON(have, want)) {
+			continue
+		}
+		changed = true
+		if want == nil {
+			delete(levels.rest, key)
+		} else {
+			levels.rest[key] = want
+		}
+	}
+	if changed {
+		e.saveLevels(levels)
+	}
+}
+
 // reconcileCaps: once the app knows the manifest, and whenever a list is loaded, the file follows
 // the levels – so that the defaults (what comes centrally »Immer dabei«, own ones »Auf Anfrage«)
 // and what is fixed hold without a click. tell: the window loads its lists anew after a change.
@@ -239,6 +287,7 @@ func (a *appServer) reconcileCaps(tell bool) {
 	if !ready {
 		return
 	}
+	a.base.notePolicy(a.capPolicy())
 	if changed, _ := a.base.syncCaps(a.capPolicy(), nil, nil); changed && tell {
 		a.broadcast(event{"faehigkeiten", nil})
 	}
@@ -334,7 +383,7 @@ func (e *env) setSessionRules(id, kind string, names map[string]bool, add *capRu
 func (e *env) subSessions(id string) []string {
 	var found []string
 	seen, level := map[string]bool{id: true}, []string{id}
-	for depth := 0; depth < 4 && len(level) > 0; depth++ {
+	for depth := 0; depth < childDepth && len(level) > 0; depth++ {
 		var next []string
 		for _, parent := range level {
 			var list []sessionRules
@@ -370,7 +419,12 @@ func (a *appServer) chatCaps(kind string, r capRequest) (any, error) {
 	}
 	switch {
 	case r.Reset:
-		target = names
+		// what the window lists and may switch; what is fixed is not ours to touch
+		for _, item := range items {
+			if !item.Fixed {
+				target[item.Name] = true
+			}
+		}
 	case r.ID != "" && r.On != nil:
 		var item *chatCap
 		for i := range items {
@@ -395,10 +449,14 @@ func (a *appServer) chatCaps(kind string, r capRequest) (any, error) {
 	if err != nil {
 		return nil, errors.New(capFailed)
 	}
+	partial := false
 	if len(target) > 0 {
-		// Subagents that already run do not inherit a later change.
+		// Subagents that already run do not inherit a later change. One that fails leaves the
+		// chat switched; the window says so.
 		for _, child := range e.subSessions(r.Session) {
-			e.setSessionRules(child, kind, target, add)
+			if _, err := e.setSessionRules(child, kind, target, add); err != nil {
+				partial = true
+			}
 		}
 	}
 	on := map[string]bool{}
@@ -409,15 +467,23 @@ func (a *appServer) chatCaps(kind string, r capRequest) (any, error) {
 			}
 		}
 	}
-	changed := false
+	ours := map[string]bool{}
 	for i := range items {
 		items[i].On = items[i].Preset
-		if v, ok := on[items[i].Name]; ok && !items[i].Fixed {
+		if v, ok := on[items[i].Name]; ok {
 			items[i].On = v
 		}
-		changed = changed || items[i].On != items[i].Preset
+		if !items[i].Fixed {
+			ours[items[i].Name] = true
+		}
 	}
-	return map[string]any{"items": items, "changed": changed}, nil
+	// Is there anything to reset?
+	_, changed := editRules(rules, kind, ours, nil)
+	res := map[string]any{"items": items, "changed": changed}
+	if partial {
+		res["warning"] = childFailed
+	}
+	return res, nil
 }
 
 // ---- signing in ------------------------------------------------------------------------------

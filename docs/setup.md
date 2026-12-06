@@ -1325,13 +1325,14 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
   Zusammenfassen, Quellen, Rechte und Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und
   einzureichen ist geplant (Schritte W5 und W6 des Plans) und braucht den Router.
 
-## 16. Skills und Konnektoren (Welle 1, noch nicht veröffentlicht)
+## 16. Skills und Konnektoren (Wellen 1 und 2a, noch nicht veröffentlicht)
 
 Zwei Menüpunkte unter „Wissen“: **Skills** und **Konnektoren**, je mit Zähler. Jeder öffnet eine Übersicht
 wie „Wissen“ (Reiter Alle / Eigene / Vorgegeben, je Zeile Herkunft, Stufe und „Öffnen“) und je Eintrag eine
 Seite mit Einstellungen. Plan: [`plan-skills-konnektoren.md`](plan-skills-konnektoren.md). Code:
-`setup/faehigkeiten.go`, `setup/ui/faehigkeiten.js`. Noch nicht enthalten: die Wahl je Chat, die Anmeldung im
-Browser (Knöpfe „Anmelden“/„Abmelden“ sind gezeichnet, aber gesperrt) und die Ereignisse.
+`setup/faehigkeiten.go`, `setup/faehigkeiten_chat.go` (Regeln, Wahl je Chat, Anmeldung), `setup/ui/faehigkeiten.js`.
+Gemessene Grundlage: [`plan-skills-konnektoren-0-ergebnis.md`](plan-skills-konnektoren-0-ergebnis.md). Noch nicht
+enthalten: die Ereignisse eines Konnektors und Skills/Konnektoren im Agenten-Editor.
 
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
   unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,
@@ -1356,8 +1357,60 @@ Browser (Knöpfe „Anmelden“/„Abmelden“ sind gezeichnet, aber gesperrt) u
   `connected` → verbunden, `needs_auth` → Anmeldung nötig, `failed` → nicht erreichbar). Antwortet der Dienst
   nicht, steht kein Zustand da.
 - **Stufen** (Aus · Auf Anfrage · Immer dabei): `<configDir>/brain-faehigkeiten.json`,
-  `{"skills": {"<name>": "off|ask|always"}, "connectors": {…}}`. Ohne Eintrag: Vorgegebenes „Immer dabei“,
-  Eigenes „Auf Anfrage“. „Aus“ schaltet einen Konnektor zusätzlich in `opencode.json` ab.
+  `{"skills": {"<name>": "off|ask|always"}, "connectors": {…}}`. Ohne Eintrag: vorgegebene Skills „Immer
+  dabei“, eigene Skills und alle Konnektoren „Auf Anfrage“. „Aus“ schaltet einen Konnektor zusätzlich in
+  `opencode.json` ab.
+- **Was eine Stufe bewirkt** (Regeln in `opencode.json`, ohne Neustart des Dienstes wirksam):
+
+  | Stufe | In `opencode.json` |
+  |---|---|
+  | Aus | `policies`: `{"action": "skill.use", "resource": "<id>", "effect": "deny"}` bzw. `{"action": "mcp.use", "resource": "<name>", "effect": "deny"}`; Konnektor zusätzlich abgeschaltet |
+  | Auf Anfrage | `permissions`: `{"action": "skill", "resource": "<id>", "effect": "deny"}` bzw. `{"action": "<name>_*", "resource": "*", "effect": "deny"}` |
+  | Immer dabei | keine Regel |
+
+  Die App schreibt sie beim Setzen einer Stufe, beim Hinzufügen, Umbenennen und Entfernen und gleicht sie beim
+  Laden der Listen und nach jeder Statusabfrage ab (so gelten Vorgabe und zentral Festgelegtes ohne Klick). Sie
+  fasst nur Regeln genau dieser Form für Namen an, die sie kennt; fremde Regeln, die Reihenfolge und Kommentare
+  bleiben. Stimmt die Datei schon, wird nichts gesperrt, kopiert oder geschrieben. Eine Liste, die durch die
+  letzte eigene Regel leer wird, verschwindet wieder. Ein Gerät ohne `opencode.json` bekommt keine.
+  Konnektoren stehen nie mit `"codemode": false` in der Datei (beim Speichern eines eigenen wird es entfernt):
+  Sonst stünden ihre Werkzeuge in jeder Anfrage, und jedes Umschalten im Chat kostete den Cache des Modells.
+  Ein neuer Konnektor wird abgelehnt, wenn sein Name mit `<vorhandener>_` beginnt oder ein vorhandener mit
+  `<neuer>_` (der Platzhalter `<name>_*` träfe sonst den anderen).
+- **Für das Plugin `konnektoren/`** (Terminal, Desktop; es kann das Manifest nicht lesen) schreibt die App in
+  `brain-faehigkeiten.json` zusätzlich `"fixed": {"skills": {"<id>": "<Stufe>"}, "connectors": {…}}` (zentral
+  festgelegt) und `"defaults"` gleicher Form (Vorgaben des Manifests ohne Festlegung) – nur wenn sich etwas ändert.
+- **Wahl je Chat**: Über dem Chat stehen „Skills“ und „Konnektoren“ mit Zähler (nur, wenn es etwas zu wählen
+  gibt), daneben „Wissen“. Das Fenster ist wie das von Wissen gebaut (Suche, „Dabei“, „Nicht dabei“, Schalter,
+  „Zurücksetzen“; zentral Festgelegtes mit Schloss statt Schalter; bei Konnektoren ohne Verbindung „Anmeldung
+  nötig“, „Nicht erreichbar“ oder „wird verbunden“). Der Zustand ist **nur** die Regel-Liste der Sitzung, keine
+  eigene Datei: „dabei“ = Stufe „Immer dabei“ ohne `deny` der Sitzung, oder Stufe „Auf Anfrage“ mit `allow` der
+  Sitzung (das `allow` der Sitzung schlägt das `deny` der Datei). Umschalten: `GET /api/session/<id>`, die eigene
+  Regel für diesen Namen ersetzen – bei Rückkehr zur Stufe entfernen, nicht das Gegenteil setzen –, fremde Regeln
+  behalten, `PATCH`; ändert sich nichts, wird nichts gesendet. Danach dasselbe für alle Sitzungen unterhalb des
+  Chats (Unteragenten, bis 6 Ebenen; bestehende erben spätere Änderungen nicht). Scheitert eine, bleibt der Chat
+  geschaltet und die Oberfläche meldet „Bei einem Unteragenten hat das nicht geklappt.“ „Zurücksetzen“ entfernt
+  die eigenen Regeln der nicht festgelegten Einträge.
+- **Cache**: opencode lässt beim Umschalten den Anfang der Unterhaltung stehen und hängt ein `<system-update>`
+  an. Das prüft die Probe `setup/cache_probe_test.go` über die Routen der App gegen ein echtes opencode mit
+  Modell-Attrappe (eigener Dienst im Scratch-Ordner, freie Ports; läuft nur auf Wunsch):
+  `cd setup && BRAIN_SETUP_NO_AGENT=1 BRAIN_SETUP_CACHE_PROBE=<leerer Scratch-Ordner> go test -run TestCacheProbe -v .`
+  Stand 06.12.2026, opencode 2.4.4: 16 Prüfungen „OK“ (Ab-/Zuschalten, „Zurücksetzen“, Stufenwechsel im
+  laufenden Chat, „Auf Anfrage“ zuschalten, Agent mit `skill`/`*`/`allow`, „Aus“). Nach jedem opencode-Update
+  wiederholen.
+- **Agentenläufe** bekommen ihre `permissions` wie bisher (`runRules`). Ein Agent mit
+  `{"action": "skill", "resource": "*", "effect": "allow"}` behält damit auch Skills der Stufe „Auf Anfrage“.
+- **Anmeldung im Browser**: „Anmelden“ = `POST /api/integration/<integrationID>/connect/oauth` am Dienst, die
+  gelieferte Adresse im Browser öffnen, den Versuch abfragen, bis er nicht mehr `pending` ist (höchstens 10
+  Minuten, dann Abbruch); solange zeigt die Seite „wird verbunden“. Danach „Angemeldet“ und „Abmelden“ – einen
+  Benutzernamen liefert opencode nicht. „Abmelden“ sucht die Zugangsdaten in `GET /api/credential` (nur `id` und
+  `integrationID` werden gelesen) und löscht sie. Tokens gehen nie an die Oberfläche und in kein Protokoll.
+  „Erneut verbinden“ = `…/experimental/mcp/<name>/disconnect`, dann `/connect`. Meldet der Ereignisstrom des
+  Dienstes `mcp.status.changed`, lädt das Fenster die Listen neu.
+- **Anzeigenamen**: Die sechs ausgelieferten Skills heißen im Fenster „Office-Dateien“, „Dokumente gestalten“,
+  „Wissen“, „Ansichten“, „Erklären“, „Agenten“, je mit einer deutschen Zeile Beschreibung (`givenSkillNames`).
+  Eigene Skills zeigen Namen und Beschreibung aus ihrer `SKILL.md`. Es zählen nur Skills aus
+  `<configDir>/skills`; opencodes eigene (`skill://…`) erscheinen nirgends.
 - **Manifest** (optional): `"faehigkeiten": {"skills": {"<name>": {"mode": "always", "fixed": true}},
   "connectors": {…}, "own_connectors": false}`. `fixed` sperrt die Stufe (Schloss). Ein Konnektor, der hier
   genannt ist, gilt als vorgegeben (nur die Stufe ist änderbar). Ohne `own_connectors: true` darf der
@@ -1365,5 +1418,7 @@ Browser (Knöpfe „Anmelden“/„Abmelden“ sind gezeichnet, aber gesperrt) u
   Entwicklung und Tests erlaubt es `BRAIN_SETUP_OWN_CONNECTORS=1`.
 - **Schnittstelle der App**: `GET /api/skills`, `GET /api/connectors`; `POST /api/skills/<was>` mit
   `{"cap": {…}}` für `mode`, `add`, `save`, `remove`, `open`, `edit`; `POST /api/connectors/<was>` für
-  `mode`, `add`, `save`, `remove`, `key`, `reconnect` (lädt vorerst nur den Zustand neu). Nach jeder Änderung
-  sendet die App das Ereignis `faehigkeiten`.
+  `mode`, `add`, `save`, `remove`, `key`, `reconnect`, `login`, `logout`. Wahl je Chat:
+  `POST /api/skills/chat` und `POST /api/connectors/chat` mit `{"cap": {"session", "name"?, "on"?, "reset"?}}` →
+  `{"items": [{"name", "title", "on", "preset", "fixed", "state"?}], "changed", "warning"?}`. Nach jeder
+  Änderung sendet die App das Ereignis `faehigkeiten`.

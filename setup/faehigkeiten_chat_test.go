@@ -273,7 +273,8 @@ type fakeCapService struct {
 	attempt  string   // the state of the sign-in
 	creds    []string // ids of the access data kept
 	calls    []string
-	asked    int // how often the state of the attempt was asked
+	asked    int    // how often the state of the attempt was asked
+	broken   string // a session that cannot be written
 }
 
 const fakeToken = "tok-GEHEIM-4711"
@@ -304,7 +305,7 @@ func newFakeCapService(t *testing.T) *fakeCapService {
 			data(list)
 		case strings.HasPrefix(path, "/api/session/"):
 			s := f.sessions[strings.TrimPrefix(path, "/api/session/")]
-			if s == nil {
+			if s == nil || (r.Method == "PATCH" && s.ID == f.broken) {
 				w.WriteHeader(404)
 				return
 			}
@@ -501,6 +502,28 @@ func TestSkillsOfAChat(t *testing.T) {
 	}
 	if f.rules("s1") != "question * deny" || f.rules("kind") != "" || f.rules("enkel") != "" {
 		t.Errorf("after reset: %q %q %q", f.rules("s1"), f.rules("kind"), f.rules("enkel"))
+	}
+	// Subagents of every depth follow; one that fails leaves the chat switched and is told.
+	chain := []string{"s1", "kind", "enkel", "u3", "u4", "u5", "u6"}
+	for i := 3; i < len(chain); i++ {
+		f.session(chain[i], chain[i-1])
+	}
+	f.mu.Lock()
+	f.broken = "u4"
+	f.mu.Unlock()
+	f.written()
+	res, err = call("skills/chat", `{"session": "s1", "name": "kredit", "on": true}`)
+	if err != nil || res["warning"] != childFailed || !chatItems(t, res)["kredit"].On {
+		t.Fatalf("a subagent that fails: %v %v", res, err)
+	}
+	if got := f.written(); got != "s1,kind,enkel,u3,u5,u6" || f.rules("u6") != "skill kredit allow" || f.rules("u4") != "" {
+		t.Errorf("written: %s", got)
+	}
+	f.mu.Lock()
+	f.broken = ""
+	f.mu.Unlock()
+	if res, err = call("skills/chat", `{"session": "s1", "reset": true}`); err != nil || res["warning"] != nil || f.rules("u6") != "" {
+		t.Fatalf("reset down the line: %v %v", res, err)
 	}
 	// A chat that is not there, a name that is none.
 	if _, err = call("skills/chat", `{"session": "fehlt"}`); err == nil {
@@ -769,5 +792,55 @@ func TestAgentRulesKeepTheirSkills(t *testing.T) {
 	}
 	if r := connectorRule("kalender", "deny"); r.Action != "kalender_*" || r.Resource != "*" {
 		t.Errorf("rule of a connector: %+v", r)
+	}
+}
+
+// What the manifest says stands in the levels file for the plugin of terminal and desktop, which
+// cannot read the manifest; the file is written only when that differs.
+func TestManifestLevelsForThePlugin(t *testing.T) {
+	a, _ := ruleApp(t)
+	e := a.base
+	levels := e.loadLevels()
+	levels.Skills["kredit"] = "always"
+	if err := e.saveLevels(levels); err != nil {
+		t.Fatal(err)
+	}
+	file := func() map[string]any {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal([]byte(read(t, e.capPath())), &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	a.status = &deviceStatus{}
+	a.skillsView()
+	if m := file(); m["fixed"] != nil || m["defaults"] != nil {
+		t.Fatalf("without a manifest: %v", m)
+	}
+	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{
+		Skills:     map[string]capabilityRule{"office-files": {Mode: "always", Fixed: true}, "llm-wiki": {Mode: "ask"}, "leer": {}, "kaputt": {Mode: "x", Fixed: true}},
+		Connectors: map[string]capabilityRule{"kern": {Mode: "off", Fixed: true}, "kalender": {Mode: "always"}}}}}
+	a.skillsView()
+	m := file()
+	raw, _ := json.Marshal(map[string]any{"fixed": m["fixed"], "defaults": m["defaults"]})
+	want := `{"defaults":{"connectors":{"kalender":"always"},"skills":{"llm-wiki":"ask"}},"fixed":{"connectors":{"kern":"off"},"skills":{"office-files":"always"}}}`
+	if string(raw) != want || m["skills"].(map[string]any)["kredit"] != "always" {
+		t.Fatalf("levels file:\n got %s\nwant %s", raw, want)
+	}
+	// The same again: not written.
+	info := stat(t, e.capPath())
+	os.Chtimes(e.capPath(), info.ModTime().Add(-time.Hour), info.ModTime().Add(-time.Hour))
+	info = stat(t, e.capPath())
+	a.skillsView()
+	a.connectorsView()
+	if !stat(t, e.capPath()).ModTime().Equal(info.ModTime()) {
+		t.Error("the levels file was written without a change")
+	}
+	// The manifest lets go: the notes go, the user's levels stay.
+	a.status = &deviceStatus{manifest: &manifest{}}
+	a.skillsView()
+	if m := file(); m["fixed"] != nil || m["defaults"] != nil || m["skills"].(map[string]any)["kredit"] != "always" {
+		t.Fatalf("after: %v", m)
 	}
 }

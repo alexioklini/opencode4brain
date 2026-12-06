@@ -523,7 +523,7 @@ func TestConnectorsAddChangeRemove(t *testing.T) {
 	wantErr(t, e.connectorMode("alt", "off", p), capFixed)
 	wantErr(t, e.connectorSave("kalender-2", connectorFields{Name: "x", Address: "https://x.y", Auth: "none"}, p), "Vorgegebene Konnektoren lassen sich nicht ändern.")
 	wantErr(t, e.connectorRemove("kalender-2", p), "Vorgegebene Konnektoren lassen sich nicht ändern.")
-	if c := connByID(t, e, p, nil, "kalender-2"); !c.Given || c.Fixed || c.Mode != "always" {
+	if c := connByID(t, e, p, nil, "kalender-2"); !c.Given || c.Fixed || c.Mode != "ask" { // a connector without a level is »Auf Anfrage«
 		t.Errorf("given, level free: %+v", c)
 	}
 	if err := e.connectorMode("kalender-2", "ask", p); err != nil {
