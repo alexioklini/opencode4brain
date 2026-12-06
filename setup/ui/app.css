@@ -788,3 +788,44 @@ tr.w-r:hover td { background: var(--hover); }
 .bchat-sent { margin-top: 12px; color: var(--muted); font-size: 13px; text-align: right; }
 .bchat .bb button:disabled, .bchat .bb input:disabled, .bchat .bb select:disabled { opacity: .55; cursor: default; }
 .chat-bchat .i { width: 14px; height: 14px; }
+
+/* »Herunterladen« (boards.js): the message with »Öffnen«, and »Als PDF« – the print shows only the
+   view (html[data-print]: board = the page of an evaluation, bchat = the panel beside the chat),
+   light, without the list, the chat and the buttons. */
+.toast-act { margin-left: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+@media print {
+  @page { margin: 14mm; }
+  :root, :root[data-scheme="dark"] {
+    --bg: #ffffff; --card: #ffffff; --line: #e6e3d9; --text: #1f1e1d; --muted: #75736c; --soft: #f0eee7;
+    --brand: #1f1e1d; --brand-soft: #ebe9e1; --on-brand: #ffffff; --link: #2b6cc4;
+    --ok: #2e8a4f; --ok-soft: #e4f1e7; --warn: #a8620d; --warn-soft: #f8ecdb;
+    --err: #c4392d; --err-soft: #fbe9e6; --info: #2b6cc4; --info-soft: #e6eefa;
+    --shadow: none; color-scheme: light;
+  }
+  html, body { height: auto !important; background: #fff !important; }
+  body { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .shell { display: block; height: auto; }
+  .pane { display: block; background: #fff; }
+  .side, .toast, .overlay, .popup, .chat-cover { display: none !important; }
+  .bb-card { box-shadow: none; }
+  .bb-card:not(.bb-table) { break-inside: avoid; }
+  .bb-t tr { break-inside: avoid; }
+  .bb-scroll { overflow: visible !important; max-height: none !important; }
+  .bb-foot { display: none !important; }
+
+  html[data-print="board"] #chat { display: none !important; }
+  html[data-print="board"] main { overflow: visible; padding: 0; }
+  html[data-print="board"] .page-actions, html[data-print="board"] .page-head .back,
+  html[data-print="board"] .page-head .tile, html[data-print="board"] .page-head img,
+  html[data-print="board"] .board-old .btn { display: none !important; }
+  html[data-print="board"] .page-head { margin-bottom: 14px; }
+
+  html[data-print="bchat"] main, html[data-print="bchat"] .chat-bar, html[data-print="bchat"] #chat-frame,
+  html[data-print="bchat"] .bchat-close, html[data-print="bchat"] .bchat-keep { display: none !important; }
+  html[data-print="bchat"] .chat, html[data-print="bchat"] .chat-body, html[data-print="bchat"] .bchat { position: static; display: block; width: auto; border: 0; }
+  html[data-print="bchat"] .bchat-head { display: block; height: auto; padding: 0 0 12px; border: 0; background: none; }
+  html[data-print="bchat"] .bchat-title, html[data-print="bchat"] select.bchat-pick { font-size: 18px; white-space: normal; }
+  html[data-print="bchat"] select.bchat-pick { -webkit-appearance: none; appearance: none; border: 0; background: none; padding: 0; height: auto; }
+  html[data-print="bchat"] .bchat-body { overflow: visible; padding: 0; }
+}

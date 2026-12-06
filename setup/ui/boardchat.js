@@ -11,11 +11,14 @@
    (chat/form) and come back after a restart. A closing button sends the inputs to the chat
    (chat/submit): »Wird gesendet …« while it goes out and a PII review is open, then the view is
    locked with »Gesendet«. A view with data and without inputs offers »Als Auswertung speichern«
-   (chat/keep). A source opens its file, a row with a question asks in the same chat. Without the
-   plugin there is no panel. Text from the model goes in as text only. */
+   (chat/keep). A source opens its file, a row with a question asks in the same chat. »Herunterladen«
+   (boards.js): the tables as Excel, the view as PDF. Without the plugin there is no panel. A view the
+   chat draws in place of its block (way A) does not open the panel; its closing buttons come here
+   (bchatFromFrame) and take the same way back. Text from the model goes in as text only. */
 'use strict';
 
-var bchat = { session: '', list: [], installed: false, pick: {}, closed: {}, states: {}, drawn: '', seq: 0, sending: {} };
+var bchat = { session: '', list: [], installed: false, pick: {}, closed: {}, states: {}, drawn: '', seq: 0, sending: {}, held: {} };
+var BCHAT_HOLD = 3000; // how long a new view waits for the chat to draw it itself (way A)
 
 function bchatKey(v) { return v.message + '#' + v.index; }
 function bchatTitle(v) { return 'Ansicht: ' + (v.title || 'ohne Titel'); }
@@ -31,10 +34,33 @@ function bchatLoad(id) {
     bchat.installed = !!res.installed;
     bchat.list = res.boards || [];
     var newest = bchat.list.length ? bchatKey(bchat.list[bchat.list.length - 1]) : '';
-    // A new view comes to the front, also into a panel that was closed.
-    if (newest && newest !== before && before) { delete bchat.pick[id]; delete bchat.closed[id]; }
+    if (newest && newest !== before) bchatNewest(id, newest, !!before);
     bchatDraw();
   }).catch(function () { /* stays as it is */ });
+}
+
+// bchatNewest: a new view comes to the front, also into a panel that was closed – unless the chat
+// draws it in place of its block (way A, boards.js hears it). While the chat may still do that, the
+// panel waits instead of opening for a moment.
+function bchatInFrame(session, key) { var s = boardInline[session]; return !!(s && s[key]); }
+function bchatNewest(id, key, fresh) {
+  if (bchatInFrame(id, key)) { bchat.closed[id] = true; return; }
+  var f = state.frame;
+  if (!(f && f.ready && f.session === id)) {
+    if (fresh) { delete bchat.pick[id]; delete bchat.closed[id]; }
+    return;
+  }
+  if (bchat.held[id] && bchat.held[id].key === key) return;
+  bchat.held[id] = { key: key, was: !!bchat.closed[id] };
+  bchat.closed[id] = true;
+  setTimeout(function () {
+    var h = bchat.held[id];
+    if (!h || h.key !== key) return;
+    delete bchat.held[id];
+    if (bchatInFrame(id, key)) return;
+    if (fresh) { delete bchat.pick[id]; delete bchat.closed[id]; } else if (!h.was) delete bchat.closed[id];
+    if (isView('chat') && state.view.id === id) bchatDraw();
+  }, BCHAT_HOLD);
 }
 
 // The app found or checked a view: the chat shown follows.
@@ -107,6 +133,17 @@ function bchatDraw() {
   } else {
     head.appendChild(bchatEl('div', 'bchat-title', bchatTitle(v)));
   }
+  if (v.ok && v.board) {
+    var down = bchatEl('button', 'bchat-close bchat-down');
+    down.type = 'button';
+    down.title = 'Herunterladen';
+    down.setAttribute('aria-label', 'Herunterladen');
+    down.innerHTML = icon('download');
+    down.onclick = function () {
+      var b = $('bchat') && $('bchat').querySelector('.bchat-board');
+      if (b) boardDownload(down, v.title || 'Ansicht', b, 'bchat');
+    };
+  }
   if (v.ok && v.board && v.kind === 'data' && !(v.form && v.form.kept)) {
     var keep = bchatEl('button', 'btn btn-sm btn-ghost bchat-keep', 'Als Auswertung speichern');
     keep.type = 'button';
@@ -119,6 +156,7 @@ function bchatDraw() {
   close.setAttribute('aria-label', 'Schließen');
   close.innerHTML = icon('x');
   close.onclick = function () { bchat.closed[bchat.session] = true; bchatDraw(); };
+  if (down) head.appendChild(down);
   head.appendChild(close);
   el.appendChild(head);
 
@@ -188,15 +226,28 @@ function bchatKeepInputs(session, key, st) {
 }
 
 function bchatSubmit(session, v, st, button, values) {
-  var id = session + '|' + bchatKey(v);
-  if (bchat.sending[id] || bchatPhase(session, v)) return;
+  if (bchatPhase(session, v)) return;
   clearTimeout(st._keep);
+  bchatSend(session, bchatKey(v), button, values).catch(function (e) { toast(e.message); });
+}
+
+// bchatSend: the way back – a closing button of the panel or of a view in the chat itself (way A)
+// sends the inputs once (chat/submit). »Wird gesendet …« in the panel while it goes out and a PII
+// review is open. Rejects with the message when it did not go out; sent before counts as sent.
+var BCHAT_SENT = 'Schon gesendet.';
+function bchatSend(session, key, button, values) {
+  var id = session + '|' + key;
+  if (bchat.sending[id]) return Promise.reject(new Error(BCHAT_SENT));
+  var mark = function () {
+    bchat.list.forEach(function (x) {
+      if (bchat.session === session && bchatKey(x) === key) { x.form = x.form || {}; x.form.state = 'sent'; }
+    });
+  };
   bchat.sending[id] = true;
   bchatDraw();
   var started = Date.now();
-  api('POST', 'chat/submit', { id: session, what: bchatKey(v), form: { button: button, values: values } }).then(function () {
-    v.form = v.form || {};
-    v.form.state = 'sent';
+  return api('POST', 'chat/submit', { id: session, what: key, form: { button: button, values: values } }).then(function () {
+    mark();
     // The message may wait for the PII review: »Wird gesendet …« as long as it is open.
     var wait = function () {
       var review = typeof piiState !== 'undefined' && piiState.open && piiState.open.kind === 'review';
@@ -207,9 +258,26 @@ function bchatSubmit(session, v, st, button, values) {
     wait();
   }, function (e) {
     delete bchat.sending[id];
-    if (e.message === 'Schon gesendet.') { v.form = v.form || {}; v.form.state = 'sent'; }
-    toast(e.message);
+    if (e.message === BCHAT_SENT) { mark(); bchatDraw(); return; }
     bchatDraw();
+    throw e;
+  });
+}
+
+// bchatFromFrame: a closing button of a view the chat draws itself (embed.js). It locked the view;
+// when the inputs did not go out it is unlocked again.
+function bchatFromFrame(d) {
+  if (typeof d.message !== 'string' || typeof d.index !== 'number' || !isFinite(d.index)) return;
+  var b = d.button && typeof d.button === 'object' ? d.button : {};
+  var button = { label: String(b.label || ''), action: String(b.action || '') };
+  var values = d.values && typeof d.values === 'object' ? d.values : {};
+  bchatSend(d.session, d.message + '#' + d.index, button, values).catch(function (e) {
+    if (e.message === BCHAT_SENT) return; // on its way already
+    toast(e.message);
+    var f = state.frame, frame = $('chat-frame');
+    if (f && f.base && frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ brain: 'board-unlock', message: d.message, index: d.index }, f.base);
+    }
   });
 }
 

@@ -1069,6 +1069,29 @@ Verlauf. Agenten von Hand bleiben Chats wie bisher; ältere Sitzungen ohne `view
   <Ausschnitt>“ (Frage höchstens 2000, Ausschnitt höchstens 12 000 Zeichen) im Arbeitsordner der Auswertung, ist
   das der eigene unter `~/.brain-setup`, im persönlichen Ordner. Der Text geht wie jede Nachricht durch die PII-Prüfung.
 
+**Herunterladen (Schritt 4.7, noch nicht released, `setup/board_export.go`).** Auf der Seite einer Auswertung (wenn
+ein Stand gezeigt wird) und oben in der Leiste neben dem Chat (Symbol) öffnet „Herunterladen“ ein Menü:
+
+- **„Als Excel“** (nur, wenn die Ansicht eine Tabelle zeigt; bearbeitbare Tabellen eines Formulars zählen nicht): Das
+  Fenster nimmt die Tabellen, wie sie gezeichnet sind – gefiltert, sortiert, mit allen Zeilen (eine Tabelle mit
+  „Alle … Zeilen anzeigen“ wird dafür ganz aufgeklappt), Kopfzeile, „Summe“-Zeile – als Text je Zelle, Zellen der
+  Zahlenspalten markiert (`bb-n`), und schickt sie an `POST board/excel` (`{title, tables: [{name, head, rows, foot}]}`,
+  bis 32 MB, eigener Weg vor der allgemeinen Grenze von 512 KB). Die App schreibt die Datei **selbst** (zip + XML, keine
+  Bibliothek, keine Python-Umgebung nötig) nach `~/Downloads/<Titel> <JJJJ-MM-TT>.xlsx` (belegt: „ (2)“ usw.; erst in
+  eine Zwischendatei, dann umbenannt): je Tabelle ein Blatt (Name = Überschrift darüber, sonst bei einer einzigen
+  Tabelle der Titel, sonst „Tabelle n“; höchstens 31 Zeichen, eindeutig), Kopfzeile fett und fixiert, Spaltenbreiten
+  nach Inhalt. Zahlen werden echte Zahlen mit Format: `1.234,5` → `#,##0.0`, `250.000 €` → `#,##0 "€"`, `12,5 %` →
+  0,125 mit `0.0%`; in allen Spalten `TT.MM.JJJJ` → Datum (`dd.mm.yyyy`), `TT.MM.JJJJ, hh:mm` → Datum mit Zeit,
+  `MM.JJJJ` → Monat (`mm.yyyy`); „–“ bleibt leer; Text in Textspalten bleibt Text (Postleitzahlen mit 0 vorn).
+  Danach „Gespeichert.“ mit „Öffnen“ (`POST board/excel-open` mit der Nummer der Datei; öffnet nur hier geschriebene
+  Dateien, im Programm des Systems).
+- **„Als PDF“**: der Druckdialog des Fensters mit „Als PDF sichern“. WKWebView (macOS) tut bei `window.print()`
+  nichts; das Fenster bindet darum `brainPrint` (`window_darwin.go`: `printOperationWithPrintInfo:` des Web-Views,
+  als Blatt am Fenster, Breite auf die Seite eingepasst). Unter Windows druckt WebView2 mit `window.print()`
+  (ungetestet), im Browser ebenso. Gedruckt wird nur die Ansicht: `html[data-print="board"|"bchat"]` und die
+  Druckregeln in `setup/ui/app.css` (`@media print`) – ohne Seitenleiste, Chat, Knöpfe und Aufklapp-Knöpfe, immer
+  hell, Kennzahlen und Diagramme nicht über einen Seitenumbruch, Tabellen zeilenweise.
+
 ### 14.5 Ansichten im Chat (Schritte 4.5a–d, Weg A und B, noch nicht released)
 
 Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block
@@ -1095,7 +1118,7 @@ Chat** (Weg A, unten); findet sie den Block dort nicht, in einer **Leiste rechts
   neueste; bei mehreren darüber eine Auswahl „Ansicht: <Titel>“. Gezeichnet mit `drawBoard` des Plugins (wie
   „Auswertungen“), Filter, Reiter und Sortierung je Ansicht im Speicher des Fensters. Ungültig: Titel und „Kann nicht
   angezeigt werden“. Schließbar (×); geschlossen bringt der Knopf „Ansicht“ neben dem Ordner des Chats sie zurück,
-  eine neue Ansicht öffnet sie von selbst. Breite 42 % (320–600 px), hell und dunkel wie das Fenster. Ohne Plugin
+  eine neue Ansicht öffnet sie von selbst (außer der Chat zeigt sie selbst, Weg A). Oben „Herunterladen“ (14.4). Breite 42 % (320–600 px), hell und dunkel wie das Fenster. Ohne Plugin
   keine Leiste. Abschlussknöpfe: Rückweg unten (4.5b).
 - **Nachfragen und Fundstellen:** Eine Tabellenzeile mit `ask` schickt den Text der Frage als Nachricht in denselben
   Chat (`POST /api/session/<id>/prompt`, `delivery: queue`, höchstens 2000 Zeichen), kurz bestätigt mit „Frage
@@ -1173,8 +1196,19 @@ und gültig ist, entscheidet weiter die App (Ereignisstrom, oben), nicht das DOM
   gezeigte (auch ungültige) Ansicht – die Leiste daneben hält sich dann zurück (geschlossen, Knopf „Ansicht“ holt
   sie); `{brain: 'board-ask', session, text}` und `{brain: 'board-open', session, doc}` gehen wie aus der Leiste an
   `chat/ask` bzw. `chat/source` (`boards.js`). Ein Abschlussknopf schickt `{type: 'brain-board-submit', session,
-  message, index, button, values}` und sperrt die Felder der Ansicht; das Fenster reicht ihn an den Rückweg (4.5b)
-  weiter und antwortet bei einem Fehler mit `{brain: 'board-unlock', message, index}`.
+  message, index, button, values}` und sperrt die Felder der Ansicht.
+- **Rückweg aus dem Chat (4.7):** Das Fenster nimmt `brain-board-submit` nur vom Ursprung des Chat-Rahmens an
+  (`boards.js`, wie die anderen Meldungen) und gibt ihn an denselben Rückweg wie die Leiste (`bchatFromFrame` →
+  `bchatSend` in `boardchat.js`: `POST chat/submit` mit `id`, `what` = `<Nachricht>#<Nummer>`, `form: {button:
+  {label, action}, values}`). Gesendet oder schon gesendet (409 „Schon gesendet.“) bleibt die Ansicht gesperrt; ein
+  zweiter Klick während des Sendens schickt nichts. Schlägt es fehl: die Meldung als Hinweis und `{brain:
+  'board-unlock', message, index}` an den Rahmen, der die Felder wieder freigibt. Die Antwort von `/__brain/board`
+  trägt dafür `form` (gemerkte Eingaben und `state`): nach Neuladen zeigt der Chat die Eingaben wieder und eine
+  gesendete Ansicht gesperrt – auch eine, die in der Leiste gesendet wurde.
+- **Leiste hält sich zurück:** Kommt eine neue Ansicht und zeigt der Rahmen gerade diesen Chat (`state.frame.ready`,
+  `session`), öffnet `boardchat.js` die Leiste nicht sofort, sondern wartet 3 s (`BCHAT_HOLD`), ob der Chat sie selbst
+  zeichnet (`board-inline`); nur wenn nicht, öffnet sie sich (Weg B als Rückfall). Eine Ansicht, die der Chat schon
+  zeigt, öffnet die Leiste nie von selbst; ohne Rahmen wie bisher sofort. Kein Aufblitzen der Leiste mehr.
 
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 
