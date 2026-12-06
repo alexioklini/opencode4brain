@@ -961,7 +961,7 @@ und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.
 
 Schnittstellen: [`agents-contract.md`](agents-contract.md), „Gerät: verwalten“ und „Gerät: teilen mit Kollegen“.
 
-### 14.4 Auswertungen (Schritte 4.3 und 4.3a, noch nicht released)
+### 14.4 Auswertungen (seit 0.16.0)
 
 Eine **Auswertung** ist ein Agent mit dem Ausgabetyp `board` (Vertrag v2.1): Die Seite aus festen
 Bausteinen steht im Feld `board` der Definition, jeder Lauf liefert die Daten dazu (`docs/plan-ansichten.md`).
@@ -1006,7 +1006,7 @@ installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
   Vorschau einmal.
 - API (`/api`): `GET boards`, `GET board?key=…[&state=…][&draft=1]`, `GET|POST board/preview`.
 
-**Ohne Modell (Schritt 4.3a, noch nicht released, `setup/board_fetch.go`).** Hat eine Auswertung ein
+**Ohne Modell (Schritt 4.3a, `setup/board_fetch.go`).** Hat eine Auswertung ein
 Programm (`fetch`, Python), holt `brain-setup agents board-refresh <id> [--execution <x>] [--trigger …]` die
 Daten ohne Modell und ohne Chat:
 
@@ -1046,7 +1046,7 @@ Daten ohne Modell und ohne Chat:
   Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld. Im Fenster (4.4b):
   Kachel mit „Gemeldet: …“ (Zustandsfarbe), auf der Seite ein Hinweis „Gemeldet: …“ über den Bausteinen.
 
-**Läufe sind keine Chats (Schritt 4.3b, noch nicht released, `setup/chat.go`).** Ein Lauf einer Auswertung (jeder
+**Läufe sind keine Chats (Schritt 4.3b, `setup/chat.go`).** Ein Lauf einer Auswertung (jeder
 Auslöser, auch „Neu laden“ und Testläufe) und ein Lauf eines Agenten mit Auslöser `schedule` oder `event` bekommt
 beim Anlegen `metadata.view: true` (`startSpecialAgent`). Die Chatliste (`GET chats`) lässt solche Sitzungen weg,
 außer sie **brauchen dich** (Zustand `waiting`: Freigabe oder Rückfrage offen, auch in einer Unter-Sitzung) oder
@@ -1055,7 +1055,7 @@ fehlgeschlagen oder angehalten), archiviert `watchRun` die Sitzung (`opencode ap
 {"archived":true}`), außer sie trägt `kept`. Fehlgeschlagene Läufe stehen nur unter „Letzter Fehler“ und im
 Verlauf. Agenten von Hand bleiben Chats wie bisher; ältere Sitzungen ohne `view` bleiben sichtbar.
 
-**Im Chat ändern und nachfragen (Schritt 4.4b, noch nicht released).** Auf der Seite einer Auswertung:
+**Im Chat ändern und nachfragen (Schritt 4.4b).** Auf der Seite einer Auswertung:
 
 - **„Im Chat ändern“** (nur eigene Auswertungen; ebenso im Editor unter der Vorschau): `POST chat/change`
   (`key`, `dir`) legt einen Chat im gewählten Ordner an und schickt „Ich möchte die Auswertung „<Name>“ ändern
@@ -1070,7 +1070,7 @@ Verlauf. Agenten von Hand bleiben Chats wie bisher; ältere Sitzungen ohne `view
   das der eigene unter `~/.brain-setup`, im persönlichen Ordner. Der Text geht wie jede Nachricht durch die PII-Prüfung.
 
 
-**Teilen und zentral (Schritt 4.6b, noch nicht released, `setup/app_board_central.go`).** Auswertungen gehen wie
+**Teilen und zentral (Schritt 4.6b, `setup/app_board_central.go`).** Auswertungen gehen wie
 Agenten an Team oder alle (14.2); dazu:
 
 - **Prüfung vor dem Router.** `routerProxy` prüft bei `POST /submissions` (Einreichen), `POST
@@ -1108,7 +1108,7 @@ Agenten an Team oder alle (14.2); dazu:
 - Tests: `setup/board_share_test.go` (private/fehlende Sammlung und kaputte Seite abgewiesen, gültige eingereicht,
   Freigeben prüft, Vorschau-Daten, Runner legt `daten.json` ab – mit Programm, ohne, fehlgeschlagen –, zentraler
   Stand geholt, gespeichert, Kachel unter „Zentral“, nicht passende Daten, kein zweites Holen).
-**Herunterladen (Schritt 4.7, noch nicht released, `setup/board_export.go`).** Auf der Seite einer Auswertung (wenn
+**Herunterladen (Schritt 4.7, `setup/board_export.go`).** Auf der Seite einer Auswertung (wenn
 ein Stand gezeigt wird) und oben in der Leiste neben dem Chat (Symbol) öffnet „Herunterladen“ ein Menü:
 
 - **„Als Excel“** (nur, wenn die Ansicht eine Tabelle zeigt; bearbeitbare Tabellen eines Formulars zählen nicht): Das
@@ -1131,7 +1131,7 @@ ein Stand gezeigt wird) und oben in der Leiste neben dem Chat (Symbol) öffnet �
   Druckregeln in `setup/ui/app.css` (`@media print`) – ohne Seitenleiste, Chat, Knöpfe und Aufklapp-Knöpfe, immer
   hell, Kennzahlen und Diagramme nicht über einen Seitenumbruch, Tabellen zeilenweise.
 
-### 14.5 Ansichten im Chat (Schritte 4.5a–d, Weg A und B, noch nicht released)
+### 14.5 Ansichten im Chat (seit 0.16.0)
 
 Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block
 (`docs/plan-ansichten.md` „Ansichten im Chat und der Rückweg“). Die App zeichnet sie **an Stelle des Blocks im
@@ -1169,7 +1169,7 @@ Chat** (Weg A, unten); findet sie den Block dort nicht, in einer **Leiste rechts
   form}]}` (älteste zuerst; der Abruf lässt die App dem Chat folgen), `POST chat/ask` (`id`, `note`), `POST chat/source`
   (`id`, `what`), `POST chat/form|chat/submit|chat/keep` (`id`, `what` = `<Nachricht>#<Nummer>`, `form`).
 
-**Reparatur (4.5b, noch nicht released).** canto-4 liefert oft ungültige Blöcke und prüft nicht selbst. Endet ein Zug
+**Reparatur (4.5b).** canto-4 liefert oft ungültige Blöcke und prüft nicht selbst. Endet ein Zug
 des Dienstes (`session.execution.succeeded|failed|…`) und hat eine darin gestreamte Antwort eine ungültige Ansicht,
 schickt die App die Probleme (`code detail (Stelle)`, höchstens 10, Titel je Ansicht) an denselben Chat zurück:
 `POST /api/session/<id>/synthetic` ohne `description`, `delivery: queue`. opencode 2.4.4 gibt das dem Modell als
@@ -1183,7 +1183,7 @@ eine Kette mit einer gültigen Ansicht, verschwinden die ungültigen davor aus d
 Chats der Agentenläufe von brain-setup (`metadata.brainAgent`, beim Start eines Zuges einmal nachgefragt, höchstens 8
 zugleich): Dort sieht niemand eine kaputte Ansicht, und ein Formular am Ende eines Laufs muss bedienbar sein.
 
-**Rückweg (4.5b, noch nicht released).** Eingaben und der Schritt einer Schrittfolge liegen auf dem Gerät
+**Rückweg (4.5b).** Eingaben und der Schritt einer Schrittfolge liegen auf dem Gerät
 (`~/.brain-setup/ansichten-chat/<Chat>.json`, je Nachricht und Blocknummer; `chat/form` 0,6 s nach der letzten
 Änderung; 60 Tage, höchstens 500 Chats) und kommen nach Neustart oder Update zurück. Ein Abschlussknopf
 (`chat/submit`) schickt eine Nachricht des Nutzers (`POST /api/session/<id>/prompt`, `delivery: queue`):
@@ -1204,7 +1204,7 @@ mit Abschlussknöpfen), steht der Chat in der Liste unter „Braucht dich“ mit
 höchstens 5 je Abruf der Liste), sieht die App dafür im Hintergrund einmal durch – auch wenn der Lauf endete, während
 die App nicht lief. Die gesendete Nachricht startet den Chat wieder; der Eintrag des Laufs in „Verlauf“ bleibt beendet.
 
-**Rechner und „Als Auswertung speichern“ (4.5c, noch nicht released).** Formeln (`$feld`, `rate`, `pow`, `if`) rechnet
+**Rechner und „Als Auswertung speichern“ (4.5c).** Formeln (`$feld`, `rate`, `pow`, `if`) rechnet
 `board.js` bei jeder Eingabe neu, die Eingaben bleiben wie beim Formular auf dem Gerät; ein Rechner ohne Abschlussknöpfe
 braucht niemanden. Eine gültige Ansicht mit Daten und ohne Eingaben zeigt oben „Als Auswertung speichern“
 (`chat/keep`, einmal je Ansicht): eine Nachricht „Als Auswertung speichern: <Titel>“ in denselben Chat, für das Modell

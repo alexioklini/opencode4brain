@@ -1,5 +1,12 @@
 # Auftrag: Ansichten umsetzen (4.2–4.7) mit Unteragenten
 
+**Abgeschlossen 06.12.2026:** alle Wellen umgesetzt und ausgerollt (brain-setup 0.16.0, Plugins `ansichten` 1.0.0,
+`make-it-click` 1.0.0 und opencode4brain 0.19.0, Router 0.1.289). Handtest mit echtem opencode 2.4.4 und den Modellen
+(eigene Umgebung): canto-4 und rhapsody-4.1 lieferten Vergleich, Fristenübersicht und Rückfrage-Formular als gültige
+Ansichten; das Formular ging zurück (zweites Senden abgewiesen) und das Modell machte weiter. canto-4 nahm den Skill erst
+mit dem Hinweis des Plugins in jedem Chat und prüft selten selbst – dafür die Reparatur in der App. Nicht von Hand
+probiert: Windows, Druckdialog im echten Fenster, zentrale Auswertungen am echten Runner.
+
 Stand 06.12.2026 · Grundlage: `docs/plan-ansichten.md` (Entscheidungen, Format, Schritte),
 `ansichten-mockup.html` (Aussehen, Vorlage), `docs/plan-ansichten-4.0-ergebnis.md` (Modelltest).
 Fertig sind 4.0 (Modelltest), 4.1 (`setup/board.go`, `board-schema`/`board-check`), 4.S und 4.Z.

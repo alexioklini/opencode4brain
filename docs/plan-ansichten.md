@@ -1,6 +1,6 @@
 # Plan: Ansichten – Auswertungen, Antworten und Formulare aus dem LLM (Phase 4)
 
-Stand 06.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), 4.0 Modelltest erledigt (JSON bleibt, Weg A trägt; `docs/plan-ansichten-4.0-ergebnis.md`), 4.1 umgesetzt (seit 4.3 nur noch im Plugin `ansichten/`), 4.2 im Plugin, 4.3 Auswertungen in brain-setup umgesetzt (`docs/setup.md` 14.4); alles noch nicht ausgerollt, 4.3a–4.7 offen**.
+Stand 06.12.2026 · **umgesetzt und ausgerollt:** 4.S/4.Z (brain-setup 0.10.0), 4.0 Modelltest, 4.1–4.7 mit brain-setup 0.16.0, Plugin `ansichten` 1.0.0 (eigenes Plugin, Entscheidung 06.12.2026: Skill, Prüfung `ansichten.py`, Renderer) und Router 0.1.289. Ablauf und Abweichungen: `docs/plan-ansichten-umsetzung.md`. Offen: Windows nie probiert; zentrale Auswertungen und „Wenn etwas passiert“ mit Programm nicht gegen echten Runner bzw. echtes opencode probiert.
 Ausgangspunkt für die weitere Umsetzung: brain-setup 0.14.0 (Manifest 44), Router 0.1.288, opencode 2.4.4,
 Wiki 2.0.0, Plugin 0.17.0, PII-Dienst 1.5.6. Was sich seit 4.1 geändert hat und den Plan berührt:
 
