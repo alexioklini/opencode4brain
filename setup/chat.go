@@ -655,6 +655,14 @@ func (a *appServer) startRun(def specialAgent, values map[string]string, trigger
 	e := a.base
 	run, err := e.startSpecialAgent(def, values, trigger)
 	if err != nil {
+		if def.Output.Type == "board" {
+			// An evaluation shows why its last reload failed (»Letzter Fehler«).
+			now := e.now()
+			e.saveRun(agentRun{ID: fmt.Sprintf("fehler-%d", now.UnixNano()), Agent: agentKey(def), Name: def.Name, Title: def.Name,
+				Version: def.Version, Draft: def.Draft, Scope: def.Scope, Execution: execution, Trigger: trigger, State: "failed",
+				Error: err.Error(), Started: now, Finished: now, Board: true})
+			a.agentsChanged()
+		}
 		return nil, err
 	}
 	run.Execution = execution

@@ -24,14 +24,34 @@ Gewandert (Stand Plugin 1.0.0, **nicht released**):
 | `setup/ui/board.js`, `setup/ui/board.css` (4.2) | `ansichten/skills/brain-ansichten/ui/` |
 | `setup/ui/board.test.mjs` | `ansichten/test/board.test.mjs` |
 | `setup/testdata/board-preview.html` | `ansichten/dev/board-preview.html` (Hauptverzeichnis über HTTP ausliefern) |
-| `setup/testdata/boards/` | `ansichten/test/boards/` (liest vorerst auch `setup/board_test.go`) |
+| `setup/testdata/boards/` | `ansichten/test/boards/` |
 | `setup/board.go` (Prüfung 4.1) | portiert nach `ansichten/skills/brain-ansichten/scripts/ansichten.py` (`schema`, `check`, `check --json`, `check-data`); gleiche Ergebnisse wie Go auf allen Fällen und im Vergleichstest mit Zufallsseiten; dazu `pii-placeholder` (Seite, Zeilen im Block, Datendatei; Fälle in `test/boards/pii.json`) |
 | Skilltext 4.4a (`boardSkill` in `local_cli.go`, Branch nicht gemergt) | `ansichten/skills/brain-ansichten/SKILL.md`, Aufrufe über `ansichten.py` |
 
-Noch in brain-setup und erst mit der Anbindung zu entfernen: `setup/board.go`, `board-schema` und
-`board-check` in `setup/local_cli.go`, `setup/board_test.go`. Tests: `cd ansichten && npm run check`
-(Node + Python) und `cd setup && go test .`. Die Pfade unten (`setup/ui/board.js`, `testdata/boards`)
-sind die alten; es gilt die Tabelle.
+Mit 4.3 entfernt: `setup/board.go`, `setup/board_test.go`, `board-schema` und `board-check`. brain-setup
+prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `ansichten.py check|check-data
+--json`; fehlt das Plugin: „Ansichten sind nicht installiert.“). Tests: `cd ansichten && npm run check`
+(Node + Python) und `cd setup && go vet . && BRAIN_SETUP_NO_AGENT=1 go test .`. Die Pfade unten
+(`setup/ui/board.js`, `testdata/boards`) sind die alten; es gilt die Tabelle.
+
+**Stand 4.3 (06.12.2026, Unteragent, nicht released):** umgesetzt wie unten beschrieben, Einzelheiten in
+`docs/setup.md` 14.4.
+
+- Definition: `board`, `knowledge` (`only` fehlt = `true`), `fetch` (nur durchgereicht) in `specialAgent`;
+  `checkDefinition` verlangt die Seite bei `board`, das Plugin prüft sie beim Freischalten (`checkAgent`).
+- Lauf: Arbeitsordner `directory`, sonst `~/.brain-setup/auswertungen/<key>/arbeit`; Seite als `.brain-seite.json`
+  daneben, der Auftrag nennt Ziel, Datensätze/Spalten und den Prüfbefehl; Ende: `check-data`, Stand in
+  `~/.brain-setup/auswertungen/<key>/` (50), sonst `failed` mit Grund in Alltagssprache. Wissen per `wiki.py list`
+  (vor der Sitzung) und `chat --reset/--set … --on/--off` (vor dem Auftrag).
+- Fenster: `ui/boards.js` (Menüpunkt, Kacheln, Seite, Frühere Stände, Neu laden, Vorschau), `drawBoard` von
+  `/board/board.js` (nur `board.js`/`board.css` aus `<config>/skills/brain-ansichten/ui/`); Editor in `local.js`
+  (Ausgabe „Auswertung“ nur mit Plugin, Vorschau, Karte „Wissen“). CLI `agents local board-preview`.
+- Tests: `setup/board_plugin_test.go` (gefälschtes `ansichten.py`, `wiki.py` und opencode: gültige/kaputte/fehlende
+  Daten, Wissen-Reihenfolge, fehlende Sammlung, Route, Vorschau, Grenze 50); `ui_test.go` kennt `drawBoard` als extern.
+- Bildschirmfotos (hell/dunkel) aus einem eigenen Basisordner mit dem echten Plugin; drei Handtests auf dem Mac
+  mit echtem opencode stehen aus (Hauptsitzung).
+- Offen: `knowledge` bei Team/Alle-Auswertungen gegen private Sammlungen prüfen (4.6); zentrale Auswertungen
+  (Daten vom Runner) zeigt die App noch nicht.
 
 ## Rollen
 
@@ -78,7 +98,7 @@ oder `setup/agents.go` ändern. Oberflächenschritte laufen nacheinander.
 | Plugin ansichten | `cd ansichten && npm run check` (board.js, Installation, `ansichten.py`; liest `test/boards/*.json`) |
 | Plugin | `npm test` im Hauptverzeichnis (nur falls berührt) |
 | Router | `cd ../llm-router && python3 -m pytest tests/test_agents.py tests/test_agent_scopes.py -q` |
-| Prüfer gegen echte Antworten | `ansichten/test/boards/valid/*.json` in `test_ansichten.py` und (vorerst) `board_test.go` |
+| Prüfer gegen echte Antworten | `ansichten/test/boards/valid/*.json` in `test_ansichten.py` |
 
 ## Welle 1 – parallel, kein Release
 

@@ -829,9 +829,11 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
   einen bestehenden, testet ihn und schaltet ihn erst nach Zustimmung live – über
   `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> --note …
   | offline | delete | restore <id> <version> | test <id> [--values werte.json] | exec-save <datei.json> | exec-delete <id>
-  | board-schema | board-check <datei> [--data <daten.json>]`
-  (Antworten als JSON; dieselben Prüfungen wie im Fenster). `board-schema` und `board-check` beschreiben und prüfen
-  Ansichten (`docs/plan-ansichten.md`, Schritt 4.1); in der App erscheinen sie erst mit 4.3. Einen im Chat gestarteten Testlauf
+  | board-preview <id> [--data <daten.json>]`
+  (Antworten als JSON; dieselben Prüfungen wie im Fenster). `board-preview` prüft die Seite einer eigenen Auswertung
+  (und eine Datendatei) und lässt die laufende App sie als „Vorschau“ zeigen (14.4). Format und Prüfung von Ansichten
+  kommen seit 4.3 allein aus dem Plugin `opencode-ansichten` (`ansichten.py schema|check`); `board-schema` und
+  `board-check` gibt es nicht mehr. Einen im Chat gestarteten Testlauf
   verfolgt die App, sobald sie `runs.json` sich ändern sieht.
 - **Kopie:** „Als eigene Kopie“ bei einem Agenten des Routers (oder `agents local copy <id>`) macht
   einen eigenen Entwurf `<id>-kopie`, der dem Original nicht mehr folgt.
@@ -958,6 +960,51 @@ und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.
   Beenden. Teams weist weiterhin der Router-Admin zu.
 
 Schnittstellen: [`agents-contract.md`](agents-contract.md), „Gerät: verwalten“ und „Gerät: teilen mit Kollegen“.
+
+### 14.4 Auswertungen (Schritt 4.3, noch nicht released)
+
+Eine **Auswertung** ist ein Agent mit dem Ausgabetyp `board` (Vertrag v2.1): Die Seite aus festen
+Bausteinen steht im Feld `board` der Definition, jeder Lauf liefert die Daten dazu (`docs/plan-ansichten.md`).
+Prüfung und Zeichnen kommen aus dem Plugin **opencode-ansichten** (`ansichten/`): es installiert
+`<config>/skills/brain-ansichten/` mit `scripts/ansichten.py` und `ui/board.js`, `ui/board.css`. brain-setup
+schreibt diesen Skill nie, es ruft nur `ansichten.py check|check-data … --json` mit der Python der gemeinsamen
+Umgebung (wie `wiki.py`, Zeitgrenze 60 s) und liefert die zwei Renderer-Dateien unter `/board/board.js` und
+`/board/board.css` aus – nur diese zwei, nie einen Pfad aus der Anfrage. Fehlt das Plugin: „Ansichten sind nicht
+installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
+
+- **Definition:** `output.type = "board"` braucht `board` („Ausgabe als Auswertung: die Seite fehlt“); vor dem
+  Freischalten prüft das Plugin die Seite („Die Seite der Auswertung ist fehlerhaft.“, die Einzelheiten mit Code
+  und Stelle stehen für das LLM in `board_problems` von `agents local save|show`). `knowledge`
+  (`{"collections": [...], "only": true}`, `only` fehlt = `true`) und `fetch` (nur gespeichert und weitergereicht,
+  ausgeführt ab 4.3a) reisen mit Router-Abgleich, Teilen und Einreichen unverändert mit.
+- **Lauf:** Arbeitsordner ist `directory`, sonst ein eigener je Auswertung,
+  `~/.brain-setup/auswertungen/<key>/arbeit` (`local:x` → `local_x`) – damit Hilfsdateien des Laufs nicht im
+  persönlichen Ordner landen und ein Lauf Dateien des vorigen wiederfindet. Vor dem Start prüft das Plugin die Seite
+  und legt sie als `.brain-seite.json` in den Arbeitsordner; der Auftrag bekommt am Ende angehängt, wohin
+  `daten.json` kommt, die Datensätze mit Spalten und Typen und den Befehl zur eigenen Prüfung. Am Ende prüft
+  `check-data` die Datei (sie muss im Lauf geschrieben sein): gültig → ein **Stand**
+  `~/.brain-setup/auswertungen/<key>/<JJJJMMTT-hhmmss>-<lauf>.json` (`agent`, `run`, `version`, `draft`, `at`,
+  `data`), höchstens 50 je Auswertung; sonst ist der Lauf fehlgeschlagen mit „Die Daten fehlen.“ bzw. „Die Daten
+  passen nicht zur Seite: „antraege“ fehlt; falscher Wert in „antraege.betrag“ …“ (höchstens drei Gründe, ohne
+  Codes). Ein Start, der scheitert, steht ebenfalls als fehlgeschlagener Lauf in `runs.json`.
+- **Wissen des Laufs** (jeder Agent mit `knowledge`): vor dem Start `wiki.py list` – fehlt eine gewählte Sammlung,
+  startet der Lauf nicht („Sammlung „X“ ist nicht verfügbar.“); nach dem Anlegen der Sitzung und vor dem Auftrag
+  `wiki.py chat --session <id> --dir <ordner> --reset`, je gewählte Sammlung `--set <name> --on`, bei `only` jede
+  übrige eingeschaltete `--set <name> --off`.
+- **Fenster:** Menüpunkt „Auswertungen“ (nur mit dem Plugin oder wenn es Auswertungen gibt; ohne Plugin eine
+  Meldung statt der Seiten), Reiter Alle/Eigene/Team/Für alle/Zentral nur für vorhandene Herkünfte. Kachel: Symbol,
+  Name, „Stand 03.12., 08:00“ oder „Noch keine Daten“, „Wird geladen …“, „Letzter Fehler …“ (Grund beim Zeigen).
+  Seite: Filter und Bausteine von `drawBoard`, „Frühere Stände“ (Liste, Klick zeigt den Stand), „Neu laden“ (mit
+  Formular, wenn die Auswertung Felder hat), Kennzahlen gegen den Stand davor (`state.previous`); Filter je
+  Auswertung im `localStorage`; während eines Laufs bleibt der alte Stand sichtbar. Auswertungen erscheinen nicht
+  in der Agentenliste. Editor: Ausgabe „Auswertung“ nur mit dem Plugin, dann die Seite mit den letzten Daten
+  (kein Bausteineditor); Karte „Wissen“ für jeden Agenten: Sammlungen wählen, „Nur diese“ oder „Zusätzlich zu
+  meinen“ (ohne Wahl: wie in jedem Chat).
+- **Vorschau aus dem Chat:** `agents local board-preview <id> [--data f]` prüft den Entwurf, schreibt
+  `~/.brain-setup/board-preview.json` und klopft an die laufende App (`app.json`, `POST /api/board/preview`), die
+  das Fenster mit „Vorschau“ öffnet; läuft keine, öffnet die App beim nächsten Start eine höchstens 10 Minuten alte
+  Vorschau einmal.
+- API (`/api`): `GET boards`, `GET board?key=…[&state=…][&draft=1]`, `GET|POST board/preview`.
 
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 

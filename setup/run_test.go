@@ -56,7 +56,7 @@ case "$1 $2" in
     esac ;;
   "api session.get") echo '{"data":{"id":"ses_run"}}' ;;
   "api session.create") echo '{"data":{"id":"ses_run"}}' ;;
-  "api session.prompt") echo '{"data":{}}' ;;
+  "api session.prompt") if [ -x "$D/on-prompt" ]; then "$D/on-prompt" "$@"; fi; echo '{"data":{}}' ;;
   "api session.interrupt") echo '{"data":{}}' ;;
   "api session.permission.list") echo '{"data":[]}' ;;
   "api session.message.list") echo '{"data":[{"type":"idle","outcome":"succeeded"},{"type":"assistant","content":[{"type":"text","text":"Bericht fertig"}]}]}' ;;

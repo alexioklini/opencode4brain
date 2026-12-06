@@ -82,6 +82,7 @@ func newAppServer(base *env) (*appServer, error) {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(uiFiles, "ui")
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
+	mux.HandleFunc("/board/", a.boardFile) // the renderer of the plugin opencode-ansichten (app_board.go)
 	mux.HandleFunc("/", a.page)
 	mux.HandleFunc("/api/", a.api)
 	a.server = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -358,6 +359,18 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]any{"runs": a.allRuns()})
 		case "local":
 			a.localView(w)
+		case "boards":
+			answer(w, 200, a.boardsView())
+		case "board":
+			q := r.URL.Query()
+			view, err := a.boardView(q.Get("key"), q.Get("state"), q.Get("draft") != "")
+			if err != nil {
+				fail(w, 404, err.Error())
+				return
+			}
+			answer(w, 200, view)
+		case "board/preview":
+			answer(w, 200, map[string]any{"preview": a.base.readBoardPreview()})
 		case "wissen/jobs":
 			answer(w, 200, map[string]any{"jobs": a.wissen.list()})
 		case "wissen":
@@ -410,6 +423,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	// Looking and opening need no key.
 	switch path {
 	case "show":
+		if a.onShow != nil {
+			a.onShow()
+		}
+		answer(w, 200, map[string]bool{"ok": true})
+		return
+	case "board/preview":
+		// »agents local board-preview«: the window shows the preview.
+		a.broadcast(event{"boardpreview", nil})
 		if a.onShow != nil {
 			a.onShow()
 		}

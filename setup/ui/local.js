@@ -493,7 +493,9 @@ function editPage(id) {
     return '<div class="ed-perm"><span>' + esc(a[1]) + '</span><select data-ability="' + a[0] + '">' + opt('', 'wie üblich', cur) +
       opt('allow', 'ohne Nachfrage', cur) + opt('ask', 'nachfragen', cur) + opt('deny', 'nie', cur) + '</select></div>';
   }).join('');
-  var fileOut = d.output.type === 'file';
+  var fileOut = d.output.type === 'file', boardOut = d.output.type === 'board';
+  // »Auswertung« only with the plugin opencode-ansichten; one that is already stays visible.
+  var boardChoice = state.local.board || boardOut;
   var vlist = r ? (r.versions || []).slice() : l ? (l.versions || []).slice().reverse() : [];
   var liveVersion = r ? r.published_version : l && l.live ? l.live.version : 0;
   var versions = vlist.length ? '<div class="card list-card"><h2 class="pad">Frühere Fassungen</h2>' + vlist.map(function (v) {
@@ -522,11 +524,14 @@ function editPage(id) {
       '<div class="field"><label for="ed-title">Titel des Chats</label><input type="text" id="ed-title" value="' + esc(d.title || '') + '" placeholder="z. B. Brief an …"></div></div>' +
     '<div class="card"><h2>Ergebnis</h2>' +
       '<div class="modes"><label class="mode"><input type="radio" name="ed-out" value="text"' + (!fileOut ? ' checked' : '') + '><span><b>Antwort im Chat</b></span></label>' +
-      '<label class="mode"><input type="radio" name="ed-out" value="file"' + (fileOut ? ' checked' : '') + '><span><b>Datei</b><span class="muted">z. B. Word, PDF oder Excel</span></span></label></div>' +
+      '<label class="mode"><input type="radio" name="ed-out" value="file"' + (fileOut ? ' checked' : '') + '><span><b>Datei</b><span class="muted">z. B. Word, PDF oder Excel</span></span></label>' +
+      (boardChoice ? '<label class="mode"><input type="radio" name="ed-out" value="board"' + (boardOut ? ' checked' : '') + (state.local.board ? '' : ' disabled') + '><span><b>Auswertung</b></span></label>' : '') + '</div>' +
       '<div class="ed-grid' + (fileOut ? '' : ' hidden') + '" id="ed-file" style="margin-top:12px">' +
       '<label>Speichern in<div class="input-wrap"><input type="text" id="ed-folder" value="' + esc(d.output.folder || '') + '" spellcheck="false">' +
         '<button class="btn btn-sm" data-pick="folder" data-for="ed-folder">Wählen …</button></div></label>' +
-      '<label>Dateiname<input type="text" id="ed-fname" value="' + esc(d.output.name || '') + '" placeholder="z. B. Brief.docx"></label></div></div>' +
+      '<label>Dateiname<input type="text" id="ed-fname" value="' + esc(d.output.name || '') + '" placeholder="z. B. Brief.docx"></label></div>' +
+      (boardOut ? '<div class="board-host ed-board" id="ed-board"></div>' : '') + '</div>' +
+    knowledgeCard(d) +
     '<div class="card"><h2>Modell und Rechte</h2><div class="ed-grid">' +
       '<label>Modell<select id="ed-model">' + opt('', 'Standard', model.id || '') + models.map(function (m) { return opt(m, m, model.id || ''); }).join('') +
         (model.id && models.indexOf(model.id) < 0 ? opt(model.id, model.id, model.id) : '') + '</select></label>' +
@@ -552,7 +557,8 @@ function readEditor() {
   d.title = $('ed-title').value;
   d.prompt = $('ed-prompt').value;
   var out = (document.querySelector('[name=ed-out]:checked') || {}).value || 'text';
-  d.output = out === 'file' ? { type: 'file', folder: $('ed-folder').value.trim(), name: $('ed-fname').value.trim() } : { type: 'text' };
+  d.output = out === 'file' ? { type: 'file', folder: $('ed-folder').value.trim(), name: $('ed-fname').value.trim() } : { type: out === 'board' ? 'board' : 'text' };
+  readKnowledge(d);
   var m = $('ed-model').value, v = $('ed-variant').value;
   d.model = m ? { id: m, providerID: 'llmrouter' } : undefined;
   if (d.model && v) d.model.variant = v;
@@ -652,6 +658,8 @@ function bindEdit(id) {
     });
   };
   bindChips();
+  editorBoard(state.edit);
+  bindKnowledge(state.edit);
   document.querySelectorAll('[name=ed-out]').forEach(function (r) { r.onchange = function () { readEditor(); redrawEditor(); }; });
   $('ed-add-in').onclick = function () { readEditor().def.inputs.push({ label: '', type: 'text' }); redrawEditor(); };
   main.querySelectorAll('[data-in]').forEach(function (row) {

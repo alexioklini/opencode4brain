@@ -761,3 +761,12 @@ tr.w-r:hover td { background: var(--hover); }
 .side, .side-foot, .chat-bar { border-color: transparent; }
 .side .brand-icon { width: 22px; height: 22px; margin: 0 3px; }
 .group.day { border: 0; border-radius: 0; padding: 8px 8px 2px; display: flex; }
+
+/* ---- evaluations (boards.js); the blocks themselves come with board.css of the plugin ---- */
+.i-chart { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx=".5"/><rect x="12" y="8" width="3" height="10" rx=".5"/><rect x="17" y="5" width="3" height="13" rx=".5"/></svg>'); }
+#main > .board-host { max-width: 920px; margin-left: auto; margin-right: auto; }
+.board-tile .agent-desc .spinner { vertical-align: -2px; }
+.callout.board-old { align-items: center; }
+.callout.board-old .btn { margin-left: auto; }
+.ed-board { margin-top: 14px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
+.ed-know { display: flex; flex-wrap: wrap; gap: 8px 18px; }
