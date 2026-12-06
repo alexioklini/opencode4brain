@@ -49,28 +49,46 @@ function konnMap(value, keep) {
 
 /**
  * The levels file as brain-setup writes it: {skills: {id: mode}, connectors: {name: mode},
- * connector_info: {name: {title}}}. Optional `fixed: {skills: {id: mode}, connectors: {name:
- * mode}}` names what is laid down centrally. A missing or broken file is an empty one.
+ * connector_info: {name: {title}}}. Optional `fixed` and `defaults`, each {skills: {id: mode},
+ * connectors: {name: mode}}: what is laid down centrally, and what is only suggested there.
+ * A missing or broken file is an empty one.
  */
 function konnParseLevels(text) {
   let data = null
   try { data = JSON.parse(String(text || "")) } catch {}
   if (!data || typeof data !== "object" || Array.isArray(data)) data = {}
   const mode = (value) => (konnValidMode(value) ? value : undefined)
-  const fixed = data.fixed && typeof data.fixed === "object" ? data.fixed : {}
+  const both = (value) => {
+    const given = value && typeof value === "object" ? value : {}
+    return { skills: konnMap(given.skills, mode), connectors: konnMap(given.connectors, mode) }
+  }
   return {
     skills: konnMap(data.skills, mode),
     connectors: konnMap(data.connectors, mode),
     titles: konnMap(data.connector_info, (info) => (info && typeof info.title === "string" && info.title.trim() ? info.title.trim() : undefined)),
-    fixed: { skills: konnMap(fixed.skills, mode), connectors: konnMap(fixed.connectors, mode) },
+    fixed: both(data.fixed),
+    defaults: both(data.defaults),
   }
 }
 
-/** The level of one entry: the fixed one, else the stored one, else by origin (ours: always). */
-function konnLevel(fixed, stored, given) {
+/**
+ * The level of one entry, as brain-setup reckons it (setup/faehigkeiten.go, level): the fixed
+ * one, else the stored one, else the suggested one, else by origin (ours: always).
+ */
+function konnLevel(fixed, stored, suggested, given) {
   if (konnValidMode(fixed)) return { mode: fixed, fixed: true }
   if (konnValidMode(stored)) return { mode: stored, fixed: false }
+  if (konnValidMode(suggested)) return { mode: suggested, fixed: false }
   return { mode: given ? "always" : "ask", fixed: false }
+}
+
+/**
+ * One line of the window. Laid down means the level only: in a chat a fixed „always“ cannot be
+ * switched off (`locked`), a fixed „ask“ is switched like any other.
+ */
+function konnEntry(kind, id, name, note, level, rules) {
+  return { id, name, note, mode: level.mode, fixed: level.fixed, locked: level.fixed && level.mode === "always",
+    on: konnOn(level.mode, rules, kind, id) }
 }
 
 /** The one rule of ours for a name: a skill by its id, a connector by all its tools. */
@@ -80,10 +98,11 @@ function konnRule(kind, id, effect) {
     : { action: String(id) + "_*", resource: "*", effect }
 }
 
+/** Ours is a rule of exactly action, resource and effect that allows or denies the name. */
 function konnIsRule(rule, kind, id) {
-  if (!rule || typeof rule !== "object") return false
+  if (!rule || typeof rule !== "object" || Object.keys(rule).length !== 3) return false
   const own = konnRule(kind, id)
-  return rule.action === own.action && rule.resource === own.resource
+  return rule.action === own.action && rule.resource === own.resource && (rule.effect === "allow" || rule.effect === "deny")
 }
 
 function konnRules(rules) {
@@ -118,15 +137,19 @@ function konnSkillEntries(skills, levels, marked, rules) {
     // configuration; brain-setup does not list them and gives them no level, so neither do we.
     if (/^skill:/i.test(String(skill.path || ""))) continue
     const given = konnSkillGiven(skill, marked)
-    const level = konnLevel(levels.fixed.skills[id], levels.skills[id], given)
+    const level = konnLevel(levels.fixed.skills[id], levels.skills[id], levels.defaults.skills[id], given)
     if (level.mode === "off") continue
     const name = given && KONN_SKILL_TITLES[id] ? KONN_SKILL_TITLES[id] : String(skill.name || id)
-    list.push({ id, name, note: "", mode: level.mode, fixed: level.fixed, on: konnOn(level.mode, rules, "skill", id) })
+    list.push(konnEntry("skill", id, name, "", level, rules))
   }
   return list
 }
 
-/** What the window lists for connectors. A switched-off one is „Aus“ whatever the file says. */
+/**
+ * What the window lists for connectors, as brain-setup reckons it (connectorLevel): a switched-off
+ * one is stored as „Aus“, an „Aus“ in the file for one that runs does not count, and without a
+ * level a connector is „Auf Anfrage“ wherever it comes from. What is laid down goes first.
+ */
 function konnConnectorEntries(servers, levels, rules) {
   const list = []
   const seen = new Set()
@@ -135,12 +158,10 @@ function konnConnectorEntries(servers, levels, rules) {
     if (!id || seen.has(id)) continue
     seen.add(id)
     const state = String((server.status && server.status.status) || "")
-    if (state === "disabled") continue
-    const stored = levels.connectors[id] === "off" ? "" : levels.connectors[id]
-    const level = konnLevel(levels.fixed.connectors[id], stored, false)
+    const stored = state === "disabled" ? "off" : levels.connectors[id] === "off" ? "" : levels.connectors[id]
+    const level = konnLevel(levels.fixed.connectors[id], stored, levels.defaults.connectors[id], false)
     if (level.mode === "off") continue
-    list.push({ id, name: levels.titles[id] || id, note: KONN_STATES[state] || "", mode: level.mode, fixed: level.fixed,
-      on: konnOn(level.mode, rules, "connector", id) })
+    list.push(konnEntry("connector", id, levels.titles[id] || id, KONN_STATES[state] || "", level, rules))
   }
   return list
 }
@@ -156,9 +177,9 @@ function konnSwitchRules(rules, kind, entry, on) {
   return kept
 }
 
-/** The session's rules without ours for the entries of this window (fixed ones are not ours). */
+/** The session's rules without ours for the entries of this window (locked ones are not ours). */
 function konnResetRules(rules, kind, entries) {
-  const ours = (entries || []).filter((entry) => !entry.fixed)
+  const ours = (entries || []).filter((entry) => !entry.locked)
   return konnRules(rules).filter((rule) => !ours.some((entry) => konnIsRule(rule, kind, entry.id)))
 }
 
@@ -180,9 +201,9 @@ function konnGroups(entries, query) {
   return { on: list.filter((entry) => entry.on), off: list.filter((entry) => !entry.on) }
 }
 
-/** The line under a name: why a connector is not ready, and that an entry is laid down. */
+/** The line under a name: why a connector is not ready, and that an entry cannot be switched. */
 function konnLine(entry) {
-  return [entry.note, entry.fixed ? "Vorgegeben" : ""].filter(Boolean).join(" · ")
+  return [entry.note, entry.locked ? "Vorgegeben" : ""].filter(Boolean).join(" · ")
 }
 
 /** What to show for an error: only our own fixed sentences, never a raw message. */
@@ -315,7 +336,7 @@ function createKonnStore(deps) {
     change: (kind, sessionID, id, on) => write(kind, sessionID, (before) => {
       const entry = before.entries.find((item) => item.id === id)
       if (!entry) throw new Error(KONN_GONE[kind])
-      if (entry.fixed) throw new Error(KONN_FIXED)
+      if (entry.locked) throw new Error(KONN_FIXED)
       return (rules) => konnSwitchRules(rules, kind, entry, Boolean(on))
     }),
     reset: (kind, sessionID) => write(kind, sessionID, (before) => (rules) => konnResetRules(rules, kind, before.entries)),
@@ -439,13 +460,13 @@ exports.default = Plugin.define({
         view.render()
       }
       const row = (view, entry) => {
-        const node = konnEl(entry.fixed ? "div" : "button", "display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:8px;"
-          + "background:transparent;color:inherit;font:inherit;text-align:left;" + (entry.fixed ? "" : "cursor:pointer"))
+        const node = konnEl(entry.locked ? "div" : "button", "display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:8px;"
+          + "background:transparent;color:inherit;font:inherit;text-align:left;" + (entry.locked ? "" : "cursor:pointer"))
         const text = konnEl("span", "flex:1;min-width:0;display:flex;flex-direction:column")
         text.append(konnEl("strong", "font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", entry.name))
         if (konnLine(entry)) text.append(konnEl("span", KONN_MUTED, konnLine(entry)))
         node.append(text)
-        if (entry.fixed) return node
+        if (entry.locked) return node
         node.type = "button"
         node.setAttribute("role", "switch")
         node.setAttribute("aria-checked", String(Boolean(entry.on)))

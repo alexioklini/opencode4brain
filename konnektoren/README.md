@@ -17,15 +17,21 @@ Chat und seine Unteragenten und bleibt nach einem Neustart erhalten.
 - Alle Skills und Konnektoren, die opencode gerade kennt und deren Stufe nicht „Aus“ ist. Die drei
   Skills, die opencode selbst mitbringt (`opencode`, `report`, `browser`), stehen nicht in der Liste.
 - Die Stufe steht in `<Konfigurationsordner>/brain-faehigkeiten.json` (schreibt brain-setup):
-  `skills` und `connectors` mit `off`, `ask` oder `always` je Name. Ohne Eintrag gilt: von unseren
-  Plugins und von brain-setup ausgelieferte Skills „Immer dabei“, alle anderen Skills und alle
-  Konnektoren „Auf Anfrage“.
+  `skills` und `connectors` mit `off`, `ask` oder `always` je Name, dazu `fixed` (zentral
+  festgelegt) und `defaults` (zentral vorgeschlagen), beide `{skills: {…}, connectors: {…}}`.
+- Reihenfolge der Stufe, dieselbe wie in der App (`level` in `setup/faehigkeiten.go`): `fixed`,
+  sonst die gespeicherte Stufe, sonst `defaults`, sonst die eingebaute Vorgabe – von unseren Plugins
+  und von brain-setup ausgelieferte Skills „Immer dabei“, alle anderen Skills und alle Konnektoren
+  „Auf Anfrage“.
+- Konnektoren: ein abgeschalteter gilt als „Aus“ gespeichert; ein gespeichertes „Aus“ für einen, der
+  läuft, zählt nicht.
 - Namen: die sechs ausgelieferten Skills mit ihren deutschen Namen (Office-Dateien, Dokumente
   gestalten, Wissen, Ansichten, Erklären, Agenten), Konnektoren mit `connector_info.<name>.title`.
 - Ein Konnektor, der nicht verbunden ist, zeigt „Anmeldung nötig“, „Nicht erreichbar“ oder „wird
   verbunden“.
-- Zentral festgelegte Einträge (`fixed.skills` bzw. `fixed.connectors` in derselben Datei, je Name
-  die Stufe) zeigen „Vorgegeben“ und haben keinen Schalter.
+- Festgelegt ist nur die Stufe. Ein festgelegtes „Immer dabei“ zeigt „Vorgegeben“ und hat keinen
+  Schalter; ein festgelegtes „Auf Anfrage“ wird im Chat wie jedes andere zu- und weggeschaltet; ein
+  festgelegtes „Aus“ steht nicht in der Liste.
 
 ## Wo die Wahl steht
 
@@ -37,7 +43,8 @@ Nur in der Regel-Liste der Sitzung (`permissions`), in keiner eigenen Datei:
 | Konnektor | `{"action":"<name>_*","resource":"*","effect":"allow"\|"deny"}` |
 
 „Dabei“ heißt: Stufe „Immer dabei“ ohne `deny` der Sitzung, oder Stufe „Auf Anfrage“ mit `allow`
-der Sitzung. Beim Umschalten liest das Plugin die Regeln der Sitzung, ersetzt die eigene Regel für
+der Sitzung; bei mehreren Regeln für einen Namen zählt die letzte. Als eigene Regel gilt nur eine
+mit genau diesen drei Feldern und `allow` oder `deny`. Beim Umschalten liest das Plugin die Regeln der Sitzung, ersetzt die eigene Regel für
 diesen Namen (oder entfernt sie, wenn wieder die Vorgabe gilt), lässt jede andere Regel stehen und
 schreibt die Liste zurück. Danach dasselbe für jede Sitzung unterhalb des Chats, denn ein
 Unteragent, den es schon gibt, übernimmt eine spätere Änderung nicht von selbst. Aus dem Chat eines
@@ -76,6 +83,7 @@ Bundler). Beide liegen im Repository, weil eine Installation aus Git nichts baut
 
 ```sh
 npm run check                              # Logik und beide Hälften gegen Attrappen
+node build.mjs --check                     # tui.js und gui-experimental.cjs entsprechen src/
 node dev/probe.mjs /pfad/zu/leerem/Ordner  # gegen ein echtes opencode, etwa eine Minute
 ```
 
@@ -84,6 +92,11 @@ angegebenen Ordner (Ports 18975 und 18976), dazu die Modell-Attrappe und den Tes
 `tools/konnektoren_vorpruefung/`. Sie führt `/skills` und `/konnektoren` aus der gebauten
 Terminal-Hälfte aus und prüft die Regeln der Sitzung und den unveränderten Anfang. Jede Zeile
 beginnt mit `OK`, `ANDERS` oder `INFO`. Nach jedem Update von opencode neu laufen lassen.
+
+Plugin und App müssen für jeden Skill und Konnektor dieselbe Stufe, dasselbe „Dabei“ und dasselbe
+„umschaltbar“ errechnen. Die Fälle dafür stehen in `test/stufen-faelle.json` (Inhalt der Datei mit
+den Stufen, Skills bzw. Konnektoren mit Herkunft, Regeln der Sitzung, Erwartung je Eintrag);
+`npm run check` prüft das Plugin dagegen, ein Test der App kann dieselbe Datei lesen.
 
 Nicht erprobt: die Befehle im echten Terminal-Fenster und in der echten Desktop-App (nur gegen
 Attrappen der Oberfläche); Windows.
