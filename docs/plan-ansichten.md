@@ -1,11 +1,23 @@
 # Plan: Ansichten – Auswertungen, Antworten und Formulare aus dem LLM (Phase 4)
 
-Stand 05.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), 4.0 Modelltest erledigt (JSON bleibt, Weg A trägt; `docs/plan-ansichten-4.0-ergebnis.md`), 4.1 umgesetzt (`setup/board.go`, noch nicht ausgerollt), 4.2–4.7 offen**.
-Ausgangspunkt für die Umsetzung: brain-setup 0.11.2, Router 0.1.288, opencode 2.4.3; seit 0.10.0 gibt es „Wissen“
-(Wikis und Korpora in der App), seit 0.11.0 Updates auch während eines Chats.
+Stand 06.12.2026 · **4.S und 4.Z umgesetzt (brain-setup 0.10.0, Router 0.1.286), 4.0 Modelltest erledigt (JSON bleibt, Weg A trägt; `docs/plan-ansichten-4.0-ergebnis.md`), 4.1 umgesetzt (`setup/board.go`, noch nicht ausgerollt), 4.2–4.7 offen**.
+Ausgangspunkt für die weitere Umsetzung: brain-setup 0.14.0 (Manifest 44), Router 0.1.288, opencode 2.4.4,
+Wiki 2.0.0, Plugin 0.17.0, PII-Dienst 1.5.6. Was sich seit 4.1 geändert hat und den Plan berührt:
+
+- **0.12.0 – PII-Prüfung im Chat der App:** Die App folgt in Go dem Ereignisstrom des Hintergrunddienstes
+  (`/api/event`, `pii_review.go`) und zeigt Dialoge im Fenster über dem Chat. Derselbe Strom trägt auch die
+  Nachrichten – Grundlage für das Erkennen von Ansichten (Abschnitt „Ansichten im Chat“).
+- **0.13.0 – Wissen 2.0:** Korpus und Wiki sind eine Art, die **Sammlung**: Speicherort plus Quellen mit Filtern,
+  Originale werden nicht kopiert, Zusammenfassungen nur auf Wunsch mit Status je Datei (`ok`, `old`, `miss`,
+  `none`), Sichtbarkeit „immer dabei“ oder „auf Anfrage“ und **Wissen je Chat** (`wiki.py chat`). Abschnitt
+  „Wissen als Quelle“.
+- **0.14.0 – Aussehen wie die Claude-App:** warme, ruhige Farben, Tinte statt Markenfarbe, Farbe nur für
+  Zustände und Links, Systemschrift, Überschriften ohne Großbuchstaben, Symbole einfarbig in dünner Linie.
+  Der Renderer folgt dem (Abschnitt „Renderer in der App“).
 Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
-Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen.
-Auftrag für den nächsten Schritt (4.0, Modelltest): `docs/plan-ansichten-4.0.md`.
+Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen. Es zeigt Inhalte und
+Aufbau; Farben und Symbole sind noch die vor 0.14.0 und gelten nicht mehr.
+Auftrag 4.0 (erledigt): `docs/plan-ansichten-4.0.md`. Nächster Schritt: 4.2.
 
 ## Ziel
 
@@ -76,7 +88,7 @@ Eine Auswertung ist **ein Agent mit dem Ausgabetyp `board`**. Sie besteht aus zw
 
 1. **Auftrag (Prompt) und Eingabefelder** wie bisher. Der Lauf holt die Daten mit den Mitteln,
    die opencode schon hat: Dateien im Arbeitsverzeichnis, Office/PDF über die Python-Umgebung,
-   MCP-Server, Websuche, Wikis und Korpora aus „Wissen“. Am Ende schreibt er **eine Datendatei** (`daten.json`) nach dem
+   MCP-Server, Websuche und die Sammlungen aus „Wissen“. Am Ende schreibt er **eine Datendatei** (`daten.json`) nach dem
    Datenschema der Auswertung.
 2. **Die Seite (`board`)**: die Bausteinbeschreibung, gespeichert in der Agentendefinition. Sie
    kennt nur benannte Datensätze und deren Spalten, keine Datenquellen.
@@ -92,6 +104,31 @@ Daraus folgt, dass alles Vorhandene ohne neuen Mechanismus mitkommt:
 
 **Frische Daten bedeuten einen neuen Lauf.** Jeder Lauf ist ein Datenstand im Verlauf. Die App
 zeigt den neuesten Stand und kann zu einem früheren wechseln.
+
+## Wissen als Quelle (seit Wiki 2.0.0)
+
+Eine Sammlung liefert Dateien (immer) und Zusammenfassungen (auf Wunsch). Für Ansichten heißt das:
+
+- **Welche Sammlungen ein Lauf sieht:** Ein Chat startet mit den Sammlungen „immer dabei“ und denen „auf
+  Anfrage“ im Arbeitsordner; der Nutzer ändert das je Chat. Ein Lauf einer Auswertung soll nicht davon
+  abhängen, was der Nutzer gerade eingestellt hat. Deshalb nennt die Definition die Sammlungen, die der Lauf
+  braucht (Feld `knowledge`, Namen). Beim Start setzt brain-setup für die Sitzung des Laufs genau diese
+  (`wiki.py chat --session <id> --reset`, dann `--set <name> --on`, die übrigen `--off`). Ohne das Feld gilt
+  die Vorbelegung wie in jedem Chat.
+- **Ohne LLM (`holen.py`):** Es gibt keine Sitzung; das Programm nennt die Sammlung ausdrücklich
+  (`wiki.py files|search|grep --wiki <name> --json`).
+- **Fundstelle (Nr. 6 und 9):** `source.doc` ist der Pfad des Originals, wie er in der Dateiliste der
+  Sammlung steht (Originale bleiben an ihrem Ort, auch auf Freigaben). Ist die Quelle gerade nicht
+  erreichbar, zeigt der Baustein den Namen ohne Öffnen. Gibt es eine Zusammenfassung mit Status `ok`, darf
+  das LLM sie für die Kurzfassung nehmen, die Seitenzahl kommt aus der Textfassung des Originals.
+- **Beispiel ohne LLM:** „Stand des Wissens“ – je Sammlung Dateien nach Status (`ok`, `old`, `miss`, `none`),
+  nicht erreichbare Quellen, letzter Abgleich; Daten aus `wiki.py files --json` und `sources --json`. Ersetzt
+  die frühere „Korpus-Statistik“ als Handtest.
+- **Teilen:** Eine Auswertung für Team oder alle darf nur Sammlungen nennen, die die Zugewiesenen auch
+  sehen (zentrale oder Team-Sammlungen). Eine private Sammlung meldet die Prüfung beim Einreichen; bei
+  zentralen Läufen muss der Runner die Freigabe der Sammlung lesen können.
+- **PII:** Sammlungen melden ihre Textfassungen vorab beim PII-Dienst an. Was ein Lauf daraus an das LLM gibt,
+  ist damit schon bewertet; an der Datendatei ändert das nichts, sie bleibt mit echten Werten auf dem Gerät.
 
 ## Aktualisieren: Ausführungsarten und zwei Wege zu den Daten
 
@@ -112,7 +149,7 @@ Auswertung still. Gemeldet wird über das Symbol in der Statusleiste und den Sta
 langsamer „Neu laden“.
 
 1. **Mit LLM (Agentenlauf):** Der Auftrag holt die Daten und schreibt `daten.json`. Das ist
-   flexibel, für Websuche, Korpus und unstrukturierte Unterlagen. Jeder Lauf kostet Tokens und
+   flexibel, für Websuche, Sammlungen und unstrukturierte Unterlagen. Jeder Lauf kostet Tokens und
    Zeit.
 2. **Ohne LLM (Programm):** Beim Erstellen schreibt das LLM ein kleines Python-Programm
    (`holen.py`, Python-Umgebung des Plugins), das die Datei schreibt. Jede Aktualisierung
@@ -308,6 +345,17 @@ Block kommt im Strom der Antwort mit.
   Chat bleibt eine kurze Zeile „Ansicht: Fristen der nächsten Wochen“. Das ist robust, weil
   `board.js` im Fenster der App läuft und nicht im fremden Rahmen.
 
+**Erkennen über den Ereignisstrom (neu seit 0.12.0):** Die App liest den Ereignisstrom des
+Hintergrunddienstes schon für die PII-Prüfung. Dieselbe Verbindung meldet jede Änderung an einer Nachricht.
+brain-setup erkennt daran einen vollständigen `brain-ansicht`-Block, prüft ihn in Go (`checkBoard`) und
+schickt die geprüfte Seite an das Fenster. Damit gilt:
+
+- Ob ein Block fertig und gültig ist, entscheidet Go, nicht das DOM. Eine ungültige Ansicht erscheint im
+  Chat als Block wie bisher, mit dem Hinweis „Kann nicht angezeigt werden“.
+- Weg B braucht `embed.js` gar nicht mehr; Weg A nutzt das DOM nur noch, um die Stelle des Blocks zu finden.
+- Ändert ein opencode-Update den Aufbau der Oberfläche, fällt nur das Ersetzen an Ort und Stelle aus;
+  die Leiste daneben (B) bleibt.
+
 **Ergebnis 4.0:** A trägt mit opencode 2.4.3 und 2.4.4 (Block bleibt beim Streamen derselbe Knoten, der Ersatz
 wird nicht überschrieben, nach Neuladen und Sitzungswechsel wiedergefunden). **A wird gebaut, B bleibt Rückfall.**
 Ursprünglicher Vorschlag war: zuerst **B** bauen und A in 4.0 an der aktuellen opencode-Fassung ausprobieren.
@@ -319,6 +367,14 @@ Block nicht findet.
 Format ist für den Nutzer lesbar, z. B. „Kunde: Steiner KG · Betrag: 250.000 · Laufzeit:
 36 Monate“. Für das LLM hängt ein Anhang mit den Werten als JSON und dem Namen der Ansicht daran.
 Nach dem Absenden sind die Felder gesperrt, damit nichts zweimal geschickt wird.
+Die Nachricht geht wie jede andere durch den PII-Schutz: Stehen neue Werte darin, erscheint vor dem
+Absenden an das Modell die PII-Prüfung im Fenster (seit 0.12.0). Das Formular wartet so lange und zeigt
+„wird gesendet“.
+
+**PII in Ansichten:** Das Modell sieht Platzhalter; die Antwort wird während des Einlaufens
+zurückübersetzt, eine Ansicht im Chat zeigt also echte Werte. Schreibt das Modell einen Platzhalter
+nicht zeichengenau ab, bleibt er stehen (`[[PERSON_1]]`). `board-check` meldet solche Reste als
+`pii-placeholder`, damit das LLM sie in der Reparaturrunde korrigiert (Ergänzung in 4.4).
 
 **Bestätigen vor einer Aktion (Nr. 5)** ist kein Ersatz für die Freigaben von opencode. Die
 Rechte der Werkzeuge gelten weiter; die Ansicht macht nur sichtbar, was als Nächstes passiert.
@@ -334,6 +390,16 @@ weil es weiß, woher sie kamen. Danach läuft alles wie bei Nr. 1.
 - **Diagramme mit eigenem SVG** statt Vega-Lite. Für fünf Diagrammarten reichen geschätzt
   600–800 Zeilen. Sie passen zum Stil der App, und es kommt keine Abhängigkeit dazu.
   Achsen, Beschriftung und Tooltip sind einheitlich, hell und dunkel.
+- **Aussehen wie die App seit 0.14.0:** dieselben Variablen aus `app.css` (Tinte `--brand`, `--muted`,
+  `--ok`/`--warn`/`--err`, `--link`), Systemschrift, Überschriften ohne Großbuchstaben, keine farbigen
+  Kacheln, Symbole einfarbig in dünner Linie. Farbe trägt nur Bedeutung: `tone` (Ampel, Kennzahl, Spalten
+  vom Typ `tone`) und Verweise.
+  - Diagramme mit einer Reihe in Tinte; mehrere Reihen in Abstufungen von Tinte und Grau, bei Linien dazu
+    gestrichelt bzw. mit Punkten, damit sie auch ohne Farbe zu unterscheiden sind. Höchstens fünf Reihen,
+    der Rest als „Weitere“.
+  - Hell und dunkel über `data-scheme` wie das Fenster; im Chat (Weg A) gelten dieselben Werte, weil
+    `embed.css` die Variablen der opencode-Oberfläche auf die der App setzt.
+  - Die Bausteine kommen in eine eigene Datei `ui/board.css`, die Fenster und Chat laden.
 - Filter sind lokaler Zustand je Auswertung und bleiben beim Wiederöffnen erhalten.
 - **Fehler bleiben klein:** Ein Baustein, der nicht dargestellt werden kann, zeigt an seiner
   Stelle „Kann nicht angezeigt werden“. Der Rest der Seite bleibt.
@@ -446,19 +512,19 @@ Der Router bleibt inhaltsfrei. Nötig sind:
 |---|---|---|---|
 | 4.0 | **Modelltest:** die Einsatzzwecke 1–10 als Aufgaben mit den Modellen des Routers, JSON gegen OpenUI Lang; gemessen werden gültig beim ersten Mal und nach der Reparatur, außerdem ob das LLM von selbst merkt, wann eine Ansicht passt. **Dazu** Weg A (im Chat ersetzen) an opencode 2.4.3 ausprobieren | Skript in `tools/`, über den Router | 1–2 Tage |
 | 4.1 | Format, `board.go` (Prüfung und Ausdrücke), Testfälle, `board-schema`/`board-check` – **erledigt 05.12.2026** | brain-setup | 2–3 Tage |
-| 4.2 | Renderer `ui/board.js` mit Bausteinen, SVG-Diagrammen und Filtern; Vorschau | brain-setup | 3–4 Tage |
-| 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen | brain-setup | 2 Tage |
+| 4.2 | Renderer `ui/board.js` und `ui/board.css` mit Bausteinen, SVG-Diagrammen und Filtern im Aussehen von 0.14.0; Vorschau; Ausdrücke gegen `testdata/boards/expressions.json`; Mockup im neuen Aussehen | brain-setup | 3–4 Tage |
+| 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen; Feld `knowledge` (Sammlungen des Laufs) | brain-setup | 2 Tage |
 | 4.3a | Aktualisieren ohne LLM: Feld `fetch`, `board-refresh`, Befehls-Automation, Grenzen, Rückfall auf den Agentenlauf; „Nur melden, wenn“; Verhalten bei Updates | brain-setup | 2 Tage |
 | 4.3b | Chatliste: Läufe von Auswertungen und automatischen Agenten ausblenden, archivieren, unter „Braucht dich“ nur bei Bedarf | brain-setup | 1 Tag |
-| 4.4 | Skill `brain-ansichten`, Reparaturschleife, „Im Chat ändern“, „Im Chat nachfragen“ | brain-setup | 1–2 Tage |
-| 4.5a | **Ansichten im Chat** (Weg B, Leiste neben dem Chat): Nr. 2, 3, 6, 9 | brain-setup | 2–3 Tage |
-| 4.5b | **Rückweg**: Eingaben, Abschlussknöpfe, Senden an die Sitzung, Sperren nach dem Absenden, Formular übersteht ein Update: Nr. 4, 5, 7, 10, 12 | brain-setup | 2 Tage |
+| 4.4 | Skill `brain-ansichten`, Reparaturschleife, „Im Chat ändern“, „Im Chat nachfragen“; `pii-placeholder` in `board-check` | brain-setup | 1–2 Tage |
+| 4.5a | **Ansichten im Chat**: Erkennen über den Ereignisstrom und Prüfen in Go, Weg B (Leiste neben dem Chat): Nr. 2, 3, 6, 9 | brain-setup | 2–3 Tage |
+| 4.5b | **Rückweg**: Eingaben, Abschlussknöpfe, Senden an die Sitzung, Sperren nach dem Absenden, Warten auf die PII-Prüfung, Formular übersteht ein Update: Nr. 4, 5, 7, 10, 12 | brain-setup | 2 Tage |
 | 4.5c | Rechner mit Formeln und Schrittfolge: Nr. 8; „Als Auswertung speichern“ aus dem Chat | brain-setup | 1–2 Tage |
 | 4.5d | Weg A (im Chat ersetzen); der Test in 4.0 trägt, kann deshalb mit 4.5a kommen | brain-setup | 1–2 Tage |
 | 4.S | **Mit Kollegen teilen** (für alle lokalen Agenten): Router-Endpunkte, Protokoll, Reiter „Geteilt mit dir“, Übernehmen als Entwurf, CLI `share`; unabhängig von den Ansichten, kann vorgezogen werden | Router + brain-setup | 2 Tage |
 | 4.Z | **Zuweisen in der App:** zusätzliche Personen und Testnutzer für Agenten des eigenen Bereichs; Router-Endpunkt mit Prüfung der Verantwortlichen, Protokoll | Router + brain-setup | 1 Tag |
-| 4.6 | Teilen: Einreichen und Freigeben mit Vorschau, zentrale Auswertungen (Daten vom Runner), Router-Feld und Vertrag | Router + brain-setup | 2 Tage |
-| 4.7 | Herunterladen (Excel, PDF), Doku (`docs/setup.md`, README, Wiki) | brain-setup | 1 Tag |
+| 4.6 | Teilen: Einreichen und Freigeben mit Vorschau, zentrale Auswertungen (Daten vom Runner), Router-Feld und Vertrag; Prüfung der genannten Sammlungen (keine privaten) | Router + brain-setup | 2 Tage |
+| 4.7 | Herunterladen (Excel, PDF), Doku (`docs/setup.md`, README, `docs/wiki.md`, Wiki) | brain-setup | 1 Tag |
 
 Jeder Schritt ab 4.3 lässt sich einzeln ausrollen. 4.1 und 4.2 kommen zusammen mit 4.3 heraus,
 weil sie vorher nicht sichtbar sind. Gesamt geschätzt 26–32 Arbeitstage. Die Reihenfolge der
@@ -472,7 +538,8 @@ gespeicherte Auswertungen, kommen 4.5a/b direkt nach 4.2.
 - **JavaScript:** dieselben Testfälle für Ausdrücke und Formatierung; `ui_test.go` prüft wie
   bisher, dass aufgerufene Funktionen definiert sind.
 - **Von Hand:** drei Beispielauswertungen (Kreditanträge aus Excel, Websuche-Übersicht,
-  Korpus-Statistik) auf dem Mac und unter Windows, hell und dunkel.
+  Stand des Wissens aus den Sammlungen) auf dem Mac und unter Windows, hell und dunkel, im Aussehen
+  von 0.14.0.
 
 ## Sicherheit und Datenschutz
 
@@ -500,7 +567,7 @@ gespeicherte Auswertungen, kommen 4.5a/b direkt nach 4.2.
   5. 4.6 Teilen von Auswertungen mit Team und global
   6. 4.7 Herunterladen und Doku
 - **Umfang der ersten Fassung:** alle zwölf Einsatzzwecke aus dem Mockup (Nr. 1–12 in der Tabelle oben).
-- **Datenquellen:** Dateien, Korpus, Websuche und MCP-Server. Keine direkte
+- **Datenquellen:** Dateien, Sammlungen aus „Wissen“ (bis 0.12 Korpus und Wiki), Websuche und MCP-Server. Keine direkte
   Datenbankverbindung; Datenbanken kommen über einen MCP-Server samt Skill.
 - **Zuweisen in der App:** Verantwortliche weisen in der App zusätzliche Personen und
   Testnutzer zu (Schritt 4.Z).
@@ -525,3 +592,10 @@ Noch offen und mit Vorschlag:
 
 - **Vergleich über die Zeit:** nur Kennzahl gegen den vorigen Lauf.
 - **Zentrale Auswertung neu laden:** nur Verantwortliche.
+- **Sammlungen eines Laufs (neu, 06.12.2026):** Nennt die Definition Sammlungen (`knowledge`), sieht der Lauf
+  nur diese – nicht zusätzlich die Vorbelegung des Nutzers. So liefert die Auswertung bei jedem dieselbe
+  Grundlage.
+- **Diagrammfarben (neu, 06.12.2026):** Reihen in Abstufungen von Tinte und Grau statt bunter Palette,
+  passend zu 0.14.0; Farbe bleibt Zuständen vorbehalten.
+- **Mockup (neu, 06.12.2026):** wird mit 4.2 im Aussehen von 0.14.0 neu gezeichnet; bis dahin gilt es nur für
+  Inhalt und Aufbau.
