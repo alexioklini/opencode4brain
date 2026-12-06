@@ -4,6 +4,7 @@
 //   node build.mjs --zip   -> additionally release/opencode4brain-<version>.zip (folder opencode4brain/)
 //                             and release/opencode-wiki-<version>.zip (folder opencode-wiki/, from wiki/)
 //                             and release/opencode-make-it-click-<version>.zip (from make-it-click/)
+//                             and release/opencode-ansichten-<version>.zip (from ansichten/)
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync as writeDirect } from "node:fs"
 import path from "node:path"
@@ -86,9 +87,9 @@ if (process.argv.includes("--zip")) {
   rmSync(stage, { recursive: true, force: true })
   console.log("zipped", zip)
 
-  // The wiki and make-it-click are packages of their own (wiki/, make-it-click/) with their own
+  // The wiki, make-it-click and ansichten are packages of their own (wiki/, make-it-click/, ansichten/) with their own
   // version and zip. Their files list is what a Git install gets, so the zip carries the same set.
-  for (const folder of ["wiki", "make-it-click"]) {
+  for (const folder of ["wiki", "make-it-click", "ansichten"]) {
     const own = path.join(root, folder)
     const part = JSON.parse(readFileSync(path.join(own, "package.json"), "utf8"))
     for (const entry of ["package.json", ...part.files]) {
