@@ -286,6 +286,11 @@ func (a *appServer) followEvents(s *ocService) {
 		if !bytes.HasPrefix(line, []byte("data:")) {
 			continue
 		}
+		// A connector connected, lost its connection or wants a sign-in (faehigkeiten_chat.go).
+		if bytes.Contains(line, []byte(mcpStatusEvent)) && isMcpStatusEvent(bytes.TrimSpace(line[5:])) {
+			a.broadcast(event{"faehigkeiten", nil})
+			continue
+		}
 		if !bytes.Contains(line, []byte(piiReviewEvent)) {
 			if a.boardChat != nil && boardChatWanted(line) {
 				a.boardChat.event(bytes.TrimSpace(line[5:]))

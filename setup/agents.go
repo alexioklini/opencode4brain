@@ -279,6 +279,19 @@ func (e *env) api(op string, params map[string]string, body any, answer any) err
 	return json.Unmarshal(wrap.Data, answer)
 }
 
+// runRules: the rules of a run's session – those of the agent, as they are. A rule of the
+// session beats one of opencode.json, so an agent that carries {"action": "skill", "resource":
+// "*", "effect": "allow"} keeps every skill that is »Auf Anfrage« on this device
+// (faehigkeiten_chat.go; docs/plan-skills-konnektoren-0-ergebnis.md, 4).
+func runRules(def specialAgent, v map[string]string) []json.RawMessage {
+	var rules []json.RawMessage
+	for _, p := range def.Permissions {
+		rules = append(rules, json.RawMessage(fill(string(p), jsonEscaped(v))))
+	}
+	// Nobody is there to answer a question: the agent decides itself (last rule wins).
+	return append(rules, json.RawMessage(`{"action":"question","resource":"*","effect":"deny"}`))
+}
+
 // startSpecialAgent checks the values against the form, fills the prompt, and starts the session.
 func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trigger string) (*agentRun, error) {
 	if !exists(e.cliPath()) {
@@ -436,13 +449,7 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	if len(def.Model) > 0 && string(def.Model) != "null" {
 		create["model"] = e.opencodeModel(def.Model)
 	}
-	var rules []json.RawMessage
-	for _, p := range def.Permissions {
-		rules = append(rules, json.RawMessage(fill(string(p), jsonEscaped(v))))
-	}
-	// Nobody is there to answer a question: the agent decides itself (last rule wins).
-	rules = append(rules, json.RawMessage(`{"action":"question","resource":"*","effect":"deny"}`))
-	create["permissions"] = rules
+	create["permissions"] = runRules(def, v)
 	var session struct {
 		ID string `json:"id"`
 	}

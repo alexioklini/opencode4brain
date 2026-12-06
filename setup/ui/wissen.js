@@ -824,7 +824,7 @@ function wissenBarButton(bar, c) {
   b.innerHTML = icon('book') + '<span>Wissen</span><span class="w-n" id="chat-wissen-n">' + chatWissenOn(k) + '</span>';
   b.onmousedown = function (ev) { ev.stopPropagation(); };
   b.onclick = function () {
-    if ($('popup') && $('popup').classList.contains('w-pop')) { closePopup(); b.classList.remove('on'); return; }
+    if ($('popup') && $('popup').dataset.pop === 'wissen') { closePopup(); b.classList.remove('on'); return; }
     wissenPopover(b, c);
   };
   bar.append(b);
@@ -836,6 +836,7 @@ function wissenPopover(anchor, c) {
   var m = document.createElement('div');
   m.className = 'w-pop';
   m.id = 'popup';
+  m.dataset.pop = 'wissen'; // the windows of »Skills« and »Konnektoren« look the same (faehigkeiten.js)
   document.body.appendChild(m);
   anchor.classList.add('on');
   var place = function () {
@@ -912,7 +913,7 @@ function wissenPopover(anchor, c) {
 
 // »Wissen« above the chat looks pressed only while its window is open.
 document.addEventListener('mousedown', function () {
-  setTimeout(function () { var b = $('chat-wissen'), p = $('popup'); if (b && !(p && p.classList.contains('w-pop'))) b.classList.remove('on'); }, 0);
+  setTimeout(function () { var b = $('chat-wissen'), p = $('popup'); if (b && !(p && p.dataset.pop === 'wissen')) b.classList.remove('on'); }, 0);
 });
 
 // The side sheet of a file closes with a click beside it.

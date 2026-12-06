@@ -6,8 +6,11 @@
    and only its level can be changed, unless that is fixed too; own skills and – where allowed –
    own connectors are managed here.
 
-   Not here yet: the choice per chat, signing in with the browser (connectorLogin, connectorLogout)
-   and the events of a connector. */
+   Above a chat stand »Skills« and »Konnektoren« with the number this chat uses; each opens a
+   window like the one of »Wissen« (search, »Dabei«, »Nicht dabei«, a switch per entry,
+   »Zurücksetzen«). What is fixed centrally shows a lock there.
+
+   Not here yet: the events of a connector. */
 'use strict';
 
 var F_MODES = [['off', 'Aus'], ['ask', 'Auf Anfrage'], ['always', 'Immer dabei']];
@@ -16,7 +19,7 @@ var F_KINDS = [['net', 'Adresse im Netz'], ['local', 'Programm auf diesem Gerät
 var F_AUTH = [['login', 'Im Browser anmelden'], ['key', 'Schlüssel'], ['none', 'Nicht nötig']];
 // state of a connector: the pill of its page, the word of its row
 var F_STATE = { ok: ['Verbunden', 'pill-ok', 'verbunden'], login: ['Anmeldung nötig', 'pill-warn', 'Anmeldung nötig'],
-  err: ['Nicht erreichbar', 'pill-err', 'nicht erreichbar'] };
+  err: ['Nicht erreichbar', 'pill-err', 'nicht erreichbar'], wait: ['Wird verbunden', 'pill-warn', 'wird verbunden'] };
 // The two kinds of entries: the view of the list and of one entry, the icon, the words.
 var F = {
   skills: { one: 'skill', icon: 'star', title: 'Skills', gone: 'Diesen Skill gibt es nicht mehr.' },
@@ -41,8 +44,12 @@ function loadFaeh(kind) {
 }
 function loadSkills() { return loadFaeh('skills'); }
 function loadConnectors() { return loadFaeh('connectors'); }
-// Something changed (here, or in another window).
-function faehEvent() { loadSkills(); loadConnectors(); }
+// Something changed (here, in another window, or the connection of a connector).
+function faehEvent() {
+  loadSkills(); loadConnectors();
+  state.fchat = { skills: {}, connectors: {} };
+  if (isView('chat') && !$('popup')) drawChatBar(state.view.id);
+}
 function fCall(kind, what, body) { return api('POST', kind + '/' + what, { cap: body }); }
 function fByName(a, b) { return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }) || a.name.localeCompare(b.name, 'de'); }
 
@@ -213,8 +220,7 @@ function connectorSheet() {
   };
   draw();
 }
-// Signing in with the browser and signing out: wave 2 fills these two; until then their buttons
-// cannot be pressed.
+// Signing in opens the browser; the page hears when it is over (faehEvent).
 function connectorLogin(id) { return fCall('connectors', 'login', { id: id }); }
 function connectorLogout(id) { return fCall('connectors', 'logout', { id: id }); }
 
@@ -231,8 +237,10 @@ function connectorPage(id) {
     sign = fRow('Schlüssel', edit ? '<input type="password" id="fc-key" autocomplete="off"' + (c.has_key ? ' placeholder="••••••••"' : '') + '>' +
       '<button class="btn btn-sm" id="fc-key-save">Speichern</button>' : fText(c.has_key ? '••••••••' : ''));
   } else if (auth === 'login') {
-    sign = fRow('Angemeldet', c.state === 'ok' && c.mode !== 'off' ? '<button class="btn btn-sm" id="fc-logout" disabled>Abmelden</button>'
-      : '<button class="btn btn-sm btn-primary" id="fc-login" disabled>Anmelden</button>');
+    var can = c.mode !== 'off' && !draft;
+    sign = fRow('Status', c.state === 'wait' && can ? '<span class="muted">wird verbunden</span>'
+      : c.state === 'ok' && can ? '<span>Angemeldet</span><button class="btn btn-sm" id="fc-logout">Abmelden</button>'
+      : '<button class="btn btn-sm' + (c.state === 'login' ? ' btn-primary' : '') + '" id="fc-login"' + (can ? '' : ' disabled') + '>Anmelden</button>');
   } else sign = fRow('Angemeldet', '<span class="muted">Nicht nötig</span>');
   return '<div class="w-narrow">' + pageHead(esc(c.name), '', st + fModeSeg(c), fBack('connectors') + fIcon('connectors', 44)) +
     '<div class="card f-rows">' +
@@ -273,10 +281,159 @@ function bindConnector(id) {
     fCall('connectors', 'key', { id: id, key: $('fc-key').value }).then(function () { toast('Gespeichert.'); return loadConnectors(); })
       .catch(function (e) { toast(e.message); });
   };
-  if ($('fc-login')) $('fc-login').onclick = function () { connectorLogin(id).then(loadConnectors).catch(function (e) { toast(e.message); }); };
-  if ($('fc-logout')) $('fc-logout').onclick = function () { connectorLogout(id).then(loadConnectors).catch(function (e) { toast(e.message); }); };
+  ['login', 'logout'].forEach(function (what) {
+    var b = $('fc-' + what);
+    if (b) b.onclick = function () {
+      b.disabled = true;
+      (what === 'login' ? connectorLogin(id) : connectorLogout(id)).catch(function (e) { toast(e.message); }).then(loadConnectors);
+    };
+  });
   if ($('fc-again')) $('fc-again').onclick = function () {
     $('fc-again').disabled = true;
     fCall('connectors', 'reconnect', { id: id }).catch(function (e) { toast(e.message); }).then(loadConnectors);
   };
 }
+
+// ---- »Skills« and »Konnektoren« above a chat --------------------------------------------------
+
+var FC = {
+  skills: { id: 'chat-skills', head: 'Skills in diesem Chat', none: 'Keine Skills.' },
+  connectors: { id: 'chat-connectors', head: 'Konnektoren in diesem Chat', none: 'Keine Konnektoren.' }
+};
+// a connector that is not connected says why
+var FC_STATE = { login: 'Anmeldung nötig', err: 'Nicht erreichbar', wait: 'wird verbunden' };
+
+function chatCapOn(k) { return ((k.data || {}).items || []).filter(function (x) { return x.on; }).length; }
+
+// loadChatCaps: what this chat uses; the bar is drawn again when it comes.
+function loadChatCaps(kind, c) {
+  var store = state.fchat[kind], k = store[c.id];
+  if (k && k.busy) return;
+  store[c.id] = { busy: true, data: k && k.data };
+  fCall(kind, 'chat', { session: c.id }).then(function (res) { store[c.id] = { data: res }; }, function () { store[c.id] = { error: 'Das hat nicht geklappt.' }; })
+    .then(function () { if (state.fchat[kind] === store && isView('chat', c.id) && !$('popup')) drawChatBar(c.id); });
+}
+
+// The two buttons look pressed only while their window is open.
+function capBarSync() {
+  var p = $('popup');
+  ['skills', 'connectors'].forEach(function (kind) {
+    var b = $(FC[kind].id);
+    if (b) b.classList.toggle('on', !!p && p.dataset.pop === kind);
+  });
+}
+
+// capBarButtons: »Skills« and »Konnektoren« with the number this chat uses. A kind with nothing
+// to choose from has no button.
+function capBarButtons(bar, c) {
+  ['skills', 'connectors'].forEach(function (kind) {
+    var k = state.fchat[kind][c.id];
+    if (!k) { loadChatCaps(kind, c); k = state.fchat[kind][c.id]; }
+    if (!k || !k.data || !(k.data.items || []).length) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chat-dir chat-wissen';
+    b.id = FC[kind].id;
+    b.title = FC[kind].head;
+    b.innerHTML = icon(F[kind].icon) + '<span>' + F[kind].title + '</span><span class="w-n" id="' + b.id + '-n">' + chatCapOn(k) + '</span>';
+    b.onmousedown = function (ev) { ev.stopPropagation(); };
+    b.onclick = function () {
+      var p = $('popup');
+      if (p && p.dataset.pop === kind) { closePopup(); capBarSync(); return; }
+      capPopover(b, kind, c);
+    };
+    bar.append(b);
+  });
+}
+
+function capPopover(anchor, kind, c) {
+  closePopup();
+  var q = '', store = state.fchat[kind];
+  var m = document.createElement('div');
+  m.className = 'w-pop';
+  m.id = 'popup';
+  m.dataset.pop = kind;
+  document.body.appendChild(m);
+  capBarSync();
+  if ($('chat-wissen')) $('chat-wissen').classList.remove('on');
+  var place = function () {
+    var r = anchor.getBoundingClientRect(), w = m.offsetWidth;
+    m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    m.style.top = (r.bottom + 6) + 'px';
+  };
+  // Clicks are queued and sent one at a time; each answer is taken in order, with what is still
+  // queued shown on top of it – so the last click wins and nothing jumps back.
+  var queue = [], flight = null, good = (store[c.id] || {}).data || null;
+  var shown = function () {
+    var d = JSON.parse(JSON.stringify(good || { items: [] }));
+    (flight ? [flight] : []).concat(queue).forEach(function (b) {
+      (d.items || []).forEach(function (x) {
+        if (x.fixed) return;
+        if (b.reset) x.on = !!x.preset;
+        else if (b.name === x.name) x.on = b.on;
+      });
+      if (b.reset || b.name) d.changed = (d.items || []).some(function (x) { return !x.fixed && !!x.on !== !!x.preset; });
+    });
+    return d;
+  };
+  var count = function () { var n = $(anchor.id + '-n'); if (n) n.textContent = chatCapOn(store[c.id] || {}); };
+  var show = function () {
+    var k = store[c.id] || {};
+    store[c.id] = { data: good ? shown() : null, error: good ? '' : k.error };
+    if ($('popup') === m) draw(); else count();
+  };
+  var pump = function () {
+    if (flight || !queue.length) return;
+    flight = queue.shift();
+    var body = { session: c.id };
+    if (flight.reset) body.reset = true;
+    if (flight.name) { body.name = flight.name; body.on = flight.on; }
+    fCall(kind, 'chat', body).then(function (res) { good = res; if (res.warning) toast(res.warning); }, function (e) {
+      if (!flight.fetch) toast(e.message);
+      if (!good) store[c.id] = { error: 'Das hat nicht geklappt.' };
+    }).then(function () { flight = null; show(); pump(); });
+  };
+  var set = function (body) { queue.push(body); show(); pump(); };
+  var row = function (x) {
+    var sub = kind === 'connectors' && FC_STATE[x.state] ? '<span>' + FC_STATE[x.state] + '</span>' : '';
+    var inner = '<span class="w-pop-ic">' + icon(F[kind].icon) + '</span><span class="w-pop-t"><b>' + esc(x.title || x.name) + '</b>' + sub + '</span>';
+    // fixed centrally: a lock, nothing to switch
+    if (x.fixed) return '<div class="w-pop-item' + (x.on ? ' on' : '') + '" style="cursor:default">' + inner + '<span class="f-lock" title="Vorgegeben">' + icon('lock') + '</span></div>';
+    return '<button class="w-pop-item' + (x.on ? ' on' : '') + '" data-fset="' + esc(x.name) + '" role="switch" aria-checked="' + (x.on ? 'true' : 'false') + '">' +
+      inner + '<span class="w-tog"></span></button>';
+  };
+  var draw = function () {
+    var k = store[c.id] || {}, data = k.data || {};
+    var all = (data.items || []).slice().sort(function (a, b) { return (a.title || a.name).localeCompare(b.title || b.name, 'de'); });
+    count();
+    var match = function (x) { return !q || (x.title || x.name).toLowerCase().indexOf(q) >= 0; };
+    var yes = all.filter(function (x) { return x.on && match(x); }), no = all.filter(function (x) { return !x.on && match(x); });
+    var input = m.querySelector('#fpop-q'), focus = input && document.activeElement === input;
+    m.innerHTML = '<div class="w-pop-head">' + FC[kind].head + '</div>' +
+      '<div class="w-pop-search"><input type="search" id="fpop-q" placeholder="Suchen" value="' + esc(q) + '" autocomplete="off"></div>' +
+      '<div class="w-pop-list">' + (yes.length ? '<div class="popup-head">Dabei</div>' + yes.map(row).join('') : '') +
+        (no.length ? '<div class="popup-head">Nicht dabei</div>' + no.map(row).join('') : '') +
+        (!all.length ? '<div class="empty">' + (k.error ? esc(k.error) : FC[kind].none) + '</div>' : !yes.length && !no.length ? '<div class="empty">Keine Treffer.</div>' : '') + '</div>' +
+      '<div class="w-pop-foot"><button class="btn btn-sm" id="fpop-reset"' + (data.changed ? '' : ' disabled') + '>Zurücksetzen</button></div>';
+    m.querySelectorAll('[data-fset]').forEach(function (b) {
+      b.onclick = function () {
+        var x = all.filter(function (y) { return y.name === b.dataset.fset; })[0];
+        if (x) set({ name: x.name, on: !x.on });
+      };
+    });
+    $('fpop-reset').onclick = function () { set({ reset: true }); };
+    var inp = $('fpop-q');
+    inp.oninput = function () { q = inp.value.trim().toLowerCase(); draw(); };
+    if (focus) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    place();
+  };
+  draw();
+  // A click into the chat (another document) closes it as well.
+  var blur = function () { if ($('popup') === m) { closePopup(); capBarSync(); } window.removeEventListener('blur', blur); };
+  window.addEventListener('blur', blur);
+  // the newest state
+  set({ fetch: true });
+}
+
+document.addEventListener('mousedown', function () { setTimeout(capBarSync, 0); });
+document.addEventListener('click', function () { setTimeout(capBarSync, 0); });

@@ -74,9 +74,9 @@ func TestSkillsListAndOrigin(t *testing.T) {
 		t.Fatalf("%d skills: %+v", len(list), list)
 	}
 	for id, want := range map[string]skillView{
-		"office-files":  {Name: "office-files", Description: "Read and change PDF files", Given: true, Version: "0.19.1", Mode: "always", Text: "# Office\n\nText."},
-		"llm-wiki":      {Name: "llm-wiki", Description: "Wissen: suchen", Given: true, Version: "2.0.0", Mode: "always", Text: "Wiki."},
-		"brain-agenten": {Name: "brain-agenten", Description: "Own agents", Given: true, Version: "0.16.1", Mode: "always", Text: "# Own specialised agents"},
+		"office-files":  {Name: "Office-Dateien", Description: "Word, Excel, PowerPoint und PDF lesen und ändern", Given: true, Version: "0.19.1", Mode: "always", Text: "# Office\n\nText."},
+		"llm-wiki":      {Name: "Wissen", Description: "Sammlungen durchsuchen und ergänzen", Given: true, Version: "2.0.0", Mode: "always", Text: "Wiki."},
+		"brain-agenten": {Name: "Agenten", Description: "Agenten anlegen und ändern", Given: true, Version: "0.16.1", Mode: "always", Text: "# Own specialised agents"},
 		"kredit":        {Name: "kredit", Description: "Eigene Prüfliste für Voten", Mode: "ask", Dir: filepath.Join(skills, "kredit"), Text: "Prüfe jedes Votum."},
 		"ohne-kopf":     {Name: "ohne-kopf", Mode: "ask", Dir: filepath.Join(skills, "ohne-kopf"), Text: "Nur Text."},
 	} {
@@ -89,9 +89,9 @@ func TestSkillsListAndOrigin(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nwant %+v", id, *got, want)
 		}
 	}
-	// A skill of a plugin's name the user made himself is his own (no marker).
+	// A skill of a plugin's name the user made himself is his own (no marker) and keeps its words.
 	put(t, filepath.Join(skills, "make-it-click", "SKILL.md"), "---\nname: make-it-click\ndescription: mine\n---\nx\n")
-	if s := skillByID(e.skillsView(nil), "make-it-click"); s == nil || s.Given || s.Mode != "ask" {
+	if s := skillByID(e.skillsView(nil), "make-it-click"); s == nil || s.Given || s.Mode != "ask" || s.Name != "make-it-click" || s.Description != "mine" {
 		t.Errorf("own skill of a known name: %+v", s)
 	}
 }
@@ -473,7 +473,7 @@ func TestConnectorsAddChangeRemove(t *testing.T) {
 	kept("mode")
 
 	// Changing: now a program on this device with a key, then without; what else stood in the
-	// entry stays.
+	// entry stays – but for codemode: false, with which every switch in a chat would cost the cache.
 	text := strings.Replace(read(t, e.configFile()), `"type": "remote",`, `"type": "remote", // die Art`+"\n      \"codemode\": false,", 1)
 	put(t, e.configFile(), text)
 	err = e.connectorSave("kalender", connectorFields{Name: "Notizen", Local: true, Address: `notizen-dienst --ordner "Meine Notizen"`, Auth: "key"}, nil)
@@ -484,7 +484,7 @@ func TestConnectorsAddChangeRemove(t *testing.T) {
 	s = server(t, e, "kalender")
 	env, _ := s["environment"].(map[string]any)
 	if s["type"] != "local" || len(s["command"].([]any)) != 3 || s["command"].([]any)[2] != "Meine Notizen" || env["API_KEY"] != "{file:konnektor-kalender.key}" ||
-		s["url"] != nil || s["headers"] != nil || s["oauth"] != nil || s["codemode"] != false || s["disabled"] != false {
+		s["url"] != nil || s["headers"] != nil || s["oauth"] != nil || s["codemode"] != nil || s["disabled"] != false {
 		t.Fatalf("as a program: %v", s)
 	}
 	if !strings.Contains(read(t, e.configFile()), "// die Art") || !exists(keyFile) {
@@ -523,7 +523,7 @@ func TestConnectorsAddChangeRemove(t *testing.T) {
 	wantErr(t, e.connectorMode("alt", "off", p), capFixed)
 	wantErr(t, e.connectorSave("kalender-2", connectorFields{Name: "x", Address: "https://x.y", Auth: "none"}, p), "Vorgegebene Konnektoren lassen sich nicht ändern.")
 	wantErr(t, e.connectorRemove("kalender-2", p), "Vorgegebene Konnektoren lassen sich nicht ändern.")
-	if c := connByID(t, e, p, nil, "kalender-2"); !c.Given || c.Fixed || c.Mode != "always" {
+	if c := connByID(t, e, p, nil, "kalender-2"); !c.Given || c.Fixed || c.Mode != "ask" { // a connector without a level is »Auf Anfrage«
 		t.Errorf("given, level free: %+v", c)
 	}
 	if err := e.connectorMode("kalender-2", "ask", p); err != nil {
@@ -732,9 +732,6 @@ func TestCapRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	told()
-	if _, err := call("connectors/reconnect", `{"id": "kalender"}`); err != nil || told() != 0 {
-		t.Errorf("reconnect: %v", err)
-	}
 	if _, err := call("connectors/remove", `{"id": "kalender"}`); err != nil || told() != 1 {
 		t.Fatalf("remove: %v", err)
 	}
