@@ -50,7 +50,7 @@ Das Wort „MCP“ steht in keiner Oberfläche (Regel „GUI ohne Interna“).
    verfällt der Cache. Neues darf nur hinten dazukommen. Zwei Fälle zählen:
    - **canto-4** (lokal): Ein geänderter Anfang wird ganz neu eingelesen; der Benutzer wartet lange
      auf das erste Wort. Das ist der wichtigere Fall.
-   - **DeepSeek** (über den Router): Die folgenden Turns sollen den Cache treffen (Kosten).
+   - **rhapsody-4.1** (DeepSeek, über den Router): Die folgenden Turns sollen den Cache treffen (Kosten).
 
 ## Ziel
 
@@ -131,7 +131,7 @@ Ein Skript wie `tools/ansichten_modelltest.py` klärt mit echtem opencode 2.4.4,
 
 6. **Cache:** Wo stehen Skill-Liste und Werkzeugdefinitionen in der Anfrage ans Modell? Welcher Weg
    lässt sie beim Umschalten unverändert? Gemessen an der mitgeschnittenen Anfrage, bei canto-4 an
-   der Zeit bis zum ersten Wort vor und nach dem Umschalten, bei DeepSeek an den Cache-Zählern. Dieselbe Frage gilt für den Satz von „Wissen je Chat“.
+   der Zeit bis zum ersten Wort vor und nach dem Umschalten, bei rhapsody-4.1 an den Cache-Zählern. Dieselbe Frage gilt für den Satz von „Wissen je Chat“.
 
 Ergebnis als `docs/plan-skills-konnektoren-0-ergebnis.md`. Wegen Festlegung 5 gilt vorab: Die
 Definitionen bleiben im Chat stehen; gesperrt wird bei der Ausführung, und ein angehängter Hinweis
