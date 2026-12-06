@@ -258,9 +258,9 @@ test("desktop: the two commands, and the window with search, groups, switches an
   assert.deepEqual(app.toasts, [])
 })
 
-test("desktop /konnektoren: the state in words, a laid-down entry has no switch, subagents follow", async () => {
+test("desktop /konnektoren: the state in words, a laid-down „always“ has no switch, a laid-down „ask“ has one, subagents follow", async () => {
   const app = desktop({ sessions: { root: { permissions: [{ action: "question", resource: "*", effect: "deny" }] }, kid: { parentID: "root" } },
-    levels: JSON.stringify({ connector_info: { crm: { title: "Kundendaten" } }, fixed: { connectors: { crm: "always" } } }) })
+    levels: JSON.stringify({ connector_info: { crm: { title: "Kundendaten" } }, fixed: { connectors: { crm: "always", mail: "ask" } } }) })
   await app.open("konnektoren")
   assert.equal(app.host.text, "Dabei Kundendaten Vorgegeben Nicht dabei archiv Nicht erreichbar mail Anmeldung nötig neu wird verbunden Schließen")
   assert.deepEqual(app.switches().map((node) => node.attributes["aria-label"]), ["archiv", "mail", "neu"])

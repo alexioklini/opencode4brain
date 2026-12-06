@@ -1,0 +1,242 @@
+{
+  "about": [
+    "One table for the plugin konnektoren/ (terminal, desktop) and the Brain-Agent app (setup/): both must reckon the same level, the same »dabei« and the same »umschaltbar« for every skill and connector of a chat.",
+    "kind: skills or connectors. file: the content of <configDir>/brain-faehigkeiten.json (null: no file); the app holds `fixed` and `defaults` as the manifest's rules ({mode, fixed: true} and {mode}).",
+    "items: what there is. A skill with given: true is one our plugins or brain-setup wrote (marker beside SKILL.md), otherwise the user's own. A connector with disabled: true is switched off in opencode.json (opencode reports the status disabled).",
+    "rules: the session's `permissions`.",
+    "expect: one line per item, in the order of items. mode: off, ask or always. mode off means the chat does not list the item; then on and switchable are left out. on: »dabei«. switchable: the chat may switch it."
+  ],
+  "cases": [
+    {
+      "name": "skills without a file: ours always, own ones ask",
+      "kind": "skills",
+      "file": null,
+      "items": [{ "id": "ours", "given": true }, { "id": "own", "given": false }],
+      "rules": [],
+      "expect": [
+        { "id": "ours", "mode": "always", "on": true, "switchable": true },
+        { "id": "own", "mode": "ask", "on": false, "switchable": true }
+      ]
+    },
+    {
+      "name": "skills: the stored level beats the suggested one and the origin",
+      "kind": "skills",
+      "file": {
+        "skills": { "ours": "ask", "own": "always", "old": "off" },
+        "defaults": { "skills": { "ours": "always", "own": "off", "old": "always" } }
+      },
+      "items": [{ "id": "ours", "given": true }, { "id": "own", "given": false }, { "id": "old", "given": true }],
+      "rules": [],
+      "expect": [
+        { "id": "ours", "mode": "ask", "on": false, "switchable": true },
+        { "id": "own", "mode": "always", "on": true, "switchable": true },
+        { "id": "old", "mode": "off" }
+      ]
+    },
+    {
+      "name": "skills: the suggested level beats the origin",
+      "kind": "skills",
+      "file": {
+        "skills": {},
+        "defaults": { "skills": { "ours": "ask", "own": "always", "hidden": "off" } }
+      },
+      "items": [
+        { "id": "ours", "given": true },
+        { "id": "own", "given": false },
+        { "id": "hidden", "given": true },
+        { "id": "plain", "given": true }
+      ],
+      "rules": [],
+      "expect": [
+        { "id": "ours", "mode": "ask", "on": false, "switchable": true },
+        { "id": "own", "mode": "always", "on": true, "switchable": true },
+        { "id": "hidden", "mode": "off" },
+        { "id": "plain", "mode": "always", "on": true, "switchable": true }
+      ]
+    },
+    {
+      "name": "skills: the fixed level beats everything; only a fixed always cannot be switched",
+      "kind": "skills",
+      "file": {
+        "skills": { "a": "off", "b": "always", "c": "always" },
+        "defaults": { "skills": { "a": "ask", "b": "off", "c": "ask" } },
+        "fixed": { "skills": { "a": "always", "b": "ask", "c": "off" } }
+      },
+      "items": [{ "id": "a", "given": false }, { "id": "b", "given": true }, { "id": "c", "given": true }],
+      "rules": [],
+      "expect": [
+        { "id": "a", "mode": "always", "on": true, "switchable": false },
+        { "id": "b", "mode": "ask", "on": false, "switchable": true },
+        { "id": "c", "mode": "off" }
+      ]
+    },
+    {
+      "name": "skills: a fixed ask follows the session; a rule against a fixed always still counts for »dabei«",
+      "kind": "skills",
+      "file": { "fixed": { "skills": { "a": "always", "b": "ask", "c": "ask" } } },
+      "items": [{ "id": "a", "given": true }, { "id": "b", "given": true }, { "id": "c", "given": false }],
+      "rules": [
+        { "action": "skill", "resource": "a", "effect": "deny" },
+        { "action": "skill", "resource": "b", "effect": "allow" },
+        { "action": "skill", "resource": "c", "effect": "deny" }
+      ],
+      "expect": [
+        { "id": "a", "mode": "always", "on": false, "switchable": false },
+        { "id": "b", "mode": "ask", "on": true, "switchable": true },
+        { "id": "c", "mode": "ask", "on": false, "switchable": true }
+      ]
+    },
+    {
+      "name": "skills: the session's rules – allow and deny, the last one counts",
+      "kind": "skills",
+      "file": { "skills": { "a": "always", "b": "ask", "c": "always", "d": "ask", "e": "off" } },
+      "items": [
+        { "id": "a", "given": true },
+        { "id": "b", "given": false },
+        { "id": "c", "given": true },
+        { "id": "d", "given": false },
+        { "id": "e", "given": false }
+      ],
+      "rules": [
+        { "action": "skill", "resource": "a", "effect": "deny" },
+        { "action": "skill", "resource": "b", "effect": "allow" },
+        { "action": "skill", "resource": "c", "effect": "deny" },
+        { "action": "skill", "resource": "c", "effect": "allow" },
+        { "action": "skill", "resource": "d", "effect": "allow" },
+        { "action": "skill", "resource": "d", "effect": "deny" },
+        { "action": "skill", "resource": "e", "effect": "allow" }
+      ],
+      "expect": [
+        { "id": "a", "mode": "always", "on": false, "switchable": true },
+        { "id": "b", "mode": "ask", "on": true, "switchable": true },
+        { "id": "c", "mode": "always", "on": true, "switchable": true },
+        { "id": "d", "mode": "ask", "on": false, "switchable": true },
+        { "id": "e", "mode": "off" }
+      ]
+    },
+    {
+      "name": "skills: rules that are not ours do not count",
+      "kind": "skills",
+      "file": { "skills": { "a": "always", "b": "ask", "c": "always", "d": "ask" } },
+      "items": [
+        { "id": "a", "given": true },
+        { "id": "b", "given": false },
+        { "id": "c", "given": true },
+        { "id": "d", "given": false }
+      ],
+      "rules": [
+        { "action": "skill", "resource": "*", "effect": "deny" },
+        { "action": "skill", "resource": "b", "effect": "allow", "note": "a fourth field" },
+        { "action": "skill", "resource": "c", "effect": "deny" },
+        { "action": "skill", "resource": "c", "effect": "ask" },
+        { "action": "skill.use", "resource": "d", "effect": "allow" },
+        { "action": "d_*", "resource": "*", "effect": "allow" },
+        { "action": "question", "resource": "*", "effect": "deny" }
+      ],
+      "expect": [
+        { "id": "a", "mode": "always", "on": true, "switchable": true },
+        { "id": "b", "mode": "ask", "on": false, "switchable": true },
+        { "id": "c", "mode": "always", "on": false, "switchable": true },
+        { "id": "d", "mode": "ask", "on": false, "switchable": true }
+      ]
+    },
+    {
+      "name": "skills: values that are no level count as none",
+      "kind": "skills",
+      "file": {
+        "skills": { "a": "immer", "b": "" },
+        "defaults": { "skills": { "a": "on", "b": "ask" } },
+        "fixed": { "skills": { "a": "locked", "b": "" } }
+      },
+      "items": [{ "id": "a", "given": true }, { "id": "b", "given": true }],
+      "rules": [],
+      "expect": [
+        { "id": "a", "mode": "always", "on": true, "switchable": true },
+        { "id": "b", "mode": "ask", "on": false, "switchable": true }
+      ]
+    },
+    {
+      "name": "connectors without a level are ask, wherever they come from; a switched-off one is off",
+      "kind": "connectors",
+      "file": null,
+      "items": [{ "id": "crm" }, { "id": "central", "given": true }, { "id": "gone", "disabled": true }],
+      "rules": [],
+      "expect": [
+        { "id": "crm", "mode": "ask", "on": false, "switchable": true },
+        { "id": "central", "mode": "ask", "on": false, "switchable": true },
+        { "id": "gone", "mode": "off" }
+      ]
+    },
+    {
+      "name": "connectors: the stored level; a stored off for one that runs does not count, switched off beats the stored level",
+      "kind": "connectors",
+      "file": {
+        "connectors": { "a": "always", "b": "ask", "c": "off", "d": "always", "e": "off" },
+        "defaults": { "connectors": { "a": "ask", "b": "always", "e": "always" } }
+      },
+      "items": [{ "id": "a" }, { "id": "b" }, { "id": "c" }, { "id": "d", "disabled": true }, { "id": "e" }],
+      "rules": [],
+      "expect": [
+        { "id": "a", "mode": "always", "on": true, "switchable": true },
+        { "id": "b", "mode": "ask", "on": false, "switchable": true },
+        { "id": "c", "mode": "ask", "on": false, "switchable": true },
+        { "id": "d", "mode": "off" },
+        { "id": "e", "mode": "always", "on": true, "switchable": true }
+      ]
+    },
+    {
+      "name": "connectors: the suggested level; switched off beats it",
+      "kind": "connectors",
+      "file": { "defaults": { "connectors": { "a": "always", "b": "off", "c": "ask", "d": "always" } } },
+      "items": [{ "id": "a" }, { "id": "b" }, { "id": "c" }, { "id": "d", "disabled": true }, { "id": "e" }],
+      "rules": [],
+      "expect": [
+        { "id": "a", "mode": "always", "on": true, "switchable": true },
+        { "id": "b", "mode": "off" },
+        { "id": "c", "mode": "ask", "on": false, "switchable": true },
+        { "id": "d", "mode": "off" },
+        { "id": "e", "mode": "ask", "on": false, "switchable": true }
+      ]
+    },
+    {
+      "name": "connectors: the fixed level beats everything, also a switched-off entry; only a fixed always cannot be switched",
+      "kind": "connectors",
+      "file": {
+        "connectors": { "a": "ask", "b": "always", "c": "always" },
+        "defaults": { "connectors": { "a": "off", "b": "off" } },
+        "fixed": { "connectors": { "a": "always", "b": "ask", "c": "off", "d": "always", "e": "ask" } }
+      },
+      "items": [{ "id": "a" }, { "id": "b" }, { "id": "c" }, { "id": "d", "disabled": true }, { "id": "e", "disabled": true }],
+      "rules": [{ "action": "e_*", "resource": "*", "effect": "allow" }],
+      "expect": [
+        { "id": "a", "mode": "always", "on": true, "switchable": false },
+        { "id": "b", "mode": "ask", "on": false, "switchable": true },
+        { "id": "c", "mode": "off" },
+        { "id": "d", "mode": "always", "on": true, "switchable": false },
+        { "id": "e", "mode": "ask", "on": true, "switchable": true }
+      ]
+    },
+    {
+      "name": "connectors: the session's rules – by all tools of the name, the last one counts, others do not",
+      "kind": "connectors",
+      "file": { "connectors": { "crm": "ask", "crm_alt": "ask", "mail": "always", "wiki": "always", "dms": "ask" } },
+      "items": [{ "id": "crm" }, { "id": "crm_alt" }, { "id": "mail" }, { "id": "wiki" }, { "id": "dms" }],
+      "rules": [
+        { "action": "crm_alt_*", "resource": "*", "effect": "allow" },
+        { "action": "mail_*", "resource": "*", "effect": "allow" },
+        { "action": "mail_*", "resource": "*", "effect": "deny" },
+        { "action": "wiki_search", "resource": "*", "effect": "deny" },
+        { "action": "wiki_*", "resource": "docs", "effect": "deny" },
+        { "action": "skill", "resource": "dms", "effect": "allow" },
+        { "action": "dms_*", "resource": "*", "effect": "ask" }
+      ],
+      "expect": [
+        { "id": "crm", "mode": "ask", "on": false, "switchable": true },
+        { "id": "crm_alt", "mode": "ask", "on": true, "switchable": true },
+        { "id": "mail", "mode": "always", "on": false, "switchable": true },
+        { "id": "wiki", "mode": "always", "on": true, "switchable": true },
+        { "id": "dms", "mode": "ask", "on": false, "switchable": true }
+      ]
+    }
+  ]
+}
