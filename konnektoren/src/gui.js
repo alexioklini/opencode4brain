@@ -173,7 +173,7 @@ exports.default = Plugin.define({
         void openPanel(kind, session)
       },
     }))
-    command("skill", "skills", "skills", "skills skill chat")
+    command("skill", "skills-chat", "skills-chat", "skills skill chat")
     command("connector", "konnektoren", "konnektoren", "konnektoren konnektor verbindung chat")
   },
 })

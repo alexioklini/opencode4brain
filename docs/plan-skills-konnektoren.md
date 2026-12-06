@@ -1,6 +1,6 @@
 # Plan: Skills und Konnektoren in Brain Agent
 
-Stand 06.12.2026 · Entwurf, noch nicht umgesetzt. Betrifft brain-setup (`setup/`, zuletzt 0.16.0),
+Stand 06.12.2026 · umgesetzt und veröffentlicht mit brain-setup 0.17.0, Plugin `konnektoren` 1.0.0 und Wiki 2.0.1 (Stufen 0–4 und 6 für lokale Agenten). Offen: zentrale Liste der Konnektoren (Stufe 5), PII-Regeln für Konnektoren, Anmeldung an einem echten Dienst, Windows. Abweichungen vom Text unten stehen in „Ergebnis der Vorprüfung“ und in `docs/setup.md` Abschnitt 16 (u. a.: Befehl im Terminal `/skills-chat`; Anleitung nur bei eigenen Skills sichtbar; „Angemeldet“ statt Benutzername; kein Plugin-Ordner für die zentrale Liste, das Plugin `konnektoren/` trägt die Wahl je Chat für Terminal und Desktop). Betrifft brain-setup (`setup/`, zuletzt 0.16.0),
 ein neues Plugin `konnektoren/` und das Manifest. Klickbarer Entwurf: `skills-konnektoren-mockup.html`.
 
 **Kurz:** Brain Agent bekommt zwei neue Seiten, „Skills“ und „Konnektoren“. Jeder Eintrag hat eine

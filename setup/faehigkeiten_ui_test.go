@@ -63,7 +63,7 @@ check(ctx.faehPage('connectors').includes('id="f-new"'), 'Neu with the permissio
 
 // A given skill: description and version as text, nothing to change.
 html = ctx.skillPage('office-files');
-check(html.includes('Version') && html.includes('0.19.1') && html.includes('Anleitung') && !html.includes('<input') && !html.includes('Entfernen') && !html.includes('Bearbeiten') && !html.includes('Agenten'), 'given skill', html);
+check(html.includes('Version') && html.includes('0.19.1') && !html.includes('Anleitung') && !html.includes('<input') && !html.includes('Entfernen') && !html.includes('Bearbeiten') && !html.includes('Agenten'), 'given skill', html);
 check(html.includes('i lock') && count(html, 'data-fmode=') === 3 && count(html, ' disabled') === 3, 'fixed level', html);
 check(!html.includes(bad), 'the text is escaped', html);
 // An own skill: name, description, folder, »Bearbeiten«, »Entfernen«.

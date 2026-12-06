@@ -88,12 +88,12 @@ const rows = (dialog) => dialog.options.map((option) => `${option.category}: ${o
 test("terminal: /skills and /konnektoren are slash commands with plain titles", async () => {
   const app = await terminal()
   assert.deepEqual(app.commands.map((command) => [command.slash.name, command.title, command.palette]), [
-    ["skills", "Skills in diesem Chat", true], ["konnektoren", "Konnektoren in diesem Chat", true]])
+    ["skills-chat", "Skills in diesem Chat", true], ["konnektoren", "Konnektoren in diesem Chat", true]])
 })
 
 test("terminal /skills: groups, Enter switches and writes the session's rule, ctrl+r resets", async () => {
   const app = await terminal()
-  await app.run("skills",
+  await app.run("skills-chat",
     () => "office-files",
     () => "eigener",
     (dialog) => { dialog.actions.find((action) => action.title === "Zurücksetzen").onTrigger() },
@@ -127,7 +127,7 @@ test("terminal /konnektoren: names from the file, the state in words, a subagent
 
 test("terminal: no chat, nothing there, and an error show a short message only", async () => {
   const home = await terminal({ route: { type: "home" } })
-  await home.run("skills")
+  await home.run("skills-chat")
   assert.deepEqual(home.toasts, [{ variant: "info", title: "Skills", message: "Kein Chat geöffnet." }])
   assert.equal(home.dialogs.length, 0)
 
@@ -145,7 +145,7 @@ test("terminal: an entry that is laid down is shown and not switched", async () 
   const { base } = configFolder()
   const app = await terminal()
   fs.writeFileSync(path.join(process.env.XDG_CONFIG_HOME, "opencode", "brain-faehigkeiten.json"), JSON.stringify({ fixed: { skills: { "office-files": "always" } } }))
-  await app.run("skills", () => "office-files", () => undefined)
+  await app.run("skills-chat", () => "office-files", () => undefined)
   assert.ok(rows(app.dialogs[0]).includes("Dabei: Office-Dateien [an] Vorgegeben"))
   assert.deepEqual(app.toasts, [{ variant: "info", title: "Skills", message: "Diese Einstellung ist vorgegeben." }])
   assert.deepEqual(app.client.calls.filter((call) => call[0] === "update"), [])
@@ -227,8 +227,8 @@ function desktop({ sessions, servers = SERVERS, current = "root", levels } = {})
 test("desktop: the two commands, and the window with search, groups, switches and Zurücksetzen", async () => {
   const app = desktop()
   assert.deepEqual(app.commands.map((command) => [command.id, command.slash.name, command.title, command.section]), [
-    ["skills", "skills", "Skills in diesem Chat", "session"], ["konnektoren", "konnektoren", "Konnektoren in diesem Chat", "session"]])
-  await app.open("skills")
+    ["skills-chat", "skills-chat", "Skills in diesem Chat", "session"], ["konnektoren", "konnektoren", "Konnektoren in diesem Chat", "session"]])
+  await app.open("skills-chat")
   assert.equal(app.host.children[0].title, "Skills in diesem Chat")
   assert.equal(app.host.text, "Dabei Agenten Office-Dateien Wissen Nicht dabei Mein Skill Schließen")
   assert.deepEqual(app.switches().map((node) => [node.attributes["aria-label"], node.attributes["aria-checked"]]),
@@ -273,7 +273,7 @@ test("desktop /konnektoren: the state in words, a laid-down „always“ has no 
 
 test("desktop: no chat and an error show a short message, no window", async () => {
   const none = desktop({ current: "" })
-  await none.open("skills")
+  await none.open("skills-chat")
   assert.deepEqual(none.toasts, [{ variant: "default", title: "Skills", description: "Kein Chat geöffnet." }])
   const gone = desktop({ current: "ses_missing" })
   await gone.open("konnektoren")

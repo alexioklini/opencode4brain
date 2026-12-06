@@ -5,7 +5,7 @@ hat dieselbe Wahl als Knöpfe über dem Chat (`setup/`); beide schreiben an dies
 
 | Befehl | Fenster |
 |---|---|
-| `/skills` (Terminal auch `/skills-chat`) | „Skills in diesem Chat“ |
+| `/skills-chat` | „Skills in diesem Chat“ |
 | `/konnektoren` | „Konnektoren in diesem Chat“ |
 
 Das Fenster ist das von `/wissen`: Suche, „Dabei“, „Nicht dabei“, je Eintrag ein Schalter,
@@ -89,7 +89,7 @@ node dev/probe.mjs /pfad/zu/leerem/Ordner  # gegen ein echtes opencode, etwa ein
 
 Die Probe startet einen eigenen opencode-Dienst mit eigener Konfiguration und eigenen Daten im
 angegebenen Ordner (Ports 18975 und 18976), dazu die Modell-Attrappe und den Test-Konnektor aus
-`tools/konnektoren_vorpruefung/`. Sie führt `/skills` und `/konnektoren` aus der gebauten
+`tools/konnektoren_vorpruefung/`. Sie führt `/skills-chat` und `/konnektoren` aus der gebauten
 Terminal-Hälfte aus und prüft die Regeln der Sitzung und den unveränderten Anfang. Jede Zeile
 beginnt mit `OK`, `ANDERS` oder `INFO`. Nach jedem Update von opencode neu laufen lassen.
 

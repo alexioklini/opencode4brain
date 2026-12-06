@@ -104,7 +104,7 @@ function faehPage(kind) {
     var st = kind === 'connectors' && x.mode !== 'off' && F_STATE[x.state] ? ' · ' + F_STATE[x.state][2] : '';
     return '<div class="list-row w-row">' + fIcon(kind) +
       '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + fOrigin(x) + st + '</span></span>' +
-      '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Stufe"' + (x.fixed ? ' disabled' : '') + '>' + fOptions(F_MODES, x.mode) + '</select></span>' +
+      '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Im Chat"' + (x.fixed ? ' disabled' : '') + '>' + fOptions(F_MODES, x.mode) + '</select></span>' +
       '<button class="btn btn-sm" data-fopen="' + esc(x.id) + '">Öffnen</button></div>';
   }).join('') + '</div>'
     : '<div class="empty-card">' + tile(F[kind].icon, 'slate') + '<div><b>' + (tab ? 'Hier ist nichts.' : 'Noch nichts angelegt') + '</b></div></div>';
@@ -162,8 +162,9 @@ function skillPage(id) {
       (own ? fRow('Ordner', '<span title="' + esc(s.dir) + '">' + esc(shortPath(s.dir)) + '</span><button class="btn btn-sm" id="fs-open">Öffnen</button>')
         : s.version ? fRow('Version', fText(s.version)) : '') +
     '</div>' +
-    fSub('Anleitung', own ? '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>' : '') +
-    '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' +
+    // The text of a skill we deliver is written for the model (English, paths): not shown.
+    (own ? fSub('Anleitung', '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>') +
+      '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' : '') +
     (own ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
 }
 function bindSkill(id) {

@@ -1335,6 +1335,10 @@ Seite mit Einstellungen. Plan: [`plan-skills-konnektoren.md`](plan-skills-konnek
 Gemessene Grundlage: [`plan-skills-konnektoren-0-ergebnis.md`](plan-skills-konnektoren-0-ergebnis.md). Noch nicht
 enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connectors`).
 
+- **Stand 0.17.0:** Die Anleitung (`SKILL.md`) zeigt die Seite nur bei eigenen Skills; der Text der
+  ausgelieferten Skills ist für das Modell geschrieben (englisch, Pfade) und bleibt verborgen. Im Terminal
+  und in der Desktop-App heißen die Befehle `/skills-chat` und `/konnektoren` (Plugin `konnektoren/`);
+  opencode hat ein eigenes `/skills`.
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
   unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,
   `.opencode-ansichten-version`, `.opencode-make-it-click-version`; erste Zeile = Version) oder `SKILL.md`

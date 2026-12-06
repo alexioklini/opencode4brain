@@ -420,9 +420,8 @@ const plugin = {
         description: KONN_TITLE.skill,
         group: "Skills",
         palette: true,
-        // opencode has a /skills of its own (it puts a skill into the prompt); the second name
-        // reaches this list whichever of the two the terminal offers under /skills.
-        slash: { name: "skills", aliases: ["skills-chat"] },
+        // opencode has a /skills of its own (it puts a skill into the prompt): this one has its own name.
+        slash: { name: "skills-chat" },
         run: () => void panel("skill"),
       }, {
         id: "opencode-konnektoren.konnektoren",
