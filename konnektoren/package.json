@@ -1,0 +1,29 @@
+{
+  "name": "opencode-konnektoren",
+  "version": "1.0.0",
+  "description": "Skills and connectors per chat for opencode in the terminal and the desktop app: /skills and /konnektoren choose what takes part in one chat, kept in the session's own rules so the start of the conversation stays unchanged",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "exports": {
+    "./server": "./server.js",
+    "./tui": "./tui.js",
+    "./gui-experimental": "./gui-experimental.cjs"
+  },
+  "files": [
+    "server.js",
+    "tui.js",
+    "gui-experimental.cjs",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "engines": {
+    "opencode": ">=2.4.1"
+  },
+  "scripts": {
+    "bundle": "node build.mjs",
+    "check": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

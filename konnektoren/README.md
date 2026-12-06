@@ -1,0 +1,89 @@
+# opencode-konnektoren
+
+Skills und Konnektoren je Chat für opencode im Terminal und in der Desktop-App. Die Brain-Agent-App
+hat dieselbe Wahl als Knöpfe über dem Chat (`setup/`); beide schreiben an dieselbe Stelle.
+
+| Befehl | Fenster |
+|---|---|
+| `/skills` (Terminal auch `/skills-chat`) | „Skills in diesem Chat“ |
+| `/konnektoren` | „Konnektoren in diesem Chat“ |
+
+Das Fenster ist das von `/wissen`: Suche, „Dabei“, „Nicht dabei“, je Eintrag ein Schalter,
+„Zurücksetzen“. Im Terminal schaltet die Eingabetaste, `ctrl+r` setzt zurück. Die Wahl gilt für den
+Chat und seine Unteragenten und bleibt nach einem Neustart erhalten.
+
+## Was zur Wahl steht
+
+- Alle Skills und Konnektoren, die opencode gerade kennt und deren Stufe nicht „Aus“ ist. Die drei
+  Skills, die opencode selbst mitbringt (`opencode`, `report`, `browser`), stehen nicht in der Liste.
+- Die Stufe steht in `<Konfigurationsordner>/brain-faehigkeiten.json` (schreibt brain-setup):
+  `skills` und `connectors` mit `off`, `ask` oder `always` je Name. Ohne Eintrag gilt: von unseren
+  Plugins und von brain-setup ausgelieferte Skills „Immer dabei“, alle anderen Skills und alle
+  Konnektoren „Auf Anfrage“.
+- Namen: die sechs ausgelieferten Skills mit ihren deutschen Namen (Office-Dateien, Dokumente
+  gestalten, Wissen, Ansichten, Erklären, Agenten), Konnektoren mit `connector_info.<name>.title`.
+- Ein Konnektor, der nicht verbunden ist, zeigt „Anmeldung nötig“, „Nicht erreichbar“ oder „wird
+  verbunden“.
+- Zentral festgelegte Einträge (`fixed.skills` bzw. `fixed.connectors` in derselben Datei, je Name
+  die Stufe) zeigen „Vorgegeben“ und haben keinen Schalter.
+
+## Wo die Wahl steht
+
+Nur in der Regel-Liste der Sitzung (`permissions`), in keiner eigenen Datei:
+
+| Eintrag | Regel |
+|---|---|
+| Skill | `{"action":"skill","resource":"<id>","effect":"allow"\|"deny"}` |
+| Konnektor | `{"action":"<name>_*","resource":"*","effect":"allow"\|"deny"}` |
+
+„Dabei“ heißt: Stufe „Immer dabei“ ohne `deny` der Sitzung, oder Stufe „Auf Anfrage“ mit `allow`
+der Sitzung. Beim Umschalten liest das Plugin die Regeln der Sitzung, ersetzt die eigene Regel für
+diesen Namen (oder entfernt sie, wenn wieder die Vorgabe gilt), lässt jede andere Regel stehen und
+schreibt die Liste zurück. Danach dasselbe für jede Sitzung unterhalb des Chats, denn ein
+Unteragent, den es schon gibt, übernimmt eine spätere Änderung nicht von selbst. Aus dem Chat eines
+Unteragenten heraus gilt die oberste Sitzung als der Chat.
+
+## Der Anfang der Unterhaltung bleibt gleich
+
+Das Plugin hat keinen Hook und kein Werkzeug für das Modell. Nach einer Änderung der Regeln hängt
+opencode selbst vor der nächsten Nachricht eine Mitteilung an (`<system-update>`); Systemtext,
+Werkzeugliste und alle früheren Nachrichten bleiben Zeichen für Zeichen gleich. So bleibt der Cache
+des Modells erhalten (Messung: [`docs/plan-skills-konnektoren-0-ergebnis.md`](../docs/plan-skills-konnektoren-0-ergebnis.md), Punkt 7).
+Ein Test hält das fest (`test/halves.test.mjs`).
+
+## Installation
+
+```sh
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.0::path:konnektoren"
+```
+
+oder aus einem Ordner mit `install.sh` (macOS/Linux) bzw. `install.ps1` (Windows): kopiert das
+Plugin nach `~/.config/opencode/plugins/opencode-konnektoren/`. Danach opencode neu starten.
+
+## Aufbau
+
+| Teil | Datei |
+|---|---|
+| Gemeinsame Logik: Stufen lesen, Regeln zusammenführen, Chat und Unteragenten | `src/core.js` |
+| Terminal: die zwei Befehle und die Liste | `src/tui.js` → `tui.js` |
+| Desktop: die zwei Befehle und das Fenster; die Datei mit den Stufen liest der Hauptprozess | `src/gui.js` → `gui-experimental.cjs` |
+| Dienst: hält nur eine Kopie des Plugins geladen | `server.js` |
+
+`tui.js` und `gui-experimental.cjs` baut `node build.mjs` aus `src/` (die Logik wird eingefügt, kein
+Bundler). Beide liegen im Repository, weil eine Installation aus Git nichts baut.
+
+## Prüfen
+
+```sh
+npm run check                              # Logik und beide Hälften gegen Attrappen
+node dev/probe.mjs /pfad/zu/leerem/Ordner  # gegen ein echtes opencode, etwa eine Minute
+```
+
+Die Probe startet einen eigenen opencode-Dienst mit eigener Konfiguration und eigenen Daten im
+angegebenen Ordner (Ports 18975 und 18976), dazu die Modell-Attrappe und den Test-Konnektor aus
+`tools/konnektoren_vorpruefung/`. Sie führt `/skills` und `/konnektoren` aus der gebauten
+Terminal-Hälfte aus und prüft die Regeln der Sitzung und den unveränderten Anfang. Jede Zeile
+beginnt mit `OK`, `ANDERS` oder `INFO`. Nach jedem Update von opencode neu laufen lassen.
+
+Nicht erprobt: die Befehle im echten Terminal-Fenster und in der echten Desktop-App (nur gegen
+Attrappen der Oberfläche); Windows.
