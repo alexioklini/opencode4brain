@@ -18,7 +18,7 @@ LLM-Router ist nur nötig, wenn OCR eingeschaltet ist.
 **A: aus Git**
 
 ```sh
-opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.0::path:wiki"
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.1::path:wiki"
 uv tool install "markitdown[all]" --with "lxml<6"
 ```
 
@@ -146,7 +146,11 @@ wiki.py chat --session ID --reset                        # zurück zur Vorbelegu
 
 Das Plugin setzt für jeden Shell-Befehl des Agenten `LLM_WIKI_SESSION` und `LLM_WIKI_DIR`
 (Hooks `tool` `execute.before` und `shell` `create.before`) und nennt dem Modell die
-Sammlungen des Chats in einem Satz (`session` `context`). `search` und `grep` ohne `--wiki`,
+Sammlungen des Chats in einem Satz. Seit 2.0.1 ist der Satz ein Eintrag `wissen` in den
+Anweisungen der Sitzung (Abgleich im Hook `session` `prompt`, geschrieben nur bei einer
+Änderung): Wer die Wahl im laufenden Chat ändert, bekommt eine angehängte Mitteilung, der Anfang
+des Chats bleibt unverändert und im Cache des Modells. Probe dazu: `wiki/test/cache_probe.py`,
+Einzelheiten in `docs/wiki.md`, Abschnitt 7. `search` und `grep` ohne `--wiki`,
 `--with` oder `--all` durchsuchen genau diese; Schreibbefehle ohne `--wiki` nehmen die eine
 beschreibbare Sammlung des Chats und brechen bei mehreren mit Exit 2 und den Namen ab. Fehlt
 `LLM_WIKI_SESSION`, gilt `OPENCODE_SESSION_ID`, das opencode jedem Shell-Befehl des Agenten
@@ -314,7 +318,7 @@ in `opencode.json`:
 ```jsonc
 {
   "plugins": [
-    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.0::path:wiki",
+    { "package": "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.1::path:wiki",
       "options": { "wiki": "Projekt Kreditprozess" } }
   ]
 }

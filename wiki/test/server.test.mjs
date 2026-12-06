@@ -128,68 +128,110 @@ test("the chat of a bash call reaches its shell as environment", async () => {
   assert.equal(plumbing.pending.length, 0)
 })
 
-test("a slow opencode or wiki.py never holds up a tool call or a model turn", async () => {
+/** opencode's instruction entries of sessions, with a record of every write. */
+function fakeEntries() {
+  const store = new Map()
+  const writes = []
+  const of = (sessionID) => store.get(sessionID) || store.set(sessionID, new Map()).get(sessionID)
+  return {
+    writes,
+    value: (sessionID) => of(sessionID).get("wissen"),
+    list: async ({ sessionID }) => [...of(sessionID)].map(([key, value]) => ({ key, value })),
+    put: async ({ sessionID, key, value }) => { writes.push(["put", sessionID, key, value]); of(sessionID).set(key, value) },
+    remove: async ({ sessionID, key }) => { writes.push(["remove", sessionID, key]); of(sessionID).delete(key) },
+  }
+}
+const report = (...names) => ({ collections: names.map((name) => ({ name, on: true, writable: name === "projekt", reachable: true })) })
+const tick = (ms = 5) => new Promise((done) => setTimeout(done, ms))
+
+test("a slow opencode or wiki.py never holds up a tool call or a message", async () => {
   const hang = new Promise(() => {})
   const resolve = sessionResolver({ session: { get: () => hang } }, { timeout: 30 })
   const started = Date.now()
   assert.deepEqual(await resolve("s"), { session: "s", directory: "" })
   assert.ok(Date.now() - started < 1000)
-  let answer = null
-  let calls = 0
-  const plumbing = createChatPlumbing({
-    resolve: async (id) => ({ session: id, directory: "/p" }),
-    chat: () => (calls++, answer ? Promise.resolve(answer) : hang),
-    wait: 30,
-    ttl: 0,
-  })
-  assert.equal(await plumbing.note("s"), "")            // nothing known yet, the refresh hangs
-  answer = { collections: [{ name: "akten", on: true, writable: true, reachable: true }] }
-  const plumbing2 = createChatPlumbing({ resolve: async (id) => ({ session: id }), chat: async () => answer, wait: 30, ttl: 0 })
-  assert.match(await plumbing2.note("s"), /akten \(writable\)/)
+  const entries = fakeEntries()
+  const stuck = createChatPlumbing({ resolve: async (id) => ({ session: id }), chat: () => hang, entries, wait: 30 })
+  assert.equal(await stuck.sync("s"), false)             // the lookup hangs: the message goes on without it
+  assert.deepEqual(entries.writes, [])
   let release
   const slow = createChatPlumbing({
     resolve: async (id) => ({ session: id }),
-    chat: () => new Promise((done) => { release = () => done({ collections: [{ name: "neu", on: true, reachable: true }] }) }),
-    wait: 30, ttl: 0,
+    chat: () => new Promise((done) => { release = () => done(report("neu")) }),
+    entries, wait: 30,
   })
-  assert.equal(await slow.note("t"), "")                  // too slow for this turn …
+  assert.equal(await slow.sync("t"), false)              // too slow for this message …
   release()
-  await new Promise((done) => setTimeout(done, 5))
-  assert.match(await slow.note("t"), /neu/)                // … its answer is there for the next one
-  let second
-  const stale = createChatPlumbing({
+  await tick()
+  assert.match(entries.value("t"), /neu/)                // … but written once it is there
+  // An older lookup that ends after a newer one does not bring the old choice back.
+  const answers = []
+  const race = createChatPlumbing({
     resolve: async (id) => ({ session: id }),
-    chat: () => (second ? hang : Promise.resolve({ collections: [{ name: "alt", on: true, reachable: true }] })),
-    wait: 30, ttl: 0,
+    chat: () => new Promise((done) => answers.push(done)),
+    entries, wait: 30,
   })
-  assert.match(await stale.note("u"), /alt/)
-  second = true
-  assert.match(await stale.note("u"), /alt/)               // refresh slow: the last note, at once
-  assert.ok(calls >= 1)
+  await race.sync("r")
+  const second = race.sync("r")
+  await tick()
+  answers[1](report("neu"))
+  assert.equal(await second, true)
+  answers[0](report("alt"))
+  await tick()
+  assert.match(entries.value("r"), /neu/)
 })
 
-test("the model hears the collections of its chat, briefly and cached", async () => {
+test("the line about the chat's collections is an entry of the session, written only when it changes", async () => {
+  const entries = fakeEntries()
+  let state = report("handbuch", "projekt")
   let calls = 0
   let clock = 0
   const plumbing = createChatPlumbing({
-    resolve: async (id) => ({ session: id, directory: "/p" }),
-    chat: async (place) => (calls++, { session: place.session, collections: [
-      { name: "handbuch", on: true, writable: false, reachable: true },
-      { name: "projekt", on: true, writable: true, reachable: true },
-      { name: "archiv", on: false, writable: true, reachable: true }] }),
+    resolve: async (id) => ({ session: id.startsWith("child") ? "root" : id, directory: "/p" }),
+    chat: async (place) => (calls++, assert.equal(place.session, "root"), state),
+    entries,
     now: () => clock,
   })
-  const text = await plumbing.note("s")
-  assert.match(text, /^Knowledge collections in this chat: handbuch, projekt \(writable\)\./)
-  assert.doesNotMatch(text, /archiv/)
-  assert.ok(text.length < 200)
-  await plumbing.note("s")
-  assert.equal(calls, 1)
-  clock += 30000
-  await plumbing.note("s")
+  assert.equal(await plumbing.sync("root"), true)
+  assert.deepEqual(entries.writes, [["put", "root", "wissen",
+    "Knowledge collections in this chat: handbuch, projekt (writable). `wiki.py search` covers exactly these; others only when the user asks (--with NAME)."]])
+  assert.ok(entries.value("root").length < 200)
+  // The same choice again: asked (it may have been changed from outside), nothing written.
+  assert.equal(await plumbing.sync("root"), false)
   assert.equal(calls, 2)
+  assert.equal(entries.writes.length, 1)
+  // A subagent gets the line of its chat in its own session, without a lookup of its own.
+  assert.equal(await plumbing.sync("child1"), true)
+  assert.equal(entries.value("child1"), entries.value("root"))
+  assert.equal(calls, 2)
+  clock += 30000
+  await plumbing.sync("child2")
+  assert.equal(calls, 3)
+  // Changed from outside (the app, `wiki.py chat --set`): the next message of the chat carries it.
+  state = report("handbuch")
+  assert.equal(await plumbing.sync("root"), true)
+  assert.deepEqual(entries.writes.at(-1), ["put", "root", "wissen",
+    "Knowledge collections in this chat: handbuch. `wiki.py search` covers exactly these; others only when the user asks (--with NAME)."])
+  // Nothing chosen any more: the entry goes; no answer from wiki.py: it stays as it is.
+  state = report()
+  assert.equal(await plumbing.sync("root"), true)
+  assert.deepEqual(entries.writes.at(-1), ["remove", "root", "wissen"])
+  assert.equal(await plumbing.sync("root"), false)
+  state = report("handbuch")
+  await plumbing.sync("root")
+  state = null
+  assert.equal(await plumbing.sync("root"), false)
+  assert.match(entries.value("root"), /handbuch/)
+  // After a restart of opencode the plugin knows nothing, the session still has its entry.
+  state = report("handbuch")
+  const restarted = createChatPlumbing({ resolve: async (id) => ({ session: id }), chat: async () => state, entries })
+  assert.equal(await restarted.sync("root"), false)
+  // An opencode without instruction entries: no line, no error.
+  const without = createChatPlumbing({ resolve: async (id) => ({ session: id }), chat: async () => state })
+  assert.equal(await without.sync("root"), false)
   assert.equal(chatNote({ collections: [{ name: "x", on: false }] }), "")
-  assert.equal(chatNote(null), "")
+  assert.equal(chatNote({ collections: [{ name: "x", on: true, reachable: false }] }), "")
+  assert.equal(chatNote(null), undefined)
 })
 
 test("a subagent's session resolves to its chat and that chat's folder", async () => {
@@ -210,8 +252,13 @@ test("the plugin registers its hooks and survives an opencode without them", asy
   Object.assign(process.env, { XDG_CONFIG_HOME: path.join(home, ".config"), HOME: home, USERPROFILE: home,
     LLM_WIKI_REGISTRY: path.join(home, "reg.json") })
   try {
+    const entry = { list: async () => [], put: async () => {}, remove: async () => {} }
+    await plugin.setup({ tool: { hook: hook("tool") }, shell: { hook: hook("shell") }, session: { hook: hook("session"), get: async () => ({}), instructions: { entry } } })
+    // No `context` hook: nothing of this plugin may sit in the system prompt and change there.
+    assert.deepEqual(Object.keys(hooks).sort(), ["session:prompt", "shell:create.before", "tool:execute.before"])
+    for (const name of Object.keys(hooks)) delete hooks[name]
     await plugin.setup({ tool: { hook: hook("tool") }, shell: { hook: hook("shell") }, session: { hook: hook("session"), get: async () => ({}) } })
-    assert.deepEqual(Object.keys(hooks).sort(), ["session:context", "shell:create.before", "tool:execute.before"])
+    assert.deepEqual(Object.keys(hooks).sort(), ["shell:create.before", "tool:execute.before"])
     await plugin.setup({ tool: { hook: async () => { throw new Error("unknown hook") } }, shell: {}, session: {} })
     await plugin.setup(undefined)
   } finally {
