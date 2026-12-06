@@ -143,7 +143,8 @@ def build(target):
     subtitles = os.path.splitext(target)[0] + ".srt"
     with open("video.srt", encoding="utf-8") as f, open(subtitles, "w", encoding="utf-8") as g:
         g.write(f.read())
-    print("Fertig:", os.path.abspath(target), "und", os.path.abspath(subtitles))
+    total = sum(v["total"] for v in json.load(open("timings.json", encoding="utf-8")).values())
+    print(f"Fertig ({total:.0f} s):", os.path.abspath(target), "und", os.path.abspath(subtitles))
 
 
 def main(argv):
