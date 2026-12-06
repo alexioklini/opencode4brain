@@ -518,7 +518,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		// A form of a view in the chat: kept, sent, or saved as an evaluation (board_chat_form.go).
 		a.chatForm(w, path, req)
 		return
-	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move":
+	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
 		a.chatAction(w, path, req)
 		return
 	case "automations/pause", "automations/resume", "automations/run", "automations/delete":

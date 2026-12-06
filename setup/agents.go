@@ -420,6 +420,9 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	if !hasFile {
 		meta["piiTools"] = "known"
 	}
+	if viewRun(board, trigger) {
+		meta["view"] = true // not a chat of the list (chat.go, 4.3b)
+	}
 	create := map[string]any{
 		"title":    title,
 		"location": map[string]string{"directory": dir},
@@ -576,6 +579,10 @@ func (e *env) watchRun(run *agentRun, runs *agentRuns, changed func()) {
 				run.State = "done"
 			}
 		})
+		runs.mu.Lock()
+		over := *run
+		runs.mu.Unlock()
+		e.archiveViewRun(over) // a run that is not a chat goes to the archive (chat.go, 4.3b)
 		return
 	}
 }

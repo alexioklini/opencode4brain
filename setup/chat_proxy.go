@@ -9,7 +9,9 @@ package main
 //     a cookie, every other request needs it; requests for another host name are refused
 //     (no DNS rebinding);
 //   - every page gets embed.css and embed.js: they hide opencode's tab bar, so that only the
-//     session is left, and let the app's list open a session without loading the page anew.
+//     session is left, and let the app's list open a session without loading the page anew;
+//   - /__brain/board, board.js and board.css let embed.js draw a view in place of its block
+//     (board_inline.go, way A).
 
 import (
 	"bytes"
@@ -76,6 +78,18 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, err := r.Cookie(chatCookie); err != nil || c.Value != p.secret {
 		p.page(w, 403, "Bitte den Chat aus dem Brain-Agent-Fenster öffnen.")
+		return
+	}
+	switch r.URL.Path {
+	case "/__brain/board":
+		// a view in place of its block (board_inline.go, way A)
+		p.inlineBoard(w, r)
+		return
+	case "/__brain/board.js", "/__brain/board.css":
+		// the renderer of the plugin opencode-ansichten, as /board/ for the window (app_board.go)
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = "/board/" + strings.TrimPrefix(r.URL.Path, "/__brain/")
+		p.a.boardFile(w, r2)
 		return
 	}
 	service, err := p.a.base.opencodeService()
