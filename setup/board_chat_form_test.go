@@ -386,6 +386,11 @@ func TestBoardChatFormAPI(t *testing.T) {
 	if form["state"] != "sent" || form["button"] != "Kreditanfrage abschicken" || form["values"].(map[string]any)["betrag"] != float64(300000) {
 		t.Errorf("after sending: %v", form)
 	}
+	// The view drawn in the chat itself (way A) learns it too: locked after the page is loaded anew.
+	if r := srv.inlineView("ses_1", formPage); r.State != "ok" || r.Form == nil || r.Form.State != "sent" ||
+		!strings.Contains(string(r.Form.Values), "300000") {
+		t.Errorf("in the chat after sending: %+v", r)
+	}
 	items[0].State, items[0].Ask = "idle", ""
 	srv.formsWaiting(items)
 	if items[0].State != "idle" {

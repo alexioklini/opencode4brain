@@ -64,8 +64,9 @@
   // plugin. Whether a block is complete and valid the app decides (it reads the event stream); while
   // it streams, »Wird geladen …«; an invalid one stays a block with »Kann nicht angezeigt werden«.
   // The window learns which views are shown here (its panel beside the chat then holds back).
-  // Questions from a row, sources and closing buttons go to the window. Text from the model goes in
-  // as text only.
+  // Questions from a row, sources and closing buttons go to the window (a closing button: boards.js
+  // passes it on the way back of the panel and answers board-unlock if that failed); a form sent
+  // before stays locked. Text from the model goes in as text only.
   var BV_WAIT = 60000; // a block that does not become a view in this time stays a block
   var bv = { lib: null, timer: 0 };
 
@@ -176,7 +177,9 @@
       it.box.className = 'brain-bv';
       var host = document.createElement('div');
       it.box.replaceChildren(host);
-      var session = it.session, st = it.st;
+      var session = it.session, st = it.st, form = res.form || {};
+      // The inputs as the device keeps them (typed in the panel beside the chat or before a reload).
+      if (!st.values && form.values && typeof form.values === 'object') st.values = form.values;
       st.onAsk = function (text) { post({ brain: 'board-ask', session: session, text: String(text || '') }); };
       st.onOpen = function (doc) { post({ brain: 'board-open', session: session, doc: String(doc || '') }); };
       st.onSubmit = function (button, values) {
@@ -185,6 +188,8 @@
         bvLock(it.box, true);
       };
       window.drawBoard(host, res.board, {}, st);
+      // Sent before (also from the panel, or before the page was loaded anew): stays locked.
+      if (form.state === 'sent' || form.state === 'sending') bvLock(it.box, true);
       post({ brain: 'board-inline', session: session, message: res.message, index: res.index });
     }).catch(function () { bvShow(it, wrap, 'off'); });
   }

@@ -7,7 +7,8 @@
    first needed). »Neu laden« starts a run (with the form, if the agent has fields), »Frühere
    Stände« shows an older state; key figures compare with the state before the one shown. The
    filters of each evaluation are kept in this window's storage. »Gemeldet« shows a report of »Nur
-   melden, wenn«; »Im Chat ändern« and »Im Chat nachfragen« open a chat (chat.go, 4.4b). At the end:
+   melden, wenn«; »Im Chat ändern« and »Im Chat nachfragen« open a chat (chat.go, 4.4b);
+   »Herunterladen« saves the tables as Excel or prints the page (board_export.go, 4.7). At the end:
    the window's side of views drawn in the chat itself (embed.js, way A). */
 'use strict';
 
@@ -155,6 +156,7 @@ function boardPage(key) {
   var own = key.indexOf('local:') === 0;
   var actions = ((r.states || []).length > 1 ? '<button class="btn" id="bd-states">' + icon('history') + 'Frühere Stände</button>' : '') +
     (shown ? '<button class="btn" id="bd-ask">' + icon('chat') + 'Im Chat nachfragen</button>' : '') +
+    (shown && r.installed ? '<button class="btn" id="bd-down">' + icon('download') + 'Herunterladen</button>' : '') +
     (own ? '<button class="btn" id="bd-change">' + icon('chat') + 'Im Chat ändern</button>' : '') +
     (own ? '<button class="btn" data-go-edit="' + esc(a.id) + '">' + icon('pencil') + 'Bearbeiten</button>' : '') +
     (isCentralBoard(key) ? centralBoardButton(r) : '<button class="btn btn-primary" id="bd-reload"' + (r.running ? ' disabled' : '') + '>' + icon('refresh') + 'Neu laden</button>');
@@ -188,6 +190,78 @@ function bindBoard(key) {
   if (isCentralBoard(key)) bindCentralBoard(key, r); else $('bd-reload').onclick = function () { boardReload(r.agent); };
   if ($('bd-change')) $('bd-change').onclick = function () { boardChange(key, $('bd-change')); };
   if ($('bd-ask')) $('bd-ask').onclick = function () { boardFollowUp(key, r, $('bd-ask')); };
+  if ($('bd-down')) $('bd-down').onclick = function () { boardDownload($('bd-down'), r.agent.name, $('board-host'), 'board'); };
+}
+
+// ---- »Herunterladen«: the tables as Excel, the view as PDF (board_export.go) ------------------------
+
+// boardDownload: the menu under the button; host holds the view drawn, what says which one is printed
+// (the print rules in app.css: html[data-print]).
+function boardDownload(btn, title, host, what) {
+  var items = [{ label: 'Als PDF', icon: 'file', act: function () { boardPrint(what); } }];
+  // Excel only for a view with a table (a form has none).
+  if (host && host.querySelector('table.bb-t:not(.bb-edit)')) {
+    items.unshift({ label: 'Als Excel', icon: 'list', act: function () { boardExcel(btn, title, host); } });
+  }
+  popup(btn, items);
+}
+
+// boardTables: the tables of a view as drawn – filtered and sorted, with all their rows (a table cut
+// at its limit shows them all first). Cells as text; those of number columns marked.
+function boardTables(host) {
+  [].forEach.call(host.querySelectorAll('.bb-table .bb-foot button'), function (b) { b.click(); });
+  var text = function (c) { return c.textContent.replace(/[▲▼]/g, '').replace(/\s+/g, ' ').trim(); };
+  var cells = function (tr) {
+    return [].map.call(tr.children, function (c) { return { t: text(c), n: c.classList.contains('bb-n') }; });
+  };
+  // The name of a table: the nearest heading above it (its section or card), else its tab.
+  var heading = function (t) {
+    for (var n = t.parentNode; n && n !== host; n = n.parentNode) {
+      var h = [].filter.call(n.children || [], function (c) { return c.classList.contains('bb-h'); })[0];
+      if (h && h.textContent.trim()) return h.textContent.trim();
+    }
+    return '';
+  };
+  return [].filter.call(host.querySelectorAll('table.bb-t'), function (t) { return !t.classList.contains('bb-edit'); }).map(function (t) {
+    var th = t.querySelector('thead tr'), ft = t.querySelector('tfoot tr');
+    return { name: heading(t), head: th ? [].map.call(th.children, text) : [],
+      rows: [].map.call(t.querySelectorAll('tbody tr'), cells), foot: ft ? cells(ft) : [] };
+  });
+}
+
+function boardExcel(btn, title, host) {
+  var tables = host ? boardTables(host) : [];
+  if (!tables.length) { toast('Keine Tabelle.'); return; }
+  if (tables.length === 1 && !tables[0].name) tables[0].name = title;
+  btn.disabled = true;
+  api('POST', 'board/excel', { title: title, tables: tables }).then(function (res) {
+    toastAction('Gespeichert.', 'Öffnen', function () {
+      api('POST', 'board/excel-open', { id: res.id }).catch(function (e) { toast(e.message); });
+    });
+  }).catch(function (e) { toast(e.message); }).then(function () { btn.disabled = false; });
+}
+
+// boardPrint: the print dialog of the window with only the view (»Als PDF« is there). The window of
+// the app prints through brainPrint (window_darwin.go); WebView2 and a browser know window.print.
+function boardPrint(what) {
+  document.documentElement.setAttribute('data-print', what);
+  closePopup();
+  setTimeout(function () {
+    if (window.brainPrint) window.brainPrint(); else window.print();
+  }, 50);
+}
+
+// toastAction: a short message with one button.
+function toastAction(text, label, act) {
+  toast(text);
+  var t = $('toast'), b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'toast-act';
+  b.textContent = label;
+  b.onclick = function () { t.classList.add('hidden'); act(); };
+  t.appendChild(b);
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(function () { t.classList.add('hidden'); }, 8000);
 }
 
 // ---- in the chat: change an own evaluation, ask about what is shown (4.4b) ---------------------
@@ -272,12 +346,14 @@ function boardCutOut(key, r) {
 // ---- views drawn in the chat itself (embed.js, way A) ---------------------------------------------
 // The frame tells which views it drew in place of their block: the panel beside the chat then holds
 // back (its button »Ansicht« stays). A question from a row and a source go the same way as from
-// the panel. A closing button sends {type: 'brain-board-submit', …} – passed on by the way back
-// (4.5b), not here.
+// the panel. A closing button sends {type: 'brain-board-submit', …}: the way back of the panel
+// (bchatFromFrame in boardchat.js). Only from the chat's frame.
 var boardInline = {};
 window.addEventListener('message', function (ev) {
   var f = state.frame, d = ev.data;
-  if (!f || !f.base || ev.origin !== f.base || !d || typeof d.brain !== 'string' || typeof d.session !== 'string') return;
+  if (!f || !f.base || ev.origin !== f.base || !d || typeof d.session !== 'string') return;
+  if (d.type === 'brain-board-submit') { bchatFromFrame(d); return; }
+  if (typeof d.brain !== 'string') return;
   if (d.brain === 'board-inline') {
     var seen = boardInline[d.session] || (boardInline[d.session] = {});
     var k = d.message + '#' + d.index;

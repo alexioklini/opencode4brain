@@ -145,9 +145,33 @@ prüft nur noch über das Plugin (`setup/board_plugin.go`: `boardCheck` ruft `an
   an Stelle des Blocks, ungültig mit Hinweis, nach Neuladen wiedergefunden, Abschlussknopf → Meldung + gesperrt,
   Leiste zurückgehalten; `session.update` archiviert/holt zurück, Metadaten werden ganz ersetzt (darum zusammengeführt).
 - Offen: Ob die Ereignisse des Stroms und der Text im Chat bei geschützten Werten gleich sind (sonst greift der
-  Titel-Rückfall, der den Text aus dem Chat zeichnet). Kommt eine neue Ansicht in der Leiste an, bevor der Rahmen sie
-  gezeichnet hat, blitzt die Leiste kurz auf (`boardchat.js` öffnet sie für neue Ansichten; `boards.js` schließt sie
-  wieder) – sauberer wäre, wenn `boardchat.js` gemeldete Ansichten gar nicht öffnet.
+  Titel-Rückfall, der den Text aus dem Chat zeichnet). ~~Kommt eine neue Ansicht in der Leiste an, bevor der Rahmen sie
+  gezeichnet hat, blitzt die Leiste kurz auf~~ (erledigt mit 4.7: die Leiste wartet 3 s auf den Chat).
+
+**Stand 4.7 + Rückweg aus Weg A (06.12.2026, Unteragent, nicht released):** Einzelheiten in `docs/setup.md` 14.4
+(„Herunterladen“) und 14.5 („Rückweg aus dem Chat“, „Leiste hält sich zurück“).
+
+- Rückweg aus Weg A: `boards.js` nimmt `brain-board-submit` nur vom Ursprung des Chat-Rahmens und gibt ihn an
+  `bchatFromFrame` → `bchatSend` (`boardchat.js`, derselbe `chat/submit` wie die Leiste, auch von ihr benutzt); 409 =
+  gesendet, Fehler → Hinweis + `board-unlock`. `/__brain/board` liefert `form` mit (`board_inline.go`), `embed.js`
+  zeigt danach gemerkte Eingaben und sperrt eine gesendete Ansicht auch nach Neuladen. Die Leiste öffnet neue Ansichten
+  bei sichtbarem Rahmen erst nach 3 s, wenn der Chat sie nicht selbst zeichnet (`bchatNewest`).
+- 4.7 Herunterladen: neu `setup/board_export.go` – **Excel in Go selbst geschrieben** (zip + XML, ohne Abhängigkeit),
+  nicht über die Python-Umgebung: openpyxl ist dort nur mit den Office-Paketen, eine Auswertung soll auch ohne sie
+  herunterladbar sein, und der Weg braucht keinen Prozessstart. Zellen kommen als gezeichneter Text vom Fenster,
+  deutsche Zahlen/Beträge/Prozente/Daten/Monate werden Zahlen mit Format. Ablage in `~/Downloads` (wie `central/file`),
+  ohne Speichern-Dialog (der unter Windows einen weiteren COM-Dialog bräuchte), „Gespeichert.“ mit „Öffnen“.
+  **PDF über den Druckdialog:** `brainPrint` in `window_darwin.go` (WKWebView kennt `window.print()` nicht), Windows
+  `window.print()` von WebView2; Druckregeln in `setup/ui/app.css`. Routen `board/excel`, `board/excel-open` in
+  `app_server.go` (zwei kleine Stellen).
+- Tests: `board_export_test.go` (Zahlen/Daten/Text, Blattnamen, Arbeitsmappe als XML und – wo installiert – mit
+  openpyxl zurückgelesen: Blätter, Zahl/Datum als Typ mit Format; API: Ablage, Name, zweite Datei, Größe über 512 KB,
+  „Öffnen“ nur bekannte); `boardchat_ui_test.go` (Node: Ursprung, Felder, einmal senden, Fehler → `board-unlock`, 409
+  bleibt gesperrt, Leiste wartet/öffnet); `board_chat_form_test.go` (`form` in `/__brain/board` nach dem Senden).
+  Sichttest mit gefälschtem Dienst und dem Plugin aus dem Repo (Chromium ohne Fenster): Menü, Excel-Datei, Druckbild
+  (`printToPDF`), Weg-A-Senden → „Gesendet“.
+- Offen: `brainPrint` nicht von Hand im echten Fenster probiert (nur gebaut); Windows-Druck ungetestet; Herunterladen
+  direkt in einer im Chat gezeichneten Ansicht (Weg A) gibt es nicht – dafür die Leiste („Ansicht“) öffnen.
 
 **Stand 4.6b (06.12.2026, Unteragent, nicht released):** Einzelheiten in `docs/setup.md` 14.4 („Teilen und zentral“).
 

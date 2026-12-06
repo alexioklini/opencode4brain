@@ -4,8 +4,9 @@ package main
 
 /*
 #cgo CFLAGS: -x objective-c
-#cgo LDFLAGS: -framework Cocoa
+#cgo LDFLAGS: -framework Cocoa -framework WebKit
 #import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
 #include <stdlib.h>
 
 // A window without a menu cannot paste: the edit menu gives Cmd-V and its friends.
@@ -67,6 +68,28 @@ static char *brainChoose(void *window, int folder) {
 	if ([NSThread isMainThread]) show(); else dispatch_sync(dispatch_get_main_queue(), show);
 	return result;
 }
+// The print dialog for the page (»Herunterladen – Als PDF«): WKWebView does nothing on
+// window.print(), so the window asks the web view for its print operation and runs it as a sheet
+// of the window; the dialog has »Als PDF sichern«. The page prints with its print rules (app.css).
+static void brainPrint(void *window) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSWindow *win = (NSWindow *)window;
+		NSView *view = win.contentView;
+		if (![view isKindOfClass:[WKWebView class]]) return;
+		WKWebView *web = (WKWebView *)view;
+		NSPrintInfo *info = [[NSPrintInfo sharedPrintInfo] copy];
+		info.horizontalPagination = NSPrintingPaginationModeFit;
+		info.verticalPagination = NSPrintingPaginationModeAutomatic;
+		info.verticallyCentered = NO;
+		info.topMargin = 36; info.bottomMargin = 36; info.leftMargin = 36; info.rightMargin = 36;
+		NSPrintOperation *op = [web printOperationWithPrintInfo:info];
+		op.showsPrintPanel = YES;
+		op.showsProgressPanel = YES;
+		// Without a frame the operation prints empty pages.
+		op.view.frame = web.bounds;
+		[op runOperationModalForWindow:win delegate:nil didRunSelector:nil contextInfo:nil];
+	});
+}
 */
 import "C"
 
@@ -109,6 +132,10 @@ func runWindow(e *env, url string) int {
 		}
 		defer C.free(unsafe.Pointer(p))
 		return C.GoString(p)
+	})
+	// brainPrint(): the print dialog for the page as it is shown (board_export.go, »Als PDF«).
+	w.Bind("brainPrint", func() {
+		C.brainPrint(w.Window())
 	})
 	w.Dispatch(func() {
 		C.brainSetupMenu()

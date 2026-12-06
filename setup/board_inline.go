@@ -12,8 +12,9 @@ package main
 //   - GET /__brain/board.js, /__brain/board.css: the renderer of the plugin opencode-ansichten, as
 //     /board/ serves it to the window.
 //
-// The answer: state ok (with the page, message and number of the block), invalid, wait (not
-// complete or not checked yet) or off (no plugin). Nothing found means: wait – embed.js gives up
+// The answer: state ok (with the page, message and number of the block, and what the device keeps
+// of its form: the inputs and whether it was sent – a sent form stays locked after the page is
+// loaded anew), invalid, wait (not complete or not checked yet) or off (no plugin). Nothing found means: wait – embed.js gives up
 // after a while and leaves the block as it is.
 
 import (
@@ -28,7 +29,8 @@ type boardInline struct {
 	Message string          `json:"message,omitempty"`
 	Index   int             `json:"index"`
 	Board   json.RawMessage `json:"board,omitempty"`
-	Own     bool            `json:"own,omitempty"` // matched by title: the page's own text is drawn
+	Own     bool            `json:"own,omitempty"`  // matched by title: the page's own text is drawn
+	Form    *boardFormEntry `json:"form,omitempty"` // inputs kept and whether it was sent (board_chat_form.go)
 }
 
 // inlineView looks the block up among the views of the chat.
@@ -44,7 +46,7 @@ func (a *appServer) inlineView(session, text string) boardInline {
 		if !v.OK {
 			return boardInline{State: "invalid", Message: v.Message, Index: v.Index}
 		}
-		return boardInline{State: "ok", Message: v.Message, Index: v.Index, Board: v.Board, Own: own}
+		return boardInline{State: "ok", Message: v.Message, Index: v.Index, Board: v.Board, Own: own, Form: v.Form}
 	}
 	for _, v := range views {
 		if hashes[v.hash] {

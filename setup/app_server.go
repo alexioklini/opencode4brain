@@ -426,6 +426,11 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		fail(w, 405, "nur GET und POST")
 		return
 	}
+	if path == "board/excel" {
+		// »Herunterladen – Als Excel« (board_export.go): the tables may be larger than a request.
+		a.boardExcel(w, r)
+		return
+	}
 	var req request
 	if err := json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&req); err != nil && err != io.EOF {
 		fail(w, 400, "ungültige Anfrage")
@@ -520,6 +525,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "chat/source":
 		a.chatSource(w, req.ID, req.What)
+		return
+	case "board/excel-open":
+		a.boardExcelOpen(w, req.ID)
 		return
 	case "chat/form", "chat/submit", "chat/keep":
 		// A form of a view in the chat: kept, sent, or saved as an evaluation (board_chat_form.go).
