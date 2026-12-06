@@ -1,0 +1,27 @@
+{
+  "name": "opencode-make-it-click",
+  "version": "1.0.0",
+  "description": "opencode plugin: the skill make-it-click (plain controlled writing, diagrams, interactive HTML pages) with narrated explainer videos made on the machine (Manim, Piper, ffmpeg in python-env/video, built on the Python environment of opencode4brain)",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "exports": {
+    "./server": "./server.js"
+  },
+  "files": [
+    "server.js",
+    "skills/",
+    "video/packages.json",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "engines": {
+    "opencode": ">=2.4.1"
+  },
+  "scripts": {
+    "check": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs",
+    "video-packages": "node video/build.mjs"
+  }
+}
