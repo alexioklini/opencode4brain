@@ -633,37 +633,29 @@ Remove it by deleting `python-env`, `skills/office-files` and `skills/office-cre
 
 ## Explainer videos and clear explanations (make-it-click)
 
-Since 0.18.0 the plugin brings the skill **make-it-click** (after
-[ajithraghavan/make-it-click](https://github.com/ajithraghavan/make-it-click), MIT): on
+[`make-it-click/`](make-it-click) holds **opencode-make-it-click**, a separate plugin in this
+repository with its own version and tags (`make-it-click-vX.Y.Z`): the skill **make-it-click**
+(after [ajithraghavan/make-it-click](https://github.com/ajithraghavan/make-it-click), MIT). On
 request it turns an explanation into plain controlled German (in the style of Simplified
 Technical English), a diagram, an interactive HTML page or a **narrated explainer video**. It
 is used only when asked for ("erkläre das verständlich", "mach ein Diagramm", "als HTML-Seite",
 "mach ein Erklärvideo"); ordinary answers stay as they are.
 
-For videos everything runs on the machine, nothing goes to a speech service:
-[Manim](https://www.manim.community) draws the scenes, [Piper](https://github.com/OHF-Voice/piper1-gpl)
-speaks with the German voice "Thorsten" (high quality, CC0), ffmpeg (from `imageio-ffmpeg`)
-joins picture, sound and subtitles. The skill's helper `scripts/video.py` does the steps
-(`voice`, `render [--draft]`, `build <name>.mp4`, `all`) from a `script.json` (the sentences per
-scene) and a `scenes.py` (one Manim scene per key, timed to the sentences with
-`scripts/explainer.py`). No LaTeX: formulas are written as text.
+```sh
+opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.0::path:make-it-click"
+```
 
-The environment lies in `python-env/video` (`venv/` built from the office Python, `voice/`,
-`versions.json`, `status.json`) and is set up like the office one, after it, in the background:
-two parts with their own versions in `video/packages.json`, `libs` (one package per platform:
-macOS arm64 about 150 MB, Windows x64 about 185 MB) and `voice` (about 100 MB, the same for
-both), from the GitHub releases `video-libs-v<version>` and `video-voice-v<version>`, checked
-against their SHA-256. Only a part that is older than named, or libraries built on another
-office Python, is fetched again; after the download it takes about half a minute. Other
-places: `"video": { "source": "<folder or URL>" }` or `OPENCODE4BRAIN_VIDEO_SOURCE`; not at
-all: `"video": false` or `OPENCODE4BRAIN_VIDEO=off`. Remove it by deleting `python-env/video`
-and `skills/make-it-click`.
+or from `opencode-make-it-click-<version>.zip` in the releases. Up to 0.18.0 this plugin
+brought the skill itself; since 0.19.0 it does not, and it neither removes nor changes what
+0.18.0 installed: the new plugin takes the skill copy over and keeps the environment.
 
-macOS: from macOS 27 on Apple silicon; pycairo has no wheel for macOS and is built from source
-against Homebrew's cairo, with cairo and its libraries put into the wheel (`delocate`). Piper is
-under the GPL 3.0 (used unchanged as a library). **Open:** the Windows side was checked only
-offline (all 40 packages resolve without the network for `win_amd64`, the DLLs and `ffmpeg.exe`
-are inside the wheels), never run on a Windows machine.
+Videos are made on the machine (Manim, Piper with the German voice "Thorsten", ffmpeg), nothing
+goes to a speech service. The environment lies in `python-env/video` and is **built on this
+plugin's Python** (`python-env/python`): the video libraries are wheels for exactly that Python,
+so opencode-make-it-click needs opencode4brain on the same machine for videos, waits for its
+setup and says in `python-env/video/status.json` when it is missing. Installation, options,
+packages (`video-libs-v<version>`, `video-voice-v<version>`) and development:
+[`make-it-click/README.md`](make-it-click/README.md).
 
 ## Wiki (optional)
 
@@ -792,7 +784,8 @@ npm run check-service  # pytest for the vault (needs pii-vault/.venv, see pii-va
 npm run check-e2e      # real vault + opencode + a scripted model, in a temporary folder
 npm run office-packages  # release/office/: standalone Python and wheels per platform, checksums into office/packages.json
 npm run check-office   # sets up a real environment from release/office and tests doc2md.py and mkdoc.py with it
-npm run pack-release   # release/opencode4brain-<version>.zip and release/opencode-wiki-<version>.zip
+npm run pack-release   # release/opencode4brain-<version>.zip, release/opencode-wiki-<version>.zip and release/opencode-make-it-click-<version>.zip
+(cd make-it-click && npm test)  # the make-it-click plugin's own checks
 node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (needs Go); go vet and go test first
 ```
 
@@ -806,16 +799,14 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |
 | `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |
-| `src/video.js` | explainer videos: what has to be set up in `python-env/video`, copying the skill make-it-click (inlined into `dist/server.js`, uses the helpers of `office.js`) |
-| `skills/make-it-click/` | the skill, `references/` per step, `scripts/video.py` (voice, render, build), `scripts/explainer.py` (look and timing of the scenes), `scripts/ste_check.py` |
-| `video/` | `requirements.in`, `requirements.lock`, `packages.json` (versions and checksums), `build.mjs` |
+| `make-it-click/` | the plugin opencode-make-it-click: `server.js` (skill, `python-env/video`), `skills/make-it-click/`, `video/` (packages and their build), `test/`; see [`make-it-click/README.md`](make-it-click/README.md) |
 | `setup/` | brain-setup (Go): `main.go` (commands), `admin.go` (admin key), `credentials.go`, `status.go` (state, costs, report), `agent.go` (update service), `winres.go` (icon of the Windows programs), `app.go`/`app_server.go`/`tray.go`/`window_*.go`/`ui/` (the app), `chat.go`/`chat_proxy.go`/`ui/embed.*` (the chat in the window), `pii_review.go`/`ui/pii.js`/`ui/pii-core.js` (the PII review in that chat; `pii-core.js` generated by `build.mjs`), `agents.go`/`agents_sync.go` (specialised agents of the router), `local_agents.go`/`local_cli.go`/`app_local.go`/`ui/local.js` (own agents and executions, the skill brain-agenten), `app_router.go`/`ui/steward.js` (handing in, stewards, central runs), `runner.go` (central computer), `sessions*.go` (open sessions, folder dialog), `apply.go` (one run), `merge.go` and `jsonc.go` (merging `opencode.json` in place), `manifest.go` (signature, sources), `install.go`/`place_*.go` (programs, app bundle, login item), `channels/` (the signed manifests), `build.mjs` |
 | `pii-vault/` | the service: `normalize.py` (spellings), `vault.py` (placeholders), `detect.py` (Presidio), `structured.py` (tables and column types), `engine.py` (decisions, reviews, diary), `app.py` (HTTP), `gui.py` and `web/` (web GUI), `tools/bench.py` (load test) |
 
-**Before every release** of either plugin, go through the skills that ship with them
+**Before every release** of any of the plugins, go through the skills that ship with them
 critically: [`skills/office-files/SKILL.md`](skills/office-files/SKILL.md),
 [`skills/office-create/SKILL.md`](skills/office-create/SKILL.md),
-[`skills/make-it-click/SKILL.md`](skills/make-it-click/SKILL.md) with its `references/` and
+[`make-it-click/skills/make-it-click/SKILL.md`](make-it-click/skills/make-it-click/SKILL.md) with its `references/` and
 [`wiki/skills/llm-wiki/SKILL.md`](wiki/skills/llm-wiki/SKILL.md). Check every command, switch,
 exit code and message they name against the code, check that they describe this release, and
 cut what the model does not need (repetition, administration knowledge that belongs in the
@@ -831,11 +822,9 @@ own release, tagged `office-python-v<version>` and `office-libs-v<version>`, wit
 files; a published package is never rebuilt under the same version. The plugin's own version
 does not have to change for that, and a new plugin fetches nothing while the two numbers stay.
 
-**Video packages.** The same for `video/packages.json` (`libs`, `voice`): raise `libs` when
-`video/requirements.in` changes (`node video/build.mjs --lock`) and when the office Python
-changes, `voice` for another voice. `npm run video-packages` builds them (on a Mac with Apple
-silicon, Homebrew's cairo and the office Python); publish as `video-libs-v<version>` (both
-platform files) and `video-voice-v<version>`.
+**Video packages** belong to opencode-make-it-click (`make-it-click/video/packages.json`,
+`cd make-it-click && npm run video-packages`). When the office Python changes, its `libs`
+version has to be raised and rebuilt too: the wheels belong to the Python version.
 
 `dist/` is committed so that `opencode plugin add` can install straight from Git.
 There is deliberately no `build` script: opencode cannot run the Git preparation it

@@ -55,9 +55,8 @@ const plugin = {
     // Office and PDF files: skill and Python environment, in the background (office.js).
     // Independent of the PII protection: it also runs with `protect: false`.
     try {
-      const officeDone = officeStart(ctx.options && ctx.options.office !== undefined ? ctx.options.office : options.office)
-      // Explainer videos: skill now, environment after the office one (video.js).
-      void videoStart(ctx.options && ctx.options.video !== undefined ? ctx.options.video : options.video, officeDone)
+      // Explainer videos (make-it-click, python-env/video) are the plugin opencode-make-it-click.
+      void officeStart(ctx.options && ctx.options.office !== undefined ? ctx.options.office : options.office)
     } catch {
       // Never keeps opencode from starting.
     }

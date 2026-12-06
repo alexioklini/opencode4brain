@@ -1,10 +1,11 @@
 // Builds the packages the make-it-click skill makes explainer videos with: the libraries as
 // wheels (one package per platform) and the voice (one package for all). The Python they run
-// on is the office one (office/packages.json). Nothing here runs on a user's machine.
+// on is the office one of opencode4brain (../office/packages.json). Nothing here runs on a user's machine.
 //
-//   node video/build.mjs            -> release/video/video-libs-<v>-<platform>.zip
-//                                      release/video/video-voice-<v>.zip
-//                                      release/video/SHA256SUMS, and the checksums in video/packages.json
+// Run from make-it-click/ (npm run video-packages); release/ is the repository's.
+//   node video/build.mjs            -> ../release/video/video-libs-<v>-<platform>.zip
+//                                      ../release/video/video-voice-<v>.zip
+//                                      ../release/video/SHA256SUMS, and the checksums in video/packages.json
 //   node video/build.mjs --lock     -> video/requirements.lock from video/requirements.in (then build)
 //   node video/build.mjs --force    -> rebuild packages that are already there
 //
@@ -20,7 +21,8 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const root = path.dirname(here)
+// The repository: the office packages and release/ lie there, beside this plugin's folder.
+const root = path.dirname(path.dirname(here))
 const out = path.join(root, "release", "video")
 const cache = path.join(out, "cache")
 const packagesFile = path.join(here, "packages.json")

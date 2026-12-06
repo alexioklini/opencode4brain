@@ -3,6 +3,7 @@
 //   node build.mjs         -> dist/{package.json,server.js,tui.js,gui-experimental.cjs,skills/}
 //   node build.mjs --zip   -> additionally release/opencode4brain-<version>.zip (folder opencode4brain/)
 //                             and release/opencode-wiki-<version>.zip (folder opencode-wiki/, from wiki/)
+//                             and release/opencode-make-it-click-<version>.zip (from make-it-click/)
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync as writeDirect } from "node:fs"
 import path from "node:path"
@@ -35,13 +36,8 @@ const esm = (entry, ...parts) => {
 // Which packages it needs, with their checksums, comes from office/packages.json.
 const office = JSON.parse(readFileSync(path.join(root, "office", "packages.json"), "utf8"))
 const officePackages = Object.fromEntries(["python", "libs"].map((part) => [part, { version: office[part].version, files: office[part].files || {} }]))
-// Explainer videos (src/video.js) run on the office Python; their packages: video/packages.json.
-const videoSpec = JSON.parse(readFileSync(path.join(root, "video", "packages.json"), "utf8"))
-const videoPackages = { libs: { version: videoSpec.libs.version, files: videoSpec.libs.files || {} },
-  voice: { version: videoSpec.voice.version, model: videoSpec.voice.model, files: videoSpec.voice.files || {} } }
 writeFileSync(path.join(out, "server.js"), esm("server.js",
-  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}\nconst VIDEO_PACKAGES = ${JSON.stringify(videoPackages)}`,
-  read("office.js"), read("video.js")))
+  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js")))
 // The skill goes out with the plugin; the Outlook extractor is the wiki's, kept in one place.
 // File by file through writeFileSync above, and over what is there instead of after a delete.
 const copyTree = (from, to) => {
@@ -90,16 +86,18 @@ if (process.argv.includes("--zip")) {
   rmSync(stage, { recursive: true, force: true })
   console.log("zipped", zip)
 
-  // The wiki is its own package (wiki/package.json) with its own version and zip.
-  // Its files list is what a Git install gets, so the zip carries the same set.
-  const wikiRoot = path.join(root, "wiki")
-  const wiki = JSON.parse(readFileSync(path.join(wikiRoot, "package.json"), "utf8"))
-  for (const entry of ["package.json", ...wiki.files]) {
-    cpSync(path.join(wikiRoot, entry), path.join(stage, wiki.name, entry), { recursive: true })
+  // The wiki and make-it-click are packages of their own (wiki/, make-it-click/) with their own
+  // version and zip. Their files list is what a Git install gets, so the zip carries the same set.
+  for (const folder of ["wiki", "make-it-click"]) {
+    const own = path.join(root, folder)
+    const part = JSON.parse(readFileSync(path.join(own, "package.json"), "utf8"))
+    for (const entry of ["package.json", ...part.files]) {
+      cpSync(path.join(own, entry), path.join(stage, part.name, entry), { recursive: true })
+    }
+    const partZip = path.join(root, "release", `${part.name}-${part.version}.zip`)
+    rmSync(partZip, { force: true })
+    execFileSync("zip", ["-qr", partZip, part.name, "-x", "*/__pycache__/*", "*.pyc", "*/.DS_Store"], { cwd: stage })
+    rmSync(stage, { recursive: true, force: true })
+    console.log("zipped", partZip)
   }
-  const wikiZip = path.join(root, "release", `${wiki.name}-${wiki.version}.zip`)
-  rmSync(wikiZip, { force: true })
-  execFileSync("zip", ["-qr", wikiZip, wiki.name, "-x", "*/__pycache__/*", "*.pyc", "*/.DS_Store"], { cwd: stage })
-  rmSync(stage, { recursive: true, force: true })
-  console.log("zipped", wikiZip)
 }

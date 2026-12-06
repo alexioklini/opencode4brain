@@ -197,7 +197,7 @@ gefragt (außer mit `--force`).
    Ein fehlerfreier Lauf räumt danach den Plugin-Cache von opencode auf (seit 0.6.1): opencode
    legt für jede Plugin-Version einen eigenen Ordner in `~/.cache/opencode/npm/` an (Windows:
    `%USERPROFILE%\.cache\opencode\npm\`) und löscht alte nie. Entfernt werden nur Ordner, deren
-   `package.json` auf dieses Repository zeigt und deren Version (Plugin oder Wiki) die
+   `package.json` auf dieses Repository zeigt und deren Version (Plugin, Wiki oder make-it-click) die
    `opencode.json`/`tui.json` nicht mehr nennt; nennt die Konfiguration keine, bleibt alles. Ein
    unter Windows noch belegter Ordner geht beim nächsten Update. Übrige Reste: alte Programme
    (`.old-…`, unter Windows) verschwinden beim nächsten Lauf, Downloads gleich nach dem
@@ -227,11 +227,19 @@ stimmt, wird nicht angefasst – ein Lauf ohne Abweichung lässt die Datei Byte 
 |---|---|---|
 | Erzwungen | `settings` ohne `mode` (heute `$schema`, `enabled_providers`, `provider.llmrouter`) | wird immer auf den Soll-Stand gesetzt, als Ganzes: ein Modell, das dort nicht mehr steht, verschwindet |
 | Vorgabe | `settings` mit `"mode": "default"` (heute `model`, `small_model`) | wird gesetzt, wenn nichts dasteht, und folgt dem Manifest, solange der Wert noch der ist, den `brain-setup` zuletzt geschrieben hat. Hat der Nutzer ihn geändert, bleibt seiner |
-| Plugins | `plugins` | ein Eintrag wird am Paket **ohne Version** erkannt (`…opencode4brain.git`, `…opencode4brain.git::path:wiki`) und samt Optionen ersetzt; fehlt er, kommt er ans Ende. Doppelte Einträge desselben Plugins gehen, ebenso ein Plugin, das aus dem Manifest verschwindet |
+| Plugins | `plugins` | ein Eintrag wird am Paket **ohne Version** erkannt (`…opencode4brain.git`, `…opencode4brain.git::path:wiki`, `…opencode4brain.git::path:make-it-click`) und samt Optionen ersetzt; fehlt er, kommt er ans Ende. Doppelte Einträge desselben Plugins gehen, ebenso ein Plugin, das aus dem Manifest verschwindet |
 | Alles andere | – | wird nie angefasst: weitere Provider (sie bleiben aber unsichtbar, siehe unten), MCP-Server, Tasten, Berechtigungen, eigene Plugins |
 
-Die Optionen der beiden Plugins gehören zum erzwungenen Teil, auch `localModels`: Welche
+Die Optionen der Plugins gehören zum erzwungenen Teil, auch `localModels`: Welche
 Modelle Klartext sehen dürfen, soll kein Gerät für sich anders regeln.
+
+**make-it-click als eigenes Plugin** (seit opencode4brain 0.19.0): Skill und Erklärvideos kommen
+aus `…opencode4brain.git#make-it-click-v<Version>::path:make-it-click`, einem dritten Eintrag
+unter `plugins` ohne Optionen. Es baut auf der Python-Umgebung von opencode4brain auf
+(`python-env`) und übernimmt, was 0.18.0 eingerichtet hat: den Skill in
+`skills/make-it-click` und die Umgebung `python-env/video` (dort wird nichts neu geladen).
+opencode4brain ab 0.19.0 lässt beides liegen; fehlt der Eintrag im Manifest, bleibt der Skill
+mit dem Stand von 0.18.0 stehen.
 
 **Nur die Modelle des Routers** (seit Stand 35, 04.12.2026): `enabled_providers` = `["llmrouter"]`
 ist erzwungen. Ohne die Einstellung bietet opencode in der Modellauswahl (Chat im Fenster,
@@ -266,7 +274,8 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
       { "path": "/model", "value": "llmrouter/rhapsody-4.1", "mode": "default" },
       { "path": "/provider/llmrouter", "value": { … } }
     ],
-    "plugins": [ { "package": "git+https://…#v0.12.1", "options": { … } }, "git+https://…#wiki-v1.8.0::path:wiki" ],
+    "plugins": [ { "package": "git+https://…#v0.19.0", "options": { … } }, "git+https://…#wiki-v2.0.0::path:wiki",
+                 "git+https://…#make-it-click-v1.0.0::path:make-it-click" ],
     "credentials": [
       { "file": "llmrouter.url", "label": "Adresse des LLM-Routers", "example": "https://router.example/v1" },
       { "file": "llmrouter.key", "label": "API-Schlüssel für den LLM-Router", "secret": true }
