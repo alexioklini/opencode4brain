@@ -1324,3 +1324,46 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
 - Zentrale Einträge (globale und Team-Listen) sind lesbar und durchsuchbar. „Im Chat“,
   Zusammenfassen, Quellen, Rechte und Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und
   einzureichen ist geplant (Schritte W5 und W6 des Plans) und braucht den Router.
+
+## 16. Skills und Konnektoren (Welle 1, noch nicht veröffentlicht)
+
+Zwei Menüpunkte unter „Wissen“: **Skills** und **Konnektoren**, je mit Zähler. Jeder öffnet eine Übersicht
+wie „Wissen“ (Reiter Alle / Eigene / Vorgegeben, je Zeile Herkunft, Stufe und „Öffnen“) und je Eintrag eine
+Seite mit Einstellungen. Plan: [`plan-skills-konnektoren.md`](plan-skills-konnektoren.md). Code:
+`setup/faehigkeiten.go`, `setup/ui/faehigkeiten.js`. Noch nicht enthalten: die Wahl je Chat, die Anmeldung im
+Browser (Knöpfe „Anmelden“/„Abmelden“ sind gezeichnet, aber gesperrt) und die Ereignisse.
+
+- **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
+  unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,
+  `.opencode-ansichten-version`, `.opencode-make-it-click-version`; erste Zeile = Version) oder `SKILL.md`
+  die Markierung von brain-setup trägt (`brain-agenten`). Alles andere ist „Eigene“.
+  „Neu“ kopiert einen gewählten Ordner nach `<configDir>/skills/<name>` (Name aus `SKILL.md` oder vom Ordner,
+  nur a–z, 0–9, Bindestrich; nie über einen vorhandenen). „Entfernen“ verschiebt nach
+  `<configDir>/skills-entfernt/<name>-<Zeit>`.
+- **Konnektor** = Eintrag in `opencode.json`. opencode 2.4.4 liest `mcp.servers.<name>`
+  (`{"type": "remote", "url", "headers", "oauth"}` oder `{"type": "local", "command": […], "environment"}`,
+  abgeschaltet mit `"disabled": true`) und versteht noch die ältere Form `mcp.<name>` mit `"enabled"`.
+  Neue Einträge schreibt die App in der heutigen Form; vorhandene ändert sie an ihrem Ort, Feld für Feld –
+  Kommentare, Reihenfolge und fremde Schlüssel bleiben. Vor jeder Änderung entsteht
+  `opencode.json.vor-konnektor-<Zeit>` (die letzten 5 bleiben); danach wird die Datei gelesen, bei einem
+  Fehler kommt die Kopie zurück. Anzeigename, Beschreibung und Art der Anmeldung stehen in
+  `brain-faehigkeiten.json` (`connector_info`), weil `opencode.json` dafür keinen Platz hat.
+- **Schlüssel** eines Konnektors: Datei `<configDir>/konnektor-<name>.key` (Rechte 600); in `opencode.json`
+  steht nur der Verweis – bei einer Adresse `headers.Authorization: "Bearer {file:konnektor-<name>.key}"`,
+  bei einem Programm `environment.API_KEY: "{file:…}"`. „Nicht nötig“ und „Schlüssel“ setzen bei einer
+  Adresse `"oauth": false`.
+- **Zustand** eines Konnektors: `GET /api/mcp` des laufenden Dienstes (`data: [{name, status: {status}}]`;
+  `connected` → verbunden, `needs_auth` → Anmeldung nötig, `failed` → nicht erreichbar). Antwortet der Dienst
+  nicht, steht kein Zustand da.
+- **Stufen** (Aus · Auf Anfrage · Immer dabei): `<configDir>/brain-faehigkeiten.json`,
+  `{"skills": {"<name>": "off|ask|always"}, "connectors": {…}}`. Ohne Eintrag: Vorgegebenes „Immer dabei“,
+  Eigenes „Auf Anfrage“. „Aus“ schaltet einen Konnektor zusätzlich in `opencode.json` ab.
+- **Manifest** (optional): `"faehigkeiten": {"skills": {"<name>": {"mode": "always", "fixed": true}},
+  "connectors": {…}, "own_connectors": false}`. `fixed` sperrt die Stufe (Schloss). Ein Konnektor, der hier
+  genannt ist, gilt als vorgegeben (nur die Stufe ist änderbar). Ohne `own_connectors: true` darf der
+  Benutzer keine eigenen Konnektoren anlegen, ändern oder entfernen; der Knopf „Neu“ fehlt dann. Für
+  Entwicklung und Tests erlaubt es `BRAIN_SETUP_OWN_CONNECTORS=1`.
+- **Schnittstelle der App**: `GET /api/skills`, `GET /api/connectors`; `POST /api/skills/<was>` mit
+  `{"cap": {…}}` für `mode`, `add`, `save`, `remove`, `open`, `edit`; `POST /api/connectors/<was>` für
+  `mode`, `add`, `save`, `remove`, `key`, `reconnect` (lädt vorerst nur den Zustand neu). Nach jeder Änderung
+  sendet die App das Ereignis `faehigkeiten`.

@@ -17,6 +17,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
   frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
   boards: null, bview: null, bsel: {}, btab: '', bpreview: undefined,
+  faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null },
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
 // Per-viewer conveniences only (the open view, the folder, open sections); the page works without them.
 function store(key, value) {
@@ -142,6 +143,7 @@ function listen() {
     else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); loadBoards(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
     else if (ev.kind === 'boardpreview') { previewEvent(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
+    else if (ev.kind === 'faehigkeiten') { faehEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
@@ -481,6 +483,7 @@ function drawSide() {
   }
   html += boardsSide();
   html += wissenSide(searching);
+  html += faehSide();
   html += '<div class="sep"></div>';
 
   if (state.chats === null && !state.chatsError) html += '<div class="empty"><span class="spinner small"></span> Lade Chats …</div>';
@@ -642,7 +645,7 @@ function go(view) {
     api('POST', 'chat/discard', { id: id }).then(loadChats).catch(function () { /* stays */ });
   }
   state.view = view;
-  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' || view.kind === 'board' ? view : { kind: view.kind }));
+  store('view', JSON.stringify(view.kind === 'agent' || view.kind === 'auto' || view.kind === 'chat' || view.kind === 'edit' || view.kind === 'redit' || view.kind === 'wiki' || view.kind === 'board' || view.kind === 'skill' || view.kind === 'connector' ? view : { kind: view.kind }));
   drawSide();
   drawFoot();
   drawPane();
@@ -672,6 +675,9 @@ function drawPane() {
   else if (v.kind === 'wissens') { $('main').innerHTML = wissensPage(); bindWissens(); }
   else if (v.kind === 'wnew') { $('main').innerHTML = wnewPage(); bindWnew(); }
   else if (v.kind === 'wiki') { $('main').innerHTML = wikiPage(v.id); bindWiki(v.id); }
+  else if (v.kind === 'skills' || v.kind === 'connectors') { $('main').innerHTML = faehPage(v.kind); bindFaeh(v.kind); }
+  else if (v.kind === 'skill') { $('main').innerHTML = skillPage(v.id); bindSkill(v.id); }
+  else if (v.kind === 'connector') { $('main').innerHTML = connectorPage(v.id); bindConnector(v.id); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
@@ -1945,6 +1951,8 @@ loadAgents();
 loadAutos();
 loadLocal();
 loadWissen();
+loadSkills();
+loadConnectors();
 loadBoards();
 previewAtStart();
 loadMe();

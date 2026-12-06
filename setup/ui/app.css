@@ -794,6 +794,22 @@ tr.w-r:hover td { background: var(--hover); }
    light, without the list, the chat and the buttons. */
 .toast-act { margin-left: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650;
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* ── Skills und Konnektoren (faehigkeiten.js) ── */
+.i-star { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3-5 3 1.4-5.8L4 9.3l5.8-.7z"/></svg>'); }
+.i-plug { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>'); }
+.f-rows { padding: 4px 18px; }
+.f-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--line); }
+.f-row:first-child { border-top: 0; }
+.f-row > label { flex: none; width: 150px; color: var(--muted); font-size: 13px; }
+.f-val { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.f-val input, .f-val select { flex: 1; min-width: 0; max-width: 420px; }
+.f-sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 26px 0 8px; }
+.f-sub h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.f-doc { margin: 0; font: inherit; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow: auto; }
+.f-lock { display: inline-flex; color: var(--muted); }
+.f-foot { margin-top: 22px; }
+.page-actions .pill, .page-actions .f-lock { align-self: center; }
+
 @media print {
   @page { margin: 14mm; }
   :root, :root[data-scheme="dark"] {
