@@ -1109,8 +1109,6 @@ Agenten an Team oder alle (14.2); dazu:
   Freigeben prüft, Vorschau-Daten, Runner legt `daten.json` ab – mit Programm, ohne, fehlgeschlagen –, zentraler
   Stand geholt, gespeichert, Kachel unter „Zentral“, nicht passende Daten, kein zweites Holen).
 
-### 14.5 Ansichten im Chat (Schritte 4.5a–c, Weg B, noch nicht released)
-
 ### 14.5 Ansichten im Chat (Schritte 4.5a–d, Weg A und B, noch nicht released)
 
 Das LLM liefert eine Ansicht im Chat als Codeblock mit der Sprache `brain-ansicht`, die Zeilen im Block
