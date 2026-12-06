@@ -90,7 +90,7 @@ class ValidatedPhoneRecognizer(PatternRecognizer):
             Pattern("INTERNATIONAL",
                     r"(?<![\w+])(?:\+|00)(?:43|49|41|39|44|1|33|31|32|420|421|36|386|385)[\s\-/.]*(?:\(\s*0\s*\)[\s\-/.]*)?"
                     r"[1-9]\d{0,4}(?:[\s\-/.]*\d){5,10}(?!\d)", 0.75),
-            Pattern("NATIONAL", r"(?<![\w+.,/\-])\(?0[1-9]\d{0,4}\)?(?:[\s\-/]*\d){5,10}(?!\d|\.\d)", 0.5),
+            Pattern("NATIONAL", r"(?<![\w+.,/\-])(?:\(0[1-9]\d{0,4}\)|0[1-9]\d{0,4})(?:[\s\-/]*\d){5,10}(?!\d|\.\d)", 0.5),
         ], global_regex_flags=FLAGS)
 
     def validate_result(self, pattern_text: str):

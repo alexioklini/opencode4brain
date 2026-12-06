@@ -168,7 +168,7 @@ def token_for(entity_type: str, idx: int, variant: int) -> str:
 
 # Raised whenever detection finds something else in the same text (detect.py): what was
 # remembered under the old rules is then thrown away.
-DETECTION_RULES = 4
+DETECTION_RULES = 5
 
 class Detections:
     """What pieces of text hold, kept across restarts: a file that was searched once, by any chat
@@ -798,6 +798,8 @@ class SessionVault:
         clean = nz.collapse_space(surface)
         if entity_type == "PERSON":
             clean = nz.strip_titles(clean) or clean
+        elif entity_type == "PHONE_NUMBER":
+            clean = nz.phone_surface(clean) or clean
         if nz.is_noise(clean, entity_type):
             return None
         db = self.store.db

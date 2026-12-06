@@ -107,6 +107,18 @@ def test_review_with_real_detection(real_engine):
     assert out == "Treffer für [[PERSON_1v2]] unter [[PHONE_NUMBER_1v2]] (LoggerFactory.ts:42)"
 
 
+def test_phone_in_brackets_of_a_sentence(real_engine):
+    # Handtest 06.12.2026: the model wrote "Petra Steiner ([[PHONE_NUMBER_1]])" into a file and
+    # read back "[[PHONE_NUMBER_1v2]])" – the opening bracket had gone into the value.
+    run(real_engine, "s", "Ansprechpartner: Petra Steiner · E-Mail oder Telefon: 0662 123456")
+    for mode in ("vault", "fast", "full"):
+        out = run(real_engine, "s", "Ansprechpartner ist Petra Steiner (0662 123456), Sachbearbeiter.", mode)
+        assert "([[PHONE_NUMBER_1]])" in out, (mode, out)
+    out = run(real_engine, "s", "Neu: (0664 1234567) und (0662)123456", "full")
+    assert "664" not in out and "662" not in out and "([[PHONE_NUMBER_2]])" in out
+    assert real_engine.tokens("s")["[[PHONE_NUMBER_2]]"] == "0664 1234567"
+
+
 def test_large_text_is_chunked_and_cached(real_engine):
     line = "Zeile mit Text ohne Personenbezug, nur Zahlen 12345 und Wörter. "
     text = line * 800 + "Am Ende steht Sabine Gruber mit sabine.gruber@example.org."

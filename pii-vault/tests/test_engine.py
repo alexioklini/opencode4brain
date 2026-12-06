@@ -93,6 +93,24 @@ def test_phone_spellings_are_one_number():
     assert len([e for e in vault.entities.values() if e.entity_type == "PHONE_NUMBER"]) == 1
 
 
+def test_phone_in_brackets_keeps_its_placeholder():
+    # Handtest 06.12.2026: "Petra Steiner (0662 123456)" read back from a file became
+    # "[[PHONE_NUMBER_1v2]])" – the bracket of the sentence went into the value, the model
+    # wrote "([[PHONE_NUMBER_1]])" again and again and never saw it come back.
+    vault = SessionVault(Store(), "s")
+    vault.register("0662 123456", "PHONE_NUMBER")
+    text = "Ansprechpartner ist Petra Steiner (0662 123456), Sachbearbeiter ist A. Klinsky."
+    masked = vault.replace(text)
+    assert "([[PHONE_NUMBER_1]])" in masked and vault.restore(masked) == text
+    # A detector that hands over the bracket does not make it a spelling either.
+    assert vault.register("(0662 123456", "PHONE_NUMBER").surfaces == ["0662 123456"]
+    # The area code in brackets is a spelling of its own, and masked (it was not before).
+    pair = "Tel. (0662) 123456 oder (0662)123456 oder (0)662 123456"
+    masked = vault.replace(pair)
+    assert "662" not in masked and vault.restore(masked) == pair
+    assert len([e for e in vault.entities.values() if e.entity_type == "PHONE_NUMBER"]) == 1
+
+
 def test_people_are_linked_by_sound_and_typo_but_not_across_first_names():
     vault = SessionVault(Store(), "s")
     first = vault.register("Lukas Maier", "PERSON")

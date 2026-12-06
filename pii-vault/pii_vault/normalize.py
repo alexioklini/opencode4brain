@@ -223,11 +223,29 @@ def canonical_phone(raw: str, default_region: str = "AT") -> tuple[str, str]:
     return (f"+{digits}", re.sub(r"^(?:43|49|41)", "", digits))
 
 
+def phone_surface(raw: str) -> str:
+    """A phone number without a bracket it does not close: "(0662 123456" is the number in
+    brackets of a sentence, the bracket belongs to the sentence. "(0662) 123456" stays."""
+    text = raw.strip()
+    while text.startswith("(") and text.count("(") > text.count(")"):
+        text = text[1:].lstrip()
+    while text.endswith(")") and text.count(")") > text.count("("):
+        text = text[:-1].rstrip()
+    return text
+
+
 def phone_regex(national_digits: str) -> str:
-    """Matches the number behind any country or trunk prefix and with any separators."""
-    prefix = r"(?:(?:\+|00)\d{1,3}[\s\-/.]*(?:\(\s*0\s*\)|0)?[\s\-/.]*|\(?0\)?[\s\-/.]*)?"
-    body = r"[\s\-/.]*".join(re.escape(d) for d in national_digits)
-    return rf"(?<![\w+]){prefix}{body}(?!\d)"
+    """Matches the number behind any country or trunk prefix and with any separators.
+    A bracket only as a pair: "(0)", "(0662)"; an opening bracket in front of the number
+    without its closing one belongs to the text around it (phone_surface)."""
+    sep = r"[\s\-/.]*"
+    prefix = r"(?:(?:\+|00)\d{1,3}[\s\-/.]*(?:\(\s*0\s*\)|0)?[\s\-/.]*|\(\s*0\s*\)[\s\-/.]*|0[\s\-/.]*)?"
+    digits = [re.escape(d) for d in national_digits]
+    body = sep.join(digits)
+    # The area code in brackets: "(0662) 123456", "(662)123456".
+    areas = [r"\(\s*0?" + sep.join(digits[:k]) + r"\s*\)" + sep + sep.join(digits[k:])
+             for k in range(1, min(5, len(digits) - 4) + 1)]
+    return rf"(?<![\w+])(?:{'|'.join(areas + [prefix + body])})(?!\d)"
 
 
 def code_regex(compact: str) -> str:

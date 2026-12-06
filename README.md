@@ -45,7 +45,9 @@ you ──► opencode ──► plugin (server half) ──► model           
    arguments are turned back. A tool gets the real value (the right file name, the right
    search word); its result is masked again before the model sees it.
 4. **Every spelling has its own placeholder** (`[[PERSON_1]]`, `[[PERSON_1v2]]` …), so a
-   value comes back exactly as it was written. Same number, same person.
+   value comes back exactly as it was written. Same number, same person. Files and programs
+   hold the real values, so the model is told (since 0.19.1) that a placeholder is never found
+   in a file and needs no repair.
 5. **Local models get everything as it is.** For a model named in `localModels` nothing is
    checked, nothing is masked and the vault is not called: the data does not leave the house.
 6. **Strictly confidential data never goes to a cloud model.** If your input, an attachment

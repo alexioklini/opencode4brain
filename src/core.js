@@ -49,6 +49,7 @@ const PII_MODEL_NOTE = [
   "Some values in this conversation are replaced by placeholders such as [[PERSON_1]] or [[EMAIL_ADDRESS_2v2]] to protect personal data.",
   "Treat a placeholder as the real value: copy it exactly, character for character, wherever that value is needed (answers, file paths, commands, tool arguments).",
   "The same number means the same person or thing; a suffix like v2 is another spelling of it.",
+  "Files and programs hold the real values; what a tool shows you is masked again. So a placeholder is never found in a file (grep, Python): that is correct, do not repair it.",
   "Never alter, shorten, translate, guess or explain placeholders, and do not mention that values are masked: the user sees the real values.",
 ].join(" ")
 

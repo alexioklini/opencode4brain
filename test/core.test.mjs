@@ -1114,3 +1114,9 @@ test("remembered decisions: an older answer is dropped, the next page not asked 
 test("the rated part starts closed", () => {
   assert.deepEqual(plain(core.piiPartsOpen()), { open: true, decided: false })
 })
+
+test("the model is told that files hold real values and a placeholder is never found in one", () => {
+  // Handtest 06.12.2026: the model looked for its placeholder with grep and Python and tried to repair the file.
+  assert.match(core.PII_MODEL_NOTE, /Files and programs hold the real values/)
+  assert.match(core.PII_MODEL_NOTE, /never found in a file .*do not repair it/)
+})

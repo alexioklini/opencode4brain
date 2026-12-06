@@ -93,7 +93,13 @@ const model = http.createServer((req, res) => {
     const users = JSON.stringify((json.messages || []).filter((message) => message.role === "user"))
     const system = JSON.stringify((json.messages || []).filter((message) => message.role === "system"))
     const helper = (system.match(/Helper files[^"]*? go into ([^\s"]+)/) || ["", ""])[1].replace(/\\\\/g, "\\")
-    if (users.includes("pruefbericht") && json.tools && json.tools.length && tools < 3) {
+    if (users.includes("Kreditakte") && json.tools && json.tools.length && tools < 2) {
+      // Handtest 06.12.2026: the model writes the number in brackets into a file and reads it back.
+      const phone = tokens.find((token) => token.startsWith("[[PHONE_NUMBER")) || "KEINE"
+      const file = path.join(helper, "akte.md")
+      if (tools === 0) call("call_1", "write", { path: file, content: `Ansprechpartner ist ${person} (${phone}), Sachbearbeiter A. Klinsky.\n` })
+      else call("call_2", "read", { path: file })
+    } else if (users.includes("pruefbericht") && json.tools && json.tools.length && tools < 3) {
       // A command of the model writes a helper file, the model reads it back; then it tries to
       // write outside the folders of the chat.
       if (tools === 0) call("call_1", "bash", { command: `printf 'Bericht von Hermine Zauner aus Gmunden\\n' > "${path.join(helper, "pruef.txt")}"`, description: "schreiben" })
@@ -300,6 +306,20 @@ try {
   assert.ok(/Not written: .*draussen\.txt lies outside the folders/.test(results), "the write outside the folders was not refused with the reason\n" + results + "\n" + placed.output)
   assert.ok(!fs.existsSync(path.join(tmp, "draussen.txt")), "the file outside the folders was written")
   console.log("ok 6b - folders of a chat: told to the model, helper files are its own, a write outside is refused")
+
+  // 6c. A number in brackets, written by the model and read back, keeps its placeholder: the
+  // bracket of the sentence is not part of the value (before service 1.5.7 it came back as
+  // "[[PHONE_NUMBER_1v2]])" and the model tried to repair the file again and again).
+  requests.length = 0
+  const akte = await opencode(["Lege eine Kreditakte an. Ansprechpartner: Petra Steiner · Telefon: 0662 123456"], env)
+  const readBack = requests.at(-1).messages.filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content)).join("\n")
+  assert.ok(/\(\[\[PHONE_NUMBER_\d+\]\]\)/.test(readBack) && !/PHONE_NUMBER_\d+v\d/.test(JSON.stringify(requests)),
+    "the number in brackets did not come back as its placeholder\n" + readBack + "\n" + akte.output)
+  assert.ok(!JSON.stringify(requests).includes("123456"), "the number reached the model\n" + akte.output)
+  const akteFile = fs.readdirSync(path.join(tmp, "hilfe"), { recursive: true }).find((name) => String(name).endsWith("akte.md"))
+  assert.ok(akteFile && fs.readFileSync(path.join(tmp, "hilfe", String(akteFile)), "utf8").includes("(0662 123456)"),
+    "the file does not hold the real number in brackets\n" + readBack + "\n" + akte.output)
+  console.log("ok 6c - a number in brackets in the model's own file keeps its placeholder when read back")
 
   // 7. Two users in two teams, each with the own key in the configuration. What one decides
   // holds for that one; two who share no team make it hold for all, also for a third.

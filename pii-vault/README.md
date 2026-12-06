@@ -65,7 +65,8 @@ picks the mode per text.
   different people. A lower-case name part alone is never masked (`klein`, `wolf`).
 - **Organisations**: the legal form does not matter (`ACME Ges.m.b.H.`, `ACME GmbH`, `Acme`).
 - **Phone numbers**: every spelling of a number is one value (`+43 (0) 664 …`, `0043-664/…`,
-  `0664 …`), also across line breaks.
+  `0664 …`, `(0664) …`), also across line breaks. A bracket counts only as a pair: in
+  `Steiner (0664 123456)` the brackets belong to the sentence, not to the number (since 1.5.7).
 - **Codes** (IBAN, UID, tax numbers …): spaces, dashes and slashes do not matter.
 - **Addresses**: `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`,
   `Mariahilferstrasse 42/3` are one address; so are `A-1070 Wien` and `1070 Wien`. An address is

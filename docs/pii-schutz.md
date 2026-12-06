@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 06.12.2026 · Plugin `opencode4brain` 0.17.0 · Dienst `pii-vault` 1.5.6
+Stand: 06.12.2026 · Plugin `opencode4brain` 0.19.1 · Dienst `pii-vault` 1.5.7
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -82,6 +82,15 @@ dieselben Entscheidungen.
   darf nicht zu einer „schöneren“ Schreibweise werden.
 - Die Nummern gelten **je Chat**. `[[PERSON_1]]` ist in zwei Chats nicht dieselbe Person.
 - Unbekannte Platzhalter (vom Modell erfunden) bleiben unverändert stehen.
+- **Dateien und Programme enthalten echte Werte** (ab Plugin 0.19.1 dem Modell auch so gesagt):
+  Schreibt das Modell `[[PHONE_NUMBER_1]]` in eine Datei, steht dort die Nummer; liest es die
+  Datei, sieht es wieder den Platzhalter. Ein `grep` oder ein Python-Skript, das in der Datei
+  nach dem *Namen* eines Platzhalters sucht (`PHONE_NUMBER`), findet deshalb nichts – das ist
+  richtig. Der Hinweis an das Modell sagt das ausdrücklich, damit es den „Fehler“ nicht zu
+  reparieren versucht. Anlass: Handtest vom 06.12.2026 (rhapsody-4.1, Kreditakte), in dem das
+  Modell über rund 15 Schritte mit `edit`, `grep` und Python einen Platzhalter in seiner Datei
+  „reparieren“ wollte. Die eigentliche Ursache war ein Fehler im Dienst (Abschnitt 5.3,
+  Telefon: Klammer vor der Nummer, bis Dienst 1.5.6).
 
 ## 4. Was wie gründlich durchsucht wird
 
@@ -304,6 +313,23 @@ Datei, die das Modell schreibt, und ist deshalb nicht die Voreinstellung.
 Nicht erfasst (bleibt geprüft wie bisher): eine Datei, die du an deine Eingabe anhängst, und
 eine Datei, die ein Befehl ausgibt (`bash cat x.sql`).
 
+### 4.3 Ansichten im Chat (brain-setup 0.16.0, Stand Plugin 0.19.1)
+
+Wie die Wege der Ansichten (`brain-ansicht`, Formulare, Auswertungen) geprüft werden – geprüft am
+06.12.2026, keine eigene Ausnahme nötig:
+
+| Weg | Prüfung | Warum |
+|---|---|---|
+| Antwort des Modells mit Ansicht | zurückübersetzt; die App zeigt echte Werte | wie jede Antwort |
+| Formular abgeschickt (Lesezeile `displayText` und JSON `werte` in **einer** Nutzernachricht) | volle Prüfung, mit Prüfdialog | neu getippte Werte gehen sonst ungeschützt an das Cloud-Modell. Vorbelegte Werte sind dem Tresor bekannt und bekommen **denselben** Platzhalter; beide Teile der Nachricht tragen dieselbe Schreibweise, also auch denselben Platzhalter. Bewertete Werte lösen keinen Dialog aus |
+| Reparatur einer kaputten Ansicht (versteckte synthetische Nachricht) | nur Bekanntes | opencode führt sie als `synthetic`, nicht als Eingabe (Tabelle in Abschnitt 4) |
+| `ansichten.py check`, `read` auf eigene Dateien | nur Bekanntes (Abschnitt 4.2, Hilfsdateien) | die Datei hat das Modell geschrieben; sie enthält die echten Werte |
+| »Im Chat nachfragen« mit Ausschnitt einer Auswertung (neuer Chat) | volle Prüfung, mit Prüfdialog | die Zeilen stammen aus `daten.json`, also aus Systemen des Nutzers, nicht vom Modell |
+| »Im Chat nachfragen« mit dem Chat des Laufs | Werte des Laufs bleiben bei ihren Platzhaltern | derselbe Tresor |
+
+Das `v2` aus dem Handtest kam nicht aus dem Formular-Rückweg, sondern aus dem Lesen der eigenen
+Datei (Telefonnummer in Klammern, Abschnitt 5.3).
+
 ## 5. Erkennung
 
 ### 5.1 Vorbereitung des Texts
@@ -354,7 +380,7 @@ Entscheidungen.
 | `ORGANIZATION` | spaCy; Muster „Name + Rechtsform“ (`GmbH`, `Ges.m.b.H.`, `AG`, `KG`, `e.U.`, `GmbH & Co KG`, `Ltd.`, `Inc.` …) | Die Rechtsform zählt nicht: `ACME Ges.m.b.H.`, `ACME GmbH`, `Acme` sind eins; ähnliche Kerne (Tippfehler) werden zusammengeführt | Der Kern muss mindestens 4 Zeichen haben, damit kurze Kürzel nicht verschmelzen. spaCy zerschneidet „Ges.m.b.H.“; die Rechtsform wird wieder angefügt. |
 | `LOCATION` | spaCy (Orte, Länder), höchstens drei Wörter | wie geschrieben, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaut-Schreibung | Städte und Länder werden als Fund gemeldet; einmal „Fehlalarm“ genügt für immer. |
 | `STREET_ADDRESS` | Muster: Straße mit Hausnummer (`…straße`, `…gasse`, `…platz`, `…weg`, `…ring` …, auch `Mariahilfer Straße 42/3`); PLZ mit Ort (`A-1070 Wien`; `1070 Wien` nur neben einem Adresswort) | `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`, `Mariahilferstrasse 42/3` sind eins; ebenso `A-1070 Wien` und `1070 Wien` (siehe 5.7) | Straße und PLZ/Ort sind zwei getrennte Werte. |
-| `PHONE_NUMBER` | Muster für AT/DE/CH und international, geprüft mit libphonenumber (nur gültige Nummern) | Alle Schreibweisen einer Nummer sind **ein** Wert: `+43 (0) 664 …`, `0043-664/…`, `+43 -0664 …`, `0664 …`. Gedeckt wird über die Ziffernfolge mit beliebigen Trennzeichen und Vorwahl-Schreibungen, auch über Zeilenumbrüche | Datumsangaben (`01.02.2026`) und beliebige Ziffernfolgen sind keine Nummern. Jede Schreibweise wird wieder zu sich selbst. Keine Telefonnummer sind Dezimalbrüche (`0.352941`, etwa Farbwerte) und ein Datum mit der Stunde einer Uhrzeit dahinter (`05/05/2025 12` aus Dateilisten); ab Dienst 1.5.2. |
+| `PHONE_NUMBER` | Muster für AT/DE/CH und international, geprüft mit libphonenumber (nur gültige Nummern) | Alle Schreibweisen einer Nummer sind **ein** Wert: `+43 (0) 664 …`, `0043-664/…`, `+43 -0664 …`, `0664 …`. Gedeckt wird über die Ziffernfolge mit beliebigen Trennzeichen und Vorwahl-Schreibungen, auch über Zeilenumbrüche | Datumsangaben (`01.02.2026`) und beliebige Ziffernfolgen sind keine Nummern. Jede Schreibweise wird wieder zu sich selbst. Keine Telefonnummer sind Dezimalbrüche (`0.352941`, etwa Farbwerte) und ein Datum mit der Stunde einer Uhrzeit dahinter (`05/05/2025 12` aus Dateilisten); ab Dienst 1.5.2. **Klammern nur paarweise** (ab Dienst 1.5.7): `(0)` und die Vorwahl in Klammern (`(0662) 123456`, `(0662)123456`) gehören zur Nummer; eine Klammer davor ohne ihre schließende gehört zum Satz. Bis 1.5.6 wurde aus `Petra Steiner (0662 123456)` der Text `[[PHONE_NUMBER_1v2]])` – die öffnende Klammer steckte in einer zweiten Schreibweise, das Modell sah eine Klammer zu wenig und schrieb sie vergeblich immer wieder dazu. Die Vorwahl in Klammern wurde unter bekannten Werten (Prüfstufe „nur Bekanntes“) gar nicht gedeckt. |
 | `EMAIL_ADDRESS` | Presidio | ohne Rücksicht auf Groß-/Kleinschreibung | |
 | `IBAN_CODE` | Presidio, mit Prüfsumme | Leerzeichen, Bindestriche, Zeilenumbrüche zwischen den Zeichen zählen nicht | |
 | `BIC_CODE` | Muster, **nur** neben einem Wort wie BIC, SWIFT, Bank, IBAN, Konto | wie IBAN | Ohne Kontext wäre jedes achtstellige Großbuchstabenwort ein Fund. |
@@ -546,7 +572,7 @@ fünf Buchstaben werden nicht abgekürzt gesucht.
 |---|---|---|
 | Firma | Rechtsform und ihre Schreibung (`Ges.m.b.H.`, `GmbH`, `AG`), Groß-/Kleinschreibung des Namens (`ALPENTECH`, `alpentech`), Umlaut-Schreibung; beim Erkennen auch Tippfehler (Kern zu mindestens 90 % gleich) | Getrenntschreibung (`Alpen Tech`), Kürzel und Langform (`ÖBB` / `Österreichische Bundesbahnen`), Kerne unter 4 Zeichen |
 | Ort | Groß-/Kleinschreibung, Umlaut-Schreibung (`St. Poelten`) | Abkürzung und Langform (`St.` / `Sankt`), Ableitungen (`Wiener`), `St.Pölten` ohne Leerzeichen |
-| Telefon | jede Schreibung derselben Nummer: Ländervorwahl `+43` / `0043` / keine, `(0)`, Leerzeichen, Bindestriche, Schrägstriche, Punkte, Zeilenumbrüche | – |
+| Telefon | jede Schreibung derselben Nummer: Ländervorwahl `+43` / `0043` / keine, `(0)`, Vorwahl in Klammern (ab Dienst 1.5.7), Leerzeichen, Bindestriche, Schrägstriche, Punkte, Zeilenumbrüche | eine Klammer ohne Gegenstück vor der Nummer: gehört zum Satz, nicht zum Wert (ab Dienst 1.5.7) |
 | E-Mail | Groß-/Kleinschreibung | – |
 | IBAN, BIC, Kartennummer, UID, Firmenbuch-, Steuer-, SV-, Ausweisnummer | Groß-/Kleinschreibung; Leerzeichen, Bindestrich, Schrägstrich oder Punkt zwischen den Zeichen | zwei Trennzeichen hintereinander an Stellen, an denen die aufgenommene Schreibung keines hatte |
 
