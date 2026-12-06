@@ -1,6 +1,6 @@
 {
   "name": "opencode4brain",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "type": "module",
   "private": true,
   "description": "opencode plugin: PII protection with a Presidio vault service (mask before the model, review findings in terminal and desktop) and MoA details of the llm-router; a Python environment and skills for Office and PDF files, with designed Word, PowerPoint and PDF documents from Markdown; the skill make-it-click with narrated explainer videos made on the machine",

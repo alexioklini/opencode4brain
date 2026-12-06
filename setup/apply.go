@@ -5,6 +5,7 @@ package main
 // undone while a session is running.
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -225,6 +226,7 @@ func (r *runner) run() int {
 
 	// ---- configuration
 	configChanged, backup, hadConfig, pending := r.config(&restart)
+	r.serviceEnv(&restart)
 
 	// ---- the service takes the new state
 	targets := make([]string, 0, len(m.Config.Plugins))
@@ -602,4 +604,46 @@ func withoutReexec(env []string) []string {
 		}
 	}
 	return out
+}
+
+// serviceEnvironment is what the opencode service runs with on every device: without Claude
+// Code's skills, CLAUDE.md and rules (opencode loads them from ~/.claude unless told not to),
+// so only the configuration brain-setup gives counts. Terminal, desktop and the app's chat all
+// talk to the service.
+var serviceEnvironment = [][2]string{{"OPENCODE_DISABLE_CLAUDE_CODE", "1"}}
+
+// serviceEnv sets what is missing with `opencode service set env` and has the service
+// restarted; like the configuration it waits while a session runs.
+func (r *runner) serviceEnv(restart *bool) {
+	e := r.e
+	if !exists(e.cliPath()) {
+		return
+	}
+	out, err := e.run(30*time.Second, e.cliPath(), "service", "get")
+	var current struct {
+		Env map[string]string `json:"env"`
+	}
+	if err != nil || json.Unmarshal([]byte(strings.TrimSpace(out)), &current) != nil {
+		e.say("Hinweis: Einstellungen des opencode-Dienstes nicht lesbar (%v)", err)
+		return
+	}
+	for _, kv := range serviceEnvironment {
+		if current.Env[kv[0]] == kv[1] {
+			continue
+		}
+		label := "opencode-Dienst: " + kv[0] + "=" + kv[1]
+		switch {
+		case r.dry:
+			r.deviations = append(r.deviations, label)
+		case r.isBusy():
+			r.deferred = append(r.deferred, label+busyNote)
+		default:
+			if _, err := e.run(30*time.Second, e.cliPath(), "service", "set", "env", kv[0], kv[1]); err != nil {
+				r.problems = append(r.problems, label+": "+err.Error())
+				continue
+			}
+			r.done = append(r.done, label)
+			*restart = true
+		}
+	}
 }

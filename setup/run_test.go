@@ -44,6 +44,8 @@ case "$1 $2" in
     done
     echo ']}' ;;
   "service restart") echo restarted ;;
+  "service get") cat "$D/service" 2>/dev/null || echo '{}' ;;
+  "service set") printf '{"env":{"%s":"%s"}}' "$4" "$5" > "$D/service" ;;
   "api experimental.automation.list") cat "$D/automations" 2>/dev/null || echo '{"data":[]}' ;;
   "api experimental.automation.delete") echo '{"data":{}}' ;;
   "api experimental.automation.create")
@@ -207,6 +209,10 @@ func TestFreshDeviceToWantedState(t *testing.T) {
 	}
 	if !strings.Contains(d.read("fake", "calls"), "service restart") {
 		t.Error("service was not restarted")
+	}
+	// The service runs without Claude Code's skills and CLAUDE.md.
+	if !strings.Contains(d.read("fake", "calls"), "service set env OPENCODE_DISABLE_CLAUDE_CODE 1") {
+		t.Error("service environment was not set")
 	}
 
 	// In order now; a further run changes nothing and does not restart.
@@ -516,4 +522,26 @@ func TestChangesNeedTheAdminKey(t *testing.T) {
 func platformKey() string {
 	e := &env{goos: runtime.GOOS, goarch: runtime.GOARCH}
 	return e.platform()
+}
+
+// The service environment: a check reports it missing, a running session defers it, the next
+// run sets it and restarts the service.
+func TestServiceEnvironment(t *testing.T) {
+	d := setUp(t)
+	d.write("{}", "fake", "service")
+	d.expect(d.run("check"), exitDeviates)
+	if !strings.Contains(d.out.String(), "OPENCODE_DISABLE_CLAUDE_CODE=1") {
+		t.Errorf("check: %s", d.out.String())
+	}
+	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
+	d.expect(d.run("apply"), exitDeferred)
+	if strings.Contains(d.read("fake", "calls"), "service set") {
+		t.Fatal("set while a session is running")
+	}
+	os.Remove(d.path("fake", "active"))
+	d.expect(d.run("apply"), exitOK)
+	calls := d.read("fake", "calls")
+	if !strings.Contains(calls, "service set env OPENCODE_DISABLE_CLAUDE_CODE 1") || !strings.Contains(calls, "service restart") {
+		t.Errorf("calls: %s", calls)
+	}
 }

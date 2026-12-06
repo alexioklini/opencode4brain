@@ -180,6 +180,12 @@ gefragt (außer mit `--force`).
 6. **Konfiguration** zusammenführen (Abschnitt 5), vorher eine Sicherung
    `opencode.json.vor-setup-<Stand>-<Zeit>` daneben; die jüngsten fünf bleiben, ältere eigene
    Sicherungen des Nutzers werden nie angefasst.
+   **Ohne Claude-Inhalte** (seit 0.15.0): Danach setzt der Lauf `OPENCODE_DISABLE_CLAUDE_CODE=1`
+   in die Umgebung des opencode-Dienstes (`opencode service set env …`, prüfbar mit
+   `opencode service get`), sonst lädt opencode auch Skills aus `~/.claude/skills`, `CLAUDE.md`
+   und Regeln von Claude Code. Terminal, Desktop und der Chat der App laufen über den Dienst. Ein
+   fehlender Eintrag gilt als Abweichung, wartet wie die Konfiguration auf eine laufende Sitzung
+   und führt zu einem Neustart des Dienstes.
 7. **Dienst neu starten und warten**, bis er jedes verlangte Plugin als geladen meldet
    (`opencode api plugin.list`, Zustand `active`). Meldet er eines als fehlgeschlagen oder
    läuft die Wartezeit ab (`readyTimeoutSeconds`, sonst 10 Minuten), wird die Sicherung
