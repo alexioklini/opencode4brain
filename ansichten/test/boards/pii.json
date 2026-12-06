@@ -1,0 +1,145 @@
+{
+ "note": "PII-Platzhalter, die stehen geblieben sind (pii-placeholder): nur ansichten.py prüft das, setup/board.go noch nicht – deshalb nicht in invalid.json, das auch board_test.go liest.",
+ "pages": [
+  {
+   "name": "Platzhalter stehen geblieben",
+   "board": {
+    "board": 1,
+    "title": "Brief an [[PERSON_1]]",
+    "data": {
+     "x": {
+      "columns": {
+       "kunde": "text",
+       "iban": "text"
+      },
+      "rows": [
+       {
+        "kunde": "Huber",
+        "iban": "[[IBAN_3]]"
+       }
+      ]
+     }
+    },
+    "layout": [
+     {
+      "type": "table",
+      "data": "x",
+      "columns": [
+       "kunde",
+       "iban"
+      ]
+     },
+     {
+      "type": "text",
+      "text": "Rückfrage an [[EMAIL_ADDRESS_2]] und [[PERSON_1]]"
+     }
+    ]
+   },
+   "want": [
+    "pii-placeholder title",
+    "pii-placeholder data.x.rows[0].iban",
+    "pii-placeholder layout[1].text"
+   ]
+  },
+  {
+   "name": "eckige Klammern ohne Platzhalter",
+   "board": {
+    "board": 1,
+    "title": "[[Notiz]] [[A_b]] [x_1]",
+    "layout": [
+     {
+      "type": "text",
+      "text": "[[PERSON]]"
+     }
+    ]
+   },
+   "want": []
+  },
+  {
+   "name": "Platzhalter mit Fassung",
+   "board": {
+    "board": 1,
+    "title": "Antwort an [[EMAIL_ADDRESS_2v2]]",
+    "layout": [
+     {
+      "type": "kpi",
+      "label": "Konto [[IBAN_1v10]]",
+      "value": "1"
+     }
+    ]
+   },
+   "want": [
+    "pii-placeholder title",
+    "pii-placeholder layout[0].label"
+   ]
+  }
+ ],
+ "data": {
+  "board": {
+   "board": 1,
+   "title": "T",
+   "data": {
+    "kunden": {
+     "columns": {
+      "name": "text",
+      "iban": "text"
+     }
+    }
+   },
+   "layout": [
+    {
+     "type": "table",
+     "data": "kunden"
+    }
+   ]
+  },
+  "cases": [
+   {
+    "name": "Platzhalter in der Datendatei",
+    "data": {
+     "kunden": [
+      {
+       "name": "Huber",
+       "iban": "[[IBAN_3]]"
+      },
+      {
+       "name": "[[PERSON_1v2]]",
+       "iban": null
+      }
+     ]
+    },
+    "want": [
+     "pii-placeholder kunden[0].iban",
+     "pii-placeholder kunden[1].name"
+    ]
+   },
+   {
+    "name": "Platzhalter unter rows",
+    "data": {
+     "kunden": {
+      "rows": [
+       {
+        "name": "[[PERSON_12]]"
+       }
+      ]
+     }
+    },
+    "want": [
+     "pii-placeholder kunden.rows[0].name"
+    ]
+   },
+   {
+    "name": "ohne Platzhalter",
+    "data": {
+     "kunden": [
+      {
+       "name": "[[Huber]]",
+       "iban": "AT61 1904 3002 3457 3201"
+      }
+     ]
+    },
+    "want": []
+   }
+  ]
+ }
+}

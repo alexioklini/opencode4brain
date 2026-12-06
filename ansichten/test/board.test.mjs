@@ -1,5 +1,5 @@
-// Tests for board.js (node --test setup/ui/board.test.mjs): expressions as in Go
-// (testdata/boards/expressions.json), German formats, and every valid page of the model test
+// Tests for board.js (cd ansichten && node --test test/): expressions as in Go and ansichten.py
+// (test/boards/expressions.json), German formats, and every valid page of the model test
 // drawn with a small DOM of its own (no npm package).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const boards = join(here, '..', 'testdata', 'boards');
+const boards = join(here, 'boards');
 
 // board.js as the window loads it: a plain script that sets BrainBoard.
 const sandbox = {};
-vm.runInNewContext(readFileSync(join(here, 'board.js'), 'utf8'), sandbox, { filename: 'board.js' });
+vm.runInNewContext(readFileSync(join(here, '..', 'skills', 'brain-ansichten', 'ui', 'board.js'), 'utf8'), sandbox, { filename: 'board.js' });
 const B = sandbox.BrainBoard;
 
 // ---------------------------------------------------------------- a minimal DOM

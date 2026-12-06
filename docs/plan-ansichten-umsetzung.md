@@ -7,6 +7,32 @@ Fertig sind 4.0 (Modelltest), 4.1 (`setup/board.go`, `board-schema`/`board-check
 Start in einer frischen Sitzung: „Setze `docs/plan-ansichten-umsetzung.md` Welle 1 um.“
 Nach jeder Welle diesen Auftrag fortschreiben: Stand je Schritt, Abweichungen, offene Punkte.
 
+## Stand
+
+**Entscheidung 06.12.2026: Ansichten sind ein eigenes Plugin `ansichten/`** (`opencode-ansichten`,
+eigene Version, Tags `ansichten-vX.Y.Z`, Manifest-Eintrag
+`git+https://github.com/alexioklini/opencode4brain.git#ansichten-vX.Y.Z::path:ansichten`), nach dem
+Muster von `wiki/`: `server.js` kopiert beim Start `skills/brain-ansichten/` (Skill, `scripts/`, `ui/`)
+nach `<config>/skills/brain-ansichten`, eine neuere installierte Fassung bleibt. Ins Plugin kommt alles
+außer der App-Anbindung; brain-setup bindet nur an (Menü, Läufe, Chat-Erkennung) und liest Renderer und
+Prüfung aus dem installierten Skill.
+
+Gewandert (Stand Plugin 1.0.0, **nicht released**):
+
+| vorher | jetzt |
+|---|---|
+| `setup/ui/board.js`, `setup/ui/board.css` (4.2) | `ansichten/skills/brain-ansichten/ui/` |
+| `setup/ui/board.test.mjs` | `ansichten/test/board.test.mjs` |
+| `setup/testdata/board-preview.html` | `ansichten/dev/board-preview.html` (Hauptverzeichnis über HTTP ausliefern) |
+| `setup/testdata/boards/` | `ansichten/test/boards/` (liest vorerst auch `setup/board_test.go`) |
+| `setup/board.go` (Prüfung 4.1) | portiert nach `ansichten/skills/brain-ansichten/scripts/ansichten.py` (`schema`, `check`, `check --json`, `check-data`); gleiche Ergebnisse wie Go auf allen Fällen und im Vergleichstest mit Zufallsseiten; dazu `pii-placeholder` (Seite, Zeilen im Block, Datendatei; Fälle in `test/boards/pii.json`) |
+| Skilltext 4.4a (`boardSkill` in `local_cli.go`, Branch nicht gemergt) | `ansichten/skills/brain-ansichten/SKILL.md`, Aufrufe über `ansichten.py` |
+
+Noch in brain-setup und erst mit der Anbindung zu entfernen: `setup/board.go`, `board-schema` und
+`board-check` in `setup/local_cli.go`, `setup/board_test.go`. Tests: `cd ansichten && npm run check`
+(Node + Python) und `cd setup && go test .`. Die Pfade unten (`setup/ui/board.js`, `testdata/boards`)
+sind die alten; es gilt die Tabelle.
+
 ## Rollen
 
 **Hauptsitzung** (plant, führt zusammen, gibt frei):
@@ -38,7 +64,7 @@ oder `setup/agents.go` ändern. Oberflächenschritte laufen nacheinander.
   Fehlermeldung. Deutsch, Aussehen von 0.14.0 (Variablen aus `app.css`, Systemschrift, Diagramme
   monochrom, Farbe nur für `tone` und Verweise), hell und dunkel über `data-scheme`.
 - Maßgebliche Modelle: rhapsody-4.1 und canto-4. Klappt es mit beiden, reicht das.
-- Ausdrücke rechnen in Go und JavaScript gleich: `setup/testdata/boards/expressions.json` ist die Messlatte
+- Ausdrücke rechnen in Go, Python und JavaScript gleich: `ansichten/test/boards/expressions.json` ist die Messlatte
   (Runden halb weg von 0, „kein Wert“ statt Fehler, Text-Zahlen zählen als Zahl).
 - Doku vor jedem Commit: README (Zeile `plan-ansichten`, Zeile `setup.md`), `docs/setup.md`, betroffene docs.
 - Nach Änderung an `opencode.json`-Erzeugung: JSON parsen und `opencode plugin list` prüfen.
@@ -49,10 +75,10 @@ oder `setup/agents.go` ändern. Oberflächenschritte laufen nacheinander.
 |---|---|
 | brain-setup | `cd setup && go vet . && go test .` (ganze Suite, ca. 20 s) |
 | Oberfläche: aufgerufene Funktionen definiert | in `go test .` (`ui_test.go`); neue `ui/*.js` dort eintragen |
-| board.js | neuer Node-Test `setup/ui/board.test.mjs` (`node --test`), liest `testdata/boards/*.json` |
+| Plugin ansichten | `cd ansichten && npm run check` (board.js, Installation, `ansichten.py`; liest `test/boards/*.json`) |
 | Plugin | `npm test` im Hauptverzeichnis (nur falls berührt) |
 | Router | `cd ../llm-router && python3 -m pytest tests/test_agents.py tests/test_agent_scopes.py -q` |
-| Prüfer gegen echte Antworten | `agents local board-check` über `testdata/boards/valid/*.json` (in `board_test.go`) |
+| Prüfer gegen echte Antworten | `ansichten/test/boards/valid/*.json` in `test_ansichten.py` und (vorerst) `board_test.go` |
 
 ## Welle 1 – parallel, kein Release
 
