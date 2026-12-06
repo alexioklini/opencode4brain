@@ -15,8 +15,8 @@ Wiki 2.0.0, Plugin 0.17.0, PII-Dienst 1.5.6. Was sich seit 4.1 geändert hat und
   Zustände und Links, Systemschrift, Überschriften ohne Großbuchstaben, Symbole einfarbig in dünner Linie.
   Der Renderer folgt dem (Abschnitt „Renderer in der App“).
 Grundlage: OpenUI-Recherche vom 03.12.2026 (thesysdev/openui, Klon nur gelesen).
-Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen. Es zeigt Inhalte und
-Aufbau; Farben und Symbole sind noch die vor 0.14.0 und gelten nicht mehr.
+Mockup aller Einsatzzwecke: `ansichten-mockup.html` im Hauptverzeichnis, im Browser öffnen. Seit 06.12.2026 im
+Aussehen von 0.14.0 (Farben der App, Diagramme monochrom, Umschalter Automatisch/Hell/Dunkel oben links).
 Auftrag 4.0 (erledigt): `docs/plan-ansichten-4.0.md`. Nächster Schritt: 4.2.
 
 ## Ziel
@@ -403,9 +403,11 @@ weil es weiß, woher sie kamen. Danach läuft alles wie bei Nr. 1.
   `--ok`/`--warn`/`--err`, `--link`), Systemschrift, Überschriften ohne Großbuchstaben, keine farbigen
   Kacheln, Symbole einfarbig in dünner Linie. Farbe trägt nur Bedeutung: `tone` (Ampel, Kennzahl, Spalten
   vom Typ `tone`) und Verweise.
-  - Diagramme mit einer Reihe in Tinte; mehrere Reihen in Abstufungen von Tinte und Grau, bei Linien dazu
-    gestrichelt bzw. mit Punkten, damit sie auch ohne Farbe zu unterscheiden sind. Höchstens fünf Reihen,
-    der Rest als „Weitere“.
+  - **Diagramme monochrom** (entschieden 06.12.2026): eine Reihe in Tinte; mehrere Reihen, Ring-Segmente und
+    gestapelte Balken in fünf Abstufungen von Tinte bis Hellgrau (abwechselnd dunkel/hell, gestapelte Teile
+    mit schmaler Trennlinie), Linien zusätzlich durchgezogen, gestrichelt, gepunktet. Höchstens fünf Reihen,
+    der Rest als „Weitere“. Auch Diagramme nach Status bleiben monochrom; farbig sind nur Spalten vom Typ
+    `tone`, Kennzahlen mit `tone` und die Ampel.
   - Hell und dunkel über `data-scheme` wie das Fenster; im Chat (Weg A) gelten dieselben Werte, weil
     `embed.css` die Variablen der opencode-Oberfläche auf die der App setzt.
   - Die Bausteine kommen in eine eigene Datei `ui/board.css`, die Fenster und Chat laden.
@@ -521,7 +523,7 @@ Der Router bleibt inhaltsfrei. Nötig sind:
 |---|---|---|---|
 | 4.0 | **Modelltest:** die Einsatzzwecke 1–10 als Aufgaben mit den Modellen des Routers, JSON gegen OpenUI Lang; gemessen werden gültig beim ersten Mal und nach der Reparatur, außerdem ob das LLM von selbst merkt, wann eine Ansicht passt. **Dazu** Weg A (im Chat ersetzen) an opencode 2.4.3 ausprobieren | Skript in `tools/`, über den Router | 1–2 Tage |
 | 4.1 | Format, `board.go` (Prüfung und Ausdrücke), Testfälle, `board-schema`/`board-check` – **erledigt 05.12.2026** | brain-setup | 2–3 Tage |
-| 4.2 | Renderer `ui/board.js` und `ui/board.css` mit Bausteinen, SVG-Diagrammen und Filtern im Aussehen von 0.14.0; Vorschau; Ausdrücke gegen `testdata/boards/expressions.json`; Mockup im neuen Aussehen | brain-setup | 3–4 Tage |
+| 4.2 | Renderer `ui/board.js` und `ui/board.css` mit Bausteinen, SVG-Diagrammen und Filtern im Aussehen von 0.14.0 (Vorlage: das Mockup); Vorschau; Ausdrücke gegen `testdata/boards/expressions.json` | brain-setup | 3–4 Tage |
 | 4.3 | Ausgabetyp `board` im Lauf: Datendatei prüfen, im Verlauf ablegen, Menüpunkt „Auswertungen“, frühere Stände, Vergleich der Kennzahlen; Einstellung „Wissen“ der Auswertung (Sammlungen, nur diese / zusätzlich) im Editor und im Lauf | brain-setup | 2 Tage |
 | 4.3a | Aktualisieren ohne LLM: Feld `fetch`, `board-refresh`, Befehls-Automation, Grenzen, Rückfall auf den Agentenlauf; „Nur melden, wenn“; Verhalten bei Updates | brain-setup | 2 Tage |
 | 4.3b | Chatliste: Läufe von Auswertungen und automatischen Agenten ausblenden, archivieren, unter „Braucht dich“ nur bei Bedarf | brain-setup | 1 Tag |
@@ -603,7 +605,6 @@ Noch offen und mit Vorschlag:
 - **Zentrale Auswertung neu laden:** nur Verantwortliche.
 - **Sammlungen eines Laufs (entschieden 06.12.2026):** Einstellung je Auswertung – gewählte Sammlungen und
   „nur diese“ (Vorgabe, bei jedem gleich) oder „zusätzlich zu meinen“. Abschnitt „Wissen als Quelle“.
-- **Diagrammfarben (neu, 06.12.2026):** Reihen in Abstufungen von Tinte und Grau statt bunter Palette,
-  passend zu 0.14.0; Farbe bleibt Zuständen vorbehalten.
-- **Mockup (neu, 06.12.2026):** wird mit 4.2 im Aussehen von 0.14.0 neu gezeichnet; bis dahin gilt es nur für
-  Inhalt und Aufbau.
+- **Diagrammfarben (entschieden 06.12.2026):** Abstufungen in Monochrom statt bunter Palette; Farbe bleibt
+  `tone` vorbehalten.
+- **Mockup (erledigt 06.12.2026):** im Aussehen von 0.14.0 neu gezeichnet, hell und dunkel.
