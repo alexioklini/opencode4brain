@@ -469,9 +469,9 @@ func (a *appServer) changeInChat(key, dir string) (string, error) {
 		return "", err
 	}
 	if def.Scope != localScope {
-		return "", fmt.Errorf("Diese Auswertung lässt sich hier nicht ändern.")
+		return "", fmt.Errorf("Diese KI-Applikation lässt sich hier nicht ändern.")
 	}
-	return a.chatWith(dir, fmt.Sprintf("Ich möchte die Auswertung „%s“ ändern (%s).", def.Name, agentKey(*def)))
+	return a.chatWith(dir, fmt.Sprintf("Ich möchte die KI-Applikation „%s“ ändern (%s).", def.Name, agentKey(*def)))
 }
 
 // followUpInChat: »Im Chat nachfragen« – the chat of the run whose state is shown, if it had one
@@ -485,7 +485,7 @@ func (a *appServer) followUpInChat(key, runID, question, context string) (map[st
 		return nil, err
 	}
 	if def.Output.Type != "board" {
-		return nil, fmt.Errorf("Das ist keine Auswertung.")
+		return nil, fmt.Errorf("Das ist keine KI-Applikation.")
 	}
 	key = agentKey(*def)
 	dir := ""
@@ -508,7 +508,7 @@ func (a *appServer) followUpInChat(key, runID, question, context string) (map[st
 	if strings.HasPrefix(dir, e.base) {
 		dir = "" // the evaluation's own folder of this program: the chat goes to the home folder
 	}
-	text := truncate(question, boardQuestionMax) + "\n\nZur Auswertung „" + def.Name + "“ (" + key + ")"
+	text := truncate(question, boardQuestionMax) + "\n\nZur KI-Applikation „" + def.Name + "“ (" + key + ")"
 	if context = strings.TrimSpace(context); context != "" {
 		text += ":\n\n" + truncate(context, boardContextMax)
 	}

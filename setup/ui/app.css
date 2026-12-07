@@ -844,3 +844,6 @@ tr.w-r:hover td { background: var(--hover); }
   html[data-print="bchat"] select.bchat-pick { -webkit-appearance: none; appearance: none; border: 0; background: none; padding: 0; height: auto; }
   html[data-print="bchat"] .bchat-body { overflow: visible; padding: 0; }
 }
+/* »Fähigkeiten und Rechte« of an agent: the chat's bar inside a card */
+.ac-bar { padding: 0; border: 0; background: none; flex-wrap: wrap; }
+.ac-marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

@@ -691,7 +691,7 @@ func agentsCommand(e *env, o *options) int {
 			return exitProblem
 		}
 		if def.Output.Type != "board" {
-			fmt.Fprintln(e.out, "Das ist keine Auswertung.")
+			fmt.Fprintln(e.out, "Das ist keine KI-Applikation.")
 			return exitProblem
 		}
 		if !def.hasFetch() {

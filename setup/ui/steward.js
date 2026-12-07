@@ -241,7 +241,7 @@ function remotePage(id) {
 function changesOf(def, current) {
   if (!current) return [];
   var out = [], same = function (k) { return JSON.stringify(def[k] || null) === JSON.stringify(current[k] || null); };
-  [['name', 'Name'], ['description', 'Kurzbeschreibung'], ['inputs', 'Formular'], ['prompt', 'Auftrag'], ['title', 'Titel des Chats'],
+  [['name', 'Name'], ['description', 'Kurzbeschreibung'], ['inputs', 'Eingabe'], ['prompt', 'Auftrag'], ['title', 'Titel des Chats'],
     ['output', 'Ergebnis'], ['model', 'Modell'], ['permissions', 'Rechte'], ['board', 'Seite'], ['fetch', 'Programm zum Datenholen'],
     ['knowledge', 'Wissen']].forEach(function (x) { if (!same(x[0])) out.push(x[1]); });
   return out;
@@ -257,9 +257,9 @@ function reviewSheet(x) {
     (x.kind === 'change' ? '<div class="callout">' + icon('pencil') + '<span>Geändert: ' + esc(changes.join(', ') || 'nichts Erkennbares') + '</span></div>' : '') +
     '<div class="rows">' +
       '<div class="row"><span class="row-label">Tut</span><span class="row-value">' + esc(d.description || '–') + '</span></div>' +
-      '<div class="row"><span class="row-label">Formular</span><span class="row-value">' + fields + '</span></div>' +
+      '<div class="row"><span class="row-label">Eingabe</span><span class="row-value">' + fields + '</span></div>' +
       '<div class="row"><span class="row-label">Ergebnis</span><span class="row-value">' + (d.output && d.output.type === 'file' ? 'Datei ' + esc(shown.output.name || '')
-        : board ? 'Auswertung' : 'Antwort im Chat') + '</span></div>' +
+        : board ? 'KI-Applikation' : 'Antwort im Chat') + '</span></div>' +
       (board ? '<div class="row"><span class="row-label">Sammlungen</span><span class="row-value">' + (colls.length
         ? '<ul class="problems">' + colls.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : 'keine') + '</span></div>' : '') +
     '</div>' + (shown.prompt || !board ? '<div class="section-title" style="margin-top:12px">Auftrag</div><div class="run-reply">' + esc(shown.prompt || '') + '</div>' : '') +
@@ -564,7 +564,7 @@ function viewShareSheet(s) {
   }).filter(Boolean);
   sheet('<div class="sheet-head"><div class="sheet-title">' + esc(d.name || s.name) + '</div><div class="muted">von ' + esc(s.from_name) + '</div></div>' +
     '<div class="sheet-body">' + (d.description ? '<p>' + esc(d.description) + '</p>' : '') +
-    ((d.inputs || []).length ? '<div class="section-title">Formular</div><div class="chips">' + d.inputs.map(function (f) { return '<span class="chip">' + esc(f.label || f.id) + '</span>'; }).join('') + '</div>' : '') +
+    ((d.inputs || []).length ? '<div class="section-title">Eingabe</div><div class="chips">' + d.inputs.map(function (f) { return '<span class="chip">' + esc(f.label || f.id) + '</span>'; }).join('') + '</div>' : '') +
     '<div class="section-title" style="margin-top:12px">Auftrag</div><div class="pre-box selectable">' + esc(toWords(d.prompt || '', d.inputs || [])) + '</div>' +
     '<div class="section-title" style="margin-top:12px">Ergebnis</div><div>' + (out.type === 'file' ? 'Datei' + (out.name ? ': ' + esc(toWords(out.name, d.inputs || [])) : '') : 'Antwort im Chat') + '</div>' +
     (allowed.length ? '<div class="section-title" style="margin-top:12px">Was der Agent darf</div><div>' + allowed.map(esc).join('<br>') + '</div>' : '') +

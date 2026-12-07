@@ -388,7 +388,7 @@ function sortedAutos() {
     });
 }
 function agentGroups(all) {
-  // Evaluations have their own menu entry (boards.js).
+  // Evaluations stand under »Zum Ansehen« (boards.js), the others under »Zum Starten«.
   var list = (state.agents || []).filter(function (a) { return (a.output || {}).type !== 'board' && (all || matches(a.name + ' ' + (a.description || ''))); });
   var known = {};
   var groups = (state.categories || []).slice().sort(function (x, y) { return (x.position || 0) - (y.position || 0); })
@@ -458,18 +458,12 @@ function drawSide() {
     html += '<div class="sub-list">' + (state.autos === null ? '<div class="empty"><span class="spinner small"></span></div>'
       : autos.length ? autos.map(autoItem).join('') : '<div class="empty">' + (state.autosError ? esc(state.autosError) : searching ? 'Keine Treffer.' : 'Keine Automationen.') + '</div>') + '</div>';
   }
-  var groups = state.agents ? agentGroups() : [];
-  var nAgents = groups.reduce(function (n, g) { return n + g.list.length; }, 0);
-  var openAgent = state.open.agent || (searching && nAgents > 0);
-  html += section('agent', 'spark', 'teal', 'Agenten', state.agents ? nAgents : null, openAgent);
+  // Agents are used under »KI-Applikationen« (boards.js); here they are made and looked after.
+  html += boardsSide();
+  var openAgent = state.open.agent;
+  html += section('agent', 'spark', 'teal', 'Agenten', null, openAgent);
   if (openAgent) {
     html += '<div class="sub-list">';
-    if (state.agents === null) html += '<div class="empty"><span class="spinner small"></span></div>';
-    else if (!nAgents) html += '<div class="empty">' + (searching ? 'Keine Treffer.' : 'Noch keine Agenten freigegeben.') + '</div>';
-    groups.forEach(function (g) {
-      if (groups.length > 1 || g.cat) html += '<div class="group sub"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + '</div>';
-      html += g.list.map(agentItem).join('');
-    });
     html += '<button class="item" data-go="mine"' + (isView('mine') || isView('edit') ? ' aria-current="true"' : '') + '>' +
       '<span class="item-i"><span class="chat-i">' + icon('pencil') + '</span></span><span class="item-main"><span class="item-title">Eigene Agenten</span>' +
       '<span class="item-sub">selbst erstellen</span></span></button>';
@@ -481,7 +475,6 @@ function drawSide() {
     }
     html += '</div>';
   }
-  html += boardsSide();
   html += wissenSide(searching);
   html += faehSide();
   html += '<div class="sep"></div>';
@@ -662,7 +655,7 @@ function drawPane() {
     else $('main').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
   } else if (v.kind === 'autos') { $('main').innerHTML = autosPage(); bindPage(); }
   else if (v.kind === 'auto') { $('main').innerHTML = autoPage(v.id); bindPage(); }
-  else if (v.kind === 'agents') { $('main').innerHTML = agentsPage(); bindPage(); }
+  else if (v.kind === 'agents') { $('main').innerHTML = minePage(); bindMine(); }
   else if (v.kind === 'agent') { $('main').innerHTML = agentPage(v.id); bindAgentPage(v.id); }
   else if (v.kind === 'history') { $('main').innerHTML = historyView(); bindHistory(); loadHistory(); }
   else if (v.kind === 'mine') { $('main').innerHTML = minePage(); bindMine(); }
@@ -703,7 +696,7 @@ function homePage() {
     '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
     '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
     '<div class="welcome-hints"><div>' + tile('clock', 'violet') + '<span><b>Automationen</b> laufen nach Plan; jeder Lauf ist ein Chat.</span></div>' +
-    '<div>' + tile('spark', 'teal') + '<span><b>Agenten</b> erledigen eine Aufgabe nach einem kurzen Formular.</span></div></div></div>';
+    '<div>' + tile('spark', 'teal') + '<span><b>Agenten</b> erledigen eine Aufgabe nach einer kurzen Eingabe.</span></div></div></div>';
 }
 
 // ---- automations ---------------------------------------------------------------------------
@@ -1161,7 +1154,7 @@ function historyView() {
     '<div id="hist-table"><div class="muted sessions-empty"><span class="spinner small"></span> Lade Läufe …</div></div></div>';
 }
 function bindHistory() {
-  $('hist-back').onclick = function () { go({ kind: 'agents' }); };
+  $('hist-back').onclick = function () { go({ kind: 'boards' }); };
   var h = state.hist;
   document.querySelectorAll('[data-scope]').forEach(function (b) {
     b.onclick = function () {

@@ -101,6 +101,9 @@ type specialAgent struct {
 	Board     json.RawMessage `json:"board,omitempty"`
 	Knowledge *agentKnowledge `json:"knowledge,omitempty"`
 	Fetch     string          `json:"fetch,omitempty"`
+	// Contract v2.2: the skills, connectors and collections a run uses, and nothing else
+	// (agent_caps.go); without it the agent runs as before.
+	Capabilities *agentCapabilities `json:"capabilities,omitempty"`
 }
 
 // agentsData is brain-agents.json: what the router assigned to this user (since 0.5.0; before,
@@ -283,11 +286,13 @@ func (e *env) api(op string, params map[string]string, body any, answer any) err
 // session beats one of opencode.json, so an agent that carries {"action": "skill", "resource":
 // "*", "effect": "allow"} keeps every skill that is »Auf Anfrage« on this device
 // (faehigkeiten_chat.go; docs/plan-skills-konnektoren-0-ergebnis.md, 4).
-func runRules(def specialAgent, v map[string]string) []json.RawMessage {
+func runRules(def specialAgent, v map[string]string, caps []json.RawMessage) []json.RawMessage {
 	var rules []json.RawMessage
 	for _, p := range def.Permissions {
 		rules = append(rules, json.RawMessage(fill(string(p), jsonEscaped(v))))
 	}
+	// The capabilities after the agent's own rules: they decide which skills and connectors it uses.
+	rules = append(rules, caps...)
 	// An agent that starts on an event works with the connector the event comes from, also
 	// when that is »Auf Anfrage« on this device (faehigkeiten_events.go).
 	if def.Run.Event != nil && def.Run.Event.Server != "" {
@@ -406,7 +411,11 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 			return nil, err
 		}
 	}
-	if missing := e.knowledgeMissing(def.Knowledge); missing != "" {
+	if def.Capabilities != nil {
+		if problem := e.capsProblem(def.Capabilities); problem != "" {
+			return nil, fmt.Errorf("%s", problem)
+		}
+	} else if missing := e.knowledgeMissing(def.Knowledge); missing != "" {
 		return nil, fmt.Errorf("Sammlung „%s“ ist nicht verfügbar.", missing)
 	}
 	title := def.Name
@@ -454,7 +463,13 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	if len(def.Model) > 0 && string(def.Model) != "null" {
 		create["model"] = e.opencodeModel(def.Model)
 	}
-	create["permissions"] = runRules(def, v)
+	caps := def.Capabilities
+	if caps != nil && board { // the page of a KI-Applikation is written with the skill of the views
+		c := *caps
+		c.Skills = append(append([]string{}, caps.Skills...), "brain-ansichten")
+		caps = &c
+	}
+	create["permissions"] = runRules(def, v, e.capsRules(caps))
 	var session struct {
 		ID string `json:"id"`
 	}
@@ -462,7 +477,7 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 		return nil, err
 	}
 	// The collections of »Wissen« the run sees, set before it starts (wiki.py chat).
-	if err := e.setKnowledge(session.ID, dir, def.Knowledge); err != nil {
+	if err := e.setKnowledge(session.ID, dir, runKnowledge(def)); err != nil {
 		return nil, err
 	}
 	prompt := map[string]any{"text": fill(def.Prompt, v) + tail}

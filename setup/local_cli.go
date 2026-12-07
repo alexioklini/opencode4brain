@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func localCommand(e *env, o *options) int {
@@ -66,6 +67,7 @@ func localCommand(e *env, o *options) int {
 		return out(e.localOverview())
 	case "schema":
 		fmt.Fprintln(e.out, definitionSchema)
+		e.printCapNames()
 		return exitOK
 	case "board-preview":
 		if !need(1) {
@@ -327,7 +329,7 @@ __MARK__
 
 # Own specialised agents
 
-A specialised agent is a form plus a prompt: the user fills in the fields (in the Brain-Agent app or as /<id> in a chat) and the prompt runs unattended in its own chat. Own agents live only on this device. Everything goes through one program – never edit its files yourself:
+A specialised agent is an input (fields) plus a prompt: the user fills in the fields (in the Brain-Agent app or as /<id> in a chat) and the prompt runs unattended in its own chat. Own agents live only on this device. Everything goes through one program – never edit its files yourself:
 
     __PROGRAM__ agents local <command>
 
@@ -342,6 +344,8 @@ Every answer is JSON. Commands: ` + "`list`" + ` (own agents, router agents, exe
 5. Switch live only after the user agreed: ` + "`live <id> --note \"what changed\"`" + `. Then it is a card under "Meine Agenten" in the app and the command /<id>. A field's ` + "`id`" + ` and the agent's id stay once live.
 
 Talk to the user in plain words: "freischalten", "ausprobieren", "regelmäßig montags um 7" – never JSON, ids, cron, MCP, version numbers or file paths of this program.
+
+Capabilities: an agent uses exactly the skills, connectors and collections of "Wissen" in its ` + "`capabilities`" + ` – always give all three lists (` + "`schema`" + ` names what this device has). Choose what the task needs; ask the user only when it is unclear. A run does not start when one of them is switched off or missing on the device.
 
 The prompt is the whole task for an unattended agent: nobody answers questions, so it must say what to do when something is missing. Use ` + "`{{field}}`" + ` placeholders for the form values; for a file result tell it to write exactly ` + "`{{output.file}}`" + `.
 
@@ -366,9 +370,9 @@ const definitionSchema = `Definition eines eigenen Agenten (JSON):
     {"id": "ort", "label": "Ablage", "type": "folder", "default": "~/Documents/Briefe"}
   ],                                        // type: text | textarea | date | select | file | folder
   "prompt": "Schreibe einen Brief an {{name}} zum Anlass {{anlass.label}} … Speichere ihn als {{output.file}}.",
-  "output": {"type": "file", "folder": "{{ort}}", "name": "Brief_{{name}}_{{date}}.docx"},   // oder {"type": "text"}; Auswertung: {"type": "board"} mit "board": Seite (Skill brain-ansichten)
-  "knowledge": {"collections": ["Verträge"], "only": true},  // optional: Sammlungen aus „Wissen“, die ein Lauf sieht; only false = zusätzlich zur Vorbelegung
-  "fetch": "import json, os …",             // optional, nur Auswertung: Python-Programm, holt die Daten ohne Modell (Skill brain-ansichten)
+  "output": {"type": "file", "folder": "{{ort}}", "name": "Brief_{{name}}_{{date}}.docx"},   // oder {"type": "text"}; KI-Applikation: {"type": "board"} mit "board": Seite (Skill brain-ansichten)
+  "capabilities": {"skills": ["office-files"], "connectors": [], "knowledge": ["Verträge"]},   // immer alle drei Listen: genau diese Skills, Konnektoren und Sammlungen nutzt ein Lauf, sonst keine (Namen unten)
+  "fetch": "import json, os …",             // optional, nur KI-Applikation: Python-Programm, holt die Daten ohne Modell (Skill brain-ansichten)
   "permissions": [{"action": "websearch", "resource": "*", "effect": "allow"}]               // allow | ask | deny
 }
 Platzhalter: {{feld}}, {{feld|Ersatz}}, {{feld.de}} (Datum TT.MM.JJJJ), {{feld.label}} (Auswahl), {{date}}, {{date.de}},
@@ -456,4 +460,29 @@ func routerError(status int, data []byte) error {
 		return fmt.Errorf("%s", msg)
 	}
 	return fmt.Errorf("Der Router antwortet mit %d", status)
+}
+
+// printCapNames: what this device has to choose from for an agent's capabilities.
+func (e *env) printCapNames() {
+	skills, connectors := e.deviceCaps(false)
+	var wikis struct {
+		Wikis []struct {
+			Name string `json:"name"`
+		} `json:"wikis"`
+	}
+	e.wikiJSON(60*time.Second, &wikis, "list")
+	names := func(m map[string]deviceCap) string {
+		var out []string
+		for _, k := range sortedKeys(m) {
+			if m[k].Mode != "off" {
+				out = append(out, k)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	var colls []string
+	for _, w := range wikis.Wikis {
+		colls = append(colls, w.Name)
+	}
+	fmt.Fprintf(e.out, "\nAuf diesem Gerät:\n  Skills: %s\n  Konnektoren: %s\n  Wissen: %s\n", names(skills), names(connectors), strings.Join(colls, ", "))
 }

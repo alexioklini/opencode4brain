@@ -101,11 +101,11 @@ func (e *env) boardShareProblems(def specialAgent, approve bool) []string {
 	}
 	var out []string
 	if !hasJSON(def.Board) {
-		out = append(out, "Die Seite der Auswertung fehlt.")
+		out = append(out, "Die Seite der KI-Applikation fehlt.")
 	} else if ok, _, _, err := e.boardCheck(def.Board, nil); err != nil {
 		out = append(out, err.Error())
 	} else if !ok {
-		out = append(out, "Die Seite der Auswertung ist fehlerhaft.")
+		out = append(out, "Die Seite der KI-Applikation ist fehlerhaft.")
 	}
 	if def.Knowledge == nil || len(def.Knowledge.Collections) == 0 {
 		return out
@@ -406,7 +406,7 @@ func (a *appServer) centralBoardView(key, stateID string) (map[string]any, error
 	id := strings.TrimPrefix(key, centralBoardPrefix)
 	def, ok := e.routerBoards()[id]
 	if !ok {
-		return nil, errors.New("Diese Auswertung gibt es nicht mehr.")
+		return nil, errors.New("Diese KI-Applikation gibt es nicht mehr.")
 	}
 	def.Key = key
 	list := e.boardStates(key)

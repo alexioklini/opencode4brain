@@ -83,7 +83,7 @@ func TestBoardDefinition(t *testing.T) {
 		t.Errorf("with page: %v", p)
 	}
 	text := specialAgent{ID: "x", Name: "x", Prompt: "p", Output: agentOutput{Type: "text"}, Fetch: "print(1)"}
-	if p := strings.Join(checkDefinition(text), " "); !strings.Contains(p, "nur bei Auswertungen") {
+	if p := strings.Join(checkDefinition(text), " "); !strings.Contains(p, "nur bei KI-Applikationen") {
 		t.Errorf("fetch without board: %q", p)
 	}
 	var k specialAgent

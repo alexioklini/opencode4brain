@@ -209,7 +209,7 @@ func (a *appServer) formsWaiting(items []*chatItem) {
 			continue
 		}
 		if c.formOpen(it.ID) {
-			it.State, it.Ask = "waiting", "Formular"
+			it.State, it.Ask = "waiting", "Rückfrage"
 			continue
 		}
 		if it.Agent == "" || it.Updated < week || looked == boardFormLook {
@@ -378,12 +378,12 @@ func keepMessage(title string) map[string]any {
 	if title == "" {
 		title = "ohne Titel"
 	}
-	shown := "Als Auswertung speichern: " + title
-	model := shown + "\n\nSave the view »" + title + "« from your answer above as an evaluation (Auswertung) that reloads its data: " +
+	shown := "Als KI-Applikation speichern: " + title
+	model := shown + "\n\nSave the view »" + title + "« from your answer above as an evaluation (KI-Applikation) that reloads its data: " +
 		"follow the skill brain-ansichten (section »Saved evaluation«) and the skill brain-agenten – an own agent with output type board, " +
 		"the page without rows in the field board, a prompt that fetches the data from where they came from (and a program in fetch if the " +
 		"source is fixed), checked with ansichten.py, saved with `agents local save`. Ask the user only if the source of the data is unclear. " +
-		"Then tell the user in one short sentence that it is saved under Auswertungen."
+		"Then tell the user in one short sentence that it is saved under KI-Applikationen."
 	return map[string]any{"text": model, "delivery": "queue",
 		"metadata": map[string]any{"displayText": shown, "comments": []any{}, "attachments": []any{}}}
 }

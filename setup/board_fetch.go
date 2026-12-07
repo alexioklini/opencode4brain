@@ -319,7 +319,7 @@ func (e *env) resumeBoardFetches() {
 		if err != nil || !def.hasFetch() {
 			continue
 		}
-		e.say("Auswertung %s: Programm nach dem Neustart noch einmal", def.Name)
+		e.say("KI-Applikation %s: Programm nach dem Neustart noch einmal", def.Name)
 		e.boardRefresh(*def, boardFetchOptions{Execution: m.Execution, Trigger: m.Trigger, Values: m.Values, Again: true})
 	}
 }
@@ -340,7 +340,7 @@ func checkNotify(n *execNotify, def *specialAgent) []string {
 	}
 	var problems []string
 	if def != nil && def.Output.Type != "board" {
-		problems = append(problems, "Melden gibt es nur bei Auswertungen")
+		problems = append(problems, "Melden gibt es nur bei KI-Applikationen")
 	}
 	if strings.TrimSpace(n.Value) == "" {
 		problems = append(problems, "Bitte eine Kennzahl wählen")

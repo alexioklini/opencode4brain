@@ -125,7 +125,7 @@ func (a *appServer) boardView(key, stateID string, draft bool) (map[string]any, 
 	}
 	def.Key = agentKey(*def)
 	if def.Output.Type != "board" && !draft {
-		return nil, errors.New("Das ist keine Auswertung.")
+		return nil, errors.New("Das ist keine KI-Applikation.")
 	}
 	list := []boardState{}
 	for _, s := range e.boardStates(def.Key) {
@@ -191,7 +191,7 @@ func (e *env) boardPreview(id, dataFile string) (map[string]any, error) {
 		return nil, err
 	}
 	if !hasJSON(def.Board) {
-		return nil, errors.New("Die Seite der Auswertung fehlt.")
+		return nil, errors.New("Die Seite der KI-Applikation fehlt.")
 	}
 	var data []byte
 	if dataFile != "" {

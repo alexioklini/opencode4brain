@@ -413,6 +413,8 @@ function execSheet(key, x) {
 
 // ---- »Eigene Agenten« ------------------------------------------------------------------------
 
+// outWord: the result of an agent in the user's words.
+function outWord(o) { var t = (o || {}).type; return t === 'board' ? 'KI-Applikation' : t === 'file' ? 'Datei' : 'Antwort im Chat'; }
 function minePage() {
   var L = state.local;
   var head = pageHead('Eigene Agenten', '',
@@ -423,7 +425,7 @@ function minePage() {
     var st = localState(l), d = l.draft || {};
     return '<button class="list-row" data-go-edit="' + esc(l.id) + '">' + agentIcon({ name: d.name || l.id, icon: d.icon, category: '_local' }, 34) +
       '<span class="list-main"><b>' + esc(d.name || l.id) + '</b><span class="muted">' + esc(d.description || '') + '</span></span>' +
-      '<span class="list-side"><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + submissionPill(l.id) + '</span>' + icon('chevron') + '</button>';
+      '<span class="list-side"><span class="pill pill-muted">' + outWord(d.output) + '</span><span class="pill ' + st[1] + '">' + esc(st[0]) + '</span>' + submissionPill(l.id) + '</span>' + icon('chevron') + '</button>';
   }).join('') + '</div>'
     : '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine eigenen Agenten</b><div class="muted">Noch keine.</div></div></div>';
   var xs = '<div class="card list-card"><h2 class="pad">Meine Ausführungen</h2>' + (execs.length ? execs.map(function (x) { return execRow(x, true); }).join('')
@@ -548,7 +550,7 @@ function editPage(id) {
       opt('allow', 'ohne Nachfrage', cur) + opt('ask', 'nachfragen', cur) + opt('deny', 'nie', cur) + '</select></div>';
   }).join('');
   var fileOut = d.output.type === 'file', boardOut = d.output.type === 'board';
-  // »Auswertung« only with the plugin opencode-ansichten; one that is already stays visible.
+  // »KI-Applikation« only with the plugin opencode-ansichten; one that is already stays visible.
   var boardChoice = state.local.board || boardOut;
   var vlist = r ? (r.versions || []).slice() : l ? (l.versions || []).slice().reverse() : [];
   var liveVersion = r ? r.published_version : l && l.live ? l.live.version : 0;
@@ -571,27 +573,27 @@ function editPage(id) {
         '<button class="btn btn-sm" data-pick="folder" data-for="ed-dir">Wählen …</button></div></label>' +
       (r ? '<label>Gruppe<select id="ed-cat">' + ((state.manage || {}).categories || []).map(function (c) { return opt(c.id, c.name, d.category); }).join('') + '</select></label>' : '') +
     '</div></div>' +
-    '<div class="card"><h2>Formular</h2>' + inputs +
+    '<div class="card"><h2>Eingabe</h2>' + inputs +
       '<button class="btn btn-sm" id="ed-add-in">' + icon('plus') + 'Feld hinzufügen</button></div>' +
     '<div class="card"><h2>Auftrag</h2>' +
       '<div class="field"><label for="ed-prompt">Was soll der Agent tun?</label><textarea id="ed-prompt" rows="10" placeholder="Beschreibe die Aufgabe vollständig.">' + esc(d.prompt || '') + '</textarea>' +
-      '<div class="hint">Einfügen, was im Formular eingegeben wurde:</div><div class="chips" id="ed-chips">' + chipsHtml(d) + '</div></div>' +
+      '<div class="hint">Einfügen, was bei der Eingabe angegeben wurde:</div><div class="chips" id="ed-chips">' + chipsHtml(d) + '</div></div>' +
       '<div class="field"><label for="ed-title">Titel des Chats</label><input type="text" id="ed-title" value="' + esc(d.title || '') + '" placeholder="z. B. Brief an …"></div></div>' +
+    acCard(d, abilities) +
     '<div class="card"><h2>Ergebnis</h2>' +
       '<div class="modes"><label class="mode"><input type="radio" name="ed-out" value="text"' + (!fileOut ? ' checked' : '') + '><span><b>Antwort im Chat</b></span></label>' +
       '<label class="mode"><input type="radio" name="ed-out" value="file"' + (fileOut ? ' checked' : '') + '><span><b>Datei</b><span class="muted">z. B. Word, PDF oder Excel</span></span></label>' +
-      (boardChoice ? '<label class="mode"><input type="radio" name="ed-out" value="board"' + (boardOut ? ' checked' : '') + (state.local.board ? '' : ' disabled') + '><span><b>Auswertung</b></span></label>' : '') + '</div>' +
+      (boardChoice ? '<label class="mode"><input type="radio" name="ed-out" value="board"' + (boardOut ? ' checked' : '') + (state.local.board ? '' : ' disabled') + '><span><b>KI-Applikation</b></span></label>' : '') + '</div>' +
+      '<div class="hint">' + (boardOut || d.inputs.length ? 'Erscheint unter KI-Applikationen.' : '') + '</div>' +
       '<div class="ed-grid' + (fileOut ? '' : ' hidden') + '" id="ed-file" style="margin-top:12px">' +
       '<label>Speichern in<div class="input-wrap"><input type="text" id="ed-folder" value="' + esc(d.output.folder || '') + '" spellcheck="false">' +
         '<button class="btn btn-sm" data-pick="folder" data-for="ed-folder">Wählen …</button></div></label>' +
       '<label>Dateiname<input type="text" id="ed-fname" value="' + esc(d.output.name || '') + '" placeholder="z. B. Brief.docx"></label></div>' +
       (boardOut ? '<div class="board-host ed-board" id="ed-board"></div>' : '') + '</div>' +
-    knowledgeCard(d) +
-    '<div class="card"><h2>Modell und Rechte</h2><div class="ed-grid">' +
+    '<div class="card"><h2>Modell</h2><div class="ed-grid">' +
       '<label>Modell<select id="ed-model">' + opt('', 'Standard', model.id || '') + models.map(function (m) { return opt(m, m, model.id || ''); }).join('') +
         (model.id && models.indexOf(model.id) < 0 ? opt(model.id, model.id, model.id) : '') + '</select></label>' +
-      '<label>Gründlichkeit<select id="ed-variant">' + opt('', 'Standard', model.variant || '') + opt('low', 'schnell', model.variant) + opt('medium', 'mittel', model.variant) + opt('high', 'gründlich', model.variant) + '</select></label></div>' +
-      '<div class="section-title" style="margin-top:14px">Was der Agent darf</div><div class="ed-perms">' + abilities + '</div></div>' +
+      '<label>Gründlichkeit<select id="ed-variant">' + opt('', 'Standard', model.variant || '') + opt('low', 'schnell', model.variant) + opt('medium', 'mittel', model.variant) + opt('high', 'gründlich', model.variant) + '</select></label></div></div>' +
     (r && r.assignment ? assignmentCard(r) : '') + versions;
 }
 
@@ -613,7 +615,7 @@ function readEditor() {
   d.prompt = $('ed-prompt').value;
   var out = (document.querySelector('[name=ed-out]:checked') || {}).value || 'text';
   d.output = out === 'file' ? { type: 'file', folder: $('ed-folder').value.trim(), name: $('ed-fname').value.trim() } : { type: out === 'board' ? 'board' : 'text' };
-  readKnowledge(d);
+  if (d.capabilities) delete d.knowledge;
   var m = $('ed-model').value, v = $('ed-variant').value;
   d.model = m ? { id: m, providerID: 'llmrouter' } : undefined;
   if (d.model && v) d.model.variant = v;
@@ -716,7 +718,7 @@ function bindEdit(id) {
   };
   bindChips();
   editorBoard(state.edit);
-  bindKnowledge(state.edit);
+  acBind(state.edit);
   document.querySelectorAll('[name=ed-out]').forEach(function (r) { r.onchange = function () { readEditor(); redrawEditor(); }; });
   $('ed-add-in').onclick = function () { readEditor().def.inputs.push({ label: '', type: 'text' }); redrawEditor(); };
   main.querySelectorAll('[data-in]').forEach(function (row) {

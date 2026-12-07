@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 07.12.2026 · Plugin `opencode4brain` 0.20.2 · Dienst `pii-vault` 1.6.0
+Stand: 07.12.2026 · Plugin `opencode4brain` 0.20.2 · brain-setup 0.20.0 (Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -330,7 +330,7 @@ eine Datei, die ein Befehl ausgibt (`bash cat x.sql`).
 
 ### 4.3 Ansichten im Chat (brain-setup 0.16.0, Stand Plugin 0.19.1)
 
-Wie die Wege der Ansichten (`brain-ansicht`, Formulare, Auswertungen) geprüft werden – geprüft am
+Wie die Wege der Ansichten (`brain-ansicht`, Formulare, KI-Applikationen) geprüft werden – geprüft am
 06.12.2026, keine eigene Ausnahme nötig:
 
 | Weg | Prüfung | Warum |
@@ -339,7 +339,7 @@ Wie die Wege der Ansichten (`brain-ansicht`, Formulare, Auswertungen) geprüft w
 | Formular abgeschickt (Lesezeile `displayText` und JSON `werte` in **einer** Nutzernachricht) | volle Prüfung, mit Prüfdialog | neu getippte Werte gehen sonst ungeschützt an das Cloud-Modell. Vorbelegte Werte sind dem Tresor bekannt und bekommen **denselben** Platzhalter; beide Teile der Nachricht tragen dieselbe Schreibweise, also auch denselben Platzhalter. Bewertete Werte lösen keinen Dialog aus |
 | Reparatur einer kaputten Ansicht (versteckte synthetische Nachricht) | nur Bekanntes | opencode führt sie als `synthetic`, nicht als Eingabe (Tabelle in Abschnitt 4) |
 | `ansichten.py check`, `read` auf eigene Dateien | nur Bekanntes (Abschnitt 4.2, Hilfsdateien) | die Datei hat das Modell geschrieben; sie enthält die echten Werte |
-| »Im Chat nachfragen« mit Ausschnitt einer Auswertung (neuer Chat) | volle Prüfung, mit Prüfdialog | die Zeilen stammen aus `daten.json`, also aus Systemen des Nutzers, nicht vom Modell |
+| »Im Chat nachfragen« mit Ausschnitt einer KI-Applikation (neuer Chat) | volle Prüfung, mit Prüfdialog | die Zeilen stammen aus `daten.json`, also aus Systemen des Nutzers, nicht vom Modell |
 | »Im Chat nachfragen« mit dem Chat des Laufs | Werte des Laufs bleiben bei ihren Platzhaltern | derselbe Tresor |
 
 Das `v2` aus dem Handtest kam nicht aus dem Formular-Rückweg, sondern aus dem Lesen der eigenen

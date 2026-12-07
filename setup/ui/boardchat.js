@@ -145,7 +145,7 @@ function bchatDraw() {
     };
   }
   if (v.ok && v.board && v.kind === 'data' && !(v.form && v.form.kept)) {
-    var keep = bchatEl('button', 'btn btn-sm btn-ghost bchat-keep', 'Als Auswertung speichern');
+    var keep = bchatEl('button', 'btn btn-sm btn-ghost bchat-keep', 'Als KI-Applikation speichern');
     keep.type = 'button';
     keep.onclick = function () { bchatKeep(session, v, keep); };
     head.appendChild(keep);

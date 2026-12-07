@@ -342,7 +342,7 @@ func TestBoardChatFormAPI(t *testing.T) {
 	f = start(onlyForm)
 	boards()
 	srv.formsWaiting(items)
-	if items[0].State != "waiting" || items[0].Ask != "Formular" {
+	if items[0].State != "waiting" || items[0].Ask != "Rückfrage" {
 		t.Errorf("not waiting: %+v", items[0])
 	}
 
@@ -418,7 +418,7 @@ func TestBoardChatFormAPI(t *testing.T) {
 	mu.Lock()
 	last := prompts[len(prompts)-1]
 	mu.Unlock()
-	if m, _ := last["metadata"].(map[string]any); m["displayText"] != "Als Auswertung speichern: Fristen der nächsten Wochen" ||
+	if m, _ := last["metadata"].(map[string]any); m["displayText"] != "Als KI-Applikation speichern: Fristen der nächsten Wochen" ||
 		!strings.Contains(last["text"].(string), "agents local save") {
 		t.Errorf("keep prompt: %v", last)
 	}

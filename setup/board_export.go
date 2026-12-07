@@ -445,7 +445,7 @@ func (e *env) saveExcel(title string, tables []excelTable) (string, error) {
 	}
 	title = strings.TrimSpace(title)
 	if title == "" {
-		title = "Auswertung"
+		title = "KI-Applikation"
 	}
 	stem := strings.ReplaceAll(fileName(truncate(title, 80)), "_", " ") + " " + time.Now().Format("2006-01-02")
 	target := filepath.Join(dir, stem+".xlsx")

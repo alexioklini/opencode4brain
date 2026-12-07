@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brain-Agent – Agenten zusammengeführt (Entwurf)</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: #e9e8e4; color: #1d1d1b;
+  -webkit-font-smoothing: antialiased; padding: 20px 24px 40px; }
+body.dk { background: #141413; color: #e9e7df; }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-bottom: 10px; }
+.bar h1 { font-size: 17px; font-weight: 600; margin: 0 8px 0 0; }
+.seg { display: inline-flex; background: #d9d7d0; border-radius: 9px; padding: 3px; }
+body.dk .seg { background: #2b2a28; }
+.seg button { border: 0; background: transparent; padding: 5px 13px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; color: #55534c; }
+body.dk .seg button { color: #9d9b93; }
+.seg button.on { background: #fff; color: #141413; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+body.dk .seg button.on { background: #3a3936; color: #f2f0e9; }
+.note { font-size: 12.5px; color: #6b6962; max-width: 1180px; margin: 0 0 14px; }
+body.dk .note { color: #9d9b93; }
+
+/* Fenster */
+.win { --bg:#faf9f5; --side:#f3f1ea; --card:#fff; --line:rgba(31,30,29,.12); --text:#1f1e1d; --muted:#75736c; --soft:#efede6;
+  --hover:rgba(31,30,29,.05); --sel:#e7e5dc; --link:#2b6cc4; --link-soft:#e3ecf8; --ok:#2e8a4f; --ok-soft:#e4f1e7; --warn:#a8620d; --warn-soft:#f8ecdb;
+  --user:#efede5; --input:#fff; --shadow: 0 8px 28px rgba(0,0,0,.14);
+  max-width: 1180px; height: 720px; border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.18);
+  display: flex; flex-direction: column; background: var(--bg); color: var(--text); position: relative; }
+.win.dark { --bg:#1f1e1d; --side:#262624; --card:#2b2a28; --line:rgba(240,238,230,.1); --text:#e9e7df; --muted:#9d9b93; --soft:#30302e;
+  --hover:rgba(240,238,230,.05); --sel:#383835; --link:#6aa6ee; --link-soft:#22303f; --ok:#5cc27e; --ok-soft:#1e3326; --warn:#e0a04a; --warn-soft:#3a2d18;
+  --user:#30302e; --input:#30302e; --shadow: 0 8px 28px rgba(0,0,0,.5); color-scheme: dark; }
+.titlebar { height: 34px; flex: none; display: flex; align-items: center; padding: 0 12px; background: var(--side); font-size: 12.5px; color: var(--muted); }
+.lights { display: flex; gap: 7px; } .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+.lights i:nth-child(1){background:#fe5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .t { flex: 1; text-align: center; margin-right: 50px; }
+.shell { flex: 1; display: grid; grid-template-columns: 220px minmax(0,1fr); min-height: 0; }
+.side { background: var(--side); padding: 8px 8px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 600; font-size: 14.5px; }
+.nav { display: flex; align-items: center; gap: 9px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left;
+  border-radius: 8px; padding: 6px 8px; cursor: pointer; width: 100%; }
+.nav:hover { background: var(--hover); } .nav.on { background: var(--sel); }
+.nav .n { margin-left: auto; color: var(--muted); font-size: 12px; }
+.side .sep { height: 10px; }
+.side .grp { font-size: 11.5px; color: var(--muted); padding: 8px 8px 2px; }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.main { overflow: auto; min-width: 0; position: relative; }
+.page { padding: 22px 30px 40px; max-width: 900px; }
+.head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.head h2 { font-size: 20px; font-weight: 600; margin: 0; }
+.head .sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.head .acts { margin-left: auto; display: flex; gap: 8px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--soft); }
+.btn.pri { background: var(--text); color: var(--bg); border-color: transparent; }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; background: transparent; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.chip.on { background: var(--sel); border-color: transparent; }
+.chip .c { color: var(--muted); margin-left: 4px; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); background: var(--soft); border-radius: 6px; padding: 1px 7px; }
+.tag .i { width: 13px; height: 13px; }
+.warnline { color: var(--warn); font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
+.okline { color: var(--ok); font-size: 12.5px; }
+.muted { color: var(--muted); }
+.link { color: var(--link); cursor: pointer; }
+
+/* Agentenliste */
+.filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 16px; }
+.filters .lbl { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.acard { display: flex; flex-direction: column; gap: 8px; min-height: 150px; }
+.acard .top { display: flex; gap: 10px; align-items: center; }
+.ic { width: 32px; height: 32px; border-radius: 8px; background: var(--soft); color: var(--muted); display: grid; place-items: center; flex: none; }
+.acard b { font-weight: 600; }
+.acard .d { color: var(--muted); font-size: 12.5px; flex: 1; }
+.acard .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.acard .row .btn { margin-left: auto; }
+.hidden { display: none !important; }
+
+/* Editor */
+.ed { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 22px; }
+.toc { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 1px; font-size: 13px; padding-top: 2px; }
+.toc a { color: var(--muted); padding: 5px 8px; border-radius: 7px; cursor: pointer; text-decoration: none; }
+.toc a:hover { background: var(--hover); } .toc a.on { color: var(--text); background: var(--sel); }
+.sec { margin-bottom: 14px; }
+.sec h3 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.fgrid .span2 { grid-column: span 2; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+input[type=text], input[type=date], select, textarea { font: inherit; font-size: 13.5px; color: var(--text); background: var(--input); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 9px; outline: none; width: 100%; }
+textarea { resize: vertical; line-height: 1.5; }
+input:focus, select:focus, textarea:focus { border-color: var(--link); }
+.inrow { display: grid; grid-template-columns: 1fr 130px 90px 26px; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.inrow:first-of-type { border-top: 0; }
+.inrow .k { color: var(--muted); font-size: 12px; }
+.ph { font-size: 12px; background: var(--soft); border-radius: 5px; padding: 0 5px; }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mode { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; gap: 9px; align-items: flex-start; }
+.mode.on { border-color: var(--text); }
+.mode b { display: block; font-weight: 600; font-size: 13.5px; } .mode span { font-size: 12px; color: var(--muted); }
+.mode .dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--muted); margin-top: 2px; flex: none; }
+.mode.on .dot { border: 4px solid var(--text); }
+.sub-box { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.line { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.line .grow { flex: 1; }
+.exrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.exrow:first-of-type { border-top: 0; }
+.exrow .grow { flex: 1; display: flex; flex-direction: column; }
+.exrow .grow span { font-size: 12px; color: var(--muted); }
+.used { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.same { font-size: 12px; color: var(--muted); margin-top: 10px; display: flex; gap: 6px; align-items: center; }
+
+/* Leiste wie über dem Chat */
+.capbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.capbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent; background: transparent;
+  color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.capbtn:hover, .capbtn.on { background: var(--hover); color: var(--text); }
+.capbtn .w-n { min-width: 18px; height: 18px; border-radius: 9px; background: var(--soft); color: var(--text); font-size: 11.5px; display: grid; place-items: center; padding: 0 5px; }
+.in-card .capbar { border: 1px solid var(--line); border-radius: 10px; padding: 4px; display: inline-flex; }
+.capbtn.wide { color: var(--text); }
+
+/* Fenster des Pickers (dasselbe wie im Chat) */
+.w-pop { position: absolute; z-index: 30; width: 360px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.w-pop-head { padding: 12px 14px 8px; font-weight: 600; }
+.w-pop-search { padding: 0 14px 6px; }
+.w-pop-search input { height: 32px; }
+.popup-head { font-size: 11.5px; color: var(--muted); padding: 8px 14px 4px; }
+.w-pop-list { max-height: 300px; overflow: auto; padding-bottom: 6px; }
+.w-pop-item { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 14px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.w-pop-item:hover { background: var(--hover); }
+.w-pop-item[disabled] { cursor: default; }
+.w-pop-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--soft); color: var(--muted); display: grid; place-items: center; flex: none; }
+.w-pop-item.on .w-pop-ic { background: var(--link-soft); color: var(--link); }
+.w-pop-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.w-pop-t b { font-weight: 600; font-size: 13.5px; } .w-pop-t span { font-size: 12px; color: var(--muted); }
+.w-pop-t span.w { color: var(--warn); }
+.w-tog { width: 30px; height: 18px; border-radius: 9px; background: var(--sel); position: relative; flex: none; transition: background .15s; }
+.w-tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.w-pop-item.on .w-tog { background: var(--link); } .w-pop-item.on .w-tog::after { left: 14px; }
+.w-pop-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.w-pop-foot .only { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-right: auto; }
+.w-pop-foot .only .w-tog.on { background: var(--link); } .w-pop-foot .only .w-tog.on::after { left: 14px; }
+
+/* Chat */
+.chat { display: flex; flex-direction: column; height: 100%; }
+.chat-bar { display: flex; align-items: center; gap: 4px; padding: 8px 18px; border-bottom: 1px solid var(--line); }
+.chat-bar .dir { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 12.5px; }
+.chat-body { flex: 1; overflow: auto; padding: 22px 0; }
+.msgs { max-width: 680px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; gap: 16px; }
+.u { align-self: flex-end; background: var(--user); border-radius: 14px; padding: 9px 14px; max-width: 80%; }
+.a { line-height: 1.6; }
+.ask { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); display: grid; gap: 10px; max-width: 460px; }
+.ask .t { font-weight: 600; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.composer { margin: 0 auto 16px; width: calc(100% - 48px); max-width: 680px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 10px 14px; color: var(--muted); }
+.cmp { font-size: 12.5px; color: var(--muted); max-width: 680px; margin: 0 auto 10px; padding: 0 24px; }
+
+/* Startdialog */
+.veil { position: absolute; inset: 0; background: rgba(20,20,19,.32); display: grid; place-items: center; z-index: 40; }
+.dialog { width: 520px; max-width: calc(100% - 40px); background: var(--card); border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); }
+.dialog .dh { padding: 16px 20px 6px; display: flex; gap: 10px; align-items: center; }
+.dialog .dh b { font-size: 16px; font-weight: 600; }
+.dialog .db { padding: 8px 20px 4px; display: grid; gap: 12px; }
+.dialog .df { padding: 14px 20px 16px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.dialog .df .muted { margin-right: auto; font-size: 12px; }
+.req { color: var(--muted); }
+.drop { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.uses { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.legend { max-width: 1180px; margin-top: 12px; font-size: 12.5px; color: #6b6962; display: grid; gap: 4px; }
+body.dk .legend { color: #9d9b93; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-agent" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.7-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14v10H9l-4 4z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H5zM19 4h-6"/><path d="M19 4v14h-6"/></symbol>
+  <symbol id="i-skill" viewBox="0 0 24 24"><path d="M12 3l2.4 5.2L20 9l-4 3.9.9 5.6L12 16l-4.9 2.5L8 12.9 4 9l5.6-.8z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.6-1.5L8 13"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></symbol>
+  <symbol id="i-q" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 16.5h.01"/></symbol>
+</svg>
+
+<style>
+.sect { font-size: 13px; font-weight: 600; margin: 22px 0 10px; display: flex; gap: 8px; align-items: center; }
+.sect:first-of-type { margin-top: 4px; }
+.sect .muted { font-weight: 400; font-size: 12.5px; }
+.tbl { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.tr { display: grid; grid-template-columns: minmax(0,1.6fr) 150px 110px 150px 170px; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.tr:first-child { border-top: 0; }
+.tr.th { font-size: 12px; color: var(--muted); padding: 8px 14px; background: var(--soft); }
+.tr .nm { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.tr .nm b { font-weight: 600; }
+.tr .nm span.muted { font-size: 12px; display: block; }
+.tr .btns { display: flex; gap: 6px; justify-content: flex-end; }
+.pill { font-size: 12px; border-radius: 6px; padding: 1px 7px; background: var(--soft); color: var(--muted); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.attn { display: flex; align-items: center; gap: 6px; }
+.badge-r { margin-left: auto; font-size: 11px; color: var(--warn); background: var(--warn-soft); border-radius: 5px; padding: 0 6px; }
+.perm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+.divider { height: 1px; background: var(--line); margin: 14px 0 12px; }
+.sublbl { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.pop-note { margin-right: auto; font-size: 12px; color: var(--muted); }
+</style>
+
+<div class="bar">
+  <h1>Agenten zusammengeführt – Entwurf</h1>
+  <div class="seg" id="tabs">
+    <button data-tab="use" class="on">1 · KI-Applikationen</button>
+    <button data-tab="manage">2 · Agenten verwalten</button>
+    <button data-tab="edit">3 · Editor</button>
+    <button data-tab="chat">4 · Chat zum Vergleich</button>
+    <button data-tab="start">5 · Startdialog</button>
+  </div>
+  <div class="seg" id="theme"><button data-th="light" class="on">Hell</button><button data-th="dark">Dunkel</button></div>
+</div>
+<p class="note" id="note"></p>
+
+<div class="win" id="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">Brain Agent</div></div>
+  <div class="shell">
+    <nav class="side">
+      <div class="brand"><svg class="i" style="width:22px;height:22px"><use href="#i-spark"/></svg>Brain Agent</div>
+      <button class="nav" data-nav="chat"><svg class="i"><use href="#i-plus"/></svg>Neuer Chat</button>
+      <div class="sep"></div>
+      <button class="nav on" data-nav="use"><svg class="i"><use href="#i-chart"/></svg>KI-Applikationen<span class="n">6</span></button>
+      <button class="nav" data-nav="manage"><svg class="i"><use href="#i-agent"/></svg>Agenten<span class="n">8</span></button>
+      <button class="nav"><svg class="i"><use href="#i-list"/></svg>Alle Läufe</button>
+      <div class="grp">Fähigkeiten</div>
+      <button class="nav"><svg class="i"><use href="#i-skill"/></svg>Skills<span class="n">6</span></button>
+      <button class="nav"><svg class="i"><use href="#i-plug"/></svg>Konnektoren<span class="n">3</span></button>
+      <button class="nav"><svg class="i"><use href="#i-book"/></svg>Wissen<span class="n">3</span></button>
+      <div class="grp attn">Braucht dich</div>
+      <button class="nav" data-nav="chat"><svg class="i"><use href="#i-chat"/></svg>Angebot Huber prüfen<span class="badge-r">Rückfrage</span></button>
+      <div class="grp">Chats</div>
+      <button class="nav"><svg class="i"><use href="#i-chat"/></svg>KYC Maria Berger</button>
+      <button class="nav"><svg class="i"><use href="#i-chat"/></svg>Brief an Firma Lechner</button>
+    </nav>
+    <main class="main" id="main"></main>
+  </div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<script>
+function I(n, s) { return '<svg class="i"' + (s ? ' style="width:' + s + 'px;height:' + s + 'px"' : '') + '><use href="#i-' + n + '"/></svg>'; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+// ── Daten ──
+// form: hat eine Eingabe. Unter KI-Applikationen stehen Auswertungen und Agenten mit Eingabe.
+var AGENTS = [
+  { name: 'Offene Anträge', desc: 'Alle offenen Kreditanträge mit Betrag und Frist.', out: 'board', grp: 'Kredit', from: 'Team', form: true, stand: 'Stand 07.12., 08:00', state: 'Freigeschaltet' },
+  { name: 'Wochenbericht Vertrieb', desc: 'Abschlüsse und Pipeline der Woche.', out: 'board', grp: 'Vertrieb', from: 'Eigene', stand: 'Noch keine Daten', state: 'Freigeschaltet' },
+  { name: 'KYC', desc: 'Prüft einen Neukunden und schreibt den Bericht.', out: 'file', grp: 'Compliance', from: 'Für alle', form: true, state: 'Freigeschaltet' },
+  { name: 'Kundenbrief', desc: 'Entwirft einen Brief aus Stichworten.', out: 'text', grp: 'Kunden', from: 'Eigene', form: true, state: 'Freigeschaltet' },
+  { name: 'Vertrag prüfen', desc: 'Liest einen Vertrag und nennt Risiken.', out: 'text', grp: 'Recht', from: 'Team', form: true, state: 'Freigeschaltet' },
+  { name: 'Präsentation aus Notizen', desc: 'Macht aus Notizen eine Präsentation.', out: 'file', grp: 'Kunden', from: 'Eigene', form: true, state: 'Freigeschaltet',
+    warn: 'Braucht den Skill „Dokumente gestalten“, der auf diesem Gerät aus ist', fix: 'Zu den Skills' },
+  { name: 'Posteingang sortieren', desc: 'Läuft bei jeder neuen Nachricht.', out: 'text', grp: 'Kunden', from: 'Eigene', state: 'Freigeschaltet', run: 'Wenn etwas passiert',
+    warn: '„Postfach“ braucht eine Anmeldung', fix: 'Anmelden' },
+  { name: 'Mahnungen', desc: 'Entwurf, noch nicht freigeschaltet.', out: 'file', grp: 'Kredit', from: 'Eigene', form: true, state: 'Entwurf' }
+];
+var OUT = { text: ['Antwort im Chat', 'chat'], file: ['Datei', 'file'], board: ['KI-Applikation', 'chart'] };
+function inApps(a) { return a.state !== 'Entwurf' && (a.out === 'board' || a.form); }
+
+// Fähigkeiten des Geräts. lvl: always / ask / off (im Chat nicht zu sehen) / none (fehlt auf diesem Gerät).
+var CAPS = {
+  skills: { title: 'Skills', icon: 'skill', items: [
+    { n: 'Office-Dateien', d: 'Word, Excel, PowerPoint, PDF lesen und ändern', lvl: 'always' },
+    { n: 'Dokumente gestalten', d: 'Neue Dokumente mit Gestaltung', lvl: 'off' },
+    { n: 'Wissen', d: 'In Sammlungen suchen', lvl: 'always' },
+    { n: 'Ansichten', d: 'Tabellen und Diagramme im Chat', lvl: 'always' },
+    { n: 'Erklären', d: 'Erklärungen, Bilder, kurze Videos', lvl: 'ask' },
+    { n: 'Agenten', d: 'Agenten im Chat anlegen', lvl: 'ask' }
+  ] },
+  connectors: { title: 'Konnektoren', icon: 'plug', items: [
+    { n: 'Demo-Bank', d: 'Konten, Kunden, Anträge', lvl: 'ask' },
+    { n: 'Postfach', d: 'Anmeldung nötig', lvl: 'ask', warn: true },
+    { n: 'Kalender', d: 'Termine', lvl: 'none' }
+  ] },
+  knowledge: { title: 'Wissen', icon: 'book', items: [
+    { n: 'Richtlinien', d: '412 Dateien', lvl: 'always' },
+    { n: 'Verträge', d: '1 280 Dateien', lvl: 'ask' },
+    { n: 'Produktblätter', d: '96 Dateien', lvl: 'always' }
+  ] }
+};
+// Agent: vollständige Liste je Art – was drin ist, nutzt er, sonst nichts.
+var AGENT = { skills: { 'Office-Dateien': 1, 'Wissen': 1, 'Ansichten': 1 }, connectors: { 'Demo-Bank': 1 }, knowledge: { 'Richtlinien': 1, 'Verträge': 1 } };
+// Chat: Wahl gegenüber der Stufe (unverändert wie heute).
+var CHAT = { skills: {}, connectors: { 'Demo-Bank': true }, knowledge: {} };
+function visible(where, x) { return where === 'agent' || (x.lvl !== 'off' && x.lvl !== 'none'); }
+function isOn(where, kind, x) {
+  if (where === 'agent') return !!AGENT[kind][x.n];
+  var c = CHAT[kind];
+  return x.n in c ? c[x.n] : x.lvl === 'always';
+}
+function count(where, kind) { return CAPS[kind].items.filter(function (x) { return visible(where, x) && isOn(where, kind, x); }).length; }
+function subline(where, x) {
+  if (where === 'agent' && x.lvl === 'off') return '<span class="w">Auf diesem Gerät aus</span>';
+  if (where === 'agent' && x.lvl === 'none') return '<span class="w">Auf diesem Gerät nicht vorhanden</span>';
+  return '<span' + (x.warn ? ' class="w"' : '') + '>' + esc(x.d) + '</span>';
+}
+
+// Eine Leiste mit drei Knöpfen – dieselbe über dem Chat und im Editor.
+function capBar(where) {
+  return '<div class="capbar">' + ['skills', 'connectors', 'knowledge'].map(function (k) {
+    return '<button class="capbtn' + (where === 'agent' ? ' wide' : '') + '" data-cap="' + k + '" data-where="' + where + '">' + I(CAPS[k].icon) +
+      '<span>' + CAPS[k].title + '</span><span class="w-n">' + count(where, k) + '</span></button>';
+  }).join('') + '</div>';
+}
+
+// Das Auswahlfenster – ein Baustein, zwei Quellen.
+var pop = null;
+function openPop(btn) {
+  closePop();
+  var kind = btn.dataset.cap, where = btn.dataset.where, q = '';
+  var m = document.createElement('div');
+  m.className = 'w-pop';
+  var win = document.getElementById('win');
+  win.appendChild(m);
+  pop = { m: m, btn: btn };
+  btn.classList.add('on');
+  var draw = function () {
+    var items = CAPS[kind].items.filter(function (x) { return visible(where, x); });
+    var match = function (x) { return !q || x.n.toLowerCase().indexOf(q) >= 0; };
+    var row = function (x) {
+      return '<button class="w-pop-item' + (isOn(where, kind, x) ? ' on' : '') + '" data-n="' + esc(x.n) + '" role="switch">' +
+        '<span class="w-pop-ic">' + I(CAPS[kind].icon, 15) + '</span><span class="w-pop-t"><b>' + esc(x.n) + '</b>' + subline(where, x) + '</span><span class="w-tog"></span></button>';
+    };
+    var yes = items.filter(function (x) { return isOn(where, kind, x) && match(x); });
+    var no = items.filter(function (x) { return !isOn(where, kind, x) && match(x); });
+    var chatChanged = where === 'chat' && Object.keys(CHAT[kind]).length > 0;
+    m.innerHTML = '<div class="w-pop-head">' + CAPS[kind].title + (where === 'agent' ? ' für diesen Agenten' : ' in diesem Chat') + '</div>' +
+      '<div class="w-pop-search"><input type="text" placeholder="Suchen" value="' + esc(q) + '"></div>' +
+      '<div class="w-pop-list">' + (yes.length ? '<div class="popup-head">Dabei</div>' + yes.map(row).join('') : '') +
+      (no.length ? '<div class="popup-head">Nicht dabei</div>' + no.map(row).join('') : '') + '</div>' +
+      '<div class="w-pop-foot">' + (where === 'agent'
+        ? '<span class="pop-note">Der Agent nutzt genau, was dabei ist.</span>'
+        : '<span class="pop-note"></span><button class="btn sm" data-reset' + (chatChanged ? '' : ' disabled') + '>Zurücksetzen</button>') + '</div>';
+    m.querySelectorAll('[data-n]').forEach(function (b) {
+      b.onclick = function () {
+        var x = CAPS[kind].items.filter(function (y) { return y.n === b.dataset.n; })[0];
+        if (where === 'agent') { if (AGENT[kind][x.n]) delete AGENT[kind][x.n]; else AGENT[kind][x.n] = 1; }
+        else { var now = !isOn('chat', kind, x); if (now === (x.lvl === 'always')) delete CHAT[kind][x.n]; else CHAT[kind][x.n] = now; }
+        draw(); refreshCounts();
+      };
+    });
+    var rs = m.querySelector('[data-reset]');
+    if (rs) rs.onclick = function () { CHAT[kind] = {}; draw(); refreshCounts(); };
+    var inp = m.querySelector('input');
+    inp.oninput = function () { q = inp.value.trim().toLowerCase(); draw(); var i2 = m.querySelector('input'); i2.focus(); i2.setSelectionRange(99, 99); };
+    var r = btn.getBoundingClientRect(), w = win.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(r.left - w.left, w.width - 372)) + 'px';
+    m.style.top = (r.bottom - w.top + 6) + 'px';
+    if (r.bottom - w.top + 6 + m.offsetHeight > w.height - 8) m.style.top = Math.max(8, r.top - w.top - m.offsetHeight - 6) + 'px';
+  };
+  draw();
+}
+function closePop() { if (pop) { pop.m.remove(); pop.btn.classList.remove('on'); pop = null; } }
+function refreshCounts() {
+  document.querySelectorAll('[data-cap]').forEach(function (b) { b.querySelector('.w-n').textContent = count(b.dataset.where, b.dataset.cap); });
+  var u = document.getElementById('used');
+  if (u) u.innerHTML = usedTags();
+}
+function usedTags() {
+  var out = [];
+  ['skills', 'connectors', 'knowledge'].forEach(function (k) {
+    CAPS[k].items.forEach(function (x) {
+      if (AGENT[k][x.n]) out.push('<span class="tag">' + I(CAPS[k].icon) + esc(x.n) + '</span>' +
+        (x.lvl === 'off' ? '<span class="warnline">' + I('warn') + 'auf diesem Gerät aus</span>' : x.lvl === 'none' ? '<span class="warnline">' + I('warn') + 'auf diesem Gerät nicht vorhanden</span>' : ''));
+    });
+  });
+  return out.length ? out.join('') : '<span class="muted" style="font-size:12.5px">Nichts gewählt – der Agent nutzt keine Skills, Konnektoren und kein Wissen.</span>';
+}
+document.addEventListener('mousedown', function (e) { if (pop && !pop.m.contains(e.target) && !pop.btn.contains(e.target)) closePop(); });
+
+// ── Seiten ──
+var view = 'use', editOut = 'board';
+function setNav(n) { document.querySelectorAll('.nav').forEach(function (b) { b.classList.toggle('on', b.dataset.nav === n); }); }
+
+function tile(a) {
+  var o = OUT[a.out], board = a.out === 'board';
+  return '<div class="card acard"><div class="top"><span class="ic">' + I(o[1]) + '</span><div><b>' + esc(a.name) + '</b><div class="muted" style="font-size:12px">' + esc(a.grp) + ' · ' + esc(a.from) + '</div></div></div>' +
+    '<div class="d">' + esc(a.desc) + '</div>' +
+    (a.warn ? '<div class="warnline">' + I('warn') + esc(a.warn) + '</div>' : '') +
+    '<div class="row"><span class="tag">' + I(o[1]) + (board ? esc(a.stand) : o[0]) + '</span>' +
+    (a.warn ? '<button class="btn sm">' + esc(a.fix) + '</button>'
+      : board ? '<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm" style="margin:0">Neu laden</button><button class="btn sm pri" style="margin:0">Öffnen</button></span>'
+      : '<button class="btn sm pri" data-go="start">' + I('play') + 'Starten</button>') + '</div></div>';
+}
+function pageUse() {
+  var apps = AGENTS.filter(inApps);
+  var boards = apps.filter(function (a) { return a.out === 'board'; }), forms = apps.filter(function (a) { return a.out !== 'board'; });
+  return '<div class="page" style="max-width:none">' +
+    '<div class="head"><div><h2>KI-Applikationen</h2><div class="sub">Ausfüllen, starten, Ergebnis ansehen</div></div>' +
+      '<div class="acts"><button class="btn" data-go="edit">' + I('plus') + 'Neuer Agent</button></div></div>' +
+    '<div class="filters"><div class="chips"><button class="chip on">Alle<span class="c">' + apps.length + '</span></button><button class="chip">Kredit</button><button class="chip">Kunden</button><button class="chip">Compliance</button><button class="chip">Recht</button><button class="chip">Vertrieb</button></div></div>' +
+    '<div class="sect">' + I('chart') + 'Zum Ansehen<span class="muted">' + boards.length + '</span></div><div class="grid">' + boards.map(tile).join('') + '</div>' +
+    '<div class="sect">' + I('play') + 'Zum Starten<span class="muted">' + forms.length + '</span></div><div class="grid">' + forms.map(tile).join('') + '</div></div>';
+}
+function pageManage() {
+  return '<div class="page" style="max-width:none">' +
+    '<div class="head"><div><h2>Agenten</h2><div class="sub">Anlegen, bearbeiten, teilen</div></div>' +
+      '<div class="acts"><button class="btn">Geteilt</button><button class="btn">Meine Ausführungen</button><button class="btn pri" data-go="edit">' + I('plus') + 'Neuer Agent</button></div></div>' +
+    '<div class="filters"><div class="chips"><button class="chip on">Alle</button><button class="chip">Eigene</button><button class="chip">Team</button><button class="chip">Für alle</button></div>' +
+      '<span class="lbl" style="margin-left:10px">Ergebnis</span><div class="chips"><button class="chip on">Alle</button><button class="chip">Antwort im Chat</button><button class="chip">Datei</button><button class="chip">KI-Applikation</button></div></div>' +
+    '<div class="tbl"><div class="tr th"><span>Agent</span><span>Ergebnis</span><span>Herkunft</span><span>Zustand</span><span></span></div>' +
+    AGENTS.map(function (a) {
+      var o = OUT[a.out], own = a.from === 'Eigene';
+      return '<div class="tr"><span class="nm"><span class="ic">' + I(o[1]) + '</span><span><b>' + esc(a.name) + '</b><span class="muted">' +
+          (inApps(a) ? 'Unter KI-Applikationen' : a.run ? esc(a.run) : a.state === 'Entwurf' ? 'Noch nicht freigeschaltet' : 'Ohne Eingabe') + '</span></span></span>' +
+        '<span>' + o[0] + '</span><span>' + esc(a.from) + '</span>' +
+        '<span><span class="pill ' + (a.warn ? 'warn' : a.state === 'Entwurf' ? '' : 'ok') + '">' + (a.warn ? 'Läuft hier nicht' : esc(a.state)) + '</span></span>' +
+        '<span class="btns"><button class="btn sm" data-go="edit">' + (own ? 'Bearbeiten' : 'Ansehen') + '</button><button class="btn sm">' + (own ? 'Teilen' : 'Als eigene Kopie') + '</button></span></div>';
+    }).join('') + '</div></div>';
+}
+
+function pageEdit() {
+  var mode = function (v, t, s) { return '<div class="mode' + (editOut === v ? ' on' : '') + '" data-out="' + v + '"><span class="dot"></span><div><b>' + t + '</b><span>' + s + '</span></div></div>'; };
+  var boardBox = '<div class="sub-box">' +
+    '<div class="line"><span class="grow">Seite der KI-Applikation</span><span class="muted">Tabelle „Anträge“, Kennzahlen, Verlauf</span><button class="btn sm">Ansehen</button></div>' +
+    '<div class="line"><span class="grow">Frühere Stände behalten</span><select style="width:140px"><option>die letzten 50</option><option>die letzten 10</option></select></div>' +
+    '<div class="line"><span class="grow">Nur melden, wenn …</span><input type="text" value="ein Antrag älter als 14 Tage ist" style="width:280px"></div>' +
+    '<div class="line"><span class="grow">Ohne Modell neu laden<br><span class="muted" style="font-size:12px">schneller; klappt es zweimal nicht, übernimmt der Auftrag</span></span><span class="okline">eingerichtet</span><button class="btn sm">Ändern</button></div></div>';
+  var fileBox = '<div class="sub-box fgrid"><label class="f">Speichern in<input type="text" value="~/Dokumente/Berichte"></label><label class="f">Dateiname<input type="text" value="Anträge {{Datum heute}}.xlsx"></label></div>';
+  var perm = function (t, v) { return '<div class="line"><span class="grow">' + t + '</span><select style="width:150px">' + ['wie üblich', 'ohne Nachfrage', 'nachfragen', 'nie'].map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>'; };
+  return '<div class="page" style="max-width:980px">' +
+    '<div class="head"><div><h2>Offene Anträge</h2><div class="sub">Team Kredit · Version 4 · freigeschaltet</div></div>' +
+      '<div class="acts"><button class="btn">Speichern</button><button class="btn">' + I('play') + 'Ausprobieren</button><button class="btn pri">Freischalten</button></div></div>' +
+    '<div class="ed"><nav class="toc">' + ['Allgemein', 'Eingabe', 'Auftrag', 'Fähigkeiten und Rechte', 'Ergebnis', 'Ausführungen', 'Modell'].map(function (t, i) {
+      return '<a data-sec="s' + i + '"' + (i === 3 ? ' class="on"' : '') + '>' + t + '</a>'; }).join('') + '</nav><div>' +
+
+    '<div class="card sec" id="s0"><h3>Allgemein</h3><div class="fgrid">' +
+      '<label class="f">Name<input type="text" value="Offene Anträge"></label><label class="f">Kurzbeschreibung<input type="text" value="Alle offenen Kreditanträge mit Betrag und Frist."></label>' +
+      '<label class="f span2">Arbeitsordner (optional)<input type="text" placeholder="ohne Angabe: ein eigener Ordner"></label></div></div>' +
+
+    '<div class="card sec" id="s1"><h3>Eingabe</h3><div class="muted" style="font-size:12.5px;margin:-4px 0 8px">Was man vor dem Start ausfüllt.</div>' +
+      '<div class="inrow"><span>Filiale</span><span class="k">Auswahl</span><span class="k">muss</span><button class="btn ghost sm">' + I('x') + '</button></div>' +
+      '<div class="inrow"><span>Ab Betrag</span><span class="k">Text</span><span class="k">kann</span><button class="btn ghost sm">' + I('x') + '</button></div>' +
+      '<button class="btn sm" style="margin-top:6px">' + I('plus') + 'Feld hinzufügen</button></div>' +
+
+    '<div class="card sec" id="s2"><h3>Auftrag</h3><textarea rows="4">Hole alle offenen Kreditanträge der Filiale {{Filiale}} ab {{Ab Betrag}} Euro. Nenne je Antrag Kunde, Betrag, eingereicht am und Frist.</textarea>' +
+      '<div class="muted" style="font-size:12px;margin:8px 0 6px">Einfügen, was eingegeben wurde:</div><div class="chips"><button class="chip">Filiale</button><button class="chip">Ab Betrag</button><button class="chip">Datum heute</button><button class="chip">Uhrzeit</button></div></div>' +
+
+    '<div class="card sec in-card" id="s3"><h3>Fähigkeiten und Rechte</h3>' +
+      '<div class="sublbl">Was der Agent benutzt – genau das, sonst nichts</div>' + capBar('agent') +
+      '<div class="used" id="used">' + usedTags() + '</div>' +
+      '<div class="divider"></div><div class="sublbl">Was der Agent darf</div><div class="perm">' +
+        perm('Im Internet suchen', 'wie üblich') + perm('Webseiten öffnen', 'wie üblich') + perm('Dateien lesen', 'ohne Nachfrage') +
+        perm('Dateien anlegen und ändern', 'nachfragen') + perm('Außerhalb des Arbeitsordners', 'nie') + perm('Programme ausführen', 'nie') + '</div></div>' +
+
+    '<div class="card sec" id="s4"><h3>Ergebnis</h3><div class="modes">' + mode('text', 'Antwort im Chat', 'Der Lauf öffnet sich als Chat') + mode('file', 'Datei', 'z. B. Word, PDF oder Excel') + mode('board', 'KI-Applikation', 'Eine eigene Seite mit Daten, die sich neu laden lässt') + '</div>' +
+      '<div class="same">' + I('chart', 13) + 'Erscheint unter KI-Applikationen.</div>' +
+      (editOut === 'board' ? boardBox : editOut === 'file' ? fileBox : '') + '</div>' +
+
+    '<div class="card sec" id="s5"><h3>Ausführungen</h3>' +
+      '<div class="exrow">' + I('hand') + '<div class="grow"><b>Von Hand</b><span>Unter KI-Applikationen, mit der Eingabe</span></div><span class="muted">immer</span></div>' +
+      '<div class="exrow">' + I('clock') + '<div class="grow"><b>Regelmäßig · Filiale Wien</b><span>Montag bis Freitag um 7:30 · nächster Lauf morgen 7:30</span></div><button class="btn sm">Ändern</button></div>' +
+      '<div class="exrow">' + I('bolt') + '<div class="grow"><b>Wenn etwas passiert · Demo-Bank</b><span>Neuer Antrag über 50 000 Euro</span></div><button class="btn sm">Ändern</button></div>' +
+      '<button class="btn sm" style="margin-top:6px">' + I('plus') + 'Ausführung anlegen</button></div>' +
+
+    '<div class="card sec" id="s6"><h3>Modell</h3><div class="fgrid"><label class="f">Modell<select><option>Standard</option></select></label><label class="f">Gründlichkeit<select><option>Standard</option></select></label></div></div>' +
+    '</div></div></div>';
+}
+
+function pageChat() {
+  return '<div class="chat"><div class="chat-bar"><span class="dir">' + I('folder') + 'Kunden ' + I('chev', 12) + '</span>' + capBar('chat') + '</div>' +
+    '<div class="chat-body"><div class="msgs">' +
+      '<div class="u">Zeig mir die offenen Anträge über 50 000 Euro.</div>' +
+      '<div class="ask"><div class="t">' + I('chart') + 'Offene Anträge über 50 000 Euro</div>' +
+        '<div class="muted" style="font-size:12.5px">Tabelle mit 7 Anträgen · Summe 1,2 Mio. Euro</div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:6px"><button class="btn sm">Herunterladen</button><button class="btn sm">Als KI-Applikation speichern</button></div></div>' +
+      '<div class="u">Prüf bitte das Angebot für Huber und sag mir, ob die Konditionen zu unseren Richtlinien passen.</div>' +
+      '<div class="a">Gern. Für die Prüfung brauche ich noch eine Angabe:</div>' +
+      '<div class="ask"><div class="t">' + I('q') + 'Rückfrage</div>' +
+        '<label class="f">Welche Laufzeit soll ich annehmen?<select><option>5 Jahre</option><option>10 Jahre</option><option>15 Jahre</option></select></label>' +
+        '<div style="display:flex;justify-content:flex-end"><button class="btn sm pri">Antworten</button></div></div>' +
+    '</div></div>' +
+    '<div class="cmp">Die Rückfrage stellt das Modell mitten im Gespräch; links steht der Chat solange unter „Braucht dich“ mit „Rückfrage“. Die Eingabe eines Agenten füllt man dagegen vor dem Start aus (Reiter 5).</div>' +
+    '<div class="composer">Antworten …</div></div>';
+}
+
+function pageStart() {
+  return pageUse() + '<div class="veil"><div class="dialog">' +
+    '<div class="dh"><span class="ic">' + I('file') + '</span><div><b>KYC starten</b><div class="muted" style="font-size:12.5px">Prüft einen Neukunden und schreibt den Bericht.</div></div></div>' +
+    '<div class="db">' +
+      '<div class="fgrid"><label class="f">Vorname<input type="text" value="Maria"></label><label class="f">Nachname<input type="text" value="Berger"></label></div>' +
+      '<label class="f">Geburtsdatum<input type="date" value="1984-03-12"></label>' +
+      '<label class="f">Ausweis (optional)<div class="drop">' + I('file') + 'Datei wählen oder hierher ziehen</div></label>' +
+      '<label class="f">Format des Berichts<select><option>PDF</option><option>Word</option></select></label>' +
+      '<div><div class="muted" style="font-size:12.5px">Nutzt</div><div class="uses">' +
+        '<span class="tag">' + I('skill') + 'Office-Dateien</span><span class="tag">' + I('plug') + 'Demo-Bank</span><span class="tag">' + I('book') + 'Richtlinien</span></div></div>' +
+    '</div>' +
+    '<div class="df"><span class="muted">Ergebnis: Datei in ~/Dokumente/KYC/Berger</span><button class="btn" data-go="use">Abbrechen</button><button class="btn pri">' + I('play') + 'Starten</button></div>' +
+    '</div></div>';
+}
+
+var NOTES = {
+  use: 'KI-Applikationen = der Ort zum Benutzen: „Zum Ansehen“ (Ergebnis KI-Applikation, mit Stand) und „Zum Starten“ (Agenten mit Eingabe). „Starten“ öffnet den Startdialog. Kann eine Kachel auf diesem Gerät nicht laufen, sagt sie den Grund vor dem Start.',
+  manage: 'Agenten = anlegen, bearbeiten, teilen. Alle Agenten, auch Entwürfe und solche ohne Eingabe; hier wird nicht gestartet. Die Marke „Unter KI-Applikationen“ zeigt, welche dort zum Benutzen stehen.',
+  edit: '„Fähigkeiten und Rechte“: dieselbe Leiste und dasselbe Auswahlfenster wie über dem Chat, aber endgültig – der Agent nutzt genau, was dabei ist. Gewähltes, das auf diesem Gerät aus ist oder fehlt, steht mit Hinweis da. Darunter, was er darf.',
+  chat: 'Zum Vergleich, unverändert: die Leiste über dem Chat mit Stufen und „Zurücksetzen“. Was auf dem Gerät aus ist, fehlt hier. Darin eine Ansicht mit „Als KI-Applikation speichern“ und eine Rückfrage des Modells; links unter „Braucht dich“ mit „Rückfrage“.',
+  start: 'Startdialog aus KI-Applikationen: die Eingabe, darunter ruhig, was der Agent nutzt, und wohin das Ergebnis geht.'
+};
+var LEGEND = '<div><b>Wörter im Fenster:</b> KI-Applikationen (Ort zum Benutzen und Ergebnisart) · Agenten (Ort zum Verwalten) · Agent · Eingabe · Auftrag · Fähigkeiten (Skills, Konnektoren, Wissen) und Rechte · Ergebnis (Antwort im Chat, Datei, KI-Applikation) · Zum Ansehen / Zum Starten · Ausführungen (Von Hand, Regelmäßig, Wenn etwas passiert) · Lauf · Stand · Rückfrage.</div>' +
+  '<div>Nie im Fenster: „Auswertung“, „Formular“, „App“ für eine KI-Applikation. Farbe nur für Zustände (Warnung, eingerichtet) und Schalter/Links. Alles andere einfarbig.</div>';
+
+function show() {
+  closePop();
+  var main = document.getElementById('main');
+  main.innerHTML = view === 'use' ? pageUse() : view === 'manage' ? pageManage() : view === 'edit' ? pageEdit() : view === 'chat' ? pageChat() : pageStart();
+  main.style.overflow = view === 'chat' ? 'hidden' : 'auto';
+  setNav(view === 'start' ? 'use' : view === 'edit' ? 'manage' : view);
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === view); });
+  document.getElementById('note').textContent = NOTES[view];
+  main.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { view = b.dataset.go; show(); }; });
+  main.querySelectorAll('[data-cap]').forEach(function (b) { b.onclick = function () { if (pop && pop.btn === b) closePop(); else openPop(b); }; });
+  main.querySelectorAll('[data-out]').forEach(function (b) { b.onclick = function () { editOut = b.dataset.out; var y = main.scrollTop; show(); main.scrollTop = y; }; });
+  main.querySelectorAll('[data-sec]').forEach(function (a) {
+    a.onclick = function () {
+      main.querySelectorAll('[data-sec]').forEach(function (x) { x.classList.toggle('on', x === a); });
+      main.scrollTo({ top: document.getElementById(a.dataset.sec).offsetTop - 70, behavior: 'smooth' });
+    };
+  });
+  if (view === 'edit') { var s3 = document.getElementById('s3'); setTimeout(function () { main.scrollTo({ top: s3.offsetTop - 200 }); }, 0); }
+}
+document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { view = b.dataset.tab; show(); }; });
+document.querySelectorAll('.nav[data-nav]').forEach(function (b) { b.onclick = function () { view = b.dataset.nav; show(); }; });
+document.querySelectorAll('#theme button').forEach(function (b) {
+  b.onclick = function () {
+    var dk = b.dataset.th === 'dark';
+    document.getElementById('win').classList.toggle('dark', dk);
+    document.body.classList.toggle('dk', dk);
+    document.querySelectorAll('#theme button').forEach(function (x) { x.classList.toggle('on', x === b); });
+  };
+});
+document.getElementById('legend').innerHTML = LEGEND;
+show();
+</script>
+</body>
+</html>

@@ -221,7 +221,7 @@ func (e *env) checkAgent(def specialAgent) []string {
 	case err != nil:
 		problems = append(problems, err.Error())
 	case len(bad) > 0:
-		problems = append(problems, "Die Seite der Auswertung ist fehlerhaft.")
+		problems = append(problems, "Die Seite der KI-Applikation ist fehlerhaft.")
 	}
 	return problems
 }
@@ -370,14 +370,14 @@ func boardPrompt(info *boardInfo, dataFile, check string) string {
 // the data file for the model's own check, and the task gets its end. Returns the prompt's end.
 func (e *env) prepareBoardRun(def specialAgent, dir string) (string, error) {
 	if !hasJSON(def.Board) {
-		return "", errors.New("Die Seite der Auswertung fehlt.")
+		return "", errors.New("Die Seite der KI-Applikation fehlt.")
 	}
 	ok, _, info, err := e.boardCheck(def.Board, nil)
 	if err != nil {
 		return "", err
 	}
 	if !ok || info == nil {
-		return "", errors.New("Die Seite der Auswertung ist fehlerhaft.")
+		return "", errors.New("Die Seite der KI-Applikation ist fehlerhaft.")
 	}
 	if err := os.WriteFile(filepath.Join(dir, boardPageFile), def.Board, 0o600); err != nil {
 		return "", err
@@ -404,7 +404,7 @@ func (e *env) finishBoardRun(run agentRun) error {
 func (e *env) finishBoardRunReport(run agentRun) (string, error) {
 	page, err := os.ReadFile(filepath.Join(run.Directory, boardPageFile))
 	if err != nil {
-		return "", errors.New("Die Seite der Auswertung fehlt.")
+		return "", errors.New("Die Seite der KI-Applikation fehlt.")
 	}
 	file := filepath.Join(run.Directory, boardDataFile)
 	info, err := os.Stat(file)

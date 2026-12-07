@@ -1,6 +1,6 @@
 ---
 name: brain-ansichten
-description: Answer with a view (brain-ansicht) in the Brain-Agent chat – table, chart, key figures, form, confirmation before an action, draft – and save one as an evaluation that reloads its data. Use when the answer compares options, holds many numbers or records, needs details the user has not given, or prepares an action with several steps; also for "zeig mir …", "Übersicht", "Dashboard", "Auswertung", "Formular".
+description: Answer with a view (brain-ansicht) in the Brain-Agent chat – table, chart, key figures, form, confirmation before an action, draft – and save one as a KI-Applikation that reloads its data. Use when the answer compares options, holds many numbers or records, needs details the user has not given, or prepares an action with several steps; also for "zeig mir …", "Übersicht", "Dashboard", "Auswertung", "Formular".
 ---
 
 # Views (brain-ansicht)
@@ -40,12 +40,12 @@ If the app still finds problems, it sends you their list: answer only with the w
 
 A view with inputs and `buttons` waits for the user. A button sends the values back as the user's next message: a line like `Weiter – Kunde: Steiner KG · Betrag: 250.000 €`, below it JSON `{"ansicht": title, "knopf": label, "aktion": "send|cancel", "werte": {id: value}}`. Take the values from the JSON and go on with the task; `cancel` means stop. Give every input a clear `label`. A calculator needs no buttons: `kpi` with expressions over `$id` recompute while the user types.
 
-"Als Auswertung speichern": the user asks you to save a view from your answer as an evaluation – see "Saved evaluation".
+"Als KI-Applikation speichern": the user asks you to save a view from your answer as a KI-Applikation – see "Saved KI-Applikation".
 
-## Saved evaluation
+## Saved KI-Applikation
 
-An evaluation that reloads its data is an own agent with output type `board`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten. Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.
+A KI-Applikation (reloads its data) is an own agent with output type `board` and its `capabilities`: the page goes into the field `board` of the definition, saved with `agents local save` as described in the skill brain-agenten. Its prompt fetches the data and writes `daten.json` into the working folder: `{"<dataset>": [{"<column>": value}]}` for each dataset without `rows` in the page. Check both with `python scripts/ansichten.py check <page> --data daten.json`.
 
 Fixed source whose data need no understanding of text (Excel/CSV in the working folder, folder contents, output of an installed program, `wiki.py files|search|grep --wiki <name> --json`)? Then also write a program into the field `fetch`: Python, standard library or the shared environment, no questions, done in 60 s. It runs in the working folder and writes the JSON to the file in `os.environ["BRAIN_DATEN"]` (not to daten.json); `BRAIN_WIKI` is the path of wiki.py (call it with `sys.executable`), `BRAIN_WERTE` the values as JSON. Every reload then runs only the program; the prompt stays as fallback. Try it after going live: `agents board-refresh local:<id>` with the program from the skill brain-agenten.
 
-Talk to the user in plain words ("Ansicht", "Auswertung") – never JSON, problem codes or paths of this program.
+Talk to the user in plain words ("Ansicht", "KI-Applikation", "Rückfrage") – never JSON, problem codes or paths of this program.

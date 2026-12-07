@@ -219,7 +219,7 @@ func TestEvaluationInTheChat(t *testing.T) {
 	v.mu.Lock()
 	p := strings.Join(v.prompts["s-new"], "")
 	v.mu.Unlock()
-	if !strings.Contains(p, `Auswertung „Kreditanträge“ ändern (local:kredite)`) {
+	if !strings.Contains(p, `KI-Applikation „Kreditanträge“ ändern (local:kredite)`) {
 		t.Errorf("task: %s", p)
 	}
 	if code, _ := call("chat/change", map[string]any{"key": "local:fehlt"}); code != 400 {
@@ -252,7 +252,7 @@ func TestEvaluationInTheChat(t *testing.T) {
 		Text string `json:"text"`
 	}
 	json.Unmarshal([]byte(p), &sent)
-	if code != 200 || out["id"] != "s-new" || !strings.HasPrefix(sent.Text, "Warum ist A-1 so hoch?\n\nZur Auswertung „Kreditanträge“ (local:kredite):") ||
+	if code != 200 || out["id"] != "s-new" || !strings.HasPrefix(sent.Text, "Warum ist A-1 so hoch?\n\nZur KI-Applikation „Kreditanträge“ (local:kredite):") ||
 		!strings.Contains(sent.Text, "A-1 | 1.200") || len([]rune(sent.Text)) > boardContextMax+200 {
 		t.Errorf("followup without a chat: %d %v\n%.300s", code, out, sent.Text)
 	}

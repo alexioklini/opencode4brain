@@ -124,7 +124,7 @@ func TestShareRefusesPrivateCollectionsAndBrokenPages(t *testing.T) {
 	def := boardAgent()
 	def.Board = json.RawMessage(`{"board": 1, "kaputt": true}`)
 	broken["definition"] = def
-	if code, body = proxy(t, a, "POST", "/submissions", broken); code != 400 || !strings.Contains(body, "Die Seite der Auswertung ist fehlerhaft.") {
+	if code, body = proxy(t, a, "POST", "/submissions", broken); code != 400 || !strings.Contains(body, "Die Seite der KI-Applikation ist fehlerhaft.") {
 		t.Errorf("broken page: %d %s", code, body)
 	}
 	if f.called("POST /v1/agents/submissions") {

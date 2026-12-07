@@ -605,7 +605,8 @@ eigenes Terminal- oder Desktop-App-Fenster. Beides bleibt möglich („Stattdess
 |---|---|
 | **Neuer Chat** | legt im gewählten Ordner einen Chat an und öffnet ihn rechts; das Ordner-Symbol daneben bietet die Ordner der letzten Chats, „Anderer Ordner …“ (Ordnerdialog des Fensters selbst, damit er vorne erscheint) und Terminal bzw. Desktop-App. Ein neuer Chat, in den niemand schreibt, wird beim Verlassen wieder gelöscht. ⌘N/Strg+N |
 | **Automationen** (aufklappbar) | die opencode-Automationen; aktive vor pausierten, darin der nächste Lauf zuerst, Ereignis-Auslöser danach; roter Punkt, wenn der letzte Lauf scheiterte. Rechts: Plan (Agent, Auslöser, nächster und letzter Lauf) und letzte Läufe, jeder als Chat zu öffnen; „Jetzt ausführen“ bei Zeitplan-Agenten; Pausieren/Fortsetzen nur bei eigenen Automationen (die der Agenten plant die IT im Router) |
-| **Agenten** (aufklappbar) | die spezialisierten Agenten nach Kategorie in der Reihenfolge des Routers. Rechts das Formular; „Starten“ öffnet den Lauf sofort als Chat. „Alle Läufe“ führt zur Historie (Abschnitt 14) |
+| **KI-Applikationen** | seit 0.20.0 der Ort zum Benutzen: „Zum Ansehen“ (KI-Applikationen mit Stand) und „Zum Starten“ (die übrigen Agenten nach Kategorie in der Reihenfolge des Routers). Rechts die Eingabe; „Starten“ öffnet den Lauf sofort als Chat. „Alle Läufe“ führt zur Historie (Abschnitt 14, 14.6) |
+| **Agenten** (aufklappbar) | anlegen und verwalten: „Eigene Agenten“, bei Verantwortlichen „Verwalten“ |
 | **Braucht dich** | Chats, die auf eine Freigabe oder Rückfrage warten, dann gescheiterte der letzten 24 Stunden, die noch niemand angesehen hat – neueste Änderung zuerst, gleich ob von Hand oder von einem Agenten gestartet |
 | **Läuft** | Chats, die gerade arbeiten (seit 0.9.3 eine eigene Gruppe) |
 
@@ -908,7 +909,7 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
   `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> --note …
   | offline | delete | restore <id> <version> | test <id> [--values werte.json] | exec-save <datei.json> | exec-delete <id>
   | board-preview <id> [--data <daten.json>]`
-  (Antworten als JSON; dieselben Prüfungen wie im Fenster). `board-preview` prüft die Seite einer eigenen Auswertung
+  (Antworten als JSON; dieselben Prüfungen wie im Fenster). `board-preview` prüft die Seite einer eigenen KI-Applikation
   (und eine Datendatei) und lässt die laufende App sie als „Vorschau“ zeigen (14.4). Format und Prüfung von Ansichten
   kommen seit 4.3 allein aus dem Plugin `opencode-ansichten` (`ansichten.py schema|check`); `board-schema` und
   `board-check` gibt es nicht mehr. Einen im Chat gestarteten Testlauf
@@ -1039,9 +1040,9 @@ und „hoch“ – eine feste Regel der Bank fehlt noch im Prompt.
 
 Schnittstellen: [`agents-contract.md`](agents-contract.md), „Gerät: verwalten“ und „Gerät: teilen mit Kollegen“.
 
-### 14.4 Auswertungen (seit 0.16.0)
+### 14.4 KI-Applikationen (seit 0.16.0, bis 0.19.x „Auswertungen“)
 
-Eine **Auswertung** ist ein Agent mit dem Ausgabetyp `board` (Vertrag v2.1): Die Seite aus festen
+Eine **KI-Applikation** ist ein Agent mit dem Ausgabetyp `board` (Vertrag v2.1): Die Seite aus festen
 Bausteinen steht im Feld `board` der Definition, jeder Lauf liefert die Daten dazu (`docs/plan-ansichten.md`).
 Prüfung und Zeichnen kommen aus dem Plugin **opencode-ansichten** (`ansichten/`): es installiert
 `<config>/skills/brain-ansichten/` mit `scripts/ansichten.py` und `ui/board.js`, `ui/board.css`. brain-setup
@@ -1050,32 +1051,32 @@ Umgebung (wie `wiki.py`, Zeitgrenze 60 s) und liefert die zwei Renderer-Dateien 
 `/board/board.css` aus – nur diese zwei, nie einen Pfad aus der Anfrage. Fehlt das Plugin: „Ansichten sind nicht
 installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
 
-- **Definition:** `output.type = "board"` braucht `board` („Ausgabe als Auswertung: die Seite fehlt“); vor dem
-  Freischalten prüft das Plugin die Seite („Die Seite der Auswertung ist fehlerhaft.“, die Einzelheiten mit Code
+- **Definition:** `output.type = "board"` braucht `board` („Ausgabe als KI-Applikation: die Seite fehlt“); vor dem
+  Freischalten prüft das Plugin die Seite („Die Seite der KI-Applikation ist fehlerhaft.“, die Einzelheiten mit Code
   und Stelle stehen für das LLM in `board_problems` von `agents local save|show`). `knowledge`
   (`{"collections": [...], "only": true}`, `only` fehlt = `true`) und `fetch` (nur gespeichert und weitergereicht,
   ausgeführt seit 4.3a, s. u.) reisen mit Router-Abgleich, Teilen und Einreichen unverändert mit.
-- **Lauf:** Arbeitsordner ist `directory`, sonst ein eigener je Auswertung,
+- **Lauf:** Arbeitsordner ist `directory`, sonst ein eigener je KI-Applikation,
   `~/.brain-setup/auswertungen/<key>/arbeit` (`local:x` → `local_x`) – damit Hilfsdateien des Laufs nicht im
   persönlichen Ordner landen und ein Lauf Dateien des vorigen wiederfindet. Vor dem Start prüft das Plugin die Seite
   und legt sie als `.brain-seite.json` in den Arbeitsordner; der Auftrag bekommt am Ende angehängt, wohin
   `daten.json` kommt, die Datensätze mit Spalten und Typen und den Befehl zur eigenen Prüfung. Am Ende prüft
   `check-data` die Datei (sie muss im Lauf geschrieben sein): gültig → ein **Stand**
   `~/.brain-setup/auswertungen/<key>/<JJJJMMTT-hhmmss>-<lauf>.json` (`agent`, `run`, `version`, `draft`, `at`,
-  `data`), höchstens 50 je Auswertung; sonst ist der Lauf fehlgeschlagen mit „Die Daten fehlen.“ bzw. „Die Daten
+  `data`), höchstens 50 je KI-Applikation; sonst ist der Lauf fehlgeschlagen mit „Die Daten fehlen.“ bzw. „Die Daten
   passen nicht zur Seite: „antraege“ fehlt; falscher Wert in „antraege.betrag“ …“ (höchstens drei Gründe, ohne
   Codes). Ein Start, der scheitert, steht ebenfalls als fehlgeschlagener Lauf in `runs.json`.
 - **Wissen des Laufs** (jeder Agent mit `knowledge`): vor dem Start `wiki.py list` – fehlt eine gewählte Sammlung,
   startet der Lauf nicht („Sammlung „X“ ist nicht verfügbar.“); nach dem Anlegen der Sitzung und vor dem Auftrag
   `wiki.py chat --session <id> --dir <ordner> --reset`, je gewählte Sammlung `--set <name> --on`, bei `only` jede
   übrige eingeschaltete `--set <name> --off`.
-- **Fenster:** Menüpunkt „Auswertungen“ (nur mit dem Plugin oder wenn es Auswertungen gibt; ohne Plugin eine
+- **Fenster:** Menüpunkt „KI-Applikationen“ (nur mit dem Plugin oder wenn es KI-Applikationen gibt; ohne Plugin eine
   Meldung statt der Seiten), Reiter Alle/Eigene/Team/Für alle/Zentral nur für vorhandene Herkünfte. Kachel: Symbol,
   Name, „Stand 03.12., 08:00“ oder „Noch keine Daten“, „Wird geladen …“, „Letzter Fehler …“ (Grund beim Zeigen).
   Seite: Filter und Bausteine von `drawBoard`, „Frühere Stände“ (Liste, Klick zeigt den Stand), „Neu laden“ (mit
-  Formular, wenn die Auswertung Felder hat), Kennzahlen gegen den Stand davor (`state.previous`); Filter je
-  Auswertung im `localStorage`; während eines Laufs bleibt der alte Stand sichtbar. Auswertungen erscheinen nicht
-  in der Agentenliste. Editor: Ausgabe „Auswertung“ nur mit dem Plugin, dann die Seite mit den letzten Daten
+  Formular, wenn die KI-Applikation Felder hat), Kennzahlen gegen den Stand davor (`state.previous`); Filter je
+  KI-Applikation im `localStorage`; während eines Laufs bleibt der alte Stand sichtbar. KI-Applikationen erscheinen nicht
+  in der Agentenliste. Editor: Ausgabe „KI-Applikation“ nur mit dem Plugin, dann die Seite mit den letzten Daten
   (kein Bausteineditor); Karte „Wissen“ für jeden Agenten: Sammlungen wählen, „Nur diese“ oder „Zusätzlich zu
   meinen“ (ohne Wahl: wie in jedem Chat).
 - **Vorschau aus dem Chat:** `agents local board-preview <id> [--data f]` prüft den Entwurf, schreibt
@@ -1084,7 +1085,7 @@ installiert.“ (`setup/board_plugin.go`, `setup/app_board.go`).
   Vorschau einmal.
 - API (`/api`): `GET boards`, `GET board?key=…[&state=…][&draft=1]`, `GET|POST board/preview`.
 
-**Ohne Modell (Schritt 4.3a, `setup/board_fetch.go`).** Hat eine Auswertung ein
+**Ohne Modell (Schritt 4.3a, `setup/board_fetch.go`).** Hat eine KI-Applikation ein
 Programm (`fetch`, Python), holt `brain-setup agents board-refresh <id> [--execution <x>] [--trigger …]` die
 Daten ohne Modell und ohne Chat:
 
@@ -1105,26 +1106,26 @@ Daten ohne Modell und ohne Chat:
   übernommen (nur ein Prozess gewinnt), der alte Lauf auf „stopped“ gesetzt und das Programm genau einmal neu
   gestartet (ein zweites Mal nicht, `again`).
 - **Wer es aufruft:** „Neu laden“ im Fenster (`POST agents/run`) und „Starten“ einer Ausführung (`exec/run`)
-  starten bei Auswertungen mit Programm `startBoardFetch` statt eines Laufs – die Antwort kommt sofort, der Lauf
-  erscheint als „Wird geladen …“. `agents run|exec` von solchen Auswertungen leiten ebenfalls dorthin. Regelmäßige
+  starten bei KI-Applikationen mit Programm `startBoardFetch` statt eines Laufs – die Antwort kommt sofort, der Lauf
+  erscheint als „Wird geladen …“. `agents run|exec` von solchen KI-Applikationen leiten ebenfalls dorthin. Regelmäßige
   Ausführungen werden Befehls-Automationen `Brain-Agent <Name> (brain-exec <x>@l<v>)` mit
   `agents board-refresh <key> --execution <x> --trigger schedule` in der versteckten Sitzung „Brain-Agent:
-  Automationen“; zugewiesene Auswertungen mit Zeitplan `agents board-refresh <id> --trigger schedule`. Bei
+  Automationen“; zugewiesene KI-Applikationen mit Zeitplan `agents board-refresh <id> --trigger schedule`. Bei
   „Wenn etwas passiert“ legt die Einrichtungssitzung die Automation mit einer Shell-Aktion statt eines Auftrags an.
-  Zentrale Auswertungen mit Programm laufen auf dem Runner ebenso (`runCentral`, Stände bleiben dort).
-- **Kein `/befehl`:** Auswertungen bekommen keinen Befehl im Chat mehr (`commandAgents`).
+  Zentrale KI-Applikationen mit Programm laufen auf dem Runner ebenso (`runCentral`, Stände bleiben dort).
+- **Kein `/befehl`:** KI-Applikationen bekommen keinen Befehl im Chat mehr (`commandAgents`).
 - **„Nur melden, wenn“** je Ausführung: `"notify": {"value": "<Ausdruck>", "label": "<Bezeichnung>", "op":
   "over|under", "limit": 100}`. Nach jedem neuen Stand eines Laufs dieser Ausführung (mit oder ohne Modell) rechnet
   `ansichten.py eval <seite> <daten> <ausdruck> --json` den Wert über alle Zeilen (ohne Filter); ist er eine Zahl
-  über bzw. unter der Grenze, steht die Auswertung als gemeldet in `auswertungen/<key>/gemeldet.json`
+  über bzw. unter der Grenze, steht die KI-Applikation als gemeldet in `auswertungen/<key>/gemeldet.json`
   („Anträge über 1.000“), der Lauf trägt `reported`, die Kachel `reported` (`GET boards`). Das Symbol in der
   Statusleiste zeigt dann (wenn sonst alles in Ordnung ist) ein eigenes Abzeichen und im Menü „Gemeldet: <Namen>“
-  (alle 30 s nachgesehen). Öffnen der Auswertung (`GET board`) zeigt `reported` einmal und hebt die Meldung auf.
+  (alle 30 s nachgesehen). Öffnen der KI-Applikation (`GET board`) zeigt `reported` einmal und hebt die Meldung auf.
   Editor (Ausführung anlegen/ändern): „Nur melden, wenn“ mit Auswahl der Kennzahlen (`kpi`-Bausteine der Seite,
   Bezeichnung sichtbar, Ausdruck intern), „über“/„unter“, Grenze; ohne Kennzahlen kein Feld. Im Fenster (4.4b):
   Kachel mit „Gemeldet: …“ (Zustandsfarbe), auf der Seite ein Hinweis „Gemeldet: …“ über den Bausteinen.
 
-**Läufe sind keine Chats (Schritt 4.3b, `setup/chat.go`).** Ein Lauf einer Auswertung (jeder
+**Läufe sind keine Chats (Schritt 4.3b, `setup/chat.go`).** Ein Lauf einer KI-Applikation (jeder
 Auslöser, auch „Neu laden“ und Testläufe) und ein Lauf eines Agenten mit Auslöser `schedule` oder `event` bekommt
 beim Anlegen `metadata.view: true` (`startSpecialAgent`). Die Chatliste (`GET chats`) lässt solche Sitzungen weg,
 außer sie **brauchen dich** (Zustand `waiting`: Freigabe oder Rückfrage offen, auch in einer Unter-Sitzung) oder
@@ -1133,60 +1134,60 @@ fehlgeschlagen oder angehalten), archiviert `watchRun` die Sitzung (`opencode ap
 {"archived":true}`), außer sie trägt `kept`. Fehlgeschlagene Läufe stehen nur unter „Letzter Fehler“ und im
 Verlauf. Agenten von Hand bleiben Chats wie bisher; ältere Sitzungen ohne `view` bleiben sichtbar.
 
-**Im Chat ändern und nachfragen (Schritt 4.4b).** Auf der Seite einer Auswertung:
+**Im Chat ändern und nachfragen (Schritt 4.4b).** Auf der Seite einer KI-Applikation:
 
-- **„Im Chat ändern“** (nur eigene Auswertungen; ebenso im Editor unter der Vorschau): `POST chat/change`
-  (`key`, `dir`) legt einen Chat im gewählten Ordner an und schickt „Ich möchte die Auswertung „<Name>“ ändern
+- **„Im Chat ändern“** (nur eigene KI-Applikationen; ebenso im Editor unter der Vorschau): `POST chat/change`
+  (`key`, `dir`) legt einen Chat im gewählten Ordner an und schickt „Ich möchte die KI-Applikation „<Name>“ ändern
   (local:<id>).“ – der Skill `brain-ansichten`/`brain-agenten` weiß, wie; das Fenster zeigt den Chat sofort.
 - **„Im Chat nachfragen“** (wenn ein Stand gezeigt wird): `POST chat/followup` (`key`, `id` = Lauf des gezeigten
   Stands). Hatte der Lauf einen Chat, wird er geöffnet, aus dem Archiv geholt und mit `metadata.kept` in der Liste
   gehalten. Sonst (Programm ohne Modell, Chat gelöscht) antwortet die App `{ask: true}`, das Fenster fragt nach der
   Frage („Frage“, „Fragen“) und schickt sie mit dem gezeigten Ausschnitt (`what`): Stand, gesetzte Filter mit
   Bezeichnung und die Tabellen, wie sie gezeichnet sind (Kopfzeile, höchstens 40 Zeilen je Tabelle, „… weitere
-  Zeilen“, höchstens 10 000 Zeichen). Der neue Chat bekommt „<Frage>\n\nZur Auswertung „<Name>“ (<key>):\n\n
-  <Ausschnitt>“ (Frage höchstens 2000, Ausschnitt höchstens 12 000 Zeichen) im Arbeitsordner der Auswertung, ist
+  Zeilen“, höchstens 10 000 Zeichen). Der neue Chat bekommt „<Frage>\n\nZur KI-Applikation „<Name>“ (<key>):\n\n
+  <Ausschnitt>“ (Frage höchstens 2000, Ausschnitt höchstens 12 000 Zeichen) im Arbeitsordner der KI-Applikation, ist
   das der eigene unter `~/.brain-setup`, im persönlichen Ordner. Der Text geht wie jede Nachricht durch die PII-Prüfung.
 
 
-**Teilen und zentral (Schritt 4.6b, `setup/app_board_central.go`).** Auswertungen gehen wie
+**Teilen und zentral (Schritt 4.6b, `setup/app_board_central.go`).** KI-Applikationen gehen wie
 Agenten an Team oder alle (14.2); dazu:
 
 - **Prüfung vor dem Router.** `routerProxy` prüft bei `POST /submissions` (Einreichen), `POST
   /manage/submissions/{id}/approve` (Freigeben; Definition aus `GET /manage`) und `POST
-  /manage/agents/{id}/publish` (Freischalten; Entwurf aus `GET /manage/agents/{id}`) jede Auswertung, bevor der
-  Aufruf weitergeht: Seite über das Plugin (`boardCheck`; „Die Seite der Auswertung fehlt.“ / „… ist fehlerhaft.“ /
+  /manage/agents/{id}/publish` (Freischalten; Entwurf aus `GET /manage/agents/{id}`) jede KI-Applikation, bevor der
+  Aufruf weitergeht: Seite über das Plugin (`boardCheck`; „Die Seite der KI-Applikation fehlt.“ / „… ist fehlerhaft.“ /
   „Ansichten sind nicht installiert.“) und die Sammlungen aus `knowledge` gegen `wiki.py list --json`: Merkmal
   `scope` – `private` (Vorgabe, persönliche Sammlung) → „Die Sammlung „X“ sehen andere nicht.“; `team`, `global`
   (zentral verwaltet) und `shared` (Freigabe) gehen. Beim Einreichen auch „Die Sammlung „X“ ist nicht verfügbar.“
   für eine, die es beim Einreichenden nicht gibt; beim Freigeben nicht (Verantwortliche sehen nicht jede
   Team-Sammlung). Abgewiesen → 400 mit den Problemen (`·`-getrennt), der Router sieht nichts.
-- **Prüfen/Freigeben.** „Zur Prüfung“ zeigt bei Auswertungen „Ergebnis: Auswertung“, die Sammlungen als Liste, die
+- **Prüfen/Freigeben.** „Zur Prüfung“ zeigt bei KI-Applikationen „Ergebnis: KI-Applikation“, die Sammlungen als Liste, die
   **Vorschau** (`drawBoard` mit den Daten des neuesten Ausprobierens auf diesem Gerät, `GET board/review?id=<agent>`
   → `{data}`; sonst leer) und das **Programm zum Datenholen** im Klartext (`textContent`). „Ausprobieren“
-  (`local/try`) einer Auswertung mit Programm führt das Programm aus (`startBoardFetch`, kein Chat, „Gestartet.“);
+  (`local/try`) einer KI-Applikation mit Programm führt das Programm aus (`startBoardFetch`, kein Chat, „Gestartet.“);
   die Daten liegen als Test-Stand unter `auswertungen/<id>/`. „Geändert:“ nennt auch Seite, Programm, Wissen.
-- **Runner.** `runCentral` legt bei Auswertungen die geprüften Daten des Laufs als `central-results/<run_key>/
+- **Runner.** `runCentral` legt bei KI-Applikationen die geprüften Daten des Laufs als `central-results/<run_key>/
   daten.json` ab (`keepCentralBoard`: der Stand des Laufs, sonst `daten.json` im Arbeitsordner) und meldet
   `has_file: true, file_name: "daten.json"` – mit und ohne Programm. `run_key` eines Programmlaufs ist seine
   Kennung `holen-…` (vorher `fehler-…`). Abruf über den vorhandenen `GET /results/<run_key>/file`.
-- **Gerät.** `POST board/central/sync` (das Fenster nach dem Laden der Auswertungen, höchstens alle 2 Minuten;
-  „Aktualisieren“ sofort) holt `GET /v1/agents/central/runs?limit=200`, behält die Läufe der Auswertungen des
-  Routers, die dieser Nutzer hat (`auswertungen/zentral.json`), und holt je Auswertung bis zu 10 noch fehlende
+- **Gerät.** `POST board/central/sync` (das Fenster nach dem Laden der KI-Applikationen, höchstens alle 2 Minuten;
+  „Aktualisieren“ sofort) holt `GET /v1/agents/central/runs?limit=200`, behält die Läufe der KI-Applikationen des
+  Routers, die dieser Nutzer hat (`auswertungen/zentral.json`), und holt je KI-Applikation bis zu 10 noch fehlende
   `daten.json` fertiger Läufe über `GET /v1/agents/central/runs/{id}/file` (`centralFileResponse`, wie „Datei
   speichern“). Jede Datei wird gegen die Seite geprüft und als Stand `auswertungen/central_<id>/<Zeit>-z<Lauf>.json`
   abgelegt (höchstens 50); passende Daten nur einmal, nicht passende werden mit Grund gemerkt und nicht wieder
-  geholt; Router/Runner nicht erreichbar → beim nächsten Mal. Eine Auswertung mit zentralen Läufen erscheint als
+  geholt; Router/Runner nicht erreichbar → beim nächsten Mal. Eine KI-Applikation mit zentralen Läufen erscheint als
   Kachel `central:<id>` (Reiter „Zentral“) statt ihrer Team- oder Für-alle-Kachel; Stand = neuester zentraler Lauf,
   „Frühere Stände“ = die geholten, „Wird geladen …“ bei `queued|running`, „Letzter Fehler“ bei `failed` oder nicht
   passenden Daten. `GET board?key=central:<id>` antwortet wie sonst (dazu `central: true`).
-- **Knöpfe** (`ui/boards_central.js`): „Neu laden“ nur für Verantwortliche des Bereichs, wenn die Auswertung
+- **Knöpfe** (`ui/boards_central.js`): „Neu laden“ nur für Verantwortliche des Bereichs, wenn die KI-Applikation
   zentrale Rechner hat (ein Rechner, keine Felder: sofort `POST /manage/agents/{id}/run`; sonst „Jetzt zentral
   starten“), danach alle 15 s der neueste Stand, bis der Lauf fertig ist (höchstens 10 Minuten). Alle anderen:
   „Aktualisieren“ (nur den neuesten zentralen Stand holen).
 - Tests: `setup/board_share_test.go` (private/fehlende Sammlung und kaputte Seite abgewiesen, gültige eingereicht,
   Freigeben prüft, Vorschau-Daten, Runner legt `daten.json` ab – mit Programm, ohne, fehlgeschlagen –, zentraler
   Stand geholt, gespeichert, Kachel unter „Zentral“, nicht passende Daten, kein zweites Holen).
-**Herunterladen (Schritt 4.7, `setup/board_export.go`).** Auf der Seite einer Auswertung (wenn
+**Herunterladen (Schritt 4.7, `setup/board_export.go`).** Auf der Seite einer KI-Applikation (wenn
 ein Stand gezeigt wird) und oben in der Leiste neben dem Chat (Symbol) öffnet „Herunterladen“ ein Menü:
 
 - **„Als Excel“** (nur, wenn die Ansicht eine Tabelle zeigt; bearbeitbare Tabellen eines Formulars zählen nicht): Das
@@ -1233,7 +1234,7 @@ Chat** (Weg A, unten); findet sie den Block dort nicht, in einer **Leiste rechts
   (Ereignis `chatboards`, `{session}`).
 - **Fenster** (`setup/ui/boardchat.js`): Die Leiste erscheint, sobald der gezeigte Chat Ansichten hat, und zeigt die
   neueste; bei mehreren darüber eine Auswahl „Ansicht: <Titel>“. Gezeichnet mit `drawBoard` des Plugins (wie
-  „Auswertungen“), Filter, Reiter und Sortierung je Ansicht im Speicher des Fensters. Ungültig: Titel und „Kann nicht
+  „KI-Applikationen“), Filter, Reiter und Sortierung je Ansicht im Speicher des Fensters. Ungültig: Titel und „Kann nicht
   angezeigt werden“. Schließbar (×); geschlossen bringt der Knopf „Ansicht“ neben dem Ordner des Chats sie zurück,
   eine neue Ansicht öffnet sie von selbst (außer der Chat zeigt sie selbst, Weg A). Oben „Herunterladen“ (14.4). Breite 42 % (320–600 px), hell und dunkel wie das Fenster. Ohne Plugin
   keine Leiste. Abschlussknöpfe: Rückweg unten (4.5b).
@@ -1282,10 +1283,10 @@ mit Abschlussknöpfen), steht der Chat in der Liste unter „Braucht dich“ mit
 höchstens 5 je Abruf der Liste), sieht die App dafür im Hintergrund einmal durch – auch wenn der Lauf endete, während
 die App nicht lief. Die gesendete Nachricht startet den Chat wieder; der Eintrag des Laufs in „Verlauf“ bleibt beendet.
 
-**Rechner und „Als Auswertung speichern“ (4.5c).** Formeln (`$feld`, `rate`, `pow`, `if`) rechnet
+**Rechner und „Als KI-Applikation speichern“ (4.5c).** Formeln (`$feld`, `rate`, `pow`, `if`) rechnet
 `board.js` bei jeder Eingabe neu, die Eingaben bleiben wie beim Formular auf dem Gerät; ein Rechner ohne Abschlussknöpfe
-braucht niemanden. Eine gültige Ansicht mit Daten und ohne Eingaben zeigt oben „Als Auswertung speichern“
-(`chat/keep`, einmal je Ansicht): eine Nachricht „Als Auswertung speichern: <Titel>“ in denselben Chat, für das Modell
+braucht niemanden. Eine gültige Ansicht mit Daten und ohne Eingaben zeigt oben „Als KI-Applikation speichern“
+(`chat/keep`, einmal je Ansicht): eine Nachricht „Als KI-Applikation speichern: <Titel>“ in denselben Chat, für das Modell
 mit dem Auftrag, nach den Skills `brain-ansichten`/`brain-agenten` einen eigenen Agenten mit Ausgabetyp `board`
 anzulegen (Seite ohne Zeilen, Auftrag, der die Daten holt, ggf. `fetch`, `agents local save`); im Fenster
 „Auftrag gesendet.“.
@@ -1326,6 +1327,33 @@ und gültig ist, entscheidet weiter die App (Ereignisstrom, oben), nicht das DOM
   `session`), öffnet `boardchat.js` die Leiste nicht sofort, sondern wartet 3 s (`BCHAT_HOLD`), ob der Chat sie selbst
   zeichnet (`board-inline`); nur wenn nicht, öffnet sie sich (Weg B als Rückfall). Eine Ansicht, die der Chat schon
   zeigt, öffnet die Leiste nie von selbst; ohne Rahmen wie bisher sofort. Kein Aufblitzen der Leiste mehr.
+
+### 14.6 Fähigkeiten eines Agenten, KI-Applikationen als Ort zum Benutzen (seit 0.20.0, Router ≥ 0.1.290)
+
+Ein Agent hat eine **Eingabe** (die Felder vor dem Start, bisher „Formular“), einen **Auftrag**, seine
+**Fähigkeiten und Rechte** und ein **Ergebnis**: *Antwort im Chat*, *Datei* oder *KI-Applikation* (bisher
+„Auswertung“; intern weiter `output.type: board`, Ordner `~/.brain-setup/auswertungen/`).
+
+- **Fenster:** „KI-Applikationen“ ist der Ort zum Benutzen – oben „Zum Ansehen“ (Agenten mit dem Ergebnis
+  KI-Applikation, mit Stand), darunter „Zum Starten“ (alle anderen Agenten nach Gruppen; ohne Eingabe startet
+  einer ohne Dialog), Reiter nach Herkunft, „Alle Läufe“. Unter „Agenten“ wird nur noch angelegt, bearbeitet,
+  geteilt und verwaltet („Eigene Agenten“ mit dem Ergebnis je Agent, „Verwalten“).
+- **Editor:** Allgemein · Eingabe · Auftrag · Fähigkeiten und Rechte · Ergebnis · Modell · Frühere Fassungen.
+  „Fähigkeiten und Rechte“ zeigt dieselbe Leiste wie über einem Chat (Skills, Konnektoren, Wissen mit Zahl) und
+  dasselbe Auswahlfenster (Suche, „Dabei“, „Nicht dabei“); was dabei ist, nutzt der Agent, und nichts sonst.
+  Einträge, die auf diesem Gerät aus sind oder fehlen, stehen mit diesem Hinweis darin. Ein neuer Agent beginnt
+  mit dem, was auf dem Gerät „Immer dabei“ ist; ein Agent von vorher mit dem, was er bisher nutzte (sein
+  Wissen – bei „Zusätzlich zu meinen“ dazu die vorbelegten Sammlungen –, der Konnektor seines Ereignisses, alle
+  Skills, wenn seine Rechte alle erlaubten). Gespeichert werden drei vollständige Listen (`capabilities`,
+  Vertrag 2.2, [`agents-contract.md`](agents-contract.md)); „Nur diese“ und „Zusätzlich zu meinen“ gibt es nicht mehr.
+- **Lauf:** Ist ein gewählter Eintrag auf dem Gerät aus, fehlt er oder braucht ein Konnektor eine Anmeldung,
+  startet der Lauf nicht („Braucht den Skill „Office-Dateien“, der auf diesem Gerät aus ist.“, „„Postfach“
+  braucht eine Anmeldung.“); bei Regelmäßig und Bei Ereignis steht das als gescheiterter Lauf unter „Alle Läufe“.
+  Sonst werden die Listen beim Anlegen der Sitzung zu Regeln (`setup/agent_caps.go`). Eine Ausführung ändert
+  die Fähigkeiten nicht. Agenten ohne `capabilities` laufen wie bisher, bis sie im Editor gespeichert werden.
+- **Rückfrage:** das Formular, das das Modell im Chat zeigt, steht unter „Braucht dich“ mit „Rückfrage“.
+- **Im Chat:** `brain-setup agents local schema` nennt die Skills, Konnektoren und Sammlungen des Geräts; der
+  Skill `brain-agenten` schreibt immer alle drei Listen.
 
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 

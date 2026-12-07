@@ -800,7 +800,7 @@ func TestMcpStatusEvent(t *testing.T) {
 func TestAgentRulesKeepTheirSkills(t *testing.T) {
 	const all = `{"action":"skill","resource":"*","effect":"allow"}`
 	def := specialAgent{Permissions: []json.RawMessage{json.RawMessage(all), json.RawMessage(`{"action":"read","resource":"{{ordner}}/*","effect":"allow"}`)}}
-	rules := runRules(def, map[string]string{"ordner": "/akten"})
+	rules := runRules(def, map[string]string{"ordner": "/akten"}, nil)
 	if len(rules) != 3 || string(rules[0]) != all || !strings.Contains(string(rules[1]), `"/akten/*"`) {
 		t.Fatalf("rules: %s", rules)
 	}

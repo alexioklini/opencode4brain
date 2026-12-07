@@ -94,11 +94,14 @@ function bTime(iso, year) {
 
 // ---- the left list and the tiles ---------------------------------------------------------------
 
+// »KI-Applikationen«: where agents are used – evaluations to look at and agents to start.
+function appAgents() { return state.agents ? agentGroups(true).reduce(function (n, g) { return n.concat(g.list); }, []) : []; }
 function boardsSide() {
-  if (!boardsShown()) return '';
-  var n = (state.boards.boards || []).length;
-  return '<div class="item menu-item' + (isView('boards') || isView('board') ? ' on' : '') + '" data-go="boards" role="button" tabindex="0">' + tile('chart', 'teal') +
-    '<span class="item-main"><span class="item-title">Auswertungen</span></span>' + (n ? '<span class="count">' + n + '</span>' : '') + '</div>';
+  var nb = boardsShown() ? (state.boards.boards || []).length : 0, na = appAgents().length;
+  if (!boardsShown() && !na) return '';
+  var n = nb + na;
+  return '<div class="item menu-item' + (isView('boards') || isView('board') || isView('agents') ? ' on' : '') + '" data-go="boards" role="button" tabindex="0">' + tile('chart', 'teal') +
+    '<span class="item-main"><span class="item-title">KI-Applikationen</span></span>' + (n ? '<span class="count">' + n + '</span>' : '') + '</div>';
 }
 // Where an evaluation comes from, for the tabs: own, a team, everyone, central.
 function boardScope(b) {
@@ -118,22 +121,29 @@ function boardTile(b) {
 }
 function boardsPage() {
   var B = state.boards;
-  var head = pageHead('Auswertungen', '');
-  if (!B) return head + '<div class="loading small"><div class="spinner"></div></div>';
-  if (!B.installed && !(B.boards || []).length) return head + '<div class="callout">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>';
+  var head = pageHead('KI-Applikationen', '', '<button class="btn" data-go="history">' + icon('history') + 'Alle Läufe</button>');
+  if (!B || state.agents === null) return head + '<div class="loading small"><div class="spinner"></div></div>';
   var all = (B.boards || []).filter(function (b) { return matches(b.name + ' ' + (b.description || '')); });
+  var groups = agentGroups(false);
   var have = {};
   all.forEach(function (b) { have[boardScope(b)] = true; });
+  groups.forEach(function (g) { g.list.forEach(function (a) { have[boardScope(a)] = true; }); });
   var cur = state.btab || '';
   if (cur && !have[cur]) cur = '';
   var tabs = BOARD_TABS.filter(function (t) { return !t[0] || have[t[0]]; });
-  var list = all.filter(function (b) { return !cur || boardScope(b) === cur; });
-  return head + (!B.installed ? '<div class="callout warn">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>' : '') +
+  var inTab = function (x) { return !cur || boardScope(x) === cur; };
+  var list = all.filter(inTab);
+  var start = groups.map(function (g) { return { cat: g.cat, list: g.list.filter(inTab) }; }).filter(function (g) { return g.list.length; });
+  var view = list.length ? '<div class="section-title">Zum Ansehen</div><div class="agents">' + list.map(boardTile).join('') + '</div>' : '';
+  var go = start.length ? '<div class="section-title">Zum Starten</div>' + start.map(function (g) {
+    return (start.length > 1 || g.cat ? '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + '</div>' : '') +
+      '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
+  }).join('') : '';
+  return head + (state.agentsError ? '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>' : '') +
     (tabs.length > 2 ? '<div class="seg">' + tabs.map(function (t) {
       return '<button class="' + (t[0] === cur ? 'on' : '') + '" data-btab="' + t[0] + '">' + esc(t[1]) + '</button>';
     }).join('') + '</div>' : '') +
-    (list.length ? '<div class="agents">' + list.map(boardTile).join('') + '</div>'
-      : '<div class="empty-card">' + tile('chart', 'teal') + '<div><b>Noch keine Auswertungen</b></div></div>');
+    (view || go ? view + go : '<div class="empty-card">' + tile('chart', 'teal') + '<div><b>Noch keine KI-Applikationen</b></div></div>');
 }
 function bindBoards() {
   bindPage();
@@ -146,8 +156,8 @@ function bindBoards() {
 
 function boardPage(key) {
   var v = state.bview && state.bview.key === key ? state.bview : null;
-  if (!v) { loadBoard(key); return pageHead('Auswertung', '') + '<div class="loading small"><div class="spinner"></div></div>'; }
-  if (!v.res) return pageHead('Auswertung', '') + '<div class="callout">' + esc(v.error || 'Diese Auswertung gibt es nicht mehr.') + '</div>';
+  if (!v) { loadBoard(key); return pageHead('KI-Applikation', '') + '<div class="loading small"><div class="spinner"></div></div>'; }
+  if (!v.res) return pageHead('KI-Applikation', '') + '<div class="callout">' + esc(v.error || 'Diese KI-Applikation gibt es nicht mehr.') + '</div>';
   var r = v.res, a = r.agent, shown = r.state;
   var newest = (r.states || [])[0];
   var sub = r.running ? '<span class="spinner small"></span> Wird geladen …'

@@ -260,15 +260,15 @@ func checkDefinition(def specialAgent) []string {
 	case "board":
 		// The page itself is checked by the plugin (checkAgent).
 		if !hasJSON(def.Board) {
-			problems = append(problems, "Ausgabe als Auswertung: die Seite fehlt")
+			problems = append(problems, "Ergebnis als KI-Applikation: die Seite fehlt")
 		} else if len(def.Board) > 64<<10 {
-			problems = append(problems, "Die Seite der Auswertung ist zu groß")
+			problems = append(problems, "Die Seite der KI-Applikation ist zu groß")
 		}
 	default:
 		problems = append(problems, "Bitte wählen, wie das Ergebnis kommen soll")
 	}
 	if strings.TrimSpace(def.Fetch) != "" && def.Output.Type != "board" {
-		problems = append(problems, "Ein Programm zum Datenholen gibt es nur bei Auswertungen")
+		problems = append(problems, "Ein Programm zum Datenholen gibt es nur bei KI-Applikationen")
 	}
 	if k := def.Knowledge; k != nil {
 		if len(k.Collections) > 50 {
@@ -277,6 +277,14 @@ func checkDefinition(def specialAgent) []string {
 		for _, c := range k.Collections {
 			if !validWikiName(nfcName(c)) {
 				problems = append(problems, "Wissen: „"+c+"“ ist kein Name einer Sammlung")
+			}
+		}
+	}
+	if c := def.Capabilities; c != nil {
+		problems = append(problems, cleanCaps(c)...)
+		for _, name := range c.Knowledge {
+			if !validWikiName(nfcName(name)) {
+				problems = append(problems, "Wissen: „"+name+"“ ist kein Name einer Sammlung")
 			}
 		}
 	}

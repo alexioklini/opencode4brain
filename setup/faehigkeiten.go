@@ -59,7 +59,7 @@ var (
 		"office-files":    {"Office-Dateien", "Word, Excel, PowerPoint und PDF lesen und ändern"},
 		"office-create":   {"Dokumente gestalten", "Neue Dokumente im Layout der Bank"},
 		"llm-wiki":        {"Wissen", "Sammlungen durchsuchen und ergänzen"},
-		"brain-ansichten": {"Ansichten", "Auswertungen und Formulare"},
+		"brain-ansichten": {"Ansichten", "KI-Applikationen und Rückfragen"},
 		"make-it-click":   {"Erklären", "Klare Texte, Diagramme, Erklärvideos"},
 		"brain-agenten":   {"Agenten", "Agenten anlegen und ändern"},
 	}

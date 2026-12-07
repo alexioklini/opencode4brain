@@ -1,6 +1,6 @@
 # Spezialisierte Agenten – Vertrag Router ↔ Gerät
 
-Version 2.1, Stand 06.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0; Teilen und Zuweisen: Router ≥ 0.1.286, brain-setup ≥ 0.10.0; Auswertungen und Wissen: Router ≥ 0.1.289).
+Version 2.1, Stand 06.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup ≥ 0.5.0 (eigene Agenten ≥ 0.8.0; Teilen und Zuweisen: Router ≥ 0.1.286, brain-setup ≥ 0.10.0; KI-Applikationen und Wissen: Router ≥ 0.1.289).
 
 ## Definition (was ein Gerät bekommt)
 
@@ -23,8 +23,9 @@ Version 2.1, Stand 06.12.2026. Gilt für LLM-Router ≥ 0.1.282 und brain-setup 
                "options": [{"value": "pdf", "label": "PDF"}]} ],
   "prompt": "… {{vorname}} …",
   "output": {"type": "text"} | {"type": "file", "folder": "{{ort}}", "name": "KYC_{{nachname}}.{{format}}"} | {"type": "board"},
-  "board": {"board": 1, "title": "…", "data": {…}, "layout": […]},   // nur Auswertungen (Router ≥ 0.1.289), siehe unten
-  "knowledge": {"collections": ["Verträge"], "only": true},          // optional (Router ≥ 0.1.289), siehe unten
+  "board": {"board": 1, "title": "…", "data": {…}, "layout": […]},   // nur KI-Applikationen (Router ≥ 0.1.289), siehe unten
+  "capabilities": {"skills": ["office-files"], "connectors": ["demo-bank"], "knowledge": ["Verträge"]},   // v2.2 (Router ≥ 0.1.290), siehe unten
+  "knowledge": {"collections": ["Verträge"], "only": true},          // v2.1, nur noch für Geräte vor 2.2
   "fetch": "import json\n…",                                        // optional, nur bei output board (Router ≥ 0.1.289)
   "permissions": [ {"action": "websearch", "resource": "*", "effect": "allow|ask|deny"} ],
   "run": {
@@ -42,28 +43,49 @@ Platzhalter wie in brain-setup (`setup/agents.go`): `{{feld}}`, `{{feld|Ersatz}}
 `{{feld.label}}` (Auswahl), `{{date}}`, `{{date.de}}`, `{{time}}`, `{{home}}`, `{{output.file}}`,
 `{{output.folder}}`, `{{output.name}}`, `{{output.stem}}`.
 
-## Auswertungen und Wissen (v2.1, Router ≥ 0.1.289)
+## Fähigkeiten (v2.2, Router ≥ 0.1.290, brain-setup ≥ 0.20.0)
 
-- **Ausgabetyp `board`:** Der Agent ist eine Auswertung. Ein Lauf schreibt die Datendatei `daten.json`
+- **Feld `capabilities`:** drei vollständige Listen von Namen – `skills` (Ordnername des Skills), `connectors`
+  (Name des Eintrags unter „Konnektoren“), `knowledge` (Name der Sammlung). Was darin steht, nutzt ein Lauf, und
+  nichts sonst; eine leere Liste heißt „keine“. Je Liste höchstens 50 Namen, je höchstens 200 Zeichen; Leerraum
+  am Rand und doppelte fallen weg. Andere Angaben → 400 mit `problems`. Der Router prüft nur die Form.
+- Trägt eine Definition das Feld, verlangen Veröffentlichen, an Testnutzer senden, Einreichen und Freigeben alle
+  drei Listen; ein Entwurf darf unvollständig sein. brain-setup ≥ 0.20.0 schickt das Feld bei jeder Definition,
+  die im Fenster gespeichert wird, immer mit allen drei Listen.
+- **Übergang:** Mit `capabilities.knowledge` setzt der Router `knowledge: {"collections": […], "only": true}`
+  dazu, damit Geräte vor 2.2 das Wissen gleich begrenzen; ein mitgeschicktes altes `knowledge` verliert.
+  Ohne `capabilities` läuft ein Agent wie bisher.
+- **Auf dem Gerät** (`setup/agent_caps.go`): Ist ein gewählter Skill oder Konnektor auf dem Gerät „Aus“, fehlt
+  er, braucht ein Konnektor eine Anmeldung oder fehlt eine Sammlung, startet der Lauf nicht und nennt den Grund.
+  Sonst bekommt die Sitzung beim Anlegen, vor dem Auftrag, für jeden Skill und Konnektor des Geräts eine Regel
+  (`allow` gewählt, sonst `deny`; dieselben Regeln wie die Wahl je Chat), nach den eigenen Rechten des Agenten;
+  das Wissen sind genau die gewählten Sammlungen. Bei einer KI-Applikation ist der Skill der Ansichten immer
+  dabei. Der Anfang der Unterhaltung ist bei jedem Lauf gleich (Cache).
+- Team- und globale Agenten bringen ihre Skills und Konnektoren über das Manifest mit (`config.pluginFiles`,
+  zentrale Konnektoren unter `config.settings` und `faehigkeiten.connectors`); Sammlungen kommen über „Wissen“.
+
+## KI-Applikationen und Wissen (v2.1, Router ≥ 0.1.289)
+
+- **Ausgabetyp `board`:** Der Agent ist eine KI-Applikation. Ein Lauf schreibt die Datendatei `daten.json`
   nach dem Datenschema der Seite; die App zeigt sie mit der Seite aus `board`.
 - **Feld `board`:** die Seite als JSON-Objekt (Format in `docs/plan-ansichten.md`, „Format der Seite“). Der
   Router prüft nur: kompakt serialisiert (UTF-8) höchstens 64 KB und `"board": 1`; sonst 400 mit `problems`
-  („Seite der Auswertung: höchstens 64 KB (jetzt … KB)“, „Seite der Auswertung: Fassung „board“ muss 1 sein“),
+  („Seite der KI-Applikation: höchstens 64 KB (jetzt … KB)“, „Seite der KI-Applikation: Fassung „board“ muss 1 sein“),
   auch schon beim Speichern eines Entwurfs. Die Fachprüfung (Bausteine, Ausdrücke, Datenschema) macht
   brain-setup beim Einreichen und Freigeben. Bei `output.type = "board"` ohne `board` kann der Agent nicht
-  veröffentlicht oder eingereicht werden („Ausgabe als Auswertung: die Seite (board) fehlt“).
+  veröffentlicht oder eingereicht werden („Ausgabe als KI-Applikation: die Seite (board) fehlt“).
 - **Feld `knowledge`:** welche Sammlungen aus „Wissen“ ein Lauf sieht. `collections`: Namen (höchstens 50, je
   höchstens 200 Zeichen; Leerraum am Rand und doppelte fallen weg); `only`: `true` = nur diese (Vorgabe, wenn
   es fehlt), `false` = zusätzlich zur Vorbelegung des Nutzers. Andere Angaben → 400. Der Router prüft nur die
   Form, nicht, ob es die Sammlungen gibt. Ohne das Feld gilt die Vorbelegung wie in jedem Chat.
 - **Feld `fetch`:** das Programm, das die Daten ohne LLM holt (`holen.py`), als Python-Quelltext (Text). Höchstens
   64 KB UTF-8 und nur bei `output.type = "board"`; sonst 400 („Programm zum Datenholen: höchstens 64 KB (jetzt … KB)“,
-  „Programm zum Datenholen (fetch) gibt es nur bei Ausgabe als Auswertung (board)“). Leerer Text = kein Programm.
+  „Programm zum Datenholen (fetch) gibt es nur bei Ausgabe als KI-Applikation (board)“). Leerer Text = kein Programm.
   Der Router führt es nie aus; Verantwortliche sehen es bei der Prüfung im Klartext (Router-GUI: Reiter „Ausgabe“).
 - `board`, `knowledge` und `fetch` reisen unverändert mit, wo die Definition ausgeliefert wird: `GET /v1/agents`, Runner-`poll`,
   Einreichungen (`manage.submissions[].definition`, `current`), `manage/agents/{id}` (`published`, `draft`),
-  Teilen (`shares.incoming[].definition`, `accept`). Die Agentenliste der Router-GUI zeigt den Typ „Auswertung“.
-- **Ergebnis eines zentralen Laufs:** Der Runner liefert bei einer Auswertung den Inhalt von `daten.json` als
+  Teilen (`shares.incoming[].definition`, `accept`). Die Agentenliste der Router-GUI zeigt den Typ „KI-Applikation“.
+- **Ergebnis eines zentralen Laufs:** Der Runner liefert bei einer KI-Applikation den Inhalt von `daten.json` als
   Datei des Laufs (`has_file: true`, `file_name: "daten.json"`). Das Gerät holt ihn über den vorhandenen
   Abruf `GET /v1/agents/central/runs/{id}/file`; der Router reicht die Bytes durch, ohne sie zu speichern.
   Neue Schnittstellen gibt es dafür nicht.

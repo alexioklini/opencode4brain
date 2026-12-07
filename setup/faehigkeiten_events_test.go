@@ -549,7 +549,7 @@ func TestEventRunMayUseItsConnector(t *testing.T) {
 	const allow = `{"action":"kalender_*","resource":"*","effect":"allow"}`
 	def := specialAgent{Permissions: []json.RawMessage{json.RawMessage(`{"action":"read","resource":"*","effect":"allow"}`)},
 		Run: agentRunMode{Mode: "event", Manual: true, Event: &agentEvent{Server: "kalender", Event: "termin.neu"}}}
-	rules := runRules(def, nil)
+	rules := runRules(def, nil, nil)
 	if len(rules) != 3 || string(rules[1]) != allow || !strings.Contains(string(rules[2]), `"question"`) {
 		t.Fatalf("rules: %s", rules)
 	}
@@ -562,7 +562,7 @@ func TestEventRunMayUseItsConnector(t *testing.T) {
 	if ruleName("connectors", r, map[string]bool{"kalender": true, "notizen": true}) != "kalender" {
 		t.Errorf("not the rule of this connector: %+v", r)
 	}
-	if rules := runRules(specialAgent{}, nil); len(rules) != 1 {
+	if rules := runRules(specialAgent{}, nil, nil); len(rules) != 1 {
 		t.Errorf("an agent without an event: %s", rules)
 	}
 }
