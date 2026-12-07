@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 56,
+  "serial": 57,
   "channel": "stable",
   "released": "2026-12-07",
   "setup": {
@@ -355,7 +355,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.20.1",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.20.2",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -371,7 +371,7 @@
         }
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.3::path:wiki",
-      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.1::path:make-it-click",
+      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.2::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.0.2::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.1::path:konnektoren"
     ],
@@ -398,11 +398,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.20.1": {
-        "file": "opencode4brain-0.20.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.20.1/opencode4brain-0.20.1.zip",
-        "sha256": "f382a0a0f644d82cfa7afe0b2c2fa6f7b267deef763c525204197b162eefb2b3",
-        "size": 1077187
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.20.2": {
+        "file": "opencode4brain-0.20.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.20.2/opencode4brain-0.20.2.zip",
+        "sha256": "52672f50505d00ee9fd22d3e5a2b164a39ddf34f23e763d93cf2cedc5411df20",
+        "size": 1077355
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.3::path:wiki": {
         "file": "opencode-wiki-2.0.3.zip",
@@ -410,11 +410,11 @@
         "sha256": "cfd04c1a93879253dc30265013100d7d03eecdd8b425467a1c8fe58d1411d64c",
         "size": 94045
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.1::path:make-it-click": {
-        "file": "opencode-make-it-click-1.0.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/make-it-click-v1.0.1/opencode-make-it-click-1.0.1.zip",
-        "sha256": "2a5b2c491e83abae1ca94f6605c32be3f563793504ad988037ec883084d5a547",
-        "size": 31646
+      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.2::path:make-it-click": {
+        "file": "opencode-make-it-click-1.0.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/make-it-click-v1.0.2/opencode-make-it-click-1.0.2.zip",
+        "sha256": "41692caa5571c13e23337e96b3a603d703640ee414188bdec0bfddb5d17f1c74",
+        "size": 31739
       },
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.0.2::path:ansichten": {
         "file": "opencode-ansichten-1.0.2.zip",
