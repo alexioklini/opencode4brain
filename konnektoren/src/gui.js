@@ -115,13 +115,12 @@ exports.default = Plugin.define({
         view.render()
       }
       const row = (view, entry) => {
-        const node = konnEl(entry.locked ? "div" : "button", "display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:8px;"
-          + "background:transparent;color:inherit;font:inherit;text-align:left;" + (entry.locked ? "" : "cursor:pointer"))
+        const node = konnEl("button", "display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-radius:8px;"
+          + "background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer")
         const text = konnEl("span", "flex:1;min-width:0;display:flex;flex-direction:column")
         text.append(konnEl("strong", "font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", entry.name))
         if (konnLine(entry)) text.append(konnEl("span", KONN_MUTED, konnLine(entry)))
         node.append(text)
-        if (entry.locked) return node
         node.type = "button"
         node.setAttribute("role", "switch")
         node.setAttribute("aria-checked", String(Boolean(entry.on)))

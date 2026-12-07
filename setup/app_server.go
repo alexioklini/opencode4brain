@@ -518,8 +518,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "skills/mode", "skills/add", "skills/save", "skills/remove", "skills/open", "skills/edit",
 		"connectors/mode", "connectors/add", "connectors/save", "connectors/remove", "connectors/key", "connectors/reconnect",
 		"skills/chat", "connectors/chat", "connectors/login", "connectors/logout":
-		// The user's own skills and connectors and the level of each; what is fixed centrally and
-		// whether own connectors are allowed, the manifest decides (faehigkeiten.go).
+		// The user's own skills and connectors and the level of each; what is suggested centrally
+		// and whether own connectors are allowed, the manifest decides (faehigkeiten.go).
 		result, err := a.capAction(path, req.Cap)
 		if err != nil {
 			fail(w, 400, err.Error())

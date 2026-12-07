@@ -8,7 +8,6 @@
 
 const KONN_FILE = "brain-faehigkeiten.json"
 const KONN_FAILED = "Das hat nicht geklappt."
-const KONN_FIXED = "Diese Einstellung ist vorgegeben."
 const KONN_GONE = { skill: "Diesen Skill gibt es nicht mehr.", connector: "Diesen Konnektor gibt es nicht mehr." }
 const KONN_CHILD = "Bei einem Unteragenten hat das nicht geklappt."
 const KONN_NO_CHAT = "Kein Chat geöffnet."
@@ -47,9 +46,9 @@ function konnMap(value, keep) {
 
 /**
  * The levels file as brain-setup writes it: {skills: {id: mode}, connectors: {name: mode},
- * connector_info: {name: {title}}}. Optional `fixed` and `defaults`, each {skills: {id: mode},
- * connectors: {name: mode}}: what is laid down centrally, and what is only suggested there.
- * A missing or broken file is an empty one.
+ * connector_info: {name: {title}}}. Optional `defaults` {skills: {id: mode}, connectors: {name:
+ * mode}}: what is suggested centrally – only a default, the stored level beats it. A `fixed`
+ * part of an older version counts for nothing. A missing or broken file is an empty one.
  */
 function konnParseLevels(text) {
   let data = null
@@ -64,29 +63,23 @@ function konnParseLevels(text) {
     skills: konnMap(data.skills, mode),
     connectors: konnMap(data.connectors, mode),
     titles: konnMap(data.connector_info, (info) => (info && typeof info.title === "string" && info.title.trim() ? info.title.trim() : undefined)),
-    fixed: both(data.fixed),
     defaults: both(data.defaults),
   }
 }
 
 /**
- * The level of one entry, as brain-setup reckons it (setup/faehigkeiten.go, level): the fixed
- * one, else the stored one, else the suggested one, else by origin (ours: always).
+ * The level of one entry, as brain-setup reckons it (setup/faehigkeiten.go, level): the stored
+ * one, else the suggested one, else by origin (ours: always).
  */
-function konnLevel(fixed, stored, suggested, given) {
-  if (konnValidMode(fixed)) return { mode: fixed, fixed: true }
-  if (konnValidMode(stored)) return { mode: stored, fixed: false }
-  if (konnValidMode(suggested)) return { mode: suggested, fixed: false }
-  return { mode: given ? "always" : "ask", fixed: false }
+function konnLevel(stored, suggested, given) {
+  if (konnValidMode(stored)) return stored
+  if (konnValidMode(suggested)) return suggested
+  return given ? "always" : "ask"
 }
 
-/**
- * One line of the window. Laid down means the level only: in a chat a fixed „always“ cannot be
- * switched off (`locked`), a fixed „ask“ is switched like any other.
- */
-function konnEntry(kind, id, name, note, level, rules) {
-  return { id, name, note, mode: level.mode, fixed: level.fixed, locked: level.fixed && level.mode === "always",
-    on: konnOn(level.mode, rules, kind, id) }
+/** One line of the window: „ask“ and „always“ are switched alike in a chat. */
+function konnEntry(kind, id, name, note, mode, rules) {
+  return { id, name, note, mode, on: konnOn(mode, rules, kind, id) }
 }
 
 /** The one rule of ours for a name: a skill by its id, a connector by all its tools. */
@@ -135,8 +128,8 @@ function konnSkillEntries(skills, levels, marked, rules) {
     // configuration; brain-setup does not list them and gives them no level, so neither do we.
     if (/^skill:/i.test(String(skill.path || ""))) continue
     const given = konnSkillGiven(skill, marked)
-    const level = konnLevel(levels.fixed.skills[id], levels.skills[id], levels.defaults.skills[id], given)
-    if (level.mode === "off") continue
+    const level = konnLevel(levels.skills[id], levels.defaults.skills[id], given)
+    if (level === "off") continue
     const name = given && KONN_SKILL_TITLES[id] ? KONN_SKILL_TITLES[id] : String(skill.name || id)
     list.push(konnEntry("skill", id, name, "", level, rules))
   }
@@ -146,7 +139,7 @@ function konnSkillEntries(skills, levels, marked, rules) {
 /**
  * What the window lists for connectors, as brain-setup reckons it (connectorLevel): a switched-off
  * one is stored as „Aus“, an „Aus“ in the file for one that runs does not count, and without a
- * level a connector is „Auf Anfrage“ wherever it comes from. What is laid down goes first.
+ * level a connector is „Auf Anfrage“ wherever it comes from.
  */
 function konnConnectorEntries(servers, levels, rules) {
   const list = []
@@ -157,8 +150,8 @@ function konnConnectorEntries(servers, levels, rules) {
     seen.add(id)
     const state = String((server.status && server.status.status) || "")
     const stored = state === "disabled" ? "off" : levels.connectors[id] === "off" ? "" : levels.connectors[id]
-    const level = konnLevel(levels.fixed.connectors[id], stored, levels.defaults.connectors[id], false)
-    if (level.mode === "off") continue
+    const level = konnLevel(stored, levels.defaults.connectors[id], false)
+    if (level === "off") continue
     list.push(konnEntry("connector", id, levels.titles[id] || id, KONN_STATES[state] || "", level, rules))
   }
   return list
@@ -175,9 +168,9 @@ function konnSwitchRules(rules, kind, entry, on) {
   return kept
 }
 
-/** The session's rules without ours for the entries of this window (locked ones are not ours). */
+/** The session's rules without ours for the entries of this window. */
 function konnResetRules(rules, kind, entries) {
-  const ours = (entries || []).filter((entry) => !entry.locked)
+  const ours = entries || []
   return konnRules(rules).filter((rule) => !ours.some((entry) => konnIsRule(rule, kind, entry.id)))
 }
 
@@ -199,15 +192,15 @@ function konnGroups(entries, query) {
   return { on: list.filter((entry) => entry.on), off: list.filter((entry) => !entry.on) }
 }
 
-/** The line under a name: why a connector is not ready, and that an entry cannot be switched. */
+/** The line under a name: why a connector is not ready. */
 function konnLine(entry) {
-  return [entry.note, entry.locked ? "Vorgegeben" : ""].filter(Boolean).join(" · ")
+  return entry.note || ""
 }
 
 /** What to show for an error: only our own fixed sentences, never a raw message. */
 function konnMessage(error) {
   const text = String((error && error.message) || error || "")
-  return [KONN_FIXED, KONN_CHILD, KONN_NO_CHAT, KONN_GONE.skill, KONN_GONE.connector].includes(text) ? text : KONN_FAILED
+  return [KONN_CHILD, KONN_NO_CHAT, KONN_GONE.skill, KONN_GONE.connector].includes(text) ? text : KONN_FAILED
 }
 
 function konnConfigDir(path, env, home) {
@@ -334,7 +327,6 @@ function createKonnStore(deps) {
     change: (kind, sessionID, id, on) => write(kind, sessionID, (before) => {
       const entry = before.entries.find((item) => item.id === id)
       if (!entry) throw new Error(KONN_GONE[kind])
-      if (entry.locked) throw new Error(KONN_FIXED)
       return (rules) => konnSwitchRules(rules, kind, entry, Boolean(on))
     }),
     reset: (kind, sessionID) => write(kind, sessionID, (before) => (rules) => konnResetRules(rules, kind, before.entries)),

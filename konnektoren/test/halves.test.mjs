@@ -141,14 +141,16 @@ test("terminal: no chat, nothing there, and an error show a short message only",
   assert.equal(broken.dialogs.length, 2, "the list stays open")
 })
 
-test("terminal: an entry that is laid down is shown and not switched", async () => {
+test("terminal: a suggested „always“ is switched off like any other (an old fixed part counts for nothing), „Aus“ is not listed", async () => {
   const { base } = configFolder()
   const app = await terminal()
-  fs.writeFileSync(path.join(process.env.XDG_CONFIG_HOME, "opencode", "brain-faehigkeiten.json"), JSON.stringify({ fixed: { skills: { "office-files": "always" } } }))
+  fs.writeFileSync(path.join(process.env.XDG_CONFIG_HOME, "opencode", "brain-faehigkeiten.json"),
+    JSON.stringify({ skills: { eigener: "off", abgeschaltet: "off" }, defaults: { skills: { "office-files": "always" } }, fixed: { skills: { "office-files": "always" } } }))
   await app.run("skills-chat", () => "office-files", () => undefined)
-  assert.ok(rows(app.dialogs[0]).includes("Dabei: Office-Dateien [an] Vorgegeben"))
-  assert.deepEqual(app.toasts, [{ variant: "info", title: "Skills", message: "Diese Einstellung ist vorgegeben." }])
-  assert.deepEqual(app.client.calls.filter((call) => call[0] === "update"), [])
+  assert.deepEqual(rows(app.dialogs[0]), ["Dabei: Agenten [an]", "Dabei: Office-Dateien [an]", "Dabei: Wissen [an]"])
+  assert.deepEqual(rows(app.dialogs[1]), ["Dabei: Agenten [an]", "Dabei: Wissen [an]", "Nicht dabei: Office-Dateien [aus]"])
+  assert.deepEqual(app.client.calls.filter((call) => call[0] === "update").map((call) => call[2]), [[{ action: "skill", resource: "office-files", effect: "deny" }]])
+  assert.deepEqual(app.toasts, [])
   fs.rmSync(base, { recursive: true, force: true })
 })
 
@@ -258,17 +260,21 @@ test("desktop: the two commands, and the window with search, groups, switches an
   assert.deepEqual(app.toasts, [])
 })
 
-test("desktop /konnektoren: the state in words, a laid-down „always“ has no switch, a laid-down „ask“ has one, subagents follow", async () => {
+test("desktop /konnektoren: the state in words, a suggested „always“ and „ask“ both have a switch, subagents follow", async () => {
   const app = desktop({ sessions: { root: { permissions: [{ action: "question", resource: "*", effect: "deny" }] }, kid: { parentID: "root" } },
-    levels: JSON.stringify({ connector_info: { crm: { title: "Kundendaten" } }, fixed: { connectors: { crm: "always", mail: "ask" } } }) })
+    levels: JSON.stringify({ connector_info: { crm: { title: "Kundendaten" } }, defaults: { connectors: { crm: "always", mail: "ask" } }, fixed: { connectors: { crm: "always" } } }) })
   await app.open("konnektoren")
-  assert.equal(app.host.text, "Dabei Kundendaten Vorgegeben Nicht dabei archiv Nicht erreichbar mail Anmeldung nötig neu wird verbunden Schließen")
-  assert.deepEqual(app.switches().map((node) => node.attributes["aria-label"]), ["archiv", "mail", "neu"])
+  assert.equal(app.host.text, "Dabei Kundendaten Nicht dabei archiv Nicht erreichbar mail Anmeldung nötig neu wird verbunden Schließen")
+  assert.deepEqual(app.switches().map((node) => node.attributes["aria-label"]), ["Kundendaten", "archiv", "mail", "neu"])
   await app.flip("mail")
   const allow = { action: "mail_*", resource: "*", effect: "allow" }
   assert.deepEqual(app.client.rules("root"), [{ action: "question", resource: "*", effect: "deny" }, allow])
   assert.deepEqual(app.client.rules("kid"), [allow])
   assert.deepEqual(app.switches().find((node) => node.attributes["aria-label"] === "mail").attributes["aria-checked"], "true")
+  await app.flip("Kundendaten")
+  const deny = { action: "crm_*", resource: "*", effect: "deny" }
+  assert.deepEqual(app.client.rules("kid"), [allow, deny])
+  assert.deepEqual(app.switches().find((node) => node.attributes["aria-label"] === "Kundendaten").attributes["aria-checked"], "false")
 })
 
 test("desktop: no chat and an error show a short message, no window", async () => {

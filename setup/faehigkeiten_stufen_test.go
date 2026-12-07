@@ -10,8 +10,7 @@ import (
 )
 
 // The table konnektoren/test/stufen-faelle.json holds for the plugin of terminal and desktop and
-// for the app: the same level, the same »dabei« and the same »umschaltbar« for every skill and
-// connector of a chat.
+// for the app: the same level and the same »dabei« for every skill and connector of a chat.
 func TestLevelsAsThePluginReckons(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "konnektoren", "test", "stufen-faelle.json"))
 	if err != nil {
@@ -27,7 +26,6 @@ func TestLevelsAsThePluginReckons(t *testing.T) {
 			Kind string `json:"kind"`
 			File *struct {
 				modes
-				Fixed    modes `json:"fixed"`
 				Defaults modes `json:"defaults"`
 			} `json:"file"`
 			Items []struct {
@@ -37,10 +35,9 @@ func TestLevelsAsThePluginReckons(t *testing.T) {
 			} `json:"items"`
 			Rules  []json.RawMessage `json:"rules"`
 			Expect []struct {
-				ID         string `json:"id"`
-				Mode       string `json:"mode"`
-				On         *bool  `json:"on"`
-				Switchable *bool  `json:"switchable"`
+				ID   string `json:"id"`
+				Mode string `json:"mode"`
+				On   *bool  `json:"on"`
 			} `json:"expect"`
 		} `json:"cases"`
 	}
@@ -52,21 +49,16 @@ func TestLevelsAsThePluginReckons(t *testing.T) {
 			a, _ := ruleApp(t)
 			e := a.base
 			f := newFakeCapService(t)
-			// What the plugin reads as `fixed` and `defaults` of the file, the app has from the manifest.
+			// What the plugin reads as `defaults` of the file, the app has from the manifest.
 			policy := &capabilityPolicy{Skills: map[string]capabilityRule{}, Connectors: map[string]capabilityRule{}}
 			if c.File != nil {
-				rules := func(into map[string]capabilityRule, defaults, fixed map[string]string) {
+				rules := func(into map[string]capabilityRule, defaults map[string]string) {
 					for name, mode := range defaults {
 						into[name] = capabilityRule{Mode: mode}
 					}
-					for name, mode := range fixed {
-						if validMode(mode) || into[name].Mode == "" {
-							into[name] = capabilityRule{Mode: mode, Fixed: true}
-						}
-					}
 				}
-				rules(policy.Skills, c.File.Defaults.Skills, c.File.Fixed.Skills)
-				rules(policy.Connectors, c.File.Defaults.Connectors, c.File.Fixed.Connectors)
+				rules(policy.Skills, c.File.Defaults.Skills)
+				rules(policy.Connectors, c.File.Defaults.Connectors)
 				stored := map[string]any{}
 				if c.File.Skills != nil {
 					stored["skills"] = c.File.Skills
@@ -132,12 +124,12 @@ func TestLevelsAsThePluginReckons(t *testing.T) {
 					continue
 				}
 				listed++
-				if !ok || want.On == nil || want.Switchable == nil {
+				if !ok || want.On == nil {
 					t.Errorf("%s: not listed (%v) or the table is incomplete", want.ID, ok)
 					continue
 				}
-				if item.On != *want.On || !item.Fixed != *want.Switchable || item.Preset != (want.Mode == "always") {
-					t.Errorf("%s: on %v, switchable %v, preset %v – the table says on %v, switchable %v, level %s", want.ID, item.On, !item.Fixed, item.Preset, *want.On, *want.Switchable, want.Mode)
+				if item.On != *want.On || item.Preset != (want.Mode == "always") {
+					t.Errorf("%s: on %v, preset %v – the table says on %v, level %s", want.ID, item.On, item.Preset, *want.On, want.Mode)
 				}
 			}
 			if len(items) != listed || len(c.Expect) != len(c.Items) {
@@ -150,9 +142,10 @@ func TestLevelsAsThePluginReckons(t *testing.T) {
 	}
 }
 
-// What is fixed centrally is the level: a fixed »Auf Anfrage« is switched on and off in a chat
-// like any other, and »Zurücksetzen« takes it back; only a fixed »Immer dabei« has the lock.
-func TestFixedAskIsSwitchedInAChat(t *testing.T) {
+// A level from the manifest is only a default: in a chat »Auf Anfrage« and »Immer dabei« are
+// switched on and off alike and »Zurücksetzen« takes both back; on the page the user changes the
+// level, also where an older manifest still says »fixed«.
+func TestManifestLevelIsADefault(t *testing.T) {
 	a, call := ruleApp(t)
 	e := a.base
 	f := newFakeCapService(t)
@@ -160,33 +153,54 @@ func TestFixedAskIsSwitchedInAChat(t *testing.T) {
 	for _, id := range []string{"fest", "frage"} {
 		put(t, filepath.Join(e.skillsDir(), id, "SKILL.md"), "---\nname: "+id+"\ndescription: x\n---\nText\n")
 	}
-	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{
-		Skills:     map[string]capabilityRule{"fest": {Mode: "always", Fixed: true}, "frage": {Mode: "ask", Fixed: true}},
-		Connectors: map[string]capabilityRule{"kalender": {Mode: "ask", Fixed: true}, "notizen": {Mode: "always", Fixed: true}}}}}
+	a.status = &deviceStatus{manifest: &manifest{}}
+	if err := json.Unmarshal([]byte(`{"faehigkeiten": {"skills": {"fest": {"mode": "always", "fixed": true}, "frage": {"mode": "ask", "fixed": true}},
+		"connectors": {"kalender": {"mode": "ask", "fixed": true}, "notizen": {"mode": "always"}}}}`), a.status.manifest); err != nil {
+		t.Fatal(err)
+	}
 	f.session("ses_1", "")
 	for kind, names := range map[string][2]string{"skills": {"frage", "fest"}, "connectors": {"kalender", "notizen"}} {
 		ask, always := names[0], names[1]
-		allow := chatRule(kind, ask, "allow")
+		allow, deny := chatRule(kind, ask, "allow"), chatRule(kind, always, "deny")
 		res, err := call(kind+"/chat", `{"session": "ses_1"}`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if items := chatItems(t, res); items[ask].Fixed || items[ask].On || !items[always].Fixed || !items[always].On || res["changed"] != false {
+		if items := chatItems(t, res); items[ask].On || !items[always].On || res["changed"] != false {
 			t.Fatalf("%s before: %+v", kind, items)
 		}
 		res, err = call(kind+"/chat", fmt.Sprintf(`{"session": "ses_1", "name": %q, "on": true}`, ask))
 		if err != nil || !chatItems(t, res)[ask].On || res["changed"] != true || !strings.Contains(f.rules("ses_1"), allow.Action+" "+allow.Resource+" allow") {
-			t.Fatalf("%s: a fixed »Auf Anfrage« was not switched on: %v %s", kind, err, f.rules("ses_1"))
+			t.Fatalf("%s: »Auf Anfrage« was not switched on: %v %s", kind, err, f.rules("ses_1"))
 		}
-		_, err = call(kind+"/chat", fmt.Sprintf(`{"session": "ses_1", "name": %q, "on": false}`, always))
-		wantErr(t, err, capFixed)
+		res, err = call(kind+"/chat", fmt.Sprintf(`{"session": "ses_1", "name": %q, "on": false}`, always))
+		if err != nil || chatItems(t, res)[always].On || !strings.Contains(f.rules("ses_1"), deny.Action+" "+deny.Resource+" deny") {
+			t.Fatalf("%s: »Immer dabei« was not switched off: %v %s", kind, err, f.rules("ses_1"))
+		}
 		res, err = call(kind+"/chat", `{"session": "ses_1", "reset": true}`)
-		if err != nil || chatItems(t, res)[ask].On || res["changed"] != false || strings.Contains(f.rules("ses_1"), allow.Action+" "+allow.Resource) {
-			t.Fatalf("%s: »Zurücksetzen« left the fixed »Auf Anfrage«: %v %s", kind, err, f.rules("ses_1"))
+		if items := chatItems(t, res); err != nil || items[ask].On || !items[always].On || res["changed"] != false || f.rules("ses_1") != "" {
+			t.Fatalf("%s: »Zurücksetzen« left a rule: %v %s", kind, err, f.rules("ses_1"))
 		}
-		// The level itself stays fixed.
-		_, err = call(kind+"/mode", fmt.Sprintf(`{"id": %q, "mode": "always"}`, ask))
-		wantErr(t, err, capFixed)
+		// On the page the level is the user's.
+		for _, mode := range []string{"off", "always", "ask"} {
+			if _, err := call(kind+"/mode", fmt.Sprintf(`{"id": %q, "mode": %q}`, always, mode)); err != nil {
+				t.Fatalf("%s: the level of a suggested entry was refused: %v", kind, err)
+			}
+		}
+		res, err = call(kind+"/chat", `{"session": "ses_1"}`)
+		if items := chatItems(t, res); err != nil || items[always].Preset || items[always].On {
+			t.Fatalf("%s: the user's level did not hold: %+v %v", kind, items[always], err)
+		}
+		// »Aus« on the page: not in the chat, and it cannot be switched on there.
+		if _, err := call(kind+"/mode", fmt.Sprintf(`{"id": %q, "mode": "off"}`, ask)); err != nil {
+			t.Fatal(err)
+		}
+		f.written()
+		_, err = call(kind+"/chat", fmt.Sprintf(`{"session": "ses_1", "name": %q, "on": true}`, ask))
+		wantErr(t, err, map[string]string{"skills": skillGone, "connectors": connectorGone}[kind])
+		if f.written() != "" {
+			t.Errorf("%s: a refused switch was written", kind)
+		}
 	}
 }
 

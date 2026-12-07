@@ -806,9 +806,8 @@ tr.w-r:hover td { background: var(--hover); }
 .f-sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 26px 0 8px; }
 .f-sub h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .f-doc { margin: 0; font: inherit; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow: auto; }
-.f-lock { display: inline-flex; color: var(--muted); }
 .f-foot { margin-top: 22px; }
-.page-actions .pill, .page-actions .f-lock { align-self: center; }
+.page-actions .pill { align-self: center; }
 
 @media print {
   @page { margin: 14mm; }

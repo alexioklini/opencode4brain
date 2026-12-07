@@ -51,7 +51,6 @@ const plugin = {
               const entry = data.entries.find((item) => item.id === chosen)
               if (!entry) continue
               cursor = chosen
-              if (entry.locked) { say(KONN_FIXED); continue }
               data = await store.change(kind, data.session, entry.id, !entry.on)
             }
             if (data.partial) say(KONN_CHILD, "warning")

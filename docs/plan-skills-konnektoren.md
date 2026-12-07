@@ -1,6 +1,6 @@
 # Plan: Skills und Konnektoren in Brain Agent
 
-Stand 06.12.2026 · umgesetzt und veröffentlicht mit brain-setup 0.17.0, Plugin `konnektoren` 1.0.0 und Wiki 2.0.1 (Stufen 0–4 und 6 für lokale Agenten). Offen: zentrale Liste der Konnektoren (Stufe 5), PII-Regeln für Konnektoren, Anmeldung an einem echten Dienst, Windows. Abweichungen vom Text unten stehen in „Ergebnis der Vorprüfung“ und in `docs/setup.md` Abschnitt 16 (u. a.: Befehl im Terminal `/skills-chat`; Anleitung nur bei eigenen Skills sichtbar; „Angemeldet“ statt Benutzername; kein Plugin-Ordner für die zentrale Liste, das Plugin `konnektoren/` trägt die Wahl je Chat für Terminal und Desktop). Betrifft brain-setup (`setup/`, zuletzt 0.16.0),
+Stand 07.12.2026 · Entscheidung vom 07.12.: Eine zentrale Stufe ist nur eine Vorgabe, nie bindend (kein Schloss mehr); im Chat lassen sich „Auf Anfrage“ und „Immer dabei“ zu- und wegschalten, „Aus“ nicht; die Anleitung steht bei jedem Skill. Zuvor umgesetzt und veröffentlicht mit brain-setup 0.17.0, Plugin `konnektoren` 1.0.0 und Wiki 2.0.1 (Stufen 0–4 und 6 für lokale Agenten). Offen: zentrale Liste der Konnektoren (Stufe 5), PII-Regeln für Konnektoren, Anmeldung an einem echten Dienst, Windows. Abweichungen vom Text unten stehen in „Ergebnis der Vorprüfung“ und in `docs/setup.md` Abschnitt 16 (u. a.: Befehl im Terminal `/skills-chat`; „Angemeldet“ statt Benutzername; kein Plugin-Ordner für die zentrale Liste, das Plugin `konnektoren/` trägt die Wahl je Chat für Terminal und Desktop). Betrifft brain-setup (`setup/`, zuletzt 0.16.0),
 ein neues Plugin `konnektoren/` und das Manifest. Klickbarer Entwurf: `skills-konnektoren-mockup.html`.
 
 **Kurz:** Brain Agent bekommt zwei neue Seiten, „Skills“ und „Konnektoren“. Jeder Eintrag hat eine
@@ -87,7 +87,7 @@ Wo der Abschnitt „Umsetzung“ unten etwas anderes sagt, gilt dieser Abschnitt
 | Immer dabei | Der Eintrag ist in jedem Chat vorbelegt | dabei, abschaltbar |
 
 Die Stufen entsprechen „Auf Anfrage“ und „Immer dabei“ bei den Wissenssammlungen. Zentral kann eine
-Stufe festgelegt werden. Dann zeigt die Oberfläche ein Schloss, und der Benutzer kann sie nicht ändern.
+Stufe vorgegeben werden. Sie ist nur eine Vorgabe: Der Benutzer kann jede Stufe selbst ändern.
 
 ### Linkes Menü und Übersicht
 
@@ -97,7 +97,7 @@ Stufe festgelegt werden. Dann zeigt die Oberfläche ein Schloss, und der Benutze
 - Kopf mit dem Knopf „Neu“.
 - Reiter „Alle“, „Eigene“, „Vorgegeben“.
 - Je Zeile: Name, darunter Herkunft und bei Konnektoren der Zustand; die Auswahl der Stufe
-  („Aus“, „Auf Anfrage“, „Immer dabei“; gesperrt, wenn zentral festgelegt); der Knopf „Öffnen“.
+  („Aus“, „Auf Anfrage“, „Immer dabei“; immer änderbar); der Knopf „Öffnen“.
 - „Öffnen“ führt zu den Einstellungen des Eintrags.
 
 Verwaltet wird nur hier. Das Fenster im Chat hat keinen Knopf „Verwalten“.
@@ -105,7 +105,7 @@ Verwaltet wird nur hier. Das Fenster im Chat hat keinen Knopf „Verwalten“.
 ### Seite „Skills“
 
 - „Öffnen“ zeigt die Einstellungen des Skills: Stufe, Beschreibung, Agenten, die ihn nutzen, und die
-  Anleitung zum Lesen. Vorgegebene Skills zeigen die Version. Eigene Skills zeigen den Ordner und
+  Anleitung zum Lesen (bei jedem Skill). Vorgegebene Skills zeigen die Version. Eigene Skills zeigen den Ordner und
   haben „Name“, „Bearbeiten“ und „Entfernen“.
 - „Neu“ nimmt einen Ordner mit einem Skill auf.
 
@@ -126,7 +126,8 @@ Verwaltet wird nur hier. Das Fenster im Chat hat keinen Knopf „Verwalten“.
 
 - Zwei Knöpfe neben „Wissen“: **Skills** und **Konnektoren**, jeder mit Zähler.
 - Das Fenster ist das von „Wissen“: Suche, „Dabei“, „Nicht dabei“, Schalter, „Zurücksetzen“.
-- Ein Konnektor ohne Anmeldung zeigt „Anmeldung nötig“. Einträge mit Schloss haben keinen Schalter.
+- Ein Konnektor ohne Anmeldung zeigt „Anmeldung nötig“. Jeder Eintrag hat einen Schalter; was auf
+  „Aus“ steht, fehlt im Fenster.
 - Die Wahl gilt für den Chat und seine Unteragenten. Sie bleibt nach einem Neustart erhalten.
 
 ## Umsetzung
@@ -165,7 +166,7 @@ Messung zeigt, dass sie den Anfang nicht ändern.
 ### 1. Plugin `konnektoren/` (eigenes Plugin, eigener Tag)
 
 - Trägt die zentrale Liste `connectors.json`: Name, Anzeigename, Beschreibung, Art, Adresse,
-  Anmeldung, Stufe, festgelegt ja/nein. Dieselbe Datei nennt die Stufen der vorgegebenen Skills.
+  Anmeldung, vorgeschlagene Stufe. Dieselbe Datei nennt die Stufen der vorgegebenen Skills.
 - Trägt die Hooks für die Wahl je Chat (nur bei Weg C nötig) und das gleiche Fenster für Terminal
   und Desktop (wie `src/wissen.js`).
 - Schreibt **nicht** selbst in `opencode.json`.
@@ -173,7 +174,7 @@ Messung zeigt, dass sie den Anfang nicht ändern.
 ### 2. brain-setup
 
 - **Eintragen:** brain-setup liest `connectors.json` aus dem installierten Plugin und führt die
-  Einträge mit `mergeConfig` nach `/mcp/<name>` zusammen (festgelegt = erzwungen, sonst Vorgabe).
+  Einträge mit `mergeConfig` nach `/mcp/<name>` zusammen (die Stufe ist nur eine Vorgabe).
   Sicherung und Prüfung der Datei bleiben wie heute.
 - **Herkunft:** Ein Eintrag aus `connectors.json` ist „Vorgegeben“, jeder andere `mcp`-Eintrag
   „Eigene“. Bei Skills gilt dasselbe über die Liste der Skills in den Plugins.
