@@ -55,9 +55,21 @@ Grundsätze:
    Spalte „Nachname“ ist als Ganzes personenbezogen, auch wenn kein Satz um die Namen steht
    (Abschnitt 14).
 4. **Decken:** Jeder bekannte Wert wird in allen Texten der Anfrage durch seinen Platzhalter
-   ersetzt, auch in früheren Nachrichten desselben Chats. Enthält die Anfrage Platzhalter,
-   bekommt das Modell einen kurzen Hinweis, was Platzhalter sind und dass es sie zeichengenau
-   übernehmen soll.
+   ersetzt, auch in früheren Nachrichten desselben Chats.
+
+   **Hinweis an das Modell:** Ein kurzer Text (rund 150 Tokens) sagt dem Modell, was Platzhalter
+   sind und dass es sie zeichengenau übernehmen soll. In einem Chat mit einem Cloud-Modell steht
+   er von der ersten Nachricht an im Systemtext – auch wenn der Chat nie einen Platzhalter
+   enthält. So bleibt der Anfang jeder Anfrage gleich, und der Cache des Anbieters greift
+   weiter; früher kam der Hinweis erst mit dem ersten Platzhalter dazu und änderte den
+   Systemtext mitten im Chat. Das Plugin legt ihn dafür vor jeder Nachricht als Eintrag `pii`
+   der Sitzung an, sofern er fehlt (Hook `prompt`), und entfernt ihn nie. Wechselst du im Chat
+   von einem lokalen auf ein Cloud-Modell, hängt opencode ihn als Mitteilung an den Verlauf an.
+   Lokale Modelle bekommen keinen Hinweis. Enthält eine Anfrage Platzhalter, aber keinen
+   Hinweis, kommt er wie früher ans Ende ihres Systemtexts: bei Nebenanfragen (Titel,
+   Verdichtung), mit einem älteren opencode ohne solche Einträge, oder wenn der Eintrag nicht
+   geschrieben werden konnte. `modelNote: false` schaltet den Hinweis ganz ab. Zum Nachprüfen:
+   `python3 test/cache_probe_pii.py <leerer Ordner>`.
 5. **Antwort** (Hook `http.response`): Während die Antwort einläuft, werden Platzhalter im
    Text, in der Begründung (Reasoning) und in Werkzeugargumenten zurückübersetzt. Du liest
    echte Werte. In Suchmustern, Shell-Befehlen und Skripten gilt ein Wert an seiner Stelle

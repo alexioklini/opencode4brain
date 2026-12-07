@@ -35,7 +35,7 @@ function vaultStub(script = {}) {
   return { calls, fetchStub }
 }
 
-async function load(options, { sessions = {}, script, context } = {}) {
+async function load(options, { sessions = {}, script, context, entry } = {}) {
   // No folders are made in the user's Documents while the hooks are tested; the tests of the
   // folders name their own.
   if (options && options.folders === undefined) options = { ...options, folders: false }
@@ -49,7 +49,8 @@ async function load(options, { sessions = {}, script, context } = {}) {
     options,
     rpc: { register: async (definition) => ({ events: { emit: async (name, data) => { events.push({ type: "rpc." + definition.id + "." + name, data }) } } }) },
     session: { hook: register, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID },
-      ...(context ? { context: async ({ sessionID }) => context(sessionID) } : {}) },
+      ...(context ? { context: async ({ sessionID }) => context(sessionID) } : {}),
+      ...(entry ? { instructions: { entry } } : {}) },
     tool: { hook: register },
   })
   return { hooks, calls: stub.calls, events, restore: () => { globalThis.fetch = previous } }
@@ -78,6 +79,116 @@ test("a model request is masked; the model is told about placeholders", async ()
     assert.equal(plain.system.length, 1, "no note when nothing is masked")
   } finally {
     host.restore()
+  }
+})
+
+// opencode's entries of a session (ctx.session.instructions.entry), with what was written.
+function entryStub(have = {}) {
+  const store = new Map(Object.entries(have).map(([sessionID, entries]) => [sessionID, new Map(Object.entries(entries))]))
+  const puts = []
+  return { puts, store,
+    list: async ({ sessionID }) => [...(store.get(sessionID) || new Map())].map(([key, value]) => ({ key, value })),
+    put: async ({ sessionID, key, value }) => {
+      puts.push({ sessionID, key, value })
+      store.set(sessionID, (store.get(sessionID) || new Map()).set(key, value))
+    },
+    remove: async () => { throw new Error("the note is never removed") } }
+}
+const CLOUD = { providerID: "llmrouter", id: "epos-5.3" }
+
+test("in a chat with a cloud model the note is an entry of the session, written once before the message", async () => {
+  const entry = entryStub()
+  const sessions = { ses_1: { id: "ses_1", model: CLOUD }, ses_other: { id: "ses_other", model: CLOUD }, ses_unknown: { id: "ses_unknown" } }
+  const host = await load(OPTIONS, { entry, sessions })
+  try {
+    await host.hooks.prompt({ sessionID: "ses_1", prompt: { text: "Hallo" } })
+    assert.deepEqual(entry.puts.map((put) => [put.sessionID, put.key]), [["ses_1", "pii"]])
+    const note = entry.puts[0].value
+    assert.match(note, /copy it exactly/)
+    await host.hooks.prompt({ sessionID: "ses_1", prompt: { text: "Brief an Lukas Maier" } })
+    assert.equal(entry.puts.length, 1, "written once per chat")
+    assert.equal(host.calls.length, 0, "the vault is not asked for it")
+    // opencode put the entry into the system text (it was there before the first message) …
+    const first = { ...request(), system: [{ type: "text", text: "System" }, { type: "text", text: `<context key="pii">\n${note}\n</context>` }] }
+    await host.hooks.context(first)
+    assert.equal(first.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    assert.equal(first.system.length, 2, "the system text stays as it is")
+    // … or appended it as a message (it came later): nothing is added either.
+    const later = { ...request(), messages: [{ role: "system", content: [{ type: "text", text: `<context key="pii">\n${note}\n</context>` }] }, ...request().messages] }
+    await host.hooks.context(later)
+    assert.equal(later.messages[1].content[0].text, "Brief an [[PERSON_1]]")
+    assert.deepEqual(later.system, [{ type: "text", text: "System" }])
+    // A request with placeholders that does not carry the note gets it in its system text: the
+    // title is a request of its own, and an entry may be missing.
+    const title = request()
+    await host.hooks.title(title)
+    assert.equal(title.system.at(-1).text, note)
+    const bare = request("ses_other")
+    await host.hooks.context(bare)
+    assert.equal(bare.system.at(-1).text, note)
+    // The examples in the note are not placeholders of the chat: no question to the vault for the answer.
+    host.calls.length = 0
+    const outgoing = new Request("http://model.test/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [{ role: "system", content: note }] }) })
+    await host.hooks["http.request"]({ sessionID: "ses_1", model: CLOUD, request: outgoing })
+    const answer = { sessionID: "ses_1", model: CLOUD, request: outgoing,
+      response: new Response(JSON.stringify({ text: "Guten Tag" }), { status: 200, headers: { "content-type": "application/json" } }) }
+    await host.hooks["http.response"](answer)
+    assert.deepEqual(host.calls, [])
+    // A chat whose model is not known gets no entry; the first placeholder brings the note.
+    await host.hooks.prompt({ sessionID: "ses_unknown" })
+    assert.equal(entry.puts.length, 1)
+  } finally {
+    host.restore()
+  }
+  // The entry is there already (opencode was started anew): left alone, an equal one is not written again.
+  const kept = entryStub({ ses_1: { pii: entry.puts[0].value, wissen: "Knowledge" }, ses_2: { pii: "an older wording" } })
+  const again = await load(OPTIONS, { entry: kept, sessions: { ses_1: { id: "ses_1", model: CLOUD }, ses_2: { id: "ses_2", model: CLOUD } } })
+  try {
+    await again.hooks.prompt({ sessionID: "ses_1" })
+    assert.deepEqual(kept.puts, [])
+    await again.hooks.prompt({ sessionID: "ses_2" })
+    assert.deepEqual(kept.puts.map((put) => [put.sessionID, put.key, put.value]), [["ses_2", "pii", entry.puts[0].value]])
+  } finally {
+    again.restore()
+  }
+})
+
+test("the note as an entry: not for a local model, not when switched off, not without opencode's entries", async () => {
+  const sessions = { ses_local: { id: "ses_local", model: { providerID: "llmrouter", id: "canto-4" } }, ses_1: { id: "ses_1", model: CLOUD } }
+  const entry = entryStub()
+  const host = await load({ ...OPTIONS, localModels: ["llmrouter/canto-4"] }, { entry, sessions })
+  try {
+    await host.hooks.prompt({ sessionID: "ses_local" })
+    assert.deepEqual(entry.puts, [], "a local model gets nothing")
+    // The user changes to a cloud model: the next message brings the entry (opencode appends it).
+    sessions.ses_local.model = CLOUD
+    await host.hooks.prompt({ sessionID: "ses_local" })
+    assert.deepEqual(entry.puts.map((put) => put.sessionID), ["ses_local"])
+    // A failing opencode keeps no message from going out.
+    entry.list = async () => { throw new Error("nicht verfügbar") }
+    await host.hooks.prompt({ sessionID: "ses_1" })
+  } finally {
+    host.restore()
+  }
+  const off = await load({ ...OPTIONS, modelNote: false }, { entry: entryStub(), sessions })
+  try {
+    assert.equal(off.hooks.prompt, undefined)
+    const input = request()
+    await off.hooks.context(input)
+    assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    assert.equal(input.system.length, 1, "no note at all")
+  } finally {
+    off.restore()
+  }
+  // An older opencode: no hook, the note comes with the first placeholder as it always did.
+  const old = await load(OPTIONS, { sessions })
+  try {
+    assert.equal(old.hooks.prompt, undefined)
+    const input = request()
+    await old.hooks.context(input)
+    assert.match(input.system.at(-1).text, /copy it exactly/)
+  } finally {
+    old.restore()
   }
 })
 

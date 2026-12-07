@@ -60,6 +60,18 @@ const PII_MODEL_NOTE = [
   "Never alter, shorten, translate, guess or explain placeholders, and do not mention that values are masked: the user sees the real values.",
 ].join(" ")
 
+// The session entry that carries the note in a chat (ctx.session.instructions.entry).
+const PII_NOTE_KEY = "pii"
+
+// Whether a request to the model already carries the note: in its system text (the entry was
+// there before the chat's first message) or in a message opencode appended for the entry.
+function piiHasNote(request) {
+  const inParts = (parts) => typeof parts === "string" ? parts.includes(PII_MODEL_NOTE)
+    : Array.isArray(parts) && parts.some((part) => part && typeof part.text === "string" && part.text.includes(PII_MODEL_NOTE))
+  if (!request) return false
+  return inParts(request.system) || (Array.isArray(request.messages) && request.messages.some((message) => message && inParts(message.content)))
+}
+
 // Where the model puts files, told to it with every request (option `folders`, server.js).
 function piiFoldersNote(work, out) {
   return [
