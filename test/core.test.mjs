@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import test from "node:test"
 import vm from "node:vm"
 
@@ -11,7 +11,7 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
   piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
-  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
+  createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, piiPlatform, piiShellNote, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
   feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate,
   createUpdateWatcher, updateToastVariant, UPDATE_EVENT })`, {})
 
@@ -401,12 +401,22 @@ test("grep: the pattern takes the value as literal text, include and glob patter
   assert.deepEqual(JSON.parse(glob), { pattern: "*a\\[1\\]*", path: "a[1]" })
 })
 
+// The POSIX shells of this machine: bash (on Windows Git Bash) and zsh where there is one.
+function posixShells() {
+  const bash = process.platform === "win32"
+    ? [process.env.SHELL, process.env.OPENCODE_GIT_BASH_PATH, "C:\\Program Files\\Git\\bin\\bash.exe"].find((file) => file && /bash(\.exe)?$/i.test(file) && existsSync(file))
+    : "/bin/bash"
+  return [bash, "/bin/zsh"].filter((file) => file && existsSync(file))
+}
+
 // Runs a command in a real shell and returns what it printed.
 function shell(program, command) {
   return execFileSync(program, ["-c", command], { encoding: "utf8", env: { ...process.env, HOME: "/home/nobody" } })
 }
 
-test("shell: a value counts as the text it is in every quoting of a POSIX command", () => {
+test("shell: a value counts as the text it is in every quoting of a POSIX command", (t) => {
+  const programs = posixShells()
+  if (!programs.length) return t.skip("no bash on this machine")
   const commands = [
     "printf '%s\\n' [[PERSON_1]]",
     "printf '%s\\n' '[[PERSON_1]]'",
@@ -427,13 +437,14 @@ test("shell: a value counts as the text it is in every quoting of a POSIX comman
     if (command.includes("'a'[[")) return "a" + value + "b\n"
     return value + "\n"
   }
-  for (const program of ["/bin/bash", "/bin/zsh"]) {
+  for (const program of programs) {
     for (const value of ODD) {
       for (const command of commands) {
         if (command.includes("`") && /[`\\$]/.test(value)) continue   // backticks nest their own escapes
         // bash 3.2 (macOS) expands braces in "$(… "{d,e}")" though they are quoted; zsh does not.
-        if (program === "/bin/bash" && command.includes("$(printf '%s' \"") && value.includes("{")) continue
+        if (/bash/.test(program) && command.includes("$(printf '%s' \"") && value.includes("{")) continue
         const restored = core.piiRestoreIn("shell", command, oddMap(value), "darwin")
+        assert.equal(core.piiRestoreIn("shell", command, oddMap(value), "win32-bash"), restored, "Git Bash on Windows: as on macOS")
         assert.equal(shell(program, restored), expected(command, value), `${program}: ${JSON.stringify(value)} in ${JSON.stringify(command)} -> ${JSON.stringify(restored)}`)
       }
     }
@@ -442,8 +453,33 @@ test("shell: a value counts as the text it is in every quoting of a POSIX comman
   assert.equal(core.piiRestoreIn("shell", "echo '[[PERSON_1]]'", oddMap("O'Brien"), "darwin"), "echo 'O'\\''Brien'")
   assert.equal(core.piiRestoreIn("shell", "echo \"[[PERSON_1]]\"", oddMap("$HOME"), "darwin"), "echo \"\\$HOME\"")
   assert.equal(core.piiRestoreIn("shell", "cat <<'EOF'\n[[PERSON_1]] $x\nEOF", oddMap("$HOME"), "darwin"), "cat <<'EOF'\n$HOME $x\nEOF", "a quoted here-document takes the value as it is")
-  // Windows: Git Bash, PowerShell or cmd; the plugin cannot tell which, the value stays as it is.
+  // Windows under PowerShell or cmd: the value stays as it is.
   assert.equal(core.piiRestoreIn("shell", "echo '[[PERSON_1]]'", oddMap("O'Brien"), "win32"), "echo 'O'Brien'")
+  assert.equal(core.piiRestoreIn("shell", "echo '[[PERSON_1]]'", oddMap("O'Brien"), "win32-bash"), "echo 'O'\\''Brien'")
+  assert.equal(core.piiEscapeView("shell", "echo Anna\\ Berger", "win32-bash").view, "echo Anna Berger")
+  assert.equal(core.piiEscapeView("shell", "echo Anna\\ Berger", "win32"), null)
+  // Globs on Windows keep their own escapes, also under Git Bash.
+  assert.equal(core.piiRestoreIn("glob", "[[PERSON_1]]", oddMap("a*b"), "win32-bash"), "a[*]b")
+})
+
+test("the shell on Windows: Git Bash when SHELL or OPENCODE_GIT_BASH_PATH names it", () => {
+  assert.equal(core.piiPlatform("darwin", { SHELL: "/bin/zsh" }), "darwin")
+  assert.equal(core.piiPlatform("darwin", {}), "darwin")
+  assert.equal(core.piiPlatform("win32", { SHELL: "C:\\Program Files\\Git\\bin\\bash.exe" }), "win32-bash")
+  assert.equal(core.piiPlatform("win32", { SHELL: "/usr/bin/bash" }), "win32-bash")
+  assert.equal(core.piiPlatform("win32", { OPENCODE_GIT_BASH_PATH: "C:/Program Files/Git/bin/bash.exe" }), "win32-bash")
+  assert.equal(core.piiPlatform("win32", { SHELL: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", OPENCODE_GIT_BASH_PATH: "C:/Git/bin/bash.exe" }), "win32")
+  assert.equal(core.piiPlatform("win32", { ComSpec: "C:\\Windows\\system32\\cmd.exe" }), "win32")
+  // The note for the model: only there, always the same text, short.
+  const note = core.piiShellNote("win32-bash")
+  assert.match(note, /Git Bash on Windows/)
+  assert.match(note, /"C:\/Users\/…"/)
+  assert.match(note, /"\/\/server\/share\/…"/)
+  assert.match(note, /never \/c\/… and never backslashes/)
+  assert.match(note, /cmd or powershell/)
+  assert.ok(note.length < 400, note.length)
+  assert.equal(core.piiShellNote("win32-bash"), note)
+  for (const where of ["win32", "darwin", "linux", ""]) assert.equal(core.piiShellNote(where), "", where)
 })
 
 test("execute: a value in a JavaScript string, template or regex counts as the text it is", () => {

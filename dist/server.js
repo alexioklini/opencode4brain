@@ -498,11 +498,38 @@ function piiRestoreText(text, map, escape) {
 // A value turned back into a search pattern, a shell command or a script counts there as the
 // text it is: "(0662) 123-456" in a regular expression, "O'Brien" between single quotes, "Anna
 // Berger" as one word. Which fields have such a syntax, by tool (opencode 2.4.4); every other
-// field gets the value as it is. Shell commands on Windows stay as they are: there the shell is
-// Git Bash, PowerShell or cmd, and the plugin cannot tell which.
+// field gets the value as it is. A shell command on Windows is escaped like on macOS when the
+// shell is Git Bash (brain-setup sets it up so); under PowerShell or cmd it stays as it is.
 
-function piiPlatform() {
-  return typeof process !== "undefined" && process && typeof process.platform === "string" ? process.platform : ""
+const piiProcess = () => (typeof process !== "undefined" && process ? process : null)
+
+// Whether opencode runs commands in Git Bash on Windows: SHELL names a POSIX shell, or, without
+// SHELL, OPENCODE_GIT_BASH_PATH names bash.
+function piiWindowsBash(env) {
+  const name = (value) => String(value || "").split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, "")
+  const vars = env || {}
+  return /^(ba|z)?sh$/.test(name(vars.SHELL) || name(vars.OPENCODE_GIT_BASH_PATH))
+}
+
+// Where tool calls run: the platform, on Windows "win32-bash" when the shell is Git Bash.
+function piiPlatform(platform, env) {
+  const host = piiProcess()
+  const where = platform !== undefined ? platform : host && typeof host.platform === "string" ? host.platform : ""
+  return where === "win32" && piiWindowsBash(env !== undefined ? env : host && host.env) ? "win32-bash" : where
+}
+const piiWindows = (where) => where === "win32" || where === "win32-bash"
+const piiPosixShell = (where) => !piiWindows(where) || where === "win32-bash"
+
+// Told to every model on Windows with Git Bash (`piiPlatform`), the same text every turn.
+const PII_SHELL_NOTE_WINDOWS = [
+  "The shell is Git Bash on Windows.",
+  'Write paths with forward slashes and in double quotes: "C:/Users/…", a network share as "//server/share/…"; never /c/… and never backslashes.',
+  "Do not call cmd or powershell from the shell.",
+  "To read, write or search files prefer the read, write, edit, grep and glob tools.",
+].join(" ")
+
+function piiShellNote(where) {
+  return where === "win32-bash" ? PII_SHELL_NOTE_WINDOWS : ""
 }
 
 // field -> kind of text for a call of `name`; `args` (when known) tells a literal grep from a regex one.
@@ -529,7 +556,7 @@ function piiRegexEscape(value) {
 
 // Windows globs take a backslash as a path separator: a character class instead.
 function piiGlobEscape(value, platform) {
-  return platform === "win32" ? value.replace(/[*?[\]{},]/g, "[$&]") : value.replace(/[\\*?[\]{}!,]/g, "\\$&")
+  return piiWindows(platform) ? value.replace(/[*?[\]{},]/g, "[$&]") : value.replace(/[\\*?[\]{}!,]/g, "\\$&")
 }
 
 // The context of every character of a POSIX shell command (sh, bash, zsh): plain (outside quotes,
@@ -692,7 +719,7 @@ function piiRestoreIn(kind, text, map, platform) {
   const each = (escape) => text.replace(PII_TOKEN, (token, a, b, c, at) => piiHasToken(map, token) ? escape(map[token], at) : token)
   if (kind === "regex") return each(piiRegexEscape)
   if (kind === "glob") return each((value) => piiGlobEscape(value, where))
-  if (kind === "shell" && where !== "win32") {
+  if (kind === "shell" && piiPosixShell(where)) {
     const kinds = piiShellKinds(text)
     return each((value, at) => piiShellValue(value, kinds[at]))
   }
@@ -737,9 +764,9 @@ function piiEscapeView(kind, text, platform) {
   let step = null
   const escaped = (set, at) => text[at] === "\\" && at + 1 < text.length && set.includes(text[at + 1]) ? [text[at + 1], 2] : null
   if (kind === "regex") step = (at) => escaped(PII_REGEX_META, at)
-  else if (kind === "glob" && where === "win32") step = (at) => text[at] === "[" && text[at + 2] === "]" && "*?[]{},".includes(text[at + 1]) ? [text[at + 1], 3] : null
+  else if (kind === "glob" && piiWindows(where)) step = (at) => text[at] === "[" && text[at + 2] === "]" && "*?[]{},".includes(text[at + 1]) ? [text[at + 1], 3] : null
   else if (kind === "glob") step = (at) => escaped(PII_GLOB_META, at)
-  else if (kind === "shell" && where !== "win32") {
+  else if (kind === "shell" && piiPosixShell(where)) {
     const kinds = piiShellKinds(text)
     step = (at) => {
       const here = kinds[at]
@@ -2094,7 +2121,28 @@ function officeInstallSkill(options = {}) {
   return { ...results[0], changed: results.some((result) => result.changed) }
 }
 
-function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform, version = OFFICE_PLUGIN_VERSION } = {}) {
+// The shell the skills are written for: "posix" (macOS, Linux), "bash" (Git Bash on Windows) or
+// "powershell" (Windows without it).
+function officeShell(platform = process.platform, env = process.env) {
+  if (platform !== "win32") return "posix"
+  return piiWindowsBash(env) ? "bash" : "powershell"
+}
+
+// A path with `/` on Windows: a backslash path breaks in Git Bash; PowerShell and Python take `/`.
+function officeSlashes(file, platform = process.platform) {
+  return platform === "win32" || path.sep === "\\" ? String(file).replace(/\\/g, "/") : String(file)
+}
+
+// A path as written into a skill for the shell: with `/` on Windows, in double quotes unless it
+// holds only plain characters.
+function officeShellPath(file, platform = process.platform, shell = officeShell(platform)) {
+  const text = officeSlashes(file, platform)
+  if (/^[\w./:@%+=,-]+$/.test(text)) return text
+  return `"${shell === "powershell" ? text : text.replace(/["$`\\]/g, "\\$&")}"`
+}
+
+function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform,
+  shell = officeShell(platform), version = OFFICE_PLUGIN_VERSION } = {}) {
   const source = path.join(root, "skills", name)
   if (!fs.existsSync(path.join(source, "SKILL.md"))) return { changed: false, missing: true }
   const target = path.join(config, "skills", name)
@@ -2103,26 +2151,26 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
   try {
     installed = fs.readFileSync(marker, "utf8").split("\n")
   } catch {}
-  if (fs.existsSync(path.join(target, "SKILL.md")) && installed[1] === envDir && officeCompare(installed[0], version) >= 0) {
+  if (fs.existsSync(path.join(target, "SKILL.md")) && installed[1] === envDir && installed[2] === shell && officeCompare(installed[0], version) >= 0) {
     return { changed: false, version: installed[0] }
   }
   fs.mkdirSync(target, { recursive: true })
   fs.cpSync(source, target, { recursive: true, force: true })
-  const quote = (file) => (/\s/.test(file) ? `"${file}"` : file)
-  const python = officeInterpreter(envDir, platform)
+  const quote = (file) => officeShellPath(file, platform, shell)
+  const python = quote(officeInterpreter(envDir, platform))
   let text = fs.readFileSync(path.join(source, "SKILL.md"), "utf8")
-    .replaceAll("__PYTHON__", quote(python))
+    .replaceAll("__PYTHON__", python)
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
-    .replaceAll("__STATUS__", path.join(envDir, "status.json"))
-  if (platform === "win32") {
+    .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
+  if (shell === "powershell") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
-    const call = /\s/.test(python) ? " The path has a space: put `&` before the quoted path (`& \"…python.exe\" …`)." : ""
+    const call = python.startsWith('"') ? " The path is quoted: put `&` before it (`& \"…python.exe\" …`)." : ""
     // Both skills carry a paragraph that starts with "If " and says what to do when the interpreter is missing.
     text = text.replace(/\n(If (?:PY|`[^`\n]+`) does not exist)/, (_, start) => "\nThe shell is PowerShell: join commands with `;`, not `&&`. Change a file with `edit`, never with `Get-Content`/`Set-Content`: they read it in the wrong encoding and ruin umlauts." + call + "\n\n" + start)
   }
   fs.writeFileSync(path.join(target, "SKILL.md"), text)
-  fs.writeFileSync(marker, version + "\n" + envDir + "\n")
+  fs.writeFileSync(marker, version + "\n" + envDir + "\n" + shell + "\n")
   return { changed: true, version }
 }
 
@@ -2439,7 +2487,7 @@ function officeStart(option, env = process.env) {
 
 export const office = {
   platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
-  installSkill: officeInstallSkill, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
+  installSkill: officeInstallSkill, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
 }
 
 // Server half: PII protection at the model boundary.
@@ -2511,7 +2559,19 @@ const plugin = {
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
     }
-    if (options.protect === false) return
+    // On Windows with Git Bash the model is told how to write paths there (piiShellNote): the
+    // same text every turn, to every model, also without the PII protection.
+    const shellNote = options.shellNote === false ? "" : piiShellNote(piiPlatform())
+    // Paths told to the model: on Windows with `/`, which Git Bash, PowerShell and the file tools take.
+    const shown = (file) => (process.platform === "win32" ? String(file).replace(/\\/g, "/") : String(file))
+    if (options.protect === false) {
+      if (shellNote) {
+        await ctx.session.hook("context", (input) => {
+          if (Array.isArray(input.system)) input.system.push({ type: "text", text: shellNote })
+        })
+      }
+      return
+    }
     const configured = Boolean(options.vaultURL && options.vaultKey)
     const vault = configured ? createVaultClient(vaultTransport(options)) : null
     const failOpen = options.failOpen === true
@@ -2770,9 +2830,10 @@ const plugin = {
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)
         if (place) {
-          input.system.push({ type: "text", text: piiFoldersNote(place.work, place.out) })
+          input.system.push({ type: "text", text: piiFoldersNote(shown(place.work), shown(place.out)) })
         }
       }
+      if (shellNote && Array.isArray(input.system)) input.system.push({ type: "text", text: shellNote })
     })
     if (vault && entries && options.modelNote !== false) {
       try {
@@ -2853,7 +2914,7 @@ const plugin = {
         const file = piiToolPath(input.input)
         const place = file ? await folders(input.sessionID) : null
         if (place && !place.allowed(file)) {
-          throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${place.work}, results for the user into ${place.out}, project files into ${place.directory}.`)
+          throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${shown(place.work)}, results for the user into ${shown(place.out)}, project files into ${shown(place.directory)}.`)
         }
       }
       if (!vault) return

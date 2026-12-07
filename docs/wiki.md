@@ -194,7 +194,8 @@ Prüfsumme des Originals im Namen der Fassung.
 für die Texterkennung laufen dann mit deren Interpreter, und weder `uv` noch ein eigens
 installiertes markitdown sind nötig. Ohne sie gilt der bisherige Weg über `uv`. Findet
 `server.js` auf dem Rechner gar kein Python, trägt es den Interpreter dieser Umgebung in Skill
-und Befehl ein.
+und Befehl ein. Pfade in Skill und `/wiki` stehen unter Windows mit `/` (Git Bash zerlegt
+Pfade mit `\`) und in doppelten Anführungszeichen, sobald sie mehr als einfache Zeichen enthalten.
 
 **RTF und OpenDocument** (`.rtf .odt .ods .odp`, am Mac auch `.doc`) liest markitdown nicht
 (RTF käme als Rohtext heraus). `markitdown_convert.py` gibt sie deshalb an die Leser von

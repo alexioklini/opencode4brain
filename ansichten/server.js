@@ -48,8 +48,15 @@ export function sharedPython(platform = process.platform, env = process.env, hom
   return fs.existsSync(python) ? python : ""
 }
 
-function quote(file) {
-  return /\s/.test(file) ? `"${file}"` : file
+/**
+ * A path as written into the skill for the shell: with `/` on Windows (a backslash path breaks in
+ * Git Bash; PowerShell and Python take `/`), in double quotes unless it holds only plain characters.
+ */
+export function shellPath(file, platform = process.platform) {
+  const windows = platform === "win32" || path.sep === "\\"
+  const text = windows ? String(file).replace(/\\/g, "/") : String(file)
+  if (/^[\w./:@%+=,-]+$/.test(text)) return text
+  return `"${windows ? text : text.replace(/["$`\\]/g, "\\$&")}"`
 }
 
 /**
@@ -57,7 +64,7 @@ function quote(file) {
  * brain-setup does), else python3, python or the py launcher (Windows).
  */
 export function findPython(platform = process.platform, probe = runs, shared = sharedPython(platform)) {
-  if (shared && probe(shared, [])) return quote(shared)
+  if (shared && probe(shared, [])) return shellPath(shared, platform)
   const candidates = platform === "win32"
     ? [["python", []], ["py", ["-3"]], ["python3", []]]
     : [["python3", []], ["python", []]]
@@ -98,7 +105,7 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
     recursive: true, force: true, filter: (source) => !/__pycache__|\.pyc$/.test(source),
   })
   const skillFile = path.join(skill, "SKILL.md")
-  const script = quote(path.join(skill, "scripts", "ansichten.py"))
+  const script = shellPath(path.join(skill, "scripts", "ansichten.py"))
   fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython scripts\/ansichten\.py\b/g, () => `${interpreter} ${script}`))
   fs.writeFileSync(marker, version + "\n")
   return { changed: true, version, previous: installed, python: interpreter }

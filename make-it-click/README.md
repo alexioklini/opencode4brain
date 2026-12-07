@@ -45,8 +45,9 @@ Danach opencode neu starten (`opencode service restart`, Desktop: Fenster neu la
 ## Was beim Start passiert
 
 1. **Skill:** nach `~/.config/opencode/skills/make-it-click`, mit den Pfaden dieses Rechners
-   (Interpreter, Skripte, Stimme, `status.json`; unter Windows mit dem Hinweis auf PowerShell).
-   Die Datei `.opencode-make-it-click-version` darin nennt Version und Umgebung. Eine neuere
+   (Interpreter, Skripte, Stimme, `status.json`; unter Windows mit `/` und, wo nötig, in
+   doppelten Anführungszeichen, dazu ein Satz zur Shell: Git Bash oder PowerShell). Die Datei
+   `.opencode-make-it-click-version` darin nennt Version, Umgebung und Shell. Eine neuere
    installierte Fassung bleibt; eine Kopie von opencode4brain 0.18.0 (Datei
    `.opencode4brain-version`) wird übernommen und überschrieben.
 2. **Warten auf opencode4brain:** solange dessen Einrichtung läuft (im selben Prozess oder über

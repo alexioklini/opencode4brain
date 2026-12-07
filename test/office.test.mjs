@@ -44,12 +44,12 @@ test("packages exist for macOS arm64 and Windows x64 only", () => {
 })
 
 test("the environment lies beside opencode's configuration, on Windows below APPDATA", () => {
-  assert.equal(office.envDir({}, "/Users/a", "darwin"), "/Users/a/.config/opencode/python-env")
-  assert.equal(office.envDir({ XDG_CONFIG_HOME: "/x" }, "/Users/a", "darwin"), "/x/opencode/python-env")
+  assert.equal(office.envDir({}, "/Users/a", "darwin"), path.join("/Users/a", ".config", "opencode", "python-env"))
+  assert.equal(office.envDir({ XDG_CONFIG_HOME: "/x" }, "/Users/a", "darwin"), path.join("/x", "opencode", "python-env"))
   assert.equal(office.envDir({ APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "C:\\Users\\a", "win32"),
     path.join("C:\\Users\\a\\AppData\\Roaming", "opencode", "python-env"))
   assert.equal(office.envDir({ OPENCODE_PYTHON_ENV: "/elsewhere" }, "/Users/a", "darwin"), "/elsewhere")
-  assert.equal(office.interpreter("/e", "darwin"), "/e/venv/bin/python")
+  assert.equal(office.interpreter("/e", "darwin"), path.join("/e", "venv", "bin", "python"))
   assert.equal(office.interpreter("E:", "win32"), path.join("E:", "venv", "Scripts", "python.exe"))
 })
 
@@ -68,36 +68,64 @@ test("only a part older than the one named is set up; a newer one stays", () => 
 
 test("the skill is copied with this machine's paths written into it", () => {
   const config = temp()
-  const first = office.installSkill({ root: path.join(root, "dist"), config, envDir: "/env dir", platform: "darwin", version: "0.8.0" })
+  // Paths in the skill text as the shell takes them (office.shellPath; on Windows with `/`).
+  const shown = (file) => office.shellPath(file, "darwin", "posix")
+  const first = office.installSkill({ root: path.join(root, "dist"), config, envDir: "/env dir", platform: "darwin", shell: "posix", version: "0.8.0" })
   assert.equal(first.changed, true)
   const skill = path.join(config, "skills", "office-files")
   const text = fs.readFileSync(path.join(skill, "SKILL.md"), "utf8")
   assert.ok(!/__[A-Z0-9]+__/.test(text), "a placeholder is left")
-  assert.ok(text.includes(`"/env dir/venv/bin/python" ${path.join(skill, "scripts", "doc2md.py")} <file>`), text.slice(0, 900))
-  assert.ok(text.includes("/env dir/status.json"))
+  assert.ok(text.includes(`${shown(path.join("/env dir", "venv", "bin", "python"))} ${shown(path.join(skill, "scripts", "doc2md.py"))} <file>`), text.slice(0, 900))
+  assert.ok(text.includes(path.join("/env dir", "status.json").replace(/\\/g, "/")))
   for (const script of ["doc2md.py", "msg_extract.py"]) assert.ok(fs.existsSync(path.join(skill, "scripts", script)), script)
   // The second skill, for new documents, comes with it: its program, building blocks, icons, fonts and themes.
   const create = path.join(config, "skills", "office-create")
   const createText = fs.readFileSync(path.join(create, "SKILL.md"), "utf8")
   assert.ok(!/__[A-Z0-9]+__/.test(createText), "a placeholder is left in office-create")
-  assert.ok(createText.includes(`"/env dir/venv/bin/python" ${path.join(create, "scripts", "mkdoc.py")} <file.md> --to pdf`), createText.slice(0, 1400))
+  assert.ok(createText.includes(`${shown(path.join("/env dir", "venv", "bin", "python"))} ${shown(path.join(create, "scripts", "mkdoc.py"))} <file.md> --to pdf`), createText.slice(0, 1400))
   for (const file of ["scripts/mkdoc.py", "scripts/docgen/base.typ", "assets/icons/target.svg", "assets/fonts/Inter-Regular.ttf", "themes/standard.json"]) {
     assert.ok(fs.existsSync(path.join(create, file)), file)
   }
 
   fs.appendFileSync(path.join(skill, "SKILL.md"), "\nmarker")
-  const same = { root: path.join(root, "dist"), config, envDir: "/env dir", platform: "darwin" }
+  const same = { root: path.join(root, "dist"), config, envDir: "/env dir", platform: "darwin", shell: "posix" }
   assert.equal(office.installSkill({ ...same, version: "0.8.0" }).changed, false)
   assert.equal(office.installSkill({ ...same, version: "0.7.0" }).changed, false, "an older plugin does not take the skill back")
   assert.ok(fs.readFileSync(path.join(skill, "SKILL.md"), "utf8").endsWith("marker"))
   assert.equal(office.installSkill({ ...same, version: "0.9.0" }).changed, true)
   assert.equal(office.installSkill({ ...same, envDir: "/other", version: "0.1.0" }).changed, true, "another environment: the paths must follow")
-  assert.ok(fs.readFileSync(path.join(skill, "SKILL.md"), "utf8").includes("/other/venv/bin/python "))
+  assert.ok(fs.readFileSync(path.join(skill, "SKILL.md"), "utf8").includes(shown(path.join("/other", "venv", "bin", "python")) + " "))
+  assert.equal(office.installSkill({ ...same, envDir: "/other", shell: "bash", version: "0.1.0" }).changed, true, "another shell: the text must follow")
 
   const windows = temp()
-  office.installSkill({ root: path.join(root, "dist"), config: windows, envDir: "C:\\Users\\Max Muster\\AppData\\Roaming\\opencode\\python-env", platform: "win32", version: "1" })
-  assert.match(fs.readFileSync(path.join(windows, "skills", "office-create", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\.[^\n]*put `&` before the quoted path[^\n]*\n\nIf `"C:/)
-  assert.match(fs.readFileSync(path.join(windows, "skills", "office-files", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\. Change a file with `edit`, never with `Get-Content`\/`Set-Content`: they read it in the wrong encoding and ruin umlauts\. The path has a space: put `&` before the quoted path/)
+  const envDir = "C:\\Users\\Max Muster\\AppData\\Roaming\\opencode\\python-env"
+  office.installSkill({ root: path.join(root, "dist"), config: windows, envDir, platform: "win32", shell: "powershell", version: "1" })
+  assert.match(fs.readFileSync(path.join(windows, "skills", "office-create", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\.[^\n]*put `&` before it[^\n]*\n\nIf `"C:\/Users\/Max Muster\/AppData\/Roaming\/opencode\/python-env\/venv\/Scripts\/python\.exe"/)
+  assert.match(fs.readFileSync(path.join(windows, "skills", "office-files", "SKILL.md"), "utf8"), /The shell is PowerShell: join commands with `;`, not `&&`\. Change a file with `edit`, never with `Get-Content`\/`Set-Content`: they read it in the wrong encoding and ruin umlauts\. The path is quoted: put `&` before it/)
+  // Git Bash (what brain-setup sets up): no PowerShell rules; every path with `/`, quoted where needed.
+  const bash = temp()
+  office.installSkill({ root: path.join(root, "dist"), config: bash, envDir, platform: "win32", shell: "bash", version: "1" })
+  const files = fs.readFileSync(path.join(bash, "skills", "office-files", "SKILL.md"), "utf8")
+  assert.ok(!files.includes("PowerShell"), files.slice(0, 1200))
+  assert.ok(files.includes('`"C:/Users/Max Muster/AppData/Roaming/opencode/python-env/venv/Scripts/python.exe" '), files.slice(0, 1200))
+  assert.ok(!/__[A-Z0-9]+__/.test(files) && !/\\(?!n)/.test(files.split("\n").filter((line) => line.includes("python.exe")).join("\n")), "no backslash in a path")
+  assert.ok(files.includes("C:/Users/Max Muster/AppData/Roaming/opencode/python-env/status.json"))
+  assert.equal(fs.readFileSync(path.join(bash, "skills", "office-files", ".opencode4brain-version"), "utf8"), "1\n" + envDir + "\nbash\n")
+})
+
+test("a path in a skill text: `/` on Windows, double quotes unless it is plain", () => {
+  assert.equal(office.shellPath("/a/b/c.py", "darwin", "posix"), "/a/b/c.py")
+  assert.equal(office.shellPath("/a b/c.py", "darwin", "posix"), '"/a b/c.py"')
+  assert.equal(office.shellPath("/a/$x`y\\z", "darwin", "posix"), '"/a/\\$x\\`y\\\\z"')
+  assert.equal(office.shellPath("C:\\Temp\\doc2md.py", "win32", "bash"), "C:/Temp/doc2md.py")
+  assert.equal(office.shellPath("C:\\Users\\A B\\py.exe", "win32", "bash"), '"C:/Users/A B/py.exe"')
+  assert.equal(office.shellPath("\\\\server\\share\\x.py", "win32", "bash"), "//server/share/x.py")
+  assert.equal(office.shellPath("C:\\A B\\$x", "win32", "powershell"), '"C:/A B/$x"')
+  assert.equal(office.shell("darwin", {}), "posix")
+  assert.equal(office.shell("win32", { SHELL: "C:\\Program Files\\Git\\bin\\bash.exe" }), "bash")
+  assert.equal(office.shell("win32", { OPENCODE_GIT_BASH_PATH: "C:/Program Files/Git/bin/bash.exe" }), "bash")
+  assert.equal(office.shell("win32", { SHELL: "pwsh.exe", OPENCODE_GIT_BASH_PATH: "C:/Git/bin/bash.exe" }), "powershell")
+  assert.equal(office.shell("win32", {}), "powershell")
 })
 
 test("nothing is fetched while the environment is as new as named, and none on other platforms", async () => {

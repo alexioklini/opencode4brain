@@ -30,7 +30,8 @@ Beim Start kopiert das Plugin `skills/brain-ansichten/` (mit `scripts/` und `ui/
 fehlt etwas oder ist sie älter, wird der Ordner neu geschrieben; ist sie gleich oder neuer, bleibt
 er. Im Skill wird `python scripts/ansichten.py` zum vollen Aufruf: die Python der gemeinsamen
 Umgebung (`~/.config/opencode/python-env/venv`, Windows `%APPDATA%\opencode\python-env\venv`),
-sonst `python3`, `python` oder `py -3` (3.10+) – dieselbe Reihenfolge wie brain-setup.
+sonst `python3`, `python` oder `py -3` (3.10+) – dieselbe Reihenfolge wie brain-setup. Pfade
+stehen unter Windows mit `/` und, wo nötig, in doppelten Anführungszeichen (Git Bash).
 
 ## Befehle
 

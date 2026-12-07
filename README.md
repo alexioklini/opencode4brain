@@ -150,6 +150,7 @@ Optional plugin options:
 | `defaultMode` | `fast` | for tools in none of the lists: `full`, `fast` or `vault` |
 | `system` | `true` | `false`: leave the system prompt alone (it is only searched for known values) |
 | `modelNote` | `true` | `false`: do not tell the model what placeholders are |
+| `shellNote` | `true` | `false`: on Windows with Git Bash, do not tell the model how to write paths there (see [Windows: Git Bash](#windows-git-bash)) |
 | `failOpen` | `false` | `true`: send requests unprotected when the vault is down |
 | `protect` | `true` | `false`: switch the protection off (only `/pii`, `/moa` remain) |
 | `office` | on | `false`: no Python environment and no skill for Office and PDF files. `{ "source": "<folder or URL>" }`: where the packages lie instead of GitHub, see [Office and PDF files](#office-and-pdf-files) |
@@ -481,6 +482,26 @@ Where the model puts files, told to it with every request, also to a local model
   searched in full.
 
 Both folders are made when a chat first needs them, also in a project when the first choice is relative. `"folders": false` switches all of it off.
+On Windows the paths are told with `/` (`C:/Users/…/opencode/ses_…`).
+
+## Windows: Git Bash
+
+On Windows brain-setup lets opencode run shell commands in Git Bash (`SHELL`,
+`OPENCODE_GIT_BASH_PATH`). Git Bash takes local paths, mapped drives and network shares when
+they are written with `/` and in double quotes (`"C:/a b/c.txt"`, `"T:/x"`, `"//server/share/x"`);
+a backslash path without quotes falls apart (`C:\a\b` → `C:ab`), and `cd "\\server\share"` fails.
+So, when `SHELL` (or, without it, `OPENCODE_GIT_BASH_PATH`) names bash:
+
+- **Every model is told** in a short system note, the same text in every request (the prompt
+  cache holds): the shell is Git Bash; paths with `/` and in double quotes, a share as
+  `"//server/share/…"`, never `/c/…` and never backslashes; no `cmd` or `powershell` from the
+  shell; for reading, writing and searching files the file tools. `shellNote: false` leaves it out.
+- **Paths written into skills** (office-files, office-create, make-it-click, wiki, views) and
+  into `/wiki` use `/` on Windows and stand in double quotes unless they hold only plain
+  characters; the interpreter is `…/venv/Scripts/python.exe`. The office skills and make-it-click
+  carry the PowerShell rules only where the shell is PowerShell.
+- **Placeholders in shell commands** are turned back escaped for their place as on macOS
+  ([docs/pii-schutz.md](docs/pii-schutz.md), 6.1); under PowerShell or cmd they stay as they are.
 
 ## Models with their display names
 
@@ -575,8 +596,9 @@ tool is added for it:
   writing and changing, and never install anything. Since 0.10.1 also: a script goes into a
   file and runs through `shell` (not `python -c`, not the JavaScript tool `execute`), a new
   file is saved in the working directory, a worked example for a PDF with reportlab, and on
-  Windows that the shell is PowerShell (`;`, not `&&`). A local model needed about a dozen extra
-  calls for one PDF without these.
+  Windows under PowerShell that the shell is PowerShell (`;`, not `&&`); under Git Bash the paths
+  are written with `/` and quoted instead ([Windows: Git Bash](#windows-git-bash)). A local model
+  needed about a dozen extra calls for one PDF without these.
 - **Markdown versions beside the files.** The skill's helper `doc2md.py <file>` prints the path
   of the Markdown version and nothing else. It lies in `.opencode/files` in the folder of the
   file, named `<name>.<checksum>.md` (the first eight digits of the original's SHA-256, as in

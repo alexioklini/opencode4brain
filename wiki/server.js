@@ -67,6 +67,23 @@ function quote(file) {
   return /\s/.test(file) ? `"${file}"` : file
 }
 
+/**
+ * A path as written into skill and command for the shell: with `/` on Windows (a backslash path
+ * breaks in Git Bash; PowerShell and Python take `/`), in double quotes unless it is plain.
+ */
+export function shellPath(file, platform = process.platform) {
+  const windows = platform === "win32" || path.sep === "\\"
+  const text = windows ? String(file).replace(/\\/g, "/") : String(file)
+  if (/^[\w./:@%+=,-]+$/.test(text)) return text
+  return `"${windows ? text : text.replace(/["$`\\]/g, "\\$&")}"`
+}
+
+/** The command line of findPython() for the shell: its program as shellPath, the rest as it is. */
+export function shellCommand(command, platform = process.platform) {
+  const [file, ...args] = splitCommand(command)
+  return file ? [shellPath(file, platform), ...args].join(" ") : String(command || "")
+}
+
 function readVersion(file) {
   try {
     return fs.readFileSync(file, "utf8").trim()
@@ -91,17 +108,18 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
     return { changed: false, version: installed }
   }
   const interpreter = python || findPython()
+  const shown = shellCommand(interpreter)
   fs.mkdirSync(skill, { recursive: true })
   fs.cpSync(path.join(root, "skills", "llm-wiki"), skill, { recursive: true, force: true })
   const skillFile = path.join(skill, "SKILL.md")
-  if (interpreter !== "python") {
+  if (shown !== "python") {
     // The skill text says `python scripts/…`; write the command that works here.
-    fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython (?=scripts\/)/g, interpreter + " "))
+    fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython (?=scripts\/)/g, () => shown + " "))
   }
-  const script = quote(path.join(skill, "scripts", "wiki_cmd.py"))
+  const script = shellPath(path.join(skill, "scripts", "wiki_cmd.py"))
   const template = fs.readFileSync(path.join(root, "commands", "wiki.md.template"), "utf8")
   fs.mkdirSync(path.dirname(command), { recursive: true })
-  fs.writeFileSync(command, template.replaceAll("__PYTHON__", interpreter).replaceAll("__WIKI_CMD__", script))
+  fs.writeFileSync(command, template.replaceAll("__PYTHON__", () => shown).replaceAll("__WIKI_CMD__", () => script))
   fs.writeFileSync(marker, version + "\n")
   return { changed: true, version, previous: installed, python: interpreter }
 }

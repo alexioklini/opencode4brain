@@ -3,7 +3,7 @@
 Everything for a video is installed on this machine: Manim (animation), a German voice (Piper, "Thorsten") and ffmpeg. Use only these. Nothing goes to the internet, never use an online voice service, never install anything.
 
 - **PY:** `__PYTHON__`
-- **Tool:** `__PYTHON__ __SCRIPTS__/video.py` (steps `voice`, `render`, `build`, `all`)
+- **Tool:** `__PYTHON__ __VIDEO__` (steps `voice`, `render`, `build`, `all`)
 - **Scene helpers:** `__SCRIPTS__/explainer.py` (read it once: colors, `txt`, `box`, `arrow`, `bullets`, `Base`)
 
 If PY does not exist or does not start, the setup is still running or failed: read `__STATUS__`, tell the user what it says and stop.

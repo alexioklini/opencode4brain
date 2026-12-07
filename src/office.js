@@ -92,7 +92,28 @@ function officeInstallSkill(options = {}) {
   return { ...results[0], changed: results.some((result) => result.changed) }
 }
 
-function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform, version = OFFICE_PLUGIN_VERSION } = {}) {
+// The shell the skills are written for: "posix" (macOS, Linux), "bash" (Git Bash on Windows) or
+// "powershell" (Windows without it).
+function officeShell(platform = process.platform, env = process.env) {
+  if (platform !== "win32") return "posix"
+  return piiWindowsBash(env) ? "bash" : "powershell"
+}
+
+// A path with `/` on Windows: a backslash path breaks in Git Bash; PowerShell and Python take `/`.
+function officeSlashes(file, platform = process.platform) {
+  return platform === "win32" || path.sep === "\\" ? String(file).replace(/\\/g, "/") : String(file)
+}
+
+// A path as written into a skill for the shell: with `/` on Windows, in double quotes unless it
+// holds only plain characters.
+function officeShellPath(file, platform = process.platform, shell = officeShell(platform)) {
+  const text = officeSlashes(file, platform)
+  if (/^[\w./:@%+=,-]+$/.test(text)) return text
+  return `"${shell === "powershell" ? text : text.replace(/["$`\\]/g, "\\$&")}"`
+}
+
+function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir = officeEnvDir(), platform = process.platform,
+  shell = officeShell(platform), version = OFFICE_PLUGIN_VERSION } = {}) {
   const source = path.join(root, "skills", name)
   if (!fs.existsSync(path.join(source, "SKILL.md"))) return { changed: false, missing: true }
   const target = path.join(config, "skills", name)
@@ -101,26 +122,26 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
   try {
     installed = fs.readFileSync(marker, "utf8").split("\n")
   } catch {}
-  if (fs.existsSync(path.join(target, "SKILL.md")) && installed[1] === envDir && officeCompare(installed[0], version) >= 0) {
+  if (fs.existsSync(path.join(target, "SKILL.md")) && installed[1] === envDir && installed[2] === shell && officeCompare(installed[0], version) >= 0) {
     return { changed: false, version: installed[0] }
   }
   fs.mkdirSync(target, { recursive: true })
   fs.cpSync(source, target, { recursive: true, force: true })
-  const quote = (file) => (/\s/.test(file) ? `"${file}"` : file)
-  const python = officeInterpreter(envDir, platform)
+  const quote = (file) => officeShellPath(file, platform, shell)
+  const python = quote(officeInterpreter(envDir, platform))
   let text = fs.readFileSync(path.join(source, "SKILL.md"), "utf8")
-    .replaceAll("__PYTHON__", quote(python))
+    .replaceAll("__PYTHON__", python)
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
-    .replaceAll("__STATUS__", path.join(envDir, "status.json"))
-  if (platform === "win32") {
+    .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
+  if (shell === "powershell") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
-    const call = /\s/.test(python) ? " The path has a space: put `&` before the quoted path (`& \"…python.exe\" …`)." : ""
+    const call = python.startsWith('"') ? " The path is quoted: put `&` before it (`& \"…python.exe\" …`)." : ""
     // Both skills carry a paragraph that starts with "If " and says what to do when the interpreter is missing.
     text = text.replace(/\n(If (?:PY|`[^`\n]+`) does not exist)/, (_, start) => "\nThe shell is PowerShell: join commands with `;`, not `&&`. Change a file with `edit`, never with `Get-Content`/`Set-Content`: they read it in the wrong encoding and ruin umlauts." + call + "\n\n" + start)
   }
   fs.writeFileSync(path.join(target, "SKILL.md"), text)
-  fs.writeFileSync(marker, version + "\n" + envDir + "\n")
+  fs.writeFileSync(marker, version + "\n" + envDir + "\n" + shell + "\n")
   return { changed: true, version }
 }
 
@@ -437,5 +458,5 @@ function officeStart(option, env = process.env) {
 
 export const office = {
   platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
-  installSkill: officeInstallSkill, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
+  installSkill: officeInstallSkill, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
 }
