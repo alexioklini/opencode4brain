@@ -231,7 +231,9 @@ etwa **410 MB**; geladen werden rund 70 MB. Eine Datei `.brain-setup-version` im
 welche Version es ist. Eine neuere im Manifest ersetzt nur das eigene, nie ein Git des Nutzers
 oder der IT, und wartet dafür auf eine Pause ohne laufende Sitzung. Kommt später ein Git for
 Windows auf das Gerät, nimmt brain-setup ab dem nächsten Lauf dieses; das eigene bleibt liegen.
-Die Prüfung (`check`) meldet ein fehlendes Git Bash als Abweichung.
+Die Prüfung (`check`) meldet ein fehlendes Git Bash als Abweichung. Scheitert das Einrichten (etwa der Download), nimmt der Lauf deshalb
+nichts anderes zurück, auch kein opencode-Update desselben Laufs: Die Shell bleibt, wie sie war,
+und das nächste Update versucht es erneut.
 
 **Was im Dienst gesetzt wird** (`opencode service set env …`, prüfbar mit
 `opencode service get`), zusätzlich zu `OPENCODE_DISABLE_CLAUDE_CODE=1`:

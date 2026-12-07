@@ -101,7 +101,9 @@ func (r *runner) git() {
 			err = e.installGit(file, m.Git.Version)
 		}
 		if err != nil {
-			r.problems = append(r.problems, label+" gescheitert: "+err.Error())
+			// Not a problem of the run: an opencode update of the same run stays (a failed
+			// download must not take it back); the shell stays as it was and the next run tries again.
+			r.deferred = append(r.deferred, label+" gescheitert ("+err.Error()+") – neuer Versuch beim nächsten Update")
 			return
 		}
 		os.Remove(file)
