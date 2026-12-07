@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 51,
+  "serial": 53,
   "channel": "beta",
   "released": "2026-12-07",
   "setup": {
-    "version": "0.19.0",
+    "version": "0.19.1",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.19.0-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.0/brain-setup-darwin-arm64",
-        "sha256": "1dddab5138f913210ab480fbad05709f9fdb550b59656f5d5a18822470c6c5a9",
-        "size": 10336562
+        "file": "brain-setup-0.19.1-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.1/brain-setup-darwin-arm64",
+        "sha256": "ff366ea226964ce5c21ea8f1be1160b23cceb8f63bf375dbc26b5e5f899500a3",
+        "size": 10353090
       },
       "darwin-x64": {
-        "file": "brain-setup-0.19.0-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.0/brain-setup-darwin-x64",
-        "sha256": "726cb8811762699e597adb60256a90a7bc7b6e97e50b982f3a64c3dec3f8554b",
-        "size": 11110768
+        "file": "brain-setup-0.19.1-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.1/brain-setup-darwin-x64",
+        "sha256": "40c5affecc65b5dede900ae24f730798116977c3f9954a83586324d457f51d82",
+        "size": 11127168
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.19.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.0/brain-setup-cli-windows-x64.zip",
-        "sha256": "230e7000e0d7fb7cb9b51ac53be18eb9e0a4c3f10e3e720d5c98617913d4a4f7",
-        "size": 4747145
+        "file": "brain-setup-cli-0.19.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.1/brain-setup-cli-windows-x64.zip",
+        "sha256": "7cc34acc4c2d574833ac09c1d9b7db336b99255e121797413f873655f5977588",
+        "size": 4754599
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.19.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.0/brain-setup-cli-windows-arm64.zip",
-        "sha256": "757330a1d846121d5f1e1a84828142d446accc04ca7092b2cfe07253e68b8cf0",
-        "size": 4245862
+        "file": "brain-setup-cli-0.19.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.1/brain-setup-cli-windows-arm64.zip",
+        "sha256": "0d79288733cd399b6dc781103d2cf7dd823644187a448a376e15bce8035e9840",
+        "size": 4252689
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.19.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.0/brain-setup-app-windows-x64.zip",
-        "sha256": "65f2d29ce15c898f0212de5a3d3cd6fb236230d23ba9bfac40fb99f86b5233dd",
-        "size": 4746773
+        "file": "brain-setup-app-0.19.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.1/brain-setup-app-windows-x64.zip",
+        "sha256": "350ffb8cdaeeee706d4f17780ed1af3bb86a2abd15948292358bc6b5539d366f",
+        "size": 4754458
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.19.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.0/brain-setup-app-windows-arm64.zip",
-        "sha256": "b568ae5fee98331b9e6fbe41207c4671d0b9ca83b2295a1a8068c38b057c504c",
-        "size": 4245875
+        "file": "brain-setup-app-0.19.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.19.1/brain-setup-app-windows-arm64.zip",
+        "sha256": "b6fc0bfbcdbb0177b114cc62ce8c06d2d58ecb905efd412d6fb1239aeab56324",
+        "size": 4252597
       }
     }
   },
@@ -396,7 +396,39 @@
         "label": "Persönlicher Nutzerschlüssel für den PII-Dienst",
         "secret": true
       }
-    ]
+    ],
+    "pluginFiles": {
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.20.0": {
+        "file": "opencode4brain-0.20.0.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.20.0/opencode4brain-0.20.0.zip",
+        "sha256": "402216d8683b1b5f8d5fed41e2dac9cec9bf9373bf0104c480ff20a1f7d3f24f",
+        "size": 1076846
+      },
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.2::path:wiki": {
+        "file": "opencode-wiki-2.0.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.2/opencode-wiki-2.0.2.zip",
+        "sha256": "543059be01acb82259bebc03dc9f5bb2c5bf8d7f2f08df0f21da53f7cadd436f",
+        "size": 93819
+      },
+      "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.1::path:make-it-click": {
+        "file": "opencode-make-it-click-1.0.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/make-it-click-v1.0.1/opencode-make-it-click-1.0.1.zip",
+        "sha256": "2a5b2c491e83abae1ca94f6605c32be3f563793504ad988037ec883084d5a547",
+        "size": 31646
+      },
+      "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.0.1::path:ansichten": {
+        "file": "opencode-ansichten-1.0.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.0.1/opencode-ansichten-1.0.1.zip",
+        "sha256": "a6057ced82b746d9c06c043b3d0c0512d4072fcfafe2714c06efd5e8e84cf727",
+        "size": 53403
+      },
+      "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.1::path:konnektoren": {
+        "file": "opencode-konnektoren-1.0.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/konnektoren-v1.0.1/opencode-konnektoren-1.0.1.zip",
+        "sha256": "2f94ec134b3161af1e721c7128e5ebc5233fa6ca3a477be83f8cce8a85d8829a",
+        "size": 21240
+      }
+    }
   },
   "readyTimeoutSeconds": 900,
   "checks": [

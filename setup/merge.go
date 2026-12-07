@@ -50,6 +50,13 @@ func pluginPackage(entry []byte) string {
 // pluginID is the package without its version: the git ref ("#v0.12.1", kept: "::path:wiki")
 // or the npm version ("name@1.2.3").
 func pluginID(pkg string) string {
+	if localPlugin(pkg) {
+		// A folder of brain-setup's own (»…/plugins/opencode-wiki-2.0.2«): without the version.
+		if m := pluginFolderVersion.FindStringSubmatch(strings.TrimRight(pkg, "/")); m != nil {
+			return m[1]
+		}
+		return pkg
+	}
 	if i := strings.Index(pkg, "#"); i >= 0 {
 		rest := pkg[i:]
 		if j := strings.Index(rest, "::"); j >= 0 {
@@ -167,13 +174,25 @@ func mergePlugins(doc *document, m *manifest, st *state, res *mergeResult) error
 	} else if arr.kind != 'a' {
 		return fmt.Errorf("\"plugins\" ist keine Liste")
 	}
+	// A plugin folder from a zip stands for the git address it replaces: an entry with that
+	// address is the same plugin (a device that had it before brain-setup kept its list).
+	alias := map[string]string{}
+	for local, from := range m.localFrom {
+		alias[pluginID(from)] = pluginID(local)
+	}
 	// Positions of the entries with one id, in the text as it now stands.
 	find := func(id string) (*node, []int) {
 		arr := doc.lookup(path)
 		var at []int
 		for i, e := range arr.elems {
-			if pkg := pluginPackage(nodeJSON(doc.text, e)); pkg != "" && pluginID(pkg) == id {
-				at = append(at, i)
+			if pkg := pluginPackage(nodeJSON(doc.text, e)); pkg != "" {
+				other := pluginID(pkg)
+				if to, ok := alias[other]; ok {
+					other = to
+				}
+				if other == id {
+					at = append(at, i)
+				}
 			}
 		}
 		return arr, at

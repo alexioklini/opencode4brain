@@ -443,6 +443,8 @@ func (e *env) pluginStates() (map[string]pluginState, error) {
 			Source struct {
 				Type   string `json:"type"`
 				Target string `json:"target"`
+				// A plugin from a folder: {"type":"local","path":…} (opencode 2.4.4).
+				Path string `json:"path"`
 			} `json:"source"`
 			State struct {
 				Status string `json:"status"`
@@ -455,8 +457,12 @@ func (e *env) pluginStates() (map[string]pluginState, error) {
 	}
 	states := map[string]pluginState{}
 	for _, p := range answer.Data {
-		if p.Source.Type == "package" {
-			states[p.Source.Target] = pluginState{p.State.Status, p.State.Error}
+		// A package, or a folder on this device (the plugins from zips, plugins_local.go).
+		switch {
+		case p.Source.Type == "package":
+			states[pluginTarget(p.Source.Target)] = pluginState{p.State.Status, p.State.Error}
+		case p.Source.Type == "local" && p.Source.Path != "":
+			states[pluginTarget(p.Source.Path)] = pluginState{p.State.Status, p.State.Error}
 		}
 	}
 	return states, nil
@@ -479,7 +485,7 @@ func (e *env) waitReady(targets []string, timeout time.Duration) error {
 		} else {
 			var waiting []string
 			for _, t := range targets {
-				switch s := states[t]; s.Status {
+				switch s := states[pluginTarget(t)]; s.Status {
 				case "active":
 				case "failed":
 					return fmt.Errorf("Plugin %s lädt nicht: %s", t, s.Error)

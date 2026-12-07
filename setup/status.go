@@ -148,6 +148,13 @@ func (c checkResult) MarshalJSON() ([]byte, error) {
 var pluginTag = regexp.MustCompile(`#([^:]+)`)
 
 func pluginLabel(pkg string) (string, string) {
+	if localPlugin(pkg) {
+		base := strings.TrimRight(strings.ReplaceAll(pkg, `\`, "/"), "/")
+		if m := pluginFolderVersion.FindStringSubmatch(base); m != nil {
+			return m[1][strings.LastIndex(m[1], "/")+1:], m[2]
+		}
+		return base[strings.LastIndex(base, "/")+1:], ""
+	}
 	name := pkg
 	if i := strings.LastIndex(strings.Split(pkg, "#")[0], "/"); i >= 0 {
 		name = strings.TrimSuffix(strings.Split(pkg, "#")[0][i+1:], ".git")
@@ -179,6 +186,7 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 	if err != nil {
 		s.Manifest.Error = err.Error()
 	} else {
+		e.localizePlugins(m)
 		s.manifest = m
 		s.Manifest.Serial, s.Manifest.Channel = m.Serial, m.Channel
 	}
@@ -238,7 +246,7 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 			pkg := pluginPackage(entry)
 			name, tag := pluginLabel(pkg)
 			p := pluginStatus{Package: pkg, Name: name, Tag: tag}
-			if st, ok := states[pkg]; ok {
+			if st, ok := states[pluginTarget(pkg)]; ok {
 				p.Status, p.Error = st.Status, st.Error
 			} else if s.Service.Running {
 				p.Status = "missing"

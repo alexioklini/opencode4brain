@@ -11,6 +11,9 @@
 //   node setup/build.mjs --wrap-git beta,stable
 //                                              -> the same for PortableGit (Git Bash for Windows,
 //                                                 .7z.exe from Git for Windows), release "git-v<version>"
+//   node setup/build.mjs --plugin-zips beta,stable
+//                                              -> the zip of each plugin from its release into
+//                                                 config.pluginFiles (no git needed on the devices)
 //   node setup/build.mjs --agents beta,stable  -> the specialised agents of setup/agents/ (one .json each,
 //                                                 icon as .svg beside it) as brain-agents.json into
 //                                                 config.files of the channels, manifest signed
@@ -80,8 +83,10 @@ if (arg("--verify").length) {
   let bad = 0
   for (const channel of arg("--verify")) {
     const manifest = JSON.parse(readFileSync(path.join(here, "channels", `${channel}.json`), "utf8"))
-    for (const part of ["setup", "opencode", "desktop", "git"]) {
-      for (const [platform, file] of Object.entries((manifest[part] || {}).files || {})) {
+    const parts = ["setup", "opencode", "desktop", "git"].map((part) => [part, (manifest[part] || {}).files || {}])
+    parts.push(["plugin", manifest.config?.pluginFiles || {}])
+    for (const [part, files] of parts) {
+      for (const [platform, file] of Object.entries(files)) {
         if (!file.url) continue
         let res
         try {
@@ -110,6 +115,30 @@ if (arg("--agents").length) {
   const text = agentsJSON()
   for (const channel of arg("--agents")) sign(channel, (manifest) => {
     manifest.config.files = { ...(manifest.config.files || {}), "brain-agents.json": text }
+  })
+  process.exit(0)
+}
+
+// The zips of the plugins (opencode4brain, wiki, ansichten, …) as config.pluginFiles: brain-setup
+// unpacks them instead of opencode installing the git addresses, for which a device needs git.
+// The zip is the one asset of the plugin's release (the tag of its git address).
+if (arg("--plugin-zips").length) {
+  const repo = "alexioklini/opencode4brain"
+  for (const channel of arg("--plugin-zips")) sign(channel, (manifest) => {
+    const files = {}
+    for (const entry of manifest.config.plugins || []) {
+      const pkg = typeof entry === "string" ? entry : entry.package
+      const m = /^git\+https:\/\/github\.com\/alexioklini\/opencode4brain\.git#([^:]+)/.exec(pkg || "")
+      if (!m) continue
+      const assets = JSON.parse(execFileSync("gh", ["release", "view", m[1], "--repo", repo, "--json", "assets"]).toString()).assets
+        .filter((a) => a.name.endsWith(".zip"))
+      if (assets.length !== 1) throw new Error(`${m[1]}: ${assets.length} zip files in the release`)
+      const a = assets[0]
+      if (!/^sha256:[0-9a-f]{64}$/.test(a.digest || "")) throw new Error(`${m[1]}: no checksum from GitHub`)
+      files[pkg] = { file: a.name, url: a.url, sha256: a.digest.slice(7), size: a.size }
+      console.log(channel, pkg, "→", a.name)
+    }
+    manifest.config.pluginFiles = files
   })
   process.exit(0)
 }

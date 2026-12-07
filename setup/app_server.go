@@ -884,6 +884,7 @@ func restartAndWait(e *env) int {
 		e.say("✗ %v", err)
 		return exitProblem
 	}
+	e.localizePlugins(m)
 	e.say("starte den opencode-Dienst neu und warte, bis die Plugins geladen sind …")
 	if err := e.restartService(); err != nil {
 		e.say("✗ %v", err)

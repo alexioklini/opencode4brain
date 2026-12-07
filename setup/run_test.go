@@ -42,6 +42,11 @@ case "$1 $2" in
         *) printf ',{"source":{"type":"package","target":"%s"},"features":{},"state":{"status":"active"}}' "$p" ;;
       esac
     done
+    # plugin folders unpacked by brain-setup: loaded where the folder has a package.json
+    for p in $(grep -o '"/[^"]*/\.brain-setup/plugins/[^"]*"' "$HOME/.config/opencode/opencode.json" 2>/dev/null | tr -d '"'); do
+      if [ -f "$p/package.json" ]; then s=active; else s=failed; fi
+      printf ',{"id":"x","source":{"type":"local","path":"%s"},"features":{},"state":{"status":"%s","error":"fehlt"}}' "$p" "$s"
+    done
     echo ']}' ;;
   "service restart") echo restarted ;;
   "service get") cat "$D/service" 2>/dev/null || echo '{}' ;;

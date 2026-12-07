@@ -353,6 +353,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
 | `files` je Plattform | `darwin-arm64`, `darwin-x64`, `windows-x64`, `windows-arm64`; `file` ist der Name im Spiegel, `url` die Herkunft, `sha256` die Prüfsumme |
 | `path` | JSON-Zeiger in der `opencode.json` (`/provider/llmrouter`) |
 | `config.credentials` | was abgefragt wird: `file` (Datei im Konfigurationsordner; endet sie auf `.url`, wird eine Adresse verlangt), `label` (die Frage), `secret` (Eingabe nicht anzeigen), `example`. Ohne diese Dateien wird keine `opencode.json` geschrieben. Das Manifest enthält nur die Fragen, nie die Werte |
+| `config.pluginFiles` | seit 0.19.1: zu jedem Plugin (Schlüssel: das Paket wie in `config.plugins`) die ZIP-Datei seiner Veröffentlichung mit `file`, `url`, `sha256`, `size`. brain-setup lädt und prüft sie wie jede andere Datei, entpackt sie nach `~/.brain-setup/plugins/<Name>-<Version>` und trägt diesen Ordner statt der git-Adresse in die `opencode.json` ein (die Optionen bleiben); alte Ordner gehen nach einem gelungenen Lauf. Grund: opencode installiert `git+https://…` mit git, und das fehlt auf einem Mac ohne Apples Befehlszeilenwerkzeuge (dort ist `git` nur ein Platzhalter, der nach ihrer Installation fragt) – kein Plugin lud (gesehen 07.12.2026 in einer frischen macOS-Testmaschine). Ohne Eintrag bleibt die git-Adresse |
 | `config.files` | Dateien mit festem Inhalt für alle Geräte; im öffentlichen Manifest unbenutzt und nie für Schlüssel |
 | `deadline` | ab diesem Tag übergeht `update` eine laufende Sitzung |
 | `checks` | Dienste, die erreichbar sein müssen: Adresse aus `urlFile` plus `path`; mit `keyFile` wird der Schlüssel mitgeschickt und muss angenommen werden. Geprüft nach der Eingabe der Zugangsdaten und von `doctor` |
@@ -442,8 +443,19 @@ node setup/build.mjs --wrap-git beta,stable       # lädt, prüft, zippt, hängt
 
 `--verify` prüft auch die Dateien des Teils `git`.
 
+Die Plugins kommen als ZIP-Dateien ihrer Veröffentlichungen auf die Geräte (`config.pluginFiles`,
+Abschnitt 5). Nach jeder neuen Plugin-Version im Manifest – die Veröffentlichung mit ihrer
+ZIP-Datei muss schon bestehen (`node build.mjs --zip`, `gh release create … <zip>`) – trägt
+`--plugin-zips` Adressen, Prüfsummen und Größen von GitHub ein und signiert:
+
+```sh
+node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei seines Tags
+```
+
+`--verify` prüft auch diese Dateien.
+
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
-  `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
+  `setup/channels/<Kanal>.json` ändern (Tag des Plugins, danach `--plugin-zips`; Version, Adressen und Prüfsummen aus
   `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`), `--sign <Kanal>`,
   committen, pushen, Manifest und Signatur auf den Router legen. Jedes Gerät nimmt den Stand
   innerhalb von etwa 12 Minuten (2 Minuten Prüfabstand plus ein fester Versatz von bis zu

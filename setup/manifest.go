@@ -90,10 +90,13 @@ type manifest struct {
 	// The hash of the admin key: without that key nothing on a device is changed.
 	Admin  *adminHash `json:"admin,omitempty"`
 	Config struct {
-		Settings    []setting         `json:"settings,omitempty"`
-		Plugins     []json.RawMessage `json:"plugins,omitempty"`
-		Credentials []credential      `json:"credentials,omitempty"`
-		Files       map[string]string `json:"files,omitempty"`
+		Settings []setting         `json:"settings,omitempty"`
+		Plugins  []json.RawMessage `json:"plugins,omitempty"`
+		// The zip of a plugin, by its package as Plugins names it: brain-setup unpacks it and
+		// names the folder in place of the package (plugins_local.go), so no git is needed.
+		PluginFiles map[string]artifact `json:"pluginFiles,omitempty"`
+		Credentials []credential        `json:"credentials,omitempty"`
+		Files       map[string]string   `json:"files,omitempty"`
 	} `json:"config"`
 	ReadyTimeout int           `json:"readyTimeoutSeconds,omitempty"`
 	Checks       []healthCheck `json:"checks,omitempty"`
@@ -110,6 +113,10 @@ type manifest struct {
 	source   string
 	// fromRouter: read from the LLM router, which serves the release's files fresh.
 	fromRouter bool
+	// localZips: the zip of each plugin folder localizePlugins put into Plugins.
+	localZips map[string]artifact
+	// localFrom: the package each such folder stands for (the git address of the manifest).
+	localFrom map[string]string
 }
 
 func (m *manifest) products() []*product {

@@ -156,6 +156,8 @@ func (r *runner) run() int {
 		e.removeLeftovers()
 	}
 	restart := r.restart
+	// Plugins from their zips where the manifest gives them: folders in place of git addresses.
+	e.localizePlugins(m)
 
 	// ---- opencode CLI
 	// The program before stays aside until the run is through: a run with errors puts it back.
@@ -224,6 +226,8 @@ func (r *runner) run() int {
 		}
 	}
 
+	// ---- plugins from their zips, before the configuration names their folders
+	r.pluginFiles()
 	// ---- configuration
 	configChanged, backup, hadConfig, pending := r.config(&restart)
 	// ---- Git Bash (Windows), the shell the service is pointed at
@@ -334,6 +338,7 @@ func (r *runner) run() int {
 	}
 	if !r.dry && len(r.problems) == 0 {
 		e.prunePluginCache()
+		e.prunePluginFolders(m)
 	}
 
 	// ---- remember
