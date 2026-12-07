@@ -1,6 +1,6 @@
 # Wissenssammlungen in opencode: das Plugin `opencode-wiki`
 
-Stand: 06.12.2026 · Plugin `opencode-wiki` 2.0.1 · opencode ≥ 2.4.1
+Stand: 07.12.2026 · Plugin `opencode-wiki` 2.0.2 · opencode ≥ 2.4.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was eine Sammlung ist, wie Quellen aufgenommen
 und umgewandelt werden, wann Zusammenfassungen entstehen, welches Wissen ein Chat sieht, wie

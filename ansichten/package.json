@@ -1,6 +1,6 @@
 {
   "name": "opencode-ansichten",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Views (Ansichten) for the Brain-Agent app: skill brain-ansichten with the page format, its check (ansichten.py, Python standard library) and the renderer board.js/board.css that brain-setup draws pages with",
   "type": "module",
   "license": "UNLICENSED",

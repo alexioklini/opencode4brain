@@ -208,7 +208,7 @@ gefragt (außer mit `--force`).
 9. **Update-Dienst einrichten**: Nach jedem Lauf von Hand (`install`, `update`) wird der
    Update-Dienst angelegt bzw. auf das aktuelle Programm gesetzt und gestartet.
 
-### Windows: Git Bash als Shell
+### Windows: Git Bash als Shell (seit 0.19.0)
 
 opencode führt die Befehle der Modelle in einer Shell aus. Unter Windows wählt es ohne Vorgabe
 PowerShell, und dort scheitern die Modelle oft: `&&` gibt es in PowerShell 5.1 nicht, ein Pfad
