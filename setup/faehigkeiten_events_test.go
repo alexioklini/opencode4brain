@@ -108,9 +108,16 @@ func TestEventFieldsFromTheSchema(t *testing.T) {
 // A program on this device is started, asked as opencode asks it, and ended – against the test
 // connector of the pre-check.
 func TestEventsOfAProgram(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("no python3")
+	// On Windows python3 may be the stand-in of the Microsoft Store, which only says it is missing.
+	python := ""
+	for _, name := range []string{"python3", "python"} {
+		if p, err := exec.LookPath(name); err == nil && exec.Command(p, "-c", "pass").Run() == nil {
+			python = p
+			break
+		}
+	}
+	if python == "" {
+		t.Skip("no python")
 	}
 	probe, err := filepath.Abs(filepath.Join("..", "tools", "konnektoren_vorpruefung", "probe_mcp.py"))
 	if err != nil || !exists(probe) {

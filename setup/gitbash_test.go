@@ -30,7 +30,7 @@ func fakeGit(vars map[string]string, git string, files ...string) gitLookup {
 			}
 			return git, nil
 		},
-		exists: func(p string) bool { return have[p] },
+		exists: func(p string) bool { return have[filepath.ToSlash(p)] }, // Windows joins with `\`
 	}
 }
 
@@ -57,7 +57,7 @@ func TestFindGitBash(t *testing.T) {
 		// Without the variables no relative path is ever looked at.
 		{"no variables", "windows", map[string]string{}, "", []string{"Git/bin/bash.exe", "Programs/Git/bin/bash.exe"}, ""},
 	} {
-		if got := findGitBash(c.goos, fakeGit(c.vars, c.git, c.files...), own); got != c.want {
+		if got := filepath.ToSlash(findGitBash(c.goos, fakeGit(c.vars, c.git, c.files...), own)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

@@ -77,8 +77,15 @@ func TestWissenNamesAndMessages(t *testing.T) {
 	if m := progressLine.FindStringSubmatch("[  12/ 340] markitdown /x/Bericht (Entwurf).pdf  (new, 0.3s)"); m == nil || m[1] != "12" || m[2] != "340" || progressFile(m[3]) != "Bericht (Entwurf).pdf" {
 		t.Errorf("progress line: %q", m)
 	}
-	if p := fileURLPath("file:///Users/anna/Akte/a%20b.pdf"); p != filepath.FromSlash("/Users/anna/Akte/a b.pdf") {
+	link, want := "file:///Users/anna/Akte/a%20b.pdf", "/Users/anna/Akte/a b.pdf"
+	if runtime.GOOS == "windows" {
+		link, want = "file:///C:/Users/anna/Akte/a%20b.pdf", `C:\Users\anna\Akte\a b.pdf`
+	}
+	if p := fileURLPath(link); p != filepath.FromSlash(want) {
 		t.Errorf("file url: %q", p)
+	}
+	if p := fileURLPath("file://server/share/a%20b.pdf"); p != `\\server`+filepath.FromSlash("/share/a b.pdf") {
+		t.Errorf("share url: %q", p)
 	}
 }
 
