@@ -1319,3 +1319,31 @@ test("the model is told that files hold real values and a placeholder is never f
   assert.match(core.PII_MODEL_NOTE, /Files and programs hold the real values/)
   assert.match(core.PII_MODEL_NOTE, /never found in a file .*do not repair it/)
 })
+
+// ---- names of files and folders (service 1.6.0, `keep`) -----------------------------
+
+const names = vm.runInNewContext(source + "\n({ piiPathNames, piiKeepNames, piiCollect })", {})
+
+test("a path gives its parts as names, with and without their ending, in composed form too", () => {
+  assert.deepEqual(plain(names.piiPathNames("/Users/x/Kunden Müller/Brief an Huber.docx")),
+    ["Users", "Kunden Müller", "Brief an Huber.docx", "Brief an Huber"])
+  assert.deepEqual(plain(names.piiPathNames("C:\\Akten\\ab\\12\\.env")), ["Akten", ".env"])
+  const decomposed = "Kunden Mu\u0308ller"
+  assert.deepEqual(plain(names.piiPathNames(decomposed)), [decomposed, "Kunden Müller"])
+})
+
+test("of many names only those that can stand in the texts are sent, at most so many", () => {
+  const list = ["Kunden Müller", "Archiv 2025", "src", "Brief an Huber.docx"]
+  assert.deepEqual(plain(names.piiKeepNames(list, ["Zähle im Ordner 'Kunden Müller'", "Brief an Lukas"])), ["Kunden Müller", "Brief an Huber.docx"])
+  assert.deepEqual(plain(names.piiKeepNames(list, ["Kunden Müller Brief"], 1)), ["Kunden Müller"])
+  assert.deepEqual(plain(names.piiKeepNames(list, [])), [])
+})
+
+test("the files the calls of a conversation name come with the batch", () => {
+  const batch = names.piiCollect({ messages: [
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: "Kunden Müller/a.txt" } },
+      { type: "tool-call", id: "c2", name: "bash", input: { command: "ls" } },
+      { type: "tool-call", id: "c3", name: "read", input: { filePath: "Kunden Müller/a.txt" } }] },
+  ] }, {})
+  assert.deepEqual(plain(batch.paths), ["Kunden Müller/a.txt"])
+})

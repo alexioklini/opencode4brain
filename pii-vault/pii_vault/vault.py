@@ -569,6 +569,115 @@ def text_words(text: str) -> tuple[set[str], set[str]]:
     return words, written
 
 
+KEPT_TYPES = ("PERSON", "ORGANIZATION", "LOCATION")
+KEPT_MAX = 20000          # names per request; more are not looked at
+KEPT_MAX_LENGTH = 255     # characters of one name (a file name)
+KEPT_PLAIN_RE = re.compile(r"[^\W\d_]+")
+KEPT_QUOTES = "\"'`«»„“”‚‘’"
+KEPT_PATH = "/\\"
+
+
+class KeptNames:
+    """Names of existing files and folders in the chat's working folder (sent by the plugin):
+    where one of them stands in a text, a name the language model found inside it is not
+    masked, and neither is a known person, organisation or place. "Kunden Müller" stays the
+    folder the user means; "Müller" elsewhere in the text is masked as ever.
+
+    A name counts where it stands exactly as written (case and all) and not inside a longer
+    word. A name of letters only ("Müller", a folder of that name) counts only where it is
+    part of a path (a / or \\ next to it) or stands in quotes: otherwise "Herr Müller" in a
+    sentence would no longer be masked. Only names of at least three characters with a letter
+    in them are taken."""
+
+    def __init__(self, names=()):
+        self.index: dict[str, list[tuple[str, tuple[str, ...], str]]] = {}
+        seen: set[str] = set()
+        for name in list(names or ())[:KEPT_MAX]:
+            if not isinstance(name, str):
+                continue
+            name = name.strip()
+            if len(name) < 3 or len(name) > KEPT_MAX_LENGTH or name in seen or not re.search(r"[^\W\d_]", name):
+                continue
+            words = tuple(WORD_RE.findall(name))
+            if not words:
+                continue
+            seen.add(name)
+            left = r"(?<!\w)" if re.match(r"\w", name) else ""
+            right = r"(?!\w)" if re.search(r"\w$", name) else ""
+            self.index.setdefault(words[0], []).append((name, words, left + re.escape(name) + right))
+        self.id = digest("\x00".join(sorted(seen))) if seen else ""
+
+    def __bool__(self) -> bool:
+        return bool(self.index)
+
+    def spans(self, text: str) -> list[tuple[int, int]]:
+        """Where kept names stand in the text: (start, end), in order, overlapping ones joined."""
+        if not self.index or not text:
+            return []
+        written = text_words(text)[1]
+        heads = written if len(written) < len(self.index) else self.index.keys()
+        found: list[tuple[int, int]] = []
+        for head in heads:
+            if head not in written:
+                continue
+            for name, words, pattern in self.index.get(head, ()):
+                if any(word not in written for word in words):
+                    continue
+                plain = KEPT_PLAIN_RE.fullmatch(name) is not None
+                for match in _compiled(pattern).finditer(text):
+                    start, end = match.span()
+                    if plain:
+                        before = text[start - 1] if start else ""
+                        after = text[end] if end < len(text) else ""
+                        if not ((before and before in KEPT_PATH) or (after and after in KEPT_PATH)
+                                or (before and after and before in KEPT_QUOTES and after in KEPT_QUOTES)):
+                            continue
+                    found.append((start, end))
+        found.sort()
+        merged: list[tuple[int, int]] = []
+        for start, end in found:
+            if merged and start <= merged[-1][1]:
+                if end > merged[-1][1]:
+                    merged[-1] = (merged[-1][0], end)
+            else:
+                merged.append((start, end))
+        return merged
+
+
+KEPT_WORD_RE = re.compile(r"\w*[^\W\d_]\w*")
+
+
+def covered(spans, text: str, start: int, end: int) -> bool:
+    """Whether a name found at [start, end) belongs to the name of a file or folder: it lies
+    within one, or reaches beyond it by one word at most. The language model often takes a
+    word next to the name along ("Ordner 'Kunden Müller'" as an organisation)."""
+    outside, position, touched = [], start, False
+    for left, right in spans or ():
+        if right <= start:
+            continue
+        if left >= end:
+            break
+        touched = True
+        if left > position:
+            outside.append(text[position:left])
+        position = max(position, right)
+    if not touched:
+        return False
+    if position < end:
+        outside.append(text[position:end])
+    return len(KEPT_WORD_RE.findall(" ".join(outside))) <= 1
+
+
+def within(spans, start: int, end: int) -> bool:
+    """Whether [start, end) lies within one of the spans (sorted, apart)."""
+    for left, right in spans or ():
+        if left > start:
+            return False
+        if end <= right:
+            return True
+    return False
+
+
 class SessionVault:
     spot_search = True   # False: always one pattern over the whole text (the tests compare both ways)
     _serials = 0
@@ -1219,8 +1328,9 @@ class SessionVault:
                 return False
         return True
 
-    def replace(self, text: str) -> str:
-        """Every known value in `text` replaced by the token of its spelling."""
+    def replace(self, text: str, keep: KeptNames | None = None) -> str:
+        """Every known value in `text` replaced by the token of its spelling. A person,
+        organisation or place that stands within a name of `keep` (a file or folder) stays."""
         if not text or not self.entities:
             return text
         # Looked for with hyphenated words put together; the text itself keeps its breaks
@@ -1230,12 +1340,15 @@ class SessionVault:
         if not candidates:
             return text
         changed = False
+        kept = keep.spans(flat) if keep else []
 
         def substitute(match: re.Match, key: tuple[str, int] | None) -> str:
             nonlocal changed
             if key is None:  # an existing token: leave it alone
                 return match.group(0)
             entity = self.entities[key]
+            if kept and entity.entity_type in KEPT_TYPES and covered(kept, flat, match.start(), match.end()):
+                return match.group(0)
             if entity.entity_type == "STREET_ADDRESS" and entity.extra_key \
                     and not nz.street_abbreviations_fit(match.group(0), entity.extra_key):
                 return match.group(0)

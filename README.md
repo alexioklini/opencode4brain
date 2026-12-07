@@ -50,7 +50,11 @@ you ──► opencode ──► plugin (server half) ──► model           
 4. **Every spelling has its own placeholder** (`[[PERSON_1]]`, `[[PERSON_1v2]]` …), so a
    value comes back exactly as it was written. Same number, same person. Files and programs
    hold the real values, so the model is told (since 0.19.1) that a placeholder is never found
-   in a file and needs no repair.
+   in a file and needs no repair. **Names of existing files and folders** in the chat's
+   folder are not masked as persons, organisations or places (PII service ≥ 1.6.0): the model
+   sees the folder `Kunden Müller` the user means, not `Kunden [[PERSON_1]]`. The same name
+   elsewhere and everything inside the files is masked as ever; a client's name in a file
+   name goes to the model in clear. See `docs/pii-schutz.md` section 6.2.
 5. **Local models get everything as it is.** For a model named in `localModels` nothing is
    checked, nothing is masked and the vault is not called: the data does not leave the house.
 6. **Strictly confidential data never goes to a cloud model.** If your input, an attachment
@@ -151,6 +155,7 @@ Optional plugin options:
 | `system` | `true` | `false`: leave the system prompt alone (it is only searched for known values) |
 | `modelNote` | `true` | `false`: do not tell the model what placeholders are |
 | `shellNote` | `true` | `false`: on Windows with Git Bash, do not tell the model how to write paths there (see [Windows: Git Bash](#windows-git-bash)) |
+| `keepNames` | `true` | `false`: mask names of files and folders like any text (no `keep` list to the vault) |
 | `failOpen` | `false` | `true`: send requests unprotected when the vault is down |
 | `protect` | `true` | `false`: switch the protection off (only `/pii`, `/moa` remain) |
 | `office` | on | `false`: no Python environment and no skill for Office and PDF files. `{ "source": "<folder or URL>" }`: where the packages lie instead of GitHub, see [Office and PDF files](#office-and-pdf-files) |

@@ -8,6 +8,7 @@ import functools
 import collections
 import heapq
 import json
+import re
 import threading
 import time
 import uuid
@@ -15,8 +16,8 @@ from dataclasses import dataclass, field
 
 from . import normalize as nz
 from . import structured
-from .vault import (GLOBAL, ORIGIN_RANK, TEAM, USER, Cache, Detections, SessionVault, Store, digest, findings_weight,
-                    level, team_scope, user_scope)
+from .vault import (GLOBAL, KEPT_TYPES, ORIGIN_RANK, TEAM, USER, Cache, Detections, KeptNames, SessionVault, Store,
+                    covered, digest, findings_weight, level, team_scope, user_scope, within)
 
 MODES = ("full", "fast", "vault")
 DECISIONS = ("confirmed", "once", "false_positive")
@@ -165,6 +166,10 @@ class Engine:
             500 + 2 * (len(plan.outside) + len(plan.inside)) + 200 * len(plan.cells)
             + (sum(len(value) for _, _, value in plan.strings) if plan.strings else 0)))
         self._decision_maps: dict[tuple[str, str], tuple[int, dict]] = {}
+        # Names of files and folders (`keep` of a request): the list as sent, and where its names
+        # stand in a text.
+        self.kept_lists = Cache(16)
+        self.kept_spans = Cache(50_000)
 
     @property
     def lock(self):
@@ -314,8 +319,52 @@ class Engine:
         self.masked.put(key, (len(vault.log), result))
         return result
 
-    def _mask(self, vault: SessionVault, text: str) -> str:
-        return self._masked(vault, (vault.serial, digest(text)), text, None, lambda: vault.replace(text))
+    def _mask(self, vault: SessionVault, text: str, keep: KeptNames | None = None, mark: tuple = ()) -> str:
+        key = (vault.serial, digest(text)) + ((mark,) if mark else ())
+        return self._masked(vault, key, text, None, lambda: vault.replace(text, keep))
+
+    # ---- names of files and folders ---------------------------------------------------
+
+    def _kept(self, names) -> KeptNames | None:
+        """The names of a request's `keep`, made ready once for as long as the list stays the same."""
+        if not names:
+            return None
+        key = (digest("\x00".join(name if isinstance(name, str) else "" for name in names)),)
+        with self.cache_lock:
+            kept = self.kept_lists.get(key)
+            if kept is None:
+                kept = KeptNames(names)
+                self.kept_lists.put(key, kept)
+        return kept or None
+
+    def _kept_spans(self, keep: KeptNames | None, text: str) -> tuple:
+        """Where the kept names stand in a text; () for none. Part of what a masked text is kept by."""
+        if keep is None or not text:
+            return ()
+        key = (keep.id, digest(text))
+        with self.cache_lock:
+            spans = self.kept_spans.get(key)
+        if spans is None:
+            spans = tuple(keep.spans(text))
+            with self.cache_lock:
+                self.kept_spans.put(key, spans)
+        return spans
+
+    @staticmethod
+    def _only_kept(text: str, spans: tuple, surface: str) -> bool:
+        """Whether a name found in the text stands there only as part of names of files and
+        folders (vault.covered): wherever it stands (in any case, to be on the safe side)."""
+        words = [word for word in surface.split() if word]
+        if not spans or not words:
+            return False
+        pattern = re.compile((r"(?<!\w)" if re.match(r"\w", words[0]) else "") + r"\s+".join(re.escape(word) for word in words)
+                             + (r"(?!\w)" if re.search(r"\w$", words[-1]) else ""), re.IGNORECASE)
+        seen = False
+        for match in pattern.finditer(text):
+            if not covered(spans, text, match.start(), match.end()):
+                return False
+            seen = True
+        return seen
 
     # ---- tables ------------------------------------------------------------------
 
@@ -432,7 +481,8 @@ class Engine:
             "VALUES (?,?,?,?,?,?,?)",
             [(session_id, group.entity_type, key, group.header, group.table, group.label, source) for key in new])
 
-    def _mask_plan(self, vault: SessionVault, text: str, plan: structured.Plan) -> str:
+    def _mask_plan(self, vault: SessionVault, text: str, plan: structured.Plan, keep: KeptNames | None = None,
+                   mark: tuple = ()) -> str:
         """Masks a text with tables: the cells of personal columns directly, everything else by
         the known values as in any text. A JSON document stays one: only its string values change."""
         touch = getattr(plan, "touch", None)
@@ -447,11 +497,16 @@ class Engine:
                     cells.update(spelling.lower() for spelling in record.texts)
             searched = text if plan.strings is None else text + "\n" + "\n".join(value for _, _, value in plan.strings)
             touch = plan.touch = (frozenset(cells), searched)
-        return self._masked(vault, (vault.serial, digest(text), plan.mode, plan.strict), touch[1], touch[0],
-                            lambda: self._mask_plan_now(vault, text, plan))
+        key = (vault.serial, digest(text), plan.mode, plan.strict) + ((mark,) if mark else ())
+        return self._masked(vault, key, touch[1], touch[0], lambda: self._mask_plan_now(vault, text, plan, keep, mark))
 
-    def _mask_plan_now(self, vault: SessionVault, text: str, plan: structured.Plan) -> str:
+    def _mask_plan_now(self, vault: SessionVault, text: str, plan: structured.Plan, keep: KeptNames | None = None,
+                       mark: tuple = ()) -> str:
         entities: dict[tuple[int, int], object] = {}
+
+        def kept(part: tuple, spans, left: int, right: int) -> bool:
+            # A name within the name of a file or folder stays, in a cell as anywhere.
+            return bool(spans) and plan.groups[part[2]].entity_type in KEPT_TYPES and within(spans, left, right)
 
         def token(part: tuple) -> str | None:
             _, _, group, record, spelling = part
@@ -471,25 +526,30 @@ class Engine:
                         continue   # no place in the text for it: left to the search for known values
                     # Written with escapes, the value is the whole cell; otherwise the part is cut out of it.
                     left, right = (start + part[0], start + part[1]) if place == 1 else (start, end)
+                    if kept(part, mark, left, right):
+                        continue
                     if left >= position:
                         pieces.append(text[position:left])
                         pieces.append(placeholder)
                         position = right
             pieces.append(text[position:])
-            result = vault.replace("".join(pieces))
+            result = vault.replace("".join(pieces), keep)
         else:
             values = [value for _, _, value in plan.strings]
             for _, _, index, _, parts in plan.cells:
                 value = values[index]
+                spans = keep.spans(value) if keep and mark else []
                 for part in reversed(parts):
+                    if part[0] >= 0 and kept(part, spans, part[0], part[1]):
+                        continue
                     placeholder = token(part) if part[0] >= 0 else None
                     if placeholder is not None:
                         value = value[:part[0]] + placeholder + value[part[1]:]
                 values[index] = value
             # One search over all string values; a value cannot reach across the separator.
-            joined = vault.replace("\x00".join(values)).split("\x00") if not any("\x00" in value for value in values) else None
+            joined = vault.replace("\x00".join(values), keep).split("\x00") if not any("\x00" in value for value in values) else None
             if joined is None or len(joined) != len(values):
-                joined = [vault.replace(value) for value in values]
+                joined = [vault.replace(value, keep) for value in values]
             pieces, position = [], 0
             for (start, end, original), value in zip(plan.strings, joined):
                 if value != original:
@@ -519,9 +579,13 @@ class Engine:
         return list(hits.values())
 
     def anonymize(self, session_id: str, items: list[dict], interactive: bool, confidential: bool = True,
-                  request_id: str = "") -> dict:
+                  request_id: str = "", keep: list[str] | None = None) -> dict:
         """items: [{text, mode, source}]. Returns the masked texts and, when values still
         need a decision and somebody may be there to give it, a review to wait for.
+
+        `keep`: names of existing files and folders (KeptNames). A person, organisation or place
+        that stands only within one of them is not taken as a value, and no known one is masked
+        within them.
 
         With `confidential`, a request that carries a confidentiality marking is not processed
         at all: the caller gets the hits and must not send the request to a cloud model."""
@@ -542,6 +606,8 @@ class Engine:
         timing: dict = {}
         plans: list[structured.Plan | None] = []
         findings: list[list[Finding]] = []
+        kept = self._kept(keep)
+        marks = [self._kept_spans(kept, item.get("text") or "") for item in items]
         for item in items:
             text = item.get("text") or ""
             mode = item.get("mode") or "vault"
@@ -577,7 +643,7 @@ class Engine:
                 if plan is not None and plan.groups and item.get("text") and (item.get("mode") or "vault") in ("full", "fast"):
                     self._columns(session_id, vault, plan, item.get("source") or "", interactive, asked_columns, covered)
                 first_in.append(list(asked_columns)[before:])
-            for item, plan, found_here, columns_here in zip(items, plans, findings, first_in):
+            for item, plan, found_here, columns_here, mark in zip(items, plans, findings, first_in, marks):
                 for key in columns_here:
                     pending[key] = asked_columns[key]
                 text = item.get("text") or ""
@@ -589,7 +655,7 @@ class Engine:
                 # A chat's history comes again with every request. What a text holds was taken in
                 # when it came first; going through it again changes nothing while no decision was
                 # taken since – unless a finding of it is still waiting for one.
-                applied = (digest(text), mode, self.global_epoch, bool(interactive))
+                applied = (digest(text), mode, self.global_epoch, bool(interactive)) + ((mark,) if mark else ())
                 if applied in vault.applied:
                     continue
                 asked = False
@@ -599,6 +665,8 @@ class Engine:
                         surface = nz.strip_titles(surface) or surface
                     if nz.is_noise(surface, found.entity_type):
                         continue
+                    if mark and found.entity_type in KEPT_TYPES and self._only_kept(text, mark, surface):
+                        continue   # part of the name of a file or folder, nowhere else
                     found_key = nz.decision_key(surface, found.entity_type)
                     decision = self._decisions(session_id, found.entity_type).get(found_key)
                     if decision and decision[0] == "false_positive":
@@ -638,8 +706,9 @@ class Engine:
                         vault.applied.clear()
                     vault.applied.add(applied)
             detected = time.perf_counter()
-            texts = [self._mask(vault, item.get("text") or "") if plan is None else self._mask_plan(vault, item["text"], plan)
-                     for item, plan in zip(items, plans)]
+            texts = [self._mask(vault, item.get("text") or "", kept if mark else None, mark) if plan is None
+                     else self._mask_plan(vault, item["text"], plan, kept if mark else None, mark)
+                     for item, plan, mark in zip(items, plans, marks)]
             review = None
             if interactive:
                 # Values masked earlier without anybody deciding are asked about as well.

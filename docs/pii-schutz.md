@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 07.12.2026 · Plugin `opencode4brain` 0.19.2 · Dienst `pii-vault` 1.5.7
+Stand: 07.12.2026 · Plugin `opencode4brain` 0.19.2 · Dienst `pii-vault` 1.6.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -690,6 +690,47 @@ Offen:
 - Das Protokoll des Dienstes bekommt das Ereignis `deanonymize` (erfundene Platzhalter) nicht
   mehr vom Plugin, seit dieses vor einem Werkzeug `…/tokens` fragt.
 
+### 6.2 Namen von Dateien und Ordnern bleiben lesbar (ab Dienst 1.6.0)
+
+**Warum:** Im Arbeitsordner liegt ein Ordner `Kunden Müller`. Die Bitte „Zähle die Zeilen der
+.txt-Dateien im Ordner 'Kunden Müller'“ kam bis Dienst 1.5.7 als `Kunden [[PERSON_1]]` beim
+Modell an. Das Modell fand den Ordner nicht und löste eine andere Aufgabe. Seit 1.6.0 gilt:
+**Namen von Dateien und Ordnern, die es gibt, werden nicht als Person, Firma oder Ort gedeckt.**
+
+**Wie:**
+
+- Das Plugin liest die Namen im Ordner des Chats: höchstens vier Ebenen tief und höchstens
+  5000 Einträge. Ordner, die mit einem Punkt beginnen (`.git`, `.opencode`), `node_modules` und
+  `__pycache__` liest es nicht. Im Benutzerordner selbst und im Wurzelverzeichnis eines
+  Laufwerks liest es nichts; macOS würde sonst nach dem Zugriff auf Dokumente, Schreibtisch und
+  Ähnliches fragen. Dazu kommen die Dateien, die die Werkzeugaufrufe des Chats nennen, wenn es
+  sie gibt. Jeder Teil eines Pfads zählt, mit und ohne Endung (`Brief an Huber.docx` und
+  `Brief an Huber`).
+- Die Namen werden neu gelesen, wenn ein Werkzeug Dateien ändern kann (alles außer Lesen und
+  Suchen), sonst spätestens nach 30 Sekunden. Ein Name, der in einem Chat einmal lesbar war,
+  bleibt es in diesem Chat. So sehen frühere Nachrichten bei jeder Anfrage gleich aus (der
+  Zwischenspeicher des Anbieters hält), auch wenn der Ordner später umbenannt wird.
+- Das Plugin schickt nur die Namen mit, die in den Texten der Anfrage vorkommen können, höchstens
+  2000 (`keep` im Aufruf `POST /v1/anonymize`).
+- Der Dienst sucht jeden Namen genau so, wie er geschrieben ist: gleiche Groß- und
+  Kleinschreibung, nicht als Teil eines längeren Worts. Er nimmt nur Namen mit mindestens drei
+  Zeichen und mindestens einem Buchstaben.
+- Ein Name nur aus Buchstaben (ein Ordner `Müller`) zählt nur in einem Pfad (`Müller/notiz.txt`)
+  oder in Anführungszeichen (`"Müller"`). Sonst bliebe auch „Herr Müller“ in einem Satz lesbar.
+- Eine Person, Firma oder ein Ort, die die Namenserkennung **nur** in solchen Namen findet,
+  wird kein Wert des Chats. Ein Wort mehr zählt noch dazu: die Erkennung nimmt oft das Wort
+  davor mit („Ordner 'Kunden Müller'“ als Firma). Bekannte Personen, Firmen und Orte werden in
+  solchen Namen nicht ersetzt.
+- Alle anderen Arten bleiben, wie sie sind: eine IBAN, Telefonnummer oder E-Mail-Adresse in
+  einem Dateinamen wird gedeckt.
+- Derselbe Name an einer anderen Stelle wird gedeckt wie bisher: In „Im Ordner Kunden Müller
+  liegt der Brief an Herrn Müller“ sieht das Modell `Kunden Müller` und `Herrn [[PERSON_1]]`.
+- Ein älterer Dienst kennt `keep` nicht und deckt wie bisher; ein Plugin ohne `keep` bekommt
+  vom neuen Dienst dasselbe wie bisher. `keepNames: false` in den Plugin-Optionen schaltet es ab.
+
+**Grenze:** Steht der Name eines Kunden im Namen einer Datei oder eines Ordners, geht er im
+Klartext an das Cloud-Modell. Was **in** den Dateien steht, wird weiter gedeckt.
+
 ## 7. Entscheidungen und Prüfdialog
 
 ### 7.1 Entscheidungen
@@ -1022,7 +1063,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 
 | Wer | Wann | Aufruf |
 |---|---|---|
-| Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` → `{texts, review, confidential}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück |
+| Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential, keep}` → `{texts, review, confidential}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück; `keep` (ab Dienst 1.6.0): Namen von Dateien und Ordnern, die lesbar bleiben (Abschnitt 6.2) |
 | Server-Teil | wenn eine Prüfung offen ist | `POST /v1/review/{id}/wait?timeout=25` → `resolved` / `unattended` / `timeout` / `waiting` |
 | Server-Teil | je Antwort eines Cloud-Modells | `POST /v1/sessions/{id}/tokens` mit den Platzhaltern, die die Anfrage enthielt → nur diese mit ihren Werten (ab Dienst 1.4.0, Abschnitt 14.5). Enthielt die Anfrage keinen Platzhalter, wird der Dienst gar nicht gefragt. Ein älterer Dienst: `GET …/tokens`, die ganze Liste |
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/sessions/{id}/tokens` mit diesen Platzhaltern (ab Plugin 0.19.1, Abschnitt 6.1; vorher `POST /v1/deanonymize` `{session_id, texts}`) |
@@ -1331,6 +1372,7 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `review` | an | aus: nie fragen, alles Gefundene decken |
 | `system` | an | Systemprompt auf bekannte Werte durchsuchen |
 | `modelNote` | an | dem Modell erklären, was Platzhalter sind |
+| `keepNames` | an | Namen von Dateien und Ordnern im Ordner des Chats nicht als Person, Firma oder Ort decken (Abschnitt 6.2) |
 | `failOpen` | aus | an: bei Ausfall des Dienstes ungeschützt senden |
 | `protect` | an | aus: Schutz ganz abschalten |
 | `timeoutMs` | 120000 | Höchstdauer eines Aufrufs beim Dienst |
@@ -1381,6 +1423,8 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 - **Tabellen** haben eigene Grenzen, siehe Abschnitt 14.6.
 - **Werte in Befehlen und Skripten** werden an ihrer Stelle maskiert, mit Lücken: Shell unter
   Windows, verschachtelte Sprachen, Suchmuster in Shell-Befehlen (Abschnitt 6.1).
+- **Namen von Dateien und Ordnern** gehen im Klartext an das Modell, auch wenn darin der Name
+  eines Kunden steht (Abschnitt 6.2).
 
 ## 14. Tabellarische Daten
 

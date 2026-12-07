@@ -195,13 +195,22 @@ const plugin = {
       canWrite(tail(fallback))
       return fallback
     }
+    const sessionDirectory = (session) => String((session && ((session.location && session.location.directory) || session.directory)) || "")
+    async function chatDirectory(sessionID) {
+      if (!sessionID) return ""
+      try {
+        return sessionDirectory(await ctx.session.get({ sessionID }))
+      } catch {
+        return ""
+      }
+    }
     async function folders(sessionID) {
       if (!folderOptions || !sessionID) return null
       let directory = ""
       let since = 0
       try {
         const session = await ctx.session.get({ sessionID })
-        directory = String((session && ((session.location && session.location.directory) || session.directory)) || "")
+        directory = sessionDirectory(session)
         since = Number(session && session.time && session.time.created) || 0
       } catch {
         directory = ""
@@ -242,6 +251,74 @@ const plugin = {
         files: { helper: (file) => Boolean(file) && piiInside(work, absolute(file)), result },
         allowed: (file) => !directory || [directory, base, out, ...extra].some((folder) => piiInside(folder, absolute(file))),
       }
+    }
+
+    // Names of the files and folders in the chat's directory stay readable for the model
+    // (service 1.6.0, `keep`): "Kunden Müller" is the folder the user means, not a person.
+    // Read at most four levels deep and 5000 entries, without folders that begin with a dot
+    // and without node_modules; not in the user's home or a drive root (macOS would ask for
+    // access to Documents, Desktop and the like). Read again after a tool that may change
+    // files, or after half a minute. Per chat, a name once kept stays kept: the earlier
+    // messages are masked the same way with every request (prompt cache), also after a folder
+    // was renamed. The files the conversation's calls name count when they exist.
+    const NAMES_DEPTH = 4
+    const NAMES_MAX = 5000
+    const NAMES_FRESH_MS = 30 * 1000
+    const NAMES_SKIP = ["node_modules", "__pycache__"]
+    const READ_ONLY_TOOLS = ["read", "view", "glob", "grep", "list", "ls", "webfetch", "websearch", "fetch", "question", "todoread", "todowrite", "skill"]
+    const listed = new Map()   // directory -> { at, names }
+    const kept = new Map()     // chat -> Set of names
+    async function listNames(directory) {
+      const names = new Set()
+      let entries = 0
+      let level = [directory]
+      for (let depth = 0; depth < NAMES_DEPTH && level.length && entries < NAMES_MAX; depth++) {
+        const next = []
+        for (const folder of level) {
+          if (entries >= NAMES_MAX) break
+          try {
+            for await (const entry of await fs.promises.opendir(folder)) {
+              if (entries >= NAMES_MAX) break
+              if (entry.name.startsWith(".") || NAMES_SKIP.includes(entry.name)) continue
+              entries++
+              for (const name of piiPathNames(entry.name)) names.add(name)
+              if (entry.isDirectory()) next.push(path.join(folder, entry.name))
+            }
+          } catch {
+            // Not readable: its names are not known.
+          }
+        }
+        level = next
+      }
+      return [...names]
+    }
+    async function keepNames(sessionID, directory, paths, texts) {
+      let own = kept.get(sessionID)
+      if (!own) {
+        if (kept.size > 300) kept.delete(kept.keys().next().value)
+        own = new Set()
+        kept.set(sessionID, own)
+      }
+      if (directory && !noProject(directory)) {
+        const resolved = path.resolve(directory)
+        let have = listed.get(resolved)
+        if (!have || Date.now() - have.at > NAMES_FRESH_MS) {
+          have = { at: Date.now(), names: await listNames(resolved) }
+          if (listed.size > 50) listed.clear()
+          listed.set(resolved, have)
+        }
+        for (const name of have.names) if (own.size < 20000) own.add(name)
+      }
+      for (const file of (paths || []).slice(0, 500)) {
+        let there = false
+        try {
+          there = Boolean(directory || path.isAbsolute(file)) && fs.existsSync(path.resolve(directory || "/", file))
+        } catch {
+          there = false
+        }
+        if (there) for (const name of piiPathNames(file)) if (own.size < 20000) own.add(name)
+      }
+      return piiKeepNames([...own], texts)
     }
 
     // Stops a request for good: neither failOpen nor anything else lets it through.
@@ -307,9 +384,11 @@ const plugin = {
           items = batch.items.map((item) => item.mode === "fast" ? { ...item, mode: "vault" } : item)
         }
         const skip = items.length - batch.items.length
+        const keep = options.keepNames === false ? [] : await keepNames(input.sessionID,
+          place ? place.directory : await chatDirectory(input.sessionID), batch.paths, items.map((item) => item.text))
         // Asked before anything is masked: the note is found as it was written.
         const told = options.modelNote === false || piiHasNote(input)
-        let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false)
+        let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false, keep)
         if (result.confidential && result.confidential.length) {
           if (onConfidential && onConfidential(input)) return
           throw new Confidential(piiConfidentialMessage(result.confidential, input.model, options))
@@ -321,7 +400,7 @@ const plugin = {
             const status = await vault.wait(result.review.id)
             if (status !== "waiting") break
           }
-          result = await vault.anonymize(sessionID, items, false, false)
+          result = await vault.anonymize(sessionID, items, false, false, keep)
         }
         const texts = skip ? result.texts.slice(skip) : result.texts
         // Escaped values in earlier tool calls become their placeholders again, in their place;
@@ -420,6 +499,8 @@ const plugin = {
     })
 
     await ctx.tool.hook("execute.before", async (input) => {
+      // A tool that may add, move or delete files: the names are read again for the next request.
+      if (!READ_ONLY_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) listed.clear()
       // A write tool outside the allowed folders is refused; the model reads why and where to.
       if (folderOptions && folderOptions.restrict !== false && PII_WRITE_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) {
         const file = piiToolPath(input.input)

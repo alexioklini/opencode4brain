@@ -79,6 +79,19 @@ picks the mode per text.
   number a reading tool sets in front of the next line – so that such a name is masked whole
   and not only up to the hyphen.
 
+## Names of files and folders
+
+Since 1.6.0 `/v1/anonymize` takes `keep`: names of existing files and folders in the chat's
+working folder (the plugin collects them). A person, organisation or place that stands only
+within such a name (or reaches one word beyond it, like "Ordner 'Kunden Müller'") is not taken
+as a value, and a known one is not replaced there: the model sees the folder `Kunden Müller`
+the user means. Elsewhere in the text the same name is masked as ever; other types (IBAN,
+phone, e-mail …) are masked inside file names too. A name counts where it stands exactly as
+written (case and all, not inside a longer word); a name of letters only (`Müller`) only in a
+path (`Müller/notiz.txt`) or in quotes. Names shorter than three characters or without a letter
+are ignored. Without `keep` nothing changes. The limit: a client's name in a file or folder
+name goes to the cloud model in clear; what the files hold is still masked.
+
 ## Structured data
 
 Tables are not checked as plain text. `structured.py` recognises CSV/TSV/semicolon- and
@@ -189,7 +202,7 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 
 | Route | Purpose |
 |---|---|
-| `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential}` | masked texts; with `interactive` and undecided values also `review: {id, count}`; `confidential` hits instead when a marking is found; `format: "json"` see [Structured data](#structured-data) |
+| `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential, keep}` | masked texts; with `interactive` and undecided values also `review: {id, count}`; `confidential` hits instead when a marking is found; `format: "json"` see [Structured data](#structured-data); `keep` see [Names of files and folders](#names-of-files-and-folders) |
 | `POST /v1/review/{id}/attend` | a review screen takes the review and gets its findings; the request then waits for the decision |
 | `POST /v1/review/{id}/wait?timeout=25` | blocks until `resolved`, `unattended` or `timeout`; `waiting` means call again |
 | `GET /v1/review/pending?session_id=` | open reviews (for inspection) |
@@ -366,6 +379,7 @@ connections live in it.
 - NER makes mistakes in both directions. Names without a title in running text depend on
   it; that is what the review and the remembered decisions are for.
 - Only text is searched. Images and binary attachments pass unseen.
+- Names of files and folders sent as `keep` are not masked as persons, organisations or places.
 
 ## Tests
 

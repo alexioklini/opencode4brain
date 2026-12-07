@@ -305,6 +305,46 @@ function piiMaskedJson(text, original) {
   return masked
 }
 
+// Names of files and folders stay readable for the model (service 1.6.0, `keep`): a person
+// the language model finds in "Kunden Müller" is the folder the user means, not a value.
+// The names a path gives: every part of it, with and without its ending, in the form it has
+// and in the composed form of Unicode (macOS may keep "ü" as "u" and a dot above). Only names
+// of three characters or more with a letter in them; the service takes no others.
+function piiPathNames(file) {
+  const names = []
+  for (const part of String(file || "").split(/[\\/]+/)) {
+    const name = part.trim()
+    const stem = name.replace(/\.[^.\s]{1,10}$/, "")
+    for (const one of stem && stem !== name ? [name, stem] : [name]) {
+      for (const form of [one, one.normalize("NFC")]) {
+        if (form.length >= 3 && /\p{L}/u.test(form) && !names.includes(form)) names.push(form)
+      }
+    }
+  }
+  return names
+}
+
+// Of many names those that can stand in the texts: their first word is a word of them.
+// Keeps the request small; the service looks for each name itself.
+const PII_KEEP_WORD = /[\p{L}\p{M}\p{N}_]+/gu
+const PII_KEEP_MAX = 2000
+function piiKeepNames(names, texts, max) {
+  const words = new Set()
+  for (const text of texts || []) {
+    if (typeof text === "string") for (const word of text.match(PII_KEEP_WORD) || []) words.add(word)
+  }
+  const out = new Set()
+  const limit = Number(max) > 0 ? Number(max) : PII_KEEP_MAX
+  for (const name of names || []) {
+    const first = typeof name === "string" ? (name.match(PII_KEEP_WORD) || [])[0] : undefined
+    if (first && words.has(first)) {
+      out.add(name)
+      if (out.size >= limit) break
+    }
+  }
+  return [...out]
+}
+
 // Collects every text of a model request (system prompt, messages, tool calls and results)
 // together with how it is to be searched. `apply(texts)` writes the masked texts back.
 // Messages are replaced by plain copies: the stored chat is never changed, only this request.
@@ -462,6 +502,8 @@ function piiCollect(request, options, kinds, files) {
   }
   return {
     items,
+    // The files the calls of the conversation name (their names stay readable, piiPathNames).
+    paths: [...new Set([...calls.values()].map((call) => call.path).filter(Boolean))],
     // The placeholders whose values `apply` needs in `map`: those in the masked texts of
     // escaped tool arguments.
     tokens(texts) {
@@ -1059,8 +1101,10 @@ function createVaultClient(transport) {
     stats: () => call("GET", "/v1/stats"),
     me: () => call("GET", "/v1/me"),
     // `confidential`: the service refuses a request that carries a confidentiality marking.
-    anonymize: (sessionID, items, interactive, confidential) =>
-      call("POST", "/v1/anonymize", { session_id: sessionID, items, interactive: Boolean(interactive), confidential: confidential !== false }),
+    // `keep`: names of files and folders that stay readable (service 1.6.0; an older one ignores it).
+    anonymize: (sessionID, items, interactive, confidential, keep) =>
+      call("POST", "/v1/anonymize", { session_id: sessionID, items, interactive: Boolean(interactive), confidential: confidential !== false,
+        ...(Array.isArray(keep) && keep.length ? { keep } : {}) }),
     deanonymize: async (sessionID, texts) => (await call("POST", "/v1/deanonymize", { session_id: sessionID, texts })).texts,
     // `only`: the placeholders a request to the model carried; a chat with a large table holds
     // tens of thousands. A service before 1.4.0 has no such route: the whole list is fetched.
