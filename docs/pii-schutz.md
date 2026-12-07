@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 06.12.2026 · Plugin `opencode4brain` 0.19.1 · Dienst `pii-vault` 1.5.7
+Stand: 07.12.2026 · Plugin `opencode4brain` 0.19.2 · Dienst `pii-vault` 1.5.7
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -57,8 +57,10 @@ Grundsätze:
 4. **Decken:** Jeder bekannte Wert wird in allen Texten der Anfrage durch seinen Platzhalter
    ersetzt, auch in früheren Nachrichten desselben Chats.
 
-   **Hinweis an das Modell:** Ein kurzer Text (rund 150 Tokens) sagt dem Modell, was Platzhalter
-   sind und dass es sie zeichengenau übernehmen soll. In einem Chat mit einem Cloud-Modell steht
+   **Hinweis an das Modell (ab Plugin 0.19.2):** Ein kurzer Text (rund 190 Tokens) sagt dem Modell,
+   was Platzhalter sind und dass es sie zeichengenau übernehmen soll. Er sagt auch: Wo kein
+   Platzhalter steht, ist nichts gedeckt – normal arbeiten, nicht nach personenbezogenen Daten
+   suchen, nichts selbst decken oder zurückhalten. In einem Chat mit einem Cloud-Modell steht
    er von der ersten Nachricht an im Systemtext – auch wenn der Chat nie einen Platzhalter
    enthält. So bleibt der Anfang jeder Anfrage gleich, und der Cache des Anbieters greift
    weiter; früher kam der Hinweis erst mit dem ersten Platzhalter dazu und änderte den
