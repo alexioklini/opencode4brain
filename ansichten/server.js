@@ -53,7 +53,7 @@ export function sharedPython(platform = process.platform, env = process.env, hom
  * Git Bash; PowerShell and Python take `/`), in double quotes unless it holds only plain characters.
  */
 export function shellPath(file, platform = process.platform) {
-  const windows = platform === "win32" || path.sep === "\\"
+  const windows = platform === "win32"
   const text = windows ? String(file).replace(/\\/g, "/") : String(file)
   if (/^[\w./:@%+=,-]+$/.test(text)) return text
   return `"${windows ? text : text.replace(/["$`\\]/g, "\\$&")}"`

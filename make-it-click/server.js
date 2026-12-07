@@ -114,7 +114,7 @@ export function shellKind(platform = process.platform, env = process.env) {
   return /^(ba|z)?sh$/.test(name(env.SHELL) || name(env.OPENCODE_GIT_BASH_PATH)) ? "bash" : "powershell"
 }
 
-const slashes = (file, platform) => (platform === "win32" || path.sep === "\\" ? String(file).replace(/\\/g, "/") : String(file))
+const slashes = (file, platform) => (platform === "win32" ? String(file).replace(/\\/g, "/") : String(file))
 
 /**
  * A path as written into the skill for the shell: with `/` on Windows (a backslash path breaks in

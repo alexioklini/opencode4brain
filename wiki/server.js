@@ -72,7 +72,7 @@ function quote(file) {
  * breaks in Git Bash; PowerShell and Python take `/`), in double quotes unless it is plain.
  */
 export function shellPath(file, platform = process.platform) {
-  const windows = platform === "win32" || path.sep === "\\"
+  const windows = platform === "win32"
   const text = windows ? String(file).replace(/\\/g, "/") : String(file)
   if (/^[\w./:@%+=,-]+$/.test(text)) return text
   return `"${windows ? text : text.replace(/["$`\\]/g, "\\$&")}"`

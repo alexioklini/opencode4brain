@@ -678,6 +678,13 @@ Anführungszeichen wird zu zwei Argumenten. Seither gilt ein eingesetzter Wert a
   macOS eingesetzt und auf dem Rückweg genauso erkannt. Nur unter PowerShell oder cmd (eine
   andere `SHELL`, oder keine der beiden Variablen) bleibt er unverändert wie bisher. Globs
   behalten unter Windows in jedem Fall die Zeichenklassen (`[*]`).
+  Eine Eigenheit von Git Bash unter Windows: Der Befehl kommt über die Windows-Befehlszeile an,
+  und dabei wird aus einer Folge von n Rückwärtsschrägstrichen die Hälfte, aufgerundet (gemessen
+  mit opencode 2.4.4: aus `a\\b` wird `a\b`, aus `'\\server\x'` wird `'\server\x'`; ein
+  einzelner bleibt). Ausgenommen ist eine Folge vor einem `"`. Das Plugin schreibt deshalb im
+  eingesetzten Wert jede Folge von m Rückwärtsschrägstrichen als 2m−1, damit bash den Wert wie
+  unter macOS sieht, und nimmt auf dem Rückweg beides zurück. Was das Modell selbst schreibt,
+  bleibt, wie es ist; der Hinweis an das Modell sagt deshalb: Pfade mit `/`.
 
 Offen:
 

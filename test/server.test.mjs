@@ -744,7 +744,7 @@ test("on Windows with Git Bash every model is told how to write paths, the same 
     Object.defineProperty(process, "platform", platform)
     process.env.SHELL = shell
   }
-  assert.ok(!(await system({ ...OPTIONS, shellNote: true })).some((text) => text.includes("Git Bash")), "not on macOS or Linux")
+  if (process.platform !== "win32") assert.ok(!(await system({ ...OPTIONS, shellNote: true })).some((text) => text.includes("Git Bash")), "not on macOS or Linux")
 })
 
 test("names of files and folders in the chat's directory go to the vault as `keep`, bounded", async () => {

@@ -101,7 +101,7 @@ function officeShell(platform = process.platform, env = process.env) {
 
 // A path with `/` on Windows: a backslash path breaks in Git Bash; PowerShell and Python take `/`.
 function officeSlashes(file, platform = process.platform) {
-  return platform === "win32" || path.sep === "\\" ? String(file).replace(/\\/g, "/") : String(file)
+  return platform === "win32" ? String(file).replace(/\\/g, "/") : String(file)
 }
 
 // A path as written into a skill for the shell: with `/` on Windows, in double quotes unless it

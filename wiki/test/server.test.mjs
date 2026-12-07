@@ -279,15 +279,17 @@ test("the plugin registers its hooks and survives an opencode without them", asy
   }
 })
 
+const PY = process.platform === "win32" ? "python" : "python3"
+
 test("wiki.py runs through the plugin and answers the chat", async () => {
   const home = fs.realpathSync(temp())
   const env = { ...process.env, HOME: home, USERPROFILE: home, LLM_WIKI_REGISTRY: path.join(home, "reg.json") }
   for (const key of ["LLM_WIKI", "LLM_WIKI_SESSION", "OPENCODE_SESSION_ID", "LLM_WIKI_DIR", "XDG_CONFIG_HOME"]) delete env[key]
   const script = path.join(root, "skills", "llm-wiki", "scripts", "wiki.py")
-  assert.ok(await runWiki(["init", "--name", "notizen", "--json"], { python: "python3", script, env }))
-  const report = await runWiki(["chat", "--session", "s1", "--dir", home, "--json"], { python: "python3", script, env })
+  assert.ok(await runWiki(["init", "--name", "notizen", "--json"], { python: PY, script, env }))
+  const report = await runWiki(["chat", "--session", "s1", "--dir", home, "--json"], { python: PY, script, env })
   assert.equal(chatNote(report), "Knowledge collections in this chat: notizen (writable). `wiki.py search` covers exactly these; others only when the user asks (--with NAME).")
-  assert.equal(await runWiki(["nichts"], { python: "python3", script, env }), null)
+  assert.equal(await runWiki(["nichts"], { python: PY, script, env }), null)
   assert.deepEqual(splitCommand('"C:\\Program Files\\py.exe" -3'), ["C:\\Program Files\\py.exe", "-3"])
   assert.deepEqual(splitCommand("py -3"), ["py", "-3"])
 })

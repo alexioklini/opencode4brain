@@ -443,8 +443,12 @@ test("shell: a value counts as the text it is in every quoting of a POSIX comman
         if (command.includes("`") && /[`\\$]/.test(value)) continue   // backticks nest their own escapes
         // bash 3.2 (macOS) expands braces in "$(… "{d,e}")" though they are quoted; zsh does not.
         if (/bash/.test(program) && command.includes("$(printf '%s' \"") && value.includes("{")) continue
-        const restored = core.piiRestoreIn("shell", command, oddMap(value), "darwin")
-        assert.equal(core.piiRestoreIn("shell", command, oddMap(value), "win32-bash"), restored, "Git Bash on Windows: as on macOS")
+        const posix = core.piiRestoreIn("shell", command, oddMap(value), "darwin")
+        const windows = core.piiRestoreIn("shell", command, oddMap(value), "win32-bash")
+        if (!value.includes("\\")) assert.equal(windows, posix, "Git Bash on Windows: as on macOS without backslashes")
+        // What bash on Windows receives is the command with pairs of backslashes halved.
+        assert.equal(core.piiEscapeView("shell", windows, "win32-bash")?.view ?? windows, core.piiEscapeView("shell", posix, "darwin")?.view ?? posix, "the way back undoes both")
+        const restored = process.platform === "win32" ? windows : posix
         assert.equal(shell(program, restored), expected(command, value), `${program}: ${JSON.stringify(value)} in ${JSON.stringify(command)} -> ${JSON.stringify(restored)}`)
       }
     }
@@ -458,6 +462,12 @@ test("shell: a value counts as the text it is in every quoting of a POSIX comman
   assert.equal(core.piiRestoreIn("shell", "echo '[[PERSON_1]]'", oddMap("O'Brien"), "win32-bash"), "echo 'O'\\''Brien'")
   assert.equal(core.piiEscapeView("shell", "echo Anna\\ Berger", "win32-bash").view, "echo Anna Berger")
   assert.equal(core.piiEscapeView("shell", "echo Anna\\ Berger", "win32"), null)
+  // Git Bash on Windows: a run of m backslashes of the escaped value written as 2m-1, except before a quote.
+  assert.equal(core.piiRestoreIn("shell", "ls [[PERSON_1]]", oddMap("C:\\Temp"), "win32-bash"), "ls C:\\\\\\Temp")
+  assert.equal(core.piiRestoreIn("shell", "ls '[[PERSON_1]]'", oddMap("\\\\srv\\x"), "win32-bash"), "ls '\\\\\\srv\\x'")
+  assert.equal(core.piiRestoreIn("shell", "ls \"[[PERSON_1]]\"", oddMap("a\\"), "win32-bash"), "ls \"a\\\\\"")
+  assert.equal(core.piiEscapeView("shell", "ls 'x\\\\y'", "win32-bash").view, "ls 'x\\y'")
+  assert.equal(core.piiEscapeView("shell", "ls 'x\\\\\\y'", "win32-bash").view, "ls 'x\\\\y'")
   // Globs on Windows keep their own escapes, also under Git Bash.
   assert.equal(core.piiRestoreIn("glob", "[[PERSON_1]]", oddMap("a*b"), "win32-bash"), "a[*]b")
 })

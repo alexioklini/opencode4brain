@@ -763,7 +763,17 @@ function piiRestoreIn(kind, text, map, platform) {
   if (kind === "glob") return each((value) => piiGlobEscape(value, where))
   if (kind === "shell" && piiPosixShell(where)) {
     const kinds = piiShellKinds(text)
-    return each((value, at) => piiShellValue(value, kinds[at]))
+    if (where !== "win32-bash") return each((value, at) => piiShellValue(value, kinds[at]))
+    // Git Bash on Windows gets the command through the Windows command line, which halves every
+    // pair of backslashes (measured with opencode 2.4.4: `a\\b` arrives as `a\b`), except those
+    // before a quote. The escaped value is written with its backslashes doubled, so bash sees it
+    // as on macOS.
+    return text.replace(PII_TOKEN, (token, a, b, c, at) => {
+      if (!piiHasToken(map, token)) return token
+      const value = piiShellValue(map[token], kinds[at])
+      const after = text[at + token.length]
+      return value.replace(/\\+/g, (run, from) => (from + run.length < value.length ? value[from + run.length] : after) === '"' ? run : run + run.slice(1))
+    })
   }
   if (kind === "js") {
     const kinds = piiScriptKinds(text)
@@ -800,9 +810,37 @@ function piiRestoreToolArgs(name, text, map, platform) {
 // The way back, for masking: a tool call in the history holds the escaped value ("Anna\ Berger",
 // "\(0662\) 123\-456"), which the service would not know. It is searched with the escapes
 // undone; `spans[k]` is where character k of that view lies in the text. Null: nothing to undo.
+// What Git Bash on Windows receives of a command: a run of n backslashes becomes ceil(n/2), except
+// a run before a quote (see piiRestoreIn). `spans` as in piiEscapeView.
+function piiWindowsCommandView(text) {
+  let view = ""
+  const spans = []
+  let changed = false
+  for (let at = 0; at < text.length;) {
+    if (text[at] !== "\\") { view += text[at]; spans.push([at, at + 1]); at++; continue }
+    let end = at
+    while (text[end] === "\\") end++
+    const quote = text[end] === '"'
+    for (let k = at; k < end; k += quote ? 1 : 2) {
+      const to = quote ? k + 1 : Math.min(k + 2, end)
+      view += "\\"
+      spans.push([k, to])
+      changed = changed || to - k === 2
+    }
+    at = end
+  }
+  return { view, spans, changed }
+}
+
 function piiEscapeView(kind, text, platform) {
   if (typeof text !== "string") return null
   const where = platform === undefined ? piiPlatform() : platform
+  if (kind === "shell" && where === "win32-bash") {
+    const first = piiWindowsCommandView(text)
+    const second = piiEscapeView(kind, first.view, "darwin")
+    if (!second) return first.changed ? { view: first.view, spans: first.spans } : null
+    return { view: second.view, spans: second.spans.map(([from, to]) => [first.spans[from][0], first.spans[to - 1][1]]) }
+  }
   let step = null
   const escaped = (set, at) => text[at] === "\\" && at + 1 < text.length && set.includes(text[at + 1]) ? [text[at + 1], 2] : null
   if (kind === "regex") step = (at) => escaped(PII_REGEX_META, at)
@@ -2174,7 +2212,7 @@ function officeShell(platform = process.platform, env = process.env) {
 
 // A path with `/` on Windows: a backslash path breaks in Git Bash; PowerShell and Python take `/`.
 function officeSlashes(file, platform = process.platform) {
-  return platform === "win32" || path.sep === "\\" ? String(file).replace(/\\/g, "/") : String(file)
+  return platform === "win32" ? String(file).replace(/\\/g, "/") : String(file)
 }
 
 // A path as written into a skill for the shell: with `/` on Windows, in double quotes unless it
