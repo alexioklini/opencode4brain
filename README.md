@@ -575,7 +575,12 @@ for one hour.
 opencode's `read` returns no text for a PDF or an Office file. The model helps itself with
 Python through the shell, which works well as long as the libraries are there. Since 0.8.0 the
 plugin makes sure they are, on **macOS arm64** (macOS 13 or newer) and **Windows x64**, and no
-tool is added for it:
+tool is added for it. Since 0.20.2 **Windows on ARM** takes the x64 packages too (Windows 11 runs
+them through its emulation; typst and lxml before 6 publish nothing for ARM): the first start of
+the libraries takes about a minute there, later ones a few seconds. Since Office Python 1.0.1 the
+Windows package carries Microsoft's Visual C++ runtime beside `python.exe` (from the PyPI package
+`msvc-runtime`): markitdown's onnxruntime needs `msvcp140_1.dll`, which many Windows devices lack,
+and without it no Office file could be read there:
 
 - **A Python environment** in `~/.config/opencode/python-env` (Windows:
   `%APPDATA%\opencode\python-env`): a standalone Python 3.12 that the plugin brings along,
@@ -821,7 +826,7 @@ llm-router 0.1.279, forcing updates llm-router 0.1.281. **Windows is untested.**
   see [Exempt](#exempt-source-code-and-own-rules). This goes by the file a tool call names; a
   file you attach to your message, or one a command prints (`bash cat x.sql`), is searched as
   before.
-- **Office and PDF files:** packages exist for macOS arm64 and Windows x64 only; elsewhere
+- **Office and PDF files:** packages exist for macOS arm64 and Windows x64 (Windows on ARM takes the x64 ones) only; elsewhere
   nothing is set up. No OCR, no `.ppt`, `.doc` only on macOS. What a script of the model prints
   to the shell is searched for patterns only, as before; the skill asks the model to write such
   results to a file and `read` it, but nothing enforces that. The Windows side (setup by the

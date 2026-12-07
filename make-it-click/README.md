@@ -19,7 +19,8 @@ nicht mehr.
   `%APPDATA%\opencode\python-env`): Die Video-Bibliotheken sind Wheels genau für diese Python.
   Fehlt sie, holt das Plugin nichts und schreibt den Grund nach
   `python-env/video/status.json`; der Skill liest die Datei und sagt es dem Nutzer.
-- macOS ab 27 auf Apple silicon oder Windows x64. Auf anderen Systemen tut das Plugin nichts.
+- macOS ab 27 auf Apple silicon oder Windows x64; Windows auf ARM nimmt seit 1.0.2 die
+  x64-Pakete (Emulation von Windows 11). Auf anderen Systemen tut das Plugin nichts.
 
 ## Installation
 
