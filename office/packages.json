@@ -16,10 +16,19 @@
         "size": 25548720
       },
       "win_amd64": {
-        "name": "office-python-1.0.0-win_amd64.zip",
-        "sha256": "7e491f39471cff9d5e8b4972238f338ea156b078867908d3e1dc0c25e5645d9c",
-        "size": 23605092
+        "name": "office-python-1.0.1-win_amd64.zip",
+        "sha256": "8d8b1ae8cd52de0db1c29b6a081a74a9517b0b4ea97fffacce8c2223b10fb744",
+        "size": 24565586
       }
+    },
+    "vcruntime": {
+      "note": "win_amd64 only: Microsoft's Visual C++ runtime beside python.exe (onnxruntime of markitdown needs msvcp140_1.dll, which many Windows devices lack), from the PyPI package msvc-runtime",
+      "wheel": "msvc_runtime-14.51.36231-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/98/33/be9ef68901200813fc174a06758b4ae48ca4eb58fa783280dd879d5fd048/msvc_runtime-14.51.36231-cp312-cp312-win_amd64.whl",
+      "sha256": "89f70d1a37bb64164cdb09d02dd82d6b1400e1310be2995b4ed5a9f23efe2222"
+    },
+    "platformVersion": {
+      "win_amd64": "1.0.1"
     }
   },
   "libs": {

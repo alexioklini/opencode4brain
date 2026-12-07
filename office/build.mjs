@@ -10,7 +10,8 @@
 // Needs on the build machine: uv, python3 with pip, tar, zip and the network.
 // A package that was published must not be rebuilt under the same version: its checksum is what
 // the plugin checks. Change requirements.in or the Python release -> raise the version in
-// office/packages.json ("python" or "libs") first.
+// office/packages.json ("python" or "libs") first. A change for one platform only raises
+// python.platformVersion[<platform>] (the other platforms keep their packages).
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import fs from "node:fs"
@@ -53,9 +54,11 @@ function lock() {
   console.log("locked", path.join(here, "requirements.lock"))
 }
 
+const pythonVersion = (platform) => (packages.python.platformVersion || {})[platform] || packages.python.version
+
 async function buildPython(platform) {
   const { cpython, release, sha256: sums } = packages.python.upstream ? { ...packages.python.upstream, cpython: packages.python.cpython } : {}
-  const name = `office-python-${packages.python.version}-${platform}.zip`
+  const name = `office-python-${pythonVersion(platform)}-${platform}.zip`
   const target = path.join(out, name)
   if (fs.existsSync(target) && !force) return name
   const archive = `cpython-${cpython}+${release}-${PLATFORMS[platform].triple}-install_only_stripped.tar.gz`
@@ -66,6 +69,15 @@ async function buildPython(platform) {
   fs.rmSync(stage, { recursive: true, force: true })
   fs.mkdirSync(stage, { recursive: true })
   run("tar", ["-xzf", local, "-C", stage, "--strip-components", "1"])
+  const vc = packages.python.vcruntime
+  if (platform === "win_amd64" && vc) {
+    // Beside python.exe, where Windows looks first for the DLLs of every module: no installer,
+    // no administrator rights. Microsoft allows these files to go out with a program.
+    const wheel = path.join(cache, vc.wheel)
+    await download(vc.url, wheel)
+    if (sha256(wheel) !== vc.sha256) throw new Error(`checksum of ${vc.wheel} is not the one in office/packages.json`)
+    run("unzip", ["-q", "-j", "-o", wheel, "*.data/data/*.dll", "-x", "*/Scripts/*", "-d", stage])
+  }
   fs.writeFileSync(path.join(stage, "OFFICE-PYTHON.txt"), [
     `CPython ${cpython}, build ${release} of python-build-standalone (${PLATFORMS[platform].triple}, install_only_stripped),`,
     "unchanged: https://github.com/astral-sh/python-build-standalone/releases/tag/" + release,
@@ -73,6 +85,8 @@ async function buildPython(platform) {
     "Python is under the PSF License Agreement (LICENSE.txt in this folder or under lib/python3.x/).",
     "The build links OpenSSL, SQLite, zlib, bzip2, xz, libffi, Tcl/Tk and others; their licences are",
     "listed at https://gregoryszorc.com/docs/python-build-standalone/main/running.html#licensing",
+    ...(platform === "win_amd64" && vc ? ["", `The Visual C++ runtime DLLs (msvcp140*.dll, concrt140.dll, vcomp140.dll …) come unchanged from ${vc.wheel}`,
+      "(PyPI msvc-runtime); they are Microsoft's redistributable files under the Visual Studio licence terms."] : []),
     "",
   ].join("\n"))
   zip(stage, target)

@@ -20,10 +20,17 @@ const OFFICE_REPO = "alexioklini/opencode4brain"
 const OFFICE_SKILLS = ["office-files", "office-create"]
 const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf, typst, resvg_py"
 
+// Windows on ARM takes the x64 packages: Windows 11 runs them through its emulation, and some
+// libraries (typst, lxml before 6) publish nothing for ARM.
 function officePlatform(platform = process.platform, arch = process.arch) {
   if (platform === "darwin" && arch === "arm64") return "macos_arm64"
-  if (platform === "win32" && arch === "x64") return "win_amd64"
+  if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "win_amd64"
   return ""
+}
+
+// The Python package's version on a platform: one platform can move on alone.
+function officePythonVersion(packages, key) {
+  return ((packages.python && packages.python.platformVersion) || {})[key] || packages.python.version
 }
 
 function officeConfigDir(env = process.env, home = os.homedir()) {
@@ -75,9 +82,9 @@ function officeWriteJSON(file, data) {
 }
 
 /** What has to be set up: nothing while the installed parts are as new as the ones named. */
-function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.platform) {
+function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.platform, arch = process.arch) {
   const installed = officeReadJSON(path.join(envDir, "versions.json"))
-  const python = !fs.existsSync(officeBasePython(envDir, platform)) || officeCompare(installed.python, packages.python.version) < 0
+  const python = !fs.existsSync(officeBasePython(envDir, platform)) || officeCompare(installed.python, officePythonVersion(packages, officePlatform(platform, arch))) < 0
   const libs = python || !fs.existsSync(officeInterpreter(envDir, platform)) || officeCompare(installed.libs, packages.libs.version) < 0
   return { python, libs, installed }
 }
@@ -354,7 +361,7 @@ async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnv
   source = "", fetchImpl = fetch, env = process.env } = {}) {
   const key = officePlatform(platform, arch)
   if (!key || !packages.python.files || !packages.python.files[key] || !packages.libs.files[key]) return { state: "unsupported" }
-  let need = officeNeeded(envDir, packages, platform)
+  let need = officeNeeded(envDir, packages, platform, arch)
   if (!need.python && !need.libs) return { state: "ready", changed: false, versions: need.installed }
   const statusFile = path.join(envDir, "status.json")
   let unlock = null
@@ -362,7 +369,7 @@ async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnv
     fs.mkdirSync(envDir, { recursive: true })
     unlock = officeLock(envDir)
     if (!unlock) return { state: "busy" }
-    need = officeNeeded(envDir, packages, platform)   // another process may just have finished
+    need = officeNeeded(envDir, packages, platform, arch)   // another process may just have finished
     if (!need.python && !need.libs) return { state: "ready", changed: false, versions: need.installed }
     const started = new Date().toISOString()
     const step = (text) => officeWriteJSON(statusFile, { state: "installing", step: text, started })
@@ -371,12 +378,12 @@ async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnv
 
     if (need.python) {
       step("Python wird geholt")
-      const zip = await officeObtain("python", packages.python.files[key], packages.python.version, options)
+      const zip = await officeObtain("python", packages.python.files[key], officePythonVersion(packages, key), options)
       step("Python wird entpackt")
       fs.rmSync(path.join(envDir, "versions.json"), { force: true })
       fs.rmSync(path.join(envDir, "venv"), OFFICE_REMOVE)
       await officeUnpack(zip, path.join(envDir, "python"), platform)
-      versions.python = packages.python.version
+      versions.python = officePythonVersion(packages, key)
     }
     step("Bibliotheken werden geholt")
     const zip = await officeObtain("libs", packages.libs.files[key], packages.libs.version, options)

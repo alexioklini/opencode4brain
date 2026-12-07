@@ -30,14 +30,16 @@ function fakeEnv(versions) {
 const packages = (python, libs, files = { macos_arm64: { name: "x.zip", sha256: sha("zip"), size: 3 } }) =>
   ({ python: { version: python, files }, libs: { version: libs, files } })
 
-test("packages exist for macOS arm64 and Windows x64 only", () => {
+test("packages exist for macOS arm64 and Windows x64, which Windows on ARM takes too", () => {
   assert.equal(office.platform("darwin", "arm64"), "macos_arm64")
   assert.equal(office.platform("win32", "x64"), "win_amd64")
-  for (const [platform, arch] of [["darwin", "x64"], ["linux", "x64"], ["win32", "arm64"]]) assert.equal(office.platform(platform, arch), "")
+  assert.equal(office.platform("win32", "arm64"), "win_amd64", "through Windows 11's emulation")
+  for (const [platform, arch] of [["darwin", "x64"], ["linux", "x64"], ["win32", "ia32"]]) assert.equal(office.platform(platform, arch), "")
   for (const part of ["python", "libs"]) {
     for (const platform of ["macos_arm64", "win_amd64"]) {
       const entry = office.packages[part].files[platform]
-      assert.match(entry.name, new RegExp(`^office-${part}-${office.packages[part].version}-${platform}\\.zip$`))
+      const version = (office.packages[part].platformVersion || {})[platform] || office.packages[part].version
+      assert.match(entry.name, new RegExp(`^office-${part}-${version}-${platform}\\.zip$`))
       assert.match(entry.sha256, /^[0-9a-f]{64}$/)
     }
   }
@@ -64,6 +66,9 @@ test("only a part older than the one named is set up; a newer one stays", () => 
   assert.deepEqual(need({ python: "2.0.0", libs: "1.5.0" }, "1.0.0", "1.0.0"), [false, false], "an older plugin leaves a newer environment")
   assert.deepEqual(need(null, "1.0.0", "1.0.0"), [true, true], "no versions.json: a setup that did not finish")
   assert.deepEqual(office.needed(temp(), packages("1.0.0", "1.0.0"), "darwin").python, true)
+  // One platform moves on alone (Windows: the Python with the Visual C++ runtime).
+  const split = { ...packages("1.0.0", "1.0.0"), python: { version: "1.0.0", platformVersion: { win_amd64: "1.0.1" }, files: {} } }
+  assert.equal(office.needed(fakeEnv({ python: "1.0.0", libs: "1.0.0" }), split, "darwin", "arm64").python, false, "the Mac keeps its Python")
 })
 
 test("the skill is copied with this machine's paths written into it", (t) => {

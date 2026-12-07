@@ -40,7 +40,8 @@ function packageVersion(root = packageRoot) {
 
 export function platformKey(platform = process.platform, arch = process.arch) {
   if (platform === "darwin" && arch === "arm64") return "macos_arm64"
-  if (platform === "win32" && arch === "x64") return "win_amd64"
+  // Windows on ARM: the x64 packages through Windows 11's emulation, as for the Office Python.
+  if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "win_amd64"
   return ""
 }
 

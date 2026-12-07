@@ -2112,7 +2112,7 @@ function updateToastVariant(kind, ui) {
 }
 
 const OFFICE_PLUGIN_VERSION = "0.20.1"
-const OFFICE_PACKAGES = {"python":{"version":"1.0.0","files":{"macos_arm64":{"name":"office-python-1.0.0-macos_arm64.zip","sha256":"a1f3e7befea868be3231444fe5018e72182247644188b7964dae457d37ff18a5","size":25548720},"win_amd64":{"name":"office-python-1.0.0-win_amd64.zip","sha256":"7e491f39471cff9d5e8b4972238f338ea156b078867908d3e1dc0c25e5645d9c","size":23605092}}},"libs":{"version":"1.1.0","files":{"macos_arm64":{"name":"office-libs-1.1.0-macos_arm64.zip","sha256":"98a4f14dde95bb446252925a761e8b14ee82718050577493c75a671a31c84f46","size":174740833},"win_amd64":{"name":"office-libs-1.1.0-win_amd64.zip","sha256":"0d15cfff7af2c50bc886f619022032da39a9196fad281e84f490638bac75541b","size":153705635}}}}
+const OFFICE_PACKAGES = {"python":{"version":"1.0.0","platformVersion":{"win_amd64":"1.0.1"},"files":{"macos_arm64":{"name":"office-python-1.0.0-macos_arm64.zip","sha256":"a1f3e7befea868be3231444fe5018e72182247644188b7964dae457d37ff18a5","size":25548720},"win_amd64":{"name":"office-python-1.0.1-win_amd64.zip","sha256":"8d8b1ae8cd52de0db1c29b6a081a74a9517b0b4ea97fffacce8c2223b10fb744","size":24565586}}},"libs":{"version":"1.1.0","files":{"macos_arm64":{"name":"office-libs-1.1.0-macos_arm64.zip","sha256":"98a4f14dde95bb446252925a761e8b14ee82718050577493c75a671a31c84f46","size":174740833},"win_amd64":{"name":"office-libs-1.1.0-win_amd64.zip","sha256":"0d15cfff7af2c50bc886f619022032da39a9196fad281e84f490638bac75541b","size":153705635}}}}
 // Office and PDF files: the Python environment the office-files skill runs on, and the skill.
 //
 // No tool is registered. The plugin puts a standalone Python and the libraries on this machine
@@ -2131,10 +2131,17 @@ const OFFICE_REPO = "alexioklini/opencode4brain"
 const OFFICE_SKILLS = ["office-files", "office-create"]
 const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf, typst, resvg_py"
 
+// Windows on ARM takes the x64 packages: Windows 11 runs them through its emulation, and some
+// libraries (typst, lxml before 6) publish nothing for ARM.
 function officePlatform(platform = process.platform, arch = process.arch) {
   if (platform === "darwin" && arch === "arm64") return "macos_arm64"
-  if (platform === "win32" && arch === "x64") return "win_amd64"
+  if (platform === "win32" && (arch === "x64" || arch === "arm64")) return "win_amd64"
   return ""
+}
+
+// The Python package's version on a platform: one platform can move on alone.
+function officePythonVersion(packages, key) {
+  return ((packages.python && packages.python.platformVersion) || {})[key] || packages.python.version
 }
 
 function officeConfigDir(env = process.env, home = os.homedir()) {
@@ -2186,9 +2193,9 @@ function officeWriteJSON(file, data) {
 }
 
 /** What has to be set up: nothing while the installed parts are as new as the ones named. */
-function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.platform) {
+function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.platform, arch = process.arch) {
   const installed = officeReadJSON(path.join(envDir, "versions.json"))
-  const python = !fs.existsSync(officeBasePython(envDir, platform)) || officeCompare(installed.python, packages.python.version) < 0
+  const python = !fs.existsSync(officeBasePython(envDir, platform)) || officeCompare(installed.python, officePythonVersion(packages, officePlatform(platform, arch))) < 0
   const libs = python || !fs.existsSync(officeInterpreter(envDir, platform)) || officeCompare(installed.libs, packages.libs.version) < 0
   return { python, libs, installed }
 }
@@ -2465,7 +2472,7 @@ async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnv
   source = "", fetchImpl = fetch, env = process.env } = {}) {
   const key = officePlatform(platform, arch)
   if (!key || !packages.python.files || !packages.python.files[key] || !packages.libs.files[key]) return { state: "unsupported" }
-  let need = officeNeeded(envDir, packages, platform)
+  let need = officeNeeded(envDir, packages, platform, arch)
   if (!need.python && !need.libs) return { state: "ready", changed: false, versions: need.installed }
   const statusFile = path.join(envDir, "status.json")
   let unlock = null
@@ -2473,7 +2480,7 @@ async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnv
     fs.mkdirSync(envDir, { recursive: true })
     unlock = officeLock(envDir)
     if (!unlock) return { state: "busy" }
-    need = officeNeeded(envDir, packages, platform)   // another process may just have finished
+    need = officeNeeded(envDir, packages, platform, arch)   // another process may just have finished
     if (!need.python && !need.libs) return { state: "ready", changed: false, versions: need.installed }
     const started = new Date().toISOString()
     const step = (text) => officeWriteJSON(statusFile, { state: "installing", step: text, started })
@@ -2482,12 +2489,12 @@ async function officeEnsureOnce({ packages = OFFICE_PACKAGES, envDir = officeEnv
 
     if (need.python) {
       step("Python wird geholt")
-      const zip = await officeObtain("python", packages.python.files[key], packages.python.version, options)
+      const zip = await officeObtain("python", packages.python.files[key], officePythonVersion(packages, key), options)
       step("Python wird entpackt")
       fs.rmSync(path.join(envDir, "versions.json"), { force: true })
       fs.rmSync(path.join(envDir, "venv"), OFFICE_REMOVE)
       await officeUnpack(zip, path.join(envDir, "python"), platform)
-      versions.python = packages.python.version
+      versions.python = officePythonVersion(packages, key)
     }
     step("Bibliotheken werden geholt")
     const zip = await officeObtain("libs", packages.libs.files[key], packages.libs.version, options)

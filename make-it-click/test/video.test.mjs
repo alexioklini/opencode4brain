@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import plugin, { compareVersions, ensure, installSkill, needed, officeReady, packageInstallConfigured, readPackages, retireLocalCopy, shellKind, shellPath, start, waitForOffice } from "../server.js"
+import plugin, { compareVersions, platformKey, ensure, installSkill, needed, officeReady, packageInstallConfigured, readPackages, retireLocalCopy, shellKind, shellPath, start, waitForOffice } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
@@ -177,4 +177,11 @@ test("a folder copy under plugins/ steps aside once opencode.json names the Git 
 test("the skill is used on request only", () => {
   const head = fs.readFileSync(path.join(root, "skills", "make-it-click", "SKILL.md"), "utf8").split("---")[1]
   assert.match(head, /ONLY when the user asks/)
+})
+
+test("Windows on ARM takes the x64 packages, through Windows 11's emulation", () => {
+  assert.equal(platformKey("win32", "arm64"), "win_amd64")
+  assert.equal(platformKey("win32", "x64"), "win_amd64")
+  assert.equal(platformKey("darwin", "arm64"), "macos_arm64")
+  assert.equal(platformKey("darwin", "x64"), "")
 })
