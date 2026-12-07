@@ -126,6 +126,9 @@ Argumente gehen an `install` weiter, zum Beispiel
 `install` tut der Reihe nach:
 
 1. Das Programm kommt nach `~/.brain-setup`, Quellen und Kanal werden gemerkt.
+   Seit 0.19.3 legt es auch jeder spätere Lauf mit Änderungen dort ab, wenn es fehlt – etwa nach
+   „Probleme beheben“ in einer App, die aus dem Download-Ordner lief, weil opencode und die
+   Konfiguration schon da waren; ohne das Programm dort gab es keinen Update-Dienst.
 2. Das Manifest wird geholt und geprüft; nennt es eine neuere Version von `brain-setup`, wird
    erst diese geladen und mit ihr neu begonnen.
 3. **Die Zugangsdaten werden abgefragt** – welche, steht im Manifest (`config.credentials`),

@@ -282,6 +282,16 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 	// update service with its next change – also in the run a previous version starts after
 	// it replaced itself (that version knows no service).
 	if !dry && !e.unattended && exists(e.cliPath()) {
+		// A device set up through the fix wizard of an app started from its download folder
+		// (opencode and the configuration were already there) had no program of its own in
+		// ~/.brain-setup, and without it no update service: put it there now.
+		if !exists(e.ownProgram()) && os.Getenv("BRAIN_SETUP_NO_AGENT") == "" {
+			if err := e.copySelf(); err != nil {
+				e.say("Hinweis: Programm nicht abgelegt: %v", err)
+			} else if err := e.ensureCompanion(m, set); err != nil {
+				e.say("Hinweis: Programm nicht abgelegt: %v", err)
+			}
+		}
 		if err := e.ensureAgent(); err != nil {
 			e.say("Hinweis: Update-Dienst nicht eingerichtet: %v", err)
 		}
