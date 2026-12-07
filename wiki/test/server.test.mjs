@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import plugin, { chatNote, compareVersions, createChatPlumbing, findPython, installAssets, packageInstallConfigured, retireLocalCopy, runWiki, sessionResolver, splitCommand } from "../server.js"
+import plugin, { chatNote, compareVersions, createChatPlumbing, findPython, installAssets, packageInstallConfigured, retireLocalCopy, runWiki, sessionResolver, shellCommand, shellPath, splitCommand } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "opencode-wiki-"))
@@ -22,6 +22,16 @@ test("python is chosen per platform and by what actually runs", () => {
   assert.equal(findPython("win32", (command) => command === "py"), "py -3")
   assert.equal(findPython("win32", () => false), "python")
   assert.equal(findPython("linux", () => false), "python3")
+})
+
+test("a path in skill and command: `/` on Windows, double quotes unless it is plain", () => {
+  assert.equal(shellPath("/a/wiki_cmd.py", "darwin"), "/a/wiki_cmd.py")
+  assert.equal(shellPath("/a b/$x.py", "darwin"), '"/a b/\\$x.py"')
+  assert.equal(shellPath("C:\\Temp\\wiki_cmd.py", "win32"), "C:/Temp/wiki_cmd.py")
+  assert.equal(shellPath("\\\\server\\share\\A B\\x.py", "win32"), '"//server/share/A B/x.py"')
+  assert.equal(shellCommand('"C:\\Users\\A B\\python.exe"', "win32"), '"C:/Users/A B/python.exe"')
+  assert.equal(shellCommand("py -3", "win32"), "py -3")
+  assert.equal(shellCommand("python3", "darwin"), "python3")
 })
 
 test("first install writes skill, command and marker with the local interpreter", () => {

@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import plugin, { compareVersions, ensure, installSkill, needed, officeReady, packageInstallConfigured, readPackages, retireLocalCopy, start, waitForOffice } from "../server.js"
+import plugin, { compareVersions, ensure, installSkill, needed, officeReady, packageInstallConfigured, readPackages, retireLocalCopy, shellKind, shellPath, start, waitForOffice } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
@@ -102,25 +102,41 @@ test("waits while opencode4brain sets its Python up, gives up when it never come
   assert.equal(officeReady(envDir, "darwin"), false)
 })
 
-test("the skill is copied with this machine's paths; on Windows it names PowerShell", () => {
-  for (const platform of ["darwin", "win32"]) {
+test("the skill is copied with this machine's paths; on Windows it names the shell", () => {
+  for (const [platform, shell] of [["darwin", "posix"], ["win32", "powershell"], ["win32", "bash"]]) {
     const config = temp()
     const envDir = path.join(temp(), "python env")
-    const result = installSkill({ root, config, envDir, platform, version: "9.9.9" })
+    const result = installSkill({ root, config, envDir, platform, shell, version: "9.9.9" })
     assert.equal(result.changed, true)
     const skill = path.join(config, "skills", "make-it-click")
     const text = fs.readFileSync(path.join(skill, "references", "explainer-videos.md"), "utf8")
     assert.doesNotMatch(text + fs.readFileSync(path.join(skill, "SKILL.md"), "utf8"), /__[A-Z]+__/)
     const python = platform === "win32" ? path.join(envDir, "video", "venv", "Scripts", "python.exe") : path.join(envDir, "video", "venv", "bin", "python")
-    assert.ok(text.includes(`"${python}"`), "quoted interpreter path")
-    assert.equal(text.includes("PowerShell"), platform === "win32")
+    const slash = (file) => (platform === "win32" || path.sep === "\\" ? file.replace(/\\/g, "/") : file)
+    assert.ok(text.includes(`\`"${slash(python)}" ${shellPath(path.join(skill, "scripts", "video.py"), platform, shell)}\``), "quoted paths: " + text.slice(0, 800))
+    assert.ok(text.includes(`\`${slash(path.join(skill, "scripts"))}/explainer.py\``), "a file to read: not quoted")
+    assert.equal(text.includes("PowerShell"), shell === "powershell")
+    assert.equal(text.includes("Git Bash"), shell === "bash")
     for (const file of ["video.py", "explainer.py", "ste_check.py"]) assert.ok(fs.existsSync(path.join(skill, "scripts", file)))
-    assert.equal(fs.readFileSync(path.join(skill, ".opencode-make-it-click-version"), "utf8"), "9.9.9\n" + envDir + "\n")
-    assert.equal(installSkill({ root, config, envDir, platform, version: "9.9.9" }).changed, false)
-    assert.equal(installSkill({ root, config, envDir, platform, version: "9.9.8" }).changed, false, "an older package leaves a newer copy")
-    assert.equal(installSkill({ root, config, envDir, platform, version: "9.9.10" }).changed, true)
-    assert.equal(installSkill({ root, config, envDir: path.join(temp(), "other"), platform, version: "9.9.10" }).changed, true, "another environment")
+    assert.equal(fs.readFileSync(path.join(skill, ".opencode-make-it-click-version"), "utf8"), "9.9.9\n" + envDir + "\n" + shell + "\n")
+    assert.equal(installSkill({ root, config, envDir, platform, shell, version: "9.9.9" }).changed, false)
+    assert.equal(installSkill({ root, config, envDir, platform, shell, version: "9.9.8" }).changed, false, "an older package leaves a newer copy")
+    assert.equal(installSkill({ root, config, envDir, platform, shell, version: "9.9.10" }).changed, true)
+    assert.equal(installSkill({ root, config, envDir: path.join(temp(), "other"), platform, shell, version: "9.9.10" }).changed, true, "another environment")
+    assert.equal(installSkill({ root, config, envDir: path.join(temp(), "other"), platform, shell: shell === "bash" ? "powershell" : "bash", version: "9.9.10" }).changed, true, "another shell")
   }
+})
+
+test("a path in the skill: `/` on Windows, double quotes unless it is plain; the shell from SHELL", () => {
+  assert.equal(shellPath("/a/b.py", "darwin", "posix"), "/a/b.py")
+  assert.equal(shellPath("/a b/$x.py", "darwin", "posix"), '"/a b/\\$x.py"')
+  assert.equal(shellPath("C:\\Users\\A B\\v.py", "win32", "bash"), '"C:/Users/A B/v.py"')
+  assert.equal(shellPath("\\\\server\\share\\v.py", "win32", "bash"), "//server/share/v.py")
+  assert.equal(shellKind("darwin", {}), "posix")
+  assert.equal(shellKind("win32", { SHELL: "C:\\Program Files\\Git\\bin\\bash.exe" }), "bash")
+  assert.equal(shellKind("win32", { OPENCODE_GIT_BASH_PATH: "C:/Program Files/Git/bin/bash.exe" }), "bash")
+  assert.equal(shellKind("win32", { SHELL: "powershell.exe" }), "powershell")
+  assert.equal(shellKind("win32", {}), "powershell")
 })
 
 test("the copy opencode4brain 0.18.0 installed is taken over, also when it wrote it again later", () => {

@@ -105,12 +105,40 @@ export function needed(envDir, packages = readPackages(), platform = process.pla
 }
 
 /**
+ * The shell the skill is written for: "posix" (macOS, Linux), "bash" (Git Bash on Windows: SHELL
+ * names a POSIX shell, or without SHELL OPENCODE_GIT_BASH_PATH names bash) or "powershell".
+ */
+export function shellKind(platform = process.platform, env = process.env) {
+  if (platform !== "win32") return "posix"
+  const name = (value) => String(value || "").split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, "")
+  return /^(ba|z)?sh$/.test(name(env.SHELL) || name(env.OPENCODE_GIT_BASH_PATH)) ? "bash" : "powershell"
+}
+
+const slashes = (file, platform) => (platform === "win32" || path.sep === "\\" ? String(file).replace(/\\/g, "/") : String(file))
+
+/**
+ * A path as written into the skill for the shell: with `/` on Windows (a backslash path breaks in
+ * Git Bash; PowerShell and Python take `/`), in double quotes unless it holds only plain characters.
+ */
+export function shellPath(file, platform = process.platform, shell = shellKind(platform)) {
+  const text = slashes(file, platform)
+  if (/^[\w./:@%+=,-]+$/.test(text)) return text
+  return `"${shell === "powershell" ? text : text.replace(/["$`\\]/g, "\\$&")}"`
+}
+
+const SHELL_LINES = {
+  posix: "The shell is zsh or bash.",
+  bash: "The shell is Git Bash: paths with `/`, in double quotes.",
+  powershell: "The shell is PowerShell: join commands with `;`, not `&&`. A quoted path is called with `&` before it (`& \"…python.exe\" …`).",
+}
+
+/**
  * Copies the skill and writes this machine's paths into it. A copy from a newer package stays,
  * as long as it names the same environment. A copy opencode4brain 0.18.0 put there (its marker)
  * is taken over, also when that plugin wrote it after this one.
  */
 export function installSkill({ root = packageRoot, config = configDirectory(), envDir = pythonEnvDirectory(), platform = process.platform,
-  version = packageVersion(root), packages = readPackages(root) } = {}) {
+  shell = shellKind(platform), version = packageVersion(root), packages = readPackages(root) } = {}) {
   const source = path.join(root, "skills", SKILL)
   if (!fs.existsSync(path.join(source, "SKILL.md"))) return { changed: false, missing: true }
   const target = path.join(config, "skills", SKILL)
@@ -118,26 +146,26 @@ export function installSkill({ root = packageRoot, config = configDirectory(), e
   const legacy = path.join(target, LEGACY_MARKER)
   let installed = []
   try { installed = fs.readFileSync(marker, "utf8").split("\n") } catch {}
-  if (fs.existsSync(path.join(target, "SKILL.md")) && !fs.existsSync(legacy) && installed[1] === envDir && compareVersions(installed[0], version) >= 0) {
+  if (fs.existsSync(path.join(target, "SKILL.md")) && !fs.existsSync(legacy) && installed[1] === envDir && installed[2] === shell && compareVersions(installed[0], version) >= 0) {
     return { changed: false, version: installed[0] }
   }
   fs.mkdirSync(target, { recursive: true })
   fs.cpSync(source, target, { recursive: true, force: true })
-  const quote = (file) => (/\s/.test(file) ? `"${file}"` : file)
+  const quote = (file) => shellPath(file, platform, shell)
   const dir = videoDir(envDir)
+  // __PYTHON__ and __VIDEO__ stand in commands; __SCRIPTS__ and __STATUS__ name files to read.
   const fill = (text) => text
     .replaceAll("__PYTHON__", quote(venvPython(path.join(dir, "venv"), platform)))
-    .replaceAll("__SCRIPTS__", quote(path.join(target, "scripts")))
+    .replaceAll("__VIDEO__", quote(path.join(target, "scripts", "video.py")))
+    .replaceAll("__SCRIPTS__", slashes(path.join(target, "scripts"), platform))
     .replaceAll("__VOICE__", quote(path.join(dir, "voice", packages.voice.model + ".onnx")))
-    .replaceAll("__STATUS__", path.join(dir, "status.json"))
-    .replaceAll("__SHELL__", platform === "win32"
-      ? "The shell is PowerShell: join commands with `;`, not `&&`. A quoted path is called with `&` before it (`& \"…python.exe\" …`)."
-      : "The shell is zsh or bash.")
+    .replaceAll("__STATUS__", slashes(path.join(dir, "status.json"), platform))
+    .replaceAll("__SHELL__", SHELL_LINES[shell] || SHELL_LINES.posix)
   for (const file of ["SKILL.md", path.join("references", "explainer-videos.md")]) {
     const full = path.join(target, file)
     if (fs.existsSync(full)) fs.writeFileSync(full, fill(fs.readFileSync(full, "utf8")))
   }
-  fs.writeFileSync(marker, version + "\n" + envDir + "\n")
+  fs.writeFileSync(marker, version + "\n" + envDir + "\n" + shell + "\n")
   fs.rmSync(legacy, { force: true })
   return { changed: true, version, previous: installed[0] || "" }
 }

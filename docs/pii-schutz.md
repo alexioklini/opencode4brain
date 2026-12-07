@@ -652,7 +652,7 @@ Anführungszeichen wird zu zwei Argumenten. Seither gilt ein eingesetzter Wert a
 |---|---|
 | `grep.pattern` | Sonderzeichen regulärer Ausdrücke (ripgrep) mit `\`: `\(0662\) 123\-456`. Mit `literal: true` unverändert. |
 | `grep.include`, `glob.pattern` | Glob-Zeichen `* ? [ ] { } , !` mit `\`; unter Windows als Zeichenklasse (`[*]`), weil `\` dort Pfadtrenner ist |
-| `shell.command` (auch `bash`) | nach der Stelle im Befehl (POSIX: bash, zsh, sh): in `'…'` wird `'` zu `'\''`; in `"…"` bekommen `\ " $` und Backtick einen `\`; ohne Anführungszeichen jedes Zeichen außer `A–Z a–z 0–9 _ @ % + = : , . / -` (`Anna\ Berger`); in `$'…'` `\` und `'`; in Here-Documents mit `<<EOF` `\ $` und Backtick, mit `<<'EOF'` unverändert; in Kommentaren unverändert, ein Zeilenumbruch wird dort zum Leerzeichen. `$( … )` und Backticks werden verfolgt. |
+| `shell.command` (auch `bash`) | nach der Stelle im Befehl (POSIX: bash, zsh, sh; unter Windows Git Bash, siehe unten): in `'…'` wird `'` zu `'\''`; in `"…"` bekommen `\ " $` und Backtick einen `\`; ohne Anführungszeichen jedes Zeichen außer `A–Z a–z 0–9 _ @ % + = : , . / -` (`Anna\ Berger`); in `$'…'` `\` und `'`; in Here-Documents mit `<<EOF` `\ $` und Backtick, mit `<<'EOF'` unverändert; in Kommentaren unverändert, ein Zeilenumbruch wird dort zum Leerzeichen. `$( … )` und Backticks werden verfolgt. |
 | `execute.code` (JavaScript) | in `'…'` und `"…"` wie in einem JavaScript-String (`\'`, `\"`, `\\`, `\n`); in `` `…` `` zusätzlich `$` und Backtick, damit kein `${` entsteht; in `/…/` wie in einem regulären Ausdruck; außerhalb von Strings unverändert |
 | alle anderen Werkzeuge und Felder (`write`, `edit`, `read`, Pfade …) | unverändert, wie bisher |
 
@@ -672,12 +672,15 @@ Anführungszeichen wird zu zwei Argumenten. Seither gilt ein eingesetzter Wert a
 - **Suchen in Shell-Befehlen:** Ob ein Wert in `grep`, `sed` oder `rg` innerhalb eines Befehls
   als Muster steht, lässt sich nicht sicher erkennen. Der Hinweis an das Modell sagt deshalb:
   wer nach einem Wert sucht, nimmt feste Suche (`grep -F`, `rg -F`) oder das Werkzeug `grep`.
+- **Windows:** brain-setup lässt opencode Shell-Befehle dort in Git Bash ausführen (`SHELL`,
+  `OPENCODE_GIT_BASH_PATH`). Nennt `SHELL` eine POSIX-Shell (`bash`, `sh`, `zsh`) oder, ohne
+  `SHELL`, `OPENCODE_GIT_BASH_PATH` eine `bash`, wird ein Wert in `shell.command` genau wie unter
+  macOS eingesetzt und auf dem Rückweg genauso erkannt. Nur unter PowerShell oder cmd (eine
+  andere `SHELL`, oder keine der beiden Variablen) bleibt er unverändert wie bisher. Globs
+  behalten unter Windows in jedem Fall die Zeichenklassen (`[*]`).
 
 Offen:
 
-- **Windows:** opencode nimmt dort Git Bash, wenn es installiert ist, sonst PowerShell (oder
-  eine eingestellte Shell); welche, sieht das Plugin nicht. Shell-Befehle bekommen unter
-  Windows deshalb den Wert unverändert wie bisher.
 - **Verschachtelte Sprachen:** ein Wert in `python -c '…'` ist für die Shell richtig maskiert,
   nicht für Python darin; dasselbe gilt für `tools.shell(…)` in einem `execute`-Skript und für
   `\`, `$` und Backtick in Backticks. Eine Zeile eines Werts, die genau dem Endwort eines

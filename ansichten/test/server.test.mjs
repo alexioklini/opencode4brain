@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import plugin, { compareVersions, findPython, installAssets, packageInstallConfigured, retireLocalCopy } from "../server.js"
+import plugin, { compareVersions, findPython, installAssets, packageInstallConfigured, retireLocalCopy, shellPath } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "opencode-ansichten-"))
@@ -25,7 +25,14 @@ test("python: the shared python-env first, then what runs on the platform", () =
   assert.equal(findPython("win32", (command) => command === "py", ""), "py -3")
   assert.equal(findPython("win32", () => false, ""), "python")
   assert.equal(findPython("linux", () => false, ""), "python3")
-  assert.equal(findPython("win32", () => true, "C:\\Users\\A B\\python.exe"), '"C:\\Users\\A B\\python.exe"')
+  assert.equal(findPython("win32", () => true, "C:\\Users\\A B\\python.exe"), '"C:/Users/A B/python.exe"')
+})
+
+test("a path in the skill: `/` on Windows, double quotes unless it is plain", () => {
+  assert.equal(shellPath("/a/b.py", "darwin"), "/a/b.py")
+  assert.equal(shellPath("/a b/$x.py", "darwin"), '"/a b/\\$x.py"')
+  assert.equal(shellPath("C:\\Temp\\ansichten.py", "win32"), "C:/Temp/ansichten.py")
+  assert.equal(shellPath("\\\\server\\share\\A B\\x.py", "win32"), '"//server/share/A B/x.py"')
 })
 
 test("first install copies skill, script and renderer and writes the full command", () => {
@@ -38,8 +45,8 @@ test("first install copies skill, script and renderer and writes the full comman
   }
   const skill = fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")
   assert.doesNotMatch(skill, /\bpython scripts\//)
-  assert.ok(skill.includes(`python3 ${path.join(dir, "scripts", "ansichten.py")} schema`))
-  assert.ok(skill.includes(`python3 ${path.join(dir, "scripts", "ansichten.py")} check -`))
+  assert.ok(skill.includes(`python3 ${shellPath(path.join(dir, "scripts", "ansichten.py"))} schema`))
+  assert.ok(skill.includes(`python3 ${shellPath(path.join(dir, "scripts", "ansichten.py"))} check -`))
   assert.equal(fs.readFileSync(path.join(dir, ".opencode-ansichten-version"), "utf8").trim(), version)
   assert.equal(installAssets({ root, config, python: "python3" }).changed, false)
 })

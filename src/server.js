@@ -70,7 +70,19 @@ const plugin = {
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
     }
-    if (options.protect === false) return
+    // On Windows with Git Bash the model is told how to write paths there (piiShellNote): the
+    // same text every turn, to every model, also without the PII protection.
+    const shellNote = options.shellNote === false ? "" : piiShellNote(piiPlatform())
+    // Paths told to the model: on Windows with `/`, which Git Bash, PowerShell and the file tools take.
+    const shown = (file) => (process.platform === "win32" ? String(file).replace(/\\/g, "/") : String(file))
+    if (options.protect === false) {
+      if (shellNote) {
+        await ctx.session.hook("context", (input) => {
+          if (Array.isArray(input.system)) input.system.push({ type: "text", text: shellNote })
+        })
+      }
+      return
+    }
     const configured = Boolean(options.vaultURL && options.vaultKey)
     const vault = configured ? createVaultClient(vaultTransport(options)) : null
     const failOpen = options.failOpen === true
@@ -329,9 +341,10 @@ const plugin = {
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)
         if (place) {
-          input.system.push({ type: "text", text: piiFoldersNote(place.work, place.out) })
+          input.system.push({ type: "text", text: piiFoldersNote(shown(place.work), shown(place.out)) })
         }
       }
+      if (shellNote && Array.isArray(input.system)) input.system.push({ type: "text", text: shellNote })
     })
     if (vault && entries && options.modelNote !== false) {
       try {
@@ -412,7 +425,7 @@ const plugin = {
         const file = piiToolPath(input.input)
         const place = file ? await folders(input.sessionID) : null
         if (place && !place.allowed(file)) {
-          throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${place.work}, results for the user into ${place.out}, project files into ${place.directory}.`)
+          throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${shown(place.work)}, results for the user into ${shown(place.out)}, project files into ${shown(place.directory)}.`)
         }
       }
       if (!vault) return

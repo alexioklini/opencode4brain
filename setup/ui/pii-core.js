@@ -495,11 +495,38 @@ function piiRestoreText(text, map, escape) {
 // A value turned back into a search pattern, a shell command or a script counts there as the
 // text it is: "(0662) 123-456" in a regular expression, "O'Brien" between single quotes, "Anna
 // Berger" as one word. Which fields have such a syntax, by tool (opencode 2.4.4); every other
-// field gets the value as it is. Shell commands on Windows stay as they are: there the shell is
-// Git Bash, PowerShell or cmd, and the plugin cannot tell which.
+// field gets the value as it is. A shell command on Windows is escaped like on macOS when the
+// shell is Git Bash (brain-setup sets it up so); under PowerShell or cmd it stays as it is.
 
-function piiPlatform() {
-  return typeof process !== "undefined" && process && typeof process.platform === "string" ? process.platform : ""
+const piiProcess = () => (typeof process !== "undefined" && process ? process : null)
+
+// Whether opencode runs commands in Git Bash on Windows: SHELL names a POSIX shell, or, without
+// SHELL, OPENCODE_GIT_BASH_PATH names bash.
+function piiWindowsBash(env) {
+  const name = (value) => String(value || "").split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, "")
+  const vars = env || {}
+  return /^(ba|z)?sh$/.test(name(vars.SHELL) || name(vars.OPENCODE_GIT_BASH_PATH))
+}
+
+// Where tool calls run: the platform, on Windows "win32-bash" when the shell is Git Bash.
+function piiPlatform(platform, env) {
+  const host = piiProcess()
+  const where = platform !== undefined ? platform : host && typeof host.platform === "string" ? host.platform : ""
+  return where === "win32" && piiWindowsBash(env !== undefined ? env : host && host.env) ? "win32-bash" : where
+}
+const piiWindows = (where) => where === "win32" || where === "win32-bash"
+const piiPosixShell = (where) => !piiWindows(where) || where === "win32-bash"
+
+// Told to every model on Windows with Git Bash (`piiPlatform`), the same text every turn.
+const PII_SHELL_NOTE_WINDOWS = [
+  "The shell is Git Bash on Windows.",
+  'Write paths with forward slashes and in double quotes: "C:/Users/…", a network share as "//server/share/…"; never /c/… and never backslashes.',
+  "Do not call cmd or powershell from the shell.",
+  "To read, write or search files prefer the read, write, edit, grep and glob tools.",
+].join(" ")
+
+function piiShellNote(where) {
+  return where === "win32-bash" ? PII_SHELL_NOTE_WINDOWS : ""
 }
 
 // field -> kind of text for a call of `name`; `args` (when known) tells a literal grep from a regex one.
@@ -526,7 +553,7 @@ function piiRegexEscape(value) {
 
 // Windows globs take a backslash as a path separator: a character class instead.
 function piiGlobEscape(value, platform) {
-  return platform === "win32" ? value.replace(/[*?[\]{},]/g, "[$&]") : value.replace(/[\\*?[\]{}!,]/g, "\\$&")
+  return piiWindows(platform) ? value.replace(/[*?[\]{},]/g, "[$&]") : value.replace(/[\\*?[\]{}!,]/g, "\\$&")
 }
 
 // The context of every character of a POSIX shell command (sh, bash, zsh): plain (outside quotes,
@@ -689,7 +716,7 @@ function piiRestoreIn(kind, text, map, platform) {
   const each = (escape) => text.replace(PII_TOKEN, (token, a, b, c, at) => piiHasToken(map, token) ? escape(map[token], at) : token)
   if (kind === "regex") return each(piiRegexEscape)
   if (kind === "glob") return each((value) => piiGlobEscape(value, where))
-  if (kind === "shell" && where !== "win32") {
+  if (kind === "shell" && piiPosixShell(where)) {
     const kinds = piiShellKinds(text)
     return each((value, at) => piiShellValue(value, kinds[at]))
   }
@@ -734,9 +761,9 @@ function piiEscapeView(kind, text, platform) {
   let step = null
   const escaped = (set, at) => text[at] === "\\" && at + 1 < text.length && set.includes(text[at + 1]) ? [text[at + 1], 2] : null
   if (kind === "regex") step = (at) => escaped(PII_REGEX_META, at)
-  else if (kind === "glob" && where === "win32") step = (at) => text[at] === "[" && text[at + 2] === "]" && "*?[]{},".includes(text[at + 1]) ? [text[at + 1], 3] : null
+  else if (kind === "glob" && piiWindows(where)) step = (at) => text[at] === "[" && text[at + 2] === "]" && "*?[]{},".includes(text[at + 1]) ? [text[at + 1], 3] : null
   else if (kind === "glob") step = (at) => escaped(PII_GLOB_META, at)
-  else if (kind === "shell" && where !== "win32") {
+  else if (kind === "shell" && piiPosixShell(where)) {
     const kinds = piiShellKinds(text)
     step = (at) => {
       const here = kinds[at]

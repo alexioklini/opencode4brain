@@ -9,6 +9,9 @@ process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
 delete process.env.OPENCODE_CONFIG
 // No Python environment is set up while the hooks are tested (test/office.test.mjs does that).
 process.env.OPENCODE4BRAIN_OFFICE = "off"
+// The shell is a POSIX one everywhere, on Windows Git Bash: shell commands are escaped the same
+// on every machine (under PowerShell they would stay as they are, test/core.test.mjs).
+process.env.SHELL = "/bin/bash"
 const root = fileURLToPath(new URL("..", import.meta.url))
 execFileSync("node", ["build.mjs"], { cwd: root, stdio: "ignore" })
 const plugin = (await import("../dist/server.js?" + Date.now())).default
@@ -39,6 +42,8 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
   // No folders are made in the user's Documents while the hooks are tested; the tests of the
   // folders name their own.
   if (options && options.folders === undefined) options = { ...options, folders: false }
+  // Nor the note about the shell on Windows; its own test turns it on.
+  if (options && options.shellNote === undefined) options = { ...options, shellNote: false }
   const hooks = {}
   const stub = vaultStub(script)
   const previous = globalThis.fetch
@@ -57,6 +62,8 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
 }
 
 const OPTIONS = { vaultURL: "http://vault.test/", vaultKey: "geheim" }
+// Paths are told to the model with `/` on Windows.
+const slashes = (file) => (process.platform === "win32" ? file.replace(/\\/g, "/") : file)
 const request = (sessionID = "ses_1") => ({
   sessionID, model: { providerID: "llmrouter", modelID: "epos-5.3" },
   system: [{ type: "text", text: "System" }],
@@ -575,7 +582,7 @@ test("folders of a chat: told to the model, helper files are its own, a write ou
     assert.deepEqual(sent.filter((item) => item.source).map((item) => item.mode), ["vault", "full", "full"],
       "the helper file of this chat: known values only; a result and another chat's helper file: in full")
     const note = input.system.at(-1).text
-    assert.ok(note.includes(path.join(folders.work, "ses_1")) && note.includes(folders.output), note)
+    assert.ok(note.includes(slashes(path.join(folders.work, "ses_1"))) && note.includes(slashes(folders.output)), note)
     assert.ok(!sent.some((item) => item.text.includes("Helper files")), "the note is not sent to the vault")
     assert.ok(fs.existsSync(path.join(folders.work, "ses_1")) && fs.existsSync(folders.output), "the folders are made")
 
@@ -664,7 +671,8 @@ test("folders: a relative first choice lies in the chat's directory; the fallbac
       const input = request(sessionID)
       await host.hooks.context(input)
       const note = input.system.at(-1).text
-      return [note.match(/go into (\S+) Results/)[1], note.match(/exports\) go into (\S+) unless/)[1]]
+      // Told with `/` on Windows; compared as the paths they are.
+      return [note.match(/go into (\S+) Results/)[1], note.match(/exports\) go into (\S+) unless/)[1]].map(path.normalize)
     } finally {
       host.restore()
     }
@@ -685,8 +693,9 @@ test("folders: a relative first choice lies in the chat's directory; the fallbac
   assert.deepEqual(await told(fallbacks, "ses_p"), fallen("ses_p"), "no first choice: the fallback")
   // A fallback that is not an absolute path is not one: the default is taken. With a home and a
   // temp folder of the test's own, so that nothing is made in the user's Documents.
-  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, TMPDIR: process.env.TMPDIR }
-  Object.assign(process.env, { HOME: path.join(tmp, "heim"), USERPROFILE: path.join(tmp, "heim"), TMPDIR: path.join(tmp, "temp") })
+  // os.tmpdir() reads TMPDIR, on Windows TEMP and TMP.
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP }
+  Object.assign(process.env, { HOME: path.join(tmp, "heim"), USERPROFILE: path.join(tmp, "heim"), TMPDIR: path.join(tmp, "temp"), TEMP: path.join(tmp, "temp"), TMP: path.join(tmp, "temp") })
   fs.mkdirSync(path.join(tmp, "temp"))
   try {
     const standard = await told({ work: "x", output: "y", workFallback: "relativ", outputFallback: "auch/relativ" }, "ses_none")
@@ -698,4 +707,42 @@ test("folders: a relative first choice lies in the chat's directory; the fallbac
     }
   }
   fs.chmodSync(locked, 0o755)
+})
+
+test("on Windows with Git Bash every model is told how to write paths, the same text every turn", async () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")
+  const shell = process.env.SHELL
+  const sessions = { ses_1: { id: "ses_1", model: CLOUD } }
+  const system = async (options) => {
+    const host = await load(options, { sessions })
+    try {
+      const input = request()
+      await host.hooks.context(input)
+      const again = request()
+      await host.hooks.context(again)
+      assert.deepEqual(again.system, input.system, "the same every turn")
+      return input.system.map((part) => part.text)
+    } finally {
+      host.restore()
+    }
+  }
+  try {
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" })
+    process.env.SHELL = "C:\\Program Files\\Git\\bin\\bash.exe"
+    const told = await system({ ...OPTIONS, shellNote: true })
+    const note = told.find((text) => text.includes("Git Bash"))
+    assert.ok(note && /forward slashes/.test(note) && told.at(-1) === note, JSON.stringify(told))
+    assert.equal(told.filter((text) => text === note).length, 1)
+    const local = await system({ ...OPTIONS, shellNote: true, localModels: ["llmrouter/epos-5.3"] })
+    assert.ok(local.includes(note), "also a local model")
+    const off = await system({ protect: false, shellNote: true })
+    assert.deepEqual(off, ["System", note], "also without the PII protection")
+    assert.ok(!(await system({ ...OPTIONS, shellNote: false })).includes(note), "shellNote: false")
+    process.env.SHELL = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    assert.ok(!(await system({ ...OPTIONS, shellNote: true })).some((text) => text.includes("Git Bash")), "not under PowerShell")
+  } finally {
+    Object.defineProperty(process, "platform", platform)
+    process.env.SHELL = shell
+  }
+  assert.ok(!(await system({ ...OPTIONS, shellNote: true })).some((text) => text.includes("Git Bash")), "not on macOS or Linux")
 })
