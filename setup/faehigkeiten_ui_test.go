@@ -30,14 +30,14 @@ check(ctx.faehPage('skills').includes('spinner') && !ctx.faehSide().includes('co
 
 const bad = '<img src=x onerror=1>';
 ctx.state.faeh.skills = { mayAdd: true, list: [
-  { id: 'office-files', name: 'office-files', description: 'Office', given: true, version: '0.19.1', mode: 'always', fixed: true, text: 'Lies ' + bad },
-  { id: 'kredit', name: 'kredit', description: 'Prüfliste ' + bad, given: false, mode: 'ask', fixed: false, dir: '/Users/x/cfg/skills/kredit', text: 'Prüfe.' },
+  { id: 'office-files', name: 'office-files', description: 'Office', given: true, version: '0.19.1', mode: 'always', text: 'Lies ' + bad },
+  { id: 'kredit', name: 'kredit', description: 'Prüfliste ' + bad, given: false, mode: 'ask', dir: '/Users/x/cfg/skills/kredit', text: 'Prüfe.' },
 ] };
 ctx.state.faeh.connectors = { mayAdd: false, list: [
-  { id: 'kern', name: 'Kernbanksystem', description: 'Konten', given: true, mode: 'always', fixed: true, local: false, address: 'https://kern.intern/x', auth: 'login', state: 'ok', editable: false },
-  { id: 'tickets', name: 'Tickets ' + bad, description: '', given: false, mode: 'ask', fixed: false, local: false, address: 'https://t.intern/x', auth: 'login', state: 'login', editable: true },
-  { id: 'notizen', name: 'Notizen', description: '', given: false, mode: 'always', fixed: false, local: true, address: 'notizen-dienst', auth: 'key', has_key: true, state: 'err', editable: true },
-  { id: 'aus', name: 'Abgeschaltet', description: '', given: false, mode: 'off', fixed: false, local: false, address: 'https://a.intern', auth: 'none', state: 'off', editable: false },
+  { id: 'kern', name: 'Kernbanksystem', description: 'Konten', given: true, mode: 'always', local: false, address: 'https://kern.intern/x', auth: 'login', state: 'ok', editable: false },
+  { id: 'tickets', name: 'Tickets ' + bad, description: '', given: false, mode: 'ask', local: false, address: 'https://t.intern/x', auth: 'login', state: 'login', editable: true },
+  { id: 'notizen', name: 'Notizen', description: '', given: false, mode: 'always', local: true, address: 'notizen-dienst', auth: 'key', has_key: true, state: 'err', editable: true },
+  { id: 'aus', name: 'Abgeschaltet', description: '', given: false, mode: 'off', local: false, address: 'https://a.intern', auth: 'none', state: 'off', editable: false },
 ] };
 
 let html = ctx.faehSide();
@@ -46,7 +46,7 @@ check(html.includes('Skills') && html.includes('Konnektoren') && html.includes('
 // The list of the skills: »Neu«, the tabs, per row the origin, the level and »Öffnen«.
 html = ctx.faehPage('skills');
 check(html.includes('id="f-new"') && ['Alle', 'Eigene', 'Vorgegeben', 'Aus', 'Auf Anfrage', 'Immer dabei', 'Öffnen'].every((w) => html.includes('>' + w + '<')), 'skills list', html);
-check(count(html, 'list-row') === 2 && count(html, ' disabled') === 1, 'skills rows, the fixed one locked', html);
+check(count(html, 'list-row') === 2 && !html.includes(' disabled'), 'skills rows, every level can be changed', html);
 ctx.state.faeh.tab.skills = 'own';
 html = ctx.faehPage('skills');
 check(count(html, 'list-row') === 1 && html.includes('kredit') && !html.includes('office-files'), 'tab Eigene', html);
@@ -61,15 +61,15 @@ check(!html.includes(bad) && html.includes(esc(bad)), 'names are escaped', html)
 ctx.state.faeh.connectors.mayAdd = true;
 check(ctx.faehPage('connectors').includes('id="f-new"'), 'Neu with the permission');
 
-// A given skill: description and version as text, nothing to change.
+// A given skill: description, version and the Anleitung as text, only the level to change.
 html = ctx.skillPage('office-files');
-check(html.includes('Version') && html.includes('0.19.1') && !html.includes('Anleitung') && !html.includes('<input') && !html.includes('Entfernen') && !html.includes('Bearbeiten') && !html.includes('Agenten'), 'given skill', html);
-check(html.includes('i lock') && count(html, 'data-fmode=') === 3 && count(html, ' disabled') === 3, 'fixed level', html);
+check(html.includes('Version') && html.includes('0.19.1') && html.includes('Anleitung') && html.includes('Lies ' + esc(bad)) && !html.includes('<input') && !html.includes('Entfernen') && !html.includes('Bearbeiten') && !html.includes('Agenten'), 'given skill', html);
+check(!html.includes('i lock') && count(html, 'data-fmode=') === 3 && !html.includes(' disabled'), 'the level can be changed', html);
 check(!html.includes(bad), 'the text is escaped', html);
 // An own skill: name, description, folder, »Bearbeiten«, »Entfernen«.
 html = ctx.skillPage('kredit');
 check(['Name', 'Beschreibung', 'Ordner'].every((w) => html.includes('<label>' + w + '</label>')) && html.includes('~/cfg/skills/kredit') && html.includes('id="fs-open"') &&
-  html.includes('id="fs-edit"') && html.includes('id="f-remove"') && !html.includes('Version') && !html.includes(' disabled'), 'own skill', html);
+  html.includes('Anleitung') && html.includes('Prüfe.') && html.includes('id="fs-edit"') && html.includes('id="f-remove"') && !html.includes('Version') && !html.includes(' disabled'), 'own skill', html);
 check(!html.includes(bad), 'the description is escaped', html);
 check(ctx.skillPage('fehlt').includes('Diesen Skill gibt es nicht mehr.'), 'a skill that is gone');
 
@@ -121,7 +121,7 @@ func TestFaehUIPages(t *testing.T) {
 
 // The words of the window and of the answers: nothing of the inside (»GUI ohne Interna«).
 func TestFaehWordsWithoutJargon(t *testing.T) {
-	for _, text := range []string{capFailed, capFixed, skillGone, connectorGone, connectorForbidden, errTooLarge.Error()} {
+	for _, text := range []string{capFailed, skillGone, connectorGone, connectorForbidden, errTooLarge.Error()} {
 		for _, word := range []string{"MCP", "Server", "JSON", "opencode", "SKILL"} {
 			if strings.Contains(text, word) {
 				t.Errorf("%q names %s", text, word)
@@ -175,14 +175,14 @@ const drawBar = () => { bar.kids = []; ctx.capBarButtons(bar, chat); };
 const chat = { id: 's1', directory: '/x' };
 const bad = '<img src=x onerror=1>';
 const skills = (kredit, office) => ({ changed: kredit || !office, items: [
-  { name: 'office-files', title: 'Office-Dateien', description: 'Word', on: office, preset: true, fixed: false },
-  { name: 'kredit', title: 'kredit ' + bad, on: kredit, preset: false, fixed: false },
-  { name: 'fest', title: 'Vorgabe', on: true, preset: true, fixed: true } ] });
+  { name: 'office-files', title: 'Office-Dateien', description: 'Word', on: office, preset: true },
+  { name: 'kredit', title: 'kredit ' + bad, on: kredit, preset: false },
+  { name: 'fest', title: 'Vorgabe', on: true, preset: true } ] });
 const connectors = { changed: false, items: [
-  { name: 'kalender', title: 'Kalender', on: false, preset: false, fixed: false, state: 'login' },
-  { name: 'notizen', title: 'Notizen', on: true, preset: true, fixed: false, state: 'err' },
-  { name: 'kern', title: 'Kernbanksystem', on: true, preset: true, fixed: true, state: 'ok' },
-  { name: 'post', title: 'Post', on: true, preset: true, fixed: false, state: 'wait' } ] };
+  { name: 'kalender', title: 'Kalender', on: false, preset: false, state: 'login' },
+  { name: 'notizen', title: 'Notizen', on: true, preset: true, state: 'err' },
+  { name: 'kern', title: 'Kernbanksystem', on: true, preset: true, state: 'ok' },
+  { name: 'post', title: 'Post', on: true, preset: true, state: 'wait' } ] };
 (async () => {
   // Nothing is drawn before the answers are there; each kind is asked once.
   drawBar(); drawBar();
@@ -207,7 +207,7 @@ const connectors = { changed: false, items: [
   check(html.includes('Skills in diesem Chat') && html.includes('placeholder="Suchen"') && html.includes('>Dabei<') && html.includes('>Nicht dabei<') &&
     html.includes('id="fpop-reset" disabled') && html.includes('Zurücksetzen') && !html.includes('Verwalten'), 'the window', html);
   check(html.indexOf('Office-Dateien') < html.indexOf('>Nicht dabei<') && html.indexOf('kredit') > html.indexOf('>Nicht dabei<'), 'the groups', html);
-  check(count(html, 'data-fset=') === 2 && count(html, 'w-tog') === 2 && count(html, '<i lock>') === 1 && !html.includes('data-fset="fest"'), 'a lock instead of a switch', html);
+  check(count(html, 'data-fset=') === 3 && count(html, 'w-tog') === 3 && !html.includes('<i lock>') && html.includes('data-fset="fest"'), 'a switch for every entry, also for one »Immer dabei« from the manifest', html);
   check(!html.includes(bad) && html.includes(esc(bad)), 'names are escaped', html);
   check(calls.length === 3 && calls[2][0] === 'skills/chat' && !('name' in calls[2][1]), 'the newest state is fetched');
   await release(skills(false, true));
@@ -239,8 +239,8 @@ const connectors = { changed: false, items: [
   await release(skills(false, true));
   // A failure says so and the window shows the last good state.
   popup.querySelectorAll('[data-fset]').filter((x) => x.dataset.fset === 'kredit')[0].onclick();
-  await release(new Error('Diese Einstellung ist vorgegeben.'));
-  check(toasts.join() === 'Diese Einstellung ist vorgegeben.' && popup.html.indexOf('kredit') > popup.html.indexOf('>Nicht dabei<'), 'failure', popup.html);
+  await release(new Error('Das hat nicht geklappt.'));
+  check(toasts.join() === 'Das hat nicht geklappt.' && popup.html.indexOf('kredit') > popup.html.indexOf('>Nicht dabei<'), 'failure', popup.html);
   // A second click on the button closes the window.
   b.onclick();
   check(popup === null && !b.classList.contains('on'), 'closed');
@@ -249,7 +249,7 @@ const connectors = { changed: false, items: [
   bar.kids[1].onclick();
   html = popup.html;
   check(html.includes('Konnektoren in diesem Chat') && html.includes('<span>Anmeldung nötig</span>') && html.includes('<span>Nicht erreichbar</span>') &&
-    html.includes('<span>wird verbunden</span>') && count(html, '<i lock>') === 1 && count(html, 'data-fset=') === 3 && !html.includes('Verwalten'), 'connectors', html);
+    html.includes('<span>wird verbunden</span>') && !html.includes('<i lock>') && count(html, 'data-fset=') === 4 && !html.includes('Verwalten'), 'connectors', html);
   check(bar.kids[1].classList.contains('on') && !b.classList.contains('on'), 'the other button is not pressed');
   await release(connectors);
 

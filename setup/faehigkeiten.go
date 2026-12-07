@@ -37,7 +37,6 @@ const (
 	ownConnectorsEnv   = "BRAIN_SETUP_OWN_CONNECTORS" // development and tests: own connectors allowed
 	connectorKeyEnv    = "API_KEY"                    // how a program on this device gets its key
 	capFailed          = "Das hat nicht geklappt."
-	capFixed           = "Diese Einstellung ist vorgegeben."
 	skillGone          = "Diesen Skill gibt es nicht mehr."
 	connectorGone      = "Diesen Konnektor gibt es nicht mehr."
 	connectorForbidden = "Eigene Konnektoren sind auf diesem Gerät nicht erlaubt."
@@ -69,9 +68,10 @@ var (
 
 // ---- what the manifest says ------------------------------------------------------------------
 
+// capabilityRule: a level the manifest suggests. The user may always change it; an older
+// »fixed« in the manifest is read over.
 type capabilityRule struct {
-	Mode  string `json:"mode,omitempty"`
-	Fixed bool   `json:"fixed,omitempty"`
+	Mode string `json:"mode,omitempty"`
 }
 
 type capabilityPolicy struct {
@@ -79,8 +79,6 @@ type capabilityPolicy struct {
 	Connectors    map[string]capabilityRule `json:"connectors,omitempty"`
 	OwnConnectors bool                      `json:"own_connectors,omitempty"`
 }
-
-func (r capabilityRule) fixed() bool { return r.Fixed && validMode(r.Mode) }
 
 func (p *capabilityPolicy) skill(name string) capabilityRule {
 	if p == nil {
@@ -113,19 +111,17 @@ func (p *capabilityPolicy) givenConnector(name string) bool {
 
 func validMode(m string) bool { return m == "off" || m == "ask" || m == "always" }
 
-// level: the fixed one, else the user's, else the manifest's default, else by origin.
-func level(rule capabilityRule, stored string, given bool) (string, bool) {
+// level: the user's, else the manifest's default, else by origin.
+func level(rule capabilityRule, stored string, given bool) string {
 	switch {
-	case rule.fixed():
-		return rule.Mode, true
 	case validMode(stored):
-		return stored, false
+		return stored
 	case validMode(rule.Mode):
-		return rule.Mode, false
+		return rule.Mode
 	case given:
-		return "always", false
+		return "always"
 	}
-	return "ask", false
+	return "ask"
 }
 
 // ---- the levels file -------------------------------------------------------------------------
@@ -190,7 +186,6 @@ type skillView struct {
 	Given       bool   `json:"given"`
 	Version     string `json:"version,omitempty"`
 	Mode        string `json:"mode"`
-	Fixed       bool   `json:"fixed"`
 	Dir         string `json:"dir,omitempty"` // own skills only
 	Text        string `json:"text"`
 }
@@ -342,7 +337,7 @@ func (e *env) skillList(p *capabilityPolicy, levels *capLevels) []skillView {
 		if !ok {
 			continue
 		}
-		s.Mode, s.Fixed = level(p.skill(s.ID), levels.Skills[s.ID], s.Given)
+		s.Mode = level(p.skill(s.ID), levels.Skills[s.ID], s.Given)
 		if !s.Given {
 			s.Dir = dir
 		}
@@ -381,9 +376,6 @@ func (e *env) skillMode(id, mode string, p *capabilityPolicy) error {
 	}
 	if _, _, err := e.skill(id); err != nil {
 		return err
-	}
-	if p.skill(id).fixed() {
-		return errors.New(capFixed)
 	}
 	levels := e.loadLevels()
 	levels.Skills[id] = mode
@@ -597,7 +589,6 @@ type connectorView struct {
 	Description string `json:"description"`
 	Given       bool   `json:"given"`
 	Mode        string `json:"mode"`
-	Fixed       bool   `json:"fixed"`
 	Local       bool   `json:"local"`   // a program on this device, else an address in the net
 	Address     string `json:"address"` // the address, or the program with its arguments
 	Auth        string `json:"auth"`    // login · key · none
@@ -736,7 +727,7 @@ func (c connectorEntry) auth(info connectorInfo) string {
 // connectorLevel: the file decides whether a connector is off; the level says how it takes part
 // when on. Without a level a connector is »Auf Anfrage«, wherever it comes from – so the plugin
 // konnektoren/ (terminal, desktop), which cannot read the manifest, reckons the same.
-func connectorLevel(c connectorEntry, p *capabilityPolicy, levels *capLevels) (string, bool) {
+func connectorLevel(c connectorEntry, p *capabilityPolicy, levels *capLevels) string {
 	stored := levels.Connectors[c.name]
 	if c.disabled() {
 		stored = "off"
@@ -792,7 +783,7 @@ func (e *env) connectorsView(p *capabilityPolicy, states map[string]string) ([]c
 		if v.Name == "" {
 			v.Name = c.name
 		}
-		v.Mode, v.Fixed = connectorLevel(c, p, levels)
+		v.Mode = connectorLevel(c, p, levels)
 		if v.Auth == "key" {
 			data, _ := os.ReadFile(filepath.Join(e.configDir(), connectorKeyFile(c.name)))
 			v.HasKey = strings.TrimSpace(string(data)) != ""
@@ -1172,9 +1163,6 @@ func (e *env) connectorRemove(name string, p *capabilityPolicy) error {
 func (e *env) connectorMode(name, mode string, p *capabilityPolicy) error {
 	if !validMode(mode) {
 		return errors.New(capFailed)
-	}
-	if p.connector(name).fixed() {
-		return errors.New(capFixed)
 	}
 	levels := e.loadLevels()
 	levels.Connectors[name] = mode

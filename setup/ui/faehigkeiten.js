@@ -2,13 +2,13 @@
    ($, esc, api, sheet, go, …) it uses when its functions are called.
 
    Two menu entries, each with a list built like »Wissen« (tabs, the level per row, »Öffnen«) and a
-   page of settings per entry. Every entry has one of three levels. What comes centrally is shown
-   and only its level can be changed, unless that is fixed too; own skills and – where allowed –
-   own connectors are managed here.
+   page of settings per entry. Every entry has one of three levels, which the user may always
+   change – a level that comes centrally is only a default. What comes centrally is shown; own
+   skills and – where allowed – own connectors are managed here.
 
    Above a chat stand »Skills« and »Konnektoren« with the number this chat uses; each opens a
    window like the one of »Wissen« (search, »Dabei«, »Nicht dabei«, a switch per entry,
-   »Zurücksetzen«). What is fixed centrally shows a lock there.
+   »Zurücksetzen«). What is »Aus« is not listed there.
 
    A connector that can raise events lists them on its page, each with the agents that start on
    it and »+ Agent«. The same lists fill »Wenn etwas passiert« of an execution (local.js): the
@@ -64,11 +64,11 @@ function fOptions(list, cur) {
   return list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
 }
 function fOrigin(x) { return x.given ? 'Vorgegeben' : 'Eigene'; }
-// The level of an entry as three buttons; fixed centrally: a lock, nothing to press.
+// The level of an entry as three buttons.
 function fModeSeg(x) {
   return '<div class="seg w-seg">' + F_MODES.map(function (m) {
-    return '<button data-fmode="' + m[0] + '" class="' + (x.mode === m[0] ? 'on' : '') + '"' + (x.fixed ? ' disabled' : '') + '>' + m[1] + '</button>';
-  }).join('') + '</div>' + (x.fixed ? '<span class="f-lock" title="Vorgegeben">' + icon('lock') + '</span>' : '');
+    return '<button data-fmode="' + m[0] + '" class="' + (x.mode === m[0] ? 'on' : '') + '">' + m[1] + '</button>';
+  }).join('') + '</div>';
 }
 function fRow(label, html) { return '<div class="f-row"><label>' + label + '</label><div class="f-val">' + html + '</div></div>'; }
 function fText(v) { return '<span>' + (v ? esc(v) : '–') + '</span>'; }
@@ -104,7 +104,7 @@ function faehPage(kind) {
     var st = kind === 'connectors' && x.mode !== 'off' && F_STATE[x.state] ? ' · ' + F_STATE[x.state][2] : '';
     return '<div class="list-row w-row">' + fIcon(kind) +
       '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + fOrigin(x) + st + '</span></span>' +
-      '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Im Chat"' + (x.fixed ? ' disabled' : '') + '>' + fOptions(F_MODES, x.mode) + '</select></span>' +
+      '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Im Chat">' + fOptions(F_MODES, x.mode) + '</select></span>' +
       '<button class="btn btn-sm" data-fopen="' + esc(x.id) + '">Öffnen</button></div>';
   }).join('') + '</div>'
     : '<div class="empty-card">' + tile(F[kind].icon, 'slate') + '<div><b>' + (tab ? 'Hier ist nichts.' : 'Noch nichts angelegt') + '</b></div></div>';
@@ -162,9 +162,9 @@ function skillPage(id) {
       (own ? fRow('Ordner', '<span title="' + esc(s.dir) + '">' + esc(shortPath(s.dir)) + '</span><button class="btn btn-sm" id="fs-open">Öffnen</button>')
         : s.version ? fRow('Version', fText(s.version)) : '') +
     '</div>' +
-    // The text of a skill we deliver is written for the model (English, paths): not shown.
-    (own ? fSub('Anleitung', '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>') +
-      '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' : '') +
+    // The text is shown for every skill; only an own one can be edited.
+    fSub('Anleitung', own ? '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>' : '') +
+      '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' +
     (own ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
 }
 function bindSkill(id) {
@@ -519,11 +519,10 @@ function capPopover(anchor, kind, c) {
     var d = JSON.parse(JSON.stringify(good || { items: [] }));
     (flight ? [flight] : []).concat(queue).forEach(function (b) {
       (d.items || []).forEach(function (x) {
-        if (x.fixed) return;
         if (b.reset) x.on = !!x.preset;
         else if (b.name === x.name) x.on = b.on;
       });
-      if (b.reset || b.name) d.changed = (d.items || []).some(function (x) { return !x.fixed && !!x.on !== !!x.preset; });
+      if (b.reset || b.name) d.changed = (d.items || []).some(function (x) { return !!x.on !== !!x.preset; });
     });
     return d;
   };
@@ -548,8 +547,6 @@ function capPopover(anchor, kind, c) {
   var row = function (x) {
     var sub = kind === 'connectors' && FC_STATE[x.state] ? '<span>' + FC_STATE[x.state] + '</span>' : '';
     var inner = '<span class="w-pop-ic">' + icon(F[kind].icon) + '</span><span class="w-pop-t"><b>' + esc(x.title || x.name) + '</b>' + sub + '</span>';
-    // »Immer dabei«, fixed centrally: a lock, nothing to switch
-    if (x.fixed) return '<div class="w-pop-item' + (x.on ? ' on' : '') + '" style="cursor:default">' + inner + '<span class="f-lock" title="Vorgegeben">' + icon('lock') + '</span></div>';
     return '<button class="w-pop-item' + (x.on ? ' on' : '') + '" data-fset="' + esc(x.name) + '" role="switch" aria-checked="' + (x.on ? 'true' : 'false') + '">' +
       inner + '<span class="w-tog"></span></button>';
   };

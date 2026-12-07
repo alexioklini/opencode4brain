@@ -10,34 +10,34 @@ const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ konnParseLevels, konnLevel, konnRule, konnOn, konnSkillEntries, konnConnectorEntries,
   konnSwitchRules, konnResetRules, konnChanged, konnGroups, konnLine, konnMessage, konnReadDevice, createKonnStore,
-  KONN_FIXED, KONN_FAILED, KONN_CHILD, KONN_GONE, KONN_SKILL_MARKERS })`, {})
+  KONN_FAILED, KONN_CHILD, KONN_GONE, KONN_SKILL_MARKERS })`, {})
 
 const FOREIGN = [{ action: "question", resource: "*", effect: "deny" }, { action: "skill", resource: "*", effect: "ask" }]
 const byID = (entries) => Object.fromEntries(plain(entries).map((entry) => [entry.id, entry]))
 
-test("the levels file: valid levels only, titles, the fixed and the suggested ones; a broken file is an empty one", () => {
+test("the levels file: valid levels only, titles, the suggested ones; an old fixed part and a broken file count for nothing", () => {
   const levels = plain(core.konnParseLevels(JSON.stringify({
     skills: { a: "off", b: "immer", c: "ask" }, connectors: { crm: "always" },
     connector_info: { crm: { title: " Kundendaten ", description: "x" }, leer: { title: "" } },
     fixed: { skills: { c: "always" }, connectors: { crm: "bogus" } }, defaults: { skills: { a: "ask", d: "x" }, connectors: { mail: "always" } }, later: 1,
   })))
-  assert.deepEqual(levels, { skills: { a: "off", c: "ask" }, connectors: { crm: "always" }, titles: { crm: "Kundendaten" }, fixed: { skills: { c: "always" }, connectors: {} },
+  assert.deepEqual(levels, { skills: { a: "off", c: "ask" }, connectors: { crm: "always" }, titles: { crm: "Kundendaten" },
     defaults: { skills: { a: "ask" }, connectors: { mail: "always" } } })
   for (const text of ["", "{", "[]", "null", '"x"']) {
-    assert.deepEqual(plain(core.konnParseLevels(text)), { skills: {}, connectors: {}, titles: {}, fixed: { skills: {}, connectors: {} }, defaults: { skills: {}, connectors: {} } })
+    assert.deepEqual(plain(core.konnParseLevels(text)), { skills: {}, connectors: {}, titles: {}, defaults: { skills: {}, connectors: {} } })
   }
 })
 
-test("level: fixed, else stored, else suggested, else ours „always“ and everything else „ask“", () => {
-  assert.deepEqual(plain(core.konnLevel("ask", "always", "off", true)), { mode: "ask", fixed: true })
-  assert.deepEqual(plain(core.konnLevel(undefined, "off", "always", true)), { mode: "off", fixed: false })
-  assert.deepEqual(plain(core.konnLevel(undefined, "", "ask", true)), { mode: "ask", fixed: false })
-  assert.deepEqual(plain(core.konnLevel(undefined, undefined, "bogus", true)), { mode: "always", fixed: false })
-  assert.deepEqual(plain(core.konnLevel(undefined, "", undefined, false)), { mode: "ask", fixed: false })
+test("level: stored, else suggested, else ours „always“ and everything else „ask“", () => {
+  assert.equal(core.konnLevel("always", "off", true), "always")
+  assert.equal(core.konnLevel("off", "always", true), "off")
+  assert.equal(core.konnLevel("", "ask", true), "ask")
+  assert.equal(core.konnLevel(undefined, "bogus", true), "always")
+  assert.equal(core.konnLevel("", undefined, false), "ask")
 })
 
-// The same table the Brain-Agent app is to be held against (setup/): level, „dabei“, „umschaltbar“.
-test("the shared table of cases: level, taking part and switchable for every skill and connector", () => {
+// The same table the Brain-Agent app is to be held against (setup/): level and „dabei“.
+test("the shared table of cases: level and taking part for every skill and connector", () => {
   const table = JSON.parse(readFileSync(new URL("./stufen-faelle.json", import.meta.url), "utf8"))
   assert.ok(table.cases.length >= 10)
   for (const one of table.cases) {
@@ -49,7 +49,7 @@ test("the shared table of cases: level, taking part and switchable for every ski
       : core.konnConnectorEntries(one.items.map((item) => ({ name: item.id, status: { status: item.disabled ? "disabled" : "connected" } })), levels, one.rules))
     assert.deepEqual(one.expect.map((line) => line.id), one.items.map((item) => item.id), one.name + ": one line per item")
     const got = one.expect.map(({ id }) => (entries[id]
-      ? { id, mode: entries[id].mode, on: entries[id].on, switchable: !entries[id].locked }
+      ? { id, mode: entries[id].mode, on: entries[id].on }
       : { id, mode: "off" }))
     assert.deepEqual(got, one.expect, one.name)
     assert.ok(Object.values(entries).every((entry) => entry.mode !== "off"), one.name + ": „Aus“ is not listed")
@@ -76,10 +76,10 @@ test("taking part: „always“ unless denied, „ask“ only when allowed; fore
 test("skills: ours with their names and „always“, others „ask“, „Aus“ is not listed", () => {
   const entries = byID(core.konnSkillEntries(SKILLS, core.konnParseLevels(LEVELS), MARKED, [core.konnRule("skill", "eigener", "allow")]))
   assert.deepEqual(Object.keys(entries).sort(), ["brain-agenten", "eigener", "llm-wiki", "office-files"])
-  assert.deepEqual(entries["office-files"], { id: "office-files", name: "Office-Dateien", note: "", mode: "always", fixed: false, locked: false, on: true })
+  assert.deepEqual(entries["office-files"], { id: "office-files", name: "Office-Dateien", note: "", mode: "always", on: true })
   assert.equal(entries["llm-wiki"].name, "Wissen")
   assert.deepEqual([entries["brain-agenten"].name, entries["brain-agenten"].mode], ["Agenten", "always"], "brain-setup's line in the text marks it")
-  assert.deepEqual(entries.eigener, { id: "eigener", name: "Mein Skill", note: "", mode: "ask", fixed: false, locked: false, on: true })
+  assert.deepEqual(entries.eigener, { id: "eigener", name: "Mein Skill", note: "", mode: "ask", on: true })
   const builtin = core.konnSkillEntries([{ id: "browser", name: "Browser", path: "skill://browser/SKILL.md", content: "" }], core.konnParseLevels(""), [], [])
   assert.equal(builtin.length, 0, "opencode's own skills are not listed")
   // A skill of the user's own that happens to carry one of our ids keeps its own name and „ask“.
@@ -90,7 +90,7 @@ test("skills: ours with their names and „always“, others „ask“, „Aus�
 test("connectors: title from the file, the state in words, switched-off ones are not listed", () => {
   const entries = byID(core.konnConnectorEntries(SERVERS, core.konnParseLevels(LEVELS), []))
   assert.deepEqual(Object.keys(entries).sort(), ["archiv", "crm", "mail", "neu"])
-  assert.deepEqual(entries.crm, { id: "crm", name: "Kundendaten", note: "", mode: "always", fixed: false, locked: false, on: true })
+  assert.deepEqual(entries.crm, { id: "crm", name: "Kundendaten", note: "", mode: "always", on: true })
   assert.deepEqual([entries.mail.name, entries.mail.note, entries.mail.mode, entries.mail.on], ["mail", "Anmeldung nötig", "ask", false])
   assert.equal(entries.archiv.note, "Nicht erreichbar")
   assert.equal(entries.neu.note, "wird verbunden")
@@ -98,13 +98,9 @@ test("connectors: title from the file, the state in words, switched-off ones are
   // „off“ in the file while opencode still runs it: the level by origin, as brain-setup shows it.
   const stale = byID(core.konnConnectorEntries([{ name: "crm", status: { status: "connected" } }], core.konnParseLevels('{"connectors":{"crm":"off"}}'), []))
   assert.equal(stale.crm.mode, "ask")
-  const fixed = byID(core.konnConnectorEntries(SERVERS, core.konnParseLevels('{"fixed":{"connectors":{"crm":"always","mail":"off"}}}'), []))
-  assert.deepEqual([fixed.crm.fixed, fixed.crm.locked, fixed.crm.on, "mail" in fixed], [true, true, true, false])
-  assert.equal(core.konnLine(fixed.crm), "Vorgegeben")
-  assert.equal(core.konnLine({ note: "Anmeldung nötig", fixed: true, locked: true }), "Anmeldung nötig · Vorgegeben")
-  // Laid down is the level only: a fixed „ask“ is switched like any other and says nothing.
-  const ask = byID(core.konnConnectorEntries(SERVERS, core.konnParseLevels('{"connectors":{"mail":"always"},"fixed":{"connectors":{"mail":"ask"}}}'), []))
-  assert.deepEqual([ask.mail.mode, ask.mail.fixed, ask.mail.locked, ask.mail.on, core.konnLine(ask.mail)], ["ask", true, false, false, "Anmeldung nötig"])
+  // An old „fixed“ part counts for nothing: the stored level holds, the line says no more.
+  const old = byID(core.konnConnectorEntries(SERVERS, core.konnParseLevels('{"connectors":{"mail":"always"},"fixed":{"connectors":{"crm":"off","mail":"ask"}}}'), []))
+  assert.deepEqual([old.crm.mode, old.mail.mode, old.mail.on, core.konnLine(old.mail), core.konnLine(old.crm)], ["ask", "always", true, "Anmeldung nötig", ""])
   // A suggested level counts where none is stored; a connector without any is „ask“.
   const suggested = byID(core.konnConnectorEntries(SERVERS, core.konnParseLevels('{"connectors":{"crm":"ask"},"defaults":{"connectors":{"crm":"always","mail":"always","neu":"off"}}}'), []))
   assert.deepEqual([suggested.crm.mode, suggested.mail.mode, suggested.archiv.mode, "neu" in suggested], ["ask", "always", "ask", false])
@@ -127,10 +123,10 @@ test("switching replaces our rule for the name, removes it on the way back, keep
 
 test("reset removes our rules of this window only", () => {
   const rules = [...FOREIGN, core.konnRule("skill", "office-files", "deny"), core.konnRule("connector", "crm", "allow"), core.konnRule("skill", "fest", "deny")]
-  const entries = [{ id: "office-files", mode: "always" }, { id: "fest", mode: "always", fixed: true, locked: true }]
+  const entries = [{ id: "office-files", mode: "always" }, { id: "fest", mode: "always" }]
   assert.equal(core.konnChanged(rules, "skill", entries), true)
   const reset = core.konnResetRules(rules, "skill", entries)
-  assert.deepEqual(plain(reset), [...FOREIGN, core.konnRule("connector", "crm", "allow"), core.konnRule("skill", "fest", "deny")].map(plain))
+  assert.deepEqual(plain(reset), [...FOREIGN, core.konnRule("connector", "crm", "allow")].map(plain))
   assert.equal(core.konnChanged(reset, "skill", entries), false)
   assert.equal(core.konnChanged(FOREIGN, "skill", entries), false)
 })
@@ -145,7 +141,7 @@ test("groups: Dabei and Nicht dabei by name, filtered by a text", () => {
 
 test("messages: only our own sentences", () => {
   assert.equal(core.konnMessage(new Error("NotFound: ses_1 at /api/session")), core.KONN_FAILED)
-  assert.equal(core.konnMessage(new Error(core.KONN_FIXED)), core.KONN_FIXED)
+  assert.equal(core.konnMessage(new Error("Diese Einstellung ist vorgegeben.")), core.KONN_FAILED)
   assert.equal(core.konnMessage(new Error(core.KONN_GONE.connector)), "Diesen Konnektor gibt es nicht mehr.")
 })
 
@@ -201,19 +197,24 @@ test("nothing is written when nothing changes", async () => {
   assert.deepEqual(client.calls.filter((call) => call[0] === "update"), [])
 })
 
-test("a fixed „always“ and vanished entries are not switched, a fixed „ask“ is; a failing subagent is reported, the chat is done", async () => {
+test("a suggested „always“ is switched off and on, a suggested „ask“ on; „Aus“ and vanished entries are not there; a failing subagent is reported, the chat is done", async () => {
   const sessions = { root: { permissions: [] }, kid: { parentID: "root" } }
-  const fixed = fakeClient({ skills: SKILLS, sessions })
-  const store = core.createKonnStore({ client: fixed, device: device(JSON.stringify({ fixed: { skills: { "office-files": "always", "llm-wiki": "ask" } } })) })
-  await assert.rejects(store.change("skill", "root", "office-files", false), { message: core.KONN_FIXED })
+  const client = fakeClient({ skills: SKILLS, sessions })
+  const store = core.createKonnStore({ client, device: device(JSON.stringify({ defaults: { skills: { "office-files": "always", "llm-wiki": "ask" } }, skills: { eigener: "off" } })) })
+  await assert.rejects(store.change("skill", "root", "eigener", true), { message: core.KONN_GONE.skill })
   await assert.rejects(store.change("skill", "root", "gibt-es-nicht", true), { message: core.KONN_GONE.skill })
-  assert.deepEqual(fixed.calls.filter((call) => call[0] === "update"), [])
+  assert.deepEqual(client.calls.filter((call) => call[0] === "update"), [])
+  const deny = { action: "skill", resource: "office-files", effect: "deny" }
+  const off = await store.change("skill", "root", "office-files", false)
+  assert.deepEqual([byID(off.entries)["office-files"].on, off.changed, client.rules("root"), client.rules("kid")], [false, true, [deny], [deny]])
+  const back = await store.change("skill", "root", "office-files", true)
+  assert.deepEqual([byID(back.entries)["office-files"].on, back.changed, client.rules("root")], [true, false, []])
   const wiki = { action: "skill", resource: "llm-wiki", effect: "allow" }
   const on = await store.change("skill", "root", "llm-wiki", true)
   assert.deepEqual([byID(on.entries)["llm-wiki"].on, on.changed], [true, true])
-  assert.deepEqual([fixed.rules("root"), fixed.rules("kid")], [[wiki], [wiki]])
-  assert.equal((await store.reset("skill", "root")).changed, false, "a fixed „ask“ goes back with the others")
-  assert.deepEqual(fixed.rules("root"), [])
+  assert.deepEqual([client.rules("root"), client.rules("kid")], [[wiki], [wiki]])
+  assert.equal((await store.reset("skill", "root")).changed, false)
+  assert.deepEqual(client.rules("root"), [])
 
   const broken = fakeClient({ skills: SKILLS, sessions, failUpdate: ["kid"] })
   const after = await core.createKonnStore({ client: broken, device: device() }).change("skill", "root", "eigener", true)

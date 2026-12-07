@@ -190,14 +190,31 @@ func TestLevelsBecomeRules(t *testing.T) {
 		t.Errorf("a comment went:\n%s", text)
 	}
 
-	// What the manifest fixes holds: a fixed »Aus« switches the connector off without a click.
-	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{OwnConnectors: true,
-		Connectors: map[string]capabilityRule{"notizen": {Mode: "off", Fixed: true}}, Skills: map[string]capabilityRule{"kredit": {Mode: "ask", Fixed: true}}}}}
+	// What the manifest suggests is a default: a suggested »Aus« switches a connector without a
+	// level of the user off without a click; a level the user chose stays (an old »fixed« alike).
+	a.status = &deviceStatus{manifest: &manifest{}}
+	if err := json.Unmarshal([]byte(`{"faehigkeiten": {"own_connectors": true, "connectors": {"notizen": {"mode": "off", "fixed": true}},
+		"skills": {"kredit": {"mode": "ask", "fixed": true}}}}`), a.status.manifest); err != nil {
+		t.Fatal(err)
+	}
 	a.skillsView()
-	same("fixed", ruleList(t, e, "permissions"), shell, foreign, "skill office-files deny", "kalender_* * deny", "skill kredit deny")
-	same("fixed, policies", ruleList(t, e, "policies"), provider, "mcp.use notizen deny")
+	same("default", ruleList(t, e, "permissions"), shell, foreign, "skill office-files deny", "kalender_* * deny")
+	same("default, policies", ruleList(t, e, "policies"), provider, "mcp.use notizen deny")
 	if server(t, e, "notizen")["disabled"] != true {
-		t.Error("a connector fixed to »Aus« stayed on")
+		t.Error("a connector suggested »Aus« stayed on")
+	}
+	// The user changes both anyway.
+	if _, err := call("connectors/mode", `{"id": "notizen", "mode": "ask"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call("skills/mode", `{"id": "kredit", "mode": "off"}`); err != nil {
+		t.Fatal(err)
+	}
+	a.skillsView()
+	same("overridden", ruleList(t, e, "permissions"), shell, foreign, "skill office-files deny", "kalender_* * deny", "notizen_* * deny")
+	same("overridden, policies", ruleList(t, e, "policies"), provider, "skill.use kredit deny")
+	if server(t, e, "notizen")["disabled"] != false {
+		t.Error("the user's »Auf Anfrage« left the connector off")
 	}
 }
 
@@ -425,7 +442,7 @@ func TestSkillsOfAChat(t *testing.T) {
 	if err := e.saveLevels(levels); err != nil {
 		t.Fatal(err)
 	}
-	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{Skills: map[string]capabilityRule{"fest": {Mode: "always", Fixed: true}}}}}
+	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{Skills: map[string]capabilityRule{"fest": {Mode: "always"}}}}}
 	const foreign = `{"action":"question","resource":"*","effect":"deny"}`
 	f.session("s1", "", foreign)
 	f.session("kind", "s1")
@@ -442,13 +459,13 @@ func TestSkillsOfAChat(t *testing.T) {
 	if len(items) != 4 || items["aus"].Name != "" {
 		t.Fatalf("items: %+v", items)
 	}
-	if o := items["office-files"]; o.Title != "Office-Dateien" || o.Description != "Word, Excel, PowerPoint und PDF lesen und ändern" || !o.On || !o.Preset || o.Fixed {
+	if o := items["office-files"]; o.Title != "Office-Dateien" || o.Description != "Word, Excel, PowerPoint und PDF lesen und ändern" || !o.On || !o.Preset {
 		t.Errorf("a given skill: %+v", o)
 	}
 	if k := items["kredit"]; k.Title != "kredit" || k.Description != "Eigene kredit" || k.On || k.Preset {
 		t.Errorf("an own skill: %+v", k)
 	}
-	if !items["fest"].Fixed || !items["fest"].On || res["changed"] != false || f.written() != "" {
+	if !items["fest"].Preset || !items["fest"].On || res["changed"] != false || f.written() != "" {
 		t.Errorf("at the start: %+v changed=%v", items["fest"], res["changed"])
 	}
 
@@ -490,10 +507,17 @@ func TestSkillsOfAChat(t *testing.T) {
 	if f.rules("kind") != "skill office-files deny" || f.rules("enkel") != "skill office-files deny" {
 		t.Errorf("subagents: %q %q", f.rules("kind"), f.rules("enkel"))
 	}
-	// A fixed one cannot be switched, one that is »Aus« is not there.
+	// »Immer dabei« from the manifest is switched off and on again like any other.
+	res, err = call("skills/chat", `{"session": "s1", "name": "fest", "on": false}`)
+	if err != nil || chatItems(t, res)["fest"].On || f.rules("s1") != "question * deny|skill office-files deny|skill fest deny" {
+		t.Fatalf("manifest »Immer dabei« off: %v %v %q", res, err, f.rules("s1"))
+	}
+	res, err = call("skills/chat", `{"session": "s1", "name": "fest", "on": true}`)
+	if err != nil || !chatItems(t, res)["fest"].On || f.rules("s1") != "question * deny|skill office-files deny" {
+		t.Fatalf("manifest »Immer dabei« on again: %v %v %q", res, err, f.rules("s1"))
+	}
+	// One that is »Aus« is not there: it cannot be switched on.
 	f.written()
-	_, err = call("skills/chat", `{"session": "s1", "name": "fest", "on": false}`)
-	wantErr(t, err, capFixed)
 	_, err = call("skills/chat", `{"session": "s1", "name": "aus", "on": true}`)
 	wantErr(t, err, skillGone)
 	if f.written() != "" {
@@ -555,7 +579,7 @@ func TestConnectorsOfAChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{OwnConnectors: true,
-		Connectors: map[string]capabilityRule{"kern": {Mode: "always", Fixed: true}}}}}
+		Connectors: map[string]capabilityRule{"kern": {Mode: "always"}}}}}
 	connectorStates = func(*env) map[string]string {
 		return map[string]string{"kalender": "needs_auth", "notizen": "failed", "kern": "connected"}
 	}
@@ -568,7 +592,7 @@ func TestConnectorsOfAChat(t *testing.T) {
 	}
 	items := chatItems(t, res)
 	if len(items) != 3 || items["kalender"].Title != "Kalender der Bank" || items["kalender"].On || items["kalender"].State != "login" ||
-		!items["notizen"].On || items["notizen"].State != "err" || !items["kern"].Fixed || !items["kern"].On || items["kern"].State != "ok" {
+		!items["notizen"].On || items["notizen"].State != "err" || !items["kern"].Preset || !items["kern"].On || items["kern"].State != "ok" {
 		t.Fatalf("items: %+v", items)
 	}
 	// On: allow for the whole connector; a rule about one of its tools is not ours.
@@ -584,8 +608,15 @@ func TestConnectorsOfAChat(t *testing.T) {
 	if got := f.rules("kind"); got != "kalender_* * allow|notizen_* * deny" {
 		t.Errorf("kind: %s", got)
 	}
-	_, err = call("connectors/chat", `{"session": "s1", "name": "kern", "on": false}`)
-	wantErr(t, err, capFixed)
+	// »Immer dabei« from the manifest: off for this chat too; »Aus« cannot be switched on.
+	if _, err = call("connectors/chat", `{"session": "s1", "name": "kern", "on": false}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.rules("s1"); got != "notizen_suche * deny|kalender_* * allow|notizen_* * deny|kern_* * deny" {
+		t.Errorf("s1: %s", got)
+	}
+	_, err = call("connectors/chat", `{"session": "s1", "name": "aus", "on": true}`)
+	wantErr(t, err, connectorGone)
 	// The skills of the chat are another matter: their reset leaves these rules.
 	if _, err = call("skills/chat", `{"session": "s1", "reset": true}`); err != nil {
 		t.Fatal(err)
@@ -823,13 +854,17 @@ func TestManifestLevelsForThePlugin(t *testing.T) {
 	if m := file(); m["fixed"] != nil || m["defaults"] != nil {
 		t.Fatalf("without a manifest: %v", m)
 	}
-	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{
-		Skills:     map[string]capabilityRule{"office-files": {Mode: "always", Fixed: true}, "llm-wiki": {Mode: "ask"}, "leer": {}, "kaputt": {Mode: "x", Fixed: true}},
-		Connectors: map[string]capabilityRule{"kern": {Mode: "off", Fixed: true}, "kalender": {Mode: "always"}}}}}
+	// A »fixed« part an older version wrote goes; an old »fixed« in the manifest is a default.
+	put(t, e.capPath(), `{"skills": {"kredit": "always"}, "fixed": {"skills": {"office-files": "always"}}}`)
+	a.status = &deviceStatus{manifest: &manifest{}}
+	if err := json.Unmarshal([]byte(`{"faehigkeiten": {"skills": {"office-files": {"mode": "always", "fixed": true}, "llm-wiki": {"mode": "ask"},
+		"leer": {}, "kaputt": {"mode": "x", "fixed": true}}, "connectors": {"kern": {"mode": "off", "fixed": true}, "kalender": {"mode": "always"}}}}`), a.status.manifest); err != nil {
+		t.Fatal(err)
+	}
 	a.skillsView()
 	m := file()
 	raw, _ := json.Marshal(map[string]any{"fixed": m["fixed"], "defaults": m["defaults"]})
-	want := `{"defaults":{"connectors":{"kalender":"always"},"skills":{"llm-wiki":"ask"}},"fixed":{"connectors":{"kern":"off"},"skills":{"office-files":"always"}}}`
+	want := `{"defaults":{"connectors":{"kalender":"always","kern":"off"},"skills":{"llm-wiki":"ask","office-files":"always"}},"fixed":null}`
 	if string(raw) != want || m["skills"].(map[string]any)["kredit"] != "always" {
 		t.Fatalf("levels file:\n got %s\nwant %s", raw, want)
 	}

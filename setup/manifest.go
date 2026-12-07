@@ -100,8 +100,8 @@ type manifest struct {
 	Identity *serviceCall `json:"identity,omitempty"`
 	Usage    *serviceCall `json:"usage,omitempty"`
 	Report   *serviceCall `json:"report,omitempty"`
-	// Skills and connectors: levels set centrally and whether own connectors are allowed
-	// (faehigkeiten.go). Without it nothing is fixed and own connectors are not allowed.
+	// Skills and connectors: levels suggested centrally and whether own connectors are allowed
+	// (faehigkeiten.go). Without it own connectors are not allowed.
 	Faehigkeiten *capabilityPolicy `json:"faehigkeiten,omitempty"`
 
 	raw, sig []byte

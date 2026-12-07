@@ -1335,8 +1335,9 @@ Seite mit Einstellungen. Plan: [`plan-skills-konnektoren.md`](plan-skills-konnek
 Gemessene Grundlage: [`plan-skills-konnektoren-0-ergebnis.md`](plan-skills-konnektoren-0-ergebnis.md). Noch nicht
 enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connectors`).
 
-- **Stand 0.17.0:** Die Anleitung (`SKILL.md`) zeigt die Seite nur bei eigenen Skills; der Text der
-  ausgelieferten Skills ist für das Modell geschrieben (englisch, Pfade) und bleibt verborgen. Im Terminal
+- **Stand 0.17.0, geändert am 2026-12-07:** Die Anleitung (`SKILL.md`) zeigt die Seite bei jedem Skill, auch
+  bei vorgegebenen; „Bearbeiten“ gibt es nur bei eigenen. Eine Stufe aus dem Manifest ist nur eine Vorgabe:
+  Der Benutzer ändert jede Stufe selbst, und im Chat schaltet er „Auf Anfrage“ wie „Immer dabei“ zu und weg. Im Terminal
   und in der Desktop-App heißen die Befehle `/skills-chat` und `/konnektoren` (Plugin `konnektoren/`);
   opencode hat ein eigenes `/skills`.
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
@@ -1374,7 +1375,7 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   | Immer dabei | keine Regel |
 
   Die App schreibt sie beim Setzen einer Stufe, beim Hinzufügen, Umbenennen und Entfernen und gleicht sie beim
-  Laden der Listen und nach jeder Statusabfrage ab (so gelten Vorgabe und zentral Festgelegtes ohne Klick). Sie
+  Laden der Listen und nach jeder Statusabfrage ab (so gelten die Vorgaben ohne Klick). Sie
   fasst nur Regeln genau dieser Form für Namen an, die sie kennt; fremde Regeln, die Reihenfolge und Kommentare
   bleiben. Stimmt die Datei schon, wird nichts gesperrt, kopiert oder geschrieben. Eine Liste, die durch die
   letzte eigene Regel leer wird, verschwindet wieder. Ein Gerät ohne `opencode.json` bekommt keine.
@@ -1383,11 +1384,12 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   Ein neuer Konnektor wird abgelehnt, wenn sein Name mit `<vorhandener>_` beginnt oder ein vorhandener mit
   `<neuer>_` (der Platzhalter `<name>_*` träfe sonst den anderen).
 - **Für das Plugin `konnektoren/`** (Terminal, Desktop; es kann das Manifest nicht lesen) schreibt die App in
-  `brain-faehigkeiten.json` zusätzlich `"fixed": {"skills": {"<id>": "<Stufe>"}, "connectors": {…}}` (zentral
-  festgelegt) und `"defaults"` gleicher Form (Vorgaben des Manifests ohne Festlegung) – nur wenn sich etwas ändert.
+  `brain-faehigkeiten.json` zusätzlich `"defaults": {"skills": {"<id>": "<Stufe>"}, "connectors": {…}}` (Vorgaben
+  des Manifests) – nur wenn sich etwas ändert. Ein `"fixed"`-Teil früherer Versionen wird dabei entfernt und
+  zählt nirgends.
 - **Wahl je Chat**: Über dem Chat stehen „Skills“ und „Konnektoren“ mit Zähler (nur, wenn es etwas zu wählen
   gibt), daneben „Wissen“. Das Fenster ist wie das von Wissen gebaut (Suche, „Dabei“, „Nicht dabei“, Schalter,
-  „Zurücksetzen“; ein zentral festgelegtes „Immer dabei“ mit Schloss statt Schalter; bei Konnektoren ohne Verbindung „Anmeldung
+  „Zurücksetzen“; jeder Eintrag mit Schalter; bei Konnektoren ohne Verbindung „Anmeldung
   nötig“, „Nicht erreichbar“ oder „wird verbunden“). Der Zustand ist **nur** die Regel-Liste der Sitzung, keine
   eigene Datei: „dabei“ = Stufe „Immer dabei“ ohne `deny` der Sitzung, oder Stufe „Auf Anfrage“ mit `allow` der
   Sitzung (das `allow` der Sitzung schlägt das `deny` der Datei). Umschalten: `GET /api/session/<id>`, die eigene
@@ -1395,10 +1397,10 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   behalten, `PATCH`; ändert sich nichts, wird nichts gesendet. Danach dasselbe für alle Sitzungen unterhalb des
   Chats (Unteragenten, bis 6 Ebenen; bestehende erben spätere Änderungen nicht). Scheitert eine, bleibt der Chat
   geschaltet und die Oberfläche meldet „Bei einem Unteragenten hat das nicht geklappt.“ „Zurücksetzen“ entfernt
-  die eigenen Regeln aller Einträge mit Schalter.
-  Zentral festgelegt ist nur die **Stufe**. Im Chat ist allein ein festgelegtes „Immer dabei“ gesperrt; ein
-  festgelegtes „Auf Anfrage“ schaltet der Benutzer zu und wieder weg wie jedes andere. App und Plugin
-  `konnektoren/` rechnen Stufe, „dabei“ und „umschaltbar“ gleich: Beide prüfen die Tabelle
+  die eigenen Regeln aller Einträge.
+  Im Chat lassen sich „Auf Anfrage“ und „Immer dabei“ zu- und wegschalten, auch wenn die Stufe aus dem Manifest
+  kommt. Was auf „Aus“ steht, fehlt im Fenster und lässt sich im Chat nicht zuschalten (App, Terminal und
+  Desktop gleich). App und Plugin `konnektoren/` rechnen Stufe und „dabei“ gleich: Beide prüfen die Tabelle
   `konnektoren/test/stufen-faelle.json` (in der App `TestLevelsAsThePluginReckons`).
 - **Reihenfolge beim Setzen einer Stufe**: erst die Regeln in `opencode.json`, dann die Stufe in
   `brain-faehigkeiten.json`. Lässt sich die Datei nicht schreiben (nicht lesbar, `permissions` keine Liste),
@@ -1472,8 +1474,9 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   „Wissen“, „Ansichten“, „Erklären“, „Agenten“, je mit einer deutschen Zeile Beschreibung (`givenSkillNames`).
   Eigene Skills zeigen Namen und Beschreibung aus ihrer `SKILL.md`. Es zählen nur Skills aus
   `<configDir>/skills`; opencodes eigene (`skill://…`) erscheinen nirgends.
-- **Manifest** (optional): `"faehigkeiten": {"skills": {"<name>": {"mode": "always", "fixed": true}},
-  "connectors": {…}, "own_connectors": false}`. `fixed` sperrt die Stufe (Schloss). Ein Konnektor, der hier
+- **Manifest** (optional): `"faehigkeiten": {"skills": {"<name>": {"mode": "always"}},
+  "connectors": {…}, "own_connectors": false}`. `mode` ist nur eine Vorgabe: Sie gilt, bis der Benutzer
+  selbst eine Stufe wählt. Ein älteres `"fixed": true` wird überlesen (kein Fehler). Ein Konnektor, der hier
   genannt ist, gilt als vorgegeben (nur die Stufe ist änderbar). Ohne `own_connectors: true` darf der
   Benutzer keine eigenen Konnektoren anlegen, ändern oder entfernen; der Knopf „Neu“ fehlt dann. Für
   Entwicklung und Tests erlaubt es `BRAIN_SETUP_OWN_CONNECTORS=1`.
@@ -1481,6 +1484,5 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   `{"cap": {…}}` für `mode`, `add`, `save`, `remove`, `open`, `edit`; `POST /api/connectors/<was>` für
   `mode`, `add`, `save`, `remove`, `key`, `reconnect`, `login`, `logout`. Wahl je Chat:
   `POST /api/skills/chat` und `POST /api/connectors/chat` mit `{"cap": {"session", "name"?, "on"?, "reset"?}}` →
-  `{"items": [{"name", "title", "on", "preset", "fixed", "state"?}], "changed", "warning"?}` (`fixed` hier:
-  im Chat nicht schaltbar). Ereignisse: `GET /api/connectors/events` (oben). Nach jeder Änderung sendet die App
+  `{"items": [{"name", "title", "on", "preset", "state"?}], "changed", "warning"?}`. Ereignisse: `GET /api/connectors/events` (oben). Nach jeder Änderung sendet die App
   das Ereignis `faehigkeiten`.

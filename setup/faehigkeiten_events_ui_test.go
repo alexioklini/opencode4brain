@@ -34,10 +34,10 @@ const count = (html, part) => html.split(part).length - 1;
 
 const bad = '<img src=x onerror=1>';
 ctx.state.faeh.connectors = { mayAdd: true, list: [
-  { id: 'post', name: 'Postfach ' + bad, description: '', given: false, mode: 'ask', fixed: false, local: false, address: 'https://p.intern/x', auth: 'none', state: 'ok', editable: true },
-  { id: 'akten', name: 'Akten', description: '', given: true, mode: 'always', fixed: false, local: false, address: 'https://a.intern/x', auth: 'none', state: 'ok', editable: false },
-  { id: 'stumm', name: 'Stiller Dienst', description: '', given: false, mode: 'ask', fixed: false, local: true, address: 'dienst', auth: 'none', state: 'ok', editable: true },
-  { id: 'aus', name: 'Abgeschaltet', description: '', given: false, mode: 'off', fixed: false, local: false, address: 'https://x.intern', auth: 'none', state: 'off', editable: true },
+  { id: 'post', name: 'Postfach ' + bad, description: '', given: false, mode: 'ask', local: false, address: 'https://p.intern/x', auth: 'none', state: 'ok', editable: true },
+  { id: 'akten', name: 'Akten', description: '', given: true, mode: 'always', local: false, address: 'https://a.intern/x', auth: 'none', state: 'ok', editable: false },
+  { id: 'stumm', name: 'Stiller Dienst', description: '', given: false, mode: 'ask', local: true, address: 'dienst', auth: 'none', state: 'ok', editable: true },
+  { id: 'aus', name: 'Abgeschaltet', description: '', given: false, mode: 'off', local: false, address: 'https://x.intern', auth: 'none', state: 'off', editable: true },
 ] };
 const events = {
   post: [

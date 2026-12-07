@@ -120,7 +120,7 @@ func TestSkillFrontmatter(t *testing.T) {
 	}
 }
 
-func TestLevelsReadWriteFixed(t *testing.T) {
+func TestLevelsReadWrite(t *testing.T) {
 	e := capEnv(t)
 	skills := e.skillsDir()
 	put(t, filepath.Join(skills, "office-files", "SKILL.md"), "---\nname: office-files\ndescription: x\n---\n")
@@ -131,7 +131,7 @@ func TestLevelsReadWriteFixed(t *testing.T) {
 	// What a later version keeps in the file stays.
 	put(t, e.capPath(), `{"skills": {"kredit": "always", "weg": "kaputt"}, "spaeter": {"x": 1}}`)
 
-	if s := skillByID(e.skillsView(nil), "kredit"); s.Mode != "always" || s.Fixed {
+	if s := skillByID(e.skillsView(nil), "kredit"); s.Mode != "always" {
 		t.Errorf("stored level: %+v", s)
 	}
 	if err := e.skillMode("office-files", "off", nil); err != nil {
@@ -159,8 +159,8 @@ func TestLevelsReadWriteFixed(t *testing.T) {
 		t.Errorf("left beside the file: %v", left)
 	}
 
-	// The manifest: fixed wins over the user's choice and cannot be changed; a default holds
-	// until the user chooses.
+	// The manifest gives defaults only: they hold until the user chooses; an old »fixed« is read
+	// as a default.
 	m := &manifest{}
 	if err := json.Unmarshal([]byte(`{"schema": 1, "faehigkeiten": {"skills": {"office-files": {"mode": "always", "fixed": true},
 		"llm-wiki": {"mode": "ask"}, "kredit": {"fixed": true}}, "own_connectors": true}}`), m); err != nil {
@@ -171,16 +171,21 @@ func TestLevelsReadWriteFixed(t *testing.T) {
 		t.Fatalf("policy: %+v", p)
 	}
 	list := e.skillsView(p)
-	if s := skillByID(list, "office-files"); s.Mode != "always" || !s.Fixed {
-		t.Errorf("fixed: %+v", s)
+	if s := skillByID(list, "office-files"); s.Mode != "off" { // the user's »Aus« from above
+		t.Errorf("the user's level under an old fixed: %+v", s)
 	}
-	if s := skillByID(list, "llm-wiki"); s.Mode != "ask" || s.Fixed {
+	if s := skillByID(list, "llm-wiki"); s.Mode != "ask" {
 		t.Errorf("default of the manifest: %+v", s)
 	}
-	if s := skillByID(list, "kredit"); s.Mode != "ask" || s.Fixed { // fixed without a level fixes nothing
+	if s := skillByID(list, "kredit"); s.Mode != "ask" { // fixed without a level says nothing
 		t.Errorf("fixed without mode: %+v", s)
 	}
-	wantErr(t, e.skillMode("office-files", "off", p), capFixed)
+	if err := e.skillMode("office-files", "ask", p); err != nil {
+		t.Fatal(err)
+	}
+	if s := skillByID(e.skillsView(p), "office-files"); s.Mode != "ask" {
+		t.Errorf("the user's choice over an old fixed: %+v", s)
+	}
 	if err := e.skillMode("llm-wiki", "always", p); err != nil {
 		t.Fatal(err)
 	}
@@ -515,15 +520,23 @@ func TestConnectorsAddChangeRemove(t *testing.T) {
 	wantErr(t, e.connectorSave("kalender", connectorFields{Name: "x", Local: true, Address: "  ", Auth: "none"}, nil), "Bitte ein Programm eingeben.")
 	wantErr(t, e.connectorSave("fehlt", connectorFields{Name: "x", Address: "https://x.y", Auth: "none"}, nil), connectorGone)
 
-	// What comes centrally: only its level, and not even that when it is fixed.
-	p := &capabilityPolicy{Connectors: map[string]capabilityRule{"alt": {Mode: "always", Fixed: true}, "kalender-2": {}}}
-	if c := connByID(t, e, p, nil, "alt"); !c.Given || !c.Fixed || c.Mode != "always" || c.Editable {
-		t.Errorf("given and fixed: %+v", c)
+	// What comes centrally: only its level, which the manifest suggests and the user changes.
+	p := &capabilityPolicy{Connectors: map[string]capabilityRule{"alt": {Mode: "always"}, "kalender-2": {}}}
+	if c := connByID(t, e, p, nil, "alt"); !c.Given || c.Mode != "ask" || c.Editable { // the user's level from above
+		t.Errorf("given with a default: %+v", c)
 	}
-	wantErr(t, e.connectorMode("alt", "off", p), capFixed)
+	if err := e.connectorMode("alt", "off", p); err != nil {
+		t.Fatal(err)
+	}
+	if c := connByID(t, e, p, nil, "alt"); c.Mode != "off" {
+		t.Errorf("the user's »Aus« over the default: %+v", c)
+	}
+	if err := e.connectorMode("alt", "always", p); err != nil {
+		t.Fatal(err)
+	}
 	wantErr(t, e.connectorSave("kalender-2", connectorFields{Name: "x", Address: "https://x.y", Auth: "none"}, p), "Vorgegebene Konnektoren lassen sich nicht ändern.")
 	wantErr(t, e.connectorRemove("kalender-2", p), "Vorgegebene Konnektoren lassen sich nicht ändern.")
-	if c := connByID(t, e, p, nil, "kalender-2"); !c.Given || c.Fixed || c.Mode != "ask" { // a connector without a level is »Auf Anfrage«
+	if c := connByID(t, e, p, nil, "kalender-2"); !c.Given || c.Mode != "ask" { // a connector without a level is »Auf Anfrage«
 		t.Errorf("given, level free: %+v", c)
 	}
 	if err := e.connectorMode("kalender-2", "ask", p); err != nil {
@@ -747,13 +760,14 @@ func TestCapRoutes(t *testing.T) {
 	wantErr(t, err, connectorForbidden)
 	// The manifest the app holds decides.
 	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: &capabilityPolicy{OwnConnectors: true,
-		Skills: map[string]capabilityRule{"kredit": {Mode: "off", Fixed: true}}}}}
+		Skills: map[string]capabilityRule{"kredit": {Mode: "off"}}}}}
 	if view, _ := a.connectorsView(); view["may_add"] != true {
 		t.Errorf("may_add with the manifest: %v", view["may_add"])
 	}
-	if view := a.skillsView()["skills"].([]skillView); !view[0].Fixed || view[0].Mode != "off" {
-		t.Errorf("fixed by the manifest: %+v", view)
+	if view := a.skillsView()["skills"].([]skillView); view[0].Mode != "always" {
+		t.Errorf("the user's level gave way to the manifest: %+v", view)
 	}
-	_, err = call("skills/mode", `{"id": "kredit", "mode": "always"}`)
-	wantErr(t, err, capFixed)
+	if _, err = call("skills/mode", `{"id": "kredit", "mode": "off"}`); err != nil {
+		t.Fatal(err)
+	}
 }

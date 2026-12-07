@@ -1,10 +1,10 @@
 {
   "about": [
-    "One table for the plugin konnektoren/ (terminal, desktop) and the Brain-Agent app (setup/): both must reckon the same level, the same »dabei« and the same »umschaltbar« for every skill and connector of a chat.",
-    "kind: skills or connectors. file: the content of <configDir>/brain-faehigkeiten.json (null: no file); the app holds `fixed` and `defaults` as the manifest's rules ({mode, fixed: true} and {mode}).",
+    "One table for the plugin konnektoren/ (terminal, desktop) and the Brain-Agent app (setup/): both must reckon the same level and the same »dabei« for every skill and connector of a chat. Every entry the chat lists can be switched there; »Aus« is not listed.",
+    "kind: skills or connectors. file: the content of <configDir>/brain-faehigkeiten.json (null: no file); the app holds `defaults` as the manifest's rules ({mode}). A `fixed` part, written by an older version, counts for nothing.",
     "items: what there is. A skill with given: true is one our plugins or brain-setup wrote (marker beside SKILL.md), otherwise the user's own. A connector with disabled: true is switched off in opencode.json (opencode reports the status disabled).",
     "rules: the session's `permissions`.",
-    "expect: one line per item, in the order of items. mode: off, ask or always. mode off means the chat does not list the item; then on and switchable are left out. on: »dabei«. switchable: the chat may switch it."
+    "expect: one line per item, in the order of items. mode: off, ask or always. mode off means the chat does not list the item; then on is left out. on: »dabei«."
   ],
   "cases": [
     {
@@ -14,8 +14,8 @@
       "items": [{ "id": "ours", "given": true }, { "id": "own", "given": false }],
       "rules": [],
       "expect": [
-        { "id": "ours", "mode": "always", "on": true, "switchable": true },
-        { "id": "own", "mode": "ask", "on": false, "switchable": true }
+        { "id": "ours", "mode": "always", "on": true },
+        { "id": "own", "mode": "ask", "on": false }
       ]
     },
     {
@@ -28,8 +28,8 @@
       "items": [{ "id": "ours", "given": true }, { "id": "own", "given": false }, { "id": "old", "given": true }],
       "rules": [],
       "expect": [
-        { "id": "ours", "mode": "ask", "on": false, "switchable": true },
-        { "id": "own", "mode": "always", "on": true, "switchable": true },
+        { "id": "ours", "mode": "ask", "on": false },
+        { "id": "own", "mode": "always", "on": true },
         { "id": "old", "mode": "off" }
       ]
     },
@@ -48,14 +48,14 @@
       ],
       "rules": [],
       "expect": [
-        { "id": "ours", "mode": "ask", "on": false, "switchable": true },
-        { "id": "own", "mode": "always", "on": true, "switchable": true },
+        { "id": "ours", "mode": "ask", "on": false },
+        { "id": "own", "mode": "always", "on": true },
         { "id": "hidden", "mode": "off" },
-        { "id": "plain", "mode": "always", "on": true, "switchable": true }
+        { "id": "plain", "mode": "always", "on": true }
       ]
     },
     {
-      "name": "skills: the fixed level beats everything; only a fixed always cannot be switched",
+      "name": "skills: an old fixed part counts for nothing; the stored level holds",
       "kind": "skills",
       "file": {
         "skills": { "a": "off", "b": "always", "c": "always" },
@@ -65,13 +65,13 @@
       "items": [{ "id": "a", "given": false }, { "id": "b", "given": true }, { "id": "c", "given": true }],
       "rules": [],
       "expect": [
-        { "id": "a", "mode": "always", "on": true, "switchable": false },
-        { "id": "b", "mode": "ask", "on": false, "switchable": true },
-        { "id": "c", "mode": "off" }
+        { "id": "a", "mode": "off" },
+        { "id": "b", "mode": "always", "on": true },
+        { "id": "c", "mode": "always", "on": true }
       ]
     },
     {
-      "name": "skills: a fixed ask follows the session; a rule against a fixed always still counts for »dabei«",
+      "name": "skills: with only an old fixed part the level is by origin, and the session decides as for any other",
       "kind": "skills",
       "file": { "fixed": { "skills": { "a": "always", "b": "ask", "c": "ask" } } },
       "items": [{ "id": "a", "given": true }, { "id": "b", "given": true }, { "id": "c", "given": false }],
@@ -81,9 +81,9 @@
         { "action": "skill", "resource": "c", "effect": "deny" }
       ],
       "expect": [
-        { "id": "a", "mode": "always", "on": false, "switchable": false },
-        { "id": "b", "mode": "ask", "on": true, "switchable": true },
-        { "id": "c", "mode": "ask", "on": false, "switchable": true }
+        { "id": "a", "mode": "always", "on": false },
+        { "id": "b", "mode": "always", "on": true },
+        { "id": "c", "mode": "ask", "on": false }
       ]
     },
     {
@@ -107,10 +107,10 @@
         { "action": "skill", "resource": "e", "effect": "allow" }
       ],
       "expect": [
-        { "id": "a", "mode": "always", "on": false, "switchable": true },
-        { "id": "b", "mode": "ask", "on": true, "switchable": true },
-        { "id": "c", "mode": "always", "on": true, "switchable": true },
-        { "id": "d", "mode": "ask", "on": false, "switchable": true },
+        { "id": "a", "mode": "always", "on": false },
+        { "id": "b", "mode": "ask", "on": true },
+        { "id": "c", "mode": "always", "on": true },
+        { "id": "d", "mode": "ask", "on": false },
         { "id": "e", "mode": "off" }
       ]
     },
@@ -134,10 +134,10 @@
         { "action": "question", "resource": "*", "effect": "deny" }
       ],
       "expect": [
-        { "id": "a", "mode": "always", "on": true, "switchable": true },
-        { "id": "b", "mode": "ask", "on": false, "switchable": true },
-        { "id": "c", "mode": "always", "on": false, "switchable": true },
-        { "id": "d", "mode": "ask", "on": false, "switchable": true }
+        { "id": "a", "mode": "always", "on": true },
+        { "id": "b", "mode": "ask", "on": false },
+        { "id": "c", "mode": "always", "on": false },
+        { "id": "d", "mode": "ask", "on": false }
       ]
     },
     {
@@ -151,8 +151,8 @@
       "items": [{ "id": "a", "given": true }, { "id": "b", "given": true }],
       "rules": [],
       "expect": [
-        { "id": "a", "mode": "always", "on": true, "switchable": true },
-        { "id": "b", "mode": "ask", "on": false, "switchable": true }
+        { "id": "a", "mode": "always", "on": true },
+        { "id": "b", "mode": "ask", "on": false }
       ]
     },
     {
@@ -162,8 +162,8 @@
       "items": [{ "id": "crm" }, { "id": "central", "given": true }, { "id": "gone", "disabled": true }],
       "rules": [],
       "expect": [
-        { "id": "crm", "mode": "ask", "on": false, "switchable": true },
-        { "id": "central", "mode": "ask", "on": false, "switchable": true },
+        { "id": "crm", "mode": "ask", "on": false },
+        { "id": "central", "mode": "ask", "on": false },
         { "id": "gone", "mode": "off" }
       ]
     },
@@ -177,11 +177,11 @@
       "items": [{ "id": "a" }, { "id": "b" }, { "id": "c" }, { "id": "d", "disabled": true }, { "id": "e" }],
       "rules": [],
       "expect": [
-        { "id": "a", "mode": "always", "on": true, "switchable": true },
-        { "id": "b", "mode": "ask", "on": false, "switchable": true },
-        { "id": "c", "mode": "ask", "on": false, "switchable": true },
+        { "id": "a", "mode": "always", "on": true },
+        { "id": "b", "mode": "ask", "on": false },
+        { "id": "c", "mode": "ask", "on": false },
         { "id": "d", "mode": "off" },
-        { "id": "e", "mode": "always", "on": true, "switchable": true }
+        { "id": "e", "mode": "always", "on": true }
       ]
     },
     {
@@ -191,15 +191,15 @@
       "items": [{ "id": "a" }, { "id": "b" }, { "id": "c" }, { "id": "d", "disabled": true }, { "id": "e" }],
       "rules": [],
       "expect": [
-        { "id": "a", "mode": "always", "on": true, "switchable": true },
+        { "id": "a", "mode": "always", "on": true },
         { "id": "b", "mode": "off" },
-        { "id": "c", "mode": "ask", "on": false, "switchable": true },
+        { "id": "c", "mode": "ask", "on": false },
         { "id": "d", "mode": "off" },
-        { "id": "e", "mode": "ask", "on": false, "switchable": true }
+        { "id": "e", "mode": "ask", "on": false }
       ]
     },
     {
-      "name": "connectors: the fixed level beats everything, also a switched-off entry; only a fixed always cannot be switched",
+      "name": "connectors: an old fixed part counts for nothing, neither for a running nor for a switched-off entry",
       "kind": "connectors",
       "file": {
         "connectors": { "a": "ask", "b": "always", "c": "always" },
@@ -209,11 +209,11 @@
       "items": [{ "id": "a" }, { "id": "b" }, { "id": "c" }, { "id": "d", "disabled": true }, { "id": "e", "disabled": true }],
       "rules": [{ "action": "e_*", "resource": "*", "effect": "allow" }],
       "expect": [
-        { "id": "a", "mode": "always", "on": true, "switchable": false },
-        { "id": "b", "mode": "ask", "on": false, "switchable": true },
-        { "id": "c", "mode": "off" },
-        { "id": "d", "mode": "always", "on": true, "switchable": false },
-        { "id": "e", "mode": "ask", "on": true, "switchable": true }
+        { "id": "a", "mode": "ask", "on": false },
+        { "id": "b", "mode": "always", "on": true },
+        { "id": "c", "mode": "always", "on": true },
+        { "id": "d", "mode": "off" },
+        { "id": "e", "mode": "off" }
       ]
     },
     {
@@ -231,11 +231,11 @@
         { "action": "dms_*", "resource": "*", "effect": "ask" }
       ],
       "expect": [
-        { "id": "crm", "mode": "ask", "on": false, "switchable": true },
-        { "id": "crm_alt", "mode": "ask", "on": true, "switchable": true },
-        { "id": "mail", "mode": "always", "on": false, "switchable": true },
-        { "id": "wiki", "mode": "always", "on": true, "switchable": true },
-        { "id": "dms", "mode": "ask", "on": false, "switchable": true }
+        { "id": "crm", "mode": "ask", "on": false },
+        { "id": "crm_alt", "mode": "ask", "on": true },
+        { "id": "mail", "mode": "always", "on": false },
+        { "id": "wiki", "mode": "always", "on": true },
+        { "id": "dms", "mode": "ask", "on": false }
       ]
     }
   ]

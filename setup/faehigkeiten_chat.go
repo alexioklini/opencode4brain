@@ -18,8 +18,8 @@ package main
 //     until it is over. Signing out removes the access data there. No token is sent to the
 //     window or written to a log; only asking a connector for its events reads one
 //     (faehigkeiten_events.go).
-//   - What is fixed centrally is the level. In a chat only a fixed »Immer dabei« cannot be
-//     switched; a fixed »Auf Anfrage« is switched on and off like any other.
+//   - A level from the manifest is only a default. In a chat »Auf Anfrage« and »Immer dabei« are
+//     switched on and off alike; »Aus« is not listed.
 
 import (
 	"bytes"
@@ -173,8 +173,8 @@ func (e *env) applyCaps(d *document, p *capabilityPolicy, levels *capLevels, gon
 	}
 	for _, c := range configConnectors(d) {
 		connectors[c.name] = true
-		mode, _ := connectorLevel(c, p, levels)
-		if off := mode == "off"; off != c.disabled() { // a level fixed centrally
+		mode := connectorLevel(c, p, levels)
+		if off := mode == "off"; off != c.disabled() { // a default of the manifest
 			if err := setDisabled(d, c, off); err != nil {
 				return err
 			}
@@ -234,55 +234,48 @@ func (e *env) syncCaps(p *capabilityPolicy, goneSkills, goneConnectors []string)
 	})
 }
 
-// notePolicy writes what the manifest says into the levels file, where the plugin konnektoren/
-// reads it (it cannot read the manifest): fixed: {skills: {id: mode}, connectors: {name: mode}}
-// for what is laid down, defaults of the same shape for what is only suggested. Written only
-// when it differs.
+// notePolicy writes the defaults of the manifest into the levels file, where the plugin
+// konnektoren/ reads them (it cannot read the manifest): defaults: {skills: {id: mode},
+// connectors: {name: mode}}. A »fixed« part of an older version goes. Written only when it differs.
 func (e *env) notePolicy(p *capabilityPolicy) {
 	type modes struct {
 		Skills     map[string]string `json:"skills"`
 		Connectors map[string]string `json:"connectors"`
 	}
-	fixed, defaults := modes{map[string]string{}, map[string]string{}}, modes{map[string]string{}, map[string]string{}}
-	sort := func(rules map[string]capabilityRule, f, d map[string]string) {
+	defaults := modes{map[string]string{}, map[string]string{}}
+	collect := func(rules map[string]capabilityRule, d map[string]string) {
 		for name, rule := range rules {
-			if rule.fixed() {
-				f[name] = rule.Mode
-			} else if validMode(rule.Mode) {
+			if validMode(rule.Mode) {
 				d[name] = rule.Mode
 			}
 		}
 	}
 	if p != nil {
-		sort(p.Skills, fixed.Skills, defaults.Skills)
-		sort(p.Connectors, fixed.Connectors, defaults.Connectors)
+		collect(p.Skills, defaults.Skills)
+		collect(p.Connectors, defaults.Connectors)
+	}
+	var want json.RawMessage
+	if len(defaults.Skills)+len(defaults.Connectors) > 0 {
+		want, _ = json.Marshal(defaults)
 	}
 	levels := e.loadLevels()
-	changed := false
-	for key, m := range map[string]modes{"fixed": fixed, "defaults": defaults} {
-		var want json.RawMessage
-		if len(m.Skills)+len(m.Connectors) > 0 {
-			want, _ = json.Marshal(m)
-		}
-		have := levels.rest[key]
-		if (want == nil) == (have == nil) && (want == nil || sameJSON(have, want)) {
-			continue
-		}
-		changed = true
-		if want == nil {
-			delete(levels.rest, key)
-		} else {
-			levels.rest[key] = want
-		}
+	have := levels.rest["defaults"]
+	_, old := levels.rest["fixed"]
+	if !old && (want == nil) == (have == nil) && (want == nil || sameJSON(have, want)) {
+		return
 	}
-	if changed {
-		e.saveLevels(levels)
+	delete(levels.rest, "fixed")
+	if want == nil {
+		delete(levels.rest, "defaults")
+	} else {
+		levels.rest["defaults"] = want
 	}
+	e.saveLevels(levels)
 }
 
 // reconcileCaps: once the app knows the manifest, and whenever a list is loaded, the file follows
-// the levels – so that the defaults (what comes centrally »Immer dabei«, own ones »Auf Anfrage«)
-// and what is fixed hold without a click. tell: the window loads its lists anew after a change.
+// the levels – so that the defaults (what comes centrally »Immer dabei«, own ones »Auf Anfrage«,
+// or what the manifest suggests) hold without a click. tell: the window loads its lists anew after a change.
 func (a *appServer) reconcileCaps(tell bool) {
 	a.mu.Lock()
 	ready := a.status != nil && !(a.op != nil && a.op.Running)
@@ -305,7 +298,6 @@ type chatCap struct {
 	Description string `json:"description,omitempty"`
 	On          bool   `json:"on"`
 	Preset      bool   `json:"preset"`          // »Immer dabei«: on unless the chat says otherwise
-	Fixed       bool   `json:"fixed"`           // »Immer dabei«, fixed centrally: the chat cannot switch it
 	State       string `json:"state,omitempty"` // connectors: ok · login · err · wait
 }
 
@@ -317,7 +309,7 @@ func (a *appServer) chatChoices(kind string) ([]chatCap, map[string]bool, error)
 		for _, s := range e.skillsView(p) {
 			names[s.ID] = true
 			if s.Mode != "off" {
-				items = append(items, chatCap{Name: s.ID, Title: s.Name, Description: s.Description, Preset: s.Mode == "always", Fixed: s.Fixed && s.Mode == "always"})
+				items = append(items, chatCap{Name: s.ID, Title: s.Name, Description: s.Description, Preset: s.Mode == "always"})
 			}
 		}
 		return items, names, nil
@@ -329,7 +321,7 @@ func (a *appServer) chatChoices(kind string) ([]chatCap, map[string]bool, error)
 	for _, c := range view["connectors"].([]connectorView) {
 		names[c.ID] = true
 		if c.Mode != "off" {
-			items = append(items, chatCap{Name: c.ID, Title: c.Name, Preset: c.Mode == "always", Fixed: c.Fixed && c.Mode == "always", State: c.State})
+			items = append(items, chatCap{Name: c.ID, Title: c.Name, Preset: c.Mode == "always", State: c.State})
 		}
 	}
 	return items, names, nil
@@ -422,11 +414,9 @@ func (a *appServer) chatCaps(kind string, r capRequest) (any, error) {
 	}
 	switch {
 	case r.Reset:
-		// what the window lists and may switch; what is fixed is not ours to touch
+		// what the window lists and may switch
 		for _, item := range items {
-			if !item.Fixed {
-				target[item.Name] = true
-			}
+			target[item.Name] = true
 		}
 	case r.ID != "" && r.On != nil:
 		var item *chatCap
@@ -437,9 +427,6 @@ func (a *appServer) chatCaps(kind string, r capRequest) (any, error) {
 		}
 		if item == nil {
 			return nil, errors.New(map[string]string{"skills": skillGone, "connectors": connectorGone}[kind])
-		}
-		if item.Fixed {
-			return nil, errors.New(capFixed)
 		}
 		target[r.ID] = true
 		// Back at what the level says: our rule goes, the opposite is not written.
@@ -476,9 +463,7 @@ func (a *appServer) chatCaps(kind string, r capRequest) (any, error) {
 		if v, ok := on[items[i].Name]; ok {
 			items[i].On = v
 		}
-		if !items[i].Fixed {
-			ours[items[i].Name] = true
-		}
+		ours[items[i].Name] = true
 	}
 	// Is there anything to reset?
 	_, changed := editRules(rules, kind, ours, nil)
