@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 58,
+  "serial": 59,
   "channel": "beta",
   "released": "2026-12-07",
   "setup": {
@@ -417,10 +417,10 @@
         "size": 31739
       },
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.0.3::path:ansichten": {
-        "file": "opencode-ansichten-1.0.2.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.0.2/opencode-ansichten-1.0.2.zip",
-        "sha256": "5686fcb8530434ec7a49eb932c6cd9a1c637c2700e5b602af599bd29d3764bf7",
-        "size": 53610
+        "file": "opencode-ansichten-1.0.3.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/ansichten-v1.0.3/opencode-ansichten-1.0.3.zip",
+        "sha256": "4a73a76128d94a24774d9761bb516090e7df36f09327e533fbf51a7a6a737b5d",
+        "size": 53644
       },
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.1::path:konnektoren": {
         "file": "opencode-konnektoren-1.0.1.zip",
