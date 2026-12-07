@@ -4,7 +4,10 @@ package main
 // program carries as a resource. Go takes resources from a COFF object beside the sources
 // (rsrc_windows_<arch>.syso); »brain-setup winicon« writes it from the drawn app icon, so the
 // release needs no further tool. The build (build.mjs) makes it before the Windows programs
-// and removes it afterwards.
+// and removes it afterwards. The same object carries the manifest: »asInvoker«, because
+// Windows takes a program without one whose name holds »setup« for an installer and asks for
+// administrator rights (»The requested operation requires elevation«) – brain-setup works in
+// the user's own folders and must run as the user.
 
 import (
 	"bytes"
@@ -16,10 +19,28 @@ import (
 const (
 	rtIcon      = 3
 	rtGroupIcon = 14
+	rtManifest  = 24
 	langNeutral = 0x0409 // English (US), as resource compilers write it
 )
 
 var iconSizes = []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
+
+const windowsManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+</assembly>
+`
 
 // windowsIconObject is a COFF object with one .rsrc section: the app icon in every size
 // (each a PNG, which Windows reads since Vista) and the group that names them.
@@ -62,9 +83,10 @@ func windowsIconObject(arch string) ([]byte, error) {
 		leaves = append(leaves, leaf{rtIcon, uint16(i + 1), img})
 	}
 	leaves = append(leaves, leaf{rtGroupIcon, 1, group.Bytes()})
+	leaves = append(leaves, leaf{rtManifest, 1, []byte(windowsManifest)})
 
 	const head, entry, dataEntry = 16, 8, 16
-	types := []uint16{rtIcon, rtGroupIcon}
+	types := []uint16{rtIcon, rtGroupIcon, rtManifest} // ascending, as Windows searches them
 	byType := map[uint16][]int{}
 	for i, l := range leaves {
 		byType[l.typ] = append(byType[l.typ], i)

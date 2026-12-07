@@ -73,7 +73,8 @@ func TestPluginsComeFromTheirZips(t *testing.T) {
 		t.Errorf("report:\n%s", d.out.String())
 	}
 
-	// Nothing to do the second time.
+	// Nothing to do the second time, and the check finds the folders loaded.
+	d.expect(d.run("check"), exitOK)
 	os.Remove(d.path("fake", "calls"))
 	d.expect(d.run("apply"), exitOK)
 	if strings.Contains(d.read("fake", "calls"), "service restart") {

@@ -1,6 +1,6 @@
 # Wissenssammlungen in opencode: das Plugin `opencode-wiki`
 
-Stand: 07.12.2026 · Plugin `opencode-wiki` 2.0.2 · opencode ≥ 2.4.1
+Stand: 07.12.2026 · Plugin `opencode-wiki` 2.0.3 · opencode ≥ 2.4.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was eine Sammlung ist, wie Quellen aufgenommen
 und umgewandelt werden, wann Zusammenfassungen entstehen, welches Wissen ein Chat sieht, wie
@@ -192,9 +192,11 @@ Prüfsumme des Originals im Namen der Fassung.
 (`~/.config/opencode/python-env`, unter Windows `%APPDATA%\opencode\python-env`), benutzt
 `markitdown_convert.py` sie: markitdown, `extract-msg` für Outlook und das Rendern der Seiten
 für die Texterkennung laufen dann mit deren Interpreter, und weder `uv` noch ein eigens
-installiertes markitdown sind nötig. Ohne sie gilt der bisherige Weg über `uv`. Findet
-`server.js` auf dem Rechner gar kein Python, trägt es den Interpreter dieser Umgebung in Skill
-und Befehl ein. Pfade in Skill und `/wiki` stehen unter Windows mit `/` (Git Bash zerlegt
+installiertes markitdown sind nötig. Ohne sie gilt der bisherige Weg über `uv`. Seit 2.0.3
+trägt `server.js` den Interpreter dieser Umgebung zuerst in Skill und Befehl ein, sonst ein
+Python 3.10+ vom Suchpfad. `/usr/bin/python3` am Mac startet es nie: ohne Apples
+Befehlszeilenwerkzeuge öffnet dieser Platzhalter einen Installationsdialog, mit ihnen ist es
+Python 3.9. Pfade in Skill und `/wiki` stehen unter Windows mit `/` (Git Bash zerlegt
 Pfade mit `\`) und in doppelten Anführungszeichen, sobald sie mehr als einfache Zeichen enthalten.
 
 **RTF und OpenDocument** (`.rtf .odt .ods .odp`, am Mac auch `.doc`) liest markitdown nicht

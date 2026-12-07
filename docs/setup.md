@@ -407,7 +407,9 @@ Der Bau braucht Go und, für macOS, die Xcode-Befehlszeilenwerkzeuge (cgo für S
 Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt ab. Die beiden
 Windows-Programme tragen seit 0.4.0 das App-Symbol (Explorer, Taskleiste): `brain-setup winicon`
 schreibt es als Ressource `setup/rsrc_windows_<arch>.syso` (9 Größen bis 256 px), Go bindet sie
-ein, der Bau löscht sie danach wieder.
+ein, der Bau löscht sie danach wieder. Seit 0.19.2 steht in derselben Ressource ein Manifest mit
+`asInvoker`: Windows hält ein Programm ohne Manifest, dessen Name „setup“ enthält, für ein
+Installationsprogramm und verlangt Administratorrechte – die App startete dann gar nicht.
 
 | Datei | Für |
 |---|---|

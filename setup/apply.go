@@ -299,7 +299,7 @@ func (r *runner) run() int {
 			e.say("Hinweis: der opencode-Dienst antwortet nicht (%v)", err)
 		} else {
 			for _, t := range targets {
-				if s := states[t]; s.Status != "active" {
+				if s := states[pluginTarget(t)]; s.Status != "active" {
 					detail := "nicht geladen"
 					if s.Error != "" {
 						detail = "Fehler: " + s.Error
