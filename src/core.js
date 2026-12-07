@@ -44,10 +44,12 @@ const UPDATE_EVENT = "rpc.opencode4brain.update"
 
 const PII_TOKEN = /\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]/g
 
-// Told to the model once placeholders are in play.
+// Told to a cloud model from the start of a chat, also when nothing is masked (yet): so it speaks
+// of what may come and asks for nothing as long as no placeholder is there.
 const PII_MODEL_NOTE = [
-  "Some values in this conversation are replaced by placeholders such as [[PERSON_1]] or [[EMAIL_ADDRESS_2v2]] to protect personal data.",
-  "Treat a placeholder as the real value: copy it exactly, character for character, wherever that value is needed (answers, file paths, commands, tool arguments).",
+  "Values in this conversation may arrive replaced by placeholders such as [[PERSON_1]] or [[EMAIL_ADDRESS_2v2]]; that is done for you, to protect personal data.",
+  "This matters only where you see such a placeholder. Where there is none, nothing is masked: work as usual, do not look for personal data, do not mask or withhold anything yourself, and never write a placeholder of your own.",
+  "Treat a placeholder you were given as the real value: copy it exactly, character for character, wherever that value is needed (answers, file paths, commands, tool arguments).",
   "The same number means the same person or thing; a suffix like v2 is another spelling of it.",
   "Files and programs hold the real values; what a tool shows you is masked again. So a placeholder is never found in a file (grep, Python): that is correct, do not repair it.",
   "To search for such a value in a shell command, use fixed-string search (grep -F, rg -F) or the grep tool.",
