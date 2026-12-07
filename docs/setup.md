@@ -51,6 +51,7 @@ Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fy
 | Gedächtnis | `~/.brain-setup/state.json` | zuletzt angenommener Stand, selbst geschriebene Vorgaben, verwaltete Plugins, letzter Lauf |
 | Protokoll | `~/.brain-setup/log.txt` | jede Zeile jedes ändernden Laufs, ohne Zugangsdaten (ab 1 MB: `log.old.txt`) |
 | Zugangsdaten | je eine Datei in `~/.config/opencode` (`llmrouter.url`, `llmrouter.key`, `piivault.url`, `nutzer.key`), nur für den Nutzer lesbar | was nur dieses Gerät hat; die `opencode.json` verweist mit `{file:…}` darauf |
+| Git Bash (nur Windows, nur ohne eigenes Git) | `~/.brain-setup/git` (PortableGit, etwa 410 MB) | Shell des opencode-Dienstes (Abschnitt 4) |
 | Manifest | `setup/channels/<Kanal>.json` und `.json.sig` | der zentrale Stand je Kanal, signiert |
 
 Administratorrechte braucht nichts davon: alles liegt im Nutzerprofil. Einzige Ausnahme ist
@@ -186,6 +187,8 @@ gefragt (außer mit `--force`).
    und Regeln von Claude Code. Terminal, Desktop und der Chat der App laufen über den Dienst. Ein
    fehlender Eintrag gilt als Abweichung, wartet wie die Konfiguration auf eine laufende Sitzung
    und führt zu einem Neustart des Dienstes.
+   **Git Bash unter Windows**: Davor sucht der Lauf ein Git Bash und setzt es als
+   Shell des Dienstes – mehr dazu im Abschnitt „Windows: Git Bash als Shell“ unten.
 7. **Dienst neu starten und warten**, bis er jedes verlangte Plugin als geladen meldet
    (`opencode api plugin.list`, Zustand `active`). Meldet er eines als fehlgeschlagen oder
    läuft die Wartezeit ab (`readyTimeoutSeconds`, sonst 10 Minuten), wird die Sicherung
@@ -204,6 +207,49 @@ gefragt (außer mit `--force`).
    Installieren, die Desktop-App wird ersetzt (macOS) bzw. von ihrem Installer überschrieben.
 9. **Update-Dienst einrichten**: Nach jedem Lauf von Hand (`install`, `update`) wird der
    Update-Dienst angelegt bzw. auf das aktuelle Programm gesetzt und gestartet.
+
+### Windows: Git Bash als Shell
+
+opencode führt die Befehle der Modelle in einer Shell aus. Unter Windows wählt es ohne Vorgabe
+PowerShell, und dort scheitern die Modelle oft: `&&` gibt es in PowerShell 5.1 nicht, ein Pfad
+in Anführungszeichen ist ohne `&` kein Aufruf, `grep`, `sed` oder `head` fehlen. Gemessen am
+07.12.2026 in einer Windows-11-VM (ARM) mit opencode 2.4.4: Mit Git Bash scheitern deutlich
+weniger Befehle. Deshalb richtet brain-setup unter Windows Git Bash als Shell ein.
+
+**Welches Git Bash.** Zuerst eines, das schon da ist: `%ProgramFiles%\Git\bin\bash.exe`,
+`%ProgramFiles(x86)%\Git\bin\bash.exe`, `%LOCALAPPDATA%\Programs\Git\bin\bash.exe` oder das
+Git, dessen `git.exe` im Suchpfad liegt (`…\Git\cmd\git.exe` → `…\Git\bin\bash.exe`). Erst
+wenn keines da ist, das eigene unter `%USERPROFILE%\.brain-setup\git`. Das `bash.exe` von WSL in
+`System32` nimmt brain-setup nie.
+
+**Eigenes Git Bash (PortableGit).** Fehlt Git auf dem Gerät, lädt der Lauf PortableGit von Git
+for Windows (Teil `git` im Manifest, als ZIP) und richtet es für den Nutzer ein, ohne
+Administratorrechte: Das Programm entpackt sich selbst (`-o<Ordner> -y`, ohne Fenster) in einen
+Ordner neben dem Ziel; danach muss `bin\bash.exe` da sein, dann wird der Ordner an seinen Platz
+`.brain-setup\git` getauscht. Das dauert rund eine Minute (ARM-VM: 47 Sekunden) und belegt
+etwa **410 MB**; geladen werden rund 70 MB. Eine Datei `.brain-setup-version` im Ordner sagt,
+welche Version es ist. Eine neuere im Manifest ersetzt nur das eigene, nie ein Git des Nutzers
+oder der IT, und wartet dafür auf eine Pause ohne laufende Sitzung. Kommt später ein Git for
+Windows auf das Gerät, nimmt brain-setup ab dem nächsten Lauf dieses; das eigene bleibt liegen.
+Die Prüfung (`check`) meldet ein fehlendes Git Bash als Abweichung.
+
+**Was im Dienst gesetzt wird** (`opencode service set env …`, prüfbar mit
+`opencode service get`), zusätzlich zu `OPENCODE_DISABLE_CLAUDE_CODE=1`:
+
+| Variable | Wert | warum |
+|---|---|---|
+| `SHELL` | Pfad zu `bash.exe` | opencode nimmt zuerst die Shell aus `SHELL` |
+| `OPENCODE_GIT_BASH_PATH` | derselbe Pfad | allein reicht er nicht: opencode nimmt dann trotzdem PowerShell |
+| `MSYS_NO_PATHCONV` | `1` | sonst schreibt Git Bash Argumente für Windows-Programme um: `/v1/api` wird zu `C:/Program Files/Git/v1/api`, `--url=/x/y` zu `--url=X:/y` |
+
+Unter macOS bleibt alles, wie es war. Findet brain-setup unter Windows kein Git Bash und lässt
+sich auch keines einrichten, bleibt die Shell, wie opencode sie wählt.
+
+**Pfade in Befehlen.** In Git Bash geht ein Rückwärtsschrägstrich ohne Anführungszeichen
+verloren (`cat C:\a\b` liest `C:ab`). Vorwärtsschrägstriche gehen überall: `C:/…`,
+`//server/freigabe/…`, verbundene Laufwerke wie `T:/…`. brain-setup schreibt deshalb in die
+Befehle seiner Automationen und in den Skill `brain-agenten` den eigenen Programmpfad mit
+Vorwärtsschrägstrichen (Abschnitt 14.1).
 
 **Laufende Sitzung.** Ein Tausch der CLI und jede Änderung der `opencode.json` ziehen einen
 Neustart des Dienstes nach sich. Solange der Dienst eine laufende Sitzung meldet
@@ -269,6 +315,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
   "setup":    { "version": "0.2.0", "files": { "darwin-arm64": { "file": "…", "url": "…", "sha256": "…" } } },
   "opencode": { "version": "2.4.4", "policy": "exact",   "files": { … } },
   "desktop":  { "version": "2.4.4", "policy": "minimum", "files": { … } },
+  "git":      { "version": "2.56.1.2", "policy": "minimum", "files": { "windows-x64": { … }, "windows-arm64": { … } } },
   "config": {
     "settings": [
       { "path": "/model", "value": "llmrouter/rhapsody-4.1", "mode": "default" },
@@ -300,6 +347,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
 | `schema` | Format des Manifests, heute 3. Ein Programm, das das Format nicht kennt, aktualisiert nur sich selbst |
 | `serial` | steigt mit jeder Veröffentlichung. Ein Gerät nimmt nie einen kleineren Stand an als den, den es schon hatte – auch **zurückrollen** heißt: neuer Stand mit höherer Nummer, der die alten Versionen nennt |
 | `policy` | `exact`: genau diese Version; `minimum`: mindestens diese |
+| `git` | PortableGit für Windows (nur `windows-x64`, `windows-arm64`): Git Bash, wo das Gerät keines hat (Abschnitt 4, „Windows: Git Bash als Shell“) |
 | `files` je Plattform | `darwin-arm64`, `darwin-x64`, `windows-x64`, `windows-arm64`; `file` ist der Name im Spiegel, `url` die Herkunft, `sha256` die Prüfsumme |
 | `path` | JSON-Zeiger in der `opencode.json` (`/provider/llmrouter`) |
 | `config.credentials` | was abgefragt wird: `file` (Datei im Konfigurationsordner; endet sie auf `.url`, wird eine Adresse verlangt), `label` (die Frage), `secret` (Eingabe nicht anzeigen), `example`. Ohne diese Dateien wird keine `opencode.json` geschrieben. Das Manifest enthält nur die Fragen, nie die Werte |
@@ -380,6 +428,17 @@ und Prüfsummen von opencode eintragen):
 ```sh
 node setup/build.mjs --wrap-desktop beta,stable   # lädt, prüft, zippt, hängt an, signiert
 ```
+
+Genauso PortableGit (Teil `git`): Git for Windows liefert es als `PortableGit-….7z.exe`. Nach
+einer neuen Version im Manifest (Version, Adressen, Prüfsummen und Größen von Git for Windows
+eintragen) zippt `--wrap-git` die Dateien unverändert in die Veröffentlichung `git-v<Version>`
+dieses Repositorys und trägt die ZIP-Dateien ein:
+
+```sh
+node setup/build.mjs --wrap-git beta,stable       # lädt, prüft, zippt, hängt an, signiert
+```
+
+`--verify` prüft auch die Dateien des Teils `git`.
 
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/<Kanal>.json` ändern (Tag des Plugins; Version, Adressen und Prüfsummen aus
@@ -847,7 +906,7 @@ Konnektoren anbieten, Abschnitt 16; ohne einen Konnektor mit Ereignissen bleibt 
 neue Version gilt ab dem nächsten Lauf. Zeitplan und Ereignis werden opencode-Automationen mit
 `(brain-exec <id>@<version>)` im Namen; der Zeitplan ruft `brain-setup agents exec <id> --trigger
 schedule`. Anders als die des Routers lassen sie sich unter „Automationen“ pausieren und ändern.
-Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation. Unter Windows beginnt der Befehl mit dem Programmpfad ohne Anführungszeichen (bei Leerzeichen die 8.3-Kurzform), damit er in PowerShell und cmd.exe gleich läuft – opencode lässt beide Shells zu. Eine Automation, deren Befehl oder Plan nicht mehr stimmt (alte Version, geänderter Zeitplan), legt der Abgleich neu an.
+Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Automation. Unter Windows beginnt der Befehl mit dem Programmpfad ohne Anführungszeichen und mit Vorwärtsschrägstrichen (`C:/Users/…/brain-setup.exe`; bei Leerzeichen die 8.3-Kurzform), damit er in Git Bash, PowerShell und cmd.exe gleich läuft. Gibt es keine Form ohne Anführungszeichen, steht der Pfad in einfachen Anführungszeichen für Git Bash (die Shell des Dienstes, Abschnitt 4), ohne Git Bash in der Form für PowerShell (`& '…'`). Eine Automation, deren Befehl oder Plan nicht mehr stimmt (alte Version, geänderter Zeitplan), legt der Abgleich neu an.
 
 **Shell-Automationen brauchen eine Sitzung** (opencode ≥ 2.4.3, sonst „A shell action needs a session“, HTTP 400): brain-setup hängt alle an eine eigene, in der Chatliste verborgene Sitzung „Brain-Agent: Automationen“ (`metadata.setup`), deren Kennung in `~/.brain-setup/automation-session.json` steht; fehlt sie, wird sie neu angelegt (seit 0.9.5). Kann eine Automation nicht angelegt werden, steht der Grund bei der Ausführung („Läuft nicht von selbst: …“). Im Chat angelegte Automationen, die `agents exec <id>` einer vorhandenen Ausführung aufrufen, übernimmt brain-setup (gelöscht und unter eigenem Namen neu angelegt, nie doppelt); andere, die brain-setup aufrufen, bekommen einen lauffähigen Befehl.
 

@@ -752,7 +752,9 @@ bar or notification area and a window, and the same at the terminal. It **asks**
 this device has (addresses of LLM router and PII service, API key, user key; they stay in files
 on the device), **fetches** the rest from a signed manifest per channel
 ([`setup/channels/`](setup/channels/), from GitHub or a local update server: models, plugins,
-versions), **installs** the opencode CLI and desktop app and **writes `opencode.json`** – or
+versions), **installs** the opencode CLI and desktop app (on Windows also Git Bash as the shell
+for the models' commands: an existing Git for Windows, else PortableGit for the user) and
+**writes `opencode.json`** – or
 merges an existing one, so that everything the user set up stays. For users the app is called
 **Brain-Agent** (since 0.4.2; opencode is the harness underneath). Its window has three tabs:
 **Start** starts a new "Terminal Agent" or "Desktop Agent" session in a chosen working folder,

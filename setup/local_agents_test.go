@@ -173,7 +173,7 @@ func TestStaleAutomationIsMadeAnew(t *testing.T) {
 	e.goLive("orf", "")
 	x, _ := e.saveExecution(localExecution{Agent: "local:orf", Name: "ORF", Mode: "schedule", Schedule: &agentSchedule{Cron: "0 * * * *"}})
 	name := "Brain-Agent ORF (brain-exec " + x.ID + "@l1)"
-	good := shellProgram(e.cliProgram()) + " agents exec " + x.ID + " --trigger schedule"
+	good := e.shellProgram() + " agents exec " + x.ID + " --trigger schedule"
 	list := func(cron, command string) {
 		data, _ := json.Marshal(map[string]any{"data": []map[string]any{{"id": "aut_1", "name": name, "status": "active",
 			"trigger": map[string]string{"type": "cron", "cron": cron, "tz": "Europe/Vienna"},
@@ -231,7 +231,7 @@ func TestChatMadeAutomationIsMended(t *testing.T) {
 	d.write(string(data), "fake", "automations")
 	e.syncLocal()
 	calls := d.read("fake", "calls")
-	want := shellProgram(e.cliProgram()) + " agents exec x87adab4aa --trigger schedule"
+	want := e.shellProgram() + " agents exec x87adab4aa --trigger schedule"
 	wantJSON, _ := json.Marshal(want)
 	if !strings.Contains(calls, "automationID=aut_llm") || !strings.Contains(calls, `"name":"ORF-Headlines jede Stunde"`) ||
 		!strings.Contains(calls, string(wantJSON)) || !strings.Contains(calls, `"cron":"0 * * * *"`) {

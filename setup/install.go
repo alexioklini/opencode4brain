@@ -123,6 +123,13 @@ func (e *env) removeLeftovers() {
 			os.Remove(m)
 		}
 	}
+	// A Git Bash installation that was broken off (gitbash.go); not one another run is at.
+	matches, _ := filepath.Glob(filepath.Join(e.base, ".git-*"))
+	for _, m := range matches {
+		if info, err := os.Stat(m); err == nil && time.Since(info.ModTime()) > time.Hour {
+			os.RemoveAll(m)
+		}
+	}
 }
 
 // installCLI takes the opencode program out of the release archive into ~/.opencode/bin.

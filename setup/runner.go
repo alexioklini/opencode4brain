@@ -402,7 +402,7 @@ func (e *env) syncCentralAutomations(s *centralState) {
 		if a, ok := want[x.Name]; ok {
 			cron, tz, command := "", "", ""
 			if a.Central.Mode == "schedule" && a.Central.Schedule != nil {
-				cron, tz, command = a.Central.Schedule.Cron, a.Central.Schedule.TZ, shellProgram(e.cliProgram())+" runner run "+a.ID+" --trigger schedule"
+				cron, tz, command = a.Central.Schedule.Cron, a.Central.Schedule.TZ, e.shellProgram()+" runner run "+a.ID+" --trigger schedule"
 			}
 			if !x.stale(cron, tz, command) {
 				delete(want, x.Name)
@@ -424,7 +424,7 @@ func (e *env) syncCentralAutomations(s *centralState) {
 			if a.Central.Schedule.TZ != "" {
 				trigger["tz"] = a.Central.Schedule.TZ
 			}
-			err = e.createShellAutomation(name, trigger, shellProgram(e.cliProgram())+" runner run "+a.ID+" --trigger schedule")
+			err = e.createShellAutomation(name, trigger, e.shellProgram()+" runner run "+a.ID+" --trigger schedule")
 		} else {
 			tried := func(tag string) bool {
 				for _, t := range s.EventTried {

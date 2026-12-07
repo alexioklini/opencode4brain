@@ -257,26 +257,43 @@ func (a specialAgent) runsHere(deviceID string) bool {
 	return false
 }
 
+// quoteArg: s as one word of a shell command. On Windows in double quotes, which Git Bash,
+// PowerShell and cmd read alike as long as s holds no double quote, dollar sign, backtick or
+// backslash – the only values put through it there are wiki names (wikiArg), whose characters
+// (wikiNamePattern: letters, digits, space, »_ . -«) never do.
 func quoteArg(s string) string {
 	if runtime.GOOS == "windows" {
 		return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return singleQuote(s)
 }
 
-// shellProgram: this program as the start of an automation's shell command. On Windows opencode
-// runs it in PowerShell or cmd.exe – whichever the user chose. Only a bare path works in both:
-// without spaces as it is, else its 8.3 short form; without one, the PowerShell form.
-func shellProgram(path string) string {
-	if runtime.GOOS != "windows" {
-		return quoteArg(path)
+// singleQuote: s in single quotes as sh and bash read it.
+func singleQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// shellProgram: this program as the start of an automation's shell command, for the shell
+// opencode runs it in.
+func (e *env) shellProgram() string {
+	return shellProgramFor(e.goos, e.cliProgram(), shortPathName, e.gitBash() != "")
+}
+
+// shellProgramFor: on Windows opencode runs the command in Git Bash (set up by brain-setup,
+// gitbash.go), else in PowerShell or cmd.exe. A bare path with forward slashes works in all of
+// them: without spaces as it is, else its 8.3 short form. Without one: in single quotes for
+// bash, or the PowerShell form where there is no Git Bash.
+func shellProgramFor(goos, path string, short func(string) string, bash bool) string {
+	if goos != "windows" {
+		return singleQuote(path)
 	}
-	bare := func(p string) bool { return p != "" && !strings.ContainsAny(p, " &'\"`$;()%^") }
-	if bare(path) {
-		return path
+	bare := func(p string) bool { return p != "" && !strings.ContainsAny(p, " &'\"`$;()%^|<>*?[]{}!#,\\") }
+	if p := slashPath(goos, path); bare(p) {
+		return p
 	}
-	if short := shortPathName(path); bare(short) {
-		return short
+	if p := slashPath(goos, short(path)); bare(p) {
+		return p
+	}
+	if bash {
+		return singleQuote(slashPath(goos, path))
 	}
 	return "& '" + strings.ReplaceAll(path, "'", "''") + "'"
 }
@@ -453,7 +470,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 		if p, ok := want[x.Name]; ok {
 			cron, tz, command := "", "", ""
 			if p.mode == "schedule" && p.sched != nil {
-				cron, tz, command = p.sched.Cron, p.sched.TZ, shellProgram(e.cliProgram())+" "+p.command
+				cron, tz, command = p.sched.Cron, p.sched.TZ, e.shellProgram()+" "+p.command
 			}
 			if !x.stale(cron, tz, command) {
 				present[x.Name] = true
@@ -492,7 +509,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			if p.sched.TZ != "" {
 				trigger["tz"] = p.sched.TZ
 			}
-			command := shellProgram(e.cliProgram()) + " " + p.command
+			command := e.shellProgram() + " " + p.command
 			err = e.createShellAutomation(name, trigger, command)
 		} else if p.event != nil {
 			tried := func(tag string) bool { return data.tried(e, tag) }
@@ -501,7 +518,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			}
 			shell := ""
 			if p.def.hasFetch() {
-				shell = shellProgram(e.cliProgram()) + " " + p.command
+				shell = e.shellProgram() + " " + p.command
 			}
 			err = e.setupEventAutomation(p.def, p.values, *p.event, name, tried, shell)
 		}
@@ -776,7 +793,7 @@ func (e *env) mendForeignCommand(x automationInfo) {
 	if x.Action.Type != "shell" || m == nil || x.Trigger.Type != "cron" {
 		return
 	}
-	want := shellProgram(e.cliProgram()) + " " + strings.TrimSpace(m[2])
+	want := e.shellProgram() + " " + strings.TrimSpace(m[2])
 	if x.Action.Command == want {
 		return
 	}

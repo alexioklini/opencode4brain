@@ -8,6 +8,9 @@
 //                                              -> the Windows installers of the desktop app named there
 //                                                 (.exe from opencode) zipped, attached to the release
 //                                                 "desktop-v<version>" of this repository, manifest signed
+//   node setup/build.mjs --wrap-git beta,stable
+//                                              -> the same for PortableGit (Git Bash for Windows,
+//                                                 .7z.exe from Git for Windows), release "git-v<version>"
 //   node setup/build.mjs --agents beta,stable  -> the specialised agents of setup/agents/ (one .json each,
 //                                                 icon as .svg beside it) as brain-agents.json into
 //                                                 config.files of the channels, manifest signed
@@ -77,7 +80,7 @@ if (arg("--verify").length) {
   let bad = 0
   for (const channel of arg("--verify")) {
     const manifest = JSON.parse(readFileSync(path.join(here, "channels", `${channel}.json`), "utf8"))
-    for (const part of ["setup", "opencode", "desktop"]) {
+    for (const part of ["setup", "opencode", "desktop", "git"]) {
       for (const [platform, file] of Object.entries((manifest[part] || {}).files || {})) {
         if (!file.url) continue
         let res
@@ -125,17 +128,21 @@ const zipOne = (file, zip) => {
 }
 const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex")
 
-if (arg("--wrap-desktop").length) {
-  const work = path.join(out, "desktop")
+// The Windows .exe files of a part of the manifest, zipped and attached to the release
+// "<tag>-v<version>" of this repository; the manifest then names the zip.
+const wrapWindows = (channels, part, tagPrefix, title, notes) => {
+  const work = path.join(out, part)
   mkdirSync(work, { recursive: true })
   const done = {}
-  for (const channel of arg("--wrap-desktop")) {
+  for (const channel of channels) {
     sign(channel, (manifest) => {
-      const desktop = manifest.desktop
-      const tag = `desktop-v${desktop.version}`
-      for (const [platform, a] of Object.entries(desktop.files)) {
+      const product = manifest[part]
+      if (!product) throw new Error(`${channel}: no part "${part}"`)
+      const tag = `${tagPrefix}-v${product.version}`
+      for (const [platform, a] of Object.entries(product.files)) {
         if (!platform.startsWith("windows-") || !a.file.endsWith(".exe")) continue
-        const zipName = a.file.replace(/\.exe$/, ".zip")
+        // PortableGit-….7z.exe → PortableGit-….zip
+        const zipName = a.file.replace(/(\.7z)?\.exe$/, ".zip")
         if (!done[zipName]) {
           const exe = path.join(work, path.basename(new URL(a.url).pathname))
           if (!existsSync(exe) || sha(exe) !== a.sha256) {
@@ -149,8 +156,7 @@ if (arg("--wrap-desktop").length) {
           try {
             execFileSync("gh", ["release", "view", tag, "--repo", repo], { stdio: "ignore" })
           } catch {
-            execFileSync("gh", ["release", "create", tag, "--repo", repo, "--title", `opencode Desktop ${desktop.version} für Windows (gezippt)`,
-              "--notes", "Die Windows-Installationsprogramme der opencode-Desktop-App unverändert in einer ZIP-Datei, weil Firewalls .exe-Downloads sperren. brain-setup lädt sie von hier; die Prüfsummen stehen im signierten Manifest."], { stdio: "inherit" })
+            execFileSync("gh", ["release", "create", tag, "--repo", repo, "--title", title(product.version), "--notes", notes], { stdio: "inherit" })
           }
           execFileSync("gh", ["release", "upload", tag, zip, "--clobber", "--repo", repo], { stdio: "inherit" })
           done[zipName] = {
@@ -161,10 +167,20 @@ if (arg("--wrap-desktop").length) {
           }
           console.log("wrapped", zipName, done[zipName].sha256)
         }
-        desktop.files[platform] = done[zipName]
+        product.files[platform] = done[zipName]
       }
     })
   }
+}
+
+if (arg("--wrap-desktop").length) {
+  wrapWindows(arg("--wrap-desktop"), "desktop", "desktop", (v) => `opencode Desktop ${v} für Windows (gezippt)`,
+    "Die Windows-Installationsprogramme der opencode-Desktop-App unverändert in einer ZIP-Datei, weil Firewalls .exe-Downloads sperren. brain-setup lädt sie von hier; die Prüfsummen stehen im signierten Manifest.")
+  process.exit(0)
+}
+if (arg("--wrap-git").length) {
+  wrapWindows(arg("--wrap-git"), "git", "git", (v) => `PortableGit ${v} für Windows (gezippt)`,
+    "PortableGit von Git for Windows (https://github.com/git-for-windows/git) unverändert in einer ZIP-Datei, weil Firewalls .exe-Downloads sperren. brain-setup richtet damit Git Bash ein, wo ein Gerät keines hat; die Prüfsummen stehen im signierten Manifest.")
   process.exit(0)
 }
 

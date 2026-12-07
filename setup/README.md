@@ -95,7 +95,9 @@ Ordner `app-*` und `win-*`) an die Veröffentlichung hängen, `node setup/build.
 beta,stable` (jede Datei erreichbar?), erst dann `main` pushen und die Manifeste auf den Router
 legen ([`docs/setup.md`](../docs/setup.md), Abschnitt 8). Eine neue Desktop-Version im Manifest:
 danach `node setup/build.mjs --wrap-desktop beta,stable` (zippt das Windows-Installationsprogramm
-in die Veröffentlichung `desktop-v<Version>`).
+in die Veröffentlichung `desktop-v<Version>`). Eine neue PortableGit-Version (Teil `git`, Git
+Bash für Windows): danach `node setup/build.mjs --wrap-git beta,stable` (Veröffentlichung
+`git-v<Version>`).
 
 Geheim und nicht im Repository, beide auf dem Mac, der veröffentlicht:
 
@@ -137,6 +139,7 @@ Rechner installiertes opencode stört sie nicht.
 | `merge.go`, `jsonc.go` | `opencode.json` zusammenführen, JSON mit Kommentaren an Ort und Stelle ändern |
 | `manifest.go` | Manifest, Signatur, Quellen, Dateien mit Prüfsumme laden |
 | `install.go` | CLI, Desktop-App, das Programm selbst |
+| `gitbash.go` | Windows: Git Bash finden oder PortableGit einrichten, Umgebung des opencode-Dienstes (`SHELL`, `MSYS_NO_PATHCONV`) |
 | `system.go` | Pfade, Einstellungen, Gedächtnis, Sperre, Abfragen an opencode |
 | `keys.go` | die öffentlichen Schlüssel, denen das Programm traut |
 | `channels/` | die Manifeste `stable` und `beta` mit ihren Signaturen |

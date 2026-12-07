@@ -226,6 +226,8 @@ func (r *runner) run() int {
 
 	// ---- configuration
 	configChanged, backup, hadConfig, pending := r.config(&restart)
+	// ---- Git Bash (Windows), the shell the service is pointed at
+	r.git()
 	r.serviceEnv(&restart)
 
 	// ---- the service takes the new state
@@ -606,14 +608,9 @@ func withoutReexec(env []string) []string {
 	return out
 }
 
-// serviceEnvironment is what the opencode service runs with on every device: without Claude
-// Code's skills, CLAUDE.md and rules (opencode loads them from ~/.claude unless told not to),
-// so only the configuration brain-setup gives counts. Terminal, desktop and the app's chat all
-// talk to the service.
-var serviceEnvironment = [][2]string{{"OPENCODE_DISABLE_CLAUDE_CODE", "1"}}
-
-// serviceEnv sets what is missing with `opencode service set env` and has the service
-// restarted; like the configuration it waits while a session runs.
+// serviceEnv sets what is missing of serviceEnvironmentFor (gitbash.go) with `opencode service
+// set env` and has the service restarted; like the configuration it waits while a session runs.
+// Terminal, desktop and the app's chat all talk to the service.
 func (r *runner) serviceEnv(restart *bool) {
 	e := r.e
 	if !exists(e.cliPath()) {
@@ -627,7 +624,7 @@ func (r *runner) serviceEnv(restart *bool) {
 		e.say("Hinweis: Einstellungen des opencode-Dienstes nicht lesbar (%v)", err)
 		return
 	}
-	for _, kv := range serviceEnvironment {
+	for _, kv := range serviceEnvironmentFor(e.goos, e.gitBash()) {
 		if current.Env[kv[0]] == kv[1] {
 			continue
 		}

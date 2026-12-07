@@ -302,7 +302,13 @@ func (e *env) syncSkill() {
 	if data, err := os.ReadFile(file); err == nil && !strings.Contains(string(data), skillMark) {
 		return
 	}
-	text := strings.ReplaceAll(agentSkill, "__PROGRAM__", `"`+e.cliProgram()+`"`)
+	program := `"` + e.cliProgram() + `"`
+	if e.goos == "windows" {
+		// The model types it into opencode's shell, Git Bash: »"C:\…"« loses nothing there, but a bare
+		// path with forward slashes works in every shell.
+		program = e.shellProgram()
+	}
+	text := strings.ReplaceAll(agentSkill, "__PROGRAM__", program)
 	text = strings.Replace(text, "__MARK__", skillMark+" "+version+" – wird von brain-setup geschrieben -->", 1)
 	if data, err := os.ReadFile(file); err == nil && string(data) == text {
 		return
