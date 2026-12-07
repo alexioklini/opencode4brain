@@ -103,7 +103,9 @@ test("waits while opencode4brain sets its Python up, gives up when it never come
 })
 
 test("the skill is copied with this machine's paths; on Windows it names the shell", () => {
-  for (const [platform, shell] of [["darwin", "posix"], ["win32", "powershell"], ["win32", "bash"]]) {
+  // The temporary folders are this machine's: on Windows only the Windows cases.
+  const cases = [["darwin", "posix"], ["win32", "powershell"], ["win32", "bash"]].filter(([platform]) => platform === "win32" || process.platform !== "win32")
+  for (const [platform, shell] of cases) {
     const config = temp()
     const envDir = path.join(temp(), "python env")
     const result = installSkill({ root, config, envDir, platform, shell, version: "9.9.9" })
@@ -112,7 +114,7 @@ test("the skill is copied with this machine's paths; on Windows it names the she
     const text = fs.readFileSync(path.join(skill, "references", "explainer-videos.md"), "utf8")
     assert.doesNotMatch(text + fs.readFileSync(path.join(skill, "SKILL.md"), "utf8"), /__[A-Z]+__/)
     const python = platform === "win32" ? path.join(envDir, "video", "venv", "Scripts", "python.exe") : path.join(envDir, "video", "venv", "bin", "python")
-    const slash = (file) => (platform === "win32" || path.sep === "\\" ? file.replace(/\\/g, "/") : file)
+    const slash = (file) => (platform === "win32" ? file.replace(/\\/g, "/") : file)
     assert.ok(text.includes(`\`"${slash(python)}" ${shellPath(path.join(skill, "scripts", "video.py"), platform, shell)}\``), "quoted paths: " + text.slice(0, 800))
     assert.ok(text.includes(`\`${slash(path.join(skill, "scripts"))}/explainer.py\``), "a file to read: not quoted")
     assert.equal(text.includes("PowerShell"), shell === "powershell")

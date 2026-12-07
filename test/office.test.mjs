@@ -66,7 +66,10 @@ test("only a part older than the one named is set up; a newer one stays", () => 
   assert.deepEqual(office.needed(temp(), packages("1.0.0", "1.0.0"), "darwin").python, true)
 })
 
-test("the skill is copied with this machine's paths written into it", () => {
+test("the skill is copied with this machine's paths written into it", (t) => {
+  // macOS paths are taken as they are; on Windows the temporary folders have `\`, so this
+  // macOS case only runs there (Windows: the tests of office.shellPath).
+  if (process.platform === "win32") return t.skip("macOS paths")
   const config = temp()
   // Paths in the skill text as the shell takes them (office.shellPath; on Windows with `/`).
   const shown = (file) => office.shellPath(file, "darwin", "posix")
