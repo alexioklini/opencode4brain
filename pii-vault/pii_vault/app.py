@@ -36,6 +36,9 @@ class AnonymizeBody(BaseModel):
     items: list[Item]
     interactive: bool = True
     confidential: bool = True   # refuse requests that carry a confidentiality marking
+    # Names of existing files and folders of the chat's working folder: a person, organisation
+    # or place within one of them stays as it is (KeptNames). A service before 1.6.0 ignores it.
+    keep: list[str] = []        # beyond KEPT_MAX names the rest is not looked at
 
 
 class DeanonymizeBody(BaseModel):
@@ -279,7 +282,7 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         check(level(body.session_id) == "session", "ungültige Chat-Kennung")
         own(request, body.session_id, claim=True)
         return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive,
-                                body.confidential, request.state.request_id)
+                                body.confidential, request.state.request_id, body.keep)
 
     @app.post("/v1/deanonymize", dependencies=guard)
     def deanonymize(body: DeanonymizeBody, request: Request):

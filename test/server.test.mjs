@@ -699,3 +699,59 @@ test("folders: a relative first choice lies in the chat's directory; the fallbac
   }
   fs.chmodSync(locked, 0o755)
 })
+
+test("names of files and folders in the chat's directory go to the vault as `keep`, bounded", async () => {
+  const fs = await import("node:fs")
+  const os = await import("node:os")
+  const path = await import("node:path")
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "o4b-keep-"))
+  const project = path.join(tmp, "projekt")
+  const make = (...parts) => fs.mkdirSync(path.join(project, ...parts), { recursive: true })
+  make("Kunden Müller")
+  fs.writeFileSync(path.join(project, "Kunden Müller", "Rechnung Huber.txt"), "")
+  make("a", "b", "c", "Flach Müller")        // fourth level: read
+  make("a", "b", "c", "d", "Tief Müller")    // fifth level: not read
+  make(".git", "Versteckt Müller")
+  make("node_modules", "Paket Müller")
+  const outside = path.join(tmp, "Extern Maier")
+  fs.mkdirSync(outside)
+  fs.writeFileSync(path.join(outside, "notiz.txt"), "")
+  const sessions = { ses_1: { id: "ses_1", location: { directory: project } } }
+  const text = "Zähle die Zeilen im Ordner 'Kunden Müller', Rechnung Huber, Flach Müller, Tief Müller, Versteckt Müller, Paket Müller, Neu Müller, Extern Maier, Gibt Es"
+  const ask = () => ({ ...request(), messages: [
+    { role: "user", content: [{ type: "text", text }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "c1", name: "read", input: { filePath: path.join(outside, "notiz.txt") } },
+      { type: "tool-call", id: "c2", name: "read", input: { filePath: path.join(tmp, "Gibt Es", "nicht.txt") } }] },
+  ] })
+  const host = await load(OPTIONS, { sessions })
+  const kept = () => host.calls.filter((call) => call.path === "/v1/anonymize").at(-1).body.keep || []
+  try {
+    await host.hooks.context(ask())
+    const keep = kept()
+    for (const name of ["Kunden Müller", "Rechnung Huber.txt", "Rechnung Huber", "Flach Müller", "Extern Maier", "notiz.txt"]) {
+      assert.ok(keep.includes(name), name + " is missing: " + JSON.stringify(keep))
+    }
+    for (const name of ["Tief Müller", "Versteckt Müller", "Paket Müller", "Gibt Es", "Neu Müller"]) {
+      assert.ok(!keep.includes(name), name + " should not be there")
+    }
+    // A folder made by a tool counts from the next request on.
+    make("Neu Müller")
+    await host.hooks["execute.before"]({ tool: "bash", sessionID: "ses_1", input: { command: "mkdir 'Neu Müller'" } })
+    await host.hooks.context(ask())
+    assert.ok(kept().includes("Neu Müller"))
+    // Only names that can stand in the texts are sent.
+    await host.hooks.context(request())
+    assert.equal(host.calls.at(-1).body.keep, undefined, "no names of the folder in 'Brief an Lukas Maier'")
+  } finally {
+    host.restore()
+  }
+  // Switched off: nothing is sent.
+  const off = await load({ ...OPTIONS, keepNames: false }, { sessions })
+  try {
+    await off.hooks.context(ask())
+    assert.equal(off.calls.find((call) => call.path === "/v1/anonymize").body.keep, undefined)
+  } finally {
+    off.restore()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})

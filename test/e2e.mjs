@@ -105,6 +105,10 @@ const model = http.createServer((req, res) => {
       const phone = tokens.find((token) => token.startsWith("[[PHONE_NUMBER")) || "KEINE"
       if (tools === 0) call("call_1", "shell", { command: `printf '%s|' ${person} > ${path.join(work, "name.txt")}`, description: "Name" })
       else call("call_2", "grep", { pattern: phone, path: work, include: "telefon*.txt" })
+    } else if (users.includes("Zeilen der .txt-Dateien") && json.tools && json.tools.length && tools < 1) {
+      // Handtest 07.12.2026: the folder as the model sees it in the prompt is the one it works in.
+      const folder = (users.match(/Ordner '([^']+)'/) || ["", "KEIN ORDNER"])[1]
+      call("call_1", "shell", { command: `cd "${path.join(work, folder)}" && wc -l *.txt && cat brief.txt`, description: "Zeilen zählen" })
     } else if (users.includes("pruefbericht") && json.tools && json.tools.length && tools < 3) {
       // A command of the model writes a helper file, the model reads it back; then it tries to
       // write outside the folders of the chat.
@@ -342,6 +346,20 @@ try {
   const history = JSON.stringify(requests.at(-1).messages.filter((message) => message.role === "assistant"))
   assert.ok(!history.includes("Wimmer") && !history.includes("123456") && !history.includes("0662"), "an escaped value went back to the model\n" + history)
   console.log("ok 6d - a value in its place: a name with spaces stays one word in a command, a number in brackets is found by grep")
+
+  // 6e. Names of existing files and folders stay readable (service 1.6.0): the model sees the
+  // folder "Kunden Müller" the user means, not "Kunden [[PERSON_1]]"; the same surname of a
+  // person in the prompt and in the file's content is masked all the same.
+  fs.mkdirSync(path.join(work, "Kunden Müller"))
+  fs.writeFileSync(path.join(work, "Kunden Müller", "brief.txt"), "Sehr geehrte Frau Theresia Müller,\nanbei die Unterlagen.\n")
+  requests.length = 0
+  const counted = await opencode(["Zähle die Zeilen der .txt-Dateien im Ordner 'Kunden Müller' und schreibe dann an Frau Theresia Müller."], env)
+  const seen = JSON.stringify(requests)
+  assert.ok(seen.includes("Ordner 'Kunden Müller'"), "the folder name did not reach the model as it is\n" + seen.slice(0, 1500) + "\n" + counted.output)
+  assert.ok(!seen.includes("Theresia"), "the person reached the model\n" + counted.output)
+  const shown = requests.at(-1).messages.filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content)).join("\n")
+  assert.ok(/2 brief\.txt/.test(shown) && /Frau \[\[PERSON_\d+\]\]/.test(shown), "the command did not run in the folder, or the name in the file was not masked\n" + shown + "\n" + counted.output)
+  console.log("ok 6e - names of files and folders stay readable; the same name of a person elsewhere is masked")
 
   // 7. Two users in two teams, each with the own key in the configuration. What one decides
   // holds for that one; two who share no team make it hold for all, also for a third.
