@@ -61,10 +61,19 @@ function createWissenRunner(deps) {
   const { spawn, exists, path, env, home, platform } = deps
   const timeout = deps.timeout || 60000
   const where = wissenPaths(path, env || {}, home, platform)
+  // macOS: /usr/bin/python3 is Apple's stub (a dialog to install the command line tools when it
+  // runs) or Python 3.9 – never started.
+  const appleStub = (command) => {
+    if (platform !== "darwin") return false
+    for (const dir of String((env || {}).PATH || "").split(":")) {
+      if (dir && exists(path.join(dir, command))) return path.resolve(dir) === "/usr/bin"
+    }
+    return false
+  }
   const pythons = () => [
     ...(exists(where.shared) ? [[where.shared, []]] : []),
     ...(platform === "win32" ? [["python", []], ["py", ["-3"]], ["python3", []]] : [["python3", []], ["python", []]]),
-  ]
+  ].filter(([command]) => !appleStub(command))
   const once = (command, args) => new Promise((resolve, reject) => {
     let child
     try {

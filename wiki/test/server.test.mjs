@@ -22,6 +22,8 @@ test("python is chosen per platform and by what actually runs", () => {
   assert.equal(findPython("win32", (command) => command === "py"), "py -3")
   assert.equal(findPython("win32", () => false), "python")
   assert.equal(findPython("linux", () => false), "python3")
+  // The shared Python of opencode4brain comes first: on a fresh Mac python3 is Apple's stub.
+  assert.equal(findPython("darwin", () => true, "/Users/u/.config/opencode/python-env/venv/bin/python"), "/Users/u/.config/opencode/python-env/venv/bin/python")
 })
 
 test("a path in skill and command: `/` on Windows, double quotes unless it is plain", () => {

@@ -150,7 +150,9 @@ func (e *env) wikiPython() ([]string, error) {
 				}
 			}
 		}
-		if err != nil {
+		// macOS: /usr/bin/python3 is Apple's stub, which asks to install the command line tools
+		// when it runs, or their Python 3.9 – never started.
+		if err != nil || (runtime.GOOS == "darwin" && filepath.Dir(path) == "/usr/bin") {
 			continue
 		}
 		check := append(append([]string{}, t[1:]...), "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)")

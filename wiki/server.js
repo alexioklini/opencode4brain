@@ -26,7 +26,18 @@ export function compareVersions(a, b) {
   return 0
 }
 
+// macOS: /usr/bin/python3 is Apple's stub, which opens a dialog to install the command line tools
+// when it runs, or with them Python 3.9 – too old either way, so it is never started.
+function appleStub(command, platform = process.platform, env = process.env) {
+  if (platform !== "darwin" || command.includes("/")) return false
+  for (const dir of String(env.PATH || "").split(":")) {
+    if (dir && fs.existsSync(path.join(dir, command))) return path.resolve(dir) === "/usr/bin"
+  }
+  return false
+}
+
 function runs(command, args) {
+  if (appleStub(command)) return false
   try {
     const result = spawnSync(command, [...args, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"], {
       stdio: "ignore", timeout: 8000, windowsHide: true,
@@ -41,17 +52,16 @@ function runs(command, args) {
  * The command line that starts Python 3.10+ on this machine. macOS has no `python`,
  * Windows often only `python` or the `py` launcher.
  */
-export function findPython(platform = process.platform, probe = runs) {
+export function findPython(platform = process.platform, probe = runs, shared = sharedPython(platform)) {
+  // The Python the opencode4brain plugin set up for Office and PDF files first (the scripts need
+  // the standard library only; on a fresh Mac there is no other), else one on the search path.
+  if (shared && probe(shared, [])) return quote(shared)
   const candidates = platform === "win32"
     ? [["python", []], ["py", ["-3"]], ["python3", []]]
     : [["python3", []], ["python", []]]
   for (const [command, args] of candidates) {
     if (probe(command, args)) return [command, ...args].join(" ")
   }
-  // No Python on the machine: the one the opencode4brain plugin set up for Office and PDF
-  // files runs the scripts as well (they need the standard library only).
-  const shared = sharedPython(platform)
-  if (shared && probe(shared, [])) return quote(shared)
   return platform === "win32" ? "python" : "python3"
 }
 

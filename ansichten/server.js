@@ -29,7 +29,18 @@ export function compareVersions(a, b) {
   return 0
 }
 
+// macOS: /usr/bin/python3 is Apple's stub, which opens a dialog to install the command line tools
+// when it runs, or with them Python 3.9 – too old either way, so it is never started.
+function appleStub(command, platform = process.platform, env = process.env) {
+  if (platform !== "darwin" || command.includes("/")) return false
+  for (const dir of String(env.PATH || "").split(":")) {
+    if (dir && fs.existsSync(path.join(dir, command))) return path.resolve(dir) === "/usr/bin"
+  }
+  return false
+}
+
 function runs(command, args) {
+  if (appleStub(command)) return false
   try {
     const result = spawnSync(command, [...args, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"], {
       stdio: "ignore", timeout: 8000, windowsHide: true,
