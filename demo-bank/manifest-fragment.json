@@ -1,0 +1,19 @@
+{
+  "config": {
+    "settings": [
+      { "path": "/mcp/servers/demo-bank/type", "value": "remote" },
+      { "path": "/mcp/servers/demo-bank/url", "value": "https://demo-bank.alexklinsky.dev/mcp" },
+      { "path": "/mcp/servers/demo-bank/headers", "value": { "Authorization": "Bearer {file:nutzer.key}" } },
+      { "path": "/mcp/servers/demo-bank/oauth", "value": false }
+    ]
+  },
+  "faehigkeiten": {
+    "connectors": {
+      "demo-bank": {
+        "mode": "ask",
+        "name": "Demo-Bank",
+        "description": "Erfundene Kunden, Konten, Depots und Buchungen einer Bank zum Ausprobieren"
+      }
+    }
+  }
+}

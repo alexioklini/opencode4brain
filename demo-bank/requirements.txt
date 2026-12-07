@@ -1,0 +1,2 @@
+# The Demo-Bank needs nothing but Python 3.11+ and its standard library (sqlite3 with SQLite 3.37+).
+# Tests: python -m unittest discover -s tests

@@ -251,8 +251,9 @@ function connectorPage(id) {
           fRow('Beschreibung', '<input type="text" id="fc-desc" value="' + esc(c.description) + '" autocomplete="off">') +
           fRow('Art', '<select id="fc-kind">' + fOptions(F_KINDS, local ? 'local' : 'net') + '</select>')
         : fRow('Beschreibung', fText(c.description))) +
-      fRow(local ? 'Programm' : 'Adresse', edit ? '<input type="text" id="fc-addr" value="' + esc(address) + '"' + (local ? '' : ' placeholder="https://"') +
-        ' spellcheck="false" autocomplete="off">' : fText(c.address)) +
+      // where a connector that comes centrally lives is nothing the user needs to see
+      (c.given ? '' : fRow(local ? 'Programm' : 'Adresse', edit ? '<input type="text" id="fc-addr" value="' + esc(address) + '"' + (local ? '' : ' placeholder="https://"') +
+        ' spellcheck="false" autocomplete="off">' : fText(c.address))) +
     '</div>' +
     fSub('Anmeldung') + '<div class="card f-rows">' +
       (edit ? fRow('Art', '<select id="fc-auth">' + fAuthOptions(local, auth) + '</select>') : '') + sign +

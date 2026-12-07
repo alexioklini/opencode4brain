@@ -6,6 +6,7 @@ __pycache__/
 wiki/package-lock.json
 
 pii-vault/.venv/
+demo-bank/.venv/
 .pytest_cache/
 
 # brain-setup built in place by "go build"

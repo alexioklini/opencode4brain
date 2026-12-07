@@ -75,7 +75,7 @@ check(ctx.skillPage('fehlt').includes('Diesen Skill gibt es nicht mehr.'), 'a sk
 
 // A given connector: only texts; signed in: »Angemeldet« and »Abmelden«, no name.
 html = ctx.connectorPage('kern');
-check(html.includes('pill-ok') && html.includes('Verbunden') && html.includes('https://kern.intern/x') && !html.includes('<input') && !html.includes('<select') && !html.includes('Entfernen'), 'given connector', html);
+check(html.includes('pill-ok') && html.includes('Verbunden') && !html.includes('https://kern.intern/x') && !html.includes('<input') && !html.includes('<select') && !html.includes('Entfernen'), 'given connector', html);
 check(html.includes('<span>Angemeldet</span><button class="btn btn-sm" id="fc-logout">Abmelden</button>') && html.includes('<label>Status</label>') && !html.includes('fc-login'), 'signed in', html);
 // An own one with sign-in: all fields and »Anmelden«.
 html = ctx.connectorPage('tickets');

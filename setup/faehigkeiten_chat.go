@@ -236,7 +236,9 @@ func (e *env) syncCaps(p *capabilityPolicy, goneSkills, goneConnectors []string)
 
 // notePolicy writes the defaults of the manifest into the levels file, where the plugin
 // konnektoren/ reads them (it cannot read the manifest): defaults: {skills: {id: mode},
-// connectors: {name: mode}}. A »fixed« part of an older version goes. Written only when it differs.
+// connectors: {name: mode}}. A »fixed« part of an older version goes. A connector the manifest
+// names (name, description) gets them as connector_info there, where the plugin reads its title.
+// Written only when something differs.
 func (e *env) notePolicy(p *capabilityPolicy) {
 	type modes struct {
 		Skills     map[string]string `json:"skills"`
@@ -261,16 +263,34 @@ func (e *env) notePolicy(p *capabilityPolicy) {
 	levels := e.loadLevels()
 	have := levels.rest["defaults"]
 	_, old := levels.rest["fixed"]
-	if !old && (want == nil) == (have == nil) && (want == nil || sameJSON(have, want)) {
-		return
+	changed := old
+	if old {
+		delete(levels.rest, "fixed")
 	}
-	delete(levels.rest, "fixed")
-	if want == nil {
-		delete(levels.rest, "defaults")
-	} else {
-		levels.rest["defaults"] = want
+	if (want == nil) != (have == nil) || (want != nil && !sameJSON(have, want)) {
+		changed = true
+		if want == nil {
+			delete(levels.rest, "defaults")
+		} else {
+			levels.rest["defaults"] = want
+		}
 	}
-	e.saveLevels(levels)
+	if p != nil {
+		for name, rule := range p.Connectors {
+			title := strings.TrimSpace(rule.Name)
+			if title == "" {
+				continue
+			}
+			info := levels.Info[name]
+			if info.Title != title || info.Description != strings.TrimSpace(rule.Description) {
+				info.Title, info.Description = title, strings.TrimSpace(rule.Description)
+				levels.Info[name], changed = info, true
+			}
+		}
+	}
+	if changed {
+		e.saveLevels(levels)
+	}
 }
 
 // reconcileCaps: once the app knows the manifest, and whenever a list is loaded, the file follows
@@ -321,7 +341,7 @@ func (a *appServer) chatChoices(kind string) ([]chatCap, map[string]bool, error)
 	for _, c := range view["connectors"].([]connectorView) {
 		names[c.ID] = true
 		if c.Mode != "off" {
-			items = append(items, chatCap{Name: c.ID, Title: c.Name, Preset: c.Mode == "always", State: c.State})
+			items = append(items, chatCap{Name: c.ID, Title: c.Name, Description: c.Description, Preset: c.Mode == "always", State: c.State})
 		}
 	}
 	return items, names, nil
