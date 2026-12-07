@@ -249,6 +249,31 @@ const plugin = {
       }
     }
 
+    // The note about placeholders (PII_MODEL_NOTE). In a chat with a cloud model it is an entry
+    // of the session, written before each message unless it is there (the `prompt` hook below):
+    // set before the first message it is part of the system text from the start; set later (the
+    // user changed from a local model) opencode appends it to the conversation. Either way the
+    // beginning of the request stays as it was and the provider's prompt cache holds. It cannot
+    // wait for the first placeholder: an entry written while a request is built (`context`) only
+    // shows in the next one. Never removed.
+    // A request with placeholders that does not carry the note gets it at the end of its system
+    // text: a side request (title, compaction, generate), an opencode without such entries, an
+    // entry that could not be written.
+    const entry = ctx.session.instructions && ctx.session.instructions.entry
+    const entries = entry && typeof entry.list === "function" && typeof entry.put === "function" ? entry : null
+    const noted = new Set()
+    async function noteBefore(input) {
+      const sessionID = input && input.sessionID
+      if (!sessionID || noted.has(sessionID)) return
+      const session = await ctx.session.get({ sessionID })
+      if (!session || !session.model || piiLocalModel(session.model, options)) return
+      const list = await entries.list({ sessionID })
+      const have = (Array.isArray(list) ? list : []).find((item) => item && item.key === PII_NOTE_KEY)
+      if (!have || have.value !== PII_MODEL_NOTE) await entries.put({ sessionID, key: PII_NOTE_KEY, value: PII_MODEL_NOTE })
+      if (noted.size > 500) noted.clear()
+      noted.add(sessionID)
+    }
+
     // Masks one model request. `interactive`: new findings may be put to the user.
     // `onConfidential` may settle a marked request without the model (the title does).
     const protect = (interactive, onConfidential) => (input) => {
@@ -270,6 +295,8 @@ const plugin = {
           items = batch.items.map((item) => item.mode === "fast" ? { ...item, mode: "vault" } : item)
         }
         const skip = items.length - batch.items.length
+        // Asked before anything is masked: the note is found as it was written.
+        const told = options.modelNote === false || piiHasNote(input)
         let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false)
         if (result.confidential && result.confidential.length) {
           if (onConfidential && onConfidential(input)) return
@@ -290,9 +317,7 @@ const plugin = {
         const wanted = batch.tokens(texts)
         const values = wanted.length ? await vault.tokens(sessionID, wanted).catch(() => ({})) : {}
         const masked = batch.apply(texts, values)
-        if (masked && Array.isArray(input.system) && options.modelNote !== false) {
-          input.system.push({ type: "text", text: PII_MODEL_NOTE })
-        }
+        if (masked && !told && Array.isArray(input.system)) input.system.push({ type: "text", text: PII_MODEL_NOTE })
       })
     }
 
@@ -308,6 +333,13 @@ const plugin = {
         }
       }
     })
+    if (vault && entries && options.modelNote !== false) {
+      try {
+        await ctx.session.hook("prompt", (input) => noteBefore(input).catch(() => {}))
+      } catch {
+        // An opencode without this hook: the note goes into the system text with the first placeholder.
+      }
+    }
     // Side requests never ask: what they find is masked and comes up in the next review.
     // The title comes from the small model, usually a cloud one, even when the chat runs locally:
     // a marked chat gets a fixed title instead of a request.
@@ -323,7 +355,8 @@ const plugin = {
       await ctx.session.hook("http.request", async (input) => {
         if (!vault || !input.request || piiLocalModel(input.model, options)) return
         try {
-          carried.set(input.request, piiTokensIn(await input.request.clone().text()))
+          // The note names placeholders as examples: they are not values of this chat.
+          carried.set(input.request, piiTokensIn((await input.request.clone().text()).split(PII_MODEL_NOTE).join("")))
         } catch {
           // Not readable: the whole list is fetched for this answer.
         }
