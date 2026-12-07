@@ -236,8 +236,9 @@ func (e *env) syncCaps(p *capabilityPolicy, goneSkills, goneConnectors []string)
 
 // notePolicy writes what the manifest says into the levels file, where the plugin konnektoren/
 // reads it (it cannot read the manifest): fixed: {skills: {id: mode}, connectors: {name: mode}}
-// for what is laid down, defaults of the same shape for what is only suggested. Written only
-// when it differs.
+// for what is laid down, defaults of the same shape for what is only suggested. A connector the
+// manifest names (name, description) gets them as connector_info there, where the plugin reads
+// its title. Written only when it differs.
 func (e *env) notePolicy(p *capabilityPolicy) {
 	type modes struct {
 		Skills     map[string]string `json:"skills"`
@@ -273,6 +274,19 @@ func (e *env) notePolicy(p *capabilityPolicy) {
 			delete(levels.rest, key)
 		} else {
 			levels.rest[key] = want
+		}
+	}
+	if p != nil {
+		for name, rule := range p.Connectors {
+			title := strings.TrimSpace(rule.Name)
+			if title == "" {
+				continue
+			}
+			info := levels.Info[name]
+			if info.Title != title || info.Description != strings.TrimSpace(rule.Description) {
+				info.Title, info.Description = title, strings.TrimSpace(rule.Description)
+				levels.Info[name], changed = info, true
+			}
 		}
 	}
 	if changed {
@@ -329,7 +343,7 @@ func (a *appServer) chatChoices(kind string) ([]chatCap, map[string]bool, error)
 	for _, c := range view["connectors"].([]connectorView) {
 		names[c.ID] = true
 		if c.Mode != "off" {
-			items = append(items, chatCap{Name: c.ID, Title: c.Name, Preset: c.Mode == "always", Fixed: c.Fixed && c.Mode == "always", State: c.State})
+			items = append(items, chatCap{Name: c.ID, Title: c.Name, Description: c.Description, Preset: c.Mode == "always", Fixed: c.Fixed && c.Mode == "always", State: c.State})
 		}
 	}
 	return items, names, nil

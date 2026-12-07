@@ -1477,6 +1477,14 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   genannt ist, gilt als vorgegeben (nur die Stufe ist änderbar). Ohne `own_connectors: true` darf der
   Benutzer keine eigenen Konnektoren anlegen, ändern oder entfernen; der Knopf „Neu“ fehlt dann. Für
   Entwicklung und Tests erlaubt es `BRAIN_SETUP_OWN_CONNECTORS=1`.
+- **Zentral ausgelieferter Konnektor** (nach 0.17.0, noch nicht veröffentlicht): Das Manifest trägt den
+  Eintrag als einzelne Felder unter `config.settings` (`/mcp/servers/<name>/type`, `/url`, `/headers`,
+  `/oauth`), damit ein „Aus“ des Benutzers (`disabled`) den nächsten Lauf übersteht. Die Regel unter
+  `faehigkeiten.connectors.<name>` kann `name` und `description` tragen. Dann zeigt die App diesen Namen
+  und diese eine Zeile statt des Eintragsnamens, verbirgt bei vorgegebenen Konnektoren die Adresse und
+  schreibt den Namen als `connector_info.<name>.title` in `brain-faehigkeiten.json`, damit auch
+  `/konnektoren` ihn zeigt. Erster Fall: [`demo-bank/`](../demo-bank/README.md) mit dem genauen Stück für
+  das Manifest. Tests: `faehigkeiten_vorgabe_test.go`; Probe mit echtem opencode: `demo_bank_probe_test.go`.
 - **Schnittstelle der App**: `GET /api/skills`, `GET /api/connectors`; `POST /api/skills/<was>` mit
   `{"cap": {…}}` für `mode`, `add`, `save`, `remove`, `open`, `edit`; `POST /api/connectors/<was>` für
   `mode`, `add`, `save`, `remove`, `key`, `reconnect`, `login`, `logout`. Wahl je Chat:

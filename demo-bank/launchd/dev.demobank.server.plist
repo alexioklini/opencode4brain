@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.demobank.server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__DIR__/.venv/bin/python</string>
+        <string>-m</string>
+        <string>demo_bank</string>
+        <string>serve</string>
+        <string>--host</string>
+        <string>__HOST__</string>
+        <string>--port</string>
+        <string>__PORT__</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__DIR__</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+        <!-- The LLM router manages the users; the service asks it who a user key belongs to. -->
+        <key>DEMO_BANK_ROUTER_URL</key>
+        <string>__ROUTER__</string>
+        <!-- Happenings a minute (bookings, prices, customers); 0 keeps the data still. -->
+        <key>DEMO_BANK_PRO_MINUTE</key>
+        <string>__RATE__</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>StandardOutPath</key>
+    <string>__HOME__/.demo-bank/server.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/.demo-bank/server.error.log</string>
+</dict>
+</plist>

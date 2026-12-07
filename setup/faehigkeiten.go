@@ -72,6 +72,10 @@ var (
 type capabilityRule struct {
 	Mode  string `json:"mode,omitempty"`
 	Fixed bool   `json:"fixed,omitempty"`
+	// A connector that comes centrally: what it is called in the window, and its one line.
+	// opencode.json has no place for either.
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 type capabilityPolicy struct {
@@ -789,6 +793,9 @@ func (e *env) connectorsView(p *capabilityPolicy, states map[string]string) ([]c
 		info := levels.Info[c.name]
 		v := connectorView{ID: c.name, Name: info.Title, Description: info.Description, Given: p.givenConnector(c.name),
 			Local: c.local(), Address: c.address(), Auth: c.auth(info)}
+		if rule := p.connector(c.name); strings.TrimSpace(rule.Name) != "" { // named centrally
+			v.Name, v.Description = strings.TrimSpace(rule.Name), strings.TrimSpace(rule.Description)
+		}
 		if v.Name == "" {
 			v.Name = c.name
 		}
