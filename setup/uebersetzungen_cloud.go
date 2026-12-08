@@ -24,6 +24,40 @@ import (
 	"time"
 )
 
+// The bank QA (uebersetzungen/test/qa-bank/run.py) proves what left the device: while the file
+// »qa-protokoll« lies in ~/.brain-setup/uebersetzungen/, each cloud call of a job is written to
+// qa/<job>.jsonl – only the masked text that was sent and the cloud's answer, both with
+// placeholders, never the real values. »platzhalter-verlieren« in the file makes the answer lose
+// a placeholder, to show that the job then fails. Without the file nothing is written.
+func (e *env) uQAMode() (bool, string) {
+	data, err := os.ReadFile(filepath.Join(e.uDir(), "qa-protokoll"))
+	if err != nil {
+		return false, ""
+	}
+	return true, strings.TrimSpace(string(data))
+}
+
+func (e *env) uQAAnswer(g *uGuard, model, sent, answer string) string {
+	on, mode := e.uQAMode()
+	if !on {
+		return answer
+	}
+	if mode == "platzhalter-verlieren" {
+		if t := uToken.FindString(answer); t != "" {
+			answer = strings.Replace(answer, t, "", 1)
+		}
+	}
+	dir := filepath.Join(e.uDir(), "qa")
+	if os.MkdirAll(dir, 0o700) == nil {
+		line, _ := json.Marshal(map[string]string{"model": model, "sent": sent, "answer": answer})
+		if f, err := os.OpenFile(filepath.Join(dir, strings.TrimPrefix(g.session, "uebersetzung-")+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			f.Write(append(line, '\n'))
+			f.Close()
+		}
+	}
+	return answer
+}
+
 var uToken = regexp.MustCompile(`\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]`)
 
 // uCloudNote: what a cloud model is told about placeholders (as PII_MODEL_NOTE in src/core.js, for a translation).
@@ -196,6 +230,7 @@ func (e *env) uCloudTranslate(m uModel, o uOpts, text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	out = e.uQAAnswer(o.guard, m.ID, masked[0], out)
 	return o.guard.restore(masked[0], out)
 }
 
@@ -242,6 +277,7 @@ func (e *env) uDocumentCloud(j *uJob, o uOpts, work string, parts int, progress 
 			if err != nil {
 				return err
 			}
+			out = e.uQAAnswer(o.guard, m.ID, masked[k], out)
 			if done[piece.ID], err = o.guard.restore(masked[k], out); err != nil {
 				return err
 			}

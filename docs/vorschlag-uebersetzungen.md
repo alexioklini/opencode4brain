@@ -409,6 +409,11 @@ Für CTranslate2 und winrt ist das **nicht geprüft** (CTranslate2 hat nur x64-W
 
 ### 10.9 Nicht geprüft
 
+- **Beta 63 auf den Testmaschinen (08.12.2026):** Windows 11 ARM: Pakete, PDF, `Windows.Media.Ocr`
+  (0,47 s) und faster-whisper laufen. Die macOS-VM hat keine Apple-Modelle (Vision: „detector load
+  error“, `brain-erkennen sprachen` leer): seit 1.0.1 geht die Texterkennung dort an
+  `apple-vision-ocr` des Routers und Sprache an dessen Whisper (beides lokal auf dem M4). Die
+  Bank-QA (`test/qa-bank/run.py`, docs/setup.md 17.1) prüft das auf beiden.
 - **Nichts davon lief auf Windows.** Offen sind faster-whisper auf einem i5 (die Zeiten oben
   sind geschätzt), `Windows.Media.Ocr` mit dem deutschen Paket, winrt aus der Office-Python und
   die x64-Emulation auf ARM.

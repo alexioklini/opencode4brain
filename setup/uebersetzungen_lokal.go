@@ -13,6 +13,10 @@ package main
 // Live recording: the window sends the microphone as 16 kHz PCM while it records; the process
 // starts with the first press of »Aufnehmen« and takes the sound from the first moment, while its
 // model loads, so nothing is lost. The sound is also kept as a WAV file of the job.
+//
+// Where the device has no speech recognition for the language (a Mac without Apple's speech models,
+// e.g. a virtual machine, or a language Apple does not offer), the job goes to the router's local
+// speech model on the M4; a live recording is then only recorded and turned into text at its end.
 
 import (
 	"bufio"
@@ -92,6 +96,62 @@ type uEngine struct {
 	argv  []string // the program (and script)
 	model string   // Whisper: the model folder
 	apple bool
+	langs map[string]bool // Apple: the locales SpeechTranscriber offers on this Mac
+}
+
+// speaks: the engine can take this language ("" = not chosen: Deutsch for Apple, found by Whisper).
+func (en *uEngine) speaks(from string) bool {
+	if en == nil {
+		return false
+	}
+	if !en.apple || en.langs == nil {
+		return true
+	}
+	locale := uLocales[from]
+	if locale == "" {
+		locale = "de-DE"
+	}
+	return en.langs[locale]
+}
+
+// uAppleLangs: what »brain-erkennen sprachen« names, asked once per program file. Without Apple's
+// speech models (a virtual machine has none) the list is empty: no speech on this Mac.
+var uAppleLangs = struct {
+	sync.Mutex
+	key   string
+	langs map[string]bool
+}{}
+
+func uAppleSpeech(helper string) map[string]bool {
+	info, err := os.Stat(helper)
+	if err != nil {
+		return map[string]bool{}
+	}
+	key := helper + "|" + info.ModTime().String()
+	uAppleLangs.Lock()
+	defer uAppleLangs.Unlock()
+	if uAppleLangs.key == key {
+		return uAppleLangs.langs
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, helper, "sprachen")
+	hideWindow(cmd)
+	out, _ := cmd.Output()
+	var res struct {
+		Supported []string `json:"supported"`
+	}
+	langs := map[string]bool{}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if json.Unmarshal([]byte(lines[len(lines)-1]), &res) == nil {
+		for _, l := range res.Supported {
+			langs[l] = true
+		}
+	}
+	if ctx.Err() == nil { // a slow answer is asked again next time
+		uAppleLangs.key, uAppleLangs.langs = key, langs
+	}
+	return langs
 }
 
 // uEngineHook stands in for the engine in tests.
@@ -120,7 +180,9 @@ func (e *env) uSpeechEngine(set uSettings) *uEngine {
 	dir := e.uEnvDir()
 	if runtime.GOOS == "darwin" {
 		if helper := filepath.Join(dir, "bin", "brain-erkennen"); exists(helper) {
-			return &uEngine{argv: []string{helper}, apple: true}
+			if langs := uAppleSpeech(helper); len(langs) > 0 {
+				return &uEngine{argv: []string{helper}, apple: true, langs: langs}
+			}
 		}
 		return nil
 	}
@@ -318,14 +380,18 @@ func (e *env) uTranscribeHere(ctx context.Context, en *uEngine, file, from strin
 
 type uLive struct {
 	mu    sync.Mutex
-	proc  *uProc
+	proc  *uProc // nil: only recorded, turned into text by the router at the end
 	wav   *os.File
 	bytes int64
 	ended bool
+	done  chan struct{}
 }
 
+// errOnlyRecorded: the recording is in its file; the router turns it into text.
+var errOnlyRecorded = errors.New("only recorded")
+
 // uLiveStart: the process starts now, before the first sound arrives; it loads its model while the
-// window already records.
+// window already records. Without an engine (nil) the sound is only kept.
 func uLiveStart(id string, en *uEngine, from, wav string) (*uLive, error) {
 	f, err := os.OpenFile(wav, os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -333,13 +399,15 @@ func uLiveStart(id string, en *uEngine, from, wav string) (*uLive, error) {
 	}
 	f.Write(uWavHeader(0))
 	ctx, _ := uTrack(id)
-	p, err := uEngineStart(ctx, en.args("live", "", from), true)
-	if err != nil {
-		f.Close()
-		uCancel(id)
-		return nil, err
+	var p *uProc
+	if en != nil {
+		if p, err = uEngineStart(ctx, en.args("live", "", from), true); err != nil {
+			f.Close()
+			uCancel(id)
+			return nil, err
+		}
 	}
-	l := &uLive{proc: p, wav: f}
+	l := &uLive{proc: p, wav: f, done: make(chan struct{})}
 	uJobsRunning.Lock()
 	uJobsRunning.m[id].live = l
 	uJobsRunning.Unlock()
@@ -363,6 +431,9 @@ func (l *uLive) write(data []byte) error {
 	}
 	l.wav.Write(data)
 	l.bytes += int64(len(data))
+	if l.proc == nil {
+		return nil
+	}
 	if _, err := l.proc.stdin.Write(data); err != nil {
 		return fmt.Errorf("Die Spracherkennung hat aufgehört.")
 	}
@@ -377,10 +448,13 @@ func (l *uLive) stop() {
 		return
 	}
 	l.ended = true
-	l.proc.stdin.Close()
+	if l.proc != nil {
+		l.proc.stdin.Close()
+	}
 	l.wav.Seek(0, 0)
 	l.wav.Write(uWavHeader(l.bytes))
 	l.wav.Close()
+	close(l.done)
 }
 
 // uWavHeader: 16 kHz, mono, 16 bit.
@@ -408,6 +482,16 @@ func (e *env) uLiveWait(ctx context.Context, j *uJob, save func()) (string, stri
 		return "", "", nil, fmt.Errorf("Die Aufnahme läuft nicht mehr.")
 	}
 	defer l.stop()
+	if l.proc == nil {
+		j.Phase = "Nimmt auf"
+		save()
+		select {
+		case <-l.done:
+			return "", "", nil, errOnlyRecorded
+		case <-ctx.Done():
+			return "", "", nil, errCancelled
+		}
+	}
 	var done []string
 	return uCollect(ctx, l.proc, func(ev uEv) {
 		switch ev.Event {
@@ -440,9 +524,13 @@ func (a *appServer) uebersetzungenLive(w http.ResponseWriter, path string, r uRe
 	case "uebersetzungen/live/start":
 		set := e.uLoadSettings()
 		en := e.uSpeechEngine(set)
-		if en == nil {
-			fail(w, 400, "Die Spracherkennung auf diesem Gerät ist noch nicht eingerichtet.")
-			return true
+		if !en.speaks(r.From) {
+			// Recorded here, turned into text by the router's local speech model at the end.
+			en = nil
+			if _, err := e.uPick(set.SpeechModel, uModel.speech, uDefaultSpeak); err != nil {
+				fail(w, 400, uNoSpeech)
+				return true
+			}
 		}
 		dir := filepath.Join(e.uDir(), "aufnahmen")
 		if err := os.MkdirAll(dir, 0o700); err != nil {

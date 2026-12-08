@@ -34,6 +34,7 @@ type appServer struct {
 	server *http.Server
 
 	mu         sync.Mutex
+	piiTaken   map[string]time.Time // reviews the window took to show its dialog (pii_review.go)
 	status     *deviceStatus
 	collecting bool
 	op         *operation
@@ -420,6 +421,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, view)
 		case "pii":
 			answer(w, 200, a.piiSettings())
+		case "pii/taken":
+			// Whether the window took a review to show it (the bank QA's look at the window).
+			answer(w, 200, map[string]bool{"taken": a.piiWasTaken(r.URL.Query().Get("id"))})
 		case "uebersetzungen":
 			answer(w, 200, a.uebersetzungenView(r.URL.Query().Get("refresh") != ""))
 		case "chat/titles":
@@ -473,6 +477,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	// Looking and opening need no key.
 	switch path {
 	case "show":
+		if a.onShow != nil {
+			a.onShow()
+		}
+		answer(w, 200, map[string]bool{"ok": true})
+		return
+	case "uebersetzungen/zeigen":
+		// The window with the page »Übersetzungen«.
+		a.broadcast(event{"uezeigen", nil})
 		if a.onShow != nil {
 			a.onShow()
 		}

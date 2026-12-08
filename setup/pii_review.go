@@ -223,7 +223,29 @@ func (a *appServer) piiCall(w http.ResponseWriter, raw json.RawMessage) {
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if m := piiAttendPath.FindStringSubmatch(req.Path); m != nil && res.StatusCode == 200 {
+		a.mu.Lock()
+		if a.piiTaken == nil {
+			a.piiTaken = map[string]time.Time{}
+		}
+		for id, at := range a.piiTaken {
+			if time.Since(at) > time.Hour {
+				delete(a.piiTaken, id)
+			}
+		}
+		a.piiTaken[m[1]] = time.Now()
+		a.mu.Unlock()
+	}
 	answer(w, 200, map[string]any{"status": res.StatusCode, "body": string(data)})
+}
+
+var piiAttendPath = regexp.MustCompile(`^/v1/review/([A-Za-z0-9_-]{1,80})/attend$`)
+
+func (a *appServer) piiWasTaken(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.piiTaken[id]
+	return ok
 }
 
 // runningService: the background service if it runs; never starts it (the chat does that).

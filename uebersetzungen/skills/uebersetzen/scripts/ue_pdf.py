@@ -316,10 +316,14 @@ def write(path, items, target, report=None):
     report = report if report is not None else {}
     report.setdefault("embedded", 0); report.setdefault("system", 0); report.setdefault("fallback", 0)
     try:
-        by_page = {}
+        by_page, flows = {}, {}
         for b in items:
-            if b.get("new") is not None and b["new"] != b["text"]:
+            if b.get("flow"):
+                flows.setdefault(b["page"], []).append(b)
+            elif b.get("new") is not None and b["new"] != b["text"]:
                 by_page.setdefault(b["page"], []).append(b)
+        for number, blocks in flows.items():
+            flow_page(doc[number], blocks)
         for number, todo in by_page.items():
             page = doc[number]
             scans = [b for b in todo if b.get("scan")]
@@ -464,6 +468,27 @@ def scan_block(page, pix, b):
     page.insert_htmlbox(rect, html, css=css, archive=archive, scale_low=0.35)
 
 
+def flow_page(page, blocks):
+    """Text recognised without places (the router): the page covered in white, the paragraphs (the
+    translation, else the original) written on it from the top, made smaller where needed."""
+    if not any(b.get("new") is not None and b["new"] != b["text"] for b in blocks):
+        return
+    texts = [b["new"] if b.get("new") is not None else b["text"] for b in blocks]
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1), overlay=True)
+    file, _ = system_font({"font": "", "bold": False, "italic": False, "serif": False, "mono": False}, " ".join(texts))
+    archive, css = fitz.Archive(), "* {margin:0; padding:0; line-height: 1.2;} p {margin-bottom: 0.6em;}"
+    family = "sans-serif"
+    if file:
+        archive.add(font_bytes(file), "f" + os.path.splitext(file)[1])
+        css = "@font-face {font-family: f; src: url(f%s);}\n" % os.path.splitext(file)[1] + css
+        family = "f"
+    body = "".join('<p%s>%s</p>' % (' dir="rtl"' if RTL.search(t) else "", _esc(t)) for t in texts)
+    margin = min(page.rect.width, page.rect.height) * 0.07
+    page.insert_htmlbox(page.rect + (margin, margin, -margin, -margin),
+                        '<div style="font-family: %s; font-size: 11pt; color: #000;">%s</div>' % (family, body),
+                        css=css, archive=archive, scale_low=0.2)
+
+
 def write_scan(pages, target, kind, source_image=None):
     """pages: [{"png": rendered page, "width"/"height" in points, "blocks": [{"bbox" in points, "new", "size"}]}].
     kind ".pdf": a PDF with the scan as picture, the old lines covered in their background colour
@@ -474,8 +499,9 @@ def write_scan(pages, target, kind, source_image=None):
         page.insert_image(page.rect, filename=pg["png"])
         pix = fitz.Pixmap(pg["png"])
         for b in pg["blocks"]:
-            if b.get("new") is not None and b["new"] != b["text"]:
+            if not b.get("flow") and b.get("new") is not None and b["new"] != b["text"]:
                 scan_block(page, pix, b)
+        flow_page(page, [b for b in pg["blocks"] if b.get("flow")])
     if kind == ".pdf":
         doc.subset_fonts()
         doc.save(target, garbage=3, deflate=True)

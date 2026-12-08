@@ -110,9 +110,12 @@ const (
 	uAudioMax     = 25 << 20  // an audio file, as the router takes it
 	uHistoryKeep  = 100       // entries kept
 	uChunkChars   = 2500      // a language model on the M4 has about 4000 tokens
+	uChunkLong    = 12000     // a model with a long context
 	uRouterWait   = 10 * time.Minute
 	uSkill        = "uebersetzen"
 	uDefaultSpeak = "whisper-large-v3-turbo"
+	// No speech recognition on this device and no local speech model on the router.
+	uNoSpeech = "Aufnahmen lassen sich hier gerade nicht in Text umwandeln."
 )
 
 var errUebersetzungenMissing = errors.New("Übersetzungen sind auf diesem Gerät nicht installiert.")
@@ -261,8 +264,18 @@ func (e *env) uDelete(id string) error {
 type uModel struct {
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`
-	Local        bool     `json:"local"`
+	Local        bool     `json:"local"` // the router's is_local of its provider: the only thing that decides
 	Capabilities []string `json:"capabilities,omitempty"`
+	Context      int      `json:"context,omitempty"` // tokens, where the router names them (max_context)
+}
+
+// chunk: how many characters go to the model at once. Apple's model on the M4 has about 4000
+// tokens; a model with a long context (e.g. canto-4) takes a whole page or more.
+func (m uModel) chunk() int {
+	if m.Context >= 16384 {
+		return uChunkLong
+	}
+	return uChunkChars
 }
 
 func (m uModel) has(c string) bool {
@@ -379,6 +392,7 @@ func (e *env) uModelList(fresh bool) ([]uModel, error) {
 			DisplayName  string   `json:"display_name"`
 			IsLocal      bool     `json:"is_local"`
 			Capabilities []string `json:"capabilities"`
+			MaxContext   int      `json:"max_context"`
 		} `json:"data"`
 	}
 	if err := e.uCall("GET", "/models", "", nil, &res); err != nil {
@@ -390,7 +404,7 @@ func (e *env) uModelList(fresh bool) ([]uModel, error) {
 		if name == "" {
 			name = m.ID
 		}
-		list = append(list, uModel{ID: m.ID, Name: name, Local: m.IsLocal, Capabilities: m.Capabilities})
+		list = append(list, uModel{ID: m.ID, Name: name, Local: m.IsLocal, Capabilities: m.Capabilities, Context: m.MaxContext})
 	}
 	uModels.list, uModels.at = list, time.Now()
 	return list, nil
@@ -562,7 +576,7 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 		return strings.Join(out, "\n"), nil
 	}
 	var parts []string
-	for _, chunk := range uChunks(text, uChunkChars) {
+	for _, chunk := range uChunks(text, m.chunk()) {
 		lead := strings.TrimRight(chunk, "\n")
 		answer, err := e.uChat(m.ID, []map[string]string{{"role": "system", "content": uInstruction(o, lead)}, {"role": "user", "content": lead}})
 		if err != nil {
@@ -696,6 +710,9 @@ func (e *env) uScriptRun(timeout time.Duration, args ...string) (map[string]any,
 	cmd := exec.CommandContext(ctx, py[0], append(append(append([]string{}, py[1:]...), e.uScript()), args...)...)
 	hideWindow(cmd)
 	cmd.Env = append(os.Environ(), "PYTHONUTF8=1")
+	if base, key, err := e.uRouter(); err == nil {
+		cmd.Env = append(cmd.Env, "UEBERSETZEN_ROUTER_URL="+base, "UEBERSETZEN_ROUTER_KEY="+key)
+	}
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Run()
@@ -937,15 +954,23 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 			var text, lang string
 			var segs []uSeg
 			var err error
+			router := false
 			if j.Recording {
 				text, lang, segs, err = e.uLiveWait(ctx, &j, save)
-			} else if engine := e.uSpeechEngine(set); engine != nil {
+				router = err == errOnlyRecorded
+			} else if engine := e.uSpeechEngine(set); engine.speaks(j.From) {
 				// On this device: a process for this job only, gone when it ends.
 				text, lang, segs, err = e.uTranscribeHere(ctx, engine, j.File, j.From, func(p float64) { j.Progress = p; save() })
 			} else {
+				router = true
+			}
+			if router {
+				// No speech recognition here for this language: the router's local speech model.
+				j.Phase = ""
+				progress("Wird in Text umgewandelt")
 				var m uModel
 				if m, err = e.uPick(set.SpeechModel, uModel.speech, uDefaultSpeak); err != nil {
-					return err
+					return errors.New(uNoSpeech)
 				}
 				text, lang, segs, err = e.uTranscribe(m, j.File, j.From)
 			}

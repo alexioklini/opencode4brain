@@ -215,5 +215,114 @@ class Scans(unittest.TestCase):
                          ["Erste Zeile mit Trennung und mehr", "Neuer Absatz"])
 
 
+class FakeRouter:
+    """A stand-in for the router's apple-vision-ocr: answers Markdown, remembers what it got."""
+
+    def __init__(self, markdown, status=200):
+        import http.server
+        import threading
+        outer = self
+        self.seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                outer.seen.append((self.path, self.headers.get("Authorization"), body))
+                answer = json.dumps({"choices": [{"message": {"role": "assistant", "content": markdown}}]}).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = "http://127.0.0.1:%d/v1" % self.server.server_port
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+MD = "# Kontoeröffnung\n\nName des **Kontoinhabers**: Erika Musterfrau\n\n| Feld | Wert |\n|---|---|\n| IBAN | DE02 1203 0000 0000 2020 51 |\n\n---\n\n- Unterschrift"
+
+
+@unittest.skipUnless(LIBS, "PyMuPDF, Pillow and reportlab are needed")
+class RouterOcr(unittest.TestCase):
+    """A Mac whose Vision finds nothing (no Apple text models): the router's apple-vision-ocr."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.work = os.path.join(self.dir, "arbeit")
+        self.router = FakeRouter(MD)
+        self.env = dict(os.environ)
+        os.environ.update(UEBERSETZEN_ROUTER_URL=self.router.url, UEBERSETZEN_ROUTER_KEY="geheim-123")
+        self.vision, self.platform = ue_ocr._vision, ue_ocr.sys.platform
+        ue_ocr._vision = lambda path: (_ for _ in ()).throw(ue_ocr.OcrError("Das Bild lässt sich nicht lesen."))
+        ue_ocr.sys.platform = "darwin"
+        os.environ["UEBERSETZEN_TESSERACT"] = "/nicht/da"
+        img = Image.new("RGB", (800, 600), (250, 250, 250))
+        ImageDraw.Draw(img).rectangle((100, 100, 500, 130), fill=(10, 10, 10))
+        self.png = os.path.join(self.dir, "Formular.png")
+        img.save(self.png)
+
+    def tearDown(self):
+        ue_ocr._vision, ue_ocr.sys.platform = self.vision, self.platform
+        os.environ.clear()
+        os.environ.update(self.env)
+        self.router.close()
+        shutil.rmtree(self.dir)
+
+    def test_markdown_paragraphs(self):
+        self.assertEqual(ue_ocr.markdown_paragraphs(MD),
+                         ["Kontoeröffnung", "Name des Kontoinhabers: Erika Musterfrau", "Feld | Wert",
+                          "IBAN | DE02 1203 0000 0000 2020 51", "Unterschrift"])
+
+    def test_vision_fails_router_reads_and_page_is_rewritten(self):
+        found = ue_ocr.recognize(self.png)
+        self.assertEqual(found["engine"], "router")
+        path, auth, body = self.router.seen[0]
+        self.assertEqual(path, "/v1/chat/completions")
+        self.assertEqual(auth, "Bearer geheim-123")
+        self.assertEqual(body["model"], "apple-vision-ocr")
+        self.assertTrue(body["messages"][0]["content"][0]["image_url"]["url"].startswith("data:image/png;base64,"))
+        run("extract", self.png, self.work)
+        self.assertNotIn("geheim-123", "".join(open(os.path.join(self.work, n), encoding="utf-8", errors="ignore").read()
+                                              for n in os.listdir(self.work) if n.endswith(".json")))
+        self.assertEqual(len(pieces(self.work)), 5)
+        translate(self.work, lambda p: "EN " + p["text"])
+        pdf = os.path.join(self.dir, "Formular (Englisch).pdf")
+        run("apply", self.png, self.work, pdf)
+        doc = fitz.open(pdf)
+        self.assertIn("EN Name des Kontoinhabers: Erika Musterfrau", doc[0].get_text().replace("\n", " "))
+        doc.close()
+        out = os.path.join(self.dir, "Formular (Englisch).png")
+        run("apply", self.png, self.work, out)
+        self.assertEqual(Image.open(out).size, (800, 600))
+
+    def test_key_from_opencode_json(self):
+        del os.environ["UEBERSETZEN_ROUTER_URL"], os.environ["UEBERSETZEN_ROUTER_KEY"]
+        conf = os.path.join(self.dir, "xdg", "opencode")
+        os.makedirs(conf)
+        json.dump({"provider": {"llmrouter": {"options": {"baseURL": "{file:llmrouter.url}", "apiKey": "{file:llmrouter.key}"}}}},
+                  open(os.path.join(conf, "opencode.json"), "w"))
+        open(os.path.join(conf, "llmrouter.url"), "w").write(self.router.url + "/\n")
+        open(os.path.join(conf, "llmrouter.key"), "w").write("geheim-456\n")
+        os.environ["XDG_CONFIG_HOME"] = os.path.join(self.dir, "xdg")
+        self.assertEqual(ue_ocr.router_access(), (self.router.url, "geheim-456"))
+
+    def test_router_refuses_in_plain_words(self):
+        self.router.close()
+        self.router = FakeRouter("", status=403)
+        os.environ["UEBERSETZEN_ROUTER_URL"] = self.router.url
+        with self.assertRaises(ue_ocr.OcrError) as caught:
+            ue_ocr.recognize(self.png)
+        self.assertIn("nicht freigegeben", str(caught.exception))
+        self.assertNotIn("geheim", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

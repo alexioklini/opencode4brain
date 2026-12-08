@@ -1104,6 +1104,13 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   - Achtung bei Änderungen am Prüfdialog: Er lebt an drei Stellen (Terminal, Desktop, App); diese
     Seite nutzt den der App mit.
 
+- **Texterkennung ohne Apples Modelle** (ein Mac ohne sie, etwa eine virtuelle Maschine): das Bild
+  geht an `apple-vision-ocr` des Routers, ein lokales Modell auf dem M4 – ohne Deckung, wie alles
+  Lokale. Das gilt auch im Chat (Skill `uebersetzen`); einen Cloud-Weg für Bilder gibt es nicht.
+- **Bank-QA:** Während eines Laufs schreibt die App je Cloud-Auftrag den maskierten Text und die
+  Antwort nach `~/.brain-setup/uebersetzungen/qa/<id>.jsonl` – nur bei vorhandener Datei
+  `qa-protokoll`, nie die echten Werte (docs/setup.md 17.1).
+
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt

@@ -484,12 +484,16 @@ def pymupdf():
 
 
 def ocr_blocks(image, scale, languages):
-    """Paragraphs of a picture in points (pixels × scale) from the computer's text recognition."""
+    """Paragraphs of a picture in points (pixels × scale) from the computer's text recognition. The
+    router gives no places: its paragraphs are "flow" blocks, written as text over the whole page."""
     import ue_ocr
     try:
         found = ue_ocr.recognize(image, languages)
     except ue_ocr.OcrError as error:
         raise Problem(str(error))
+    if found.get("paragraphs"):
+        return [{"text": t, "flow": True, "bbox": [0, 0, 0, 0], "lines": [], "size": 11, "engine": found["engine"]}
+                for t in found["paragraphs"]]
     blocks = []
     for b in ue_ocr.paragraphs(found["lines"]):
         blocks.append({"text": b["text"], "bbox": [b["x0"] * scale, b["y0"] * scale, b["x1"] * scale, b["y1"] * scale],

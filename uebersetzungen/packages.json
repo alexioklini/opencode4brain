@@ -20,7 +20,7 @@
     }
   },
   "helper": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "note": "macOS only: brain-erkennen (native/macos/brain-erkennen.swift), Apple Vision and SpeechTranscriber; after install it puts the speech models of these languages on the Mac",
     "languages": [
       "de-DE",
@@ -28,10 +28,10 @@
     ],
     "files": {
       "macos_arm64": {
-        "name": "uebersetzungen-helper-1.0.0-macos_arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-helper-v1.0.0/uebersetzungen-helper-1.0.0-macos_arm64.zip",
-        "sha256": "16a41c13f51e1772b7c2b3f1811b7e952a7cbbc4037334a4a54ccf1d195aa9c3",
-        "size": 41495
+        "name": "uebersetzungen-helper-1.0.1-macos_arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-helper-v1.0.1/uebersetzungen-helper-1.0.1-macos_arm64.zip",
+        "sha256": "fa77dafa3fb992fa4616d24c9bf819fb9f3067b89ef9ed285b74af3b0824ac9f",
+        "size": 41811
       }
     }
   },

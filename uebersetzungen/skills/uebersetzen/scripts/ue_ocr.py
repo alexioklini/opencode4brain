@@ -1,19 +1,27 @@
 """Text recognition (OCR) on this computer, for pictures and scanned PDF pages.
 
-Engines, the first that works is used (UEBERSETZEN_OCR=vision|windows|tesseract forces one):
+Engines, the first that works is used (UEBERSETZEN_OCR=vision|windows|router|tesseract forces one):
   vision     macOS: Apple Vision through the program brain-erkennen (comes with the plugin's package)
   windows    Windows 10/11: Windows.Media.Ocr through the Python packages winrt-* (offline; needs the
              OCR language of the text, which comes with the Windows display language)
+  router     macOS without Apple's text models (e.g. a virtual machine): the router's local model
+             apple-vision-ocr on the M4 (in the company network, so nothing is masked). Address and
+             key as opencode has them (provider llmrouter in opencode.json), or from the app
+             (UEBERSETZEN_ROUTER_URL, UEBERSETZEN_ROUTER_KEY). It gives paragraphs without places.
   tesseract  Tesseract, when it is installed (fallback; UEBERSETZEN_TESSERACT names the program)
 
 Result: {"engine", "width", "height", "lines": [{"text", "x", "y", "w", "h", "conf"}]} with the
-place of every line in pixels from the top left.
+place of every line in pixels from the top left; the router: "paragraphs" instead of "lines".
 """
+import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -51,6 +59,97 @@ def _vision(path):
     lines = [{"text": l["text"], "conf": l.get("conf", 1), "x": l["x"] * W, "y": l["y"] * H, "w": l["w"] * W, "h": l["h"] * H}
              for l in data.get("lines", [])]
     return {"engine": "vision", "width": W, "height": H, "lines": lines}
+
+
+ROUTER_MODEL = "apple-vision-ocr"
+
+
+def _config_dir():
+    xdg = os.environ.get("XDG_CONFIG_HOME", "")
+    return os.path.join(xdg, "opencode") if xdg else os.path.join(os.path.expanduser("~"), ".config", "opencode")
+
+
+def router_access():
+    """(address, key) of the LLM router, or ("", ""). The key is never printed or written anywhere."""
+    url, key = os.environ.get("UEBERSETZEN_ROUTER_URL", ""), os.environ.get("UEBERSETZEN_ROUTER_KEY", "")
+    if url and key:
+        return url.rstrip("/"), key
+    conf, options = _config_dir(), {}
+    for name in ("opencode.json", "opencode.jsonc"):
+        try:
+            with open(os.path.join(conf, name), encoding="utf-8") as handle:
+                text = re.sub(r"^\s*//.*$", "", handle.read(), flags=re.M)
+            options = ((json.loads(text).get("provider") or {}).get("llmrouter") or {}).get("options") or {}
+            break
+        except (OSError, ValueError, AttributeError):
+            continue
+
+    def value(given, file):
+        given = (given or "{file:%s}" % file).strip()
+        m = re.fullmatch(r"\{file:(.+)\}", given)
+        if m:
+            name = os.path.expanduser(m.group(1))
+            try:
+                with open(name if os.path.isabs(name) else os.path.join(conf, name), encoding="utf-8") as handle:
+                    return handle.read().strip()
+            except OSError:
+                return ""
+        m = re.fullmatch(r"\{env:(.+)\}", given)
+        return os.environ.get(m.group(1), "") if m else given
+
+    url, key = value(options.get("baseURL"), "llmrouter.url"), value(options.get("apiKey"), "llmrouter.key")
+    return (url.rstrip("/"), key) if url and key else ("", "")
+
+
+def markdown_paragraphs(md):
+    """The router's Markdown as plain paragraphs; a table row is one paragraph, its cells with » | «."""
+    out = []
+    for block in re.split(r"\n\s*\n", md or ""):
+        rows, text = [], []
+        for line in block.splitlines():
+            line = line.strip()
+            if not line or re.fullmatch(r"[-*_ ]{3,}", line) or re.fullmatch(r"\|?[\s:|-]+\|?", line) and "-" in line:
+                continue
+            if line.startswith("|"):
+                rows.append(" | ".join(c.strip() for c in line.strip("|").split("|") if c.strip()))
+                continue
+            line = re.sub(r"^#{1,6}\s+|^[-*+•]\s+", "", line)
+            text.append(re.sub(r"\*\*|__", "", line))
+        if text:
+            out.append(" ".join(text))
+        out += [r for r in rows if r]
+    return [t for t in out if t.strip()]
+
+
+def _router(path):
+    if sys.platform != "darwin":
+        raise OcrError("router")
+    url, key = router_access()
+    if not url:
+        raise OcrError("router")
+    kind = {".jpg": "jpeg", ".jpeg": "jpeg", ".tif": "tiff", ".tiff": "tiff", ".bmp": "bmp", ".heic": "heic"}.get(
+        os.path.splitext(path)[1].lower(), "png")
+    with open(path, "rb") as handle:
+        data = "data:image/%s;base64,%s" % (kind, base64.b64encode(handle.read()).decode("ascii"))
+    body = json.dumps({"model": ROUTER_MODEL, "stream": False,
+                       "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": data}}]}]}).encode()
+    request = urllib.request.Request(url + "/chat/completions", data=body, method="POST",
+                                     headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=300) as res:
+            answer = json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        error.close()
+        if error.code in (401, 403, 404):
+            raise OcrError("Die Texterkennung im Firmennetz ist für dich nicht freigegeben.")
+        raise OcrError("Die Texterkennung im Firmennetz hat nicht geklappt (%d)." % error.code)
+    except (urllib.error.URLError, OSError, ValueError):
+        raise OcrError("Die Texterkennung im Firmennetz ist gerade nicht erreichbar.")
+    try:
+        md = answer["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        raise OcrError("Die Texterkennung im Firmennetz hat nicht geantwortet.")
+    return {"engine": "router", "width": 0, "height": 0, "lines": [], "paragraphs": markdown_paragraphs(md)}
 
 
 def _windows(path, languages):
@@ -128,22 +227,30 @@ def _tesseract(path, languages):
 
 
 def recognize(path, languages=("de-DE", "en-US")):
+    """The first engine that finds text. Vision failing or finding nothing on a Mac goes on to the
+    router (a Mac without Apple's text models finds nothing), then Tesseract."""
     forced = os.environ.get("UEBERSETZEN_OCR", "")
-    order = [forced] if forced else ["vision", "windows", "tesseract"]
-    last = None
+    order = [forced] if forced else ["vision", "windows", "router", "tesseract"]
+    engines = {"vision": _vision, "router": _router, "windows": lambda p: _windows(p, languages),
+               "tesseract": lambda p: _tesseract(p, languages)}
+    last = empty = None
     for name in order:
         try:
-            if name == "vision":
-                return _vision(path)
-            if name == "windows":
-                return _windows(path, languages)
-            if name == "tesseract":
-                return _tesseract(path, languages)
+            found = engines[name](path)
+        except KeyError:
+            continue
         except OcrError as error:
-            if str(error) not in ("vision", "windows", "tesseract"):
+            if str(error) not in engines:
                 last = error
+            continue
         except (OSError, subprocess.SubprocessError) as error:
-            last = OcrError(str(error))
+            last = last or OcrError(str(error))
+            continue
+        if found.get("lines") or found.get("paragraphs"):
+            return found
+        empty = empty or found
+    if empty:
+        return empty
     raise last or OcrError("Auf diesem Rechner ist keine Texterkennung eingerichtet.")
 
 

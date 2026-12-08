@@ -1,0 +1,52 @@
+{
+  "hinweis": "Alles erfunden: Musterbank Nord AG, Erika Musterfrau, Max Beispiel, Kundennummern und Adressen gibt es nicht; die IBANs sind die üblichen Beispiel-IBANs mit gültiger Prüfziffer.",
+  "bank": "Musterbank Nord AG",
+  "persoenlich": ["Erika Musterfrau", "Max Beispiel", "Beispielweg 12", "KD-4711-0815", "14.02.1968", "DE02 1203 0000 0000 2020 51", "erika.musterfrau@example.org"],
+  "glossar": [
+    {"source": "Kontokorrentkredit", "target": "overdraft facility", "lang": "en"},
+    {"source": "Sollzins", "target": "debit interest rate", "lang": "en"},
+    {"source": "wirtschaftlich Berechtigter", "target": "beneficial owner", "lang": "en"},
+    {"source": "Geldwäscheprüfung", "target": "anti-money laundering review", "lang": "en"},
+    {"source": "overdraft facility", "target": "Kontokorrentkredit", "lang": "de"}
+  ],
+  "text": [
+    {"fall": "Kundenbrief Sollzins de→en", "from": "de", "to": "en", "glossar": true,
+     "pruefen": ["overdraft facility", "debit interest rate"],
+     "text": "Sehr geehrte Kundin, sehr geehrter Kunde,\n\nwir passen den Sollzins für Ihren Kontokorrentkredit an. Ab dem Stichtag 01.04.2027 beträgt der Sollzins 11,25 % p.a. statt bisher 10,75 % p.a.\n\nSind Sie mit der Änderung nicht einverstanden, können Sie den Kontokorrentkredit bis zum Stichtag kostenfrei kündigen; die Kündigungsfrist von einem Monat entfällt in diesem Fall.\n\nMit freundlichen Grüßen\nIhre Musterbank Nord AG"},
+    {"fall": "Kundenbrief Sollzins de→en ohne Glossar", "from": "de", "to": "en", "glossar": false,
+     "text": "Ab dem Stichtag 01.04.2027 beträgt der Sollzins für Ihren Kontokorrentkredit 11,25 % p.a."},
+    {"fall": "Interne E-Mail KYC/AML de→en", "from": "de", "to": "en", "glossar": true,
+     "pruefen": ["beneficial owner", "anti-money laundering review"],
+     "text": "Hallo Team,\n\nbei der Geldwäscheprüfung zum Firmenkunden Nordlicht Handels GmbH fehlt noch der Nachweis zum wirtschaftlich Berechtigten. Bitte fordert bis Freitag, 19.03.2027, den aktuellen Transparenzregisterauszug an und dokumentiert die Prüfung im KYC-Vorgang KYC-2027-0193.\n\nDanke und viele Grüße\nCompliance"},
+    {"fall": "Zahlen, Daten, IBAN, BIC de→en", "from": "de", "to": "en", "glossar": false,
+     "text": "Bitte überweisen Sie EUR 12.345,67 bis zum 31.03.2027 auf das Konto IBAN DE89 3704 0044 0532 0130 00, BIC MUSTDEHHXXX."},
+    {"fall": "Kundenanfrage en→de Sie", "from": "en", "to": "de", "formality": "sie", "glossar": true,
+     "pruefen": ["Kontokorrentkredit", "Sie"],
+     "text": "Thank you for your request. We are happy to increase your overdraft facility to EUR 5,000.00 from 01.04.2027. Please sign the enclosed form and send it back to us."},
+    {"fall": "Kundenanfrage en→de du", "from": "en", "to": "de", "formality": "du", "glossar": false,
+     "pruefen": ["du|dein|dich|dir"],
+     "text": "Thank you for your request. Please sign the enclosed form and send it back to us by 15.03.2027."},
+    {"fall": "Stil formell de→en", "from": "de", "to": "en", "style": "formell", "glossar": false,
+     "text": "Wir haben Ihre Unterlagen bekommen und melden uns bis 22.03.2027 wieder bei Ihnen."}
+  ],
+  "verbessern": [
+    {"fall": "Beschwerdeantwort formell", "style": "formell",
+     "text": "hallo herr beispiel, sorry dass das mit der überweisung so blöd gelaufen ist. war ein fehler bei uns, die 120 euro gebühren kriegen sie natürlich zurück, kommt in den nächsten tagen aufs konto. nochmal sorry!! gruß aus der filiale"},
+    {"fall": "Rechtschreibung und Grammatik", "style": "",
+     "text": "Sehr geehrte Damen und Herren, hiermit bestätigen wir den Erhalt ihres Schreiben vom 03.03.2027. Die gewünschte Erhöhung des Rahmen auf EUR 8.000,00 wurde bereits geprüft und wir werden ihnen das Ergebniss in kürze mitteilen."}
+  ],
+  "dokumente": [
+    {"datei": "Darlehensvertrag.docx", "to": "en"},
+    {"datei": "Preisverzeichnis.xlsx", "to": "en"},
+    {"datei": "Kreditrisiko.pptx", "to": "en"},
+    {"datei": "Dauerauftrag.pdf", "to": "en"},
+    {"datei": "Kontoeroeffnung-Scan.pdf", "to": "en"},
+    {"datei": "Kontoeroeffnung-Scan.png", "to": "en", "ocr": true}
+  ],
+  "audio": {"datei": "Sprachnachricht.wav", "from": "de", "erwartet": ["Kontokorrentkredit", "Sollzins"]},
+  "cloud": {
+    "text": "Sehr geehrte Frau Erika Musterfrau,\n\nzu Ihrem Kontokorrentkredit (Kundennummer KD-4711-0815, geboren am 14.02.1968, wohnhaft Beispielweg 12, 20095 Hamburg) bestätigen wir den neuen Sollzins von 11,25 % p.a. ab dem 01.04.2027. Die Abbuchung erfolgt von der IBAN DE02 1203 0000 0000 2020 51. Rückfragen bitte an Ihren Berater Max Beispiel oder per E-Mail an erika.musterfrau@example.org.\n\nMit freundlichen Grüßen\nIhre Musterbank Nord AG",
+    "vertraulich": "STRENG VERTRAULICH\n\nInterne Kreditentscheidung zum Kunden Erika Musterfrau, Kundennummer KD-4711-0815: Rahmen auf EUR 0,00 setzen.",
+    "dokument": "Dauerauftrag.pdf"
+  }
+}

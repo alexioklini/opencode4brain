@@ -144,6 +144,7 @@ function listen() {
     else if (ev.kind === 'boardpreview') { previewEvent(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
     else if (ev.kind === 'uebersetzungen') { ueEvent(); }
+    else if (ev.kind === 'uezeigen') { go({ kind: 'uebersetzungen' }); }
     else if (ev.kind === 'faehigkeiten') { faehEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }

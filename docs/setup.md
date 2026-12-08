@@ -1683,8 +1683,19 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   - Eine Aufnahme startet den Prozess sofort; der Ton geht in Stücken von 0,5 s (16 kHz PCM) und
     wartet, bis das Modell geladen ist. Gemessen bis zum ersten Text: Mac 1,3 s, Whisper small
     3,1 s (M2 Max, 4 Threads); i5 geschätzt 4–5 s.
-  - Ohne Erkennung auf dem Gerät nimmt die App für Dateien den M4; eine Live-Aufnahme gibt es
-    dann nicht (das Fenster nimmt erst auf und schickt danach).
+  - **Ohne Erkennung auf dem Gerät für die Sprache** nimmt die App das lokale Sprachmodell des
+    Routers (Whisper auf dem M4). Das gilt auch für einen Mac ohne Apples Sprachmodelle (eine
+    virtuelle Maschine: `brain-erkennen sprachen` nennt keine Sprache; einmal je Programmdatei
+    gefragt) und für Sprachen, die Apple nicht anbietet (`uEngine.speaks`). Eine Live-Aufnahme wird
+    dann nur aufgenommen und am Ende umgewandelt. Gibt es auch dort kein lokales Sprachmodell:
+    „Aufnahmen lassen sich hier gerade nicht in Text umwandeln.“
+- **Texterkennung** (Bilder und gescannte PDF-Seiten, `ue_ocr.py`): Mac Apple Vision über
+  `brain-erkennen`; schlägt sie fehl oder findet nichts (ein Mac ohne Apples Textmodelle), das
+  lokale Modell `apple-vision-ocr` des Routers (auf dem M4, ohne Deckung wie alles Lokale), dann
+  Tesseract. Windows: `Windows.Media.Ocr`, dann Tesseract. Adresse und Schlüssel des Routers gibt
+  die App dem Skript als Umgebung mit; im Chat liest das Skript sie wie opencode (Anbieter
+  `llmrouter` in `opencode.json`, `{file:…}`). Der Router liefert Absätze ohne Lage: die Seite wird
+  dann weiß abgedeckt und die Übersetzung von oben neu gesetzt (`flow_page`).
 - **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
   sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
   - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit
@@ -1693,7 +1704,9 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     geprüft.
   - **Mit Stil, Anrede oder Glossarbegriff und zum Verbessern:** das lokale Sprachmodell
     (`apple-fm-system`), in Stücken von 2500 Zeichen. Dasselbe Modell erkennt die Sprache und
-    schlägt andere Formulierungen vor.
+    schlägt andere Formulierungen vor. In den Einstellungen lässt sich ein anderes lokales Modell
+    wählen, etwa `canto-4`; ein Modell mit langem Kontext (`max_context` ab 16384) bekommt Stücke
+    von 12000 Zeichen. Lokal oder Cloud entscheidet allein `is_local` des Routers, nie der Name.
   - **Audio:** Whisper (`/v1/audio/transcriptions`, `verbose_json` mit Abschnitten).
   - Fehlercodes des Routers werden zu deutschen Sätzen. Ein fehlendes Sprachpaket bei Apple
     Translation meldet „Diese Sprache ist für die Übersetzung noch nicht eingerichtet.“
@@ -1724,7 +1737,10 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     Ein Auftrag hat dazu `recording`, `pending` (Text, der sich noch ändern kann), `progress`
     und den Zustand `cancelled`.
   - `POST /api/uebersetzungen/delete|settings|chat|open|alternativen`;
-  - `POST /api/uebersetzungen/aufnahme` mit dem Ton als Rohdaten → `{file}`.
+  - `POST /api/uebersetzungen/aufnahme` mit dem Ton als Rohdaten → `{file}`;
+  - `POST /api/uebersetzungen/zeigen` öffnet das Fenster mit der Seite; `GET /api/pii/taken?id=…`
+    sagt, ob das Fenster eine Prüfung übernommen hat (es übernimmt sie nur, um den Dialog zu zeigen).
+- **Bank-QA** (`uebersetzungen/test/qa-bank/run.py`, Abschnitt 17.1).
 - **Tests:**
   - `uebersetzungen_test.go` und `uebersetzungen_extra_test.go`: nachgebauter Router mit lokalen
     Modellen und einem Cloud-Modell. Geprüft wird, dass nie das Cloud-Modell gerufen wird, außerdem
@@ -1736,6 +1752,43 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     Prozess, die WAV hat die richtige Länge.
   - `uebersetzungen_ui_test.go`: Seite ohne Interna, Anfragen, Änderungsansicht, SRT, Glossar,
     Lokal/Cloud je Auftrag, Live-Text, Fortschritt und Abbrechen.
+  - `uebersetzungen_fallback_test.go`: Sprache ohne Apple-Modelle über den Router, Live nur
+    aufgenommen, Stückgröße nach Kontext, Übernahme der Prüfung durch das Fenster.
+  - `uebersetzungen_qa_test.go`: die Bank-QA gegen nachgebauten Router und PII-Dienst (nur mit
+    `BRAIN_UE_QA_PYTHON`, einer Python mit PyMuPDF).
   - Im Plugin: `npm run check` (`node --test` mit `umgebung.test.mjs` und
     `python -m unittest`, mit PyMuPDF, fontTools und den Office-Bibliotheken auch die Format-,
     Schrift- und Scan-Tests).
+
+### 17.1 Bank-QA auf den Testmaschinen
+
+Ein Befehl prüft „Übersetzungen“ wie im Bankalltag über die laufende App des Geräts (dieselbe
+Schnittstelle wie das Fenster; Port und Token aus `~/.brain-setup/app.json`, das Token wird nie
+ausgegeben). Alles ist erfunden (`faelle.json`, `dokumente/`, gebaut mit `make_samples.py`).
+
+- **Teile:** Text de→en und en→de mit und ohne Glossar, Sie/du, Stil; Verbessern (formell,
+  Rechtschreibung); Word, Excel, PowerPoint, Text-PDF, Scan-PDF und Bild; eine deutsche
+  Sprachnachricht; mit `--cloud <Modell>` der Weg in die Cloud; mit `--gui` der Dialog im Fenster.
+- **Prüfungen:** Ergebnis nicht leer und in der Zielsprache, Glossarbegriffe, Beträge, Daten, IBAN,
+  BIC und Kennungen unverändert, keine ⟦n⟧ und keine Platzhalter übrig; Dokumente: Absätze,
+  Tabellen, Folien, Notizen, Blätter, Formeln, verbundene Zellen, Zahlenformate, Fett, Kopf- und
+  Fußzeile, Fußnote, mehr als eine Schrift im PDF, Name „<Name> (<Sprache>)“ neben dem Original.
+  Die ersten 200 Zeichen jedes Ergebnisses stehen darunter, zum Lesen.
+- **Cloud:** erwartet die Rückfrage für die erfundenen Werte und zeigt nur Art und
+  `E…u (16)`; antwortet wie ein Klick im Dialog („alles schützen“; einmal der Bankname als „kein
+  PII“); „Streng vertraulich“ muss abgelehnt werden; ein verlorener Platzhalter muss den Auftrag
+  scheitern lassen. Was das Gerät verließ, steht nur während des Laufs in
+  `~/.brain-setup/uebersetzungen/qa/<id>.jsonl` (die Datei `qa-protokoll` schaltet es ein; nur der
+  maskierte Text und die Antwort, nie die echten Werte). Danach setzt der Lauf seine
+  Entscheidungen zu den erfundenen Werten zurück und stellt die Einstellungen wieder her.
+- **Fenster** (`--gui`, mit Bildschirm): die Seite wird geöffnet, ein Cloud-Auftrag gestartet und
+  geprüft, dass das Fenster die Prüfung übernimmt (`pii/taken`); ein Bildschirmfoto wird auf den
+  Titel „PII-Prüfung“ gelesen.
+- **Aufruf** (aus dem Ordner `uebersetzungen/test/qa-bank`):
+  - macOS: `~/.config/opencode/python-env/uebersetzungen/venv/bin/python run.py --lokal-modell
+    apple-translate --lokal-modell apple-fm-system --lokal-modell canto-4 --cloud rhapsody-4.1 --gui`
+  - Windows: `& "$env:APPDATA\opencode\python-env\uebersetzungen\venv\Scripts\python.exe" run.py
+    --lokal-modell apple-translate --lokal-modell apple-fm-system --lokal-modell canto-4 --cloud
+    rhapsody-4.1 --gui`
+  - Ausgabe: eine Tabelle (Fall, ok/FEHLER, Sekunden, Modell, Hinweis); Rückgabewert 0, wenn alles
+    ok ist. `--nur text,dokumente` schränkt ein, `--aus <Ordner>` legt die Ergebnisse dorthin.

@@ -8,7 +8,8 @@ Entscheidungen: [`docs/vorschlag-uebersetzungen.md`](../docs/vorschlag-uebersetz
 | Skill für das Modell im Chat (ein Dokument übersetzen) | `skills/uebersetzen/SKILL.md` |
 | Zerlegen und Zurückschreiben (Python ≥ 3.10, nur Standardbibliothek) | `skills/uebersetzen/scripts/uebersetzen.py` |
 | PDF mit Schriften, Bilder und Scans (PyMuPDF: kommerziell lizenziert (Lizenzvertrag)) | `skills/uebersetzen/scripts/ue_pdf.py` |
-| Texterkennung: Apple Vision, Windows.Media.Ocr, Tesseract | `skills/uebersetzen/scripts/ue_ocr.py` |
+| Texterkennung: Apple Vision, ohne Apples Modelle `apple-vision-ocr` des Routers (lokal, M4), Windows.Media.Ocr, Tesseract | `skills/uebersetzen/scripts/ue_ocr.py` |
+| Bank-QA für die Testmaschinen (Text, Verbessern, Dokumente, Sprache, Cloud mit PII-Prüfung, Fenster) | `test/qa-bank/run.py`, docs/setup.md 17.1 |
 | Sprache zu Text auf Windows (faster-whisper, kurzlebiger Prozess) | `skills/uebersetzen/scripts/ue_sprache.py` |
 | Mac-Hilfsprogramm `brain-erkennen` (Vision, SpeechTranscriber) | `native/macos/brain-erkennen.swift` |
 | Server-Teil: kopiert den Skill, kein Werkzeug, kein Hook | `server.js` |

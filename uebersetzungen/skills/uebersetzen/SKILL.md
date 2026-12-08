@@ -12,7 +12,7 @@ A script cuts the document into numbered pieces, you translate the pieces, the s
 
 ## Steps
 
-1. `python scripts/uebersetzen.py extract "<document>" "<work folder>"` – prints `parts` and `pieces`. Supported: .docx .pptx .xlsx .pdf .txt .md and pictures .png .jpg .heic .tif .bmp (the text is recognised on this computer). On `"ok": false` tell the user the `error` and stop.
+1. `python scripts/uebersetzen.py extract "<document>" "<work folder>"` – prints `parts` and `pieces`. Supported: .docx .pptx .xlsx .pdf .txt .md and pictures .png .jpg .heic .tif .bmp (the text is recognised on this computer or the company's server). On `"ok": false` tell the user the `error` and stop.
 2. For each `teil-N.json`: `read` it (never `cat`), translate every piece, and `write` `uebersetzt-N.json` into the work folder as one JSON object `{"<id>": "<translation>", …}` with every id of that part.
    - Translate `text`. Keep the marks `⟦1⟧…⟦/1⟧` exactly around the matching words: they carry bold, italic and links. If a mark cannot stay, translate `plain` instead.
    - Keep names, numbers, amounts, dates, codes, e-mail and web addresses. Keep placeholders like `[[PERSON_1]]` exactly as they are.
