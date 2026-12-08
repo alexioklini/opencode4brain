@@ -36,6 +36,7 @@ func image(_ path: String) {
     do {
         try handler.perform([request])
     } catch {
+        FileHandle.standardError.write(("Vision: \(error)\n").data(using: .utf8)!)
         fail("Das Bild lässt sich nicht lesen.")
     }
     var lines: [[String: Any]] = []

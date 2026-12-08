@@ -162,6 +162,7 @@ func (a *appServer) refresh() *deviceStatus {
 // »Prüfen«. A service that has stopped is started again.
 func (a *appServer) watchAgent() {
 	last, lastFiles := "", ""
+	ueInstalled := a.base.uInstalled()
 	lastStart := time.Time{}
 	program := programStamp(a.base.appProgram())
 	for range time.Tick(10 * time.Second) {
@@ -193,6 +194,12 @@ func (a *appServer) watchAgent() {
 			if st, err := os.Stat(f); err == nil {
 				files += st.ModTime().String()
 			}
+		}
+		// The translations plugin puts its skill in place only once opencode has started it: the
+		// menu entry comes then, without reopening the window (2026-12-08, beta 63).
+		if now := e.uInstalled(); now != ueInstalled {
+			ueInstalled = now
+			a.broadcast(event{"uebersetzungen", nil})
 		}
 		if files != lastFiles {
 			if lastFiles != "" {
