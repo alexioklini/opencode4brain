@@ -6,9 +6,9 @@
 # BRAIN_SETUP_FROM names another place to load the program from (a local update server's files/ folder).
 set -eu
 
-VERSION=0.20.0
-SHA_ARM64=03ee52779632ceba84b3420f5bc1b84922eb5e7c6db7454a614dcb0f2412c888
-SHA_X64=e8e83fc0476ae105b30d966122b9e8e67bc6cca5068f0e74a69f6be80bf2caef
+VERSION=0.20.2
+SHA_ARM64=01fe8cf59d6686759120116144002f5af0f7b14ec052263d41ccc89282dcf993
+SHA_X64=4383ded8fb7e66d4e855169b542e62aaeb88a9c0e40764298749aa1d6721ce3e
 
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) platform=darwin-arm64; sum=$SHA_ARM64 ;;
