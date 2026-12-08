@@ -49,8 +49,8 @@ const (
 var (
 	capName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	// The marker files our plugins write beside a skill they copied; the first line is the version
-	// (src/office.js, wiki/server.js, ansichten/server.js, make-it-click/server.js).
-	skillMarkers = []string{".opencode4brain-version", ".opencode-wiki-version", ".opencode-ansichten-version", ".opencode-make-it-click-version"}
+	// (src/office.js, wiki/server.js, ansichten/server.js, make-it-click/server.js, uebersetzungen/server.js).
+	skillMarkers = []string{".opencode4brain-version", ".opencode-wiki-version", ".opencode-ansichten-version", ".opencode-make-it-click-version", ".opencode-uebersetzungen-version"}
 	skillMarkRE  = regexp.MustCompile(regexp.QuoteMeta(skillMark) + ` (\S+)`)
 	// The connectors that come centrally. None yet: the central list (plugin konnektoren/) fills it.
 	centralConnectors = map[string]bool{}
@@ -62,6 +62,7 @@ var (
 		"brain-ansichten": {"Ansichten", "KI-Applikationen und Rückfragen"},
 		"make-it-click":   {"Erklären", "Klare Texte, Diagramme, Erklärvideos"},
 		"brain-agenten":   {"Agenten", "Agenten anlegen und ändern"},
+		"uebersetzen":     {"Übersetzen", "Dateien übersetzen, Layout bleibt"},
 	}
 	capMu sync.Mutex // one change at a time
 )

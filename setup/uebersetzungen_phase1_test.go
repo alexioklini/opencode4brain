@@ -9,10 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -247,11 +245,8 @@ func uNoProcessLeft(t *testing.T, pids []int) {
 	if len(pids) == 0 {
 		t.Fatal("no process was started")
 	}
-	if runtime.GOOS == "windows" {
-		return
-	}
 	for _, pid := range pids {
-		if err := syscall.Kill(pid, 0); err == nil {
+		if processAlive(pid) {
 			t.Fatalf("process %d still runs", pid)
 		}
 	}

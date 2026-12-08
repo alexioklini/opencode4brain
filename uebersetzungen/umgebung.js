@@ -125,7 +125,13 @@ async function save(response, file) {
   try {
     for await (const chunk of response.body) {
       if (failed) throw failed
-      if (!stream.write(chunk)) await new Promise((resolve) => { stream.once("drain", resolve); stream.once("error", resolve) })
+      if (!stream.write(chunk)) {
+        await new Promise((resolve) => {
+          const done = () => { stream.off("drain", done); stream.off("error", done); resolve() }
+          stream.on("drain", done)
+          stream.on("error", done)
+        })
+      }
     }
     if (failed) throw failed
     await new Promise((resolve) => { stream.once("error", resolve); stream.end(resolve) })
@@ -156,7 +162,7 @@ export async function obtain(part, entry, version, { source = "", dir, fetchImpl
     try { return await check(file) } catch { fs.rmSync(file, { force: true }) }
   }
   const url = source ? source.replace(/\/+$/, "") + "/" + entry.name
-    : `https://github.com/${REPO}/releases/download/uebersetzungen-${part}-v${version}/${entry.name}`
+    : entry.url || `https://github.com/${REPO}/releases/download/uebersetzungen-${part}-v${version}/${entry.name}`
   await save(await fetchImpl(url), file)
   return check(file)
 }

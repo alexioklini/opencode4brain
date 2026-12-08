@@ -85,6 +85,8 @@ func writeBundle(bundle, version string) error {
 	<key>LSMinimumSystemVersion</key><string>11.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSMicrophoneUsageDescription</key><string>Für Aufnahmen unter „Übersetzungen“.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Aufnahmen werden auf diesem Mac in Text umgewandelt.</string>
 </dict>
 </plist>
 `, appName, appName, bundleID, version, version)

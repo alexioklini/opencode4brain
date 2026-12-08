@@ -1623,7 +1623,7 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   `{"items": [{"name", "title", "on", "preset", "state"?}], "changed", "warning"?}`. Ereignisse: `GET /api/connectors/events` (oben). Nach jeder Änderung sendet die App
   das Ereignis `faehigkeiten`.
 
-## 17. Übersetzungen (noch nicht veröffentlicht)
+## 17. Übersetzungen (seit brain-setup 0.21.0, Beta)
 
 Die Seite „Übersetzungen“ ersetzt DeepL und DeepL Write lokal. Sie erscheint links nur, wenn das
 Plugin `opencode-uebersetzungen` installiert ist: Es legt den Skill `uebersetzen` mit

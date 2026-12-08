@@ -230,7 +230,7 @@ Dabei gilt:
 
 ## 10. Phase 1: Audio auf dem Gerät, Cloud mit PII-Prüfung, Texterkennung, Schriften
 
-Stand: 2026-12-08, auf demselben Zweig, nicht veröffentlicht. Gemessen auf einem Apple M2 Max
+Stand: 2026-12-08, als Beta mit brain-setup 0.21.0 und Plugin `uebersetzungen-v1.0.0`. Gemessen auf einem Apple M2 Max
 (macOS 27.3). **Ein Windows-Gerät stand nicht zur Verfügung:** Alle Windows-Zahlen sind
 Schätzungen aus den Mac-Messungen auf der CPU oder Herstellerangaben.
 
@@ -412,12 +412,15 @@ Für CTranslate2 und winrt ist das **nicht geprüft** (CTranslate2 hat nur x64-W
 - **Nichts davon lief auf Windows.** Offen sind faster-whisper auf einem i5 (die Zeiten oben
   sind geschätzt), `Windows.Media.Ocr` mit dem deutschen Paket, winrt aus der Office-Python und
   die x64-Emulation auf ARM.
-- Die Pakete sind nicht gebaut und nicht veröffentlicht. `build.mjs` ist bereit; Releases, Tags
-  und Manifest sind nicht Teil dieses Zweigs.
-- Das Mikrofon im Fenster (WKWebView, WebView2) mit `AudioContext` ist nicht ausprobiert.
+- Die Pakete liegen als Releases `uebersetzungen-libs-v1.0.0` (macOS 27 MB, Windows 117 MB),
+  `uebersetzungen-helper-v1.0.0` (0,04 MB) und `uebersetzungen-model-v1.0.0` (211 MB, nur Windows) bereit;
+  das Modell wurde vor dem Hochladen mit faster-whisper geladen und geprüft. Auf dem Mac in einen
+  leeren Ordner eingerichtet: etwa 6 s.
+- Das Mikrofon im Fenster (WKWebView, WebView2) mit `AudioContext` ist nicht ausprobiert. Brain Setup
+  trägt dafür seit 0.21.0 `NSMicrophoneUsageDescription` und `NSSpeechRecognitionUsageDescription`.
 - Die Cloud-Übersetzung lief nur gegen einen nachgebauten PII-Dienst und Router.
-- `brain-erkennen` ist nur ad hoc signiert; es sollte mit der Signatur von Brain Setup gebaut
-  werden.
+- `brain-erkennen` ist ad hoc signiert wie Brain Setup selbst (Kennung
+  `dev.opencode4brain.brain-erkennen`); eine Developer-ID gibt es für beide nicht.
 - Wie groß Apples Sprachmodelle sind und wie lange `vorbereiten` dauert, ist nicht gemessen.
 
 ### 10.10 Phase 2 (nur Liste)

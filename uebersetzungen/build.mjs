@@ -61,8 +61,8 @@ function buildHelper() {
   fs.mkdirSync(stage, { recursive: true })
   run("swiftc", ["-O", "-parse-as-library", "-target", `arm64-apple-macos${packages.libs.macos}`, "-o", path.join(stage, "brain-erkennen"),
     path.join(here, "native", "macos", "brain-erkennen.swift")])
-  // Signed like brain-setup itself when an identity is named; else ad hoc (runs, as node sets no quarantine).
-  run("codesign", ["--force", "--sign", process.env.UEBERSETZUNGEN_SIGN || "-", "--options", "runtime", path.join(stage, "brain-erkennen")])
+  // Signed as setup/build.mjs signs Brain Setup: ad hoc with a fixed identifier (node sets no quarantine).
+  run("codesign", ["--force", "--sign", "-", "--identifier", "dev.opencode4brain.brain-erkennen", path.join(stage, "brain-erkennen")])
   zip(stage, target)
   fs.rmSync(stage, { recursive: true, force: true })
   return file
@@ -74,16 +74,21 @@ function buildModel() {
   const file = `uebersetzungen-model-${version}.zip`
   const target = path.join(out, file)
   if (fs.existsSync(target) && !force) return file
-  const venv = path.join(cache, "convert-venv")
+  // $UEBERSETZUNGEN_CONVERT_VENV: a venv that has ctranslate2, transformers, torch and faster-whisper already.
+  const venv = process.env.UEBERSETZUNGEN_CONVERT_VENV || path.join(cache, "convert-venv")
   if (!fs.existsSync(venv)) {
     run("uv", ["venv", "-q", "-p", "3.12", venv])
-    run("uv", ["pip", "install", "-q", "-p", path.join(venv, "bin", "python"), "ctranslate2", "transformers", "torch"])
+    run("uv", ["pip", "install", "-q", "-p", path.join(venv, "bin", "python"), "ctranslate2", "transformers", "torch", "faster-whisper", "av<16"])
   }
   const stage = path.join(cache, "model")
   fs.rmSync(stage, { recursive: true, force: true })
   fs.mkdirSync(stage, { recursive: true })
   run(path.join(venv, "bin", "ct2-transformers-converter"), ["--model", upstream, "--output_dir", path.join(stage, name), "--quantization", "int8",
     "--copy_files", "tokenizer.json", "preprocessor_config.json"])
+  // It has to load and transcribe with faster-whisper as the devices run it (int8 on the CPU).
+  const check = "import sys, numpy; from faster_whisper import WhisperModel; m = WhisperModel(sys.argv[1], device='cpu', compute_type='int8');" +
+    " s, i = m.transcribe(numpy.zeros(16000, dtype='float32'), language='de'); list(s); print('model ok', i.language)"
+  run(path.join(venv, "bin", "python"), ["-c", check, path.join(stage, name)])
   zip(stage, target)
   fs.rmSync(stage, { recursive: true, force: true })
   return file
@@ -93,7 +98,8 @@ if (process.argv.includes("--lock")) for (const p of Object.keys(PLATFORMS)) loc
 fs.mkdirSync(cache, { recursive: true })
 const record = (part, key, file) => {
   const full = path.join(out, file)
-  packages[part].files = { ...packages[part].files, [key]: { name: file, sha256: sha256(full), size: fs.statSync(full).size } }
+  const url = `https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-${part}-v${packages[part].version}/${file}`
+  packages[part].files = { ...packages[part].files, [key]: { name: file, url, sha256: sha256(full), size: fs.statSync(full).size } }
   console.log(`${file}  ${(fs.statSync(full).size / 1048576).toFixed(1)} MB`)
 }
 for (const platform of Object.keys(PLATFORMS)) record("libs", platform, buildLibs(platform))

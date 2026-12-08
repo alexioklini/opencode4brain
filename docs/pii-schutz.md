@@ -1062,7 +1062,7 @@ des Aufrufs, aus dem die Spalte kam, und kann Werte aus anderen Chats tragen; di
   Kennzeichnung wird nicht erkannt; eine Datei, die eine Kennzeichnung nur zitiert, wird
   gesperrt.
 
-### 8.1 Übersetzungen in der App (noch nicht veröffentlicht)
+### 8.1 Übersetzungen in der App (seit brain-setup 0.21.0, Beta)
 
 Die Seite „Übersetzungen“ der App (Plugin `opencode-uebersetzungen`, [`docs/vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md))
 schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber **nur an lokale Modelle**:
