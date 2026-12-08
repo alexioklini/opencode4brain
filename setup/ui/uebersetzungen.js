@@ -211,7 +211,8 @@ function ueTextTab(d, j) {
     : '';
   return '<div class="ue-grid"><div><textarea id="ue-text" class="ue-text" placeholder="' + (write ? 'Text eingeben, der besser werden soll …' : 'Text eingeben oder einfügen …') + '">' + esc(d.text) + '</textarea>' +
     '<div class="ue-bar"><span class="muted" id="ue-count">' + d.text.length + ' Zeichen</span>' +
-    '<button class="btn btn-primary" id="ue-go"' + (mine && mine.state === 'running' ? ' disabled' : '') + '>' + (write ? 'Verbessern' : 'Übersetzen') + '</button></div></div>' +
+    // while typing a running live state does not block the button: a click starts the job anew
+    '<button class="btn btn-primary" id="ue-go"' + (mine && mine.state === 'running' && !mine.live ? ' disabled' : '') + '>' + (write ? 'Verbessern' : 'Übersetzen') + '</button></div></div>' +
     '<div>' + right + tools + '</div></div>';
 }
 function ueFileTab(d, j) {
@@ -233,6 +234,7 @@ function ueFileTab(d, j) {
       (mine.result ? '<div><div class="ue-label">Übersetzung</div><textarea class="ue-text" readonly>' + esc(mine.result) + '</textarea></div>' : '') + '</div>';
   } else {
     html += '<div class="callout ok">' + icon('check') + '<span>Fertig: ' + esc(baseName(mine.output)) + '</span></div>';
+    if (mine.note) html += '<div class="callout warn">' + icon('alert') + '<span>' + esc(mine.note) + '</span></div>';
   }
   return html + '<div class="ue-actions">' + ueActions(mine) + '</div>';
 }
@@ -450,13 +452,11 @@ function ueSettings() {
   sheet('<div class="sheet-head"><div class="sheet-title">Einstellungen</div></div><div class="sheet-body">' +
     '<div class="field"><label>Bevorzugte Zielsprache</label>' + ueLangSelect('ues-target', s.target || 'de', false) + '</div>' +
     (models.length ? '<div class="field"><label>Modell</label><select id="ues-model">' + ueModelOptions(models, s.model) + '</select></div>' : '') +
-    '<div class="field"><label>Audio in Text</label><select id="ues-engine"><option value="">Auf diesem Gerät</option><option value="m4"' +
-    (s.audio_engine === 'm4' ? ' selected' : '') + '>Auf dem Server der Firma</option></select></div>' +
     (clouds.length ? '<div class="field"><label>Cloud-Modell</label><select id="ues-cloud">' + ueModelOptions(clouds, s.cloud_model) + '</select></div>' : '') +
     '</div><div class="sheet-foot"><div class="right"><button class="btn" id="ues-cancel">Abbrechen</button><button class="btn btn-primary" id="ues-save">Speichern</button></div></div>');
   $('ues-cancel').onclick = closeSheet;
   $('ues-save').onclick = function () {
-    var next = { target: $('ues-target').value, model: $('ues-model') ? $('ues-model').value : s.model || '', audio_engine: $('ues-engine').value,
+    var next = { target: $('ues-target').value, model: $('ues-model') ? $('ues-model').value : s.model || '', audio_engine: '',
       cloud_model: $('ues-cloud') ? $('ues-cloud').value : s.cloud_model || '', glossary: s.glossary || [] };
     ueSaveSettings(next, function () { ueState().to = next.target; closeSheet(); ueRedraw(); });
   };

@@ -5,7 +5,8 @@
 //                pictures, scans; commercially licensed), fontTools, and on Windows faster-whisper
 //                (speech to text) and winrt (Windows' own text recognition)
 //   bin/         macOS: brain-erkennen (Apple's on-device speech and text recognition)
-//   modelle/     Windows: the Whisper model (small, int8), here in advance so a recording starts at once
+//   modelle/     the Whisper model (small, int8), here in advance so a recording starts at once (Windows;
+//                a Mac where Apple's speech recognition has no models or not the language)
 //   status.json  what the skill and brain-setup read; versions.json what is installed
 //
 // Each part has its own version (packages.json); only a part that is older than named, or whose
@@ -23,7 +24,7 @@ const packageRoot = path.dirname(fileURLToPath(import.meta.url))
 const NAME = "opencode-uebersetzungen"
 const REPO = "alexioklini/opencode4brain"
 const PARTS = ["libs", "helper", "model"]
-const IMPORTS = { macos_arm64: "pymupdf, fontTools", win_amd64: "pymupdf, fontTools, faster_whisper, ctranslate2, winrt.windows.media.ocr" }
+const IMPORTS = { macos_arm64: "pymupdf, fontTools, faster_whisper, ctranslate2", win_amd64: "pymupdf, fontTools, faster_whisper, ctranslate2, winrt.windows.media.ocr" }
 const REMOVE = { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }
 
 /** Versions and files of the parts (packages.json, built by build.mjs). */

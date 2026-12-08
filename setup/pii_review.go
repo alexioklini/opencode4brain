@@ -39,6 +39,8 @@ var piiRoutes = []struct {
 	path   *regexp.Regexp
 }{
 	{"POST", regexp.MustCompile(`^/v1/review/[A-Za-z0-9_-]{1,80}/(attend|resolve)$`)},
+	// whether the review is still waiting: the dialog closes when it was decided elsewhere
+	{"POST", regexp.MustCompile(`^/v1/review/[A-Za-z0-9_-]{1,80}/wait\?timeout=\d{1,2}$`)},
 	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/findings(\?[A-Za-z0-9_=&%.-]{0,200})?$`)},
 	{"POST", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/columns$`)},
 	// The remembered decisions a page at a time (searched, filtered and sorted by the service), and

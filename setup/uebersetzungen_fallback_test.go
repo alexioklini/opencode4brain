@@ -11,8 +11,8 @@ import (
 )
 
 // A Mac without Apple's speech models (a virtual machine), or a language Apple does not offer:
-// the router's local speech model takes the recording.
-func TestUebersetzungenSpeechFallsBackToTheRouter(t *testing.T) {
+// Whisper on the device as on Windows; never the router (decision of 08.12.2026).
+func TestUebersetzungenSpeechStaysOnTheDevice(t *testing.T) {
 	apple := &uEngine{apple: true, langs: map[string]bool{"de-DE": true, "en-US": true}}
 	if !apple.speaks("de") || !apple.speaks("") || apple.speaks("pl") {
 		t.Fatal("the languages of Apple's speech")
@@ -21,16 +21,14 @@ func TestUebersetzungenSpeechFallsBackToTheRouter(t *testing.T) {
 		t.Fatal("no engine, or Whisper")
 	}
 	e, router := uTestEnv(t)
+	// Apple without the language and no Whisper here: a plain sentence, the router is not asked
 	uEngineHook = func(*env, uSettings) *uEngine { return &uEngine{apple: true, langs: map[string]bool{}} }
 	t.Cleanup(func() { uEngineHook = nil })
 	file := filepath.Join(e.home, "memo.wav")
 	os.WriteFile(file, []byte("ton"), 0o600)
 	j := uRunJob(t, e, uRequest{Kind: "audio", File: file, From: "de"})
-	if j.State != "done" || j.Input != "Guten Morgen" {
-		t.Fatalf("%+v", j)
-	}
-	if strings.Join(router.calls, ",") != "whisper-large-v3-turbo" {
-		t.Fatalf("calls %v", router.calls)
+	if j.State != "failed" || j.Error != uNoSpeech || strings.Contains(strings.Join(router.calls, ","), "transcriptions") {
+		t.Fatalf("%+v %v", j, router.calls)
 	}
 }
 

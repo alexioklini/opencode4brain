@@ -36,16 +36,16 @@ function piiEvent(data) {
   if (!piiState.review || !data || !data.reviewID) return;
   var f = state.frame;
   var shown = isView('chat') && (data.sessionID === state.view.id || (f && data.sessionID === f.session));
-  // A translation with »Cloud« (uebersetzungen_cloud.go) waits for the same review on its page.
-  if (!shown && /^uebersetzung-/.test(data.sessionID) && isView('uebersetzungen')) {
-    shown = ((state.ue || {}).jobs || []).some(function (j) { return 'uebersetzung-' + j.id === data.sessionID; });
-  }
+  // A translation with »Cloud« (uebersetzungen_cloud.go) is a job of this app alone: its review is
+  // always taken here, whatever the window shows (the job may have come from the API or a skill
+  // and not be in the page's list yet).
+  if (!shown && /^uebersetzung-/.test(data.sessionID)) shown = true;
   if (!shown) return;
   // The review comes first: an open /pii makes way for it.
   if (piiState.open && piiState.open.kind === 'findings') piiState.open.close();
   if (piiState.open) return;
   piiVault.attend(data.reviewID).then(function (review) {
-    piiReview(review);
+    piiReview(review, data.sessionID);
     // The request waits for the user: a window behind others comes to the front (the desktop app
     // sends a notice instead).
     if (document.hidden || !document.hasFocus()) api('POST', 'show').catch(function () { /* stays */ });
@@ -98,12 +98,13 @@ function piiChip(parent, label, pressed, onClick) {
 }
 // Three choices as one control; a column's are worded for the whole column. `preset`: the choice
 // is only what happens without one (in the review, „maskieren“), shown lighter than a real one.
-function piiChoice(parent, current, onChoose, item, preset) {
+function piiChoice(parent, current, onChoose, item, preset, word) {
+  word = word || function (text) { return text; };
   var box = piiEl('div', 'pii-choice');
   box.setAttribute('role', 'group');
   BrainPII.PII_DECISION_ORDER.forEach(function (decision) {
-    var chip = piiChip(box, BrainPII.piiDecisionLabel(item, decision, true), current === decision && !preset, function () { onChoose(decision); });
-    chip.title = BrainPII.piiDecisionLabel(item, decision);
+    var chip = piiChip(box, word(BrainPII.piiDecisionLabel(item, decision, true)), current === decision && !preset, function () { onChoose(decision); });
+    chip.title = word(BrainPII.piiDecisionLabel(item, decision));
     if (preset && current === decision) chip.classList.add('preset');
   });
   parent.append(box);
@@ -325,8 +326,11 @@ function piiTable(parent, st, o) {
 
 // ---- review of new findings: the request waits for this ---------------------------------------
 
-function piiReview(review) {
+function piiReview(review, session) {
   var P = BrainPII;
+  // A translation is a job, not a chat: the words say so.
+  var job = /^uebersetzung-/.test(session || '');
+  var word = function (text) { return job ? String(text).replace(/diese[nr]? Chat/g, function (m) { return m.replace('Chat', 'Auftrag'); }) : text; };
   var all = review.items || [];
   // Whole columns first: one of them stands for hundreds of values.
   var items = all.filter(P.piiIsColumn).concat(all.filter(function (item) { return !P.piiIsColumn(item); }));
@@ -341,7 +345,7 @@ function piiReview(review) {
     st.busy = true;
     piiVault.resolve(review.id, decisions, rest).then(function (result) {
       st.done = true;
-      toast(result && result.status === 'resolved' ? message : 'Nur für diesen Chat maskiert.');
+      toast(result && result.status === 'resolved' ? message : word('Nur für diesen Chat maskiert.'));
       dialog.close();
     }, piiFail).then(function () { st.busy = false; });
   }
@@ -356,7 +360,7 @@ function piiReview(review) {
       ratingOf: choiceOf,
       empty: 'Keine Funde.',
       render: view.render,
-      bulk: P.PII_DECISION_ORDER.map(function (decision) { return { label: P.PII_DECISION_SHORT[decision], decision: decision }; }),
+      bulk: P.PII_DECISION_ORDER.map(function (decision) { return { label: word(P.PII_DECISION_SHORT[decision]), decision: decision }; }),
       onBulk: function (entries, decision) {
         entries.forEach(function (item) { st.choices[item.index] = decision; });
         st.list.sel = {};
@@ -374,7 +378,7 @@ function piiReview(review) {
         var context = P.piiIsColumn(item) ? P.piiColumnSamples(item) : P.piiContextLine(item, 70);
         if (context) text.append(piiEl('div', 'pii-muted pii-context', context));
         var rating = piiEl('div', '');
-        piiChoice(rating, choiceOf(item), function (decision) { st.choices[item.index] = decision; view.render(); }, item, !st.choices[item.index]);
+        piiChoice(rating, choiceOf(item), function (decision) { st.choices[item.index] = decision; view.render(); }, item, !st.choices[item.index], word);
         return { content: text, rating: rating };
       },
     });
@@ -399,9 +403,20 @@ function piiReview(review) {
     if (st.done) return;
     st.done = true;
     piiVault.resolve(review.id, {}, 'once').then(function () {
-      toast('Nur für diesen Chat maskiert.');
+      toast(word('Nur für diesen Chat maskiert.'));
     }, function () { /* gone */ });
   };
+  // Decided elsewhere (another window, the API) or the request is gone: the dialog closes by itself.
+  (function watch() {
+    if (st.done) return;
+    api('POST', 'pii', { pii: { method: 'POST', path: '/v1/review/' + encodeURIComponent(review.id) + '/wait?timeout=20', body: '{}' } }).then(function (res) {
+      if (st.done) return;
+      var status = '';
+      try { status = JSON.parse(res.body || '{}').status || ''; } catch (e) { /* none */ }
+      if (res.status === 200 && status === 'waiting') { watch(); return; }
+      if (res.status === 404 || (res.status === 200 && status)) { st.done = true; dialog.close(); }
+    }, function () { setTimeout(watch, 5000); });
+  })();
 }
 
 // ---- /pii: what this chat holds and how it is rated --------------------------------------------

@@ -79,6 +79,14 @@ picks the mode per text.
   number a reading tool sets in front of the next line – so that such a name is masked whole
   and not only up to the hyphen.
 
+- **Customer numbers and names after a role** (since 1.6.1): `CUSTOMER_ID` – a bank prefix with
+  digits (`KD-4711-0815`, `VTR 123456`) or letter-digit groups, only next to a word such as
+  Kundennummer, Vertragsnummer, Mandatsreferenz, customer number; a product code without such a
+  word stays. `PERSON` also for two or three capitalised words after a role (`Ihr Berater Max
+  Beispiel`, `Ansprechpartnerin: Eva Huber`, Sachbearbeiter, Relationship manager …), the role
+  stays readable. A finding that starts with „Grüßen“, „Grüße“ or „Regards“ is dropped (spaCy took
+  „Grüßen“ in „Mit freundlichen Grüßen“ for an organisation).
+
 ## Names of files and folders
 
 Since 1.6.0 `/v1/anonymize` takes `keep`: names of existing files and folders in the chat's

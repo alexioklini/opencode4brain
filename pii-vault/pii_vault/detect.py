@@ -27,7 +27,7 @@ NER_ENTITIES = ["PERSON", "ORGANIZATION", "LOCATION"]
 PATTERN_ENTITIES = [
     "EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "AT_SVNR", "AT_DE_UID",
     "AT_DE_COMPANY_REG", "AT_DE_TAX_ID", "PASSPORT_ID", "DATE_OF_BIRTH", "STREET_ADDRESS", "API_KEY",
-    "DB_URI", "PERSON", "ORGANIZATION",
+    "DB_URI", "PERSON", "ORGANIZATION", "CUSTOMER_ID",
 ]
 # URLs are rarely personal and flood every web page and log; switch them on with PII_VAULT_EXTRA_ENTITIES=URL.
 OPTIONAL_ENTITIES = ["URL", "IP_ADDRESS"]
@@ -42,6 +42,10 @@ CONTEXT = {
     "PASSPORT_ID": ["reisepass", "passnummer", "pass-nr", "passnr", "personalausweis", "ausweisnummer", "ausweis-nr",
                     "passport", "id card", "identity card"],
     "DATE_OF_BIRTH": ["geb.", "geb ", "geboren", "geburtsdatum", "geburtstag", "dob", "birth", "born", "*"],
+    # KD-4711-0815, VN-2027-118: the shape alone is weak (a product code looks the same)
+    "CUSTOMER_ID": ["kundennummer", "kunden-nr", "kundennr", "kd-nr", "kdnr", "vertragsnummer", "vertrags-nr", "vertragsnr",
+                    "kreditnummer", "darlehensnummer", "mandatsreferenz", "aktenzeichen", "versicherungsschein", "policennummer",
+                    "customer number", "customer id", "contract number", "client number", "account number"],
     "STREET_ADDRESS": ["adresse", "anschrift", "wohnhaft", "wohnort", "straße", "strasse", "str.", "gasse", "platz",
                        "weg ", "plz", "address", "lieferadresse", "rechnungsadresse"],
 }
@@ -57,6 +61,8 @@ ENGLISH_WORDS = frozenset("the and is are not a an with of for on to in it this 
 GREETINGS = frozenset(["guten tag", "guten morgen", "guten abend", "grüß gott", "gruess gott", "hallo zusammen", "servus",
                        "liebe grüße", "viele grüße", "beste grüße", "schöne grüße", "mit freundlichen grüßen",
                        "freundliche grüße", "best regards", "kind regards", "good morning", "thank you", "vielen dank"])
+# a word of a greeting the model takes for a name ("Mit freundlichen Grüßen" → ORGANIZATION "Grüßen")
+GREETING_WORDS = frozenset(["grüßen", "grüße", "gruß", "grüssen", "grüsse", "gruss", "regards", "wishes"])
 LABEL_WORDS = frozenset("iban bic uid svnr key log api url id pdf json xml sql http https todo ok fn hrb plz tel fax "
                         "mail email e-mail betreff subject re aw wg "
                         "bash grep read glob edit write shell zsh python node npm git github docker linux windows macos "
@@ -121,6 +127,25 @@ class SvnrRecognizer(PatternRecognizer):
         return None if check == d[3] else False
 
 
+class RolePersonRecognizer(EntityRecognizer):
+    """»Ihr Berater Max Beispiel«, »Ansprechpartnerin: Eva Huber«: the name after a role in a letter.
+    Only the name is the finding; two or three capitalised words."""
+
+    ROLES = (r"(?:Kunden)?(?:[Bb]erater|[Bb]etreuer)(?:in)?|Ansprechpartner(?:in)?|Sachbearbeiter(?:in)?|Vermittler(?:in)?|"
+             r"Filialleiter(?:in)?|Vertreter(?:in)?|[Aa]dvisor|[Cc]ontact person|[Rr]elationship manager")
+
+    def __init__(self):
+        super().__init__(supported_entities=["PERSON"], name="RolePersonRecognizer", supported_language="de")
+        self.pattern = re.compile(r"\b(?:" + self.ROLES + r")\s*:?[ \t]+(" + NAME_WORD + r"(?:[ \t]+" + NAME_WORD + r"){1,2})")
+
+    def load(self):
+        pass
+
+    def analyze(self, text, entities, nlp_artifacts=None):
+        return [RecognizerResult("PERSON", m.start(1), m.end(1), 0.7, recognition_metadata={"ner": False})
+                for m in self.pattern.finditer(text)]
+
+
 class AssignedSecretRecognizer(EntityRecognizer):
     """password=…, api_key: "…", token=… : only the value is the finding."""
 
@@ -158,6 +183,10 @@ def pattern_recognizers() -> list[EntityRecognizer]:
         ValidatedPhoneRecognizer(),
         SvnrRecognizer(),
         AssignedSecretRecognizer(),
+        RolePersonRecognizer(),
+        simple("CUSTOMER_ID", "CustomerIdRecognizer", [
+            ("BANK_PREFIX", r"\b(?:KD|KDNR|KNR|KTO|VN|VTR|DL|KR|MR)[\-\s]?\d{3,}(?:[\-/]\d{2,})*\b", 0.6),
+            ("LETTERS_DIGITS", r"\b[A-Z]{1,4}-\d{3,}(?:-\d{2,})+\b", 0.25)]),
         simple("PERSON", "TitledPersonRecognizer", [
             ("SALUTATION_NAME", r"\b" + TITLE_WORD + TITLE_TAIL + r"\s+" + NAME_WORD +
              r"(?:\s+(?:von|van|de|zu|zur|vom)(?=\s+[A-ZÄÖÜ]))?(?:\s+" + NAME_WORD + r"){0,2}", 0.7)]),
@@ -435,7 +464,8 @@ class Detector:
                     continue
                 # The language of the line around the name decides, not spaCy's sentence: a German
                 # request wrapped in English boilerplate is still German where the name stands.
-                if stretches[bisect.bisect_right(starts, ent.start_char) - 1][1] != lang or ent.text.lower() in GREETINGS:
+                if (stretches[bisect.bisect_right(starts, ent.start_char) - 1][1] != lang or ent.text.lower() in GREETINGS
+                        or ent.text.split()[0].strip(" ,.!").lower() in GREETING_WORDS):
                     continue
                 tokens = [t for t in ent if not t.is_punct and not t.is_space]
                 # "herrn klinsky", "FRAU huber": in lower case the model takes the form of address

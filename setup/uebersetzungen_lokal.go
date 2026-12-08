@@ -8,15 +8,14 @@ package main
 //
 //   macOS    brain-erkennen (Apple's SpeechTranscriber on the device; no model of ours)
 //   Windows  ue_sprache.py with faster-whisper (Whisper small, int8, on the CPU), threads limited
-//            so the laptop stays usable
+//            so the laptop stays usable; also a Mac without Apple's speech models (a virtual
+//            machine) or for a language Apple does not offer (decision of 08.12.2026)
 //
 // Live recording: the window sends the microphone as 16 kHz PCM while it records; the process
 // starts with the first press of »Aufnehmen« and takes the sound from the first moment, while its
 // model loads, so nothing is lost. The sound is also kept as a WAV file of the job.
 //
-// Where the device has no speech recognition for the language (a Mac without Apple's speech models,
-// e.g. a virtual machine, or a language Apple does not offer), the job goes to the router's local
-// speech model on the M4; a live recording is then only recorded and turned into text at its end.
+// Speech never goes to the router: the M4 has no speech model for files (only a realtime one).
 
 import (
 	"bufio"
@@ -47,6 +46,7 @@ type uRunning struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	live   *uLive
+	trace  *uTrace // its calls, also those still running (the page's diagnosis)
 }
 
 var uJobsRunning = struct {
@@ -70,6 +70,16 @@ func uTrack(id string) (context.Context, func()) {
 		uJobsRunning.Unlock()
 		r.cancel()
 	}
+}
+
+// uRunningTrace: the calls of a job that runs now.
+func uRunningTrace(id string) *uTrace {
+	uJobsRunning.Lock()
+	defer uJobsRunning.Unlock()
+	if r := uJobsRunning.m[id]; r != nil {
+		return r.trace
+	}
+	return nil
 }
 
 func uCancel(id string) bool {
@@ -189,28 +199,64 @@ func (e *env) uEnvDir() string {
 	return filepath.Join(base, "uebersetzungen")
 }
 
-// uSpeechEngine: the speech recognition of this device, nil when it is not (yet) there or the
-// company's server is chosen in the settings.
+// uSpeechEngine: the speech recognition of this device, nil when it is not (yet) there. On a Mac
+// Apple's where it has speech models, else Whisper as on Windows.
 func (e *env) uSpeechEngine(set uSettings) *uEngine {
-	if set.AudioEngine == "m4" {
-		return nil
-	}
 	if uEngineHook != nil {
 		return uEngineHook(e, set)
 	}
-	dir := e.uEnvDir()
 	if runtime.GOOS == "darwin" {
-		if helper := filepath.Join(dir, "bin", "brain-erkennen"); exists(helper) {
+		if helper := filepath.Join(e.uEnvDir(), "bin", "brain-erkennen"); exists(helper) {
 			if langs := uAppleSpeech(helper); len(langs) > 0 {
 				return &uEngine{argv: []string{helper}, apple: true, langs: langs}
 			}
 		}
-		return nil
 	}
-	py := filepath.Join(dir, "venv", "bin", "python")
+	return e.uWhisper(set)
+}
+
+// uSpeechFor: the engine for a language – Apple's when it speaks it, else Whisper; nil: none here.
+func (e *env) uSpeechFor(set uSettings, from string) *uEngine {
+	en := e.uSpeechEngine(set)
+	if en.speaks(from) {
+		return en
+	}
+	if en != nil && en.apple {
+		return e.uWhisper(set)
+	}
+	return nil
+}
+
+// uSpeechMissing: why there is no speech recognition, for the log (never shown).
+func (e *env) uSpeechMissing() string {
+	dir := e.uEnvDir()
+	var why []string
+	if runtime.GOOS == "darwin" {
+		if helper := filepath.Join(dir, "bin", "brain-erkennen"); !exists(helper) {
+			why = append(why, "brain-erkennen fehlt")
+		} else if len(uAppleSpeech(helper)) == 0 {
+			why = append(why, "Apple: keine Sprachmodelle")
+		}
+	}
+	for _, f := range []string{e.uWhisperPython(), filepath.Join(e.uSkillDir(), "scripts", "ue_sprache.py"), filepath.Join(dir, "modelle", "whisper-small-int8", "model.bin")} {
+		if !exists(f) {
+			why = append(why, filepath.Base(filepath.Dir(f))+"/"+filepath.Base(f)+" fehlt")
+		}
+	}
+	return strings.Join(why, ", ")
+}
+
+func (e *env) uWhisperPython() string {
 	if runtime.GOOS == "windows" {
-		py = filepath.Join(dir, "venv", "Scripts", "python.exe")
+		return filepath.Join(e.uEnvDir(), "venv", "Scripts", "python.exe")
 	}
+	return filepath.Join(e.uEnvDir(), "venv", "bin", "python")
+}
+
+// uWhisper: Whisper small with faster-whisper from the plugin's environment.
+func (e *env) uWhisper(set uSettings) *uEngine {
+	dir := e.uEnvDir()
+	py := e.uWhisperPython()
 	script := filepath.Join(e.uSkillDir(), "scripts", "ue_sprache.py")
 	model := filepath.Join(dir, "modelle", "whisper-small-int8")
 	if exists(py) && exists(script) && exists(filepath.Join(model, "model.bin")) {
@@ -579,14 +625,13 @@ func (a *appServer) uebersetzungenLive(w http.ResponseWriter, path string, r uRe
 	switch path {
 	case "uebersetzungen/live/start":
 		set := e.uResolve(e.uLoadSettings())
-		en := e.uSpeechEngine(set)
-		if !en.speaks(r.From) {
-			// Recorded here, turned into text by the router's local speech model at the end.
-			en = nil
-			if _, err := e.uPick(set.SpeechModel, uModel.speech, uDefaultSpeak); err != nil {
-				fail(w, 400, uNoSpeech)
-				return true
+		en := e.uSpeechFor(set, r.From)
+		if en == nil {
+			if e.log != nil {
+				fmt.Fprintf(e.log, "%s Übersetzungen: keine Spracherkennung – %s\n", e.now().Format("2006-01-02 15:04:05"), e.uSpeechMissing())
 			}
+			fail(w, 400, uNoSpeech)
+			return true
 		}
 		dir := filepath.Join(e.uDir(), "aufnahmen")
 		if err := os.MkdirAll(dir, 0o700); err != nil {

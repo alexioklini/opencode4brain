@@ -53,6 +53,11 @@ OOXML = {
 }
 
 
+def soft_hyphens(text):
+    """A soft hyphen (U+00AD) at a line's end is a hyphen (the lines are joined as »Kredit-« »rahmen«);
+    inside a word it is dropped: it is invisible and the model wrote it as »­« into the translation."""
+    return re.sub("\u00ad\\s*$", "-", text).replace("\u00ad", "")
+
 def spec_for(kind, name):
     for spec in OOXML[kind]:
         if spec[0].match(name):
@@ -308,7 +313,7 @@ def pdf_lines(path):
                 if not chars or not line["text"].strip():
                     continue
                 first = chars[0]
-                lines.append({"text": line["text"], "x0": line["x0"], "x1": line["x1"], "top": line["top"], "bottom": line["bottom"],
+                lines.append({"text": soft_hyphens(line["text"]), "x0": line["x0"], "x1": line["x1"], "top": line["top"], "bottom": line["bottom"],
                               "size": round(sorted(c.get("size", 10) for c in chars)[len(chars) // 2], 1),
                               "bold": "bold" in str(first.get("fontname", "")).lower(),
                               "color": list(first.get("non_stroking_color") or []) if isinstance(first.get("non_stroking_color"), (list, tuple)) else []})

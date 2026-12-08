@@ -11,7 +11,7 @@ const PII_TYPE = {
   PERSON: "Person", ORGANIZATION: "Organisation", LOCATION: "Ort", STREET_ADDRESS: "Adresse",
   PHONE_NUMBER: "Telefon", EMAIL_ADDRESS: "E-Mail", IBAN_CODE: "IBAN", BIC_CODE: "BIC", CREDIT_CARD: "Kreditkarte",
   AT_SVNR: "Sozialversicherungsnummer", AT_DE_UID: "UID-Nummer", AT_DE_COMPANY_REG: "Firmenbuchnummer",
-  AT_DE_TAX_ID: "Steuernummer", PASSPORT_ID: "Ausweisnummer", DATE_OF_BIRTH: "Geburtsdatum",
+  AT_DE_TAX_ID: "Steuernummer", PASSPORT_ID: "Ausweisnummer", DATE_OF_BIRTH: "Geburtsdatum", CUSTOMER_ID: "Kundennummer",
   API_KEY: "Zugangsschlüssel", DB_URI: "Datenbankzugang", IP_ADDRESS: "IP-Adresse", URL: "Adresse im Netz",
 }
 

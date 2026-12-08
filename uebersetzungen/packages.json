@@ -1,20 +1,20 @@
 {
   "python": "office",
   "libs": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "macos": "26.0",
-    "note": "wheels for the office Python: PyMuPDF (commercially licensed, licence agreement), fontTools; Windows also faster-whisper with CTranslate2 and the winrt packages for Windows.Media.Ocr",
+    "note": "wheels for the office Python: PyMuPDF (commercially licensed, licence agreement), fontTools, faster-whisper with CTranslate2; Windows also the winrt packages for Windows.Media.Ocr",
     "files": {
       "macos_arm64": {
-        "name": "uebersetzungen-libs-1.0.0-macos_arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-libs-v1.0.0/uebersetzungen-libs-1.0.0-macos_arm64.zip",
-        "sha256": "ee38f803e4d6533c18614185e0182d64a216fb96b35e5077b91d369a27f79e2d",
-        "size": 27243797
+        "name": "uebersetzungen-libs-1.0.1-macos_arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-libs-v1.0.1/uebersetzungen-libs-1.0.1-macos_arm64.zip",
+        "sha256": "b36e2130252504940643c4862822a057710ce24394f222f0715a29ffb7969091",
+        "size": 90426175
       },
       "win_amd64": {
-        "name": "uebersetzungen-libs-1.0.0-win_amd64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-libs-v1.0.0/uebersetzungen-libs-1.0.0-win_amd64.zip",
-        "sha256": "2b1421b1d67550d69bf1e1c65198c27160c5db5c100321d651e3e70ac2b34d3b",
+        "name": "uebersetzungen-libs-1.0.1-win_amd64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-libs-v1.0.1/uebersetzungen-libs-1.0.1-win_amd64.zip",
+        "sha256": "fc131cd21468cf7c1180563ff2775bb492d7743d986a7ad7e554fcff4098211b",
         "size": 116833499
       }
     }
@@ -39,9 +39,15 @@
     "version": "1.0.0",
     "name": "whisper-small-int8",
     "upstream": "openai/whisper-small",
-    "note": "Windows only: Whisper small converted with ct2-transformers-converter --quantization int8 (about 241 MB); on a Mac Apple's speech recognition needs no model of ours",
+    "note": "Whisper small converted with ct2-transformers-converter --quantization int8 (about 241 MB); Windows, and a Mac where Apple's speech recognition has no models or not the language",
     "files": {
       "win_amd64": {
+        "name": "uebersetzungen-model-1.0.0.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-model-v1.0.0/uebersetzungen-model-1.0.0.zip",
+        "sha256": "6aa4a7164ba5dd163bc754651be088bec11259475854f2cc59008a48473010e0",
+        "size": 211068383
+      },
+      "macos_arm64": {
         "name": "uebersetzungen-model-1.0.0.zip",
         "url": "https://github.com/alexioklini/opencode4brain/releases/download/uebersetzungen-model-v1.0.0/uebersetzungen-model-1.0.0.zip",
         "sha256": "6aa4a7164ba5dd163bc754651be088bec11259475854f2cc59008a48473010e0",

@@ -21,6 +21,8 @@ type uFakeRouter struct {
 	mu      sync.Mutex
 	calls   []string // model of every call
 	systems []string // instructions to the language model
+	apple   []string // instructions to Apple Translation (to=…, from=…)
+	bodies  []map[string]any
 }
 
 func (f *uFakeRouter) handler(t *testing.T) http.Handler {
@@ -42,20 +44,32 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				Model    string              `json:"model"`
 				Messages []map[string]string `json:"messages"`
 			}
-			json.NewDecoder(r.Body).Decode(&body)
+			raw, _ := io.ReadAll(r.Body)
+			json.Unmarshal(raw, &body)
+			var all map[string]any
+			json.Unmarshal(raw, &all)
 			f.mu.Lock()
 			f.calls = append(f.calls, body.Model)
+			f.bodies = append(f.bodies, all)
 			f.mu.Unlock()
 			system, user := body.Messages[0]["content"], body.Messages[1]["content"]
 			out := ""
+			if strings.Contains(user, "STURZ") && !strings.HasPrefix(system, "Bestimme") { // no model can translate this piece
+				w.WriteHeader(500)
+				io.WriteString(w, `{"error":{"code":"translate_error","message":"boom"}}`)
+				return
+			}
 			if strings.HasPrefix(system, "to=") {
+				f.mu.Lock()
+				f.apple = append(f.apple, system)
+				f.mu.Unlock()
 				if strings.Contains(user, "Kaputt") {
 					w.WriteHeader(500)
 					io.WriteString(w, `{"error":{"code":"translate_error","message":"notInstalled"}}`)
 					return
 				}
 				if strings.Contains(user, "VERDREHT") { // Apple Translation spells a placeholder its own way
-					user = strings.ReplaceAll(user, "[[Z1]]", "[[Z9]]")
+					user = strings.ReplaceAll(user, "[[D1]]", "[[D9]]")
 				}
 				var lines []string
 				for _, l := range strings.Split(user, "\n") {
@@ -80,7 +94,7 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 					return
 				}
 				if strings.Contains(user, "ZAHLWEG") && body.Model == "apple-fm-system" { // a model that drops a number
-					out = strings.ReplaceAll(out, "[[Z1]]", "")
+					out = strings.ReplaceAll(out, "[[D1]]", "")
 				}
 				if strings.Contains(user, "VERLIEREN") { // a model that drops a placeholder
 					out = uToken.ReplaceAllString(out, "jemand")
@@ -89,14 +103,11 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 			data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": out}}}})
 			w.Write(data)
 		case "/v1/audio/transcriptions":
-			if err := r.ParseMultipartForm(1 << 20); err != nil || r.FormValue("model") != "whisper-large-v3-turbo" {
-				w.WriteHeader(400)
-				return
-			}
+			// speech never goes to the router (decision of 08.12.2026)
 			f.mu.Lock()
-			f.calls = append(f.calls, r.FormValue("model"))
+			f.calls = append(f.calls, "transcriptions")
 			f.mu.Unlock()
-			io.WriteString(w, `{"text":" Guten Morgen ","language":"de","segments":[{"start":0,"end":1.5,"text":" Guten Morgen"}]}`)
+			w.WriteHeader(404)
 		default:
 			w.WriteHeader(404)
 		}
@@ -193,20 +204,46 @@ func TestUebersetzungenNeverACloudModel(t *testing.T) {
 	}
 }
 
+// Apple Translation without the language (or taking a piece for another one): the language model
+// translates it; only when that fails too the job says so in plain words.
 func TestUebersetzungenMissingLanguagePackInPlainWords(t *testing.T) {
 	e, _ := uTestEnv(t)
 	j := uRunJob(t, e, uRequest{Kind: "text", Text: "Kaputt", To: "ja"})
-	if j.State != "failed" || j.Error != "Diese Sprache ist für die Übersetzung noch nicht eingerichtet." {
+	if j.State != "done" || j.Result != "LLM: Kaputt" {
 		t.Fatalf("%+v", j)
+	}
+	for raw, want := range map[string]string{
+		`{"error":{"code":"translate_error","message":"notInstalled"}}`:              "Diese Sprache ist für die Übersetzung noch nicht eingerichtet.",
+		`{"error":{"code":"translate_error","message":"unsupportedSourceLanguage"}}`: "Die Sprache dieser Stelle hat das Modell nicht erkannt.",
+		`{"error":{"message":"boom"}}`:                                               "Das Modell konnte diesen Text nicht übersetzen.",
+	} {
+		err := uProblem(500, []byte(raw))
+		if err.Error() != want || uTechnical(err) {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	for _, status := range []int{502, 503, 504, 429} {
+		if err := uProblem(status, []byte(`{}`)); !uTechnical(err) || strings.Contains(err.Error(), "(") {
+			t.Errorf("%d: %v", status, err)
+		}
 	}
 }
 
 func TestUebersetzungenAudio(t *testing.T) {
-	e, _ := uTestEnv(t)
+	e, router := uTestEnv(t)
 	file := filepath.Join(e.home, "memo.m4a")
 	os.WriteFile(file, []byte("ton"), 0o600)
+	// no speech recognition on this device: a plain sentence, the router is not asked
+	uEngineHook = func(*env, uSettings) *uEngine { return nil }
+	t.Cleanup(func() { uEngineHook = nil })
 	j := uRunJob(t, e, uRequest{Kind: "audio", File: file, To: "en", Translate: true})
-	if j.State != "done" || j.Input != "Guten Morgen" || j.From != "de" || j.Result != "[en] Guten Morgen" || len(j.Segments) != 1 {
+	if j.State != "failed" || j.Error != uNoSpeech || strings.Contains(strings.Join(router.calls, ","), "transcriptions") {
+		t.Fatalf("%+v %v", j, router.calls)
+	}
+	uEngineHook = nil
+	uFakeEngine(t)
+	j = uRunJob(t, e, uRequest{Kind: "audio", File: file, To: "en", Translate: true})
+	if j.State != "done" || j.Input != "Hallo Welt" || j.From != "de" || j.Result != "[en] Hallo Welt" || len(j.Segments) != 1 {
 		t.Fatalf("%+v", j)
 	}
 	if _, err := e.uNewJob(uRequest{Kind: "audio", File: filepath.Join(e.home, "x.exe")}); err == nil {
@@ -260,6 +297,55 @@ func TestUebersetzungenDocumentKeepsTheFile(t *testing.T) {
 	}
 	if exists(filepath.Join(e.uDir(), "arbeit", j.ID)) {
 		t.Fatal("work folder left")
+	}
+}
+
+// The language of a document is recognised once and given for every piece (Apple Translation took a
+// German paragraph for Czech); a piece no model can do stays as it was, the rest is translated.
+func TestUebersetzungenDocumentOneLanguageAndGaps(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	e, f := uTestEnv(t)
+	src := filepath.Join(e.home, "Brief.docx")
+	body := ""
+	for _, p := range []string{"Erster Absatz", "STURZ hier", "Dritter Absatz", "Vierter Absatz", "Fünfter Absatz"} {
+		body += `<w:p><w:r><w:t>` + p + `</w:t></w:r></w:p>`
+	}
+	uWriteZip(t, src, map[string]string{"[Content_Types].xml": "<Types/>",
+		"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>` + body + `</w:body></w:document>`})
+	j := uRunJob(t, e, uRequest{Kind: "dokument", File: src, To: "en"})
+	if j.State != "done" || j.From != "de" || !j.Detected || !strings.Contains(j.Note, "Eine von 5 Stellen") {
+		t.Fatalf("%+v", j)
+	}
+	doc := uReadZip(t, j.Output, "word/document.xml")
+	if !strings.Contains(doc, "<w:t>STURZ hier</w:t>") || !strings.Contains(doc, "<w:t>[en] Fünfter Absatz</w:t>") {
+		t.Fatal(doc)
+	}
+	for _, s := range f.apple {
+		if !strings.Contains(s, "from=de") {
+			t.Fatalf("no source language: %q", s)
+		}
+	}
+	// a technical failure stops the document; its message has no status code
+	if err := uProblem(503, nil); !uTechnical(err) || strings.ContainsAny(err.Error(), "0123456789") {
+		t.Fatal(err)
+	}
+}
+
+// A local language model other than Apple's answers without thinking and with a limit; a cloud model
+// and Apple's get neither.
+func TestUebersetzungenChatBody(t *testing.T) {
+	e, _ := uTestEnv(t)
+	msgs := []map[string]string{{"role": "system", "content": "x"}, {"role": "user", "content": strings.Repeat("a", 300)}}
+	b := e.uChatBody("qwen3.6-35b-a3b:16gb", msgs)
+	if kw, _ := b["chat_template_kwargs"].(map[string]any); kw["enable_thinking"] != false || b["max_tokens"] != 301*2/3+512 {
+		t.Fatalf("%+v", b)
+	}
+	for _, m := range []string{"apple-fm-system", "deepseek-v4", "apple-translate"} {
+		if b := e.uChatBody(m, msgs); b["chat_template_kwargs"] != nil || b["max_tokens"] != nil {
+			t.Fatalf("%s: %+v", m, b)
+		}
 	}
 }
 

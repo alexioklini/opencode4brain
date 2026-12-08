@@ -10,7 +10,8 @@ package main
 // - Text: a model with the capability »translate« (fm-agent, Apple Translation: system message
 //   »to=<code> from=<code>«, one line per item), or a local language model with an instruction
 //   (also for »Text verbessern« and a style).
-// - Audio: /v1/audio/transcriptions with a local speech model (whisper on the M4), then text.
+// - Audio: always on this device (uebersetzungen_lokal.go: Apple's speech recognition, else
+//   Whisper small from python-env), then text.
 // - Documents: scripts/uebersetzen.py of the skill cuts the file into pieces, the pieces are
 //   translated as text, the script writes them back into a copy; Word, PowerPoint and Excel keep
 //   their layout, a PDF becomes a Word file.
@@ -25,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"os/exec"
@@ -106,17 +106,32 @@ func (o uOpts) needsWriter(text string) bool {
 }
 
 const (
-	uTextMax      = 100 << 10 // characters of a text to translate
-	uAudioMax     = 25 << 20  // an audio file, as the router takes it
-	uHistoryKeep  = 100       // entries kept
-	uChunkChars   = 2500      // a language model on the M4 has about 4000 tokens
-	uChunkLong    = 12000     // a model with a long context
-	uRouterWait   = 10 * time.Minute
-	uSkill        = "uebersetzen"
-	uDefaultSpeak = "whisper-large-v3-turbo"
-	// No speech recognition on this device and no local speech model on the router.
-	uNoSpeech = "Aufnahmen lassen sich hier gerade nicht in Text umwandeln."
+	uTextMax     = 100 << 10 // characters of a text to translate
+	uAudioMax    = 25 << 20  // an audio file, as the router takes it
+	uHistoryKeep = 100       // entries kept
+	uChunkChars  = 2500      // a language model on the M4 has about 4000 tokens
+	uChunkLong   = 12000     // a model with a long context
+	uRouterWait  = 10 * time.Minute
+	uSkill       = "uebersetzen"
+	uParallel    = 3 // pieces of a document at once (kapitsa on the M4 serves 3 requests together)
+	// No speech recognition on this device (yet): its programs come with the plugin's environment.
+	uNoSpeech = "Die Spracherkennung ist auf diesem Gerät noch nicht eingerichtet. Bitte später noch einmal."
 )
+
+// uFault: a failure of a call. technical: the service was not reachable or overloaded (a document
+// stops: every other piece would fail the same way); otherwise the model could not do this one
+// text (a document keeps the piece as it was and goes on).
+type uFault struct {
+	msg       string
+	technical bool
+}
+
+func (f *uFault) Error() string { return f.msg }
+
+func uTechnical(err error) bool {
+	var f *uFault
+	return errors.As(err, &f) && f.technical
+}
 
 // errURefused: the model refused the text (Apple's guardrails react to addresses and the like).
 var errURefused = errors.New("Das Modell hat den Text abgelehnt.")
@@ -164,6 +179,7 @@ type uJob struct {
 	Segments  []uSeg    `json:"segments,omitempty"`  // audio: times of the transcript
 	Translate bool      `json:"translate,omitempty"` // audio: translate after transcribing
 	Error     string    `json:"error,omitempty"`
+	Note      string    `json:"note,omitempty"`      // done, but with a remark (pieces left as they were)
 	Where     string    `json:"where,omitempty"`     // "" = lokal, "cloud" = through the PII protection
 	Recording bool      `json:"recording,omitempty"` // audio: recorded live in the window (uebersetzungen_lokal.go)
 	Pending   string    `json:"pending,omitempty"`   // live recording: text that may still change
@@ -356,10 +372,11 @@ func (e *env) uCall(method, path, contentType string, body io.Reader, answer any
 		req.Header.Set("X-Request-Id", id)
 	}
 	start := time.Now()
+	end := e.ueTrace.begin(uDiag{At: start, Kind: "router", What: method + " " + path})
 	res, err := uHTTP.Do(req)
 	if err != nil {
-		e.ueTrace.add(uDiag{At: start, Kind: "router", What: method + " " + path, Error: err.Error(), Ms: uSince(start)})
-		return fmt.Errorf("Der Übersetzungsdienst ist gerade nicht erreichbar.")
+		end(uDiag{At: start, Kind: "router", What: method + " " + path, Error: err.Error(), Ms: uSince(start)})
+		return &uFault{"Der Übersetzungsdienst ist gerade nicht erreichbar.", true}
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
@@ -367,7 +384,7 @@ func (e *env) uCall(method, path, contentType string, body io.Reader, answer any
 	if res.StatusCode >= 300 {
 		d.Error = string(raw)
 	}
-	e.ueTrace.add(d)
+	end(d)
 	if res.StatusCode >= 300 {
 		return uProblem(res.StatusCode, raw)
 	}
@@ -388,20 +405,27 @@ func uProblem(status int, raw []byte) error {
 	json.Unmarshal(raw, &m)
 	text := strings.ToLower(m.Error.Code + " " + m.Error.Message)
 	switch {
-	case strings.Contains(text, "notinstalled") || strings.Contains(text, "unsupported_language") || strings.Contains(text, "translate_error"):
-		return fmt.Errorf("Diese Sprache ist für die Übersetzung noch nicht eingerichtet.")
+	case strings.Contains(text, "unsupportedsourcelanguage") || strings.Contains(text, "unsupported source language"):
+		// Apple Translation took a piece for another language (»cs«): the language model tries it
+		return &uFault{"Die Sprache dieser Stelle hat das Modell nicht erkannt.", false}
+	case strings.Contains(text, "notinstalled") || strings.Contains(text, "unsupported_language") || strings.Contains(text, "unsupportedlanguagepairing"):
+		return &uFault{"Diese Sprache ist für die Übersetzung noch nicht eingerichtet.", false}
 	case strings.Contains(text, "context_length"):
-		return fmt.Errorf("Der Text ist für das Modell zu lang.")
+		return &uFault{"Der Text ist für das Modell zu lang.", false}
 	case strings.Contains(text, "content_filter") || strings.Contains(text, "guardrail"):
 		return errURefused
 	case status == 401 || status == 403:
-		return fmt.Errorf("Dieses Modell ist für dich nicht freigegeben.")
+		return &uFault{"Dieses Modell ist für dich nicht freigegeben.", true}
 	case status == 404:
-		return fmt.Errorf("Das Modell gibt es nicht.")
-	case status == 503:
-		return fmt.Errorf("Das Modell startet gerade, bitte gleich noch einmal.")
+		return &uFault{"Das Modell gibt es nicht.", true}
+	case status == 429:
+		return &uFault{"Gerade sind sehr viele Anfragen unterwegs. Bitte gleich noch einmal.", true}
+	case strings.Contains(text, "loading") || strings.Contains(text, "warming"):
+		return &uFault{"Das Modell startet gerade. Bitte gleich noch einmal.", true}
+	case status == 502 || status == 503 || status == 504 || status == 529:
+		return &uFault{"Das Modell ist gerade nicht erreichbar. Bitte in einer Minute noch einmal.", true}
 	}
-	return fmt.Errorf("Der Übersetzungsdienst meldet einen Fehler (%d).", status)
+	return &uFault{"Das Modell konnte diesen Text nicht übersetzen.", false}
 }
 
 // uModelList: the router's models for this key, five minutes kept.
@@ -541,8 +565,7 @@ func (e *env) uTranslatorFor(set uSettings, o uOpts, text string) (uModel, error
 }
 
 func (e *env) uChat(model string, messages []map[string]string) (string, error) {
-	model = e.uTarget(model)
-	body, _ := json.Marshal(map[string]any{"model": model, "messages": messages, "stream": false})
+	body, _ := json.Marshal(e.uChatBody(model, messages))
 	var res struct {
 		Choices []struct {
 			Message struct {
@@ -554,9 +577,38 @@ func (e *env) uChat(model string, messages []map[string]string) (string, error) 
 		return "", err
 	}
 	if len(res.Choices) == 0 {
-		return "", fmt.Errorf("Das Modell hat nicht geantwortet.")
+		return "", &uFault{"Das Modell hat nicht geantwortet.", false}
 	}
 	return res.Choices[0].Message.Content, nil
+}
+
+// uChatBody: what goes to the router. A local language model of ours other than Apple's (canto-4 on
+// kapitsa) answers without its thinking phase – for a translation it wrote 300 to 3000 tokens of it
+// first, 15 to 135 s, and sometimes thought until it was cut off after 10 minutes – and with a
+// limit after twice what the text can need.
+func (e *env) uChatBody(model string, messages []map[string]string) map[string]any {
+	info, _ := e.uModelInfo(model)
+	target := e.uTarget(model)
+	body := map[string]any{"model": target, "messages": messages, "stream": false}
+	if info.Local && !strings.HasPrefix(target, "apple-") && !info.translator() {
+		chars := 0
+		for _, m := range messages {
+			chars += utf8.RuneCountInString(m["content"])
+		}
+		body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
+		body["max_tokens"] = min(16384, chars*2/3+512)
+	}
+	return body
+}
+
+func (e *env) uModelInfo(id string) (uModel, bool) {
+	list, _ := e.uModelList(false)
+	for _, m := range list {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return uModel{}, false
 }
 
 // uTarget: the router's id for a model's name (canto-4 → its router model).
@@ -593,6 +645,9 @@ func uInstruction(o uOpts, text string) string {
 		for _, t := range terms {
 			fmt.Fprintf(&b, " „%s“ → „%s“;", t.Source, t.Target)
 		}
+	}
+	if o.Kind != "verbessern" && o.To == "en" && (o.From == "de" || o.From == "") {
+		b.WriteString(uBankHints)
 	}
 	if o.masked {
 		b.WriteString(uCloudNote)
@@ -641,6 +696,8 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 			return "", false, err
 		}
 		res, ok := sh.restore(out)
+		// »[]«, »[[«: what is left of a placeholder the model broke up
+		ok = ok && !uLeftover(text, res)
 		return uFormal(o, res), ok, nil
 	}
 	out, ok, err := try(m)
@@ -650,7 +707,8 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 	// Once more: Apple Translation hands over to the language model, a language model tries again;
 	// a text the language model refused goes to Apple Translation.
 	next := m
-	if m.translator() && err == nil {
+	if m.translator() && (err == nil || !uTechnical(err)) {
+		// a broken placeholder, or a piece Apple Translation could not take (another language)
 		set := e.uResolve(e.uLoadSettings())
 		if lm, perr := e.uPick(set.TextModel, uModel.language, "apple-fm-system"); perr == nil {
 			next = lm
@@ -660,7 +718,7 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 			next = tm
 		}
 	}
-	if err != nil && (next.ID == m.ID || m.translator()) {
+	if err != nil && (next.ID == m.ID || uTechnical(err)) {
 		return "", err
 	}
 	out2, ok2, err2 := try(next)
@@ -671,9 +729,19 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 		return "", err2
 	}
 	if !ok2 {
-		return "", fmt.Errorf("Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht unverändert übernommen. Bitte noch einmal.")
+		return "", &uFault{"Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht unverändert übernommen. Bitte noch einmal.", false}
 	}
 	return out2, nil
+}
+
+// uLeftover: more »[]«, »[[« or »]]« in the result than in the original.
+func uLeftover(original, result string) bool {
+	for _, x := range []string{"[]", "[[", "]]"} {
+		if strings.Count(result, x) > strings.Count(original, x) {
+			return true
+		}
+	}
+	return false
 }
 
 // uTranslateRaw: one text to the model as it is.
@@ -706,7 +774,7 @@ func (e *env) uTranslateRaw(m uModel, o uOpts, text string) (string, error) {
 			}
 			got := strings.Split(strings.TrimRight(answer, "\n"), "\n")
 			if len(got) != end-start {
-				return "", fmt.Errorf("Die Übersetzung kam unvollständig zurück.")
+				return "", &uFault{"Die Übersetzung kam unvollständig zurück.", false}
 			}
 			for k, g := range got {
 				out[idx[start+k]] = g
@@ -725,43 +793,6 @@ func (e *env) uTranslateRaw(m uModel, o uOpts, text string) (string, error) {
 		parts = append(parts, strings.TrimSpace(answer)+chunk[len(lead):])
 	}
 	return strings.Join(parts, ""), nil
-}
-
-// uTranscribe: speech to text through the router, with times per segment where the model gives them.
-func (e *env) uTranscribe(m uModel, file, from string) (string, string, []uSeg, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("Die Datei lässt sich nicht öffnen.")
-	}
-	defer f.Close()
-	if info, _ := f.Stat(); info != nil && info.Size() > uAudioMax {
-		return "", "", nil, fmt.Errorf("Die Datei ist größer als 25 MB.")
-	}
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
-	w.WriteField("model", m.target())
-	w.WriteField("response_format", "verbose_json")
-	w.WriteField("timestamp_granularities[]", "segment")
-	if from != "" {
-		w.WriteField("language", from)
-	}
-	part, _ := w.CreateFormFile("file", filepath.Base(file))
-	if _, err := io.Copy(part, f); err != nil {
-		return "", "", nil, err
-	}
-	w.Close()
-	var res struct {
-		Text     string `json:"text"`
-		Language string `json:"language"`
-		Segments []uSeg `json:"segments"`
-	}
-	if err := e.uCall("POST", "/audio/transcriptions", w.FormDataContentType(), &body, &res); err != nil {
-		return "", "", nil, err
-	}
-	for i := range res.Segments {
-		res.Segments[i].Text = strings.TrimSpace(res.Segments[i].Text)
-	}
-	return strings.TrimSpace(res.Text), res.Language, res.Segments, nil
 }
 
 // uDetect: the language of a text as one of the offered codes, by the local language model;
@@ -916,7 +947,10 @@ func uOutputName(src, to string) string {
 	return out
 }
 
-// uDocument: pieces out, translated piece by piece, back into a copy.
+// uDocument: pieces out, translated (up to uParallel at once), back into a copy. The language of
+// the document is recognised once and given for every piece: Apple Translation otherwise guesses it
+// per piece and took a German paragraph for Czech. A piece no model could translate stays as it was
+// (the job says how many); only a technical failure stops the document.
 func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) error {
 	work := filepath.Join(e.uDir(), "arbeit", j.ID)
 	defer os.RemoveAll(work)
@@ -929,55 +963,106 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	if o.guard != nil {
 		return e.uDocumentCloud(j, o, work, parts, progress)
 	}
-	// Progress by pieces (paragraphs, cells), so the page can say how far it is.
-	total, _ := res["pieces"].(float64)
-	doneN := 0
+	all := make([][]uPiece, parts)
+	var sample strings.Builder
 	for n := 1; n <= parts; n++ {
 		data, err := os.ReadFile(filepath.Join(work, fmt.Sprintf("teil-%d.json", n)))
 		if err != nil {
 			return err
 		}
-		var pieces []uPiece
-		if err := json.Unmarshal(data, &pieces); err != nil {
+		if err := json.Unmarshal(data, &all[n-1]); err != nil {
 			return err
 		}
-		done := map[string]string{}
-		for _, p := range pieces {
-			if uCancelled(j.ID) {
-				return errCancelled
+		for _, p := range all[n-1] {
+			if sample.Len() < 1500 {
+				sample.WriteString(p.Plain + "\n")
 			}
-			if total > 0 {
-				j.Progress = float64(doneN) / total
-				progress(fmt.Sprintf("Wird übersetzt (%d von %d)", doneN, int(total)))
-			} else {
-				progress(fmt.Sprintf("Wird übersetzt (Teil %d von %d)", n, parts))
-			}
-			doneN++
-			// Per piece: a glossary term in it asks for the language model.
-			m, err := e.uTranslatorFor(set, o, p.Plain)
-			if err != nil {
-				return err
-			}
-			if j.Model == "" || !m.translator() {
-				j.Model = m.ID
-			}
-			// Apple Translation takes plain text; the parts of a paragraph go into its first part.
-			text := p.Plain
-			if !m.translator() {
-				text = p.Text
-			}
-			// A piece is one paragraph: its own line breaks become spaces for a line-wise translator.
-			if m.translator() {
-				text = strings.Join(strings.Fields(text), " ")
-			}
-			out, err := e.uTranslateText(m, o, text)
-			if err != nil {
-				return err
-			}
-			done[p.ID] = out
 		}
-		data, _ = json.Marshal(done)
-		if err := os.WriteFile(filepath.Join(work, fmt.Sprintf("uebersetzt-%d.json", n)), data, 0o600); err != nil {
+	}
+	if o.From == "" {
+		if code := e.uDetect(set, sample.String()); code != "" {
+			j.From, o.From, j.Detected = code, code, true
+			e.uLogJob(j, "Sprache des Dokuments: %s", code)
+		}
+	}
+	// Progress by pieces (paragraphs, cells), so the page can say how far it is.
+	total, _ := res["pieces"].(float64)
+	var mu sync.Mutex // j and the counters, from the workers
+	doneN, kept := 0, 0
+	var firstErr, lastSkip error
+	type task struct {
+		part int
+		p    uPiece
+	}
+	results := make([]map[string]string, parts)
+	for i := range results {
+		results[i] = map[string]string{}
+	}
+	tasks := make(chan task)
+	var wg sync.WaitGroup
+	for w := 0; w < uParallel; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for t := range tasks {
+				mu.Lock()
+				stop := firstErr != nil
+				mu.Unlock()
+				if stop || uCancelled(j.ID) {
+					continue
+				}
+				out, err := e.uTranslatePiece(j, set, o, t.p, &mu)
+				mu.Lock()
+				switch {
+				case err == nil:
+					results[t.part][t.p.ID] = out
+				case uTechnical(err) || err == errCancelled:
+					if firstErr == nil {
+						firstErr = err
+					}
+				default:
+					// this piece stays as it was; the rest goes on
+					results[t.part][t.p.ID] = t.p.Text
+					kept++
+					lastSkip = err
+					e.uLogJob(j, "Stelle %s unverändert gelassen: %s", t.p.ID, err)
+				}
+				doneN++
+				if total > 0 {
+					j.Progress = float64(doneN) / total
+					progress(fmt.Sprintf("Wird übersetzt (%d von %d)", doneN, int(total)))
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	count := 0
+	for n, pieces := range all {
+		for _, p := range pieces {
+			tasks <- task{n, p}
+			count++
+		}
+	}
+	close(tasks)
+	wg.Wait()
+	if uCancelled(j.ID) {
+		return errCancelled
+	}
+	if firstErr != nil {
+		return firstErr
+	}
+	if count > 0 && kept == count {
+		return lastSkip
+	}
+	if kept > 0 {
+		j.Note = fmt.Sprintf("%d von %d Stellen sind unverändert geblieben, weil das Modell sie nicht übersetzen konnte.", kept, count)
+		if kept == 1 {
+			j.Note = fmt.Sprintf("Eine von %d Stellen ist unverändert geblieben, weil das Modell sie nicht übersetzen konnte.", count)
+		}
+	}
+	for n := range all {
+		data, _ := json.Marshal(results[n])
+		if err := os.WriteFile(filepath.Join(work, fmt.Sprintf("uebersetzt-%d.json", n+1)), data, 0o600); err != nil {
 			return err
 		}
 	}
@@ -988,6 +1073,26 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	}
 	j.Output = out
 	return nil
+}
+
+// uTranslatePiece: one piece of a document. A glossary term in it asks for the language model.
+func (e *env) uTranslatePiece(j *uJob, set uSettings, o uOpts, p uPiece, mu *sync.Mutex) (string, error) {
+	m, err := e.uTranslatorFor(set, o, p.Plain)
+	if err != nil {
+		return "", &uFault{err.Error(), true}
+	}
+	mu.Lock()
+	if j.Model == "" || !m.translator() {
+		j.Model = m.ID
+	}
+	mu.Unlock()
+	// Apple Translation takes plain text; the parts of a paragraph go into its first part. A piece
+	// is one paragraph: its own line breaks become spaces for a line-wise translator.
+	text := p.Text
+	if m.translator() {
+		text = strings.Join(strings.Fields(p.Plain), " ")
+	}
+	return e.uTranslateText(m, o, text)
 }
 
 // ---- jobs ------------------------------------------------------------------------------------
@@ -1107,6 +1212,11 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 	o := uOpts{Kind: j.Kind, From: j.From, To: j.To, Style: j.Style, Formality: j.Formality, Terms: set.Glossary}
 	ctx, done := uTrack(j.ID)
 	defer done()
+	uJobsRunning.Lock()
+	if r := uJobsRunning.m[j.ID]; r != nil {
+		r.trace = trace
+	}
+	uJobsRunning.Unlock()
 	save := func() {
 		// A state typed live that the next one replaced while it ran stays gone.
 		if j.Live && !exists(filepath.Join(e.uHistoryDir(), j.ID+".json")) {
@@ -1120,7 +1230,8 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 	if j.Where == "cloud" {
 		where = "Cloud"
 	}
-	e.uLogJob(&j, "begonnen – %s, %s, %s→%s, Modell %s", j.Kind, where, j.From, j.To, map[bool]string{true: set.CloudModel, false: set.TextModel}[j.Where == "cloud"])
+	chosen := e.uChosen(e.uLoadSettings()).Model // the entry of the list (apple, canto-4)
+	e.uLogJob(&j, "begonnen – %s, %s, %s→%s, Wahl %s", j.Kind, where, j.From, j.To, map[bool]string{true: set.CloudModel, false: chosen}[j.Where == "cloud"])
 	progress := func(p string) {
 		if p != j.Phase {
 			e.uLogJob(&j, "%s", p)
@@ -1157,25 +1268,18 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 			var text, lang string
 			var segs []uSeg
 			var err error
-			router := false
 			if j.Recording {
 				text, lang, segs, err = e.uLiveWait(ctx, &j, save)
-				router = err == errOnlyRecorded
-			} else if engine := e.uSpeechEngine(set); engine.speaks(j.From) {
+				if err == errOnlyRecorded {
+					err = errors.New(uNoSpeech)
+				}
+			} else if engine := e.uSpeechFor(set, j.From); engine != nil {
 				// On this device: a process for this job only, gone when it ends.
+				j.Model = map[bool]string{true: "Apple (auf dem Gerät)", false: "Whisper (auf dem Gerät)"}[engine.apple]
 				text, lang, segs, err = e.uTranscribeHere(ctx, engine, j.File, j.From, func(p float64) { j.Progress = p; save() })
 			} else {
-				router = true
-			}
-			if router {
-				// No speech recognition here for this language: the router's local speech model.
-				j.Phase = ""
-				progress("Wird in Text umgewandelt")
-				var m uModel
-				if m, err = e.uPick(set.SpeechModel, uModel.speech, uDefaultSpeak); err != nil {
-					return errors.New(uNoSpeech)
-				}
-				text, lang, segs, err = e.uTranscribe(m, j.File, j.From)
+				e.uLogJob(&j, "keine Spracherkennung – %s", e.uSpeechMissing())
+				return errors.New(uNoSpeech)
 			}
 			if err != nil {
 				return err
@@ -1231,7 +1335,14 @@ func (a *appServer) uebersetzungenView(fresh bool) map[string]any {
 		langs = append(langs, map[string]string{"code": l.Code, "name": l.Name})
 	}
 	_, err := e.uModelList(fresh)
-	view := map[string]any{"installed": e.uInstalled(), "settings": e.uChosen(e.uLoadSettings()), "languages": langs, "jobs": e.uHistory()}
+	jobs := e.uHistory()
+	for i := range jobs {
+		// a running job's calls as they are now, also the one it waits for
+		if t := uRunningTrace(jobs[i].ID); t != nil && jobs[i].State == "running" {
+			jobs[i].Diag = t.all()
+		}
+	}
+	view := map[string]any{"installed": e.uInstalled(), "settings": e.uChosen(e.uLoadSettings()), "languages": langs, "jobs": jobs}
 	if err != nil {
 		view["models_error"] = err.Error()
 	}
@@ -1314,6 +1425,7 @@ func (a *appServer) uebersetzungenAction(w http.ResponseWriter, path string, raw
 			fail(w, 400, err.Error())
 			return
 		}
+		changed() // the window shows the new choice at once, also when it came from elsewhere
 		answer(w, 200, map[string]bool{"ok": true})
 	case "uebersetzungen/chat":
 		// »Im Chat weiterarbeiten«: a normal chat – with the PII protection of every chat.

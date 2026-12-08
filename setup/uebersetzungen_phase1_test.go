@@ -267,10 +267,10 @@ func TestUebersetzungenAudioOnTheDeviceLeavesNoProcess(t *testing.T) {
 		}
 	}
 	uNoProcessLeft(t, *pids)
-	// The company's server when chosen.
+	// The old choice »the company's server« is gone: still on this device.
 	e.uSaveSettings(uSettings{Target: "de", AudioEngine: "m4"})
 	j = uRunJob(t, e, uRequest{Kind: "audio", File: file})
-	if j.State != "done" || j.Input != "Guten Morgen" {
+	if j.State != "done" || j.Input != "Hallo Welt" {
 		t.Fatalf("%+v", j)
 	}
 }

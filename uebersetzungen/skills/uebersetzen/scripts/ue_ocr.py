@@ -275,10 +275,16 @@ def recognize(path, languages=("de-DE", "en-US")):
     raise last or OcrError("Auf diesem Rechner ist keine Texterkennung eingerichtet.")
 
 
+def soft_hyphens(text):
+    """A soft hyphen (U+00AD) at a line's end is a hyphen (the lines are joined as »Kredit-« »rahmen«);
+    inside a word it is dropped: it is invisible and the model wrote it as »­« into the translation."""
+    return re.sub("\u00ad\\s*$", "-", text).replace("\u00ad", "")
+
+
 def same_row(lines):
     """A form's label and its value on one row (»Geburtsdatum:« … »14.02.1968«) become one line,
     so they are translated and set together."""
-    lines = sorted((dict(l) for l in lines if l["text"].strip()), key=lambda l: (l["y"], l["x"]))
+    lines = sorted((dict(l, text=soft_hyphens(l["text"])) for l in lines if l["text"].strip()), key=lambda l: (l["y"], l["x"]))
     out = []
     for l in lines:
         h = max(l["h"], 1)

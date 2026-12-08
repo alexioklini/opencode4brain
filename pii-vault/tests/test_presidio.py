@@ -469,3 +469,18 @@ def test_a_lower_case_name_is_found_also_when_the_model_mislabels_its_words():
                  "mach bitte ein pdf", "erstelle eine tabelle mit umsatz je kunde und monat",
                  "Das bleibt dort und gilt weiter. Danach geschah nichts."):
         assert people(text) == [], text
+
+
+def test_bank_letter_customer_number_adviser_and_greeting(real_engine):
+    # made up: the letter of the translations' acceptance (abnahme/uebersetzungen)
+    text = ("zu Ihrem Kontokorrentkredit (Kundennummer KD-4711-0815) bestätigen wir den neuen Sollzins. "
+            "Rückfragen bitte an Ihren Berater Max Beispiel oder an die Ansprechpartnerin: Eva Huber.\n\n"
+            "Mit freundlichen Grüßen\nIhre Musterbank Nord AG")
+    masked = run(real_engine, "s", text)
+    assert "KD-4711-0815" not in masked and "[[CUSTOMER_ID_1]]" in masked
+    assert "Max Beispiel" not in masked and "Eva Huber" not in masked
+    assert "Ihren Berater [[PERSON_" in masked                      # the role stays readable
+    assert "Mit freundlichen Grüßen" in masked                      # a greeting is no organisation
+    assert real_engine.deanonymize("s", [masked]) == [text]
+    # the shape alone is no customer number: a product code without such a word stays
+    assert run(real_engine, "t", "Bitte Modell AB-1234-56 bestellen.") == "Bitte Modell AB-1234-56 bestellen."

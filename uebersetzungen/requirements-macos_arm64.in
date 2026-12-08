@@ -1,5 +1,8 @@
-# Translations on macOS: PDF, pictures, scans (PyMuPDF, commercially licensed) and fonts. Speech and
-# text recognition are Apple's (brain-erkennen), so no Whisper here. Locked by build.mjs --lock.
+# Translations on macOS: PDF, pictures, scans (PyMuPDF, commercially licensed), fonts and speech to text
+# with Whisper where Apple's speech recognition has no models (a virtual machine) or not the language
+# (faster-whisper, CTranslate2 int8 on the CPU; decision of 08.12.2026). Locked by build.mjs --lock.
 # 1.28: tested here; 2.x pulls in layout analysis with onnxruntime (about 30 MB more), not needed
 pymupdf==1.28.2
 fonttools
+faster-whisper
+av<16

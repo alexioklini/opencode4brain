@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 08.12.2026 · Plugin `opencode4brain` 0.20.2 · brain-setup 0.20.2 (seit 0.20.0: Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.0
+Stand: 08.12.2026 · Plugin `opencode4brain` 0.20.3 · brain-setup 0.21.4 (seit 0.21.4: der Prüfdialog eines Cloud-Übersetzungsauftrags, Abschnitt 8.1; Dienst 1.6.1: Kundennummern und Namen nach einer Rolle) · brain-setup 0.20.2 (seit 0.20.0: Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.1
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -391,7 +391,7 @@ Entscheidungen.
 
 | Art | Erkennung | Decken und Zusammenführen | Besonderheiten |
 |---|---|---|---|
-| `PERSON` | spaCy; Muster „Anrede/Titel + Name“ (`Herr Mag. …`, `Frau Dr. …`, `Univ.-Prof. …`, `DI …`) | Zusammengeführt werden: Groß-/Kleinschreibung des vollen Namens, `Maier`, `MAIER`, `L. Maier`, `Maier, Lukas`, Schreibung ohne Umlaut (`Mueller`), Lautvarianten des Nachnamens (`Mayer`, `Meier`, `Meyer`), Tippfehler (`Schwarzeneger`) | Siehe 5.4 (Titel). Unterschiedliche Vornamen bleiben zwei Personen. Namensteile allein werden nur groß geschrieben gedeckt, nie klein (`klein`, `wolf`, `max(`). Vornamen unter 4 Buchstaben werden nicht allein gedeckt. Ein bloßer Nachname wird nur zugeordnet, wenn genau eine Person passt. |
+| `PERSON` | spaCy; Muster „Anrede/Titel + Name“ (`Herr Mag. …`, `Frau Dr. …`, `Univ.-Prof. …`, `DI …`); ab Dienst 1.6.1 auch der Name nach einer Rolle (`Ihr Berater Max Beispiel`, `Ansprechpartnerin: Eva Huber`, Betreuer, Sachbearbeiter, Vermittler, Filialleiter, Relationship manager …; zwei bis drei groß geschriebene Wörter), die Rolle bleibt stehen. „Grüßen“, „Grüße“, „Regards“ am Anfang eines Fundes sind nie ein Name oder eine Organisation (spaCy nahm „Grüßen“ in „Mit freundlichen Grüßen“ als `ORGANIZATION`) | Zusammengeführt werden: Groß-/Kleinschreibung des vollen Namens, `Maier`, `MAIER`, `L. Maier`, `Maier, Lukas`, Schreibung ohne Umlaut (`Mueller`), Lautvarianten des Nachnamens (`Mayer`, `Meier`, `Meyer`), Tippfehler (`Schwarzeneger`) | Siehe 5.4 (Titel). Unterschiedliche Vornamen bleiben zwei Personen. Namensteile allein werden nur groß geschrieben gedeckt, nie klein (`klein`, `wolf`, `max(`). Vornamen unter 4 Buchstaben werden nicht allein gedeckt. Ein bloßer Nachname wird nur zugeordnet, wenn genau eine Person passt. |
 | `ORGANIZATION` | spaCy; Muster „Name + Rechtsform“ (`GmbH`, `Ges.m.b.H.`, `AG`, `KG`, `e.U.`, `GmbH & Co KG`, `Ltd.`, `Inc.` …) | Die Rechtsform zählt nicht: `ACME Ges.m.b.H.`, `ACME GmbH`, `Acme` sind eins; ähnliche Kerne (Tippfehler) werden zusammengeführt | Der Kern muss mindestens 4 Zeichen haben, damit kurze Kürzel nicht verschmelzen. spaCy zerschneidet „Ges.m.b.H.“; die Rechtsform wird wieder angefügt. |
 | `LOCATION` | spaCy (Orte, Länder), höchstens drei Wörter | wie geschrieben, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaut-Schreibung | Städte und Länder werden als Fund gemeldet; einmal „Fehlalarm“ genügt für immer. |
 | `STREET_ADDRESS` | Muster: Straße mit Hausnummer (`…straße`, `…gasse`, `…platz`, `…weg`, `…ring` …, auch `Mariahilfer Straße 42/3`); PLZ mit Ort (`A-1070 Wien`; `1070 Wien` nur neben einem Adresswort) | `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`, `Mariahilferstrasse 42/3` sind eins; ebenso `A-1070 Wien` und `1070 Wien` (siehe 5.7) | Straße und PLZ/Ort sind zwei getrennte Werte. |
@@ -400,6 +400,7 @@ Entscheidungen.
 | `IBAN_CODE` | Presidio, mit Prüfsumme | Leerzeichen, Bindestriche, Zeilenumbrüche zwischen den Zeichen zählen nicht | |
 | `BIC_CODE` | Muster, **nur** neben einem Wort wie BIC, SWIFT, Bank, IBAN, Konto | wie IBAN | Ohne Kontext wäre jedes achtstellige Großbuchstabenwort ein Fund. |
 | `CREDIT_CARD` | Presidio, mit Luhn-Prüfung | wie IBAN | |
+| `CUSTOMER_ID` | ab Dienst 1.6.1: Kunden-, Vertrags-, Kredit-, Darlehens-, Policennummer, Mandatsreferenz, Aktenzeichen – ein Bankkürzel mit Ziffern (`KD-4711-0815`, `VTR 123456`, `DL-2026/01`) oder Buchstaben-Ziffern-Gruppen (`AB-1234-56`), **nur** neben einem Wort wie Kundennummer, Kd-Nr., Vertragsnummer, customer number | wie IBAN | Die Abnahme beta 69 schickte `KD-4711-0815` ungedeckt hinaus. Ohne passendes Wort bleibt eine Artikelnummer stehen. Anzeige „Kundennummer“. |
 | `AT_SVNR` | zehn Ziffern mit gültiger Prüfziffer, **nur** neben SVNR, Sozialversicherung, e-card … | wie IBAN | |
 | `AT_DE_UID` | `ATU` + 8 Ziffern; `DE` + 9 Ziffern | wie IBAN | |
 | `AT_DE_COMPANY_REG` | `FN 123456a`; `HRB`/`HRA` + Nummer | wie IBAN | |
@@ -1096,16 +1097,26 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   geht der Text ohnehin ungedeckt zum M4), sondern hält Beträge, Daten und Namen unverändert. Bei
   „Cloud“ geschieht es nach der PII-Deckung: Die Platzhalter des PII-Dienstes bleiben unberührt.
 - **„Cloud“ je Auftrag (Phase 1, `setup/uebersetzungen_cloud.go`):** Wer es wählt, schickt den
-  Text durch **denselben Weg wie ein Chat**:
+  Text durch **denselben Weg wie ein Chat** (ein Dokument: eine Deckung für alle Stücke, dann
+  bis zu drei Stücke zugleich ans Cloud-Modell):
   - Die Seite bietet „Cloud“ nur an, wenn der PII-Schutz eingerichtet ist (`vaultURL` und
     Schlüssel, nicht `protect: false`); das Backend lehnt sonst ab.
   - `POST /v1/anonymize` mit der Sitzung `uebersetzung-<Auftrag>`, `mode: "full"`,
     `interactive` wie `autoReview`, `confidential: true`. Ein Dokument geht mit allen Stücken in
     **einem** Aufruf, also in einer Prüfung.
-  - Eine Prüfung sendet das Fenster-Ereignis `pii`; die Seite „Übersetzungen“ öffnet den
-    **gemeinsamen Prüfdialog** (`ui/pii.js` mit `ui/pii-core.js`, unverändert; nur `piiEvent`
-    nimmt auch diese Sitzung an). Der Auftrag wartet mit `/v1/review/{id}/wait` und maskiert
-    danach ohne Rückfrage neu – wie der Server-Teil.
+  - Eine Prüfung sendet das Fenster-Ereignis `pii`; das Fenster öffnet den **gemeinsamen
+    Prüfdialog** (`ui/pii.js` mit `ui/pii-core.js`). Seit 0.21.4 nimmt es die Prüfung einer
+    Sitzung `uebersetzung-…` immer an, gleich welche Seite es zeigt – bis 0.21.3 nur, wenn die
+    Seite „Übersetzungen“ offen war und den Auftrag schon in ihrer Liste hatte; ein Auftrag aus
+    der API oder dem Skill blieb so ungeprüft (Abnahme beta 69, mac). Der Dialog spricht dort
+    von „Auftrag“ statt „Chat“ („Nur für diesen Auftrag maskiert“). Wurde die Prüfung woanders
+    entschieden oder ist sie vorbei, schließt er sich von selbst (`POST /v1/review/{id}/wait`
+    über die App, in Runden von 20 s); bis 0.21.3 blieb er unter Windows nach dem Auftrag offen.
+    Der Auftrag wartet mit `/v1/review/{id}/wait` und maskiert danach ohne Rückfrage neu – wie
+    der Server-Teil.
+  - **Der Dialog zeigt nur neue Funde.** Was schon entschieden ist (gemerkte Entscheidungen,
+    „Immer maskieren“), wird ohne Frage gedeckt; deshalb können im Ergebnis mehr Platzhalter
+    stehen, als der Dialog Funde zeigte. Das ist gewollt.
   - „Streng vertraulich“ wird nicht gesendet.
   - Das Cloud-Modell bekommt die Anweisung, Platzhalter Zeichen für Zeichen zu übernehmen.
     **Trägt die Antwort nicht genau die Platzhalter, die hinausgingen, wird sie verworfen.**

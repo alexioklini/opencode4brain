@@ -9,6 +9,7 @@ package main
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,12 +23,16 @@ type uDiag struct {
 	Error  string    `json:"error,omitempty"`
 	Stderr string    `json:"stderr,omitempty"`
 	Ms     int64     `json:"ms"`
+	// still waiting for the answer (Ms: so far)
+	Running bool `json:"running,omitempty"`
 }
 
 type uTrace struct {
-	id   string
-	mu   sync.Mutex
-	list []uDiag
+	id      string
+	mu      sync.Mutex
+	list    []uDiag
+	running map[int]uDiag
+	seq     int
 }
 
 const uDiagMax = 60
@@ -65,13 +70,46 @@ func (t *uTrace) add(d uDiag) {
 	t.list = append(t.list, d)
 }
 
+// begin: a call that runs now is in the diagnosis while it runs (»läuft«, with its start); the
+// function it gives replaces it with how it ended.
+func (t *uTrace) begin(d uDiag) func(uDiag) {
+	if t == nil {
+		return func(uDiag) {}
+	}
+	t.mu.Lock()
+	if t.running == nil {
+		t.running = map[int]uDiag{}
+	}
+	t.seq++
+	n := t.seq
+	t.running[n] = d
+	t.mu.Unlock()
+	return func(done uDiag) {
+		t.mu.Lock()
+		delete(t.running, n)
+		t.mu.Unlock()
+		t.add(done)
+	}
+}
+
 func (t *uTrace) all() []uDiag {
 	if t == nil {
 		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return append([]uDiag(nil), t.list...)
+	out := append([]uDiag(nil), t.list...)
+	keys := make([]int, 0, len(t.running))
+	for k := range t.running {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+	for _, k := range keys {
+		d := t.running[k]
+		d.Running, d.Ms = true, uSince(d.At)
+		out = append(out, d)
+	}
+	return out
 }
 
 func (t *uTrace) header() string {

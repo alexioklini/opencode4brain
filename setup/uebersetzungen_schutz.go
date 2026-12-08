@@ -5,7 +5,8 @@ package main
 // original, character for character, in every target language; names of people, streets and
 // companies are not translated; a glossary term always becomes its fixed translation. None of this
 // is left to the model: before the call each such place becomes a placeholder [[Z1]] (numbers and
-// the like), [[N1]] (names) or [[G1]] (glossary), and afterwards the original – or the glossary's
+// the like), [[D1]] (a date: the model has to know it is one – »bis zum [[D1]]« is »by«, »ab dem«
+// is »from«), [[N1]] (names) or [[G1]] (glossary), and afterwards the original – or the glossary's
 // term – is put back. A placeholder the model lost or changed is caught: the job does not hand out
 // a wrong number.
 
@@ -39,12 +40,18 @@ var (
 		regexp.MustCompile(`\b[A-Z]{4}(?:DE|AT|CH|FR|IT|NL|BE|LU|ES|GB|US|PL|CZ|DK|SE|NO|FI|IE|PT|LI)[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b`),
 		regexp.MustCompile(`\b[A-Z]{1,5}-\d{2,}(?:-\d+)*\b`),
 		regexp.MustCompile(`§§?\s?\d+[a-z]?(?:\s(?:Abs\.|Absatz)\s\d+)?(?:\s(?:BGB|HGB|KWG|GwG|ZAG|AO|StGB|ZPO|UStG|EStG))?`),
-		regexp.MustCompile(`\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}(?:\sUhr)?`),
+		uDateRE,
 		regexp.MustCompile(`(?:EUR|USD|CHF|GBP|€|\$)\s?\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?|\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?\s?(?:€|EUR|USD|CHF)\b`),
 		regexp.MustCompile(`\d[\d.,]*\s?%(?:\s?p\.\s?a\.)?`),
 		regexp.MustCompile(`\b\d{5}\s[A-ZÄÖÜ][a-zäöüß]+(?:[- ][A-ZÄÖÜ][a-zäöüß]+)?`), // postcode and town
 	}
-	uNumberRE  = regexp.MustCompile(`\d+(?:[.,']\d+)*`)
+	uNumberRE = regexp.MustCompile(`\d+(?:[.,']\d+)*`)
+	// a bank's or savings bank's name (»Musterbank«, »Musterbank Nord«), not the words for one
+	uBankNameRE = regexp.MustCompile(`\b[A-ZÄÖÜ][a-zäöüß]+(?:bank|sparkasse|kasse)\b(?:\s(?:Nord|Süd|Ost|West|Mitte))?`)
+	uBankWords  = map[string]bool{"Hausbank": true, "Zentralbank": true, "Notenbank": true, "Großbank": true, "Direktbank": true, "Onlinebank": true,
+		"Filialbank": true, "Privatbank": true, "Geschäftsbank": true, "Partnerbank": true, "Empfängerbank": true, "Absenderbank": true,
+		"Kundenbank": true, "Datenbank": true, "Sitzbank": true, "Werkbank": true, "Sparkasse": true, "Krankenkasse": true, "Kasse": true,
+		"Bundesbank": true, "Landesbank": true, "Förderbank": true, "Investmentbank": true, "Bausparkasse": true, "Pensionskasse": true}
 	uNameRules = []*regexp.Regexp{
 		// street and number
 		regexp.MustCompile(`\b[A-ZÄÖÜ][a-zäöüß]+(?:[- ][A-ZÄÖÜ][a-zäöüß]+)*(?:straße|strasse|str\.|weg|allee|gasse|platz|ring|damm|ufer|chaussee|steig|pfad|markt)\s\d+\s?[a-z]?\b`),
@@ -61,7 +68,8 @@ var (
 	uNotName = map[string]bool{"Die": true, "Der": true, "Das": true, "Den": true, "Dem": true, "Des": true, "Ihre": true, "Ihr": true,
 		"Unsere": true, "Unser": true, "Zwischen": true, "Bei": true, "Von": true, "Mit": true, "Für": true, "Und": true, "The": true,
 		"Sehr": true, "Liebe": true, "Lieber": true, "Hallo": true, "An": true, "Zur": true, "Zum": true, "Im": true, "In": true}
-	uShieldTokenRE = regexp.MustCompile(`\[\[\s*([ZNG])\s*(\d+)\s*\]\]`)
+	uShieldTokenRE = regexp.MustCompile(`\[\[\s*([ZNGD])\s*(\d+)\s*\]\]`)
+	uDateRE        = regexp.MustCompile(`\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}(?:\sUhr)?`)
 )
 
 const uFirstNames = `Anna|Andrea|Alexander|Andreas|Angelika|Birgit|Brigitte|Christian|Christina|Claudia|Daniel|Daniela|David|Elena|Elisabeth|Emma|Erika|` +
@@ -96,7 +104,11 @@ func uProtect(text string, o uOpts) *uShield {
 			for e > s && (strings.ContainsRune(" ,;:)'", rune(text[e-1])) || text[e-1] == '.' && e-2 >= s && text[e-2] >= '0' && text[e-2] <= '9') {
 				e--
 			}
-			add(s, e, 'Z', text[s:e])
+			kind := byte('Z')
+			if re == uDateRE {
+				kind = 'D'
+			}
+			add(s, e, kind, text[s:e])
 		}
 	}
 	for _, m := range uFieldRE.FindAllStringSubmatchIndex(text, -1) {
@@ -123,8 +135,14 @@ func uProtect(text string, o uOpts) *uShield {
 	for _, m := range uNameAfterRE.FindAllStringSubmatchIndex(text, -1) {
 		add(m[2], m[3], 'N', text[m[2]:m[3]])
 	}
+	for _, m := range uBankNameRE.FindAllStringIndex(text, -1) {
+		name := text[m[0]:m[1]]
+		if first, _, _ := strings.Cut(name, " "); !uBankWords[first] {
+			add(m[0], m[1], 'N', name)
+		}
+	}
 	if o.Kind != "verbessern" {
-		for _, t := range termsIn(o.Terms, o.To, text) {
+		for _, t := range termsIn(uWithBankTerms(o.Terms), o.To, text) {
 			for _, m := range uTermRE(t.Source).FindAllStringSubmatchIndex(text, -1) {
 				add(m[2], m[3], 'G', t.Target)
 			}
@@ -186,11 +204,48 @@ func (sh *uShield) restore(out string) (string, bool) {
 			return "", false
 		}
 	}
+	// »11,25 % p.a.« at a sentence's end: the model adds the full stop the value already has
+	for _, tok := range sh.order {
+		if v := sh.values[tok]; strings.HasSuffix(v, ".") && strings.HasSuffix(v, "a.") || strings.HasSuffix(v, "Mio.") || strings.HasSuffix(v, "Mrd.") || strings.HasSuffix(v, "Tsd.") {
+			res = strings.ReplaceAll(res, v+".", v)
+		}
+	}
 	return res, true
 }
 
+// uBankGlossary: the bank's words a translation gets wrong without help (acceptance of 08.12.2026:
+// »Ausfallquote« became »failure rate«, »geduldete Überziehung« »approved overdraft«); only those
+// with one meaning. The user's glossary comes first.
+var uBankGlossary = []uTerm{
+	{"Ausfallquote", "default rate", "en"}, {"Ausfallwahrscheinlichkeit", "probability of default", "en"},
+	{"geduldete Überziehung", "tolerated overdraft", "en"}, {"eingeräumte Überziehung", "arranged overdraft", "en"},
+	{"Kontoführungsentgelt", "account maintenance fee", "en"}, {"Kreditrahmen", "credit limit", "en"},
+	{"gewünschter Rahmen", "requested limit", "en"}, {"Verfügungsrahmen", "credit limit", "en"},
+	{"Kontokorrentkredit", "overdraft facility", "en"}, {"Sollzins", "debit interest rate", "en"},
+	{"wirtschaftlich Berechtigter", "beneficial owner", "en"}, {"Geldwäscheprüfung", "anti-money laundering review", "en"},
+}
+
+// uBankHints: what a language model is told about words whose translation depends on the text.
+const uBankHints = " Fachbegriffe einer Bank: „Stichtag“ ist in Berichten „reporting date“, in Schreiben „effective date“;" +
+	" „Rahmen“ eines Kredits ist „limit“; „Leistung“ in einem Preisverzeichnis ist „service“; „Summe“ ist „total“;" +
+	" „Kontoführung“ ist „account maintenance“; „bis zum“ vor einem Datum ist „by“, „ab dem“ ist „from“ bzw. „as of“."
+
+func uWithBankTerms(terms []uTerm) []uTerm {
+	own := map[string]bool{}
+	for _, t := range terms {
+		own[strings.ToLower(strings.TrimSpace(t.Source))+"|"+t.Lang] = true
+	}
+	out := append([]uTerm{}, terms...)
+	for _, t := range uBankGlossary {
+		if !own[strings.ToLower(t.Source)+"|"+t.Lang] && !own[strings.ToLower(t.Source)+"|"] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // uShieldNote: what a language model is told about the placeholders.
-const uShieldNote = " Platzhalter wie [[Z1]], [[N1]] oder [[G1]] stehen für Zahlen, Namen und feste Begriffe:" +
+const uShieldNote = " Platzhalter wie [[Z1]], [[D1]], [[N1]] oder [[G1]] stehen für Zahlen, ein Datum, Namen und feste Begriffe:" +
 	" übernimm jeden genau einmal, Zeichen für Zeichen, an die passende Stelle; übersetze, ändere oder erfinde keine Platzhalter."
 
 // uFormal: »Formell« has to change an informal salutation, also when the model kept it.

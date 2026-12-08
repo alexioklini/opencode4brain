@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestProtectKeepsFacts(t *testing.T) {
@@ -43,15 +44,51 @@ func TestProtectKeepsFacts(t *testing.T) {
 	}
 }
 
+// A bank's name stays a name; »p.a.« at the end gets no second full stop; bank terms of one meaning
+// are fixed (the user's glossary first); a date is a date for the model.
+func TestProtectBankLetter(t *testing.T) {
+	sh := uProtect("Die Musterbank Nord prüft die Ausfallquote ab dem 01.04.2027 mit 11,25 % p.a.", uOpts{Kind: "text", From: "de", To: "en"})
+	if !strings.Contains(sh.text, "Die [[N1]] prüft die [[G1]] ab dem [[D1]] mit [[Z1]]") {
+		t.Fatalf("%s %v", sh.text, sh.values)
+	}
+	out, ok := sh.restore("[[N1]] checks the [[G1]] from [[D1]] at [[Z1]].")
+	if !ok || out != "Musterbank Nord checks the default rate from 01.04.2027 at 11,25 % p.a." {
+		t.Fatalf("%q %v", out, ok)
+	}
+	if sh := uProtect("Unsere Hausbank und die Datenbank", uOpts{Kind: "text", To: "en"}); len(sh.order) != 0 {
+		t.Fatal(sh.text)
+	}
+	own := uProtect("Die Ausfallquote", uOpts{Kind: "text", To: "en", Terms: []uTerm{{"Ausfallquote", "loss ratio", "en"}}})
+	if own.values["[[G1]]"] != "loss ratio" {
+		t.Fatal(own.values)
+	}
+	if !uLeftover("Text", "Text []") || uLeftover("a [[x]]", "b [[x]]") {
+		t.Fatal("leftovers")
+	}
+}
+
+// A call that still runs is in the diagnosis with its start; when it ends, how it ended.
+func TestTraceShowsRunningCalls(t *testing.T) {
+	tr := &uTrace{}
+	end := tr.begin(uDiag{At: time.Now(), Kind: "router", What: "POST /chat/completions"})
+	if all := tr.all(); len(all) != 1 || !all[0].Running {
+		t.Fatalf("%+v", all)
+	}
+	end(uDiag{At: time.Now(), Kind: "router", What: "POST /chat/completions", Status: 200})
+	if all := tr.all(); len(all) != 1 || all[0].Running || all[0].Status != 200 {
+		t.Fatalf("%+v", all)
+	}
+}
+
 func TestProtectRestoreChecks(t *testing.T) {
 	sh := uProtect("Am 15.02.2027 sind 11,25 % fällig.", uOpts{Kind: "text", To: "en"})
 	if len(sh.order) != 2 {
 		t.Fatalf("placeholders: %v (%s)", sh.order, sh.text)
 	}
-	if out, ok := sh.restore("On [[Z1]], [[ Z2 ]] are due."); !ok || out != "On 15.02.2027, 11,25 % are due." {
+	if out, ok := sh.restore("On [[D1]], [[ Z1 ]] are due."); !ok || out != "On 15.02.2027, 11,25 % are due." {
 		t.Errorf("restore: %q %v", out, ok)
 	}
-	for _, bad := range []string{"On [[Z1]] are due.", "On [[Z1]], [[Z2]] and [[Z2]].", "On [[Z1]], [[Z3]] are due."} {
+	for _, bad := range []string{"On [[D1]] are due.", "On [[D1]], [[Z1]] and [[Z1]].", "On [[D1]], [[Z3]] are due."} {
 		if _, ok := sh.restore(bad); ok {
 			t.Errorf("accepted %q", bad)
 		}

@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -285,22 +286,56 @@ func (e *env) uDocumentCloud(j *uJob, o uOpts, work string, parts int, progress 
 	j.Model = m.ID
 	inner := o
 	inner.guard, inner.masked = nil, true
+	// the pieces go out uParallel at a time (the masking above was one call for all of them)
+	results := make([]string, len(texts))
+	var mu sync.Mutex
+	var firstErr error
+	doneN := 0
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < uParallel; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for k := range next {
+				mu.Lock()
+				stop := firstErr != nil
+				mu.Unlock()
+				if stop || uCancelled(j.ID) {
+					continue
+				}
+				out, err := e.uTranslateText(m, inner, masked[k])
+				if err == nil {
+					out = e.uQAAnswer(o.guard, m.ID, masked[k], out)
+					out, err = o.guard.restore(masked[k], out)
+				}
+				mu.Lock()
+				if err != nil && firstErr == nil {
+					firstErr = err
+				}
+				results[k] = out
+				doneN++
+				progress(fmt.Sprintf("Wird übersetzt (%d von %d)", doneN, len(texts)))
+				mu.Unlock()
+			}
+		}()
+	}
+	for k := range texts {
+		next <- k
+	}
+	close(next)
+	wg.Wait()
+	if uCancelled(j.ID) {
+		return errCancelled
+	}
+	if firstErr != nil {
+		return firstErr
+	}
 	k := 0
 	for n, pieces := range all {
-		progress(fmt.Sprintf("Wird übersetzt (%d von %d)", n+1, parts))
 		done := map[string]string{}
 		for _, piece := range pieces {
-			if uCancelled(j.ID) {
-				return errCancelled
-			}
-			out, err := e.uTranslateText(m, inner, masked[k])
-			if err != nil {
-				return err
-			}
-			out = e.uQAAnswer(o.guard, m.ID, masked[k], out)
-			if done[piece.ID], err = o.guard.restore(masked[k], out); err != nil {
-				return err
-			}
+			done[piece.ID] = results[k]
 			k++
 		}
 		data, _ := json.Marshal(done)

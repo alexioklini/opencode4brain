@@ -11,7 +11,7 @@ Entscheidungen: [`docs/vorschlag-uebersetzungen.md`](../docs/vorschlag-uebersetz
 | Texterkennung: Apple Vision, ohne Apples Modelle `apple-vision-ocr` des Routers (lokal, M4), Windows.Media.Ocr, Tesseract | `skills/uebersetzen/scripts/ue_ocr.py` |
 | Welche Modelle die Seite anbietet (Lokal: Apple, Canto 4; Cloud: Rhapsody 4.1) | `skills/uebersetzen/modelle.json` |
 | Abnahme auf den Testmaschinen (Text, Verbessern, Dokumente, Sprache, Cloud mit PII-Prüfung, Fenster, Modelle) | `../abnahme/uebersetzungen/`, docs/setup.md 17.1 |
-| Sprache zu Text auf Windows (faster-whisper, kurzlebiger Prozess; `--begriffe` für Fachwörter) | `skills/uebersetzen/scripts/ue_sprache.py` |
+| Sprache zu Text auf Windows und auf einem Mac ohne Apples Sprachmodelle (faster-whisper, kurzlebiger Prozess; `--begriffe` für Fachwörter) | `skills/uebersetzen/scripts/ue_sprache.py` |
 | Mac-Hilfsprogramm `brain-erkennen` (Vision, SpeechTranscriber) | `native/macos/brain-erkennen.swift` |
 | Server-Teil: kopiert den Skill, kein Werkzeug, kein Hook | `server.js` |
 | Umgebung im Hintergrund: Bibliotheken, Hilfsprogramm, Modell, mit Prüfsumme | `umgebung.js`, `packages.json`, `build.mjs` |
@@ -41,9 +41,9 @@ dieser Plattform aus den Releases `uebersetzungen-<Teil>-v<Version>` (Prüfsumme
 
 | Teil | macOS arm64 | Windows x64 (ARM64 über Emulation) |
 |---|---|---|
-| `venv/` aus den Wheels | PyMuPDF, fontTools (27 MB) | dazu faster-whisper, CTranslate2, winrt (113 MB) |
+| `venv/` aus den Wheels (1.0.1) | PyMuPDF, fontTools, faster-whisper, CTranslate2 (86 MB) | dazu winrt (111 MB) |
 | `bin/brain-erkennen` | ja (0,15 MB); danach lädt es Apples Sprachmodelle für de und en | – |
-| `modelle/whisper-small-int8` | – | ja (241 MB), vorab, nicht beim ersten Gebrauch |
+| `modelle/whisper-small-int8` | ja (241 MB, für Sprachen ohne Apples Modell und Macs ohne Apples Sprachmodelle) | ja (241 MB), vorab, nicht beim ersten Gebrauch |
 
 Ein Teil wird nur neu geholt, wenn seine Version steigt; er wird neben dem alten entpackt und
 als Ganzes getauscht. Nichts davon läuft dauerhaft: brain-setup startet je Auftrag einen Prozess,

@@ -2,7 +2,7 @@
 // Run from uebersetzungen/ on a Mac with Apple silicon: uv, python3 with pip, swiftc (Xcode command line tools), zip.
 //   node build.mjs           -> ../release/uebersetzungen/uebersetzungen-libs-<v>-<platform>.zip
 //                               ../release/uebersetzungen/uebersetzungen-helper-<v>-macos_arm64.zip
-//                               ../release/uebersetzungen/uebersetzungen-model-<v>.zip (Windows' Whisper model)
+//                               ../release/uebersetzungen/uebersetzungen-model-<v>.zip (the Whisper model)
 //                               and the checksums in packages.json
 //   node build.mjs --lock    -> requirements-<platform>.lock from requirements-<platform>.in
 //   node build.mjs --force   -> rebuild packages that are already there
@@ -104,6 +104,10 @@ const record = (part, key, file) => {
 }
 for (const platform of Object.keys(PLATFORMS)) record("libs", platform, buildLibs(platform))
 record("helper", "macos_arm64", buildHelper())
-record("model", "win_amd64", buildModel())
+{
+  const model = buildModel() // one file for both: the same Whisper on Windows and on a Mac
+  record("model", "win_amd64", model)
+  record("model", "macos_arm64", model)
+}
 fs.writeFileSync(packagesFile, JSON.stringify(packages, null, 2) + "\n")
 console.log("written", packagesFile)

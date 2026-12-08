@@ -1700,7 +1700,15 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Original, in jeder Zielsprache; Namen von Personen, Straßen und Firmen werden nicht übersetzt
   (Anrede + Name, bekannte Vornamen, Straße mit Nummer, Wörter vor GmbH/AG, Formularfelder wie
   „Name:“); ein Glossarbegriff (auch gebeugt) wird immer zu seiner Übersetzung. Vor dem Modell wird
-  jede solche Stelle ein Platzhalter `[[Z1]]`, `[[N1]]`, `[[G1]]`, danach kommt das Original zurück.
+  jede solche Stelle ein Platzhalter `[[Z1]]`, `[[D1]]` (ein Datum: „ab dem [[D1]]“ wird „from“, nicht
+  „to“), `[[N1]]`, `[[G1]]`, danach kommt das Original zurück. Seit 0.21.4 ist auch der Name einer Bank
+  oder Sparkasse ein Name („Musterbank Nord“, nicht „Hausbank“ oder „Datenbank“), der Punkt nach
+  „p.a.“ am Satzende wird nicht verdoppelt, und ein Rest wie „[]“ gilt als zerbrochener Platzhalter.
+  Feste Bankbegriffe stehen in einer eingebauten Liste (Deutsch → Englisch, etwa „Ausfallquote“ →
+  „default rate“, „geduldete Überziehung“ → „tolerated overdraft“, „Kreditrahmen“ → „credit limit“);
+  ein Begriff des eigenen Glossars geht vor. Begriffe mit mehr als einer Bedeutung („Stichtag“,
+  „Rahmen“, „Leistung“) bekommt das Sprachmodell als Hinweis. Weiche Trennstriche (U+00AD) aus PDF
+  und Texterkennung werden am Zeilenende ein Trennstrich, im Wort entfernt.
   Fehlt ein Platzhalter oder ist er verändert, versucht es die App einmal anders (Apple Translation →
   Sprachmodell); klappt auch das nicht: „Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht
   unverändert übernommen.“ Ein Stück nur aus Zahlen und Namen geht an kein Modell. „Formell“ macht
@@ -1719,7 +1727,8 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
 - **Diagnose eines Auftrags** (seit 0.21.3, `uebersetzungen_diagnose.go`): der Auftrag hält in
   `diag` jeden Aufruf von Router, PII-Dienst und Skript (Art, Pfad, Status, Dauer; bei einem Fehler
   dessen Text, beim PII-Dienst nur sein Code; bei einem Skript der Rückgabewert und das Ende von
-  stderr), nie einen Schlüssel oder den gesendeten Text. Kommt der Start mit `X-Request-Id` (die
+  stderr), nie einen Schlüssel oder den gesendeten Text. Ein Aufruf, der noch läuft, steht seit
+  0.21.4 schon mit seinem Beginn darin (`running`, `ms` bis jetzt). Kommt der Start mit `X-Request-Id` (die
   Abnahme schickt `abn-<Fall>-<Schritt>`), behält der Auftrag sie (`trace`), schreibt sie in seine
   Zeilen und schickt sie als `X-Request-Id` an Router und PII-Dienst; die Skripte bekommen sie als
   `UEBERSETZEN_REQUEST_ID` für die Texterkennung des Routers.
@@ -1729,9 +1738,13 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Tippen. Der Text geht dann durch denselben PII-Dienst und Prüfdialog wie ein Chat
   (`uebersetzungen_cloud.go`; [`pii-schutz.md`](pii-schutz.md) 8.1). Die Antwort muss genau die
   Platzhalter tragen, die hinausgingen, sonst wird sie verworfen.
-- **Einstellungen:** „Bevorzugte Zielsprache“, „Modell“ (die lokalen Einträge der Liste unten),
-  „Audio in Text“ („Auf diesem Gerät“ oder „Auf dem Server der Firma“, ohne Modellwahl) und
-  „Cloud-Modell“ (nur mit PII-Schutz).
+- **Einstellungen:** „Bevorzugte Zielsprache“, „Modell“ (die lokalen Einträge der Liste unten) und
+  „Cloud-Modell“ (nur mit PII-Schutz). Eine geänderte Einstellung zeigt das Fenster sofort, auch
+  wenn sie über die API kam. Die Wahl „Audio in Text … Auf dem Server der Firma“ gibt es seit 0.21.4
+  nicht mehr (eine alte Einstellung `audio_engine: m4` gilt als „auf dem Gerät“).
+- **„Beim Tippen“:** übersetzt nach einer kurzen Pause von selbst (ein Live-Auftrag, nicht im
+  Verlauf). Ein Klick auf „Übersetzen“ geht trotzdem: er startet einen normalen Auftrag, der in den
+  Verlauf kommt, auch während der Live-Auftrag noch läuft.
 - **Welche Modelle angeboten werden, gibt das Plugin vor** (seit 0.21.3,
   `uebersetzungen/skills/uebersetzen/modelle.json`, im signierten Plugin-Zip; ohne die Datei dieselbe
   Liste aus `uebersetzungen_modelle.go`), nie alles, was der Router für den Schlüssel hat:
@@ -1744,8 +1757,10 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     wird nicht angeboten; das Protokoll sagt es einmal. Eine Einstellung außerhalb der Liste (etwa
     von früher) gilt als die Vorgabe. Eine andere Liste kommt mit einem Plugin-Release.
 - **Sprache zu Text auf dem Gerät** (`uebersetzungen_lokal.go`):
-  - Mac: `brain-erkennen` (Apples SpeechTranscriber); Windows: `ue_sprache.py` mit faster-whisper
-    (Whisper small int8) aus `python-env/uebersetzungen/`. Bei Deutsch bekommt Whisper die Begriffe
+  - Mac: `brain-erkennen` (Apples SpeechTranscriber), wo Apple die Sprache hat; sonst und unter
+    Windows `ue_sprache.py` mit faster-whisper (Whisper small int8) aus `python-env/uebersetzungen/`
+    (seit 0.21.4 auch auf dem Mac: `uebersetzungen-libs` 1.0.1 bringt faster-whisper für macOS mit,
+    das Modell `whisper-small-int8` liegt auf jedem Mac vorab). Bei Deutsch bekommt Whisper die Begriffe
     des Glossars und einer kurzen Bankliste mit (`--begriffe`, als `hotwords` und `initial_prompt`):
     „Kontokorrentkredit“ statt „Kontokochentkredit“.
   - **Programm und Modell liegen vorab auf dem Gerät:** Das Plugin holt sie im Hintergrund mit der
@@ -1756,12 +1771,13 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   - Eine Aufnahme startet den Prozess sofort; der Ton geht in Stücken von 0,5 s (16 kHz PCM) und
     wartet, bis das Modell geladen ist. Gemessen bis zum ersten Text: Mac 1,3 s, Whisper small
     3,1 s (M2 Max, 4 Threads); i5 geschätzt 4–5 s.
-  - **Ohne Erkennung auf dem Gerät für die Sprache** nimmt die App das lokale Sprachmodell des
-    Routers (Whisper auf dem M4). Das gilt auch für einen Mac ohne Apples Sprachmodelle (eine
-    virtuelle Maschine: `brain-erkennen sprachen` nennt keine Sprache; einmal je Programmdatei
-    gefragt) und für Sprachen, die Apple nicht anbietet (`uEngine.speaks`). Eine Live-Aufnahme wird
-    dann nur aufgenommen und am Ende umgewandelt. Gibt es auch dort kein lokales Sprachmodell:
-    „Aufnahmen lassen sich hier gerade nicht in Text umwandeln.“
+  - **Sprache geht nie an den Router** (Entscheidung vom 08.12.2026; der M4 hat kein Sprachmodell
+    für Dateien, nur ein Echtzeitmodell). Ein Mac ohne Apples Sprachmodelle (eine virtuelle
+    Maschine: `brain-erkennen sprachen` nennt keine Sprache; einmal je Programmdatei gefragt) und
+    eine Sprache, die Apple nicht anbietet (`uEngine.speaks`), nehmen Whisper auf dem Gerät wie
+    Windows (`uSpeechFor`). Fehlt auch das (Umgebung noch nicht geholt): „Die Spracherkennung ist
+    auf diesem Gerät noch nicht eingerichtet. Bitte später noch einmal.“ – was fehlt, steht im
+    Protokoll. Eine Datei umzuwandeln braucht kein Mikrofon; nur „Aufnehmen“ fragt danach.
 - **Texterkennung** (Bilder und gescannte PDF-Seiten, `ue_ocr.py`): Mac Apple Vision über
   `brain-erkennen`; schlägt sie fehl oder findet nichts (ein Mac ohne Apples Textmodelle), das
   lokale Modell `apple-vision-ocr` des Routers (auf dem M4, ohne Deckung wie alles Lokale), dann
@@ -1786,16 +1802,28 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     schlägt andere Formulierungen vor. In den Einstellungen lässt sich ein anderes lokales Modell
     wählen, etwa `canto-4`; ein Modell mit langem Kontext (`max_context` ab 16384) bekommt Stücke
     von 12000 Zeichen. Lokal oder Cloud entscheidet allein `is_local` des Routers, nie der Name.
-  - **Audio:** Whisper (`/v1/audio/transcriptions`, `verbose_json` mit Abschnitten).
-  - Fehlercodes des Routers werden zu deutschen Sätzen. Ein fehlendes Sprachpaket bei Apple
-    Translation meldet „Diese Sprache ist für die Übersetzung noch nicht eingerichtet.“
+  - **Ohne Denkphase** (seit 0.21.4): ein lokales Sprachmodell außer Apples (`canto-4` auf kapitsa)
+    bekommt `chat_template_kwargs: {enable_thinking: false}` und `max_tokens` (⅔ der Zeichen + 512,
+    höchstens 16384). Vorher dachte `canto-4` vor jeder Übersetzung 300 bis 3000 Tokens lang
+    (15 bis 135 s je Stück).
+  - Fehlercodes des Routers werden zu deutschen Sätzen ohne Statuscode. Ein technischer Fehler
+    (nicht erreichbar, 429, 502/503/504/529, „startet gerade“) heißt „Das Modell ist gerade nicht
+    erreichbar. Bitte in einer Minute noch einmal.“; jeder andere Fehler (auch 500) „Das Modell
+    konnte diesen Text nicht übersetzen.“ Kann Apple Translation ein Stück nicht (fehlendes
+    Sprachpaket, andere Sprache erkannt), übersetzt es das Sprachmodell.
 - **Dokumente:** Die App ruft das Skript des Skills mit der Python von
   `python-env/uebersetzungen/venv` auf, sonst mit der gemeinsamen (`uPython`). Die Schritte:
   1. `extract` legt die Stücke in `uebersetzungen/arbeit/<id>/teil-N.json` ab.
-  2. Jedes Stück wird übersetzt; das Sprachmodell bekommt dabei die Marken ⟦n⟧, die Formatierung
-     tragen.
-  3. Die Ergebnisse gehen nach `uebersetzt-N.json`.
-  4. `apply` schreibt die Datei.
+  2. Die Sprache des Dokuments wird einmal erkannt (aus den ersten 1500 Zeichen) und für jedes
+     Stück vorgegeben (`from=`): Apple Translation erkannte sonst je Stück selbst und hielt einen
+     deutschen Absatz für Tschechisch (`unsupportedSourceLanguage`, das ganze Dokument scheiterte).
+  3. Bis zu drei Stücke gehen gleichzeitig hinaus (`uParallel`, kapitsa bedient drei zugleich; Cloud
+     ebenso, nach einer Maskierung für alle Stücke). Das Sprachmodell bekommt die Marken ⟦n⟧, die
+     Formatierung tragen. Kann kein Modell ein Stück übersetzen, bleibt es wie im Original, und der
+     Auftrag sagt: „N von M Stellen sind unverändert geblieben …“. Nur ein technischer Fehler
+     (Router nicht erreichbar, überlastet) bricht das Dokument ab.
+  4. Die Ergebnisse gehen nach `uebersetzt-N.json`.
+  5. `apply` schreibt die Datei.
 - **Ablage** unter `~/.brain-setup/uebersetzungen/`:
   - `einstellungen.json` (mit Glossar);
   - `verlauf/<id>.json` je Auftrag (`id` = `JJJJMMTT-hhmmss-xxxxxx`);
