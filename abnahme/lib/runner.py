@@ -310,9 +310,9 @@ def _run(argv, timeout=15):
 
 
 def config_dir():
+    # ~/.config/opencode on Windows too: brain-setup keeps opencode.json, the keys and the skills
+    # there (only python-env lies under %APPDATA%\opencode)
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    if os.name == "nt" and not os.environ.get("XDG_CONFIG_HOME"):
-        base = os.environ.get("APPDATA") or base
     return os.path.join(base, "opencode")
 
 
