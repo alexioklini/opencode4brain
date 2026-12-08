@@ -768,6 +768,32 @@ opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#konne
 or from `opencode-konnektoren-<version>.zip` in the releases. Details and the probe against a real
 opencode in [`konnektoren/README.md`](konnektoren/README.md).
 
+## Translations (Übersetzungen, not yet released)
+
+[`uebersetzungen/`](uebersetzungen) holds **opencode-uebersetzungen** (own version 1.0.0, tags
+`uebersetzungen-vX.Y.Z`), a local replacement for DeepL and DeepL Write. Where it is installed, the
+Brain-Agent window shows **„Übersetzungen“** on the left with five tabs: translate a text (two panes,
+live while typing, language detected, Sie/du, style, other wordings for a marked word), improve a
+text (correct only or a tone, changes shown), audio (a file or a recording in the window → text with
+times, translated if wanted, subtitles), documents (Word, PowerPoint, Excel, PDF, text, Markdown – the
+translation keeps the original's format and lies beside it as `<name> (<Sprache>).<ext>`) and a
+glossary of fixed terms. Below: the history (100 kept, each can be deleted), „Im Chat
+weiterarbeiten“ opens a normal chat.
+
+- **Only local models:** the app calls the LLM router only with models it marks as local
+  (`is_local`: Apple Translation `apple-translate`, Apple Foundation Models `apple-fm-system`, Whisper on the
+  M4) and refuses every other one – nothing is masked there because nothing leaves the house
+  ([PII](docs/pii-schutz.md), section 8.1). A chat opened from the page is PII-protected as usual.
+- **Plugin:** no tool and no hook. At start it copies the skill `uebersetzen` with
+  `scripts/uebersetzen.py` (`extract`, `check`, `apply`) to `~/.config/opencode/skills/uebersetzen/`.
+  The app uses the script for documents; in a chat the model uses the same skill with the chat's own model.
+- **Formats:** in Office files only the text runs change (bold mid-sentence kept through ⟦n⟧ marks;
+  formulas, field codes, numbers, URLs untouched; PowerPoint shrinks longer text in its box); a PDF
+  stays a PDF (text removed and written anew in place, pictures and lines kept, one font).
+- Design, comparison with DeepL and limits: [`docs/vorschlag-uebersetzungen.md`](docs/vorschlag-uebersetzungen.md);
+  the app part in [`docs/setup.md`](docs/setup.md) section 17; mockup `uebersetzungen-mockup.html`;
+  explainer video in `erklärvideos/uebersetzungen/`.
+
 ## A connector that comes centrally: the demo bank
 
 [`demo-bank/`](demo-bank) holds the **Demo-Bank** (own version, 1.0.0): a small service with an
@@ -886,7 +912,7 @@ npm run check-service  # pytest for the vault (needs pii-vault/.venv, see pii-va
 npm run check-e2e      # real vault + opencode + a scripted model, in a temporary folder
 npm run office-packages  # release/office/: standalone Python and wheels per platform, checksums into office/packages.json
 npm run check-office   # sets up a real environment from release/office and tests doc2md.py and mkdoc.py with it
-npm run pack-release   # release/opencode4brain-<version>.zip, release/opencode-wiki-<version>.zip, release/opencode-make-it-click-<version>.zip, release/opencode-ansichten-<version>.zip and release/opencode-konnektoren-<version>.zip
+npm run pack-release   # release/opencode4brain-<version>.zip, release/opencode-wiki-<version>.zip, release/opencode-make-it-click-<version>.zip, release/opencode-ansichten-<version>.zip, release/opencode-konnektoren-<version>.zip and release/opencode-uebersetzungen-<version>.zip
 (cd make-it-click && npm test)  # the make-it-click plugin's own checks
 node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (needs Go); go vet and go test first
 (cd ansichten && npm run check)  # views plugin: renderer, install, check and expressions (Node + Python)

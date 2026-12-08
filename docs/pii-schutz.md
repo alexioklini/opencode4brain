@@ -1062,6 +1062,30 @@ des Aufrufs, aus dem die Spalte kam, und kann Werte aus anderen Chats tragen; di
   Kennzeichnung wird nicht erkannt; eine Datei, die eine Kennzeichnung nur zitiert, wird
   gesperrt.
 
+### 8.1 Übersetzungen in der App (noch nicht veröffentlicht)
+
+Die Seite „Übersetzungen“ der App (Plugin `opencode-uebersetzungen`, [`docs/vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md))
+schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber **nur an lokale Modelle**:
+
+- „Lokal“ entscheidet der Router selbst. Jeder Anbieter trägt dort `is_local` (Tabelle `providers`,
+  `llm-router/router/db.py`); `GET /v1/models` gibt das Feld je Modell mit
+  (`llm-router/router/proxy.py`). Lokal sind die Dienste auf dem M4: `apple-fm-agent` (Apple
+  Translation `apple-translate`, Apple Foundation Models `apple-fm-system`), `local-mlx-whisper`
+  und `apple-speech`.
+- Die App liest die Modellliste und nimmt nur Modelle mit `is_local: true`
+  (`uPick` in `setup/uebersetzungen.go`). Ein in den Einstellungen gewähltes Cloud-Modell wird
+  abgelehnt: „Das gewählte Modell läuft nicht lokal; Übersetzungen nutzen nur lokale Modelle.“
+  Fehlt ein lokales Modell, kommt eine Meldung, kein Ausweichen in die Cloud.
+- Deshalb läuft hier kein Dienstaufruf: Der Inhalt verlässt den M4 nicht. Das entspricht der
+  Regel für `localModels` oben – nur nimmt die App die Kennzeichnung des Routers statt der Plugin-Option.
+- **„Im Chat weiterarbeiten“** öffnet einen normalen Chat mit Ausgangstext und Ergebnis. Dort gilt
+  alles aus Abschnitt 2: Mit einem Cloud-Modell wird gedeckt und geprüft wie in jedem Chat.
+- **Im Chat** übersetzt der Skill `uebersetzen` Dokumente mit dem Modell des Chats. Die Stücke
+  kommen als Werkzeugergebnis zum Modell und werden wie jedes Werkzeugergebnis gedeckt; die
+  geschriebene Datei bekommt die echten Werte zurück (Abschnitt 6).
+- Ein Ausweichen auf ein Cloud-Modell in der App gibt es nicht. Käme es später, muss es über
+  eine opencode-Sitzung laufen, also mit Deckung wie ein Chat (offene Entscheidung im Vorschlag).
+
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt

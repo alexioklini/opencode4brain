@@ -1,0 +1,25 @@
+{
+  "name": "opencode-uebersetzungen",
+  "version": "1.0.0",
+  "description": "Translations (Übersetzungen) for the Brain-Agent app and for chats: skill uebersetzen with scripts/uebersetzen.py (Python standard library), which cuts Word, PowerPoint, Excel, PDF and text files into pieces and writes the translated pieces back into a copy with the layout kept; brain-setup shows the page »Übersetzungen« when the skill is installed",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "exports": {
+    "./server": "./server.js"
+  },
+  "files": [
+    "server.js",
+    "skills/",
+    "install.sh",
+    "install.ps1",
+    "README.md"
+  ],
+  "engines": {
+    "opencode": ">=2.4.1"
+  },
+  "scripts": {
+    "check": "node --test test/*.test.mjs && python3 -m unittest discover -s test -p \"test_*.py\"",
+    "test": "node --test test/*.test.mjs && python3 -m unittest discover -s test -p \"test_*.py\""
+  }
+}

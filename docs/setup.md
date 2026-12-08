@@ -1600,3 +1600,81 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   `POST /api/skills/chat` und `POST /api/connectors/chat` mit `{"cap": {"session", "name"?, "on"?, "reset"?}}` →
   `{"items": [{"name", "title", "on", "preset", "state"?}], "changed", "warning"?}`. Ereignisse: `GET /api/connectors/events` (oben). Nach jeder Änderung sendet die App
   das Ereignis `faehigkeiten`.
+
+## 17. Übersetzungen (noch nicht veröffentlicht)
+
+Die Seite „Übersetzungen“ ersetzt DeepL und DeepL Write lokal. Sie erscheint links nur, wenn das
+Plugin `opencode-uebersetzungen` installiert ist: Es legt den Skill `uebersetzen` mit
+`scripts/uebersetzen.py` nach `<configDir>/skills/uebersetzen/`. Gibt es das Skript, gilt das Plugin als
+installiert (`uInstalled`). Den Entwurf mit Begründungen, den Vergleich mit DeepL und die Grenzen
+beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
+
+- **Reiter:**
+  - **Text übersetzen:** zwei Spalten; „Beim Tippen“ übersetzt etwa 1 s nach der letzten Taste,
+    bis 5000 Zeichen. Weitere Bedienelemente:
+    - „Sprache erkennen“ zeigt „Erkannt: …“;
+    - ⇄ tauscht die Sprachen;
+    - Anrede (automatisch, Sie, du);
+    - Stil;
+    - das Ergebnis ist änderbar; „Andere Formulierung“ zeigt bis zu drei Vorschläge für ein
+      markiertes Wort oder einen markierten Satz.
+  - **Text verbessern:**
+    - Ton: Verbessern, Nur korrigieren, Einfach, Geschäftlich, Akademisch, Locker, Freundlich,
+      Diplomatisch, Selbstbewusst;
+    - Anrede;
+    - „Änderungen zeigen“ (Wörter rot gestrichen, grün neu).
+  - **Audio:** eine Datei (bis 25 MB) oder eine Aufnahme im Fenster. Daraus wird Text mit
+    Zeitangaben; mit „Anschließend übersetzen“ kommt die Übersetzung dazu. „Untertitel kopieren“
+    gibt SRT.
+  - **Dokumente:** Word, PowerPoint, Excel, PDF, Text, Markdown. Die Übersetzung liegt neben dem
+    Original als `<Name> (<Sprache>).<ext>` im selben Format und überschreibt nie etwas.
+    „Öffnen“ und „Im Ordner zeigen“ führen hin.
+  - **Glossar:** Begriff → Übersetzung, für eine Sprache oder alle; gilt für Text, Audio und
+    Dokumente.
+- **Verlauf** je Reiter: einklappbar, „Löschen“ je Eintrag; 100 bleiben.
+- **„Im Chat weiterarbeiten“** öffnet einen normalen Chat mit Ausgangstext und Ergebnis.
+- **Einstellungen:** „Bevorzugte Zielsprache“ und je Zweck ein lokales Modell; „Automatisch“
+  ist die Vorgabe. Die drei Zwecke sind:
+  - Übersetzen;
+  - Schreiben, Stil und Anrede;
+  - Audio in Text.
+- **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
+  sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
+  - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit
+    `translate`). Es übersetzt über `chat/completions` mit der Systemzeile
+    `to=<code> [from=<code>]`, zeilenweise in Stapeln unter 8000 Zeichen. Die Zeilenzahl wird
+    geprüft.
+  - **Mit Stil, Anrede oder Glossarbegriff und zum Verbessern:** das lokale Sprachmodell
+    (`apple-fm-system`), in Stücken von 2500 Zeichen. Dasselbe Modell erkennt die Sprache und
+    schlägt andere Formulierungen vor.
+  - **Audio:** Whisper (`/v1/audio/transcriptions`, `verbose_json` mit Abschnitten).
+  - Fehlercodes des Routers werden zu deutschen Sätzen. Ein fehlendes Sprachpaket bei Apple
+    Translation meldet „Diese Sprache ist für die Übersetzung noch nicht eingerichtet.“
+- **Dokumente:** Die App ruft das Skript des Skills mit der Python der gemeinsamen Umgebung auf
+  (`wikiPython`). Die Schritte:
+  1. `extract` legt die Stücke in `uebersetzungen/arbeit/<id>/teil-N.json` ab.
+  2. Jedes Stück wird übersetzt; das Sprachmodell bekommt dabei die Marken ⟦n⟧, die Formatierung
+     tragen.
+  3. Die Ergebnisse gehen nach `uebersetzt-N.json`.
+  4. `apply` schreibt die Datei.
+- **Ablage** unter `~/.brain-setup/uebersetzungen/`:
+  - `einstellungen.json` (mit Glossar);
+  - `verlauf/<id>.json` je Auftrag (`id` = `JJJJMMTT-hhmmss-xxxxxx`);
+  - `arbeit/<id>/` (wird mit dem Eintrag gelöscht);
+  - `aufnahmen/`.
+  - Ein Live-Auftrag, den der nächste ersetzt hat, wird nicht wieder gespeichert.
+- **Schnittstelle** (ohne Admin-Schlüssel, wie ein Chat):
+  - `GET /api/uebersetzungen[?refresh=1]` →
+    `{installed, settings, languages, jobs, models, models_error?}`;
+  - `POST /api/uebersetzungen/start` mit `{"ue": {kind, text|file, from, to, style, formality,
+    translate, live, replace}}` → der Auftrag. Er läuft im Hintergrund; jede Stufe sendet das
+    Ereignis `uebersetzungen`.
+  - `POST /api/uebersetzungen/delete|settings|chat|open|alternativen`;
+  - `POST /api/uebersetzungen/aufnahme` mit dem Ton als Rohdaten → `{file}`.
+- **Tests:**
+  - `uebersetzungen_test.go` und `uebersetzungen_extra_test.go`: nachgebauter Router mit lokalen
+    Modellen und einem Cloud-Modell. Geprüft wird, dass nie das Cloud-Modell gerufen wird, außerdem
+    Sprachpaket-Meldung, Audio, Dokument, Glossar, Anrede, Erkennung und Live-Ersetzen.
+  - `uebersetzungen_ui_test.go`: Seite ohne Interna, Anfragen, Änderungsansicht, SRT, Glossar.
+  - Im Plugin: `npm run check` (`node --test` und `python -m unittest`, mit
+    python-docx/python-pptx/openpyxl/pdfplumber/reportlab auch die Formattests).

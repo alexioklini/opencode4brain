@@ -1,0 +1,63 @@
+{
+  "S1": [
+    "Brain-Agent bekommt einen neuen Bereich: Übersetzungen.",
+    "Er übersetzt Text, Audio und Dokumente.",
+    "Und er verbessert Texte, wie DeepL Write.",
+    "Die Arbeit machen die lokalen Modelle auf dem M4. Nichts geht an einen fremden Dienst."
+  ],
+  "S2": [
+    "Links im Menü steht der neue Eintrag Übersetzungen.",
+    "Sie tippen links Ihren Text.",
+    "Nach einer kurzen Pause steht rechts die Übersetzung.",
+    "Die Sprache wird von selbst erkannt.",
+    "Sie wählen Sie oder du, und einen Stil.",
+    "Begriffe aus dem Glossar werden immer gleich übersetzt."
+  ],
+  "S3": [
+    "Text verbessern bleibt in derselben Sprache.",
+    "Sie wählen: nur korrigieren, oder einen Ton wie geschäftlich oder freundlich.",
+    "Rechts sind die Änderungen markiert. Rot ist gestrichen, grün ist neu.",
+    "Ein Klick auf ein grünes Wort zeigt andere Formulierungen."
+  ],
+  "S4": [
+    "Dokumente behalten ihr Format.",
+    "Ein Word-Vertrag bleibt eine Word-Datei, mit Tabellen, Fußzeilen und Fettdruck mitten im Satz.",
+    "Eine Präsentation behält Folien, Bilder und Notizen. Wird ein Text länger, wird er im Feld kleiner.",
+    "In einer Excel-Preisliste bleiben Formeln, Zahlen und Formate.",
+    "Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in einer einheitlichen Schrift.",
+    "Beträge, Datumsangaben und Adressen werden nicht angefasst."
+  ],
+  "S5": [
+    "Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei.",
+    "Daraus wird Text mit Zeitangaben.",
+    "Auf Wunsch kommt die Übersetzung dazu.",
+    "Die Zeitangaben lassen sich als Untertitel kopieren."
+  ],
+  "S6": [
+    "Im Glossar legen Sie feste Übersetzungen fest, für eine Sprache oder für alle.",
+    "Sie gelten für Text, Audio und Dokumente.",
+    "Der Verlauf zeigt, was Sie zuletzt übersetzt haben.",
+    "Mit Im Chat weiterarbeiten geht es im normalen Chat weiter."
+  ],
+  "S7": [
+    "So läuft es ab.",
+    "Brain-Agent schickt den Text über den Router an die lokalen Modelle.",
+    "Die Apple-Übersetzung übersetzt. Ein lokales Sprachmodell schreibt Stil, Anrede und Glossar. Whisper macht aus Sprache Text.",
+    "Lokal heißt: der Text verlässt das Haus nicht.",
+    "Geht es im Chat mit einem Cloud-Modell weiter, schützt der PII-Schutz wie immer."
+  ],
+  "S8": [
+    "Zusammengefasst.",
+    "Text übersetzen und verbessern, live in zwei Spalten.",
+    "Dokumente im eigenen Format, Audio mit Zeitangaben.",
+    "Glossar, Anrede und Verlauf. Alles lokal."
+  ],
+  "_spoken": {
+    "DeepL": "Diep-Ell",
+    "M4": "M vier",
+    "PDF": "P D F",
+    "PII": "P I I",
+    "Whisper": "Wisper",
+    "Apple": "Äppl"
+  }
+}

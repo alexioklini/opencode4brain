@@ -13,7 +13,7 @@ import (
 
 func TestWindowScriptsDefineWhatTheyCall(t *testing.T) {
 	var all strings.Builder
-	for _, f := range []string{"ui/local.js", "ui/steward.js", "ui/wissen.js", "ui/faehigkeiten.js", "ui/agentcaps.js", "ui/boards.js", "ui/boards_central.js", "ui/boardchat.js", "ui/pii.js", "ui/app.js"} {
+	for _, f := range []string{"ui/local.js", "ui/steward.js", "ui/wissen.js", "ui/uebersetzungen.js", "ui/faehigkeiten.js", "ui/agentcaps.js", "ui/boards.js", "ui/boards_central.js", "ui/boardchat.js", "ui/pii.js", "ui/app.js"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -41,7 +41,7 @@ func TestWindowScriptsDefineWhatTheyCall(t *testing.T) {
 	builtin := map[string]bool{}
 	for _, b := range strings.Fields(`if for while switch return function typeof catch Promise Number String Boolean Object Array Date Math JSON
 		parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent setTimeout setInterval clearTimeout clearInterval fetch
-		EventSource URLSearchParams RegExp Error DOMParser XMLSerializer MutationObserver Intl new delete in of
+		EventSource URLSearchParams Blob MediaRecorder RegExp Error DOMParser XMLSerializer MutationObserver Intl new delete in of
 		drawBoard`) { // drawBoard: board.js of the plugin opencode-ansichten, loaded by boards.js when needed
 		builtin[b] = true
 	}

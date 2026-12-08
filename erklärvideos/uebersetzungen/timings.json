@@ -1,0 +1,227 @@
+{
+ "S1": {
+  "beats": [
+   {
+    "text": "Brain-Agent bekommt einen neuen Bereich: Übersetzungen.",
+    "start": 0.5,
+    "dur": 3.065
+   },
+   {
+    "text": "Er übersetzt Text, Audio und Dokumente.",
+    "start": 4.015,
+    "dur": 2.554
+   },
+   {
+    "text": "Und er verbessert Texte, wie DeepL Write.",
+    "start": 7.019,
+    "dur": 2.496
+   },
+   {
+    "text": "Die Arbeit machen die lokalen Modelle auf dem M4. Nichts geht an einen fremden Dienst.",
+    "start": 9.965,
+    "dur": 4.957
+   }
+  ],
+  "total": 15.923
+ },
+ "S2": {
+  "beats": [
+   {
+    "text": "Links im Menü steht der neue Eintrag Übersetzungen.",
+    "start": 0.5,
+    "dur": 2.868
+   },
+   {
+    "text": "Sie tippen links Ihren Text.",
+    "start": 3.818,
+    "dur": 1.463
+   },
+   {
+    "text": "Nach einer kurzen Pause steht rechts die Übersetzung.",
+    "start": 5.731,
+    "dur": 2.763
+   },
+   {
+    "text": "Die Sprache wird von selbst erkannt.",
+    "start": 8.944,
+    "dur": 1.846
+   },
+   {
+    "text": "Sie wählen Sie oder du, und einen Stil.",
+    "start": 11.24,
+    "dur": 2.206
+   },
+   {
+    "text": "Begriffe aus dem Glossar werden immer gleich übersetzt.",
+    "start": 13.896,
+    "dur": 2.856
+   }
+  ],
+  "total": 17.752
+ },
+ "S3": {
+  "beats": [
+   {
+    "text": "Text verbessern bleibt in derselben Sprache.",
+    "start": 0.5,
+    "dur": 2.31
+   },
+   {
+    "text": "Sie wählen: nur korrigieren, oder einen Ton wie geschäftlich oder freundlich.",
+    "start": 3.26,
+    "dur": 4.098
+   },
+   {
+    "text": "Rechts sind die Änderungen markiert. Rot ist gestrichen, grün ist neu.",
+    "start": 7.809,
+    "dur": 3.878
+   },
+   {
+    "text": "Ein Klick auf ein grünes Wort zeigt andere Formulierungen.",
+    "start": 12.136,
+    "dur": 3.274
+   }
+  ],
+  "total": 16.41
+ },
+ "S4": {
+  "beats": [
+   {
+    "text": "Dokumente behalten ihr Format.",
+    "start": 0.5,
+    "dur": 1.718
+   },
+   {
+    "text": "Ein Word-Vertrag bleibt eine Word-Datei, mit Tabellen, Fußzeilen und Fettdruck mitten im Satz.",
+    "start": 2.668,
+    "dur": 5.747
+   },
+   {
+    "text": "Eine Präsentation behält Folien, Bilder und Notizen. Wird ein Text länger, wird er im Feld kleiner.",
+    "start": 8.865,
+    "dur": 5.735
+   },
+   {
+    "text": "In einer Excel-Preisliste bleiben Formeln, Zahlen und Formate.",
+    "start": 15.051,
+    "dur": 3.692
+   },
+   {
+    "text": "Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in einer einheitlichen Schrift.",
+    "start": 19.193,
+    "dur": 6.861
+   },
+   {
+    "text": "Beträge, Datumsangaben und Adressen werden nicht angefasst.",
+    "start": 26.504,
+    "dur": 3.646
+   }
+  ],
+  "total": 31.149
+ },
+ "S5": {
+  "beats": [
+   {
+    "text": "Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei.",
+    "start": 0.5,
+    "dur": 4.017
+   },
+   {
+    "text": "Daraus wird Text mit Zeitangaben.",
+    "start": 4.967,
+    "dur": 2.125
+   },
+   {
+    "text": "Auf Wunsch kommt die Übersetzung dazu.",
+    "start": 7.542,
+    "dur": 1.974
+   },
+   {
+    "text": "Die Zeitangaben lassen sich als Untertitel kopieren.",
+    "start": 9.965,
+    "dur": 3.088
+   }
+  ],
+  "total": 14.054
+ },
+ "S6": {
+  "beats": [
+   {
+    "text": "Im Glossar legen Sie feste Übersetzungen fest, für eine Sprache oder für alle.",
+    "start": 0.5,
+    "dur": 4.168
+   },
+   {
+    "text": "Sie gelten für Text, Audio und Dokumente.",
+    "start": 5.118,
+    "dur": 2.879
+   },
+   {
+    "text": "Der Verlauf zeigt, was Sie zuletzt übersetzt haben.",
+    "start": 8.447,
+    "dur": 2.879
+   },
+   {
+    "text": "Mit Im Chat weiterarbeiten geht es im normalen Chat weiter.",
+    "start": 11.777,
+    "dur": 3.541
+   }
+  ],
+  "total": 16.318
+ },
+ "S7": {
+  "beats": [
+   {
+    "text": "So läuft es ab.",
+    "start": 0.5,
+    "dur": 1.08
+   },
+   {
+    "text": "Brain-Agent schickt den Text über den Router an die lokalen Modelle.",
+    "start": 2.03,
+    "dur": 3.355
+   },
+   {
+    "text": "Die Apple-Übersetzung übersetzt. Ein lokales Sprachmodell schreibt Stil, Anrede und Glossar. Whisper macht aus Sprache Text.",
+    "start": 5.835,
+    "dur": 7.221
+   },
+   {
+    "text": "Lokal heißt: der Text verlässt das Haus nicht.",
+    "start": 13.506,
+    "dur": 2.74
+   },
+   {
+    "text": "Geht es im Chat mit einem Cloud-Modell weiter, schützt der PII-Schutz wie immer.",
+    "start": 16.696,
+    "dur": 4.528
+   }
+  ],
+  "total": 22.224
+ },
+ "S8": {
+  "beats": [
+   {
+    "text": "Zusammengefasst.",
+    "start": 0.5,
+    "dur": 0.952
+   },
+   {
+    "text": "Text übersetzen und verbessern, live in zwei Spalten.",
+    "start": 1.902,
+    "dur": 2.844
+   },
+   {
+    "text": "Dokumente im eigenen Format, Audio mit Zeitangaben.",
+    "start": 5.196,
+    "dur": 3.146
+   },
+   {
+    "text": "Glossar, Anrede und Verlauf. Alles lokal.",
+    "start": 8.793,
+    "dur": 2.728
+   }
+  ],
+  "total": 12.521
+ }
+}
