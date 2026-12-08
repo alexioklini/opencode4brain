@@ -768,13 +768,21 @@ def gui_job(app, rep, fall, prev):
     if (fall.get("args") or {}).get("kein_auftrag"):
         return None
     known, end = set(prev.get("jobs") or []), time.time() + 20
+    live = []
     while time.time() < end:
-        new = [j for j in view(app).get("jobs") or [] if j["id"] not in known and not j.get("live")]
+        jobs = [j for j in view(app).get("jobs") or [] if j["id"] not in known]
+        new = [j for j in jobs if not j.get("live")]
+        live = [j for j in jobs if j.get("live")]
         if new:
             job = new[0]
             rep.step("Auftrag aus dem Fenster: %s (%s, %s)" % (job["id"], job.get("kind"), job.get("state")))
             return follow(app, rep, job["id"]) or job
         time.sleep(1)
+    if live:
+        # »Beim Tippen«: the window translated while the text was typed; that is the result.
+        job = live[0]
+        rep.step("Übersetzt beim Tippen: %s (%s, %s)" % (job["id"], job.get("kind"), job.get("state")))
+        return follow(app, rep, job["id"]) or job
     rep.fail("das Fenster hat keinen Auftrag gestartet", "app")
     return None
 

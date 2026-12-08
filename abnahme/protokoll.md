@@ -8,3 +8,5 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 
 | Datum | Beta | VM | Bereich | Ergebnis | InfraScout-Sitzung | Hinweis |
 |---|---|---|---|---|---|---|
+| 2026-12-08 | 69 | mac-test | uebersetzungen | nicht bestanden | 419a54ca-b795-4dfc-9274-dc90d752caf5 | Fälle 1–53; Apple-Dokumente (Spracherkennung „cs“ → 500), Cloud-Fenster ohne PII-Prüfung, Audio ohne Sprachmodell, Treiberlücken (Cloud-Bestätigung, Modellwahl, Aufräumen) |
+| 2026-12-08 | 69 | win-test | uebersetzungen | nicht bestanden | 9697748a-c171-43e2-87e2-18414243cf25 | Fälle 1–53; Apple-Dokumente (500), Router-Sperre nach Inhaltsfehler, Werte unmaskiert in der Cloud, PII-Dialog bleibt offen, Treiberlücken |

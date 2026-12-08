@@ -8,6 +8,8 @@
     GUI cases ([GUI] in --liste) operate the window: abnahme-gui on the host runs them and calls
     --vorbereite and --pruefe <area>/<id> in the guest.
                       [--ohne fenster,pii]            skip cases that need these (no window, …)
+    python abnahme.py --aufraeumen [--aus DIR]        before a run: everything of the VM's test user
+                                                      goes (lib/aufraeumen.py); exit 3 = wrong user
 
 The last line of a case is »ERGEBNIS: ok|FEHLER – reason«, the exit code 0 or 1. With macOS the
 area's Python (e.g. ~/.config/opencode/python-env/uebersetzungen/venv/bin/python) has PyMuPDF.
@@ -38,6 +40,7 @@ def main(argv=None):
     p.add_argument("--vorbereite", metavar="BEREICH/ID", help="GUI case, in the guest: settings, PII decisions, files")
     p.add_argument("--pruefe", metavar="BEREICH/ID", help="GUI case, in the guest: check the job the window started")
     p.add_argument("--zeigen", action="store_true", help="bring the window with the page to the front")
+    p.add_argument("--aufraeumen", action="store_true", help="delete everything of the VM's test user (abnahme-mac/-win)")
     p.add_argument("--aus", default="")
     p.add_argument("--ohne", default="", help="cases that need these are skipped (comma-separated)")
     p.add_argument("--alle-plattformen", action="store_true", help="--liste: also the cases of other platforms")
@@ -53,6 +56,9 @@ def main(argv=None):
             return 0
         if a.zeigen:
             return runner.show_window()
+        if a.aufraeumen:
+            import aufraeumen
+            return aufraeumen.main(out)
         if a.vorbereite or a.pruefe:
             area, _, case_id = (a.vorbereite or a.pruefe).partition("/")
             cases, module = runner.load_area(area)

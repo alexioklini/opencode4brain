@@ -313,6 +313,23 @@ func num(s map[string]any, k string, def float64) float64 {
 	return def
 }
 
+// others: the step's »oder« (one text or a list), what to click when the first is not there.
+func others(s map[string]any) []string {
+	switch v := s["oder"].(type) {
+	case string:
+		return []string{v}
+	case []any:
+		var out []string
+		for _, x := range v {
+			if t, ok := x.(string); ok && t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 func flag1(s map[string]any, k string) bool {
 	v, _ := s[k].(bool)
 	return v
@@ -462,7 +479,30 @@ func (d *driver) do(s map[string]any) error {
 	case "fenster":
 		return d.guestRun("--zeigen")
 	case "klicke":
-		return d.clickText(d.fill(str(s, k)), str(s, "rolle"), s)
+		alts := others(s)
+		if len(alts) == 0 {
+			return d.clickText(d.fill(str(s, k)), str(s, "rolle"), s)
+		}
+		// »oder«: what the window shows instead (text left from an earlier case, the model
+		// already chosen); each is looked for briefly, the last one with the full lookup time.
+		short := map[string]any{"max_s": 3.0}
+		for key, v := range s {
+			if key != "max_s" {
+				short[key] = v
+			}
+		}
+		targets := append([]string{str(s, k)}, alts...)
+		var err error
+		for i, t := range targets {
+			opts := short
+			if i == len(targets)-1 {
+				opts = s
+			}
+			if err = d.clickText(d.fill(t), str(s, "rolle"), opts); err == nil {
+				return nil
+			}
+		}
+		return err
 	case "tippe":
 		return d.typeText(str(s, k))
 	case "taste":
@@ -604,6 +644,11 @@ func (d *driver) run() int {
 	if err := d.guestRun("--vorbereite", d.area+"/"+d.id); err != nil {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
 		return d.finish()
+	}
+	// what an earlier case left open (a dialog, a menu) goes first
+	for i := 0; i < 2; i++ {
+		_ = d.key("escape")
+		time.Sleep(d.pause)
 	}
 	d.shot("start")
 	for i, s := range steps {

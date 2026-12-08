@@ -10,10 +10,17 @@ import { gate, missingRuns, parseProtocol, passed, protocolLine } from "../abnah
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
+// the real protocol's header only: its rows are real runs, the tests bring their own
+function header() {
+  const text = readFileSync(path.join(root, "abnahme", "protokoll.md"), "utf8")
+  const at = text.indexOf("|---")
+  return text.slice(0, text.indexOf("\n", at) + 1)
+}
+
 function folder(lines = []) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "abnahme-gate-"))
   writeFileSync(path.join(dir, "bereiche.json"), JSON.stringify({ vms: ["mac-test", "win-test"], bereiche: { uebersetzungen: {}, wiki: {} } }))
-  writeFileSync(path.join(dir, "protokoll.md"), readFileSync(path.join(root, "abnahme", "protokoll.md"), "utf8") + lines.map((l) => protocolLine(l)).join(""))
+  writeFileSync(path.join(dir, "protokoll.md"), header() + lines.map((l) => protocolLine(l)).join(""))
   return dir
 }
 const run = (beta, vm, area, result) => ({ date: "2026-12-08", beta, vm, area, result, session: "s-1", note: "" })

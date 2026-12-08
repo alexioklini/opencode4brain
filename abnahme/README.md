@@ -40,6 +40,35 @@ Zeit, `result.json`, `screenshot.png` (wenn möglich) und die Ergebnisse, etwa d
 Die letzte Zeile ist `ERGEBNIS: ok` oder `ERGEBNIS: FEHLER – <Grund>`, der Rückgabewert 0 oder 1.
 `--ohne fenster,pii` überspringt Fälle, die das brauchen (gilt als ok, „übersprungen“).
 
+## Vor jedem Lauf: aufräumen
+
+```sh
+python abnahme.py --aufraeumen --aus <Ordner>
+```
+
+Im Gast, vor dem ersten Fall eines Laufs. Jede VM arbeitet als eigener Router-Testnutzer
+(`mac-test` = `abnahme-mac`, `win-test` = `abnahme-win`, Schlüssel in `nutzer.key`). Zuerst fragt
+das Aufräumen den PII-Dienst (`GET /v1/me` mit `nutzer.key`), wer das ist, und den Router
+(`/v1/agents/me` über die App), ob er dasselbe sagt. Passt der Name nicht zur Plattform oder ist
+`/v1/me` nicht erreichbar: **nichts wird gelöscht**, Rückgabewert 3, „falscher Nutzer: <Name>“.
+
+Dann geht alles dieses Nutzers (`lib/aufraeumen.py`):
+
+| Art | Weg |
+|---|---|
+| Übersetzungen | App `uebersetzungen/cancel`, `uebersetzungen/delete`; Ergebnisdateien nur in den Testordnern (`--aus`, `/Users/Shared/abn` bzw. `C:\Users\Public\abn`) |
+| Wissen | App `wissen/remove` (zentral verwaltete bleiben) |
+| Agenten, KI-Applikationen, Ausführungen | App `local/delete`, `exec/delete` |
+| Automationen | App `automations/delete` (die der IT bleiben) |
+| Einreichungen | App `router` → `/submissions/<id>/withdraw` (nur offene) |
+| Chats | opencode-Dienst (`service.json`) `DELETE /api/session/<id>`, auch archivierte |
+| PII | PII-Dienst mit `nutzer.key`: offene Prüfungen schließen, `DELETE /v1/sessions/<id>` (gelistete und jeder gelöschte Chat bzw. `uebersetzung-<Auftrag>`), `POST /v1/decisions/reset-matching`, eigene Spaltenregeln |
+
+Danach wird jede Art neu gelistet. Je Art eine Zeile `Chats: 4 gelöscht, 0 übrig`, dahinter, was
+nicht diesem Nutzer gehört und bleibt (IT, Kollegen, Teams, für alle). Letzte Zeile
+`AUFRÄUMEN: ok` oder `AUFRÄUMEN: FEHLER – übrig: …` (Rückgabewert 1); dasselbe in
+`<aus>/aufraeumen/bericht.txt`. Kein Schlüssel, kein Passwort, kein PII-Wert wird ausgegeben.
+
 ## GUI-Fälle: das Fenster bedienen wie ein Mensch
 
 Fälle mit `"code": "gui"` (in `--liste` mit `[GUI]`) laufen nicht im Gast, sondern vom iMac-Host
@@ -146,7 +175,7 @@ danach `python3 -m unittest discover -s abnahme/test` und der Stand-in-Test des 
 ## Selbsttests
 
 ```sh
-python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung
+python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung, Aufräumen
 (cd abnahme && go test ./...)                                      # GUI-Treiber gegen nachgebautes osmates
 node --test test/abnahme-gate.test.mjs                             # die Freigabe-Sperre
 cd setup && BRAIN_SETUP_NO_AGENT=1 BRAIN_UE_QA_PYTHON=<python mit PyMuPDF> go test -run TestQABank .
