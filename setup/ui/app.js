@@ -143,6 +143,7 @@ function listen() {
     else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); loadEvents(); loadBoards(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
     else if (ev.kind === 'boardpreview') { previewEvent(); }
     else if (ev.kind === 'wissen') { wissenEvent(); }
+    else if (ev.kind === 'uebersetzungen') { ueEvent(); }
     else if (ev.kind === 'faehigkeiten') { faehEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
@@ -478,6 +479,7 @@ function drawSide() {
   }
   html += wissenSide(searching);
   html += faehSide();
+  html += ueSide(); // »Übersetzungen«, where the plugin is installed (uebersetzungen.js)
   html += '<div class="sep"></div>';
 
   if (state.chats === null && !state.chatsError) html += '<div class="empty"><span class="spinner small"></span> Lade Chats …</div>';
@@ -672,6 +674,7 @@ function drawPane() {
   else if (v.kind === 'skills' || v.kind === 'connectors') { $('main').innerHTML = faehPage(v.kind); bindFaeh(v.kind); }
   else if (v.kind === 'skill') { $('main').innerHTML = skillPage(v.id); bindSkill(v.id); }
   else if (v.kind === 'connector') { $('main').innerHTML = connectorPage(v.id); bindConnector(v.id); }
+  else if (v.kind === 'uebersetzungen') { $('main').innerHTML = uePage(); bindUe(); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
@@ -1946,6 +1949,7 @@ loadAgents();
 loadAutos();
 loadLocal();
 loadWissen();
+loadUe();
 loadSkills();
 loadConnectors();
 loadBoards();

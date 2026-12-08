@@ -36,6 +36,10 @@ function piiEvent(data) {
   if (!piiState.review || !data || !data.reviewID) return;
   var f = state.frame;
   var shown = isView('chat') && (data.sessionID === state.view.id || (f && data.sessionID === f.session));
+  // A translation with »Cloud« (uebersetzungen_cloud.go) waits for the same review on its page.
+  if (!shown && /^uebersetzung-/.test(data.sessionID) && isView('uebersetzungen')) {
+    shown = ((state.ue || {}).jobs || []).some(function (j) { return 'uebersetzung-' + j.id === data.sessionID; });
+  }
   if (!shown) return;
   // The review comes first: an open /pii makes way for it.
   if (piiState.open && piiState.open.kind === 'findings') piiState.open.close();

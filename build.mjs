@@ -6,6 +6,7 @@
 //                             and release/opencode-make-it-click-<version>.zip (from make-it-click/)
 //                             and release/opencode-ansichten-<version>.zip (from ansichten/)
 //                             and release/opencode-konnektoren-<version>.zip (from konnektoren/)
+//                             and release/opencode-uebersetzungen-<version>.zip (from uebersetzungen/)
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync as writeDirect } from "node:fs"
 import path from "node:path"
@@ -88,11 +89,11 @@ if (process.argv.includes("--zip")) {
   rmSync(stage, { recursive: true, force: true })
   console.log("zipped", zip)
 
-  // The wiki, make-it-click, ansichten and konnektoren are packages of their own (wiki/, make-it-click/, ansichten/,
-  // konnektoren/) with their own version and zip. Their files list is what a Git install gets, so the zip carries
+  // The wiki, make-it-click, ansichten, konnektoren and uebersetzungen are packages of their own (wiki/,
+  // make-it-click/, ansichten/, konnektoren/, uebersetzungen/) with their own version and zip. Their files list is what a Git install gets, so the zip carries
   // the same set. konnektoren/ keeps its two built halves in Git: they must be what its src/ gives.
   execFileSync("node", [path.join(root, "konnektoren", "build.mjs"), "--check"], { stdio: "inherit" })
-  for (const folder of ["wiki", "make-it-click", "ansichten", "konnektoren"]) {
+  for (const folder of ["wiki", "make-it-click", "ansichten", "konnektoren", "uebersetzungen"]) {
     const own = path.join(root, folder)
     const part = JSON.parse(readFileSync(path.join(own, "package.json"), "utf8"))
     for (const entry of ["package.json", ...part.files]) {

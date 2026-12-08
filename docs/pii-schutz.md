@@ -1062,6 +1062,48 @@ des Aufrufs, aus dem die Spalte kam, und kann Werte aus anderen Chats tragen; di
   Kennzeichnung wird nicht erkannt; eine Datei, die eine Kennzeichnung nur zitiert, wird
   gesperrt.
 
+### 8.1 Übersetzungen in der App (noch nicht veröffentlicht)
+
+Die Seite „Übersetzungen“ der App (Plugin `opencode-uebersetzungen`, [`docs/vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md))
+schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber **nur an lokale Modelle**:
+
+- „Lokal“ entscheidet der Router selbst. Jeder Anbieter trägt dort `is_local` (Tabelle `providers`,
+  `llm-router/router/db.py`); `GET /v1/models` gibt das Feld je Modell mit
+  (`llm-router/router/proxy.py`). Lokal sind die Dienste auf dem M4: `apple-fm-agent` (Apple
+  Translation `apple-translate`, Apple Foundation Models `apple-fm-system`), `local-mlx-whisper`
+  und `apple-speech`.
+- Die App liest die Modellliste und nimmt nur Modelle mit `is_local: true`
+  (`uPick` in `setup/uebersetzungen.go`). Ein in den Einstellungen gewähltes Cloud-Modell wird
+  abgelehnt: „Das gewählte Modell läuft nicht lokal; Übersetzungen nutzen nur lokale Modelle.“
+  Fehlt ein lokales Modell, kommt eine Meldung, kein Ausweichen in die Cloud.
+- Deshalb läuft hier kein Dienstaufruf: Der Inhalt verlässt den M4 nicht. Das entspricht der
+  Regel für `localModels` oben – nur nimmt die App die Kennzeichnung des Routers statt der Plugin-Option.
+- **„Im Chat weiterarbeiten“** öffnet einen normalen Chat mit Ausgangstext und Ergebnis. Dort gilt
+  alles aus Abschnitt 2: Mit einem Cloud-Modell wird gedeckt und geprüft wie in jedem Chat.
+- **Im Chat** übersetzt der Skill `uebersetzen` Dokumente mit dem Modell des Chats. Die Stücke
+  kommen als Werkzeugergebnis zum Modell und werden wie jedes Werkzeugergebnis gedeckt; die
+  geschriebene Datei bekommt die echten Werte zurück (Abschnitt 6).
+- Ein stilles Ausweichen auf ein Cloud-Modell gibt es nicht.
+- **„Cloud“ je Auftrag (Phase 1, `setup/uebersetzungen_cloud.go`):** Wer es wählt, schickt den
+  Text durch **denselben Weg wie ein Chat**:
+  - Die Seite bietet „Cloud“ nur an, wenn der PII-Schutz eingerichtet ist (`vaultURL` und
+    Schlüssel, nicht `protect: false`); das Backend lehnt sonst ab.
+  - `POST /v1/anonymize` mit der Sitzung `uebersetzung-<Auftrag>`, `mode: "full"`,
+    `interactive` wie `autoReview`, `confidential: true`. Ein Dokument geht mit allen Stücken in
+    **einem** Aufruf, also in einer Prüfung.
+  - Eine Prüfung sendet das Fenster-Ereignis `pii`; die Seite „Übersetzungen“ öffnet den
+    **gemeinsamen Prüfdialog** (`ui/pii.js` mit `ui/pii-core.js`, unverändert; nur `piiEvent`
+    nimmt auch diese Sitzung an). Der Auftrag wartet mit `/v1/review/{id}/wait` und maskiert
+    danach ohne Rückfrage neu – wie der Server-Teil.
+  - „Streng vertraulich“ wird nicht gesendet.
+  - Das Cloud-Modell bekommt die Anweisung, Platzhalter Zeichen für Zeichen zu übernehmen.
+    **Trägt die Antwort nicht genau die Platzhalter, die hinausgingen, wird sie verworfen.**
+    Sonst setzt `POST /v1/sessions/{id}/tokens` die echten Werte ein.
+  - Aufnahmen werden immer auf dem Gerät zu Text; nur die Übersetzung des Textes darf in die
+    Cloud. „Lokal“ ruft den PII-Dienst nie.
+  - Achtung bei Änderungen am Prüfdialog: Er lebt an drei Stellen (Terminal, Desktop, App); diese
+    Seite nutzt den der App mit.
+
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt

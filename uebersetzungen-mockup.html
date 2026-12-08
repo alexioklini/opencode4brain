@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brain-Agent – Übersetzungen (Entwurf)</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: #e9e8e4; color: #1d1d1b;
+  -webkit-font-smoothing: antialiased; padding: 20px 24px 40px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; max-width: 1180px; }
+.bar h1 { font-size: 17px; font-weight: 600; margin: 0 8px 0 0; }
+.seg { display: inline-flex; flex-wrap: wrap; background: #d9d7d0; border-radius: 9px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; color: #55534c; }
+.seg button.on { background: #fff; color: #141413; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+#cases { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+#cases button { padding: 5px 9px; font-size: 12.5px; white-space: nowrap; }
+.note { font-size: 12.5px; color: #6b6962; max-width: 1180px; margin: 0 0 14px; min-height: 36px; }
+
+.win { --bg:#faf9f5; --side:#f3f1ea; --card:#fff; --line:rgba(31,30,29,.12); --text:#1f1e1d; --muted:#75736c; --soft:#efede6;
+  --hover:rgba(31,30,29,.05); --sel:#e7e5dc; --ok:#2e8a4f; --ok-soft:#e4f1e7; --err:#b3412e; --err-soft:#f7e4df; --brand:#1f1e1d;
+  max-width: 1180px; height: 760px; border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.18);
+  display: flex; flex-direction: column; background: var(--bg); color: var(--text); position: relative; }
+.titlebar { height: 34px; flex: none; display: flex; align-items: center; padding: 0 12px; background: var(--side); font-size: 12.5px; color: var(--muted); }
+.lights { display: flex; gap: 7px; } .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+.lights i:nth-child(1){background:#fe5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .t { flex: 1; text-align: center; margin-right: 50px; }
+.shell { flex: 1; display: grid; grid-template-columns: 230px minmax(0,1fr); min-height: 0; }
+.side { background: var(--side); padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; overflow: auto; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 10px; font-weight: 600; font-size: 14.5px; }
+.search { margin: 0 4px 8px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; color: var(--muted); font-size: 12.5px; background: var(--card); }
+.nav { display: flex; align-items: center; gap: 9px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left;
+  border-radius: 8px; padding: 6px 8px; cursor: pointer; width: 100%; }
+.nav:hover { background: var(--hover); } .nav.on { background: var(--sel); }
+.nav .n { margin-left: auto; color: var(--muted); font-size: 12px; }
+.side .grp { font-size: 11.5px; color: var(--muted); padding: 10px 8px 2px; }
+.side .chat { color: var(--muted); padding: 5px 8px; font-size: 12.5px; }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nav .i { color: var(--muted); }
+.main { overflow: auto; min-width: 0; position: relative; }
+.page { padding: 22px 30px 40px; max-width: 940px; margin: 0 auto; }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.head h2 { font-size: 20px; font-weight: 650; margin: 0; }
+.head .acts { margin-left: auto; display: flex; gap: 8px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--soft); }
+.btn.pri { background: var(--brand); color: var(--bg); border-color: transparent; }
+.btn.sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.red { color: var(--err); }
+.tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--soft); margin-bottom: 12px; }
+.tabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+.tabs button.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+select, input[type=text] { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; background: var(--card); color: var(--text); }
+.seen { font-size: 12px; color: var(--muted); }
+.sw { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.right { margin-left: auto; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+textarea, .out { width: 100%; min-height: 250px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.55;
+  background: var(--card); color: var(--text); resize: vertical; white-space: pre-wrap; }
+.out.muted { color: var(--muted); }
+.barline { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.acts2 { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; font-size: 13px; }
+ins { text-decoration: none; background: var(--ok-soft); color: var(--ok); border-radius: 3px; padding: 0 1px; cursor: pointer; }
+del { color: var(--err); opacity: .75; }
+mark { background: #f6ecc9; border-radius: 3px; padding: 0 1px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.card h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.row .m { flex: 1; min-width: 0; } .row .m b { display: block; font-weight: 600; } .row .m span { color: var(--muted); font-size: 12.5px; }
+.pill { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--ok-soft); color: var(--ok); }
+.pill.grey { background: var(--soft); color: var(--muted); }
+.kept { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; font-size: 13px; margin-top: 6px; }
+.kept div::before { content: "✓ "; color: var(--ok); }
+.kept div.no::before { content: "– "; color: var(--muted); }
+.kept div.no { color: var(--muted); }
+.doc { display: flex; gap: 14px; }
+.thumb { width: 150px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 10px; font-size: 9px; line-height: 1.3; color: #333; height: 190px; overflow: hidden; }
+.thumb h4 { margin: 0 0 6px; font-size: 11px; }
+.thumb .bar2 { height: 5px; background: #dcd9cf; border-radius: 2px; margin: 4px 0; }
+.thumb.slide { height: 100px; width: 170px; background: #24324a; color: #fff; }
+.thumb table { border-collapse: collapse; width: 100%; } .thumb td { border: 1px solid #ccc; padding: 2px; }
+.seglist { font-size: 13px; }
+.seglist div { display: grid; grid-template-columns: 70px 1fr; gap: 8px; padding: 3px 0; }
+.seglist div span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pop { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 28px rgba(0,0,0,.14); padding: 5px; z-index: 5; min-width: 200px; font-size: 13px; }
+.pop .h { color: var(--muted); font-size: 11.5px; padding: 4px 8px; }
+.pop button { display: block; width: 100%; text-align: left; border: 0; background: transparent; font: inherit; padding: 6px 8px; border-radius: 6px; cursor: pointer; color: var(--text); }
+.pop button:hover { background: var(--hover); }
+.term { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.term:first-of-type { border-top: 0; }
+.term input { flex: 1; }
+.overlay { position: absolute; inset: 0; background: rgba(0,0,0,.25); display: none; align-items: center; justify-content: center; z-index: 9; }
+.overlay.show { display: flex; }
+.sheet { background: var(--bg); border-radius: 12px; padding: 18px 20px; width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.sheet h3 { margin: 0 0 12px; font-size: 16px; }
+.field { margin-bottom: 12px; } .field label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 13px; } .field select { width: 100%; }
+.rec { display: inline-flex; align-items: center; gap: 8px; color: var(--err); font-size: 13px; }
+.rec i { width: 9px; height: 9px; border-radius: 50%; background: var(--err); display: inline-block; animation: b 1s infinite; }
+@keyframes b { 50% { opacity: .2; } }
+.view { display: none; } .view.on { display: block; }
+.spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: r .8s linear infinite; vertical-align: -2px; }
+@keyframes r { to { transform: rotate(360deg); } }
+.where{display:inline-flex;margin-bottom:14px;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
+.where button{border:0;background:transparent;padding:5px 10px;font:inherit;cursor:pointer}
+.where button.on{background:var(--brand);color:var(--bg)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="translate" viewBox="0 0 24 24"><path d="M4 5h8"/><path d="M8 3v2"/><path d="M10.5 5c-.6 3.6-2.8 6.6-6 8.5"/><path d="M5.5 8.5c1 2 2.6 3.7 4.5 4.7"/><path d="M12.5 21l4-9 4 9"/><path d="M14 18h5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="apps" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<div class="bar">
+  <h1>Übersetzungen – Entwurf</h1>
+  <div class="seg" id="cases">
+    <button data-case="text" class="on">1 Text live</button>
+    <button data-case="write">2 Text verbessern</button>
+    <button data-case="word">3 Word-Vertrag</button>
+    <button data-case="ppt">4 PowerPoint</button>
+    <button data-case="excel">5 Excel-Preisliste</button>
+    <button data-case="pdf">6 PDF-Angebot</button>
+    <button data-case="audio">7 Besprechung</button>
+    <button data-case="glossar">8 Glossar</button>
+    <button data-case="settings">9 Einstellungen</button>
+    <button data-case="scan">10 Gescannter Brief</button>
+    <button data-case="foto">11 Foto einer Tabelle</button>
+    <button data-case="live">12 Mitschreiben</button>
+    <button data-case="cloud">13 Cloud wählen</button>
+    <button data-case="pruefung">14 Prüfung vor der Cloud</button>
+  </div>
+</div>
+<p class="note" id="note"></p>
+
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">Brain-Agent</div></div>
+  <div class="shell">
+    <aside class="side">
+      <div class="brand"><svg class="i" style="width:18px;height:18px"><use href="#spark"/></svg>Brain-Agent</div>
+      <div class="search">Suchen …</div>
+      <button class="nav"><svg class="i"><use href="#plus"/></svg>Neuer Chat</button>
+      <button class="nav"><svg class="i"><use href="#clock"/></svg>Automationen</button>
+      <button class="nav"><svg class="i"><use href="#apps"/></svg>KI-Applikationen</button>
+      <button class="nav"><svg class="i"><use href="#spark"/></svg>Agenten</button>
+      <button class="nav"><svg class="i"><use href="#book"/></svg>Wissen<span class="n">4</span></button>
+      <button class="nav"><svg class="i"><use href="#plug"/></svg>Skills &amp; Konnektoren</button>
+      <button class="nav on"><svg class="i"><use href="#translate"/></svg>Übersetzungen</button>
+      <div class="grp">Chats</div>
+      <div class="chat">Quartalsbericht prüfen</div>
+      <div class="chat">Mietvertrag Huber</div>
+      <div class="chat">Angebot Stadtwerke</div>
+      <div style="flex:1"></div>
+      <button class="nav"><svg class="i"><use href="#gear"/></svg>Einstellungen</button>
+    </aside>
+    <main class="main" id="main">
+      <div class="page">
+        <div class="head"><h2>Übersetzungen</h2><div class="acts"><button class="btn" data-open="settings"><svg class="i"><use href="#gear"/></svg>Einstellungen</button></div></div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:0"><div class="tabs" id="tabs">
+          <button data-tab="text" class="on">Text übersetzen</button><button data-tab="write">Text verbessern</button>
+          <button data-tab="audio">Audio</button><button data-tab="doc">Dokumente</button><button data-tab="glossar">Glossar</button>
+        </div>
+        <span class="where"><button class="on" id="wherelokal" title="Bleibt auf dem Gerät und im Firmennetz">Lokal</button><button id="wherecloud" title="Mit Prüfung auf persönliche Daten wie im Chat">Cloud</button></span></div>
+
+
+        <!-- 1 Text live -->
+        <section class="view on" id="v-text">
+          <div class="opts">
+            <select><option>Sprache erkennen</option><option>Deutsch</option><option>Englisch</option></select><span class="seen" id="seen">Erkannt: Deutsch</span>
+            <button class="btn sm ghost" title="Sprachen tauschen">⇄</button>
+            <select><option>Englisch</option><option>Deutsch</option><option>Französisch</option><option>Spanisch</option><option>Italienisch</option><option>Polnisch</option><option>Ukrainisch</option><option>Japanisch</option></select>
+            <select id="addr"><option value="">Anrede automatisch</option><option value="sie">Sie</option><option value="du">du</option></select>
+            <select><option>Original beibehalten</option><option>Formell</option><option>Einfach und verständlich</option><option>Technisch präzise</option></select>
+            <label class="sw right"><input type="checkbox" checked>Beim Tippen</label>
+          </div>
+          <div class="grid">
+            <div><textarea id="src">Sehr geehrte Frau Huber,
+
+anbei erhalten Sie die Kreditakte zu Ihrem Antrag. Bitte prüfen Sie die Angaben bis Freitag.
+
+Mit freundlichen Grüßen</textarea>
+              <div class="barline"><span id="count">151 Zeichen</span><button class="btn pri">Übersetzen</button></div></div>
+            <div><div class="out" id="dst">Dear Ms Huber,
+
+Please find enclosed the <mark title="Aus dem Glossar">loan file</mark> for your application. Please check the details by Friday.
+
+Kind regards</div>
+              <div class="acts2"><button class="btn sm" id="alt1">Andere Formulierung</button><button class="btn sm">Kopieren</button><button class="btn sm"><svg class="i"><use href="#chat"/></svg>Im Chat weiterarbeiten</button></div></div>
+          </div>
+          <div class="card" style="margin-top:14px"><h3>Verlauf</h3>
+            <div class="row"><svg class="i"><use href="#translate"/></svg><div class="m"><b>Sehr geehrte Frau Huber, anbei erhalten Sie die Kreditakte …</b><span>gerade eben · Deutsch → Englisch</span></div></div>
+            <div class="row"><svg class="i"><use href="#translate"/></svg><div class="m"><b>Wir freuen uns auf die Zusammenarbeit</b><span>gestern · Deutsch → Französisch</span></div></div>
+          </div>
+        </section>
+
+        <!-- 2 Text verbessern -->
+        <section class="view" id="v-write">
+          <div class="opts">
+            <select><option>Verbessern</option><option>Nur korrigieren</option><option>Einfach</option><option selected>Geschäftlich</option><option>Akademisch</option><option>Freundlich</option><option>Diplomatisch</option><option>Selbstbewusst</option></select>
+            <select><option>Anrede automatisch</option><option selected>Sie</option><option>du</option></select>
+            <label class="sw right"><input type="checkbox" checked>Beim Tippen</label>
+          </div>
+          <div class="grid">
+            <div><textarea>Hallo Herr Maier, wie besprochen schicke ich dir das Angebot. Die Preise sind bis ende des Monats gültig, danach müssen wir sie nochmal anschauen.</textarea>
+              <div class="barline"><span>148 Zeichen</span><button class="btn pri">Verbessern</button></div></div>
+            <div><div class="out" id="diff"><del>Hallo</del><ins>Guten Tag</ins> Herr Maier, wie besprochen <del>schicke ich dir</del><ins>sende ich Ihnen</ins> das Angebot. Die Preise sind bis <del>ende</del><ins>Ende</ins> des Monats gültig<del>, danach müssen wir sie nochmal anschauen.</del><ins>; danach prüfen wir sie gerne erneut.</ins></div>
+              <div class="acts2"><label class="sw"><input type="checkbox" checked id="showchg">Änderungen zeigen</label><button class="btn sm">Kopieren</button><button class="btn sm"><svg class="i"><use href="#chat"/></svg>Im Chat weiterarbeiten</button></div>
+              <div class="seen" style="margin-top:6px">Auf ein grünes Wort klicken: andere Formulierungen.</div></div>
+          </div>
+        </section>
+
+        <!-- 3–6 Dokumente -->
+        <section class="view" id="v-doc">
+          <div class="opts"><select><option>Sprache erkennen</option></select><span>→</span><select id="docto"><option>Englisch</option></select><select><option>Anrede automatisch</option><option>Sie</option></select></div>
+          <div class="card"><div class="row"><svg class="i"><use href="#file"/></svg><div class="m"><b id="docname">Mietvertrag Huber.docx</b><span>Die Übersetzung bekommt das Format des Originals.</span></div>
+            <button class="btn"><svg class="i"><use href="#folder"/></svg>Datei wählen …</button><button class="btn pri">Dokument übersetzen</button></div></div>
+          <div class="card" id="docres"></div>
+        </section>
+
+        <!-- 7 Audio -->
+        <section class="view" id="v-audio">
+          <div class="opts"><select><option>Sprache erkennen</option></select><span>→</span><select><option>Englisch</option></select><select><option>Anrede automatisch</option></select></div>
+          <div class="card"><div class="row"><svg class="i"><use href="#mic"/></svg><div class="m"><b>Besprechung 2026-12-08 10-30.m4a</b><span>12 Minuten · Aufnahme im Fenster</span></div>
+            <button class="btn"><svg class="i"><use href="#folder"/></svg>Datei wählen …</button><button class="btn" id="recbtn"><svg class="i"><use href="#mic"/></svg>Aufnehmen</button></div>
+            <label class="sw" style="margin-top:8px"><input type="checkbox" checked>Anschließend übersetzen</label>
+            <div class="barline"><span id="recstate"></span><button class="btn pri">Umwandeln und übersetzen</button></div></div>
+          <div class="card" id="livebox" style="display:none"><div class="seen" style="font-weight:600;margin-bottom:6px"><span class="rec"><i></i>Aufnahme läuft · 00:21</span></div>
+            <div class="out">Guten Morgen zusammen, wir fangen mit dem Stand der Migration an. Die Testumgebung läuft seit Montag stabil. <span style="color:#8a8a8a">Offen ist noch die Freigabe durch</span></div>
+            <div class="acts2"><button class="btn sm">Aufnahme beenden</button><button class="btn sm ghost">Abbrechen</button></div></div>
+          <div class="grid" id="audiogrid">
+            <div><div class="seen" style="font-weight:600;margin-bottom:4px">Text · Erkannt: Deutsch</div><div class="out seglist">
+              <div><span>00:00:02</span>Guten Morgen zusammen, wir fangen mit dem Stand der Migration an.</div>
+              <div><span>00:00:09</span>Die Testumgebung läuft seit Montag stabil.</div>
+              <div><span>00:00:15</span>Offen ist noch die Freigabe durch die Fachabteilung.</div>
+              <div><span>00:00:22</span>Termin dafür ist der zwölfte Dezember.</div></div></div>
+            <div><div class="seen" style="font-weight:600;margin-bottom:4px">Übersetzung</div><div class="out">Good morning everyone, let's start with the status of the migration.
+The test environment has been running stably since Monday.
+Approval by the business department is still pending.
+The date for this is December twelfth.</div></div>
+          </div>
+          <div class="acts2"><button class="btn sm">Kopieren</button><button class="btn sm">Untertitel kopieren</button><button class="btn sm"><svg class="i"><use href="#chat"/></svg>Im Chat weiterarbeiten</button></div>
+        </section>
+
+        <!-- 8 Glossar -->
+        <section class="view" id="v-glossar">
+          <div class="card"><h3>Feste Übersetzungen</h3>
+            <div class="term"><input type="text" value="Kreditakte"><span>→</span><input type="text" value="loan file"><select><option>Englisch</option></select><button class="btn sm ghost"><svg class="i"><use href="#x"/></svg></button></div>
+            <div class="term"><input type="text" value="Fachabteilung"><span>→</span><input type="text" value="business department"><select><option>Englisch</option></select><button class="btn sm ghost"><svg class="i"><use href="#x"/></svg></button></div>
+            <div class="term"><input type="text" value="Brain-Agent"><span>→</span><input type="text" value="Brain-Agent"><select><option>Alle Sprachen</option></select><button class="btn sm ghost"><svg class="i"><use href="#x"/></svg></button></div>
+            <div class="term"><input type="text" value="Kaution"><span>→</span><input type="text" value="caution"><select><option>Französisch</option></select><button class="btn sm ghost"><svg class="i"><use href="#x"/></svg></button></div>
+            <div class="acts2"><button class="btn sm"><svg class="i"><use href="#plus"/></svg>Begriff</button><button class="btn sm pri">Speichern</button></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div class="overlay" id="ov"><div class="sheet"><h3>Einstellungen</h3>
+    <div class="field"><label>Bevorzugte Zielsprache</label><select><option>Deutsch</option><option>Englisch</option></select></div>
+    <div class="field"><label>Übersetzen</label><select><option>Automatisch</option><option>Apple Übersetzung</option><option>Apple Intelligence</option></select></div>
+    <div class="field"><label>Schreiben, Stil und Anrede</label><select><option>Automatisch</option><option>Apple Intelligence</option></select></div>
+    <div class="field"><label>Audio in Text</label><select><option>Auf diesem Gerät</option><option>Auf dem Server der Firma</option></select></div>
+    <div class="field"><label>Cloud-Modell</label><select><option>Automatisch</option><option>DeepSeek</option><option>Claude</option></select></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-close>Abbrechen</button><button class="btn pri" data-close>Speichern</button></div></div></div>
+  <div class="overlay" id="ov2"><div class="sheet"><h3>Mit einem Cloud-Modell übersetzen?</h3>
+  <p>Dieser Auftrag geht an <b>DeepSeek</b>. Vorher wird er wie im Chat auf persönliche Daten geprüft: neue Funde bestätigst du im Prüfdialog, sie gehen nur als Platzhalter hinaus. In der Übersetzung stehen wieder die echten Werte.</p>
+  <p style="color:#777">Streng vertrauliche Dokumente bleiben hier. Aufnahmen werden immer auf dem Gerät in Text umgewandelt.</p>
+  <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-close>Lokal bleiben</button><button class="btn pri" data-case-go="pruefung">Cloud verwenden</button></div></div></div>
+  <div class="overlay" id="ov3"><div class="sheet"><h3>Vor dem Senden prüfen</h3>
+  <p>In „Mietvertrag Huber.docx“ stehen 3 Werte, die geschützt werden sollten. Geschützte Werte gehen nur als Platzhalter an das Cloud-Modell.</p>
+  <div class="term"><b style="flex:1">Anna Huber</b><span style="color:#777">Person</span><select><option>Schützen</option><option>Nur diesmal freigeben</option><option>Kein persönlicher Wert</option></select></div>
+  <div class="term"><b style="flex:1">anna.huber@example.at</b><span style="color:#777">E-Mail</span><select><option>Schützen</option><option>Nur diesmal freigeben</option></select></div>
+  <div class="term"><b style="flex:1">AT61 1904 3002 3457 3201</b><span style="color:#777">IBAN</span><select><option>Schützen</option><option>Nur diesmal freigeben</option></select></div>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-close>Abbrechen</button><button class="btn pri" data-close>Senden</button></div></div></div>
+
+</div>
+
+
+<script>
+var NOTES = {
+  text: 'Wie bei DeepL: links tippen, rechts steht nach einer kurzen Pause die Übersetzung. Die Sprache wird erkannt, „Sie“ oder „du“ lässt sich festlegen, Begriffe aus dem Glossar (gelb) werden immer gleich übersetzt. Alles läuft auf den lokalen Modellen. Probieren: links etwas ändern.',
+  write: 'Wie DeepL Write: ein deutscher oder englischer Text wird verbessert – nur korrigiert oder in einem Ton (geschäftlich, freundlich, einfach …). Die Änderungen sind markiert; ein Klick auf ein grünes Wort zeigt andere Formulierungen.',
+  word: 'Ein Word-Vertrag bleibt eine Word-Datei: Überschriften, Formatvorlagen, Fettdruck mitten im Satz, Tabellen, Aufzählungen, Kopf- und Fußzeilen, Fußnoten und Bilder bleiben. Nur der Text wird ersetzt; Beträge und Adressen bleiben unberührt.',
+  ppt: 'Eine Präsentation bleibt eine Präsentation: Folien, Formen, Positionen, Tabellen, Bilder und Sprechernotizen bleiben. Wird ein Text länger, verkleinert PowerPoint ihn in seinem Feld.',
+  excel: 'Eine Excel-Preisliste bleibt eine Excel-Datei: Blätter, Formeln, Zahlen, Formate und Spaltenbreiten bleiben; übersetzt werden nur die Texte in den Zellen.',
+  pdf: 'Eine PDF bleibt eine PDF: Bilder, Linien und Flächen bleiben, der Text wird an seiner Stelle neu geschrieben – in der Schrift, Größe und Farbe des Originals, notfalls etwas kleiner. Gescannte Seiten werden erkannt und mitübersetzt.',
+  scan: 'Ein eingescannter Brief (PDF oder Bild): Der Text wird auf dem Gerät erkannt, übersetzt und an seiner Stelle auf das Bild geschrieben. Das Ergebnis ist wieder eine PDF – durchsuchbar – oder auf Wunsch Word.',
+  foto: 'Ein Foto eines Schildes oder einer Tabelle (JPG, PNG, HEIC): Der Text wird auf dem Gerät erkannt und im Bild ersetzt. Das Ergebnis ist wieder ein Bild oder eine PDF.',
+  live: 'Mitschreiben in einer Besprechung: Die Aufnahme beginnt sofort, der Text erscheint nach ein bis drei Sekunden und wächst beim Sprechen; grau ist, was sich noch ändern kann. Alles läuft auf dem Gerät, ohne Netz.',
+  cloud: 'Für einen Auftrag lässt sich ein Cloud-Modell wählen. Vorher kommt diese Frage; nach dem Auftrag steht wieder „Lokal“.',
+  pruefung: 'Bevor etwas in die Cloud geht, kommt dieselbe Prüfung wie im Chat. Geschützte Werte gehen nur als Platzhalter hinaus; in der fertigen Übersetzung stehen wieder die echten Werte.',
+  audio: 'Eine Besprechung oder Sprachnotiz – aufgenommen im Fenster oder als Datei – wird auf dem Gerät zu Text mit Zeitangaben und auf Wunsch übersetzt. Die Zeitangaben lassen sich als Untertitel kopieren.',
+  glossar: 'Im Glossar stehen feste Übersetzungen, für eine Sprache oder für alle. Sie gelten für Texte, Audio und Dokumente.',
+  settings: 'Einstellungen: bevorzugte Zielsprache und welches lokale Modell was tut. „Automatisch“ reicht fast immer. Audio wird auf dem Gerät umgewandelt; der Server der Firma ist die Alternative. Das Cloud-Modell gilt nur, wenn man „Cloud“ wählt.'
+};
+var DOCS = {
+  word: { name: 'Mietvertrag Huber.docx', out: 'Mietvertrag Huber (Englisch).docx', thumb: '<h4>Rental Agreement</h4><div>between <b>Ms Huber</b> and …</div><div class="bar2"></div><div class="bar2" style="width:80%"></div><table><tr><td>Rent</td><td>1,200.00 €</td></tr><tr><td>Deposit</td><td>3,600.00 €</td></tr></table><div class="bar2"></div>',
+    kept: ['Überschriften und Formatvorlagen', 'Fett und kursiv mitten im Satz', 'Tabellen und Aufzählungen', 'Kopf- und Fußzeilen, Fußnoten', 'Bilder und Seitenränder', 'Beträge, Datumsangaben, Adressen', 'Felder (Seitenzahl, Inhaltsverzeichnis)'],
+    not: ['Texte in Diagrammen bleiben', 'Gelöschter Text der Änderungsverfolgung bleibt'] },
+  ppt: { name: 'Quartalsbericht.pptx', out: 'Quartalsbericht (Englisch).pptx', slide: true, thumb: '<h4>Quarterly report</h4><div>Revenue up 8 %</div><div class="bar2" style="background:#4a6290"></div>',
+    kept: ['Folien, Layouts und Master', 'Formen, Positionen, Farben', 'Tabellen und Bilder', 'Sprechernotizen übersetzt', 'Längere Texte: verkleinern im Feld', 'Diagramme als Bild'],
+    not: ['Texte in Diagrammen und SmartArt bleiben'] },
+  excel: { name: 'Preisliste 2027.xlsx', out: 'Preisliste 2027 (Englisch).xlsx', thumb: '<table><tr><td><b>Item</b></td><td><b>Price</b></td></tr><tr><td>Screw</td><td>0.25</td></tr><tr><td>Washer</td><td>0.10</td></tr><tr><td>Total</td><td>=SUM()</td></tr></table>',
+    kept: ['Blätter und ihre Namen', 'Formeln und Zahlen', 'Formate und Spaltenbreiten', 'Texte in Zellen übersetzt'],
+    not: ['Blattnamen bleiben (Formeln verweisen darauf)', 'Kommentare und Diagrammtitel bleiben'] },
+  pdf: { name: 'Angebot Stadtwerke.pdf', out: 'Angebot Stadtwerke (Englisch).pdf', thumb: '<h4>Offer</h4><div>We offer you the following services.</div><div class="bar2"></div><div style="border:1px solid #999;height:34px;margin:6px 0"></div><div>4,800.00 EUR</div>',
+    kept: ['Seiten und Seitengröße', 'Bilder, Linien, Flächen, Logos', 'Text an seiner Stelle, notfalls kleiner', 'Beträge und Adressen unverändert'],
+    not: ['Formularfelder bleiben im Original'] },
+  scan: { name: 'Brief Stadtwerke (Scan).pdf', out: 'Brief Stadtwerke (Scan) (Englisch).pdf', thumb: '<h4 style="font-family:Georgia,serif">Dear Ms Huber,</h4><div style="font-family:Georgia,serif">we confirm receipt of your application of 2 December.</div><div class="bar2"></div><div class="bar2" style="width:70%"></div><div style="font-family:Georgia,serif">Kind regards</div>',
+    kept: ['Das eingescannte Bild bleibt', 'Text auf dem Gerät erkannt', 'Übersetzung an der Stelle des Textes', 'PDF durchsuchbar', 'Beträge und Adressen unverändert'],
+    not: ['Handschrift wird nicht erkannt'] },
+  foto: { name: 'Tabelle Lager.heic', out: 'Tabelle Lager (Englisch).jpg', thumb: '<table><tr><td><b>Item</b></td><td><b>Qty</b></td></tr><tr><td>Pallet</td><td>12</td></tr><tr><td>Box small</td><td>140</td></tr></table>',
+    kept: ['Das Foto bleibt', 'Text auf dem Gerät erkannt', 'Übersetzung im Bild an seiner Stelle', 'Auch als PDF'],
+    not: ['Sehr schräge oder unscharfe Fotos: Text fehlt'] }
+};
+var TABS = { text: 'text', write: 'write', word: 'doc', ppt: 'doc', excel: 'doc', pdf: 'doc', audio: 'audio', glossar: 'glossar', settings: 'text',
+  scan: 'doc', foto: 'doc', live: 'audio', cloud: 'text', pruefung: 'doc' };
+function show(c) {
+  document.querySelectorAll('#cases button').forEach(function (b) { b.classList.toggle('on', b.dataset.case === c); });
+  document.getElementById('note').textContent = NOTES[c];
+  var tab = TABS[c];
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
+  document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-' + tab); });
+  document.getElementById('ov').classList.toggle('show', c === 'settings');
+  document.getElementById('ov2').classList.toggle('show', c === 'cloud');
+  document.getElementById('ov3').classList.toggle('show', c === 'pruefung');
+  document.getElementById('livebox').style.display = c === 'live' ? '' : 'none';
+  document.getElementById('audiogrid').style.display = c === 'live' ? 'none' : '';
+  document.getElementById('wherecloud').classList.toggle('on', c === 'cloud');
+  document.getElementById("wherelokal").classList.toggle("on", c !== "cloud");
+  if (DOCS[c]) {
+    var d = DOCS[c];
+    document.getElementById('docname').textContent = d.name;
+    document.getElementById('docres').innerHTML = '<div class="doc"><div class="thumb' + (d.slide ? ' slide' : '') + '">' + d.thumb + '</div><div style="flex:1">' +
+      '<div class="row" style="padding-top:0"><div class="m"><b>' + d.out + '</b><span>Fertig · Deutsch → Englisch · neben dem Original</span></div><span class="pill">Gleiches Format</span></div>' +
+      '<div class="kept">' + d.kept.map(function (k) { return '<div>' + k + '</div>'; }).join('') + d.not.map(function (k) { return '<div class="no">' + k + '</div>'; }).join('') + '</div>' +
+      '<div class="acts2"><button class="btn sm"><svg class="i"><use href="#file"/></svg>Öffnen</button><button class="btn sm"><svg class="i"><use href="#folder"/></svg>Im Ordner zeigen</button><button class="btn sm"><svg class="i"><use href="#chat"/></svg>Im Chat weiterarbeiten</button></div></div></div>';
+  }
+}
+document.querySelectorAll('#cases button').forEach(function (b) { b.onclick = function () { show(b.dataset.case); }; });
+document.querySelectorAll('#tabs button').forEach(function (b) {
+  b.onclick = function () { show({ text: 'text', write: 'write', doc: 'word', audio: 'audio', glossar: 'glossar' }[b.dataset.tab]); };
+});
+document.querySelector('[data-open="settings"]').onclick = function () { show('settings'); };
+document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { show('text'); }; });
+
+// Live: after a short pause the right side changes.
+var timer, src = document.getElementById('src'), dst = document.getElementById('dst');
+var SAMPLE = dst.innerHTML;
+src.oninput = function () {
+  document.getElementById('count').textContent = src.value.length + ' Zeichen';
+  clearTimeout(timer);
+  dst.innerHTML = SAMPLE + '\n\n<span class="spin"></span>';
+  timer = setTimeout(function () {
+    var du = document.getElementById('addr').value === 'du';
+    dst.innerHTML = (du ? SAMPLE.replace('Dear Ms Huber', 'Hi Anna') : SAMPLE);
+  }, 900);
+};
+document.getElementById('addr').onchange = src.oninput;
+
+// Alternatives on a click on a changed word.
+function pop(anchor, words) {
+  var old = document.querySelector('.pop'); if (old) old.remove();
+  var r = anchor.getBoundingClientRect(), w = document.querySelector('.win').getBoundingClientRect();
+  var p = document.createElement('div');
+  p.className = 'pop';
+  p.style.left = (r.left - w.left) + 'px'; p.style.top = (r.bottom - w.top + 4) + 'px';
+  p.innerHTML = '<div class="h">Andere Formulierungen</div>' + words.map(function (x) { return '<button>' + x + '</button>'; }).join('');
+  p.querySelectorAll('button').forEach(function (b) { b.onclick = function () { anchor.textContent = b.textContent; p.remove(); }; });
+  document.querySelector('.win').appendChild(p);
+}
+document.querySelectorAll('#diff ins').forEach(function (x) {
+  x.onclick = function (ev) { ev.stopPropagation(); pop(x, x.textContent.indexOf('Ihnen') >= 0 ? ['übermittle ich Ihnen', 'erhalten Sie anbei', 'schicke ich Ihnen'] : ['Sehr geehrter', 'Hallo', 'Grüß Gott']); };
+});
+document.getElementById('alt1').onclick = function (ev) { ev.stopPropagation(); pop(this, ['Attached is the loan file', 'We are sending you the loan file', 'Enclosed you will find the loan file']); };
+document.addEventListener('click', function (ev) { var p = document.querySelector('.pop'); if (p && !ev.target.closest('.pop')) p.remove(); });
+document.getElementById('showchg').onchange = function () {
+  var d = document.getElementById('diff');
+  d.querySelectorAll('del').forEach(function (x) { x.style.display = this.checked ? '' : 'none'; }, this);
+  d.querySelectorAll('ins').forEach(function (x) { x.style.background = this.checked ? '' : 'none'; x.style.color = this.checked ? '' : 'inherit'; }, this);
+};
+// Recording
+var rec = false;
+document.getElementById('recbtn').onclick = function () {
+  rec = !rec;
+  this.innerHTML = '<svg class="i"><use href="#mic"/></svg>' + (rec ? 'Aufnahme beenden' : 'Aufnehmen');
+  document.getElementById('recstate').innerHTML = rec ? '<span class="rec"><i></i>Aufnahme läuft · 00:14</span>' : '';
+};
+document.getElementById('wherecloud').onclick = function () { show('cloud'); };
+document.querySelectorAll('[data-case-go]').forEach(function (b) { b.onclick = function () { show(b.dataset.caseGo); }; });
+show(NOTES[location.hash.slice(1)] ? location.hash.slice(1) : 'text');
+</script>
+</body>
+</html>

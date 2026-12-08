@@ -335,6 +335,7 @@ type request struct {
 	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
 	Form    json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
 	Cap     json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
+	Ue      json.RawMessage   `json:"ue"`     // translations (uebersetzungen.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -412,6 +413,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, view)
 		case "pii":
 			answer(w, 200, a.piiSettings())
+		case "uebersetzungen":
+			answer(w, 200, a.uebersetzungenView(r.URL.Query().Get("refresh") != ""))
 		case "chat/titles":
 			// Titles of chats for the remembered PII decisions (ui/pii.js): ids separated by commas.
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
@@ -438,6 +441,16 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "POST" {
 		fail(w, 405, "nur GET und POST")
+		return
+	}
+	if path == "uebersetzungen/live/chunk" {
+		// A piece of a live recording: the body is the sound (uebersetzungen_lokal.go).
+		a.uebersetzungenChunk(w, r)
+		return
+	}
+	if path == "uebersetzungen/aufnahme" {
+		// A recording of the window for »Audio«: the body is the sound, larger than a request.
+		a.uebersetzungenAudio(w, r)
 		return
 	}
 	if path == "board/excel" {
@@ -526,6 +539,11 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, result)
+		return
+	case "uebersetzungen/start", "uebersetzungen/delete", "uebersetzungen/settings", "uebersetzungen/chat", "uebersetzungen/open", "uebersetzungen/alternativen",
+		"uebersetzungen/live/start", "uebersetzungen/live/stop", "uebersetzungen/cancel":
+		// The user's own translations with the local models (uebersetzungen.go), like a chat: no admin key.
+		a.uebersetzungenAction(w, path, req.Ue)
 		return
 	case "pii":
 		// The review of new findings in the chat: the user's own decision, no admin key.

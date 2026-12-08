@@ -1,0 +1,22 @@
+{
+  "python": "office",
+  "libs": {
+    "version": "1.0.0",
+    "macos": "26.0",
+    "note": "wheels for the office Python: PyMuPDF (commercially licensed, licence agreement), fontTools; Windows also faster-whisper with CTranslate2 and the winrt packages for Windows.Media.Ocr",
+    "files": {}
+  },
+  "helper": {
+    "version": "1.0.0",
+    "note": "macOS only: brain-erkennen (native/macos/brain-erkennen.swift), Apple Vision and SpeechTranscriber; after install it puts the speech models of these languages on the Mac",
+    "languages": ["de-DE", "en-US"],
+    "files": {}
+  },
+  "model": {
+    "version": "1.0.0",
+    "name": "whisper-small-int8",
+    "upstream": "openai/whisper-small",
+    "note": "Windows only: Whisper small converted with ct2-transformers-converter --quantization int8 (about 241 MB); on a Mac Apple's speech recognition needs no model of ours",
+    "files": {}
+  }
+}

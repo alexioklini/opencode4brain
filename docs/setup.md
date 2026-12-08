@@ -1622,3 +1622,120 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   `POST /api/skills/chat` und `POST /api/connectors/chat` mit `{"cap": {"session", "name"?, "on"?, "reset"?}}` →
   `{"items": [{"name", "title", "on", "preset", "state"?}], "changed", "warning"?}`. Ereignisse: `GET /api/connectors/events` (oben). Nach jeder Änderung sendet die App
   das Ereignis `faehigkeiten`.
+
+## 17. Übersetzungen (noch nicht veröffentlicht)
+
+Die Seite „Übersetzungen“ ersetzt DeepL und DeepL Write lokal. Sie erscheint links nur, wenn das
+Plugin `opencode-uebersetzungen` installiert ist: Es legt den Skill `uebersetzen` mit
+`scripts/uebersetzen.py` nach `<configDir>/skills/uebersetzen/`. Gibt es das Skript, gilt das Plugin als
+installiert (`uInstalled`). Den Entwurf mit Begründungen, den Vergleich mit DeepL und die Grenzen
+beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
+
+- **Reiter:**
+  - **Text übersetzen:** zwei Spalten; „Beim Tippen“ übersetzt etwa 1 s nach der letzten Taste,
+    bis 5000 Zeichen. Weitere Bedienelemente:
+    - „Sprache erkennen“ zeigt „Erkannt: …“;
+    - ⇄ tauscht die Sprachen;
+    - Anrede (automatisch, Sie, du);
+    - Stil;
+    - das Ergebnis ist änderbar; „Andere Formulierung“ zeigt bis zu drei Vorschläge für ein
+      markiertes Wort oder einen markierten Satz.
+  - **Text verbessern:**
+    - Ton: Verbessern, Nur korrigieren, Einfach, Geschäftlich, Akademisch, Locker, Freundlich,
+      Diplomatisch, Selbstbewusst;
+    - Anrede;
+    - „Änderungen zeigen“ (Wörter rot gestrichen, grün neu).
+  - **Audio:** eine Datei (bis 25 MB) oder eine Aufnahme im Fenster. Daraus wird Text mit
+    Zeitangaben; mit „Anschließend übersetzen“ kommt die Übersetzung dazu. „Untertitel kopieren“
+    gibt SRT. Seit Phase 1 **auf dem Gerät** (unten); eine Aufnahme zeigt den Text schon beim
+    Sprechen, was sich noch ändern kann, grau.
+  - **Dokumente:** Word, PowerPoint, Excel, PDF, Text, Markdown und **Bilder** (png, jpg, heic,
+    tiff, bmp). Die Übersetzung liegt neben dem Original als `<Name> (<Sprache>).<ext>` im
+    selben Format und überschreibt nie etwas. „Öffnen“ und „Im Ordner zeigen“ führen hin.
+    Bilder und gescannte PDF-Seiten werden auf dem Gerät erkannt (Apple Vision,
+    Windows.Media.Ocr, sonst Tesseract) und mit der Übersetzung an Stelle des Textes geschrieben.
+    PDFs behalten Schrift, Größe und Farbe je Textteil (PyMuPDF: kommerziell lizenziert
+    (Lizenzvertrag); Vorschlag Abschnitt 10.6).
+  - **Glossar:** Begriff → Übersetzung, für eine Sprache oder alle; gilt für Text, Audio und
+    Dokumente.
+- **Verlauf** je Reiter: einklappbar, „Löschen“ je Eintrag; 100 bleiben.
+- **„Im Chat weiterarbeiten“** öffnet einen normalen Chat mit Ausgangstext und Ergebnis.
+- **Lokal oder Cloud je Auftrag:** „Lokal“ ist die Vorgabe. „Cloud“ erscheint nur, wenn der
+  PII-Schutz eingerichtet ist; es fragt vorher nach, gilt für einen Auftrag und nie beim
+  Tippen. Der Text geht dann durch denselben PII-Dienst und Prüfdialog wie ein Chat
+  (`uebersetzungen_cloud.go`; [`pii-schutz.md`](pii-schutz.md) 8.1). Die Antwort muss genau die
+  Platzhalter tragen, die hinausgingen, sonst wird sie verworfen.
+- **Einstellungen:** „Bevorzugte Zielsprache“ und je Zweck ein lokales Modell; „Automatisch“
+  ist die Vorgabe. Die Zwecke sind:
+  - Übersetzen;
+  - Schreiben, Stil und Anrede;
+  - Audio in Text: „Auf diesem Gerät“ (Vorgabe) oder „Auf dem Server der Firma“ (Whisper auf dem
+    M4, mit Modellwahl);
+  - Cloud-Modell (nur mit PII-Schutz).
+- **Sprache zu Text auf dem Gerät** (`uebersetzungen_lokal.go`):
+  - Mac: `brain-erkennen` (Apples SpeechTranscriber); Windows: `ue_sprache.py` mit faster-whisper
+    (Whisper small int8) aus `python-env/uebersetzungen/`.
+  - **Programm und Modell liegen vorab auf dem Gerät:** Das Plugin holt sie im Hintergrund mit der
+    normalen Einrichtung und jedem Update, mit Prüfsumme (`uebersetzungen/umgebung.js`,
+    `packages.json`). Nichts wird beim ersten Gebrauch geladen; „Modell entfernen“ gibt es nicht.
+  - **Nichts bleibt im Speicher:** je Auftrag ein kurzlebiger Prozess, der das Modell lädt und
+    danach endet; „Abbrechen“ beendet ihn sofort. Threads: physische Kerne − 1.
+  - Eine Aufnahme startet den Prozess sofort; der Ton geht in Stücken von 0,5 s (16 kHz PCM) und
+    wartet, bis das Modell geladen ist. Gemessen bis zum ersten Text: Mac 1,3 s, Whisper small
+    3,1 s (M2 Max, 4 Threads); i5 geschätzt 4–5 s.
+  - Ohne Erkennung auf dem Gerät nimmt die App für Dateien den M4; eine Live-Aufnahme gibt es
+    dann nicht (das Fenster nimmt erst auf und schickt danach).
+- **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
+  sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
+  - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit
+    `translate`). Es übersetzt über `chat/completions` mit der Systemzeile
+    `to=<code> [from=<code>]`, zeilenweise in Stapeln unter 8000 Zeichen. Die Zeilenzahl wird
+    geprüft.
+  - **Mit Stil, Anrede oder Glossarbegriff und zum Verbessern:** das lokale Sprachmodell
+    (`apple-fm-system`), in Stücken von 2500 Zeichen. Dasselbe Modell erkennt die Sprache und
+    schlägt andere Formulierungen vor.
+  - **Audio:** Whisper (`/v1/audio/transcriptions`, `verbose_json` mit Abschnitten).
+  - Fehlercodes des Routers werden zu deutschen Sätzen. Ein fehlendes Sprachpaket bei Apple
+    Translation meldet „Diese Sprache ist für die Übersetzung noch nicht eingerichtet.“
+- **Dokumente:** Die App ruft das Skript des Skills mit der Python von
+  `python-env/uebersetzungen/venv` auf, sonst mit der gemeinsamen (`uPython`). Die Schritte:
+  1. `extract` legt die Stücke in `uebersetzungen/arbeit/<id>/teil-N.json` ab.
+  2. Jedes Stück wird übersetzt; das Sprachmodell bekommt dabei die Marken ⟦n⟧, die Formatierung
+     tragen.
+  3. Die Ergebnisse gehen nach `uebersetzt-N.json`.
+  4. `apply` schreibt die Datei.
+- **Ablage** unter `~/.brain-setup/uebersetzungen/`:
+  - `einstellungen.json` (mit Glossar);
+  - `verlauf/<id>.json` je Auftrag (`id` = `JJJJMMTT-hhmmss-xxxxxx`);
+  - `arbeit/<id>/` (wird mit dem Eintrag gelöscht);
+  - `aufnahmen/` (Live-Aufnahmen als WAV, 16 kHz mono).
+  - Ein Live-Auftrag, den der nächste ersetzt hat, wird nicht wieder gespeichert.
+- **Schnittstelle** (ohne Admin-Schlüssel, wie ein Chat):
+  - `GET /api/uebersetzungen[?refresh=1]` →
+    `{installed, settings, languages, jobs, models, cloud_models, here, models_error?}`
+    (`cloud_models` leer ohne PII-Schutz, `here`: Erkennung auf dem Gerät da);
+  - `POST /api/uebersetzungen/start` mit `{"ue": {kind, text|file, from, to, style, formality,
+    translate, live, replace, where}}` (`where`: `lokal` oder `cloud`) → der Auftrag. Er läuft im
+    Hintergrund; jede Stufe sendet das Ereignis `uebersetzungen`, eine PII-Prüfung das Ereignis
+    `pii` mit der Sitzung `uebersetzung-<id>`.
+  - `POST /api/uebersetzungen/live/start` (`{from, to, translate, where}`) startet Aufnahme und
+    Prozess; `POST /api/uebersetzungen/live/chunk?id=…` mit PCM als Rohdaten (bis 1 MB);
+    `POST /api/uebersetzungen/live/stop`; `POST /api/uebersetzungen/cancel` (`{id}`).
+    Ein Auftrag hat dazu `recording`, `pending` (Text, der sich noch ändern kann), `progress`
+    und den Zustand `cancelled`.
+  - `POST /api/uebersetzungen/delete|settings|chat|open|alternativen`;
+  - `POST /api/uebersetzungen/aufnahme` mit dem Ton als Rohdaten → `{file}`.
+- **Tests:**
+  - `uebersetzungen_test.go` und `uebersetzungen_extra_test.go`: nachgebauter Router mit lokalen
+    Modellen und einem Cloud-Modell. Geprüft wird, dass nie das Cloud-Modell gerufen wird, außerdem
+    Sprachpaket-Meldung, Audio, Dokument, Glossar, Anrede, Erkennung und Live-Ersetzen.
+  - `uebersetzungen_phase1_test.go`: nachgebauter PII-Dienst – Platzhalter bleiben und werden
+    zurückgesetzt, ein verlorener Platzhalter ist ein Fehler, ein Dokument in einer Prüfung,
+    Cloud nur mit Schutz, „Streng vertraulich“ bleibt, Lokal fragt den Dienst nie; ein
+    nachgebautes Erkennungsprogramm – nach Auftrag, Abbrechen und Live-Aufnahme bleibt kein
+    Prozess, die WAV hat die richtige Länge.
+  - `uebersetzungen_ui_test.go`: Seite ohne Interna, Anfragen, Änderungsansicht, SRT, Glossar,
+    Lokal/Cloud je Auftrag, Live-Text, Fortschritt und Abbrechen.
+  - Im Plugin: `npm run check` (`node --test` mit `umgebung.test.mjs` und
+    `python -m unittest`, mit PyMuPDF, fontTools und den Office-Bibliotheken auch die Format-,
+    Schrift- und Scan-Tests).

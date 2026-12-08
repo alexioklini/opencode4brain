@@ -1,0 +1,302 @@
+{
+ "S1": {
+  "beats": [
+   {
+    "text": "Brain-Agent bekommt einen neuen Bereich: Übersetzungen.",
+    "start": 0.5,
+    "dur": 3.123
+   },
+   {
+    "text": "Er übersetzt Text, Audio und Dokumente.",
+    "start": 4.073,
+    "dur": 2.612
+   },
+   {
+    "text": "Und er verbessert Texte, wie DeepL Write.",
+    "start": 7.135,
+    "dur": 2.821
+   },
+   {
+    "text": "Die Arbeit machen lokale Modelle, auf Ihrem Gerät und auf dem M4. Die Cloud nur, wenn Sie es wählen, und nur mit Prüfung.",
+    "start": 10.407,
+    "dur": 6.85
+   }
+  ],
+  "total": 18.256
+ },
+ "S2": {
+  "beats": [
+   {
+    "text": "Links im Menü steht der neue Eintrag Übersetzungen.",
+    "start": 0.5,
+    "dur": 2.81
+   },
+   {
+    "text": "Sie tippen links Ihren Text.",
+    "start": 3.76,
+    "dur": 1.428
+   },
+   {
+    "text": "Nach einer kurzen Pause steht rechts die Übersetzung.",
+    "start": 5.638,
+    "dur": 2.67
+   },
+   {
+    "text": "Die Sprache wird von selbst erkannt.",
+    "start": 8.758,
+    "dur": 2.032
+   },
+   {
+    "text": "Sie wählen Sie oder du, und einen Stil.",
+    "start": 11.24,
+    "dur": 2.194
+   },
+   {
+    "text": "Begriffe aus dem Glossar werden immer gleich übersetzt.",
+    "start": 13.884,
+    "dur": 2.519
+   }
+  ],
+  "total": 17.403
+ },
+ "S3": {
+  "beats": [
+   {
+    "text": "Text verbessern bleibt in derselben Sprache.",
+    "start": 0.5,
+    "dur": 2.438
+   },
+   {
+    "text": "Sie wählen: nur korrigieren, oder einen Ton wie geschäftlich oder freundlich.",
+    "start": 3.388,
+    "dur": 4.18
+   },
+   {
+    "text": "Rechts sind die Änderungen markiert. Rot ist gestrichen, grün ist neu.",
+    "start": 8.018,
+    "dur": 4.075
+   },
+   {
+    "text": "Ein Klick auf ein grünes Wort zeigt andere Formulierungen.",
+    "start": 12.543,
+    "dur": 3.111
+   }
+  ],
+  "total": 16.654
+ },
+ "S4": {
+  "beats": [
+   {
+    "text": "Dokumente behalten ihr Format.",
+    "start": 0.5,
+    "dur": 1.614
+   },
+   {
+    "text": "Ein Word-Vertrag bleibt eine Word-Datei, mit Tabellen, Fußzeilen und Fettdruck mitten im Satz.",
+    "start": 2.564,
+    "dur": 5.642
+   },
+   {
+    "text": "Eine Präsentation behält Folien, Bilder und Notizen. Wird ein Text länger, wird er im Feld kleiner.",
+    "start": 8.656,
+    "dur": 5.7
+   },
+   {
+    "text": "In einer Excel-Preisliste bleiben Formeln, Zahlen und Formate.",
+    "start": 14.807,
+    "dur": 3.796
+   },
+   {
+    "text": "Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in der Schrift, Größe und Farbe des Originals.",
+    "start": 19.053,
+    "dur": 8.371
+   },
+   {
+    "text": "Beträge, Datumsangaben und Adressen werden nicht angefasst.",
+    "start": 27.874,
+    "dur": 3.773
+   }
+  ],
+  "total": 32.647
+ },
+ "S5": {
+  "beats": [
+   {
+    "text": "Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei. Das läuft auf Ihrem Gerät.",
+    "start": 0.5,
+    "dur": 5.619
+   },
+   {
+    "text": "Daraus wird Text mit Zeitangaben.",
+    "start": 6.569,
+    "dur": 1.892
+   },
+   {
+    "text": "Auf Wunsch kommt die Übersetzung dazu.",
+    "start": 8.912,
+    "dur": 2.009
+   },
+   {
+    "text": "Die Zeitangaben lassen sich als Untertitel kopieren.",
+    "start": 11.37,
+    "dur": 3.019
+   }
+  ],
+  "total": 15.389
+ },
+ "S5L": {
+  "beats": [
+   {
+    "text": "Beim Mitschreiben beginnt die Aufnahme sofort.",
+    "start": 0.5,
+    "dur": 2.543
+   },
+   {
+    "text": "Nach ein bis drei Sekunden steht der erste Text da, und er wächst beim Sprechen.",
+    "start": 3.493,
+    "dur": 4.168
+   },
+   {
+    "text": "Grau ist, was sich noch ändern kann.",
+    "start": 8.111,
+    "dur": 1.985
+   },
+   {
+    "text": "Alles bleibt auf dem Gerät, auch ohne Netz.",
+    "start": 10.546,
+    "dur": 2.334
+   }
+  ],
+  "total": 13.879
+ },
+ "S5O": {
+  "beats": [
+   {
+    "text": "Auch ein eingescannter Brief lässt sich übersetzen.",
+    "start": 0.5,
+    "dur": 2.543
+   },
+   {
+    "text": "Der Text wird auf Ihrem Gerät erkannt und an seiner Stelle auf das Bild geschrieben.",
+    "start": 3.493,
+    "dur": 4.168
+   },
+   {
+    "text": "Das Ergebnis ist wieder eine PDF, und sie ist durchsuchbar.",
+    "start": 8.111,
+    "dur": 3.704
+   },
+   {
+    "text": "Genauso geht es mit dem Foto einer Tabelle oder eines Schildes.",
+    "start": 12.264,
+    "dur": 3.181
+   }
+  ],
+  "total": 16.445
+ },
+ "S6": {
+  "beats": [
+   {
+    "text": "Im Glossar legen Sie feste Übersetzungen fest, für eine Sprache oder für alle.",
+    "start": 0.5,
+    "dur": 4.296
+   },
+   {
+    "text": "Sie gelten für Text, Audio und Dokumente.",
+    "start": 5.246,
+    "dur": 2.543
+   },
+   {
+    "text": "Der Verlauf zeigt, was Sie zuletzt übersetzt haben.",
+    "start": 8.238,
+    "dur": 2.891
+   },
+   {
+    "text": "Mit Im Chat weiterarbeiten geht es im normalen Chat weiter.",
+    "start": 11.579,
+    "dur": 3.46
+   }
+  ],
+  "total": 16.039
+ },
+ "S7": {
+  "beats": [
+   {
+    "text": "So läuft es ab.",
+    "start": 0.5,
+    "dur": 1.068
+   },
+   {
+    "text": "Sprache wird auf Ihrem Gerät zu Text. Nur für diesen Auftrag startet ein kleines Programm, danach ist der Speicher wieder frei.",
+    "start": 2.018,
+    "dur": 6.513
+   },
+   {
+    "text": "Texte und Dokumente übersetzen die lokalen Modelle auf dem M4, über den Router.",
+    "start": 8.981,
+    "dur": 4.319
+   },
+   {
+    "text": "Lokal heißt: der Text verlässt das Haus nicht.",
+    "start": 13.75,
+    "dur": 2.461
+   },
+   {
+    "text": "Geht es im Chat mit einem Cloud-Modell weiter, schützt der PII-Schutz wie immer.",
+    "start": 16.662,
+    "dur": 4.54
+   }
+  ],
+  "total": 22.201
+ },
+ "S7C": {
+  "beats": [
+   {
+    "text": "Für einen Auftrag können Sie auch ein Cloud-Modell wählen.",
+    "start": 0.5,
+    "dur": 3.251
+   },
+   {
+    "text": "Vorher fragt Brain-Agent nach. Danach steht wieder Lokal.",
+    "start": 4.201,
+    "dur": 3.239
+   },
+   {
+    "text": "Bevor etwas hinausgeht, kommt dieselbe Prüfung wie im Chat.",
+    "start": 7.89,
+    "dur": 3.727
+   },
+   {
+    "text": "Geschützte Werte gehen nur als Platzhalter hinaus. In der Übersetzung stehen wieder die echten Werte.",
+    "start": 12.067,
+    "dur": 5.201
+   }
+  ],
+  "total": 18.268
+ },
+ "S8": {
+  "beats": [
+   {
+    "text": "Zusammengefasst.",
+    "start": 0.5,
+    "dur": 0.987
+   },
+   {
+    "text": "Text übersetzen und verbessern, live in zwei Spalten.",
+    "start": 1.937,
+    "dur": 3.03
+   },
+   {
+    "text": "Dokumente, Scans und Fotos im eigenen Format, Audio auf dem Gerät.",
+    "start": 5.417,
+    "dur": 4.4
+   },
+   {
+    "text": "Lokal als Standard, die Cloud nur mit Prüfung.",
+    "start": 10.267,
+    "dur": 2.67
+   }
+  ],
+  "total": 13.937
+ }
+}

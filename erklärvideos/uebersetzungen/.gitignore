@@ -1,0 +1,5 @@
+media/
+parts/
+audio/
+__pycache__/
+bilder/_*.png
