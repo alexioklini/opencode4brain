@@ -318,3 +318,93 @@ func TestShippedGUICases(t *testing.T) {
 		t.Errorf("%d GUI cases", n)
 	}
 }
+
+func oneCase(steps string) string {
+	return `{"faelle": [{"id": "gui-probe", "title": "Probe", "platforms": "both", "requires": ["host"], "limit_s": 60,
+	  "expected": "läuft durch", "code": "gui", "pruefe": "p_text", "args": {}, "schritte": ` + steps + `}]}`
+}
+
+// A question of the system in front of the window: the case stops at once and says so; the
+// guest still cleans up.
+func TestGUISystemPromptStops(t *testing.T) {
+	st := screens()
+	st.Screens["start"] = []textBox{{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20},
+		{Text: "Darf „Brain Setup\" auf dein Mikrofon", X: 1381, Y: 493, Width: 484, Height: 33},
+		{Text: "zugreifen?", X: 1381, Y: 525, Width: 144, Height: 29},
+		{Text: "Nicht erlauben", X: 1409, Y: 656, Width: 186, Height: 29}, {Text: "Erlauben", X: 1716, Y: 656, Width: 116, Height: 23}}
+	dir, state := setup(t, st, caseJSON)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 1 || !strings.Contains(out, "(Ausgangslage): eine Abfrage des Systems ist offen") || !strings.Contains(out, "Mikrofon zugreifen?") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	if !strings.Contains(got, "--pruefe uebersetzungen/gui-probe") {
+		t.Error("no clean-up in the guest")
+	}
+	if strings.Contains(got, "click") {
+		t.Errorf("the driver clicked although a system question was open:\n%s", got)
+	}
+}
+
+// A click on a list that opens nothing is tried again.
+func TestGUIListThatDidNotOpen(t *testing.T) {
+	page := []textBox{{Text: "Apple (auf dem M4)", X: 400, Y: 200, Width: 160, Height: 20}}
+	st := fakeState{
+		Screens: map[string][]textBox{"start": page, "missed": page,
+			"list": append(append([]textBox{}, page...), textBox{Text: "Canto 4 (Lokal)", X: 400, Y: 240, Width: 160, Height: 20})},
+		On: map[string]string{"click:Apple (auf dem M4)": "missed"},
+	}
+	// the first click changes nothing on the screen; the next one opens the list
+	st.After = map[string]fakeAfter{"missed": {S: 0, Next: "missed2"}}
+	st.Screens["missed2"] = page
+	dir, state := setup(t, st, oneCase(`[{"klicke": "Apple (auf dem M4)", "oeffnet": "Canto 4 (Lokal)"}, {"klicke": "Canto 4 (Lokal)"}]`))
+	// a second click from »missed2« opens it
+	raw, _ := os.ReadFile(state)
+	var s fakeState
+	json.Unmarshal(raw, &s)
+	s.On["click:Apple (auf dem M4)"] = "missed"
+	s.After["missed2"] = fakeAfter{S: 0, Next: "armed"}
+	s.Screens["armed"] = page
+	raw, _ = json.Marshal(s)
+	os.WriteFile(state, raw, 0o644)
+	out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/gui-probe")
+	_ = code
+	if !strings.Contains(out, "nichts geöffnet – noch einmal") {
+		t.Fatalf("no second click:\n%s", out)
+	}
+	n := strings.Count(strings.Join(calls(t, state), "\n"), "click 480 210")
+	if n < 2 {
+		t.Errorf("clicked %d times", n)
+	}
+}
+
+// The PII review shows only a few rows: a value not on the screen is found through the search.
+func TestGUIPIIRowThroughTheSearch(t *testing.T) {
+	review := []textBox{{Text: "Q Suchen ...", X: 246, Y: 270, Width: 169, Height: 31},
+		{Text: "PII-Prüfung · 7 neue Funde", X: 700, Y: 120, Width: 300, Height: 24},
+		{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20},
+		{Text: "Erika Musterfrau", X: 720, Y: 300, Width: 160, Height: 20},
+		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20},
+		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24}}
+	filtered := append(append([]textBox{}, review[:2]...), textBox{Text: "Max Beispiel", X: 720, Y: 200, Width: 120, Height: 20},
+		textBox{Text: "Max Beispiel", X: 720, Y: 300, Width: 120, Height: 20}, review[4], review[5])
+	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "review": review, "filtered": filtered},
+		On: map[string]string{"exec:--zeigen": "review", "type:Max Beispiel": "filtered"}}
+	dir, state := setup(t, st, oneCase(`[{"fenster": true}, {"pii_antwort": "Klartext", "wert": "Max Beispiel"}]`))
+	out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	for _, want := range []string{"click 760 210", "type Max Beispiel", "click 780 310"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "click 330 285") {
+		t.Error("typed into the sidebar's search")
+	}
+	if i, j := strings.Index(got, "type Max Beispiel"), strings.Index(got, "click 780 310"); i < 0 || j < i {
+		t.Errorf("the row before the search:\n%s", got)
+	}
+}

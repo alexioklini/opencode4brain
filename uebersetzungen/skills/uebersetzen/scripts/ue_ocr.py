@@ -2,12 +2,15 @@
 
 Engines, the first that works is used (UEBERSETZEN_OCR=vision|windows|router|tesseract forces one):
   vision     macOS: Apple Vision through the program brain-erkennen (comes with the plugin's package)
-  windows    Windows 10/11: Windows.Media.Ocr through the Python packages winrt-* (offline; needs the
-             OCR language of the text, which comes with the Windows display language)
-  router     macOS without Apple's text models (e.g. a virtual machine): the router's local model
+  windows    Windows 10/11: Windows.Media.Ocr through the Python packages winrt-* (offline), only
+             when the OCR language of the text (the first one asked for, e.g. de-DE) is installed –
+             it comes with the Windows display language; another language misreads (»Ort« → »On«)
+  router     a Mac without Apple's text models (e.g. a virtual machine), and Windows without winrt,
+             without the OCR language or when its OCR fails: the router's local model
              apple-vision-ocr on the M4 (in the company network, so nothing is masked). Address and
-             key as opencode has them (provider llmrouter in opencode.json), or from the app
-             (UEBERSETZEN_ROUTER_URL, UEBERSETZEN_ROUTER_KEY). It gives paragraphs without places.
+             key as opencode has them (provider llmrouter in ~/.config/opencode/opencode.json, on
+             Windows too), or from the app (UEBERSETZEN_ROUTER_URL, UEBERSETZEN_ROUTER_KEY). It
+             gives paragraphs without places.
   tesseract  Tesseract, when it is installed (fallback; UEBERSETZEN_TESSERACT names the program)
 
 Result: {"engine", "width", "height", "lines": [{"text", "x", "y", "w", "h", "conf"}]} with the
@@ -77,7 +80,7 @@ def router_access():
     conf, options = _config_dir(), {}
     for name in ("opencode.json", "opencode.jsonc"):
         try:
-            with open(os.path.join(conf, name), encoding="utf-8") as handle:
+            with open(os.path.join(conf, name), encoding="utf-8-sig") as handle:  # Windows editors write a BOM
                 text = re.sub(r"^\s*//.*$", "", handle.read(), flags=re.M)
             options = ((json.loads(text).get("provider") or {}).get("llmrouter") or {}).get("options") or {}
             break
@@ -90,7 +93,7 @@ def router_access():
         if m:
             name = os.path.expanduser(m.group(1))
             try:
-                with open(name if os.path.isabs(name) else os.path.join(conf, name), encoding="utf-8") as handle:
+                with open(name if os.path.isabs(name) else os.path.join(conf, name), encoding="utf-8-sig") as handle:
                     return handle.read().strip()
             except OSError:
                 return ""
@@ -142,8 +145,6 @@ def form_rows(texts):
 
 
 def _router(path):
-    if sys.platform != "darwin":
-        raise OcrError("router")
     url, key = router_access()
     if not url:
         raise OcrError("router")
@@ -173,8 +174,25 @@ def _router(path):
     return {"engine": "router", "width": 0, "height": 0, "lines": [], "paragraphs": markdown_paragraphs(md)}
 
 
+def on_windows():
+    return os.name == "nt"
+
+
+def windows_engine(OcrEngine, Language, languages):
+    """The Windows OCR engine for the text's language (the first asked for), else OcrError: then the
+    router reads it. Not the profile's languages: an English engine misread the German form."""
+    code = (list(languages) or ["de-DE"])[0]
+    lang = Language(code)
+    if not OcrEngine.is_language_supported(lang):
+        raise OcrError("Für diese Sprache (%s) fehlt unter Windows die Texterkennung (Einstellungen → Sprache)." % code)
+    engine = OcrEngine.try_create_from_language(lang)
+    if engine is None:
+        raise OcrError("Für diese Sprache (%s) fehlt unter Windows die Texterkennung (Einstellungen → Sprache)." % code)
+    return engine
+
+
 def _windows(path, languages):
-    if os.name != "nt":
+    if not on_windows():
         raise OcrError("windows")
     try:
         import asyncio
@@ -185,20 +203,13 @@ def _windows(path, languages):
     except ImportError:
         raise OcrError("windows")
 
+    engine = windows_engine(OcrEngine, Language, languages)  # before the picture is read
+
     async def run():
         file = await StorageFile.get_file_from_path_async(os.path.abspath(path))
         stream = await file.open_async(FileAccessMode.READ)
         decoder = await BitmapDecoder.create_async(stream)
         bitmap = await decoder.get_software_bitmap_async()
-        engine = None
-        for code in languages:
-            lang = Language(code)
-            if OcrEngine.is_language_supported(lang):
-                engine = OcrEngine.try_create_from_language(lang)
-                break
-        engine = engine or OcrEngine.try_create_from_user_profile_languages()
-        if engine is None:
-            raise OcrError("Für diese Sprache fehlt unter Windows die Texterkennung (Einstellungen → Sprache).")
         if max(bitmap.pixel_width, bitmap.pixel_height) > OcrEngine.max_image_dimension:
             raise OcrError("Das Bild ist für die Texterkennung zu groß.")
         result = await engine.recognize_async(bitmap)
@@ -209,10 +220,15 @@ def _windows(path, languages):
                 continue
             x0 = min(r.x for r in rects); y0 = min(r.y for r in rects)
             x1 = max(r.x + r.width for r in rects); y1 = max(r.y + r.height for r in rects)
-            lines.append({"text": line.text, "conf": 1, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0})
+            lines.append({"text": line.text, "conf": 1, "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0, "tight": True})
         return {"engine": "windows", "width": bitmap.pixel_width, "height": bitmap.pixel_height, "lines": lines}
 
-    return asyncio.run(run())
+    try:
+        return asyncio.run(run())
+    except OcrError:
+        raise
+    except Exception:  # winrt fails with OSError or RuntimeError: the next engine reads it
+        raise OcrError("Die Texterkennung von Windows hat nicht geklappt.")
 
 
 TESS_LANG = {"de": "deu", "en": "eng", "fr": "fra", "es": "spa", "it": "ita", "pt": "por", "nl": "nld", "pl": "pol", "uk": "ukr",
@@ -243,13 +259,14 @@ def _tesseract(path, languages):
         l["x0"], l["y0"] = min(l["x0"], x), min(l["y0"], y)
         l["x1"], l["y1"] = max(l["x1"], x + w), max(l["y1"], y + h)
     out = [{"text": " ".join(l["words"]), "conf": sum(l["conf"]) / len(l["conf"]) / 100, "x": l["x0"], "y": l["y0"],
-            "w": l["x1"] - l["x0"], "h": l["y1"] - l["y0"]} for l in lines.values()]
+            "w": l["x1"] - l["x0"], "h": l["y1"] - l["y0"], "tight": True} for l in lines.values()]
     return {"engine": "tesseract", "width": W, "height": H, "lines": out}
 
 
 def recognize(path, languages=("de-DE", "en-US")):
     """The first engine that finds text. Vision failing or finding nothing on a Mac goes on to the
-    router (a Mac without Apple's text models finds nothing), then Tesseract."""
+    router (a Mac without Apple's text models finds nothing), then Tesseract; on Windows: Windows
+    OCR (with the text's language), then the router, then Tesseract."""
     forced = os.environ.get("UEBERSETZEN_OCR", "")
     order = [forced] if forced else ["vision", "windows", "router", "tesseract"]
     engines = {"vision": _vision, "router": _router, "windows": lambda p: _windows(p, languages),
@@ -278,38 +295,92 @@ def recognize(path, languages=("de-DE", "en-US")):
 def soft_hyphens(text):
     """A soft hyphen (U+00AD) at a line's end is a hyphen (the lines are joined as »Kredit-« »rahmen«);
     inside a word it is dropped: it is invisible and the model wrote it as »­« into the translation."""
-    return re.sub("\u00ad\\s*$", "-", text).replace("\u00ad", "")
+    return re.sub("­\\s*$", "-", text).replace("­", "")
+
+
+# Windows.Media.Ocr and Tesseract give boxes around the letters only (their lines say "tight"),
+# Apple Vision boxes with room above and below: the gap between two lines of one paragraph looks
+# larger with tight boxes.
+
+
+def _mid(l):
+    return l["y"] + l["h"] / 2
+
+
+def rows(lines):
+    """The lines in rows, top to bottom, each row left to right. A line is in a row when its middle
+    is close to the row's middle – not when its top is: a value box is often taller than its label
+    (»Beispielweg 12« with the form's line under it) and a scan is a little skewed, so sorting by
+    the top put the value before its label and the two were never joined (beta 71)."""
+    out = []
+    for l in sorted(lines, key=lambda l: (_mid(l), l["x"])):
+        for r in reversed(out[-3:]):
+            small, big = sorted((max(l["h"], 1), r["h"]))
+            near = abs(_mid(l) - r["mid"]) < min(big * 0.5, small * 0.9)
+            apart = all(l["x"] >= o["x"] + o["w"] - max(l["h"], 1) * 0.3 or o["x"] >= l["x"] + l["w"] - max(l["h"], 1) * 0.3
+                        for o in r["lines"])
+            if near and apart:
+                r["lines"].append(l)
+                break
+        else:
+            out.append({"mid": _mid(l), "h": max(l["h"], 1), "lines": [l]})
+    return [sorted(r["lines"], key=lambda l: l["x"]) for r in out]
 
 
 def same_row(lines):
     """A form's label and its value on one row (»Geburtsdatum:« … »14.02.1968«) become one line,
-    so they are translated and set together."""
-    lines = sorted((dict(l, text=soft_hyphens(l["text"])) for l in lines if l["text"].strip()), key=lambda l: (l["y"], l["x"]))
+    so they are translated and set together; words of one line the engine gave in pieces too.
+    Order: rows top to bottom, in a row left to right."""
+    lines = [dict(l, text=soft_hyphens(l["text"]).strip()) for l in lines if l["text"].strip()]
     out = []
-    for l in lines:
-        h = max(l["h"], 1)
-        for o in reversed(out[-4:]):
-            middle, other = l["y"] + l["h"] / 2, o["y"] + o["h"] / 2
-            gap = l["x"] - (o["x"] + o["w"])
-            if abs(middle - other) < h * 0.4 and abs(l["h"] - o["h"]) < h * 0.4 and 0 <= gap and (o["text"].rstrip().endswith(":") or gap < h * 2):
-                o["text"] = o["text"].rstrip() + " " + l["text"].strip()
-                top, bottom = min(o["y"], l["y"]), max(o["y"] + o["h"], l["y"] + l["h"])
-                o["w"], o["y"], o["h"] = l["x"] + l["w"] - o["x"], top, bottom - top
-                break
-        else:
-            out.append(l)
+    for row in rows(lines):
+        current = None
+        for l in row:
+            if current is not None:
+                h = max(current["h"], l["h"], 1)
+                ratio = h / max(min(current["h"], l["h"]), 1)
+                gap = l["x"] - (current["x"] + current["w"])
+                label = current["text"].endswith(":")
+                if gap > -h * 0.3 and (label and ratio < 2.5 or gap < h * 2 and ratio < 1.6):
+                    current["text"] = current["text"] + " " + l["text"]
+                    top, bottom = min(current["y"], l["y"]), max(current["y"] + current["h"], l["y"] + l["h"])
+                    current["w"] = max(current["x"] + current["w"], l["x"] + l["w"]) - current["x"]
+                    current["y"], current["h"] = top, bottom - top
+                    continue
+                out.append(current)
+            current = dict(l)
+        if current is not None:
+            out.append(current)
     return out
 
 
+def _balance(text):
+    return text.count("(") - text.count(")") + text.count("[") - text.count("]")
+
+
+def _goes_on(before, after):
+    """The text after continues the sentence before: no full stop, colon or the like at its end,
+    and the next line starts small, with a bracket or after a comma or hyphen."""
+    if re.search(r"[.!?:;]\W*$", before):
+        return False
+    return bool(re.match(r"[a-zäöüß(\[„\"']", after)) or before.endswith((",", "-", "–")) or _balance(before) > 0
+
+
 def paragraphs(lines):
-    """Lines of one paragraph (same height, left edge close, small gap) come together; order: top to bottom."""
-    lines = sorted(same_row(lines), key=lambda l: (l["y"], l["x"]))
+    """Lines of one paragraph (same height, left edge close, small gap) come together; order: top to
+    bottom. A sentence over two lines stays one piece (»… auf eigene Rechnung handle« »(wirtschaftlich
+    Berechtigter bin ich selbst).«): translated apart, the model guessed at each half and the bracket
+    was lost or doubled (beta 71); with the tight boxes of Windows the gap between them looked large."""
     blocks = []
-    for l in lines:
+    for l in same_row(lines):
         h = max(l["h"], 1)
+        tight = l.get("tight", False)
         for b in reversed(blocks[-3:]):
             gap = l["y"] - b["y1"]
-            if -h * 0.3 < gap < h * 0.55 and abs(l["h"] - b["h"]) < h * 0.35 and abs(l["x"] - b["x0"]) < h * 1.5:
+            limit = h * (1.0 if tight else 0.55)
+            if _goes_on(b["text"], l["text"]):
+                limit += h * 0.4
+            if -h * 0.3 < gap < limit and abs(l["h"] - b["h"]) < h * (0.5 if tight else 0.35) and abs(l["x"] - b["x0"]) < h * 1.5:
                 text = b["text"]
                 b["text"] = text[:-1] + l["text"] if text.endswith("-") and l["text"][:1].islower() else text + " " + l["text"]
                 b["x0"], b["x1"] = min(b["x0"], l["x"]), max(b["x1"], l["x"] + l["w"])
@@ -322,8 +393,11 @@ def paragraphs(lines):
     return blocks
 
 
-if __name__ == "__main__":  # measuring: ue_ocr.py <picture> → the text and the engine
+if __name__ == "__main__":  # measuring: ue_ocr.py <picture> [--zeilen] → the text, the engine (and the raw lines)
     t = __import__("time").time()
     data = recognize(sys.argv[1])
-    print(json.dumps({"engine": data["engine"], "seconds": round(__import__("time").time() - t, 2),
-                      "text": "\n".join(l["text"] for l in sorted(data["lines"], key=lambda l: (l["y"], l["x"])))}, ensure_ascii=False))
+    result = {"engine": data["engine"], "seconds": round(__import__("time").time() - t, 2),
+              "text": "\n".join(b["text"] for b in paragraphs(data["lines"])) if data["lines"] else "\n".join(data.get("paragraphs", []))}
+    if "--zeilen" in sys.argv[2:]:
+        result["lines"] = [dict(l, x=round(l["x"]), y=round(l["y"]), w=round(l["w"]), h=round(l["h"])) for l in data["lines"]]
+    print(json.dumps(result, ensure_ascii=False))

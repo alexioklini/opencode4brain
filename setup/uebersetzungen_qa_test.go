@@ -231,6 +231,11 @@ func qaRouter() http.Handler {
 			out := ""
 			if body.Model == "apple-vision-ocr" {
 				out = "# Antrag auf Kontoeröffnung\n\nName des Kontoinhabers: Erika Musterfrau\n\nKontoart: Girokonto mit Kontokorrentkredit"
+				// The checks read the written translation through this same OCR: the stand-in page
+				// the app writes is far smaller than the scanned original, so it reads as English.
+				if raw, _ := json.Marshal(body.Messages); len(raw) < 100_000 {
+					out = "# Application to open an account\n\nName of the account holder: Erika Musterfrau\n\nAccount type: current account with overdraft facility"
+				}
 			} else {
 				system, _ := body.Messages[0].Content.(string)
 				user, _ := body.Messages[len(body.Messages)-1].Content.(string)
@@ -263,7 +268,7 @@ func qaRouter() http.Handler {
 
 // qaEach: a stand-in translation – the facts, marks and placeholders of each line kept, the words
 // those of the target language.
-var qaKeep = regexp.MustCompile(`\[\[[A-Z_]+_\d+\]\]|\[\[[ZNG]\d+\]\]|⟦/?\d+⟧|[A-Z]{2}\d{2}(?: ?\d{4}){4} ?\d{2}|\b[A-Z]{4}DE[A-Z0-9]{5}\b|\d[\d.,]*\d|[A-Z]{2,3}-\d{4}-\d{3,5}`)
+var qaKeep = regexp.MustCompile(`\[\[[A-Z_]+_\d+\]\]|\[\[[ZNGDBP]\d+\]\]|⟦/?\d+⟧|[A-Z]{2}\d{2}(?: ?\d{4}){4} ?\d{2}|\b[A-Z]{4}DE[A-Z0-9]{5}\b|\d[\d.,]*\d|[A-Z]{2,3}-\d{4}-\d{3,5}`)
 
 func qaEach(text, to string) string {
 	lines := strings.Split(text, "\n")

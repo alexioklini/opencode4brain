@@ -8,6 +8,8 @@ nothing stays in memory between jobs. Brain-Agent starts it, reads its lines and
     ue_sprache.py datei <audio file> <model folder> [--sprache de] [--threads N] [--begriffe "A, B"]
     ue_sprache.py live <model folder> [--sprache de] [--threads N] [--begriffe "A, B"]
         --begriffe: words of the field (glossary, bank terms) Whisper is told of, so it writes them right
+        --sprache: the language spoken; without it Whisper finds it (while recording: once it is sure,
+        it holds for the rest, not guessed anew for every few seconds)
         reads 16 kHz mono 16-bit PCM from stdin while it is recorded; the model loads meanwhile,
         so nothing is lost; text comes in pieces of a few seconds; stdin closed = the end
 
@@ -21,6 +23,7 @@ Every line on stdout is one JSON object:
 """
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -29,6 +32,8 @@ RATE = 16000
 FIRST_STEP = 2.0   # seconds of speech before the first text while recording
 STEP = 8.0         # then every this many seconds
 WINDOW = 28.0      # at most this much is transcribed at once (Whisper sees 30 s)
+SURE = 0.7         # a language found this surely in this many seconds of sound holds for the rest
+SURE_S = 4.0
 
 
 def say(**data):
@@ -67,8 +72,29 @@ def load(folder, threads):
     return model, time.time() - t
 
 
-def segments_of(result, offset=0.0):
-    return [{"start": round(s.start + offset, 2), "end": round(s.end + offset, 2), "text": s.text.strip()} for s in result if s.text.strip()]
+def tidy(text, language):
+    """Numbers as a bank writes them, so they come out of the translation as they went in: German
+    »11,25%« and »11,25 Prozent« as »11,25 %«."""
+    text = text.strip()
+    if (language or "").split("-")[0] == "de":
+        text = re.sub(r"(\d)\s*(?:%|Prozent\b)", r"\1 %", text)
+    return text
+
+
+def segments_of(result, offset=0.0, language=None):
+    return [{"start": round(s.start + offset, 2), "end": round(s.end + offset, 2), "text": tidy(s.text, language)}
+            for s in result if s.text.strip()]
+
+
+def settled(language, info, seconds):
+    """The language for the next pieces of a recording: the one asked for; else the one Whisper
+    found surely enough in a long enough piece. A piece of two seconds alone is too short to tell
+    the language (Whisper then guessed it for every piece anew and may switch to English)."""
+    if language:
+        return language
+    if info is not None and seconds >= SURE_S and (getattr(info, "language_probability", 0) or 0) >= SURE:
+        return info.language
+    return None
 
 
 def file_job(path, folder, opts):
@@ -76,7 +102,7 @@ def file_job(path, folder, opts):
     say(event="bereit", laden_s=round(took, 2))
     result, info = model.transcribe(path, language=opts["sprache"], beam_size=5, vad_filter=True, **hints(opts))
     done = []
-    for seg in segments_of(result):
+    for seg in segments_of(result, language=opts["sprache"] or info.language):
         done.append(seg)
         say(event="text", segments=[seg])
         say(event="fortschritt", fertig_s=seg["end"], gesamt_s=round(info.duration, 1))
@@ -124,6 +150,7 @@ def live_job(folder, opts, stream=None):
     model, took = load(folder, opts["threads"])
     say(event="bereit", laden_s=round(took, 2))
     committed, done, step = 0.0, [], FIRST_STEP
+    language = opts["sprache"]
     while True:
         have, closed = rec.seconds()
         pending = have - committed
@@ -136,9 +163,10 @@ def live_job(folder, opts, stream=None):
             time.sleep(0.2)
             continue
         audio = rec.slice(committed)[: int(WINDOW * RATE)]
-        result, info = model.transcribe(audio, language=opts["sprache"], beam_size=5, vad_filter=True,
+        result, info = model.transcribe(audio, language=language, beam_size=5, vad_filter=True,
                                         condition_on_previous_text=False, **hints(opts, " ".join(s["text"] for s in done[-3:])))
-        segs = segments_of(result, committed)
+        segs = segments_of(result, committed, language or info.language)
+        language = settled(language, info, len(audio) / RATE)
         window_end = committed + len(audio) / RATE
         last_window = closed and window_end >= have - 0.05
         if not last_window and len(segs) > 1:
@@ -161,7 +189,7 @@ def live_job(folder, opts, stream=None):
             step = STEP
         if closed and committed >= have - 0.3:
             break
-    say(event="fertig", segments=done, text=" ".join(s["text"] for s in done), sprache=opts["sprache"] or "")
+    say(event="fertig", segments=done, text=" ".join(s["text"] for s in done), sprache=language or "")
 
 
 def main(argv):

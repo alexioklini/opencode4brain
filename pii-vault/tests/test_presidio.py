@@ -484,3 +484,88 @@ def test_bank_letter_customer_number_adviser_and_greeting(real_engine):
     assert real_engine.deanonymize("s", [masked]) == [text]
     # the shape alone is no customer number: a product code without such a word stays
     assert run(real_engine, "t", "Bitte Modell AB-1234-56 bestellen.") == "Bitte Modell AB-1234-56 bestellen."
+
+
+# made up: the standing-order letter of the translations' acceptance (abnahme/uebersetzungen,
+# Dauerauftrag.pdf); a PDF gives its text line by line
+STANDING_ORDER = ("Musterbank Nord AG\nBeispielallee 1 · 20095 Hamburg · BIC MUSTDEHHXXX\n"
+                  "Frau Erika Musterfrau\nBeispielweg 12\n20095 Hamburg\nHamburg, 15.02.2027\n"
+                  "Bestätigung Ihres Dauerauftrags\nSehr geehrte Frau Musterfrau,\n"
+                  "wir bestätigen Ihnen die Einrichtung eines Dauerauftrags über EUR 450,00 monatlich\n"
+                  "zugunsten der IBAN DE02 1203 0000 0000 2020 51, erstmals am 01.03.2027.\n"
+                  "Mit freundlichen Grüßen\nIhre Musterbank Nord AG\n")
+
+
+def test_a_finding_never_reaches_over_a_line_break(detector):
+    def found(text, mode="full"):
+        return sorted((f.entity_type, f.text) for f in detector.analyze(text, mode))
+    for mode in ("full", "fast"):
+        # the closing formula and the line after it: the company alone, without "Grüßen" and "Ihre"
+        assert found("Mit freundlichen Grüßen\nIhre Musterbank Nord AG", mode) == [("ORGANIZATION", "Musterbank Nord AG")]
+        assert found("Grüßen\nIhre Musterbank Nord AG", mode) == [("ORGANIZATION", "Musterbank Nord AG")]
+        # the same lines run together (a translation piece, a text box)
+        assert found("Mit freundlichen Grüßen Ihre Musterbank Nord AG", mode) == [("ORGANIZATION", "Musterbank Nord AG")]
+        # the name line and the street line of an address block are two findings
+        block = found("Frau Erika Musterfrau\nBeispielweg 12\n20095 Hamburg", mode)
+        assert ("STREET_ADDRESS", "Beispielweg 12") in block and ("STREET_ADDRESS", "20095 Hamburg") in block
+        assert [t for e, t in block if e == "PERSON"] == ["Frau Erika Musterfrau"]
+        flat = found("Frau Erika Musterfrau Beispielweg 12 20095 Hamburg", mode)
+        assert [t for e, t in flat if e == "PERSON"] == ["Frau Erika Musterfrau"] and ("STREET_ADDRESS", "Beispielweg 12") in flat
+        assert ("STREET_ADDRESS", "Beispielweg 12") in found("Erika Musterfrau\nBeispielweg 12\n20095 Hamburg", mode)
+        # the title alone on a line of an address block, the name on the next one
+        assert ("PERSON", "Max Mustermann") in found("Herrn\nMax Mustermann\nHauptstraße 5\n1010 Wien", mode)
+        # a company with its legal form in a sentence or alone
+        assert found("Der Vertrag mit der Musterbank Nord AG läuft.", mode) == [("ORGANIZATION", "Musterbank Nord AG")]
+        assert found("Musterbank Nord AG", mode) == [("ORGANIZATION", "Musterbank Nord AG")]
+    for f in detector.analyze(STANDING_ORDER, "full"):
+        assert "\n" not in f.text, f
+        if f.entity_type in ("PERSON", "ORGANIZATION", "LOCATION"):
+            assert not any(w in f.text.split() for w in ("Grüßen", "Ihre", "Ihr", "Mit", "Sehr", "geehrte", "Beispielweg")), f
+
+
+def test_the_lines_of_a_letter_stay_where_they_are(real_engine):
+    masked = run(real_engine, "s", STANDING_ORDER)
+    lines = masked.split("\n")
+    assert len(lines) == len(STANDING_ORDER.split("\n"))
+    assert "Mit freundlichen Grüßen" in lines and "Ihre [[ORGANIZATION_1]]" in lines
+    assert "Bestätigung Ihres Dauerauftrags" in lines
+    assert lines[2].startswith("Frau [[PERSON_") and lines[3].startswith("[[STREET_ADDRESS_") and lines[4].startswith("[[STREET_ADDRESS_")
+    for value in ("Musterfrau", "Beispielweg 12", "20095 Hamburg", "Musterbank Nord AG", "DE02 1203", "MUSTDEHHXXX"):
+        assert value not in masked, value
+    assert real_engine.deanonymize("s", [masked]) == [STANDING_ORDER]
+
+
+def test_a_name_wrapped_inside_a_sentence_stays_one_finding(detector, real_engine):
+    def people(text):
+        return [f.text for f in detector.analyze(text, "full") if f.entity_type == "PERSON"]
+    assert people("Gestern habe ich mit Markus\nWeber über das Angebot gesprochen.") == ["Markus Weber"]
+    assert people("Mehrwortige Werte passen auch über Zeilenumbrüche hinweg (`Markus\\n  Weber` in einem "
+                  "XML-Dokument).") == ["Markus Weber"]
+    assert people("Der Vertrag liegt bei Frau Anna\nHuber in der Ablage.") == ["Frau Anna Huber"]
+    assert people("Sehr geehrter Herr Univ.-Prof.\nDr. med. Lukas Maier, wir danken Ihnen.") == [
+        "Herr Univ.-Prof. Dr. med. Lukas Maier"]
+    assert people("Die Unterlagen hat Stadl-\nbauer geschickt.") == ["Stadlbauer"]
+    # a title wrapped in front of a placeholder is no name ("Herr Univ")
+    assert people("`Sehr geehrter Herr Univ.-Prof. Dr. med. Lukas Maier` → `Sehr geehrter Herr Univ.-Prof.\n"
+                  "  Dr. med. [[PERSON_1]]`. Das Modell behält Anrede und Grammatik.") == [
+        "Herr Univ.-Prof. Dr. med. Lukas Maier"]
+    # masked whole across the break; the wrapped name comes back in its usual spelling (engine)
+    for text in ("Gestern habe ich mit Markus\nWeber über das Angebot gesprochen.",
+                 "Sehr geehrter Herr Univ.-Prof.\nDr. med. Lukas Maier, wir danken Ihnen."):
+        masked = run(real_engine, "w", text)
+        assert "Markus" not in masked and "Weber" not in masked and "Lukas" not in masked and "Maier" not in masked
+        assert real_engine.deanonymize("w", [masked])[0].split() == text.split()
+
+
+def test_lines_of_documentation_raise_no_new_findings(detector):
+    # from docs/ and README.md: a heading, a button, a word in quotes
+    texts = ["## Schritte in dieser Reihenfolge\n\nNach jedem Schritt: in `wiki/` `npm run test` laufen lassen.",
+             "- **Vorlage „Wissen je Chat“:** Knopf in `drawChatBar` (`setup/ui/app.js:954`), Fenster in\n"
+             "  `setup/ui/wissen.js:796–916`, Route `POST /api/wissen/chat`.",
+             "the window says it was decided elsewhere, and speaks of „Auftrag“; the PII service masks customer numbers",
+             "| `Mariahilfer Straße 42 / 3`, `Mariahilfer\nStraße 42/3` | ja | Zeilenumbrüche zählen nicht. |"]
+    found = {(f.entity_type, f.text) for text in texts for f in detector.analyze(text, "full")}
+    for wrong in [("ORGANIZATION", "dieser Reihenfolge"), ("ORGANIZATION", "Knopf"), ("PERSON", "Auftrag"),
+                  ("ORGANIZATION", "Nach"), ("STREET_ADDRESS", "Straße 42/3")]:
+        assert wrong not in found, wrong
+    assert ("STREET_ADDRESS", "Mariahilfer\nStraße 42/3") in found or ("STREET_ADDRESS", "Mariahilfer Straße 42 / 3") in found

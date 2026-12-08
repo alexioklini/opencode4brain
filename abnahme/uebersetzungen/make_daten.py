@@ -57,6 +57,44 @@ def loan_agreement(path):
     os.remove(tmp)
 
 
+SECTIONS = ["Gegenstand des Vertrags", "Kreditrahmen und Inanspruchnahme", "Zinsen und Entgelte", "Sicherheiten", "Auszahlung",
+            "Tilgung und Sondertilgung", "Pflichten des Kreditnehmers", "Berichte und Unterlagen", "Kündigung durch die Bank",
+            "Kündigung durch den Kreditnehmer", "Verzug", "Abtretung und Aufrechnung", "Datenschutz", "Mitteilungen",
+            "Schlussbestimmungen", "Gerichtsstand und anwendbares Recht"]
+CLAUSES = [
+    "Die Bank stellt dem Kreditnehmer einen Kreditrahmen von EUR {a}.000,00 zur Verfügung, der bis zum {d}.{m}.2028 in Anspruch genommen werden kann.",
+    "Der Sollzins beträgt {p},{q} % p.a. und wird am Ende jedes Kalendervierteljahres dem Konto mit der IBAN DE89 3704 0044 0532 0130 00 belastet.",
+    "Für jede Inanspruchnahme über EUR {b}.000,00 hinaus benötigt die Bank eine schriftliche Anfrage mindestens {n} Bankarbeitstage im Voraus.",
+    "Der Kreditnehmer legt der Bank bis zum {d}.{m}.2027 den geprüften Jahresabschluss sowie eine aktuelle Liquiditätsplanung für {n} Monate vor.",
+    "Als Sicherheit dient eine Grundschuld über EUR {a}0.000,00 auf dem Grundstück Beispielweg {n} in 20095 Hamburg, eingetragen im Grundbuch.",
+    "Sondertilgungen sind einmal im Jahr bis zu {n}0 % des ursprünglichen Betrags ohne Vorfälligkeitsentschädigung zulässig.",
+    "Gerät der Kreditnehmer mit einer Zahlung mehr als {n} Wochen in Verzug, kann die Bank den gesamten offenen Betrag sofort fällig stellen.",
+    "Die Bereitstellungsprovision beträgt 0,{q} % pro Monat auf den nicht in Anspruch genommenen Teil des Kreditrahmens ab dem {d}.{m}.2027.",
+    "Änderungen der Vermögensverhältnisse, insbesondere neue Verbindlichkeiten über EUR {b}0.000,00, teilt der Kreditnehmer der Bank unverzüglich mit.",
+    "Die Bank darf die Sicherheiten freigeben, sobald ihr realisierbarer Wert die gesicherten Forderungen um mehr als {n}0 % übersteigt.",
+]
+
+
+def long_contract(path):
+    """A made-up framework credit agreement of about 5,000 words: long enough that translating it
+    with Canto 4 takes clearly more than 30 seconds (gui-laeuft, gui-abbrechen look at a running job)."""
+    d = docx.Document()
+    d.sections[0].header.paragraphs[0].text = "Musterbank Nord AG · Rahmenkreditvertrag Nr. RK-2027-00731"
+    d.sections[0].footer.paragraphs[0].text = "Vertraulich – nur für den Kunden bestimmt"
+    d.add_heading("Rahmenkreditvertrag für Firmenkunden", level=1)
+    d.add_paragraph("Zwischen der Musterbank Nord AG und der Nordlicht Handels GmbH wird folgender Rahmenkreditvertrag geschlossen.")
+    for i, title in enumerate(SECTIONS, 1):
+        d.add_heading("§ %d %s" % (i, title), level=2)
+        for k in range(9):
+            n = (i * 7 + k * 3) % 9 + 2
+            values = {"a": 50 + i * 10 + k, "b": 5 + (i + k) % 20, "d": "%02d" % ((i * 3 + k) % 28 + 1), "m": "%02d" % ((i + k) % 12 + 1),
+                      "p": 3 + (i + k) % 6, "q": "%02d" % ((i * 11 + k * 7) % 100), "n": n}
+            first = CLAUSES[(i + k) % len(CLAUSES)].format(**values)
+            second = CLAUSES[(i * 2 + k + 5) % len(CLAUSES)].format(**dict(values, a=values["a"] + 5, n=n + 1))
+            d.add_paragraph("%s Dies gilt für Abschnitt %d.%d dieses Vertrags. %s" % (first, i, k + 1, second), style="List Number")
+    d.save(path)
+
+
 def add_footnote(src, dst, text, after):
     """python-docx has no footnotes: one is put in by hand (footnotes.xml, its relation and type)."""
     W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -209,6 +247,7 @@ def scan(png, pdf):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     loan_agreement(os.path.join(OUT, "Darlehensvertrag.docx"))
+    long_contract(os.path.join(OUT, "Rahmenvertrag-lang.docx"))
     fee_schedule(os.path.join(OUT, "Preisverzeichnis.xlsx"))
     presentation(os.path.join(OUT, "Kreditrisiko.pptx"))
     letter_pdf(os.path.join(OUT, "Dauerauftrag.pdf"))

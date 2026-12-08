@@ -63,6 +63,17 @@ GREETINGS = frozenset(["guten tag", "guten morgen", "guten abend", "grüß gott"
                        "freundliche grüße", "best regards", "kind regards", "good morning", "thank you", "vielen dank"])
 # a word of a greeting the model takes for a name ("Mit freundlichen Grüßen" → ORGANIZATION "Grüßen")
 GREETING_WORDS = frozenset(["grüßen", "grüße", "gruß", "grüssen", "grüsse", "gruss", "regards", "wishes"])
+# Words of a salutation or a closing in front of a name or a company ("Mit freundlichen Grüßen /
+# Ihre Musterbank Nord AG", "Sehr geehrte Frau …"): never part of the finding (since 1.6.2).
+LEAD_WORDS = GREETING_WORDS | frozenset(
+    "mit freundlichen freundliche freundlichem besten beste liebe lieben viele vielen herzliche herzlichen schöne "
+    "schönen sehr geehrte geehrter geehrten hochachtungsvoll ihre ihr ihren ihrem ihres ihrer euer eure "
+    "dear yours your sincerely kind with".split())
+# What is found as a name, a company, a place or an address does not reach over a line break that
+# ends a unit of its own: an address line, a greeting or closing line, a line ending with a comma,
+# a title alone, a company with its legal form, a heading or a list item (since 1.6.2). A name
+# wrapped inside a sentence stays one finding.
+LINE_BOUND = frozenset(["PERSON", "ORGANIZATION", "LOCATION", "STREET_ADDRESS", "CUSTOMER_ID"])
 LABEL_WORDS = frozenset("iban bic uid svnr key log api url id pdf json xml sql http https todo ok fn hrb plz tel fax "
                         "mail email e-mail betreff subject re aw wg "
                         "bash grep read glob edit write shell zsh python node npm git github docker linux windows macos "
@@ -71,17 +82,20 @@ LABELS = {"PER": "PERSON", "PERSON": "PERSON", "LOC": "LOCATION", "GPE": "LOCATI
 LEGAL_FORM = (r"(?:Ges\.?\s?m\.?\s?b\.?\s?H\.?|GmbH|GesmbH|AG|KG|OG|OHG|KGaA|SE|e\.\s?U\.|e\.\s?V\.|GbR|UG|Ltd\.?|Limited|Inc\.?|"
               r"Corp\.?|LLC|PLC|S\.A\.|B\.V\.)(?:\s?&\s?Co\.?\s?(?:KG|OG|OHG|KGaA))?")
 
+STREET_END = (r"(?:straße|strasse|str\.|gasse|weg|platz|allee|ring|gürtel|guertel|kai|damm|zeile|promenade|steig|"
+              r"ufer|markt|hof|lände|laende|chaussee)")
+# "Beispielweg 12": a street with its house number, not the next word of a name.
+STREET_WORD = r"[A-Za-zÄÖÜäöüß\-]*(?i:" + STREET_END + r")\s+\d"
+NOT_A_STREET = r"(?!" + STREET_WORD + r")"
 NOT_A_NAME = (r"(?!(?:Sie|Ihr|Ihre|Ihnen|Wir|Ich|Bitte|Danke|Und|Oder|Der|Die|Das|Hat|Ist|War|Wird|Mit|Von|Aus|Bei|Zu|"
               r"Am|Im|In|An|Auf|Für|Nach|Vor|Unter|The|And|Has|Is|Was|Will|Please)\b)")
 # "Mag. Handelswissenschaften", "Dr. Betriebswirtschaft": the subject of a degree, not a name.
 NOT_A_SUBJECT = (r"(?![A-Za-zÄÖÜäöüß]*(?i:wissenschaft(?:en)?|wirtschaft|informatik|technik|lehre|kunde|pädagogik|"
                  r"logie|nomie|philosophie|medizin|pharmazie|architektur|wesen|studium)\b)")
-NAME_WORD = NOT_A_NAME + NOT_A_SUBJECT + r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?"
+NAME_WORD = NOT_A_NAME + NOT_A_SUBJECT + NOT_A_STREET + r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?"
 TITLE_WORD = (r"(?:Herrn?|Frau|Hr\.|Fr\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.|DDr\.|Prof\.|Univ\.-Prof\.|Mag\.a?|MMag\.|Ing\.|DI|"
               r"Dipl\.-Ing\.|Dipl\.-Kfm\.|PD|Doz\.)")
 TITLE_TAIL = r"(?:\s+(?:" + TITLE_WORD + r"|med\.|iur\.|phil\.|techn\.|rer\.|nat\.|soc\.|oec\.|pol\.|\(FH\)|h\.\s?c\.))*"
-STREET_END = (r"(?:straße|strasse|str\.|gasse|weg|platz|allee|ring|gürtel|guertel|kai|damm|zeile|promenade|steig|"
-              r"ufer|markt|hof|lände|laende|chaussee)")
 # House number with what belongs to it: "42/3", "42 / 3-5", "42, Stg. 2, Top 3".
 HOUSE_NUMBER = (r"\s+\d{1,4}[a-zA-Z]?(?:\s?[/\-]\s?\d{1,4}[a-zA-Z]?){0,3}"
                 r"(?:[,/]?\s*(?:Stg\.?|Stiege|Top|Tür|Stock|OG)\s*\d{1,3}[a-zA-Z]?){0,3}(?!\d)")
@@ -303,6 +317,62 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
     return True
 
 
+LEAD_WORD_RE = re.compile(r"[ \t,;:.!/\-]*([^\W\d_]+)[ \t,;:.!/\-]*")
+STREET_TOKEN_RE = re.compile(r"[A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]*(?i:" + STREET_END + r")")
+STREET_TAIL_RE = re.compile(r"(?:^|[ \t]+)" + STREET_TOKEN_RE.pattern + r"[ \t]*$")
+HOUSE_NUMBER_AHEAD_RE = re.compile(r"[ \t]+\d")
+TITLE_ONLY_RE = re.compile(r"[ \t]*" + TITLE_WORD + TITLE_TAIL + r"[ \t]*")
+ADDRESS_LINE_RE = re.compile(r"[ \t]*(?:(?:(?:[A-ZÄÖÜ][\w\-]*[ \t]+){1,2}[\w\-]*|[A-ZÄÖÜ][\w\-]+)(?i:" + STREET_END + r")"
+                             r"[ \t]+\d|(?:(?:A|D|CH)[ \t]?-[ \t]?)?\d{4,5}[ \t]+[A-ZÄÖÜ])")
+LEGAL_LINE_END_RE = re.compile(r"(?<![^\W\d_])" + LEGAL_FORM + r"[ \t]*[.,;:]?[ \t]*$")
+MARKUP_LINE_RE = re.compile(r"[ \t]*(?:#|[-*+>|][ \t]|\d{1,3}[.)][ \t])")
+
+
+def _separate(chunk: str, at: int) -> bool:
+    """Whether the line break at chunk[at] ends a unit of its own (since 1.6.2): what stands after
+    it is another line of a letter, not the rest of a name wrapped inside a sentence."""
+    first = chunk.rfind("\n", 0, at) + 1
+    last = chunk.find("\n", at + 1)
+    before, after = chunk[first:at].strip(), chunk[at + 1:last if last >= 0 else len(chunk)].strip()
+    if not before or not after or before.endswith(","):
+        return True
+    words = re.sub(r"[^\w\s]", " ", before.lower()).split()
+    if words and (words[-1] in GREETING_WORDS or " ".join(words[-3:]) in GREETINGS or " ".join(words[-2:]) in GREETINGS):
+        return True
+    return bool(TITLE_ONLY_RE.fullmatch(before) or ADDRESS_LINE_RE.match(after) or LEGAL_LINE_END_RE.search(before)
+                or LEGAL_LINE_END_RE.search(after)
+                or before.startswith("#") or MARKUP_LINE_RE.match(after))
+
+
+def _line_part(chunk: str, start: int, end: int, entity_type: str) -> tuple[int, int] | None:
+    """Where a name, a company, a place or an address really stands in chunk[start:end] (since 1.6.2).
+
+    A match across a line break that ends a unit (`_separate`) keeps what follows the break (a
+    pattern ends with what makes it one: the legal form, the house number, the name after a title
+    on the line before); a name wrapped inside a sentence stays whole. Words of a salutation or a
+    closing in front go ("Grüßen", "Ihre", "Sehr geehrte"), and so does a street with its house
+    number behind a name ("Erika Musterfrau Beispielweg 12"). None: nothing is left."""
+    if entity_type not in LINE_BOUND:
+        return start, end
+    for at in [i for i in range(start, end) if chunk[i] == "\n"]:
+        if _separate(chunk, at):
+            start = at + 1
+    if entity_type != "STREET_ADDRESS":
+        while True:
+            m = LEAD_WORD_RE.match(chunk, start, end)
+            if not m or m.group(1).lower() not in LEAD_WORDS:
+                break
+            start = m.end()
+        tail = STREET_TAIL_RE.search(chunk[start:end])
+        if tail and HOUSE_NUMBER_AHEAD_RE.match(chunk, end):
+            end = start + tail.start()
+    while start < end and chunk[start] in " \t\n,;:":
+        start += 1
+    while end > start and chunk[end - 1] in " \t\n,;:":
+        end -= 1
+    return (start, end) if end > start else None
+
+
 LINE_NUMBER_RE = re.compile(r"[ \t]*(\d{1,7})(?:: |:$|\| ?|\t)")
 PIECE_TARGET = 3000    # characters of a piece on average
 PIECE_LIMIT = 8000     # and at most, as long as there is a line break to cut at
@@ -371,6 +441,47 @@ def pieces(text: str) -> list[str]:
             start = position
     out.append(text[start:])
     return [piece.rstrip() for piece in out if piece.strip()] or [text]
+
+
+def _line_spans(span, chunk: str):
+    """The parts of a spaCy name, as (span, wrapped) (since 1.6.2).
+
+    Cut at every line break that ends a unit (`_separate`): "Grüßen⏎Ihre Musterbank Nord AG" is a
+    closing and a company, "Erika Musterfrau⏎Beispielweg 12" a name and an address line. A part
+    cut off this way is kept only as two words or more, each a capitalised proper noun ("dieser
+    Reihenfolge⏎Nach" under a heading gives nothing). Words of a salutation or a closing in front
+    go ("Grüßen", "Ihre", "Sehr geehrte"), and so does a street with its house number behind
+    ("Erika Musterfrau Beispielweg 12"). A person whose name is wrapped inside a sentence
+    ("Markus⏎Weber") stays one name: `wrapped`."""
+    doc = span.doc
+    groups, first = [], span.start
+    for i in range(span.start, span.end):
+        if "\n" in doc[i].text and _separate(chunk, doc[i].idx + doc[i].text.index("\n")):
+            groups.append((first, i))
+            first = i + 1
+    groups.append((first, span.end))
+    cut = len(groups) > 1
+    for i, j in groups:
+        trimmed = False
+        while i < j and (doc[i].is_space or doc[i].text.lower() in LEAD_WORDS):
+            trimmed = trimmed or not doc[i].is_space
+            i += 1
+            while trimmed and i < j and doc[i].is_punct:
+                i += 1
+        while i < j and doc[j - 1].is_space:
+            j -= 1
+        while i < j and STREET_TOKEN_RE.fullmatch(doc[j - 1].text) and HOUSE_NUMBER_AHEAD_RE.match(doc.text, doc[j - 1].idx + len(doc[j - 1].text)):
+            j -= 1
+            trimmed = True
+        if i >= j:
+            continue
+        words = [t for t in doc[i:j] if not t.is_space]
+        if cut and not (len(words) >= 2 and all(t.pos_ == "PROPN" and t.text[:1].isupper() for t in words)):
+            continue
+        part = doc[i:j]
+        wrapped = (any("\n" in t.text for t in part) and LABELS.get(span.label_) == "PERSON"
+                   and all(t.pos_ == "PROPN" and t.text[:1].isupper() and t.text.isalpha() for t in words))
+        yield part, wrapped
 
 
 class Detector:
@@ -458,71 +569,73 @@ class Detector:
             if lowered is not None:
                 ents += [(ent, True) for ent in self.nlp_engine.process_text(lowered, lang).tokens.ents
                          if ODD_WORD_RE.search(chunk[ent.start_char:ent.end_char])]
-            for ent, second in ents:
-                entity_type = LABELS.get(ent.label_)
+            for whole, second in ents:
+                entity_type = LABELS.get(whole.label_)
                 if not entity_type or second and entity_type != "PERSON":
                     continue
-                # The language of the line around the name decides, not spaCy's sentence: a German
-                # request wrapped in English boilerplate is still German where the name stands.
-                if (stretches[bisect.bisect_right(starts, ent.start_char) - 1][1] != lang or ent.text.lower() in GREETINGS
-                        or ent.text.split()[0].strip(" ,.!").lower() in GREETING_WORDS):
-                    continue
-                tokens = [t for t in ent if not t.is_punct and not t.is_space]
-                # "herrn klinsky", "FRAU huber": in lower case the model takes the form of address
-                # into the name; it is not part of it.
-                start = ent.start_char
-                while len(tokens) > 1 and ADDRESS_WORD_RE.fullmatch(tokens[0].text):
-                    tokens = tokens[1:]
-                    start = tokens[0].idx
-                # Without capitals the model no longer knows the parts of speech: "gernot purgstaller"
-                # is a person to it, made of an adjective and a noun. Such a name is kept when the
-                # model calls it a person, it is two words or more of letters only, each a proper
-                # noun, noun or adjective, and at least one of them a word the model does not know
-                # (a surname mostly; "bleibt dort und gilt" has none). Words in front that are
-                # none of these ("frag bitte …") go.
-                plain = entity_type == "PERSON" and (second or ent.text == ent.text.lower())
-                loose = False
-                if plain:
-                    kept = tokens
-                    while len(kept) > 2 and kept[0].pos_ not in ("PROPN", "NOUN", "ADJ"):
-                        kept = kept[1:]
-                    loose = (len(kept) >= 2 and all(t.pos_ in ("PROPN", "NOUN", "ADJ") for t in kept)
-                             and all(len(t.text) > 2 and t.text.isalpha() for t in kept)
-                             and any(t.is_oov for t in kept)
-                             and not re.search(r"[^\w\s\-'.]", chunk[kept[0].idx:ent.end_char]))
-                    if loose:
-                        tokens, start = kept, kept[0].idx
-                proper = [t for t in tokens if t.pos_ == "PROPN"]
-                if not loose:
-                    if not proper or any(t.pos_ in ("VERB", "AUX", "PRON", "ADV", "SCONJ", "CCONJ", "INTJ") for t in tokens):
+                # one line at a time, without the words of a greeting in front (since 1.6.2)
+                for ent, wrapped in _line_spans(whole, chunk):
+                    # The language of the line around the name decides, not spaCy's sentence: a German
+                    # request wrapped in English boilerplate is still German where the name stands.
+                    if stretches[bisect.bisect_right(starts, ent.start_char) - 1][1] != lang or ent.text.lower() in GREETINGS:
                         continue
-                    if entity_type != "ORGANIZATION" and any(t.pos_ in ("NOUN", "ADJ") for t in tokens):
+                    tokens = [t for t in ent if not t.is_punct and not t.is_space]
+                    # "herrn klinsky", "FRAU huber": in lower case the model takes the form of address
+                    # into the name; it is not part of it.
+                    start = ent.start_char
+                    while len(tokens) > 1 and ADDRESS_WORD_RE.fullmatch(tokens[0].text):
+                        tokens = tokens[1:]
+                        start = tokens[0].idx
+                    # Without capitals the model no longer knows the parts of speech: "gernot purgstaller"
+                    # is a person to it, made of an adjective and a noun. Such a name is kept when the
+                    # model calls it a person, it is two words or more of letters only, each a proper
+                    # noun, noun or adjective, and at least one of them a word the model does not know
+                    # (a surname mostly; "bleibt dort und gilt" has none). Words in front that are
+                    # none of these ("frag bitte …") go.
+                    plain = entity_type == "PERSON" and (second or ent.text == ent.text.lower())
+                    loose = False
+                    if plain:
+                        kept = tokens
+                        while len(kept) > 2 and kept[0].pos_ not in ("PROPN", "NOUN", "ADJ"):
+                            kept = kept[1:]
+                        loose = (len(kept) >= 2 and all(t.pos_ in ("PROPN", "NOUN", "ADJ") for t in kept)
+                                 and all(len(t.text) > 2 and t.text.isalpha() for t in kept)
+                                 and any(t.is_oov for t in kept)
+                                 and not re.search(r"[^\w\s\-'.]", chunk[kept[0].idx:ent.end_char]))
+                        if loose:
+                            tokens, start = kept, kept[0].idx
+                    proper = [t for t in tokens if t.pos_ == "PROPN"]
+                    if not loose:
+                        if not proper or any(t.pos_ in ("VERB", "AUX", "PRON", "ADV", "SCONJ", "CCONJ", "INTJ") for t in tokens):
+                            continue
+                        if entity_type != "ORGANIZATION" and any(t.pos_ in ("NOUN", "ADJ") for t in tokens):
+                            continue
+                    if entity_type == "LOCATION" and len(tokens) > 3:
                         continue
-                if entity_type == "LOCATION" and len(tokens) > 3:
-                    continue
-                end = ent.end_char
-                # "Key: …", "Log timestamp: …": a label in front of a value, not a name.
-                if chunk[end:end + 1] == ":" or ent.text.lower() in LABEL_WORDS:
-                    continue
-                if entity_type == "ORGANIZATION":
-                    # The tokenizer cuts "Ges.m.b.H." apart; take the legal form back in.
-                    tail = re.match(r"(?:\.?\s?(?:[mbHh]\.?){1,3}|[\s,]+" + LEGAL_FORM + r")(?!\w)", chunk[end:end + 24])
-                    if tail:
-                        end += tail.end()
-                # A person without the usual capitals: every word a proper noun, and either two
-                # words (first and last name) or one behind a form of address. A single such word is
-                # too often an ordinary one ("elif", "tuple", "markitdown").
-                lower_name = loose or (entity_type == "PERSON" and len(proper) == len(tokens)
-                                       and all(len(t.text) > 2 and t.text.isalpha() for t in tokens)
-                                       and (len(tokens) > 1 or bool(ADDRESSED_RE.search(chunk[max(0, start - 12):start]))))
-                # … and not a piece of code: "elif isinstance(…)", "config.load user".
-                if lower_name and (chunk[ent.end_char:ent.end_char + 1] in tuple("(=[{._")
-                                   or chunk[max(0, start - 1):start] in tuple("([{._=")):
-                    lower_name = False
-                if second and not lower_name:
-                    continue
-                results.append(RecognizerResult(entity_type, start, end, score,
-                                                recognition_metadata={"ner": True, "lower_name": lower_name}))
+                    end = ent.end_char
+                    # "Key: …", "Log timestamp: …": a label in front of a value, not a name.
+                    if chunk[end:end + 1] == ":" or ent.text.lower() in LABEL_WORDS:
+                        continue
+                    if entity_type == "ORGANIZATION":
+                        # The tokenizer cuts "Ges.m.b.H." apart; take the legal form back in.
+                        tail = re.match(r"(?:\.?\s?(?:[mbHh]\.?){1,3}|[\s,]+" + LEGAL_FORM + r")(?!\w)", chunk[end:end + 24])
+                        if tail:
+                            end += tail.end()
+                    # A person without the usual capitals: every word a proper noun, and either two
+                    # words (first and last name) or one behind a form of address. A single such word is
+                    # too often an ordinary one ("elif", "tuple", "markitdown").
+                    lower_name = loose or (entity_type == "PERSON" and len(proper) == len(tokens)
+                                           and all(len(t.text) > 2 and t.text.isalpha() for t in tokens)
+                                           and (len(tokens) > 1 or bool(ADDRESSED_RE.search(chunk[max(0, start - 12):start]))))
+                    # … and not a piece of code: "elif isinstance(…)", "config.load user".
+                    if lower_name and (chunk[ent.end_char:ent.end_char + 1] in tuple("(=[{._")
+                                       or chunk[max(0, start - 1):start] in tuple("([{._=")):
+                        lower_name = False
+                    if second and not lower_name:
+                        continue
+                    results.append(RecognizerResult(entity_type, start, end, score,
+                                                    recognition_metadata={"ner": True, "lower_name": lower_name,
+                                                                          "wrapped": wrapped}))
         return results
 
     def _stretches(self, chunk: str) -> list[tuple[int, str]]:
@@ -548,6 +661,21 @@ class Detector:
         if "en" in self.languages and english > german:
             return "en"
         return self.languages[0]
+
+    @staticmethod
+    def _on_one_line(chunk: str, result: RecognizerResult) -> RecognizerResult | None:
+        span = _line_part(chunk, result.start, result.end, result.entity_type)
+        if span is None:
+            return None
+        result.start, result.end = span
+        meta = result.recognition_metadata if result.recognition_metadata is not None else {}
+        # "Herr Univ.-Prof.⏎Dr. med. Lukas Maier", "Frau Anna⏎Huber": a name or a company wrapped
+        # inside a sentence is one finding
+        if (result.entity_type in ("PERSON", "ORGANIZATION") and meta.get("ner") is not True
+                and "\n" in chunk[result.start:result.end]):
+            meta["wrapped"] = True
+            result.recognition_metadata = meta
+        return result
 
     @staticmethod
     def _without_overlaps(results: list[RecognizerResult]) -> list[RecognizerResult]:
@@ -626,8 +754,14 @@ class Detector:
                 results = self._patterns(chunk)
                 if mode == "full":
                     results += self._ner(chunk)
+            # before the overlaps are settled: a match across lines would push aside what is
+            # found on one of them ("Frau Erika Musterfrau⏎Beispielweg 12" hid the address)
+            results = [part for part in (self._on_one_line(chunk, r) for r in results) if part is not None]
             for result in self._without_overlaps(results):
                 snippet = chunk[result.start:result.end].strip(" \t\n,;:")
+                if (result.recognition_metadata or {}).get("wrapped"):
+                    # "Markus⏎Weber": one name; masking finds it across the break (engine)
+                    snippet = re.sub(r"\s+", " ", snippet)
                 lower_name = bool((result.recognition_metadata or {}).get("lower_name"))
                 if (not snippet or not _plausible(result.entity_type, snippet, lower_name)
                         or nz.is_noise(snippet, result.entity_type)):

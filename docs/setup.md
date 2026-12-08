@@ -1709,6 +1709,21 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   ein Begriff des eigenen Glossars geht vor. Begriffe mit mehr als einer Bedeutung („Stichtag“,
   „Rahmen“, „Leistung“) bekommt das Sprachmodell als Hinweis. Weiche Trennstriche (U+00AD) aus PDF
   und Texterkennung werden am Zeilenende ein Trennstrich, im Wort entfernt.
+  Seit 0.21.5 haben Beträge und Prozente eigene Platzhalter (`[[B1]]`, `[[P1]]`), damit das Modell
+  „auf [[P1]]“ als „to“ übersetzt; „1. April“ (Tag und Monatsname) gilt als Datum.
+- **Prüfung jeder Antwort** (seit 0.21.5): Laufmarken in anderer Schreibweise (`[1]…[/1]`, `【1】`)
+  werden zurückgeführt und erreichen nie das Dokument; ein „[...]“, das das Original nicht hat, die
+  falsche Anrede (du/Sie) und ein neuer Tippfehler mit doppelter Silbe („Nochmalmals“) führen zu
+  einem zweiten Versuch mit einem festen Hinweis. Bleibt „Text verbessern“ fehlerhaft, kommt der
+  Originaltext zurück. Ein Stück, das unübersetzt bliebe, versucht die App noch zweimal mit dem
+  Sprachmodell der Wahl; gelingt es nicht, nennt der Auftrag die Stelle („Diese Stelle ist noch in
+  der Originalsprache: …“). Kurze Excel-Zellen bekommen Tabellenblatt, Titel und Spalte als
+  Zusammenhang (in der Nachricht, nie im festen Systemtext); Namen der Tabellenblätter werden
+  übersetzt und in Formeln mitgeführt.
+- **Texterkennung** (seit 0.21.5): Zeilen werden nach ihrer Mitte zu Reihen gruppiert, Feld und Wert
+  („Ort, Datum: Hamburg, 15.02.2027“) bleiben ein Stück, ein Satz über zwei Zeilen bleibt ganz. Unter
+  Windows nimmt die App die Texterkennung von Windows nur, wenn deren Sprache installiert ist, sonst
+  die des Routers (`apple-vision-ocr`), dann Tesseract.
   Fehlt ein Platzhalter oder ist er verändert, versucht es die App einmal anders (Apple Translation →
   Sprachmodell); klappt auch das nicht: „Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht
   unverändert übernommen.“ Ein Stück nur aus Zahlen und Namen geht an kein Modell. „Formell“ macht

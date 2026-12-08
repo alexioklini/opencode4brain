@@ -140,18 +140,21 @@ class Formats(unittest.TestCase):
         ws["A2"], ws["B2"] = "Schraube", 0.25
         ws["A3"], ws["B3"] = "Summe", "=SUM(B2:B2)"
         ws.column_dimensions["A"].width = 30
-        wb.create_sheet("Hinweise")["A1"] = "Preise ohne Mehrwertsteuer"
+        notes = wb.create_sheet("Hinweise")
+        notes["A1"], notes["B1"] = "Preise ohne Mehrwertsteuer", "=Preise!B2*2"
         src = os.path.join(self.dir, "Preisliste.xlsx")
         wb.save(src)
         out = os.path.join(self.dir, "Preisliste (Englisch).xlsx")
         self.translate(src, out)
         b = openpyxl.load_workbook(out)
-        self.assertEqual(b.sheetnames, ["Preise", "Hinweise"])  # sheet names stay (formulas name them)
-        ws = b["Preise"]
+        # sheet names are translated; formulas follow them
+        self.assertEqual(b.sheetnames, ["EN Preise", "EN Hinweise"])
+        self.assertEqual(b["EN Hinweise"]["B1"].value, "='EN Preise'!B2*2")
+        ws = b["EN Preise"]
         self.assertEqual((ws["A1"].value, ws["A1"].font.bold), ("EN Artikel", True))
         self.assertEqual((ws["B2"].value, ws["B3"].value), (0.25, "=SUM(B2:B2)"))
         self.assertEqual(ws.column_dimensions["A"].width, 30)
-        self.assertEqual(b["Hinweise"]["A1"].value, "EN Preise ohne Mehrwertsteuer")
+        self.assertEqual(b["EN Hinweise"]["A1"].value, "EN Preise ohne Mehrwertsteuer")
 
     @unittest.skipUnless(have("reportlab", "pdfplumber", "pypdf"), "reportlab, pdfplumber, pypdf")
     def test_pdf_stays_pdf(self):

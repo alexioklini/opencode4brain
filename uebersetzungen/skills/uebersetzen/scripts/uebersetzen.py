@@ -11,12 +11,16 @@ into a copy of the file. Nothing in this script talks to a model or to the netwo
     uebersetzen.py extract <file> <work folder>       pieces into teil-1.json, teil-2.json, …
     uebersetzen.py check <work folder>                which pieces still lack a translation
     uebersetzen.py apply <file> <work folder> <out>   the translated copy (never over a file)
+    uebersetzen.py pruefe < {"source", "result", …}     what is wrong with one answer (codes)
 
 A piece is one paragraph (Word, PowerPoint), one text cell (Excel) or one block of lines (text,
 Markdown, PDF). Parts of a paragraph with their own formatting (bold, italic, a link) are marked
 ⟦1⟧…⟦/1⟧ in "text"; a translation that keeps the marks keeps the formatting of each part, one
-without them goes into the first part, the others are emptied. "plain" is the same text without
-marks, for translators that cannot keep them.
+without them goes into the first part, the others are emptied. Marks a model wrote otherwise
+(»[1]…[/1]«, »【1】«, a closing mark missing) are read as well; no mark ever reaches the copy. "plain"
+is the same text without marks, for translators that cannot keep them. A short Excel cell has
+"context" (sheet, title, column heading) for the model; sheet names are pieces too (references in
+formulas follow the new name). apply names the pieces that came back unchanged ("unchanged", "note").
 
 Word (.docx), PowerPoint (.pptx) and Excel (.xlsx) are copied as they are; only the text inside
 the paragraphs changes, so pictures, tables, styles and page layout stay. Text and Markdown keep
@@ -164,25 +168,93 @@ def piece_text(items):
     return tagged, plain
 
 
+# What models write instead of ⟦1⟧ / ⟦/1⟧: [1] [/1], 【1】, ⟦ 1 ⟧, ⟦1/⟧, <1>, {1}.
+MARK_LIKE = re.compile(r"(?:⟦|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|】|〛|\]|>|\})")
+
+
+def strip_marks(text, source=""):
+    """The text without any mark or mark-like token the original does not have itself (a »[1]« of a
+    footnote in the original stays)."""
+    text = MARK.sub("", text)
+    return MARK_LIKE.sub(lambda m: m.group(0) if m.group(0) in source else "", text)
+
+
+def normal_marks(text, source=""):
+    """Mark-like tokens as ⟦n⟧ / ⟦/n⟧ (»[1]…[/1]«, »【1】«, »⟦ 1 ⟧«); tokens of the original stay."""
+    def one(m):
+        if m.group(0) in source:
+            return m.group(0)
+        return "⟦%s%s⟧" % ("/" if m.group(1) or m.group(3) else "", m.group(2))
+    return MARK_LIKE.sub(one, text)
+
+
 def split_marked(text, count):
-    """The parts of a translation with marks, or None when they do not fit the original."""
-    parts, pos, opened = {}, 0, None
-    for m in MARK.finditer(text):
-        closing, number = m.group(1) == "/", int(m.group(2))
-        if not closing:
-            if opened is not None or text[pos:m.start()].strip():
-                return None
-            opened, pos = number, m.end()
-        else:
-            if opened != number:
-                return None
-            parts[number] = parts.get(number, "") + text[pos:m.start()]
-            opened, pos = None, m.end()
-    if opened is not None or text[pos:].strip() or not parts:
+    """The parts of a translation with marks, or None when they do not fit the original. Tolerant of
+    what models do: a missing or repeated closing mark (»⟦1⟧a⟦1⟧⟦2⟧b«), text between the parts
+    (goes to the part before it), a part twice (joined). A part number the original lacks: None."""
+    tokens = list(MARK.finditer(text))
+    if not tokens or any(not 1 <= int(m.group(2)) <= count for m in tokens):
         return None
-    if any(n < 1 or n > count for n in parts):
+    parts, pos, opened = {}, 0, None
+    last = None  # the part loose text after it belongs to
+
+    def put(number, value):
+        parts[number] = parts.get(number, "") + value
+
+    for m in tokens:
+        closing, number = m.group(1) == "/", int(m.group(2))
+        between = text[pos:m.start()]
+        if opened is not None:
+            put(opened, between)
+            if closing or number == opened:
+                last, opened, pos = opened, None, m.end()
+                continue
+            # a new part opens without the old one being closed
+            last, opened, pos = opened, number, m.end()
+            continue
+        # nothing is open: loose text goes to the part before (or to the next one)
+        if between.strip():
+            put(last if last is not None else number, between)
+        if closing:
+            if number not in parts:
+                put(number, "")
+            last, pos = number, m.end()
+        else:
+            opened, pos = number, m.end()
+    rest = text[pos:]
+    if opened is not None:
+        put(opened, rest)
+    elif rest.strip():
+        if last is None:
+            return None
+        put(last, rest)
+    if not parts:
         return None
     return [parts.get(n + 1, "") for n in range(count)]
+
+
+def canonical_marks(text, source=""):
+    """»⟦1⟧a⟦/1⟧⟦2⟧b⟦/2⟧« from what a model wrote (»[1]a[1][2]b«); without marks when they do not fit."""
+    text = normal_marks(text, source)
+    numbers = [int(m.group(2)) for m in MARK.finditer(text)]
+    if not numbers:
+        return text
+    split = split_marked(text, max(numbers))
+    if split is None:
+        return strip_marks(text, source)
+    return "".join("⟦%d⟧%s⟦/%d⟧" % (n + 1, strip_marks(x, source), n + 1) for n, x in enumerate(split) if x)
+
+
+def marked_parts(translation, count, source=""):
+    """The text for each of the count parts of a paragraph: by the marks (also by mark-like tokens a
+    model wrote instead), else the whole translation in the first part. Never with marks left."""
+    split = split_marked(normal_marks(translation, source), count) if count > 1 else None
+    if split is None:
+        split = [translation] + [""] * (count - 1)
+    split = [strip_marks(x, source) for x in split]
+    if count > 1 and not "".join(split).strip():
+        split = [strip_marks(translation, source)] + [""] * (count - 1)
+    return split
 
 
 def office_members(path, kind):
@@ -205,14 +277,192 @@ def office_extract(path, kind):
     pieces = []
     with office_members(path, kind) as archive:
         names = sorted((n for n in archive.namelist() if spec_for(kind, n)), key=natural)
+        context = xlsx_context(archive) if kind == ".xlsx" else {}
         for name in names:
             spec = spec_for(kind, name)
             xml = archive.read(name).decode("utf-8")
             for number, items in enumerate(paragraphs(xml, spec)):
                 text, plain = piece_text(items)
                 if translatable(plain):
-                    pieces.append({"id": "%s#%d" % (name, number), "text": text, "plain": plain})
+                    piece = {"id": "%s#%d" % (name, number), "text": text, "plain": plain}
+                    if context.get(piece["id"]):
+                        piece["context"] = context[piece["id"]]
+                    pieces.append(piece)
+        if kind == ".xlsx":
+            for number, name in enumerate(sheet_names(archive)):
+                if translatable(name):
+                    pieces.append({"id": "%s#blatt%d" % (WORKBOOK, number), "text": name, "plain": name,
+                                   "context": "Name eines Tabellenblatts (kurz, höchstens 31 Zeichen)"})
     return pieces
+
+
+# ---- Excel: sheet names and what a short cell is about ----------------------------------------
+
+WORKBOOK = "xl/workbook.xml"
+SHEET_TAG = re.compile(r'(<sheet\b[^>]*?\bname=")([^"]*)(")')
+CELL = re.compile(r"<c\b([^>]*?)(?:/>|>(.*?)</c>)", re.S)
+CELL_REF = re.compile(r'\br="([A-Z]+)(\d+)"')
+CONTEXT_CHARS = 80  # cells up to this length get their context
+
+
+def sheet_names(archive):
+    try:
+        xml = archive.read(WORKBOOK).decode("utf-8")
+    except KeyError:
+        return []
+    return [html.unescape(m.group(2)) for m in SHEET_TAG.finditer(xml)]
+
+
+def sheet_files(archive):
+    """[(sheet name, member of its cells)] in the order of the workbook."""
+    try:
+        xml = archive.read(WORKBOOK).decode("utf-8")
+        rels = archive.read("xl/_rels/workbook.xml.rels").decode("utf-8")
+    except KeyError:
+        return []
+    targets = {}
+    for m in re.finditer(r"<Relationship\b[^>]*>", rels):
+        rid, target = re.search(r'\bId="([^"]*)"', m.group(0)), re.search(r'\bTarget="([^"]*)"', m.group(0))
+        if rid and target:
+            t = target.group(1)
+            targets[rid.group(1)] = t.lstrip("/") if t.startswith("/") else "xl/" + t
+    found = []
+    for m in re.finditer(r"<sheet\b[^>]*>", xml):
+        name, rid = re.search(r'\bname="([^"]*)"', m.group(0)), re.search(r'\br:id="([^"]*)"', m.group(0))
+        if name and rid and rid.group(1) in targets:
+            found.append((html.unescape(name.group(1)), targets[rid.group(1)]))
+    return found
+
+
+def cell_text(inner):
+    return html.unescape("".join(re.findall(r"<t\b[^>]*>([^<]*)</t>", inner or "")))
+
+
+def xlsx_context(archive):
+    """For short cells a hint the model needs (»Leistung« in a price list is a service, not energy):
+    the sheet, the title of the sheet and the column heading. {piece id: text}."""
+    try:
+        shared = [cell_text(m.group(1)) for m in re.finditer(r"<si\b[^>]*>(.*?)</si>", archive.read("xl/sharedStrings.xml").decode("utf-8"), re.S)]
+    except KeyError:
+        shared = []
+    shared_ids, n = {}, 0
+    for index, text in enumerate(shared):
+        if text.strip():
+            shared_ids[index] = "xl/sharedStrings.xml#%d" % n
+            n += 1
+    result = {}
+    for sheet, member_name in sheet_files(archive):
+        try:
+            xml = archive.read(member_name).decode("utf-8")
+        except KeyError:
+            continue
+        grid, ids, inline = {}, {}, 0
+        for m in CELL.finditer(xml):
+            attrs, inner = m.group(1), m.group(2) or ""
+            ref = CELL_REF.search(attrs)
+            kind = re.search(r'\bt="([^"]*)"', attrs)
+            kind = kind.group(1) if kind else ""
+            text, pid = "", None
+            if kind == "s":
+                v = re.search(r"<v>(\d+)</v>", inner)
+                if v and int(v.group(1)) < len(shared):
+                    text, pid = shared[int(v.group(1))], shared_ids.get(int(v.group(1)))
+            elif kind == "inlineStr":
+                text = cell_text(inner)
+                if text.strip():
+                    pid = "%s#%d" % (member_name, inline)
+                    inline += 1
+            if not ref or not text.strip():
+                continue
+            cell = (int(ref.group(2)), ref.group(1))
+            grid[cell] = text.strip()
+            if pid and pid not in ids:
+                ids[pid] = cell
+        order = sorted(grid, key=lambda k: (k[0], len(k[1]), k[1]))  # rows, then columns A, B, … AA
+        in_row = lambda r: [k for k in order if k[0] == r]
+        rows = sorted({r for r, _ in grid})
+        # the heading row: the first with two texts or more; a lone text above it is the title
+        header = next((r for r in rows if len(in_row(r)) >= 2), None)
+        title = in_row(rows[0])[0] if rows and rows[0] != header and len(in_row(rows[0])) == 1 else None
+        for pid, cell in ids.items():
+            row, col = cell
+            if pid in result or len(grid[cell]) > CONTEXT_CHARS:
+                continue
+            hint = ["Zelle im Tabellenblatt „%s“" % sheet]
+            if title and cell != title:
+                hint.append("Titel „%s“" % grid[title][:60])
+            if header is not None and row > header and grid.get((header, col)):
+                hint.append("Spalte „%s“" % grid[(header, col)][:40])
+            elif row == header:
+                hint.append("Spaltenköpfe: " + " | ".join(grid[k][:30] for k in in_row(header)))
+            result[pid] = "; ".join(hint)[:240]
+    return result
+
+
+def sheet_name(new, taken, source):
+    """A sheet name Excel takes: ≤ 31 characters, none of []:*?/\\, not »History«, not twice."""
+    name = re.sub(r"[\[\]:*?/\\]+", " ", strip_marks(new, source))
+    name = re.sub(r"\s+", " ", name).strip().strip("'").strip()
+    if len(name) > 31:  # at a word's end where there is one
+        cut = name[:32]
+        name = (cut[:cut.rfind(" ")] if " " in cut[8:] else name[:31]).strip()
+    if not name or name.lower() == "history":
+        return source
+    base, n = name, 2
+    while name.lower() in taken:
+        suffix = " (%d)" % n
+        name, n = base[:31 - len(suffix)].rstrip() + suffix, n + 1
+    return name
+
+
+def sheet_renames(archive, translated):
+    """{old name: new name} of the translated sheet names."""
+    names = sheet_names(archive)
+    final = list(names)
+    for number, old in enumerate(names):
+        key = "%s#blatt%d" % (WORKBOOK, number)
+        if key in translated:
+            taken = {x.lower() for i, x in enumerate(final) if i != number}
+            final[number] = sheet_name(translated[key], taken, old)
+    return {old: new for old, new in zip(names, final) if old != new}
+
+
+FORMULA_TAG = re.compile(r"(<(?P<tag>(?:\w+:)?(?:f|formula\d?|definedName))\b[^>]*>)([^<]*)(</(?P=tag)>)")
+SHEET_REF = re.compile(r"'((?:[^']|'')+)'!|(?<![\w.\]'])([^\W\d][\w.]*)!")
+
+
+def rename_in_formula(formula, renames):
+    def ref(m):
+        old = m.group(1).replace("''", "'") if m.group(1) is not None else m.group(2)
+        if old not in renames:
+            return m.group(0)
+        return "'%s'!" % renames[old].replace("'", "''")
+    # not inside "text" of the formula
+    pieces = re.split(r'("(?:[^"]|"")*")', formula)
+    return "".join(p if p.startswith('"') else SHEET_REF.sub(ref, p) for p in pieces)
+
+
+def attr(value):
+    return html.escape(value, quote=False).replace('"', "&quot;")
+
+
+def rename_sheets(name, xml, renames):
+    """The new sheet names in the workbook and everywhere a formula, a name, a link or a pivot
+    table points at a sheet."""
+    if name == WORKBOOK:
+        def tag(m):
+            old = html.unescape(m.group(2))
+            return m.group(1) + attr(renames.get(old, old)) + m.group(3) if old in renames else m.group(0)
+        xml = SHEET_TAG.sub(tag, xml)
+    xml = FORMULA_TAG.sub(lambda m: m.group(1) + html.escape(rename_in_formula(html.unescape(m.group(3)), renames), quote=False) + m.group(4), xml)
+    xml = re.sub(r'(\blocation=")([^"]*)(")', lambda m: m.group(1) + attr(rename_in_formula(html.unescape(m.group(2)), renames)) + m.group(3), xml)
+    xml = re.sub(r'(<worksheetSource\b[^>]*?\bsheet=")([^"]*)(")',
+                 lambda m: m.group(1) + attr(renames.get(html.unescape(m.group(2)), html.unescape(m.group(2)))) + m.group(3), xml)
+    if name == "docProps/app.xml":
+        def part(m):
+            return re.sub(r"(<vt:lpstr>)([^<]*)(</vt:lpstr>)", lambda x: x.group(1) + html.escape(renames.get(html.unescape(x.group(2)), html.unescape(x.group(2))), quote=False) + x.group(3), m.group(0))
+        xml = re.sub(r"<TitlesOfParts>.*?</TitlesOfParts>", part, xml, flags=re.S)
+    return xml
 
 
 def write_text_element(attrs, text, kind):
@@ -242,9 +492,12 @@ def add_autofit(xml):
 def office_apply(path, kind, translated, target):
     with office_members(path, kind) as archive, zipfile.ZipFile(target + ".part", "w", zipfile.ZIP_DEFLATED) as copy:
         done = 0
+        renames = sheet_renames(archive, translated) if kind == ".xlsx" else {}
         for info in archive.infolist():
             data = archive.read(info.filename)
             spec = spec_for(kind, info.filename)
+            if renames and info.filename.endswith((".xml", ".rels")) and not spec:
+                data = rename_sheets(info.filename, data.decode("utf-8"), renames).encode("utf-8")
             if spec:
                 text_tag = spec[4]
                 xml = data.decode("utf-8")
@@ -254,10 +507,9 @@ def office_apply(path, kind, translated, target):
                     if key not in translated:
                         continue
                     parts = groups(items)
-                    original = sum(len(x[3]) for x in items)
-                    grown = grown or len(MARK.sub("", translated[key])) > original * 1.1 + 3
-                    split = split_marked(translated[key], len(parts)) if len(parts) > 1 else None
-                    texts = split if split is not None else [MARK.sub("", translated[key])] + [""] * (len(parts) - 1)
+                    source = "".join(x[3] for x in items)
+                    texts = marked_parts(translated[key], len(parts), source)
+                    grown = grown or len("".join(texts)) > len(source) * 1.1 + 3
                     for group, value in zip(parts, texts):
                         for position, index in enumerate(group["items"]):
                             item = items[index]
@@ -268,6 +520,8 @@ def office_apply(path, kind, translated, target):
                     xml = xml[:start] + "<%s%s>%s</%s>" % (text_tag, attrs, escaped, text_tag) + xml[end:]
                 if kind == ".pptx" and grown:
                     xml = add_autofit(xml)
+                if renames:
+                    xml = rename_sheets(info.filename, xml, renames)
                 data = xml.encode("utf-8")
             copy.writestr(info, data)
     return done
@@ -471,6 +725,66 @@ def write_docx(paragraph_texts, target):
         archive.writestr("word/document.xml", document)
 
 
+# ---- checks of a model's answer ---------------------------------------------------------------
+
+GAP = re.compile(r"\[\s*(?:\.\.\.|…)\s*\]|(?:\.\.\.|…)\]")
+FORMAL = re.compile(r"\b(Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres)\b")
+INFORMAL = re.compile(r"\b(du|dich|dir|dein|deine|deinem|deinen|deiner|deines|euch|euer|eure)\b", re.I)
+SENTENCE_START = re.compile(r"(?:^|[.!?:;]\s+|[\n„\"«»(–-]\s*)$")
+DOUBLED = re.compile(r"([^\W\d_]{3,})\1", re.I)
+WORD = re.compile(r"[^\W\d_]+")
+
+
+def problems(source, result, to="", formality="", kind=""):
+    """What is wrong with a model's answer, as codes for one more try (empty: nothing found):
+    marken (marks or mark-like tokens left), auslassung (»[...]« the original lacks), anrede (»Sie«, »Ihnen«,
+    »Ihr« inside a sentence although »du« was asked for, or the other way round; German only), tippfehler (a word with a doubled
+    syllable whose single form is in the original, »Nochmalmals«)."""
+    found = []
+    if any(m.group(0) not in source for m in MARK_LIKE.finditer(result)):  # ⟦1⟧ of the original is fine
+        found.append("marken")
+    if len(GAP.findall(result)) > len(GAP.findall(source)):
+        found.append("auslassung")
+    if to == "de" or kind == "verbessern":
+        if formality == "du" and any(m.group(1) == "Ihnen" or not SENTENCE_START.search(result[:m.start()]) for m in FORMAL.finditer(result)):
+            found.append("anrede")
+        elif formality == "sie" and INFORMAL.search(result) and not INFORMAL.search(source if kind == "verbessern" else ""):
+            found.append("anrede")
+    words = {w.lower() for w in WORD.findall(source)}
+    for word in set(WORD.findall(result)):
+        low = word.lower()
+        if low in words:
+            continue
+        m = DOUBLED.search(low)
+        if m and low[:m.start()] + m.group(1) + low[m.end():] in words:
+            found.append("tippfehler")
+            break
+    return found
+
+
+COMPANY = re.compile(r"\b(?:AG|GmbH|KG|KGaA|SE|eG|e\.\s?V\.|OHG|Ltd|Inc|LLC|PLC|S\.A\.|N\.V\.)\b\.?")
+
+
+def unchanged(ids, pieces, translated):
+    """The pieces that came back exactly as they were (a model could not translate them); not a
+    bare company name, which stays in every language."""
+    def wording(plain):
+        rest = COMPANY.sub("", plain)
+        return re.search(r"[^\W\d_]{3}", plain) and not (COMPANY.search(plain) and all(w[:1].isupper() for w in WORD.findall(rest)))
+    return [pieces[i] for i in ids if i in pieces and translated.get(i) == pieces[i]["text"] and wording(pieces[i]["plain"])]
+
+
+def unchanged_note(kept):
+    """For the user: which places are still as in the original (short, at most five named)."""
+    if not kept:
+        return ""
+    names = ["„%s“" % (p["plain"].strip() if len(p["plain"].strip()) <= 40 else p["plain"].strip()[:38].rstrip() + "…") for p in kept[:5]]
+    more = " und %d weitere" % (len(kept) - 5) if len(kept) > 5 else ""
+    if len(kept) == 1:
+        return "Diese Stelle ist noch in der Originalsprache: %s." % names[0]
+    return "Diese Stellen sind noch in der Originalsprache: %s%s." % (", ".join(names), more)
+
+
 # ---- the commands ---------------------------------------------------------------------------
 
 def kind_of(path):
@@ -617,15 +931,17 @@ def load_translations(work):
     return translated
 
 
-def wanted(work):
-    ids = []
+def wanted(work, with_pieces=False):
+    ids, by_id = [], {}
     for name in sorted(os.listdir(work), key=natural):
         if re.match(r"^teil-\d+\.json$", name):
             with open(os.path.join(work, name), encoding="utf-8") as handle:
-                ids += [p["id"] for p in json.load(handle)]
+                for p in json.load(handle):
+                    ids.append(p["id"])
+                    by_id[p["id"]] = p
     if not ids:
         raise Problem("Im Arbeitsordner fehlen die Teile (zuerst extract).")
-    return ids
+    return (ids, by_id) if with_pieces else ids
 
 
 def check(work):
@@ -635,7 +951,7 @@ def check(work):
 
 
 def apply(path, work, target):
-    ids, translated = wanted(work), load_translations(work)
+    (ids, by_id), translated = wanted(work, True), load_translations(work)
     missing = [i for i in ids if i not in translated]
     if missing:
         raise Problem("Es fehlen noch %d Übersetzungen, zuerst: %s" % (len(missing), ", ".join(missing[:5])))
@@ -661,22 +977,24 @@ def apply(path, work, target):
             for b in items:
                 b["new"] = translated.get(b["id"]) if b["id"] in translated else None
             if out_kind == ".docx":
-                write_docx([MARK.sub("", b["new"] if b.get("new") else b["text"]) for b in items], target + ".tmp")
+                write_docx([strip_marks(b["new"], b["text"]) if b.get("new") else strip_marks(b["text"]) for b in items], target + ".tmp")
                 os.replace(target + ".tmp.part", target + ".part")
             elif data["engine"] == "scan":
                 for b in items:
                     if b.get("new") is not None:
-                        b["new"] = MARK.sub("", b["new"])
+                        b["new"] = strip_marks(b["new"], b["text"])
                 lib.write_scan(data["pages"], target + ".part", out_kind)
             else:
                 for b in items:
-                    if b.get("scan") and b.get("new") is not None:
-                        b["new"] = MARK.sub("", b["new"])
+                    if b.get("new") is None:
+                        continue
+                    # a scan has no parts; the parts of a text block by their marks (also »[1]«)
+                    b["new"] = strip_marks(b["new"], b["text"]) if b.get("scan") else canonical_marks(b["new"], b["text"])
                 lib.write(path, items, target + ".part")
         elif kind == ".pdf":
             blocks = saved_blocks(work)
             for b in blocks:
-                b["new"] = MARK.sub("", translated.get(b["id"], b["text"]))
+                b["new"] = strip_marks(translated.get(b["id"], b["text"]), b["text"])
             if out_kind == ".pdf":
                 pdf_write(path, blocks, target)
             else:
@@ -684,14 +1002,19 @@ def apply(path, work, target):
         else:
             content, result = read_text(path), []
             for n, (original, separator) in enumerate(text_blocks(content)):
-                result.append(MARK.sub("", translated.get("t#%d" % n, original)) + separator)
+                result.append(strip_marks(translated.get("t#%d" % n, original), original) + separator)
             with open(target + ".part", "w", encoding="utf-8") as handle:
                 handle.write("".join(result))
         os.replace(target + ".part", target)
     finally:
         if os.path.exists(target + ".part"):
             os.remove(target + ".part")
-    return {"ok": True, "file": target, "pieces": len(ids)}
+    result = {"ok": True, "file": target, "pieces": len(ids)}
+    kept = unchanged(ids, by_id, translated)
+    if kept:
+        # pieces back as they were: the job tells the user which places are still in the original
+        result.update(unchanged=[p["id"] for p in kept], note=unchanged_note(kept))
+    return result
 
 
 def saved_blocks(work):
@@ -714,7 +1037,12 @@ def main(argv):
             out(result, 0 if result["ok"] else 1)
         if len(argv) == 4 and argv[0] == "apply":
             out(apply(argv[1], argv[2], argv[3]))
-        out({"ok": False, "error": "Aufruf: extract <Datei> <Ordner> | check <Ordner> | apply <Datei> <Ordner> <Ziel>"}, 2)
+        if len(argv) == 1 and argv[0] == "pruefe":
+            # {"source", "result", "to", "formality", "kind"} on stdin → {"ok": true, "problems": [codes]}
+            ask = json.loads(sys.stdin.read() or "{}")
+            out({"ok": True, "problems": problems(ask.get("source", ""), ask.get("result", ""), ask.get("to", ""),
+                                                  ask.get("formality", ""), ask.get("kind", ""))})
+        out({"ok": False, "error": "Aufruf: extract <Datei> <Ordner> | check <Ordner> | apply <Datei> <Ordner> <Ziel> | pruefe"}, 2)
     except Problem as problem:
         out({"ok": False, "error": str(problem)}, 1)
 

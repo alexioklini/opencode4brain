@@ -41,7 +41,8 @@
     {"datei": "Kreditrisiko.pptx", "to": "en"},
     {"datei": "Dauerauftrag.pdf", "to": "en"},
     {"datei": "Kontoeroeffnung-Scan.pdf", "to": "en"},
-    {"datei": "Kontoeroeffnung-Scan.png", "to": "en", "ocr": true}
+    {"datei": "Kontoeroeffnung-Scan.png", "to": "en", "ocr": true},
+    {"datei": "Rahmenvertrag-lang.docx", "to": "en", "lang": "für gui-laeuft und gui-abbrechen: so lang, dass ein Lauf mit Canto 4 deutlich über 30 s dauert"}
   ],
   "audio": {"datei": "Sprachnachricht.wav", "from": "de", "erwartet": ["Kontokorrentkredit", "Sollzins"]},
   "cloud": {

@@ -258,6 +258,20 @@ class Cleanup:
                 return True
         return False
 
+    def _remove(self, path, tries=5):
+        """Deletes a file or folder; on Windows a file the app or the indexer still holds fails for a
+        moment (PermissionError), so it is tried again a few times, half a second apart."""
+        for attempt in range(tries):
+            try:
+                shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                if attempt == tries - 1:
+                    raise
+                self.sleep(0.5)
+
     def translations(self):
         k = self.kind("Übersetzungen")
         page = self._call(k, "Liste", "GET", "uebersetzungen") or {}
@@ -277,7 +291,7 @@ class Cleanup:
                     continue
                 if self._test_file(path):
                     try:
-                        os.remove(path)
+                        self._remove(path)
                         files += 1
                     except OSError as error:
                         k.errors.append("Datei %s: %s" % (path, error))
@@ -290,7 +304,7 @@ class Cleanup:
             for name in os.listdir(self.guest):
                 path = os.path.join(self.guest, name)
                 try:
-                    shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+                    self._remove(path)
                     files += 1
                 except OSError as error:
                     k.errors.append("Datei %s: %s" % (path, error))

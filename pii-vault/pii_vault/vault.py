@@ -168,7 +168,7 @@ def token_for(entity_type: str, idx: int, variant: int) -> str:
 
 # Raised whenever detection finds something else in the same text (detect.py): what was
 # remembered under the old rules is then thrown away.
-DETECTION_RULES = 6
+DETECTION_RULES = 7
 
 class Detections:
     """What pieces of text hold, kept across restarts: a file that was searched once, by any chat

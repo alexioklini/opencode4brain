@@ -238,8 +238,54 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		return list[nr-1], true
 	case pick == "letztes":
 		return list[len(list)-1], true
+	case pick == "rechtes": // a dialog in the middle, not the sidebar on the left
+		best := list[0]
+		for _, h := range list[1:] {
+			if h.x > best.x {
+				best = h
+			}
+		}
+		return best, true
 	}
 	return list[0], true
+}
+
+// A question of the system (macOS: »Darf „Brain Setup“ auf dein Mikrofon zugreifen?«, Windows:
+// »… auf Ihr Mikrofon zugreifen?«) takes the focus: the driver never answers it (the answer would
+// stay for the app), it stops with a clear message.
+var promptRE = regexp.MustCompile(`(?i)(darf .{0,80}(zugreifen|steuern)|möchte .{0,80}(zugreifen|steuern)|would like to (access|control)|nicht erlauben|don.t allow)`)
+
+// systemPrompt: the question on the screen (its lines read as one text, the text recognition
+// splits it), "" when there is none.
+func systemPrompt(boxes []textBox) string {
+	parts := make([]string, len(boxes))
+	for i, b := range boxes {
+		parts[i] = strings.TrimSpace(b.Text)
+	}
+	all := strings.Join(parts, " ")
+	loc := promptRE.FindStringIndex(all)
+	if loc == nil {
+		return ""
+	}
+	rest := all[loc[0]:]
+	if i := strings.Index(rest, "?"); i >= 0 && i < 200 {
+		return rest[:i+1]
+	}
+	if r := []rune(rest); len(r) > 120 {
+		return string(r[:120]) + "…"
+	}
+	return rest
+}
+
+// Dialogs of the window that an earlier case may have left open.
+var leftOpen = []string{"Datei für Brain-Agent wählen", "Ordner für Brain-Agent wählen", "PII-Prüfung"}
+
+func screenKey(boxes []textBox) string {
+	var b strings.Builder
+	for _, x := range boxes {
+		fmt.Fprintf(&b, "%s|", norm(x.Text))
+	}
+	return b.String()
 }
 
 func screenHas(boxes []textBox, target string) bool {
@@ -354,6 +400,9 @@ func (d *driver) look(target, role, pick string, nr int, wait time.Duration) (hi
 			if lastErr != nil {
 				return hit{}, boxes, fmt.Errorf("„%s“ nicht gefunden (%v)", target, lastErr)
 			}
+			if p := systemPrompt(boxes); p != "" {
+				return hit{}, boxes, fmt.Errorf("„%s“ nicht gefunden – eine Abfrage des Systems ist offen und hat den Fokus: „%s“ (in der VM von Hand beantworten)", target, p)
+			}
 			return hit{}, boxes, fmt.Errorf("„%s“ nicht gefunden – nach %.0f s nicht auf dem Bildschirm", target, wait.Seconds())
 		}
 		time.Sleep(d.poll)
@@ -410,6 +459,10 @@ func (d *driver) waitText(target string, present bool, maxS float64) error {
 			return nil
 		}
 		if time.Now().After(end) {
+			if p := systemPrompt(boxes); err == nil && p != "" {
+				return fmt.Errorf("„%s“ %s – eine Abfrage des Systems ist offen und hat den Fokus: „%s“ (in der VM von Hand beantworten)",
+					target, map[bool]string{true: "erschien nicht", false: "blieb"}[present], p)
+			}
 			if present {
 				return fmt.Errorf("„%s“ erschien nicht in %.0f s", target, wait.Seconds())
 			}
@@ -471,7 +524,114 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 	if flag1(s, "doppelt") {
 		count = 2
 	}
-	return d.click(h, count)
+	opens := s["oeffnet"] // a list or menu opens: true (the screen changes) or the text it shows
+	if opens == nil && strings.EqualFold(role, "auswahl") {
+		opens = true
+	}
+	if opens == nil || opens == false {
+		return d.click(h, count)
+	}
+	// A click can miss (win-test: ~90 px below the list): it is checked that the list opened, and
+	// clicked again with a fresh screenshot (its frame) and a fresh look for the target.
+	want, _ := opens.(string)
+	for try := 1; ; try++ {
+		before, _ := d.o.text()
+		if err := d.click(h, count); err != nil {
+			return err
+		}
+		end := time.Now().Add(min(d.lookup/5+2*d.pause, max(d.left(), time.Second))) // 6 s
+		for {
+			time.Sleep(d.poll)
+			after, err := d.o.text()
+			if err == nil && ((want != "" && screenHas(after, d.fill(want))) || (want == "" && screenKey(after) != screenKey(before))) {
+				return nil
+			}
+			if time.Now().After(end) {
+				break
+			}
+		}
+		if try == 3 {
+			return fmt.Errorf("„%s“ geklickt, aber es öffnete sich nichts (3 Versuche)", target)
+		}
+		d.say("  nichts geöffnet – noch einmal (Versuch %d)", try+1)
+		d.shot("neu-geklickt")
+		if h, _, err = d.look(target, role, pick, int(num(s, "nr", 0)), d.lookup); err != nil {
+			return err
+		}
+		d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+	}
+}
+
+// pickRow makes a row of the PII review visible and clicks it: the dialog shows only a few rows
+// (win-test: 4 of 7), so when the value is not on the screen it is typed into the dialog's search
+// (the list then holds only that row), else the list is paged down.
+func (d *driver) pickRow(value string) error {
+	short := min(3*time.Second, d.lookup)
+	h, _, err := d.look(value, "", "", 0, short)
+	if err == nil {
+		d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+		return d.click(h, 1)
+	}
+	if sh, _, serr := d.look("Suchen", "feld", "rechtes", 0, short); serr == nil {
+		d.say("  „%s“ nicht zu sehen – in die Suche der Prüfung bei (%d,%d)", value, sh.x, sh.y)
+		if err := d.click(sh, 1); err != nil {
+			return err
+		}
+		if err := d.typeText(value); err != nil {
+			return err
+		}
+		time.Sleep(d.pause)
+		// the search field shows the value too: the row is the lower one
+		if h, _, err = d.look(value, "", "letztes", 0, d.lookup); err == nil {
+			d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+			return d.click(h, 1)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		d.say("  „%s“ nicht zu sehen – die Liste weiter", value)
+		if err := d.key("pagedown"); err != nil {
+			return err
+		}
+		time.Sleep(d.pause)
+		if h, _, err = d.look(value, "", "", 0, short); err == nil {
+			d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+			return d.click(h, 1)
+		}
+	}
+	return err
+}
+
+// startState: the window as a case expects it – no dialog of an earlier case open, no question
+// of the system in front of it.
+func (d *driver) startState() error {
+	for i := 0; i < 2; i++ {
+		_ = d.key("escape")
+		time.Sleep(d.pause)
+	}
+	for try := 0; ; try++ {
+		boxes, err := d.o.text()
+		if err != nil {
+			return nil // the steps say what is wrong
+		}
+		if p := systemPrompt(boxes); p != "" {
+			return fmt.Errorf("eine Abfrage des Systems ist offen und hat den Fokus: „%s“ – in der VM von Hand beantworten, dann den Fall noch einmal", p)
+		}
+		open := ""
+		for _, t := range leftOpen {
+			if screenHas(boxes, t) {
+				open = t
+			}
+		}
+		if open == "" {
+			return nil
+		}
+		if try == 2 {
+			return fmt.Errorf("„%s“ eines früheren Falls lässt sich nicht schließen (Escape)", open)
+		}
+		d.say("  noch offen von einem früheren Fall: „%s“ – Escape", open)
+		_ = d.key("escape")
+		time.Sleep(d.pause)
+	}
 }
 
 func (d *driver) do(s map[string]any) error {
@@ -548,7 +708,7 @@ func (d *driver) do(s map[string]any) error {
 		case "Schützen":
 			return d.clickText("Alle maskieren und merken", "knopf", map[string]any{})
 		case "Klartext":
-			if err := d.clickText(d.fill(str(s, "wert")), "", map[string]any{}); err != nil {
+			if err := d.pickRow(d.fill(str(s, "wert"))); err != nil {
 				return err
 			}
 			// the row is selected; the bar above the list rates the selection
@@ -645,13 +805,16 @@ func (d *driver) run() int {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
 		return d.finish()
 	}
-	// what an earlier case left open (a dialog, a menu) goes first
-	for i := 0; i < 2; i++ {
-		_ = d.key("escape")
-		time.Sleep(d.pause)
+	// what an earlier case left open (a dialog, a menu) goes first; a question of the system ends it
+	if err := d.startState(); err != nil {
+		d.fail(fmt.Sprintf("Schritt %d/%d (Ausgangslage)", d.n, d.total), err)
+	} else {
+		d.shot("start")
 	}
-	d.shot("start")
 	for i, s := range steps {
+		if d.failure != "" {
+			break
+		}
 		d.n = i + 2
 		desc := d.describe(s)
 		d.say("Schritt %d/%d: %s", d.n, d.total, desc)

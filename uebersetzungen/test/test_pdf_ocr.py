@@ -148,6 +148,56 @@ class Fonts(unittest.TestCase):
         self.assertEqual(bold, ["by Friday"])
 
 
+@unittest.skipUnless(LIBS and SYSTEM_TTF, "PyMuPDF, Pillow, reportlab and a TrueType font are needed")
+class SoftHyphens(unittest.TestCase):
+    """beta 71: »KD-4711-0815« came out of the translated PDF as »KD\u00ad4711\u00ad0815«."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def test_font_without_the_twin_of_the_hyphen(self):
+        from fontTools.ttLib import TTFont
+        import io
+        cmap = TTFont(io.BytesIO(ue_pdf.clean(open(SYSTEM_TTF, "rb").read())))["cmap"].getBestCmap()
+        self.assertIn(0x2D, cmap)
+        self.assertNotIn(0xAD, cmap)
+        self.assertNotIn(0xA0, cmap)
+
+    def test_written_hyphens_read_back_as_hyphens(self):
+        doc = fitz.open()
+        page = doc.new_page()
+        pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 600, 800), False)
+        pix.clear_with(255)
+        ue_pdf.scan_block(page, pix, {"bbox": [50, 50, 400, 100], "new": "Customer number: KD-4711-0815", "size": 11})
+        out = os.path.join(self.dir, "a.pdf")
+        doc.subset_fonts()
+        doc.save(out)
+        doc.close()
+        doc = fitz.open(out)
+        text = doc[0].get_text()
+        doc.close()
+        self.assertIn("KD-4711-0815", text)
+        self.assertNotIn("\u00ad", text)
+
+    def test_soft_hyphen_in_a_pdf_is_read_as_hyphen(self):
+        src = os.path.join(self.dir, "Weich.pdf")
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_font(fontname="F", fontfile=SYSTEM_TTF)
+        page.insert_text((50, 100), "Kundennummer KD\u00ad4711\u00ad0815", fontname="F", fontsize=11)
+        page.insert_text((50, 114), "der Kredit\u00ad", fontname="F", fontsize=11)
+        page.insert_text((50, 128), "rahmen steigt", fontname="F", fontsize=11)
+        doc.save(src)
+        doc.close()
+        found = " ".join(b["text"] for b in ue_pdf.blocks(src))
+        self.assertNotIn("\u00ad", found)
+        self.assertIn("KD-4711-0815", found)
+        self.assertIn("Kreditrahmen", found)
+
+
 @unittest.skipUnless(LIBS, "PyMuPDF, Pillow and reportlab are needed")
 class Scans(unittest.TestCase):
     """Text recognition is replaced by known lines: what is tested is what comes after it."""
@@ -206,6 +256,16 @@ class Scans(unittest.TestCase):
         doc = fitz.open(out)
         self.assertIn("EN bitte senden Sie die Unterlagen.", doc[0].get_text().replace("\n", " "))
         doc.close()
+
+    def test_form_rows_are_one_piece_each(self):
+        # beta 71: value boxes start higher than their labels; each row is one piece, label first
+        ue_ocr.recognize = lambda path, languages=None: {"engine": "windows", "width": 800, "height": 600, "lines": [
+            {"text": "Erika Musterfrau", "x": 400, "y": 96, "w": 200, "h": 26, "conf": 1, "tight": True},
+            {"text": "Name des Kontoinhabers:", "x": 100, "y": 100, "w": 260, "h": 22, "conf": 1, "tight": True},
+            {"text": "Hamburg, 15.02.2027", "x": 300, "y": 196, "w": 220, "h": 24, "conf": 1, "tight": True},
+            {"text": "Ort, Datum:", "x": 100, "y": 200, "w": 150, "h": 24, "conf": 1, "tight": True}]}
+        run("extract", self.png, self.work)
+        self.assertEqual([p["text"] for p in pieces(self.work)], ["Name des Kontoinhabers: Erika Musterfrau", "Ort, Datum: Hamburg, 15.02.2027"])
 
     def test_paragraphs_from_lines(self):
         lines = [{"text": "Erste Zeile mit Tren-", "x": 10, "y": 10, "w": 300, "h": 20},

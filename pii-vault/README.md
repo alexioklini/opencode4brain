@@ -86,6 +86,20 @@ picks the mode per text.
   Beispiel`, `Ansprechpartnerin: Eva Huber`, Sachbearbeiter, Relationship manager …), the role
   stays readable. A finding that starts with „Grüßen“, „Grüße“ or „Regards“ is dropped (spaCy took
   „Grüßen“ in „Mit freundlichen Grüßen“ for an organisation).
+- **A finding ends with its line** (since 1.6.2): a person, organisation, place, address or
+  customer number does not reach over a line break that ends a unit of its own – the next line is
+  an address line (street with number, postal code with town) or a complete company with its legal
+  form, or the line before is a greeting or closing, ends with a comma, is a title alone, a
+  heading, or the next line starts a list item or table row. A PDF or a letter gives its text line
+  by line: „Mit freundlichen Grüßen⏎Ihre Musterbank Nord AG“ was one organisation „Grüßen Ihre
+  Musterbank Nord AG“ (once the lines ran together) or none at all, and „Frau Erika
+  Musterfrau⏎Beispielweg 12“ one person, which hid the address. Such a match keeps what follows
+  the break (`Herrn⏎Max Mustermann` gives the name), a spaCy finding is cut there (a part cut off
+  only as two capitalised proper nouns or more). A name wrapped inside a sentence stays one
+  finding (`Markus⏎Weber`, `Herr Univ.-Prof.⏎Dr. med. Lukas Maier`, `Stadl-⏎bauer`). Words of a
+  salutation or a closing in front (`Grüßen`, `Ihre`, `Ihr`, `Mit freundlichen`, `Sehr geehrte`,
+  `Liebe`, `Dear` …) are never part of a name or a company, and a street with its house number
+  behind a name (`Erika Musterfrau Beispielweg 12`) is the address, not the name's next word.
 
 ## Names of files and folders
 

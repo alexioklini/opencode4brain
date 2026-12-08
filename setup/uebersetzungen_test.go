@@ -76,6 +76,9 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 					lines = append(lines, "["+strings.Fields(strings.TrimPrefix(system, "to="))[0]+"] "+l)
 				}
 				out = strings.Join(lines, "\n")
+				if strings.Contains(user, "LÜCKE") { // Apple Translation cuts the text short
+					out += " [...]"
+				}
 			} else if strings.HasPrefix(system, "Bestimme die Sprache") {
 				out = "de"
 				if strings.HasPrefix(user, "Hello") {
@@ -98,6 +101,19 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				}
 				if strings.Contains(user, "VERLIEREN") { // a model that drops a placeholder
 					out = uToken.ReplaceAllString(out, "jemand")
+				}
+				told := strings.Contains(system, "Achtung:") // one more try, told what was wrong
+				if strings.Contains(user, "LÜCKE") && !told {
+					out += " [...]"
+				}
+				if strings.Contains(user, "ANREDE") { // canto-4 wrote »Sie« although »du« was asked for
+					out = map[bool]string{false: "Können Sie mir helfen? ANREDE", true: "Kannst du mir helfen? ANREDE"}[told]
+				}
+				if strings.Contains(user, "Nochmals") { // Apple's model: a new typo, also when told
+					out = strings.ReplaceAll(out, "Nochmals", "Nochmalmals")
+				}
+				if strings.Contains(user, "ECKIG") { // canto-4 writes the marks in ASCII
+					out = strings.NewReplacer("⟦/", "[/", "⟦", "[", "⟧", "]").Replace(out)
 				}
 			}
 			data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": out}}}})
@@ -315,7 +331,7 @@ func TestUebersetzungenDocumentOneLanguageAndGaps(t *testing.T) {
 	uWriteZip(t, src, map[string]string{"[Content_Types].xml": "<Types/>",
 		"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>` + body + `</w:body></w:document>`})
 	j := uRunJob(t, e, uRequest{Kind: "dokument", File: src, To: "en"})
-	if j.State != "done" || j.From != "de" || !j.Detected || !strings.Contains(j.Note, "Eine von 5 Stellen") {
+	if j.State != "done" || j.From != "de" || !j.Detected || j.Note != "Diese Stelle ist noch in der Originalsprache: „STURZ hier“." {
 		t.Fatalf("%+v", j)
 	}
 	doc := uReadZip(t, j.Output, "word/document.xml")

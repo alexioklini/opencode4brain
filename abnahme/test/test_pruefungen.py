@@ -1,0 +1,116 @@
+"""The content checks of »Übersetzungen« against what beta 71 let through: run marks in the
+document, cells left in German, a new typo, a cut text, the text of a workbook.
+
+    python3 -m unittest discover -s abnahme/test
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+sys.path.insert(0, os.path.join(ROOT, "uebersetzungen"))
+import faelle  # noqa: E402
+
+try:
+    import pymupdf  # noqa: F401
+    HAVE_PDF = True
+except ImportError:  # the system's Python: the PDFs are checked with the area's Python
+    HAVE_PDF = False
+
+
+def cases():
+    with open(os.path.join(ROOT, "uebersetzungen", "faelle.json"), encoding="utf-8") as f:
+        return {c["id"]: c for c in json.load(f)["faelle"]}
+
+
+class Checks(unittest.TestCase):
+    def test_run_marks_left_in_the_result(self):
+        self.assertEqual(faelle.leftover_marks("Der Sollzins", "[1]The debit rate[/1][2] is[/2]"), ["[1]", "[/1]", "[2]", "[/2]"])
+        self.assertEqual(faelle.leftover_marks("x", "⟦1⟧a⟦/1⟧"), ["⟦1⟧", "⟦/1⟧"])
+        self.assertEqual(faelle.leftover_marks("Fußnote [1]", "footnote [1]"), [], "what the source has may stay")
+        ok, note = faelle.check_text("Der Sollzins", "[1]The debit interest rate[/1]", "en")
+        self.assertFalse(ok)
+        self.assertIn("Marken übrig", note)
+
+    def test_cut_text_and_new_typos(self):
+        self.assertTrue(faelle.new_ellipses("Ab dem Stichtag beträgt", "From the key date the rate is [...]"))
+        self.assertFalse(faelle.new_ellipses("Liste [...]", "list [...]"))
+        source = "hallo herr beispiel, sorry … nochmal sorry!! gruß aus der filiale"
+        self.assertEqual(faelle.new_typos(source, "Sehr geehrter Herr Beispiel, Nochmalmals bitten wir um Entschuldigung."), ["Nochmalmals"])
+        self.assertEqual(faelle.new_typos("", "We are pleased to inform you that the debit interest rate will be adjusted."), [])
+        self.assertEqual(faelle.new_typos("", "Die Unterlagen wurden entgegengenommen und geprüft."), [])
+        ok, note = faelle.check_text(source, "Sehr geehrter Herr Beispiel, Nochmalmals Entschuldigung.", "de")
+        self.assertIn("neue Tippfehler: Nochmalmals", note)
+
+    def test_untranslated_phrases(self):
+        self.assertEqual(faelle.remnants("Condition Sollzins (gebunden) 3,85 % p.a.", ["Sollzins (gebunden)", "Kondition"]), ["Sollzins (gebunden)"])
+        # line breaks and soft hyphens of a PDF do not hide a phrase
+        self.assertEqual(faelle.remnants("Place,\nDa­tum: Ort,\n Datum", ["Ort, Datum"]), ["Ort, Datum"])
+        ok, note = faelle.check_text("Mit freundlichen Grüßen", "With friendly Grüßen", "en", (), ["Grüße"])
+        self.assertFalse(ok)
+        self.assertIn("unübersetzt: „Grüße“", note)
+
+    def test_every_document_and_text_case_names_its_phrases(self):
+        all_ = cases()
+        for cid, c in all_.items():
+            args = c.get("args") or {}
+            if c["code"] in ("c_text", "c_document", "c_cloud_all", "c_cloud_doc") or c.get("pruefe") in ("p_text", "p_document", "p_cloud"):
+                self.assertTrue(c.get("reste"), cid + ": no »reste«")
+                for phrase in c["reste"]:
+                    source = ""
+                    if args.get("text"):
+                        source = next(t["text"] for t in faelle.CASES["text"] if t["fall"] == args["text"])
+                    elif args.get("dokument") or c["code"] == "c_cloud_doc":
+                        doc = args.get("dokument") or faelle.CASES["cloud"]["dokument"]
+                        if "Scan" in doc:
+                            continue  # a picture: its text comes from the recognition of the device
+                        if doc.endswith(".pdf") and not HAVE_PDF:
+                            continue
+                        source = faelle.structure(os.path.join(faelle.DOCS, doc))[1]
+                    else:
+                        source = faelle.CASES["cloud"]["text"]
+                    self.assertTrue(faelle.remnants(source, [phrase]), "%s: „%s“ is not in its source" % (cid, phrase))
+
+    def test_gui_cases_that_were_invalid(self):
+        all_ = cases()
+        plain = all_["gui-cloud-klartext"]
+        self.assertEqual(plain["args"]["klartext"], "Max Beispiel", "the bank's name is never a finding")
+        self.assertIn("Max Beispiel", faelle.CASES["persoenlich"])
+        self.assertIn({"pii_antwort": "Klartext", "wert": "Max Beispiel"}, plain["schritte"])
+        for cid in ("gui-laeuft", "gui-abbrechen"):
+            doc = all_[cid]["args"]["dokument"]
+            path = os.path.join(faelle.DOCS, doc)
+            words = len(faelle.structure(path)[1].split())
+            self.assertGreater(words, 4000, cid + ": the job must run clearly longer than 30 s")
+
+
+class Workbook(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_xlsx_text_has_sheet_names_and_inline_strings(self):
+        _, text = faelle.structure(os.path.join(faelle.DOCS, "Preisverzeichnis.xlsx"))
+        for want in ("Kontoführung", "Zinsen", "Hinweise", "Geduldete Überziehung", "Stand: 31.03.2027"):
+            self.assertIn(want, text)
+        path = os.path.join(self.dir, "inline.xlsx")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Fees &amp; Charges" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            z.writestr("xl/worksheets/sheet1.xml", '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Sollzins (gebunden)</t></is></c>'
+                       '<c r="B1"><v>0.1125</v></c></row></sheetData></worksheet>')
+        counts, text = faelle.structure(path)
+        self.assertEqual(counts["Blätter"], 1)
+        self.assertIn("Fees & Charges", text)
+        self.assertIn("Sollzins (gebunden)", text)
+        self.assertEqual(faelle.remnants(text, ["Sollzins (gebunden)"]), ["Sollzins (gebunden)"])
+
+
+if __name__ == "__main__":
+    unittest.main()

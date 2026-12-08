@@ -5,6 +5,7 @@ review, documents with OCR, a voice message, the window and the list of models. 
 content (daten/). Each case sets up and cleans up its own settings and PII decisions (vorher,
 nachher); abschluss adds the app's log lines of the job and shows the page for the screenshot.
 """
+import html
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import sys
 import threading
 import time
 import zipfile
+from collections import Counter
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 from runner import screenshot  # noqa: E402
@@ -158,7 +160,67 @@ def missing_facts(source, result):
     return [f for f in facts(source) if squash(f) not in squash(result)]
 
 
-def check_text(source, result, to, wanted=()):
+# Marks of the runs a model must give back without them (⟦1⟧…⟦/1⟧, Canto 4 also [1]…[/1]).
+MARK = re.compile(r"⟦/?\d+⟧|\[/?\d+\]")
+ELLIPSIS = re.compile(r"\[(?:\.\.\.|…)\]")
+WORD = re.compile(r"[^\W\d_]+")
+# A syllable twice in a row (»Nochmalmals«), in a word that is not in the source.
+STUTTER = re.compile(r"([^\W\d_]{3,})\1", re.I)
+STUTTER_OK = re.compile(r"gegengen|couscous|murmur|tartar", re.I)
+
+
+def leftover_marks(source, result):
+    """Marks in the result that the source does not have as often (»[1] … [/1]« in the document)."""
+    have, got = Counter(MARK.findall(source or "")), Counter(MARK.findall(result or ""))
+    left = [m for m in got if got[m] > have.get(m, 0)]
+    if not left and ("⟦" in (result or "") or "⟧" in (result or "")) and "⟦" not in (source or ""):
+        left = ["⟦…⟧"]
+    return left
+
+
+def new_ellipses(source, result):
+    """»[...]« in the result that is not in the source: the model cut the text."""
+    return len(ELLIPSIS.findall(result or "")) > len(ELLIPSIS.findall(source or ""))
+
+
+def new_typos(source, result):
+    """Words of the result with a syllable twice in a row that the source does not have."""
+    known = {w.lower() for w in WORD.findall(source or "")}
+    out = []
+    for w in WORD.findall(result or ""):
+        if w.lower() not in known and STUTTER.search(w) and not STUTTER_OK.search(w) and w not in out:
+            out.append(w)
+    return out
+
+
+def squash_words(s):
+    return " ".join((s or "").replace("\u00ad", "").split()).lower()
+
+
+def remnants(result, phrases):
+    """Phrases of the source (faelle.json »reste«) still in the result: left untranslated."""
+    text = squash_words(result)
+    return [p for p in phrases or () if squash_words(p) in text]
+
+
+def quality_notes(source, result, phrases=()):
+    """What no translation or improvement may bring: marks, »[...]«, new typos, untranslated phrases."""
+    notes = []
+    marks = leftover_marks(source, result)
+    if marks:
+        notes.append("Marken übrig: " + " ".join(marks[:6]))
+    if new_ellipses(source, result):
+        notes.append("„[...]“ im Ergebnis")
+    typos = new_typos(source, result)
+    if typos:
+        notes.append("neue Tippfehler: " + ", ".join(typos[:5]))
+    left = remnants(result, phrases)
+    if left:
+        notes.append("unübersetzt: " + ", ".join("„%s“" % p for p in left[:6]))
+    return notes
+
+
+def check_text(source, result, to, wanted=(), phrases=()):
     notes = []
     if not (result or "").strip():
         return False, "leer"
@@ -172,8 +234,7 @@ def check_text(source, result, to, wanted=()):
     changed = [v for v in names if squash(v) not in squash(result)]
     if changed:
         notes.append("Name übersetzt: " + ", ".join(changed))
-    if "⟦" in result or "⟧" in result:
-        notes.append("Marken übrig")
+    notes += quality_notes(source, result, phrases)
     if "[[" in result:
         notes.append("Platzhalter übrig")
     for term in wanted:
@@ -188,7 +249,15 @@ def zip_text(path, pattern):
 
 
 def plain(xml):
-    return " ".join(a or b for a, b in re.findall(r"<(?:w|a):t(?:\s[^>]*)?>([^<]*)</(?:w|a):t>|<t(?:\s[^>]*)?>([^<]*)</t>", xml))
+    return " ".join(html.unescape(a or b) for a, b in re.findall(r"<(?:w|a):t(?:\s[^>]*)?>([^<]*)</(?:w|a):t>|<t(?:\s[^>]*)?>([^<]*)</t>", xml))
+
+
+def xlsx_text(parts):
+    """The text of a workbook as a person sees it: shared strings, the strings written into the
+    sheets themselves (inline) and the names of the sheets."""
+    names = [html.unescape(n) for n in re.findall(r"<sheet\b[^>]*?\bname=\"([^\"]*)\"", parts.get("xl/workbook.xml", ""))]
+    sheets = [v for k, v in sorted(parts.items()) if "worksheets" in k]
+    return " ".join([" ".join(names), plain(parts.get("xl/sharedStrings.xml", ""))] + [plain(v) for v in sheets])
 
 
 def structure(path):
@@ -208,7 +277,7 @@ def structure(path):
         sheets = [v for k, v in parts.items() if "worksheets" in k]
         return {"Blätter": parts["xl/workbook.xml"].count("<sheet "), "Formeln": sum(s.count("<f>") + s.count("<f ") for s in sheets),
                 "verbunden": sum(s.count("<mergeCell ") for s in sheets),
-                "Zahlenformate": parts.get("xl/styles.xml", "").count("<numFmt ")}, plain(parts.get("xl/sharedStrings.xml", ""))
+                "Zahlenformate": parts.get("xl/styles.xml", "").count("<numFmt ")}, xlsx_text(parts)
     if ext == ".pptx":
         parts = zip_text(path, r"ppt/(slides/slide\d+|notesSlides/notesSlide\d+)\.xml$")
         slides = [v for k, v in parts.items() if "/slides/" in k]
@@ -479,8 +548,8 @@ def c_text(app, rep, fall):
     rep.step("Modell: %s" % (j.get("model") or "?"))
     rep.block("Ergebnis", j.get("result", ""))
     if j["state"] == "done":
-        ok, note = check_text(case["text"], j.get("result", ""), case["to"], case.get("pruefen", ()))
-        rep.check("Inhalt", "Sprache %s, Zahlen/Namen gleich" % case["to"], note or "ok", ok)
+        ok, note = check_text(case["text"], j.get("result", ""), case["to"], case.get("pruefen", ()), fall.get("reste", ()))
+        rep.check("Inhalt", "Sprache %s, Zahlen/Namen gleich, nichts unübersetzt" % case["to"], note or "ok", ok)
     else:
         fail_job(rep, j)
     return job
@@ -509,7 +578,7 @@ def c_improve(app, rep, fall):
     return job
 
 
-def doc_checks(rep, src, out, to, ocr=False):
+def doc_checks(rep, src, out, to, ocr=False, phrases=()):
     a, _ = structure(src)
     b, text = structure(out)
     for key, value in a.items():
@@ -530,12 +599,20 @@ def doc_checks(rep, src, out, to, ocr=False):
     _, before = structure(src)
     lost = missing_facts(before, text)
     rep.check("Zahlen, Daten, IBAN", "alle gleich", ", ".join(lost[:4]) or "alle gleich", not lost)
-    rep.check("Marken übrig", "keine", "ja" if "⟦" in text else "keine", "⟦" not in text)
+    marks = leftover_marks(before, text)
+    rep.check("Marken übrig", "keine", " ".join(marks[:6]) or "keine", not marks)
     rep.check("Platzhalter übrig", "keine", "ja" if "[[" in text else "keine", "[[" not in text)
+    rep.check("„[...]“ im Ergebnis", "nein", "ja" if new_ellipses(before, text) else "nein", not new_ellipses(before, text))
+    typos = new_typos(before, text)
+    rep.check("Neue Tippfehler", "keine", ", ".join(typos[:5]) or "keine", not typos)
+    if phrases:
+        left = remnants(text, phrases)
+        rep.check("Unübersetzt", "nichts von %d Stellen des Originals" % len(phrases), ", ".join("„%s“" % p for p in left[:6]) or "nichts",
+                  not left, component="OCR" if ocr else "model")
     return text
 
 
-def run_document(app, rep, case, where, decide=None):
+def run_document(app, rep, case, where, decide=None, phrases=()):
     src = os.path.join(rep.dir, case["datei"])
     shutil.copyfile(os.path.join(DOCS, case["datei"]), src)
     rep.step("Datei: %s (%d Bytes)" % (src, os.path.getsize(src)))
@@ -561,7 +638,7 @@ def run_document(app, rep, case, where, decide=None):
     if not exists_:
         rep.fail("keine Datei", "script")
         return job, None
-    text = doc_checks(rep, src, out, case["to"], case.get("ocr"))
+    text = doc_checks(rep, src, out, case["to"], case.get("ocr"), phrases)
     j["_report"], j["_text"] = report, text
     return job, j
 
@@ -570,7 +647,7 @@ def c_document(app, rep, fall):
     ctx = context(fall)
     settings(app, local_settings(ctx["model"], CASES["glossar"]))
     rep.step("Einstellungen: Modell %s, Glossar ja" % (ctx["model"] or "Vorgabe"))
-    job, _ = run_document(app, rep, ctx["case"], "")
+    job, _ = run_document(app, rep, ctx["case"], "", phrases=fall.get("reste", ()))
     return job
 
 
@@ -640,8 +717,8 @@ def c_cloud_all(app, rep, fall):
         return job
     back = [masked_preview(v) for v in values if squash(v) not in squash(j.get("result", ""))]
     rep.check("Werte zurück", "alle", ("fehlt: " + ", ".join(back)) if back else "alle", not back, component="PII")
-    ok, note = check_text(text, j.get("result", ""), "en")
-    rep.check("Inhalt", "Englisch, Zahlen/Namen gleich", note or "ok", ok)
+    ok, note = check_text(text, j.get("result", ""), "en", (), fall.get("reste", ()))
+    rep.check("Inhalt", "Englisch, Zahlen/Namen gleich, nichts unübersetzt", note or "ok", ok)
     return job
 
 
@@ -700,7 +777,7 @@ def c_cloud_doc(app, rep, fall):
     settings(app, dict(local_settings("", CASES["glossar"]), cloud_model=ctx["cloud"]))
     rep.step("Einstellungen: Cloud-Modell %s" % ctx["cloud"])
     case = next(d for d in CASES["dokumente"] if d["datei"] == CASES["cloud"]["dokument"])
-    job, j = run_document(app, rep, case, "cloud", lambda items: {})
+    job, j = run_document(app, rep, case, "cloud", lambda items: {}, fall.get("reste", ()))
     if not j:
         return job
     rep.check("Rückfrage", "ja", "nein" if j["_report"].get("review") is None else "%d Funde" % len(j["_report"]["review"]),
@@ -805,8 +882,8 @@ def p_text(app, rep, fall, job):
         return fail_job(rep, job)
     if ctx["model"]:
         rep.check("Modell", " oder ".join(_expected_model(ctx["model"])), job.get("model", ""), job.get("model") in _expected_model(ctx["model"]), component="app")
-    ok, note = check_text(case["text"], job.get("result", ""), case["to"], case.get("pruefen", ()))
-    rep.check("Inhalt", "Sprache %s, Zahlen/Namen gleich" % case["to"], note or "ok", ok)
+    ok, note = check_text(case["text"], job.get("result", ""), case["to"], case.get("pruefen", ()), fall.get("reste", ()))
+    rep.check("Inhalt", "Sprache %s, Zahlen/Namen gleich, nichts unübersetzt" % case["to"], note or "ok", ok)
 
 
 def p_improve(app, rep, fall, job):
@@ -836,7 +913,7 @@ def p_document(app, rep, fall, job):
     if not os.path.exists(out):
         return rep.fail("keine Datei", "script")
     shutil.copyfile(out, os.path.join(rep.dir, os.path.basename(out)))
-    doc_checks(rep, src, out, case["to"], case.get("ocr"))
+    doc_checks(rep, src, out, case["to"], case.get("ocr"), fall.get("reste", ()))
 
 
 def p_audio(app, rep, fall, job):
@@ -874,6 +951,8 @@ def p_cloud(app, rep, fall, job):
         return fail_job(rep, job)
     back = [masked_preview(v) for v in values if squash(v) not in squash(job.get("result", ""))]
     rep.check("Werte zurück", "alle", ("fehlt: " + ", ".join(back)) if back else "alle", not back, component="PII")
+    notes = quality_notes(text, job.get("result", ""), fall.get("reste", ()))
+    rep.check("Inhalt", "nichts unübersetzt, keine Marken", "; ".join(notes) or "ok", not notes)
 
 
 def p_cancelled(app, rep, fall, job):

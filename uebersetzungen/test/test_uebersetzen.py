@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -96,9 +97,13 @@ class Office(unittest.TestCase):
     def test_marks_must_fit(self):
         self.assertEqual(uebersetzen.split_marked("⟦1⟧a⟦/1⟧⟦2⟧b⟦/2⟧", 2), ["a", "b"])
         self.assertEqual(uebersetzen.split_marked("⟦2⟧b⟦/2⟧⟦1⟧a⟦/1⟧", 2), ["a", "b"])
-        self.assertIsNone(uebersetzen.split_marked("x⟦1⟧a⟦/1⟧", 2))
-        self.assertIsNone(uebersetzen.split_marked("⟦1⟧a⟦/2⟧", 2))
-        self.assertIsNone(uebersetzen.split_marked("⟦3⟧a⟦/3⟧", 2))
+        # what models do: text before the first part, a wrong or missing closing mark, a closer repeated
+        self.assertEqual(uebersetzen.split_marked("x⟦1⟧a⟦/1⟧", 2), ["xa", ""])
+        self.assertEqual(uebersetzen.split_marked("⟦1⟧a⟦/2⟧", 2), ["a", ""])
+        self.assertEqual(uebersetzen.split_marked("⟦1⟧a⟦1⟧⟦2⟧b⟦2⟧", 2), ["a", "b"])
+        self.assertEqual(uebersetzen.split_marked("⟦1⟧a⟦2⟧b", 2), ["a", "b"])
+        self.assertIsNone(uebersetzen.split_marked("⟦3⟧a⟦/3⟧", 2))  # a part the original lacks
+        self.assertIsNone(uebersetzen.split_marked("ohne Marken", 2))
 
     def test_pptx_and_xlsx(self):
         src = os.path.join(self.dir, "folien.pptx")
@@ -197,6 +202,174 @@ class Office(unittest.TestCase):
         self.assertIn('<a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr>', xml)
         self.assertIn("<a:bodyPr><a:noAutofit/></a:bodyPr>", xml)  # the author's choice stays
         self.assertEqual(xml.count("normAutofit"), 1)
+
+
+LOAN = (  # fictitious loan contract: one paragraph in three runs, a footnote mark »[1]« in the text
+    '<?xml version="1.0"?><w:document xmlns:w="w"><w:body>'
+    '<w:p><w:r><w:t xml:space="preserve">Zwischen der </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Musterbank Nord AG</w:t></w:r>'
+    '<w:r><w:t xml:space="preserve"> und dem Darlehensnehmer wird folgender Vertrag geschlossen.</w:t></w:r></w:p>'
+    '<w:p><w:r><w:t xml:space="preserve">Sollzins [1] </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>gebunden</w:t></w:r></w:p>'
+    '<w:p><w:r><w:t>Sollzins (gebunden)</w:t></w:r></w:p>'
+    '<w:p><w:r><w:t>Musterbank Nord AG</w:t></w:r></w:p>'
+    "</w:body></w:document>"
+)
+
+
+class Marks(unittest.TestCase):
+    """Marks a model wrote in its own way (canto-4: »[1]…[/1]«) never reach the document."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.work = os.path.join(self.dir, "arbeit")
+        self.src = os.path.join(self.dir, "Darlehensvertrag.docx")
+        make_zip(self.src, {"word/document.xml": LOAN})
+        run("extract", self.src, self.work)
+
+    def apply_with(self, first, second="⟦1⟧Debit interest [1] ⟦/1⟧⟦2⟧fixed⟦/2⟧", third="Debit interest (fixed)"):
+        answers = {"word/document.xml#0": first, "word/document.xml#1": second, "word/document.xml#2": third,
+                   "word/document.xml#3": "Musterbank Nord AG"}
+        with open(os.path.join(self.work, "uebersetzt-1.json"), "w", encoding="utf-8") as f:
+            json.dump(answers, f, ensure_ascii=False)
+        out = os.path.join(self.dir, "Loan %d.docx" % len(os.listdir(self.dir)))
+        res = run("apply", self.src, self.work, out)
+        self.assertTrue(res["ok"], res)
+        doc = member(out, "word/document.xml")
+        texts = re.findall(r"<w:t[^>]*>([^<]*)</w:t>", doc)
+        return texts, res
+
+    def test_ascii_marks_keep_the_runs(self):
+        texts, _ = self.apply_with("[1]Between [/1][2]Musterbank Nord AG[/2][3] and the borrower the following contract is concluded.[/3]")
+        self.assertEqual(texts[:3], ["Between ", "Musterbank Nord AG", " and the borrower the following contract is concluded."])
+        self.assertEqual(texts[3:5], ["Debit interest [1] ", "fixed"])  # the footnote mark of the original stays
+
+    def test_closers_without_slash_and_other_brackets(self):
+        texts, _ = self.apply_with("[1]Between [1][2]Musterbank Nord AG[2][3] and the borrower.[3]")
+        self.assertEqual(texts[:3], ["Between ", "Musterbank Nord AG", " and the borrower."])
+        texts, _ = self.apply_with("【1】Between 【/1】【2】Musterbank Nord AG【/2】【3】 and the borrower.【/3】")
+        self.assertEqual(texts[:3], ["Between ", "Musterbank Nord AG", " and the borrower."])
+        texts, _ = self.apply_with("⟦ 1 ⟧Between ⟦ /1 ⟧⟦2⟧Musterbank Nord AG⟦/2⟧ and the borrower.")
+        self.assertEqual(texts[:3], ["Between ", "Musterbank Nord AG and the borrower.", ""])
+
+    def test_marks_that_do_not_fit_go_into_the_first_run_without_marks(self):
+        texts, _ = self.apply_with("⟦7⟧Between Musterbank Nord AG⟦/7⟧ and [9] the borrower.")
+        self.assertEqual(texts[:3], ["Between Musterbank Nord AG and  the borrower.", "", ""])
+        for t in texts:
+            self.assertNotRegex(t, r"⟦|【|\[\d\]$|\[/\d\]")
+
+    def test_unchanged_places_are_named_for_the_user(self):
+        _, res = self.apply_with("Between Musterbank Nord AG and the borrower.", third="Sollzins (gebunden)")
+        self.assertEqual(res["unchanged"], ["word/document.xml#2"])  # not the bare company name
+        self.assertEqual(res["note"], "Diese Stelle ist noch in der Originalsprache: „Sollzins (gebunden)“.")
+        _, res = self.apply_with("Between Musterbank Nord AG and the borrower.")
+        self.assertNotIn("note", res)
+
+    def test_text_files_lose_stray_marks(self):
+        src = os.path.join(self.dir, "brief.txt")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write("Hallo Erika,\n\nsiehe Anlage [1].")
+        work = os.path.join(self.dir, "t")
+        run("extract", src, work)
+        with open(os.path.join(work, "uebersetzt-1.json"), "w", encoding="utf-8") as f:
+            json.dump({"t#0": "[1]Hello Erika,[/1]", "t#1": "see attachment [1]."}, f)
+        out = os.path.join(self.dir, "letter.txt")
+        run("apply", src, work, out)
+        with open(out, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "Hello Erika,\n\nsee attachment [1].")
+
+
+WORKBOOK = ('<workbook xmlns="m" xmlns:r="r"><sheets><sheet name="Kontoführung" sheetId="1" r:id="rId1"/>'
+            '<sheet name="Zinsen" sheetId="2" r:id="rId2"/><sheet name="Hinweise" sheetId="3" r:id="rId3"/></sheets>'
+            '<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Kontoführung!$A$1:$D$6</definedName>'
+            '<definedName name="Satz">\'Zinsen\'!$B$2</definedName></definedNames></workbook>')
+RELS = ('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/>'
+        '<Relationship Id="rId3" Target="/xl/worksheets/sheet3.xml"/></Relationships>')
+SHEET1 = ('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Preis- und Leistungsverzeichnis</t></is></c></row>'
+          '<row r="2"><c r="A2" t="inlineStr"><is><t>Leistung</t></is></c><c r="B2" t="s"><v>0</v></c></row>'
+          '<row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3"><f>Zinsen!B2*12+\'Zinsen\'!B3&amp;"Zinsen!A1"</f></c></row></sheetData>'
+          '<hyperlinks><hyperlink ref="A3" location="\'Zinsen\'!A1"/></hyperlinks></worksheet>')
+SHEET2 = '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1"><f>SUM([1]Zinsen!A1:A2)</f></c></row></sheetData></worksheet>'
+SHARED = '<sst><si><t>Preis je Monat</t></si><si><t>Dispositionskredit</t></si></sst>'
+APP = '<Properties><TitlesOfParts><vt:vector><vt:lpstr>Kontoführung</vt:lpstr><vt:lpstr>Zinsen</vt:lpstr><vt:lpstr>Hinweise</vt:lpstr></vt:vector></TitlesOfParts></Properties>'
+
+
+class Excel(unittest.TestCase):
+    """A fictitious price list of a bank: sheet names are translated, short cells have context."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.work = os.path.join(self.dir, "arbeit")
+        self.src = os.path.join(self.dir, "Preisverzeichnis.xlsx")
+        make_zip(self.src, {"xl/workbook.xml": WORKBOOK, "xl/_rels/workbook.xml.rels": RELS, "xl/sharedStrings.xml": SHARED,
+                            "xl/worksheets/sheet1.xml": SHEET1, "xl/worksheets/sheet2.xml": SHEET2,
+                            "xl/worksheets/sheet3.xml": "<worksheet><sheetData/></worksheet>", "docProps/app.xml": APP})
+        run("extract", self.src, self.work)
+        self.pieces = {p["id"]: p for p in pieces(self.work)}
+
+    def test_short_cells_say_what_they_are_about(self):
+        leistung = self.pieces["xl/worksheets/sheet1.xml#1"]
+        self.assertEqual(leistung["plain"], "Leistung")
+        self.assertIn("Preis- und Leistungsverzeichnis", leistung["context"])
+        self.assertIn("Spaltenköpfe: Leistung | Preis je Monat", leistung["context"])
+        # a shared text gets the place of its first use: below »Leistung«
+        self.assertIn("Spalte „Leistung“", self.pieces["xl/sharedStrings.xml#1"]["context"])
+        self.assertIn("„Kontoführung“", self.pieces["xl/sharedStrings.xml#1"]["context"])
+        self.assertEqual(self.pieces["xl/workbook.xml#blatt1"]["plain"], "Zinsen")
+
+    def test_sheet_names_are_translated_and_references_follow(self):
+        names = {"xl/workbook.xml#blatt0": "Account [management]: fees/charges and more",
+                 "xl/workbook.xml#blatt1": "Interest", "xl/workbook.xml#blatt2": "interest"}
+        with open(os.path.join(self.work, "uebersetzt-1.json"), "w", encoding="utf-8") as f:
+            json.dump({k: names.get(k, p["text"] + " EN") for k, p in self.pieces.items()}, f, ensure_ascii=False)
+        out = os.path.join(self.dir, "Price list.xlsx")
+        self.assertTrue(run("apply", self.src, self.work, out)["ok"])
+        wb = member(out, "xl/workbook.xml")
+        sheets = re.findall(r'<sheet name="([^"]*)"', wb)
+        self.assertEqual(sheets, ["Account management fees charges", "Interest", "interest (2)"])
+        for name in sheets:
+            self.assertLessEqual(len(name), 31)
+            self.assertNotRegex(name, r"[\[\]:*?/\\]")
+        self.assertIn(">'Account management fees charges'!$A$1:$D$6<", wb)
+        self.assertIn(">'Interest'!$B$2<", wb)
+        s1 = member(out, "xl/worksheets/sheet1.xml")
+        self.assertIn("<f>'Interest'!B2*12+'Interest'!B3&amp;\"Zinsen!A1\"</f>", s1)  # not inside a text
+        self.assertIn('location="\'Interest\'!A1"', s1)
+        self.assertIn("[1]Zinsen!A1", member(out, "xl/worksheets/sheet2.xml"))  # another workbook's sheet
+        self.assertIn("<vt:lpstr>Interest</vt:lpstr>", member(out, "docProps/app.xml"))
+
+    def test_sheet_names_left_as_they_were_change_nothing(self):
+        translate_all(self.work, lambda p: p["text"] if "#blatt" in p["id"] else p["text"] + " EN")
+        out = os.path.join(self.dir, "same.xlsx")
+        res = run("apply", self.src, self.work, out)
+        self.assertEqual(member(out, "xl/workbook.xml"), WORKBOOK)
+        self.assertIn("„Kontoführung“", res["note"])
+
+
+class Checks(unittest.TestCase):
+    """What is wrong with a model's answer (bank texts, fictitious)."""
+
+    def test_gap_marks_and_typos(self):
+        p = uebersetzen.problems
+        self.assertEqual(p("Der Sollzins beträgt 11,25 % p.a.", "The debit interest rate is [...]"), ["auslassung"])
+        self.assertEqual(p("Siehe [...] oben.", "See [...] above."), [])
+        self.assertEqual(p("Zwischen der Bank", "[1]Between the bank[/1]"), ["marken"])
+        self.assertEqual(p("Siehe Fußnote [1].", "See footnote [1]."), [])
+        self.assertEqual(p("⟦1⟧Zwischen ⟦/1⟧⟦2⟧Bank⟦/2⟧", "⟦1⟧Between ⟦/1⟧⟦2⟧bank⟦/2⟧"), [])
+        self.assertEqual(p("⟦1⟧Zwischen ⟦/1⟧⟦2⟧Bank⟦/2⟧", "[1]Between [1][2]bank[2]"), ["marken"])
+        self.assertEqual(p("Nochmals unser Bedauern, es ist so blöd gelaufen.", "Nochmalmals unser Bedauern.", kind="verbessern"), ["tippfehler"])
+        self.assertEqual(p("Nochmals unser Bedauern.", "Nochmals unser tiefes Bedauern.", kind="verbessern"), [])
+
+    def test_address_form(self):
+        p = uebersetzen.problems
+        self.assertEqual(p("Could you raise my overdraft?", "Können Sie meinen Dispositionskredit erhöhen? Wir melden uns bei Ihnen.", to="de", formality="du"), ["anrede"])
+        self.assertEqual(p("Thank you.", "Danke dir. Sie hat angerufen.", to="de", formality="du"), [])  # »Sie« at the start: she
+        self.assertEqual(p("Thank you.", "Vielen Dank für Ihre Nachricht.", to="de", formality="du"), ["anrede"])
+        self.assertEqual(p("Thank you.", "Danke für deine Nachricht.", to="de", formality="sie"), ["anrede"])
+        self.assertEqual(p("Thank you.", "Vielen Dank für Ihre Nachricht.", to="en", formality="du"), [])
+
+    def test_command(self):
+        done = subprocess.run([sys.executable, SCRIPT, "pruefe"], input=json.dumps({"source": "Hallo", "result": "Hallo [...]"}),
+                              capture_output=True, text=True)
+        self.assertEqual(json.loads(done.stdout), {"ok": True, "problems": ["auslassung"]})
 
 
 if __name__ == "__main__":

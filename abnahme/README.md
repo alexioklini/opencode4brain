@@ -68,6 +68,21 @@ Danach wird jede Art neu gelistet. Je Art eine Zeile `Chats: 4 gelöscht, 0 übr
 nicht diesem Nutzer gehört und bleibt (IT, Kollegen, Teams, für alle). Letzte Zeile
 `AUFRÄUMEN: ok` oder `AUFRÄUMEN: FEHLER – übrig: …` (Rückgabewert 1); dasselbe in
 `<aus>/aufraeumen/bericht.txt`. Kein Schlüssel, kein Passwort, kein PII-Wert wird ausgegeben.
+Eine Datei, die gerade belegt ist (Windows: die App oder die Suche hält sie noch), wird bis zu
+fünfmal im Abstand von einer halben Sekunde erneut gelöscht.
+
+## Was die Übersetzungs-Fälle am Inhalt prüfen
+
+Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):
+
+- **Marken übrig**: Lauf-Marken `⟦n⟧…⟦/n⟧` oder `[n]…[/n]` im Ergebnis, die das Original nicht hat.
+- **„[...]“** im Ergebnis, das das Original nicht hat (das Modell hat den Text gekürzt).
+- **Neue Tippfehler**: Wörter mit einer doppelten Silbe („Nochmalmals“), die im Original nicht stehen.
+- **Unübersetzt**: `reste` eines Falls in `faelle.json` – Stellen des Originals, die im Ergebnis
+  nicht mehr stehen dürfen (z. B. „Sollzins (gebunden)“, „Ort, Datum“, „Grüße“, die Blattnamen
+  einer Excel-Datei). Groß/klein, Zeilenumbrüche und weiche Trennzeichen zählen nicht.
+- Text einer Excel-Datei: gemeinsame Zeichenfolgen, Text direkt in den Blättern und die Namen der
+  Blätter; Word und PowerPoint mit Kopf-, Fußzeilen, Fußnoten und Notizen.
 
 ## GUI-Fälle: das Fenster bedienen wie ein Mensch
 
@@ -94,8 +109,20 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   `{cloudtext}` aus `daten/bank.json`), `taste` (`{alles}` = cmd+a bzw. ctrl+a), `datei_waehlen`
   (Pfad im Dateidialog des Systems; `{abn}{sep}<Datei>`), `warte_auf_text` / `warte_bis_weg`
   (`max_s`), `pruefe_text`, `pruefe_nicht`, `pii_antwort` (`Schützen` = „Alle maskieren und
-  merken“; `Klartext` mit `wert` = diesen Wert als „Fehlalarm“, dann „Übernehmen und fortfahren“),
-  `screenshot` (Name des Fotos), `warte`. `optional: true` lässt einen Schritt ohne Treffer gelten.
+  merken“; `Klartext` mit `wert` = diesen Wert als „Fehlalarm“, dann „Übernehmen und fortfahren“;
+  der Wert muss ein Fund der Prüfung sein – der Bankname ist keiner, der Berater „Max Beispiel“
+  schon; steht die Zeile nicht auf dem Bildschirm, tippt der Treiber den Wert in die Suche der
+  Prüfung, sonst blättert er die Liste weiter), `screenshot` (Name des Fotos), `warte`.
+  `optional: true` lässt einen Schritt ohne Treffer gelten. `oeffnet` bei `klicke` (bei `rolle`
+  Auswahl immer): der Klick muss eine Liste öffnen – `true` = der Bildschirm ändert sich, ein Text =
+  dieser erscheint; sonst neues Bildschirmfoto, neue Suche, neuer Klick (höchstens drei).
+- Ausgangslage vor dem ersten Schritt: zweimal Escape; ist noch ein Dateidialog oder eine
+  PII-Prüfung eines früheren Falls offen, weitere Escape. Ist eine Abfrage des Systems offen
+  („Darf „Brain Setup“ auf dein Mikrofon zugreifen?“), endet der Fall sofort mit dieser Meldung –
+  der Treiber beantwortet Systemabfragen nie, sie gehören von Hand beantwortet. Dieselbe Meldung
+  kommt, wenn eine solche Abfrage einen Schritt blockiert.
+- `gui-laeuft` und `gui-abbrechen` nehmen den langen `Rahmenvertrag-lang.docx` (rund 6.600 Wörter,
+  `make_daten.py`), damit der Auftrag mit Canto 4 sicher länger als 30 s läuft.
 - Suche: zuerst die Bedienelemente der VM (`vm elements`), sonst der Text auf dem Bildschirm
   (`vm text`, auch ein Wort in einer längeren Zeile); nie feste Koordinaten; jeder Klick mit dem
   Frame des letzten Bildschirmfotos; jede Suche wird bis zum Zeitlimit wiederholt.
@@ -151,7 +178,8 @@ Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; m
    - `faelle.json`: `{"faelle": [ … ]}`, je Fall `id` (klein, mit Bindestrich), `title`,
      `platforms` (`mac`, `windows`, `both`), `requires` (`router`, `pii`, `fenster`), `limit_s`
      (≤ 180), `expected` (was herauskommen muss), `code` (die Funktion in `faelle.py`), dazu
-     `args` für sie und `screenshot: false`, wenn der Fall sein Bild selbst macht. Voraussetzungen
+     `args` für sie, `reste` (Stellen des Originals, die übersetzt sein müssen) und
+     `screenshot: false`, wenn der Fall sein Bild selbst macht. Voraussetzungen
      (`vor-…`) zuerst.
    - `faelle.py`: je Fall eine Funktion `(app, rep, fall)`; `app` ist die API der App
      (`app.call`, `app.listen`, `app.take_event`, `app.log_lines`), `rep` der Bericht
@@ -175,7 +203,7 @@ danach `python3 -m unittest discover -s abnahme/test` und der Stand-in-Test des 
 ## Selbsttests
 
 ```sh
-python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung, Aufräumen
+python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung, Aufräumen, Inhaltsprüfungen
 (cd abnahme && go test ./...)                                      # GUI-Treiber gegen nachgebautes osmates
 node --test test/abnahme-gate.test.mjs                             # die Freigabe-Sperre
 cd setup && BRAIN_SETUP_NO_AGENT=1 BRAIN_UE_QA_PYTHON=<python mit PyMuPDF> go test -run TestQABank .

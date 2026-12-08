@@ -197,6 +197,36 @@ class Cleanup(unittest.TestCase):
             self.assertNotIn(secret, report)
             self.assertNotIn(secret, "\n".join(lines))
 
+    def test_busy_file_is_tried_again(self):
+        # Windows: a file the app still holds cannot be deleted for a moment
+        path = os.path.join(self.guest, "belegt.docx")
+        with open(path, "w") as f:
+            f.write("x")
+        c = aufraeumen.Cleanup(lambda: None, None, self.out, sleep=lambda s: None, guest=self.guest, say=lambda l: None)
+        real, calls = os.remove, []
+
+        def busy(p):
+            calls.append(p)
+            if len(calls) < 3:
+                raise PermissionError(32, "being used by another process")
+            real(p)
+        aufraeumen.os.remove = busy
+        try:
+            c._remove(path)
+        finally:
+            aufraeumen.os.remove = real
+        self.assertEqual(len(calls), 3)
+        self.assertFalse(os.path.exists(path))
+        # still busy after the last try: the error goes on
+        with open(path, "w") as f:
+            f.write("x")
+        aufraeumen.os.remove = lambda p: (_ for _ in ()).throw(PermissionError(32, "busy"))
+        try:
+            with self.assertRaises(PermissionError):
+                c._remove(path, tries=2)
+        finally:
+            aufraeumen.os.remove = real
+
     def test_something_left_fails_with_a_list(self):
         world = World()
         world.stuck.add("au1")

@@ -99,7 +99,9 @@ def blocks(path):
                     # joined lines: a word split with a hyphen at the end of a line comes together again
                     first = True
                     for span in line.get("spans", []):
-                        text = span.get("text", "")
+                        # a soft hyphen in a PDF's text is drawn: a hyphen at a line's end (joined
+                        # below) or a hyphen the font maps to U+00AD (»KD\u00ad4711«)
+                        text = span.get("text", "").replace("\u00ad", "-")
                         if not text:
                             continue
                         st = _style(span)
@@ -217,9 +219,14 @@ _fonts = {}
 _clean = {}
 
 
+# A character that shares its glyph with a plain one: the written PDF maps the glyph back to the
+# last of them, so a reader gets a no-break space for every space and a soft hyphen (U+00AD) for
+# every hyphen (»KD\u00ad4711\u00ad0815«, beta 71) – search and copy then find nothing.
+SHARED = {0xA0: 0x20, 0xAD: 0x2D}
+
+
 def clean(data):
-    """The font without its no-break space when that is the glyph of the space: otherwise a PDF
-    reader takes every space of the new text for a no-break space, and search finds nothing."""
+    """The font without the characters of SHARED that only repeat the glyph of the plain one."""
     key = hash(data)
     if key not in _clean:
         _clean[key] = data
@@ -229,9 +236,12 @@ def clean(data):
             font = TTFont(io.BytesIO(data), lazy=False)
             changed = False
             for table in font["cmap"].tables:
-                if table.isUnicode() and 0xA0 in table.cmap and table.cmap.get(0x20) == table.cmap[0xA0]:
-                    del table.cmap[0xA0]
-                    changed = True
+                if not table.isUnicode():
+                    continue
+                for twin, plain in SHARED.items():
+                    if twin in table.cmap and table.cmap.get(plain) == table.cmap[twin]:
+                        del table.cmap[twin]
+                        changed = True
             if changed:
                 buf = io.BytesIO()
                 font.save(buf)

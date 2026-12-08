@@ -6,7 +6,8 @@ package main
 // companies are not translated; a glossary term always becomes its fixed translation. None of this
 // is left to the model: before the call each such place becomes a placeholder [[Z1]] (numbers and
 // the like), [[D1]] (a date: the model has to know it is one – »bis zum [[D1]]« is »by«, »ab dem«
-// is »from«), [[N1]] (names) or [[G1]] (glossary), and afterwards the original – or the glossary's
+// is »from«), [[B1]] (an amount), [[P1]] (a percentage: »auf [[P1]]« is »to«), [[N1]] (names) or
+// [[G1]] (glossary), and afterwards the original – or the glossary's
 // term – is put back. A placeholder the model lost or changed is caught: the job does not hand out
 // a wrong number.
 
@@ -41,11 +42,14 @@ var (
 		regexp.MustCompile(`\b[A-Z]{1,5}-\d{2,}(?:-\d+)*\b`),
 		regexp.MustCompile(`§§?\s?\d+[a-z]?(?:\s(?:Abs\.|Absatz)\s\d+)?(?:\s(?:BGB|HGB|KWG|GwG|ZAG|AO|StGB|ZPO|UStG|EStG))?`),
 		uDateRE,
-		regexp.MustCompile(`(?:EUR|USD|CHF|GBP|€|\$)\s?\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?|\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?\s?(?:€|EUR|USD|CHF)\b`),
-		regexp.MustCompile(`\d[\d.,]*\s?%(?:\s?p\.\s?a\.)?`),
+		uAmountRE,
+		uPercentRE,
 		regexp.MustCompile(`\b\d{5}\s[A-ZÄÖÜ][a-zäöüß]+(?:[- ][A-ZÄÖÜ][a-zäöüß]+)?`), // postcode and town
 	}
 	uNumberRE = regexp.MustCompile(`\d+(?:[.,']\d+)*`)
+	// an amount and a percentage get their own placeholder ([[B1]], [[P1]]): »auf [[P1]]« is »to«
+	uAmountRE  = regexp.MustCompile(`(?:EUR|USD|CHF|GBP|€|\$)\s?\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?|\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?\s?(?:€|EUR|USD|CHF)\b`)
+	uPercentRE = regexp.MustCompile(`\d[\d.,]*\s?%(?:\s?p\.\s?a\.)?`)
 	// a bank's or savings bank's name (»Musterbank«, »Musterbank Nord«), not the words for one
 	uBankNameRE = regexp.MustCompile(`\b[A-ZÄÖÜ][a-zäöüß]+(?:bank|sparkasse|kasse)\b(?:\s(?:Nord|Süd|Ost|West|Mitte))?`)
 	uBankWords  = map[string]bool{"Hausbank": true, "Zentralbank": true, "Notenbank": true, "Großbank": true, "Direktbank": true, "Onlinebank": true,
@@ -68,8 +72,12 @@ var (
 	uNotName = map[string]bool{"Die": true, "Der": true, "Das": true, "Den": true, "Dem": true, "Des": true, "Ihre": true, "Ihr": true,
 		"Unsere": true, "Unser": true, "Zwischen": true, "Bei": true, "Von": true, "Mit": true, "Für": true, "Und": true, "The": true,
 		"Sehr": true, "Liebe": true, "Lieber": true, "Hallo": true, "An": true, "Zur": true, "Zum": true, "Im": true, "In": true}
-	uShieldTokenRE = regexp.MustCompile(`\[\[\s*([ZNGD])\s*(\d+)\s*\]\]`)
-	uDateRE        = regexp.MustCompile(`\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}(?:\sUhr)?`)
+	uShieldTokenRE = regexp.MustCompile(`\[\[\s*([ZNGDBP])\s*(\d+)\s*\]\]`)
+	// a date also as day and month's name (»1. April«, »1. April 2027«, »April 1, 2027«)
+	uDateRE = regexp.MustCompile(`\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}(?:\sUhr)?` +
+		`|\b\d{1,2}\.\s?(?:Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)(?:\s\d{4})?` +
+		`|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s\d{1,2}(?:st|nd|rd|th)?(?:,\s\d{4})?\b` +
+		`|\b\d{1,2}(?:st|nd|rd|th)?\s(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:\s\d{4})?\b`)
 )
 
 const uFirstNames = `Anna|Andrea|Alexander|Andreas|Angelika|Birgit|Brigitte|Christian|Christina|Claudia|Daniel|Daniela|David|Elena|Elisabeth|Emma|Erika|` +
@@ -105,8 +113,13 @@ func uProtect(text string, o uOpts) *uShield {
 				e--
 			}
 			kind := byte('Z')
-			if re == uDateRE {
+			switch re {
+			case uDateRE:
 				kind = 'D'
+			case uAmountRE:
+				kind = 'B'
+			case uPercentRE:
+				kind = 'P'
 			}
 			add(s, e, kind, text[s:e])
 		}
@@ -245,7 +258,8 @@ func uWithBankTerms(terms []uTerm) []uTerm {
 }
 
 // uShieldNote: what a language model is told about the placeholders.
-const uShieldNote = " Platzhalter wie [[Z1]], [[D1]], [[N1]] oder [[G1]] stehen für Zahlen, ein Datum, Namen und feste Begriffe:" +
+const uShieldNote = " Platzhalter stehen für Werte: [[Z1]] eine Zahl, [[D1]] ein Datum, [[B1]] einen Betrag, [[P1]] einen Prozentsatz, [[N1]] einen Namen, [[G1]] einen festen Begriff;" +
+	" übersetze die Wörter davor passend (»bis zum [[D1]]« = »by [[D1]]«, »auf [[P1]]« = »to [[P1]]«);" +
 	" übernimm jeden genau einmal, Zeichen für Zeichen, an die passende Stelle; übersetze, ändere oder erfinde keine Platzhalter."
 
 // uFormal: »Formell« has to change an informal salutation, also when the model kept it.

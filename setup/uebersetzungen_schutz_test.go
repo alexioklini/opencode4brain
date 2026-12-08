@@ -48,10 +48,10 @@ func TestProtectKeepsFacts(t *testing.T) {
 // are fixed (the user's glossary first); a date is a date for the model.
 func TestProtectBankLetter(t *testing.T) {
 	sh := uProtect("Die Musterbank Nord prüft die Ausfallquote ab dem 01.04.2027 mit 11,25 % p.a.", uOpts{Kind: "text", From: "de", To: "en"})
-	if !strings.Contains(sh.text, "Die [[N1]] prüft die [[G1]] ab dem [[D1]] mit [[Z1]]") {
+	if !strings.Contains(sh.text, "Die [[N1]] prüft die [[G1]] ab dem [[D1]] mit [[P1]]") {
 		t.Fatalf("%s %v", sh.text, sh.values)
 	}
-	out, ok := sh.restore("[[N1]] checks the [[G1]] from [[D1]] at [[Z1]].")
+	out, ok := sh.restore("[[N1]] checks the [[G1]] from [[D1]] at [[P1]].")
 	if !ok || out != "Musterbank Nord checks the default rate from 01.04.2027 at 11,25 % p.a." {
 		t.Fatalf("%q %v", out, ok)
 	}
@@ -64,6 +64,27 @@ func TestProtectBankLetter(t *testing.T) {
 	}
 	if !uLeftover("Text", "Text []") || uLeftover("a [[x]]", "b [[x]]") {
 		t.Fatal("leftovers")
+	}
+}
+
+// A percentage, an amount and a date with the month's name have their own placeholders: the model
+// knows »auf [[P1]]« is »to« (audio on Windows: »steigt zum 1. April auf 11,25 %« became »on 11,25%«).
+func TestProtectTypedPlaceholders(t *testing.T) {
+	sh := uProtect("Der Sollzins steigt zum 1. April auf 11,25 %, die Gebühr auf EUR 4,90.", uOpts{Kind: "text", From: "de", To: "en"})
+	if !strings.Contains(sh.text, "steigt zum [[D1]] auf [[P1]], die Gebühr auf [[B1]].") {
+		t.Fatalf("%s %v", sh.text, sh.values)
+	}
+	out, ok := sh.restore("The [[G1]] rises to [[P1]] on [[D1]], the fee to [[B1]].")
+	if !ok || out != "The debit interest rate rises to 11,25 % on 1. April, the fee to EUR 4,90." {
+		t.Fatalf("%q %v", out, ok)
+	}
+	for _, d := range []string{"am 1. Mai 2027", "on April 1, 2027", "by 31 March 2027", "zum 3.April"} {
+		if sh := uProtect(d+" fällig", uOpts{Kind: "text", To: "en"}); !strings.Contains(sh.text, "[[D1]]") || strings.Contains(sh.text, "[[Z") {
+			t.Errorf("%q: %s", d, sh.text)
+		}
+	}
+	if !strings.Contains(uShieldNote, "[[P1]] einen Prozentsatz") || !strings.Contains(uShieldNote, "»auf [[P1]]« = »to [[P1]]«") {
+		t.Fatal(uShieldNote)
 	}
 }
 
@@ -85,10 +106,10 @@ func TestProtectRestoreChecks(t *testing.T) {
 	if len(sh.order) != 2 {
 		t.Fatalf("placeholders: %v (%s)", sh.order, sh.text)
 	}
-	if out, ok := sh.restore("On [[D1]], [[ Z1 ]] are due."); !ok || out != "On 15.02.2027, 11,25 % are due." {
+	if out, ok := sh.restore("On [[D1]], [[ P1 ]] are due."); !ok || out != "On 15.02.2027, 11,25 % are due." {
 		t.Errorf("restore: %q %v", out, ok)
 	}
-	for _, bad := range []string{"On [[D1]] are due.", "On [[D1]], [[Z1]] and [[Z1]].", "On [[D1]], [[Z3]] are due."} {
+	for _, bad := range []string{"On [[D1]] are due.", "On [[D1]], [[P1]] and [[P1]].", "On [[D1]], [[P3]] are due.", "On [[D1]], [[Z1]] are due."} {
 		if _, ok := sh.restore(bad); ok {
 			t.Errorf("accepted %q", bad)
 		}

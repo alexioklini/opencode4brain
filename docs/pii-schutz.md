@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 08.12.2026 · Plugin `opencode4brain` 0.20.3 · brain-setup 0.21.4 (seit 0.21.4: der Prüfdialog eines Cloud-Übersetzungsauftrags, Abschnitt 8.1; Dienst 1.6.1: Kundennummern und Namen nach einer Rolle) · brain-setup 0.20.2 (seit 0.20.0: Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.1
+Stand: 08.12.2026 · Plugin `opencode4brain` 0.20.3 · brain-setup 0.21.5 (seit 0.21.5: Platzhalter für Beträge und Prozente; seit 0.21.4: der Prüfdialog eines Cloud-Übersetzungsauftrags, Abschnitt 8.1; Dienst 1.6.1: Kundennummern und Namen nach einer Rolle; Dienst 1.6.2: ein Fund endet mit seiner Zeile, ohne Gruß- und Straßenwörter, Abschnitt 5.2) · brain-setup 0.20.2 (seit 0.20.0: Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.2
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem
@@ -382,6 +382,24 @@ und Grundformen. Gegen die bekannten Schwächen:
 - **Kein Code:** Funde mit Sonderzeichen, CamelCase, Ziffernfolgen oder einem Punkt im Wort
   (`kunde.txt`, `example.org`) fallen weg.
 - Ein Muster schlägt die Namenserkennung, wenn beide dieselbe Stelle treffen.
+- **Ein Fund endet mit seiner Zeile (ab Dienst 1.6.2):** Person, Organisation, Ort, Adresse und
+  Kundennummer reichen nicht über einen Zeilenumbruch, der eine eigene Einheit beendet: Die
+  nächste Zeile ist eine Adresszeile (Straße mit Hausnummer, PLZ mit Ort) oder eine Firma mit
+  Rechtsform, oder die Zeile davor ist eine Anrede oder Grußformel, endet mit einem Komma, ist ein
+  Titel allein oder eine Überschrift, oder die nächste Zeile beginnt einen Listenpunkt oder eine
+  Tabellenzeile. Ein PDF oder Brief liefert seinen Text Zeile für Zeile. Die Abnahme beta 71
+  (Dauerauftrag.pdf, in die Cloud übersetzt) zeigte es: „Mit freundlichen Grüßen⏎Ihre Musterbank
+  Nord AG“ wurde zur Organisation „Grüßen Ihre Musterbank Nord AG“ (wo die Zeilen zusammenliefen)
+  oder gar nicht erkannt, „Frau Erika Musterfrau⏎Beispielweg 12“ zu einer Person, die die Adresse
+  verdrängte; nach dem Zurückübersetzen stand „With friendly Grüßen Ihre“ da und die Adresszeilen
+  waren vertauscht. Seither behält ein Muster über eine solche Grenze nur, was nach ihr steht
+  (`Herrn⏎Max Mustermann` ergibt den Namen), und ein spaCy-Fund wird dort geteilt (ein
+  abgetrennter Teil zählt nur aus mindestens zwei groß geschriebenen Eigennamen). Ein Name, der
+  mitten im Satz umbricht, bleibt ein Fund (`Markus⏎Weber`, `Herr Univ.-Prof.⏎Dr. med. Lukas
+  Maier`, `Stadl-⏎bauer`). Wörter einer Anrede oder Grußformel davor (`Grüßen`, `Ihre`, `Ihr`,
+  `Mit freundlichen`, `Sehr geehrte`, `Liebe`, `Dear` …) gehören nie zum Namen oder zur Firma;
+  eine Straße mit Hausnummer dahinter (`Erika Musterfrau Beispielweg 12`) ist die Adresse, nicht
+  das nächste Wort des Namens. Gemerkte Funde der alten Regeln werden verworfen.
 
 Die Namenserkennung bleibt die unsicherste Stelle: sie übersieht einzelne Vornamen und meldet
 gelegentlich Produktnamen als Person. Dafür gibt es die Prüfung und die gemerkten
@@ -1093,7 +1111,8 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
 - **Namen aus `opencode.json`** (seit 0.21.2): `canto-4` oder `rhapsody-4.1` sind Namen für Modelle
   des Routers. Lokal oder Cloud entscheidet das `is_local` des Modells dahinter, nie der Name.
 - **Zahlen, Namen und Glossar** (seit 0.21.2) werden vor jedem Modell – lokal und Cloud – zu
-  Platzhaltern `[[Z1]]`, `[[N1]]`, `[[G1]]` und danach zurückgesetzt. Das ist kein Datenschutz (lokal
+  Platzhaltern `[[Z1]]`, `[[D1]]`, `[[B1]]` (Betrag, seit 0.21.5), `[[P1]]` (Prozent, seit 0.21.5),
+  `[[N1]]`, `[[G1]]` und danach zurückgesetzt. Das ist kein Datenschutz (lokal
   geht der Text ohnehin ungedeckt zum M4), sondern hält Beträge, Daten und Namen unverändert. Bei
   „Cloud“ geschieht es nach der PII-Deckung: Die Platzhalter des PII-Dienstes bleiben unberührt.
 - **„Cloud“ je Auftrag (Phase 1, `setup/uebersetzungen_cloud.go`):** Wer es wählt, schickt den
