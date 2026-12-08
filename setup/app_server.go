@@ -756,6 +756,10 @@ func (a *appServer) restartIfReplaced() {
 	}
 	cmd := exec.Command(program, args...)
 	hideWindow(cmd)
+	// Its own process group: started by launchd (login item), this app's whole group is ended
+	// with it when it quits – the new version would go with it, and no window came back
+	// (2026-12-08, macOS, update to 0.20.1).
+	ownGroup(cmd)
 	if cmd.Start() == nil && a.onQuit != nil {
 		a.onQuit()
 	}

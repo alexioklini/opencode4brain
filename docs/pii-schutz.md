@@ -1,6 +1,6 @@
 # PII-Schutz in opencode: Dienst und Plugin
 
-Stand: 08.12.2026 · Plugin `opencode4brain` 0.20.2 · brain-setup 0.20.1 (seit 0.20.0: Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.0
+Stand: 08.12.2026 · Plugin `opencode4brain` 0.20.2 · brain-setup 0.20.2 (seit 0.20.0: Fähigkeiten eines Agenten ändern an der PII-Prüfung nichts: Konnektoren bekommen Klartext, Wissen geht wie im Chat durch die Prüfung) · Dienst `pii-vault` 1.6.0
 
 Dieses Dokument beschreibt das ganze Konstrukt: was erkannt wird, wie Werte gedeckt und
 zurückübersetzt werden, welche Eigenheiten die einzelnen Arten haben, wie opencode mit dem

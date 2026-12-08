@@ -140,6 +140,7 @@ func (e *env) setAutostart(on bool) error {
 	<key>ProgramArguments</key>
 	<array><string>%s</string><string>app</string><string>--background</string></array>
 	<key>RunAtLoad</key><true/>
+	<key>AbandonProcessGroup</key><true/>
 	<key>ProcessType</key><string>Interactive</string>
 </dict>
 </plist>
