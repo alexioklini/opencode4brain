@@ -7,7 +7,12 @@ Entscheidungen: [`docs/vorschlag-uebersetzungen.md`](../docs/vorschlag-uebersetz
 |---|---|
 | Skill für das Modell im Chat (ein Dokument übersetzen) | `skills/uebersetzen/SKILL.md` |
 | Zerlegen und Zurückschreiben (Python ≥ 3.10, nur Standardbibliothek) | `skills/uebersetzen/scripts/uebersetzen.py` |
+| PDF mit Schriften, Bilder und Scans (PyMuPDF: kommerziell lizenziert (Lizenzvertrag)) | `skills/uebersetzen/scripts/ue_pdf.py` |
+| Texterkennung: Apple Vision, Windows.Media.Ocr, Tesseract | `skills/uebersetzen/scripts/ue_ocr.py` |
+| Sprache zu Text auf Windows (faster-whisper, kurzlebiger Prozess) | `skills/uebersetzen/scripts/ue_sprache.py` |
+| Mac-Hilfsprogramm `brain-erkennen` (Vision, SpeechTranscriber) | `native/macos/brain-erkennen.swift` |
 | Server-Teil: kopiert den Skill, kein Werkzeug, kein Hook | `server.js` |
+| Umgebung im Hintergrund: Bibliotheken, Hilfsprogramm, Modell, mit Prüfsumme | `umgebung.js`, `packages.json`, `build.mjs` |
 
 Die Seite »Übersetzungen« im linken Menü, die Aufträge an die lokalen Modelle und der Verlauf
 gehören zu brain-setup (`setup/uebersetzungen.go`, `setup/ui/uebersetzungen.js`). Die App zeigt den
@@ -23,7 +28,26 @@ oder aus einem Ordner mit `install.sh` (macOS/Linux) bzw. `install.ps1` (Windows
 kopiert das Plugin `skills/uebersetzen/` nach `~/.config/opencode/skills/uebersetzen/`
 (Version in `.opencode-uebersetzungen-version`; eine gleiche oder neuere bleibt). Im Skill wird
 `python scripts/uebersetzen.py` zum vollen Aufruf mit der Python der gemeinsamen Umgebung
-(`python-env/venv`), sonst `python3`, `python` oder `py -3`.
+(`python-env/venv`), sonst `python3`, `python` oder `py -3`; sobald die eigene Umgebung
+`python-env/uebersetzungen/venv` steht, deren Python.
+
+## Die Umgebung (Phase 1)
+
+Im Hintergrund, sobald die Office-Python von opencode4brain da ist, holt `umgebung.js` die Teile
+dieser Plattform aus den Releases `uebersetzungen-<Teil>-v<Version>` (Prüfsummen in
+`packages.json`) nach `python-env/uebersetzungen/`:
+
+| Teil | macOS arm64 | Windows x64 (ARM64 über Emulation) |
+|---|---|---|
+| `venv/` aus den Wheels | PyMuPDF, fontTools (27 MB) | dazu faster-whisper, CTranslate2, winrt (113 MB) |
+| `bin/brain-erkennen` | ja (0,15 MB); danach lädt es Apples Sprachmodelle für de und en | – |
+| `modelle/whisper-small-int8` | – | ja (241 MB), vorab, nicht beim ersten Gebrauch |
+
+Ein Teil wird nur neu geholt, wenn seine Version steigt; er wird neben dem alten entpackt und
+als Ganzes getauscht. Nichts davon läuft dauerhaft: brain-setup startet je Auftrag einen Prozess,
+der danach endet. `OPENCODE4BRAIN_UEBERSETZUNGEN=off` schaltet die Umgebung ab,
+`OPENCODE4BRAIN_UEBERSETZUNGEN_SOURCE` nennt einen Ordner oder eine URL statt GitHub.
+Gebaut wird mit `node build.mjs` auf einem Mac mit Apple silicon (uv, swiftc, zip).
 
 ## Das Skript
 
@@ -45,11 +69,15 @@ python3 $P apply Bericht.docx arbeit/ "Bericht (Englisch).docx"
 - **PowerPoint:** Wird der Text einer Folie deutlich länger, bekommen die Textfelder ohne eigene
   Einstellung `<a:normAutofit/>`: PowerPoint verkleinert den Text im Feld.
 - **Text und Markdown:** Blöcke zwischen Leerzeilen; die Leerzeilen bleiben.
-- **PDF → PDF:** Textzeilen (pdfplumber, mit Größe, Fett, Farbe) werden zu Blöcken. Beim Anwenden
-  löscht pypdf den Text der Seiten (`remove_text`), Bilder, Linien und Flächen bleiben; reportlab
-  schreibt die Übersetzung an die Stelle jedes Blocks, notfalls kleiner, in einer Unicode-Schrift
-  (Arial Unicode, Arial, DejaVu). Gescannte Seiten ohne Text, Formularfelder und die
-  Originalschriften gehen nicht. Ist das Ziel `.docx`, entsteht eine Word-Datei, ein Absatz je Block.
+- **PDF → PDF (mit PyMuPDF):** Blöcke mit ihren Teilen (Schrift, Größe, Farbe, fett, kursiv).
+  Der alte Text wird ohne Füllung geschwärzt, Bilder und Linien bleiben. Die Übersetzung kommt in
+  der eingebetteten Schrift, wenn sie alle Zeichen hat, sonst in einer ähnlichen Systemschrift je
+  Art und Schnitt; umbrochen und notfalls kleiner, rechts nach links für Arabisch und Hebräisch.
+  Gescannte Seiten werden erkannt und überschrieben. Ohne PyMuPDF bleibt der alte Weg (pdfplumber,
+  pypdf, reportlab, eine Schrift). Ist das Ziel `.docx`, entsteht eine Word-Datei, ein Absatz je Block.
+- **Bilder:** Der Text wird erkannt (`ue_ocr.py`), zu Absätzen gefügt und nach der Übersetzung in
+  der Farbe des Textes auf die Hintergrundfarbe geschrieben; Ziel dasselbe Format, `.pdf`
+  (durchsuchbar) oder `.docx`.
 - Grenzen: 30 MB, ausgepackt 300 MB, keine Pfade mit `..`; das Ziel wird nie überschrieben.
 
 ## Tests

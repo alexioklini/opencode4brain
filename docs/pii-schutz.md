@@ -1083,8 +1083,26 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
 - **Im Chat** übersetzt der Skill `uebersetzen` Dokumente mit dem Modell des Chats. Die Stücke
   kommen als Werkzeugergebnis zum Modell und werden wie jedes Werkzeugergebnis gedeckt; die
   geschriebene Datei bekommt die echten Werte zurück (Abschnitt 6).
-- Ein Ausweichen auf ein Cloud-Modell in der App gibt es nicht. Käme es später, muss es über
-  eine opencode-Sitzung laufen, also mit Deckung wie ein Chat (offene Entscheidung im Vorschlag).
+- Ein stilles Ausweichen auf ein Cloud-Modell gibt es nicht.
+- **„Cloud“ je Auftrag (Phase 1, `setup/uebersetzungen_cloud.go`):** Wer es wählt, schickt den
+  Text durch **denselben Weg wie ein Chat**:
+  - Die Seite bietet „Cloud“ nur an, wenn der PII-Schutz eingerichtet ist (`vaultURL` und
+    Schlüssel, nicht `protect: false`); das Backend lehnt sonst ab.
+  - `POST /v1/anonymize` mit der Sitzung `uebersetzung-<Auftrag>`, `mode: "full"`,
+    `interactive` wie `autoReview`, `confidential: true`. Ein Dokument geht mit allen Stücken in
+    **einem** Aufruf, also in einer Prüfung.
+  - Eine Prüfung sendet das Fenster-Ereignis `pii`; die Seite „Übersetzungen“ öffnet den
+    **gemeinsamen Prüfdialog** (`ui/pii.js` mit `ui/pii-core.js`, unverändert; nur `piiEvent`
+    nimmt auch diese Sitzung an). Der Auftrag wartet mit `/v1/review/{id}/wait` und maskiert
+    danach ohne Rückfrage neu – wie der Server-Teil.
+  - „Streng vertraulich“ wird nicht gesendet.
+  - Das Cloud-Modell bekommt die Anweisung, Platzhalter Zeichen für Zeichen zu übernehmen.
+    **Trägt die Antwort nicht genau die Platzhalter, die hinausgingen, wird sie verworfen.**
+    Sonst setzt `POST /v1/sessions/{id}/tokens` die echten Werte ein.
+  - Aufnahmen werden immer auf dem Gerät zu Text; nur die Übersetzung des Textes darf in die
+    Cloud. „Lokal“ ruft den PII-Dienst nie.
+  - Achtung bei Änderungen am Prüfdialog: Er lebt an drei Stellen (Terminal, Desktop, App); diese
+    Seite nutzt den der App mit.
 
 ## 9. Schnittstelle zwischen opencode und Dienst
 

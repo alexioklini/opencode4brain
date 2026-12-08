@@ -14,6 +14,8 @@ body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
 .seg { display: inline-flex; flex-wrap: wrap; background: #d9d7d0; border-radius: 9px; padding: 3px; gap: 2px; }
 .seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; color: #55534c; }
 .seg button.on { background: #fff; color: #141413; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+#cases { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+#cases button { padding: 5px 9px; font-size: 12.5px; white-space: nowrap; }
 .note { font-size: 12.5px; color: #6b6962; max-width: 1180px; margin: 0 0 14px; min-height: 36px; }
 
 .win { --bg:#faf9f5; --side:#f3f1ea; --card:#fff; --line:rgba(31,30,29,.12); --text:#1f1e1d; --muted:#75736c; --soft:#efede6;
@@ -103,6 +105,9 @@ mark { background: #f6ecc9; border-radius: 3px; padding: 0 1px; }
 .view { display: none; } .view.on { display: block; }
 .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: r .8s linear infinite; vertical-align: -2px; }
 @keyframes r { to { transform: rotate(360deg); } }
+.where{display:inline-flex;margin-bottom:14px;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
+.where button{border:0;background:transparent;padding:5px 10px;font:inherit;cursor:pointer}
+.where button.on{background:var(--brand);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -134,6 +139,11 @@ mark { background: #f6ecc9; border-radius: 3px; padding: 0 1px; }
     <button data-case="audio">7 Besprechung</button>
     <button data-case="glossar">8 Glossar</button>
     <button data-case="settings">9 Einstellungen</button>
+    <button data-case="scan">10 Gescannter Brief</button>
+    <button data-case="foto">11 Foto einer Tabelle</button>
+    <button data-case="live">12 Mitschreiben</button>
+    <button data-case="cloud">13 Cloud wählen</button>
+    <button data-case="pruefung">14 Prüfung vor der Cloud</button>
   </div>
 </div>
 <p class="note" id="note"></p>
@@ -161,10 +171,12 @@ mark { background: #f6ecc9; border-radius: 3px; padding: 0 1px; }
     <main class="main" id="main">
       <div class="page">
         <div class="head"><h2>Übersetzungen</h2><div class="acts"><button class="btn" data-open="settings"><svg class="i"><use href="#gear"/></svg>Einstellungen</button></div></div>
-        <div class="tabs" id="tabs">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:0"><div class="tabs" id="tabs">
           <button data-tab="text" class="on">Text übersetzen</button><button data-tab="write">Text verbessern</button>
           <button data-tab="audio">Audio</button><button data-tab="doc">Dokumente</button><button data-tab="glossar">Glossar</button>
         </div>
+        <span class="where"><button class="on" id="wherelokal" title="Bleibt auf dem Gerät und im Firmennetz">Lokal</button><button id="wherecloud" title="Mit Prüfung auf persönliche Daten wie im Chat">Cloud</button></span></div>
+
 
         <!-- 1 Text live -->
         <section class="view on" id="v-text">
@@ -227,7 +239,10 @@ Kind regards</div>
             <button class="btn"><svg class="i"><use href="#folder"/></svg>Datei wählen …</button><button class="btn" id="recbtn"><svg class="i"><use href="#mic"/></svg>Aufnehmen</button></div>
             <label class="sw" style="margin-top:8px"><input type="checkbox" checked>Anschließend übersetzen</label>
             <div class="barline"><span id="recstate"></span><button class="btn pri">Umwandeln und übersetzen</button></div></div>
-          <div class="grid">
+          <div class="card" id="livebox" style="display:none"><div class="seen" style="font-weight:600;margin-bottom:6px"><span class="rec"><i></i>Aufnahme läuft · 00:21</span></div>
+            <div class="out">Guten Morgen zusammen, wir fangen mit dem Stand der Migration an. Die Testumgebung läuft seit Montag stabil. <span style="color:#8a8a8a">Offen ist noch die Freigabe durch</span></div>
+            <div class="acts2"><button class="btn sm">Aufnahme beenden</button><button class="btn sm ghost">Abbrechen</button></div></div>
+          <div class="grid" id="audiogrid">
             <div><div class="seen" style="font-weight:600;margin-bottom:4px">Text · Erkannt: Deutsch</div><div class="out seglist">
               <div><span>00:00:02</span>Guten Morgen zusammen, wir fangen mit dem Stand der Migration an.</div>
               <div><span>00:00:09</span>Die Testumgebung läuft seit Montag stabil.</div>
@@ -258,9 +273,22 @@ The date for this is December twelfth.</div></div>
     <div class="field"><label>Bevorzugte Zielsprache</label><select><option>Deutsch</option><option>Englisch</option></select></div>
     <div class="field"><label>Übersetzen</label><select><option>Automatisch</option><option>Apple Übersetzung</option><option>Apple Intelligence</option></select></div>
     <div class="field"><label>Schreiben, Stil und Anrede</label><select><option>Automatisch</option><option>Apple Intelligence</option></select></div>
-    <div class="field"><label>Audio in Text</label><select><option>Automatisch</option><option>Whisper groß</option><option>Whisper klein</option></select></div>
+    <div class="field"><label>Audio in Text</label><select><option>Auf diesem Gerät</option><option>Auf dem Server der Firma</option></select></div>
+    <div class="field"><label>Cloud-Modell</label><select><option>Automatisch</option><option>DeepSeek</option><option>Claude</option></select></div>
     <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-close>Abbrechen</button><button class="btn pri" data-close>Speichern</button></div></div></div>
+  <div class="overlay" id="ov2"><div class="sheet"><h3>Mit einem Cloud-Modell übersetzen?</h3>
+  <p>Dieser Auftrag geht an <b>DeepSeek</b>. Vorher wird er wie im Chat auf persönliche Daten geprüft: neue Funde bestätigst du im Prüfdialog, sie gehen nur als Platzhalter hinaus. In der Übersetzung stehen wieder die echten Werte.</p>
+  <p style="color:#777">Streng vertrauliche Dokumente bleiben hier. Aufnahmen werden immer auf dem Gerät in Text umgewandelt.</p>
+  <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-close>Lokal bleiben</button><button class="btn pri" data-case-go="pruefung">Cloud verwenden</button></div></div></div>
+  <div class="overlay" id="ov3"><div class="sheet"><h3>Vor dem Senden prüfen</h3>
+  <p>In „Mietvertrag Huber.docx“ stehen 3 Werte, die geschützt werden sollten. Geschützte Werte gehen nur als Platzhalter an das Cloud-Modell.</p>
+  <div class="term"><b style="flex:1">Anna Huber</b><span style="color:#777">Person</span><select><option>Schützen</option><option>Nur diesmal freigeben</option><option>Kein persönlicher Wert</option></select></div>
+  <div class="term"><b style="flex:1">anna.huber@example.at</b><span style="color:#777">E-Mail</span><select><option>Schützen</option><option>Nur diesmal freigeben</option></select></div>
+  <div class="term"><b style="flex:1">AT61 1904 3002 3457 3201</b><span style="color:#777">IBAN</span><select><option>Schützen</option><option>Nur diesmal freigeben</option></select></div>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" data-close>Abbrechen</button><button class="btn pri" data-close>Senden</button></div></div></div>
+
 </div>
+
 
 <script>
 var NOTES = {
@@ -269,10 +297,15 @@ var NOTES = {
   word: 'Ein Word-Vertrag bleibt eine Word-Datei: Überschriften, Formatvorlagen, Fettdruck mitten im Satz, Tabellen, Aufzählungen, Kopf- und Fußzeilen, Fußnoten und Bilder bleiben. Nur der Text wird ersetzt; Beträge und Adressen bleiben unberührt.',
   ppt: 'Eine Präsentation bleibt eine Präsentation: Folien, Formen, Positionen, Tabellen, Bilder und Sprechernotizen bleiben. Wird ein Text länger, verkleinert PowerPoint ihn in seinem Feld.',
   excel: 'Eine Excel-Preisliste bleibt eine Excel-Datei: Blätter, Formeln, Zahlen, Formate und Spaltenbreiten bleiben; übersetzt werden nur die Texte in den Zellen.',
-  pdf: 'Eine PDF bleibt eine PDF: Bilder, Linien und Flächen bleiben, der Text wird an seiner Stelle neu geschrieben, notfalls etwas kleiner. Eine Schrift für alles; gescannte Seiten ohne Text gehen noch nicht.',
-  audio: 'Eine Besprechung oder Sprachnotiz – aufgenommen im Fenster oder als Datei – wird zu Text mit Zeitangaben und auf Wunsch übersetzt. Die Zeitangaben lassen sich als Untertitel kopieren.',
+  pdf: 'Eine PDF bleibt eine PDF: Bilder, Linien und Flächen bleiben, der Text wird an seiner Stelle neu geschrieben – in der Schrift, Größe und Farbe des Originals, notfalls etwas kleiner. Gescannte Seiten werden erkannt und mitübersetzt.',
+  scan: 'Ein eingescannter Brief (PDF oder Bild): Der Text wird auf dem Gerät erkannt, übersetzt und an seiner Stelle auf das Bild geschrieben. Das Ergebnis ist wieder eine PDF – durchsuchbar – oder auf Wunsch Word.',
+  foto: 'Ein Foto eines Schildes oder einer Tabelle (JPG, PNG, HEIC): Der Text wird auf dem Gerät erkannt und im Bild ersetzt. Das Ergebnis ist wieder ein Bild oder eine PDF.',
+  live: 'Mitschreiben in einer Besprechung: Die Aufnahme beginnt sofort, der Text erscheint nach ein bis drei Sekunden und wächst beim Sprechen; grau ist, was sich noch ändern kann. Alles läuft auf dem Gerät, ohne Netz.',
+  cloud: 'Für einen Auftrag lässt sich ein Cloud-Modell wählen. Vorher kommt diese Frage; nach dem Auftrag steht wieder „Lokal“.',
+  pruefung: 'Bevor etwas in die Cloud geht, kommt dieselbe Prüfung wie im Chat. Geschützte Werte gehen nur als Platzhalter hinaus; in der fertigen Übersetzung stehen wieder die echten Werte.',
+  audio: 'Eine Besprechung oder Sprachnotiz – aufgenommen im Fenster oder als Datei – wird auf dem Gerät zu Text mit Zeitangaben und auf Wunsch übersetzt. Die Zeitangaben lassen sich als Untertitel kopieren.',
   glossar: 'Im Glossar stehen feste Übersetzungen, für eine Sprache oder für alle. Sie gelten für Texte, Audio und Dokumente.',
-  settings: 'Einstellungen: bevorzugte Zielsprache und welches lokale Modell was tut. „Automatisch“ reicht fast immer.'
+  settings: 'Einstellungen: bevorzugte Zielsprache und welches lokale Modell was tut. „Automatisch“ reicht fast immer. Audio wird auf dem Gerät umgewandelt; der Server der Firma ist die Alternative. Das Cloud-Modell gilt nur, wenn man „Cloud“ wählt.'
 };
 var DOCS = {
   word: { name: 'Mietvertrag Huber.docx', out: 'Mietvertrag Huber (Englisch).docx', thumb: '<h4>Rental Agreement</h4><div>between <b>Ms Huber</b> and …</div><div class="bar2"></div><div class="bar2" style="width:80%"></div><table><tr><td>Rent</td><td>1,200.00 €</td></tr><tr><td>Deposit</td><td>3,600.00 €</td></tr></table><div class="bar2"></div>',
@@ -286,9 +319,16 @@ var DOCS = {
     not: ['Blattnamen bleiben (Formeln verweisen darauf)', 'Kommentare und Diagrammtitel bleiben'] },
   pdf: { name: 'Angebot Stadtwerke.pdf', out: 'Angebot Stadtwerke (Englisch).pdf', thumb: '<h4>Offer</h4><div>We offer you the following services.</div><div class="bar2"></div><div style="border:1px solid #999;height:34px;margin:6px 0"></div><div>4,800.00 EUR</div>',
     kept: ['Seiten und Seitengröße', 'Bilder, Linien, Flächen, Logos', 'Text an seiner Stelle, notfalls kleiner', 'Beträge und Adressen unverändert'],
-    not: ['Eine Schrift statt der Originalschriften', 'Gescannte Seiten (nur Bild) noch nicht', 'Formularfelder bleiben im Original'] }
+    not: ['Formularfelder bleiben im Original'] },
+  scan: { name: 'Brief Stadtwerke (Scan).pdf', out: 'Brief Stadtwerke (Scan) (Englisch).pdf', thumb: '<h4 style="font-family:Georgia,serif">Dear Ms Huber,</h4><div style="font-family:Georgia,serif">we confirm receipt of your application of 2 December.</div><div class="bar2"></div><div class="bar2" style="width:70%"></div><div style="font-family:Georgia,serif">Kind regards</div>',
+    kept: ['Das eingescannte Bild bleibt', 'Text auf dem Gerät erkannt', 'Übersetzung an der Stelle des Textes', 'PDF durchsuchbar', 'Beträge und Adressen unverändert'],
+    not: ['Handschrift wird nicht erkannt'] },
+  foto: { name: 'Tabelle Lager.heic', out: 'Tabelle Lager (Englisch).jpg', thumb: '<table><tr><td><b>Item</b></td><td><b>Qty</b></td></tr><tr><td>Pallet</td><td>12</td></tr><tr><td>Box small</td><td>140</td></tr></table>',
+    kept: ['Das Foto bleibt', 'Text auf dem Gerät erkannt', 'Übersetzung im Bild an seiner Stelle', 'Auch als PDF'],
+    not: ['Sehr schräge oder unscharfe Fotos: Text fehlt'] }
 };
-var TABS = { text: 'text', write: 'write', word: 'doc', ppt: 'doc', excel: 'doc', pdf: 'doc', audio: 'audio', glossar: 'glossar', settings: 'text' };
+var TABS = { text: 'text', write: 'write', word: 'doc', ppt: 'doc', excel: 'doc', pdf: 'doc', audio: 'audio', glossar: 'glossar', settings: 'text',
+  scan: 'doc', foto: 'doc', live: 'audio', cloud: 'text', pruefung: 'doc' };
 function show(c) {
   document.querySelectorAll('#cases button').forEach(function (b) { b.classList.toggle('on', b.dataset.case === c); });
   document.getElementById('note').textContent = NOTES[c];
@@ -296,6 +336,12 @@ function show(c) {
   document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
   document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-' + tab); });
   document.getElementById('ov').classList.toggle('show', c === 'settings');
+  document.getElementById('ov2').classList.toggle('show', c === 'cloud');
+  document.getElementById('ov3').classList.toggle('show', c === 'pruefung');
+  document.getElementById('livebox').style.display = c === 'live' ? '' : 'none';
+  document.getElementById('audiogrid').style.display = c === 'live' ? 'none' : '';
+  document.getElementById('wherecloud').classList.toggle('on', c === 'cloud');
+  document.getElementById("wherelokal").classList.toggle("on", c !== "cloud");
   if (DOCS[c]) {
     var d = DOCS[c];
     document.getElementById('docname').textContent = d.name;
@@ -354,6 +400,8 @@ document.getElementById('recbtn').onclick = function () {
   this.innerHTML = '<svg class="i"><use href="#mic"/></svg>' + (rec ? 'Aufnahme beenden' : 'Aufnehmen');
   document.getElementById('recstate').innerHTML = rec ? '<span class="rec"><i></i>Aufnahme läuft · 00:14</span>' : '';
 };
+document.getElementById('wherecloud').onclick = function () { show('cloud'); };
+document.querySelectorAll('[data-case-go]').forEach(function (b) { b.onclick = function () { show(b.dataset.caseGo); }; });
 show(NOTES[location.hash.slice(1)] ? location.hash.slice(1) : 'text');
 </script>
 </body>

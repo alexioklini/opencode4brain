@@ -41,7 +41,7 @@ func TestWindowScriptsDefineWhatTheyCall(t *testing.T) {
 	builtin := map[string]bool{}
 	for _, b := range strings.Fields(`if for while switch return function typeof catch Promise Number String Boolean Object Array Date Math JSON
 		parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent setTimeout setInterval clearTimeout clearInterval fetch
-		EventSource URLSearchParams Blob MediaRecorder RegExp Error DOMParser XMLSerializer MutationObserver Intl new delete in of
+		EventSource URLSearchParams Blob MediaRecorder AudioContext Int16Array RegExp Error DOMParser XMLSerializer MutationObserver Intl new delete in of
 		drawBoard`) { // drawBoard: board.js of the plugin opencode-ansichten, loaded by boards.js when needed
 		builtin[b] = true
 	}

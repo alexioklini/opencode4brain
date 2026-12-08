@@ -104,14 +104,41 @@ function ueOptions(d, j) {
   } else {
     html += ueSelect('ue-style', UE_WRITE, d.style) + ueSelect('ue-formality', UE_ADDRESS, d.formality);
   }
-  if (d.tab === 'text' || d.tab === 'verbessern') {
+  if ((d.tab === 'text' || d.tab === 'verbessern') && d.where !== 'cloud') {
     html += '<label class="switch ue-live"><input type="checkbox" id="ue-live"' + (d.live ? ' checked' : '') + '>Beim Tippen</label>';
+  }
+  // Lokal or Cloud, chosen for each job; Cloud only with the PII protection (the page gets no cloud model without it).
+  if (((state.ue || {}).cloud_models || []).length) {
+    html += '<div class="seg seg-sm ue-where"><button class="' + (d.where !== 'cloud' ? 'on' : '') + '" data-ue-where="lokal" title="Bleibt auf dem Gerät und im Firmennetz">Lokal</button>' +
+      '<button class="' + (d.where === 'cloud' ? 'on' : '') + '" data-ue-where="cloud" title="Mit Prüfung auf persönliche Daten wie im Chat">Cloud</button></div>';
   }
   return html + '</div>';
 }
+// ueCloud: what »Cloud« means, before it is used for this job.
+function ueCloud(done) {
+  var models = (state.ue || {}).cloud_models || [], s = (state.ue || {}).settings || {};
+  var m = models.filter(function (x) { return x.id === s.cloud_model; })[0] || models[0];
+  sheet('<h2>Mit einem Cloud-Modell übersetzen?</h2>' +
+    '<p>Dieser Auftrag geht an <b>' + esc(m ? m.name : 'ein Cloud-Modell') + '</b>. Vorher wird er wie im Chat auf persönliche Daten geprüft: ' +
+    'neue Funde bestätigst du im Prüfdialog, sie gehen nur als Platzhalter hinaus. In der Übersetzung stehen wieder die echten Werte.</p>' +
+    '<p class="muted">Streng vertrauliche Dokumente bleiben hier. Aufnahmen werden immer auf dem Gerät in Text umgewandelt.</p>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="uec-no">Lokal bleiben</button><button class="btn btn-primary" id="uec-yes">Cloud verwenden</button></div></div>');
+  $('uec-no').onclick = function () { closeSheet(); done(false); };
+  $('uec-yes').onclick = function () { closeSheet(); done(true); };
+}
 function ueStatus(j, empty) {
   if (!j) return '<div class="ue-out muted">' + empty + '</div>';
-  if (j.state === 'running' && !j.result) return '<div class="ue-out muted"><span class="spinner small"></span> ' + esc(j.phase || 'Wird bearbeitet') + ' …</div>';
+  if (j.state === 'running' && j.recording) {
+    // While recording: the text so far, and what may still change in grey.
+    return '<div class="ue-out ue-live-text">' + (j.input || j.pending ? esc(j.input || '') + ' <span class="muted">' + esc(j.pending || '') + '</span>'
+      : '<span class="muted">' + (state.ueRec ? 'Hört zu …' : 'Wird in Text umgewandelt …') + '</span>') + '</div>';
+  }
+  if (j.state === 'running' && !j.result) {
+    var pct = j.progress ? ' ' + Math.round(j.progress * 100) + ' %' : '';
+    var stop = j.kind === 'audio' || j.kind === 'dokument' ? ' <button class="btn btn-sm btn-ghost" data-ue-cancel="' + j.id + '">Abbrechen</button>' : '';
+    return '<div class="ue-out muted"><span class="spinner small"></span> ' + esc(j.phase || 'Wird bearbeitet') + pct + ' …' + stop + '</div>';
+  }
+  if (j.state === 'cancelled') return '<div class="ue-out muted">Abgebrochen.</div>';
   if (j.state === 'failed') return '<div class="ue-out"><div class="callout err">' + icon('alert') + '<span>' + esc(j.error) + '</span></div></div>';
   return '';
 }
@@ -136,10 +163,11 @@ function ueTextTab(d, j) {
 function ueFileTab(d, j) {
   var audio = d.tab === 'audio', mine = j && j.kind === d.tab ? j : null;
   var html = '<div class="card ue-file"><div class="ue-pick">' + icon(audio ? 'mic' : 'file') +
-    '<span class="list-main"><b>' + (d.file ? esc(baseName(d.file)) : audio ? 'Aufnahme, Audio- oder Videodatei' : 'Word, PowerPoint, Excel, PDF oder Text') + '</b>' +
+    '<span class="list-main"><b>' + (d.file ? esc(baseName(d.file)) : audio ? 'Aufnahme, Audio- oder Videodatei' : 'Word, PowerPoint, Excel, PDF, Text oder Bild') + '</b>' +
     '<span class="muted">' + (d.file ? esc(shortPath(d.file)) : audio ? 'bis 25 MB' : 'Die Übersetzung bekommt das Format des Originals.') + '</span></span>' +
     '<button class="btn" id="ue-pick">' + icon('folder') + 'Datei wählen …</button>' +
     (audio ? '<button class="btn' + (state.ueRec ? ' btn-danger' : '') + '" id="ue-rec">' + icon('mic') + (state.ueRec ? 'Aufnahme beenden' : 'Aufnehmen') + '</button>' : '') + '</div>';
+  if (!audio) html += '<div class="muted ue-hint">Auch Fotos und eingescannte Briefe: der Text wird auf dem Gerät erkannt.</div>';
   if (audio) html += '<label class="switch ue-then"><input type="checkbox" id="ue-translate"' + (d.translate ? ' checked' : '') + '>Anschließend übersetzen</label>';
   html += '<div class="ue-bar"><span></span><button class="btn btn-primary" id="ue-go"' + (!d.file || (mine && mine.state === 'running') ? ' disabled' : '') + '>' +
     (audio ? (d.translate ? 'Umwandeln und übersetzen' : 'In Text umwandeln') : 'Dokument übersetzen') + '</button></div></div>';
@@ -232,6 +260,7 @@ function ueTake() {
 function ueStart(live) {
   var d = ueTake();
   var req = { kind: d.tab, from: d.from, to: d.tab === 'verbessern' ? '' : d.to, style: d.tab === 'dokument' ? '' : d.style, formality: d.formality };
+  if (d.where === 'cloud' && !live) req.where = 'cloud';
   if (d.tab === 'text' || d.tab === 'verbessern') {
     req.text = d.text;
     var before = ueJob(d.job);
@@ -242,6 +271,7 @@ function ueStart(live) {
   d.sent = d.text;
   return api('POST', 'uebersetzungen/start', { ue: req }).then(function (j) {
     d.job = j.id;
+    d.where = ''; // Cloud is chosen anew for each job
     state.ue.jobs = [j].concat((state.ue.jobs || []).filter(function (x) { return x.id !== req.replace; }));
     drawSide();
     ueRedraw();
@@ -251,7 +281,7 @@ function ueStart(live) {
 function ueTyped() {
   var d = ueState();
   clearTimeout(ueTyped.timer);
-  if (!d.live || !d.text.trim() || d.text.length > UE_LIVE_MAX) return;
+  if (!d.live || d.where === 'cloud' || !d.text.trim() || d.text.length > UE_LIVE_MAX) return;
   ueTyped.timer = setTimeout(function () {
     var j = ueJob(d.job);
     if (d.text === d.sent || (j && j.state === 'running')) { if (j && j.state === 'running') ueTyped(); return; }
@@ -283,7 +313,57 @@ function ueAlternatives(anchor) {
       })));
     }).catch(function (e) { toast(e.message); }).then(function () { anchor.disabled = false; });
 }
+// ueLiveRecord: with the speech recognition of this device the text comes while recording. The
+// microphone starts at once and its sound is kept until the job is there, so nothing is lost; it
+// goes as 16 kHz PCM in pieces of half a second.
+function ueLiveRecord() {
+  if (state.ueRec) { state.ueRec.stop(); return; }
+  if (!navigator.mediaDevices || !window.AudioContext) { toast('Aufnehmen ist hier nicht möglich.'); return; }
+  navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
+    var ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1);
+    var ratio = ctx.sampleRate / 16000, queue = [], id = '', ended = false, sending = Promise.resolve();
+    var send = function (pcm) {
+      sending = sending.then(function () {
+        return fetch('/api/uebersetzungen/live/chunk?id=' + encodeURIComponent(id), { method: 'POST', headers: { 'X-Token': TOKEN, 'Content-Type': 'application/octet-stream' }, body: pcm });
+      }).catch(function () { /* the job tells what went wrong */ });
+    };
+    var pending = [], size = 0;
+    node.onaudioprocess = function (ev) {
+      var input = ev.inputBuffer.getChannelData(0), n = Math.floor(input.length / ratio), out = new Int16Array(n);
+      for (var i = 0; i < n; i++) { var v = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)])); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+      pending.push(out); size += n;
+      if (size < 8000) return; // half a second
+      var all = new Int16Array(size), at = 0;
+      pending.forEach(function (p) { all.set(p, at); at += p.length; });
+      pending = []; size = 0;
+      if (id) send(all.buffer); else queue.push(all.buffer);
+    };
+    src.connect(node); node.connect(ctx.destination);
+    var d = ueTake();
+    var req = { from: d.from, to: d.translate ? d.to : '', translate: d.translate, formality: d.formality };
+    if (d.where === 'cloud' && d.translate) req.where = 'cloud';
+    api('POST', 'uebersetzungen/live/start', { ue: req }).then(function (j) {
+      id = j.id; d.job = j.id; d.where = '';
+      state.ue.jobs = [j].concat(state.ue.jobs || []);
+      queue.forEach(send); queue = [];
+      if (ended) sending.then(function () { return api('POST', 'uebersetzungen/live/stop', { ue: { id: id } }); });
+      ueRedraw();
+    }).catch(function (e) { toast(e.message); state.ueRec && state.ueRec.stop(true); });
+    state.ueRec = {
+      stop: function (failed) {
+        ended = true;
+        node.disconnect(); src.disconnect(); ctx.close();
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        state.ueRec = null;
+        if (id && !failed) sending.then(function () { return api('POST', 'uebersetzungen/live/stop', { ue: { id: id } }); }).catch(function (e) { toast(e.message); });
+        ueRedraw();
+      },
+    };
+    ueRedraw();
+  }).catch(function () { toast('Das Mikrofon ist nicht freigegeben.'); });
+}
 function ueRecord() {
+  if ((state.ue || {}).here) { ueLiveRecord(); return; }
   if (state.ueRec) { state.ueRec.stop(); return; }
   if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Aufnehmen ist hier nicht möglich.'); return; }
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
@@ -324,11 +404,17 @@ function ueSettings() {
     '<div class="field"><label>Bevorzugte Zielsprache</label>' + ueLangSelect('ues-target', s.target || 'de', false) + '</div>' +
     '<div class="field"><label>Übersetzen</label>' + pick('ues-model', s.model, function (m) { return !speech(m); }) + '</div>' +
     '<div class="field"><label>Schreiben, Stil und Anrede</label>' + pick('ues-text', s.text_model, writes) + '</div>' +
-    '<div class="field"><label>Audio in Text</label>' + pick('ues-speech', s.speech_model, speech) + '</div>' +
+    '<div class="field"><label>Audio in Text</label><select id="ues-engine"><option value="">Auf diesem Gerät</option><option value="m4"' +
+    (s.audio_engine === 'm4' ? ' selected' : '') + '>Auf dem Server der Firma</option></select></div>' +
+    '<div class="field" id="ues-speech-field"' + (s.audio_engine === 'm4' ? '' : ' hidden') + '><label>Modell auf dem Server</label>' + pick('ues-speech', s.speech_model, speech) + '</div>' +
+    (((state.ue || {}).cloud_models || []).length ? '<div class="field"><label>Cloud-Modell</label><select id="ues-cloud"><option value="">Automatisch</option>' +
+      state.ue.cloud_models.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === s.cloud_model ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select></div>' : '') +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="ues-cancel">Abbrechen</button><button class="btn btn-primary" id="ues-save">Speichern</button></div></div>');
   $('ues-cancel').onclick = closeSheet;
+  $('ues-engine').onchange = function () { $('ues-speech-field').hidden = $('ues-engine').value !== 'm4'; };
   $('ues-save').onclick = function () {
-    var next = { target: $('ues-target').value, model: $('ues-model').value, text_model: $('ues-text').value, speech_model: $('ues-speech').value, glossary: s.glossary || [] };
+    var next = { target: $('ues-target').value, model: $('ues-model').value, text_model: $('ues-text').value, speech_model: $('ues-speech').value,
+      audio_engine: $('ues-engine').value, cloud_model: $('ues-cloud') ? $('ues-cloud').value : s.cloud_model || '', glossary: s.glossary || [] };
     ueSaveSettings(next, function () { ueState().to = next.target; closeSheet(); ueRedraw(); });
   };
 }
@@ -362,6 +448,16 @@ function bindUe() {
     choose('file').then(function (f) { if (f) { d.file = f; d.job = ''; ueRedraw(); } }).catch(function (e) { toast(e.message); });
   };
   if ($('ue-rec')) $('ue-rec').onclick = ueRecord;
+  main.querySelectorAll('[data-ue-where]').forEach(function (b) {
+    b.onclick = function () {
+      ueTake();
+      if (b.dataset.ueWhere !== 'cloud') { d.where = ''; ueRedraw(); return; }
+      ueCloud(function (yes) { d.where = yes ? 'cloud' : ''; ueRedraw(); });
+    };
+  });
+  main.querySelectorAll('[data-ue-cancel]').forEach(function (b) {
+    b.onclick = function () { b.disabled = true; api('POST', 'uebersetzungen/cancel', { ue: { id: b.dataset.ueCancel } }).catch(function (e) { toast(e.message); }); };
+  });
   // Glossary
   main.querySelectorAll('[data-ue-term]').forEach(function (el) {
     el.oninput = el.onchange = function () { d.glossary[+el.dataset.ueTerm][el.dataset.f] = el.value; };
@@ -371,7 +467,8 @@ function bindUe() {
   if ($('ue-saveterms')) $('ue-saveterms').onclick = function () {
     var s = state.ue.settings || {};
     var terms = d.glossary.filter(function (t) { return t.source.trim() && t.target.trim(); });
-    ueSaveSettings({ target: s.target, model: s.model, text_model: s.text_model, speech_model: s.speech_model, glossary: terms }, function () { d.glossary = null; drawPane(); });
+    ueSaveSettings({ target: s.target, model: s.model, text_model: s.text_model, speech_model: s.speech_model, audio_engine: s.audio_engine || '',
+      cloud_model: s.cloud_model || '', glossary: terms }, function () { d.glossary = null; drawPane(); });
   };
   // History and results
   main.querySelectorAll('[data-ue-row]').forEach(function (b) {

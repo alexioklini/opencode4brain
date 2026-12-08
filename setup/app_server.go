@@ -443,6 +443,11 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		fail(w, 405, "nur GET und POST")
 		return
 	}
+	if path == "uebersetzungen/live/chunk" {
+		// A piece of a live recording: the body is the sound (uebersetzungen_lokal.go).
+		a.uebersetzungenChunk(w, r)
+		return
+	}
 	if path == "uebersetzungen/aufnahme" {
 		// A recording of the window for »Audio«: the body is the sound, larger than a request.
 		a.uebersetzungenAudio(w, r)
@@ -535,7 +540,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, 200, result)
 		return
-	case "uebersetzungen/start", "uebersetzungen/delete", "uebersetzungen/settings", "uebersetzungen/chat", "uebersetzungen/open", "uebersetzungen/alternativen":
+	case "uebersetzungen/start", "uebersetzungen/delete", "uebersetzungen/settings", "uebersetzungen/chat", "uebersetzungen/open", "uebersetzungen/alternativen",
+		"uebersetzungen/live/start", "uebersetzungen/live/stop", "uebersetzungen/cancel":
 		// The user's own translations with the local models (uebersetzungen.go), like a chat: no admin key.
 		a.uebersetzungenAction(w, path, req.Ue)
 		return

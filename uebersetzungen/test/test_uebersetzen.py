@@ -155,8 +155,9 @@ class Office(unittest.TestCase):
         self.assertIn("ungültige Pfade", run("extract", evil, self.work)["error"])
 
     def test_pdf_blocks_and_word_copy(self):
-        # The PDF library is replaced here: lines with their places become blocks.
-        original = uebersetzen.pdf_lines
+        # The PDF library is replaced here: lines with their places become blocks (the path without PyMuPDF).
+        original, lib = uebersetzen.pdf_lines, uebersetzen.pymupdf
+        uebersetzen.pymupdf = lambda: None
         line = lambda text, top, size=11, x0=50: {"text": text, "x0": x0, "x1": 300, "top": top, "bottom": top + size,
                                                   "size": size, "bold": False, "color": []}
         uebersetzen.pdf_lines = lambda path: [{"width": 595, "height": 842, "lines": [
@@ -176,7 +177,7 @@ class Office(unittest.TestCase):
             self.assertIn("Zweiter Absatz &lt;EN&gt;", doc)
             self.assertIn("12.500,00<", doc)  # a number is no piece and stays
         finally:
-            uebersetzen.pdf_lines = original
+            uebersetzen.pdf_lines, uebersetzen.pymupdf = original, lib
 
     def test_nothing_to_translate_is_not_asked(self):
         for plain in ["12.500,00 €", "https://example.org/a?b=1", "max@example.com", "2026-12-08", " - "]:

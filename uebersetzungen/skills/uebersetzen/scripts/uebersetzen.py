@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Translate documents and keep their layout (skill uebersetzen, plugin opencode-uebersetzungen).
 
-Python standard library only: it runs with the Python of opencode4brain and with any Python 3.10+.
+Office files and text need only the Python standard library. PDF, pictures and scans use PyMuPDF
+(commercially licensed) and the text recognition of the computer (ue_ocr.py); without PyMuPDF a PDF
+is written with pypdf and reportlab in one plain font.
 The text is cut into numbered pieces, someone translates the pieces (the local model through
 brain-setup, or the model of a chat with this skill), and the translated pieces are written back
 into a copy of the file. Nothing in this script talks to a model or to the network.
@@ -18,9 +20,11 @@ marks, for translators that cannot keep them.
 
 Word (.docx), PowerPoint (.pptx) and Excel (.xlsx) are copied as they are; only the text inside
 the paragraphs changes, so pictures, tables, styles and page layout stay. Text and Markdown keep
-their lines between the pieces. A PDF stays a PDF: its text is taken out and every text block is
-written anew at its place, in the size that fits the block (pictures, lines and areas stay; the
-font becomes one plain font). Asked for a .docx target, a PDF becomes a Word file instead.
+their lines between the pieces. A PDF stays a PDF: the text of every translated block is taken
+out and written anew at its place, in the size that fits, in the embedded font when it holds the
+letters, else in a close font of the computer (ue_pdf.py). A scanned page and a picture are read
+by text recognition; the old lines are covered in their background colour and the translation
+written on top (searchable text in a PDF). Asked for .docx, a PDF or a picture becomes a Word file.
 Pieces without words (numbers, amounts, web and e-mail addresses) are not asked for and stay.
 
 Output: one line of JSON on stdout ({"ok": true, …} or {"ok": false, "error": "…"}).
@@ -55,6 +59,11 @@ def spec_for(kind, name):
             return spec
     return None
 TEXT = (".txt", ".md", ".markdown")
+IMAGES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".heic", ".bmp")
+SCAN_DPI = 200
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 
 
 class Problem(Exception):
@@ -461,9 +470,52 @@ def write_docx(paragraph_texts, target):
 
 def kind_of(path):
     kind = os.path.splitext(path)[1].lower()
-    if kind in OOXML or kind in TEXT or kind == ".pdf":
+    if kind in OOXML or kind in TEXT or kind == ".pdf" or kind in IMAGES:
         return kind
-    raise Problem("Dieses Dateiformat lässt sich nicht übersetzen. Möglich: Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PDF, Text (.txt, .md).")
+    raise Problem("Dieses Dateiformat lässt sich nicht übersetzen. Möglich: Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PDF, Text (.txt, .md), Bilder (.png, .jpg, .heic, .tif).")
+
+
+def pymupdf():
+    try:
+        import ue_pdf
+    except ImportError:
+        return None
+    return ue_pdf if ue_pdf.available() else None
+
+
+def ocr_blocks(image, scale, languages):
+    """Paragraphs of a picture in points (pixels × scale) from the computer's text recognition."""
+    import ue_ocr
+    try:
+        found = ue_ocr.recognize(image, languages)
+    except ue_ocr.OcrError as error:
+        raise Problem(str(error))
+    blocks = []
+    for b in ue_ocr.paragraphs(found["lines"]):
+        blocks.append({"text": b["text"], "bbox": [b["x0"] * scale, b["y0"] * scale, b["x1"] * scale, b["y1"] * scale],
+                       "lines": [[v * scale for v in l] for l in b["lines"]], "size": round(max(b["h"] * scale * 0.72, 5), 1),
+                       "engine": found["engine"]})
+    return blocks
+
+
+def as_png(path, work):
+    """A picture fitz can draw: HEIC through the system (sips on macOS)."""
+    if not path.lower().endswith(".heic"):
+        return path
+    target = os.path.join(work, "bild.png")
+    if sys.platform == "darwin":
+        import subprocess
+        subprocess.run(["sips", "-s", "format", "png", path, "--out", target], capture_output=True, check=False)
+        if os.path.exists(target):
+            return target
+    raise Problem("HEIC-Bilder lassen sich hier nicht lesen; bitte als JPG oder PNG speichern.")
+
+
+def languages_for(source):
+    codes = {"de": "de-DE", "en": "en-US", "fr": "fr-FR", "es": "es-ES", "it": "it-IT", "pt": "pt-BR", "nl": "nl-NL", "pl": "pl-PL",
+             "uk": "uk-UA", "ru": "ru-RU", "tr": "tr-TR", "ar": "ar-SA", "zh": "zh-Hans", "ja": "ja-JP"}
+    first = codes.get(source or "", "")
+    return [c for c in [first, "de-DE", "en-US"] if c]
 
 
 def extract_pieces(path, work):
@@ -474,6 +526,36 @@ def extract_pieces(path, work):
         raise Problem("Die Datei ist größer als 30 MB.")
     if kind in OOXML:
         return office_extract(path, kind)
+    lib = pymupdf()
+    if kind in IMAGES:
+        if not lib:
+            raise Problem("Bilder lassen sich hier nicht übersetzen (PyMuPDF fehlt).")
+        image = as_png(path, work)
+        pix = lib.fitz.Pixmap(image)
+        scale = 72 / SCAN_DPI
+        blocks = ocr_blocks(image, scale, languages_for(SOURCE))
+        for n, b in enumerate(blocks):
+            b.update(id="bild#%d" % n, page=0, scan=True)
+        data = {"engine": "scan", "pages": [{"png": image, "width": pix.width * scale, "height": pix.height * scale, "blocks": blocks}]}
+        with open(os.path.join(work, PDF_BLOCKS), "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False)
+        if not blocks:
+            raise Problem("Im Bild wurde kein Text erkannt.")
+        return [{"id": b["id"], "text": b["text"], "plain": b["text"]} for b in blocks if translatable(b["text"])]
+    if kind == ".pdf" and lib:
+        blocks = lib.blocks(path)
+        for number in lib.scanned(path):
+            image = os.path.join(work, "seite-%d.png" % (number + 1))
+            width, height, pw, ph = lib.render_page(path, number, SCAN_DPI, image)
+            for b in ocr_blocks(image, width / pw, languages_for(SOURCE)):
+                b.update(id="scan#%d" % len(blocks), page=number, scan=True, png=image)
+                blocks.append(b)
+        if not blocks:
+            raise Problem("In der PDF-Datei wurde kein Text gefunden.")
+        with open(os.path.join(work, PDF_BLOCKS), "w", encoding="utf-8") as handle:
+            json.dump({"engine": "pymupdf", "blocks": blocks}, handle, ensure_ascii=False)
+        return [{"id": b["id"], "text": b["text"] if b.get("scan") else lib.piece(b), "plain": b["text"]}
+                for b in blocks if translatable(b["text"])]
     if kind == ".pdf":
         blocks = pdf_layout(path)
         with open(os.path.join(work, PDF_BLOCKS), "w", encoding="utf-8") as handle:
@@ -485,7 +567,7 @@ def extract_pieces(path, work):
 def extract(path, work):
     os.makedirs(work, exist_ok=True)
     for old in os.listdir(work):
-        if re.match(r"^(teil|uebersetzt)-\d+\.json$", old) or old == PDF_BLOCKS:
+        if re.match(r"^(teil|uebersetzt)-\d+\.json$", old) or old == PDF_BLOCKS or re.match(r"^seite-\d+\.png$", old):
             os.remove(os.path.join(work, old))
     pieces = extract_pieces(path, work)
     if not pieces:
@@ -552,7 +634,9 @@ def apply(path, work, target):
     out_kind = os.path.splitext(target)[1].lower()
     if kind == ".pdf" and out_kind not in (".pdf", ".docx"):
         raise Problem("Eine PDF-Datei wird als PDF oder als Word-Datei (.docx) geschrieben.")
-    if kind != ".pdf" and out_kind != kind:
+    if kind in IMAGES and out_kind not in (kind if kind != ".heic" else ".jpg", ".pdf", ".docx"):
+        raise Problem("Ein Bild wird als Bild im selben Format (HEIC als JPG), als PDF oder als Word-Datei geschrieben.")
+    if kind != ".pdf" and kind not in IMAGES and out_kind != kind:
         raise Problem("Die Übersetzung bekommt das Format des Originals (%s)." % kind)
     if os.path.exists(target):
         raise Problem("Die Zieldatei gibt es schon; es wird nichts überschrieben.")
@@ -560,9 +644,28 @@ def apply(path, work, target):
     try:
         if kind in OOXML:
             office_apply(path, kind, translated, target)
+        elif kind in IMAGES or (kind == ".pdf" and isinstance(saved_blocks(work), dict)):
+            data, lib = saved_blocks(work), pymupdf()
+            if not lib:
+                raise Problem("PDF-Dateien lassen sich hier nicht schreiben (PyMuPDF fehlt).")
+            items = data["blocks"] if data["engine"] == "pymupdf" else data["pages"][0]["blocks"]
+            for b in items:
+                b["new"] = translated.get(b["id"]) if b["id"] in translated else None
+            if out_kind == ".docx":
+                write_docx([MARK.sub("", b["new"] if b.get("new") else b["text"]) for b in items], target + ".tmp")
+                os.replace(target + ".tmp.part", target + ".part")
+            elif data["engine"] == "scan":
+                for b in items:
+                    if b.get("new") is not None:
+                        b["new"] = MARK.sub("", b["new"])
+                lib.write_scan(data["pages"], target + ".part", out_kind)
+            else:
+                for b in items:
+                    if b.get("scan") and b.get("new") is not None:
+                        b["new"] = MARK.sub("", b["new"])
+                lib.write(path, items, target + ".part")
         elif kind == ".pdf":
-            with open(os.path.join(work, PDF_BLOCKS), encoding="utf-8") as handle:
-                blocks = json.load(handle)
+            blocks = saved_blocks(work)
             for b in blocks:
                 b["new"] = MARK.sub("", translated.get(b["id"], b["text"]))
             if out_kind == ".pdf":
@@ -582,7 +685,18 @@ def apply(path, work, target):
     return {"ok": True, "file": target, "pieces": len(ids)}
 
 
+def saved_blocks(work):
+    with open(os.path.join(work, PDF_BLOCKS), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+SOURCE = ""  # the language of the original, for the text recognition (extract … --from de)
+
+
 def main(argv):
+    global SOURCE
+    if len(argv) >= 2 and argv[-2] == "--from":
+        SOURCE, argv = argv[-1], argv[:-2]
     try:
         if len(argv) == 3 and argv[0] == "extract":
             out(extract(argv[1], argv[2]))

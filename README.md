@@ -770,6 +770,16 @@ opencode in [`konnektoren/README.md`](konnektoren/README.md).
 
 ## Translations (Übersetzungen, not yet released)
 
+Phase 1 (same branch): speech to text on the device (Mac: Apple SpeechTranscriber through the
+small helper `brain-erkennen`; Windows: faster-whisper with Whisper small int8), installed in
+advance by the plugin with checksums and never kept in memory (one short-lived process per job,
+threads = physical cores − 1, „Abbrechen“ ends it); text while recording; „Lokal“ or „Cloud“ per
+job, Cloud only through the same PII review as a chat with placeholders checked and put back;
+pictures and scanned PDFs recognised on the device (Apple Vision, Windows.Media.Ocr, Tesseract);
+PDFs keep font, size and colour per text part (PyMuPDF: kommerziell lizenziert
+(Lizenzvertrag)). Measurements, sizes and what is unverified:
+[`docs/vorschlag-uebersetzungen.md`](docs/vorschlag-uebersetzungen.md) section 10.
+
 [`uebersetzungen/`](uebersetzungen) holds **opencode-uebersetzungen** (own version 1.0.0, tags
 `uebersetzungen-vX.Y.Z`), a local replacement for DeepL and DeepL Write. Where it is installed, the
 Brain-Agent window shows **„Übersetzungen“** on the left with five tabs: translate a text (two panes,

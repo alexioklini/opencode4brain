@@ -3,7 +3,7 @@
     "Brain-Agent bekommt einen neuen Bereich: Übersetzungen.",
     "Er übersetzt Text, Audio und Dokumente.",
     "Und er verbessert Texte, wie DeepL Write.",
-    "Die Arbeit machen die lokalen Modelle auf dem M4. Nichts geht an einen fremden Dienst."
+    "Die Arbeit machen lokale Modelle, auf Ihrem Gerät und auf dem M4. Die Cloud nur, wenn Sie es wählen, und nur mit Prüfung."
   ],
   "S2": [
     "Links im Menü steht der neue Eintrag Übersetzungen.",
@@ -24,14 +24,26 @@
     "Ein Word-Vertrag bleibt eine Word-Datei, mit Tabellen, Fußzeilen und Fettdruck mitten im Satz.",
     "Eine Präsentation behält Folien, Bilder und Notizen. Wird ein Text länger, wird er im Feld kleiner.",
     "In einer Excel-Preisliste bleiben Formeln, Zahlen und Formate.",
-    "Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in einer einheitlichen Schrift.",
+    "Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in der Schrift, Größe und Farbe des Originals.",
     "Beträge, Datumsangaben und Adressen werden nicht angefasst."
   ],
   "S5": [
-    "Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei.",
+    "Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei. Das läuft auf Ihrem Gerät.",
     "Daraus wird Text mit Zeitangaben.",
     "Auf Wunsch kommt die Übersetzung dazu.",
     "Die Zeitangaben lassen sich als Untertitel kopieren."
+  ],
+  "S5L": [
+    "Beim Mitschreiben beginnt die Aufnahme sofort.",
+    "Nach ein bis drei Sekunden steht der erste Text da, und er wächst beim Sprechen.",
+    "Grau ist, was sich noch ändern kann.",
+    "Alles bleibt auf dem Gerät, auch ohne Netz."
+  ],
+  "S5O": [
+    "Auch ein eingescannter Brief lässt sich übersetzen.",
+    "Der Text wird auf Ihrem Gerät erkannt und an seiner Stelle auf das Bild geschrieben.",
+    "Das Ergebnis ist wieder eine PDF, und sie ist durchsuchbar.",
+    "Genauso geht es mit dem Foto einer Tabelle oder eines Schildes."
   ],
   "S6": [
     "Im Glossar legen Sie feste Übersetzungen fest, für eine Sprache oder für alle.",
@@ -41,16 +53,22 @@
   ],
   "S7": [
     "So läuft es ab.",
-    "Brain-Agent schickt den Text über den Router an die lokalen Modelle.",
-    "Die Apple-Übersetzung übersetzt. Ein lokales Sprachmodell schreibt Stil, Anrede und Glossar. Whisper macht aus Sprache Text.",
+    "Sprache wird auf Ihrem Gerät zu Text. Nur für diesen Auftrag startet ein kleines Programm, danach ist der Speicher wieder frei.",
+    "Texte und Dokumente übersetzen die lokalen Modelle auf dem M4, über den Router.",
     "Lokal heißt: der Text verlässt das Haus nicht.",
     "Geht es im Chat mit einem Cloud-Modell weiter, schützt der PII-Schutz wie immer."
+  ],
+  "S7C": [
+    "Für einen Auftrag können Sie auch ein Cloud-Modell wählen.",
+    "Vorher fragt Brain-Agent nach. Danach steht wieder Lokal.",
+    "Bevor etwas hinausgeht, kommt dieselbe Prüfung wie im Chat.",
+    "Geschützte Werte gehen nur als Platzhalter hinaus. In der Übersetzung stehen wieder die echten Werte."
   ],
   "S8": [
     "Zusammengefasst.",
     "Text übersetzen und verbessern, live in zwei Spalten.",
-    "Dokumente im eigenen Format, Audio mit Zeitangaben.",
-    "Glossar, Anrede und Verlauf. Alles lokal."
+    "Dokumente, Scans und Fotos im eigenen Format, Audio auf dem Gerät.",
+    "Lokal als Standard, die Cloud nur mit Prüfung."
   ],
   "_spoken": {
     "DeepL": "Diep-Ell",

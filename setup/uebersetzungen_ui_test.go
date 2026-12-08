@@ -68,6 +68,33 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg); process.
   d.tab = 'audio'; d.file = '/a/memo.m4a'; d.translate = false;
   await ctx.ueStart();
   check(calls[0][2].ue.to === '' && calls[0][2].ue.file === '/a/memo.m4a', 'audio ' + JSON.stringify(calls[0]));
+  // Lokal or Cloud: offered only with a cloud model (the app sends none without the PII protection),
+  // chosen for one job, then Lokal again; never while typing.
+  d.tab = 'text'; d.text = 'Frau Huber'; d.job = '';
+  check(!ctx.uePage().includes('data-ue-where'), 'no choice without cloud models');
+  ctx.state.ue.cloud_models = [{ id: 'c1', name: 'Cloud A' }];
+  const both = ctx.uePage();
+  check(both.includes('data-ue-where="lokal"') && both.includes('data-ue-where="cloud"'), 'choice shown');
+  for (const word of ['PII', 'router', 'Platzhalter']) check(!both.includes(word), 'no internals: ' + word);
+  d.where = 'cloud';
+  check(!ctx.uePage().includes('Beim Tippen'), 'no live typing with cloud');
+  calls.length = 0;
+  await ctx.ueStart(true);
+  check(calls[0][2].ue.where === undefined, 'live never cloud');
+  d.where = 'cloud'; calls.length = 0;
+  await ctx.ueStart();
+  check(calls[0][2].ue.where === 'cloud' && d.where === '', 'cloud for one job ' + JSON.stringify(calls[0]));
+  // A live recording shows its text, what may still change in grey; a running file job can be cancelled.
+  d.tab = 'audio'; d.job = 'r1';
+  ctx.state.ue.jobs = [{ id: 'r1', kind: 'audio', state: 'running', recording: true, input: 'Guten Morgen', pending: 'zusammen' }];
+  const rec = ctx.uePage();
+  check(rec.includes('Guten Morgen') && rec.includes('<span class="muted">zusammen</span>'), 'live text ' + rec);
+  ctx.state.ue.jobs = [{ id: 'r2', kind: 'audio', state: 'running', phase: 'Wird in Text umgewandelt', progress: 0.4 }];
+  d.job = 'r2';
+  const run = ctx.uePage();
+  check(run.includes('40 %') && run.includes('data-ue-cancel="r2"'), 'progress and cancel');
+  d.tab = 'dokument'; d.file = '';
+  check(ctx.uePage().includes('Bild'), 'pictures offered');
   console.log(process.exitCode ? 'failed' : 'ok');
 })();
 `

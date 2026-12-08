@@ -9,6 +9,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { ensure, pythonEnvDirectory, platformKey, ueDir, waitForOffice } from "./umgebung.js"
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url))
 const MARKER = ".opencode-uebersetzungen-version"
@@ -100,16 +101,19 @@ function readVersion(file) {
  * In SKILL.md `python scripts/uebersetzen.py` becomes the interpreter and the full path of the
  * installed script.
  */
-export function installAssets({ root = packageRoot, config = configDirectory(), python } = {}) {
+export function installAssets({ root = packageRoot, config = configDirectory(), python, envDir = pythonEnvDirectory() } = {}) {
   const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
   const skill = path.join(config, "skills", SKILL)
   const marker = path.join(skill, MARKER)
-  const installed = readVersion(marker)
+  const [installed, used = ""] = readVersion(marker).split("\n")
+  // The environment of the translations (PyMuPDF, recognition) once it is there, else any Python 3.10+.
+  const interpreter = python || ownPython(envDir) || findPython()
   const present = ["SKILL.md", path.join("scripts", "uebersetzen.py")].every((file) => fs.existsSync(path.join(skill, file)))
-  if (present && installed && compareVersions(installed, version) >= 0) {
+  // Never downgraded; the same version again only when the skill should name another Python.
+  const order = installed ? compareVersions(installed, version) : -1
+  if (present && (order > 0 || (order === 0 && (!used || used === interpreter)))) {
     return { changed: false, version: installed }
   }
-  const interpreter = python || findPython()
   fs.rmSync(skill, { recursive: true, force: true })
   fs.mkdirSync(skill, { recursive: true })
   fs.cpSync(path.join(root, "skills", SKILL), skill, {
@@ -118,8 +122,33 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
   const skillFile = path.join(skill, "SKILL.md")
   const script = shellPath(path.join(skill, "scripts", "uebersetzen.py"))
   fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython scripts\/uebersetzen\.py\b/g, () => `${interpreter} ${script}`))
-  fs.writeFileSync(marker, version + "\n")
+  fs.writeFileSync(marker, version + "\n" + interpreter + "\n")
   return { changed: true, version, previous: installed, python: interpreter }
+}
+
+/** The Python of python-env/uebersetzungen (umgebung.js), as a shell path; "" while it is not set up. */
+export function ownPython(envDir = pythonEnvDirectory(), platform = process.platform) {
+  const venv = path.join(ueDir(envDir), "venv")
+  const python = platform === "win32" ? path.join(venv, "Scripts", "python.exe") : path.join(venv, "bin", "python")
+  return fs.existsSync(python) ? shellPath(python, platform) : ""
+}
+
+/**
+ * The environment in the background: once opencode4brain's Python is there, the parts this platform
+ * needs are fetched and checked (umgebung.js); then the skill names its Python. Never in the way of
+ * opencode's start. OPENCODE4BRAIN_UEBERSETZUNGEN=off switches it off, OPENCODE4BRAIN_UEBERSETZUNGEN_SOURCE
+ * names a folder or URL with the packages instead of GitHub.
+ */
+export function startEnvironment(env = process.env, { wait = {} } = {}) {
+  if (/^(off|0|false)$/i.test(env.OPENCODE4BRAIN_UEBERSETZUNGEN || "") || !platformKey()) return null
+  const envDir = pythonEnvDirectory(env)
+  return waitForOffice(envDir, wait)
+    .then(() => ensure({ envDir, source: env.OPENCODE4BRAIN_UEBERSETZUNGEN_SOURCE || "" }))
+    .then((result) => {
+      if (result && result.state === "ready") installAssets({ config: configDirectory(env), envDir })
+      return result
+    })
+    .catch(() => null)
 }
 
 /**
@@ -179,5 +208,6 @@ export default {
     } catch {
       // The plugin must never keep opencode from starting; brain-setup shows no »Übersetzungen« then.
     }
+    startEnvironment()
   },
 }

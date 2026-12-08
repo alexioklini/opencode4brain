@@ -36,7 +36,7 @@ test("first install copies skill and script and writes the full command", () => 
   assert.ok(fs.existsSync(script))
   assert.ok(skill.includes(`python3 ${shellPath(script)} extract`))
   assert.doesNotMatch(skill, /python scripts\/uebersetzen\.py/)
-  assert.equal(fs.readFileSync(path.join(skillDir(config), ".opencode-uebersetzungen-version"), "utf8").trim(), version)
+  assert.equal(fs.readFileSync(path.join(skillDir(config), ".opencode-uebersetzungen-version"), "utf8").split("\n")[0], version)
 })
 
 test("same or newer version stays, older is replaced, missing script is restored", () => {

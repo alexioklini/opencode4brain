@@ -1,0 +1,16 @@
+# Translations on Windows: PDF, pictures, scans (PyMuPDF, commercially licensed), fonts, speech to text
+# on the device (faster-whisper, CTranslate2 int8 on the CPU) and Windows' own text recognition
+# (Windows.Media.Ocr through winrt). Locked by build.mjs --lock.
+# 1.28: tested here; 2.x pulls in layout analysis with onnxruntime (about 30 MB more), not needed
+pymupdf==1.28.2
+fonttools
+faster-whisper
+av<16
+winrt-runtime
+winrt-Windows.Foundation
+winrt-Windows.Foundation.Collections
+winrt-Windows.Globalization
+winrt-Windows.Graphics.Imaging
+winrt-Windows.Media.Ocr
+winrt-Windows.Storage
+winrt-Windows.Storage.Streams

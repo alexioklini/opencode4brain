@@ -70,6 +70,9 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				f.systems = append(f.systems, system)
 				f.mu.Unlock()
 				out = "LLM: " + user
+				if strings.Contains(user, "VERLIEREN") { // a model that drops a placeholder
+					out = uToken.ReplaceAllString(out, "jemand")
+				}
 			}
 			data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": out}}}})
 			w.Write(data)

@@ -1,147 +1,195 @@
 1
-00:00:00,500 --> 00:00:03,565
+00:00:00,500 --> 00:00:03,623
 Brain-Agent bekommt einen neuen Bereich: Übersetzungen.
 
 2
-00:00:04,015 --> 00:00:06,569
+00:00:04,073 --> 00:00:06,685
 Er übersetzt Text, Audio und Dokumente.
 
 3
-00:00:07,019 --> 00:00:09,515
+00:00:07,135 --> 00:00:09,957
 Und er verbessert Texte, wie DeepL Write.
 
 4
-00:00:09,965 --> 00:00:14,923
-Die Arbeit machen die lokalen Modelle auf dem M4. Nichts geht an einen fremden Dienst.
+00:00:10,407 --> 00:00:17,256
+Die Arbeit machen lokale Modelle, auf Ihrem Gerät und auf dem M4. Die Cloud nur, wenn Sie es wählen, und nur mit Prüfung.
 
 5
-00:00:16,423 --> 00:00:19,290
+00:00:18,756 --> 00:00:21,566
 Links im Menü steht der neue Eintrag Übersetzungen.
 
 6
-00:00:19,740 --> 00:00:21,203
+00:00:22,016 --> 00:00:23,444
 Sie tippen links Ihren Text.
 
 7
-00:00:21,653 --> 00:00:24,416
+00:00:23,894 --> 00:00:26,564
 Nach einer kurzen Pause steht rechts die Übersetzung.
 
 8
-00:00:24,866 --> 00:00:26,712
+00:00:27,014 --> 00:00:29,046
 Die Sprache wird von selbst erkannt.
 
 9
-00:00:27,162 --> 00:00:29,368
+00:00:29,496 --> 00:00:31,690
 Sie wählen Sie oder du, und einen Stil.
 
 10
-00:00:29,818 --> 00:00:32,674
+00:00:32,140 --> 00:00:34,660
 Begriffe aus dem Glossar werden immer gleich übersetzt.
 
 11
-00:00:34,174 --> 00:00:36,485
+00:00:36,160 --> 00:00:38,598
 Text verbessern bleibt in derselben Sprache.
 
 12
-00:00:36,935 --> 00:00:41,033
+00:00:39,048 --> 00:00:43,227
 Sie wählen: nur korrigieren, oder einen Ton wie geschäftlich oder freundlich.
 
 13
-00:00:41,483 --> 00:00:45,361
+00:00:43,677 --> 00:00:47,752
 Rechts sind die Änderungen markiert. Rot ist gestrichen, grün ist neu.
 
 14
-00:00:45,811 --> 00:00:49,085
+00:00:48,202 --> 00:00:51,314
 Ein Klick auf ein grünes Wort zeigt andere Formulierungen.
 
 15
-00:00:50,585 --> 00:00:52,303
+00:00:52,814 --> 00:00:54,428
 Dokumente behalten ihr Format.
 
 16
-00:00:52,753 --> 00:00:58,500
+00:00:54,878 --> 00:01:00,520
 Ein Word-Vertrag bleibt eine Word-Datei, mit Tabellen, Fußzeilen und Fettdruck mitten im Satz.
 
 17
-00:00:58,950 --> 00:01:04,685
+00:01:00,970 --> 00:01:06,671
 Eine Präsentation behält Folien, Bilder und Notizen. Wird ein Text länger, wird er im Feld kleiner.
 
 18
-00:01:05,135 --> 00:01:08,827
+00:01:07,121 --> 00:01:10,917
 In einer Excel-Preisliste bleiben Formeln, Zahlen und Formate.
 
 19
-00:01:09,277 --> 00:01:16,139
-Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in einer einheitlichen Schrift.
+00:01:11,367 --> 00:01:19,738
+Eine PDF bleibt eine PDF. Bilder und Linien bleiben, der Text steht an seiner Stelle, in der Schrift, Größe und Farbe des Originals.
 
 20
-00:01:16,589 --> 00:01:20,234
+00:01:20,188 --> 00:01:23,961
 Beträge, Datumsangaben und Adressen werden nicht angefasst.
 
 21
-00:01:21,734 --> 00:01:25,751
-Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei.
+00:01:25,461 --> 00:01:31,080
+Eine Besprechung nehmen Sie direkt im Fenster auf. Oder Sie wählen eine Datei. Das läuft auf Ihrem Gerät.
 
 22
-00:01:26,201 --> 00:01:28,326
+00:01:31,530 --> 00:01:33,423
 Daraus wird Text mit Zeitangaben.
 
 23
-00:01:28,776 --> 00:01:30,749
+00:01:33,873 --> 00:01:35,881
 Auf Wunsch kommt die Übersetzung dazu.
 
 24
-00:01:31,199 --> 00:01:34,288
+00:01:36,331 --> 00:01:39,350
 Die Zeitangaben lassen sich als Untertitel kopieren.
 
 25
-00:01:35,788 --> 00:01:39,956
-Im Glossar legen Sie feste Übersetzungen fest, für eine Sprache oder für alle.
+00:01:40,850 --> 00:01:43,392
+Beim Mitschreiben beginnt die Aufnahme sofort.
 
 26
-00:01:40,406 --> 00:01:43,285
-Sie gelten für Text, Audio und Dokumente.
+00:01:43,842 --> 00:01:48,010
+Nach ein bis drei Sekunden steht der erste Text da, und er wächst beim Sprechen.
 
 27
-00:01:43,735 --> 00:01:46,614
-Der Verlauf zeigt, was Sie zuletzt übersetzt haben.
+00:01:48,460 --> 00:01:50,445
+Grau ist, was sich noch ändern kann.
 
 28
-00:01:47,064 --> 00:01:50,605
-Mit Im Chat weiterarbeiten geht es im normalen Chat weiter.
+00:01:50,895 --> 00:01:53,229
+Alles bleibt auf dem Gerät, auch ohne Netz.
 
 29
-00:01:52,105 --> 00:01:53,185
-So läuft es ab.
+00:01:54,729 --> 00:01:57,272
+Auch ein eingescannter Brief lässt sich übersetzen.
 
 30
-00:01:53,635 --> 00:01:56,990
-Brain-Agent schickt den Text über den Router an die lokalen Modelle.
+00:01:57,722 --> 00:02:01,890
+Der Text wird auf Ihrem Gerät erkannt und an seiner Stelle auf das Bild geschrieben.
 
 31
-00:01:57,440 --> 00:02:04,662
-Die Apple-Übersetzung übersetzt. Ein lokales Sprachmodell schreibt Stil, Anrede und Glossar. Whisper macht aus Sprache Text.
+00:02:02,340 --> 00:02:06,043
+Das Ergebnis ist wieder eine PDF, und sie ist durchsuchbar.
 
 32
-00:02:05,112 --> 00:02:07,852
-Lokal heißt: der Text verlässt das Haus nicht.
+00:02:06,493 --> 00:02:09,674
+Genauso geht es mit dem Foto einer Tabelle oder eines Schildes.
 
 33
-00:02:08,302 --> 00:02:12,829
-Geht es im Chat mit einem Cloud-Modell weiter, schützt der PII-Schutz wie immer.
+00:02:11,174 --> 00:02:15,470
+Im Glossar legen Sie feste Übersetzungen fest, für eine Sprache oder für alle.
 
 34
-00:02:14,329 --> 00:02:15,281
-Zusammengefasst.
+00:02:15,920 --> 00:02:18,463
+Sie gelten für Text, Audio und Dokumente.
 
 35
-00:02:15,731 --> 00:02:18,576
-Text übersetzen und verbessern, live in zwei Spalten.
+00:02:18,913 --> 00:02:21,803
+Der Verlauf zeigt, was Sie zuletzt übersetzt haben.
 
 36
-00:02:19,026 --> 00:02:22,172
-Dokumente im eigenen Format, Audio mit Zeitangaben.
+00:02:22,253 --> 00:02:25,713
+Mit Im Chat weiterarbeiten geht es im normalen Chat weiter.
 
 37
-00:02:22,622 --> 00:02:25,350
-Glossar, Anrede und Verlauf. Alles lokal.
+00:02:27,213 --> 00:02:28,281
+So läuft es ab.
+
+38
+00:02:28,731 --> 00:02:35,244
+Sprache wird auf Ihrem Gerät zu Text. Nur für diesen Auftrag startet ein kleines Programm, danach ist der Speicher wieder frei.
+
+39
+00:02:35,694 --> 00:02:40,013
+Texte und Dokumente übersetzen die lokalen Modelle auf dem M4, über den Router.
+
+40
+00:02:40,463 --> 00:02:42,925
+Lokal heißt: der Text verlässt das Haus nicht.
+
+41
+00:02:43,375 --> 00:02:47,914
+Geht es im Chat mit einem Cloud-Modell weiter, schützt der PII-Schutz wie immer.
+
+42
+00:02:49,414 --> 00:02:52,665
+Für einen Auftrag können Sie auch ein Cloud-Modell wählen.
+
+43
+00:02:53,115 --> 00:02:56,354
+Vorher fragt Brain-Agent nach. Danach steht wieder Lokal.
+
+44
+00:02:56,804 --> 00:03:00,531
+Bevor etwas hinausgeht, kommt dieselbe Prüfung wie im Chat.
+
+45
+00:03:00,981 --> 00:03:06,182
+Geschützte Werte gehen nur als Platzhalter hinaus. In der Übersetzung stehen wieder die echten Werte.
+
+46
+00:03:07,682 --> 00:03:08,669
+Zusammengefasst.
+
+47
+00:03:09,119 --> 00:03:12,149
+Text übersetzen und verbessern, live in zwei Spalten.
+
+48
+00:03:12,599 --> 00:03:16,999
+Dokumente, Scans und Fotos im eigenen Format, Audio auf dem Gerät.
+
+49
+00:03:17,449 --> 00:03:20,120
+Lokal als Standard, die Cloud nur mit Prüfung.
