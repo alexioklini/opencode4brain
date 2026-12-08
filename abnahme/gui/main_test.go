@@ -1,0 +1,320 @@
+package main
+
+// The driver against a stand-in osmates: this test binary answers as osmates when ABN_FAKE names
+// its state file (screens with their text, what a click, a key or text leads to, timed changes).
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"opencode4brain/abnahme"
+)
+
+type fakeState struct {
+	Screen   string               `json:"screen"`
+	Since    time.Time            `json:"since"`
+	Screens  map[string][]textBox `json:"screens"`
+	On       map[string]string    `json:"on"`
+	After    map[string]fakeAfter `json:"after"`
+	Calls    []string             `json:"calls"`
+	ExecFail string               `json:"execFail"`
+	Elements []element            `json:"elements"`
+}
+
+type fakeAfter struct {
+	S    float64 `json:"s"`
+	Next string  `json:"next"`
+}
+
+func TestMain(m *testing.M) {
+	if path := os.Getenv("ABN_FAKE"); path != "" {
+		os.Exit(fakeOsmates(path, os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func fakeOsmates(path string, args []string) int {
+	var st fakeState
+	raw, _ := os.ReadFile(path)
+	json.Unmarshal(raw, &st)
+	defer func() {
+		out, _ := json.Marshal(st)
+		os.WriteFile(path, out, 0o644)
+	}()
+	move := func(key string) {
+		if next, ok := st.On[key]; ok {
+			st.Screen, st.Since = next, time.Now()
+		}
+	}
+	if a, ok := st.After[st.Screen]; ok && time.Since(st.Since).Seconds() >= a.S {
+		st.Screen, st.Since = a.Next, time.Now()
+	}
+	if len(args) < 3 || args[0] != "vm" {
+		return 64
+	}
+	switch args[1] {
+	case "screenshot":
+		os.WriteFile(args[4], bytes.Repeat([]byte("p"), 2000), 0o644)
+		fmt.Printf("Saved %s\nframe f-%d\n", args[4], len(st.Calls))
+		st.Calls = append(st.Calls, "screenshot")
+	case "text":
+		out, _ := json.Marshal(st.Screens[st.Screen])
+		os.Stdout.Write(out)
+	case "elements":
+		if st.Elements == nil {
+			fmt.Fprintln(os.Stderr, `{"kind":"failed","message":"no accessibility here"}`)
+			return 1
+		}
+		out, _ := json.Marshal(map[string]any{"id": "r1", "mode": "interactive", "tree": map[string]any{"elements": st.Elements}})
+		os.Stdout.Write(out)
+	case "click":
+		x, _ := strconv.Atoi(args[3])
+		y, _ := strconv.Atoi(args[4])
+		st.Calls = append(st.Calls, fmt.Sprintf("click %d %d %s", x, y, strings.Join(args[5:], " ")))
+		for _, b := range st.Screens[st.Screen] {
+			if x >= b.X && x <= b.X+b.Width && y >= b.Y && y <= b.Y+b.Height {
+				move("click:" + b.Text)
+			}
+		}
+		for _, e := range st.Elements {
+			if e.Box != nil && x >= e.Box.X && x <= e.Box.X+e.Box.Width && y >= e.Box.Y && y <= e.Box.Y+e.Box.Height {
+				move("click:" + e.Name)
+			}
+		}
+	case "type":
+		st.Calls = append(st.Calls, "type "+args[3])
+		move("type:" + args[3])
+	case "key":
+		st.Calls = append(st.Calls, "key "+args[3])
+		move("key:" + args[3])
+	case "exec":
+		line := strings.Join(args[2:], " ")
+		st.Calls = append(st.Calls, "exec "+line)
+		move("exec:" + map[bool]string{true: "--zeigen", false: ""}[strings.Contains(line, "--zeigen")])
+		if st.ExecFail != "" && strings.Contains(line, st.ExecFail) {
+			fmt.Println("Schritt 2/6: Fall · abn-x-2")
+			fmt.Println("ERGEBNIS: FEHLER – Inhalt (erwartet en, ist de)")
+			return 1
+		}
+		fmt.Println("ERGEBNIS: ok")
+	default:
+		return 64
+	}
+	return 0
+}
+
+const caseJSON = `{"faelle": [
+  {"id": "gui-probe", "title": "Probe", "platforms": "both", "requires": ["host"], "limit_s": 60, "expected": "läuft durch",
+   "code": "gui", "pruefe": "p_text", "args": {"text": "Brief"}, "schritte": [
+    {"fenster": true},
+    {"klicke": "Übersetzungen"},
+    {"klicke": "Text verbessern", "rolle": "Reiter"},
+    {"klicke": "Text eingeben oder einfügen …"},
+    {"taste": "{alles}"},
+    {"tippe": "{text}"},
+    {"klicke": "Übersetzen", "rolle": "Knopf", "letztes": true},
+    {"warte_auf_text": "Läuft", "max_s": 5, "optional": true},
+    {"warte_bis_weg": "Läuft", "max_s": 5},
+    {"pruefe_text": "Kopieren"},
+    {"pruefe_nicht": "deepseek"},
+    {"datei_waehlen": "{abn}{sep}Darlehensvertrag.docx"},
+    {"screenshot": "ende"}]}
+]}`
+
+func setup(t *testing.T, st fakeState, cases string) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "faelle", "uebersetzungen", "daten"), 0o755)
+	os.WriteFile(filepath.Join(dir, "faelle", "uebersetzungen", "faelle.json"), []byte(cases), 0o644)
+	os.WriteFile(filepath.Join(dir, "faelle", "uebersetzungen", "daten", "bank.json"), []byte(`{"text": [{"fall": "Brief", "text": "Sehr geehrte Frau Muster,\nanbei der Vertrag."}]}`), 0o644)
+	if st.Screen == "" {
+		st.Screen = "start"
+	}
+	st.Since = time.Now()
+	raw, _ := json.Marshal(st)
+	state := filepath.Join(dir, "state.json")
+	os.WriteFile(state, raw, 0o644)
+	t.Setenv("ABN_FAKE", state)
+	t.Setenv("ABNAHME_GUI_SCHNELL", "1")
+	return dir, state
+}
+
+func screens() fakeState {
+	page := []textBox{
+		{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20},
+		{Text: "Text übersetzen  Text verbessern  Audio  Dokumente  Glossar", X: 330, Y: 90, Width: 500, Height: 20},
+		{Text: "Text eingeben oder einfügen …", X: 340, Y: 310, Width: 300, Height: 20},
+		{Text: "Übersetzen", X: 730, Y: 790, Width: 100, Height: 26},
+	}
+	running := append(append([]textBox{}, page...), textBox{Text: "Läuft", X: 345, Y: 140, Width: 40, Height: 16})
+	done := append(append([]textBox{}, page...), textBox{Text: "Kopieren", X: 760, Y: 870, Width: 70, Height: 20})
+	return fakeState{
+		Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "page": page, "running": running, "done": done},
+		On:      map[string]string{"click:Übersetzungen": "page", "click:Übersetzen": "running"},
+		After:   map[string]fakeAfter{"running": {S: 0.2, Next: "done"}},
+	}
+}
+
+func drive(t *testing.T, dir string, args ...string) (string, int) {
+	var out bytes.Buffer
+	code := run(append([]string{"--osmates", os.Args[0], "--faelle", filepath.Join(dir, "faelle"), "--aus", filepath.Join(dir, "aus")}, args...), &out)
+	return out.String(), code
+}
+
+func calls(t *testing.T, state string) []string {
+	var st fakeState
+	raw, _ := os.ReadFile(state)
+	json.Unmarshal(raw, &st)
+	return st.Calls
+}
+
+func TestGUIStepsLikeAPerson(t *testing.T) {
+	dir, state := setup(t, screens(), caseJSON)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 || !strings.HasSuffix(strings.TrimSpace(out), "ERGEBNIS: ok") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	for i := 1; i <= 15; i++ {
+		if !strings.Contains(out, fmt.Sprintf("Schritt %d/15: ", i)) {
+			t.Errorf("no line for step %d:\n%s", i, out)
+		}
+	}
+	got := strings.Join(calls(t, state), "\n")
+	for _, want := range []string{
+		"exec --desktop mac-test -- /bin/sh -c", "--vorbereite uebersetzungen/gui-probe --aus /Users/Shared/abn-aus",
+		"click 100 360 --frame f-", // »Übersetzungen«: the middle of its box, with the frame of the screenshot
+		"click 543 100 --frame",    // »Text verbessern«: its part of the line
+		"key cmd+a", "type Sehr geehrte Frau Muster,", "key return", "type anbei der Vertrag.",
+		"click 780 803", // »Übersetzen« (the button, not the tab)
+		"key cmd+shift+g", "type /Users/Shared/abn/Darlehensvertrag.docx",
+		"--pruefe uebersetzungen/gui-probe",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("osmates not called with %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "click 580 100") {
+		t.Error("clicked the middle of the tab line")
+	}
+	files, _ := os.ReadDir(filepath.Join(dir, "aus", "uebersetzungen", "gui-probe"))
+	pngs := 0
+	for _, f := range files {
+		if strings.HasSuffix(f.Name(), ".png") {
+			pngs++
+		}
+	}
+	if pngs < 14 {
+		t.Errorf("a screenshot after every step: %d", pngs)
+	}
+	for _, f := range []string{"bericht.txt", "ergebnis.json"} {
+		if _, err := os.Stat(filepath.Join(dir, "aus", "uebersetzungen", "gui-probe", f)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestGUIElementNotFound(t *testing.T) {
+	broken := strings.Replace(caseJSON, `{"klicke": "Text verbessern", "rolle": "Reiter"}`, `{"klicke": "Gibt es nicht"}`, 1)
+	dir, state := setup(t, screens(), broken)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 1 || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 4/15 (klicke „Gibt es nicht“): „Gibt es nicht“ nicht gefunden") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, "aus", "uebersetzungen", "gui-probe", "fehler-bildschirmtext.txt"))
+	if err != nil || !strings.Contains(string(text), "Text eingeben oder einfügen") {
+		t.Errorf("no screen text: %v %s", err, text)
+	}
+	if !strings.Contains(strings.Join(calls(t, state), "\n"), "--pruefe uebersetzungen/gui-probe") {
+		t.Error("no check (and clean-up) in the guest after the failure")
+	}
+}
+
+func TestGUIWaitTimesOut(t *testing.T) {
+	st := screens()
+	delete(st.After, "running") // the job never ends
+	dir, _ := setup(t, st, caseJSON)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 1 || !strings.Contains(out, "(warte, bis „Läuft“ weg ist): „Läuft“ blieb länger als 5 s") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+}
+
+func TestGUIGuestCheckFails(t *testing.T) {
+	st := screens()
+	st.ExecFail = "--pruefe"
+	dir, _ := setup(t, st, caseJSON)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 1 || !strings.Contains(out, "gast | ERGEBNIS: FEHLER – Inhalt") || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 15/15 (Prüfung): im Gast: FEHLER – Inhalt") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+}
+
+func TestGUIElementsFirstAndWindows(t *testing.T) {
+	st := screens()
+	box := &struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	}{X: 700, Y: 780, Width: 120, Height: 40}
+	st.Elements = []element{{Ref: "k1", Role: "button", Name: "Übersetzen", Box: box}}
+	dir, state := setup(t, st, caseJSON)
+	out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	for _, want := range []string{"click 760 800", "key ctrl+a", `type C:\Users\Public\abn\Darlehensvertrag.docx`, "-- powershell -NoProfile -Command",
+		`'--vorbereite' 'uebersetzungen/gui-probe' '--aus' 'C:\Users\Public\abn-aus'`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "cmd+shift+g") {
+		t.Error("the Mac's »Go to folder« on Windows")
+	}
+	if !strings.Contains(out, "gefunden: Element button bei (760,800)") {
+		t.Error(out)
+	}
+}
+
+// Every GUI case that ships: known steps, a check in the guest, a text where it types one.
+func TestShippedGUICases(t *testing.T) {
+	entries, _ := fs.Glob(abnahme.Files, "*/faelle.json")
+	n := 0
+	for _, e := range entries {
+		area := filepath.Dir(e)
+		cases, bank, err := loadCases(abnahme.Files, area)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cases {
+			if c.Code != "gui" {
+				continue
+			}
+			n++
+			if c.Pruefe == "" || c.Limit <= 0 || c.Limit > 180 || len(c.Steps) == 0 {
+				t.Errorf("%s: %+v", c.ID, c)
+			}
+			for _, s := range c.Steps {
+				if stepKind(s) == "" {
+					t.Errorf("%s: unknown step %v", c.ID, s)
+				}
+				if v, _ := s["tippe"].(string); v == "{text}" && textOf(bank, c.Args) == "" {
+					t.Errorf("%s: no text for {text}", c.ID)
+				}
+			}
+		}
+	}
+	if n < 12 {
+		t.Errorf("%d GUI cases", n)
+	}
+}

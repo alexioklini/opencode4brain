@@ -404,13 +404,32 @@ den Test-VMs geprüft; nach `stable` kommt er erst mit der Freigabe des Betreibe
 („Stand 60 · Beta“); auf `stable` steht nur der Stand. Den Kanal eines eingerichteten Geräts hält
 `~/.brain-setup/settings.json` (`"channel"`); bei der Einrichtung `--channel beta`. Jeder Kanal
 zählt seinen Stand selbst; ein Gerät nimmt nie einen kleineren Stand als den angewandten an.
+
+**Tempo je Kanal** (Update-Dienst, `agent.go`, `paceFor`, seit 0.21.3):
+
+| | `stable` (die 70 Geräte) | `beta` (die zwei Test-VMs) |
+|---|---|---|
+| Manifest holen | alle 2 min | alle 15 s (Runde 5 s); voll verglichen nur, wenn der Stand neu ist, sonst alle 2 min |
+| Versatz je Gerät | bis 10 min (aus der Geräte-ID) | keiner |
+| ohne laufenden Chat | sofort | sofort |
+| mit laufendem Chat | Ankündigung, Update nach 5 min | Ankündigung, Update nach 30 s |
+| neuer Versuch nach Fehler | 5 min × Versuch | 5 s × Versuch |
+| nach der Anmeldung | erste Prüfung nach 2 min | nach 15 s |
+
+Ein neuer Stand auf dem Router ist damit auf beiden VMs in unter 30 s (der Router liefert das
+Manifest immer frisch; nur GitHub hält eine Kopie bis 5 min). Auf beiden Kanälen gilt: Startet sich
+der Dienst für eine neue Version von brain-setup neu (macOS: launchd nach dem Ende, ohne
+`--replace`), hinterlässt er den Auslöser `agent.trigger` und macht sofort mit dem Rest des Updates
+weiter – Konfiguration, Plugins, Neustart von opencode. Bis 0.21.2 wartete dieser Rest bis zur
+nächsten Runde (auf der Mac-VM blieb der Skill so über 5 min alt).
 ## 8. Veröffentlichen
 
 ```sh
 node setup/build.mjs                    # alle Programme nach release/setup/
 node setup/build.mjs --publish beta     # dazu: neue Version in channels/beta.json, Stand +1, signiert
 node setup/build.mjs --sign beta        # nach einer Änderung von Hand: Stand +1, signiert
-node setup/build.mjs --promote stable   # nach Prüfung und Freigabe: beta.json → stable.json, signiert
+node setup/build.mjs --promote stable   # nach Abnahme und Freigabe: beta.json → stable.json, signiert
+                                        # (--bereiche a,b; --ohne-abnahme "<Begründung>")
 ```
 
 Der Bau braucht Go und, für macOS, die Xcode-Befehlszeilenwerkzeuge (cgo für Symbol und
@@ -474,15 +493,27 @@ node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei
      pushen und **nur** `setup/channels/beta.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
      auf dem M4 legen.
   3. Prüfen auf den Test-VMs (Skill `test-vms`: Bildschirm an, VM fortsetzen; danach Bildschirm aus,
-     VM anhalten): Update selbst geholt („Stand N · Beta“), Version, Plugins, Fenster, ein echter Lauf.
-  4. Ergebnis dem Betreiber berichten. Erst mit seiner Freigabe:
+     VM anhalten): Update selbst geholt („Stand N · Beta“), Version, Plugins, Fenster.
+  4. **Abnahme** auf `mac-test` und `win-test` für jeden betroffenen Bereich
+     ([`abnahme/README.md`](../abnahme/README.md)): `abnahme.py --liste <bereich>`, dann **jeder Fall
+     als eigener InfraScout-Auftrag** (`abnahme.py --fall <bereich>/<id> --aus <Ordner>`), Bericht,
+     Protokoll der App und Dateien nach jedem Fall ansehen, erst dann der nächste. Die GUI-Fälle
+     (`[GUI]` in der Liste) bedienen das Fenster wie ein Mensch und laufen vom iMac aus mit
+     `abnahme-gui --vm <vm> --plattform mac|windows --fall <bereich>/<id>`. Danach je VM und
+     Bereich eine Zeile in `abnahme/protokoll.md` (Datum, Stand von `beta.json`, VM, Bereich,
+     „n/m ok“, InfraScout-Sitzung, Hinweis), committen.
+  5. Ergebnis dem Betreiber berichten. Erst mit seiner Freigabe:
      `node setup/build.mjs --promote stable` (Inhalt von `beta.json` nach `stable.json`, eigener Stand
-     +1, signiert; `install.sh`/`install.ps1` nennen dann die neue Version), `--verify stable`,
+     +1, signiert; `install.sh`/`install.ps1` nennen dann die neue Version). Es **verweigert** den
+     Stand, wenn `abnahme/protokoll.md` für genau diesen Stand nicht auf beiden VMs „n/n ok“ für jeden
+     Bereich hat (`--bereiche a,b`: nur die betroffenen; sonst alle aus `abnahme/bereiche.json`;
+     `abnahme/gate.mjs`); nur `--ohne-abnahme "<Begründung>"` lässt ihn durch und schreibt die
+     Begründung ins Protokoll. Dann `--verify stable`,
      committen, pushen, `stable.json(.sig)` auf den M4. Jedes Gerät nimmt den Stand
      innerhalb von etwa 12 Minuten (2 Minuten Prüfabstand plus ein fester Versatz von bis zu
      10 Minuten je Gerät, damit nicht alle zugleich laden) und kündigt ihn an, wenn gerade ein
      Chat läuft (Abschnitt 13); ohne Versatz und Ankündigung mit „Update erzwingen“ im LLM-Router.
-  5. Scheitert die Prüfung, bleibt `stable` unberührt; der Fehler wird mit einem neuen `beta`-Stand
+  6. Scheitert die Prüfung, bleibt `stable` unberührt; der Fehler wird mit einem neuen `beta`-Stand
      behoben und wieder geprüft.
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
   `setup/channels/beta.json` ändern (Tag des Plugins, danach `--plugin-zips beta`; Version, Adressen
@@ -1678,19 +1709,40 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
   übersetzt Apple Translation.
 - **Verlauf** je Reiter: einklappbar, „Löschen“ je Eintrag; 100 bleiben.
+- **Laufende Aufträge** (seit 0.21.3): oben auf der Seite die Leiste „Läuft“ – je Auftrag Bereich
+  (Text, Verbessern, Dokument, Audio, Bild), kurzer Titel, Sprachen, Lokal/Cloud, Fortschritt
+  („12 von 30“ bei Dokumenten, nach Stücken), Zeit seit dem Start und „Abbrechen“; ein Klick öffnet
+  den Auftrag in seinem Reiter. Auch Aufträge aus dem Skill oder der API stehen dort. Ein Reiter mit
+  laufendem Auftrag trägt einen Punkt; das Drehsymbol im Menü nennt beim Darüberfahren die Aufträge
+  („2 Übersetzungen laufen: …“). Jeder Auftrag schreibt Beginn, Schritte und Ende (nie den Text) in
+  `~/.brain-setup/log.txt` („Übersetzungen <Auftrag> [<Korrelations-ID>]: …“).
+- **Diagnose eines Auftrags** (seit 0.21.3, `uebersetzungen_diagnose.go`): der Auftrag hält in
+  `diag` jeden Aufruf von Router, PII-Dienst und Skript (Art, Pfad, Status, Dauer; bei einem Fehler
+  dessen Text, beim PII-Dienst nur sein Code; bei einem Skript der Rückgabewert und das Ende von
+  stderr), nie einen Schlüssel oder den gesendeten Text. Kommt der Start mit `X-Request-Id` (die
+  Abnahme schickt `abn-<Fall>-<Schritt>`), behält der Auftrag sie (`trace`), schreibt sie in seine
+  Zeilen und schickt sie als `X-Request-Id` an Router und PII-Dienst; die Skripte bekommen sie als
+  `UEBERSETZEN_REQUEST_ID` für die Texterkennung des Routers.
 - **„Im Chat weiterarbeiten“** öffnet einen normalen Chat mit Ausgangstext und Ergebnis.
 - **Lokal oder Cloud je Auftrag:** „Lokal“ ist die Vorgabe. „Cloud“ erscheint nur, wenn der
   PII-Schutz eingerichtet ist; es fragt vorher nach, gilt für einen Auftrag und nie beim
   Tippen. Der Text geht dann durch denselben PII-Dienst und Prüfdialog wie ein Chat
   (`uebersetzungen_cloud.go`; [`pii-schutz.md`](pii-schutz.md) 8.1). Die Antwort muss genau die
   Platzhalter tragen, die hinausgingen, sonst wird sie verworfen.
-- **Einstellungen:** „Bevorzugte Zielsprache“ und je Zweck ein lokales Modell; „Automatisch“
-  ist die Vorgabe. Die Zwecke sind:
-  - Übersetzen;
-  - Schreiben, Stil und Anrede;
-  - Audio in Text: „Auf diesem Gerät“ (Vorgabe) oder „Auf dem Server der Firma“ (Whisper auf dem
-    M4, mit Modellwahl);
-  - Cloud-Modell (nur mit PII-Schutz).
+- **Einstellungen:** „Bevorzugte Zielsprache“, „Modell“ (die lokalen Einträge der Liste unten),
+  „Audio in Text“ („Auf diesem Gerät“ oder „Auf dem Server der Firma“, ohne Modellwahl) und
+  „Cloud-Modell“ (nur mit PII-Schutz).
+- **Welche Modelle angeboten werden, gibt das Plugin vor** (seit 0.21.3,
+  `uebersetzungen/skills/uebersetzen/modelle.json`, im signierten Plugin-Zip; ohne die Datei dieselbe
+  Liste aus `uebersetzungen_modelle.go`), nie alles, was der Router für den Schlüssel hat:
+  - Lokal: „Apple (auf dem M4)“ (Vorgabe) – je Auftrag Apple Translation (`apple-translate`) für eine
+    schlichte Übersetzung, Apples Sprachmodell (`apple-fm-system`) für Stil, Sie/du, Verbessern und
+    andere Formulierungen, `apple-vision-ocr` für die Texterkennung –, dazu „Canto 4 (Lokal)“
+    (`canto-4` aus `opencode.json`, für alles).
+  - Cloud: nur „Rhapsody 4.1“ (`rhapsody-4.1`).
+  - Ein Eintrag, dessen Modell beim Router fehlt oder auf der falschen Seite steht (`is_local`),
+    wird nicht angeboten; das Protokoll sagt es einmal. Eine Einstellung außerhalb der Liste (etwa
+    von früher) gilt als die Vorgabe. Eine andere Liste kommt mit einem Plugin-Release.
 - **Sprache zu Text auf dem Gerät** (`uebersetzungen_lokal.go`):
   - Mac: `brain-erkennen` (Apples SpeechTranscriber); Windows: `ue_sprache.py` mit faster-whisper
     (Whisper small int8) aus `python-env/uebersetzungen/`. Bei Deutsch bekommt Whisper die Begriffe
@@ -1767,7 +1819,7 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   - `POST /api/uebersetzungen/aufnahme` mit dem Ton als Rohdaten → `{file}`;
   - `POST /api/uebersetzungen/zeigen` öffnet das Fenster mit der Seite; `GET /api/pii/taken?id=…`
     sagt, ob das Fenster eine Prüfung übernommen hat (es übernimmt sie nur, um den Dialog zu zeigen).
-- **Bank-QA** (`uebersetzungen/test/qa-bank/run.py`, Abschnitt 17.1).
+- **Abnahme** (`abnahme/uebersetzungen/`, Abschnitt 17.1).
 - **Tests:**
   - `uebersetzungen_test.go` und `uebersetzungen_extra_test.go`: nachgebauter Router mit lokalen
     Modellen und einem Cloud-Modell. Geprüft wird, dass nie das Cloud-Modell gerufen wird, außerdem
@@ -1787,38 +1839,64 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     `python -m unittest`, mit PyMuPDF, fontTools und den Office-Bibliotheken auch die Format-,
     Schrift- und Scan-Tests).
 
-### 17.1 Bank-QA auf den Testmaschinen
+### 17.1 Abnahme auf den Testmaschinen
 
-Ein Befehl prüft „Übersetzungen“ wie im Bankalltag über die laufende App des Geräts (dieselbe
-Schnittstelle wie das Fenster; Port und Token aus `~/.brain-setup/app.json`, das Token wird nie
-ausgegeben). Alles ist erfunden (`faelle.json`, `dokumente/`, gebaut mit `make_samples.py`).
+Die Fälle des Bereichs `uebersetzungen` der Abnahme ([`abnahme/README.md`](../abnahme/README.md))
+prüfen „Übersetzungen“ wie im Bankalltag über die laufende App des Geräts (dieselbe Schnittstelle
+wie das Fenster; Port und Token aus `~/.brain-setup/app.json`, das Token wird nie ausgegeben). Die
+Fälle stehen in `abnahme/uebersetzungen/faelle.json` (zuerst die Voraussetzungen `vor-modelle`,
+`vor-pii`, `vor-fenster`), ihr Code in `faelle.py`; alles ist erfunden (`daten/bank.json`, die
+Dokumente in `daten/`, gebaut mit `make_daten.py`). Jeder Fall ist ein eigener InfraScout-Auftrag
+und legt `report.txt` (Schritte mit Zeit, Auftrag, Fortschritt, Rückfragen als Art und `E…u (16)`
+mit der Antwort, das maskiert Gesendete, das Ergebnis, die Prüfungen mit erwartet/ist, die Zeilen
+der App zum Auftrag aus `log.txt`), `result.json`, `screenshot.png` und die Ergebnisdatei in
+`<aus>/uebersetzungen/<id>/`; die letzte Zeile ist `ERGEBNIS: ok|FEHLER – <Grund>`.
 
 - **Teile:** Text de→en und en→de mit und ohne Glossar, Sie/du, Stil; Verbessern (formell,
   Rechtschreibung); Word, Excel, PowerPoint, Text-PDF, Scan-PDF und Bild; eine deutsche
-  Sprachnachricht; mit `--cloud <Modell>` der Weg in die Cloud; mit `--gui` der Dialog im Fenster.
-- **Modelle** nennt man wie im Chat (`canto-4`, „Canto 4 (Lokal)“) oder mit der Kennung des Routers;
-  `run.py` liest dafür nur die Modellnamen aus `opencode.json`.
+  Sprachnachricht; der Weg in die Cloud mit Rhapsody 4.1 (`cloud-…`); der Dialog im Fenster
+  (`cloud-fenster-pii-pruefung`).
+- **Modelle:** jeder lokale Fall einmal mit „Apple (auf dem M4)“ (`…-apple`) und einmal mit
+  „Canto 4 (Lokal)“ (`…-canto4`); `vor-modelle` liest dafür nur die Modellnamen aus `opencode.json`.
 - **Prüfungen:** Ergebnis nicht leer und in der Zielsprache, Glossarbegriffe, Beträge, Daten, IBAN,
   BIC und Kennungen Zeichen für Zeichen wie im Original, Namen von Personen, Straßen und der Bank
   nicht übersetzt, „formell“ mit „Sehr geehrte…“, keine ⟦n⟧ und keine Platzhalter übrig; Dokumente: Absätze,
   Tabellen, Folien, Notizen, Blätter, Formeln, verbundene Zellen, Zahlenformate, Fett, Kopf- und
   Fußzeile, Fußnote, mehr als eine Schrift im PDF, Name „<Name> (<Sprache>)“ neben dem Original.
-  Die ersten 200 Zeichen jedes Ergebnisses stehen darunter, zum Lesen.
+  Das ganze Ergebnis steht im Bericht, zum Lesen.
 - **Cloud:** erwartet die Rückfrage für die erfundenen Werte und zeigt nur Art und
   `E…u (16)`; antwortet wie ein Klick im Dialog („alles schützen“; einmal der Bankname als „kein
   PII“); „Streng vertraulich“ muss abgelehnt werden; ein verlorener Platzhalter muss den Auftrag
   scheitern lassen. Was das Gerät verließ, steht nur während des Laufs in
   `~/.brain-setup/uebersetzungen/qa/<id>.jsonl` (die Datei `qa-protokoll` schaltet es ein; nur der
-  maskierte Text und die Antwort, nie die echten Werte). Danach setzt der Lauf seine
+  maskierte Text und die Antwort, nie die echten Werte). Danach setzt der Fall seine
   Entscheidungen zu den erfundenen Werten zurück und stellt die Einstellungen wieder her.
-- **Fenster** (`--gui`, mit Bildschirm): die Seite wird geöffnet, ein Cloud-Auftrag gestartet und
+- **Fenster** (`vor-fenster`, `cloud-fenster-pii-pruefung`; mit `--ohne fenster` übersprungen): die Seite wird geöffnet, ein Cloud-Auftrag gestartet und
   geprüft, dass das Fenster die Prüfung übernimmt (`pii/taken`); ein Bildschirmfoto wird auf den
   Titel „PII-Prüfung“ gelesen.
-- **Aufruf** (aus dem Ordner `uebersetzungen/test/qa-bank`):
-  - macOS: `~/.config/opencode/python-env/uebersetzungen/venv/bin/python run.py --lokal-modell
-    apple-translate --lokal-modell apple-fm-system --lokal-modell canto-4 --cloud rhapsody-4.1 --gui`
-  - Windows: `& "$env:APPDATA\opencode\python-env\uebersetzungen\venv\Scripts\python.exe" run.py
-    --lokal-modell apple-translate --lokal-modell apple-fm-system --lokal-modell canto-4 --cloud
-    rhapsody-4.1 --gui`
-  - Ausgabe: eine Tabelle (Fall, ok/FEHLER, Sekunden, Modell, Hinweis); Rückgabewert 0, wenn alles
-    ok ist. `--nur text,dokumente` schränkt ein, `--aus <Ordner>` legt die Ergebnisse dorthin.
+- **Aufruf** (aus dem Ordner `abnahme`):
+  - macOS: `~/.config/opencode/python-env/uebersetzungen/venv/bin/python abnahme.py --fall
+    uebersetzungen/<id> --aus <Ordner>`
+  - Windows: `& "$env:APPDATA\opencode\python-env\uebersetzungen\venv\Scripts\python.exe"
+    abnahme.py --fall uebersetzungen/<id> --aus <Ordner>`
+  - `--liste uebersetzungen` nennt die Fälle (lokal je mit „Apple (auf dem M4)“ und „Canto 4
+    (Lokal)“, Cloud mit „Rhapsody 4.1“); `vor-modelle` prüft, dass nur die Modelle der Liste des
+    Plugins angeboten werden. `--alle uebersetzungen` nur in der Entwicklung.
+  - Selbsttest gegen nachgebauten Router und PII-Dienst: `TestQABank` (`BRAIN_UE_QA_PYTHON`)
+    läuft alle Fälle und einen einzeln.
+- **GUI-Fälle** (`gui-…`, seit 0.21.3): sie bedienen das Fenster wie ein Mensch – Menü
+  „Übersetzungen“, Reiter, Modellwahl, Text tippen, „Datei wählen …“ im Dateidialog des Systems,
+  „Übersetzen“, warten, bis „Läuft“ weg ist, PII-Prüfung mit „Alle maskieren und merken“ oder einem
+  Wert als „Fehlalarm“, „Abbrechen“. Der Treiber `abnahme-gui` (Go, statisch, darwin/arm64, Quelle
+  `abnahme/gui/`) läuft auf dem iMac-Host und steuert die VM über `osmates`: Elemente nach ihrem
+  sichtbaren Text (zuerst die Bedienelemente der VM, sonst der Text auf dem Bildschirm, nie feste
+  Koordinaten, jeder Klick mit dem Frame des Bildschirmfotos), jede Suche wiederholt bis zum
+  Zeitlimit, nach jedem Schritt ein Bildschirmfoto, bei FEHLER Bildschirmtext, Foto und welcher
+  Schritt welches Element nicht fand. Davor und danach ruft er im Gast `abnahme.py --vorbereite`
+  (Einstellungen, PII-Entscheidungen, die Datei nach `/Users/Shared/abn` bzw.
+  `C:\Users\Public\abn`) und `--pruefe` (der Auftrag, den das Fenster gestartet hat, geprüft wie
+  die übrigen Fälle, Aufräumen, `diagnose/`). Fälle: Text mit Apple und mit Canto 4, Verbessern
+  geschäftlich mit Sie, Word (mit „Öffnen“), Scan-PDF, Excel, PowerPoint, Sprachnachricht mit
+  Übersetzung, Cloud mit PII-Prüfung (alles schützen; Bankname als Fehlalarm), nur Apple, Canto 4
+  und Rhapsody 4.1 zur Wahl, die Leiste „Läuft“, Abbrechen. Selbsttest gegen ein nachgebautes
+  `osmates`: `cd abnahme && go test ./...`.

@@ -1,4 +1,4 @@
-"""Makes the sample documents of the bank QA (dokumente/). Run once on a developer's computer; the
+"""Makes the sample documents of the bank QA (daten/). Run once on a developer's computer; the
 files are committed, so the test machines need none of these libraries.
 
     python make_samples.py      (needs python-docx, openpyxl, python-pptx, reportlab, Pillow, PyMuPDF)
@@ -21,7 +21,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "dokumente")
+OUT = os.path.join(HERE, "daten")
 
 
 def loan_agreement(path):

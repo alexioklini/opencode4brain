@@ -5,7 +5,10 @@
 //                                                 install.sh/install.ps1)
 //   node setup/build.mjs --promote stable      -> after the test on beta: channels/stable.json gets the
 //                                                 content of beta.json (own channel, serial +1), signed;
-//                                                 install.sh/install.ps1 name its version
+//                                                 install.sh/install.ps1 name its version. Only when
+//                                                 abnahme/protokoll.md has this beta's serial passed on
+//                                                 both test VMs for every area (--bereiche a,b: only
+//                                                 these); else --ohne-abnahme "<Begründung>"
 //   node setup/build.mjs --sign stable         -> only raise the serial of channels/stable.json and sign it
 //                                                 (after editing the manifest by hand)
 //   node setup/build.mjs --wrap-desktop beta,stable
@@ -108,6 +111,14 @@ const stampInstall = (setup) => {
 // name of stable and its own serial raised by one; the install scripts then name its version.
 if (arg("--promote").length) {
   const tested = JSON.parse(readFileSync(path.join(here, "channels", "beta.json"), "utf8"))
+  // The gate: this beta's acceptance on both test VMs (abnahme/protokoll.md), before anything changes.
+  const { gate } = await import("../abnahme/gate.mjs")
+  const i = process.argv.indexOf("--ohne-abnahme")
+  const reason = i < 0 ? "" : (process.argv[i + 1] || "").trim()
+  if (i >= 0 && (!reason || reason.startsWith("--"))) throw new Error('--ohne-abnahme braucht eine Begründung: --ohne-abnahme "<Begründung>"')
+  const open = gate({ serial: tested.serial, areas: arg("--bereiche"), without: reason })
+  if (open.without) console.log(`ohne Abnahme (${open.without}) – fehlte: ${open.missing.join("; ")}`)
+  else console.log(`abgenommen: Beta ${tested.serial}, ${open.areas.join(", ")} auf allen Test-VMs`)
   for (const channel of arg("--promote")) {
     if (channel === "beta") throw new Error("--promote takes the channel that receives beta, e.g. stable")
     sign(channel, (manifest) => {

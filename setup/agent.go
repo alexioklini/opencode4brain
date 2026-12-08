@@ -3,7 +3,8 @@ package main
 // The update service (»brain-setup agent«): runs from login on (macOS: LaunchAgent, Windows:
 // the user's Run key) and keeps the device at the central state by itself.
 //
-//   every 2 minutes    fetch the signed manifest and compare
+//   every 2 minutes    fetch the signed manifest and compare (channel »beta«, the test
+//                      machines: every 15 s, no offset, 30 s warning – agentPace)
 //   a new state        each device at its own minute within agentSpread (not all at once);
 //                      brought in at once when no chat runs, otherwise announced (»Update um
 //                      HH:MM – bitte Arbeit beenden«) and brought in after agentAnnounce:
@@ -58,6 +59,28 @@ var (
 	// The longest lead time the router may ask for.
 	agentMaxGrace = time.Hour
 )
+
+// agentPace: how fast the service follows its channel. »stable« (the 70 devices) as above; »beta«,
+// the QA channel of the two test machines, has a new state in within half a minute: the manifest
+// every 15 s (only fully compared when it changed, or every agentCheckEvery), no offset per
+// device, a few seconds between attempts, and a running chat is warned 30 s ahead.
+type agentPace struct {
+	check, tick, spread, announce, retryWait, first time.Duration
+	quick                                           bool
+}
+
+const betaChannel = "beta"
+
+func paceFor(channel string) agentPace {
+	if channel == betaChannel {
+		return agentPace{check: 15 * time.Second, tick: 5 * time.Second, spread: 0, announce: 30 * time.Second,
+			retryWait: 5 * time.Second, first: 15 * time.Second, quick: true}
+	}
+	return agentPace{check: agentCheckEvery, tick: agentTick, spread: agentSpread, announce: agentAnnounce,
+		retryWait: agentRetryWait, first: 2 * time.Minute}
+}
+
+func (a *agent) pace() agentPace { return paceFor(a.e.loadSettings().Channel) }
 
 type agentNotice struct {
 	ID      string `json:"id"`
@@ -158,6 +181,10 @@ type agent struct {
 	stamp     time.Time // of this program's file at the start
 	// commandSeen: forced updates that met no newer state yet, since when (forcedPatience).
 	commandSeen map[string]time.Time
+	// beta: the serial and time of the last full comparison; an unchanged manifest is not compared
+	// again before agentCheckEvery.
+	fullSerial int64
+	fullAt     time.Time
 }
 
 func runAgent(e *env, o *options) int {
@@ -190,9 +217,10 @@ func runAgent(e *env, o *options) int {
 	quiet.out = io.Discard
 	quiet.in, quiet.interactive, quiet.hidden, quiet.gui = nil, false, false, true
 	// After login opencode itself is still starting; after a restart for a new version the
-	// service goes on at once.
-	first := e.now().Add(2 * time.Minute)
-	if o.has("replace") || o.has("now") {
+	// service goes on at once – also where the system starts it anew (macOS: launchd after the
+	// exit, without --replace): the old one left the trigger (restart).
+	first := e.now().Add(paceFor(e.loadSettings().Channel).first)
+	if o.has("replace") || o.has("now") || exists(e.agentTrigger()) {
 		first = e.now()
 	}
 	a := &agent{e: &quiet, nextCheck: first}
@@ -223,7 +251,7 @@ func runAgent(e *env, o *options) int {
 			a.info.State, a.info.Text = "stopped", "Beendet."
 			a.save()
 			return exitOK
-		case <-time.After(agentTick):
+		case <-time.After(a.pace().tick):
 		}
 	}
 }
@@ -273,6 +301,9 @@ func (a *agent) replaced() bool {
 func (a *agent) restart() {
 	a.info.State, a.info.Text = "restarting", "Startet neu …"
 	a.save()
+	// The rest of the update (configuration, plugins) right after the new start, not at the next
+	// turn minutes later (2026-12-08, beta 67: the skill stayed old for over five minutes).
+	a.e.triggerAgent()
 	a.e.say("Update-Dienst: neue Version, Neustart")
 	a.e.restartAgentProcess()
 }
@@ -299,9 +330,10 @@ func clock(t time.Time) string { return t.Format("15:04") }
 func (a *agent) check() {
 	e := a.e
 	now := e.now()
-	a.nextCheck = now.Add(agentCheckEvery)
-	a.info.CheckedAt, a.info.NextCheck = now.Format(time.RFC3339), a.nextCheck.Format(time.RFC3339)
 	set, st := e.loadSettings(), e.loadState()
+	pace := paceFor(set.Channel)
+	a.nextCheck = now.Add(pace.check)
+	a.info.CheckedAt, a.info.NextCheck = now.Format(time.RFC3339), a.nextCheck.Format(time.RFC3339)
 	a.info.Auto = set.autoUpdate()
 	a.info.FailedSerial, a.info.FailedReason = st.FailedSerial, st.FailedReason
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
@@ -309,6 +341,12 @@ func (a *agent) check() {
 		a.set("error", "Updates gerade nicht erreichbar.")
 		return
 	}
+	// beta: an unchanged manifest of a current device is not compared in full every 15 s.
+	if pace.quick && m.Serial == a.fullSerial && a.info.State == "current" && now.Sub(a.fullAt) < agentCheckEvery {
+		a.m = m
+		return
+	}
+	a.fullSerial, a.fullAt = m.Serial, now
 	a.m = m
 	a.info.Serial = m.Serial
 	// Automations someone deleted or paused in opencode come back with the next check.
@@ -360,7 +398,7 @@ func (a *agent) check() {
 	if err != nil {
 		seen = now
 	}
-	if at := seen.Add(spreadOffset(st.DeviceID, agentSpread)); now.Before(at) {
+	if at := seen.Add(spreadOffset(st.DeviceID, pace.spread)); now.Before(at) {
 		a.set("waiting", fmt.Sprintf("Update wird um %s eingespielt.", clock(at)))
 		if at.Before(a.nextCheck) {
 			a.nextCheck = at
@@ -378,7 +416,7 @@ func (a *agent) check() {
 		}
 	}
 	if a.running() > 0 {
-		a.announce(m.Serial, now.Add(agentAnnounce))
+		a.announce(m.Serial, now.Add(pace.announce))
 		return
 	}
 	a.update(false)
@@ -517,7 +555,8 @@ func (a *agent) update(forced bool) {
 		serial = st.Serial
 	}
 	a.info.LastUpdate, a.info.LastResult = now.Format(time.RFC3339), st.LastResult
-	a.nextCheck = now.Add(agentCheckEvery)
+	pace := a.pace()
+	a.nextCheck = now.Add(pace.check)
 	a.info.NextCheck = a.nextCheck.Format(time.RFC3339)
 	switch code {
 	case exitRestart:
@@ -539,7 +578,7 @@ func (a *agent) update(forced bool) {
 		reason := lastLines(out.String(), "…", 2)
 		if !forced {
 			// A chat started meanwhile: announced, then in it goes.
-			a.announce(serial, now.Add(agentAnnounce))
+			a.announce(serial, now.Add(pace.announce))
 			break
 		}
 		if !a.retry(serial, commandID, orDefault(reason, "etwas war im Weg"), now) {
@@ -577,7 +616,7 @@ func (a *agent) retry(serial int64, commandID, reason string, now time.Time) boo
 		a.info.Tries, a.info.TriesSerial, a.info.RetryAt = 0, 0, ""
 		return false
 	}
-	at := now.Add(agentRetryWait * time.Duration(a.info.Tries))
+	at := now.Add(a.pace().retryWait * time.Duration(a.info.Tries))
 	a.info.RetryAt = at.Format(time.RFC3339)
 	a.nextCheck = at
 	a.info.NextCheck = at.Format(time.RFC3339)

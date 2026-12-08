@@ -168,6 +168,8 @@ type uJob struct {
 	Recording bool      `json:"recording,omitempty"` // audio: recorded live in the window (uebersetzungen_lokal.go)
 	Pending   string    `json:"pending,omitempty"`   // live recording: text that may still change
 	Progress  float64   `json:"progress,omitempty"`  // 0..1 where known
+	Trace     string    `json:"trace,omitempty"`     // the correlation id it came with (X-Request-Id)
+	Diag      []uDiag   `json:"diag,omitempty"`      // what it called, for a diagnosis (uebersetzungen_diagnose.go)
 	Created   time.Time `json:"created"`
 	Finished  time.Time `json:"finished,omitempty"`
 }
@@ -350,12 +352,22 @@ func (e *env) uCall(method, path, contentType string, body io.Reader, answer any
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	if id := e.ueTrace.header(); id != "" {
+		req.Header.Set("X-Request-Id", id)
+	}
+	start := time.Now()
 	res, err := uHTTP.Do(req)
 	if err != nil {
+		e.ueTrace.add(uDiag{At: start, Kind: "router", What: method + " " + path, Error: err.Error(), Ms: uSince(start)})
 		return fmt.Errorf("Der Übersetzungsdienst ist gerade nicht erreichbar.")
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	d := uDiag{At: start, Kind: "router", What: method + " " + path, Status: res.StatusCode, Ms: uSince(start)}
+	if res.StatusCode >= 300 {
+		d.Error = string(raw)
+	}
+	e.ueTrace.add(d)
 	if res.StatusCode >= 300 {
 		return uProblem(res.StatusCode, raw)
 	}
@@ -639,7 +651,7 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 	// a text the language model refused goes to Apple Translation.
 	next := m
 	if m.translator() && err == nil {
-		set := e.uLoadSettings()
+		set := e.uResolve(e.uLoadSettings())
 		if lm, perr := e.uPick(set.TextModel, uModel.language, "apple-fm-system"); perr == nil {
 			next = lm
 		}
@@ -841,11 +853,30 @@ func (e *env) uScriptRun(timeout time.Duration, args ...string) (map[string]any,
 	if base, key, err := e.uRouter(); err == nil {
 		cmd.Env = append(cmd.Env, "UEBERSETZEN_ROUTER_URL="+base, "UEBERSETZEN_ROUTER_KEY="+key)
 	}
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Run()
+	if id := e.ueTrace.header(); id != "" {
+		cmd.Env = append(cmd.Env, "UEBERSETZEN_REQUEST_ID="+id)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	start := time.Now()
+	runErr := cmd.Run()
+	what := "uebersetzen.py"
+	if len(args) > 0 {
+		what += " " + args[0]
+	}
+	d := uDiag{At: start, Kind: "script", What: what, Status: cmd.ProcessState.ExitCode(), Stderr: stderr.String(), Ms: uSince(start)}
+	if runErr != nil && cmd.ProcessState == nil {
+		d.Status, d.Error = -1, runErr.Error()
+	}
+	if ctx.Err() != nil {
+		d.Error = "nach " + timeout.String() + " beendet"
+	}
 	var res map[string]any
 	if json.Unmarshal(stdout.Bytes(), &res) != nil {
+		if d.Error == "" {
+			d.Error = "keine Antwort als JSON: " + uDiagText(stdout.String(), 300)
+		}
+		e.ueTrace.add(d)
 		return nil, fmt.Errorf("Das Dokument ließ sich nicht verarbeiten.")
 	}
 	if ok, _ := res["ok"].(bool); !ok {
@@ -853,8 +884,11 @@ func (e *env) uScriptRun(timeout time.Duration, args ...string) (map[string]any,
 		if msg == "" {
 			msg = "Das Dokument ließ sich nicht verarbeiten."
 		}
+		d.Error = msg
+		e.ueTrace.add(d)
 		return nil, errors.New(msg)
 	}
+	e.ueTrace.add(d)
 	return res, nil
 }
 
@@ -895,8 +929,10 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	if o.guard != nil {
 		return e.uDocumentCloud(j, o, work, parts, progress)
 	}
+	// Progress by pieces (paragraphs, cells), so the page can say how far it is.
+	total, _ := res["pieces"].(float64)
+	doneN := 0
 	for n := 1; n <= parts; n++ {
-		progress(fmt.Sprintf("Wird übersetzt (%d von %d)", n, parts))
 		data, err := os.ReadFile(filepath.Join(work, fmt.Sprintf("teil-%d.json", n)))
 		if err != nil {
 			return err
@@ -907,6 +943,16 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 		}
 		done := map[string]string{}
 		for _, p := range pieces {
+			if uCancelled(j.ID) {
+				return errCancelled
+			}
+			if total > 0 {
+				j.Progress = float64(doneN) / total
+				progress(fmt.Sprintf("Wird übersetzt (%d von %d)", doneN, int(total)))
+			} else {
+				progress(fmt.Sprintf("Wird übersetzt (Teil %d von %d)", n, parts))
+			}
+			doneN++
 			// Per piece: a glossary term in it asks for the language model.
 			m, err := e.uTranslatorFor(set, o, p.Plain)
 			if err != nil {
@@ -1039,8 +1085,25 @@ func randomHex(n int) string {
 func (e *env) uRun(j uJob, changed func()) uJob { return e.uRunWith(j, changed, nil) }
 
 // uRunWith: notify shows a PII review of a cloud job in the window.
+// uLogJob: a line about a job in ~/.brain-setup/log.txt (the bank QA's report per case reads them
+// by the job's id). Never the text itself: kind, where, languages, steps, model, error.
+func (e *env) uLogJob(j *uJob, format string, args ...any) {
+	if e.log != nil {
+		trace := ""
+		if j.Trace != "" {
+			trace = " [" + j.Trace + "]"
+		}
+		fmt.Fprintf(e.log, "%s Übersetzungen %s%s: %s\n", e.now().Format("2006-01-02 15:04:05"), j.ID, trace, fmt.Sprintf(format, args...))
+	}
+}
+
 func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
-	set := e.uLoadSettings()
+	// This job's record of its calls goes with a copy of env.
+	trace := &uTrace{id: j.Trace}
+	je := *e
+	je.ueTrace = trace
+	e = &je
+	set := e.uResolve(e.uLoadSettings())
 	o := uOpts{Kind: j.Kind, From: j.From, To: j.To, Style: j.Style, Formality: j.Formality, Terms: set.Glossary}
 	ctx, done := uTrack(j.ID)
 	defer done()
@@ -1049,10 +1112,22 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 		if j.Live && !exists(filepath.Join(e.uHistoryDir(), j.ID+".json")) {
 			return
 		}
+		j.Diag = trace.all()
 		e.uSave(j)
 		changed()
 	}
-	progress := func(p string) { j.Phase = p; save() }
+	where := "lokal"
+	if j.Where == "cloud" {
+		where = "Cloud"
+	}
+	e.uLogJob(&j, "begonnen – %s, %s, %s→%s, Modell %s", j.Kind, where, j.From, j.To, map[bool]string{true: set.CloudModel, false: set.TextModel}[j.Where == "cloud"])
+	progress := func(p string) {
+		if p != j.Phase {
+			e.uLogJob(&j, "%s", p)
+		}
+		j.Phase = p
+		save()
+	}
 	err := func() error {
 		if j.Where == "cloud" {
 			g, err := e.uNewGuard(j.ID, notify)
@@ -1142,6 +1217,8 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 	} else {
 		j.State = "done"
 	}
+	e.uLogJob(&j, "%s – Modell %s, %.1f s%s", map[string]string{"done": "fertig", "failed": "Fehler", "cancelled": "abgebrochen"}[j.State],
+		j.Model, j.Finished.Sub(j.Created).Seconds(), map[bool]string{true: ": " + j.Error, false: ""}[j.Error != ""])
 	save()
 	return j
 }
@@ -1153,23 +1230,19 @@ func (a *appServer) uebersetzungenView(fresh bool) map[string]any {
 	for _, l := range uLangs {
 		langs = append(langs, map[string]string{"code": l.Code, "name": l.Name})
 	}
-	view := map[string]any{"installed": e.uInstalled(), "settings": e.uLoadSettings(), "languages": langs, "jobs": e.uHistory()}
-	models, err := e.uModelList(fresh)
+	_, err := e.uModelList(fresh)
+	view := map[string]any{"installed": e.uInstalled(), "settings": e.uChosen(e.uLoadSettings()), "languages": langs, "jobs": e.uHistory()}
 	if err != nil {
 		view["models_error"] = err.Error()
-		models = []uModel{}
 	}
-	// The local models for »Lokal«; the cloud language models only for »Cloud«, which needs the PII protection.
+	// Only the plugin's list (uebersetzungen_modelle.go); »Cloud« only with the PII protection.
+	choices, clouds := e.uChoices()
 	local, cloud := []uModel{}, []uModel{}
-	for _, m := range models {
-		if m.hidden {
-			continue
-		}
-		if m.Local && (m.translator() || m.speech() || m.language()) {
-			local = append(local, m)
-		} else if !m.Local && m.language() {
-			cloud = append(cloud, m)
-		}
+	for _, c := range choices {
+		local = append(local, uModel{ID: c.ID, Name: c.Name, Local: true})
+	}
+	for _, c := range clouds {
+		cloud = append(cloud, uModel{ID: c.ID, Name: c.Name})
 	}
 	view["models"] = local
 	o := e.piiOptions()
@@ -1182,7 +1255,7 @@ func (a *appServer) uebersetzungenView(fresh bool) map[string]any {
 	return view
 }
 
-func (a *appServer) uebersetzungenAction(w http.ResponseWriter, path string, raw json.RawMessage) {
+func (a *appServer) uebersetzungenAction(w http.ResponseWriter, path string, raw json.RawMessage, trace string) {
 	e := a.base
 	var r uRequest
 	if len(raw) > 0 && json.Unmarshal(raw, &r) != nil {
@@ -1204,6 +1277,7 @@ func (a *appServer) uebersetzungenAction(w http.ResponseWriter, path string, raw
 			fail(w, 400, err.Error())
 			return
 		}
+		j.Trace = trace
 		// While typing, each new state of the text replaces the one before in the history.
 		if r.Replace != "" {
 			if old, ok := e.uFind(r.Replace); ok && old.Live {
@@ -1217,7 +1291,7 @@ func (a *appServer) uebersetzungenAction(w http.ResponseWriter, path string, raw
 		go a.uRunJob(j)
 		answer(w, 200, j)
 	case "uebersetzungen/alternativen":
-		set := e.uLoadSettings()
+		set := e.uResolve(e.uLoadSettings())
 		list, err := e.uAlternatives(set, uOpts{Kind: r.Kind, To: r.To, Style: r.Style, Formality: r.Formality}, r.Text, r.Context)
 		if err != nil {
 			fail(w, 400, err.Error())

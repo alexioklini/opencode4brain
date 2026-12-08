@@ -1,0 +1,811 @@
+// abnahme-gui operates the Brain-Agent window of a test VM like a person, from the iMac host,
+// through the osmates command line: it finds buttons, tabs and fields by their visible text (the
+// guest's accessibility elements first, else the text on the screen), clicks them with the frame of
+// the screenshot, types, presses keys, picks files in the system's dialog and waits for text. Each
+// step is printed as it happens and leaves a screenshot. The result is checked in the guest by
+// abnahme.py (--vorbereite before, --pruefe after), which reads the job the window started.
+//
+//	abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-text-apple --aus ~/abnahme-aus
+//	abnahme-gui --liste uebersetzungen
+//
+// No coordinates are written down anywhere: a step names what a person reads on the screen.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"opencode4brain/abnahme"
+)
+
+type caseDef struct {
+	ID       string           `json:"id"`
+	Title    string           `json:"title"`
+	Plat     string           `json:"platforms"`
+	Requires []string         `json:"requires"`
+	Limit    int              `json:"limit_s"`
+	Expected string           `json:"expected"`
+	Code     string           `json:"code"`
+	Pruefe   string           `json:"pruefe"`
+	Args     map[string]any   `json:"args"`
+	Steps    []map[string]any `json:"schritte"`
+}
+
+// Kinds of steps (the first key of a step that is one of them).
+var stepKinds = []string{"fenster", "klicke", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
+	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte"}
+
+func stepKind(s map[string]any) string {
+	for _, k := range stepKinds {
+		if _, ok := s[k]; ok {
+			return k
+		}
+	}
+	return ""
+}
+
+// ---- osmates -----------------------------------------------------------------------------------
+
+type osm struct {
+	bin, vm string
+}
+
+func (o osm) run(timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, o.bin, args...)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	if err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if lines := strings.Split(msg, "\n"); len(lines) > 0 {
+			msg = lines[len(lines)-1]
+		}
+		if ctx.Err() != nil {
+			msg = "nach " + timeout.String() + " ohne Antwort"
+		}
+		return out.String(), fmt.Errorf("osmates %s: %v %s", args[0]+" "+args[1], err, msg)
+	}
+	return out.String(), nil
+}
+
+var frameRE = regexp.MustCompile(`(?i)"?frame(?:Id)?"?\s*[:=]?\s*"?([A-Za-z0-9._:-]+)`)
+
+// screenshot saves the screen and gives the frame its coordinates belong to.
+func (o osm) screenshot(path string) (string, error) {
+	out, err := o.run(60*time.Second, "vm", "screenshot", o.vm, "--output", path)
+	if err != nil {
+		return "", err
+	}
+	out = strings.TrimSpace(out)
+	var j struct {
+		FrameID string `json:"frameId"`
+	}
+	if json.Unmarshal([]byte(out), &j) == nil && j.FrameID != "" {
+		return j.FrameID, nil
+	}
+	if m := frameRE.FindStringSubmatch(out); m != nil {
+		return m[1], nil
+	}
+	if f := strings.Fields(out); len(f) > 0 {
+		return f[len(f)-1], nil
+	}
+	return "", errors.New("osmates vm screenshot: kein Frame")
+}
+
+type textBox struct {
+	Text   string `json:"text"`
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+func (o osm) text() ([]textBox, error) {
+	out, err := o.run(60*time.Second, "vm", "text", o.vm, "--json")
+	if err != nil {
+		return nil, err
+	}
+	var boxes []textBox
+	if err := json.Unmarshal([]byte(out), &boxes); err != nil {
+		return nil, fmt.Errorf("osmates vm text: %v", err)
+	}
+	return boxes, nil
+}
+
+type element struct {
+	Ref   string `json:"ref"`
+	Role  string `json:"role"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	Box   *struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	} `json:"box"`
+}
+
+func (o osm) elements() ([]element, error) {
+	out, err := o.run(30*time.Second, "vm", "elements", o.vm, "--scope", "screen", "--mode", "interactive", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Tree struct {
+			Elements []element `json:"elements"`
+		} `json:"tree"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		return nil, err
+	}
+	return res.Tree.Elements, nil
+}
+
+// ---- finding what a person reads ---------------------------------------------------------------
+
+func norm(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSuffix(strings.TrimSuffix(s, "…"), "...")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+var roles = map[string][]string{
+	"reiter":  {"tab", "radiobutton", "button"},
+	"knopf":   {"button", "menuitem", "link"},
+	"auswahl": {"combobox", "popupbutton", "menubutton", "button", "listbox"},
+	"feld":    {"textbox", "textfield", "textarea", "searchbox"},
+	"eintrag": {"menuitem", "option", "listitem", "row", "cell", "checkbox"},
+}
+
+type hit struct {
+	x, y int
+	how  string
+}
+
+// find gives the place of target: an accessibility element with this name (and role), else a line
+// of the screen's text (exact first, else the part of a longer line, by its share of the line).
+func find(els []element, boxes []textBox, target, role string, pick string, nr int) (hit, bool) {
+	want := norm(target)
+	okRole := func(r string) bool {
+		if role == "" {
+			return true
+		}
+		for _, x := range roles[strings.ToLower(role)] {
+			if strings.EqualFold(r, x) {
+				return true
+			}
+		}
+		return false
+	}
+	var exact, part []hit
+	for _, e := range els {
+		if e.Box == nil || e.Box.Width == 0 || !okRole(e.Role) {
+			continue
+		}
+		h := hit{e.Box.X + e.Box.Width/2, e.Box.Y + e.Box.Height/2, "Element " + e.Role}
+		if norm(e.Name) == want || (e.Value != "" && norm(e.Value) == want) {
+			exact = append(exact, h)
+		} else if strings.Contains(norm(e.Name), want) {
+			part = append(part, h)
+		}
+	}
+	if len(exact) == 0 {
+		for _, b := range boxes {
+			line := norm(b.Text)
+			if line == want {
+				exact = append(exact, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text"})
+			} else if i := strings.Index(line, want); i >= 0 {
+				// the share of the line before and in the word, by characters
+				n := utf8.RuneCountInString(line)
+				before, w := utf8.RuneCountInString(line[:i]), utf8.RuneCountInString(want)
+				x := b.X + b.Width*(2*before+w)/(2*max(n, 1))
+				part = append(part, hit{x, b.Y + b.Height/2, "Text (Teil einer Zeile)"})
+			}
+		}
+	}
+	list := exact
+	if len(list) == 0 {
+		list = part
+	}
+	if len(list) == 0 {
+		return hit{}, false
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].y != list[j].y {
+			return list[i].y < list[j].y
+		}
+		return list[i].x < list[j].x
+	})
+	switch {
+	case nr > 0 && nr <= len(list):
+		return list[nr-1], true
+	case pick == "letztes":
+		return list[len(list)-1], true
+	}
+	return list[0], true
+}
+
+func screenHas(boxes []textBox, target string) bool {
+	want := norm(target)
+	for _, b := range boxes {
+		if strings.Contains(norm(b.Text), want) {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- the driver --------------------------------------------------------------------------------
+
+type driver struct {
+	o        osm
+	plat     string
+	area, id string
+	dir      string
+	c        caseDef
+	vars     map[string]string
+	guest    func(args ...string) []string
+	out      io.Writer
+	report   *bytes.Buffer
+	t0       time.Time
+	deadline time.Time
+	n, total int
+	frame    string
+	shots    int
+	poll     time.Duration
+	lookup   time.Duration
+	pause    time.Duration
+	failure  string
+}
+
+func (d *driver) say(format string, args ...any) {
+	line := fmt.Sprintf("%s  +%6.1f s  %s", time.Now().Format("15:04:05"), time.Since(d.t0).Seconds(), fmt.Sprintf(format, args...))
+	fmt.Fprintln(d.out, line)
+	d.report.WriteString(line + "\n")
+}
+
+func (d *driver) left() time.Duration { return time.Until(d.deadline) }
+
+func (d *driver) shot(name string) {
+	d.shots++
+	path := filepath.Join(d.dir, fmt.Sprintf("%02d-%s.png", d.shots, name))
+	f, err := d.o.screenshot(path)
+	if err != nil {
+		d.say("  Bildschirmfoto nicht möglich: %v", err)
+		return
+	}
+	d.frame = f
+}
+
+func (d *driver) fill(s string) string {
+	for k, v := range d.vars {
+		s = strings.ReplaceAll(s, "{"+k+"}", v)
+	}
+	return s
+}
+
+func str(s map[string]any, k string) string {
+	v, _ := s[k].(string)
+	return v
+}
+
+func num(s map[string]any, k string, def float64) float64 {
+	if v, ok := s[k].(float64); ok {
+		return v
+	}
+	return def
+}
+
+func flag1(s map[string]any, k string) bool {
+	v, _ := s[k].(bool)
+	return v
+}
+
+// look finds target until the lookup time runs out.
+func (d *driver) look(target, role, pick string, nr int, wait time.Duration) (hit, []textBox, error) {
+	end := time.Now().Add(min(wait, d.left()))
+	var boxes []textBox
+	var lastErr error
+	for {
+		els, _ := d.o.elements() // where the guest gives none, the text on the screen
+		var err error
+		boxes, err = d.o.text()
+		if err != nil {
+			lastErr = err
+		}
+		if h, ok := find(els, boxes, target, role, pick, nr); ok {
+			return h, boxes, nil
+		}
+		if time.Now().After(end) {
+			if lastErr != nil {
+				return hit{}, boxes, fmt.Errorf("„%s“ nicht gefunden (%v)", target, lastErr)
+			}
+			return hit{}, boxes, fmt.Errorf("„%s“ nicht gefunden – nach %.0f s nicht auf dem Bildschirm", target, wait.Seconds())
+		}
+		time.Sleep(d.poll)
+	}
+}
+
+func (d *driver) click(h hit, count int) error {
+	if d.frame == "" {
+		d.shot("vor-klick")
+	}
+	args := []string{"vm", "click", d.o.vm, strconv.Itoa(h.x), strconv.Itoa(h.y), "--frame", d.frame}
+	if count > 1 {
+		args = append(args, "--count", strconv.Itoa(count))
+	}
+	if _, err := d.o.run(30*time.Second, args...); err != nil {
+		// the screen changed size or the machine started again: a new frame, once
+		d.shot("neuer-frame")
+		args[6] = d.frame
+		if _, err := d.o.run(30*time.Second, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *driver) key(k string) error {
+	_, err := d.o.run(30*time.Second, "vm", "key", d.o.vm, d.fill(k))
+	return err
+}
+
+func (d *driver) typeText(text string) error {
+	for i, line := range strings.Split(d.fill(text), "\n") {
+		if i > 0 {
+			if err := d.key("return"); err != nil {
+				return err
+			}
+		}
+		if line == "" {
+			continue
+		}
+		if _, err := d.o.run(120*time.Second, "vm", "type", d.o.vm, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *driver) waitText(target string, present bool, maxS float64) error {
+	wait := min(time.Duration(maxS*float64(time.Second)), d.left())
+	end, begun, said := time.Now().Add(wait), time.Now(), time.Now()
+	for {
+		boxes, err := d.o.text()
+		if err == nil && screenHas(boxes, target) == present {
+			return nil
+		}
+		if time.Now().After(end) {
+			if present {
+				return fmt.Errorf("„%s“ erschien nicht in %.0f s", target, wait.Seconds())
+			}
+			return fmt.Errorf("„%s“ blieb länger als %.0f s", target, wait.Seconds())
+		}
+		if time.Since(said) >= 15*time.Second {
+			d.say("  wartet noch (%.0f s) darauf, dass „%s“ %s", time.Since(begun).Seconds(), target, map[bool]string{true: "erscheint", false: "verschwindet"}[present])
+			said = time.Now()
+		}
+		time.Sleep(d.poll)
+	}
+}
+
+func (d *driver) describe(s map[string]any) string {
+	switch k := stepKind(s); k {
+	case "fenster":
+		return "Fenster „Übersetzungen“ nach vorn"
+	case "klicke":
+		return "klicke „" + str(s, "klicke") + "“"
+	case "tippe":
+		t := d.fill(str(s, "tippe"))
+		if utf8.RuneCountInString(t) > 40 {
+			t = string([]rune(t)[:40]) + "…"
+		}
+		return "tippe „" + strings.ReplaceAll(t, "\n", "⏎") + "“"
+	case "taste":
+		return "Taste " + d.fill(str(s, "taste"))
+	case "datei_waehlen":
+		return "Datei wählen " + d.fill(str(s, "datei_waehlen"))
+	case "warte_auf_text":
+		return "warte auf „" + str(s, k) + "“"
+	case "warte_bis_weg":
+		return "warte, bis „" + str(s, k) + "“ weg ist"
+	case "pruefe_text":
+		return "prüfe „" + str(s, k) + "“ sichtbar"
+	case "pruefe_nicht":
+		return "prüfe „" + str(s, k) + "“ nicht sichtbar"
+	case "pii_antwort":
+		return "PII-Prüfung: " + str(s, k) + map[bool]string{true: " (" + str(s, "wert") + ")", false: ""}[str(s, "wert") != ""]
+	case "screenshot":
+		return "Bildschirmfoto " + str(s, k)
+	case "warte":
+		return fmt.Sprintf("warte %.0f s", num(s, k, 1))
+	}
+	return "unbekannter Schritt"
+}
+
+func (d *driver) clickText(target, role string, s map[string]any) error {
+	pick := ""
+	if flag1(s, "letztes") {
+		pick = "letztes"
+	}
+	h, _, err := d.look(target, role, pick, int(num(s, "nr", 0)), time.Duration(num(s, "max_s", d.lookup.Seconds())*float64(time.Second)))
+	if err != nil {
+		return err
+	}
+	d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+	count := 1
+	if flag1(s, "doppelt") {
+		count = 2
+	}
+	return d.click(h, count)
+}
+
+func (d *driver) do(s map[string]any) error {
+	switch k := stepKind(s); k {
+	case "fenster":
+		return d.guestRun("--zeigen")
+	case "klicke":
+		return d.clickText(d.fill(str(s, k)), str(s, "rolle"), s)
+	case "tippe":
+		return d.typeText(str(s, k))
+	case "taste":
+		return d.key(str(s, k))
+	case "datei_waehlen":
+		path := d.fill(str(s, k))
+		time.Sleep(d.pause)
+		if d.plat == "mac" {
+			if err := d.key("cmd+shift+g"); err != nil {
+				return err
+			}
+			time.Sleep(d.pause)
+		}
+		if err := d.typeText(path); err != nil {
+			return err
+		}
+		if err := d.key("return"); err != nil {
+			return err
+		}
+		if d.plat == "mac" {
+			time.Sleep(d.pause)
+			return d.key("return")
+		}
+		return nil
+	case "warte_auf_text":
+		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 30))
+	case "warte_bis_weg":
+		return d.waitText(d.fill(str(s, k)), false, num(s, "max_s", 30))
+	case "pruefe_text":
+		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 5))
+	case "pruefe_nicht":
+		time.Sleep(d.pause)
+		boxes, err := d.o.text()
+		if err != nil {
+			return err
+		}
+		if screenHas(boxes, d.fill(str(s, k))) {
+			return fmt.Errorf("„%s“ ist sichtbar, soll es nicht sein", str(s, k))
+		}
+		return nil
+	case "pii_antwort":
+		switch str(s, k) {
+		case "Schützen":
+			return d.clickText("Alle maskieren und merken", "knopf", map[string]any{})
+		case "Klartext":
+			if err := d.clickText(d.fill(str(s, "wert")), "", map[string]any{}); err != nil {
+				return err
+			}
+			// the row is selected; the bar above the list rates the selection
+			if err := d.clickText("Fehlalarm", "knopf", map[string]any{}); err != nil {
+				return err
+			}
+			if err := d.clickText("Merken", "knopf", map[string]any{"max_s": 3.0}); err == nil {
+				d.say("  bestätigt: Merken")
+			}
+			return d.clickText("Übernehmen und fortfahren", "knopf", map[string]any{})
+		}
+		return fmt.Errorf("pii_antwort: „Schützen“ oder „Klartext“")
+	case "screenshot":
+		return nil // the screenshot after every step carries its name
+	case "warte":
+		time.Sleep(time.Duration(num(s, k, 1) * float64(time.Second)))
+		return nil
+	}
+	return fmt.Errorf("unbekannter Schritt %v", s)
+}
+
+// guestRun: abnahme.py in the guest, as the user at the screen; its lines are shown as they come.
+func (d *driver) guestRun(args ...string) error {
+	argv := append([]string{"vm", "exec", "--desktop", d.o.vm, "--"}, d.guest(args...)...)
+	ctx, cancel := context.WithTimeout(context.Background(), max(d.left(), 30*time.Second)+60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, d.o.bin, argv...)
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+	var last string
+	done := make(chan struct{})
+	go func() {
+		buf := make([]byte, 0, 4096)
+		tmp := make([]byte, 1024)
+		for {
+			n, err := pr.Read(tmp)
+			buf = append(buf, tmp[:n]...)
+			for {
+				i := bytes.IndexByte(buf, '\n')
+				if i < 0 {
+					break
+				}
+				line := strings.TrimRight(string(buf[:i]), "\r")
+				buf = buf[i+1:]
+				d.say("  gast | %s", line)
+				if strings.HasPrefix(strings.TrimSpace(line), "ERGEBNIS:") {
+					last = strings.TrimSpace(line)
+				}
+			}
+			if err != nil {
+				break
+			}
+		}
+		close(done)
+	}()
+	err := cmd.Run()
+	pw.Close()
+	<-done
+	if strings.HasPrefix(last, "ERGEBNIS: FEHLER") {
+		return errors.New("im Gast: " + strings.TrimPrefix(last, "ERGEBNIS: "))
+	}
+	if err != nil {
+		return fmt.Errorf("im Gast: abnahme.py %s endete mit %v", args[0], err)
+	}
+	return nil
+}
+
+func (d *driver) fail(step string, err error) {
+	if d.failure == "" {
+		d.failure = step + ": " + err.Error()
+	}
+	d.say("FEHLER in %s: %v", step, err)
+	if boxes, e := d.o.text(); e == nil {
+		var b strings.Builder
+		for _, x := range boxes {
+			fmt.Fprintf(&b, "%5d %5d %5d %5d  %s\n", x.X, x.Y, x.Width, x.Height, x.Text)
+		}
+		os.WriteFile(filepath.Join(d.dir, "fehler-bildschirmtext.txt"), []byte(b.String()), 0o644)
+		d.say("  Bildschirmtext: %s", filepath.Join(d.dir, "fehler-bildschirmtext.txt"))
+	}
+	d.shot("fehler")
+}
+
+func (d *driver) run() int {
+	steps := d.c.Steps
+	d.total = len(steps) + 2
+	d.say("Fall %s/%s – %s", d.area, d.id, d.c.Title)
+	if d.c.Expected != "" {
+		d.say("Erwartet: %s", d.c.Expected)
+	}
+	d.n = 1
+	d.say("Schritt %d/%d: im Gast vorbereiten (Einstellungen, PII-Entscheidungen, Dateien)", d.n, d.total)
+	if err := d.guestRun("--vorbereite", d.area+"/"+d.id); err != nil {
+		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
+		return d.finish()
+	}
+	d.shot("start")
+	for i, s := range steps {
+		d.n = i + 2
+		desc := d.describe(s)
+		d.say("Schritt %d/%d: %s", d.n, d.total, desc)
+		var err error
+		if d.left() <= 0 {
+			err = fmt.Errorf("Zeitlimit %d s erreicht", d.c.Limit)
+		} else {
+			err = d.do(s)
+		}
+		name := stepKind(s)
+		if n := str(s, "screenshot"); n != "" {
+			name = n
+		}
+		if err != nil && flag1(s, "optional") {
+			d.say("  nicht nötig: %v", err)
+			err = nil
+		}
+		d.shot(fmt.Sprintf("schritt%02d-%s", d.n, name))
+		if err != nil {
+			d.fail(fmt.Sprintf("Schritt %d/%d (%s)", d.n, d.total, desc), err)
+			break
+		}
+	}
+	// the check in the guest also restores the settings and PII decisions: after a failure too
+	d.n = d.total
+	d.say("Schritt %d/%d: im Gast prüfen (Ergebnis des Auftrags, Aufräumen, Diagnose)", d.n, d.total)
+	if err := d.guestRun("--pruefe", d.area+"/"+d.id); err != nil && d.failure == "" {
+		d.failure = fmt.Sprintf("Schritt %d/%d (Prüfung): %v", d.n, d.total, err)
+		d.say("FEHLER: %v", err)
+	}
+	return d.finish()
+}
+
+func (d *driver) finish() int {
+	result := "ERGEBNIS: ok"
+	if d.failure != "" {
+		result = "ERGEBNIS: FEHLER – " + d.failure
+	}
+	d.say("Dateien: %s", d.dir)
+	fmt.Fprintln(d.out, result)
+	d.report.WriteString(result + "\n")
+	os.WriteFile(filepath.Join(d.dir, "bericht.txt"), d.report.Bytes(), 0o644)
+	data, _ := json.MarshalIndent(map[string]any{"area": d.area, "id": d.id, "vm": d.o.vm, "platform": d.plat, "ok": d.failure == "",
+		"failure": d.failure, "seconds": time.Since(d.t0).Seconds(), "started": d.t0.Format(time.RFC3339)}, "", "  ")
+	os.WriteFile(filepath.Join(d.dir, "ergebnis.json"), data, 0o644)
+	if d.failure != "" {
+		return 1
+	}
+	return 0
+}
+
+// ---- cases and the guest -----------------------------------------------------------------------
+
+func loadCases(files fs.FS, area string) ([]caseDef, map[string]any, error) {
+	if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(area) {
+		return nil, nil, fmt.Errorf("unbekannter Bereich „%s“", area)
+	}
+	raw, err := fs.ReadFile(files, area+"/faelle.json")
+	if err != nil {
+		return nil, nil, fmt.Errorf("unbekannter Bereich „%s“", area)
+	}
+	var doc struct {
+		Faelle []caseDef `json:"faelle"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, nil, err
+	}
+	var bank map[string]any
+	if b, err := fs.ReadFile(files, area+"/daten/bank.json"); err == nil {
+		json.Unmarshal(b, &bank)
+	}
+	return doc.Faelle, bank, nil
+}
+
+// textOf: the made-up text a case types (its args name it in daten/bank.json).
+func textOf(bank map[string]any, args map[string]any) string {
+	for _, part := range []string{"text", "verbessern"} {
+		name, _ := args[part].(string)
+		list, _ := bank[part].([]any)
+		for _, x := range list {
+			if m, _ := x.(map[string]any); m != nil && m["fall"] == name {
+				t, _ := m["text"].(string)
+				return t
+			}
+		}
+	}
+	return ""
+}
+
+func guestCommand(plat, python, script, out string) func(args ...string) []string {
+	return func(args ...string) []string {
+		args = append(append([]string{}, args...), "--aus", out)
+		if python != "" && script != "" {
+			return append([]string{python, script}, args...)
+		}
+		if plat == "windows" {
+			quoted := make([]string, len(args))
+			for i, a := range args {
+				quoted[i] = "'" + strings.ReplaceAll(a, "'", "''") + "'"
+			}
+			return []string{"powershell", "-NoProfile", "-Command",
+				`& "$env:APPDATA\opencode\python-env\uebersetzungen\venv\Scripts\python.exe" "$env:USERPROFILE\abnahme\abnahme.py" ` + strings.Join(quoted, " ")}
+		}
+		return append([]string{"/bin/sh", "-c",
+			`exec "$HOME/.config/opencode/python-env/uebersetzungen/venv/bin/python" "$HOME/abnahme/abnahme.py" "$@"`, "sh"}, args...)
+	}
+}
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout)) }
+
+func run(argv []string, out io.Writer) int {
+	fl := flag.NewFlagSet("abnahme-gui", flag.ContinueOnError)
+	fl.SetOutput(out)
+	vm := fl.String("vm", "", "the test VM (osmates name), e.g. win-test")
+	plat := fl.String("plattform", "", "mac or windows (the guest)")
+	fall := fl.String("fall", "", "<area>/<id> of a GUI case")
+	liste := fl.String("liste", "", "the GUI cases of an area")
+	aus := fl.String("aus", filepath.Join(os.TempDir(), "abnahme-gui"), "folder on the host for report and screenshots")
+	bin := fl.String("osmates", "/Applications/OSMates.app/Contents/Helpers/osmates", "the osmates command line")
+	gPy := fl.String("gast-python", "", "Python in the guest (default: the area's environment)")
+	gScript := fl.String("gast-abnahme", "", "abnahme.py in the guest (default: ~/abnahme/abnahme.py)")
+	gOut := fl.String("gast-aus", "", "result folder in the guest (default: the shared folder abn-aus)")
+	faelle := fl.String("faelle", "", "a folder with the cases instead of the built-in ones (development)")
+	if err := fl.Parse(argv); err != nil {
+		return 2
+	}
+	var files fs.FS = abnahme.Files
+	if *faelle != "" {
+		files = os.DirFS(*faelle)
+	}
+	if *liste != "" {
+		cases, _, err := loadCases(files, *liste)
+		if err != nil {
+			fmt.Fprintln(out, "ERGEBNIS: FEHLER –", err)
+			return 1
+		}
+		for _, c := range cases {
+			if c.Code == "gui" {
+				fmt.Fprintf(out, "%-28s %-6s %4ds  %d Schritte  %s\n", c.ID, c.Plat, c.Limit, len(c.Steps)+2, c.Title)
+			}
+		}
+		return 0
+	}
+	area, id, _ := strings.Cut(*fall, "/")
+	if *vm == "" || id == "" || (*plat != "mac" && *plat != "windows") {
+		fmt.Fprintln(out, "abnahme-gui --vm <name> --plattform mac|windows --fall <bereich>/<id> [--aus <ordner>]")
+		return 2
+	}
+	cases, bank, err := loadCases(files, area)
+	if err != nil {
+		fmt.Fprintln(out, "ERGEBNIS: FEHLER –", err)
+		return 1
+	}
+	var c *caseDef
+	for i := range cases {
+		if cases[i].ID == id && cases[i].Code == "gui" {
+			c = &cases[i]
+		}
+	}
+	if c == nil {
+		fmt.Fprintf(out, "ERGEBNIS: FEHLER – kein GUI-Fall „%s“ in %s (die Fälle zeigt --liste %s)\n", id, area, area)
+		return 1
+	}
+	if c.Plat != "both" && c.Plat != *plat {
+		fmt.Fprintf(out, "ERGEBNIS: ok – übersprungen: nur für %s\n", c.Plat)
+		return 0
+	}
+	dir := filepath.Join(*aus, area, id)
+	os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fmt.Fprintln(out, "ERGEBNIS: FEHLER –", err)
+		return 1
+	}
+	vars := map[string]string{"abn": "/Users/Shared/abn", "sep": "/", "alles": "cmd+a"}
+	guestOut := "/Users/Shared/abn-aus"
+	if *plat == "windows" {
+		vars = map[string]string{"abn": `C:\Users\Public\abn`, "sep": `\`, "alles": "ctrl+a"}
+		guestOut = `C:\Users\Public\abn-aus`
+	}
+	if *gOut != "" {
+		guestOut = *gOut
+	}
+	vars["text"] = textOf(bank, c.Args)
+	if cl, _ := bank["cloud"].(map[string]any); cl != nil {
+		vars["cloudtext"], _ = cl["text"].(string)
+	}
+	limit := c.Limit
+	if limit <= 0 {
+		limit = 180
+	}
+	if s := os.Getenv("ABNAHME_LIMIT_S"); s != "" {
+		limit, _ = strconv.Atoi(s)
+	}
+	d := &driver{o: osm{bin: *bin, vm: *vm}, plat: *plat, area: area, id: id, dir: dir, c: *c, vars: vars,
+		guest: guestCommand(*plat, *gPy, *gScript, guestOut), out: out, report: &bytes.Buffer{}, t0: time.Now(),
+		poll: time.Second, lookup: 15 * time.Second, pause: 1500 * time.Millisecond}
+	d.deadline = d.t0.Add(time.Duration(limit) * time.Second)
+	if os.Getenv("ABNAHME_GUI_SCHNELL") != "" { // the self-test
+		d.poll, d.pause, d.lookup = 20*time.Millisecond, 10*time.Millisecond, 500*time.Millisecond
+	}
+	return d.run()
+}

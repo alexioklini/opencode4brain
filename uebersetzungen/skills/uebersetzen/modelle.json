@@ -1,0 +1,10 @@
+{
+  "hinweis": "Die Modelle, die die Seite »Übersetzungen« anbietet (brain-setup liest diese Datei). »lokal«: das erste ist die Vorgabe; »modelle« nennt je Zweck das Modell des Routers (übersetzen, schreiben, texterkennung), ohne »modelle« gilt der Name selbst (ein Name aus opencode.json) für alles. Lokal oder Cloud entscheidet is_local des Routers.",
+  "lokal": [
+    {"id": "apple", "name": "Apple (auf dem M4)", "modelle": {"uebersetzen": "apple-translate", "schreiben": "apple-fm-system", "texterkennung": "apple-vision-ocr"}},
+    {"id": "canto-4", "name": "Canto 4 (Lokal)"}
+  ],
+  "cloud": [
+    {"id": "rhapsody-4.1", "name": "Rhapsody 4.1"}
+  ]
+}

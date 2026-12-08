@@ -1072,9 +1072,14 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   (`llm-router/router/proxy.py`). Lokal sind die Dienste auf dem M4: `apple-fm-agent` (Apple
   Translation `apple-translate`, Apple Foundation Models `apple-fm-system`), `local-mlx-whisper`
   und `apple-speech`.
-- Die App liest die Modellliste und nimmt nur Modelle mit `is_local: true`
-  (`uPick` in `setup/uebersetzungen.go`). Ein in den Einstellungen gewähltes Cloud-Modell wird
-  abgelehnt: „Das gewählte Modell läuft nicht lokal; Übersetzungen nutzen nur lokale Modelle.“
+- Welche Modelle die Seite anbietet, gibt das Plugin vor (seit 0.21.3,
+  `uebersetzungen/skills/uebersetzen/modelle.json`): Lokal „Apple (auf dem M4)“ (je Auftrag
+  `apple-translate` oder `apple-fm-system`) und „Canto 4 (Lokal)“ (`canto-4`), Cloud nur
+  „Rhapsody 4.1“. Die App prüft jeden Eintrag gegen die Modellliste des Routers: ein lokaler
+  Eintrag nur mit `is_local: true`, ein Cloud-Eintrag nur mit `false`; sonst wird er nicht
+  angeboten (eine Zeile im Protokoll). Eine Einstellung außerhalb der Liste (etwa ein früher
+  gewähltes Cloud-Modell) gilt als die Vorgabe „Apple“ – nie als Cloud
+  (`uResolve` in `setup/uebersetzungen_modelle.go`, danach `uPick`).
   Fehlt ein lokales Modell, kommt eine Meldung, kein Ausweichen in die Cloud.
 - Deshalb läuft hier kein Dienstaufruf: Der Inhalt verlässt den M4 nicht. Das entspricht der
   Regel für `localModels` oben – nur nimmt die App die Kennzeichnung des Routers statt der Plugin-Option.

@@ -562,7 +562,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "uebersetzungen/start", "uebersetzungen/delete", "uebersetzungen/settings", "uebersetzungen/chat", "uebersetzungen/open", "uebersetzungen/alternativen",
 		"uebersetzungen/live/start", "uebersetzungen/live/stop", "uebersetzungen/cancel":
 		// The user's own translations with the local models (uebersetzungen.go), like a chat: no admin key.
-		a.uebersetzungenAction(w, path, req.Ue)
+		a.uebersetzungenAction(w, path, req.Ue, uCleanTrace(r.Header.Get("X-Request-Id")))
 		return
 	case "pii":
 		// The review of new findings in the chat: the user's own decision, no admin key.

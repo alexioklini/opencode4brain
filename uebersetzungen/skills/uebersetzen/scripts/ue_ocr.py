@@ -154,7 +154,8 @@ def _router(path):
     body = json.dumps({"model": ROUTER_MODEL, "stream": False,
                        "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": data}}]}]}).encode()
     request = urllib.request.Request(url + "/chat/completions", data=body, method="POST",
-                                     headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+                                     headers=dict({"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                                                  **({"X-Request-Id": os.environ["UEBERSETZEN_REQUEST_ID"]} if os.environ.get("UEBERSETZEN_REQUEST_ID") else {})))
     try:
         with urllib.request.urlopen(request, timeout=300) as res:
             answer = json.loads(res.read().decode("utf-8"))

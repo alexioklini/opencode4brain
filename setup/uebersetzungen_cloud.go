@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-// The bank QA (uebersetzungen/test/qa-bank/run.py) proves what left the device: while the file
+// The acceptance cases of »Übersetzungen« (abnahme/uebersetzungen) proves what left the device: while the file
 // »qa-protokoll« lies in ~/.brain-setup/uebersetzungen/, each cloud call of a job is written to
 // qa/<job>.jsonl – only the masked text that was sent and the cloud's answer, both with
 // placeholders, never the real values. »platzhalter-verlieren« in the file makes the answer lose
@@ -71,6 +71,7 @@ type uGuard struct {
 	session string
 	notify  func(reviewNotice) // a review is waiting: the window shows the dialog
 	client  *http.Client
+	trace   *uTrace
 }
 
 func (e *env) uNewGuard(jobID string, notify func(reviewNotice)) (*uGuard, error) {
@@ -78,7 +79,7 @@ func (e *env) uNewGuard(jobID string, notify func(reviewNotice)) (*uGuard, error
 	if o.Off || o.URL == "" || o.Key == "" {
 		return nil, fmt.Errorf("Cloud-Modelle gibt es hier nur mit PII-Schutz – er ist auf diesem Gerät nicht eingerichtet. Bitte lokal übersetzen.")
 	}
-	return &uGuard{opts: o, session: "uebersetzung-" + jobID, notify: notify, client: &http.Client{Timeout: 60 * time.Second}}, nil
+	return &uGuard{opts: o, session: "uebersetzung-" + jobID, notify: notify, client: &http.Client{Timeout: 60 * time.Second}, trace: e.ueTrace}, nil
 }
 
 func (g *uGuard) call(method, path string, body any, out any) error {
@@ -89,12 +90,31 @@ func (g *uGuard) call(method, path string, body any, out any) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+g.opts.Key)
 	req.Header.Set("Content-Type", "application/json")
+	if id := g.trace.header(); id != "" {
+		req.Header.Set("X-Request-Id", id)
+	}
+	start := time.Now()
 	res, err := g.client.Do(req)
 	if err != nil {
+		g.trace.add(uDiag{At: start, Kind: "pii", What: method + " " + uPIIPath(path), Error: err.Error(), Ms: uSince(start)})
 		return fmt.Errorf("Der PII-Dienst ist gerade nicht erreichbar; es wurde nichts an die Cloud gesendet.")
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	// Of an error only the service's code, never its text: it may quote what was checked.
+	d := uDiag{At: start, Kind: "pii", What: method + " " + uPIIPath(path), Status: res.StatusCode, Ms: uSince(start)}
+	if res.StatusCode >= 300 {
+		var m struct {
+			Error  any `json:"error"`
+			Detail any `json:"detail"`
+		}
+		if json.Unmarshal(raw, &m) == nil {
+			if s, ok := m.Error.(string); ok && len(s) < 80 {
+				d.Error = s
+			}
+		}
+	}
+	g.trace.add(d)
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("Der PII-Dienst hat die Prüfung abgelehnt (%d); es wurde nichts an die Cloud gesendet.", res.StatusCode)
 	}
@@ -212,7 +232,7 @@ func (e *env) uCloudModel(set uSettings) (uModel, error) {
 			return m, nil
 		}
 	}
-	if set.CloudModel != "" {
+	if set.CloudModel != "" && set.CloudModel != "-" {
 		return uModel{}, fmt.Errorf("Das gewählte Cloud-Modell „%s“ ist nicht verfügbar.", set.CloudModel)
 	}
 	return uModel{}, fmt.Errorf("Es ist kein Cloud-Modell verfügbar.")
@@ -258,7 +278,7 @@ func (e *env) uDocumentCloud(j *uJob, o uOpts, work string, parts int, progress 
 	if err != nil {
 		return err
 	}
-	m, err := e.uCloudModel(e.uLoadSettings())
+	m, err := e.uCloudModel(e.uResolve(e.uLoadSettings()))
 	if err != nil {
 		return err
 	}
@@ -295,4 +315,10 @@ func (e *env) uDocumentCloud(j *uJob, o uOpts, work string, parts int, progress 
 	}
 	j.Output = out
 	return nil
+}
+
+// uPIIPath: the path of a PII call without the session's id or a query.
+func uPIIPath(path string) string {
+	path, _, _ = strings.Cut(path, "?")
+	return regexp.MustCompile(`/(sessions|review)/[^/]+`).ReplaceAllString(path, "/$1/…")
 }

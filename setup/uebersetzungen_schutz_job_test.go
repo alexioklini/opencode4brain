@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -28,11 +29,19 @@ func TestUebersetzungenModelNamesFromOpencode(t *testing.T) {
 	if j.State != "done" || j.Model != "canto-4" || f.calls[len(f.calls)-1] != "qwen3.6-35b-a3b:16gb" {
 		t.Fatalf("%+v %v", j, f.calls)
 	}
-	// rhapsody-4.1 is a cloud model: never for »Lokal«.
-	e.uSaveSettings(uSettings{Target: "de", TextModel: "rhapsody-4.1"})
-	if j = uRunJob(t, e, uRequest{Kind: "text", Text: "Hallo", To: "en", Style: "formell"}); j.State != "failed" || !strings.Contains(j.Error, "nicht lokal") {
+	// rhapsody-4.1 is a cloud model: never for »Lokal« – the default (Apple) instead.
+	e.uSaveSettings(uSettings{Target: "de", Model: "rhapsody-4.1"})
+	if j = uRunJob(t, e, uRequest{Kind: "text", Text: "Hallo", To: "en", Style: "formell"}); j.State != "done" || j.Model != "apple-fm-system" {
 		t.Fatalf("%+v", j)
 	}
+	// An entry whose router model is on the wrong side is not offered.
+	os.MkdirAll(e.uSkillDir(), 0o755)
+	os.WriteFile(filepath.Join(e.uSkillDir(), "modelle.json"), []byte(`{"lokal": [{"id": "apple", "name": "Apple", "modelle": {"uebersetzen": "apple-translate", "schreiben": "apple-fm-system"}},
+		{"id": "rhapsody-4.1", "name": "falsch"}], "cloud": [{"id": "canto-4", "name": "falsch"}]}`), 0o600)
+	if local, cloud := e.uChoices(); len(local) != 1 || len(cloud) != 0 {
+		t.Fatalf("%+v %+v", local, cloud)
+	}
+	os.Remove(filepath.Join(e.uSkillDir(), "modelle.json"))
 	m, err := e.uCloudModel(uSettings{CloudModel: "rhapsody-4.1"})
 	if err != nil || m.target() != "deepseek-v4" || m.Local {
 		t.Fatalf("%+v %v", m, err)

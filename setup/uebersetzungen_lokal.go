@@ -279,6 +279,14 @@ type uProc struct {
 	stdin  io.WriteCloser
 	events chan uEv
 	done   chan error
+	mu     sync.Mutex
+	tail   []string // the last lines it wrote to stderr (not its progress)
+}
+
+func (p *uProc) stderrTail() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return strings.Join(p.tail, "\n")
 }
 
 func uEngineStart(ctx context.Context, argv []string, live bool) (*uProc, error) {
@@ -337,7 +345,13 @@ func uEngineStart(ctx context.Context, argv []string, live bool) (*uProc, error)
 				done, _ := strconv.ParseFloat(f[1], 64)
 				total, _ := strconv.ParseFloat(f[2], 64)
 				p.events <- uEv{Event: "fortschritt", Done: done, Total: total}
+				continue
 			}
+			p.mu.Lock()
+			if p.tail = append(p.tail, s.Text()); len(p.tail) > 40 {
+				p.tail = p.tail[1:]
+			}
+			p.mu.Unlock()
 		}
 	}()
 	go func() {
@@ -389,15 +403,33 @@ func uCollect(ctx context.Context, p *uProc, on func(uEv)) (string, string, []uS
 
 // uTranscribeHere: an audio file to text on this device, in a process for this job only.
 func (e *env) uTranscribeHere(ctx context.Context, en *uEngine, file, from string, progress func(float64)) (string, string, []uSeg, error) {
-	p, err := uEngineStart(ctx, en.args("datei", file, from), false)
+	argv := en.args("datei", file, from)
+	start := time.Now()
+	p, err := uEngineStart(ctx, argv, false)
 	if err != nil {
+		e.ueTrace.add(uDiag{At: start, Kind: "script", What: filepath.Base(argv[0]) + " datei", Status: -1, Error: err.Error()})
 		return "", "", nil, err
 	}
-	return uCollect(ctx, p, func(ev uEv) {
+	text, lang, segs, err := uCollect(ctx, p, func(ev uEv) {
 		if ev.Event == "fortschritt" && ev.Total > 0 && progress != nil {
 			progress(ev.Done / ev.Total)
 		}
 	})
+	what := filepath.Base(argv[0])
+	for _, a := range argv[1:] {
+		if strings.HasSuffix(a, ".py") {
+			what = filepath.Base(a)
+		}
+	}
+	d := uDiag{At: start, Kind: "script", What: what + " datei", Stderr: p.stderrTail(), Ms: uSince(start)}
+	if p.cmd.ProcessState != nil {
+		d.Status = p.cmd.ProcessState.ExitCode()
+	}
+	if err != nil {
+		d.Error = err.Error()
+	}
+	e.ueTrace.add(d)
+	return text, lang, segs, err
 }
 
 // ---- live recording ---------------------------------------------------------------------------
@@ -546,7 +578,7 @@ func (a *appServer) uebersetzungenLive(w http.ResponseWriter, path string, r uRe
 	e := a.base
 	switch path {
 	case "uebersetzungen/live/start":
-		set := e.uLoadSettings()
+		set := e.uResolve(e.uLoadSettings())
 		en := e.uSpeechEngine(set)
 		if !en.speaks(r.From) {
 			// Recorded here, turned into text by the router's local speech model at the end.

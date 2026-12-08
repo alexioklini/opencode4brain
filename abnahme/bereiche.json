@@ -1,0 +1,7 @@
+{
+  "hinweis": "Die Bereiche der Abnahme und die Test-VMs, auf denen jeder betroffene Bereich vor »--promote stable« bestanden sein muss (setup/build.mjs, abnahme/gate.mjs).",
+  "vms": ["mac-test", "win-test"],
+  "bereiche": {
+    "uebersetzungen": {"titel": "Übersetzungen: Text, Verbessern, Dokumente mit Texterkennung, Sprache, Cloud mit PII-Prüfung, Fenster, Modelle"}
+  }
+}

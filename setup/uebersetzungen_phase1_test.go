@@ -85,7 +85,7 @@ func uWithPII(t *testing.T, e *env) *uFakePII {
 	srv := httptest.NewServer(f.handler())
 	t.Cleanup(srv.Close)
 	cfg := e.configDir()
-	os.WriteFile(filepath.Join(cfg, "opencode.json"), []byte(`{"plugin": [["opencode4brain", {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}]]}`), 0o600)
+	os.WriteFile(filepath.Join(cfg, "opencode.json"), []byte(`{"plugin": [["opencode4brain", {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}]], "provider": {"llmrouter": {"models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4 (Lokal)"}, "rhapsody-4.1": {"id": "deepseek-v4", "name": "Rhapsody 4.1"}}}}}`), 0o600)
 	os.WriteFile(filepath.Join(cfg, "piivault.url"), []byte(srv.URL+"\n"), 0o600)
 	os.WriteFile(filepath.Join(cfg, "nutzer.key"), []byte("nutzer\n"), 0o600)
 	return f
@@ -100,7 +100,7 @@ func TestUebersetzungenCloudMasksAndPutsTheValuesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	j = e.uRunWith(j, func() {}, func(n reviewNotice) { notices = append(notices, n) })
-	if j.State != "done" || j.Model != "deepseek-v4" || j.Where != "cloud" {
+	if j.State != "done" || j.Model != "rhapsody-4.1" || j.Where != "cloud" {
 		t.Fatalf("%+v", j)
 	}
 	// The cloud model saw only placeholders, was told to keep them, and the user reads the real values.
@@ -139,7 +139,7 @@ func TestUebersetzungenCloudOnlyWithProtection(t *testing.T) {
 	}
 	uWithPII(t, e)
 	view = (&appServer{base: e}).uebersetzungenView(true)
-	if c := view["cloud_models"].([]uModel); len(c) != 1 || c[0].ID != "deepseek-v4" {
+	if c := view["cloud_models"].([]uModel); len(c) != 1 || c[0].ID != "rhapsody-4.1" || c[0].Name != "Rhapsody 4.1" {
 		t.Fatalf("%+v", c)
 	}
 	// Strictly confidential stays here.

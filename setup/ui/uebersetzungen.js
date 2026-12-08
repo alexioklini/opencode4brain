@@ -46,7 +46,43 @@ function ueEvent() {
 function ueJob(id) {
   return id ? ((state.ue || {}).jobs || []).filter(function (j) { return j.id === id; })[0] : null;
 }
-function ueRunning() { return ((state.ue || {}).jobs || []).filter(function (j) { return j.state === 'running' && !j.live; }).length; }
+// ueRunList: the jobs that run now – from the window, a chat's skill or another program alike.
+function ueRunList() { return ((state.ue || {}).jobs || []).filter(function (j) { return j.state === 'running' && !j.live; }); }
+function ueRunning() { return ueRunList().length; }
+// ueArea: what a job is, in words.
+function ueArea(j) {
+  if (j.kind === 'dokument') return /\.(png|jpe?g|heic|tiff?|bmp)$/i.test(j.file || j.title || '') ? 'Bild' : 'Dokument';
+  return { text: 'Text', verbessern: 'Verbessern', audio: 'Audio' }[j.kind] || '';
+}
+function ueShort(j) {
+  var t = j.file ? baseName(j.file) : String(j.title || j.input || '').replace(/\s+/g, ' ').trim();
+  return t.length > 48 ? t.slice(0, 47) + '…' : t;
+}
+function ueSince(iso) {
+  var s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  return s < 60 ? s + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' min';
+}
+// ueRunStrip: »Läuft« – each running job with its area, languages, how far it is and »Abbrechen«; a click opens it.
+function ueRunStrip() {
+  var list = ueRunList();
+  if (!list.length) return '';
+  return '<div class="card list-card ue-run"><div class="ue-run-head">Läuft</div>' + list.map(function (j) {
+    var langs = j.kind === 'verbessern' ? '' : (ueLang(j.from) || 'Erkannt') + (j.to ? ' → ' + ueLang(j.to) : '');
+    var step = /\d+ von \d+/.test(j.phase || '') ? (j.phase.match(/\d+ von \d+/) || [''])[0] : j.progress ? Math.round(j.progress * 100) + ' %' : (j.phase || '');
+    var bar = j.progress ? '<span class="ue-run-bar"><span style="width:' + Math.round(j.progress * 100) + '%"></span></span>' : '';
+    return '<div class="ue-run-row" data-ue-show="' + j.id + '" role="button" tabindex="0"><span class="spinner small"></span>' +
+      '<span class="ue-run-main"><b>' + esc(ueShort(j)) + '</b><span class="muted">' +
+      esc([ueArea(j), langs, j.where === 'cloud' ? 'Cloud' : 'Lokal'].filter(Boolean).join(' · ')) + '</span></span>' +
+      bar + '<span class="muted ue-run-step">' + esc(step) + '</span><span class="muted ue-run-time" data-ue-since="' + esc(j.created) + '">' + ueSince(j.created) + '</span>' +
+      '<button class="btn btn-sm btn-ghost" data-ue-cancel="' + j.id + '">Abbrechen</button></div>';
+  }).join('') + '</div>';
+}
+// The time beside a running job counts on without drawing the page anew.
+if (typeof document !== 'undefined') {
+  setInterval(function () {
+    document.querySelectorAll('[data-ue-since]').forEach(function (el) { el.textContent = ueSince(el.dataset.ueSince); });
+  }, 1000);
+}
 function ueLang(code) {
   var l = ((state.ue || {}).languages || []).filter(function (x) { return x.code === code; })[0];
   return l ? l.name : '';
@@ -56,10 +92,13 @@ function ueLang(code) {
 
 function ueSide() {
   if (!state.ue || !state.ue.installed) return '';
-  var busy = ueRunning();
+  var list = ueRunList();
+  // »2 Übersetzungen laufen: Darlehensvertrag.docx, …« on hovering the spinner
+  var hint = list.length === 1 ? 'Eine Übersetzung läuft: ' : list.length + ' Übersetzungen laufen: ';
+  hint += list.slice(0, 3).map(ueShort).join(', ') + (list.length > 3 ? ', …' : '');
   return '<div class="item menu-item' + (isView('uebersetzungen') ? ' on' : '') + '" data-go="uebersetzungen" role="button" tabindex="0">' + tile('translate', 'slate') +
     '<span class="item-main"><span class="item-title">Übersetzungen</span></span>' +
-    (busy ? '<span class="spinner small"></span>' : '') + '</div>';
+    (list.length ? '<span class="spinner small" title="' + esc(hint) + '"></span>' : '') + '</div>';
 }
 
 // ---- changes between two texts (Text verbessern) -------------------------------------------
@@ -116,18 +155,18 @@ function ueWhere(d) {
   return '<div class="seg ue-where"><button class="' + (d.where !== 'cloud' ? 'on' : '') + '" data-ue-where="lokal" title="Bleibt auf dem Gerät und im Firmennetz">Lokal</button>' +
     '<button class="' + (d.where === 'cloud' ? 'on' : '') + '" data-ue-where="cloud" title="Mit Prüfung auf persönliche Daten wie im Chat">Cloud</button></div>';
 }
-// ueModelSelect: the model that writes (style, address, improving) – local ones for »Lokal«, the cloud ones for »Cloud«.
+// ueModelSelect: the models the plugin names (uebersetzungen/skills/uebersetzen/modelle.json) – the local ones
+// for »Lokal«, the cloud one for »Cloud«; nothing else the router has.
+function ueModelOptions(list, value) {
+  return list.map(function (m) {
+    return '<option value="' + esc(m.id) + '"' + (m.id === value ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+  }).join('');
+}
 function ueModelSelect(d) {
   var s = (state.ue || {}).settings || {}, cloud = d.where === 'cloud';
-  var list = cloud ? (state.ue.cloud_models || []) : (state.ue.models || []).filter(function (m) {
-    var c = m.capabilities || [];
-    return c.indexOf('translate') < 0 && c.indexOf('transcription') < 0 && !/^whisper-/.test(m.id);
-  });
-  if (!list.length) return '';
-  var value = cloud ? s.cloud_model : s.text_model;
-  return '<select id="ue-model" title="Modell">' + '<option value="">Modell automatisch</option>' + list.map(function (m) {
-    return '<option value="' + esc(m.id) + '"' + (m.id === value ? ' selected' : '') + '>' + esc(m.name) + '</option>';
-  }).join('') + '</select>';
+  var list = cloud ? (state.ue.cloud_models || []) : (state.ue.models || []);
+  if (list.length < 2) return '';
+  return '<select id="ue-model" title="Modell">' + ueModelOptions(list, cloud ? s.cloud_model : s.model) + '</select>';
 }
 // ueCloud: what »Cloud« means, before it is used for this job.
 function ueCloud(done) {
@@ -243,8 +282,9 @@ function uePage() {
   if (!state.ue) return head + '<div class="loading small"><div class="spinner"></div></div>';
   var d = ueState(), j = ueJob(d.job);
   var tabs = '<div class="ue-head"><div class="seg">' + UE_TABS.map(function (t) {
-    return '<button class="' + (t[0] === d.tab ? 'on' : '') + '" data-ue-tab="' + t[0] + '">' + t[1] + '</button>';
-  }).join('') + '</div>' + (d.tab === 'glossar' ? '' : ueWhere(d)) + '</div>';
+    var busy = ueRunList().some(function (j) { return j.kind === t[0]; });
+    return '<button class="' + (t[0] === d.tab ? 'on' : '') + '" data-ue-tab="' + t[0] + '">' + t[1] + (busy ? '<span class="ue-dot" title="Läuft"></span>' : '') + '</button>';
+  }).join('') + '</div>' + (d.tab === 'glossar' ? '' : ueWhere(d)) + '</div>' + ueRunStrip();
   var warn = state.ue.models_error ? '<div class="callout err">' + icon('alert') + '<span>' + esc(state.ue.models_error) + '</span></div>' : '';
   if (d.tab === 'glossar') return '<div class="ue-page">' + head + warn + tabs + ueGlossaryTab(d) + '</div>';
   var body = d.tab === 'text' || d.tab === 'verbessern' ? ueTextTab(d, j) : ueFileTab(d, j);
@@ -406,30 +446,18 @@ function ueSaveSettings(next, done, quiet) {
   }).catch(function (e) { toast(e.message); });
 }
 function ueSettings() {
-  var s = (state.ue || {}).settings || {}, models = (state.ue || {}).models || [];
-  var pick = function (id, value, fits) {
-    return '<select id="' + id + '"><option value="">Automatisch</option>' + models.filter(fits).map(function (m) {
-      return '<option value="' + esc(m.id) + '"' + (m.id === value ? ' selected' : '') + '>' + esc(m.name) + '</option>';
-    }).join('') + '</select>';
-  };
-  var has = function (m, c) { return (m.capabilities || []).indexOf(c) >= 0; };
-  var speech = function (m) { return has(m, 'transcription') || /^whisper-/.test(m.id); };
-  var writes = function (m) { return !has(m, 'translate') && !speech(m); };
-  sheet('<h2>Einstellungen</h2>' +
+  var s = (state.ue || {}).settings || {}, models = (state.ue || {}).models || [], clouds = (state.ue || {}).cloud_models || [];
+  sheet('<div class="sheet-head"><div class="sheet-title">Einstellungen</div></div><div class="sheet-body">' +
     '<div class="field"><label>Bevorzugte Zielsprache</label>' + ueLangSelect('ues-target', s.target || 'de', false) + '</div>' +
-    '<div class="field"><label>Übersetzen</label>' + pick('ues-model', s.model, function (m) { return !speech(m); }) + '</div>' +
-    '<div class="field"><label>Schreiben, Stil und Anrede</label>' + pick('ues-text', s.text_model, writes) + '</div>' +
+    (models.length ? '<div class="field"><label>Modell</label><select id="ues-model">' + ueModelOptions(models, s.model) + '</select></div>' : '') +
     '<div class="field"><label>Audio in Text</label><select id="ues-engine"><option value="">Auf diesem Gerät</option><option value="m4"' +
     (s.audio_engine === 'm4' ? ' selected' : '') + '>Auf dem Server der Firma</option></select></div>' +
-    '<div class="field" id="ues-speech-field"' + (s.audio_engine === 'm4' ? '' : ' hidden') + '><label>Modell auf dem Server</label>' + pick('ues-speech', s.speech_model, speech) + '</div>' +
-    (((state.ue || {}).cloud_models || []).length ? '<div class="field"><label>Cloud-Modell</label><select id="ues-cloud"><option value="">Automatisch</option>' +
-      state.ue.cloud_models.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === s.cloud_model ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select></div>' : '') +
-    '<div class="sheet-foot"><div class="right"><button class="btn" id="ues-cancel">Abbrechen</button><button class="btn btn-primary" id="ues-save">Speichern</button></div></div>');
+    (clouds.length ? '<div class="field"><label>Cloud-Modell</label><select id="ues-cloud">' + ueModelOptions(clouds, s.cloud_model) + '</select></div>' : '') +
+    '</div><div class="sheet-foot"><div class="right"><button class="btn" id="ues-cancel">Abbrechen</button><button class="btn btn-primary" id="ues-save">Speichern</button></div></div>');
   $('ues-cancel').onclick = closeSheet;
-  $('ues-engine').onchange = function () { $('ues-speech-field').hidden = $('ues-engine').value !== 'm4'; };
   $('ues-save').onclick = function () {
-    var next = { target: $('ues-target').value, model: $('ues-model').value, text_model: $('ues-text').value, speech_model: $('ues-speech').value,
-      audio_engine: $('ues-engine').value, cloud_model: $('ues-cloud') ? $('ues-cloud').value : s.cloud_model || '', glossary: s.glossary || [] };
+    var next = { target: $('ues-target').value, model: $('ues-model') ? $('ues-model').value : s.model || '', audio_engine: $('ues-engine').value,
+      cloud_model: $('ues-cloud') ? $('ues-cloud').value : s.cloud_model || '', glossary: s.glossary || [] };
     ueSaveSettings(next, function () { ueState().to = next.target; closeSheet(); ueRedraw(); });
   };
 }
@@ -445,7 +473,7 @@ function bindUe() {
   });
   if ($('ue-model')) $('ue-model').onchange = function () {
     var next = Object.assign({}, (state.ue || {}).settings || {});
-    next[d.where === 'cloud' ? 'cloud_model' : 'text_model'] = $('ue-model').value;
+    next[d.where === 'cloud' ? 'cloud_model' : 'model'] = $('ue-model').value;
     ueSaveSettings(next, null, true);
   };
   if ($('ue-translate')) $('ue-translate').onchange = function () { ueTake(); ueRedraw(); };
@@ -473,6 +501,18 @@ function bindUe() {
       ueTake();
       if (b.dataset.ueWhere !== 'cloud') { d.where = ''; ueRedraw(); return; }
       ueCloud(function (yes) { d.where = yes ? 'cloud' : ''; ueRedraw(); });
+    };
+  });
+  main.querySelectorAll('[data-ue-show]').forEach(function (row) {
+    row.onclick = function (ev) {
+      if (ev.target.closest('[data-ue-cancel]')) return;
+      var j = ueJob(row.dataset.ueShow);
+      if (!j) return;
+      ueTake();
+      d.tab = j.kind; d.job = j.id;
+      if (j.file) d.file = j.file;
+      if (j.kind === 'text' || j.kind === 'verbessern') d.text = j.input || d.text;
+      drawPane();
     };
   });
   main.querySelectorAll('[data-ue-cancel]').forEach(function (b) {

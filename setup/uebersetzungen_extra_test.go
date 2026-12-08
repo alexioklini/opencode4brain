@@ -47,7 +47,7 @@ func TestUebersetzungenLiveReplaces(t *testing.T) {
 	start := func(r uRequest) uJob {
 		raw, _ := json.Marshal(r)
 		w := httptest.NewRecorder()
-		a.uebersetzungenAction(w, "uebersetzungen/start", raw)
+		a.uebersetzungenAction(w, "uebersetzungen/start", raw, "")
 		var j uJob
 		json.Unmarshal(w.Body.Bytes(), &j)
 		for i := 0; i < 200; i++ {

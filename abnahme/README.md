@@ -1,0 +1,153 @@
+# Abnahme
+
+Die Abnahme prüft die laufende Brain-Agent-App auf den Test-VMs (`mac-test`, `win-test`), so wie
+jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle. Ein Stand von
+`beta` geht erst nach `stable`, wenn jeder betroffene Bereich auf beiden VMs bestanden ist
+(`protokoll.md`, geprüft von `node setup/build.mjs --promote stable`).
+
+## Regeln
+
+- **Ein Fall je InfraScout-Auftrag.** Nach jedem Fall werden Ausgabe, Protokoll und Dateien
+  angesehen, erst dann kommt der nächste. `--alle` ist nur für die Entwicklung.
+- **Nur erfundene Daten** (`<bereich>/daten/`): erfundene Namen, Konten, Adressen.
+- **Keine Geheimnisse.** Port und Token kommen aus `~/.brain-setup/app.json` und werden nie
+  ausgegeben; jede Zeile eines Berichts läuft durch `mask()` (`lib/runner.py`).
+- **Jeder Fall steht für sich.** Er stellt seine Einstellungen und PII-Entscheidungen selbst her und
+  setzt sie danach zurück; er hängt nicht davon ab, dass ein anderer Fall gelaufen ist.
+- **Kurz.** Höchstens 3 Minuten je Fall (`limit_s`). Wer länger wartet, endet mit FEHLER und sagt,
+  worauf er gewartet hat.
+
+## Aufruf
+
+Mit dem Python des Bereichs (für Dokumente mit PyMuPDF), auf macOS z. B.
+`~/.config/opencode/python-env/uebersetzungen/venv/bin/python`, unter Windows
+`%APPDATA%\opencode\python-env\uebersetzungen\venv\Scripts\python.exe`:
+
+```sh
+python abnahme.py --liste uebersetzungen                   # die Fälle, in der Reihenfolge des Laufs
+python abnahme.py --fall uebersetzungen/vor-modelle --aus <Ordner>
+python abnahme.py --diagnose uebersetzungen/vor-modelle --aus <Ordner>   # die Zusammenfassung noch einmal
+python abnahme.py --alle uebersetzungen --ohne fenster     # alle hintereinander (Entwicklung)
+```
+
+Die Ausgabe kommt Zeile für Zeile, mit Uhrzeit und Sekunden seit dem Start, in sechs Schritten
+(`Schritt 2/6: Fall · abn-<id>-2`: Vorbereitung, Fall, Aufräumen, Protokoll der App, Bildschirmfoto,
+Ergebnis). Wartet ein Fall auf einen Auftrag, kommt alle 15 s eine Zeile „wartet noch …“; so lässt
+sich ein mit `osmates vm exec --detach` gestarteter Fall mit `osmates job output` mitlesen.
+
+Ein Fall legt seine Dateien in `<aus>/<bereich>/<id>/` ab: `report.txt` mit den Schritten und ihrer
+Zeit, `result.json`, `screenshot.png` (wenn möglich) und die Ergebnisse, etwa die übersetzte Datei.
+Die letzte Zeile ist `ERGEBNIS: ok` oder `ERGEBNIS: FEHLER – <Grund>`, der Rückgabewert 0 oder 1.
+`--ohne fenster,pii` überspringt Fälle, die das brauchen (gilt als ok, „übersprungen“).
+
+## GUI-Fälle: das Fenster bedienen wie ein Mensch
+
+Fälle mit `"code": "gui"` (in `--liste` mit `[GUI]`) laufen nicht im Gast, sondern vom iMac-Host
+aus mit `abnahme-gui` (Go, statisch, darwin/arm64, ohne Abhängigkeiten; Quelle `gui/`, die Fälle
+sind eingebaut). Er bedient die VM über `osmates`:
+
+```sh
+abnahme-gui --liste uebersetzungen
+abnahme-gui --vm mac-test --plattform mac --fall uebersetzungen/gui-text-apple --aus ~/abnahme-gui
+abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-schuetzen --aus ~/abnahme-gui
+```
+
+- Ablauf: im Gast `abnahme.py --vorbereite <bereich>/<id>` (Einstellungen, PII-Entscheidungen, die
+  Dateien nach `/Users/Shared/abn` bzw. `C:\Users\Public\abn`, welche Aufträge schon da sind), dann
+  die `schritte`, dann im Gast `abnahme.py --pruefe <bereich>/<id>` (der Auftrag, den das Fenster
+  gestartet hat, geprüft mit der Funktion `pruefe` aus `faelle.py`; Aufräumen; `diagnose/` in
+  `<gast-aus>/<bereich>/<id>/pruefung/`). Die Prüfung läuft auch nach einem Fehler, damit
+  aufgeräumt wird.
+- Im Gast liegt `abnahme/` unter `~/abnahme` (Windows `%USERPROFILE%\abnahme`) und läuft mit dem
+  Python des Bereichs; anders mit `--gast-python`, `--gast-abnahme`, `--gast-aus`.
+- Schritte: `fenster` (Seite nach vorn), `klicke` (sichtbarer Text, optional `rolle` Reiter, Knopf,
+  Auswahl, Feld, Eintrag; `letztes` / `nr` bei mehreren Treffern), `tippe` (`{text}` und
+  `{cloudtext}` aus `daten/bank.json`), `taste` (`{alles}` = cmd+a bzw. ctrl+a), `datei_waehlen`
+  (Pfad im Dateidialog des Systems; `{abn}{sep}<Datei>`), `warte_auf_text` / `warte_bis_weg`
+  (`max_s`), `pruefe_text`, `pruefe_nicht`, `pii_antwort` (`Schützen` = „Alle maskieren und
+  merken“; `Klartext` mit `wert` = diesen Wert als „Fehlalarm“, dann „Übernehmen und fortfahren“),
+  `screenshot` (Name des Fotos), `warte`. `optional: true` lässt einen Schritt ohne Treffer gelten.
+- Suche: zuerst die Bedienelemente der VM (`vm elements`), sonst der Text auf dem Bildschirm
+  (`vm text`, auch ein Wort in einer längeren Zeile); nie feste Koordinaten; jeder Klick mit dem
+  Frame des letzten Bildschirmfotos; jede Suche wird bis zum Zeitlimit wiederholt.
+- Ausgabe Zeile für Zeile: `Schritt 4/12: klicke „Übersetzen“`, darunter `gefunden: Text bei
+  (1180,640)`, die Zeilen des Gasts mit `gast |`, alle 15 s „wartet noch …“. Nach jedem Schritt ein
+  Bildschirmfoto (`<aus>/<bereich>/<id>/NN-….png`), dazu `bericht.txt` und `ergebnis.json`. Bei
+  FEHLER: welcher Schritt welches Element nicht fand, `fehler-bildschirmtext.txt` (der Text des
+  Bildschirms mit Lage) und ein Foto. Letzte Zeile `ERGEBNIS: ok|FEHLER – <Grund>`.
+- Selbsttest gegen ein nachgebautes `osmates` (Bildschirme mit Text, Klicks wechseln sie):
+  `cd abnahme && go test ./...`. Bauen: `CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o
+  abnahme-gui ./gui`.
+
+## Diagnose
+
+Jeder Fall – auch ein bestandener – hinterlässt `diagnose/`, damit sich ein FEHLER ohne neuen Lauf
+klären lässt:
+
+- **Korrelations-ID** `abn-<id>-<Schritt>`: geht bei jedem Aufruf der App als `X-Request-Id` mit;
+  die App gibt sie dem Auftrag, schreibt sie in ihre Zeilen (`Übersetzungen <Auftrag> [abn-…]: …`)
+  und schickt sie als `X-Request-Id` an Router und PII-Dienst (auch die Texterkennung der Skripte).
+  Damit findet man die passenden Zeilen auf dem M4.
+- `versionen.json` (brain-setup, Kanal und Stand, Plugins, Skills, opencode, Python und
+  Bibliotheken), `system.json` (System und Build, freier Speicher und Platz), `app-log.txt` (die
+  Zeilen der App im Zeitraum des Falls), `auftraege.json` (die Aufträge des Falls, wie die App sie
+  hält, mit ihren Aufrufen), `aufrufe.txt` (je Aufruf von Router, PII-Dienst und Skript: Zeit,
+  Status, Dauer, Fehlertext, das Ende von stderr), `cloud-gesendet.json` (nur bei Cloud: das
+  maskiert Gesendete), `einstellungen.json` (Einstellungen und angebotene Modelle, ohne Schlüssel),
+  `schritte.json` (Dauer je Schritt), Bildschirmfotos am Anfang, bei jedem Warten über 10 s und am
+  Ende, `zusammenfassung.txt`.
+- Bei FEHLER steht vor der letzten Zeile ein Block „Diagnose“: Schritt, **Komponente** (`app`,
+  `script`, `router`, `PII`, `OCR`, `model`, `timeout`), die erste Fehlerzeile und die
+  Korrelations-ID; `result.json` hat dieselben Felder. Ein Zeitlimit sagt, worauf gewartet wurde, den
+  letzten Fortschritt und den letzten Aufruf.
+- `--diagnose <bereich>/<id>` gibt `zusammenfassung.txt` noch einmal aus (kurze Abfrage).
+
+## Protokoll
+
+Nach dem Lauf eines Bereichs auf einer VM eine Zeile in `protokoll.md`:
+
+```
+| 2026-12-09 | 68 | mac-test | uebersetzungen | 40/40 ok | <InfraScout-Sitzung> | Hinweis |
+```
+
+„Beta“ ist der Stand von `setup/channels/beta.json`, der geprüft wurde. Bestanden ist nur „n/n ok“.
+Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; mit
+`--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.
+`--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle).
+
+## Einen Bereich hinzufügen
+
+1. Eintrag in `bereiche.json` (`"<bereich>": {"titel": "…"}`).
+2. Ordner `<bereich>/` mit
+   - `faelle.json`: `{"faelle": [ … ]}`, je Fall `id` (klein, mit Bindestrich), `title`,
+     `platforms` (`mac`, `windows`, `both`), `requires` (`router`, `pii`, `fenster`), `limit_s`
+     (≤ 180), `expected` (was herauskommen muss), `code` (die Funktion in `faelle.py`), dazu
+     `args` für sie und `screenshot: false`, wenn der Fall sein Bild selbst macht. Voraussetzungen
+     (`vor-…`) zuerst.
+   - `faelle.py`: je Fall eine Funktion `(app, rep, fall)`; `app` ist die API der App
+     (`app.call`, `app.listen`, `app.take_event`, `app.log_lines`), `rep` der Bericht
+     (`step`, `block`, `check`, `fail`, `left`, `file`). Optional `vorher(app, rep, fall)` (gibt
+     zurück, was `nachher` wiederherstellt), `nachher(app, rep, fall, vorher)` und
+     `abschluss(app, rep, fall, ergebnis)` (z. B. die Zeilen der App zum Auftrag).
+   - `daten/`: nur erfundene Daten.
+3. Selbsttest gegen Stand-ins, damit ein kaputter Fall vor den VMs auffällt: `test/test_abnahme.py`
+   prüft jede `faelle.json` gegen ihren Code; die Fälle selbst laufen gegen eine App mit
+   nachgebautem Router und PII-Dienst (für Übersetzungen `TestQABank` in
+   `setup/uebersetzungen_qa_test.go`, mit erzwungenen Fehlern: Router 400, abstürzendes Skript,
+   Zeitlimit – jeweils mit der richtigen Komponente und Fehlerzeile).
+   Optional in `faelle.py`: `diagnose(app, rep, fall, ergebnis)` gibt weitere Dateien für
+   `diagnose/` zurück, `LIBS` nennt die Bibliotheken für `versionen.json`.
+
+## Einen Fall hinzufügen
+
+Eine Zeile in `<bereich>/faelle.json` und, wenn nötig, eine Funktion in `<bereich>/faelle.py`;
+danach `python3 -m unittest discover -s abnahme/test` und der Stand-in-Test des Bereichs.
+
+## Selbsttests
+
+```sh
+python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung
+(cd abnahme && go test ./...)                                      # GUI-Treiber gegen nachgebautes osmates
+node --test test/abnahme-gate.test.mjs                             # die Freigabe-Sperre
+cd setup && BRAIN_SETUP_NO_AGENT=1 BRAIN_UE_QA_PYTHON=<python mit PyMuPDF> go test -run TestQABank .
+```

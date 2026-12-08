@@ -21,13 +21,14 @@ import (
 )
 
 type env struct {
-	home   string
-	base   string // ~/.brain-setup: the program, its settings, state, log and downloads
-	goos   string
-	goarch string
-	out    io.Writer
-	log    io.Writer
-	now    func() time.Time
+	ueTrace *uTrace // the running translation job's record (uebersetzungen_diagnose.go)
+	home    string
+	base    string // ~/.brain-setup: the program, its settings, state, log and downloads
+	goos    string
+	goarch  string
+	out     io.Writer
+	log     io.Writer
+	now     func() time.Time
 	// Answers of the user; asked only where there is somebody to answer.
 	in          *bufio.Reader
 	interactive bool

@@ -34,7 +34,7 @@ func TestUIServeUebersetzungen(t *testing.T) {
 	os.WriteFile(filepath.Join(cfg, "piivault.url"), []byte("http://127.0.0.1:9\n"), 0o600)
 	os.WriteFile(filepath.Join(cfg, "nutzer.key"), []byte("nutzer\n"), 0o600)
 	os.WriteFile(filepath.Join(cfg, "opencode.json"), []byte(`{"plugin": [["opencode4brain", {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}]], "provider": {"llmrouter": {"options": {"baseURL": "{file:llmrouter.url}", "apiKey": "{file:llmrouter.key}"},
-	    "models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4 (Lokal)"}}}}}`), 0o600)
+	    "models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4 (Lokal)"}, "rhapsody-4.1": {"id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1"}}}}}`), 0o600)
 	os.MkdirAll(filepath.Dir(e.uScript()), 0o755)
 	os.WriteFile(e.uScript(), []byte("# stand-in\n"), 0o644)
 	e.uSaveSettings(uSettings{Target: "en", Glossary: []uTerm{{Source: "Kreditakte", Target: "loan file", Lang: "en"}}})
@@ -50,6 +50,17 @@ func TestUIServeUebersetzungen(t *testing.T) {
 	} {
 		j.ID = "2026120" + strconv.Itoa(i) + "-100000-abcdef"
 		j.State, j.Created, j.Finished = "done", now.Add(-time.Duration(i)*time.Hour), now
+		e.uSave(j)
+	}
+	// two jobs that run, as if started by another program
+	for i, j := range []uJob{
+		{Kind: "dokument", Title: "Darlehensvertrag.docx", From: "de", To: "en", File: "/Users/x/Dokumente/Darlehensvertrag.docx",
+			Phase: "Wird übersetzt (12 von 30)", Progress: 0.4, Created: now.Add(-75 * time.Second)},
+		{Kind: "dokument", Title: "Kontoeroeffnung-Scan.png", From: "de", To: "fr", Where: "cloud", File: "/Users/x/Kontoeroeffnung-Scan.png",
+			Phase: "Text wird erkannt", Created: now.Add(-8 * time.Second)},
+	} {
+		j.ID = "2026120" + strconv.Itoa(i+5) + "-100000-abcdef"
+		j.State = "running"
 		e.uSave(j)
 	}
 	uModels = uModelsCache{}
