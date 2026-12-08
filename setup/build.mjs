@@ -1,7 +1,11 @@
 // Builds brain-setup for every platform and, on request, publishes that version in a channel.
 //   node setup/build.mjs                       -> release/setup/brain-setup-<platform>[.exe]
 //   node setup/build.mjs --publish beta        -> also: the "setup" part of channels/beta.json, its serial
-//                                                 raised, signed; checksums into install.sh/install.ps1
+//                                                 raised, signed (with stable also: checksums into
+//                                                 install.sh/install.ps1)
+//   node setup/build.mjs --promote stable      -> after the test on beta: channels/stable.json gets the
+//                                                 content of beta.json (own channel, serial +1), signed;
+//                                                 install.sh/install.ps1 name its version
 //   node setup/build.mjs --sign stable         -> only raise the serial of channels/stable.json and sign it
 //                                                 (after editing the manifest by hand)
 //   node setup/build.mjs --wrap-desktop beta,stable
@@ -77,6 +81,45 @@ const agentsJSON = () => {
   })
   return JSON.stringify({ agents })
 }
+// The two scripts for the first installation name the version of stable and check what they load.
+const stampInstall = (setup) => {
+  const stamp = (name, edits) => {
+    const file = path.join(here, name)
+    let text = readFileSync(file, "utf8")
+    for (const [pattern, value] of edits) {
+      if (!pattern.test(text)) throw new Error(`${name}: ${pattern} not found`)
+      text = text.replace(pattern, value)
+    }
+    writeFileSync(file, text)
+  }
+  stamp("install.sh", [
+    [/^VERSION=.*$/m, `VERSION=${setup.version}`],
+    [/^SHA_ARM64=.*$/m, `SHA_ARM64=${setup.files["darwin-arm64"].sha256}`],
+    [/^SHA_X64=.*$/m, `SHA_X64=${setup.files["darwin-x64"].sha256}`],
+  ])
+  stamp("install.ps1", [
+    [/^\$Version = .*$/m, `$Version = '${setup.version}'`],
+    [/^\$ShaX64 = .*$/m, `$ShaX64 = '${setup.files["windows-x64-cli"].sha256}'`],
+    [/^\$ShaArm64 = .*$/m, `$ShaArm64 = '${setup.files["windows-arm64-cli"].sha256}'`],
+  ])
+}
+
+// What passed the test on beta becomes stable: the content of channels/beta.json, with the channel
+// name of stable and its own serial raised by one; the install scripts then name its version.
+if (arg("--promote").length) {
+  const tested = JSON.parse(readFileSync(path.join(here, "channels", "beta.json"), "utf8"))
+  for (const channel of arg("--promote")) {
+    if (channel === "beta") throw new Error("--promote takes the channel that receives beta, e.g. stable")
+    sign(channel, (manifest) => {
+      const keep = { channel: manifest.channel, serial: manifest.serial }
+      for (const k of Object.keys(manifest)) delete manifest[k]
+      Object.assign(manifest, tested, keep)
+    })
+  }
+  stampInstall(tested.setup)
+  process.exit(0)
+}
+
 // Before the devices see a state: every address answers, with the size the manifest gives. A
 // device that met a missing file would count the update as failed.
 if (arg("--verify").length) {
@@ -270,24 +313,6 @@ for (const arch of ["arm64", "x64"]) {
 
 if (arg("--publish").length) {
   for (const channel of arg("--publish")) sign(channel, (manifest) => { manifest.setup = { version, files } })
-  // The two scripts for the first installation name the version and check what they load.
-  const stamp = (name, edits) => {
-    const file = path.join(here, name)
-    let text = readFileSync(file, "utf8")
-    for (const [pattern, value] of edits) {
-      if (!pattern.test(text)) throw new Error(`${name}: ${pattern} not found`)
-      text = text.replace(pattern, value)
-    }
-    writeFileSync(file, text)
-  }
-  stamp("install.sh", [
-    [/^VERSION=.*$/m, `VERSION=${version}`],
-    [/^SHA_ARM64=.*$/m, `SHA_ARM64=${files["darwin-arm64"].sha256}`],
-    [/^SHA_X64=.*$/m, `SHA_X64=${files["darwin-x64"].sha256}`],
-  ])
-  stamp("install.ps1", [
-    [/^\$Version = .*$/m, `$Version = '${version}'`],
-    [/^\$ShaX64 = .*$/m, `$ShaX64 = '${files["windows-x64-cli"].sha256}'`],
-    [/^\$ShaArm64 = .*$/m, `$ShaArm64 = '${files["windows-arm64-cli"].sha256}'`],
-  ])
+  // New installations follow stable: with only beta the scripts keep naming the tested version.
+  if (arg("--publish").includes("stable")) stampInstall({ version, files })
 }

@@ -223,7 +223,8 @@ function render() {
   // The state this device has, beside the name; amber while a newer one waits.
   var stand = $('brand-stand');
   if (stand) {
-    stand.textContent = s.applied ? 'Stand ' + s.applied : '';
+    // Only a device on the test channel says so; »stable« is the normal case and stays unsaid.
+    stand.textContent = s.applied ? 'Stand ' + s.applied + (s.channel === 'beta' ? ' · Beta' : '') : '';
     stand.classList.toggle('behind', !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
     stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : '';
   }

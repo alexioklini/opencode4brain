@@ -396,14 +396,21 @@ ihr liegen `<Kanal>.json`, `<Kanal>.json.sig` und, bei einem Spiegel, `files/<Da
 Dateien werden zuerst im Spiegel gesucht, dann an ihrer Herkunft. Die Plugins selbst holt
 opencode weiterhin von der Adresse, die im Manifest steht (heute GitHub).
 
-**Kanäle.** `stable` und `beta` sind zwei Manifeste. Ein neuer Stand geht zuerst nach `beta`
-(eigene Geräte: `--channel beta`), danach nach `stable`.
+**Kanäle.** `stable` und `beta` sind zwei Manifeste. `beta` ist der Prüfkanal: Auf ihm stehen nur
+die beiden Test-VMs (`win-test`, `mac-test` auf den iMacs; Ablauf im InfraScout-Skill `test-vms`),
+alle echten Geräte auf `stable`. Ein neuer Stand geht **immer zuerst nur nach `beta`** und wird auf
+den Test-VMs geprüft; nach `stable` kommt er erst mit der Freigabe des Betreibers
+(`--promote stable`, Abschnitt 8). Ein Gerät auf `beta` zeigt das im Fenster neben dem Stand
+(„Stand 60 · Beta“); auf `stable` steht nur der Stand. Den Kanal eines eingerichteten Geräts hält
+`~/.brain-setup/settings.json` (`"channel"`); bei der Einrichtung `--channel beta`. Jeder Kanal
+zählt seinen Stand selbst; ein Gerät nimmt nie einen kleineren Stand als den angewandten an.
 ## 8. Veröffentlichen
 
 ```sh
 node setup/build.mjs                    # alle Programme nach release/setup/
 node setup/build.mjs --publish beta     # dazu: neue Version in channels/beta.json, Stand +1, signiert
-node setup/build.mjs --sign stable      # nach einer Änderung von Hand: Stand +1, signiert
+node setup/build.mjs --sign beta        # nach einer Änderung von Hand: Stand +1, signiert
+node setup/build.mjs --promote stable   # nach Prüfung und Freigabe: beta.json → stable.json, signiert
 ```
 
 Der Bau braucht Go und, für macOS, die Xcode-Befehlszeilenwerkzeuge (cgo für Symbol und
@@ -459,22 +466,37 @@ node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei
 
 `--verify` prüft auch diese Dateien.
 
+- **Jeder neue Stand – zuerst nur `beta`, dann `stable`:**
+  1. Ändern und bauen (siehe unten), dabei **nur `beta`** schreiben: `--publish beta`,
+     `--plugin-zips beta`, `--sign beta` usw. `stable.json`, `install.sh` und `install.ps1` bleiben
+     unverändert, damit neue Einrichtungen weiter den geprüften Stand bekommen.
+  2. Tags und Veröffentlichungen anlegen, `node setup/build.mjs --verify beta`, committen, `main`
+     pushen und **nur** `setup/channels/beta.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
+     auf dem M4 legen.
+  3. Prüfen auf den Test-VMs (Skill `test-vms`: Bildschirm an, VM fortsetzen; danach Bildschirm aus,
+     VM anhalten): Update selbst geholt („Stand N · Beta“), Version, Plugins, Fenster, ein echter Lauf.
+  4. Ergebnis dem Betreiber berichten. Erst mit seiner Freigabe:
+     `node setup/build.mjs --promote stable` (Inhalt von `beta.json` nach `stable.json`, eigener Stand
+     +1, signiert; `install.sh`/`install.ps1` nennen dann die neue Version), `--verify stable`,
+     committen, pushen, `stable.json(.sig)` auf den M4. Jedes Gerät nimmt den Stand
+     innerhalb von etwa 12 Minuten (2 Minuten Prüfabstand plus ein fester Versatz von bis zu
+     10 Minuten je Gerät, damit nicht alle zugleich laden) und kündigt ihn an, wenn gerade ein
+     Chat läuft (Abschnitt 13); ohne Versatz und Ankündigung mit „Update erzwingen“ im LLM-Router.
+  5. Scheitert die Prüfung, bleibt `stable` unberührt; der Fehler wird mit einem neuen `beta`-Stand
+     behoben und wieder geprüft.
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
-  `setup/channels/<Kanal>.json` ändern (Tag des Plugins, danach `--plugin-zips`; Version, Adressen und Prüfsummen aus
-  `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`), `--sign <Kanal>`,
-  committen, pushen, Manifest und Signatur auf den Router legen. Jedes Gerät nimmt den Stand
-  innerhalb von etwa 12 Minuten (2 Minuten Prüfabstand plus ein fester Versatz von bis zu
-  10 Minuten je Gerät, damit nicht alle zugleich laden) und kündigt ihn an, wenn gerade ein
-  Chat läuft (Abschnitt 13); ohne Versatz und Ankündigung mit „Update erzwingen“ im LLM-Router.
+  `setup/channels/beta.json` ändern (Tag des Plugins, danach `--plugin-zips beta`; Version, Adressen
+  und Prüfsummen aus `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`),
+  `--sign beta`, dann wie oben ab Schritt 2.
 - **Neue Version von `brain-setup`**, in dieser Reihenfolge – sonst holt ein Gerät ein Manifest,
   dessen Dateien es noch nicht gibt:
-  1. `setup/version.txt` erhöhen, `node setup/build.mjs --publish beta,stable`, committen;
+  1. `setup/version.txt` erhöhen, `node setup/build.mjs --publish beta`, committen;
   2. Tag `setup-v<Version>` pushen (nur den Tag, noch nicht `main`) und die Dateien aus
      `release/setup/` (ohne die Ordner `app-*` und `win-*`) an die Veröffentlichung hängen;
-  3. `node setup/build.mjs --verify beta,stable` – jede Adresse muss mit der richtigen Größe
+  3. `node setup/build.mjs --verify beta` – jede Adresse muss mit der richtigen Größe
      antworten, sonst nichts verteilen;
-  4. `main` pushen und `setup/channels/*.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
-     auf dem M4 legen (die Seite „Geräte“ zeigt danach oben den neuen Stand).
+  4. `main` pushen und `setup/channels/beta.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
+     auf dem M4 legen; prüfen und freigeben wie oben ab Schritt 3.
 - **Admin-Schlüssel wechseln:** `brain-setup adminkey <neue Datei>` und den ausgegebenen Hash
   als `admin` in beide Manifeste, dann `--sign`. Der Schlüssel liegt heute in
   `~/.config/opencode4brain/setup-admin.key` auf dem Mac, der veröffentlicht.
