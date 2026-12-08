@@ -194,10 +194,10 @@ func qaRouter() http.Handler {
 			io.WriteString(w, `{"data":[
 				{"id":"apple-translate","is_local":true,"capabilities":["translate"]},
 				{"id":"apple-fm-system","is_local":true,"capabilities":["chat"],"max_context":8192},
-				{"id":"canto-4","is_local":true,"capabilities":["chat","tools"],"max_context":131072},
+				{"id":"qwen3.6-35b-a3b:16gb","is_local":true,"capabilities":["chat","tools"],"max_context":131072},
 				{"id":"apple-vision-ocr","is_local":true},
 				{"id":"whisper-large-v3-turbo","is_local":true},
-				{"id":"rhapsody-4.1","is_local":false,"capabilities":["chat","tools"]}]}`)
+				{"id":"deepseek/deepseek-v4.1-flash","is_local":false,"capabilities":["chat","tools"]}]}`)
 		case "/v1/chat/completions":
 			var body struct {
 				Model    string `json:"model"`
@@ -221,7 +221,9 @@ func qaRouter() http.Handler {
 					out = "de"
 				case strings.HasPrefix(system, "Überarbeite"):
 					out = "Sehr geehrter Herr Beispiel, " + user
-				case strings.Contains(system, "ins Deutsche"):
+				case strings.Contains(system, "ins Deutsch") && strings.Contains(system, "vertraut"):
+					out = strings.Replace(qaEach(user, "de"), "für Sie", "für dich", -1)
+				case strings.Contains(system, "ins Deutsch"):
 					out = qaEach(user, "de")
 				default:
 					out = qaEach(user, "en")
@@ -239,7 +241,7 @@ func qaRouter() http.Handler {
 
 // qaEach: a stand-in translation – the facts, marks and placeholders of each line kept, the words
 // those of the target language.
-var qaKeep = regexp.MustCompile(`\[\[[A-Z_]+_\d+\]\]|⟦/?\d+⟧|[A-Z]{2}\d{2}(?: ?\d{4}){4} ?\d{2}|\b[A-Z]{4}DE[A-Z0-9]{5}\b|\d[\d.,]*\d|[A-Z]{2,3}-\d{4}-\d{3,5}`)
+var qaKeep = regexp.MustCompile(`\[\[[A-Z_]+_\d+\]\]|\[\[[ZNG]\d+\]\]|⟦/?\d+⟧|[A-Z]{2}\d{2}(?: ?\d{4}){4} ?\d{2}|\b[A-Z]{4}DE[A-Z0-9]{5}\b|\d[\d.,]*\d|[A-Z]{2,3}-\d{4}-\d{3,5}`)
 
 func qaEach(text, to string) string {
 	lines := strings.Split(text, "\n")
@@ -288,7 +290,9 @@ func TestQABank(t *testing.T) {
 	os.WriteFile(filepath.Join(cfg, "piivault.url"), []byte(vault.URL+"\n"), 0o600)
 	os.WriteFile(filepath.Join(cfg, "nutzer.key"), []byte("nutzer\n"), 0o600)
 	os.WriteFile(filepath.Join(cfg, "opencode.json"), []byte(`{"plugin": [["opencode4brain", {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}]],
-	  "provider": {"llmrouter": {"options": {"baseURL": "{file:llmrouter.url}", "apiKey": "{file:llmrouter.key}"}}}}`), 0o600)
+	  "provider": {"llmrouter": {"options": {"baseURL": "{file:llmrouter.url}", "apiKey": "{file:llmrouter.key}"},
+	    "models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4 (Lokal)"},
+	               "rhapsody-4.1": {"id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1 (Standard)"}}}}}`), 0o600)
 	// the skill as the plugin installs it, and its Python
 	scripts, _ := filepath.Abs(filepath.Join("..", "uebersetzungen", "skills", "uebersetzen", "scripts"))
 	os.MkdirAll(filepath.Join(e.uSkillDir(), "scripts"), 0o755)
@@ -322,6 +326,10 @@ func TestQABank(t *testing.T) {
 	for _, want := range []string{
 		"Modell rhapsody-4.1 lokal                      FEHLER", // a cloud model is never taken as local
 		"Zahlen, Daten, IBAN, BIC de→en                 ok",
+		"Beschwerdeantwort formell                      ok",
+		"Kundenanfrage en→de Sie                        ok",
+		"Kundenanfrage en→de du                         ok",
+		"Dauerauftrag.pdf                               ok",
 		"Cloud: alles schützen                          ok",
 		"Cloud: ein Wert ist kein PII                   ok",
 		"Cloud: Streng vertraulich abgelehnt            ok",
@@ -335,6 +343,10 @@ func TestQABank(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing in the table: %q", want)
 		}
+	}
+	// canto-4 is a name from opencode.json for a local router model
+	if !regexp.MustCompile(`ok\s+Kundenbrief Sollzins de→en\s+[\d.]+ s\s+canto-4`).MatchString(text) {
+		t.Error("canto-4 not used as a local model")
 	}
 	if _, err := os.Stat(filepath.Join(e.uDir(), "qa-protokoll")); err == nil {
 		t.Error("the QA record stays switched on")

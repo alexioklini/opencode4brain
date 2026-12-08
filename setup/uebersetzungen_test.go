@@ -34,6 +34,7 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 			io.WriteString(w, `{"data":[
 				{"id":"apple-translate","is_local":true,"capabilities":["translate"]},
 				{"id":"apple-fm-system","is_local":true,"capabilities":["chat"]},
+				{"id":"qwen3.6-35b-a3b:16gb","is_local":true,"capabilities":["chat"],"max_context":32768},
 				{"id":"whisper-large-v3-turbo","is_local":true},
 				{"id":"deepseek-v4","is_local":false,"capabilities":["chat","tools"]}]}`)
 		case "/v1/chat/completions":
@@ -53,6 +54,9 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 					io.WriteString(w, `{"error":{"code":"translate_error","message":"notInstalled"}}`)
 					return
 				}
+				if strings.Contains(user, "VERDREHT") { // Apple Translation spells a placeholder its own way
+					user = strings.ReplaceAll(user, "[[Z1]]", "[[Z9]]")
+				}
 				var lines []string
 				for _, l := range strings.Split(user, "\n") {
 					lines = append(lines, "["+strings.Fields(strings.TrimPrefix(system, "to="))[0]+"] "+l)
@@ -70,6 +74,14 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				f.systems = append(f.systems, system)
 				f.mu.Unlock()
 				out = "LLM: " + user
+				if strings.Contains(user, "ANSCHRIFT") { // Apple's guardrails
+					w.WriteHeader(400)
+					io.WriteString(w, `{"error":{"message":"The model's safety guardrails were triggered.","type":"api_error","code":"api_error"}}`)
+					return
+				}
+				if strings.Contains(user, "ZAHLWEG") && body.Model == "apple-fm-system" { // a model that drops a number
+					out = strings.ReplaceAll(out, "[[Z1]]", "")
+				}
 				if strings.Contains(user, "VERLIEREN") { // a model that drops a placeholder
 					out = uToken.ReplaceAllString(out, "jemand")
 				}
@@ -173,7 +185,7 @@ func TestUebersetzungenNeverACloudModel(t *testing.T) {
 			t.Fatalf("cloud model offered: %+v", m)
 		}
 	}
-	if len(view["models"].([]uModel)) != 3 {
+	if len(view["models"].([]uModel)) != 4 {
 		t.Fatalf("%+v", view["models"])
 	}
 }

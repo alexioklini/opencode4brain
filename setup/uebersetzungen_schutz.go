@@ -1,0 +1,237 @@
+package main
+
+// What a translation must not change (decision of 08.12.2026): amounts, percentages, dates,
+// numbers, IBAN, BIC, customer and contract numbers and § references stay exactly as in the
+// original, character for character, in every target language; names of people, streets and
+// companies are not translated; a glossary term always becomes its fixed translation. None of this
+// is left to the model: before the call each such place becomes a placeholder [[Z1]] (numbers and
+// the like), [[N1]] (names) or [[G1]] (glossary), and afterwards the original – or the glossary's
+// term – is put back. A placeholder the model lost or changed is caught: the job does not hand out
+// a wrong number.
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+type uShield struct {
+	text   string            // the text with placeholders
+	values map[string]string // placeholder -> what comes back
+	order  []string
+	plain  string // the text without the placeholders: is anything left to translate?
+}
+
+type uSpan struct {
+	start, end int
+	kind       byte   // Z, N, G
+	value      string // what comes back (the original, or the glossary's target)
+}
+
+var (
+	uTakenRE = regexp.MustCompile(`⟦/?\d+⟧|\[\[[A-Z][A-Z_]*_\d+(?:v\d+)?\]\]`)
+	// in order: the first rule that takes a place keeps it
+	uFactRules = []*regexp.Regexp{
+		regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`),
+		regexp.MustCompile(`(?i)\bhttps?://\S+|\bwww\.\S+`),
+		regexp.MustCompile(`\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b`),
+		regexp.MustCompile(`\b[A-Z]{4}(?:DE|AT|CH|FR|IT|NL|BE|LU|ES|GB|US|PL|CZ|DK|SE|NO|FI|IE|PT|LI)[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b`),
+		regexp.MustCompile(`\b[A-Z]{1,5}-\d{2,}(?:-\d+)*\b`),
+		regexp.MustCompile(`§§?\s?\d+[a-z]?(?:\s(?:Abs\.|Absatz)\s\d+)?(?:\s(?:BGB|HGB|KWG|GwG|ZAG|AO|StGB|ZPO|UStG|EStG))?`),
+		regexp.MustCompile(`\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}:\d{2}(?:\sUhr)?`),
+		regexp.MustCompile(`(?:EUR|USD|CHF|GBP|€|\$)\s?\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?|\d[\d.,']*(?:\s?(?:Mio\.|Mrd\.|Tsd\.))?\s?(?:€|EUR|USD|CHF)\b`),
+		regexp.MustCompile(`\d[\d.,]*\s?%(?:\s?p\.\s?a\.)?`),
+		regexp.MustCompile(`\b\d{5}\s[A-ZÄÖÜ][a-zäöüß]+(?:[- ][A-ZÄÖÜ][a-zäöüß]+)?`), // postcode and town
+	}
+	uNumberRE  = regexp.MustCompile(`\d+(?:[.,']\d+)*`)
+	uNameRules = []*regexp.Regexp{
+		// street and number
+		regexp.MustCompile(`\b[A-ZÄÖÜ][a-zäöüß]+(?:[- ][A-ZÄÖÜ][a-zäöüß]+)*(?:straße|strasse|str\.|weg|allee|gasse|platz|ring|damm|ufer|chaussee|steig|pfad|markt)\s\d+\s?[a-z]?\b`),
+		// a company: capitalised words before its legal form
+		regexp.MustCompile(`(?:[A-ZÄÖÜ][\wäöüßÄÖÜ&.'-]*\s){1,2}(?:GmbH & Co\. KG|GmbH|gGmbH|AG|KG|KGaA|SE|OHG|eG|e\.\s?V\.|mbH|Ltd\.?|Inc\.?|LLC|PLC|S\.A\.)(?:\s|$|[,.;:)])`),
+		// a known first name and the surname
+		regexp.MustCompile(`\b(?:` + uFirstNames + `)\s[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?`),
+	}
+	// after a salutation or a role: the name (the salutation itself is translated)
+	uNameAfterRE = regexp.MustCompile(`\b(?:Frau|Herrn?|Hr\.|Fr\.|Dr\.|Prof\.|Mr\.?|Mrs\.?|Ms\.?|Berater(?:in)?|Ansprechpartner(?:in)?|Kundenbetreuer(?:in)?)\s((?:Dr\.\s)?[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?(?:\s[A-ZÄÖÜ][a-zäöüß]{2,}(?:-[A-ZÄÖÜ][a-zäöüß]+)?)?)`)
+	// a form's field for a name or an address: its value (OCR rows keep label and value together)
+	uFieldRE = regexp.MustCompile(`(?m)(?:Name|Vorname|Nachname|Kontoinhaber(?:in)?|Inhaber(?:in)?|Firma|Anschrift|Adresse|Darlehensnehmer(?:in)?)[^:\n]{0,30}:[ \t]*([^\n]+?)[ \t]*$`)
+	// words that start a sentence, not a name
+	uNotName = map[string]bool{"Die": true, "Der": true, "Das": true, "Den": true, "Dem": true, "Des": true, "Ihre": true, "Ihr": true,
+		"Unsere": true, "Unser": true, "Zwischen": true, "Bei": true, "Von": true, "Mit": true, "Für": true, "Und": true, "The": true,
+		"Sehr": true, "Liebe": true, "Lieber": true, "Hallo": true, "An": true, "Zur": true, "Zum": true, "Im": true, "In": true}
+	uShieldTokenRE = regexp.MustCompile(`\[\[\s*([ZNG])\s*(\d+)\s*\]\]`)
+)
+
+const uFirstNames = `Anna|Andrea|Alexander|Andreas|Angelika|Birgit|Brigitte|Christian|Christina|Claudia|Daniel|Daniela|David|Elena|Elisabeth|Emma|Erika|` +
+	`Eva|Felix|Florian|Frank|Gabriele|Hans|Heike|Helga|Jan|Jana|Jens|Johanna|Jonas|Julia|Jürgen|Karin|Katharina|Klaus|Laura|Lena|Lukas|Maria|` +
+	`Marie|Markus|Martin|Max|Michael|Monika|Nina|Paul|Peter|Petra|Ralf|Sabine|Sandra|Sarah|Sebastian|Stefan|Stephan|Susanne|Thomas|Tobias|Ursula|` +
+	`Uwe|Wolfgang|John|Jane|Mary|James|Robert|Linda|William|Elizabeth|Sophie|Leon|Lisa|Tim|Tom`
+
+// uProtect: the text with placeholders for what must stay. Glossary terms of the target language
+// only when translating.
+func uProtect(text string, o uOpts) *uShield {
+	var spans []uSpan
+	taken := func(s, e int) bool {
+		for _, x := range spans {
+			if s < x.end && e > x.start {
+				return true
+			}
+		}
+		return false
+	}
+	add := func(s, e int, kind byte, value string) {
+		if s < e && !taken(s, e) {
+			spans = append(spans, uSpan{s, e, kind, value})
+		}
+	}
+	for _, m := range uTakenRE.FindAllStringIndex(text, -1) {
+		spans = append(spans, uSpan{m[0], m[1], 0, ""}) // marks and PII placeholders stay as they are
+	}
+	for _, re := range uFactRules {
+		for _, m := range re.FindAllStringIndex(text, -1) {
+			s, e := m[0], m[1]
+			// not the comma or full stop after it (a sentence's end); »p.a.« and »Mio.« stay
+			for e > s && (strings.ContainsRune(" ,;:)'", rune(text[e-1])) || text[e-1] == '.' && e-2 >= s && text[e-2] >= '0' && text[e-2] <= '9') {
+				e--
+			}
+			add(s, e, 'Z', text[s:e])
+		}
+	}
+	for _, m := range uFieldRE.FindAllStringSubmatchIndex(text, -1) {
+		add(m[2], m[3], 'N', text[m[2]:m[3]])
+	}
+	for _, re := range uNameRules {
+		for _, m := range re.FindAllStringIndex(text, -1) {
+			s, e := m[0], m[1]
+			for e > s && strings.ContainsRune(" ,;:)", rune(text[e-1])) {
+				e--
+			}
+			// leading words of a sentence are not part of a company's name
+			for {
+				word := text[s:]
+				if i := strings.IndexByte(word, ' '); i > 0 && uNotName[word[:i]] && s+i+1 < e {
+					s += i + 1
+					continue
+				}
+				break
+			}
+			add(s, e, 'N', text[s:e])
+		}
+	}
+	for _, m := range uNameAfterRE.FindAllStringSubmatchIndex(text, -1) {
+		add(m[2], m[3], 'N', text[m[2]:m[3]])
+	}
+	if o.Kind != "verbessern" {
+		for _, t := range termsIn(o.Terms, o.To, text) {
+			for _, m := range uTermRE(t.Source).FindAllStringSubmatchIndex(text, -1) {
+				add(m[2], m[3], 'G', t.Target)
+			}
+		}
+	}
+	// what is left: plain numbers
+	for _, m := range uNumberRE.FindAllStringIndex(text, -1) {
+		add(m[0], m[1], 'Z', text[m[0]:m[1]])
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
+	sh := &uShield{values: map[string]string{}}
+	var b, plain strings.Builder
+	at, n := 0, map[byte]int{}
+	for _, x := range spans {
+		b.WriteString(text[at:x.start])
+		plain.WriteString(text[at:x.start])
+		if x.kind == 0 {
+			b.WriteString(text[x.start:x.end])
+		} else {
+			n[x.kind]++
+			tok := fmt.Sprintf("[[%c%d]]", x.kind, n[x.kind])
+			sh.values[tok] = x.value
+			sh.order = append(sh.order, tok)
+			b.WriteString(tok)
+		}
+		plain.WriteString(" ")
+		at = x.end
+	}
+	b.WriteString(text[at:])
+	plain.WriteString(text[at:])
+	sh.text, sh.plain = b.String(), plain.String()
+	return sh
+}
+
+// empty: nothing in the text a model has to translate (only numbers, names and marks).
+func (sh *uShield) empty() bool {
+	return !regexp.MustCompile(`\pL{2,}`).MatchString(sh.plain)
+}
+
+// restore: the originals back. False when a placeholder is missing, doubled or changed.
+func (sh *uShield) restore(out string) (string, bool) {
+	seen := map[string]int{}
+	res := uShieldTokenRE.ReplaceAllStringFunc(out, func(t string) string {
+		m := uShieldTokenRE.FindStringSubmatch(t)
+		tok := "[[" + m[1] + m[2] + "]]"
+		v, ok := sh.values[tok]
+		if !ok {
+			seen["?"]++
+			return t
+		}
+		seen[tok]++
+		return v
+	})
+	if seen["?"] > 0 {
+		return "", false
+	}
+	for _, tok := range sh.order {
+		if seen[tok] != 1 {
+			return "", false
+		}
+	}
+	return res, true
+}
+
+// uShieldNote: what a language model is told about the placeholders.
+const uShieldNote = " Platzhalter wie [[Z1]], [[N1]] oder [[G1]] stehen für Zahlen, Namen und feste Begriffe:" +
+	" übernimm jeden genau einmal, Zeichen für Zeichen, an die passende Stelle; übersetze, ändere oder erfinde keine Platzhalter."
+
+// uFormal: »Formell« has to change an informal salutation, also when the model kept it.
+var uInformalRE = regexp.MustCompile(`(?i)^(\s*)(?:hallo|hi|hey|servus|moin|guten tag)\s+(herr|frau)\s+([^\n,!]+)[,!]?`)
+
+func uFormal(o uOpts, text string) string {
+	if o.Style != "formell" || (o.Kind != "verbessern" && o.To != "de") {
+		return text
+	}
+	return uInformalRE.ReplaceAllStringFunc(text, func(s string) string {
+		m := uInformalRE.FindStringSubmatch(s)
+		words := strings.Fields(m[3])
+		for i, w := range words {
+			r := []rune(w)
+			words[i] = strings.ToUpper(string(r[:1])) + string(r[1:])
+		}
+		m[3] = strings.Join(words, " ")
+		if strings.EqualFold(m[2], "frau") {
+			return m[1] + "Sehr geehrte Frau " + m[3] + ","
+		}
+		return m[1] + "Sehr geehrter Herr " + m[3] + ","
+	})
+}
+
+// uTermRE: a glossary term in the text, also with another ending (»der wirtschaftlich Berechtigte«
+// for »wirtschaftlich Berechtigter«, »Sollzinses« for »Sollzins«).
+func uTermRE(source string) *regexp.Regexp {
+	words := strings.Fields(source)
+	last := words[len(words)-1]
+	if r := []rune(last); len(r) > 5 {
+		for _, end := range []string{"er", "en", "es", "em", "e", "n", "s"} {
+			if strings.HasSuffix(last, end) {
+				last = strings.TrimSuffix(last, end)
+				break
+			}
+		}
+	}
+	quoted := make([]string, len(words))
+	for i, w := range words[:len(words)-1] {
+		quoted[i] = regexp.QuoteMeta(w)
+	}
+	quoted[len(words)-1] = regexp.QuoteMeta(last) + `\pL{0,3}`
+	return regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(` + strings.Join(quoted, `\s+`) + `)(?:[^\pL\pN]|$)`)
+}

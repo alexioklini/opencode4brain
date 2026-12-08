@@ -5,8 +5,9 @@ A short-lived program: it loads the model when a job starts and ends when the jo
 nothing stays in memory between jobs. Brain-Agent starts it, reads its lines and ends it on
 "Abbrechen".
 
-    ue_sprache.py datei <audio file> <model folder> [--sprache de] [--threads N]
-    ue_sprache.py live <model folder> [--sprache de] [--threads N]
+    ue_sprache.py datei <audio file> <model folder> [--sprache de] [--threads N] [--begriffe "A, B"]
+    ue_sprache.py live <model folder> [--sprache de] [--threads N] [--begriffe "A, B"]
+        --begriffe: words of the field (glossary, bank terms) Whisper is told of, so it writes them right
         reads 16 kHz mono 16-bit PCM from stdin while it is recorded; the model loads meanwhile,
         so nothing is lost; text comes in pieces of a few seconds; stdin closed = the end
 
@@ -36,10 +37,10 @@ def say(**data):
 
 
 def options(argv):
-    opts = {"sprache": None, "threads": max(1, (os.cpu_count() or 2) // 2 - 1)}
+    opts = {"sprache": None, "threads": max(1, (os.cpu_count() or 2) // 2 - 1), "begriffe": ""}
     rest, i = [], 0
     while i < len(argv):
-        if argv[i] in ("--sprache", "--threads") and i + 1 < len(argv):
+        if argv[i] in ("--sprache", "--threads", "--begriffe") and i + 1 < len(argv):
             opts[argv[i][2:]] = argv[i + 1]
             i += 2
             continue
@@ -47,7 +48,16 @@ def options(argv):
         i += 1
     opts["threads"] = max(1, int(opts["threads"]))
     opts["sprache"] = opts["sprache"] or None
+    opts["begriffe"] = opts["begriffe"].strip()[:600] or None
     return rest, opts
+
+
+def hints(opts, before=""):
+    """What Whisper is told before the sound: the field's words (as hotwords and as a prompt),
+    while recording also the last sentences."""
+    words = opts["begriffe"]
+    prompt = " ".join(x for x in (words and "Begriffe: " + words + ".", before) if x) or None
+    return {"initial_prompt": prompt, "hotwords": words}
 
 
 def load(folder, threads):
@@ -64,7 +74,7 @@ def segments_of(result, offset=0.0):
 def file_job(path, folder, opts):
     model, took = load(folder, opts["threads"])
     say(event="bereit", laden_s=round(took, 2))
-    result, info = model.transcribe(path, language=opts["sprache"], beam_size=5, vad_filter=True)
+    result, info = model.transcribe(path, language=opts["sprache"], beam_size=5, vad_filter=True, **hints(opts))
     done = []
     for seg in segments_of(result):
         done.append(seg)
@@ -127,7 +137,7 @@ def live_job(folder, opts, stream=None):
             continue
         audio = rec.slice(committed)[: int(WINDOW * RATE)]
         result, info = model.transcribe(audio, language=opts["sprache"], beam_size=5, vad_filter=True,
-                                        condition_on_previous_text=False, initial_prompt=" ".join(s["text"] for s in done[-3:]) or None)
+                                        condition_on_previous_text=False, **hints(opts, " ".join(s["text"] for s in done[-3:])))
         segs = segments_of(result, committed)
         window_end = committed + len(audio) / RATE
         last_window = closed and window_end >= have - 0.05

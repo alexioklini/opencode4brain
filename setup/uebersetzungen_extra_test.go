@@ -19,7 +19,8 @@ func TestUebersetzungenGlossaryAddressDetection(t *testing.T) {
 	e.uSaveSettings(uSettings{Target: "de", Glossary: []uTerm{{Source: "Kreditakte", Target: "loan file", Lang: "en"}, {Source: "Akte", Target: "dossier", Lang: "fr"}}})
 	j = uRunJob(t, e, uRequest{Kind: "text", Text: "Die Kreditakte liegt vor.", From: "de", To: "en"})
 	last := f.systems[len(f.systems)-1]
-	if j.Model != "apple-fm-system" || !strings.Contains(last, "„Kreditakte“ → „loan file“") || strings.Contains(last, "dossier") {
+	// The term goes as a placeholder and comes back as the glossary's translation.
+	if j.Model != "apple-fm-system" || !strings.Contains(last, "[[G1]]") || j.Result != "LLM: Die loan file liegt vor." || strings.Contains(last, "dossier") {
 		t.Fatalf("%+v\n%s", j, last)
 	}
 	// Without a term in the text Apple Translation stays.

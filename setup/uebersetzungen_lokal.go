@@ -97,6 +97,27 @@ type uEngine struct {
 	model string   // Whisper: the model folder
 	apple bool
 	langs map[string]bool // Apple: the locales SpeechTranscriber offers on this Mac
+	terms string          // Whisper: words of the field it is told of (glossary, bank terms)
+}
+
+// uBankTerms: words of a bank Whisper gets wrong without a hint (»Kontokochentkredit«).
+const uBankTerms = "Kontokorrentkredit, Sollzins, Habenzins, Dauerauftrag, Überweisung, Lastschrift, IBAN, BIC, Tilgung, Darlehen, Zinsbindung, Bürgschaft, Kreditrahmen"
+
+// uSpeechTerms: the glossary's terms and the bank's words, for Whisper.
+func uSpeechTerms(set uSettings) string {
+	seen, out := map[string]bool{}, []string{}
+	for _, t := range set.Glossary {
+		if s := strings.TrimSpace(t.Source); s != "" && !seen[strings.ToLower(s)] {
+			seen[strings.ToLower(s)] = true
+			out = append(out, s)
+		}
+	}
+	for _, s := range strings.Split(uBankTerms, ", ") {
+		if !seen[strings.ToLower(s)] {
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // speaks: the engine can take this language ("" = not chosen: Deutsch for Apple, found by Whisper).
@@ -193,7 +214,7 @@ func (e *env) uSpeechEngine(set uSettings) *uEngine {
 	script := filepath.Join(e.uSkillDir(), "scripts", "ue_sprache.py")
 	model := filepath.Join(dir, "modelle", "whisper-small-int8")
 	if exists(py) && exists(script) && exists(filepath.Join(model, "model.bin")) {
-		return &uEngine{argv: []string{py, script}, model: model}
+		return &uEngine{argv: []string{py, script}, model: model, terms: uSpeechTerms(set)}
 	}
 	return nil
 }
@@ -233,6 +254,9 @@ func (en *uEngine) args(mode, file, from string) []string {
 	out = append(out, en.model, "--threads", strconv.Itoa(uThreads()))
 	if from != "" {
 		out = append(out, "--sprache", from)
+	}
+	if en.terms != "" && (from == "" || from == "de") {
+		out = append(out, "--begriffe", en.terms)
 	}
 	return out
 }

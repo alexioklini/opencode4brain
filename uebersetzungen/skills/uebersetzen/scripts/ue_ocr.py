@@ -111,14 +111,34 @@ def markdown_paragraphs(md):
             if not line or re.fullmatch(r"[-*_ ]{3,}", line) or re.fullmatch(r"\|?[\s:|-]+\|?", line) and "-" in line:
                 continue
             if line.startswith("|"):
-                rows.append(" | ".join(c.strip() for c in line.strip("|").split("|") if c.strip()))
+                cells = [c.strip() for c in line.strip("|").split("|") if c.strip()]
+                # a form's row »Label: | value« stays one line: »Label: value«
+                rows.append(" ".join(cells) if len(cells) == 2 and cells[0].endswith(":") else " | ".join(cells))
                 continue
             line = re.sub(r"^#{1,6}\s+|^[-*+•]\s+", "", line)
             text.append(re.sub(r"\*\*|__", "", line))
         if text:
             out.append(" ".join(text))
         out += [r for r in rows if r]
-    return [t for t in out if t.strip()]
+    return form_rows([t for t in out if t.strip()])
+
+
+def form_rows(texts):
+    """A label (»Geburtsdatum:«) and its value come as one line; the same line twice (the model
+    gives a form as text and as a table) only once."""
+    out, seen = [], set()
+    for t in texts:
+        if out and len(out[-1]) <= 60 and out[-1].endswith(":") and not t.endswith(":") and len(t) <= 100:
+            out[-1] = out[-1] + " " + t
+            continue
+        out.append(t)
+    result = []
+    for t in out:
+        key = re.sub(r"\W+", "", t).lower()
+        if key and key not in seen:
+            seen.add(key)
+            result.append(t)
+    return result
 
 
 def _router(path):
@@ -254,10 +274,29 @@ def recognize(path, languages=("de-DE", "en-US")):
     raise last or OcrError("Auf diesem Rechner ist keine Texterkennung eingerichtet.")
 
 
+def same_row(lines):
+    """A form's label and its value on one row (»Geburtsdatum:« … »14.02.1968«) become one line,
+    so they are translated and set together."""
+    lines = sorted((dict(l) for l in lines if l["text"].strip()), key=lambda l: (l["y"], l["x"]))
+    out = []
+    for l in lines:
+        h = max(l["h"], 1)
+        for o in reversed(out[-4:]):
+            middle, other = l["y"] + l["h"] / 2, o["y"] + o["h"] / 2
+            gap = l["x"] - (o["x"] + o["w"])
+            if abs(middle - other) < h * 0.4 and abs(l["h"] - o["h"]) < h * 0.4 and 0 <= gap and (o["text"].rstrip().endswith(":") or gap < h * 2):
+                o["text"] = o["text"].rstrip() + " " + l["text"].strip()
+                top, bottom = min(o["y"], l["y"]), max(o["y"] + o["h"], l["y"] + l["h"])
+                o["w"], o["y"], o["h"] = l["x"] + l["w"] - o["x"], top, bottom - top
+                break
+        else:
+            out.append(l)
+    return out
+
+
 def paragraphs(lines):
     """Lines of one paragraph (same height, left edge close, small gap) come together; order: top to bottom."""
-    lines = sorted((l for l in lines if l["text"].strip()), key=lambda l: (round(l["y"] / max(l["h"], 1) / 0.6), l["x"]))
-    lines = sorted(lines, key=lambda l: (l["y"], l["x"]))
+    lines = sorted(same_row(lines), key=lambda l: (l["y"], l["x"]))
     blocks = []
     for l in lines:
         h = max(l["h"], 1)

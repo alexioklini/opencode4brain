@@ -1084,6 +1084,12 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   kommen als Werkzeugergebnis zum Modell und werden wie jedes Werkzeugergebnis gedeckt; die
   geschriebene Datei bekommt die echten Werte zurück (Abschnitt 6).
 - Ein stilles Ausweichen auf ein Cloud-Modell gibt es nicht.
+- **Namen aus `opencode.json`** (seit 0.21.2): `canto-4` oder `rhapsody-4.1` sind Namen für Modelle
+  des Routers. Lokal oder Cloud entscheidet das `is_local` des Modells dahinter, nie der Name.
+- **Zahlen, Namen und Glossar** (seit 0.21.2) werden vor jedem Modell – lokal und Cloud – zu
+  Platzhaltern `[[Z1]]`, `[[N1]]`, `[[G1]]` und danach zurückgesetzt. Das ist kein Datenschutz (lokal
+  geht der Text ohnehin ungedeckt zum M4), sondern hält Beträge, Daten und Namen unverändert. Bei
+  „Cloud“ geschieht es nach der PII-Deckung: Die Platzhalter des PII-Dienstes bleiben unberührt.
 - **„Cloud“ je Auftrag (Phase 1, `setup/uebersetzungen_cloud.go`):** Wer es wählt, schickt den
   Text durch **denselben Weg wie ein Chat**:
   - Die Seite bietet „Cloud“ nur an, wenn der PII-Schutz eingerichtet ist (`vaultURL` und

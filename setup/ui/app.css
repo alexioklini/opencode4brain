@@ -851,13 +851,17 @@ tr.w-r:hover td { background: var(--hover); }
 .ac-marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
 /* ---- Übersetzungen (uebersetzungen.js) ---- */
-#main > .ue-page { max-width: 920px; margin-left: auto; margin-right: auto; }
-.ue-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+#main > .ue-page { max-width: 1060px; margin-left: auto; margin-right: auto; }
+.ue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.ue-head .seg { margin-bottom: 0; }
+.ue-where { margin-left: auto; }
+.ue-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
 .ue-opts label { display: inline-flex; align-items: center; gap: 6px; }
-.ue-opts select { color: var(--text); }
+.ue-opts select { width: auto; max-width: 240px; height: 30px; padding: 0 8px; font-size: 13px; color: var(--text); flex: none; }
+.ue-opts #ue-swap { padding: 0 8px; }
 .ue-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
-.ue-text { min-height: 260px; font-size: 14px; line-height: 1.5; }
-.ue-out { min-height: 260px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; align-items: flex-start; gap: 8px; }
+.ue-text { min-height: 200px; font-size: 14px; line-height: 1.5; }
+.ue-out { min-height: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; align-items: flex-start; gap: 8px; }
 .ue-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .ue-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .ue-file { margin-bottom: 14px; }
@@ -878,3 +882,6 @@ tr.w-r:hover td { background: var(--hover); }
 .ue-term { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .ue-term:first-of-type { border-top: 0; }
 .ue-term input[type=text] { flex: 1; min-width: 0; }
+#ue-text, #ue-result, .ue-grid > div > .ue-out { min-height: max(260px, calc(100vh - 430px)); }
+.ue-page > .ue-actions { margin: -4px 0 14px; }
+.ue-page .page-head { max-width: none; }

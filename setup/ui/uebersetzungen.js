@@ -104,15 +104,30 @@ function ueOptions(d, j) {
   } else {
     html += ueSelect('ue-style', UE_WRITE, d.style) + ueSelect('ue-formality', UE_ADDRESS, d.formality);
   }
+  html += ueModelSelect(d);
   if ((d.tab === 'text' || d.tab === 'verbessern') && d.where !== 'cloud') {
     html += '<label class="switch ue-live"><input type="checkbox" id="ue-live"' + (d.live ? ' checked' : '') + '>Beim Tippen</label>';
   }
-  // Lokal or Cloud, chosen for each job; Cloud only with the PII protection (the page gets no cloud model without it).
-  if (((state.ue || {}).cloud_models || []).length) {
-    html += '<div class="seg seg-sm ue-where"><button class="' + (d.where !== 'cloud' ? 'on' : '') + '" data-ue-where="lokal" title="Bleibt auf dem Gerät und im Firmennetz">Lokal</button>' +
-      '<button class="' + (d.where === 'cloud' ? 'on' : '') + '" data-ue-where="cloud" title="Mit Prüfung auf persönliche Daten wie im Chat">Cloud</button></div>';
-  }
   return html + '</div>';
+}
+// ueWhere: Lokal or Cloud, chosen for each job; Cloud only with the PII protection (the page gets no cloud model without it).
+function ueWhere(d) {
+  if (!((state.ue || {}).cloud_models || []).length) return '';
+  return '<div class="seg ue-where"><button class="' + (d.where !== 'cloud' ? 'on' : '') + '" data-ue-where="lokal" title="Bleibt auf dem Gerät und im Firmennetz">Lokal</button>' +
+    '<button class="' + (d.where === 'cloud' ? 'on' : '') + '" data-ue-where="cloud" title="Mit Prüfung auf persönliche Daten wie im Chat">Cloud</button></div>';
+}
+// ueModelSelect: the model that writes (style, address, improving) – local ones for »Lokal«, the cloud ones for »Cloud«.
+function ueModelSelect(d) {
+  var s = (state.ue || {}).settings || {}, cloud = d.where === 'cloud';
+  var list = cloud ? (state.ue.cloud_models || []) : (state.ue.models || []).filter(function (m) {
+    var c = m.capabilities || [];
+    return c.indexOf('translate') < 0 && c.indexOf('transcription') < 0 && !/^whisper-/.test(m.id);
+  });
+  if (!list.length) return '';
+  var value = cloud ? s.cloud_model : s.text_model;
+  return '<select id="ue-model" title="Modell">' + '<option value="">Modell automatisch</option>' + list.map(function (m) {
+    return '<option value="' + esc(m.id) + '"' + (m.id === value ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+  }).join('') + '</select>';
 }
 // ueCloud: what »Cloud« means, before it is used for this job.
 function ueCloud(done) {
@@ -227,13 +242,13 @@ function uePage() {
   var head = pageHead('Übersetzungen', '', '<button class="btn" id="ue-settings">' + icon('gear') + 'Einstellungen</button>');
   if (!state.ue) return head + '<div class="loading small"><div class="spinner"></div></div>';
   var d = ueState(), j = ueJob(d.job);
-  var tabs = '<div class="seg">' + UE_TABS.map(function (t) {
+  var tabs = '<div class="ue-head"><div class="seg">' + UE_TABS.map(function (t) {
     return '<button class="' + (t[0] === d.tab ? 'on' : '') + '" data-ue-tab="' + t[0] + '">' + t[1] + '</button>';
-  }).join('') + '</div>';
+  }).join('') + '</div>' + (d.tab === 'glossar' ? '' : ueWhere(d)) + '</div>';
   var warn = state.ue.models_error ? '<div class="callout err">' + icon('alert') + '<span>' + esc(state.ue.models_error) + '</span></div>' : '';
-  if (d.tab === 'glossar') return head + warn + '<div class="ue-page">' + tabs + ueGlossaryTab(d) + '</div>';
+  if (d.tab === 'glossar') return '<div class="ue-page">' + head + warn + tabs + ueGlossaryTab(d) + '</div>';
   var body = d.tab === 'text' || d.tab === 'verbessern' ? ueTextTab(d, j) : ueFileTab(d, j);
-  return head + warn + '<div class="ue-page">' + tabs + ueOptions(d, j) + body + ueHistory(d) + '</div>';
+  return '<div class="ue-page">' + head + warn + tabs + ueOptions(d, j) + body + ueHistory(d) + '</div>';
 }
 // ueRedraw keeps the text being typed and its place.
 function ueRedraw() {
@@ -383,10 +398,10 @@ function ueRecord() {
     ueRedraw();
   }).catch(function () { toast('Das Mikrofon ist nicht freigegeben.'); });
 }
-function ueSaveSettings(next, done) {
+function ueSaveSettings(next, done, quiet) {
   return api('POST', 'uebersetzungen/settings', { ue: { settings: next } }).then(function () {
     state.ue.settings = next;
-    toast('Gespeichert.');
+    if (!quiet) toast('Gespeichert.');
     if (done) done();
   }).catch(function (e) { toast(e.message); });
 }
@@ -428,6 +443,11 @@ function bindUe() {
   ['ue-from', 'ue-to', 'ue-style', 'ue-formality'].forEach(function (id) {
     if ($(id)) $(id).onchange = function () { ueTake(); d.sent = ''; if (d.tab === 'text' || d.tab === 'verbessern') ueTyped(); };
   });
+  if ($('ue-model')) $('ue-model').onchange = function () {
+    var next = Object.assign({}, (state.ue || {}).settings || {});
+    next[d.where === 'cloud' ? 'cloud_model' : 'text_model'] = $('ue-model').value;
+    ueSaveSettings(next, null, true);
+  };
   if ($('ue-translate')) $('ue-translate').onchange = function () { ueTake(); ueRedraw(); };
   if ($('ue-live')) $('ue-live').onchange = function () { d.live = $('ue-live').checked; store('ue.live', d.live ? '1' : '0'); if (d.live) ueTyped(); };
   if ($('ue-changes')) $('ue-changes').onchange = function () { d.changes = $('ue-changes').checked; ueRedraw(); };

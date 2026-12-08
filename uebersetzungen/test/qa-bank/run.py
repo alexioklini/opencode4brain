@@ -162,6 +162,11 @@ def check_text(source, result, to, wanted=()):
     lost = missing_facts(source, result)
     if lost:
         notes.append("geändert/fehlt: " + ", ".join(lost))
+    # names of people, streets and the bank are not translated
+    names = [v for v in CASES["persoenlich"] + [CASES["bank"]] if v in (source or "") and v not in lost]
+    changed = [v for v in names if squash(v) not in squash(result)]
+    if changed:
+        notes.append("Name übersetzt: " + ", ".join(changed))
     if "⟦" in result or "⟧" in result:
         notes.append("Marken übrig")
     if "[[" in result:
@@ -303,6 +308,8 @@ def improve_cases(app, models):
             ok, note = check_text(case["text"], result, "de")
             if ok and squash(result) == squash(case["text"]):
                 ok, note = False, "unverändert"
+            if ok and case["style"] == "formell" and not re.search(r"Sehr geehrte", result):
+                ok, note = False, "Anrede nicht formell"
             row(case["fall"], ok, time.time() - t, note, j.get("model", ""))
             sample(result)
 
@@ -452,9 +459,41 @@ def cloud_text_job(app, text, decide, name):
     return j, report, t
 
 
+def opencode_names():
+    """The model names of opencode.json (provider llmrouter): name -> the router's id. Only the
+    models map is read, never the key."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    try:
+        with open(os.path.join(base, "opencode", "opencode.json"), encoding="utf-8") as f:
+            models = json.load(f)["provider"]["llmrouter"]["models"]
+        return {k: (v.get("id") or k) for k, v in models.items() if isinstance(v, dict)}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def resolve(name, offered):
+    """The app's id for a model as the tester names it: canto-4, »Canto 4 (Lokal)« or the router's
+    id behind it. Local or cloud is what the app offers it as (the router's is_local)."""
+    if not name:
+        return name
+    ids = {m["id"]: m for m in offered}
+    if name in ids:
+        return name
+    for m in offered:
+        if (m.get("name") or "").lower() == name.lower():
+            return m["id"]
+    names = opencode_names()
+    target = names.get(name, name)
+    for m in offered:
+        if names.get(m["id"], m["id"]) == target:
+            return m["id"]
+    return None
+
+
 def cloud_cases(app, model, glossary):
     print("\nCloud mit PII-Prüfung (%s)" % model)
     view = app.view(True)
+    model = resolve(model, view.get("cloud_models") or []) or model
     if model not in [m["id"] for m in view.get("cloud_models") or []]:
         row("Cloud-Modell verfügbar", False, 0, "%s ist kein Cloud-Modell laut Router oder der PII-Schutz fehlt" % model)
         return
@@ -647,14 +686,19 @@ def main(argv=None):
     view = app.view(True)
     if not view.get("installed"):
         sys.exit("Übersetzungen sind auf diesem Gerät nicht installiert.")
-    local = [m["id"] for m in view.get("models") or []]
+    offered = view.get("models") or []
+    local = [m["id"] for m in offered]
     print("Lokale Modelle laut Router: %s · Cloud-Modelle: %s · Ergebnisse: %s" % (
         ", ".join(local) or "keine", ", ".join(m["id"] for m in view.get("cloud_models") or []) or "keine", out))
-    models = a.lokal_modell or [""]
+    models = []
     for m in a.lokal_modell:
-        if m not in local:
+        found = resolve(m, offered)
+        if not found:
             row("Modell %s lokal" % m, False, 0, "nicht lokal laut Router (is_local) oder nicht freigegeben")
-    models = [m for m in models if not m or m in local]
+        else:
+            models.append(found)
+    if not a.lokal_modell:
+        models = [""]
     glossary = CASES["glossar"]
     before = view.get("settings") or {}
     try:

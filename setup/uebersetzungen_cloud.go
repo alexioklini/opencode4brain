@@ -208,7 +208,7 @@ func (e *env) uCloudModel(set uSettings) (uModel, error) {
 		return uModel{}, err
 	}
 	for _, m := range list {
-		if !m.Local && m.language() && (set.CloudModel == "" || m.ID == set.CloudModel) {
+		if !m.Local && m.language() && (set.CloudModel == "" && !m.hidden || m.ID == set.CloudModel) {
 			return m, nil
 		}
 	}

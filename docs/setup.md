@@ -1658,6 +1658,25 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
     (Lizenzvertrag); Vorschlag Abschnitt 10.6).
   - **Glossar:** Begriff → Übersetzung, für eine Sprache oder alle; gilt für Text, Audio und
     Dokumente.
+- **Aufbau wie im Entwurf** (`uebersetzungen-mockup.html`, seit 0.21.2): oben die Reiter, rechts
+  daneben „Lokal | Cloud“; darunter eine Zeile kleiner Auswahlfelder (Sprachen mit ⇄, Anrede, Stil,
+  Modell) und „Beim Tippen“; die beiden Felder bekommen die übrige Höhe. Bei schmalem Fenster bricht
+  die Zeile um. Ansehen ohne echtes Gerät: `BRAIN_SETUP_NO_AGENT=1 BRAIN_UE_UI_SERVE=<Datei> go test
+  -run TestUIServeUebersetzungen` startet das Fenster mit erfundenen Daten und schreibt Adresse und
+  Token in die Datei.
+- **Was nie übersetzt wird** (seit 0.21.2, `uebersetzungen_schutz.go`): Beträge, Prozente, Daten,
+  Zahlen, IBAN, BIC, Kunden- und Vertragsnummern und §-Angaben bleiben Zeichen für Zeichen wie im
+  Original, in jeder Zielsprache; Namen von Personen, Straßen und Firmen werden nicht übersetzt
+  (Anrede + Name, bekannte Vornamen, Straße mit Nummer, Wörter vor GmbH/AG, Formularfelder wie
+  „Name:“); ein Glossarbegriff (auch gebeugt) wird immer zu seiner Übersetzung. Vor dem Modell wird
+  jede solche Stelle ein Platzhalter `[[Z1]]`, `[[N1]]`, `[[G1]]`, danach kommt das Original zurück.
+  Fehlt ein Platzhalter oder ist er verändert, versucht es die App einmal anders (Apple Translation →
+  Sprachmodell); klappt auch das nicht: „Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht
+  unverändert übernommen.“ Ein Stück nur aus Zahlen und Namen geht an kein Modell. „Formell“ macht
+  aus „Hallo Herr …“ „Sehr geehrter Herr …“.
+- **Abgelehnte Stücke:** Apples Sprachmodell lehnt manche Stücke ab (seine Schutzregeln, z. B. eine
+  Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
+  übersetzt Apple Translation.
 - **Verlauf** je Reiter: einklappbar, „Löschen“ je Eintrag; 100 bleiben.
 - **„Im Chat weiterarbeiten“** öffnet einen normalen Chat mit Ausgangstext und Ergebnis.
 - **Lokal oder Cloud je Auftrag:** „Lokal“ ist die Vorgabe. „Cloud“ erscheint nur, wenn der
@@ -1674,7 +1693,9 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   - Cloud-Modell (nur mit PII-Schutz).
 - **Sprache zu Text auf dem Gerät** (`uebersetzungen_lokal.go`):
   - Mac: `brain-erkennen` (Apples SpeechTranscriber); Windows: `ue_sprache.py` mit faster-whisper
-    (Whisper small int8) aus `python-env/uebersetzungen/`.
+    (Whisper small int8) aus `python-env/uebersetzungen/`. Bei Deutsch bekommt Whisper die Begriffe
+    des Glossars und einer kurzen Bankliste mit (`--begriffe`, als `hotwords` und `initial_prompt`):
+    „Kontokorrentkredit“ statt „Kontokochentkredit“.
   - **Programm und Modell liegen vorab auf dem Gerät:** Das Plugin holt sie im Hintergrund mit der
     normalen Einrichtung und jedem Update, mit Prüfsumme (`uebersetzungen/umgebung.js`,
     `packages.json`). Nichts wird beim ersten Gebrauch geladen; „Modell entfernen“ gibt es nicht.
@@ -1695,7 +1716,13 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Tesseract. Windows: `Windows.Media.Ocr`, dann Tesseract. Adresse und Schlüssel des Routers gibt
   die App dem Skript als Umgebung mit; im Chat liest das Skript sie wie opencode (Anbieter
   `llmrouter` in `opencode.json`, `{file:…}`). Der Router liefert Absätze ohne Lage: die Seite wird
-  dann weiß abgedeckt und die Übersetzung von oben neu gesetzt (`flow_page`).
+  dann weiß abgedeckt und die Übersetzung von oben neu gesetzt (`flow_page`). Ein Formular behält
+  Bezeichnung und Wert einer Zeile zusammen („Geburtsdatum: 14.02.1968“): Zeilen auf gleicher Höhe
+  werden eins, beim Router auch „Bezeichnung:“ und der folgende Absatz; doppelt gelieferte Zeilen
+  (Text und Tabelle) bleiben einmal.
+- **Namen aus `opencode.json`** (seit 0.21.2): `canto-4`, `rhapsody-4.1` usw. sind Namen im Anbieter
+  `llmrouter` (`models`), keine Modelle des Routers. Die App bietet sie unter ihrem Namen an
+  („Canto 4 (Lokal)“), schickt die Aufträge an das Modell dahinter und nimmt dessen `is_local`.
 - **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
   sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
   - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit
@@ -1769,8 +1796,11 @@ ausgegeben). Alles ist erfunden (`faelle.json`, `dokumente/`, gebaut mit `make_s
 - **Teile:** Text de→en und en→de mit und ohne Glossar, Sie/du, Stil; Verbessern (formell,
   Rechtschreibung); Word, Excel, PowerPoint, Text-PDF, Scan-PDF und Bild; eine deutsche
   Sprachnachricht; mit `--cloud <Modell>` der Weg in die Cloud; mit `--gui` der Dialog im Fenster.
+- **Modelle** nennt man wie im Chat (`canto-4`, „Canto 4 (Lokal)“) oder mit der Kennung des Routers;
+  `run.py` liest dafür nur die Modellnamen aus `opencode.json`.
 - **Prüfungen:** Ergebnis nicht leer und in der Zielsprache, Glossarbegriffe, Beträge, Daten, IBAN,
-  BIC und Kennungen unverändert, keine ⟦n⟧ und keine Platzhalter übrig; Dokumente: Absätze,
+  BIC und Kennungen Zeichen für Zeichen wie im Original, Namen von Personen, Straßen und der Bank
+  nicht übersetzt, „formell“ mit „Sehr geehrte…“, keine ⟦n⟧ und keine Platzhalter übrig; Dokumente: Absätze,
   Tabellen, Folien, Notizen, Blätter, Formeln, verbundene Zellen, Zahlenformate, Fett, Kopf- und
   Fußzeile, Fußnote, mehr als eine Schrift im PDF, Name „<Name> (<Sprache>)“ neben dem Original.
   Die ersten 200 Zeichen jedes Ergebnisses stehen darunter, zum Lesen.
