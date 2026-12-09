@@ -30,6 +30,7 @@ import (
 )
 
 const piiReviewEvent = "rpc.opencode4brain.review"
+const piiMaskedEvent = "rpc.opencode4brain.masked"
 
 // piiRoutes: what the window may ask of the PII service – take a review and decide it; for
 // /pii the values of a chat, the user's remembered decisions and column rules. The service
@@ -50,6 +51,9 @@ var piiRoutes = []struct {
 	{"GET", regexp.MustCompile(`^/v1/(decisions|column-rules)(\?[A-Za-z0-9_=&%.-]*)?$`)},
 	{"POST", regexp.MustCompile(`^/v1/decisions(/reset-matching)?$`)},
 	{"DELETE", regexp.MustCompile(`^/v1/column-rules/[A-Za-z0-9_-]{1,80}$`)},
+	// »Ich entscheide« or »Automatisch schützen« for one chat (the switch in the chat's bar)
+	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode$`)},
+	{"PUT", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode$`)},
 }
 
 // piiMaxPath: the longest path the window may send (the remembered decisions with the longest search).
@@ -72,6 +76,9 @@ type piiOptions struct {
 	Key        string
 	AutoReview bool
 	Off        bool // protect: false – no PII protection at all
+	// Fixed: the administrator decided for everybody (review: false, autoReview: false or
+	// protect: false); the switch »Ich entscheide« / »Automatisch« is not offered (core.js piiModeFixed).
+	Fixed bool
 }
 
 // piiOptions reads the plugin's entry in opencode.json, as the plugin does (core.js,
@@ -129,10 +136,13 @@ func (e *env) piiOptions() piiOptions {
 					o.Key = value("vaultKey")
 				}
 				if n := options.get("autoReview"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
-					o.AutoReview = false
+					o.AutoReview, o.Fixed = false, true
+				}
+				if n := options.get("review"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
+					o.Fixed = true
 				}
 				if n := options.get("protect"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
-					o.AutoReview, o.Off = false, true
+					o.AutoReview, o.Off, o.Fixed = false, true, true
 				}
 				return o
 			}
@@ -183,7 +193,9 @@ func (e *env) substitute(value, dir string) string {
 func (a *appServer) piiSettings() map[string]bool {
 	o := a.base.piiOptions()
 	on := o.URL != "" && o.Key != "" && !o.Off
-	return map[string]bool{"review": on && o.AutoReview, "findings": on}
+	// mode: the switch per chat is offered; chatAuto: the default for new chats is »Automatisch«.
+	return map[string]bool{"review": on && o.AutoReview, "findings": on, "mode": on && !o.Fixed,
+		"chatAuto": a.base.loadSettings().PIIChat == "auto"}
 }
 
 type piiRequest struct {
@@ -316,6 +328,13 @@ func (a *appServer) followEvents(s *ocService) {
 			a.broadcast(event{"faehigkeiten", nil})
 			continue
 		}
+		// »Automatisch schützen« masked new values: a short notice in the window.
+		if bytes.Contains(line, []byte(piiMaskedEvent)) {
+			if masked := parseMaskedEvent(bytes.TrimSpace(line[5:])); masked != nil {
+				a.broadcast(event{"piimasked", masked})
+			}
+			continue
+		}
 		if !bytes.Contains(line, []byte(piiReviewEvent)) {
 			if a.boardChat != nil && boardChatWanted(line) {
 				a.boardChat.event(bytes.TrimSpace(line[5:]))
@@ -340,6 +359,22 @@ func parseReviewEvent(data []byte) *reviewNotice {
 		Data reviewNotice `json:"data"`
 	}
 	if json.Unmarshal(data, &ev) != nil || ev.Type != piiReviewEvent || ev.Data.ReviewID == "" || ev.Data.SessionID == "" {
+		return nil
+	}
+	return &ev.Data
+}
+
+type maskedNotice struct {
+	SessionID string `json:"sessionID"`
+	Count     int    `json:"count"`
+}
+
+func parseMaskedEvent(data []byte) *maskedNotice {
+	var ev struct {
+		Type string       `json:"type"`
+		Data maskedNotice `json:"data"`
+	}
+	if json.Unmarshal(data, &ev) != nil || ev.Type != piiMaskedEvent || ev.Data.SessionID == "" || ev.Data.Count <= 0 {
 		return nil
 	}
 	return &ev.Data

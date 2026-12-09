@@ -125,6 +125,10 @@ function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [
       }
       return { status: "ok" }
     }
+    if (path.endsWith("/mode")) {
+      if (method === "PUT") state.mode = body.mode
+      return { mode: state.mode || "ask", chosen: method === "PUT", auto_values: method === "PUT" && state.mode === "ask" ? 2 : 0 }
+    }
     if (path === "/health") return { status: "ok", version: "1.0.0" }
     if (path === "/v1/stats") return { decisions: { confirmed: 1 }, sessions: 1, entities: 2 }
     return {}
@@ -742,4 +746,34 @@ test("/wissen in the main process: runs wiki.py chat with only what the window m
   assert.deepEqual(JSON.parse(await methods.wissen({ session: "ses_1", directory: "", change: "on", name: "X" })), { error: "Die Sammlung gibt es nicht mehr." })
   writeFileSync(path.join(scripts, "wiki.py"), "import json, sys\nprint(json.dumps({'error': 'boom', 'code': 1}))\nsys.exit(1)\n")
   assert.deepEqual(JSON.parse(await methods.wissen({ session: "ses_1", directory: "", change: "", name: "" })), { error: "Das hat nicht geklappt." })
+})
+
+test("/pii-modus: automatic for this chat, a notice after masking; back to asking offers to look at the values", async () => {
+  const app = start()
+  await app.settle()
+  const button = (label) => app.host.find((node) => node.tag === "button" && node.textContent === label)[0]
+  app.commands.find((command) => command.id === "mode").run()
+  await app.settle()
+  assert.match(app.host.text, /Ich entscheide/)
+  assert.match(app.host.text, /Automatisch/)
+  const radios = app.host.find((node) => node.tag === "input")
+  assert.equal(radios.length, 2)
+  radios[1].onchange()
+  await button("Übernehmen").click()
+  await app.settle()
+  assert.equal(app.state.mode, "auto")
+  assert.equal(app.host.children.length, 0)
+  app.listeners["rpc.opencode4brain.masked"]({ data: { sessionID: "ses_1", count: 1 } })
+  app.listeners["rpc.opencode4brain.masked"]({ data: { sessionID: "ses_other", count: 4 } })
+  assert.deepEqual(app.toasts.map((toast) => toast.description), ["Automatisch.", "1 neuer Wert geschützt"])
+  app.commands.find((command) => command.id === "mode").run()
+  await app.settle()
+  app.host.find((node) => node.tag === "input")[0].onchange()
+  await button("Übernehmen").click()
+  await app.settle()
+  assert.match(app.host.text, /2 Werte wurden in diesem Chat automatisch geschützt/)
+  await button("Prüfen").click()
+  await app.settle()
+  await app.settle()
+  assert.ok(app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
 })

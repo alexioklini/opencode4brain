@@ -1,12 +1,17 @@
 // The server half as built (dist/server.js) against a stand-in for opencode and for the vault.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
 // The plugin falls back to the user's opencode.json for its options: point it at nothing.
 process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
 delete process.env.OPENCODE_CONFIG
+// Nor brain-setup's settings of the machine (the default PII mode of new chats).
+process.env.BRAIN_SETUP_HOME = "/nonexistent-brain-setup-test"
 // No Python environment is set up while the hooks are tested (test/office.test.mjs does that).
 process.env.OPENCODE4BRAIN_OFFICE = "off"
 // The shell is a POSIX one everywhere, on Windows Git Bash: shell commands are escaped the same
@@ -299,6 +304,57 @@ test("a chat of a specialised agent started from the app never asks: findings ar
     assert.deepEqual(host.events, [])
   } finally {
     host.restore()
+  }
+})
+
+test("a chat the service keeps in »Automatisch schützen«: nobody is asked, and the screens hear how many were masked", async () => {
+  const host = await load(OPTIONS, { script: {
+    "POST /v1/anonymize": (body) => ({ texts: body.items.map((item) => mask(item.text)), review: null, masked_new: 2, auto: true }),
+  } })
+  try {
+    const input = request("ses_1")
+    await host.hooks.context(input)
+    assert.equal(host.calls[0].body.auto, undefined)              // the chat's own choice holds
+    assert.equal(input.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    assert.deepEqual(host.events, [{ type: "rpc.opencode4brain.masked", data: { sessionID: "ses_1", count: 2 } }])
+  } finally {
+    host.restore()
+  }
+})
+
+test("the default for chats without their own choice comes from brain-setup's settings", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "brain-setup-"))
+  const before = process.env.BRAIN_SETUP_HOME
+  process.env.BRAIN_SETUP_HOME = home
+  const host = await load(OPTIONS)
+  try {
+    await host.hooks.context(request("ses_1"))
+    assert.equal(host.calls.at(-1).body.auto_default, undefined)
+    fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ piiChat: "auto" }))
+    await host.hooks.context(request("ses_2"))
+    assert.equal(host.calls.at(-1).body.auto_default, true)
+  } finally {
+    host.restore()
+    if (before === undefined) delete process.env.BRAIN_SETUP_HOME
+    else process.env.BRAIN_SETUP_HOME = before
+  }
+})
+
+test("an administrator's review: false and an agent run stay as they are: never automatic by a chat's choice", async () => {
+  const host = await load({ ...OPTIONS, review: false }, { sessions: { ses_app: { id: "ses_app", metadata: { unattended: true } } } })
+  try {
+    await host.hooks.context(request("ses_1"))
+    assert.equal(host.calls[0].body.auto, false)
+    assert.equal(host.calls[0].body.interactive, false)
+  } finally {
+    host.restore()
+  }
+  const run = await load(OPTIONS, { sessions: { ses_app: { id: "ses_app", metadata: { unattended: true } } } })
+  try {
+    await run.hooks.context(request("ses_app"))
+    assert.equal(run.calls[0].body.auto, false)
+  } finally {
+    run.restore()
   }
 })
 

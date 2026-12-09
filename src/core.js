@@ -35,8 +35,40 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 
 // The server half tells terminal and desktop about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
-const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } } } }
+const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
+  masked: { schema: { type: "object" } } } }
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
+// After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
+const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
+
+// The PII mode of a chat: "auto" (»Automatisch schützen«: every new value masked, nobody asked)
+// or "ask" (»Ich entscheide«: the review). The PII service keeps each chat's own choice (set in the
+// bar above the chat or with /pii-modus, GET/PUT /v1/sessions/{id}/mode); a chat without one takes
+// the default for new chats from brain-setup's settings (`piiChat`), sent with every request.
+function piiDefaultAuto(settings) {
+  return Boolean(settings && settings.piiChat === "auto")
+}
+
+// Whether the administrator decided for everybody: the review switched off (`review: false`, all
+// masked) or never opened by itself (`autoReview: false`). Then the switch is not offered.
+function piiModeFixed(options) {
+  return Boolean(options && (options.review === false || options.autoReview === false || options.protect === false))
+}
+
+const PII_MODE_LABEL = { ask: "Ich entscheide", auto: "Automatisch" }
+
+// The question when a chat goes back to »Ich entscheide«.
+function piiRevisitQuestion(count) {
+  const n = Number(count) || 0
+  return (n === 1 ? "1 Wert wurde" : n + " Werte wurden") + " in diesem Chat automatisch geschützt. Jetzt prüfen oder so behalten?"
+}
+
+// The short notice after automatic masking.
+function piiMaskedNotice(count) {
+  const n = Number(count) || 0
+  if (n <= 0) return ""
+  return n === 1 ? "1 neuer Wert geschützt" : n + " neue Werte geschützt"
+}
 // The same way the server half passes on what brain-setup's update service says (a new
 // version, an update the administrator forces, done, failed): UPDATE_EVENT with
 // {id, kind, title, message}.
@@ -1140,9 +1172,15 @@ function createVaultClient(transport) {
     me: () => call("GET", "/v1/me"),
     // `confidential`: the service refuses a request that carries a confidentiality marking.
     // `keep`: names of files and folders that stay readable (service 1.6.0; an older one ignores it).
-    anonymize: (sessionID, items, interactive, confidential, keep) =>
+    // `mode` (service 1.7.0, an older one ignores it): {auto: true|false} fixes »Automatisch
+    // schützen« for this request; {autoDefault} is the default for a chat without its own choice.
+    anonymize: (sessionID, items, interactive, confidential, keep, mode) =>
       call("POST", "/v1/anonymize", { session_id: sessionID, items, interactive: Boolean(interactive), confidential: confidential !== false,
-        ...(Array.isArray(keep) && keep.length ? { keep } : {}) }),
+        ...(Array.isArray(keep) && keep.length ? { keep } : {}),
+        ...(mode && typeof mode.auto === "boolean" ? { auto: mode.auto } : {}),
+        ...(mode && mode.autoDefault ? { auto_default: true } : {}) }),
+    mode: (sessionID) => call("GET", "/v1/sessions/" + encodeURIComponent(sessionID) + "/mode"),
+    setMode: (sessionID, mode) => call("PUT", "/v1/sessions/" + encodeURIComponent(sessionID) + "/mode", { mode }),
     deanonymize: async (sessionID, texts) => (await call("POST", "/v1/deanonymize", { session_id: sessionID, texts })).texts,
     // `only`: the placeholders a request to the model carried; a chat with a large table holds
     // tens of thousands. A service before 1.4.0 has no such route: the whole list is fetched.
@@ -1878,6 +1916,10 @@ function piiStatusReport(sessionID, info) {
     "Chat: " + (sessionID || "keiner"),
     "Prüfdialog: " + (info.dialog ? "offen" : "geschlossen") + " · öffnet " + (info.autoReview === false ? "nicht von selbst" : "von selbst, sobald neue Funde warten"),
   )
+  if (info.mode) {
+    lines.push("Neue Funde in diesem Chat: " + (piiModeFixed(info.options) ? "von der Verwaltung festgelegt"
+      : PII_MODE_LABEL[info.mode] + " (umschalten mit /pii-modus)"))
+  }
   return lines.join("\n")
 }
 

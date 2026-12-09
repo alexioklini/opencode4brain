@@ -167,3 +167,76 @@ func TestWindowCoreIsTheCurrentPluginCore(t *testing.T) {
 		t.Error("setup/ui/pii-core.js is older than src/core.js: run node build.mjs")
 	}
 }
+
+// The switch per chat and the default for new chats: the routes pass, the default is kept in
+// settings.json (read by the plugin), and the administrator's word takes the switch away.
+func TestPiiModeSwitchAndDefault(t *testing.T) {
+	d := newDevice(t)
+	var seen []string
+	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		seen = append(seen, r.Method+" "+r.URL.Path+" "+string(body))
+		fmt.Fprint(w, `{"mode":"auto","chosen":true,"auto_values":0}`)
+	}))
+	defer vault.Close()
+	writePiiConfig(d, vault.URL, "")
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := srv.piiSettings(); !s["mode"] || s["chatAuto"] {
+		t.Fatalf("switch offered, default »Ich entscheide«: %v", s)
+	}
+	post := func(path string, body any) (int, map[string]any) {
+		raw, _ := json.Marshal(body)
+		req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/%s", srv.port, path), strings.NewReader(string(raw)))
+		req.Header.Set("X-Token", srv.token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	for _, m := range []string{"GET", "PUT"} {
+		if code, _ := post("pii", map[string]any{"pii": map[string]string{"method": m, "path": "/v1/sessions/ses_1/mode", "body": `{"mode":"auto"}`}}); code != 200 {
+			t.Errorf("%s mode refused: %d", m, code)
+		}
+	}
+	if code, _ := post("pii", map[string]any{"pii": map[string]string{"method": "PUT", "path": "/v1/sessions/../mode"}}); code != 400 {
+		t.Errorf("odd path passed: %d", code)
+	}
+	if len(seen) != 2 || seen[1] != `PUT /v1/sessions/ses_1/mode {"mode":"auto"}` {
+		t.Errorf("at the vault: %q", seen)
+	}
+	if code, out := post("piichat", map[string]string{"what": "auto"}); code != 200 || out["chatAuto"] != true {
+		t.Fatalf("default: %d %v", code, out)
+	}
+	if d.env().loadSettings().PIIChat != "auto" || !srv.piiSettings()["chatAuto"] {
+		t.Error("default not kept")
+	}
+	if code, _ := post("piichat", map[string]string{"what": "ask"}); code != 200 || d.env().loadSettings().PIIChat != "" {
+		t.Error("back to »Ich entscheide«")
+	}
+	if code, _ := post("piichat", map[string]string{"what": "egal"}); code != 400 {
+		t.Errorf("unknown accepted: %d", code)
+	}
+	writePiiConfig(d, vault.URL, `, "review": false`)
+	if s := srv.piiSettings(); s["mode"] {
+		t.Errorf("review: false takes the switch away: %v", s)
+	}
+}
+
+func TestPiiMaskedEventIsPassedOn(t *testing.T) {
+	if n := parseMaskedEvent([]byte(`{"type":"rpc.opencode4brain.masked","data":{"sessionID":"ses_1","count":2}}`)); n == nil || n.Count != 2 || n.SessionID != "ses_1" {
+		t.Errorf("masked: %+v", n)
+	}
+	for _, bad := range []string{`{"type":"rpc.opencode4brain.masked","data":{"sessionID":"ses_1","count":0}}`,
+		`{"type":"rpc.opencode4brain.review","data":{"sessionID":"ses_1","count":2}}`, `kaputt`} {
+		if parseMaskedEvent([]byte(bad)) != nil {
+			t.Errorf("taken: %s", bad)
+		}
+	}
+}

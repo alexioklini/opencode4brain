@@ -227,6 +227,9 @@ type settings struct {
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 	// Theme: the window's look – "light", "dark", or empty for the system's.
 	Theme string `json:"theme,omitempty"`
+	// PIIChat: the PII mode of new chats – "auto" (»Automatisch schützen«) or empty for »Ich
+	// entscheide«. The plugin reads it from this file (src/server.js); a chat's own choice wins.
+	PIIChat string `json:"piiChat,omitempty"`
 }
 
 // theme: "light", "dark" or "auto" (as the system).

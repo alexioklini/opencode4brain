@@ -74,3 +74,35 @@ def test_switching_the_mode_applies_the_team_rule_again(client):
     assert "prüft LoggerFactory" in mask(client, ERIK, "e1")["texts"][0]
     assert "LoggerFactory" not in auto(client, ERIK, "e1")["texts"][0]       # automatic: masked again
     assert "prüft LoggerFactory" in auto(client, ERIK, "e1", on=False)["texts"][0]   # back to asking
+
+
+def plain(client, who, session, text=TEXT, **extra):
+    """A chat's request as the plugin sends it: the mode is the chat's own or the default."""
+    answer = client.post("/v1/anonymize", headers=who, json={
+        "session_id": session, "interactive": True, **extra,
+        "items": [{"text": text, "mode": "full", "source": "Werkzeug read · kunden.csv"}]})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_the_chat_keeps_its_own_choice_and_otherwise_the_default_holds(client):
+    assert plain(client, ERIK, "e1", auto_default=True)["auto"] is True          # the default for new chats
+    assert plain(client, ERIK, "e2")["review"] is not None                        # no default: asked
+    put = client.put("/v1/sessions/e2/mode", headers=ERIK, json={"mode": "auto"})
+    assert put.status_code == 200 and put.json()["mode"] == "auto" and put.json()["chosen"] is True
+    assert put.json()["auto_values"] == 0
+    second = plain(client, ERIK, "e2")                                            # its own choice, whatever the default
+    assert second["auto"] is True and second["review"] is None and second["masked_new"] == 3
+    assert plain(client, ERIK, "e2", interactive=False)["auto"] is True            # the title's request as well
+    # Back to »Ich entscheide«: the values masked without a decision are named, and asked about next time.
+    back = client.put("/v1/sessions/e2/mode", headers=ERIK, json={"mode": "ask"}).json()
+    assert back == {"mode": "ask", "chosen": True, "auto_values": 3}
+    assert plain(client, ERIK, "e2", auto_default=True)["review"]["count"] == 3
+    assert client.get("/v1/sessions/e2/mode", headers=ERIK).json()["mode"] == "ask"
+
+
+def test_another_users_chat_mode_is_not_reachable(client):
+    plain(client, ERIK, "e1")
+    assert client.put("/v1/sessions/e1/mode", headers=ANNA, json={"mode": "auto"}).status_code == 403
+    assert client.get("/v1/sessions/e1/mode", headers=ANNA).status_code == 403
+    assert client.put("/v1/sessions/e1/mode", headers=ERIK, json={"mode": "irgendwas"}).status_code == 422

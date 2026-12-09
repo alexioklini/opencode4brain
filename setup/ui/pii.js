@@ -12,7 +12,7 @@
    belongs in all three. */
 'use strict';
 
-var piiState = { review: false, findings: false, open: null, titles: {} };
+var piiState = { review: false, findings: false, mode: false, chatAuto: false, modes: {}, open: null, titles: {} };
 var PII_PAGE = 100;
 // /pii loads up to this many values at once, so sorting covers them all (a column rule's values are
 // one line per type and do not count).
@@ -26,6 +26,8 @@ function piiLoad() {
   api('GET', 'pii').then(function (res) {
     piiState.review = Boolean(res.review);
     piiState.findings = Boolean(res.findings);
+    piiState.mode = Boolean(res.mode);
+    piiState.chatAuto = Boolean(res.chatAuto);
     if (isView('chat')) drawChatBar(state.view.id);
   }).catch(function () { /* none */ });
 }
@@ -678,9 +680,59 @@ function piiBarButton(bar, chatID) {
   b.type = 'button';
   b.title = 'PII in diesem Chat';
   b.setAttribute('aria-label', 'PII in diesem Chat');
-  b.innerHTML = icon('shield') + '<span>PII</span>';
-  b.addEventListener('click', function () { piiFindings(chatID); });
+  var label = function () {
+    var mode = piiState.modes[chatID];
+    b.innerHTML = icon('shield') + '<span>PII' + (piiState.mode && mode === 'auto' ? ' · automatisch' : '') + '</span>' + (piiState.mode ? icon('chevron') : '');
+  };
+  label();
+  // Without the switch (the administrator decided): straight to the values, as before.
+  if (!piiState.mode) {
+    b.addEventListener('click', function () { piiFindings(chatID); });
+    bar.append(b);
+    return;
+  }
+  // The chat's mode is kept by the PII service; asked once per chat while the window is open.
+  if (!piiState.modes[chatID]) {
+    piiVault.mode(chatID).then(function (res) { piiState.modes[chatID] = res.mode; label(); }).catch(function () { /* stays »PII« */ });
+  }
+  b.addEventListener('click', function () { piiModeMenu(b, chatID); });
   bar.append(b);
+}
+
+// The PII menu above the chat: »Ich entscheide« or »Automatisch« for this chat, and its values.
+function piiModeMenu(anchor, chatID) {
+  var cur = piiState.modes[chatID] || 'ask';
+  var set = function (mode) {
+    if (mode === cur) return;
+    piiVault.setMode(chatID, mode).then(function (res) {
+      piiState.modes[chatID] = res.mode;
+      if (isView('chat') && state.view.id === chatID) drawChatBar(chatID);
+      toast(BrainPII.PII_MODE_LABEL[res.mode] + '.');
+      if (res.mode === 'ask' && res.auto_values > 0) piiRevisit(chatID, res.auto_values);
+    }).catch(function (e) { toast(e.message); });
+  };
+  popup(anchor, [{ head: 'Neue Funde in diesem Chat' },
+    { label: 'Ich entscheide', icon: 'shield', check: cur === 'ask', act: function () { set('ask'); } },
+    { label: 'Automatisch schützen', icon: 'shield', check: cur === 'auto', act: function () { set('auto'); } },
+    { sep: true },
+    { label: 'Werte dieses Chats …', icon: 'list', act: function () { piiFindings(chatID); } }]);
+}
+
+// Back to »Ich entscheide«: the values masked without a decision – look at them now or keep them.
+function piiRevisit(chatID, count) {
+  if (piiState.open) return;
+  piiDialog('revisit', 'PII-Schutz', function (view) {
+    view.body.append(piiEl('div', '', BrainPII.piiRevisitQuestion(count)));
+    piiButton(view.foot, 'Behalten', '', view.close);
+    piiButton(view.foot, 'Prüfen', 'btn-primary', function () { view.close(); piiFindings(chatID); });
+  });
+}
+
+// »Automatisch schützen« masked new values (app event "piimasked"): a short notice in that chat.
+function piiMaskedEvent(data) {
+  if (!data || !isView('chat') || (data.sessionID !== state.view.id && !(state.frame && data.sessionID === state.frame.session))) return;
+  var message = BrainPII.piiMaskedNotice(data.count);
+  if (message) toast(message);
 }
 
 // Escape closes the dialog like the desktop one (a review: masked for this chat, asked again).

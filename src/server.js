@@ -63,9 +63,11 @@ const plugin = {
     // New reviews and what brain-setup's update service says are announced on opencode's event
     // stream; terminal and desktop listen.
     let announce = async () => {}
+    let announceMasked = async () => {}
     try {
       const registration = await ctx.rpc.register(PII_RPC, {})
       announce = (data) => registration.events.emit("review", data)
+      announceMasked = (data) => registration.events.emit("masked", data)
       watchUpdates((notice) => registration.events.emit("update", notice))
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
@@ -123,6 +125,20 @@ const plugin = {
       roots.set(sessionID, root)
       unattended.set(sessionID, alone)
       return root
+    }
+
+    // brain-setup's settings (~/.brain-setup/settings.json): the default PII mode of new chats, read
+    // anew when the file changed (a switch in the settings holds at once).
+    const settingsFile = path.join(process.env.BRAIN_SETUP_HOME || path.join(os.homedir(), ".brain-setup"), "settings.json")
+    let defaults = { at: 0, value: {} }
+    function readDefaults() {
+      try {
+        const stat = fs.statSync(settingsFile)
+        if (stat.mtimeMs !== defaults.at) defaults = { at: stat.mtimeMs, value: JSON.parse(fs.readFileSync(settingsFile, "utf8")) || {} }
+      } catch {
+        defaults = { at: 0, value: {} }
+      }
+      return defaults.value
     }
 
     // What each message of the chat is (typed by the user, a skill, a summary, a synthetic
@@ -373,6 +389,11 @@ const plugin = {
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
         const run = unattended.get(input.sessionID)
+        // »Automatisch schützen«: the service holds the chat's own choice; a chat without one takes
+        // the default of brain-setup's settings. An agent run and a mode the administrator fixed
+        // stay as they are (auto: false).
+        const fixed = Boolean(run) || piiModeFixed(options)
+        const mode = fixed ? { auto: false } : { autoDefault: piiDefaultAuto(readDefaults()) }
         const ask = interactive && options.review !== false && !run
         let items = batch.items
         if (run && run.input) {
@@ -388,7 +409,7 @@ const plugin = {
           place ? place.directory : await chatDirectory(input.sessionID), batch.paths, items.map((item) => item.text))
         // Asked before anything is masked: the note is found as it was written.
         const told = options.modelNote === false || piiHasNote(input)
-        let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false, keep)
+        let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false, keep, mode)
         if (result.confidential && result.confidential.length) {
           if (onConfidential && onConfidential(input)) return
           throw new Confidential(piiConfidentialMessage(result.confidential, input.model, options))
@@ -401,6 +422,9 @@ const plugin = {
             if (status !== "waiting") break
           }
           result = await vault.anonymize(sessionID, items, false, false, keep)
+        }
+        if (result.auto && result.masked_new > 0) {
+          await Promise.resolve(announceMasked({ sessionID, count: result.masked_new })).catch(() => {})
         }
         const texts = skip ? result.texts.slice(skip) : result.texts
         // Escaped values in earlier tool calls become their placeholders again, in their place;

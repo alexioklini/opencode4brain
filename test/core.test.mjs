@@ -13,7 +13,7 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, piiPlatform, piiShellNote, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
   feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate,
-  createUpdateWatcher, updateToastVariant, UPDATE_EVENT })`, {})
+  createUpdateWatcher, updateToastVariant, UPDATE_EVENT, piiDefaultAuto, piiModeFixed, piiMaskedNotice, piiRevisitQuestion, PII_MASKED_EVENT })`, {})
 
 const MAP = { "[[PERSON_1]]": "Lukas Maier", "[[PERSON_1v2]]": "L. Maier", "[[ORGANIZATION_1]]": 'Firma "Muster" GmbH', "[[EMAIL_ADDRESS_1]]": "a@b.at" }
 
@@ -1356,4 +1356,29 @@ test("the files the calls of a conversation name come with the batch", () => {
       { type: "tool-call", id: "c3", name: "read", input: { filePath: "Kunden Müller/a.txt" } }] },
   ] }, {})
   assert.deepEqual(plain(batch.paths), ["Kunden Müller/a.txt"])
+})
+
+// ---- »Ich entscheide« or »Automatisch schützen« ---------------------------------------------
+
+test("the PII mode: the default from brain-setup's settings, the administrator's word fixes it, the notices", () => {
+  assert.equal(core.piiDefaultAuto({ piiChat: "auto" }), true)
+  assert.equal(core.piiDefaultAuto({ piiChat: "ask" }), false)
+  assert.equal(core.piiDefaultAuto(null), false)
+  assert.equal(core.piiModeFixed({}), false)
+  for (const fixed of [{ review: false }, { autoReview: false }, { protect: false }]) assert.equal(core.piiModeFixed(fixed), true)
+  assert.equal(core.piiMaskedNotice(0), "")
+  assert.equal(core.piiMaskedNotice(1), "1 neuer Wert geschützt")
+  assert.equal(core.piiMaskedNotice(4), "4 neue Werte geschützt")
+  assert.equal(core.piiRevisitQuestion(1), "1 Wert wurde in diesem Chat automatisch geschützt. Jetzt prüfen oder so behalten?")
+  assert.equal(core.PII_MASKED_EVENT, "rpc.opencode4brain.masked")
+})
+
+test("anonymize sends the chat's mode only when there is one to send", async () => {
+  const sent = []
+  const vault = core.createVaultClient(async (method, path, body) => { sent.push(body); return { status: 200, body: "{}" } })
+  await vault.anonymize("ses_1", [], true, true, [], { autoDefault: true })
+  await vault.anonymize("ses_1", [], true, true, [], { auto: false })
+  await vault.anonymize("ses_1", [], true, true, [])
+  assert.deepEqual(sent.map((body) => JSON.stringify({ auto: body.auto, auto_default: body.auto_default })),
+    ['{"auto_default":true}', '{"auto":false}', "{}"])
 })

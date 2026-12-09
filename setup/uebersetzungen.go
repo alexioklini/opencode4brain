@@ -173,6 +173,9 @@ type uSettings struct {
 	Glossary    []uTerm `json:"glossary"`     // fixed translations of terms
 	CloudModel  string  `json:"cloud_model"`  // »Cloud« ("" = the first cloud language model)
 	AudioEngine string  `json:"audio_engine"` // "" = on this device, "m4" = the company's server
+	// PIIAuto: »Cloud« masks new values without asking (»Automatisch schützen«); false: they are
+	// shown first (»Ich entscheide«). A mode the administrator fixed holds over it.
+	PIIAuto bool `json:"pii_auto"`
 }
 
 type uJob struct {
@@ -1689,6 +1692,9 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 	err := func() error {
 		if j.Where == "cloud" {
 			g, err := e.uNewGuard(j.ID, notify)
+			if g != nil {
+				g.auto = e.uLoadSettings().PIIAuto && !g.opts.Fixed
+			}
 			if err != nil {
 				return err
 			}

@@ -925,6 +925,60 @@ exports.default = Plugin.define({
       })
     }
 
+    // /pii-modus: »Ich entscheide« or »Automatisch« for this chat (the service keeps it). Back to
+    // »Ich entscheide«: asked whether to look at the values masked without a decision.
+    async function openMode(sessionID, server) {
+      if (piiModeFixed(options)) return toast("Von der Verwaltung festgelegt.")
+      let now
+      try {
+        now = await vault.mode(sessionID)
+      } catch (error) {
+        return fail(error)
+      }
+      const state = { mode: now.mode, left: 0, busy: false }
+      openDialog("Neue Funde in diesem Chat", "normal", (view) => {
+        if (state.left > 0) {
+          view.root.append(el("div", "", piiRevisitQuestion(state.left)))
+          view.button(view.footer, "Behalten", "ghost", () => view.close())
+          view.button(view.footer, "Prüfen", "contrast", () => { view.close(); setTimeout(() => openFindings(sessionID, server), 0) })
+          return
+        }
+        const pick = (mode, text) => {
+          const row = el("label", "display:flex;gap:8px;align-items:flex-start;cursor:pointer")
+          const radio = el("input", "margin-top:3px")
+          radio.type = "radio"
+          radio.name = "pii-mode"
+          radio.checked = state.mode === mode
+          radio.onchange = () => { state.mode = mode }
+          const words = el("div", "")
+          words.append(el("strong", "", PII_MODE_LABEL[mode]), el("div", MUTED, text))
+          row.append(radio, words)
+          view.root.append(row)
+        }
+        pick("ask", "Neue Funde werden dir zur Entscheidung gezeigt.")
+        pick("auto", "Neue Funde werden ohne Rückfrage geschützt.")
+        view.button(view.footer, "Abbrechen", "ghost", () => view.close())
+        view.button(view.footer, "Übernehmen", "contrast", async () => {
+          if (state.busy) return
+          if (state.mode === now.mode) return view.close()
+          state.busy = true
+          try {
+            const after = await vault.setMode(sessionID, state.mode)
+            toast(PII_MODE_LABEL[after.mode] + ".", "success")
+            if (after.mode === "ask" && after.auto_values > 0) {
+              state.left = after.auto_values
+              return view.render()
+            }
+            view.close()
+          } catch (error) {
+            fail(error)
+          } finally {
+            state.busy = false
+          }
+        })
+      })
+    }
+
     async function openStatus() {
       const info = { dialog: !!dialog, autoReview: options.autoReview, url: options.vaultURL, options }
       if (vault) {
@@ -932,6 +986,7 @@ exports.default = Plugin.define({
           info.health = await vault.health()
           info.stats = await vault.stats()
           info.me = await vault.me().catch(() => null)   // a service before 1.2.0 does not know the route
+          if (currentSession()) info.mode = (await vault.mode(currentSession()).catch(() => null) || {}).mode
         } catch (error) {
           info.error = String((error && error.message) || error)
         }
@@ -963,6 +1018,22 @@ exports.default = Plugin.define({
         const sessionID = currentSession()
         if (!sessionID) return toast("Kein Chat geöffnet.")
         openFindings(sessionID, (ctx.sessions.current() || {}).server)
+      },
+    }))
+
+    ctx.add(Command, () => ({
+      id: "mode",
+      title: "PII: Ich entscheide oder automatisch",
+      description: "Ob neue Funde in diesem Chat dir gezeigt oder ohne Rückfrage geschützt werden",
+      keywords: "pii modus automatisch entscheiden schützen",
+      group: "PII-Schutz",
+      section: "session",
+      slash: { name: "pii-modus" },
+      run: () => {
+        if (!vault) return toast("Der PII-Dienst ist nicht eingerichtet.", "error")
+        const sessionID = currentSession()
+        if (!sessionID) return toast("Kein Chat geöffnet.")
+        void openMode(sessionID, (ctx.sessions.current() || {}).server)
       },
     }))
 
@@ -1022,6 +1093,12 @@ exports.default = Plugin.define({
         openReview(review)
       }).catch(() => {})
     }
+    // »Automatisch schützen«: a short notice in the chat it concerns.
+    function onMasked(event) {
+      const data = (event && event.data) || {}
+      const message = piiMaskedNotice(data.count)
+      if (vault && message && data.sessionID === currentSession()) toast(message)
+    }
     // What brain-setup's update service says: a new version, an update the administrator
     // forces (also as a system notification), done, failed.
     function onUpdate(event) {
@@ -1042,6 +1119,7 @@ exports.default = Plugin.define({
         const server = ctx.servers.get(id)
         if (!server || !server.data || typeof server.data.on !== "function") continue
         offs.push(server.data.on(PII_REVIEW_EVENT, onReview))
+        offs.push(server.data.on(PII_MASKED_EVENT, onMasked))
         offs.push(server.data.on(UPDATE_EVENT, onUpdate))
         offs.push(server.data.on("session.execution.started", onTurn))
         offs.push(server.data.on("session.execution.succeeded", onTurn))

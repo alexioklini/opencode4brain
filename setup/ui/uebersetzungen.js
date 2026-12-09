@@ -461,11 +461,16 @@ function ueSettings() {
     '<div class="field"><label>Bevorzugte Zielsprache</label>' + ueLangSelect('ues-target', s.target || 'de', false) + '</div>' +
     (models.length ? '<div class="field"><label>Modell</label><select id="ues-model">' + ueModelOptions(models, s.model) + '</select></div>' : '') +
     (clouds.length ? '<div class="field"><label>Cloud-Modell</label><select id="ues-cloud">' + ueModelOptions(clouds, s.cloud_model) + '</select></div>' : '') +
+    // »Cloud«: new values shown first or masked without asking (not offered when the administrator decided).
+    (clouds.length && piiState.mode ? '<div class="field"><label>Neue Funde bei »Cloud«</label><select id="ues-pii">' +
+      '<option value="ask"' + (s.pii_auto ? '' : ' selected') + '>Ich entscheide</option>' +
+      '<option value="auto"' + (s.pii_auto ? ' selected' : '') + '>Automatisch schützen</option></select></div>' : '') +
     '</div><div class="sheet-foot"><div class="right"><button class="btn" id="ues-cancel">Abbrechen</button><button class="btn btn-primary" id="ues-save">Speichern</button></div></div>');
   $('ues-cancel').onclick = closeSheet;
   $('ues-save').onclick = function () {
-    var next = { target: $('ues-target').value, model: $('ues-model') ? $('ues-model').value : s.model || '', audio_engine: '',
-      cloud_model: $('ues-cloud') ? $('ues-cloud').value : s.cloud_model || '', glossary: s.glossary || [] };
+    var next = Object.assign({}, s, { target: $('ues-target').value, model: $('ues-model') ? $('ues-model').value : s.model || '', audio_engine: '',
+      cloud_model: $('ues-cloud') ? $('ues-cloud').value : s.cloud_model || '', glossary: s.glossary || [],
+      pii_auto: $('ues-pii') ? $('ues-pii').value === 'auto' : Boolean(s.pii_auto) });
     ueSaveSettings(next, function () { ueState().to = next.target; closeSheet(); ueRedraw(); });
   };
 }
@@ -542,7 +547,7 @@ function bindUe() {
     var s = state.ue.settings || {};
     var terms = d.glossary.filter(function (t) { return t.source.trim() && t.target.trim(); });
     ueSaveSettings({ target: s.target, model: s.model, text_model: s.text_model, speech_model: s.speech_model, audio_engine: s.audio_engine || '',
-      cloud_model: s.cloud_model || '', glossary: terms }, function () { d.glossary = null; drawPane(); });
+      cloud_model: s.cloud_model || '', glossary: terms, pii_auto: Boolean(s.pii_auto) }, function () { d.glossary = null; drawPane(); });
   };
   // History and results
   main.querySelectorAll('[data-ue-row]').forEach(function (b) {

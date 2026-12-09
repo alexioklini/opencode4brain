@@ -21,6 +21,7 @@ type uFakePII struct {
 	calls   int
 	reviews int
 	waits   int
+	autos   int
 }
 
 func (f *uFakePII) handler() http.Handler {
@@ -37,6 +38,7 @@ func (f *uFakePII) handler() http.Handler {
 			var body struct {
 				Session     string `json:"session_id"`
 				Interactive bool   `json:"interactive"`
+				Auto        bool   `json:"auto"`
 				Items       []struct {
 					Text string `json:"text"`
 				} `json:"items"`
@@ -55,6 +57,11 @@ func (f *uFakePII) handler() http.Handler {
 				texts = append(texts, strings.ReplaceAll(strings.ReplaceAll(it.Text, "Anna Huber", "[[PERSON_1]]"), "anna@firma.at", "[[EMAIL_ADDRESS_1]]"))
 			}
 			out["texts"] = texts
+			f.mu.Lock()
+			if body.Auto {
+				f.autos++
+			}
+			f.mu.Unlock()
 			if body.Interactive {
 				f.mu.Lock()
 				f.reviews++
@@ -114,6 +121,29 @@ func TestUebersetzungenCloudMasksAndPutsTheValuesBack(t *testing.T) {
 	// The review was shown in the window for this job, and the job waited for it.
 	if len(notices) != 1 || notices[0].ReviewID != "rv1" || notices[0].SessionID != "uebersetzung-"+j.ID || pii.waits < 2 {
 		t.Fatalf("notices %+v waits %d", notices, pii.waits)
+	}
+}
+
+// »Automatisch schützen« in the settings of Übersetzungen: nobody is asked, the job does not wait.
+func TestUebersetzungenCloudAutomaticAsksNobody(t *testing.T) {
+	e, _ := uTestEnv(t)
+	pii := uWithPII(t, e)
+	s := e.uLoadSettings()
+	s.PIIAuto = true
+	if err := e.uSaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	var notices []reviewNotice
+	j, err := e.uNewJob(uRequest{Kind: "text", Text: "Frau Anna Huber kommt morgen.", To: "en", Where: "cloud"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j = e.uRunWith(j, func() {}, func(n reviewNotice) { notices = append(notices, n) })
+	if j.State != "done" || j.Result != "LLM: Frau Anna Huber kommt morgen." {
+		t.Fatalf("%+v", j)
+	}
+	if len(notices) != 0 || pii.reviews != 0 || pii.waits != 0 || pii.autos == 0 {
+		t.Fatalf("notices %+v reviews %d waits %d autos %d", notices, pii.reviews, pii.waits, pii.autos)
 	}
 }
 

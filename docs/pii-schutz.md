@@ -990,6 +990,46 @@ der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in 
 Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
 die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
 
+### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0)
+
+Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
+
+| Modus | Was geschieht |
+|---|---|
+| **Ich entscheide** (Vorgabe) | neue Funde gehen in den Prüfdialog, die Anfrage wartet (Abschnitt 7.2) |
+| **Automatisch schützen** | kein Dialog, keine Wartezeit: jeder neue Fund wird sofort gedeckt; danach kurz „n neue Werte geschützt“ |
+
+- **Wo umschalten:** in der App „Brain-Agent“ über den Knopf „PII“ in der Leiste über dem Chat
+  (dort, wo Ordner, Fähigkeiten und Wissen des Chats stehen; bei „Automatisch“ heißt er
+  „PII · automatisch“); im Terminal und in der Desktop-App mit `/pii-modus`. `/pii-status` nennt
+  den Modus des Chats.
+- **Vorgabe für neue Chats:** unter „Einstellungen“ → „Neue Funde in neuen Chats“. Gemerkt in
+  `~/.brain-setup/settings.json` (`piiChat: "auto"`); der Server-Teil liest die Datei bei jeder
+  Anfrage (nur wenn sie sich geändert hat) und schickt sie als `auto_default` mit.
+- **Übersetzungen** haben eine eigene Einstellung („Neue Funde bei »Cloud«“, `pii_auto` in den
+  Einstellungen der Übersetzungen, Abschnitt 8.1).
+- **Wer gewinnt:** Hat die Verwaltung entschieden (`review: false`, `autoReview: false` oder
+  `protect: false`), gibt es den Schalter nicht. Sonst gilt die eigene Wahl des Chats, ohne
+  eine solche die Vorgabe. Ein spezialisierter Agent aus der App (unbeaufsichtigt) bleibt, wie er
+  ist (`auto: false`).
+- **Was „automatisch“ nicht tut:** Es merkt nichts. Ein automatisch gedeckter Wert ist kein
+  Beschluss „maskieren“; er steht in `/pii` als offen und wird beim nächsten Mal wieder gefunden.
+- **Fehlalarm von Team oder allen** gilt im automatischen Modus **nicht**: Der Wert bleibt
+  gedeckt. Die eigenen Entscheidungen des Nutzers gelten weiter, auch ein eigener Fehlalarm.
+  Kommt eine solche Regel von Team oder allen neu dazu, deckt sie in automatischen Chats nichts auf.
+- **Zurück zu „Ich entscheide“:** Gab es im Chat automatisch gedeckte Werte, fragt die Oberfläche:
+  „n Werte wurden in diesem Chat automatisch geschützt. Jetzt prüfen oder so behalten?“ –
+  „Prüfen“ öffnet `/pii`. Beim nächsten Aufruf kommen diese Werte wieder in den Prüfdialog.
+- **Im Dienst:** Der Modus liegt je Chat in der Tabelle `session_modes` (`auto`, `chosen`).
+  `PUT /v1/sessions/{id}/mode` `{mode: "auto"|"ask"}` setzt die Wahl des Chats,
+  `GET …/mode` → `{mode, chosen, auto_values}`. In `POST /v1/anonymize` legt `auto: true|false`
+  den Modus für diese Anfrage fest (Übersetzungen, Agenten); fehlt es, gilt die Wahl des Chats,
+  sonst `auto_default`. Die Antwort trägt `auto` und `masked_new` (wie viele Werte ohne Beschluss
+  gedeckt wurden). Wechselt der Modus, werden die betroffenen Werte sofort neu gedeckt oder
+  freigegeben.
+- **Ereignis:** `rpc.opencode4brain.masked` `{sessionID, count}`, wenn ein automatischer Chat neue
+  Werte gedeckt hat; Terminal, Desktop und App zeigen es nur im betroffenen Chat.
+
 ### 7.3 Gemerkte Entscheidungen: was für mich gilt (ab Dienst 1.5.6)
 
 Die Liste zeigt einem Nutzer alles, was für ihn gilt, je mit Geltung (`level`) – Team und alle
@@ -1122,7 +1162,9 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
     Schlüssel, nicht `protect: false`); das Backend lehnt sonst ab.
   - `POST /v1/anonymize` mit der Sitzung `uebersetzung-<Auftrag>`, `mode: "full"`,
     `interactive` wie `autoReview`, `confidential: true`. Ein Dokument geht mit allen Stücken in
-    **einem** Aufruf, also in einer Prüfung.
+    **einem** Aufruf, also in einer Prüfung. Seit brain-setup 0.22.0 mit `auto` nach der Einstellung
+    „Neue Funde bei »Cloud«“: „Automatisch schützen“ fragt niemanden, der Auftrag wartet nicht
+    (Abschnitt 7.2.1).
   - Eine Prüfung sendet das Fenster-Ereignis `pii`; das Fenster öffnet den **gemeinsamen
     Prüfdialog** (`ui/pii.js` mit `ui/pii-core.js`). Seit 0.21.4 nimmt es die Prüfung einer
     Sitzung `uebersetzung-…` immer an, gleich welche Seite es zeigt – bis 0.21.3 nur, wenn die
@@ -1160,7 +1202,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 
 | Wer | Wann | Aufruf |
 |---|---|---|
-| Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential, keep}` → `{texts, review, confidential}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück; `keep` (ab Dienst 1.6.0): Namen von Dateien und Ordnern, die lesbar bleiben (Abschnitt 6.2) |
+| Server-Teil | vor jeder Cloud-Modellanfrage | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential, keep, auto, auto_default}` → `{texts, review, confidential, auto, masked_new}`; `format: "json"` heißt: der Text ist ein JSON-Dokument und kommt als dasselbe Dokument mit anderen Zeichenketten zurück; `keep` (ab Dienst 1.6.0): Namen von Dateien und Ordnern, die lesbar bleiben (Abschnitt 6.2) |
 | Server-Teil | wenn eine Prüfung offen ist | `POST /v1/review/{id}/wait?timeout=25` → `resolved` / `unattended` / `timeout` / `waiting` |
 | Server-Teil | je Antwort eines Cloud-Modells | `POST /v1/sessions/{id}/tokens` mit den Platzhaltern, die die Anfrage enthielt → nur diese mit ihren Werten (ab Dienst 1.4.0, Abschnitt 14.5). Enthielt die Anfrage keinen Platzhalter, wird der Dienst gar nicht gefragt. Ein älterer Dienst: `GET …/tokens`, die ganze Liste |
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/sessions/{id}/tokens` mit diesen Platzhaltern (ab Plugin 0.19.1, Abschnitt 6.1; vorher `POST /v1/deanonymize` `{session_id, texts}`) |
@@ -1169,6 +1211,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
 | Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer seine eigenen, ab 1.5.6 mit `limit` auch die seiner Teams und für alle, mit `own` und `name`, gedeckte davon mit `hidden: true` ohne `text`/`norm_key`; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“; ab 1.5.6 seitenweise mit `limit`, `offset`, `q`, `level`, `decision`, `entity_type`, `sort`, `order`, Abschnitt 7.3), `POST /v1/decisions/reset-matching` (ab 1.5.6), `GET /v1/column-rules` (ab 1.5.6 mit `own`, mit `all=1` auch Team und alle), `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
+| Oberfläche | `/pii-modus`, Knopf „PII“ über dem Chat | `GET /v1/sessions/{id}/mode` → `{mode, chosen, auto_values}`; `PUT …/mode` `{mode}` (ab Dienst 1.7.0, Abschnitt 7.2.1) |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
 | Oberfläche | `/pii-status` | `GET /v1/me` → `{admin: true}` oder `{admin: false, user: {id, name, display_name, teams}}` |
@@ -1184,6 +1227,7 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `session.hook("http.response")` | Antwortstrom zurückübersetzen |
 | `tool.hook("execute.before")` | Werkzeugargumente zurückübersetzen |
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
+| Ereignis `rpc.opencode4brain.masked` (seit 0.21.0) | ein Chat in „Automatisch schützen“ hat neue Werte gedeckt: `{sessionID, count}` (Abschnitt 7.2.1) |
 | Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an Terminal und Desktop: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
 | Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)`, App „Brain-Agent“ `GET /api/event` des Hintergrunddienstes | Ereignis empfangen |
 

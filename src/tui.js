@@ -725,6 +725,34 @@ const plugin = {
       }
     }
 
+    // /pii-modus: »Ich entscheide« or »Automatisch« for this chat (the service keeps it; the bar
+    // above the app's chat shows the same). Back to »Ich entscheide«: asked whether to look at the
+    // values masked without a decision.
+    const modePanel = async (sessionID) => {
+      const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Schutz", message })
+      if (!vault || !sessionID) return say("Kein Chat oder kein PII-Dienst.", "warning")
+      if (piiModeFixed(options)) return say("Von der Verwaltung festgelegt.", "warning")
+      try {
+        const now = await vault.mode(sessionID)
+        const chosen = await ctx.ui.dialog.select({
+          title: "Neue Funde in diesem Chat",
+          current: now.mode,
+          options: [{ title: PII_MODE_LABEL.ask, value: "ask", description: "Neue Funde werden dir zur Entscheidung gezeigt" },
+            { title: PII_MODE_LABEL.auto, value: "auto", description: "Neue Funde werden ohne Rückfrage geschützt" }],
+        })
+        if (!chosen || chosen === now.mode) return
+        const after = await vault.setMode(sessionID, chosen)
+        say(PII_MODE_LABEL[after.mode] + ".", "success")
+        if (after.mode === "ask" && after.auto_values > 0) {
+          const look = await ctx.ui.dialog.confirm({ title: "PII-Schutz",
+            message: piiRevisitQuestion(after.auto_values), label: { confirm: "Prüfen", cancel: "Behalten" } })
+          if (look) await findingsPanel(sessionID)
+        }
+      } catch (error) {
+        say(String((error && error.message) || error), "error")
+      }
+    }
+
     const statusPanel = async () => {
       const info = { dialog: open, autoReview: options.autoReview, url: vaultURL, options }
       if (vault) {
@@ -732,6 +760,7 @@ const plugin = {
           info.health = await vault.health()
           info.stats = await vault.stats()
           info.me = await vault.me().catch(() => null)   // a service before 1.2.0 does not know the route
+          if (currentSession()) info.mode = (await vault.mode(currentSession()).catch(() => null) || {}).mode
         } catch (error) {
           info.error = String((error && error.message) || error)
         }
@@ -758,6 +787,14 @@ const plugin = {
         palette: true,
         slash: { name: "pii" },
         run: () => void findingsPanel(currentSession()),
+      }, {
+        id: "opencode4brain.mode",
+        title: "PII: Ich entscheide oder automatisch",
+        description: "Ob neue Funde in diesem Chat dir gezeigt oder ohne Rückfrage geschützt werden",
+        group: "PII-Schutz",
+        palette: true,
+        slash: { name: "pii-modus" },
+        run: () => void modePanel(currentSession()),
       }, {
         id: "opencode4brain.feedback",
         title: "Feedback senden",
@@ -798,6 +835,14 @@ const plugin = {
         ...(notice.kind === "forced" ? { duration: 60000 } : {}) })
       if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
     }))
+    if (vault) {
+      // »Automatisch schützen«: a short notice in the chat it concerns.
+      listeners.push(ctx.data.on(PII_MASKED_EVENT, (event) => {
+        const data = (event && event.data) || {}
+        const message = piiMaskedNotice(data.count)
+        if (message && data.sessionID === currentSession()) ctx.ui.toast.show({ variant: "info", title: "PII-Schutz", message })
+      }))
+    }
     if (vault && options.autoReview !== false) {
       listeners.push(ctx.data.on(PII_REVIEW_EVENT, (event) => {
         const data = (event && event.data) || {}

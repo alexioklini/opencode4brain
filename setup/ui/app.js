@@ -147,6 +147,7 @@ function listen() {
     else if (ev.kind === 'uezeigen') { go({ kind: 'uebersetzungen' }); }
     else if (ev.kind === 'faehigkeiten') { faehEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
+    else if (ev.kind === 'piimasked') { piiMaskedEvent(ev.data); }
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
     else if (ev.kind === 'restart') { toast('Brain-Agent startet in der neuen Version neu …'); }
@@ -250,6 +251,7 @@ function render() {
   if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); drawFoot(); };
   if ($('autostart')) bindAdminSwitches();
   if ($('scheme-seg')) bindScheme();
+  if ($('piichat-seg')) bindPiiChat();
 }
 
 var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['pill-err', 'Problem'], setup: ['pill-warn', 'Einrichten'], busy: ['pill-muted', '…'] };
@@ -1041,6 +1043,29 @@ function bindScheme() {
   });
 }
 
+// ---- new findings in new chats: »Ich entscheide« or »Automatisch schützen« ----------------------
+// The default for new chats (settings.json piiChat, read by the plugin); each chat can switch in
+// its bar. Not offered when the administrator decided (pii.js piiState.mode).
+function piiChatCard() {
+  if (!piiState.mode) return '';
+  var cur = piiState.chatAuto ? 'auto' : 'ask';
+  return '<section class="card span2"><h2>Neue Funde in neuen Chats</h2><div class="seg" id="piichat-seg">' +
+    [['ask', 'Ich entscheide'], ['auto', 'Automatisch schützen']].map(function (o) {
+      return '<button type="button" data-piichat="' + o[0] + '"' + (o[0] === cur ? ' class="on"' : '') + '>' + o[1] + '</button>';
+    }).join('') + '</div></section>';
+}
+function bindPiiChat() {
+  Array.prototype.forEach.call($('piichat-seg').querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      var what = b.getAttribute('data-piichat');
+      api('POST', 'piichat', { what: what }).then(function (res) {
+        piiState.chatAuto = Boolean(res.chatAuto);
+        Array.prototype.forEach.call($('piichat-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+      }).catch(function (e) { toast(e.message); });
+    };
+  });
+}
+
 window.addEventListener('message', function (ev) {
   var f = state.frame;
   if (!f.base || ev.origin !== f.base || !ev.data || typeof ev.data.brain !== 'string') return;
@@ -1275,7 +1300,7 @@ function settingsView(s) {
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
-    }).join('') + '</ul></section>' + costsCard(s) + schemeCard() + '</div>';
+    }).join('') + '</ul></section>' + costsCard(s) + schemeCard() + piiChatCard() + '</div>';
 }
 
 // [ok (true | 'warn' | false), text, detail]

@@ -74,6 +74,10 @@ function start({ findings = [], decisions = [], paged = false, rules = [], sessi
       }
       answer = { status: "ok" }
     } else if (path.startsWith("/v1/column-rules")) answer = { rules: state.rules }
+    else if (path.endsWith("/mode")) {
+      if (init.method === "PUT") state.mode = body.mode
+      answer = { mode: state.mode || "ask", chosen: init.method === "PUT", auto_values: state.mode === "ask" ? 2 : 0 }
+    }
     return { status: 200, text: async () => JSON.stringify(answer) }
   }
 
@@ -522,4 +526,27 @@ test("/wissen on Windows: only Store aliases means not set up; only foreign outp
   const reason = fakeSpawn({ python: { code: 2, out: JSON.stringify({ error: "name exists", code: 2, reason: "exists" }) } })
   await assert.rejects(createWissenRunner(winDeps(reason.spawn))(["chat", "--json"]), { message: "Den Namen gibt es schon." })
   assert.deepEqual(reason.tried.map((line) => line.split(" ")[0]), ["python"], "an answer of ours is final")
+})
+
+test("/pii-modus: automatic for this chat, a notice after masking; back to asking offers to look at the values", async () => {
+  const app = start()
+  app.state.mode = "ask"
+  app.run("opencode4brain.mode")
+  const picker = await app.dialog()
+  assert.deepEqual(picker.options.options.map((option) => option.title), ["Ich entscheide", "Automatisch"])
+  assert.equal(picker.options.current, "ask")
+  await app.choose("auto")
+  assert.deepEqual(app.calls.filter((call) => call.path === "/v1/sessions/ses_1/mode").map((call) => call.method), ["GET", "PUT"])
+  assert.equal(app.state.mode, "auto")
+  app.listeners["rpc.opencode4brain.masked"]({ data: { sessionID: "ses_1", count: 3 } })
+  app.listeners["rpc.opencode4brain.masked"]({ data: { sessionID: "ses_other", count: 5 } })
+  assert.deepEqual(app.toasts.filter((toast) => toast.title === "PII-Schutz").map((toast) => toast.message), ["Automatisch.", "3 neue Werte geschützt"])
+  app.run("opencode4brain.mode")
+  await app.choose("ask")
+  const question = await app.dialog()
+  assert.equal(question.kind, "confirm")
+  assert.equal(question.options.message, "2 Werte wurden in diesem Chat automatisch geschützt. Jetzt prüfen oder so behalten?")
+  await app.choose(true)
+  await app.dialog()                                      // the chat's values, as with /pii
+  assert.ok(app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
 })

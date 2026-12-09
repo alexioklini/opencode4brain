@@ -31,13 +31,20 @@ class Item(BaseModel):
     format: str = ""          # json: the text is one JSON document; only its string values are masked
 
 
+class ModeBody(BaseModel):
+    mode: str = Field(pattern=r"^(auto|ask)$")
+
+
 class AnonymizeBody(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     items: list[Item]
     interactive: bool = True
     # »Automatisch schützen« (1.7.0): nobody is asked, every new value is masked, and a Fehlalarm
     # of a team or of all does not hold in this chat – only the owner's own decisions do.
-    auto: bool = False
+    # auto: true/false sets it for this request (Übersetzungen, an agent run); absent: the chat's
+    # own choice (PUT /v1/sessions/{id}/mode), else auto_default (the default for new chats).
+    auto: bool | None = None
+    auto_default: bool = False
     confidential: bool = True   # refuse requests that carry a confidentiality marking
     # Names of existing files and folders of the chat's working folder: a person, organisation
     # or place within one of them stays as it is (KeptNames). A service before 1.6.0 ignores it.
@@ -284,8 +291,9 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
             check(item.format in ("", "json"), "unbekanntes Format: " + item.format)
         check(level(body.session_id) == "session", "ungültige Chat-Kennung")
         own(request, body.session_id, claim=True)
-        return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive and not body.auto,
-                                body.confidential, request.state.request_id, body.keep, auto=body.auto)
+        return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive,
+                                body.confidential, request.state.request_id, body.keep, auto=body.auto,
+                                auto_default=body.auto_default)
 
     @app.post("/v1/deanonymize", dependencies=guard)
     def deanonymize(body: DeanonymizeBody, request: Request):
@@ -326,6 +334,19 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         """Only the placeholders asked for: the ones a request to the model carried."""
         own(request, session_id)
         return {"tokens": engine.tokens(session_id, body.tokens)}
+
+    @app.get("/v1/sessions/{session_id}/mode", dependencies=guard)
+    def session_mode(session_id: str, request: Request):
+        check(level(session_id) == "session", "ungültige Chat-Kennung")
+        own(request, session_id)
+        return engine.session_mode(session_id)
+
+    @app.put("/v1/sessions/{session_id}/mode", dependencies=guard)
+    def set_session_mode(session_id: str, body: ModeBody, request: Request):
+        """»Ich entscheide« or »Automatisch schützen« for one chat (1.7.0)."""
+        check(level(session_id) == "session", "ungültige Chat-Kennung")
+        own(request, session_id, claim=True)
+        return engine.set_session_mode(session_id, body.mode)
 
     @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
     def findings(session_id: str, request: Request, limit: int | None = None, offset: int = 0,

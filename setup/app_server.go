@@ -521,6 +521,20 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, 200, map[string]string{"theme": set.theme()})
 		return
+	case "piichat":
+		// The PII mode of new chats: the user's own choice, as the look.
+		if req.What != "auto" && req.What != "ask" {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		set := a.base.loadSettings()
+		set.PIIChat = strings.TrimSuffix(req.What, "ask")
+		if err := a.base.saveSettings(set); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]bool{"chatAuto": set.PIIChat == "auto"})
+		return
 	case "focus":
 		if err := a.base.focusSession(req.ID); err != nil {
 			fail(w, 500, err.Error())

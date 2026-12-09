@@ -579,7 +579,8 @@ class Engine:
         return list(hits.values())
 
     def anonymize(self, session_id: str, items: list[dict], interactive: bool, confidential: bool = True,
-                  request_id: str = "", keep: list[str] | None = None, auto: bool = False) -> dict:
+                  request_id: str = "", keep: list[str] | None = None, auto: bool | None = False,
+                  auto_default: bool = False) -> dict:
         """items: [{text, mode, source}]. Returns the masked texts and, when values still
         need a decision and somebody may be there to give it, a review to wait for.
 
@@ -591,8 +592,13 @@ class Engine:
         at all: the caller gets the hits and must not send the request to a cloud model.
 
         `auto` (»Automatisch schützen«): nobody is asked; a Fehlalarm of a team or of all does not
-        hold in this chat, the owner's own decisions do. `masked_new` says how many values were
-        masked without a decision in this request. Nothing of it is remembered beyond the chat."""
+        hold in this chat, the owner's own decisions do. None: the chat's own choice, else
+        `auto_default`. The answer says `auto` and, in `masked_new`, how many values were masked
+        without a decision in this request. Nothing of it is remembered beyond the chat."""
+        if auto is None:
+            mode, chosen = self.store.session_mode(session_id)
+            auto = mode if chosen else bool(auto_default)
+        auto = bool(auto)
         if auto:
             interactive = False
         started = time.perf_counter()
@@ -754,7 +760,26 @@ class Engine:
                 tables=tables[:20], pending=by_type, pending_columns=by_column, review=review["id"] if review else None,
                 placeholders=placeholders)
             masked_new = sum(1 for e in new if e.origin == "auto")
-            return {"texts": texts, "review": review, "confidential": [], "masked_new": masked_new}
+            return {"texts": texts, "review": review, "confidential": [], "masked_new": masked_new, "auto": auto}
+
+    def session_mode(self, session_id: str) -> dict:
+        """The chat's mode for the switch: {mode: "auto"|"ask", chosen, auto_values: values masked
+        without a decision that are still masked}."""
+        with self.lock:
+            auto, chosen = self.store.session_mode(session_id)
+            left = self.store.db.execute("SELECT COUNT(*) FROM entities WHERE session_id=? AND origin='auto' AND status='active'",
+                                         (session_id,)).fetchone()[0]
+            return {"mode": "auto" if auto else "ask", "chosen": chosen, "auto_values": left}
+
+    def set_session_mode(self, session_id: str, mode: str) -> dict:
+        """The user's choice for one chat; holds from the next request on (and at once for the
+        values a Fehlalarm of a team or of all concerns)."""
+        with self.lock, self.store.batch():
+            auto = mode == "auto"
+            if self.store.set_auto_mode(session_id, auto, chosen=True):
+                self._apply_mode(session_id, auto)
+            self.store.event("session_mode", session_id, "", 0.0, mode=mode)
+        return self.session_mode(session_id)
 
     @staticmethod
     def _held(decision, auto: bool):

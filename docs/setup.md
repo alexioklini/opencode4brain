@@ -672,7 +672,7 @@ sich alle 4 Sekunden, solange das Fenster sichtbar ist.
 
 | Seite | Inhalt |
 |---|---|
-| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage; seit 0.11.6 „Darstellung“: Automatisch (wie das System), Hell oder Dunkel – gilt für Fenster und Chat, wird in `settings.json` gemerkt und ohne Admin-Schlüssel gewählt |
+| **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage; seit 0.11.6 „Darstellung“: Automatisch (wie das System), Hell oder Dunkel – gilt für Fenster und Chat, wird in `settings.json` gemerkt und ohne Admin-Schlüssel gewählt; seit 0.22.0 „Neue Funde in neuen Chats“: Ich entscheide oder Automatisch schützen (`piiChat` in `settings.json`, nicht da, wenn die Verwaltung entschieden hat) |
 | **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll) |
 
 **Chat – Technik.** Der Chat rechts ist die Web-Oberfläche, die der opencode-Hintergrunddienst
@@ -718,6 +718,13 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   (seit 0.13.1 anfangs zugeklappt; Klick auf den Kopf mit ▸/▾ klappt jeden Teil auf und zu),
   Werte bleiben beim Bewerten an ihrem Platz; Suche, Chips je Art, Sortieren per Spaltenkopf,
   Häkchen mit Umschalt-Bereich und „Alle auswählen“, die Gewählten auf einmal bewerten.
+- **PII-Modus je Chat** (seit 0.22.0): Der Knopf „PII“ in der Leiste über dem Chat öffnet ein
+  Menü „Neue Funde in diesem Chat“ mit „Ich entscheide“ und „Automatisch schützen“ und darunter
+  „Werte dieses Chats …“ (der Dialog von `/pii`). Bei „Automatisch“ heißt der Knopf „PII ·
+  automatisch“; neue Werte werden ohne Dialog gedeckt, das Fenster meldet kurz „n neue Werte
+  geschützt“. Zurück auf „Ich entscheide“ fragt es nach den automatisch gedeckten Werten
+  („Prüfen“ oder „Behalten“). Hat die Verwaltung entschieden, öffnet der Knopf wie bisher gleich
+  `/pii`. Einzelheiten: [`pii-schutz.md`](pii-schutz.md) 7.2.1.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
   in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
   „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,
@@ -1795,8 +1802,9 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Tippen. Der Text geht dann durch denselben PII-Dienst und Prüfdialog wie ein Chat
   (`uebersetzungen_cloud.go`; [`pii-schutz.md`](pii-schutz.md) 8.1). Die Antwort muss genau die
   Platzhalter tragen, die hinausgingen, sonst wird sie verworfen.
-- **Einstellungen:** „Bevorzugte Zielsprache“, „Modell“ (die lokalen Einträge der Liste unten) und
-  „Cloud-Modell“ (nur mit PII-Schutz). Eine geänderte Einstellung zeigt das Fenster sofort, auch
+- **Einstellungen:** „Bevorzugte Zielsprache“, „Modell“ (die lokalen Einträge der Liste unten),
+  „Cloud-Modell“ (nur mit PII-Schutz) und seit 0.22.0 „Neue Funde bei »Cloud«“: Ich entscheide
+  oder Automatisch schützen (`pii_auto`). Eine geänderte Einstellung zeigt das Fenster sofort, auch
   wenn sie über die API kam. Die Wahl „Audio in Text … Auf dem Server der Firma“ gibt es seit 0.21.4
   nicht mehr (eine alte Einstellung `audio_engine: m4` gilt als „auf dem Gerät“).
 - **„Beim Tippen“:** übersetzt nach einer kurzen Pause von selbst (ein Live-Auftrag, nicht im

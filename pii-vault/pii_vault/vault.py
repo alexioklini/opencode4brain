@@ -95,9 +95,11 @@ CREATE TABLE IF NOT EXISTS findings (
     how TEXT NOT NULL, sample TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (session_id, entity_type, norm_key));
 CREATE TABLE IF NOT EXISTS session_counts (session_id TEXT PRIMARY KEY, placements INTEGER NOT NULL DEFAULT 0);
--- Chats in the mode »Automatisch schützen« (the last request said so): a Fehlalarm of a team or
--- of all does not unmask a value there, only the owner's own decisions count.
-CREATE TABLE IF NOT EXISTS session_modes (session_id TEXT PRIMARY KEY, auto INTEGER NOT NULL DEFAULT 0);
+-- The PII mode of a chat: auto = »Automatisch schützen« (a Fehlalarm of a team or of all does not
+-- unmask a value there, only the owner's own decisions count); chosen = the user set it for this
+-- chat (else the default the plugin sends holds).
+CREATE TABLE IF NOT EXISTS session_modes (session_id TEXT PRIMARY KEY, auto INTEGER NOT NULL DEFAULT 0,
+    chosen INTEGER NOT NULL DEFAULT 0);
 -- Which table column a value of a chat came from (the first one it stood in): the chat's list
 -- shows such values per column, and a column can be rated anew as a whole.
 CREATE TABLE IF NOT EXISTS column_members (
@@ -365,17 +367,24 @@ class Store:
 
     # ---- whose chat it is (the users live in the router; here only their id and name) ----
 
-    def auto_mode(self, session_id: str) -> bool:
-        row = self.db.execute("SELECT auto FROM session_modes WHERE session_id=?", (session_id,)).fetchone()
-        return bool(row and row[0])
+    def session_mode(self, session_id: str) -> tuple[bool, bool]:
+        """(auto, chosen) of a chat; (False, False) for one never seen."""
+        row = self.db.execute("SELECT auto, chosen FROM session_modes WHERE session_id=?", (session_id,)).fetchone()
+        return (bool(row[0]), bool(row[1])) if row else (False, False)
 
-    def set_auto_mode(self, session_id: str, auto: bool) -> bool:
-        """Notes the chat's mode; true when it changed."""
-        if self.auto_mode(session_id) == bool(auto):
+    def auto_mode(self, session_id: str) -> bool:
+        return self.session_mode(session_id)[0]
+
+    def set_auto_mode(self, session_id: str, auto: bool, chosen: bool | None = None) -> bool:
+        """Notes the chat's mode (and whether the user chose it); true when the mode changed."""
+        was, had = self.session_mode(session_id)
+        pick = had if chosen is None else chosen
+        if was == bool(auto) and had == pick:
             return False
-        self.db.execute("INSERT INTO session_modes (session_id, auto) VALUES (?,?) "
-                        "ON CONFLICT(session_id) DO UPDATE SET auto=excluded.auto", (session_id, int(bool(auto))))
-        return True
+        self.db.execute("INSERT INTO session_modes (session_id, auto, chosen) VALUES (?,?,?) "
+                        "ON CONFLICT(session_id) DO UPDATE SET auto=excluded.auto, chosen=excluded.chosen",
+                        (session_id, int(bool(auto)), int(bool(pick))))
+        return was != bool(auto)
 
     def owner(self, session_id: str) -> int | None:
         with self.lock:

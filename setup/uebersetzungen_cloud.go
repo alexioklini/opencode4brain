@@ -71,6 +71,7 @@ type uGuard struct {
 	opts    piiOptions
 	session string
 	notify  func(reviewNotice) // a review is waiting: the window shows the dialog
+	auto    bool               // »Automatisch schützen« (the setting of Übersetzungen): nobody is asked
 	client  *http.Client
 	trace   *uTrace
 }
@@ -145,7 +146,8 @@ func (g *uGuard) mask(texts []string, source string) ([]string, error) {
 		items[i] = map[string]string{"text": t, "mode": "full", "source": source}
 	}
 	var res uAnonymized
-	body := map[string]any{"session_id": g.session, "items": items, "interactive": g.opts.AutoReview, "confidential": true}
+	body := map[string]any{"session_id": g.session, "items": items, "interactive": g.opts.AutoReview && !g.auto, "confidential": true,
+		"auto": g.auto}
 	if err := g.call("POST", "/v1/anonymize", body, &res); err != nil {
 		return nil, err
 	}
