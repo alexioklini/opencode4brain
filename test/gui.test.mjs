@@ -783,7 +783,7 @@ test("/pii-modus with a local model: the choices are greyed out, only »Schließ
   await app.settle()
   app.commands.find((command) => command.id === "mode").run()
   await app.settle()
-  assert.match(app.host.text, /Lokales Modell – nichts wird geprüft oder geschützt\./)
+  assert.match(app.host.text, /Lokales Modell – die Nachrichten dieses Chats werden nicht geprüft\./)
   const radios = app.host.find((node) => node.tag === "input")
   assert.equal(radios.length, 2)
   assert.ok(radios.every((radio) => radio.disabled))

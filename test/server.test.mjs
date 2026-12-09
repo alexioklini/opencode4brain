@@ -875,3 +875,21 @@ test("the screens hear when a chat's requests run on a local model, once per cha
     host.restore()
   }
 })
+
+test("a local chat's title goes to a cloud model: masked as always, but no notice in the chat", async () => {
+  const host = await load({ ...OPTIONS, localModels: ["llmrouter/canto-4"] }, { script: {
+    "POST /v1/anonymize": (body) => ({ texts: body.items.map((item) => mask(item.text)), review: null, masked_new: 2, auto: true }),
+  } })
+  try {
+    const chat = request("ses_8")
+    chat.model = { providerID: "llmrouter", id: "canto-4" }
+    await host.hooks.context(chat)
+    const title = request("ses_8")
+    title.model = { providerID: "llmrouter", id: "elegy-5.3" }
+    await host.hooks.title(title)
+    assert.equal(title.messages[0].content[0].text, "Brief an [[PERSON_1]]")
+    assert.deepEqual(host.events, [])
+  } finally {
+    host.restore()
+  }
+})

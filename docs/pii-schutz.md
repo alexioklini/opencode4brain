@@ -990,7 +990,7 @@ der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in 
 Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
 die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
 
-### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.2, brain-setup 0.22.2)
+### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.3, brain-setup 0.22.3)
 
 Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 
@@ -1008,13 +1008,15 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   Anfrage (nur wenn sie sich geändert hat) und schickt sie als `auto_default` mit.
 - **Übersetzungen** haben eine eigene Einstellung („Neue Funde bei »Cloud«“, `pii_auto` in den
   Einstellungen der Übersetzungen, Abschnitt 8.1).
-- **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), wird
-  nichts geprüft und nichts gedeckt; der Schalter ist dann ausgegraut („Lokales Modell – nichts wird
-  geprüft“, Knopf „PII · lokal“; Terminal und Desktop sagen es bei `/pii-modus`). opencode hält am Chat selbst
+- **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), werden
+  seine Nachrichten nicht geprüft und nicht gedeckt; der Schalter ist dann ausgegraut („Lokales
+  Modell – keine Prüfung“, Knopf „PII · lokal“; Terminal und Desktop sagen es bei `/pii-modus`). opencode hält am Chat selbst
   kein Modell: die App nimmt das Modell der letzten Nachricht (`GET /api/pii/chat?id=` des
   App-Dienstes, bei jedem Zeichnen und Öffnen des Knopfs), Terminal und Desktop hören es vom
   Plugin (`rpc.opencode4brain.model` `{sessionID, local}`, bei jedem Wechsel). Vor der ersten
-  Nachricht eines Chats ist das Modell daher noch unbekannt und der Schalter nicht ausgegraut. Die Vorgabe unter „Einstellungen“ und die Einstellung der
+  Nachricht eines Chats ist das Modell daher noch unbekannt und der Schalter nicht ausgegraut. Den Titel eines solchen Chats schreibt
+  opencode mit seinem kleinen Modell (`small_model`, eine Cloud): diese Anfrage wird wie immer
+  geprüft und gedeckt, aber ohne Meldung im Chat. Die Vorgabe unter „Einstellungen“ und die Einstellung der
   Übersetzungen (gilt nur für „Cloud“) werden nie ausgegraut.
 - **Wer gewinnt:** Hat die Verwaltung entschieden (`review: false`, `autoReview: false` oder
   `protect: false`), gibt es den Schalter nicht. Sonst gilt die eigene Wahl des Chats, ohne

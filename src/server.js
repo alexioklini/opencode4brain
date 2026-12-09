@@ -392,7 +392,8 @@ const plugin = {
     }
     const protect = (interactive, onConfidential) => (input) => {
       const local = piiLocalModel(input.model, options)
-      noteModel(input && input.sessionID, local)
+      // Only the chat's own requests say which model it runs on, not its title or summary.
+      if (interactive) noteModel(input && input.sessionID, local)
       if (local) return
       return guarded(async () => {
         const place = await folders(input.sessionID)
@@ -434,7 +435,9 @@ const plugin = {
           }
           result = await vault.anonymize(sessionID, items, false, false, keep)
         }
-        if (result.auto && result.masked_new > 0) {
+        // A local chat's side requests (its title by the cloud's small model, beta 86) are masked
+        // all the same, but no notice: the chat itself is never checked.
+        if (result.auto && result.masked_new > 0 && chatLocal.get(input.sessionID) !== true) {
           await Promise.resolve(announceMasked({ sessionID, count: result.masked_new })).catch(() => {})
         }
         const texts = skip ? result.texts.slice(skip) : result.texts

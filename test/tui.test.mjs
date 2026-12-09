@@ -555,6 +555,6 @@ test("/pii-modus with a local model: nothing to choose, a note instead", async (
   const app = start({ model: { providerID: "llmrouter", id: "canto-4" } })
   app.run("opencode4brain.mode")
   await new Promise((resolve) => setTimeout(resolve, 10))
-  assert.deepEqual(app.toasts.map((toast) => toast.message), ["Lokales Modell – nichts wird geprüft oder geschützt."])
+  assert.deepEqual(app.toasts.map((toast) => toast.message), ["Lokales Modell – die Nachrichten dieses Chats werden nicht geprüft."])
   assert.ok(!app.calls.some((call) => call.path.endsWith("/mode")))
 })

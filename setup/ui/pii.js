@@ -722,7 +722,7 @@ function piiModeMenu(anchor, chatID) {
     }).catch(function (e) { toast(e.message); });
   };
   var local = Boolean(piiState.local[chatID]);
-  popup(anchor, [{ head: local ? 'Lokales Modell – nichts wird geprüft' : 'Neue Funde in diesem Chat' },
+  popup(anchor, [{ head: local ? 'Lokales Modell – keine Prüfung' : 'Neue Funde in diesem Chat' },
     { label: 'Ich entscheide', icon: 'shield', check: cur === 'ask', disabled: local, act: function () { set('ask'); } },
     { label: 'Automatisch schützen', icon: 'shield', check: cur === 'auto', disabled: local, act: function () { set('auto'); } },
     { sep: true },
