@@ -155,6 +155,8 @@ func TestUebersetzungenContextEcho(t *testing.T) {
 
 // Words of the original in the answer: a piece half translated (acceptance beta 75).
 func TestUebersetzungenSourceLeft(t *testing.T) {
+	defer func(on bool) { uSourceCheck = on }(uSourceCheck)
+	uSourceCheck = true
 	o := uOpts{Kind: "dokument", From: "de", To: "en", Terms: uWithBankTerms(nil)}
 	for _, c := range []struct {
 		src, res string
@@ -169,6 +171,11 @@ func TestUebersetzungenSourceLeft(t *testing.T) {
 		{"Name des Kontoinhabers: Erika Musterfrau", "Name des Kontoinhabers: Erika Musterfrau", true},
 		{"Service und Status der SEPA-Lastschrift", "Service and status of the SEPA direct debit", false},
 		{"Hinweise", "Hinweise", true}, // a sheet name left as it was (beta 75)
+		// beta 77: no note for English words in German, amounts, an address block, place and date
+		{"Limit für Online-Banking und girocard", "Limit for online banking and girocard", false},
+		{"Prüfung durch Compliance beim Onboarding", "Review by Compliance during Onboarding", false},
+		{"Kreditrahmen EUR 5,0 Mio.", "Credit line EUR 5,0 Mio.", false},
+		{"Musterbank AG\nMusterstraße 12\n10115 Berlin\nBerlin, 01.04.2027", "Musterbank AG\nMusterstraße 12\n10115 Berlin\nBerlin, 01.04.2027", false},
 	} {
 		if got := uSourceLeft(o, c.src, c.res) != nil; got != c.left {
 			t.Errorf("%q → %q: %v (%v)", c.src, c.res, got, uSourceLeft(o, c.src, c.res))
@@ -198,4 +205,19 @@ func TestUebersetzungenHalfAnswerTriedAgain(t *testing.T) {
 		t.Fatalf("no reason in the diagnosis: %+v", j.Diag)
 	}
 	_ = f
+}
+
+// A value the model wrote in its own way comes back as it was (acceptance beta 77).
+func TestUebersetzungenRepairValues(t *testing.T) {
+	want := map[string]int{"11,25 %": 1, "31.03.2027": 1, "1.000,00": 1, "Max Beispiel": 1}
+	for in, out := range map[string]string{
+		"The rate is 11.25% until 31/03/2027 on 1,000.00.":              "The rate is 11,25 % until 31.03.2027 on 1.000,00.",
+		"The rate is 11,25 % until 31.03.2027 on 1.000,00.":             "The rate is 11,25 % until 31.03.2027 on 1.000,00.",
+		"The rate is 111.25% until March 31, 2027.":                     "The rate is 111.25% until March 31, 2027.",
+		"Ask Max Beispiel: 11.25 % from 2027-03-31, 1.000,00 in total.": "Ask Max Beispiel: 11,25 % from 2027-03-31, 1.000,00 in total.",
+	} {
+		if got := uRepairValues(in, want); got != out {
+			t.Errorf("%q → %q, want %q", in, got, out)
+		}
+	}
 }

@@ -733,7 +733,7 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 		}
 		if err == nil {
 			res, ok := sub.restore(uNormalMarks(out, text))
-			res = uFormal(o, res)
+			res = uRepairValues(uFormal(o, res), want)
 			why := ""
 			switch {
 			case !ok:

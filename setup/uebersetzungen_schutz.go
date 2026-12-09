@@ -253,8 +253,10 @@ var uSourceCheck = true
 
 // uSourceLeft: words of the original still in the translation – a piece half translated
 // (acceptance beta 75: »Kontoführung current account«, »arranged overdraft (Aufschlag)«,
-// »default rate gesunken auf 0,8 %«). Names, values and words alike in both languages do not
-// count; one word counts when it has an umlaut or ß or eight letters and more, else two.
+// »default rate gesunken auf 0,8 %«). Only a word that looks German counts (uGermanWord): an
+// English word in a German text (»Compliance«, »Limit«, »girocard«) may stay. Names, values,
+// abbreviations in capitals and a line with digits the translation kept whole (an address, place
+// and date) do not count (beta 77: false notes on amounts and address blocks).
 func uSourceLeft(o uOpts, source, result string) []string {
 	if !uSourceCheck || o.Kind == "verbessern" || (o.From != "" && o.From == o.To) {
 		return nil
@@ -268,29 +270,107 @@ func uSourceLeft(o uOpts, source, result string) []string {
 			}
 		}
 	}
+	kept := map[string]bool{}
+	resultLines := map[string]bool{}
+	for _, l := range strings.Split(result, "\n") {
+		resultLines[strings.TrimSpace(l)] = true
+	}
+	for _, l := range strings.Split(source, "\n") {
+		if l = strings.TrimSpace(l); l != "" && strings.ContainsAny(l, "0123456789") && resultLines[l] {
+			for _, w := range uLongWordRE.FindAllString(l, -1) {
+				kept[w] = true
+			}
+		}
+	}
 	inResult := map[string]bool{}
 	for _, w := range uLongWordRE.FindAllString(result, -1) {
 		inResult[w] = true
 	}
 	var left []string
-	strong := false
 	seen := map[string]bool{}
 	for _, w := range uLongWordRE.FindAllString(sh.plain, -1) {
 		// an abbreviation in capitals (IBAN, SEPA, KYC) stays in every language
-		if seen[w] || own[w] || uSameWords[strings.ToLower(w)] || !inResult[w] || strings.ToUpper(w) == w {
+		if seen[w] || own[w] || kept[w] || uSameWords[strings.ToLower(w)] || !inResult[w] || strings.ToUpper(w) == w || !uGermanWord(w) {
 			continue
 		}
 		seen[w] = true
 		left = append(left, w)
-		if strings.ContainsAny(w, "äöüÄÖÜß") || utf8.RuneCountInString(w) >= 8 {
-			strong = true
+	}
+	return left
+}
+
+// uGermanWord: a word of the German original that looks German, not like an English word used in
+// German: an umlaut or ß, a German part (»sch«, »tz«, »konto«, »weise« …), a German ending (-ung, -keit, -heit, -lich, -isch, -ig, -en
+// and others) or a past participle (ge…t).
+func uGermanWord(w string) bool {
+	l := strings.ToLower(w)
+	if strings.ContainsAny(l, "äöüß") {
+		return true
+	}
+	for _, part := range []string{"sch", "tz", "konto", "weise", "haber", "zahl", "kredit", "steuer", "betrag", "auftrag", "pflicht", "zeit", "nehmer", "geber"} {
+		if strings.Contains(l, part) {
+			return true
 		}
 	}
-	if strong || len(left) >= 2 {
-		return left
+	for _, end := range []string{"ung", "ungen", "keit", "heit", "schaft", "lich", "isch", "chen", "bar", "los", "ig", "en", "lage", "zins", "frist"} {
+		if strings.HasSuffix(l, end) {
+			return true
+		}
 	}
-	return nil
+	if strings.HasPrefix(l, "ge") && utf8.RuneCountInString(l) >= 6 && strings.HasSuffix(l, "t") {
+		return true
+	}
+	return false
 }
+
+// uRepairValues: a value with digits the model wrote in its own way – »11.25 %« for »11,25 %«,
+// »31/03/2027« for »31.03.2027«, »1000« for »1.000« – back as it was: the same digits in the same
+// order, only separators and spaces between them changed (acceptance beta 77: short texts failed
+// on »ein Wert fehlt«). Other forms (»March 31, 2027«) stay and the answer is not taken.
+func uRepairValues(answer string, want map[string]int) string {
+	for v, n := range want {
+		if !strings.ContainsAny(v, "0123456789") || strings.Count(answer, v) >= n {
+			continue
+		}
+		var pat strings.Builder
+		for _, part := range uDigitPartRE.FindAllString(v, -1) {
+			switch {
+			case part[0] >= '0' && part[0] <= '9':
+				pat.WriteString(part)
+			case strings.Trim(part, " \u00a0\u202f.,/'’-%") == "":
+				if strings.Contains(part, "%") {
+					pat.WriteString(`[\s\x{a0}\x{202f}]?%`)
+				} else {
+					pat.WriteString(`[\s\x{a0}\x{202f}.,/'’-]{0,2}`)
+				}
+			default:
+				pat.WriteString(regexp.QuoteMeta(part))
+			}
+		}
+		re, err := regexp.Compile(pat.String())
+		if err != nil {
+			continue
+		}
+		var b strings.Builder
+		at := 0
+		for _, m := range re.FindAllStringIndex(answer, -1) {
+			// a whole number, not a part of a longer one
+			if (m[0] > 0 && uIsDigit(answer[m[0]-1])) || (m[1] < len(answer) && uIsDigit(answer[m[1]])) {
+				continue
+			}
+			b.WriteString(answer[at:m[0]])
+			b.WriteString(v)
+			at = m[1]
+		}
+		b.WriteString(answer[at:])
+		answer = b.String()
+	}
+	return answer
+}
+
+var uDigitPartRE = regexp.MustCompile(`\d+|\D+`)
+
+func uIsDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // uKeeps: every value of want is in the answer at least as often as in the text sent.
 func uKeeps(answer string, want map[string]int) bool {

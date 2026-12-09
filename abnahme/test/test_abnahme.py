@@ -34,6 +34,9 @@ class Areas(unittest.TestCase):
                 for key in ("title", "platforms", "requires", "limit_s", "expected", "code"):
                     self.assertIn(key, c, where)
                 self.assertIn(c["platforms"], ("mac", "windows", "both"), where)
+                for plat, why in (c.get("bekannt") or {}).items():
+                    self.assertIn(plat, ("mac", "windows", "alle"), where)
+                    self.assertTrue(why.strip(), where)
                 self.assertLessEqual(c["limit_s"], 180, where + ": a case stays under 3 minutes")
                 if c["code"] == "gui":
                     # operated in the window by abnahme-gui: steps of known kinds, a check in the guest
@@ -95,6 +98,20 @@ class Reports(unittest.TestCase):
             res = json.load(f)
         self.assertFalse(res["ok"])
         self.assertIn("report.txt", res["files"])
+
+    def test_known_problem(self):
+        case = {"id": "fall-2", "title": "Titel", "limit_s": 5, "bekannt": {"alle": "Mikrofon-Abfrage"}}
+        rep = runner.Report("bereich", case, self.out)
+        with redirect_stdout(io.StringIO()):
+            rep.check("Zahl", "1", "2", False)
+            code = rep.finish()
+        self.assertEqual(code, 0)
+        with open(os.path.join(self.out, "bereich", "fall-2", "report.txt"), encoding="utf-8") as f:
+            self.assertTrue(f.read().strip().splitlines()[-1].startswith("ERGEBNIS: bekannt – Mikrofon-Abfrage – Zahl"))
+        rep = runner.Report("bereich", dict(case, id="fall-3", bekannt={"nirgends": "x"}), self.out)
+        with redirect_stdout(io.StringIO()):
+            rep.check("Zahl", "1", "2", False)
+            self.assertEqual(rep.finish(), 1)
 
     def test_mask_keeps_paths_ids_and_words(self):
         for keep in ("/var/folders/f0/r5pxll8x3db4ls1b06knb_jw0000gn/T/x", "doc-kontoeroeffnung-scan-png-canto4",

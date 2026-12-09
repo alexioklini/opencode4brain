@@ -252,8 +252,11 @@ class Report:
                 f["schritt"], f["komponente"], f["fehler"], f["korrelation"]))
         self.write("schritte.json", [{k: v for k, v in t.items() if k != "start"} for t in self.times])
         self.write("zusammenfassung.txt", self.summary(ok))
+        known = known_problem(self.case)
         if self.skipped and ok:
             result = "ERGEBNIS: ok – übersprungen: " + self.skipped
+        elif not ok and known:
+            result = "ERGEBNIS: bekannt – %s – %s" % (known, "; ".join(self.reasons))
         else:
             result = "ERGEBNIS: " + ("ok" if ok else "FEHLER – " + "; ".join(self.reasons))
         self._out(result)
@@ -261,12 +264,19 @@ class Report:
             f.write(mask("Fall %s/%s – %s\n\n" % (self.area, self.id, self.case.get("title", ""))) + "\n".join(self.lines) + "\n")
         with open(self.file("result.json"), "w", encoding="utf-8") as f:
             json.dump({"area": self.area, "id": self.id, "title": self.case.get("title", ""), "platform": PLATFORM,
-                       "ok": ok, "skipped": self.skipped, "reasons": [mask(r) for r in self.reasons],
+                       "ok": ok, "known": bool(known and not ok), "skipped": self.skipped, "reasons": [mask(r) for r in self.reasons],
                        "failure": self.failure, "component": (self.failure or {}).get("komponente", ""),
                        "first_error": (self.failure or {}).get("fehler", ""), "trace": "abn-%s" % self.id,
                        "seconds": round(time.time() - self.t0, 1), "started": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.t0)),
                        "files": sorted(os.listdir(self.dir))}, f, ensure_ascii=False, indent=2)
-        return 0 if ok else 1
+        return 0 if ok or known else 1
+
+
+def known_problem(case):
+    """The known problem of a case on this platform (»bekannt« in faelle.json: »mac«, »windows«,
+    »alle«): its failure is reported as »bekannt« and does not hold up the release."""
+    known = case.get("bekannt") or {}
+    return known.get(PLATFORM) or known.get("alle") or ""
 
 
 def screenshot(path):

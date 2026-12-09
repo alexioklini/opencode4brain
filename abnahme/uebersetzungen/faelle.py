@@ -454,7 +454,8 @@ def classify(j):
     for d in j.get("diag") or []:
         bad = d.get("error") or (d.get("kind") in ("router", "pii") and d.get("status", 0) >= 300) or \
             (d.get("kind") == "script" and d.get("status", 0) != 0)
-        if not bad:
+        # a rejected answer (»pruefung«) is not the failure: the job tries again
+        if not bad or d.get("kind") == "pruefung":
             continue
         kind = d.get("kind")
         detail = (d.get("error") or "").strip() or (d.get("stderr") or "").strip()
@@ -465,7 +466,7 @@ def classify(j):
         line = "%s %s → %s%s" % (kind, d.get("what", ""), d.get("status", ""), (": " + detail.splitlines()[0][:300]) if detail else "")
         if kind == "script" and ("ocr" in d.get("what", "").lower() or "erkann" in detail.lower()):
             return "OCR", line
-        return {"router": "router", "pii": "PII", "script": "script"}[kind], line
+        return {"router": "router", "pii": "PII", "script": "script"}.get(kind, "app"), line
     low = error.lower()
     if "pii" in low:
         return "PII", error

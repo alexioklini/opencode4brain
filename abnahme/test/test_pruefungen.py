@@ -125,3 +125,18 @@ class GermanInOtherLanguage(unittest.TestCase):
         self.assertFalse(ok)
         ok, note = faelle.check_text("Vielen Dank.", "Vielen Dank für Ihre Nachricht.", "de")
         self.assertNotIn("deutsch im Ergebnis", note)
+
+
+class FailedJob(unittest.TestCase):
+    """beta 77: a rejected answer (kind »pruefung«) broke the report with KeyError and hid the
+    job's own message."""
+
+    def test_rejections_are_not_the_failure(self):
+        job = {"error": "Zahlen, Namen oder feste Begriffe nicht unverändert übernommen",
+               "diag": [{"kind": "pruefung", "what": "wörtlich", "error": "verworfen: ein Wert fehlt"}]}
+        part, line = faelle.classify(job)
+        self.assertIn("nicht unverändert", line)
+
+    def test_unknown_kind(self):
+        part, line = faelle.classify({"diag": [{"kind": "neu", "what": "x", "error": "kaputt"}]})
+        self.assertEqual(part, "app")

@@ -45,6 +45,9 @@ type caseDef struct {
 	Pruefe   string           `json:"pruefe"`
 	Args     map[string]any   `json:"args"`
 	Steps    []map[string]any `json:"schritte"`
+	// Bekannt: a known problem by platform (»mac«, »windows«, »alle«): a failure of this case is
+	// reported as »bekannt«, not as FEHLER, and does not hold up the release (abnahme/README.md)
+	Bekannt map[string]string `json:"bekannt"`
 }
 
 // Kinds of steps (the first key of a step that is one of them).
@@ -692,12 +695,18 @@ func (d *driver) pickRow(value string) error {
 	for {
 		els, _ := d.o.elements()
 		boxes, _ := d.o.text()
+		// only in the table: below its header (»Bewertung«), not the filter line above it (mac
+		// beta 77: »Alle 8 · Person 2«) nor the text at the top of the dialog (Windows beta 77)
+		top := sh.y + 12
+		if hd, ok := find(els, boxes, "Bewertung", "", "", 0, sh.y+12); ok {
+			top = max(top, hd.y+8)
+		}
 		var ok bool
-		if h, ok = find(els, boxes, value, "", "zeile", 0, sh.y+12); ok {
+		if h, ok = find(els, boxes, value, "", "zeile", 0, top); ok {
 			break
 		}
 		if time.Now().After(end) {
-			return fmt.Errorf("die Zeile „%s“ unter der Suche nicht gefunden", value)
+			return fmt.Errorf("die Zeile „%s“ in der Tabelle der Prüfung nicht gefunden", value)
 		}
 		time.Sleep(d.poll)
 	}
@@ -911,7 +920,7 @@ func (d *driver) guestRun(args ...string) error {
 	err := cmd.Run()
 	pw.Close()
 	<-done
-	if strings.HasPrefix(last, "ERGEBNIS: FEHLER") {
+	if strings.HasPrefix(last, "ERGEBNIS: FEHLER") || strings.HasPrefix(last, "ERGEBNIS: bekannt") {
 		return errors.New("im Gast: " + strings.TrimPrefix(last, "ERGEBNIS: "))
 	}
 	if err != nil {
@@ -994,7 +1003,10 @@ func (d *driver) run() int {
 
 func (d *driver) finish() int {
 	result := "ERGEBNIS: ok"
-	if d.failure != "" {
+	known := d.c.known(d.plat)
+	if d.failure != "" && known != "" {
+		result = "ERGEBNIS: bekannt – " + known + " – " + d.failure
+	} else if d.failure != "" {
 		result = "ERGEBNIS: FEHLER – " + d.failure
 	}
 	d.say("Dateien: %s", d.dir)
@@ -1002,12 +1014,20 @@ func (d *driver) finish() int {
 	d.report.WriteString(result + "\n")
 	os.WriteFile(filepath.Join(d.dir, "bericht.txt"), d.report.Bytes(), 0o644)
 	data, _ := json.MarshalIndent(map[string]any{"area": d.area, "id": d.id, "vm": d.o.vm, "platform": d.plat, "ok": d.failure == "",
-		"failure": d.failure, "seconds": time.Since(d.t0).Seconds(), "started": d.t0.Format(time.RFC3339)}, "", "  ")
+		"known": d.failure != "" && known != "", "failure": d.failure, "seconds": time.Since(d.t0).Seconds(), "started": d.t0.Format(time.RFC3339)}, "", "  ")
 	os.WriteFile(filepath.Join(d.dir, "ergebnis.json"), data, 0o644)
-	if d.failure != "" {
+	if d.failure != "" && known == "" {
 		return 1
 	}
 	return 0
+}
+
+// known: the known problem of the case on this platform, "" when none.
+func (c caseDef) known(plat string) string {
+	if k := c.Bekannt[plat]; k != "" {
+		return k
+	}
+	return c.Bekannt["alle"]
 }
 
 // ---- cases and the guest -----------------------------------------------------------------------

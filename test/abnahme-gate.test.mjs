@@ -32,6 +32,13 @@ test("only n/n ok has passed", () => {
   assert.ok(!passed("ohne Abnahme"))
 })
 
+test("known problems count when ok and known make all cases", () => {
+  assert.ok(passed("50/53 ok, 3 bekannt"))
+  assert.ok(!passed("50/53 ok, 2 bekannt"))
+  assert.ok(!passed("50/53 ok, 4 bekannt"))
+  assert.ok(!passed("50/53 ok, 3 bekannt, 1 ungültig"))
+})
+
 test("the protocol's table is read, its header is not", () => {
   const rows = parseProtocol(readFileSync(path.join(folder([run(68, "mac-test", "uebersetzungen", "40/40 ok")]), "protokoll.md"), "utf8"))
   assert.deepEqual(rows.map((r) => [r.beta, r.vm, r.area, r.result]), [[68, "mac-test", "uebersetzungen", "40/40 ok"]])

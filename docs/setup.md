@@ -1753,6 +1753,16 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Sprachmodell); klappt auch das nicht: „Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht
   unverändert übernommen.“ Ein Stück nur aus Zahlen und Namen geht an kein Modell. „Formell“ macht
   aus „Hallo Herr …“ „Sehr geehrter Herr …“.
+- **Weniger Fehlalarme** (seit 0.21.8): Als „noch in der Originalsprache“ zählt nur ein Wort, das
+  deutsch aussieht (Umlaut oder ß, „sch“, „konto“, Endungen wie „-ung“, „-lich“, „-en“); englische
+  Wörter in deutschen Texten („Limit“, „girocard“, „Compliance“), Beträge und eine Zeile mit Ziffern,
+  die unverändert geblieben ist (Anschrift, Ort und Datum), zählen nicht. Schreibt ein Modell einen
+  Wert nur anders („11.25 %“ statt „11,25 %“, „31/03/2027“ statt „31.03.2027“), setzt die App ihn
+  wieder wie im Original ein, statt die Antwort zu verwerfen (Abnahme beta 77: kurze Texte
+  scheiterten). Bekannt und offen: Auf dem Mac fragt das Umwandeln einer Audiodatei nach dem
+  Mikrofon; Apples Sprachmodell lässt die Excel-Zelle „Kontoführung Girokonto“ deutsch, erfindet bei
+  „Formell“ ins Englische eine Anrede („Dear Mr. [Last Name]“) und vertauscht manchmal Präpositionen
+  vor Datum und Satz – für Dokumente mit Fachbegriffen ist Canto 4 die bessere Wahl.
 - **Abgelehnte Stücke:** Apples Sprachmodell lehnt manche Stücke ab (seine Schutzregeln, z. B. eine
   Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
   übersetzt Apple Translation.

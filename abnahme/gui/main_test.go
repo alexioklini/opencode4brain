@@ -508,3 +508,48 @@ func TestCounterReadsLetterO(t *testing.T) {
 		}
 	}
 }
+
+// beta 77: above the table the filter line (mac) or the dialog's text (Windows) holds the value too;
+// the row is the one below the header »Bewertung«.
+func TestGUIPIIRowBelowTheHeader(t *testing.T) {
+	head := []textBox{{Text: "PII-Prüfung · 7 neue Funde", X: 700, Y: 120, Width: 300, Height: 24},
+		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24},
+		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20}}
+	review := append(append([]textBox{}, head...), textBox{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20})
+	filtered := append(append([]textBox{}, head...), textBox{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20},
+		textBox{Text: "Alle 8  Person 2  Max Beispiel", X: 760, Y: 280, Width: 300, Height: 20},
+		textBox{Text: "# Inhalt Art Bewertung", X: 760, Y: 330, Width: 400, Height: 20},
+		textBox{Text: "6 Max Beispiel Übersetzung", X: 790, Y: 380, Width: 260, Height: 20},
+		textBox{Text: "Kästchen", X: 715, Y: 382, Width: 14, Height: 16})
+	selected := append(append([]textBox{}, filtered...), textBox{Text: "1 ausgewählt", X: 720, Y: 240, Width: 100, Height: 20})
+	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "review": review, "filtered": filtered, "selected": selected},
+		On: map[string]string{"exec:--zeigen": "review", "type:Max Beispiel": "filtered", "click:Kästchen": "selected"}}
+	dir, state := setup(t, st, oneCase(`[{"fenster": true}, {"pii_antwort": "Klartext", "wert": "Max Beispiel"}]`))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 {
+		t.Fatalf("%d\n%s\n%s", code, out, strings.Join(calls(t, state), "\n"))
+	}
+	for _, c := range calls(t, state) {
+		var x, y int
+		if _, err := fmt.Sscanf(c, "click %d %d", &x, &y); err == nil && y > 250 && y < 340 {
+			t.Errorf("clicked above the table: %s", c)
+		}
+	}
+}
+
+// A known problem (»bekannt« for the platform): the failure is reported as known and the case
+// does not fail; on another platform it stays FEHLER.
+func TestGUIKnownProblem(t *testing.T) {
+	st := screens()
+	st.Screens["start"] = []textBox{{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20},
+		{Text: "Darf „Brain Setup\" auf dein Mikrofon", X: 1381, Y: 493, Width: 484, Height: 33},
+		{Text: "zugreifen?", X: 1381, Y: 525, Width: 144, Height: 29}}
+	caseJSON := strings.Replace(oneCase(`[{"fenster": true}, {"klicke": "Übersetzungen"}]`), `"code": "gui"`, `"code": "gui", "bekannt": {"mac": "Mikrofon-Abfrage"}`, 1)
+	for plat, want := range map[string]int{"mac": 0, "windows": 1} {
+		dir, _ := setup(t, st, caseJSON)
+		out, code := drive(t, dir, "--vm", "mac-test", "--plattform", plat, "--fall", "uebersetzungen/gui-probe")
+		if code != want || (want == 0) != strings.Contains(out, "ERGEBNIS: bekannt – Mikrofon-Abfrage – ") {
+			t.Fatalf("%s: %d\n%s", plat, code, out)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 // The release gate of `node setup/build.mjs --promote stable`: a beta goes to stable only when
 // abnahme/protokoll.md has, for exactly its serial, a passed run on every test VM of
 // abnahme/bereiche.json for every area it affects (`--bereiche a,b`, else all). A run has passed
-// when its result is "n/n ok". `--ohne-abnahme "<Begründung>"` lets it through and writes the
+// when its result is "n/n ok" or "k/n ok, m bekannt" with k + m = n (known problems, faelle.json). `--ohne-abnahme "<Begründung>"` lets it through and writes the
 // reason into the protocol.
 import { appendFileSync, readFileSync } from "node:fs"
 import path from "node:path"
@@ -21,9 +21,10 @@ export function parseProtocol(text) {
   return rows
 }
 
+// »53/53 ok«, or »50/53 ok, 3 bekannt«: every case ok or a known problem (faelle.json »bekannt«)
 export function passed(result) {
-  const m = /^(\d+)\s*\/\s*(\d+)\s+ok$/.exec(result || "")
-  return Boolean(m) && m[1] === m[2] && Number(m[2]) > 0
+  const m = /^(\d+)\s*\/\s*(\d+)\s+ok(?:,\s*(\d+)\s+bekannt)?$/.exec(result || "")
+  return Boolean(m) && Number(m[1]) + Number(m[3] || 0) === Number(m[2]) && Number(m[2]) > 0
 }
 
 // What is missing for this serial: ["uebersetzungen auf win-test", …]; [] when the gate is open.

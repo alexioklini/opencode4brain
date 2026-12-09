@@ -168,7 +168,14 @@ Nach dem Lauf eines Bereichs auf einer VM eine Zeile in `protokoll.md`:
 | 2026-12-09 | 68 | mac-test | uebersetzungen | 40/40 ok | <InfraScout-Sitzung> | Hinweis |
 ```
 
-„Beta“ ist der Stand von `setup/channels/beta.json`, der geprüft wurde. Bestanden ist nur „n/n ok“.
+„Beta“ ist der Stand von `setup/channels/beta.json`, der geprüft wurde. Bestanden ist „n/n ok“
+oder „k/n ok, m bekannt“ mit k + m = n: Ein Fall mit `"bekannt": {"mac" | "windows" | "alle":
+"<Problem>"}` in `faelle.json` meldet ein Scheitern auf dieser Plattform als
+`ERGEBNIS: bekannt – <Problem> – <Gründe>` statt FEHLER (Exit 0). Bekannt sind nur Probleme, die
+der Nutzer als bekannt freigegeben hat (seit Beta 77: Mikrofon-Abfrage beim Audio-Auftrag auf dem
+Mac, Apples Zelle „Kontoführung Girokonto“). Inhaltliche Schwächen von Apple, die die Prüfungen
+nicht melden (erfundene Anrede bei „Formell“, vertauschte Präpositionen), stehen nur als Hinweis
+im Protokoll.
 Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; mit
 `--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.
 `--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle).
