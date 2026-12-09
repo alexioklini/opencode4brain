@@ -1312,7 +1312,7 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	// Progress by pieces (paragraphs, cells), so the page can say how far it is.
 	total, _ := res["pieces"].(float64)
 	var mu sync.Mutex // j and the counters, from the workers
-	doneN, kept, half := 0, 0, 0
+	doneN, kept, half, byCanto := 0, 0, 0, 0
 	var firstErr, lastSkip error
 	type task struct {
 		part int
@@ -1343,6 +1343,19 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 					if again, err2 := e.uPieceAgain(set, o, t.p); err2 == nil && !uUnchanged(t.p.Plain, again, o) &&
 						(uUnchanged(t.p.Plain, out, o) || len(uSourceLeft(o, t.p.Plain, again)) < len(uSourceLeft(o, t.p.Plain, out))) {
 						out = again
+					}
+					// still as it was with Apple (acceptance beta 78: »Preis je Jahr«, »Kontoführung
+					// Girokonto«): Canto 4 tries it
+					if uUnchanged(t.p.Plain, out, o) || uSourceLeft(o, t.p.Plain, out) != nil {
+						mu.Lock()
+						model := j.Model
+						mu.Unlock()
+						if again, ok := e.uCantoPiece(model, o, t.p); ok && !uUnchanged(t.p.Plain, again, o) && uSourceLeft(o, t.p.Plain, again) == nil {
+							out = again
+							mu.Lock()
+							byCanto++
+							mu.Unlock()
+						}
 					}
 					if uSourceLeft(o, t.p.Plain, out) != nil {
 						mu.Lock()
@@ -1405,6 +1418,13 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 			j.Note = fmt.Sprintf("Eine von %d Stellen ist unverändert geblieben, weil das Modell sie nicht übersetzen konnte.", count)
 		}
 	}
+	by := ""
+	if byCanto > 0 {
+		by = fmt.Sprintf("%d Stellen hat Canto 4 übersetzt, weil Apple sie nicht übersetzen konnte.", byCanto)
+		if byCanto == 1 {
+			by = "Eine Stelle hat Canto 4 übersetzt, weil Apple sie nicht übersetzen konnte."
+		}
+	}
 	if half > 0 {
 		left := "Eine Stelle ist noch teilweise in der Originalsprache."
 		if half > 1 {
@@ -1428,6 +1448,7 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	if note, _ := applied["note"].(string); note != "" {
 		j.Note = note
 	}
+	j.Note = strings.TrimSpace(j.Note + " " + by)
 	j.Output = out
 	return nil
 }
@@ -1470,6 +1491,21 @@ func uUnchanged(plain, out string, o uOpts) bool {
 		return false
 	}
 	return !uProtect(plain, o).empty()
+}
+
+// uCantoPiece: a piece Apple's models left as it was, done by Canto 4 (when the job runs with
+// Apple and Canto 4 is there).
+func (e *env) uCantoPiece(model string, o uOpts, p uPiece) (string, bool) {
+	if !strings.HasPrefix(model, "apple") || o.guard != nil || o.masked {
+		return "", false
+	}
+	cm, err := e.uPick("", func(uModel) bool { return false }, "canto-4")
+	if err != nil || cm.ID != "canto-4" {
+		return "", false
+	}
+	o.context = p.Context
+	out, err := e.uTranslateText(cm, o, strings.Join(strings.Fields(p.Plain), " "))
+	return out, err == nil
 }
 
 // uPieceAgain: a piece no model could do at first gets two more tries with the entry's language
@@ -1673,6 +1709,17 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 			j.Model = m.ID
 			progress("Wird bearbeitet")
 			j.Result, err = e.uTranslateText(m, o, j.Input)
+			// Apple's models broke the placeholders on every try (acceptance beta 78: a short
+			// letter failed as a whole): Canto 4 does the text, and the note says so
+			if err != nil && !uTechnical(err) && err != errCancelled && strings.HasPrefix(m.ID, "apple") && j.Kind == "text" {
+				if cm, perr := e.uPick("", func(uModel) bool { return false }, "canto-4"); perr == nil && cm.ID == "canto-4" {
+					e.uRejected(m, "ganz", "keine Antwort hielt Zahlen, Namen und Begriffe – weiter mit "+cm.ID)
+					if out, err2 := e.uTranslateText(cm, o, j.Input); err2 == nil {
+						j.Model, j.Result, err = cm.ID, out, nil
+						j.Note = "Apple konnte den Text nicht sicher übersetzen; übersetzt hat Canto 4."
+					}
+				}
+			}
 			return err
 		case "audio":
 			progress("Wird in Text umgewandelt")

@@ -263,6 +263,17 @@ class Marks(unittest.TestCase):
         _, res = self.apply_with("Between Musterbank Nord AG and the borrower.")
         self.assertNotIn("note", res)
 
+    def test_no_note_for_amounts_english_words_and_addresses(self):
+        # acceptance beta 78: these pieces stay as they are in every language
+        def named(plain):
+            pieces = {"x": {"text": plain, "plain": plain}}
+            return uebersetzen.unchanged(["x"], pieces, {"x": plain}) != []
+        for plain in ("EUR 5,0 Mio.", "Limit", "Beispielallee 1 · 20095 Hamburg · BIC.", "Hamburg, 15.02.2027",
+                      "Frau Erika Musterfrau Beispielweg 12", "Musterbank Nord AG"):
+            self.assertFalse(named(plain), plain)
+        for plain in ("Kontoführung Girokonto", "Preis je Jahr", "Hinweise", "Sollzins (gebunden)"):
+            self.assertTrue(named(plain), plain)
+
     def test_text_files_lose_stray_marks(self):
         src = os.path.join(self.dir, "brief.txt")
         with open(src, "w", encoding="utf-8") as f:

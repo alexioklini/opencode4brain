@@ -1763,6 +1763,13 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Mikrofon; Apples Sprachmodell lässt die Excel-Zelle „Kontoführung Girokonto“ deutsch, erfindet bei
   „Formell“ ins Englische eine Anrede („Dear Mr. [Last Name]“) und vertauscht manchmal Präpositionen
   vor Datum und Satz – für Dokumente mit Fachbegriffen ist Canto 4 die bessere Wahl.
+- **Canto 4 springt für Apple ein** (seit 0.21.9, Plugin 1.0.8): Hält bei Apple keine Antwort Zahlen,
+  Namen und Fachbegriffe (Apples Modelle verändern die Platzhalter bei jedem Versuch), übersetzt
+  Canto 4 den Text; der Hinweis sagt „Apple konnte den Text nicht sicher übersetzen; übersetzt hat
+  Canto 4.“ Im Dokument geht ein Stück, das bei Apple unverändert oder halb deutsch bleibt („Preis je
+  Jahr“, „Kontoführung Girokonto“), an Canto 4 („Eine Stelle hat Canto 4 übersetzt …“). Der Hinweis
+  „noch in der Originalsprache“ nennt nur Stücke mit deutschen Wörtern – keine Beträge („EUR 5,0
+  Mio.“), englischen Wörter („Limit“) und keine Zeilen von Anschrift, Ort und Datum (Abnahme beta 78).
 - **Abgelehnte Stücke:** Apples Sprachmodell lehnt manche Stücke ab (seine Schutzregeln, z. B. eine
   Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
   übersetzt Apple Translation.

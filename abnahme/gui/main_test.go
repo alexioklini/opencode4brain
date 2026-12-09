@@ -520,7 +520,8 @@ func TestGUIPIIRowBelowTheHeader(t *testing.T) {
 		textBox{Text: "Alle 8  Person 2  Max Beispiel", X: 760, Y: 280, Width: 300, Height: 20},
 		textBox{Text: "# Inhalt Art Bewertung", X: 760, Y: 330, Width: 400, Height: 20},
 		textBox{Text: "6 Max Beispiel Übersetzung", X: 790, Y: 380, Width: 260, Height: 20},
-		textBox{Text: "Kästchen", X: 715, Y: 382, Width: 14, Height: 16})
+		textBox{Text: "Kästchen", X: 715, Y: 382, Width: 14, Height: 16},
+		textBox{Text: "Berater Max Beispiel oder per E-Mail an", X: 790, Y: 520, Width: 300, Height: 20})
 	selected := append(append([]textBox{}, filtered...), textBox{Text: "1 ausgewählt", X: 720, Y: 240, Width: 100, Height: 20})
 	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "review": review, "filtered": filtered, "selected": selected},
 		On: map[string]string{"exec:--zeigen": "review", "type:Max Beispiel": "filtered", "click:Kästchen": "selected"}}
@@ -531,8 +532,8 @@ func TestGUIPIIRowBelowTheHeader(t *testing.T) {
 	}
 	for _, c := range calls(t, state) {
 		var x, y int
-		if _, err := fmt.Sscanf(c, "click %d %d", &x, &y); err == nil && y > 250 && y < 340 {
-			t.Errorf("clicked above the table: %s", c)
+		if _, err := fmt.Sscanf(c, "click %d %d", &x, &y); err == nil && (y > 250 && y < 340 || y > 500 && y < 600) {
+			t.Errorf("clicked outside the row: %s", c)
 		}
 	}
 }

@@ -765,12 +765,32 @@ def problems(source, result, to="", formality="", kind=""):
 COMPANY = re.compile(r"\b(?:AG|GmbH|KG|KGaA|SE|eG|e\.\s?V\.|OHG|Ltd|Inc|LLC|PLC|S\.A\.|N\.V\.)\b\.?")
 
 
+GERMAN_PARTS = ("sch", "tz", "konto", "weise", "haber", "zahl", "kredit", "steuer", "betrag", "auftrag", "pflicht", "zeit", "nehmer", "geber")
+GERMAN_ENDS = ("ung", "ungen", "keit", "heit", "schaft", "lich", "isch", "chen", "bar", "los", "ig", "en", "lage", "zins", "frist")
+
+
+def german_word(word):
+    """A word that looks German, not like an English word used in German (»Limit«, »girocard«):
+    an umlaut or ß, a German part or ending, a past participle (ge…t). As the app's check."""
+    low = word.lower()
+    if re.search("[äöüß]", low) or any(p in low for p in GERMAN_PARTS) or low.endswith(GERMAN_ENDS):
+        return True
+    return low.startswith("ge") and len(low) >= 6 and low.endswith("t")
+
+
 def unchanged(ids, pieces, translated):
-    """The pieces that came back exactly as they were (a model could not translate them); not a
-    bare company name, which stays in every language."""
+    """The pieces that came back exactly as they were (a model could not translate them) and have
+    German words in them: not a bare company name, an amount (»EUR 5,0 Mio.«), an English word
+    (»Limit«) or a line of an address, place and date (digits, names only), which stay as they are
+    (acceptance beta 78)."""
     def wording(plain):
         rest = COMPANY.sub("", plain)
-        return re.search(r"[^\W\d_]{3}", plain) and not (COMPANY.search(plain) and all(w[:1].isupper() for w in WORD.findall(rest)))
+        words = [w for w in WORD.findall(rest) if re.search(r"[^\W\d_]{2}", w)]
+        if not re.search(r"[^\W\d_]{3}", plain) or (COMPANY.search(plain) and all(w[:1].isupper() for w in words)):
+            return False
+        if re.search(r"\d", plain) and all(w[:1].isupper() for w in words):
+            return False  # an address, place and date, an amount
+        return any(german_word(w) or w[:1].islower() for w in words if not w.isupper())
     return [pieces[i] for i in ids if i in pieces and translated.get(i) == pieces[i]["text"] and wording(pieces[i]["plain"])]
 
 

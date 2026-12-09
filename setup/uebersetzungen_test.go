@@ -129,6 +129,15 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 					out = strings.NewReplacer("⟦/", "[/", "⟦", "[", "⟧", "]").Replace(out)
 				}
 			}
+			if strings.Contains(user, "BLEIBT") && strings.HasPrefix(body.Model, "apple") { // Apple's models give the piece back as it was
+				out = user
+				if i := strings.LastIndex(user, "\n"); i >= 0 {
+					out = user[i+1:]
+				}
+			}
+			if strings.Contains(user, "APPLEBRICHT") && strings.HasPrefix(body.Model, "apple") { // Apple's models break every placeholder and the date
+				out = "The rate applies until the end of March."
+			}
 			data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": out}}}})
 			w.Write(data)
 		case "/v1/audio/transcriptions":

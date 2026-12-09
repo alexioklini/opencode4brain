@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,8 +68,9 @@ func TestUebersetzungenNumbersAndRefusals(t *testing.T) {
 	if j.State != "done" || j.Result != "LLM: VERDREHT am 15.02.2027." {
 		t.Fatalf("%+v", j)
 	}
+	// Apple's model drops the number on every try: Canto 4 does the text (acceptance beta 78)
 	j = uRunJob(t, e, uRequest{Kind: "text", Text: "ZAHLWEG am 15.02.2027.", From: "de", To: "en", Style: "formell"})
-	if j.State != "failed" || !strings.Contains(j.Error, "nicht unverändert") {
+	if j.State != "done" || j.Model != "canto-4" || !strings.Contains(j.Result, "15.02.2027") {
 		t.Fatalf("%+v", j)
 	}
 	j = uRunJob(t, e, uRequest{Kind: "text", Text: "ANSCHRIFT Beispielallee 1, 20095 Hamburg", From: "de", To: "en", Style: "formell"})
@@ -219,5 +221,37 @@ func TestUebersetzungenRepairValues(t *testing.T) {
 		if got := uRepairValues(in, want); got != out {
 			t.Errorf("%q → %q, want %q", in, got, out)
 		}
+	}
+}
+
+// Apple's models break the placeholders on every try: the text job goes to Canto 4 and says so
+// (acceptance beta 78: a short letter failed as a whole).
+func TestUebersetzungenAppleFailsCantoTakesOver(t *testing.T) {
+	e, _ := uTestEnv(t)
+	j := uRunJob(t, e, uRequest{Kind: "text", Text: "Der Zins APPLEBRICHT gilt bis 31.03.2027.", From: "de", To: "en"})
+	if j.State != "done" || j.Model != "canto-4" || !strings.Contains(j.Result, "31.03.2027") || !strings.Contains(j.Note, "Canto 4") {
+		t.Fatalf("%+v", j)
+	}
+}
+
+// A piece Apple's models leave as it was goes to Canto 4 in a document, and the note says so.
+func TestUebersetzungenDocumentPieceByCanto(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	e, _ := uTestEnv(t)
+	src := filepath.Join(e.home, "Brief.docx")
+	body := ""
+	for _, p := range []string{"Erster Absatz", "Preis BLEIBT je Jahr"} {
+		body += `<w:p><w:r><w:t>` + p + `</w:t></w:r></w:p>`
+	}
+	uWriteZip(t, src, map[string]string{"[Content_Types].xml": "<Types/>",
+		"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>` + body + `</w:body></w:document>`})
+	j := uRunJob(t, e, uRequest{Kind: "dokument", File: src, From: "de", To: "en"})
+	if j.State != "done" || !strings.Contains(j.Note, "Eine Stelle hat Canto 4 übersetzt") || strings.Contains(j.Note, "Originalsprache") {
+		t.Fatalf("%+v", j)
+	}
+	if doc := uReadZip(t, j.Output, "word/document.xml"); !strings.Contains(doc, "LLM: Preis BLEIBT je Jahr") {
+		t.Fatal(doc)
 	}
 }

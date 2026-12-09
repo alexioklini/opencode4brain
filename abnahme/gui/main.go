@@ -252,8 +252,10 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 	switch {
 	case nr > 0 && nr <= len(list):
 		return list[nr-1], true
-	case pick == "letztes" || pick == "zeile":
+	case pick == "letztes":
 		return list[len(list)-1], true
+	case pick == "zeile": // below the table's header the first: the row, not a context line under it (beta 78)
+		return list[0], true
 	case pick == "rechtes": // a dialog in the middle, not the sidebar on the left
 		best := list[0]
 		for _, h := range list[1:] {
