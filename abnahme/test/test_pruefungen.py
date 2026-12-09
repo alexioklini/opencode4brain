@@ -112,10 +112,6 @@ class Workbook(unittest.TestCase):
         self.assertEqual(faelle.remnants(text, ["Sollzins (gebunden)"]), ["Sollzins (gebunden)"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class GermanInOtherLanguage(unittest.TestCase):
     def test_german_forms_in_english_fail(self):
         ok, note = faelle.check_text("Der Zins steigt.", "Sehr geehrter Herr,\nthe rate rises.\nMit freundlichen Grüßen", "en")
@@ -140,3 +136,16 @@ class FailedJob(unittest.TestCase):
     def test_unknown_kind(self):
         part, line = faelle.classify({"diag": [{"kind": "neu", "what": "x", "error": "kaputt"}]})
         self.assertEqual(part, "app")
+
+
+class ModelTakenOver(unittest.TestCase):
+    def test_canto_counts_for_apple_only_with_its_note(self):
+        note = "Apple konnte den Text nicht sicher übersetzen; übersetzt hat Canto 4."
+        self.assertTrue(faelle._model_ok("apple", {"model": "apple-fm-system"}))
+        self.assertTrue(faelle._model_ok("apple", {"model": "canto-4", "note": note}))
+        self.assertFalse(faelle._model_ok("apple", {"model": "canto-4"}))
+        self.assertFalse(faelle._model_ok("canto-4", {"model": "apple-translate", "note": note}))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -878,6 +878,15 @@ def _expected_model(model):
     return ("apple-translate", "apple-fm-system") if model == "apple" else (model,)
 
 
+def _model_ok(model, job):
+    """The model that did it: the one chosen, or (since brain-setup 0.21.9) Canto 4 when Apple
+    could not translate the text safely and the note says so."""
+    got = job.get("model", "")
+    if got in _expected_model(model):
+        return True
+    return model == "apple" and got == "canto-4" and "übersetzt hat Canto 4" in (job.get("note") or "")
+
+
 def p_models(app, rep, fall, job):
     c_models(app, rep, fall)
 
@@ -891,7 +900,8 @@ def p_text(app, rep, fall, job):
     if job["state"] != "done":
         return fail_job(rep, job)
     if ctx["model"]:
-        rep.check("Modell", " oder ".join(_expected_model(ctx["model"])), job.get("model", ""), job.get("model") in _expected_model(ctx["model"]), component="app")
+        want = " oder ".join(_expected_model(ctx["model"])) + (" (oder canto-4 mit Hinweis)" if ctx["model"] == "apple" else "")
+        rep.check("Modell", want, job.get("model", ""), _model_ok(ctx["model"], job), component="app")
     ok, note = check_text(case["text"], job.get("result", ""), case["to"], case.get("pruefen", ()), fall.get("reste", ()))
     rep.check("Inhalt", "Sprache %s, Zahlen/Namen gleich, nichts unübersetzt" % case["to"], note or "ok", ok)
 
