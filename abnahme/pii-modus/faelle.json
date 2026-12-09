@@ -9,6 +9,8 @@
    "expected": "Automatisch: keine Prüfung; zurück auf »Ich entscheide«: auto_values ≥ 2, die nächste Nachricht bringt eine Prüfung mit diesen Werten", "code": "c_auto_and_back"},
   {"id": "chat-eigene-wahl-gewinnt", "title": "Vorgabe »Automatisch«, der Chat selbst »Ich entscheide«: die Wahl des Chats gilt", "platforms": "both", "requires": ["pii", "router"], "limit_s": 150,
    "expected": "Prüfung kommt trotz Vorgabe »Automatisch«", "code": "c_own_wins"},
+  {"id": "chat-lokal-ausgegraut", "title": "Chat mit lokalem Modell (Canto 4): Schalter ausgegraut, nichts geprüft", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,
+   "expected": "Die App meldet den Chat als lokal; die Nachricht geht ohne Prüfung und ohne Meldung durch, im Dienst keine Funde", "code": "c_local"},
   {"id": "uebersetzung-automatisch", "title": "Übersetzungen »Neue Funde bei Cloud: Automatisch schützen«", "platforms": "both", "requires": ["pii", "router"], "limit_s": 150,
    "expected": "Keine Prüfung, Auftrag fertig; an die Cloud nur Platzhalter; im Ergebnis die echten Werte", "code": "c_translation_auto"},
   {"id": "gui-einstellungen-vorgabe", "title": "Fenster: Einstellungen »Neue Funde in neuen Chats« auf Automatisch", "platforms": "both", "requires": ["pii", "host"], "limit_s": 90,

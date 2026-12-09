@@ -272,6 +272,34 @@ def c_own_wins(app, rep, fall):
     return {"chat": chat}
 
 
+def c_local(app, rep, fall):
+    set_default(app, "auto")
+    made = STATE["chats"]
+    chat = new_chat(app, rep, made)
+    path = "/api/session/" + urllib.parse.quote(chat, safe="")
+    try:
+        oc("PATCH", path, {"model": {"providerID": "llmrouter", "id": "canto-4"}})
+    except RuntimeError as error:
+        rep.fail("Modell des Chats nicht auf Canto 4 gesetzt (%s) – Werkzeug" % error, "app")
+        return None
+    seen = app.call("GET", "pii/chat?id=" + urllib.parse.quote(chat, safe=""))
+    rep.check("App: Modell des Chats", "lokal (canto-4)", "%s, %s" % (seen.get("model") or "?", "lokal" if seen.get("local") else "nicht lokal"),
+              bool(seen.get("local")), component="app")
+    send(rep, chat, DATA["chat"])
+    answered = wait_answer(rep, chat)
+    rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
+    review = take_review(app, chat, 1)
+    masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 1)
+    rep.check("Prüfung und Meldung", "keine", "Prüfung" if review else "Meldung" if masked else "keine", not review and not masked, component="PII")
+    try:
+        found = pii(app, "GET", "/v1/sessions/%s/findings?limit=100" % urllib.parse.quote(chat, safe=""))
+        hits = [f for f in found.get("findings") or [] if values_in([f.get("text", "")])]
+    except RuntimeError:
+        hits = []  # the service has no such chat at all
+    rep.check("Funde im Dienst", "keine", str(len(hits)), not hits, component="PII")
+    return {"chat": chat, "seen": seen}
+
+
 def c_translation_auto(app, rep, fall):
     u = ue()
     page = u.view(app, True)

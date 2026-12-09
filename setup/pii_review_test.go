@@ -240,3 +240,26 @@ func TestPiiMaskedEventIsPassedOn(t *testing.T) {
 		}
 	}
 }
+
+// The chat's model decides whether the switch in its bar is greyed out: a local model of the
+// plugin's localModels (also only its name) is never checked.
+func TestPiiChatModelLocal(t *testing.T) {
+	for raw, want := range map[string]string{`"llmrouter/canto-4"`: "llmrouter/canto-4", `{"providerID":"llmrouter","id":"canto-4"}`: "llmrouter/canto-4",
+		`{"providerID":"llmrouter","modelID":"rhapsody-4.1"}`: "llmrouter/rhapsody-4.1", `null`: ""} {
+		if got := piiModelName(json.RawMessage(raw)); got != want {
+			t.Errorf("%s: %q", raw, got)
+		}
+	}
+	local := []string{"llmrouter/canto-4", "qwen-lokal"}
+	for name, want := range map[string]bool{"llmrouter/canto-4": true, "LLMROUTER/Canto-4": true, "other/qwen-lokal": true,
+		"llmrouter/rhapsody-4.1": false, "": false} {
+		if piiLocalModel(name, local) != want {
+			t.Errorf("%q: want %v", name, want)
+		}
+	}
+	d := newDevice(t)
+	writePiiConfig(d, "http://v", `, "localModels": ["llmrouter/canto-4"], "plainModels": ["alt"]`)
+	if o := d.env().piiOptions(); len(o.Local) != 2 || o.Local[0] != "llmrouter/canto-4" || o.Local[1] != "alt" {
+		t.Errorf("local models: %v", o.Local)
+	}
+}

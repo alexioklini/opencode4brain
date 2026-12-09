@@ -935,6 +935,15 @@ exports.default = Plugin.define({
       } catch (error) {
         return fail(error)
       }
+      // The chat's model (opencode keeps it on the session): with a local one the choice is greyed out.
+      let local = false
+      try {
+        const data = server && server.data && server.data.session
+        const info = data && typeof data.get === "function" ? data.get(sessionID) : null
+        local = Boolean(info && piiLocalModel(info.model, options))
+      } catch {
+        // as not local
+      }
       const state = { mode: now.mode, left: 0, busy: false }
       openDialog("Neue Funde in diesem Chat", "normal", (view) => {
         if (state.left > 0) {
@@ -949,14 +958,20 @@ exports.default = Plugin.define({
           radio.type = "radio"
           radio.name = "pii-mode"
           radio.checked = state.mode === mode
+          radio.disabled = local
           radio.onchange = () => { state.mode = mode }
           const words = el("div", "")
           words.append(el("strong", "", PII_MODE_LABEL[mode]), el("div", MUTED, text))
           row.append(radio, words)
           view.root.append(row)
         }
+        if (local) view.root.append(el("div", MUTED, PII_LOCAL_NOTE))
         pick("ask", "Neue Funde werden dir zur Entscheidung gezeigt.")
         pick("auto", "Neue Funde werden ohne Rückfrage geschützt.")
+        if (local) {
+          view.button(view.footer, "Schließen", "contrast", () => view.close())
+          return
+        }
         view.button(view.footer, "Abbrechen", "ghost", () => view.close())
         view.button(view.footer, "Übernehmen", "contrast", async () => {
           if (state.busy) return

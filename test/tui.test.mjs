@@ -21,7 +21,7 @@ const REVIEW = { id: "r1", session_id: "ses_1", items: [
   { index: 3, entity_type: "PERSON", text: "Anna Berger", context: "", source: "", masked: true },
 ] }
 
-function start({ findings = [], decisions = [], paged = false, rules = [], sessions = {} } = {}) {
+function start({ findings = [], decisions = [], paged = false, rules = [], sessions = {}, model = null } = {}) {
   const calls = []
   const state = { findings, decisions, rules }
   globalThis.fetch = async (url, init) => {
@@ -92,7 +92,7 @@ function start({ findings = [], decisions = [], paged = false, rules = [], sessi
   const listeners = {}
   let commands = []
   const ctx = {
-    options: { vaultURL: "http://vault", vaultKey: "k", autoReview: true },
+    options: { vaultURL: "http://vault", vaultKey: "k", autoReview: true, localModels: ["llmrouter/canto-4"] },
     ui: {
       router: { current: () => ({ type: "session", sessionID: "ses_1" }) },
       toast: { show: (toast) => toasts.push(toast) },
@@ -106,7 +106,7 @@ function start({ findings = [], decisions = [], paged = false, rules = [], sessi
     },
     keymap: { layer: (make) => { commands = make().commands } },
     data: { on: (type, listener) => { listeners[type] = listener; return () => {} },
-      session: { get: (id) => (id === "ses_1" || sessions[id] ? { id, title: sessions[id], location: { directory: "/work/kredit" } } : undefined),
+      session: { get: (id) => (id === "ses_1" || sessions[id] ? { id, title: sessions[id], location: { directory: "/work/kredit" }, ...(model ? { model } : {}) } : undefined),
         sync: async () => {} } },
     attention: { notify: async () => {} },
   }
@@ -549,4 +549,12 @@ test("/pii-modus: automatic for this chat, a notice after masking; back to askin
   await app.choose(true)
   await app.dialog()                                      // the chat's values, as with /pii
   assert.ok(app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
+})
+
+test("/pii-modus with a local model: nothing to choose, a note instead", async () => {
+  const app = start({ model: { providerID: "llmrouter", id: "canto-4" } })
+  app.run("opencode4brain.mode")
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(app.toasts.map((toast) => toast.message), ["Lokales Modell – nichts wird geprüft oder geschützt."])
+  assert.ok(!app.calls.some((call) => call.path.endsWith("/mode")))
 })

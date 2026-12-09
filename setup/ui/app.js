@@ -555,7 +555,7 @@ function popup(anchor, items) {
   m.innerHTML = items.map(function (x, i) {
     if (x.sep) return '<div class="popup-sep"></div>';
     if (x.head) return '<div class="popup-head">' + esc(x.head) + '</div>';
-    return '<button data-i="' + i + '"' + (x.danger ? ' class="danger"' : '') + '>' + (x.icon ? icon(x.icon) : '<span class="i"></span>') +
+    return '<button data-i="' + i + '"' + (x.danger ? ' class="danger"' : '') + (x.disabled ? ' disabled' : '') + '>' + (x.icon ? icon(x.icon) : '<span class="i"></span>') +
       '<span>' + esc(x.label) + '</span>' + (x.check ? icon('check') : '') + '</button>';
   }).join('');
   document.body.appendChild(m);
@@ -563,7 +563,7 @@ function popup(anchor, items) {
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
   m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
   m.querySelectorAll('[data-i]').forEach(function (b) {
-    b.onclick = function () { closePopup(); items[+b.dataset.i].act(); };
+    b.onclick = function () { if (items[+b.dataset.i].disabled) return; closePopup(); items[+b.dataset.i].act(); };
   });
 }
 function closePopup() { var m = $('popup'); if (m) m.remove(); }

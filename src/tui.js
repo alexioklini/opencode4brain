@@ -732,6 +732,9 @@ const plugin = {
       const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Schutz", message })
       if (!vault || !sessionID) return say("Kein Chat oder kein PII-Dienst.", "warning")
       if (piiModeFixed(options)) return say("Von der Verwaltung festgelegt.", "warning")
+      // The chat's model (opencode keeps it on the session): a local one is never checked.
+      const session = ctx.data && ctx.data.session && typeof ctx.data.session.get === "function" ? ctx.data.session.get(sessionID) : null
+      if (session && piiLocalModel(session.model, options)) return say(PII_LOCAL_NOTE, "info")
       try {
         const now = await vault.mode(sessionID)
         const chosen = await ctx.ui.dialog.select({

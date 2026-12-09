@@ -65,7 +65,7 @@ const TABLE_REVIEW = { id: "r1", session_id: "ses_1", items: [
     column: { headers: ["E-Mail"], format: "csv", rows: 5000, count: 2, samples: ["a@b.at", "p@b.at"] } },
 ] }
 
-function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [], rules = [], titles = {} } = {}) {
+function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [], rules = [], titles = {}, model = null } = {}) {
   const calls = []
   const toasts = []
   const commands = []
@@ -165,13 +165,13 @@ function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [
       Dialog: (p) => { const node = new Node("section"); node.title = p.title; node.append(p.children, p.footer); return node },
     },
     sessions: { current: () => ({ id: "ses_1", directory: "/work/kredit", server: {
-      data: { session: { missing: (id) => !(id in titles) || id === "ses_far", get: (id) => ({ id, title: titles[id] }) } },
+      data: { session: { missing: (id) => !(id in titles) || id === "ses_far", get: (id) => ({ id, title: titles[id], ...(model ? { model } : {}) }) } },
       client: { session: { get: async ({ sessionID }) => ({ id: sessionID, title: sessionID === "ses_far" ? titles.ses_far : undefined }) } },
     } }) },
     servers: { list: () => ["sidecar"], get: () => ({ data: { on: (type, handler) => { listeners[type] = handler; return () => {} } } }) },
     add: (_registry, make) => commands.push(make()),
     main: () => ({
-      settings: async () => JSON.stringify({ vault: true, router: false, vaultURL: "http://m4:8765", autoReview: true, modelNames: {} }),
+      settings: async () => JSON.stringify({ vault: true, router: false, vaultURL: "http://m4:8765", autoReview: true, modelNames: {}, localModels: ["llmrouter/canto-4"] }),
       call: async ({ target, method, path, body }) => {
         assert.equal(target, "vault")
         return JSON.stringify({ status: 200, body: JSON.stringify(answer(method, path, body ? JSON.parse(body) : undefined)) })
@@ -776,4 +776,16 @@ test("/pii-modus: automatic for this chat, a notice after masking; back to askin
   await app.settle()
   await app.settle()
   assert.ok(app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
+})
+
+test("/pii-modus with a local model: the choices are greyed out, only »Schließen«", async () => {
+  const app = start({ model: { providerID: "llmrouter", id: "canto-4" } })
+  await app.settle()
+  app.commands.find((command) => command.id === "mode").run()
+  await app.settle()
+  assert.match(app.host.text, /Lokales Modell – nichts wird geprüft oder geschützt\./)
+  const radios = app.host.find((node) => node.tag === "input")
+  assert.equal(radios.length, 2)
+  assert.ok(radios.every((radio) => radio.disabled))
+  assert.deepEqual(app.host.find((node) => node.tag === "button").map((node) => node.textContent), ["Schließen"])
 })

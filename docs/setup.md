@@ -724,7 +724,8 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   automatisch“; neue Werte werden ohne Dialog gedeckt, das Fenster meldet kurz „n neue Werte
   geschützt“. Zurück auf „Ich entscheide“ fragt es nach den automatisch gedeckten Werten
   („Prüfen“ oder „Behalten“). Hat die Verwaltung entschieden, öffnet der Knopf wie bisher gleich
-  `/pii`. Einzelheiten: [`pii-schutz.md`](pii-schutz.md) 7.2.1.
+  `/pii`. Ist im Chat ein lokales Modell gewählt, heißt er „PII · lokal“ und die beiden Wahlen sind
+  ausgegraut (nichts wird geprüft). Einzelheiten: [`pii-schutz.md`](pii-schutz.md) 7.2.1.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
   in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
   „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,

@@ -421,6 +421,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, view)
 		case "pii":
 			answer(w, 200, a.piiSettings())
+		case "pii/chat":
+			// The chat's model and whether it is local (the switch in the bar is greyed out then).
+			answer(w, 200, a.piiChatModel(r.URL.Query().Get("id")))
 		case "pii/taken":
 			// Whether the window took a review to show it (the bank QA's look at the window).
 			answer(w, 200, map[string]bool{"taken": a.piiWasTaken(r.URL.Query().Get("id"))})

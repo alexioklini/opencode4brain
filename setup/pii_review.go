@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -76,6 +77,9 @@ type piiOptions struct {
 	Key        string
 	AutoReview bool
 	Off        bool // protect: false – no PII protection at all
+	// Local: the plugin's localModels (and the older plainModels), "provider/model" or the model:
+	// requests to them are neither checked nor masked, so the switch is greyed out (core.js piiLocalModel).
+	Local []string
 	// Fixed: the administrator decided for everybody (review: false, autoReview: false or
 	// protect: false); the switch »Ich entscheide« / »Automatisch« is not offered (core.js piiModeFixed).
 	Fixed bool
@@ -134,6 +138,12 @@ func (e *env) piiOptions() piiOptions {
 				o := piiOptions{URL: strings.TrimRight(value("vaultURL"), "/"), Key: value("userKey"), AutoReview: true}
 				if o.Key == "" {
 					o.Key = value("vaultKey")
+				}
+				for _, key := range []string{"localModels", "plainModels"} {
+					var list []string
+					if n := options.get(key); n != nil && json.Unmarshal(nodeJSON(text, n), &list) == nil {
+						o.Local = append(o.Local, list...)
+					}
 				}
 				if n := options.get("autoReview"); n != nil && strings.TrimSpace(text[n.start:n.end]) == "false" {
 					o.AutoReview, o.Fixed = false, true
@@ -378,4 +388,60 @@ func parseMaskedEvent(data []byte) *maskedNotice {
 		return nil
 	}
 	return &ev.Data
+}
+
+// piiModelName: the model of a chat as "provider/model" (a string, or {providerID, id|modelID}).
+func piiModelName(raw json.RawMessage) string {
+	var name string
+	if json.Unmarshal(raw, &name) == nil {
+		return name
+	}
+	var m struct {
+		ProviderID string `json:"providerID"`
+		Provider   string `json:"provider"`
+		ID         string `json:"id"`
+		ModelID    string `json:"modelID"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	provider, id := m.ProviderID, m.ModelID
+	if provider == "" {
+		provider = m.Provider
+	}
+	if id == "" {
+		id = m.ID
+	}
+	if provider != "" && id != "" {
+		return provider + "/" + id
+	}
+	return provider + id
+}
+
+// piiLocalModel: as core.js piiLocalModel – the entry itself or "…/entry".
+func piiLocalModel(name string, local []string) bool {
+	name = strings.ToLower(name)
+	if name == "" {
+		return false
+	}
+	for _, entry := range local {
+		entry = strings.ToLower(strings.TrimSpace(entry))
+		if entry != "" && (name == entry || strings.HasSuffix(name, "/"+entry)) {
+			return true
+		}
+	}
+	return false
+}
+
+// piiChatModel: the model chosen in a chat (opencode keeps it on the session) and whether it is
+// local – the switch in the bar is greyed out then.
+func (a *appServer) piiChatModel(id string) map[string]any {
+	var s struct {
+		Model json.RawMessage `json:"model"`
+	}
+	if id == "" || a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s) != nil || len(s.Model) == 0 {
+		return map[string]any{"model": "", "local": false}
+	}
+	name := piiModelName(s.Model)
+	return map[string]any{"model": name, "local": piiLocalModel(name, a.base.piiOptions().Local)}
 }

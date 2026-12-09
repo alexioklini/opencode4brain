@@ -990,7 +990,7 @@ der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in 
 Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
 die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
 
-### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0)
+### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.1, brain-setup 0.22.1)
 
 Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 
@@ -1008,6 +1008,12 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   Anfrage (nur wenn sie sich geändert hat) und schickt sie als `auto_default` mit.
 - **Übersetzungen** haben eine eigene Einstellung („Neue Funde bei »Cloud«“, `pii_auto` in den
   Einstellungen der Übersetzungen, Abschnitt 8.1).
+- **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), wird
+  nichts geprüft und nichts gedeckt; der Schalter ist dann ausgegraut („Lokales Modell – nichts wird
+  geprüft“, Knopf „PII · lokal“; Terminal und Desktop sagen es bei `/pii-modus`). Die App liest das
+  Modell des Chats aus opencodes Sitzung (`GET /api/pii/chat?id=` des App-Dienstes) bei jedem
+  Zeichnen und Öffnen des Knopfs. Die Vorgabe unter „Einstellungen“ und die Einstellung der
+  Übersetzungen (gilt nur für „Cloud“) werden nie ausgegraut.
 - **Wer gewinnt:** Hat die Verwaltung entschieden (`review: false`, `autoReview: false` oder
   `protect: false`), gibt es den Schalter nicht. Sonst gilt die eigene Wahl des Chats, ohne
   eine solche die Vorgabe. Ein spezialisierter Agent aus der App (unbeaufsichtigt) bleibt, wie er

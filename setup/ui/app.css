@@ -409,6 +409,8 @@ button.hist-row:hover { background: var(--soft); }
 .popup button .i { color: var(--muted); }
 .popup button .i-check { color: var(--brand); }
 .popup button:hover { background: var(--hover); }
+.popup button[disabled] { opacity: .45; cursor: default; }
+.popup button[disabled]:hover { background: transparent; }
 .popup button.danger, .popup button.danger .i { color: var(--err); }
 .popup-sep { border-top: 1px solid var(--line); margin: 5px 4px; }
 .popup-head { font-size: 11px; font-weight: 600; color: var(--muted);  letter-spacing: .05em; padding: 6px 9px 3px; }

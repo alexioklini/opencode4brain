@@ -57,6 +57,9 @@ function piiModeFixed(options) {
 
 const PII_MODE_LABEL = { ask: "Ich entscheide", auto: "Automatisch" }
 
+// With a local model nothing is checked or masked: the switch is greyed out, this is said instead.
+const PII_LOCAL_NOTE = "Lokales Modell – nichts wird geprüft oder geschützt."
+
 // The question when a chat goes back to »Ich entscheide«.
 function piiRevisitQuestion(count) {
   const n = Number(count) || 0

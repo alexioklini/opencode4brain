@@ -12,7 +12,7 @@
    belongs in all three. */
 'use strict';
 
-var piiState = { review: false, findings: false, mode: false, chatAuto: false, modes: {}, open: null, titles: {} };
+var piiState = { review: false, findings: false, mode: false, chatAuto: false, modes: {}, local: {}, open: null, titles: {} };
 var PII_PAGE = 100;
 // /pii loads up to this many values at once, so sorting covers them all (a column rule's values are
 // one line per type and do not count).
@@ -682,7 +682,8 @@ function piiBarButton(bar, chatID) {
   b.setAttribute('aria-label', 'PII in diesem Chat');
   var label = function () {
     var mode = piiState.modes[chatID];
-    b.innerHTML = icon('shield') + '<span>PII' + (piiState.mode && mode === 'auto' ? ' · automatisch' : '') + '</span>' + (piiState.mode ? icon('chevron') : '');
+    var extra = !piiState.mode ? '' : piiState.local[chatID] ? ' · lokal' : mode === 'auto' ? ' · automatisch' : '';
+    b.innerHTML = icon('shield') + '<span>PII' + extra + '</span>' + (piiState.mode ? icon('chevron') : '');
   };
   label();
   // Without the switch (the administrator decided): straight to the values, as before.
@@ -695,8 +696,17 @@ function piiBarButton(bar, chatID) {
   if (!piiState.modes[chatID]) {
     piiVault.mode(chatID).then(function (res) { piiState.modes[chatID] = res.mode; label(); }).catch(function () { /* stays »PII« */ });
   }
-  b.addEventListener('click', function () { piiModeMenu(b, chatID); });
+  piiChatLocal(chatID).then(label);
+  // The model may have changed in the chat since: asked again when the menu opens.
+  b.addEventListener('click', function () { piiChatLocal(chatID).then(function () { label(); piiModeMenu(b, chatID); }); });
   bar.append(b);
+}
+
+// Whether the chat's model is local (nothing is checked or masked then): the switch is greyed out.
+function piiChatLocal(chatID) {
+  return api('GET', 'pii/chat?id=' + encodeURIComponent(chatID)).then(function (res) {
+    piiState.local[chatID] = Boolean(res.local);
+  }).catch(function () { /* as it was */ });
 }
 
 // The PII menu above the chat: »Ich entscheide« or »Automatisch« for this chat, and its values.
@@ -711,9 +721,10 @@ function piiModeMenu(anchor, chatID) {
       if (res.mode === 'ask' && res.auto_values > 0) piiRevisit(chatID, res.auto_values);
     }).catch(function (e) { toast(e.message); });
   };
-  popup(anchor, [{ head: 'Neue Funde in diesem Chat' },
-    { label: 'Ich entscheide', icon: 'shield', check: cur === 'ask', act: function () { set('ask'); } },
-    { label: 'Automatisch schützen', icon: 'shield', check: cur === 'auto', act: function () { set('auto'); } },
+  var local = Boolean(piiState.local[chatID]);
+  popup(anchor, [{ head: local ? 'Lokales Modell – nichts wird geprüft' : 'Neue Funde in diesem Chat' },
+    { label: 'Ich entscheide', icon: 'shield', check: cur === 'ask', disabled: local, act: function () { set('ask'); } },
+    { label: 'Automatisch schützen', icon: 'shield', check: cur === 'auto', disabled: local, act: function () { set('auto'); } },
     { sep: true },
     { label: 'Werte dieses Chats …', icon: 'list', act: function () { piiFindings(chatID); } }]);
 }

@@ -66,7 +66,7 @@ const PII_WINDOW_NAMES = ["createVaultClient", "PII_DECISION_ORDER", "PII_DECISI
   "piiSortedFindings", "piiKeepOrder", "piiFindingKey", "piiReviewParts", "PII_SORT_KEYS", "piiSortList", "piiNextSort", "piiFilter", "piiTypeCounts", "piiGroupTitle", "piiGroupExamples", "piiFindingFooter",
   "piiPartsOpen", "PII_SAVED_SORT_KEYS", "piiSavedState", "piiSavedLoad", "piiSavedChanged", "piiSavedList", "piiSavedMore",
   "piiSavedOwnCount", "piiSavedRemove", "piiSavedResetAll", "piiSavedChats", "piiReachChips", "piiToggleLevel", "piiReach",
-  "piiRatingWord", "piiDay", "piiFixParts", "piiSearchInput", "PII_SEARCH_MAX", "PII_MODE_LABEL", "piiRevisitQuestion", "piiMaskedNotice"]
+  "piiRatingWord", "piiDay", "piiFixParts", "piiSearchInput", "PII_SEARCH_MAX", "PII_MODE_LABEL", "PII_LOCAL_NOTE", "piiRevisitQuestion", "piiMaskedNotice"]
 writeFileSync(path.join(root, "setup", "ui", "pii-core.js"), banner + "// The plugin's core for the PII review in the app's window (setup/ui/pii.js).\n"
   + "var BrainPII = (function () {\n\"use strict\";\n" + stamp + read("core.js") + "\nreturn { " + PII_WINDOW_NAMES.join(", ") + " }\n})();\n")
 // dist/ alone is a complete local plugin folder.
