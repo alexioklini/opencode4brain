@@ -554,3 +554,20 @@ func TestGUIKnownProblem(t *testing.T) {
 		}
 	}
 }
+
+// A visible-text check with »oder«: the recognition reads „Apple (auf der M4)“ one run and
+// „Applq (auf dem M4)“ the next (win-test, beta 80); any of the readings counts.
+func TestGUICheckTextWithAlternatives(t *testing.T) {
+	st := screens()
+	st.Screens["page"] = append(st.Screens["page"], textBox{Text: "Applq (auf der M4)", X: 400, Y: 200, Width: 160, Height: 20})
+	for steps, want := range map[string]int{
+		`[{"fenster": true}, {"klicke": "Übersetzungen"}, {"pruefe_text": "Apple (auf dem M4)", "oder": ["Apple (auf", "auf der M4"]}]`: 0,
+		`[{"fenster": true}, {"klicke": "Übersetzungen"}, {"pruefe_text": "Apple (auf dem M4)", "max_s": 0.2}]`:                         1,
+	} {
+		dir, _ := setup(t, st, oneCase(steps))
+		out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/gui-probe")
+		if code != want {
+			t.Fatalf("%s: %d\n%s", steps, code, out)
+		}
+	}
+}

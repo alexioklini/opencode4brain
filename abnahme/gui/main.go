@@ -556,12 +556,20 @@ func (d *driver) waitCount(want int) error {
 	}
 }
 
-func (d *driver) waitText(target string, present bool, maxS float64) error {
+// waitText: until target (or, when it should appear, one of alts – the step's »oder«, for a
+// text the recognition reads differently from run to run) is there, or gone.
+func (d *driver) waitText(target string, present bool, maxS float64, alts ...string) error {
 	wait := min(time.Duration(maxS*float64(time.Second)), d.left())
 	end, begun, said := time.Now().Add(wait), time.Now(), time.Now()
 	for {
 		boxes, err := d.o.text()
-		if err == nil && screenHas(boxes, target) == present {
+		has := err == nil && screenHas(boxes, target)
+		for _, alt := range alts {
+			if err == nil && present && screenHas(boxes, alt) {
+				has = true
+			}
+		}
+		if err == nil && has == present {
 			return nil
 		}
 		if time.Now().After(end) {
@@ -847,7 +855,7 @@ func (d *driver) do(s map[string]any) error {
 	case "warte_bis_weg":
 		return d.waitText(d.fill(str(s, k)), false, num(s, "max_s", 30))
 	case "pruefe_text":
-		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 5))
+		return d.waitText(d.fill(str(s, k)), true, num(s, "max_s", 5), others(s)...)
 	case "pruefe_nicht":
 		time.Sleep(d.pause)
 		boxes, err := d.o.text()
