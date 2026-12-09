@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 82,
+  "serial": 84,
   "channel": "beta",
   "released": "2026-12-09",
   "setup": {
-    "version": "0.22.0",
+    "version": "0.22.1",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.22.0-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.0/brain-setup-darwin-arm64",
-        "sha256": "90137502c5bdf951eca4100cc1b2dadb4f930071b3ad811842a775189dbd6e48",
+        "file": "brain-setup-0.22.1-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.1/brain-setup-darwin-arm64",
+        "sha256": "741fe4194e569bc1628111030374fa9d1793890dbe15e89572d1af214042822e",
         "size": 10749762
       },
       "darwin-x64": {
-        "file": "brain-setup-0.22.0-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.0/brain-setup-darwin-x64",
-        "sha256": "1cedefa3b9f32fe6298f90ada412f1e606167e4eb0d8683b73a7df15731ffe99",
-        "size": 11549432
+        "file": "brain-setup-0.22.1-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.1/brain-setup-darwin-x64",
+        "sha256": "a77fa22949d70a3234afb12231fa4e7313cd8c7b880a2cc2f8306c9c843c5cfa",
+        "size": 11553536
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.22.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.0/brain-setup-cli-windows-x64.zip",
-        "sha256": "ca7ea87c838e8a663dc85123ed1b27d73baf4117401bb55a616e5201fe6006f4",
-        "size": 4921664
+        "file": "brain-setup-cli-0.22.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.1/brain-setup-cli-windows-x64.zip",
+        "sha256": "2a5a0f01fe6fe1a66764b87854c58b14224ee9ba6a57fb4e2064618b805d1636",
+        "size": 4925944
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.22.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.0/brain-setup-cli-windows-arm64.zip",
-        "sha256": "c6627654c5dca32b01871975b62351d3926453618cb16ab08d512805aa694ee3",
-        "size": 4408945
+        "file": "brain-setup-cli-0.22.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.1/brain-setup-cli-windows-arm64.zip",
+        "sha256": "b66efe17a353c0cb5b62b28312f040bd00bd4965c59b12797b67cf9b49a445de",
+        "size": 4411536
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.22.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.0/brain-setup-app-windows-x64.zip",
-        "sha256": "bc42c1f088abf3575b86c6dfe3fef7b1f7fcc8e4341d13ff15ae080d3e2692f6",
-        "size": 4921708
+        "file": "brain-setup-app-0.22.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.1/brain-setup-app-windows-x64.zip",
+        "sha256": "51c5da7526ba4917da85b1469633f47925db29ed5a8a80036f0b6a61711db7d6",
+        "size": 4925908
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.22.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.0/brain-setup-app-windows-arm64.zip",
-        "sha256": "455c30bcf70d93a5d8b5c272aa997cb367236056a434eda0be99a134b286b68a",
-        "size": 4408867
+        "file": "brain-setup-app-0.22.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.22.1/brain-setup-app-windows-arm64.zip",
+        "sha256": "2af68ca15ccef9550fcf42fc6406f0674ea18a57766d25d8a7759a042fdbd1d2",
+        "size": 4411500
       }
     }
   },
@@ -355,7 +355,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.21.0",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.21.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -399,11 +399,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.21.0": {
-        "file": "opencode4brain-0.21.0.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.21.0/opencode4brain-0.21.0.zip",
-        "sha256": "ad5aa2c25cf0e44c836be99557d97eb587dc5fa859ee29d04e04475b5cb7832d",
-        "size": 1081470
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.21.1": {
+        "file": "opencode4brain-0.21.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.21.1/opencode4brain-0.21.1.zip",
+        "sha256": "072e03ff1525b779d238400101e99e712b34e2e973339dc45368a727b6d7c14e",
+        "size": 1081968
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.3::path:wiki": {
         "file": "opencode-wiki-2.0.3.zip",
