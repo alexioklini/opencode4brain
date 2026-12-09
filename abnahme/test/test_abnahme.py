@@ -152,3 +152,9 @@ class PiiModeArea(unittest.TestCase):
         _, module = runner.load_area("pii-modus")
         self.assertEqual(module.values_in(["AT4832000000 12345864", "Johanna Beispielmayr"]),
                          ["Johanna Beispielmayr", "AT48 3200 0000 1234 5864"])
+
+    def test_opencode_lists_with_data_and_cursor(self):
+        _, module = runner.load_area("pii-modus")
+        self.assertEqual(module.listed({"data": [{"id": "a"}, "x"], "cursor": "c"}), [{"id": "a"}])
+        self.assertEqual(module.listed([{"id": "b"}]), [{"id": "b"}])
+        self.assertEqual(module.listed(None), [])

@@ -78,8 +78,15 @@ def send(rep, chat, text):
     rep.step("Nachricht gesendet (erfundene Werte)")
 
 
+def listed(answer):
+    """opencode's lists come as {"data": [...], "cursor": …} (beta 82, mac-test); a plain list as well."""
+    if isinstance(answer, dict):
+        answer = answer.get("data")
+    return [x for x in answer or [] if isinstance(x, dict)]
+
+
 def answers(chat):
-    return oc("GET", "/api/session/" + urllib.parse.quote(chat, safe="") + "/message?type=assistant&order=desc&limit=5") or []
+    return listed(oc("GET", "/api/session/" + urllib.parse.quote(chat, safe="") + "/message?type=assistant&order=desc&limit=5"))
 
 
 def wait_answer(rep, chat, count=1):
@@ -339,7 +346,7 @@ def GUI_FILES(fall):
 
 def top_chats():
     """The newest chats of opencode's service (without sub-chats), newest first."""
-    return [s["id"] for s in oc("GET", "/api/session?limit=20&order=desc&archived=false&parentID=null") or [] if isinstance(s, dict) and s.get("id")]
+    return [s["id"] for s in listed(oc("GET", "/api/session?limit=20&order=desc&archived=false&parentID=null")) if s.get("id")]
 
 
 def gui_vorher(app, rep, fall):
