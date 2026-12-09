@@ -1,0 +1,6 @@
+{
+  "hinweis": "Erfundene Werte für die Abnahme des PII-Modus (Ich entscheide / Automatisch schützen). Keine echte Person, kein echtes Konto.",
+  "chat": "Bitte antworte nur mit dem Wort OK. Notiz: Frau Johanna Beispielmayr (IBAN AT48 3200 0000 1234 5864) bittet um Rückruf unter +43 660 1234567.",
+  "werte": ["Johanna Beispielmayr", "AT48 3200 0000 1234 5864", "+43 660 1234567"],
+  "uebersetzung": "Sehr geehrte Frau Johanna Beispielmayr, Ihre Überweisung auf das Konto AT48 3200 0000 1234 5864 ist eingegangen. Mit freundlichen Grüßen"
+}

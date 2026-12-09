@@ -71,6 +71,16 @@ nicht diesem Nutzer gehört und bleibt (IT, Kollegen, Teams, für alle). Letzte 
 Eine Datei, die gerade belegt ist (Windows: die App oder die Suche hält sie noch), wird bis zu
 fünfmal im Abstand von einer halben Sekunde erneut gelöscht.
 
+## Bereich `pii-modus`: „Ich entscheide“ oder „Automatisch schützen“
+
+Echte Chats der App mit dem Standardmodell (Rhapsody 4.1, ein Cloud-Modell: jede Anfrage geht
+durch den PII-Dienst) und erfundenen Werten (`pii-modus/daten/bank.json`): Vorgabe „Ich
+entscheide“ bringt die Prüfung; Vorgabe „Automatisch“ keine, dafür das Ereignis `piimasked`; ein
+Chat auf „Automatisch“ und zurück fragt danach die gedeckten Werte; die eigene Wahl des Chats
+schlägt die Vorgabe; Übersetzungen mit „Automatisch schützen“; im Fenster die Karte in den
+Einstellungen und das Menü des Knopfs „PII“ über dem Chat. Jeder Fall setzt die Vorgabe zurück und
+löscht seine Chats in opencode und im PII-Dienst. Braucht PII-Dienst 1.7.0.
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):

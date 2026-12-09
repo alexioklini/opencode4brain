@@ -136,3 +136,19 @@ class Reports(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PiiModeArea(unittest.TestCase):
+    """The PII mode cases: made-up values only, every chat case cleans up its chats."""
+
+    def test_values_are_in_the_texts_and_made_up(self):
+        _, module = runner.load_area("pii-modus")
+        for value in module.DATA["werte"]:
+            self.assertIn(value, module.DATA["chat"])
+        self.assertIn(module.DATA["werte"][0], module.DATA["uebersetzung"])
+        self.assertTrue(module.DATA["hinweis"].startswith("Erfundene"))
+
+    def test_review_values_are_found_with_or_without_spaces(self):
+        _, module = runner.load_area("pii-modus")
+        self.assertEqual(module.values_in(["AT4832000000 12345864", "Johanna Beispielmayr"]),
+                         ["Johanna Beispielmayr", "AT48 3200 0000 1234 5864"])
