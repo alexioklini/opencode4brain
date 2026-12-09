@@ -405,7 +405,7 @@ class Engine:
         return cached[1]
 
     def _columns(self, session_id: str, vault: SessionVault, plan: structured.Plan, source: str, interactive: bool,
-                 pending: dict, covered: set) -> None:
+                 pending: dict, covered: set, auto: bool = False) -> None:
         """Takes the values of personal columns into the vault: each by its own decision, else by
         the rule for its column. Columns nobody has decided yet are asked about as one item each,
         or masked when nobody is asked."""
@@ -413,11 +413,11 @@ class Engine:
         for group in plan.groups:
             self._note_members(session_id, vault, group, source)
             decisions = self._decisions(session_id, group.entity_type)
-            rule = rules.get((group.entity_type, group.header, group.table))
+            rule = self._held(rules.get((group.entity_type, group.header, group.table)), auto)
             waiting: list[structured.Record] = []
             masked = False
             for record in group.records:
-                decision = decisions.get(record.norm_key)
+                decision = self._held(decisions.get(record.norm_key), auto)
                 if decision and decision[0] == "false_positive":
                     vault.note(group.entity_type, record.norm_key, "fp_known", record.surface)
                     continue
@@ -579,7 +579,7 @@ class Engine:
         return list(hits.values())
 
     def anonymize(self, session_id: str, items: list[dict], interactive: bool, confidential: bool = True,
-                  request_id: str = "", keep: list[str] | None = None) -> dict:
+                  request_id: str = "", keep: list[str] | None = None, auto: bool = False) -> dict:
         """items: [{text, mode, source}]. Returns the masked texts and, when values still
         need a decision and somebody may be there to give it, a review to wait for.
 
@@ -588,13 +588,19 @@ class Engine:
         within them.
 
         With `confidential`, a request that carries a confidentiality marking is not processed
-        at all: the caller gets the hits and must not send the request to a cloud model."""
+        at all: the caller gets the hits and must not send the request to a cloud model.
+
+        `auto` (»Automatisch schützen«): nobody is asked; a Fehlalarm of a team or of all does not
+        hold in this chat, the owner's own decisions do. `masked_new` says how many values were
+        masked without a decision in this request. Nothing of it is remembered beyond the chat."""
+        if auto:
+            interactive = False
         started = time.perf_counter()
         modes: dict[str, int] = {}
         for item in items:
             modes[item.get("mode") or "vault"] = modes.get(item.get("mode") or "vault", 0) + 1
         facts = {"items": len(items), "chars": sum(len(item.get("text") or "") for item in items), "modes": modes,
-                 "interactive": bool(interactive)}
+                 "interactive": bool(interactive), "auto": bool(auto)}
         if confidential:
             hits = self.confidential_hits(items)
             if hits:
@@ -628,6 +634,8 @@ class Engine:
         searched = time.perf_counter()
         with self.lock, self.store.batch():
             waited = time.perf_counter()
+            if self.store.set_auto_mode(session_id, auto):
+                self._apply_mode(session_id, auto)
             vault = self.vault(session_id)
             known_before = set(vault.entities)
             misses_before = self.masked.misses
@@ -641,7 +649,7 @@ class Engine:
             for item, plan in zip(items, plans):
                 before = len(asked_columns)
                 if plan is not None and plan.groups and item.get("text") and (item.get("mode") or "vault") in ("full", "fast"):
-                    self._columns(session_id, vault, plan, item.get("source") or "", interactive, asked_columns, covered)
+                    self._columns(session_id, vault, plan, item.get("source") or "", interactive, asked_columns, covered, auto)
                 first_in.append(list(asked_columns)[before:])
             for item, plan, found_here, columns_here, mark in zip(items, plans, findings, first_in, marks):
                 for key in columns_here:
@@ -655,7 +663,7 @@ class Engine:
                 # A chat's history comes again with every request. What a text holds was taken in
                 # when it came first; going through it again changes nothing while no decision was
                 # taken since – unless a finding of it is still waiting for one.
-                applied = (digest(text), mode, self.global_epoch, bool(interactive)) + ((mark,) if mark else ())
+                applied = (digest(text), mode, self.global_epoch, bool(interactive), bool(auto)) + ((mark,) if mark else ())
                 if applied in vault.applied:
                     continue
                 asked = False
@@ -668,7 +676,7 @@ class Engine:
                     if mark and found.entity_type in KEPT_TYPES and self._only_kept(text, mark, surface):
                         continue   # part of the name of a file or folder, nowhere else
                     found_key = nz.decision_key(surface, found.entity_type)
-                    decision = self._decisions(session_id, found.entity_type).get(found_key)
+                    decision = self._held(self._decisions(session_id, found.entity_type).get(found_key), auto)
                     if decision and decision[0] == "false_positive":
                         known = None if (found.entity_type, found_key) in vault.noted else vault.lookup(surface, found.entity_type)
                         vault.note(*((known.entity_type, known.norm_key) if known else (found.entity_type, found_key)),
@@ -745,7 +753,33 @@ class Engine:
                 new_values=[{"token": e.token(), "origin": e.origin} for e in new[:50]], new_count=len(new),
                 tables=tables[:20], pending=by_type, pending_columns=by_column, review=review["id"] if review else None,
                 placeholders=placeholders)
-            return {"texts": texts, "review": review, "confidential": []}
+            masked_new = sum(1 for e in new if e.origin == "auto")
+            return {"texts": texts, "review": review, "confidential": [], "masked_new": masked_new}
+
+    @staticmethod
+    def _held(decision, auto: bool):
+        """The decision that holds in a chat: in the mode »Automatisch schützen« a Fehlalarm of a
+        team or of all does not (the value is masked), the owner's and the chat's own do."""
+        if auto and decision and decision[0] == "false_positive" and decision[1] in ("global", "team"):
+            return None
+        return decision
+
+    def _apply_mode(self, session_id: str, auto: bool) -> None:
+        """The chat's mode changed: values released by a Fehlalarm of a team or of all are masked
+        again (automatic) or released again (asking). The chat's vault is read anew."""
+        db = self.store.db
+        scopes = self.store.scopes(session_id)
+        rows = db.execute("SELECT entity_type, norm_key, status FROM entities WHERE session_id=?", (session_id,)).fetchall()
+        for etype, key, status in rows:
+            found = self.store.effective(scopes, etype, key)
+            if not found or found[0] != "false_positive" or found[1] not in ("global", "team"):
+                continue
+            want = "active" if auto else "released"
+            if status != want:
+                db.execute("UPDATE entities SET status=? WHERE session_id=? AND entity_type=? AND norm_key=?",
+                           (want, session_id, etype, key))
+                self._renote(session_id, etype, key, None if auto else found)
+        self.vaults.pop(session_id, None)
 
     def deanonymize(self, session_id: str, texts: list[str], request_id: str = "") -> list[str]:
         started = time.perf_counter()
@@ -999,6 +1033,8 @@ class Engine:
             if not changed.intersection(scopes):
                 continue
             found = self.store.effective(scopes, etype, key)
+            if found and found[0] == "false_positive" and found[1] in ("global", "team") and self.store.auto_mode(other):
+                continue   # a chat in the mode »Automatisch schützen« keeps it masked
             status = "released" if found and found[0] == "false_positive" else "active"
             moved = db.execute("UPDATE entities SET status=? WHERE session_id=? AND entity_type=? AND norm_key=? AND status<>?",
                                (status, other, etype, key, status)).rowcount

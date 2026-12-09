@@ -95,6 +95,9 @@ CREATE TABLE IF NOT EXISTS findings (
     how TEXT NOT NULL, sample TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (session_id, entity_type, norm_key));
 CREATE TABLE IF NOT EXISTS session_counts (session_id TEXT PRIMARY KEY, placements INTEGER NOT NULL DEFAULT 0);
+-- Chats in the mode »Automatisch schützen« (the last request said so): a Fehlalarm of a team or
+-- of all does not unmask a value there, only the owner's own decisions count.
+CREATE TABLE IF NOT EXISTS session_modes (session_id TEXT PRIMARY KEY, auto INTEGER NOT NULL DEFAULT 0);
 -- Which table column a value of a chat came from (the first one it stood in): the chat's list
 -- shows such values per column, and a column can be rated anew as a whole.
 CREATE TABLE IF NOT EXISTS column_members (
@@ -361,6 +364,18 @@ class Store:
                  "data": json.loads(r[6] or "{}")} for r in rows]
 
     # ---- whose chat it is (the users live in the router; here only their id and name) ----
+
+    def auto_mode(self, session_id: str) -> bool:
+        row = self.db.execute("SELECT auto FROM session_modes WHERE session_id=?", (session_id,)).fetchone()
+        return bool(row and row[0])
+
+    def set_auto_mode(self, session_id: str, auto: bool) -> bool:
+        """Notes the chat's mode; true when it changed."""
+        if self.auto_mode(session_id) == bool(auto):
+            return False
+        self.db.execute("INSERT INTO session_modes (session_id, auto) VALUES (?,?) "
+                        "ON CONFLICT(session_id) DO UPDATE SET auto=excluded.auto", (session_id, int(bool(auto))))
+        return True
 
     def owner(self, session_id: str) -> int | None:
         with self.lock:

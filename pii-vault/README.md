@@ -86,6 +86,12 @@ picks the mode per text.
   Beispiel`, `Ansprechpartnerin: Eva Huber`, Sachbearbeiter, Relationship manager …), the role
   stays readable. A finding that starts with „Grüßen“, „Grüße“ or „Regards“ is dropped (spaCy took
   „Grüßen“ in „Mit freundlichen Grüßen“ for an organisation).
+- **»Automatisch schützen«** (since 1.7.0): `POST /v1/anonymize` with `"auto": true` asks nobody
+  and masks every new value; a Fehlalarm of a team or of all does not hold in that chat (the
+  owner's and the chat's own decisions do), and a new team or global rule does not unmask a value
+  there. The chat's mode is kept (`session_modes`); when it changes, the values a team or global
+  Fehlalarm concerns are masked again or released again. The answer has `masked_new`: how many
+  values the request masked without a decision. Nothing automatic becomes a decision.
 - **A finding ends with its line** (since 1.6.2): a person, organisation, place, address or
   customer number does not reach over a line break that ends a unit of its own – the next line is
   an address line (street with number, postal code with town) or a complete company with its legal

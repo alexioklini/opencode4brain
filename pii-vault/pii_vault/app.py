@@ -35,6 +35,9 @@ class AnonymizeBody(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     items: list[Item]
     interactive: bool = True
+    # »Automatisch schützen« (1.7.0): nobody is asked, every new value is masked, and a Fehlalarm
+    # of a team or of all does not hold in this chat – only the owner's own decisions do.
+    auto: bool = False
     confidential: bool = True   # refuse requests that carry a confidentiality marking
     # Names of existing files and folders of the chat's working folder: a person, organisation
     # or place within one of them stays as it is (KeptNames). A service before 1.6.0 ignores it.
@@ -281,8 +284,8 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
             check(item.format in ("", "json"), "unbekanntes Format: " + item.format)
         check(level(body.session_id) == "session", "ungültige Chat-Kennung")
         own(request, body.session_id, claim=True)
-        return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive,
-                                body.confidential, request.state.request_id, body.keep)
+        return engine.anonymize(body.session_id, [item.model_dump() for item in body.items], body.interactive and not body.auto,
+                                body.confidential, request.state.request_id, body.keep, auto=body.auto)
 
     @app.post("/v1/deanonymize", dependencies=guard)
     def deanonymize(body: DeanonymizeBody, request: Request):

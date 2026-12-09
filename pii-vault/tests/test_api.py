@@ -59,7 +59,7 @@ def test_review_roundtrip_over_http(client):
     waiter.join(3)
     assert result == {"status": "resolved"}
     final = client.post("/v1/anonymize", json={**body, "interactive": False}, headers=AUTH).json()
-    assert final == {"texts": ["[[PERSON_1]] nutzt LoggerFactory"], "review": None, "confidential": []}
+    assert final == {"texts": ["[[PERSON_1]] nutzt LoggerFactory"], "review": None, "confidential": [], "masked_new": 0}
     marked = client.post("/v1/anonymize", headers=AUTH, json={"session_id": "s", "items": [
         {"text": "Top Secret: Lukas Maier", "mode": "full", "source": "Eingabe"}]}).json()
     assert marked == {"texts": [], "review": None, "confidential": [
