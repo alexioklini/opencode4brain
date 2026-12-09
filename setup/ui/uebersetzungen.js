@@ -501,7 +501,13 @@ function bindUe() {
   if ($('ue-go')) $('ue-go').onclick = function () { $('ue-go').disabled = true; clearTimeout(ueTyped.timer); ueStart(false); };
   if ($('ue-alt')) $('ue-alt').onclick = function () { ueAlternatives($('ue-alt')); };
   if ($('ue-pick')) $('ue-pick').onclick = function () {
-    choose('file').then(function (f) { if (f) { d.file = f; d.job = ''; ueRedraw(); } }).catch(function (e) { toast(e.message); });
+    $('ue-pick').blur();
+    choose('file').then(function (f) {
+      // no button keeps the focus after the system's dialog: a key meant for the dialog must not
+      // press »Aufnehmen« (acceptance beta 75: the microphone was asked for that way)
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      if (f) { d.file = f; d.job = ''; ueRedraw(); }
+    }).catch(function (e) { toast(e.message); });
   };
   if ($('ue-rec')) $('ue-rec').onclick = ueRecord;
   main.querySelectorAll('[data-ue-where]').forEach(function (b) {

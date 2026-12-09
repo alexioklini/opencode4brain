@@ -183,7 +183,7 @@ type hit struct {
 
 // find gives the place of target: an accessibility element with this name (and role), else a line
 // of the screen's text (exact first, else the part of a longer line, by its share of the line).
-func find(els []element, boxes []textBox, target, role string, pick string, nr int) (hit, bool) {
+func find(els []element, boxes []textBox, target, role string, pick string, nr int, below ...int) (hit, bool) {
 	want := norm(target)
 	okRole := func(r string) bool {
 		if role == "" {
@@ -226,6 +226,12 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 				part = append(part, hit{x, b.Y + b.Height/2, "Text (Teil einer Zeile)", b.X + b.Width*before/max(n, 1)})
 			}
 		}
+	}
+	if len(below) > 0 { // only what lies below this line of the screen
+		keep := func(l []hit) []hit {
+			return slices.DeleteFunc(l, func(h hit) bool { return h.y <= below[0] })
+		}
+		exact, part = keep(exact), keep(part)
 	}
 	list := exact
 	if len(list) == 0 {
@@ -462,12 +468,13 @@ func (d *driver) typeText(text string) error {
 
 // countRE is the counter under the text field of »Text übersetzen« and »Text verbessern«: it is
 // there whatever the field holds, its placeholder only while the field is empty.
-var countRE = regexp.MustCompile(`(?:^|\s)(\d+) Zeichen(?:\s|$)`)
+var countRE = regexp.MustCompile(`(?:^|\s)([\dOo]+) Zeichen(?:\s|$)`)
 
 func counter(boxes []textBox) (textBox, int, bool) {
 	for _, b := range boxes {
 		if m := countRE.FindStringSubmatch(strings.TrimSpace(b.Text)); m != nil {
-			n, _ := strconv.Atoi(m[1])
+			// the recognition reads a lone 0 as the letter O (acceptance beta 75: »O Zeichen«)
+			n, _ := strconv.Atoi(strings.NewReplacer("O", "0", "o", "0").Replace(m[1]))
 			return b, n, true
 		}
 	}
@@ -678,9 +685,21 @@ func (d *driver) pickRow(value string) error {
 		return err
 	}
 	time.Sleep(d.pause)
-	h, _, err := d.look(value, "", "zeile", 0, d.lookup)
-	if err != nil {
-		return err
+	// the row is below the search: the typed value in the search itself (mac: the exact text,
+	// Windows: »T Max Beispiel« as plain text) is never the row (acceptance beta 75)
+	var h hit
+	end := time.Now().Add(min(d.lookup, d.left()))
+	for {
+		els, _ := d.o.elements()
+		boxes, _ := d.o.text()
+		var ok bool
+		if h, ok = find(els, boxes, value, "", "zeile", 0, sh.y+12); ok {
+			break
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("die Zeile „%s“ unter der Suche nicht gefunden", value)
+		}
+		time.Sleep(d.poll)
 	}
 	d.say("  Zeile: %s bei (%d,%d)", h.how, h.x, h.y)
 	edge := sh.left
@@ -796,10 +815,20 @@ func (d *driver) do(s map[string]any) error {
 		if d.plat == "mac" {
 			// »Gehe zu« closes with the first return, the second one opens the file – only while
 			// the dialog is still there
-			time.Sleep(d.pause)
-			if boxes, err := d.o.text(); err == nil && screenHas(boxes, fileDialog) {
-				return d.key("return")
+			// (acceptance beta 75: the macOS privacy log has the microphone asked for during this
+			// step – a full path in »Gehe zu« may open the file at once, the dialog was still
+			// fading out, the second return hit the window's »Aufnehmen«): still there twice,
+			// a moment apart, before the second return
+			seen := 0
+			for try := 0; try < 6 && seen < 2; try++ {
+				time.Sleep(d.pause)
+				boxes, err := d.o.text()
+				if err != nil || !screenHas(boxes, fileDialog) {
+					return nil
+				}
+				seen++
 			}
+			return d.key("return")
 		}
 		return nil
 	case "warte_auf_text":

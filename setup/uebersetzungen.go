@@ -63,6 +63,19 @@ var uStyles = map[string]string{
 	"akademisch":    "Formuliere sachlich und akademisch.",
 }
 
+// uStyleHint: the style's instruction; »formell« into another language than German names that
+// language's forms and adds nothing (acceptance beta 75: Apple's model put „Sehr geehrter Herr,“
+// and „Mit freundlichen Grüßen“ around an English text that had neither).
+func uStyleHint(o uOpts) string {
+	if o.Style == "formell" && o.Kind != "verbessern" && o.To != "" && o.To != "de" {
+		return "Formuliere formell und höflich auf " + langName(o.To) + ". Eine Anrede oder einen Gruß, die der Text hat, gibst du in der förmlichen Form dieser Sprache wieder (Englisch etwa „Dear Mr …“, „Yours sincerely“); füge keine Anrede und keinen Gruß hinzu und schreibe nichts auf Deutsch."
+	}
+	if o.Style == "formell" {
+		return uStyles["formell"] + " Füge keine Anrede und keinen Gruß hinzu, die der Text nicht hat."
+	}
+	return uStyles[o.Style]
+}
+
 // uFormality: how the reader is addressed.
 var uFormality = map[string]string{
 	"":    "",
@@ -637,7 +650,7 @@ func uInstruction(o uOpts, text string) string {
 		}
 		fmt.Fprintf(&b, "Übersetze den Text ins %s (%s). Behalte Bedeutung, Namen, Zahlen und Absätze bei.", langName(o.To), source)
 	}
-	if s := uStyles[o.Style]; s != "" {
+	if s := uStyleHint(o); s != "" {
 		b.WriteString(" " + s)
 	}
 	if s := uFormality[o.Formality]; s != "" {
@@ -699,31 +712,74 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 	// placeholders »Ihre Kontokorrentkredit«, »bis zum [[D1]]« → »to«, a lost verb). The answer
 	// counts only when every value and name is in it unchanged and every term's translation too;
 	// else the placeholders below.
-	if lit, want := sh.literal(text); len(want) > 0 {
+	// Glossary terms stay placeholders here (beta 75): a text half German, half English
+	// (»Kontoführung current account«) the models left half German.
+	// Apple Translation takes no instruction and breaks placeholders easily: it gets the text as
+	// it is first (it counts when its words for the glossary terms are the glossary's).
+	var firsts []*uShield
+	if _, want := sh.literal(text); len(want) > 0 {
+		if m.translator() && len(sh.keepTerms().order) > 0 {
+			firsts = append(firsts, &uShield{text: text, values: map[string]string{}, plain: sh.plain})
+		}
+		firsts = append(firsts, sh.keepTerms())
+	}
+	for _, sub := range firsts {
+		_, want := sh.literal(text)
 		plainOpts := o
-		plainOpts.shielded = false
-		out, err := e.uTranslateRaw(m, plainOpts, lit)
+		plainOpts.shielded = len(sub.order) > 0
+		out, err := e.uTranslateRaw(m, plainOpts, sub.text)
 		if err != nil && uTechnical(err) {
 			return "", err
 		}
 		if err == nil {
-			res := uFormal(o, uNormalMarks(out, text))
-			if uKeeps(res, want) && !uLeftover(text, res) {
+			res, ok := sub.restore(uNormalMarks(out, text))
+			res = uFormal(o, res)
+			why := ""
+			switch {
+			case !ok:
+				why = "Platzhalter eines Begriffs fehlt oder ist verändert"
+			case !uKeeps(res, want):
+				why = "ein Wert, Name oder Begriff fehlt"
+			case uLeftover(text, res):
+				why = "Rest eines Platzhalters oder Klammer"
+			case uSourceLeft(o, text, res) != nil:
+				why = fmt.Sprintf("%d Wörter des Originals", len(uSourceLeft(o, text, res)))
+			default:
 				return e.uCheckAgain(m, o, text, res), nil
 			}
+			e.uRejected(m, "wörtlich", why)
+		} else {
+			e.uRejected(m, "wörtlich", "Fehler: "+err.Error())
 		}
 	}
 	inner := o
 	inner.shielded = len(sh.order) > 0
+	// half := an answer with words of the original left (uSourceLeft): taken only when no try
+	// gives a whole one
+	half := ""
 	try := func(m uModel) (string, bool, error) {
 		out, err := e.uTranslateRaw(m, inner, sh.text)
 		if err != nil {
 			return "", false, err
 		}
 		res, ok := sh.restore(uNormalMarks(out, text))
+		if !ok {
+			e.uRejected(m, "Platzhalter", "ein Platzhalter fehlt oder ist verändert")
+		}
 		// »[]«, »[[«: what is left of a placeholder the model broke up
-		ok = ok && !uLeftover(text, res)
-		return uFormal(o, res), ok, nil
+		if ok && uLeftover(text, res) {
+			e.uRejected(m, "Platzhalter", "Rest eines Platzhalters oder Klammer")
+			ok = false
+		}
+		res = uFormal(o, res)
+		if left := uSourceLeft(o, text, res); ok && left != nil {
+			e.uRejected(m, "Platzhalter", fmt.Sprintf("%d Wörter des Originals", len(left)))
+			if half == "" {
+				half = res
+			}
+			ok = false
+		}
+		return res, ok, nil
 	}
 	out, ok, err := try(m)
 	if err == nil && ok {
@@ -748,15 +804,26 @@ func (e *env) uTranslateText(m uModel, o uOpts, text string) (string, error) {
 	}
 	out2, ok2, err2 := try(next)
 	if err2 != nil {
+		if half != "" && !uTechnical(err2) {
+			return half, nil
+		}
 		if err != nil {
 			return "", err
 		}
 		return "", err2
 	}
 	if !ok2 {
+		if half != "" {
+			return half, nil // whole except some words; a document's piece tries again (uPieceAgain)
+		}
 		return "", &uFault{"Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht unverändert übernommen. Bitte noch einmal.", false}
 	}
 	return e.uCheckAgain(next, o, text, out2), nil
+}
+
+// uRejected: an answer the checks did not take, with why – in the job's diagnosis (no text of it).
+func (e *env) uRejected(m uModel, step, why string) {
+	e.ueTrace.add(uDiag{At: e.now(), Kind: "pruefung", What: m.ID + " " + step, Status: 0, Error: "verworfen: " + why})
 }
 
 // uRewriteAddress: a German answer in the asked address (»du« or »Sie«), nothing else changed;
@@ -847,7 +914,12 @@ var uAgain = map[string]string{
 	"anrede-du":  "Verwende durchgehend „du“, „dich“, „dir“, „dein“, nie „Sie“, „Ihnen“ oder „Ihr“.",
 	"anrede-sie": "Verwende durchgehend „Sie“, „Ihnen“, „Ihr“, nie „du“ oder „dein“.",
 	"tippfehler": "Achte auf die Rechtschreibung jedes Wortes; verdopple keine Silben und ändere die Aussage nicht.",
+	"deutsch":    "Schreibe alles in der Zielsprache; lass keine deutsche Anrede, kein „Sie“ und keine deutsche Grußformel stehen.",
 }
+
+// uGermanFormRE: German address and formulas, wrong in a text of another language (acceptance
+// beta 75: „Dear Sie“, „Sehr geehrter Herr,“ above an English text).
+var uGermanFormRE = regexp.MustCompile(`\b(Sie|Ihnen|Ihre|Ihren|Ihrem|Ihrer)\b|Sehr geehrte|[Ff]reundlichen Grüßen|Liebe Grüße`)
 
 // uProblems: what is wrong with an answer, as keys of uAgain (empty: nothing found).
 func uProblems(o uOpts, source, result string) []string {
@@ -860,6 +932,9 @@ func uProblems(o uOpts, source, result string) []string {
 	}
 	if len(uGapRE.FindAllString(result, -1)) > len(uGapRE.FindAllString(source, -1)) {
 		found = append(found, "auslassung")
+	}
+	if o.To != "" && o.To != "de" && o.Kind != "verbessern" && uGermanFormRE.MatchString(result) {
+		found = append(found, "deutsch")
 	}
 	if o.To == "de" || o.Kind == "verbessern" {
 		switch o.Formality {
@@ -1237,7 +1312,7 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	// Progress by pieces (paragraphs, cells), so the page can say how far it is.
 	total, _ := res["pieces"].(float64)
 	var mu sync.Mutex // j and the counters, from the workers
-	doneN, kept := 0, 0
+	doneN, kept, half := 0, 0, 0
 	var firstErr, lastSkip error
 	type task struct {
 		part int
@@ -1263,9 +1338,16 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 				out, err := e.uTranslatePiece(j, set, o, t.p, &mu)
 				// a piece that came back as it was (acceptance beta 73: Apple left the Excel cell
 				// »Preis je Jahr« German) gets the language model's tries too
-				if err == nil && o.Kind != "verbessern" && uUnchanged(t.p.Plain, out, o) {
-					if again, err2 := e.uPieceAgain(set, o, t.p); err2 == nil && !uUnchanged(t.p.Plain, again, o) {
+				// also one half translated (beta 75: »Kontoführung current account«)
+				if err == nil && o.Kind != "verbessern" && (uUnchanged(t.p.Plain, out, o) || uSourceLeft(o, t.p.Plain, out) != nil) {
+					if again, err2 := e.uPieceAgain(set, o, t.p); err2 == nil && !uUnchanged(t.p.Plain, again, o) &&
+						(uUnchanged(t.p.Plain, out, o) || len(uSourceLeft(o, t.p.Plain, again)) < len(uSourceLeft(o, t.p.Plain, out))) {
 						out = again
+					}
+					if uSourceLeft(o, t.p.Plain, out) != nil {
+						mu.Lock()
+						half++
+						mu.Unlock()
 					}
 				}
 				if err != nil && !uTechnical(err) && err != errCancelled {
@@ -1322,6 +1404,13 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 		if kept == 1 {
 			j.Note = fmt.Sprintf("Eine von %d Stellen ist unverändert geblieben, weil das Modell sie nicht übersetzen konnte.", count)
 		}
+	}
+	if half > 0 {
+		left := "Eine Stelle ist noch teilweise in der Originalsprache."
+		if half > 1 {
+			left = fmt.Sprintf("%d Stellen sind noch teilweise in der Originalsprache.", half)
+		}
+		j.Note = strings.TrimSpace(j.Note + " " + left)
 	}
 	for n := range all {
 		data, _ := json.Marshal(results[n])

@@ -24,7 +24,10 @@ func TestUebersetzungenProblems(t *testing.T) {
 		{de, "Thank you.", "Danke dir. Sie hat angerufen.", ""},
 		{de, "Thank you.", "Vielen Dank für Ihre Nachricht.", "anrede-du"},
 		{uOpts{To: "de", Formality: "sie"}, "Thank you.", "Danke für deine Nachricht.", "anrede-sie"},
-		{uOpts{To: "en", Formality: "du"}, "Danke.", "Thank you for Ihre message.", ""},
+		{uOpts{To: "en", Formality: "du"}, "Danke.", "Thank you for Ihre message.", "deutsch"},
+		{uOpts{To: "en"}, "Sie erhöhen auf 11,25 %.", "Dear Sie, the rate rises.", "deutsch"},
+		{uOpts{To: "en", Style: "formell"}, "Der Zins steigt.", "Sehr geehrter Herr,\nthe rate rises.\nMit freundlichen Grüßen", "deutsch"},
+		{uOpts{To: "en"}, "Siehe Anlage.", "See the enclosure from Siemens.", ""},
 		{uOpts{Kind: "verbessern"}, "Nochmals unser Bedauern.", "Nochmalmals unser Bedauern.", "tippfehler"},
 		{uOpts{Kind: "verbessern"}, "Nochmals unser Bedauern.", "Nochmals unser tiefes Bedauern.", ""},
 	}
@@ -136,5 +139,20 @@ func TestUebersetzungenDocumentContextAndRetries(t *testing.T) {
 	}
 	if sheet := uReadZip(t, j.Output, "xl/worksheets/sheet1.xml"); strings.Contains(sheet, "Zusammenhang") {
 		t.Fatal(sheet)
+	}
+}
+
+// »Formell« into English names English forms and adds none (acceptance beta 75).
+func TestUebersetzungenFormalHintByLanguage(t *testing.T) {
+	en := uStyleHint(uOpts{Style: "formell", To: "en"})
+	de := uStyleHint(uOpts{Style: "formell", To: "de"})
+	if strings.Contains(en, "Sehr geehrter") || !strings.Contains(en, "Dear Mr") || !strings.Contains(en, "füge keine Anrede") {
+		t.Fatal(en)
+	}
+	if !strings.Contains(de, "Sehr geehrter Herr") || !strings.Contains(de, "Füge keine Anrede") {
+		t.Fatal(de)
+	}
+	if uStyleHint(uOpts{Style: "locker", To: "en"}) != uStyles["locker"] {
+		t.Fatal("other styles as they are")
 	}
 }

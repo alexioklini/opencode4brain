@@ -119,6 +119,9 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				if strings.Contains(user, "ANREDE") { // canto-4 wrote »Sie« although »du« was asked for
 					out = map[bool]string{false: "Können Sie mir helfen? ANREDE", true: "Kannst du mir helfen? ANREDE"}[told]
 				}
+				if strings.Contains(user, "HALB") { // the language model translates what Apple Translation left German
+					out = "The account maintenance HALB is free."
+				}
 				if strings.Contains(user, "Nochmals") { // Apple's model: a new typo, also when told
 					out = strings.ReplaceAll(out, "Nochmals", "Nochmalmals")
 				}
@@ -142,6 +145,9 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 
 func uTestEnv(t *testing.T) (*env, *uFakeRouter) {
 	t.Helper()
+	// the stand-in models answer with the text they got: words of the original stay
+	uSourceCheck = false
+	t.Cleanup(func() { uSourceCheck = true })
 	home := t.TempDir()
 	e := &env{home: home, base: filepath.Join(home, "base"), configDirOverride: filepath.Join(home, "cfg"),
 		out: io.Discard, log: io.Discard, now: time.Now, goos: runtime.GOOS, goarch: runtime.GOARCH}

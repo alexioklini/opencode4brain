@@ -220,6 +220,9 @@ def quality_notes(source, result, phrases=()):
     return notes
 
 
+GERMAN_FORM = re.compile(r"\b(?:Sie|Ihnen|Ihre|Ihren|Ihrem|Ihrer)\b|Sehr geehrte|[Ff]reundlichen Grüßen|Liebe Grüße")
+
+
 def check_text(source, result, to, wanted=(), phrases=()):
     notes = []
     if not (result or "").strip():
@@ -237,6 +240,12 @@ def check_text(source, result, to, wanted=(), phrases=()):
     notes += quality_notes(source, result, phrases)
     if "[[" in result:
         notes.append("Platzhalter übrig")
+    # German address or formulas in a text of another language (beta 75: »Dear Sie«, »Sehr geehrter
+    # Herr,« and »Mit freundlichen Grüßen« added to an English text)
+    if to != "de":
+        german = sorted(set(m.group(0) for m in GERMAN_FORM.finditer(result or "")))
+        if german:
+            notes.append("deutsch im Ergebnis: " + ", ".join(german[:4]))
     for term in wanted:
         if not re.search(term, result, re.I):
             notes.append("fehlt: " + term)

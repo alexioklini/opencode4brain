@@ -1736,6 +1736,19 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   als Rest eines Platzhalters. Neu in der Liste der Bankbegriffe: „Dispositionskredit“ → „arranged
   overdraft“, „Girokonto“ → „current account“, „Dauerauftrag“ → „standing order“. Die Modellwahl
   auf der Seite folgt einer Änderung in den Einstellungen sofort.
+- **Halb übersetzt erkannt** (seit 0.21.7): Im ersten Versuch bleiben Glossarbegriffe Platzhalter;
+  nur Werte und Namen stehen wörtlich da – ein Text halb Deutsch, halb Englisch („Kontoführung
+  current account“) ließen die Modelle halb deutsch. Apple Translation bekommt zuerst den Text, wie er
+  ist. Wörter des Originals ab fünf Buchstaben, die in der Übersetzung stehen geblieben sind (ohne
+  Namen, Werte, Abkürzungen in Großbuchstaben und Wörter, die in beiden Sprachen gleich sind), zählen
+  als nicht übersetzt: eines mit Umlaut oder ß oder ab acht Buchstaben, sonst zwei. Dann folgt der
+  nächste Versuch; bleibt es so, nimmt die App die Antwort und schreibt in den Hinweis des
+  Dokuments „n Stellen sind noch teilweise in der Originalsprache“. Deutsche Anrede und Grußformeln
+  („Sie“, „Sehr geehrte“, „Mit freundlichen Grüßen“) in einer anderen Zielsprache führen zu einem
+  zweiten Versuch; „Formell“ in eine andere Sprache nennt deren Formen und fügt keine Anrede und
+  keinen Gruß hinzu. Jede verworfene Antwort steht mit ihrem Grund (ohne ihren Text) in der
+  Diagnose des Auftrags (`pruefung`). Nach dem Dateidialog behält kein Knopf den Fokus, so dass ein
+  Tastendruck nicht „Aufnehmen“ auslöst (die Mikrofon-Abfrage der Abnahme beta 75 kam so).
   Fehlt ein Platzhalter oder ist er verändert, versucht es die App einmal anders (Apple Translation →
   Sprachmodell); klappt auch das nicht: „Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht
   unverändert übernommen.“ Ein Stück nur aus Zahlen und Namen geht an kein Modell. „Formell“ macht

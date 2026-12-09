@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 type uShield struct {
@@ -215,6 +216,82 @@ func (sh *uShield) literal(text string) (string, map[string]int) {
 	return out, want
 }
 
+// keepTerms: the text with values and names as they are and only the glossary terms as
+// placeholders, and the shield that puts the terms' translations back. A text half in the source
+// language and half in the target one (»Kontoführung current account«) the models leave as it is
+// (acceptance beta 75: Apple kept »Kontoführung«, »gesunken auf«).
+func (sh *uShield) keepTerms() *uShield {
+	sub := &uShield{text: sh.text, values: map[string]string{}, plain: sh.plain}
+	for _, tok := range sh.order {
+		if tok[2] != 'G' {
+			sub.text = strings.Replace(sub.text, tok, sh.values[tok], 1)
+		}
+	}
+	for _, tok := range sh.order {
+		if tok[2] == 'G' {
+			sub.values[tok] = sh.values[tok]
+			sub.order = append(sub.order, tok)
+		}
+	}
+	return sub
+}
+
+// uSameWords: words of five letters and more that are the same in German and English; they may
+// stay in a translation.
+var uSameWords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields("service status online information system software hotel manager marketing budget export import premium standard material person position partner analyse normal global digital optional minimal maximal total formular adresse") {
+		uSameWords[w] = true
+	}
+}
+
+var uLongWordRE = regexp.MustCompile(`\pL{5,}`)
+
+// uSourceCheck: off in tests whose stand-in models answer with the text they got.
+var uSourceCheck = true
+
+// uSourceLeft: words of the original still in the translation – a piece half translated
+// (acceptance beta 75: »Kontoführung current account«, »arranged overdraft (Aufschlag)«,
+// »default rate gesunken auf 0,8 %«). Names, values and words alike in both languages do not
+// count; one word counts when it has an umlaut or ß or eight letters and more, else two.
+func uSourceLeft(o uOpts, source, result string) []string {
+	if !uSourceCheck || o.Kind == "verbessern" || (o.From != "" && o.From == o.To) {
+		return nil
+	}
+	sh := uProtect(source, o)
+	own := map[string]bool{}
+	for tok, v := range sh.values {
+		if tok[2] != 'G' {
+			for _, w := range uLongWordRE.FindAllString(v, -1) {
+				own[w] = true
+			}
+		}
+	}
+	inResult := map[string]bool{}
+	for _, w := range uLongWordRE.FindAllString(result, -1) {
+		inResult[w] = true
+	}
+	var left []string
+	strong := false
+	seen := map[string]bool{}
+	for _, w := range uLongWordRE.FindAllString(sh.plain, -1) {
+		// an abbreviation in capitals (IBAN, SEPA, KYC) stays in every language
+		if seen[w] || own[w] || uSameWords[strings.ToLower(w)] || !inResult[w] || strings.ToUpper(w) == w {
+			continue
+		}
+		seen[w] = true
+		left = append(left, w)
+		if strings.ContainsAny(w, "äöüÄÖÜß") || utf8.RuneCountInString(w) >= 8 {
+			strong = true
+		}
+	}
+	if strong || len(left) >= 2 {
+		return left
+	}
+	return nil
+}
+
 // uKeeps: every value of want is in the answer at least as often as in the text sent.
 func uKeeps(answer string, want map[string]int) bool {
 	for v, n := range want {
@@ -278,7 +355,8 @@ var uBankGlossary = []uTerm{
 // uBankHints: what a language model is told about words whose translation depends on the text.
 const uBankHints = " Fachbegriffe einer Bank: „Stichtag“ ist in Berichten „reporting date“, in Schreiben „effective date“;" +
 	" „Rahmen“ eines Kredits ist „limit“; „Leistung“ in einem Preisverzeichnis ist „service“; „Summe“ ist „total“;" +
-	" „Kontoführung“ ist „account maintenance“; „bis zum“ vor einem Datum ist „by“, „ab dem“ ist „from“ bzw. „as of“."
+	" „Kontoführung“ ist „account maintenance“; „bis zum“ vor einem Datum ist „by“, „ab dem“ ist „from“ bzw. „as of“;" +
+	" „zum [Datum]“ (wann etwas gilt) ist „as of [Datum]“, „auf 11,25 %“ (der neue Stand) ist „to 11,25 %“ – nie umgekehrt."
 
 func uWithBankTerms(terms []uTerm) []uTerm {
 	own := map[string]bool{}

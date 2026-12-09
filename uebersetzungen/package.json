@@ -1,6 +1,6 @@
 {
   "name": "opencode-uebersetzungen",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Translations (Übersetzungen) for the Brain-Agent app and for chats: skill uebersetzen with scripts/uebersetzen.py, which cuts Word, PowerPoint, Excel, PDF, text files and pictures into pieces and writes the translated pieces back into a copy with the layout kept; the environment (PyMuPDF, text and speech recognition on the device, on Windows the Whisper model) is set up in the background; brain-setup shows the page »Übersetzungen« when the skill is installed",
   "type": "module",
   "license": "UNLICENSED",

@@ -102,7 +102,9 @@ func TestUebersetzungenLiteralFirst(t *testing.T) {
 	j := uRunJob(t, e, uRequest{Kind: "text", Text: "Der Sollzins gilt bis zum 31.03.2027.", From: "de", To: "en", Style: "formell"})
 	sent, _ := f.bodies[len(f.bodies)-1]["messages"].([]any)
 	user, _ := sent[len(sent)-1].(map[string]any)["content"].(string)
-	if j.State != "done" || j.Result != "LLM: Der debit interest rate gilt bis zum 31.03.2027." || strings.Contains(user, "[[") {
+	// values as they are (»bis zum 31.03.2027« → »by«), only the glossary term a placeholder (beta 75:
+	// »Kontoführung current account« stayed half German)
+	if j.State != "done" || j.Result != "LLM: Der debit interest rate gilt bis zum 31.03.2027." || user != "Der [[G1]] gilt bis zum 31.03.2027." {
 		t.Fatalf("%+v\n%s", j, user)
 	}
 	sh := uProtect("EUR 5.000,00 am 01.04.2027 für Erika Musterfrau", uOpts{Kind: "text", To: "en"})
@@ -149,4 +151,51 @@ func TestUebersetzungenContextEcho(t *testing.T) {
 	if len(f.bodies)-n != 2 {
 		t.Fatalf("calls: %d", len(f.bodies)-n)
 	}
+}
+
+// Words of the original in the answer: a piece half translated (acceptance beta 75).
+func TestUebersetzungenSourceLeft(t *testing.T) {
+	o := uOpts{Kind: "dokument", From: "de", To: "en", Terms: uWithBankTerms(nil)}
+	for _, c := range []struct {
+		src, res string
+		left     bool
+	}{
+		{"Kontoführung Girokonto", "Kontoführung current account", true},
+		{"Kontoführung Girokonto", "Account maintenance current account", false},
+		{"Dispositionskredit (Aufschlag)", "arranged overdraft (Aufschlag)", true},
+		{"Ausfallquote gesunken auf 0,8 %", "default rate gesunken auf 0,8 %", true},
+		{"Ausfallquote gesunken auf 0,8 %", "Default rate fell to 0,8 %", false},
+		{"Name des Kontoinhabers: Erika Musterfrau", "Name of the account holder: Erika Musterfrau", false},
+		{"Name des Kontoinhabers: Erika Musterfrau", "Name des Kontoinhabers: Erika Musterfrau", true},
+		{"Service und Status der SEPA-Lastschrift", "Service and status of the SEPA direct debit", false},
+		{"Hinweise", "Hinweise", true}, // a sheet name left as it was (beta 75)
+	} {
+		if got := uSourceLeft(o, c.src, c.res) != nil; got != c.left {
+			t.Errorf("%q → %q: %v (%v)", c.src, c.res, got, uSourceLeft(o, c.src, c.res))
+		}
+	}
+	if uSourceLeft(uOpts{Kind: "verbessern"}, "Kontoführung Girokonto", "Kontoführung Girokonto") != nil {
+		t.Fatal("verbessern keeps its words")
+	}
+}
+
+// A half German answer is not taken while another try gives a whole one; the job's diagnosis
+// says why an answer was not taken.
+func TestUebersetzungenHalfAnswerTriedAgain(t *testing.T) {
+	e, f := uTestEnv(t)
+	uSourceCheck = true
+	j := uRunJob(t, e, uRequest{Kind: "text", Text: "Die Kontoführung HALB ist frei.", From: "de", To: "en"})
+	if j.State != "done" || strings.Contains(j.Result, "Kontoführung") {
+		t.Fatalf("%+v", j)
+	}
+	var why bool
+	for _, d := range j.Diag {
+		if d.Kind == "pruefung" && strings.Contains(d.Error, "Wörter des Originals") {
+			why = true
+		}
+	}
+	if !why {
+		t.Fatalf("no reason in the diagnosis: %+v", j.Diag)
+	}
+	_ = f
 }

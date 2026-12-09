@@ -114,3 +114,14 @@ class Workbook(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GermanInOtherLanguage(unittest.TestCase):
+    def test_german_forms_in_english_fail(self):
+        ok, note = faelle.check_text("Der Zins steigt.", "Sehr geehrter Herr,\nthe rate rises.\nMit freundlichen Grüßen", "en")
+        self.assertFalse(ok)
+        self.assertIn("deutsch im Ergebnis", note)
+        ok, note = faelle.check_text("Sie erhalten 11,25 %.", "Dear Sie, you get 11,25 %.", "en")
+        self.assertFalse(ok)
+        ok, note = faelle.check_text("Vielen Dank.", "Vielen Dank für Ihre Nachricht.", "de")
+        self.assertNotIn("deutsch im Ergebnis", note)

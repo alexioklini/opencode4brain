@@ -473,3 +473,38 @@ func TestGUITextFieldTypingLost(t *testing.T) {
 		t.Fatalf("%d\n%s", code, out)
 	}
 }
+
+// mac, beta 75: the typed value is the exact text of the search field, the row only a part of a
+// longer line; the row below the search counts, not the search.
+func TestGUIPIIRowNotTheSearchText(t *testing.T) {
+	head := []textBox{{Text: "PII-Prüfung · 7 neue Funde", X: 700, Y: 120, Width: 300, Height: 24},
+		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24},
+		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20}}
+	review := append(append([]textBox{}, head...), textBox{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20})
+	filtered := append(append([]textBox{}, head...), textBox{Text: "Max Beispiel", X: 720, Y: 200, Width: 120, Height: 20},
+		textBox{Text: "6 Max Beispiel Übersetzung", X: 790, Y: 300, Width: 260, Height: 20},
+		textBox{Text: "Kästchen", X: 715, Y: 302, Width: 14, Height: 16})
+	selected := append(append([]textBox{}, filtered...), textBox{Text: "1 ausgewählt", X: 720, Y: 240, Width: 100, Height: 20})
+	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "review": review, "filtered": filtered, "selected": selected},
+		On: map[string]string{"exec:--zeigen": "review", "type:Max Beispiel": "filtered", "click:Kästchen": "selected"}}
+	dir, state := setup(t, st, oneCase(`[{"fenster": true}, {"pii_antwort": "Klartext", "wert": "Max Beispiel"}]`))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 {
+		t.Fatalf("%d\n%s\n%s", code, out, strings.Join(calls(t, state), "\n"))
+	}
+	for _, c := range calls(t, state) {
+		var x, y int
+		if _, err := fmt.Sscanf(c, "click %d %d", &x, &y); err == nil && y == 210 && x > 760 {
+			t.Errorf("clicked in the search's line: %s", c)
+		}
+	}
+}
+
+func TestCounterReadsLetterO(t *testing.T) {
+	for in, want := range map[string]int{"O Zeichen": 0, "0 Zeichen": 0, "1O4 Zeichen": 104, "Zeichen: 5": -1} {
+		_, n, ok := counter([]textBox{{Text: in}})
+		if (want < 0 && ok) || (want >= 0 && (!ok || n != want)) {
+			t.Errorf("%q: %d %v", in, n, ok)
+		}
+	}
+}
