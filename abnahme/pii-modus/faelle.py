@@ -78,6 +78,13 @@ def send(rep, chat, text):
     rep.step("Nachricht gesendet (erfundene Werte)")
 
 
+def listed_one(answer):
+    """One object of opencode, as {"data": {...}} or plain."""
+    if isinstance(answer, dict) and isinstance(answer.get("data"), dict):
+        return answer["data"]
+    return answer if isinstance(answer, dict) else {}
+
+
 def listed(answer):
     """opencode's lists come as {"data": [...], "cursor": …} (beta 82, mac-test); a plain list as well."""
     if isinstance(answer, dict):
@@ -279,22 +286,46 @@ def c_own_wins(app, rep, fall):
     return {"chat": chat}
 
 
+def answered_by(chat):
+    """The model of the chat's latest answer, as "provider/model" ("" if none)."""
+    for m in answers(chat):
+        info = m.get("info") if isinstance(m.get("info"), dict) else m
+        model = info.get("model")
+        if isinstance(model, dict):
+            return "%s/%s" % (model.get("providerID", ""), model.get("id") or model.get("modelID") or "")
+        if info.get("providerID") and info.get("modelID"):
+            return "%s/%s" % (info["providerID"], info["modelID"])
+    return ""
+
+
 def c_local(app, rep, fall):
     set_default(app, "auto")
     made = STATE["chats"]
-    chat = new_chat(app, rep, made)
-    path = "/api/session/" + urllib.parse.quote(chat, safe="")
+    # opencode keeps no model on a chat and ignores one on PATCH (beta 84): the chat is started with
+    # Canto 4 the way the app starts a KI-Applikation with its model (session.create with model).
+    first = new_chat(app, rep, made)
+    where = (listed_one(oc("GET", "/api/session/" + urllib.parse.quote(first, safe=""))).get("location") or {}).get("directory") or ""
     try:
-        oc("PATCH", path, {"model": {"providerID": "llmrouter", "id": "canto-4"}})
+        made_chat = oc("POST", "/api/session", {"location": {"directory": where}, "model": {"providerID": "llmrouter", "id": "canto-4"}})
     except RuntimeError as error:
-        rep.fail("Modell des Chats nicht auf Canto 4 gesetzt (%s) – Werkzeug" % error, "app")
+        rep.fail("Chat mit Canto 4 nicht angelegt (%s) – Werkzeug" % error, "app")
+        return None
+    chat = listed_one(made_chat).get("id")
+    if not chat:
+        rep.fail("Chat mit Canto 4 nicht angelegt – Werkzeug", "app")
+        return None
+    made.append(chat)
+    rep.step("Chat mit Canto 4: %s" % chat)
+    send(rep, chat, DATA["chat"])
+    answered = wait_answer(rep, chat)
+    rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
+    model = answered_by(chat)
+    if model and not model.endswith("canto-4"):
+        rep.fail("Die Antwort kam von %s, nicht von Canto 4 – Werkzeug" % model, "app")
         return None
     seen = app.call("GET", "pii/chat?id=" + urllib.parse.quote(chat, safe=""))
     rep.check("App: Modell des Chats", "lokal (canto-4)", "%s, %s" % (seen.get("model") or "?", "lokal" if seen.get("local") else "nicht lokal"),
               bool(seen.get("local")), component="app")
-    send(rep, chat, DATA["chat"])
-    answered = wait_answer(rep, chat)
-    rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
     review = take_review(app, chat, 1)
     masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 1)
     rep.check("Prüfung und Meldung", "keine", "Prüfung" if review else "Meldung" if masked else "keine", not review and not masked, component="PII")

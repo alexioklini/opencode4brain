@@ -22,6 +22,9 @@ function httpTransport(base, key, extra) {
   }
 }
 
+// Chats whose last request ran on a local model (PII_MODEL_EVENT): the PII mode does not apply.
+const localChats = new Map()
+
 const plugin = {
   id: "opencode4brain",
   // Synchronous on purpose: keymap layers must be created under the plugin's owner.
@@ -732,9 +735,10 @@ const plugin = {
       const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "PII-Schutz", message })
       if (!vault || !sessionID) return say("Kein Chat oder kein PII-Dienst.", "warning")
       if (piiModeFixed(options)) return say("Von der Verwaltung festgelegt.", "warning")
-      // The chat's model (opencode keeps it on the session): a local one is never checked.
+      // The chat's model, as its last request ran (PII_MODEL_EVENT): a local one is never checked.
       const session = ctx.data && ctx.data.session && typeof ctx.data.session.get === "function" ? ctx.data.session.get(sessionID) : null
-      if (session && piiLocalModel(session.model, options)) return say(PII_LOCAL_NOTE, "info")
+      const local = localChats.has(sessionID) ? localChats.get(sessionID) : Boolean(session && piiLocalModel(session.model, options))
+      if (local) return say(PII_LOCAL_NOTE, "info")
       try {
         const now = await vault.mode(sessionID)
         const chosen = await ctx.ui.dialog.select({
@@ -839,6 +843,10 @@ const plugin = {
       if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
     }))
     if (vault) {
+      listeners.push(ctx.data.on(PII_MODEL_EVENT, (event) => {
+        const data = (event && event.data) || {}
+        if (data.sessionID) localChats.set(data.sessionID, Boolean(data.local))
+      }))
       // »Automatisch schützen«: a short notice in the chat it concerns.
       listeners.push(ctx.data.on(PII_MASKED_EVENT, (event) => {
         const data = (event && event.data) || {}

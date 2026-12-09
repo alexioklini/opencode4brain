@@ -9,6 +9,9 @@
 const { Plugin, Command, Ipc } = require("@opencode/plugin/gui")
 const { Schema } = require("effect")
 
+// Chats whose last request ran on a local model (PII_MODEL_EVENT): the PII mode does not apply.
+const localChats = new Map()
+
 const ServiceIpc = Ipc.define({
   id: "opencode4brain",
   methods: {
@@ -940,7 +943,7 @@ exports.default = Plugin.define({
       try {
         const data = server && server.data && server.data.session
         const info = data && typeof data.get === "function" ? data.get(sessionID) : null
-        local = Boolean(info && piiLocalModel(info.model, options))
+        local = localChats.has(sessionID) ? localChats.get(sessionID) : Boolean(info && piiLocalModel(info.model, options))
       } catch {
         // as not local
       }
@@ -1135,6 +1138,10 @@ exports.default = Plugin.define({
         if (!server || !server.data || typeof server.data.on !== "function") continue
         offs.push(server.data.on(PII_REVIEW_EVENT, onReview))
         offs.push(server.data.on(PII_MASKED_EVENT, onMasked))
+        offs.push(server.data.on(PII_MODEL_EVENT, (event) => {
+          const data = (event && event.data) || {}
+          if (data.sessionID) localChats.set(data.sessionID, Boolean(data.local))
+        }))
         offs.push(server.data.on(UPDATE_EVENT, onUpdate))
         offs.push(server.data.on("session.execution.started", onTurn))
         offs.push(server.data.on("session.execution.succeeded", onTurn))

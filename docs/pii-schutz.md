@@ -990,7 +990,7 @@ der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in 
 Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
 die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
 
-### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.1, brain-setup 0.22.1)
+### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.2, brain-setup 0.22.2)
 
 Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 
@@ -1010,9 +1010,11 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   Einstellungen der Übersetzungen, Abschnitt 8.1).
 - **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), wird
   nichts geprüft und nichts gedeckt; der Schalter ist dann ausgegraut („Lokales Modell – nichts wird
-  geprüft“, Knopf „PII · lokal“; Terminal und Desktop sagen es bei `/pii-modus`). Die App liest das
-  Modell des Chats aus opencodes Sitzung (`GET /api/pii/chat?id=` des App-Dienstes) bei jedem
-  Zeichnen und Öffnen des Knopfs. Die Vorgabe unter „Einstellungen“ und die Einstellung der
+  geprüft“, Knopf „PII · lokal“; Terminal und Desktop sagen es bei `/pii-modus`). opencode hält am Chat selbst
+  kein Modell: die App nimmt das Modell der letzten Nachricht (`GET /api/pii/chat?id=` des
+  App-Dienstes, bei jedem Zeichnen und Öffnen des Knopfs), Terminal und Desktop hören es vom
+  Plugin (`rpc.opencode4brain.model` `{sessionID, local}`, bei jedem Wechsel). Vor der ersten
+  Nachricht eines Chats ist das Modell daher noch unbekannt und der Schalter nicht ausgegraut. Die Vorgabe unter „Einstellungen“ und die Einstellung der
   Übersetzungen (gilt nur für „Cloud“) werden nie ausgegraut.
 - **Wer gewinnt:** Hat die Verwaltung entschieden (`review: false`, `autoReview: false` oder
   `protect: false`), gibt es den Schalter nicht. Sonst gilt die eigene Wahl des Chats, ohne
@@ -1234,6 +1236,7 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `tool.hook("execute.before")` | Werkzeugargumente zurückübersetzen |
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
 | Ereignis `rpc.opencode4brain.masked` (seit 0.21.0) | ein Chat in „Automatisch schützen“ hat neue Werte gedeckt: `{sessionID, count}` (Abschnitt 7.2.1) |
+| Ereignis `rpc.opencode4brain.model` (seit 0.21.2) | die Anfragen eines Chats wechseln zwischen lokalem und Cloud-Modell: `{sessionID, local}` (Abschnitt 7.2.1) |
 | Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an Terminal und Desktop: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
 | Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)`, App „Brain-Agent“ `GET /api/event` des Hintergrunddienstes | Ereignis empfangen |
 

@@ -433,15 +433,35 @@ func piiLocalModel(name string, local []string) bool {
 	return false
 }
 
-// piiChatModel: the model chosen in a chat (opencode keeps it on the session) and whether it is
-// local – the switch in the bar is greyed out then.
+// piiChatModel: the model the chat's latest message ran on (opencode keeps none on the chat
+// itself, beta 84) and whether it is local – the switch in the bar is greyed out then.
 func (a *appServer) piiChatModel(id string) map[string]any {
-	var s struct {
-		Model json.RawMessage `json:"model"`
+	var list []struct {
+		Model      json.RawMessage `json:"model"`
+		ProviderID string          `json:"providerID"`
+		ModelID    string          `json:"modelID"`
+		Info       *struct {
+			Model      json.RawMessage `json:"model"`
+			ProviderID string          `json:"providerID"`
+			ModelID    string          `json:"modelID"`
+		} `json:"info"`
 	}
-	if id == "" || a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s) != nil || len(s.Model) == 0 {
-		return map[string]any{"model": "", "local": false}
+	name := ""
+	if id != "" && a.base.oc("GET", "/api/session/"+url.PathEscape(id)+"/message?order=desc&limit=10", nil, &list) == nil {
+		for _, m := range list {
+			model, provider, mid := m.Model, m.ProviderID, m.ModelID
+			if m.Info != nil && len(model) == 0 && provider == "" {
+				model, provider, mid = m.Info.Model, m.Info.ProviderID, m.Info.ModelID
+			}
+			if len(model) > 0 {
+				name = piiModelName(model)
+			} else if provider != "" && mid != "" {
+				name = provider + "/" + mid
+			}
+			if name != "" {
+				break
+			}
+		}
 	}
-	name := piiModelName(s.Model)
 	return map[string]any{"model": name, "local": piiLocalModel(name, a.base.piiOptions().Local)}
 }

@@ -216,7 +216,9 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 			part = append(part, h)
 		}
 	}
-	if len(exact) == 0 {
+	// »linkes«: the sidebar – elements and screen text alike, the one furthest left (beta 84, win-test:
+	// the page's own button »Einstellungen« was an element, the sidebar entry only text)
+	if len(exact) == 0 || pick == "linkes" {
 		for _, b := range boxes {
 			line := norm(b.Text)
 			if line == want {
@@ -237,8 +239,8 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		exact, part = keep(exact), keep(part)
 	}
 	list := exact
-	if len(list) == 0 {
-		list = part
+	if len(list) == 0 || pick == "linkes" {
+		list = append(append([]hit{}, exact...), part...)
 	}
 	if len(list) == 0 {
 		return hit{}, false
@@ -256,6 +258,14 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		return list[len(list)-1], true
 	case pick == "zeile": // below the table's header the first: the row, not a context line under it (beta 78)
 		return list[0], true
+	case pick == "linkes":
+		best := list[0]
+		for _, h := range list[1:] {
+			if h.left < best.left {
+				best = h
+			}
+		}
+		return best, true
 	case pick == "rechtes": // a dialog in the middle, not the sidebar on the left
 		best := list[0]
 		for _, h := range list[1:] {
@@ -631,6 +641,9 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 	pick := ""
 	if flag1(s, "letztes") {
 		pick = "letztes"
+	}
+	if flag1(s, "linkes") {
+		pick = "linkes"
 	}
 	h, _, err := d.look(target, role, pick, int(num(s, "nr", 0)), time.Duration(num(s, "max_s", d.lookup.Seconds())*float64(time.Second)))
 	if err != nil {

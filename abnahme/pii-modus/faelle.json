@@ -17,7 +17,11 @@
    "expected": "Die Karte ist da; ein Klick auf »Automatisch schützen« ist gemerkt", "code": "gui", "pruefe": "p_default_auto",
    "schritte": [
     {"fenster": true},
-    {"klicke": "Einstellungen", "letztes": true},
+    {"klicke": "Einstellungen", "linkes": true},
+    {"warte_auf_text": "Darstellung", "max_s": 15},
+    {"klicke": "Darstellung"},
+    {"taste": "end"},
+    {"warte": 1},
     {"pruefe_text": "Neue Funde in neuen Chats", "max_s": 15},
     {"klicke": "Automatisch schützen", "rolle": "Knopf"},
     {"warte": 2},

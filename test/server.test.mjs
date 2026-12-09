@@ -63,7 +63,10 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
       ...(entry ? { instructions: { entry } } : {}) },
     tool: { hook: register },
   })
-  return { hooks, calls: stub.calls, events, restore: () => { globalThis.fetch = previous } }
+  // The model notice (PII_MODEL_EVENT) comes with every first request of a chat; tests of reviews
+  // and masking look at the rest, `models` at it.
+  const shown = { get events() { return events.filter((e) => !e.type.endsWith(".model")) }, get models() { return events.filter((e) => e.type.endsWith(".model")) } }
+  return { hooks, calls: stub.calls, get events() { return shown.events }, get models() { return shown.models }, restore: () => { globalThis.fetch = previous } }
 }
 
 const OPTIONS = { vaultURL: "http://vault.test/", vaultKey: "geheim" }
@@ -856,5 +859,19 @@ test("names of files and folders in the chat's directory go to the vault as `kee
   } finally {
     off.restore()
     fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("the screens hear when a chat's requests run on a local model, once per change", async () => {
+  const host = await load({ ...OPTIONS, localModels: ["llmrouter/canto-4"] })
+  try {
+    for (const id of ["canto-4", "canto-4", "rhapsody-4.1"]) {
+      const input = request("ses_9")
+      input.model = { providerID: "llmrouter", id }
+      await host.hooks.context(input)
+    }
+    assert.deepEqual(host.models.map((e) => e.data), [{ sessionID: "ses_9", local: true }, { sessionID: "ses_9", local: false }])
+  } finally {
+    host.restore()
   }
 })

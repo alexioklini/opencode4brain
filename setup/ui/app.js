@@ -1300,7 +1300,7 @@ function settingsView(s) {
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
-    }).join('') + '</ul></section>' + costsCard(s) + schemeCard() + piiChatCard() + '</div>';
+    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + schemeCard() + '</div>';
 }
 
 // [ok (true | 'warn' | false), text, detail]

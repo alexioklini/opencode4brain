@@ -36,10 +36,13 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 // The server half tells terminal and desktop about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
 const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
-  masked: { schema: { type: "object" } } } }
+  masked: { schema: { type: "object" } }, model: { schema: { type: "object" } } } }
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
+// When a chat's requests change between a local and a cloud model: {sessionID, local}. opencode
+// keeps no model on the chat itself, so terminal and desktop learn it from here (switch greyed out).
+const PII_MODEL_EVENT = "rpc.opencode4brain.model"
 
 // The PII mode of a chat: "auto" (»Automatisch schützen«: every new value masked, nobody asked)
 // or "ask" (»Ich entscheide«: the review). The PII service keeps each chat's own choice (set in the

@@ -64,10 +64,12 @@ const plugin = {
     // stream; terminal and desktop listen.
     let announce = async () => {}
     let announceMasked = async () => {}
+    let announceModel = async () => {}
     try {
       const registration = await ctx.rpc.register(PII_RPC, {})
       announce = (data) => registration.events.emit("review", data)
       announceMasked = (data) => registration.events.emit("masked", data)
+      announceModel = (data) => registration.events.emit("model", data)
       watchUpdates((notice) => registration.events.emit("update", notice))
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
@@ -381,8 +383,17 @@ const plugin = {
 
     // Masks one model request. `interactive`: new findings may be put to the user.
     // `onConfidential` may settle a marked request without the model (the title does).
+    const chatLocal = new Map()
+    function noteModel(sessionID, local) {
+      if (!sessionID || chatLocal.get(sessionID) === local) return
+      if (chatLocal.size > 500) chatLocal.clear()
+      chatLocal.set(sessionID, local)
+      Promise.resolve(announceModel({ sessionID, local })).catch(() => {})
+    }
     const protect = (interactive, onConfidential) => (input) => {
-      if (piiLocalModel(input.model, options)) return
+      const local = piiLocalModel(input.model, options)
+      noteModel(input && input.sessionID, local)
+      if (local) return
       return guarded(async () => {
         const place = await folders(input.sessionID)
         const batch = piiCollect(input, options, await messageKinds(input.sessionID), place ? place.files : undefined)
