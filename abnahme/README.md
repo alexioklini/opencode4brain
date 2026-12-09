@@ -105,7 +105,9 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
 - Im Gast liegt `abnahme/` unter `~/abnahme` (Windows `%USERPROFILE%\abnahme`) und läuft mit dem
   Python des Bereichs; anders mit `--gast-python`, `--gast-abnahme`, `--gast-aus`.
 - Schritte: `fenster` (Seite nach vorn), `klicke` (sichtbarer Text, optional `rolle` Reiter, Knopf,
-  Auswahl, Feld, Eintrag; `letztes` / `nr` bei mehreren Treffern), `tippe` (`{text}` und
+  Auswahl, Feld, Eintrag; `letztes` / `nr` bei mehreren Treffern), `textfeld` (Text ins Feld von
+  „Text übersetzen“ / „Text verbessern“: findet es über die Zeichenzahl darunter, leert es – auch mit
+  Rest eines früheren Falls – und prüft danach die Zeichenzahl), `tippe` (`{text}` und
   `{cloudtext}` aus `daten/bank.json`), `taste` (`{alles}` = cmd+a bzw. ctrl+a), `datei_waehlen`
   (Pfad im Dateidialog des Systems; `{abn}{sep}<Datei>`), `warte_auf_text` / `warte_bis_weg`
   (`max_s`), `pruefe_text`, `pruefe_nicht`, `pii_antwort` (`Schützen` = „Alle maskieren und

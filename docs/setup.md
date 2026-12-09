@@ -1724,6 +1724,18 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   („Ort, Datum: Hamburg, 15.02.2027“) bleiben ein Stück, ein Satz über zwei Zeilen bleibt ganz. Unter
   Windows nimmt die App die Texterkennung von Windows nur, wenn deren Sprache installiert ist, sonst
   die des Routers (`apple-vision-ocr`), dann Tesseract.
+- **Erst wörtlich, dann Platzhalter** (seit 0.21.6): Ein Text geht zuerst so an das Modell, wie er
+  ist – Glossarbegriffe schon in ihrer festen Übersetzung, Werte und Namen unverändert –, damit das
+  Modell die Grammatik drumherum sieht („Ihren Kontokorrentkredit“, „bis zum 31.03.2027“ → „by“).
+  Die Antwort gilt nur, wenn jeder Wert, jeder Name und jede Begriffsübersetzung unverändert darin
+  steht; sonst folgt der Weg über Platzhalter. Bleibt die Anrede falsch („Sie“ statt „du“), schreibt
+  das Sprachmodell die deutsche Antwort in die verlangte Anrede um. Kommt ein Stück unverändert
+  zurück (eine Excel-Zelle „Preis je Jahr“), versucht es das Sprachmodell; ist die Antwort auf ein
+  kurzes Stück viel länger als das Stück (das Modell übersetzte den Zusammenhang statt der Zelle),
+  wird ohne Zusammenhang neu gefragt. Ein einzelnes „]“ oder „)“, das das Original nicht hat, gilt
+  als Rest eines Platzhalters. Neu in der Liste der Bankbegriffe: „Dispositionskredit“ → „arranged
+  overdraft“, „Girokonto“ → „current account“, „Dauerauftrag“ → „standing order“. Die Modellwahl
+  auf der Seite folgt einer Änderung in den Einstellungen sofort.
   Fehlt ein Platzhalter oder ist er verändert, versucht es die App einmal anders (Apple Translation →
   Sprachmodell); klappt auch das nicht: „Die Übersetzung hat Zahlen, Namen oder feste Begriffe nicht
   unverändert übernommen.“ Ein Stück nur aus Zahlen und Namen geht an kein Modell. „Formell“ macht

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"opencode4brain/abnahme"
 )
@@ -125,6 +126,7 @@ const caseJSON = `{"faelle": [
     {"warte_bis_weg": "Läuft", "max_s": 5},
     {"pruefe_text": "Kopieren"},
     {"pruefe_nicht": "deepseek"},
+    {"klicke": "Datei wählen …"},
     {"datei_waehlen": "{abn}{sep}Darlehensvertrag.docx"},
     {"screenshot": "ende"}]}
 ]}`
@@ -155,10 +157,13 @@ func screens() fakeState {
 		{Text: "Übersetzen", X: 730, Y: 790, Width: 100, Height: 26},
 	}
 	running := append(append([]textBox{}, page...), textBox{Text: "Läuft", X: 345, Y: 140, Width: 40, Height: 16})
-	done := append(append([]textBox{}, page...), textBox{Text: "Kopieren", X: 760, Y: 870, Width: 70, Height: 20})
+	done := append(append([]textBox{}, page...), textBox{Text: "Kopieren", X: 760, Y: 870, Width: 70, Height: 20},
+		textBox{Text: "Datei wählen …", X: 900, Y: 870, Width: 120, Height: 20})
+	// the file dialog is open until the first return
+	dialog := append(append([]textBox{}, done...), textBox{Text: fileDialog, X: 500, Y: 200, Width: 300, Height: 24})
 	return fakeState{
-		Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "page": page, "running": running, "done": done},
-		On:      map[string]string{"click:Übersetzungen": "page", "click:Übersetzen": "running"},
+		Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "page": page, "running": running, "done": done, "dialog": dialog},
+		On:      map[string]string{"click:Übersetzungen": "page", "click:Übersetzen": "running", "click:Datei wählen …": "dialog", "key:return": "done"},
 		After:   map[string]fakeAfter{"running": {S: 0.2, Next: "done"}},
 	}
 }
@@ -182,8 +187,8 @@ func TestGUIStepsLikeAPerson(t *testing.T) {
 	if code != 0 || !strings.HasSuffix(strings.TrimSpace(out), "ERGEBNIS: ok") {
 		t.Fatalf("%d\n%s", code, out)
 	}
-	for i := 1; i <= 15; i++ {
-		if !strings.Contains(out, fmt.Sprintf("Schritt %d/15: ", i)) {
+	for i := 1; i <= 16; i++ {
+		if !strings.Contains(out, fmt.Sprintf("Schritt %d/16: ", i)) {
 			t.Errorf("no line for step %d:\n%s", i, out)
 		}
 	}
@@ -225,7 +230,7 @@ func TestGUIElementNotFound(t *testing.T) {
 	broken := strings.Replace(caseJSON, `{"klicke": "Text verbessern", "rolle": "Reiter"}`, `{"klicke": "Gibt es nicht"}`, 1)
 	dir, state := setup(t, screens(), broken)
 	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
-	if code != 1 || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 4/15 (klicke „Gibt es nicht“): „Gibt es nicht“ nicht gefunden") {
+	if code != 1 || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 4/16 (klicke „Gibt es nicht“): „Gibt es nicht“ nicht gefunden") {
 		t.Fatalf("%d\n%s", code, out)
 	}
 	text, err := os.ReadFile(filepath.Join(dir, "aus", "uebersetzungen", "gui-probe", "fehler-bildschirmtext.txt"))
@@ -252,7 +257,7 @@ func TestGUIGuestCheckFails(t *testing.T) {
 	st.ExecFail = "--pruefe"
 	dir, _ := setup(t, st, caseJSON)
 	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
-	if code != 1 || !strings.Contains(out, "gast | ERGEBNIS: FEHLER – Inhalt") || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 15/15 (Prüfung): im Gast: FEHLER – Inhalt") {
+	if code != 1 || !strings.Contains(out, "gast | ERGEBNIS: FEHLER – Inhalt") || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 16/16 (Prüfung): im Gast: FEHLER – Inhalt") {
 		t.Fatalf("%d\n%s", code, out)
 	}
 }
@@ -386,17 +391,20 @@ func TestGUIPIIRowThroughTheSearch(t *testing.T) {
 		{Text: "Erika Musterfrau", X: 720, Y: 300, Width: 160, Height: 20},
 		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20},
 		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24}}
+	// the value starts right of the row's checkbox; the checkbox has no text (a box only for the fake)
 	filtered := append(append([]textBox{}, review[:2]...), textBox{Text: "Max Beispiel", X: 720, Y: 200, Width: 120, Height: 20},
-		textBox{Text: "Max Beispiel", X: 720, Y: 300, Width: 120, Height: 20}, review[4], review[5])
-	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "review": review, "filtered": filtered},
-		On: map[string]string{"exec:--zeigen": "review", "type:Max Beispiel": "filtered"}}
+		textBox{Text: "Max Beispiel", X: 806, Y: 300, Width: 120, Height: 20},
+		textBox{Text: "Kästchen", X: 715, Y: 302, Width: 14, Height: 16}, review[4], review[5])
+	selected := append(append([]textBox{}, filtered...), textBox{Text: "1 ausgewählt", X: 720, Y: 240, Width: 100, Height: 20})
+	st := fakeState{Screens: map[string][]textBox{"start": {{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}}, "review": review, "filtered": filtered, "selected": selected},
+		On: map[string]string{"exec:--zeigen": "review", "type:Max Beispiel": "filtered", "click:Kästchen": "selected"}}
 	dir, state := setup(t, st, oneCase(`[{"fenster": true}, {"pii_antwort": "Klartext", "wert": "Max Beispiel"}]`))
 	out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/gui-probe")
 	if code != 0 {
 		t.Fatalf("%d\n%s", code, out)
 	}
 	got := strings.Join(calls(t, state), "\n")
-	for _, want := range []string{"click 760 210", "type Max Beispiel", "click 780 310"} {
+	for _, want := range []string{"click 760 210", "type Max Beispiel", "click 722 310"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q:\n%s", want, got)
 		}
@@ -404,7 +412,64 @@ func TestGUIPIIRowThroughTheSearch(t *testing.T) {
 	if strings.Contains(got, "click 330 285") {
 		t.Error("typed into the sidebar's search")
 	}
-	if i, j := strings.Index(got, "type Max Beispiel"), strings.Index(got, "click 780 310"); i < 0 || j < i {
+	if strings.Contains(got, "click 866 310") {
+		t.Error("clicked the value, not the checkbox")
+	}
+	if i, j := strings.Index(got, "type Max Beispiel"), strings.Index(got, "click 722 310"); i < 0 || j < i {
 		t.Errorf("the row before the search:\n%s", got)
+	}
+}
+
+// Text left in the field from an earlier case (no placeholder, a history line in the window): the
+// field is found by its counter, emptied and typed into; the counter shows the text's length.
+func TestGUITextFieldWithLeftovers(t *testing.T) {
+	letter := "Sehr geehrte Frau Muster,\nanbei der Vertrag."
+	n := utf8.RuneCountInString(letter)
+	base := []textBox{{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20},
+		{Text: "Sehr geehrte Frau Muster, anbei der Vertrag. (Verlauf)", X: 40, Y: 420, Width: 260, Height: 18}}
+	with := func(extra ...textBox) []textBox { return append(append([]textBox{}, base...), extra...) }
+	field := textBox{Text: "Feld", X: 330, Y: 300, Width: 500, Height: 400}
+	st := fakeState{Screens: map[string][]textBox{
+		"start": base,
+		"old":   with(field, textBox{Text: "Dear Sir or Madam, old text", X: 340, Y: 310, Width: 300, Height: 20}, textBox{Text: "321 Zeichen", X: 340, Y: 712, Width: 90, Height: 18}),
+		"empty": with(field, textBox{Text: "Text eingeben oder einfügen …", X: 340, Y: 310, Width: 300, Height: 20}, textBox{Text: "0 Zeichen", X: 340, Y: 712, Width: 70, Height: 18}),
+		"typed": with(field, textBox{Text: "Sehr geehrte Frau Muster,", X: 340, Y: 310, Width: 300, Height: 20}, textBox{Text: fmt.Sprintf("%d Zeichen", n), X: 340, Y: 712, Width: 80, Height: 18}),
+	}, On: map[string]string{"exec:--zeigen": "old", "key:delete": "empty", "type:anbei der Vertrag.": "typed"}}
+	steps := `[{"fenster": true}, {"textfeld": "{text}"}]`
+	cases := strings.Replace(oneCase(steps), `"args": {}`, `"args": {"text": "Brief"}`, 1)
+	dir, state := setup(t, st, cases)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := calls(t, state)
+	var clicked bool
+	for _, c := range got {
+		var x, y int
+		if _, err := fmt.Sscanf(c, "click %d %d", &x, &y); err == nil {
+			clicked = true
+			if x < field.X || x > field.X+field.Width || y < field.Y || y > field.Y+field.Height {
+				t.Errorf("click outside the field: %s", c)
+			}
+		}
+	}
+	if !clicked {
+		t.Errorf("no click:\n%s", strings.Join(got, "\n"))
+	}
+	if j := strings.Join(got, "\n"); !strings.Contains(j, "key cmd+a\nkey delete") || !strings.Contains(j, "type anbei der Vertrag.") {
+		t.Errorf("not emptied and typed:\n%s", j)
+	}
+}
+
+// Typing that goes nowhere stops the case with a clear reason instead of a later »not found«.
+func TestGUITextFieldTypingLost(t *testing.T) {
+	field := textBox{Text: "Feld", X: 330, Y: 300, Width: 500, Height: 400}
+	empty := []textBox{{Text: "Übersetzungen", X: 40, Y: 350, Width: 120, Height: 20}, field, {Text: "0 Zeichen", X: 340, Y: 712, Width: 70, Height: 18}}
+	st := fakeState{Screens: map[string][]textBox{"start": empty[:1], "empty": empty}, On: map[string]string{"exec:--zeigen": "empty"}}
+	cases := strings.Replace(oneCase(`[{"fenster": true}, {"textfeld": "{text}"}]`), `"args": {}`, `"args": {"text": "Brief"}`, 1)
+	dir, _ := setup(t, st, cases)
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code == 0 || !strings.Contains(out, "der Text kam nicht ganz ins Textfeld") {
+		t.Fatalf("%d\n%s", code, out)
 	}
 }

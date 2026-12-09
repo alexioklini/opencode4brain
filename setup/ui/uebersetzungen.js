@@ -32,7 +32,15 @@ function loadUe(fresh) {
     var d = ueState();
     if (!d.to) d.to = (res.settings || {}).target || 'de';
   }).catch(function () { state.ue = state.ue || null; })
-    .then(function () { drawSide(); if (isView('uebersetzungen')) ueRedraw(); });
+    .then(function () {
+      drawSide();
+      if (!isView('uebersetzungen')) return;
+      ueRedraw();
+      // also while a sheet is open (no redraw then): the model choice follows the settings at once
+      var m = $('ue-model'), s = (state.ue || {}).settings || {};
+      var want = ueState().where === 'cloud' ? s.cloud_model : s.model;
+      if (m && want && m.value !== want) m.value = want;
+    });
 }
 // ueEvent: a job moved on. The page is drawn anew without losing what is typed.
 function ueEvent() {

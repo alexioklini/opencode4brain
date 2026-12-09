@@ -190,6 +190,41 @@ func uProtect(text string, o uOpts) *uShield {
 	return sh
 }
 
+// literal: the text with each glossary term replaced by its fixed translation and everything else
+// as it is, and what the answer must contain unchanged (each value, name and term's translation, as
+// often as in that text).
+func (sh *uShield) literal(text string) (string, map[string]int) {
+	out := sh.text
+	for _, tok := range sh.order {
+		v := sh.values[tok]
+		if tok[2] == 'G' {
+			out = strings.Replace(out, tok, v, 1)
+		}
+	}
+	for _, tok := range sh.order {
+		if tok[2] != 'G' {
+			out = strings.Replace(out, tok, sh.values[tok], 1)
+		}
+	}
+	want := map[string]int{}
+	for _, tok := range sh.order {
+		if v := sh.values[tok]; v != "" {
+			want[v] = strings.Count(out, v)
+		}
+	}
+	return out, want
+}
+
+// uKeeps: every value of want is in the answer at least as often as in the text sent.
+func uKeeps(answer string, want map[string]int) bool {
+	for v, n := range want {
+		if strings.Count(answer, v) < n {
+			return false
+		}
+	}
+	return true
+}
+
 // empty: nothing in the text a model has to translate (only numbers, names and marks).
 func (sh *uShield) empty() bool {
 	return !regexp.MustCompile(`\pL{2,}`).MatchString(sh.plain)
@@ -236,6 +271,8 @@ var uBankGlossary = []uTerm{
 	{"gewünschter Rahmen", "requested limit", "en"}, {"Verfügungsrahmen", "credit limit", "en"},
 	{"Kontokorrentkredit", "overdraft facility", "en"}, {"Sollzins", "debit interest rate", "en"},
 	{"wirtschaftlich Berechtigter", "beneficial owner", "en"}, {"Geldwäscheprüfung", "anti-money laundering review", "en"},
+	// acceptance beta 73: Apple left both in an Excel sheet as they were
+	{"Dispositionskredit", "arranged overdraft", "en"}, {"Girokonto", "current account", "en"}, {"Dauerauftrag", "standing order", "en"},
 }
 
 // uBankHints: what a language model is told about words whose translation depends on the text.

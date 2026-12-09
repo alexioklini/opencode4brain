@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,7 +48,7 @@ type caseDef struct {
 }
 
 // Kinds of steps (the first key of a step that is one of them).
-var stepKinds = []string{"fenster", "klicke", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
+var stepKinds = []string{"fenster", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
 	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte"}
 
 func stepKind(s map[string]any) string {
@@ -177,6 +178,7 @@ var roles = map[string][]string{
 type hit struct {
 	x, y int
 	how  string
+	left int // the left edge of the element or of the word: where a row's checkbox is measured from
 }
 
 // find gives the place of target: an accessibility element with this name (and role), else a line
@@ -199,7 +201,12 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		if e.Box == nil || e.Box.Width == 0 || !okRole(e.Role) {
 			continue
 		}
-		h := hit{e.Box.X + e.Box.Width/2, e.Box.Y + e.Box.Height/2, "Element " + e.Role}
+		// a row of a list, never the search field that holds the same text (acceptance beta 73: the
+		// driver typed the value into the review's search and clicked the field, not the row)
+		if pick == "zeile" && slices.ContainsFunc(roles["feld"], func(x string) bool { return strings.EqualFold(e.Role, x) }) {
+			continue
+		}
+		h := hit{e.Box.X + e.Box.Width/2, e.Box.Y + e.Box.Height/2, "Element " + e.Role, e.Box.X}
 		if norm(e.Name) == want || (e.Value != "" && norm(e.Value) == want) {
 			exact = append(exact, h)
 		} else if strings.Contains(norm(e.Name), want) {
@@ -210,13 +217,13 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		for _, b := range boxes {
 			line := norm(b.Text)
 			if line == want {
-				exact = append(exact, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text"})
+				exact = append(exact, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text", b.X})
 			} else if i := strings.Index(line, want); i >= 0 {
 				// the share of the line before and in the word, by characters
 				n := utf8.RuneCountInString(line)
 				before, w := utf8.RuneCountInString(line[:i]), utf8.RuneCountInString(want)
 				x := b.X + b.Width*(2*before+w)/(2*max(n, 1))
-				part = append(part, hit{x, b.Y + b.Height/2, "Text (Teil einer Zeile)"})
+				part = append(part, hit{x, b.Y + b.Height/2, "Text (Teil einer Zeile)", b.X + b.Width*before/max(n, 1)})
 			}
 		}
 	}
@@ -236,7 +243,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 	switch {
 	case nr > 0 && nr <= len(list):
 		return list[nr-1], true
-	case pick == "letztes":
+	case pick == "letztes" || pick == "zeile":
 		return list[len(list)-1], true
 	case pick == "rechtes": // a dialog in the middle, not the sidebar on the left
 		best := list[0]
@@ -253,6 +260,9 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 // A question of the system (macOS: »Darf „Brain Setup“ auf dein Mikrofon zugreifen?«, Windows:
 // »… auf Ihr Mikrofon zugreifen?«) takes the focus: the driver never answers it (the answer would
 // stay for the app), it stops with a clear message.
+// fileDialog: the title of the app's own file dialog (macOS and Windows).
+const fileDialog = "Datei für Brain-Agent wählen"
+
 var promptRE = regexp.MustCompile(`(?i)(darf .{0,80}(zugreifen|steuern)|möchte .{0,80}(zugreifen|steuern)|would like to (access|control)|nicht erlauben|don.t allow)`)
 
 // systemPrompt: the question on the screen (its lines read as one text, the text recognition
@@ -450,6 +460,90 @@ func (d *driver) typeText(text string) error {
 	return nil
 }
 
+// countRE is the counter under the text field of »Text übersetzen« and »Text verbessern«: it is
+// there whatever the field holds, its placeholder only while the field is empty.
+var countRE = regexp.MustCompile(`(?:^|\s)(\d+) Zeichen(?:\s|$)`)
+
+func counter(boxes []textBox) (textBox, int, bool) {
+	for _, b := range boxes {
+		if m := countRE.FindStringSubmatch(strings.TrimSpace(b.Text)); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			return b, n, true
+		}
+	}
+	return textBox{}, 0, false
+}
+
+// textField puts text into the text field, whatever it held before (acceptance beta 73, mac: text
+// left from an earlier case hid the placeholder, the driver clicked a line of the history and the
+// typing went nowhere). The field is found by its counter, which sits right below it: a click above
+// the counter, all selected and deleted (the counter shows 0), typed, and the counter must show the
+// length of the text.
+func (d *driver) textField(text string) error {
+	text = d.fill(text)
+	var b textBox
+	end := time.Now().Add(min(d.lookup, d.left()))
+	for {
+		boxes, err := d.o.text()
+		var ok bool
+		if err == nil {
+			b, _, ok = counter(boxes)
+		}
+		if ok {
+			break
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("das Textfeld nicht gefunden – die Zeichenzahl darunter ist nicht auf dem Bildschirm")
+		}
+		time.Sleep(d.poll)
+	}
+	// the field is at least 200 px high and ends 10 px above the counter's bar
+	h := hit{b.X + max(b.Width, 20), b.Y - 4*max(b.Height, 12), "über der Zeichenzahl", b.X}
+	d.say("  Textfeld: %s bei (%d,%d)", h.how, h.x, h.y)
+	if err := d.click(h, 1); err != nil {
+		return err
+	}
+	time.Sleep(d.pause)
+	if err := d.key("{alles}"); err != nil {
+		return err
+	}
+	if err := d.key("delete"); err != nil {
+		return err
+	}
+	if err := d.waitCount(0); err != nil {
+		return fmt.Errorf("das Textfeld ließ sich nicht leeren: %v", err)
+	}
+	if err := d.typeText(text); err != nil {
+		return err
+	}
+	if err := d.waitCount(utf8.RuneCountInString(text)); err != nil {
+		return fmt.Errorf("der Text kam nicht ganz ins Textfeld: %v", err)
+	}
+	return nil
+}
+
+func (d *driver) waitCount(want int) error {
+	end := time.Now().Add(min(5*time.Second+d.pause, max(d.left(), time.Second)))
+	got := -1
+	for {
+		if boxes, err := d.o.text(); err == nil {
+			if _, n, ok := counter(boxes); ok {
+				got = n
+				if n == want {
+					return nil
+				}
+			}
+		}
+		if time.Now().After(end) {
+			if got < 0 {
+				return fmt.Errorf("die Zeichenzahl ist nicht zu sehen (erwartet %d)", want)
+			}
+			return fmt.Errorf("die Zeichenzahl zeigt %d statt %d", got, want)
+		}
+		time.Sleep(d.poll)
+	}
+}
+
 func (d *driver) waitText(target string, present bool, maxS float64) error {
 	wait := min(time.Duration(maxS*float64(time.Second)), d.left())
 	end, begun, said := time.Now().Add(wait), time.Now(), time.Now()
@@ -482,12 +576,15 @@ func (d *driver) describe(s map[string]any) string {
 		return "Fenster „Übersetzungen“ nach vorn"
 	case "klicke":
 		return "klicke „" + str(s, "klicke") + "“"
-	case "tippe":
-		t := d.fill(str(s, "tippe"))
+	case "tippe", "textfeld":
+		t := d.fill(str(s, k))
+		if k == "textfeld" {
+			k = "ins Textfeld"
+		}
 		if utf8.RuneCountInString(t) > 40 {
 			t = string([]rune(t)[:40]) + "…"
 		}
-		return "tippe „" + strings.ReplaceAll(t, "\n", "⏎") + "“"
+		return k + " „" + strings.ReplaceAll(t, "\n", "⏎") + "“"
 	case "taste":
 		return "Taste " + d.fill(str(s, "taste"))
 	case "datei_waehlen":
@@ -562,43 +659,50 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 	}
 }
 
-// pickRow makes a row of the PII review visible and clicks it: the dialog shows only a few rows
-// (win-test: 4 of 7), so when the value is not on the screen it is typed into the dialog's search
-// (the list then holds only that row), else the list is paged down.
+// pickRow ticks the checkbox of a row of the PII review: a row is chosen only by its checkbox
+// (acceptance beta 73: a click on the value selected nothing, »Fehlalarm« then rated nothing and all
+// went masked). The value is typed into the review's search, so the list holds only that row; the
+// checkbox has no text the screen's recognition reads, it sits at the left of the row, between the
+// left edge of the search field (the list's edge) and the value. A tick shows »1 ausgewählt«.
 func (d *driver) pickRow(value string) error {
 	short := min(3*time.Second, d.lookup)
-	h, _, err := d.look(value, "", "", 0, short)
-	if err == nil {
-		d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
-		return d.click(h, 1)
+	sh, _, err := d.look("Suchen", "feld", "rechtes", 0, short)
+	if err != nil {
+		return fmt.Errorf("die Suche der PII-Prüfung nicht gefunden: %v", err)
 	}
-	if sh, _, serr := d.look("Suchen", "feld", "rechtes", 0, short); serr == nil {
-		d.say("  „%s“ nicht zu sehen – in die Suche der Prüfung bei (%d,%d)", value, sh.x, sh.y)
-		if err := d.click(sh, 1); err != nil {
-			return err
-		}
-		if err := d.typeText(value); err != nil {
+	d.say("  „%s“ in die Suche der Prüfung bei (%d,%d)", value, sh.x, sh.y)
+	if err := d.click(sh, 1); err != nil {
+		return err
+	}
+	if err := d.typeText(value); err != nil {
+		return err
+	}
+	time.Sleep(d.pause)
+	h, _, err := d.look(value, "", "zeile", 0, d.lookup)
+	if err != nil {
+		return err
+	}
+	d.say("  Zeile: %s bei (%d,%d)", h.how, h.x, h.y)
+	edge := sh.left
+	if !strings.HasPrefix(sh.how, "Element") {
+		edge -= max((h.left-sh.left)/8, 1) // the text »Suchen« starts inside the field
+	}
+	span := h.left - edge
+	if span <= 0 {
+		return fmt.Errorf("Zeile „%s“ liegt nicht rechts der Suche (%d ≤ %d)", value, h.left, edge)
+	}
+	for _, share := range []int{13, 8, 18, 4, 23} { // per cent of the way from the edge to the value
+		box := hit{edge + span*share/100, h.y, "Kästchen der Zeile", 0}
+		if err := d.click(box, 1); err != nil {
 			return err
 		}
 		time.Sleep(d.pause)
-		// the search field shows the value too: the row is the lower one
-		if h, _, err = d.look(value, "", "letztes", 0, d.lookup); err == nil {
-			d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
-			return d.click(h, 1)
+		if boxes, err := d.o.text(); err == nil && screenHas(boxes, "1 ausgewählt") {
+			d.say("  ausgewählt: Kästchen bei (%d,%d)", box.x, box.y)
+			return nil
 		}
 	}
-	for i := 0; i < 4; i++ {
-		d.say("  „%s“ nicht zu sehen – die Liste weiter", value)
-		if err := d.key("pagedown"); err != nil {
-			return err
-		}
-		time.Sleep(d.pause)
-		if h, _, err = d.look(value, "", "", 0, short); err == nil {
-			d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
-			return d.click(h, 1)
-		}
-	}
-	return err
+	return fmt.Errorf("das Kästchen der Zeile „%s“ nicht getroffen (kein „1 ausgewählt“)", value)
 }
 
 // startState: the window as a case expects it – no dialog of an earlier case open, no question
@@ -665,11 +769,18 @@ func (d *driver) do(s map[string]any) error {
 		return err
 	case "tippe":
 		return d.typeText(str(s, k))
+	case "textfeld":
+		return d.textField(str(s, k))
 	case "taste":
 		return d.key(str(s, k))
 	case "datei_waehlen":
 		path := d.fill(str(s, k))
-		time.Sleep(d.pause)
+		// keys only into the file dialog: typed into the window they would press its buttons
+		// (acceptance beta 73, mac: a stray »return« may have hit »Aufnehmen« – the microphone
+		// question of the system came up with the dialog still open)
+		if err := d.waitText(fileDialog, true, 10); err != nil {
+			return fmt.Errorf("der Dateidialog öffnete sich nicht: %v", err)
+		}
 		if d.plat == "mac" {
 			if err := d.key("cmd+shift+g"); err != nil {
 				return err
@@ -683,8 +794,12 @@ func (d *driver) do(s map[string]any) error {
 			return err
 		}
 		if d.plat == "mac" {
+			// »Gehe zu« closes with the first return, the second one opens the file – only while
+			// the dialog is still there
 			time.Sleep(d.pause)
-			return d.key("return")
+			if boxes, err := d.o.text(); err == nil && screenHas(boxes, fileDialog) {
+				return d.key("return")
+			}
 		}
 		return nil
 	case "warte_auf_text":

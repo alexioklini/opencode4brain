@@ -66,6 +66,11 @@ func TestUebersetzungenOneMoreTry(t *testing.T) {
 	if !strings.Contains(f.systems[n], "immer „du“") {
 		t.Fatalf("du not asked for strongly: %q", f.systems[n])
 	}
+	// Still »Sie« after the retry (acceptance beta 73): the answer is rewritten in the »du« form.
+	j = uRunJob(t, e, uRequest{Kind: "text", Text: "Can you help me? STUR", From: "en", To: "de", Formality: "du"})
+	if j.State != "done" || j.Result != "Kannst du mir helfen? STUR" {
+		t.Fatalf("%+v", j)
+	}
 	// a typo the retry keeps: the text as it was
 	j = uRunJob(t, e, uRequest{Kind: "verbessern", Text: "Nochmals unser Bedauern, es ist dumm gelaufen."})
 	if j.State != "done" || j.Result != "Nochmals unser Bedauern, es ist dumm gelaufen." {

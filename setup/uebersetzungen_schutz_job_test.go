@@ -93,3 +93,60 @@ func TestWhisperHearsTheTerms(t *testing.T) {
 		t.Fatal("German words for English speech")
 	}
 }
+
+// First the text as it is (acceptance beta 73: behind placeholders »Ihre Kontokorrentkredit«,
+// »bis zum [[D1]]« → »to«): a glossary term goes already in its fixed translation, the date as it
+// is; the answer counts because the date and the term are in it unchanged.
+func TestUebersetzungenLiteralFirst(t *testing.T) {
+	e, f := uTestEnv(t)
+	j := uRunJob(t, e, uRequest{Kind: "text", Text: "Der Sollzins gilt bis zum 31.03.2027.", From: "de", To: "en", Style: "formell"})
+	sent, _ := f.bodies[len(f.bodies)-1]["messages"].([]any)
+	user, _ := sent[len(sent)-1].(map[string]any)["content"].(string)
+	if j.State != "done" || j.Result != "LLM: Der debit interest rate gilt bis zum 31.03.2027." || strings.Contains(user, "[[") {
+		t.Fatalf("%+v\n%s", j, user)
+	}
+	sh := uProtect("EUR 5.000,00 am 01.04.2027 für Erika Musterfrau", uOpts{Kind: "text", To: "en"})
+	lit, want := sh.literal("")
+	if lit != "EUR 5.000,00 am 01.04.2027 für Erika Musterfrau" || !uKeeps("EUR 5.000,00 on 01.04.2027 for Erika Musterfrau", want) ||
+		uKeeps("EUR 5,000.00 on 01.04.2027 for Erika Musterfrau", want) {
+		t.Fatalf("%q %v", lit, want)
+	}
+}
+
+// A stray closing bracket the original lacks is a leftover; brackets in pairs are not.
+func TestUebersetzungenLeftoverBrackets(t *testing.T) {
+	for _, c := range []struct {
+		orig, res string
+		want      bool
+	}{
+		{"(ich selbst).", "(I am myself]).", true},
+		{"(ich selbst).", "(I am myself)).", true},
+		{"(ich selbst).", "(I am myself).", false},
+		{"Satz", "[en] Satz", false},
+		{"Satz", "Sentence (p.a.)", false},
+		{"Liste a)", "list a)", false},
+	} {
+		if got := uLeftover(c.orig, c.res); got != c.want {
+			t.Errorf("%q → %q: %v", c.orig, c.res, got)
+		}
+	}
+}
+
+// An answer far longer than a short cell is about the context, not the cell: asked again without it.
+func TestUebersetzungenContextEcho(t *testing.T) {
+	if !uContextEcho("Kreditkarte Gold", `Cell in the spreadsheet "account maintenance"; title "price list"; column "service"`) {
+		t.Fatal("echo not seen")
+	}
+	if uContextEcho("Kontoführung", "Account maintenance") || uContextEcho("Ein langer Satz über die Kontoführung.", "A long sentence about account maintenance.") {
+		t.Fatal("a normal answer taken for an echo")
+	}
+	e, f := uTestEnv(t)
+	n := len(f.bodies)
+	out, err := e.uTranslateRaw(uModel{ID: "canto-4"}, uOpts{To: "en", context: "Zelle im Tabellenblatt „Kontoführung“"}, "ECHOZELLE")
+	if err != nil || out != "LLM: ECHOZELLE" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if len(f.bodies)-n != 2 {
+		t.Fatalf("calls: %d", len(f.bodies)-n)
+	}
+}

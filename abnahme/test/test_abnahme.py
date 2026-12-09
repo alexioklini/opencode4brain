@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 import runner  # noqa: E402
 
 REQUIRES = {"router", "pii", "fenster"}
-GUI_STEPS = {"fenster", "klicke", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
+GUI_STEPS = {"fenster", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
              "pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte"}
 
 

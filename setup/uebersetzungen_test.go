@@ -70,6 +70,7 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				}
 				if strings.Contains(user, "VERDREHT") { // Apple Translation spells a placeholder its own way
 					user = strings.ReplaceAll(user, "[[D1]]", "[[D9]]")
+					user = strings.ReplaceAll(user, "15.02.2027", "02/15/2027") // and writes a date its way
 				}
 				var lines []string
 				for _, l := range strings.Split(user, "\n") {
@@ -91,20 +92,29 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 				f.systems = append(f.systems, system)
 				f.mu.Unlock()
 				out = "LLM: " + user
+				if strings.HasPrefix(user, uContextLead) && strings.HasSuffix(user, "ECHOZELLE") { // translates the context, not the cell
+					out = uContextText + "Cell in the spreadsheet \"account maintenance\"; title \"price list\"; column \"service\""
+				}
 				if strings.Contains(user, "ANSCHRIFT") { // Apple's guardrails
 					w.WriteHeader(400)
 					io.WriteString(w, `{"error":{"message":"The model's safety guardrails were triggered.","type":"api_error","code":"api_error"}}`)
 					return
 				}
 				if strings.Contains(user, "ZAHLWEG") && body.Model == "apple-fm-system" { // a model that drops a number
-					out = strings.ReplaceAll(out, "[[D1]]", "")
+					out = strings.ReplaceAll(strings.ReplaceAll(out, "[[D1]]", ""), "15.02.2027", "")
 				}
 				if strings.Contains(user, "VERLIEREN") { // a model that drops a placeholder
-					out = uToken.ReplaceAllString(out, "jemand")
+					out = uToken.ReplaceAllString(strings.ReplaceAll(out, "31.03.2027", "Ende März"), "jemand")
 				}
 				told := strings.Contains(system, "Achtung:") // one more try, told what was wrong
 				if strings.Contains(user, "LÜCKE") && !told {
 					out += " [...]"
+				}
+				if strings.Contains(user, "STUR") { // canto-4 keeps »Sie«; only a rewrite helps
+					out = "Können Sie mir helfen? STUR"
+					if strings.HasPrefix(system, "Schreibe den deutschen Text so um") {
+						out = strings.ReplaceAll(user, "Können Sie", "Kannst du")
+					}
 				}
 				if strings.Contains(user, "ANREDE") { // canto-4 wrote »Sie« although »du« was asked for
 					out = map[bool]string{false: "Können Sie mir helfen? ANREDE", true: "Kannst du mir helfen? ANREDE"}[told]
