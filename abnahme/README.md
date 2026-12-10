@@ -125,7 +125,9 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   der Wert muss ein Fund der Prüfung sein – der Bankname ist keiner, der Berater „Max Beispiel“
   schon; steht die Zeile nicht auf dem Bildschirm, tippt der Treiber den Wert in die Suche der
   Prüfung, sonst blättert er die Liste weiter), `screenshot` (Name des Fotos), `warte`.
-  `optional: true` lässt einen Schritt ohne Treffer gelten. `oeffnet` bei `klicke` (bei `rolle`
+  `optional: true` lässt einen Schritt ohne Treffer gelten; `aufraeumen: true` führt ihn auch nach
+  einem fehlgeschlagenen Schritt aus (nicht nach einer fehlgeschlagenen Ausgangslage), ohne das
+  Ergebnis zu ändern – etwa „Nicht erlauben“ nach `gui-audio`. `oeffnet` bei `klicke` (bei `rolle`
   Auswahl immer): der Klick muss eine Liste öffnen – `true` = der Bildschirm ändert sich, ein Text =
   dieser erscheint; sonst neues Bildschirmfoto, neue Suche, neuer Klick (höchstens drei).
 - Ausgangslage vor dem ersten Schritt: zweimal Escape; ist noch ein Dateidialog oder eine

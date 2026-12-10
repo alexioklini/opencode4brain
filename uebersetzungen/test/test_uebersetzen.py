@@ -252,9 +252,22 @@ class Marks(unittest.TestCase):
 
     def test_marks_that_do_not_fit_go_into_the_first_run_without_marks(self):
         texts, _ = self.apply_with("⟦7⟧Between Musterbank Nord AG⟦/7⟧ and [9] the borrower.")
-        self.assertEqual(texts[:3], ["Between Musterbank Nord AG and  the borrower.", "", ""])
+        self.assertEqual(texts[:3], ["Between Musterbank Nord AG and the borrower.", "", ""])
         for t in texts:
             self.assertNotRegex(t, r"⟦|【|\[\d\]$|\[/\d\]")
+
+    def test_marks_with_a_wrong_bracket(self):
+        # acceptance beta 90, win-test case 28 (canto-4): »⟦3⟩…⟦/3⟩« reached the Word document
+        texts, _ = self.apply_with("The debit interest rate amounts to 3,85 % p.a.⟦3⟩ and is firmly agreed until the end of the interest period.⟦/3⟩")
+        for variant in ("⟨1⟩Between ⟨/1⟩⟨2⟩Musterbank Nord AG⟨/2⟩⟨3⟩ and the borrower.⟨/3⟩",
+                        "Between ⟦ Musterbank Nord AG ⟩ and the borrower.⟧"):
+            more, _ = self.apply_with(variant)
+            texts += more
+        self.assertEqual("".join(texts[0:3]), "The debit interest rate amounts to 3,85 % p.a. and is firmly agreed until the end of the interest period.")
+        for t in texts:
+            self.assertNotRegex(t, r"[⟦⟧⟨⟩〈〉]|\S  \S")
+        self.assertIn("Musterbank Nord AG", texts)
+        self.assertIn("Between Musterbank Nord AG and the borrower.", texts)
 
     def test_unchanged_places_are_named_for_the_user(self):
         _, res = self.apply_with("Between Musterbank Nord AG and the borrower.", third="Sollzins (gebunden)")

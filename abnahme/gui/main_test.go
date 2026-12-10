@@ -571,3 +571,22 @@ func TestGUICheckTextWithAlternatives(t *testing.T) {
 		}
 	}
 }
+
+// A step marked »aufraeumen« runs after a failed step too (acceptance beta 90, gui-audio: the
+// question about the microphone stayed open after the case had failed); not after a failed start.
+func TestGUICleanUpAfterAFailure(t *testing.T) {
+	steps := `[{"fenster": true}, {"klicke": "Gibt es nicht"}, {"screenshot": "ende"},
+	  {"klicke": "Übersetzungen", "optional": true, "aufraeumen": true, "max_s": 2}]`
+	dir, state := setup(t, screens(), oneCase(steps))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 1 || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 3/6 (klicke „Gibt es nicht“)") || !strings.Contains(out, "(Aufräumen)") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	if !strings.Contains(got, "click 100 360") || strings.Index(got, "click 100 360") > strings.Index(got, "--pruefe") {
+		t.Errorf("no clean-up click before the check:\n%s", got)
+	}
+	if strings.Contains(out, "Schritt 4/6") {
+		t.Errorf("a step after the failure ran:\n%s", out)
+	}
+}

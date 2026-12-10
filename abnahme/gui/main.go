@@ -987,10 +987,12 @@ func (d *driver) run() int {
 	} else {
 		d.shot("start")
 	}
+	done := -1 // the last step that ran
 	for i, s := range steps {
 		if d.failure != "" {
 			break
 		}
+		done = i
 		d.n = i + 2
 		desc := d.describe(s)
 		d.say("Schritt %d/%d: %s", d.n, d.total, desc)
@@ -1012,6 +1014,23 @@ func (d *driver) run() int {
 		if err != nil {
 			d.fail(fmt.Sprintf("Schritt %d/%d (%s)", d.n, d.total, desc), err)
 			break
+		}
+	}
+	// steps marked »aufraeumen« (close a question of the system, acceptance beta 90 gui-audio:
+	// »Nicht erlauben«) run after a failure in a step too – not when the start already failed (a
+	// question of the system found there belongs to the person); they do not change the result
+	if d.failure != "" && done >= 0 {
+		for i := done + 1; i < len(steps); i++ {
+			s := steps[i]
+			if !flag1(s, "aufraeumen") {
+				continue
+			}
+			d.n = i + 2
+			desc := d.describe(s)
+			d.say("Schritt %d/%d: %s (Aufräumen)", d.n, d.total, desc)
+			if err := d.do(s); err != nil {
+				d.say("  nicht nötig: %v", err)
+			}
 		}
 	}
 	// the check in the guest also restores the settings and PII decisions: after a failure too

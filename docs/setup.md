@@ -1821,7 +1821,11 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   eine Marke geschrieben hat („[⟦2⟧]3,85 % p.a.[⟦/2⟧ ]“), wäre ohne die Marke „[]3,85 % p.a.[ ]“
   (Abnahme beta 89, Windows, Fall 22). Ist das der einzige Fehler, bleibt die Übersetzung, nur ohne
   die Formatierung dieses Absatzes und ohne die leeren Klammern; sonst wird das Stück neu versucht.
-  Nichts mit einem solchen Rest kommt ins Dokument.
+  Nichts mit einem solchen Rest kommt ins Dokument. Seit 0.22.7 gelten auch Marken mit falscher
+  Klammer als Marken („⟦3⟩…⟦/3⟩“, „⟨3⟩“; Abnahme beta 90, Windows, Fall 28: Canto 4), und ein
+  einzelnes Markenzeichen ⟦ ⟧ ⟨ ⟩, das das Original nicht hat, ist ein Rest wie eine leere Klammer;
+  beim Zurückschreiben fallen solche Zeichen und das doppelte Leerzeichen, das eine entfernte Marke
+  hinterlässt, weg.
 - **Abgelehnte Stücke:** Apples Sprachmodell lehnt manche Stücke ab (seine Schutzregeln, z. B. eine
   Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
   übersetzt Apple Translation.

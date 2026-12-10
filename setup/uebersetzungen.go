@@ -865,26 +865,44 @@ func (e *env) uRewriteAddress(m uModel, o uOpts, text, answer string) (string, b
 // it writes the parts back). A bracket a model put around a mark (»[⟦2⟧]3,85 % p.a.[⟦/2⟧ ]«)
 // passes with the mark in it and is an empty »[]« once the mark is gone (acceptance beta 89,
 // win-test case 22).
+//
+// And a marker sign left without its mark (»⟦3⟩ … ⟦/3⟧« with a wrong bracket a check does not take
+// for a mark, acceptance beta 90, win-test case 28): what the document would show.
 func uLeftover(original, result string) bool {
 	if uLeftoverIn(original, result) {
 		return true
 	}
-	if uMarkRE.MatchString(original) || uMarkRE.MatchString(result) {
-		return uLeftoverIn(uMarkRE.ReplaceAllString(original, ""), uMarkRE.ReplaceAllString(result, ""))
+	o, r := uWithoutMarks(original, original), uWithoutMarks(result, original)
+	if uLeftoverIn(o, r) {
+		return true
 	}
-	return false
+	return len(uMarkCharRE.FindAllString(r, -1)) > len(uMarkCharRE.FindAllString(o, -1))
+}
+
+// uWithoutMarks: the text as the document gets it – without ⟦n⟧ and without mark-like tokens the
+// original does not have itself (uebersetzen.py strip_marks).
+func uWithoutMarks(text, original string) string {
+	text = uMarkRE.ReplaceAllString(text, "")
+	return uMarkLikeRE.ReplaceAllStringFunc(text, func(t string) string {
+		if strings.Contains(original, t) {
+			return t
+		}
+		return ""
+	})
 }
 
 // uRepairLeftover: an answer whose only defect is an empty bracket left where a mark was: without
 // the marks (the piece loses its formatting, its words stay) and without the empty brackets the
 // original lacks. False when that does not make it whole.
 func uRepairLeftover(original, result string) (string, bool) {
-	plain := uMarkRE.ReplaceAllString(result, "")
-	have := len(uEmptyBracketRE.FindAllString(uMarkRE.ReplaceAllString(original, ""), -1))
-	if have > 0 {
+	bare := uMarkRE.ReplaceAllString(original, "")
+	if len(uEmptyBracketRE.FindAllString(bare, -1)) > 0 || uMarkCharRE.MatchString(bare) {
 		return "", false
 	}
+	plain := uWithoutMarks(result, original)
 	plain = uEmptyBracketRE.ReplaceAllString(plain, "")
+	// signs of a mark a model wrote wrongly (»⟦3⟩«): gone, the words stay (beta 90, case 28)
+	plain = uMarkCharRE.ReplaceAllString(plain, " ")
 	plain = strings.Join(strings.Fields(plain), " ")
 	if plain == "" || uLeftoverIn(uMarkRE.ReplaceAllString(original, ""), plain) {
 		return "", false
@@ -921,8 +939,11 @@ func uLeftoverIn(original, result string) bool {
 
 var (
 	// what models write instead of ⟦1⟧ / ⟦/1⟧ (canto-4: »[1]…[/1]«, also »[1]…[1]«)
-	uMarkLikeRE = regexp.MustCompile(`(?:⟦|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|】|〛|\]|>|\})`)
+	// also with an angle bracket (canto-4, beta 90: »⟦3⟩«, »⟨3⟩«)
+	uMarkLikeRE = regexp.MustCompile(`(?:⟦|⟨|〈|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|⟩|〉|】|〛|\]|>|\})`)
 	uMarkRE     = regexp.MustCompile(`⟦/?\d+⟧`)
+	// the signs of a mark: none of them may reach a document the original does not have it in
+	uMarkCharRE = regexp.MustCompile(`[⟦⟧⟨⟩〈〉]`)
 	// an empty bracket, also with space or a slash: »[ ]«, »⟦⟧«, »【 】«, »[/]«
 	uEmptyBracketRE = regexp.MustCompile(`[\[⟦【〚]\s*/?\s*[\]⟧】〛]`)
 	uGapRE          = regexp.MustCompile(`\[\s*(?:\.\.\.|…)\s*\]|(?:\.\.\.|…)\]`)

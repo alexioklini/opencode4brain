@@ -156,3 +156,37 @@ func TestUebersetzungenFormalHintByLanguage(t *testing.T) {
 		t.Fatal("other styles as they are")
 	}
 }
+
+// acceptance beta 90, win-test case 28: canto-4 wrote the marks with a wrong bracket (»⟦3⟩«), the
+// sign came into the Word document. Such marks are taken as marks; a sign left without its mark is
+// a leftover, repaired without the formatting.
+func TestUebersetzungenMarksWithAWrongBracket(t *testing.T) {
+	orig := "⟦1⟧Der Sollzinssatz beträgt ⟦/1⟧⟦2⟧3,85 % p.a.⟦/2⟧⟦3⟧ und ist bis zum Ende der Zinsperiode fest vereinbart.⟦/3⟧"
+	answer := "The debit interest rate amounts to to 3,85 % p.a.⟦3⟩ and is firmly agreed until the end of the interest period.⟦/3⟩"
+	if got := uNormalMarks(answer, orig); got != "The debit interest rate amounts to to 3,85 % p.a.⟦3⟧ and is firmly agreed until the end of the interest period.⟦/3⟧" {
+		t.Fatalf("uNormalMarks: %q", got)
+	}
+	if got := uNormalMarks("⟨1⟩The rate ⟨/1⟩⟨2⟩3,85 %⟨/2⟩", orig); got != "⟦1⟧The rate ⟦/1⟧⟦2⟧3,85 %⟦/2⟧" {
+		t.Fatalf("uNormalMarks ⟨n⟩: %q", got)
+	}
+	for _, broken := range []string{
+		"The debit interest rate amounts to 3,85 % p.a.⟦3 and is firmly agreed.⟧",
+		"The rate ⟨ is 3,85 % p.a. ⟩ and fixed.",
+		"The rate is 3,85 % p.a.⟩ and fixed.",
+	} {
+		if !uLeftover(orig, broken) {
+			t.Fatalf("not a leftover: %q", broken)
+		}
+		fixed, ok := uRepairLeftover(orig, broken)
+		if !ok || strings.ContainsAny(fixed, "⟦⟧⟨⟩〈〉") || strings.Contains(fixed, "  ") {
+			t.Fatalf("repair of %q: %q %v", broken, fixed, ok)
+		}
+	}
+	if uLeftover(orig, uNormalMarks(answer, orig)) || uLeftover(orig, "⟦1⟧The rate ⟦/1⟧⟦2⟧3,85 %⟦/2⟧") {
+		t.Fatal("whole marks are no leftover")
+	}
+	// a sign the original has itself stays allowed
+	if uLeftover("Menge ⟨A⟩ und ⟨B⟩", "set ⟨A⟩ and ⟨B⟩") {
+		t.Fatal("signs of the original")
+	}
+}

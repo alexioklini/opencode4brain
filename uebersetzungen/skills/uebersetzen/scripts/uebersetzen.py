@@ -169,14 +169,23 @@ def piece_text(items):
 
 
 # What models write instead of ⟦1⟧ / ⟦/1⟧: [1] [/1], 【1】, ⟦ 1 ⟧, ⟦1/⟧, <1>, {1}.
-MARK_LIKE = re.compile(r"(?:⟦|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|】|〛|\]|>|\})")
+# Also with an angle bracket (canto-4, beta 90: »⟦3⟩«, »⟨3⟩«).
+MARK_LIKE = re.compile(r"(?:⟦|⟨|〈|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|⟩|〉|】|〛|\]|>|\})")
+# The signs of a mark: none of them reaches a document whose original lacks it.
+MARK_CHAR = re.compile(r"[⟦⟧⟨⟩〈〉]")
 
 
 def strip_marks(text, source=""):
     """The text without any mark or mark-like token the original does not have itself (a »[1]« of a
-    footnote in the original stays)."""
+    footnote in the original stays), without a stray sign of a mark, and without the double space
+    a mark leaves between two words (beta 90: »fixed for  3,85 %«)."""
     text = MARK.sub("", text)
-    return MARK_LIKE.sub(lambda m: m.group(0) if m.group(0) in source else "", text)
+    text = MARK_LIKE.sub(lambda m: m.group(0) if m.group(0) in source else "", text)
+    if not MARK_CHAR.search(source or ""):
+        text = MARK_CHAR.sub("", text)
+    if "  " not in (source or ""):
+        text = re.sub(r"(?<=\S) {2,}(?=\S)", " ", text)
+    return text
 
 
 def normal_marks(text, source=""):
