@@ -122,10 +122,11 @@ export function installAssets({ root = packageRoot, config = configDirectory(), 
   fs.mkdirSync(skill, { recursive: true })
   fs.cpSync(path.join(root, "skills", "llm-wiki"), skill, { recursive: true, force: true })
   const skillFile = path.join(skill, "SKILL.md")
-  if (shown !== "python") {
-    // The skill text says `python scripts/…`; write the command that works here.
-    fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython (?=scripts\/)/g, () => shown + " "))
-  }
+  // The skill text says `python scripts/wiki.py`; write the command that works here, with the
+  // script's full path: a model in the chat's folder found no `scripts/` there (skills-wissen,
+  // 10.12.2026) and searched the disk for it.
+  const wikiScript = shellPath(path.join(skill, "scripts", "wiki.py"))
+  fs.writeFileSync(skillFile, fs.readFileSync(skillFile, "utf8").replace(/\bpython scripts\/wiki\.py\b/g, () => shown + " " + wikiScript))
   const script = shellPath(path.join(skill, "scripts", "wiki_cmd.py"))
   const template = fs.readFileSync(path.join(root, "commands", "wiki.md.template"), "utf8")
   fs.mkdirSync(path.dirname(command), { recursive: true })

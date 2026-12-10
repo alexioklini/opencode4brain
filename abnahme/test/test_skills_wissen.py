@@ -54,6 +54,29 @@ class Way(unittest.TestCase):
         self.assertTrue(F.turn_done(turn))
         self.assertFalse(F.turn_done({"idle": False, "assistant": [assistant([], finish="tool-calls")]}))
 
+    def test_what_the_measurements_of_10_december_missed(self):
+        roots = [F.norm_path("/Users/Shared/abn/skills-wissen/arbeit")]
+        calls = F.tool_calls({"idle": True, "assistant": [assistant([
+            tool("shell", {"command": "find / -name wiki.py 2>/dev/null | head -1"}, exit=0, out="/c/skills/llm-wiki/scripts/wiki.py"),
+            tool("shell", {"command": "py -3 \"C:/c/skills/llm-wiki/scripts/wiki.py\" files --wiki X | head"}, exit=0,
+                 out="Traceback (most recent call last):\n  ModuleNotFoundError: No module named 'x'"),
+            tool("shell", {"command": "cat ~/.config/opencode/skills/office-files/SKILL.md"}, exit=0),
+            tool("websearch", {"query": "Kartentausch Dauer"}),
+            tool("shell", {"command": "ls /Users/Shared/abn/skills-wissen/speicher"}, exit=0),
+            tool("read", {"path": "/Users/Shared/abn/skills-wissen/speicher/filialen/x.md"}),
+        ])]})
+        # find … wiki.py is no run of wiki.py; a Traceback behind `| head` is a failure
+        self.assertEqual([F.wiki_cmd(c)["sub"] for c in calls if F.wiki_cmd(c)], ["files"])
+        self.assertEqual([c["failed"] for c in calls], [False, True, False, False, False, False])
+        ways = F.detours(calls, True, roots)
+        self.assertTrue(any("Skill-Dateien" in w and "find" in w for w in ways), ways)
+        self.assertTrue(any("Skill-Dateien" in w and "SKILL.md" in w for w in ways), ways)
+        self.assertTrue(any(w.startswith("Websuche") for w in ways), ways)
+        self.assertTrue(any("Shell statt Wissen" in w for w in ways), ways)
+        # the collection's storage beside the work folder is outside unless the turn asks Wissen
+        self.assertTrue(any("außerhalb" in w and "speicher" in w for w in ways), ways)
+        self.assertEqual(len(calls[0]["kurz"]) <= 410, True)
+
     def test_texts_compare_without_spaces_and_case(self):
         self.assertTrue(F.has("Kontoführung EUR 4,35 im Monat", "4,35 im monat"))
         self.assertTrue(F.has("Seebrück", ["Kartentausch", "seebrück"]))

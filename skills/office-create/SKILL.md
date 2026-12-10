@@ -5,7 +5,7 @@ description: Create a NEW designed Word, PowerPoint or PDF document (.docx .pptx
 
 # New Word, PowerPoint and PDF documents
 
-You write **one Markdown file**; a program turns it into the designed document. Never write Python for a new document.
+You write **one Markdown file**; a program turns it into the designed document. Never write Python for a new document, and never `pip install` anything (python-docx, python-pptx, reportlab …): the program below needs nothing else.
 
 1. Write the Markdown file with `write` (helper folder of the system note "Files in this chat", name without spaces, e.g. `bericht.md`).
 2. Run with the `shell` tool: `__PYTHON__ __MKDOC__ <file.md> --to pdf --out <folder for results>`

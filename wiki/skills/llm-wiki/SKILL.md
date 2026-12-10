@@ -5,13 +5,14 @@ description: Knowledge collections (Wissen) – folders and files made searchabl
 
 # Knowledge collections
 
-Every command is `python scripts/wiki.py <command>`; `--json` gives machine output, `--wiki NAME` names the collection.
+Every command is `python scripts/wiki.py <command>` – exactly this line, from any folder; never search for wiki.py. Below, `wiki.py X` means this command. `--json` gives machine output, `--wiki NAME` names the collection.
 
 A **collection** has one storage location (`index.md` pages, `files.md` file list, `log.md`, page folders, `.wiki-cache/`) and **sources** (folders or files) that are read where they lie, never copied. Every collection lists and converts its files; **summary pages exist only for file kinds or files the user chose**, never for everything.
 
 Rules:
 
 - **Read the text version, never the original.** `read` gives nothing for PDF or Office. Hits, file lists and source pages name the text as `Text:`; for a text file it is the file itself.
+- **Answer from the collections, not from the web.** A question about the user's knowledge (Handbuch, Produkte, Richtlinien …) is never looked up with web search; when `search` finds nothing, say so and name what was searched.
 - **Originals are never edited, moved or renamed.**
 - **Rights first.** Before writing `guard --right write --wiki NAME`, before answering `guard --right read`. Exit 3 = denied: say which right is missing.
 

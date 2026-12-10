@@ -145,7 +145,7 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
     const call = python.startsWith('"') ? " The path is quoted: put `&` before it (`& \"…python.exe\" …`)." : ""
     // Both skills carry a paragraph that starts with "If " and says what to do when the interpreter is missing.
-    text = text.replace(/\n(If (?:PY|`[^`\n]+`) does not exist)/, (_, start) => "\nThe shell is PowerShell: join commands with `;`, not `&&`. Change a file with `edit`, never with `Get-Content`/`Set-Content`: they read it in the wrong encoding and ruin umlauts." + call + "\n\n" + start)
+    text = text.replace(/\n(If (?:PY|this Python|`[^`\n]+`) does not exist)/, (_, start) => "\nThe shell is PowerShell: join commands with `;`, not `&&`. Change a file with `edit`, never with `Get-Content`/`Set-Content`: they read it in the wrong encoding and ruin umlauts." + call + "\n\n" + start)
   }
   fs.writeFileSync(path.join(target, "SKILL.md"), text)
   fs.writeFileSync(marker, version + "\n" + envDir + "\n" + shell + "\n")

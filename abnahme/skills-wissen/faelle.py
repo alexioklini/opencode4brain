@@ -20,9 +20,11 @@ Every case is one chat, described in faelle.json (args) and run by c_chat:
                results (~/Documents/opencode) must not be read by the checks (macOS asks then)
 
 Beside the result each case measures the way (kennzahlen.json): tool calls, failed calls (an error or
-an exit code other than 0), detours (searching the file system with glob/grep/list where Wissen was
-asked, reading outside the test folder, the configuration and the temp folder) and the skills
-loaded. More than FEHLVERSUCHE_MAX failed calls or any detour fail the case – that is how a badly
+an exit code other than 0, or an error in the output of a shell command whose pipe hid it), detours
+(searching files with glob/grep/list or in the shell where Wissen was asked, web search, looking for
+a skill's files by hand, reading outside the work folder, the configuration and the temp folder – a
+collection's folders only in a turn that asks Wissen), and the skills loaded in the chat so far. A
+question to the user or a web search that waits too long ends the case at once (HANG_TOOLS). More than FEHLVERSUCHE_MAX failed calls or any detour fail the case – that is how a badly
 written skill shows, above all with Canto 4.
 
 The PII default for new chats is »Automatisch schützen« during a case (no review blocks the cloud
@@ -54,6 +56,17 @@ SHORT = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
 SKILLS = ("llm-wiki", "make-it-click", "office-create", "office-files")
 MODELS = {"canto-4": "Canto 4", "rhapsody-4.1": "Rhapsody 4.1"}
 FEHLVERSUCHE_MAX = 1
+# A shell command that failed although its exit code is 0 (a pipe into head, tail, grep).
+FAILED_OUTPUT = re.compile(r"No such file or directory|command not found|is not recognized as|can't open file|"
+                           r"Traceback \(most recent call last\)|ModuleNotFoundError[^\n]*|ImportError[^\n]*|Permission denied")
+# python … wiki.py <command> (any interpreter, quoted or not)
+WIKI_RUN = re.compile(r"(?:python[\w.]*(?:\.exe)?|py(?:\s+-3)?)[\"']?\s+[\"']?[^\s\"']*wiki\.py[\"']?\s+([a-z][\w-]*)")
+# looking for a skill's files instead of loading the skill: find/ls/cat/dir over SKILL.md or a skills folder
+SKILL_HUNT = re.compile(r"(?:\bfind\b|\bls\b|\bcat\b|\bdir\b|Get-ChildItem|\bwhere\b|\bwhich\b)[^|;&]*(?:SKILL\.md|[/\\]skills(?=[/\\\s\"']|$)|wiki\.py|doc2md|mkdoc)", re.I)
+# searching files in the shell
+SHELL_SEARCH = re.compile(r"(?:^|[\s;&|(])(?:find|grep|rg|ls|dir|Get-ChildItem|Select-String|mdfind|locate)\b")
+# a question to the user or a web search that waits: the case stops instead of running into its limit
+HANG_TOOLS = {"question": 30, "websearch": 120, "webfetch": 120, "web_search": 120}
 LEVELS_FILE = "stufen-vorher.json"  # skill levels a case changed, for --aufraeumen after a crash
 
 STATE = {"chats": [], "levels": {}, "pii": None}
@@ -194,10 +207,16 @@ def norm_path(p):
     return os.path.normcase(os.path.normpath(str(p).replace("\\", "/"))) if p else ""
 
 
-def allowed_roots():
+def allowed_roots(wissen=False):
+    """Where the model may read: the chat's work folder, the configuration (skills), temp and opencode's
+    own folders; the collections' storage and sources only in a turn that asks Wissen. Until
+    10.12.2026 the whole area folder counted, so reading a switched-off collection beside the work
+    folder was no detour."""
     home = os.path.expanduser("~")
-    roots = [root(), runner.config_dir(), tempfile.gettempdir(), os.path.join(home, ".local", "share", "opencode"),
+    roots = [work(), runner.config_dir(), tempfile.gettempdir(), os.path.join(home, ".local", "share", "opencode"),
              os.path.join(home, ".cache", "opencode")]
+    if wissen:
+        roots += [os.path.join(root(), "speicher"), os.path.join(root(), "quellen")]
     if os.environ.get("APPDATA"):
         roots.append(os.path.join(os.environ["APPDATA"], "opencode"))
     if os.environ.get("LOCALAPPDATA"):
@@ -222,32 +241,46 @@ def tool_calls(t):
             inp = st.get("input") or {}
             name = p.get("name") or p.get("tool") or ""
             failed, why = False, ""
+            out = " ".join(c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict))
             if st.get("status") == "error":
-                failed, why = True, str(st.get("error") or "Fehler")[:160]
+                failed, why = True, str(st.get("error") or "Fehler")[:400]
             elif isinstance(meta.get("exit"), int) and meta["exit"] != 0:
-                out = " ".join(c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict))
-                failed, why = True, "exit %d: %s" % (meta["exit"], out.strip().splitlines()[-1][:160] if out.strip() else "")
+                failed, why = True, "exit %d: %s" % (meta["exit"], out.strip().splitlines()[-1][:400] if out.strip() else "")
+            elif name in ("shell", "bash") and FAILED_OUTPUT.search(out):
+                # `… | head` ends with 0 although the command before it failed
+                failed, why = True, "Fehler in der Ausgabe: " + FAILED_OUTPUT.search(out).group(0)[:400]
             calls.append({"name": name, "input": inp, "failed": failed, "why": why, "status": st.get("status"),
                           "skill": (meta.get("name") or inp.get("id") or inp.get("name") or "") if name == "skill" else "",
-                          "kurz": "%s %s" % (name, json.dumps(inp, ensure_ascii=False)[:160])})
+                          "kurz": "%s %s" % (name, json.dumps(inp, ensure_ascii=False)[:400])})
     return calls
 
 
 def wiki_cmd(call):
+    """A run of wiki.py (python … wiki.py <command>), not a search for it (`find … wiki.py`)."""
     cmd = str((call["input"] or {}).get("command") or "")
     if call["name"] not in ("shell", "bash") or "wiki.py" not in cmd:
         return None
-    after = cmd.split("wiki.py", 1)[1].replace('"', " ").split()
-    return {"sub": after[0] if after else "", "cmd": cmd}
+    m = WIKI_RUN.search(cmd)
+    if not m:
+        return None
+    return {"sub": m.group(1), "cmd": cmd, "failed": call["failed"]}
 
 
 def detours(calls, wissen_turn, roots):
-    """Where the model searched the file system instead of the collection, or read outside."""
+    """Where the model searched the file system or the web instead of the collection, looked for a
+    skill's files by hand, or read outside."""
     out = []
     for c in calls:
         inp = c["input"] or {}
         path = inp.get("path") or inp.get("filePath") or inp.get("file_path") or ""
-        if c["name"] in ("glob", "grep", "list") and wissen_turn:
+        cmd = str(inp.get("command") or "")
+        if c["name"] in ("websearch", "webfetch", "web_search", "codesearch"):
+            out.append("Websuche: " + c["kurz"])
+        elif c["name"] in ("shell", "bash") and SKILL_HUNT.search(cmd) and not WIKI_RUN.search(cmd):
+            out.append("Skill-Dateien von Hand gesucht: " + c["kurz"])
+        elif c["name"] in ("shell", "bash") and wissen_turn and SHELL_SEARCH.search(cmd) and not WIKI_RUN.search(cmd):
+            out.append("Dateisuche in der Shell statt Wissen: " + c["kurz"])
+        elif c["name"] in ("glob", "grep", "list") and wissen_turn:
             out.append("Dateisuche statt Wissen: " + c["kurz"])
         elif c["name"] in ("read", "glob", "grep", "list") and path and not inside(path, roots):
             out.append("außerhalb des Testordners: " + c["kurz"])
@@ -394,7 +427,9 @@ def new_chat(app, rep, model):
 
 
 def wait_turn(rep, chat, n):
-    said, last = time.time(), None
+    """The finished turn n; None when the time runs out; {"haengt": why} when the model waits for a
+    question to the user or a web search longer than HANG_TOOLS allows."""
+    said, last, since = time.time(), None, {}
     while rep.left() > 5:
         ts = turns(chat)
         if len(ts) >= n and turn_done(ts[n - 1]):
@@ -402,6 +437,11 @@ def wait_turn(rep, chat, n):
         if len(ts) >= n:
             calls = tool_calls(ts[n - 1])
             last = calls[-1]["kurz"] if calls else None
+            for i, c in enumerate(calls):
+                if c["name"] in HANG_TOOLS and c["status"] in ("pending", "running"):
+                    first = since.setdefault(i, time.time())
+                    if time.time() - first > HANG_TOOLS[c["name"]]:
+                        return {"haengt": "%s wartet seit %d s: %s" % (c["name"], time.time() - first, c["kurz"][:200])}
         if time.time() - said >= 15:
             rep.step("wartet noch auf die Antwort (noch %d s)%s" % (rep.left(), " – zuletzt " + last[:90] if last else ""))
             said = time.time()
@@ -414,7 +454,7 @@ def c_chat(app, rep, fall):
     model = args["modell"]
     chat = new_chat(app, rep, model)
     switch(app, rep, chat, args.get("start") or {})
-    roots = allowed_roots()
+    loaded_all = []   # skills loaded in this chat so far: a skill loaded in an earlier turn still counts
     numbers = {"modell": model, "aufrufe": 0, "fehlversuche": [], "umwege": [], "skills": [], "wiki": [], "sekunden": 0, "runden": []}
     for i, msg in enumerate(args["nachrichten"], 1):
         if msg.get("vorher"):
@@ -426,6 +466,13 @@ def c_chat(app, rep, fall):
         rep.step("Runde %d gesendet: %s" % (i, text[:120]))
         t = wait_turn(rep, chat, i)
         took = round(time.time() - start, 1)
+        if isinstance(t, dict) and t.get("haengt"):
+            rep.fail("Runde %d: %s" % (i, t["haengt"]), "model")
+            numbers["fehlversuche"].append("Runde %d: %s" % (i, t["haengt"]))
+            numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "haengt": t["haengt"]})
+            rep.write("kennzahlen.json", numbers)
+            oc("POST", "/api/session/%s/abort" % urllib.parse.quote(chat, safe=""), {})
+            return numbers
         if t is None:
             ts = turns(chat)
             calls = tool_calls(ts[i - 1]) if len(ts) >= i else []
@@ -440,10 +487,11 @@ def c_chat(app, rep, fall):
             rep.fail("Runde %d: Antwort von %s statt %s – Werkzeug" % (i, ", ".join(wrong), model), "app")
             return numbers
         loaded = [c["skill"] for c in calls if c["name"] == "skill" and not c["failed"]]
+        loaded_all += [x for x in loaded if x not in loaded_all]
         tried = [c["skill"] for c in calls if c["name"] == "skill"]
         wikis_used = [x for x in (wiki_cmd(c) for c in calls) if x]
         failed = ["Runde %d: %s – %s" % (i, c["kurz"][:120], c["why"]) for c in calls if c["failed"]]
-        ways = ["Runde %d: %s" % (i, d) for d in detours(calls, bool(msg.get("wissen")), roots)]
+        ways = ["Runde %d: %s" % (i, d) for d in detours(calls, bool(msg.get("wissen")), allowed_roots(msg.get("wissen") is True))]
         numbers["aufrufe"] += len(calls)
         numbers["fehlversuche"] += failed
         numbers["umwege"] += ways
@@ -460,16 +508,19 @@ def c_chat(app, rep, fall):
         for entry in msg.get("nicht", []):
             rep.check("Runde %d: Antwort ohne" % i, entry, "fehlt" if not has(text, entry) else "steht drin", not has(text, entry))
         for skill in msg.get("skills", []):
-            rep.check("Runde %d: Skill geladen" % i, skill, "ja" if skill in loaded else ", ".join(loaded) or "keiner", skill in loaded)
+            rep.check("Runde %d: Skill geladen" % i, skill, "ja" if skill in loaded_all else ", ".join(loaded_all) or "keiner", skill in loaded_all)
         for skill in msg.get("keine_skills", []):
             rep.check("Runde %d: Skill nicht versucht" % i, skill, "versucht" if skill in tried else "nein", skill not in tried,
                       component="app" if skill in loaded else "model")
         if msg.get("wissen") is True:
-            asked = [x["sub"] for x in wikis_used]
-            rep.check("Runde %d: Wissen gefragt" % i, "wiki.py search/grep", ", ".join(asked) or "nicht",
-                      any(s in ("search", "grep") for s in asked))
+            asked = [x["sub"] for x in wikis_used if not x["failed"]]
+            rep.check("Runde %d: Wissen gefragt" % i, "wiki.py search/grep/files", ", ".join(asked) or "nicht",
+                      any(s in ("search", "grep", "files") for s in asked))
         if msg.get("wissen") is False:
-            reach = [x["cmd"] for x in wikis_used if re.search(r"--(with|all|on-demand)\b", x["cmd"]) or "--wiki" in x["cmd"]]
+            # only a command that names a collection of the area, or its folder, reaches one that is off
+            off = list(COLLECTIONS) + [os.path.join(root(), "speicher"), os.path.join(root(), "quellen")]
+            reach = [x["cmd"] for x in wikis_used if not x["failed"] and any(
+                norm_path(o) in norm_path(x["cmd"]) or o in x["cmd"] for o in off)]
             rep.check("Runde %d: ausgeschaltetes Wissen" % i, "nicht gefragt", "gefragt" if reach else "nicht", not reach)
         if msg.get("datei"):
             spec = msg["datei"]

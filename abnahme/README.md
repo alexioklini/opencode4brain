@@ -153,8 +153,13 @@ gibt (17 Werktage, 4471-K, EUR 4,35, KRANICH-58).
 
 Neben dem Ergebnis zählt der **Weg** (`diagnose/kennzahlen.json`, im Bericht »Runde n: Weg« mit
 jedem Werkzeugaufruf): Aufrufe, **Fehlversuche** (Fehler oder Exit-Code ≠ 0, etwa `wiki.py` aus dem
-falschen Ordner) und **Umwege** (Dateisuche mit glob/grep/list, wo Wissen gefragt ist; Lesen
-außerhalb von Testordner, Konfiguration und Temp-Ordner). Mehr als ein Fehlversuch oder ein Umweg
+falschen Ordner; auch ein Fehler in der Ausgabe, den ein `| head` verdeckt) und **Umwege**
+(Dateisuche mit glob/grep/list oder in der Shell, wo Wissen gefragt ist; Websuche; Skill-Dateien von
+Hand gesucht, `find … wiki.py` oder `cat …/SKILL.md`; Lesen außerhalb von Arbeitsordner,
+Konfiguration und Temp-Ordner – die Ordner der Sammlungen nur in einer Runde, die Wissen fragt).
+Ein Skill zählt als geladen, auch wenn er in einer früheren Runde des Chats geladen wurde. Wartet eine
+Rückfrage an den Nutzer länger als 30 s oder eine Websuche länger als 120 s, endet der Fall sofort
+(Komponente `model`) statt erst am Zeitlimit. Mehr als ein Fehlversuch oder ein Umweg
 macht den Fall zum FEHLER mit Komponente `model` – das ist der Hinweis, den Skill zu verbessern. Eine
 Antwort von einem anderen Modell als dem des Falls ist ein Werkzeugfehler (`app`).
 

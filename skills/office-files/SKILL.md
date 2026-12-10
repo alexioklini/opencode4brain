@@ -1,16 +1,16 @@
 ---
 name: office-files
-description: Read and change PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one. Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". A NEW Word, PowerPoint or PDF document: skill office-create.
+description: Read and change EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one. Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". Not for a NEW Word, PowerPoint or PDF document (Merkblatt, Bericht, Präsentation): that is skill office-create.
 ---
 
 # Office and PDF files
 
-A Python with the libraries for these files is installed. Use only this one (below: PY), never the system's `python`, and never install anything:
+A Python with the libraries for these files is installed. Use only this one, never the system's `python`, and never install anything (no `pip install`, also not when an import fails – then you used the wrong Python):
 
-- **PY:** `__PYTHON__`
+- **Python:** `__PYTHON__` – type this full path in every command; there is no command `PY`
 - **Markdown version of a file:** `__PYTHON__ __DOC2MD__ <file>`
 
-If PY does not exist or does not start, its setup is still running or failed: read `__STATUS__`, tell the user what it says and stop: no repair, no `pip install`, no other Python.
+If this Python does not exist or does not start, its setup is still running or failed: read `__STATUS__`, tell the user what it says and stop: no repair, no `pip install`, no other Python.
 
 ## Reading
 
@@ -45,7 +45,7 @@ Not installed: PyMuPDF, OCR, LibreOffice.
 
 A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python. The rest of this section is for Excel and for changing files.
 
-Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `PY script.py`. Not `PY -c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
+Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `__PYTHON__ script.py`. Not `-c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 
 - **Save** where the system note "Files in this chat" says: scripts and other helper files in the helper folder, the result in the folder for results unless the user names a place. Without that note: the result in the working directory. Tell the user the full path; do not copy it anywhere else unasked.
 - **Change** a file by opening and saving it with the library, so that styles, formulas and layout stay. Never rebuild a document from its Markdown version.
