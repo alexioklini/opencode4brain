@@ -1146,7 +1146,7 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   und `apple-speech`.
 - Welche Modelle die Seite anbietet, gibt das Plugin vor (seit 0.21.3,
   `uebersetzungen/skills/uebersetzen/modelle.json`): Lokal „Apple (auf dem M4)“ (je Auftrag
-  `apple-translate` oder `apple-fm-system`) und „Canto 4 (Lokal)“ (`canto-4`), Cloud nur
+  `apple-translate` oder `apple-fm-system`) und „Canto 4“ (`canto-4`), Cloud nur
   „Rhapsody 4.1“. Die App prüft jeden Eintrag gegen die Modellliste des Routers: ein lokaler
   Eintrag nur mit `is_local: true`, ein Cloud-Eintrag nur mit `false`; sonst wird er nicht
   angeboten (eine Zeile im Protokoll). Eine Einstellung außerhalb der Liste (etwa ein früher

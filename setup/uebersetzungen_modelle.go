@@ -3,7 +3,7 @@ package main
 // The models the page offers come from the plugin, not from everything the router has for the key
 // (decision of 08.12.2026): skills/uebersetzen/modelle.json, shipped in the signed plugin zip.
 // Lokal: »Apple (auf dem M4)« – Apple Translation for a plain translation, Apple's language model
-// for style, address, improving and other wordings, chosen per job – and »Canto 4 (Lokal)«;
+// for style, address, improving and other wordings, chosen per job – and »Canto 4«;
 // Cloud: »Rhapsody 4.1«. Local or cloud is still the router's is_local of the model behind an
 // entry: an entry whose model is missing or on the wrong side is not offered (a line in the log).
 // A setting outside the list counts as the default. Speech has no model choice.
@@ -43,7 +43,7 @@ type uChoiceFile struct {
 var uChoicesBuiltin = uChoiceFile{
 	Lokal: []uChoice{
 		{ID: "apple", Name: "Apple (auf dem M4)", Models: map[string]string{"uebersetzen": "apple-translate", "schreiben": "apple-fm-system", "texterkennung": "apple-vision-ocr"}},
-		{ID: "canto-4", Name: "Canto 4 (Lokal)"},
+		{ID: "canto-4", Name: "Canto 4"},
 	},
 	Cloud: []uChoice{{ID: "rhapsody-4.1", Name: "Rhapsody 4.1"}},
 }

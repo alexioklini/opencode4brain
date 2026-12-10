@@ -129,7 +129,7 @@ The relevant parts of [`opencode.example.json`](opencode.example.json):
     "llmrouter": {
       "npm": "@ai-sdk/openai-compatible",
       "options": { "baseURL": "{file:llmrouter.url}", "apiKey": "{file:llmrouter.key}" },
-      "models": { "rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1 (Standard)" } }
+      "models": { "rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1" } }
     }
   }
 }
@@ -526,17 +526,19 @@ So, when `SHELL` (or, without it, `OPENCODE_GIT_BASH_PATH`) names bash:
 The model key in the config can be any name; `id` is the router ID:
 
 ```jsonc
-"canto-4":      { "id": "qwen3.6-35b-a3b:16gb",         "name": "Canto 4 (Lokal)" },
-"rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1 (Standard)" },
-"epos-5.3":     { "id": "glm-5.3",                      "name": "Epos 5.3 (Top-Tier)" },
-"epos-5.3-moa": { "id": "glm-5.3",                      "name": "Epos 5.3 MoA (Expertengremium)",
+"canto-4":      { "id": "qwen3.6-35b-a3b:16gb",         "name": "Canto 4" },
+"rhapsody-4.1": { "id": "deepseek/deepseek-v4.1-flash", "name": "Rhapsody 4.1" },
+"epos-5.3":     { "id": "glm-5.3",                      "name": "Epos 5.3" },
+"epos-5.3-moa": { "id": "glm-5.3",                      "name": "Epos 5.3 Expertengremium",
                   "options": { "metadata": { "llmrouter_moa": true } } },
-"elegy-5.3":    { "id": "glm-5.3-flash",                "name": "Elegy 5.3 (Schnell)" },
-"saga-3.5":     { "id": "mistral-medium-3.5",           "name": "Saga 3.5 (Komplex)" },
-"ballad-4":     { "id": "mistral-small-latest",         "name": "Ballad 4 (Einfach)" }
+"elegy-5.3":    { "id": "glm-5.3-flash",                "name": "Elegy 5.3" },
+"saga-3.5":     { "id": "mistral-medium-3.5",           "name": "Saga 3.5" },
+"ballad-4":     { "id": "mistral-small-latest",         "name": "Ballad 4" }
 ```
 
 The picker then shows the display names, and `opencode run -m llmrouter/canto-4` works.
+
+Since brain-setup 0.23.0 the names carry no addition in brackets ("Rhapsody 4.1", not "Rhapsody 4.1 (Standard)"), in the manifest and in the router; the default is simply the model a new chat starts with. The chat's agent shows as "Chat": the manifest adds a primary agent `Chat` with the rights of opencode's built-in `build`, makes it `default_agent` and hides `build` (it stays, so agents that name it keep working; opencode has no display name for built-in agents).
 
 - **`attachment: true`**: the model accepts images (router capability `vision`):
   Rhapsody 4.1, Saga 3.5, Ballad 4. The router's PII protection checks text only, not

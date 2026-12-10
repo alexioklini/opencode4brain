@@ -356,13 +356,13 @@ func TestGUIListThatDidNotOpen(t *testing.T) {
 	page := []textBox{{Text: "Apple (auf dem M4)", X: 400, Y: 200, Width: 160, Height: 20}}
 	st := fakeState{
 		Screens: map[string][]textBox{"start": page, "missed": page,
-			"list": append(append([]textBox{}, page...), textBox{Text: "Canto 4 (Lokal)", X: 400, Y: 240, Width: 160, Height: 20})},
+			"list": append(append([]textBox{}, page...), textBox{Text: "Canto 4", X: 400, Y: 240, Width: 160, Height: 20})},
 		On: map[string]string{"click:Apple (auf dem M4)": "missed"},
 	}
 	// the first click changes nothing on the screen; the next one opens the list
 	st.After = map[string]fakeAfter{"missed": {S: 0, Next: "missed2"}}
 	st.Screens["missed2"] = page
-	dir, state := setup(t, st, oneCase(`[{"klicke": "Apple (auf dem M4)", "oeffnet": "Canto 4 (Lokal)"}, {"klicke": "Canto 4 (Lokal)"}]`))
+	dir, state := setup(t, st, oneCase(`[{"klicke": "Apple (auf dem M4)", "oeffnet": "Canto 4"}, {"klicke": "Canto 4"}]`))
 	// a second click from »missed2« opens it
 	raw, _ := os.ReadFile(state)
 	var s fakeState

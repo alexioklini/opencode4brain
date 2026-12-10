@@ -2,6 +2,11 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "llmrouter/rhapsody-4.1",
   "small_model": "llmrouter/elegy-5.3",
+  "default_agent": "Chat",
+  "agent": {
+    "Chat": { "mode": "primary", "description": "Fragen, Texte und Aufgaben", "permission": { "question": "allow" } },
+    "build": { "hidden": true }
+  },
   "plugins": [
     {
       "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.11.3",
@@ -27,7 +32,7 @@
       "models": {
         "canto-4": {
           "id": "qwen3.6-35b-a3b:16gb",
-          "name": "Canto 4 (Lokal)",
+          "name": "Canto 4",
           "limit": {
             "context": 100000,
             "output": 32000
@@ -42,7 +47,7 @@
         },
         "rhapsody-4.1": {
           "id": "deepseek/deepseek-v4.1-flash",
-          "name": "Rhapsody 4.1 (Standard)",
+          "name": "Rhapsody 4.1",
           "limit": {
             "context": 1048576,
             "output": 131072
@@ -58,7 +63,7 @@
         },
         "epos-5.3": {
           "id": "glm-5.3",
-          "name": "Epos 5.3 (Top-Tier)",
+          "name": "Epos 5.3",
           "limit": {
             "context": 1000000,
             "output": 32000
@@ -73,7 +78,7 @@
         },
         "epos-5.3-moa": {
           "id": "glm-5.3",
-          "name": "Epos 5.3 MoA (Expertengremium)",
+          "name": "Epos 5.3 Expertengremium",
           "limit": {
             "context": 1000000,
             "output": 32000
@@ -93,7 +98,7 @@
         },
         "elegy-5.3": {
           "id": "glm-5.3-flash",
-          "name": "Elegy 5.3 (Schnell)",
+          "name": "Elegy 5.3",
           "limit": {
             "context": 1000000,
             "output": 32000
@@ -108,7 +113,7 @@
         },
         "saga-3.5": {
           "id": "mistral-medium-3.5",
-          "name": "Saga 3.5 (Komplex)",
+          "name": "Saga 3.5",
           "limit": {
             "context": 262144,
             "output": 16384
@@ -124,7 +129,7 @@
         },
         "ballad-4": {
           "id": "mistral-small-latest",
-          "name": "Ballad 4 (Einfach)",
+          "name": "Ballad 4",
           "limit": {
             "context": 262144,
             "output": 16384

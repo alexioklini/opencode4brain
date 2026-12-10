@@ -1,0 +1,70 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The beta channel as shipped: opencode's built-in agent »Build« stays (agents that name it keep
+// working) but is hidden, »Chat« with the same rights is the default; the model names carry no
+// addition in brackets; the plugins are still there after the merge (a broken opencode.json would
+// switch them off without a word).
+func TestBetaChannelChatAgentAndPlainModelNames(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("channels", "beta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m manifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	res, err := mergeConfig("{}\n", &m, &state{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		DefaultAgent string `json:"default_agent"`
+		Agent        map[string]struct {
+			Mode       string            `json:"mode"`
+			Hidden     bool              `json:"hidden"`
+			Permission map[string]string `json:"permission"`
+		} `json:"agent"`
+		Plugins  []json.RawMessage `json:"plugins"`
+		Provider map[string]struct {
+			Models map[string]struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		} `json:"provider"`
+	}
+	doc, err := openDocument(res.text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(doc.value(nil), &cfg); err != nil {
+		t.Fatalf("the merged opencode.json does not parse: %v", err)
+	}
+	if cfg.DefaultAgent != "Chat" {
+		t.Errorf("default_agent = %q, want Chat", cfg.DefaultAgent)
+	}
+	if c := cfg.Agent["Chat"]; c.Mode != "primary" || c.Hidden || c.Permission["question"] != "allow" {
+		t.Errorf("agent Chat = %+v", c)
+	}
+	if !cfg.Agent["build"].Hidden {
+		t.Error("build is not hidden")
+	}
+	if len(cfg.Plugins) == 0 {
+		t.Error("no plugins after the merge")
+	}
+	models := cfg.Provider["llmrouter"].Models
+	if models["rhapsody-4.1"].Name != "Rhapsody 4.1" || models["canto-4"].Name != "Canto 4" {
+		t.Errorf("names: rhapsody %q, canto %q", models["rhapsody-4.1"].Name, models["canto-4"].Name)
+	}
+	for id, model := range models {
+		if strings.ContainsAny(model.Name, "()") {
+			t.Errorf("%s is named %q – no additions in brackets", id, model.Name)
+		}
+	}
+}

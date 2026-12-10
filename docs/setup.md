@@ -276,8 +276,8 @@ stimmt, wird nicht angefasst – ein Lauf ohne Abweichung lässt die Datei Byte 
 
 | Art | Im Manifest | Verhalten |
 |---|---|---|
-| Erzwungen | `settings` ohne `mode` (heute `$schema`, `enabled_providers`, `provider.llmrouter`) | wird immer auf den Soll-Stand gesetzt, als Ganzes: ein Modell, das dort nicht mehr steht, verschwindet |
-| Vorgabe | `settings` mit `"mode": "default"` (heute `model`, `small_model`) | wird gesetzt, wenn nichts dasteht, und folgt dem Manifest, solange der Wert noch der ist, den `brain-setup` zuletzt geschrieben hat. Hat der Nutzer ihn geändert, bleibt seiner |
+| Erzwungen | `settings` ohne `mode` (heute `$schema`, `enabled_providers`, `provider.llmrouter`, `agent.Chat`, `agent.build.hidden`) | wird immer auf den Soll-Stand gesetzt, als Ganzes: ein Modell, das dort nicht mehr steht, verschwindet |
+| Vorgabe | `settings` mit `"mode": "default"` (heute `model`, `small_model`, `default_agent`) | wird gesetzt, wenn nichts dasteht, und folgt dem Manifest, solange der Wert noch der ist, den `brain-setup` zuletzt geschrieben hat. Hat der Nutzer ihn geändert, bleibt seiner |
 | Plugins | `plugins` | ein Eintrag wird am Paket **ohne Version** erkannt (`…opencode4brain.git`, `…opencode4brain.git::path:wiki`, `…opencode4brain.git::path:make-it-click`) und samt Optionen ersetzt; fehlt er, kommt er ans Ende. Doppelte Einträge desselben Plugins gehen, ebenso ein Plugin, das aus dem Manifest verschwindet |
 | Alles andere | – | wird nie angefasst: weitere Provider (sie bleiben aber unsichtbar, siehe unten), MCP-Server, Tasten, Berechtigungen, eigene Plugins |
 
@@ -648,6 +648,16 @@ hineinpasst, blendet unten aus, damit klar ist, dass es weitergeht. Seit 0.22.9 
 Oberfläche im Fenster Deutsch („Beliebige Frage stellen, / für Befehle …“ statt „Ask anything, / for commands …“): `scheme.js`
 legt vor opencodes Skripten die Sprache `de` unter `opencode.global.dat:language` ab (opencode ≥ 2.5
 nimmt sonst die Sprache des Systems).
+Seit 0.23.0 (Beta-Manifest) heißt der Agent im Eingabefeld „Chat“ statt opencodes eingebautem
+„Build“: Das Manifest legt einen eigenen Hauptagenten `Chat` mit denselben Rechten an (opencode gibt
+jedem Agenten ohne eigene Regeln alles frei außer `.env`-Dateien; dazu `question: allow` wie bei
+`build`), macht ihn mit `default_agent` (Vorgabe) zum Standard und blendet `build` mit `hidden: true`
+aus. `build` bleibt bestehen: Agenten und ältere Chats, die ihn ausdrücklich nennen, laufen weiter.
+Einen Anzeigenamen für eingebaute Agenten kennt opencode 2.5.1 nicht. Die Modelle heißen ohne
+Zusatz in Klammern („Rhapsody 4.1“ statt „Rhapsody 4.1 (Standard)“, „Canto 4“ statt „Canto 4
+(Lokal)“), im Manifest wie im Router; welches Modell Vorgabe ist, sieht man daran, dass es in einem
+neuen Chat gewählt ist. Wo „lokal“ oder „Cloud“ für eine Entscheidung zählt, sagt es die Seite selbst
+(Übersetzungen: Lokal/Cloud; Wissen: „Canto 4 (lokal)“/„Rhapsody 4.1 (Cloud)“ in der Wahl).
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
 (Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
 Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien
@@ -1877,7 +1887,7 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Liste aus `uebersetzungen_modelle.go`), nie alles, was der Router für den Schlüssel hat:
   - Lokal: „Apple (auf dem M4)“ (Vorgabe) – je Auftrag Apple Translation (`apple-translate`) für eine
     schlichte Übersetzung, Apples Sprachmodell (`apple-fm-system`) für Stil, Sie/du, Verbessern und
-    andere Formulierungen, `apple-vision-ocr` für die Texterkennung –, dazu „Canto 4 (Lokal)“
+    andere Formulierungen, `apple-vision-ocr` für die Texterkennung –, dazu „Canto 4“
     (`canto-4` aus `opencode.json`, für alles).
   - Cloud: nur „Rhapsody 4.1“ (`rhapsody-4.1`).
   - Ein Eintrag, dessen Modell beim Router fehlt oder auf der falschen Seite steht (`is_local`),
@@ -1917,7 +1927,7 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   (Text und Tabelle) bleiben einmal.
 - **Namen aus `opencode.json`** (seit 0.21.2): `canto-4`, `rhapsody-4.1` usw. sind Namen im Anbieter
   `llmrouter` (`models`), keine Modelle des Routers. Die App bietet sie unter ihrem Namen an
-  („Canto 4 (Lokal)“), schickt die Aufträge an das Modell dahinter und nimmt dessen `is_local`.
+  („Canto 4“), schickt die Aufträge an das Modell dahinter und nimmt dessen `is_local`.
 - **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
   sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
   - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit
@@ -2012,7 +2022,7 @@ der App zum Auftrag aus `log.txt`), `result.json`, `screenshot.png` und die Erge
   Sprachnachricht; der Weg in die Cloud mit Rhapsody 4.1 (`cloud-…`); der Dialog im Fenster
   (`cloud-fenster-pii-pruefung`).
 - **Modelle:** jeder lokale Fall einmal mit „Apple (auf dem M4)“ (`…-apple`) und einmal mit
-  „Canto 4 (Lokal)“ (`…-canto4`); `vor-modelle` liest dafür nur die Modellnamen aus `opencode.json`.
+  „Canto 4“ (`…-canto4`); `vor-modelle` liest dafür nur die Modellnamen aus `opencode.json`.
 - **Prüfungen:** Ergebnis nicht leer und in der Zielsprache, Glossarbegriffe, Beträge, Daten, IBAN,
   BIC und Kennungen Zeichen für Zeichen wie im Original, Namen von Personen, Straßen und der Bank
   nicht übersetzt, „formell“ mit „Sehr geehrte…“, keine ⟦n⟧ und keine Platzhalter übrig; Dokumente: Absätze,

@@ -14,7 +14,7 @@ import (
 func TestUebersetzungenModelNamesFromOpencode(t *testing.T) {
 	e, f := uTestEnv(t)
 	os.WriteFile(e.configFile(), []byte(`{"provider":{"llmrouter":{"models":{
-		"canto-4":{"id":"qwen3.6-35b-a3b:16gb","name":"Canto 4 (Lokal)"},
+		"canto-4":{"id":"qwen3.6-35b-a3b:16gb","name":"Canto 4"},
 		"rhapsody-4.1":{"id":"deepseek-v4","name":"Rhapsody 4.1"},
 		"weg":{"id":"gibt-es-nicht"}}}}}`), 0o600)
 	a := &appServer{base: e}
@@ -23,7 +23,7 @@ func TestUebersetzungenModelNamesFromOpencode(t *testing.T) {
 	for _, m := range view["models"].([]uModel) {
 		names[m.ID] = m.Name
 	}
-	if names["canto-4"] != "Canto 4 (Lokal)" || names["qwen3.6-35b-a3b:16gb"] != "" || names["weg"] != "" {
+	if names["canto-4"] != "Canto 4" || names["qwen3.6-35b-a3b:16gb"] != "" || names["weg"] != "" {
 		t.Fatalf("local: %+v", view["models"])
 	}
 	e.uSaveSettings(uSettings{Target: "de", TextModel: "canto-4"})

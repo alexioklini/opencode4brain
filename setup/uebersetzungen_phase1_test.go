@@ -92,7 +92,7 @@ func uWithPII(t *testing.T, e *env) *uFakePII {
 	srv := httptest.NewServer(f.handler())
 	t.Cleanup(srv.Close)
 	cfg := e.configDir()
-	os.WriteFile(filepath.Join(cfg, "opencode.json"), []byte(`{"plugin": [["opencode4brain", {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}]], "provider": {"llmrouter": {"models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4 (Lokal)"}, "rhapsody-4.1": {"id": "deepseek-v4", "name": "Rhapsody 4.1"}}}}}`), 0o600)
+	os.WriteFile(filepath.Join(cfg, "opencode.json"), []byte(`{"plugin": [["opencode4brain", {"vaultURL": "{file:piivault.url}", "userKey": "{file:nutzer.key}"}]], "provider": {"llmrouter": {"models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4"}, "rhapsody-4.1": {"id": "deepseek-v4", "name": "Rhapsody 4.1"}}}}}`), 0o600)
 	os.WriteFile(filepath.Join(cfg, "piivault.url"), []byte(srv.URL+"\n"), 0o600)
 	os.WriteFile(filepath.Join(cfg, "nutzer.key"), []byte("nutzer\n"), 0o600)
 	return f

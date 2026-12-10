@@ -480,7 +480,7 @@ func (e *env) uModelList(fresh bool) ([]uModel, error) {
 }
 
 // uAliases: the models as opencode.json names them (provider llmrouter, e.g. canto-4 → the router's
-// qwen…:16gb, named »Canto 4 (Lokal)«). Local or cloud is the router's is_local of the model behind
+// qwen…:16gb, named »Canto 4«). Local or cloud is the router's is_local of the model behind
 // the name. The router's own entry stays usable but is not offered twice.
 func (e *env) uAliases(list []uModel) []uModel {
 	data, err := os.ReadFile(e.configFile())

@@ -181,7 +181,7 @@ func uTestEnv(t *testing.T) (*env, *uFakeRouter) {
 	os.WriteFile(filepath.Join(e.configDir(), "llmrouter.url"), []byte(srv.URL+"/v1\n"), 0o600)
 	os.WriteFile(filepath.Join(e.configDir(), "llmrouter.key"), []byte("geheim\n"), 0o600)
 	// The names of the models as opencode.json has them (the plugin's list names canto-4 and rhapsody-4.1).
-	os.WriteFile(e.configFile(), []byte(`{"provider": {"llmrouter": {"models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4 (Lokal)"}, "rhapsody-4.1": {"id": "deepseek-v4", "name": "Rhapsody 4.1"}}}}}`), 0o600)
+	os.WriteFile(e.configFile(), []byte(`{"provider": {"llmrouter": {"models": {"canto-4": {"id": "qwen3.6-35b-a3b:16gb", "name": "Canto 4"}, "rhapsody-4.1": {"id": "deepseek-v4", "name": "Rhapsody 4.1"}}}}}`), 0o600)
 	// The skill as the plugin installs it.
 	script, _ := filepath.Abs(filepath.Join("..", "uebersetzungen", "skills", "uebersetzen", "scripts", "uebersetzen.py"))
 	data, err := os.ReadFile(script)
