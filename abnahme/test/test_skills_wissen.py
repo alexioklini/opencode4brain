@@ -2,6 +2,7 @@
 wiki.py, failed calls, detours), and c_chat runs a case against a stand-in opencode and app –
 switching within the chat, a file the chat wrote, the model of every answer."""
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -77,6 +78,9 @@ class FakeChat:
             self.msgs += answer + [{"type": "idle"}]
             return {}
         if path.startswith("/api/session/ses_test/message"):
+            limit = re.search(r"limit=(\d+)", path)
+            if limit and int(limit.group(1)) > 200:  # opencode 2.5.1: 400 above 200 (mac-test, 2026-12-10)
+                raise RuntimeError("opencode 400 bei GET " + path)
             return {"data": self.msgs}
         return {}
 

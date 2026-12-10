@@ -152,7 +152,7 @@ def ensure(app, rep):
 # ---- the way the model went --------------------------------------------------------------------
 
 def messages(chat):
-    return listed(oc("GET", "/api/session/%s/message?order=asc&limit=500" % urllib.parse.quote(chat, safe="")))
+    return listed(oc("GET", "/api/session/%s/message?order=asc&limit=200" % urllib.parse.quote(chat, safe="")))
 
 
 def turns(chat):
