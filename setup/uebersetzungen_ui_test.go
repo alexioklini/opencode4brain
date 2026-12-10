@@ -19,7 +19,7 @@ const ctx = {
   icon: (n) => '<i ' + n + '>', tile: (n) => '<t ' + n + '>',
   pageHead: (t, s, a) => '<h1>' + t + '</h1>' + (a || ''),
   isView: (k) => ctx.state.view.kind === k, ago: () => 'vorhin', shortPath: (p) => p, baseName: (p) => p.split('/').pop(),
-  drawSide() {}, redrawPage() {}, toast() {}, $: () => null, store: () => '',
+  drawSide() {}, redrawPage() { ctx.redraws = (ctx.redraws || 0) + 1; }, toast() {}, $: () => null, store: () => '',
   api: (method, path, body) => { calls.push([method, path, body]); return Promise.resolve(path === 'uebersetzungen/start' ? { id: 'j1', kind: 'text', state: 'running' } : {}); },
 };
 vm.createContext(ctx);
@@ -50,6 +50,17 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg); process.
   calls.length = 0;
   await ctx.ueStart(true);
   check(calls[0][2].ue.live === true && calls[0][2].ue.replace === 'j1', 'live ' + JSON.stringify(calls[0]));
+  // While a button is pressed the page is not drawn anew (its click would be lost); on release it is.
+  ctx.redraws = 0;
+  ctx.uePress.down = true;
+  ctx.ueRedraw(); ctx.ueRedraw();
+  check(ctx.redraws === 0 && ctx.uePress.waiting, 'no redraw while pressed');
+  ctx.ueRelease();
+  await new Promise((r) => setTimeout(r, 5));
+  check(ctx.redraws === 1 && !ctx.uePress.waiting && !ctx.uePress.down, 'one redraw on release ' + ctx.redraws);
+  ctx.ueRelease();
+  await new Promise((r) => setTimeout(r, 5));
+  check(ctx.redraws === 1, 'a release without a held redraw draws nothing');
   // Changes of an improved text: removed words struck, new ones marked.
   const diff = ctx.ueDiff('Das ist ein gutes Text.', 'Das ist ein guter Text.');
   check(diff === 'Das ist ein <del>gutes</del><ins>guter</ins> Text.', 'diff ' + diff);

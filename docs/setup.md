@@ -1426,7 +1426,8 @@ Ein Agent hat eine **Eingabe** (die Felder vor dem Start, bisher „Formular“)
 ## 15. Wissen: Sammlungen verwalten (seit 0.10.0; eine Art Sammlung seit 0.13.0)
 
 Unter **Wissen** in der Seitenleiste verwaltet die App die Sammlungen des Plugins
-`opencode-wiki` ([`wiki.md`](wiki.md)), mit Knöpfen statt mit `/wiki …` im Chat. Seit 0.13.0 gibt es
+`opencode-wiki` ([`wiki.md`](wiki.md)), mit Knöpfen statt mit `/wiki …` im Chat. In der Liste öffnet
+der Name eine Sammlung wie „Öffnen“ (seit 0.22.9). Seit 0.13.0 gibt es
 nur noch eine Art: Eine Sammlung hat einen Speicherort und beliebig viele Quellen (Ordner mit
 Filtern oder einzelne Dateien), die am Ort gelesen werden. Ihre Dateien sind immer aufgelistet;
 Zusammenfassungen schreibt das Modell nur für gewählte Dateiarten oder Dateien und nur auf
@@ -1496,7 +1497,8 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
 - **Danach zusammenfassen** (`summarize` im Zeitplan, seit 0.22.7): Mit „Neue Dateien“ bzw. „Neue
   und veraltete Dateien“ lautet der Befehl `brain-setup wissen sync N --zusammenfassen=new|all
   --modell=canto-4|rhapsody-4.1` (eine Änderung der Wahl ändert die Automation; ein älterer Zeitplan
-  ohne Modell nimmt Canto 4). Nach einem gelungenen Abgleich fragt er `pending --wiki N` ab: `new`
+  ohne Modell nimmt Canto 4; bis 0.22.8 gingen die Werte dieser beiden Angaben beim Einlesen
+  verloren, die Automation glich nur ab). Nach einem gelungenen Abgleich fragt er `pending --wiki N` ab: `new`
   nimmt nur „Fehlt“ (`miss`), `all` erst diese, dann „Veraltet“ (`old`); höchstens 40 Dateien je
   Lauf, der Rest wartet auf den nächsten. Wartet nichts davon, startet nichts. Sonst öffnet er
   denselben Auftrag wie „Zusammenfassen“ (Ingest, nur diese Sammlung an, die Dateien einzeln
@@ -1839,7 +1841,9 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
 - **Laufende Aufträge** (seit 0.21.3): oben auf der Seite die Leiste „Läuft“ – je Auftrag Bereich
   (Text, Verbessern, Dokument, Audio, Bild), kurzer Titel, Sprachen, Lokal/Cloud, Fortschritt
   („12 von 30“ bei Dokumenten, nach Stücken), Zeit seit dem Start und „Abbrechen“; ein Klick öffnet
-  den Auftrag in seinem Reiter. Auch Aufträge aus dem Skill oder der API stehen dort. Ein Reiter mit
+  den Auftrag in seinem Reiter. Solange eine Maustaste gedrückt ist, wird die Seite nicht neu
+  gezeichnet (seit 0.22.9; vorher konnte ein Fortschritt „Abbrechen“ zwischen Drücken und Loslassen
+  ersetzen, der Klick ging verloren). Auch Aufträge aus dem Skill oder der API stehen dort. Ein Reiter mit
   laufendem Auftrag trägt einen Punkt; das Drehsymbol im Menü nennt beim Darüberfahren die Aufträge
   („2 Übersetzungen laufen: …“). Jeder Auftrag schreibt Beginn, Schritte und Ende (nie den Text) in
   `~/.brain-setup/log.txt` („Übersetzungen <Auftrag> [<Korrelations-ID>]: …“).

@@ -91,7 +91,9 @@ func parseOptions(args []string, withValue ...string) (*options, error) {
 			o.flags[name] = append(o.flags[name], value)
 			continue
 		}
-		o.flags[name] = append(o.flags[name], "")
+		// An option not listed above keeps a value written with »=« (it is never lost); without
+		// one it is a switch.
+		o.flags[name] = append(o.flags[name], value)
 	}
 	return o, nil
 }
@@ -116,7 +118,7 @@ func dispatch(e *env, args []string) int {
 	if len(args) > 0 {
 		command, args = args[0], args[1:]
 	}
-	o, err := parseOptions(args, "source", "channel", "platform", "key", "version", "trigger", "note", "values", "token", "url", "listen", "to", "data")
+	o, err := parseOptions(args, "source", "channel", "platform", "key", "version", "trigger", "note", "values", "token", "url", "listen", "to", "data", "execution", "zusammenfassen", "modell")
 	if err != nil {
 		fmt.Fprintln(e.out, err)
 		return exitProblem

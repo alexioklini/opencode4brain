@@ -161,7 +161,8 @@ function wissensPage() {
     var job = jobOf(w.name);
     var sub = wScope(w) + ' · ' + (w.exists === false ? 'nicht erreichbar' : wFiles(w.files));
     return '<div class="list-row w-row">' + wIcon() +
-      '<span class="list-main"><b>' + esc(w.name) + '</b><span class="muted">' + esc(job && job.running ? 'wird aufgenommen …' : sub) + '</span></span>' +
+      // The name opens the collection too (a button: reachable with the keyboard).
+      '<button class="list-main w-row-open" data-wiki="' + esc(w.name) + '"><b>' + esc(w.name) + '</b><span class="muted">' + esc(job && job.running ? 'wird aufgenommen …' : sub) + '</span></button>' +
       '<span class="list-side">' + wModeSelect(w, 'data-wmode="' + esc(w.name) + '" aria-label="Im Chat"') + '</span>' +
       '<button class="btn btn-sm" data-wiki="' + esc(w.name) + '">Öffnen</button></div>';
   }).join('') + '</div>'

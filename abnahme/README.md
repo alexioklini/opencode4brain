@@ -10,6 +10,9 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
 - **Ein Fall je InfraScout-Auftrag.** Nach jedem Fall werden Ausgabe, Protokoll und Dateien
   angesehen, erst dann kommt der nächste. `--alle` ist nur für die Entwicklung.
 - **Nur erfundene Daten** (`<bereich>/daten/`): erfundene Namen, Konten, Adressen.
+- **Prüfungen vom Host lesen nichts in `~/Documents` oder `~/Downloads` des Gasts** (auch kein
+  `ls`/`find`): macOS fragt dann „OSMates Agent möchte Zugriff auf …“, und der nächste GUI-Fall
+  scheitert an dieser Abfrage. Ergebnisse liegen in `/Users/Shared/abn` bzw. `C:\Users\Public\abn`.
 - **Keine Geheimnisse.** Port und Token kommen aus `~/.brain-setup/app.json` und werden nie
   ausgegeben; jede Zeile eines Berichts läuft durch `mask()` (`lib/runner.py`).
 - **Jeder Fall steht für sich.** Er stellt seine Einstellungen und PII-Entscheidungen selbst her und

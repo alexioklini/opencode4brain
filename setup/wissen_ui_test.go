@@ -77,6 +77,11 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg + ' calls=
   check(/id="w-desc" value="Akten"/.test(ctx.descCard('Akten', true)), 'description field');
   check(ctx.descCard('Akten <b>', false).includes('Akten &lt;b&gt;') && !ctx.descCard('Akten', false).includes('w-desc'), 'description text');
   check(ctx.descCard('', false) === '', 'no description, no card');
+  // The list: the name opens the collection (a button, so also with the keyboard), as »Öffnen« does.
+  Object.assign(ctx, { pageHead: (t) => '<h1>' + t + '</h1>', icon: () => '', tile: () => '', jobOf: () => null, num: { format: (n) => String(n) } });
+  ctx.state.wissen = { wikis: [{ name: 'Abnahme Handbuch', files: 6, managed: false }] };
+  const page = ctx.wissensPage();
+  check(/<button class="list-main w-row-open" data-wiki="Abnahme Handbuch"><b>Abnahme Handbuch<\/b>/.test(page) && /data-wiki="Abnahme Handbuch">Öffnen/.test(page), 'name opens ' + page);
   console.log(process.exitCode ? 'failed' : 'ok');
 })();
 `

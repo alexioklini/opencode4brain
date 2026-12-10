@@ -87,6 +87,10 @@ function ueRunStrip() {
 }
 // The time beside a running job counts on without drawing the page anew.
 if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', function () { uePress.down = true; }, true);
+  ['pointerup', 'pointercancel'].forEach(function (type) {
+    document.addEventListener(type, ueRelease, true);
+  });
   setInterval(function () {
     document.querySelectorAll('[data-ue-since]').forEach(function (el) { el.textContent = ueSince(el.dataset.ueSince); });
   }, 1000);
@@ -301,7 +305,19 @@ function uePage() {
   return '<div class="ue-page">' + head + warn + tabs + ueOptions(d, j) + body + ueHistory(d) + '</div>';
 }
 // ueRedraw keeps the text being typed and its place.
+// While a button is pressed the page is not drawn anew: a job's progress arrives several times a
+// second, and a button replaced between press and release loses its click (»Abbrechen« in »Läuft«,
+// beta 94). The redraw follows on release.
+var uePress = { down: false, waiting: false };
+function ueRelease() {
+  uePress.down = false;
+  if (!uePress.waiting) return;
+  uePress.waiting = false;
+  // after the click this release belongs to
+  setTimeout(function () { if (isView('uebersetzungen')) ueRedraw(); }, 0);
+}
 function ueRedraw() {
+  if (uePress.down) { uePress.waiting = true; return; }
   var t = $('ue-text'), pos = t ? t.selectionStart : null, focus = t && document.activeElement === t;
   if (t) ueState().text = t.value;
   redrawPage(['uebersetzungen']);

@@ -684,3 +684,30 @@ func TestWissenCentralKeptByItsHeads(t *testing.T) {
 		t.Errorf("sync by a former head: %d %s", code, out.String())
 	}
 }
+
+// The automation's own command line, through the real entry: the values of --zusammenfassen
+// and --modell reach the command (beta 94, mac-test: they were dropped, nothing was summarised).
+func TestWissenSyncCommandLineKeepsItsValues(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	d.write(fakeWiki, ".config", "opencode", "skills", "llm-wiki", "scripts", "wiki.py")
+	d.write(`[{"name": "akte-steiner", "path": "/x"}]`, "fake", "wikis")
+	// Only an outdated file waits: »new« has nothing to do and says so – which it only reaches
+	// when the value arrived.
+	d.write(`[{"status": "old", "original": "/x/a.pdf"}]`, "fake", "pending")
+	for _, args := range [][]string{
+		{"wissen", "sync", "akte-steiner", "--zusammenfassen=new", "--modell=canto-4"},
+		{"wissen", "sync", "akte-steiner", "--zusammenfassen", "new", "--modell", "canto-4"},
+	} {
+		d.expect(d.run(args...), exitOK)
+		if !strings.Contains(d.out.String(), "nichts zusammenzufassen") {
+			t.Errorf("%v: the summary was not asked for:\n%s", args, d.out.String())
+		}
+	}
+	// A wrong value is seen, not swallowed.
+	d.expect(d.run("wissen", "sync", "akte-steiner", "--zusammenfassen=new", "--modell=gpt-9"), exitProblem)
+	d.expect(d.run("wissen", "sync", "akte-steiner", "--zusammenfassen=alles"), exitProblem)
+}
