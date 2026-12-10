@@ -74,7 +74,7 @@ func TestSkillsListAndOrigin(t *testing.T) {
 		t.Fatalf("%d skills: %+v", len(list), list)
 	}
 	for id, want := range map[string]skillView{
-		"office-files":  {Name: "Office-Dateien", Description: "Word, Excel, PowerPoint und PDF lesen und ändern", Given: true, Version: "0.19.1", Mode: "always", Text: "# Office\n\nText."},
+		"office-files":  {Name: "Office-Dateien", Description: "Word, Excel, PowerPoint, PDF bearbeiten", Given: true, Version: "0.19.1", Mode: "always", Text: "# Office\n\nText."},
 		"llm-wiki":      {Name: "Wissen", Description: "Sammlungen durchsuchen und ergänzen", Given: true, Version: "2.0.0", Mode: "always", Text: "Wiki."},
 		"brain-agenten": {Name: "Agenten", Description: "Agenten anlegen und ändern", Given: true, Version: "0.16.1", Mode: "always", Text: "# Own specialised agents"},
 		"kredit":        {Name: "kredit", Description: "Eigene Prüfliste für Voten", Mode: "ask", Dir: filepath.Join(skills, "kredit"), Text: "Prüfe jedes Votum."},

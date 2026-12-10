@@ -1,6 +1,6 @@
 {
   "name": "opencode-konnektoren",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Skills and connectors per chat for opencode in the terminal and the desktop app: /skills and /konnektoren choose what takes part in one chat, kept in the session's own rules so the start of the conversation stays unchanged",
   "type": "module",
   "license": "UNLICENSED",

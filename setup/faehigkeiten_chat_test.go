@@ -459,7 +459,7 @@ func TestSkillsOfAChat(t *testing.T) {
 	if len(items) != 4 || items["aus"].Name != "" {
 		t.Fatalf("items: %+v", items)
 	}
-	if o := items["office-files"]; o.Title != "Office-Dateien" || o.Description != "Word, Excel, PowerPoint und PDF lesen und ändern" || !o.On || !o.Preset {
+	if o := items["office-files"]; o.Title != "Office-Dateien" || o.Description != "Word, Excel, PowerPoint, PDF bearbeiten" || !o.On || !o.Preset {
 		t.Errorf("a given skill: %+v", o)
 	}
 	if k := items["kredit"]; k.Title != "kredit" || k.Description != "Eigene kredit" || k.On || k.Preset {

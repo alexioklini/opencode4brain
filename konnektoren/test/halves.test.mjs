@@ -100,9 +100,9 @@ test("terminal /skills: groups, Enter switches and writes the session's rule, ct
     () => undefined)
   assert.equal(app.dialogs[0].title, "Skills in diesem Chat")
   assert.equal(app.dialogs[0].placeholder, "Suchen")
-  assert.deepEqual(rows(app.dialogs[0]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Office-Dateien [an] Word, Excel, PowerPoint und PDF lesen und ändern", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen", "Nicht dabei: Mein Skill [aus] Prüft Kreditanträge auf Vollständigkeit"])
+  assert.deepEqual(rows(app.dialogs[0]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Office-Dateien [an] Word, Excel, PowerPoint, PDF bearbeiten", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen", "Nicht dabei: Mein Skill [aus] Prüft Kreditanträge auf Vollständigkeit"])
   assert.deepEqual(app.dialogs[0].actions, [], "nothing to reset yet")
-  assert.deepEqual(rows(app.dialogs[1]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen", "Nicht dabei: Mein Skill [aus] Prüft Kreditanträge auf Vollständigkeit", "Nicht dabei: Office-Dateien [aus] Word, Excel, PowerPoint und PDF lesen und ändern"])
+  assert.deepEqual(rows(app.dialogs[1]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen", "Nicht dabei: Mein Skill [aus] Prüft Kreditanträge auf Vollständigkeit", "Nicht dabei: Office-Dateien [aus] Word, Excel, PowerPoint, PDF bearbeiten"])
   assert.equal(app.dialogs[1].current, "office-files", "the cursor stays on what was switched")
   assert.equal(app.dialogs[1].actions[0].bind, "ctrl+r")
   assert.deepEqual(rows(app.dialogs[2]).filter((row) => row.startsWith("Dabei")), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Mein Skill [an] Prüft Kreditanträge auf Vollständigkeit", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen"])
@@ -147,8 +147,8 @@ test("terminal: a suggested „always“ is switched off like any other (an old 
   fs.writeFileSync(path.join(process.env.XDG_CONFIG_HOME, "opencode", "brain-faehigkeiten.json"),
     JSON.stringify({ skills: { eigener: "off", abgeschaltet: "off" }, defaults: { skills: { "office-files": "always" } }, fixed: { skills: { "office-files": "always" } } }))
   await app.run("skills-chat", () => "office-files", () => undefined)
-  assert.deepEqual(rows(app.dialogs[0]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Office-Dateien [an] Word, Excel, PowerPoint und PDF lesen und ändern", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen"])
-  assert.deepEqual(rows(app.dialogs[1]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen", "Nicht dabei: Office-Dateien [aus] Word, Excel, PowerPoint und PDF lesen und ändern"])
+  assert.deepEqual(rows(app.dialogs[0]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Office-Dateien [an] Word, Excel, PowerPoint, PDF bearbeiten", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen"])
+  assert.deepEqual(rows(app.dialogs[1]), ["Dabei: Agenten [an] Agenten anlegen und ändern", "Dabei: Wissen [an] Sammlungen durchsuchen und ergänzen", "Nicht dabei: Office-Dateien [aus] Word, Excel, PowerPoint, PDF bearbeiten"])
   assert.deepEqual(app.client.calls.filter((call) => call[0] === "update").map((call) => call[2]), [[{ action: "skill", resource: "office-files", effect: "deny" }]])
   assert.deepEqual(app.toasts, [])
   fs.rmSync(base, { recursive: true, force: true })
@@ -232,14 +232,14 @@ test("desktop: the two commands, and the window with search, groups, switches an
     ["skills-chat", "skills-chat", "Skills in diesem Chat", "session"], ["konnektoren", "konnektoren", "Konnektoren in diesem Chat", "session"]])
   await app.open("skills-chat")
   assert.equal(app.host.children[0].title, "Skills in diesem Chat")
-  assert.equal(app.host.text, "Dabei Agenten Agenten anlegen und ändern Office-Dateien Word, Excel, PowerPoint und PDF lesen und ändern Wissen Sammlungen durchsuchen und ergänzen Nicht dabei Mein Skill Prüft Kreditanträge auf Vollständigkeit Schließen")
+  assert.equal(app.host.text, "Dabei Agenten Agenten anlegen und ändern Office-Dateien Word, Excel, PowerPoint, PDF bearbeiten Wissen Sammlungen durchsuchen und ergänzen Nicht dabei Mein Skill Prüft Kreditanträge auf Vollständigkeit Schließen")
   assert.deepEqual(app.switches().map((node) => [node.attributes["aria-label"], node.attributes["aria-checked"]]),
     [["Agenten", "true"], ["Office-Dateien", "true"], ["Wissen", "true"], ["Mein Skill", "false"]])
   assert.equal(app.button("Zurücksetzen"), undefined)
 
   await app.flip("Wissen")
   assert.deepEqual(app.client.rules("root"), [{ action: "skill", resource: "llm-wiki", effect: "deny" }])
-  assert.equal(app.host.text, "Dabei Agenten Agenten anlegen und ändern Office-Dateien Word, Excel, PowerPoint und PDF lesen und ändern Nicht dabei Mein Skill Prüft Kreditanträge auf Vollständigkeit Wissen Sammlungen durchsuchen und ergänzen Zurücksetzen Schließen")
+  assert.equal(app.host.text, "Dabei Agenten Agenten anlegen und ändern Office-Dateien Word, Excel, PowerPoint, PDF bearbeiten Nicht dabei Mein Skill Prüft Kreditanträge auf Vollständigkeit Wissen Sammlungen durchsuchen und ergänzen Zurücksetzen Schließen")
 
   const search = app.host.find((node) => node.tag === "input")[0]
   search.value = "office"

@@ -76,7 +76,7 @@ test("taking part: „always“ unless denied, „ask“ only when allowed; fore
 test("skills: ours with their names and „always“, others „ask“, „Aus“ is not listed", () => {
   const entries = byID(core.konnSkillEntries(SKILLS, core.konnParseLevels(LEVELS), MARKED, [core.konnRule("skill", "eigener", "allow")]))
   assert.deepEqual(Object.keys(entries).sort(), ["brain-agenten", "eigener", "llm-wiki", "office-files"])
-  assert.deepEqual(entries["office-files"], { id: "office-files", name: "Office-Dateien", note: "Word, Excel, PowerPoint und PDF lesen und ändern", mode: "always", on: true })
+  assert.deepEqual(entries["office-files"], { id: "office-files", name: "Office-Dateien", note: "Word, Excel, PowerPoint, PDF bearbeiten", mode: "always", on: true })
   assert.equal(entries["llm-wiki"].name, "Wissen")
   assert.deepEqual([entries["brain-agenten"].name, entries["brain-agenten"].mode], ["Agenten", "always"], "brain-setup's line in the text marks it")
   assert.deepEqual(entries.eigener, { id: "eigener", name: "Mein Skill", note: "Prüft Kreditanträge auf Vollständigkeit", mode: "ask", on: true })

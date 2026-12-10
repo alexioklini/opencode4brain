@@ -26,7 +26,7 @@ const KONN_SKILL_TITLES = {
 }
 // What each of them is for, in one line – the same as in the app (setup/faehigkeiten.go, givenSkillNames).
 const KONN_SKILL_HINTS = {
-  "office-files": "Word, Excel, PowerPoint und PDF lesen und ändern",
+  "office-files": "Word, Excel, PowerPoint, PDF bearbeiten",
   "office-create": "Neue Dokumente im Layout der Bank",
   "llm-wiki": "Sammlungen durchsuchen und ergänzen",
   "brain-ansichten": "KI-Applikationen und Rückfragen",
