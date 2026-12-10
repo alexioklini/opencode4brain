@@ -25,6 +25,8 @@
     {"pruefe_text": "Canto 4"},
     {"pruefe_text": "Höchstens 40 Dateien"},
     {"screenshot": "handbuch"},
+    {"klicke": "Wissen", "linkes": true},
+    {"warte_auf_text": "Abnahme Team", "max_s": 15},
     {"klicke": "Abnahme Team", "linkes": true},
     {"warte_auf_text": "Gepflegt von", "max_s": 20},
     {"pruefe_text": "Team-Verantwortliche"},

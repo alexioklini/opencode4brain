@@ -397,7 +397,8 @@ def c_unattended(app, rep, fall):
 
 
 def c_central(app, rep, fall):
-    for name, scope, _, _ in CENTRAL:
+    # Only the collections the test user does not keep (the test team's own one is allowed).
+    for name, scope, _, _ in [c for c in CENTRAL if c[0] != KEPT]:
         d = detail(app, name)
         status = d.get("status") or {}
         rep.check("%s: nur lesen" % name, "zentral (%s), nicht pflegbar" % scope,
