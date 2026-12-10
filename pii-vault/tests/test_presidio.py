@@ -584,3 +584,9 @@ def test_dates_decimals_and_reference_numbers_are_no_phone_numbers(detector):
                          ("Mobil 0676-555-0102", "0676-555-0102"), ("Hotline 0800.123456", "0800.123456"),
                          ("Bitte unter 0664 1234567 melden", "0664 1234567")):
         assert phones(text) == [number], text
+
+
+def test_isin_and_its_label_are_no_personal_data(detector):
+    # ISINs name securities, not people; the label in front is no company (»Fonds ISIN« was one).
+    for text in ("Fonds ISIN AT0000A0E9W5 kaufen", "ISIN DE0005140008 im Depot", "WKN 514000, ISIN IE00B4L5Y983"):
+        assert detector.analyze(text, "full") == [], text

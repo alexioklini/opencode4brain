@@ -303,6 +303,9 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
         # For an organisation only both together: "T-Mobile" and "Hypo-Alpe-Adria" are companies.
         if entity_type == "ORGANIZATION" and re.search(r"(?:^|\s)[A-ZÄÖÜ]{1,5}-\w+-\w", text):
             return False
+        # Fonds ISIN, WKN-Liste: the name of a securities or account number is no company, person or place.
+        if entity_type in ("ORGANIZATION", "PERSON", "LOCATION") and re.search(r"(?<![A-Za-z])(?:ISIN|WKN|LEI|IBAN|BIC)(?![A-Za-z])", text):
+            return False
         # kunde.txt, example.org, v1.2: a dot inside a word is a file or host name, not a person or place.
         if re.search(r"\w\.\w", text) and entity_type != "ORGANIZATION":
             return False
