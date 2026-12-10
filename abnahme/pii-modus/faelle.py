@@ -269,6 +269,39 @@ def c_auto_and_back(app, rep, fall):
     return {"chat": chat, "back": back}
 
 
+def c_auto_keep(app, rep, fall):
+    set_default(app, "ask")
+    made = STATE["chats"]
+    chat = new_chat(app, rep, made)
+    quoted = urllib.parse.quote(chat, safe="")
+    pii(app, "PUT", "/v1/sessions/%s/mode" % quoted, {"mode": "auto"})
+    send(rep, chat, DATA["chat"])
+    masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 60)
+    rep.check("Automatisch geschützt", "≥ 2", str((masked or {}).get("count", 0)), (masked or {}).get("count", 0) >= 2, component="PII")
+    if not wait_answer(rep, chat):
+        rep.fail("keine Antwort des Modells", "model")
+        return None
+    pii(app, "PUT", "/v1/sessions/%s/mode" % quoted, {"mode": "ask"})
+    kept = pii(app, "POST", "/v1/sessions/%s/mode/keep" % quoted, {})
+    rep.check("Behalten", "≥ 2 behalten, 0 offen", "%s behalten, %s offen" % (kept.get("kept"), kept.get("auto_values")),
+              (kept.get("kept") or 0) >= 2 and kept.get("auto_values") == 0, component="PII")
+    send(rep, chat, DATA["chat"])
+    ev = take_review(app, chat, 30)
+    rep.check("Nächste Nachricht: Prüfung", "keine", "kam" if ev else "keine", not ev, component="PII")
+    if ev:
+        decide_review(app, rep, ev["reviewID"])
+    answered = wait_answer(rep, chat, 2)
+    rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
+    other = new_chat(app, rep, made)
+    send(rep, other, DATA["chat"])
+    ev2 = take_review(app, other, 60)
+    rep.check("Neuer Chat: wie neu gefragt", "Prüfung kommt", "kommt" if ev2 else "nicht in 60 s", bool(ev2), component="PII")
+    if ev2:
+        decide_review(app, rep, ev2["reviewID"])
+        wait_answer(rep, other)
+    return {"chat": chat, "kept": kept}
+
+
 def c_own_wins(app, rep, fall):
     set_default(app, "auto")
     made = STATE["chats"]

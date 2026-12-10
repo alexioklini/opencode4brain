@@ -1029,7 +1029,10 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   Kommt eine solche Regel von Team oder allen neu dazu, deckt sie in automatischen Chats nichts auf.
 - **Zurück zu „Ich entscheide“:** Gab es im Chat automatisch gedeckte Werte, fragt die Oberfläche:
   „n Werte wurden in diesem Chat automatisch geschützt. Jetzt prüfen oder so behalten?“ –
-  „Prüfen“ öffnet `/pii`. Beim nächsten Aufruf kommen diese Werte wieder in den Prüfdialog.
+  „Prüfen“ öffnet `/pii`; ohne eigene Entscheidung kommen die Werte beim nächsten Aufruf wieder in
+  den Prüfdialog. „Behalten“ (ab Dienst 1.7.1, Plugin 0.21.4, brain-setup 0.22.6) lässt sie
+  gedeckt und entscheidet sie als „nur diesmal“: in diesem Chat nicht mehr gefragt, außerhalb nie
+  gemerkt (`POST /v1/sessions/{id}/mode/keep` → `{…, kept}`).
 - **Im Dienst:** Der Modus liegt je Chat in der Tabelle `session_modes` (`auto`, `chosen`).
   `PUT /v1/sessions/{id}/mode` `{mode: "auto"|"ask"}` setzt die Wahl des Chats,
   `GET …/mode` → `{mode, chosen, auto_values}`. In `POST /v1/anonymize` legt `auto: true|false`
@@ -1221,7 +1224,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
 | Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer seine eigenen, ab 1.5.6 mit `limit` auch die seiner Teams und für alle, mit `own` und `name`, gedeckte davon mit `hidden: true` ohne `text`/`norm_key`; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“; ab 1.5.6 seitenweise mit `limit`, `offset`, `q`, `level`, `decision`, `entity_type`, `sort`, `order`, Abschnitt 7.3), `POST /v1/decisions/reset-matching` (ab 1.5.6), `GET /v1/column-rules` (ab 1.5.6 mit `own`, mit `all=1` auch Team und alle), `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
-| Oberfläche | `/pii-modus`, Knopf „PII“ über dem Chat | `GET /v1/sessions/{id}/mode` → `{mode, chosen, auto_values}`; `PUT …/mode` `{mode}` (ab Dienst 1.7.0, Abschnitt 7.2.1) |
+| Oberfläche | `/pii-modus`, Knopf „PII“ über dem Chat | `GET /v1/sessions/{id}/mode` → `{mode, chosen, auto_values}`; `PUT …/mode` `{mode}` (ab Dienst 1.7.0, Abschnitt 7.2.1); `POST …/mode/keep` für „Behalten“ (ab 1.7.1) |
 | Wer Dateien vorab prüfen lässt (Projektkorpus, Wiki-Import) | wenn eine Datei dazukommt oder sich ändert | `POST /v1/prepare` `{items: [{ref, text}]}` → `{queued, refused, waiting}`; antwortet sofort. `ref` nennt die Datei, wie der Absender will (`wiki:projekt/datei.md`): ihre Funde bleiben, solange sie gehalten wird (Abschnitt 11) |
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
 | Oberfläche | `/pii-status` | `GET /v1/me` → `{admin: true}` oder `{admin: false, user: {id, name, display_name, teams}}` |

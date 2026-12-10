@@ -781,6 +781,22 @@ class Engine:
             self.store.event("session_mode", session_id, "", 0.0, mode=mode)
         return self.session_mode(session_id)
 
+    def keep_auto(self, session_id: str) -> dict:
+        """»Behalten« after switching back to »Ich entscheide« (1.7.1): the values this chat masked
+        without anybody deciding stay masked as decided »nur diesmal« – not asked again here, and,
+        like every chat-only decision, never remembered beyond this chat."""
+        with self.lock, self.store.batch():
+            vault = self.vault(session_id)
+            kept = 0
+            for entity in list(vault.entities.values()):
+                if entity.origin != "auto" or entity.status != "active":
+                    continue
+                vault.set_origin(entity, "once")
+                vault.note(entity.entity_type, entity.norm_key, "user", entity.surfaces[0] if entity.surfaces else "", decided=True)
+                kept += 1
+            self.store.event("keep_auto", session_id, "", 0.0, kept=kept)
+        return {**self.session_mode(session_id), "kept": kept}
+
     @staticmethod
     def _held(decision, auto: bool):
         """The decision that holds in a chat: in the mode »Automatisch schützen« a Fehlalarm of a

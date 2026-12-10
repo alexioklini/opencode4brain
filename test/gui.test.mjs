@@ -789,3 +789,19 @@ test("/pii-modus with a local model: the choices are greyed out, only »Schließ
   assert.ok(radios.every((radio) => radio.disabled))
   assert.deepEqual(app.host.find((node) => node.tag === "button").map((node) => node.textContent), ["Schließen"])
 })
+
+test("/pii-modus: »Behalten« after switching back keeps the automatic values as decided for this chat", async () => {
+  const app = start()
+  app.state.mode = "auto"
+  await app.settle()
+  const button = (label) => app.host.find((node) => node.tag === "button" && node.textContent === label)[0]
+  app.commands.find((command) => command.id === "mode").run()
+  await app.settle()
+  app.host.find((node) => node.tag === "input")[0].onchange()
+  await button("Übernehmen").click()
+  await app.settle()
+  await button("Behalten").click()
+  await app.settle()
+  assert.ok(app.calls.some((call) => call.path === "/v1/sessions/ses_1/mode/keep"))
+  assert.ok(!app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
+})

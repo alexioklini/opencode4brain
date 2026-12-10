@@ -55,6 +55,7 @@ var piiRoutes = []struct {
 	// »Ich entscheide« or »Automatisch schützen« for one chat (the switch in the chat's bar)
 	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode$`)},
 	{"PUT", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode$`)},
+	{"POST", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode/keep$`)},
 }
 
 // piiMaxPath: the longest path the window may send (the remembered decisions with the longest search).

@@ -348,6 +348,13 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         own(request, session_id, claim=True)
         return engine.set_session_mode(session_id, body.mode)
 
+    @app.post("/v1/sessions/{session_id}/mode/keep", dependencies=guard)
+    def keep_auto(session_id: str, request: Request):
+        """»Behalten«: the chat's automatically masked values stay masked, decided »nur diesmal« (1.7.1)."""
+        check(level(session_id) == "session", "ungültige Chat-Kennung")
+        own(request, session_id, claim=True)
+        return engine.keep_auto(session_id)
+
     @app.get("/v1/sessions/{session_id}/findings", dependencies=guard)
     def findings(session_id: str, request: Request, limit: int | None = None, offset: int = 0,
                  columns: str = "", type: str = "", column: str = Query("", pattern=r"^[A-Za-z0-9_-]{0,80}$")):

@@ -284,7 +284,9 @@ break or a hyphen. A chat whose title would come from a cloud model is named
 Per chat: **Ich entscheide** (new findings go to the review, the request waits) or
 **Automatisch** (new findings are masked at once, nobody is asked; a short notice says how many).
 Nothing automatic is remembered, and a false alarm of a team or of all does not unmask a value in
-such a chat. Back to "Ich entscheide", it offers to look at the values masked without a decision.
+such a chat. Back to "Ich entscheide", it offers to look at the values masked without a decision
+("Prüfen") or to keep them ("Behalten": they stay masked as decided for this chat only and are not
+asked again; since PII service 1.7.1).
 In the app the same switch sits on the "PII" button above the chat; the default for new chats is
 under Einstellungen. Not offered when the administrator set `review: false`, `autoReview: false`
 or `protect: false`; greyed out while the chat's model is a local one (nothing is checked then). Needs PII service 1.7.0. Details: `docs/pii-schutz.md` section 7.2.1.

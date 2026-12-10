@@ -94,7 +94,10 @@ picks the mode per text.
   how many values the request masked without a decision. Nothing automatic becomes a decision.
   The user's choice per chat: `PUT /v1/sessions/{id}/mode` `{"mode": "auto"|"ask"}`, read with
   `GET …/mode` → `{mode, chosen, auto_values}`. A request without `auto` takes the chat's own
-  choice, else `auto_default` (the default for new chats the plugin sends).
+  choice, else `auto_default` (the default for new chats the plugin sends). Since 1.7.1,
+  `POST /v1/sessions/{id}/mode/keep` (»Behalten« after switching back) turns the chat's
+  automatically masked values into decisions »nur diesmal«: still masked, not asked again in this
+  chat, never remembered beyond it; the answer adds `kept`.
 - **A finding ends with its line** (since 1.6.2): a person, organisation, place, address or
   customer number does not reach over a line break that ends a unit of its own – the next line is
   an address line (street with number, postal code with town) or a complete company with its legal

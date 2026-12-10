@@ -1187,6 +1187,8 @@ function createVaultClient(transport) {
         ...(mode && mode.autoDefault ? { auto_default: true } : {}) }),
     mode: (sessionID) => call("GET", "/v1/sessions/" + encodeURIComponent(sessionID) + "/mode"),
     setMode: (sessionID, mode) => call("PUT", "/v1/sessions/" + encodeURIComponent(sessionID) + "/mode", { mode }),
+    // »Behalten«: the chat's automatically masked values stay masked, decided »nur diesmal« (service 1.7.1).
+    keepAuto: (sessionID) => call("POST", "/v1/sessions/" + encodeURIComponent(sessionID) + "/mode/keep", {}),
     deanonymize: async (sessionID, texts) => (await call("POST", "/v1/deanonymize", { session_id: sessionID, texts })).texts,
     // `only`: the placeholders a request to the model carried; a chat with a large table holds
     // tens of thousands. A service before 1.4.0 has no such route: the whole list is fetched.

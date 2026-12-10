@@ -951,7 +951,7 @@ exports.default = Plugin.define({
       openDialog("Neue Funde in diesem Chat", "normal", (view) => {
         if (state.left > 0) {
           view.root.append(el("div", "", piiRevisitQuestion(state.left)))
-          view.button(view.footer, "Behalten", "ghost", () => view.close())
+          view.button(view.footer, "Behalten", "ghost", () => { view.close(); vault.keepAuto(sessionID).catch(() => {}) })
           view.button(view.footer, "Prüfen", "contrast", () => { view.close(); setTimeout(() => openFindings(sessionID, server), 0) })
           return
         }

@@ -754,6 +754,7 @@ const plugin = {
           const look = await ctx.ui.dialog.confirm({ title: "PII-Schutz",
             message: piiRevisitQuestion(after.auto_values), label: { confirm: "Prüfen", cancel: "Behalten" } })
           if (look) await findingsPanel(sessionID)
+          else await vault.keepAuto(sessionID)
         }
       } catch (error) {
         say(String((error && error.message) || error), "error")

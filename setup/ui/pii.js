@@ -734,7 +734,7 @@ function piiRevisit(chatID, count) {
   if (piiState.open) return;
   piiDialog('revisit', 'PII-Schutz', function (view) {
     view.body.append(piiEl('div', '', BrainPII.piiRevisitQuestion(count)));
-    piiButton(view.foot, 'Behalten', '', view.close);
+    piiButton(view.foot, 'Behalten', '', function () { view.close(); piiVault.keepAuto(chatID).catch(function () { /* asked again next time */ }); });
     piiButton(view.foot, 'Prüfen', 'btn-primary', function () { view.close(); piiFindings(chatID); });
   });
 }

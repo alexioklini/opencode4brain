@@ -211,6 +211,13 @@ func TestPiiModeSwitchAndDefault(t *testing.T) {
 	if len(seen) != 2 || seen[1] != `PUT /v1/sessions/ses_1/mode {"mode":"auto"}` {
 		t.Errorf("at the vault: %q", seen)
 	}
+	// »Behalten« after switching back (service 1.7.1).
+	if code, _ := post("pii", map[string]any{"pii": map[string]string{"method": "POST", "path": "/v1/sessions/ses_1/mode/keep", "body": `{}`}}); code != 200 {
+		t.Errorf("keep refused: %d", code)
+	}
+	if len(seen) != 3 || !strings.HasPrefix(seen[2], "POST /v1/sessions/ses_1/mode/keep") {
+		t.Errorf("keep at the vault: %q", seen)
+	}
 	if code, out := post("piichat", map[string]string{"what": "auto"}); code != 200 || out["chatAuto"] != true {
 		t.Fatalf("default: %d %v", code, out)
 	}

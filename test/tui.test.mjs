@@ -558,3 +558,16 @@ test("/pii-modus with a local model: nothing to choose, a note instead", async (
   assert.deepEqual(app.toasts.map((toast) => toast.message), ["Lokales Modell – die Nachrichten dieses Chats werden nicht geprüft."])
   assert.ok(!app.calls.some((call) => call.path.endsWith("/mode")))
 })
+
+test("/pii-modus: »Behalten« after switching back keeps the automatic values as decided for this chat", async () => {
+  const app = start()
+  app.state.mode = "auto"
+  app.run("opencode4brain.mode")
+  await app.dialog()
+  await app.choose("ask")
+  await app.dialog()
+  await app.choose(false)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.ok(app.calls.some((call) => call.path === "/v1/sessions/ses_1/mode/keep"))
+  assert.ok(!app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
+})

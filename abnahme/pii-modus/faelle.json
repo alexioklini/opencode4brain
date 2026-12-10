@@ -7,6 +7,8 @@
    "expected": "Keine Prüfung; Meldung mit mindestens 2 Werten; Modell antwortet; Chat im Dienst automatisch, nicht selbst gewählt; Werte gedeckt und offen", "code": "c_auto_default"},
   {"id": "chat-automatisch-und-zurueck", "title": "Ein Chat auf »Automatisch« und zurück: danach werden die Werte gefragt", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,
    "expected": "Automatisch: keine Prüfung; zurück auf »Ich entscheide«: auto_values ≥ 2, die nächste Nachricht bringt eine Prüfung mit diesen Werten", "code": "c_auto_and_back"},
+  {"id": "chat-automatisch-behalten", "title": "Zurück auf »Ich entscheide« mit »Behalten«: die Werte bleiben gedeckt und werden nicht mehr gefragt", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,
+   "expected": "Nach »Behalten« (POST …/mode/keep): kept ≥ 2, auto_values 0; die nächste Nachricht bringt keine Prüfung, die Werte bleiben gedeckt; ein neuer Chat fragt sie wie neu", "code": "c_auto_keep"},
   {"id": "chat-eigene-wahl-gewinnt", "title": "Vorgabe »Automatisch«, der Chat selbst »Ich entscheide«: die Wahl des Chats gilt", "platforms": "both", "requires": ["pii", "router"], "limit_s": 150,
    "expected": "Prüfung kommt trotz Vorgabe »Automatisch«", "code": "c_own_wins"},
   {"id": "chat-lokal-ausgegraut", "title": "Chat mit lokalem Modell (Canto 4): Schalter ausgegraut, nichts geprüft", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,

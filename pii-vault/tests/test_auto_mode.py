@@ -106,3 +106,18 @@ def test_another_users_chat_mode_is_not_reachable(client):
     assert client.put("/v1/sessions/e1/mode", headers=ANNA, json={"mode": "auto"}).status_code == 403
     assert client.get("/v1/sessions/e1/mode", headers=ANNA).status_code == 403
     assert client.put("/v1/sessions/e1/mode", headers=ERIK, json={"mode": "irgendwas"}).status_code == 422
+
+
+def test_keeping_the_automatic_values_asks_nothing_again_and_remembers_nothing(client):
+    """»Behalten« (1.7.1): back on »Ich entscheide«, the automatically masked values stay masked as
+    decided »nur diesmal« – not asked again in this chat, and not known in another one."""
+    client.put("/v1/sessions/k1/mode", headers=ERIK, json={"mode": "auto"})
+    assert plain(client, ERIK, "k1")["masked_new"] == 3
+    client.put("/v1/sessions/k1/mode", headers=ERIK, json={"mode": "ask"})
+    kept = client.post("/v1/sessions/k1/mode/keep", headers=ERIK)
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["kept"] == 3 and kept.json()["auto_values"] == 0
+    again = plain(client, ERIK, "k1")
+    assert again["review"] is None and "[[" in again["texts"][0]                     # masked, nobody asked
+    assert plain(client, ERIK, "k2")["review"]["count"] == 3                         # another chat: asked as new
+    assert client.post("/v1/sessions/k1/mode/keep", headers=ANNA).status_code == 403
