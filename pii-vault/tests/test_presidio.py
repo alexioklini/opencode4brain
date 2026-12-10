@@ -569,3 +569,18 @@ def test_lines_of_documentation_raise_no_new_findings(detector):
                   ("ORGANIZATION", "Nach"), ("STREET_ADDRESS", "Straße 42/3")]:
         assert wrong not in found, wrong
     assert ("STREET_ADDRESS", "Mariahilfer\nStraße 42/3") in found or ("STREET_ADDRESS", "Mariahilfer Straße 42 / 3") in found
+
+
+def test_dates_decimals_and_reference_numbers_are_no_phone_numbers(detector):
+    # The false alarms of the M4 (10.12.2026, 67 rated »Fehlalarm«): ISO date with an hour, decimal
+    # numbers, a bare run of digits without a word for a phone in front.
+    phones = lambda text: [f.text for f in detector.analyze(text, "full") if f.entity_type == "PHONE_NUMBER"]
+    for text in ("Zuletzt 2026-12-10 16 Uhr geändert", "Koordinaten 48.2081743, 16.3738189", "Wert 12.345678901 im Feld",
+                 "Faktor (0.117647 und 123.456789012", "Belegnummer 012345678 vom Konto", "ID 066412345 im System"):
+        assert phones(text) == [], text
+    # what people write as a phone number stays one
+    for text, number in (("Rufen Sie an: 0664 1234567", "0664 1234567"), ("Tel. 06641234567", "06641234567"),
+                         ("Telefon +43 664 1234567", "+43 664 1234567"), ("Fax: 01 5550103", "01 5550103"),
+                         ("Mobil 0676-555-0102", "0676-555-0102"), ("Hotline 0800.123456", "0800.123456"),
+                         ("Bitte unter 0664 1234567 melden", "0664 1234567")):
+        assert phones(text) == [number], text

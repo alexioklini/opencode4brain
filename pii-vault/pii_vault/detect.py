@@ -49,6 +49,10 @@ CONTEXT = {
     "STREET_ADDRESS": ["adresse", "anschrift", "wohnhaft", "wohnort", "straße", "strasse", "str.", "gasse", "platz",
                        "weg ", "plz", "address", "lieferadresse", "rechnungsadresse"],
 }
+# A phone number written as one run of digits counts only after one of these words (Detector._callable).
+PHONE_WORDS = ("tel", "phone", "mobil", "handy", "fax", "rufnummer", "anruf", "ruf an", "rufen sie", "erreichbar",
+               "hotline", "durchwahl", "call", "kontakt", "whatsapp", "sms", "festnetz", "nummer:")
+PHONE_WINDOW = 40
 CONTEXT_BOOST = 0.35
 CONTEXT_WINDOW = {"DATE_OF_BIRTH": 24}
 DEFAULT_WINDOW = 70
@@ -312,6 +316,14 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
         # 05/05/2025 12: a date with the hour of a time behind it, as file listings print it.
         if re.match(r"\d{1,2}[./\-]\d{1,2}[./\-](?:19|20)\d{2}(?!\d)", text.strip()):
             return False
+        # 2026-12-10 16: the same in ISO order ("2026-12-10 16 Uhr", logs, tables) – 39 of 67 false
+        # alarms on the M4 (10.12.2026) were this; Presidio's own phone recognizer takes it.
+        if re.match(r"\(?(?:19|20)\d{2}[./\-]\d{1,2}[./\-]\d{1,2}(?!\d)", text.strip()):
+            return False
+        # 12.345678901, 16.3738189, (0.117647: a decimal number (a measurement, a coordinate), not a
+        # number to call – one dot and at most three digits before it. "0800.123456" stays a number.
+        if re.fullmatch(r"\(?\d{1,3}\.\d{4,}\)?", text.strip()):
+            return False
     if entity_type == "URL":
         return not re.search(r"localhost|127\.0\.0\.1|example\.(?:com|org|net)", text)
     return True
@@ -539,9 +551,23 @@ class Detector:
                     before = lowered[max(0, result.start - window):result.start]
                     if any(word in before for word in words):
                         result.score = min(1.0, result.score + CONTEXT_BOOST)
+                if result.entity_type == "PHONE_NUMBER" and not self._callable(chunk, result, lowered):
+                    continue
                 if result.score >= (0.4 if result.entity_type == "PHONE_NUMBER" else self.threshold):
                     results.append(result)
         return results
+
+    @staticmethod
+    def _callable(chunk: str, result: RecognizerResult, lowered: str) -> bool:
+        """A run of digits alone – no "+", no "00", no space, dash, slash or dot in it, like
+        012345678 – is a phone number only with a word for one before it ("Tel. 06641234567").
+        Without, it is a document, customer or reference number far more often (5 of the false
+        alarms on the M4, 10.12.2026); a number written as people write numbers stays found."""
+        text = chunk[result.start:result.end].strip()
+        if not re.fullmatch(r"\(?\d+\)?", text):
+            return True
+        before = lowered[max(0, result.start - PHONE_WINDOW):result.start]
+        return any(word in before for word in PHONE_WORDS)
 
     def _ner(self, chunk: str) -> list[RecognizerResult]:
         """Names from spaCy, kept only when they are made of proper nouns: the German model
