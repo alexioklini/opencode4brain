@@ -67,6 +67,12 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg + ' calls=
   const plain = ctx.scheduleCard({ schedule: { cron: '0 12 * * 1' } }, false);
   check(!plain.includes('Modell'), 'no model without summarising');
   check(/data-wafter="" class="on"/.test(plain) && /data-wplan="weekly" class="on" disabled/.test(plain), 'read only ' + plain);
+  // Who keeps it: an own one with the right to change; a team or global one only its heads.
+  check(ctx.wKeeps({ managed: false }, { permissions: { permissions: { write: true } } }), 'own');
+  check(!ctx.wKeeps({ managed: false }, { permissions: { permissions: { write: false } } }), 'own without right');
+  check(!ctx.wKeeps({ managed: true }, { permissions: { permissions: { write: true } }, keep: false }), 'central, not head');
+  check(ctx.wKeeps({ managed: true }, { keep: true }), 'central, head');
+  check(ctx.wKeeper({ scope: 'team' }) === 'Gepflegt von: Team-Verantwortliche' && ctx.wKeeper({ scope: 'global' }) === 'Gepflegt von: Verantwortliche für alle', 'keeper words');
   // The description: a field for who may change it, the text for the others, nothing when empty.
   check(/id="w-desc" value="Akten"/.test(ctx.descCard('Akten', true)), 'description field');
   check(ctx.descCard('Akten <b>', false).includes('Akten &lt;b&gt;') && !ctx.descCard('Akten', false).includes('w-desc'), 'description text');

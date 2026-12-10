@@ -206,7 +206,7 @@ def load_registry() -> dict:
         "_warnings": [],
     }
 
-    def add(name: str, entry, scope: str, source: Path, managed: bool) -> None:
+    def add(name: str, entry, scope: str, source: Path, managed: bool, team: str = "") -> None:
         if not isinstance(entry, dict) or not entry.get("path"):
             return
         name = nfc(name)
@@ -220,6 +220,9 @@ def load_registry() -> dict:
         item["search"] = normalize_search(entry.get("search"), item["scope"])
         item["_source"] = str(source)
         item["_managed"] = managed
+        if managed and item["scope"] == "team":
+            # The router's team id: whose heads keep this collection (entry, else its list).
+            item["team"] = str(entry.get("team") or team or "").strip()
         registry["wikis"][name] = item
 
     sources = main.get("sources")
@@ -272,7 +275,7 @@ def load_registry() -> dict:
     loaded.sort(key=lambda row: rank.get(row[0], 2))
     for scope, file, data in loaded:
         for name, entry in (data.get("wikis") or {}).items():
-            add(name, entry, scope, file, scope != "private")
+            add(name, entry, scope, file, scope != "private", str(data.get("team") or ""))
         if file == private_file:
             registry["_user"] = data
     # Entries a single-file registry already had stay usable as private ones.
@@ -384,9 +387,26 @@ def save_registry(data: dict) -> Path:
     return Path(private)
 
 
-def require_own_entry(registry: dict, name: str) -> None:
+def head_names() -> set[str]:
+    """Central collections the caller keeps as their head (»Verantwortliche«). Only brain-setup
+    says so, after asking the router: LLM_WIKI_HEAD for its own calls, `chat --head` for the
+    chat it opens to write the summaries. Who may keep what is decided there, not here."""
+    names = {nfc(part.strip()) for part in os.environ.get("LLM_WIKI_HEAD", "").split(",") if part.strip()}
+    session = session_from_env()
+    if session:
+        with contextlib.suppress(OSError, ValueError):
+            data = json.loads(head_file(session).read_text(encoding="utf-8"))
+            names.update(nfc(str(name)) for name in data.get("head") or [])
+    return names
+
+
+def head_file(session: str) -> Path:
+    return chat_file(session).with_suffix(".head.json")
+
+
+def require_own_entry(registry: dict, name: str, head: bool = False) -> None:
     entry = registry["wikis"].get(name) or {}
-    if entry.get("_managed"):
+    if entry.get("_managed") and not (head and name in head_names()):
         die(
             f"wiki '{name}' comes from the central list {entry.get('_source')} "
             f"(scope {entry.get('scope')}) and cannot be changed here.",
@@ -477,7 +497,9 @@ def effective_permissions(root: Path | None, registry: dict) -> dict:
             except OSError:
                 same = False
             if same:
-                override = entry.get("permissions") or {}
+                override = dict(entry.get("permissions") or {})
+                if entry.get("_managed") and name in head_names():
+                    override.pop("write", None)  # the head keeps it: central »write: false« is for the others
                 break
 
     permissions: dict[str, bool] = {}
@@ -784,8 +806,13 @@ def count_pages(root: Path) -> int:
 def cmd_chat(args) -> int:
     registry = load_registry()
     session = args.session or session_from_env()
-    if not session and (args.set or args.reset):
+    if not session and (args.set or args.reset or args.head):
         die("which chat? Pass --session ID (or set LLM_WIKI_SESSION)")
+    if args.head:
+        # The chat brain-setup opens for a head to write a central collection's summaries.
+        if args.head not in registry["wikis"]:
+            die(f"unknown collection '{args.head}'", reason="unknown")
+        _write_json(head_file(session), {"head": [nfc(args.head)]})
     if args.set and args.set not in registry["wikis"]:
         die(f"unknown collection '{args.set}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
             reason="unknown")
@@ -2073,6 +2100,7 @@ def wiki_overview(root: Path | None = None, registry: dict | None = None) -> dic
             "scope": entry.get("scope", "private"),
             "search": mode,
             "description": entry.get("description", ""),
+            "team": entry.get("team", ""),
             "managed": bool(entry.get("_managed")),
             "current": is_current,
             "reachable": reachable,
@@ -2180,6 +2208,8 @@ def cmd_status(args) -> int:
                    "scope": (overview["current"] or {}).get("scope"),
                    "search": (overview["current"] or {}).get("search"),
                    "description": (overview["current"] or {}).get("description", ""),
+                   "managed": bool((overview["current"] or {}).get("managed")),
+                   "team": (overview["current"] or {}).get("team", ""),
                    "wikis": overview["wikis"], "ocr": overview["ocr"],
                    "warnings": overview["warnings"]})
     module = corpus_module()
@@ -2780,6 +2810,7 @@ def cmd_list(args) -> int:
                 "scope": entry.get("scope", "private"),
                 "search": entry.get("search", "on-demand"),
                 "description": entry.get("description", ""),
+                "team": entry.get("team", ""),
                 "managed": bool(entry.get("_managed")),
                 "source": entry.get("_source", ""),
                 "exists": exists,
@@ -2922,6 +2953,25 @@ def cmd_register(args) -> int:
     return 0
 
 
+def one_line(text: str) -> str:
+    return " ".join(str(text).split())[:DESCRIPTION_MAX]
+
+
+def set_central_description(entry: dict, name: str, text: str) -> None:
+    """The head writes a central collection's description into its list (the file on the share)."""
+    source = Path(entry["_source"])
+    with file_lock(source.with_name(source.name + ".lock")):
+        data = json.loads(source.read_text(encoding="utf-8"))
+        item = ((data.get("wikis") or {}).get(name))
+        if not isinstance(item, dict):
+            die(f"'{name}' is no longer in {source}", reason="unknown")
+        if one_line(text):
+            item["description"] = one_line(text)
+        else:
+            item.pop("description", None)
+        _write_json(source, data)
+
+
 def cmd_config(args) -> int:
     registry = load_registry()
     changes = {
@@ -2941,13 +2991,19 @@ def cmd_config(args) -> int:
         if args.wiki not in registry["wikis"]:
             die(f"unknown wiki '{args.wiki}'. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
                 reason="unknown")
+        entry = registry["wikis"][args.wiki]
+        if entry.get("_managed") and args.description is not None and not changes and not args.search:
+            require_own_entry(registry, args.wiki, head=True)
+            set_central_description(entry, args.wiki, args.description)
+            print(f"updated {entry['_source']}: wiki '{args.wiki}': description")
+            return 0
         require_own_entry(registry, args.wiki)
         label = f"wiki '{args.wiki}'"
         if args.search:
             registry["wikis"][args.wiki]["search"] = args.search
         if args.description is not None:
             # One line, what the collection is for – shown under its name wherever it is chosen.
-            text = " ".join(str(args.description).split())[:DESCRIPTION_MAX]
+            text = one_line(args.description)
             if text:
                 registry["wikis"][args.wiki]["description"] = text
             else:
@@ -3667,6 +3723,7 @@ def main(argv: list[str] | None = None) -> int:
     switch.add_argument("--on", dest="on", action="store_true", default=None)
     switch.add_argument("--off", dest="on", action="store_false")
     p_chat.add_argument("--reset", action="store_true", help="back to the preset")
+    p_chat.add_argument("--head", metavar="NAME", help=argparse.SUPPRESS)  # brain-setup only
 
     add("migrate", cmd_migrate, "bring earlier corpora and wikis into the one kind (idempotent)", wiki=False)
 

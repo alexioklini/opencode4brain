@@ -424,11 +424,30 @@ oder verweist mit `sources` auf Listen:
 | Liste | Gepflegt von | Für den Nutzer |
 |---|---|---|
 | `global` | zentral | schreibgeschützt; `always`, wenn nichts anderes steht |
-| `team` | zentral, je Team | schreibgeschützt; `always` |
+| `team` | zentral, je Team (`team`: Team-ID des Routers) | schreibgeschützt; `always` |
 | `private` | Nutzer (`llm-wiki.private.json`) | `init --name`, `register`, `config` schreiben hierher; ohne Angabe `on-demand` |
 
 Gleicher Name in zwei Listen: global vor Team vor privat. Eine Liste, die nicht erreichbar
 ist, wird übersprungen und in `wiki.py list` als Warnung genannt.
+
+**Wer zentrale Sammlungen pflegt (seit 2.0.4).** Abgleichen, Zusammenfassen, Zeitplan und
+Beschreibung einer Team- oder globalen Sammlung sind Sache ihrer Verantwortlichen (die Rolle des
+Routers für Agenten, Bereich `global` bzw. `team:<id>`); alle anderen lesen nur. Welches Team, sagt
+die Liste: `"team": "<Team-ID des Routers>"` auf oberster Ebene der Team-Liste oder im einzelnen
+Eintrag (der Eintrag gewinnt). `list` und `status` geben `team` (und `status` auch `managed`)
+zurück. Ohne `team` pflegt niemand die Sammlung in der App. Entschieden wird in brain-setup (fragt
+`GET /me` des Routers); `wiki.py` folgt nur:
+
+- `LLM_WIKI_HEAD=<Name>[,<Name>…]` (setzt brain-setup für seine eigenen Aufrufe) oder ein Chat, den
+  brain-setup mit `chat --session ID --head N` markiert hat (`<Sitzung>.head.json`, für den Chat,
+  der die Zusammenfassungen schreibt): Für diese Sammlungen gilt ein zentrales `"write": false` im
+  Listeneintrag nicht; eine `.wiki-policy.json` bleibt Obergrenze.
+- `config --wiki N --description T` schreibt bei einer zentralen Sammlung, die so markiert ist, die
+  Beschreibung in die zentrale Liste (unter einer Sperrdatei); alles andere an zentralen Einträgen
+  bleibt gesperrt (Ende 3).
+- Die Sammlungen und Listen liegen auf einem Netzlaufwerk, das die Verantwortlichen selbst
+  einrichten und berechtigen; `wiki.py` prüft daran nichts. Verweigert das Dateisystem das
+  Schreiben, endet der Befehl mit dem üblichen Fehler.
 
 **Rechte** – `read` (suchen, lesen), `write` (aufnehmen, ändern, abgleichen, anmelden),
 `create` (neue Sammlungen anlegen) – auf drei Ebenen: allgemein für den Nutzer, je Sammlung

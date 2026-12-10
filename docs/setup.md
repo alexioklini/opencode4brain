@@ -1502,8 +1502,24 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
 - **Ohne Zeitplan nie automatisch zusammengefasst**: Abgleich und Anlegen merken passende Dateien nur
   vor („Fehlt“); geschrieben wird im Chat oder mit „Danach zusammenfassen“.
 - **Aus der Liste nehmen** löscht nichts: Speicherort, Quellen und Dateien bleiben.
-- Zentrale Einträge (globale und Team-Listen) sind lesbar und durchsuchbar. „Im Chat“,
-  Zusammenfassen, Quellen, Rechte und Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und
+- **Zentrale Sammlungen pflegen** (seit 0.22.7): Eine Team-Sammlung pflegen die
+  Team-Verantwortlichen, eine Sammlung „Für alle“ die Verantwortlichen für alle – dieselbe Rolle des
+  Routers wie bei Agenten (`GET /me` → `steward`, Bereich `team:<id>` bzw. `global`; das Team nennt
+  die zentrale Liste mit `team`, docs/wiki.md „Wer zentrale Sammlungen pflegt“). Für sie zeigt die
+  Seite „Abgleichen“, „Zusammenfassen“, die Dateiarten, „Automatisch aktualisieren“ und die
+  Beschreibung; der Kopf sagt „Gepflegt von: Team-Verantwortliche“ bzw. „Gepflegt von:
+  Verantwortliche für alle“. Alle anderen sehen nur, ohne Knöpfe. Auch die App selbst lässt
+  `wissen/sync`, `summaries`, `write`, `schedule` und `description` einer zentralen Sammlung nur
+  für sie zu („Diese Sammlung pflegen nur ihre Verantwortlichen.“; ist der Router nicht
+  erreichbar: „Der Router ist gerade nicht erreichbar – zentrale Sammlungen lassen sich jetzt
+  nicht pflegen.“); die Antwort von `/me` gilt eine Minute. Für diese Sammlungen ruft sie
+  `wiki.py` mit `LLM_WIKI_HEAD` auf und markiert den Chat, der zusammenfasst (`chat --head`). Ein
+  Zeitplan läuft auf dem Gerät der/des Verantwortlichen wie ein eigener; wer es nicht mehr ist,
+  verliert die Automation beim nächsten Abgleich der Agenten (ohne Antwort des Routers bleibt sie),
+  und `brain-setup wissen sync` verweigert dann. Das Netzlaufwerk richten die Verantwortlichen
+  selbst ein; die App prüft daran nichts.
+- Zentrale Einträge (globale und Team-Listen) sind für alle lesbar und durchsuchbar. „Im Chat“ gilt
+  je Nutzer und ist dort fest; Quellen, Rechte, Umbenennen und Entfernen sind gesperrt. Sie zu verwalten, zu teilen und
   einzureichen ist geplant (Schritte W5 und W6 des Plans) und braucht den Router.
 
 ## 16. Skills und Konnektoren (Wellen 1, 2a und 2b, noch nicht veröffentlicht)

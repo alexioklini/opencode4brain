@@ -420,9 +420,30 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			want[name] = p
 		}
 		// Corpora kept up to date on a schedule: »brain-setup wissen sync <name>«, no model.
+		// A central collection is planned only on its keeper's device: who is no longer its
+		// Verantwortlicher loses the automation here (wissen_keep.go). Without an answer (no list,
+		// no router) it stays as it is.
+		central := map[string]wikiEntry{}
+		if len(local.Wissen) > 0 {
+			var list struct {
+				Wikis []wikiEntry `json:"wikis"`
+			}
+			if e.wikiJSON(60*time.Second, &list, "list") == nil {
+				for _, w := range list.Wikis {
+					if w.Managed {
+						central[w.Name] = w
+					}
+				}
+			}
+		}
 		for _, w := range local.Wissen {
 			if w.Schedule == nil || !validWikiName(w.Name) {
 				continue
+			}
+			if c, ok := central[w.Name]; ok {
+				if _, keeps, err := e.keeps(c); err == nil && !keeps {
+					continue
+				}
 			}
 			for i, part := range cronParts(w.Schedule.Cron) {
 				n := wikiAutomationName(w.Name)

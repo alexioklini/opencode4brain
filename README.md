@@ -718,7 +718,9 @@ up); summary pages are written by the agent only for chosen file kinds or files 
 after a scheduled sync when the collection's card „Automatisch aktualisieren“ says so (new files,
 or new and outdated ones; brain-setup 0.22.7). Each collection can carry a one-line description
 (`wiki.py config --wiki N --description T`, wiki 2.0.4), shown under its name wherever it is
-chosen. Which
+chosen. A team or global collection is kept (synced, summarised, planned, described) only by
+its Verantwortliche – the router's role for agents, per area; the central list names the team
+(`team`) – everyone else reads it. Which
 collections a chat sees is chosen per chat (`always` / `on-demand`, window „Wissen in diesem
 Chat“ through `/wissen` and in the app); the plugin hands the chat to every `wiki.py` the agent
 runs. Texts are announced to the PII vault ahead of time, so that reading them in a chat costs

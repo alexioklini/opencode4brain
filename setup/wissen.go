@@ -199,6 +199,9 @@ func (e *env) wikiCmd(ctx context.Context, args ...string) (*exec.Cmd, error) {
 	if e.configDirOverride != "" {
 		env = append(env, "LLM_WIKI_REGISTRY="+filepath.Join(e.configDir(), "llm-wiki.json"))
 	}
+	if head := e.headEnv(); head != "" {
+		env = append(env, head) // central collections the user keeps (wissen_keep.go)
+	}
 	cmd.Env = env
 	return cmd, nil
 }
@@ -469,6 +472,10 @@ func (a *appServer) wissenDetail(name string) (map[string]any, error) {
 		return nil, err
 	}
 	out["status"] = status
+	// keep: whether this user syncs, summarises and plans it (wissen_keep.go); a central one
+	// without an answer of the router is shown as read only.
+	_, keeps, _ := e.wikiKeeper(name)
+	out["keep"] = keeps
 	var perms, sources, summaries, files any
 	if e.wikiJSON(30*time.Second, &perms, "permissions", "--wiki", name) == nil {
 		out["permissions"] = perms
@@ -733,6 +740,11 @@ func (a *appServer) wissenAction(path string, raw json.RawMessage) (any, error) 
 		return nil, errors.New(wikiReasons["invalid_name"])
 	}
 	ok := map[string]bool{"ok": true}
+	if wikiKeepActions[path] {
+		if err := e.mayKeep(r.Name); err != nil {
+			return nil, err
+		}
+	}
 	switch path {
 	case "wissen/suggest":
 		return map[string]string{"name": suggestWikiName(r.Folder)}, nil
@@ -1101,6 +1113,12 @@ func (e *env) startWissenChat(name string, given []string, meta map[string]any, 
 	if err := e.onlyCollection(session.ID, name); err != nil {
 		return "", 0, 0, err
 	}
+	if e.isHead(name) {
+		// A central collection: the chat may write it (wiki.py chat --head).
+		if _, err := e.wikiCall(30*time.Second, "chat", "--session", session.ID, "--head", name, "--json"); err != nil {
+			return "", 0, 0, err
+		}
+	}
 	if err := e.api("session.prompt", map[string]string{"sessionID": session.ID}, map[string]any{"text": prompt}, nil); err != nil {
 		return "", 0, 0, errors.New(wikiFailed)
 	}
@@ -1221,6 +1239,10 @@ func wissenCommand(e *env, o *options) int {
 	}
 	if m := o.last("modell"); m != "" && !wissenModels[m] {
 		fmt.Fprintln(e.out, "--modell canto-4|rhapsody-4.1")
+		return exitProblem
+	}
+	if err := e.mayKeep(o.values[1]); err != nil {
+		fmt.Fprintln(e.out, err)
 		return exitProblem
 	}
 	out, err := e.wikiCall(4*time.Hour, "sync", "--wiki", o.values[1])

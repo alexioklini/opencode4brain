@@ -398,21 +398,26 @@ function wikiPage(name) {
   }
   w = w || { name: name, managed: false, search: d.status.search, scope: d.status.scope };
   var s = d.status || {}, perms = (d.permissions || {}).permissions || {}, mayWrite = perms.write !== false;
+  // keep: syncs, summarises, plans and describes it – an own one with the right to change, a
+  // team or global one only its Verantwortliche (the app asks the router).
+  var keep = wKeeps(w, d);
   var f = state.wf || {}, counts = f.counts || s.counts || {}, todo = (counts.old || 0) + (counts.miss || 0);
   var last = s.last_sync || (s.last_import && s.last_import.created);
-  var actions = (mayWrite ? '<button class="btn" id="w-sync">' + icon('refresh') + 'Abgleichen</button>' +
+  var actions = (keep ? '<button class="btn" id="w-sync">' + icon('refresh') + 'Abgleichen</button>' +
       '<button class="btn btn-primary" id="w-sum"' + (todo ? '' : ' disabled') + '>' + icon('spark') + 'Zusammenfassen' + (todo ? ' (' + num.format(todo) + ')' : '') + '</button>' : '') +
     (!w.managed ? '<button class="btn btn-ghost" id="w-more" title="Mehr">' + icon('more') + '</button>' : '');
-  var html = '<div class="w-wide">' + pageHead(esc(name), last ? 'Abgeglichen ' + esc(wDateTime(last)) : (w.managed ? esc(wScope(w)) : ''), actions, back + wIcon(44)) +
+  var sub = last ? 'Abgeglichen ' + esc(wDateTime(last)) : (w.managed ? esc(wScope(w)) : '');
+  if (w.managed) sub += (sub ? ' · ' : '') + wKeeper(w);
+  var html = '<div class="w-wide">' + pageHead(esc(name), sub, actions, back + wIcon(44)) +
     '<div data-wjob="' + esc(name) + '">' + jobHtml(jobOf(name)) + '</div>';
 
-  html += descCard(s.description || '', mayWrite && !w.managed);
+  html += descCard(s.description || '', keep);
   html += '<div class="card w-card" id="wt-box">' + tilesHtml() + '</div>';
-  if (!w.managed) html += scheduleCard(d, mayWrite);
+  if (!w.managed || keep) html += scheduleCard(d, keep);
 
   var mode = w.search === 'always' ? 'always' : 'on-demand';
   var kinds = wantKinds(name) || (d.summaries || {}).kinds || [];
-  var fixed = w.managed || !mayWrite;
+  var fixed = !keep;
   html += '<div class="w-cols"><div class="card"><h2>Im Chat</h2><div class="seg w-seg">' + W_MODES.map(function (m) {
       return '<button data-wvis="' + m[0] + '" class="' + (mode === m[0] ? 'on' : '') + '"' + (w.managed ? ' disabled' : '') + '>' + m[1] + '</button>';
     }).join('') + '</div></div>' +
@@ -421,7 +426,7 @@ function wikiPage(name) {
     }).join('') + '</div></div></div>';
 
   html += sourcesCard(d, mayWrite && !w.managed);
-  html += '<div class="card w-card" id="wf-box">' + filesHtml(mayWrite) + '</div>';
+  html += '<div class="card w-card" id="wf-box">' + filesHtml(keep) + '</div>';
   html += '<div class="card w-card"><h2>Probesuche</h2><div class="w-bar-row"><input type="search" id="wp-q" placeholder="Suchen">' +
     '<button class="btn btn-sm" id="wp-go">' + icon('search') + 'Suchen</button></div><div id="wp-out"></div></div>';
   if (!w.managed) html += '<div class="w-cols"><div></div>' + rightsCard(perms, d.permissions || {}) + '</div>';
@@ -502,6 +507,14 @@ function wPlanOf(d) {
   var cron = d.schedule && d.schedule.cron, dow = cron ? String(cron).split(/\s+/)[4] : '';
   return !cron ? 'manual' : (dow === '*' || dow === '1-5') ? 'daily' : 'weekly';
 }
+function wKeeps(w, d) {
+  var perms = (d.permissions || {}).permissions || {};
+  return w && w.managed ? !!d.keep : perms.write !== false;
+}
+
+// wKeeper: who keeps a team or global collection, in words.
+function wKeeper(w) { return 'Gepflegt von: ' + (w.scope === 'global' ? 'Verantwortliche für alle' : 'Team-Verantwortliche'); }
+
 function scheduleCard(d, mayWrite) {
   var plan = wPlanOf(d), after = plan === 'manual' ? '' : (d.summarize || '');
   var off = mayWrite ? '' : ' disabled';
@@ -534,7 +547,7 @@ function rightsCard(perms, info) {
 function drawFiles() {
   var d = state.wd;
   if (!d || !$('wf-box')) return;
-  var perms = (d.permissions || {}).permissions || {}, mayWrite = perms.write !== false;
+  var mayWrite = wKeeps(wikiByName(d.name), d);
   var q = $('wf-q'), focus = q && document.activeElement === q, pos = focus ? q.selectionStart : 0;
   $('wt-box').innerHTML = tilesHtml();
   $('wf-box').innerHTML = filesHtml(mayWrite);
@@ -612,7 +625,7 @@ function bindWiki(name) {
   var main = $('main'), d = state.wd;
   bindWissenSide(main);
   if (!d || d.name !== name) return;
-  var w = wikiByName(name) || {}, perms = (d.permissions || {}).permissions || {}, mayWrite = perms.write !== false;
+  var w = wikiByName(name) || {}, mayWrite = wKeeps(w, d);
   var reload = function () { loadWissen(); loadWikiDetail(name); };
   var post = function (path, body, done) {
     body.name = name;

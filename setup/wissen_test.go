@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -96,6 +98,8 @@ D = os.path.join(os.environ["HOME"], "fake")
 args = sys.argv[1:]
 with open(os.path.join(D, "wiki-calls"), "a") as f:
     f.write(json.dumps(args) + "\n")
+with open(os.path.join(D, "wiki-head"), "a") as f:
+    f.write(os.environ.get("LLM_WIKI_HEAD", "-") + "\n")
 reg = os.path.join(D, "wikis")
 wikis = json.load(open(reg)) if os.path.exists(reg) else []
 def val(flag):
@@ -107,7 +111,8 @@ FILES = [{"name": "a.pdf", "original": "/x/a.pdf", "folder": "x", "kind": "pdf",
           "summarized": "2026-11-01", "page": "sources/a.md", "status": "old"}]
 cmd = args[0] if args else ""
 if cmd == "list":
-    out({"wikis": [{"name": w["name"], "path": w["path"], "scope": w.get("scope", "private"), "kind": "collection", "files": 3, "pages": 1, "search": "always"} for w in wikis]})
+    out({"wikis": [{"name": w["name"], "path": w["path"], "scope": w.get("scope", "private"), "kind": "collection", "files": 3, "pages": 1, "search": "always",
+                    "managed": w.get("managed", False), "team": w.get("team", "")} for w in wikis]})
 if cmd == "init":
     if os.listdir(args[1]):
         print(json.dumps({"error": "folder is not empty: " + args[1], "code": 2, "reason": "not_empty"}))
@@ -474,6 +479,7 @@ func TestWissenScheduleThenSummarise(t *testing.T) {
 	e := d.env()
 	d.write(fakeWiki, ".config", "opencode", "skills", "llm-wiki", "scripts", "wiki.py")
 	a := &appServer{base: e}
+	d.write(`[{"name": "akte-steiner", "path": "/x"}]`, "fake", "wikis")
 	raw, _ := json.Marshal(map[string]any{"name": "akte-steiner", "schedule": map[string]string{"cron": "0 12 * * *"}, "summarize": "new"})
 	if _, err := a.wissenAction("wissen/schedule", raw); err != nil {
 		t.Fatal(err)
@@ -582,6 +588,7 @@ func TestWissenDescription(t *testing.T) {
 	e := d.env()
 	d.write(fakeWiki, ".config", "opencode", "skills", "llm-wiki", "scripts", "wiki.py")
 	a := &appServer{base: e}
+	d.write(`[{"name": "akte-steiner", "path": "/x"}]`, "fake", "wikis")
 	raw, _ := json.Marshal(map[string]any{"name": "akte-steiner", "description": "  Akten der\n Kreditprüfung "})
 	if _, err := a.wissenAction("wissen/description", raw); err != nil {
 		t.Fatal(err)
@@ -591,5 +598,89 @@ func TestWissenDescription(t *testing.T) {
 	}
 	if got := []rune(oneLine(strings.Repeat("ab ", 150))); len(got) != 200 {
 		t.Errorf("not cut: %d", len(got))
+	}
+}
+
+// A team or global collection is kept (synced, summarised, planned, described) only by its
+// Verantwortliche per the router; the others read it. The automation follows.
+func TestWissenCentralKeptByItsHeads(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	d.write(fakeWiki, ".config", "opencode", "skills", "llm-wiki", "scripts", "wiki.py")
+	d.write(`[{"name": "handbuch", "path": "/h", "scope": "global", "managed": true},
+	          {"name": "vertrieb", "path": "/v", "scope": "team", "team": "t1", "managed": true},
+	          {"name": "ohne-team", "path": "/o", "scope": "team", "managed": true}]`, "fake", "wikis")
+	a := &appServer{base: e}
+	scopes, routerErr := []string{"team:t1"}, error(nil)
+	before := stewardScopes
+	stewardScopes = func(*env) ([]string, error) { return scopes, routerErr }
+	reset := func() {
+		keepCache.Lock()
+		delete(keepCache.at, e.home)
+		delete(keepCache.heads, e.home)
+		keepCache.Unlock()
+	}
+	t.Cleanup(func() { stewardScopes = before; reset() })
+	act := func(path, name string, body map[string]any) error {
+		if body == nil {
+			body = map[string]any{}
+		}
+		body["name"] = name
+		raw, _ := json.Marshal(body)
+		_, err := a.wissenAction(path, raw)
+		return err
+	}
+	for _, path := range []string{"wissen/sync", "wissen/summaries", "wissen/write", "wissen/schedule", "wissen/description"} {
+		if err := act(path, "handbuch", map[string]any{"kinds": []string{"pdf"}}); err == nil || err.Error() != wikiNotKeeper {
+			t.Errorf("%s of a collection for everyone by a team head: %v", path, err)
+		}
+		if err := act(path, "ohne-team", nil); err == nil || err.Error() != wikiNotKeeper {
+			t.Errorf("%s of a team collection without its team: %v", path, err)
+		}
+	}
+	os.Remove(d.path("fake", "wiki-head"))
+	if err := act("wissen/description", "vertrieb", map[string]any{"description": "Vertriebsunterlagen"}); err != nil {
+		t.Fatalf("the team head: %v", err)
+	}
+	if heads := d.read("fake", "wiki-head"); !strings.Contains(heads, "vertrieb") {
+		t.Errorf("wiki.py not told the user keeps it:\n%s", heads)
+	}
+	if detail, err := a.wissenDetail("handbuch"); err != nil || detail["keep"] != false {
+		t.Errorf("detail of another's: %v %v", detail["keep"], err)
+	}
+	// The router cannot be asked: refused with a plain sentence.
+	reset()
+	routerErr = errors.New(wikiKeeperUnknown)
+	if err := act("wissen/sync", "vertrieb", nil); err == nil || err.Error() != wikiKeeperUnknown {
+		t.Errorf("without the router: %v", err)
+	}
+	// The plan runs on the head's device; who is no longer head loses the automation.
+	reset()
+	routerErr = nil
+	if err := act("wissen/schedule", "vertrieb", map[string]any{"schedule": map[string]string{"cron": "0 12 * * *"}}); err != nil {
+		t.Fatal(err)
+	}
+	e.syncLocal()
+	name := wikiAutomationName("vertrieb")
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "wissen sync vertrieb") {
+		t.Fatalf("no automation for the head:\n%s", calls)
+	}
+	list, _ := json.Marshal(map[string]any{"data": []automationInfo{{ID: "aut_v", Name: name, Status: "active"}}})
+	d.write(string(list), "fake", "automations")
+	reset()
+	scopes = nil
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "experimental.automation.delete --param automationID=aut_v") {
+		t.Errorf("the automation stays with a former head:\n%s", calls)
+	}
+	// And the scheduled command itself refuses.
+	var out bytes.Buffer
+	e.out = &out
+	if code := wissenCommand(e, &options{values: []string{"sync", "vertrieb"}, flags: map[string][]string{}}); code == exitOK || !strings.Contains(out.String(), wikiNotKeeper) {
+		t.Errorf("sync by a former head: %d %s", code, out.String())
 	}
 }

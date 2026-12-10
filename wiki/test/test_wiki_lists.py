@@ -51,7 +51,7 @@ class ListsTest(unittest.TestCase):
         box.write(share / "global.json", {"scope": "global", "wikis": {
             "handbuch": {"path": str(box.wiki("handbuch", "konzernweit")), "permissions": {"write": False}},
             "archiv": {"path": str(box.wiki("archiv", "historisch")), "search": "on-demand"}}})
-        box.write(share / "team-vertrieb.json", {"scope": "team", "wikis": {
+        box.write(share / "team-vertrieb.json", {"scope": "team", "team": "t-vertrieb", "wikis": {
             "vertrieb": {"path": str(box.wiki("vertrieb", "teamintern"))}}})
         box.write(box.registry, {"sources": [
             {"file": "$LLM_WIKI_SHARE/global.json", "scope": "global"},
@@ -103,6 +103,35 @@ class ListsTest(unittest.TestCase):
         self.box.run("config", "--wiki", "meins", "--description", "x" * 300)
         self.assertEqual(len(json.loads(self.private.read_text(encoding="utf-8"))["wikis"]["meins"]["description"]), 200)
         self.assertNotEqual(self.box.run("config", "--description", "y").returncode, 0)
+
+    def test_a_central_collection_is_kept_only_by_its_head(self) -> None:
+        rows = {row["name"]: row for row in json.loads(self.box.run("list", "--json").stdout)["wikis"]}
+        self.assertEqual((rows["vertrieb"]["team"], rows["handbuch"]["team"], rows["meins"]["team"]), ("t-vertrieb", "", ""))
+        report = json.loads(self.box.run("status", "--wiki", "vertrieb", "--json").stdout)
+        self.assertEqual((report["managed"], report["team"]), (True, "t-vertrieb"))
+        rights = lambda: json.loads(self.box.run("permissions", "--wiki", "handbuch", "--json").stdout)["permissions"]
+        # Everyone else: central »write: false« holds, the description cannot be set.
+        self.assertFalse(rights()["write"])
+        result = self.box.run("config", "--wiki", "handbuch", "--description", "Konzernhandbuch")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        # The head (brain-setup says so): may write, and the description goes into the central list.
+        self.box.env["LLM_WIKI_HEAD"] = "handbuch"
+        self.assertTrue(rights()["write"])
+        result = self.box.run("config", "--wiki", "handbuch", "--description", "Konzernhandbuch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        central = json.loads((self.box.root / "share" / "global.json").read_text(encoding="utf-8"))
+        self.assertEqual(central["wikis"]["handbuch"]["description"], "Konzernhandbuch")
+        self.assertEqual(central["wikis"]["handbuch"]["permissions"], {"write": False})
+        # Only the description: other changes of a central entry stay refused.
+        self.assertEqual(self.box.run("config", "--wiki", "handbuch", "--search", "on-demand").returncode, 3)
+        del self.box.env["LLM_WIKI_HEAD"]
+        # The chat brain-setup opens for the head carries it; another chat does not.
+        self.assertEqual(self.box.run("chat", "--session", "ses_head", "--head", "handbuch", "--json").returncode, 0)
+        self.box.env["LLM_WIKI_SESSION"] = "ses_head"
+        self.assertTrue(rights()["write"])
+        self.box.env["LLM_WIKI_SESSION"] = "ses_other"
+        self.assertFalse(rights()["write"])
+        del self.box.env["LLM_WIKI_SESSION"]
 
     def test_without_a_chat_search_takes_the_always_ones_plus_switches(self) -> None:
         self.assertEqual(self.titles(), ["handbuch", "vertrieb"])
