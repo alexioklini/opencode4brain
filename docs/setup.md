@@ -1790,7 +1790,10 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Modell die Grammatik drumherum sieht („Ihren Kontokorrentkredit“, „bis zum 31.03.2027“ → „by“).
   Die Antwort gilt nur, wenn jeder Wert, jeder Name und jede Begriffsübersetzung unverändert darin
   steht; sonst folgt der Weg über Platzhalter. Bleibt die Anrede falsch („Sie“ statt „du“), schreibt
-  das Sprachmodell die deutsche Antwort in die verlangte Anrede um. Kommt ein Stück unverändert
+  das Sprachmodell die deutsche Antwort in die verlangte Anrede um, beim zweiten Mal mit dem Hinweis,
+  was falsch blieb. Die verlangte deutsche Anrede steht außerdem als letzter Satz der Anweisung
+  („Zuletzt: jede Anrede in der Du-Form …“). Einen Eintrag löschen versucht eine Datei, die Windows
+  noch kurz festhält, bis zu fünfmal im Sekundenabstand. Kommt ein Stück unverändert
   zurück (eine Excel-Zelle „Preis je Jahr“), versucht es das Sprachmodell; ist die Antwort auf ein
   kurzes Stück viel länger als das Stück (das Modell übersetzte den Zusammenhang statt der Zelle),
   wird ohne Zusammenhang neu gefragt. Ein einzelnes „]“ oder „)“, das das Original nicht hat, gilt

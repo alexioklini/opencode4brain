@@ -74,6 +74,19 @@ func TestUebersetzungenOneMoreTry(t *testing.T) {
 	if j.State != "done" || j.Result != "Kannst du mir helfen? STUR" {
 		t.Fatalf("%+v", j)
 	}
+	// The first rewrite still has »Sie« (acceptance beta 96, case 16): a second, told, takes it.
+	j = uRunJob(t, e, uRequest{Kind: "text", Text: "Thank you for your request. Please sign. ZWEIMAL", From: "en", To: "de", Formality: "du"})
+	if j.State != "done" || j.Result != "Danke für deine Anfrage. Bitte unterschreibe. ZWEIMAL" {
+		t.Fatalf("%+v", j)
+	}
+	// the asked address is also the instruction's last sentence; the beginning stays the same
+	du := uInstruction(uOpts{To: "de", From: "en", Formality: "du"}, "x")
+	if !strings.Contains(du, "„Bitte unterschreibe …“") || !strings.HasSuffix(du, uFormalityLast["du"]) {
+		t.Fatalf("%q", du)
+	}
+	if en := uInstruction(uOpts{To: "en", From: "de", Formality: "du"}, "x"); strings.Contains(en, "Zuletzt:") {
+		t.Fatalf("a German reminder for an English text: %q", en)
+	}
 	// a typo the retry keeps: the text as it was
 	j = uRunJob(t, e, uRequest{Kind: "verbessern", Text: "Nochmals unser Bedauern, es ist dumm gelaufen."})
 	if j.State != "done" || j.Result != "Nochmals unser Bedauern, es ist dumm gelaufen." {

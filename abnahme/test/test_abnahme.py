@@ -37,7 +37,12 @@ class Areas(unittest.TestCase):
                 for plat, why in (c.get("bekannt") or {}).items():
                     self.assertIn(plat, ("mac", "windows", "alle"), where)
                     self.assertTrue(why.strip(), where)
-                self.assertLessEqual(c["limit_s"], 180, where + ": a case stays under 3 minutes")
+                # a case stays under 3 minutes; a longer one says why (»lang«) and stays under 7
+                if c.get("lang"):
+                    self.assertTrue(c["lang"].strip(), where)
+                    self.assertLessEqual(c["limit_s"], 420, where + ": even a long case stays under 7 minutes")
+                else:
+                    self.assertLessEqual(c["limit_s"], 180, where + ": a case stays under 3 minutes")
                 if c["code"] == "gui":
                     # operated in the window by abnahme-gui: steps of known kinds, a check in the guest
                     self.assertTrue(set(c["requires"]) <= REQUIRES | {"host"}, where)

@@ -256,6 +256,15 @@ def nachher(app, rep, fall, before):
     if proc is not None and proc.poll() is None:
         proc.terminate()
         rep.step("Lauf von brain-setup beendet (Zeitlimit des Falls)")
+        # brain-setup only waited for the run: the chat that summarises goes on without it
+        # unless it is stopped too, and the next run would find its files half done.
+        for run in summary_runs(app):
+            if run.get("state") == "running":
+                try:
+                    app.call("POST", "agents/stop", {"id": run.get("id")})
+                    rep.step("Lauf %s angehalten" % run.get("name"))
+                except RuntimeError as error:
+                    rep.step("Lauf %s nicht angehalten: %s" % (run.get("name"), error))
     if before.get("pflege_zuruecksetzen"):
         w(app, "wissen/schedule", {"name": KEPT, "schedule": None})
         w(app, "wissen/description", {"name": KEPT, "description": ""})
@@ -352,6 +361,13 @@ def c_plan(app, rep, fall):
 
 def c_unattended(app, rep, fall):
     p = places()
+    # What an earlier run of this case left (one cut off by its limit): out of the source first, so
+    # the sync takes it out of the collection and the summary counts only this run's two files.
+    old = [n for n in os.listdir(p["own_src"]) if n.startswith("Neu-")]
+    for name in old:
+        os.remove(os.path.join(p["own_src"], name))
+    if old:
+        rep.step("Reste eines früheren Laufs aus der Quelle genommen: %s" % ", ".join(sorted(old)))
     stamp = time.strftime("%H%M%S")
     new = ["Neu-%s-%s" % (stamp, n) for n in sorted(os.listdir(os.path.join(DOCS, "neu")))]
     for name in new:

@@ -116,6 +116,12 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 						out = strings.ReplaceAll(user, "Können Sie", "Kannst du")
 					}
 				}
+				if strings.Contains(user, "ZWEIMAL") { // the first rewrite still keeps »Sie« (acceptance beta 96)
+					out = "Vielen Dank für Ihre Anfrage. Bitte unterschreiben Sie. ZWEIMAL"
+					if strings.HasPrefix(system, "Schreibe den deutschen Text so um") && strings.Contains(system, "Achtung:") {
+						out = "Danke für deine Anfrage. Bitte unterschreibe. ZWEIMAL"
+					}
+				}
 				if strings.Contains(user, "ANREDE") { // canto-4 wrote »Sie« although »du« was asked for
 					out = map[bool]string{false: "Können Sie mir helfen? ANREDE", true: "Kannst du mir helfen? ANREDE"}[told]
 				}

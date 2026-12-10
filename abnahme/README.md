@@ -18,7 +18,10 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
 - **Jeder Fall steht für sich.** Er stellt seine Einstellungen und PII-Entscheidungen selbst her und
   setzt sie danach zurück; er hängt nicht davon ab, dass ein anderer Fall gelaufen ist.
 - **Kurz.** Höchstens 3 Minuten je Fall (`limit_s`). Wer länger wartet, endet mit FEHLER und sagt,
-  worauf er gewartet hat.
+  worauf er gewartet hat. Ein Fall, der nicht kürzer geht, nennt den Grund in `lang` und bleibt unter
+  7 Minuten (`wissen/abgleichen-und-zusammenfassen`: Canto 4 fasst zwei Dateien in 2–3 Minuten
+  zusammen). Endet er am Limit, hält er den Lauf an, den er gestartet hat; der nächste Lauf nimmt
+  die Dateien eines abgebrochenen zuerst aus der Quelle.
 
 ## Aufruf
 
@@ -238,7 +241,7 @@ Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; m
 2. Ordner `<bereich>/` mit
    - `faelle.json`: `{"faelle": [ … ]}`, je Fall `id` (klein, mit Bindestrich), `title`,
      `platforms` (`mac`, `windows`, `both`), `requires` (`router`, `pii`, `fenster`), `limit_s`
-     (≤ 180), `expected` (was herauskommen muss), `code` (die Funktion in `faelle.py`), dazu
+     (≤ 180; mit `lang` und Grund ≤ 420), `expected` (was herauskommen muss), `code` (die Funktion in `faelle.py`), dazu
      `args` für sie, `reste` (Stellen des Originals, die übersetzt sein müssen) und
      `screenshot: false`, wenn der Fall sein Bild selbst macht. Voraussetzungen
      (`vor-…`) zuerst.
