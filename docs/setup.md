@@ -1778,6 +1778,13 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
   Jahr“, „Kontoführung Girokonto“), an Canto 4 („Eine Stelle hat Canto 4 übersetzt …“). Der Hinweis
   „noch in der Originalsprache“ nennt nur Stücke mit deutschen Wörtern – keine Beträge („EUR 5,0
   Mio.“), englischen Wörter („Limit“) und keine Zeilen von Anschrift, Ort und Datum (Abnahme beta 78).
+  Seit 0.22.4 auch ein Stück, an dem Apple ganz scheitert (jeder Versuch abgelehnt oder verworfen,
+  Abnahme beta 80: „Kontoführung Girokonto“): statt unverändert zu bleiben, übersetzt es Canto 4,
+  der Hinweis zählt es mit. Nur in der lokalen Kette Apple → Canto 4, nie still in eine Cloud.
+- **Reste von Platzhaltern** (seit 0.22.4): eine leere Klammer, auch mit Leerzeichen oder Schrägstrich
+  („[ ]3,85 %“, „⟦⟧“, „[/]“), die das Original nicht hat, gilt in jeder Antwort als zerbrochener
+  Platzhalter; im Dokument wird ein Stück mit einem solchen Rest wie ein gescheitertes noch einmal
+  versucht, zuletzt mit Canto 4 (Abnahme beta 80, Fall 22: „[]3,85 %“).
 - **Abgelehnte Stücke:** Apples Sprachmodell lehnt manche Stücke ab (seine Schutzregeln, z. B. eine
   Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
   übersetzt Apple Translation.

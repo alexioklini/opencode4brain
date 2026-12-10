@@ -255,3 +255,66 @@ func TestUebersetzungenDocumentPieceByCanto(t *testing.T) {
 		t.Fatal(doc)
 	}
 }
+
+// uebersetzungenDoc: a Word document of these paragraphs, translated de → en.
+func uebersetzungenDoc(t *testing.T, e *env, paras ...string) (uJob, string) {
+	t.Helper()
+	src := filepath.Join(e.home, "Vertrag.docx")
+	body := ""
+	for _, p := range paras {
+		body += `<w:p><w:r><w:t>` + p + `</w:t></w:r></w:p>`
+	}
+	uWriteZip(t, src, map[string]string{"[Content_Types].xml": "<Types/>",
+		"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>` + body + `</w:body></w:document>`})
+	j := uRunJob(t, e, uRequest{Kind: "dokument", File: src, From: "de", To: "en"})
+	if j.State != "done" {
+		t.Fatalf("%+v", j)
+	}
+	return j, uReadZip(t, j.Output, "word/document.xml")
+}
+
+// A piece Apple's models fail outright (acceptance beta 80, cases 23/47: »Kontoführung
+// Girokonto«) goes to Canto 4; the other pieces stay Apple's, and the note says so.
+func TestUebersetzungenDocumentFailedPieceByCanto(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	e, _ := uTestEnv(t)
+	j, doc := uebersetzungenDoc(t, e, "Erster Absatz", "Kontoführung APPLESCHEITERT Girokonto")
+	if !strings.Contains(j.Note, "Eine Stelle hat Canto 4 übersetzt") || strings.Contains(j.Note, "unverändert") {
+		t.Fatalf("%+v", j)
+	}
+	if !strings.Contains(doc, "LLM: Kontoführung APPLESCHEITERT") || !strings.Contains(doc, "[en] Erster Absatz") {
+		t.Fatal(doc)
+	}
+}
+
+// »[ ]3,85 %«: a rest of a placeholder Apple's models leave in a piece is caught; Canto 4 does it
+// (acceptance beta 80, case 22: »[]3,85 %«).
+func TestUebersetzungenDocumentBracketRestCaught(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	e, _ := uTestEnv(t)
+	j, doc := uebersetzungenDoc(t, e, "Erster Absatz", "Der Sollzins KLAMMERREST beträgt 3,85 % p.a.")
+	if strings.Contains(doc, "[ ]") || strings.Contains(doc, "[]") || !strings.Contains(doc, "3,85 % p.a.") {
+		t.Fatal(doc)
+	}
+	if !strings.Contains(j.Note, "Canto 4") {
+		t.Fatalf("%s\n%+v", doc, j.Note)
+	}
+}
+
+func TestUebersetzungenLeftoverEmptyBrackets(t *testing.T) {
+	for _, c := range []struct {
+		orig, res string
+		want      bool
+	}{
+		{"3,85 %", "[ ]3,85 %", true}, {"3,85 %", "⟦⟧3,85 %", true}, {"a ⟦1⟧b⟦/1⟧", "a ⟦1⟧b[/]", true},
+		{"Kästchen [ ] ankreuzen", "tick the box [ ]", false}, {"3,85 %", "3,85 %", false},
+	} {
+		if got := uLeftover(c.orig, c.res); got != c.want {
+			t.Errorf("%q → %q: %v", c.orig, c.res, got)
+		}
+	}
+}

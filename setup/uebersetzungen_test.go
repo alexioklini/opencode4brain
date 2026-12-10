@@ -138,6 +138,14 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 			if strings.Contains(user, "APPLEBRICHT") && strings.HasPrefix(body.Model, "apple") { // Apple's models break every placeholder and the date
 				out = "The rate applies until the end of March."
 			}
+			if strings.Contains(user, "KLAMMERREST") && strings.HasPrefix(body.Model, "apple") { // Apple's models leave »[ ]« before a number
+				out = strings.ReplaceAll(uShieldTokenRE.ReplaceAllStringFunc(out, func(t string) string { return "[ ]" + t }), "3,85", "[ ]3,85")
+			}
+			if strings.Contains(user, "APPLESCHEITERT") && strings.HasPrefix(body.Model, "apple") { // Apple's models refuse the piece outright
+				w.WriteHeader(400)
+				io.WriteString(w, `{"error":{"message":"The model's safety guardrails were triggered.","type":"api_error","code":"api_error"}}`)
+				return
+			}
 			data, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": out}}}})
 			w.Write(data)
 		case "/v1/audio/transcriptions":

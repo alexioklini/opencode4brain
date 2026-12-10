@@ -858,11 +858,16 @@ func (e *env) uRewriteAddress(m uModel, o uOpts, text, answer string) (string, b
 }
 
 // uLeftover: more »[]«, »[[« or »]]«, or a mark the original lacks (»[1]«, »【1】«), in the result.
+// Also an empty bracket with space or slash in it (»[ ]3,85 %«, »⟦⟧«, »[/]«): what is left of a
+// placeholder or a mark a model broke up (acceptance beta 80, case 22: »[]3,85 %«).
 func uLeftover(original, result string) bool {
 	for _, x := range []string{"[]", "[[", "]]"} {
 		if strings.Count(result, x) > strings.Count(original, x) {
 			return true
 		}
+	}
+	if len(uEmptyBracketRE.FindAllString(result, -1)) > len(uEmptyBracketRE.FindAllString(original, -1)) {
+		return true
 	}
 	// also a stray closing »]« or »)« (acceptance beta 73: »… I am myself]).«, »myself)).«): more
 	// closing than opening ones, where the original has them in pairs
@@ -884,12 +889,14 @@ func uLeftover(original, result string) bool {
 
 var (
 	// what models write instead of ⟦1⟧ / ⟦/1⟧ (canto-4: »[1]…[/1]«, also »[1]…[1]«)
-	uMarkLikeRE  = regexp.MustCompile(`(?:⟦|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|】|〛|\]|>|\})`)
-	uMarkRE      = regexp.MustCompile(`⟦/?\d+⟧`)
-	uGapRE       = regexp.MustCompile(`\[\s*(?:\.\.\.|…)\s*\]|(?:\.\.\.|…)\]`)
-	uFormalRE    = regexp.MustCompile(`\b(Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres)\b`)
-	uInformalRE2 = regexp.MustCompile(`(?i)\b(du|dich|dir|dein|deine|deinem|deinen|deiner|deines|euch|euer|eure)\b`)
-	uWordRE      = regexp.MustCompile(`\pL+`)
+	uMarkLikeRE = regexp.MustCompile(`(?:⟦|【|〚|\[|<|\{)\s*(/?)\s*(\d{1,3})\s*(/?)\s*(?:⟧|】|〛|\]|>|\})`)
+	uMarkRE     = regexp.MustCompile(`⟦/?\d+⟧`)
+	// an empty bracket, also with space or a slash: »[ ]«, »⟦⟧«, »【 】«, »[/]«
+	uEmptyBracketRE = regexp.MustCompile(`[\[⟦【〚]\s*/?\s*[\]⟧】〛]`)
+	uGapRE          = regexp.MustCompile(`\[\s*(?:\.\.\.|…)\s*\]|(?:\.\.\.|…)\]`)
+	uFormalRE       = regexp.MustCompile(`\b(Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres)\b`)
+	uInformalRE2    = regexp.MustCompile(`(?i)\b(du|dich|dir|dein|deine|deinem|deinen|deiner|deines|euch|euer|eure)\b`)
+	uWordRE         = regexp.MustCompile(`\pL+`)
 )
 
 // uNormalMarks: in a piece with marks, the marks a model wrote its own way as ⟦n⟧ / ⟦/n⟧
@@ -1339,6 +1346,11 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 					continue
 				}
 				out, err := e.uTranslatePiece(j, set, o, t.p, &mu)
+				// a rest of a placeholder or mark in the piece (beta 80: »[]3,85 %«) is a defect like
+				// a changed number: the piece is tried again below
+				if err == nil && uLeftover(t.p.Text, out) {
+					err = &uFault{"Rest eines Platzhalters oder Klammer", false}
+				}
 				// a piece that came back as it was (acceptance beta 73: Apple left the Excel cell
 				// »Preis je Jahr« German) gets the language model's tries too
 				// also one half translated (beta 75: »Kontoführung current account«)
@@ -1371,6 +1383,19 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 						out, err = again, nil
 					} else if uTechnical(err2) {
 						err = err2
+					} else {
+						// Apple's models failed the piece outright (acceptance beta 80, cases 23/47:
+						// »Kontoführung Girokonto«): Canto 4 tries it, as for a piece left as it was
+						mu.Lock()
+						model := j.Model
+						mu.Unlock()
+						if again, ok := e.uCantoPiece(model, o, t.p); ok && !uUnchanged(t.p.Plain, again, o) &&
+							uSourceLeft(o, t.p.Plain, again) == nil && !uLeftover(t.p.Text, again) {
+							out, err = again, nil
+							mu.Lock()
+							byCanto++
+							mu.Unlock()
+						}
 					}
 				}
 				mu.Lock()
