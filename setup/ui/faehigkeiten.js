@@ -486,7 +486,8 @@ function capBarButtons(bar, c) {
     b.type = 'button';
     b.className = 'chat-dir chat-wissen';
     b.id = FC[kind].id;
-    b.title = FC[kind].head;
+    // a name for screen readers only: a tooltip would sit over the window's own heading
+    b.setAttribute('aria-label', FC[kind].head);
     b.innerHTML = icon(F[kind].icon) + '<span>' + F[kind].title + '</span><span class="w-n" id="' + b.id + '-n">' + chatCapOn(k) + '</span>';
     b.onmousedown = function (ev) { ev.stopPropagation(); };
     b.onclick = function () {
@@ -512,6 +513,15 @@ function capPopover(anchor, kind, c) {
     var r = anchor.getBoundingClientRect(), w = m.offsetWidth;
     m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
     m.style.top = (r.bottom + 6) + 'px';
+    // The list takes the room down to the window's edge; what still does not fit fades out at
+    // the bottom, so it is clear that there is more.
+    var list = m.querySelector('#fpop-list');
+    if (!list) return;
+    var rest = m.offsetHeight - list.offsetHeight;
+    list.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 6 - rest - 12) + 'px';
+    var more = function () { list.classList.toggle('more', list.scrollTop + list.clientHeight < list.scrollHeight - 2); };
+    list.onscroll = more;
+    more();
   };
   // Clicks are queued and sent one at a time; each answer is taken in order, with what is still
   // queued shown on top of it – so the last click wins and nothing jumps back.
@@ -562,7 +572,7 @@ function capPopover(anchor, kind, c) {
     var input = m.querySelector('#fpop-q'), focus = input && document.activeElement === input;
     m.innerHTML = '<div class="w-pop-head">' + FC[kind].head + '</div>' +
       '<div class="w-pop-search"><input type="search" id="fpop-q" placeholder="Suchen" value="' + esc(q) + '" autocomplete="off"></div>' +
-      '<div class="w-pop-list">' + (yes.length ? '<div class="popup-head">Dabei</div>' + yes.map(row).join('') : '') +
+      '<div class="w-pop-list" id="fpop-list">' + (yes.length ? '<div class="popup-head">Dabei</div>' + yes.map(row).join('') : '') +
         (no.length ? '<div class="popup-head">Nicht dabei</div>' + no.map(row).join('') : '') +
         (!all.length ? '<div class="empty">' + (k.error ? esc(k.error) : FC[kind].none) + '</div>' : !yes.length && !no.length ? '<div class="empty">Keine Treffer.</div>' : '') + '</div>' +
       '<div class="w-pop-foot"><button class="btn btn-sm" id="fpop-reset"' + (data.changed ? '' : ' disabled') + '>Zurücksetzen</button></div>';

@@ -638,7 +638,13 @@ Großbuchstaben, Symbole einfarbig in dünner Linie ohne farbige Kästchen. Auch
 Fenster ist nur noch das Funkeln in Textfarbe, Agenten-Bilder und Kategorie-Punkte sind grau;
 farbig bleiben nur Zustände (grün/gelb/rot), Links und das App-Symbol in Dock, Taskleiste und
 Menüleiste. Die Farben des Chats setzt `setup/ui/embed.css` über Variablen von opencodes
-Oberfläche – nach einem opencode-Update prüfen, ob sie noch greifen.
+Oberfläche – nach einem opencode-Update prüfen, ob sie noch greifen. Seit 0.22.8 (opencode 2.5.1)
+blendet `embed.css` außerdem aus, was der Chat von seinem eigenen Innenleben zeigt: die Trennlinie
+„Zu <Modell> gewechselt“ (auch am Anfang eines neuen Chats), die eingeklappte Gruppe
+„Aktualisierungen“, die nur solche Hinweise enthält, und die Wahl der Modellvariante („Default“)
+im Eingabefeld – das Modell steht über dem Chat, Varianten bietet die App nicht an. Im Fenster
+„Skills/Konnektoren in diesem Chat“ reicht die Liste bis an den unteren Fensterrand; was nicht
+hineinpasst, blendet unten aus, damit klar ist, dass es weitergeht.
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
 (Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
 Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien

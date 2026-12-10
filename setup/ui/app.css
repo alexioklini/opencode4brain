@@ -683,6 +683,7 @@ tr.w-r:hover td { background: var(--hover); }
 .w-pop-search input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 .w-pop .popup-head { padding: 8px 14px 4px; }
 .w-pop-list { max-height: 360px; overflow: auto; padding-bottom: 6px; }
+.w-pop-list.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .w-pop-list .empty { padding: 10px 14px; color: var(--muted); }
 .w-pop-item { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 14px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .w-pop-item:hover { background: var(--hover); }

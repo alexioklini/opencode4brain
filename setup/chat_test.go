@@ -243,6 +243,18 @@ func TestChatProxyLetsOnlyTheWindowInAndSignsIn(t *testing.T) {
 	if _, js := get("/__brain/embed.js", nil); !strings.Contains(js, fmt.Sprintf("'http://127.0.0.1:%d'", srv.port)) {
 		t.Error("embed.js does not know the window")
 	}
+	// opencode 2.5.1's own workings stay out of the chat: the model and agent separators, the
+	// group »Aktualisierungen« of nothing but notices, and the choice of a model variant.
+	_, css := get("/__brain/embed.css", map[string]string{"Cookie": cookie})
+	for _, rule := range []string{`[data-type="model-switched"]`, `[data-type="agent-switched"]`, `[data-notices-only]`,
+		`button[aria-label="Modellvariante auswählen"]`, `button[aria-label="Choose model variant"]`, `.composer-variant-default`} {
+		if !strings.Contains(css, rule) {
+			t.Errorf("embed.css does not hide %s", rule)
+		}
+	}
+	if !strings.Contains(css, "display: none !important;\n}") {
+		t.Error("the rule for opencode's own workings does not hide")
+	}
 }
 
 // A failed automation brings its reason; a good one none.

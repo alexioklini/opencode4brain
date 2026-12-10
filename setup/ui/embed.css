@@ -54,3 +54,18 @@ html[data-color-scheme="dark"] .brain-bv {
 .brain-bv:empty, .brain-bv.brain-bv-off { display: none; }
 .brain-bv-wait, .brain-bv-bad { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
 .brain-bv-sent { opacity: .75; }
+
+/* opencode 2.5.1: what the chat shows of its own workings, which this app's users do not need
+   (the model is shown above the chat):
+   - the separator »Zu <Modell> gewechselt« / »Zu <Agent> gewechselt«, also on a fresh chat,
+     whose first prompt brings its model (session-ui timeline: data-type model-switched,
+     agent-switched);
+   - the folded group »Aktualisierungen« that holds nothing but such notices (data-notices-only);
+   - the choice of the model's variant in the input field (»Default«; aria-label from
+     ui.promptInput.chooseVariant; class composer-variant-default) – the app offers no variants.
+   The names belong to opencode – check them after each opencode update. */
+[data-slot="session-timeline-notice"]:is([data-type="model-switched"], [data-type="agent-switched"]),
+[data-notices-only],
+[data-slot="composer-controls"] :is(button[aria-label="Modellvariante auswählen"], button[aria-label="Choose model variant"], .composer-variant-default) {
+  display: none !important;
+}

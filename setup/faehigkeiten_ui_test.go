@@ -141,14 +141,15 @@ const classes = () => { const set = new Set(); return { add: (c) => set.add(c), 
   toggle: (c, on) => { on ? set.add(c) : set.delete(c); } }; };
 // An element: its text, and stand-ins for what is found in it (buttons with data-fset, ids).
 const element = () => {
-  const el = { dataset: {}, style: {}, classList: classes(), kids: [], html: '', parts: {}, offsetWidth: 380,
-    append(k) { el.kids.push(k); }, remove() { if (popup === el) popup = null; },
+  const el = { dataset: {}, style: {}, classList: classes(), kids: [], html: '', parts: {}, offsetWidth: 380, offsetHeight: 200,
+    append(k) { el.kids.push(k); }, remove() { if (popup === el) popup = null; }, attrs: {}, setAttribute(k, v) { el.attrs[k] = v; },
     getBoundingClientRect: () => ({ left: 10, bottom: 30 }),
     querySelector: (sel) => el.part(sel.slice(1)),
     querySelectorAll: (sel) => { if (sel !== '[data-fset]') throw new Error(sel);
       return [...el.html.matchAll(/data-fset="([^"]*)"/g)].map((m) => el.parts['set ' + m[1]] = el.parts['set ' + m[1]] || { dataset: { fset: m[1] } }); },
     part(id) { const m = el.html.match(new RegExp('<[a-z]+[^>]* id="' + id + '"[^>]*>')); if (!m) return null;
-      return el.parts[id] = el.parts[id] || { id, disabled: / disabled/.test(m[0]), value: '', focus() {}, setSelectionRange() {} }; } };
+      return el.parts[id] = el.parts[id] || { id, disabled: / disabled/.test(m[0]), value: '', focus() {}, setSelectionRange() {},
+        classList: classes(), style: {}, offsetHeight: 100, scrollTop: 0, clientHeight: 100, scrollHeight: 300 }; } };
   Object.defineProperty(el, 'innerHTML', { get: () => el.html, set: (v) => { el.html = v; el.parts = {}; } });
   return el;
 };
@@ -156,7 +157,7 @@ const bar = element();
 const ctx = {
   console, JSON, Promise, Object, Array, String, Math, setTimeout,
   document: { addEventListener() {}, createElement: element, body: { appendChild(el) { popup = el; } }, activeElement: null },
-  window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1400 },
+  window: { addEventListener() {}, removeEventListener() {}, innerWidth: 1400, innerHeight: 900 },
   state: { view: { kind: 'chat', id: 's1' }, faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null }, fchat: { skills: {}, connectors: {} } },
   esc, icon: (n) => '<i ' + n + '>', toast: (t) => toasts.push(t),
   closePopup: () => { popup = null; },
@@ -194,7 +195,7 @@ const connectors = { changed: false, items: [
   drawBar();
   check(bar.kids.length === 1 && bar.kids[0].id === 'chat-skills', 'only Skills');
   let b = bar.kids[0];
-  check(b.html.includes('>Skills<') && b.html.includes('<i star>') && b.html.includes('id="chat-skills-n">2<') && b.title === 'Skills in diesem Chat', 'the button', b.html);
+  check(b.html.includes('>Skills<') && b.html.includes('<i star>') && b.html.includes('id="chat-skills-n">2<') && b.attrs['aria-label'] === 'Skills in diesem Chat' && !b.title, 'the button (no tooltip over the window)', b.html);
   ctx.state.fchat.connectors.s1 = { data: connectors };
   drawBar();
   check(bar.kids.length === 2 && bar.kids[1].html.includes('>Konnektoren<') && bar.kids[1].html.includes('<i plug>') && bar.kids[1].html.includes('id="chat-connectors-n">3<'), 'both buttons');
@@ -210,6 +211,11 @@ const connectors = { changed: false, items: [
   check(count(html, 'data-fset=') === 3 && count(html, 'w-tog') === 3 && !html.includes('<i lock>') && html.includes('data-fset="fest"'), 'a switch for every entry, also for one »Immer dabei« from the manifest', html);
   check(!html.includes(bad) && html.includes(esc(bad)), 'names are escaped', html);
   check(calls.length === 3 && calls[2][0] === 'skills/chat' && !('name' in calls[2][1]), 'the newest state is fetched');
+  // The list reaches down to the window's edge; what does not fit fades out at the bottom.
+  const list = ctx.$('fpop-list');
+  check(list && list.style.maxHeight === '752px' && list.classList.contains('more'), 'the list fits the window and shows there is more', list && list.style.maxHeight);
+  list.scrollTop = 200; list.onscroll();
+  check(!list.classList.contains('more'), 'scrolled to the end: no fade');
   await release(skills(false, true));
 
   // Two quick clicks: shown at once, sent one at a time, the answers taken in order.
