@@ -10,6 +10,8 @@
                       [--ohne fenster,pii]            skip cases that need these (no window, …)
     python abnahme.py --aufraeumen [--aus DIR]        before a run: everything of the VM's test user
                                                       goes (lib/aufraeumen.py); exit 3 = wrong user
+    --bericht                                         each case also goes to the router while it runs
+                                                      (lines, result, files; lib/bericht.py)
 
 The last line of a case is »ERGEBNIS: ok|FEHLER – reason«, the exit code 0 or 1. With macOS the
 area's Python (e.g. ~/.config/opencode/python-env/uebersetzungen/venv/bin/python) has PyMuPDF.
@@ -44,7 +46,11 @@ def main(argv=None):
     p.add_argument("--aus", default="")
     p.add_argument("--ohne", default="", help="cases that need these are skipped (comma-separated)")
     p.add_argument("--alle-plattformen", action="store_true", help="--liste: also the cases of other platforms")
+    p.add_argument("--bericht", action="store_true",
+                   help="send each case to the router while it runs (page »Tests«; lib/bericht.py, also ABNAHME_BERICHT=1)")
     a = p.parse_args(argv)
+    if a.bericht:
+        os.environ["ABNAHME_BERICHT"] = "1"
     out = a.aus or os.path.join(tempfile.gettempdir(), "abnahme")
     without = set(filter(None, a.ohne.split(",")))
     try:

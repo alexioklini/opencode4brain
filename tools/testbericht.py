@@ -1,0 +1,500 @@
+#!/usr/bin/env python3
+"""Unit tests of opencode4brain into the router's page »Tests«, with the catalogue of every
+predefined test and the acceptance protocol.
+
+    python3 tools/testbericht.py                          every suite, then the run, the catalogue and
+                                                          abnahme/protokoll.md to the router
+    python3 tools/testbericht.py --suiten setup,wiki      only these (--liste names them)
+    python3 tools/testbericht.py --nur-katalog            catalogue and protocol only, no tests
+    python3 tools/testbericht.py --trocken [--json f]     run and summarise, send nothing
+    --schluessel <ordner>  (or TESTBERICHT_ORDNER)        llmrouter.url, llmrouter.key, nutzer.key;
+                                                          default ~/.config/opencode (this machine's)
+
+The router takes it only from a user an admin allowed to report tests (router: Nutzer → »Darf
+Testergebnisse melden«). The keys are read from files, never taken from the command line, never
+printed. Exit code: 0 all passed and sent, 1 a test failed, 3 the router got nothing.
+Python's standard library only.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TIMEOUT_S = 60 * 30          # one suite
+OUTPUT_MAX = 20000           # output kept for a failed test
+
+# Testsuiten: the areas of the acceptance (abnahme/bereiche.json) and those only unit tests have.
+AREA_NAMES = {
+    "uebersetzungen": "Übersetzungen", "pii-modus": "PII", "wissen": "Wissen",
+    "skills-wissen": "Skills und Wissen im Chat", "agenten": "Agenten und Ansichten",
+    "skills": "Skills und Konnektoren", "office": "Office und PDF", "setup": "Brain Setup",
+    "abnahme": "Abnahme-Werkzeug", "plugin": "Plugin opencode4brain",
+}
+UNIT_ONLY = {
+    "agenten": "Agenten, KI-Applikationen, Ansichten, Teilen und zentrale Läufe",
+    "skills": "Fähigkeiten, Skill-Stufen, Konnektoren, Erklärvideos",
+    "office": "Office- und PDF-Dateien lesen, ändern und gestalten",
+    "setup": "Einrichtung, Aktualisierung, Fenster und Chat von Brain Setup",
+    "abnahme": "Die Abnahme selbst: Fälle, Berichte, Aufräumen, GUI-Treiber, Freigabe-Sperre",
+    "plugin": "Das Plugin im Terminal und in der Desktop-App: PII-Schutz, Feedback, Oberfläche",
+}
+
+# Brain Setup's Go tests by the file they live in.
+SETUP_FILES = [(r"^uebersetzungen", "uebersetzungen"), (r"^wissen", "wissen"), (r"^pii", "pii-modus"),
+               (r"^(agent|agents|board|local_agents|channel_agent|runner)", "agenten"),
+               (r"^faehigkeiten", "skills")]
+
+
+def python_of(*candidates):
+    for path in candidates:
+        path = os.path.expanduser(path)
+        if os.path.isfile(path):
+            return path
+    return sys.executable
+
+
+def env_python(name):
+    base = os.path.join(os.path.expanduser("~"), ".config", "opencode", "python-env")
+    if os.name == "nt":
+        base = os.path.join(os.environ.get("APPDATA", ""), "opencode", "python-env")
+    sub = os.path.join("Scripts", "python.exe") if os.name == "nt" else os.path.join("bin", "python")
+    return python_of(os.path.join(base, name, "venv", sub) if name else os.path.join(base, "venv", sub))
+
+
+def node_files(folder):
+    return sorted(glob.glob(os.path.join(ROOT, folder, "*.test.mjs")))
+
+
+# A job runs one command and gives every test its suite and area. kind: go | unittest | tap.
+JOBS = [
+    {"id": "setup", "title": "Brain Setup", "lang": "Go", "kind": "go", "cwd": "setup",
+     "cmd": ["go", "test", "-json", "-count=1", "./..."], "env": {"BRAIN_SETUP_NO_AGENT": "1"},
+     "suites": "setup"},
+    {"id": "abnahme-go", "title": "Abnahme: GUI-Treiber", "lang": "Go", "kind": "go", "cwd": "abnahme",
+     "cmd": ["go", "test", "-json", "-count=1", "./..."], "area": "abnahme"},
+    {"id": "abnahme-python", "title": "Abnahme: Fälle, Berichte, Aufräumen", "lang": "Python", "kind": "unittest",
+     "cmd": [sys.executable, "-m", "unittest", "discover", "-s", "abnahme/test", "-v"], "area": "abnahme"},
+    {"id": "plugin", "title": "Plugin opencode4brain", "lang": "Node", "kind": "tap", "files": "test",
+     "by_file": {"abnahme-gate": "abnahme", "office": "office", "app-pii": "pii-modus"}, "area": "plugin"},
+    {"id": "office-python", "title": "Office: doc2md und mkdoc", "lang": "Python", "kind": "unittest",
+     "cmd": [env_python(""), "-m", "unittest", "-v", "test/test_doc2md.py", "test/test_mkdoc.py"], "area": "office"},
+    {"id": "wiki", "title": "Wiki und Wissen (Node)", "lang": "Node", "kind": "tap", "files": "wiki/test", "area": "wissen"},
+    {"id": "wiki-python", "title": "Wiki und Wissen (Python)", "lang": "Python", "kind": "unittest", "cwd": "wiki",
+     "cmd": [sys.executable, "-m", "unittest", "discover", "-s", "test", "-p", "test_*.py", "-v"], "area": "wissen"},
+    {"id": "konnektoren", "title": "Konnektoren", "lang": "Node", "kind": "tap", "files": "konnektoren/test", "area": "skills"},
+    {"id": "make-it-click", "title": "Erklären (make-it-click)", "lang": "Node", "kind": "tap", "files": "make-it-click/test",
+     "area": "skills"},
+    {"id": "ansichten", "title": "Ansichten (Node)", "lang": "Node", "kind": "tap", "files": "ansichten/test", "area": "agenten"},
+    {"id": "ansichten-python", "title": "Ansichten (Python)", "lang": "Python", "kind": "unittest", "cwd": "ansichten",
+     "cmd": [sys.executable, "-m", "unittest", "discover", "-s", "test", "-p", "test_*.py", "-v"], "area": "agenten"},
+    {"id": "uebersetzungen", "title": "Übersetzungen (Node)", "lang": "Node", "kind": "tap", "files": "uebersetzungen/test",
+     "area": "uebersetzungen"},
+    {"id": "uebersetzungen-python", "title": "Übersetzungen (Python)", "lang": "Python", "kind": "unittest",
+     "cwd": "uebersetzungen", "cmd": [env_python("uebersetzungen"), "-m", "unittest", "discover", "-s", "test", "-p",
+                                      "test_*.py", "-v"], "area": "uebersetzungen"},
+]
+
+
+# ---- parsers -----------------------------------------------------------------------------------
+
+def _test(name, status, seconds=None, output=""):
+    return {"name": name, "status": status, "seconds": None if seconds is None else round(float(seconds), 3),
+            "output": output[-OUTPUT_MAX:] if status == "failed" else ""}
+
+
+def parse_go(stdout):
+    """`go test -json`: top-level tests with their status, time and output (subtests in it); a
+    package that failed without a failed test (it did not build) is a test of its own."""
+    tests, outputs, package_out, failed_packages = {}, {}, {}, []
+    for raw in stdout.splitlines():
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue
+        pkg, name, action = ev.get("Package", ""), ev.get("Test", ""), ev.get("Action")
+        if name:
+            key = (pkg, name.split("/")[0])
+            if action == "output":
+                outputs.setdefault(key, []).append(ev.get("Output", ""))
+            elif action in ("pass", "fail", "skip") and "/" not in name:
+                tests[key] = {"pass": "ok", "fail": "failed", "skip": "skipped"}[action], ev.get("Elapsed")
+        else:
+            if action == "output":
+                package_out.setdefault(pkg, []).append(ev.get("Output", ""))
+            elif action == "fail":
+                failed_packages.append(pkg)
+    found = [(pkg, _test(name, status, seconds, "".join(outputs.get((pkg, name), []))))
+             for (pkg, name), (status, seconds) in tests.items()]
+    for pkg in failed_packages:
+        if not any(p == pkg and t["status"] == "failed" for p, t in found):
+            found.append((pkg, _test("(Paket %s)" % pkg, "failed", None, "".join(package_out.get(pkg, [])))))
+    return found
+
+
+_UNIT_START = re.compile(r"^(\w+) \(([\w.]+)\)")
+# the result follows » ... « or, when the test printed something first, stands on a line of its own
+_UNIT_RESULT = re.compile(r"(?:^| \.\.\. )(ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)$")
+_UNIT_SECTION = re.compile(r"^(FAIL|ERROR): (\w+) \(([\w.]+)\)")
+
+
+def parse_unittest(text):
+    """`python -m unittest -v` (stderr): one result per test, the traceback of each failure."""
+    results, order, current = {}, [], None
+    for line in text.splitlines():
+        start = _UNIT_START.match(line)
+        if start:
+            current = start.group(2)
+        found = _UNIT_RESULT.search(line)
+        if found and current:
+            word = found.group(1)
+            status = {"ok": "ok", "FAIL": "failed", "ERROR": "failed", "expected failure": "ok",
+                      "unexpected success": "failed"}.get(word, "skipped" if word.startswith("skipped") else "failed")
+            if current not in results:
+                order.append(current)
+            results[current] = status
+            current = None
+    # the sections after the run: "=====", "FAIL: name (id)", "-----", traceback, until the next
+    # "=====" or the "-----" before "Ran N tests"
+    outputs, section, buf = {}, None, []
+    for line in text.splitlines():
+        head = _UNIT_SECTION.match(line)
+        if head:
+            section, buf = head.group(3), []
+            if section not in results:
+                order.append(section)
+                results[section] = "failed"
+            continue
+        if section is None:
+            continue
+        if line.startswith("=" * 70) or line.startswith("Ran "):
+            while buf and (not buf[-1].strip() or buf[-1].startswith("-" * 70)):
+                buf.pop()
+            if buf and buf[0].startswith("-" * 70):
+                buf = buf[1:]
+            outputs[section] = "\n".join(buf).strip()
+            section, buf = None, []
+            continue
+        buf.append(line)
+    return [(name.split(".")[0], _test(name, results[name], None, outputs.get(name, ""))) for name in order]
+
+
+_TAP_POINT = re.compile(r"^(not ok|ok) \d+ - (.*?)(?: # (SKIP|TODO)\b.*)?$")
+
+
+def parse_tap(text):
+    """`node --test --test-reporter=tap`: the top-level tests, their time and, when failed, the
+    YAML block with the error."""
+    found, last, block = [], None, None
+    for line in text.splitlines():
+        point = _TAP_POINT.match(line)
+        if point:
+            status = "skipped" if point.group(3) else ("failed" if point.group(1) == "not ok" else "ok")
+            last = _test(point.group(2), status)
+            last["_lines"] = []
+            found.append(last)
+            block = None
+            continue
+        if last is None:
+            continue
+        if line == "  ---":
+            block = []
+            continue
+        if block is not None:
+            if line == "  ...":
+                duration = re.search(r"^\s*duration_ms: ([\d.]+)", "\n".join(block), re.M)
+                if duration:
+                    last["seconds"] = round(float(duration.group(1)) / 1000, 3)
+                if last["status"] == "failed":
+                    last["output"] = "\n".join(l[2:] for l in block)[-OUTPUT_MAX:]
+                block, last = None, None
+                continue
+            block.append(line)
+    for t in found:
+        t.pop("_lines", None)
+    return found
+
+
+# ---- running -----------------------------------------------------------------------------------
+
+def setup_area(test_name, index):
+    file = index.get(test_name, "")
+    for pattern, area in SETUP_FILES:
+        if re.search(pattern, file):
+            return area
+    return "setup"
+
+
+def setup_index():
+    """Test name → the file it is defined in (Brain Setup's tests by area)."""
+    index = {}
+    for path in glob.glob(os.path.join(ROOT, "setup", "*_test.go")):
+        with open(path, encoding="utf-8") as f:
+            for name in re.findall(r"^func (Test\w+)\(", f.read(), re.M):
+                index[name] = os.path.basename(path)
+    return index
+
+
+def run_command(cmd, cwd, env=None):
+    """(exit code, stdout, stderr); exit code None when the program is missing or ran too long."""
+    try:
+        res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=TIMEOUT_S, env=dict(os.environ, **(env or {})))
+        return res.returncode, res.stdout, res.stderr
+    except FileNotFoundError as error:
+        return None, "", "nicht gefunden: %s" % error.filename
+    except subprocess.TimeoutExpired:
+        return None, "", "länger als %d Minuten" % (TIMEOUT_S // 60)
+
+
+def run_job(job):
+    """The suites of one job: {suite: {"area", "tests"}}, and a note when it could not run."""
+    cwd = os.path.join(ROOT, job.get("cwd", ""))
+    suites = {}
+
+    def add(suite, area, test):
+        suites.setdefault(suite, {"area": area, "tests": []})["tests"].append(test)
+
+    if job["kind"] == "tap":
+        files = node_files(job["files"])
+        if not files:
+            return suites, "keine Testdateien"
+        if not shutil.which("node"):
+            return suites, "node nicht gefunden"
+        for path in files:
+            stem = os.path.basename(path)[:-len(".test.mjs")]
+            area = job.get("by_file", {}).get(stem, job["area"])
+            suite = job["id"] if area == job["area"] else "%s-%s" % (job["id"], area)
+            code, out, err = run_command(["node", "--test", "--test-reporter=tap", path], ROOT)
+            tests = parse_tap(out)
+            if not tests and code:
+                tests = [_test(os.path.basename(path), "failed", None, (out + err)[-OUTPUT_MAX:])]
+            for t in tests:
+                t["name"] = "%s: %s" % (stem, t["name"])
+                add(suite, area, t)
+        return suites, ""
+    code, out, err = run_command(job["cmd"], cwd, job.get("env"))
+    if code is None:
+        return suites, err
+    if job["kind"] == "go":
+        index = setup_index() if job.get("suites") == "setup" else {}
+        for pkg, t in parse_go(out):
+            if job.get("suites") == "setup":
+                area = setup_area(t["name"], index)
+                add("setup" if area == "setup" else "setup-" + area, area, t)
+            else:
+                add(job["id"], job["area"], t)
+        if not suites and code:
+            add(job["id"], job.get("area", "setup"), _test("(Aufruf)", "failed", None, (out + err)[-OUTPUT_MAX:]))
+    else:
+        tests = parse_unittest(err + "\n" + out)
+        for module, t in tests:
+            add(job["id"], job["area"], t)
+        if not tests and code:
+            add(job["id"], job["area"], _test("(Aufruf)", "failed", None, (out + err)[-OUTPUT_MAX:]))
+    return suites, ""
+
+
+# ---- what goes to the router -------------------------------------------------------------------
+
+def catalog():
+    """Areas, every acceptance case and the unit suites, as the router keeps them."""
+    with open(os.path.join(ROOT, "abnahme", "bereiche.json"), encoding="utf-8") as f:
+        areas_file = json.load(f)
+    areas, cases = {}, []
+    for area, info in areas_file["bereiche"].items():
+        areas[area] = {"name": AREA_NAMES.get(area, info.get("titel", area).split(":")[0]), "title": info.get("titel", ""),
+                       "release": info.get("freigabe", True) is not False, "kinds": ["e2e"]}
+        with open(os.path.join(ROOT, "abnahme", area, "faelle.json"), encoding="utf-8") as f:
+            for case in json.load(f)["faelle"]:
+                cases.append({"area": area, "id": case["id"], "title": case.get("title", ""),
+                              "expected": case.get("expected", ""), "platforms": case.get("platforms", "both"),
+                              "limit_s": case.get("limit_s", 0), "gui": case.get("code") == "gui",
+                              "requires": case.get("requires", []), "known": case.get("bekannt") or {}})
+    units = []
+    for job in JOBS:
+        names = []
+        if job.get("suites") == "setup":
+            names = [("setup-" + a, a) for _, a in SETUP_FILES] + [("setup", "setup")]
+        elif job["kind"] == "tap":
+            names = [(job["id"], job["area"])] + [("%s-%s" % (job["id"], a), a) for a in job.get("by_file", {}).values()]
+        else:
+            names = [(job["id"], job["area"])]
+        for name, area in names:
+            title = job["title"] if name == job["id"] else "%s: %s" % (job["title"], AREA_NAMES.get(area, area))
+            units.append({"name": name, "area": area, "title": title, "lang": job["lang"]})
+            areas.setdefault(area, {"name": AREA_NAMES.get(area, area), "title": UNIT_ONLY.get(area, ""), "release": True,
+                                    "kinds": []})
+            if "unit" not in areas[area]["kinds"]:
+                areas[area]["kinds"].append("unit")
+    return {"vms": areas_file.get("vms", []), "areas": areas, "cases": cases, "units": units}
+
+
+def protocol_rows(path=None):
+    """The rows of abnahme/protokoll.md: date, serial, VM, area, result, session, note."""
+    path = path or os.path.join(ROOT, "abnahme", "protokoll.md")
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not re.match(r"^\|\s*\d{4}-\d{2}-\d{2}\s*\|", line):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) < 6:
+                continue
+            note = " | ".join(cells[6:]).strip()
+            rows.append({"day": cells[0], "serial": cells[1], "vm": cells[2], "area": cells[3], "result": cells[4],
+                         "session": cells[5], "note": "" if note in ("–", "-") else note})
+    return rows
+
+
+def git(*args):
+    try:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def versions():
+    out = {"python": sys.version.split()[0]}
+    for name, cmd in (("go", ["go", "version"]), ("node", ["node", "--version"])):
+        code, text, _ = run_command(cmd, ROOT) if shutil.which(cmd[0]) else (None, "", "")
+        if text:
+            out[name] = text.strip().replace("go version ", "")
+    if git("status", "--porcelain"):
+        out["geaendert"] = True
+    return out
+
+
+class Router:
+    """The router with this machine's (or the given folder's) keys; nothing of them is printed."""
+
+    def __init__(self, folder):
+        def read(name):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    return f.read().strip()
+            except OSError:
+                return ""
+        self.url = read("llmrouter.url").rstrip("/")
+        if self.url.endswith("/v1"):
+            self.url = self.url[:-3]
+        self._key, self._user = read("llmrouter.key"), read("nutzer.key")
+
+    def ready(self):
+        return bool(self.url and self._key and self._user)
+
+    def hide(self, text):
+        for secret in (self._key, self._user):
+            if secret:
+                text = text.replace(secret, "[…]")
+        return text
+
+    def send(self, method, path, body):
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(self.url + path, data=data, method=method, headers={
+            "Authorization": "Bearer " + self._key, "x-user-token": self._user, "Content-Type": "application/json",
+            "User-Agent": "testbericht"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as res:
+                return json.loads(res.read().decode("utf-8") or "null")
+        except urllib.error.HTTPError as error:
+            try:
+                message = (json.loads(error.read().decode("utf-8")).get("error") or {}).get("message", "")
+            except (ValueError, AttributeError):
+                message = ""
+            raise RuntimeError(self.hide("Router antwortet %d%s" % (error.code, " – " + message if message else "")))
+        except (urllib.error.URLError, OSError) as error:
+            raise RuntimeError(self.hide("Router nicht erreichbar (%s)" % getattr(error, "reason", error)))
+
+
+def summary(suites):
+    lines, failed = [], 0
+    for name in sorted(suites):
+        tests = suites[name]["tests"]
+        count = {s: sum(1 for t in tests if t["status"] == s) for s in ("ok", "failed", "skipped")}
+        failed += count["failed"]
+        lines.append("%-34s %4d ok  %3d fehlgeschlagen  %3d übersprungen" % (name, count["ok"], count["failed"], count["skipped"]))
+        for t in tests:
+            if t["status"] == "failed":
+                lines.append("    FEHLER %s" % t["name"])
+    return lines, failed
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+        except (AttributeError, ValueError):
+            pass
+    p = argparse.ArgumentParser(description="Unit-Tests, Katalog und Protokoll an die Seite »Tests« des Routers")
+    p.add_argument("--suiten", default="", help="nur diese (Kennungen aus --liste, durch Komma getrennt)")
+    p.add_argument("--liste", action="store_true", help="die Suiten zeigen")
+    p.add_argument("--nur-katalog", action="store_true", help="nur Katalog und Protokoll senden, keine Tests")
+    p.add_argument("--trocken", action="store_true", help="nichts senden")
+    p.add_argument("--json", default="", help="die Meldung zusätzlich in diese Datei schreiben")
+    p.add_argument("--schluessel", default=os.environ.get("TESTBERICHT_ORDNER", ""),
+                   help="Ordner mit llmrouter.url, llmrouter.key und nutzer.key (Vorgabe ~/.config/opencode)")
+    a = p.parse_args(argv)
+    if a.liste:
+        for job in JOBS:
+            print("%-24s %-7s %s" % (job["id"], job["lang"], job["title"]))
+        return 0
+    wanted = set(filter(None, a.suiten.split(",")))
+    unknown = wanted - {j["id"] for j in JOBS}
+    if unknown:
+        print("Unbekannte Suite: %s (--liste zeigt sie)" % ", ".join(sorted(unknown)))
+        return 2
+    router = Router(a.schluessel or os.path.join(os.path.expanduser("~"), ".config", "opencode"))
+    if not a.trocken and not router.ready():
+        print("Router oder Schlüssel nicht eingerichtet (llmrouter.url, llmrouter.key, nutzer.key) – --schluessel <ordner>")
+        return 3
+    suites, failed, started = {}, 0, time.time()
+    if not a.nur_katalog:
+        for job in JOBS:
+            if wanted and job["id"] not in wanted:
+                continue
+            t0 = time.time()
+            print("%s …" % job["id"], flush=True)
+            found, note = run_job(job)
+            for name, suite in found.items():
+                suites.setdefault(name, {"area": suite["area"], "tests": []})["tests"] += suite["tests"]
+            print("  %s%.0f s" % ("nicht gelaufen: %s · " % note if note else "", time.time() - t0), flush=True)
+        lines, failed = summary(suites)
+        print("\n".join(lines))
+    report = {"host": socket.gethostname().split(".")[0].lower()[:60] or "rechner",
+              "platform": "mac" if sys.platform == "darwin" else "windows" if os.name == "nt" else "linux",
+              "commit": git("rev-parse", "--short", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
+              "versions": versions(), "seconds": round(time.time() - started, 1),
+              "suites": [{"name": n, "area": s["area"], "tests": s["tests"]} for n, s in sorted(suites.items())]}
+    cat, rows = catalog(), protocol_rows()
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump({"units": report, "catalog": cat, "protocol": rows}, f, ensure_ascii=False, indent=1)
+    if a.trocken:
+        print("Nichts gesendet (--trocken): %d Suiten, %d Fälle im Katalog, %d Zeilen im Protokoll." % (
+            len(suites), len(cat["cases"]), len(rows)))
+        return 1 if failed else 0
+    try:
+        router.send("PUT", "/v1/tests/catalog", cat)
+        sent = router.send("POST", "/v1/tests/protocol", {"rows": rows})
+        print("Katalog gesendet: %d Fälle, %d Unit-Suiten · Protokoll: %d neu, %d aktualisiert" % (
+            len(cat["cases"]), len(cat["units"]), sent["added"], sent["updated"]))
+        if report["suites"]:
+            run = router.send("POST", "/v1/tests/units", report)
+            print("Unit-Tests gesendet: Lauf %s, %d Tests" % (run["run"], run["tests"]))
+    except RuntimeError as error:
+        print("Nicht gesendet: %s" % error)
+        return 3
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

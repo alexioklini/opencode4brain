@@ -7,6 +7,7 @@
 //
 //	abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-text-apple --aus ~/abnahme-aus
 //	abnahme-gui --liste uebersetzungen
+//	abnahme-gui … --bericht ~/.abnahme-bericht   also to the router's page »Tests« (bericht.go)
 //
 // No coordinates are written down anywhere: a step names what a person reads on the screen.
 package main
@@ -350,12 +351,19 @@ type driver struct {
 	lookup   time.Duration
 	pause    time.Duration
 	failure  string
+	// the router's page »Tests« (bericht.go), nil without --bericht; the guest names the serial
+	rep             *reporter
+	channel, serial string
 }
+
+// standLine: the guest's »Stand: beta 98« in --vorbereite (lib/runner.py prepare_gui).
+var standLine = regexp.MustCompile(`Stand: ([a-z]+) (\d+)\s*$`)
 
 func (d *driver) say(format string, args ...any) {
 	line := fmt.Sprintf("%s  +%6.1f s  %s", time.Now().Format("15:04:05"), time.Since(d.t0).Seconds(), fmt.Sprintf(format, args...))
 	fmt.Fprintln(d.out, line)
 	d.report.WriteString(line + "\n")
+	d.rep.line(line)
 }
 
 func (d *driver) left() time.Duration { return time.Until(d.deadline) }
@@ -930,6 +938,9 @@ func (d *driver) guestRun(args ...string) error {
 				line := strings.TrimRight(string(buf[:i]), "\r")
 				buf = buf[i+1:]
 				d.say("  gast | %s", line)
+				if m := standLine.FindStringSubmatch(line); m != nil {
+					d.channel, d.serial = m[1], m[2]
+				}
 				if strings.HasPrefix(strings.TrimSpace(line), "ERGEBNIS:") {
 					last = strings.TrimSpace(line)
 				}
@@ -977,7 +988,10 @@ func (d *driver) run() int {
 	}
 	d.n = 1
 	d.say("Schritt %d/%d: im Gast vorbereiten (Einstellungen, PII-Entscheidungen, Dateien)", d.n, d.total)
-	if err := d.guestRun("--vorbereite", d.area+"/"+d.id); err != nil {
+	err := d.guestRun("--vorbereite", d.area+"/"+d.id)
+	// the run on the router belongs to the serial the guest just named
+	d.rep.start(d.area, d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial)
+	if err != nil {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
 		return d.finish()
 	}
@@ -1036,7 +1050,11 @@ func (d *driver) run() int {
 	// the check in the guest also restores the settings and PII decisions: after a failure too
 	d.n = d.total
 	d.say("Schritt %d/%d: im Gast prüfen (Ergebnis des Auftrags, Aufräumen, Diagnose)", d.n, d.total)
-	if err := d.guestRun("--pruefe", d.area+"/"+d.id); err != nil && d.failure == "" {
+	check := []string{"--pruefe", d.area + "/" + d.id}
+	if d.rep.started() {
+		check = append(check, "--bericht") // the guest adds its files to this case (gast/…)
+	}
+	if err := d.guestRun(check...); err != nil && d.failure == "" {
 		d.failure = fmt.Sprintf("Schritt %d/%d (Prüfung): %v", d.n, d.total, err)
 		d.say("FEHLER: %v", err)
 	}
@@ -1052,12 +1070,26 @@ func (d *driver) finish() int {
 		result = "ERGEBNIS: FEHLER – " + d.failure
 	}
 	d.say("Dateien: %s", d.dir)
-	fmt.Fprintln(d.out, result)
 	d.report.WriteString(result + "\n")
 	os.WriteFile(filepath.Join(d.dir, "bericht.txt"), d.report.Bytes(), 0o644)
+	seconds := time.Since(d.t0).Seconds()
 	data, _ := json.MarshalIndent(map[string]any{"area": d.area, "id": d.id, "vm": d.o.vm, "platform": d.plat, "ok": d.failure == "",
-		"known": d.failure != "" && known != "", "failure": d.failure, "seconds": time.Since(d.t0).Seconds(), "started": d.t0.Format(time.RFC3339)}, "", "  ")
+		"known": d.failure != "" && known != "", "failure": d.failure, "seconds": seconds, "started": d.t0.Format(time.RFC3339)}, "", "  ")
 	os.WriteFile(filepath.Join(d.dir, "ergebnis.json"), data, 0o644)
+	if d.rep != nil {
+		// the result line stays the last line of the output: a note about the router comes before it
+		d.rep.line(result)
+		status := "ok"
+		if d.failure != "" && known != "" {
+			status = "known"
+		} else if d.failure != "" {
+			status = "failed"
+		}
+		if problem := d.rep.finish(status, seconds, d.failure, d.dir); problem != "" {
+			fmt.Fprintln(d.out, "Bericht an den Router: nicht vollständig gesendet – "+problem)
+		}
+	}
+	fmt.Fprintln(d.out, result)
 	if d.failure != "" && known == "" {
 		return 1
 	}
@@ -1144,6 +1176,8 @@ func run(argv []string, out io.Writer) int {
 	gScript := fl.String("gast-abnahme", "", "abnahme.py in the guest (default: ~/abnahme/abnahme.py)")
 	gOut := fl.String("gast-aus", "", "result folder in the guest (default: the shared folder abn-aus)")
 	faelle := fl.String("faelle", "", "a folder with the cases instead of the built-in ones (development)")
+	berichtOrdner := fl.String("bericht", os.Getenv("ABNAHME_BERICHT_ORDNER"),
+		"send the case to the router (page »Tests«): folder with llmrouter.url, llmrouter.key and nutzer.key of the VM's test user")
 	if err := fl.Parse(argv); err != nil {
 		return 2
 	}
@@ -1216,7 +1250,7 @@ func run(argv []string, out io.Writer) int {
 	}
 	d := &driver{o: osm{bin: *bin, vm: *vm}, plat: *plat, area: area, id: id, dir: dir, c: *c, vars: vars,
 		guest: guestCommand(*plat, *gPy, *gScript, guestOut), out: out, report: &bytes.Buffer{}, t0: time.Now(),
-		poll: time.Second, lookup: 15 * time.Second, pause: 1500 * time.Millisecond}
+		poll: time.Second, lookup: 15 * time.Second, pause: 1500 * time.Millisecond, rep: newReporter(*berichtOrdner)}
 	d.deadline = d.t0.Add(time.Duration(limit) * time.Second)
 	if os.Getenv("ABNAHME_GUI_SCHNELL") != "" { // the self-test
 		d.poll, d.pause, d.lookup = 20*time.Millisecond, 10*time.Millisecond, 500*time.Millisecond

@@ -505,6 +505,10 @@ node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei
      Dokumente gestalten, Office-Dateien), dazu der Bereich `skills-wissen`: dieselben Bankfälle mit
      Rhapsody 4.1 und Canto 4, mit Fehlversuchen und Umwegen je Modell – eine Messung, keine
      Freigabesperre.
+     Mit `--bericht` (Gast) bzw. `--bericht <ordner>` (`abnahme-gui` auf dem iMac) erscheint jeder
+     Fall schon während des Laufs im LLM-Router unter „Tests“, mit Schritten, Ergebnis und Dateien
+     (`abnahme/README.md`, „Ergebnisse im Router“); die Unit-Tests, den Katalog und dieses Protokoll
+     schickt `python3 tools/testbericht.py`. Maßgeblich für die Freigabe bleibt `protokoll.md`.
   5. Ergebnis dem Betreiber berichten. Erst mit seiner Freigabe:
      `node setup/build.mjs --promote stable` (Inhalt von `beta.json` nach `stable.json`, eigener Stand
      +1, signiert; `install.sh`/`install.ps1` nennen dann die neue Version). Es **verweigert** den

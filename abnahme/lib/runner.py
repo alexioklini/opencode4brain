@@ -152,6 +152,18 @@ class Report:
         self.phases, self.at, self.times, self.app = PHASES, 0, [], None
         self.failure = None  # the first: {step, component, line, trace}
         self.shots = 0
+        self.bericht = None  # lib/bericht.py: the case on its way to the router (--bericht)
+
+    def report_to_router(self, anhang=False):
+        """With --bericht (ABNAHME_BERICHT=1): announce the case to the router and send its lines
+        while it runs; `anhang`: add the files to the case the host's driver reports (GUI case)."""
+        import bericht
+        if not bericht.enabled():
+            return
+        self.bericht = bericht.Bericht(self.area, self.id, anhang=anhang).start(self.case.get("title", ""),
+                                                                               self.case.get("code") == "gui")
+        for line in self.lines:
+            self.bericht.line(line)
 
     def trace(self):
         """The correlation id of this case and step, sent with every call to the app."""
@@ -171,6 +183,8 @@ class Report:
     def _out(self, line):
         line = mask(line)
         self.lines.append(line)
+        if self.bericht:
+            self.bericht.line(line)
         print(line, flush=True)
 
     def step(self, text):
@@ -259,7 +273,11 @@ class Report:
             result = "ERGEBNIS: bekannt – %s – %s" % (known, "; ".join(self.reasons))
         else:
             result = "ERGEBNIS: " + ("ok" if ok else "FEHLER – " + "; ".join(self.reasons))
-        self._out(result)
+        # the result line is the last line of the output: report.txt, result.json and the router
+        # first, a note that the router got nothing before it
+        result = mask(result)
+        self.lines.append(result)
+        seconds = round(time.time() - self.t0, 1)
         with open(self.file("report.txt"), "w", encoding="utf-8") as f:
             f.write(mask("Fall %s/%s – %s\n\n" % (self.area, self.id, self.case.get("title", ""))) + "\n".join(self.lines) + "\n")
         with open(self.file("result.json"), "w", encoding="utf-8") as f:
@@ -267,9 +285,27 @@ class Report:
                        "ok": ok, "known": bool(known and not ok), "skipped": self.skipped, "reasons": [mask(r) for r in self.reasons],
                        "failure": self.failure, "component": (self.failure or {}).get("komponente", ""),
                        "first_error": (self.failure or {}).get("fehler", ""), "trace": "abn-%s" % self.id,
-                       "seconds": round(time.time() - self.t0, 1), "started": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.t0)),
+                       "seconds": seconds, "started": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(self.t0)),
                        "files": sorted(os.listdir(self.dir))}, f, ensure_ascii=False, indent=2)
+        if self.bericht:
+            self._send(ok, known, seconds, result)
+        print(result, flush=True)
         return 0 if ok or known else 1
+
+    def _send(self, ok, known, seconds, result):
+        """The end of the case to the router; never changes the case's result."""
+        import bericht
+        try:
+            self.bericht.line(result)
+            problem = self.bericht.finish({
+                "status": bericht.status_of(ok, known, self.skipped), "seconds": seconds,
+                "reasons": [mask(r) for r in self.reasons], "component": (self.failure or {}).get("komponente", ""),
+                "first_error": (self.failure or {}).get("fehler", ""), "metrics": bericht.metrics_of(self.dir),
+                "title": self.case.get("title", "")}, self.dir, "gast/" if self.bericht.anhang else "")
+        except Exception as error:  # the report must never fail the case
+            problem = "%s: %s" % (type(error).__name__, error)
+        if problem:
+            print(mask("Bericht an den Router: nicht vollständig gesendet – %s" % problem), flush=True)
 
 
 def known_problem(case):
@@ -443,6 +479,8 @@ def collect(app, rep, module, case, found):
 def run_case(area, case, module, out, without=()):
     """Exactly one case: the area's set-up, the case, its clean-up, a screenshot, the result."""
     rep = Report(area, case, out)
+    if case.get("code") != "gui":  # a GUI case is reported by the host's driver (abnahme-gui)
+        rep.report_to_router()
     rep.step("Fall %s/%s – %s" % (area, case["id"], case.get("title", "")))
     if case.get("expected"):
         rep.step("Erwartet: " + case["expected"])
@@ -535,6 +573,9 @@ def _state_file(out, area, case_id):
 
 def prepare_gui(area, case, module, out):
     rep = Report(area, case, out, sub="vorbereitung")
+    # the host's driver reads the beta serial from this line (the run it reports the case to)
+    import bericht
+    rep.step("Stand: %s %s" % bericht.stand())
     try:
         app = App()
     except AppMissing as error:
@@ -559,6 +600,7 @@ def prepare_gui(area, case, module, out):
 
 def check_gui(area, case, module, out):
     rep = Report(area, case, out, sub="pruefung")
+    rep.report_to_router(anhang=True)  # with --bericht: the files under gast/ of the host's case
     try:
         app = App()
     except AppMissing as error:

@@ -1,0 +1,192 @@
+"""The parsers of tools/testbericht.py on made-up outputs of go test -json, unittest -v and
+node --test TAP; catalogue and protocol from the repository; the upload against a stand-in router.
+
+    python3 -m unittest discover -s tools/test
+"""
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from contextlib import redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import testbericht  # noqa: E402
+
+GO = "\n".join(json.dumps(e) for e in [
+    {"Action": "run", "Package": "p/setup", "Test": "TestWissenListe"},
+    {"Action": "output", "Package": "p/setup", "Test": "TestWissenListe", "Output": "=== RUN TestWissenListe\n"},
+    {"Action": "pass", "Package": "p/setup", "Test": "TestWissenListe/teil", "Elapsed": 0.01},
+    {"Action": "pass", "Package": "p/setup", "Test": "TestWissenListe", "Elapsed": 0.25},
+    {"Action": "output", "Package": "p/setup", "Test": "TestPIIDialog", "Output": "    pii_test.go:12: erwartet 3, ist 2\n"},
+    {"Action": "fail", "Package": "p/setup", "Test": "TestPIIDialog", "Elapsed": 1.5},
+    {"Action": "skip", "Package": "p/setup", "Test": "TestNurWindows", "Elapsed": 0},
+    {"Action": "fail", "Package": "p/setup", "Elapsed": 2},
+    {"Action": "output", "Package": "p/kaputt", "Output": "kaputt.go:3: undefined: x\n"},
+    {"Action": "fail", "Package": "p/kaputt", "Elapsed": 0},
+]) + "\nkein json\n"
+
+UNITTEST = """test_a (test_x.Faelle.test_a) ... ok
+test_b (test_x.Faelle.test_b)
+Ein Satz zum Test. ... FAIL
+test_c (test_x.Faelle.test_c) ... skipped 'nur Windows'
+test_d (test_x.Faelle.test_d) ... ERROR
+test_e (test_x.Faelle.test_e) ... /pfad/x.py:9: ResourceWarning: unclosed file
+  data = open(x).read()
+ok
+
+======================================================================
+ERROR: test_d (test_x.Faelle.test_d)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "x.py", line 3, in test_d
+KeyError: 'id'
+
+======================================================================
+FAIL: test_b (test_x.Faelle.test_b)
+Ein Satz zum Test.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+AssertionError: 1 != 2
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.010s
+
+FAILED (failures=1, errors=1, skipped=1)
+"""
+
+TAP = """TAP version 13
+# Subtest: liest die Liste
+ok 1 - liest die Liste
+  ---
+  duration_ms: 12.5
+  type: 'test'
+  ...
+# Subtest: zählt richtig
+    # Subtest: inner
+    ok 1 - inner
+      ---
+      duration_ms: 1
+      ...
+not ok 2 - zählt richtig
+  ---
+  duration_ms: 3
+  failureType: 'testCodeFailure'
+  error: 'Expected 3, got 2'
+  ...
+ok 3 - nur auf Windows # SKIP kein Windows
+1..3
+"""
+
+
+class Parsers(unittest.TestCase):
+    def test_go(self):
+        found = {t["name"]: (pkg, t) for pkg, t in testbericht.parse_go(GO)}
+        self.assertEqual(found["TestWissenListe"][1]["status"], "ok")
+        self.assertEqual(found["TestWissenListe"][1]["seconds"], 0.25)
+        self.assertNotIn("TestWissenListe/teil", found)
+        self.assertEqual(found["TestPIIDialog"][1]["status"], "failed")
+        self.assertIn("erwartet 3, ist 2", found["TestPIIDialog"][1]["output"])
+        self.assertEqual(found["TestNurWindows"][1]["status"], "skipped")
+        self.assertIn("undefined: x", found["(Paket p/kaputt)"][1]["output"])   # did not build
+        self.assertNotIn("(Paket p/setup)", found)                              # its failure has a test
+
+    def test_unittest(self):
+        found = {t["name"]: t for _, t in testbericht.parse_unittest(UNITTEST)}
+        self.assertEqual([found[n]["status"] for n in ("test_x.Faelle.test_a", "test_x.Faelle.test_b",
+                                                      "test_x.Faelle.test_c", "test_x.Faelle.test_d")],
+                         ["ok", "failed", "skipped", "failed"])
+        self.assertIn("AssertionError: 1 != 2", found["test_x.Faelle.test_b"]["output"])
+        self.assertNotIn("Ran 4", found["test_x.Faelle.test_b"]["output"])
+        self.assertIn("KeyError: 'id'", found["test_x.Faelle.test_d"]["output"])
+        self.assertNotIn("AssertionError", found["test_x.Faelle.test_d"]["output"])
+        self.assertEqual(found["test_x.Faelle.test_a"]["output"], "")
+        self.assertEqual(found["test_x.Faelle.test_e"]["status"], "ok")      # a warning before its result
+
+    def test_tap(self):
+        found = testbericht.parse_tap(TAP)
+        self.assertEqual([(t["name"], t["status"]) for t in found],
+                         [("liest die Liste", "ok"), ("zählt richtig", "failed"), ("nur auf Windows", "skipped")])
+        self.assertEqual(found[0]["seconds"], 0.013)
+        self.assertIn("Expected 3, got 2", found[1]["output"])
+
+    def test_setup_tests_by_file(self):
+        index = {"TestA": "uebersetzungen_qa_test.go", "TestB": "board_share_test.go", "TestC": "pii_review_test.go",
+                 "TestD": "faehigkeiten_test.go", "TestE": "wissen_test.go", "TestF": "theme_test.go"}
+        self.assertEqual([testbericht.setup_area(n, index) for n in sorted(index)],
+                         ["uebersetzungen", "agenten", "pii-modus", "skills", "wissen", "setup"])
+
+
+class CatalogueAndProtocol(unittest.TestCase):
+    def test_catalogue_has_every_case_and_unit_suite(self):
+        cat = testbericht.catalog()
+        self.assertIn("uebersetzungen", cat["areas"])
+        self.assertIn("unit", cat["areas"]["uebersetzungen"]["kinds"])
+        self.assertTrue(any(c["gui"] for c in cat["cases"]))
+        names = {u["name"] for u in cat["units"]}
+        self.assertTrue({"setup", "setup-wissen", "abnahme-python", "wiki", "plugin-abnahme"} <= names)
+        for u in cat["units"]:
+            self.assertIn(u["area"], cat["areas"])
+
+    def test_protocol_rows(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+            f.write("| Datum | Stand | VM | Bereich | Ergebnis | Vorgang | Bemerkung |\n|---|---|---|---|---|---|---|\n"
+                    "| 2026-12-08 | 63 | mac-test | uebersetzungen | 7/7 ok | abc | – |\n"
+                    "| 2026-12-09 | 65 | win-test | wissen | 5/6 | def | Fall x | rot |\n")
+        try:
+            rows = testbericht.protocol_rows(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(rows[0], {"day": "2026-12-08", "serial": "63", "vm": "mac-test", "area": "uebersetzungen",
+                                   "result": "7/7 ok", "session": "abc", "note": ""})
+        self.assertEqual(rows[1]["note"], "Fall x | rot")
+        self.assertTrue(testbericht.protocol_rows())     # the repository's own protocol reads
+
+
+class Upload(unittest.TestCase):
+    def test_catalogue_and_protocol_go_out_keys_never_show(self):
+        got = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_PUT(self):
+                self.do_POST()
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                got.append((self.command, self.path, self.headers["Authorization"], self.headers["x-user-token"], body))
+                data = json.dumps({"added": len(body.get("rows", [])), "updated": 0}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        folder = tempfile.mkdtemp()
+        for name, value in (("llmrouter.url", "http://127.0.0.1:%d/v1" % server.server_address[1]),
+                            ("llmrouter.key", "lr-erfundenerSchluessel0123456789"), ("nutzer.key", "lru-erfundenerNutzer0123456789")):
+            with open(os.path.join(folder, name), "w") as f:
+                f.write(value)
+        try:
+            with redirect_stdout(io.StringIO()) as out:
+                code = testbericht.main(["--nur-katalog", "--schluessel", folder])
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(code, 0)
+        self.assertEqual([(m, p) for m, p, *_ in got], [("PUT", "/v1/tests/catalog"), ("POST", "/v1/tests/protocol")])
+        self.assertEqual(got[0][2:4], ("Bearer lr-erfundenerSchluessel0123456789", "lru-erfundenerNutzer0123456789"))
+        self.assertNotIn("erfunden", out.getvalue())
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(testbericht.main(["--nur-katalog", "--schluessel", folder]), 3)  # router gone
+        self.assertNotIn("erfunden", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

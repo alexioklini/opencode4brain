@@ -100,6 +100,9 @@ func fakeOsmates(path string, args []string) int {
 		line := strings.Join(args[2:], " ")
 		st.Calls = append(st.Calls, "exec "+line)
 		move("exec:" + map[bool]string{true: "--zeigen", false: ""}[strings.Contains(line, "--zeigen")])
+		if strings.Contains(line, "--vorbereite") {
+			fmt.Println("09:00:00  +    0.1 s  Stand: beta 98") // the serial the host reports the case to
+		}
 		if st.ExecFail != "" && strings.Contains(line, st.ExecFail) {
 			fmt.Println("Schritt 2/6: Fall · abn-x-2")
 			fmt.Println("ERGEBNIS: FEHLER – Inhalt (erwartet en, ist de)")

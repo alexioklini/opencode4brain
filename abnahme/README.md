@@ -274,6 +274,43 @@ Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; m
 `--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.
 `--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle).
 
+## Ergebnisse im Router (Seite „Tests“)
+
+Die Admin-Oberfläche des LLM-Routers zeigt unter „Tests“ jeden Fall, auch während er läuft: Schritte
+Zeile für Zeile, Ergebnis, Dauer, fehlgeschlagene Prüfungen, Kennzahlen, Bildschirmfotos und die
+übrigen Dateien (Word, PDF, HTML nur zum Herunterladen); dazu den Katalog aller Fälle, die
+Unit-Tests und eine Übersicht Testsuite × VM für den neuesten Beta-Stand (Router 0.1.293,
+`docs/tests.md` im Router-Repo). Senden ist freiwillig und ändert nie das Ergebnis eines Falls.
+
+- **Wer senden darf:** nur ein Nutzer, bei dem ein Admin im Router unter „Nutzer“ „Darf
+  Testergebnisse melden“ angehakt hat – `abnahme-mac`, `abnahme-win` und der Entwickler. Gesendet
+  wird mit dem API-Schlüssel (`llmrouter.key`) und dem Nutzer-Schlüssel (`nutzer.key`) des Geräts;
+  beide werden nie ausgegeben (`keep_secret`, `mask()`).
+- **API-Fälle im Gast** (`lib/bericht.py`): `abnahme.py --fall <bereich>/<id> --aus <Ordner>
+  --bericht` (oder `ABNAHME_BERICHT=1`). Der Fall meldet sich beim Start als „läuft“ (Lauf = Bereich
+  × VM × Beta-Stand aus `~/.brain-setup`), schickt seine Zeilen alle 2 s, am Ende das Ergebnis
+  (`ok`, `failed`, `known`, `skipped`), `diagnose/kennzahlen.json` als Kennzahlen und alle Dateien
+  des Fall-Ordners (je höchstens 15 MB, zusammen höchstens 90 s). Router, Schlüssel und VM-Name:
+  `llmrouter.url`, `llmrouter.key`, `nutzer.key` aus `~/.config/opencode` (anderer Ordner:
+  `ABNAHME_BERICHT_ORDNER`), VM `mac-test`/`win-test` nach Plattform (`ABNAHME_VM` ändert ihn).
+- **GUI-Fälle vom iMac** (`gui/bericht.go`): `abnahme-gui … --bericht <ordner>` (oder
+  `ABNAHME_BERICHT_ORDNER`); der Ordner auf dem iMac hat dieselben drei Dateien mit einem eigenen
+  Schlüssel des Testnutzers der VM. Der Host meldet den Fall, sobald der Gast in `--vorbereite`
+  seinen Stand nennt (`Stand: beta 98`), schickt die Schritte samt `gast |`-Zeilen, am Ende
+  Ergebnis, die Bildschirmfotos nach jedem Schritt, `bericht.txt` und `ergebnis.json`. Den Host
+  senden zu lassen ist Absicht: nur er hat die Schritt-Bilder. `--pruefe` bekommt `--bericht` mit und
+  hängt die Dateien des Gasts unter `gast/` an denselben Fall (`/v1/tests/cases/running`).
+- **Geht etwas schief** (Router nicht erreichbar, Nutzer nicht berechtigt, Datei zu groß), steht
+  vor der letzten Zeile genau eine Zeile `Bericht an den Router: nicht vollständig gesendet – <Grund>`;
+  `ERGEBNIS`, `report.txt`, `result.json` und der Rückgabewert bleiben, wie sie sind. Jeder Aufruf
+  wartet höchstens 5 s.
+- **Unit-Tests, Katalog und Protokoll** vom Entwicklerrechner: `python3 tools/testbericht.py`
+  (alle Suiten; `--suiten setup,wiki`, `--liste`, `--nur-katalog`, `--trocken`, Schlüssel aus
+  `--schluessel <ordner>` oder `TESTBERICHT_ORDNER`, sonst `~/.config/opencode`). Es lässt
+  `go test -json`, `unittest -v` und `node --test` laufen, ordnet jede Suite einem Bereich zu und
+  schickt dazu `bereiche.json`, alle `faelle.json` (Katalog) und die Zeilen dieses `protokoll.md`.
+  Das Protokoll hier bleibt maßgeblich für `--promote stable`.
+
 ## Einen Bereich hinzufügen
 
 1. Eintrag in `bereiche.json` (`"<bereich>": {"titel": "…"}`).
@@ -306,8 +343,9 @@ danach `python3 -m unittest discover -s abnahme/test` und der Stand-in-Test des 
 ## Selbsttests
 
 ```sh
-python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung, Aufräumen, Inhaltsprüfungen
-(cd abnahme && go test ./...)                                      # GUI-Treiber gegen nachgebautes osmates
+python3 -m unittest discover -s abnahme/test                       # Fälle, Berichte, Maskierung, Aufräumen, Inhaltsprüfungen, Senden an den Router
+(cd abnahme && go test ./...)                                      # GUI-Treiber gegen nachgebautes osmates und Router
+python3 -m unittest discover -s tools/test                         # tools/testbericht.py: Auswertung, Katalog, Senden
 node --test test/abnahme-gate.test.mjs                             # die Freigabe-Sperre
 cd setup && BRAIN_SETUP_NO_AGENT=1 BRAIN_UE_QA_PYTHON=<python mit PyMuPDF> go test -run TestQABank .
 ```
