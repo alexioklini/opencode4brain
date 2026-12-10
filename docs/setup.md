@@ -501,7 +501,10 @@ node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei
      (`[GUI]` in der Liste) bedienen das Fenster wie ein Mensch und laufen vom iMac aus mit
      `abnahme-gui --vm <vm> --plattform mac|windows --fall <bereich>/<id>`. Danach je VM und
      Bereich eine Zeile in `abnahme/protokoll.md` (Datum, Stand von `beta.json`, VM, Bereich,
-     „n/m ok“, InfraScout-Sitzung, Hinweis), committen.
+     „n/m ok“, InfraScout-Sitzung, Hinweis), committen. Ändert sich ein Skill (Wissen, Erklären,
+     Dokumente gestalten, Office-Dateien), dazu der Bereich `skills-wissen`: dieselben Bankfälle mit
+     Rhapsody 4.1 und Canto 4, mit Fehlversuchen und Umwegen je Modell – eine Messung, keine
+     Freigabesperre.
   5. Ergebnis dem Betreiber berichten. Erst mit seiner Freigabe:
      `node setup/build.mjs --promote stable` (Inhalt von `beta.json` nach `stable.json`, eigener Stand
      +1, signiert; `install.sh`/`install.ps1` nennen dann die neue Version). Es **verweigert** den

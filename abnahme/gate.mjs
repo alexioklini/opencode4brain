@@ -49,7 +49,8 @@ export function protocolLine({ date, beta, vm, area, result, session = "", note 
 export function gate({ serial, areas = [], without = "", dir = here, today = new Date().toISOString().slice(0, 10) }) {
   const config = JSON.parse(readFileSync(path.join(dir, "bereiche.json"), "utf8"))
   const known = Object.keys(config.bereiche)
-  const wanted = areas.length ? areas : known
+  // an area with "freigabe": false (a measurement, not a gate) counts only when --bereiche names it
+  const wanted = areas.length ? areas : known.filter((a) => config.bereiche[a].freigabe !== false)
   const unknown = wanted.filter((a) => !known.includes(a))
   if (unknown.length) throw new Error(`Unbekannte Bereiche: ${unknown.join(", ")} (abnahme/bereiche.json)`)
   const file = path.join(dir, "protokoll.md")

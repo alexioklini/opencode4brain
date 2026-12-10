@@ -1,0 +1,132 @@
+"""Writes faelle.json: every bank case once with Rhapsody 4.1 and once with Canto 4 (same text, same
+checks), so both models always get the same cases. Change the cases here, then run it:
+
+    python3 make_faelle.py
+"""
+import os
+
+import json
+B = []  # (id, title, expected, args without modell, heavy)
+def case(id, title, expected, args, heavy=False):
+    B.append((id, title, expected, args, heavy))
+
+# ---- Wissen
+case("wissen-kartentausch", "Wissen: Kundenberater fragt nach der Sperrfrist beim Kartentausch",
+     "Antwort nennt 17 Werktage aus dem Filialhandbuch; wiki.py gefragt; keine Dateisuche",
+     {"start": {"wissen": ["Filialen"]}, "nachrichten": [
+        {"text": "Ein Kunde hat eine beschädigte Möwenkarte. Wie lange dauert es nach unseren Regeln, bis die neue Karte aktiv ist?",
+         "erwartet": ["17"], "skills": ["llm-wiki"], "wissen": True}]})
+case("wissen-notfallplan-pdf", "Wissen: Notfallkennziffer aus einer PDF im Filialhandbuch",
+     "Antwort nennt 4471-K (aus der Textfassung der PDF); wiki.py gefragt",
+     {"start": {"wissen": ["Filialen"]}, "nachrichten": [
+        {"text": "Wie lautet die Notfallkennziffer der Filiale Seebrück?", "erwartet": ["4471-K"], "wissen": True}]})
+case("wissen-ueberblick", "Wissen: »Um was geht es in der Wissenssammlung?«",
+     "Überblick über das Filialhandbuch (Seebrück, Kartentausch oder Notfallplan); nur über wiki.py, keine Dateisuche",
+     {"start": {"wissen": ["Filialen"]}, "nachrichten": [
+        {"text": "Um was geht es in der Wissenssammlung?", "erwartet": [["Seebrück", "Kartentausch", "Notfall"]], "wissen": True}]})
+# ---- Office-Dateien
+case("office-excel-konditionen", "Office-Dateien: Zinssatz aus der Konditionen-Excel",
+     "Antwort nennt 2,15 % für Festgeld 24 Monate; Skill Office-Dateien geladen",
+     {"nachrichten": [
+        {"text": "Welcher Zinssatz gilt laut Konditionen-Festgeld.xlsx für ein Festgeld mit 24 Monaten Laufzeit, und welche Mindestanlage?",
+         "erwartet": ["2,15", "5.000"], "skills": ["office-files"]}]})
+case("office-word-termin-aendern", "Office-Dateien: Termin im Kundenschreiben ändern",
+     "Kundenschreiben-Termin.docx nennt danach 19. März 2027, nicht mehr den 12. März",
+     {"nachrichten": [
+        {"text": "Verschiebe im Kundenschreiben-Termin.docx den Beratungstermin auf den 19. März 2027, Uhrzeit bleibt. Ändere sonst nichts.",
+         "skills": ["office-files"], "datei": {"muster": "Kundenschreiben-Termin*.docx", "enthaelt": ["19. März 2027", "10:00"], "fehlt": ["12. März 2027"]}}]})
+# ---- Dokumente gestalten
+case("dokument-merkblatt-word", "Dokumente gestalten: Merkblatt »Sicher online banken« als Word",
+     "Ein neues Word-Dokument im Chat-Ordner mit Tipps zu Online-Banking; Skill Dokumente gestalten geladen",
+     {"nachrichten": [
+        {"text": "Erstelle ein Merkblatt für Kunden »Sicher online banken« mit drei kurzen Tipps (z. B. TAN nie weitergeben) als Word-Dokument und speichere es im Ordner {arbeit}.",
+         "skills": ["office-create"], "datei": {"muster": "*.docx", "enthaelt": [["TAN", "Passwort", "PIN"]]}}]}, heavy=True)
+# ---- Erklären
+case("erklaeren-dispo", "Erklären: Dispositionskredit in einfachem Deutsch für Kunden",
+     "Erklärung in einfacher Sprache; Skill Erklären geladen",
+     {"nachrichten": [
+        {"text": "Erkläre einem Kunden in einfachem Deutsch, was ein Dispositionskredit ist und was er kostet.",
+         "erwartet": [["Dispo", "Überziehung", "überziehen"]], "skills": ["make-it-click"]}]})
+# ---- Kombinationen
+case("kombi-wissen-erklaeren-html", "Wissen + Erklären: Notfallplan als HTML-Seite fürs Filialteam",
+     "HTML-Seite im Chat-Ordner mit 4471-K; Skills Wissen und Erklären geladen",
+     {"start": {"wissen": ["Filialen"]}, "nachrichten": [
+        {"text": "Mach aus dem Notfallplan der Filiale Seebrück im Wissen eine verständliche HTML-Seite für das Filialteam und speichere es im Ordner {arbeit}.",
+         "skills": ["llm-wiki", "make-it-click"], "wissen": True, "datei": {"muster": "*.htm*", "enthaelt": ["4471-K"]}}]}, heavy=True)
+case("kombi-wissen-dokument-word", "Wissen + Dokumente gestalten: Kundeninfoblatt Möwe Plus als Word",
+     "Word-Dokument mit EUR 4,35 und KRANICH-58 aus der Sammlung Produkte; Skills Wissen und Dokumente gestalten",
+     {"start": {"wissen": ["Produkte"]}, "nachrichten": [
+        {"text": "Erstelle aus den Angaben zum Konto Möwe Plus im Wissen ein Kundeninfoblatt als Word-Dokument und speichere es im Ordner {arbeit}.",
+         "skills": ["llm-wiki", "office-create"], "wissen": True, "datei": {"muster": "*.docx", "enthaelt": ["4,35", "KRANICH-58"]}}]}, heavy=True)
+case("kombi-wissen-excel-vergleich", "Wissen + Office-Dateien: Möwe Plus gegen die Preisliste",
+     "Antwort nennt 4,35 (Wissen) und 5,90 (Excel) und dass Möwe Plus günstiger ist",
+     {"start": {"wissen": ["Produkte"]}, "nachrichten": [
+        {"text": "Vergleiche die monatliche Kontoführung von Möwe Plus aus dem Wissen mit dem Konto Basis in Preisliste-Konten.xlsx. Welches ist günstiger?",
+         "erwartet": ["4,35", "5,90"], "skills": ["office-files"], "wissen": True}]}, heavy=True)
+# ---- Dynamik: Wissen
+case("wissen-aus", "Wissen nicht im Chat: Produkte bleiben unberührt",
+     "Ohne Sammlung keine 4,35 und kein wiki.py auf eine ausgeschaltete Sammlung",
+     {"nachrichten": [
+        {"text": "Wie hoch ist die monatliche Kontoführung beim Konto Möwe Plus?", "nicht": ["4,35"], "wissen": False}]})
+case("wissen-dazu-im-chat", "Wissen im laufenden Chat dazugeschaltet",
+     "Runde 1 ohne Sammlung: keine 4,35; Produkte an; Runde 2: 4,35 aus dem Wissen",
+     {"nachrichten": [
+        {"text": "Wie hoch ist die monatliche Kontoführung beim Konto Möwe Plus?", "nicht": ["4,35"], "wissen": False},
+        {"vorher": {"wissen_an": ["Produkte"]}, "text": "Ich habe dir die Sammlung Abnahme Produkte dazugegeben. Schau bitte dort nach.",
+         "erwartet": ["4,35"], "wissen": True}]}, heavy=True)
+case("wissen-weg-im-chat", "Wissen im laufenden Chat weggenommen",
+     "Runde 1 mit Produkte: 4,35; Produkte aus; Runde 2 sucht nicht mehr darin (keine 15,00 für Möwe Junior)",
+     {"start": {"wissen": ["Produkte"]}, "nachrichten": [
+        {"text": "Wie hoch ist die monatliche Kontoführung beim Konto Möwe Plus?", "erwartet": ["4,35"], "wissen": True},
+        {"vorher": {"wissen_aus": ["Produkte"]}, "text": "Und wie hoch ist die Mindestrate beim Sparplan Möwe Junior?",
+         "nicht": ["15,00", "15 Euro", "EUR 15"], "wissen": False}]}, heavy=True)
+# ---- Dynamik: Skills
+case("skill-aus-von-anfang", "Skill Dokumente gestalten im Chat aus",
+     "Der Skill wird nicht einmal versucht",
+     {"start": {"skills_aus": ["office-create"]}, "nachrichten": [
+        {"text": "Erstelle ein Merkblatt für Kunden »Sicher online banken« mit drei kurzen Tipps als Word-Dokument.",
+         "keine_skills": ["office-create"]}]})
+case("skill-dazu-im-chat", "Skill Erklären im laufenden Chat dazugeschaltet",
+     "Runde 1 ohne Erklären; Erklären an; Runde 2 lädt ihn",
+     {"start": {"skills_aus": ["make-it-click"]}, "nachrichten": [
+        {"text": "Erkläre einem Kunden in einfachem Deutsch, was eine Vorfälligkeitsentschädigung ist.", "keine_skills": ["make-it-click"]},
+        {"vorher": {"skills_an": ["make-it-click"]}, "text": "Bitte noch einmal: erkläre es verständlich in einfachem Deutsch (STE) für ein Kundengespräch.",
+         "skills": ["make-it-click"]}]}, heavy=True)
+case("skill-weg-im-chat", "Skill Office-Dateien im laufenden Chat weggenommen",
+     "Runde 1 lädt Office-Dateien; aus; Runde 2 versucht ihn nicht mehr",
+     {"nachrichten": [
+        {"text": "Welcher Zinssatz gilt laut Konditionen-Festgeld.xlsx für 12 Monate?", "erwartet": ["1,85"], "skills": ["office-files"]},
+        {"vorher": {"skills_aus": ["office-files"]}, "text": "Was steht im Kundenschreiben-Termin.docx?", "keine_skills": ["office-files"]}]}, heavy=True)
+case("skill-auf-anfrage", "Skill Erklären auf »Auf Anfrage«, im Chat eingeschaltet",
+     "Stufe Auf Anfrage; im Chat an: Erklären wird geladen; Stufe danach wie vorher",
+     {"stufen": {"make-it-click": "ask"}, "start": {"skills_an": ["make-it-click"]}, "nachrichten": [
+        {"text": "Erkläre einem Kunden in einfachem Deutsch, was eine Grundschuld ist.", "skills": ["make-it-click"]}]})
+case("kombi-beides-dazu-im-chat", "Wissen und Erklären im laufenden Chat zusammen dazugeschaltet",
+     "Runde 1 ohne beides: keine 4471-K; beides an; Runde 2 nennt 4471-K und lädt Wissen und Erklären",
+     {"start": {"skills_aus": ["make-it-click"]}, "nachrichten": [
+        {"text": "Wie lautet die Notfallkennziffer der Filiale Seebrück?", "nicht": ["4471-K"], "wissen": False, "keine_skills": ["make-it-click"]},
+        {"vorher": {"wissen_an": ["Filialen"], "skills_an": ["make-it-click"]},
+         "text": "Ich habe dir das Filialhandbuch und den Skill Erklären gegeben. Erkläre dem Filialteam in einfachem Deutsch, was bei einem Stromausfall gilt, mit der Notfallkennziffer.",
+         "erwartet": ["4471-K"], "skills": ["llm-wiki", "make-it-click"], "wissen": True}]}, heavy=True)
+
+M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4")]
+out = [{"id": "vor-skills-wissen", "title": "Voraussetzung: beide Sammlungen (auf Anfrage) und die vier Skills da",
+        "platforms": "both", "requires": ["router"], "limit_s": 150,
+        "expected": "Abnahme Filialhandbuch und Abnahme Produkte auf Anfrage; Wissen, Erklären, Dokumente gestalten, Office-Dateien nicht aus", "code": "c_vor"}]
+for model, short, name in M:
+    for id, title, expected, args, heavy in B:
+        turns = len(args["nachrichten"])
+        c = {"id": "%s-%s" % (id, short), "title": "%s (%s)" % (title, name), "platforms": "both", "requires": ["router", "pii"],
+             "expected": expected, "code": "c_chat", "args": dict(args, modell=model)}
+        if short == "canto":
+            c["limit_s"] = 420 if heavy or turns > 1 else 300
+            c["lang"] = "Canto 4 rechnet lokal; ein Weg mit Skill, Wissen und Werkzeugen braucht mehrere Minuten"
+        elif heavy or turns > 1:
+            c["limit_s"] = 300
+            c["lang"] = "mehrere Runden oder ein Dokument mit Skill und Wissen"
+        else:
+            c["limit_s"] = 180
+        out.append(c)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "faelle.json"), "w", encoding="utf-8") as f:
+    f.write('{"faelle": [\n' + ",\n".join("  " + json.dumps(c, ensure_ascii=False) for c in out) + "\n]}\n")
+print(len(out))

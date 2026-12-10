@@ -345,9 +345,25 @@ class Cleanup:
             k.note = "Listen wie vor der Abnahme"
             foreign = self._wissen_own(k)
         k.foreign += foreign
-        folder = os.path.join(self.guest, "wissen") if self.guest else ""
-        if folder and os.path.isdir(folder):
-            shutil.rmtree(folder, ignore_errors=True)
+        for area in ("wissen", "skills-wissen"):
+            folder = os.path.join(self.guest, area) if self.guest else ""
+            if area == "skills-wissen" and folder:
+                self.skill_levels(folder)
+            if folder and os.path.isdir(folder):
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def skill_levels(self, folder):
+        """Skill levels a case of »skills-wissen« changed and could not put back (it ended hard)."""
+        path = os.path.join(folder, "stufen-vorher.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                levels = json.load(f)
+        except (OSError, ValueError):
+            return
+        k = self.kind("Wissen")
+        for skill, mode in (levels or {}).items():
+            if mode:
+                self._call(k, "Stufe %s" % skill, "POST", "skills/mode", {"cap": {"id": skill, "mode": mode}})
 
     # -- own agents, KI-Applikationen (an own agent with a board) and executions
     @staticmethod

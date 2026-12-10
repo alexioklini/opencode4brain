@@ -1,0 +1,158 @@
+"""Self-tests of the area »skills-wissen« without an app: the way of a chat is read right (skills,
+wiki.py, failed calls, detours), and c_chat runs a case against a stand-in opencode and app –
+switching within the chat, a file the chat wrote, the model of every answer."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
+import runner  # noqa: E402
+
+_, F = runner.load_area("skills-wissen")
+
+
+def tool(name, inp, status="completed", exit=None, error=None, meta=None, out=""):
+    state = {"status": status, "input": inp}
+    if error:
+        state["error"] = error
+    else:
+        state["content"] = [{"type": "text", "text": out}]
+        state["metadata"] = dict(meta or {}, **({"exit": exit} if exit is not None else {}))
+    return {"type": "tool", "name": name, "state": state}
+
+
+def assistant(content, model="canto-4", finish="stop"):
+    return {"type": "assistant", "model": {"id": model, "providerID": "llmrouter"}, "finish": finish,
+            "time": {"created": 1, "completed": 2}, "content": content}
+
+
+class Way(unittest.TestCase):
+    def test_failed_calls_detours_and_skills(self):
+        roots = [F.norm_path("/Users/Shared/abn/skills-wissen")]
+        turn = {"idle": True, "assistant": [assistant([
+            tool("skill", {"id": "llm-wiki"}, meta={"name": "llm-wiki"}),
+            tool("shell", {"command": 'python scripts/wiki.py search "Karte"'}, exit=2, out="can't open file 'scripts/wiki.py'"),
+            tool("shell", {"command": '"/x/python" /c/skills/llm-wiki/scripts/wiki.py grep "Sperrfrist"'}, exit=0),
+            tool("read", {"path": "/Users/abnahme/Documents/Richtlinien.json"}),
+            tool("glob", {"pattern": "**/*Karte*"}),
+            tool("read", {"path": "/Users/Shared/abn/skills-wissen/speicher/x.md"}, status="error", error="File not found"),
+        ], finish="tool-calls"), assistant([{"type": "text", "text": "17 Werktage."}])]}
+        calls = F.tool_calls(turn)
+        self.assertEqual([c["failed"] for c in calls], [False, True, False, False, False, True])
+        self.assertIn("can't open file", calls[1]["why"])
+        self.assertEqual([F.wiki_cmd(c)["sub"] for c in calls if F.wiki_cmd(c)], ["search", "grep"])
+        ways = F.detours(calls, True, roots)
+        self.assertEqual(len(ways), 2, ways)  # the read in Documents and the glob instead of Wissen
+        self.assertTrue(any("außerhalb" in x for x in ways) and any("Dateisuche" in x for x in ways))
+        self.assertEqual(F.detours(calls, False, roots), [w for w in ways if "außerhalb" in w])
+        self.assertEqual(F.answer_text(turn), "17 Werktage.")
+        self.assertTrue(F.turn_done(turn))
+        self.assertFalse(F.turn_done({"idle": False, "assistant": [assistant([], finish="tool-calls")]}))
+
+    def test_texts_compare_without_spaces_and_case(self):
+        self.assertTrue(F.has("Kontoführung EUR 4,35 im Monat", "4,35 im monat"))
+        self.assertTrue(F.has("Seebrück", ["Kartentausch", "seebrück"]))
+        self.assertFalse(F.has("EUR 5,90", "4,35"))
+
+
+class FakeChat:
+    """opencode with a scripted model: each prompt adds the user message and the next answer."""
+
+    def __init__(self, script, workdir):
+        self.script, self.msgs, self.workdir, self.rules = list(script), [], workdir, []
+
+    def oc(self, method, path, body=None):
+        if method == "POST" and path == "/api/session":
+            self.model = body["model"]["id"]
+            return {"id": "ses_test"}
+        if path.endswith("/prompt"):
+            self.msgs.append({"type": "user"})
+            answer = self.script.pop(0)
+            if callable(answer):
+                answer = answer(self)
+            self.msgs += answer + [{"type": "idle"}]
+            return {}
+        if path.startswith("/api/session/ses_test/message"):
+            return {"data": self.msgs}
+        return {}
+
+
+class FakeApp:
+    def __init__(self):
+        self.on, self.skills = set(), {"make-it-click": True, "office-files": True}
+
+    def call(self, method, path, body=None, timeout=60):
+        if path == "wissen/chat":
+            w = body["wissen"]
+            (self.on.add if w["on"] else self.on.discard)(w["set"])
+            return {"collections": [{"name": n, "on": True} for n in self.on]}
+        if path == "skills/chat":
+            c = body["cap"]
+            self.skills[c["id"]] = c["on"]
+            return {"items": [{"name": k, "on": v} for k, v in self.skills.items()]}
+        raise AssertionError(path)
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.environ["ABNAHME_GAST_ORDNER"] = self.tmp
+        os.makedirs(F.work())
+        self.saved = F.oc
+
+    def tearDown(self):
+        F.oc = self.saved
+        os.environ.pop("ABNAHME_GAST_ORDNER", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        F.STATE["chats"] = []
+
+    def run_case(self, args, script):
+        chat = FakeChat(script, F.work())
+        F.oc = chat.oc
+        case = {"id": "t", "limit_s": 60, "args": args}
+        rep = runner.Report("skills-wissen", case, os.path.join(self.tmp, "aus"))
+        return F.c_chat(FakeApp(), rep, case), rep
+
+    def test_switched_in_chat_and_a_file(self):
+        def word(chat):
+            path = os.path.join(chat.workdir, "Infoblatt.docx")
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("word/document.xml", "<w:t>Kontoführung EUR 4,35</w:t><w:t>KRANICH-58</w:t>")
+            return [assistant([tool("skill", {"id": "llm-wiki"}, meta={"name": "llm-wiki"}),
+                               tool("shell", {"command": "py /s/wiki.py search Möwe"}, exit=0),
+                               tool("skill", {"id": "office-create"}, meta={"name": "office-create"})], finish="tool-calls"),
+                    assistant([{"type": "text", "text": "Fertig: Infoblatt.docx"}])]
+        args = {"modell": "canto-4", "nachrichten": [
+            {"text": "Was kostet Möwe Plus?", "nicht": ["4,35"], "wissen": False},
+            {"vorher": {"wissen_an": ["Produkte"]}, "text": "Infoblatt bitte", "skills": ["llm-wiki", "office-create"], "wissen": True,
+             "datei": {"muster": "*.docx", "enthaelt": ["4,35", "KRANICH-58"]}}]}
+        found, rep = self.run_case(args, [[assistant([{"type": "text", "text": "Das weiß ich nicht."}])], word])
+        self.assertEqual(rep.reasons, [])
+        self.assertEqual(found["skills"], ["llm-wiki", "office-create"])
+        self.assertEqual(found["wiki"], ["search"])
+
+    def test_too_many_failed_calls_and_a_wrong_model(self):
+        bad = [assistant([tool("shell", {"command": "python scripts/wiki.py search x"}, exit=2),
+                          tool("read", {"path": "/x"}, status="error", error="nope")], finish="tool-calls"),
+               assistant([{"type": "text", "text": "17"}])]
+        found, rep = self.run_case({"modell": "canto-4", "nachrichten": [{"text": "?", "erwartet": ["17"]}]}, [bad])
+        self.assertEqual(len(found["fehlversuche"]), 2)
+        self.assertTrue(any(r.startswith("Fehlversuche") for r in rep.reasons), rep.reasons)
+        _, rep = self.run_case({"modell": "canto-4", "nachrichten": [{"text": "?"}]},
+                               [[assistant([{"type": "text", "text": "ok"}], model="rhapsody-4.1")]])
+        self.assertTrue(any("Werkzeug" in r for r in rep.reasons), rep.reasons)
+
+    def test_a_skill_switched_off_must_not_be_tried(self):
+        tried = [assistant([tool("skill", {"id": "make-it-click"}, status="error", error="denied")], model="rhapsody-4.1", finish="tool-calls"),
+                 assistant([{"type": "text", "text": "ok"}], model="rhapsody-4.1")]
+        _, rep = self.run_case({"modell": "rhapsody-4.1", "start": {"skills_aus": ["make-it-click"]},
+                                "nachrichten": [{"text": "?", "keine_skills": ["make-it-click"]}]}, [tried])
+        self.assertTrue(any("nicht versucht" in r for r in rep.reasons), rep.reasons)
+
+
+if __name__ == "__main__":
+    unittest.main()

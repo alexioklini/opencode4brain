@@ -63,7 +63,7 @@ Dann geht alles dieses Nutzers (`lib/aufraeumen.py`):
 | Art | Weg |
 |---|---|
 | Übersetzungen | App `uebersetzungen/cancel`, `uebersetzungen/delete`; Ergebnisdateien nur in den Testordnern (`--aus`, `/Users/Shared/abn` bzw. `C:\Users\Public\abn`) |
-| Wissen | App `wissen/remove` (zentral verwaltete bleiben); nach dem Bereich `wissen` die Listen des Nutzers zurück (`llm-wiki.json`, `llm-wiki.private.json` genau wie vorher, aus `llm-wiki.abnahme-vorher.json`), danach noch einmal `wissen/remove`, der Ordner `<abn>/wissen` weg |
+| Wissen | App `wissen/remove` (zentral verwaltete bleiben), `skills/mode` für eine Stufe aus `<abn>/skills-wissen/stufen-vorher.json`; nach dem Bereich `wissen` die Listen des Nutzers zurück (`llm-wiki.json`, `llm-wiki.private.json` genau wie vorher, aus `llm-wiki.abnahme-vorher.json`), danach noch einmal `wissen/remove`, die Ordner `<abn>/wissen` und `<abn>/skills-wissen` weg |
 | Agenten, KI-Applikationen, Ausführungen | App `local/delete`, `exec/delete` |
 | Automationen | App `automations/delete` (die der IT bleiben) |
 | Einreichungen | App `router` → `/submissions/<id>/withdraw` (nur offene) |
@@ -123,6 +123,44 @@ abgedeckt (15 neue + 30 veraltete → 15 + 25), und 41 Dateien mit Canto 4 dauer
 3 Minuten. Dass Verantwortliche zentrale Sammlungen pflegen, prüfen `zentral-verantwortlich-pflegen` und
 `gui-wissen-verantwortlich` mit dem Router-Team „Abnahme Wissen“ (Nr. 1). Wird das Team im Router
 gelöscht oder neu angelegt, `KEPT_TEAM` in `wissen/faelle.py` auf die neue Nummer setzen.
+
+## Bereich `skills-wissen`: Skills und Wissen im Chat, Rhapsody 4.1 und Canto 4
+
+Misst, ob die Skills so geschrieben sind, dass beide Modelle – vor allem Canto 4 – ohne viele
+Fehlversuche zum Ergebnis kommen, und ob das Ein- und Ausschalten von Skills und Wissen am Anfang
+eines Chats und mitten darin wirkt. Jeder Bankfall läuft einmal mit Rhapsody 4.1 und einmal mit
+Canto 4 (`-rhapsody`, `-canto`; `make_faelle.py` schreibt `faelle.json`, damit beide Modelle immer
+dieselben Fälle haben). Ein Fall ist ein echter Chat im Ordner `<abn>/skills-wissen/arbeit` mit
+den Arbeitsdateien aus `daten/arbeit` (Konditionen und Preisliste als Excel, ein Kundenschreiben als
+Word); die PII-Vorgabe steht währenddessen auf »Automatisch schützen« und danach wie vorher.
+
+Sammlungen (beide »auf Anfrage«: ein Chat hat sie nur, wenn der Fall sie einschaltet):
+»Abnahme Filialhandbuch« (Filiale Seebrück, Kartentausch, Notfallplan als PDF) und »Abnahme
+Produkte« (Konto Möwe Plus, Sparplan Möwe Junior als Word) – erfundene Fakten, die es nur dort
+gibt (17 Werktage, 4471-K, EUR 4,35, KRANICH-58).
+
+| Fall | Skills | Prüft |
+|---|---|---|
+| `wissen-kartentausch`, `wissen-notfallplan-pdf`, `wissen-ueberblick` | Wissen | Fakt aus der Sammlung (auch aus der Textfassung einer PDF), Überblick nur über `wiki.py` |
+| `office-excel-konditionen`, `office-word-termin-aendern` | Office-Dateien | Zinssatz aus Excel; Termin im Word-Dokument geändert, sonst nichts |
+| `dokument-merkblatt-word` | Dokumente gestalten | neues Word-Merkblatt im genannten Ordner |
+| `erklaeren-dispo` | Erklären | Dispositionskredit in einfachem Deutsch, Skill geladen |
+| `kombi-wissen-erklaeren-html`, `kombi-wissen-dokument-word`, `kombi-wissen-excel-vergleich` | Wissen + Erklären / Dokumente gestalten / Office-Dateien | HTML-Seite bzw. Word mit den Fakten aus der Sammlung; Vergleich Sammlung gegen Excel |
+| `wissen-aus`, `wissen-dazu-im-chat`, `wissen-weg-im-chat` | Wissen | ohne Sammlung kein Fakt und kein `wiki.py` darauf; mitten im Chat dazu: gefunden; weg: nicht mehr gesucht |
+| `skill-aus-von-anfang`, `skill-dazu-im-chat`, `skill-weg-im-chat`, `skill-auf-anfrage` | Dokumente gestalten, Erklären, Office-Dateien | ein ausgeschalteter Skill wird nicht einmal versucht; dazu: geladen; Stufe »Auf Anfrage« im Chat an |
+| `kombi-beides-dazu-im-chat` | Wissen + Erklären | beides mitten im Chat dazu: Fakt und beide Skills in der zweiten Runde |
+
+Neben dem Ergebnis zählt der **Weg** (`diagnose/kennzahlen.json`, im Bericht »Runde n: Weg« mit
+jedem Werkzeugaufruf): Aufrufe, **Fehlversuche** (Fehler oder Exit-Code ≠ 0, etwa `wiki.py` aus dem
+falschen Ordner) und **Umwege** (Dateisuche mit glob/grep/list, wo Wissen gefragt ist; Lesen
+außerhalb von Testordner, Konfiguration und Temp-Ordner). Mehr als ein Fehlversuch oder ein Umweg
+macht den Fall zum FEHLER mit Komponente `model` – das ist der Hinweis, den Skill zu verbessern. Eine
+Antwort von einem anderen Modell als dem des Falls ist ein Werkzeugfehler (`app`).
+
+Der Bereich ist eine Messung, keine Freigabesperre (`"freigabe": false` in `bereiche.json`):
+`--promote stable` verlangt ihn nur mit `--bereiche skills-wissen`. Ein Lauf dauert lange (Canto 4
+bis 7 Minuten je Fall); `--aufraeumen` löscht `<abn>/skills-wissen` und setzt eine Skill-Stufe zurück,
+die ein abgebrochener Fall nicht mehr zurücksetzen konnte.
 
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 

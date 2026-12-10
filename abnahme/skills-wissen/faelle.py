@@ -1,0 +1,498 @@
+"""Acceptance cases of skills and Wissen in real chats, with Rhapsody 4.1 (cloud) and Canto 4 (local):
+the skills »Dokumente gestalten« (office-create), »Erklären« (make-it-click), »Office-Dateien«
+(office-files) and »Wissen« (llm-wiki), alone and combined, in tasks of a bank; and whether
+switching skills and collections on and off works at the start of a chat and within it.
+
+Every case is one chat, described in faelle.json (args) and run by c_chat:
+
+  modell       canto-4 | rhapsody-4.1 (the chat is created with it; every answer must come from it)
+  start        what the chat has before the first message: {"wissen": [..], "skills_aus": [..],
+               "skills_an": [..]} – collections are on-demand, so a chat has none unless set here
+  stufen       skill levels for the case ({"make-it-click": "ask"}), put back afterwards
+  nachrichten  the turns, each {"vorher": {wissen_an, wissen_aus, skills_an, skills_aus} (switched
+               within the chat before this message), "text", and what the turn must show:
+               "erwartet" (each entry a text or a list of alternatives, in the answer),
+               "nicht" (must not be in the answer), "skills" (loaded in this turn), "keine_skills"
+               (not even tried in this turn), "wissen": true (wiki.py asked in this turn) or false
+               (no wiki.py call reaching a collection that is off), "datei" ({"muster", "enthaelt",
+               "fehlt"}: a file the turn wrote or changed in the chat's folder)}; "{arbeit}" in a text is
+               the chat's folder – a new document is asked for there, since the default place for
+               results (~/Documents/opencode) must not be read by the checks (macOS asks then)
+
+Beside the result each case measures the way (kennzahlen.json): tool calls, failed calls (an error or
+an exit code other than 0), detours (searching the file system with glob/grep/list where Wissen was
+asked, reading outside the test folder, the configuration and the temp folder) and the skills
+loaded. More than FEHLVERSUCHE_MAX failed calls or any detour fail the case – that is how a badly
+written skill shows, above all with Canto 4.
+
+The PII default for new chats is »Automatisch schützen« during a case (no review blocks the cloud
+model), put back afterwards. Only made-up data (daten/). Everything lies in <abn>/skills-wissen
+(/Users/Shared/abn or C:\\Users\\Public\\abn); the chat works in <abn>/skills-wissen/arbeit.
+"""
+import base64
+import fnmatch
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+import urllib.parse
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import aufraeumen  # noqa: E402
+import runner  # noqa: E402
+
+DOCS = os.path.join(HERE, "daten")
+# The area's collections: name → data folder. Both on-demand: a chat has them only when chosen.
+COLLECTIONS = {"Abnahme Filialhandbuch": "filialen", "Abnahme Produkte": "produkte"}
+SHORT = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
+SKILLS = ("llm-wiki", "make-it-click", "office-create", "office-files")
+MODELS = {"canto-4": "Canto 4", "rhapsody-4.1": "Rhapsody 4.1"}
+FEHLVERSUCHE_MAX = 1
+LEVELS_FILE = "stufen-vorher.json"  # skill levels a case changed, for --aufraeumen after a crash
+
+STATE = {"chats": [], "levels": {}, "pii": None}
+
+
+# ---- places, the app and opencode ----------------------------------------------------------------
+
+def root():
+    return os.path.join(runner.guest_folder(), "skills-wissen")
+
+
+def work():
+    return os.path.join(root(), "arbeit")
+
+
+def oc(method, path, body=None):
+    url, password = aufraeumen.opencode_service()
+    if not url:
+        raise RuntimeError("Brain-Agent-Dienst läuft nicht (kein service.json)")
+    auth = base64.b64encode(("opencode:" + (password or "")).encode()).decode()
+    status, answer = aufraeumen.http_json(method, url + path, {"Authorization": "Basic " + auth}, body, timeout=60)
+    if status >= 300:
+        raise RuntimeError("opencode %d bei %s %s" % (status, method, path.split("?")[0]))
+    return answer
+
+
+def listed(answer):
+    if isinstance(answer, dict):
+        answer = answer.get("data")
+    return [x for x in answer or [] if isinstance(x, dict)]
+
+
+def one(answer):
+    if isinstance(answer, dict) and isinstance(answer.get("data"), dict):
+        return answer["data"]
+    return answer if isinstance(answer, dict) else {}
+
+
+def w(app, path, body):
+    return app.call("POST", path, {"wissen": body}, timeout=120)
+
+
+def cap(app, path, body):
+    return app.call("POST", path, {"cap": body}, timeout=60)
+
+
+def wikis(app):
+    return {x.get("name"): x for x in app.call("GET", "wissen").get("wikis") or [] if isinstance(x, dict)}
+
+
+def skills(app):
+    return {s.get("id"): s for s in app.call("GET", "skills").get("skills") or [] if isinstance(s, dict)}
+
+
+def wait_job(app, rep, name, limit=150):
+    end = time.time() + min(limit, max(rep.left() - 5, 5))
+    while time.time() < end:
+        jobs = [j for j in app.call("GET", "wissen/jobs").get("jobs") or [] if j.get("name") == name]
+        if jobs and not jobs[0].get("running"):
+            if jobs[0].get("error"):
+                raise RuntimeError("Aufnahme von %s: %s" % (name, jobs[0]["error"]))
+            return
+        time.sleep(1)
+    raise RuntimeError("Aufnahme von %s nicht fertig geworden" % name)
+
+
+def is_collection(path):
+    return os.path.isdir(path) and (os.path.isfile(os.path.join(path, "collection.json"))
+                                    or os.path.isfile(os.path.join(path, "index.md")) and os.path.isfile(os.path.join(path, "log.md")))
+
+
+def ensure(app, rep):
+    """The area's two collections (made where missing, on-demand) and a fresh work folder."""
+    have = wikis(app)
+    for name, data in COLLECTIONS.items():
+        src, store = os.path.join(root(), "quellen", data), os.path.join(root(), "speicher", data)
+        if name in have and not have[name].get("managed") and is_collection(store):
+            continue
+        if name in have and not have[name].get("managed"):
+            w(app, "wissen/remove", {"name": name})
+        for folder in (src, store):
+            if os.path.isdir(folder):
+                shutil.rmtree(folder)
+        shutil.copytree(os.path.join(DOCS, data), src)
+        w(app, "wissen/create", {"name": name, "where": store, "sources": [{"path": src}], "kinds": []})
+        wait_job(app, rep, name)
+        rep.step("Sammlung %s angelegt (%d Dateien)" % (name, len(os.listdir(src))))
+    for name in COLLECTIONS:
+        if (wikis(app).get(name) or {}).get("search") != "on-demand":
+            w(app, "wissen/mode", {"name": name, "search": "on-demand"})
+    if os.path.isdir(work()):
+        shutil.rmtree(work(), ignore_errors=True)
+    shutil.copytree(os.path.join(DOCS, "arbeit"), work())
+
+
+# ---- the way the model went --------------------------------------------------------------------
+
+def messages(chat):
+    return listed(oc("GET", "/api/session/%s/message?order=asc&limit=500" % urllib.parse.quote(chat, safe="")))
+
+
+def turns(chat):
+    """The chat's turns: [{"assistant": [...], "idle": bool}], one per user message, in order."""
+    out = []
+    for m in messages(chat):
+        kind = m.get("type") or (m.get("info") or {}).get("role")
+        if kind == "user":
+            out.append({"assistant": [], "idle": False})
+        elif out and kind == "assistant":
+            out[-1]["assistant"].append(m)
+        elif out and kind == "idle":
+            out[-1]["idle"] = True
+    return out
+
+
+def parts(m):
+    return [p for p in (m.get("content") or m.get("parts") or []) if isinstance(p, dict)]
+
+
+def turn_done(t):
+    if t["idle"]:
+        return True
+    last = t["assistant"][-1] if t["assistant"] else None
+    return bool(last and (last.get("time") or {}).get("completed") and last.get("finish") not in (None, "tool-calls"))
+
+
+def answer_text(t):
+    texts = [p.get("text", "") for m in t["assistant"] for p in parts(m) if p.get("type") == "text"]
+    return "\n".join(x for x in texts if x).strip()
+
+
+def model_of(m):
+    model = m.get("model") or {}
+    return model.get("id") or model.get("modelID") or m.get("modelID") or ""
+
+
+def norm_path(p):
+    return os.path.normcase(os.path.normpath(str(p).replace("\\", "/"))) if p else ""
+
+
+def allowed_roots():
+    home = os.path.expanduser("~")
+    roots = [root(), runner.config_dir(), tempfile.gettempdir(), os.path.join(home, ".local", "share", "opencode"),
+             os.path.join(home, ".cache", "opencode")]
+    if os.environ.get("APPDATA"):
+        roots.append(os.path.join(os.environ["APPDATA"], "opencode"))
+    if os.environ.get("LOCALAPPDATA"):
+        roots.append(os.path.join(os.environ["LOCALAPPDATA"], "opencode"))
+    return [norm_path(r) for r in roots]
+
+
+def inside(path, roots):
+    p = norm_path(path)
+    return any(p == r or p.startswith(r + os.sep) for r in roots)
+
+
+def tool_calls(t):
+    """The tool calls of one turn: name, input, whether it failed and why, a short form."""
+    calls = []
+    for m in t["assistant"]:
+        for p in parts(m):
+            if p.get("type") != "tool":
+                continue
+            st = p.get("state") or {}
+            meta = st.get("metadata") or {}
+            inp = st.get("input") or {}
+            name = p.get("name") or p.get("tool") or ""
+            failed, why = False, ""
+            if st.get("status") == "error":
+                failed, why = True, str(st.get("error") or "Fehler")[:160]
+            elif isinstance(meta.get("exit"), int) and meta["exit"] != 0:
+                out = " ".join(c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict))
+                failed, why = True, "exit %d: %s" % (meta["exit"], out.strip().splitlines()[-1][:160] if out.strip() else "")
+            calls.append({"name": name, "input": inp, "failed": failed, "why": why, "status": st.get("status"),
+                          "skill": (meta.get("name") or inp.get("id") or inp.get("name") or "") if name == "skill" else "",
+                          "kurz": "%s %s" % (name, json.dumps(inp, ensure_ascii=False)[:160])})
+    return calls
+
+
+def wiki_cmd(call):
+    cmd = str((call["input"] or {}).get("command") or "")
+    if call["name"] not in ("shell", "bash") or "wiki.py" not in cmd:
+        return None
+    after = cmd.split("wiki.py", 1)[1].replace('"', " ").split()
+    return {"sub": after[0] if after else "", "cmd": cmd}
+
+
+def detours(calls, wissen_turn, roots):
+    """Where the model searched the file system instead of the collection, or read outside."""
+    out = []
+    for c in calls:
+        inp = c["input"] or {}
+        path = inp.get("path") or inp.get("filePath") or inp.get("file_path") or ""
+        if c["name"] in ("glob", "grep", "list") and wissen_turn:
+            out.append("Dateisuche statt Wissen: " + c["kurz"])
+        elif c["name"] in ("read", "glob", "grep", "list") and path and not inside(path, roots):
+            out.append("außerhalb des Testordners: " + c["kurz"])
+        elif c["name"] == "glob" and str(inp.get("pattern", "")).startswith(("/", "C:", "c:")) and not inside(inp["pattern"].split("*")[0], roots):
+            out.append("außerhalb des Testordners: " + c["kurz"])
+    return out
+
+
+# ---- files the chat wrote ------------------------------------------------------------------------
+
+def file_text(path):
+    low = path.lower()
+    if low.endswith((".docx", ".pptx", ".xlsx")):
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if n.endswith(".xml") and (n.startswith(("word/", "ppt/slides/", "xl/sharedStrings", "xl/worksheets/")))]
+            xml = " ".join(z.read(n).decode("utf-8", "replace") for n in names)
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", xml))
+    if low.endswith(".pdf"):
+        import pymupdf  # the area's python (Übersetzungen) has it
+        with pymupdf.open(path) as doc:
+            return " ".join(page.get_text() for page in doc)
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def written_files(pattern, since):
+    found = []
+    for base, dirs, files in os.walk(work()):
+        dirs[:] = [d for d in dirs if d != ".opencode"]
+        for n in files:
+            p = os.path.join(base, n)
+            if fnmatch.fnmatch(n.lower(), pattern.lower()) and os.path.getmtime(p) >= since - 1:
+                found.append(p)
+    return sorted(found, key=os.path.getmtime, reverse=True)
+
+
+def squash(text):
+    return re.sub(r"[\s\u00a0\u202f]+", "", str(text)).lower()
+
+
+def has(text, entry):
+    options = entry if isinstance(entry, list) else [entry]
+    return any(squash(o) in squash(text) for o in options)
+
+
+# ---- switching ---------------------------------------------------------------------------------
+
+def switch(app, rep, chat, what):
+    for short in what.get("wissen_an", []) + what.get("wissen", []):
+        res = w(app, "wissen/chat", {"session": chat, "set": SHORT[short], "on": True, "dir": work()})
+        on = [c.get("name") for c in (res or {}).get("collections") or [] if c.get("on")]
+        rep.check("Wissen an: %s" % short, "im Chat", "im Chat" if SHORT[short] in on else "fehlt", SHORT[short] in on, component="app")
+    for short in what.get("wissen_aus", []):
+        res = w(app, "wissen/chat", {"session": chat, "set": SHORT[short], "on": False, "dir": work()})
+        on = [c.get("name") for c in (res or {}).get("collections") or [] if c.get("on")]
+        rep.check("Wissen aus: %s" % short, "nicht im Chat", "fehlt" if SHORT[short] not in on else "im Chat", SHORT[short] not in on, component="app")
+    for key, value in (("skills_an", True), ("skills_aus", False)):
+        for skill in what.get(key, []):
+            res = cap(app, "skills/chat", {"session": chat, "id": skill, "on": value})
+            item = next((i for i in (res or {}).get("items") or [] if i.get("name") == skill), {})
+            rep.check("Skill %s: %s" % ("an" if value else "aus", skill), "an" if value else "aus",
+                      "an" if item.get("on") else "aus", bool(item.get("on")) == value, component="app")
+
+
+# ---- set-up and clean-up of each case ------------------------------------------------------------
+
+def vorher(app, rep, fall):
+    app.listen()
+    ensure(app, rep)
+    state = app.call("GET", "pii")
+    STATE.update({"chats": [], "levels": {}, "pii": bool(state.get("chatAuto")) if state.get("mode") else None})
+    if state.get("mode"):
+        app.call("POST", "piichat", {"what": "auto"})
+        rep.step("PII-Vorgabe für neue Chats: Automatisch schützen (vorher %s)" % ("Automatisch" if state.get("chatAuto") else "Ich entscheide"))
+    have = skills(app)
+    levels = (fall.get("args") or {}).get("stufen") or {}
+    if levels:
+        before = {k: (have.get(k) or {}).get("mode") for k in levels}
+        with open(os.path.join(root(), LEVELS_FILE), "w", encoding="utf-8") as f:
+            json.dump(before, f)
+        for skill, mode in levels.items():
+            cap(app, "skills/mode", {"id": skill, "mode": mode})
+            STATE["levels"][skill] = before[skill]
+            rep.step("Stufe von %s: %s (vorher %s)" % (skill, mode, before[skill]))
+    return {"pii": STATE["pii"]}
+
+
+def put_back_levels(app, levels):
+    for skill, mode in (levels or {}).items():
+        if mode:
+            cap(app, "skills/mode", {"id": skill, "mode": mode})
+
+
+def nachher(app, rep, fall, before):
+    put_back_levels(app, STATE["levels"])
+    try:
+        os.remove(os.path.join(root(), LEVELS_FILE))
+    except OSError:
+        pass
+    if STATE["pii"] is not None:
+        app.call("POST", "piichat", {"what": "auto" if STATE["pii"] else "ask"})
+    dev = aufraeumen.Device()
+    for chat in STATE["chats"]:
+        try:
+            oc("DELETE", "/api/session/" + urllib.parse.quote(chat, safe=""))
+        except RuntimeError as error:
+            rep.step("Chat %s nicht gelöscht: %s" % (chat, error))
+        try:
+            dev.pii("DELETE", "/v1/sessions/" + urllib.parse.quote(chat, safe=""))
+        except aufraeumen.Unreachable:
+            pass
+    rep.step("Stufen und PII-Vorgabe wie vorher, %d Chat(s) gelöscht" % len(STATE["chats"]))
+    STATE["chats"] = []
+
+
+def diagnose(app, rep, fall, found):
+    return {"fall.json": found} if isinstance(found, dict) else {}
+
+
+# ---- the cases ---------------------------------------------------------------------------------
+
+def c_vor(app, rep, fall):
+    ensure(app, rep)
+    have = wikis(app)
+    for name in COLLECTIONS:
+        x = have.get(name) or {}
+        rep.check("Sammlung %s" % name, "da, auf Anfrage", "%s, %s" % ("da" if x else "fehlt", x.get("search") or "?"),
+                  bool(x) and x.get("search") == "on-demand", component="app")
+    sk = skills(app)
+    for skill in SKILLS:
+        mode = (sk.get(skill) or {}).get("mode")
+        rep.check("Skill %s" % skill, "da, nicht aus", mode or "fehlt", mode in ("always", "ask"), component="app")
+    return {"skills": {k: (sk.get(k) or {}).get("mode") for k in SKILLS}, "wissen": {n: (have.get(n) or {}).get("search") for n in COLLECTIONS}}
+
+
+def new_chat(app, rep, model):
+    res = oc("POST", "/api/session", {"location": {"directory": work()}, "model": {"providerID": "llmrouter", "id": model}})
+    chat = one(res).get("id")
+    if not chat:
+        raise RuntimeError("Chat mit %s nicht angelegt" % MODELS.get(model, model))
+    STATE["chats"].append(chat)
+    rep.step("Chat mit %s in %s: %s" % (MODELS.get(model, model), work(), chat))
+    return chat
+
+
+def wait_turn(rep, chat, n):
+    said, last = time.time(), None
+    while rep.left() > 5:
+        ts = turns(chat)
+        if len(ts) >= n and turn_done(ts[n - 1]):
+            return ts[n - 1]
+        if len(ts) >= n:
+            calls = tool_calls(ts[n - 1])
+            last = calls[-1]["kurz"] if calls else None
+        if time.time() - said >= 15:
+            rep.step("wartet noch auf die Antwort (noch %d s)%s" % (rep.left(), " – zuletzt " + last[:90] if last else ""))
+            said = time.time()
+        time.sleep(2)
+    return None
+
+
+def c_chat(app, rep, fall):
+    args = fall["args"]
+    model = args["modell"]
+    chat = new_chat(app, rep, model)
+    switch(app, rep, chat, args.get("start") or {})
+    roots = allowed_roots()
+    numbers = {"modell": model, "aufrufe": 0, "fehlversuche": [], "umwege": [], "skills": [], "wiki": [], "sekunden": 0, "runden": []}
+    for i, msg in enumerate(args["nachrichten"], 1):
+        if msg.get("vorher"):
+            rep.step("Runde %d: im Chat umschalten %s" % (i, json.dumps(msg["vorher"], ensure_ascii=False)))
+            switch(app, rep, chat, msg["vorher"])
+        start = time.time()
+        text = msg["text"].replace("{arbeit}", work())
+        oc("POST", "/api/session/%s/prompt" % urllib.parse.quote(chat, safe=""), {"text": text})
+        rep.step("Runde %d gesendet: %s" % (i, text[:120]))
+        t = wait_turn(rep, chat, i)
+        took = round(time.time() - start, 1)
+        if t is None:
+            ts = turns(chat)
+            calls = tool_calls(ts[i - 1]) if len(ts) >= i else []
+            rep.fail("Runde %d: keine fertige Antwort im Zeitlimit%s" % (i, " – zuletzt " + calls[-1]["kurz"] if calls else ""), "timeout")
+            numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "aufrufe": [c["kurz"] for c in calls]})
+            rep.write("kennzahlen.json", numbers)
+            return numbers
+        calls = tool_calls(t)
+        text = answer_text(t)
+        wrong = sorted({model_of(m) for m in t["assistant"] if model_of(m) and model_of(m) != model})
+        if wrong:
+            rep.fail("Runde %d: Antwort von %s statt %s – Werkzeug" % (i, ", ".join(wrong), model), "app")
+            return numbers
+        loaded = [c["skill"] for c in calls if c["name"] == "skill" and not c["failed"]]
+        tried = [c["skill"] for c in calls if c["name"] == "skill"]
+        wikis_used = [x for x in (wiki_cmd(c) for c in calls) if x]
+        failed = ["Runde %d: %s – %s" % (i, c["kurz"][:120], c["why"]) for c in calls if c["failed"]]
+        ways = ["Runde %d: %s" % (i, d) for d in detours(calls, bool(msg.get("wissen")), roots)]
+        numbers["aufrufe"] += len(calls)
+        numbers["fehlversuche"] += failed
+        numbers["umwege"] += ways
+        numbers["skills"] += loaded
+        numbers["wiki"] += [x["sub"] for x in wikis_used]
+        numbers["sekunden"] += took
+        numbers["runden"].append({"runde": i, "sekunden": took, "fertig": True, "skills": loaded, "aufrufe": [c["kurz"] for c in calls],
+                                  "fehlversuche": failed, "umwege": ways, "antwort": text[:1500]})
+        rep.block("Runde %d: Antwort (%.0f s, %d Aufrufe)" % (i, took, len(calls)), text[:600] or "(ohne Text)")
+        rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls) or "(keine Werkzeuge)")
+        for entry in msg.get("erwartet", []):
+            rep.check("Runde %d: Antwort nennt" % i, " / ".join(entry) if isinstance(entry, list) else entry,
+                      "ja" if has(text, entry) else "nein", has(text, entry))
+        for entry in msg.get("nicht", []):
+            rep.check("Runde %d: Antwort ohne" % i, entry, "fehlt" if not has(text, entry) else "steht drin", not has(text, entry))
+        for skill in msg.get("skills", []):
+            rep.check("Runde %d: Skill geladen" % i, skill, "ja" if skill in loaded else ", ".join(loaded) or "keiner", skill in loaded)
+        for skill in msg.get("keine_skills", []):
+            rep.check("Runde %d: Skill nicht versucht" % i, skill, "versucht" if skill in tried else "nein", skill not in tried,
+                      component="app" if skill in loaded else "model")
+        if msg.get("wissen") is True:
+            asked = [x["sub"] for x in wikis_used]
+            rep.check("Runde %d: Wissen gefragt" % i, "wiki.py search/grep", ", ".join(asked) or "nicht",
+                      any(s in ("search", "grep") for s in asked))
+        if msg.get("wissen") is False:
+            reach = [x["cmd"] for x in wikis_used if re.search(r"--(with|all|on-demand)\b", x["cmd"]) or "--wiki" in x["cmd"]]
+            rep.check("Runde %d: ausgeschaltetes Wissen" % i, "nicht gefragt", "gefragt" if reach else "nicht", not reach)
+        if msg.get("datei"):
+            spec = msg["datei"]
+            files = written_files(spec["muster"], start)
+            rep.check("Runde %d: Datei %s" % (i, spec["muster"]), "geschrieben", os.path.basename(files[0]) if files else "keine", bool(files))
+            if files:
+                body = file_text(files[0])
+                shutil.copyfile(files[0], rep.file(os.path.basename(files[0])))
+                for entry in spec.get("enthaelt", []):
+                    rep.check("Runde %d: Datei enthält" % i, " / ".join(entry) if isinstance(entry, list) else entry,
+                              "ja" if has(body, entry) else "nein", has(body, entry))
+                for entry in spec.get("fehlt", []):
+                    rep.check("Runde %d: Datei ohne" % i, entry, "fehlt" if not has(body, entry) else "steht drin", not has(body, entry))
+    numbers["sekunden"] = round(numbers["sekunden"], 1)
+    rep.write("kennzahlen.json", numbers)
+    rep.block("Kennzahlen", "Modell %s · %d Aufrufe · %d Fehlversuche · %d Umwege · Skills: %s · wiki.py: %s · %.0f s" % (
+        MODELS.get(model, model), numbers["aufrufe"], len(numbers["fehlversuche"]), len(numbers["umwege"]),
+        ", ".join(numbers["skills"]) or "keine", ", ".join(numbers["wiki"]) or "–", numbers["sekunden"]))
+    rep.check("Fehlversuche", "höchstens %d" % FEHLVERSUCHE_MAX, str(len(numbers["fehlversuche"])), len(numbers["fehlversuche"]) <= FEHLVERSUCHE_MAX)
+    rep.check("Umwege", "keine", str(len(numbers["umwege"])), not numbers["umwege"])
+    return numbers
+
+
+def abschluss(app, rep, fall, found):
+    if isinstance(found, dict) and (found.get("fehlversuche") or found.get("umwege")):
+        rep.block("Fehlversuche und Umwege", "\n".join(found.get("fehlversuche", []) + found.get("umwege", [])))

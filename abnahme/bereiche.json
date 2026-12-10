@@ -1,5 +1,5 @@
 {
-  "hinweis": "Die Bereiche der Abnahme und die Test-VMs, auf denen jeder betroffene Bereich vor »--promote stable« bestanden sein muss (setup/build.mjs, abnahme/gate.mjs).",
+  "hinweis": "Die Bereiche der Abnahme und die Test-VMs, auf denen jeder betroffene Bereich vor »--promote stable« bestanden sein muss (setup/build.mjs, abnahme/gate.mjs). Ein Bereich mit \"freigabe\": false zählt nur, wenn ihn --bereiche nennt.",
   "vms": [
     "mac-test",
     "win-test"
@@ -13,6 +13,10 @@
     },
     "wissen": {
       "titel": "Wissen: Beschreibung, automatisch abgleichen und zusammenfassen (Modell, unbeaufsichtigt), zentrale Sammlungen nur für ihre Verantwortlichen, Fenster"
+    },
+    "skills-wissen": {
+      "titel": "Skills und Wissen im Chat mit Rhapsody 4.1 und Canto 4: Dokumente gestalten, Erklären, Office-Dateien, Wissen, kombiniert, an und aus am Anfang und im Chat; Fehlversuche und Umwege je Modell",
+      "freigabe": false
     }
   }
 }

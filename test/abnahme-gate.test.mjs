@@ -94,3 +94,10 @@ test("build.mjs --promote stable refuses a beta that was not accepted, before it
   assert.deepEqual(readFileSync(path.join(root, "setup", "channels", "stable.json")), stable)
   assert.equal(readFileSync(path.join(root, "abnahme", "protokoll.md"), "utf8"), protocol)
 })
+
+test("an area that is a measurement counts only when named", () => {
+  const dir = folder([run(70, "mac-test", "uebersetzungen", "40/40 ok"), run(70, "win-test", "uebersetzungen", "40/40 ok")])
+  writeFileSync(path.join(dir, "bereiche.json"), JSON.stringify({ vms: ["mac-test", "win-test"], bereiche: { uebersetzungen: {}, "skills-wissen": { freigabe: false } } }))
+  assert.ok(gate({ serial: 70, dir }).ok)
+  assert.throws(() => gate({ serial: 70, areas: ["skills-wissen"], dir }), /skills-wissen auf mac-test/)
+})
