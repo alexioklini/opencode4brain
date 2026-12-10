@@ -56,6 +56,8 @@ var piiRoutes = []struct {
 	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode$`)},
 	{"PUT", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode$`)},
 	{"POST", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/mode/keep$`)},
+	// the chat's known values, to send its feedback masked (feedback.js)
+	{"GET", regexp.MustCompile(`^/v1/sessions/[A-Za-z0-9_-]{1,80}/tokens$`)},
 }
 
 // piiMaxPath: the longest path the window may send (the remembered decisions with the longest search).
@@ -84,6 +86,10 @@ type piiOptions struct {
 	// Fixed: the administrator decided for everybody (review: false, autoReview: false or
 	// protect: false); the switch »Ich entscheide« / »Automatisch« is not offered (core.js piiModeFixed).
 	Fixed bool
+	// Router and RouterKey: the plugin's baseURL (without /v1) and apiKey, for /feedback (feedback.go).
+	Router    string
+	RouterKey string
+	UserKey   string
 }
 
 // piiOptions reads the plugin's entry in opencode.json, as the plugin does (core.js,
@@ -136,7 +142,8 @@ func (e *env) piiOptions() piiOptions {
 					}
 					return e.substitute(s, dir)
 				}
-				o := piiOptions{URL: strings.TrimRight(value("vaultURL"), "/"), Key: value("userKey"), AutoReview: true}
+				o := piiOptions{URL: strings.TrimRight(value("vaultURL"), "/"), Key: value("userKey"), AutoReview: true,
+					Router: strings.TrimSuffix(strings.TrimRight(value("baseURL"), "/"), "/v1"), RouterKey: value("apiKey"), UserKey: value("userKey")}
 				if o.Key == "" {
 					o.Key = value("vaultKey")
 				}

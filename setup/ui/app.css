@@ -743,6 +743,9 @@ tr.w-r:hover td { background: var(--hover); }
 .pii-more { padding: 8px 0; }
 .pii-summary { align-self: center; }
 .chat-pii { color: var(--ok); }
+.i-thumb { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v10H4V10z"/><path d="M7 10l4-7c1.4 0 2.3 1.1 2 2.5L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 6.8A2 2 0 0 1 17.8 20H7"/></svg>'); }
+.fb-row { display: block; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.fb-detail { margin: 0 0 8px; padding: 8px 10px; white-space: pre-wrap; font: 12px/1.55 ui-monospace, monospace; border-left: 2px solid var(--line); }
 .chat-pii .i { width: 15px; height: 15px; }
 .pii-strong { font-size: 13px; }
 .pii-subtitle { font-weight: 600; margin: 14px 0 4px; }

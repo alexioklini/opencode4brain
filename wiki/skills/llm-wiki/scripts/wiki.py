@@ -77,7 +77,7 @@ def parse_kinds(value) -> list[str]:
 
 JSON_ERRORS = False  # set by main() for --json: errors also go to stdout as {"error", "code", "reason"}
 # Why a command failed, for surfaces that say it in their own words (docs/plan-wissen-vereint.md).
-REASONS = ("unknown", "exists", "invalid_name", "not_empty", "inside_source", "not_source", "unreachable",
+REASONS = ("off_in_chat", "unknown", "exists", "invalid_name", "not_empty", "inside_source", "not_source", "unreachable",
            "no_permission", "several_writable", "busy", "other")
 
 
@@ -620,6 +620,10 @@ def find_wiki(explicit: str | None, right: str = "read") -> Path:
             root = Path(explicit).expanduser().resolve()
             if not is_wiki(root):
                 die(f"not a collection: {root}", reason="unreachable")
+            # a path is no way around the chat's choice
+            for name in registry["wikis"]:
+                if entry_root(registry, name) == root:
+                    refuse_off(registry, name)
             return root
         root = entry_root(registry, explicit)
         if root is None:
@@ -627,6 +631,7 @@ def find_wiki(explicit: str | None, right: str = "read") -> Path:
                 reason="unknown")
         if not is_wiki(root):
             die(f"collection '{explicit}' is not reachable: {root}", reason="unreachable")
+        refuse_off(registry, explicit)
         return root
 
     env = os.environ.get("LLM_WIKI")
@@ -723,8 +728,11 @@ def read_chat(session: str) -> dict | None:
     return data
 
 
-def write_chat(session: str, directory: str, selected: list[str]) -> None:
-    _write_json(chat_file(session), {"directory": directory, "selected": selected})
+def write_chat(session: str, directory: str, selected: list[str], off: list[str] | None = None) -> None:
+    data = {"directory": directory, "selected": selected}
+    if off:
+        data["off"] = off
+    _write_json(chat_file(session), data)
     cutoff = time.time() - CHAT_KEEP_DAYS * 86400
     with contextlib.suppress(OSError):
         for old in chats_dir().glob("*.json"):
@@ -774,8 +782,29 @@ def chat_state(registry: dict, session: str, directory: str | None = None) -> di
                     if name in registry["wikis"]]
     else:
         selected = preset
+    # Switched off by the user in this chat: what they turned off, and what the folder brings in
+    # but their own choice left out. Such a collection is used only when the user names it (NAMED).
+    off: list[str] = []
+    if stored is not None:
+        off = [name for name in dict.fromkeys([nfc(str(item)) for item in stored.get("off") or []] + preset)
+               if name in registry["wikis"] and name not in selected]
     return {"session": session, "directory": directory, "changed": stored is not None,
-            "selected": selected, "preset": preset}
+            "selected": selected, "preset": preset, "off": off}
+
+
+# Set by `--named` (main): the user named the collection(s) of this command in their own message, so
+# one switched off in the chat may be used for it.
+NAMED = False
+
+
+def refuse_off(registry: dict, name: str) -> None:
+    """Ends the command when `name` is switched off in the chat the command runs in."""
+    session = session_from_env()
+    if NAMED or not session or not name:
+        return
+    if name in chat_state(registry, session)["off"]:
+        die(f"collection '{name}' is switched off in this chat. Use it only when the user named it in their "
+            "own message; then repeat the command with --named. Otherwise answer without it.", 2, "off_in_chat")
 
 
 def page_files(root: Path) -> list[Path]:
@@ -827,9 +856,12 @@ def cmd_chat(args) -> int:
             else:
                 state = chat_state(registry, session, args.dir)
                 selected = [name for name in state["selected"] if name != args.set]
+                off = [name for name in (read_chat(session) or {}).get("off") or [] if name != args.set]
                 if args.on:
                     selected.append(args.set)
-                write_chat(session, state["directory"], selected)
+                else:
+                    off.append(args.set)
+                write_chat(session, state["directory"], selected, off)
     state = chat_state(registry, session, args.dir)
     module = corpus_module()
     rows = []
@@ -1181,12 +1213,18 @@ def search_targets(args, registry: dict | None = None) -> list[tuple[str, Path]]
         die(f"unknown collection in --with: {', '.join(unknown)}. Known: {', '.join(sorted(registry['wikis'])) or 'none'}",
             reason="unknown")
 
+    for name in extra:
+        refuse_off(registry, name)
+    state = chat_state(registry, session_from_env())
+    # --all and --on-demand never bring in what the user switched off in this chat
+    off = set() if NAMED or not session_from_env() else set(state["off"])
     if getattr(args, "all", False):
-        names = sorted(registry["wikis"])
+        names = sorted(name for name in registry["wikis"] if name not in off)
     else:
-        names = list(chat_state(registry, session_from_env())["selected"])
+        names = list(state["selected"])
         if getattr(args, "on_demand", False):
-            names += sorted(name for name, entry in registry["wikis"].items() if entry.get("search") == "on-demand")
+            names += sorted(name for name, entry in registry["wikis"].items()
+                            if entry.get("search") == "on-demand" and name not in off)
         names += extra
     roots: list[tuple[str, Path]] = []
     seen: set[Path] = set()
@@ -3642,6 +3680,9 @@ def main(argv: list[str] | None = None) -> int:
     configure_streams()
     argv = list(sys.argv[1:] if argv is None else argv)
     JSON_ERRORS = "--json" in argv  # before parsing: argument errors are answered as JSON too
+    global NAMED
+    NAMED = "--named" in argv  # for every command: the user named the collection (refuse_off)
+    argv = [item for item in argv if item != "--named"]
     parser = Parser(description="Knowledge collections: files always, summary pages on request")
     sub = parser.add_subparsers(dest="command", required=True)
 

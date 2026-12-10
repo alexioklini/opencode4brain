@@ -966,6 +966,7 @@ function drawChatBar(id) {
   piiBarButton(bar, c.id);
   capBarButtons(bar, c);
   wissenBarButton(bar, c);
+  feedbackBarButton(bar, c.id);
   bchatBar();
 }
 function chatFolderMenu(anchor, c) {

@@ -341,6 +341,7 @@ type request struct {
 	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
 	Wissen  json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
 	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
+	Fb      json.RawMessage   `json:"fb"`     // a call to the router's /v1/feedback (feedback.go)
 	Form    json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
 	Cap     json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
 	Ue      json.RawMessage   `json:"ue"`     // translations (uebersetzungen.go)
@@ -421,6 +422,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, view)
 		case "pii":
 			answer(w, 200, a.piiSettings())
+		case "feedback/chat":
+			// The chat as the router's feedback page takes it (feedback.go).
+			a.feedbackChat(w, r.URL.Query().Get("id"))
 		case "pii/chat":
 			// The chat's model and whether it is local (the switch in the bar is greyed out then).
 			answer(w, 200, a.piiChatModel(r.URL.Query().Get("id")))
@@ -580,6 +584,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		"uebersetzungen/live/start", "uebersetzungen/live/stop", "uebersetzungen/cancel":
 		// The user's own translations with the local models (uebersetzungen.go), like a chat: no admin key.
 		a.uebersetzungenAction(w, path, req.Ue, uCleanTrace(r.Header.Get("X-Request-Id")))
+		return
+	case "feedback":
+		// A chat rated by its user, to the router: the user's own, no admin key.
+		a.feedbackCall(w, req.Fb)
 		return
 	case "pii":
 		// The review of new findings in the chat: the user's own decision, no admin key.

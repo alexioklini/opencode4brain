@@ -228,7 +228,7 @@ export function chatNote(report) {
   const rows = report.collections.filter((row) => row.on && row.reachable !== false)
   if (!rows.length) return ""
   const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
-  return `Knowledge collections in this chat: ${names}. \`wiki.py search\` covers exactly these; others only when the user asks (--with NAME).`
+  return `Knowledge collections in this chat: ${names}. \`wiki.py search\` covers exactly these; another one only when the user names it in their own message (--with NAME --named).`
 }
 
 export const NOTE_KEY = "wissen"   // the session's instruction entry that carries the line

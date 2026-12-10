@@ -516,6 +516,14 @@ Der Skill gibt dem Modell diese Abläufe vor:
 lesen, bei Dateien den Pfad `Text:`, lange Texte in Teilen; kein Treffer → `grep`. Zitiert wird
 mit Titel und `Original:`-Link. Sammlungen außerhalb des Chats nur auf Wunsch (`--with`).
 
+**Im Chat ausgeschaltet** (ab wiki 2.0.5): Eine Sammlung, die der Nutzer in diesem Chat
+ausgeschaltet hat – oder die der Ordner mitbringt und seine eigene Wahl weglässt –, weist `wiki.py`
+ab (`--wiki`, `--with`, ein Pfad zur Sammlung; Ende mit 2 und `off_in_chat`). `--all` und
+`--on-demand` lassen sie aus. Nur wenn der Nutzer sie in seiner eigenen Nachricht beim Namen nennt,
+nimmt das Modell sie mit `--named` dazu. Die Zeile über die Sammlungen des Chats sagt das dem Modell.
+Grenze: `wiki.py` kann nicht prüfen, ob der Name wirklich vom Nutzer kam; das Lesen der Dateien
+einer Sammlung an `wiki.py` vorbei verbietet nur der Skill.
+
 **Ordner durchsuchbar machen:** `init --name`, `source add` mit Filtern, danach Zahl der
 Dateien und der Dateien ohne Text nennen. Zu Beginn der Arbeit mit einer Sammlung `sync`.
 

@@ -124,7 +124,7 @@ class ChatTest(Base):
         report = self.ok("chat", "--session", "s1", "--set", "immer", "--off")
         self.assertEqual(self.on(report), ["fern", "hier"])
         stored = json.loads((self.box.root / ".config" / "opencode" / "llm-wiki-chats" / "s1.json").read_text(encoding="utf-8"))
-        self.assertEqual(stored, {"directory": str(self.project), "selected": ["hier", "fern"]})
+        self.assertEqual(stored, {"directory": str(self.project), "selected": ["hier", "fern"], "off": ["immer"]})
         # The stored choice holds without --dir, also from elsewhere.
         self.assertEqual(self.on(self.ok("chat", "--session", "s1")), ["fern", "hier"])
         self.assertEqual(self.found(LLM_WIKI_SESSION="s1"), ["fern", "hier"])
@@ -154,6 +154,30 @@ class ChatTest(Base):
         done = self.box.run("summaries", "--kinds", "pdf")
         self.assertEqual(done.returncode, 2)
         self.assertIn("no writable collection in this chat", done.stderr)
+
+    def test_a_collection_switched_off_in_the_chat_is_used_only_when_the_user_named_it(self) -> None:
+        env = {"LLM_WIKI_SESSION": "s1"}
+        self.ok("chat", "--session", "s1", "--dir", str(self.project))  # preset: hier, immer
+        self.ok("chat", "--session", "s1", "--set", "hier", "--off")
+        self.ok("chat", "--session", "s1", "--set", "fern", "--on")
+        self.ok("chat", "--session", "s1", "--set", "fern", "--off")
+        self.box.env.update(env)
+        for args in (["search", "reisekosten", "--wiki", "hier"], ["search", "reisekosten", "--with", "fern"],
+                     ["files", "--wiki", "hier"], ["files", "--wiki", str(self.project / ".wissen")]):
+            done = self.box.run(*args, "--json")
+            self.assertEqual(done.returncode, 2, args)
+            self.assertEqual(json.loads(done.stdout)["reason"], "off_in_chat", args)
+        # --all and --on-demand pass over them; the chat's own ones stay
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--all")), ["immer"])
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--on-demand")), ["immer"])
+        # named by the user: allowed
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "hier", "--named")), ["hier"])
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--with", "fern", "--named")), ["fern", "immer"])
+        # outside a chat, and in a chat that never chose, nothing is refused
+        self.box.env.pop("LLM_WIKI_SESSION")
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "hier")), ["hier"])
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "fern",
+                                                               env={"LLM_WIKI_SESSION": "neu"})), ["fern"])
 
     def test_a_chat_without_collections_lists_them_all_off(self) -> None:
         for name in ("immer", "hier", "fern"):
