@@ -590,14 +590,24 @@ class Detector:
     @staticmethod
     def _callable(chunk: str, result: RecognizerResult, lowered: str) -> bool:
         """A run of digits alone – no "+", no "00", no space, dash, slash or dot in it, like
-        012345678 – is a phone number only with a word for one before it ("Tel. 06641234567").
+        012345678 – is a phone number only with a word for one before it ("Tel. 06641234567"); so is
+        a number that starts with neither "+" nor "0", and none starts or ends inside a number.
         Without, it is a document, customer or reference number far more often (5 of the false
         alarms on the M4, 10.12.2026); a number written as people write numbers stays found."""
         text = chunk[result.start:result.end].strip()
-        if not re.fullmatch(r"\(?\d+\)?", text):
-            return True
+        # the tail of a decimal number and the next number ("1237525.35 9535429" in a table a shell
+        # command printed, 10.12.2026): a phone number never starts or ends inside a number
+        if re.search(r"\d[.,]$", chunk[max(0, result.start - 2):result.start]) or \
+                re.match(r"[.,]\d", chunk[result.end:result.end + 2]):
+            return False
         before = lowered[max(0, result.start - PHONE_WINDOW):result.start]
-        return any(word in before for word in PHONE_WORDS)
+        if any(word in before for word in PHONE_WORDS):
+            return True
+        # Without such a word a number counts only when written as one is dialled here: with "+",
+        # "00" or a leading "0" of the area code. "35 9535429" is two numbers side by side.
+        if not re.match(r"\(?(?:\+|0)", text):
+            return False
+        return not re.fullmatch(r"\(?\d+\)?", text)
 
     def _ner(self, chunk: str) -> list[RecognizerResult]:
         """Names from spaCy, kept only when they are made of proper nouns: the German model

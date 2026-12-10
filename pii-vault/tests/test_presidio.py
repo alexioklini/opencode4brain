@@ -578,11 +578,16 @@ def test_dates_decimals_and_reference_numbers_are_no_phone_numbers(detector):
     for text in ("Zuletzt 2026-12-10 16 Uhr geändert", "Koordinaten 48.2081743, 16.3738189", "Wert 12.345678901 im Feld",
                  "Faktor (0.117647 und 123.456789012", "Belegnummer 012345678 vom Konto", "ID 066412345 im System"):
         assert phones(text) == [], text
+    # a shell command's table (10.12.2026): decimal tail and next number, two numbers side by side
+    for text in ("| 0035429 | DB | 1237525.35 | 1237525.35 9535429 | 0 | 343105 | 8589 |",
+                 "| 739608.36 | 739608.36 9535429 | 0 |", "Summe 35 9535429 im Bericht", "Stand 12 3456789,50 EUR"):
+        assert phones(text) == [], text
     # what people write as a phone number stays one
     for text, number in (("Rufen Sie an: 0664 1234567", "0664 1234567"), ("Tel. 06641234567", "06641234567"),
                          ("Telefon +43 664 1234567", "+43 664 1234567"), ("Fax: 01 5550103", "01 5550103"),
                          ("Mobil 0676-555-0102", "0676-555-0102"), ("Hotline 0800.123456", "0800.123456"),
-                         ("Bitte unter 0664 1234567 melden", "0664 1234567")):
+                         ("Bitte unter 0664 1234567 melden", "0664 1234567"),
+                         ("Sie erreichen mich unter +49 30 1234567.", "+49 30 1234567")):
         assert phones(text) == [number], text
 
 
