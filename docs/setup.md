@@ -1449,7 +1449,7 @@ geschieht nichts).
 | „Zusammenfassen (n)“ oben, „Zusammenfassen“ für gewählte Dateien | ein neuer Chat „Wissen: N“ (Ordner: Home) mit dem Auftrag des Skills (Ingest), der `--wiki "N"` nennt; gewählte Dateien vorher `summaries --pick` (schlägt das fehl, öffnet sich kein Chat); im Chat ist genau diese Sammlung an (`chat --session <Chat> --dir ~ --set N --on`, jede andere dort eingeschaltete `--off`). Höchstens 40 Dateien je Chat; bei mehr meldet die App „40 von n werden zusammengefasst.“ |
 | Probesuche | `search <Wörter> --wiki N` |
 | „Abgleichen“ oben | `sync --wiki N` |
-| Karte „Automatisch aktualisieren“ unter den Kacheln: Abgleichen Von Hand / Täglich / Wöchentlich; ohne „Von Hand“ dazu „Danach zusammenfassen“: Nein / Neue Dateien / Neue und veraltete Dateien (Vorgabe Nein). Ohne Schreibrecht nur angezeigt | Zeitplan `0 12 * * *` bzw. `0 12 * * 1`, Wahl `summarize` `""`/`new`/`all` (siehe unten) |
+| Karte „Automatisch aktualisieren“ unter den Kacheln: Abgleichen Von Hand / Täglich / Wöchentlich; ohne „Von Hand“ dazu „Danach zusammenfassen“: Nein / Neue Dateien / Neue und veraltete Dateien (Vorgabe Nein); ohne „Nein“ dazu „Modell“: Canto 4 (lokal) / Rhapsody 4.1 (Cloud) (Vorgabe Canto 4) und die Zeile „Höchstens 40 Dateien je Durchgang, der Rest folgt beim nächsten Mal.“ Ohne Schreibrecht nur angezeigt | Zeitplan `0 12 * * *` bzw. `0 12 * * 1`, Wahl `summarize` `""`/`new`/`all`, `model` `canto-4`/`rhapsody-4.1` (siehe unten) |
 | Rechte (Lesen und suchen, Ändern und abgleichen) | `config --wiki N --read/--no-read --write/--no-write` |
 | „…“: Umbenennen, „Aus der Liste nehmen“, „Speicherort öffnen“ | `rename N neu --keep-folder` · `unregister N` |
 
@@ -1488,13 +1488,15 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
   `brain-setup wissen sync N`; er steht unter „Automationen“. Ein älterer, eigener Plan wird als
   „Täglich“ (jeder Tag oder Mo–Fr) bzw. „Wöchentlich“ angezeigt, bis er neu gewählt wird.
 - **Danach zusammenfassen** (`summarize` im Zeitplan, seit 0.22.7): Mit „Neue Dateien“ bzw. „Neue
-  und veraltete Dateien“ lautet der Befehl `brain-setup wissen sync N --zusammenfassen=new|all`
-  (eine Änderung der Wahl ändert die Automation). Nach einem gelungenen Abgleich fragt er
-  `pending --wiki N` ab: `new` nimmt nur „Fehlt“ (`miss`), `all` auch „Veraltet“ (`old`). Wartet
-  nichts davon, startet nichts. Sonst öffnet er denselben Auftrag wie „Zusammenfassen“ (Ingest, nur
-  diese Sammlung an; bei `new` die Dateien einzeln, höchstens 40), aber unbeaufsichtigt: Metadaten
+  und veraltete Dateien“ lautet der Befehl `brain-setup wissen sync N --zusammenfassen=new|all
+  --modell=canto-4|rhapsody-4.1` (eine Änderung der Wahl ändert die Automation; ein älterer Zeitplan
+  ohne Modell nimmt Canto 4). Nach einem gelungenen Abgleich fragt er `pending --wiki N` ab: `new`
+  nimmt nur „Fehlt“ (`miss`), `all` erst diese, dann „Veraltet“ (`old`); höchstens 40 Dateien je
+  Lauf, der Rest wartet auf den nächsten. Wartet nichts davon, startet nichts. Sonst öffnet er
+  denselben Auftrag wie „Zusammenfassen“ (Ingest, nur diese Sammlung an, die Dateien einzeln
+  genannt), aber unbeaufsichtigt: mit dem gewählten Modell (`llmrouter/<Modell>`), Metadaten
   `unattended`, `view`, `trigger: schedule`, Rückfragen verboten, der PII-Schutz deckt neue Funde
-  sofort. Das Modell ist die Vorgabe von opencode (kein eigenes). Der Lauf steht als „Wissen N“ unter
+  sofort (bei Rhapsody 4.1 gehen also nur gedeckte Werte in die Cloud; Canto 4 bleibt lokal). Der Lauf steht als „Wissen N“ unter
   „Alle Läufe“ (bleibt auf dem Gerät), wird nach dem Ende archiviert; der Befehl wartet darauf.
   Ohne diese Wahl gleicht der Befehl nur ab, wie bisher.
 - **Ohne Zeitplan nie automatisch zusammengefasst**: Abgleich und Anlegen merken passende Dateien nur

@@ -61,7 +61,11 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg + ' calls=
   const daily = ctx.scheduleCard({ schedule: { cron: '0 12 * * *' }, summarize: 'all' }, true);
   check(daily.includes('Danach zusammenfassen') && /data-wafter="all" class="on"/.test(daily) && /data-wplan="daily" class="on"/.test(daily), 'daily card ' + daily);
   check(!/disabled/.test(daily), 'editable');
+  check(/data-wmodel="canto-4" class="on"/.test(daily) && daily.includes('Rhapsody 4.1 (Cloud)') && daily.includes('Höchstens 40 Dateien'), 'model default Canto 4 ' + daily);
+  const cloud = ctx.scheduleCard({ schedule: { cron: '0 12 * * *' }, summarize: 'new', model: 'rhapsody-4.1' }, true);
+  check(/data-wmodel="rhapsody-4.1" class="on"/.test(cloud), 'model kept');
   const plain = ctx.scheduleCard({ schedule: { cron: '0 12 * * 1' } }, false);
+  check(!plain.includes('Modell'), 'no model without summarising');
   check(/data-wafter="" class="on"/.test(plain) && /data-wplan="weekly" class="on" disabled/.test(plain), 'read only ' + plain);
   // The description: a field for who may change it, the text for the others, nothing when empty.
   check(/id="w-desc" value="Akten"/.test(ctx.descCard('Akten', true)), 'description field');

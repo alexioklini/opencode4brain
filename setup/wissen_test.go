@@ -486,8 +486,24 @@ func TestWissenScheduleThenSummarise(t *testing.T) {
 		t.Error("an unknown choice was taken")
 	}
 	e.syncLocal()
-	if calls := d.read("fake", "calls"); !strings.Contains(calls, "wissen sync akte-steiner --zusammenfassen=new") {
-		t.Fatalf("the automation does not summarise:\n%s", calls)
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "wissen sync akte-steiner --zusammenfassen=new --modell=canto-4") {
+		t.Fatalf("the automation does not summarise with Canto 4 (no model chosen):\n%s", calls)
+	}
+	cloud, _ := json.Marshal(map[string]any{"name": "akte-steiner", "schedule": map[string]string{"cron": "0 12 * * *"}, "summarize": "all", "model": "rhapsody-4.1"})
+	if _, err := a.wissenAction("wissen/schedule", cloud); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := e.readLocal(); l.Wissen[0].Model != "rhapsody-4.1" {
+		t.Errorf("model not kept: %+v", l.Wissen)
+	}
+	other, _ := json.Marshal(map[string]any{"name": "akte-steiner", "schedule": map[string]string{"cron": "0 12 * * *"}, "summarize": "all", "model": "gpt-9"})
+	if _, err := a.wissenAction("wissen/schedule", other); err == nil {
+		t.Error("an unknown model was taken")
+	}
+	os.Remove(d.path("fake", "calls"))
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "--zusammenfassen=all --modell=rhapsody-4.1") {
+		t.Fatalf("the automation without the model:\n%s", calls)
 	}
 	// »Von Hand« forgets the choice; an old schedule without it syncs only.
 	e.setWikiSchedule("akte-steiner", nil, "new")
@@ -504,14 +520,14 @@ func TestWissenScheduleThenSummarise(t *testing.T) {
 	// Only an outdated file waits: »new« starts nothing, »all« does.
 	d.write(`[{"status": "old", "original": "/x/a.pdf"}]`, "fake", "pending")
 	os.Remove(d.path("fake", "calls"))
-	if run, err := e.wissenSummarize("akte-steiner", "new", false); err != nil || run != nil {
+	if run, err := e.wissenSummarize("akte-steiner", "new", "", false); err != nil || run != nil {
 		t.Fatalf("new with nothing new: %v %v", run, err)
 	}
 	if strings.Contains(d.read("fake", "calls"), "session.create") {
 		t.Error("a chat for nothing")
 	}
 	d.write(`[{"status": "old", "original": "/x/a.pdf"}, {"status": "miss", "original": "/x/b.pdf"}]`, "fake", "pending")
-	run, err := e.wissenSummarize("akte-steiner", "new", false)
+	run, err := e.wissenSummarize("akte-steiner", "new", "", false)
 	if err != nil || run == nil || run.Trigger != "schedule" || run.Scope != localScope {
 		t.Fatalf("new: %+v %v", run, err)
 	}
@@ -528,11 +544,31 @@ func TestWissenScheduleThenSummarise(t *testing.T) {
 		t.Errorf("run not kept: %+v", runs)
 	}
 	os.Remove(d.path("fake", "calls"))
-	if run, err := e.wissenSummarize("akte-steiner", "all", false); err != nil || run == nil {
+	// »all«: new first, then outdated, at most 40; the model asked for, else Canto 4.
+	many := []string{}
+	for i := 0; i < 30; i++ {
+		many = append(many, fmt.Sprintf(`{"status": "old", "original": "/x/alt%02d.pdf"}`, i))
+	}
+	for i := 0; i < 15; i++ {
+		many = append(many, fmt.Sprintf(`{"status": "miss", "original": "/x/neu%02d.pdf"}`, i))
+	}
+	d.write("["+strings.Join(many, ",")+"]", "fake", "pending")
+	if run, err := e.wissenSummarize("akte-steiner", "all", "rhapsody-4.1", false); err != nil || run == nil {
 		t.Fatalf("all: %v %v", run, err)
 	}
-	if calls := d.read("fake", "calls"); !strings.Contains(calls, "wiki.py pending") {
-		t.Errorf("»all« does not name everything that waits:\n%s", calls)
+	calls = d.read("fake", "calls")
+	if !strings.Contains(calls, `"model":{"id":"rhapsody-4.1","providerID":"llmrouter"}`) {
+		t.Errorf("not with the model asked for:\n%s", calls)
+	}
+	if !strings.Contains(calls, "/x/neu14.pdf") || !strings.Contains(calls, "/x/alt24.pdf") || strings.Contains(calls, "/x/alt25.pdf") {
+		t.Errorf("not new first and at most 40:\n%s", calls)
+	}
+	os.Remove(d.path("fake", "calls"))
+	if run, err := e.wissenSummarize("akte-steiner", "new", "", false); err != nil || run == nil {
+		t.Fatalf("new: %v %v", run, err)
+	}
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, `"model":{"id":"canto-4","providerID":"llmrouter"}`) {
+		t.Errorf("not Canto 4 by default:\n%s", calls)
 	}
 }
 

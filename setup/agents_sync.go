@@ -431,7 +431,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				}
 				command := "wissen sync " + wikiArg(w.Name)
 				if w.Summarize == "new" || w.Summarize == "all" {
-					command += " --zusammenfassen=" + w.Summarize
+					command += " --zusammenfassen=" + w.Summarize + " --modell=" + w.summaryModel()
 				}
 				want[n] = plan{def: specialAgent{Name: "Wissen " + w.Name}, command: command,
 					mode: "schedule", sched: &agentSchedule{Cron: part, TZ: w.Schedule.TZ}}

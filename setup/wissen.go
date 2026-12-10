@@ -39,6 +39,22 @@ type wikiSchedule struct {
 	// After the sync, the summaries by the model: "" none, "new" files without a page, "all"
 	// those and the outdated ones.
 	Summarize string `json:"summarize,omitempty"`
+	// The model of those summaries (wissenModels); empty: wissenModel.
+	Model string `json:"model,omitempty"`
+}
+
+// wissenModels: the models a scheduled summary may use – the router's, as in opencode.json.
+var wissenModels = map[string]bool{"canto-4": true, "rhapsody-4.1": true}
+
+// wissenModel: the default, local (also for older schedules that summarise without a model).
+const wissenModel = "canto-4"
+
+// summaryModel: the model of a schedule's summaries.
+func (w wikiSchedule) summaryModel() string {
+	if wissenModels[w.Model] {
+		return w.Model
+	}
+	return wissenModel
 }
 
 // wikiNamePattern: the names wiki.py takes (NAME_RE there): letters of any script, digits, spaces,
@@ -471,6 +487,7 @@ func (a *appServer) wissenDetail(name string) (map[string]any, error) {
 			if s.Name == name {
 				out["schedule"] = s.Schedule
 				out["summarize"] = s.Summarize
+				out["model"] = s.summaryModel()
 			}
 		}
 	}
@@ -538,6 +555,7 @@ type wissenRequest struct {
 	Description string `json:"description"`
 	// with the schedule: "" | "new" | "all" (wikiSchedule.Summarize)
 	Summarize string   `json:"summarize"`
+	Model     string   `json:"model"`
 	Files     []string `json:"files"`
 	// a new collection and its sources
 	Where   string         `json:"where"`
@@ -860,7 +878,10 @@ func (a *appServer) wissenAction(path string, raw json.RawMessage) (any, error) 
 		if r.Summarize != "" && r.Summarize != "new" && r.Summarize != "all" {
 			return nil, errors.New("Unbekannte Einstellung fürs Zusammenfassen.")
 		}
-		if err := e.setWikiSchedule(r.Name, r.Schedule, r.Summarize); err != nil {
+		if r.Model != "" && !wissenModels[r.Model] {
+			return nil, errors.New("Unbekanntes Modell.")
+		}
+		if err := e.setWikiSchedule(r.Name, r.Schedule, r.Summarize, r.Model); err != nil {
 			return nil, err
 		}
 		go func() { e.syncLocal(); a.broadcast(event{"wissen", nil}) }()
@@ -913,9 +934,12 @@ func (a *appServer) wissenOfChat(r wissenRequest) (any, error) {
 }
 
 func (e *env) setWikiSchedule(name string, s *agentSchedule, summarize ...string) error {
-	what := ""
+	what, model := "", ""
 	if len(summarize) > 0 && s != nil {
 		what = summarize[0]
+	}
+	if len(summarize) > 1 && what != "" {
+		model = summarize[1]
 	}
 	return e.changeLocal(func(d *localData) error {
 		kept := []wikiSchedule{}
@@ -925,7 +949,7 @@ func (e *env) setWikiSchedule(name string, s *agentSchedule, summarize ...string
 			}
 		}
 		if s != nil {
-			kept = append(kept, wikiSchedule{Name: name, Schedule: s, Summarize: what})
+			kept = append(kept, wikiSchedule{Name: name, Schedule: s, Summarize: what, Model: model})
 		}
 		d.Wissen = kept
 		return nil
@@ -1024,7 +1048,7 @@ const wissenChatFiles = 40
 // on, so that there is no doubt where the pages go; the task names it as well. Of more files than
 // wissenChatFiles the first are taken; the answer says how many of how many.
 func (a *appServer) wissenChat(r wissenRequest) (any, error) {
-	id, files, chosen, err := a.base.startWissenChat(r.Name, r.Files, nil)
+	id, files, chosen, err := a.base.startWissenChat(r.Name, r.Files, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -1034,7 +1058,7 @@ func (a *appServer) wissenChat(r wissenRequest) (any, error) {
 // startWissenChat: the chat that writes the summaries – for the files named, or all that wait
 // for one. `meta` marks a run nobody watches (a schedule, wissenSummarize): no questions, and the
 // PII protection masks new findings at once.
-func (e *env) startWissenChat(name string, given []string, meta map[string]any) (string, int, int, error) {
+func (e *env) startWissenChat(name string, given []string, meta map[string]any, model string) (string, int, int, error) {
 	files := []string{}
 	for _, f := range given {
 		if f = strings.TrimSpace(f); f != "" {
@@ -1063,6 +1087,9 @@ func (e *env) startWissenChat(name string, given []string, meta map[string]any) 
 		ID string `json:"id"`
 	}
 	create := map[string]any{"title": "Wissen: " + name, "location": map[string]string{"directory": e.home}}
+	if model != "" {
+		create["model"] = e.opencodeModel(json.RawMessage(fmt.Sprintf(`{"id":%q,"providerID":"llmrouter"}`, model)))
+	}
 	if meta != nil {
 		create["metadata"] = meta
 		create["permissions"] = []any{map[string]string{"action": "question", "resource": "*", "effect": "deny"}}
@@ -1083,7 +1110,7 @@ func (e *env) startWissenChat(name string, given []string, meta map[string]any) 
 // wissenSummarize: after a scheduled sync, the summaries of what waits – »new«: files without a
 // page only, »all«: those and the ones whose page is older than the file. Nothing waits: no run.
 // The run is kept and shown like a scheduled agent's (»Alle Läufe«), not as a chat.
-func (e *env) wissenSummarize(name, what string, wait bool) (*agentRun, error) {
+func (e *env) wissenSummarize(name, what, model string, wait bool) (*agentRun, error) {
 	var pending struct {
 		Files []struct {
 			Status   string `json:"status"`
@@ -1093,20 +1120,27 @@ func (e *env) wissenSummarize(name, what string, wait bool) (*agentRun, error) {
 	if err := e.wikiJSON(2*time.Minute, &pending, "pending", "--wiki", name, "--json"); err != nil {
 		return nil, err
 	}
-	files := []string{}
+	// New ones first, then the outdated; at most wissenChatFiles a run, the rest waits for the next.
+	files, old := []string{}, []string{}
 	for _, f := range pending.Files {
-		if f.Status == "miss" || (what == "all" && f.Status == "old") {
+		if f.Status == "miss" {
 			files = append(files, f.Original)
+		} else if what == "all" && f.Status == "old" {
+			old = append(old, f.Original)
 		}
 	}
+	files = append(files, old...)
 	if len(files) == 0 {
 		return nil, nil
 	}
-	if what == "all" {
-		files = nil // the task names »all that wait«: no cap of named files
+	if len(files) > wissenChatFiles {
+		files = files[:wissenChatFiles]
+	}
+	if !wissenModels[model] {
+		model = wissenModel
 	}
 	meta := map[string]any{"unattended": true, "view": true, "trigger": "schedule", "brainAgent": wissenRunAgent(name)}
-	id, _, _, err := e.startWissenChat(name, files, meta)
+	id, _, _, err := e.startWissenChat(name, files, meta, model)
 	if err != nil {
 		return nil, err
 	}
@@ -1177,12 +1211,16 @@ func fileURLPath(link string) string {
 // wissenCommand: »brain-setup wissen sync <name>« – what the automation of a collection runs.
 func wissenCommand(e *env, o *options) int {
 	if len(o.values) != 2 || o.values[0] != "sync" || !validWikiName(o.values[1]) {
-		fmt.Fprintln(e.out, "brain-setup wissen sync <name> [--zusammenfassen=new|all]")
+		fmt.Fprintln(e.out, "brain-setup wissen sync <name> [--zusammenfassen=new|all [--modell=canto-4|rhapsody-4.1]]")
 		return exitProblem
 	}
 	what := o.last("zusammenfassen")
 	if what != "" && what != "new" && what != "all" {
 		fmt.Fprintln(e.out, "--zusammenfassen new|all")
+		return exitProblem
+	}
+	if m := o.last("modell"); m != "" && !wissenModels[m] {
+		fmt.Fprintln(e.out, "--modell canto-4|rhapsody-4.1")
 		return exitProblem
 	}
 	out, err := e.wikiCall(4*time.Hour, "sync", "--wiki", o.values[1])
@@ -1194,7 +1232,7 @@ func wissenCommand(e *env, o *options) int {
 	if what == "" {
 		return exitOK
 	}
-	run, err := e.wissenSummarize(o.values[1], what, true)
+	run, err := e.wissenSummarize(o.values[1], what, o.last("modell"), true)
 	switch {
 	case err != nil:
 		fmt.Fprintln(e.out, err)

@@ -21,6 +21,8 @@ var W_MISSING = 'Wissen ist noch nicht eingerichtet.'; // as wissen.go errWikiMi
 var W_PLANS = [['manual', 'Von Hand', ''], ['daily', 'Täglich', '0 12 * * *'], ['weekly', 'Wöchentlich', '0 12 * * 1']];
 // After a scheduled sync: summarise nothing, the new files, or the new and the outdated ones.
 var W_AFTER = [['', 'Nein'], ['new', 'Neue Dateien'], ['all', 'Neue und veraltete Dateien']];
+// The model of those summaries; the first is the default.
+var W_MODELS = [['canto-4', 'Canto 4 (lokal)'], ['rhapsody-4.1', 'Rhapsody 4.1 (Cloud)']];
 
 // ---- data ------------------------------------------------------------------------------------
 
@@ -510,6 +512,12 @@ function scheduleCard(d, mayWrite) {
   if (plan !== 'manual') html += '<div class="row"><span>Danach zusammenfassen</span><div class="seg w-seg">' + W_AFTER.map(function (p) {
       return '<button data-wafter="' + p[0] + '" class="' + (after === p[0] ? 'on' : '') + '"' + off + '>' + p[1] + '</button>';
     }).join('') + '</div></div>';
+  if (after) {
+    var model = W_MODELS.some(function (m) { return m[0] === d.model; }) ? d.model : W_MODELS[0][0];
+    html += '<div class="row"><span>Modell</span><div class="seg w-seg">' + W_MODELS.map(function (m) {
+      return '<button data-wmodel="' + m[0] + '" class="' + (model === m[0] ? 'on' : '') + '"' + off + '>' + m[1] + '</button>';
+    }).join('') + '</div></div><p class="note">Höchstens 40 Dateien je Durchgang, der Rest folgt beim nächsten Mal.</p>';
+  }
   return html + '</div></div>';
 }
 
@@ -681,10 +689,11 @@ function bindWiki(name) {
   if ($('w-desc')) $('w-desc').onchange = function () {
     post('wissen/description', { description: $('w-desc').value }, function () { toast('Gespeichert.'); loadWissen(); }).catch(function () {});
   };
-  var saveAuto = function (plan, after) {
+  var saveAuto = function (plan, after, model) {
     var p = W_PLANS.filter(function (x) { return x[0] === plan; })[0];
     var sched = p[2] ? { cron: p[2], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' } : null;
-    post('wissen/schedule', { schedule: sched, summarize: sched ? after : '' }, function () { toast('Gespeichert.'); reload(); setTimeout(loadAutos, 1500); }).catch(function () {});
+    model = model || (state.wd && state.wd.model) || W_MODELS[0][0];
+    post('wissen/schedule', { schedule: sched, summarize: sched ? after : '', model: sched && after ? model : '' }, function () { toast('Gespeichert.'); reload(); setTimeout(loadAutos, 1500); }).catch(function () {});
   };
   main.querySelectorAll('[data-wplan]').forEach(function (b) {
     b.onclick = function () {
@@ -696,6 +705,12 @@ function bindWiki(name) {
     b.onclick = function () {
       if (b.classList.contains('on') || b.disabled) return;
       saveAuto(wPlanOf(state.wd || {}), b.dataset.wafter);
+    };
+  });
+  main.querySelectorAll('[data-wmodel]').forEach(function (b) {
+    b.onclick = function () {
+      if (b.classList.contains('on') || b.disabled) return;
+      saveAuto(wPlanOf(state.wd || {}), (state.wd && state.wd.summarize) || '', b.dataset.wmodel);
     };
   });
   // rights
