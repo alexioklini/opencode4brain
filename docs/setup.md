@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 10.12.2026 · macOS und Windows · opencode 2.5.1 (Beta-Stand 94; stable noch 2.4.4)
+Stand: 10.12.2026 · macOS und Windows · opencode 2.5.1 (Beta-Stand 96; stable noch 2.4.4)
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
 **von selbst** auf dem aktuellen Stand hält:
