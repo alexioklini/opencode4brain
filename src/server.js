@@ -52,6 +52,9 @@ const plugin = {
   id: "opencode4brain",
   async setup(ctx) {
     const options = piiResolveOptions(ctx.options, (file) => fs.readFileSync(file, "utf8"), process.env, os.homedir())
+    // The system's own files (skills, plugins, scripts, Python environments) are not checked for
+    // personal data when read (core.js, piiSystemFile).
+    if (options && !Array.isArray(options.systemPaths)) options.systemPaths = piiSystemRoots(process.env, os.homedir())
     // Office and PDF files: skill and Python environment, in the background (office.js).
     // Independent of the PII protection: it also runs with `protect: false`.
     try {

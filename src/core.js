@@ -193,6 +193,40 @@ function piiCodeFile(path, options) {
   return entries.some((entry) => (/[*?]/.test(entry) ? piiGlob(entry, clean) : entry.replace(/^\./, "") === ending))
 }
 
+// Files of the system itself – opencode's configuration (skills with their SKILL.md and
+// references, plugins, scripts, the Python environments), brain-setup's folder and opencode's
+// package cache – are not the user's data: a read of them is neither searched nor masked
+// (option `systemPaths`, filled by the plugin; `systemFiles: false` switches it off). opencode's
+// data folder (~/.local/share/opencode) is deliberately not one of them: it keeps cut-off tool
+// output, which may hold anything the user's files hold.
+function piiSystemRoots(env, home) {
+  const e = env || {}
+  const roots = [
+    `${e.XDG_CONFIG_HOME || `${home}/.config`}/opencode`,
+    `${e.BRAIN_SETUP_HOME || `${home}/.brain-setup`}`,
+    `${e.XDG_CACHE_HOME || `${home}/.cache`}/opencode`,
+  ]
+  if (e.APPDATA) roots.push(`${e.APPDATA}/opencode`)
+  return roots
+}
+
+function piiSystemFile(path, options) {
+  const settings = options || {}
+  if (settings.systemFiles === false || !path || !Array.isArray(settings.systemPaths)) return false
+  const clean = (value) => String(value || "").replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "")
+  let file = clean(path)
+  if (!/^(\/|[a-zA-Z]:\/)/.test(file)) return false   // relative: where it lies is not known
+  if (file.split("/").includes("..")) return false
+  const windows = /^[a-zA-Z]:/.test(file)
+  if (windows) file = file.toLowerCase()
+  return settings.systemPaths.some((root) => {
+    let dir = clean(root)
+    if (!dir) return false
+    if (windows || /^[a-zA-Z]:/.test(dir)) dir = dir.toLowerCase()
+    return file === dir || file.startsWith(dir + "/")
+  })
+}
+
 function piiType(type) {
   return PII_TYPE[type] || type || "PII"
 }
@@ -463,7 +497,7 @@ function piiCollect(request, options, kinds, files) {
   // its arguments are left alone like its result, so that the model sees one version of the text.
   const exempt = (name, input) => {
     const rule = piiSourceRule(name, piiToolOrigin(name, input), settings)
-    return rule ? rule === "off" : piiCodeFile(piiToolPath(input), settings)
+    return rule ? rule === "off" : piiCodeFile(piiToolPath(input), settings) || piiSystemFile(piiToolPath(input), settings)
   }
   const result = (part) => {
     const value = part.result
@@ -479,6 +513,8 @@ function piiCollect(request, options, kinds, files) {
       const same = (list) => list.some((path) => piiSamePath(path, call.path))
       // source code is exempt,
       if (piiCodeFile(call.path, settings)) mode = "off"
+      // so are the system's own files (skills, plugins, scripts, Python environments),
+      else if (piiSystemFile(call.path, settings)) mode = "off"
       // a file the model wrote as a whole is exempt too when `modelFiles` says "off",
       else if (settings.modelFiles === "off" && !PII_WRITE_TOOLS.includes(tool) && same(created)) mode = "off"
       // and the model's own document, read back, is searched for known values only.

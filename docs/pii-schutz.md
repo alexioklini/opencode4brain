@@ -301,12 +301,23 @@ Daten und Konfiguration (`.json .yaml .xml .csv .md .txt .ipynb`) stehen bewusst
 Was ein Skript beim Ausführen **ausgibt**, ist ebenfalls Daten und wird wie bisher geprüft
 (`bash python x.py` ist ein Befehl, kein Lesen einer Datei).
 
+**Dateien des Systems sind ebenfalls ausgenommen** (ab Plugin 0.21.6): alles unter opencodes
+Konfigurationsordner `~/.config/opencode` – die Skills mit `SKILL.md` und ihren Referenzen,
+Skripte, `opencode.json` –, unter `~/.brain-setup` (Plugins, App) und unter `~/.cache/opencode`,
+unter Windows zusätzlich `%APPDATA%\opencode` (Python-Umgebungen). Das sind keine Daten der
+Nutzer; ihre Beispielnamen und -adressen kamen bis dahin in die Prüfung. Nicht darunter ist
+opencodes Datenordner `~/.local/share/opencode`: Dort legt opencode abgeschnittene
+Werkzeugausgaben ab, und die können alles enthalten, was die Dateien der Nutzer enthalten.
+Wissenssammlungen und die Hilfsdateien eines Chats bleiben geprüft. Ein relativer Pfad oder einer
+mit `..` gilt nie als Systemdatei.
+
 Einstellen lässt sich alles in den Optionen des Plugins (`opencode.json`):
 
 | Option | Wirkung |
 |---|---|
 | `"codeFiles": ["py", "sql", "*/generated/*"]` | eigene Liste statt der eingebauten: Endungen, Dateinamen ohne Endung oder Muster mit `*` für den ganzen Pfad |
 | `"codeFiles": false` | keine Ausnahme für Quellcode |
+| `"systemFiles": false` | keine Ausnahme für Dateien des Systems; `"systemPaths": ["/pfad", …]` ersetzt die eingebauten Ordner |
 | `"modelFiles": "off"` | Dateien, die das Modell im Chat **als Ganzes geschrieben** hat (`write`), sind beim Wiedereinlesen ausgenommen. Eine Datei von dir, die das Modell nur geändert hat (`edit`), bleibt bei „nur Bekanntes“ |
 | `"sources": [{ "tool": "read", "match": "*/vorlagen/*", "mode": "off" }]` | Ausnahme nach Werkzeug und Herkunft; umgekehrt holt `"mode": "full"` eine Endung zurück in die Prüfung |
 
@@ -1522,6 +1533,7 @@ Plugin (`opencode.json`, Abschnitt `plugins` → `options`):
 | `modelFiles` | an | Dateien, die das Modell im Chat geschrieben oder geändert hat, beim Wiedereinlesen nur auf Bekanntes prüfen (Abschnitt 4); `"off"`: als Ganzes geschriebene Dateien ausnehmen (Abschnitt 4.2) |
 | `folders` | an | Ordner für Hilfsdateien (`work`, `workFallback`) und Ausgaben (`output`, `outputFallback`), Schreibsperre außerhalb (`restrict`, `allow`), Hinweis ans Modell (`note`); `false` schaltet alles ab (Abschnitt 4) |
 | `codeFiles` | eingebaute Liste | Quellcode nach Endung ganz ausnehmen; eigene Liste oder `false` (Abschnitt 4.2) |
+| `systemFiles`, `systemPaths` | an, Ordner des Systems | Dateien von opencode und brain-setup (Skills, Plugins, Python) ganz ausnehmen; `false` schaltet ab, `systemPaths` ersetzt die Ordner (Abschnitt 4.2) |
 | `fullTools`, `fastTools`, `vaultTools`, `defaultMode` | siehe Abschnitt 4 | Prüfstufe je Werkzeug |
 | `autoReview` | an | Prüfdialog von selbst öffnen |
 | `review` | an | aus: nie fragen, alles Gefundene decken |

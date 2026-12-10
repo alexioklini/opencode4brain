@@ -148,6 +148,7 @@ Optional plugin options:
 | `review` | `true` | `false`: never hold a request; mask everything that is found |
 | `sources` | none | rules by tool and origin of the data, see [Tools](#tools) |
 | `codeFiles` | built-in list | source code is exempt: files with these endings are neither searched nor masked. A list replaces the built-in one, `false` switches it off, see [Exempt](#exempt-source-code-and-own-rules) |
+| `systemFiles`, `systemPaths` | on, the system's folders | the system's own files – `~/.config/opencode` (skills with their `SKILL.md`, scripts), `~/.brain-setup`, `~/.cache/opencode`, on Windows `%APPDATA%\opencode` – are neither searched nor masked when read (since plugin 0.21.6); opencode's data folder with cut-off tool output stays checked. `false` switches it off, `systemPaths` replaces the folders |
 | `modelFiles` | on | a file the model wrote or changed in the chat is searched for known values only when it is read back. `"off"`: a file the model wrote as a whole (`write`) is exempt instead; `false`: treated like any file |
 | `folders` | on | where the model puts files, see [Folders](#folders). `false` switches it off |
 | `fullTools`, `fastTools`, `vaultTools` | see [Tools](#tools) | tool names, as a list or separated by commas |

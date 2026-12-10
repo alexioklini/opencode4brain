@@ -8,7 +8,7 @@ const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
   piiRestoreIn, piiRestoreToolArgs, piiRestoreToolInput, piiEscapeView, piiRemask, piiRestoreMessage,
-  piiToolOrigin, piiGlob, piiCodeFile, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
+  piiToolOrigin, piiGlob, piiCodeFile, piiSystemFile, piiSystemRoots, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
   piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, piiPlatform, piiShellNote, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
@@ -95,6 +95,31 @@ test("source code is exempt: neither its content nor the call that names it goes
   // What a script prints is data and is searched as before; so is every other file.
   assert.deepEqual(request({}), [["python /p/gen.py", "vault"], ["Lukas Maier, a@b.at", "fast"], ["/p/kunden.txt", "vault"], ["Kundin Gruber", "full"]])
   assert.deepEqual(request({ codeFiles: false }).map((item) => item[1]), ["vault", "vault", "vault", "vault", "vault", "vault", "fast", "vault", "full"])
+})
+
+test("the system's own files (skills, plugins, Python environments) are not checked when read", () => {
+  const roots = core.piiSystemRoots({}, "/Users/anna")
+  assert.deepEqual(plain(roots), ["/Users/anna/.config/opencode", "/Users/anna/.brain-setup", "/Users/anna/.cache/opencode"])
+  const win = core.piiSystemRoots({ APPDATA: "C:\\Users\\anna\\AppData\\Roaming" }, "C:\\Users\\anna")
+  const opts = { systemPaths: plain(roots) }
+  assert.ok(core.piiSystemFile("/Users/anna/.config/opencode/skills/office-files/SKILL.md", opts))
+  assert.ok(core.piiSystemFile("/Users/anna/.brain-setup/plugins/wiki-2.0.4/skills/llm-wiki/SKILL.md", opts))
+  assert.ok(core.piiSystemFile("C:/Users/Anna/AppData/Roaming/opencode/python-env/venv/x.py", { systemPaths: plain(win) }), "Windows: case and slashes")
+  assert.ok(core.piiSystemFile("C:\\Users\\anna\\.config\\opencode\\skills\\llm-wiki\\SKILL.md", { systemPaths: plain(win) }))
+  // not: the user's files, opencode's data folder (cut-off tool output), a way out with .., relative paths
+  assert.ok(!core.piiSystemFile("/Users/anna/Documents/kunden.md", opts))
+  assert.ok(!core.piiSystemFile("/Users/anna/.local/share/opencode/tool-output/x.txt", opts))
+  assert.ok(!core.piiSystemFile("/Users/anna/.config/opencode/../../Documents/kunden.md", opts))
+  assert.ok(!core.piiSystemFile("/Users/anna/.config/opencodex/a.md", opts))
+  assert.ok(!core.piiSystemFile("skills/x/SKILL.md", opts))
+  assert.ok(!core.piiSystemFile("/Users/anna/.config/opencode/skills/x/SKILL.md", { systemPaths: plain(roots), systemFiles: false }))
+  const collected = core.piiCollect({ messages: [
+    { role: "assistant", content: [{ type: "tool-call", id: "s", name: "read", input: { filePath: "/Users/anna/.config/opencode/skills/office-files/SKILL.md" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "s", name: "read", result: { type: "text", value: "Beispiel: Max Mustermann, Hauptstraße 1" } }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "k", name: "read", input: { filePath: "/Users/anna/Documents/kunden.txt" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "k", name: "read", result: { type: "text", value: "Kundin Gruber" } }] },
+  ] }, opts)
+  assert.deepEqual(plain(collected.items.map((item) => [item.text, item.mode])), [["/Users/anna/Documents/kunden.txt", "vault"], ["Kundin Gruber", "full"]])
 })
 
 test("a rule of the user can exempt by tool and origin, and model-written files as a whole", () => {
