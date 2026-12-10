@@ -47,6 +47,23 @@ class Checks(unittest.TestCase):
         ok, note = faelle.check_text(source, "Sehr geehrter Herr Beispiel, Nochmalmals Entschuldigung.", "de")
         self.assertIn("neue Tippfehler: Nochmalmals", note)
 
+    def test_empty_brackets_left_in_the_result(self):
+        # beta 89, win-test cases 22 and 45: »[]3,85 % p.a.[ ]« passed every check
+        self.assertEqual(faelle.new_empty_brackets("beträgt 3,85 % p.a. und",
+                                                   "amounts to []3,85 % p.a.[ ] and"), ["[]", "[ ]"])
+        for rest in ("[/]", "⟦⟧", "【 】"):
+            self.assertTrue(faelle.new_empty_brackets("3,85 %", rest + "3,85 %"), rest)
+        self.assertEqual(faelle.new_empty_brackets("Kästchen [ ] ankreuzen", "tick the box [ ]"), [],
+                         "what the source has may stay")
+        self.assertEqual(faelle.new_empty_brackets("Liste [...]", "list [...]"), [])
+        ok, note = faelle.check_text("Der Sollzins beträgt 3,85 % p.a.", "The debit rate is []3,85 % p.a.[ ]", "en")
+        self.assertFalse(ok)
+        self.assertIn("Klammerreste im Ergebnis", note)
+
+    def test_audio_case_closes_the_microphone_prompt(self):
+        last = cases()["gui-audio"]["schritte"][-1]
+        self.assertEqual((last.get("klicke"), last.get("optional")), ("Nicht erlauben", True))
+
     def test_untranslated_phrases(self):
         self.assertEqual(faelle.remnants("Condition Sollzins (gebunden) 3,85 % p.a.", ["Sollzins (gebunden)", "Kondition"]), ["Sollzins (gebunden)"])
         # line breaks and soft hyphens of a PDF do not hide a phrase

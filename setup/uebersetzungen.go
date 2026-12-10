@@ -860,7 +860,39 @@ func (e *env) uRewriteAddress(m uModel, o uOpts, text, answer string) (string, b
 // uLeftover: more »[]«, »[[« or »]]«, or a mark the original lacks (»[1]«, »【1】«), in the result.
 // Also an empty bracket with space or slash in it (»[ ]3,85 %«, »⟦⟧«, »[/]«): what is left of a
 // placeholder or a mark a model broke up (acceptance beta 80, case 22: »[]3,85 %«).
+//
+// Checked as well as the document gets it: without the marks ⟦n⟧ (the script takes them out when
+// it writes the parts back). A bracket a model put around a mark (»[⟦2⟧]3,85 % p.a.[⟦/2⟧ ]«)
+// passes with the mark in it and is an empty »[]« once the mark is gone (acceptance beta 89,
+// win-test case 22).
 func uLeftover(original, result string) bool {
+	if uLeftoverIn(original, result) {
+		return true
+	}
+	if uMarkRE.MatchString(original) || uMarkRE.MatchString(result) {
+		return uLeftoverIn(uMarkRE.ReplaceAllString(original, ""), uMarkRE.ReplaceAllString(result, ""))
+	}
+	return false
+}
+
+// uRepairLeftover: an answer whose only defect is an empty bracket left where a mark was: without
+// the marks (the piece loses its formatting, its words stay) and without the empty brackets the
+// original lacks. False when that does not make it whole.
+func uRepairLeftover(original, result string) (string, bool) {
+	plain := uMarkRE.ReplaceAllString(result, "")
+	have := len(uEmptyBracketRE.FindAllString(uMarkRE.ReplaceAllString(original, ""), -1))
+	if have > 0 {
+		return "", false
+	}
+	plain = uEmptyBracketRE.ReplaceAllString(plain, "")
+	plain = strings.Join(strings.Fields(plain), " ")
+	if plain == "" || uLeftoverIn(uMarkRE.ReplaceAllString(original, ""), plain) {
+		return "", false
+	}
+	return plain, true
+}
+
+func uLeftoverIn(original, result string) bool {
 	for _, x := range []string{"[]", "[[", "]]"} {
 		if strings.Count(result, x) > strings.Count(original, x) {
 			return true
@@ -1346,6 +1378,12 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 					continue
 				}
 				out, err := e.uTranslatePiece(j, set, o, t.p, &mu)
+				if err == nil && uLeftover(t.p.Text, out) {
+					// only an empty bracket where a mark was: the text without the formatting
+					if fixed, ok := uRepairLeftover(t.p.Text, out); ok {
+						out = fixed
+					}
+				}
 				// a rest of a placeholder or mark in the piece (beta 80: »[]3,85 %«) is a defect like
 				// a changed number: the piece is tried again below
 				if err == nil && uLeftover(t.p.Text, out) {
@@ -1396,6 +1434,14 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 							byCanto++
 							mu.Unlock()
 						}
+					}
+				}
+				// last net: nothing with a rest of a bracket goes into the document
+				if err == nil && uLeftover(t.p.Text, out) {
+					if fixed, ok := uRepairLeftover(t.p.Text, out); ok {
+						out = fixed
+					} else {
+						err = &uFault{"Rest eines Platzhalters oder Klammer", false}
 					}
 				}
 				mu.Lock()

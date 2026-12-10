@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -316,5 +317,59 @@ func TestUebersetzungenLeftoverEmptyBrackets(t *testing.T) {
 		if got := uLeftover(c.orig, c.res); got != c.want {
 			t.Errorf("%q → %q: %v", c.orig, c.res, got)
 		}
+	}
+}
+
+// A bold run in a paragraph (»beträgt **3,85 % p.a.** und ist fest«) travels with marks ⟦2⟧…⟦/2⟧.
+// Apple's language model put brackets around them (»[⟦2⟧]3,85 % p.a.[⟦/2⟧ ]«): with the marks
+// gone the document said »[]3,85 % p.a.[ ]« (acceptance beta 89, win-test case 22). Also the
+// marks given back as »[ ]« only. The document gets no rest of a bracket, the number whole.
+func TestUebersetzungenDocumentBracketsAroundMarks(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	for _, word := range []string{"KLAMMERMARKE", "MARKELEER"} {
+		t.Run(word, func(t *testing.T) {
+			e, _ := uTestEnv(t)
+			src := filepath.Join(e.home, "Vertrag.docx")
+			para := `<w:p><w:r><w:t xml:space="preserve">Der Sollzinssatz ` + word + ` beträgt </w:t></w:r>` +
+				`<w:r><w:rPr><w:b/></w:rPr><w:t>3,85 % p.a.</w:t></w:r>` +
+				`<w:r><w:t xml:space="preserve"> und ist fest.</w:t></w:r></w:p>`
+			uWriteZip(t, src, map[string]string{"[Content_Types].xml": "<Types/>",
+				"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>` + para + `</w:body></w:document>`})
+			// as on win-test: Apple's language model writes it (a style asks for it), with the marks
+			j := uRunJob(t, e, uRequest{Kind: "dokument", File: src, From: "de", To: "en", Style: "formell"})
+			if j.State != "done" {
+				t.Fatalf("%+v", j)
+			}
+			doc := uReadZip(t, j.Output, "word/document.xml")
+			text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(doc, "")
+			if j.Model != "apple-fm-system" {
+				t.Fatalf("model %s", j.Model)
+			}
+			if strings.Contains(text, "[]") || strings.Contains(text, "[ ]") || strings.Contains(text, "⟦") ||
+				!strings.Contains(text, "3,85 % p.a.") || !strings.Contains(text, word) {
+				t.Fatalf("%s\n%+v", text, j)
+			}
+		})
+	}
+}
+
+func TestUebersetzungenLeftoverAroundMarks(t *testing.T) {
+	orig := "⟦1⟧beträgt ⟦/1⟧⟦2⟧3,85 % p.a.⟦/2⟧⟦3⟧ und ist fest⟦/3⟧"
+	bad := "⟦1⟧amounts to ⟦/1⟧[⟦2⟧]3,85 % p.a.[⟦/2⟧ ]⟦3⟧ and is fixed⟦/3⟧"
+	if !uLeftover(orig, bad) {
+		t.Fatal("brackets around marks not caught")
+	}
+	fixed, ok := uRepairLeftover(orig, bad)
+	if !ok || fixed != "amounts to 3,85 % p.a. and is fixed" {
+		t.Fatalf("%q %v", fixed, ok)
+	}
+	if uLeftover(orig, "⟦1⟧amounts to ⟦/1⟧⟦2⟧3,85 % p.a.⟦/2⟧⟦3⟧ and is fixed⟦/3⟧") {
+		t.Fatal("a whole answer is no leftover")
+	}
+	// an empty bracket the original has itself is not repaired away
+	if _, ok := uRepairLeftover("Kästchen [ ] ⟦1⟧x⟦/1⟧", "box [ ] [⟦1⟧]x"); ok {
+		t.Fatal("repaired although the original has an empty bracket")
 	}
 }

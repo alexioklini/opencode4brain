@@ -141,6 +141,12 @@ func (f *uFakeRouter) handler(t *testing.T) http.Handler {
 			if strings.Contains(user, "KLAMMERREST") && strings.HasPrefix(body.Model, "apple") { // Apple's models leave »[ ]« before a number
 				out = strings.ReplaceAll(uShieldTokenRE.ReplaceAllStringFunc(out, func(t string) string { return "[ ]" + t }), "3,85", "[ ]3,85")
 			}
+			if strings.Contains(user, "KLAMMERMARKE") && strings.HasPrefix(body.Model, "apple") { // brackets around the marks of a bold run (beta 89, case 22)
+				out = strings.NewReplacer("⟦2⟧", "[⟦2⟧]", "⟦/2⟧", "[⟦/2⟧ ]").Replace(out)
+			}
+			if strings.Contains(user, "MARKELEER") && strings.HasPrefix(body.Model, "apple") { // the marks of a bold run as »[ ]«
+				out = strings.NewReplacer("⟦2⟧", "[ ]", "⟦/2⟧", "[ ]").Replace(out)
+			}
 			if strings.Contains(user, "APPLESCHEITERT") && strings.HasPrefix(body.Model, "apple") { // Apple's models refuse the piece outright
 				w.WriteHeader(400)
 				io.WriteString(w, `{"error":{"message":"The model's safety guardrails were triggered.","type":"api_error","code":"api_error"}}`)

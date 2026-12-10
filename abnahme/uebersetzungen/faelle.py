@@ -183,6 +183,16 @@ def new_ellipses(source, result):
     return len(ELLIPSIS.findall(result or "")) > len(ELLIPSIS.findall(source or ""))
 
 
+EMPTY_BRACKET = re.compile(r"[\[⟦【〚]\s*/?\s*[\]⟧】〛]")
+
+
+def new_empty_brackets(source, result):
+    """Empty brackets in the result the source lacks (»[]3,85 % p.a.[ ]«, »[/]«, »⟦⟧«): what is left of
+    a mark or placeholder a model broke (beta 89, win-test cases 22 and 45)."""
+    found = EMPTY_BRACKET.findall(result or "")
+    return found if len(found) > len(EMPTY_BRACKET.findall(source or "")) else []
+
+
 def new_typos(source, result):
     """Words of the result with a syllable twice in a row that the source does not have."""
     known = {w.lower() for w in WORD.findall(source or "")}
@@ -211,6 +221,9 @@ def quality_notes(source, result, phrases=()):
         notes.append("Marken übrig: " + " ".join(marks[:6]))
     if new_ellipses(source, result):
         notes.append("„[...]“ im Ergebnis")
+    rest = new_empty_brackets(source, result)
+    if rest:
+        notes.append("Klammerreste im Ergebnis: " + " ".join(rest[:6]))
     typos = new_typos(source, result)
     if typos:
         notes.append("neue Tippfehler: " + ", ".join(typos[:5]))
@@ -613,6 +626,8 @@ def doc_checks(rep, src, out, to, ocr=False, phrases=()):
     rep.check("Marken übrig", "keine", " ".join(marks[:6]) or "keine", not marks)
     rep.check("Platzhalter übrig", "keine", "ja" if "[[" in text else "keine", "[[" not in text)
     rep.check("„[...]“ im Ergebnis", "nein", "ja" if new_ellipses(before, text) else "nein", not new_ellipses(before, text))
+    rest = new_empty_brackets(before, text)
+    rep.check("Klammerreste im Ergebnis", "keine", " ".join(rest[:6]) or "keine", not rest)
     typos = new_typos(before, text)
     rep.check("Neue Tippfehler", "keine", ", ".join(typos[:5]) or "keine", not typos)
     if phrases:

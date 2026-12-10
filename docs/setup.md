@@ -1784,7 +1784,12 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
 - **Reste von Platzhaltern** (seit 0.22.4): eine leere Klammer, auch mit Leerzeichen oder Schrägstrich
   („[ ]3,85 %“, „⟦⟧“, „[/]“), die das Original nicht hat, gilt in jeder Antwort als zerbrochener
   Platzhalter; im Dokument wird ein Stück mit einem solchen Rest wie ein gescheitertes noch einmal
-  versucht, zuletzt mit Canto 4 (Abnahme beta 80, Fall 22: „[]3,85 %“).
+  versucht, zuletzt mit Canto 4 (Abnahme beta 80, Fall 22: „[]3,85 %“). Seit 0.22.5 auch so geprüft,
+  wie es ins Dokument kommt, also ohne die Formatierungsmarken ⟦n⟧: eine Klammer, die das Modell um
+  eine Marke geschrieben hat („[⟦2⟧]3,85 % p.a.[⟦/2⟧ ]“), wäre ohne die Marke „[]3,85 % p.a.[ ]“
+  (Abnahme beta 89, Windows, Fall 22). Ist das der einzige Fehler, bleibt die Übersetzung, nur ohne
+  die Formatierung dieses Absatzes und ohne die leeren Klammern; sonst wird das Stück neu versucht.
+  Nichts mit einem solchen Rest kommt ins Dokument.
 - **Abgelehnte Stücke:** Apples Sprachmodell lehnt manche Stücke ab (seine Schutzregeln, z. B. eine
   Absenderzeile mit Anschrift und BIC; der Router meldet 400 mit „guardrails“). Solche Stücke
   übersetzt Apple Translation.
