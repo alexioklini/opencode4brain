@@ -44,5 +44,6 @@
     {"pruefe_text": "Team-Verantwortliche"},
     {"pruefe_text": "Abgleichen"},
     {"pruefe_text": "Automatisch aktualisieren"},
-    {"screenshot": "kreditbuch"}]}
+    {"screenshot": "kreditbuch"}]},
+  {"id": "gui-wissen-plan-ein-klick", "title": "Fenster: »Automatisch aktualisieren« wechselt mit einem Klick", "platforms": "both", "requires": ["host"], "limit_s": 90, "expected": "Ein Klick auf »Von Hand«: »Danach zusammenfassen« ist in 3 s weg; ein Klick auf »Täglich«: in 3 s wieder da; gespeichert ist täglich ohne Zusammenfassen (stable 63 brauchte zwei Klicks)", "code": "gui", "pruefe": "p_one_click", "schritte": [{"fenster": true}, {"klicke": "Wissen", "linkes": true}, {"warte_auf_text": "Abnahme Handbuch", "max_s": 15}, {"klicke": "Abnahme Handbuch", "linkes": true}, {"warte_auf_text": "Danach zusammenfassen", "max_s": 20}, {"klicke": "Von Hand", "rolle": "Knopf"}, {"warte_bis_weg": "Danach zusammenfassen", "max_s": 3}, {"screenshot": "von-hand"}, {"klicke": "Täglich", "rolle": "Knopf"}, {"warte_auf_text": "Danach zusammenfassen", "max_s": 3}, {"screenshot": "taeglich"}]}
 ]}

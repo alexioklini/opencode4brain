@@ -12,6 +12,7 @@ import (
 const wissenUIHarness = `
 const vm = require('vm'), fs = require('fs');
 const calls = [], toasts = [], waiting = [];
+let redraws = 0;
 const el = () => ({ addEventListener() {}, classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } });
 const ctx = {
   console, JSON, Promise, Object, Array, String, Math, Intl, setTimeout, clearTimeout,
@@ -19,6 +20,7 @@ const ctx = {
   window: { addEventListener() {}, removeEventListener() {} },
   state: { wissen: null, wchat: {} },
   toast: (t) => toasts.push(t),
+  isView: () => true, redrawPage: () => { redraws++; }, drawSide() {},
   esc: (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
   api: (method, path, body) => new Promise((ok, fail) => { calls.push([path, JSON.parse(JSON.stringify(body.wissen))]); waiting.push({ ok, fail }); }),
 };
@@ -82,6 +84,18 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg + ' calls=
   ctx.state.wissen = { wikis: [{ name: 'Abnahme Handbuch', files: 6, managed: false }] };
   const page = ctx.wissensPage();
   check(/<button class="list-main w-row-open" data-wiki="Abnahme Handbuch"><b>Abnahme Handbuch<\/b>/.test(page) && /data-wiki="Abnahme Handbuch">Öffnen/.test(page), 'name opens ' + page);
+  // The page of a collection: an answer to an earlier load that comes after a later one is dropped
+  // (stable 63: the plan was saved, a slow load from before showed the old one again).
+  waiting.length = 0; calls.length = 0;
+  ctx.state.wf = null;
+  ctx.loadWikiDetail('akte');                      // before the change
+  ctx.loadWikiDetail('akte');                      // after it
+  const older = waiting.shift(), newer = waiting.shift();
+  newer.ok({ name: 'akte', schedule: { cron: '0 12 * * *' }, files: {} });
+  for (let i = 0; i < 5; i++) await tick();
+  older.ok({ name: 'akte', schedule: null, files: {} });
+  for (let i = 0; i < 5; i++) await tick();
+  check(ctx.wPlanOf(ctx.state.wd) === 'daily', 'the later load wins: ' + JSON.stringify(ctx.state.wd.schedule));
   console.log(process.exitCode ? 'failed' : 'ok');
 })();
 `

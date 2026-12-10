@@ -56,7 +56,7 @@ NO_ROUTER = "Der Router ist gerade nicht erreichbar"
 CRON = "0 12 * * *"
 AUTOMATION = "Brain-Agent Wissen %s abgleichen" % OWN
 # The cases that change »Abnahme Handbuch« (description, plan): their clean-up puts both back.
-RESETS = ("beschreibung-setzen", "plan-taeglich-zusammenfassen", "gui-wissen-karte", "gui-wissen-verantwortlich")
+RESETS = ("beschreibung-setzen", "plan-taeglich-zusammenfassen", "gui-wissen-karte", "gui-wissen-verantwortlich", "gui-wissen-plan-ein-klick")
 # The cases that change »Abnahme Kreditbuch« (as its Verantwortliche): their clean-up puts it back.
 KEPT_RESETS = ("zentral-verantwortlich-pflegen", "gui-wissen-verantwortlich")
 
@@ -474,6 +474,12 @@ def gui_vorher(app, rep, fall):
 def p_keep_card(app, rep, fall, job):
     rep.check("%s pflegbar" % KEPT, "pflegbar", "pflegbar" if detail(app, KEPT).get("keep") else "nicht pflegbar",
               bool(detail(app, KEPT).get("keep")), component="app")
+
+
+def p_one_click(app, rep, fall, job):
+    d = detail(app, OWN)
+    plan = "%s, %s" % ((d.get("schedule") or {}).get("cron"), d.get("summarize") or "-")
+    rep.check("%s gespeichert" % OWN, "%s, -" % CRON, plan, plan == "%s, -" % CRON, component="app")
 
 
 def p_card(app, rep, fall, job):

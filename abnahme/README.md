@@ -117,6 +117,7 @@ gab, wird gelöscht) und löscht `<abn>/wissen`.
 | `zentral-verantwortlich-pflegen` | „Abnahme Kreditbuch“ pflegbar; Beschreibung gesetzt und entfernt; Zeitplan legt die Automation an, „Von Hand“ nimmt sie weg; Abgleichen fertig |
 | `gui-wissen-verantwortlich` | im Fenster: Kreditbuch mit „Gepflegt von: Team-Verantwortliche“, Abgleichen und Karte „Automatisch aktualisieren“ |
 | `gui-wissen-karte` | im Fenster: Handbuch mit Beschreibung und Karte „Automatisch aktualisieren“ (Abgleichen, Danach zusammenfassen, Modell, „Höchstens 40 Dateien“); Team-Sammlung mit „Gepflegt von: Team-Verantwortliche“ und ohne Karte |
+| `gui-wissen-plan-ein-klick` | im Fenster: ein Klick auf „Von Hand“ nimmt „Danach zusammenfassen“ in 3 s weg, ein Klick auf „Täglich“ bringt es in 3 s zurück; gespeichert ist täglich ohne Zusammenfassen (stable 63 brauchte zwei Klicks: die Karte wartete auf das Neuladen der ganzen Seite) |
 
 Die Obergrenze von 40 Dateien je Lauf prüft kein eigener Fall: Sie ist im Go-Test von brain-setup
 abgedeckt (15 neue + 30 veraltete → 15 + 25), und 41 Dateien mit Canto 4 dauerten weit länger als

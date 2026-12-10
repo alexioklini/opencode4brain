@@ -29,17 +29,23 @@ var W_MODELS = [['canto-4', 'Canto 4 (lokal)'], ['rhapsody-4.1', 'Rhapsody 4.1 (
 function loadWissen() {
   return api('GET', 'wissen').then(function (res) { state.wissen = res; state.wissenError = ''; state.wjobs = res.jobs || []; })
     .catch(function (e) { state.wissen = state.wissen || { wikis: [] }; state.wissenError = e.message; })
-    .then(function () { drawSide(); redrawPage(['wissens']); });
+    .then(function () { drawSide(); redrawPage(['wissens', 'wiki']); });
 }
+// Every load gets a number: an answer that comes after a later one was asked for is dropped, so a
+// slow load started before a change cannot show the old state again (stable 63: »Automatisch
+// aktualisieren« needed a second click).
+var wdSeq = 0;
 function loadWikiDetail(name) {
+  var seq = ++wdSeq;
   return api('POST', 'wissen/detail', { wissen: { name: name } }).then(function (d) {
+    if (seq !== wdSeq) return;
     state.wd = d; state.wdError = '';
     var f = state.wf;
     if (!f || f.name !== name) state.wf = { name: name, status: '', q: '', sel: {} };
     if (!state.wf.status && !state.wf.q) takeFiles(state.wf, d.files, false);
     else loadFiles(false);
-  }).catch(function (e) { state.wd = null; state.wdError = e.message; })
-    .then(function () { if (isView('wiki', name)) redrawPage(['wiki']); });
+  }).catch(function (e) { if (seq === wdSeq) { state.wd = null; state.wdError = e.message; } })
+    .then(function () { if (seq === wdSeq && isView('wiki', name)) redrawPage(['wiki']); });
 }
 function takeFiles(f, res, more) {
   res = res || {};
@@ -181,7 +187,10 @@ function bindWissens() {
 }
 function setMode(name, mode) {
   return api('POST', 'wissen/mode', { wissen: { name: name, search: mode } })
-    .then(function () { toast('Gespeichert.'); state.wchat = {}; loadWissen(); if (isView('wiki', name)) loadWikiDetail(name); })
+    .then(function () {
+      var w = wikiByName(name);
+      if (w) { w.search = mode; redrawPage(['wissens', 'wiki']); }  // at once, not after the reload
+      toast('Gespeichert.'); state.wchat = {}; loadWissen(); if (isView('wiki', name)) loadWikiDetail(name); })
     .catch(function (e) { toast(e.message); loadWissen(); });
 }
 
@@ -707,7 +716,14 @@ function bindWiki(name) {
     var p = W_PLANS.filter(function (x) { return x[0] === plan; })[0];
     var sched = p[2] ? { cron: p[2], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' } : null;
     model = model || (state.wd && state.wd.model) || W_MODELS[0][0];
-    post('wissen/schedule', { schedule: sched, summarize: sched ? after : '', model: sched && after ? model : '' }, function () { toast('Gespeichert.'); reload(); setTimeout(loadAutos, 1500); }).catch(function () {});
+    post('wissen/schedule', { schedule: sched, summarize: sched ? after : '', model: sched && after ? model : '' }, function () {
+      // shown at once: the reload of the whole page takes seconds (wiki.py, five calls)
+      if (state.wd && state.wd.name === name) {
+        state.wd.schedule = sched; state.wd.summarize = sched ? after : ''; state.wd.model = model;
+        redrawPage(['wiki']);
+      }
+      toast('Gespeichert.'); reload(); setTimeout(loadAutos, 1500);
+    }).catch(function () {});
   };
   main.querySelectorAll('[data-wplan]').forEach(function (b) {
     b.onclick = function () {
