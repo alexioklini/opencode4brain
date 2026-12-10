@@ -1557,8 +1557,10 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   zählt nirgends.
 - **Wahl je Chat**: Über dem Chat stehen „Skills“ und „Konnektoren“ mit Zähler (nur, wenn es etwas zu wählen
   gibt), daneben „Wissen“. Das Fenster ist wie das von Wissen gebaut (Suche, „Dabei“, „Nicht dabei“, Schalter,
-  „Zurücksetzen“; jeder Eintrag mit Schalter; bei Konnektoren ohne Verbindung „Anmeldung
-  nötig“, „Nicht erreichbar“ oder „wird verbunden“). Der Zustand ist **nur** die Regel-Liste der Sitzung, keine
+  „Zurücksetzen“; jeder Eintrag mit Schalter und einer Zeile, wofür er da ist – bei mitgelieferten
+  Skills der feste Satz der App, sonst der erste Satz der eigenen Beschreibung; bei Konnektoren ohne
+  Verbindung statt dessen „Anmeldung nötig“, „Nicht erreichbar“ oder „wird verbunden“). Dieselbe
+  Zeile zeigt das Auswahlfenster eines Agenten. Der Zustand ist **nur** die Regel-Liste der Sitzung, keine
   eigene Datei: „dabei“ = Stufe „Immer dabei“ ohne `deny` der Sitzung, oder Stufe „Auf Anfrage“ mit `allow` der
   Sitzung (das `allow` der Sitzung schlägt das `deny` der Datei). Umschalten: `GET /api/session/<id>`, die eigene
   Regel für diesen Namen ersetzen – bei Rückkehr zur Stufe entfernen, nicht das Gegenteil setzen –, fremde Regeln

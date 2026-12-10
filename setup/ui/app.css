@@ -691,7 +691,7 @@ tr.w-r:hover td { background: var(--hover); }
 .w-pop-item.on .w-pop-ic { background: var(--brand-soft); color: var(--brand); }
 .w-pop-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .w-pop-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.w-pop-t span { font-size: 12px; color: var(--muted); }
+.w-pop-t span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-tog { width: 34px; height: 20px; border-radius: 99px; background: var(--line); position: relative; flex: none; transition: background .15s; }
 .w-tog::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
 .w-pop-item.on .w-tog { background: var(--link); }

@@ -8,7 +8,9 @@ hat dieselbe Wahl als Knöpfe über dem Chat (`setup/`); beide schreiben an dies
 | `/skills-chat` | „Skills in diesem Chat“ |
 | `/konnektoren` | „Konnektoren in diesem Chat“ |
 
-Das Fenster ist das von `/wissen`: Suche, „Dabei“, „Nicht dabei“, je Eintrag ein Schalter,
+Das Fenster ist das von `/wissen`: Suche, „Dabei“, „Nicht dabei“, je Eintrag ein Schalter und eine
+Zeile, wofür er da ist (ab 1.0.2: mitgelieferte Skills mit dem Satz der App, eigene mit dem ersten
+Satz ihrer Beschreibung, Konnektoren mit ihrer Beschreibung oder warum sie nicht bereit sind),
 „Zurücksetzen“. Im Terminal schaltet die Eingabetaste, `ctrl+r` setzt zurück. Die Wahl gilt für den
 Chat und seine Unteragenten und bleibt nach einem Neustart erhalten.
 

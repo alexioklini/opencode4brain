@@ -546,7 +546,9 @@ function capPopover(anchor, kind, c) {
   };
   var set = function (body) { queue.push(body); show(); pump(); };
   var row = function (x) {
-    var sub = kind === 'connectors' && FC_STATE[x.state] ? '<span>' + FC_STATE[x.state] + '</span>' : '';
+    // What it is for, in one line; a connector that is not connected says why instead.
+    var line = kind === 'connectors' && FC_STATE[x.state] ? FC_STATE[x.state] : esc(x.description || '');
+    var sub = line ? '<span>' + line + '</span>' : '';
     var inner = '<span class="w-pop-ic">' + icon(F[kind].icon) + '</span><span class="w-pop-t"><b>' + esc(x.title || x.name) + '</b>' + sub + '</span>';
     return '<button class="w-pop-item' + (x.on ? ' on' : '') + '" data-fset="' + esc(x.name) + '" role="switch" aria-checked="' + (x.on ? 'true' : 'false') + '">' +
       inner + '<span class="w-tog"></span></button>';

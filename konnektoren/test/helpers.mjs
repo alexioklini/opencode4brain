@@ -31,7 +31,7 @@ export const SKILLS = [
   { id: "office-files", name: "office-files", path: "/cfg/skills/office-files/SKILL.md", content: "…" },
   { id: "llm-wiki", name: "llm-wiki", path: "/cfg/skills/llm-wiki/SKILL.md", content: "…" },
   { id: "brain-agenten", name: "brain-agenten", path: "/cfg/skills/brain-agenten/SKILL.md", content: "---\n---\n<!-- brain-setup: Skill brain-agenten 0.16.1 – wird von brain-setup geschrieben -->" },
-  { id: "eigener", name: "Mein Skill", path: "/cfg/skills/eigener/SKILL.md", content: "…" },
+  { id: "eigener", name: "Mein Skill", description: "Prüft Kreditanträge auf Vollständigkeit. Use when the user asks about a credit file.", path: "/cfg/skills/eigener/SKILL.md", content: "…" },
   { id: "abgeschaltet", name: "Alt", path: "/cfg/skills/abgeschaltet/SKILL.md", content: "…" },
 ]
 export const MARKED = ["/cfg/skills/office-files/SKILL.md", "/cfg/skills/llm-wiki/SKILL.md"]

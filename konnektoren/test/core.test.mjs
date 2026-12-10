@@ -22,9 +22,9 @@ test("the levels file: valid levels only, titles, the suggested ones; an old fix
     fixed: { skills: { c: "always" }, connectors: { crm: "bogus" } }, defaults: { skills: { a: "ask", d: "x" }, connectors: { mail: "always" } }, later: 1,
   })))
   assert.deepEqual(levels, { skills: { a: "off", c: "ask" }, connectors: { crm: "always" }, titles: { crm: "Kundendaten" },
-    defaults: { skills: { a: "ask" }, connectors: { mail: "always" } } })
+    descriptions: { crm: "x" }, defaults: { skills: { a: "ask" }, connectors: { mail: "always" } } })
   for (const text of ["", "{", "[]", "null", '"x"']) {
-    assert.deepEqual(plain(core.konnParseLevels(text)), { skills: {}, connectors: {}, titles: {}, defaults: { skills: {}, connectors: {} } })
+    assert.deepEqual(plain(core.konnParseLevels(text)), { skills: {}, connectors: {}, titles: {}, descriptions: {}, defaults: { skills: {}, connectors: {} } })
   }
 })
 
@@ -76,10 +76,10 @@ test("taking part: „always“ unless denied, „ask“ only when allowed; fore
 test("skills: ours with their names and „always“, others „ask“, „Aus“ is not listed", () => {
   const entries = byID(core.konnSkillEntries(SKILLS, core.konnParseLevels(LEVELS), MARKED, [core.konnRule("skill", "eigener", "allow")]))
   assert.deepEqual(Object.keys(entries).sort(), ["brain-agenten", "eigener", "llm-wiki", "office-files"])
-  assert.deepEqual(entries["office-files"], { id: "office-files", name: "Office-Dateien", note: "", mode: "always", on: true })
+  assert.deepEqual(entries["office-files"], { id: "office-files", name: "Office-Dateien", note: "Word, Excel, PowerPoint und PDF lesen und ändern", mode: "always", on: true })
   assert.equal(entries["llm-wiki"].name, "Wissen")
   assert.deepEqual([entries["brain-agenten"].name, entries["brain-agenten"].mode], ["Agenten", "always"], "brain-setup's line in the text marks it")
-  assert.deepEqual(entries.eigener, { id: "eigener", name: "Mein Skill", note: "", mode: "ask", on: true })
+  assert.deepEqual(entries.eigener, { id: "eigener", name: "Mein Skill", note: "Prüft Kreditanträge auf Vollständigkeit", mode: "ask", on: true })
   const builtin = core.konnSkillEntries([{ id: "browser", name: "Browser", path: "skill://browser/SKILL.md", content: "" }], core.konnParseLevels(""), [], [])
   assert.equal(builtin.length, 0, "opencode's own skills are not listed")
   // A skill of the user's own that happens to carry one of our ids keeps its own name and „ask“.

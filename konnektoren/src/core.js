@@ -22,6 +22,26 @@ const KONN_SKILL_TITLES = {
   "brain-ansichten": "Ansichten",
   "make-it-click": "Erklären",
   "brain-agenten": "Agenten",
+  "uebersetzen": "Übersetzen",
+}
+// What each of them is for, in one line – the same as in the app (setup/faehigkeiten.go, givenSkillNames).
+const KONN_SKILL_HINTS = {
+  "office-files": "Word, Excel, PowerPoint und PDF lesen und ändern",
+  "office-create": "Neue Dokumente im Layout der Bank",
+  "llm-wiki": "Sammlungen durchsuchen und ergänzen",
+  "brain-ansichten": "KI-Applikationen und Rückfragen",
+  "make-it-click": "Klare Texte, Diagramme, Erklärvideos",
+  "brain-agenten": "Agenten anlegen und ändern",
+  "uebersetzen": "Dateien übersetzen, Layout bleibt",
+}
+
+/** One short line from a skill's own description: its first sentence, at most 90 characters. */
+function konnShort(text) {
+  const plain = String(text || "").replace(/\s+/g, " ").trim()
+  if (!plain) return ""
+  const end = plain.search(/[.!?](\s|$)/)
+  const first = end > 0 ? plain.slice(0, end) : plain
+  return first.length > 90 ? first.slice(0, 89).replace(/\s+\S*$/, "") + " …" : first
 }
 // How a skill shows that one of our plugins or brain-setup wrote it (setup/faehigkeiten.go):
 // a marker file beside SKILL.md, or brain-setup's line in the text.
@@ -63,6 +83,7 @@ function konnParseLevels(text) {
     skills: konnMap(data.skills, mode),
     connectors: konnMap(data.connectors, mode),
     titles: konnMap(data.connector_info, (info) => (info && typeof info.title === "string" && info.title.trim() ? info.title.trim() : undefined)),
+    descriptions: konnMap(data.connector_info, (info) => (info && typeof info.description === "string" && info.description.trim() ? info.description.trim() : undefined)),
     defaults: both(data.defaults),
   }
 }
@@ -131,7 +152,8 @@ function konnSkillEntries(skills, levels, marked, rules) {
     const level = konnLevel(levels.skills[id], levels.defaults.skills[id], given)
     if (level === "off") continue
     const name = given && KONN_SKILL_TITLES[id] ? KONN_SKILL_TITLES[id] : String(skill.name || id)
-    list.push(konnEntry("skill", id, name, "", level, rules))
+    const hint = given && KONN_SKILL_HINTS[id] ? KONN_SKILL_HINTS[id] : konnShort(skill.description)
+    list.push(konnEntry("skill", id, name, hint, level, rules))
   }
   return list
 }
@@ -152,7 +174,7 @@ function konnConnectorEntries(servers, levels, rules) {
     const stored = state === "disabled" ? "off" : levels.connectors[id] === "off" ? "" : levels.connectors[id]
     const level = konnLevel(stored, levels.defaults.connectors[id], false)
     if (level === "off") continue
-    list.push(konnEntry("connector", id, levels.titles[id] || id, KONN_STATES[state] || "", level, rules))
+    list.push(konnEntry("connector", id, levels.titles[id] || id, KONN_STATES[state] || konnShort((levels.descriptions || {})[id]), level, rules))
   }
   return list
 }
@@ -192,7 +214,7 @@ function konnGroups(entries, query) {
   return { on: list.filter((entry) => entry.on), off: list.filter((entry) => !entry.on) }
 }
 
-/** The line under a name: why a connector is not ready. */
+/** The line under a name: what it is for, or why a connector is not ready. */
 function konnLine(entry) {
   return entry.note || ""
 }

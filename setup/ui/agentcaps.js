@@ -17,7 +17,7 @@ function acDevice(kind) {
   }
   var list = fList(kind);
   if (!list) return null;
-  return list.map(function (x) { return { name: x.id, title: x.name || x.id, off: x.mode === 'off', always: x.mode === 'always', state: x.state }; });
+  return list.map(function (x) { return { name: x.id, title: x.name || x.id, description: x.description || '', off: x.mode === 'off', always: x.mode === 'always', state: x.state }; });
 }
 function acLoaded() { return AC_KINDS.every(function (k) { return acDevice(k) !== null; }); }
 function acLoad(done) {
@@ -63,7 +63,7 @@ function acEnsure(d) {
 function acItems(kind, d) {
   var chosen = ((d.capabilities || {})[kind] || []);
   var items = (acDevice(kind) || []).map(function (x) {
-    return { name: x.name, title: x.title, on: chosen.indexOf(x.name) >= 0, note: x.off ? 'auf diesem Gerät aus' : (kind === 'connectors' && FC_STATE[x.state]) || '' };
+    return { name: x.name, title: x.title, description: x.description, on: chosen.indexOf(x.name) >= 0, note: x.off ? 'auf diesem Gerät aus' : (kind === 'connectors' && FC_STATE[x.state]) || '' };
   });
   chosen.forEach(function (n) {
     if (!items.some(function (x) { return x.name === n; })) items.push({ name: n, title: n, on: true, note: 'auf diesem Gerät nicht vorhanden' });
@@ -125,7 +125,7 @@ function acPopover(anchor, kind, ed) {
     m.style.top = (r.bottom + 6) + 'px';
   };
   var row = function (x) {
-    var sub = x.note ? '<span>' + esc(x.note) + '</span>' : '';
+    var sub = x.note || x.description ? '<span>' + esc(x.note || x.description) + '</span>' : '';
     return '<button class="w-pop-item' + (x.on ? ' on' : '') + '" data-acset="' + esc(x.name) + '" role="switch" aria-checked="' + (x.on ? 'true' : 'false') + '">' +
       '<span class="w-pop-ic">' + icon(AC[kind].icon) + '</span><span class="w-pop-t"><b>' + esc(x.title) + '</b>' + sub + '</span><span class="w-tog"></span></button>';
   };
