@@ -163,6 +163,11 @@ func (p *chatProxy) schemeFile(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprintf(w, "try{localStorage.setItem(\"opencode-color-scheme\",%q)}catch(e){}\n", scheme)
+	// opencode's own words in German (»Beliebige Frage stellen, / für Befehle …« instead of »Ask anything, / for commands …«,
+	// »Agenten auswählen«): since 2.5 its interface takes the language stored under this key, else the
+	// browser's – in the window that is the system's, often English (beta 94, win-test). Set before
+	// opencode's scripts read it (packages/app/src/runtime/i18n/language.tsx, readStoredLocale).
+	fmt.Fprint(w, "try{localStorage.setItem(\"opencode.global.dat:language\",JSON.stringify({locale:\"de\"}));document.cookie=\"oc_locale=de; Path=/; Max-Age=31536000; SameSite=Lax\"}catch(e){}\n")
 }
 
 // inject adds the app's stylesheet and script to every page of the interface.

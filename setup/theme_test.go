@@ -36,6 +36,10 @@ func TestThemeChoiceIsKeptAndReachesPageAndChat(t *testing.T) {
 	if s := scheme(); !strings.Contains(s, `"system"`) {
 		t.Errorf("chat follows the system by default: %s", s)
 	}
+	// opencode's own words in German, set before its scripts read the language (2.5.1).
+	if s := scheme(); !strings.Contains(s, `localStorage.setItem("opencode.global.dat:language",JSON.stringify({locale:"de"}))`) || !strings.Contains(s, "oc_locale=de") {
+		t.Errorf("opencode not set to German: %s", s)
+	}
 	post := func(what string) int {
 		req, _ := http.NewRequest("POST", strings.Replace(srv.url(), "/?t=", "/api/theme?t=", 1), strings.NewReader(`{"what":"`+what+`"}`))
 		req.Header.Set("Content-Type", "application/json")

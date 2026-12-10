@@ -269,6 +269,14 @@ class Marks(unittest.TestCase):
         self.assertIn("Musterbank Nord AG", texts)
         self.assertIn("Between Musterbank Nord AG and the borrower.", texts)
 
+    def test_one_space_where_runs_meet(self):
+        # win-test beta 94, case 28 (canto-4): a space on both sides of each mark gave
+        # »amounts to  3,85 % p.a.  and« in the Word document
+        texts, _ = self.apply_with("⟦1⟧The rate amounts to ⟦/1⟧⟦2⟧ 3,85 % p.a. ⟦/2⟧⟦3⟧ and is fixed.⟦/3⟧")
+        self.assertEqual("".join(texts[0:3]), "The rate amounts to 3,85 % p.a. and is fixed.")
+        self.assertEqual(texts[1], "3,85 % p.a. ")  # the bold run keeps its text, the space stays before
+        self.assertNotIn("  ", "".join(texts[0:3]))
+
     def test_unchanged_places_are_named_for_the_user(self):
         _, res = self.apply_with("Between Musterbank Nord AG and the borrower.", third="Sollzins (gebunden)")
         self.assertEqual(res["unchanged"], ["word/document.xml#2"])  # not the bare company name

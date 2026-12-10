@@ -166,3 +166,28 @@ class ModelTakenOver(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DoubleSpaces(unittest.TestCase):
+    """win-test beta 94, case 28: »amounts to  3,85 % p.a.  and« – a space kept on both sides of
+    a formatted run. Counted with the runs of a paragraph joined as they are."""
+
+    def docx(self, runs):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        path = os.path.join(d, "x.docx")
+        body = "".join('<w:r><w:t xml:space="preserve">%s</w:t></w:r>' % r for r in runs)
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("word/document.xml", '<w:document><w:body><w:p><w:pPr/>%s</w:p></w:body></w:document>' % body)
+        return path
+
+    def test_double_space_where_runs_meet(self):
+        src = self.docx(["Der Zins beträgt ", "3,85 % p.a.", " und ist fest."])
+        bad = self.docx(["The rate amounts to ", " 3,85 % p.a. ", " and is fixed."])
+        good = self.docx(["The rate amounts to ", "3,85 % p.a. ", "and is fixed."])
+        self.assertEqual(len(faelle.double_spaces(src, bad)), 2)
+        self.assertEqual(faelle.double_spaces(src, good), [])
+
+    def test_an_original_with_double_spaces_is_not_checked(self):
+        src = self.docx(["Zins:  3,85 %"])
+        self.assertEqual(faelle.double_spaces(src, self.docx(["Rate:  3,85 %"])), [])

@@ -274,6 +274,37 @@ def plain(xml):
     return " ".join(html.unescape(a or b) for a, b in re.findall(r"<(?:w|a):t(?:\s[^>]*)?>([^<]*)</(?:w|a):t>|<t(?:\s[^>]*)?>([^<]*)</t>", xml))
 
 
+PARAGRAPH = re.compile(r"<(w:p|a:p|si)\b[^>]*>(.*?)</\1>", re.S)
+RUN_TEXT = re.compile(r"<(?:w:t|a:t|t)(?:\s[^>]*)?>([^<]*)</(?:w:t|a:t|t)>")
+
+
+def paragraph_texts(path):
+    """The text of each paragraph (Word, PowerPoint) or cell text (Excel) as one piece, its runs
+    joined as they are – so a space where two runs meet counts once, as a reader sees it."""
+    ext = os.path.splitext(path)[1].lower()
+    pattern = {".docx": r"word/(document|header\d*|footer\d*|footnotes)\.xml$", ".pptx": r"ppt/(slides/slide\d+|notesSlides/notesSlide\d+)\.xml$",
+               ".xlsx": r"xl/sharedStrings\.xml$"}.get(ext)
+    if not pattern:
+        return []
+    out = []
+    for xml in zip_text(path, pattern).values():
+        for _, body in PARAGRAPH.findall(xml):
+            out.append(html.unescape("".join(RUN_TEXT.findall(body))))
+    return out
+
+
+def double_spaces(src, out):
+    """Places with two spaces between words in the result, when the original has none (win-test
+    beta 94, case 28: »amounts to  3,85 % p.a.  and«, each run kept its space)."""
+    if any(re.search(r"\S {2,}\S", t) for t in paragraph_texts(src)):
+        return []
+    found = []
+    for t in paragraph_texts(out):
+        for m in re.finditer(r"\S {2,}\S", t):
+            found.append("„%s“" % t[max(0, m.start() - 15):m.end() + 15].strip())
+    return found
+
+
 def xlsx_text(parts):
     """The text of a workbook as a person sees it: shared strings, the strings written into the
     sheets themselves (inline) and the names of the sheets."""
@@ -628,6 +659,8 @@ def doc_checks(rep, src, out, to, ocr=False, phrases=()):
     rep.check("„[...]“ im Ergebnis", "nein", "ja" if new_ellipses(before, text) else "nein", not new_ellipses(before, text))
     rest = new_empty_brackets(before, text)
     rep.check("Klammerreste im Ergebnis", "keine", " ".join(rest[:6]) or "keine", not rest)
+    spaces = double_spaces(src, out)
+    rep.check("Doppelte Leerzeichen", "keine", " ".join(spaces[:4]) or "keine", not spaces)
     typos = new_typos(before, text)
     rep.check("Neue Tippfehler", "keine", ", ".join(typos[:5]) or "keine", not typos)
     if phrases:

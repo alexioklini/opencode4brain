@@ -263,7 +263,24 @@ def marked_parts(translation, count, source=""):
     split = [strip_marks(x, source) for x in split]
     if count > 1 and not "".join(split).strip():
         split = [strip_marks(translation, source)] + [""] * (count - 1)
+    if count > 1 and "  " not in (source or ""):
+        split = join_spaces(split)
     return split
+
+
+def join_spaces(parts):
+    """One space where two parts meet: a model often keeps the space on both sides of a mark
+    (»amounts to ⟦2⟧ 3,85 % ⟦/2⟧ and«), and each run kept its own (win-test beta 94, case 28:
+    »amounts to  3,85 % p.a.  and«). The space stays with the part before; empty parts between
+    count as not there."""
+    parts = list(parts)
+    before = ""  # the text so far, over the parts already seen
+    for i, part in enumerate(parts):
+        if part and before[-1:] in (" ", "\u00a0") and part[0] == " ":
+            part = part.lstrip(" ")
+            parts[i] = part
+        before += part
+    return parts
 
 
 def office_members(path, kind):

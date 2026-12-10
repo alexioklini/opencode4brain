@@ -644,7 +644,10 @@ blendet `embed.css` außerdem aus, was der Chat von seinem eigenen Innenleben ze
 „Aktualisierungen“, die nur solche Hinweise enthält, und die Wahl der Modellvariante („Default“)
 im Eingabefeld – das Modell steht über dem Chat, Varianten bietet die App nicht an. Im Fenster
 „Skills/Konnektoren in diesem Chat“ reicht die Liste bis an den unteren Fensterrand; was nicht
-hineinpasst, blendet unten aus, damit klar ist, dass es weitergeht.
+hineinpasst, blendet unten aus, damit klar ist, dass es weitergeht. Seit 0.22.9 spricht opencodes
+Oberfläche im Fenster Deutsch („Beliebige Frage stellen, / für Befehle …“ statt „Ask anything, / for commands …“): `scheme.js`
+legt vor opencodes Skripten die Sprache `de` unter `opencode.global.dat:language` ab (opencode ≥ 2.5
+nimmt sonst die Sprache des Systems).
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
 (Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
 Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien
