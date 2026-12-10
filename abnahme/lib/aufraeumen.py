@@ -15,7 +15,8 @@ listed. No key, token or password is ever printed (runner.mask).
 
 The ways (as the app itself does it):
   Übersetzungen     app  GET uebersetzungen · POST uebersetzungen/cancel, uebersetzungen/delete
-  Wissen            app  GET wissen · POST wissen/remove (managed = central: stays)
+  Wissen            app  GET wissen · POST wissen/remove (managed = central: stays); the lists of the
+                    area »wissen« written back (llm-wiki.abnahme-vorher.json, lib/wissen_listen.py)
   Agenten, KI-Apps  app  GET local · POST local/delete, exec/delete
   Automationen      app  GET automations · POST automations/delete (managed = IT: stays)
   Einreichungen     app  POST router GET /submissions/mine, POST /submissions/<id>/withdraw
@@ -34,6 +35,7 @@ import urllib.parse
 import urllib.request
 
 import runner
+import wissen_listen
 
 USERS = {"mac": "abnahme-mac", "windows": "abnahme-win"}
 WRONG_USER = 3
@@ -134,8 +136,9 @@ class Kind:
 
 
 class Cleanup:
-    def __init__(self, app_factory, device, out, platform=None, sleep=time.sleep, guest=None, say=None):
+    def __init__(self, app_factory, device, out, platform=None, sleep=time.sleep, guest=None, say=None, config=None):
         self.app_factory, self.dev, self.out = app_factory, device, out
+        self.config = config if config is not None else runner.config_dir()
         self.platform = platform or runner.PLATFORM
         self.sleep = sleep
         self.guest = guest if guest is not None else runner.guest_folder()
@@ -313,19 +316,38 @@ class Cleanup:
             k.note += "; %d Dateien außerhalb der Testordner nicht angefasst: %s" % (len(outside), ", ".join(outside[:5]))
         return [j["id"] for j in jobs]
 
-    # -- Wissen: the own collections (managed ones come from the IT)
-    def wissen(self):
-        k = self.kind("Wissen")
+    # -- Wissen: the own collections (managed ones come from the IT); the lists of the area
+    #    »wissen« (its central test collections) back as the user had them (lib/wissen_listen.py)
+    def _wissen_own(self, k):
+        foreign = []
         view = self._call(k, "Liste", "GET", "wissen") or {}
         for w in view.get("wikis") or []:
             if w.get("managed"):
-                k.foreign.append(w.get("name", "?"))
+                foreign.append(w.get("name", "?"))
                 continue
             if self._call(k, "entfernen %s" % w.get("name"), "POST", "wissen/remove", {"wissen": {"name": w.get("name")}}) is not None:
                 k.deleted += 1
                 path = w.get("path") or ""
                 if self._test_file(path) and os.path.isdir(path):
                     shutil.rmtree(path, ignore_errors=True)
+        return foreign
+
+    def wissen(self):
+        k = self.kind("Wissen")
+        foreign = self._wissen_own(k)
+        try:
+            restored = wissen_listen.restore(self.config)
+        except (OSError, ValueError) as error:
+            k.errors.append("Listen der Abnahme: %s" % error)
+            restored = False
+        if restored:
+            # what the area's lists named is gone; an own entry the old file had goes like the others
+            k.note = "Listen wie vor der Abnahme"
+            foreign = self._wissen_own(k)
+        k.foreign += foreign
+        folder = os.path.join(self.guest, "wissen") if self.guest else ""
+        if folder and os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
 
     # -- own agents, KI-Applikationen (an own agent with a board) and executions
     @staticmethod

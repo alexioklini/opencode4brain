@@ -57,7 +57,7 @@ Dann geht alles dieses Nutzers (`lib/aufraeumen.py`):
 | Art | Weg |
 |---|---|
 | Übersetzungen | App `uebersetzungen/cancel`, `uebersetzungen/delete`; Ergebnisdateien nur in den Testordnern (`--aus`, `/Users/Shared/abn` bzw. `C:\Users\Public\abn`) |
-| Wissen | App `wissen/remove` (zentral verwaltete bleiben) |
+| Wissen | App `wissen/remove` (zentral verwaltete bleiben); nach dem Bereich `wissen` die Listen des Nutzers zurück (`llm-wiki.json`, `llm-wiki.private.json` genau wie vorher, aus `llm-wiki.abnahme-vorher.json`), danach noch einmal `wissen/remove`, der Ordner `<abn>/wissen` weg |
 | Agenten, KI-Applikationen, Ausführungen | App `local/delete`, `exec/delete` |
 | Automationen | App `automations/delete` (die der IT bleiben) |
 | Einreichungen | App `router` → `/submissions/<id>/withdraw` (nur offene) |
@@ -80,6 +80,39 @@ Chat auf „Automatisch“ und zurück fragt danach die gedeckten Werte; die eig
 schlägt die Vorgabe; Übersetzungen mit „Automatisch schützen“; im Fenster die Karte in den
 Einstellungen und das Menü des Knopfs „PII“ über dem Chat. Jeder Fall setzt die Vorgabe zurück und
 löscht seine Chats in opencode und im PII-Dienst. Braucht PII-Dienst 1.7.0.
+
+## Bereich `wissen`: Beschreibung, automatisch aktualisieren, zentrale Sammlungen
+
+Jeder Fall legt fehlende Sammlungen selbst an (`ensure` in `wissen/faelle.py`, beim zweiten Mal nur
+eine Prüfung), alle im Testordner `<abn>/wissen` (`/Users/Shared/abn` bzw. `C:\Users\Public\abn`):
+
+| Sammlung | Art | Inhalt |
+|---|---|---|
+| „Abnahme Handbuch“ | eigene, über `wissen/create` | 6 erfundene Dateien (Word, PDF, Excel aus `uebersetzungen/daten`, dazu CSV, JSON, YAML); Zusammenfassungen nur für Textdateien – so wartet nichts, bis ein Fall Markdown-Dateien dazulegt |
+| „Abnahme Team“ | zentral, Team-Liste mit `"team": "abnahme-kein-team"` | eine Markdown-Datei; der Testnutzer ist dort nicht Verantwortlicher |
+| „Abnahme Alle“ | zentral, Liste für alle | eine Markdown-Datei |
+
+Die zentralen Sammlungen entstehen wie eine eigene und kommen dann von der eigenen Liste in die
+Listendateien `<abn>/wissen/zentral/team.json` und `alle.json` (Suche `on-demand`, damit sie nicht
+in jedem Chat des Testnutzers stehen). `llm-wiki.json` des Nutzers bekommt `sources` mit beiden Listen
+und der privaten; vorher werden `llm-wiki.json` und `llm-wiki.private.json` Byte für Byte in
+`llm-wiki.abnahme-vorher.json` gesichert (`lib/wissen_listen.py`, nur beim ersten Mal). `--aufraeumen`
+entfernt die eigenen Sammlungen, schreibt beide Dateien genau zurück (eine Datei, die es vorher nicht
+gab, wird gelöscht) und löscht `<abn>/wissen`.
+
+| Fall | Prüft |
+|---|---|
+| `vor-sammlungen` | die drei Sammlungen; 6 Dateien, keine wartet; der Testnutzer ist laut Router (`/me`) weder für alle noch für `abnahme-kein-team` Verantwortlicher |
+| `beschreibung-setzen` | Beschreibung auf der Seite, in der Liste und in „Wissen in diesem Chat“; leer gesetzt weg |
+| `plan-taeglich-zusammenfassen` | täglich + „Neue Dateien“ + Canto 4 gemerkt; die Automation in opencode ruft `wissen sync … --zusammenfassen=new --modell=canto-4` um 12 Uhr; unbekanntes Modell abgelehnt; „Von Hand“ nimmt die Automation weg |
+| `abgleichen-und-zusammenfassen` | zwei neue Markdown-Dateien, dann der Befehl der Automation (`brain-setup wissen sync "Abnahme Handbuch" --zusammenfassen=new --modell=canto-4`, Ausgabe in `lauf.txt`): Rückgabewert 0, „Zusammenfassen: done“, ein fertiger Lauf „Wissen Abnahme Handbuch“ ohne Rückfrage, beide Dateien zusammengefasst; mit Canto 4 lokal, darum bis zu 3 Minuten |
+| `zentral-nur-lesen` | beide zentralen Sammlungen nicht pflegbar; Abgleichen, Beschreibung, Zeitplan abgelehnt mit „Diese Sammlung pflegen nur ihre Verantwortlichen.“ |
+| `gui-wissen-karte` | im Fenster: Handbuch mit Beschreibung und Karte „Automatisch aktualisieren“ (Abgleichen, Danach zusammenfassen, Modell, „Höchstens 40 Dateien“); Team-Sammlung mit „Gepflegt von: Team-Verantwortliche“ und ohne Karte |
+
+Die Obergrenze von 40 Dateien je Lauf prüft kein eigener Fall: Sie ist im Go-Test von brain-setup
+abgedeckt (15 neue + 30 veraltete → 15 + 25), und 41 Dateien mit Canto 4 dauerten weit länger als
+3 Minuten. Dass Verantwortliche zentrale Sammlungen pflegen können, prüft die Abnahme noch nicht:
+Dafür müsste der Router-Admin die Testnutzer zu Verantwortlichen eines eigenen Test-Teams machen.
 
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 

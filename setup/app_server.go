@@ -555,7 +555,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "wissen/suggest", "wissen/detail", "wissen/create", "wissen/source-add", "wissen/source-set", "wissen/source-remove",
 		"wissen/sync", "wissen/summaries", "wissen/files", "wissen/summary", "wissen/search", "wissen/mode", "wissen/rights",
-		"wissen/rename", "wissen/remove", "wissen/schedule", "wissen/write", "wissen/open", "wissen/chat":
+		"wissen/rename", "wissen/remove", "wissen/schedule", "wissen/description", "wissen/write", "wissen/open", "wissen/chat":
 		// The user's own collections and the knowledge of a chat; wiki.py checks the rights.
 		result, err := a.wissenAction(path, req.Wissen)
 		if err != nil {

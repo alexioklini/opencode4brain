@@ -133,11 +133,11 @@ class Cleanup(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.out, ignore_errors=True)
 
-    def run_with(self, world, platform="mac"):
+    def run_with(self, world, platform="mac", config=None):
         dev = aufraeumen.Device(http=world.http, pii_url=PII_URL, pii_key=USER_KEY, oc_url=OC_URL, oc_password=OC_PASSWORD)
         lines = []
         c = aufraeumen.Cleanup(lambda: world, dev, self.out, platform=platform, sleep=lambda s: None,
-                               guest=self.guest, say=lines.append)
+                               guest=self.guest, say=lines.append, config=config or os.path.join(self.out, "config"))
         code = c.run()
         with open(os.path.join(self.out, "aufraeumen", "bericht.txt"), encoding="utf-8") as f:
             report = f.read()
@@ -202,7 +202,8 @@ class Cleanup(unittest.TestCase):
         path = os.path.join(self.guest, "belegt.docx")
         with open(path, "w") as f:
             f.write("x")
-        c = aufraeumen.Cleanup(lambda: None, None, self.out, sleep=lambda s: None, guest=self.guest, say=lambda l: None)
+        c = aufraeumen.Cleanup(lambda: None, None, self.out, sleep=lambda s: None, guest=self.guest, say=lambda l: None,
+                               config=os.path.join(self.out, "config"))
         real, calls = os.remove, []
 
         def busy(p):

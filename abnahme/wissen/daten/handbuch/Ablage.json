@@ -1,0 +1,8 @@
+{
+  "hinweis": "Erfunden: Ablageplan der Musterbank Nord AG (gibt es nicht).",
+  "ordner": [
+    {"name": "Kontoeröffnung", "aufbewahrung_jahre": 10},
+    {"name": "Kreditakten", "aufbewahrung_jahre": 10},
+    {"name": "Beschwerden", "aufbewahrung_jahre": 6}
+  ]
+}

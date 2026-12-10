@@ -10,6 +10,9 @@
     },
     "pii-modus": {
       "titel": "PII-Modus je Chat: Ich entscheide oder Automatisch schützen, Vorgabe für neue Chats, Übersetzungen, Fenster"
+    },
+    "wissen": {
+      "titel": "Wissen: Beschreibung, automatisch abgleichen und zusammenfassen (Modell, unbeaufsichtigt), zentrale Sammlungen nur für ihre Verantwortlichen, Fenster"
     }
   }
 }
