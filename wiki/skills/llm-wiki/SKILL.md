@@ -75,7 +75,7 @@ By kind: **tables** – header, ~20 rows, row count, columns and units, never th
 
 ## Upkeep
 
-`status --wiki N` (counts, sources, last sync) · `lint --wiki N` (broken links, orphans, frontmatter, size; propose fixes, never rewrite silently) · `stats`. Own collections: `config --wiki N --search always|on-demand`, `rename OLD NEW` (never `mv` the folder), `register NAME PATH`, `unregister NAME`. Central (`global`, `team`) entries are read-only here (exit 3). Rights: `permissions --wiki N`; `grant --wiki N --user U --read --no-write` edits the collection's `.wiki-policy.json`. Old corpora and wikis: `migrate`.
+`status --wiki N` (counts, sources, last sync) · `lint --wiki N` (broken links, orphans, frontmatter, size; propose fixes, never rewrite silently) · `stats`. Own collections: `config --wiki N --search always|on-demand`, `config --wiki N --description "one line"`, `rename OLD NEW` (never `mv` the folder), `register NAME PATH`, `unregister NAME`. Central (`global`, `team`) entries are read-only here (exit 3). Rights: `permissions --wiki N`; `grant --wiki N --user U --read --no-write` edits the collection's `.wiki-policy.json`. Old corpora and wikis: `migrate`.
 
 ## Conventions
 

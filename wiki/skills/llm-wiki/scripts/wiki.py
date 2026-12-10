@@ -819,6 +819,7 @@ def cmd_chat(args) -> int:
             "writable": bool(reachable and rights.get("write")),
             "reachable": reachable,
             "search": registry["wikis"][name].get("search"),
+            "description": registry["wikis"][name].get("description", ""),
         })
     report = {"session": session, "directory": state["directory"], "changed": state["changed"],
               "collections": rows}
@@ -2071,6 +2072,7 @@ def wiki_overview(root: Path | None = None, registry: dict | None = None) -> dic
             "name": name,
             "scope": entry.get("scope", "private"),
             "search": mode,
+            "description": entry.get("description", ""),
             "managed": bool(entry.get("_managed")),
             "current": is_current,
             "reachable": reachable,
@@ -2177,6 +2179,7 @@ def cmd_status(args) -> int:
     report.update({"name": (overview["current"] or {}).get("name"),
                    "scope": (overview["current"] or {}).get("scope"),
                    "search": (overview["current"] or {}).get("search"),
+                   "description": (overview["current"] or {}).get("description", ""),
                    "wikis": overview["wikis"], "ocr": overview["ocr"],
                    "warnings": overview["warnings"]})
     module = corpus_module()
@@ -2776,6 +2779,7 @@ def cmd_list(args) -> int:
                 "path": str(path),
                 "scope": entry.get("scope", "private"),
                 "search": entry.get("search", "on-demand"),
+                "description": entry.get("description", ""),
                 "managed": bool(entry.get("_managed")),
                 "source": entry.get("_source", ""),
                 "exists": exists,
@@ -2925,13 +2929,13 @@ def cmd_config(args) -> int:
         for key in PERMISSIONS
         if getattr(args, key) is not None
     }
-    if not changes and not args.search:
+    if not changes and not args.search and args.description is None:
         die(
             "nothing to change: pass --read/--no-read, --write/--no-write, "
-            "--create/--no-create or --wiki NAME --search always|on-demand"
+            "--create/--no-create or --wiki NAME --search always|on-demand|--description TEXT"
         )
-    if args.search and not args.wiki:
-        die("--search needs --wiki NAME")
+    if (args.search or args.description is not None) and not args.wiki:
+        die("--search and --description need --wiki NAME")
 
     if args.wiki:
         if args.wiki not in registry["wikis"]:
@@ -2941,6 +2945,13 @@ def cmd_config(args) -> int:
         label = f"wiki '{args.wiki}'"
         if args.search:
             registry["wikis"][args.wiki]["search"] = args.search
+        if args.description is not None:
+            # One line, what the collection is for – shown under its name wherever it is chosen.
+            text = " ".join(str(args.description).split())[:DESCRIPTION_MAX]
+            if text:
+                registry["wikis"][args.wiki]["description"] = text
+            else:
+                registry["wikis"][args.wiki].pop("description", None)
         target = registry["wikis"][args.wiki].setdefault("permissions", {}) if changes else {}
     else:
         target = registry.setdefault("permissions", {})
@@ -2961,6 +2972,8 @@ def cmd_config(args) -> int:
     parts = [f"{key}={'on' if value else 'off'}" for key, value in changes.items()]
     if args.search:
         parts.append(f"search={args.search}")
+    if args.description is not None:
+        parts.append("description")
     print(f"updated {written}: {label}: {', '.join(parts)}")
     return 0
 
@@ -2969,6 +2982,8 @@ def cmd_config(args) -> int:
 # spaces, '.', '_' and '-'; never a path character, a comma (lists of names) or a trailing dot/space.
 NAME_RE = re.compile(r"^[^\W_][\w .-]{0,63}$")
 NAME_RULE = "letters, digits, spaces, '.', '_' and '-', starting with a letter or digit"
+# A collection's description: one line, at most this many characters.
+DESCRIPTION_MAX = 200
 
 
 def valid_name(name: str) -> bool:
@@ -3687,6 +3702,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_config = add("config", cmd_config, "general or per-collection rights; visibility", json_out=False)
     p_config.add_argument("--search", type=search_mode, help="with --wiki: always or on-demand")
+    p_config.add_argument("--description", help="with --wiki: one line what the collection is for (empty: none)")
     p_config.add_argument("--read", action=argparse.BooleanOptionalAction, default=None)
     p_config.add_argument("--write", action=argparse.BooleanOptionalAction, default=None)
     p_config.add_argument("--create", action=argparse.BooleanOptionalAction, default=None)

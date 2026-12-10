@@ -525,7 +525,7 @@ Im Chat: `/wiki` (Liste), `/wiki status`, `/wiki search`, `/wiki mode`,
 | `search <Wörter> [Umfang] [--limit N] [--type T]`, `grep <Muster> [Umfang]` | Seiten und Dateien finden; in den Textfassungen suchen |
 | `list`, `which` | alle Sammlungen mit Sichtbarkeit, Rechten, Zahlen; aufgelöste Sammlung |
 | `register`, `unregister [--keep-pii]`, `rename` | Einträge der eigenen Liste |
-| `permissions`, `guard --right R`, `grant`, `config [--search M]` | Rechte, Sichtbarkeit |
+| `permissions`, `guard --right R`, `grant`, `config [--search M] [--description T]` | Rechte, Sichtbarkeit, Beschreibung (eine Zeile, höchstens 200 Zeichen, leer: keine; `list`, `status` und `chat` geben sie als `description` zurück) |
 | `status`, `dashboard`, `stats`, `lint` | Zustand, Kennzahlen, Prüfung der Verweise |
 | `reindex`, `relink` | `index.md` und `files.md` neu schreiben; Verweise auf Original und Textfassung |
 | `import`/`ingest <Quelle>` | frühere Namen von `source add` (mit `--dry-run`, `--limit N`) |

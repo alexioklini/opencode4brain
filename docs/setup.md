@@ -1436,9 +1436,10 @@ geschieht nichts).
 | In der App | Wiki-Befehl |
 |---|---|
 | Liste (Seitenleiste und Seite „Wissen“) mit Herkunft, Dateizahl und „Im Chat“ | `list` · `config --wiki N --search always\|on-demand` |
-| **Neu anlegen**: Name, Quellen (je Ordner „Unterordner“, „Ordner ausnehmen …“, Dateiarten alle / nur diese / alle außer diesen), Zusammenfassungen (Keine / Für Dateiarten), unter „Weitere Einstellungen“ Speicherort (Vorgabe `~/Wissen/<Name>`) und „Größere Dateien auslassen als“ | `init <Speicherort> --name N` · `summaries --wiki N --kinds …` · je Quelle `source add --wiki N <Pfad> [--no-recursive] [--exclude D]… [--types only\|except --kinds …] --max-size MB -v` („keine Grenze“ = `--max-size 0`) |
+| **Neu anlegen**: Name, Beschreibung (freiwillig, eine Zeile), Quellen (je Ordner „Unterordner“, „Ordner ausnehmen …“, Dateiarten alle / nur diese / alle außer diesen), Zusammenfassungen (Keine / Für Dateiarten), unter „Weitere Einstellungen“ Speicherort (Vorgabe `~/Wissen/<Name>`) und „Größere Dateien auslassen als“ | `init <Speicherort> --name N` · mit Beschreibung `config --wiki N --description T` · `summaries --wiki N --kinds …` · je Quelle `source add --wiki N <Pfad> [--no-recursive] [--exclude D]… [--types only\|except --kinds …] --max-size MB -v` („keine Grenze“ = `--max-size 0`) |
 | Nach „Anlegen“: Fortschritt, dann Dateizahl und „n zum Zusammenfassen vorgemerkt“; „Jetzt zusammenfassen“ nur, wenn etwas offen ist | `files --wiki N --limit 1` (`total`, `counts`) |
 | Seite einer Sammlung: „Abgeglichen …“, Rechte | `status`, `permissions` |
+| Beschreibung (nur mit Schreibrecht und nicht bei zentralen Sammlungen änderbar, gespeichert beim Verlassen des Felds; sonst nur der Text, wenn es einen gibt) | `config --wiki N --description T` (leer: keine; eine Zeile, höchstens 200 Zeichen) |
 | Kacheln Dateien / Aktuell / Veraltet / Fehlt / Ohne Zusammenfassung (filtern die Liste wie die gleichnamigen Filter darüber) | `counts` aus `files` |
 | Im Chat: Immer dabei / Auf Anfrage | `config --wiki N --search always\|on-demand` |
 | Zusammenfassen: Dateiarten-Chips (schnelle Klicks nacheinander, immer mit der zuletzt gewählten Auswahl) | `summaries --wiki N --kinds k,k` |
@@ -1448,14 +1449,15 @@ geschieht nichts).
 | „Zusammenfassen (n)“ oben, „Zusammenfassen“ für gewählte Dateien | ein neuer Chat „Wissen: N“ (Ordner: Home) mit dem Auftrag des Skills (Ingest), der `--wiki "N"` nennt; gewählte Dateien vorher `summaries --pick` (schlägt das fehl, öffnet sich kein Chat); im Chat ist genau diese Sammlung an (`chat --session <Chat> --dir ~ --set N --on`, jede andere dort eingeschaltete `--off`). Höchstens 40 Dateien je Chat; bei mehr meldet die App „40 von n werden zusammengefasst.“ |
 | Probesuche | `search <Wörter> --wiki N` |
 | „Abgleichen“ oben | `sync --wiki N` |
-| Abgleichen: Von Hand / Täglich / Wöchentlich | Zeitplan `0 12 * * *` bzw. `0 12 * * 1` (siehe unten) |
+| Karte „Automatisch aktualisieren“ unter den Kacheln: Abgleichen Von Hand / Täglich / Wöchentlich; ohne „Von Hand“ dazu „Danach zusammenfassen“: Nein / Neue Dateien / Neue und veraltete Dateien (Vorgabe Nein). Ohne Schreibrecht nur angezeigt | Zeitplan `0 12 * * *` bzw. `0 12 * * 1`, Wahl `summarize` `""`/`new`/`all` (siehe unten) |
 | Rechte (Lesen und suchen, Ändern und abgleichen) | `config --wiki N --read/--no-read --write/--no-write` |
 | „…“: Umbenennen, „Aus der Liste nehmen“, „Speicherort öffnen“ | `rename N neu --keep-folder` · `unregister N` |
 
 **Wissen im Chat.** Über jedem Chat steht neben Ordner und PII der Knopf **Wissen** mit der Zahl
 der Sammlungen, die dieser Chat nutzt. Er öffnet „Wissen in diesem Chat“: Suchfeld, Gruppen
 „Dabei“ und „Nicht dabei“, je Sammlung ein Schalter mit Name und Dateizahl, „Zurücksetzen“ nur nach
-einer Änderung. Dahinter `chat --session <Chat> --dir <Ordner des Chats> --json`, beim Schalten
+einer Änderung. Unter dem Namen steht die Beschreibung der Sammlung, ohne eine die Dateizahl; so
+auch in der Wissen-Liste des Agenten-Editors und in `/wissen` im Terminal und in der Desktop-App. Dahinter `chat --session <Chat> --dir <Ordner des Chats> --json`, beim Schalten
 `--set N --on|--off`, beim Zurücksetzen `--reset`. Schnelle Klicks werden der Reihe nach geschickt,
 einer nach dem anderen; die Anzeige folgt dem letzten Klick. Die Wahl gilt je Chat und bleibt beim Fortsetzen;
 ohne Wahl gilt die Vorbelegung (alle „Immer dabei“ und die „Auf Anfrage“-Sammlungen, deren
@@ -1478,16 +1480,25 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
   meldet sie über das Ereignis `wissen`. `GET /api/wissen/jobs` liefert nur diesen Stand,
   `GET /api/wissen` die ganze Liste. Alle übrigen Aufrufe sind `POST /api/wissen/<was>` mit
   `{"wissen": {…}}`: `suggest`, `detail`, `create`, `source-add`, `source-set`, `source-remove`,
-  `sync`, `summaries`, `files`, `summary`, `search`, `mode`, `rights`, `rename`, `remove`,
+  `sync`, `summaries`, `files`, `summary`, `search`, `mode`, `description`, `rights`, `rename`, `remove`,
   `schedule`, `write`, `open`, `chat`. Entfallen sind `import`, `drop`, `use` und `lint`.
 - **Regelmäßig abgleichen** (mit Schreibrecht): Der Zeitplan steht in
   `~/.brain-setup/agents-local.json` unter `wissen`. Die App hält je Zeitplan eine
   opencode-Automation `Brain-Agent Wissen N abgleichen (brain-wiki <Prüfsumme>@s)` mit
-  `brain-setup wissen sync N`. Das ist ein Befehl ohne Modell und ohne Chat; er steht unter
-  „Automationen“. Ein älterer, eigener Plan wird als „Täglich“ (jeder Tag oder Mo–Fr) bzw.
-  „Wöchentlich“ angezeigt, bis er neu gewählt wird.
-- **Nie automatisch zusammengefasst**: Abgleich und Anlegen merken passende Dateien nur vor
-  („Fehlt“); geschrieben wird erst im Chat.
+  `brain-setup wissen sync N`; er steht unter „Automationen“. Ein älterer, eigener Plan wird als
+  „Täglich“ (jeder Tag oder Mo–Fr) bzw. „Wöchentlich“ angezeigt, bis er neu gewählt wird.
+- **Danach zusammenfassen** (`summarize` im Zeitplan, seit 0.22.7): Mit „Neue Dateien“ bzw. „Neue
+  und veraltete Dateien“ lautet der Befehl `brain-setup wissen sync N --zusammenfassen=new|all`
+  (eine Änderung der Wahl ändert die Automation). Nach einem gelungenen Abgleich fragt er
+  `pending --wiki N` ab: `new` nimmt nur „Fehlt“ (`miss`), `all` auch „Veraltet“ (`old`). Wartet
+  nichts davon, startet nichts. Sonst öffnet er denselben Auftrag wie „Zusammenfassen“ (Ingest, nur
+  diese Sammlung an; bei `new` die Dateien einzeln, höchstens 40), aber unbeaufsichtigt: Metadaten
+  `unattended`, `view`, `trigger: schedule`, Rückfragen verboten, der PII-Schutz deckt neue Funde
+  sofort. Das Modell ist die Vorgabe von opencode (kein eigenes). Der Lauf steht als „Wissen N“ unter
+  „Alle Läufe“ (bleibt auf dem Gerät), wird nach dem Ende archiviert; der Befehl wartet darauf.
+  Ohne diese Wahl gleicht der Befehl nur ab, wie bisher.
+- **Ohne Zeitplan nie automatisch zusammengefasst**: Abgleich und Anlegen merken passende Dateien nur
+  vor („Fehlt“); geschrieben wird im Chat oder mit „Danach zusammenfassen“.
 - **Aus der Liste nehmen** löscht nichts: Speicherort, Quellen und Dateien bleiben.
 - Zentrale Einträge (globale und Team-Listen) sind lesbar und durchsuchbar. „Im Chat“,
   Zusammenfassen, Quellen, Rechte und Zeitplan sind dort gesperrt. Sie zu verwalten, zu teilen und

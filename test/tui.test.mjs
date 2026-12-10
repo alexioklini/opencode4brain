@@ -400,7 +400,7 @@ print(json.dumps({"session": args[args.index("--session") + 1], "directory": arg
 }
 
 const COLLECTIONS = [
-  { name: "Richtlinien", files: 1240, pages: 30, preset: true, writable: false, reachable: true },
+  { name: "Richtlinien", description: "Richtlinien des Hauses", files: 1240, pages: 30, preset: true, writable: false, reachable: true },
   { name: "Projekt Kreditprozess", files: 412, pages: 0, preset: true, writable: true, reachable: true },
   { name: "Altes Archiv", files: 5210, pages: 0, preset: false, writable: true, reachable: true },
 ]
@@ -416,7 +416,7 @@ test("/wissen: the chat's collections in two groups, Enter switches one, Zurück
     assert.equal(d.options.title, "Wissen in diesem Chat")
     assert.deepEqual(d.options.options.map((o) => [o.category, o.title, o.description, o.footer]), [
       ["Dabei", "Projekt Kreditprozess", "412 Dateien", "an"],
-      ["Dabei", "Richtlinien", "1.240 Dateien", "an"],
+      ["Dabei", "Richtlinien", "Richtlinien des Hauses", "an"],
       ["Nicht dabei", "Altes Archiv", "5.210 Dateien", "aus"],
     ])
     assert.deepEqual(d.options.actions, [], "nothing to reset yet")

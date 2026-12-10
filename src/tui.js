@@ -700,7 +700,7 @@ const plugin = {
           // Dabei on top, Nicht dabei below; the opencode search filters by name (results flat, so
           // the footer says whether a collection is on).
           const groups = wissenGroups(data, "")
-          const row = (category) => (item) => ({ title: item.name, value: item.name, category, description: wissenFiles(item.files), footer: item.on ? "an" : "aus" })
+          const row = (category) => (item) => ({ title: item.name, value: item.name, category, description: item.description || wissenFiles(item.files), footer: item.on ? "an" : "aus" })
           const options = [...groups.on.map(row("Dabei")), ...groups.off.map(row("Nicht dabei"))]
           let next = null
           const chosen = await ctx.ui.dialog.select({

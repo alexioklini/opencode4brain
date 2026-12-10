@@ -13,7 +13,7 @@ var AC_KINDS = ['skills', 'connectors', 'knowledge'];
 function acDevice(kind) {
   if (kind === 'knowledge') {
     if (!state.wissen) return null;
-    return (state.wissen.wikis || []).map(function (w) { return { name: w.name, title: w.name, always: w.search === 'always' }; });
+    return (state.wissen.wikis || []).map(function (w) { return { name: w.name, title: w.name, description: w.description || '', always: w.search === 'always' }; });
   }
   var list = fList(kind);
   if (!list) return null;

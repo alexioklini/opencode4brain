@@ -429,7 +429,11 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				if i > 0 {
 					n = strings.Replace(n, " (brain-wiki ", fmt.Sprintf(" · %d (brain-wiki ", i+1), 1)
 				}
-				want[n] = plan{def: specialAgent{Name: "Wissen " + w.Name}, command: "wissen sync " + wikiArg(w.Name),
+				command := "wissen sync " + wikiArg(w.Name)
+				if w.Summarize == "new" || w.Summarize == "all" {
+					command += " --zusammenfassen=" + w.Summarize
+				}
+				want[n] = plan{def: specialAgent{Name: "Wissen " + w.Name}, command: command,
 					mode: "schedule", sched: &agentSchedule{Cron: part, TZ: w.Schedule.TZ}}
 			}
 		}

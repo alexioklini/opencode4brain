@@ -86,6 +86,24 @@ class ListsTest(unittest.TestCase):
         self.assertIn("sources", json.loads(self.box.registry.read_text(encoding="utf-8")))
         self.assertNotIn("wikis", json.loads(self.box.registry.read_text(encoding="utf-8")))
 
+    def test_a_description_is_kept_in_one_line_and_shown_in_list_status_and_chat(self) -> None:
+        result = self.box.run("config", "--wiki", "meins", "--description", "  Akten der\n Kreditprüfung  ")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {row["name"]: row for row in json.loads(self.box.run("list", "--json").stdout)["wikis"]}
+        self.assertEqual((rows["meins"]["description"], rows["notizen"]["description"]), ("Akten der Kreditprüfung", ""))
+        report = json.loads(self.box.run("status", "--wiki", "meins", "--json").stdout)
+        self.assertEqual(report["description"], "Akten der Kreditprüfung")
+        chat = json.loads(self.box.run("chat", "--session", "ses_1", "--json").stdout)
+        self.assertEqual({row["name"]: row["description"] for row in chat["collections"]}["meins"], "Akten der Kreditprüfung")
+        stored = json.loads(self.private.read_text(encoding="utf-8"))
+        self.assertEqual(stored["wikis"]["meins"]["description"], "Akten der Kreditprüfung")
+        # Empty: gone; longer than 200 characters: cut; without --wiki: refused.
+        self.box.run("config", "--wiki", "meins", "--description", "")
+        self.assertNotIn("description", json.loads(self.private.read_text(encoding="utf-8"))["wikis"]["meins"])
+        self.box.run("config", "--wiki", "meins", "--description", "x" * 300)
+        self.assertEqual(len(json.loads(self.private.read_text(encoding="utf-8"))["wikis"]["meins"]["description"]), 200)
+        self.assertNotEqual(self.box.run("config", "--description", "y").returncode, 0)
+
     def test_without_a_chat_search_takes_the_always_ones_plus_switches(self) -> None:
         self.assertEqual(self.titles(), ["handbuch", "vertrieb"])
         self.assertEqual(self.titles("--on-demand"), ["archiv", "handbuch", "meins", "notizen", "vertrieb"])

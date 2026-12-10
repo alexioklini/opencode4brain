@@ -129,6 +129,9 @@ if cmd == "summaries" and "--pick" in args and "/x/kaputt.pdf" in args:
     sys.exit(2)
 if cmd == "summaries":
     out({"kinds": (val("--kinds") or "pdf").split(",") if val("--kinds") != "" else [], "files": []})
+if cmd == "pending":
+    p = os.path.join(D, "pending")
+    out({"counts": {}, "files": json.load(open(p)) if os.path.exists(p) else []})
 if cmd == "files":
     out({"total": 3, "counts": {"ok": 1, "old": 1, "miss": 1, "none": 0}, "files": FILES})
 if cmd == "summary":
@@ -457,5 +460,100 @@ func TestWissenFreePlace(t *testing.T) {
 		if got := insideSource(c.where, []wissenSource{c.s}); got != c.want {
 			t.Errorf("insideSource(%s, %+v) = %v", c.where, c.s, got)
 		}
+	}
+}
+
+// A schedule may summarise afterwards: kept with it, given to the automation, and run unattended
+// only for the files of the chosen kind that wait.
+func TestWissenScheduleThenSummarise(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	d.write(fakeWiki, ".config", "opencode", "skills", "llm-wiki", "scripts", "wiki.py")
+	a := &appServer{base: e}
+	raw, _ := json.Marshal(map[string]any{"name": "akte-steiner", "schedule": map[string]string{"cron": "0 12 * * *"}, "summarize": "new"})
+	if _, err := a.wissenAction("wissen/schedule", raw); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := e.readLocal(); len(l.Wissen) != 1 || l.Wissen[0].Summarize != "new" {
+		t.Fatalf("not kept: %+v", l.Wissen)
+	}
+	bad, _ := json.Marshal(map[string]any{"name": "akte-steiner", "schedule": map[string]string{"cron": "0 12 * * *"}, "summarize": "alles"})
+	if _, err := a.wissenAction("wissen/schedule", bad); err == nil {
+		t.Error("an unknown choice was taken")
+	}
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "wissen sync akte-steiner --zusammenfassen=new") {
+		t.Fatalf("the automation does not summarise:\n%s", calls)
+	}
+	// »Von Hand« forgets the choice; an old schedule without it syncs only.
+	e.setWikiSchedule("akte-steiner", nil, "new")
+	if l, _ := e.readLocal(); len(l.Wissen) != 0 {
+		t.Errorf("schedule kept: %+v", l.Wissen)
+	}
+	e.setWikiSchedule("akte-steiner", &agentSchedule{Cron: "0 12 * * 1"})
+	os.Remove(d.path("fake", "calls"))
+	e.syncLocal()
+	if calls := d.read("fake", "calls"); strings.Contains(calls, "--zusammenfassen") {
+		t.Errorf("summarises without being asked:\n%s", calls)
+	}
+
+	// Only an outdated file waits: »new« starts nothing, »all« does.
+	d.write(`[{"status": "old", "original": "/x/a.pdf"}]`, "fake", "pending")
+	os.Remove(d.path("fake", "calls"))
+	if run, err := e.wissenSummarize("akte-steiner", "new", false); err != nil || run != nil {
+		t.Fatalf("new with nothing new: %v %v", run, err)
+	}
+	if strings.Contains(d.read("fake", "calls"), "session.create") {
+		t.Error("a chat for nothing")
+	}
+	d.write(`[{"status": "old", "original": "/x/a.pdf"}, {"status": "miss", "original": "/x/b.pdf"}]`, "fake", "pending")
+	run, err := e.wissenSummarize("akte-steiner", "new", false)
+	if err != nil || run == nil || run.Trigger != "schedule" || run.Scope != localScope {
+		t.Fatalf("new: %+v %v", run, err)
+	}
+	calls := d.read("fake", "calls")
+	for _, want := range []string{`"unattended":true`, `"view":true`, `"action":"question","effect":"deny"`, "/x/b.pdf", "frage niemanden"} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("unattended run without %s:\n%s", want, calls)
+		}
+	}
+	if strings.Contains(calls, "/x/a.pdf") {
+		t.Errorf("»new« also took the outdated file:\n%s", calls)
+	}
+	if runs := e.loadRuns(); len(runs) != 1 || runs[0].Name != "Wissen akte-steiner" {
+		t.Errorf("run not kept: %+v", runs)
+	}
+	os.Remove(d.path("fake", "calls"))
+	if run, err := e.wissenSummarize("akte-steiner", "all", false); err != nil || run == nil {
+		t.Fatalf("all: %v %v", run, err)
+	}
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "wiki.py pending") {
+		t.Errorf("»all« does not name everything that waits:\n%s", calls)
+	}
+}
+
+// A collection's description: one line through wiki.py config, also when it is made.
+func TestWissenDescription(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	e := d.env()
+	d.write(fakeWiki, ".config", "opencode", "skills", "llm-wiki", "scripts", "wiki.py")
+	a := &appServer{base: e}
+	raw, _ := json.Marshal(map[string]any{"name": "akte-steiner", "description": "  Akten der\n Kreditprüfung "})
+	if _, err := a.wissenAction("wissen/description", raw); err != nil {
+		t.Fatal(err)
+	}
+	if calls := d.read("fake", "wiki-calls"); !strings.Contains(calls, `["config", "--wiki", "akte-steiner", "--description", "Akten der Kreditpr\u00fcfung"]`) {
+		t.Errorf("not as one line:\n%s", calls)
+	}
+	if got := []rune(oneLine(strings.Repeat("ab ", 150))); len(got) != 200 {
+		t.Errorf("not cut: %d", len(got))
 	}
 }

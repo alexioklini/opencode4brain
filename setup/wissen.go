@@ -36,6 +36,9 @@ import (
 type wikiSchedule struct {
 	Name     string         `json:"name"`
 	Schedule *agentSchedule `json:"schedule"`
+	// After the sync, the summaries by the model: "" none, "new" files without a page, "all"
+	// those and the outdated ones.
+	Summarize string `json:"summarize,omitempty"`
 }
 
 // wikiNamePattern: the names wiki.py takes (NAME_RE there): letters of any script, digits, spaces,
@@ -467,6 +470,7 @@ func (a *appServer) wissenDetail(name string) (map[string]any, error) {
 		for _, s := range d.Wissen {
 			if s.Name == name {
 				out["schedule"] = s.Schedule
+				out["summarize"] = s.Summarize
 			}
 		}
 	}
@@ -530,7 +534,11 @@ type wissenRequest struct {
 	Read     *bool          `json:"read"`
 	Write    *bool          `json:"write"`
 	Schedule *agentSchedule `json:"schedule"`
-	Files    []string       `json:"files"`
+	// one line what the collection is for (wissen/description, and with a new one)
+	Description string `json:"description"`
+	// with the schedule: "" | "new" | "all" (wikiSchedule.Summarize)
+	Summarize string   `json:"summarize"`
+	Files     []string `json:"files"`
 	// a new collection and its sources
 	Where   string         `json:"where"`
 	Sources []wissenSource `json:"sources"`
@@ -799,6 +807,10 @@ func (a *appServer) wissenAction(path string, raw json.RawMessage) (any, error) 
 		}
 		_, err := e.wikiCall(30*time.Second, "config", "--wiki", r.Name, "--search", r.Search)
 		return ok, err
+	case "wissen/description":
+		// One line what the collection is for (empty: none) – shown under its name where it is chosen.
+		_, err := e.wikiCall(30*time.Second, "config", "--wiki", r.Name, "--description", oneLine(r.Description))
+		return ok, err
 	case "wissen/rights":
 		args := []string{"config", "--wiki", r.Name}
 		if r.Read != nil {
@@ -845,7 +857,10 @@ func (a *appServer) wissenAction(path string, raw json.RawMessage) (any, error) 
 		if r.Schedule != nil && strings.TrimSpace(r.Schedule.Cron) == "" {
 			r.Schedule = nil
 		}
-		if err := e.setWikiSchedule(r.Name, r.Schedule); err != nil {
+		if r.Summarize != "" && r.Summarize != "new" && r.Summarize != "all" {
+			return nil, errors.New("Unbekannte Einstellung fürs Zusammenfassen.")
+		}
+		if err := e.setWikiSchedule(r.Name, r.Schedule, r.Summarize); err != nil {
 			return nil, err
 		}
 		go func() { e.syncLocal(); a.broadcast(event{"wissen", nil}) }()
@@ -897,7 +912,11 @@ func (a *appServer) wissenOfChat(r wissenRequest) (any, error) {
 	return out, a.base.wikiJSON(30*time.Second, &out, args...)
 }
 
-func (e *env) setWikiSchedule(name string, s *agentSchedule) error {
+func (e *env) setWikiSchedule(name string, s *agentSchedule, summarize ...string) error {
+	what := ""
+	if len(summarize) > 0 && s != nil {
+		what = summarize[0]
+	}
 	return e.changeLocal(func(d *localData) error {
 		kept := []wikiSchedule{}
 		for _, x := range d.Wissen {
@@ -906,7 +925,7 @@ func (e *env) setWikiSchedule(name string, s *agentSchedule) error {
 			}
 		}
 		if s != nil {
-			kept = append(kept, wikiSchedule{Name: name, Schedule: s})
+			kept = append(kept, wikiSchedule{Name: name, Schedule: s, Summarize: what})
 		}
 		d.Wissen = kept
 		return nil
@@ -970,6 +989,11 @@ func (a *appServer) wissenCreate(r wissenRequest) error {
 		}
 		return err
 	}
+	if d := oneLine(r.Description); d != "" {
+		if _, err := e.wikiCall(30*time.Second, "config", "--wiki", r.Name, "--description", d); err != nil {
+			return err
+		}
+	}
 	if kinds != "" {
 		if _, err := e.wikiCall(30*time.Second, "summaries", "--wiki", r.Name, "--kinds", kinds, "--json"); err != nil {
 			return err
@@ -1000,9 +1024,19 @@ const wissenChatFiles = 40
 // on, so that there is no doubt where the pages go; the task names it as well. Of more files than
 // wissenChatFiles the first are taken; the answer says how many of how many.
 func (a *appServer) wissenChat(r wissenRequest) (any, error) {
-	e := a.base
+	id, files, chosen, err := a.base.startWissenChat(r.Name, r.Files, nil)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"id": id, "files": files, "chosen": chosen}, nil
+}
+
+// startWissenChat: the chat that writes the summaries – for the files named, or all that wait
+// for one. `meta` marks a run nobody watches (a schedule, wissenSummarize): no questions, and the
+// PII protection masks new findings at once.
+func (e *env) startWissenChat(name string, given []string, meta map[string]any) (string, int, int, error) {
 	files := []string{}
-	for _, f := range r.Files {
+	for _, f := range given {
 		if f = strings.TrimSpace(f); f != "" {
 			files = append(files, f)
 		}
@@ -1014,32 +1048,81 @@ func (a *appServer) wissenChat(r wissenRequest) (any, error) {
 			files = files[:wissenChatFiles]
 		}
 		// Files chosen by hand are kept as »to summarise«, also outside the chosen kinds.
-		pick := []string{"summaries", "--wiki", r.Name}
+		pick := []string{"summaries", "--wiki", name}
 		for _, f := range files {
 			pick = append(pick, "--pick", f)
 		}
 		if _, err := e.wikiCall(30*time.Second, append(pick, "--json")...); err != nil {
-			return nil, err
+			return "", 0, 0, err
 		}
-		prompt = fmt.Sprintf("Fasse in der Wissenssammlung „%s“ (`--wiki \"%s\"`) mit dem Skill llm-wiki (Ablauf „Ingest“) diese Dateien zusammen – neu oder erneut, wo die Datei sich geändert hat – und ergänze die betroffenen Seiten; danach `relink` und `reindex`:\n\n- %s", r.Name, r.Name, strings.Join(files, "\n- "))
+		prompt = fmt.Sprintf("Fasse in der Wissenssammlung „%s“ (`--wiki \"%s\"`) mit dem Skill llm-wiki (Ablauf „Ingest“) diese Dateien zusammen – neu oder erneut, wo die Datei sich geändert hat – und ergänze die betroffenen Seiten; danach `relink` und `reindex`:\n\n- %s", name, name, strings.Join(files, "\n- "))
 	} else {
-		prompt = fmt.Sprintf("Fasse in der Wissenssammlung „%s“ (`--wiki \"%s\"`) mit dem Skill llm-wiki (Ablauf „Ingest“) alle Dateien zusammen, die auf eine Zusammenfassung warten oder deren Zusammenfassung veraltet ist (`wiki.py pending --wiki \"%s\"`), und ergänze die betroffenen Seiten; danach `relink` und `reindex`.", r.Name, r.Name, r.Name)
+		prompt = fmt.Sprintf("Fasse in der Wissenssammlung „%s“ (`--wiki \"%s\"`) mit dem Skill llm-wiki (Ablauf „Ingest“) alle Dateien zusammen, die auf eine Zusammenfassung warten oder deren Zusammenfassung veraltet ist (`wiki.py pending --wiki \"%s\"`), und ergänze die betroffenen Seiten; danach `relink` und `reindex`.", name, name, name)
 	}
 	var session struct {
 		ID string `json:"id"`
 	}
-	create := map[string]any{"title": "Wissen: " + r.Name, "location": map[string]string{"directory": e.home}}
-	if err := e.api("session.create", nil, create, &session); err != nil || !sessionPattern.MatchString(session.ID) {
-		return nil, errors.New(wikiFailed)
+	create := map[string]any{"title": "Wissen: " + name, "location": map[string]string{"directory": e.home}}
+	if meta != nil {
+		create["metadata"] = meta
+		create["permissions"] = []any{map[string]string{"action": "question", "resource": "*", "effect": "deny"}}
+		prompt += "\n\nNiemand liest mit: frage niemanden, entscheide selbst und fasse am Ende kurz zusammen, was du getan hast."
 	}
-	if err := e.onlyCollection(session.ID, r.Name); err != nil {
-		return nil, err
+	if err := e.api("session.create", nil, create, &session); err != nil || !sessionPattern.MatchString(session.ID) {
+		return "", 0, 0, errors.New(wikiFailed)
+	}
+	if err := e.onlyCollection(session.ID, name); err != nil {
+		return "", 0, 0, err
 	}
 	if err := e.api("session.prompt", map[string]string{"sessionID": session.ID}, map[string]any{"text": prompt}, nil); err != nil {
-		return nil, errors.New(wikiFailed)
+		return "", 0, 0, errors.New(wikiFailed)
 	}
-	return map[string]any{"id": session.ID, "files": len(files), "chosen": chosen}, nil
+	return session.ID, len(files), chosen, nil
 }
+
+// wissenSummarize: after a scheduled sync, the summaries of what waits – »new«: files without a
+// page only, »all«: those and the ones whose page is older than the file. Nothing waits: no run.
+// The run is kept and shown like a scheduled agent's (»Alle Läufe«), not as a chat.
+func (e *env) wissenSummarize(name, what string, wait bool) (*agentRun, error) {
+	var pending struct {
+		Files []struct {
+			Status   string `json:"status"`
+			Original string `json:"original"`
+		} `json:"files"`
+	}
+	if err := e.wikiJSON(2*time.Minute, &pending, "pending", "--wiki", name, "--json"); err != nil {
+		return nil, err
+	}
+	files := []string{}
+	for _, f := range pending.Files {
+		if f.Status == "miss" || (what == "all" && f.Status == "old") {
+			files = append(files, f.Original)
+		}
+	}
+	if len(files) == 0 {
+		return nil, nil
+	}
+	if what == "all" {
+		files = nil // the task names »all that wait«: no cap of named files
+	}
+	meta := map[string]any{"unattended": true, "view": true, "trigger": "schedule", "brainAgent": wissenRunAgent(name)}
+	id, _, _, err := e.startWissenChat(name, files, meta)
+	if err != nil {
+		return nil, err
+	}
+	run := &agentRun{ID: id, Agent: wissenRunAgent(name), Name: "Wissen " + name, Title: "Wissen: " + name, SessionID: id,
+		Trigger: "schedule", Scope: localScope, Directory: e.home, State: "running", Started: time.Now()}
+	e.saveRun(*run)
+	if wait {
+		var runs agentRuns
+		runs.list = []*agentRun{run}
+		e.watchRun(run, &runs, func() {})
+	}
+	return run, nil
+}
+
+// wissenRunAgent: what the runs of a collection's summaries are filed under.
+func wissenRunAgent(name string) string { return "wissen:" + name }
 
 // onlyCollection: in the chat only this collection is on – it on, every other one that the
 // preset switched on off (wiki.py chat).
@@ -1094,7 +1177,12 @@ func fileURLPath(link string) string {
 // wissenCommand: »brain-setup wissen sync <name>« – what the automation of a collection runs.
 func wissenCommand(e *env, o *options) int {
 	if len(o.values) != 2 || o.values[0] != "sync" || !validWikiName(o.values[1]) {
-		fmt.Fprintln(e.out, "brain-setup wissen sync <name>")
+		fmt.Fprintln(e.out, "brain-setup wissen sync <name> [--zusammenfassen=new|all]")
+		return exitProblem
+	}
+	what := o.last("zusammenfassen")
+	if what != "" && what != "new" && what != "all" {
+		fmt.Fprintln(e.out, "--zusammenfassen new|all")
 		return exitProblem
 	}
 	out, err := e.wikiCall(4*time.Hour, "sync", "--wiki", o.values[1])
@@ -1103,5 +1191,27 @@ func wissenCommand(e *env, o *options) int {
 		return exitProblem
 	}
 	e.out.Write(out)
-	return exitOK
+	if what == "" {
+		return exitOK
+	}
+	run, err := e.wissenSummarize(o.values[1], what, true)
+	switch {
+	case err != nil:
+		fmt.Fprintln(e.out, err)
+		return exitProblem
+	case run == nil:
+		fmt.Fprintln(e.out, "nichts zusammenzufassen")
+		return exitOK
+	}
+	fmt.Fprintf(e.out, "Zusammenfassen: %s %s\n", run.State, run.Error)
+	return map[bool]int{true: exitOK, false: exitProblem}[run.State == "done"]
+}
+
+// oneLine: a description as one line of at most 200 characters (wiki.py DESCRIPTION_MAX).
+func oneLine(text string) string {
+	d := strings.Join(strings.Fields(text), " ")
+	if r := []rune(d); len(r) > 200 {
+		d = string(r[:200])
+	}
+	return d
 }

@@ -19,6 +19,7 @@ const ctx = {
   window: { addEventListener() {}, removeEventListener() {} },
   state: { wissen: null, wchat: {} },
   toast: (t) => toasts.push(t),
+  esc: (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
   api: (method, path, body) => new Promise((ok, fail) => { calls.push([path, JSON.parse(JSON.stringify(body.wissen))]); waiting.push({ ok, fail }); }),
 };
 vm.createContext(ctx);
@@ -53,6 +54,19 @@ const check = (cond, msg) => { if (!cond) { console.log('FAIL ' + msg + ' calls=
   ctx.sendKinds('akte', () => reloads++);
   await release(new Error('Keine Berechtigung.'));
   check(reloads === 2 && !ctx.state.wsk.akte && toasts.includes('Keine Berechtigung.'), 'failure');
+  // »Automatisch aktualisieren«: »Von Hand« has no second choice; a schedule shows »Danach
+  // zusammenfassen« with the stored choice; without the right to change, nothing is clickable.
+  const manual = ctx.scheduleCard({}, true);
+  check(manual.includes('Automatisch aktualisieren') && !manual.includes('Danach zusammenfassen'), 'manual card');
+  const daily = ctx.scheduleCard({ schedule: { cron: '0 12 * * *' }, summarize: 'all' }, true);
+  check(daily.includes('Danach zusammenfassen') && /data-wafter="all" class="on"/.test(daily) && /data-wplan="daily" class="on"/.test(daily), 'daily card ' + daily);
+  check(!/disabled/.test(daily), 'editable');
+  const plain = ctx.scheduleCard({ schedule: { cron: '0 12 * * 1' } }, false);
+  check(/data-wafter="" class="on"/.test(plain) && /data-wplan="weekly" class="on" disabled/.test(plain), 'read only ' + plain);
+  // The description: a field for who may change it, the text for the others, nothing when empty.
+  check(/id="w-desc" value="Akten"/.test(ctx.descCard('Akten', true)), 'description field');
+  check(ctx.descCard('Akten <b>', false).includes('Akten &lt;b&gt;') && !ctx.descCard('Akten', false).includes('w-desc'), 'description text');
+  check(ctx.descCard('', false) === '', 'no description, no card');
   console.log(process.exitCode ? 'failed' : 'ok');
 })();
 `

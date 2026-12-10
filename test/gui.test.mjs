@@ -661,7 +661,7 @@ test("/pii-status asks the service and shows what it holds", async () => {
 
 // /wissen: the window asks the main process, which runs the wiki plugin's script.
 const COLLECTIONS = [
-  { name: "Richtlinien", files: 1240, pages: 30, preset: true, writable: false, reachable: true },
+  { name: "Richtlinien", description: "Richtlinien des Hauses", files: 1240, pages: 30, preset: true, writable: false, reachable: true },
   { name: "Projekt Kreditprozess", files: 412, pages: 0, preset: true, writable: true, reachable: true },
   { name: "Altes Archiv", files: 5210, pages: 0, preset: false, writable: true, reachable: true },
 ]
@@ -686,7 +686,7 @@ test("/wissen: Dabei and Nicht dabei, a click switches, search filters, Zurücks
   app.commands.find((command) => command.id === "wissen").run()
   await app.settle()
   assert.deepEqual({ ...wiki.calls[0] }, { session: "ses_1", directory: "/work/kredit", change: "", name: "" })
-  assert.match(app.host.text, /Dabei[\s\S]*Projekt Kreditprozess[\s\S]*412 Dateien[\s\S]*Richtlinien[\s\S]*1\.240 Dateien[\s\S]*Nicht dabei[\s\S]*Altes Archiv/)
+  assert.match(app.host.text, /Dabei[\s\S]*Projekt Kreditprozess[\s\S]*412 Dateien[\s\S]*Richtlinien[\s\S]*Richtlinien des Hauses[\s\S]*Nicht dabei[\s\S]*Altes Archiv/)
   assert.deepEqual(switches(app.host).map((node) => node.attributes["aria-checked"]), ["true", "true", "false"])
   assert.equal(app.host.find((node) => node.tag === "button" && node.textContent === "Zurücksetzen").length, 0)
   await switches(app.host)[2].click()

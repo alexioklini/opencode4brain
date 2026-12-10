@@ -19,6 +19,8 @@ var W_ST = { ok: 'Aktuell', old: 'Veraltet', miss: 'Fehlt', none: '–' };
 var W_FILTERS = [['', 'Alle'], ['ok', 'Aktuell'], ['old', 'Veraltet'], ['miss', 'Fehlt'], ['none', 'Ohne Zusammenfassung']];
 var W_MISSING = 'Wissen ist noch nicht eingerichtet.'; // as wissen.go errWikiMissing
 var W_PLANS = [['manual', 'Von Hand', ''], ['daily', 'Täglich', '0 12 * * *'], ['weekly', 'Wöchentlich', '0 12 * * 1']];
+// After a scheduled sync: summarise nothing, the new files, or the new and the outdated ones.
+var W_AFTER = [['', 'Nein'], ['new', 'Neue Dateien'], ['all', 'Neue und veraltete Dateien']];
 
 // ---- data ------------------------------------------------------------------------------------
 
@@ -251,7 +253,9 @@ function wnewPage() {
   }).join('') + '</div>' : '');
   return '<div class="w-narrow">' + pageHead('Neu anlegen', '', '', '<a class="link back" data-go="wissens" title="Zurück">' + icon('back') + '</a>') +
     '<div class="card w-card' + lock + '"><div class="field"><label for="wn-name">Name</label>' +
-      '<input type="text" id="wn-name" value="' + esc(wnewName(n)) + '" spellcheck="false" autocomplete="off"></div></div>' +
+      '<input type="text" id="wn-name" value="' + esc(wnewName(n)) + '" spellcheck="false" autocomplete="off"></div>' +
+      '<div class="field"><label for="wn-desc">Beschreibung</label><input type="text" id="wn-desc" value="' + esc(n.desc || '') +
+      '" placeholder="Wofür ist diese Sammlung?" maxlength="200" autocomplete="off"></div></div>' +
     '<div class="card w-card' + lock + '"><h2>Quellen</h2><div class="w-sources">' + src + '</div>' +
       '<div class="w-src-foot"><button class="btn btn-sm" id="wn-folder">' + icon('folder') + 'Ordner …</button>' +
       '<button class="btn btn-sm" id="wn-file">' + icon('file') + 'Dateien …</button></div></div>' +
@@ -336,6 +340,7 @@ function bindWnew() {
   bindSrcOpts(main, function (k) { return n.sources[+k]; }, redraw);
   main.querySelectorAll('[data-wsum]').forEach(function (b) { b.onclick = function () { n.sum = b.dataset.wsum; redraw(); }; });
   main.querySelectorAll('[data-wkind]').forEach(function (b) { b.onclick = function () { toggleIn(n.kinds, b.dataset.wkind); redraw(); }; });
+  $('wn-desc').oninput = function () { n.desc = $('wn-desc').value; };
   $('wn-name').oninput = function () {
     keep();
     if (!n.whereSet) $('wn-where').value = wnewWhere(n);
@@ -351,7 +356,7 @@ function bindWnew() {
       : n.sum === 'kinds' && !n.kinds.length ? 'Bitte mindestens eine Dateiart wählen.' : n.sources.map(srcCheck).filter(Boolean)[0] || '';
     if (msg) { err.textContent = msg; err.classList.remove('hidden'); return; }
     $('wn-go').disabled = true;
-    api('POST', 'wissen/create', { wissen: { name: name, sources: n.sources.map(srcBody), kinds: n.sum === 'kinds' ? n.kinds : [],
+    api('POST', 'wissen/create', { wissen: { name: name, description: n.desc || '', sources: n.sources.map(srcBody), kinds: n.sum === 'kinds' ? n.kinds : [],
       where: n.whereSet ? n.where : '', max_size: n.max || 0 } }).then(function () {
       n.created = name;
       drawPane();
@@ -399,7 +404,9 @@ function wikiPage(name) {
   var html = '<div class="w-wide">' + pageHead(esc(name), last ? 'Abgeglichen ' + esc(wDateTime(last)) : (w.managed ? esc(wScope(w)) : ''), actions, back + wIcon(44)) +
     '<div data-wjob="' + esc(name) + '">' + jobHtml(jobOf(name)) + '</div>';
 
+  html += descCard(s.description || '', mayWrite && !w.managed);
   html += '<div class="card w-card" id="wt-box">' + tilesHtml() + '</div>';
+  if (!w.managed) html += scheduleCard(d, mayWrite);
 
   var mode = w.search === 'always' ? 'always' : 'on-demand';
   var kinds = wantKinds(name) || (d.summaries || {}).kinds || [];
@@ -415,7 +422,7 @@ function wikiPage(name) {
   html += '<div class="card w-card" id="wf-box">' + filesHtml(mayWrite) + '</div>';
   html += '<div class="card w-card"><h2>Probesuche</h2><div class="w-bar-row"><input type="search" id="wp-q" placeholder="Suchen">' +
     '<button class="btn btn-sm" id="wp-go">' + icon('search') + 'Suchen</button></div><div id="wp-out"></div></div>';
-  if (!w.managed) html += '<div class="w-cols">' + (mayWrite ? scheduleCard(d) : '<div></div>') + rightsCard(perms, d.permissions || {}) + '</div>';
+  if (!w.managed) html += '<div class="w-cols"><div></div>' + rightsCard(perms, d.permissions || {}) + '</div>';
   return html + '</div>';
 }
 
@@ -479,12 +486,31 @@ function filesHtml(mayWrite) {
     (more ? '<div class="w-more-row"><button class="btn btn-sm" id="wf-more">Weitere ' + num.format(more) + ' von ' + num.format(f.total - rows.length) + '</button></div>' : '');
 }
 
-function scheduleCard(d) {
+// descCard: one line what the collection is for – shown under its name wherever it is chosen.
+// Only who may change it gets a field; otherwise the text, if there is one.
+function descCard(text, editable) {
+  if (!editable) return text ? '<div class="card w-card"><h2>Beschreibung</h2><p>' + esc(text) + '</p></div>' : '';
+  return '<div class="card w-card"><h2>Beschreibung</h2><input type="text" id="w-desc" value="' + esc(text) +
+    '" placeholder="Wofür ist diese Sammlung?" maxlength="200" autocomplete="off"></div>';
+}
+
+// »Automatisch aktualisieren«: when the sources are read again, and whether the model then
+// summarises what is new (or outdated). Without the right to change: shown, not changeable.
+function wPlanOf(d) {
   var cron = d.schedule && d.schedule.cron, dow = cron ? String(cron).split(/\s+/)[4] : '';
-  var plan = !cron ? 'manual' : (dow === '*' || dow === '1-5') ? 'daily' : 'weekly';
-  return '<div class="card"><h2>Abgleichen</h2><div class="seg w-seg">' + W_PLANS.map(function (p) {
-    return '<button data-wplan="' + p[0] + '" class="' + (plan === p[0] ? 'on' : '') + '">' + p[1] + '</button>';
-  }).join('') + '</div></div>';
+  return !cron ? 'manual' : (dow === '*' || dow === '1-5') ? 'daily' : 'weekly';
+}
+function scheduleCard(d, mayWrite) {
+  var plan = wPlanOf(d), after = plan === 'manual' ? '' : (d.summarize || '');
+  var off = mayWrite ? '' : ' disabled';
+  var html = '<div class="card w-card" id="w-auto"><h2>Automatisch aktualisieren</h2><div class="rows">' +
+    '<div class="row"><span>Abgleichen</span><div class="seg w-seg">' + W_PLANS.map(function (p) {
+      return '<button data-wplan="' + p[0] + '" class="' + (plan === p[0] ? 'on' : '') + '"' + off + '>' + p[1] + '</button>';
+    }).join('') + '</div></div>';
+  if (plan !== 'manual') html += '<div class="row"><span>Danach zusammenfassen</span><div class="seg w-seg">' + W_AFTER.map(function (p) {
+      return '<button data-wafter="' + p[0] + '" class="' + (after === p[0] ? 'on' : '') + '"' + off + '>' + p[1] + '</button>';
+    }).join('') + '</div></div>';
+  return html + '</div></div>';
 }
 
 function rightsCard(perms, info) {
@@ -652,12 +678,24 @@ function bindWiki(name) {
   on('wp-go', probe);
   $('wp-q').onkeydown = function (ev) { if (ev.key === 'Enter') probe(); };
   // schedule
+  if ($('w-desc')) $('w-desc').onchange = function () {
+    post('wissen/description', { description: $('w-desc').value }, function () { toast('Gespeichert.'); loadWissen(); }).catch(function () {});
+  };
+  var saveAuto = function (plan, after) {
+    var p = W_PLANS.filter(function (x) { return x[0] === plan; })[0];
+    var sched = p[2] ? { cron: p[2], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' } : null;
+    post('wissen/schedule', { schedule: sched, summarize: sched ? after : '' }, function () { toast('Gespeichert.'); reload(); setTimeout(loadAutos, 1500); }).catch(function () {});
+  };
   main.querySelectorAll('[data-wplan]').forEach(function (b) {
     b.onclick = function () {
-      if (b.classList.contains('on')) return;
-      var p = W_PLANS.filter(function (x) { return x[0] === b.dataset.wplan; })[0];
-      var sched = p[2] ? { cron: p[2], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' } : null;
-      post('wissen/schedule', { schedule: sched }, function () { toast('Gespeichert.'); reload(); setTimeout(loadAutos, 1500); }).catch(function () {});
+      if (b.classList.contains('on') || b.disabled) return;
+      saveAuto(b.dataset.wplan, (state.wd && state.wd.summarize) || '');
+    };
+  });
+  main.querySelectorAll('[data-wafter]').forEach(function (b) {
+    b.onclick = function () {
+      if (b.classList.contains('on') || b.disabled) return;
+      saveAuto(wPlanOf(state.wd || {}), b.dataset.wafter);
     };
   });
   // rights
@@ -876,7 +914,7 @@ function wissenPopover(anchor, c) {
   var row = function (x) {
     return '<button class="w-pop-item' + (x.on ? ' on' : '') + '" data-wset="' + esc(x.name) + '" role="switch" aria-checked="' + (x.on ? 'true' : 'false') + '">' +
       '<span class="w-pop-ic">' + icon('book') + '</span><span class="w-pop-t"><b>' + esc(x.name) + '</b>' +
-      '<span>' + (x.reachable === false ? 'nicht erreichbar' : esc(wFiles(x.files))) + '</span></span><span class="w-tog"></span></button>';
+      '<span>' + (x.reachable === false ? 'nicht erreichbar' : esc(x.description || wFiles(x.files))) + '</span></span><span class="w-tog"></span></button>';
   };
   var draw = function () {
     var k = state.wchat[c.id] || {}, data = k.data || {}, all = (data.collections || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });

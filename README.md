@@ -331,7 +331,8 @@ and `apiKey`; without the vault only plain text is possible.
 ### `/wissen`
 
 **Wissen in diesem Chat** (since plugin 0.16.0; terminal and desktop, the app has the same
-window): every collection of the wiki plugin with its number of files, in two groups
+window): every collection of the wiki plugin with its description (since plugin 0.21.5;
+without one, its number of files), in two groups
 **Dabei** / **Nicht dabei**, a search over the names, one switch per collection
 (terminal: Enter; desktop: click) and **Zurücksetzen** (terminal `ctrl+r`), offered only when
 the choice differs from the preset. A new chat starts with all collections set to „Immer dabei“
@@ -713,7 +714,11 @@ collections** for the agent. Since 2.0.0 there is one kind: a collection has one
 location (default `~/Wissen/<name>`) and any number of **sources** (folders or files, read where
 they lie, never copied) with filters per source (subfolders, folders left out, file kinds,
 size). Every collection lists and converts its files (markitdown, OCR through the router if set
-up); summary pages are written by the agent only for chosen file kinds or files. Which
+up); summary pages are written by the agent only for chosen file kinds or files – in a chat, or
+after a scheduled sync when the collection's card „Automatisch aktualisieren“ says so (new files,
+or new and outdated ones; brain-setup 0.22.7). Each collection can carry a one-line description
+(`wiki.py config --wiki N --description T`, wiki 2.0.4), shown under its name wherever it is
+chosen. Which
 collections a chat sees is chosen per chat (`always` / `on-demand`, window „Wissen in diesem
 Chat“ through `/wissen` and in the app); the plugin hands the chat to every `wiki.py` the agent
 runs. Texts are announced to the PII vault ahead of time, so that reading them in a chat costs

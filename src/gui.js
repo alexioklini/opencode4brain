@@ -894,7 +894,7 @@ exports.default = Plugin.define({
         node.setAttribute("aria-label", item.name)
         const text = el("span", "flex:1;min-width:0;display:flex;flex-direction:column")
         text.append(el("strong", "font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", item.name))
-        text.append(el("span", MUTED, wissenFiles(item.files)))
+        text.append(el("span", MUTED + ";overflow:hidden;text-overflow:ellipsis;white-space:nowrap", item.description || wissenFiles(item.files)))
         const track = el("span", "position:relative;flex:none;width:34px;height:20px;border-radius:999px;background:"
           + (item.on ? "color-mix(in srgb, currentColor 70%, transparent)" : "color-mix(in srgb, currentColor 18%, transparent)"))
         track.append(el("span", "position:absolute;top:2px;left:" + (item.on ? "16px" : "2px") + ";width:16px;height:16px;border-radius:50%;background:Canvas"))
