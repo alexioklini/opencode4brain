@@ -27,7 +27,7 @@ NER_ENTITIES = ["PERSON", "ORGANIZATION", "LOCATION"]
 PATTERN_ENTITIES = [
     "EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "AT_SVNR", "AT_DE_UID",
     "AT_DE_COMPANY_REG", "AT_DE_TAX_ID", "PASSPORT_ID", "DATE_OF_BIRTH", "STREET_ADDRESS", "API_KEY",
-    "DB_URI", "PERSON", "ORGANIZATION", "CUSTOMER_ID",
+    "DB_URI", "PERSON", "ORGANIZATION", "CUSTOMER_ID", "ISIN",
 ]
 # URLs are rarely personal and flood every web page and log; switch them on with PII_VAULT_EXTRA_ENTITIES=URL.
 OPTIONAL_ENTITIES = ["URL", "IP_ADDRESS"]
@@ -129,6 +129,32 @@ class ValidatedPhoneRecognizer(PatternRecognizer):
         return None if phonenumbers.is_valid_number(parsed) else False
 
 
+def isin_valid(code: str) -> bool:
+    """ISO 6166: letters as 10..35, then the Luhn check over the digits gives the last one."""
+    code = code.upper()
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", code):
+        return False
+    digits = "".join(str(int(char, 36)) for char in code[:-1])
+    total = 0
+    for i, char in enumerate(reversed(digits)):
+        n = int(char) * (2 if i % 2 == 0 else 1)
+        total += n - 9 if n > 9 else n
+    return (10 - total % 10) % 10 == int(code[-1])
+
+
+class IsinRecognizer(PatternRecognizer):
+    """International securities number (AT0000A0E9W5): two letters, nine letters or digits, a check
+    digit. Only with the right check digit; a word in capitals with a digit at the end is no ISIN."""
+
+    def __init__(self):
+        super().__init__(supported_entity="ISIN", name="IsinRecognizer", supported_language="de", patterns=[
+            Pattern("ISIN", r"(?<![A-Za-z0-9])[A-Z]{2}(?=[A-Z]*\d)[A-Z0-9]{9}\d(?![A-Za-z0-9])", 0.6)],
+            global_regex_flags=FLAGS)
+
+    def validate_result(self, pattern_text: str):
+        return None if isin_valid(pattern_text.strip()) else False
+
+
 class SvnrRecognizer(PatternRecognizer):
     """Austrian social security number: ten digits with a check digit at the fourth place."""
 
@@ -199,6 +225,7 @@ def pattern_recognizers() -> list[EntityRecognizer]:
                                  patterns=[Pattern(n, r, s) for n, r, s in patterns], global_regex_flags=FLAGS)
     return [
         ValidatedPhoneRecognizer(),
+        IsinRecognizer(),
         SvnrRecognizer(),
         AssignedSecretRecognizer(),
         RolePersonRecognizer(),

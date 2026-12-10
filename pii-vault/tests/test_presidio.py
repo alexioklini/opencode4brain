@@ -586,7 +586,12 @@ def test_dates_decimals_and_reference_numbers_are_no_phone_numbers(detector):
         assert phones(text) == [number], text
 
 
-def test_isin_and_its_label_are_no_personal_data(detector):
-    # ISINs name securities, not people; the label in front is no company (»Fonds ISIN« was one).
-    for text in ("Fonds ISIN AT0000A0E9W5 kaufen", "ISIN DE0005140008 im Depot", "WKN 514000, ISIN IE00B4L5Y983"):
-        assert detector.analyze(text, "full") == [], text
+def test_isin_is_found_with_its_check_digit_and_its_label_is_no_company(detector):
+    found = lambda text: [(f.entity_type, f.text) for f in detector.analyze(text, "full")]
+    assert found("Fonds ISIN AT0000A0E9W5 kaufen") == [("ISIN", "AT0000A0E9W5")]
+    assert found("ISIN DE0005140008 im Depot") == [("ISIN", "DE0005140008")]
+    assert found("WKN 514000, ISIN IE00B4L5Y983") == [("ISIN", "IE00B4L5Y983")]
+    assert ("ISIN", "US0378331005") in found("Aktie US0378331005")
+    # wrong check digit, or a word in capitals: no ISIN
+    assert found("Fonds ISIN AT0000A0E9W4 kaufen") == []
+    assert [f for f in detector.analyze("Projekt ABCDEFGHIJK5 läuft", "full") if f.entity_type == "ISIN"] == []

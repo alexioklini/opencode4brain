@@ -81,3 +81,12 @@ def test_detection_view_unwraps_structure():
     long_line = "Dies ist eine lange Zeile mit laufendem Text, die am Rand umbrochen wurde und bei Lukas"
     assert "Lukas Maier" in nz.detection_view(long_line + "\nMaier weitergeht.")
     assert nz.detection_view("Lukas Maier\nAnna Berger").split("\n") == ["Lukas Maier", "Anna Berger"]
+
+
+def test_isin_check_digit():
+    from pii_vault.detect import isin_valid
+    for good in ("AT0000A0E9W5", "DE0005140008", "IE00B4L5Y983", "US0378331005", "us0378331005"):
+        assert isin_valid(good), good
+    for bad in ("AT0000A0E9W4", "DE0005140009", "XX12345", "ABCDEFGHIJK5"):
+        assert not isin_valid(bad), bad
+    assert nz.decision_key("de 0005 1400 08", "ISIN") == nz.decision_key("DE0005140008", "ISIN")

@@ -17,7 +17,7 @@ TOKEN_RE = re.compile(r"\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]")
 # Types whose values are codes: spaces, dashes, slashes and dots do not matter.
 CODE_TYPES = frozenset({
     "IBAN_CODE", "AT_SVNR", "AT_DE_UID", "AT_DE_COMPANY_REG", "AT_DE_TAX_ID",
-    "CREDIT_CARD", "BIC_CODE", "PASSPORT_ID",
+    "CREDIT_CARD", "BIC_CODE", "PASSPORT_ID", "ISIN",
 })
 
 NAME_PARTICLES = frozenset({"von", "van", "de", "der", "den", "zu", "zum", "zur", "vom", "di", "del", "la", "le"})

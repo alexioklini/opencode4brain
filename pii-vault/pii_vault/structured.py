@@ -27,7 +27,7 @@ MAX_DEPTH = 40
 
 # Types a column can get because its values say so, whatever the header says.
 VALUE_TYPES = ("EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "CREDIT_CARD", "AT_DE_UID", "AT_SVNR",
-               "AT_DE_COMPANY_REG", "AT_DE_TAX_ID", "BIC_CODE", "PASSPORT_ID", "DATE_OF_BIRTH")
+               "AT_DE_COMPANY_REG", "AT_DE_TAX_ID", "BIC_CODE", "PASSPORT_ID", "DATE_OF_BIRTH", "ISIN")
 NAME_TYPES = ("PERSON", "ORGANIZATION", "LOCATION")
 VALUE_SHARE = 0.6       # share of the sample the detectors must agree on
 HEADER_SHARE = 0.5      # share of the sample that must look like what the header says
@@ -57,6 +57,7 @@ def _hints() -> dict[str, Hint]:
     put("telefon telefonnummer telefonnr tel telnr phone phonenumber mobil mobile mobiltelefon mobilnummer mobilnr handy "
         "handynummer handynr fax faxnummer festnetz rufnummer cellphone cell", "PHONE_NUMBER")
     put("iban", "IBAN_CODE")
+    put("isin isinnummer isincode wertpapierkennnummer securityid", "ISIN")
     put("bic swift swiftcode bicswift", "BIC_CODE")
     put("geburtsdatum gebdatum gebdat geburtstag geboren geb dob birthdate dateofbirth birthday", "DATE_OF_BIRTH")
     put("svnr svnummer sozialversicherungsnummer versicherungsnummer", "AT_SVNR")
@@ -91,7 +92,7 @@ NOT_A_PERSON = frozenset("file datei host produkt product artikel item projekt p
                          "server domain bucket repo package paket service class klasse event task job queue index db "
                          "database schema model modell branch tag key label kategorie category gruppe group team rolle "
                          "role login".split())
-PRIORITY = ("EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "BIC_CODE", "DATE_OF_BIRTH", "AT_SVNR", "AT_DE_UID", "AT_DE_TAX_ID",
+PRIORITY = ("EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "ISIN", "BIC_CODE", "DATE_OF_BIRTH", "AT_SVNR", "AT_DE_UID", "AT_DE_TAX_ID",
             "AT_DE_COMPANY_REG", "PASSPORT_ID", "CREDIT_CARD", "STREET_ADDRESS", "PERSON", "ORGANIZATION", "LOCATION")
 
 
@@ -129,6 +130,7 @@ _CODES = {
     "EMAIL_ADDRESS": re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}"),
     "IBAN_CODE": re.compile(r"[A-Za-z]{2}\d{2}(?:[\s\-]?[A-Za-z0-9]){11,30}"),
     "BIC_CODE": re.compile(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?"),
+    "ISIN": re.compile(r"[A-Z]{2}[A-Z0-9]{9}\d"),
     "AT_SVNR": re.compile(r"\d{4}[\s\-]?\d{6}"),
     "AT_DE_UID": re.compile(r"(?:ATU\s?\d{8}|DE\s?\d{9}|[A-Z]{2}\s?[A-Z0-9]{8,12})"),
     "AT_DE_TAX_ID": re.compile(r"\d[\d\s/\-]{6,16}\d"),
