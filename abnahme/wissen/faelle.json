@@ -9,6 +9,8 @@
    "expected": "brain-setup endet mit 0 und »Zusammenfassen: done«; unter »Alle Läufe« ein fertiger Lauf »Wissen Abnahme Handbuch« ohne Rückfrage; beide neuen Dateien haben eine Zusammenfassung", "code": "c_unattended"},
   {"id": "zentral-nur-lesen", "title": "Team- und globale Sammlung: nur ihre Verantwortlichen pflegen sie", "platforms": "both", "requires": ["router"], "limit_s": 90,
    "expected": "Beide nicht pflegbar; Abgleichen, Beschreibung und Zeitplan abgelehnt mit »Diese Sammlung pflegen nur ihre Verantwortlichen.«", "code": "c_central"},
+  {"id": "zentral-verantwortlich-pflegen", "title": "Team-Sammlung des Testteams: seine Verantwortlichen pflegen sie", "platforms": "both", "requires": ["router"], "limit_s": 150,
+   "expected": "»Abnahme Kreditbuch« (Team 1) pflegbar; Beschreibung gesetzt und entfernt; Zeitplan legt die Automation an und »Von Hand« nimmt sie weg; Abgleichen fertig ohne Fehler", "code": "c_keep"},
   {"id": "gui-wissen-karte", "title": "Fenster: Beschreibung und »Automatisch aktualisieren« der eigenen, nur lesen bei der Team-Sammlung", "platforms": "both", "requires": ["host"], "limit_s": 120,
    "expected": "Handbuch: Beschreibung oben, Karte mit Abgleichen, Danach zusammenfassen, Modell und »Höchstens 40 Dateien«; Team: »Gepflegt von: Team-Verantwortliche«, keine Karte", "code": "gui", "pruefe": "p_card",
    "schritte": [
@@ -27,5 +29,17 @@
     {"warte_auf_text": "Gepflegt von", "max_s": 20},
     {"pruefe_text": "Team-Verantwortliche"},
     {"pruefe_nicht": "Automatisch aktualisieren"},
-    {"screenshot": "team"}]}
+    {"screenshot": "team"}]},
+  {"id": "gui-wissen-verantwortlich", "title": "Fenster: Verantwortliche sehen bei der Team-Sammlung ihres Teams Abgleichen und die Karte", "platforms": "both", "requires": ["host"], "limit_s": 120,
+   "expected": "Kreditbuch: »Gepflegt von: Team-Verantwortliche«, Abgleichen, Karte »Automatisch aktualisieren«", "code": "gui", "pruefe": "p_keep_card",
+   "schritte": [
+    {"fenster": true},
+    {"klicke": "Wissen", "linkes": true},
+    {"warte_auf_text": "Abnahme Kreditbuch", "max_s": 15},
+    {"klicke": "Abnahme Kreditbuch", "linkes": true},
+    {"warte_auf_text": "Gepflegt von", "max_s": 20},
+    {"pruefe_text": "Team-Verantwortliche"},
+    {"pruefe_text": "Abgleichen"},
+    {"pruefe_text": "Automatisch aktualisieren"},
+    {"screenshot": "kreditbuch"}]}
 ]}

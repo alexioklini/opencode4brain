@@ -1511,7 +1511,7 @@ eingerichtet.“, bei einem anderen Fehler „Das hat nicht geklappt.“
 - **Zentrale Sammlungen pflegen** (seit 0.22.7): Eine Team-Sammlung pflegen die
   Team-Verantwortlichen, eine Sammlung „Für alle“ die Verantwortlichen für alle – dieselbe Rolle des
   Routers wie bei Agenten (`GET /me` → `steward`, Bereich `team:<id>` bzw. `global`; das Team nennt
-  die zentrale Liste mit `team`, docs/wiki.md „Wer zentrale Sammlungen pflegt“). Für sie zeigt die
+  die zentrale Liste mit `team` – die Nummer steht in der Router-GUI unter Nutzer › Teams, Spalte „Nr.“; docs/wiki.md „Wer zentrale Sammlungen pflegt“). Für sie zeigt die
   Seite „Abgleichen“, „Zusammenfassen“, die Dateiarten, „Automatisch aktualisieren“ und die
   Beschreibung; der Kopf sagt „Gepflegt von: Team-Verantwortliche“ bzw. „Gepflegt von:
   Verantwortliche für alle“. Alle anderen sehen nur, ohne Knöpfe. Auch die App selbst lässt

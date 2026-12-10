@@ -154,7 +154,7 @@ class Area(unittest.TestCase):
         kinds = {os.path.splitext(n)[1] for n in files}
         self.assertFalse(kinds & {".md", ".txt"}, "no text file in the handbook: nothing waits for a summary")
         self.assertEqual(sorted(os.listdir(os.path.join(module.DOCS, "neu"))), ["Ablauf-Kontoeroeffnung.md", "Rueckruf-Service.md"])
-        for folder in ("handbuch", "neu", "team", "alle"):
+        for folder in ("handbuch", "neu", "team", "alle", "kreditbuch"):
             for name in os.listdir(os.path.join(module.DOCS, folder)):
                 with open(os.path.join(module.DOCS, folder, name), encoding="utf-8") as f:
                     self.assertIn("rfunden", f.read(), name)
@@ -167,6 +167,25 @@ class Area(unittest.TestCase):
         self.assertEqual(list(out["global"]), [module.ALL])
         self.assertEqual(out["team"][module.TEAM]["search"], "on-demand", "not switched on in every chat of the test user")
         self.assertEqual(module.central_entries(p, {module.ALL})["team"], {})
+
+    def test_the_test_teams_collection_names_its_router_team(self):
+        _, module = runner.load_area("wissen")
+        p = {"team_store": "/t", "alle_store": "/a", "kreditbuch_store": "/k"}
+        out = module.central_entries(p, set(module.NAMES))
+        self.assertEqual(sorted(out["team"]), sorted([module.TEAM, module.KEPT]))
+        self.assertEqual(out["team"][module.KEPT]["team"], module.KEPT_TEAM, "the entry's team wins over the list's")
+        self.assertNotIn("team", out["team"][module.TEAM], "the read-only team collection keeps the list's team")
+        self.assertNotEqual(module.KEPT_TEAM, module.TEAM_ID)
+        for a in module.NAMES:
+            for b in module.NAMES:
+                self.assertTrue(a == b or not b.startswith(a), "a click on %s must not hit %s" % (a, b))
+
+    def test_keeping_cases_put_the_collection_back(self):
+        cases, module = runner.load_area("wissen")
+        ids = {c["id"]: c for c in cases}
+        self.assertTrue(set(module.KEPT_RESETS) <= set(ids))
+        self.assertEqual(ids["zentral-verantwortlich-pflegen"]["code"], "c_keep")
+        self.assertTrue(callable(getattr(module, ids["gui-wissen-verantwortlich"]["pruefe"])))
 
     def test_the_cases_reset_what_they_change(self):
         cases, module = runner.load_area("wissen")

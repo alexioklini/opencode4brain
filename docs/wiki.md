@@ -434,7 +434,8 @@ ist, wird übersprungen und in `wiki.py list` als Warnung genannt.
 Beschreibung einer Team- oder globalen Sammlung sind Sache ihrer Verantwortlichen (die Rolle des
 Routers für Agenten, Bereich `global` bzw. `team:<id>`); alle anderen lesen nur. Welches Team, sagt
 die Liste: `"team": "<Team-ID des Routers>"` auf oberster Ebene der Team-Liste oder im einzelnen
-Eintrag (der Eintrag gewinnt). `list` und `status` geben `team` (und `status` auch `managed`)
+Eintrag (der Eintrag gewinnt). Die Nummer zeigt die Router-GUI unter Nutzer › Teams (Spalte „Nr.“)
+und bei den Verantwortlichen (ab Router 0.1.292). `list` und `status` geben `team` (und `status` auch `managed`)
 zurück. Ohne `team` pflegt niemand die Sammlung in der App. Entschieden wird in brain-setup (fragt
 `GET /me` des Routers); `wiki.py` folgt nur:
 

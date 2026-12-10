@@ -11,6 +11,9 @@ the test folder (`<abn>/wissen`, /Users/Shared/abn or C:\\Users\\Public\\abn):
                       is no Verantwortlicher there, so it is read only
   »Abnahme Alle«      central, list for everyone – read only as long as the test user is no
                       Verantwortlicher for everyone (vor-sammlungen checks this at the router)
+  »Abnahme Kreditbuch« central, in the team list but with its own `"team": "1"`: the router team
+                      »Abnahme Wissen« (id 1), whose Verantwortliche are abnahme-mac and abnahme-win
+                      (set by the router admin) – so the test user keeps it
 
 The central lists are named in the user's llm-wiki.json (lib/wissen_listen.py keeps the user's own
 files first); --aufraeumen removes the collections and writes the files back exactly.
@@ -35,20 +38,27 @@ DOCS = os.path.join(HERE, "daten")
 UE_DOCS = os.path.join(ROOT, "uebersetzungen", "daten")
 FIXTURES = ["Darlehensvertrag.docx", "Dauerauftrag.pdf", "Preisverzeichnis.xlsx"]
 
-OWN, TEAM, ALL = "Abnahme Handbuch", "Abnahme Team", "Abnahme Alle"
+OWN, TEAM, ALL, KEPT = "Abnahme Handbuch", "Abnahme Team", "Abnahme Alle", "Abnahme Kreditbuch"
 TEAM_ID = "abnahme-kein-team"
-NAMES = (OWN, TEAM, ALL)
+# The router team »Abnahme Wissen«: the test users abnahme-mac and abnahme-win are its members and
+# its Verantwortliche (router admin, 2026-12-10). Its number as the router's admin page shows it.
+KEPT_TEAM = "1"
+NAMES = (OWN, TEAM, ALL, KEPT)
 CENTRAL = [  # name, scope, data folder, description
     (TEAM, "team", "team", "Abnahme: Regeln des Kreditteams (erfunden)"),
     (ALL, "global", "alle", "Abnahme: Hausordnung für alle (erfunden)"),
+    (KEPT, "team", "kreditbuch", "Abnahme: Kreditbuch des Testteams (erfunden)"),
 ]
+KEPT_AUTOMATION = "Brain-Agent Wissen %s abgleichen" % KEPT
 DESCRIPTION = "Abnahme: erfundenes Handbuch der Musterbank Nord AG"
 NOT_KEEPER = "Diese Sammlung pflegen nur ihre Verantwortlichen."
 NO_ROUTER = "Der Router ist gerade nicht erreichbar"
 CRON = "0 12 * * *"
 AUTOMATION = "Brain-Agent Wissen %s abgleichen" % OWN
 # The cases that change »Abnahme Handbuch« (description, plan): their clean-up puts both back.
-RESETS = ("beschreibung-setzen", "plan-taeglich-zusammenfassen", "gui-wissen-karte")
+RESETS = ("beschreibung-setzen", "plan-taeglich-zusammenfassen", "gui-wissen-karte", "gui-wissen-verantwortlich")
+# The cases that change »Abnahme Kreditbuch« (as its Verantwortliche): their clean-up puts it back.
+KEPT_RESETS = ("zentral-verantwortlich-pflegen", "gui-wissen-verantwortlich")
 
 # What the running case made; a GUI case's check runs in another process and gets vorher's answer.
 STATE = {"chats": [], "proc": None}
@@ -66,6 +76,7 @@ def places():
         "own_src": os.path.join(r, "quellen", "handbuch"), "own_store": os.path.join(r, "speicher", "handbuch"),
         "team_src": os.path.join(r, "quellen", "team"), "team_store": os.path.join(r, "zentral", "team"),
         "alle_src": os.path.join(r, "quellen", "alle"), "alle_store": os.path.join(r, "zentral", "alle"),
+        "kreditbuch_src": os.path.join(r, "quellen", "kreditbuch"), "kreditbuch_store": os.path.join(r, "zentral", "kreditbuch"),
         "team_list": os.path.join(r, "zentral", "team.json"), "alle_list": os.path.join(r, "zentral", "alle.json"),
     }
 
@@ -135,6 +146,8 @@ def central_entries(p, names):
     for name, scope, data, desc in CENTRAL:
         if name in names:
             out[scope][name] = {"path": p[data + "_store"], "description": desc, "search": "on-demand"}
+            if name == KEPT:
+                out[scope][name]["team"] = KEPT_TEAM  # the entry's team wins over the list's
     return out
 
 
@@ -164,7 +177,7 @@ def ensure(app, rep):
         folder = os.path.join(DOCS, data)
         make(app, rep, name, p[data + "_src"], p[data + "_store"], [], {n: os.path.join(folder, n) for n in os.listdir(folder)})
         w(app, "wissen/remove", {"name": name})
-    write_lists(p, {TEAM, ALL})
+    write_lists(p, {TEAM, ALL, KEPT})
     have = wikis(app)
     own = have.get(OWN)
     if not own or own.get("managed") or not is_collection(p["own_store"]):
@@ -234,7 +247,7 @@ def summary_runs(app):
 def vorher(app, rep, fall):
     ensure(app, rep)
     STATE.update({"chats": [], "proc": None})
-    return {"zuruecksetzen": fall["id"] in RESETS}
+    return {"zuruecksetzen": fall["id"] in RESETS, "pflege_zuruecksetzen": fall["id"] in KEPT_RESETS}
 
 
 def nachher(app, rep, fall, before):
@@ -243,6 +256,10 @@ def nachher(app, rep, fall, before):
     if proc is not None and proc.poll() is None:
         proc.terminate()
         rep.step("Lauf von brain-setup beendet (Zeitlimit des Falls)")
+    if before.get("pflege_zuruecksetzen"):
+        w(app, "wissen/schedule", {"name": KEPT, "schedule": None})
+        w(app, "wissen/description", {"name": KEPT, "description": ""})
+        rep.step("%s: Abgleichen wieder »Von Hand«, ohne Beschreibung" % KEPT)
     if before.get("zuruecksetzen"):
         w(app, "wissen/schedule", {"name": OWN, "schedule": None})
         w(app, "wissen/description", {"name": OWN, "description": ""})
@@ -283,6 +300,11 @@ def c_vor(app, rep, fall):
     heads = me.get("steward") or []
     rep.check("Testnutzer ohne Rolle »Verantwortliche«", "nicht für alle, nicht für %s" % TEAM_ID, ", ".join(heads) or "keine",
               "global" not in heads and "team:" + TEAM_ID not in heads, component="router")
+    kept = have.get(KEPT) or {}
+    rep.check("Sammlung des Testteams", "zentral, Team %s" % KEPT_TEAM, "%s, %s %s" % ("zentral" if kept.get("managed") else "nicht zentral", kept.get("scope", "-"), kept.get("team", "")),
+              bool(kept.get("managed")) and kept.get("scope") == "team" and str(kept.get("team")) == KEPT_TEAM, component="app")
+    rep.check("Testnutzer Verantwortlicher des Testteams", "team:" + KEPT_TEAM, ", ".join(heads) or "keine",
+              "team:" + KEPT_TEAM in heads, component="router")
     return {"files": files.get("total"), "steward": heads}
 
 
@@ -393,6 +415,32 @@ def c_central(app, rep, fall):
     return None
 
 
+def c_keep(app, rep, fall):
+    """The Verantwortliche of the test team keep »Abnahme Kreditbuch«: description, plan, sync."""
+    d = detail(app, KEPT)
+    status = d.get("status") or {}
+    rep.check("%s: pflegbar" % KEPT, "zentral (team), pflegbar", "%s (%s), %s" % ("zentral" if status.get("managed") else "nicht zentral", status.get("scope", "-"), "pflegbar" if d.get("keep") else "nicht pflegbar"),
+              status.get("scope") == "team" and bool(d.get("keep")), component="app" if d.get("keep") is not None else "router")
+    text = "Abnahme: vom Testteam gepflegt"
+    w(app, "wissen/description", {"name": KEPT, "description": text})
+    got = (wikis(app).get(KEPT) or {}).get("description", "")
+    rep.check("Beschreibung gesetzt", text, got, got == text, component="app")
+    w(app, "wissen/description", {"name": KEPT, "description": ""})
+    got = (wikis(app).get(KEPT) or {}).get("description", "")
+    rep.check("Beschreibung entfernt", "(leer)", got or "(leer)", got == "", component="app")
+    w(app, "wissen/schedule", {"name": KEPT, "schedule": {"cron": CRON}})
+    found = wait_for(rep, "Automation von %s" % KEPT, lambda: [x for x in listed(oc("GET", "/api/experimental/automation")) if str(x.get("name", "")).startswith(KEPT_AUTOMATION)])
+    rep.check("Zeitplan: Automation", "wissen sync … täglich %s" % CRON, ", ".join("%s (%s)" % (command_of(x), (x.get("trigger") or {}).get("cron", "-")) for x in found or []) or "keine",
+              bool(found) and "wissen sync" in command_of(found[0]), component="app")
+    w(app, "wissen/schedule", {"name": KEPT, "schedule": None})
+    gone = wait_for(rep, "Automation von %s weg" % KEPT, lambda: not [x for x in listed(oc("GET", "/api/experimental/automation")) if str(x.get("name", "")).startswith(KEPT_AUTOMATION)])
+    rep.check("Zeitplan entfernt", "keine Automation", "keine" if gone else "noch da", bool(gone), component="app")
+    w(app, "wissen/sync", {"name": KEPT})
+    job = wait_job(app, rep, KEPT)
+    rep.check("Abgleichen", "fertig, ohne Fehler", "fertig" if job else "kein Lauf", bool(job), component="app")
+    return {"keep": d.get("keep")}
+
+
 # ---- the window --------------------------------------------------------------------------------
 
 def GUI_FILES(fall):
@@ -404,6 +452,11 @@ def gui_vorher(app, rep, fall):
     w(app, "wissen/schedule", {"name": OWN, "schedule": {"cron": CRON}, "summarize": "new", "model": "canto-4"})
     rep.step("%s: Beschreibung gesetzt; täglich, danach neue Dateien mit Canto 4" % OWN)
     return []
+
+
+def p_keep_card(app, rep, fall, job):
+    rep.check("%s pflegbar" % KEPT, "pflegbar", "pflegbar" if detail(app, KEPT).get("keep") else "nicht pflegbar",
+              bool(detail(app, KEPT).get("keep")), component="app")
 
 
 def p_card(app, rep, fall, job):
