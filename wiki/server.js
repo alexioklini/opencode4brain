@@ -224,12 +224,63 @@ export function runWiki(args, { python, script = wikiScript(), timeout = 15000, 
  * One short line for the model: the collections of this chat. Empty when there are none,
  * undefined when wiki.py gave no answer (then nothing is known and nothing must change).
  */
-export function chatNote(report) {
+export function chatNote(report, command = "") {
   if (!report || !Array.isArray(report.collections)) return undefined
   const rows = report.collections.filter((row) => row.on && row.reachable !== false)
   if (!rows.length) return ""
   const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
-  return `Knowledge collections in this chat: ${names}. \`wiki.py search\` covers exactly these; another one only when the user names it in their own message (--with NAME --named).`
+  // The full command: a model that ran `wiki.py` before loading the skill looked for it in the
+  // chat's folder or searched the disk for it (skills-wissen, 10.12.2026).
+  const run = command ? `\`${command} search "<words>"\`` : "`wiki.py search`"
+  return `Knowledge collections in this chat: ${names}. Search them with ${run} in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named).`
+}
+
+/** A path as compared here: forward slashes, lower case, no slash at the end. */
+function samePath(text) {
+  return String(text || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
+}
+
+/**
+ * The folders of the collections that are off in this chat (wiki.py chat: not `on`). A folder the
+ * chat works in (or above it) is left out: the chat's own files must stay readable.
+ */
+export function offRoots(report, directory = "") {
+  if (!report || !Array.isArray(report.collections)) return []
+  const here = samePath(directory)
+  return report.collections
+    .filter((row) => !row.on && row.root)
+    .map((row) => ({ name: row.name, root: samePath(row.root) }))
+    .filter((row) => row.root.length > 3 && !(here && (here === row.root || here.startsWith(row.root + "/"))))
+}
+
+const READ_TOOLS = ["read", "glob", "grep", "list", "view"]
+const SHELL_TOOLS = ["bash", "shell"]
+
+/**
+ * Why the agent's own call may not run: it reads in the folder of a collection that is off in this
+ * chat (null when it may). wiki.py refuses such a collection itself (off_in_chat); this keeps the
+ * model from going round it with `read` or `cat` on a path it saw earlier (skills-wissen,
+ * 10.12.2026: values of a switched-off collection reached the chat that way).
+ */
+export function offReason(tool, args, roots) {
+  if (!roots || !roots.length || !args || typeof args !== "object") return null
+  const name = String(tool || "").toLowerCase()
+  let texts = []
+  if (SHELL_TOOLS.includes(name)) {
+    const command = String(args.command || "")
+    if (/wiki(?:_cmd)?\.py/.test(command)) return null  // wiki.py checks for itself
+    texts = [samePath(command)]
+  } else if (READ_TOOLS.includes(name)) {
+    texts = Object.values(args).filter((value) => typeof value === "string").map(samePath)
+  } else {
+    return null
+  }
+  for (const row of roots) {
+    if (texts.some((text) => text === row.root || text.includes(row.root + "/") || text.endsWith(row.root))) {
+      return `Not read: this lies in the knowledge collection "${row.name}", which is not on in this chat. Use it only when the user named it in their own message (then \`wiki.py search … --with "${row.name}" --named\`); otherwise answer without it, and do not look for its files or on the web.`
+    }
+  }
+  return null
 }
 
 export const NOTE_KEY = "wissen"   // the session's instruction entry that carries the line
@@ -262,7 +313,7 @@ export function within(promise, ms, fallback) {
  * whatever the user switches. `sync` runs before a message enters a session and writes only
  * when the line differs from the entry.
  */
-export function createChatPlumbing({ resolve, chat, entries, now = Date.now, ttl = 20000, wait = NOTE_MS, key = NOTE_KEY }) {
+export function createChatPlumbing({ resolve, chat, entries, command = "", now = Date.now, ttl = 20000, wait = NOTE_MS, key = NOTE_KEY }) {
   const pending = []
   const notes = new Map()       // chat -> { at, text, order }: for the subagents of a chat
   const refreshing = new Map()  // chat -> lookup under way
@@ -287,7 +338,8 @@ export function createChatPlumbing({ resolve, chat, entries, now = Date.now, ttl
     const work = Promise.resolve()
       .then(() => chat(place))
       .then((report) => {
-        const found = { at: now(), text: chatNote(report), order }
+        const found = { at: now(), text: chatNote(report, typeof command === "function" ? command() : command), order,
+          off: offRoots(report, place.directory) }
         if (found.text !== undefined) remember(notes, id, found)
         return found
       })
@@ -316,6 +368,18 @@ export function createChatPlumbing({ resolve, chat, entries, now = Date.now, ttl
   }
   return {
     pending,
+    /** Why this call reads where it may not (offReason), or null; never waits longer than `wait`. */
+    async guard(input) {
+      const name = String((input && (input.tool || input.name)) || "").toLowerCase()
+      if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name))) return null
+      const work = (async () => {
+        const place = await resolve(input.sessionID)
+        if (!place || !place.session) return null
+        const found = await lookup(place, false)
+        return offReason(name, input.input, found && found.off)
+      })().catch(() => null)
+      return within(work, wait, null)
+    },
     async toolBefore(input) {
       const args = input && input.input
       const command = args && typeof args === "object" && typeof args.command === "string" ? args.command : ""
@@ -415,10 +479,16 @@ export default {
     const plumbing = createChatPlumbing({
       resolve: sessionResolver(ctx),
       entries,
+      command: () => shellCommand(interpreter()) + " " + shellPath(wikiScript()),
       chat: (place) => runWiki(["chat", "--session", place.session, ...(place.directory ? ["--dir", place.directory] : []), "--json"],
         { python: interpreter() }),
     })
-    await register(() => ctx.tool.hook("execute.before", (input) => plumbing.toolBefore(input).catch(() => {})))
+    await register(() => ctx.tool.hook("execute.before", async (input) => {
+      // A read in a collection that is off in this chat is refused: the model reads why.
+      const why = await plumbing.guard(input).catch(() => null)
+      if (why) throw new Error(why)
+      await plumbing.toolBefore(input).catch(() => {})
+    }))
     await register(() => ctx.shell.hook("create.before", (input) => {
       try {
         plumbing.shellBefore(input)

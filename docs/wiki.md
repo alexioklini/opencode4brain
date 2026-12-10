@@ -516,13 +516,24 @@ Der Skill gibt dem Modell diese Abläufe vor:
 lesen, bei Dateien den Pfad `Text:`, lange Texte in Teilen; kein Treffer → `grep`. Zitiert wird
 mit Titel und `Original:`-Link. Sammlungen außerhalb des Chats nur auf Wunsch (`--with`).
 
-**Im Chat ausgeschaltet** (ab wiki 2.0.5): Eine Sammlung, die der Nutzer in diesem Chat
-ausgeschaltet hat – oder die der Ordner mitbringt und seine eigene Wahl weglässt –, weist `wiki.py`
-ab (`--wiki`, `--with`, ein Pfad zur Sammlung; Ende mit 2 und `off_in_chat`). `--all` und
-`--on-demand` lassen sie aus. Nur wenn der Nutzer sie in seiner eigenen Nachricht beim Namen nennt,
-nimmt das Modell sie mit `--named` dazu. Die Zeile über die Sammlungen des Chats sagt das dem Modell.
-Grenze: `wiki.py` kann nicht prüfen, ob der Name wirklich vom Nutzer kam; das Lesen der Dateien
-einer Sammlung an `wiki.py` vorbei verbietet nur der Skill.
+**Im Chat aus** (ab wiki 2.0.5, verschärft in 2.0.7): In einem Chat ist jede Sammlung aus, die
+nicht an ist – vom Nutzer ausgeschaltet oder nie gewählt (eine Sammlung »auf Anfrage«, die der Chat
+nicht genommen hat). Bis 2.0.6 galt nur eine gespeicherte Wahl; ein Chat ohne Wahl erreichte jede
+Sammlung über `--with`, `--wiki` und `--on-demand` (Messung skills-wissen, 10.12.2026). `wiki.py`
+weist eine solche Sammlung ab (`--wiki`, `--with`, ein Pfad zur Sammlung; Ende mit 2 und
+`off_in_chat`), `--all` und `--on-demand` lassen sie aus. Nur wenn der Nutzer sie in seiner eigenen
+Nachricht beim Namen nennt, nimmt das Modell sie mit `--named` dazu. Außerhalb eines Chats (ohne
+`LLM_WIKI_SESSION`/`OPENCODE_SESSION_ID`, etwa die App selbst) gilt keine Sperre.
+
+Ab 2.0.7 sperrt auch das Plugin: `read`, `glob`, `grep`, `list` und Shell-Befehle im Ordner einer
+Sammlung, die im Chat aus ist, werden mit einer Begründung abgelehnt (`wiki.py` selbst ausgenommen,
+es prüft selbst). So kommt das Modell nicht mehr über einen Pfad, den es früher gesehen hat, an die
+Seiten. Der Ordner, in dem der Chat arbeitet, bleibt immer lesbar. Nicht gesperrt sind die
+Quellordner der Sammlung – das sind Dateien des Nutzers, die er im Chat auch selbst nennen darf.
+
+Die Zeile über die Sammlungen des Chats nennt den vollen Befehl (Python und Pfad zu `wiki.py`), sagt,
+dass es kein Werkzeug `search` gibt und dass Fragen zu den Sammlungen nicht aus dem Web beantwortet
+werden. Grenze: `wiki.py` kann nicht prüfen, ob der Name wirklich vom Nutzer kam.
 
 **Ordner durchsuchbar machen:** `init --name`, `source add` mit Filtern, danach Zahl der
 Dateien und der Dateien ohne Text nennen. Zu Beginn der Arbeit mit einer Sammlung `sync`.

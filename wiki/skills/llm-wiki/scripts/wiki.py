@@ -782,12 +782,13 @@ def chat_state(registry: dict, session: str, directory: str | None = None) -> di
                     if name in registry["wikis"]]
     else:
         selected = preset
-    # Switched off by the user in this chat: what they turned off, and what the folder brings in
-    # but their own choice left out. Such a collection is used only when the user names it (NAMED).
+    # Off in this chat: every collection that is not on – switched off by the user, or never chosen
+    # (an `on-demand` one the chat did not pick). Such a collection is used only when the user names
+    # it (NAMED). Until 2.0.6 only a stored choice made one off, so a chat without a choice reached
+    # every on-demand collection through --with, --wiki and --on-demand (skills-wissen, 10.12.2026).
     off: list[str] = []
-    if stored is not None:
-        off = [name for name in dict.fromkeys([nfc(str(item)) for item in stored.get("off") or []] + preset)
-               if name in registry["wikis"] and name not in selected]
+    if session:
+        off = [name for name in sorted(registry["wikis"]) if name not in selected]
     return {"session": session, "directory": directory, "changed": stored is not None,
             "selected": selected, "preset": preset, "off": off}
 
@@ -803,8 +804,9 @@ def refuse_off(registry: dict, name: str) -> None:
     if NAMED or not session or not name:
         return
     if name in chat_state(registry, session)["off"]:
-        die(f"collection '{name}' is switched off in this chat. Use it only when the user named it in their "
-            "own message; then repeat the command with --named. Otherwise answer without it.", 2, "off_in_chat")
+        die(f"collection '{name}' is not on in this chat. Use it only when the user named it in their "
+            "own message; then repeat the command with --named. Otherwise answer without it, and do not "
+            "look for its files or on the web.", 2, "off_in_chat")
 
 
 def page_files(root: Path) -> list[Path]:
@@ -879,6 +881,8 @@ def cmd_chat(args) -> int:
             "reachable": reachable,
             "search": registry["wikis"][name].get("search"),
             "description": registry["wikis"][name].get("description", ""),
+            # where its pages lie: the plugin keeps the agent's own reads out of it while it is off
+            "root": str(root) if root is not None else "",
         })
     report = {"session": session, "directory": state["directory"], "changed": state["changed"],
               "collections": rows}

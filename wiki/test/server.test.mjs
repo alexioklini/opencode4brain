@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import plugin, { chatNote, compareVersions, createChatPlumbing, findPython, installAssets, packageInstallConfigured, retireLocalCopy, runWiki, sessionResolver, shellCommand, shellPath, splitCommand } from "../server.js"
+import plugin, { chatNote, compareVersions, createChatPlumbing, findPython, installAssets, offReason, offRoots, packageInstallConfigured, retireLocalCopy, runWiki, sessionResolver, shellCommand, shellPath, splitCommand } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "opencode-wiki-"))
@@ -207,8 +207,8 @@ test("the line about the chat's collections is an entry of the session, written 
   })
   assert.equal(await plumbing.sync("root"), true)
   assert.deepEqual(entries.writes, [["put", "root", "wissen",
-    "Knowledge collections in this chat: handbuch, projekt (writable). `wiki.py search` covers exactly these; another one only when the user names it in their own message (--with NAME --named)."]])
-  assert.ok(entries.value("root").length < 200)
+    "Knowledge collections in this chat: handbuch, projekt (writable). Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)."]])
+  assert.ok(entries.value("root").length < 400)
   // The same choice again: asked (it may have been changed from outside), nothing written.
   assert.equal(await plumbing.sync("root"), false)
   assert.equal(calls, 2)
@@ -224,7 +224,7 @@ test("the line about the chat's collections is an entry of the session, written 
   state = report("handbuch")
   assert.equal(await plumbing.sync("root"), true)
   assert.deepEqual(entries.writes.at(-1), ["put", "root", "wissen",
-    "Knowledge collections in this chat: handbuch. `wiki.py search` covers exactly these; another one only when the user names it in their own message (--with NAME --named)."])
+    "Knowledge collections in this chat: handbuch. Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)."])
   // Nothing chosen any more: the entry goes; no answer from wiki.py: it stays as it is.
   state = report()
   assert.equal(await plumbing.sync("root"), true)
@@ -291,8 +291,28 @@ test("wiki.py runs through the plugin and answers the chat", async () => {
   const script = path.join(root, "skills", "llm-wiki", "scripts", "wiki.py")
   assert.ok(await runWiki(["init", "--name", "notizen", "--json"], { python: PY, script, env }))
   const report = await runWiki(["chat", "--session", "s1", "--dir", home, "--json"], { python: PY, script, env })
-  assert.equal(chatNote(report), "Knowledge collections in this chat: notizen (writable). `wiki.py search` covers exactly these; another one only when the user names it in their own message (--with NAME --named).")
+  assert.equal(chatNote(report), "Knowledge collections in this chat: notizen (writable). Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named).")
   assert.equal(await runWiki(["nichts"], { python: PY, script, env }), null)
   assert.deepEqual(splitCommand('"C:\\Program Files\\py.exe" -3'), ["C:\\Program Files\\py.exe", "-3"])
   assert.deepEqual(splitCommand("py -3"), ["py", "-3"])
+})
+
+test("the line names the full command, and reads in a collection that is off are refused", () => {
+  const rows = { collections: [
+    { name: "handbuch", on: true, reachable: true, root: "/w/handbuch" },
+    { name: "Produkte", on: false, reachable: true, root: "C:\\abn\\speicher\\produkte" },
+    { name: "hier", on: false, reachable: true, root: "/p" },
+  ] }
+  assert.match(chatNote(rows, '/py/python3 "/c/skills/llm-wiki/scripts/wiki.py"'),
+    /Search them with `\/py\/python3 "\/c\/skills\/llm-wiki\/scripts\/wiki\.py" search "<words>"`/)
+  // the chat's own folder is never closed, even when its collection is off
+  const roots = offRoots(rows, "/p/arbeit")
+  assert.deepEqual(roots.map((row) => row.name), ["Produkte"])
+  assert.match(offReason("read", { filePath: "C:/abn/speicher/produkte/.wiki-cache/parsed/x.md" }, roots), /"Produkte", which is not on/)
+  assert.match(offReason("bash", { command: "cat 'C:\\abn\\speicher\\produkte\\index.md'" }, roots), /not on/)
+  assert.match(offReason("glob", { path: "c:/abn/speicher/produkte", pattern: "**/*.md" }, roots), /not on/)
+  assert.equal(offReason("bash", { command: 'py -3 C:/c/wiki.py search x --wiki "C:/abn/speicher/produkte"' }, roots), null)
+  assert.equal(offReason("read", { filePath: "C:/abn/speicher/produkte-alt/x.md" }, roots), null)
+  assert.equal(offReason("write", { filePath: "C:/abn/speicher/produkte/x.md" }, roots), null)
+  assert.equal(offReason("read", { filePath: "/w/handbuch/index.md" }, roots), null)
 })

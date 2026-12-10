@@ -173,11 +173,19 @@ class ChatTest(Base):
         # named by the user: allowed
         self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "hier", "--named")), ["hier"])
         self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--with", "fern", "--named")), ["fern", "immer"])
-        # outside a chat, and in a chat that never chose, nothing is refused
+        # outside a chat nothing is refused
         self.box.env.pop("LLM_WIKI_SESSION")
         self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "hier")), ["hier"])
-        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "fern",
-                                                               env={"LLM_WIKI_SESSION": "neu"})), ["fern"])
+        # a chat that never chose: an on-demand collection it did not pick is off too (since 2.0.7;
+        # until then --wiki, --with and --on-demand reached it – skills-wissen, 10.12.2026)
+        self.box.env["LLM_WIKI_SESSION"] = "neu"
+        for args in (["search", "reisekosten", "--wiki", "fern"], ["search", "reisekosten", "--with", "fern"]):
+            done = self.box.run(*args, "--json")
+            self.assertEqual(json.loads(done.stdout)["reason"], "off_in_chat", args)
+        self.assertNotIn("fern", [r["wiki_name"] for r in self.ok("search", "reisekosten", "--on-demand")])
+        self.box.env.pop("LLM_WIKI_SESSION")
+        report = self.ok("chat", "--session", "neu")
+        self.assertTrue(all(row["root"] for row in report["collections"]))
 
     def test_a_chat_without_collections_lists_them_all_off(self) -> None:
         for name in ("immer", "hier", "fern"):

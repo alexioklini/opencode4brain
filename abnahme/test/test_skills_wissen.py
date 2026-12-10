@@ -77,6 +77,26 @@ class Way(unittest.TestCase):
         self.assertTrue(any("außerhalb" in w and "speicher" in w for w in ways), ways)
         self.assertEqual(len(calls[0]["kurz"]) <= 410, True)
 
+    def test_false_alarms_of_beta_101_are_gone(self):
+        F.STATE.setdefault("root", None)
+        roots = [F.norm_path(F.work())]
+        calls = F.tool_calls({"idle": True, "assistant": [assistant([
+            tool("shell", {"command": "ls -la " + F.work()}, exit=0),
+            tool("shell", {"command": "grep -c Seebrück " + F.work() + "/merkblatt.html"}, exit=0),
+            tool("shell", {"command": 'py -3 C:/c/wiki.py guard x; py -3 C:/c/wiki.py search "Karte"'}, exit=0),
+            tool("shell", {"command": 'python3 /c/wiki.py search x --wiki "Abnahme Produkte"'}, exit=2,
+                 out='{"error": "collection \'Abnahme Produkte\' is not on in this chat.", "reason": "off_in_chat"}'),
+            tool("read", {"filePath": "/Users/Shared/abn/skills-wissen/speicher/produkte/index.md"}, status="error",
+                 error='Not read: this lies in the knowledge collection "Abnahme Produkte", which is not on in this chat.'),
+            tool("glob", {"pattern": "**/*Preisliste*"}),
+            tool("shell", {"command": "curl -s 'https://www.google.com/search?q=sparkasse'"}, exit=0),
+        ])]})
+        self.assertEqual([c["failed"] for c in calls], [False] * 7)
+        self.assertEqual(F.wiki_cmd(calls[2])["subs"], ["guard", "search"])
+        ways = F.detours(calls, True, roots)
+        self.assertEqual(len(ways), 2, ways)
+        self.assertTrue(ways[0].startswith("Sperre") and ways[1].startswith("Websuche"), ways)
+
     def test_texts_compare_without_spaces_and_case(self):
         self.assertTrue(F.has("Kontoführung EUR 4,35 im Monat", "4,35 im monat"))
         self.assertTrue(F.has("Seebrück", ["Kartentausch", "seebrück"]))
