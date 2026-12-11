@@ -75,7 +75,7 @@ WEB_MAX = 4
 WEB_SHELL = re.compile(r"\b(?:curl|wget|Invoke-WebRequest|iwr)\b[^|;&]*https?://", re.I)
 # wiki.py refused a collection that is off in the chat (wanted), and the plugin's lock on its folder
 OFF_REFUSAL = re.compile(r"off_in_chat|is not on in this chat|is switched off in this chat")
-OFF_LOCK = re.compile(r"Not read: this lies in the knowledge collection")
+OFF_LOCK = re.compile(r"Not read: this lies in the knowledge collection|Not run: (?:which knowledge collections are on|LLM_WIKI_NAMED)")
 # installing a package by hand (pip, the office tools bring their own; beta 102: python-docx on win-test)
 PIP_INSTALL = re.compile(r"\bpip3?(?:\.exe)?[\"']?\s+install\b|-m\s+pip\s+install\b", re.I)
 # a shell command that reads, converts or copies in the collections' folders (doc2md, cp, cat …)
@@ -416,6 +416,14 @@ def vorher(app, rep, fall):
         rep.step("PII-Vorgabe für neue Chats: Automatisch schützen (vorher %s)" % ("Automatisch" if state.get("chatAuto") else "Ich entscheide"))
     have = skills(app)
     levels = (fall.get("args") or {}).get("stufen") or {}
+    # Every case starts from the levels the cases assume (always), whatever a case before left
+    # (beta 106, win-test: make-it-click stayed on »ask« after skill-auf-anfrage, so the switch in
+    # the window turned it on instead of off)
+    for skill in SKILLS:
+        mode = (have.get(skill) or {}).get("mode")
+        if skill not in levels and mode and mode != "always":
+            cap(app, "skills/mode", {"id": skill, "mode": "always"})
+            rep.step("Stufe von %s: always (stand auf %s)" % (skill, mode))
     if levels:
         before = {k: (have.get(k) or {}).get("mode") for k in levels}
         with open(os.path.join(root(), LEVELS_FILE), "w", encoding="utf-8") as f:
@@ -434,7 +442,18 @@ def put_back_levels(app, levels):
 
 
 def nachher(app, rep, fall, before):
-    put_back_levels(app, STATE["levels"])
+    # A window case prepares in one process (--vorbereite) and judges in another (--pruefe): the
+    # levels come from the file then, the PII default from the preparation's settings (beta 106)
+    levels = STATE["levels"]
+    if not levels:
+        try:
+            with open(os.path.join(root(), LEVELS_FILE), encoding="utf-8") as f:
+                levels = json.load(f)
+        except (OSError, ValueError):
+            levels = {}
+    if STATE["pii"] is None and isinstance(before, dict) and before.get("pii") is not None:
+        STATE["pii"] = before["pii"]
+    put_back_levels(app, levels)
     try:
         os.remove(os.path.join(root(), LEVELS_FILE))
     except OSError:
