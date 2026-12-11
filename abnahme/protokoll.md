@@ -60,3 +60,9 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-10 | 100 | mac-test | pii-modus | 10/10 ok | je Fall eine Sitzung, zuletzt 8d2d0ea7-43ce-4e6c-ae41-8a8b5dd084ec | keine Wiederholung; Leiste mit »Feedback« |
 | 2026-12-10 | 100 | win-test | wissen | 9/9 ok | je Fall eine Sitzung, zuletzt 958b1b0f-b564-4511-a6a3-6ca8f595a581 (pii-modus-Lauf) | neu gui-wissen-plan-ein-klick ok; abgleichen-und-zusammenfassen 120 s; vorher python-docx/-pptx samt Abhängigkeiten aus dem System-Python entfernt (c728cf6b-9a02-4568-8ed3-e7749ce67bef) |
 | 2026-12-10 | 100 | win-test | pii-modus | 10/10 ok | je Fall eine Sitzung, zuletzt 16097c4b-19c7-41ce-9cff-6cd3bd99dd21 | keine Wiederholung |
+| 2026-12-11 | 106 | mac-test | pii-modus | 10/10 ok | 29b9321c-d723-4440-9add-23971d283e0f | keine Wiederholung |
+| 2026-12-11 | 106 | mac-test | wissen | 9/9 ok | 29b9321c-d723-4440-9add-23971d283e0f | keine Wiederholung; abgleichen-und-zusammenfassen 92 s |
+| 2026-12-11 | 106 | mac-test | uebersetzungen | 52/53 ok, 1 bekannt | 29b9321c-d723-4440-9add-23971d283e0f, Nachlauf 41 e7c09802-5e6c-4f82-86b8-941c35200450 | bekannt: 49 Mikrofon; 41 gui-modelle mit abnahme-v106.2 im ersten Lauf ok (v106.1: Treiber klickte »Einstellungen« in der Seitenleiste statt den Knopf der Seite; App von Hand geprüft: Cloud-Modell Rhapsody 4.1) |
+| 2026-12-11 | 106 | win-test | pii-modus | 10/10 ok | 05ca74d6-1089-451b-96e6-3dda7e4b393e | keine Wiederholung |
+| 2026-12-11 | 106 | win-test | wissen | 9/9 ok | 05ca74d6-1089-451b-96e6-3dda7e4b393e | keine Wiederholung; abgleichen-und-zusammenfassen ~149 s |
+| 2026-12-11 | 106 | win-test | uebersetzungen | 53/53 ok | 05ca74d6-1089-451b-96e6-3dda7e4b393e | keine Wiederholung; keine Klammerreste |
