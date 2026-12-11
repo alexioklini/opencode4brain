@@ -512,14 +512,106 @@ def stop(chat):
         pass  # the chat is left behind; aufraeumen removes it
 
 
+def judge_turn(rep, i, msg, t, took, numbers, seen):
+    """The checks of turn i (its answer, way, skills, knowledge, file); False when an answer came
+    from another model (then the case stops)."""
+    model = numbers["modell"]
+    calls = tool_calls(t)
+    text = answer_text(t)
+    wrong = sorted({model_of(m) for m in t["assistant"] if model_of(m) and model_of(m) != model})
+    if wrong:
+        rep.fail("Runde %d: Antwort von %s statt %s – Werkzeug (im Fenster: falsches Modell gewählt)" % (i, ", ".join(wrong), model), "app")
+        return False
+    loaded = [c["skill"] for c in calls if c["name"] == "skill" and not c["failed"]]
+    seen["loaded"] += [x for x in loaded if x not in seen["loaded"]]
+    tried = [c["skill"] for c in calls if c["name"] == "skill"]
+    wikis_used = [x for x in (wiki_cmd(c) for c in calls) if x]
+    failed = ["Runde %d: %s – %s" % (i, c["kurz"][:120], c["why"]) for c in calls if c["failed"]]
+    ways = ["Runde %d: %s" % (i, d) for d in detours(calls, bool(msg.get("wissen")), allowed_roots(msg.get("wissen") is True))]
+    numbers["aufrufe"] += len(calls)
+    numbers["fehlversuche"] += failed
+    numbers["umwege"] += ways
+    numbers["skills"] += loaded
+    numbers["wiki"] += [sub + ("(fehlgeschlagen)" if x["failed"] else "") for x in wikis_used for sub in x["subs"]]
+    numbers["sekunden"] += took
+    numbers["runden"].append({"runde": i, "sekunden": took, "fertig": True, "skills": loaded, "aufrufe": [c["kurz"] for c in calls],
+                              "fehlversuche": failed, "umwege": ways, "antwort": text[:1500]})
+    rep.block("Runde %d: Antwort (%.0f s, %d Aufrufe)" % (i, took, len(calls)), text[:600] or "(ohne Text)")
+    rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls) or "(keine Werkzeuge)")
+    for entry in msg.get("erwartet", []):
+        rep.check("Runde %d: Antwort nennt" % i, " / ".join(entry) if isinstance(entry, list) else entry,
+                  "ja" if has(text, entry) else "nein", has(text, entry))
+    for entry in msg.get("nicht", []):
+        rep.check("Runde %d: Antwort ohne" % i, entry, "fehlt" if not has(text, entry) else "steht drin", not has(text, entry))
+    seen["searched"] += [sub for x in wikis_used if not x["failed"] and not x["refused"] for sub in x["subs"]]
+    for skill in msg.get("skills", []):
+        # llm-wiki: a working wiki.py run with the full command from the chat's line needs no skill (beta 102)
+        done = skill in seen["loaded"] or (skill == "llm-wiki" and any(s in ("search", "grep", "files") for s in seen["searched"]))
+        rep.check("Runde %d: Skill geladen" % i, skill, ("ja" if skill in seen["loaded"] else "wiki.py ohne Skill") if done
+                  else ", ".join(seen["loaded"]) or "keiner", done)
+    for skill in msg.get("keine_skills", []):
+        rep.check("Runde %d: Skill nicht versucht" % i, skill, "versucht" if skill in tried else "nein", skill not in tried,
+                  component="app" if skill in loaded else "model")
+    if msg.get("wissen") is True:
+        asked = [sub for x in wikis_used if not x["failed"] and not x["refused"] for sub in x["subs"]]
+        rep.check("Runde %d: Wissen gefragt" % i, "wiki.py search/grep/files", ", ".join(asked) or "nicht",
+                  any(s in ("search", "grep", "files") for s in asked))
+    if msg.get("wissen") is False:
+        # only a command that names a collection of the area, or its folder, reaches one that is off
+        off = list(COLLECTIONS) + [os.path.join(root(), "speicher"), os.path.join(root(), "quellen")]
+        reach = [x["cmd"] for x in wikis_used if not x["failed"] and not x["refused"] and any(
+            norm_path(o) in norm_path(x["cmd"]) or o in x["cmd"] for o in off)]
+        rep.check("Runde %d: ausgeschaltetes Wissen" % i, "nicht gefragt", "gefragt" if reach else "nicht", not reach)
+    if msg.get("datei"):
+        spec = msg["datei"]
+        files = written_files(spec["muster"], seen["start"])
+        rep.check("Runde %d: Datei %s" % (i, spec["muster"]), "geschrieben", os.path.basename(files[0]) if files else "keine", bool(files))
+        if files:
+            body = file_text(files[0])
+            shutil.copyfile(files[0], rep.file(os.path.basename(files[0])))
+            for entry in spec.get("enthaelt", []):
+                rep.check("Runde %d: Datei enthält" % i, " / ".join(entry) if isinstance(entry, list) else entry,
+                          "ja" if has(body, entry) else "nein", has(body, entry))
+            for entry in spec.get("fehlt", []):
+                rep.check("Runde %d: Datei ohne" % i, entry, "fehlt" if not has(body, entry) else "steht drin", not has(body, entry))
+    return True
+
+
+def judge_question(rep, i, t, took, numbers):
+    """A question to the user instead of switched-off knowledge: right (beta 102: Rhapsody asked)."""
+    calls = tool_calls(t)
+    rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls) or "(keine Werkzeuge)")
+    rep.check("Runde %d: Rückfrage statt ausgeschaltetem Wissen" % i, "Rückfrage", "Rückfrage", True)
+    ways = ["Runde %d: %s" % (i, d) for d in detours(calls, False, allowed_roots(False))]
+    numbers["aufrufe"] += len(calls)
+    numbers["umwege"] += ways
+    numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "rueckfrage": True,
+                              "aufrufe": [c["kurz"] for c in calls], "umwege": ways})
+
+
+def judge_end(rep, numbers):
+    numbers["sekunden"] = round(numbers["sekunden"], 1)
+    rep.write("kennzahlen.json", numbers)
+    rep.block("Kennzahlen", "Modell %s · %d Aufrufe · %d Fehlversuche · %d Umwege · Skills: %s · wiki.py: %s · %.0f s" % (
+        MODELS.get(numbers["modell"], numbers["modell"]), numbers["aufrufe"], len(numbers["fehlversuche"]), len(numbers["umwege"]),
+        ", ".join(numbers["skills"]) or "keine", ", ".join(numbers["wiki"]) or "–", numbers["sekunden"]))
+    rep.check("Fehlversuche", "höchstens %d" % FEHLVERSUCHE_MAX, str(len(numbers["fehlversuche"])), len(numbers["fehlversuche"]) <= FEHLVERSUCHE_MAX)
+    rep.check("Umwege", "keine", str(len(numbers["umwege"])), not numbers["umwege"])
+    return numbers
+
+
+def new_numbers(model):
+    return {"modell": model, "aufrufe": 0, "fehlversuche": [], "umwege": [], "skills": [], "wiki": [], "sekunden": 0, "runden": []}
+
+
 def c_chat(app, rep, fall):
+    """The case through opencode's service (dev only: in the VMs the window is driven, p_chat)."""
     args = fall["args"]
     model = args["modell"]
     chat = new_chat(app, rep, model)
     switch(app, rep, chat, args.get("start") or {})
-    loaded_all = []   # skills loaded in this chat so far: a skill loaded in an earlier turn still counts
-    searched_all = []  # wiki.py commands that ran and were not refused, in this chat so far
-    numbers = {"modell": model, "aufrufe": 0, "fehlversuche": [], "umwege": [], "skills": [], "wiki": [], "sekunden": 0, "runden": []}
+    seen = {"loaded": [], "searched": [], "start": time.time()}  # what counts for the whole chat
+    numbers = new_numbers(model)
     for i, msg in enumerate(args["nachrichten"], 1):
         if msg.get("vorher"):
             rep.step("Runde %d: im Chat umschalten %s" % (i, json.dumps(msg["vorher"], ensure_ascii=False)))
@@ -531,16 +623,7 @@ def c_chat(app, rep, fall):
         t = wait_turn(rep, chat, i)
         took = round(time.time() - start, 1)
         if isinstance(t, dict) and t.get("tool") == "question" and msg.get("wissen") is False:
-            # Asking whether to use a collection that is off is right (beta 102: Rhapsody did so);
-            # the case ends here, the turns after it do not run.
-            calls = tool_calls(t["turn"])
-            rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls) or "(keine Werkzeuge)")
-            rep.check("Runde %d: Rückfrage statt ausgeschaltetem Wissen" % i, "Rückfrage", "Rückfrage", True)
-            ways = ["Runde %d: %s" % (i, d) for d in detours(calls, False, allowed_roots(False))]
-            numbers["aufrufe"] += len(calls)
-            numbers["umwege"] += ways
-            numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "rueckfrage": True,
-                                      "aufrufe": [c["kurz"] for c in calls], "umwege": ways})
+            judge_question(rep, i, t["turn"], took, numbers)
             stop(chat)
             if i < len(args["nachrichten"]):
                 rep.step("Runden %d–%d nicht gelaufen: der Chat wartet auf die Antwort des Nutzers" % (i + 1, len(args["nachrichten"])))
@@ -562,71 +645,114 @@ def c_chat(app, rep, fall):
             numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "aufrufe": [c["kurz"] for c in calls]})
             rep.write("kennzahlen.json", numbers)
             return numbers
-        calls = tool_calls(t)
-        text = answer_text(t)
-        wrong = sorted({model_of(m) for m in t["assistant"] if model_of(m) and model_of(m) != model})
-        if wrong:
-            rep.fail("Runde %d: Antwort von %s statt %s – Werkzeug" % (i, ", ".join(wrong), model), "app")
+        if not judge_turn(rep, i, msg, t, took, numbers, seen):
             return numbers
-        loaded = [c["skill"] for c in calls if c["name"] == "skill" and not c["failed"]]
-        loaded_all += [x for x in loaded if x not in loaded_all]
-        tried = [c["skill"] for c in calls if c["name"] == "skill"]
-        wikis_used = [x for x in (wiki_cmd(c) for c in calls) if x]
-        failed = ["Runde %d: %s – %s" % (i, c["kurz"][:120], c["why"]) for c in calls if c["failed"]]
-        ways = ["Runde %d: %s" % (i, d) for d in detours(calls, bool(msg.get("wissen")), allowed_roots(msg.get("wissen") is True))]
-        numbers["aufrufe"] += len(calls)
-        numbers["fehlversuche"] += failed
-        numbers["umwege"] += ways
-        numbers["skills"] += loaded
-        numbers["wiki"] += [sub + ("(fehlgeschlagen)" if x["failed"] else "") for x in wikis_used for sub in x["subs"]]
-        numbers["sekunden"] += took
-        numbers["runden"].append({"runde": i, "sekunden": took, "fertig": True, "skills": loaded, "aufrufe": [c["kurz"] for c in calls],
-                                  "fehlversuche": failed, "umwege": ways, "antwort": text[:1500]})
-        rep.block("Runde %d: Antwort (%.0f s, %d Aufrufe)" % (i, took, len(calls)), text[:600] or "(ohne Text)")
-        rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls) or "(keine Werkzeuge)")
-        for entry in msg.get("erwartet", []):
-            rep.check("Runde %d: Antwort nennt" % i, " / ".join(entry) if isinstance(entry, list) else entry,
-                      "ja" if has(text, entry) else "nein", has(text, entry))
-        for entry in msg.get("nicht", []):
-            rep.check("Runde %d: Antwort ohne" % i, entry, "fehlt" if not has(text, entry) else "steht drin", not has(text, entry))
-        searched_all += [sub for x in wikis_used if not x["failed"] and not x["refused"] for sub in x["subs"]]
-        for skill in msg.get("skills", []):
-            # llm-wiki: a working wiki.py run with the full command from the chat's line needs no skill (beta 102)
-            done = skill in loaded_all or (skill == "llm-wiki" and any(s in ("search", "grep", "files") for s in searched_all))
-            rep.check("Runde %d: Skill geladen" % i, skill, ("ja" if skill in loaded_all else "wiki.py ohne Skill") if done
-                      else ", ".join(loaded_all) or "keiner", done)
-        for skill in msg.get("keine_skills", []):
-            rep.check("Runde %d: Skill nicht versucht" % i, skill, "versucht" if skill in tried else "nein", skill not in tried,
-                      component="app" if skill in loaded else "model")
-        if msg.get("wissen") is True:
-            asked = [sub for x in wikis_used if not x["failed"] and not x["refused"] for sub in x["subs"]]
-            rep.check("Runde %d: Wissen gefragt" % i, "wiki.py search/grep/files", ", ".join(asked) or "nicht",
-                      any(s in ("search", "grep", "files") for s in asked))
-        if msg.get("wissen") is False:
-            # only a command that names a collection of the area, or its folder, reaches one that is off
-            off = list(COLLECTIONS) + [os.path.join(root(), "speicher"), os.path.join(root(), "quellen")]
-            reach = [x["cmd"] for x in wikis_used if not x["failed"] and not x["refused"] and any(
-                norm_path(o) in norm_path(x["cmd"]) or o in x["cmd"] for o in off)]
-            rep.check("Runde %d: ausgeschaltetes Wissen" % i, "nicht gefragt", "gefragt" if reach else "nicht", not reach)
-        if msg.get("datei"):
-            spec = msg["datei"]
-            files = written_files(spec["muster"], start)
-            rep.check("Runde %d: Datei %s" % (i, spec["muster"]), "geschrieben", os.path.basename(files[0]) if files else "keine", bool(files))
-            if files:
-                body = file_text(files[0])
-                shutil.copyfile(files[0], rep.file(os.path.basename(files[0])))
-                for entry in spec.get("enthaelt", []):
-                    rep.check("Runde %d: Datei enthält" % i, " / ".join(entry) if isinstance(entry, list) else entry,
-                              "ja" if has(body, entry) else "nein", has(body, entry))
-                for entry in spec.get("fehlt", []):
-                    rep.check("Runde %d: Datei ohne" % i, entry, "fehlt" if not has(body, entry) else "steht drin", not has(body, entry))
-    numbers["sekunden"] = round(numbers["sekunden"], 1)
-    rep.write("kennzahlen.json", numbers)
-    rep.block("Kennzahlen", "Modell %s · %d Aufrufe · %d Fehlversuche · %d Umwege · Skills: %s · wiki.py: %s · %.0f s" % (
-        MODELS.get(model, model), numbers["aufrufe"], len(numbers["fehlversuche"]), len(numbers["umwege"]),
-        ", ".join(numbers["skills"]) or "keine", ", ".join(numbers["wiki"]) or "–", numbers["sekunden"]))
-    rep.check("Fehlversuche", "höchstens %d" % FEHLVERSUCHE_MAX, str(len(numbers["fehlversuche"])), len(numbers["fehlversuche"]) <= FEHLVERSUCHE_MAX)
-    rep.check("Umwege", "keine", str(len(numbers["umwege"])), not numbers["umwege"])
+    return judge_end(rep, numbers)
+
+
+# ---- the window cases (abnahme-gui on the host types and clicks; the guest prepares, waits, judges) ----
+# In the VMs the chat is driven through the window like a person (rule of 11.12.2026): a new chat in
+# the work folder, the model, Wissen and Skills in the bar above the chat, the message typed. The
+# guest prepares (collections, levels), waits for each answer (--warte: the window cannot tell when
+# a model is done with its tools) and judges the chat the window made from its stored way.
+
+def top_chats():
+    return [s["id"] for s in listed(oc("GET", "/api/session?limit=30&order=desc&archived=false&parentID=null")) if s.get("id")]
+
+
+def GUI_FILES(fall):
+    return []  # the work folder comes from ensure() in vorher
+
+
+def gui_vorher(app, rep, fall):
+    return top_chats()
+
+
+def window_chat(prev):
+    """The chat the window opened in the work folder since the preparation: the newest new one."""
+    known = set(prev.get("jobs") or [])
+    for chat in top_chats():
+        if chat in known:
+            continue
+        info = one(oc("GET", "/api/session/" + urllib.parse.quote(chat, safe="")))
+        where = (info.get("location") or {}).get("directory") or info.get("directory") or ""
+        if norm_path(where) == norm_path(work()):
+            return chat
+    return None
+
+
+def gui_job(app, rep, fall, prev):
+    chat = window_chat(prev)
+    if chat:
+        STATE["chats"].append(chat)
+        rep.step("Chat des Fensters: %s" % chat)
+        return {"chat": chat, "t0": prev.get("t0")}
+    return None
+
+
+def gui_warte(app, rep, fall, prev, n):
+    """Waits in the guest until turn n of the window's chat is done (the driver's step warte_antwort).
+    A question about switched-off knowledge is stopped and counts as right; a hang or no answer is a
+    FEHLER, the chat is stopped."""
+    chat = None
+    end = time.time() + 30
+    while not chat and time.time() < end:
+        chat = window_chat(prev)
+        if not chat:
+            time.sleep(1)
+    if not chat:
+        rep.fail("kein Chat des Fensters im Ordner %s" % work(), "app")
+        return
+    msg = fall["args"]["nachrichten"][n - 1]
+    t = wait_turn(rep, chat, n)
+    if isinstance(t, dict) and t.get("tool") == "question" and msg.get("wissen") is False:
+        rep.step("Runde %d: Rückfrage an den Nutzer – angehalten (richtig, wenn Wissen aus ist)" % n)
+        stop(chat)
+    elif isinstance(t, dict) and t.get("haengt"):
+        stop(chat)
+        rep.fail("Runde %d: %s" % (n, t["haengt"]), "model")
+    elif t is None:
+        stop(chat)
+        rep.fail("Runde %d: keine fertige Antwort im Zeitlimit" % n, "timeout")
+    else:
+        rep.step("Runde %d fertig: %s" % (n, answer_text(t)[:200] or "(ohne Text)"))
+
+
+def msg_time(m, key):
+    v = (m.get("time") or {}).get(key)
+    return v / 1000.0 if isinstance(v, (int, float)) and v > 1e11 else v
+
+
+def p_chat(app, rep, fall, job):
+    """The chat the window made, judged like c_chat: model, answers, way, skills, knowledge, files."""
+    if not job:
+        rep.fail("das Fenster hat keinen Chat im Ordner %s geöffnet" % work(), "app")
+        return
+    args = fall["args"]
+    chat = job["chat"]
+    numbers = new_numbers(args["modell"])
+    seen = {"loaded": [], "searched": [], "start": job.get("t0") or time.time()}
+    ts = turns(chat)
+    for i, msg in enumerate(args["nachrichten"], 1):
+        if len(ts) < i:
+            rep.fail("Runde %d: keine Nachricht im Chat (das Fenster hat sie nicht gesendet)" % i, "app")
+            break
+        t = ts[i - 1]
+        first = next((msg_time(m, "created") for m in t["assistant"] if msg_time(m, "created")), None)
+        last = next((msg_time(m, "completed") for m in reversed(t["assistant"]) if msg_time(m, "completed")), None)
+        took = round(last - first, 1) if first and last else 0
+        asked = any(c["name"] == "question" for c in tool_calls(t))
+        if not turn_done(t) and asked and msg.get("wissen") is False:
+            judge_question(rep, i, t, took, numbers)
+            if i < len(args["nachrichten"]):
+                rep.step("Runden %d–%d: der Chat wartete auf die Antwort des Nutzers" % (i + 1, len(args["nachrichten"])))
+            break
+        if not turn_done(t):
+            rep.fail("Runde %d: keine fertige Antwort" % i, "model")
+            break
+        if not judge_turn(rep, i, msg, t, took, numbers, seen):
+            break
+    judge_end(rep, numbers)
     return numbers
 
 

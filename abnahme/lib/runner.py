@@ -641,6 +641,28 @@ def check_gui(area, case, module, out):
     return rep.finish()
 
 
+def wait_gui(area, case, module, out, n):
+    """A step of the host's driver (warte_antwort): waits in the guest until the answer of turn n of
+    what the window started is done (the window cannot tell when a model has finished its tools)."""
+    rep = Report(area, case, out, sub="warten-%d" % n)
+    try:
+        app = App()
+    except AppMissing as error:
+        rep.fail(str(error), "app")
+        return rep.finish()
+    rep.app = app
+    prev = _json(_state_file(out, area, case["id"]))
+    if not prev:
+        rep.fail("keine Vorbereitung (--vorbereite) für diesen Fall in %s" % out, "app")
+        return rep.finish()
+    rep.phase("Fall")
+    try:
+        getattr(module, "gui_warte")(app, rep, case, prev, n)
+    except Exception as error:
+        rep.fail("%s: %s" % (type(error).__name__, error), "app")
+    return rep.finish()
+
+
 def show_window():
     App().call("POST", "uebersetzungen/zeigen", {})
     print("ERGEBNIS: ok")

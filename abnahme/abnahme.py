@@ -41,6 +41,8 @@ def main(argv=None):
     p.add_argument("--diagnose", metavar="BEREICH/ID", help="the summary of a case that ran (with the same --aus)")
     p.add_argument("--vorbereite", metavar="BEREICH/ID", help="GUI case, in the guest: settings, PII decisions, files")
     p.add_argument("--pruefe", metavar="BEREICH/ID", help="GUI case, in the guest: check the job the window started")
+    p.add_argument("--warte", metavar="BEREICH/ID", help="GUI case, in the guest: wait until the answer of --runde N is done")
+    p.add_argument("--runde", type=int, default=1)
     p.add_argument("--zeigen", action="store_true", help="bring the window with the page to the front")
     p.add_argument("--aufraeumen", action="store_true", help="delete everything of the VM's test user (abnahme-mac/-win)")
     p.add_argument("--aus", default="")
@@ -65,13 +67,15 @@ def main(argv=None):
         if a.aufraeumen:
             import aufraeumen
             return aufraeumen.main(out)
-        if a.vorbereite or a.pruefe:
-            area, _, case_id = (a.vorbereite or a.pruefe).partition("/")
+        if a.vorbereite or a.pruefe or a.warte:
+            area, _, case_id = (a.vorbereite or a.pruefe or a.warte).partition("/")
             cases, module = runner.load_area(area)
             found = [c for c in cases if c["id"] == case_id and c.get("code") == "gui"]
             if not found:
                 print("ERGEBNIS: FEHLER – kein GUI-Fall „%s“ (die Fälle zeigt --liste %s)" % (case_id, area))
                 return 1
+            if a.warte:
+                return runner.wait_gui(area, found[0], module, out, a.runde)
             return (runner.prepare_gui if a.vorbereite else runner.check_gui)(area, found[0], module, out)
         if a.diagnose:
             area, _, case_id = a.diagnose.partition("/")

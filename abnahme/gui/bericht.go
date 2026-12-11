@@ -140,7 +140,7 @@ func (r *reporter) line(s string) {
 }
 
 // start announces the case; the lines so far and every later one follow in the background.
-func (r *reporter) start(area, id, title, vm, plat, channel, serial string) {
+func (r *reporter) start(area, id, title, vm, plat, channel, serial string, planned int) {
 	if r == nil || r.problem != "" {
 		return
 	}
@@ -148,7 +148,7 @@ func (r *reporter) start(area, id, title, vm, plat, channel, serial string) {
 		Case int `json:"case"`
 	}
 	err := r.call("POST", "/v1/tests/cases", map[string]any{"area": area, "case": id, "vm": vm, "platform": plat,
-		"serial": serial, "channel": channel, "title": title, "gui": true}, nil, reportTimeout, &found)
+		"serial": serial, "channel": channel, "title": title, "gui": true, "planned": planned}, nil, reportTimeout, &found)
 	if err != nil || found.Case == 0 {
 		if err == nil {
 			err = errors.New("Fall nicht angemeldet")

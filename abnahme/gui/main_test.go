@@ -309,7 +309,7 @@ func TestShippedGUICases(t *testing.T) {
 				continue
 			}
 			n++
-			if c.Pruefe == "" || c.Limit <= 0 || c.Limit > 180 || len(c.Steps) == 0 {
+			if c.Pruefe == "" || c.Limit <= 0 || c.Limit > 900 || len(c.Steps) == 0 {
 				t.Errorf("%s: %+v", c.ID, c)
 			}
 			for _, s := range c.Steps {

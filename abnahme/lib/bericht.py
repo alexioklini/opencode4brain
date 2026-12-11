@@ -60,6 +60,16 @@ def vm_name():
     return os.environ.get("ABNAHME_VM") or VMS.get(runner.PLATFORM, runner.PLATFORM)
 
 
+def planned_here(area):
+    """How many cases the area has on this platform: the router shows the run's total from its first
+    case on (»2/3«, then »8/18« when it only counted what had reported)."""
+    try:
+        cases, _ = runner.load_area(area)
+    except (KeyError, OSError, ValueError):
+        return 0
+    return sum(1 for c in cases if runner.for_here(c))
+
+
 def stand(base=None):
     """(channel, serial) of brain-setup on this device: the beta serial a run belongs to."""
     base = base or os.environ.get("BRAIN_SETUP_HOME") or os.path.join(os.path.expanduser("~"), ".brain-setup")
@@ -132,7 +142,7 @@ class Bericht:
                     found = self._call("POST", "/v1/tests/cases", {
                         "area": self.area, "case": self.case, "vm": self.vm, "platform": runner.PLATFORM,
                         "serial": serial, "channel": channel, "title": title, "gui": gui,
-                        "versions": self.versions or {}})
+                        "versions": self.versions or {}, "planned": planned_here(self.area)})
                 self.case_row = found["case"]
             except (Unsent, KeyError, TypeError) as error:
                 self._note(error)

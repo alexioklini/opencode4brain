@@ -19,7 +19,7 @@ import runner  # noqa: E402
 
 REQUIRES = {"router", "pii", "fenster"}
 GUI_STEPS = {"fenster", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
-             "pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte"}
+             "pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht"}
 
 
 class Areas(unittest.TestCase):
@@ -40,7 +40,8 @@ class Areas(unittest.TestCase):
                 # a case stays under 3 minutes; a longer one says why (»lang«) and stays under 7
                 if c.get("lang"):
                     self.assertTrue(c["lang"].strip(), where)
-                    self.assertLessEqual(c["limit_s"], 420, where + ": even a long case stays under 7 minutes")
+                    # a chat in the window: the model's minutes plus about two for the window
+                    self.assertLessEqual(c["limit_s"], 600 if c["code"] == "gui" else 420, where + ": even a long case stays under 7 minutes (10 in the window)")
                 else:
                     self.assertLessEqual(c["limit_s"], 180, where + ": a case stays under 3 minutes")
                 if c["code"] == "gui":

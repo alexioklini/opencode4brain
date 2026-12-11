@@ -1,5 +1,6 @@
 """Writes faelle.json: every bank case once with Rhapsody 4.1 and once with Canto 4 (same text, same
-checks), so both models always get the same cases. Change the cases here, then run it:
+checks), so both models always get the same cases – as window cases (abnahme-gui types and clicks;
+the guest judges the chat, p_chat). Change the cases here, then run it:
 
     python3 make_faelle.py
 """
@@ -110,22 +111,62 @@ case("kombi-beides-dazu-im-chat", "Wissen und Erklären im laufenden Chat zusamm
          "erwartet": ["4471-K"], "skills": ["llm-wiki", "make-it-click"], "wissen": True}]}, heavy=True)
 
 M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4")]
+# What the bar above the chat shows (setup/ui: »Skills in diesem Chat«, »Wissen in diesem Chat«)
+SKILL_TITLE = {"make-it-click": "Erklären", "office-create": "Dokumente gestalten", "office-files": "Office-Dateien"}
+COLLECTION = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
+
+
+def switches(what):
+    """Clicks in the bar above the chat: each collection and skill in its window, then Escape."""
+    steps = []
+    wissen = what.get("wissen", []) + what.get("wissen_an", []) + what.get("wissen_aus", [])
+    if wissen:
+        steps.append({"klicke": "Wissen", "rechtes": True})
+        steps += [{"klicke": COLLECTION[x], "rechtes": True} for x in wissen]
+        steps.append({"taste": "escape"})
+    skills = what.get("skills_an", []) + what.get("skills_aus", [])
+    if skills:
+        steps.append({"klicke": "Skills", "rechtes": True})
+        steps += [{"klicke": SKILL_TITLE[x], "rechtes": True} for x in skills]
+        steps.append({"taste": "escape"})
+    return steps
+
+
+def window_steps(args, model_name):
+    """The case as a person does it in the window (rule of 11.12.2026: in the VMs the window, not
+    the API): a new chat, its folder »arbeit« through »Anderer Ordner …«, the model, Wissen and
+    Skills in the bar, each message typed and sent; the guest waits for each answer."""
+    steps = [{"fenster": True}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 3},
+             {"klicke": "Persönlicher Ordner", "rechtes": True}, {"klicke": "Anderer Ordner"},
+             {"ordner_waehlen": "{arbeit}"}, {"pruefe_text": "arbeit", "max_s": 10},
+             {"modell": model_name}]
+    steps += switches(args.get("start") or {})
+    for n, msg in enumerate(args["nachrichten"], 1):
+        if n > 1:
+            steps += switches(msg.get("vorher") or {})
+        steps += [{"nachricht": msg["text"]}, {"warte_antwort": n}, {"screenshot": "antwort-%d" % n}]
+    return steps
+
+
 out = [{"id": "vor-skills-wissen", "title": "Voraussetzung: beide Sammlungen (auf Anfrage) und die vier Skills da",
         "platforms": "both", "requires": ["router"], "limit_s": 150,
         "expected": "Abnahme Filialhandbuch und Abnahme Produkte auf Anfrage; Wissen, Erklären, Dokumente gestalten, Office-Dateien nicht aus", "code": "c_vor"}]
 for model, short, name in M:
     for id, title, expected, args, heavy in B:
         turns = len(args["nachrichten"])
-        c = {"id": "%s-%s" % (id, short), "title": "%s (%s)" % (title, name), "platforms": "both", "requires": ["router", "pii"],
-             "expected": expected, "code": "c_chat", "args": dict(args, modell=model)}
+        c = {"id": "%s-%s" % (id, short), "title": "%s (%s)" % (title, name), "platforms": "both", "requires": ["router", "pii", "host"],
+             "expected": expected, "code": "gui", "pruefe": "p_chat", "args": dict(args, modell=model),
+             "schritte": window_steps(args, name)}
+        # the window adds about two minutes (folder, model, bar, typing, a screenshot after each step)
         if short == "canto":
-            c["limit_s"] = 420 if heavy or turns > 1 else 300
+            c["limit_s"] = (420 if heavy or turns > 1 else 300) + 120
             c["lang"] = "Canto 4 rechnet lokal; ein Weg mit Skill, Wissen und Werkzeugen braucht mehrere Minuten"
         elif heavy or turns > 1:
-            c["limit_s"] = 300
+            c["limit_s"] = 300 + 120
             c["lang"] = "mehrere Runden oder ein Dokument mit Skill und Wissen"
         else:
-            c["limit_s"] = 180
+            c["limit_s"] = 180 + 120
+            c["lang"] = "im Fenster: neuer Chat, Ordner, Modell und Leiste vor der Antwort"
         out.append(c)
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "faelle.json"), "w", encoding="utf-8") as f:
     f.write('{"faelle": [\n' + ",\n".join("  " + json.dumps(c, ensure_ascii=False) for c in out) + "\n]}\n")

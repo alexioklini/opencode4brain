@@ -7,6 +7,11 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
 
 ## Regeln
 
+- **In den VMs wird das Fenster getestet** (feste Regel seit 11.12.2026). Ein Fall bedient die App
+  wie ein Mensch (`abnahme-gui` vom iMac aus, Abschnitt »GUI-Fälle«). Die Schnittstelle der App nur
+  zum Vorbereiten, zum Warten im Gast und zur Diagnose – oder für einen Fall, bei dem das Fenster
+  nicht geht oder zu fehleranfällig ist; das steht dann mit Grund am Fall. Reine Schnittstellen-
+  Tests brauchen keine VM, sie laufen in der Entwicklungsumgebung.
 - **Ein Fall je InfraScout-Auftrag.** Nach jedem Fall werden Ausgabe, Protokoll und Dateien
   angesehen, erst dann kommt der nächste. `--alle` ist nur für die Entwicklung.
 - **Nur erfundene Daten** (`<bereich>/daten/`): erfundene Namen, Konten, Adressen.
@@ -134,6 +139,18 @@ Canto 4 (`-rhapsody`, `-canto`; `make_faelle.py` schreibt `faelle.json`, damit b
 dieselben Fälle haben). Ein Fall ist ein echter Chat im Ordner `<abn>/skills-wissen/arbeit` mit
 den Arbeitsdateien aus `daten/arbeit` (Konditionen und Preisliste als Excel, ein Kundenschreiben als
 Word); die PII-Vorgabe steht währenddessen auf »Automatisch schützen« und danach wie vorher.
+
+**Im Fenster** (seit 11.12.2026; bis Beta 103 liefen die Fälle nur über die Schnittstelle): Jeder
+Fall ist ein GUI-Fall. `abnahme-gui` klickt »Neuer Chat«, über den Ordner in der Leiste »Anderer
+Ordner …« den Ordner `arbeit` (Schritt `ordner_waehlen`), wählt das Modell am Knopf unter der
+Eingabe (`modell`), schaltet Wissen und Skills in der Leiste über dem Chat (»Wissen«, »Skills«,
+der Eintrag, Escape), tippt jede Nachricht und sendet sie (`nachricht`). Ob ein Modell mit seinen
+Werkzeugen fertig ist, sieht man im Fenster nicht sicher: `warte_antwort` wartet im Gast
+(`abnahme.py --warte <bereich>/<id> --runde n`, `gui_warte`) auf die Antwort, mit denselben Grenzen
+wie unten (Rückfrage, Websuche, vier Web-Aufrufe). Die Prüfung `p_chat` liest danach den Chat des
+Fensters (der neueste neue im Ordner `arbeit`) und prüft jede Runde wie bisher; eine Antwort von
+einem anderen Modell heißt hier: im Fenster falsch gewählt. `c_chat` (die Schnittstelle) bleibt
+für die Entwicklungsumgebung.
 
 Sammlungen (beide »auf Anfrage«: ein Chat hat sie nur, wenn der Fall sie einschaltet):
 »Abnahme Filialhandbuch« (Filiale Seebrück, Kartentausch, Notfallplan als PDF) und »Abnahme
@@ -289,7 +306,11 @@ Die Admin-Oberfläche des LLM-Routers zeigt unter „Tests“ jeden Fall, auch w
 Zeile für Zeile, Ergebnis, Dauer, fehlgeschlagene Prüfungen, Kennzahlen, Bildschirmfotos und die
 übrigen Dateien (Word, PDF, HTML nur zum Herunterladen); dazu den Katalog aller Fälle, die
 Unit-Tests und eine Übersicht Testsuite × VM für den neuesten Beta-Stand (Router 0.1.293,
-`docs/tests.md` im Router-Repo). Senden ist freiwillig und ändert nie das Ergebnis eines Falls.
+`docs/tests.md` im Router-Repo). Senden ist freiwillig und ändert nie das Ergebnis eines Falls. Jeder Fall
+nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`planned`, ab Router
+0.1.294): der Lauf zeigt seine Gesamtzahl vom ersten Fall an und bleibt »Läuft«, bis alle da sind
+(»Unvollständig«, wenn er vorher verstummt) – nicht mehr erst »2/3«, dann »8/18«, und kein
+»Fehlgeschlagen« zwischen zwei »Läuft«.
 
 - **Wer senden darf:** nur ein Nutzer, bei dem ein Admin im Router unter „Nutzer“ „Darf
   Testergebnisse melden“ angehakt hat – `abnahme-mac`, `abnahme-win` und der Entwickler. Gesendet

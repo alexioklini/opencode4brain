@@ -53,7 +53,10 @@ type caseDef struct {
 
 // Kinds of steps (the first key of a step that is one of them).
 var stepKinds = []string{"fenster", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
-	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte"}
+	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht"}
+
+// models: the names the chat's model button may show (the router's names without suffixes, stable 63)
+var models = []string{"Rhapsody 4.1", "Canto 4", "Epos 5.3"}
 
 func stepKind(s map[string]any) string {
 	for _, k := range stepKinds {
@@ -285,6 +288,9 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 // fileDialog: the title of the app's own file dialog (macOS and Windows).
 const fileDialog = "Datei für Brain-Agent wählen"
 
+// folderDialog: the same for a folder (»Anderer Ordner …« of a chat).
+const folderDialog = "Ordner für Brain-Agent wählen"
+
 var promptRE = regexp.MustCompile(`(?i)(darf .{0,80}(zugreifen|steuern)|möchte .{0,80}(zugreifen|steuern)|would like to (access|control)|nicht erlauben|don.t allow)`)
 
 // systemPrompt: the question on the screen (its lines read as one text, the text recognition
@@ -333,6 +339,7 @@ func screenHas(boxes []textBox, target string) bool {
 // ---- the driver --------------------------------------------------------------------------------
 
 type driver struct {
+	planned  int // the cases of the area on this platform: the run's total on the router from its first case
 	o        osm
 	plat     string
 	area, id string
@@ -625,8 +632,8 @@ func (d *driver) describe(s map[string]any) string {
 		return k + " „" + strings.ReplaceAll(t, "\n", "⏎") + "“"
 	case "taste":
 		return "Taste " + d.fill(str(s, "taste"))
-	case "datei_waehlen":
-		return "Datei wählen " + d.fill(str(s, "datei_waehlen"))
+	case "datei_waehlen", "ordner_waehlen":
+		return map[string]string{"datei_waehlen": "Datei", "ordner_waehlen": "Ordner"}[k] + " wählen " + d.fill(str(s, k))
 	case "warte_auf_text":
 		return "warte auf „" + str(s, k) + "“"
 	case "warte_bis_weg":
@@ -641,6 +648,16 @@ func (d *driver) describe(s map[string]any) string {
 		return "Bildschirmfoto " + str(s, k)
 	case "warte":
 		return fmt.Sprintf("warte %.0f s", num(s, k, 1))
+	case "modell":
+		return "Modell " + str(s, k)
+	case "nachricht":
+		t := d.fill(str(s, k))
+		if utf8.RuneCountInString(t) > 40 {
+			t = string([]rune(t)[:40]) + "…"
+		}
+		return "Nachricht „" + t + "“ senden"
+	case "warte_antwort":
+		return fmt.Sprintf("warte im Gast auf die Antwort von Runde %.0f", num(s, k, 1))
 	}
 	return "unbekannter Schritt"
 }
@@ -832,12 +849,16 @@ func (d *driver) do(s map[string]any) error {
 		return d.textField(str(s, k))
 	case "taste":
 		return d.key(str(s, k))
-	case "datei_waehlen":
+	case "datei_waehlen", "ordner_waehlen":
 		path := d.fill(str(s, k))
+		title := fileDialog
+		if k == "ordner_waehlen" {
+			title = folderDialog
+		}
 		// keys only into the file dialog: typed into the window they would press its buttons
 		// (acceptance beta 73, mac: a stray »return« may have hit »Aufnehmen« – the microphone
 		// question of the system came up with the dialog still open)
-		if err := d.waitText(fileDialog, true, 10); err != nil {
+		if err := d.waitText(title, true, 10); err != nil {
 			return fmt.Errorf("der Dateidialog öffnete sich nicht: %v", err)
 		}
 		if d.plat == "mac" {
@@ -863,12 +884,19 @@ func (d *driver) do(s map[string]any) error {
 			for try := 0; try < 6 && seen < 2; try++ {
 				time.Sleep(d.pause)
 				boxes, err := d.o.text()
-				if err != nil || !screenHas(boxes, fileDialog) {
+				if err != nil || !screenHas(boxes, title) {
 					return nil
 				}
 				seen++
 			}
 			return d.key("return")
+		}
+		if k == "ordner_waehlen" {
+			// Windows: the path and return go into the folder; »Ordner auswählen« takes it
+			time.Sleep(d.pause)
+			if boxes, err := d.o.text(); err == nil && screenHas(boxes, title) {
+				return d.clickText("Ordner auswählen", "knopf", map[string]any{})
+			}
 		}
 		return nil
 	case "warte_auf_text":
@@ -910,8 +938,56 @@ func (d *driver) do(s map[string]any) error {
 	case "warte":
 		time.Sleep(time.Duration(num(s, k, 1) * float64(time.Second)))
 		return nil
+	case "modell":
+		return d.chooseModel(str(s, k))
+	case "nachricht":
+		// the chat's input has the focus after a new chat and after Escape closed a window of the bar
+		if err := d.typeText(d.fill(str(s, k))); err != nil {
+			return err
+		}
+		time.Sleep(d.pause)
+		return d.key("return")
+	case "warte_antwort":
+		// the window cannot tell when a model is done with its tools: the guest waits on the
+		// chat the window opened (abnahme.py --warte, skills-wissen gui_warte)
+		return d.guestRun("--warte", d.area+"/"+d.id, "--runde", strconv.Itoa(int(num(s, k, 1))))
 	}
 	return fmt.Errorf("unbekannter Schritt %v", s)
+}
+
+// chooseModel: the model of the new chat, chosen at the model button under the input as a person
+// does – the button shows the current one; clicked, a list with a search opens; the name typed and
+// taken with return; afterwards the button shows it.
+func (d *driver) chooseModel(name string) error {
+	boxes, err := d.o.text()
+	if err != nil {
+		return err
+	}
+	var shown string
+	for _, m := range models {
+		if m != name && screenHas(boxes, m) {
+			shown = m
+		}
+	}
+	if shown == "" {
+		if screenHas(boxes, name) {
+			d.say("  schon gewählt: %s", name)
+			return nil
+		}
+		return fmt.Errorf("kein Modell zu sehen (%s)", strings.Join(models, ", "))
+	}
+	if err := d.clickText(shown, "auswahl", map[string]any{"rechtes": true, "oeffnet": true}); err != nil {
+		return err
+	}
+	time.Sleep(d.pause)
+	if err := d.typeText(name); err != nil {
+		return err
+	}
+	time.Sleep(d.pause)
+	if err := d.key("return"); err != nil {
+		return err
+	}
+	return d.waitText(name, true, 10)
 }
 
 // guestRun: abnahme.py in the guest, as the user at the screen; its lines are shown as they come.
@@ -990,7 +1066,7 @@ func (d *driver) run() int {
 	d.say("Schritt %d/%d: im Gast vorbereiten (Einstellungen, PII-Entscheidungen, Dateien)", d.n, d.total)
 	err := d.guestRun("--vorbereite", d.area+"/"+d.id)
 	// the run on the router belongs to the serial the guest just named
-	d.rep.start(d.area, d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial)
+	d.rep.start(d.area, d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial, d.planned)
 	if err != nil {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
 		return d.finish()
@@ -1237,6 +1313,8 @@ func run(argv []string, out io.Writer) int {
 	if *gOut != "" {
 		guestOut = *gOut
 	}
+	// the work folder of the chat cases (skills-wissen: <abn>/skills-wissen/arbeit)
+	vars["arbeit"] = vars["abn"] + vars["sep"] + "skills-wissen" + vars["sep"] + "arbeit"
 	vars["text"] = textOf(bank, c.Args)
 	if cl, _ := bank["cloud"].(map[string]any); cl != nil {
 		vars["cloudtext"], _ = cl["text"].(string)
@@ -1252,6 +1330,11 @@ func run(argv []string, out io.Writer) int {
 		guest: guestCommand(*plat, *gPy, *gScript, guestOut), out: out, report: &bytes.Buffer{}, t0: time.Now(),
 		poll: time.Second, lookup: 15 * time.Second, pause: 1500 * time.Millisecond, rep: newReporter(*berichtOrdner)}
 	d.deadline = d.t0.Add(time.Duration(limit) * time.Second)
+	for _, x := range cases {
+		if x.Plat == "both" || x.Plat == *plat {
+			d.planned++
+		}
+	}
 	if os.Getenv("ABNAHME_GUI_SCHNELL") != "" { // the self-test
 		d.poll, d.pause, d.lookup = 20*time.Millisecond, 10*time.Millisecond, 500*time.Millisecond
 	}
