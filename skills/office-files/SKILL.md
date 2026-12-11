@@ -1,6 +1,6 @@
 ---
 name: office-files
-description: Read and change EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". Not for a NEW Word, PowerPoint or PDF document (Merkblatt, Bericht, Präsentation): that is skill office-create when it is in your list of skills.
+description: Read and change EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". A NEW Word, PowerPoint or PDF document (Merkblatt, Bericht, Präsentation) is skill office-create when it is in your list of skills; when it is not, this one.
 ---
 
 # Office and PDF files
@@ -43,7 +43,7 @@ Not installed: PyMuPDF, OCR, LibreOffice.
 
 ## Creating and changing
 
-A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python – but only if it is in your list of skills. If it is not, it is switched off for this chat: do not call it and do not look for its files; write the document with `python-docx` / `python-pptx` as below, plain but complete. The rest of this section is for Excel and for changing files.
+A new Word, PowerPoint or PDF document: load the skill **office-create** (one Markdown file, a designed result) instead of writing Python – but only if it is in your list of skills. If it is not, it is switched off for this chat: do not call it and do not look for its files; write the document with `python-docx` / `python-pptx` as below, plain but complete: one short script, headings and paragraphs, no own styles or helpers. The rest of this section is for Excel and for changing files.
 
 Write a short script to a file (`write`, in the helper folder) and run it with the `shell` tool: `__PYTHON__ script.py`. Not `-c "…"` with several lines (the quoting breaks), and not the `execute` tool (it runs JavaScript, not Python).
 

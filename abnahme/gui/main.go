@@ -292,6 +292,32 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 	return list[0], true
 }
 
+// newText: the lines of boxes that were not on the screen in base (same text, about the same place).
+func newText(boxes, base []textBox) []textBox {
+	out := make([]textBox, 0, len(boxes))
+	for _, b := range boxes {
+		// the same line, or what is left of it beside the popup (a part of it, read anew)
+		old := slices.ContainsFunc(base, func(o textBox) bool {
+			if abs(o.Y-b.Y) > 16 || o.X > b.X+b.Width || b.X > o.X+o.Width {
+				return false
+			}
+			a, c := norm(o.Text), norm(b.Text)
+			return a == c || (c != "" && strings.Contains(a, c)) || (a != "" && strings.Contains(c, a))
+		})
+		if !old {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
 // A question of the system (macOS: »Darf „Brain Setup“ auf dein Mikrofon zugreifen?«, Windows:
 // »… auf Ihr Mikrofon zugreifen?«) takes the focus: the driver never answers it (the answer would
 // stay for the app), it stops with a clear message.
@@ -374,6 +400,11 @@ type driver struct {
 	// the router's page »Tests« (bericht.go), nil without --bericht; the guest names the serial
 	rep             *reporter
 	channel, serial string
+	// the screen's text before a popup of the bar opened (step with »merke«): a row of the popup
+	// (»neu«) is looked for only in text that came with it, never in the chat's text behind it
+	// (beta 105, mac-test: »Abnahme Produkte« was clicked in the first answer, not in the popup)
+	base []textBox
+	skip []textBox
 }
 
 // standLine: the guest's »Stand: beta 98« in --vorbereite (lib/runner.py prepare_gui).
@@ -452,7 +483,11 @@ func (d *driver) look(target, role, pick string, nr int, wait time.Duration) (hi
 		if err != nil {
 			lastErr = err
 		}
-		if h, ok := find(els, boxes, target, role, pick, nr); ok {
+		seen := boxes
+		if d.skip != nil {
+			seen = newText(boxes, d.skip)
+		}
+		if h, ok := find(els, seen, target, role, pick, nr); ok {
 			return h, boxes, nil
 		}
 		if time.Now().After(end) {
@@ -689,9 +724,22 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 			pick = "rechtes-wort"
 		}
 	}
-	h, _, err := d.look(target, role, pick, int(num(s, "nr", 0)), time.Duration(num(s, "max_s", d.lookup.Seconds())*float64(time.Second)))
+	if flag1(s, "neu") {
+		if d.base == nil {
+			return fmt.Errorf("„%s“: kein Popup gemerkt (Schritt mit »merke« davor)", target)
+		}
+		d.skip = d.base
+	}
+	h, boxes, err := d.look(target, role, pick, int(num(s, "nr", 0)), time.Duration(num(s, "max_s", d.lookup.Seconds())*float64(time.Second)))
+	d.skip = nil
 	if err != nil {
+		if flag1(s, "neu") {
+			return fmt.Errorf("%v (gesucht nur im Text, der mit dem Popup kam)", err)
+		}
 		return err
+	}
+	if flag1(s, "merke") {
+		d.base = boxes
 	}
 	d.say("  gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
 	count := 1

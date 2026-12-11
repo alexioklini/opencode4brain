@@ -622,3 +622,25 @@ func TestWordSkipsAPath(t *testing.T) {
 		t.Fatalf("got %+v %v", h, ok)
 	}
 }
+
+func TestAPopupRowIsLookedForOnlyInTextThatCameWithThePopup(t *testing.T) {
+	// beta 105, mac-test: »Abnahme Produkte« was clicked in the first answer, not in the popup
+	base := []textBox{
+		{Text: "• Wissen O", X: 1707, Y: 176, Width: 172, Height: 29},
+		{Text: "Die Sammlung Abnahme Produkte nennt 15 EUR.", X: 1500, Y: 1055, Width: 700, Height: 24},
+	}
+	now := []textBox{
+		{Text: "• Wissen O", X: 1707, Y: 176, Width: 172, Height: 29},
+		{Text: "Wissen in diesem Chat", X: 1400, Y: 420, Width: 260, Height: 24},
+		{Text: "Abnahme Produkte", X: 1420, Y: 520, Width: 210, Height: 24},
+		// the answer's line beside the popup, read anew in part
+		{Text: "Abnahme Produkte nennt 15 EUR.", X: 1800, Y: 1058, Width: 400, Height: 24},
+	}
+	h, ok := find(nil, newText(now, base), "Abnahme Produkte", "", "rechtes", 0)
+	if !ok || h.y != 520+24/2 {
+		t.Fatalf("got %+v %v", h, ok)
+	}
+	if _, ok := find(nil, newText(base, base), "Abnahme Produkte", "", "rechtes", 0); ok {
+		t.Fatal("a line that was there before counts")
+	}
+}

@@ -209,6 +209,9 @@ class Case(unittest.TestCase):
         ], finish="tool-calls")]})
         self.assertEqual([c["failed"] for c in calls], [False, False])
         self.assertTrue(calls[0]["refused"])
+        # wiki.py through shell variables counts as asked (mac-test)
+        cmd = 'W=/py/python3; S="/c/skills/llm-wiki/scripts/wiki.py"; "$W" "$S" search "Seebrück"'
+        self.assertEqual(F.wiki_cmd({"name": "shell", "input": {"command": cmd}, "failed": False})["sub"], "search")
 
     def test_false_alarms_of_beta_102_are_gone(self):
         quellen = os.path.join(F.root(), "quellen", "produkte")

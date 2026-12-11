@@ -147,7 +147,8 @@ Eingabe (`modell`), schaltet Wissen und Skills in der Leiste über dem Chat (»W
 der Eintrag, Escape), tippt jede Nachricht und sendet sie (`nachricht`). Ob ein Modell mit seinen
 Werkzeugen fertig ist, sieht man im Fenster nicht sicher: `warte_antwort` wartet im Gast
 (`abnahme.py --warte <bereich>/<id> --runde n`, `gui_warte`) auf die Antwort, mit denselben Grenzen
-wie unten (Rückfrage, Websuche, vier Web-Aufrufe). Die Prüfung `p_chat` liest danach den Chat des
+wie unten (Rückfrage, Websuche, vier Web-Aufrufe); eine angehaltene Runde beendet den Fall nicht,
+das Fenster sendet die nächste trotzdem, und sie wird mitgeprüft. Die Prüfung `p_chat` liest danach den Chat des
 Fensters (der neueste neue im Ordner `arbeit`) und prüft jede Runde wie bisher; eine Antwort von
 einem anderen Modell heißt hier: im Fenster falsch gewählt. `c_chat` (die Schnittstelle) bleibt
 für die Entwicklungsumgebung.
@@ -238,6 +239,10 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   Ergebnis zu ändern – etwa „Nicht erlauben“ nach `gui-audio`. `oeffnet` bei `klicke` (bei `rolle`
   Auswahl immer): der Klick muss eine Liste öffnen – `true` = der Bildschirm ändert sich, ein Text =
   dieser erscheint; sonst neues Bildschirmfoto, neue Suche, neuer Klick (höchstens drei).
+  `rechtes` nimmt den Treffer am weitesten rechts (auch als Teil einer Zeile), mit `wort` nur, wenn
+  das Ziel dort als eigenes Wort steht. `merke` hält den Bildschirmtext vor dem Klick fest (Knöpfe
+  »Wissen«/»Skills«, die ein Popup öffnen); `neu` sucht danach nur in Text, der mit dem Popup kam –
+  sonst traf eine Zeile wie »Abnahme Produkte« den Chattext dahinter (Beta 105, mac-test).
 - Ausgangslage vor dem ersten Schritt: zweimal Escape; ist noch ein Dateidialog oder eine
   PII-Prüfung eines früheren Falls offen, weitere Escape. Ist eine Abfrage des Systems offen
   („Darf „Brain Setup“ auf dein Mikrofon zugreifen?“), endet der Fall sofort mit dieser Meldung –

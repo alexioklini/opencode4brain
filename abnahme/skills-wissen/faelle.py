@@ -60,7 +60,9 @@ FEHLVERSUCHE_MAX = 1
 FAILED_OUTPUT = re.compile(r"No such file or directory|command not found|is not recognized as|can't open file|"
                            r"Traceback \(most recent call last\)|ModuleNotFoundError[^\n]*|ImportError[^\n]*|Permission denied")
 # python … wiki.py <command> (any interpreter, quoted or not)
-WIKI_RUN = re.compile(r"(?:python[\w.]*(?:\.exe)?|py(?:\s+-3)?)[\"']?\s+[\"']?[^\s\"']*wiki\.py[\"']?\s+([a-z][\w-]*)")
+WIKI_RUN = re.compile(r"(?:python[\w.]*(?:\.exe)?|py(?:\s+-3)?)[\"']?\s+[\"']?[^\s\"']*wiki\.py[\"']?\s+([a-z][\w-]*)"
+                      # or through shell variables set in the same command: W=python; S=…/wiki.py; "$W" "$S" search (beta 105, mac-test)
+                      r"|(?:^|(?<=[\s;&|(]))[\"']?\$\{?\w+\}?[\"']?\s+[\"']?\$\{?\w+\}?[\"']?\s+(search|grep|files|page|pages|chat|list|status|sync)\b")
 # looking for a skill's files instead of loading the skill: find/ls/cat/dir over SKILL.md or a skills folder
 SKILL_HUNT = re.compile(r"(?:\bfind\b|\bls\b|\bcat\b|\bdir\b|Get-ChildItem|\bwhere\b|\bwhich\b)[^|;&]*(?:SKILL\.md|[/\\]skills(?=[/\\\s\"']|$)|wiki\.py|doc2md|mkdoc)", re.I)
 # searching files in the shell
@@ -302,7 +304,7 @@ def wiki_cmd(call):
     cmd = str((call["input"] or {}).get("command") or "")
     if call["name"] not in ("shell", "bash") or "wiki.py" not in cmd:
         return None
-    subs = WIKI_RUN.findall(cmd)  # every run of the line: `guard …; python … wiki.py search …`
+    subs = [a or b for a, b in WIKI_RUN.findall(cmd)]  # every run of the line: `guard …; python … wiki.py search …`
     if not subs:
         return None
     # refused (off_in_chat): it asked, but got nothing of the collection (beta 102 counted it as asked)
@@ -776,9 +778,12 @@ def p_chat(app, rep, fall, job):
         if not judge_turn(rep, i, msg, t, took, numbers, seen):
             break
     judge_end(rep, numbers)
+    job["found"] = numbers  # abschluss lists each failed call and detour (beta 105: only their number)
     return numbers
 
 
 def abschluss(app, rep, fall, found):
+    if isinstance(found, dict) and isinstance(found.get("found"), dict):
+        found = found["found"]  # a window case: what p_chat measured
     if isinstance(found, dict) and (found.get("fehlversuche") or found.get("umwege")):
         rep.block("Fehlversuche und Umwege", "\n".join(found.get("fehlversuche", []) + found.get("umwege", [])))

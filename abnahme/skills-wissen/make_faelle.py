@@ -121,13 +121,13 @@ def switches(what):
     steps = []
     wissen = what.get("wissen", []) + what.get("wissen_an", []) + what.get("wissen_aus", [])
     if wissen:
-        steps.append({"klicke": "Wissen", "rechtes": True, "wort": True})
-        steps += [{"klicke": COLLECTION[x], "rechtes": True} for x in wissen]
+        steps.append({"klicke": "Wissen", "rechtes": True, "wort": True, "merke": True})
+        steps += [{"klicke": COLLECTION[x], "rechtes": True, "neu": True} for x in wissen]
         steps.append({"taste": "escape"})
     skills = what.get("skills_an", []) + what.get("skills_aus", [])
     if skills:
-        steps.append({"klicke": "Skills", "rechtes": True, "wort": True})
-        steps += [{"klicke": SKILL_TITLE[x], "rechtes": True} for x in skills]
+        steps.append({"klicke": "Skills", "rechtes": True, "wort": True, "merke": True})
+        steps += [{"klicke": SKILL_TITLE[x], "rechtes": True, "neu": True} for x in skills]
         steps.append({"taste": "escape"})
     return steps
 
@@ -136,7 +136,7 @@ def window_steps(args, model_name):
     """The case as a person does it in the window (rule of 11.12.2026: in the VMs the window, not
     the API): a new chat, its folder »arbeit« through »Anderer Ordner …«, the model, Wissen and
     Skills in the bar, each message typed and sent; the guest waits for each answer."""
-    steps = [{"fenster": True}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 3},
+    steps = [{"fenster": True}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 6},
              {"klicke": "Persönlicher Ordner", "rechtes": True}, {"klicke": "Anderer Ordner"},
              {"ordner_waehlen": "{arbeit}"}, {"pruefe_text": "arbeit", "max_s": 10},
              {"modell": model_name}]
