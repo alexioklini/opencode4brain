@@ -33,6 +33,8 @@ Suiten je Bereich, die volle und die kurze), und der Lauf zählt nur deren Fäll
   zum Vorbereiten, zum Warten im Gast und zur Diagnose – oder für einen Fall, bei dem das Fenster
   nicht geht oder zu fehleranfällig ist; das steht dann mit Grund am Fall. Reine Schnittstellen-
   Tests brauchen keine VM, sie laufen in der Entwicklungsumgebung.
+- **Vor jedem Bereich `--aufraeumen`**, auch in der kurzen Abnahme: sonst bleibt etwa eine Sammlung
+  aus `wissen` im nächsten Bereich eingeschaltet (Beta 107, mac-test: `wissen-aus` las sie).
 - **Ein Fall je InfraScout-Auftrag.** Nach jedem Fall werden Ausgabe, Protokoll und Dateien
   angesehen, erst dann kommt der nächste. `--alle` ist nur für die Entwicklung.
 - **Nur erfundene Daten** (`<bereich>/daten/`): erfundene Namen, Konten, Adressen.

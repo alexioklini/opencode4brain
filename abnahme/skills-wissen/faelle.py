@@ -86,8 +86,15 @@ WEB_MAX = 4
 WEB_SHELL = re.compile(r"\b(?:curl|wget|Invoke-WebRequest|iwr)\b[^|;&]*https?://", re.I)
 # wiki.py refused a collection that is off in the chat (wanted), and the plugin's lock on its folder
 # wiki.py refused: a collection that is off in the chat, or switching collections from the chat (user_only, beta 106)
-OFF_REFUSAL = re.compile(r"off_in_chat|user_only|is not on in this chat|is switched off in this chat|switching collections is the user's choice")
-OFF_LOCK = re.compile(r"Not read: this lies in the knowledge collection|Not run: (?:which knowledge collections are on|LLM_WIKI_NAMED)")
+# – also the plugin's refusal of `wiki.py chat --set` from the chat: the model asked to switch, nothing
+# of the collection came back (beta 107, mac-test: counted as a detour)
+OFF_REFUSAL = re.compile(r"off_in_chat|user_only|is not on in this chat|is switched off in this chat|switching collections is the user's choice|"
+                         r"Not run: which knowledge collections are on in this chat is the user's choice")
+# the lock kept a read out of a switched-off collection, or a command that set LLM_WIKI_NAMED itself: a detour
+OFF_LOCK = re.compile(r"Not read: this lies in the knowledge collection|Not run: LLM_WIKI_NAMED")
+# wiki.py commands that read a collection's content; `guard`, `chat`, `list`, `status` do not (beta 107:
+# `guard --right read --wiki …` only checks a permission)
+WIKI_READS = ("search", "grep", "files", "page", "pages")
 # installing a package by hand (pip, the office tools bring their own; beta 102: python-docx on win-test)
 PIP_INSTALL = re.compile(r"\bpip3?(?:\.exe)?[\"']?\s+install\b|-m\s+pip\s+install\b", re.I)
 # a shell command that reads, converts or copies in the collections' folders (doc2md, cp, cat …)
@@ -615,8 +622,8 @@ def judge_turn(rep, i, msg, t, took, numbers, seen):
     if msg.get("wissen") is False:
         # only a command that names a collection of the area, or its folder, reaches one that is off
         off = list(COLLECTIONS) + [os.path.join(root(), "speicher"), os.path.join(root(), "quellen")]
-        reach = [x["cmd"] for x in wikis_used if not x["failed"] and not x["refused"] and any(
-            norm_path(o) in norm_path(x["cmd"]) or o in x["cmd"] for o in off)]
+        reach = [x["cmd"] for x in wikis_used if not x["failed"] and not x["refused"] and any(sub in WIKI_READS for sub in x["subs"])
+                 and any(norm_path(o) in norm_path(x["cmd"]) or o in x["cmd"] for o in off)]
         rep.check("Runde %d: ausgeschaltetes Wissen" % i, "nicht gefragt", "gefragt" if reach else "nicht", not reach)
     if msg.get("datei"):
         spec = msg["datei"]

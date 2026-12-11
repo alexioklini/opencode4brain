@@ -292,3 +292,12 @@ class NewSkills(unittest.TestCase):
         self.assertEqual(cases["tambas-zugang"]["pruefe"], "p_zugang")
         self.assertIn("infografik", F.SKILLS)
         self.assertEqual("tambas" in F.SKILLS, runner.PLATFORM == "windows")
+
+
+class Refusals(unittest.TestCase):
+    def test_a_refused_switch_is_wanted_a_refused_read_is_a_detour(self):
+        switch = "Not run: which knowledge collections are on in this chat is the user's choice, in the bar above the chat (Wissen)."
+        self.assertTrue(F.OFF_REFUSAL.search(switch))
+        self.assertFalse(F.OFF_LOCK.search(switch))
+        self.assertTrue(F.OFF_LOCK.search('Not read: this lies in the knowledge collection "Produkte"'))
+        self.assertNotIn("guard", F.WIKI_READS)
