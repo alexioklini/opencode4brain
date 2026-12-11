@@ -38,7 +38,7 @@ function loadFaeh(kind) {
     .catch(function (e) { d[kind] = d[kind] || { list: [], mayAdd: false }; d.error[kind] = e.message; })
     .then(function () {
       // A field the user went on to keeps the cursor when the page is drawn anew.
-      var at = document.activeElement, field = at && /^f[cs]-/.test(at.id || '') ? at.id : '';
+      var at = document.activeElement, field = at && /^f[csa]-/.test(at.id || '') ? at.id : '';
       drawSide();
       redrawPage([kind, F[kind].one]);
       if (field && $(field)) $(field).focus();
@@ -103,7 +103,7 @@ function faehPage(kind) {
   var list = rows.length ? '<div class="card list-card">' + rows.map(function (x) {
     var st = kind === 'connectors' && x.mode !== 'off' && F_STATE[x.state] ? ' · ' + F_STATE[x.state][2] : '';
     return '<div class="list-row w-row">' + fIcon(kind) +
-      '<span class="list-main"><b>' + esc(x.name) + '</b><span class="muted">' + fOrigin(x) + st + '</span></span>' +
+      '<span class="list-main" data-fopen="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="muted">' + fOrigin(x) + st + '</span></span>' +
       '<span class="list-side"><select data-fmode-of="' + esc(x.id) + '" aria-label="Im Chat">' + fOptions(F_MODES, x.mode) + '</select></span>' +
       '<button class="btn btn-sm" data-fopen="' + esc(x.id) + '">Öffnen</button></div>';
   }).join('') + '</div>'
@@ -173,24 +173,42 @@ function accessCard(x) {
   if (!x.access || !x.access.length) return '';
   return fSub('Zugangsdaten', '<button class="btn btn-sm" id="fa-save">Speichern</button>') +
     '<div class="card f-rows">' + x.access.map(function (f, i) {
-      var id = 'fa-' + i, v = f.set ? (f.value || '') : (f.default || ''), input;
+      // what was typed and not yet saved stays when the page is drawn anew (beta 107, win-test: a
+      // change elsewhere redrew the page and emptied the fields before »Speichern«)
+      var typed = accessDraft(x)[f.key];
+      var id = 'fa-' + i, v = typed !== undefined ? typed : f.set ? (f.value || '') : (f.default || ''), input;
       if (f.kind === 'bool') input = '<input type="checkbox" id="' + id + '"' + (v === '1' ? ' checked' : '') + '>';
       else input = '<input type="' + (f.kind === 'secret' ? 'password' : f.kind === 'number' ? 'number' : 'text') + '" id="' + id + '" value="' +
-        (f.kind === 'secret' ? '' : esc(v)) + '"' + (f.kind === 'secret' && f.set ? ' placeholder="gespeichert"' : '') + ' autocomplete="off" spellcheck="false">';
+        (f.kind === 'secret' && typed === undefined ? '' : esc(v)) + '"' + (f.kind === 'secret' && f.set ? ' placeholder="gespeichert"' : '') + ' autocomplete="off" spellcheck="false">';
       // the label names its field: a click on it puts the cursor there (people and the acceptance driver)
       return '<div class="f-row"><label for="' + id + '">' + esc(f.label) + '</label><div class="f-val">' + input +
         (f.hint ? '<div class="small muted">' + esc(f.hint) + '</div>' : '') + '</div></div>';
     }).join('') + '</div>';
 }
+function accessDraft(x) {
+  state.faeh.access = state.faeh.access || {};
+  return state.faeh.access[x.id] || {};
+}
 function bindAccess(kind, id, reload) {
   if (!$('fa-save')) return;
+  (fById(kind, id).access || []).forEach(function (f, i) {
+    var el = $('fa-' + i);
+    el.oninput = el.onchange = function () {
+      var all = state.faeh.access = state.faeh.access || {};
+      (all[id] = all[id] || {})[f.key] = f.kind === 'bool' ? (el.checked ? '1' : '0') : el.value;
+    };
+  });
   $('fa-save').onclick = function () {
     var x = fById(kind, id), values = {};
     (x.access || []).forEach(function (f, i) {
       var el = $('fa-' + i);
       values[f.key] = f.kind === 'bool' ? (el.checked ? '1' : '0') : el.value;
     });
-    fCall(kind, 'access', { id: id, values: values }).then(function () { toast('Gespeichert.'); return reload(); })
+    fCall(kind, 'access', { id: id, values: values }).then(function () {
+      if (state.faeh.access) delete state.faeh.access[id];
+      toast('Gespeichert.');
+      return reload();
+    })
       .catch(function (e) { toast(e.message); });
   };
 }
@@ -340,7 +358,7 @@ function loadEvents() {
   return api('GET', 'connectors/events').then(function (res) { state.faeh.events = res.connectors || {}; }, function () { state.faeh.events = state.faeh.events || {}; })
     .then(function () {
       if (JSON.stringify(state.faeh.events) === before) return;
-      var at = document.activeElement, field = at && /^f[cs]-/.test(at.id || '') ? at.id : '';
+      var at = document.activeElement, field = at && /^f[csa]-/.test(at.id || '') ? at.id : '';
       redrawPage(['connector', 'mine']);
       if (field && $(field)) $(field).focus();
       if (state.faeh.eventSheet && $('x-event')) state.faeh.eventSheet();

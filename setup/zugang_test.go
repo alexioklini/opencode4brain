@@ -98,3 +98,23 @@ func TestConnectorAccessFilesExistAndKeepSecrets(t *testing.T) {
 	wantErr(t, e.connectorAccess("andere", nil, p), "Dieser Konnektor braucht keine Zugangsdaten.")
 	wantErr(t, e.connectorAccess("../x", nil, p), connectorGone)
 }
+
+func TestWriteAtomicManyAtOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brain-faehigkeiten.json")
+	errs := make(chan error, 20)
+	for i := 0; i < 20; i++ {
+		go func(i int) { errs <- writeAtomic(path, []byte(strings.Repeat("x", 1000+i)), 0o600) }(i)
+	}
+	for i := 0; i < 20; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err) // one shared temporary file made the others fail (beta 107, win-test)
+		}
+	}
+	if n := len(read(t, path)); n < 1000 || n > 1019 {
+		t.Fatalf("length %d", n)
+	}
+	left, _ := filepath.Glob(path + ".*.tmp")
+	if len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+}

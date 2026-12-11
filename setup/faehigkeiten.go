@@ -183,7 +183,11 @@ func (e *env) saveLevels(l *capLevels) error {
 	if len(l.Info) > 0 {
 		out["connector_info"] = l.Info
 	}
-	return writeJSON(e.capPath(), out) // beside the file, then moved into place
+	err := writeJSON(e.capPath(), out) // beside the file, then moved into place
+	if err != nil {
+		fmt.Fprintf(e.log, "%s %s nicht geschrieben: %v\n", e.now().Format("2006-01-02 15:04:05"), filepath.Base(e.capPath()), err)
+	}
+	return err
 }
 
 // ---- skills ----------------------------------------------------------------------------------
@@ -861,6 +865,7 @@ func (e *env) changeConfig(change func(d *document) error) error {
 		pruneCopies(file + connectorBackup + "*")
 	}
 	if err := writeAtomic(file, []byte(d.text), 0o600); err != nil {
+		fmt.Fprintf(e.log, "%s %s nicht geschrieben: %v\n", e.now().Format("2006-01-02 15:04:05"), filepath.Base(file), err)
 		return errors.New(capFailed)
 	}
 	written, err := os.ReadFile(file)

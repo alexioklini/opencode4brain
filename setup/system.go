@@ -309,17 +309,42 @@ func writeJSON(path string, v any) error {
 }
 
 // writeAtomic writes beside the file and moves the result into place, so that nobody ever
-// reads half a file.
+// reads half a file. Each write has its own temporary file: two requests of the app at once
+// shared »<file>.<pid>.tmp« before (beta 107, win-test). On Windows the move fails while anyone
+// has the target open (Go's own reads, a virus scanner: »Access is denied«), so it is tried again
+// for up to two seconds, and in the end the file is written in place.
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	temp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(temp, data, mode); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(temp, path); err != nil {
+	temp := f.Name()
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(temp, mode)
+	}
+	if err != nil {
 		os.Remove(temp)
+		return err
+	}
+	err = os.Rename(temp, path)
+	for try := 0; err != nil && runtime.GOOS == "windows" && try < 20; try++ {
+		time.Sleep(100 * time.Millisecond)
+		err = os.Rename(temp, path)
+	}
+	if err != nil {
+		os.Remove(temp)
+		if runtime.GOOS == "windows" {
+			if werr := os.WriteFile(path, data, mode); werr == nil {
+				return nil
+			}
+		}
 		return err
 	}
 	return nil
