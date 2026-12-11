@@ -593,3 +593,19 @@ func TestGUICleanUpAfterAFailure(t *testing.T) {
 		t.Errorf("a step after the failure ran:\n%s", out)
 	}
 }
+
+// beta 104, mac-test: the exact »Persönlicher Ordner« under the new chat in the sidebar must not win
+// over the bar above the chat, read as »• Persönlicher Ordner v«.
+func TestRightPrefersTheBarOverAnExactSidebarLine(t *testing.T) {
+	boxes := []textBox{
+		{Text: "Persönlicher Ordner", X: 250, Y: 1180, Width: 120, Height: 20},
+		{Text: "• Persönlicher Ordner v", X: 823, Y: 171, Width: 312, Height: 20},
+	}
+	h, ok := find(nil, boxes, "Persönlicher Ordner", "", "rechtes", 0)
+	if !ok || h.x < 823 {
+		t.Fatalf("got %+v %v", h, ok)
+	}
+	if h, _ := find(nil, boxes, "Persönlicher Ordner", "", "", 0); h.x > 400 {
+		t.Fatalf("without a pick the exact line stays first: %+v", h)
+	}
+}

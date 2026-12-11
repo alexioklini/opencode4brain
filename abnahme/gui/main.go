@@ -222,7 +222,10 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 	}
 	// »linkes«: the sidebar – elements and screen text alike, the one furthest left (beta 84, win-test:
 	// the page's own button »Einstellungen« was an element, the sidebar entry only text)
-	if len(exact) == 0 || pick == "linkes" {
+	// »rechtes« likewise (beta 104, mac-test: the exact »Persönlicher Ordner« under the new chat in
+	// the sidebar won over the bar above the chat, which the text recognition reads as
+	// »• Persönlicher Ordner v«)
+	if len(exact) == 0 || pick == "linkes" || pick == "rechtes" {
 		for _, b := range boxes {
 			line := norm(b.Text)
 			if line == want {
@@ -243,7 +246,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		exact, part = keep(exact), keep(part)
 	}
 	list := exact
-	if len(list) == 0 || pick == "linkes" {
+	if len(list) == 0 || pick == "linkes" || pick == "rechtes" {
 		list = append(append([]hit{}, exact...), part...)
 	}
 	if len(list) == 0 {
@@ -316,6 +319,9 @@ func systemPrompt(boxes []textBox) string {
 }
 
 // Dialogs of the window that an earlier case may have left open.
+// folderButtons: the button that takes the folder in the Windows dialog, German and English
+var folderButtons = []string{"Ordner auswählen", "Select Folder"}
+
 var leftOpen = []string{"Datei für Brain-Agent wählen", "Ordner für Brain-Agent wählen", "PII-Prüfung"}
 
 func screenKey(boxes []textBox) string {
@@ -895,7 +901,13 @@ func (d *driver) do(s map[string]any) error {
 			// Windows: the path and return go into the folder; »Ordner auswählen« takes it
 			time.Sleep(d.pause)
 			if boxes, err := d.o.text(); err == nil && screenHas(boxes, title) {
-				return d.clickText("Ordner auswählen", "knopf", map[string]any{})
+				// the button in the language of Windows (win-test is English: »Select Folder«)
+				for _, name := range folderButtons {
+					if screenHas(boxes, name) {
+						return d.clickText(name, "knopf", map[string]any{})
+					}
+				}
+				return d.clickText(folderButtons[0], "knopf", map[string]any{})
 			}
 		}
 		return nil
