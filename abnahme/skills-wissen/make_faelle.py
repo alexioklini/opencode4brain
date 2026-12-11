@@ -121,12 +121,12 @@ def switches(what):
     steps = []
     wissen = what.get("wissen", []) + what.get("wissen_an", []) + what.get("wissen_aus", [])
     if wissen:
-        steps.append({"klicke": "Wissen", "rechtes": True})
+        steps.append({"klicke": "Wissen", "rechtes": True, "wort": True})
         steps += [{"klicke": COLLECTION[x], "rechtes": True} for x in wissen]
         steps.append({"taste": "escape"})
     skills = what.get("skills_an", []) + what.get("skills_aus", [])
     if skills:
-        steps.append({"klicke": "Skills", "rechtes": True})
+        steps.append({"klicke": "Skills", "rechtes": True, "wort": True})
         steps += [{"klicke": SKILL_TITLE[x], "rechtes": True} for x in skills]
         steps.append({"taste": "escape"})
     return steps

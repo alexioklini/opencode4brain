@@ -609,3 +609,16 @@ func TestRightPrefersTheBarOverAnExactSidebarLine(t *testing.T) {
 		t.Fatalf("without a pick the exact line stays first: %+v", h)
 	}
 }
+
+// beta 105, mac-test: »Wissen« must hit the bar's button, not the path in »Verschoben nach …/skills-wissen/arbeit«.
+func TestWordSkipsAPath(t *testing.T) {
+	boxes := []textBox{
+		{Text: "Verschoben nach /Users/Shared/abn/skills-wissen/arbeit", X: 1540, Y: 418, Width: 698, Height: 24},
+		{Text: "• Wissen O", X: 1707, Y: 176, Width: 172, Height: 29},
+		{Text: "Wissen", X: 250, Y: 700, Width: 80, Height: 20},
+	}
+	h, ok := find(nil, boxes, "Wissen", "", "rechtes-wort", 0)
+	if !ok || h.y != 176+29/2 {
+		t.Fatalf("got %+v %v", h, ok)
+	}
+}

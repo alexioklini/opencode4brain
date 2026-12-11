@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"opencode4brain/abnahme"
@@ -191,6 +192,12 @@ type hit struct {
 // find gives the place of target: an accessibility element with this name (and role), else a line
 // of the screen's text (exact first, else the part of a longer line, by its share of the line).
 func find(els []element, boxes []textBox, target, role string, pick string, nr int, below ...int) (hit, bool) {
+	// »rechtes-wort«: like »rechtes«, but a line counts only with the target as a word in its own
+	// case (beta 105, mac-test: »Wissen« hit the chat's line »Verschoben nach …/skills-wissen/arbeit«)
+	word := pick == "rechtes-wort"
+	if word {
+		pick = "rechtes"
+	}
 	want := norm(target)
 	okRole := func(r string) bool {
 		if role == "" {
@@ -230,7 +237,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 			line := norm(b.Text)
 			if line == want {
 				exact = append(exact, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text", b.X})
-			} else if i := strings.Index(line, want); i >= 0 {
+			} else if i := strings.Index(line, want); i >= 0 && (!word || wordIn(b.Text, target)) {
 				// the share of the line before and in the word, by characters
 				n := utf8.RuneCountInString(line)
 				before, w := utf8.RuneCountInString(line[:i]), utf8.RuneCountInString(want)
@@ -678,6 +685,9 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 	}
 	if flag1(s, "rechtes") { // was never passed on before beta 106 (mac-test: the sidebar was hit)
 		pick = "rechtes"
+		if flag1(s, "wort") {
+			pick = "rechtes-wort"
+		}
 	}
 	h, _, err := d.look(target, role, pick, int(num(s, "nr", 0)), time.Duration(num(s, "max_s", d.lookup.Seconds())*float64(time.Second)))
 	if err != nil {
@@ -1399,4 +1409,26 @@ func run(argv []string, out io.Writer) int {
 		d.poll, d.pause, d.lookup = 20*time.Millisecond, 10*time.Millisecond, 500*time.Millisecond
 	}
 	return d.run()
+}
+
+// wordIn: target stands in line as a word of its own, in the same case.
+func wordIn(line, target string) bool {
+	for i := 0; ; {
+		j := strings.Index(line[i:], target)
+		if j < 0 {
+			return false
+		}
+		j += i
+		before, after := ' ', ' '
+		if j > 0 {
+			before, _ = utf8.DecodeLastRuneInString(line[:j])
+		}
+		if k := j + len(target); k < len(line) {
+			after, _ = utf8.DecodeRuneInString(line[k:])
+		}
+		if !unicode.IsLetter(before) && !unicode.IsDigit(before) && !unicode.IsLetter(after) && !unicode.IsDigit(after) && before != '-' && after != '-' && before != '/' && after != '/' {
+			return true
+		}
+		i = j + len(target)
+	}
 }
