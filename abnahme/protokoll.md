@@ -66,3 +66,19 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-11 | 106 | win-test | pii-modus | 10/10 ok | 05ca74d6-1089-451b-96e6-3dda7e4b393e | keine Wiederholung |
 | 2026-12-11 | 106 | win-test | wissen | 9/9 ok | 05ca74d6-1089-451b-96e6-3dda7e4b393e | keine Wiederholung; abgleichen-und-zusammenfassen ~149 s |
 | 2026-12-11 | 106 | win-test | uebersetzungen | 53/53 ok | 05ca74d6-1089-451b-96e6-3dda7e4b393e | keine Wiederholung; keine Klammerreste |
+| 2026-12-11 | 107 | mac-test | pii-modus-kurz | 4/4 ok | 88dfe39e-910e-4a90-90ce-65032f821e37 | im Router noch unter der vollen Suite gemeldet (abnahme-v107 ohne --kurz) |
+| 2026-12-11 | 107 | mac-test | wissen-kurz | 4/4 ok | 88dfe39e-910e-4a90-90ce-65032f821e37 | – |
+| 2026-12-11 | 107 | mac-test | uebersetzungen-kurz | 8/8 ok | 88dfe39e-910e-4a90-90ce-65032f821e37 | – |
+| 2026-12-11 | 107 | mac-test | skills-wissen-kurz | nicht bestanden (4/5) | 88dfe39e-910e-4a90-90ce-65032f821e37 | wissen-aus: Messung (guard, verweigertes Umschalten) und Reihenfolge ohne --aufraeumen; behoben in abnahme-v108 |
+| 2026-12-11 | 107 | win-test | pii-modus-kurz | 4/4 ok | 18fc07b1-56df-4e19-81f9-9383fdda775a | – |
+| 2026-12-11 | 107 | win-test | wissen-kurz | 4/4 ok | 18fc07b1-56df-4e19-81f9-9383fdda775a | – |
+| 2026-12-11 | 107 | win-test | uebersetzungen-kurz | 8/8 ok | 18fc07b1-56df-4e19-81f9-9383fdda775a | – |
+| 2026-12-11 | 107 | win-test | skills-wissen-kurz | nicht bestanden (4/6) | 18fc07b1-56df-4e19-81f9-9383fdda775a | App-Fehler: Einstellungen unter Windows »Access is denied« (behoben in 108); tambas-zugang: Treiber |
+| 2026-12-11 | 108 | mac-test | pii-modus-kurz | 4/4 ok | 6a46cc1e | 14 min gesamt |
+| 2026-12-11 | 108 | mac-test | wissen-kurz | 4/4 ok | 6a46cc1e | – |
+| 2026-12-11 | 108 | mac-test | uebersetzungen-kurz | 8/8 ok | 6a46cc1e | – |
+| 2026-12-11 | 108 | mac-test | skills-wissen-kurz | 5/5 ok | 6a46cc1e | wissen-kartentausch in der Wiederholung (Modell: Umweg mit cat); infografik SVG+PNG ok |
+| 2026-12-11 | 108 | win-test | pii-modus-kurz | 4/4 ok | b487a39e-47f0-44ce-8442-de19fce131f3 | ~20 min gesamt; Stufe eines Skills wieder änderbar |
+| 2026-12-11 | 108 | win-test | wissen-kurz | 4/4 ok | b487a39e-47f0-44ce-8442-de19fce131f3 | – |
+| 2026-12-11 | 108 | win-test | uebersetzungen-kurz | 8/8 ok | b487a39e-47f0-44ce-8442-de19fce131f3 | – |
+| 2026-12-11 | 108 | win-test | skills-wissen-kurz | 5/6, offen | b487a39e-47f0-44ce-8442-de19fce131f3 | tambas-zugang: Treiber klickte Hinweistexte (Fall behoben: Felder nach Rolle); von Hand alle Felder richtig gespeichert, Passwort nicht im Fenster |
