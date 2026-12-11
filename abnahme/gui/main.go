@@ -676,6 +676,9 @@ func (d *driver) clickText(target, role string, s map[string]any) error {
 	if flag1(s, "linkes") {
 		pick = "linkes"
 	}
+	if flag1(s, "rechtes") { // was never passed on before beta 106 (mac-test: the sidebar was hit)
+		pick = "rechtes"
+	}
 	h, _, err := d.look(target, role, pick, int(num(s, "nr", 0)), time.Duration(num(s, "max_s", d.lookup.Seconds())*float64(time.Second)))
 	if err != nil {
 		return err
