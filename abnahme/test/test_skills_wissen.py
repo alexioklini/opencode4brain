@@ -269,3 +269,26 @@ class Case(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewSkills(unittest.TestCase):
+    def test_png_size_reads_only_a_png(self):
+        d = tempfile.mkdtemp()
+        png = os.path.join(d, "a.png")
+        with open(png, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + (1750).to_bytes(4, "big") + (2170).to_bytes(4, "big") + b"\x08\x06\x00\x00\x00")
+        self.assertEqual(F.png_size(png), (1750, 2170))
+        svg = os.path.join(d, "a.svg")
+        with open(svg, "w") as f:
+            f.write("<svg/>" * 10)
+        self.assertIsNone(F.png_size(svg))
+        shutil.rmtree(d)
+
+    def test_cases_of_the_new_skills(self):
+        cases = {c["id"]: c for c in runner.load_area("skills-wissen")[0]}
+        for model in ("rhapsody", "canto"):
+            self.assertEqual(cases["infografik-prozess-" + model]["args"]["stufen"], {"infografik": "ask"})
+            self.assertEqual(cases["tambas-keine-verbindung-" + model]["platforms"], "windows")
+        self.assertEqual(cases["tambas-zugang"]["pruefe"], "p_zugang")
+        self.assertIn("infografik", F.SKILLS)
+        self.assertEqual("tambas" in F.SKILLS, runner.PLATFORM == "windows")

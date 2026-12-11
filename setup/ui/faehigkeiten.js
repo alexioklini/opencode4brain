@@ -177,7 +177,9 @@ function accessCard(x) {
       if (f.kind === 'bool') input = '<input type="checkbox" id="' + id + '"' + (v === '1' ? ' checked' : '') + '>';
       else input = '<input type="' + (f.kind === 'secret' ? 'password' : f.kind === 'number' ? 'number' : 'text') + '" id="' + id + '" value="' +
         (f.kind === 'secret' ? '' : esc(v)) + '"' + (f.kind === 'secret' && f.set ? ' placeholder="gespeichert"' : '') + ' autocomplete="off" spellcheck="false">';
-      return fRow(esc(f.label), input + (f.hint ? '<div class="small muted">' + esc(f.hint) + '</div>' : ''));
+      // the label names its field: a click on it puts the cursor there (people and the acceptance driver)
+      return '<div class="f-row"><label for="' + id + '">' + esc(f.label) + '</label><div class="f-val">' + input +
+        (f.hint ? '<div class="small muted">' + esc(f.hint) + '</div>' : '') + '</div></div>';
     }).join('') + '</div>';
 }
 function bindAccess(kind, id, reload) {

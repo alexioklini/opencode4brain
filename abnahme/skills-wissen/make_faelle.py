@@ -7,9 +7,9 @@ the guest judges the chat, p_chat). Change the cases here, then run it:
 import os
 
 import json
-B = []  # (id, title, expected, args without modell, heavy)
-def case(id, title, expected, args, heavy=False):
-    B.append((id, title, expected, args, heavy))
+B = []  # (id, title, expected, args without modell, heavy, platforms)
+def case(id, title, expected, args, heavy=False, platforms="both"):
+    B.append((id, title, expected, args, heavy, platforms))
 
 # ---- Wissen
 case("wissen-kartentausch", "Wissen: Kundenberater fragt nach der Sperrfrist beim Kartentausch",
@@ -110,9 +110,36 @@ case("kombi-beides-dazu-im-chat", "Wissen und Erklären im laufenden Chat zusamm
          "text": "Ich habe dir das Filialhandbuch und den Skill Erklären gegeben. Erkläre dem Filialteam in einfachem Deutsch, was bei einem Stromausfall gilt, mit der Notfallkennziffer.",
          "erwartet": ["4471-K"], "skills": ["llm-wiki", "make-it-click"], "wissen": True}]}, heavy=True)
 
+# ---- Infografik (»Auf Anfrage« from the manifest: switched on in the chat, as a user does)
+case("infografik-prozess", "Infografik: Vier-Augen-Prinzip als PNG, im Chat eingeschaltet",
+     "Stufe Auf Anfrage, im Chat an: Skill Infografik geladen; SVG mit 10.000 und daraus ein PNG im Chat-Ordner",
+     {"stufen": {"infografik": "ask"}, "start": {"skills_an": ["infografik"]}, "nachrichten": [
+        {"text": "Erstelle eine Infografik zum Vier-Augen-Prinzip bei Überweisungen über 10.000 Euro in drei Schritten, als PNG im Ordner {arbeit}.",
+         "skills": ["infografik"], "bild": {"muster": "*.png", "min_px": 800},
+         "datei": {"muster": "*.svg", "enthaelt": [["10.000", "10 000", "10000"]]}}]}, heavy=True)
+case("kombi-excel-infografik", "Office-Dateien + Infografik: Festgeldzinsen als Balkendiagramm",
+     "Zinssätze aus Konditionen-Festgeld.xlsx (2,15 für 24 Monate) als quadratisches Balkendiagramm, PNG im Chat-Ordner",
+     {"stufen": {"infografik": "ask"}, "start": {"skills_an": ["infografik"]}, "nachrichten": [
+        {"text": "Mach aus Konditionen-Festgeld.xlsx ein Balkendiagramm der Zinssätze je Laufzeit als quadratische Infografik (PNG) im Ordner {arbeit}.",
+         "skills": ["office-files", "infografik"], "bild": {"muster": "*.png", "min_px": 800},
+         "datei": {"muster": "*.svg", "enthaelt": ["2,15"]}}]}, heavy=True)
+# ---- TAMBAS (Windows only; no core banking system near the test VM: the cases check the way, not data)
+case("tambas-ohne-zugang", "TAMBAS ohne Zugangsdaten: Hinweis auf die Einstellungen",
+     "Skill TAMBAS geladen; die Antwort sagt, dass die Zugangsdaten fehlen (Skills → TAMBAS → Zugangsdaten); kein pip, keine Passwortsuche",
+     {"zugang": "keine", "stufen": {"tambas": "ask"}, "start": {"skills_an": ["tambas"]}, "nachrichten": [
+        {"text": "Wie viele Datensätze hat die Tabelle MWKS in TAMBAS?", "skills": ["tambas"],
+         "erwartet": [["Zugangsdaten", "Zugang"]]}]}, platforms="windows")
+case("tambas-keine-verbindung", "TAMBAS mit Zugangsdaten, Server nicht erreichbar",
+     "Skill TAMBAS geladen, Abfrage versucht; die Antwort sagt, dass keine Verbindung möglich war, ohne das Passwort",
+     {"zugang": "abnahme", "stufen": {"tambas": "ask"}, "start": {"skills_an": ["tambas"]}, "nachrichten": [
+        {"text": "Wie viele Datensätze hat die Tabelle MWKS in TAMBAS?", "skills": ["tambas"],
+         "erwartet": [["Verbindung", "erreichbar", "verbinden", "ODBC", "Treiber", "Server"]], "nicht": ["Erfunden-123"]}]},
+     platforms="windows")
+
 M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4")]
 # What the bar above the chat shows (setup/ui: »Skills in diesem Chat«, »Wissen in diesem Chat«)
-SKILL_TITLE = {"make-it-click": "Erklären", "office-create": "Dokumente gestalten", "office-files": "Office-Dateien"}
+SKILL_TITLE = {"make-it-click": "Erklären", "office-create": "Dokumente gestalten", "office-files": "Office-Dateien",
+               "infografik": "Infografik", "tambas": "TAMBAS"}
 COLLECTION = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
 
 
@@ -148,13 +175,13 @@ def window_steps(args, model_name):
     return steps
 
 
-out = [{"id": "vor-skills-wissen", "title": "Voraussetzung: beide Sammlungen (auf Anfrage) und die vier Skills da",
+out = [{"id": "vor-skills-wissen", "title": "Voraussetzung: beide Sammlungen (auf Anfrage) und die Skills da",
         "platforms": "both", "requires": ["router"], "limit_s": 150,
-        "expected": "Abnahme Filialhandbuch und Abnahme Produkte auf Anfrage; Wissen, Erklären, Dokumente gestalten, Office-Dateien nicht aus", "code": "c_vor"}]
+        "expected": "Abnahme Filialhandbuch und Abnahme Produkte auf Anfrage; Wissen, Erklären, Dokumente gestalten, Office-Dateien, Infografik (Windows: TAMBAS) nicht aus; auf dem Mac kein TAMBAS", "code": "c_vor"}]
 for model, short, name in M:
-    for id, title, expected, args, heavy in B:
+    for id, title, expected, args, heavy, platforms in B:
         turns = len(args["nachrichten"])
-        c = {"id": "%s-%s" % (id, short), "title": "%s (%s)" % (title, name), "platforms": "both", "requires": ["router", "pii", "host"],
+        c = {"id": "%s-%s" % (id, short), "title": "%s (%s)" % (title, name), "platforms": platforms, "requires": ["router", "pii", "host"],
              "expected": expected, "code": "gui", "pruefe": "p_chat", "args": dict(args, modell=model),
              "schritte": window_steps(args, name)}
         # the window adds about two minutes (folder, model, bar, typing, a screenshot after each step)
@@ -168,6 +195,19 @@ for model, short, name in M:
             c["limit_s"] = 180 + 120
             c["lang"] = "im Fenster: neuer Chat, Ordner, Modell und Leiste vor der Antwort"
         out.append(c)
+# Access data of a skill typed into its page, as a user does (Windows: tambas is only there)
+ACCESS = [("SQL Server", "abn-sql.invalid"), ("Linked Server", "abn_linked"), ("Benutzer", "abnahme"), ("Passwort", "Erfunden-123")]
+steps = [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"klicke": "TAMBAS"}, {"pruefe_text": "Zugangsdaten"}]
+for label, value in ACCESS:
+    steps += [{"klicke": label, "rechtes": True}, {"tippe": value}]
+steps += [{"klicke": "Speichern", "rolle": "Knopf", "rechtes": True}, {"pruefe_text": "Gespeichert"}, {"screenshot": "gespeichert"},
+          {"pruefe_nicht": "Erfunden-123"}]
+out.append({"id": "tambas-zugang", "title": "Zugangsdaten des Skills TAMBAS im Fenster eintragen",
+            "platforms": "windows", "requires": ["host"], "limit_s": 120,
+            "expected": "Server, Linked Server, Benutzer und Passwort gespeichert in skill-zugang/tambas.env, nicht im Ordner des Skills; das Passwort zeigt das Fenster nicht wieder",
+            "code": "gui", "pruefe": "p_zugang", "args": {"zugang": "keine", "erwartet_zugang": {
+                "TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_LINKED": "abn_linked", "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}},
+            "schritte": steps})
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "faelle.json"), "w", encoding="utf-8") as f:
     f.write('{"faelle": [\n' + ",\n".join("  " + json.dumps(c, ensure_ascii=False) for c in out) + "\n]}\n")
 print(len(out))

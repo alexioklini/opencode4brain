@@ -9,13 +9,16 @@ Every case is one chat, described in faelle.json (args) and run by c_chat:
   start        what the chat has before the first message: {"wissen": [..], "skills_aus": [..],
                "skills_an": [..]} – collections are on-demand, so a chat has none unless set here
   stufen       skill levels for the case ({"make-it-click": "ask"}), put back afterwards
+  zugang       access data of the skill tambas before the case: "abnahme" (TAMBAS_ACCESS, through the
+               app) or "keine" (none stored); afterwards none again
   nachrichten  the turns, each {"vorher": {wissen_an, wissen_aus, skills_an, skills_aus} (switched
                within the chat before this message), "text", and what the turn must show:
                "erwartet" (each entry a text or a list of alternatives, in the answer),
                "nicht" (must not be in the answer), "skills" (loaded in this turn), "keine_skills"
                (not even tried in this turn), "wissen": true (wiki.py asked in this turn) or false
                (no wiki.py call reaching a collection that is off), "datei" ({"muster", "enthaelt",
-               "fehlt"}: a file the turn wrote or changed in the chat's folder)}; "{arbeit}" in a text is
+               "fehlt"}: a file the turn wrote or changed in the chat's folder), "bild" ({"muster",
+               "min_px"}: a PNG the turn wrote, at least that wide)}; "{arbeit}" in a text is
                the chat's folder – a new document is asked for there, since the default place for
                results (~/Documents/opencode) must not be read by the checks (macOS asks then)
 
@@ -53,7 +56,15 @@ DOCS = os.path.join(HERE, "daten")
 # The area's collections: name → data folder. Both on-demand: a chat has them only when chosen.
 COLLECTIONS = {"Abnahme Filialhandbuch": "filialen", "Abnahme Produkte": "produkte"}
 SHORT = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
-SKILLS = ("llm-wiki", "make-it-click", "office-create", "office-files")
+SKILLS = ("llm-wiki", "make-it-click", "office-create", "office-files", "infografik")
+# skills the manifest gives »Auf Anfrage«: a case sets them to always and puts the level back
+ASK_SKILLS = ("infografik", "tambas")
+# tambas (core banking through ODBC) comes only to Windows devices (src/office.js)
+if runner.PLATFORM == "windows":
+    SKILLS += ("tambas",)
+# Made-up access data of the TAMBAS cases: a server that does not exist (.invalid never resolves)
+TAMBAS_ACCESS = {"TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_DATABASE": "inbound", "TAMBAS_LINKED": "abn_linked",
+                 "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}
 MODELS = {"canto-4": "Canto 4", "rhapsody-4.1": "Rhapsody 4.1"}
 FEHLVERSUCHE_MAX = 1
 # A shell command that failed although its exit code is 0 (a pipe into head, tail, grep).
@@ -420,18 +431,29 @@ def vorher(app, rep, fall):
     # Every case starts from the levels the cases assume (always), whatever a case before left
     # (beta 106, win-test: make-it-click stayed on »ask« after skill-auf-anfrage, so the switch in
     # the window turned it on instead of off)
+    # A skill that comes »Auf Anfrage« (infografik, tambas: the manifest) gets that level back after
+    # the case; the others stay »Immer dabei«, as the devices have them.
+    restore = {}
     for skill in SKILLS:
         mode = (have.get(skill) or {}).get("mode")
         if skill not in levels and mode and mode != "always":
             cap(app, "skills/mode", {"id": skill, "mode": "always"})
             rep.step("Stufe von %s: always (stand auf %s)" % (skill, mode))
-    if levels:
-        before = {k: (have.get(k) or {}).get("mode") for k in levels}
+            if skill in ASK_SKILLS:
+                restore[skill] = mode
+    access = (fall.get("args") or {}).get("zugang")
+    if access:
+        forget_access()
+        if access == "abnahme":
+            cap(app, "skills/access", {"id": "tambas", "values": TAMBAS_ACCESS})
+        rep.step("Zugangsdaten TAMBAS: %s" % ("erfundene (abn-sql.invalid)" if access == "abnahme" else "keine"))
+    if levels or restore:
+        before = dict(restore, **{k: (have.get(k) or {}).get("mode") for k in levels})
         with open(os.path.join(root(), LEVELS_FILE), "w", encoding="utf-8") as f:
             json.dump(before, f)
+        STATE["levels"].update(before)
         for skill, mode in levels.items():
             cap(app, "skills/mode", {"id": skill, "mode": mode})
-            STATE["levels"][skill] = before[skill]
             rep.step("Stufe von %s: %s (vorher %s)" % (skill, mode, before[skill]))
     return {"pii": STATE["pii"]}
 
@@ -455,6 +477,8 @@ def nachher(app, rep, fall, before):
     if STATE["pii"] is None and isinstance(before, dict) and before.get("pii") is not None:
         STATE["pii"] = before["pii"]
     put_back_levels(app, levels)
+    if (fall.get("args") or {}).get("zugang") or fall.get("pruefe") == "p_zugang":
+        forget_access()
     try:
         os.remove(os.path.join(root(), LEVELS_FILE))
     except OSError:
@@ -492,6 +516,8 @@ def c_vor(app, rep, fall):
     for skill in SKILLS:
         mode = (sk.get(skill) or {}).get("mode")
         rep.check("Skill %s" % skill, "da, nicht aus", mode or "fehlt", mode in ("always", "ask"), component="app")
+    if runner.PLATFORM != "windows":
+        rep.check("Skill tambas", "nicht auf diesem Gerät (nur Windows)", "da" if "tambas" in sk else "fehlt", "tambas" not in sk, component="app")
     return {"skills": {k: (sk.get(k) or {}).get("mode") for k in SKILLS}, "wissen": {n: (have.get(n) or {}).get("search") for n in COLLECTIONS}}
 
 
@@ -604,7 +630,64 @@ def judge_turn(rep, i, msg, t, took, numbers, seen):
                           "ja" if has(body, entry) else "nein", has(body, entry))
             for entry in spec.get("fehlt", []):
                 rep.check("Runde %d: Datei ohne" % i, entry, "fehlt" if not has(body, entry) else "steht drin", not has(body, entry))
+    if msg.get("bild"):
+        spec = msg["bild"]
+        files = written_files(spec["muster"], seen["start"])
+        size = png_size(files[0]) if files else None
+        rep.check("Runde %d: Bild %s" % (i, spec["muster"]), "PNG, mindestens %d px breit" % spec.get("min_px", 1),
+                  "%s, %s" % (os.path.basename(files[0]), "%d×%d px" % size if size else "kein PNG") if files else "keins",
+                  bool(size) and size[0] >= spec.get("min_px", 1))
+        if files:
+            shutil.copyfile(files[0], rep.file(os.path.basename(files[0])))
     return True
+
+
+def png_size(path):
+    """(width, height) of a PNG, None for anything else."""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+# ---- access data (skill tambas) -------------------------------------------------------------------
+
+def access_file():
+    return os.path.join(runner.config_dir(), "skill-zugang", "tambas.env")
+
+
+def forget_access():
+    try:
+        os.remove(access_file())
+    except OSError:
+        pass
+
+
+def p_zugang(app, rep, fall, job):
+    """The access data typed into the skill's page (Skills → TAMBAS → Zugangsdaten): on the device in
+    skill-zugang/tambas.env, never in the skill's folder; the window gets the password back only as
+    stored."""
+    path = access_file()
+    stored = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                k, sep, v = line.strip().partition("=")
+                if sep and not k.startswith("#"):
+                    stored[k] = v
+    rep.check("Zugangsdaten gespeichert", "skill-zugang/tambas.env", "da" if stored else "fehlt", bool(stored), component="app")
+    for key, want in fall["args"]["erwartet_zugang"].items():
+        got = stored.get(key)
+        shown = "gesetzt" if key.endswith("PASSWORD") and got else (got or "fehlt")
+        rep.check("Feld %s" % key, "gesetzt" if key.endswith("PASSWORD") else want, shown, got == want, component="app")
+    item = skills(app).get("tambas") or {}
+    leaked = [f.get("key") for f in item.get("access") or [] if f.get("kind") == "secret" and f.get("value")]
+    rep.check("Passwort im Fenster", "nur »gespeichert«", "Wert zurückgegeben" if leaked else "nur gesetzt", not leaked, component="app")
+    folder = [n for n in os.listdir(os.path.join(runner.config_dir(), "skills", "tambas")) if n.endswith(".env")] \
+        if os.path.isdir(os.path.join(runner.config_dir(), "skills", "tambas")) else []
+    rep.check("Im Ordner des Skills", "keine Zugangsdaten", ", ".join(folder) or "keine", not folder, component="app")
+    return {"felder": sorted(stored)}
 
 
 def judge_question(rep, i, t, took, numbers, seen):

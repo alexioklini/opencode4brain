@@ -13,7 +13,8 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
   win-test laufen gleichzeitig). Sie prüft die Funktionen eines Bereichs eingeschränkt auf macOS und
   Windows: Übersetzungen (Text mit Apple und Canto 4, Word, Scan-PDF, Cloud mit PII-Prüfung),
   PII-Modus (Prüfung im Chat, Vorgabe, Menü), Wissen (zentrale Sammlung, Karte, Zeitplan) und
-  Skills/Wissen im Chat mit Rhapsody 4.1 (Wissen an und aus, Dokument gestalten, Skill aus).
+  Skills/Wissen im Chat mit Rhapsody 4.1 (Wissen an und aus, Skill aus, Infografik auf Anfrage) und,
+  nur unter Windows, die Zugangsdaten von TAMBAS im Fenster.
   `--promote stable` verlangt sie für jeden Bereich auf beiden VMs, im Protokoll als
   `<bereich> kurz`; ein bestandener voller Lauf zählt auch.
 - **Volle Testreihen** (alle Fälle eines Bereichs, Canto-4-Messung in `skills-wissen`): beim Bauen oder
@@ -186,6 +187,9 @@ gibt (17 Werktage, 4471-K, EUR 4,35, KRANICH-58).
 | `kombi-wissen-erklaeren-html`, `kombi-wissen-dokument-word`, `kombi-wissen-excel-vergleich` | Wissen + Erklären / Dokumente gestalten / Office-Dateien | HTML-Seite bzw. Word mit den Fakten aus der Sammlung; Vergleich Sammlung gegen Excel |
 | `wissen-aus`, `wissen-dazu-im-chat`, `wissen-weg-im-chat` | Wissen | ohne Sammlung kein Fakt und kein `wiki.py` darauf; mitten im Chat dazu: gefunden; weg: nicht mehr gesucht |
 | `skill-aus-von-anfang`, `skill-dazu-im-chat`, `skill-weg-im-chat`, `skill-auf-anfrage` | Dokumente gestalten, Erklären, Office-Dateien | ein ausgeschalteter Skill wird nicht einmal versucht; dazu: geladen; Stufe »Auf Anfrage« im Chat an |
+| `infografik-prozess`, `kombi-excel-infografik` | Infografik (Stufe »Auf Anfrage«, im Chat an), mit Office-Dateien | SVG mit dem Fakt und daraus ein PNG ab 800 px Breite im Chat-Ordner |
+| `tambas-ohne-zugang`, `tambas-keine-verbindung` (nur Windows) | TAMBAS | ohne Zugangsdaten: Hinweis auf Skills → TAMBAS → Zugangsdaten; mit erfundenen (`abn-sql.invalid`): keine Verbindung, Passwort nicht in der Antwort; kein `pip`, keine Passwortsuche |
+| `tambas-zugang` (nur Windows, ohne Chat) | Zugangsdaten im Fenster | Server, Linked Server, Benutzer, Passwort eintragen und speichern: `skill-zugang/tambas.env`, nichts im Ordner des Skills, das Passwort kommt nicht ins Fenster zurück |
 | `kombi-beides-dazu-im-chat` | Wissen + Erklären | beides mitten im Chat dazu: Fakt und beide Skills in der zweiten Runde |
 
 Neben dem Ergebnis zählt der **Weg** (`diagnose/kennzahlen.json`, im Bericht »Runde n: Weg« mit
