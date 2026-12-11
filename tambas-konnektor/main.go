@@ -127,6 +127,10 @@ func (l *logFile) reopen() error {
 	}
 	st, _ := f.Stat()
 	l.f, l.size = f, st.Size()
+	if l.size == 0 { // a BOM: Windows PowerShell's Get-Content then shows umlauts right
+		n, _ := f.Write([]byte("\xef\xbb\xbf"))
+		l.size += int64(n)
+	}
 	return nil
 }
 

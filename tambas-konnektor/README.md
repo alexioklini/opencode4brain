@@ -14,7 +14,8 @@ Version: `VERSION` (1.0.0). Programm in Go, eine Datei, ohne Python, ohne weiter
 
 ## Einrichten auf dem Windows-Server
 
-Voraussetzungen: Windows Server (x64), der **Microsoft ODBC Driver 17 oder 18 for SQL Server**, Zugang
+Voraussetzungen: Windows Server (x64), der **Microsoft ODBC Driver 17 oder 18 for SQL Server** (der
+alte eingebaute Treiber »SQL Server« reicht nicht; fehlt der Treiber, sagt `pruefe` das), Zugang
 vom Server zum SQL Server mit dem Linked Server zu TAMBAS, ein TLS-Zertifikat für den Namen, unter dem
 die Geräte den Server erreichen.
 
@@ -36,7 +37,9 @@ die Geräte den Server erreichen.
    "C:\Program Files\TAMBAS-Konnektor\tambas-konnektor.exe" pruefe
    ```
 4. `tambas-konnektor.exe start`, danach `status`. Protokoll:
-   `C:\ProgramData\TAMBAS-Konnektor\tambas-konnektor.log` (ab 10 MB beginnt es neu, eine alte Datei bleibt).
+   `C:\ProgramData\TAMBAS-Konnektor\tambas-konnektor.log` (UTF-8, ab 10 MB beginnt es neu, eine alte
+   Datei bleibt). Solange der Dienst läuft, ist die Datei zum Schreiben offen: lesen mit `Get-Content`
+   oder dem Editor geht, Werkzeuge, die sie exklusiv öffnen wollen, scheitern.
 5. `tambas-konnektor.exe manifest` gibt den Eintrag für das Brain-Agent-Manifest aus; ihn trägt die
    Brain-Agent-Betreuung ein (siehe unten).
 

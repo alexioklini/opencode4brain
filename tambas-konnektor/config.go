@@ -66,6 +66,9 @@ func parseConfig(data []byte) (*config, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields() // a misspelt key would silently fall back to a default
 	var c config
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, errors.New("Einstellungen: die Datei ist leer – Vorlage: konnektor.example.json")
+	}
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("Einstellungen: %v", err)
 	}

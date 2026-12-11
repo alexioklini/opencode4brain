@@ -47,6 +47,9 @@ func TestConfig(t *testing.T) {
 			t.Errorf("%s: %v", in, err)
 		}
 	}
+	if _, err := parseConfig([]byte(" \n")); err == nil || !strings.Contains(err.Error(), "leer") {
+		t.Error("empty file:", err)
+	}
 	if _, err := parseConfig([]byte("\xef\xbb\xbf{}")); err == nil {
 		t.Error("empty settings accepted")
 	}
