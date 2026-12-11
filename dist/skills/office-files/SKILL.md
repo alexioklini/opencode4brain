@@ -1,6 +1,6 @@
 ---
 name: office-files
-description: Read and change EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one. Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". Not for a NEW Word, PowerPoint or PDF document (Merkblatt, Bericht, Präsentation): that is skill office-create when it is in your list of skills.
+description: Read and change EXISTING PDF, Word, Excel, PowerPoint, OpenDocument, RTF and Outlook files (.pdf .docx .xlsx .xls .pptx .odt .ods .odp .rtf .msg), and create Excel files. Use it BEFORE reading such a file – `read` returns no text for them – and before writing Python for one (its Python has the libraries: never `pip install`). Trigger on "lies die PDF", "was steht in der Excel-Datei", "ändere das Word-Dokument", "erstelle eine Excel-Tabelle". Not for a NEW Word, PowerPoint or PDF document (Merkblatt, Bericht, Präsentation): that is skill office-create when it is in your list of skills.
 ---
 
 # Office and PDF files

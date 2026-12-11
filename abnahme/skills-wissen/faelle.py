@@ -271,9 +271,13 @@ def tool_calls(t):
             name = p.get("name") or p.get("tool") or ""
             failed, why = False, ""
             out = " ".join(c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict))
+            if isinstance(st.get("output"), str):
+                out = (out + " " + st["output"]).strip()
             refused = OFF_REFUSAL.search(out + " " + str(st.get("error") or ""))
             locked = OFF_LOCK.search(str(st.get("error") or ""))
-            if refused and not locked:
+            if name == "question":
+                pass  # a question to the user, stopped by the test when it is right: no failed call
+            elif refused and not locked:
                 pass  # wiki.py refused a collection that is off in the chat: wanted, no failure
             elif locked:
                 pass  # the plugin kept a read out of such a collection: counted as a detour (detours)
@@ -720,11 +724,13 @@ def gui_warte(app, rep, fall, prev, n):
         rep.step("Runde %d: Rückfrage an den Nutzer – angehalten (richtig, wenn Wissen aus ist)" % n)
         stop(chat)
     elif isinstance(t, dict) and t.get("haengt"):
+        # Stopped, and the window goes on with the next turn: a web stop in turn 1 left turn 2
+        # unmeasured (beta 105, win-test). p_chat counts the turn as a FEHLER.
         stop(chat)
-        rep.fail("Runde %d: %s" % (n, t["haengt"]), "model")
+        rep.step("Runde %d: %s – angehalten, die nächste Runde läuft trotzdem" % (n, t["haengt"]))
     elif t is None:
         stop(chat)
-        rep.fail("Runde %d: keine fertige Antwort im Zeitlimit" % n, "timeout")
+        rep.step("Runde %d: keine fertige Antwort im Zeitlimit – angehalten, die nächste Runde läuft trotzdem" % n)
     else:
         rep.step("Runde %d fertig: %s" % (n, answer_text(t)[:200] or "(ohne Text)"))
 
@@ -757,8 +763,16 @@ def p_chat(app, rep, fall, job):
             judge_question(rep, i, t, took, numbers, seen)
             continue
         if not turn_done(t):
-            rep.fail("Runde %d: keine fertige Antwort" % i, "model")
-            break
+            calls = tool_calls(t)
+            if calls:
+                rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls))
+            web = [c for c in calls if c["name"] in HANG_TOOLS or WEB_SHELL.search(str((c["input"] or {}).get("command") or ""))]
+            why = "Websuche statt Antwort (%d Aufrufe)" % len(web) if web else "keine fertige Antwort"
+            rep.fail("Runde %d: %s" % (i, why), "model")
+            numbers["fehlversuche"].append("Runde %d: %s" % (i, why))
+            numbers["umwege"] += ["Runde %d: Websuche: %s" % (i, c["kurz"]) for c in web]
+            numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "aufrufe": [c["kurz"] for c in calls]})
+            continue  # the window sent the next turn anyway: it is judged too
         if not judge_turn(rep, i, msg, t, took, numbers, seen):
             break
     judge_end(rep, numbers)

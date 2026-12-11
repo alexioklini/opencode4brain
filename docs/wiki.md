@@ -543,8 +543,19 @@ arbeitet (und alles darüber), der Home-Ordner und alles darüber, und jeder Ort
 nutzt, die im Chat an ist (gleich, darin oder darüber). Windows-Pfade werden auch in der Schreibweise
 von Git Bash erkannt (`/c/…`). Will der Nutzer eine Datei aus einem gesperrten Quellordner lesen,
 schaltet er die Sammlung im Chat ein oder nennt sie in seiner Nachricht (dann über `wiki.py`).
-Grenze: Eine Suche über einen ganzen übergeordneten Ordner (`grep -r` im Home-Ordner) wird nicht
-gesperrt; dagegen helfen nur die Hinweise im Chat. Ab 2.0.9 entscheidet die Sperre sofort nach dem,
+Bis 2.0.9 wurde eine Suche über einen ganzen übergeordneten Ordner nicht gesperrt. Ab 2.0.10
+(Beta 105, win-test: `grep`/`glob` auf den Elternordner, ein selbst geschriebenes `read_docx.py`
+und `wiki.py chat --set … --on` aus dem Chat brachten ausgeschaltetes Wissen in die Antwort) gilt:
+- relative Pfade zählen, aufgelöst gegen den Ordner des Chats bzw. das `workdir` der Shell;
+- eine Suche durch einen Ordner, der einen gesperrten Ort enthält (`grep`-/`glob`-/`list`-Werkzeug
+  mit `path`, `grep -r`, `rg`, `find`, `Get-ChildItem -Recurse` …), wird abgelehnt – außer im
+  Ordner des Chats selbst und darunter;
+- `write`/`edit` mit einem gesperrten Pfad im Inhalt (ein Skript, das dort lesen soll) wird abgelehnt;
+- Sammlungen schaltet nur der Nutzer um: `wiki.py chat --set/--reset/--head` aus einem Chat lehnt das
+  Plugin ab, und `wiki.py` selbst verweigert es, wenn `OPENCODE_SESSION_ID` gesetzt ist (die Shell
+  eines Chats; die App ruft `wiki.py` ohne sie auf).
+Grenze bleibt: Was ein Programm ohne den Pfad im Befehl oder Skript liest (`cd` und dann relativ),
+erkennt die Sperre nicht; dagegen helfen nur die Hinweise im Chat. Ab 2.0.9 entscheidet die Sperre sofort nach dem,
 was der Chat zuletzt über seine Sammlungen erfahren hat, und fragt im Hintergrund neu; vorher ließ
 sie einen Aufruf durch, wenn die neue Abfrage länger als 1,5 s brauchte (Beta 103, win-test: `cat`
 im Quellordner einer ausgeschalteten Sammlung). Ohne jedes Wissen wartet sie bis zu 8 s.

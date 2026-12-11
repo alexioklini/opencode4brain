@@ -384,3 +384,38 @@ test("a read is judged by what the chat was told last, also when asking anew is 
   // nothing known and the lookup too slow: the call goes through (opencode must not hang)
   assert.equal(await plumbing.guard({ ...read, sessionID: "s2" }), null)
 })
+
+test("wiki 2.0.10: relative paths, searches above a closed place, scripts with its path and switching are refused (beta 105, win-test)", () => {
+  const rows = { collections: [
+    { name: "Filialen", on: true, root: "C:/u/abn/speicher/filialen", sources: ["C:/u/abn/skills-wissen/quellen/filialen"] },
+    { name: "Produkte", on: false, root: "C:/u/abn/speicher/produkte", sources: ["C:\\u\\abn\\skills-wissen\\quellen\\produkte"] },
+  ] }
+  const dir = "C:\\u\\abn\\skills-wissen\\arbeit"
+  const roots = offRoots(rows, dir, "C:/u/abn")
+  // relative to the chat's folder, or to the shell's workdir
+  assert.match(offReason("read", { filePath: "..\\quellen\\produkte\\Moewe-Plus.md" }, roots, dir), /"Produkte"/)
+  assert.match(offReason("bash", { command: "cat ../quellen/produkte/Moewe-Plus.md" }, roots, dir), /"Produkte"/)
+  assert.match(offReason("bash", { command: "cat produkte/Moewe-Plus.md", workdir: "C:/u/abn/skills-wissen/quellen" }, roots, dir), /"Produkte"/)
+  // a search through the folder above
+  assert.match(offReason("bash", { command: 'grep -rn "Notfallkennziffer" "C:\\u\\abn\\skills-wissen"' }, roots, dir), /"Produkte"/)
+  assert.match(offReason("bash", { command: "grep -ri moewe .." }, roots, dir), /"Produkte"/)
+  assert.match(offReason("bash", { command: 'rg "Möwe" C:/u/abn' }, roots, dir), /"Produkte"/)
+  assert.match(offReason("grep", { pattern: "Möwe", path: "C:/u/abn/skills-wissen" }, roots, dir), /"Produkte"/)
+  assert.match(offReason("bash", { command: "Get-ChildItem -Recurse C:\\u\\abn\\skills-wissen | Select-String Möwe" }, roots, dir), /"Produkte"/)
+  // the chat's own folder, a plain listing and the open collection stay open
+  assert.equal(offReason("grep", { pattern: "Möwe" }, roots, dir), null)
+  assert.equal(offReason("bash", { command: "grep -rn Möwe ." }, roots, dir), null)
+  assert.equal(offReason("bash", { command: "ls .." }, roots, dir), null)
+  assert.equal(offReason("bash", { command: "grep Möwe ../notiz.txt" }, roots, dir), null)
+  assert.equal(offReason("read", { filePath: "../quellen/filialen/a.md" }, roots, dir), null)
+  assert.equal(offReason("grep", { pattern: "x", path: "C:/u/abn/skills-wissen/quellen/filialen" }, roots, dir), null)
+  // a script the model writes with the closed path in it; writing a file there is no read
+  assert.match(offReason("write", { filePath: "C:/u/abn/skills-wissen/arbeit/read_docx.py",
+    content: 'from docx import Document\nd = Document(r"C:\\u\\abn\\skills-wissen\\quellen\\produkte\\Sparplan.docx")' }, roots, dir), /"Produkte"/)
+  assert.match(offReason("write", { filePath: "x.py", content: "open('../quellen/produkte/a.md')" }, roots, dir), /"Produkte"/)
+  assert.equal(offReason("write", { filePath: "x.py", content: "print('hallo')" }, roots, dir), null)
+  // switching collections is the user's, in the bar – even with nothing closed
+  assert.match(offReason("bash", { command: 'py C:/c/wiki.py chat --set "Abnahme Produkte" --on' }, [], dir), /user's choice/)
+  assert.match(offReason("bash", { command: "python3 wiki.py chat --reset" }, roots, dir), /user's choice/)
+  assert.equal(offReason("bash", { command: "python3 wiki.py chat --json" }, roots, dir), null)
+})

@@ -78,7 +78,7 @@ def parse_kinds(value) -> list[str]:
 JSON_ERRORS = False  # set by main() for --json: errors also go to stdout as {"error", "code", "reason"}
 # Why a command failed, for surfaces that say it in their own words (docs/plan-wissen-vereint.md).
 REASONS = ("off_in_chat", "unknown", "exists", "invalid_name", "not_empty", "inside_source", "not_source", "unreachable",
-           "no_permission", "several_writable", "busy", "other")
+           "no_permission", "several_writable", "busy", "user_only", "other")
 
 
 def die(message: str, code: int = 2, reason: str = "other") -> None:
@@ -872,6 +872,11 @@ def cmd_chat(args) -> int:
     session = args.session or session_from_env()
     if not session and (args.set or args.reset or args.head):
         die("which chat? Pass --session ID (or set LLM_WIKI_SESSION)")
+    if (args.set or args.reset or args.head) and os.environ.get("OPENCODE_SESSION_ID"):
+        # The agent's own shell (opencode names its chat in every one): which collections are on is the user's choice, made in the app
+        # (beta 105: a model switched two collections on itself and answered from them).
+        die("switching collections is the user's choice, in the bar above the chat (Wissen); "
+            "tell the user which one to switch on", reason="user_only")
     if args.head:
         # The chat brain-setup opens for a head to write a central collection's summaries.
         if args.head not in registry["wikis"]:

@@ -200,6 +200,16 @@ class Case(unittest.TestCase):
                                 "nachrichten": [{"text": "?", "keine_skills": ["make-it-click"]}]}, [tried])
         self.assertTrue(any("nicht versucht" in r for r in rep.reasons), rep.reasons)
 
+    def test_false_alarms_of_beta_105_are_gone(self):
+        # a refusal in the tool's output field and a question the test stopped are no failed calls
+        calls = F.tool_calls({"idle": False, "assistant": [assistant([
+            {"type": "tool", "name": "shell", "state": {"status": "completed", "input": {"command": "py C:/c/wiki.py search x"},
+             "output": '{"reason": "off_in_chat"}', "metadata": {"exit": 2}}},
+            tool("question", {"questions": []}, status="error", error="Tool execution aborted"),
+        ], finish="tool-calls")]})
+        self.assertEqual([c["failed"] for c in calls], [False, False])
+        self.assertTrue(calls[0]["refused"])
+
     def test_false_alarms_of_beta_102_are_gone(self):
         quellen = os.path.join(F.root(), "quellen", "produkte")
         turn = [assistant([

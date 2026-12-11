@@ -134,6 +134,15 @@ class ChatTest(Base):
         report = self.ok("chat", "--session", "s1", "--reset")
         self.assertEqual((self.on(report), report["changed"]), (["hier", "immer"], False))
         self.assertEqual(self.box.run("chat", "--session", "s1", "--set", "gibts-nicht", "--on").returncode, 2)
+        # From the agent's own shell nobody switches: the user does, in the app (beta 105).
+        before = self.on(self.ok("chat", "--session", "s1"))
+        self.box.env["OPENCODE_SESSION_ID"] = "s1"
+        result = self.box.run("chat", "--session", "s1", "--set", "fern", "--on")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("user's choice", result.stderr)
+        self.assertEqual(self.box.run("chat", "--session", "s1", "--reset").returncode, 2)
+        del self.box.env["OPENCODE_SESSION_ID"]
+        self.assertEqual(self.on(self.ok("chat", "--session", "s1")), before)
 
     def test_write_target_is_the_one_writable_collection_of_the_chat(self) -> None:
         env = {"LLM_WIKI_SESSION": "s1"}

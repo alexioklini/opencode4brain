@@ -292,34 +292,110 @@ function mentions(text, path) {
 
 const READ_TOOLS = ["read", "glob", "grep", "list", "view"]
 const SHELL_TOOLS = ["bash", "shell"]
+const WRITE_TOOLS = ["write", "edit", "multiedit", "patch", "apply_patch"]
+const SEARCH_TOOLS = ["glob", "grep", "list"]   // they go through a folder and everything in it
+
+/** `path` with `.` and `..` worked out; relative paths against `base` (both already samePath). */
+function resolvePath(path, base) {
+  let text = path
+  if (!/^([a-z]:)?\//.test(text)) {
+    if (!base) return text
+    text = base + "/" + text
+  }
+  const drive = /^[a-z]:/.exec(text)
+  const head = drive ? drive[0] : ""
+  const parts = []
+  for (const part of text.slice(head.length).split("/")) {
+    if (!part || part === ".") continue
+    if (part === "..") parts.pop()
+    else parts.push(part)
+  }
+  return head + "/" + parts.join("/")
+}
+
+/** The words of a command or argument that may be paths, as compared here and resolved against `base`. */
+function pathWords(text, base) {
+  const out = []
+  for (const raw of String(text || "").split(/[\s"'`;|&()<>=,]+/)) {
+    const word = samePath(raw)
+    if (!word || word.startsWith("-") || /^[a-z]+:\/\//.test(word)) continue
+    if (word === "." || word === ".." || word.includes("/")) out.push(resolvePath(word, base))
+  }
+  return out
+}
+
+/** The command searches through folders (grep -r, rg, find, Select-String -Recurse …). */
+function searchesDeep(command) {
+  return /(^|[\s;|&(])(rg|ag|ack|find|tree|findstr)(\.exe)?(\s|$)/i.test(command) ||
+    /(^|[\s;|&(])(e|f)?grep(\s[^;|&]*)?\s-(-recursive|-dereference-recursive|[a-zA-Z]*[rR][a-zA-Z]*)\b/.test(command) ||
+    /(^|[\s;|&(])ls\s[^;|&]*-[a-zA-Z]*R/.test(command) ||
+    /-recurse\b|\bdir\s[^;|&]*\/s\b|\bos\.walk\b|\brglob\b|\*\*\//i.test(command)
+}
+
+const refusal = (name) => `Not read: this lies in the knowledge collection "${name}", which is not on in this chat. Use it only when the user named it in their own message (then \`wiki.py search … --with "${name}" --named\`); otherwise answer without it, and do not look for its files or on the web.`
 
 /**
  * Why the agent's own call may not run: it reads in the folder of a collection that is off in this
  * chat (null when it may). wiki.py refuses such a collection itself (off_in_chat); this keeps the
  * model from going round it with `read` or `cat` on a path it saw earlier (skills-wissen,
- * 10.12.2026: values of a switched-off collection reached the chat that way).
+ * 10.12.2026: values of a switched-off collection reached the chat that way). Since wiki 2.0.10
+ * (beta 105, win-test) also: a relative path (against the chat's folder or the shell's workdir), a
+ * search through a folder above such a place (`grep -r` in the parent), a script the model writes
+ * with such a path in it, and switching collections with `wiki.py chat --set` – the user's alone.
  */
-export function offReason(tool, args, roots) {
-  if (!roots || !roots.length || !args || typeof args !== "object") return null
+export function offReason(tool, args, roots, directory = "") {
+  if (!args || typeof args !== "object") return null
   const name = String(tool || "").toLowerCase()
-  let texts = []
+  const here = samePath(directory)
   if (SHELL_TOOLS.includes(name)) {
     const command = String(args.command || "")
     // The chat's own word on what the user named is the plugin's to give, never the command's.
     if (/LLM_WIKI_NAMED/.test(command)) return "Not run: LLM_WIKI_NAMED is set by the chat, not in a command."
+    if (/wiki(?:_cmd)?\.py/.test(command) && /\schat\b/.test(command) && /\s--(set|reset|head)\b/.test(command)) {
+      return "Not run: which knowledge collections are on in this chat is the user's choice, in the bar above the chat (Wissen). Do not switch them yourself; tell the user which one to switch on if it is needed."
+    }
+  }
+  if (!roots || !roots.length) return null
+  let texts = []
+  let searched = []
+  if (SHELL_TOOLS.includes(name)) {
+    const command = String(args.command || "")
     if (/wiki(?:_cmd)?\.py/.test(command)) return null  // wiki.py checks for itself
-    texts = [samePath(command)]
+    const base = args.workdir ? resolvePath(samePath(args.workdir), here) : here
+    const words = pathWords(command, base)
+    texts = [samePath(command), ...words]
+    if (searchesDeep(command)) searched = [...words, base]   // without a path they search where they run
   } else if (READ_TOOLS.includes(name)) {
-    texts = Object.values(args).filter((value) => typeof value === "string").map(samePath)
+    const values = Object.values(args).filter((value) => typeof value === "string")
+    texts = [...values.map(samePath), ...values.flatMap((value) => pathWords(value, here))]
+    if (SEARCH_TOOLS.includes(name)) searched = typeof args.path === "string" && args.path ? pathWords(args.path, here).concat(resolvePath(samePath(args.path), here)) : [here]
+  } else if (WRITE_TOOLS.includes(name)) {
+    // A script that reads there for the model (beta 105: read_docx.py with the path in it).
+    const values = Object.entries(args).filter(([key, value]) => typeof value === "string" && !/path|file/i.test(key)).map(([, value]) => value)
+    texts = [...values.map(samePath), ...values.flatMap((value) => pathWords(value, here))]
   } else {
     return null
   }
   for (const row of roots) {
-    if (texts.some((text) => mentions(text, row.root))) {
-      return `Not read: this lies in the knowledge collection "${row.name}", which is not on in this chat. Use it only when the user named it in their own message (then \`wiki.py search … --with "${row.name}" --named\`); otherwise answer without it, and do not look for its files or on the web.`
-    }
+    const relative = here ? relativeTo(row.root, here) : ""
+    if (texts.some((text) => mentions(text, row.root) || (relative && mentions(text, relative)))) return refusal(row.name)
+    // A search through a folder above it; the chat's own folder and what lies in it stay open.
+    if (searched.some((path) => path && inside(row.root, path) && !(here && inside(path, here)))) return refusal(row.name)
   }
   return null
+}
+
+/** `path` as written from `base` when it lies near it (`../quellen/produkte`), else "". */
+function relativeTo(path, base) {
+  const a = path.split("/")
+  const b = base.split("/")
+  let same = 0
+  while (same < a.length && same < b.length && a[same] === b[same]) same++
+  if (same < 2) return ""
+  const up = b.length - same
+  if (up > 3) return ""
+  const rest = a.slice(same).join("/")
+  return up ? "../".repeat(up) + rest : rest
 }
 
 /** A name as compared with what the user wrote: lower case, NFC, dashes and runs of space as one space. */
@@ -445,7 +521,7 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
      */
     async guard(input) {
       const name = String((input && (input.tool || input.name)) || "").toLowerCase()
-      if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name))) return null
+      if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name) && !WRITE_TOOLS.includes(name))) return null
       const work = (async () => {
         const place = await resolve(input.sessionID)
         if (!place || !place.session) return null
@@ -453,7 +529,7 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
         let found = known
         if (!known) found = await lookup(place, false)
         else if (known.at <= now() - ttl) void lookup(place, false)
-        return offReason(name, input.input, found && found.off)
+        return offReason(name, input.input, found && found.off, place.directory)
       })().catch(() => null)
       return within(work, guardWait, null)
     },
