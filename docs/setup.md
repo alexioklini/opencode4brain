@@ -1584,6 +1584,19 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   steht nur der Verweis – bei einer Adresse `headers.Authorization: "Bearer {file:konnektor-<name>.key}"`,
   bei einem Programm `environment.API_KEY: "{file:…}"`. „Nicht nötig“ und „Schlüssel“ setzen bei einer
   Adresse `"oauth": false`.
+- **Zugangsdaten** (seit 0.24.0): ein Skill oder ein zentraler Konnektor, der Server, Benutzer oder
+  Passwort braucht, nennt Felder (`key` in Großbuchstaben, `label`, `hint`, `default`, `kind`: `text`,
+  `number`, `bool`, `secret`); die Seite des Skills bzw. Konnektors zeigt sie unter „Zugangsdaten“. Die
+  Werte bleiben auf dem Gerät, nie im Ordner des Skills, nie im Manifest; ein Passwort sieht das Fenster
+  nicht wieder (nur „gespeichert“), leer gelassen bleibt es.
+  - Skill: Felder in `zugang.json` neben `SKILL.md`; Werte in `<configDir>/skill-zugang/<id>.env`
+    (`KEY=Wert`, Rechte 600), das Skript des Skills liest sie. So geht ein Skill wie `tambas` wie jeder
+    andere aus, und jedes Gerät bringt seinen eigenen Zugang mit. Entfernen des Skills löscht die Datei.
+  - Konnektor: Felder im Manifest, `faehigkeiten.connectors.<name>.fields`; jeder Wert eine eigene Datei
+    `<configDir>/konnektor-zugang/<name>/<KEY>` (Rechte 600), die Einstellungen des Konnektors im Manifest
+    nehmen sie mit `{file:konnektor-zugang/<name>/<KEY>}` (Header, Umgebung). brain-setup legt jede dieser
+    Dateien an, bevor es `opencode.json` schreibt (leer bzw. mit dem `default`), weil opencode ohne die
+    Datei eines `{file:…}` nicht startet; Eingetragenes bleibt.
 - **Zustand** eines Konnektors: `GET /api/mcp` des laufenden Dienstes (`data: [{name, status: {status}}]`;
   `connected` → verbunden, `needs_auth` → Anmeldung nötig, `failed` → nicht erreichbar). Antwortet der Dienst
   nicht, steht kein Zustand da.

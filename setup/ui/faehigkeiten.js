@@ -161,11 +161,36 @@ function skillPage(id) {
       fRow('Beschreibung', own ? '<input type="text" id="fs-desc" value="' + esc(s.description) + '" autocomplete="off">' : fText(s.description)) +
       (own ? fRow('Ordner', '<span title="' + esc(s.dir) + '">' + esc(shortPath(s.dir)) + '</span><button class="btn btn-sm" id="fs-open">Öffnen</button>')
         : s.version ? fRow('Version', fText(s.version)) : '') +
-    '</div>' +
+    '</div>' + accessCard(s) +
     // The text is shown for every skill; only an own one can be edited.
     fSub('Anleitung', own ? '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>' : '') +
       '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' +
     (own ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
+}
+// Access data a skill (zugang.json) or a central connector (manifest) asks for: kept on this device
+// only; a stored password is never shown, left empty it stays.
+function accessCard(x) {
+  if (!x.access || !x.access.length) return '';
+  return fSub('Zugangsdaten', '<button class="btn btn-sm" id="fa-save">Speichern</button>') +
+    '<div class="card f-rows">' + x.access.map(function (f, i) {
+      var id = 'fa-' + i, v = f.set ? (f.value || '') : (f.default || ''), input;
+      if (f.kind === 'bool') input = '<input type="checkbox" id="' + id + '"' + (v === '1' ? ' checked' : '') + '>';
+      else input = '<input type="' + (f.kind === 'secret' ? 'password' : f.kind === 'number' ? 'number' : 'text') + '" id="' + id + '" value="' +
+        (f.kind === 'secret' ? '' : esc(v)) + '"' + (f.kind === 'secret' && f.set ? ' placeholder="gespeichert"' : '') + ' autocomplete="off" spellcheck="false">';
+      return fRow(esc(f.label), input + (f.hint ? '<div class="small muted">' + esc(f.hint) + '</div>' : ''));
+    }).join('') + '</div>';
+}
+function bindAccess(kind, id, reload) {
+  if (!$('fa-save')) return;
+  $('fa-save').onclick = function () {
+    var x = fById(kind, id), values = {};
+    (x.access || []).forEach(function (f, i) {
+      var el = $('fa-' + i);
+      values[f.key] = f.kind === 'bool' ? (el.checked ? '1' : '0') : el.value;
+    });
+    fCall(kind, 'access', { id: id, values: values }).then(function () { toast('Gespeichert.'); return reload(); })
+      .catch(function (e) { toast(e.message); });
+  };
 }
 function bindSkill(id) {
   bindFEntry('skills', id);
@@ -177,6 +202,7 @@ function bindSkill(id) {
     }).catch(function (e) { toast(e.message); drawPane(); });
   };
   ['fs-name', 'fs-desc'].forEach(function (f) { if ($(f)) $(f).onchange = save; });
+  bindAccess('skills', id, loadSkills);
   ['open', 'edit'].forEach(function (what) {
     if ($('fs-' + what)) $('fs-' + what).onclick = function () { fCall('skills', what, { id: id }).catch(function (e) { toast(e.message); }); };
   });
@@ -258,7 +284,7 @@ function connectorPage(id) {
     fSub('Anmeldung') + '<div class="card f-rows">' +
       (edit ? fRow('Art', '<select id="fc-auth">' + fAuthOptions(local, auth) + '</select>') : '') + sign +
       (c.mode !== 'off' && c.state === 'err' ? fRow('Verbindung', '<button class="btn btn-sm" id="fc-again">Erneut verbinden</button>') : '') +
-    '</div>' +
+    '</div>' + accessCard(c) +
     eventsCard(c) +
     (edit ? '<div class="f-foot"><button class="btn btn-danger" id="f-remove">Entfernen</button></div>' : '') + '</div>';
 }
@@ -285,6 +311,7 @@ function bindConnector(id) {
     drawPane();
     if ($('fc-addr')) $('fc-addr').focus();
   };
+  bindAccess('connectors', id, loadConnectors);
   if ($('fc-key-save')) $('fc-key-save').onclick = function () {
     fCall('connectors', 'key', { id: id, key: $('fc-key').value }).then(function () { toast('Gespeichert.'); return loadConnectors(); })
       .catch(function (e) { toast(e.message); });

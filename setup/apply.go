@@ -477,6 +477,13 @@ func (r *runner) config(restart *bool) (changed bool, backup string, had bool, p
 		return
 	}
 
+	// The access files of central connectors: opencode does not start with a {file:…} missing.
+	if !r.dry {
+		if err := e.ensureConnectorAccess(m.Faehigkeiten); err != nil {
+			r.problems = append(r.problems, "Zugangsdaten der Konnektoren: "+err.Error())
+		}
+	}
+
 	file := e.configFile()
 	data, err := os.ReadFile(file)
 	had = err == nil

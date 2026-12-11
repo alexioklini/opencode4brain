@@ -63,6 +63,8 @@ var (
 		"make-it-click":   {"Erklären", "Klare Texte, Diagramme, Erklärvideos"},
 		"brain-agenten":   {"Agenten", "Agenten anlegen und ändern"},
 		"uebersetzen":     {"Übersetzen", "Dateien übersetzen, Layout bleibt"},
+		"infografik":      {"Infografik", "Grafiken und Diagramme als Datei"},
+		"tambas":          {"TAMBAS", "Kernbank abfragen, nur lesen"},
 	}
 	capMu sync.Mutex // one change at a time
 )
@@ -77,6 +79,8 @@ type capabilityRule struct {
 	// opencode.json has no place for either.
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Access data each device fills in (zugang.go): files the connector's settings take with {file:…}.
+	Fields []accessField `json:"fields,omitempty"`
 }
 
 type capabilityPolicy struct {
@@ -193,6 +197,8 @@ type skillView struct {
 	Mode        string `json:"mode"`
 	Dir         string `json:"dir,omitempty"` // own skills only
 	Text        string `json:"text"`
+	// Access data the skill asks for (zugang.go): the fields, secrets only as set or not.
+	Access []accessField `json:"access,omitempty"`
 }
 
 func (e *env) skillsDir() string { return filepath.Join(e.configDir(), "skills") }
@@ -343,6 +349,7 @@ func (e *env) skillList(p *capabilityPolicy, levels *capLevels) []skillView {
 			continue
 		}
 		s.Mode = level(p.skill(s.ID), levels.Skills[s.ID], s.Given)
+		s.Access = e.accessView(s.ID, readAccessSpec(dir))
 		if !s.Given {
 			s.Dir = dir
 		}
@@ -583,23 +590,25 @@ func (e *env) skillRemove(id string) error {
 	levels := e.loadLevels()
 	delete(levels.Skills, id)
 	e.saveLevels(levels)
+	e.forgetAccess(id)
 	return nil
 }
 
 // ---- connectors: reading opencode.json -------------------------------------------------------
 
 type connectorView struct {
-	ID          string `json:"id"` // the key in opencode.json
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Given       bool   `json:"given"`
-	Mode        string `json:"mode"`
-	Local       bool   `json:"local"`   // a program on this device, else an address in the net
-	Address     string `json:"address"` // the address, or the program with its arguments
-	Auth        string `json:"auth"`    // login · key · none
-	HasKey      bool   `json:"has_key"`
-	State       string `json:"state"` // ok · login · err · wait · off · "" (not known)
-	Editable    bool   `json:"editable"`
+	ID          string        `json:"id"` // the key in opencode.json
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	Given       bool          `json:"given"`
+	Mode        string        `json:"mode"`
+	Local       bool          `json:"local"`   // a program on this device, else an address in the net
+	Address     string        `json:"address"` // the address, or the program with its arguments
+	Auth        string        `json:"auth"`    // login · key · none
+	HasKey      bool          `json:"has_key"`
+	State       string        `json:"state"` // ok · login · err · wait · off · "" (not known)
+	Editable    bool          `json:"editable"`
+	Access      []accessField `json:"access,omitempty"` // fields the manifest names (zugang.go)
 }
 
 // connectorEntry: one MCP server as it stands in opencode.json.
@@ -802,6 +811,7 @@ func (e *env) connectorsView(p *capabilityPolicy, states map[string]string) ([]c
 			v.State = connectorStateWord[states[c.name]]
 		}
 		v.Editable = !v.Given && p.ownConnectors()
+		v.Access = e.connectorAccessView(c.name, p)
 		list = append(list, v)
 	}
 	sort.SliceStable(list, func(i, j int) bool { return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name) })
@@ -1277,15 +1287,16 @@ func (a *appServer) connectorsView() (map[string]any, error) {
 }
 
 type capRequest struct {
-	ID          string  `json:"id"`
-	Mode        string  `json:"mode"`
-	Folder      string  `json:"folder"`
-	Name        string  `json:"name"` // a skill's new name
-	Description *string `json:"description"`
-	Key         string  `json:"key"`
-	Session     string  `json:"session"` // the choice of a chat (faehigkeiten_chat.go)
-	On          *bool   `json:"on"`
-	Reset       bool    `json:"reset"`
+	ID          string            `json:"id"`
+	Mode        string            `json:"mode"`
+	Folder      string            `json:"folder"`
+	Name        string            `json:"name"` // a skill's new name
+	Description *string           `json:"description"`
+	Key         string            `json:"key"`
+	Session     string            `json:"session"` // the choice of a chat (faehigkeiten_chat.go)
+	On          *bool             `json:"on"`
+	Reset       bool              `json:"reset"`
+	Values      map[string]string `json:"values"` // a skill's access data (skills/access)
 	connectorFields
 }
 
@@ -1339,6 +1350,8 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 		return skill(id, err)
 	case "skills/remove":
 		return skill("", e.skillRemove(r.ID), r.ID)
+	case "skills/access":
+		return changed("", e.skillAccess(r.ID, r.Values))
 	case "skills/chat", "connectors/chat":
 		return a.chatCaps(strings.TrimSuffix(path, "/chat"), r)
 	case "connectors/login":
@@ -1369,6 +1382,8 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 		return changed("", e.connectorRemove(r.ID, p))
 	case "connectors/key":
 		return changed("", e.connectorKey(r.ID, r.Key, p))
+	case "connectors/access":
+		return changed("", e.connectorAccess(r.ID, r.Values, p))
 	case "connectors/reconnect":
 		return changed("", a.connectorReconnect(r.ID))
 	}

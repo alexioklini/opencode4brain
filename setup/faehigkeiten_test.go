@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func TestSkillsListAndOrigin(t *testing.T) {
 			t.Fatalf("%s is missing", id)
 		}
 		want.ID = id
-		if *got != want {
+		if !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", id, *got, want)
 		}
 	}

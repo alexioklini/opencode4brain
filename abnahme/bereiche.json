@@ -1,22 +1,51 @@
 {
-  "hinweis": "Die Bereiche der Abnahme und die Test-VMs, auf denen jeder betroffene Bereich vor »--promote stable« bestanden sein muss (setup/build.mjs, abnahme/gate.mjs). Ein Bereich mit \"freigabe\": false zählt nur, wenn ihn --bereiche nennt.",
+  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich> kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt.",
   "vms": [
     "mac-test",
     "win-test"
   ],
   "bereiche": {
     "uebersetzungen": {
-      "titel": "Übersetzungen: Text, Verbessern, Dokumente mit Texterkennung, Sprache, Cloud mit PII-Prüfung, Fenster, Modelle"
+      "titel": "Übersetzungen: Text, Verbessern, Dokumente mit Texterkennung, Sprache, Cloud mit PII-Prüfung, Fenster, Modelle",
+      "kurz": [
+        "vor-modelle",
+        "vor-pii",
+        "vor-fenster",
+        "gui-text-apple",
+        "gui-text-canto4",
+        "gui-dokument-docx",
+        "gui-dokument-scan-pdf",
+        "gui-cloud-schuetzen"
+      ]
     },
     "pii-modus": {
-      "titel": "PII-Modus je Chat: Ich entscheide oder Automatisch schützen, Vorgabe für neue Chats, Übersetzungen, Fenster"
+      "titel": "PII-Modus je Chat: Ich entscheide oder Automatisch schützen, Vorgabe für neue Chats, Übersetzungen, Fenster",
+      "kurz": [
+        "vor-pii-modus",
+        "chat-ich-entscheide",
+        "gui-einstellungen-vorgabe",
+        "gui-chat-menue"
+      ]
     },
     "wissen": {
-      "titel": "Wissen: Beschreibung, automatisch abgleichen und zusammenfassen (Modell, unbeaufsichtigt), zentrale Sammlungen nur für ihre Verantwortlichen, Fenster"
+      "titel": "Wissen: Beschreibung, automatisch abgleichen und zusammenfassen (Modell, unbeaufsichtigt), zentrale Sammlungen nur für ihre Verantwortlichen, Fenster",
+      "kurz": [
+        "vor-sammlungen",
+        "zentral-nur-lesen",
+        "gui-wissen-karte",
+        "gui-wissen-plan-ein-klick"
+      ]
     },
     "skills-wissen": {
       "titel": "Skills und Wissen im Chat mit Rhapsody 4.1 und Canto 4: Dokumente gestalten, Erklären, Office-Dateien, Wissen, kombiniert, an und aus am Anfang und im Chat; Fehlversuche und Umwege je Modell",
-      "freigabe": false
+      "freigabe": false,
+      "kurz": [
+        "vor-skills-wissen",
+        "wissen-kartentausch-rhapsody",
+        "dokument-merkblatt-word-rhapsody",
+        "wissen-aus-rhapsody",
+        "skill-aus-von-anfang-rhapsody"
+      ]
     }
   }
 }

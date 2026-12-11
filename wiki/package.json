@@ -1,6 +1,6 @@
 {
   "name": "opencode-wiki",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "description": "Knowledge collections for opencode: files always searchable, summary pages on request; /wiki command, chat selection and a desktop side panel",
   "type": "module",
   "license": "UNLICENSED",

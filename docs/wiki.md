@@ -553,7 +553,10 @@ und `wiki.py chat --set … --on` aus dem Chat brachten ausgeschaltetes Wissen i
 - `write`/`edit` mit einem gesperrten Pfad im Inhalt (ein Skript, das dort lesen soll) wird abgelehnt;
 - Sammlungen schaltet nur der Nutzer um: `wiki.py chat --set/--reset/--head` aus einem Chat lehnt das
   Plugin ab, und `wiki.py` selbst verweigert es, wenn `OPENCODE_SESSION_ID` gesetzt ist (die Shell
-  eines Chats; die App ruft `wiki.py` ohne sie auf).
+  eines Chats; die App ruft `wiki.py` ohne sie auf);
+- ab 2.0.11 auch opencodes Code-Modus (`execute`: JavaScript, das `tools.read`, `tools.shell`,
+  `tools.grep` … aufruft): sein Code wird wie ein Shell-Befehl geprüft, `tools.grep/glob/list`
+  zählen als Suche.
 Grenze bleibt: Was ein Programm ohne den Pfad im Befehl oder Skript liest (`cd` und dann relativ),
 erkennt die Sperre nicht; dagegen helfen nur die Hinweise im Chat. Ab 2.0.9 entscheidet die Sperre sofort nach dem,
 was der Chat zuletzt über seine Sammlungen erfahren hat, und fragt im Hintergrund neu; vorher ließ

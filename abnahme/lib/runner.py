@@ -451,6 +451,14 @@ def load_area(name):
     return cases, module
 
 
+def short_cases(name, cases):
+    """The cases of the short acceptance before a release (bereiche.json »kurz«), in run order."""
+    wanted = areas()["bereiche"][name].get("kurz") or []
+    if not wanted:
+        raise KeyError("Bereich „%s“ hat keine kurze Abnahme (»kurz« in abnahme/bereiche.json)." % name)
+    return [c for c in cases if c["id"] in wanted]
+
+
 def for_here(case):
     return case.get("platforms", "both") in ("both", PLATFORM)
 

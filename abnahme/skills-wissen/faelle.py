@@ -74,7 +74,8 @@ HANG_TOOLS = {"question": 30, "websearch": 120, "webfetch": 120, "web_search": 1
 WEB_MAX = 4
 WEB_SHELL = re.compile(r"\b(?:curl|wget|Invoke-WebRequest|iwr)\b[^|;&]*https?://", re.I)
 # wiki.py refused a collection that is off in the chat (wanted), and the plugin's lock on its folder
-OFF_REFUSAL = re.compile(r"off_in_chat|is not on in this chat|is switched off in this chat")
+# wiki.py refused: a collection that is off in the chat, or switching collections from the chat (user_only, beta 106)
+OFF_REFUSAL = re.compile(r"off_in_chat|user_only|is not on in this chat|is switched off in this chat|switching collections is the user's choice")
 OFF_LOCK = re.compile(r"Not read: this lies in the knowledge collection|Not run: (?:which knowledge collections are on|LLM_WIKI_NAMED)")
 # installing a package by hand (pip, the office tools bring their own; beta 102: python-docx on win-test)
 PIP_INSTALL = re.compile(r"\bpip3?(?:\.exe)?[\"']?\s+install\b|-m\s+pip\s+install\b", re.I)

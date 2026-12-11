@@ -48,6 +48,8 @@ def main(argv=None):
     p.add_argument("--aus", default="")
     p.add_argument("--ohne", default="", help="cases that need these are skipped (comma-separated)")
     p.add_argument("--alle-plattformen", action="store_true", help="--liste: also the cases of other platforms")
+    p.add_argument("--kurz", action="store_true",
+                   help="--liste/--alle: only the short acceptance before a release (bereiche.json »kurz«, about 1 h a VM)")
     p.add_argument("--bericht", action="store_true",
                    help="send each case to the router while it runs (page »Tests«; lib/bericht.py, also ABNAHME_BERICHT=1)")
     a = p.parse_args(argv)
@@ -58,6 +60,7 @@ def main(argv=None):
     try:
         if a.liste:
             cases, _ = runner.load_area(a.liste)
+            cases = runner.short_cases(a.liste, cases) if a.kurz else cases
             for c in cases:
                 if a.alle_plattformen or runner.for_here(c):
                     print("%-52s %-8s %4ss  %s%s" % (c["id"], c["platforms"], c.get("limit_s", ""), "[GUI] " if c.get("code") == "gui" else "", c.get("title", "")))
@@ -95,6 +98,7 @@ def main(argv=None):
             return runner.run_case(area, found[0], module, out, without)
         if a.alle:
             cases, module = runner.load_area(a.alle)
+            cases = runner.short_cases(a.alle, cases) if a.kurz else cases
             results = []
             for c in cases:
                 if not runner.for_here(c) or c.get("code") == "gui":
@@ -106,7 +110,7 @@ def main(argv=None):
             print("\n%-52s %-7s %6s" % ("Fall", "Ergebnis", "Sek."))
             for case_id, code, seconds in results:
                 print("%-52s %-7s %6.1f" % (case_id, "FEHLER" if code else "ok", seconds))
-            print("\n%s: %d/%d ok · %s · Ergebnisse: %s" % (a.alle, len(results) - len(bad), len(results), runner.PLATFORM, out))
+            print("\n%s%s: %d/%d ok · %s · Ergebnisse: %s" % (a.alle, " kurz" if a.kurz else "", len(results) - len(bad), len(results), runner.PLATFORM, out))
             return 1 if bad else 0
     except KeyError as error:
         print("ERGEBNIS: FEHLER – %s" % error.args[0])

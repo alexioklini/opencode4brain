@@ -568,8 +568,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, 200, result)
 		return
-	case "skills/mode", "skills/add", "skills/save", "skills/remove", "skills/open", "skills/edit",
-		"connectors/mode", "connectors/add", "connectors/save", "connectors/remove", "connectors/key", "connectors/reconnect",
+	case "skills/mode", "skills/add", "skills/save", "skills/remove", "skills/open", "skills/edit", "skills/access",
+		"connectors/mode", "connectors/add", "connectors/save", "connectors/remove", "connectors/key", "connectors/access", "connectors/reconnect",
 		"skills/chat", "connectors/chat", "connectors/login", "connectors/logout":
 		// The user's own skills and connectors and the level of each; what is suggested centrally
 		// and whether own connectors are allowed, the manifest decides (faehigkeiten.go).

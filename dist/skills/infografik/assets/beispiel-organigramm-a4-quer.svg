@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1123 794" width="1123" height="794"
+     font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif"
+     role="img" aria-labelledby="svgTitle svgDesc">
+  <title id="svgTitle">Aufbau der Wertpapierabwicklung</title>
+  <desc id="svgDesc">Organigramm: Leitung mit den drei Bereichen Erfassung, Kontrolle und Compliance und ihren Teams.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eef6f8"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0b2b40" flood-opacity="0.12"/>
+    </filter>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </g>
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <path d="M14 2v6h6"/>
+        <path d="M12 18v-6"/>
+        <path d="M9 15h6"/>
+      </g>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </g>
+    </symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>
+        <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>
+        <path d="M7 21h10"/>
+        <path d="M12 3v18"/>
+        <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>
+      </g>
+    </symbol>
+  </defs>
+
+  <rect width="1123" height="794" fill="url(#bg)"/>
+  <circle cx="1053" cy="50" r="150" fill="#e7f3f4"/>
+  <circle cx="933" cy="0" r="70" fill="#dbeef1" opacity="0.9"/>
+
+  <g id="kopf">
+    <rect x="55" y="35" width="192" height="28" rx="14" fill="#e1f1f2"/>
+    <text x="76" y="54" font-size="11.5" font-weight="700" letter-spacing="1.7" fill="#0d7a72">ORGANISATION</text>
+    <text x="53" y="108" font-size="40" font-weight="800" fill="#123a54">Aufbau der Wertpapierabwicklung</text>
+    <text x="55" y="142" font-size="20" font-weight="600" fill="#0f8b8d">Erfassung und Kontrolle liegen in getrennten Bereichen</text>
+  </g>
+
+  <g id="verbindungen" fill="none" stroke="#9dbecb" stroke-width="2">
+    <path d="M561.5 250V284"/>
+    <path d="M212.5 318V284H910.5V318"/>
+    <path d="M561.5 284V318"/>
+    <path d="M81 402V567.0"/>
+    <path d="M81 459H101"/>
+    <path d="M81 513H101"/>
+    <path d="M81 567H101"/>
+    <path d="M430 402V567.0"/>
+    <path d="M430 459H450"/>
+    <path d="M430 513H450"/>
+    <path d="M430 567H450"/>
+    <path d="M779 402V567.0"/>
+    <path d="M779 459H799"/>
+    <path d="M779 513H799"/>
+    <path d="M779 567H799"/>
+  </g>
+
+  <g id="leitung">
+    <rect x="391.5" y="178" width="340" height="72" rx="12" fill="#123a54" filter="url(#soft)"/>
+    <circle cx="431.5" cy="214" r="22" fill="#0f8b8d"/>
+    <use href="#i-users" xlink:href="#i-users" x="418.5" y="201" width="26" height="26" color="#ffffff"/>
+    <text x="469.5" y="210" font-size="17" font-weight="700" fill="#ffffff">Leitung</text>
+    <text x="469.5" y="231" font-size="13" fill="#d9f0ec">Verantwortung für alle Bereiche</text>
+  </g>
+
+  <g id="erfassung">
+    <rect x="55" y="318" width="315" height="84" rx="12" fill="#e4eef9" stroke="#cfe1f0"/>
+    <circle cx="101" cy="360" r="26" fill="#123a54"/>
+    <use href="#i-file" xlink:href="#i-file" x="86" y="345" width="30" height="30" color="#ffffff"/>
+    <text x="143" y="356" font-size="18" font-weight="700" fill="#123a54">Erfassung</text>
+    <text x="143" y="378" font-size="13.5" fill="#35617a">Orders anlegen und vorprüfen</text>
+    <rect x="101" y="438" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="119" y="464" font-size="14" fill="#123a54">Privatkunden</text>
+    <rect x="101" y="492" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="119" y="518" font-size="14" fill="#123a54">Firmenkunden</text>
+    <rect x="101" y="546" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="119" y="572" font-size="14" fill="#123a54">Fonds und ETFs</text>
+  </g>
+
+  <g id="kontrolle">
+    <rect x="404" y="318" width="315" height="84" rx="12" fill="#d9f0ec" stroke="#c2e6df"/>
+    <circle cx="450" cy="360" r="26" fill="#0f8b8d"/>
+    <use href="#i-shield" xlink:href="#i-shield" x="435" y="345" width="30" height="30" color="#ffffff"/>
+    <text x="492" y="356" font-size="18" font-weight="700" fill="#123a54">Kontrolle</text>
+    <text x="492" y="378" font-size="13.5" fill="#35617a">Gegenprüfung und Freigabe</text>
+    <rect x="450" y="438" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="468" y="464" font-size="14" fill="#123a54">Vier-Augen-Prüfung</text>
+    <rect x="450" y="492" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="468" y="518" font-size="14" fill="#123a54">Limitüberwachung</text>
+    <rect x="450" y="546" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="468" y="572" font-size="14" fill="#123a54">Freigabe-Protokoll</text>
+  </g>
+
+  <g id="compliance">
+    <rect x="753" y="318" width="315" height="84" rx="12" fill="#e4eef9" stroke="#cfe1f0"/>
+    <circle cx="799" cy="360" r="26" fill="#123a54"/>
+    <use href="#i-scale" xlink:href="#i-scale" x="784" y="345" width="30" height="30" color="#ffffff"/>
+    <text x="841" y="356" font-size="18" font-weight="700" fill="#123a54">Compliance</text>
+    <text x="841" y="378" font-size="13.5" fill="#35617a">Regeln und Stichproben</text>
+    <rect x="799" y="438" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="817" y="464" font-size="14" fill="#123a54">Richtlinien</text>
+    <rect x="799" y="492" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="817" y="518" font-size="14" fill="#123a54">Stichproben</text>
+    <rect x="799" y="546" width="269" height="42" rx="10" fill="#ffffff" stroke="#dbe8ef"/>
+    <text x="817" y="572" font-size="14" fill="#123a54">Schulungen</text>
+  </g>
+
+  <g id="hinweis">
+    <rect x="55" y="618" width="1013" height="72" rx="12" fill="#eff7f7" stroke="#dceceb"/>
+    <rect x="70" y="636" width="5" height="36" rx="2.5" fill="#0f8b8d"/>
+    <text x="93" y="649" font-size="17" font-weight="700" fill="#123a54">Niemand kontrolliert die eigene Erfassung.</text>
+    <text x="93" y="671" font-size="14" fill="#35617a">Erfassung und Kontrolle berichten getrennt an die Leitung.</text>
+  </g>
+
+  <g id="fusszeile">
+    <line x1="55" y1="722" x2="1068" y2="722" stroke="#d8e5ec"/>
+    <text x="55" y="750" font-size="15" font-weight="700" fill="#123a54">Compliance &amp; Wertpapierabwicklung</text>
+    <text x="55" y="770" font-size="12.5" fill="#6d8b9c">Organisation Wertpapierabwicklung · Stand Dezember 2026</text>
+    <text x="1068" y="750" font-size="15" font-weight="700" fill="#123a54" text-anchor="end">Fragen zur Organisation?</text>
+    <text x="1068" y="770" font-size="12.5" fill="#6d8b9c" text-anchor="end">compliance@beispiel.de</text>
+  </g>
+</svg>

@@ -119,6 +119,12 @@ test("the skill is copied with this machine's paths written into it", (t) => {
   assert.ok(!/__[A-Z0-9]+__/.test(files) && !/\\(?!n)/.test(files.split("\n").filter((line) => line.includes("python.exe")).join("\n")), "no backslash in a path")
   assert.ok(files.includes("C:/Users/Max Muster/AppData/Roaming/opencode/python-env/status.json"))
   assert.equal(fs.readFileSync(path.join(bash, "skills", "office-files", ".opencode4brain-version"), "utf8"), "1\n" + envDir + "\nbash\n")
+  // tambas (core banking through ODBC) only on Windows, with its script's path and pyodbc beside it
+  const tambas = fs.readFileSync(path.join(bash, "skills", "tambas", "SKILL.md"), "utf8")
+  assert.ok(!/__[A-Z0-9]+__/.test(tambas) && tambas.includes("/skills/tambas/scripts/tambas.py"), tambas.slice(0, 900))
+  assert.ok(fs.existsSync(path.join(bash, "skills", "tambas", "scripts", "vendor", "win_amd64", "pyodbc.cp312-win_amd64.pyd")))
+  assert.ok(!fs.existsSync(path.join(config, "skills", "tambas")), "tambas on macOS")
+  for (const dir of [config, bash]) assert.ok(fs.existsSync(path.join(dir, "skills", "infografik", "SKILL.md")), "infografik")
 })
 
 test("a path in a skill text: `/` on Windows, double quotes unless it is plain", () => {

@@ -294,6 +294,8 @@ const READ_TOOLS = ["read", "glob", "grep", "list", "view"]
 const SHELL_TOOLS = ["bash", "shell"]
 const WRITE_TOOLS = ["write", "edit", "multiedit", "patch", "apply_patch"]
 const SEARCH_TOOLS = ["glob", "grep", "list"]   // they go through a folder and everything in it
+// opencode's code mode: JavaScript that calls the other tools (tools.read, tools.grep, tools.shell …).
+const CODE_TOOLS = ["execute"]
 
 /** `path` with `.` and `..` worked out; relative paths against `base` (both already samePath). */
 function resolvePath(path, base) {
@@ -347,8 +349,9 @@ export function offReason(tool, args, roots, directory = "") {
   if (!args || typeof args !== "object") return null
   const name = String(tool || "").toLowerCase()
   const here = samePath(directory)
-  if (SHELL_TOOLS.includes(name)) {
-    const command = String(args.command || "")
+  const code = CODE_TOOLS.includes(name)
+  if (SHELL_TOOLS.includes(name) || code) {
+    const command = String((code ? args.code : args.command) || "")
     // The chat's own word on what the user named is the plugin's to give, never the command's.
     if (/LLM_WIKI_NAMED/.test(command)) return "Not run: LLM_WIKI_NAMED is set by the chat, not in a command."
     if (/wiki(?:_cmd)?\.py/.test(command) && /\schat\b/.test(command) && /\s--(set|reset|head)\b/.test(command)) {
@@ -358,13 +361,14 @@ export function offReason(tool, args, roots, directory = "") {
   if (!roots || !roots.length) return null
   let texts = []
   let searched = []
-  if (SHELL_TOOLS.includes(name)) {
-    const command = String(args.command || "")
-    if (/wiki(?:_cmd)?\.py/.test(command)) return null  // wiki.py checks for itself
+  if (SHELL_TOOLS.includes(name) || code) {
+    const command = String((code ? args.code : args.command) || "")
+    if (!code && /wiki(?:_cmd)?\.py/.test(command)) return null  // wiki.py checks for itself
     const base = args.workdir ? resolvePath(samePath(args.workdir), here) : here
     const words = pathWords(command, base)
     texts = [samePath(command), ...words]
-    if (searchesDeep(command)) searched = [...words, base]   // without a path they search where they run
+    // without a path they search where they run; in code mode tools.grep/glob/list search too
+    if (searchesDeep(command) || (code && /\btools\s*\.\s*(grep|glob|list)\b/.test(command))) searched = [...words, base]
   } else if (READ_TOOLS.includes(name)) {
     const values = Object.values(args).filter((value) => typeof value === "string")
     texts = [...values.map(samePath), ...values.flatMap((value) => pathWords(value, here))]
@@ -521,7 +525,7 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
      */
     async guard(input) {
       const name = String((input && (input.tool || input.name)) || "").toLowerCase()
-      if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name) && !WRITE_TOOLS.includes(name))) return null
+      if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name) && !WRITE_TOOLS.includes(name) && !CODE_TOOLS.includes(name))) return null
       const work = (async () => {
         const place = await resolve(input.sessionID)
         if (!place || !place.session) return null

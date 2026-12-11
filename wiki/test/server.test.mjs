@@ -337,6 +337,17 @@ test("the sources of a collection that is off are closed too, but not the home f
   assert.match(offReason("bash", { command: "LLM_WIKI_NAMED='[\"x\"]' py wiki.py search a" }, roots), /Not run/)
 })
 
+test("code mode (execute) is checked like a shell command", () => {
+  const roots = offRoots({ collections: [{ name: "Produkte", on: false, root: "/w/produkte", sources: ["/q/produkte"] }] }, "/p/arbeit", "/u/ich")
+  assert.match(offReason("execute", { code: 'const t = await tools.read({ filePath: "/q/produkte/liste.md" }); return t' }, roots), /"Produkte"/)
+  assert.match(offReason("execute", { code: 'return await tools.shell({ command: "cat /w/produkte/index.md" })' }, roots), /"Produkte"/)
+  // a search without a path runs where the chat is; one through a folder above a closed one is refused
+  assert.equal(offReason("execute", { code: 'return await tools.grep({ pattern: "Zins" })' }, roots, "/p/arbeit"), null)
+  assert.match(offReason("execute", { code: 'return await tools.grep({ pattern: "Zins", path: "/w" })' }, roots, "/p/arbeit"), /"Produkte"/)
+  assert.match(offReason("execute", { code: 'await tools.shell({ command: "python wiki.py chat --set x" })' }, roots), /Not run/)
+  assert.equal(offReason("execute", { code: 'return await tools.read({ filePath: "/p/arbeit/a.md" })' }, roots, "/p/arbeit"), null)
+})
+
 test("a collection counts as named only as a whole word of the user's message", () => {
   const names = ["fern", "Projekt-Alpha", "Ä-Liste", "x"]
   assert.deepEqual(namedIn("Was steht in fern über Reisekosten?", names), ["fern"])

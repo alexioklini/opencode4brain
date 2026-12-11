@@ -16,8 +16,11 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const OFFICE_REPO = "alexioklini/opencode4brain"
-// office-files reads and changes files; office-create builds new designed documents from Markdown.
-const OFFICE_SKILLS = ["office-files", "office-create"]
+// office-files reads and changes files; office-create builds new designed documents from Markdown;
+// infografik draws graphics as SVG and renders them (resvg_py, typst); tambas queries the core
+// banking system (Windows only: SQL Server through ODBC). All run on the office Python.
+const OFFICE_SKILLS = ["office-files", "office-create", "infografik", "tambas"]
+const OFFICE_SKILL_PLATFORMS = { tambas: ["win32"] }
 const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf, typst, resvg_py"
 
 // Windows on ARM takes the x64 packages: Windows 11 runs them through its emulation, and some
@@ -95,7 +98,9 @@ function officeNeeded(envDir, packages = OFFICE_PACKAGES, platform = process.pla
  * Answers for the first skill; `changed` is true when any of them was written.
  */
 function officeInstallSkill(options = {}) {
-  const results = OFFICE_SKILLS.map((name) => officeInstallOneSkill(name, options))
+  const platform = options.platform || process.platform
+  const results = OFFICE_SKILLS.filter((name) => !OFFICE_SKILL_PLATFORMS[name] || OFFICE_SKILL_PLATFORMS[name].includes(platform))
+    .map((name) => officeInstallOneSkill(name, options))
   return { ...results[0], changed: results.some((result) => result.changed) }
 }
 
@@ -140,6 +145,8 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     .replaceAll("__PYTHON__", python)
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
+    .replaceAll("__RENDER__", quote(path.join(target, "scripts", "render.py")))
+    .replaceAll("__TAMBAS__", quote(path.join(target, "scripts", "tambas.py")))
     .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
   if (shell === "powershell") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.

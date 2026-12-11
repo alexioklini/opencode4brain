@@ -5,6 +5,24 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
 `beta` geht erst nach `stable`, wenn jeder betroffene Bereich auf beiden VMs bestanden ist
 (`protokoll.md`, geprüft von `node setup/build.mjs --promote stable`).
 
+## Zwei Arten: kurze Abnahme und volle Testreihen
+
+- **Kurze Abnahme vor einem Release** (seit 11.12.2026): je Bereich eine feste Auswahl
+  (`"kurz"` in `bereiche.json`), Fenster zuerst, zusammen höchstens etwa **1 Stunde je VM**
+  (die Summe der `limit_s` liegt bei rund 55 min, ein Lauf meist deutlich darunter; mac-test und
+  win-test laufen gleichzeitig). Sie prüft die Funktionen eines Bereichs eingeschränkt auf macOS und
+  Windows: Übersetzungen (Text mit Apple und Canto 4, Word, Scan-PDF, Cloud mit PII-Prüfung),
+  PII-Modus (Prüfung im Chat, Vorgabe, Menü), Wissen (zentrale Sammlung, Karte, Zeitplan) und
+  Skills/Wissen im Chat mit Rhapsody 4.1 (Wissen an und aus, Dokument gestalten, Skill aus).
+  `--promote stable` verlangt sie für jeden Bereich auf beiden VMs, im Protokoll als
+  `<bereich> kurz`; ein bestandener voller Lauf zählt auch.
+- **Volle Testreihen** (alle Fälle eines Bereichs, Canto-4-Messung in `skills-wissen`): beim Bauen oder
+  Ändern eines Features, für den betroffenen Bereich. `--promote stable --voll` verlangt sie für die
+  Freigabe.
+
+`python abnahme.py --liste <bereich> --kurz` nennt die Fälle der kurzen Abnahme in der Reihenfolge
+des Laufs; die GUI-Fälle darunter laufen wie immer einzeln mit `abnahme-gui`.
+
 ## Regeln
 
 - **In den VMs wird das Fenster getestet** (feste Regel seit 11.12.2026). Ein Fall bedient die App
@@ -38,6 +56,7 @@ Mit dem Python des Bereichs (für Dokumente mit PyMuPDF), auf macOS z. B.
 python abnahme.py --liste uebersetzungen                   # die Fälle, in der Reihenfolge des Laufs
 python abnahme.py --fall uebersetzungen/vor-modelle --aus <Ordner>
 python abnahme.py --diagnose uebersetzungen/vor-modelle --aus <Ordner>   # die Zusammenfassung noch einmal
+python abnahme.py --liste uebersetzungen --kurz            # nur die kurze Abnahme vor einem Release
 python abnahme.py --alle uebersetzungen --ohne fenster     # alle hintereinander (Entwicklung)
 ```
 
@@ -185,8 +204,9 @@ starten und den Bericht in einem zweiten Aufruf lesen. Mehr als ein Fehlversuch 
 macht den Fall zum FEHLER mit Komponente `model` – das ist der Hinweis, den Skill zu verbessern. Eine
 Antwort von einem anderen Modell als dem des Falls ist ein Werkzeugfehler (`app`).
 
-Der Bereich ist eine Messung, keine Freigabesperre (`"freigabe": false` in `bereiche.json`):
-`--promote stable` verlangt ihn nur mit `--bereiche skills-wissen`. Ein Lauf dauert lange (Canto 4
+Der volle Bereich ist eine Messung, keine Freigabesperre (`"freigabe": false` in `bereiche.json`):
+mit `--voll` verlangt `--promote stable` ihn nur mit `--bereiche skills-wissen`. Seine kurze Abnahme
+(fünf Fälle mit Rhapsody 4.1) gehört dagegen zu jedem Release. Ein Lauf dauert lange (Canto 4
 bis 7 Minuten je Fall); `--aufraeumen` löscht `<abn>/skills-wissen` und setzt eine Skill-Stufe zurück,
 die ein abgebrochener Fall nicht mehr zurücksetzen konnte.
 
@@ -301,9 +321,12 @@ der Nutzer als bekannt freigegeben hat (seit Beta 77: Mikrofon-Abfrage beim Audi
 Mac, Apples Zelle „Kontoführung Girokonto“). Inhaltliche Schwächen von Apple, die die Prüfungen
 nicht melden (erfundene Anrede bei „Formell“, vertauschte Präpositionen), stehen nur als Hinweis
 im Protokoll.
+Ein Lauf der kurzen Abnahme heißt im Protokoll `<bereich> kurz` (z. B. `uebersetzungen kurz`,
+`8/8 ok`).
 Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; mit
 `--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.
-`--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle).
+`--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle mit einer kurzen
+Abnahme oder ohne `"freigabe": false`); `--voll` verlangt die vollen Läufe.
 
 ## Ergebnisse im Router (Seite „Tests“)
 

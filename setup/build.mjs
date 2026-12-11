@@ -7,8 +7,9 @@
 //                                                 content of beta.json (own channel, serial +1), signed;
 //                                                 install.sh/install.ps1 name its version. Only when
 //                                                 abnahme/protokoll.md has this beta's serial passed on
-//                                                 both test VMs for every area (--bereiche a,b: only
-//                                                 these); else --ohne-abnahme "<Begründung>"
+//                                                 both test VMs for every area – the short acceptance
+//                                                 (»<area> kurz«, --voll: the full runs; --bereiche a,b:
+//                                                 only these); else --ohne-abnahme "<Begründung>"
 //   node setup/build.mjs --sign stable         -> only raise the serial of channels/stable.json and sign it
 //                                                 (after editing the manifest by hand)
 //   node setup/build.mjs --wrap-desktop beta,stable
@@ -116,7 +117,7 @@ if (arg("--promote").length) {
   const i = process.argv.indexOf("--ohne-abnahme")
   const reason = i < 0 ? "" : (process.argv[i + 1] || "").trim()
   if (i >= 0 && (!reason || reason.startsWith("--"))) throw new Error('--ohne-abnahme braucht eine Begründung: --ohne-abnahme "<Begründung>"')
-  const open = gate({ serial: tested.serial, areas: arg("--bereiche"), without: reason })
+  const open = gate({ serial: tested.serial, areas: arg("--bereiche"), without: reason, full: process.argv.includes("--voll") })
   if (open.without) console.log(`ohne Abnahme (${open.without}) – fehlte: ${open.missing.join("; ")}`)
   else console.log(`abgenommen: Beta ${tested.serial}, ${open.areas.join(", ")} auf allen Test-VMs`)
   for (const channel of arg("--promote")) {

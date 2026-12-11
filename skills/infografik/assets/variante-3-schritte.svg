@@ -1,0 +1,270 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 875 1085" width="875" height="1085"
+     font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif"
+     role="img" aria-labelledby="svgTitle svgDesc">
+  <title id="svgTitle">4-Augen-Prinzip bei Wertpapiertransaktionen (3-Schritte-Variante)</title>
+  <desc id="svgDesc">Infografik: Zwei Personen prüfen jede Wertpapiertransaktion unabhängig voneinander, erst danach wird die Order ausgeführt.</desc>
+
+  <defs>
+    <!-- Farbverläufe -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eef6f8"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0f8b8d"/>
+      <stop offset="1" stop-color="#12a0a1"/>
+    </linearGradient>
+
+    <!-- Weicher Schatten -->
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0b2b40" flood-opacity="0.12"/>
+    </filter>
+
+    <!-- Pfeilspitze -->
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5"
+            markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10z" fill="#9dbecb"/>
+    </marker>
+
+    <!-- Icons (24x24, Linienstil) -->
+    <symbol id="i-user" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+        <circle cx="12" cy="7" r="4"/>
+      </g>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </g>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2.4"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 6 9 17l-5-5"/>
+      </g>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 6v6l4 2"/>
+      </g>
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <path d="M14 2v6h6"/>
+        <path d="M12 18v-6"/>
+        <path d="M9 15h6"/>
+      </g>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7"/>
+        <path d="m20 20-3.5-3.5"/>
+      </g>
+    </symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8" y="2" width="8" height="4" rx="1"/>
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+        <path d="m9 14 2 2 4-4"/>
+      </g>
+    </symbol>
+    <symbol id="i-badge" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </g>
+    </symbol>
+  </defs>
+
+  <!-- ================= Hintergrund ================= -->
+  <rect width="875" height="1085" fill="url(#bg)"/>
+  <circle cx="805" cy="60" r="150" fill="#e7f3f4"/>
+  <circle cx="690" cy="10" r="70" fill="#dbeef1" opacity="0.9"/>
+
+  <!-- ================= Kopfbereich ================= -->
+  <g id="kopf">
+    <rect x="45" y="28" width="252" height="28" rx="14" fill="#e1f1f2"/>
+    <text x="66" y="47" font-size="11.5" font-weight="700" letter-spacing="1.7"
+          fill="#0d7a72">WERTPAPIERABWICKLUNG</text>
+
+    <text x="43" y="108" font-size="52" font-weight="800" fill="#123a54">4-Augen-Prinzip</text>
+    <text x="45" y="148" font-size="24" font-weight="600" fill="#0f8b8d">Kontrolle bei Wertpapiertransaktionen</text>
+    <text x="45" y="178" font-size="16" fill="#4a7a90">Zwei Personen prüfen unabhängig – erst danach wird die Order ausgeführt.</text>
+  </g>
+
+  <!-- ================= Hero-Illustration ================= -->
+  <g id="hero">
+    <circle cx="150" cy="322" r="104" fill="#e8f4f4" opacity="0.85"/>
+    <circle cx="730" cy="300" r="115" fill="#e4eef8" opacity="0.85"/>
+
+    <!-- Transaktionsbeleg -->
+    <rect x="350" y="225" width="175" height="190" rx="12" fill="#ffffff"
+          stroke="#dbe8ef" filter="url(#soft)"/>
+    <path d="M350 237a12 12 0 0 1 12-12h151a12 12 0 0 1 12 12v26H350z" fill="url(#bar)"/>
+    <text x="364" y="250" font-size="9.5" font-weight="700" letter-spacing="1.2"
+          fill="#ffffff">WERTPAPIER-ORDER</text>
+
+    <rect x="366" y="276" width="143" height="8" rx="4" fill="#dfeaf1"/>
+    <rect x="366" y="292" width="112" height="8" rx="4" fill="#dfeaf1"/>
+    <rect x="366" y="308" width="130" height="8" rx="4" fill="#dfeaf1"/>
+
+    <rect x="366" y="326" width="143" height="44" rx="8" fill="#f2f7fa"/>
+    <circle cx="384" cy="348" r="9" fill="#c9e9e5"/>
+    <text x="400" y="352" font-size="11" font-weight="600" fill="#2f6478">2 Prüfer</text>
+
+    <rect x="366" y="382" width="112" height="26" rx="13" fill="#d7f0eb"/>
+    <text x="422" y="399" font-size="11.5" font-weight="700" fill="#0c746c"
+          text-anchor="middle">geprüft</text>
+
+    <!-- Prüfsiegel -->
+    <circle cx="528" cy="238" r="27" fill="#ffffff" filter="url(#soft)"/>
+    <use href="#i-shield" xlink:href="#i-shield" x="513" y="223" width="30" height="30"
+         color="#0f8b8d"/>
+
+    <!-- Person A -->
+    <circle cx="170" cy="310" r="54" fill="#ffffff" opacity="0.95"/>
+    <use href="#i-user" xlink:href="#i-user" x="142" y="282" width="56" height="56"
+         color="#123a54"/>
+    <circle cx="206" cy="342" r="14" fill="#0f8b8d"/>
+    <use href="#i-check" xlink:href="#i-check" x="198" y="334" width="16" height="16"
+         color="#ffffff"/>
+    <text x="170" y="390" font-size="12.5" font-weight="600" fill="#5c8398"
+          text-anchor="middle">Person A</text>
+
+    <!-- Person B -->
+    <circle cx="700" cy="310" r="54" fill="#ffffff" opacity="0.95"/>
+    <use href="#i-user" xlink:href="#i-user" x="672" y="282" width="56" height="56"
+         color="#0f8b8d"/>
+    <circle cx="664" cy="342" r="14" fill="#0f8b8d"/>
+    <use href="#i-check" xlink:href="#i-check" x="656" y="334" width="16" height="16"
+         color="#ffffff"/>
+    <text x="700" y="390" font-size="12.5" font-weight="600" fill="#5c8398"
+          text-anchor="middle">Person B</text>
+
+    <!-- Verbindungen -->
+    <line x1="236" y1="310" x2="334" y2="310" stroke="#9dbecb" stroke-width="2"
+          stroke-dasharray="6 6" marker-end="url(#arrow)"/>
+    <line x1="541" y1="310" x2="639" y2="310" stroke="#9dbecb" stroke-width="2"
+          stroke-dasharray="6 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- ================= Zwei Rollenkarten ================= -->
+  <g id="rollen">
+    <rect x="45" y="455" width="385" height="130" rx="12" fill="#e4eef9" stroke="#cfe1f0"/>
+    <circle cx="107" cy="520" r="40" fill="#123a54"/>
+    <use href="#i-user" xlink:href="#i-user" x="90" y="503" width="34" height="34"
+         color="#ffffff"/>
+    <text x="167" y="506" font-size="19" font-weight="700" fill="#123a54">Person A – Erfassung</text>
+    <text x="167" y="532" font-size="14" fill="#35617a">Legt die Transaktion an und prüft</text>
+    <text x="167" y="554" font-size="14" fill="#35617a">die Angaben auf Vollständigkeit.</text>
+
+    <rect x="445" y="455" width="385" height="130" rx="12" fill="#d9f0ec" stroke="#c2e6df"/>
+    <circle cx="507" cy="520" r="40" fill="#0f8b8d"/>
+    <use href="#i-shield" xlink:href="#i-shield" x="490" y="503" width="34" height="34"
+         color="#ffffff"/>
+    <text x="567" y="506" font-size="19" font-weight="700" fill="#123a54">Person B – Kontrolle</text>
+    <text x="567" y="532" font-size="14" fill="#35617a">Prüft unabhängig Inhalt, Limit und</text>
+    <text x="567" y="554" font-size="14" fill="#35617a">Weisung – und gibt die Order frei.</text>
+  </g>
+
+  <!-- ================= Ablauf ================= -->
+  <g id="ablauf">
+    <text x="45" y="638" font-size="30" font-weight="800" fill="#123a54">So funktioniert’s</text>
+
+    <!-- Schritt 1 -->
+    <g>
+      <circle cx="150" cy="688" r="21" fill="#e2f1f3"/>
+      <text x="150" y="695" font-size="19" font-weight="700" fill="#123a54"
+            text-anchor="middle">1</text>
+      <use href="#i-file" xlink:href="#i-file" x="178" y="665" width="46" height="46"
+           color="#123a54"/>
+      <text x="176" y="748" font-size="15" font-weight="700" fill="#123a54"
+            text-anchor="middle">Order erfassen</text>
+      <text x="176" y="770" font-size="13" fill="#3f6d82" text-anchor="middle">Transaktion vollständig</text>
+      <text x="176" y="787" font-size="13" fill="#3f6d82" text-anchor="middle">im System anlegen.</text>
+    </g>
+
+    <!-- Schritt 2 -->
+    <g>
+      <circle cx="411" cy="688" r="21" fill="#e2f1f3"/>
+      <text x="411" y="695" font-size="19" font-weight="700" fill="#123a54"
+            text-anchor="middle">2</text>
+      <use href="#i-clipboard" xlink:href="#i-clipboard" x="439" y="665" width="46" height="46"
+           color="#123a54"/>
+      <text x="437" y="748" font-size="15" font-weight="700" fill="#123a54"
+            text-anchor="middle">Gegenprüfung</text>
+      <text x="437" y="770" font-size="13" fill="#3f6d82" text-anchor="middle">Zweite Person prüft</text>
+      <text x="437" y="787" font-size="13" fill="#3f6d82" text-anchor="middle">Inhalt und Limit.</text>
+    </g>
+
+    <!-- Schritt 3 -->
+    <g>
+      <circle cx="673" cy="688" r="21" fill="#e2f1f3"/>
+      <text x="673" y="695" font-size="19" font-weight="700" fill="#123a54"
+            text-anchor="middle">3</text>
+      <use href="#i-badge" xlink:href="#i-badge" x="701" y="665" width="46" height="46"
+           color="#123a54"/>
+      <text x="699" y="748" font-size="15" font-weight="700" fill="#123a54"
+            text-anchor="middle">Freigabe</text>
+      <text x="699" y="770" font-size="13" fill="#3f6d82" text-anchor="middle">Erst dann wird die</text>
+      <text x="699" y="787" font-size="13" fill="#3f6d82" text-anchor="middle">Order ausgeführt.</text>
+    </g>
+
+    <!-- Pfeile -->
+    <path d="M302 679 312 688 302 697" fill="none" stroke="#a9c6d2" stroke-width="2.6"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M563 679 573 688 563 697" fill="none" stroke="#a9c6d2" stroke-width="2.6"
+          stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- ================= Hinweisbox ================= -->
+  <g id="hinweis">
+    <rect x="45" y="815" width="785" height="100" rx="12" fill="#eff7f7" stroke="#dceceb"/>
+    <rect x="60" y="838" width="5" height="54" rx="2.5" fill="#0f8b8d"/>
+
+    <circle cx="112" cy="865" r="27" fill="#ffffff" stroke="#e0eeec"/>
+    <use href="#i-clock" xlink:href="#i-clock" x="98" y="851" width="28" height="28"
+         color="#123a54"/>
+
+    <text x="155" y="856" font-size="18.5" font-weight="700" fill="#123a54">Niemand gibt die eigene Order frei.</text>
+    <text x="155" y="881" font-size="14" fill="#3f6d82">Auch bei Eilaufträgen und Zeitdruck ist die Gegenprüfung Pflicht.</text>
+    <text x="155" y="902" font-size="14" fill="#3f6d82">Beide Freigaben werden mit Namen und Zeitstempel dokumentiert.</text>
+  </g>
+
+  <!-- ================= Kernaussagen ================= -->
+  <g id="kernaussagen">
+    <circle cx="58" cy="945" r="13" fill="#0f8b8d"/>
+    <use href="#i-check" xlink:href="#i-check" x="50" y="937" width="16" height="16"
+         color="#ffffff"/>
+    <text x="80" y="950" font-size="14" fill="#2b5a70">Jede Freigabe ist im System protokolliert.</text>
+
+    <circle cx="455" cy="945" r="13" fill="#0f8b8d"/>
+    <use href="#i-check" xlink:href="#i-check" x="447" y="937" width="16" height="16"
+         color="#ffffff"/>
+    <text x="477" y="950" font-size="14" fill="#2b5a70">Keine Ausführung ohne zweite Freigabe.</text>
+  </g>
+
+  <!-- ================= Fußzeile ================= -->
+  <g id="fusszeile">
+    <line x1="45" y1="990" x2="830" y2="990" stroke="#d8e5ec"/>
+    <text x="45" y="1022" font-size="15" font-weight="700" fill="#123a54">Compliance &amp; Wertpapierabwicklung</text>
+    <text x="45" y="1044" font-size="12.5" fill="#6d8b9c">Interne Richtlinie Vier-Augen-Prinzip · Stand November 2026</text>
+
+    <text x="830" y="1022" font-size="15" font-weight="700" fill="#123a54"
+          text-anchor="end">Fragen zur Freigabe?</text>
+    <text x="830" y="1044" font-size="12.5" fill="#6d8b9c"
+          text-anchor="end">compliance@beispiel.de</text>
+  </g>
+</svg>

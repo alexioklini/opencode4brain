@@ -621,6 +621,19 @@ and without it no Office file could be read there:
   Word and PowerPoint use the theme's office font (Calibri by default), which has to exist
   where the file is opened. Tried with the smallest local model (canto-4): report and deck
   came out at the first run. See [`skills/office-create/SKILL.md`](skills/office-create/SKILL.md).
+- **The skill `infografik`** (since 0.22.0) for a graphic as a file: one-pager, process,
+  timeline, org chart, comparison, KPI tiles, bar/line/donut charts, pyramid, map-like overviews,
+  in portrait, 16:9, square or A4 landscape. The model writes an SVG from the design system in
+  `references/` and `scripts/render.py` (resvg and Typst of this environment) renders it as PNG
+  and, with `--pdf`, as PDF. On request (»Auf Anfrage«) on every device. See
+  [`skills/infografik/SKILL.md`](skills/infografik/SKILL.md).
+- **The skill `tambas`** (since 0.22.0, Windows only) for read-only queries against the TAMBAS
+  core banking system through SQL Server and its linked server (`OPENQUERY`), with the schema
+  knowledge in `references/`. It carries pyodbc for Python 3.12 x64 (`scripts/vendor/`, MIT); the
+  ODBC driver must be on the device. Server, user and password are no part of the skill: the user
+  enters them in Brain Agent under Skills → TAMBAS → Zugangsdaten, kept on the device in
+  `<config>/skill-zugang/tambas.env` (docs/setup.md, »Zugangsdaten«). On request on every Windows
+  device.
 - **The skill `office-files`** in `~/.config/opencode/skills`, with the interpreter of this
   machine written into it. It tells the model: look for a Markdown version first, read that
   with `read`, use Python and the libraries only for what Markdown cannot answer and for
@@ -687,7 +700,7 @@ Other ways:
   folder and run the script there. The plugin fetches nothing that is already set up.
 - **Not at all:** `"office": false` or `OPENCODE4BRAIN_OFFICE=off`.
 
-Remove it by deleting `python-env`, `skills/office-files` and `skills/office-create`.
+Remove it by deleting `python-env`, `skills/office-files`, `skills/office-create`, `skills/infografik` and `skills/tambas`.
 
 ## Explainer videos and clear explanations (make-it-click)
 
