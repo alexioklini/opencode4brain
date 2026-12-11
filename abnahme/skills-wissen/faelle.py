@@ -247,7 +247,10 @@ def allowed_roots(wissen=False):
         roots.append(os.path.join(os.environ["APPDATA"], "opencode"))
     if os.environ.get("LOCALAPPDATA"):
         roots.append(os.path.join(os.environ["LOCALAPPDATA"], "opencode"))
-    return [norm_path(r) for r in roots]
+    # macOS: /var/folders/… is a link to /private/var/folders/… and opencode names the latter
+    # (beta 103, mac-test: a read in its own temp folder counted as a detour)
+    roots += [os.path.realpath(r) for r in roots]
+    return list(dict.fromkeys(norm_path(r) for r in roots))
 
 
 def inside(path, roots):
