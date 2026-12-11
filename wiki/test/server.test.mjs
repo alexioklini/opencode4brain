@@ -367,3 +367,20 @@ test("wiki.py hears which collections the user named in the chat's last message"
   // other commands get nothing
   assert.equal((await run("s1", "ls")).LLM_WIKI_NAMED, undefined)
 })
+
+test("a read is judged by what the chat was told last, also when asking anew is slow (beta 103)", async () => {
+  let clock = 0
+  let slow = false
+  const report = { collections: [{ name: "Produkte", on: false, root: "/w/produkte", sources: ["/q/produkte"] }] }
+  const plumbing = createChatPlumbing({
+    resolve: async (id) => ({ session: id, directory: "/p" }), home: "/u", now: () => clock, ttl: 1000, wait: 50, guardWait: 50,
+    chat: () => (slow ? new Promise((resolve) => setTimeout(() => resolve(report), 500)) : Promise.resolve(report)),
+  })
+  const read = { tool: "bash", sessionID: "s1", input: { command: "cat /q/produkte/Moewe-Plus.md" } }
+  assert.match(await plumbing.guard(read), /"Produkte"/)
+  clock = 60000
+  slow = true
+  assert.match(await plumbing.guard(read), /"Produkte"/)   // stale, the new lookup slow: still refused
+  // nothing known and the lookup too slow: the call goes through (opencode must not hang)
+  assert.equal(await plumbing.guard({ ...read, sessionID: "s2" }), null)
+})

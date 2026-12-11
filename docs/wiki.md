@@ -544,7 +544,10 @@ nutzt, die im Chat an ist (gleich, darin oder darüber). Windows-Pfade werden au
 von Git Bash erkannt (`/c/…`). Will der Nutzer eine Datei aus einem gesperrten Quellordner lesen,
 schaltet er die Sammlung im Chat ein oder nennt sie in seiner Nachricht (dann über `wiki.py`).
 Grenze: Eine Suche über einen ganzen übergeordneten Ordner (`grep -r` im Home-Ordner) wird nicht
-gesperrt; dagegen helfen nur die Hinweise im Chat.
+gesperrt; dagegen helfen nur die Hinweise im Chat. Ab 2.0.9 entscheidet die Sperre sofort nach dem,
+was der Chat zuletzt über seine Sammlungen erfahren hat, und fragt im Hintergrund neu; vorher ließ
+sie einen Aufruf durch, wenn die neue Abfrage länger als 1,5 s brauchte (Beta 103, win-test: `cat`
+im Quellordner einer ausgeschalteten Sammlung). Ohne jedes Wissen wartet sie bis zu 8 s.
 
 Die Zeile über die Sammlungen des Chats nennt den vollen Befehl (Python und Pfad zu `wiki.py`), sagt,
 dass es kein Werkzeug `search` gibt und dass Fragen zu den Sammlungen nicht aus dem Web beantwortet

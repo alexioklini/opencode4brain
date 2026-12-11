@@ -353,6 +353,7 @@ export const NOTE_KEY = "wissen"   // the session's instruction entry that carri
 
 const PENDING_MS = 60000   // a shell call waits this long for its shell
 const RESOLVE_MS = 2000    // longest wait for opencode to name the chat of a session
+const GUARD_MS = 8000      // longest a read waits for the chat's collections when nothing is known yet
 const NOTE_MS = 1500       // longest a message waits for the line; a slow lookup finishes in the background
 
 /** `promise`, or `fallback` once `ms` have passed. */
@@ -379,7 +380,7 @@ export function within(promise, ms, fallback) {
  * whatever the user switches. `sync` runs before a message enters a session and writes only
  * when the line differs from the entry.
  */
-export function createChatPlumbing({ resolve, chat, entries, command = "", home = os.homedir(), now = Date.now, ttl = 20000, wait = NOTE_MS, key = NOTE_KEY }) {
+export function createChatPlumbing({ resolve, chat, entries, command = "", home = os.homedir(), now = Date.now, ttl = 20000, wait = NOTE_MS, guardWait = GUARD_MS, key = NOTE_KEY }) {
   const pending = []
   const said = new Map()        // session -> the user's last message in it
   const notes = new Map()       // chat -> { at, text, order }: for the subagents of a chat
@@ -436,17 +437,25 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", home 
   }
   return {
     pending,
-    /** Why this call reads where it may not (offReason), or null; never waits longer than `wait`. */
+    /**
+     * Why this call reads where it may not (offReason), or null. What the chat was told last counts
+     * at once, also when it is older than `ttl` (then it is asked anew in the background): a lookup
+     * that took longer than `wait` let a read through (beta 103, win-test: `cat` in the sources of a
+     * collection that was off). Without anything known it waits up to `guardWait`.
+     */
     async guard(input) {
       const name = String((input && (input.tool || input.name)) || "").toLowerCase()
       if (!input || !input.sessionID || (!READ_TOOLS.includes(name) && !SHELL_TOOLS.includes(name))) return null
       const work = (async () => {
         const place = await resolve(input.sessionID)
         if (!place || !place.session) return null
-        const found = await lookup(place, false)
+        const known = notes.get(place.session + "\n" + (place.directory || ""))
+        let found = known
+        if (!known) found = await lookup(place, false)
+        else if (known.at <= now() - ttl) void lookup(place, false)
         return offReason(name, input.input, found && found.off)
       })().catch(() => null)
-      return within(work, wait, null)
+      return within(work, guardWait, null)
     },
     /** Remembers what the user wrote last in a session (the `prompt` hook: their message, before it goes in). */
     heard(input) {

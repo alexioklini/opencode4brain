@@ -235,7 +235,9 @@ class Case(unittest.TestCase):
                 if path.endswith("/interrupt"):
                     stops.append(path)
                 return FakeChat.oc(self, method, path, body)
-        chat = Waiting([asks], F.work())
+        # the second turn still runs after the unanswered question (beta 103)
+        then = [assistant([{"type": "text", "text": "Gern."}]), {"type": "idle"}]
+        chat = Waiting([asks, then], F.work())
         F.oc = chat.oc
         saved = dict(F.HANG_TOOLS)
         F.HANG_TOOLS["question"] = 0
@@ -249,6 +251,7 @@ class Case(unittest.TestCase):
             F.HANG_TOOLS.update(saved)
         self.assertEqual(rep.reasons, [])
         self.assertEqual(stops, ["/api/session/ses_test/interrupt"])
+        self.assertTrue(any("Runde 2: Antwort" in line for line in rep.lines), rep.lines[-12:])
 
 
 if __name__ == "__main__":

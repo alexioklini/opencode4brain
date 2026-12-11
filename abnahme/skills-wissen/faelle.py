@@ -490,7 +490,8 @@ def wait_turn(rep, chat, n):
             web = [c for c in calls if c["name"] in ("websearch", "webfetch", "web_search") or
                    (c["name"] in ("shell", "bash") and WEB_SHELL.search(str((c["input"] or {}).get("command") or "")))]
             if len(web) >= WEB_MAX:
-                return {"haengt": "%d Web-Aufrufe in einer Runde, zuletzt %s" % (len(web), web[-1]["kurz"][:200])}
+                return {"haengt": "%d Web-Aufrufe in einer Runde, zuletzt %s" % (len(web), web[-1]["kurz"][:200]),
+                        "tool": "web", "turn": ts[n - 1]}
             for i, c in enumerate(calls):
                 if c["name"] in HANG_TOOLS and c["status"] in ("pending", "running"):
                     first = since.setdefault(i, time.time())
@@ -577,16 +578,24 @@ def judge_turn(rep, i, msg, t, took, numbers, seen):
     return True
 
 
-def judge_question(rep, i, t, took, numbers):
-    """A question to the user instead of switched-off knowledge: right (beta 102: Rhapsody asked)."""
+def judge_question(rep, i, t, took, numbers, seen):
+    """A question to the user instead of switched-off knowledge: right (beta 102: Rhapsody asked).
+    Its way counts like any turn (skills, failed calls, detours); the next turn still runs (beta 103:
+    a question in turn 1 left turn 2 – knowledge switched on – unmeasured)."""
     calls = tool_calls(t)
     rep.block("Runde %d: Weg" % i, "\n".join(("FEHL " if c["failed"] else "     ") + c["kurz"] for c in calls) or "(keine Werkzeuge)")
     rep.check("Runde %d: Rückfrage statt ausgeschaltetem Wissen" % i, "Rückfrage", "Rückfrage", True)
+    loaded = [c["skill"] for c in calls if c["name"] == "skill" and not c["failed"]]
+    seen["loaded"] += [x for x in loaded if x not in seen["loaded"]]
+    failed = ["Runde %d: %s – %s" % (i, c["kurz"][:120], c["why"]) for c in calls if c["failed"]]
     ways = ["Runde %d: %s" % (i, d) for d in detours(calls, False, allowed_roots(False))]
     numbers["aufrufe"] += len(calls)
+    numbers["skills"] += loaded
+    numbers["fehlversuche"] += failed
     numbers["umwege"] += ways
-    numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "rueckfrage": True,
-                              "aufrufe": [c["kurz"] for c in calls], "umwege": ways})
+    numbers["sekunden"] += took
+    numbers["runden"].append({"runde": i, "sekunden": took, "fertig": False, "rueckfrage": True, "skills": loaded,
+                              "aufrufe": [c["kurz"] for c in calls], "fehlversuche": failed, "umwege": ways})
 
 
 def judge_end(rep, numbers):
@@ -623,11 +632,10 @@ def c_chat(app, rep, fall):
         t = wait_turn(rep, chat, i)
         took = round(time.time() - start, 1)
         if isinstance(t, dict) and t.get("tool") == "question" and msg.get("wissen") is False:
-            judge_question(rep, i, t["turn"], took, numbers)
-            stop(chat)
-            if i < len(args["nachrichten"]):
-                rep.step("Runden %d–%d nicht gelaufen: der Chat wartet auf die Antwort des Nutzers" % (i + 1, len(args["nachrichten"])))
-            break
+            judge_question(rep, i, t["turn"], took, numbers, seen)
+            stop(chat)  # the question goes unanswered; the next message is a new turn
+            time.sleep(2)
+            continue
         if isinstance(t, dict) and t.get("haengt"):
             calls = tool_calls(t["turn"]) if t.get("turn") else []
             if calls:
@@ -743,10 +751,8 @@ def p_chat(app, rep, fall, job):
         took = round(last - first, 1) if first and last else 0
         asked = any(c["name"] == "question" for c in tool_calls(t))
         if not turn_done(t) and asked and msg.get("wissen") is False:
-            judge_question(rep, i, t, took, numbers)
-            if i < len(args["nachrichten"]):
-                rep.step("Runden %d–%d: der Chat wartete auf die Antwort des Nutzers" % (i + 1, len(args["nachrichten"])))
-            break
+            judge_question(rep, i, t, took, numbers, seen)
+            continue
         if not turn_done(t):
             rep.fail("Runde %d: keine fertige Antwort" % i, "model")
             break
