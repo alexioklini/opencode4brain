@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 64,
+  "serial": 65,
   "channel": "stable",
   "released": "2026-12-11",
   "setup": {
-    "version": "0.23.1",
+    "version": "0.24.1",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.23.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.23.1/brain-setup-darwin-arm64",
-        "sha256": "9445ff8ce6e6cddd9e3e7e2557187dee3a7985270bf3a16d4244ad22099d1115",
-        "size": 10815858
+        "file": "brain-setup-0.24.1-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.24.1/brain-setup-darwin-arm64",
+        "sha256": "c2567baf3840e9005782c5cebc46d955ab8897f20ebcb0962f6397e127c4f39e",
+        "size": 10832386
       },
       "darwin-x64": {
-        "file": "brain-setup-0.23.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.23.1/brain-setup-darwin-x64",
-        "sha256": "1b34a1b71e46e92a6f36937a988b069fa0c6625fb91c5522c1bd0cb6688da52b",
-        "size": 11615016
+        "file": "brain-setup-0.24.1-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.24.1/brain-setup-darwin-x64",
+        "sha256": "3422f2566e0e64f0d7e4f58423cd79155105dcbb7be3295d753e0dc641b94251",
+        "size": 11639624
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.23.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.23.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "b980209ba115996054be11363996ff0481ba945ae90f575cebf2cf394a63286f",
-        "size": 4948295
+        "file": "brain-setup-cli-0.24.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.24.1/brain-setup-cli-windows-x64.zip",
+        "sha256": "18acdfd3dc1b7628d57198c7fb829db459a46f9870b2cdd4c20db36ca40ea752",
+        "size": 4958798
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.23.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.23.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "541548a700fb6c17598dca585d4c78692dc88272bc329f336358e8e05b4c674c",
-        "size": 4433802
+        "file": "brain-setup-cli-0.24.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.24.1/brain-setup-cli-windows-arm64.zip",
+        "sha256": "5bbc9719e0bca4dbdb69fe00178f66ae8274f993a42e0a4810d6ba57aa3cca20",
+        "size": 4441641
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.23.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.23.1/brain-setup-app-windows-x64.zip",
-        "sha256": "23d9261724b2c06dde623f9b552aaacb860f9321f9f35a19a68c2212c5908fe0",
-        "size": 4948435
+        "file": "brain-setup-app-0.24.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.24.1/brain-setup-app-windows-x64.zip",
+        "sha256": "799f5773f06c489300fcb7a8851e3d798ba046a48631a5ee48d2f9003f28f701",
+        "size": 4958595
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.23.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.23.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "02d0844684ca38eef5540812c30cc93dede43e04bc4f2e6b03d6334014afadda",
-        "size": 4433835
+        "file": "brain-setup-app-0.24.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.24.1/brain-setup-app-windows-arm64.zip",
+        "sha256": "4859013512d53a982fb184173531ea7eb2011ba8cee997ef51c65f565c6df082",
+        "size": 4442239
       }
     }
   },
@@ -370,11 +370,30 @@
       {
         "path": "/mcp/servers/demo-bank/oauth",
         "value": false
+      },
+      {
+        "path": "/mcp/servers/tambas/type",
+        "value": "remote"
+      },
+      {
+        "path": "/mcp/servers/tambas/url",
+        "value": "http://wpbsvr09:8790/mcp"
+      },
+      {
+        "path": "/mcp/servers/tambas/headers",
+        "value": {
+          "X-Tambas-User": "{file:konnektor-zugang/tambas/TAMBAS_USER}",
+          "X-Tambas-Password": "{file:konnektor-zugang/tambas/TAMBAS_PASSWORD}"
+        }
+      },
+      {
+        "path": "/mcp/servers/tambas/oauth",
+        "value": false
       }
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.21.9",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.22.2",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -389,7 +408,7 @@
           }
         }
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.10::path:wiki",
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.11::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.0.3::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.3::path:konnektoren",
@@ -418,17 +437,17 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.21.9": {
-        "file": "opencode4brain-0.21.9.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.21.9/opencode4brain-0.21.9.zip",
-        "sha256": "f7f2443aecb122d83bf5dd9bcd7dc62c6f7dcba04a9a493a343d611242800dbe",
-        "size": 1084898
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.22.2": {
+        "file": "opencode4brain-0.22.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.22.2/opencode4brain-0.22.2.zip",
+        "sha256": "d002d09974ca135bfeb77c839792a328fddaae04fe687147fc23c9bf46e2be03",
+        "size": 1408590
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.10::path:wiki": {
-        "file": "opencode-wiki-2.0.10.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.10/opencode-wiki-2.0.10.zip",
-        "sha256": "0c2729d87f829ede853a16edabba234acf8e8cb308397794b5b74429b350f8e5",
-        "size": 100591
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.11::path:wiki": {
+        "file": "opencode-wiki-2.0.11.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.11/opencode-wiki-2.0.11.zip",
+        "sha256": "fd5d9bc0f8b28a3e69077f62da21b15f96408e2e8554cf5b38a4316fab2d774f",
+        "size": 100729
       },
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click": {
         "file": "opencode-make-it-click-1.0.3.zip",
@@ -503,6 +522,31 @@
         "mode": "ask",
         "name": "Demo-Bank",
         "description": "Erfundene Kunden, Konten, Depots und Buchungen einer Bank zum Ausprobieren"
+      },
+      "tambas": {
+        "mode": "ask",
+        "name": "TAMBAS",
+        "description": "Kernbankensystem TAMBAS lesen: Konten, Kredite, Wertpapiere, Sicherheiten, MAUS-Stichtage",
+        "fields": [
+          {
+            "key": "TAMBAS_USER",
+            "label": "Benutzer",
+            "hint": "Ihr Login für TAMBAS (SQL Server)."
+          },
+          {
+            "key": "TAMBAS_PASSWORD",
+            "label": "Passwort",
+            "kind": "secret"
+          }
+        ]
+      }
+    },
+    "skills": {
+      "infografik": {
+        "mode": "ask"
+      },
+      "tambas": {
+        "mode": "ask"
       }
     }
   }
