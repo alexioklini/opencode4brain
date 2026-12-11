@@ -31,7 +31,8 @@ die Geräte den Server erreichen.
    Windows-Firewall (`--ohne-firewall` lässt das). Mit `--konto BANK\svc-tambas$` läuft der Dienst unter
    einem gMSA, mit `--konto BANK\svc-tambas` unter einem Dienstkonto (das Passwort wird abgefragt);
    ohne `--konto` als Lokales System.
-3. `konnektor.json` anpassen (siehe unten), dann prüfen – das meldet sich einmal mit einem TAMBAS-Login an
+3. `konnektor.json` anpassen (siehe unten; die Vorlage ist für `http://wpbsvr09:8790/mcp` ohne TLS vorbereitet,
+   einzutragen sind vor allem `sql.server` und `sql.linked_server`), dann prüfen – das meldet sich einmal mit einem TAMBAS-Login an
    und liest über den Linked Server:
    ```
    "C:\Program Files\TAMBAS-Konnektor\tambas-konnektor.exe" pruefe

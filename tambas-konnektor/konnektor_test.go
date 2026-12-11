@@ -278,7 +278,7 @@ func TestManifest(t *testing.T) {
 	}
 	data, _ := json.Marshal(frag)
 	for _, want := range []string{`"X-Tambas-Password":"{file:konnektor-zugang/tambas/TAMBAS_PASSWORD}"`, `"kind":"secret"`,
-		`tambas/url","value":"https://tambas-mcp.bank.local:8790/mcp"`, `"mode":"ask"`} {
+		`tambas/url","value":"http://wpbsvr09:8790/mcp"`, `"mode":"ask"`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("%s not in %s", want, data)
 		}

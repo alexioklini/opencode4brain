@@ -15,10 +15,10 @@
   "dienst": {
     "host": "0.0.0.0",
     "port": 8790,
-    "tls_zertifikat": "C:\\ProgramData\\TAMBAS-Konnektor\\zertifikat.pem",
-    "tls_schluessel": "C:\\ProgramData\\TAMBAS-Konnektor\\schluessel.pem",
+    "tls_zertifikat": "",
+    "tls_schluessel": "",
     "router": "",
-    "oeffentliche_url": "https://tambas-mcp.bank.local:8790/mcp",
+    "oeffentliche_url": "http://wpbsvr09:8790/mcp",
     "protokoll": ""
   },
   "grenzen": {
