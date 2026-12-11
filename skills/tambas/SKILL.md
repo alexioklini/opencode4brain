@@ -13,6 +13,8 @@ It wraps DB2 SQL into `OPENQUERY`, escapes quotes, shows German field descriptio
 
 **Access data** (server, linked server, user, password or Windows sign-in) is entered by the user in Brain Agent under Skills → TAMBAS → Zugangsdaten and stays on this device. If the script says there is no access data, or that it works on Windows only, tell the user exactly that and stop: never look for a password, never install anything (no `pip install`), never use another Python. Never print or repeat access data.
 
+If this chat has the connector TAMBAS (tools `tambas_query`, `tambas_tables`, …), use it instead of this script; the rules below apply the same.
+
 Check access first: `tambas libs`, then `tambas tables --schema H010DTA --search MW`.
 
 If `__PYTHON__` does not exist or does not start, read `__STATUS__`, tell the user what it says and stop.

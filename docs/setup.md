@@ -1727,7 +1727,9 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   und diese eine Zeile statt des Eintragsnamens, verbirgt bei vorgegebenen Konnektoren die Adresse und
   schreibt den Namen als `connector_info.<name>.title` in `brain-faehigkeiten.json`, damit auch
   `/konnektoren` ihn zeigt. Erster Fall: [`demo-bank/`](../demo-bank/README.md) mit dem genauen Stück für
-  das Manifest. Tests: `faehigkeiten_vorgabe_test.go`; Probe mit echtem opencode: `demo_bank_probe_test.go`.
+  das Manifest. Zweiter Fall mit Zugangsdaten je Person: [`tambas-konnektor/`](../tambas-konnektor/README.md) –
+  die Felder Benutzer und Passwort stehen unter `faehigkeiten.connectors.tambas.fields`, die Köpfe der
+  Einstellungen lesen sie mit `{file:konnektor-zugang/tambas/<KEY>}`. Tests: `faehigkeiten_vorgabe_test.go`; Probe mit echtem opencode: `demo_bank_probe_test.go`.
 - **Schnittstelle der App**: `GET /api/skills`, `GET /api/connectors`; `POST /api/skills/<was>` mit
   `{"cap": {…}}` für `mode`, `add`, `save`, `remove`, `open`, `edit`; `POST /api/connectors/<was>` für
   `mode`, `add`, `save`, `remove`, `key`, `reconnect`, `login`, `logout`. Wahl je Chat:

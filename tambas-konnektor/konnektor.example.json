@@ -1,0 +1,31 @@
+{
+  "sql": {
+    "server": "sqlserver.bank.local",
+    "port": 1433,
+    "datenbank": "inbound",
+    "linked_server": "TAMBAS",
+    "treiber": "ODBC Driver 18 for SQL Server",
+    "verschluesseln": true,
+    "zertifikat_vertrauen": false,
+    "anmeldung": "sql",
+    "bibliothek": "H010DTA",
+    "anmelde_timeout": 15,
+    "abfrage_timeout": 120
+  },
+  "dienst": {
+    "host": "0.0.0.0",
+    "port": 8790,
+    "tls_zertifikat": "C:\\ProgramData\\TAMBAS-Konnektor\\zertifikat.pem",
+    "tls_schluessel": "C:\\ProgramData\\TAMBAS-Konnektor\\schluessel.pem",
+    "router": "",
+    "oeffentliche_url": "https://tambas-mcp.bank.local:8790/mcp",
+    "protokoll": ""
+  },
+  "grenzen": {
+    "zeilen": 200,
+    "zeilen_max": 2000,
+    "zellen_breite": 200,
+    "sperre_versuche": 5,
+    "sperre_sekunden": 300
+  }
+}
