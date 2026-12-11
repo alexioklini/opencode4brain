@@ -1,5 +1,5 @@
 {
-  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich> kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt.",
+  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich>-kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt.",
   "vms": [
     "mac-test",
     "win-test"

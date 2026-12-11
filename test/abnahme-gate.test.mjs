@@ -102,15 +102,15 @@ test("an area that is a measurement counts only when named", () => {
   assert.throws(() => gate({ serial: 70, areas: ["skills-wissen"], dir }), /skills-wissen auf mac-test/)
 })
 
-test("before a release the short acceptance counts (»<area> kurz«), a full run too; --voll asks for the full runs", () => {
+test("before a release the short acceptance counts (»<area>-kurz«), a full run too; --voll asks for the full runs", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "abnahme-gate-"))
   writeFileSync(path.join(dir, "bereiche.json"), JSON.stringify({ vms: ["mac-test", "win-test"], bereiche: {
     uebersetzungen: { kurz: ["a"] }, messung: { freigabe: false, kurz: ["b"] }, alt: { freigabe: false } } }))
-  const rows = [run(70, "mac-test", "uebersetzungen kurz", "1/1 ok"), run(70, "win-test", "uebersetzungen", "40/40 ok"),
-    run(70, "mac-test", "messung kurz", "1/1 ok")]
+  const rows = [run(70, "mac-test", "uebersetzungen-kurz", "1/1 ok"), run(70, "win-test", "uebersetzungen", "40/40 ok"),
+    run(70, "mac-test", "messung-kurz", "1/1 ok")]
   writeFileSync(path.join(dir, "protokoll.md"), header() + rows.map((l) => protocolLine(l)).join(""))
-  assert.throws(() => gate({ serial: 70, dir }), /fehlt ein bestandener Lauf .* für: messung kurz auf win-test\./)
-  writeFileSync(path.join(dir, "protokoll.md"), header() + [...rows, run(70, "win-test", "messung kurz", "1/1 ok")].map((l) => protocolLine(l)).join(""))
+  assert.throws(() => gate({ serial: 70, dir }), /fehlt ein bestandener Lauf .* für: messung-kurz auf win-test\./)
+  writeFileSync(path.join(dir, "protokoll.md"), header() + [...rows, run(70, "win-test", "messung-kurz", "1/1 ok")].map((l) => protocolLine(l)).join(""))
   assert.deepEqual(gate({ serial: 70, dir }).areas, ["uebersetzungen", "messung"])
   assert.throws(() => gate({ serial: 70, dir, full: true }), /uebersetzungen auf mac-test/)
 })

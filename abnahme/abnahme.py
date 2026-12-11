@@ -49,12 +49,15 @@ def main(argv=None):
     p.add_argument("--ohne", default="", help="cases that need these are skipped (comma-separated)")
     p.add_argument("--alle-plattformen", action="store_true", help="--liste: also the cases of other platforms")
     p.add_argument("--kurz", action="store_true",
-                   help="--liste/--alle: only the short acceptance before a release (bereiche.json »kurz«, about 1 h a VM)")
+                   help="the short acceptance before a release (bereiche.json »kurz«, about 1 h a VM): --liste/--alle only its cases; "
+                        "with --fall/--vorbereite/--pruefe the case reports to the suite <area>-kurz")
     p.add_argument("--bericht", action="store_true",
                    help="send each case to the router while it runs (page »Tests«; lib/bericht.py, also ABNAHME_BERICHT=1)")
     a = p.parse_args(argv)
     if a.bericht:
         os.environ["ABNAHME_BERICHT"] = "1"
+    if a.kurz:
+        os.environ["ABNAHME_KURZ"] = "1"  # the reporter sends to the suite <area>-kurz
     out = a.aus or os.path.join(tempfile.gettempdir(), "abnahme")
     without = set(filter(None, a.ohne.split(",")))
     try:

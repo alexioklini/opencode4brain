@@ -1,7 +1,7 @@
 // The release gate of `node setup/build.mjs --promote stable`: a beta goes to stable only when
 // abnahme/protokoll.md has, for exactly its serial, a passed run on every test VM of
 // abnahme/bereiche.json for every area it affects (`--bereiche a,b`, else all). By default the short
-// acceptance counts (an area's list »kurz«, about 1 h a VM in all; in the protocol »<area> kurz«; a
+// acceptance counts (an area's list »kurz«, about 1 h a VM in all; in the protocol »<area>-kurz«; a
 // full run counts too); `--voll` asks for the full runs (2026-12-11: the full suites are for work on
 // a feature, too long before every release). A run has passed
 // when its result is "n/n ok" or "k/n ok, m bekannt" with k + m = n (known problems, faelle.json). `--ohne-abnahme "<Begründung>"` lets it through and writes the
@@ -31,14 +31,14 @@ export function passed(result) {
 }
 
 // What is missing for this serial: ["uebersetzungen auf win-test", …]; [] when the gate is open.
-// `short`: the areas whose short run counts (»<area> kurz«).
+// `short`: the areas whose short run counts (»<area>-kurz«, the suite of the router's page »Tests«).
 export function missingRuns({ rows, vms, areas, serial, short = [] }) {
   const missing = []
   for (const area of areas) {
-    const names = short.includes(area) ? [area, `${area} kurz`] : [area]
+    const names = short.includes(area) ? [area, `${area}-kurz`] : [area]
     for (const vm of vms) {
       if (!rows.some((r) => r.beta === serial && r.vm === vm && names.includes(r.area) && passed(r.result))) {
-        missing.push(`${short.includes(area) ? area + " kurz" : area} auf ${vm}`)
+        missing.push(`${short.includes(area) ? area + "-kurz" : area} auf ${vm}`)
       }
     }
   }

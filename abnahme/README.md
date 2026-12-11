@@ -16,13 +16,15 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
   Skills/Wissen im Chat mit Rhapsody 4.1 (Wissen an und aus, Skill aus, Infografik auf Anfrage) und,
   nur unter Windows, die Zugangsdaten von TAMBAS im Fenster.
   `--promote stable` verlangt sie für jeden Bereich auf beiden VMs, im Protokoll als
-  `<bereich> kurz`; ein bestandener voller Lauf zählt auch.
+  `<bereich>-kurz`; ein bestandener voller Lauf zählt auch.
 - **Volle Testreihen** (alle Fälle eines Bereichs, Canto-4-Messung in `skills-wissen`): beim Bauen oder
   Ändern eines Features, für den betroffenen Bereich. `--promote stable --voll` verlangt sie für die
   Freigabe.
 
 `python abnahme.py --liste <bereich> --kurz` nennt die Fälle der kurzen Abnahme in der Reihenfolge
-des Laufs; die GUI-Fälle darunter laufen wie immer einzeln mit `abnahme-gui`.
+des Laufs. Jeder Fall eines kurzen Laufs bekommt `--kurz` mit (`abnahme.py --fall … --kurz`,
+`abnahme-gui … --kurz`): dann meldet er sich im Router bei der Testsuite `<bereich>-kurz` (Katalog: zwei
+Suiten je Bereich, die volle und die kurze), und der Lauf zählt nur deren Fälle (»8/8«, nicht »8/53«).
 
 ## Regeln
 
@@ -325,7 +327,7 @@ der Nutzer als bekannt freigegeben hat (seit Beta 77: Mikrofon-Abfrage beim Audi
 Mac, Apples Zelle „Kontoführung Girokonto“). Inhaltliche Schwächen von Apple, die die Prüfungen
 nicht melden (erfundene Anrede bei „Formell“, vertauschte Präpositionen), stehen nur als Hinweis
 im Protokoll.
-Ein Lauf der kurzen Abnahme heißt im Protokoll `<bereich> kurz` (z. B. `uebersetzungen kurz`,
+Ein Lauf der kurzen Abnahme heißt im Protokoll `<bereich>-kurz` (z. B. `uebersetzungen-kurz`,
 `8/8 ok`).
 Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; mit
 `--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.

@@ -378,7 +378,8 @@ func screenHas(boxes []textBox, target string) bool {
 // ---- the driver --------------------------------------------------------------------------------
 
 type driver struct {
-	planned  int // the cases of the area on this platform: the run's total on the router from its first case
+	planned  int    // the cases of the area on this platform: the run's total on the router from its first case
+	suite    string // "<area>-kurz" in the short acceptance (--kurz), else "" (the area's full suite)
 	o        osm
 	plat     string
 	area, id string
@@ -1184,7 +1185,7 @@ func (d *driver) run() int {
 	d.say("Schritt %d/%d: im Gast vorbereiten (Einstellungen, PII-Entscheidungen, Dateien)", d.n, d.total)
 	err := d.guestRun("--vorbereite", d.area+"/"+d.id)
 	// the run on the router belongs to the serial the guest just named
-	d.rep.start(d.area, d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial, d.planned)
+	d.rep.start(d.reportArea(), d.id, d.c.Title, d.o.vm, d.plat, d.channel, d.serial, d.planned)
 	if err != nil {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Vorbereitung)", d.n, d.total), err)
 		return d.finish()
@@ -1245,6 +1246,9 @@ func (d *driver) run() int {
 	d.n = d.total
 	d.say("Schritt %d/%d: im Gast prüfen (Ergebnis des Auftrags, Aufräumen, Diagnose)", d.n, d.total)
 	check := []string{"--pruefe", d.area + "/" + d.id}
+	if d.suite != "" {
+		check = append(check, "--kurz") // the guest attaches its files to the case of the short suite
+	}
 	if d.rep.started() {
 		check = append(check, "--bericht") // the guest adds its files to this case (gast/…)
 	}
@@ -1370,6 +1374,7 @@ func run(argv []string, out io.Writer) int {
 	gScript := fl.String("gast-abnahme", "", "abnahme.py in the guest (default: ~/abnahme/abnahme.py)")
 	gOut := fl.String("gast-aus", "", "result folder in the guest (default: the shared folder abn-aus)")
 	faelle := fl.String("faelle", "", "a folder with the cases instead of the built-in ones (development)")
+	kurz := fl.Bool("kurz", false, "the case runs in the short acceptance before a release: it reports to the suite <area>-kurz")
 	berichtOrdner := fl.String("bericht", os.Getenv("ABNAHME_BERICHT_ORDNER"),
 		"send the case to the router (page »Tests«): folder with llmrouter.url, llmrouter.key and nutzer.key of the VM's test user")
 	if err := fl.Parse(argv); err != nil {
@@ -1448,8 +1453,19 @@ func run(argv []string, out io.Writer) int {
 		guest: guestCommand(*plat, *gPy, *gScript, guestOut), out: out, report: &bytes.Buffer{}, t0: time.Now(),
 		poll: time.Second, lookup: 15 * time.Second, pause: 1500 * time.Millisecond, rep: newReporter(*berichtOrdner)}
 	d.deadline = d.t0.Add(time.Duration(limit) * time.Second)
+	short := map[string]bool{}
+	if *kurz {
+		d.suite = area + "-kurz"
+		for _, x := range shortList(files, area) {
+			short[x] = true
+		}
+		if !short[id] {
+			fmt.Fprintf(out, "ERGEBNIS: FEHLER – %s/%s gehört nicht zur kurzen Abnahme (»kurz« in bereiche.json)\n", area, id)
+			return 1
+		}
+	}
 	for _, x := range cases {
-		if x.Plat == "both" || x.Plat == *plat {
+		if (x.Plat == "both" || x.Plat == *plat) && (!*kurz || short[x.ID]) {
 			d.planned++
 		}
 	}
@@ -1479,4 +1495,29 @@ func wordIn(line, target string) bool {
 		}
 		i = j + len(target)
 	}
+}
+
+// reportArea: the suite the case reports to on the router – the area, or its short acceptance.
+func (d *driver) reportArea() string {
+	if d.suite != "" {
+		return d.suite
+	}
+	return d.area
+}
+
+// shortList: the cases of an area's short acceptance (bereiche.json »kurz«).
+func shortList(files fs.FS, area string) []string {
+	raw, err := fs.ReadFile(files, "bereiche.json")
+	if err != nil {
+		return nil
+	}
+	var b struct {
+		Bereiche map[string]struct {
+			Kurz []string `json:"kurz"`
+		} `json:"bereiche"`
+	}
+	if json.Unmarshal(raw, &b) != nil {
+		return nil
+	}
+	return b.Bereiche[area].Kurz
 }

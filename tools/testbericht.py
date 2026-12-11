@@ -310,12 +310,21 @@ def catalog():
     with open(os.path.join(ROOT, "abnahme", "bereiche.json"), encoding="utf-8") as f:
         areas_file = json.load(f)
     areas, cases = {}, []
+    # Two suites per area (2026-12-11): the full one, for work on a feature, and »<area>-kurz«, the
+    # short acceptance (bereiche.json »kurz«, about 1 h a VM in all) that --promote stable asks for.
     for area, info in areas_file["bereiche"].items():
-        areas[area] = {"name": AREA_NAMES.get(area, info.get("titel", area).split(":")[0]), "title": info.get("titel", ""),
-                       "release": info.get("freigabe", True) is not False, "kinds": ["e2e"]}
+        name = AREA_NAMES.get(area, info.get("titel", area).split(":")[0])
+        short = info.get("kurz") or []
+        areas[area] = {"name": name, "title": info.get("titel", ""),
+                       "release": not short and info.get("freigabe", True) is not False, "kinds": ["e2e"]}
+        if short:
+            areas[area + "-kurz"] = {"name": name + " (kurz)", "release": True, "kinds": ["e2e"],
+                                     "title": "Kurze Abnahme vor einem Release: %d Fälle aus »%s«" % (len(short), name)}
         with open(os.path.join(ROOT, "abnahme", area, "faelle.json"), encoding="utf-8") as f:
-            for case in json.load(f)["faelle"]:
-                cases.append({"area": area, "id": case["id"], "title": case.get("title", ""),
+            listed = json.load(f)["faelle"]
+        for suite, chosen in ((area, listed), (area + "-kurz", [c for c in listed if c["id"] in short])):
+            for case in chosen:
+                cases.append({"area": suite, "id": case["id"], "title": case.get("title", ""),
                               "expected": case.get("expected", ""), "platforms": case.get("platforms", "both"),
                               "limit_s": case.get("limit_s", 0), "gui": case.get("code") == "gui",
                               "requires": case.get("requires", []), "known": case.get("bekannt") or {}})

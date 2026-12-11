@@ -60,11 +60,19 @@ def vm_name():
     return os.environ.get("ABNAHME_VM") or VMS.get(runner.PLATFORM, runner.PLATFORM)
 
 
+def suite(area):
+    """The suite a case reports to: the area, or »<area>-kurz« in the short acceptance (ABNAHME_KURZ)."""
+    return area + "-kurz" if os.environ.get("ABNAHME_KURZ") and not area.endswith("-kurz") else area
+
+
 def planned_here(area):
-    """How many cases the area has on this platform: the router shows the run's total from its first
+    """How many cases the suite has on this platform: the router shows the run's total from its first
     case on (»2/3«, then »8/18« when it only counted what had reported)."""
+    name = area[:-len("-kurz")] if area.endswith("-kurz") else area
     try:
-        cases, _ = runner.load_area(area)
+        cases, _ = runner.load_area(name)
+        if name != area:
+            cases = runner.short_cases(name, cases)
     except (KeyError, OSError, ValueError):
         return 0
     return sum(1 for c in cases if runner.for_here(c))
@@ -90,7 +98,7 @@ class Bericht:
         if url is None:
             url, key, user = credentials()
         self.url, self._key, self._user = url, key, user
-        self.area, self.case, self.anhang = area, case, anhang
+        self.area, self.case, self.anhang = suite(area), case, anhang
         self.vm = vm or vm_name()
         self.versions = versions
         self.case_row = None
