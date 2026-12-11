@@ -953,7 +953,11 @@ func (d *driver) do(s map[string]any) error {
 	case "modell":
 		return d.chooseModel(str(s, k))
 	case "nachricht":
-		// the chat's input has the focus after a new chat and after Escape closed a window of the bar
+		// a click into the chat's input first: after Escape closed a window of the bar the focus is
+		// not there (beta 105, win-test: the typed text went nowhere)
+		if err := d.focusInput(); err != nil {
+			return err
+		}
 		if err := d.typeText(d.fill(str(s, k))); err != nil {
 			return err
 		}
@@ -971,22 +975,37 @@ func (d *driver) do(s map[string]any) error {
 // does – the button shows the current one; clicked, a list with a search opens; the name typed and
 // taken with return; afterwards the button shows it.
 func (d *driver) chooseModel(name string) error {
-	boxes, err := d.o.text()
-	if err != nil {
-		return err
-	}
+	// Right after the folder was chosen the bar shows »Ordner: …« for a moment instead of the
+	// model, and the text recognition misreads a name now and then (»Rhapsgy 4.1«): the screen is
+	// read again for up to 10 s (beta 105, win-test). The bar is found by a model name or by
+	// »LLM-Router« (the provider in front of it).
 	var shown string
-	for _, m := range models {
-		if m != name && screenHas(boxes, m) {
-			shown = m
+	var boxes []textBox
+	for end := time.Now().Add(10 * time.Second); ; {
+		var err error
+		if boxes, err = d.o.text(); err != nil {
+			return err
 		}
+		shown = ""
+		for _, m := range models {
+			if m != name && screenHas(boxes, m) {
+				shown = m
+			}
+		}
+		if shown != "" || screenHas(boxes, name) || time.Now().After(end) {
+			break
+		}
+		time.Sleep(d.poll)
+	}
+	if shown == "" && screenHas(boxes, name) {
+		d.say("  schon gewählt: %s", name)
+		return nil
 	}
 	if shown == "" {
-		if screenHas(boxes, name) {
-			d.say("  schon gewählt: %s", name)
-			return nil
+		if !screenHas(boxes, "LLM-Router") {
+			return fmt.Errorf("kein Modell zu sehen (%s)", strings.Join(models, ", "))
 		}
-		return fmt.Errorf("kein Modell zu sehen (%s)", strings.Join(models, ", "))
+		shown = "LLM-Router"
 	}
 	if err := d.clickText(shown, "auswahl", map[string]any{"rechtes": true, "oeffnet": true}); err != nil {
 		return err
@@ -999,7 +1018,33 @@ func (d *driver) chooseModel(name string) error {
 	if err := d.key("return"); err != nil {
 		return err
 	}
-	return d.waitText(name, true, 10)
+	if err := d.waitText(name, true, 10); err != nil {
+		// the check in the guest names the model that answered: a wrong choice fails there
+		d.say("  %s nach der Wahl nicht gelesen (Texterkennung) – die Prüfung im Gast sieht das Modell", name)
+	}
+	return nil
+}
+
+// inputHints: the placeholder of the chat's input, empty and after the first message
+var inputHints = []string{"Beliebige Frage stellen", "Folgenachricht hinzufügen"}
+
+// focusInput clicks into the chat's input by its placeholder.
+func (d *driver) focusInput() error {
+	for end := time.Now().Add(d.lookup); ; {
+		boxes, err := d.o.text()
+		if err != nil {
+			return err
+		}
+		for _, hint := range inputHints {
+			if screenHas(boxes, hint) {
+				return d.clickText(hint, "", map[string]any{"letztes": true})
+			}
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("Eingabe des Chats nicht gefunden (%s)", strings.Join(inputHints, " | "))
+		}
+		time.Sleep(d.poll)
+	}
 }
 
 // guestRun: abnahme.py in the guest, as the user at the screen; its lines are shown as they come.
