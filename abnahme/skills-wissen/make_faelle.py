@@ -199,7 +199,8 @@ for model, short, name in M:
 ACCESS = [("SQL Server", "abn-sql.invalid"), ("Linked Server", "abn_linked"), ("Benutzer", "abnahme"), ("Passwort", "Erfunden-123")]
 steps = [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"klicke": "TAMBAS"}, {"pruefe_text": "Zugangsdaten"}]
 for label, value in ACCESS:
-    steps += [{"klicke": label, "rechtes": True}, {"tippe": value}]
+    # the field itself: the same words stand in the hints to the right (beta 108, win-test)
+    steps += [{"klicke": label, "rolle": "Feld"}, {"tippe": value}]
 steps += [{"klicke": "Speichern", "rolle": "Knopf", "rechtes": True}, {"pruefe_text": "Gespeichert"}, {"screenshot": "gespeichert"},
           {"pruefe_nicht": "Erfunden-123"}]
 out.append({"id": "tambas-zugang", "title": "Zugangsdaten des Skills TAMBAS im Fenster eintragen",
