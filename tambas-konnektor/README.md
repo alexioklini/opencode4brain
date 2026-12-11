@@ -99,6 +99,12 @@ Abfrage verbessert.
 
 ## Auf die Geräte bringen
 
+**Bank: `http://wpbsvr09:8790/mcp`** (im Manifest seit Beta 109). Vorerst ohne TLS, so entschieden am
+11.12.2026: die Passwörter gehen bis dahin unverschlüsselt durch das Netz der Bank. Für HTTPS stellt die
+Bank-IT ein Zertifikat für `wpbsvr09` aus (`dienst.tls_zertifikat`/`tls_schluessel`); dann im Manifest nur die
+Adresse auf `https://` ändern und prüfen, dass opencode auf den Geräten der internen CA traut.
+
+
 `tambas-konnektor.exe manifest` gibt aus, was in das Manifest von brain-setup gehört
 (`setup/channels/<kanal>.json`): unter `config.settings` den MCP-Server `tambas` (Adresse, Köpfe mit
 `{file:konnektor-zugang/tambas/…}`, ohne OAuth) und unter `faehigkeiten.connectors.tambas` den Eintrag
