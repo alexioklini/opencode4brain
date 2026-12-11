@@ -1325,7 +1325,7 @@ function userChecks(s) {
   if (s.cli.installed) {
     list.push([s.service.running, s.service.running ? 'Brain-Agent arbeitet im Hintergrund' : 'Brain-Agent antwortet gerade nicht',
       s.service.running && s.service.sessions ? (s.service.sessions === 1 ? 'Ein Chat arbeitet gerade' : s.service.sessions + ' Chats arbeiten gerade') : '']);
-    var bad = (s.plugins || []).filter(function (p) { return p.status && p.status !== 'active'; });
+    var bad = (s.plugins || []).filter(function (p) { return p.status && p.status !== 'active' && p.status !== 'update'; });
     if (bad.length) list.push([false, 'Nicht alles ist geladen', 'Bitte an die IT wenden.']);
   }
   if (s.config.exists && !s.config.valid) list.push([false, 'Die Konfiguration ist fehlerhaft', 'Bitte an die IT wenden.']);
@@ -1454,7 +1454,7 @@ function problemsOf(s) {
   if (s.cli.installed && !s.service.running) list.push('Der opencode-Dienst antwortet nicht');
   if (s.other_cli) list.push('Im Suchpfad steht ein anderes opencode zuerst: ' + s.other_cli.path + (s.other_cli.package ? ' (npm-Paket ' + s.other_cli.package + ')' : ''));
   (s.plugins || []).forEach(function (p) {
-    if (p.status && p.status !== 'active') list.push('Plugin ' + p.name + ' ' + p.tag + ': ' + (p.error || (p.status === 'missing' ? 'nicht geladen' : p.status)));
+    if (p.status && p.status !== 'active' && p.status !== 'update') list.push('Plugin ' + p.name + ' ' + p.tag + ': ' + (p.error || (p.status === 'missing' ? 'nicht geladen' : p.status)));
   });
   (s.checks || []).forEach(function (c) { if (!c.ok) list.push(c.text); });
   (s.credentials || []).forEach(function (c) { if (!c.present) list.push(c.label + ' fehlt'); });
@@ -1528,6 +1528,7 @@ function versionsCard(s) {
   (s.plugins || []).forEach(function (p) {
     var badge = p.status === 'active' ? '<span class="badge b-ok">' + icon('check') + 'geladen</span>'
       : !p.status ? '<span class="badge">unbekannt</span>'
+      : p.status === 'update' ? '<span class="badge b-warn">kommt mit dem Update</span>'
       : '<span class="badge b-err" title="' + esc(p.error) + '">' + (p.status === 'missing' ? 'nicht geladen' : esc(p.status)) + '</span>';
     rows.push(['Plugin ' + esc(p.name), '<span class="mono">' + esc(p.tag) + '</span> ' + badge]);
   });
@@ -1888,7 +1889,7 @@ function fixWizard() {
   var credIssue = (s.credentials || []).some(function (c) { return !c.present; }) ||
     (s.checks || []).some(function (c) { return !c.ok; });
   if (credIssue) actions.push({ id: 'credentials', title: 'Zugangsdaten neu eingeben und prüfen', hint: '' });
-  var needsUpdate = (s.deviations || []).length || (s.plugins || []).some(function (p) { return p.status && p.status !== 'active'; }) || !s.config.exists;
+  var needsUpdate = (s.deviations || []).length || (s.plugins || []).some(function (p) { return p.status && p.status !== 'active' && p.status !== 'update'; }) || !s.config.exists;
   if (needsUpdate) actions.push({ id: 'update', title: 'Auf den aktuellen Stand bringen', hint: '' });
   if (s.other_cli && s.other_cli.manager === 'npm') actions.push({ id: 'removeother', title: 'Anderes opencode entfernen' + (s.other_cli.package ? ' (npm-Paket ' + s.other_cli.package + ')' : ' (Reste einer npm-Installation)'), hint: '»opencode« im Terminal startet sonst ' + s.other_cli.path + ' statt der von brain-setup verwalteten Version.' });
   if (s.cli.installed && !s.service.running && !needsUpdate) actions.push({ id: 'restart', title: 'Dienst neu starten', hint: '' });

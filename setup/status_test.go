@@ -236,3 +236,26 @@ func waitOp(t *testing.T, srv *appServer) operation {
 	t.Fatal("operation did not end")
 	return operation{}
 }
+
+// A plugin of the new state waits for the update: »Neue Version da«, not »Es gibt Probleme«.
+func TestPluginWaitingForUpdateIsNoProblem(t *testing.T) {
+	if !pendingUpdate([]string{"opencode.json: mcp.servers.tambas.url: ergänzt"}) {
+		t.Fatal("a change to the configuration is an update")
+	}
+	if pendingUpdate([]string{"Plugin git+https://x#v1: nicht geladen"}) {
+		t.Fatal("a plugin that fails to load alone is no update")
+	}
+	s := &deviceStatus{}
+	s.CLI.Installed, s.Config.Exists, s.Config.Valid, s.Service.Running = "2.5.1", true, true, true
+	s.Plugins = []pluginStatus{{Name: "opencode4brain", Tag: "0.22.2", Status: "update"}}
+	s.Deviations = []string{"Plugin opencode4brain 0.22.2: neue Version"}
+	s.assess()
+	if s.Overall != "update" || len(s.problemList()) != 0 {
+		t.Fatalf("overall %q, problems %v", s.Overall, s.problemList())
+	}
+	s.Plugins[0].Status = "missing"
+	s.assess()
+	if s.Overall != "problem" {
+		t.Fatalf("a missing plugin without an update is a problem, got %q", s.Overall)
+	}
+}

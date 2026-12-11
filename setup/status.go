@@ -268,6 +268,17 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 			}
 		}
 		s.Problems = r.problems
+		// A plugin of the new state is not loaded before the update writes it: that is the
+		// update itself, not a problem (the runner names load failures only when nothing
+		// else differs).
+		if pendingUpdate(r.deviations) {
+			for i, p := range s.Plugins {
+				if p.Status == "missing" {
+					s.Plugins[i].Status = "update"
+					s.Deviations = append(s.Deviations, fmt.Sprintf("Plugin %s %s: neue Version", p.Name, p.Tag))
+				}
+			}
+		}
 		// A newer brain-setup is an update too (it is not the runner's part: selfUpdate comes first).
 		if m.Setup != nil && version != "dev" && compareVersions(version, m.Setup.Version) < 0 {
 			s.Deviations = append(s.Deviations, fmt.Sprintf("brain-setup: %s → %s", version, m.Setup.Version))
@@ -292,6 +303,21 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 	}
 	s.assess()
 	return s
+}
+
+// pendingUpdate: the dry run found something to change besides plugins that fail to load.
+func pendingUpdate(deviations []string) bool {
+	for _, d := range deviations {
+		if !strings.HasPrefix(d, "Plugin ") || !(strings.Contains(d, ": nicht geladen") || strings.Contains(d, ": Fehler: ")) {
+			return true
+		}
+	}
+	return false
+}
+
+// pluginBad: a plugin that should be loaded and is not (one waiting for the update is fine).
+func pluginBad(status string) bool {
+	return status != "" && status != "active" && status != "update"
 }
 
 func orDefault(v, d string) string {
@@ -320,7 +346,7 @@ func (s *deviceStatus) assess() {
 		bad = bad || !c.ok
 	}
 	for _, p := range s.Plugins {
-		bad = bad || (p.Status != "" && p.Status != "active")
+		bad = bad || pluginBad(p.Status)
 	}
 	if s.CLI.Installed != "" && !s.Service.Running {
 		bad = true
@@ -370,7 +396,7 @@ func (s *deviceStatus) problemList() []string {
 		list = append(list, fmt.Sprintf("Update auf Stand %d gescheitert und zurückgenommen: %s", s.Failed.Serial, orDefault(s.Failed.Reason, "ohne Angabe")))
 	}
 	for _, p := range s.Plugins {
-		if p.Status != "" && p.Status != "active" {
+		if pluginBad(p.Status) {
 			list = append(list, fmt.Sprintf("Plugin %s %s: %s", p.Name, p.Tag, orDefault(p.Error, p.Status)))
 		}
 	}

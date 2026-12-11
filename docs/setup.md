@@ -18,6 +18,8 @@ Stand: 10.12.2026 · macOS und Windows · opencode 2.5.1 (Beta-Stand 98, stable 
   bzw. im Infobereich der Taskleiste (Windows) und ein Fenster mit Zustand, Versionen, Kosten
   des Nutzers und Assistenten für Einrichtung und Beheben. Von dort öffnet sich opencode als
   Desktop-App (eine laufende kommt nach vorne) oder im Terminal.
+  Ein Plugin des neuen Stands, das erst das Update lädt, zählt als „Neue Version da“ und steht in
+  den Versionen als „kommt mit dem Update“, nicht als Problem (seit 0.24.2).
 - Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 2 Minuten und spielt
   einen neuen Stand ein – seit 0.11.0 auch während eines Chats: Er kündigt das Update 5 Minuten
   vorher an („bitte Arbeit beenden“), unterbricht laufende Chats, startet alles neu und setzt die
