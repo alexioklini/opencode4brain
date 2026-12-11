@@ -91,7 +91,6 @@ OR (S.MWSAAKTL > 0 AND K.MWKSACPH LIKE 'A%') -- credit balance on an asset posit
 
 AccountPool positions: `A*` assets, `B*` liabilities, `C*` off-balance (limits/guarantees), `E*` P&L, `F*` third-party holdings (depot B). Loans appear twice in MAUS: `KEY1='RA'` + `ACPS='CE'` is the limit, `ACPS='ABB'` the claim – the filter keeps the claim. For GCA flip the sign.
 
-Verified for `MWAR='B'` (30.11.2026): **320 positions, 106 counterparties, 286.2 Mio EUR**. Use this as a reconciliation anchor.
 
 ## Typical tasks
 
@@ -107,7 +106,7 @@ Verified for `MWAR='B'` (30.11.2026): **320 positions, 106 counterparties, 286.2
 - Read-only. Never attempt `INSERT`, `UPDATE`, `DELETE` or DDL on TAMBAS.
 - Select only the columns you need. `MWPS` contains names, addresses, social-security numbers and e-mail. Do not pass household names (ESVG 1400) on to third parties; for geocoding, postal code and city are enough.
 - Always report snapshot (`MWAR`), currency (EUR) and whether a figure is a single position or an aggregate.
-- Reconcile totals against the anchor above or against FINREP/OeNB reporting before presenting them.
+- The data is live: never quote figures from memory or from these instructions; every number comes from a query of this chat. Reconcile totals against FINREP/OeNB reporting when the user has it.
 - Save exports (`--csv`, `--json`; Excel with skill office-files) in the folder for results of the system note "Files in this chat" or where the user asks; check the file before reporting it.
 
 ## Known gaps (do not invent data)
@@ -116,6 +115,6 @@ Verified for `MWAR='B'` (30.11.2026): **320 positions, 106 counterparties, 286.2
 - `MWKSFINP` (performing) is barely filled – use `MWKSAFS*`/`MWPSAFS*` and `KRAU.KRAUKZPF`.
 - `BGIM` EPC fields (EUKL, HWB, PEB, fGEE), construction year and physical risks are empty.
 - `BG` → `BGIM` join key is unknown; until clarified take the object address from `BG.BGPLZ/BGORT`.
-- EWB/reserves (`MWSAEWBB`, `MWSARUEC`) were 0 at 30.11.2026.
+- EWB/reserves (`MWSAEWBB`, `MWSARUEC`) may be 0; report them as queried, do not fill them in.
 
 Detail: `references/katalog.md`, runnable examples: `references/beispiele.sql`.

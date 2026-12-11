@@ -90,7 +90,7 @@ MWKS.KTEI = MWPS.IPID  (mit MWPSEBNE = '')
 MWVS.BGIP/BGCD/BGLN = BG.BGIPID/BGCD/BGBGLN
 ```
 
-`BG` liefert mehrere Zeilen je Schlüssel (354 Verknüpfungen → 646 Zeilen). Vor Aggregation bewusst deduplizieren.
+`BG` liefert mehrere Zeilen je Schlüssel. Vor Aggregation bewusst deduplizieren.
 
 ## AccountPool-Positionen
 
@@ -113,11 +113,10 @@ OR (S.MWSAAKTL > 0 AND K.MWKSACPH LIKE 'A%')
 
 Für GCA das Vorzeichen umkehren (`-MWSAAKTL`).
 
-## Verifizierte Größen (Stichtag 30.11.2026, `MWAR='B'`)
+## Struktur
 
-- 320 Positionen, 106 Gegenparteien, 286,2 Mio EUR (Dokumentation: 286,3 – Rundung).
-- `MWPS` mit `MWAR='B'` und `MWPSEBNE=''`: 2.505 Zeilen.
 - `MWKS` hat 300 Spalten; `MWPS`-Schnappschuss ist monatlich.
+- Bestände und Summen sind Live-Daten: nur aus einer Abfrage nennen, nie aus diesem Katalog.
 
 ## Fehlerbilder
 
@@ -132,7 +131,7 @@ Für GCA das Vorzeichen umkehren (`-MWSAAKTL`).
 
 ## Offene Punkte
 
-1. Schnappschuss 31.12.: `C` oder `N`? Am 31.12.2025 existierten beide (16.818 / 16.825 Zeilen) – mit dem Meldewesen klären. Der Lauf ist erst nach dem Monatsausweis im Jänner verfügbar.
+1. Schnappschuss 31.12.: `C` oder `N`? Zum Jahresende können beide existieren – mit dem Meldewesen klären. Der Lauf ist erst nach dem Monatsausweis im Jänner verfügbar.
 2. `BG` → `BGSI`/`BGIM`: kein Schlüssel gefunden; bis zur Klärung Objektadresse aus `BG.BGPLZ/BGORT`.
 3. Energieausweis in `BGIM` leer – nacherfassen oder Climcycle-Schätzwerte (`*_Estimate`) verwenden.
 4. Wertpapiere: `MWSAAKTL` (Buchwert) oder `MWSAKWDB` (Kurswert) als Bruttobuchwert? Mit Rechnungswesen abstimmen.

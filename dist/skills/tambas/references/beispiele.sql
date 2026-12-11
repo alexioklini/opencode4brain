@@ -16,7 +16,7 @@ GROUP  BY K.MWKSMWAR
 ORDER  BY K.MWKSMWAR;
 
 /* ------------------------------------------------------------------
-   2) Bilanzwirksame Aktiva nach AccountPool-Position (Anker: 320 / 286,2 Mio)
+   2) Bilanzwirksame Aktiva nach AccountPool-Position
    ------------------------------------------------------------------ */
 SELECT K.MWKSACPS                                   AS ACCP_POSITION,
        COUNT(*)                                     AS ANZAHL,
