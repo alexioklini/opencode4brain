@@ -82,3 +82,11 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-11 | 108 | win-test | wissen-kurz | 4/4 ok | b487a39e-47f0-44ce-8442-de19fce131f3 | – |
 | 2026-12-11 | 108 | win-test | uebersetzungen-kurz | 8/8 ok | b487a39e-47f0-44ce-8442-de19fce131f3 | – |
 | 2026-12-11 | 108 | win-test | skills-wissen-kurz | 5/6, offen | b487a39e-47f0-44ce-8442-de19fce131f3 | tambas-zugang: Treiber klickte Hinweistexte (Fall behoben: Felder nach Rolle); von Hand alle Felder richtig gespeichert, Passwort nicht im Fenster |
+| 2026-12-11 | 109 | mac-test | pii-modus-kurz | 4/4 ok | 085ae64d-607a-4cc9-8158-ee6ee8d2dc2b | keine Wiederholung |
+| 2026-12-11 | 109 | mac-test | wissen-kurz | 4/4 ok | 085ae64d-607a-4cc9-8158-ee6ee8d2dc2b | keine Wiederholung |
+| 2026-12-11 | 109 | mac-test | uebersetzungen-kurz | 8/8 ok | 085ae64d-607a-4cc9-8158-ee6ee8d2dc2b | keine Wiederholung |
+| 2026-12-11 | 109 | mac-test | skills-wissen-kurz | nicht bestanden (4/5, FEHLER Modell) | 085ae64d-607a-4cc9-8158-ee6ee8d2dc2b | wissen-aus: Umwege des Modells (grep außerhalb, Umschaltversuch), Sperre hielt, Antwort ohne 4,35; Konnektor TAMBAS »nicht erreichbar«, Zugangsdaten-Felder da, nichts gestört |
+| 2026-12-11 | 109 | win-test | pii-modus-kurz | 4/4 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | keine Wiederholung |
+| 2026-12-11 | 109 | win-test | wissen-kurz | 4/4 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | keine Wiederholung |
+| 2026-12-11 | 109 | win-test | uebersetzungen-kurz | 8/8 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | keine Wiederholung |
+| 2026-12-11 | 109 | win-test | skills-wissen-kurz | 6/6 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | tambas-zugang ok (Felder nach Rolle); Konnektor TAMBAS »nicht erreichbar«, nichts gestört |
