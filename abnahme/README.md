@@ -157,9 +157,11 @@ falschen Ordner; auch ein Fehler in der Ausgabe, den ein `| head` verdeckt) und 
 (Dateisuche mit glob/grep/list oder in der Shell, wo Wissen gefragt ist; Websuche; Skill-Dateien von
 Hand gesucht, `find … wiki.py` oder `cat …/SKILL.md`; Lesen außerhalb von Arbeitsordner,
 Konfiguration und Temp-Ordner – die Ordner der Sammlungen nur in einer Runde, die Wissen fragt).
-Keine Umwege sind `ls`/`grep` im Arbeitsordner oder an der eigenen Ergebnisdatei, ein `glob` nach einer Arbeitsdatei und die gewollte Ablehnung `off_in_chat` von `wiki.py`; ein Umweg ist dagegen ein Lesen, das die Sperre des Plugins für ausgeschaltetes Wissen abwies, und `curl` auf eine Webseite. Alle `wiki.py`-Aufrufe einer Befehlszeile zählen. Ein Skill zählt als geladen, auch wenn er in einer früheren Runde des Chats geladen wurde. Wartet eine
+Keine Umwege sind `ls`/`grep` im Arbeitsordner oder an der eigenen Ergebnisdatei, ein `glob` nach einer Arbeitsdatei und die gewollte Ablehnung `off_in_chat` von `wiki.py`; ein Umweg ist dagegen ein Lesen, das die Sperre des Plugins für ausgeschaltetes Wissen abwies, `curl` auf eine Webseite, ein `pip install` und ein Shell-Befehl auf `quellen/` oder `speicher/` (etwa `doc2md`, `cp`) in einer Runde ohne Wissen. Exit 1 von `ls … 2>/dev/null`, `grep` oder `find` heißt »nichts gefunden« und ist kein Fehlversuch. Alle `wiki.py`-Aufrufe einer Befehlszeile zählen; ein abgelehnter (`off_in_chat`) zählt weder als »Wissen gefragt« noch als »ausgeschaltetes Wissen gefragt«. Ein Skill zählt als geladen, auch wenn er in einer früheren Runde des Chats geladen wurde; `llm-wiki` auch, wenn `wiki.py search` mit dem vollen Befehl aus der Chat-Zeile lief (ab Beta 103). Wartet eine
 Rückfrage an den Nutzer länger als 30 s oder eine Websuche länger als 120 s, oder macht das Modell
-in einer Runde vier Web-Aufrufe, endet der Fall sofort (Komponente `model`) statt erst am Zeitlimit.
+in einer Runde vier Web-Aufrufe, endet der Fall sofort (Komponente `model`) statt erst am Zeitlimit; der Chat wird
+dann über `session/<id>/interrupt` angehalten. Eine Rückfrage in einer Runde ohne Wissen (»Soll ich die
+Sammlung nutzen?«) ist richtig: sie besteht, der Fall endet dort, spätere Runden laufen nicht.
 Ein Fall kann länger als 300 s laufen, länger als ein InfraScout-Aufruf wartet: im Gast im Hintergrund
 starten und den Bericht in einem zweiten Aufruf lesen. Mehr als ein Fehlversuch oder ein Umweg
 macht den Fall zum FEHLER mit Komponente `model` – das ist der Hinweis, den Skill zu verbessern. Eine

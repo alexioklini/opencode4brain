@@ -173,6 +173,17 @@ class ChatTest(Base):
         # named by the user: allowed
         self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "hier", "--named")), ["hier"])
         self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--with", "fern", "--named")), ["fern", "immer"])
+        # in a chat of the plugin --named holds only for what the user's message named (2.0.8)
+        self.box.env["LLM_WIKI_NAMED"] = json.dumps(["fern"])
+        done = self.box.run("search", "reisekosten", "--wiki", "hier", "--named", "--json")
+        self.assertEqual((done.returncode, json.loads(done.stdout)["reason"]), (2, "off_in_chat"))
+        self.assertIn("does not name it", json.loads(done.stdout)["error"])
+        # named by the user: open even without --named
+        self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--with", "fern")), ["fern", "immer"])
+        self.box.env["LLM_WIKI_NAMED"] = "[]"
+        done = self.box.run("search", "reisekosten", "--with", "fern", "--named", "--json")
+        self.assertEqual(done.returncode, 2)
+        self.box.env.pop("LLM_WIKI_NAMED")
         # outside a chat nothing is refused
         self.box.env.pop("LLM_WIKI_SESSION")
         self.assertEqual(sorted(r["wiki_name"] for r in self.ok("search", "reisekosten", "--wiki", "hier")), ["hier"])
@@ -186,6 +197,9 @@ class ChatTest(Base):
         self.box.env.pop("LLM_WIKI_SESSION")
         report = self.ok("chat", "--session", "neu")
         self.assertTrue(all(row["root"] for row in report["collections"]))
+        # and the user's files each is made from: the plugin closes them too while it is off
+        self.assertEqual({row["name"]: row["sources"] for row in report["collections"]},
+                         {name: [str(self.box.root / f"{name}.md")] for name in ("immer", "hier", "fern")})
 
     def test_a_chat_without_collections_lists_them_all_off(self) -> None:
         for name in ("immer", "hier", "fern"):

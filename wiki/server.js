@@ -240,17 +240,54 @@ function samePath(text) {
   return String(text || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
 }
 
+/** A Windows path also as Git Bash writes it (`c:/x` and `/c/x`), so either spelling is caught. */
+function bothSpellings(path) {
+  const drive = /^([a-z]):\/(.*)$/.exec(path)
+  return drive ? [path, `/${drive[1]}/${drive[2]}`] : [path]
+}
+
+/** `inner` is `outer` or lies in it. */
+function inside(inner, outer) {
+  return inner === outer || inner.startsWith(outer + "/")
+}
+
 /**
- * The folders of the collections that are off in this chat (wiki.py chat: not `on`). A folder the
- * chat works in (or above it) is left out: the chat's own files must stay readable.
+ * The places of the collections that are off in this chat (wiki.py chat: not `on`): the folder of
+ * its pages and, since wiki 2.0.8, its sources, folders and files of the user (skills-wissen beta
+ * 102: a model found a switched-off collection's documents in its source folder and read them
+ * there). Left out: a place the chat works in (or above it), a place a collection that is on uses
+ * too, and a place that holds or lies in one of those; the home folder itself and anything above.
  */
-export function offRoots(report, directory = "") {
+export function offRoots(report, directory = "", home = "") {
   if (!report || !Array.isArray(report.collections)) return []
   const here = samePath(directory)
-  return report.collections
-    .filter((row) => !row.on && row.root)
-    .map((row) => ({ name: row.name, root: samePath(row.root) }))
-    .filter((row) => row.root.length > 3 && !(here && (here === row.root || here.startsWith(row.root + "/"))))
+  const homeDir = samePath(home)
+  const places = (row) => [row.root, ...(Array.isArray(row.sources) ? row.sources : [])]
+    .map(samePath).filter((path) => path.length > 3)
+  const open = report.collections.filter((row) => row.on).flatMap(places)
+  const out = []
+  for (const row of report.collections.filter((item) => !item.on)) {
+    for (const root of places(row)) {
+      if (here && inside(here, root)) continue
+      if (homeDir && inside(homeDir, root)) continue
+      if (open.some((path) => inside(path, root) || inside(root, path))) continue
+      for (const spelling of bothSpellings(root)) {
+        if (!out.some((item) => item.root === spelling)) out.push({ name: row.name, root: spelling })
+      }
+    }
+  }
+  return out
+}
+
+/** `text` names `path` (the place itself or something in it), not merely a longer name that starts like it. */
+function mentions(text, path) {
+  let at = text.indexOf(path)
+  while (at >= 0) {
+    const next = text.charAt(at + path.length)
+    if (!next || /[\/\s"'`;|&)<>,]/.test(next)) return true
+    at = text.indexOf(path, at + 1)
+  }
+  return false
 }
 
 const READ_TOOLS = ["read", "glob", "grep", "list", "view"]
@@ -268,6 +305,8 @@ export function offReason(tool, args, roots) {
   let texts = []
   if (SHELL_TOOLS.includes(name)) {
     const command = String(args.command || "")
+    // The chat's own word on what the user named is the plugin's to give, never the command's.
+    if (/LLM_WIKI_NAMED/.test(command)) return "Not run: LLM_WIKI_NAMED is set by the chat, not in a command."
     if (/wiki(?:_cmd)?\.py/.test(command)) return null  // wiki.py checks for itself
     texts = [samePath(command)]
   } else if (READ_TOOLS.includes(name)) {
@@ -276,11 +315,38 @@ export function offReason(tool, args, roots) {
     return null
   }
   for (const row of roots) {
-    if (texts.some((text) => text === row.root || text.includes(row.root + "/") || text.endsWith(row.root))) {
+    if (texts.some((text) => mentions(text, row.root))) {
       return `Not read: this lies in the knowledge collection "${row.name}", which is not on in this chat. Use it only when the user named it in their own message (then \`wiki.py search … --with "${row.name}" --named\`); otherwise answer without it, and do not look for its files or on the web.`
     }
   }
   return null
+}
+
+/** A name as compared with what the user wrote: lower case, NFC, dashes and runs of space as one space. */
+function plainName(text) {
+  return String(text || "").normalize("NFC").toLowerCase().replace(/[\s_\-]+/g, " ").trim()
+}
+
+/**
+ * The collections the user names in `message` (their own words in the chat), as a whole word: so
+ * `--named` holds only for a collection the user really named (skills-wissen beta 102: a model set
+ * --named on its own and so used a collection that was off).
+ */
+export function namedIn(message, collections) {
+  const said = plainName(message)
+  if (!said) return []
+  return (collections || []).filter((name) => {
+    const plain = plainName(name)
+    if (!plain) return false
+    let at = said.indexOf(plain)
+    while (at >= 0) {
+      const before = said.charAt(at - 1)
+      const after = said.charAt(at + plain.length)
+      if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true
+      at = said.indexOf(plain, at + 1)
+    }
+    return false
+  })
 }
 
 export const NOTE_KEY = "wissen"   // the session's instruction entry that carries the line
@@ -313,8 +379,9 @@ export function within(promise, ms, fallback) {
  * whatever the user switches. `sync` runs before a message enters a session and writes only
  * when the line differs from the entry.
  */
-export function createChatPlumbing({ resolve, chat, entries, command = "", now = Date.now, ttl = 20000, wait = NOTE_MS, key = NOTE_KEY }) {
+export function createChatPlumbing({ resolve, chat, entries, command = "", home = os.homedir(), now = Date.now, ttl = 20000, wait = NOTE_MS, key = NOTE_KEY }) {
   const pending = []
+  const said = new Map()        // session -> the user's last message in it
   const notes = new Map()       // chat -> { at, text, order }: for the subagents of a chat
   const refreshing = new Map()  // chat -> lookup under way
   const queues = new Map()      // session -> its writes, one after the other
@@ -339,7 +406,8 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", now =
       .then(() => chat(place))
       .then((report) => {
         const found = { at: now(), text: chatNote(report, typeof command === "function" ? command() : command), order,
-          off: offRoots(report, place.directory) }
+          off: offRoots(report, place.directory, home),
+          names: report && Array.isArray(report.collections) ? report.collections.map((row) => String(row.name)) : [] }
         if (found.text !== undefined) remember(notes, id, found)
         return found
       })
@@ -380,14 +448,28 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", now =
       })().catch(() => null)
       return within(work, wait, null)
     },
+    /** Remembers what the user wrote last in a session (the `prompt` hook: their message, before it goes in). */
+    heard(input) {
+      const prompt = input && input.prompt
+      const text = typeof prompt === "string" ? prompt : prompt && typeof prompt.text === "string" ? prompt.text : null
+      if (!input || !input.sessionID || text === null) return
+      remember(said, String(input.sessionID), text)
+    },
     async toolBefore(input) {
       const args = input && input.input
       const command = args && typeof args === "object" && typeof args.command === "string" ? args.command : ""
       if (!command || !input.sessionID) return
       const place = await resolve(input.sessionID)
       if (!place || !place.session) return
+      // Which collections the user named in their last message of the chat: wiki.py lets --named
+      // through only for these. Unknown (no message seen since opencode started): nothing is set.
+      let named
+      if (/wiki(?:_cmd)?\.py/.test(command) && said.has(place.session)) {
+        const found = await within(lookup(place, false), wait, null).catch(() => null)
+        if (found && found.names) named = namedIn(said.get(place.session), found.names)
+      }
       tidy()
-      pending.push({ command, session: place.session, directory: place.directory || "", at: now() })
+      pending.push({ command, session: place.session, directory: place.directory || "", named, at: now() })
     },
     shellBefore(input) {
       if (!input || !input.env) return
@@ -398,6 +480,7 @@ export function createChatPlumbing({ resolve, chat, entries, command = "", now =
       const [hit] = pending.splice(index, 1)
       input.env.LLM_WIKI_SESSION = hit.session
       if (hit.directory) input.env.LLM_WIKI_DIR = hit.directory
+      if (hit.named) input.env.LLM_WIKI_NAMED = JSON.stringify(hit.named)
     },
     /**
      * Brings the entry of `sessionID` in step with the chat's collections; resolves to true when
@@ -499,6 +582,13 @@ export default {
     // The line about the chat's collections: an entry of the session, brought in step before each
     // message. No `context` hook: text written there sits in the system prompt, and a change of
     // it makes the model read the whole conversation again.
-    if (entries) await register(() => ctx.session.hook("prompt", (input) => plumbing.sync(input && input.sessionID).then(() => {}, () => {})))
+    await register(() => ctx.session.hook("prompt", (input) => {
+      try {
+        plumbing.heard(input)
+      } catch {
+        // Without it --named stays as the model gives it.
+      }
+      return entries ? plumbing.sync(input && input.sessionID).then(() => {}, () => {}) : undefined
+    }))
   },
 }

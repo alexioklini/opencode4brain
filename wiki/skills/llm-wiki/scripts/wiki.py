@@ -798,15 +798,40 @@ def chat_state(registry: dict, session: str, directory: str | None = None) -> di
 NAMED = False
 
 
+def named_by_user() -> list[str] | None:
+    """The collections the user named in their last message, as the plugin hands them over
+    (LLM_WIKI_NAMED, a JSON list); None when it does not (a terminal, an older plugin)."""
+    raw = os.environ.get("LLM_WIKI_NAMED")
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return []
+    return [nfc(str(item)) for item in value] if isinstance(value, list) else []
+
+
 def refuse_off(registry: dict, name: str) -> None:
-    """Ends the command when `name` is switched off in the chat the command runs in."""
+    """Ends the command when `name` is switched off in the chat the command runs in. `--named`
+    opens it, but in a chat of the plugin only when the user's last message names it (wiki 2.0.8:
+    a model set --named on its own, skills-wissen beta 102)."""
     session = session_from_env()
-    if NAMED or not session or not name:
+    if not session or not name:
         return
-    if name in chat_state(registry, session)["off"]:
-        die(f"collection '{name}' is not on in this chat. Use it only when the user named it in their "
-            "own message; then repeat the command with --named. Otherwise answer without it, and do not "
-            "look for its files or on the web.", 2, "off_in_chat")
+    if name not in chat_state(registry, session)["off"]:
+        return
+    named = named_by_user()
+    if named is not None and nfc(name) in named:
+        return  # the user named it: no need for the model to say so
+    if NAMED:
+        if named is None:
+            return
+        die(f"collection '{name}' is not on in this chat, and the user's message does not name it, so "
+            "--named does not apply. Answer without it, or ask the user whether to use it; do not look "
+            "for its files or on the web.", 2, "off_in_chat")
+    die(f"collection '{name}' is not on in this chat. Use it only when the user named it in their "
+        "own message; then repeat the command with --named. Otherwise answer without it, and do not "
+        "look for its files or on the web.", 2, "off_in_chat")
 
 
 def page_files(root: Path) -> list[Path]:
@@ -832,6 +857,14 @@ def page_files(root: Path) -> list[Path]:
 def count_pages(root: Path) -> int:
     """Pages without reading them (a list of many collections stays fast)."""
     return len(page_files(root))
+
+
+def source_paths(module, root: Path) -> list[str]:
+    """The paths of a collection's sources; none when its marker cannot be read."""
+    try:
+        return [str(item["path"]) for item in module.load_marker(root)["sources"]]
+    except Exception:
+        return []
 
 
 def cmd_chat(args) -> int:
@@ -883,6 +916,8 @@ def cmd_chat(args) -> int:
             "description": registry["wikis"][name].get("description", ""),
             # where its pages lie: the plugin keeps the agent's own reads out of it while it is off
             "root": str(root) if root is not None else "",
+            # the user's files it is made from: closed too while it is off (wiki 2.0.8)
+            "sources": source_paths(module, root) if reachable else [],
         })
     report = {"session": session, "directory": state["directory"], "changed": state["changed"],
               "collections": rows}

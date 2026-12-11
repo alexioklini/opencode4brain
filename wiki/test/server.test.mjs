@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import plugin, { chatNote, compareVersions, createChatPlumbing, findPython, installAssets, offReason, offRoots, packageInstallConfigured, retireLocalCopy, runWiki, sessionResolver, shellCommand, shellPath, splitCommand } from "../server.js"
+import plugin, { chatNote, compareVersions, createChatPlumbing, findPython, installAssets, namedIn, offReason, offRoots, packageInstallConfigured, retireLocalCopy, runWiki, sessionResolver, shellCommand, shellPath, splitCommand } from "../server.js"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "opencode-wiki-"))
@@ -271,7 +271,8 @@ test("the plugin registers its hooks and survives an opencode without them", asy
     assert.deepEqual(Object.keys(hooks).sort(), ["session:prompt", "shell:create.before", "tool:execute.before"])
     for (const name of Object.keys(hooks)) delete hooks[name]
     await plugin.setup({ tool: { hook: hook("tool") }, shell: { hook: hook("shell") }, session: { hook: hook("session"), get: async () => ({}) } })
-    assert.deepEqual(Object.keys(hooks).sort(), ["shell:create.before", "tool:execute.before"])
+    // without instruction entries the prompt hook still hears what the user names (--named)
+    assert.deepEqual(Object.keys(hooks).sort(), ["session:prompt", "shell:create.before", "tool:execute.before"])
     await plugin.setup({ tool: { hook: async () => { throw new Error("unknown hook") } }, shell: {}, session: {} })
     await plugin.setup(undefined)
   } finally {
@@ -307,7 +308,7 @@ test("the line names the full command, and reads in a collection that is off are
     /Search them with `\/py\/python3 "\/c\/skills\/llm-wiki\/scripts\/wiki\.py" search "<words>"`/)
   // the chat's own folder is never closed, even when its collection is off
   const roots = offRoots(rows, "/p/arbeit")
-  assert.deepEqual(roots.map((row) => row.name), ["Produkte"])
+  assert.deepEqual([...new Set(roots.map((row) => row.name))], ["Produkte"])
   assert.match(offReason("read", { filePath: "C:/abn/speicher/produkte/.wiki-cache/parsed/x.md" }, roots), /"Produkte", which is not on/)
   assert.match(offReason("bash", { command: "cat 'C:\\abn\\speicher\\produkte\\index.md'" }, roots), /not on/)
   assert.match(offReason("glob", { path: "c:/abn/speicher/produkte", pattern: "**/*.md" }, roots), /not on/)
@@ -315,4 +316,54 @@ test("the line names the full command, and reads in a collection that is off are
   assert.equal(offReason("read", { filePath: "C:/abn/speicher/produkte-alt/x.md" }, roots), null)
   assert.equal(offReason("write", { filePath: "C:/abn/speicher/produkte/x.md" }, roots), null)
   assert.equal(offReason("read", { filePath: "/w/handbuch/index.md" }, roots), null)
+})
+
+test("the sources of a collection that is off are closed too, but not the home folder, the chat's folder or what an open one uses", () => {
+  const rows = { collections: [
+    { name: "handbuch", on: true, root: "/w/handbuch", sources: ["/u/ich/geteilt"] },
+    { name: "Produkte", on: false, root: "C:/abn/speicher/produkte", sources: ["C:\\abn\\quellen\\produkte", "/u/ich/preise.xlsx"] },
+    { name: "alles", on: false, root: "/w/alles", sources: ["/u/ich", "/u", "/u/ich/geteilt/sub", "/p"] },
+  ] }
+  const roots = offRoots(rows, "/p/arbeit", "/u/ich")
+  assert.deepEqual(roots.map((row) => row.root), ["c:/abn/speicher/produkte", "/c/abn/speicher/produkte",
+    "c:/abn/quellen/produkte", "/c/abn/quellen/produkte", "/u/ich/preise.xlsx", "/w/alles"])
+  assert.match(offReason("bash", { command: "python doc2md.py /c/abn/quellen/produkte/liste.docx" }, roots), /"Produkte"/)
+  assert.match(offReason("read", { filePath: "C:\\abn\\quellen\\produkte\\liste.docx" }, roots), /"Produkte"/)
+  assert.match(offReason("bash", { command: "cat /u/ich/preise.xlsx | head" }, roots), /"Produkte"/)
+  assert.equal(offReason("read", { filePath: "/u/ich/preise.xlsx.txt" }, roots), null)
+  assert.equal(offReason("read", { filePath: "/u/ich/brief.docx" }, roots), null)
+  assert.equal(offReason("read", { filePath: "/u/ich/geteilt/sub/a.md" }, roots), null)
+  // the plugin's word on what the user named is not the command's to give
+  assert.match(offReason("bash", { command: "LLM_WIKI_NAMED='[\"x\"]' py wiki.py search a" }, roots), /Not run/)
+})
+
+test("a collection counts as named only as a whole word of the user's message", () => {
+  const names = ["fern", "Projekt-Alpha", "Ä-Liste", "x"]
+  assert.deepEqual(namedIn("Was steht in fern über Reisekosten?", names), ["fern"])
+  assert.deepEqual(namedIn("Bitte in der Ferne suchen, fernsehen", names), [])
+  assert.deepEqual(namedIn("schau im projekt alpha nach", names), ["Projekt-Alpha"])
+  assert.deepEqual(namedIn("ä liste und projekt_alpha", names), ["Projekt-Alpha", "Ä-Liste"])
+  assert.deepEqual(namedIn("", names), [])
+})
+
+test("wiki.py hears which collections the user named in the chat's last message", async () => {
+  const report = { collections: [{ name: "fern", on: false, root: "/w/fern" }, { name: "immer", on: true, root: "/w/immer" }] }
+  const plumbing = createChatPlumbing({ resolve: async (id) => ({ session: id === "sub" ? "s1" : id, directory: "/p" }), chat: async () => report, home: "/u" })
+  const run = async (sessionID, command) => {
+    await plumbing.toolBefore({ sessionID, input: { command } })
+    const shell = { command, env: {} }
+    plumbing.shellBefore(shell)
+    return shell.env
+  }
+  // nothing heard yet (opencode just started): wiki.py keeps the model's --named
+  assert.equal((await run("s1", "py wiki.py search a --with fern --named")).LLM_WIKI_NAMED, undefined)
+  plumbing.heard({ sessionID: "s1", prompt: { text: "Was sagt fern dazu?" } })
+  assert.equal((await run("s1", "py wiki.py search b")).LLM_WIKI_NAMED, '["fern"]')
+  // a subagent of the chat: the chat's message counts, not the task the model gave it
+  plumbing.heard({ sessionID: "sub", prompt: { text: "Nimm immer" } })
+  assert.equal((await run("sub", "py wiki.py search c")).LLM_WIKI_NAMED, '["fern"]')
+  plumbing.heard({ sessionID: "s1", prompt: { text: "Und sonst?" } })
+  assert.equal((await run("s1", "py wiki.py search d")).LLM_WIKI_NAMED, "[]")
+  // other commands get nothing
+  assert.equal((await run("s1", "ls")).LLM_WIKI_NAMED, undefined)
 })

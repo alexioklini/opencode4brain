@@ -516,24 +516,39 @@ Der Skill gibt dem Modell diese Abläufe vor:
 lesen, bei Dateien den Pfad `Text:`, lange Texte in Teilen; kein Treffer → `grep`. Zitiert wird
 mit Titel und `Original:`-Link. Sammlungen außerhalb des Chats nur auf Wunsch (`--with`).
 
-**Im Chat aus** (ab wiki 2.0.5, verschärft in 2.0.7): In einem Chat ist jede Sammlung aus, die
+**Im Chat aus** (ab wiki 2.0.5, verschärft in 2.0.7 und 2.0.8): In einem Chat ist jede Sammlung aus, die
 nicht an ist – vom Nutzer ausgeschaltet oder nie gewählt (eine Sammlung »auf Anfrage«, die der Chat
 nicht genommen hat). Bis 2.0.6 galt nur eine gespeicherte Wahl; ein Chat ohne Wahl erreichte jede
 Sammlung über `--with`, `--wiki` und `--on-demand` (Messung skills-wissen, 10.12.2026). `wiki.py`
 weist eine solche Sammlung ab (`--wiki`, `--with`, ein Pfad zur Sammlung; Ende mit 2 und
-`off_in_chat`), `--all` und `--on-demand` lassen sie aus. Nur wenn der Nutzer sie in seiner eigenen
-Nachricht beim Namen nennt, nimmt das Modell sie mit `--named` dazu. Außerhalb eines Chats (ohne
+`off_in_chat`), `--all` und `--on-demand` lassen sie aus. Außerhalb eines Chats (ohne
 `LLM_WIKI_SESSION`/`OPENCODE_SESSION_ID`, etwa die App selbst) gilt keine Sperre.
 
-Ab 2.0.7 sperrt auch das Plugin: `read`, `glob`, `grep`, `list` und Shell-Befehle im Ordner einer
-Sammlung, die im Chat aus ist, werden mit einer Begründung abgelehnt (`wiki.py` selbst ausgenommen,
-es prüft selbst). So kommt das Modell nicht mehr über einen Pfad, den es früher gesehen hat, an die
-Seiten. Der Ordner, in dem der Chat arbeitet, bleibt immer lesbar. Nicht gesperrt sind die
-Quellordner der Sammlung – das sind Dateien des Nutzers, die er im Chat auch selbst nennen darf.
+**Nur wenn der Nutzer sie nennt** (ab 2.0.8): Das Plugin merkt sich die letzte Nachricht des Nutzers
+im Chat (Hook `prompt`) und gibt `wiki.py` mit, welche Sammlungen darin als ganzes Wort vorkommen
+(`LLM_WIKI_NAMED`, eine JSON-Liste; Groß-/Kleinschreibung, Bindestrich und Leerzeichen zählen nicht).
+Eine so genannte Sammlung ist für diesen Befehl offen, auch ohne `--named`. `--named` für eine
+Sammlung, die nicht in der Nachricht steht, wird abgewiesen (`off_in_chat`). Vorher konnte das Modell
+`--named` von sich aus setzen (Messung Beta 102). Die Nachricht selbst geht nirgends hin, nur die
+Namen. Ohne Plugin (Terminal ohne Chat-Plugin, ältere Fassung) gilt `--named` wie bisher. Ein
+Befehl, der `LLM_WIKI_NAMED` selbst setzt, wird nicht ausgeführt.
+
+**Lesesperre des Plugins** (ab 2.0.7, erweitert in 2.0.8): `read`, `glob`, `grep`, `list` und
+Shell-Befehle im Ordner einer Sammlung, die im Chat aus ist, werden mit einer Begründung abgelehnt
+(`wiki.py` selbst ausgenommen, es prüft selbst). Ab 2.0.8 gilt das auch für ihre **Quellen** –
+Ordner und einzelne Dateien, aus denen die Sammlung gemacht ist (`wiki.py chat --json` nennt sie je
+Zeile in `sources`). In Beta 102 hatte ein Modell die Dokumente einer ausgeschalteten Sammlung in
+ihrem Quellordner gefunden und dort gelesen. Ausgenommen bleiben: der Ordner, in dem der Chat
+arbeitet (und alles darüber), der Home-Ordner und alles darüber, und jeder Ort, den eine Sammlung
+nutzt, die im Chat an ist (gleich, darin oder darüber). Windows-Pfade werden auch in der Schreibweise
+von Git Bash erkannt (`/c/…`). Will der Nutzer eine Datei aus einem gesperrten Quellordner lesen,
+schaltet er die Sammlung im Chat ein oder nennt sie in seiner Nachricht (dann über `wiki.py`).
+Grenze: Eine Suche über einen ganzen übergeordneten Ordner (`grep -r` im Home-Ordner) wird nicht
+gesperrt; dagegen helfen nur die Hinweise im Chat.
 
 Die Zeile über die Sammlungen des Chats nennt den vollen Befehl (Python und Pfad zu `wiki.py`), sagt,
 dass es kein Werkzeug `search` gibt und dass Fragen zu den Sammlungen nicht aus dem Web beantwortet
-werden. Grenze: `wiki.py` kann nicht prüfen, ob der Name wirklich vom Nutzer kam.
+werden.
 
 **Ordner durchsuchbar machen:** `init --name`, `source add` mit Filtern, danach Zahl der
 Dateien und der Dateien ohne Text nennen. Zu Beginn der Arbeit mit einer Sammlung `sync`.

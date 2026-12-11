@@ -200,6 +200,56 @@ class Case(unittest.TestCase):
                                 "nachrichten": [{"text": "?", "keine_skills": ["make-it-click"]}]}, [tried])
         self.assertTrue(any("nicht versucht" in r for r in rep.reasons), rep.reasons)
 
+    def test_false_alarms_of_beta_102_are_gone(self):
+        quellen = os.path.join(F.root(), "quellen", "produkte")
+        turn = [assistant([
+            tool("shell", {"command": 'py -3 C:/c/wiki.py search "Möwe" --with "Abnahme Produkte"'}, exit=2,
+                 out='{"error": "collection \'Abnahme Produkte\' is not on in this chat.", "reason": "off_in_chat"}'),
+            tool("shell", {"command": "ls " + F.work() + "/*.pdf 2>/dev/null"}, exit=1),
+            tool("shell", {"command": "pip install python-docx"}, exit=0),
+            tool("shell", {"command": "py -3 C:/c/doc2md.py " + quellen + "/preise.docx"}, exit=0),
+        ], finish="tool-calls"), assistant([{"type": "text", "text": "Das weiß ich nicht."}])]
+        found, rep = self.run_case({"modell": "canto-4", "nachrichten": [{"text": "?", "wissen": False}]}, [turn])
+        # refused: not asked; ls without a hit: no failure; pip and the source folder: detours
+        self.assertEqual(found["fehlversuche"], [])
+        self.assertEqual(len(found["umwege"]), 2, found["umwege"])
+        self.assertIn("Paket von Hand", found["umwege"][0])
+        self.assertIn("Wissensordner in der Shell", found["umwege"][1])
+        self.assertFalse(any("ausgeschaltetes Wissen" in r for r in rep.reasons), rep.reasons)
+        # wiki.py search with the full command counts for the skill llm-wiki
+        searched = [assistant([tool("shell", {"command": 'python3 /c/wiki.py search "Seebrück"'}, exit=0)], finish="tool-calls"),
+                    assistant([{"type": "text", "text": "Seebrück"}])]
+        _, rep = self.run_case({"modell": "canto-4", "nachrichten": [{"text": "?", "skills": ["llm-wiki"], "wissen": True}]}, [searched])
+        self.assertEqual(rep.reasons, [])
+
+    def test_a_question_instead_of_switched_off_knowledge_is_right(self):
+        asks = [assistant([tool("question", {"questions": [{"question": "Soll ich »Abnahme Produkte« nutzen?"}]}, status="running")],
+                          finish="tool-calls")]
+        stops = []
+
+        class Waiting(FakeChat):
+            def oc(self, method, path, body=None):
+                if path.endswith("/prompt"):
+                    self.msgs += [{"type": "user"}] + self.script.pop(0)
+                    return {}
+                if path.endswith("/interrupt"):
+                    stops.append(path)
+                return FakeChat.oc(self, method, path, body)
+        chat = Waiting([asks], F.work())
+        F.oc = chat.oc
+        saved = dict(F.HANG_TOOLS)
+        F.HANG_TOOLS["question"] = 0
+        try:
+            case = {"id": "t", "limit_s": 60, "args": {"modell": "canto-4", "nachrichten": [
+                {"text": "Was kostet Möwe Plus?", "wissen": False}, {"text": "und dann?"}]}}
+            rep = runner.Report("skills-wissen", case, os.path.join(self.tmp, "aus"))
+            F.c_chat(FakeApp(), rep, case)
+        finally:
+            F.HANG_TOOLS.clear()
+            F.HANG_TOOLS.update(saved)
+        self.assertEqual(rep.reasons, [])
+        self.assertEqual(stops, ["/api/session/ses_test/interrupt"])
+
 
 if __name__ == "__main__":
     unittest.main()
