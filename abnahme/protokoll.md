@@ -150,3 +150,14 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-12 | 128 | mac-test | skills-wissen-kurz | 5/5 ok | eef7e62a-8193-4d9e-abfa-35c8b0892db5 | im 1. Lauf 3/5: wissen-kartentausch 1 Umweg (ls -R im Speicher), skill-aus-von-anfang 2 Fehlversuche (eigenes Skript exit 1); in der Wiederholung beide ok (0 Umwege; 1 Fehlversuch) – Verhalten des Modells |
 | 2026-12-12 | 128 | mac-test | tambas-kurz | 3/3 ok | eef7e62a-8193-4d9e-abfa-35c8b0892db5 | gui-konnektor-chat-rhapsody 0 Aufrufe, 0 Umwege |
 | 2026-12-12 | 128 | mac-test | mail-kalender-kurz | 5/5 ok | eef7e62a-8193-4d9e-abfa-35c8b0892db5 | aus dem vollen Lauf (gleiche Fälle) |
+| 2026-12-12 | 126 | win-test | mail-kalender | 12/12 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | Outlook-Profil Brain-Abnahme, keine Wiederholung; Canto termine 1 Fehlversuch; Plan 126 danach abgebrochen (Beta 128) |
+| 2026-12-12 | 126 | win-test | uebersetzungen-kurz | 8/8 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | Plan 126 abgebrochen, wiederholt auf 128 |
+| 2026-12-12 | 126 | win-test | pii-modus-kurz | 4/4 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | Plan 126 abgebrochen, wiederholt auf 128 |
+| 2026-12-12 | 128 | win-test | last | 15/15 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | Profil Brain-Last; alle Mediane ≤ 2 s, termine-monat 1,93 s (max 2,23), Rest ≤ 0,7 s; vor-last erst nach Fix 2f3968c (Profil ohne Konto, nur .pst) |
+| 2026-12-12 | 128 | win-test | mail-kalender | 12/12 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | Profil Brain-Abnahme, keine Wiederholung; gui-skill-aus 1 Fehlversuch, 2 Umwege (zählen ohne Fehler) |
+| 2026-12-12 | 128 | win-test | uebersetzungen-kurz | 8/8 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | keine Wiederholung |
+| 2026-12-12 | 128 | win-test | pii-modus-kurz | 4/4 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | – |
+| 2026-12-12 | 128 | win-test | wissen-kurz | 4/4 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | – |
+| 2026-12-12 | 128 | win-test | skills-wissen-kurz | 5/5 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | wissen-kartentausch-rhapsody im 3. Lauf (1.: 2 Umwege ls im Sammlungsordner, 2.: 1 Umweg glob **/*); skill-aus 1 Fehlversuch |
+| 2026-12-12 | 128 | win-test | tambas-kurz | 5/5 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | gui-konnektor-chat-rhapsody 0 Aufrufe/0 Umwege; tambas-ohne-zugang 1 Fehlversuch |
+| 2026-12-12 | 128 | win-test | mail-kalender-kurz | 4/4 ok | 9ab83cc0-7326-415a-822a-d3a4fced7054 | gui-termine-rhapsody im 3. Lauf (1. und 2.: Leck-Prüfung »1 Angabe außerhalb der Testdaten«, im vollen Lauf ok; Art seit 82599e9 im Bericht) |
