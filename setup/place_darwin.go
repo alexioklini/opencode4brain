@@ -117,6 +117,42 @@ func signBundle(bundle string) {
 	exec.Command("codesign", "--force", "--sign", "-", "--identifier", bundleID, bundle).Run()
 }
 
+// appRestart: the app anew after an update, through LaunchServices (`open -n`), not as a child of
+// this process. Measured 2026-12-12 with a scratch bundle: a process the old app starts itself
+// is shown as responsible for itself once the old one has ended, but its osascript children are
+// then responsible only for themselves – macOS would ask »osascript« (or refuse the calendar)
+// instead of »Brain Setup«. An app LaunchServices starts is responsible for itself, and so are
+// its children for it (apple_dienst_darwin.go). wait: `open` returns once the app is launched.
+func (e *env) appRestart(program string, args []string) (cmd *exec.Cmd, wait bool) {
+	if exists(filepath.Join(e.appBundle(), "Contents", "Info.plist")) && program == e.cliProgram() {
+		return exec.Command("/usr/bin/open", append([]string{"-n", "-g", "-j", "-a", e.appBundle(), "--args"}, args...)...), true
+	}
+	return exec.Command(program, args...), false
+}
+
+// relaunchThroughLaunchServices: an app an older version started itself after an update (its
+// parent is that app, not launchd) starts once more through LaunchServices and ends – so the
+// update to 0.24.6 already gives Mail and Calendar »Brain Setup«, not only the next login.
+func (e *env) relaunchThroughLaunchServices(args []string) bool {
+	if os.Getppid() == 1 {
+		return false
+	}
+	running, _ := os.Executable()
+	if resolved, err := filepath.EvalSymlinks(running); err == nil {
+		running = resolved
+	}
+	program, _ := filepath.EvalSymlinks(e.cliProgram())
+	if program == "" || running != program {
+		return false
+	}
+	cmd, wait := e.appRestart(e.cliProgram(), args)
+	if !wait {
+		return false
+	}
+	ownGroup(cmd)
+	return cmd.Run() == nil
+}
+
 func (e *env) removeApp() {
 	e.setAutostart(false)
 	os.RemoveAll(e.appBundle())

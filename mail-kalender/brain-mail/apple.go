@@ -8,7 +8,7 @@ package main
 // AppleScript does not expand recurring events.
 //
 // macOS asks the user once per app: "… möchte auf »Mail« zugreifen" (Automation) and
-// "… möchte auf deinen Kalender zugreifen". The scripts run in an instance of Brain Setup
+// "… möchte auf deinen Kalender zugreifen". The scripts run as children of Brain Setup
 // (apple_darwin.go), so the app that asks is always »Brain Setup«, wherever brain-mail was started;
 // without Brain Setup it is the app that started the chain. Whichever is refused gives "keine-berechtigung".
 //
@@ -675,7 +675,7 @@ func (s *apple) check(box string) (Status, error) {
 // ---- Calendar (EventKit) -----------------------------------------------------
 
 // Authorization (EKAuthorizationStatus): 0 not asked, 1 restricted, 2 denied, 3 full access,
-// 4 write only. Asked in the same process context as every read – the instance of Brain Setup
+// 4 write only. Asked in the same process context as every read – a child of Brain Setup
 // (apple_darwin.go) – so pruefen and a read do not disagree.
 const jxaCalendarStatus = `ObjC.import('EventKit'); String($.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent))`
 

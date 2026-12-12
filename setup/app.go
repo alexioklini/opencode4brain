@@ -110,6 +110,15 @@ func runApp(e *env, o *options) int {
 		return exitOK
 	}
 	if o.has("replace") {
+		// Started by an older version itself (macOS): once more through LaunchServices, so that
+		// Mail and Calendar ask for »Brain Setup« (place_darwin.go).
+		args := []string{"app", "--replace"}
+		if o.has("background") {
+			args = append(args, "--background")
+		}
+		if e.relaunchThroughLaunchServices(args) {
+			return exitOK
+		}
 		// The previous version hands over: give it a moment to quit.
 		for i := 0; i < 20 && e.knock("quit"); i++ {
 			time.Sleep(300 * time.Millisecond)
@@ -121,6 +130,8 @@ func runApp(e *env, o *options) int {
 		fmt.Fprintln(os.Stderr, err)
 		return exitProblem
 	}
+	// brain-mail's scripts for Mail and Calendar run as children of this app (macOS, apple_dienst_darwin.go)
+	defer e.serveAppleZugriff()()
 	srv.resumeRuns()
 	go e.resumeBoardFetches() // a program of an evaluation an update cut off (board_fetch.go)
 	go srv.watchReviews()

@@ -881,7 +881,7 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.3 with brain-mail 1.1.2, not released yet; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.4 with brain-mail 1.1.3, not released yet; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
 `mail-kalender-v<version>`, beta; 1.0.1 with brain-mail 1.1.0 in beta 113, 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the
@@ -898,7 +898,12 @@ local mailbox Brain-Abnahme is looked at. Since brain-mail 1.1.2 (plugin 1.0.3, 
 released yet) every script for Mail and Calendar runs in an instance of Brain Setup that LaunchServices starts
 (`brain-setup apple-zugriff`), so macOS asks for and keeps the access of "Brain Setup" wherever brain-mail runs –
 on mac-test (beta 115) the opencode service of the chats was responsible for itself, and macOS refused the
-calendar without asking; `brain-mail zugriff [--fragen]` and the window's Skills → Mail und Kalender →
+calendar without asking. Since brain-mail 1.1.3 (plugin 1.0.4, with brain-setup 0.24.6; not released yet) the
+scripts go to the menu bar app that runs anyway, over a Unix socket only this user reaches
+(`~/.brain-setup/zugriff/apple.sock`), and run as its children – milliseconds instead of an app start per
+script; no app: brain-mail starts it in the background, then the instance per script, then osascript directly.
+brain-setup 0.24.6 also restarts itself after an update through LaunchServices (`open -n`): a copy the old app
+started itself had osascript children that were responsible only for themselves (measured); `brain-mail zugriff [--fragen]` and the window's Skills → Mail und Kalender →
 "Zugriff erlauben" show and ask for it; `pruefen` is ready with local mailboxes only (with the fence: as soon
 as Mail answers) and names the calendar's status (`kalender_zugriff`). On request by
 default (manifest `faehigkeiten.skills.mail-kalender`). Build: `cd mail-kalender && node build.mjs`;

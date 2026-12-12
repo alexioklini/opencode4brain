@@ -2,8 +2,8 @@ package main
 
 // Skills → Mail und Kalender on a Mac: what macOS allows Brain Setup, and »Zugriff erlauben«, which
 // has macOS ask now – while the user looks at the window, not in the middle of a chat. Both go
-// through brain-mail (`brain-mail zugriff [--fragen]`), which runs its scripts in an instance of
-// Brain Setup (apple_zugriff.go): the same way, and the same permission, as every chat.
+// through brain-mail (`brain-mail zugriff [--fragen]`), which runs its scripts as children of
+// this app (apple_dienst_darwin.go): the same way, and the same permission, as every chat.
 
 import (
 	"encoding/json"

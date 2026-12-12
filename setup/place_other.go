@@ -2,6 +2,16 @@
 
 package main
 
-import "errors"
+import (
+	"errors"
+	"os/exec"
+)
 
 func makeBundle(bundle, program, v string) error { return errors.New("nur auf macOS") }
+
+// appRestart: the app anew after an update (place_darwin.go: through LaunchServices).
+func (e *env) appRestart(program string, args []string) (cmd *exec.Cmd, wait bool) {
+	return exec.Command(program, args...), false
+}
+
+func (e *env) relaunchThroughLaunchServices(args []string) bool { return false }

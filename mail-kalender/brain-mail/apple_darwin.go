@@ -8,10 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 )
 
@@ -26,8 +30,9 @@ const (
 
 func newApple() (Source, error) {
 	within := osascriptWithin
-	if bundle := brainSetupApp(); bundle != "" {
-		within = func(limit time.Duration) runner { return viaBrainSetup(bundle, limit, osascriptWithin(limit)) }
+	if os.Getenv("BRAIN_MAIL_DIREKT") != "1" {
+		w := &brainSetupWay{}
+		within = func(limit time.Duration) runner { return w.runner(limit, osascriptWithin(limit)) }
 	}
 	return &apple{run: within(osascriptTimeout), quick: within(probeTimeout)}, nil
 }
@@ -60,34 +65,23 @@ func osascriptWithin(limit time.Duration) runner {
 // service that runs every chat's shell is responsible for itself – the binary »opencode« without
 // an Info.plist, not Brain Setup – and under InfraScout the root daemon of OSMates. macOS refuses
 // a calendar request without asking when the responsible program has no
-// NSCalendarsFullAccessUsageDescription. So brain-mail does not rely on the chain: it has
-// LaunchServices start a fresh instance of Brain Setup.app (`open -n`), which is responsible for
-// itself, carries the texts for Mail and Calendar in its Info.plist, and runs osascript as its
-// child (brain-setup apple-zugriff). macOS then asks »„Brain Setup“ möchte …« – from a terminal,
-// a chat of the window, the desktop app and an agent alike.
+// NSCalendarsFullAccessUsageDescription. So brain-mail does not rely on the chain: its scripts
+// run as children of Brain Setup, which is responsible for itself and carries the texts for Mail
+// and Calendar in its Info.plist. macOS then asks »„Brain Setup“ möchte …« – from a terminal, a
+// chat of the window, the desktop app and an agent alike.
+//
+// In this order:
+//  1. the menu bar app, which runs from login on (Brain Setup 0.24.6 or later): one request over
+//     its socket ~/.brain-setup/zugriff/apple.sock (setup/apple_dienst_darwin.go) – milliseconds;
+//  2. no app running: brain-mail starts it in the background (`open -g -j -a … --args app
+//     --background`, the same app as at login) and waits up to 15 s for its socket;
+//  3. still none (an older app that has no socket, no login window): an instance of Brain Setup
+//     per script (`open -n … --args apple-zugriff`, setup/apple_zugriff.go);
+//  4. no answer at all (no Brain Setup, Brain Setup before 0.24.5, no login window): osascript
+//     directly – macOS then asks for the program that started brain-mail, and says so.
 
-// brainSetupApp: the app bundle of Brain Setup, "" when there is none (or BRAIN_MAIL_DIREKT=1:
-// osascript directly, e.g. on a Mac without a login window).
-func brainSetupApp() string {
-	if os.Getenv("BRAIN_MAIL_DIREKT") == "1" {
-		return ""
-	}
-	bundle := os.Getenv("BRAIN_SETUP_APP")
-	if bundle == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		bundle = filepath.Join(home, "Applications", "Brain Setup.app")
-	}
-	if info, err := os.Stat(filepath.Join(bundle, "Contents", "MacOS", "brain-setup")); err != nil || info.IsDir() {
-		return ""
-	}
-	return bundle
-}
-
-// appRequest and appAnswer: the files between brain-mail and brain-setup apple-zugriff
-// (setup/apple_zugriff.go; keep both in step).
+// appRequest and appAnswer: what goes between brain-mail and Brain Setup, over the socket and in
+// the files of apple-zugriff (setup/apple_zugriff.go; keep both in step).
 type appRequest struct {
 	Language string   `json:"language"`
 	Script   string   `json:"script"`
@@ -102,47 +96,195 @@ type appAnswer struct {
 	TimedOut bool   `json:"timed_out"`
 }
 
-// launch: starts the instance and waits for it; replaced in tests.
+// brainSetupHome: ~/.brain-setup (BRAIN_SETUP_HOME as for brain-setup itself).
+func brainSetupHome() string {
+	if dir := os.Getenv("BRAIN_SETUP_HOME"); dir != "" {
+		return dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".brain-setup")
+}
+
+func appleSocket() string { return filepath.Join(brainSetupHome(), "zugriff", "apple.sock") }
+
+// brainSetupApp: the app bundle of Brain Setup, "" when there is none.
+func brainSetupApp() string {
+	bundle := os.Getenv("BRAIN_SETUP_APP")
+	if bundle == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		bundle = filepath.Join(home, "Applications", "Brain Setup.app")
+	}
+	if info, err := os.Stat(filepath.Join(bundle, "Contents", "MacOS", "brain-setup")); err != nil || info.IsDir() {
+		return ""
+	}
+	return bundle
+}
+
+// appRunning: the menu bar app is there (its lock file names a living process) – an app without
+// a socket is then older than 0.24.6, and starting it again would only show its window.
+var appRunning = func() bool {
+	data, err := os.ReadFile(filepath.Join(brainSetupHome(), "app.json"))
+	if err != nil {
+		return false
+	}
+	var l struct {
+		PID int `json:"pid"`
+	}
+	if json.Unmarshal(data, &l) != nil || l.PID <= 0 {
+		return false
+	}
+	return syscall.Kill(l.PID, 0) == nil
+}
+
+// startApp: the menu bar app in the background, as at login; replaced in tests.
+var startApp = func(bundle string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "/usr/bin/open", "-g", "-j", "-a", bundle, "--args", "app", "--background").Run()
+}
+
+// launch: starts an instance for one script and waits for it; replaced in tests.
 var launch = func(ctx context.Context, bundle string, args ...string) error {
 	full := append([]string{"-n", "-g", "-j", "-W", "-a", bundle, "--args"}, args...)
 	return exec.CommandContext(ctx, "/usr/bin/open", full...).Run()
 }
 
-// viaBrainSetup: the script runs in an instance of Brain Setup. When the instance did not answer
-// at all – no login window (`open` fails), or a Brain Setup before 0.24.5 that does not know
-// apple-zugriff – osascript runs directly (direct): macOS then asks for the chain as before.
-func viaBrainSetup(bundle string, limit time.Duration, direct runner) runner {
+// appStartWait: how long brain-mail waits for the socket of the app it started.
+var appStartWait = 15 * time.Second
+
+// errNoService: nobody listens on the socket – the next way is tried. Any other error of the
+// socket way is the answer: the script may have run (a mail sent), so it does not run twice.
+var errNoService = errors.New("Brain Setup: kein Dienst")
+
+// brainSetupWay: one per brain-mail process; remembers that the app did not come, so a second
+// script of the same command does not wait again.
+type brainSetupWay struct {
+	mu        sync.Mutex
+	noService bool
+	warned    bool
+}
+
+func (w *brainSetupWay) runner(limit time.Duration, direct runner) runner {
 	return func(language, script string, args ...string) (string, error) {
-		dir, err := os.MkdirTemp("", "brain-mail-")
-		if err != nil {
-			return direct(language, script, args...)
-		}
-		defer os.RemoveAll(dir)
-		request, answer := filepath.Join(dir, "anfrage.json"), filepath.Join(dir, "antwort.json")
-		data, _ := json.Marshal(appRequest{Language: language, Script: script, Args: args, Timeout: int(limit / time.Second)})
-		if err := os.WriteFile(request, data, 0o600); err != nil {
-			return direct(language, script, args...)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), limit+30*time.Second)
-		defer cancel()
-		launch(ctx, bundle, "apple-zugriff", request, answer) // its result tells less than the answer file
-		raw, err := os.ReadFile(answer)
-		if err != nil {
-			if ctx.Err() != nil {
-				return "", errors.New("timed out (-1712)")
+		req := appRequest{Language: language, Script: script, Args: args, Timeout: int(limit / time.Second)}
+		w.mu.Lock()
+		tryService := !w.noService
+		w.mu.Unlock()
+		if tryService {
+			a, err := askService(appleSocket(), req, limit)
+			if errors.Is(err, errNoService) {
+				if bundle := brainSetupApp(); bundle != "" && !appRunning() && startApp(bundle) == nil {
+					a, err = waitService(appleSocket(), req, limit)
+				}
 			}
-			return direct(language, script, args...)
+			if !errors.Is(err, errNoService) {
+				return answerOf(a, err)
+			}
+			w.mu.Lock()
+			w.noService = true
+			w.mu.Unlock()
 		}
-		var a appAnswer
-		if json.Unmarshal(raw, &a) != nil {
-			return "", errors.New("Brain Setup: unreadable answer")
+		if bundle := brainSetupApp(); bundle != "" {
+			if a, ok, err := perInstance(bundle, req, limit); ok {
+				return answerOf(a, err)
+			}
 		}
-		if a.TimedOut {
-			return "", errors.New("timed out (-1712)")
+		w.mu.Lock()
+		if !w.warned {
+			w.warned = true
+			fmt.Fprintln(os.Stderr, "Hinweis: Brain Setup ist nicht erreichbar – macOS fragt deshalb für das Programm, das brain-mail gestartet hat. Abhilfe: Brain Agent öffnen und noch einmal versuchen.")
 		}
-		if a.Exit != 0 {
-			return "", fmt.Errorf("%s exit status %d", strings.TrimSpace(a.Stderr), a.Exit)
-		}
-		return strings.TrimSuffix(a.Stdout, "\n"), nil
+		w.mu.Unlock()
+		return direct(language, script, args...)
 	}
+}
+
+// askService: one request over the socket of the app.
+func askService(socket string, req appRequest, limit time.Duration) (appAnswer, error) {
+	var a appAnswer
+	c, err := net.DialTimeout("unix", socket, 2*time.Second)
+	if err != nil {
+		return a, errNoService
+	}
+	defer c.Close()
+	// waiting for a free turn (several chats) and macOS's question to the user count as well
+	c.SetDeadline(time.Now().Add(limit + 30*time.Second))
+	if err := json.NewEncoder(c).Encode(req); err != nil {
+		return a, errNoService // nothing was read, so nothing ran
+	}
+	if err := json.NewDecoder(c).Decode(&a); err != nil {
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			return a, errors.New("timed out (-1712)")
+		}
+		return a, errors.New("Brain Setup hat die Anfrage abgebrochen (beendet oder neu gestartet). Bitte noch einmal versuchen.")
+	}
+	return a, nil
+}
+
+// waitService: the socket of an app that is just starting.
+func waitService(socket string, req appRequest, limit time.Duration) (appAnswer, error) {
+	until := time.Now().Add(appStartWait)
+	for {
+		if _, err := os.Stat(socket); err == nil {
+			if a, err := askService(socket, req, limit); !errors.Is(err, errNoService) {
+				return a, err
+			}
+		}
+		if time.Now().After(until) {
+			return appAnswer{}, errNoService
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// perInstance: the script runs in an instance of Brain Setup of its own; ok false when the
+// instance did not answer at all – no login window (`open` fails), or a Brain Setup before
+// 0.24.5 that does not know apple-zugriff.
+func perInstance(bundle string, req appRequest, limit time.Duration) (appAnswer, bool, error) {
+	var a appAnswer
+	dir, err := os.MkdirTemp("", "brain-mail-")
+	if err != nil {
+		return a, false, nil
+	}
+	defer os.RemoveAll(dir)
+	request, answer := filepath.Join(dir, "anfrage.json"), filepath.Join(dir, "antwort.json")
+	data, _ := json.Marshal(req)
+	if err := os.WriteFile(request, data, 0o600); err != nil {
+		return a, false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit+30*time.Second)
+	defer cancel()
+	launch(ctx, bundle, "apple-zugriff", request, answer) // its result tells less than the answer file
+	raw, err := os.ReadFile(answer)
+	if err != nil {
+		if ctx.Err() != nil {
+			return a, true, errors.New("timed out (-1712)")
+		}
+		return a, false, nil
+	}
+	if json.Unmarshal(raw, &a) != nil {
+		return a, true, errors.New("Brain Setup: unreadable answer")
+	}
+	return a, true, nil
+}
+
+// answerOf: the answer as the runner gives it (the same as osascript directly).
+func answerOf(a appAnswer, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	if a.TimedOut {
+		return "", errors.New("timed out (-1712)")
+	}
+	if a.Exit != 0 {
+		return "", errors.New(strings.TrimSpace(a.Stderr) + " exit status " + strconv.Itoa(a.Exit))
+	}
+	return strings.TrimSuffix(a.Stdout, "\n"), nil
 }

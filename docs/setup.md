@@ -1776,7 +1776,20 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   „verantwortlichen“ Prozess der Kette zu; auf mac-test (Beta 115) war das für jeden Chat der opencode-Dienst
   selbst (`opencode`, ohne `Info.plist`) – eine Kalenderanfrage lehnte macOS dann ohne Frage ab. Eine von
   LaunchServices gestartete App ist für sich selbst verantwortlich, ihr `osascript` erbt das (lokal gemessen).
-  Die Anfrage nimmt nur eine Datei dieses Benutzers in einem Ordner, in den sonst niemand schreibt. Unter
+  Die Anfrage nimmt nur eine Datei dieses Benutzers in einem Ordner, in den sonst niemand schreibt.
+  **Seit 0.24.6** (mit brain-mail 1.1.3) nimmt die Menüleisten-App selbst die Skripte an, die ohnehin ab
+  der Anmeldung läuft (`apple_dienst_darwin.go`): Unix-Socket `~/.brain-setup/zugriff/apple.sock` (Ordner
+  0700, Socket 0600, zusätzlich muss der Benutzer der Gegenseite laut `LOCAL_PEERCRED` derselbe sein; kein
+  TCP-Port), eine JSON-Anfrage und eine JSON-Antwort je Verbindung im Format von `apple-zugriff`, bis zu 4
+  Skripte zugleich, weitere warten; schließt brain-mail die Verbindung, endet das Skript. Lokal gemessen
+  (Scratch-Bundle, 12.12.2026): `osascript` als Kind der von launchd oder LaunchServices gestarteten App ist
+  der App zugeordnet; je Anfrage ≈ 35 ms (so viel wie `osascript` allein) statt ≈ 110 ms mit einer Instanz je
+  Skript. `apple-zugriff` bleibt als Rückfallweg. Dabei gefunden: Eine App, die die alte Version nach einem
+  Update selbst startete (`exec`, bisher `restartIfReplaced`), meldet sich zwar als für sich verantwortlich,
+  ihre `osascript`-Kinder sind es aber nur für sich selbst – macOS hätte nicht für Brain Setup gefragt. Seit
+  0.24.6 startet die App sich daher über LaunchServices neu (`open -n -g -j -a … --args app --replace`,
+  `appRestart` in `place_darwin.go`), und eine App, die noch eine ältere Version so gestartet hat (Elternprozess
+  nicht launchd), startet sich beim Start einmal über LaunchServices neu. Unter
   Skills → Mail und Kalender zeigt das Fenster auf dem Mac „Zugriff“ (Mail, Kalender) mit dem Knopf
   „Zugriff erlauben“ (`skills/zugriff`, `mail_zugriff.go` → `brain-mail zugriff [--fragen]`): macOS fragt dann,
   während man auf das Fenster schaut. Plan, Wege, Testablauf: [`plan-mail-kalender.md`](plan-mail-kalender.md).

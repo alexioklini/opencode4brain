@@ -7,6 +7,10 @@ package main
 // »Brain Setup« – the app whose Info.plist carries the texts for Mail and Calendar
 // (place_darwin.go).
 //
+// Since 0.24.6 this is only the fallback: brain-mail sends its scripts to the menu bar app that
+// runs anyway (apple_dienst_darwin.go) and starts an instance per script only when that app does
+// not answer – an older app, or none.
+//
 // Why: macOS attributes an access to the "responsible" process of a chain, not to osascript.
 // Measured on mac-test (2026-12-12, beta 115): the opencode service that runs every chat's shell
 // is responsible for itself (the binary »opencode«, no Info.plist), so a calendar request from a
@@ -86,6 +90,13 @@ func readAppleRequest(path string) (appleRequest, error) {
 	if err != nil {
 		return r, err
 	}
+	return checkAppleRequest(data)
+}
+
+// checkAppleRequest: a request of brain-mail – a script in one of the two languages, a time limit
+// of at most 5 minutes (also for the resident service, apple_dienst_darwin.go).
+func checkAppleRequest(data []byte) (appleRequest, error) {
+	var r appleRequest
 	if json.Unmarshal(data, &r) != nil || (r.Language != "JavaScript" && r.Language != "AppleScript") || r.Script == "" {
 		return r, errors.New("Anfrage: unvollständig")
 	}
@@ -95,17 +106,24 @@ func readAppleRequest(path string) (appleRequest, error) {
 	return r, nil
 }
 
-func runAppleScript(r appleRequest) appleAnswer {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(r.Timeout)*time.Second)
+func runAppleScript(r appleRequest) appleAnswer { return runAppleScriptCtx(context.Background(), r) }
+
+// runAppleScriptCtx: ends the script also when ctx ends (the resident service: brain-mail went away).
+func runAppleScriptCtx(parent context.Context, r appleRequest) appleAnswer {
+	ctx, cancel := context.WithTimeout(parent, time.Duration(r.Timeout)*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, osascriptPath, append([]string{"-l", r.Language, "-"}, r.Args...)...)
 	cmd.Stdin = strings.NewReader(r.Script)
+	cmd.WaitDelay = 500 * time.Millisecond // ended: do not wait for what it left behind
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
 	a := appleAnswer{Stdout: out.String(), Stderr: errOut.String()}
 	if ctx.Err() != nil {
-		a.TimedOut = true
+		a.TimedOut = parent.Err() == nil
+		if !a.TimedOut {
+			a.Exit, a.Stderr = 1, "abgebrochen"
+		}
 		return a
 	}
 	if err != nil {

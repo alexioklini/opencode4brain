@@ -26,3 +26,24 @@ func TestBundleNamesWhyItReadsMailAndCalendar(t *testing.T) {
 		}
 	}
 }
+
+// After an update the app starts anew through LaunchServices: only then are its osascript
+// children Brain Setup's for macOS (measured 2026-12-12).
+func TestAppRestartGoesThroughLaunchServices(t *testing.T) {
+	e := &env{goos: "darwin", home: t.TempDir()}
+	os.MkdirAll(filepath.Join(e.appBundle(), "Contents"), 0o755)
+	os.WriteFile(filepath.Join(e.appBundle(), "Contents", "Info.plist"), []byte("<plist/>"), 0o644)
+	cmd, wait := e.appRestart(e.cliProgram(), []string{"app", "--replace", "--background"})
+	want := []string{"/usr/bin/open", "-n", "-g", "-j", "-a", e.appBundle(), "--args", "app", "--replace", "--background"}
+	if !wait || strings.Join(cmd.Args, "|") != strings.Join(want, "|") {
+		t.Fatalf("%v %v", cmd.Args, wait)
+	}
+	// a program outside the bundle (development): directly
+	if cmd, wait = e.appRestart("/tmp/brain-setup", []string{"app"}); wait || cmd.Args[0] != "/tmp/brain-setup" {
+		t.Fatalf("%v %v", cmd.Args, wait)
+	}
+	// only the bundle's own program relaunches itself (this test program is not)
+	if e.relaunchThroughLaunchServices([]string{"app", "--replace"}) {
+		t.Fatal("a program outside the bundle relaunched")
+	}
+}

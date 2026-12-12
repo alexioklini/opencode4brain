@@ -49,11 +49,17 @@ Zeile `{"ok":false,"art":…,"fehler":"…"}`, Exit-Code 2 (Eingabe), 3 (Quelle 
 nicht angemeldet), 4 (nicht gefunden), 1 (sonst). `brain-mail selbsttest` prüft alle Lesewege und
 zeigt nur Zahlen, Feldnamen und Sekunden.
 
-**Auf dem Mac (seit 1.1.2):** Die Skripte für Mail (AppleScript) und Kalender (EventKit über JXA)
-laufen in einer Instanz von Brain Setup, die brain-mail über LaunchServices startet (`open -n … --args
-apple-zugriff`, braucht brain-setup 0.24.5; ohne Antwort – ältere App, kein Anmeldefenster – läuft
-`osascript` direkt). macOS fragt daher immer für „Brain Setup“, ob brain-mail im Chat, im Terminal oder
-in einem Agenten läuft; `BRAIN_MAIL_DIREKT=1` schaltet das ab. `brain-mail zugriff` zeigt, was macOS
+**Auf dem Mac (seit 1.1.2, dauerhaft laufend seit 1.1.3):** Die Skripte für Mail (AppleScript) und
+Kalender (EventKit über JXA) laufen als Kind von Brain Setup. Seit 1.1.3 schickt brain-mail jedes Skript an
+die Menüleisten-App, die ohnehin ab der Anmeldung läuft (Socket `~/.brain-setup/zugriff/apple.sock`, nur
+dieser Benutzer; braucht brain-setup 0.24.6) – Kosten wenige Millisekunden statt eines App-Starts je
+Skript. Läuft die App nicht, startet brain-mail sie im Hintergrund (`open -g -j -a … --args app
+--background`) und wartet bis zu 15 s; antwortet dann immer noch keine (ältere App ohne Socket, kein
+Anmeldefenster), startet es wie in 1.1.2 eine Instanz je Skript (`open -n … --args apple-zugriff`, ab
+brain-setup 0.24.5), zuletzt läuft `osascript` direkt (Hinweis auf stderr). Bricht die App mitten in einem
+Skript ab, meldet brain-mail einen Fehler und führt das Skript nicht ein zweites Mal aus. macOS fragt daher
+immer für „Brain Setup“, ob brain-mail im Chat, im Terminal oder in einem Agenten läuft;
+`BRAIN_MAIL_DIREKT=1` schaltet das ab. `brain-mail zugriff` zeigt, was macOS
 erlaubt (`mail`, `kalender`: `erlaubt`, `nicht-gefragt`, `abgelehnt`, `gesperrt`, `nur-schreiben`,
 `unbekannt`), `--fragen` lässt macOS jetzt fragen – das tut der Knopf „Zugriff erlauben“ unter Skills →
 Mail und Kalender. `pruefen` ist auch nur mit Postfächern „Auf meinem Mac“ bereit (Hinweis: kein

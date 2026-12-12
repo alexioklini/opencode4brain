@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,59 +27,168 @@ func TestBrainSetupAppIsFoundOrSkipped(t *testing.T) {
 	if got := brainSetupApp(); got != bundle {
 		t.Fatalf("%q", got)
 	}
-	t.Setenv("BRAIN_MAIL_DIREKT", "1")
-	if got := brainSetupApp(); got != "" {
-		t.Fatalf("BRAIN_MAIL_DIREKT: %q", got)
-	}
-	t.Setenv("BRAIN_MAIL_DIREKT", "")
 	t.Setenv("BRAIN_SETUP_APP", filepath.Join(t.TempDir(), "none.app"))
 	if got := brainSetupApp(); got != "" {
 		t.Fatalf("missing bundle: %q", got)
 	}
 }
 
-// The script goes to an instance of Brain Setup (open -n … --args apple-zugriff <request> <answer>);
-// its answer file is the result. Without an answer osascript runs directly.
-func TestViaBrainSetup(t *testing.T) {
-	bundle := fakeBundle(t)
-	old := launch
-	defer func() { launch = old }()
-	var got appRequest
-	var gotArgs []string
-	reply := func(a appAnswer) {
-		launch = func(ctx context.Context, b string, args ...string) error {
-			gotArgs = args
-			if b != bundle || len(args) != 3 || args[0] != "apple-zugriff" {
-				return errors.New("wrong call")
-			}
-			data, _ := os.ReadFile(args[1])
-			json.Unmarshal(data, &got)
-			out, _ := json.Marshal(a)
-			return os.WriteFile(args[2], out, 0o600)
-		}
+// shortHome: a Brain Setup folder whose socket path fits the 104 bytes of macOS.
+func shortHome(t *testing.T) string {
+	dir, err := os.MkdirTemp("/tmp", "bm")
+	if err != nil {
+		t.Fatal(err)
 	}
-	directCalls := 0
-	direct := func(language, script string, args ...string) (string, error) { directCalls++; return "direkt", nil }
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("BRAIN_SETUP_HOME", dir)
+	return dir
+}
 
-	reply(appAnswer{Stdout: "3\n"})
-	out, err := viaBrainSetup(bundle, 60*time.Second, direct)("JavaScript", "S", "a", "b")
+// fakeService: the socket of the menu bar app; answer decides what it says (nil: it hangs up).
+func fakeService(t *testing.T, answer func(appRequest) *appAnswer) {
+	sock := appleSocket()
+	os.MkdirAll(filepath.Dir(sock), 0o700)
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			var r appRequest
+			json.NewDecoder(c).Decode(&r)
+			if a := answer(r); a != nil {
+				json.NewEncoder(c).Encode(a)
+			}
+			c.Close()
+		}
+	}()
+}
+
+type wayCalls struct{ start, launch, direct int }
+
+func fakeWays(t *testing.T, bundle string, running bool, startErr error) *wayCalls {
+	calls := &wayCalls{}
+	t.Setenv("BRAIN_SETUP_APP", bundle)
+	oldStart, oldLaunch, oldRunning, oldWait := startApp, launch, appRunning, appStartWait
+	t.Cleanup(func() { startApp, launch, appRunning, appStartWait = oldStart, oldLaunch, oldRunning, oldWait })
+	appStartWait = time.Second
+	appRunning = func() bool { return running }
+	startApp = func(string) error { calls.start++; return startErr }
+	launch = func(ctx context.Context, b string, args ...string) error {
+		calls.launch++
+		return errors.New("exit status 1")
+	}
+	return calls
+}
+
+func (c *wayCalls) directRunner() runner {
+	return func(language, script string, args ...string) (string, error) { c.direct++; return "direkt", nil }
+}
+
+// The menu bar app runs: the script goes over its socket, nothing is started.
+func TestScriptGoesToTheResidentApp(t *testing.T) {
+	shortHome(t)
+	calls := fakeWays(t, fakeBundle(t), true, nil)
+	var got appRequest
+	fakeService(t, func(r appRequest) *appAnswer {
+		got = r
+		switch r.Script {
+		case "FAIL":
+			return &appAnswer{Stderr: "execution error: Not authorized to send Apple events to Mail. (-1743)", Exit: 1}
+		case "SLOW":
+			return &appAnswer{TimedOut: true}
+		case "GONE":
+			return nil
+		}
+		return &appAnswer{Stdout: "3\n"}
+	})
+	run := (&brainSetupWay{}).runner(60*time.Second, calls.directRunner())
+	out, err := run("JavaScript", "S", "a", "b")
 	if err != nil || out != "3" || got.Language != "JavaScript" || got.Script != "S" || strings.Join(got.Args, ",") != "a,b" || got.Timeout != 60 {
 		t.Fatalf("%q %v %+v", out, err, got)
 	}
-	if _, err := os.Stat(filepath.Dir(gotArgs[1])); !os.IsNotExist(err) {
-		t.Fatal("the request folder stayed")
-	}
-	reply(appAnswer{Stderr: "execution error: Not authorized to send Apple events to Mail. (-1743)", Exit: 1})
-	if _, err := viaBrainSetup(bundle, time.Minute, direct)("AppleScript", "S"); err == nil || !strings.Contains(err.Error(), "-1743") {
+	if _, err := run("AppleScript", "FAIL"); err == nil || !strings.Contains(err.Error(), "-1743") {
 		t.Fatal(err)
 	}
-	reply(appAnswer{TimedOut: true})
-	if _, err := viaBrainSetup(bundle, time.Minute, direct)("AppleScript", "S"); err == nil || !timedOut(err) {
+	if _, err := run("AppleScript", "SLOW"); err == nil || !timedOut(err) {
 		t.Fatal(err)
 	}
-	// an older Brain Setup without apple-zugriff, or no login window: no answer → directly
-	launch = func(ctx context.Context, b string, args ...string) error { return errors.New("exit status 1") }
-	if out, err := viaBrainSetup(bundle, time.Minute, direct)("AppleScript", "S"); err != nil || out != "direkt" || directCalls != 1 {
-		t.Fatalf("%q %v %d", out, err, directCalls)
+	// the app hung up in the middle (quit, update): an error, never a second run elsewhere
+	if _, err := run("AppleScript", "GONE"); err == nil || !strings.Contains(err.Error(), "abgebrochen") {
+		t.Fatal(err)
+	}
+	if calls.start+calls.launch+calls.direct != 0 {
+		t.Fatalf("other ways tried: %+v", calls)
+	}
+}
+
+// No app: brain-mail starts it in the background and waits for its socket.
+func TestScriptStartsTheAppWhenNoneRuns(t *testing.T) {
+	shortHome(t)
+	calls := fakeWays(t, fakeBundle(t), false, nil)
+	startApp = func(string) error {
+		calls.start++
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			fakeService(t, func(appRequest) *appAnswer { return &appAnswer{Stdout: "ok"} })
+		}()
+		return nil
+	}
+	out, err := (&brainSetupWay{}).runner(time.Minute, calls.directRunner())("JavaScript", "S")
+	if err != nil || out != "ok" || calls.start != 1 || calls.launch+calls.direct != 0 {
+		t.Fatalf("%q %v %+v", out, err, calls)
+	}
+}
+
+// An app runs but has no socket (older than 0.24.6): an instance per script, no start.
+func TestOlderAppGetsAnInstancePerScript(t *testing.T) {
+	shortHome(t)
+	bundle := fakeBundle(t)
+	calls := fakeWays(t, bundle, true, nil)
+	var got appRequest
+	launch = func(ctx context.Context, b string, args ...string) error {
+		calls.launch++
+		if b != bundle || len(args) != 3 || args[0] != "apple-zugriff" {
+			return errors.New("wrong call")
+		}
+		data, _ := os.ReadFile(args[1])
+		json.Unmarshal(data, &got)
+		out, _ := json.Marshal(appAnswer{Stdout: "3\n"})
+		return os.WriteFile(args[2], out, 0o600)
+	}
+	run := (&brainSetupWay{}).runner(time.Minute, calls.directRunner())
+	for i := 0; i < 2; i++ {
+		if out, err := run("JavaScript", "S", "a"); err != nil || out != "3" || got.Script != "S" {
+			t.Fatalf("%q %v %+v", out, err, got)
+		}
+	}
+	if calls.start != 0 || calls.launch != 2 || calls.direct != 0 {
+		t.Fatalf("%+v", calls)
+	}
+}
+
+// Neither the app nor an instance answers (no login window, no Brain Setup): osascript directly,
+// and the second script of the same command does not wait for the app again.
+func TestNoBrainSetupRunsDirectly(t *testing.T) {
+	shortHome(t)
+	calls := fakeWays(t, fakeBundle(t), false, errors.New("no login window"))
+	run := (&brainSetupWay{}).runner(time.Minute, calls.directRunner())
+	for i := 0; i < 2; i++ {
+		if out, err := run("AppleScript", "S"); err != nil || out != "direkt" {
+			t.Fatalf("%q %v", out, err)
+		}
+	}
+	if calls.start != 1 || calls.launch != 2 || calls.direct != 2 {
+		t.Fatalf("%+v", calls)
+	}
+	// without any bundle: directly at once
+	calls = fakeWays(t, filepath.Join(t.TempDir(), "none.app"), false, nil)
+	if out, _ := (&brainSetupWay{}).runner(time.Minute, calls.directRunner())("AppleScript", "S"); out != "direkt" || calls.start+calls.launch != 0 {
+		t.Fatalf("%q %+v", out, calls)
 	}
 }

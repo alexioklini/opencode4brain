@@ -103,7 +103,7 @@ Windows-Sitzung desselben Benutzers** – ein Dienst als SYSTEM oder eine andere
 |---|---|---|---|---|
 | Zugriff | Apple Events an Mail | Framework EventKit (über JXA) | AppleScript nur im alten Outlook für Mac, im neuen kaum | wie Windows |
 | Frage von macOS | „„Brain Setup“ möchte auf „Mail“ zugreifen …“ (Automation), einmal | „„Brain Setup“ möchte auf deinen Kalender zugreifen“, einmal | – | keine |
-| Wer fragt | seit brain-mail 1.1.2 immer Brain Setup (eigene Instanz über LaunchServices, siehe unten); vorher der verantwortliche Prozess der Kette | ebenso | – | – |
+| Wer fragt | seit brain-mail 1.1.2 immer Brain Setup (seit 1.1.3 die laufende Menüleisten-App, sonst eine eigene Instanz über LaunchServices, siehe unten); vorher der verantwortliche Prozess der Kette | ebenso | – | – |
 | Wiederholungen | – | EventKit löst Serien auf | – | – |
 | Frei/Gebucht anderer | – | **nein** (nur eigener Kalender) | – | `getSchedule` |
 | Urteil | Phase 1 | Phase 1 | nicht verfolgt | Option |
@@ -166,7 +166,54 @@ App ist für sich selbst verantwortlich, ihr `osascript` erbt das (lokal gemesse
 `osascript` → Instanz). So fragt macOS immer „„Brain Setup“ möchte …“ und merkt sich das für Brain Setup –
 gleich, ob der Chat im Fenster, im Terminal, in der Desktop-App oder in einem Agenten läuft. Ohne Antwort
 (Brain Setup vor 0.24.5, kein Anmeldefenster) läuft `osascript` wie bisher direkt; `BRAIN_MAIL_DIREKT=1`
-erzwingt das. Kosten: ein Start der App je Skript (unter einer Sekunde, *auf mac-test zu messen*).
+erzwingt das. Kosten: ein Start der App je Skript (lokal ≈ 110 ms, siehe unten).
+
+**Seit brain-mail 1.1.3 / brain-setup 0.24.6 – die laufende App statt einer Instanz je Skript**
+(Entscheidung des Besitzers): Die Menüleisten-App, die ab der Anmeldung ohnehin läuft, nimmt die Skripte
+selbst an (`setup/apple_dienst_darwin.go`) und führt `osascript` als ihr Kind aus. Weg: Unix-Socket
+`~/.brain-setup/zugriff/apple.sock` – Ordner 0700, Socket 0600, dazu muss der Benutzer der Gegenseite
+(`LOCAL_PEERCRED`) derselbe sein; kein TCP-Port. Je Verbindung eine JSON-Anfrage und eine JSON-Antwort,
+dasselbe Format wie `apple-zugriff` (Sprache nur AppleScript oder JavaScript, Zeitlimit höchstens 5 Minuten,
+wie bisher 60 s für die Mail-Probe und 150 s für Skripte). Bis zu 4 Skripte laufen zugleich (mehrere Chats),
+weitere warten; schließt brain-mail die Verbindung (Chat abgebrochen), endet das Skript. Die Schranke ist
+„derselbe Benutzer“: jeder Prozess dieses Benutzers könnte `osascript` ohnehin selbst starten. Keine eigene
+Helfer-App: sie stünde unter einem zweiten Namen in den Systemeinstellungen.
+
+Reihenfolge in brain-mail (`mail-kalender/brain-mail/apple_darwin.go`):
+
+1. Socket der App – der Normalfall;
+2. kein Socket und keine App laufend (`app.json` nennt keinen lebenden Prozess; z. B. ein Agent vor der
+   Anmeldung oder die App beendet): brain-mail startet sie im Hintergrund (`open -g -j -a "Brain Setup.app"
+   --args app --background`, ohne `-n`) und wartet bis zu 15 s auf den Socket;
+3. immer noch keiner (eine App älter als 0.24.6 läuft, kein Anmeldefenster): Instanz je Skript wie in 1.1.2;
+4. keine Antwort: `osascript` direkt, mit einem Hinweis auf stderr.
+
+Bricht die Verbindung mitten im Skript ab (App beendet, Update), meldet brain-mail einen Fehler und führt
+das Skript nicht anderswo noch einmal aus (es könnte schon etwas getan haben). Ein brain-mail-Aufruf merkt
+sich, dass die App nicht kam, und wartet beim zweiten Skript nicht erneut.
+
+Lokal gemessen (12.12.2026, macOS 27.3, Scratch-Bundle `dev.opencode4brain.scratch-zugriff` mit genau
+`apple_dienst_darwin.go` und `apple_zugriff.go`, danach gelöscht; `responsibility_get_pid_responsible_for_pid`
+über JXA):
+
+| Start der App | App verantwortlich | `osascript`-Kind verantwortlich |
+|---|---|---|
+| launchd (wie der Anmeldestart, LaunchAgent) | sich selbst | **die App** |
+| LaunchServices (`open -g -j -a`, aus einer Terminal-Kette) | sich selbst | **die App** |
+| Neustart über `open -n` aus der von launchd gestarteten App | sich selbst | **die App** |
+| Neustart als Kind der alten App (`exec`, eigene Prozessgruppe, alte App endet) – so bisher `restartIfReplaced` | „sich selbst“ | **sich selbst** (`osascript`) – falsch zugeordnet |
+
+Die letzte Zeile ist ein Fund: Ein Prozess, dessen Verantwortlicher beendet ist, meldet sich selbst, seine
+Kinder aber erben den beendeten Verantwortlichen und melden ebenfalls sich selbst. Die Messung auf mac-test
+(„`brain-setup app --replace` → sich selbst“, oben) sah daher richtig aus, war es für Kinder aber nicht.
+Seit 0.24.6 startet die App sich nach einem Update über LaunchServices neu (`open -n -g -j -a … --args app
+--replace`), und eine 0.24.6, die eine ältere Version noch selbst gestartet hat (Elternprozess nicht launchd),
+startet sich beim Start einmal so neu – schon das Update auf 0.24.6 gibt also „Brain Setup“, nicht erst die
+nächste Anmeldung.
+
+Dauer je Anfrage (lokal, triviales JXA-Skript): `osascript` allein ≈ 37 ms; über den Socket der laufenden
+App ≈ 35 ms (Mittel aus 20, die erste ≈ 120 ms); Instanz je Skript (`open -n -g -j -W`) ≈ 110 ms (Mittel aus
+5). *Auf mac-test zu messen*, dort ist der App-Start langsamer.
 `pruefen` und das Lesen fragen damit im selben Zusammenhang – ihre Angaben zum Kalender widersprechen sich
 nicht mehr; ein sofort abgelehnter Kalender heißt „abgelehnt, ohne zu fragen“, ein unverändert „nicht
 gefragt“ heißt „macOS kann hier nicht fragen“. Im Fenster zeigt Skills → Mail und Kalender auf dem Mac
@@ -411,7 +458,10 @@ das Gerät – genau das, woran Graph in der Bank scheitern kann.
 ### 11.2 mac-test (macOS, Apple-Konto des Besitzers)
 
 Seit brain-mail 1.1.2 / brain-setup 0.24.5 fragt macOS immer für **„Brain Setup“** (Abschnitt 4), auch im
-Terminal und über InfraScout. Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet oder nur Postfächer
+Terminal und über InfraScout; seit brain-mail 1.1.3 / brain-setup 0.24.6 über die laufende Menüleisten-App.
+Auf der VM zu prüfen: nach dem Update auf 0.24.6 ist die App über LaunchServices neu gestartet (Elternprozess
+1, `osascript`-Kind der App zugeordnet), `~/.brain-setup/zugriff/apple.sock` besteht, und ein Skript aus der
+Kette `osmates-agent` → brain-mail fragt für „Brain Setup“. Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet oder nur Postfächer
 „Auf meinem Mac“ (dann Hinweis „kein Konto“, aber bereit), in Kalender mindestens ein Kalender mit Terminen.
 
 Reihenfolge, damit jede Frage genau einmal kommt (Besitzer schaut dabei auf das Fenster der VM):
