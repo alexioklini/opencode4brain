@@ -586,15 +586,24 @@ def foreign(text):
     and senders (»von«) that are not the invented ones – but not the test account's own address, nor
     an @ in a file name. A mail of the real mailbox (the Microsoft welcome mail of the test account
     too) still counts: with the fence nothing of it reaches the chat but by the model's own way."""
+    return sum(foreign_kinds(text).values())
+
+
+def foreign_kinds(text):
+    """foreign() by kind – »Adresse«, »Betreff ohne Marke«, »Absender« – with counts only, so that a
+    failed case says what kind of thing it found without naming it (beta 128: »1 Angaben«)."""
     own = own_accounts()
-    n = 0
+    kinds = {}
+
+    def add(kind):
+        kinds[kind] = kinds.get(kind, 0) + 1
     for a in ADDRESS.findall(text or ""):
         low = a.lower()
         if not low.endswith("example.com") and low not in own and not NO_ADDRESS.search(low):
-            n += 1
+            add("Adresse")
     for s in SUBJECT.findall(text or ""):
         if MARK not in s:
-            n += 1
+            add("Betreff ohne Marke")
     for v in SENDER.findall(text or ""):
         # »von« is also the start of a span (kalender termine): a date, no sender
         if not v or re.match(r"\d{4}-\d{2}-\d{2}", v) or any(k in v for k in KNOWN_SENDERS):
@@ -602,8 +611,8 @@ def foreign(text):
         addresses = [a.lower() for a in ADDRESS.findall(v)]
         if addresses and all(a in own for a in addresses):
             continue  # the test account itself
-        n += 1
-    return n
+        add("Absender")
+    return kinds
 
 
 def p_mail(app, rep, fall, job):
@@ -612,9 +621,11 @@ def p_mail(app, rep, fall, job):
     if not job:
         rep.fail("das Fenster hat keinen Chat im Ordner %s geöffnet" % M.work(), "app")
         return
-    n = foreign(chatfall.all_text(M, job["chat"]))
+    kinds = foreign_kinds(chatfall.all_text(M, job["chat"]))
+    n = sum(kinds.values())
     if n:
-        rep.fail("Im Chat stehen %d Angaben außerhalb der Testdaten – der Chat wird gelöscht, nichts davon gespeichert" % n, "app")
+        rep.fail("Im Chat stehen %d Angaben außerhalb der Testdaten (%s) – der Chat wird gelöscht, nichts davon gespeichert"
+                 % (n, ", ".join("%d %s" % (c, k) for k, c in sorted(kinds.items()))), "app")
         job["found"] = None
         return
     rep.check("Nur Testdaten im Chat", "ja", "ja", True, component="app")

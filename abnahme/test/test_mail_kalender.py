@@ -121,6 +121,7 @@ class Foreign(unittest.TestCase):
     def test_real_addresses_subjects_and_senders_are_counted(self):
         leak = '{"treffer": [{"von": "Echte Person <echt@firma.de>", "betreff": "Gehaltsabrechnung"}]}'
         self.assertEqual(F.foreign(self.result() + leak), 3)
+        self.assertEqual(F.foreign_kinds(self.result() + leak), {"Adresse": 1, "Betreff ohne Marke": 1, "Absender": 1})
 
     def test_the_test_account_and_file_names_are_not_foreign(self):
         # beta 117, gui-mail-suchen-rhapsody: »2 Angaben außerhalb der Testdaten«, the answer named only test mails
