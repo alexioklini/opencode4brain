@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -90,8 +91,13 @@ func TestMailAccessThroughBrainMail(t *testing.T) {
 		"echo '{\"ok\":true,\"quelle\":\"apple\",\"noetig\":true,\"mail\":\"erlaubt\",\"kalender\":\"abgelehnt\",\"hinweis\":\"Kalender: macOS hat abgelehnt, ohne zu fragen. In Brain Agent unter Skills → Mail und Kalender »Zugriff erlauben« wählen.\"}'\n"+
 		"else echo '{\"ok\":true,\"quelle\":\"apple\",\"noetig\":true,\"mail\":\"unbekannt\",\"kalender\":\"nicht-gefragt\"}'; fi\n")
 	os.Chmod(program, 0o755)
+	// Mail-Daten lesen: tried in this process, in the test's own home (no Mail there)
+	mailDataWant := ""
+	if runtime.GOOS == "darwin" {
+		mailDataWant = "fehlt"
+	}
 	v, err := e.mailAccess(false)
-	if err != nil || v.Mail != "unbekannt" || v.Kalender != "nicht-gefragt" || strings.Contains(read(t, log), "--fragen") {
+	if err != nil || v.Mail != "unbekannt" || v.Kalender != "nicht-gefragt" || v.MailDaten != mailDataWant || strings.Contains(read(t, log), "--fragen") {
 		t.Fatalf("%+v %v %q", v, err, read(t, log))
 	}
 	// with the window's release of brain-mail (mail_freigabe.go), not in this app's own environment

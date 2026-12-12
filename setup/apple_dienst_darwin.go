@@ -149,7 +149,12 @@ func (e *env) serveAppleConn(c *net.UnixConn, slots chan struct{}) {
 	case <-ctx.Done():
 		return
 	}
-	a := runAppleScriptCtx(ctx, r)
+	var a appleAnswer
+	if r.Kind != "" {
+		a = e.appleData(r) // Mail's data and EventKit in this process (apple_daten_darwin.go)
+	} else {
+		a = runAppleScriptCtx(ctx, r)
+	}
 	<-slots
 	if ctx.Err() != nil {
 		return

@@ -362,6 +362,11 @@ davon, ob der Skill an ist:
   `~/Library/Mail` nur erwähnt, wird geschrieben – dort zählen nur eindeutige Aufrufe wie
   `Outlook.Application` oder `GetNamespace("MAPI")`. Eine `.msg`-Datei des Nutzers bleibt lesbar
   (Skill office-files).
+- Auf dem Mac liest seit Brain Setup 0.25.0 **Brain Setup** `~/Library/Mail` (Index und `.emlx`)
+  und den Kalender über EventKit – nur für eine Anfrage von brain-mail mit dessen Freigabe, nur feste
+  Arten von Lesen (kein Programm, kein SQL, kein Pfad aus der Anfrage), mit der Testsperre; das Ergebnis
+  geht wie bisher in die Datei von brain-mail. Die Sperre für das Modell bleibt: es liest
+  `~/Library/Mail` nie selbst.
 - brain-mail selbst (sein Ordner `…/mail-kalender/bin`, auch über ein Muster wie
   `~/.config/opencode/*/bin/brain-*`, oder `brain-mail` als Befehl) und seine
   Ergebnisse im Cache laufen nur, wenn der Skill im Chat dabei ist. Das sagen die Regeln von

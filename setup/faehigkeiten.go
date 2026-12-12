@@ -1368,6 +1368,11 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 			return nil, errors.New("unbekannt")
 		}
 		return e.mailAccess(r.Fragen)
+	case "skills/zugriff-einstellungen":
+		if !e.mailAccessShown(r.ID) {
+			return nil, errors.New("unbekannt")
+		}
+		return ok, e.mailDataSettings()
 	case "skills/chat", "connectors/chat":
 		return a.chatCaps(strings.TrimSuffix(path, "/chat"), r)
 	case "connectors/login":

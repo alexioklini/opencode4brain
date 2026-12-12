@@ -19,6 +19,8 @@ type MailQuery struct {
 	Bis       time.Time
 	Ordner    string // "" = inbox
 	Ungelesen bool
+	Markiert  bool // only flagged mails (Mac with »Mail-Daten lesen«)
+	MitAnhang bool // only mails with an attachment (Mac with »Mail-Daten lesen«)
 	Max       int
 	Vorschau  bool // a short start of the text with each hit
 	// Lokal: Ordner is a mailbox »On My Mac« (Apple Mail) – no account is looked into (test fence)
@@ -71,6 +73,10 @@ type Event struct {
 	Status      string `json:"status,omitempty"`     // frei, mit Vorbehalt, beschäftigt, abwesend
 	Kalender    string `json:"kalender,omitempty"`
 	Serie       bool   `json:"serie,omitempty"`
+	// for the filters of `kalender termine` (main.go), not in the answer: the attendees as
+	// »Name <address>« (EventKit in Brain Setup only) and the start
+	personen []string
+	start    time.Time
 }
 
 // Busy: a time someone is not free, as a free/busy query gives it (no subjects).
@@ -81,9 +87,10 @@ type Busy struct {
 
 // Folder: a mail folder and how many mails it holds.
 type Folder struct {
-	Name   string `json:"name"`
-	Konto  string `json:"konto,omitempty"`
-	Anzahl int    `json:"anzahl"`
+	Name      string `json:"name"`
+	Konto     string `json:"konto,omitempty"`
+	Anzahl    int    `json:"anzahl"`
+	Ungelesen int    `json:"ungelesen,omitempty"` // Mac: unread mails of the folder
 }
 
 // Status: what `pruefen` reports – never content.
@@ -99,6 +106,9 @@ type Status struct {
 	// gesperrt, nur-schreiben).
 	MailZugriff     string `json:"mail_zugriff,omitempty"`
 	KalenderZugriff string `json:"kalender_zugriff,omitempty"`
+	// MailDaten: Mac only – may Brain Setup read Mail's own data (the fast way, apple_daten.go):
+	// erlaubt, nicht-erlaubt (no Full Disk Access), fehlt, unbekannt; empty with an older Brain Setup
+	MailDaten string `json:"mail_daten,omitempty"`
 }
 
 // accessSource: a source where the system asks the user for access (Apple Mail and Calendar).

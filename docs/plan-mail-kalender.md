@@ -127,9 +127,10 @@ einzelne Termine.
 Folgerung: Apple Mail trägt bei Postfächern in der üblichen Größe und kurzen Zeiträumen (Vorgabe 30
 Tage; eine Suche ohne Treffer liest den ganzen Zeitraum, rund 1 s je 100 Mails), **nicht** bei sehr großen
 Posteingängen (ab etwa 100 000 Mails). Abgebrochene Abfragen rechnen in Mail weiter und bremsen die
-nächsten Minuten. Für solche Postfächer bleibt nur Graph (bei Microsoft 365) oder das Lesen der
-Mail-Dateien selbst (braucht „Festplattenvollzugriff“ für Brain Agent – nicht empfohlen). Spotlight
-(`mdfind`) liefert ohne diesen Zugriff keine Mails (gemessen: 0 Treffer).
+nächsten Minuten. Spotlight (`mdfind`) liefert ohne Festplattenvollzugriff keine Mails (gemessen: 0
+Treffer). **Seit brain-mail 1.2.0 / Brain Setup 0.25.0** liest Brain Setup deshalb die eigenen Daten von Mail
+(Index und `.emlx`) und den Kalender über EventKit selbst; AppleScript und JXA bleiben der Rückfall
+(Abschnitt 10.2).
 
 **In brain-setup (seit 0.24.3):** Die `Info.plist` der App (`setup/place_darwin.go`) trägt
 `NSAppleEventsUsageDescription` („Damit Ihre Mails auf Wunsch im Chat gelesen werden können.“),
@@ -390,10 +391,11 @@ tambas-konnektor. Python schied aus: die gemeinsame Umgebung hat weder `pywin32`
 |---|---|---|---|
 | `pruefen` | Konten, Postfächer, offline? | Konten, Ordner, Kalenderfreigabe | Anmeldung, Ordner, Kalender |
 | `mail ordner` | 2 Ebenen | alle Ordner aller Konten | 100 Ordner |
-| `mail suchen --von --betreff --text --seit --bis --ordner --ungelesen --vorschau --max` | DASL-Filter (UTC) in `Folder.GetTable`, neueste zuerst (10.1) | AppleScript in Blöcken zu 100, neueste zuerst | Datum im Filter, Rest im Programm (≤ 500 geprüft) |
-| `mail lesen <id> [--max-zeichen]` | `GetItemFromID`, Text, Anhänge | Text, Empfänger, Anhänge | Text (`Prefer: text`) |
-| `mail anhang <id> --nr --ziel` | `SaveAsFile` | `save … in` | `$value` |
-| `kalender termine --von --bis --max` | Serien aufgelöst (`Sort`, `IncludeRecurrences`, `Restrict`; Datum im Jet-Filter im Format der Windows-Region, ohne Treffer DASL in UTC) | EventKit | `calendarView` |
+| `mail suchen --von --betreff --text --seit --bis --ordner --ungelesen --vorschau --max` | DASL-Filter (UTC) in `Folder.GetTable`, neueste zuerst (10.1) | Index in Brain Setup (10.2), sonst AppleScript in Blöcken zu 100, neueste zuerst | Datum im Filter, Rest im Programm (≤ 500 geprüft) |
+| `mail suchen --ordner alle --markiert --mit-anhang` | – (`nicht-moeglich`) | nur über den Index (10.2) | – |
+| `mail lesen <id> [--max-zeichen]` | `GetItemFromID`, Text, Anhänge | `.emlx` in Brain Setup, sonst AppleScript: Text, Empfänger, Anhänge | Text (`Prefer: text`) |
+| `mail anhang <id> --nr --ziel` | `SaveAsFile` | aus `.emlx`/`Attachments`, sonst `save … in` | `$value` |
+| `kalender termine --von --bis --text --person --kalender --max` | Serien aufgelöst (`Sort`, `IncludeRecurrences`, `Restrict`; Datum im Jet-Filter im Format der Windows-Region, ohne Treffer DASL in UTC) | EventKit in Brain Setup, sonst JXA | `calendarView` |
 | `kalender frei --personen --dauer --beginn --ende` | eigene (nur Beginn, Ende, Ganztägig, Status) + `Recipient.FreeBusy` | nur eigene | eigene + `getSchedule` |
 | `anmelden [--geraetecode]`, `abmelden` | – | – | Browser mit PKCE / Gerätecode |
 | `selbsttest [--personen]` | alle Lesewege, nur Zahlen | ebenso | ebenso |
@@ -463,8 +465,8 @@ go-ole nur eindimensionale Felder kennt.
   Offline-Kopie – andere freie Zeiten als `kalender termine` zeigt.
 - *`Items.SetColumns` im Kalender:* verträgt sich laut Microsoft nicht mit allen Eigenschaften
   (Recipients) und mit aufgelösten Serien nicht verlässlich; ohne Windows nicht prüfbar.
-- Threads (`ConversationID`), markierte Mails, Termine einer Person, Suche über Ordner: dafür gibt es
-  keine eigenen Befehle oder Felder; Befehle und JSON bleiben gleich. Das Modell nutzt `mail suchen`
+- Threads (`ConversationID`), markierte Mails, Termine einer Person, Suche über Ordner: unter Windows
+  keine eigenen Befehle oder Felder (auf dem Mac seit 1.2.0 über den Index, 10.2); Befehle und JSON bleiben gleich. Das Modell nutzt `mail suchen`
   mit `--betreff`/`--von`/`--ordner` und `kalender termine` – beides jetzt schneller.
 
 **Nur win-test kann messen:** die Zeit je Befehl gegen 1.1.6 bei 20 000 Mails / 2 000 Terminen
@@ -474,6 +476,75 @@ Zeilen × Spalten liefert (sonst greift der Rückfall; `selbsttest` nennt im Sch
 ob die Object-Model-Guard-Frage beim Tabellenweg anders erscheint, und wie oft Exchange-Mails ohne
 `PR_SENDER_SMTP_ADDRESS` kommen (privates Microsoft-Konto auf win-test: SMTP-Absender, dieser Fall
 kommt dort kaum vor).
+
+### 10.2 Tempo auf dem Mac (brain-mail 1.2.0, Brain Setup 0.25.0)
+
+AppleScript fragt Mail ein Apple Event nach dem anderen; auf dem M2 des Besitzers (178 143 Mails im
+Posteingang) lief schon die erste Suche in die Zeitgrenze. JXA bezahlt die ObjC-Brücke je
+Eigenschaft – elf Eigenschaften je Termin, bei einigen hundert Terminen Sekunden. Deshalb liest jetzt
+**Brain Setup selbst**:
+
+- **Mail:** den Index `~/Library/Mail/V<n>/MailData/Envelope Index` (SQLite, nur lesend:
+  `SQLITE_OPEN_READONLY` + `PRAGMA query_only`, kein `immutable=1`, weil Mail währenddessen schreibt;
+  WAL-Leser bremsen Mail nicht) und für `lesen`/`anhang` die Datei `<ROWID>.emlx` bzw.
+  `.partial.emlx` (Anhänge dann aus `…/Attachments/<ROWID>/`). Code: `setup/maildaten`.
+- **Kalender:** EventKit im Prozess von Brain Setup (`setup/kalender_darwin.go`, cgo/ObjC;
+  `predicateForEventsWithStartDate…` löst Serien auf), Felder in C gelesen.
+- **Weg:** brain-mail schickt über den Socket der Menüleisten-App (`~/.brain-setup/zugriff/apple.sock`)
+  statt eines Skripts eine Anfrage einer festen Art (`mail-suchen`, `mail-ordner`, `mail-lesen`,
+  `mail-anhang`, `mail-daten`, `kalender-termine`, `kalender-status`; `setup/apple_daten_darwin.go`).
+  Brain Setup prüft die Freigabe genau wie bei Skripten (`mailReleaseValid`) und hält die Testsperre
+  selbst noch einmal ein (nur das Postfach »Auf meinem Mac« Brain-Abnahme, nur Betreffe mit Marke,
+  Kennungen ohne Konto). Kein Programm, kein SQL und kein Pfad kommt aus der Anfrage.
+
+**Warum in Brain Setup und nicht in brain-mail:** `~/Library/Mail` öffnet macOS nur einem Programm mit
+**Festplattenvollzugriff**; zählt die Berechtigung des verantwortlichen Prozesses, und brain-mail läuft
+unter dem opencode-Dienst (ohne Info.plist, Abschnitt 4). Ein Kind von Brain Setup (wie heute
+osascript) erbte zwar die Berechtigung, aber dann bekäme jedes Programm, das Brain Setup startet,
+Festplattenvollzugriff; so liest nur fester Code in Brain Setup, und nur für diese Arten. Die Frage
+stellt macOS nicht von sich aus: die Karte »Zugriff« (Skills → Mail und Kalender) zeigt die Zeile
+»Mail-Daten lesen« (Erlaubt / Nicht erlaubt – geprüft, indem Brain Setup den Index öffnet) und einen
+Knopf, der Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff öffnet
+(`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`).
+
+**SQLite:** die des Systems (`/usr/lib/libsqlite3.dylib` über cgo – brain-setup wird auf dem Mac ohnehin
+mit cgo gebaut). Gemessen (darwin/arm64, `-s -w`): Brain Setup wächst mit Index, `.emlx`, EventKit um
+**235 KB** (10,88 → 11,12 MB); `modernc.org/sqlite` allein brächte 4,3 MB je Architektur. Der x64-Bau
+auf dem arm64-Mac (`GOARCH=amd64 CGO_ENABLED=1`) linkt beides.
+
+**Schema** (undokumentiert; Quellen in `setup/maildaten/index.go`): `messages` (ROWID, `sender` →
+`addresses`, `subject` → `subjects`, `subject_prefix`, `date_received`, `mailbox` → `mailboxes.url`,
+`read`/`flagged`/`deleted` oder `flags` mit Bit 0 gelesen, 1 gelöscht, 4 markiert), `recipients`
+(`type` 0 An, 1 Cc), `attachments` (`message`). Spalten werden beim Öffnen erkannt; Datum in Sekunden
+seit 1970 oder 2001 (je Datei erkannt); ältere Indizes mit Betreff und Absender als Text gehen auch.
+Konten heißen wie in Mail über `~/Library/Accounts/Accounts4.sqlite` (`ZACCOUNT`), sonst ihre UUID.
+Ein Postfach »Auf meinem Mac« ist `local:///<Name>` (Ordner `V<n>/Mailboxes/<Name>.mbox`); das ist die
+unsicherste Annahme – findet der Index das Postfach der Testsperre nicht, nimmt brain-mail AppleScript.
+
+**Gemessen** an einem erfundenen Index mit 100 000 Mails, 42 Ordnern, 2 000 Absendern
+(`setup/maildaten/speed_test.go`, mit und ohne SQL-Indizes; M-Mac des Entwicklers, nie dessen echte
+Mail): Posteingänge 30 Tage 5–15 ms, Suche ohne Treffer über alles 85–100 ms, Absender über ein Jahr
+in allen Ordnern 120–150 ms, ungelesen/markiert/mit Anhang 4–32 ms, letzte 100 Mails aller Ordner
+57–88 ms, `mail ordner` mit Ungelesenen 26–28 ms. Ziel war < 2 s.
+
+**Neu, weil billig im Index:** `--ordner alle` (alle Ordner aller Konten), `--markiert`, `--mit-anhang`,
+`ungelesen` je Ordner in `mail ordner`; `kalender termine --text --person --kalender` (Teilnehmer nur
+über EventKit in Brain Setup). Sonst gleiche Befehle und gleiches JSON; neu sind nur das Feld
+`mail_daten` in `pruefen`/`zugriff`, `hinweis` im Ergebnis und `weg` im `selbsttest` (`index`/`skript`,
+`eventkit`/`skript`).
+
+**Rückfall:** kein Festplattenvollzugriff (Ergebnis mit `hinweis`: »… Festplattenvollzugriff → Brain
+Setup einschalten«), Brain Setup älter als 0.25.0 (kennt keine Art: »Anfrage: unvollständig«), keine
+laufende Menüleisten-App, Index nicht verstanden oder Ordner nicht im Index → AppleScript wie bisher;
+`--ordner alle`, `--markiert`, `--mit-anhang` sagen dann `nicht-moeglich`. Kalender ohne Vollzugriff
+→ JXA, das macOS fragt. »Nicht gefunden« aus dem Index ist die Antwort (kein zweiter Versuch).
+
+**Nur mac-test kann prüfen:** Festplattenvollzugriff für Brain Setup wirklich nötig und genug (TCC
+gegen die ad-hoc-Signatur, auch nach einem Update der App); das echte Schema von macOS 27 (Spalten,
+`local:///`-URL des Postfachs »Auf meinem Mac«, Lage der `.emlx` und der Ziffernordner, Datum in
+Sekunden seit 1970); Kontonamen aus `Accounts4.sqlite`; EventKit im Prozess der Menüleisten-App
+(Berechtigung, Serien, Teilnehmeradressen) und die Zeiten gegen 1.1.6 mit 20 000 Mails / 2 000
+Terminen (`selbsttest`: `weg` je Schritt).
 
 ## 11. Testablauf auf den Test-VMs
 

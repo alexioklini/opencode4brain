@@ -478,9 +478,20 @@ def p_zugriff(app, rep, fall, job):
         return got
     rep.check("Mail", "erlaubt", got.get("mail") or "?", got.get("mail") == "erlaubt", component="app")
     rep.check("Kalender", "erlaubt", got.get("kalender") or "?", got.get("kalender") == "erlaubt", component="app")
+    # »Mail-Daten lesen« (Brain Setup 0.25.0): Full Disk Access has no question of macOS – only the
+    # owner can switch it on, in the VM's System Settings
+    daten = got.get("mail_daten") or ""
+    if daten == "nicht-erlaubt":
+        rep.fail("WARTET AUF BESITZER: " + OWNER_DISK_ACCESS, "app")
+    else:
+        rep.check("Mail-Daten lesen", "erlaubt", daten or "fehlt (Brain Setup vor 0.25.0)", daten == "erlaubt", component="app")
     if got.get("hinweis"):
         rep.step("Hinweis im Fenster: %s" % got["hinweis"])
-    return {k: got.get(k) for k in ("mail", "kalender")}
+    return {k: got.get(k) for k in ("mail", "kalender", "mail_daten")}
+
+
+# what the owner does in the VM so that Brain Setup may read Mail's own data (the fast way)
+OWNER_DISK_ACCESS = "Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten"
 
 
 def subjects_of(result, key):

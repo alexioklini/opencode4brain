@@ -30,8 +30,17 @@ func (e *env) mailAccessShown(id string) bool { return e.goos == "darwin" && id 
 type mailAccessView struct {
 	Mail     string `json:"mail"`
 	Kalender string `json:"kalender"`
-	Hinweis  string `json:"hinweis,omitempty"`
+	// MailDaten: may this app read Mail's own data (Full Disk Access, apple_daten_darwin.go) –
+	// erlaubt, nicht-erlaubt, fehlt, unbekannt; macOS has no question for it, only its settings
+	MailDaten string `json:"mail_daten,omitempty"`
+	Hinweis   string `json:"hinweis,omitempty"`
 }
+
+// fullDiskAccessSettings: System Settings → Privacy & Security → Full Disk Access.
+const fullDiskAccessSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+
+// mailDataSettings: opens that page; the user switches »Brain Setup« on there.
+func (e *env) mailDataSettings() error { return e.openURL(fullDiskAccessSettings) }
 
 // mailAccess: ask false only reads (Mail that is not open stays closed), ask true has macOS ask.
 func (e *env) mailAccess(ask bool) (mailAccessView, error) {
@@ -72,5 +81,6 @@ func (e *env) mailAccess(ask bool) (mailAccessView, error) {
 	}
 	// the page itself is where »Zugriff erlauben« is: brain-mail's pointer to it is left out
 	hint := strings.TrimSpace(strings.ReplaceAll(answer.Hinweis, "In Brain Agent unter Skills → Mail und Kalender »Zugriff erlauben« wählen.", ""))
-	return mailAccessView{Mail: answer.Mail, Kalender: answer.Kalender, Hinweis: hint}, nil
+	// tried in this process – the app whose Full Disk Access counts (never through brain-mail)
+	return mailAccessView{Mail: answer.Mail, Kalender: answer.Kalender, MailDaten: e.mailDataState(), Hinweis: hint}, nil
 }

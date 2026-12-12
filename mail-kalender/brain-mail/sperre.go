@@ -54,6 +54,14 @@ type fenced struct {
 
 func (s *fenced) Name() string { return s.src.Name() }
 
+// Hinweis: the hint of the source (apple_daten.go), through the fence.
+func (s *fenced) Hinweis() string {
+	if n, ok := s.src.(noted); ok {
+		return n.Hinweis()
+	}
+	return ""
+}
+
 func (s *fenced) marked(subject string) bool { return strings.Contains(subject, s.f.Marke) }
 
 // Check and Folders: a source that can (Apple Mail) looks at the fenced folder alone – the
@@ -88,7 +96,7 @@ func (s *fenced) Folders() ([]Folder, error) {
 }
 
 func (s *fenced) SearchMail(q MailQuery) ([]MailItem, error) {
-	if q.Ordner != "" && !strings.EqualFold(q.Ordner, s.f.Ordner) {
+	if q.Ordner != "" && !strings.EqualFold(q.Ordner, s.f.Ordner) { // also »alle«
 		return nil, fail("nicht-gefunden", "Auf diesem Gerät gibt es gerade nur den Ordner »%s«.", s.f.Ordner)
 	}
 	q.Ordner, q.Lokal = s.f.Ordner, true
@@ -105,11 +113,12 @@ func (s *fenced) SearchMail(q MailQuery) ([]MailItem, error) {
 	return out, nil
 }
 
-// allowedID: an Apple id names its mailbox – one of another mailbox is not even read.
+// allowedID: an Apple id names its mailbox – one of another mailbox is not even read, nor one of
+// an account's folder of the fence's name: the fence's mailbox is »On My Mac«, in no account.
 func (s *fenced) allowedID(id string) bool {
 	if strings.HasPrefix(id, "a1.") {
-		_, mailbox, _, err := parseAppleID(id)
-		return err == nil && strings.EqualFold(mailbox, s.f.Ordner)
+		account, mailbox, _, err := parseAppleID(id)
+		return err == nil && account == "" && strings.EqualFold(mailbox, s.f.Ordner)
 	}
 	return true
 }

@@ -82,7 +82,7 @@ func selfTest(src Source, people []string) map[string]any {
 			inner = f.src
 		}
 		if w, ok := inner.(interface{ searchWay() string }); ok && w.searchWay() != "" {
-			v["weg"] = w.searchWay() // Outlook: tabelle (GetTable) or items (the fallback)
+			v["weg"] = w.searchWay() // Outlook: tabelle (GetTable) or items (the fallback); Mac: index or skript
 		}
 		return v, err
 	})
@@ -105,7 +105,15 @@ func selfTest(src Source, people []string) map[string]any {
 				allDay++
 			}
 		}
-		return map[string]any{"termine": len(list), "serie": series, "ganztags": allDay}, err
+		v := map[string]any{"termine": len(list), "serie": series, "ganztags": allDay}
+		inner := src
+		if f, ok := src.(*fenced); ok {
+			inner = f.src
+		}
+		if w, ok := inner.(interface{ calendarWay() string }); ok && w.calendarWay() != "" {
+			v["weg"] = w.calendarWay() // Mac: eventkit (in Brain Setup) or skript (JXA)
+		}
+		return v, err
 	})
 	try("kalender frei (nur eigene, 5 Tage, 30 Min.)", func() (map[string]any, error) {
 		busy, err := src.FreeBusy(nil, from, from.AddDate(0, 0, 5))

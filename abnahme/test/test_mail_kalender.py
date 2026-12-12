@@ -429,12 +429,25 @@ class ThroughBrainSetup(Folders):
         self.assertEqual(case["platforms"], "mac")
         self.assertIn({"klicke": "Zugriff erlauben", "rolle": "Knopf"}, case["schritte"])
         self.assertIn("vor-zugriff-erlauben", runner.areas()["bereiche"]["mail-kalender"]["kurz"])
-        F.window_access = lambda app: {"mail": "erlaubt", "kalender": "abgelehnt", "hinweis": "Kalender: …"}
+        F.window_access = lambda app: {"mail": "erlaubt", "kalender": "abgelehnt", "mail_daten": "erlaubt", "hinweis": "Kalender: …"}
         case, rep = self.report("vor-zugriff-erlauben")
         with contextlib.redirect_stdout(io.StringIO()):
             got = F.p_zugriff(None, rep, case, None)
-        self.assertEqual(got, {"mail": "erlaubt", "kalender": "abgelehnt"})
+        self.assertEqual(got, {"mail": "erlaubt", "kalender": "abgelehnt", "mail_daten": "erlaubt"})
         self.assertTrue(any("Kalender" in r for r in rep.reasons), rep.reasons)
+        self.assertFalse(any("Mail-Daten" in r or "BESITZER" in r for r in rep.reasons), rep.reasons)
+        # no Full Disk Access: the case waits for the owner and says what to switch on
+        F.window_access = lambda app: {"mail": "erlaubt", "kalender": "erlaubt", "mail_daten": "nicht-erlaubt"}
+        case, rep = self.report("vor-zugriff-erlauben")
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.p_zugriff(None, rep, case, None)
+        self.assertEqual(rep.reasons, ["WARTET AUF BESITZER: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten"])
+        # a Brain Setup before 0.25.0 has no such row: a failure, not a pass
+        F.window_access = lambda app: {"mail": "erlaubt", "kalender": "erlaubt"}
+        case, rep = self.report("vor-zugriff-erlauben")
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.p_zugriff(None, rep, case, None)
+        self.assertTrue(any("Mail-Daten lesen" in r for r in rep.reasons), rep.reasons)
 
 
 class Judging(Folders):

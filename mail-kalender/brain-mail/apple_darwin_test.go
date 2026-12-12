@@ -195,3 +195,59 @@ func TestNoBrainSetupRunsDirectly(t *testing.T) {
 		t.Fatalf("%q %+v", out, calls)
 	}
 }
+
+// A read of Mail's data (apple_daten.go) goes to the resident app only, with the release; what
+// the app answers decides whether the scripts take over.
+func TestDataGoesToTheResidentAppOnly(t *testing.T) {
+	shortHome(t)
+	t.Setenv(freigabeEnv, "chat.1.abc")
+	t.Setenv("OPENCODE_SESSION_ID", "ses_1")
+	calls := fakeWays(t, fakeBundle(t), true, nil)
+	var got appRequest
+	fakeService(t, func(r appRequest) *appAnswer {
+		got = r
+		var body map[string]any
+		json.Unmarshal(r.Data, &body)
+		switch body["case"] {
+		case "old": // Brain Setup before 0.25.0
+			return &appAnswer{Stderr: "Anfrage: unvollständig", Exit: 2}
+		case "nofda":
+			return &appAnswer{Stderr: "kein Festplattenvollzugriff", Exit: 6}
+		case "unknown":
+			return &appAnswer{Stderr: "Mail-Daten nicht lesbar: messages.subject fehlt", Exit: 7}
+		case "gone":
+			return &appAnswer{Exit: 4, Stderr: "nicht-gefunden"}
+		case "off":
+			return &appAnswer{Exit: 5}
+		case "nocal":
+			return &appAnswer{Exit: 8, Stderr: "0"}
+		}
+		return &appAnswer{Stdout: `[{"nr":1}]`}
+	})
+	w := &brainSetupWay{}
+	out, err := w.data("mail-suchen", map[string]any{"max": 5}, time.Minute)
+	if err != nil || out != `[{"nr":1}]` || got.Kind != "mail-suchen" || got.Script != "" || got.Freigabe != "chat.1.abc" || got.Sitzung != "ses_1" {
+		t.Fatalf("%q %v %+v", out, err, got)
+	}
+	for c, want := range map[string]error{"old": errDataNone, "nofda": errDataNoAccess, "unknown": errDataNone, "nocal": errDataNoCalendar} {
+		if _, err := w.data("mail-suchen", map[string]any{"case": c}, time.Minute); !errors.Is(err, want) {
+			t.Errorf("%s: %v", c, err)
+		}
+	}
+	if _, err := w.data("mail-lesen", map[string]any{"case": "gone"}, time.Minute); asFailure(err).Kind != "nicht-gefunden" {
+		t.Fatal(err)
+	}
+	if _, err := w.data("mail-lesen", map[string]any{"case": "off"}, time.Minute); asFailure(err).Kind != "ausgeschaltet" {
+		t.Fatal(err)
+	}
+	if calls.start+calls.launch+calls.direct != 0 {
+		t.Fatalf("other ways tried: %+v", calls)
+	}
+	// no app at all: the scripts, and no instance of Brain Setup per read
+	shortHome(t)
+	calls = fakeWays(t, fakeBundle(t), true, nil)
+	w = &brainSetupWay{}
+	if _, err := w.data("mail-suchen", map[string]any{}, time.Minute); !errors.Is(err, errDataNone) || calls.launch != 0 {
+		t.Fatalf("%v %+v", err, calls)
+	}
+}

@@ -41,6 +41,10 @@ type appleRequest struct {
 	// brain-mail's release and the chat's session id (mail_freigabe.go): no script without them
 	Freigabe string `json:"freigabe,omitempty"`
 	Sitzung  string `json:"sitzung,omitempty"`
+	// Kind instead of a script: one of the fixed reads of apple_daten_darwin.go (Mail's data,
+	// the calendar through EventKit), with its parameters in Data
+	Kind string          `json:"kind,omitempty"`
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 type appleAnswer struct {
@@ -65,7 +69,11 @@ func appleZugriffCommand(e *env, o *options) int {
 	}
 	a := appleAnswer{Exit: 5, Stderr: mailReleaseOff}
 	if e.mailReleaseValid(r.Freigabe, r.Sitzung) {
-		a = runAppleScript(r)
+		if r.Kind != "" {
+			a = e.appleData(r)
+		} else {
+			a = runAppleScript(r)
+		}
 	}
 	data, _ := json.Marshal(a)
 	if err := writeAtomic(answer, data, 0o600); err != nil {
@@ -99,11 +107,20 @@ func readAppleRequest(path string) (appleRequest, error) {
 	return checkAppleRequest(data)
 }
 
-// checkAppleRequest: a request of brain-mail – a script in one of the two languages, a time limit
-// of at most 5 minutes (also for the resident service, apple_dienst_darwin.go).
+// checkAppleRequest: a request of brain-mail – a script in one of the two languages or one of the
+// fixed kinds (apple_daten_darwin.go), a time limit of at most 5 minutes (also for the resident
+// service, apple_dienst_darwin.go). A Brain Setup before 0.25.0 knows no kind and answers
+// »Anfrage: unvollständig« (exit 2): brain-mail then takes AppleScript.
 func checkAppleRequest(data []byte) (appleRequest, error) {
 	var r appleRequest
-	if json.Unmarshal(data, &r) != nil || (r.Language != "JavaScript" && r.Language != "AppleScript") || r.Script == "" {
+	if json.Unmarshal(data, &r) != nil {
+		return r, errors.New("Anfrage: unvollständig")
+	}
+	if r.Kind != "" {
+		if !appleDataKinds[r.Kind] {
+			return r, errors.New("Anfrage: unvollständig")
+		}
+	} else if (r.Language != "JavaScript" && r.Language != "AppleScript") || r.Script == "" {
 		return r, errors.New("Anfrage: unvollständig")
 	}
 	if r.Timeout < 1 || r.Timeout > 300 {

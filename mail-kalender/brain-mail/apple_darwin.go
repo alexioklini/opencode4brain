@@ -30,11 +30,13 @@ const (
 
 func newApple() (Source, error) {
 	within := osascriptWithin
+	var data dataAsker
 	if os.Getenv("BRAIN_MAIL_DIREKT") != "1" {
 		w := &brainSetupWay{}
 		within = func(limit time.Duration) runner { return w.runner(limit, osascriptWithin(limit)) }
+		data = func(kind string, body any) (string, error) { return w.data(kind, body, osascriptTimeout) }
 	}
-	return &apple{run: within(osascriptTimeout), quick: within(probeTimeout)}, nil
+	return &apple{run: within(osascriptTimeout), quick: within(probeTimeout), data: data}, nil
 }
 
 // osascriptWithin: runs a script given on stdin; its arguments go to the run handler.
@@ -91,6 +93,10 @@ type appRequest struct {
 	// Setup runs no script without them (setup/mail_freigabe.go)
 	Freigabe string `json:"freigabe,omitempty"`
 	Sitzung  string `json:"sitzung,omitempty"`
+	// Kind instead of a script (Brain Setup 0.25.0 or later): a read of Mail's own data or of
+	// EventKit inside the app (setup/apple_daten_darwin.go), its parameters in Data
+	Kind string          `json:"kind,omitempty"`
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 type appAnswer struct {
@@ -210,6 +216,41 @@ func (w *brainSetupWay) runner(limit time.Duration, direct runner) runner {
 	}
 }
 
+// data: one request of a kind (setup/apple_daten_darwin.go) – only over the socket of the
+// resident app (started when it is not running), never per instance or directly: without the
+// app there is no Full Disk Access and no EventKit of »Brain Setup«. errDataNone and its kin:
+// the caller takes the script way (apple.go useData).
+func (w *brainSetupWay) data(kind string, body any, limit time.Duration) (string, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	req := appRequest{Kind: kind, Data: raw, Timeout: int(limit / time.Second),
+		Freigabe: os.Getenv(freigabeEnv), Sitzung: os.Getenv("OPENCODE_SESSION_ID")}
+	w.mu.Lock()
+	noService := w.noService
+	w.mu.Unlock()
+	if noService {
+		return "", errDataNone
+	}
+	a, err := askService(appleSocket(), req, limit)
+	if errors.Is(err, errNoService) {
+		if bundle := brainSetupApp(); bundle != "" && !appRunning() && startApp(bundle) == nil {
+			a, err = waitService(appleSocket(), req, limit)
+		}
+	}
+	if errors.Is(err, errNoService) {
+		w.mu.Lock()
+		w.noService = true
+		w.mu.Unlock()
+		return "", errDataNone
+	}
+	if err != nil {
+		return "", err
+	}
+	return dataAnswer(a)
+}
+
 // askService: one request over the socket of the app.
 func askService(socket string, req appRequest, limit time.Duration) (appAnswer, error) {
 	var a appAnswer
@@ -292,4 +333,26 @@ func answerOf(a appAnswer, err error) (string, error) {
 		return "", errors.New(strings.TrimSpace(a.Stderr) + " exit status " + strconv.Itoa(a.Exit))
 	}
 	return strings.TrimSuffix(a.Stdout, "\n"), nil
+}
+
+// dataAnswer: the answer of a kind as apple.go takes it (exit codes: setup/apple_daten_darwin.go).
+func dataAnswer(a appAnswer) (string, error) {
+	if a.TimedOut {
+		return "", errors.New("timed out (-1712)")
+	}
+	switch a.Exit {
+	case 0:
+		return a.Stdout, nil
+	case 4:
+		return "", fail("nicht-gefunden", "Nicht gefunden – die Mail oder der Ordner ist nicht (mehr) da.")
+	case 5:
+		return "", fail("ausgeschaltet", "%s", freigabeAus)
+	case 6:
+		return "", errDataNoAccess
+	case 8:
+		return "", errDataNoCalendar
+	}
+	// 2 »Anfrage: unvollständig«: a Brain Setup before 0.25.0, which knows no kind; 7: the data
+	// are not there or not understood – both: the script way
+	return "", fmt.Errorf("%w: %s", errDataNone, strings.TrimSpace(a.Stderr))
 }

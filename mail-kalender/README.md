@@ -9,7 +9,7 @@ Vergleich der Wege, Sicherheit, Testablauf für win-test und mac-test:
 | Skill für das Modell | `skills/mail-kalender/SKILL.md` |
 | Server-Teil: kopiert den Skill, kein Werkzeug, kein Haken | `server.js` |
 | Programm im Hintergrund holen, prüfen, tauschen | `programm.js`, `packages.json` |
-| Programm `brain-mail` (Go): Outlook klassisch über COM, Apple Mail (AppleScript) und Kalender (EventKit), Microsoft Graph | `brain-mail/` |
+| Programm `brain-mail` (Go): Outlook klassisch über COM, Apple Mail (Daten von Mail über Brain Setup, sonst AppleScript) und Kalender (EventKit), Microsoft Graph | `brain-mail/` |
 | Bauen der Programme | `build.mjs` |
 | Tests | `test/*.test.mjs` (Node), `brain-mail/*_test.go` |
 
@@ -108,6 +108,19 @@ Status. Standardordner holt brain-mail einmal je Lauf. Befehle und JSON bleiben 
 Abweichung: eine Mail, die nur Bilder im Text hat (Logo in der Signatur), kann jetzt ohne Anhangszahl
 erscheinen. Lehnt Outlook die Tabelle ab oder liefert sie anders als erwartet, sucht brain-mail wie
 bisher über `Items` (`selbsttest` nennt den `weg`: `tabelle` oder `items`). Gründe und was nur win-test messen kann: `docs/plan-mail-kalender.md`, 10.1.
+
+**Auf dem Mac schnell (ab 1.2.0, mit Brain Setup 0.25.0):** Suchen, Ordner, Lesen und Anhänge kommen
+aus den eigenen Daten von Mail (Index `Envelope Index` und `.emlx`), die Termine über EventKit – gelesen
+von Brain Setup selbst, nicht von brain-mail: brain-mail schickt über den Socket eine Anfrage einer
+festen Art statt eines Skripts, Brain Setup prüft die Freigabe und die Testsperre (`setup/maildaten`,
+`setup/apple_daten_darwin.go`, `setup/kalender_darwin.go`). Dafür braucht Brain Setup
+**Festplattenvollzugriff**; Skills → Mail und Kalender zeigt »Mail-Daten lesen« und öffnet die
+Systemeinstellungen. Eine Suche über 100 000 Mails dauert so Millisekunden statt Minuten. Neu dabei:
+`mail suchen --ordner alle`, `--markiert`, `--mit-anhang`, `ungelesen` je Ordner in `mail ordner`,
+`kalender termine --text --person --kalender`. Ohne Festplattenvollzugriff (dann mit `hinweis` im
+Ergebnis), mit älterem Brain Setup oder einem Index, den brain-mail nicht versteht, gilt der Weg unten;
+`selbsttest` nennt den `weg` (`index`/`skript`, `eventkit`/`skript`). Einzelheiten:
+`docs/plan-mail-kalender.md`, 10.2.
 
 **Auf dem Mac (seit 1.1.2, dauerhaft laufend seit 1.1.3):** Die Skripte für Mail (AppleScript) und
 Kalender (EventKit über JXA) laufen als Kind von Brain Setup. Seit 1.1.3 schickt brain-mail jedes Skript an

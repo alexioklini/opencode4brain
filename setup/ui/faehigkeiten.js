@@ -190,8 +190,10 @@ function accessCard(x) {
 var Z_WORDS = {
   'erlaubt': 'Erlaubt', 'nicht-gefragt': 'Noch nicht erlaubt', 'abgelehnt': 'Nicht erlaubt', 'gesperrt': 'Auf diesem Mac gesperrt',
   'nur-schreiben': 'Nur Hinzufügen erlaubt', 'frage-offen': 'macOS wartet auf Ihre Antwort', 'fehlt': 'Mail ist nicht eingerichtet',
-  'startet-nicht': 'Mail startet nicht', 'unbekannt': 'Unbekannt'
+  'startet-nicht': 'Mail startet nicht', 'unbekannt': 'Unbekannt', 'nicht-erlaubt': 'Nicht erlaubt'
 };
+// »Mail-Daten lesen« (Full Disk Access): macOS asks nothing; the button opens its settings page.
+var Z_DATEN = { 'erlaubt': 'Erlaubt', 'nicht-erlaubt': 'Nicht erlaubt', 'fehlt': 'Mail ist nicht eingerichtet', 'unbekannt': 'Nicht möglich' };
 function zugriffState() { return (state.faeh.zugriff = state.faeh.zugriff || {}); }
 function zugriffCard(x) {
   if (!x.zugriff) return '';
@@ -208,6 +210,9 @@ function zugriffCard(x) {
     '<div class="card f-rows">' +
       fRow('Mail', fText(v ? word(v.mail, 'mail') : (z.busy ? 'Wird geprüft …' : ''))) +
       fRow('Kalender', fText(v ? word(v.kalender) : (z.busy ? 'Wird geprüft …' : ''))) +
+      (v && v.mail_daten ? fRow('Mail-Daten lesen', fText(Z_DATEN[v.mail_daten] || '–') +
+        (v.mail_daten === 'nicht-erlaubt' ? ' <button class="btn btn-sm" id="fz-daten">Einstellungen öffnen</button>' : '')) +
+        (v.mail_daten === 'nicht-erlaubt' ? '<div class="small muted">Macht die Suche in großen Postfächern schnell: dort »Brain Setup« einschalten.</div>' : '') : '') +
       (v && v.hinweis ? '<div class="small muted">' + esc(v.hinweis) + '</div>' : '') + body +
     '</div>';
 }
@@ -223,6 +228,11 @@ function zugriffLoad(ask) {
 }
 function bindZugriff() {
   if ($('fz-ask')) $('fz-ask').onclick = function () { zugriffLoad(true); };
+  if ($('fz-daten')) $('fz-daten').onclick = function () {
+    fCall('skills', 'zugriff-einstellungen', { id: 'mail-kalender' }).catch(function (e) { zugriffState().error = e.message; drawPane(); });
+    // back in the window: read the state again
+    window.addEventListener('focus', function again() { window.removeEventListener('focus', again); zugriffLoad(false); });
+  };
 }
 function accessDraft(x) {
   state.faeh.access = state.faeh.access || {};

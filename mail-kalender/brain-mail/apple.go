@@ -17,6 +17,7 @@ package main
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -35,7 +36,16 @@ type runner func(language, script string, args ...string) (string, error)
 type apple struct {
 	run   runner
 	quick runner // jxaMailProbe, with a shorter time-out; nil: run
+	// data: the fast way through Brain Setup (apple_daten.go); nil: scripts only
+	data dataAsker
+	hint string // what the last answer adds for the user (Hinweis)
+	// which way the last search and the last calendar read took (selbsttest »weg«): index or
+	// skript, eventkit or skript
+	way, calWay string
 }
+
+func (s *apple) searchWay() string   { return s.way }
+func (s *apple) calendarWay() string { return s.calWay }
 
 func (s *apple) Name() string { return "apple" }
 
@@ -319,12 +329,12 @@ on run
 	tell application "Mail"
 		repeat with a in every account
 			repeat with mb in every mailbox of a
-				set end of out to (my c(name of a)) & (ASCII character 31) & (my c(name of mb)) & (ASCII character 31) & ((count of messages of mb) as text)
+				set end of out to (my c(name of a)) & (ASCII character 31) & (my c(name of mb)) & (ASCII character 31) & ((count of messages of mb) as text) & (ASCII character 31) & ((unread count of mb) as text)
 			end repeat
 		end repeat
 		-- mailboxes »On My Mac« (in no account): without an account name
 		repeat with mb in every mailbox
-			if my isLocal(mb) then set end of out to "" & (ASCII character 31) & (my c(name of mb)) & (ASCII character 31) & ((count of messages of mb) as text)
+			if my isLocal(mb) then set end of out to "" & (ASCII character 31) & (my c(name of mb)) & (ASCII character 31) & ((count of messages of mb) as text) & (ASCII character 31) & ((unread count of mb) as text)
 		end repeat
 	end tell
 	set AppleScript's text item delimiters to (ASCII character 30)
@@ -422,6 +432,16 @@ func boolArg(b bool) string {
 }
 
 func (s *apple) SearchMail(q MailQuery) ([]MailItem, error) {
+	if s.data != nil {
+		if list, err := s.searchData(q); !s.scriptWay(err) {
+			s.way = "index"
+			return list, err
+		}
+	}
+	s.way = "skript"
+	if q.Markiert || q.MitAnhang || strings.EqualFold(q.Ordner, AllFolders) {
+		return nil, fail("nicht-moeglich", "%s", onlyMailData)
+	}
 	out, err := s.run("AppleScript", asSearch, q.Ordner, dayArg(q.Seit), q.Von, q.Betreff, q.Text, boolArg(q.Ungelesen), strconv.Itoa(q.Max),
 		boolArg(q.Lokal && q.Ordner != ""))
 	if err != nil {
@@ -456,6 +476,11 @@ func (s *apple) ReadMail(id string, maxChars int) (MailMessage, error) {
 	account, mailbox, n, err := parseAppleID(id)
 	if err != nil {
 		return MailMessage{}, err
+	}
+	if s.data != nil {
+		if m, err := s.readData(id, account, mailbox, n, maxChars); !s.scriptWay(err) {
+			return m, err
+		}
 	}
 	out, err := s.run("AppleScript", asMessage, account, mailbox, strconv.Itoa(n), "1", strconv.Itoa(maxChars))
 	if err != nil {
@@ -508,6 +533,11 @@ func (s *apple) SaveAttachment(id string, nr int, dir string) (string, error) {
 	if nr > len(m.Anhaenge) {
 		return "", fail("nicht-gefunden", "Diese Mail hat %d Anhänge, keinen Nr. %d.", len(m.Anhaenge), nr)
 	}
+	if s.data != nil {
+		if path, err := s.attachmentData(account, mailbox, n, nr, dir); !s.scriptWay(err) {
+			return path, err
+		}
+	}
 	target := uniquePath(dir, m.Anhaenge[nr-1].Name)
 	if _, err := s.run("AppleScript", asAttachment, account, mailbox, strconv.Itoa(n), strconv.Itoa(nr), target); err != nil {
 		return "", s.mailFailure(err)
@@ -516,6 +546,11 @@ func (s *apple) SaveAttachment(id string, nr int, dir string) (string, error) {
 }
 
 func (s *apple) Folders() ([]Folder, error) {
+	if s.data != nil {
+		if list, err := s.foldersData("", false); !s.scriptWay(err) {
+			return list, err
+		}
+	}
 	out, err := s.run("AppleScript", asFolders)
 	if err != nil {
 		return nil, s.mailFailure(err)
@@ -526,13 +561,22 @@ func (s *apple) Folders() ([]Folder, error) {
 			continue
 		}
 		n, _ := strconv.Atoi(strings.TrimSpace(r[2]))
-		list = append(list, Folder{Konto: r[0], Name: r[1], Anzahl: n})
+		f := Folder{Konto: r[0], Name: r[1], Anzahl: n}
+		if len(r) > 3 {
+			f.Ungelesen, _ = strconv.Atoi(strings.TrimSpace(r[3]))
+		}
+		list = append(list, f)
 	}
 	return list, nil
 }
 
 // FolderNamed: the mailbox »On My Mac« of that name alone (test fence) – no account is looked into.
 func (s *apple) FolderNamed(name string) ([]Folder, error) {
+	if s.data != nil {
+		if list, err := s.foldersData(name, true); !s.scriptWay(err) {
+			return list, err
+		}
+	}
 	out, err := s.run("AppleScript", asFolder, name)
 	if err != nil {
 		return nil, s.mailFailure(err)
@@ -657,7 +701,15 @@ func (s *apple) check(box string) (Status, error) {
 	default:
 		notes = append(notes, "In Mail ist kein Konto eingerichtet.")
 	}
-	if cal, err := s.run("JavaScript", jxaCalendarStatus); err == nil {
+	st.MailDaten = s.mailDataState()
+	if code, n, ok := s.calendarData(); ok {
+		st.KalenderZugriff = calendarState(code)
+		if code == "3" {
+			st.Kalender = n
+		} else {
+			notes = append(notes, "Kalender: "+calendarText(code, false))
+		}
+	} else if cal, err := s.run("JavaScript", jxaCalendarStatus); err == nil {
 		code := strings.TrimSpace(cal)
 		st.KalenderZugriff = calendarState(code)
 		if code == "3" {
@@ -811,7 +863,19 @@ func calendarRefusal(fields []string, asked bool) error {
 }
 
 func (s *apple) Events(from, to time.Time, max int) ([]Event, error) {
+	if s.data != nil {
+		// EventKit in Brain Setup; without full access the script below asks macOS (or tells why not)
+		out, err := s.data("kalender-termine", map[string]any{"von_ms": from.UnixMilli(), "bis_ms": to.UnixMilli()})
+		if err == nil {
+			s.calWay = "eventkit"
+			return eventRecords(out, max), nil
+		}
+		if !errors.Is(err, errDataNone) && !errors.Is(err, errDataNoCalendar) {
+			return nil, err
+		}
+	}
 	ask := os.Getenv("BRAIN_MAIL_NICHT_FRAGEN") != "1"
+	s.calWay = "skript"
 	out, err := s.run("JavaScript", jxaEvents, strconv.FormatInt(from.UnixMilli(), 10), strconv.FormatInt(to.UnixMilli(), 10), strconv.Itoa(max),
 		boolArg(!ask))
 	if err != nil {
@@ -820,19 +884,7 @@ func (s *apple) Events(from, to time.Time, max int) ([]Event, error) {
 	if f := strings.Split(strings.TrimSpace(out), fieldSep); f[0] == "STATUS" {
 		return nil, calendarRefusal(f, ask)
 	}
-	list := []Event{}
-	for _, r := range records(out) {
-		if len(r) < 11 {
-			continue
-		}
-		ms := func(v string) time.Time { f, _ := strconv.ParseFloat(v, 64); return time.UnixMilli(int64(f)) }
-		e := Event{ID: r[0], Beginn: isoTime(ms(r[1])), Ende: isoTime(ms(r[2])), Ganztags: r[3] == "1", Betreff: r[4], Ort: r[5],
-			Organisator: r[6], Kalender: r[9], Serie: r[10] == "1"}
-		e.Teilnehmer, _ = strconv.Atoi(r[7])
-		e.Status = ekAvailability(r[8])
-		list = append(list, e)
-	}
-	return list, nil
+	return eventRecords(out, max), nil
 }
 
 // ---- zugriff: what macOS allows, and asking for it --------------------------------------------
@@ -878,7 +930,9 @@ type Access struct {
 	Noetig   bool   `json:"noetig"` // only on a Mac does the system ask
 	Mail     string `json:"mail,omitempty"`
 	Kalender string `json:"kalender,omitempty"`
-	Hinweis  string `json:"hinweis,omitempty"`
+	// MailDaten: may Brain Setup read Mail's own data (Full Disk Access; apple_daten.go)
+	MailDaten string `json:"mail_daten,omitempty"`
+	Hinweis   string `json:"hinweis,omitempty"`
 }
 
 func mailState(code string) string {
@@ -914,6 +968,7 @@ func (s *apple) Access(ask bool) (Access, error) {
 		return a, fail("fehler", "macOS hat keine Auskunft über die Berechtigungen gegeben.")
 	}
 	a.Mail, a.Kalender = mailState(f[0]), calendarState(f[2])
+	a.MailDaten = s.mailDataState()
 	var notes []string
 	switch a.Mail {
 	case "abgelehnt":

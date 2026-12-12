@@ -8,10 +8,10 @@
 //	brain-mail pruefen
 //	brain-mail zugriff [--fragen]                          (Mac: what macOS allows; --fragen asks the user)
 //	brain-mail mail ordner
-//	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O] [--ungelesen] [--vorschau] [--max N]
+//	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
 //	brain-mail mail lesen <id> [--max-zeichen N]
 //	brain-mail mail anhang <id> --nr N --ziel ORDNER
-//	brain-mail kalender termine [--von D] [--bis D] [--max N]
+//	brain-mail kalender termine [--von D] [--bis D] [--text T] [--person X] [--kalender K] [--max N]
 //	brain-mail kalender frei [--personen a@x,b@y] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM] [--max N]
 //	brain-mail anmelden [--geraetecode] | abmelden          (only for --quelle graph)
 //	brain-mail version
@@ -59,7 +59,8 @@ type args struct {
 	flags map[string]string
 }
 
-var boolFlags = map[string]bool{"fragen": true, "ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true}
+var boolFlags = map[string]bool{"fragen": true, "ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true,
+	"markiert": true, "mit-anhang": true}
 
 func parseArgs(list []string) (args, error) {
 	a := args{flags: map[string]string{}}
@@ -110,10 +111,10 @@ const usage = `Aufruf: brain-mail <Befehl> …
   pruefen
   zugriff [--fragen]   (Mac: Zugriff auf Mail und Kalender; --fragen fragt macOS jetzt)
   mail ordner
-  mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O] [--ungelesen] [--vorschau] [--max N]
+  mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
   mail lesen <id> [--max-zeichen N]
   mail anhang <id> --nr N --ziel ORDNER
-  kalender termine [--von D] [--bis D] [--max N]
+  kalender termine [--von D] [--bis D] [--text T] [--person X] [--kalender K] [--max N]
   kalender frei [--personen a@x,b@y] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM]
   anmelden [--geraetecode] | abmelden   (nur Microsoft 365 über Graph)
 Datum D: JJJJ-MM-TT, heute, morgen, gestern, -7d, +14d.`
@@ -216,11 +217,14 @@ func runCommand(a args, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return w.result("ordner", len(list), map[string]any{"quelle": src.Name(), "ordner": list})
+		return w.result("ordner", len(list), withHint(src, map[string]any{"quelle": src.Name(), "ordner": list}))
 
 	case command == "mail suchen":
 		q := MailQuery{Text: a.str("text"), Von: a.str("von"), Betreff: a.str("betreff"), Ordner: a.str("ordner"),
-			Ungelesen: a.on("ungelesen"), Vorschau: a.on("vorschau")}
+			Ungelesen: a.on("ungelesen"), Vorschau: a.on("vorschau"), Markiert: a.on("markiert"), MitAnhang: a.on("mit-anhang")}
+		if (q.Markiert || q.MitAnhang) && src.Name() != "apple" {
+			return fail("nicht-moeglich", "--markiert und --mit-anhang gibt es nur auf dem Mac.")
+		}
 		if q.Max, err = a.num("max", 20, 1, 100); err != nil {
 			return err
 		}
@@ -238,8 +242,8 @@ func runCommand(a args, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return w.result("suchen", len(list), map[string]any{"quelle": src.Name(), "seit": isoTime(q.Seit), "treffer": list,
-			"mehr": len(list) >= q.Max})
+		return w.result("suchen", len(list), withHint(src, map[string]any{"quelle": src.Name(), "seit": isoTime(q.Seit), "treffer": list,
+			"mehr": len(list) >= q.Max}))
 
 	case len(a.pos) == 3 && a.pos[0] == "mail" && a.pos[1] == "lesen":
 		max, err := a.num("max-zeichen", 4000, 200, 50000)
@@ -279,10 +283,16 @@ func runCommand(a args, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		list, err := src.Events(from, to, max)
+		filter := termFilter{text: a.str("text"), person: a.str("person"), calendars: splitList(a.str("kalender"), ",")}
+		ask := max
+		if filter.on() {
+			ask = 1000 // the filter picks from all of the span, not from the first max
+		}
+		list, err := src.Events(from, to, ask)
 		if err != nil {
 			return err
 		}
+		list = filter.apply(list, max)
 		return w.result("termine", len(list), map[string]any{"quelle": src.Name(), "von": isoTime(from), "bis": isoTime(to),
 			"termine": list, "mehr": len(list) >= max})
 
@@ -367,6 +377,50 @@ func free(a args, src Source, w writer) error {
 	}
 	return w.result("frei", len(out), map[string]any{"quelle": src.Name(), "dauer_minuten": minutes, "personen": people,
 		"ohne_angaben": unknown, "frei": out})
+}
+
+// withHint: the result with the source's hint for the user, when it has one (apple_daten.go).
+func withHint(src Source, data map[string]any) map[string]any {
+	if f, ok := src.(*fenced); ok {
+		src = f.src
+	}
+	if n, ok := src.(noted); ok && n.Hinweis() != "" {
+		data["hinweis"] = n.Hinweis()
+	}
+	return data
+}
+
+// termFilter: `kalender termine --text --person --kalender`, applied to what the source gave.
+type termFilter struct {
+	text, person string
+	calendars    []string
+}
+
+func (f termFilter) on() bool { return f.text != "" || f.person != "" || len(f.calendars) > 0 }
+
+func (f termFilter) apply(list []Event, max int) []Event {
+	out := []Event{}
+	for _, e := range list {
+		if f.text != "" && !contains(e.Betreff+"\n"+e.Ort, f.text) {
+			continue
+		}
+		if f.person != "" && !contains(e.Organisator+"\n"+strings.Join(e.personen, "\n"), f.person) {
+			continue
+		}
+		if len(f.calendars) > 0 {
+			hit := false
+			for _, c := range f.calendars {
+				hit = hit || strings.EqualFold(c, e.Kalender)
+			}
+			if !hit {
+				continue
+			}
+		}
+		if len(out) < max {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func peopleArg(a args) []string {

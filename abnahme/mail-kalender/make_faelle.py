@@ -70,7 +70,8 @@ out = [
     {"id": "vor-zugriff-erlauben", "title": "Fenster: »Zugriff erlauben« für Mail und Kalender (macOS fragt für Brain Setup)",
      "platforms": "mac", "requires": ["host"], "limit_s": 180,
      "expected": "Skills → Mail und Kalender zeigt »Zugriff«; nach »Zugriff erlauben« fragt macOS »„Brain Setup“ möchte …« "
-                 "(der Besitzer antwortet von Hand); danach Mail und Kalender »Erlaubt«",
+                 "(der Besitzer antwortet von Hand); danach Mail und Kalender »Erlaubt«; »Mail-Daten lesen« »Erlaubt« "
+                 "(Festplattenvollzugriff für Brain Setup, vom Besitzer in den Systemeinstellungen eingeschaltet)",
      "code": "gui", "pruefe": "p_zugriff",
      "schritte": [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
                   {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Zugriff erlauben", "max_s": 30},

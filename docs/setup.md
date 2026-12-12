@@ -1789,7 +1789,16 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   ihre `osascript`-Kinder sind es aber nur für sich selbst – macOS hätte nicht für Brain Setup gefragt. Seit
   0.24.6 startet die App sich daher über LaunchServices neu (`open -n -g -j -a … --args app --replace`,
   `appRestart` in `place_darwin.go`), und eine App, die noch eine ältere Version so gestartet hat (Elternprozess
-  nicht launchd), startet sich beim Start einmal über LaunchServices neu. Unter
+  nicht launchd), startet sich beim Start einmal über LaunchServices neu.
+  **Seit 0.25.0** (mit brain-mail 1.2.0) liest die Menüleisten-App für brain-mail auch selbst: Anfragen
+  einer festen Art (`kind`: `mail-suchen`, `mail-ordner`, `mail-lesen`, `mail-anhang`, `mail-daten`,
+  `kalender-termine`, `kalender-status`) über denselben Socket, mit derselben Freigabe; beantwortet aus dem
+  Index von Mail und den `.emlx` (`maildaten/`, SQLite des Systems über cgo, nur lesend) und über EventKit im
+  eigenen Prozess (`kalender_darwin.go`), mit der Testsperre (`apple_daten_darwin.go`). Exit 4 nicht gefunden,
+  6 kein Festplattenvollzugriff, 7 nicht lesbar, 8 kein Kalender-Vollzugriff – brain-mail nimmt dann seine
+  Skripte. Die Karte „Zugriff“ zeigt dazu „Mail-Daten lesen“ (der Index wird probeweise geöffnet) und
+  öffnet mit „Einstellungen öffnen“ Datenschutz & Sicherheit → Festplattenvollzugriff
+  (`skills/zugriff-einstellungen`). Unter
   Skills → Mail und Kalender zeigt das Fenster auf dem Mac „Zugriff“ (Mail, Kalender) mit dem Knopf
   „Zugriff erlauben“ (`skills/zugriff`, `mail_zugriff.go` → `brain-mail zugriff [--fragen]`): macOS fragt dann,
   während man auf das Fenster schaut. **Seit 0.24.7** (mit brain-mail 1.1.4, opencode4brain 0.22.6) gibt die
