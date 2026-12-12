@@ -106,3 +106,15 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-12 | 113 | win-test | tambas-kurz | nicht bestanden (4/5, FEHLER Modell) | 968db82b-525c-411c-8602-76a9d4ba245d | gui-konnektor-chat-rhapsody 2×: 3 Fehlversuche/6 bzw. 3 Umwege; tambas-zugang und ohne-zugang ok |
 | 2026-12-12 | 113 | win-test | tambas | nicht bestanden (6/11) | 968db82b-525c-411c-8602-76a9d4ba245d | chat-rhapsody, chat-canto (12/7), keine-verbindung-rhapsody (5 Fehlversuche), keine-verbindung-canto (Zeitlimit 420 s); konnektor-dienst-lokal ok |
 | 2026-12-12 | 113 | win-test | mail-kalender-kurz | nicht bestanden (2/4) | 968db82b-525c-411c-8602-76a9d4ba245d | vor-mail-kalender und gui-mail-suchen-rhapsody ok (nur Testdaten); gui-skill-seite: Beschreibung fehlt; gui-termine-rhapsody: brain-mail findet die 3 angelegten Termine im März 2031 nicht (1. Versuch: Outlook »Ordner kann nicht gelöscht werden«) |
+| 2026-12-12 | 115 | mac-test | uebersetzungen-kurz | 8/8 ok | 8ff7d582-4cd6-4fdf-a524-14a120b66b25 | gui-text-canto4 in der Wiederholung (1. Versuch: Prüfung der App »Zahlen, Namen oder feste Begriffe nicht unverändert«, Modell) |
+| 2026-12-12 | 115 | mac-test | pii-modus-kurz | 4/4 ok | 8ff7d582-4cd6-4fdf-a524-14a120b66b25 | – |
+| 2026-12-12 | 115 | mac-test | wissen-kurz | 4/4 ok | 8ff7d582-4cd6-4fdf-a524-14a120b66b25 | – |
+| 2026-12-12 | 115 | mac-test | skills-wissen-kurz | 5/5 ok | 8ff7d582-4cd6-4fdf-a524-14a120b66b25 | keine Wiederholung; wissen-aus und skill-aus je 1 Fehlversuch, 0 Umwege |
+| 2026-12-12 | 115 | mac-test | tambas-kurz | 3/3 ok | 8ff7d582-4cd6-4fdf-a524-14a120b66b25 | gui-konnektor-chat-rhapsody: 0 Aufrufe, 0 Umwege |
+| 2026-12-12 | 115 | mac-test | mail-kalender-kurz | nicht bestanden (0/1, angehalten) | 8ff7d582-4cd6-4fdf-a524-14a120b66b25 | vor-mail-kalender: macOS-Abfrage »„OSMates Agent“ möchte Zugriffsrechte, um „Mail“ zu steuern« offen, wartet auf den Besitzer; keine Testdaten angelegt; CLT: seit dem Update keine Installationsanfrage |
+| 2026-12-12 | 115 | win-test | uebersetzungen-kurz | 8/8 ok | 83caf8f3-f8ea-4109-91b3-90e2dfc57d91 | keine Wiederholung |
+| 2026-12-12 | 115 | win-test | pii-modus-kurz | 4/4 ok | 83caf8f3-f8ea-4109-91b3-90e2dfc57d91 | – |
+| 2026-12-12 | 115 | win-test | wissen-kurz | 4/4 ok | 83caf8f3-f8ea-4109-91b3-90e2dfc57d91 | – |
+| 2026-12-12 | 115 | win-test | skills-wissen-kurz | 5/5 ok | 83caf8f3-f8ea-4109-91b3-90e2dfc57d91 | keine Wiederholung |
+| 2026-12-12 | 115 | win-test | tambas-kurz | 5/5 ok | 83caf8f3-f8ea-4109-91b3-90e2dfc57d91 | gui-konnektor-chat-rhapsody 0 Aufrufe/0 Umwege; tambas-ohne-zugang 1 Fehlversuch |
+| 2026-12-12 | 115 | win-test | mail-kalender-kurz | 4/4 ok | 83caf8f3-f8ea-4109-91b3-90e2dfc57d91 | nur Testdaten; gui-skill-seite und gui-termine-rhapsody jetzt ok |
