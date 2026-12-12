@@ -909,7 +909,7 @@ local mailbox Brain-Abnahme is looked at. Since brain-mail 1.1.2 (plugin 1.0.3, 
 released yet) every script for Mail and Calendar runs in an instance of Brain Setup that LaunchServices starts
 (`brain-setup apple-zugriff`), so macOS asks for and keeps the access of "Brain Setup" wherever brain-mail runs –
 on mac-test (beta 115) the opencode service of the chats was responsible for itself, and macOS refused the
-calendar without asking. Since brain-mail 1.1.3 (plugin 1.0.4, with brain-setup 0.24.6; not released yet) the
+calendar without asking. Since brain-mail 1.1.3 (plugin 1.0.4, with brain-setup 0.24.6; beta 117) the
 scripts go to the menu bar app that runs anyway, over a Unix socket only this user reaches
 (`~/.brain-setup/zugriff/apple.sock`), and run as its children – milliseconds instead of an app start per
 script; no app: brain-mail starts it in the background, then the instance per script, then osascript directly.
