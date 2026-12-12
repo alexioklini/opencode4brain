@@ -7,6 +7,7 @@ package main
 // are not checked at all), readable by the user alone; files older than a day are removed.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -47,7 +48,7 @@ type writer struct {
 
 // result: writes data and prints {"ok":true,"datei":…,"anzahl":n} (or the data itself).
 func (w writer) result(command string, count int, data any) error {
-	body, err := json.MarshalIndent(data, "", " ")
+	body, err := marshalText(data, " ")
 	if err != nil {
 		return err
 	}
@@ -71,12 +72,27 @@ func (w writer) result(command string, count int, data any) error {
 
 // plain: a short answer without user content (status, saved attachment path) – straight to stdout.
 func (w writer) plain(data any) error {
-	line, err := json.Marshal(data)
+	line, err := marshalText(data, "")
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(w.stdout, "%s\n", line)
 	return err
+}
+
+// marshalText: JSON with <, > and & as they are – json.Marshal writes them as \u003c etc., and a
+// model reading the file took »\u003cname@example.com« for part of the address (win-test, Beta 122).
+func marshalText(data any, indent string) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if indent != "" {
+		enc.SetIndent("", indent)
+	}
+	if err := enc.Encode(data); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
 func (w writer) cleanup() {

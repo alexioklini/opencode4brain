@@ -97,6 +97,10 @@ func TestSearchWritesFileAndPrintsOnlyPath(t *testing.T) {
 	if len(data["treffer"].([]any)) != 1 {
 		t.Fatalf("data %s", raw)
 	}
+	// the address as written, not as \u003c…\u003e (a model took that for part of the address)
+	if !strings.Contains(string(raw), "<erika@example.com>") || strings.Contains(string(raw), `\u003c`) {
+		t.Fatalf("address escaped: %s", raw)
+	}
 	q := f.queries[0]
 	if q.Max != 100 || q.Von != "muster" || q.Seit.IsZero() || q.Seit.After(now().AddDate(0, 0, -29)) {
 		t.Fatalf("query %+v (max capped at 100, 30 days by default)", q)
