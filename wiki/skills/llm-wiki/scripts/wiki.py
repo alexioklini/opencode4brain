@@ -691,6 +691,12 @@ def find_wiki(explicit: str | None, right: str = "read") -> Path:
             return base.resolve()
 
     label = "writable " if right == "write" else ""
+    if in_agent_chat() and session_from_env():
+        # no pointer to `list` and --wiki: a model went through every collection from there (beta 112)
+        if right == "write":
+            die("no writable collection is on in this chat; write only into one that is on – "
+                + SWITCH_ON + ".", 2, "off_in_chat")
+        die("knowledge is not on in this chat (no collection is on). " + NO_WAY_ROUND, 2, "off_in_chat")
     die(f"no {label}collection in this chat. Pass --wiki NAME; `wiki.py chat` shows the chat's "
         f"collections, `wiki.py list` all of them.", 2)
 
@@ -710,6 +716,26 @@ def session_from_env() -> str:
     """The chat a command runs in: LLM_WIKI_SESSION (set by the plugin), else the session id
     opencode gives every shell command of a chat."""
     return (os.environ.get("LLM_WIKI_SESSION") or os.environ.get("OPENCODE_SESSION_ID") or "").strip()
+
+
+# What the model is told when what it asked for is off in its chat: no way round, the user switches.
+SWITCH_ON = "the user switches collections on in the bar above the chat (Wissen)"
+NO_WAY_ROUND = ("Do not look for its content another way (other commands, paths, file search, the web); "
+                "answer from what you have and tell the user which collection to switch on if it is needed – " + SWITCH_ON + ".")
+
+
+def in_agent_chat() -> bool:
+    """The command runs in the shell of a chat's agent (opencode names the chat in every one, the
+    plugin sets LLM_WIKI_SESSION), not in a terminal, brain-setup or the plugin's own calls."""
+    return bool((os.environ.get("OPENCODE_SESSION_ID") or os.environ.get("LLM_WIKI_SESSION") or "").strip())
+
+
+def off_here(registry: dict) -> set[str]:
+    """The collections off in the chat whose agent runs this command; empty outside such a chat.
+    Their places are not shown there (wiki 2.0.12): a model that saw them searched those folders
+    with grep and find (skills-wissen, beta 109/112, Rhapsody 4.1)."""
+    session = session_from_env()
+    return set(chat_state(registry, session)["off"]) if session and in_agent_chat() else set()
 
 
 def chat_file(session: str) -> Path:
@@ -827,11 +853,9 @@ def refuse_off(registry: dict, name: str) -> None:
         if named is None:
             return
         die(f"collection '{name}' is not on in this chat, and the user's message does not name it, so "
-            "--named does not apply. Answer without it, or ask the user whether to use it; do not look "
-            "for its files or on the web.", 2, "off_in_chat")
-    die(f"collection '{name}' is not on in this chat. Use it only when the user named it in their "
-        "own message; then repeat the command with --named. Otherwise answer without it, and do not "
-        "look for its files or on the web.", 2, "off_in_chat")
+            "--named does not apply. " + NO_WAY_ROUND, 2, "off_in_chat")
+    die(f"collection '{name}' is not on in this chat. " + NO_WAY_ROUND + " Only when the user named it "
+        "in their own message: repeat the command with --named.", 2, "off_in_chat")
 
 
 def page_files(root: Path) -> list[Path]:
@@ -904,6 +928,9 @@ def cmd_chat(args) -> int:
                 write_chat(session, state["directory"], selected, off)
     state = chat_state(registry, session, args.dir)
     module = corpus_module()
+    # the agent's own `wiki.py chat`: where an off collection lies stays unsaid (the plugin asks
+    # without the chat's variables and gets every place, for its lock)
+    hidden = set() if not in_agent_chat() else {name for name in registry["wikis"] if name not in state["selected"]}
     rows = []
     for name in sorted(registry["wikis"]):
         root = entry_root(registry, name)
@@ -920,9 +947,9 @@ def cmd_chat(args) -> int:
             "search": registry["wikis"][name].get("search"),
             "description": registry["wikis"][name].get("description", ""),
             # where its pages lie: the plugin keeps the agent's own reads out of it while it is off
-            "root": str(root) if root is not None else "",
+            "root": str(root) if root is not None and name not in hidden else "",
             # the user's files it is made from: closed too while it is off (wiki 2.0.8)
-            "sources": source_paths(module, root) if reachable else [],
+            "sources": source_paths(module, root) if reachable and name not in hidden else [],
         })
     report = {"session": session, "directory": state["directory"], "changed": state["changed"],
               "collections": rows}
@@ -1286,6 +1313,8 @@ def search_targets(args, registry: dict | None = None) -> list[tuple[str, Path]]
         roots.append((name, target))
 
     if not roots:
+        if in_agent_chat() and session_from_env():
+            die("knowledge is not on in this chat (no collection is on). " + NO_WAY_ROUND, 2, "off_in_chat")
         die("no readable collection in this chat. Pass --wiki NAME or --with NAME; see `wiki.py chat`.", 2)
     return roots
 
@@ -2878,6 +2907,7 @@ def cmd_init(args) -> int:
 
 def cmd_list(args) -> int:
     registry = load_registry()
+    hidden = off_here(registry)
     entries = []
     for name, entry in sorted(registry["wikis"].items()):
         path = Path(os.path.expandvars(str(entry["path"]))).expanduser()
@@ -2888,7 +2918,8 @@ def cmd_list(args) -> int:
         entries.append(
             {
                 "name": name,
-                "path": str(path),
+                "path": "" if name in hidden else str(path),
+                "off_in_chat": name in hidden,
                 "scope": entry.get("scope", "private"),
                 "search": entry.get("search", "on-demand"),
                 "description": entry.get("description", ""),
@@ -2904,16 +2935,17 @@ def cmd_list(args) -> int:
             }
         )
 
-    private = registry.get("_private_file")
+    private = None if hidden else registry.get("_private_file")  # the lists name the places too
     if args.json:
-        print(json.dumps({"registry": str(registry_file()),
+        print(json.dumps({"registry": "" if hidden else str(registry_file()),
                           "private_list": str(private) if private else None,
                           "wikis": entries,
                           "warnings": registry.get("_warnings", [])},
                          ensure_ascii=False, indent=2))
         return 0
 
-    print(f"registry: {registry_file()}")
+    if not hidden:
+        print(f"registry: {registry_file()}")
     if private:
         print(f"private:  {private}")
     print(f"  {'name':<16} {'scope':<8} {'visible':<10} {'read':<5} {'write':<5} {'files':>6} {'pages':>6}  path")
@@ -2926,7 +2958,7 @@ def cmd_list(args) -> int:
         print(
             f"  {row['name']:<16} {row['scope']:<8} {row['search']:<10} "
             f"{'yes' if perms['read'] else 'no':<5} {'yes' if perms['write'] else 'no':<5} "
-            f"{files:>6} {pages:>6}  {row['path']}"
+            f"{files:>6} {pages:>6}  {row['path'] or '(not on in this chat)'}"
         )
     print("visible:  always = in every chat, on-demand = only when chosen for a chat "
           "(or stored in the chat's folder)")

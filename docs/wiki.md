@@ -567,6 +567,35 @@ Die Zeile über die Sammlungen des Chats nennt den vollen Befehl (Python und Pfa
 dass es kein Werkzeug `search` gibt und dass Fragen zu den Sammlungen nicht aus dem Web beantwortet
 werden.
 
+**Kein Weg drumherum** (ab 2.0.12): Der Abnahmefall `skills-wissen/wissen-aus-rhapsody` (Wissen aus,
+Frage nach »Möwe Plus«) scheiterte auf mac-test in Beta 109 und 112 an Umwegen von Rhapsody 4.1:
+`grep -ril` und `find` über die Ordner der Sammlungen, von der Sperre gestoppt. Ursache: War keine
+Sammlung an, bekam das Modell **keine** Zeile (`chatNote` gab `""`), lud `llm-wiki`, probierte
+`wiki.py chat`, `search --all`, `--named`, `--wiki <Pfad>` und las in `wiki.py list` bzw.
+`wiki.py chat --json` die Orte der ausgeschalteten Sammlungen (und den Pfad von `llm-wiki.json`);
+die Fehlermeldung »no collection in this chat« verwies selbst auf `wiki.py list`. Seither:
+- Ist keine Sammlung an, aber welche aus, sagt die Zeile das: der Benutzer schaltet in der Leiste über
+  dem Chat (Wissen), Antworten nur aus dem Chat und den Dateien seines Ordners – nicht aus Ordnern
+  darüber, anderswo auf der Platte oder im Web –, außer der Benutzer nennt einen Ort; liegt die
+  Antwort vielleicht in einer Sammlung, sagt das Modell, welche er einschalten kann. Sind welche an
+  und andere aus, hängt die Zeile denselben Satz an. Cache-stabil wie bisher: ein Eintrag `wissen`
+  der Sitzung, eine Änderung kommt als angehängte Mitteilung.
+- In der Shell eines Chats (`OPENCODE_SESSION_ID` oder `LLM_WIKI_SESSION` gesetzt) nennen
+  `wiki.py list` und `wiki.py chat` den Ort einer ausgeschalteten Sammlung nicht (`path`, `root`,
+  `sources` leer, `off_in_chat: true` in `list --json`, keine Zeile `registry:`/`private:`). Das
+  Plugin ruft `wiki.py` ohne diese Variablen auf und bekommt alle Orte für die Sperre; die App
+  ebenso.
+- `search` ohne Sammlung und Schreibbefehle ohne beschreibbare Sammlung enden in einem Chat mit
+  `off_in_chat` und »knowledge is not on in this chat …« statt mit dem Verweis auf `list` und `--wiki`.
+- Die Ablehnungen von `wiki.py` und der Sperre sagen: Wahl des Benutzers, nicht auf anderem Weg
+  suchen (andere Pfade, Dateisuche, Skripte, Web), aus dem Vorhandenen antworten und sagen, welche
+  Sammlung er einschalten kann; `--named` nur, wenn der Benutzer sie selbst nennt.
+Messung mit echtem opencode 2.5.1 und `rhapsody-4.1` in eigenem Konfigurationsordner (Wissen aus,
+gleiche Ordneranordnung wie die Abnahme): vorher 5 Läufe, 2 mit Sperre und in allen fünf 6–10
+`wiki.py`-Versuche samt `list`, Quelltext-Lesen und `cat llm-wiki.json`; nachher 8 Läufe ohne
+Sperre, ohne `wiki.py`, jede Antwort ohne 4,35 und mit dem Hinweis auf die Leiste Wissen. Mit
+eingeschalteter Sammlung (4 Läufe) unverändert 4,35 in 2–4 Aufrufen.
+
 **Ordner durchsuchbar machen:** `init --name`, `source add` mit Filtern, danach Zahl der
 Dateien und der Dateien ohne Text nennen. Zu Beginn der Arbeit mit einer Sammlung `sync`.
 

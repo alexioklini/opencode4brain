@@ -157,6 +157,13 @@ beschreibbare Sammlung des Chats und brechen bei mehreren mit Exit 2 und den Nam
 mitgibt (nicht aber der Befehlsvorlage `/wiki`: dort gilt die Vorbelegung des Ordners).
 Fenster dafür gibt es im Terminal, in der Desktop-App und in Brain Agent (opencode4brain).
 
+Ab 2.0.12 gibt es den Satz auch, wenn keine Sammlung an ist (aber welche aus sind): Wissen ist aus,
+der Benutzer schaltet es in der Leiste über dem Chat ein, Antworten nur aus dem Chat und den Dateien
+seines Ordners, nicht aus Ordnern darüber, anderswo auf der Platte oder im Web. In der Shell eines
+Chats nennen `wiki.py list` und `wiki.py chat` den Ort einer ausgeschalteten Sammlung nicht mehr
+(`path`, `root`, `sources` leer, keine Zeile `registry:`); das Plugin fragt ohne die Variablen des
+Chats und bekommt alle Orte für seine Sperre.
+
 ### Vorab-Prüfung beim PII-Dienst
 
 Ist der PII-Dienst von opencode4brain eingerichtet (`~/.config/opencode/piivault.url` und

@@ -18,7 +18,7 @@ Rules:
 
 ## Which collections
 
-The chat's collections are listed in a system note and by `wiki.py chat`. `search` and `grep` cover exactly these. Others only when the user asks: `--with NAME`, `--on-demand` (all on-demand ones), `--all`, or `--wiki NAME` (only that one). A collection that is not on in this chat is refused (exit 2, `off_in_chat`) – use it only when the user wrote its name in their own message, then add `--named`; otherwise answer without it (or ask) and do not read its files or sources another way. Write commands without `--wiki` take the one writable collection of the chat; with several they stop with exit 2 and the names – then ask which one. Never write into a collection that is not in the chat.
+The chat's collections are listed in a system note and by `wiki.py chat`. `search` and `grep` cover exactly these. Others only when the user asks: `--with NAME`, `--on-demand` (all on-demand ones), `--all`, or `--wiki NAME` (only that one). A collection that is not on in this chat is refused (exit 2, `off_in_chat`) – use it only when the user wrote its name in their own message, then add `--named`. Otherwise it is the user's choice: do not try other switches or paths, and do not look for its files, folders or sources (`grep`, `find`, `ls`, the web); answer from what you have and tell the user which collection to switch on above the chat (Wissen). Write commands without `--wiki` take the one writable collection of the chat; with several they stop with exit 2 and the names – then ask which one. Never write into a collection that is not in the chat.
 
 `wiki.py list` shows all collections (visibility `always` = every chat, `on-demand` = when chosen), rights and counts.
 

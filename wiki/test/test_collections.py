@@ -162,7 +162,7 @@ class ChatTest(Base):
         self.ok("chat", "--session", "s1", "--set", "immer", "--off")
         done = self.box.run("summaries", "--kinds", "pdf")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("no writable collection in this chat", done.stderr)
+        self.assertIn("no writable collection is on in this chat", done.stderr)
 
     def test_a_collection_switched_off_in_the_chat_is_used_only_when_the_user_named_it(self) -> None:
         env = {"LLM_WIKI_SESSION": "s1"}
@@ -209,6 +209,37 @@ class ChatTest(Base):
         # and the user's files each is made from: the plugin closes them too while it is off
         self.assertEqual({row["name"]: row["sources"] for row in report["collections"]},
                          {name: [str(self.box.root / f"{name}.md")] for name in ("immer", "hier", "fern")})
+
+    def test_the_agent_of_a_chat_is_not_told_where_an_off_collection_lies(self) -> None:
+        # wiki 2.0.12: Rhapsody 4.1 read the places in `list` and `chat --json` and searched there
+        # with grep and find (skills-wissen, beta 109 and 112); the plugin still gets them all.
+        self.ok("chat", "--session", "s1", "--dir", str(self.project))  # preset: hier, immer
+        self.ok("chat", "--session", "s1", "--set", "hier", "--off")
+        self.box.env["OPENCODE_SESSION_ID"] = "s1"
+        rows = {row["name"]: row for row in self.ok("chat")["collections"]}
+        self.assertEqual({name: (bool(row["root"]), bool(row["sources"])) for name, row in rows.items()},
+                         {"immer": (True, True), "hier": (False, False), "fern": (False, False)})
+        listed = self.ok("list")
+        self.assertEqual({row["name"]: bool(row["path"]) for row in listed["wikis"]}, {"immer": True, "hier": False, "fern": False})
+        self.assertEqual(listed["registry"], "")
+        text = self.box.run("list").stdout
+        self.assertNotIn(str(self.project), text)
+        self.assertNotIn(str(self.box.registry), text)
+        self.assertIn("(not on in this chat)", text)
+        # nothing on: a refusal that says so and offers no way round
+        self.box.env.pop("OPENCODE_SESSION_ID")
+        self.ok("chat", "--session", "leer", "--dir", str(self.box.work), "--set", "immer", "--off")
+        self.box.env["OPENCODE_SESSION_ID"] = "leer"
+        done = self.box.run("search", "reisekosten", "--json")
+        error = json.loads(done.stdout)
+        self.assertEqual((done.returncode, error["reason"]), (2, "off_in_chat"))
+        self.assertIn("is not on in this chat", error["error"])
+        self.assertIn("bar above the chat (Wissen)", error["error"])
+        self.assertNotIn("wiki.py list", error["error"])
+        # the plugin's own call (no chat variables): every place, for its lock
+        self.box.env.pop("OPENCODE_SESSION_ID")
+        self.assertTrue(all(row["root"] for row in self.ok("chat", "--session", "s1")["collections"]))
+        self.assertTrue(all(row["path"] for row in self.ok("list")["wikis"]))
 
     def test_a_chat_without_collections_lists_them_all_off(self) -> None:
         for name in ("immer", "hier", "fern"):

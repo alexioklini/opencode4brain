@@ -205,8 +205,11 @@ export function wikiScript({ root = packageRoot, config = configDirectory() } = 
 export function runWiki(args, { python, script = wikiScript(), timeout = 15000, env = process.env } = {}) {
   return new Promise((resolve) => {
     const [command, ...prefix] = splitCommand(python || findPython())
+    // Never as a chat's agent: wiki.py keeps the places of off collections from the agent (2.0.12),
+    // the lock needs them.
+    const { OPENCODE_SESSION_ID, LLM_WIKI_SESSION, ...own } = env
     try {
-      execFile(command, [...prefix, script, ...args], { timeout, windowsHide: true, env: { ...env, PYTHONUTF8: "1" }, maxBuffer: 16 * 1024 * 1024 },
+      execFile(command, [...prefix, script, ...args], { timeout, windowsHide: true, env: { ...own, PYTHONUTF8: "1" }, maxBuffer: 16 * 1024 * 1024 },
         (error, stdout) => {
           try {
             resolve(error ? null : JSON.parse(String(stdout || "")))
@@ -221,18 +224,30 @@ export function runWiki(args, { python, script = wikiScript(), timeout = 15000, 
 }
 
 /**
- * One short line for the model: the collections of this chat. Empty when there are none,
- * undefined when wiki.py gave no answer (then nothing is known and nothing must change).
+ * One short line for the model: the collections of this chat, and that the ones that are off stay
+ * off. Empty when there are no collections, undefined when wiki.py gave no answer (then nothing is
+ * known and nothing must change). Since wiki 2.0.12 also a line when none is on: without one,
+ * Rhapsody 4.1 went looking for the answer – `wiki.py list`, then grep and find in the folders it
+ * named (skills-wissen, beta 109 and 112).
  */
 export function chatNote(report, command = "") {
   if (!report || !Array.isArray(report.collections)) return undefined
   const rows = report.collections.filter((row) => row.on && row.reachable !== false)
-  if (!rows.length) return ""
-  const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
+  const off = report.collections.some((row) => !row.on)
   // The full command: a model that ran `wiki.py` before loading the skill looked for it in the
   // chat's folder or searched the disk for it (skills-wissen, 10.12.2026).
   const run = command ? `\`${command} search "<words>"\`` : "`wiki.py search`"
-  return `Knowledge collections in this chat: ${names}. Search them with ${run} in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named).`
+  // Not "no file search" alone: Rhapsody 4.1 still listed the folder above the chat's and went into
+  // the collections beside it (`ls ..`, then `find`).
+  const stays = (these) => `the user switches collections on and off in the bar above the chat (Wissen). What is off stays off: look for answers only in ${these}the chat and the files of its folder – not in folders above it, elsewhere on the disk or on the web – unless the user names a place`
+  if (!rows.length) {
+    if (!off) return ""
+    const named = command ? `\`${command} search "<words>" --with NAME --named\`` : "`wiki.py search … --with NAME --named`"
+    return `No knowledge collection is on in this chat; ${stays("")}. If the answer may lie in a collection, tell the user to switch it on. One the user names in their own message: ${named}.`
+  }
+  const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
+  return `Knowledge collections in this chat: ${names}. Search them with ${run} in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)` +
+    (off ? `; ${stays("these collections, ")}.` : ".")
 }
 
 /** A path as compared here: forward slashes, lower case, no slash at the end. */
@@ -334,7 +349,9 @@ function searchesDeep(command) {
     /-recurse\b|\bdir\s[^;|&]*\/s\b|\bos\.walk\b|\brglob\b|\*\*\//i.test(command)
 }
 
-const refusal = (name) => `Not read: this lies in the knowledge collection "${name}", which is not on in this chat. Use it only when the user named it in their own message (then \`wiki.py search … --with "${name}" --named\`); otherwise answer without it, and do not look for its files or on the web.`
+// Says plainly that the user decided, that there is no way round, and what to do instead: the
+// shorter refusal left Rhapsody 4.1 trying the next path (skills-wissen, beta 109 and 112).
+const refusal = (name) => `Not read: this lies in the knowledge collection "${name}", which is not on in this chat – the user's choice, in the bar above the chat (Wissen). Do not look for its content another way (other paths, file search, scripts, the web): answer from what you have and tell the user they can switch "${name}" on. Only when the user named it in their own message: \`wiki.py search … --with "${name}" --named\`.`
 
 /**
  * Why the agent's own call may not run: it reads in the folder of a collection that is off in this

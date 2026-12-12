@@ -242,7 +242,16 @@ test("the line about the chat's collections is an entry of the session, written 
   // An opencode without instruction entries: no line, no error.
   const without = createChatPlumbing({ resolve: async (id) => ({ session: id }), chat: async () => state })
   assert.equal(await without.sync("root"), false)
-  assert.equal(chatNote({ collections: [{ name: "x", on: false }] }), "")
+  // None on, some off (wiki 2.0.12): the model is told that knowledge is off and that it must not
+  // go looking for it – without the line Rhapsody 4.1 grepped the collections' folders (beta 112).
+  const none = chatNote({ collections: [{ name: "x", on: false, root: "/w/x" }] }, "py wiki.py")
+  assert.match(none, /^No knowledge collection is on in this chat; the user switches collections on and off in the bar above the chat \(Wissen\)\. What is off stays off: look for answers only in the chat and the files of its folder – not in folders above it, elsewhere on the disk or on the web – unless the user names a place\. If the answer may lie in a collection, tell the user to switch it on\./)
+  assert.match(none, /`py wiki\.py search "<words>" --with NAME --named`/)
+  assert.ok(!none.includes("/w/x") && !none.includes("x,"), "neither the place nor the name of an off collection")
+  assert.ok(none.length < 480)
+  const some = chatNote({ collections: [{ name: "a", on: true }, { name: "x", on: false }] })
+  assert.match(some, /^Knowledge collections in this chat: a\. .*\(--with NAME --named\); the user switches collections on and off .*What is off stays off: look for answers only in these collections, the chat and the files of its folder – not in folders above it/)
+  assert.equal(chatNote({ collections: [] }), "")
   assert.equal(chatNote({ collections: [{ name: "x", on: true, reachable: false }] }), "")
   assert.equal(chatNote(null), undefined)
 })
