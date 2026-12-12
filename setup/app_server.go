@@ -37,6 +37,7 @@ type appServer struct {
 	piiTaken   map[string]time.Time // reviews the window took to show its dialog (pii_review.go)
 	status     *deviceStatus
 	collecting bool
+	problemAt  time.Time // when a shown problem was last looked at again (staleProblem)
 	op         *operation
 	listeners  map[chan event]bool
 
@@ -188,6 +189,10 @@ func (a *appServer) watchAgent() {
 			last = key
 			a.broadcast(event{"agent", info})
 			go a.refresh() // waits while a change of the window runs
+		} else if a.staleProblem(e.now()) {
+			// A problem the window shows is looked at again after a while: one seen while opencode
+			// was still starting (beta 110, mac-test after a restart) must not stay on screen.
+			go a.refresh()
 		}
 		// New definitions from the router, runs of the automations: the window shows them.
 		files := ""
@@ -222,6 +227,23 @@ func (a *appServer) watchAgent() {
 			}
 		}
 	}
+}
+
+// problemRecheck: how long a problem stays on screen before the status is collected again.
+const problemRecheck = 60 * time.Second
+
+// staleProblem: the status shows a problem and was collected more than problemRecheck ago.
+func (a *appServer) staleProblem(now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.status == nil || a.status.Overall != "problem" || a.collecting || (a.op != nil && a.op.Running) {
+		return false
+	}
+	if now.Sub(a.problemAt) < problemRecheck {
+		return false
+	}
+	a.problemAt = now
+	return true
 }
 
 func (a *appServer) current() *deviceStatus {

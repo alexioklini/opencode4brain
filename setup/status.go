@@ -238,7 +238,7 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 			s.Service.Error = shortError(err)
 		} else {
 			s.Service.Running, s.Service.Sessions = true, n
-			states, _ = e.pluginStates()
+			states = e.loadedPlugins()
 		}
 	}
 	if m != nil {
@@ -248,7 +248,7 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 			p := pluginStatus{Package: pkg, Name: name, Tag: tag}
 			if st, ok := states[pluginTarget(pkg)]; ok {
 				p.Status, p.Error = st.Status, st.Error
-			} else if s.Service.Running {
+			} else if s.Service.Running && states != nil {
 				p.Status = "missing"
 			}
 			s.Plugins = append(s.Plugins, p)
@@ -318,6 +318,26 @@ func pendingUpdate(deviations []string) bool {
 // pluginBad: a plugin that should be loaded and is not (one waiting for the update is fine).
 func pluginBad(status string) bool {
 	return status != "" && status != "active" && status != "update"
+}
+
+// pluginRetryDelay: the pause before asking a service that answered without our plugins again.
+var pluginRetryDelay = 5 * time.Second
+
+// loadedPlugins: the plugins the service has loaded, by target. A service that answers with none
+// of ours (only its own built-in ones) is still starting – right after a restart opencode
+// answers before it has read the configuration; asked again a few times, and if it stays so,
+// nil: the plugins count as unknown, not as missing (seen on mac-test after a restart, beta 110).
+func (e *env) loadedPlugins() map[string]pluginState {
+	for try := 0; ; try++ {
+		states, err := e.pluginStates()
+		if err == nil && len(states) > 0 {
+			return states
+		}
+		if try >= 2 || pluginRetryDelay <= 0 {
+			return nil
+		}
+		time.Sleep(pluginRetryDelay)
+	}
 }
 
 func orDefault(v, d string) string {

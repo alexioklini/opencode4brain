@@ -21,5 +21,6 @@ func TestMain(m *testing.M) {
 	os.Setenv("PATH", strings.Join(keep, string(os.PathListSeparator)))
 	// Tests take a new state at once; TestAgentSpreadsANewStateOverTheDevices sets it.
 	agentSpread, forcedSpread = 0, 0
+	pluginRetryDelay = 0 // a stand-in service without plugins is not waited for
 	os.Exit(m.Run())
 }

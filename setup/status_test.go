@@ -259,3 +259,15 @@ func TestPluginWaitingForUpdateIsNoProblem(t *testing.T) {
 		t.Fatalf("a missing plugin without an update is a problem, got %q", s.Overall)
 	}
 }
+
+// A service that lists none of our plugins (opencode right after a restart) gives no »nicht
+// geladen«: the plugins count as unknown until it has loaded them (mac-test, beta 110).
+func TestServiceStillStartingIsNoProblem(t *testing.T) {
+	s := &deviceStatus{}
+	s.CLI.Installed, s.Config.Exists, s.Config.Valid, s.Service.Running = "2.5.1", true, true, true
+	s.Plugins = []pluginStatus{{Name: "opencode4brain", Tag: "0.22.2", Status: ""}}
+	s.assess()
+	if s.Overall == "problem" {
+		t.Fatalf("unknown plugin state is no problem: %v", s.problemList())
+	}
+}
