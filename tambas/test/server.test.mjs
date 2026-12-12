@@ -1,6 +1,7 @@
 // The skill tambas: Windows only, the office Python's path and the script's path written in, the
 // copy of opencode4brain ≤ 0.22.2 replaced whole (one tambas skill), never downgraded; no tool, no hook.
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -97,4 +98,23 @@ test("a package install in opencode.json retires a local copy", () => {
   fs.writeFileSync(path.join(config, "opencode.json"), JSON.stringify({ plugin: ["git+https://x/y.git#tambas-v1.0.0::path:tambas"] }))
   assert.equal(packageInstallConfigured(config), true)
   assert.match(retireLocalCopy({ root, config }), /opencode-tambas\.local-copy-/)
+})
+
+// A Python 3 to run the script's message with (none on the machine: the test is skipped).
+const python = ["python3", "python"].find((name) => {
+  try { return execFileSync(name, ["-c", "import sys; print(sys.version_info[0])"]).toString().trim() === "3" } catch { return false }
+})
+
+test("no connection: one message and stop, no list of drivers to try one after the other", { skip: !python }, () => {
+  const text = fs.readFileSync(path.join(root, "skills", "tambas", "SKILL.md"), "utf8")
+  assert.match(text, /or that the connection failed, tell the user exactly that in one sentence and stop: no second try/)
+  assert.match(text, /If the connector is on but does not work \(a system line says so, or its tools are missing\), tell the user and stop/)
+  const scripts = path.join(root, "skills", "tambas", "scripts")
+  const run = (error) => execFileSync(python, ["-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import tambas\n" +
+    "print(tambas.connection_failed(Exception(sys.argv[2]), 'ODBC Driver 17 for SQL Server', lambda: ['SQL Server'], 'Geheim-1'))", scripts, error]).toString()
+  const host = run("('08001', '[08001] TCP Provider: No such host is known. PWD=Geheim-1')")
+  assert.match(host, /^Connection failed: .*No such host is known.*and stop: no other driver, server, option or Python/)
+  assert.doesNotMatch(host, /Geheim-1|installed:/)
+  assert.match(run("('IM002', '[IM002] Data source name not found and no default driver specified')"),
+    /the ODBC driver "ODBC Driver 17 for SQL Server" of the access data is not installed \(installed: SQL Server\)/)
 })

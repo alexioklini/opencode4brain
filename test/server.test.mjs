@@ -415,6 +415,23 @@ test("a subagent uses the vault of the chat that started it", async () => {
   }
 })
 
+test("stored login data is never read by the model's tools, with and without the PII protection", async () => {
+  const stored = "/nonexistent-opencode4brain-test/opencode/konnektor-zugang/tambas/TAMBAS_PASSWORD"
+  for (const options of [OPTIONS, { ...OPTIONS, protect: false }]) {
+    const host = await load(options, { sessions: { ses_1: { id: "ses_1", location: { directory: "/nonexistent-opencode4brain-test/opencode" } } } })
+    try {
+      await assert.rejects(host.hooks["execute.before"]({ sessionID: "ses_1", tool: "read", input: { filePath: stored } }), /stored login data of this device/)
+      await assert.rejects(host.hooks["execute.before"]({ sessionID: "ses_1", tool: "bash", input: { command: "cat skill-zugang/tambas.env" } }), /stored login data/)
+      // relative to the chat's folder, which opencode names
+      await assert.rejects(host.hooks["execute.before"]({ sessionID: "ses_1", tool: "bash", input: { command: "cat ../opencode/service.json" } }), /stored login data/)
+      await host.hooks["execute.before"]({ sessionID: "ses_1", tool: "bash", input: { command: "ls" } })
+      assert.equal(host.calls.length, 0, "nothing went to the vault for a refused call")
+    } finally {
+      host.restore()
+    }
+  }
+})
+
 test("placeholders in tool arguments are turned back before the tool runs", async () => {
   const host = await load(OPTIONS)
   try {
@@ -599,10 +616,13 @@ test("a local model gets everything as it is: no check, no masking, no call", as
   }
 })
 
-test("a switched-off protection registers nothing", async () => {
+test("a switched-off protection registers nothing but the lock on stored login data", async () => {
   const off = await load({ ...OPTIONS, protect: false })
   try {
-    assert.deepEqual(Object.keys(off.hooks), [])
+    assert.deepEqual(Object.keys(off.hooks), ["execute.before"])
+    const input = { sessionID: "ses_1", tool: "bash", input: { command: "echo [[PERSON_1]]" } }
+    await off.hooks["execute.before"](input)
+    assert.equal(input.input.command, "echo [[PERSON_1]]", "nothing turned back")
   } finally {
     off.restore()
   }

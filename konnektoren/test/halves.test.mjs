@@ -29,11 +29,15 @@ test("the built files are what src/ gives", () => {
   execFileSync("node", ["build.mjs", "--check"], { cwd: root, stdio: "pipe" })
 })
 
-test("nothing in the plugin changes what the model is sent: no hook, no tool, no system text", () => {
-  for (const file of ["server.js", "tui.js", "gui-experimental.cjs"]) {
-    const text = fs.readFileSync(path.join(root, file), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n")
-    assert.doesNotMatch(text, /\.hook\(|ctx\.tool\b|input\.system|instructions/, file)
+test("nothing in the plugin changes the start of what the model is sent: no tool, no system text", () => {
+  const code = (file) => fs.readFileSync(path.join(root, file), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n")
+  for (const file of ["tui.js", "gui-experimental.cjs"]) {
+    assert.doesNotMatch(code(file), /\.hook\(|ctx\.tool\b|input\.system|instructions/, file)
   }
+  // The server half: only the session's entry about connectors that do not work, before a message.
+  const server = code("server.js")
+  assert.doesNotMatch(server, /ctx\.tool\b|input\.system|"context"|"system"/)
+  assert.deepEqual([...server.matchAll(/\.hook\("([^"]+)"/g)].map((match) => match[1]), ["prompt"])
 })
 
 test("no word of the inside in what people read", () => {
@@ -296,7 +300,46 @@ test("desktop main process: answers the levels file and the marked skills, whate
 
 // ---- server half -------------------------------------------------------------------------
 
-test("server half: registers nothing, and retires a local copy once a package install is named", async () => {
+test("server half: the line about a connector that does not work, in the session's entry, before each message", async () => {
+  const { default: plugin } = await import("../server.js")
+  const { base } = configFolder()
+  const saved = process.env.XDG_CONFIG_HOME
+  process.env.XDG_CONFIG_HOME = base
+  const hooks = {}
+  const store = {}
+  const writes = []
+  let servers = SERVERS
+  const sessions = { root: { permissions: [{ action: "archiv_*", resource: "*", effect: "allow" }] }, plain: { permissions: [] } }
+  const ctx = {
+    session: {
+      hook: async (name, callback) => { hooks[name] = callback },
+      get: async ({ sessionID }) => ({ id: sessionID, location: { directory: "/work" }, ...sessions[sessionID] }),
+      instructions: { entry: {
+        list: async ({ sessionID }) => Object.entries(store[sessionID] || {}).map(([key, value]) => ({ key, value })),
+        put: async ({ sessionID, key, value }) => { writes.push(["put", sessionID, key]); (store[sessionID] ||= {})[key] = value },
+        remove: async ({ sessionID, key }) => { writes.push(["remove", sessionID, key]); delete (store[sessionID] || {})[key] },
+      } },
+    },
+    mcp: { list: async () => ({ data: servers }) },
+  }
+  try {
+    await plugin.setup(ctx)
+    assert.deepEqual(Object.keys(hooks), ["prompt"])
+    await hooks.prompt({ sessionID: "root" })
+    assert.match(store.root.konnektoren, /^A connector the user switched on in this chat does not work at the moment: archiv \(cannot be reached right now\)/)
+    await hooks.prompt({ sessionID: "root" })
+    await hooks.prompt({ sessionID: "plain" })
+    assert.deepEqual(writes, [["put", "root", "konnektoren"]], "written once; a chat without it gets nothing")
+    servers = SERVERS.map((server) => (server.name === "archiv" ? { ...server, status: { status: "connected" } } : server))
+    await hooks.prompt({ sessionID: "root" })
+    assert.deepEqual(writes.at(-1), ["remove", "root", "konnektoren"], "reachable again: the line goes")
+    assert.equal(store.root.konnektoren, undefined)
+  } finally {
+    process.env.XDG_CONFIG_HOME = saved
+  }
+})
+
+test("server half: an opencode without entries gets no hook; a local copy is retired once a package install is named", async () => {
   const { default: plugin, packageInstallConfigured, retireLocalCopy } = await import("../server.js")
   assert.equal(plugin.id, "opencode-konnektoren")
   const touched = []
@@ -315,5 +358,5 @@ test("server half: registers nothing, and retires a local copy once a package in
   process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-konnektoren-"))
   await plugin.setup(ctx)
   process.env.XDG_CONFIG_HOME = saved
-  assert.deepEqual(touched, [], "no hook, no tool, no command for the model")
+  assert.deepEqual(touched, ["session"], "only looked for the session's entries: no hook, no tool, no command for the model")
 })

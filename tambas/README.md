@@ -28,6 +28,19 @@ löscht seine alte Kopie, solange keine Markierung dieses Plugins darin liegt. E
 Skill `tambas`, gleich in welcher Reihenfolge die beiden Plugins starten. Die Zugangsdaten liegen
 außerhalb des Skills (`skill-zugang/tambas.env`) und bleiben erhalten.
 
+## Keine Verbindung (ab 1.0.1)
+
+Kommt keine Verbindung zustande, sagt `tambas.py` in einer Meldung, was fehlschlug, und dass das
+Modell es dem Nutzer sagen und aufhören soll – kein anderer Treiber, Server, keine andere Option
+oder Python, kein Lesen der Zugangsdaten oder des Skripts. Die Liste der installierten
+ODBC-Treiber steht nur noch darin, wenn der Treiber der Zugangsdaten fehlt (`IM002`); bis 1.0.0 stand
+sie nach jedem Fehler da, und die Modelle probierten die Treiber der Reihe nach durch (Beta 113,
+win-test: 5 Fehlversuche bei `tambas-keine-verbindung-rhapsody`, Zeitlimit bei Canto 4). Ein
+Passwort wird in der Meldung durch `***` ersetzt. `SKILL.md` sagt dasselbe, und dazu: Ist der
+Konnektor TAMBAS im Chat dabei, aber nicht erreichbar, sagt das Modell das und hört auf, auch nicht
+mit diesem Skript statt des Konnektors. Die Zugangsdaten selbst kann das Modell nicht lesen
+(Sperre in opencode4brain ab 0.22.4); das Skript liest seine Datei als eigener Prozess.
+
 ## Der Konnektor
 
 Der Eintrag `mcp.servers.tambas` bleibt im Manifest (`config.settings`, Ausgabe von

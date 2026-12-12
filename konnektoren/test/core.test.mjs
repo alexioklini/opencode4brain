@@ -10,7 +10,7 @@ const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ konnParseLevels, konnLevel, konnRule, konnOn, konnSkillEntries, konnConnectorEntries,
   konnSwitchRules, konnResetRules, konnChanged, konnGroups, konnLine, konnMessage, konnReadDevice, createKonnStore,
-  KONN_FAILED, KONN_CHILD, KONN_GONE, KONN_SKILL_MARKERS })`, {})
+  KONN_FAILED, KONN_CHILD, KONN_GONE, KONN_SKILL_MARKERS, konnModelNote, konnNoteFor, KONN_NOTE_KEY })`, {})
 
 const FOREIGN = [{ action: "question", resource: "*", effect: "deny" }, { action: "skill", resource: "*", effect: "ask" }]
 const byID = (entries) => Object.fromEntries(plain(entries).map((entry) => [entry.id, entry]))
@@ -229,4 +229,40 @@ test("sessions the terminal already knows are changed too; a list that ignores t
   await store.change("connector", "root", "crm", false)
   assert.deepEqual(client.rules("kid"), [{ action: "crm_*", resource: "*", effect: "deny" }])
   assert.deepEqual(client.rules("stranger"), [])
+})
+
+// ---- the model's line about connectors that do not work -------------------------------------
+
+const allow = (name) => ({ action: name + "_*", resource: "*", effect: "allow" })
+
+test("the model's line names the connectors that are on and do not work, and says to stop", () => {
+  const levels = core.konnParseLevels(JSON.stringify({ connectors: { crm: "always" }, connector_info: { archiv: { title: "Archiv" } } }))
+  const entries = (rules) => core.konnConnectorEntries(SERVERS, levels, rules)
+  assert.equal(core.konnModelNote(entries([]), SERVERS), "", "nothing on that does not work: no line")
+  const one = core.konnModelNote(entries([allow("archiv")]), SERVERS)
+  assert.match(one, /^A connector the user switched on in this chat does not work at the moment: Archiv \(cannot be reached right now\)\./)
+  assert.match(one, /Konnektoren → Archiv → „Erneut verbinden“/)
+  assert.match(one, /in German: „Archiv ist gerade nicht erreichbar“/)
+  assert.match(one, /no search for its tools, no reading of configuration, plugin or log files or of stored login data, no curl, no scripts/)
+  const two = core.konnModelNote(entries([allow("archiv"), allow("mail")]), SERVERS)
+  assert.match(two, /^Connectors the user switched on in this chat do not work at the moment: mail \(needs the user to sign in first\), Archiv \(cannot be reached right now\)\./)
+  assert.match(two, /Konnektoren → mail → „Anmelden“/)
+  assert.match(two, /no search for their tools/)
+  // connected, being connected, switched off: nothing to say
+  assert.equal(core.konnModelNote(entries([allow("neu"), allow("aus")]), SERVERS), "")
+  // switched off in the chat: not named, though it does not work
+  assert.equal(core.konnModelNote(entries([{ action: "archiv_*", resource: "*", effect: "deny" }]), SERVERS), "")
+})
+
+test("the line for a session: its rules, the chat's folder and the states opencode gives now", async () => {
+  const client = fakeClient({ sessions: { on: { permissions: [allow("archiv")] }, off: { permissions: [] } }, servers: SERVERS })
+  const deps = { client, device: device() }
+  assert.match(await core.konnNoteFor(deps, "on"), /archiv \(cannot be reached right now\)/)
+  assert.deepEqual(plain(client.calls.filter((call) => call[0] === "mcp").map((call) => call[1])), [{ location: { directory: "/work" } }])
+  assert.equal(await core.konnNoteFor(deps, "off"), "")
+  const fine = fakeClient({ sessions: { on: { permissions: [allow("crm")] } }, servers: [{ name: "crm", status: { status: "connected" } }] })
+  let asked = false
+  assert.equal(await core.konnNoteFor({ client: fine, device: async () => { asked = true; return { text: "", marked: [] } } }, "on"), "")
+  assert.equal(asked, false, "all connected: the levels file is not even read")
+  assert.equal(core.KONN_NOTE_KEY, "konnektoren")
 })

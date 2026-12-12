@@ -1,6 +1,6 @@
 {
   "name": "opencode-tambas",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "TAMBAS core banking for chats and agents, read-only: the skill tambas (SQL Server and ODBC on Windows, on the office Python of opencode4brain); the connector TAMBAS comes from the manifest",
   "type": "module",
   "license": "UNLICENSED",

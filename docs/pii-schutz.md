@@ -311,6 +311,24 @@ Werkzeugausgaben ab, und die können alles enthalten, was die Dateien der Nutzer
 Wissenssammlungen und die Hilfsdateien eines Chats bleiben geprüft. Ein relativer Pfad oder einer
 mit `..` gilt nie als Systemdatei.
 
+**Gespeicherte Zugangsdaten liest das Modell nie** (ab Plugin 0.22.4, `src/zugang.js`). Weil der
+Konfigurationsordner als System gilt, ginge ein dort gelesenes Passwort ungeprüft zum Modell; in
+Beta 113 baute Rhapsody 4.1 bei nicht erreichbarem Konnektor TAMBAS die Köpfe für `curl` mit
+`$(cat …/konnektor-zugang/tambas/TAMBAS_USER)`. Deshalb lehnt der Hook vor einem Werkzeug jeden
+Aufruf des Modells ab, der eine dieser Stellen nennt: `<config>/konnektor-zugang/**` und
+`<config>/skill-zugang/**` (Zugangsdaten aus brain-setup), jede Datei, die `opencode.json` mit
+`{file:…}` nennt, außer Adressen (`*.url`), jede `*.key` daneben, opencodes Anmeldungen
+(`opencode.db`, `auth.json`, `mcp-auth.json` im Datenordner) und die Passwörter der lokalen Dienste
+(`service.json` von opencode, `~/.brain-setup/app.json`). Geprüft wird wie bei der Wissenssperre:
+Pfade in den Argumenten von `read`, `glob`, `grep`, `list`, im Befehl der Shell (auch relativ zum
+Arbeitsordner, nach `cd`, mit `~`, `$HOME`, `%APPDATA%`, Mustern mit `*`), im Code von `execute`
+und im Inhalt eines Skripts, das das Modell schreibt; dazu eine Suche durch einen Ordner darüber
+(`grep -r`, `rg`, `xargs`, `-exec`, das Werkzeug `grep`). Die Namen der beiden Ordner genügen.
+`opencode.json` selbst bleibt lesbar (es enthält nur `{file:…}`). Die Ablehnung sagt dem Modell, was
+das ist und dass es dem Nutzer sagen soll, was nicht geht. Nicht betroffen: ein Skill-Skript, das
+seine Datei selbst liest (`tambas.py` liest `skill-zugang/tambas.env` als Prozess), und opencode,
+das `{file:…}` in die Köpfe eines Konnektors setzt. Die Sperre gilt auch mit `protect: false`.
+
 Einstellen lässt sich alles in den Optionen des Plugins (`opencode.json`):
 
 | Option | Wirkung |

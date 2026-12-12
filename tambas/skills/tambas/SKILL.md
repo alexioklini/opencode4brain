@@ -11,9 +11,9 @@ TAMBAS runs on IBM i. Access goes through a SQL Server and its linked server to 
 
 It wraps DB2 SQL into `OPENQUERY`, escapes quotes, shows German field descriptions and exports CSV/JSON. Below, `tambas` means this command.
 
-**Access data** (server, linked server, user, password or Windows sign-in) is entered by the user in Brain Agent under Skills → TAMBAS → Zugangsdaten and stays on this device. If the script says there is no access data, or that it works on Windows only, tell the user exactly that and stop: never look for a password, never install anything (no `pip install`), never use another Python. Never print or repeat access data.
+**Access data** (server, linked server, user, password or Windows sign-in) is entered by the user in Brain Agent under Skills → TAMBAS → Zugangsdaten and stays on this device. If the script says there is no access data, that it works on Windows only, or that the connection failed, tell the user exactly that in one sentence and stop: no second try with other options, drivers or servers, never look for a password or read the access data, never install anything (no `pip install`), never use another Python. Never print or repeat access data.
 
-If this chat has the connector TAMBAS (tools `tambas_query`, `tambas_tables`, …), use it instead of this script: read `tambas_guide` once, write plain DB2 SQL (it adds `OPENQUERY` itself); the DB2 and result rules below apply the same.
+If this chat has the connector TAMBAS (tools `tambas_query`, `tambas_tables`, …), use it instead of this script: read `tambas_guide` once, write plain DB2 SQL (it adds `OPENQUERY` itself); the DB2 and result rules below apply the same. If the connector is on but does not work (a system line says so, or its tools are missing), tell the user and stop – nothing in its place, not this script either.
 
 Check access first: `tambas libs`, then `tambas tables --schema H010DTA --search MW`.
 

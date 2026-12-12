@@ -501,6 +501,15 @@ Where the model puts files, told to it with every request, also to a local model
   where the file belongs. This uses opencode's hook before a tool runs: no fork, no tool of the
   plugin's own. What a shell command or a script writes cannot be held back that way; there only
   the note counts. A chat whose directory is unknown is not restricted.
+- **Stored login data is never read by the model** (since 0.22.4, `src/zugang.js`, also with
+  `protect: false`): a call of the model's own tools that names `<config>/konnektor-zugang/…`,
+  `<config>/skill-zugang/…`, a key that `opencode.json` names with `{file:…}` (not the `*.url`
+  addresses), a `*.key` beside it, opencode's sign-ins (`opencode.db`, `auth.json`,
+  `mcp-auth.json`) or the passwords of the local services (`service.json`, `~/.brain-setup/app.json`)
+  is refused – in the arguments, in a shell command (relative, after `cd`, `~`, `$HOME`, `*`), in
+  code mode, in a script the model writes, and a search through a folder above them. The model
+  reads that this is login data it never reads, and to tell the user what does not work. A
+  skill's script still reads its own file as a process ([PII](docs/pii-schutz.md), section 4.2).
 - **A document of the user stays the user's.** What a script takes out of one belongs beside
   that document, not into the helper folder (the note and the office skill say so): there it is
   searched in full.
@@ -793,9 +802,14 @@ connectors (MCP servers) take part in the one chat and its subagents. The level 
 (off, on request, always) comes from `brain-faehigkeiten.json`, which brain-setup writes.
 
 The choice is kept in the session's own rules (`permissions`) and nowhere else. The plugin has no
-hook and no tool: opencode itself tells the model what changed in a message it appends, so system
-text, tool list and every earlier message stay as they were and the model's cache holds
-([measurements](docs/plan-skills-konnektoren-0-ergebnis.md)).
+tool, and the choice needs no hook: opencode itself tells the model what changed in a message it
+appends, so system text, tool list and every earlier message stay as they were and the model's
+cache holds ([measurements](docs/plan-skills-konnektoren-0-ergebnis.md)). Since 1.0.4 the server
+half tells the model when a connector that is on in the chat cannot be reached or needs a sign-in
+(opencode shows the model nothing then, only the tools are missing): one line in the session's
+entry `konnektoren`, brought in step before each message with opencode's state of the connectors –
+tell the user, stop, no other way (beta 113: Rhapsody 4.1 searched the configuration and ran `curl`
+instead; measured locally on 12.12.2026 against an unreachable connector: before 16–30 calls and 1–5 detours per chat, after 0 calls in every run). A change is appended, the start stays.
 
 ```sh
 opencode plugin add "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.0::path:konnektoren"
@@ -849,7 +863,7 @@ gets as a connector through the manifest of brain-setup. A model can only read (
 can start on. Python standard library only. Start, tools, data, events and the piece for the
 manifest: [`demo-bank/README.md`](demo-bank/README.md).
 
-[`tambas/`](tambas) holds **opencode-tambas** (own version 1.0.0, tags `tambas-v<version>`): the skill
+[`tambas/`](tambas) holds **opencode-tambas** (own version 1.0.1, tags `tambas-v<version>`; since 1.0.1 a failed connection ends in one message that tells the model to stop, and a connector that is on but not reachable is not replaced by the script): the skill
 `tambas` (Windows only) for read-only queries against the TAMBAS core banking system through SQL Server
 and its linked server (`OPENQUERY`), with the schema knowledge in `references/` and pyodbc for Python 3.12
 x64 (`scripts/vendor/`, MIT); it runs on the office Python of opencode4brain, the ODBC driver must be on
@@ -1007,6 +1021,7 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 | `src/tui.js`, `src/gui.js` | review dialog, `/pii`, `/pii-modus`, `/pii-status`, `/moa`, `/feedback`, `/wissen` (the app's chat: `setup/ui/pii.js`) |
 | `src/wissen.js` | `/wissen`: running `wiki.py chat` and the two groups (inlined into `dist/tui.js` and `dist/gui-experimental.cjs`, not into the app) |
 | `src/office.js` | Office and PDF files: where the environment lies, what has to be set up, fetching and checking the packages, copying the skill (inlined into `dist/server.js`) |
+| `src/zugang.js` | the lock on stored login data: which places, how a tool call names them, the refusal (inlined into `dist/server.js`) |
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |
 | `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |

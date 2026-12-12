@@ -115,9 +115,25 @@ def connect(creds, driver, timeout):
     try:
         return pyodbc.connect(conn_str, timeout=timeout, readonly=True)
     except pyodbc.Error as exc:
-        available = ', '.join(pyodbc.drivers()) or '(none found)'
-        sys.exit('Connection failed: %s\nDriver tried: %s\nAvailable ODBC drivers: %s'
-                 % (exc, driver, available))
+        sys.exit(connection_failed(exc, driver, pyodbc.drivers, password))
+
+
+def connection_failed(exc, driver, drivers, password=''):
+    """The message when no connection could be made: what failed, and that the model stops there.
+    Until 1.0.0 it listed the ODBC drivers after every error – Rhapsody 4.1 and Canto 4 then tried
+    them one after the other against a server that was not there (beta 113, win-test: 5 failed calls)."""
+    text = str(exc).replace(password, '***') if password else str(exc)
+    stop = (' Tell the user in one sentence that TAMBAS could not be reached and why, and stop: no other '
+            'driver, server, option or Python, no reading of the access data or of this script. The user '
+            'checks the access data in Brain Agent: Skills -> TAMBAS -> Zugangsdaten.')
+    if 'IM002' in text or 'Data source name not found' in text:
+        try:
+            available = ', '.join(drivers()) or '(none found)'
+        except Exception:
+            available = '(unknown)'
+        return ('Connection failed: the ODBC driver "%s" of the access data is not installed '
+                '(installed: %s).%s' % (driver, available, stop))
+    return 'Connection failed: %s.%s' % (text.strip().rstrip('.'), stop)
 
 
 def require_ident(value, label):

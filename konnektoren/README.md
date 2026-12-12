@@ -53,11 +53,27 @@ Unteragenten heraus gilt die oberste Sitzung als der Chat.
 
 ## Der Anfang der Unterhaltung bleibt gleich
 
-Das Plugin hat keinen Hook und kein Werkzeug für das Modell. Nach einer Änderung der Regeln hängt
-opencode selbst vor der nächsten Nachricht eine Mitteilung an (`<system-update>`); Systemtext,
-Werkzeugliste und alle früheren Nachrichten bleiben Zeichen für Zeichen gleich. So bleibt der Cache
-des Modells erhalten (Messung: [`docs/plan-skills-konnektoren-0-ergebnis.md`](../docs/plan-skills-konnektoren-0-ergebnis.md), Punkt 7).
+Das Plugin hat kein Werkzeug für das Modell, und für die Wahl braucht es keinen Hook. Nach einer
+Änderung der Regeln hängt opencode selbst vor der nächsten Nachricht eine Mitteilung an
+(`<system-update>`); Systemtext, Werkzeugliste und alle früheren Nachrichten bleiben Zeichen für
+Zeichen gleich. So bleibt der Cache des Modells erhalten (Messung:
+[`docs/plan-skills-konnektoren-0-ergebnis.md`](../docs/plan-skills-konnektoren-0-ergebnis.md), Punkt 7).
 Ein Test hält das fest (`test/halves.test.mjs`).
+
+## Ein Konnektor, der nicht geht (ab 1.0.4)
+
+Ist ein Konnektor im Chat dabei, aber nicht verbunden, fehlen seine Werkzeuge einfach; opencode
+sagt dem Modell sonst nichts. In Beta 113 suchten Rhapsody 4.1 und Canto 4 dann nach den
+Werkzeugen, lasen Konfiguration und Plugins, starteten Skripte und `curl` – einmal mit den
+gespeicherten Zugangsdaten. Seit 1.0.4 schreibt die Server-Hälfte vor jeder Nachricht eine Zeile in
+den Eintrag `konnektoren` der Sitzung (`ctx.session.instructions.entry`, wie die Zeile zum Wissen):
+welcher dabei-geschaltete Konnektor gerade nicht erreichbar ist (`failed`) oder eine Anmeldung
+braucht (`needs_auth`), laut `ctx.mcp.list()` in diesem Moment; das Modell soll es dem Nutzer sagen
+(Konnektoren → Name → „Erneut verbinden“ bzw. „Anmelden“) und aufhören – kein Suchen, keine
+Konfiguration, keine Zugangsdaten, kein `curl`, keine Skripte, kein anderer Skill. Geschrieben wird
+nur, wenn sich die Zeile ändert; geht der Konnektor wieder, verschwindet sie. Vor der ersten
+Nachricht steht sie im Systemtext, eine spätere Änderung hängt opencode an – der Anfang bleibt.
+Ein Chat, in dem alles verbunden ist, bekommt nichts. Die Zeile: `konnModelNote` in `src/core.js`.
 
 ## Installation
 
@@ -75,16 +91,16 @@ Plugin nach `~/.config/opencode/plugins/opencode-konnektoren/`. Danach opencode 
 | Gemeinsame Logik: Stufen lesen, Regeln zusammenführen, Chat und Unteragenten | `src/core.js` |
 | Terminal: die zwei Befehle und die Liste | `src/tui.js` → `tui.js` |
 | Desktop: die zwei Befehle und das Fenster; die Datei mit den Stufen liest der Hauptprozess | `src/gui.js` → `gui-experimental.cjs` |
-| Dienst: hält nur eine Kopie des Plugins geladen | `server.js` |
+| Dienst: hält nur eine Kopie des Plugins geladen; die Zeile zu Konnektoren, die nicht gehen | `src/server.js` → `server.js` |
 
-`tui.js` und `gui-experimental.cjs` baut `node build.mjs` aus `src/` (die Logik wird eingefügt, kein
-Bundler). Beide liegen im Repository, weil eine Installation aus Git nichts baut.
+`server.js`, `tui.js` und `gui-experimental.cjs` baut `node build.mjs` aus `src/` (die Logik wird
+eingefügt, kein Bundler). Alle drei liegen im Repository, weil eine Installation aus Git nichts baut.
 
 ## Prüfen
 
 ```sh
 npm run check                              # Logik und beide Hälften gegen Attrappen
-node build.mjs --check                     # tui.js und gui-experimental.cjs entsprechen src/
+node build.mjs --check                     # server.js, tui.js und gui-experimental.cjs entsprechen src/
 node dev/probe.mjs /pfad/zu/leerem/Ordner  # gegen ein echtes opencode, etwa eine Minute
 ```
 

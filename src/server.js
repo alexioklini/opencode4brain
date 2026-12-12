@@ -82,12 +82,39 @@ const plugin = {
     const shellNote = options.shellNote === false ? "" : piiShellNote(piiPlatform())
     // Paths told to the model: on Windows with `/`, which Git Bash, PowerShell and the file tools take.
     const shown = (file) => (process.platform === "win32" ? String(file).replace(/\\/g, "/") : String(file))
+    // Stored login data is never read by the model's own tools (zugang.js), with or without the
+    // PII protection; the chat's folder comes from opencode (relative paths of the shell).
+    const lock = createZugangLock({ fs, env: process.env, home: os.homedir(), configFiles: piiConfigFiles(process.env, os.homedir()) })
+    const chatFolders = new Map()
+    async function chatFolder(sessionID) {
+      if (!sessionID) return ""
+      if (chatFolders.has(sessionID)) return chatFolders.get(sessionID)
+      let directory = ""
+      try {
+        const session = await ctx.session.get({ sessionID })
+        directory = String((session && ((session.location && session.location.directory) || session.directory)) || "")
+      } catch {
+        return ""
+      }
+      if (chatFolders.size > 500) chatFolders.clear()
+      chatFolders.set(sessionID, directory)
+      return directory
+    }
+    async function lockCheck(input) {
+      const name = String((input && (input.tool || input.name)) || "")
+      // Relative paths count against the chat's folder (asked from opencode once per session).
+      return lock.check(name, input && input.input, await chatFolder(input && input.sessionID))
+    }
     if (options.protect === false) {
       if (shellNote) {
         await ctx.session.hook("context", (input) => {
           if (Array.isArray(input.system)) input.system.push({ type: "text", text: shellNote })
         })
       }
+      await ctx.tool.hook("execute.before", async (input) => {
+        const why = await lockCheck(input)
+        if (why) throw new Error(why)
+      })
       return
     }
     const configured = Boolean(options.vaultURL && options.vaultKey)
@@ -540,6 +567,9 @@ const plugin = {
     })
 
     await ctx.tool.hook("execute.before", async (input) => {
+      // Stored login data first: the model reads why it may not, before anything else happens.
+      const locked = await lockCheck(input)
+      if (locked) throw new Error(locked)
       // A tool that may add, move or delete files: the names are read again for the next request.
       if (!READ_ONLY_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) listed.clear()
       // A write tool outside the allowed folders is refused; the model reads why and where to.
