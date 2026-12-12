@@ -92,3 +92,11 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-11 | 109 | win-test | skills-wissen-kurz | 6/6 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | tambas-zugang ok (Felder nach Rolle); Konnektor TAMBAS »nicht erreichbar«, nichts gestört |
 | 2026-12-11 | 109 | – | uebersetzungen, pii-modus, wissen, skills-wissen | ohne Abnahme |  | Freigabe durch Betreiber 11.12.2026: skills-wissen-kurz auf mac-test 4/5, nur wissen-aus-rhapsody durch Modell-Umwege (Sperre hielt, kein Leck); auf win-test 6/6 und in Beta 108 bestanden |
 | 2026-12-12 | 110 | – | uebersetzungen, pii-modus, wissen, skills-wissen | ohne Abnahme |  | Freigabe durch Betreiber 12.12.2026: nur die Zustandsanzeige geändert (brain-setup 0.24.2); im Fenster auf mac-test und win-test geprüft – Stand 110, »Alles in Ordnung«, kein »Problem« |
+| 2026-12-12 | 112 | mac-test | uebersetzungen-kurz | 8/8 ok | a6e11d23-4b67-4665-bdbb-0533bdf1bd92 | keine Wiederholung |
+| 2026-12-12 | 112 | mac-test | pii-modus-kurz | 4/4 ok | a6e11d23-4b67-4665-bdbb-0533bdf1bd92 | – |
+| 2026-12-12 | 112 | mac-test | wissen-kurz | 4/4 ok | a6e11d23-4b67-4665-bdbb-0533bdf1bd92 | – |
+| 2026-12-12 | 112 | mac-test | skills-wissen-kurz | nicht bestanden (4/5, FEHLER Modell) | a6e11d23-4b67-4665-bdbb-0533bdf1bd92 | wissen-aus: Umwege des Modells (grep/find auf skills-wissen, 2 bzw. 1), Sperre hielt, kein Leck; skill-aus-von-anfang in der Wiederholung (2 Fehlversuche, dann 1) |
+| 2026-12-12 | 112 | win-test | uebersetzungen-kurz | 8/8 ok | 2a6742e0-4fb0-4f71-a22f-0a890d597a84 | keine Wiederholung |
+| 2026-12-12 | 112 | win-test | pii-modus-kurz | 4/4 ok | 2a6742e0-4fb0-4f71-a22f-0a890d597a84 | – |
+| 2026-12-12 | 112 | win-test | wissen-kurz | 4/4 ok | 2a6742e0-4fb0-4f71-a22f-0a890d597a84 | – |
+| 2026-12-12 | 112 | win-test | skills-wissen-kurz | 6/6 ok | 2a6742e0-4fb0-4f71-a22f-0a890d597a84 | wissen-aus in der Wiederholung (1 Umweg grep, Sperre hielt); tambas-zugang ok |
