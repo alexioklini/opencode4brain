@@ -1,31 +1,31 @@
 {
   "program": {
-    "version": "1.2.1",
+    "version": "1.2.2",
     "note": "brain-mail (brain-mail/, Go): the user's own mail and calendar, read-only – Outlook classic over COM on Windows, Apple Mail and Calendar on the Mac, Microsoft Graph as an option; one zip per platform in the release mail-kalender-bin-v<version>, filled by build.mjs",
     "files": {
       "darwin-arm64": {
-        "name": "brain-mail-1.2.1-darwin-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.1/brain-mail-1.2.1-darwin-arm64.zip",
-        "sha256": "8721288523409a86902b7531027b9682e8157dde1aee7e6655c6298d9c9c62ce",
-        "size": 3032408
+        "name": "brain-mail-1.2.2-darwin-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.2/brain-mail-1.2.2-darwin-arm64.zip",
+        "sha256": "18d25f258d0940e9a5aedd719e3caf38a01e9e79982cc6d1ead7df92adbf6c82",
+        "size": 3033675
       },
       "darwin-x64": {
-        "name": "brain-mail-1.2.1-darwin-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.1/brain-mail-1.2.1-darwin-x64.zip",
-        "sha256": "9f28a35045aafa4a02e1e2baed0ff774b517ecc65737fe7c98223530b3dd5b49",
-        "size": 3416108
+        "name": "brain-mail-1.2.2-darwin-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.2/brain-mail-1.2.2-darwin-x64.zip",
+        "sha256": "9493d6feda3b3675dbf36e9a7654a93e71df74273630e0e3d729d1c2594e0b42",
+        "size": 3417657
       },
       "windows-x64": {
-        "name": "brain-mail-1.2.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.1/brain-mail-1.2.1-windows-x64.zip",
-        "sha256": "ba4998981d1786d9dda314a8499b8d007a1f86f8f716052e469269516535121f",
-        "size": 3406691
+        "name": "brain-mail-1.2.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.2/brain-mail-1.2.2-windows-x64.zip",
+        "sha256": "bff0d00a9193ebeadedb7fc13d041bebe987205e93a9154d18d6d96ec5d1f702",
+        "size": 3408622
       },
       "windows-arm64": {
-        "name": "brain-mail-1.2.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.1/brain-mail-1.2.1-windows-arm64.zip",
-        "sha256": "68da2972f4f52a044061614a8258b335afeefbd28f494eefc9043393b95736cf",
-        "size": 3029541
+        "name": "brain-mail-1.2.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-bin-v1.2.2/brain-mail-1.2.2-windows-arm64.zip",
+        "sha256": "175cf76c6a2d137b6d0a658f3ed9e9ceee7f1a9ee30b611a7aebea9d7e86f9bd",
+        "size": 3032995
       }
     }
   }
