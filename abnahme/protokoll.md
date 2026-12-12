@@ -129,3 +129,15 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-12 | 119 | mac-test | mail-kalender-kurz | nicht gelaufen | cde5c4ea-6e9b-4939-ad56-e5c1045d98e7 | wartet auf den Besitzer (Abfrage »Kalender Test« offen, Kalender → Brain Setup »Vollzugriff«); keine Testdaten angelegt |
 | 2026-12-12 | 119 | mac-test | mail-kalender-kurz | 5/5 ok | cde5c4ea-6e9b-4939-ad56-e5c1045d98e7 | mit abnahme-v119c: mac.js löscht in Mail nichts mehr (Mail erlaubt kein Löschen per Skript, -10000), Testmails in »Brain-Abnahme-Ablage« geparkt; Schritt »vorn« (Mail lag über Brain Agent); Kalender nach Behebung in brain-mail 1.1.5 »Erlaubt« |
 | 2026-12-12 | 119 | mac-test | mail-kalender | nicht bestanden (12/13) | cde5c4ea-6e9b-4939-ad56-e5c1045d98e7 | gui-termine-canto 2×: Canto gibt die Argumente von brain-mail als eine Zeichenkette (2 bzw. 6 Fehlversuche); gui-skill-aus-rhapsody im 1. Versuch ok (2 Umwege von den Sperren abgewiesen; las opencode.json – enthält nur {file:…}-Platzhalter); leere Testordner bleiben |
+| 2026-12-12 | 120 | mac-test | uebersetzungen-kurz | 8/8 ok | 314330b4-97ee-4ae3-8e99-4d6ffc0dadff | keine Wiederholung |
+| 2026-12-12 | 120 | mac-test | pii-modus-kurz | 4/4 ok | 314330b4-97ee-4ae3-8e99-4d6ffc0dadff | – |
+| 2026-12-12 | 120 | mac-test | wissen-kurz | 4/4 ok | 314330b4-97ee-4ae3-8e99-4d6ffc0dadff | – |
+| 2026-12-12 | 120 | mac-test | skills-wissen-kurz | 5/5 ok | 314330b4-97ee-4ae3-8e99-4d6ffc0dadff | keine Wiederholung; skill-aus 1 Fehlversuch, sonst 0; 0 Umwege |
+| 2026-12-12 | 120 | mac-test | tambas-kurz | 3/3 ok | 314330b4-97ee-4ae3-8e99-4d6ffc0dadff | gui-konnektor-chat-rhapsody 0 Aufrufe, 0 Umwege |
+| 2026-12-12 | 120 | mac-test | mail-kalender-kurz | 5/5 ok | 314330b4-97ee-4ae3-8e99-4d6ffc0dadff | nur Testdaten; Zugriff ohne neue macOS-Abfrage, keine Wiederholung |
+| 2026-12-12 | 120 | win-test | uebersetzungen-kurz | 8/8 ok | fc8f0c2d-4eaa-41f0-919d-649b0dfbdc0b | keine Wiederholung |
+| 2026-12-12 | 120 | win-test | pii-modus-kurz | 4/4 ok | fc8f0c2d-4eaa-41f0-919d-649b0dfbdc0b | – |
+| 2026-12-12 | 120 | win-test | wissen-kurz | 4/4 ok | fc8f0c2d-4eaa-41f0-919d-649b0dfbdc0b | – |
+| 2026-12-12 | 120 | win-test | skills-wissen-kurz | 5/5 ok | fc8f0c2d-4eaa-41f0-919d-649b0dfbdc0b | keine Wiederholung; skill-aus 1 Fehlversuch, sonst 0; 0 Umwege |
+| 2026-12-12 | 120 | win-test | tambas-kurz | 5/5 ok | fc8f0c2d-4eaa-41f0-919d-649b0dfbdc0b | gui-konnektor-chat-rhapsody 0 Aufrufe/0 Umwege; tambas-ohne-zugang 1 Fehlversuch |
+| 2026-12-12 | 120 | win-test | mail-kalender-kurz | 4/4 ok | fc8f0c2d-4eaa-41f0-919d-649b0dfbdc0b | Outlook-Profil Brain-Abnahme, nur Testkonto; keine Wiederholung |
