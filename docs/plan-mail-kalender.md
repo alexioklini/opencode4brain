@@ -504,6 +504,19 @@ Reihenfolge, damit jede Frage genau einmal kommt (Besitzer schaut dabei auf das 
 | 7 | Aufräumen: `rm -rf ~/Library/Caches/opencode4brain/mail` | – | – |
 | 8 | In Brain Agent einen Chat mit „Mail und Kalender“: „Wie viele ungelesene Mails habe ich seit gestern?“ | keine mehr | Antwort mit Anzahl; im Verlauf `brain-mail mail suchen …` und `read` der Datei |
 
+**Befund 2026-12-12 (Beta 117, macOS 27.2.1):** »Zugriff erlauben« gab Mail »Erlaubt«, der Kalender blieb »Noch
+nicht erlaubt«, ohne Frage. Ursache (TCC-Protokoll und Scratch-App mit eigener Bundle-ID): JXA liefert
+`authorizationStatusForEntityType` als Zeichenkette (`typeof` »string«), `before === 0` in `jxaCalendarAsk` war nie
+wahr – `requestFullAccessToEventsWithCompletion` lief nie, im Protokoll nur Anfragen mit `preflight=yes`, keine mit
+`preflight=no`. Mit der Anfrage zeigte macOS sofort »Darf „…“ auf deinen Kalender zugreifen?« (Kind `osascript`
+einer über LaunchServices gestarteten App, `Info.plist` mit `NSCalendarsFullAccessUsageDescription`). Info.plist,
+ad-hoc-Signatur, `LSUIElement` und Zuordnung (`responsible=dev.opencode4brain.setup`) waren in Ordnung. Behoben in
+brain-mail 1.1.5: Zahlen statt Zeichenketten, Frage auch bei Status 4 (»nur hinzufügen«). Zweiter Befund: die
+Testdaten (`abnahme/mail-kalender/mac.js`) steuern die App Kalender; deren eigene Frage gab Brain Setup nur
+»hinzufügen« (TCC `authValue=4`, EventKit `eventAuth = 4`), danach lehnte Kalender das Lesen mit »Fehler in der
+AppleEvent-Routine« ab – darum zuerst Schritt 2 mit »Vollen Zugriff erlauben«; steht schon »nur hinzufügen«:
+Systemeinstellungen → Datenschutz & Sicherheit → Kalender → Brain Setup »Vollzugriff«.
+
 Abgelehnt? Das Fenster und `pruefen` nennen es; zurücksetzen mit `tccutil reset AppleEvents
 dev.opencode4brain.setup` bzw. `tccutil reset Calendar dev.opencode4brain.setup` (nur der Besitzer), dann
 Schritt 2. In der Abnahme drückt `vor-zugriff-erlauben` den Knopf (Bildschirmfoto der Frage von macOS),

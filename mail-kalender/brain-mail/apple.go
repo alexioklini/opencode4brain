@@ -720,13 +720,22 @@ func calendarText(code string, asked bool) string {
 }
 
 // jxaCalendarAsk: the request of jxaEvents and jxaAccess – asks for full access when not asked yet
-// (macOS shows its dialog; up to 2 minutes) and tells how it went: status before, status after,
-// milliseconds. A request macOS refuses without asking ends at once.
+// or when only write access is given (macOS shows its dialog; up to 2 minutes) and tells how it
+// went: status before, status after, milliseconds. A request macOS refuses without asking ends at
+// once.
+//
+// The status is a number only through Number(): JXA hands EKAuthorizationStatus over as a string
+// ("0", typeof "string" – measured on mac-test, macOS 27.2.1, 2026-12-12), so `before === 0`
+// was never true, the request was never sent (no TCC request with preflight=no, no dialog) and
+// »Zugriff erlauben« left the calendar »not asked«; `st[1] !== 3` turned every read away as well.
 const jxaCalendarAsk = `
+function calendarStatus() {
+	return Number($.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent));
+}
 function calendarAsk(store, ask) {
-	const before = $.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent);
+	const before = calendarStatus();
 	const t0 = Date.now();
-	if (before === 0 && ask) {
+	if ((before === 0 || before === 4) && ask) {
 		let done = false;
 		store.requestFullAccessToEventsWithCompletion(function (granted, error) { done = true; });
 		const until = $.NSDate.dateWithTimeIntervalSinceNow(120);
@@ -734,7 +743,7 @@ function calendarAsk(store, ask) {
 			$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.2));
 		}
 	}
-	const after = $.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent);
+	const after = calendarStatus();
 	return [before, after, Date.now() - t0];
 }
 `

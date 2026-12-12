@@ -308,7 +308,9 @@ def clear_results(since):
                 pass
 
 
-PROMPTS = re.compile(r"-1743|nicht erlaubt|not authorized|keine-berechtigung|Zugriff|zuzugreifen|-1712|timed out|keine Antwort in", re.I)
+# -10000 »Fehler in der AppleEvent-Routine«: Calendar refuses a script of »Brain Setup« that may only add
+# events (write access, which Calendar's own question gives – mac-test 2026-12-12); full access first
+PROMPTS = re.compile(r"-1743|-10000|AppleEvent-Routine|nicht erlaubt|not authorized|keine-berechtigung|Zugriff|zuzugreifen|-1712|timed out|keine Antwort in", re.I)
 
 
 def prompt_hint(text):
@@ -320,7 +322,7 @@ def prompt_hint(text):
         return (text + " – eine Abfrage von macOS ist offen oder wurde abgelehnt: vor-zugriff-erlauben laufen lassen "
                 "(Skills → Mail und Kalender → »Zugriff erlauben«) und in der VM bei »„Brain Setup“ möchte …« »Erlauben« bzw. "
                 "»Vollzugriff erlauben« wählen, oder unter Systemeinstellungen → Datenschutz & Sicherheit → Automation/Kalender "
-                "Brain Setup erlauben, dann den Fall wiederholen")
+                "Brain Setup erlauben (Kalender: »Vollzugriff«, nicht nur »Hinzufügen«), dann den Fall wiederholen")
     return (text + " – Outlook fragt vielleicht »Ein Programm versucht, auf … zuzugreifen«: in der VM »Zulassen« wählen "
             "(oder Outlook ist beschäftigt: offenes Fenster in Outlook schließen), dann den Fall wiederholen")
 

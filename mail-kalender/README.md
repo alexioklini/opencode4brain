@@ -59,6 +59,15 @@ fragt **brain-mail selbst nach einer Freigabe** (`brain-mail/freigabe.go`): ohne
 Auf dem Mac gibt brain-mail das Zeichen und die Sitzungs-ID an Brain Setup weiter (Socket und
 `apple-zugriff`); Brain Setup führt ohne gültiges Zeichen kein Skript für Mail oder Kalender aus.
 
+Seit brain-mail 1.1.5 (Plugin 1.0.6, mit brain-setup 0.24.8) fragt **»Zugriff erlauben« wirklich nach dem
+Kalender**: JXA gibt den Status von EventKit als Zeichenkette zurück (`"0"`), der Vergleich `before === 0` war nie
+wahr und die Anfrage ging nie an macOS (mac-test, Beta 117: keine TCC-Anfrage ohne `preflight`, keine Frage,
+Kalender blieb »Noch nicht erlaubt«; auch jedes Lesen endete als `STATUS`). Jetzt rechnet das Skript mit Zahlen
+(`calendarStatus()` in `brain-mail/apple.go`) und fragt auch bei »nur hinzufügen« (Status 4) nach vollem Zugriff.
+Wichtig: Ein Skript, das die App **Kalender** über AppleScript steuert, lässt Kalender selbst fragen – diese Frage
+gibt nur das Hinzufügen von Terminen (Status 4); Kalender lehnt danach jedes Lesen mit »Fehler in der
+AppleEvent-Routine« (-10000) ab. Darum zuerst »Zugriff erlauben« (»Vollen Zugriff erlauben«), dann erst Testdaten.
+
 ## Bauen und veröffentlichen
 
 ```sh

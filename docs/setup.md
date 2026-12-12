@@ -1799,7 +1799,10 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   mit gültiger Freigabe aus, die brain-mail mit der Sitzungs-ID in der Anfrage mitschickt (`freigabe`,
   `sitzung`; Arten `chat`, `setup`, `abnahme` nur bei Testsperre); sonst Exit 5 mit dem Satz »Mail und
   Kalender ist in diesem Chat ausgeschaltet …« – ein Skript, das das Modell selbst schreibt, bekommt so den
-  Zugriff von „Brain Setup“ nicht. Plan, Wege, Testablauf: [`plan-mail-kalender.md`](plan-mail-kalender.md).
+  Zugriff von „Brain Setup“ nicht. **0.24.8** gehört zu brain-mail 1.1.5 (Plugin 1.0.6): erst damit fragt
+  „Zugriff erlauben“ wirklich nach dem Kalender (der Vergleich im Skript sah den Status von EventKit als
+  Zeichenkette und schickte nie eine Anfrage; die App selbst war richtig eingerichtet). Plan, Wege,
+  Testablauf: [`plan-mail-kalender.md`](plan-mail-kalender.md).
 - **TAMBAS** (seit 0.24.3 aus dem Plugin `opencode-tambas`, `tambas/`; bis Plugin 0.22.2 aus
   opencode4brain): Skill `tambas` nur unter Windows, Vorgabe „Auf Anfrage“
   (`faehigkeiten.skills.tambas`). Der Konnektor TAMBAS bleibt unter `config.settings` des Manifests
