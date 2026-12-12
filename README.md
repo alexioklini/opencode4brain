@@ -861,6 +861,13 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
+[`mail-kalender/`](mail-kalender) holds a **prototype, not released**: the user's own mail and calendar
+for chats and agents, read-only. One program, `brain-mail` (Go; Outlook classic over COM on Windows,
+Apple Mail and Calendar on the Mac, Microsoft Graph as an option), plus the draft skill
+[`skills/mail-kalender/`](skills/mail-kalender/SKILL.md) (not yet installed by any plugin). Results go
+into a file the model reads with `read`, so the PII check is the full one. Plan, comparison, test
+procedures for the VMs: [`docs/plan-mail-kalender.md`](docs/plan-mail-kalender.md).
+
 ## Setting a device up and bringing it up to date: brain-setup
 
 [`setup/`](setup/) holds **brain-setup** for macOS and Windows: an app with an icon in the menu

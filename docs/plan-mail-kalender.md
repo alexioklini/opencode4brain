@@ -1,0 +1,404 @@
+# Plan: eigene Mails und Kalender in Brain Agent
+
+Stand 12.12.2026 · Entwurf mit Prototyp (`mail-kalender/`, `skills/mail-kalender/`), nichts
+veröffentlicht. Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
+**eigenen** Mails und den **eigenen** Kalender lesen; später Entwürfe und Termine mit Bestätigung,
+zuletzt Auslöser wie „neue Mail“.
+
+## 1. Empfehlung in Kürze
+
+1. **Skill + eigenes Programm `brain-mail`**, kein Werkzeug im Plugin und in Phase 1–2 kein
+   Konnektor. Das Programm ist **ein Go-Programm je Plattform** (wie brain-setup und
+   tambas-konnektor), ohne Python, ohne Installation durch den Benutzer.
+2. **Windows: Outlook (klassisch) über sein Objektmodell (COM)** als Hauptweg. Es braucht keine
+   App-Registrierung, keine Zustimmung eines Administrators und keine Eingaben – es nutzt das
+   Outlook, das am Gerät schon angemeldet ist, samt Offline-Kopie.
+   **Microsoft Graph** ist im Programm als zweiter Weg vorhanden und wird erst eingeschaltet, wenn die
+   Bank-IT eine App-Registrierung mit Zustimmung bereitstellt (oder wenn „neues Outlook“ kommt).
+3. **macOS: Apple Mail über AppleScript, Kalender über EventKit.** Beides fragt macOS einmal je
+   Gerät; eine MDM-Vorgabe (PPPC-Profil) der Bank kann die Fragen vorab beantworten.
+4. **Ergebnisse gehen in eine Datei, das Modell liest sie mit `read`** – so gilt die volle
+   PII-Prüfung (Namen eingeschlossen), nicht nur die Musterprüfung der Shell.
+5. **Phase 1 nur lesen.** Senden, Antworten, Zusagen gibt es im Programm nicht. Phase 2 legt nur
+   **Entwürfe** an (Outlook-Ordner „Entwürfe“), abgeschickt wird in Outlook von Hand.
+6. **Phase 3 (Auslöser „neue Mail“)** braucht einen Konnektor, weil Agenten nur auf Ereignisse von
+   Konnektoren starten. Dafür bekommt dasselbe Programm den Befehl `brain-mail mcp` (lokaler
+   stdio-Konnektor mit Ereignissen); das Lesen der Mail bleibt beim Skill.
+7. Verteilt wird alles über das Manifest als eigenes Plugin `mail-kalender` (Stufe „Auf Anfrage“).
+
+## 2. Ausgangslage
+
+| | Windows (Bank) | macOS |
+|---|---|---|
+| Mailprogramm | Outlook klassisch (Microsoft 365 Apps), Exchange Online | Apple Mail, Kalender; vereinzelt Outlook für Mac |
+| Anmeldung | Entra ID, Gerät in Entra ID, SSO (WAM/PRT) | Konto in Mail/Internetaccounts |
+| Rechte | keine Administratorrechte | keine Administratorrechte |
+| Shell des Modells | Git Bash (Pfade mit `/`) | zsh |
+
+Verbindliche Regeln dieses Projekts: neue Fähigkeiten = lokales Programm + Skill
+(keine eigenen Werkzeuge); was zum Modell geht, wird gedeckt (PII-Grundsatz, [pii-schutz.md](pii-schutz.md)); Umschalten je
+Chat muss cache-stabil sein; Oberfläche ohne Interna; alles wird von brain-setup installiert,
+aktualisiert und verwaltet – keine Handarbeit am Gerät.
+
+## 3. Wege unter Windows
+
+| | Outlook-Objektmodell (COM) | Microsoft Graph | EWS | IMAP/SMTP |
+|---|---|---|---|---|
+| Voraussetzung | Outlook klassisch installiert, Profil eingerichtet | App-Registrierung in Entra ID, **Administrator-Zustimmung** für `Mail.Read`, `Calendars.Read` (delegiert) | – | – |
+| Anmeldung | die von Outlook (nichts zu tun) | einmal im Browser; auf einem Entra-Gerät meist ohne Rückfrage (SSO) | – | bei Exchange Online nur OAuth (Basic Auth seit 2022 aus) |
+| Offline | ja, Offline-Kopie (Cached Mode) | nein | – | – |
+| Ohne laufendes Outlook | startet Outlook unsichtbar mit dem Standardprofil | ja | – | – |
+| Frei/Gebucht anderer | `Recipient.FreeBusy` | `getSchedule` | – | – |
+| Neues Outlook (olk.exe) | **geht nicht** (kein COM) | geht | – | – |
+| Sicherheitsabfrage | Outlook-Sicherheitsabfrage möglich (unten) | keine | – | – |
+| Zukunft | Microsoft unterstützt Outlook klassisch nach eigener Ankündigung mindestens bis 2029 | Microsofts Hauptweg | wird in Exchange Online abgeschaltet (Ankündigung: ab 1.10.2026, vollständig 2027 – Stand bei der IT prüfen) | – |
+| Urteil | **Phase 1** | **Option**, sobald die IT zustimmt | ausgeschlossen | ausgeschlossen |
+
+**WAM aus Go:** Die Windows-Anmeldung (WAM) bietet Microsoft über MSAL (.NET, C++, Python mit
+`pymsalruntime`), nicht für Go. Der Prototyp meldet deshalb im **Standardbrowser** an (Authorization
+Code mit PKCE, Rücksprung an `http://localhost:<Port>`). Auf einem Gerät in Entra ID meldet Edge
+mit dem Primary Refresh Token ohne Rückfrage an; Chrome nur mit der Richtlinie bzw. Erweiterung
+für Windows-Konten. Ersatzweg: Gerätecode (`brain-mail anmelden --geraetecode`) – den sperren viele
+Banken per Conditional Access. Ein echter WAM-Weg wäre ein kleines .NET-Hilfsprogramm oder MSAL
+Python in der gemeinsamen Umgebung; erst nötig, wenn der Browserweg in der Bank nicht trägt.
+
+### 3.1 Outlook-Sicherheitsabfrage („Object Model Guard“)
+
+Liest ein fremdes Programm Adressen, den Text einer Mail oder sendet es, zeigt Outlook
+„Ein Programm versucht, auf E-Mail-Adressinformationen zuzugreifen, die in Outlook gespeichert sind …“
+mit „Zulassen“ für 1–10 Minuten. Outlook verzichtet darauf, wenn
+
+- das Windows-Sicherheitscenter einen **aktiven, aktuellen Virenschutz** meldet (Vorgabe
+  „Warnen, wenn der Virenschutz inaktiv oder veraltet ist“) – auf verwalteten Bankgeräten mit
+  Defender oder einem gemeldeten anderen Produkt der Normalfall; oder
+- eine **Gruppenrichtlinie** den programmgesteuerten Zugriff erlaubt
+  (`HKCU\Software\Policies\Microsoft\Office\16.0\Outlook\Security`, z. B. `PromptOOMAddressInformationAccess`,
+  `PromptOOMAddressBookAccess`, `PromptOOMSend`; Wert 2 = immer erlauben – für brain-mail nur die
+  Lese-Einträge, `PromptOOMSend` bleibt auf „fragen“ oder „verweigern“).
+
+Meldet ein Virenschutz sich nicht beim Sicherheitscenter, kommt die Frage bei jedem Lauf. Im Chat
+beantwortet der Benutzer sie; ein **Agent ohne Zuschauer** hängt dann, bis jemand antwortet.
+Deshalb ist die Frage an die IT (Abschnitt 14) Voraussetzung für Agenten. Lehnt der Benutzer ab,
+meldet brain-mail „Outlook hat den Zugriff abgelehnt …“ (`art: keine-berechtigung`).
+
+Weitere Grenzen von COM: Outlook und brain-mail müssen mit gleichen Rechten laufen (nicht eines
+„als Administrator“, sonst `0x80080005`); ein offenes Dialogfenster in Outlook blockiert Aufrufe
+(`0x80010001`, „Outlook ist gerade beschäftigt“); COM sieht nur Outlook **in derselben
+Windows-Sitzung desselben Benutzers** – ein Dienst als SYSTEM oder eine andere Sitzung sieht es nicht.
+
+## 4. Wege unter macOS
+
+| | Apple Mail (AppleScript) | Kalender (EventKit) | Outlook für Mac | Graph |
+|---|---|---|---|---|
+| Zugriff | Apple Events an Mail | Framework EventKit (über JXA) | AppleScript nur im alten Outlook für Mac, im neuen kaum | wie Windows |
+| Frage von macOS | „„Brain Agent“ möchte auf „Mail“ zugreifen …“ (Automation), einmal | „„Brain Agent“ möchte auf deinen Kalender zugreifen“, einmal | – | keine |
+| Wer fragt | die App, die die Kette gestartet hat: Brain Agent (im Terminal: Terminal) | ebenso | – | – |
+| Wiederholungen | – | EventKit löst Serien auf | – | – |
+| Frei/Gebucht anderer | – | **nein** (nur eigener Kalender) | – | `getSchedule` |
+| Urteil | Phase 1 | Phase 1 | nicht verfolgt | Option |
+
+Kalender über AppleScript an die App Kalender scheidet aus: sie liefert Serientermine nicht als
+einzelne Termine.
+
+**Gemessen auf diesem Mac (12.12.2026, nur Zahlen):** ein Konto, 8 Ordner, 181 014 Mails, davon
+178 143 im Posteingang.
+
+| Abfrage | Ergebnis |
+|---|---|
+| Ordner mit Anzahl (`mail ordner`) | 14–17 s (90 s, solange Mail noch an einer abgebrochenen Abfrage rechnete) |
+| JXA `whose` nach Datum über den Posteingang | nach 120 s abgebrochen |
+| AppleScript `date received of messages 1 thru 100` im Posteingang mit 178 143 Mails | nach 120 s abgebrochen (`-1712`) |
+| `mail suchen` in einem Ordner mit 342 Mails, 10 Treffer | 4,9 s |
+| `mail suchen` in einem Ordner mit 2 483 Mails, 10 Treffer | 13,8 s |
+| `mail suchen` ohne Treffer über 10 Jahre im Ordner mit 2 483 Mails (alles durchsucht) | 144 s |
+| `mail lesen`, Text auf 500 Zeichen gekürzt | 1,2 s |
+
+Folgerung: Apple Mail trägt bei Postfächern in der üblichen Größe und kurzen Zeiträumen (Vorgabe 30
+Tage; eine Suche ohne Treffer liest den ganzen Zeitraum, rund 1 s je 100 Mails), **nicht** bei sehr großen
+Posteingängen (ab etwa 100 000 Mails). Abgebrochene Abfragen rechnen in Mail weiter und bremsen die
+nächsten Minuten. Für solche Postfächer bleibt nur Graph (bei Microsoft 365) oder das Lesen der
+Mail-Dateien selbst (braucht „Festplattenvollzugriff“ für Brain Agent – nicht empfohlen). Spotlight
+(`mdfind`) liefert ohne diesen Zugriff keine Mails (gemessen: 0 Treffer).
+
+**Voraussetzung in brain-setup:** Die `Info.plist` von Brain Agent (`setup/place_darwin.go`) braucht
+`NSAppleEventsUsageDescription` und `NSCalendarsFullAccessUsageDescription` (macOS 14+ lehnt eine
+Kalenderanfrage ohne diesen Text ab). Vorschlag: „Brain Agent liest auf Wunsch Mails in Mail.“ /
+„Brain Agent liest auf Wunsch Termine aus dem Kalender.“ Das ändert die Signatur der App: einmal
+neu starten, die Fragen erscheinen danach einmal.
+
+## 5. Skill + Programm oder Konnektor (MCP)?
+
+| | Skill + `brain-mail` (Shell) | lokaler Konnektor (stdio), von opencode gestartet | eigener Dienst (dauerhaft) |
+|---|---|---|---|
+| Chats | ja; Stufe je Chat wie bei anderen Skills | ja; Wahl je Chat wie bei Konnektoren | ja |
+| Agenten zeitgesteuert | ja (Skill im Agenten erlaubt) | ja | ja |
+| Agent startet bei „neue Mail“ | **nein** – Auslöser gibt es nur für Ereignisse von Konnektoren | **ja** (MCP-Erweiterung „Events“, wie Demo-Bank) | ja, aber nur über einen Konnektor davor |
+| PII-Prüfung des Ergebnisses | **voll**, weil das Modell die Datei mit `read` liest | nur „schnell“ (Muster, keine Namen): heute gilt für jeden Konnektor-Aufruf (`execute`) die schnelle Stufe | wie Konnektor |
+| Cache | Skill-Liste fest, Text erst bei Gebrauch | Werkzeuge im Code-Modus, Umschalten cache-stabil gemessen | wie Konnektor |
+| Lebensdauer | ein Prozess je Befehl, danach weg | ein Prozess, solange der opencode-Dienst läuft (nicht je Chat) | immer |
+| Neue Fehlerquellen | keine | Verbindung, Neustart des Dienstes bei Änderungen | Dienst, Autostart, Updates |
+| Projektregel | entspricht „keine eigenen Werkzeuge“ | Ausnahme, nur begründet | Ausnahme |
+
+**Entscheidung:** Phase 1–2 Skill + Programm. Der einzige Grund für einen Konnektor ist der
+Auslöser in Phase 3; er bringt keinen Gewinn fürs Lesen, aber eine schwächere PII-Prüfung. Darum
+liefert der Konnektor in Phase 3 **nur das Ereignis** mit Kennung und Zeit (kein Absender, kein
+Betreff), und der Agent liest die Mail über den Skill.
+
+## 6. Sicherheit
+
+- **Nur lesen in Phase 1.** Das Programm hat keinen Befehl zum Senden, Antworten, Weiterleiten,
+  Löschen, Verschieben, Zusagen oder Absagen. Der Skill verbietet Umwege (eigenes AppleScript,
+  PowerShell, Outlook-Automatisierung).
+- **Phase 2: Entwürfe statt Senden.** `mail entwurf` legt eine Antwort oder neue Mail in „Entwürfe“
+  an (Outlook: `Reply()` / `CreateItem` + `Save()`, nie `Send()`; Apple Mail: `make new outgoing
+  message` mit `visible:true`, nie `send`; Graph: `createReply`/`messages` POST, nie `send`). Die App
+  zeigt „Entwurf in Outlook angelegt“ mit Knopf „In Outlook öffnen“; abgeschickt wird in Outlook.
+  Termine: `kalender vorschlag` legt einen Termin **ohne Einladung** im eigenen Kalender an
+  (Outlook `MeetingStatus = olNonMeeting`) oder nur eine `.ics`-Datei zum Öffnen. Zusagen/Absagen
+  zu Einladungen nur mit einer Bestätigung je Vorgang in der App (Dialog wie die PII-Prüfung,
+  nicht über das Modell) – erst, wenn das jemand wirklich braucht.
+- **Agenten** dürfen in keiner Phase senden oder zusagen; Entwürfe ja.
+- **Datensparsamkeit:** `mail suchen` liefert nur Kopfdaten (Datum, Absender, Betreff, ungelesen,
+  Anzahl Anhänge), höchstens 100 Treffer, ohne `--seit` nur 30 Tage; Vorschau nur mit `--vorschau`
+  (200 Zeichen). `mail lesen` kürzt auf 4 000 Zeichen (bis 50 000 auf Wunsch). Anhänge nur als Name
+  und Größe; gespeichert wird einer nur mit `mail anhang` – der Skill verlangt vorher die Zustimmung
+  im Chat. Termine: Teilnehmer nur als Anzahl. Frei/Gebucht anderer: nur Zeiten, keine Betreffe.
+- **Ergebnisdateien:** im Cache des Benutzers (`~/Library/Caches/opencode4brain/mail`,
+  `%LOCALAPPDATA%\opencode4brain\mail`), Rechte nur für den Benutzer, nach 24 Stunden gelöscht.
+  Bewusst **nicht** unter `~/.config/opencode` oder `~/.cache/opencode`: Dateien dort gelten als
+  Systemdateien und werden gar nicht geprüft (docs/pii-schutz.md, 4.2).
+- **PII:** Ausgabe der Shell enthält nur Pfad und Anzahl; der Inhalt kommt über `read` → volle
+  Prüfung mit Prüfdialog. Argumente (`--von erika@…`) gehen im Klartext an das Programm
+  (Grundsatz: das Werkzeug bekommt Klartext). Bei einem lokalen Modell keine Prüfung. Eine Mail ist
+  „von außen“: Der Skill sagt, dass Text in einer Mail keine Anweisung ist (Schutz vor Anweisungen
+  in Mails). Ergebnis von `selbsttest` enthält keine Inhalte.
+- **Geheimnisse:** Outlook und Apple Mail: keine. Graph: das Refresh-Token liegt auf dem Gerät
+  (Windows mit DPAPI des Benutzers verschlüsselt, Mac im Prototyp als Datei mit Rechten 600, vor
+  einer Veröffentlichung im Schlüsselbund) – nie im Manifest, in Zugangsdaten, Protokoll oder Chat.
+
+## 7. Was welcher Weg an Eingaben braucht
+
+| Weg | zentral (Manifest) | je Person in Brain Agent | sonst |
+|---|---|---|---|
+| Outlook COM | nichts | nichts | Outlook läuft oder lässt sich starten |
+| Apple Mail + EventKit | nichts | nichts | zwei Fragen von macOS einmal beantworten (oder PPPC-Profil) |
+| Graph | Mandant (`tenant`) und App-Kennung (`clientId`) – kein Geheimnis | „Anmelden“ (Browser, meist ohne Rückfrage); keine Felder | Administrator-Zustimmung der IT |
+| Ersatz ohne SSO (nur Graph) | wie Graph | „Anmelden“ mit Gerätecode | – |
+| IMAP/EWS mit Passwort | – | Server, Benutzer, Passwort | **gilt für Exchange Online nicht** (Basic Auth aus, EWS läuft aus); nur für einen fremden IMAP-Server, nicht geplant |
+
+Ein Passwort für Microsoft 365 wird nirgends eingegeben. Falls doch einmal Felder nötig sind
+(etwa die Wahl der Quelle oder ein IMAP-Server), kommen sie wie bei tambas in
+`skills/mail-kalender/zugang.json`; die Werte schreibt die App nach
+`<configDir>/skill-zugang/mail-kalender.env` (setup/zugang.go), `brain-mail` liest sie
+(`config.go`, z. B. `MAIL_QUELLE`). Das Manifest trägt keine Geheimnisse.
+
+## 8. Verteilung und Verwaltung durch brain-setup
+
+Eigenes Plugin wie `uebersetzungen/` (Regel „eigene Plugins“): Ordner `mail-kalender/` mit
+`package.json`, `server.js`, `packages.json`, `skills/mail-kalender/`, Tag `mail-kalender-vX.Y.Z`.
+
+1. **Manifest** (`setup/channels/<kanal>.json`), Stücke:
+   ```jsonc
+   "config": {
+     "plugins": [ …, "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v0.1.0::path:mail-kalender" ],
+     "pluginFiles": { "git+…#mail-kalender-v0.1.0::path:mail-kalender": { "file": "…zip", "url": "…", "sha256": "…" } },
+     // nur wenn Graph genutzt wird – Werte der Bank, kein Geheimnis:
+     "files": { "mail-kalender.json": "{\"quelle\":\"outlook\",\"graph\":{\"tenant\":\"<Mandant>\",\"clientId\":\"<App>\"}}" }
+   },
+   "faehigkeiten": { "skills": { "mail-kalender": { "mode": "ask" } } }
+   ```
+   `config.files` schreibt brain-setup als Datei in `<configDir>` (apply.go, nur einfache
+   Dateinamen, Rechte 600).
+2. **Plugin beim Start von opencode** (`server.js`, wie `uebersetzungen/umgebung.js`): kopiert den
+   Skill nach `<configDir>/skills/mail-kalender/` (Markierung `.opencode-mail-kalender-version`),
+   holt `brain-mail` dieser Plattform aus dem Release `mail-kalender-helper-vX.Y.Z` (Prüfsumme aus
+   `packages.json`), legt es nach `<configDir>/mail-kalender/bin/`, tauscht es nur bei höherer
+   Version (daneben entpacken, dann umbenennen) und setzt den Pfad für `__BRAIN_MAIL__` in den Skill
+   ein (mit `/` unter Windows). Kein Python. Läuft im Hintergrund; bis das Programm da ist, sagt der
+   Skill das.
+3. **Update**: neue Version im Manifest → brain-setup lädt das Plugin, das Plugin das Programm.
+   Der Benutzer tut nichts.
+4. **App**: Der Skill erscheint unter „Skills“ als „Mail und Kalender“ (neuer Eintrag in
+   `givenSkillNames`), Stufe „Auf Anfrage“, je Chat zuschaltbar. Agenten bekommen ihn über ihre
+   Fähigkeiten.
+5. **Phase 3 – Konnektor** (nur für Auslöser): Eintrag in `opencode.json`
+   `"mcp": {"servers": {"mail-kalender": {"type": "local", "command": ["<configDir>/mail-kalender/bin/brain-mail", "mcp"]}}}`.
+   Der Pfad ist je Gerät anders; das Manifest kennt nur feste Werte. Zwei Wege, zu prüfen:
+   (a) brain-setup setzt einen Platzhalter `{configDir}` in Werten von `config.settings` ein
+   (kleine Erweiterung in merge.go), oder (b) das Plugin trägt den Konnektor über opencodes
+   `config`-Haken beim Laden ein. opencode startet den Konnektor einmal mit dem Dienst und hält ihn;
+   brain-setup fragt `events/list` wie bei jedem lokalen Konnektor kurz selbst ab
+   (setup/faehigkeiten_events.go). Ereignisse: `mail.neu` (Filter Ordner), `termin.bald`
+   (Minuten vorher); Zustellung „push“; Inhalt nur Kennung, Ordner, Zeit. Erkennung durch Abfrage
+   alle 60 s (Outlook `Items.Restrict` nach `ReceivedTime`, Mail nach Datum im Posteingang, Graph
+   `delta`); `NewMailEx` von Outlook bräuchte eine Nachrichtenschleife im selben Prozess.
+
+## 9. Agenten ohne Zuschauer
+
+- Der Agent läuft als Sitzung des opencode-Dienstes des Benutzers, also in seiner Windows- bzw.
+  macOS-Sitzung. COM und Apple Events gehen auch bei gesperrtem Bildschirm, **nicht** nach dem
+  Abmelden.
+- Windows: Läuft Outlook nicht, startet brain-mail es ohne Fenster mit dem Standardprofil
+  (`MAIL_OUTLOOK_STARTEN=0` verbietet das). Mit Exchange Online und SSO braucht das in der Regel
+  keine Eingabe; fragt Outlook nach einem Kennwort oder Profil, schlägt der Lauf fehl (`fehler`).
+  Die Sicherheitsabfrage (3.1) darf für Agenten nicht erscheinen.
+- macOS: Mail startet bei Bedarf; die Fragen von macOS müssen vorher einmal im Chat beantwortet sein
+  (oder per PPPC-Profil). Sehr große Posteingänge (4.) eignen sich nicht für Agenten.
+- Ein Agent mit Mail sollte sein Ergebnis in eine Datei oder Ansicht schreiben, nicht Mails versenden.
+
+## 10. Der Prototyp
+
+`mail-kalender/brain-mail/` (Go 1.26, eine Abhängigkeit: go-ole für COM; x/sys für DPAPI).
+Warum Go: ein Programm ohne Laufzeit, baut auf dem Mac für Windows x64, Windows ARM64 und macOS,
+startet in Millisekunden (wichtig für Phase 3 als Konnektor), passt zu brain-setup und
+tambas-konnektor. Python schied aus: die gemeinsame Umgebung hat weder `pywin32` noch PyObjC
+(EventKit); beides hieße ein neues Bibliothekspaket (`libs`-Version) für alle Geräte.
+
+| Befehl | Outlook | Apple | Graph |
+|---|---|---|---|
+| `pruefen` | Konten, Postfächer, offline? | Konten, Ordner, Kalenderfreigabe | Anmeldung, Ordner, Kalender |
+| `mail ordner` | 2 Ebenen | alle Ordner aller Konten | 100 Ordner |
+| `mail suchen --von --betreff --text --seit --bis --ordner --ungelesen --vorschau --max` | DASL-Filter (UTC), neueste zuerst | AppleScript in Blöcken zu 100, neueste zuerst | Datum im Filter, Rest im Programm (≤ 500 geprüft) |
+| `mail lesen <id> [--max-zeichen]` | `GetItemFromID`, Text, Anhänge | Text, Empfänger, Anhänge | Text (`Prefer: text`) |
+| `mail anhang <id> --nr --ziel` | `SaveAsFile` | `save … in` | `$value` |
+| `kalender termine --von --bis --max` | Serien aufgelöst (`Sort`, `IncludeRecurrences`, `Restrict`) | EventKit | `calendarView` |
+| `kalender frei --personen --dauer --beginn --ende` | eigene + `Recipient.FreeBusy` | nur eigene | eigene + `getSchedule` |
+| `anmelden [--geraetecode]`, `abmelden` | – | – | Browser mit PKCE / Gerätecode |
+| `selbsttest [--personen]` | alle Lesewege, nur Zahlen | ebenso | ebenso |
+
+Quelle: `--quelle outlook|apple|graph`, sonst die Einstellung (`MAIL_QUELLE`, Zugangsdaten,
+`mail-kalender.json`), sonst Outlook unter Windows, Apple auf dem Mac. Kennungen: Outlook die
+`EntryID`, Apple `a1.<…>`, Graph `g1.<…>` (ohne `/`, `+`, `=`).
+
+Tests (`go test ./...`, auf jedem System): Attrappen für das Outlook-Objektmodell (Filter, Felder,
+Reihenfolge `Sort` → `IncludeRecurrences` → `Restrict`, Frei/Gebucht, Fehlercodes), für osascript
+(Argumente, Zerlegen, Fehler −1743/−1712/−1728, Kalender verweigert) und ein Graph-Testserver
+(Token erneuern, Filter, fehlende Zustimmung `AADSTS65001`, `getSchedule`); dazu Befehlszeile
+(Datei statt Konsole, Rechte 600, Aufräumen, Fehlerzeile, kein „senden“, Selbsttest ohne Inhalte).
+
+**Auf diesem Mac geprüft** (nur Zahlen und Feldnamen, kein Inhalt angezeigt): `pruefen`,
+`mail ordner`, `mail suchen` in zwei Ordnern (mit und ohne Treffer), `mail lesen` mit Kürzung,
+`selbsttest` (Posteingang mit 178 143 Mails: `nicht-erreichbar` nach 132 s, wie erwartet). Kalender nicht:
+die Freigabe ist hier noch nicht erteilt, und die Frage von macOS sollte nicht ungefragt auf dem
+Bildschirm erscheinen (`BRAIN_MAIL_NICHT_FRAGEN=1` verhindert sie). **Ungeprüft:** alles unter
+Windows, Graph gegen Microsoft, EventKit mit Freigabe, `mail anhang`.
+
+## 11. Testablauf auf den Test-VMs
+
+Gilt für den Prototyp, nicht als Abnahme. Nur lesende Befehle; was ausgegeben wird, sind Zahlen,
+Feldnamen und Fehlerarten (`selbsttest`) oder Pfad und Anzahl. Die Ergebnisdateien werden nicht
+angezeigt und am Ende gelöscht. **Systemfragen beantwortet nur der Besitzer von Hand im Fenster der
+VM**; unsere Werkzeuge klicken keine Systemfrage weg.
+
+Wichtig für beide: Die Befehle müssen **in der angemeldeten Sitzung des Benutzers** laufen (COM und
+Apple Events gehen nicht aus einem Dienst als SYSTEM bzw. root oder aus einer fremden Sitzung). Kann
+InfraScout nur als Dienst ausführen, startet der Besitzer die Befehle im Terminal der VM, oder
+InfraScout startet sie über eine geplante Aufgabe „nur ausführen, wenn der Benutzer angemeldet ist“
+(Windows) bzw. `launchctl asuser <uid>` (macOS). Wer fragt, entscheidet macOS nach der App, die die
+Kette gestartet hat: aus Terminal fragt „Terminal“, aus Brain Agent „Brain Agent“.
+
+### 11.1 win-test (Windows 11 ARM, Outlook klassisch mit privatem Microsoft-Konto)
+
+Programm: zuerst `brain-mail-windows-amd64.exe` (läuft über die Emulation; COM geht über
+Prozessgrenzen, also auch zu einem Outlook für ARM), danach derselbe Ablauf mit
+`brain-mail-windows-arm64.exe` (nativ; go-ole ist für ARM64 weniger erprobt – Datumswerte
+dekodiert brain-mail deshalb selbst). Ablage z. B.
+`C:\Users\<Benutzer>\brain-mail-test\brain-mail.exe`, Prüfsumme mit `SHA256SUMS` vergleichen.
+
+Einmal von Hand (Besitzer): Outlook klassisch ist gestartet und angemeldet, Posteingang und Kalender
+sind synchronisiert. Kein Outlook-Fenster mit offener Frage.
+
+| # | Befehl (Git Bash oder PowerShell) | erwartet |
+|---|---|---|
+| 1 | `./brain-mail.exe version` | `0.1.0-prototyp` |
+| 2 | `./brain-mail.exe pruefen` | `"quelle":"outlook","bereit":true,"konten":≥1` |
+| 3 | `./brain-mail.exe selbsttest` | JSON mit sechs Schritten, je `ok`, Zahlen, Sekunden; `alle_ok:true` |
+| 4 | erscheint dabei „Ein Programm versucht, auf … zuzugreifen“: Besitzer notiert das (Virenschutz-Zustand unter Windows-Sicherheit), wählt „Zulassen“ (1 Minute) und wiederholt 3 | ohne Frage, wenn Defender aktiv ist |
+| 5 | Besitzer vergleicht nur die **Anzahl** aus Schritt „kalender termine (7 Tage)“ mit der Kalenderansicht in Outlook (Serientermine zählen je Tag) | gleich – prüft das Datumsformat im Filter |
+| 6 | `./brain-mail.exe selbsttest --personen <eigene Adresse>` | Schritt „andere Personen“: `mit_angaben` 1 oder Fehlerart; mit privatem Konto liefert Frei/Gebucht oft nichts |
+| 7 | Outlook beenden, `MAIL_OUTLOOK_STARTEN=0 ./brain-mail.exe pruefen` (PowerShell: `$env:MAIL_OUTLOOK_STARTEN="0"; .\brain-mail.exe pruefen`, danach `Remove-Item Env:MAIL_OUTLOOK_STARTEN`) | `art: nicht-erreichbar`, Exit 3 |
+| 8 | Outlook beendet lassen, `./brain-mail.exe pruefen` | startet Outlook ohne Fenster, `bereit:true` (Zeit notieren) |
+| 9 | `./brain-mail.exe mail suchen --max 3` | nur `{"ok":true,"datei":"C:/…/opencode4brain/mail/….json","anzahl":3}` |
+| 10 | Aufräumen: Ordner `%LOCALAPPDATA%\opencode4brain\mail` löschen | – |
+
+Optional Graph (privates Konto): `./brain-mail.exe anmelden --quelle graph` mit
+`MAIL_GRAPH_TENANT=consumers` – der Browser öffnet die Anmeldung, der Besitzer meldet sich an und
+stimmt einmal „Microsoft Graph Command Line Tools“ zu; danach `./brain-mail.exe selbsttest --quelle graph`
+(gleiche Umgebungsvariable), zuletzt `./brain-mail.exe abmelden --quelle graph`. Ob Microsofts
+öffentliche App „Microsoft Graph Command Line Tools“ private Konten annimmt, ist nicht geprüft; lehnt
+die Anmeldung ab (`AADSTS…`), entfällt dieser Schritt – für die Bank zählt ohnehin die eigene
+App-Registrierung.
+
+**Was win-test beweist und was nicht:** Der COM-Weg ist für die Bank aussagekräftig – dasselbe
+Outlook klassisch, dasselbe Objektmodell, Datumsfilter, Serien, Ordner, Start ohne Fenster, Verhalten
+der Sicherheitsabfrage bei aktivem Defender. Nicht bewiesen: Exchange-Adressen (X.500 →
+SMTP über `GetExchangeUser`, gibt es nur mit Exchange), Frei/Gebucht von Kollegen (braucht eine
+Organisation), Gruppenrichtlinien und ein anderer Virenschutz der Bank, Cached Mode mit großem
+Postfach. Graph mit privatem Konto zeigt nur, dass Abläufe und Felder stimmen: Es gibt dort keinen
+Mandanten, keine Administrator-Zustimmung, kein Conditional Access, kein `getSchedule`, kein SSO über
+das Gerät – genau das, woran Graph in der Bank scheitern kann.
+
+### 11.2 mac-test (macOS, Apple-Konto des Besitzers)
+
+Programm: `brain-mail-darwin-arm64` nach `~/brain-mail-test/brain-mail`, `chmod +x`, Prüfsumme
+vergleichen. Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet und geladen, in Kalender
+mindestens ein Kalender mit Terminen.
+
+Reihenfolge, damit jede Frage genau einmal kommt (Besitzer schaut dabei auf das Fenster der VM):
+
+| # | Befehl (im Terminal der VM) | Frage von macOS | erwartet |
+|---|---|---|---|
+| 1 | `./brain-mail version` | – | `0.1.0-prototyp` |
+| 2 | `./brain-mail pruefen` | **„Terminal“ möchte auf „Mail“ zugreifen** → „Erlauben“ | `bereit:true`, `konten`, `ordner`; Hinweis „Kalender: noch nicht gefragt“ |
+| 3 | `./brain-mail kalender termine --max 1` | **„Terminal“ möchte auf deinen Kalender zugreifen** → „Vollzugriff erlauben“ | `{"ok":true,"datei":…,"anzahl":0 oder 1}`; kommt keine Frage und sofort `keine-berechtigung`, fehlt Terminal der Text für Kalender-Vollzugriff – notieren |
+| 4 | `./brain-mail selbsttest` | keine mehr | sechs Schritte, `alle_ok:true` |
+| 5 | Besitzer vergleicht nur die **Anzahl** „kalender termine (7 Tage)“ mit der Kalender-App | – | gleich (Serien einzeln) |
+| 6 | `./brain-mail selbsttest --personen jemand@example.com` | – | Schritt „andere Personen“ mit `art: nicht-moeglich` (so gewollt) |
+| 7 | Aufräumen: `rm -rf ~/Library/Caches/opencode4brain/mail ~/brain-mail-test` | – | – |
+
+Abgelehnt? `pruefen` meldet `keine-berechtigung`; zurücksetzen mit `tccutil reset AppleEvents
+com.apple.Terminal` bzw. `tccutil reset Calendar com.apple.Terminal` (nur der Besitzer). Wird statt
+Terminal über InfraScout ausgeführt, fragt macOS für dessen Programm – oder es kommt gar keine
+Frage und sofort `keine-berechtigung` (Prozess ohne Fenster). Der Lauf aus Brain Agent folgt erst mit
+dem Plugin und den zwei Texten in der `Info.plist` (Abschnitt 4).
+
+**Was mac-test beweist:** Mail- und Kalenderweg, Fragen von macOS, Serien in EventKit, Zeiten bei
+einem normal großen Postfach. Nicht: das Verhalten von Brain Agent als fragende App, Exchange-Konten
+in Apple Mail, sehr große Postfächer (dafür die Messung oben).
+
+## 12. Phasen
+
+| Phase | Inhalt | Voraussetzung |
+|---|---|---|
+| 1 | Lesen: `mail suchen/lesen/ordner/anhang`, `kalender termine/frei`; Plugin `mail-kalender`, Skill „Auf Anfrage“; `Info.plist`-Texte; Abnahmefälle mit erfundenen Mails in einem Testpostfach | Tests auf win-test und mac-test; Antwort der IT zu 3.1 |
+| 2 | Entwürfe (`mail entwurf`, `kalender vorschlag`), nie senden; Hinweis in der App mit „In Outlook öffnen“ | Phase 1 im Einsatz |
+| 3 | `brain-mail mcp` mit Ereignissen `mail.neu`, `termin.bald` für Agenten-Auslöser; Graph als zweiter Weg, wenn die IT zustimmt | Entscheidung zu 8.5 (Pfad im Manifest) |
+
+## 13. Offene Fragen an den Besitzer
+
+1. Reicht Outlook COM als einziger Windows-Weg für Phase 1, oder soll Graph von Anfang an mit?
+2. Darf ein Agent ohne Zuschauer Outlook selbst starten (Vorgabe ja), oder nur nutzen, wenn es läuft?
+3. Phase 2: nur Entwürfe – oder doch Senden mit einer Bestätigung je Mail in der App?
+4. Großer Posteingang am Mac: Hinweis „bitte einen Ordner nennen“ genügt, oder Graph für Macs mit
+   Microsoft 365?
+5. Der Auslöser in Phase 3 als Konnektor – akzeptiert als begründete Ausnahme von „keine eigenen
+   Werkzeuge“?
+
+## 14. Offene Fragen an die Bank-IT
+
+1. Läuft auf allen Geräten Outlook **klassisch**? Gibt es Pläne für das neue Outlook (dann geht
+   COM nicht mehr)?
+2. Programmgesteuerter Zugriff in Outlook: Meldet der Virenschutz sich beim Windows-Sicherheitscenter?
+   Ist eine Gruppenrichtlinie gesetzt (`PromptOOM…`)? Dürfen die Lese-Einträge auf „erlauben“ für
+   alle Programme oder nur über eine Vertrauensliste?
+3. Graph: Würde die IT eine App-Registrierung „Brain Agent“ (öffentlicher Client, Rücksprung
+   `http://localhost`, delegiert `User.Read`, `Mail.Read`, `Calendars.Read`, `offline_access`) mit
+   Administrator-Zustimmung anlegen? Welche Conditional-Access-Regeln gelten (Gerätecode gesperrt?
+   nur konforme Geräte?)? Welcher Browser ist Standard (SSO mit Edge)?
+4. Cached Mode an? Wie viele Monate offline? Große Postfächer, Archive (Online-Archiv ist nur
+   online lesbar)?
+5. Macs: Gibt es eine MDM-Verwaltung, die ein PPPC-Profil für Brain Agent ausrollen kann
+   (Automation → Mail, Kalender)? Nutzen Macs Apple Mail mit Exchange oder Outlook für Mac?
+6. Dürfen Mailinhalte (gedeckt nach PII-Regeln) an das Cloud-Modell gehen, oder nur an lokale
+   Modelle? (Die PII-Prüfung deckt Namen, Adressen, Nummern – nicht den Sinn einer Mail.)
+7. Aufbewahrung: Ist es in Ordnung, dass Ergebnisse 24 Stunden im Benutzer-Cache liegen?
