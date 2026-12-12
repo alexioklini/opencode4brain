@@ -10,7 +10,7 @@
 //                             and release/opencode-mail-kalender-<version>.zip (from mail-kalender/)
 //                             and release/opencode-tambas-<version>.zip (from tambas/)
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync as writeDirect } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync as writeDirect } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -55,7 +55,13 @@ const copyTree = (from, to) => {
 }
 // Fresh each time: a skill that moved to a plugin of its own (tambas) must not stay in dist/.
 rmSync(path.join(out, "skills"), { recursive: true, force: true })
-copyTree(path.join(root, "skills"), path.join(out, "skills"))
+// Only folders that are a skill (a SKILL.md): a moved skill's leftovers in a checkout (an untracked
+// __pycache__ of skills/tambas after 0.22.3) must not reappear as an empty folder in dist/ and the zip.
+for (const entry of readdirSync(path.join(root, "skills"), { withFileTypes: true })) {
+  if (entry.isDirectory() && existsSync(path.join(root, "skills", entry.name, "SKILL.md"))) {
+    copyTree(path.join(root, "skills", entry.name), path.join(out, "skills", entry.name))
+  }
+}
 writeFileSync(path.join(out, "skills", "office-files", "scripts", "msg_extract.py"),
   readFileSync(path.join(root, "wiki", "skills", "llm-wiki", "scripts", "msg_extract.py")))
 // Knowledge per chat (/wissen) for terminal and desktop only; the app has its own.
