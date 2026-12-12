@@ -241,6 +241,86 @@ func TestParseFreeBusyJoinsSteps(t *testing.T) {
 	}
 }
 
+func TestWinDateLayout(t *testing.T) {
+	for in, want := range map[string]string{
+		"dd.MM.yyyy": "02.01.2006", "d.M.yyyy": "2.1.2006", "M/d/yyyy": "1/2/2006", "yyyy-MM-dd": "2006-01-02", "dd.MM.yy": "02.01.2006",
+		"HH:mm": "15:04", "H:mm": "15:04", "h:mm tt": "3:04 PM", "hh:mm:ss": "03:04:05", "dd'.'MM'.'yyyy": "02.01.2006",
+		"dddd, d. MMMM yyyy": "", "MMM d, yyyy": "", "": "",
+	} {
+		if got := winDateLayout(in); got != want {
+			t.Errorf("%q → %q, want %q", in, got, want)
+		}
+	}
+}
+
+func fakeCalendar(events []dispatch, restrict func(filter string) []dispatch) (*outlook, *fakeObj) {
+	items := collection(events, restrict)
+	cal := obj(map[string]any{"Name": "Kalender", "Items": items})
+	ns := obj(nil)
+	ns.methods["GetDefaultFolder"] = func(args ...any) (any, error) { return cal, nil }
+	return &outlook{ns: ns}, items
+}
+
+func fakeEvent(id, subject string, start time.Time) *fakeObj {
+	return obj(map[string]any{"EntryID": id, "Start": start, "End": start.Add(time.Hour), "AllDayEvent": false, "Subject": subject,
+		"Location": "", "Organizer": "", "BusyStatus": int32(2), "IsRecurring": false, "Recipients": collection(nil, nil)})
+}
+
+// A German Outlook: the Jet dates in its format; when Outlook finds nothing with them, DASL in UTC.
+func TestOutlookEventsLocaleDatesThenDASL(t *testing.T) {
+	old := userDateLayout
+	userDateLayout = func() string { return winDateLayout("dd.MM.yyyy") + " " + winDateLayout("HH:mm") }
+	t.Cleanup(func() { userDateLayout = old })
+	ev := fakeEvent("E1", "[ABN-MK] Teamfrühstück", time.Date(2031, 3, 12, 8, 0, 0, 0, time.Local))
+	var filters []string
+	o, items := fakeCalendar([]dispatch{ev}, func(f string) []dispatch {
+		filters = append(filters, f)
+		if strings.HasPrefix(f, "@SQL=") {
+			return []dispatch{ev}
+		}
+		return nil // the Jet filter as the German Outlook on win-test answered
+	})
+	from := time.Date(2031, 3, 11, 0, 0, 0, 0, time.Local)
+	to := from.AddDate(0, 0, 2)
+	list, err := o.Events(from, to, 5)
+	if err != nil || len(list) != 1 || list[0].Betreff != "[ABN-MK] Teamfrühstück" {
+		t.Fatalf("list %+v err %v", list, err)
+	}
+	if len(filters) != 2 || filters[0] != "[Start] < '13.03.2031 00:00' AND [End] > '11.03.2031 00:00'" {
+		t.Fatalf("filters %q", filters)
+	}
+	want := `@SQL="urn:schemas:calendar:dtstart" < '` + to.UTC().Format("2006-01-02 15:04") +
+		`' AND "urn:schemas:calendar:dtend" > '` + from.UTC().Format("2006-01-02 15:04") + `'`
+	if filters[1] != want {
+		t.Fatalf("DASL %q", filters[1])
+	}
+	if items.set["IncludeRecurrences"] != true {
+		t.Fatal("recurrences not included")
+	}
+}
+
+// What the Jet filter finds is kept; DASL is not asked then.
+func TestOutlookEventsJetHitsNoDASL(t *testing.T) {
+	ev := fakeEvent("E1", "Kreditausschuss", time.Date(2031, 3, 11, 9, 0, 0, 0, time.Local))
+	var filters []string
+	o, _ := fakeCalendar([]dispatch{ev}, func(f string) []dispatch { filters = append(filters, f); return []dispatch{ev} })
+	from := time.Date(2031, 3, 11, 0, 0, 0, 0, time.Local)
+	if list, err := o.Events(from, from.AddDate(0, 0, 2), 5); err != nil || len(list) != 1 || len(filters) != 1 {
+		t.Fatalf("list %+v err %v filters %q", list, err, filters)
+	}
+}
+
+// A filter Outlook read otherwise (another day) brings nothing of that day into the answer.
+func TestOutlookEventsCheckTheSpanThemselves(t *testing.T) {
+	early := fakeEvent("E0", "anderer Tag", time.Date(2030, 11, 3, 9, 0, 0, 0, time.Local))
+	o, _ := fakeCalendar([]dispatch{early}, nil)
+	from := time.Date(2031, 3, 11, 0, 0, 0, 0, time.Local)
+	list, err := o.Events(from, from.AddDate(0, 0, 2), 5)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("list %+v err %v", list, err)
+	}
+}
+
 func TestOleDate(t *testing.T) {
 	// 46000.75 = 2025-12-09 18:00; 45380.5 = 2024-03-31 12:00 (day of the time change in Europe)
 	for f, want := range map[float64]string{46000.75: "2025-12-09 18:00:00", 45382.5: "2024-03-31 12:00:00", 2.25: "1900-01-01 06:00:00"} {

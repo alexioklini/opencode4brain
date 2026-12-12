@@ -430,12 +430,95 @@ func (s *outlook) SaveAttachment(id string, nr int, dir string) (string, error) 
 	return target, nil
 }
 
-// jetDate: a date for [Start]/[End] in Items.Restrict (local time). Outlook reads it with the
-// system's date conversion, which takes the ISO form in every language (to verify on win-test).
-func jetDate(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+// The calendar filter. A Jet filter ([Start]/[End]) is what Microsoft documents together with
+// IncludeRecurrences, but Outlook reads its dates in the user's regional format: a German Outlook
+// did not take "2031-03-13 00:00" (win-test, Beta 113: the three appointments of March 2031 were not
+// found). So the Jet dates come in the format Windows gives for the user (userDateLayout), and when
+// that filter fails or finds nothing in the span, a DASL filter follows – UTC, the same in every
+// language, as the mail search uses. brain-mail checks every hit against the span itself as well.
+
+// userDateLayout: the user's short date and time as a Go layout (outlook_windows.go), "" elsewhere.
+var userDateLayout = func() string { return "" }
+
+// jetDate: a date for [Start]/[End] in Items.Restrict (local time, the user's format).
+func jetDate(t time.Time) string {
+	layout := userDateLayout()
+	if layout == "" {
+		layout = "2006-01-02 15:04"
+	}
+	return t.Local().Format(layout)
+}
 
 func eventFilter(from, to time.Time) string {
 	return fmt.Sprintf("[Start] < '%s' AND [End] > '%s'", jetDate(to), jetDate(from))
+}
+
+// eventFilterDASL: the same span in DASL (UTC).
+func eventFilterDASL(from, to time.Time) string {
+	return fmt.Sprintf(`@SQL="urn:schemas:calendar:dtstart" < '%s' AND "urn:schemas:calendar:dtend" > '%s'`,
+		to.UTC().Format("2006-01-02 15:04"), from.UTC().Format("2006-01-02 15:04"))
+}
+
+// winDateLayout: a Windows date or time pattern (GetLocaleInfoEx: "dd.MM.yyyy", "M/d/yyyy",
+// "HH:mm", "h:mm tt") as a Go layout; "" for what has no numeric form (month or day names, eras).
+func winDateLayout(p string) string {
+	var b strings.Builder
+	pick := func(n int, one, two string) string {
+		if n == 1 {
+			return one
+		}
+		return two
+	}
+	for i := 0; i < len(p); {
+		c := p[i]
+		n := 1
+		for i+n < len(p) && p[i+n] == c {
+			n++
+		}
+		switch c {
+		case 'y':
+			b.WriteString("2006") // always four digits: »yy« would leave 2031 against 1931 to the reader
+		case 'M', 'd':
+			if n > 2 {
+				return ""
+			}
+			if c == 'M' {
+				b.WriteString(pick(n, "1", "01"))
+			} else {
+				b.WriteString(pick(n, "2", "02"))
+			}
+		case 'H':
+			b.WriteString("15")
+		case 'h':
+			b.WriteString(pick(n, "3", "03"))
+		case 'm':
+			b.WriteString(pick(n, "4", "04"))
+		case 's':
+			b.WriteString(pick(n, "5", "05"))
+		case 't':
+			b.WriteString("PM")
+		case 'g':
+			return ""
+		case '\'':
+			end := strings.IndexByte(p[i+1:], '\'')
+			if end < 0 {
+				return ""
+			}
+			lit := p[i+1 : i+1+end]
+			if strings.ContainsAny(lit, "0123456789") {
+				return ""
+			}
+			b.WriteString(lit)
+			n = end + 2
+		default:
+			if c >= '0' && c <= '9' {
+				return "" // a digit would read as part of the layout
+			}
+			b.WriteString(p[i : i+n])
+		}
+		i += n
+	}
+	return b.String()
 }
 
 // OlBusyStatus: 0 free, 1 tentative, 2 busy, 3 out of office, 4 working elsewhere.
@@ -460,20 +543,37 @@ func (s *outlook) Events(from, to time.Time, max int) ([]Event, error) {
 	}
 	defer cal.Release()
 	calName := str(cal, "Name")
+	list, err := s.eventsBy(cal, calName, eventFilter(from, to), from, to, max)
+	if err == nil && len(list) > 0 {
+		return list, nil
+	}
+	// a Jet date Outlook could not read, or read otherwise than meant: the same span in DASL
+	again, err2 := s.eventsBy(cal, calName, eventFilterDASL(from, to), from, to, max)
+	if err2 == nil {
+		return again, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, err2
+}
+
+// eventsBy: the events of one Restrict filter that overlap [from, to), at most max.
+func (s *outlook) eventsBy(cal dispatch, calName, filter string, from, to time.Time, max int) ([]Event, error) {
+	// A fresh Items each time. Order matters: Sort by Start, then IncludeRecurrences, then
+	// Restrict – otherwise a recurring series counts once (or without end).
 	items, err := get(cal, "Items")
 	if err != nil {
 		return nil, outlookFailure(err)
 	}
 	defer items.Release()
-	// Order matters: Sort by Start, then IncludeRecurrences, then Restrict – otherwise a
-	// recurring series counts once (or without end).
 	if _, err := items.Call("Sort", "[Start]"); err != nil {
 		return nil, outlookFailure(err)
 	}
 	if err := setProp(items, "IncludeRecurrences", true); err != nil {
 		return nil, outlookFailure(err)
 	}
-	restricted, err := call(items, "Restrict", eventFilter(from, to))
+	restricted, err := call(items, "Restrict", filter)
 	if err != nil {
 		return nil, outlookFailure(err)
 	}
@@ -486,14 +586,17 @@ func (s *outlook) Events(from, to time.Time, max int) ([]Event, error) {
 			item.Release()
 			break
 		}
-		e := Event{ID: str(item, "EntryID"), Beginn: isoTime(start), Ende: isoTime(end), Ganztags: flag(item, "AllDayEvent"),
-			Betreff: str(item, "Subject"), Ort: str(item, "Location"), Organisator: str(item, "Organizer"),
-			Status: busyStatus(num(item, "BusyStatus")), Kalender: calName, Serie: flag(item, "IsRecurring")}
-		if r, err := get(item, "Recipients"); err == nil {
-			e.Teilnehmer = num(r, "Count")
-			r.Release()
+		// the span checked here too: a filter Outlook read otherwise must not bring other days
+		if end.After(from) || (end.IsZero() && !start.Before(from)) {
+			e := Event{ID: str(item, "EntryID"), Beginn: isoTime(start), Ende: isoTime(end), Ganztags: flag(item, "AllDayEvent"),
+				Betreff: str(item, "Subject"), Ort: str(item, "Location"), Organisator: str(item, "Organizer"),
+				Status: busyStatus(num(item, "BusyStatus")), Kalender: calName, Serie: flag(item, "IsRecurring")}
+			if r, err := get(item, "Recipients"); err == nil {
+				e.Teilnehmer = num(r, "Count")
+				r.Release()
+			}
+			list = append(list, e)
 		}
-		list = append(list, e)
 		item.Release()
 		item, err = call(restricted, "GetNext")
 	}

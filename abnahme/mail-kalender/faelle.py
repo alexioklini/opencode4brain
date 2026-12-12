@@ -453,4 +453,6 @@ def p_mail(app, rep, fall, job):
 def p_skill_seite(app, rep, fall, job):
     item = M.skills(app).get(SKILL) or {}
     rep.check("Skill in der Liste", "Mail und Kalender", item.get("name") or "fehlt", item.get("name") == "Mail und Kalender", component="app")
+    rep.check("Beschreibung", "Eigene Mails und Termine lesen", item.get("description") or "fehlt",
+              item.get("description") == "Eigene Mails und Termine lesen", component="app")
     rep.check("Stufe", "Auf Anfrage", item.get("mode") or "?", item.get("mode") == "ask", component="app")

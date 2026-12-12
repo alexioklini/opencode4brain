@@ -21,6 +21,8 @@ type MailQuery struct {
 	Ungelesen bool
 	Max       int
 	Vorschau  bool // a short start of the text with each hit
+	// Lokal: Ordner is a mailbox »On My Mac« (Apple Mail) – no account is looked into (test fence)
+	Lokal bool
 }
 
 // MailItem: one hit of a search.
@@ -107,6 +109,13 @@ type Source interface {
 	Events(from, to time.Time, max int) ([]Event, error)
 	// FreeBusy: busy times of each address (lower case) between from and to.
 	FreeBusy(people []string, from, to time.Time) (map[string][]Busy, error)
+}
+
+// oneFolderSource: a source that can check and list a single folder without going through the
+// others (Apple Mail: the fenced mailbox »On My Mac«, not the mailboxes of the owner's accounts).
+type oneFolderSource interface {
+	CheckFolder(name string) (Status, error)
+	FolderNamed(name string) ([]Folder, error)
 }
 
 // Failure: an error with a German sentence for the user and an exit code.

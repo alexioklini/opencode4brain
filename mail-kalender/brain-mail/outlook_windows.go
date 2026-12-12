@@ -13,10 +13,42 @@ import (
 
 	ole "github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
+	"golang.org/x/sys/windows"
 )
 
 func init() {
 	runtime.LockOSThread()
+	userDateLayout = windowsDateLayout
+}
+
+const (
+	localeShortDate = 0x1F // LOCALE_SSHORTDATE
+	localeShortTime = 0x79 // LOCALE_SSHORTTIME
+)
+
+var getLocaleInfoEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetLocaleInfoEx")
+
+// localeText: a setting of the user's regional format (NULL locale = LOCALE_NAME_USER_DEFAULT).
+func localeText(kind uint32) string {
+	if getLocaleInfoEx.Find() != nil {
+		return ""
+	}
+	buf := make([]uint16, 128)
+	n, _, _ := getLocaleInfoEx.Call(0, uintptr(kind), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buf)
+}
+
+// windowsDateLayout: the user's short date and short time as a Go layout, as Outlook reads a
+// date in a Jet filter ("" when Windows does not say or the pattern has no numeric form).
+func windowsDateLayout() string {
+	d, t := winDateLayout(localeText(localeShortDate)), winDateLayout(localeText(localeShortTime))
+	if d == "" || t == "" {
+		return ""
+	}
+	return d + " " + t
 }
 
 type oleObject struct {

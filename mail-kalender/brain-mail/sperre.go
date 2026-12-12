@@ -56,13 +56,24 @@ func (s *fenced) Name() string { return s.src.Name() }
 
 func (s *fenced) marked(subject string) bool { return strings.Contains(subject, s.f.Marke) }
 
+// Check and Folders: a source that can (Apple Mail) looks at the fenced folder alone – the
+// mailboxes of the owner's real accounts are not even counted.
 func (s *fenced) Check() (Status, error) {
-	st, err := s.src.Check()
+	var st Status
+	var err error
+	if one, ok := s.src.(oneFolderSource); ok {
+		st, err = one.CheckFolder(s.f.Ordner)
+	} else {
+		st, err = s.src.Check()
+	}
 	st.Abnahme = "nur Testdaten: Ordner " + s.f.Ordner
 	return st, err
 }
 
 func (s *fenced) Folders() ([]Folder, error) {
+	if one, ok := s.src.(oneFolderSource); ok {
+		return one.FolderNamed(s.f.Ordner)
+	}
 	list, err := s.src.Folders()
 	if err != nil {
 		return nil, err
@@ -80,7 +91,7 @@ func (s *fenced) SearchMail(q MailQuery) ([]MailItem, error) {
 	if q.Ordner != "" && !strings.EqualFold(q.Ordner, s.f.Ordner) {
 		return nil, fail("nicht-gefunden", "Auf diesem Gerät gibt es gerade nur den Ordner »%s«.", s.f.Ordner)
 	}
-	q.Ordner = s.f.Ordner
+	q.Ordner, q.Lokal = s.f.Ordner, true
 	list, err := s.src.SearchMail(q)
 	if err != nil {
 		return nil, err

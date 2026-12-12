@@ -74,11 +74,12 @@ out = [
      "code": "c_daten"},
     {"id": "gui-skill-seite", "title": "Fenster: Skill »Mail und Kalender« auf der Seite Skills",
      "platforms": "both", "requires": ["host"], "limit_s": 90,
-     "expected": "Skills zeigt »Mail und Kalender« mit »Eigene Mails und Termine lesen«; seine Seite steht auf »Auf Anfrage«",
+     # the list shows name, origin and level; the one line stands on the skill's own page (Beschreibung)
+     "expected": "Skills zeigt »Mail und Kalender«; seine Seite zeigt »Eigene Mails und Termine lesen« und steht auf »Auf Anfrage«",
      "code": "gui", "pruefe": "p_skill_seite",
      "schritte": [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
-                  {"pruefe_text": "Eigene Mails und Termine lesen"}, {"klicke": "Mail und Kalender", "linkes": True},
-                  {"warte_auf_text": "Auf Anfrage", "max_s": 15}, {"screenshot": "skill"}]},
+                  {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Eigene Mails und Termine lesen", "max_s": 15},
+                  {"pruefe_text": "Auf Anfrage"}, {"screenshot": "skill"}]},
 ]
 for id, title, expected, args, models, heavy in CHATS:
     for model in models:

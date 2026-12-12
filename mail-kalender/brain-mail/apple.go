@@ -32,7 +32,8 @@ const (
 type runner func(language, script string, args ...string) (string, error)
 
 type apple struct {
-	run runner
+	run   runner
+	quick runner // jxaMailProbe, with a shorter time-out; nil: run
 }
 
 func (s *apple) Name() string { return "apple" }
@@ -131,9 +132,14 @@ on c(x)
 	set AppleScript's text item delimiters to ""
 	return t
 end c
-on targets(boxName)
+on targets(boxName, localOnly)
 	tell application "Mail"
 		if boxName is "" then return every mailbox of inbox
+		-- the test fence: only the mailbox »On My Mac« of that name, no account is looked into
+		if localOnly then
+			if exists mailbox boxName then return {mailbox boxName}
+			return {}
+		end if
 		set found to {}
 		repeat with a in every account
 			try
@@ -163,7 +169,8 @@ end isLocal
 
 // asSearch: newest first through each target mailbox, in ranges of 100, until max hits or a mail
 // older than the start. Filters (contains is not case-sensitive in AppleScript) apply here so that
-// only hits leave Mail. Arguments: folder, since (Y-M-D-S), from, subject, text, unread (1/0), max.
+// only hits leave Mail. Arguments: folder, since (Y-M-D-S), from, subject, text, unread (1/0), max,
+// local only (1/0: the folder is a mailbox »On My Mac«, the accounts are not looked into).
 const asSearch = asHelpers + `
 on run argv
 	set boxName to item 1 of argv
@@ -173,6 +180,7 @@ on run argv
 	set wantText to item 5 of argv
 	set onlyUnread to (item 6 of argv) is "1"
 	set maxHits to (item 7 of argv) as integer
+	set localOnly to (item 8 of argv) is "1"
 	set AppleScript's text item delimiters to "-"
 	set p to text items of sinceText
 	set AppleScript's text item delimiters to ""
@@ -184,7 +192,7 @@ on run argv
 	set time of startDate to (item 4 of p) as integer
 	set out to {}
 	set hits to 0
-	set boxes to my targets(boxName)
+	set boxes to my targets(boxName, localOnly)
 	if (count of boxes) is 0 then return "NOBOX"
 	tell application "Mail"
 		repeat with mb in boxes
@@ -325,16 +333,68 @@ on run
 end run
 `
 
+// jxaMailProbe: before any Apple event goes to Mail – is Mail running (else it is started without
+// an Apple event) and may this chain of processes send it Apple events? AEDeterminePermission…
+// only reads what macOS has stored (askUserIfNeeded false), unless argument 1 is "1": then macOS
+// asks the user, if it has not yet. Answer: the code (0 allowed, -1743 refused, -1744 not yet
+// asked, -600 not running), "NOMAIL" (no Mail on this Mac) or "NOSTART" (Mail did not finish starting).
+const jxaMailProbe = `
+ObjC.import('AppKit');
+ObjC.import('CoreServices');
+ObjC.bindFunction('AEDeterminePermissionToAutomateTarget', ['int', ['void *', 'unsigned int', 'unsigned int', 'bool']]);
+function running() {
+	const a = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.apple.mail');
+	return a.count > 0 && a.objectAtIndex(0).finishedLaunching;
+}
+function permission(ask) {
+	const d = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier('com.apple.mail');
+	return $.AEDeterminePermissionToAutomateTarget(d.aeDesc, 0x2a2a2a2a, 0x2a2a2a2a, ask);
+}
+function run(argv) {
+	if (!running()) {
+		if (!$.NSWorkspace.sharedWorkspace.launchApplication('Mail')) return 'NOMAIL';
+		for (let i = 0; i < 100 && !running(); i++) delay(0.3);
+		if (!running()) return 'NOSTART';
+	}
+	let r = permission(false);
+	if (r === -1744 && argv[0] === '1') r = permission(true);
+	return String(r);
+}
+`
+
+// asCheck: a count of accounts and of mailboxes – no message is read; with a mailbox name only
+// whether that mailbox »On My Mac« is there (the test fence). Mail must answer within 20 s:
+// a Mail that waits for a window (welcome, account password, privacy) answers no Apple event.
 const asCheck = `
-on run
-	tell application "Mail"
-		set na to count of every account
-		set nb to 0
-		repeat with a in every account
-			set nb to nb + (count of every mailbox of a)
-		end repeat
-		return (na as text) & (ASCII character 31) & (nb as text)
-	end tell
+on run argv
+	set boxName to item 1 of argv
+	with timeout of 20 seconds
+		tell application "Mail"
+			set na to count of every account
+			set nb to 0
+			if boxName is "" then
+				repeat with a in every account
+					set nb to nb + (count of every mailbox of a)
+				end repeat
+			else if exists mailbox boxName then
+				set nb to 1
+			end if
+		end tell
+	end timeout
+	return (na as text) & (ASCII character 31) & (nb as text)
+end run
+`
+
+// asFolder: the one mailbox »On My Mac« of that name with its count (the test fence).
+const asFolder = `
+on run argv
+	set boxName to item 1 of argv
+	with timeout of 30 seconds
+		tell application "Mail"
+			if not (exists mailbox boxName) then return ""
+			return (name of mailbox boxName) & (ASCII character 31) & ((count of messages of mailbox boxName) as text)
+		end tell
+	end timeout
 end run
 `
 
@@ -351,9 +411,10 @@ func boolArg(b bool) string {
 }
 
 func (s *apple) SearchMail(q MailQuery) ([]MailItem, error) {
-	out, err := s.run("AppleScript", asSearch, q.Ordner, dayArg(q.Seit), q.Von, q.Betreff, q.Text, boolArg(q.Ungelesen), strconv.Itoa(q.Max))
+	out, err := s.run("AppleScript", asSearch, q.Ordner, dayArg(q.Seit), q.Von, q.Betreff, q.Text, boolArg(q.Ungelesen), strconv.Itoa(q.Max),
+		boolArg(q.Lokal && q.Ordner != ""))
 	if err != nil {
-		return nil, appleFailure(err, "Mail")
+		return nil, s.mailFailure(err)
 	}
 	if strings.TrimSpace(out) == "NOBOX" {
 		return nil, fail("nicht-gefunden", "Einen Ordner »%s« gibt es in Mail nicht. Die Ordner zeigt »mail ordner«.", q.Ordner)
@@ -387,7 +448,7 @@ func (s *apple) ReadMail(id string, maxChars int) (MailMessage, error) {
 	}
 	out, err := s.run("AppleScript", asMessage, account, mailbox, strconv.Itoa(n), "1", strconv.Itoa(maxChars))
 	if err != nil {
-		return MailMessage{}, appleFailure(err, "Mail")
+		return MailMessage{}, s.mailFailure(err)
 	}
 	return parseAppleMessage(id, out, maxChars)
 }
@@ -438,7 +499,7 @@ func (s *apple) SaveAttachment(id string, nr int, dir string) (string, error) {
 	}
 	target := uniquePath(dir, m.Anhaenge[nr-1].Name)
 	if _, err := s.run("AppleScript", asAttachment, account, mailbox, strconv.Itoa(n), strconv.Itoa(nr), target); err != nil {
-		return "", appleFailure(err, "Mail")
+		return "", s.mailFailure(err)
 	}
 	return target, nil
 }
@@ -446,7 +507,7 @@ func (s *apple) SaveAttachment(id string, nr int, dir string) (string, error) {
 func (s *apple) Folders() ([]Folder, error) {
 	out, err := s.run("AppleScript", asFolders)
 	if err != nil {
-		return nil, appleFailure(err, "Mail")
+		return nil, s.mailFailure(err)
 	}
 	list := []Folder{}
 	for _, r := range records(out) {
@@ -459,10 +520,105 @@ func (s *apple) Folders() ([]Folder, error) {
 	return list, nil
 }
 
-func (s *apple) Check() (Status, error) {
-	st := Status{Quelle: "apple"}
-	out, err := s.run("AppleScript", asCheck)
+// FolderNamed: the mailbox »On My Mac« of that name alone (test fence) – no account is looked into.
+func (s *apple) FolderNamed(name string) ([]Folder, error) {
+	out, err := s.run("AppleScript", asFolder, name)
 	if err != nil {
+		return nil, s.mailFailure(err)
+	}
+	list := []Folder{}
+	for _, r := range records(out) {
+		if len(r) == 2 {
+			n, _ := strconv.Atoi(strings.TrimSpace(r[1]))
+			list = append(list, Folder{Name: r[0], Anzahl: n})
+		}
+	}
+	return list, nil
+}
+
+func (s *apple) Check() (Status, error) { return s.check("") }
+
+// CheckFolder: as Check, but of the mailboxes only whether the one »On My Mac« is there (test fence).
+func (s *apple) CheckFolder(name string) (Status, error) { return s.check(name) }
+
+// Texts of a Mail that does not answer: which of the two it is decides what the user does.
+const (
+	mailAsking = "macOS fragt gerade, ob Mail gesteuert werden darf, und wartet auf eine Antwort – das Fenster »… möchte auf »Mail« zugreifen« liegt vielleicht hinter anderen Fenstern. Bitte »Erlauben« wählen und es noch einmal versuchen."
+	mailWaits  = "Mail ist offen, antwortet aber nicht. Meist wartet in Mail ein Fenster auf eine Antwort (Willkommen, Kennwort eines Kontos, Schutz der E-Mail-Aktivität): bitte Mail nach vorne holen, das Fenster schließen und es noch einmal versuchen."
+	mailNoAsk  = "Der Zugriff auf Mail ist noch nicht erlaubt, und macOS kann hier nicht danach fragen. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Agent: Mail einschalten)."
+)
+
+// probe: jxaMailProbe with its own, shorter time-out; ask: macOS may show its question.
+func (s *apple) probe(ask bool) (string, error) {
+	run := s.quick
+	if run == nil {
+		run = s.run
+	}
+	out, err := run("JavaScript", jxaMailProbe, boolArg(ask))
+	return strings.TrimSpace(out), err
+}
+
+// mailReady: Mail runs and may be asked – known before the first Apple event to Mail, which would
+// otherwise wait two minutes for a Mail or a question of macOS that does not answer.
+func (s *apple) mailReady() error {
+	out, err := s.probe(os.Getenv("BRAIN_MAIL_NICHT_FRAGEN") != "1")
+	if err != nil {
+		if timedOut(err) {
+			return failWith(err, "keine-berechtigung", mailAsking)
+		}
+		return nil // no probe on this macOS: the Apple event below tells
+	}
+	switch out {
+	case "-1743":
+		return fail("keine-berechtigung", "Der Zugriff auf Mail ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Agent: Mail einschalten).")
+	case "-1744":
+		if os.Getenv("BRAIN_MAIL_NICHT_FRAGEN") == "1" {
+			return fail("keine-berechtigung", "Der Zugriff auf Mail ist noch nicht erlaubt; macOS fragt beim nächsten Zugriff.")
+		}
+		return fail("keine-berechtigung", mailNoAsk)
+	case "-600", "NOSTART":
+		return fail("nicht-erreichbar", "Mail startet nicht. Bitte Mail öffnen und es noch einmal versuchen.")
+	case "NOMAIL":
+		return fail("nicht-installiert", "Mail ist auf diesem Mac nicht eingerichtet.")
+	}
+	return nil
+}
+
+func timedOut(err error) bool {
+	t := err.Error()
+	return strings.Contains(t, "-1712") || strings.Contains(t, "timed out") || strings.Contains(t, "Zeitüberschreitung")
+}
+
+// mailFailure: appleFailure for Mail; a time-out is told apart by asking macOS (without a question)
+// whether the access is still undecided – then macOS waits for the user, otherwise Mail itself.
+func (s *apple) mailFailure(err error) error {
+	if !timedOut(err) {
+		return appleFailure(err, "Mail")
+	}
+	if out, e := s.probe(false); e == nil {
+		switch out {
+		case "-1744":
+			return failWith(err, "keine-berechtigung", mailAsking)
+		case "0":
+			return failWith(err, "nicht-erreichbar", "Mail hat zu lange nicht geantwortet. Weniger auf einmal suchen (--max, --seit) oder einen Ordner nennen. Wartet in Mail ein Fenster auf eine Antwort, erst dieses schließen.")
+		}
+	}
+	return appleFailure(err, "Mail")
+}
+
+func (s *apple) check(box string) (Status, error) {
+	st := Status{Quelle: "apple"}
+	if err := s.mailReady(); err != nil {
+		return st, err
+	}
+	out, err := s.run("AppleScript", asCheck, box)
+	if err != nil {
+		if timedOut(err) {
+			if out, e := s.probe(false); e == nil && out == "-1744" {
+				return st, failWith(err, "keine-berechtigung", mailAsking)
+			}
+			return st, failWith(err, "nicht-erreichbar", mailWaits)
+		}
 		return st, appleFailure(err, "Mail")
 	}
 	p := strings.Split(strings.TrimSpace(out), fieldSep)

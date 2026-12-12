@@ -867,8 +867,8 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.1 with brain-mail 1.1.0, tags
-`mail-kalender-v<version>`, beta; 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.2 with brain-mail 1.1.1, tags
+`mail-kalender-v<version>`, beta; 1.0.1 with brain-mail 1.1.0 in beta 113, 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the
 plugin fetches in the background with its checksum into `~/.config/opencode/mail-kalender/bin/`:
@@ -876,7 +876,11 @@ Outlook classic over COM on Windows, Apple Mail and Calendar on the Mac, Microso
 Results go into a file the model reads with `read`, so the PII check is the full one. Since brain-mail 1.1.0 a
 test fence for the acceptance: while `<config>/mail-kalender/abnahme.json` exists, only the folder Brain-Abnahme and
 items marked `[ABN-MK]` are shown and others' free times are refused (the test VMs hold the owner's real accounts);
-Apple Mail also searches local mailboxes. On request by
+Apple Mail also searches local mailboxes. Since brain-mail 1.1.1 Outlook appointments are found in every
+regional format (the Jet filter takes the dates in the user's Windows format, a DASL filter in UTC follows when it
+finds nothing), and `pruefen` on the Mac first asks macOS whether Mail runs and may be controlled, then gives
+Mail 20 s – the error says whether a question of macOS is open or a window in Mail waits; with the fence only the
+local mailbox Brain-Abnahme is looked at. On request by
 default (manifest `faehigkeiten.skills.mail-kalender`). Build: `cd mail-kalender && node build.mjs`;
 plan, comparison, test procedures for the VMs: [`docs/plan-mail-kalender.md`](docs/plan-mail-kalender.md).
 

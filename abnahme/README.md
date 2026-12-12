@@ -274,7 +274,7 @@ Abfrage, wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den 
 |---|---|---|
 | `vor-mail-kalender` | ja | Skill, Programm, `brain-mail pruefen` bereit, Testsperre bekannt |
 | `daten-anlegen-entfernen` | nein | Testdaten anlegen, über brain-mail (mit Sperre) zählen, entfernen, nichts bleibt |
-| `gui-skill-seite` | ja | Skills zeigt »Mail und Kalender« mit »Eigene Mails und Termine lesen«, Stufe »Auf Anfrage« |
+| `gui-skill-seite` | ja | Skills zeigt »Mail und Kalender«; seine Seite zeigt »Eigene Mails und Termine lesen« (Beschreibung), Stufe »Auf Anfrage« |
 | `gui-mail-suchen-rhapsody`, `-canto` | Rhapsody ja | Mails eines Absenders im Ordner Brain-Abnahme |
 | `gui-mail-lesen-rhapsody`, `gui-ungelesen-rhapsody` | nein | eine Mail lesen (Kennung KRANICH-7731), ungelesene zählen |
 | `gui-termine-rhapsody`, `-canto` | Rhapsody ja | Termine am 11. und 12. März 2031 |

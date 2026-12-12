@@ -59,28 +59,51 @@ function Count-All {
   return @{ ordner = [bool]$f; mails = $mails; ungelesen = $unread; termine = $events }
 }
 
-function Remove-All {
+# Delete one item or folder, a few times: Outlook refuses »Dieser Ordner kann nicht gelöscht werden«
+# while it still syncs or shows the folder (win-test, Beta 113). What stays is left for the next run.
+function Try-Delete($thing) {
+  for ($i = 0; $i -lt 3; $i++) {
+    try { $thing.Delete(); return $true } catch { Start-Sleep -Milliseconds 700 }
+  }
+  return $false
+}
+
+# the window must not show the folder that is to go
+function Leave-Folder($f) {
+  try {
+    $ex = $ol.ActiveExplorer()
+    if ($ex -and $ex.CurrentFolder.EntryID -eq $f.EntryID) { $ex.CurrentFolder = $inbox }
+  } catch {}
+}
+
+# Removes the marked items. The folder goes only with -Ordner (entfernen); before »anlegen« an
+# existing folder is emptied and used again, so a folder Outlook will not delete stops nothing.
+function Remove-All([switch]$Ordner) {
   $f = Find-Folder $root $folderName
   if ($f) {
-    foreach ($it in (Marked $f)) { $it.Delete() }
-    $f.Delete()
+    foreach ($it in (Marked $f)) { [void](Try-Delete $it) }
+    if ($Ordner -and $f.Items.Count -eq 0 -and $f.Folders.Count -eq 0) {
+      Leave-Folder $f
+      [void](Try-Delete $f)
+    }
   }
-  foreach ($it in (Marked $calendar)) { $it.Delete() }
+  foreach ($it in (Marked $calendar)) { [void](Try-Delete $it) }
   # deleted items and the deleted folder go to »Gelöschte Elemente«: from there too, for good
   $gone = Find-Folder $deleted $folderName
   if ($gone) {
-    foreach ($it in (Marked $gone)) { $it.Delete() }
-    $gone.Delete()
+    foreach ($it in (Marked $gone)) { [void](Try-Delete $it) }
+    if ($gone.Items.Count -eq 0 -and $gone.Folders.Count -eq 0) { [void](Try-Delete $gone) }
   }
-  foreach ($it in (Marked $deleted)) { $it.Delete() }
+  foreach ($it in (Marked $deleted)) { [void](Try-Delete $it) }
 }
 
 try {
   if ($Aktion -eq 'zaehlen') { Say ((Count-All) + @{ ok = $true; aktion = $Aktion }); exit 0 }
-  if ($Aktion -eq 'entfernen') { Remove-All; Say ((Count-All) + @{ ok = $true; aktion = $Aktion }); exit 0 }
+  if ($Aktion -eq 'entfernen') { Remove-All -Ordner; Say ((Count-All) + @{ ok = $true; aktion = $Aktion }); exit 0 }
 
-  Remove-All  # a run that broke off left something: start clean
-  $f = $root.Folders.Add($folderName, 6)  # a mail folder
+  Remove-All  # a run that broke off left something: start clean (the folder itself stays)
+  $f = Find-Folder $root $folderName
+  if (-not $f) { $f = $root.Folders.Add($folderName, 6) }  # a mail folder
   foreach ($m in $data.mails) {
     $item = $ol.CreateItem(0)  # olMailItem
     $item.Subject = [string]$m.betreff

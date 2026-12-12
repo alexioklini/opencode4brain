@@ -180,6 +180,15 @@ func TestFreeSlots(t *testing.T) {
 	}
 }
 
+// --bis names the last day: kalender termine --von 2031-03-11 --bis 2031-03-12 asks for the 11th and the 12th.
+func TestEventsSpanIncludesLastDay(t *testing.T) {
+	a, _ := parseArgs([]string{"--von", "2031-03-11", "--bis", "2031-03-12"})
+	from, to, err := span(a, 7)
+	if err != nil || !from.Equal(time.Date(2031, 3, 11, 0, 0, 0, 0, time.Local)) || !to.Equal(time.Date(2031, 3, 13, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("%v – %v %v", from, to, err)
+	}
+}
+
 func TestParseDay(t *testing.T) {
 	ref := time.Date(2026, 12, 14, 15, 0, 0, 0, time.Local)
 	for in, want := range map[string]string{"heute": "2026-12-14", "-7d": "2026-12-07", "+14d": "2026-12-28", "2026-01-05": "2026-01-05", "05.01.2026": "2026-01-05"} {

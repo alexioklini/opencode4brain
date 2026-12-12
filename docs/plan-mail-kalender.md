@@ -5,7 +5,14 @@ Tag `mail-kalender-v1.0.0`) mit Skill `mail-kalender` und Programm `brain-mail` 
 `mail-kalender-bin-v1.0.0`), Stufe „Auf Anfrage“; dazu brain-setup 0.24.3 (Texte für Mail und
 Kalender in der `Info.plist`), ausgeliefert mit Beta 112. Plugin 1.0.1 mit brain-mail 1.1.0 (Release
 `mail-kalender-bin-v1.1.0`): Testsperre für die Abnahme (`<config>/mail-kalender/abnahme.json`: nur Ordner
-Brain-Abnahme und Einträge mit `[ABN-MK]`), Apple Mail sucht auch lokale Postfächer; Abnahmebereich `mail-kalender`. Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
+Brain-Abnahme und Einträge mit `[ABN-MK]`), Apple Mail sucht auch lokale Postfächer; Abnahmebereich `mail-kalender`.
+Plugin 1.0.2 mit brain-mail 1.1.1 (Release `mail-kalender-bin-v1.1.1`), nach der Abnahme von Beta 113:
+Outlook-Termine mit dem Datum im Format der Windows-Region (ein deutsches Outlook las `2031-03-13 00:00` im
+Jet-Filter nicht und fand keinen Termin), findet das nichts, derselbe Zeitraum als DASL-Filter in UTC; jeder
+Treffer wird zusätzlich gegen den Zeitraum geprüft. `pruefen` auf dem Mac fragt macOS zuerst, ob Mail läuft und
+gesteuert werden darf (ohne Apple Event an Mail), dann antwortet Mail binnen 20 s – sonst sagt der Fehler, ob
+eine Abfrage von macOS offen ist oder in Mail ein Fenster wartet; mit Testsperre nur das lokale Postfach
+Brain-Abnahme (keine Konten, keine Postfächer der Konten). Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
 **eigenen** Mails und den **eigenen** Kalender lesen; später Entwürfe und Termine mit Bestätigung,
 zuletzt Auslöser wie „neue Mail“.
 
@@ -279,7 +286,7 @@ tambas-konnektor. Python schied aus: die gemeinsame Umgebung hat weder `pywin32`
 | `mail suchen --von --betreff --text --seit --bis --ordner --ungelesen --vorschau --max` | DASL-Filter (UTC), neueste zuerst | AppleScript in Blöcken zu 100, neueste zuerst | Datum im Filter, Rest im Programm (≤ 500 geprüft) |
 | `mail lesen <id> [--max-zeichen]` | `GetItemFromID`, Text, Anhänge | Text, Empfänger, Anhänge | Text (`Prefer: text`) |
 | `mail anhang <id> --nr --ziel` | `SaveAsFile` | `save … in` | `$value` |
-| `kalender termine --von --bis --max` | Serien aufgelöst (`Sort`, `IncludeRecurrences`, `Restrict`) | EventKit | `calendarView` |
+| `kalender termine --von --bis --max` | Serien aufgelöst (`Sort`, `IncludeRecurrences`, `Restrict`; Datum im Jet-Filter im Format der Windows-Region, ohne Treffer DASL in UTC) | EventKit | `calendarView` |
 | `kalender frei --personen --dauer --beginn --ende` | eigene + `Recipient.FreeBusy` | nur eigene | eigene + `getSchedule` |
 | `anmelden [--geraetecode]`, `abmelden` | – | – | Browser mit PKCE / Gerätecode |
 | `selbsttest [--personen]` | alle Lesewege, nur Zahlen | ebenso | ebenso |
