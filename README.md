@@ -979,6 +979,15 @@ failed. In the router's "Geräte" page an admin forces an update on chosen devic
 with a lead time; opencode then tells its users to finish their work. Each device reports its
 state to the router, which lists all devices there.
 
+Since 0.25.3 the macOS app is **signed with our own self-signed certificate** "opencode4brain Brain
+Setup" (not an Apple Developer ID; [`setup/signing/`](setup/signing/) holds only the public
+certificate and its SHA-1, the key stays on the build Mac). Its designated requirement is the same
+for every version (`identifier "dev.opencode4brain.setup" and certificate leaf = H"e8e025d0…"`), so
+macOS keeps Calendar "Vollzugriff" and Full Disk Access across updates; ad hoc (up to 0.25.2) every
+update asked again. The first update to the signed version asks once more, afterwards never. The
+build stops without the certificate (`BRAIN_SETUP_ADHOC=1` only for development builds); details in
+[docs/setup.md](docs/setup.md), section 9.
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.sh | sh    # macOS
 irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/install.ps1 | iex          # Windows

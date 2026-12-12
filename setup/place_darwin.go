@@ -32,8 +32,25 @@ func (e *env) cliProgram() string {
 func (e *env) ownProgram() string { return e.cliProgram() }
 func (e *env) appProgram() string { return e.cliProgram() }
 
-func (e *env) updateAppProgram(m *manifest, set *settings) error { return e.writeBundleFiles() }
-func (e *env) ensureCompanion(m *manifest, set *settings) error  { return nil }
+// updateAppProgram: after the update the bundle's files of the new version, written by the new
+// program itself – its signature seals its own Info.plist and icon (signing_darwin.go), which
+// this older program does not know. A new program that cannot do it (never expected): this
+// program writes them for the new version, and the new one corrects them at its first run.
+func (e *env) updateAppProgram(m *manifest, set *settings) error {
+	out, err := exec.Command(e.cliProgram(), "makebundle", e.appBundle(), e.cliProgram()).CombinedOutput()
+	if err == nil {
+		if note := strings.TrimSpace(string(out)); note != "" {
+			e.say("%s", note)
+		}
+		return nil
+	}
+	v := version
+	if m != nil && m.Setup != nil && m.Setup.Version != "" {
+		v = m.Setup.Version
+	}
+	return e.writeBundleAs(v)
+}
+func (e *env) ensureCompanion(m *manifest, set *settings) error { return nil }
 
 // linkProgram completes the bundle and points ~/.brain-setup/brain-setup at it.
 func (e *env) linkProgram() error {
@@ -51,24 +68,54 @@ func (e *env) linkProgram() error {
 	return os.Symlink(e.cliProgram(), link)
 }
 
-func (e *env) writeBundleFiles() error { return writeBundle(e.appBundle(), version) }
+func (e *env) writeBundleFiles() error { return e.writeBundleAs(version) }
 
-// makeBundle builds an app bundle around a program file (for the release).
+func (e *env) writeBundleAs(v string) error {
+	note, err := writeBundleNote(e.appBundle(), v)
+	if note != "" {
+		e.say("%s", note)
+	}
+	return err
+}
+
+// makeBundle builds an app bundle around a program file (for the release; and after an update
+// the new program around itself, updateAppProgram). It prints the line of the signing, if any.
 func makeBundle(bundle, program, v string) error {
 	if v == "" {
 		v = version
 	}
-	data, err := os.ReadFile(program)
-	if err != nil {
-		return err
+	inside := filepath.Join(bundle, "Contents", "MacOS", "brain-setup")
+	same := false
+	if a, err := filepath.EvalSymlinks(program); err == nil {
+		if b, err := filepath.EvalSymlinks(inside); err == nil && a == b {
+			same = true
+		}
 	}
-	if err := writeAtomic(filepath.Join(bundle, "Contents", "MacOS", "brain-setup"), data, 0o755); err != nil {
-		return err
+	if !same {
+		data, err := os.ReadFile(program)
+		if err != nil {
+			return err
+		}
+		if err := writeAtomic(inside, data, 0o755); err != nil {
+			return err
+		}
 	}
-	return writeBundle(bundle, v)
+	note, err := writeBundleNote(bundle, v)
+	if note != "" {
+		fmt.Println(note)
+	}
+	return err
 }
 
 func writeBundle(bundle, version string) error {
+	_, err := writeBundleNote(bundle, version)
+	return err
+}
+
+// writeBundleNote writes Info.plist, the icon and CodeResources – byte for byte as the release
+// signed them for this version – and signs ad hoc only where needed (signBundle). It returns the
+// line of the signing for the log.
+func writeBundleNote(bundle, version string) (string, error) {
 	contents := filepath.Join(bundle, "Contents")
 	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -94,27 +141,16 @@ func writeBundle(bundle, version string) error {
 </plist>
 `, appName, appName, bundleID, version, version)
 	if err := writeAtomic(filepath.Join(contents, "Info.plist"), []byte(plist), 0o644); err != nil {
-		return err
+		return "", err
 	}
-	if err := writeAtomic(filepath.Join(contents, "Resources", "AppIcon.icns"), appIconICNS(), 0o644); err != nil {
-		return err
+	icon := appIconICNS()
+	if err := writeAtomic(filepath.Join(contents, "Resources", "AppIcon.icns"), icon, 0o644); err != nil {
+		return "", err
 	}
-	signBundle(bundle)
-	return nil
-}
-
-// signBundle seals the bundle with an ad hoc signature under the bundle's identifier. The Go
-// linker signs the program as "a.out"; macOS then does not match the program to the app's
-// entry under Privacy & Security, and a router in the local network stays unreachable even
-// with "Local Network" switched on for Brain Setup. Signed only when needed: a new
-// signature changes the program file, and the running app restarts on that.
-func signBundle(bundle string) {
-	info, _ := exec.Command("codesign", "-dv", bundle).CombinedOutput()
-	if strings.Contains(string(info), "Identifier="+bundleID+"\n") &&
-		exec.Command("codesign", "--verify", "--strict", bundle).Run() == nil {
-		return
+	if err := writeAtomic(filepath.Join(contents, "_CodeSignature", "CodeResources"), codeResources(icon), 0o644); err != nil {
+		return "", err
 	}
-	exec.Command("codesign", "--force", "--sign", "-", "--identifier", bundleID, bundle).Run()
+	return signBundle(bundle), nil
 }
 
 // appRestart: the app anew after an update, through LaunchServices (`open -n`), not as a child of

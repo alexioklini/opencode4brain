@@ -493,7 +493,7 @@ Installationsprogramm und verlangt Administratorrechte – die App startete dann
 | Datei | Für |
 |---|---|
 | `brain-setup-darwin-arm64`, `brain-setup-darwin-x64` | macOS: Programm für Terminal, Selbst-Update und `install.sh`; enthält auch die App |
-| `Brain-Setup-macOS-arm64.zip`, `Brain-Setup-macOS-x64.zip` | macOS: `Brain Setup.app` zum Doppelklicken (ad hoc signiert) |
+| `Brain-Setup-macOS-arm64.zip`, `Brain-Setup-macOS-x64.zip` | macOS: `Brain Setup.app` zum Doppelklicken (mit unserem Zertifikat signiert, Abschnitt 9) |
 | `brain-setup-cli-windows-x64.zip`, `brain-setup-cli-windows-arm64.zip` | Windows: Konsolenprogramm `brain-setup.exe` für Terminal und `install.ps1` (im Manifest `windows-x64-cli`, `windows-arm64-cli`) |
 | `brain-setup-app-windows-x64.zip`, `brain-setup-app-windows-arm64.zip` | Windows: `brain-setup-app.exe`, Symbol und Fenster ohne Konsolenfenster (im Manifest `windows-x64-app`, `windows-arm64-app`) |
 
@@ -604,13 +604,53 @@ Air mit einer Beta von macOS): Liegen Router und PII-Dienst im lokalen Netz (`19
 Sicherheit → Lokales Netzwerk „Brain Setup“ einschaltet. Bis dahin zeigen App und Update-Dienst
 „nicht erreichbar“, obwohl `install` und `doctor` im Terminal grün waren (das Terminal hat die
 Freigabe schon). macOS bindet die Freigabe an die Signatur des Programms: Bis 0.11.4 trug es die
-Kennung `a.out` (so signiert Go), und die Freigabe griff auf dem Air nicht. Seit 0.11.5 signiert
-brain-setup die App beim Ablegen und nach jedem Update ad hoc mit der Kennung
-`dev.opencode4brain.setup` (nur wenn nötig, denn eine neue Signatur ändert die Datei). Geprüft:
-Mit dieser Kennung hält die Freigabe auch, wenn das Programm wechselt (0.11.3 ↔ 0.11.4); mit
-`a.out` sperrte macOS wieder. Wer vor 0.11.5 eine Freigabe gegeben hat, schaltet „Brain Setup“
-nach dem Update einmal aus und wieder ein, falls die App „nicht erreichbar“ meldet. Nach dem
-Einrichten eines Macs auf die Freigabe hinweisen.
+Kennung `a.out` (so signiert Go), und die Freigabe griff auf dem Air nicht. Mit der Kennung
+`dev.opencode4brain.setup` (seit 0.11.5) hält sie auch, wenn das Programm wechselt. Wer vor 0.11.5
+eine Freigabe gegeben hat, schaltet „Brain Setup“ nach dem Update einmal aus und wieder ein, falls
+die App „nicht erreichbar“ meldet. Nach dem Einrichten eines Macs auf die Freigabe hinweisen.
+
+**Signatur der macOS-App: unser eigenes Zertifikat (seit 0.25.3).** Kalender »Vollzugriff« und
+Festplattenvollzugriff bindet macOS an die *designated requirement* der App. Ad hoc signiert (0.11.5
+bis 0.25.2) ist das der Hash des Programms – jedes Update fragte beide noch einmal (gesehen
+0.24.8 → 0.25.0 → 0.25.1); »Lokales Netzwerk« und die Mail-Automation hielten, weil sie nur die
+Kennung brauchen. Seit 0.25.3 signiert der Bau die App mit dem selbst signierten Zertifikat
+»opencode4brain Brain Setup« (Code Signing, 10 Jahre, kein Apple-Developer-ID), die Anforderung ist
+für jede Version dieselbe:
+
+```
+designated => identifier "dev.opencode4brain.setup" and certificate leaf = H"e8e025d0975885410c9db123bcbc2c7febf1ff10"
+```
+
+- **Zertifikat und Schlüssel:** einmal je Build-Mac `setup/signing/make-cert.sh`. Schlüssel,
+  Schlüsselbund, sein Passwort und eine verschlüsselte `.p12`-Sicherung liegen in
+  `~/.config/opencode4brain/signing/` (0700/0600), nie im Repo; im Repo nur `brain-setup.cer` und
+  `brain-setup.sha1` (die Geräte vergleichen damit). Neuer Build-Mac: den Ordner kopieren und
+  `make-cert.sh --restore` (neuer Schlüsselbund aus der `.p12`). Ein **neues** Zertifikat hieße:
+  jeder Mac fragt noch einmal.
+- **Bau** (`build.mjs`, `setup/signing/sign.mjs`): signiert wird das Programm *in* der App
+  (`codesign --keychain … --identifier dev.opencode4brain.setup -r=…`, ohne Zeitstempel), dadurch
+  versiegelt seine Signatur `Info.plist` und `_CodeSignature/CodeResources` (die Hashes des
+  Symbols). Das Programm des Release (`brain-setup-darwin-*`, Prüfsumme im Manifest) ist dieses
+  signierte aus der App. Der Bau legt zur Probe eine App an, wie ein Gerät sie schreibt, und bricht
+  ab, wenn `codesign --verify --deep --strict -R=…` scheitert oder `codesign -d -r-` nicht die
+  Anforderung oben zeigt. Fehlt der Schlüsselbund, bricht der Bau ab; nur zum Entwickeln
+  `BRAIN_SETUP_ADHOC=1` (ad hoc, mit `--publish` verweigert).
+- **Ohne gehärtete Laufzeit** (`--options runtime`): Sie ist nur für die Beglaubigung durch Apple
+  nötig, die es ohne Developer ID nicht gibt, und verlangte Berechtigungen für Kalender, Apple
+  Events und Mikrofon – ohne sie lehnte macOS die Anfragen ab, ohne zu fragen.
+- **Gerät:** Das Update bringt nur das Programm. brain-setup schreibt `Info.plist`, Symbol und
+  `CodeResources` Byte für Byte wie der Bau (`signing_darwin.go`) – nach einem Update schreibt sie
+  das *neue* Programm selbst (`makebundle`), denn nur es kennt seine Dateien. Trägt das Programm
+  unsere Signatur und die App ist gültig, signiert brain-setup nichts. Ad hoc (mit einer Zeile im
+  Protokoll) nur noch für ein Programm ohne unsere Signatur oder eine App, zu der die Signatur
+  nicht passt – damit die App läuft und »Lokales Netzwerk« hält.
+- **Übergang:** Das Update von 0.25.2 oder älter signiert das neue Programm noch nach alter Art ad
+  hoc. 0.25.3 merkt das beim ersten Lauf, lädt sein Programm laut Manifest noch einmal und legt es
+  mit unserer Signatur ab (einmal je Version, Merker `~/.brain-setup/signature-<Version>`). Das
+  erste Update auf die signierte Version fragt Kalender und Festplattenvollzugriff also **noch
+  einmal**, danach nie mehr.
+- **Gatekeeper** kennt das Zertifikat nicht: Für eine im Browser geladene App gilt weiter die
+  Warnung unten.
 
 Erprobt am 01.12.2026 am Mac mit echtem opencode 2.4.3 in eigenen, leeren Benutzerordnern
 (eigener Dienst auf eigenem Port):

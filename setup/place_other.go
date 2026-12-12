@@ -15,3 +15,6 @@ func (e *env) appRestart(program string, args []string) (cmd *exec.Cmd, wait boo
 }
 
 func (e *env) relaunchThroughLaunchServices(args []string) bool { return false }
+
+// keepSignature: only macOS signs the app (signing_darwin.go).
+func (e *env) keepSignature(m *manifest, set *settings) {}

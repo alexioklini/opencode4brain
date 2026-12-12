@@ -49,7 +49,14 @@ type runner struct {
 // selfUpdate replaces this program with the version of the manifest and starts it again
 // with the same arguments. It returns true and the exit code if that happened.
 func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bool, int, string) {
-	if m.Setup == nil || version == "dev" || compareVersions(version, m.Setup.Version) >= 0 {
+	if m.Setup == nil || version == "dev" {
+		return false, 0, ""
+	}
+	if compareVersions(version, m.Setup.Version) == 0 && !dry {
+		// macOS: our signature, which an update by a version before 0.25.3 replaced ad hoc.
+		e.keepSignature(m, set)
+	}
+	if compareVersions(version, m.Setup.Version) >= 0 {
 		return false, 0, ""
 	}
 	label := fmt.Sprintf("brain-setup: %s → %s", version, m.Setup.Version)

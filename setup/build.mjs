@@ -33,10 +33,11 @@
 // The secret key lies outside the repository: $BRAIN_SETUP_KEY, else ~/.config/opencode4brain/setup-signing.key.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { codesignArgs, drOK, leaf as signingLeaf, plan as signingPlan, requirement as signingRequirement, unlock as unlockSigning } from "./signing/sign.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const out = path.join(here, "..", "release", "setup")
@@ -268,6 +269,12 @@ if (arg("--wrap-git").length) {
   process.exit(0)
 }
 
+// macOS: signed with our own certificate (signing/), else the build stops – before anything is built.
+const signing = signingPlan({ publish: arg("--publish").length > 0 })
+const ourLeaf = signingLeaf()
+if (signing.mode === "adhoc") console.log("WARNUNG: BRAIN_SETUP_ADHOC – die macOS-App ist nur ad hoc signiert (nur zum Entwickeln)")
+unlockSigning(signing)
+
 go(["vet", "."], quiet)
 go(["vet", "."], { GOOS: "windows", GOARCH: "amd64" })
 go(["test", "."], quiet)
@@ -301,22 +308,40 @@ for (const t of targets) {
     build(path.join(out, name))
     file = `brain-setup-${version}-${t.platform}`
   }
-  const data = readFileSync(path.join(out, name))
-  files[t.platform] = {
-    file,
-    url: release + name,
-    sha256: createHash("sha256").update(data).digest("hex"),
-    size: data.length,
-  }
-  console.log("built", name, files[t.platform].sha256)
+  files[t.platform] = { file, url: release + name }
 }
+const describe = (platform, name) => {
+  const data = readFileSync(path.join(out, name))
+  Object.assign(files[platform], { sha256: createHash("sha256").update(data).digest("hex"), size: data.length })
+  console.log("built", name, files[platform].sha256)
+}
+for (const t of targets) if (t.GOOS === "windows") describe(t.platform, path.basename(new URL(files[t.platform].url).pathname))
 
-// The app for a double click on macOS: "Brain Setup.app", zipped per processor.
+// The app for a double click on macOS: "Brain Setup.app", zipped per processor. The program is
+// signed inside the app, so its signature seals the app's Info.plist and icon; the update brings
+// only the program, and brain-setup writes those files on the device byte for byte as here
+// (signing_darwin.go). The program file of the release is the signed one out of the app.
 for (const arch of ["arm64", "x64"]) {
+  const raw = path.join(out, `brain-setup-darwin-${arch}`)
+  const maker = path.join(out, "brain-setup-darwin-arm64")
   const bundle = path.join(out, `app-${arch}`, "Brain Setup.app")
   rmSync(path.dirname(bundle), { recursive: true, force: true })
-  execFileSync(path.join(out, "brain-setup-darwin-arm64"), ["makebundle", bundle, path.join(out, `brain-setup-darwin-${arch}`), "--version", version])
-  execFileSync("codesign", ["--force", "--sign", "-", "--identifier", "dev.opencode4brain.setup", bundle])
+  execFileSync(maker, ["makebundle", bundle, raw, "--version", version])
+  execFileSync("codesign", codesignArgs(signing, bundle, ourLeaf), { stdio: ["ignore", "ignore", "inherit"] })
+  copyFileSync(path.join(bundle, "Contents", "MacOS", "brain-setup"), raw)
+  // As on a device: the app written around the release program by brain-setup itself.
+  const probe = path.join(out, `probe-${arch}`, "Brain Setup.app")
+  rmSync(path.dirname(probe), { recursive: true, force: true })
+  execFileSync(maker, ["makebundle", probe, raw, "--version", version])
+  if (signing.mode === "ours") {
+    for (const target of [bundle, probe, raw]) {
+      if (target !== raw) execFileSync("codesign", ["--verify", "--deep", "--strict", `-R=${signingRequirement(ourLeaf)}`, target])
+      const dr = execFileSync("codesign", ["-d", "-r-", target], { stdio: ["ignore", "pipe", "pipe"] }).toString()
+      if (!drOK(dr, ourLeaf)) throw new Error(`${target}: Signatur ohne unser Zertifikat: ${dr.trim()}`)
+    }
+  }
+  rmSync(path.dirname(probe), { recursive: true, force: true })
+  describe(`darwin-${arch}`, `brain-setup-darwin-${arch}`)
   const zip = path.join(out, `Brain-Setup-macOS-${arch}.zip`)
   rmSync(zip, { force: true })
   execFileSync("ditto", ["-c", "-k", "--keepParent", bundle, zip])
