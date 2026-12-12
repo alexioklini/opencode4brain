@@ -251,6 +251,93 @@ class Preparation(Folders):
         self.assertFalse(os.path.exists(F.fence_file()))
 
 
+    def test_leftovers_on_a_mac_name_the_empty_folders_that_stay(self):
+        os.makedirs(F.area_dir())
+        open(os.path.join(F.area_dir(), F.DONE_FILE), "w").close()
+        F.script = lambda action: {"ok": True, "mails": 0, "termine": 0, "leer": ["Brain-Abnahme", "ABN-Import"]}
+        out = []
+        line = F.aufraeumen_reste(out.append)
+        self.assertIn(F.EMPTY_STAY, line)
+        self.assertTrue(any("Brain-Abnahme" in x and F.EMPTY_STAY in x for x in out))
+
+    def test_on_a_mac_the_empty_folder_may_stay_after_the_data_case(self):
+        os.makedirs(F.area_dir(), exist_ok=True)
+        answers = {
+            ("mail", "suchen", "--max", "10"): {"treffer": [{"betreff": m["betreff"], "id": str(i)} for i, m in enumerate(F.DATA["mails"])]},
+            ("mail", "ordner"): {"ordner": [{"name": "Brain-Abnahme", "anzahl": 0}]},
+        }
+        F.bm = lambda *a, **k: (0, answers.get(a, {}))
+        F.script = lambda action: {"ok": True, "ordner": True, "mails": 0, "termine": 0, "leer": ["Brain-Abnahme"]}
+        old = runner.PLATFORM
+        try:
+            runner.PLATFORM = "mac"
+            case, rep = self.report("daten-anlegen-entfernen")
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.c_daten(None, rep, case)
+        finally:
+            runner.PLATFORM = old
+            F.fence_off()
+        self.assertFalse([r for r in rep.reasons if r.startswith(("entfernt", "Ordner danach"))], rep.reasons)
+        # the same answer with a folder that still holds mails fails
+        answers[("mail", "ordner")] = {"ordner": [{"name": "Brain-Abnahme", "anzahl": 2}]}
+        case, rep = self.report("daten-anlegen-entfernen")
+        try:
+            runner.PLATFORM = "mac"
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.c_daten(None, rep, case)
+        finally:
+            runner.PLATFORM = old
+            F.fence_off()
+        self.assertTrue([r for r in rep.reasons if r.startswith("Ordner danach")], rep.reasons)
+
+
+class MacJs(unittest.TestCase):
+    """mac.js against a stand-in of Mail and Calendar that, like macOS 27 for Brain Setup (mac-test,
+    beta 119), deletes no mailbox (-10000), ignores »delete« of a message and drops a calendar only by
+    name: nothing is deleted in Mail, the marked mails are parked and taken back."""
+
+    def fake(self, scenario):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node fehlt")
+        import subprocess
+        mk = os.path.join(os.path.dirname(F.__file__), "mac.js")
+        res = subprocess.run([node, os.path.join(HERE, "mac_js_fake.cjs"), mk, F.data_file(), scenario],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return json.loads(res.stdout.strip().splitlines()[-1])
+
+    def check(self, got):
+        n, unread = len(F.DATA["mails"]), sum(1 for m in F.DATA["mails"] if m["ungelesen"])
+        for key in ("anlegen", "nochmal"):
+            self.assertTrue(got[key]["ok"], got[key])
+            self.assertEqual((got[key]["mails"], got[key]["ungelesen"]), (n, unread), key)
+            self.assertEqual(got[key]["termine"], len(F.DATA["termine"]) + len(F.SERIES), key)
+        for key in ("entfernen", "wieder_entfernen"):
+            self.assertTrue(got[key]["ok"], got[key])
+            self.assertEqual((got[key]["mails"], got[key]["termine"]), (0, 0), key)
+            self.assertIn("Brain-Abnahme", got[key]["leer"])
+        self.assertEqual(got["seen"]["mailboxDeletes"], 0)
+        self.assertEqual(got["kalender"], 0)
+
+    def test_fresh_imports_once_and_then_reuses_the_parked_mails(self):
+        got = self.fake("frisch")
+        self.check(got)
+        self.assertEqual(got["seen"]["imports"], 1)
+        self.assertEqual(got["ablage"], len(F.DATA["mails"]))
+
+    def test_leftovers_of_beta_117_need_no_import(self):
+        got = self.fake("leftovers")
+        self.check(got)
+        self.assertEqual(got["seen"]["imports"], 0)
+
+    def test_no_delete_in_mail(self):
+        with open(os.path.join(os.path.dirname(F.__file__), "mac.js"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("Mail.delete(", text)
+        self.assertIn("Cal.calendars.byName(", text)
+
+
 class ThroughBrainSetup(Folders):
     """On a Mac the preparation's mac.js runs in an instance of Brain Setup, and vor-mail-kalender reads
     the access as the window shows it – macOS asks for »Brain Setup«, never for the guest's process."""

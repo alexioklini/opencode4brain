@@ -278,6 +278,9 @@ def create(rep):
     return got
 
 
+EMPTY_STAY = "leere Testordner bleiben (Mail erlaubt kein Löschen per Skript)"
+
+
 def remove(rep):
     got = script("entfernen")
     left = {k: got.get(k) for k in ("mails", "termine") if got.get(k)}
@@ -285,6 +288,9 @@ def remove(rep):
         rep.step("Testdaten nicht ganz entfernt: %s" % (got.get("fehler") or left))
     else:
         rep.step("Testdaten entfernt (Ordner %s und Termine 2031)" % FOLDER)
+    if got.get("leer"):
+        # Mail deletes no mailbox for a script (mac.js, beta 119): the empty ones stay
+        rep.step("%s (%s)" % (EMPTY_STAY, ", ".join(sorted(got["leer"]))))
     if runner.PLATFORM == "mac":
         shutil.rmtree(os.path.join(area_dir(), "ABN-Import.mbox"), ignore_errors=True)
     try:
@@ -397,11 +403,13 @@ def aufraeumen_reste(say):
         def step(self, text):
             say("  " + text)
 
+    got = {}
     if os.path.exists(marker):
         fence_on()  # Brain Setup runs the clean-up's script only with it (the release »abnahme«)
-        remove(Say())
+        got = remove(Say()) or {}
     fence_off()
-    return "Testdaten und Testsperre von Mail und Kalender entfernt"
+    line = "Testdaten und Testsperre von Mail und Kalender entfernt"
+    return line + "; " + EMPTY_STAY if got.get("leer") else line
 
 
 def diagnose(app, rep, fall, found):
@@ -519,9 +527,12 @@ def c_daten(app, rep, fall):
     rep.check("kalender frei", "ab 10:30 frei", ", ".join(starts) or "nichts", "10:30" in starts, component="script")
     got = remove(rep)
     rep.check("entfernt", "0 Mails, 0 Termine", "%s Mails, %s Termine" % (got.get("mails"), got.get("termine")),
-              got.get("ok") and not got.get("mails") and not got.get("termine") and not got.get("ordner"), component="script")
+              got.get("ok") and not got.get("mails") and not got.get("termine") and
+              (not got.get("ordner") or runner.PLATFORM == "mac"), component="script")
+    # Mac: the folder stays, empty (Mail deletes no mailbox for a script); Windows: it is gone
     code, after = bm("mail", "ordner")
-    rep.check("Ordner danach", "keiner", str(len((after or {}).get("ordner") or [])), not (after or {}).get("ordner"), component="script")
+    left = [f for f in (after or {}).get("ordner") or [] if f.get("anzahl")]
+    rep.check("Ordner danach", "keiner mit Mails", str(len(left)), not left, component="script")
     return {"mails": len(hits), "termine": len(events), "frei": starts}
 
 

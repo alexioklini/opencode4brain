@@ -253,7 +253,15 @@ seine Vorbereitung im Gast selbst anlegt (nicht über den Skill) und die seine P
   **2031** mit derselben Marke. Windows: `outlook.ps1` über das Outlook-Objektmodell (nichts wird
   gesendet; Ordner neben dem Posteingang, Termine ohne Erinnerung, beim Entfernen auch aus
   »Gelöschte Elemente«). Mac: `mac.js` (JXA) importiert eine mbox in ein **lokales** Postfach »Auf
-  meinem Mac« (nicht ins Konto) und legt einen eigenen Kalender Brain-Abnahme an.
+  meinem Mac« (nicht ins Konto) und legt einen eigenen Kalender Brain-Abnahme an. Mail löscht für ein
+  Skript nichts (mac-test, Beta 119: Postfach löschen scheitert mit -10000 »Fehler in der
+  AppleEvent-Routine«, eine Mail löschen bleibt ohne Wirkung): darum löscht `mac.js` in Mail nie.
+  Entfernen schiebt die markierten Mails in das lokale Postfach »Brain-Abnahme-Ablage« (außerhalb der
+  Testsperre), Anlegen holt sie von dort zurück (je Betreff eine) und importiert die mbox nur für
+  fehlende. Leere lokale Testordner (Brain-Abnahme, ABN-Import, Importiert, Brain-Abnahme-Probe)
+  bleiben; Aufräumen und Prüfung nennen sie: »leere Testordner bleiben (Mail erlaubt kein Löschen per
+  Skript)«. Den Kalender entfernt `Cal.delete(Cal.calendars.byName(…))` (ein Element aus `whose()`
+  scheitert mit -10000). Selbsttest gegen nachgebautes Mail und Kalender: `test/mac_js_fake.cjs`.
 - **Testsperre von brain-mail** (`<config>/mail-kalender/abnahme.json`, ab brain-mail 1.1.0): solange
   sie liegt, sieht brain-mail nur den Ordner Brain-Abnahme und nur Mails und Termine mit der Marke;
   Frei/Belegt anderer Personen geht nicht. Ohne Sperre (brain-mail 1.0.0) läuft kein Fall mit Mails.
@@ -299,7 +307,7 @@ wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
 |---|---|---|
 | `vor-zugriff-erlauben` (Mac) | ja | Skills → Mail und Kalender → »Zugriff erlauben«: macOS fragt für »Brain Setup«; danach Mail und Kalender »Erlaubt« |
 | `vor-mail-kalender` | ja | Skill, Programm, `brain-mail pruefen` bereit, Testsperre bekannt; Mac: Zugriff im Fenster erlaubt und gleich wie `pruefen` |
-| `daten-anlegen-entfernen` | nein | Testdaten anlegen (4 Mails, 3 Termine und eine wöchentliche Serie »Wochenrunde Vertrieb [ABN-MK]« an drei Donnerstagen im März 2031), über brain-mail (mit Sperre) zählen, `kalender termine` über den März nennt jeden Termin der Serie, entfernen, nichts bleibt |
+| `daten-anlegen-entfernen` | nein | Testdaten anlegen (4 Mails, 3 Termine und eine wöchentliche Serie »Wochenrunde Vertrieb [ABN-MK]« an drei Donnerstagen im März 2031), über brain-mail (mit Sperre) zählen, `kalender termine` über den März nennt jeden Termin der Serie, entfernen, keine Mail und kein Termin bleibt (Mac: der leere Ordner bleibt) |
 | `gui-skill-seite` | ja | Skills zeigt »Mail und Kalender«; seine Seite zeigt »Eigene Mails und Termine lesen« (Beschreibung), Stufe »Auf Anfrage« |
 | `gui-mail-suchen-rhapsody`, `-canto` | Rhapsody ja | Mails eines Absenders im Ordner Brain-Abnahme |
 | `gui-mail-lesen-rhapsody`, `gui-ungelesen-rhapsody` | nein | eine Mail lesen (Kennung KRANICH-7731), ungelesene zählen |
