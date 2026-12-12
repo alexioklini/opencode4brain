@@ -188,22 +188,35 @@ class Upload(unittest.TestCase):
         self.assertNotIn("erfunden", out.getvalue())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeRouter:
-    def __init__(self, refuse=()):
-        self.calls, self.refuse = [], refuse
+    """A router with the group »Abnahme« (one e2e suite on two VMs, the unit suites `units`).
+    `old`: a router before 0.1.297 (answers a plan with {plan} only, a group plan with 400)."""
 
-    def send(self, method, path, body):
+    def __init__(self, refuse=(), old=False, units=("setup-wissen", "wiki")):
+        self.calls, self.refuse, self.old, self.units = [], refuse, old, list(units)
+
+    def send(self, method, path, body=None):
         self.calls.append((method, path, body))
         if path in self.refuse:
             raise RuntimeError("Router antwortet 400")
+        if path == "/v1/tests/groups":
+            return {"items": [{"id": 1, "name": "Abnahme", "members": []}]}
         if path == "/v1/tests/plans":
-            return {"plan": 7}
+            if "group" in body:
+                if self.old:
+                    raise RuntimeError("Router antwortet 400 – items fehlt")
+                if body["group"].lower() != "abnahme":
+                    raise RuntimeError("Router antwortet 404 – Gruppe »%s« nicht gefunden" % body["group"])
+                return {"plan": 8, "label": "Abnahme · Beta %s" % body["serial"], "group": {"id": 1, "name": "Abnahme"},
+                        "items": [{"kind": "e2e", "ref": "wissen-kurz", "vm": vm} for vm in ("mac-test", "win-test")]
+                        + [{"kind": "unit", "ref": u, "vm": ""} for u in self.units]}
+            if self.old:
+                return {"plan": 7}
+            return {"plan": 7, "label": body.get("label", ""), "group": None, "items": body["items"][:1]}
         if path == "/v1/tests/units":
             return {"run": 9, "tests": 1, "total": 3}
+        if path == "/v1/tests/protocol":
+            return {"added": 0, "updated": 0}
         return {"ok": True}
 
 
@@ -211,7 +224,7 @@ class LiveTest(unittest.TestCase):
     HEAD = {"host": "rechner", "platform": "mac", "commit": "abc", "branch": "main", "versions": {}}
 
     def test_plan_run_suites_and_end(self):
-        r = FakeRouter()
+        r = FakeRouter(old=True)
         live = testbericht.Live(r, self.HEAD, ["a", "b"])
         with redirect_stdout(io.StringIO()):
             live.start()
@@ -236,6 +249,91 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(lost, [])
         self.assertNotIn("/v1/tests/plans/None/finish", [c[1] for c in r.calls])
 
+    def test_the_run_announces_the_unit_suites_of_the_routers_answer(self):
+        r = FakeRouter()                       # the router keeps only »a« of »a, b«
+        live = testbericht.Live(r, self.HEAD, ["a", "b"])
+        with redirect_stdout(io.StringIO()):
+            live.start()
+        self.assertEqual(r.calls[1][2]["planned_suites"], ["a"])
+
+    def test_a_given_plan_is_neither_made_nor_finished(self):
+        r = FakeRouter()
+        live = testbericht.Live(r, self.HEAD, ["wiki"], plan=8)
+        with redirect_stdout(io.StringIO()):
+            live.start()
+            lost = live.finish({"suites": [{"name": "wiki", "area": "wiki", "tests": []}]})
+        self.assertEqual(lost, [])
+        self.assertEqual([c[1] for c in r.calls], ["/v1/tests/units", "/v1/tests/units"])
+        self.assertEqual(r.calls[0][2]["planned_suites"], ["wiki"])
+
+
+class GroupPlanTest(unittest.TestCase):
+    def test_the_router_builds_the_plan_from_the_group(self):
+        r = FakeRouter()
+        answer, units = testbericht.group_plan(r, "Abnahme", "112")
+        self.assertEqual(r.calls[0], ("POST", "/v1/tests/plans", {"group": "Abnahme", "serial": "112"}))
+        self.assertEqual(answer["label"], "Abnahme · Beta 112")
+        self.assertEqual(units, ["setup-wissen", "wiki"])
+
+    def test_an_older_router_gets_the_plan_from_bereiche_json(self):
+        r = FakeRouter(old=True)
+        with redirect_stdout(io.StringIO()) as out:
+            answer, units = testbericht.group_plan(r, "Abnahme", "112")
+        self.assertIn("Router vor 0.1.297", out.getvalue())
+        sent = r.calls[1][2]
+        self.assertEqual(sent["label"], "Abnahme · Beta 112")
+        self.assertEqual(sent["items"], testbericht.plan_items())
+        self.assertEqual(answer["plan"], 7)
+        self.assertIn("setup", units)
+
+    def test_an_unknown_group_names_the_ones_there_are(self):
+        r = FakeRouter()
+        answer, message = testbericht.group_plan(r, "Gibtsnicht", "112")
+        self.assertIsNone(answer)
+        self.assertIn("vorhanden: Abnahme", message)
+        self.assertEqual(r.calls[1][:2], ("GET", "/v1/tests/groups"))
+
+    def test_main_runs_only_the_groups_unit_suites_in_its_plan(self):
+        r = FakeRouter()
+        ran = []
+
+        def run_job(job):
+            ran.append(job["id"])
+            return {name: {"area": area, "tests": [{"name": "t", "status": "ok"}]} for name, area in
+                    testbericht.job_suites(job)}, ""
+        saved = testbericht.Router, testbericht.run_job
+        testbericht.Router, testbericht.run_job = (lambda folder: _Ready(r)), run_job
+        try:
+            with redirect_stdout(io.StringIO()) as out:
+                code = testbericht.main(["--gruppe", "Abnahme", "--stand", "112"])
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(testbericht.main(["--gruppe", "Abnahme", "--stand", "113", "--nur-plan"]), 0)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(testbericht.main(["--gruppe", "Abnahme"]), 2)          # no serial
+        finally:
+            testbericht.Router, testbericht.run_job = saved
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(ran, ["setup", "wiki"])
+        self.assertIn("Abnahme · Beta 112", out.getvalue())
+        paths = [c[1] for c in r.calls]
+        self.assertEqual(paths[:2], ["/v1/tests/catalog", "/v1/tests/plans"])     # catalogue first: the router plans from it
+        self.assertEqual(paths.count("/v1/tests/catalog"), 2)                     # once each call of main
+        self.assertNotIn("/v1/tests/plans/8/finish", paths)                       # the VMs still run their part
+        units = [c[2] for c in r.calls if c[1] == "/v1/tests/units"]
+        self.assertEqual(units[0]["planned_suites"], ["setup-wissen", "wiki"])
+        self.assertEqual(paths.count("/v1/tests/plans"), 2)                       # no own unit plan
+
+
+class _Ready:
+    def __init__(self, fake):
+        self.fake = fake
+
+    def ready(self):
+        return True
+
+    def send(self, method, path, body=None):
+        return self.fake.send(method, path, body)
+
 
 class PlanItemsTest(unittest.TestCase):
     def test_short_areas_on_each_vm_then_units(self):
@@ -245,3 +343,7 @@ class PlanItemsTest(unittest.TestCase):
         self.assertEqual({i["vm"] for i in e2e}, {"mac-test", "win-test"})
         self.assertIn({"kind": "unit", "ref": "setup", "vm": ""}, items)
         self.assertFalse(any(i["ref"].endswith("-kurz") for i in testbericht.plan_items(full=True)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,9 +6,15 @@ predefined test and the acceptance protocol.
                                                           abnahme/protokoll.md to the router
     python3 tools/testbericht.py --suiten setup,wiki      only these (--liste names them)
     python3 tools/testbericht.py --nur-katalog            catalogue and protocol only, no tests
+    python3 tools/testbericht.py --gruppe Abnahme --stand 112
+                                                          the release check from the router's group
+                                                          »Abnahme«: the router builds the plan »Abnahme ·
+                                                          Beta 112« from the group's suites (router >=
+                                                          0.1.297), then the group's unit suites run live
+                                                          in it; --nur-plan only announces
     python3 tools/testbericht.py --plan "Kurze Abnahme Beta 111" --stand 111
-                                                          announce the release check (every -kurz area on
-                                                          every VM, all unit suites); the router shows it
+                                                          announce the release check from bereiche.json
+                                                          (every -kurz area on every VM, all unit suites)
     python3 tools/testbericht.py --trocken [--json f]     run and summarise, send nothing
     --schluessel <ordner>  (or TESTBERICHT_ORDNER)        llmrouter.url, llmrouter.key, nutzer.key;
                                                           default ~/.config/opencode (this machine's)
@@ -438,8 +444,8 @@ class Router:
                 text = text.replace(secret, "[…]")
         return text
 
-    def send(self, method, path, body):
-        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    def send(self, method, path, body=None):
+        data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(self.url + path, data=data, method=method, headers={
             "Authorization": "Bearer " + self._key, "x-user-token": self._user, "Content-Type": "application/json",
             "User-Agent": "testbericht"})
@@ -456,21 +462,38 @@ class Router:
             raise RuntimeError(self.hide("Router nicht erreichbar (%s)" % getattr(error, "reason", error)))
 
 
+def unit_refs(answer):
+    """The unit suites of the router's plan answer; None when it names no items (router < 0.1.297)."""
+    items = answer.get("items") if isinstance(answer, dict) else None
+    if not isinstance(items, list):
+        return None
+    return [i["ref"] for i in items if isinstance(i, dict) and i.get("kind") == "unit" and i.get("ref")]
+
+
 class Live:
     """Unit tests on the router's page while they run: the plan and the run announced first,
-    then each job's suites as the job ends. A router that refuses leaves the end to send all at once."""
+    then each job's suites as the job ends. A router that refuses leaves the end to send all at once.
+    With `plan` (a plan already announced, e.g. from a group) no own plan is made and that one is
+    not finished: its other suites run elsewhere. Without, the unit suites of the router's answer
+    to the own plan are the ones announced for the run, when it names them."""
 
-    def __init__(self, router, head, planned):
-        self.router, self.head, self.planned = router, head, planned
-        self.run, self.plan, self.sent = None, None, set()
+    def __init__(self, router, head, planned, plan=None):
+        self.router, self.head, self.planned = router, head, list(planned)
+        self.run, self.plan, self.sent = None, plan, set()
+        self.own_plan = plan is None
 
     def start(self):
-        try:
-            self.plan = self.router.send("POST", "/v1/tests/plans", {
-                "label": "Unit-Tests %s" % (self.head["commit"] or self.head["host"]), "serial": "",
-                "items": [{"kind": "unit", "ref": name, "vm": ""} for name in self.planned]})["plan"]
-        except (RuntimeError, KeyError, TypeError) as error:
-            print("Plan nicht gesendet: %s" % error)
+        if self.own_plan:
+            try:
+                answer = self.router.send("POST", "/v1/tests/plans", {
+                    "label": "Unit-Tests %s" % (self.head["commit"] or self.head["host"]), "serial": "",
+                    "items": [{"kind": "unit", "ref": name, "vm": ""} for name in self.planned]})
+                self.plan = answer["plan"]
+                refs = unit_refs(answer)
+                if refs:
+                    self.planned = [name for name in refs if name in self.planned]
+            except (RuntimeError, KeyError, TypeError) as error:
+                print("Plan nicht gesendet: %s" % error)
         try:
             self.run = self.router.send("POST", "/v1/tests/units", dict(
                 self.head, suites=[], planned_suites=self.planned))["run"]
@@ -495,12 +518,49 @@ class Live:
             print("Unit-Tests gesendet: Lauf %s, %d Tests" % (self.run, res.get("total", res.get("tests", 0))))
         except RuntimeError as error:
             lost.append("Unit-Tests: %s" % error)
-        if self.plan:
+        if self.plan and self.own_plan:
             try:
                 self.router.send("POST", "/v1/tests/plans/%s/finish" % self.plan, {"status": "done"})
             except RuntimeError as error:
                 lost.append("Plan: %s" % error)
         return lost
+
+
+def group_plan(router, group, serial, full=False):
+    """The plan from the router's group: (answer, unit suites) or (None, message). A router before
+    0.1.297 does not know groups in plans: then the plan comes from bereiche.json, with a note."""
+    try:
+        answer = router.send("POST", "/v1/tests/plans", {"group": group, "serial": serial})
+        refs = unit_refs(answer)
+        if refs is not None and answer.get("plan"):
+            return answer, refs
+        old = "der Router nennt keine Einträge"
+    except RuntimeError as error:
+        text = str(error)
+        if "404" in text:
+            try:
+                names = [g["name"] for g in router.send("GET", "/v1/tests/groups").get("items", [])]
+            except (RuntimeError, AttributeError, KeyError, TypeError):
+                names = None
+            if names:
+                hint = " (vorhanden: %s)" % ", ".join(names)
+            elif names is not None:
+                hint = " – erst auf der Seite »Tests« anlegen"
+            else:
+                hint = ""
+            return None, "Gruppe »%s« gibt es im Router nicht%s" % (group, hint)
+        if "items fehlt" not in text:
+            return None, "Plan nicht gesendet: %s" % text
+        old = "Router vor 0.1.297"
+    print("Hinweis: %s – Plan stattdessen aus abnahme/bereiche.json" % old)
+    items = plan_items(full=full)
+    try:
+        answer = router.send("POST", "/v1/tests/plans", {"label": ("%s · Beta %s" % (group, serial))[:120],
+                                                         "serial": serial, "items": items})
+    except RuntimeError as error:
+        return None, "Plan nicht gesendet: %s" % error
+    answer = dict(answer or {}, items=items)
+    return answer, [i["ref"] for i in items if i["kind"] == "unit"]
 
 
 def summary(suites):
@@ -527,9 +587,12 @@ def main(argv=None):
     p.add_argument("--liste", action="store_true", help="die Suiten zeigen")
     p.add_argument("--nur-katalog", action="store_true", help="nur Katalog und Protokoll senden, keine Tests")
     p.add_argument("--trocken", action="store_true", help="nichts senden")
+    p.add_argument("--gruppe", default="", metavar="NAME",
+                   help="Plan aus dieser Gruppe des Routers (z. B. Abnahme), dann ihre Unit-Suiten live darin")
+    p.add_argument("--nur-plan", action="store_true", help="mit --gruppe: nur ankündigen, keine Unit-Tests")
     p.add_argument("--plan", default="", metavar="NAME",
                    help="nur ankündigen, was laufen wird: jede Kurz-Suite der Abnahme auf jeder VM und alle Unit-Suiten")
-    p.add_argument("--stand", default="", help="der Beta-Stand des Plans (mit --plan)")
+    p.add_argument("--stand", default="", help="der Beta-Stand des Plans (mit --gruppe oder --plan)")
     p.add_argument("--voll", action="store_true", help="mit --plan: die vollen Suiten statt der kurzen")
     p.add_argument("--json", default="", help="die Meldung zusätzlich in diese Datei schreiben")
     p.add_argument("--schluessel", default=os.environ.get("TESTBERICHT_ORDNER", ""),
@@ -548,7 +611,29 @@ def main(argv=None):
     if not a.trocken and not router.ready():
         print("Router oder Schlüssel nicht eingerichtet (llmrouter.url, llmrouter.key, nutzer.key) – --schluessel <ordner>")
         return 3
-    if a.plan:
+    group_answer, group_units, cat_sent = None, None, False
+    if a.gruppe:
+        if not a.stand:
+            print("--gruppe braucht --stand <Beta-Stand>")
+            return 2
+        if a.trocken:
+            print("Nichts gesendet (--trocken): Plan aus der Gruppe »%s« für Beta %s" % (a.gruppe, a.stand))
+            return 0
+        try:
+            # the router builds the plan from its catalogue: this one first
+            router.send("PUT", "/v1/tests/catalog", catalog())
+            cat_sent = True
+        except RuntimeError as error:
+            print("Katalog nicht gesendet (der Plan nimmt den alten): %s" % error)
+        group_answer, group_units = group_plan(router, a.gruppe, a.stand, full=a.voll)
+        if group_answer is None:
+            print(group_units)
+            return 2 if "gibt es im Router nicht" in group_units else 3
+        print("Plan %s angekündigt: %s, %d Einträge" % (group_answer.get("plan"), group_answer.get("label") or a.gruppe,
+                                                       len(group_answer["items"])))
+        if a.nur_plan:
+            return 0
+    elif a.plan:
         if not a.stand:
             print("--plan braucht --stand <Beta-Stand>")
             return 2
@@ -569,7 +654,17 @@ def main(argv=None):
             "commit": git("rev-parse", "--short", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
             "versions": versions()}
     jobs = [j for j in JOBS if not wanted or j["id"] in wanted] if not a.nur_katalog else []
-    live = Live(router, head, [name for j in jobs for name, _ in job_suites(j)]) if jobs and not a.trocken else None
+    planned = [name for j in jobs for name, _ in job_suites(j)]
+    if group_answer is not None:
+        # only what the group plans: the jobs that report one of its unit suites
+        jobs = [j for j in jobs if any(name in group_units for name, _ in job_suites(j))]
+        here = {name for j in jobs for name, _ in job_suites(j)}
+        missing = [name for name in group_units if name not in here]
+        if missing:
+            print("Hinweis: diese Unit-Suiten der Gruppe gibt es hier nicht: %s" % ", ".join(missing))
+        planned = [name for name in group_units if name in here]
+    live = Live(router, head, planned, plan=group_answer.get("plan") if group_answer else None) \
+        if jobs and not a.trocken else None
     if live:
         live.start()
     for job in jobs:
@@ -597,7 +692,8 @@ def main(argv=None):
     # Each part on its own: one the router refuses must not keep the others back.
     lost = []
     try:
-        router.send("PUT", "/v1/tests/catalog", cat)
+        if not cat_sent:
+            router.send("PUT", "/v1/tests/catalog", cat)
         print("Katalog gesendet: %d Fälle, %d Unit-Suiten" % (len(cat["cases"]), len(cat["units"])))
     except RuntimeError as error:
         lost.append("Katalog: %s" % error)
