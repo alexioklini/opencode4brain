@@ -91,3 +91,4 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-11 | 109 | win-test | uebersetzungen-kurz | 8/8 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | keine Wiederholung |
 | 2026-12-11 | 109 | win-test | skills-wissen-kurz | 6/6 ok | 665cfadb-817e-41ac-afa7-52237ea4ff0b | tambas-zugang ok (Felder nach Rolle); Konnektor TAMBAS »nicht erreichbar«, nichts gestört |
 | 2026-12-11 | 109 | – | uebersetzungen, pii-modus, wissen, skills-wissen | ohne Abnahme |  | Freigabe durch Betreiber 11.12.2026: skills-wissen-kurz auf mac-test 4/5, nur wissen-aus-rhapsody durch Modell-Umwege (Sperre hielt, kein Leck); auf win-test 6/6 und in Beta 108 bestanden |
+| 2026-12-12 | 110 | – | uebersetzungen, pii-modus, wissen, skills-wissen | ohne Abnahme |  | Freigabe durch Betreiber 12.12.2026: nur die Zustandsanzeige geändert (brain-setup 0.24.2); im Fenster auf mac-test und win-test geprüft – Stand 110, »Alles in Ordnung«, kein »Problem« |
