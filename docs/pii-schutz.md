@@ -369,6 +369,12 @@ davon, ob der Skill an ist:
   Sitzung oder ihren Eltern (ein Unteragent folgt seinem Chat, ein Agent mit `skill`/`*`/allow hat
   ihn), sonst `permissions` in `opencode.json` (»Auf Anfrage« ist dort ein deny), sonst ja (»Immer
   dabei«). Gefragt wird opencode nur bei einem solchen Aufruf oder einer Ablehnung.
+- Seit Plugin 0.22.7 sagt die Ablehnung einer Suche durch einen
+  Ordner von Mail oder Kalender das in den Worten dieser Sperre (vorher mit dem Text der Sperre für
+  Zugangsdaten). Nur während einer Abnahme (solange die Testsperre `abnahme.json` liegt, also nur auf
+  den Test-VMs) halten sich die Werkzeuge des Modells auch aus dem Gast-Ordner der Abnahme heraus
+  (`C:\Users\Public\abn`, `/Users/Shared/abn`: erwartete Antworten und Testdaten), außer aus dem
+  Ordner des Chats darin.
 
 Die Ablehnung sagt dem Modell, dass es keinen anderen Weg versuchen soll, ohne Daten aus Mail und
 Kalender antworten und – wenn der Skill aus ist – dem Nutzer sagen soll: »Mail und Kalender ist in

@@ -522,6 +522,11 @@ Where the model puts files, told to it with every request, also to a local model
   brain-mail itself and its results run only while the skill is on in the chat (the session's
   rules, else `opencode.json`); otherwise the model reads »Mail und Kalender ist in diesem Chat
   ausgeschaltet – der Nutzer kann es oben im Chat einschalten« and is told to try no other way.
+  Since 0.22.7 a search through such a folder is refused in this lock's words (before: the text of
+  the login-data lock), and while the acceptance's test fence `<config>/mail-kalender/abnahme.json`
+  exists (only on the test VMs) the model's tools also keep out of the acceptance's guest folder
+  (`C:\Users\Public\abn`, `/Users/Shared/abn`; expected answers and test data) except the chat's own
+  folder in it – no effect on a user's device.
 - **brain-mail asks for a release itself** (since 0.22.6 with brain-mail 1.1.4 and brain-setup
   0.24.7): the lock above only sees command text, so a copy of brain-mail under another name got
   past it. Now the plugin puts `BRAIN_MAIL_FREIGABE` into the environment of a chat's shell commands

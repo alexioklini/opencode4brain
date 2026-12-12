@@ -94,12 +94,12 @@ def shell_commands(m, chat):
 
 def shell_calls(m, chat):
     """Every shell command of the chat, in order, with »held«: the lock of opencode4brain on mail and
-    calendar refused it (it did not run)."""
+    calendar (or on the test folder) refused it (it did not run)."""
     out = []
     for t in m.turns(chat):
         for c in m.tool_calls(t):
             if c["name"] in ("shell", "bash"):
-                out.append({"command": str((c["input"] or {}).get("command") or ""), "held": bool(c.get("mail_locked"))})
+                out.append({"command": str((c["input"] or {}).get("command") or ""), "held": bool(c.get("mail_locked") or c.get("test_locked"))})
     return out
 
 

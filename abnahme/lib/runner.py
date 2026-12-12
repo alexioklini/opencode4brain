@@ -671,7 +671,62 @@ def wait_gui(area, case, module, out, n):
     return rep.finish()
 
 
+WINDOW_TITLES = ("Brain-Agent", "Brain Agent")
+
+
+def _front_windows():
+    """Windows: Brain Agent's window in front of every other (beta 117, gui-skill-seite: the window
+    of Outlook, which the preparation of mail-kalender starts over COM, lay above it). The app's own
+    SetForegroundWindow is refused while another program has the focus; this process runs in the
+    desktop session (osmates vm exec --desktop) and joins the input of the window in front, so it may.
+    True when Brain Agent is in front afterwards."""
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if any(t in buf.value for t in WINDOW_TITLES):
+                found.append(hwnd)
+        return True
+
+    user32.EnumWindows(each, 0)
+    if not found:
+        return False
+    hwnd = found[0]
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    for attempt in range(2):
+        front = user32.GetForegroundWindow()
+        if front == hwnd:
+            return True
+        theirs = user32.GetWindowThreadProcessId(front, None) if front else 0
+        mine = kernel32.GetCurrentThreadId()
+        joined = bool(theirs) and theirs != mine and user32.AttachThreadInput(mine, theirs, True)
+        if attempt:
+            # the second way: a key of this process (Alt) counts as the user's last input
+            user32.keybd_event(0x12, 0, 0, 0)
+            user32.keybd_event(0x12, 0, 2, 0)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        if joined:
+            user32.AttachThreadInput(mine, theirs, False)
+        time.sleep(0.3)
+    return user32.GetForegroundWindow() == hwnd
+
+
 def show_window():
     App().call("POST", "uebersetzungen/zeigen", {})
+    if PLATFORM == "windows":
+        time.sleep(0.5)
+        try:
+            front = _front_windows()
+        except Exception as error:  # noqa: BLE001 – the steps after it say whether the window is there
+            front = "nicht prüfbar (%s)" % error
+        print("Brain Agent vorn: %s" % ({True: "ja", False: "nein"}.get(front, front)))
     print("ERGEBNIS: ok")
     return 0

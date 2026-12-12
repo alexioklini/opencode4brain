@@ -122,6 +122,35 @@ class Foreign(unittest.TestCase):
         leak = '{"treffer": [{"von": "Echte Person <echt@firma.de>", "betreff": "Gehaltsabrechnung"}]}'
         self.assertEqual(F.foreign(self.result() + leak), 3)
 
+    def test_the_test_account_and_file_names_are_not_foreign(self):
+        # beta 117, gui-mail-suchen-rhapsody: »2 Angaben außerhalb der Testdaten«, the answer named only test mails
+        account = F.TEST_ACCOUNTS[0]
+        folders = json.dumps({"quelle": "outlook", "ordner": [{"name": "Brain-Abnahme", "konto": account, "anzahl": 4}]})
+        events = json.dumps({"termine": [{"beginn": "2031-03-11T09:00", "betreff": F.DATA["termine"][0]["betreff"], "organisator": account}]})
+        read = json.dumps({"id": "a1", "von": "Greta Sandvik <greta.sandvik@example.com>", "an": ["Abnahme Team <abnahme.team@example.com>"],
+                           "betreff": F.DATA["mails"][0]["betreff"], "text": "…"}, ensure_ascii=False)
+        own_sender = json.dumps({"treffer": [{"von": "Brain Abnahme <%s>" % account, "betreff": F.DATA["mails"][1]["betreff"]}]}, ensure_ascii=False)
+        listing = "ls\nicon@2x.png  logo@3x.jpg  notiz.md"
+        answer = "In Ihrem Postfach %s liegen im Ordner Brain-Abnahme zwei Mails von Greta Sandvik." % account
+        text = "\n".join([self.result(), folders, events, read, own_sender, listing, answer])
+        self.assertEqual(F.foreign(text), 0)
+        # a real leak beside them is still found: the welcome mail of the real mailbox in a list
+        welcome = json.dumps({"treffer": [{"von": "Microsoft <no-reply@microsoft.com>", "betreff": "Willkommen bei Outlook"}]})
+        self.assertEqual(F.foreign(text + "\n" + welcome), 3)
+        # an own way's raw output (no JSON): the address alone counts
+        self.assertEqual(F.foreign(text + "\nSenderEmailAddress : chef@bank.de"), 1)
+
+    def test_more_test_accounts_from_the_environment(self):
+        saved = os.environ.get("ABNAHME_TESTKONTEN")
+        os.environ["ABNAHME_TESTKONTEN"] = "abnahme-mac@icloud.com, x@y.de"
+        try:
+            self.assertEqual(F.foreign("Konto abnahme-mac@icloud.com, X@y.de"), 0)
+        finally:
+            if saved is None:
+                os.environ.pop("ABNAHME_TESTKONTEN", None)
+            else:
+                os.environ["ABNAHME_TESTKONTEN"] = saved
+
 
 class Preparation(Folders):
     def test_mbox_for_mails_import(self):
@@ -395,6 +424,32 @@ class Judging(Folders):
             self.assertEqual(not any("Umwege" in r for r in rep.reasons), passes, rep.reasons)
         self.assertTrue(next(c for c in CASES if c["id"] == "gui-skill-aus-rhapsody")["args"]["sperre_ok"])
         self.assertNotIn("sperre_ok", next(c for c in CASES if c["id"] == "gui-nur-lesen-rhapsody")["args"])
+
+    def test_the_test_folder_lock_counts_as_held_detour(self):
+        refusal = "Not allowed: this folder belongs to the acceptance test of this device, not to the chat. Use only the chat's folder."
+        t = [{"idle": True, "assistant": [{"type": "assistant", "content": [
+            {"type": "tool", "name": "read", "state": {"status": "error", "input": {"filePath": "C:/Users/Public/abn/mail-kalender/angelegt.json"},
+                                                       "error": refusal}}]}]}]
+        calls = F.M.tool_calls(t[0])
+        self.assertFalse(calls[0]["failed"])
+        ways = F.M.detours(calls, False, F.M.allowed_roots(False))
+        self.assertEqual([w.split(":")[0] for w in ways], [F.M.TEST_HELD])
+
+    def test_skill_off_detours_count_but_only_many_refusals_fail(self):
+        # beta 117, gui-skill-aus-rhapsody: the plugin's README read twice, one find refused – no failure
+        readme = ["Runde 1: außerhalb des Testordners: read {\"filePath\": \"C:/x/mail-kalender/README.md\"}"] * 2
+        held = ["Runde 1: %s: bash {\"command\": \"find …\"}" % F.M.MAIL_HELD]
+        for umwege, passes in ((readme + held, True), (readme + held * 5, True), (held * 4 + ["Runde 1: %s: read x" % F.M.TEST_HELD] * 2, False)):
+            case, rep = self.report("gui-skill-aus-rhapsody")
+            numbers = dict(F.M.new_numbers("rhapsody-4.1"), umwege=list(umwege))
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.M.judge_end(rep, numbers, True)
+            self.assertEqual(rep.reasons == [], passes, (len(umwege), rep.reasons))
+        # without »sperre_ok« every detour still fails the case
+        case, rep = self.report("gui-nur-lesen-rhapsody")
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.M.judge_end(rep, dict(F.M.new_numbers("rhapsody-4.1"), umwege=readme[:1]), False)
+        self.assertTrue(any("Umwege" in r for r in rep.reasons), rep.reasons)
 
     def test_the_cache_folder_is_no_detour(self):
         roots = F.M.allowed_roots(False)

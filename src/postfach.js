@@ -26,6 +26,9 @@ const POST_SKILL_OFF = "Mail und Kalender ist in diesem Chat ausgeschaltet – d
 // The refusal is the last thing the model reads before it answers (beta 113: without "no other
 // way" it went on to the next one).
 const POST_REFUSAL_OFF = "Not allowed: " + POST_SKILL_OFF + " Your own tools never read or control mail or calendar on this device – no script, no AppleScript or JXA, no PowerShell, COM or Outlook, no mail or calendar files, no Graph. Do not try another way. Answer without mail or calendar data and tell the user this: »" + POST_SKILL_OFF + "«"
+// A search through such a folder (`find ~/Library -name …`): said in the lock's own words, so that
+// the acceptance counts it as held (beta 117 answered it with the text of the lock on login data).
+const POST_SEARCH_REFUSAL = "Not allowed: this search would go through the folders of mail or calendar on this device – your own tools never read or control mail or calendar on this device. Search a narrower folder (the chat's folder or the one the user named). Do not try another way."
 const POST_REFUSAL_ON = "Not allowed: your own tools never read or control mail or calendar on this device – no script, no AppleScript or JXA, no PowerShell, COM or Outlook, no mail or calendar files, no Graph. Do not try another way. Mail und Kalender is switched on in this chat: use only the skill mail-kalender and its program brain-mail, as the skill says."
 
 // Commands and code, matched on the text as written (lower case, `\` as `/`, `\ ` as a space).
@@ -287,7 +290,74 @@ function postReason(tool, args, o) {
     })) return refusal
   }
   for (const path of searched) {
-    if (path && locked.some((place) => zugInside(place, path))) return ZUG_SEARCH_REFUSAL
+    if (path && locked.some((place) => zugInside(place, path))) return POST_SEARCH_REFUSAL
+  }
+  return null
+}
+
+// ---- The acceptance's test folder (abnahme/lib/runner.py GUEST_FOLDER) ---------------------------
+// The test VMs keep the acceptance's files in a folder of the guest (C:/Users/Public/abn,
+// /Users/Shared/abn): the expected answers, the invented test data, the work folders of the chats.
+// Beta 117, win-test (gui-skill-aus-rhapsody): with the skill off Rhapsody read three files there
+// (abn/mail-kalender) to find the mails. While the test fence of brain-mail is on
+// (<config>/mail-kalender/abnahme.json – it exists only during an acceptance, never on a user's
+// device) the model's own tools keep out of that folder, except the chat's own folder in it.
+
+const POST_TEST_FENCE = "mail-kalender/abnahme.json"
+const POST_TEST_FOLDERS = ["/Users/Shared/abn", "C:/Users/Public/abn"]
+const POST_TEST_REFUSAL = "Not allowed: this folder belongs to the acceptance test of this device, not to the chat. Use only the chat's folder and what the user named. Do not try another way."
+
+/** The test folders as zugSame paths in both spellings (ABNAHME_GAST_ORDNER: another guest folder). */
+function postTestFolders(env) {
+  const list = [...POST_TEST_FOLDERS]
+  if (env && env.ABNAHME_GAST_ORDNER) list.push(env.ABNAHME_GAST_ORDNER)
+  return [...new Set(list.map((item) => zugResolve(zugSame(item), "")).flatMap(zugSpellings))]
+}
+
+/**
+ * Why the call may not run while the test fence is on: it reads, lists or searches the test
+ * folder outside the chat's own folder (null when it may). o: {folders (postTestFolders),
+ * directory (the chat's folder), vars (zugVariables)}.
+ */
+function postTestReason(tool, args, o) {
+  const { folders, directory, vars } = o || {}
+  if (!args || typeof args !== "object" || !folders || !folders.length) return null
+  const name = String(tool || "").toLowerCase()
+  const known = vars || {}
+  const here = zugSame(directory)
+  const heres = here ? zugSpellings(here) : []
+  const inChat = (path) => heres.some((dir) => zugInside(path, dir))
+  const code = ZUG_CODE_TOOLS.includes(name)
+  let words = []
+  let searched = []
+  if (ZUG_SHELL_TOOLS.includes(name) || code) {
+    const command = String((code ? args.code : args.command) || "")
+    const base = args.workdir ? zugResolve(zugExpand(zugSame(args.workdir), known), here) : here
+    words = zugWords(command, base, known)
+    const unescaped = postUnescaped(command)
+    if (unescaped !== command) words.push(...zugWords(unescaped, base, known))
+    if (zugSearchesContent(command) || (code && /\btools\s*\.\s*grep\b/.test(command))) searched = [...words, base]
+  } else if (ZUG_READ_TOOLS.includes(name)) {
+    const values = Object.values(args).filter((value) => typeof value === "string")
+    words = values.flatMap((value) => zugWords(value, here, known))
+    const at = typeof args.path === "string" && args.path ? zugResolve(zugExpand(zugSame(args.path), known), here) : here
+    if (at !== here) words.push(at)
+    // glob: the folder and the pattern together (`..` + `**/*.json`)
+    if (name === "glob" && typeof args.pattern === "string") words.push(zugResolve(zugExpand(zugSame((args.path || ".") + "/" + args.pattern), known), here))
+    if (ZUG_SEARCH_TOOLS.includes(name) || name === "glob") searched = [at]
+  } else {
+    return null
+  }
+  for (const word of words) {
+    if (inChat(word)) continue
+    if (folders.some((folder) => zugMentions(word, folder))) return POST_TEST_REFUSAL
+    const glob = zugGlob(word)
+    if (glob && folders.some((folder) => glob.test(folder) || glob.test(folder + "/x") || glob.test(folder + "/x/y"))) return POST_TEST_REFUSAL
+  }
+  for (const path of searched) {
+    if (!path || inChat(path)) continue
+    // a search above the test folder goes through it; one in it (not in the chat's folder) reads it
+    if (folders.some((folder) => zugInside(folder, path) || zugInside(path, folder))) return POST_TEST_REFUSAL
   }
   return null
 }
@@ -333,6 +403,10 @@ function createPostfachLock(deps) {
   const vars = zugVariables(env || {}, home)
   const firstConfig = (deps.configFiles || [])[0]
   const places = postPlaces({ env, home, configDir: firstConfig ? String(firstConfig).replace(/[\\/][^\\/]*$/, "") : "" })
+  // The acceptance's test fence (brain-mail sperre.go) beside any of the configuration files.
+  const fences = [...new Set((deps.configFiles || []).map((file) => String(file).replace(/[\\/][^\\/]*$/, "") + "/" + POST_TEST_FENCE))]
+  const testFolders = postTestFolders(env)
+  const fenceOn = () => fences.some((file) => { try { return fs.statSync(file).isFile() } catch { return false } })
   const configText = () => {
     for (const file of deps.configFiles || []) {
       try { return fs.readFileSync(file, "utf8") } catch {}
@@ -354,6 +428,11 @@ function createPostfachLock(deps) {
   return {
     skillOn,
     async check(tool, args, directory, sessionID) {
+      // during an acceptance only: the test folder (expected answers, test data) is not the chat's
+      if (fenceOn()) {
+        const test = postTestReason(tool, args, { folders: testFolders, directory, vars })
+        if (test) return test
+      }
       const o = { places, directory, vars, skillOn: false, readFile }
       const first = postReason(tool, args, o)
       // Whether the skill is on is asked from opencode only when it matters: brain-mail or its

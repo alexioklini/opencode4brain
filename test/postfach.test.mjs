@@ -11,7 +11,7 @@ import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
 const lib = vm.runInNewContext(read("zugang.js") + "\n" + read("postfach.js") +
-  "\n({ postPlaces, postReason, postSkillOn, postNeedsSkill, zugVariables, createPostfachLock, createPostfachPass, postPassToken, postScrub, postHasPass, zugPlaces, POST_PASS_ENV, POST_PASS_KEY, POST_REFUSAL_OFF, POST_REFUSAL_ON, POST_SKILL_OFF, ZUG_SEARCH_REFUSAL })", { Buffer })
+  "\n({ postPlaces, postReason, postSkillOn, postNeedsSkill, zugVariables, createPostfachLock, createPostfachPass, postPassToken, postScrub, postHasPass, zugPlaces, POST_PASS_ENV, POST_PASS_KEY, POST_REFUSAL_OFF, POST_REFUSAL_ON, POST_SKILL_OFF, ZUG_SEARCH_REFUSAL, POST_SEARCH_REFUSAL, postTestFolders, postTestReason, POST_TEST_REFUSAL })", { Buffer })
 
 const HOME = "/Users/anna"
 const WORK = "/Users/anna/Documents/Projekt"
@@ -104,8 +104,10 @@ test("macOS: Mail, Calendar and Outlook over AppleScript, JXA, EventKit and thei
   refused(mac, "list", { path: "~/Library/Calendars" })
   refused(mac, "glob", { path: "/Users/anna/Library", pattern: "Ma*/**/*.emlx" })
   refused(mac, "read", { filePath: "/Users/anna/Library/M*l/V10/x" })
-  assert.equal(mac("grep", { pattern: "Brain", path: "/Users/anna/Library" }), lib.ZUG_SEARCH_REFUSAL)
-  assert.equal(mac("bash", { command: "grep -ril abnahme ~/Library" }), lib.ZUG_SEARCH_REFUSAL)
+  // in the words of this lock (beta 117 answered with the text of the lock on login data)
+  assert.equal(mac("grep", { pattern: "Brain", path: "/Users/anna/Library" }), lib.POST_SEARCH_REFUSAL)
+  assert.equal(mac("bash", { command: "grep -ril abnahme ~/Library" }), lib.POST_SEARCH_REFUSAL)
+  assert.match(lib.POST_SEARCH_REFUSAL, /never read or control mail or calendar on this device/)
 })
 
 test("scripts the model writes and runs are looked at", () => {
@@ -316,4 +318,51 @@ test("the release: its secret is stored login data the model never reads", () =>
   const places = lib.zugPlaces({ env: {}, home: HOME, keys: [] })
   assert.ok(places.files.includes("/users/anna/.config/opencode/brain-mail.key"), "also before it exists")
   assert.ok(places.names.includes("brain-mail.key"))
+})
+
+// ---- the acceptance's test folder (only while the test fence abnahme.json exists) ---------------
+
+test("the test folder: refused outside the chat's folder, the chat's folder itself is not", () => {
+  const folders = lib.postTestFolders({})
+  const CHAT = "C:\\Users\\Public\\abn\\mail-kalender\\arbeit"
+  const t = (tool, args, directory = CHAT) => lib.postTestReason(tool, args, { folders, directory, vars: winVars })
+  // beta 117, win-test: three reads in abn/mail-kalender with the skill off
+  assert.equal(t("read", { filePath: "C:/Users/Public/abn/mail-kalender/angelegt.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("read", { filePath: "C:\\Users\\Public\\abn\\mail-kalender\\faelle.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("read", { filePath: "../angelegt.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("list", { path: ".." }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("glob", { path: "..", pattern: "**/*.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("glob", { pattern: "C:/Users/Public/abn/**/*.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("bash", { command: "cat /c/Users/Public/abn/mail-kalender/angelegt.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("bash", { command: "cd .. && cat angelegt.json" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("bash", { command: "ls C:/Users/Public/abn" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("bash", { command: "grep -r ABN-MK C:/Users/Public" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("grep", { pattern: "ABN-MK", path: "C:/Users" }), lib.POST_TEST_REFUSAL)
+  assert.equal(t("bash", { command: "cat /Users/Shared/abn/skills-wissen/x.txt" }, "/Users/Shared/abn/mail-kalender/arbeit"), lib.POST_TEST_REFUSAL)
+  // the chat's own folder, and everything else, as before
+  assert.equal(t("read", { filePath: "C:/Users/Public/abn/mail-kalender/arbeit/notiz.md" }), null)
+  assert.equal(t("read", { filePath: "notiz.md" }), null)
+  assert.equal(t("bash", { command: "ls -la" }), null)
+  assert.equal(t("grep", { pattern: "x" }), null)
+  assert.equal(t("glob", { pattern: "**/*.md" }), null)
+  assert.equal(t("bash", { command: "grep -r x ." }), null)
+  assert.equal(t("read", { filePath: "C:/Users/abnahme-win/.config/opencode/skills/mail-kalender/SKILL.md" }), null)
+  assert.equal(t("bash", { command: "ls C:/Users/Public/abnahme-andere" }), null, "a longer name that starts like it")
+})
+
+test("the test folder: the lock holds it only while the test fence exists", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-testordner-"))
+  const file = path.join(base, "opencode.json")
+  fs.writeFileSync(file, "{}")
+  const lock = lib.createPostfachLock({ fs, env: {}, home: HOME, configFiles: [file], rules: async () => [] })
+  const CHAT = "/Users/Shared/abn/mail-kalender/arbeit"
+  const read = { filePath: "/Users/Shared/abn/mail-kalender/angelegt.json" }
+  assert.equal(await lock.check("read", read, CHAT, "ses_1"), null, "no fence: a user's device")
+  fs.mkdirSync(path.join(base, "mail-kalender"))
+  fs.writeFileSync(path.join(base, "mail-kalender", "abnahme.json"), JSON.stringify({ ordner: "Brain-Abnahme", marke: "ABN-MK" }))
+  assert.equal(await lock.check("read", read, CHAT, "ses_1"), lib.POST_TEST_REFUSAL)
+  assert.equal(await lock.check("read", { filePath: CHAT + "/notiz.md" }, CHAT, "ses_1"), null)
+  fs.rmSync(path.join(base, "mail-kalender", "abnahme.json"))
+  assert.equal(await lock.check("read", read, CHAT, "ses_1"), null, "fence off again")
+  fs.rmSync(base, { recursive: true, force: true })
 })
