@@ -40,7 +40,7 @@ AREA_NAMES = {
     "uebersetzungen": "Übersetzungen", "pii-modus": "PII", "wissen": "Wissen",
     "skills-wissen": "Skills und Wissen im Chat", "agenten": "Agenten und Ansichten",
     "skills": "Skills und Konnektoren", "office": "Office und PDF", "setup": "Brain Setup",
-    "abnahme": "Abnahme-Werkzeug", "plugin": "Plugin opencode4brain",
+    "abnahme": "Abnahme-Werkzeug", "plugin": "Plugin opencode4brain", "mail-kalender": "Mail und Kalender",
 }
 UNIT_ONLY = {
     "agenten": "Agenten, KI-Applikationen, Ansichten, Teilen und zentrale Läufe",
@@ -49,6 +49,7 @@ UNIT_ONLY = {
     "setup": "Einrichtung, Aktualisierung, Fenster und Chat von Brain Setup",
     "abnahme": "Die Abnahme selbst: Fälle, Berichte, Aufräumen, GUI-Treiber, Freigabe-Sperre",
     "plugin": "Das Plugin im Terminal und in der Desktop-App: PII-Schutz, Feedback, Oberfläche",
+    "mail-kalender": "Eigene Mails und Termine lesen: Outlook, Apple Mail und Kalender, Microsoft 365; Plugin und Programm",
 }
 
 # Brain Setup's Go tests by the file they live in.
@@ -104,6 +105,10 @@ JOBS = [
     {"id": "uebersetzungen-python", "title": "Übersetzungen (Python)", "lang": "Python", "kind": "unittest",
      "cwd": "uebersetzungen", "cmd": [env_python("uebersetzungen"), "-m", "unittest", "discover", "-s", "test", "-p",
                                       "test_*.py", "-v"], "area": "uebersetzungen"},
+    {"id": "mail-kalender", "title": "Mail und Kalender (Node)", "lang": "Node", "kind": "tap", "files": "mail-kalender/test",
+     "area": "mail-kalender"},
+    {"id": "mail-kalender-go", "title": "Mail und Kalender: Programm brain-mail", "lang": "Go", "kind": "go",
+     "cwd": "mail-kalender/brain-mail", "cmd": ["go", "test", "-json", "-count=1", "./..."], "area": "mail-kalender"},
 ]
 
 

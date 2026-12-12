@@ -1,24 +1,50 @@
-# mail-kalender (Prototyp, nicht veröffentlicht)
+# opencode-mail-kalender
 
-Eigene Mails und den eigenen Kalender in Chats und Agenten lesen. Plan, Vergleich der Wege,
-Testablauf für win-test und mac-test: [`docs/plan-mail-kalender.md`](../docs/plan-mail-kalender.md).
+Eigene Mails und den eigenen Kalender in Chats und Agenten lesen (Phase 1, nur lesen). Plan,
+Vergleich der Wege, Sicherheit, Testablauf für win-test und mac-test:
+[`docs/plan-mail-kalender.md`](../docs/plan-mail-kalender.md).
 
 | Teil | Ort |
 |---|---|
-| Programm `brain-mail` (Go, ein Programm je Plattform) | `brain-mail/` |
-| Outlook (klassisch) über COM, nur Windows | `brain-mail/outlook.go`, `outlook_windows.go` (go-ole) |
-| Apple Mail (AppleScript) und Kalender (EventKit über JXA), nur macOS | `brain-mail/apple.go`, `apple_darwin.go` |
-| Microsoft Graph (Anmeldung im Browser mit PKCE oder Gerätecode) | `brain-mail/graph.go`, `token*.go` |
-| Selbsttest ohne Inhalte (Zahlen, Feldnamen, Sekunden) | `brain-mail/selftest.go` |
-| Skill (Entwurf) | `../skills/mail-kalender/SKILL.md` |
+| Skill für das Modell | `skills/mail-kalender/SKILL.md` |
+| Server-Teil: kopiert den Skill, kein Werkzeug, kein Haken | `server.js` |
+| Programm im Hintergrund holen, prüfen, tauschen | `programm.js`, `packages.json` |
+| Programm `brain-mail` (Go): Outlook klassisch über COM, Apple Mail (AppleScript) und Kalender (EventKit), Microsoft Graph | `brain-mail/` |
+| Bauen der Programme | `build.mjs` |
+| Tests | `test/*.test.mjs` (Node), `brain-mail/*_test.go` |
 
-Bauen und prüfen (Mac, Go ≥ 1.26): `brain-mail/build.sh` → `brain-mail/dist/` (Windows x64 und ARM64,
-macOS arm64, `SHA256SUMS`; `dist/` ist nicht im Repo). Tests mit Attrappen für alle drei Wege:
-`cd brain-mail && go test ./...`.
+## Installation
 
-Ausgabe: Jeder Befehl schreibt das Ergebnis als JSON in `<Benutzer-Cache>/opencode4brain/mail/`
-(macOS `~/Library/Caches/…`, Windows `%LOCALAPPDATA%\…`, Rechte nur für den Benutzer, nach 24 Stunden
+Über das Manifest von brain-setup (`git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.0.0::path:mail-kalender`,
+die ZIP-Datei `opencode-mail-kalender-1.0.0.zip` unter `config.pluginFiles`) oder aus einem Ordner mit
+`install.sh` (macOS) bzw. `install.ps1` (Windows).
+
+Beim Start kopiert das Plugin `skills/mail-kalender/` nach `~/.config/opencode/skills/mail-kalender/`
+(Version in `.opencode-mail-kalender-version`; eine gleiche oder neuere bleibt) und setzt dort den
+Pfad des Programms (`__BRAIN_MAIL__`, unter Windows mit `/`) und der Statusdatei (`__STATUS__`) ein.
+Im Hintergrund holt es `brain-mail` dieser Plattform aus dem Release `mail-kalender-bin-v<Version>`
+(Adresse, Prüfsumme, Größe in `packages.json`), entpackt es mit `tar` des Systems, startet
+`brain-mail version` zur Probe und legt es nach `~/.config/opencode/mail-kalender/bin/`. Stand:
+`~/.config/opencode/mail-kalender/status.json` (`installing`, `ready`, `failed` mit Grund).
+Neu geholt wird nur bei höherer Version oder fehlendem Programm. `OPENCODE4BRAIN_MAIL=off` schaltet
+das Holen ab, `OPENCODE4BRAIN_MAIL_SOURCE` nennt einen Ordner oder eine Adresse mit den ZIP-Dateien.
+
+## Bauen und veröffentlichen
+
+```sh
+cd mail-kalender && node build.mjs     # Go-Tests, vier Programme, ../release/mail-kalender/*.zip, packages.json
+node build.mjs --zip                   # im Hauptordner: release/opencode-mail-kalender-<Version>.zip
+```
+
+Eine veröffentlichte Programmversion wird nie neu gebaut: zuerst `program.version` in `packages.json`
+erhöhen. Ändert sich nur das Programm, steigt trotzdem die Plugin-Version (neue `packages.json`).
+
+## Das Programm
+
+Jeder Befehl schreibt das Ergebnis als JSON in `<Benutzer-Cache>/opencode4brain/mail/` (macOS
+`~/Library/Caches/…`, Windows `%LOCALAPPDATA%\…`, Rechte nur für den Benutzer, nach 24 Stunden
 gelöscht) und gibt nur `{"ok":true,"datei":…,"anzahl":N}` aus. `--ausgabe -` schreibt das Ergebnis
-selbst auf die Konsole (nur für Tests), `--ausgabe <Ordner>` in einen anderen Ordner.
-Fehler: eine Zeile `{"ok":false,"art":…,"fehler":"…"}`, Exit-Code 2 (Eingabe), 3 (Quelle fehlt,
-nicht erlaubt, nicht angemeldet), 4 (nicht gefunden), 1 (sonst).
+selbst auf die Konsole (nur für Tests), `--ausgabe <Ordner>` in einen anderen Ordner. Fehler: eine
+Zeile `{"ok":false,"art":…,"fehler":"…"}`, Exit-Code 2 (Eingabe), 3 (Quelle fehlt, nicht erlaubt,
+nicht angemeldet), 4 (nicht gefunden), 1 (sonst). `brain-mail selbsttest` prüft alle Lesewege und
+zeigt nur Zahlen, Feldnamen und Sekunden.

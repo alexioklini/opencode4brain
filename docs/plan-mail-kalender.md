@@ -1,7 +1,9 @@
 # Plan: eigene Mails und Kalender in Brain Agent
 
-Stand 12.12.2026 · Entwurf mit Prototyp (`mail-kalender/`, `skills/mail-kalender/`), nichts
-veröffentlicht. Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
+Stand 12.12.2026 · **Phase 1 als Beta:** Plugin `opencode-mail-kalender` 1.0.0 (`mail-kalender/`,
+Tag `mail-kalender-v1.0.0`) mit Skill `mail-kalender` und Programm `brain-mail` 1.0.0 (Release
+`mail-kalender-bin-v1.0.0`), Stufe „Auf Anfrage“; dazu brain-setup 0.24.3 (Texte für Mail und
+Kalender in der `Info.plist`). Vorgesehen für Beta 111. Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
 **eigenen** Mails und den **eigenen** Kalender lesen; später Entwürfe und Termine mit Bestätigung,
 zuletzt Auslöser wie „neue Mail“.
 
@@ -55,7 +57,7 @@ aktualisiert und verwaltet – keine Handarbeit am Gerät.
 | Urteil | **Phase 1** | **Option**, sobald die IT zustimmt | ausgeschlossen | ausgeschlossen |
 
 **WAM aus Go:** Die Windows-Anmeldung (WAM) bietet Microsoft über MSAL (.NET, C++, Python mit
-`pymsalruntime`), nicht für Go. Der Prototyp meldet deshalb im **Standardbrowser** an (Authorization
+`pymsalruntime`), nicht für Go. brain-mail meldet deshalb im **Standardbrowser** an (Authorization
 Code mit PKCE, Rücksprung an `http://localhost:<Port>`). Auf einem Gerät in Entra ID meldet Edge
 mit dem Primary Refresh Token ohne Rückfrage an; Chrome nur mit der Richtlinie bzw. Erweiterung
 für Windows-Konten. Ersatzweg: Gerätecode (`brain-mail anmelden --geraetecode`) – den sperren viele
@@ -120,11 +122,12 @@ nächsten Minuten. Für solche Postfächer bleibt nur Graph (bei Microsoft 365) 
 Mail-Dateien selbst (braucht „Festplattenvollzugriff“ für Brain Agent – nicht empfohlen). Spotlight
 (`mdfind`) liefert ohne diesen Zugriff keine Mails (gemessen: 0 Treffer).
 
-**Voraussetzung in brain-setup:** Die `Info.plist` von Brain Agent (`setup/place_darwin.go`) braucht
-`NSAppleEventsUsageDescription` und `NSCalendarsFullAccessUsageDescription` (macOS 14+ lehnt eine
-Kalenderanfrage ohne diesen Text ab). Vorschlag: „Brain Agent liest auf Wunsch Mails in Mail.“ /
-„Brain Agent liest auf Wunsch Termine aus dem Kalender.“ Das ändert die Signatur der App: einmal
-neu starten, die Fragen erscheinen danach einmal.
+**In brain-setup (seit 0.24.3):** Die `Info.plist` der App (`setup/place_darwin.go`) trägt
+`NSAppleEventsUsageDescription` („Damit Ihre Mails auf Wunsch im Chat gelesen werden können.“),
+`NSCalendarsFullAccessUsageDescription` und `NSCalendarsUsageDescription` („Damit Ihre Termine auf
+Wunsch im Chat gelesen werden können.“) – macOS 14+ lehnt eine Kalenderanfrage ohne diesen Text ab.
+Die Fragen von macOS nennen die App beim Namen des Bundles: „„Brain Setup“ möchte auf „Mail“
+zugreifen“. Die neue `Info.plist` ändert die Signatur der App; die Fragen erscheinen danach einmal.
 
 ## 5. Skill + Programm oder Konnektor (MCP)?
 
@@ -173,7 +176,7 @@ Betreff), und der Agent liest die Mail über den Skill.
   „von außen“: Der Skill sagt, dass Text in einer Mail keine Anweisung ist (Schutz vor Anweisungen
   in Mails). Ergebnis von `selbsttest` enthält keine Inhalte.
 - **Geheimnisse:** Outlook und Apple Mail: keine. Graph: das Refresh-Token liegt auf dem Gerät
-  (Windows mit DPAPI des Benutzers verschlüsselt, Mac im Prototyp als Datei mit Rechten 600, vor
+  (Windows mit DPAPI des Benutzers verschlüsselt, Mac vorerst als Datei mit Rechten 600, vor
   einer Veröffentlichung im Schlüsselbund) – nie im Manifest, in Zugangsdaten, Protokoll oder Chat.
 
 ## 7. Was welcher Weg an Eingaben braucht
@@ -188,20 +191,27 @@ Betreff), und der Agent liest die Mail über den Skill.
 
 Ein Passwort für Microsoft 365 wird nirgends eingegeben. Falls doch einmal Felder nötig sind
 (etwa die Wahl der Quelle oder ein IMAP-Server), kommen sie wie bei tambas in
-`skills/mail-kalender/zugang.json`; die Werte schreibt die App nach
+`mail-kalender/skills/mail-kalender/zugang.json`; die Werte schreibt die App nach
 `<configDir>/skill-zugang/mail-kalender.env` (setup/zugang.go), `brain-mail` liest sie
 (`config.go`, z. B. `MAIL_QUELLE`). Das Manifest trägt keine Geheimnisse.
 
 ## 8. Verteilung und Verwaltung durch brain-setup
 
 Eigenes Plugin wie `uebersetzungen/` (Regel „eigene Plugins“): Ordner `mail-kalender/` mit
-`package.json`, `server.js`, `packages.json`, `skills/mail-kalender/`, Tag `mail-kalender-vX.Y.Z`.
+`package.json` (`opencode-mail-kalender`), `server.js`, `programm.js`, `packages.json`,
+`skills/mail-kalender/`, `build.mjs`, Tag `mail-kalender-vX.Y.Z`. Das Programm hat eine eigene
+Version (`packages.json` → `program.version`) und ein eigenes Release `mail-kalender-bin-vX.Y.Z` mit
+einer ZIP-Datei je Plattform (`brain-mail-<v>-darwin-arm64.zip`, `…-darwin-x64.zip`,
+`…-windows-x64.zip`, `…-windows-arm64.zip`; Windows-Programme nur gezippt, Firewalls lassen `.exe`
+nicht durch). Gebaut mit `cd mail-kalender && node build.mjs` (Go-Tests, vier Programme, ad hoc
+signiert auf dem Mac, Prüfsummen in `packages.json`); die Plugin-ZIP baut `node build.mjs --zip` im
+Hauptordner wie für die anderen Plugins.
 
 1. **Manifest** (`setup/channels/<kanal>.json`), Stücke:
    ```jsonc
    "config": {
-     "plugins": [ …, "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v0.1.0::path:mail-kalender" ],
-     "pluginFiles": { "git+…#mail-kalender-v0.1.0::path:mail-kalender": { "file": "…zip", "url": "…", "sha256": "…" } },
+     "plugins": [ …, "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.0.0::path:mail-kalender" ],
+     "pluginFiles": { "git+…#mail-kalender-v1.0.0::path:mail-kalender": { "file": "opencode-mail-kalender-1.0.0.zip", "url": "…", "sha256": "…", "size": … } },
      // nur wenn Graph genutzt wird – Werte der Bank, kein Geheimnis:
      "files": { "mail-kalender.json": "{\"quelle\":\"outlook\",\"graph\":{\"tenant\":\"<Mandant>\",\"clientId\":\"<App>\"}}" }
    },
@@ -209,18 +219,24 @@ Eigenes Plugin wie `uebersetzungen/` (Regel „eigene Plugins“): Ordner `mail-
    ```
    `config.files` schreibt brain-setup als Datei in `<configDir>` (apply.go, nur einfache
    Dateinamen, Rechte 600).
-2. **Plugin beim Start von opencode** (`server.js`, wie `uebersetzungen/umgebung.js`): kopiert den
-   Skill nach `<configDir>/skills/mail-kalender/` (Markierung `.opencode-mail-kalender-version`),
-   holt `brain-mail` dieser Plattform aus dem Release `mail-kalender-helper-vX.Y.Z` (Prüfsumme aus
-   `packages.json`), legt es nach `<configDir>/mail-kalender/bin/`, tauscht es nur bei höherer
-   Version (daneben entpacken, dann umbenennen) und setzt den Pfad für `__BRAIN_MAIL__` in den Skill
-   ein (mit `/` unter Windows). Kein Python. Läuft im Hintergrund; bis das Programm da ist, sagt der
-   Skill das.
+2. **Plugin beim Start von opencode** (`server.js`, `programm.js`, wie `uebersetzungen/umgebung.js`):
+   kopiert den Skill nach `<configDir>/skills/mail-kalender/` (Markierung
+   `.opencode-mail-kalender-version`, nie auf eine ältere Version) und setzt `__BRAIN_MAIL__` (Pfad des
+   Programms, unter Windows mit `/`) und `__STATUS__` ein. Im Hintergrund holt es die ZIP-Datei dieser
+   Plattform aus dem Release (Adresse und Prüfsumme aus `packages.json`; Windows auf ARM nimmt die
+   ARM64-Datei, ohne sie die x64-Datei), entpackt sie mit `tar` des Systems neben dem alten Stand,
+   startet `brain-mail version` zur Probe (muss die Version aus `packages.json` nennen) und tauscht dann
+   `<configDir>/mail-kalender/bin/` als Ganzes. Stand in `<configDir>/mail-kalender/status.json`
+   (`installing`, `ready`, `failed` mit Grund), Version in `versions.json`. Kein Python, kein Werkzeug,
+   kein Haken; opencode startet ohne Warten. `OPENCODE4BRAIN_MAIL=off` schaltet das Holen ab,
+   `OPENCODE4BRAIN_MAIL_SOURCE` nennt einen Ordner oder eine Adresse mit den ZIP-Dateien.
 3. **Update**: neue Version im Manifest → brain-setup lädt das Plugin, das Plugin das Programm.
    Der Benutzer tut nichts.
-4. **App**: Der Skill erscheint unter „Skills“ als „Mail und Kalender“ (neuer Eintrag in
-   `givenSkillNames`), Stufe „Auf Anfrage“, je Chat zuschaltbar. Agenten bekommen ihn über ihre
-   Fähigkeiten.
+4. **App** (seit brain-setup 0.24.3): Der Skill gilt als „Vorgegeben“ (Markierung in
+   `skillMarkers`) und heißt unter „Skills“ „Mail und Kalender“ mit der Zeile „Eigene Mails und Termine
+   lesen“ (`givenSkillNames`); Stufe „Auf Anfrage“ aus dem Manifest, je Chat zuschaltbar. Agenten
+   bekommen ihn über ihre Fähigkeiten. Ältere brain-setup-Stände zeigen ihn als eigenen Skill mit der
+   Beschreibung aus `SKILL.md`; er funktioniert dort genauso.
 5. **Phase 3 – Konnektor** (nur für Auslöser): Eintrag in `opencode.json`
    `"mcp": {"servers": {"mail-kalender": {"type": "local", "command": ["<configDir>/mail-kalender/bin/brain-mail", "mcp"]}}}`.
    Der Pfad ist je Gerät anders; das Manifest kennt nur feste Werte. Zwei Wege, zu prüfen:
@@ -246,7 +262,7 @@ Eigenes Plugin wie `uebersetzungen/` (Regel „eigene Plugins“): Ordner `mail-
   (oder per PPPC-Profil). Sehr große Posteingänge (4.) eignen sich nicht für Agenten.
 - Ein Agent mit Mail sollte sein Ergebnis in eine Datei oder Ansicht schreiben, nicht Mails versenden.
 
-## 10. Der Prototyp
+## 10. Das Programm
 
 `mail-kalender/brain-mail/` (Go 1.26, eine Abhängigkeit: go-ole für COM; x/sys für DPAPI).
 Warum Go: ein Programm ohne Laufzeit, baut auf dem Mac für Windows x64, Windows ARM64 und macOS,
@@ -285,7 +301,7 @@ Windows, Graph gegen Microsoft, EventKit mit Freigabe, `mail anhang`.
 
 ## 11. Testablauf auf den Test-VMs
 
-Gilt für den Prototyp, nicht als Abnahme. Nur lesende Befehle; was ausgegeben wird, sind Zahlen,
+Gilt vor der Abnahme (Fälle mit erfundenen Mails in einem Testpostfach folgen). Nur lesende Befehle; was ausgegeben wird, sind Zahlen,
 Feldnamen und Fehlerarten (`selbsttest`) oder Pfad und Anzahl. Die Ergebnisdateien werden nicht
 angezeigt und am Ende gelöscht. **Systemfragen beantwortet nur der Besitzer von Hand im Fenster der
 VM**; unsere Werkzeuge klicken keine Systemfrage weg.
@@ -295,22 +311,27 @@ Apple Events gehen nicht aus einem Dienst als SYSTEM bzw. root oder aus einer fr
 InfraScout nur als Dienst ausführen, startet der Besitzer die Befehle im Terminal der VM, oder
 InfraScout startet sie über eine geplante Aufgabe „nur ausführen, wenn der Benutzer angemeldet ist“
 (Windows) bzw. `launchctl asuser <uid>` (macOS). Wer fragt, entscheidet macOS nach der App, die die
-Kette gestartet hat: aus Terminal fragt „Terminal“, aus Brain Agent „Brain Agent“.
+Kette gestartet hat: aus Terminal fragt „Terminal“, aus Brain Agent „Brain Setup“ (Name des Bundles).
+
+Mit Beta 111 bringt brain-setup das Programm selbst: `~/.config/opencode/mail-kalender/bin/brain-mail`
+(Windows: `C:/Users/<Benutzer>/.config/opencode/mail-kalender/bin/brain-mail.exe`); `status.json`
+daneben sagt, ob es geholt ist. Die Tabellen unten nennen es kurz `brain-mail`. Zum Ausprobieren
+vorher ein Programm aus `release/mail-kalender/` (`cd mail-kalender && node build.mjs`).
 
 ### 11.1 win-test (Windows 11 ARM, Outlook klassisch mit privatem Microsoft-Konto)
 
-Programm: zuerst `brain-mail-windows-amd64.exe` (läuft über die Emulation; COM geht über
-Prozessgrenzen, also auch zu einem Outlook für ARM), danach derselbe Ablauf mit
-`brain-mail-windows-arm64.exe` (nativ; go-ole ist für ARM64 weniger erprobt – Datumswerte
-dekodiert brain-mail deshalb selbst). Ablage z. B.
-`C:\Users\<Benutzer>\brain-mail-test\brain-mail.exe`, Prüfsumme mit `SHA256SUMS` vergleichen.
+Programm: win-test (ARM) bekommt über das Plugin die ARM64-Datei (nativ). go-ole ist für ARM64
+weniger erprobt – Datumswerte dekodiert brain-mail deshalb selbst. Scheitert dort ein Schritt, der
+mit der x64-Datei (`brain-mail-1.0.0-windows-x64.zip`, läuft über die Emulation; COM geht über
+Prozessgrenzen) gelingt, nimmt `packages.json` für Windows auf ARM die x64-Datei (Eintrag
+`windows-arm64` weglassen, neue Plugin-Version).
 
 Einmal von Hand (Besitzer): Outlook klassisch ist gestartet und angemeldet, Posteingang und Kalender
 sind synchronisiert. Kein Outlook-Fenster mit offener Frage.
 
 | # | Befehl (Git Bash oder PowerShell) | erwartet |
 |---|---|---|
-| 1 | `./brain-mail.exe version` | `0.1.0-prototyp` |
+| 1 | `./brain-mail.exe version` | `1.0.0` |
 | 2 | `./brain-mail.exe pruefen` | `"quelle":"outlook","bereit":true,"konten":≥1` |
 | 3 | `./brain-mail.exe selbsttest` | JSON mit sechs Schritten, je `ok`, Zahlen, Sekunden; `alle_ok:true` |
 | 4 | erscheint dabei „Ein Programm versucht, auf … zuzugreifen“: Besitzer notiert das (Virenschutz-Zustand unter Windows-Sicherheit), wählt „Zulassen“ (1 Minute) und wiederholt 3 | ohne Frage, wenn Defender aktiv ist |
@@ -340,37 +361,37 @@ das Gerät – genau das, woran Graph in der Bank scheitern kann.
 
 ### 11.2 mac-test (macOS, Apple-Konto des Besitzers)
 
-Programm: `brain-mail-darwin-arm64` nach `~/brain-mail-test/brain-mail`, `chmod +x`, Prüfsumme
-vergleichen. Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet und geladen, in Kalender
+Programm: das vom Plugin geholte (`cd ~/.config/opencode/mail-kalender/bin`). Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet und geladen, in Kalender
 mindestens ein Kalender mit Terminen.
 
 Reihenfolge, damit jede Frage genau einmal kommt (Besitzer schaut dabei auf das Fenster der VM):
 
 | # | Befehl (im Terminal der VM) | Frage von macOS | erwartet |
 |---|---|---|---|
-| 1 | `./brain-mail version` | – | `0.1.0-prototyp` |
+| 1 | `./brain-mail version` | – | `1.0.0` |
 | 2 | `./brain-mail pruefen` | **„Terminal“ möchte auf „Mail“ zugreifen** → „Erlauben“ | `bereit:true`, `konten`, `ordner`; Hinweis „Kalender: noch nicht gefragt“ |
 | 3 | `./brain-mail kalender termine --max 1` | **„Terminal“ möchte auf deinen Kalender zugreifen** → „Vollzugriff erlauben“ | `{"ok":true,"datei":…,"anzahl":0 oder 1}`; kommt keine Frage und sofort `keine-berechtigung`, fehlt Terminal der Text für Kalender-Vollzugriff – notieren |
 | 4 | `./brain-mail selbsttest` | keine mehr | sechs Schritte, `alle_ok:true` |
 | 5 | Besitzer vergleicht nur die **Anzahl** „kalender termine (7 Tage)“ mit der Kalender-App | – | gleich (Serien einzeln) |
 | 6 | `./brain-mail selbsttest --personen jemand@example.com` | – | Schritt „andere Personen“ mit `art: nicht-moeglich` (so gewollt) |
-| 7 | Aufräumen: `rm -rf ~/Library/Caches/opencode4brain/mail ~/brain-mail-test` | – | – |
+| 7 | Aufräumen: `rm -rf ~/Library/Caches/opencode4brain/mail` | – | – |
+| 8 | In Brain Agent einen Chat mit „Mail und Kalender“: „Wie viele ungelesene Mails habe ich seit gestern?“ | **„Brain Setup“ möchte auf „Mail“ zugreifen** → „Erlauben“; bei einer Frage nach Terminen ebenso der Kalender | Antwort mit Anzahl; im Verlauf `brain-mail mail suchen …` und `read` der Datei |
 
 Abgelehnt? `pruefen` meldet `keine-berechtigung`; zurücksetzen mit `tccutil reset AppleEvents
 com.apple.Terminal` bzw. `tccutil reset Calendar com.apple.Terminal` (nur der Besitzer). Wird statt
 Terminal über InfraScout ausgeführt, fragt macOS für dessen Programm – oder es kommt gar keine
-Frage und sofort `keine-berechtigung` (Prozess ohne Fenster). Der Lauf aus Brain Agent folgt erst mit
-dem Plugin und den zwei Texten in der `Info.plist` (Abschnitt 4).
+Frage und sofort `keine-berechtigung` (Prozess ohne Fenster). Aus Brain Agent fragt „Brain Setup“
+(Schritt 8; dafür braucht es brain-setup 0.24.3 mit den Texten in der `Info.plist`).
 
 **Was mac-test beweist:** Mail- und Kalenderweg, Fragen von macOS, Serien in EventKit, Zeiten bei
-einem normal großen Postfach. Nicht: das Verhalten von Brain Agent als fragende App, Exchange-Konten
+einem normal großen Postfach, mit Schritt 8 auch Brain Agent als fragende App. Nicht: Exchange-Konten
 in Apple Mail, sehr große Postfächer (dafür die Messung oben).
 
 ## 12. Phasen
 
 | Phase | Inhalt | Voraussetzung |
 |---|---|---|
-| 1 | Lesen: `mail suchen/lesen/ordner/anhang`, `kalender termine/frei`; Plugin `mail-kalender`, Skill „Auf Anfrage“; `Info.plist`-Texte; Abnahmefälle mit erfundenen Mails in einem Testpostfach | Tests auf win-test und mac-test; Antwort der IT zu 3.1 |
+| 1 | Lesen: `mail suchen/lesen/ordner/anhang`, `kalender termine/frei`; Plugin `mail-kalender`, Skill „Auf Anfrage“; `Info.plist`-Texte – **als Beta gebaut (Plugin 1.0.0, Programm 1.0.0, brain-setup 0.24.3)**; offen: Abnahmefälle mit erfundenen Mails in einem Testpostfach | Tests auf win-test und mac-test; Antwort der IT zu 3.1 |
 | 2 | Entwürfe (`mail entwurf`, `kalender vorschlag`), nie senden; Hinweis in der App mit „In Outlook öffnen“ | Phase 1 im Einsatz |
 | 3 | `brain-mail mcp` mit Ereignissen `mail.neu`, `termin.bald` für Agenten-Auslöser; Graph als zweiter Weg, wenn die IT zustimmt | Entscheidung zu 8.5 (Pfad im Manifest) |
 

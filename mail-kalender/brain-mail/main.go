@@ -30,7 +30,8 @@ import (
 	"time"
 )
 
-var version = "0.1.0-prototyp"
+// version: set by build.mjs (-X main.version=<packages.json program.version>).
+var version = "dev"
 
 // newSource is replaced in tests.
 var newSource = func(c Config) (Source, error) {

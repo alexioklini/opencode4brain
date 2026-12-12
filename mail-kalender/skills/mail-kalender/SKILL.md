@@ -9,6 +9,8 @@ Run with the shell tool: `__BRAIN_MAIL__ <command>`. Below, `brain-mail` means t
 
 Every result goes into a file; the command prints only `{"ok":true,"datei":"…","anzahl":N}`. **Read that file with `read`** – never with `cat`, never print mail content through the shell. Errors come as `{"ok":false,"art":…,"fehler":"…"}`: tell the user the `fehler` sentence and stop; do not retry other ways, install nothing.
 
+If the program does not exist or does not start, read `__STATUS__`, tell the user what it says (it is still being set up, or why it failed) and stop.
+
 | Command | Purpose |
 |---|---|
 | `mail suchen [--von X] [--betreff X] [--text X] [--seit D] [--bis D] [--ordner O] [--ungelesen] [--vorschau] [--max N]` | newest first; default last 30 days, 20 hits (max 100) |

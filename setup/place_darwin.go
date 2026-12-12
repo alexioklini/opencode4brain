@@ -87,6 +87,9 @@ func writeBundle(bundle, version string) error {
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSMicrophoneUsageDescription</key><string>Für Aufnahmen unter „Übersetzungen“.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Aufnahmen werden auf diesem Mac in Text umgewandelt.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Damit Ihre Mails auf Wunsch im Chat gelesen werden können.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>Damit Ihre Termine auf Wunsch im Chat gelesen werden können.</string>
+	<key>NSCalendarsUsageDescription</key><string>Damit Ihre Termine auf Wunsch im Chat gelesen werden können.</string>
 </dict>
 </plist>
 `, appName, appName, bundleID, version, version)

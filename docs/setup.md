@@ -1569,7 +1569,8 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   opencode hat ein eigenes `/skills`.
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
   unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,
-  `.opencode-ansichten-version`, `.opencode-make-it-click-version`; erste Zeile = Version) oder `SKILL.md`
+  `.opencode-ansichten-version`, `.opencode-make-it-click-version`, `.opencode-uebersetzungen-version`,
+  seit 0.24.3 `.opencode-mail-kalender-version`; erste Zeile = Version) oder `SKILL.md`
   die Markierung von brain-setup trägt (`brain-agenten`). Alles andere ist „Eigene“.
   „Neu“ kopiert einen gewählten Ordner nach `<configDir>/skills/<name>` (Name aus `SKILL.md` oder vom Ordner,
   nur a–z, 0–9, Bindestrich; nie über einen vorhandenen). „Entfernen“ verschiebt nach
@@ -1712,8 +1713,16 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   `integrationID` werden gelesen) und löscht sie. Tokens gehen nie an die Oberfläche und in kein Protokoll.
   „Erneut verbinden“ = `…/experimental/mcp/<name>/disconnect`, dann `/connect`. Meldet der Ereignisstrom des
   Dienstes `mcp.status.changed`, lädt das Fenster die Listen neu.
-- **Anzeigenamen**: Die sechs ausgelieferten Skills heißen im Fenster „Office-Dateien“, „Dokumente gestalten“,
-  „Wissen“, „Ansichten“, „Erklären“, „Agenten“, je mit einer deutschen Zeile Beschreibung (`givenSkillNames`).
+- **Anzeigenamen**: Die ausgelieferten Skills heißen im Fenster „Office-Dateien“, „Dokumente gestalten“,
+  „Wissen“, „Ansichten“, „Erklären“, „Agenten“, „Übersetzen“, „Infografik“, „TAMBAS“ und (seit 0.24.3)
+  „Mail und Kalender“, je mit einer deutschen Zeile Beschreibung (`givenSkillNames`).
+- **Mail und Kalender** (seit 0.24.3, Beta): Plugin `opencode-mail-kalender` (`mail-kalender/`), Skill
+  `mail-kalender` mit dem Programm `brain-mail` unter `<configDir>/mail-kalender/bin/`, Vorgabe „Auf
+  Anfrage“ (`faehigkeiten.skills.mail-kalender.mode: "ask"`). Nur lesen: Outlook klassisch unter Windows,
+  Apple Mail und Kalender auf dem Mac. Damit macOS dafür fragen darf, trägt die `Info.plist` der App
+  `NSAppleEventsUsageDescription`, `NSCalendarsFullAccessUsageDescription` und `NSCalendarsUsageDescription`
+  (`place_darwin.go`); die Fragen nennen die App „Brain Setup“. Plan, Wege, Testablauf:
+  [`plan-mail-kalender.md`](plan-mail-kalender.md).
   Eigene Skills zeigen Namen und Beschreibung aus ihrer `SKILL.md`. Es zählen nur Skills aus
   `<configDir>/skills`; opencodes eigene (`skill://…`) erscheinen nirgends.
 - **Manifest** (optional): `"faehigkeiten": {"skills": {"<name>": {"mode": "always"}},
