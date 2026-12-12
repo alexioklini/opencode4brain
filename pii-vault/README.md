@@ -33,6 +33,12 @@ when the model calls it a person but mislabels its words (`gernot purgstaller`: 
 a noun to it): two words or more, letters only, and at least one the model does not know. What was remembered about a text under
 older rules is thrown away on the first start with new ones (`DETECTION_RULES` in `vault.py`).
 
+Since 1.7.4 a name, company or place from spaCy loses a date or time at either end, and one with no
+word of two letters is dropped: `22T10:30:00+01:00` (the rest of an ISO time cut at its hyphens) was
+a place, and the start of a calendar entry of brain-mail became `[[LOCATION_2]]`. `Kofler 14:00`
+becomes `Kofler`, `14:00 – 15:30 Linz` becomes `Linz`, `um 14 Uhr Salzburg` becomes `Salzburg`;
+`Raum 2` stays (detection rules 10).
+
 Not detected on purpose, since 1.5.2: IP addresses (section numbers like `20.2.1.2` look the
 same; switch them on with `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS`, public addresses only); decimal
 fractions as phone numbers (`0.352941` is a colour value) and dates with an hour behind them

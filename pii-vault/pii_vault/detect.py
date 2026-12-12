@@ -298,6 +298,30 @@ ADDRESS_WORD_RE = re.compile(r"(?i)" + ADDRESS_WORDS)
 ADDRESSED_RE = re.compile(r"(?i)(?<![^\W\d_])" + ADDRESS_WORDS + r"[ \t]+$")
 
 
+# A word that is a date, a time or both: 14:00, 14.30, 14:00–15:30, 22T10:30:00+01:00 (what is left of
+# "2026-06-22T10:30:00+01:00" after the tokenizer cut it at the hyphens), 2026-12-15, 15.12.2026,
+# T14:00Z, 14h30. The German model takes such a word for a place (beta 122 on both test machines:
+# the start of a calendar entry became [[LOCATION_2]]). Bare numbers ("Raum 2") are no such word.
+CLOCK = r"\d{1,2}[:.h]\d{2}(?:[:.]\d{2}(?:[.,]\d+)?)?(?:Z|[+\-]\d{2}:?\d{2})?"
+TIME_WORD = (r"(?:(?:(?:\d{4}-\d{1,2}-)?\d{1,2})?T)?" + CLOCK + r"(?:[–—\-]" + CLOCK + r")?"
+             r"|\d{4}-\d{1,2}(?:-\d{1,2})?|\d{1,2}\.\d{1,2}\.(?:\d{2,4})?")
+TIME_EDGE_RE = re.compile(r"^[(\[]?(?:" + TIME_WORD + r")(?:[ \t]*(?:Uhr|h))?[)\],;:]?(?=\s|$|[–—\-])"
+                          r"|(?:^|(?<=\s)|(?<=[–—\-]))[(\[]?(?:" + TIME_WORD + r")(?:[ \t]*(?:Uhr|h))?[)\],;:]?$")
+# "14 Uhr", "um 9 Uhr", "4 pm": an hour with the word for it
+HOUR_EDGE_RE = re.compile(r"^(?:um[ \t]+)?\d{1,2}[ \t]*(?:Uhr|pm|am|p\.m\.|a\.m\.)(?=\s|$)"
+                          r"|(?:^|(?<=\s))(?:um[ \t]+)?\d{1,2}[ \t]*(?:Uhr|pm|am|p\.m\.|a\.m\.)$", re.IGNORECASE)
+
+
+def without_times(text: str) -> str:
+    """A name, company or place as the models found it, without a date or time at either end: what
+    remains when the finding was nothing but a time is empty (since 1.7.4)."""
+    while True:
+        cut = HOUR_EDGE_RE.sub("", TIME_EDGE_RE.sub("", text))
+        if cut == text:
+            return text
+        text = cut.strip(" \t\n,;:–—-")
+
+
 def _lowered(text: str) -> str:
     """The text in lower case, character for character: every position stays where it was."""
     return "".join(low if len(low) == 1 else char for char, low in ((c, c.lower()) for c in text))
@@ -317,6 +341,9 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
                 or re.search(r"[a-z][A-Z]", text) and entity_type == "PERSON" and not lower_name):
             return False
         if entity_type == "PERSON" and re.search(r"\d", text):
+            return False
+        # 22T10:30:00+01:00, 14:00Z: a name, a company or a place has a word of two letters or more
+        if not re.search(r"[^\W\d_]{2,}", text):
             return False
         # ISMS, DORA, CISO, SWIFT: one word in capitals is an abbreviation, and the model takes
         # nearly every one for an organisation or a place. A company with its legal form
@@ -828,6 +855,8 @@ class Detector:
                 if (result.recognition_metadata or {}).get("wrapped"):
                     # "Markus⏎Weber": one name; masking finds it across the break (engine)
                     snippet = re.sub(r"\s+", " ", snippet)
+                if result.entity_type in NER_ENTITIES and (result.recognition_metadata or {}).get("ner") is True:
+                    snippet = without_times(snippet)
                 lower_name = bool((result.recognition_metadata or {}).get("lower_name"))
                 if (not snippet or not _plausible(result.entity_type, snippet, lower_name)
                         or nz.is_noise(snippet, result.entity_type)):

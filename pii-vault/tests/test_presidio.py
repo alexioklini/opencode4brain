@@ -1,6 +1,7 @@
 """The real detectors (Presidio with the German and English spaCy models) end to end.
 Skipped when the models are not installed."""
 import json
+import re
 
 
 def run(engine, session, text, mode="full"):
@@ -600,3 +601,46 @@ def test_isin_is_found_with_its_check_digit_and_its_label_is_no_company(detector
     # wrong check digit, or a word in capitals: no ISIN
     assert found("Fonds ISIN AT0000A0E9W4 kaufen") == []
     assert [f for f in detector.analyze("Projekt ABCDEFGHIJK5 läuft", "full") if f.entity_type == "ISIN"] == []
+
+
+def test_times_and_dates_of_a_calendar_are_no_places_people_or_companies(detector, real_engine):
+    # Beta 122 on both test machines: in a calendar answer of brain-mail the start of »Workshop
+    # Kofler« became [[LOCATION_2]] – spaCy reads »22T10:30:00+01:00«, the rest of an ISO time cut
+    # at the hyphens, as a place. Times, dates and spans stay readable; the names next to them do not.
+    events = [{"beginn": "2026-06-22T10:30:00+01:00", "ende": "2026-06-22T11:30:00+01:00",
+               "betreff": "Workshop Kofler [ABN-MK]", "ort": "Raum Kranich"},
+              {"beginn": "2026-11-23T16:30:00+01:00", "ende": "2026-11-23T17:30:00+01:00",
+               "betreff": "Teamrunde Aigner [ABN-MK]", "ort": "Filiale Seebrück"},
+              {"beginn": "2027-02-24T13:30:00+01:00", "ende": "2027-02-24T14:30:00+01:00",
+               "betreff": "Workshop Innerhofer [ABN-MK]", "ort": "Online"},
+              {"beginn": "2026-09-29T14:00:00+01:00", "ende": "2026-09-29T15:00:00+01:00",
+               "betreff": "Kundentermin Pichler", "ort": "Linz"}]
+    text = json.dumps(events, ensure_ascii=False, indent=1)
+    lines = [text, "\n".join(f"{n}: {line}" for n, line in enumerate(text.split("\n"), 1)),
+             "- 14:00–15:30 Workshop Kofler (Raum Kranich)\n- 16:00 – 16:30 Rahmenvertrag Kranich Leasing",
+             "Workshop Kofler, Dienstag 15.12., 14:00–15:30, Besprechungsraum Seebrück",
+             "Am Dienstag um 14 Uhr Workshop Kofler in Salzburg, danach 15.30 Uhr Kundengespräch Pichler in Linz.",
+             "| Beginn | Ende | Betreff | Ort |\n|---|---|---|---|\n| 14:00 | 15:30 | Workshop Kofler | Graz |",
+             "Meeting with Anna Smith 14:00-15:30 in Vienna, then a 4 pm call with the Berlin office (T16:00Z).",
+             "Termin am 2026-12-15 von 09:00 bis 10:30 Uhr, Dauer 1:30 h, ganztags am 16.12.2026."]
+    for text in lines:
+        for f in detector.analyze(text, "full"):
+            assert not re.search(r"\d[:.]\d{2}|\d{4}-\d|\d{1,2}\.\d{1,2}\.", f.text), (f, text)
+            assert re.search(r"[^\W\d_]{2,}", f.text), (f, text)
+    found = {(f.entity_type, f.text) for text in lines for f in detector.analyze(text, "full")}
+    for place in ("Linz", "Salzburg", "Vienna"):
+        assert ("LOCATION", place) in found, place
+    # masked end to end: every time of the JSON stays as it was, the city does not
+    masked = run(real_engine, "kalender", json.dumps(events, ensure_ascii=False, indent=1))
+    for event in events:
+        assert event["beginn"] in masked and event["ende"] in masked
+    assert "Linz" not in masked and "[[LOCATION_" in masked
+
+
+def test_without_times_keeps_the_name_and_drops_the_time():
+    from pii_vault.detect import without_times
+    for text, rest in (("22T10:30:00+01:00", ""), ("T14:00Z", ""), ("2026-12-15T14:00", ""), ("Kofler 14:00", "Kofler"),
+                       ("14:00–15:30 Kofler", "Kofler"), ("14:00 – 15:30 Linz", "Linz"), ("Linz 15.12.2026", "Linz"),
+                       ("um 14 Uhr Salzburg", "Salzburg"), ("Wien (14:00)", "Wien"), ("Vienna 4 pm", "Vienna"),
+                       ("14.30 Uhr Graz", "Graz"), ("Raum 2", "Raum 2"), ("Kofler", "Kofler")):
+        assert without_times(text) == rest, text
