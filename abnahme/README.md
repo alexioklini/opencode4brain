@@ -378,6 +378,13 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
   Das Protokoll hier bleibt maßgeblich für `--promote stable`. Katalog, Protokoll und Unit-Tests
   gehen je für sich (lehnt der Router einen Teil ab, kommen die anderen trotzdem an; Rückgabe 3);
   Zeilen ohne VM (»–«, Freigabe ohne Abnahme) bleiben beim Router weg.
+  Seit Router 0.1.295 laufen die Unit-Tests live auf der Seite: zuerst ein Plan und ein Lauf mit
+  allen Suiten, dann jede Suite, sobald ihr Befehl fertig ist. Vor einer Abnahme kündigt
+  `python3 tools/testbericht.py --plan "Kurze Abnahme Beta <n>" --stand <n>` an, was laufen wird
+  (jede Kurz-Suite auf jeder VM und alle Unit-Suiten; `--voll` für die vollen Suiten); der Router
+  zeigt unter „Stand“ je Eintrag Wartet / Läuft (mit dem Fall) / Bestanden / Fehlgeschlagen.
+  Testgruppen (z. B. „Abnahme“) legt ein Admin auf der Seite „Tests“ an; das Tor von
+  `--promote stable` bleibt `bereiche.json`.
 
 ## Einen Bereich hinzufügen
 

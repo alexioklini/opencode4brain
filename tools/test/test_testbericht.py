@@ -190,3 +190,58 @@ class Upload(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeRouter:
+    def __init__(self, refuse=()):
+        self.calls, self.refuse = [], refuse
+
+    def send(self, method, path, body):
+        self.calls.append((method, path, body))
+        if path in self.refuse:
+            raise RuntimeError("Router antwortet 400")
+        if path == "/v1/tests/plans":
+            return {"plan": 7}
+        if path == "/v1/tests/units":
+            return {"run": 9, "tests": 1, "total": 3}
+        return {"ok": True}
+
+
+class LiveTest(unittest.TestCase):
+    HEAD = {"host": "rechner", "platform": "mac", "commit": "abc", "branch": "main", "versions": {}}
+
+    def test_plan_run_suites_and_end(self):
+        r = FakeRouter()
+        live = testbericht.Live(r, self.HEAD, ["a", "b"])
+        with redirect_stdout(io.StringIO()):
+            live.start()
+            live.suites({"a": {"area": "x", "tests": [{"name": "t", "status": "ok"}]}})
+            lost = live.finish({"suites": [{"name": "a", "area": "x", "tests": []}, {"name": "b", "area": "y", "tests": []}]})
+        self.assertEqual(lost, [])
+        paths = [c[1] for c in r.calls]
+        self.assertEqual(paths, ["/v1/tests/plans", "/v1/tests/units", "/v1/tests/units", "/v1/tests/units",
+                                 "/v1/tests/plans/7/finish"])
+        self.assertEqual(r.calls[0][2]["items"], [{"kind": "unit", "ref": "a", "vm": ""}, {"kind": "unit", "ref": "b", "vm": ""}])
+        self.assertEqual(r.calls[1][2]["planned_suites"], ["a", "b"])
+        last = r.calls[3][2]
+        self.assertTrue(last["final"])
+        self.assertEqual([s["name"] for s in last["suites"]], ["b"])  # a was sent already
+
+    def test_refused_plan_still_reports(self):
+        r = FakeRouter(refuse=("/v1/tests/plans",))
+        live = testbericht.Live(r, self.HEAD, ["a"])
+        with redirect_stdout(io.StringIO()):
+            live.start()
+            lost = live.finish({"suites": [{"name": "a", "area": "x", "tests": []}]})
+        self.assertEqual(lost, [])
+        self.assertNotIn("/v1/tests/plans/None/finish", [c[1] for c in r.calls])
+
+
+class PlanItemsTest(unittest.TestCase):
+    def test_short_areas_on_each_vm_then_units(self):
+        items = testbericht.plan_items()
+        e2e = [i for i in items if i["kind"] == "e2e"]
+        self.assertTrue(e2e and all(i["ref"].endswith("-kurz") and i["vm"] for i in e2e))
+        self.assertEqual({i["vm"] for i in e2e}, {"mac-test", "win-test"})
+        self.assertIn({"kind": "unit", "ref": "setup", "vm": ""}, items)
+        self.assertFalse(any(i["ref"].endswith("-kurz") for i in testbericht.plan_items(full=True)))

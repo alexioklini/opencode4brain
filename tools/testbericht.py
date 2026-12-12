@@ -6,6 +6,9 @@ predefined test and the acceptance protocol.
                                                           abnahme/protokoll.md to the router
     python3 tools/testbericht.py --suiten setup,wiki      only these (--liste names them)
     python3 tools/testbericht.py --nur-katalog            catalogue and protocol only, no tests
+    python3 tools/testbericht.py --plan "Kurze Abnahme Beta 111" --stand 111
+                                                          announce the release check (every -kurz area on
+                                                          every VM, all unit suites); the router shows it
     python3 tools/testbericht.py --trocken [--json f]     run and summarise, send nothing
     --schluessel <ordner>  (or TESTBERICHT_ORDNER)        llmrouter.url, llmrouter.key, nutzer.key;
                                                           default ~/.config/opencode (this machine's)
@@ -330,14 +333,7 @@ def catalog():
                               "requires": case.get("requires", []), "known": case.get("bekannt") or {}})
     units = []
     for job in JOBS:
-        names = []
-        if job.get("suites") == "setup":
-            names = [("setup-" + a, a) for _, a in SETUP_FILES] + [("setup", "setup")]
-        elif job["kind"] == "tap":
-            names = [(job["id"], job["area"])] + [("%s-%s" % (job["id"], a), a) for a in job.get("by_file", {}).values()]
-        else:
-            names = [(job["id"], job["area"])]
-        for name, area in names:
+        for name, area in job_suites(job):
             title = job["title"] if name == job["id"] else "%s: %s" % (job["title"], AREA_NAMES.get(area, area))
             units.append({"name": name, "area": area, "title": title, "lang": job["lang"]})
             areas.setdefault(area, {"name": AREA_NAMES.get(area, area), "title": UNIT_ONLY.get(area, ""), "release": True,
@@ -345,6 +341,27 @@ def catalog():
             if "unit" not in areas[area]["kinds"]:
                 areas[area]["kinds"].append("unit")
     return {"vms": areas_file.get("vms", []), "areas": areas, "cases": cases, "units": units}
+
+
+def plan_items(full=False):
+    """What a release check runs: every acceptance area (short or full) on every VM, then the unit suites."""
+    with open(os.path.join(ROOT, "abnahme", "bereiche.json"), encoding="utf-8") as f:
+        areas_file = json.load(f)
+    items = []
+    for vm in areas_file.get("vms", []):
+        for area in areas_file.get("bereiche", {}):
+            items.append({"kind": "e2e", "ref": area if full else area + "-kurz", "vm": vm})
+    items += [{"kind": "unit", "ref": name, "vm": ""} for job in JOBS for name, _ in job_suites(job)]
+    return items
+
+
+def job_suites(job):
+    """The unit suites a job reports, as (name, area)."""
+    if job.get("suites") == "setup":
+        return [("setup-" + a, a) for _, a in SETUP_FILES] + [("setup", "setup")]
+    if job["kind"] == "tap":
+        return [(job["id"], job["area"])] + [("%s-%s" % (job["id"], a), a) for a in job.get("by_file", {}).values()]
+    return [(job["id"], job["area"])]
 
 
 def protocol_rows(path=None):
@@ -426,6 +443,53 @@ class Router:
             raise RuntimeError(self.hide("Router nicht erreichbar (%s)" % getattr(error, "reason", error)))
 
 
+class Live:
+    """Unit tests on the router's page while they run: the plan and the run announced first,
+    then each job's suites as the job ends. A router that refuses leaves the end to send all at once."""
+
+    def __init__(self, router, head, planned):
+        self.router, self.head, self.planned = router, head, planned
+        self.run, self.plan, self.sent = None, None, set()
+
+    def start(self):
+        try:
+            self.plan = self.router.send("POST", "/v1/tests/plans", {
+                "label": "Unit-Tests %s" % (self.head["commit"] or self.head["host"]), "serial": "",
+                "items": [{"kind": "unit", "ref": name, "vm": ""} for name in self.planned]})["plan"]
+        except (RuntimeError, KeyError, TypeError) as error:
+            print("Plan nicht gesendet: %s" % error)
+        try:
+            self.run = self.router.send("POST", "/v1/tests/units", dict(
+                self.head, suites=[], planned_suites=self.planned))["run"]
+        except (RuntimeError, KeyError, TypeError) as error:
+            print("Lauf nicht angekündigt (die Ergebnisse gehen am Ende): %s" % error)
+
+    def suites(self, found):
+        if not self.run or not found:
+            return
+        try:
+            self.router.send("POST", "/v1/tests/units", dict(self.head, run=self.run, suites=[
+                {"name": n, "area": s["area"], "tests": s["tests"]} for n, s in sorted(found.items())]))
+            self.sent |= set(found)
+        except RuntimeError as error:
+            print("Zwischenstand nicht gesendet (folgt am Ende): %s" % error)
+
+    def finish(self, report):
+        lost = []
+        rest = [s for s in report["suites"] if s["name"] not in self.sent]
+        try:
+            res = self.router.send("POST", "/v1/tests/units", dict(self.head, run=self.run, suites=rest, final=True))
+            print("Unit-Tests gesendet: Lauf %s, %d Tests" % (self.run, res.get("total", res.get("tests", 0))))
+        except RuntimeError as error:
+            lost.append("Unit-Tests: %s" % error)
+        if self.plan:
+            try:
+                self.router.send("POST", "/v1/tests/plans/%s/finish" % self.plan, {"status": "done"})
+            except RuntimeError as error:
+                lost.append("Plan: %s" % error)
+        return lost
+
+
 def summary(suites):
     lines, failed = [], 0
     for name in sorted(suites):
@@ -450,6 +514,10 @@ def main(argv=None):
     p.add_argument("--liste", action="store_true", help="die Suiten zeigen")
     p.add_argument("--nur-katalog", action="store_true", help="nur Katalog und Protokoll senden, keine Tests")
     p.add_argument("--trocken", action="store_true", help="nichts senden")
+    p.add_argument("--plan", default="", metavar="NAME",
+                   help="nur ankündigen, was laufen wird: jede Kurz-Suite der Abnahme auf jeder VM und alle Unit-Suiten")
+    p.add_argument("--stand", default="", help="der Beta-Stand des Plans (mit --plan)")
+    p.add_argument("--voll", action="store_true", help="mit --plan: die vollen Suiten statt der kurzen")
     p.add_argument("--json", default="", help="die Meldung zusätzlich in diese Datei schreiben")
     p.add_argument("--schluessel", default=os.environ.get("TESTBERICHT_ORDNER", ""),
                    help="Ordner mit llmrouter.url, llmrouter.key und nutzer.key (Vorgabe ~/.config/opencode)")
@@ -467,24 +535,44 @@ def main(argv=None):
     if not a.trocken and not router.ready():
         print("Router oder Schlüssel nicht eingerichtet (llmrouter.url, llmrouter.key, nutzer.key) – --schluessel <ordner>")
         return 3
+    if a.plan:
+        if not a.stand:
+            print("--plan braucht --stand <Beta-Stand>")
+            return 2
+        items = plan_items(full=a.voll)
+        if a.trocken:
+            print("Nichts gesendet (--trocken): %d Einträge" % len(items))
+            return 0
+        try:
+            plan = router.send("POST", "/v1/tests/plans", {"label": a.plan[:120], "serial": a.stand, "items": items})
+        except RuntimeError as error:
+            print("Plan nicht gesendet: %s" % error)
+            return 3
+        print("Plan %s angekündigt: %d Einträge" % (plan.get("plan"), len(items)))
+        return 0
     suites, failed, started = {}, 0, time.time()
-    if not a.nur_katalog:
-        for job in JOBS:
-            if wanted and job["id"] not in wanted:
-                continue
-            t0 = time.time()
-            print("%s …" % job["id"], flush=True)
-            found, note = run_job(job)
-            for name, suite in found.items():
-                suites.setdefault(name, {"area": suite["area"], "tests": []})["tests"] += suite["tests"]
-            print("  %s%.0f s" % ("nicht gelaufen: %s · " % note if note else "", time.time() - t0), flush=True)
+    head = {"host": socket.gethostname().split(".")[0].lower()[:60] or "rechner",
+            "platform": "mac" if sys.platform == "darwin" else "windows" if os.name == "nt" else "linux",
+            "commit": git("rev-parse", "--short", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
+            "versions": versions()}
+    jobs = [j for j in JOBS if not wanted or j["id"] in wanted] if not a.nur_katalog else []
+    live = Live(router, head, [name for j in jobs for name, _ in job_suites(j)]) if jobs and not a.trocken else None
+    if live:
+        live.start()
+    for job in jobs:
+        t0 = time.time()
+        print("%s …" % job["id"], flush=True)
+        found, note = run_job(job)
+        for name, suite in found.items():
+            suites.setdefault(name, {"area": suite["area"], "tests": []})["tests"] += suite["tests"]
+        if live:
+            live.suites({n: s for n, s in found.items()})
+        print("  %s%.0f s" % ("nicht gelaufen: %s · " % note if note else "", time.time() - t0), flush=True)
+    if jobs:
         lines, failed = summary(suites)
         print("\n".join(lines))
-    report = {"host": socket.gethostname().split(".")[0].lower()[:60] or "rechner",
-              "platform": "mac" if sys.platform == "darwin" else "windows" if os.name == "nt" else "linux",
-              "commit": git("rev-parse", "--short", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-              "versions": versions(), "seconds": round(time.time() - started, 1),
-              "suites": [{"name": n, "area": s["area"], "tests": s["tests"]} for n, s in sorted(suites.items())]}
+    report = dict(head, seconds=round(time.time() - started, 1),
+                  suites=[{"name": n, "area": s["area"], "tests": s["tests"]} for n, s in sorted(suites.items())])
     cat, rows = catalog(), protocol_rows()
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
@@ -505,7 +593,9 @@ def main(argv=None):
         print("Protokoll gesendet: %d neu, %d aktualisiert" % (sent["added"], sent["updated"]))
     except RuntimeError as error:
         lost.append("Protokoll: %s" % error)
-    if report["suites"]:
+    if live and live.run:
+        lost += live.finish(report)
+    elif report["suites"]:
         try:
             run = router.send("POST", "/v1/tests/units", report)
             print("Unit-Tests gesendet: Lauf %s, %d Tests" % (run["run"], run["tests"]))
