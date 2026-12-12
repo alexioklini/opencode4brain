@@ -358,6 +358,8 @@ def protocol_rows(path=None):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             if len(cells) < 6:
                 continue
+            if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,99}$", cells[2]):
+                continue  # a release without acceptance (VM »–«) is no result of a VM
             note = " | ".join(cells[6:]).strip()
             rows.append({"day": cells[0], "serial": cells[1], "vm": cells[2], "area": cells[3], "result": cells[4],
                          "session": cells[5], "note": "" if note in ("–", "-") else note})
@@ -491,16 +493,27 @@ def main(argv=None):
         print("Nichts gesendet (--trocken): %d Suiten, %d Fälle im Katalog, %d Zeilen im Protokoll." % (
             len(suites), len(cat["cases"]), len(rows)))
         return 1 if failed else 0
+    # Each part on its own: one the router refuses must not keep the others back.
+    lost = []
     try:
         router.send("PUT", "/v1/tests/catalog", cat)
+        print("Katalog gesendet: %d Fälle, %d Unit-Suiten" % (len(cat["cases"]), len(cat["units"])))
+    except RuntimeError as error:
+        lost.append("Katalog: %s" % error)
+    try:
         sent = router.send("POST", "/v1/tests/protocol", {"rows": rows})
-        print("Katalog gesendet: %d Fälle, %d Unit-Suiten · Protokoll: %d neu, %d aktualisiert" % (
-            len(cat["cases"]), len(cat["units"]), sent["added"], sent["updated"]))
-        if report["suites"]:
+        print("Protokoll gesendet: %d neu, %d aktualisiert" % (sent["added"], sent["updated"]))
+    except RuntimeError as error:
+        lost.append("Protokoll: %s" % error)
+    if report["suites"]:
+        try:
             run = router.send("POST", "/v1/tests/units", report)
             print("Unit-Tests gesendet: Lauf %s, %d Tests" % (run["run"], run["tests"]))
-    except RuntimeError as error:
-        print("Nicht gesendet: %s" % error)
+        except RuntimeError as error:
+            lost.append("Unit-Tests: %s" % error)
+    for text in lost:
+        print("Nicht gesendet – %s" % text)
+    if lost:
         return 3
     return 1 if failed else 0
 

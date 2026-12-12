@@ -375,7 +375,9 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
   `--schluessel <ordner>` oder `TESTBERICHT_ORDNER`, sonst `~/.config/opencode`). Es lässt
   `go test -json`, `unittest -v` und `node --test` laufen, ordnet jede Suite einem Bereich zu und
   schickt dazu `bereiche.json`, alle `faelle.json` (Katalog) und die Zeilen dieses `protokoll.md`.
-  Das Protokoll hier bleibt maßgeblich für `--promote stable`.
+  Das Protokoll hier bleibt maßgeblich für `--promote stable`. Katalog, Protokoll und Unit-Tests
+  gehen je für sich (lehnt der Router einen Teil ab, kommen die anderen trotzdem an; Rückgabe 3);
+  Zeilen ohne VM (»–«, Freigabe ohne Abnahme) bleiben beim Router weg.
 
 ## Einen Bereich hinzufügen
 
