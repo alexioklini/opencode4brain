@@ -911,7 +911,7 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.6 with brain-mail 1.1.5 in beta 119; 1.0.5 with brain-mail 1.1.4 not released; 1.0.4 with brain-mail 1.1.3 in beta 117; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.7 with brain-mail 1.1.6 not yet released; 1.0.6 with brain-mail 1.1.5 in beta 119; 1.0.5 with brain-mail 1.1.4 not released; 1.0.4 with brain-mail 1.1.3 in beta 117; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
 `mail-kalender-v<version>`, beta; 1.0.1 with brain-mail 1.1.0 in beta 113, 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the
@@ -942,7 +942,7 @@ through the skill" above) and passes it on to Brain Setup's socket, which checks
 with brain-setup 0.24.8; beta 119) "Zugriff erlauben" really asks for the calendar: JXA hands EventKit's
 status over as a string, so `before === 0` was never true and no request reached macOS (mac-test, beta 117: no TCC
 request without preflight, calendar stayed "not asked"); the script now compares numbers, also asks again when only
-write access was given, and reads work with full access. On request by
+write access was given, and reads work with full access. Since brain-mail 1.1.6 (plugin 1.0.7) a whole command passed as one quoted argument (`brain-mail "kalender termine --von D --bis D"`, seen with Canto 4 in the acceptance of beta 119) is split like a shell would (`joined.go`; only when it starts with a command word, a leading `brain-mail` is dropped; the release check is unchanged), and the skill shows separate arguments. On request by
 default (manifest `faehigkeiten.skills.mail-kalender`). Build: `cd mail-kalender && node build.mjs`;
 plan, comparison, test procedures for the VMs: [`docs/plan-mail-kalender.md`](docs/plan-mail-kalender.md).
 

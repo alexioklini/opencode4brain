@@ -68,6 +68,14 @@ Wichtig: Ein Skript, das die App **Kalender** über AppleScript steuert, lässt 
 gibt nur das Hinzufügen von Terminen (Status 4); Kalender lehnt danach jedes Lesen mit »Fehler in der
 AppleEvent-Routine« (-10000) ab. Darum zuerst »Zugriff erlauben« (»Vollen Zugriff erlauben«), dann erst Testdaten.
 
+Seit brain-mail 1.1.6 (Plugin 1.0.7) gilt **ein ganzer Befehl in einem Argument** wie getrennte Wörter:
+`brain-mail "kalender termine --von 2031-03-11 --bis 2031-03-12"` (so rief Canto 4 in der Abnahme von Beta 119
+auf, mehrere Fehlversuche) wird wie in einer Shell zerlegt (`brain-mail/joined.go`, `'…'` und `"…"` gelten,
+Backslashes in Windows-Pfaden bleiben). Das geschieht nur bei genau einem Argument mit Leerzeichen, das mit einem
+Befehlswort beginnt (`mail`, `kalender`, `pruefen`, `zugriff`, `version` …); ein führendes `brain-mail` fällt weg.
+Freigabe und Testsperre sehen danach denselben Befehl wie sonst. Der Skill zeigt dazu ein Beispiel mit getrennten
+Argumenten.
+
 ## Bauen und veröffentlichen
 
 ```sh

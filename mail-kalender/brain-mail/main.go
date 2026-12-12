@@ -119,7 +119,7 @@ const usage = `Aufruf: brain-mail <Befehl> …
 Datum D: JJJJ-MM-TT, heute, morgen, gestern, -7d, +14d.`
 
 func run(list []string, stdout, stderr io.Writer) int {
-	a, err := parseArgs(list)
+	a, err := parseArgs(splitJoined(list)) // `brain-mail "kalender termine --von D"` too (joined.go)
 	if err == nil {
 		err = runCommand(a, stdout)
 	}

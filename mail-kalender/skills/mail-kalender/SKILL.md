@@ -7,6 +7,8 @@ description: Read the user's own e-mail and calendar on this device (Outlook on 
 
 Run with the shell tool: `__BRAIN_MAIL__ <command>`. Below, `brain-mail` means this command.
 
+Each word is its own argument; quote only a value with spaces: `brain-mail mail suchen --text "Angebot Mai" --max 5`, never `brain-mail "mail suchen --text …"`.
+
 Every result goes into a file; the command prints only `{"ok":true,"datei":"…","anzahl":N}`. **Read that file with `read`** – never with `cat`, never print mail content through the shell. Errors come as `{"ok":false,"art":…,"fehler":"…"}`: tell the user the `fehler` sentence and stop; do not retry other ways, install nothing.
 
 If the program does not exist or does not start, read `__STATUS__`, tell the user what it says (it is still being set up, or why it failed) and stop.
