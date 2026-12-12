@@ -146,19 +146,38 @@ func (s *fenced) SaveAttachment(id string, nr int, dir string) (string, error) {
 }
 
 // Events: the marked ones; the source is asked for more, so that real appointments do not take
-// the places of the marked ones.
+// the places of the marked ones. First only for max: the source gives its first max in order, so
+// if they are all marked – or the span has fewer – the answer is the same as from 1000, without
+// reading the whole span (load data, win-test 12.12.2026: a month took 2.9 s for --max 10 and 200).
 func (s *fenced) Events(from, to time.Time, max int) ([]Event, error) {
+	if max < 1000 {
+		list, err := s.src.Events(from, to, max)
+		if err != nil {
+			return nil, err
+		}
+		all := true
+		for _, e := range list {
+			all = all && s.marked(e.Betreff)
+		}
+		if all || len(list) < max {
+			return s.markedOnly(list, max), nil
+		}
+	}
 	list, err := s.src.Events(from, to, 1000)
 	if err != nil {
 		return nil, err
 	}
+	return s.markedOnly(list, max), nil
+}
+
+func (s *fenced) markedOnly(list []Event, max int) []Event {
 	out := []Event{}
 	for _, e := range list {
 		if s.marked(e.Betreff) && len(out) < max {
 			out = append(out, e)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (s *fenced) FreeBusy(people []string, from, to time.Time) (map[string][]Busy, error) {

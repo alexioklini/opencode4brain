@@ -477,6 +477,19 @@ ob die Object-Model-Guard-Frage beim Tabellenweg anders erscheint, und wie oft E
 `PR_SENDER_SMTP_ADDRESS` kommen (privates Microsoft-Konto auf win-test: SMTP-Absender, dieser Fall
 kommt dort kaum vor).
 
+**Gemessen auf win-test (12.12.2026, Beta 122, Lastdaten `abnahme/mail-kalender/last`):** der
+Tabellenweg greift für jede gemessene Suche (`GetTable` mit Text-, Absender-, Betreff-, Ungelesen- und
+Jahresfiltern angenommen, `GetArray` liefert Zeilen × Spalten, Typen wie erwartet, `MessageClass`
+`IPM.Note`); `selbsttest` nennt `weg: tabelle`. Suchen 0,08–0,3 s im Median wie bei 1.1.6 – dort war
+`Restrict` mit wenigen Treffern schon schnell; die Zeit liegt im Filter von Outlook (`GetTable` +
+`GetArray` 0,1–0,5 s), nicht mehr in Aufrufen je Mail. »Termine 1 Monat« (3,0 s) kostete dagegen die
+**Testsperre**: sie fragte die Quelle immer nach 1000 Terminen und las so den ganzen Monat, auch für
+`--max 10`. Seit brain-mail nach 1.2.0 fragt sie zuerst nach `max` und nur dann nach 1000, wenn darunter
+nicht markierte (echte) Termine sind (`sperre.go`, gleiches Ergebnis; Test
+`TestFenceEventsAsksForMaxFirst`). Auf echten Geräten (ohne Sperre) las `kalender termine` schon
+immer nur `max`. `Items.SetColumns` mit `IncludeRecurrences` lehnt Outlook auf win-test ab
+(»Fehler beim Ausführen der Operation«) – bleibt draußen.
+
 ### 10.2 Tempo auf dem Mac (brain-mail 1.2.0, Brain Setup 0.25.0)
 
 AppleScript fragt Mail ein Apple Event nach dem anderen; auf dem M2 des Besitzers (178 143 Mails im

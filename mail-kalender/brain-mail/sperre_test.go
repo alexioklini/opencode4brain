@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -139,5 +141,56 @@ func TestBrokenFenceLetsNothingThrough(t *testing.T) {
 	res, _ = runCLI(t, "kalender", "termine", "--von", "2031-03-11", "--bis", "2031-03-11")
 	if res["anzahl"].(float64) != 3 {
 		t.Fatalf("without the file everything: %v", res)
+	}
+}
+
+// spanSource: a calendar of n appointments in start order, every real one-th unmarked (0: none);
+// it gives at most max, like Outlook, and notes each max it was asked for.
+type spanSource struct {
+	realAndTest
+	n, real int
+	asked   []int
+}
+
+func (s *spanSource) Events(from, to time.Time, max int) ([]Event, error) {
+	s.asked = append(s.asked, max)
+	out := []Event{}
+	for i := 0; i < s.n && len(out) < max; i++ {
+		b := "Termin " + strconv.Itoa(i) + " [ABN-MK]"
+		if s.real > 0 && i%s.real == s.real-1 {
+			b = "Echter Termin " + strconv.Itoa(i)
+		}
+		out = append(out, Event{Beginn: isoTime(from.Add(time.Duration(i) * time.Minute)), Betreff: b})
+	}
+	return out, nil
+}
+
+// The fence reads only max appointments when those are all marked or the span has fewer, and
+// otherwise all of the span – the answer is the same either way.
+func TestFenceEventsAsksForMaxFirst(t *testing.T) {
+	from := time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)
+	for _, c := range []struct {
+		n, real, max int
+		asked        []int
+	}{
+		{500, 0, 10, []int{10}},       // all marked: max is enough
+		{5, 2, 50, []int{50}},         // fewer than max in the span
+		{500, 3, 10, []int{10, 1000}}, // real ones among the first max: the whole span
+		{500, 0, 1000, []int{1000}},   // free/busy asks for 1000 anyway
+	} {
+		src := &spanSource{n: c.n, real: c.real}
+		f := &fenced{src: src, f: fence{Ordner: "Brain-Abnahme", Marke: "ABN-MK"}}
+		got, err := f.Events(from, from.AddDate(0, 1, 0), c.max)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, _ := (&spanSource{n: c.n, real: c.real}).Events(from, from.AddDate(0, 1, 0), 1000)
+		want := (&fenced{f: fence{Marke: "ABN-MK"}}).markedOnly(all, c.max)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%+v: %d appointments, want %d", c, len(got), len(want))
+		}
+		if !reflect.DeepEqual(src.asked, c.asked) {
+			t.Fatalf("%+v: asked %v, want %v", c, src.asked, c.asked)
+		}
 	}
 }
