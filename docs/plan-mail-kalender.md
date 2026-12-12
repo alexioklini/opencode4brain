@@ -536,7 +536,9 @@ Ein Postfach »Auf meinem Mac« ist auf macOS 27 `local://<UUID>/<Name>` mit dem
 Beta 122: 20 000 `.emlx`, kein Ordner `Mailboxes`); ältere Mail-Versionen `local:///<Name>` mit
 `V<n>/Mailboxes/<Name>.mbox` – beides geht (`dir` in `index.go` nimmt den Ordner unter der UUID, wenn es
 ihn gibt). Bis brain-setup 0.25.0 fand `mail lesen` deshalb keine Datei (»nicht-gefunden«), die Suche
-lief trotzdem über den Index.
+lief trotzdem über den Index. Ein Mac ohne Mail-Konto (nur »Auf meinem Mac«) hat keinen Posteingang:
+`mail suchen` ohne `--ordner` sucht dort in allen Postfächern »Auf meinem Mac« (bis 0.25.1: Rückfall auf
+AppleScript mit »Mail meldet einen Fehler.«).
 
 **Gemessen** an einem erfundenen Index mit 100 000 Mails, 42 Ordnern, 2 000 Absendern
 (`setup/maildaten/speed_test.go`, mit und ohne SQL-Indizes; M-Mac des Entwicklers, nie dessen echte

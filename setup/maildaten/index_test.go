@@ -220,3 +220,19 @@ func TestIndexIsNeverWritten(t *testing.T) {
 		t.Fatalf("a write went through: %v", err)
 	}
 }
+
+// A Mac without a mail account (only mailboxes »On My Mac«): a search without a folder looks into
+// those instead of finding no inbox – the fallback to AppleScript failed there (mac-test, Beta 122).
+func TestSearchWithoutAccount(t *testing.T) {
+	f := newFake(t, v10)
+	f.add(msg{nr: 10, url: "local://CB36D163-0252-449D-8524-B7E8EEFD3A96/Brain-Last", fromAddr: "theo@example.com", subject: "[ABN-MK] a", date: t0})
+	f.add(msg{nr: 11, url: "local:///Archiv", fromAddr: "theo@example.com", subject: "[ABN-MK] b", date: t0 + day})
+	hits, err := f.lib().Search(Query{Seit: t0 - day, Von: "theo", Max: 5})
+	if err != nil || !reflect.DeepEqual(nrs(hits), []int64{11, 10}) {
+		t.Fatalf("%v %v", nrs(hits), err)
+	}
+	// with an account it stays its inbox
+	if hits, _ := sample(t, v10).lib().Search(Query{Seit: t0 - day, Max: 20}); !reflect.DeepEqual(nrs(hits), []int64{3, 2, 1}) {
+		t.Fatalf("%v", nrs(hits))
+	}
+}

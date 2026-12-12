@@ -340,13 +340,27 @@ func isInbox(b mailbox) bool {
 	return false
 }
 
+func hasInbox(all []mailbox) bool {
+	for _, b := range all {
+		if isInbox(b) {
+			return true
+		}
+	}
+	return false
+}
+
 // AllFolders: the name of `--ordner alle` – every mailbox of every account and »On My Mac«.
 const AllFolders = "alle"
 
 // targets: the mailboxes a search or folder looks into. name "": the inboxes of all accounts;
 // local: only the mailbox »On My Mac« of that name at the top (the test fence) – no account;
-// AllFolders: all of them.
+// AllFolders: all of them. A Mac without a mail account has no inbox: there name "" means the
+// mailboxes »On My Mac« (mac-test, Beta 122: the search fell back to AppleScript, which answered
+// »Mail meldet einen Fehler.«).
 func targets(all []mailbox, name string, local bool) []mailbox {
+	if name == "" && !local && !hasInbox(all) {
+		name = AllFolders
+	}
 	var out []mailbox
 	for _, b := range all {
 		switch {
