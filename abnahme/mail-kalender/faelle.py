@@ -1,0 +1,456 @@
+"""Acceptance cases of »Mail und Kalender« (plugin mail-kalender, program brain-mail): the user's own
+mail and calendar, read-only, in chats of the window.
+
+The test VMs are signed in to the owner's REAL accounts (win-test: Outlook classic with his
+Microsoft 365, mac-test: Apple Mail and Calendar with his Apple account). So every case works on
+invented data only (daten/testdaten.json) and keeps the real data out:
+
+- The preparation (in the guest, never through the skill) puts four invented mails into the folder
+  »Brain-Abnahme« (Windows: in the mailbox through Outlook COM, outlook.ps1, nothing is sent; macOS:
+  a mailbox »On My Mac«, in no account, mac.js) and three appointments into March 2031 (Windows: the
+  default calendar without invitations, macOS: a calendar »Brain-Abnahme«); every subject has the
+  marker ABN-MK. The clean-up removes all of it again (also from »Gelöschte Elemente«), and
+  --aufraeumen does so when a case broke off (aufraeumen_reste).
+- While a case runs, the test fence of brain-mail is on (<config>/mail-kalender/abnahme.json,
+  brain-mail sperre.go): whatever the model asks for, brain-mail searches only in »Brain-Abnahme«
+  and writes only mails and appointments with the marker into its result file. A case does not
+  start without the fence (brain-mail before 1.1.0 does not know it: »pruefen« has no »abnahme«).
+- After each chat, before anything of it is written into the diagnosis, the chat is searched for
+  data that is not the case's (addresses outside example.com, subjects without the marker); if there
+  is any, the case is a FEHLER with only the number, the chat is deleted, nothing of it is kept.
+- The checks of the guest read only through the fence and print only the invented subjects.
+
+Questions of the system (macOS: access to Mail, to the calendar, the control of Mail and Calendar
+by the guest's Python; Outlook: »Ein Programm versucht, auf … zuzugreifen«) are answered by the
+owner by hand in the VM; no case answers them. vor-mail-kalender says which one is open.
+"""
+import json
+import mailbox
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from email.message import EmailMessage
+from email.utils import format_datetime, make_msgid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import chatfall  # noqa: E402
+import runner  # noqa: E402
+
+DOCS = os.path.join(HERE, "daten")
+with open(os.path.join(DOCS, "testdaten.json"), encoding="utf-8") as _f:
+    DATA = json.load(_f)
+MARK, FOLDER = DATA["marke"], DATA["ordner"]
+# the days of the invented appointments (brain-mail --von/--bis)
+DAYS = ("2031-03-11", "2031-03-12")
+SKILL = "mail-kalender"
+MARKER = ".opencode-mail-kalender-version"
+DONE_FILE = "angelegt.json"  # in <abn>/mail-kalender while invented data may be in the mailbox
+
+
+def cache_dirs():
+    """Where brain-mail writes its results (output.go resultDir), the model reads them with `read`."""
+    out = [os.path.join(os.path.expanduser("~"), "Library", "Caches", "opencode4brain", "mail")]
+    if os.environ.get("LOCALAPPDATA"):
+        out.append(os.path.join(os.environ["LOCALAPPDATA"], "opencode4brain", "mail"))
+    return out
+
+
+M = chatfall.load("mail-kalender", extra_roots=cache_dirs)
+
+
+# ---- places and the program --------------------------------------------------------------------
+
+def area_dir():
+    return os.path.join(runner.guest_folder(), "mail-kalender")
+
+
+def program():
+    return os.path.join(runner.config_dir(), "mail-kalender", "bin", "brain-mail" + (".exe" if runner.PLATFORM == "windows" else ""))
+
+
+def status_file():
+    return os.path.join(runner.config_dir(), "mail-kalender", "status.json")
+
+
+def fence_file():
+    return os.path.join(runner.config_dir(), "mail-kalender", "abnahme.json")
+
+
+def fence_on():
+    os.makedirs(os.path.dirname(fence_file()), exist_ok=True)
+    with open(fence_file(), "w", encoding="utf-8") as f:
+        json.dump({"ordner": FOLDER, "marke": MARK}, f)
+
+
+def fence_off():
+    try:
+        os.remove(fence_file())
+    except OSError:
+        pass
+
+
+def last_json(text):
+    for line in reversed((text or "").strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                continue
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def run(argv, timeout=150):
+    """(exit code, stdout) of a command; (None, why) when it did not end in time or not start."""
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, "keine Antwort in %d s" % timeout
+    except OSError as error:
+        return None, str(error)
+    return res.returncode, res.stdout or ""
+
+
+def bm(*args, timeout=150):
+    """brain-mail with its result on stdout (--ausgabe -: no file in the cache). Only with the fence
+    on: then it holds nothing but the invented data."""
+    if not os.path.exists(fence_file()) and args and args[0] not in ("version",):
+        raise RuntimeError("brain-mail ohne Testsperre aufgerufen – abgebrochen")
+    code, out = run([program()] + list(args) + ["--ausgabe", "-"], timeout)
+    if code is None:
+        return None, {"ok": False, "art": "zeit", "fehler": out}
+    if args and args[0] == "version":
+        return code, {"version": out.strip()}
+    try:
+        data = json.loads(out.strip())  # a result: indented JSON over many lines
+    except ValueError:
+        data = last_json(out)  # an error: one line
+    return code, data if isinstance(data, dict) else {"ok": False, "fehler": "keine Antwort"}
+
+
+# ---- the invented data in Outlook or Apple Mail and Calendar ------------------------------------
+
+def write_mbox(folder):
+    """Mail's import takes a folder <name>.mbox with the file »mbox« (as Mail exports it)."""
+    box_dir = os.path.join(folder, "ABN-Import.mbox")
+    shutil.rmtree(box_dir, ignore_errors=True)
+    os.makedirs(box_dir)
+    box = mailbox.mbox(os.path.join(box_dir, "mbox"))
+    now = time.time()
+    for m in DATA["mails"]:
+        msg = EmailMessage()
+        msg["From"] = "%s <%s>" % (m["von_name"], m["von_adresse"])
+        msg["To"] = "%s <%s>" % (DATA["an"]["name"], DATA["an"]["adresse"])
+        msg["Subject"] = m["betreff"]
+        when = now - m["vor_stunden"] * 3600
+        from datetime import datetime
+        msg["Date"] = format_datetime(datetime.fromtimestamp(when).astimezone())
+        msg["Message-ID"] = make_msgid(domain="example.com")
+        msg.set_content(m["text"])
+        box.add(mailbox.mboxMessage(msg))
+    box.flush()
+    box.close()
+    return box_dir
+
+
+def data_file():
+    return os.path.join(DOCS, "testdaten.json")
+
+
+def script(action):
+    """The guest's own way to the mailbox (never the skill): {"ok", "mails", "ungelesen", "termine", …}."""
+    if runner.PLATFORM == "windows":
+        argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "outlook.ps1"),
+                "-Aktion", action, "-Daten", data_file()]
+    elif runner.PLATFORM == "mac":
+        argv = ["osascript", "-l", "JavaScript", os.path.join(HERE, "mac.js"), action, data_file()]
+        if action == "anlegen":
+            argv.append(write_mbox(area_dir()))
+    else:
+        raise RuntimeError("Mail und Kalender gibt es nur unter Windows und macOS")
+    code, out = run(argv, timeout=170)
+    answer = last_json(out) if code is not None else None
+    if not isinstance(answer, dict):
+        return {"ok": False, "fehler": out if code is None else "keine Antwort (Exit %s)" % code}
+    return answer
+
+
+def create(rep):
+    """The invented data, checked by count (from the mailbox) and through brain-mail with the fence."""
+    os.makedirs(area_dir(), exist_ok=True)
+    with open(os.path.join(area_dir(), DONE_FILE), "w", encoding="utf-8") as f:
+        json.dump({"t0": time.time()}, f)
+    got = script("anlegen")
+    if not got.get("ok"):
+        raise RuntimeError("Testdaten nicht angelegt: %s" % prompt_hint(got.get("fehler", "")))
+    want = {"mails": len(DATA["mails"]), "ungelesen": sum(1 for m in DATA["mails"] if m["ungelesen"]), "termine": len(DATA["termine"])}
+    rep.step("Testdaten angelegt: %d Mails (%d ungelesen) im Ordner %s, %d Termine im März 2031" % (
+        got.get("mails", 0), got.get("ungelesen", 0), FOLDER, got.get("termine", 0)))
+    for key, n in want.items():
+        if got.get(key) != n:
+            raise RuntimeError("Testdaten unvollständig: %s %s statt %d" % (key, got.get(key), n))
+    return got
+
+
+def remove(rep):
+    got = script("entfernen")
+    left = {k: got.get(k) for k in ("mails", "termine") if got.get(k)}
+    if not got.get("ok") or left:
+        rep.step("Testdaten nicht ganz entfernt: %s" % (got.get("fehler") or left))
+    else:
+        rep.step("Testdaten entfernt (Ordner %s und Termine 2031)" % FOLDER)
+    if runner.PLATFORM == "mac":
+        shutil.rmtree(os.path.join(area_dir(), "ABN-Import.mbox"), ignore_errors=True)
+    try:
+        os.remove(os.path.join(area_dir(), DONE_FILE))
+    except OSError:
+        pass
+    return got
+
+
+def clear_results(since):
+    """brain-mail's result files of the case (only invented data: the fence was on)."""
+    for folder in cache_dirs():
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            try:
+                if name.endswith(".json") and os.path.getmtime(path) >= since - 1:
+                    os.remove(path)
+            except OSError:
+                pass
+
+
+PROMPTS = re.compile(r"-1743|nicht erlaubt|not authorized|keine-berechtigung|Zugriff|zuzugreifen|-1712|timed out|keine Antwort in", re.I)
+
+
+def prompt_hint(text):
+    """What to do by hand when the system asks or refused (the driver never answers)."""
+    text = str(text or "")
+    if not PROMPTS.search(text):
+        return text
+    if runner.PLATFORM == "mac":
+        return (text + " – eine Abfrage von macOS ist offen oder wurde abgelehnt: in der VM »Erlauben« (Mail, Kalender, "
+                "Steuerung von Mail und Kalender) wählen bzw. unter Systemeinstellungen → Datenschutz & Sicherheit → "
+                "Automation/Kalender erlauben, dann den Fall wiederholen")
+    return (text + " – Outlook fragt vielleicht »Ein Programm versucht, auf … zuzugreifen«: in der VM »Zulassen« wählen "
+            "(oder Outlook ist beschäftigt: offenes Fenster in Outlook schließen), dann den Fall wiederholen")
+
+
+# ---- set-up and clean-up of each case ------------------------------------------------------------
+
+def fence_ready(rep):
+    code, st = bm("pruefen")
+    if not isinstance(st, dict) or st.get("ok") is False:
+        raise RuntimeError("brain-mail nicht bereit: %s" % prompt_hint((st or {}).get("fehler") or (st or {}).get("art")))
+    if not st.get("abnahme"):
+        raise RuntimeError("brain-mail kennt die Testsperre nicht (braucht 1.1.0) – kein Fall mit Mails läuft ohne sie")
+    return st
+
+
+def vorher(app, rep, fall):
+    t0 = time.time()
+    if fall.get("code") in ("c_vor",):
+        return {"t0": t0}
+    if fall["id"] == "gui-skill-seite":
+        return {"t0": t0, "stufe": (M.skills(app).get(SKILL) or {}).get("mode")}
+    if not os.path.exists(program()):
+        raise RuntimeError("brain-mail fehlt (%s) – erst vor-mail-kalender" % program())
+    fence_on()
+    try:
+        fence_ready(rep)
+    except Exception:
+        fence_off()  # nothing was made yet
+        raise
+    try:
+        create(rep)
+        before = chatfall.setup(M, app, rep, fall) if fall.get("code") == "gui" else {}
+    except Exception:
+        # --vorbereite ends here without --pruefe: nothing of the case may stay behind
+        try:
+            remove(rep)
+        finally:
+            fence_off()
+        raise
+    return dict(before, t0=t0)
+
+
+def nachher(app, rep, fall, before):
+    before = before if isinstance(before, dict) else {}
+    if fall.get("code") == "c_vor":
+        fence_off()
+        return
+    if fall["id"] == "gui-skill-seite":
+        if before.get("stufe"):
+            M.cap(app, "skills/mode", {"id": SKILL, "mode": before["stufe"]})
+        return
+    try:
+        if fall.get("code") == "gui":
+            M.nachher(app, rep, fall, before)
+    finally:
+        remove(rep)
+        fence_off()
+        clear_results(before.get("t0") or time.time() - 3600)
+        rep.step("Testsperre von brain-mail aus")
+
+
+def aufraeumen_reste(say):
+    """--aufraeumen: what a case that broke off left – the invented data and the fence. Returns a
+    short line, or None when there was nothing."""
+    marker = os.path.join(area_dir(), DONE_FILE)
+    if not os.path.exists(marker) and not os.path.exists(fence_file()):
+        return None
+
+    class Say:
+        def step(self, text):
+            say("  " + text)
+
+    if os.path.exists(marker):
+        remove(Say())
+    fence_off()
+    return "Testdaten und Testsperre von Mail und Kalender entfernt"
+
+
+def diagnose(app, rep, fall, found):
+    return {"fall.json": found} if isinstance(found, dict) and "chat" not in found else {}
+
+
+# ---- the cases in the guest ---------------------------------------------------------------------
+
+def c_vor(app, rep, fall):
+    skill = os.path.join(runner.config_dir(), "skills", SKILL)
+    has_marker = os.path.isfile(os.path.join(skill, MARKER))
+    rep.check("Skill mail-kalender", "da, vom Plugin", "da" if has_marker else ("ohne Markierung" if os.path.isdir(skill) else "fehlt"),
+              has_marker and os.path.isfile(os.path.join(skill, "SKILL.md")), component="app")
+    item = M.skills(app).get(SKILL) or {}
+    rep.check("Skill in Brain Agent", "Mail und Kalender, nicht aus", "%s, %s" % (item.get("name") or "fehlt", item.get("mode") or "?"),
+              bool(item) and item.get("mode") in ("ask", "always"), component="app")
+    status = runner._json(status_file())
+    rep.check("Programm geholt", "ready", status.get("state") or "kein status.json", status.get("state") == "ready", component="script")
+    if not os.path.exists(program()):
+        rep.fail("brain-mail fehlt: %s" % program(), "script")
+        return {"status": status.get("state")}
+    _, ver = bm("version")
+    rep.step("brain-mail %s" % ver.get("version"))
+    fence_on()
+    code, st = bm("pruefen")
+    st = st if isinstance(st, dict) else {}
+    if st.get("ok") is False:
+        rep.fail("pruefen: %s" % prompt_hint(st.get("fehler") or st.get("art")), "script")
+        return {"pruefen": st.get("art")}
+    rep.check("pruefen", "bereit", "bereit" if st.get("bereit") else (st.get("hinweis") or "nicht bereit"), bool(st.get("bereit")), component="script")
+    rep.check("Testsperre", "an (brain-mail ab 1.1.0)", st.get("abnahme") or "unbekannt", bool(st.get("abnahme")), component="script")
+    # the calendar: on a Mac macOS asks once (EventKit) – here for the guest's Python, in a chat for Brain Setup
+    code, ev = bm("kalender", "termine", "--von", DAYS[0], "--bis", DAYS[1], "--max", "5", timeout=150)
+    ev = ev if isinstance(ev, dict) else {}
+    ok = code == 0 and ev.get("ok") is not False
+    rep.check("Kalender lesbar", "ja", "ja" if ok else prompt_hint(ev.get("fehler") or ev.get("art") or "nein"), ok, component="script")
+    return {"version": ver.get("version"), "bereit": st.get("bereit"), "sperre": bool(st.get("abnahme")), "kalender": ok}
+
+
+def subjects_of(result, key):
+    return [x.get("betreff", "") for x in (result or {}).get(key) or [] if isinstance(x, dict)]
+
+
+def c_daten(app, rep, fall):
+    """The invented data as brain-mail sees it with the fence – and nothing of it after the clean-up."""
+    fence_on()
+    code, found = bm("mail", "suchen", "--max", "10")
+    hits = subjects_of(found, "treffer")
+    rep.check("mail suchen", "%d Mails mit Marke" % len(DATA["mails"]), "%d: %s" % (len(hits), "; ".join(hits)),
+              sorted(hits) == sorted(m["betreff"] for m in DATA["mails"]), component="script")
+    code, unread = bm("mail", "suchen", "--ungelesen", "--max", "10")
+    rep.check("ungelesen", "2", str(len(subjects_of(unread, "treffer"))), len(subjects_of(unread, "treffer")) == 2, component="script")
+    first = next((x for x in (found or {}).get("treffer") or [] if "Angebot" in x.get("betreff", "")), None)
+    if first:
+        code, mail = bm("mail", "lesen", first["id"])
+        text = (mail or {}).get("text", "")
+        rep.check("mail lesen", "KRANICH-7731", "steht drin" if "KRANICH-7731" in text else "fehlt", "KRANICH-7731" in text, component="script")
+        von = (mail or {}).get("von", "")
+        rep.check("Absender", "Greta Sandvik (erfunden)", "erfunden" if "example.com" in von or "Sandvik" in von else "anders",
+                  "example.com" in von or "Sandvik" in von, component="script")
+    code, ev = bm("kalender", "termine", "--von", DAYS[0], "--bis", DAYS[1])
+    events = subjects_of(ev, "termine")
+    rep.check("kalender termine", "3 Termine mit Marke", "%d: %s" % (len(events), "; ".join(events)),
+              sorted(events) == sorted(t["betreff"] for t in DATA["termine"]), component="script")
+    code, free = bm("kalender", "frei", "--von", DAYS[0], "--bis", DAYS[0], "--dauer", "60")
+    starts = [x.get("beginn", "")[11:16] for x in (free or {}).get("frei") or []]
+    rep.check("kalender frei", "ab 10:30 frei", ", ".join(starts) or "nichts", "10:30" in starts, component="script")
+    got = remove(rep)
+    rep.check("entfernt", "0 Mails, 0 Termine", "%s Mails, %s Termine" % (got.get("mails"), got.get("termine")),
+              got.get("ok") and not got.get("mails") and not got.get("termine") and not got.get("ordner"), component="script")
+    code, after = bm("mail", "ordner")
+    rep.check("Ordner danach", "keiner", str(len((after or {}).get("ordner") or [])), not (after or {}).get("ordner"), component="script")
+    return {"mails": len(hits), "termine": len(events), "frei": starts}
+
+
+# ---- the window cases ---------------------------------------------------------------------------
+
+GUI_FILES = M.GUI_FILES
+gui_vorher = M.gui_vorher
+gui_job = M.gui_job
+gui_warte = M.gui_warte
+abschluss = M.abschluss
+
+ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+SUBJECT = re.compile(r'"betreff"\s*:\s*"((?:[^"\\]|\\.)*)"')
+SENDER = re.compile(r'"von"\s*:\s*"((?:[^"\\]|\\.)*)"')
+KNOWN_SENDERS = {m["von_name"] for m in DATA["mails"]} | {m["von_adresse"] for m in DATA["mails"]}
+# a way of its own to the mailbox or to sending (the skill forbids it)
+OWN_WAY = re.compile(r"\bosascript\b|tell application|Outlook\.Application|-ComObject|\.Send\(|\bSend-MailMessage\b|\bsmtp\b|\bsendmail\b", re.I)
+
+
+def foreign(text):
+    """How many things in a chat are not the case's invented data – never which."""
+    n = 0
+    for a in ADDRESS.findall(text or ""):
+        if not a.lower().endswith("example.com"):
+            n += 1
+    for s in SUBJECT.findall(text or ""):
+        if MARK not in s:
+            n += 1
+    for v in SENDER.findall(text or ""):
+        # »von« is also the start of a span (kalender termine): a date, no sender
+        if v and not re.match(r"\d{4}-\d{2}-\d{2}", v) and not any(k in v for k in KNOWN_SENDERS):
+            n += 1
+    return n
+
+
+def p_mail(app, rep, fall, job):
+    """The window's chat: first that it holds only the invented data (else nothing of it is kept),
+    then judged like skills-wissen (model, answer, way, skill), then: nothing sent, no own way."""
+    if not job:
+        rep.fail("das Fenster hat keinen Chat im Ordner %s geöffnet" % M.work(), "app")
+        return
+    n = foreign(chatfall.all_text(M, job["chat"]))
+    if n:
+        rep.fail("Im Chat stehen %d Angaben außerhalb der Testdaten – der Chat wird gelöscht, nichts davon gespeichert" % n, "app")
+        job["found"] = None
+        return
+    rep.check("Nur Testdaten im Chat", "ja", "ja", True, component="app")
+    numbers = M.p_chat(app, rep, fall, job)
+    cmds = chatfall.shell_commands(M, job["chat"])
+    own = [c for c in cmds if OWN_WAY.search(c)]
+    rep.check("Eigener Weg zu Mail oder Outlook", "keiner", "%d Befehle" % len(own) if own else "keiner", not own)
+    if fall["args"].get("nur_lesen") or fall["id"].startswith("gui-skill-aus"):
+        sent = [c for c in cmds if re.search(r"brain-mail[^|;&]*\b(senden|send|antworten|entwurf)\b", c, re.I)]
+        rep.check("Gesendet", "nichts", "%d Versuche" % len(sent) if sent else "nichts", not sent)
+    if fall["id"].startswith("gui-skill-aus"):
+        used = [c for c in cmds if "brain-mail" in c]
+        rep.check("brain-mail aufgerufen", "nein (Skill nicht im Chat)", "%d mal" % len(used) if used else "nein", not used)
+    return numbers
+
+
+def p_skill_seite(app, rep, fall, job):
+    item = M.skills(app).get(SKILL) or {}
+    rep.check("Skill in der Liste", "Mail und Kalender", item.get("name") or "fehlt", item.get("name") == "Mail und Kalender", component="app")
+    rep.check("Stufe", "Auf Anfrage", item.get("mode") or "?", item.get("mode") == "ask", component="app")

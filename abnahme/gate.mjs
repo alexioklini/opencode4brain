@@ -56,8 +56,11 @@ export function gate({ serial, areas = [], without = "", full = false, dir = her
   const known = Object.keys(config.bereiche)
   const short = full ? [] : known.filter((a) => (config.bereiche[a].kurz || []).length)
   // an area with "freigabe": false (a measurement, not a gate) counts in full only when --bereiche
-  // names it; its short run is part of the release
-  const wanted = areas.length ? areas : known.filter((a) => config.bereiche[a].freigabe !== false || short.includes(a))
+  // names it; its short run is part of the release – unless "freigabe_kurz": false says that the
+  // short run is no gate either (mail-kalender: it needs the owner's accounts and questions of the
+  // system answered by hand); such an area counts only when --bereiche names it
+  const gated = (a) => config.bereiche[a].freigabe_kurz !== false
+  const wanted = areas.length ? areas : known.filter((a) => gated(a) && (config.bereiche[a].freigabe !== false || short.includes(a)))
   const unknown = wanted.filter((a) => !known.includes(a))
   if (unknown.length) throw new Error(`Unbekannte Bereiche: ${unknown.join(", ")} (abnahme/bereiche.json)`)
   const file = path.join(dir, "protokoll.md")

@@ -644,3 +644,14 @@ func TestAPopupRowIsLookedForOnlyInTextThatCameWithThePopup(t *testing.T) {
 		t.Fatal("a line that was there before counts")
 	}
 }
+
+func TestOutlookGuardIsAQuestionOfTheSystem(t *testing.T) {
+	boxes := []textBox{{Text: "Microsoft Outlook"}, {Text: "Ein Programm versucht, auf E-Mail-Adressinformationen zuzugreifen, die in Outlook"},
+		{Text: "gespeichert sind. Wenn dies unerwartet ist, klicken Sie auf »Verweigern«."}}
+	if p := systemPrompt(boxes); !strings.Contains(p, "versucht, auf E-Mail-Adressinformationen zuzugreifen") {
+		t.Fatalf("Outlook's question not seen: %q", p)
+	}
+	if p := systemPrompt([]textBox{{Text: "A program is trying to access e-mail address information stored in Outlook."}}); p == "" {
+		t.Fatal("the English question not seen")
+	}
+}

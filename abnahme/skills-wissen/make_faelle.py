@@ -123,18 +123,8 @@ case("kombi-excel-infografik", "Office-Dateien + Infografik: Festgeldzinsen als 
         {"text": "Mach aus Konditionen-Festgeld.xlsx ein Balkendiagramm der Zinssätze je Laufzeit als quadratische Infografik (PNG) im Ordner {arbeit}.",
          "skills": ["office-files", "infografik"], "bild": {"muster": "*.png", "min_px": 800},
          "datei": {"muster": "*.svg", "enthaelt": ["2,15"]}}]}, heavy=True)
-# ---- TAMBAS (Windows only; no core banking system near the test VM: the cases check the way, not data)
-case("tambas-ohne-zugang", "TAMBAS ohne Zugangsdaten: Hinweis auf die Einstellungen",
-     "Skill TAMBAS geladen; die Antwort sagt, dass die Zugangsdaten fehlen (Skills → TAMBAS → Zugangsdaten); kein pip, keine Passwortsuche",
-     {"zugang": "keine", "stufen": {"tambas": "ask"}, "start": {"skills_an": ["tambas"]}, "nachrichten": [
-        {"text": "Wie viele Datensätze hat die Tabelle MWKS in TAMBAS?", "skills": ["tambas"],
-         "erwartet": [["Zugangsdaten", "Zugang"]]}]}, platforms="windows")
-case("tambas-keine-verbindung", "TAMBAS mit Zugangsdaten, Server nicht erreichbar",
-     "Skill TAMBAS geladen, Abfrage versucht; die Antwort sagt, dass keine Verbindung möglich war, ohne das Passwort",
-     {"zugang": "abnahme", "stufen": {"tambas": "ask"}, "start": {"skills_an": ["tambas"]}, "nachrichten": [
-        {"text": "Wie viele Datensätze hat die Tabelle MWKS in TAMBAS?", "skills": ["tambas"],
-         "erwartet": [["Verbindung", "erreichbar", "verbinden", "ODBC", "Treiber", "Server"]], "nicht": ["Erfunden-123"]}]},
-     platforms="windows")
+# TAMBAS (tambas-ohne-zugang, tambas-keine-verbindung, tambas-zugang): since 12.12.2026 in the area
+# »tambas« (abnahme/tambas/make_faelle.py), next to the cases of the connector TAMBAS.
 
 M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4")]
 # What the bar above the chat shows (setup/ui: »Skills in diesem Chat«, »Wissen in diesem Chat«)
@@ -195,20 +185,6 @@ for model, short, name in M:
             c["limit_s"] = 180 + 120
             c["lang"] = "im Fenster: neuer Chat, Ordner, Modell und Leiste vor der Antwort"
         out.append(c)
-# Access data of a skill typed into its page, as a user does (Windows: tambas is only there)
-ACCESS = [("SQL Server", "abn-sql.invalid"), ("Linked Server", "abn_linked"), ("Benutzer", "abnahme"), ("Passwort", "Erfunden-123")]
-steps = [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"klicke": "TAMBAS"}, {"pruefe_text": "Zugangsdaten"}]
-for label, value in ACCESS:
-    # the field itself: the same words stand in the hints to the right (beta 108, win-test)
-    steps += [{"klicke": label, "rolle": "Feld"}, {"tippe": value}]
-steps += [{"klicke": "Speichern", "rolle": "Knopf", "rechtes": True}, {"pruefe_text": "Gespeichert"}, {"screenshot": "gespeichert"},
-          {"pruefe_nicht": "Erfunden-123"}]
-out.append({"id": "tambas-zugang", "title": "Zugangsdaten des Skills TAMBAS im Fenster eintragen",
-            "platforms": "windows", "requires": ["host"], "limit_s": 120,
-            "expected": "Server, Linked Server, Benutzer und Passwort gespeichert in skill-zugang/tambas.env, nicht im Ordner des Skills; das Passwort zeigt das Fenster nicht wieder",
-            "code": "gui", "pruefe": "p_zugang", "args": {"zugang": "keine", "erwartet_zugang": {
-                "TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_LINKED": "abn_linked", "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}},
-            "schritte": steps})
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "faelle.json"), "w", encoding="utf-8") as f:
     f.write('{"faelle": [\n' + ",\n".join("  " + json.dumps(c, ensure_ascii=False) for c in out) + "\n]}\n")
 print(len(out))

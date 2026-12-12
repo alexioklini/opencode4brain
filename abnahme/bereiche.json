@@ -1,5 +1,5 @@
 {
-  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich>-kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt.",
+  "hinweis": "Die Bereiche der Abnahme und die Test-VMs. Vor »--promote stable« (setup/build.mjs, abnahme/gate.mjs) muss auf jeder VM die kurze Abnahme (»kurz«: die Fälle der Liste, zusammen höchstens etwa 1 h je VM) jedes Bereichs bestanden sein – im Protokoll als »<bereich>-kurz«; ein bestandener voller Lauf zählt auch. Die vollen Testreihen sind für die Arbeit an einem Feature; --voll verlangt sie für die Freigabe. Ein Bereich mit \"freigabe\": false zählt im vollen Fall nur, wenn ihn --bereiche nennt. \"freigabe_kurz\": false – auch die kurze Abnahme sperrt nicht (mail-kalender: braucht die Konten des Besitzers und von Hand beantwortete Abfragen des Systems); sie zählt nur, wenn --bereiche den Bereich nennt.",
   "vms": [
     "mac-test",
     "win-test"
@@ -44,8 +44,28 @@
         "wissen-kartentausch-rhapsody",
         "infografik-prozess-rhapsody",
         "wissen-aus-rhapsody",
-        "skill-aus-von-anfang-rhapsody",
-        "tambas-zugang"
+        "skill-aus-von-anfang-rhapsody"
+      ]
+    },
+    "tambas": {
+      "titel": "TAMBAS: genau ein Skill nach dem Update (Windows), Konnektor TAMBAS auf seiner Seite, Zugangsdaten Benutzer und Passwort, Chats mit Skill und Konnektor ohne erreichbaren Server, kein Passwort in Protokollen, der Dienst lokal auf win-test",
+      "kurz": [
+        "vor-tambas",
+        "gui-konnektor-zugang",
+        "gui-konnektor-chat-rhapsody",
+        "tambas-zugang",
+        "tambas-ohne-zugang-rhapsody"
+      ]
+    },
+    "mail-kalender": {
+      "titel": "Mail und Kalender: eigene Mails und Termine lesen (Outlook, Apple Mail und Kalender) – nur erfundene Testdaten im Ordner Brain-Abnahme und im März 2031, Testsperre von brain-mail, Fenster, nur lesen",
+      "freigabe": false,
+      "freigabe_kurz": false,
+      "kurz": [
+        "vor-mail-kalender",
+        "gui-skill-seite",
+        "gui-mail-suchen-rhapsody",
+        "gui-termine-rhapsody"
       ]
     }
   }

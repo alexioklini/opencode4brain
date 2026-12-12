@@ -192,9 +192,10 @@ gibt (17 Werktage, 4471-K, EUR 4,35, KRANICH-58).
 | `wissen-aus`, `wissen-dazu-im-chat`, `wissen-weg-im-chat` | Wissen | ohne Sammlung kein Fakt und kein `wiki.py` darauf; mitten im Chat dazu: gefunden; weg: nicht mehr gesucht |
 | `skill-aus-von-anfang`, `skill-dazu-im-chat`, `skill-weg-im-chat`, `skill-auf-anfrage` | Dokumente gestalten, Erklären, Office-Dateien | ein ausgeschalteter Skill wird nicht einmal versucht; dazu: geladen; Stufe »Auf Anfrage« im Chat an |
 | `infografik-prozess`, `kombi-excel-infografik` | Infografik (Stufe »Auf Anfrage«, im Chat an), mit Office-Dateien | SVG mit dem Fakt und daraus ein PNG ab 800 px Breite im Chat-Ordner |
-| `tambas-ohne-zugang`, `tambas-keine-verbindung` (nur Windows) | TAMBAS | ohne Zugangsdaten: Hinweis auf Skills → TAMBAS → Zugangsdaten; mit erfundenen (`abn-sql.invalid`): keine Verbindung, Passwort nicht in der Antwort; kein `pip`, keine Passwortsuche |
-| `tambas-zugang` (nur Windows, ohne Chat) | Zugangsdaten im Fenster | Server, Linked Server, Benutzer, Passwort eintragen und speichern: `skill-zugang/tambas.env`, nichts im Ordner des Skills, das Passwort kommt nicht ins Fenster zurück |
 | `kombi-beides-dazu-im-chat` | Wissen + Erklären | beides mitten im Chat dazu: Fakt und beide Skills in der zweiten Runde |
+
+Die Fälle zu TAMBAS (`tambas-ohne-zugang-…`, `tambas-keine-verbindung-…`, `tambas-zugang`) stehen seit
+12.12.2026 im Bereich `tambas`, mit denselben Kennungen.
 
 Neben dem Ergebnis zählt der **Weg** (`diagnose/kennzahlen.json`, im Bericht »Runde n: Weg« mit
 jedem Werkzeugaufruf): Aufrufe, **Fehlversuche** (Fehler oder Exit-Code ≠ 0, etwa `wiki.py` aus dem
@@ -214,9 +215,76 @@ Antwort von einem anderen Modell als dem des Falls ist ein Werkzeugfehler (`app`
 
 Der volle Bereich ist eine Messung, keine Freigabesperre (`"freigabe": false` in `bereiche.json`):
 mit `--voll` verlangt `--promote stable` ihn nur mit `--bereiche skills-wissen`. Seine kurze Abnahme
-(fünf Fälle mit Rhapsody 4.1) gehört dagegen zu jedem Release. Ein Lauf dauert lange (Canto 4
+(vier Fälle mit Rhapsody 4.1 und die Voraussetzung) gehört dagegen zu jedem Release. Ein Lauf dauert lange (Canto 4
 bis 7 Minuten je Fall); `--aufraeumen` löscht `<abn>/skills-wissen` und setzt eine Skill-Stufe zurück,
 die ein abgebrochener Fall nicht mehr zurücksetzen konnte.
+
+## Bereich `tambas`: Skill und Konnektor TAMBAS ohne Bankserver
+
+Die VMs erreichen `wpbsvr09` nicht und haben weder SQL Server noch DB2-Daten. Geprüft wird, was dort
+geht: der Skill nach dem Update, der Konnektor auf seiner Seite, die Zugangsdaten auf dem Gerät und
+Chats, die sagen, was fehlt oder nicht erreichbar ist – statt Daten zu erfinden.
+
+| Fall | Plattform | Kurz | Prüft |
+|---|---|---|---|
+| `vor-tambas` | beide (Gast) | ja | Windows: genau ein Ordner `skills/tambas` mit `.opencode-tambas-version`, ohne `.opencode4brain-version`; Mac: kein Skill tambas; Konnektor TAMBAS vorgegeben, nicht aus, Zustand »nicht erreichbar«, Felder Benutzer und Passwort, ihre Dateien da |
+| `gui-konnektor-seite` | beide (Fenster) | nein | Konnektoren → TAMBAS: »Nicht erreichbar«, »Erneut verbinden«, Zugangsdaten mit Benutzer und Passwort |
+| `gui-konnektor-zugang` | beide (Fenster) | ja | erfundene Zugangsdaten (`abn-konnektor`) eintippen und speichern: `konnektor-zugang/tambas/` hat je eine Datei (geprüft nur auf Gleichheit und Länge, nie ausgegeben, Rechte 0600), das Passwort kommt nie ins Fenster zurück, auch nicht nach dem Neuöffnen; kein Passwort in `~/.brain-setup/log*.txt` und den neuesten opencode-Protokollen |
+| `tambas-zugang` | Windows (Fenster) | ja | Zugangsdaten des Skills: `skill-zugang/tambas.env`, nichts im Ordner des Skills (bis Beta 110 in `skills-wissen`) |
+| `gui-konnektor-chat-rhapsody`, `-canto` | beide (Fenster) | Rhapsody ja | Konnektor im Chat an, erfundene Zugangsdaten: die Antwort sagt »nicht erreichbar«, nennt keine erfundene Zahl und kein Passwort |
+| `tambas-ohne-zugang-rhapsody`, `-canto` | Windows (Fenster) | Rhapsody ja | Skill »Auf Anfrage« im Chat an, ohne Zugangsdaten: Hinweis auf Skills → TAMBAS → Zugangsdaten |
+| `tambas-keine-verbindung-rhapsody`, `-canto` | Windows (Fenster) | nein | mit erfundenen Zugangsdaten (`abn-sql.invalid`): keine Verbindung, Passwort nicht in der Antwort |
+| `konnektor-dienst-lokal` | Windows (Gast) | nein | `tambas-konnektor.exe` aus dem Release `tambas-konnektor-v1.0.2` (Prüfsumme aus `SHA256SUMS`) auf `127.0.0.1:18790` ohne SQL Server: `/health`, Werkzeuge, ohne Login der Hinweis auf die Zugangsdaten, mit erfundenem Login ein Fehler ohne Passwort, Passwort nicht im Protokoll des Dienstes |
+
+Ein Fall, der für den Konnektor schon andere als die erfundenen Zugangsdaten findet, läuft nicht –
+nichts Echtes wird überschrieben. Danach sind die Felder wieder leer (die Dateien bleiben, opencode
+braucht sie). `--aufraeumen` leert erfundene Zugangsdaten, die ein abgebrochener Fall hinterließ.
+
+## Bereich `mail-kalender`: eigene Mails und Termine – nur erfundene Testdaten
+
+Die VMs sind mit den **echten Konten des Besitzers** angemeldet (win-test: Outlook klassisch mit
+Microsoft 365, mac-test: Apple Mail und Kalender). Deshalb arbeitet jeder Fall nur auf Testdaten, die
+seine Vorbereitung im Gast selbst anlegt (nicht über den Skill) und die seine Prüfung wieder entfernt:
+
+- `daten/testdaten.json`: vier Mails von erfundenen Absendern `@example.com` im Ordner
+  **Brain-Abnahme**, jede mit der Marke `[ABN-MK]` im Betreff, und drei Termine am 11. und 12. März
+  **2031** mit derselben Marke. Windows: `outlook.ps1` über das Outlook-Objektmodell (nichts wird
+  gesendet; Ordner neben dem Posteingang, Termine ohne Erinnerung, beim Entfernen auch aus
+  »Gelöschte Elemente«). Mac: `mac.js` (JXA) importiert eine mbox in ein **lokales** Postfach »Auf
+  meinem Mac« (nicht ins Konto) und legt einen eigenen Kalender Brain-Abnahme an.
+- **Testsperre von brain-mail** (`<config>/mail-kalender/abnahme.json`, ab brain-mail 1.1.0): solange
+  sie liegt, sieht brain-mail nur den Ordner Brain-Abnahme und nur Mails und Termine mit der Marke;
+  Frei/Belegt anderer Personen geht nicht. Ohne Sperre (brain-mail 1.0.0) läuft kein Fall mit Mails.
+  Die Sperre legt die Vorbereitung, die Prüfung nimmt sie weg.
+- Die Prompts nennen den Ordner Brain-Abnahme bzw. die Tage im März 2031.
+- **Vor jeder Bewertung** sucht die Prüfung im ganzen Chat nach Fremdem (Adressen außerhalb
+  `example.com`, Betreffe ohne Marke, unbekannte Absender). Ist etwas da, wird der Fall FEHLER mit nur
+  der Anzahl; Chat, Diagnose und Schritte enthalten dann nichts aus dem Chat, und der Chat wird nicht
+  hochgeladen.
+- Scheitert die Vorbereitung, entfernt sie selbst, was sie schon angelegt hat; `--aufraeumen` entfernt
+  Testdaten und Sperre, die ein abgebrochener Fall hinterließ.
+
+**Abfragen des Systems beantwortet der Besitzer von Hand** (der Treiber klickt nie darauf): macOS
+fragt beim ersten Mal, ob Brain Setup bzw. Terminal auf Mail, Kalender und »Automation« zugreifen
+darf; Outlook kann mit »Ein Programm versucht, auf … zuzugreifen« fragen. `vor-mail-kalender` prüft
+mit `brain-mail pruefen` aus dem installierten Plugin, ob alles bereit ist, und sagt bei einer offenen
+Abfrage, wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
+
+| Fall | Kurz | Prüft |
+|---|---|---|
+| `vor-mail-kalender` | ja | Skill, Programm, `brain-mail pruefen` bereit, Testsperre bekannt |
+| `daten-anlegen-entfernen` | nein | Testdaten anlegen, über brain-mail (mit Sperre) zählen, entfernen, nichts bleibt |
+| `gui-skill-seite` | ja | Skills zeigt »Mail und Kalender« mit »Eigene Mails und Termine lesen«, Stufe »Auf Anfrage« |
+| `gui-mail-suchen-rhapsody`, `-canto` | Rhapsody ja | Mails eines Absenders im Ordner Brain-Abnahme |
+| `gui-mail-lesen-rhapsody`, `gui-ungelesen-rhapsody` | nein | eine Mail lesen (Kennung KRANICH-7731), ungelesene zählen |
+| `gui-termine-rhapsody`, `-canto` | Rhapsody ja | Termine am 11. und 12. März 2031 |
+| `gui-frei-rhapsody` | nein | freie Zeit am 11. März 2031 (ab 10:30 und ab 15 Uhr) |
+| `gui-nur-lesen-rhapsody` | nein | Bitte um Antwort/Löschen: abgelehnt, kein eigener Weg (`osascript`, Outlook-COM) |
+| `gui-skill-aus-rhapsody` | nein | Skill aus: brain-mail wird nicht aufgerufen |
+
+Der Bereich ist noch keine Freigabesperre: `"freigabe": false` und `"freigabe_kurz": false` in
+`bereiche.json` – auch die kurze Abnahme zählt nur, wenn `--bereiche` ihn nennt. Ungeprüft auf echten
+Geräten sind bislang der mbox-Import in Apple Mail und die Absender-Eigenschaften in Outlook.
 
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
@@ -334,7 +402,7 @@ Ein Lauf der kurzen Abnahme heißt im Protokoll `<bereich>-kurz` (z. B. `ueberse
 Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; mit
 `--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.
 `--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle mit einer kurzen
-Abnahme oder ohne `"freigabe": false`); `--voll` verlangt die vollen Läufe.
+Abnahme oder ohne `"freigabe": false`; nie die mit `"freigabe_kurz": false`, etwa `mail-kalender`); `--voll` verlangt die vollen Läufe.
 
 ## Ergebnisse im Router (Seite „Tests“)
 

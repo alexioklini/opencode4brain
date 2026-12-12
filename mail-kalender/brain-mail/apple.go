@@ -140,9 +140,25 @@ on targets(boxName)
 				set found to found & (every mailbox of a whose name is boxName)
 			end try
 		end repeat
+		-- a mailbox »On My Mac« (in no account), as the acceptance cases make one
+		try
+			repeat with mb in (every mailbox whose name is boxName)
+				if my isLocal(mb) then set end of found to contents of mb
+			end repeat
+		end try
 		return found
 	end tell
 end targets
+on isLocal(mb)
+	tell application "Mail"
+		try
+			get name of account of mb
+			return false
+		on error
+			return true
+		end try
+	end tell
+end isLocal
 `
 
 // asSearch: newest first through each target mailbox, in ranges of 100, until max hits or a mail
@@ -296,6 +312,10 @@ on run
 			repeat with mb in every mailbox of a
 				set end of out to (my c(name of a)) & (ASCII character 31) & (my c(name of mb)) & (ASCII character 31) & ((count of messages of mb) as text)
 			end repeat
+		end repeat
+		-- mailboxes »On My Mac« (in no account): without an account name
+		repeat with mb in every mailbox
+			if my isLocal(mb) then set end of out to "" & (ASCII character 31) & (my c(name of mb)) & (ASCII character 31) & ((count of messages of mb) as text)
 		end repeat
 	end tell
 	set AppleScript's text item delimiters to (ASCII character 30)

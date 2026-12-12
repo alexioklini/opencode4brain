@@ -173,6 +173,9 @@ func runCommand(a args, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if f := loadFence(c); f != nil { // an acceptance run: only its invented data (sperre.go)
+		src = &fenced{src: src, f: *f}
+	}
 	switch {
 	case command == "selbsttest":
 		return w.plain(selfTest(src, peopleArg(a)))

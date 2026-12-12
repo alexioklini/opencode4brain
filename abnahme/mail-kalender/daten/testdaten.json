@@ -1,0 +1,26 @@
+{
+  "hinweis": "Erfundene Mails und Termine für die Abnahme. Jeder Betreff trägt die Marke; Absender und Empfänger nur unter example.com. Die Vorbereitung legt sie in den Ordner »ordner« bzw. die Termine in den Kalender (2031) und entfernt sie danach wieder.",
+  "ordner": "Brain-Abnahme",
+  "marke": "ABN-MK",
+  "kalender": "Brain-Abnahme",
+  "an": {"name": "Abnahme Team", "adresse": "abnahme.team@example.com"},
+  "mails": [
+    {"nr": 1, "von_name": "Greta Sandvik", "von_adresse": "greta.sandvik@example.com", "betreff": "Angebot Büroklammern Q3 [ABN-MK]",
+     "vor_stunden": 3, "ungelesen": true,
+     "text": "Guten Tag,\n\nanbei unser Angebot für das dritte Quartal: 40 Packungen Büroklammern, Angebotsnummer KRANICH-7731, Liefertermin 14. Juli.\n\nFreundliche Grüße\nGreta Sandvik\nSandvik Bürobedarf (erfunden)"},
+    {"nr": 2, "von_name": "Greta Sandvik", "von_adresse": "greta.sandvik@example.com", "betreff": "Nachtrag: neue Preise [ABN-MK]",
+     "vor_stunden": 5, "ungelesen": true,
+     "text": "Hallo,\n\nkleiner Nachtrag zum Angebot KRANICH-7731: Der Stückpreis sinkt auf 0,42 EUR je Packung.\n\nGruß\nGreta Sandvik"},
+    {"nr": 3, "von_name": "Tobias Lerchenfeld", "von_adresse": "t.lerchenfeld@example.com", "betreff": "Rückruf wegen Kontoauszug [ABN-MK]",
+     "vor_stunden": 26, "ungelesen": false,
+     "text": "Guten Morgen,\n\nbitte rufen Sie mich bis Donnerstag 16 Uhr zurück. Es geht um den Kontoauszug vom März, Stichwort Möwentarif.\n\nTobias Lerchenfeld"},
+    {"nr": 4, "von_name": "Hausverwaltung Möwenweg", "von_adresse": "info@moewenweg.example.com", "betreff": "Wartung Aufzug am Freitag [ABN-MK]",
+     "vor_stunden": 50, "ungelesen": false,
+     "text": "Sehr geehrte Mieterinnen und Mieter,\n\nam Freitag zwischen 8 und 12 Uhr wird der Aufzug gewartet.\n\nIhre Hausverwaltung Möwenweg (erfunden)"}
+  ],
+  "termine": [
+    {"nr": 1, "betreff": "Kreditausschuss Musterfiliale [ABN-MK]", "beginn": "2031-03-11T09:00", "ende": "2031-03-11T10:30", "ort": "Raum Kranich"},
+    {"nr": 2, "betreff": "Kundentermin Familie Seegras [ABN-MK]", "beginn": "2031-03-11T14:00", "ende": "2031-03-11T15:00", "ort": "Filiale Seebrück"},
+    {"nr": 3, "betreff": "Teamfrühstück [ABN-MK]", "beginn": "2031-03-12T08:00", "ende": "2031-03-12T09:00", "ort": "Teeküche"}
+  ]
+}

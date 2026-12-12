@@ -330,7 +330,8 @@ def catalog():
         areas[area] = {"name": name, "title": info.get("titel", ""),
                        "release": not short and info.get("freigabe", True) is not False, "kinds": ["e2e"]}
         if short:
-            areas[area + "-kurz"] = {"name": name + " (kurz)", "release": True, "kinds": ["e2e"],
+            # »freigabe_kurz«: false – the short run is no gate either (abnahme/gate.mjs)
+            areas[area + "-kurz"] = {"name": name + " (kurz)", "release": info.get("freigabe_kurz", True) is not False, "kinds": ["e2e"],
                                      "title": "Kurze Abnahme vor einem Release: %d Fälle aus »%s«" % (len(short), name)}
         with open(os.path.join(ROOT, "abnahme", area, "faelle.json"), encoding="utf-8") as f:
             listed = json.load(f)["faelle"]
@@ -358,7 +359,10 @@ def plan_items(full=False):
         areas_file = json.load(f)
     items = []
     for vm in areas_file.get("vms", []):
-        for area in areas_file.get("bereiche", {}):
+        for area, info in areas_file.get("bereiche", {}).items():
+            # what --promote stable asks for (abnahme/gate.mjs): an area that is no gate is not announced
+            if not full and info.get("freigabe_kurz", True) is False:
+                continue
             items.append({"kind": "e2e", "ref": area if full else area + "-kurz", "vm": vm})
     items += [{"kind": "unit", "ref": name, "vm": ""} for job in JOBS for name, _ in job_suites(job)]
     return items

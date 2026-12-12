@@ -114,3 +114,13 @@ test("before a release the short acceptance counts (»<area>-kurz«), a full run
   assert.deepEqual(gate({ serial: 70, dir }).areas, ["uebersetzungen", "messung"])
   assert.throws(() => gate({ serial: 70, dir, full: true }), /uebersetzungen auf mac-test/)
 })
+
+test("an area whose short run is no gate either (»freigabe_kurz«: false) counts only when named", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "abnahme-gate-"))
+  writeFileSync(path.join(dir, "bereiche.json"), JSON.stringify({ vms: ["mac-test", "win-test"], bereiche: {
+    uebersetzungen: { kurz: ["a"] }, konten: { freigabe: false, freigabe_kurz: false, kurz: ["b"] } } }))
+  const rows = [run(70, "mac-test", "uebersetzungen-kurz", "1/1 ok"), run(70, "win-test", "uebersetzungen-kurz", "1/1 ok")]
+  writeFileSync(path.join(dir, "protokoll.md"), header() + rows.map((l) => protocolLine(l)).join(""))
+  assert.deepEqual(gate({ serial: 70, dir }).areas, ["uebersetzungen"])
+  assert.throws(() => gate({ serial: 70, areas: ["konten"], dir }), /konten-kurz auf mac-test/)
+})

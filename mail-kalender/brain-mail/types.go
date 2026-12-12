@@ -92,6 +92,7 @@ type Status struct {
 	Ordner   int    `json:"ordner,omitempty"`
 	Kalender int    `json:"kalender,omitempty"`
 	Hinweis  string `json:"hinweis,omitempty"`
+	Abnahme  string `json:"abnahme,omitempty"` // the test fence is on (sperre.go)
 }
 
 // Source: one way to the user's mail and calendar (Outlook on Windows, Apple Mail and

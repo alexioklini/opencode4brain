@@ -220,6 +220,7 @@ class Cleanup:
         reason = self.router_guard()
         if reason:
             return self._end(WRONG_USER, reason)
+        self.leftovers()  # before the shared folder goes: it holds their notes
         jobs = self.translations()
         self.pii_reviews()
         self.wissen()
@@ -249,6 +250,30 @@ class Cleanup:
         except RuntimeError as error:
             kind.errors.append("%s: %s" % (what, error))
             return None
+
+    # -- what a case of an area left outside the app when it broke off: an area's faelle.py may name
+    #    it in aufraeumen_reste(say) (mail-kalender: invented mails and appointments in the owner's
+    #    mailbox, the fence of brain-mail; tambas: invented access data of the connector)
+    def leftovers(self, areas=None):
+        for area in areas if areas is not None else runner.areas()["bereiche"]:
+            try:
+                _, module = runner.load_area(area)
+            except Exception:
+                continue
+            fn = getattr(module, "aufraeumen_reste", None)
+            if not fn:
+                continue
+            k = self.kind("Reste %s" % area)
+            try:
+                note = fn(self._out)
+            except Exception as error:
+                k.errors.append("%s: %s" % (type(error).__name__, error))
+                continue
+            if note:
+                k.deleted += 1
+                k.note = note
+            else:
+                del self.kinds[k.name]
 
     # -- translations: jobs and their files in the test folders
     def _test_file(self, path):

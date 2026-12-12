@@ -327,7 +327,9 @@ const fileDialog = "Datei für Brain-Agent wählen"
 // folderDialog: the same for a folder (»Anderer Ordner …« of a chat).
 const folderDialog = "Ordner für Brain-Agent wählen"
 
-var promptRE = regexp.MustCompile(`(?i)(darf .{0,80}(zugreifen|steuern)|möchte .{0,80}(zugreifen|steuern)|would like to (access|control)|nicht erlauben|don.t allow)`)
+// Outlook's object model guard counts too: »Ein Programm versucht, auf E-Mail-Adressinformationen
+// zuzugreifen …« (mail-kalender on win-test; English: »A program is trying to access …«)
+var promptRE = regexp.MustCompile(`(?i)(darf .{0,80}(zugreifen|steuern)|möchte .{0,80}(zugreifen|steuern)|would like to (access|control)|nicht erlauben|don.t allow|versucht, auf .{0,80}zuzugreifen|program is trying to access)`)
 
 // systemPrompt: the question on the screen (its lines read as one text, the text recognition
 // splits it), "" when there is none.
@@ -1436,8 +1438,8 @@ func run(argv []string, out io.Writer) int {
 	if *gOut != "" {
 		guestOut = *gOut
 	}
-	// the work folder of the chat cases (skills-wissen: <abn>/skills-wissen/arbeit)
-	vars["arbeit"] = vars["abn"] + vars["sep"] + "skills-wissen" + vars["sep"] + "arbeit"
+	// the work folder of the chat cases: <abn>/<area>/arbeit (skills-wissen, tambas, mail-kalender)
+	vars["arbeit"] = vars["abn"] + vars["sep"] + area + vars["sep"] + "arbeit"
 	vars["text"] = textOf(bank, c.Args)
 	if cl, _ := bank["cloud"].(map[string]any); cl != nil {
 		vars["cloudtext"], _ = cl["text"].(string)

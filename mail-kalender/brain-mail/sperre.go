@@ -1,0 +1,153 @@
+package main
+
+// The test fence (»Abnahme-Sperre«): on the test VMs Outlook and Apple Mail are signed in to the
+// owner's real accounts. The acceptance cases (abnahme/mail-kalender) put invented mails into one
+// folder and invented appointments into the calendar, every subject with a marker, and write
+// <config>/mail-kalender/abnahme.json:
+//
+//	{"ordner": "Brain-Abnahme", "marke": "ABN-MK"}
+//
+// While that file exists, every command sees only the invented data, whatever the model asks for:
+// a search runs in that folder only, a mail or an appointment without the marker in its subject is
+// dropped before anything is written, »mail lesen« of another mail answers »nicht gefunden«, and
+// free times come from the marked appointments alone (no other people). What brain-mail reads of
+// the real mailbox on the way stays in memory; nothing of it reaches the result file. The cases
+// remove the file when they are done (and abnahme.py --aufraeumen when a case broke off).
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type fence struct {
+	Ordner string `json:"ordner"`
+	Marke  string `json:"marke"`
+}
+
+func fencePath(c Config) string { return filepath.Join(c.Dir, "mail-kalender", "abnahme.json") }
+
+// loadFence: the fence, nil without the file. A file that is there but not readable or without a
+// marker fences everything off (an empty marker would let every subject through).
+func loadFence(c Config) *fence {
+	data, err := os.ReadFile(fencePath(c))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return &fence{Ordner: "-", Marke: "\x00"}
+	}
+	var f fence
+	if json.Unmarshal(data, &f) != nil || strings.TrimSpace(f.Marke) == "" || strings.TrimSpace(f.Ordner) == "" {
+		return &fence{Ordner: "-", Marke: "\x00"}
+	}
+	f.Ordner, f.Marke = strings.TrimSpace(f.Ordner), strings.TrimSpace(f.Marke)
+	return &f
+}
+
+type fenced struct {
+	src Source
+	f   fence
+}
+
+func (s *fenced) Name() string { return s.src.Name() }
+
+func (s *fenced) marked(subject string) bool { return strings.Contains(subject, s.f.Marke) }
+
+func (s *fenced) Check() (Status, error) {
+	st, err := s.src.Check()
+	st.Abnahme = "nur Testdaten: Ordner " + s.f.Ordner
+	return st, err
+}
+
+func (s *fenced) Folders() ([]Folder, error) {
+	list, err := s.src.Folders()
+	if err != nil {
+		return nil, err
+	}
+	out := []Folder{}
+	for _, f := range list {
+		if strings.EqualFold(f.Name, s.f.Ordner) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+func (s *fenced) SearchMail(q MailQuery) ([]MailItem, error) {
+	if q.Ordner != "" && !strings.EqualFold(q.Ordner, s.f.Ordner) {
+		return nil, fail("nicht-gefunden", "Auf diesem Gerät gibt es gerade nur den Ordner »%s«.", s.f.Ordner)
+	}
+	q.Ordner = s.f.Ordner
+	list, err := s.src.SearchMail(q)
+	if err != nil {
+		return nil, err
+	}
+	out := []MailItem{}
+	for _, m := range list {
+		if s.marked(m.Betreff) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// allowedID: an Apple id names its mailbox – one of another mailbox is not even read.
+func (s *fenced) allowedID(id string) bool {
+	if strings.HasPrefix(id, "a1.") {
+		_, mailbox, _, err := parseAppleID(id)
+		return err == nil && strings.EqualFold(mailbox, s.f.Ordner)
+	}
+	return true
+}
+
+func (s *fenced) ReadMail(id string, maxChars int) (MailMessage, error) {
+	gone := fail("nicht-gefunden", "Nicht gefunden – die Mail ist nicht (mehr) da.")
+	if !s.allowedID(id) {
+		return MailMessage{}, gone
+	}
+	m, err := s.src.ReadMail(id, maxChars)
+	if err != nil {
+		return MailMessage{}, err
+	}
+	if !s.marked(m.Betreff) {
+		return MailMessage{}, gone
+	}
+	return m, nil
+}
+
+func (s *fenced) SaveAttachment(id string, nr int, dir string) (string, error) {
+	if _, err := s.ReadMail(id, 200); err != nil {
+		return "", err
+	}
+	return s.src.SaveAttachment(id, nr, dir)
+}
+
+// Events: the marked ones; the source is asked for more, so that real appointments do not take
+// the places of the marked ones.
+func (s *fenced) Events(from, to time.Time, max int) ([]Event, error) {
+	list, err := s.src.Events(from, to, 1000)
+	if err != nil {
+		return nil, err
+	}
+	out := []Event{}
+	for _, e := range list {
+		if s.marked(e.Betreff) && len(out) < max {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (s *fenced) FreeBusy(people []string, from, to time.Time) (map[string][]Busy, error) {
+	if len(people) > 0 {
+		return nil, fail("nicht-moeglich", "Auf diesem Gerät gibt es gerade nur den eigenen Testkalender, keine Zeiten anderer.")
+	}
+	events, err := s.Events(from, to, 1000)
+	if err != nil {
+		return nil, err
+	}
+	return map[string][]Busy{"ich": busyOf(events)}, nil
+}
