@@ -487,7 +487,14 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
   der Gruppe den Plan „Abnahme · Beta <n>“ (jede End-to-End-Suite auf jeder VM, für die der
   Katalog Fälle hat, jede Unit-Suite einmal), danach laufen hier die Unit-Suiten der Gruppe live
   in diesem Plan (`--nur-plan`: nur ankündigen). Die Gruppe zeigt die Ausführung unter „Stand“;
-  je Eintrag Wartet / Läuft (mit dem Fall) / Bestanden / Fehlgeschlagen. Welche Suiten dazu
+  je Eintrag Ausstehend / Läuft (mit dem Fall) / Bestanden / Fehlgeschlagen / Übersprungen. Seit
+  Router 0.1.298 endet ein Plan nur, wenn ihn jemand beendet (Melder oder Admin: abgeschlossen oder
+  abgebrochen; auf der Seite „Abschließen“ / „Abbrechen“); was dann kein Ergebnis hat, heißt „nicht
+  gelaufen“. Eine zweite Ankündigung derselben Gruppe für denselben Stand bekommt den offenen Plan
+  zurück. Am Ende eines `--gruppe`-Laufs schließt `testbericht.py` den Plan ab, wenn damit jeder
+  Eintrag ein Ergebnis hat (sonst bleibt er offen). Übersprungene Unit-Tests gehen mit ihrem Grund
+  (Go: Text von `t.Skip`, Python: `skipped '…'`, Node: `# SKIP …`), ein übersprungener
+  Abnahme-Fall mit seinem (`reason`). Welche Suiten dazu
   gehören, pflegt ein Admin an der Gruppe auf der Seite „Tests“, nicht hier. Unbekannte Gruppe:
   Rückgabe 2 mit den vorhandenen Namen. Ein älterer Router kennt keine Pläne aus Gruppen: dann
   kommt der Plan mit Hinweis aus `bereiche.json` (wie `--plan`). Ohne Gruppe weiterhin

@@ -299,6 +299,8 @@ class Report:
             self.bericht.line(result)
             problem = self.bericht.finish({
                 "status": bericht.status_of(ok, known, self.skipped), "seconds": seconds,
+                # why the case did not apply here (router >= 0.1.298 shows it with »übersprungen«)
+                "reason": mask(self.skipped) if self.skipped and ok else "",
                 "reasons": [mask(r) for r in self.reasons], "component": (self.failure or {}).get("komponente", ""),
                 "first_error": (self.failure or {}).get("fehler", ""), "metrics": bericht.metrics_of(self.dir),
                 "title": self.case.get("title", "")}, self.dir, "gast/" if self.bericht.anhang else "")

@@ -91,8 +91,16 @@ class Parsers(unittest.TestCase):
         self.assertEqual(found["TestPIIDialog"][1]["status"], "failed")
         self.assertIn("erwartet 3, ist 2", found["TestPIIDialog"][1]["output"])
         self.assertEqual(found["TestNurWindows"][1]["status"], "skipped")
+        self.assertNotIn("reason", found["TestNurWindows"][1])                 # t.Skip() without a message
+        self.assertNotIn("reason", found["TestWissenListe"][1])
         self.assertIn("undefined: x", found["(Paket p/kaputt)"][1]["output"])   # did not build
         self.assertNotIn("(Paket p/setup)", found)                              # its failure has a test
+
+    def test_go_skip_reason(self):
+        lines = ["=== RUN   TestQABank\n", "    qa_test.go:41: braucht BRAIN_UE_QA_PYTHON\n",
+                 "--- SKIP: TestQABank (0.00s)\n"]
+        self.assertEqual(testbericht.go_skip_reason(lines), "braucht BRAIN_UE_QA_PYTHON")
+        self.assertEqual(testbericht.go_skip_reason(["=== RUN   TestX\n", "--- SKIP: TestX (0.00s)\n"]), "")
 
     def test_unittest(self):
         found = {t["name"]: t for _, t in testbericht.parse_unittest(UNITTEST)}
@@ -105,12 +113,15 @@ class Parsers(unittest.TestCase):
         self.assertNotIn("AssertionError", found["test_x.Faelle.test_d"]["output"])
         self.assertEqual(found["test_x.Faelle.test_a"]["output"], "")
         self.assertEqual(found["test_x.Faelle.test_e"]["status"], "ok")      # a warning before its result
+        self.assertEqual(found["test_x.Faelle.test_c"]["reason"], "nur Windows")
 
     def test_tap(self):
         found = testbericht.parse_tap(TAP)
         self.assertEqual([(t["name"], t["status"]) for t in found],
                          [("liest die Liste", "ok"), ("zählt richtig", "failed"), ("nur auf Windows", "skipped")])
         self.assertEqual(found[0]["seconds"], 0.013)
+        self.assertEqual(found[2]["reason"], "kein Windows")
+        self.assertNotIn("reason", found[0])
         self.assertIn("Expected 3, got 2", found[1]["output"])
 
     def test_setup_tests_by_file(self):

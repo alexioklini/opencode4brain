@@ -124,9 +124,26 @@ JOBS = [
 
 # ---- parsers -----------------------------------------------------------------------------------
 
-def _test(name, status, seconds=None, output=""):
-    return {"name": name, "status": status, "seconds": None if seconds is None else round(float(seconds), 3),
+def _test(name, status, seconds=None, output="", reason=""):
+    test = {"name": name, "status": status, "seconds": None if seconds is None else round(float(seconds), 3),
             "output": output[-OUTPUT_MAX:] if status == "failed" else ""}
+    if status == "skipped" and reason:
+        test["reason"] = reason[:300]      # why it did not run here (router >= 0.1.298 shows it)
+    return test
+
+
+_GO_LOCATION = re.compile(r"^\s*[\w./-]+\.go:\d+: ")
+
+
+def go_skip_reason(lines):
+    """The message of t.Skip(…) in a test's output: the last line that is not a RUN/SKIP/PAUSE/CONT
+    marker, without its »file.go:12: « prefix."""
+    for line in reversed("".join(lines).splitlines()):
+        text = line.strip()
+        if not text or text.startswith(("=== ", "--- SKIP", "--- PASS", "--- FAIL")):
+            continue
+        return _GO_LOCATION.sub("", line).strip()
+    return ""
 
 
 def parse_go(stdout):
@@ -150,7 +167,8 @@ def parse_go(stdout):
                 package_out.setdefault(pkg, []).append(ev.get("Output", ""))
             elif action == "fail":
                 failed_packages.append(pkg)
-    found = [(pkg, _test(name, status, seconds, "".join(outputs.get((pkg, name), []))))
+    found = [(pkg, _test(name, status, seconds, "".join(outputs.get((pkg, name), [])),
+                         go_skip_reason(outputs.get((pkg, name), [])) if status == "skipped" else ""))
              for (pkg, name), (status, seconds) in tests.items()]
     for pkg in failed_packages:
         if not any(p == pkg and t["status"] == "failed" for p, t in found):
@@ -166,7 +184,7 @@ _UNIT_SECTION = re.compile(r"^(FAIL|ERROR): (\w+) \(([\w.]+)\)")
 
 def parse_unittest(text):
     """`python -m unittest -v` (stderr): one result per test, the traceback of each failure."""
-    results, order, current = {}, [], None
+    results, order, current, reasons = {}, [], None, {}
     for line in text.splitlines():
         start = _UNIT_START.match(line)
         if start:
@@ -179,6 +197,9 @@ def parse_unittest(text):
             if current not in results:
                 order.append(current)
             results[current] = status
+            why = re.match(r"skipped '(.*)'$", word)
+            if why:
+                reasons[current] = why.group(1)
             current = None
     # the sections after the run: "=====", "FAIL: name (id)", "-----", traceback, until the next
     # "=====" or the "-----" before "Ran N tests"
@@ -202,10 +223,11 @@ def parse_unittest(text):
             section, buf = None, []
             continue
         buf.append(line)
-    return [(name.split(".")[0], _test(name, results[name], None, outputs.get(name, ""))) for name in order]
+    return [(name.split(".")[0], _test(name, results[name], None, outputs.get(name, ""), reasons.get(name, "")))
+            for name in order]
 
 
-_TAP_POINT = re.compile(r"^(not ok|ok) \d+ - (.*?)(?: # (SKIP|TODO)\b.*)?$")
+_TAP_POINT = re.compile(r"^(not ok|ok) \d+ - (.*?)(?: # (SKIP|TODO)\b ?(.*))?$")
 
 
 def parse_tap(text):
@@ -216,7 +238,7 @@ def parse_tap(text):
         point = _TAP_POINT.match(line)
         if point:
             status = "skipped" if point.group(3) else ("failed" if point.group(1) == "not ok" else "ok")
-            last = _test(point.group(2), status)
+            last = _test(point.group(2), status, reason=(point.group(4) or "").strip() if status == "skipped" else "")
             last["_lines"] = []
             found.append(last)
             block = None
@@ -477,10 +499,13 @@ class Live:
     not finished: its other suites run elsewhere. Without, the unit suites of the router's answer
     to the own plan are the ones announced for the run, when it names them."""
 
-    def __init__(self, router, head, planned, plan=None):
+    def __init__(self, router, head, planned, plan=None, if_complete=False):
         self.router, self.head, self.planned = router, head, list(planned)
         self.run, self.plan, self.sent = None, plan, set()
         self.own_plan = plan is None
+        # a router that ends a plan only on request (>= 0.1.298) says so in its answer; then the
+        # group's plan is ended here when these unit tests brought its last results
+        self.if_complete = bool(if_complete)
 
     def start(self):
         if self.own_plan:
@@ -523,6 +548,16 @@ class Live:
                 self.router.send("POST", "/v1/tests/plans/%s/finish" % self.plan, {"status": "done"})
             except RuntimeError as error:
                 lost.append("Plan: %s" % error)
+        elif self.plan and self.if_complete:
+            try:
+                answer = self.router.send("POST", "/v1/tests/plans/%s/finish" % self.plan,
+                                          {"status": "done", "if_complete": True})
+                if (answer or {}).get("status") == "done":
+                    print("Plan %s abgeschlossen: alle Einträge haben ein Ergebnis" % self.plan)
+                else:
+                    print("Plan %s bleibt offen: es fehlen noch Ergebnisse" % self.plan)
+            except RuntimeError as error:
+                print("Plan nicht abgeschlossen: %s" % error)
         return lost
 
 
@@ -663,7 +698,8 @@ def main(argv=None):
         if missing:
             print("Hinweis: diese Unit-Suiten der Gruppe gibt es hier nicht: %s" % ", ".join(missing))
         planned = [name for name in group_units if name in here]
-    live = Live(router, head, planned, plan=group_answer.get("plan") if group_answer else None) \
+    live = Live(router, head, planned, plan=group_answer.get("plan") if group_answer else None,
+                if_complete=bool(group_answer and group_answer.get("if_complete"))) \
         if jobs and not a.trocken else None
     if live:
         live.start()
