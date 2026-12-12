@@ -76,7 +76,15 @@ func selfTest(src Source, people []string) map[string]any {
 			}
 			last = m.Datum
 		}
-		return map[string]any{"treffer": len(list), "felder_gefuellt": fieldNames(fields), "neueste_zuerst": sorted}, err
+		v := map[string]any{"treffer": len(list), "felder_gefuellt": fieldNames(fields), "neueste_zuerst": sorted}
+		inner := src
+		if f, ok := src.(*fenced); ok {
+			inner = f.src
+		}
+		if w, ok := inner.(interface{ searchWay() string }); ok && w.searchWay() != "" {
+			v["weg"] = w.searchWay() // Outlook: tabelle (GetTable) or items (the fallback)
+		}
+		return v, err
 	})
 	if firstID != "" {
 		try("mail lesen (erster Treffer, max 300 Zeichen)", func() (map[string]any, error) {

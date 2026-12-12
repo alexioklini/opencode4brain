@@ -10,16 +10,24 @@ import (
 // fakeObj: an Outlook object for tests – properties, methods, and what was set.
 type fakeObj struct {
 	props   map[string]any
+	dyn     map[string]func() any // properties that change (Table.EndOfTable)
 	methods map[string]func(args ...any) (any, error)
 	set     map[string]any
 	calls   *[]string
+	gets    *[]string
 }
 
 func obj(props map[string]any) *fakeObj {
-	return &fakeObj{props: props, methods: map[string]func(...any) (any, error){}, set: map[string]any{}}
+	return &fakeObj{props: props, dyn: map[string]func() any{}, methods: map[string]func(...any) (any, error){}, set: map[string]any{}}
 }
 
 func (f *fakeObj) Get(name string, args ...any) (any, error) {
+	if f.gets != nil {
+		*f.gets = append(*f.gets, name)
+	}
+	if d, ok := f.dyn[name]; ok {
+		return d(), nil
+	}
 	if v, ok := f.props[name]; ok {
 		if e, ok := v.(error); ok {
 			return nil, e

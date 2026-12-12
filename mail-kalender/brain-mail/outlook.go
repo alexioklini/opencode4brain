@@ -39,7 +39,15 @@ const (
 
 type outlook struct {
 	ns dispatch // the MAPI namespace
+	// Default folders and the mailbox root, asked once per run: every Outlook call crosses into
+	// Outlook's process, and `selbsttest` needs inbox and calendar more than once.
+	defaults map[int]dispatch
+	root     dispatch
+	way      string // the way of the last search: tabelle or items (for selbsttest)
 }
+
+// searchWay: how the last search went – the fallback to Items is otherwise visible only in time.
+func (s *outlook) searchWay() string { return s.way }
 
 func (s *outlook) Name() string { return "outlook" }
 
@@ -159,29 +167,59 @@ func (s *outlook) Check() (Status, error) {
 	return st, nil
 }
 
+// defaultFolder: a default folder of the user's mailbox, kept for the run (callers do not release it).
+func (s *outlook) defaultFolder(n int) (dispatch, error) {
+	if f, ok := s.defaults[n]; ok {
+		return f, nil
+	}
+	f, err := call(s.ns, "GetDefaultFolder", n)
+	if err != nil {
+		return nil, outlookFailure(err)
+	}
+	if s.defaults == nil {
+		s.defaults = map[int]dispatch{}
+	}
+	s.defaults[n] = f
+	return f, nil
+}
+
+// mailRoot: the top of the user's mailbox (the inbox's parent), kept for the run.
+func (s *outlook) mailRoot() (dispatch, error) {
+	if s.root != nil {
+		return s.root, nil
+	}
+	inbox, err := s.defaultFolder(olFolderInbox)
+	if err != nil {
+		return nil, err
+	}
+	root, err := get(inbox, "Parent")
+	if err != nil {
+		return nil, outlookFailure(err)
+	}
+	s.root = root
+	return root, nil
+}
+
+func keep() {}
+
 // folder: the inbox, a default folder by its German or English name, or a folder of that name
-// in the user's mailbox (searched three levels deep).
-func (s *outlook) folder(name string) (dispatch, error) {
+// in the user's mailbox (searched three levels deep). release gives a found folder back.
+func (s *outlook) folder(name string) (f dispatch, release func(), err error) {
 	defaults := map[string]int{"": olFolderInbox, "posteingang": olFolderInbox, "inbox": olFolderInbox,
 		"gesendet": olFolderSent, "gesendete elemente": olFolderSent, "sent": olFolderSent, "sent items": olFolderSent,
 		"entwürfe": olFolderDrafts, "drafts": olFolderDrafts, "gelöscht": olFolderDeleted, "gelöschte elemente": olFolderDeleted, "deleted items": olFolderDeleted}
 	if n, ok := defaults[strings.ToLower(strings.TrimSpace(name))]; ok {
-		f, err := call(s.ns, "GetDefaultFolder", n)
-		return f, outlookFailure(err)
+		f, err := s.defaultFolder(n)
+		return f, keep, err
 	}
-	inbox, err := call(s.ns, "GetDefaultFolder", olFolderInbox)
+	root, err := s.mailRoot()
 	if err != nil {
-		return nil, outlookFailure(err)
-	}
-	root, err := get(inbox, "Parent")
-	inbox.Release()
-	if err != nil {
-		return nil, outlookFailure(err)
+		return nil, keep, err
 	}
 	if f := findFolder(root, name, 3); f != nil {
-		return f, nil
+		return f, f.Release, nil
 	}
-	return nil, fail("nicht-gefunden", "Einen Ordner »%s« gibt es in Outlook nicht. Die Ordner zeigt »mail ordner«.", name)
+	return nil, keep, fail("nicht-gefunden", "Einen Ordner »%s« gibt es in Outlook nicht. Die Ordner zeigt »mail ordner«.", name)
 }
 
 func findFolder(parent dispatch, name string, depth int) dispatch {
@@ -225,16 +263,10 @@ func findFolder(parent dispatch, name string, depth int) dispatch {
 }
 
 func (s *outlook) Folders() ([]Folder, error) {
-	inbox, err := call(s.ns, "GetDefaultFolder", olFolderInbox)
+	root, err := s.mailRoot()
 	if err != nil {
-		return nil, outlookFailure(err)
+		return nil, err
 	}
-	root, err := get(inbox, "Parent")
-	inbox.Release()
-	if err != nil {
-		return nil, outlookFailure(err)
-	}
-	defer root.Release()
 	list := []Folder{}
 	var walk func(d dispatch, prefix string, depth int)
 	walk = func(d dispatch, prefix string, depth int) {
@@ -243,7 +275,8 @@ func (s *outlook) Folders() ([]Folder, error) {
 			return
 		}
 		defer folders.Release()
-		for i := 1; i <= num(folders, "Count") && len(list) < 200; i++ {
+		n := num(folders, "Count") // once: every Count is a call into Outlook
+		for i := 1; i <= n && len(list) < 200; i++ {
 			f, err := call(folders, "Item", i)
 			if err != nil {
 				continue
@@ -312,30 +345,264 @@ func senderOf(item dispatch) string {
 	name := str(item, "SenderName")
 	addr := str(item, "SenderEmailAddress")
 	if strings.EqualFold(str(item, "SenderEmailType"), "EX") || strings.HasPrefix(addr, "/") {
-		addr = ""
-		if s, err := get(item, "Sender"); err == nil {
-			if u, err := call(s, "GetExchangeUser"); err == nil {
-				addr = str(u, "PrimarySmtpAddress")
-				u.Release()
-			}
-			s.Release()
-		}
+		addr = exchangeSMTP(item)
 	}
 	return sender(name, addr)
 }
 
+// exchangeSMTP: the SMTP address of an Exchange sender from the address book ("" if none).
+func exchangeSMTP(item dispatch) string {
+	addr := ""
+	if s, err := get(item, "Sender"); err == nil {
+		if u, err := call(s, "GetExchangeUser"); err == nil {
+			addr = str(u, "PrimarySmtpAddress")
+			u.Release()
+		}
+		s.Release()
+	}
+	return addr
+}
+
+// The search goes through Outlook's Table object (Folder.GetTable): Outlook filters and sorts in
+// its own store and hands over only the needed columns, many rows in one call (GetArray). The way
+// over Items opened every mail and read each field with its own call into Outlook's process –
+// about fifteen calls per hit. Only what a table cannot give still opens the mail: the text for
+// --vorschau, the number of attachments (only for mails that have any, PR_HASATTACH – a mail with
+// nothing but pictures inside the text, a logo in a signature, may count none now) and the SMTP
+// address of an Exchange sender whose mail does not carry it (once per sender). Should Outlook
+// refuse the table or give it in another form, the old way runs.
+
+const (
+	olUserItems     = 0                                                      // OlTableContents
+	propHasAttach   = "http://schemas.microsoft.com/mapi/proptag/0x0E1B000B" // PR_HASATTACH
+	propSenderSMTP  = "http://schemas.microsoft.com/mapi/proptag/0x5D01001F" // PR_SENDER_SMTP_ADDRESS
+	propSenderType  = "http://schemas.microsoft.com/mapi/proptag/0x0C1E001F" // PR_SENDER_ADDRTYPE
+	propSenderAddr  = "http://schemas.microsoft.com/mapi/proptag/0x0C1F001F" // PR_SENDER_EMAIL_ADDRESS
+	tableFirstChunk = 10
+)
+
+// mailColumns: the table's columns, in this order. Dates by their explicit name: those come in
+// local time (by property tag in UTC); addresses by tag, which every table takes.
+var mailColumns = []string{"EntryID", "Subject", "SenderName", propSenderAddr, propSenderType, "ReceivedTime", "UnRead",
+	"MessageClass", propHasAttach, propSenderSMTP}
+
+const (
+	colID = iota
+	colSubject
+	colName
+	colAddr
+	colType
+	colReceived
+	colUnread
+	colClass
+	colAttach
+	colSMTP
+)
+
+// isMailClass: what Items gave as olMail or olMeetingRequest (no reports, responses, posts).
+func isMailClass(c string) bool {
+	c = strings.ToLower(c)
+	return c == "ipm.note" || strings.HasPrefix(c, "ipm.note.") || c == "ipm.schedule.meeting.request"
+}
+
+func cellStr(v any) string {
+	switch s := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return s
+	}
+	return fmt.Sprint(v)
+}
+
+func cellBool(v any) bool {
+	switch b := v.(type) {
+	case bool:
+		return b
+	case int32:
+		return b != 0
+	case int64:
+		return b != 0
+	case int:
+		return b != 0
+	}
+	return false
+}
+
+func cellTime(v any) time.Time {
+	t, _ := v.(time.Time)
+	if t.Year() >= 4500 {
+		return time.Time{}
+	}
+	return t
+}
+
+var errTableShape = errors.New("Table.GetArray: unerwartete Form")
+
+// rowShape: a row as the columns promise it (an id, a date or none, read as yes/no) – a table
+// Outlook gave otherwise (or rows and columns swapped) sends the search the old way.
+func rowShape(r []any) bool {
+	if len(r) != len(mailColumns) {
+		return false
+	}
+	id, _ := r[colID].(string)
+	_, isBool := r[colUnread].(bool)
+	_, isTime := r[colReceived].(time.Time)
+	return id != "" && isBool && (isTime || r[colReceived] == nil)
+}
+
 func (s *outlook) SearchMail(q MailQuery) ([]MailItem, error) {
-	folder, err := s.folder(q.Ordner)
+	folder, release, err := s.folder(q.Ordner)
 	if err != nil {
 		return nil, err
 	}
-	defer folder.Release()
+	defer release()
 	folderName := str(folder, "Name")
+	if q.Ungelesen {
+		// one call instead of a search: nothing unread in the folder, nothing to find
+		if v, err := folder.Get("UnReadItemCount"); err == nil {
+			if n, ok := v.(int32); ok && n == 0 {
+				return []MailItem{}, nil
+			}
+		}
+	}
+	if list, err := s.searchTable(folder, folderName, q); err == nil {
+		s.way = "tabelle"
+		return list, nil
+	}
+	s.way = "items"
+	return s.searchItems(folder, folderName, q)
+}
+
+// searchTable: the search over Folder.GetTable (see above).
+func (s *outlook) searchTable(folder dispatch, folderName string, q MailQuery) ([]MailItem, error) {
+	var table dispatch
+	var err error
+	if f := mailFilter(q); f != "" {
+		table, err = call(folder, "GetTable", f, olUserItems)
+	} else {
+		table, err = call(folder, "GetTable")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer table.Release()
+	cols, err := get(table, "Columns")
+	if err != nil {
+		return nil, err
+	}
+	_, err = cols.Call("RemoveAll")
+	for _, c := range mailColumns {
+		if err == nil {
+			_, err = cols.Call("Add", c)
+		}
+	}
+	cols.Release()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := table.Call("Sort", "[ReceivedTime]", true); err != nil {
+		return nil, err
+	}
+	list := []MailItem{}
+	smtp := map[string]string{} // X.500 → SMTP, once per sender
+	chunk := tableFirstChunk
+	for len(list) < q.Max {
+		if flag(table, "EndOfTable") {
+			break
+		}
+		want := max(q.Max-len(list), chunk)
+		v, err := table.Call("GetArray", want)
+		if err != nil {
+			return nil, err
+		}
+		rows, ok := v.([][]any)
+		if v != nil && !ok {
+			return nil, errTableShape
+		}
+		for _, r := range rows {
+			if len(list) >= q.Max {
+				break
+			}
+			if !rowShape(r) {
+				return nil, errTableShape
+			}
+			if !isMailClass(cellStr(r[colClass])) {
+				continue
+			}
+			if m, ok := s.tableHit(r, folderName, q, smtp); ok {
+				list = append(list, m)
+			}
+		}
+		if len(rows) < want {
+			break
+		}
+		chunk = 50 // filtered out more than expected: larger steps
+	}
+	return list, nil
+}
+
+// tableHit: one row as a hit, the same fields as searchItems gives; ok false if it does not match.
+func (s *outlook) tableHit(r []any, folderName string, q MailQuery, smtp map[string]string) (MailItem, bool) {
+	id := cellStr(r[colID])
+	var it dispatch // the mail itself, opened only when the table cannot answer
+	opened := false
+	open := func() dispatch {
+		if !opened {
+			opened = true
+			if d, err := call(s.ns, "GetItemFromID", id); err == nil {
+				it = d
+			}
+		}
+		return it
+	}
+	defer func() {
+		if it != nil {
+			it.Release()
+		}
+	}()
+	t := cellTime(r[colReceived])
+	addr := cellStr(r[colAddr])
+	if strings.EqualFold(cellStr(r[colType]), "EX") || strings.HasPrefix(addr, "/") {
+		x500 := addr
+		addr = cellStr(r[colSMTP])
+		if addr == "" {
+			if known, ok := smtp[x500]; ok && x500 != "" {
+				addr = known
+			} else if d := open(); d != nil {
+				addr = exchangeSMTP(d)
+				smtp[x500] = addr
+			}
+		}
+	}
+	m := MailItem{ID: id, Datum: isoTime(t), Von: sender(cellStr(r[colName]), addr), Betreff: cellStr(r[colSubject]),
+		Ordner: folderName, Ungelesen: cellBool(r[colUnread])}
+	if q.Vorschau {
+		if d := open(); d != nil {
+			m.Vorschau = oneLine(cleanText(str(d, "Body")), 200)
+		}
+	}
+	if !q.matches(m, t) && !t.IsZero() {
+		return m, false
+	}
+	if cellBool(r[colAttach]) {
+		if d := open(); d != nil {
+			if a, err := get(d, "Attachments"); err == nil {
+				m.Anhaenge = num(a, "Count")
+				a.Release()
+			}
+		}
+	}
+	return m, true
+}
+
+// searchItems: the way over Items, item by item – for an Outlook that refuses the table.
+func (s *outlook) searchItems(folder dispatch, folderName string, q MailQuery) ([]MailItem, error) {
 	items, err := get(folder, "Items")
 	if err != nil {
 		return nil, outlookFailure(err)
 	}
-	defer items.Release()
+	defer func() { items.Release() }() // items changes to the restricted collection below
 	if f := mailFilter(q); f != "" {
 		restricted, err := call(items, "Restrict", f)
 		if err != nil {
@@ -393,7 +660,7 @@ func (s *outlook) ReadMail(id string, maxChars int) (MailMessage, error) {
 	m.Zeichen = len([]rune(body))
 	m.Text, m.Gekuerzt = cut(body, maxChars)
 	if a, err := get(it, "Attachments"); err == nil {
-		for i := 1; i <= num(a, "Count"); i++ {
+		for i, n := 1, num(a, "Count"); i <= n; i++ {
 			if at, err := call(a, "Item", i); err == nil {
 				m.Anhaenge = append(m.Anhaenge, Attachment{Nr: i, Name: str(at, "FileName"), Groesse: int64(num(at, "Size"))})
 				at.Release()
@@ -537,18 +804,26 @@ func busyStatus(n int) string {
 }
 
 func (s *outlook) Events(from, to time.Time, max int) ([]Event, error) {
-	cal, err := call(s.ns, "GetDefaultFolder", olFolderCalendar)
+	return s.events(from, to, max, false)
+}
+
+// events: the appointments overlapping [from, to). busyOnly reads just what free/busy needs
+// (start, end, all day, busy status): four calls per appointment instead of about a dozen.
+func (s *outlook) events(from, to time.Time, max int, busyOnly bool) ([]Event, error) {
+	cal, err := s.defaultFolder(olFolderCalendar)
 	if err != nil {
-		return nil, outlookFailure(err)
+		return nil, err
 	}
-	defer cal.Release()
-	calName := str(cal, "Name")
-	list, err := s.eventsBy(cal, calName, eventFilter(from, to), from, to, max)
+	calName := ""
+	if !busyOnly {
+		calName = str(cal, "Name")
+	}
+	list, err := s.eventsBy(cal, calName, eventFilter(from, to), from, to, max, busyOnly)
 	if err == nil && len(list) > 0 {
 		return list, nil
 	}
 	// a Jet date Outlook could not read, or read otherwise than meant: the same span in DASL
-	again, err2 := s.eventsBy(cal, calName, eventFilterDASL(from, to), from, to, max)
+	again, err2 := s.eventsBy(cal, calName, eventFilterDASL(from, to), from, to, max, busyOnly)
 	if err2 == nil {
 		return again, nil
 	}
@@ -559,7 +834,7 @@ func (s *outlook) Events(from, to time.Time, max int) ([]Event, error) {
 }
 
 // eventsBy: the events of one Restrict filter that overlap [from, to), at most max.
-func (s *outlook) eventsBy(cal dispatch, calName, filter string, from, to time.Time, max int) ([]Event, error) {
+func (s *outlook) eventsBy(cal dispatch, calName, filter string, from, to time.Time, max int, busyOnly bool) ([]Event, error) {
 	// A fresh Items each time. Order matters: Sort by Start, then IncludeRecurrences, then
 	// Restrict – otherwise a recurring series counts once (or without end).
 	items, err := get(cal, "Items")
@@ -587,7 +862,15 @@ func (s *outlook) eventsBy(cal dispatch, calName, filter string, from, to time.T
 			break
 		}
 		// the span checked here too: a filter Outlook read otherwise must not bring other days
-		if end.After(from) || (end.IsZero() && !start.Before(from)) {
+		overlaps := end.After(from) || (end.IsZero() && !start.Before(from))
+		if overlaps && busyOnly {
+			// what busyOf reads; all-day appointments do not block (busyOf skips them)
+			e := Event{Beginn: isoTime(start), Ende: isoTime(end), Ganztags: flag(item, "AllDayEvent")}
+			if !e.Ganztags {
+				e.Status = busyStatus(num(item, "BusyStatus"))
+			}
+			list = append(list, e)
+		} else if overlaps {
 			e := Event{ID: str(item, "EntryID"), Beginn: isoTime(start), Ende: isoTime(end), Ganztags: flag(item, "AllDayEvent"),
 				Betreff: str(item, "Subject"), Ort: str(item, "Location"), Organisator: str(item, "Organizer"),
 				Status: busyStatus(num(item, "BusyStatus")), Kalender: calName, Serie: flag(item, "IsRecurring")}
@@ -617,9 +900,11 @@ func setProp(d dispatch, name string, value any) error {
 }
 
 // FreeBusy: own calendar from the events, others from Exchange through Recipient.FreeBusy
-// (30-minute steps from midnight of the first day, one character each).
+// (30-minute steps from midnight of the first day, one character each). Not Recipient.FreeBusy
+// for oneself as well: it rounds to 30 minutes, counts all-day appointments, asks Exchange (not
+// the offline copy) and so would give other free times than `kalender termine` shows.
 func (s *outlook) FreeBusy(people []string, from, to time.Time) (map[string][]Busy, error) {
-	events, err := s.Events(from, to, 1000)
+	events, err := s.events(from, to, 1000, true)
 	if err != nil {
 		return nil, err
 	}

@@ -68,9 +68,90 @@ func wrap(v *ole.VARIANT) any {
 	if v.VT == ole.VT_DATE {
 		return oleDate(*(*float64)(unsafe.Pointer(&v.Val)))
 	}
+	if v.VT&ole.VT_ARRAY != 0 {
+		out := arrayOf(v)
+		_ = v.Clear()
+		return out
+	}
 	val := v.Value()
 	_ = v.Clear()
 	return val
+}
+
+// The SAFEARRAY calls straight from oleaut32: go-ole's SafeArray struct has a 32-bit data pointer
+// and its element access knows only one dimension, Table.GetArray gives two.
+var (
+	oleaut32           = windows.NewLazySystemDLL("oleaut32.dll")
+	procArrayGetDim    = oleaut32.NewProc("SafeArrayGetDim")
+	procArrayLBound    = oleaut32.NewProc("SafeArrayGetLBound")
+	procArrayUBound    = oleaut32.NewProc("SafeArrayGetUBound")
+	procArrayGetVt     = oleaut32.NewProc("SafeArrayGetVartype")
+	procArrayGetElemnt = oleaut32.NewProc("SafeArrayGetElement")
+)
+
+func arrayBounds(psa uintptr, dim uint32) (lo, hi int32, ok bool) {
+	if r, _, _ := procArrayLBound.Call(psa, uintptr(dim), uintptr(unsafe.Pointer(&lo))); r != 0 {
+		return 0, 0, false
+	}
+	if r, _, _ := procArrayUBound.Call(psa, uintptr(dim), uintptr(unsafe.Pointer(&hi))); r != 0 {
+		return 0, 0, false
+	}
+	return lo, hi, true
+}
+
+// arrayOf: a SAFEARRAY of VARIANTs as Go values – two dimensions (Table.GetArray: rows, then
+// columns) as [][]any, one as []any; nil for anything else (binary values are not asked for).
+// The indices go to SafeArrayGetElement in dimension order (first dimension first), as
+// comtypes and pywin32 pass them.
+func arrayOf(v *ole.VARIANT) any {
+	p := *(*unsafe.Pointer)(unsafe.Pointer(&v.Val)) // parray, or with VT_BYREF a pointer to it
+	if v.VT&ole.VT_BYREF != 0 && p != nil {
+		p = *(*unsafe.Pointer)(p)
+	}
+	if p == nil || procArrayGetDim.Find() != nil {
+		return nil
+	}
+	psa := uintptr(p)
+	var vt uint16
+	if r, _, _ := procArrayGetVt.Call(psa, uintptr(unsafe.Pointer(&vt))); r != 0 || ole.VT(vt) != ole.VT_VARIANT {
+		return nil
+	}
+	element := func(idx []int32) any {
+		var e ole.VARIANT
+		if r, _, _ := procArrayGetElemnt.Call(psa, uintptr(unsafe.Pointer(&idx[0])), uintptr(unsafe.Pointer(&e))); r != 0 {
+			return nil
+		}
+		return wrap(&e) // a copy: wrap clears it (or hands an object over)
+	}
+	dims, _, _ := procArrayGetDim.Call(psa)
+	switch dims {
+	case 1:
+		lo, hi, ok := arrayBounds(psa, 1)
+		if !ok {
+			return nil
+		}
+		out := make([]any, 0, max(0, int(hi-lo+1)))
+		for i := lo; i <= hi; i++ {
+			out = append(out, element([]int32{i}))
+		}
+		return out
+	case 2:
+		rlo, rhi, ok1 := arrayBounds(psa, 1)
+		clo, chi, ok2 := arrayBounds(psa, 2)
+		if !ok1 || !ok2 {
+			return nil
+		}
+		out := make([][]any, 0, max(0, int(rhi-rlo+1)))
+		for r := rlo; r <= rhi; r++ {
+			row := make([]any, 0, max(0, int(chi-clo+1)))
+			for c := clo; c <= chi; c++ {
+				row = append(row, element([]int32{r, c}))
+			}
+			out = append(out, row)
+		}
+		return out
+	}
+	return nil
 }
 
 func comError(name string, err error) error {

@@ -390,11 +390,11 @@ tambas-konnektor. Python schied aus: die gemeinsame Umgebung hat weder `pywin32`
 |---|---|---|---|
 | `pruefen` | Konten, Postfächer, offline? | Konten, Ordner, Kalenderfreigabe | Anmeldung, Ordner, Kalender |
 | `mail ordner` | 2 Ebenen | alle Ordner aller Konten | 100 Ordner |
-| `mail suchen --von --betreff --text --seit --bis --ordner --ungelesen --vorschau --max` | DASL-Filter (UTC), neueste zuerst | AppleScript in Blöcken zu 100, neueste zuerst | Datum im Filter, Rest im Programm (≤ 500 geprüft) |
+| `mail suchen --von --betreff --text --seit --bis --ordner --ungelesen --vorschau --max` | DASL-Filter (UTC) in `Folder.GetTable`, neueste zuerst (10.1) | AppleScript in Blöcken zu 100, neueste zuerst | Datum im Filter, Rest im Programm (≤ 500 geprüft) |
 | `mail lesen <id> [--max-zeichen]` | `GetItemFromID`, Text, Anhänge | Text, Empfänger, Anhänge | Text (`Prefer: text`) |
 | `mail anhang <id> --nr --ziel` | `SaveAsFile` | `save … in` | `$value` |
 | `kalender termine --von --bis --max` | Serien aufgelöst (`Sort`, `IncludeRecurrences`, `Restrict`; Datum im Jet-Filter im Format der Windows-Region, ohne Treffer DASL in UTC) | EventKit | `calendarView` |
-| `kalender frei --personen --dauer --beginn --ende` | eigene + `Recipient.FreeBusy` | nur eigene | eigene + `getSchedule` |
+| `kalender frei --personen --dauer --beginn --ende` | eigene (nur Beginn, Ende, Ganztägig, Status) + `Recipient.FreeBusy` | nur eigene | eigene + `getSchedule` |
 | `anmelden [--geraetecode]`, `abmelden` | – | – | Browser mit PKCE / Gerätecode |
 | `selbsttest [--personen]` | alle Lesewege, nur Zahlen | ebenso | ebenso |
 
@@ -414,6 +414,66 @@ Reihenfolge `Sort` → `IncludeRecurrences` → `Restrict`, Frei/Gebucht, Fehler
 die Freigabe ist hier noch nicht erteilt, und die Frage von macOS sollte nicht ungefragt auf dem
 Bildschirm erscheinen (`BRAIN_MAIL_NICHT_FRAGEN=1` verhindert sie). **Ungeprüft:** alles unter
 Windows, Graph gegen Microsoft, EventKit mit Freigabe, `mail anhang`.
+
+### 10.1 Tempo unter Windows (brain-mail 1.2.0)
+
+Outlook läuft in einem eigenen Prozess; jedes `Get`/`Call` über COM ist ein Aufruf über die
+Prozessgrenze, und ein Element über `Items.GetNext` zu holen öffnet die Mail im Speicher von Outlook.
+Bis 1.1.6 kostete ein Treffer von `mail suchen` so ein Öffnen und rund 15 Aufrufe (Class, EntryID,
+ReceivedTime, Absender ×3, bei Exchange-Absendern Sender → GetExchangeUser → PrimarySmtpAddress,
+Subject, UnRead, Attachments, Count, GetNext, Freigaben). Was sich geändert hat, je Fall:
+
+| Fall (Befehl) | vorher | ab 1.2.0 | Erwartung |
+|---|---|---|---|
+| Letzte N Mails, Suche nach Absender/Betreff/Text, Zeitraum, ungelesen (`mail suchen`) | `Items.Restrict` + `Sort`, dann Mail für Mail | `Folder.GetTable(DASL, olUserItems)`, `Columns.RemoveAll/Add` (EntryID, Subject, SenderName, Absenderadresse und -typ, ReceivedTime, UnRead, MessageClass, `PR_HASATTACH`, `PR_SENDER_SMTP_ADDRESS`), `Sort`, `GetArray(N)` | rund 10 Aufrufe für die ganze Seite statt ~15 je Treffer; Mails werden nur noch geöffnet für `--vorschau`, für die Zahl der Anhänge bei Mails mit Anhang und für Exchange-Absender ohne SMTP-Adresse in der Mail (je Absender einmal) |
+| Ungelesene (`mail suchen --ungelesen`) | Suche | zuerst `Folder.UnReadItemCount`; 0 → leere Antwort nach einem Aufruf | ein Aufruf, wenn nichts ungelesen ist |
+| Mails mit Anhang | `Attachments.Count` je Treffer | Spalte `PR_HASATTACH`, Zahl nur bei Mails mit Anhang | ohne Anhang kein Öffnen |
+| Eine Mail lesen (`mail lesen`) | `GetItemFromID` | ebenso; `Attachments.Count` einmal statt je Schleifenrunde | kleiner Gewinn |
+| Ordner (`mail ordner`) | `Folders.Count` je Schleifenrunde | einmal je Ebene; Postfach-Wurzel einmal je Lauf | weniger Aufrufe je Ordner |
+| Termine, Serien (`kalender termine`) | `Sort[Start]` → `IncludeRecurrences` → `Restrict` | unverändert (die Tabelle löst Serien nicht auf); Kalenderordner einmal je Lauf | gleich |
+| Freie Zeiten (`kalender frei`) | alle Felder jedes Termins | nur Start, End, AllDayEvent, BusyStatus (Ganztägiges ohne Status) | ~4 statt ~13 Aufrufe je Termin |
+
+**Gleiches JSON:** Die Tests vergleichen für zehn Abfragen das JSON des Tabellenwegs mit dem des alten
+Wegs (`brain-mail/outlook_table_test.go`). Zwei bewusste Annahmen: `PR_SENDER_SMTP_ADDRESS` ist die
+Adresse, die auch das Adressbuch nennt; und die Anhangszahl folgt `PR_HASATTACH` – eine Mail mit nur
+eingebetteten Bildern (Logo in der Signatur) kann jetzt ohne `anhaenge` erscheinen, wo vorher 1 stand.
+`MessageClass` ersetzt `Class` (die Tabelle kennt `Class` nicht): `IPM.Note`, `IPM.Note.*` und
+`IPM.Schedule.Meeting.Request` zählen wie bisher `olMail` und `olMeetingRequest`.
+
+**Rückfall:** Lehnt Outlook `GetTable`, eine Spalte oder `GetArray` ab, oder passt eine Zeile nicht zu
+den Spalten (falsche Länge, keine EntryID, UnRead kein Ja/Nein, ReceivedTime kein Datum – so fiele auch
+ein vertauschtes Feld aus Zeilen und Spalten auf), sucht brain-mail wie bisher über `Items`. Das
+zweidimensionale Feld von `GetArray` liest der Windows-Teil direkt über `oleaut32`
+(`SafeArrayGetElement`, Indizes in der Reihenfolge der Dimensionen wie comtypes und pywin32), weil
+go-ole nur eindimensionale Felder kennt.
+
+**Bewusst nicht:**
+- *Volltext (`ci_phrasematch`/`ci_startswith`) bei `Store.IsInstantSearchEnabled`:* Der Suchindex
+  findet Wörter und Wortanfänge, `LIKE '%x%'` Teilzeichen (»bau« in »Musterbau«). Mit dem Index gäbe
+  `--text` andere Treffer als bisher und als Apple und Graph; `LIKE` wertet Outlook ohnehin im eigenen
+  Speicher aus (keine Aufrufe je Mail), über die Mails des Zeitraums (ohne `--seit` 30 Tage). Erst
+  wenn win-test zeigt, dass der Filter selbst die Zeit kostet, lohnt der Index (dann als zusätzlicher
+  Weg für den Mailtext, nicht als Ersatz).
+- *`Application.AdvancedSearch` über alle Ordner:* asynchron, das Ergebnis kommt nur über das Ereignis
+  `AdvancedSearchComplete` – dafür bräuchte brain-mail eine Ereignisschnittstelle (IDispatch-Sink über
+  go-ole) und eine Nachrichtenschleife. Kein Befehl sucht heute über mehrere Ordner (`--ordner` nennt
+  einen). Kommt das, ist `GetTable` je Ordner der einfachere Weg (synchron, derselbe Code).
+- *Eigene freie Zeiten über `Recipient.FreeBusy` des eigenen Kontos:* ein Aufruf, aber in
+  30-Minuten-Schritten, mit ganztägigen Terminen als belegt und vom Exchange-Server statt aus der
+  Offline-Kopie – andere freie Zeiten als `kalender termine` zeigt.
+- *`Items.SetColumns` im Kalender:* verträgt sich laut Microsoft nicht mit allen Eigenschaften
+  (Recipients) und mit aufgelösten Serien nicht verlässlich; ohne Windows nicht prüfbar.
+- Threads (`ConversationID`), markierte Mails, Termine einer Person, Suche über Ordner: dafür gibt es
+  keine eigenen Befehle oder Felder; Befehle und JSON bleiben gleich. Das Modell nutzt `mail suchen`
+  mit `--betreff`/`--von`/`--ordner` und `kalender termine` – beides jetzt schneller.
+
+**Nur win-test kann messen:** die Zeit je Befehl gegen 1.1.6 bei 20 000 Mails / 2 000 Terminen
+(`selbsttest` zeigt Sekunden je Schritt), ob Outlook klassisch alle Spalten nimmt und `GetArray` wirklich
+Zeilen × Spalten liefert (sonst greift der Rückfall; `selbsttest` nennt im Schritt »mail suchen« den
+`weg`: `tabelle` oder `items`),
+ob die Object-Model-Guard-Frage beim Tabellenweg anders erscheint, und wie oft Exchange-Mails ohne
+`PR_SENDER_SMTP_ADDRESS` kommen (privates Microsoft-Konto auf win-test: SMTP-Absender, dieser Fall
+kommt dort kaum vor).
 
 ## 11. Testablauf auf den Test-VMs
 

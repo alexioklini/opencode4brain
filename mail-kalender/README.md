@@ -96,6 +96,19 @@ Zeile `{"ok":false,"art":…,"fehler":"…"}`, Exit-Code 2 (Eingabe), 3 (Quelle 
 nicht angemeldet), 4 (nicht gefunden), 1 (sonst). `brain-mail selbsttest` prüft alle Lesewege und
 zeigt nur Zahlen, Feldnamen und Sekunden.
 
+**Unter Windows schneller (ab 1.2.0):** Jeder Zugriff auf Outlook ist ein Aufruf in dessen Prozess.
+`mail suchen` liest deshalb nicht mehr Mail für Mail über `Items` (rund 15 Aufrufe und ein Öffnen je
+Treffer), sondern über die Tabelle des Ordners (`Folder.GetTable` mit demselben DASL-Filter, nur die
+nötigen Spalten, `Sort`, alle Zeilen mit einem `GetArray`). Geöffnet wird eine Mail nur noch für
+`--vorschau`, für die Zahl der Anhänge (nur bei Mails mit Anhang, `PR_HASATTACH`) und für die
+SMTP-Adresse eines Exchange-Absenders, wenn die Mail sie nicht trägt (`PR_SENDER_SMTP_ADDRESS`, je
+Absender einmal). `--ungelesen` in einem Ordner ohne Ungelesenes antwortet nach einem Aufruf
+(`UnReadItemCount`). `kalender frei` liest für den eigenen Kalender nur Beginn, Ende, Ganztägig und
+Status. Standardordner holt brain-mail einmal je Lauf. Befehle und JSON bleiben gleich; einzige
+Abweichung: eine Mail, die nur Bilder im Text hat (Logo in der Signatur), kann jetzt ohne Anhangszahl
+erscheinen. Lehnt Outlook die Tabelle ab oder liefert sie anders als erwartet, sucht brain-mail wie
+bisher über `Items` (`selbsttest` nennt den `weg`: `tabelle` oder `items`). Gründe und was nur win-test messen kann: `docs/plan-mail-kalender.md`, 10.1.
+
 **Auf dem Mac (seit 1.1.2, dauerhaft laufend seit 1.1.3):** Die Skripte für Mail (AppleScript) und
 Kalender (EventKit über JXA) laufen als Kind von Brain Setup. Seit 1.1.3 schickt brain-mail jedes Skript an
 die Menüleisten-App, die ohnehin ab der Anmeldung läuft (Socket `~/.brain-setup/zugriff/apple.sock`, nur
