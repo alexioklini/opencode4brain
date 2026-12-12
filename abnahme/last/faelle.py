@@ -96,8 +96,13 @@ def c_vor(app, rep, fall):
     with M.Fence():
         _, code, st = M.bm(["pruefen"], 120)
         st = st if isinstance(st, dict) else {}
-        if not rep.check("pruefen", "bereit", "bereit" if st.get("bereit") else (st.get("fehler") or st.get("art") or "nicht bereit"),
-                         code == 0 and bool(st.get("bereit")), component="script"):
+        # win-test: the profile »Brain-Last« has only an Outlook data file (.pst), no account – on
+        # purpose, nothing syncs. brain-mail calls Outlook without an account not ready
+        # (Konten 0, Hinweis »kein Konto«), but reads the data file all the same (Beta 128).
+        pst_only = runner.PLATFORM == "windows" and st.get("konten") == 0 and (st.get("ordner") or 0) >= 1
+        if not rep.check("pruefen", "bereit", "bereit" if st.get("bereit") else
+                         "Outlook-Datendatei ohne Konto" if pst_only else (st.get("fehler") or st.get("art") or "nicht bereit"),
+                         code == 0 and (bool(st.get("bereit")) or pst_only), component="script"):
             return {"pruefen": st.get("art")}
         rep.check("Testsperre", "auf Brain-Last", st.get("abnahme") or "unbekannt", bool(st.get("abnahme")), component="script")
         ok, what = loaded()

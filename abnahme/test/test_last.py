@@ -105,6 +105,21 @@ class Step(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Lastdaten nicht da", result["skipped"])
 
+    def test_windows_data_file_without_account_counts_as_ready(self):
+        saved = runner.PLATFORM
+        try:
+            runner.PLATFORM = "windows"
+            pst = {"ok": True, "bereit": False, "konten": 0, "ordner": 1, "abnahme": "an"}
+            code, result, _, _ = self.run_case("vor-last", {"pruefen": (0.1, 0, pst)})
+            self.assertEqual(code, 0, result["reasons"])
+            code, result, _, _ = self.run_case("vor-last", {"pruefen": (0.1, 0, dict(pst, ordner=0))})
+            self.assertEqual(code, 1)
+            runner.PLATFORM = "mac"
+            code, result, _, _ = self.run_case("vor-last", {"pruefen": (0.1, 0, pst)})
+            self.assertEqual(code, 1)
+        finally:
+            runner.PLATFORM = saved
+
     def test_reading_takes_the_id_of_a_search_hit(self):
         answers = {"mail suchen": (0.2, 0, {"ok": True, "treffer": [{"id": "o42"}]}),
                    "mail lesen o42": (0.3, 0, {"ok": True, "betreff": "[ABN-MK] x"})}
