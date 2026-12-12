@@ -332,6 +332,7 @@ class GroupPlanTest(unittest.TestCase):
         self.assertNotIn("/v1/tests/plans/8/finish", paths)                       # the VMs still run their part
         units = [c[2] for c in r.calls if c[1] == "/v1/tests/units"]
         self.assertEqual(units[0]["planned_suites"], ["setup-wissen", "wiki"])
+        self.assertTrue(all(u["serial"] == "112" for u in units))                # the beta goes with the unit run
         self.assertEqual(paths.count("/v1/tests/plans"), 2)                       # no own unit plan
 
 

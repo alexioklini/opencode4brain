@@ -492,7 +492,8 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
   abgebrochen; auf der Seite „Abschließen“ / „Abbrechen“); was dann kein Ergebnis hat, heißt „nicht
   gelaufen“. Eine zweite Ankündigung derselben Gruppe für denselben Stand bekommt den offenen Plan
   zurück. Am Ende eines `--gruppe`-Laufs schließt `testbericht.py` den Plan ab, wenn damit jeder
-  Eintrag ein Ergebnis hat (sonst bleibt er offen). Übersprungene Unit-Tests gehen mit ihrem Grund
+  Eintrag ein Ergebnis hat (sonst bleibt er offen). `--stand` geht seit Router 0.1.299 mit dem
+  Unit-Lauf; der Router zählt ihn dann nur für die Pläne dieses Stands. Übersprungene Unit-Tests gehen mit ihrem Grund
   (Go: Text von `t.Skip`, Python: `skipped '…'`, Node: `# SKIP …`), ein übersprungener
   Abnahme-Fall mit seinem (`reason`). Welche Suiten dazu
   gehören, pflegt ein Admin an der Gruppe auf der Seite „Tests“, nicht hier. Unbekannte Gruppe:

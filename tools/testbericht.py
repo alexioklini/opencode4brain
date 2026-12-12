@@ -11,7 +11,9 @@ predefined test and the acceptance protocol.
                                                           »Abnahme«: the router builds the plan »Abnahme ·
                                                           Beta 112« from the group's suites (router >=
                                                           0.1.297), then the group's unit suites run live
-                                                          in it; --nur-plan only announces
+                                                          in it; --nur-plan only announces. --stand goes
+                                                          with the unit run (router >= 0.1.299 counts it
+                                                          only for the plans of that beta)
     python3 tools/testbericht.py --plan "Kurze Abnahme Beta 111" --stand 111
                                                           announce the release check from bereiche.json
                                                           (every -kurz area on every VM, all unit suites)
@@ -511,7 +513,8 @@ class Live:
         if self.own_plan:
             try:
                 answer = self.router.send("POST", "/v1/tests/plans", {
-                    "label": "Unit-Tests %s" % (self.head["commit"] or self.head["host"]), "serial": "",
+                    "label": "Unit-Tests %s" % (self.head["commit"] or self.head["host"]),
+                    "serial": self.head.get("serial", ""),
                     "items": [{"kind": "unit", "ref": name, "vm": ""} for name in self.planned]})
                 self.plan = answer["plan"]
                 refs = unit_refs(answer)
@@ -627,7 +630,7 @@ def main(argv=None):
     p.add_argument("--nur-plan", action="store_true", help="mit --gruppe: nur ankündigen, keine Unit-Tests")
     p.add_argument("--plan", default="", metavar="NAME",
                    help="nur ankündigen, was laufen wird: jede Kurz-Suite der Abnahme auf jeder VM und alle Unit-Suiten")
-    p.add_argument("--stand", default="", help="der Beta-Stand des Plans (mit --gruppe oder --plan)")
+    p.add_argument("--stand", default="", help="der Beta-Stand des Plans (mit --gruppe oder --plan) und der Unit-Tests")
     p.add_argument("--voll", action="store_true", help="mit --plan: die vollen Suiten statt der kurzen")
     p.add_argument("--json", default="", help="die Meldung zusätzlich in diese Datei schreiben")
     p.add_argument("--schluessel", default=os.environ.get("TESTBERICHT_ORDNER", ""),
@@ -688,6 +691,10 @@ def main(argv=None):
             "platform": "mac" if sys.platform == "darwin" else "windows" if os.name == "nt" else "linux",
             "commit": git("rev-parse", "--short", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
             "versions": versions()}
+    if a.stand:
+        # the beta these unit tests are for: the router counts the run only for that beta's plans
+        # (router >= 0.1.299; an older one ignores it)
+        head["serial"] = a.stand
     jobs = [j for j in JOBS if not wanted or j["id"] in wanted] if not a.nur_katalog else []
     planned = [name for j in jobs for name, _ in job_suites(j)]
     if group_answer is not None:
