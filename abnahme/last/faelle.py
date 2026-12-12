@@ -98,8 +98,8 @@ def c_vor(app, rep, fall):
         st = st if isinstance(st, dict) else {}
         # win-test: the profile »Brain-Last« has only an Outlook data file (.pst), no account – on
         # purpose, nothing syncs. brain-mail calls Outlook without an account not ready
-        # (Konten 0, Hinweis »kein Konto«), but reads the data file all the same (Beta 128).
-        pst_only = runner.PLATFORM == "windows" and st.get("konten") == 0 and (st.get("ordner") or 0) >= 1
+        # (no »konten« in the answer, Hinweis »kein Konto«), but reads the data file all the same (Beta 128).
+        pst_only = runner.PLATFORM == "windows" and not st.get("konten") and (st.get("ordner") or 0) >= 1
         if not rep.check("pruefen", "bereit", "bereit" if st.get("bereit") else
                          "Outlook-Datendatei ohne Konto" if pst_only else (st.get("fehler") or st.get("art") or "nicht bereit"),
                          code == 0 and (bool(st.get("bereit")) or pst_only), component="script"):

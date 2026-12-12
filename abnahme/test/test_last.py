@@ -109,7 +109,8 @@ class Step(unittest.TestCase):
         saved = runner.PLATFORM
         try:
             runner.PLATFORM = "windows"
-            pst = {"ok": True, "bereit": False, "konten": 0, "ordner": 1, "abnahme": "an"}
+            # what brain-mail answers: »konten« left out when 0
+            pst = {"ok": True, "bereit": False, "ordner": 1, "hinweis": "In Outlook ist kein Konto eingerichtet.", "abnahme": "an"}
             code, result, _, _ = self.run_case("vor-last", {"pruefen": (0.1, 0, pst)})
             self.assertEqual(code, 0, result["reasons"])
             code, result, _, _ = self.run_case("vor-last", {"pruefen": (0.1, 0, dict(pst, ordner=0))})
