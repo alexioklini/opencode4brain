@@ -494,6 +494,48 @@ Apple Mail, sehr große Postfächer (dafür die Messung oben).
 | 2 | Entwürfe (`mail entwurf`, `kalender vorschlag`), nie senden; Hinweis in der App mit „In Outlook öffnen“ | Phase 1 im Einsatz |
 | 3 | `brain-mail mcp` mit Ereignissen `mail.neu`, `termin.bald` für Agenten-Auslöser; Graph als zweiter Weg, wenn die IT zustimmt | Entscheidung zu 8.5 (Pfad im Manifest) |
 
+## 12a. Richtung ab Phase 2 (Besitzer, 2026-12-12)
+
+Ziel: so viel wie möglich mit vorhandenen Programmen, brain-mail bleibt die eine Schnittstelle für
+den Skill (Sperre gegen eigene Wege des Modells und Nachweis je Chat bleiben gleich). Senden gehört
+dazu (mit Bestätigung je Mail).
+
+**Windows – Microsoft Graph.** Alle Postfächer der Bank liegen in Exchange Online; EWS am eigenen
+Exchange erreicht sie nicht, EWS in Exchange Online stellt Microsoft ab → verworfen.
+Vorschlag des Besitzers: [pi-dent-office](https://pi.dev/packages/pi-dent-office?name=outlook)
+(MIT, Graph für Mail/Kalender/Teams/SharePoint). Geprüft am 2026-12-12:
+
+| | Befund |
+|---|---|
+| Form | Erweiterung für den pi-Harness (ein Werkzeug `Office`), kein CLI – in opencode nicht direkt nutzbar |
+| Anmeldung | Gerätecode mit Microsofts öffentlichem Client „Microsoft Graph Command Line Tools“; in Banken oft per Conditional Access gesperrt; kein SSO |
+| Token | Datei `~/.pi/pi-dent/office/tokens.json` (0600), nicht im Windows-Anmeldeinformationsspeicher |
+| Umfang | Mail lesen/senden/antworten, Kalender anlegen/ändern/löschen/zusagen; keine Mail-Suche, keine Entwürfe; frei/belegt und Serien nicht beschrieben |
+| Reife | 0.2.0 vom 2026-12-02, 0 Sterne, ein Betreuer, Node ≥ 26 |
+
+Entscheidung offen; Vorschlag: Graph-Aufrufe und Rechte von pi-dent-office als Vorlage, Umsetzung
+in brain-mail mit eigener App-Registrierung je Organisation (öffentlicher Client, delegiert
+`Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `offline_access`), Anmeldung über WAM (SSO auf
+Entra-/Hybrid-Geräten), Token im Windows-Speicher; Outlook COM bleibt Rückfall. Vorher Bank-IT 14.3.
+
+**Mac – IMAP/SMTP + CalDAV mit app-spezifischem Passwort.** Vorschlag des Besitzers: Mail über
+IMAP/SMTP (`imap.mail.me.com:993`, `smtp.mail.me.com:587`), übriges iCloud samt Kalender über
+[icloud-cli-tools](https://pypi.org/project/icloud-cli-tools/). Geprüft am 2026-12-12:
+icloud-cli-tools ist nur für Linux, Alpha (0.1.3, ein Betreuer), ohne Mail, und nutzt Apples
+inoffizielle Web-Schnittstelle (pyicloud, Apple-ID-Passwort + 2FA; mit „Erweiterter
+Datenschutz“ nicht nutzbar) → nicht geeignet.
+Vorschlag stattdessen (noch zu prüfen: Version, Lizenz, JSON-Ausgabe, Schlüsselbund):
+
+| Teil | Programm | Anmeldung |
+|---|---|---|
+| Mail lesen und senden | himalaya (Rust-CLI, IMAP/SMTP) | app-spezifisches Passwort im macOS-Schlüsselbund |
+| Kalender, frei/belegt | CalDAV (`caldav.icloud.com`), Python-Bibliothek `caldav` bzw. CLI `plann` | dasselbe Passwort |
+
+Vorteil: keine macOS-Zugriffsfragen, keine Hilfs-App, auch ohne eingerichtetes Apple Mail.
+Nachteil: jede Person legt einmal ein app-spezifisches Passwort an (appleid.apple.com) und trägt es
+in Brain Agent ein; nur iCloud und andere IMAP-Konten (kein Exchange-Konto aus Apple Mail).
+Der heutige Weg über Apple Mail und EventKit bleibt, bis das steht.
+
 ## 13. Offene Fragen an den Besitzer
 
 1. Reicht Outlook COM als einziger Windows-Weg für Phase 1, oder soll Graph von Anfang an mit?
