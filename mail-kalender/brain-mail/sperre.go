@@ -64,6 +64,17 @@ func (s *fenced) Hinweis() string {
 
 func (s *fenced) marked(subject string) bool { return strings.Contains(subject, s.f.Marke) }
 
+// markedEvent: an appointment with the marker – on the Mac also only from the calendar of the
+// fence's name (mac.js: »Brain-Abnahme«, the load data: »Brain-Last«). mac-test, Beta 126: endless
+// weekly series of the load calendar »Brain-Last« carry the marker as well and came into the
+// acceptance's March 2031. Outlook keeps the test appointments in the default calendar.
+func (s *fenced) markedEvent(e Event) bool {
+	if !s.marked(e.Betreff) {
+		return false
+	}
+	return s.src == nil || s.src.Name() != "apple" || strings.EqualFold(strings.TrimSpace(e.Kalender), s.f.Ordner)
+}
+
 // Check and Folders: a source that can (Apple Mail) looks at the fenced folder alone – the
 // mailboxes of the owner's real accounts are not even counted.
 func (s *fenced) Check() (Status, error) {
@@ -157,7 +168,7 @@ func (s *fenced) Events(from, to time.Time, max int) ([]Event, error) {
 		}
 		all := true
 		for _, e := range list {
-			all = all && s.marked(e.Betreff)
+			all = all && s.markedEvent(e)
 		}
 		if all || len(list) < max {
 			return s.markedOnly(list, max), nil
@@ -173,7 +184,7 @@ func (s *fenced) Events(from, to time.Time, max int) ([]Event, error) {
 func (s *fenced) markedOnly(list []Event, max int) []Event {
 	out := []Event{}
 	for _, e := range list {
-		if s.marked(e.Betreff) && len(out) < max {
+		if s.markedEvent(e) && len(out) < max {
 			out = append(out, e)
 		}
 	}

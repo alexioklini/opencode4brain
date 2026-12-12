@@ -263,7 +263,9 @@ seine Vorbereitung im Gast selbst anlegt (nicht über den Skill) und die seine P
   Skript)«. Den Kalender entfernt `Cal.delete(Cal.calendars.byName(…))` (ein Element aus `whose()`
   scheitert mit -10000). Selbsttest gegen nachgebautes Mail und Kalender: `test/mac_js_fake.cjs`.
 - **Testsperre von brain-mail** (`<config>/mail-kalender/abnahme.json`, ab brain-mail 1.1.0): solange
-  sie liegt, sieht brain-mail nur den Ordner Brain-Abnahme und nur Mails und Termine mit der Marke;
+  sie liegt, sieht brain-mail nur den Ordner Brain-Abnahme und nur Mails und Termine mit der Marke (auf dem Mac nur
+  Termine aus dem Kalender gleichen Namens, ab brain-mail 1.2.3: die endlosen Serien des Lastkalenders
+  »Brain-Last« tragen die Marke auch und lagen im März 2031, Beta 126);
   Frei/Belegt anderer Personen geht nicht. Ohne Sperre (brain-mail 1.0.0) läuft kein Fall mit Mails.
   Die Sperre legt die Vorbereitung, die Prüfung nimmt sie weg.
 - **Freigabe von brain-mail** (ab brain-mail 1.1.4): brain-mail und Brain Setup arbeiten nur mit

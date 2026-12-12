@@ -194,3 +194,31 @@ func TestFenceEventsAsksForMaxFirst(t *testing.T) {
 		}
 	}
 }
+
+type appleCalendars struct{ realAndTest }
+
+func (*appleCalendars) Name() string { return "apple" }
+
+func (*appleCalendars) Events(from, to time.Time, max int) ([]Event, error) {
+	return []Event{
+		{Betreff: "Kundentermin [ABN-MK]", Kalender: "Brain-Abnahme"},
+		{Betreff: "Serie Fokuszeit [ABN-MK]", Kalender: "Brain-Last"}, // the load data's endless series
+		{Betreff: "Echter Termin", Kalender: "Brain-Abnahme"},
+	}, nil
+}
+
+// On the Mac the fence takes the appointments of its own calendar alone (mac-test, Beta 126: the
+// endless series of the load calendar »Brain-Last« came into the acceptance's March 2031).
+func TestFenceEventsOnlyFromTheFenceCalendarOnTheMac(t *testing.T) {
+	from := time.Date(2031, 3, 11, 0, 0, 0, 0, time.Local)
+	f := &fenced{src: &appleCalendars{}, f: fence{Ordner: "Brain-Abnahme", Marke: "ABN-MK"}}
+	got, err := f.Events(from, from.AddDate(0, 0, 2), 50)
+	if err != nil || len(got) != 1 || got[0].Kalender != "Brain-Abnahme" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// the load measurement fences its own calendar
+	f.f.Ordner = "brain-last"
+	if got, _ := f.Events(from, from.AddDate(0, 0, 2), 50); len(got) != 1 || got[0].Kalender != "Brain-Last" {
+		t.Fatalf("%+v", got)
+	}
+}
