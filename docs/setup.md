@@ -1570,7 +1570,7 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
   unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,
   `.opencode-ansichten-version`, `.opencode-make-it-click-version`, `.opencode-uebersetzungen-version`,
-  seit 0.24.3 `.opencode-mail-kalender-version`; erste Zeile = Version) oder `SKILL.md`
+  seit 0.24.3 `.opencode-mail-kalender-version` und `.opencode-tambas-version`; erste Zeile = Version) oder `SKILL.md`
   die Markierung von brain-setup trägt (`brain-agenten`). Alles andere ist „Eigene“.
   „Neu“ kopiert einen gewählten Ordner nach `<configDir>/skills/<name>` (Name aus `SKILL.md` oder vom Ordner,
   nur a–z, 0–9, Bindestrich; nie über einen vorhandenen). „Entfernen“ verschiebt nach
@@ -1723,6 +1723,11 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   `NSAppleEventsUsageDescription`, `NSCalendarsFullAccessUsageDescription` und `NSCalendarsUsageDescription`
   (`place_darwin.go`); die Fragen nennen die App „Brain Setup“. Plan, Wege, Testablauf:
   [`plan-mail-kalender.md`](plan-mail-kalender.md).
+- **TAMBAS** (seit 0.24.3 aus dem Plugin `opencode-tambas`, `tambas/`; bis Plugin 0.22.2 aus
+  opencode4brain): Skill `tambas` nur unter Windows, Vorgabe „Auf Anfrage“
+  (`faehigkeiten.skills.tambas`). Der Konnektor TAMBAS bleibt unter `config.settings` des Manifests
+  (`mcp.servers.tambas`): Ein Plugin kann in opencode 2.5.1 zwar einen MCP-Server eintragen, aber dort
+  ersetzt opencode `{file:…}` nicht, und diese Seite führt nur die Server aus `opencode.json`.
   Eigene Skills zeigen Namen und Beschreibung aus ihrer `SKILL.md`. Es zählen nur Skills aus
   `<configDir>/skills`; opencodes eigene (`skill://…`) erscheinen nirgends.
 - **Manifest** (optional): `"faehigkeiten": {"skills": {"<name>": {"mode": "always"}},

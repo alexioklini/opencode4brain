@@ -1,7 +1,7 @@
 package main
 
 // Queries on TAMBAS: the SQL Server's linked server (provider IBMDASQL) through OPENQUERY. Same
-// queries as the skill tambas (skills/tambas/scripts/tambas.py), here for many users at once: each
+// queries as the skill tambas (tambas/skills/tambas/scripts/tambas.py), here for many users at once: each
 // call opens a connection with the caller's login and reads only.
 
 import (

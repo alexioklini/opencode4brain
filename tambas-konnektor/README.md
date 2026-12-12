@@ -9,6 +9,8 @@ und Zugang auf jedem Gerät). Der Konnektor braucht auf dem Gerät nichts davon:
 Anmeldeart stehen zentral auf dem Server, die Geräte bekommen den Konnektor über das Manifest, und
 jede Person trägt in Brain Agent nur ihren eigenen Benutzer und ihr Passwort ein
 (**Konnektoren → TAMBAS → Zugangsdaten**). Hat ein Chat beides, nimmt das Modell den Konnektor.
+Den Skill bringt das Plugin [`tambas/`](../tambas/README.md) (opencode-tambas), den Konnektor das
+Manifest; den Dienst richtet die Bank-IT von Hand ein (unten).
 
 Version: `VERSION` (1.0.0). Programm in Go, eine Datei, ohne Python, ohne weitere Laufzeit.
 
@@ -111,7 +113,9 @@ Adresse auf `https://` ändern und prüfen, dass opencode auf den Geräten der i
 `{file:konnektor-zugang/tambas/…}`, ohne OAuth) und unter `faehigkeiten.connectors.tambas` den Eintrag
 mit Stufe `ask` und den Feldern Benutzer und Passwort. Die Geräte legen die Dateien leer an; die Person
 füllt sie in Brain Agent unter **Konnektoren → TAMBAS → Zugangsdaten**. Das Passwort zeigt das Fenster
-danach nie wieder an.
+danach nie wieder an. Der Eintrag bleibt im Manifest und nicht im Plugin `tambas/`: opencode 2.5.1 setzt
+`{file:…}` nur in `opencode.json` ein, und brain-setup führt unter „Konnektoren“ nur die Server von dort
+(geprüft am 12.12.2026, [`tambas/README.md`](../tambas/README.md)).
 
 ## Entwickeln
 
@@ -123,4 +127,4 @@ go run . run --config konnektor.json   # auf dem Mac ohne ODBC-Treiber: nur Prot
 
 Der ODBC-Treiber (`github.com/alexbrainman/odbc`) ruft unter Windows `odbc32.dll` direkt auf (ohne cgo)
 und kennt nur x86/x64; Windows auf ARM führt das x64-Programm emuliert aus. `wissen/` ist eine Kopie von
-`skills/tambas/references/` – bei Änderungen dort mitziehen (ein Test prüft das).
+`tambas/skills/tambas/references/` – bei Änderungen dort mitziehen (ein Test prüft das).

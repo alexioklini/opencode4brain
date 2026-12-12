@@ -8,6 +8,7 @@
 //                             and release/opencode-konnektoren-<version>.zip (from konnektoren/)
 //                             and release/opencode-uebersetzungen-<version>.zip (from uebersetzungen/)
 //                             and release/opencode-mail-kalender-<version>.zip (from mail-kalender/)
+//                             and release/opencode-tambas-<version>.zip (from tambas/)
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync as writeDirect } from "node:fs"
 import path from "node:path"
@@ -52,6 +53,8 @@ const copyTree = (from, to) => {
     else writeFileSync(path.join(to, entry.name), readFileSync(path.join(from, entry.name)))
   }
 }
+// Fresh each time: a skill that moved to a plugin of its own (tambas) must not stay in dist/.
+rmSync(path.join(out, "skills"), { recursive: true, force: true })
 copyTree(path.join(root, "skills"), path.join(out, "skills"))
 writeFileSync(path.join(out, "skills", "office-files", "scripts", "msg_extract.py"),
   readFileSync(path.join(root, "wiki", "skills", "llm-wiki", "scripts", "msg_extract.py")))
@@ -93,11 +96,11 @@ if (process.argv.includes("--zip")) {
   rmSync(stage, { recursive: true, force: true })
   console.log("zipped", zip)
 
-  // The wiki, make-it-click, ansichten, konnektoren, uebersetzungen and mail-kalender are packages of their
-  // own (wiki/, make-it-click/, ansichten/, konnektoren/, uebersetzungen/, mail-kalender/) with their own version and zip. Their files list is what a Git install gets, so the zip carries
+  // The wiki, make-it-click, ansichten, konnektoren, uebersetzungen, mail-kalender and tambas are packages of
+  // their own (wiki/, make-it-click/, ansichten/, konnektoren/, uebersetzungen/, mail-kalender/, tambas/) with their own version and zip. Their files list is what a Git install gets, so the zip carries
   // the same set. konnektoren/ keeps its two built halves in Git: they must be what its src/ gives.
   execFileSync("node", [path.join(root, "konnektoren", "build.mjs"), "--check"], { stdio: "inherit" })
-  for (const folder of ["wiki", "make-it-click", "ansichten", "konnektoren", "uebersetzungen", "mail-kalender"]) {
+  for (const folder of ["wiki", "make-it-click", "ansichten", "konnektoren", "uebersetzungen", "mail-kalender", "tambas"]) {
     const own = path.join(root, folder)
     const part = JSON.parse(readFileSync(path.join(own, "package.json"), "utf8"))
     for (const entry of ["package.json", ...part.files]) {

@@ -17,10 +17,12 @@ import { fileURLToPath } from "node:url"
 
 const OFFICE_REPO = "alexioklini/opencode4brain"
 // office-files reads and changes files; office-create builds new designed documents from Markdown;
-// infografik draws graphics as SVG and renders them (resvg_py, typst); tambas queries the core
-// banking system (Windows only: SQL Server through ODBC). All run on the office Python.
-const OFFICE_SKILLS = ["office-files", "office-create", "infografik", "tambas"]
-const OFFICE_SKILL_PLATFORMS = { tambas: ["win32"] }
+// infografik draws graphics as SVG and renders them (resvg_py, typst). All run on the office Python.
+const OFFICE_SKILLS = ["office-files", "office-create", "infografik"]
+const OFFICE_SKILL_PLATFORMS = {}
+// Skills this plugin shipped once and that now come from a plugin of their own (tambas: the plugin
+// opencode-tambas since 0.22.3). The copy written here – our marker, none of the new plugin – goes.
+const OFFICE_MOVED_SKILLS = { tambas: ".opencode-tambas-version" }
 const OFFICE_MODULES = "markitdown, docx, openpyxl, xlsxwriter, pptx, pypdf, pdfplumber, reportlab, extract_msg, striprtf, typst, resvg_py"
 
 // Windows on ARM takes the x64 packages: Windows 11 runs them through its emulation, and some
@@ -104,6 +106,22 @@ function officeInstallSkill(options = {}) {
   return { ...results[0], changed: results.some((result) => result.changed) }
 }
 
+/** Removes the copies of skills that moved to a plugin of their own; a copy of that plugin stays. */
+function officeRetireMovedSkills({ config = officeConfigDir() } = {}) {
+  const removed = []
+  for (const [name, marker] of Object.entries(OFFICE_MOVED_SKILLS)) {
+    const target = path.join(config, "skills", name)
+    if (!fs.existsSync(path.join(target, ".opencode4brain-version")) || fs.existsSync(path.join(target, marker))) continue
+    try {
+      fs.rmSync(target, OFFICE_REMOVE)
+      removed.push(name)
+    } catch {
+      // Locked (Windows): the next start tries again.
+    }
+  }
+  return removed
+}
+
 // The shell the skills are written for: "posix" (macOS, Linux), "bash" (Git Bash on Windows) or
 // "powershell" (Windows without it).
 function officeShell(platform = process.platform, env = process.env) {
@@ -146,7 +164,6 @@ function officeInstallOneSkill(name, { root, config = officeConfigDir(), envDir 
     .replaceAll("__DOC2MD__", quote(path.join(target, "scripts", "doc2md.py")))
     .replaceAll("__MKDOC__", quote(path.join(target, "scripts", "mkdoc.py")))
     .replaceAll("__RENDER__", quote(path.join(target, "scripts", "render.py")))
-    .replaceAll("__TAMBAS__", quote(path.join(target, "scripts", "tambas.py")))
     .replaceAll("__STATUS__", officeSlashes(path.join(envDir, "status.json"), platform))
   if (shell === "powershell") {
     // Seen in a chat on Windows: `a && b` is no PowerShell (5.1), and a quoted path alone is a string, not a call.
@@ -463,6 +480,7 @@ function officeStart(option, env = process.env) {
   const envDir = officeEnvDir(env)
   try {
     officeInstallSkill({ root, config: officeConfigDir(env), envDir })
+    officeRetireMovedSkills({ config: officeConfigDir(env) })
   } catch {
     // A missing skill only means the model does not know about the environment.
   }
@@ -472,5 +490,5 @@ function officeStart(option, env = process.env) {
 
 export const office = {
   platform: officePlatform, envDir: officeEnvDir, interpreter: officeInterpreter, needed: officeNeeded,
-  installSkill: officeInstallSkill, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
+  installSkill: officeInstallSkill, retireMovedSkills: officeRetireMovedSkills, shell: officeShell, shellPath: officeShellPath, ensure: officeEnsure, compare: officeCompare, packages: OFFICE_PACKAGES,
 }

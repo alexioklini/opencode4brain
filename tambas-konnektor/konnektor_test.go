@@ -291,9 +291,9 @@ func TestManifest(t *testing.T) {
 func TestKnowledgeAsInTheSkill(t *testing.T) {
 	for _, f := range []string{"katalog.md", "beispiele.sql"} {
 		a, _ := os.ReadFile("wissen/" + f)
-		b, err := os.ReadFile("../skills/tambas/references/" + f)
+		b, err := os.ReadFile("../tambas/skills/tambas/references/" + f)
 		if err != nil || !bytes.Equal(a, b) {
-			t.Errorf("wissen/%s differs from skills/tambas/references/%s", f, f)
+			t.Errorf("wissen/%s differs from tambas/skills/tambas/references/%s", f, f)
 		}
 	}
 }

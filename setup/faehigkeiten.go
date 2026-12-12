@@ -50,8 +50,8 @@ var (
 	capName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	// The marker files our plugins write beside a skill they copied; the first line is the version
 	// (src/office.js, wiki/server.js, ansichten/server.js, make-it-click/server.js, uebersetzungen/server.js,
-	// mail-kalender/server.js).
-	skillMarkers = []string{".opencode4brain-version", ".opencode-wiki-version", ".opencode-ansichten-version", ".opencode-make-it-click-version", ".opencode-uebersetzungen-version", ".opencode-mail-kalender-version"}
+	// mail-kalender/server.js, tambas/server.js).
+	skillMarkers = []string{".opencode4brain-version", ".opencode-wiki-version", ".opencode-ansichten-version", ".opencode-make-it-click-version", ".opencode-uebersetzungen-version", ".opencode-mail-kalender-version", ".opencode-tambas-version"}
 	skillMarkRE  = regexp.MustCompile(regexp.QuoteMeta(skillMark) + ` (\S+)`)
 	// The connectors that come centrally. None yet: the central list (plugin konnektoren/) fills it.
 	centralConnectors = map[string]bool{}

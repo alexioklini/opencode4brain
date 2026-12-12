@@ -119,12 +119,27 @@ test("the skill is copied with this machine's paths written into it", (t) => {
   assert.ok(!/__[A-Z0-9]+__/.test(files) && !/\\(?!n)/.test(files.split("\n").filter((line) => line.includes("python.exe")).join("\n")), "no backslash in a path")
   assert.ok(files.includes("C:/Users/Max Muster/AppData/Roaming/opencode/python-env/status.json"))
   assert.equal(fs.readFileSync(path.join(bash, "skills", "office-files", ".opencode4brain-version"), "utf8"), "1\n" + envDir + "\nbash\n")
-  // tambas (core banking through ODBC) only on Windows, with its script's path and pyodbc beside it
-  const tambas = fs.readFileSync(path.join(bash, "skills", "tambas", "SKILL.md"), "utf8")
-  assert.ok(!/__[A-Z0-9]+__/.test(tambas) && tambas.includes("/skills/tambas/scripts/tambas.py"), tambas.slice(0, 900))
-  assert.ok(fs.existsSync(path.join(bash, "skills", "tambas", "scripts", "vendor", "win_amd64", "pyodbc.cp312-win_amd64.pyd")))
-  assert.ok(!fs.existsSync(path.join(config, "skills", "tambas")), "tambas on macOS")
+  // tambas comes from the plugin opencode-tambas since 0.22.3: none here, on no platform
+  for (const dir of [config, windows, bash]) assert.ok(!fs.existsSync(path.join(dir, "skills", "tambas")), "tambas from opencode4brain")
+  assert.ok(!fs.existsSync(path.join(root, "dist", "skills", "tambas")), "tambas in dist/")
   for (const dir of [config, bash]) assert.ok(fs.existsSync(path.join(dir, "skills", "infografik", "SKILL.md")), "infografik")
+})
+
+test("the copy of tambas from 0.22.2 goes, a copy of the plugin opencode-tambas stays", () => {
+  const config = temp()
+  const skill = path.join(config, "skills", "tambas")
+  fs.mkdirSync(skill, { recursive: true })
+  fs.writeFileSync(path.join(skill, "SKILL.md"), "old")
+  fs.writeFileSync(path.join(skill, ".opencode4brain-version"), "0.22.2\n")
+  assert.deepEqual(office.retireMovedSkills({ config }), ["tambas"])
+  assert.ok(!fs.existsSync(skill))
+  fs.mkdirSync(skill, { recursive: true })
+  fs.writeFileSync(path.join(skill, "SKILL.md"), "new")
+  fs.writeFileSync(path.join(skill, ".opencode-tambas-version"), "1.0.0\n")
+  assert.deepEqual(office.retireMovedSkills({ config }), [])
+  fs.writeFileSync(path.join(skill, ".opencode4brain-version"), "0.22.2\n")
+  assert.deepEqual(office.retireMovedSkills({ config }), [], "an old plugin wrote over the new copy: the new plugin repairs it")
+  assert.ok(fs.existsSync(path.join(skill, "SKILL.md")))
 })
 
 test("a path in a skill text: `/` on Windows, double quotes unless it is plain", () => {

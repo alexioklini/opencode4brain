@@ -13,7 +13,7 @@ It wraps DB2 SQL into `OPENQUERY`, escapes quotes, shows German field descriptio
 
 **Access data** (server, linked server, user, password or Windows sign-in) is entered by the user in Brain Agent under Skills → TAMBAS → Zugangsdaten and stays on this device. If the script says there is no access data, or that it works on Windows only, tell the user exactly that and stop: never look for a password, never install anything (no `pip install`), never use another Python. Never print or repeat access data.
 
-If this chat has the connector TAMBAS (tools `tambas_query`, `tambas_tables`, …), use it instead of this script; the rules below apply the same.
+If this chat has the connector TAMBAS (tools `tambas_query`, `tambas_tables`, …), use it instead of this script: read `tambas_guide` once, write plain DB2 SQL (it adds `OPENQUERY` itself); the DB2 and result rules below apply the same.
 
 Check access first: `tambas libs`, then `tambas tables --schema H010DTA --search MW`.
 
@@ -100,7 +100,7 @@ AccountPool positions: `A*` assets, `B*` liabilities, `C*` off-balance (limits/g
 2. Counterparties: select the IPIDs from the asset query, then `MWPS` for sector/NACE/country.
 3. Loans: filter `MWKSKZKR`, `MWKSHILZ`, maturity `MWKSBIS*`; default via `KRAU.KRAUKZPF` or `MWKSAFS*`.
 4. Securities: `ISIN`, `MWSAKWDB` (market value) vs `MWSAAKTL` (book value) – clarify which is the gross book value.
-5. Collateral: `MWVS` → `BG` (multiple rows per key: deduplicate deliberately); `BG` → `BGIM` key is unresolved (see open points).
+5. Collateral: `MWVS` → `BG` (multiple rows per key: deduplicate deliberately); `BG` → `BGIM` key is unresolved (see known gaps).
 6. Monthly comparison: same query with two `MWAR` values.
 
 ## Rules for results

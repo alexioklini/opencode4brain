@@ -59,7 +59,7 @@ SHORT = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
 SKILLS = ("llm-wiki", "make-it-click", "office-create", "office-files", "infografik")
 # skills the manifest gives »Auf Anfrage«: a case sets them to always and puts the level back
 ASK_SKILLS = ("infografik", "tambas")
-# tambas (core banking through ODBC) comes only to Windows devices (src/office.js)
+# tambas (core banking through ODBC) comes only to Windows devices (plugin tambas/, before 0.22.3 src/office.js)
 if runner.PLATFORM == "windows":
     SKILLS += ("tambas",)
 # Made-up access data of the TAMBAS cases: a server that does not exist (.invalid never resolves)
