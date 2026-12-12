@@ -100,10 +100,26 @@ const plugin = {
       chatFolders.set(sessionID, directory)
       return directory
     }
+    // Mail and calendar are never read or driven by the model's own tools (postfach.js); brain-mail
+    // only while the skill mail-kalender is on in the chat – the rules of the session and its
+    // parents, asked from opencode each time it matters (the user switches it in the chat).
+    const sessionRules = async (sessionID) => {
+      const lists = []
+      let id = sessionID
+      for (let depth = 0; id && depth < 8; depth++) {
+        const session = await ctx.session.get({ sessionID: id })
+        lists.push(Array.isArray(session && session.permissions) ? session.permissions : [])
+        id = session && (session.parentID || (session.parent && session.parent.id))
+      }
+      return lists
+    }
+    const mailLock = createPostfachLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32", configFiles: piiConfigFiles(process.env, os.homedir()), rules: sessionRules })
     async function lockCheck(input) {
       const name = String((input && (input.tool || input.name)) || "")
       // Relative paths count against the chat's folder (asked from opencode once per session).
-      return lock.check(name, input && input.input, await chatFolder(input && input.sessionID))
+      const directory = await chatFolder(input && input.sessionID)
+      return lock.check(name, input && input.input, directory) ||
+        await mailLock.check(name, input && input.input, directory, input && input.sessionID)
     }
     if (options.protect === false) {
       if (shellNote) {

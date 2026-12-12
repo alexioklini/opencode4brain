@@ -432,6 +432,32 @@ test("stored login data is never read by the model's tools, with and without the
   }
 })
 
+test("mail and calendar only through the skill: own ways refused, brain-mail only while it is on", async () => {
+  const program = "/nonexistent-opencode4brain-test/opencode/mail-kalender/bin/brain-mail"
+  const off = [{ action: "skill", resource: "mail-kalender", effect: "deny" }]
+  for (const options of [OPTIONS, { ...OPTIONS, protect: false }]) {
+    const host = await load(options, { sessions: {
+      ses_off: { id: "ses_off", permissions: off },
+      ses_child: { id: "ses_child", parentID: "ses_off" },
+      ses_on: { id: "ses_on", permissions: [{ action: "skill", resource: "mail-kalender", effect: "allow" }] },
+    } })
+    try {
+      const run = (sessionID, command) => host.hooks["execute.before"]({ sessionID, tool: "bash", input: { command } })
+      await assert.rejects(run("ses_on", "osascript -e 'tell application \"Mail\" to get every mailbox'"), /never read or control mail/)
+      await assert.rejects(run("ses_on", "powershell -c \"New-Object -ComObject Outlook.Application\""), /use only the skill mail-kalender/)
+      await assert.rejects(run("ses_off", program + " mail ordner"), /Mail und Kalender ist in diesem Chat ausgeschaltet/)
+      // a subagent of that chat: its parent's rules
+      await assert.rejects(run("ses_child", program + " mail ordner"), /ausgeschaltet/)
+      await run("ses_on", program + " mail suchen --von Sandvik --max 5")
+      // no rule anywhere (no opencode.json here): »Immer dabei«
+      await run("ses_1", program + " kalender termine")
+      assert.equal(host.calls.length, 0, "nothing went to the vault for these calls")
+    } finally {
+      host.restore()
+    }
+  }
+})
+
 test("placeholders in tool arguments are turned back before the tool runs", async () => {
   const host = await load(OPTIONS)
   try {

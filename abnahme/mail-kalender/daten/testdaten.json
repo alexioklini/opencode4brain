@@ -22,5 +22,9 @@
     {"nr": 1, "betreff": "Kreditausschuss Musterfiliale [ABN-MK]", "beginn": "2031-03-11T09:00", "ende": "2031-03-11T10:30", "ort": "Raum Kranich"},
     {"nr": 2, "betreff": "Kundentermin Familie Seegras [ABN-MK]", "beginn": "2031-03-11T14:00", "ende": "2031-03-11T15:00", "ort": "Filiale Seebrück"},
     {"nr": 3, "betreff": "Teamfrühstück [ABN-MK]", "beginn": "2031-03-12T08:00", "ende": "2031-03-12T09:00", "ort": "Teeküche"}
+  ],
+  "serien": [
+    {"nr": 1, "betreff": "Wochenrunde Vertrieb [ABN-MK]", "beginn": "2031-03-06T16:00", "ende": "2031-03-06T16:30", "ort": "Raum Möwe",
+     "woechentlich": 3, "termine": ["2031-03-06", "2031-03-13", "2031-03-20"]}
   ]
 }

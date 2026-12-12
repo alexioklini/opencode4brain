@@ -2,7 +2,8 @@
 # model (COM) – in the signed-in session of the user, like brain-mail. Nothing is sent: a mail is made
 # as an item, given an invented sender and a received time (MAPI properties before its first save,
 # so it counts as received, not as a draft) and moved into the folder; an appointment is saved in
-# the default calendar without invitations and without a reminder. Only items whose subject has the
+# the default calendar without invitations and without a reminder, a weekly series (»serien«) as one
+# item with its recurrence pattern (counted once in »termine«). Only items whose subject has the
 # marker are ever touched; nothing else of the mailbox is read (only counts of marked items).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File outlook.ps1 -Aktion anlegen|entfernen|zaehlen -Daten testdaten.json
@@ -134,6 +135,24 @@ try {
     $a.Location = [string]$t.ort
     $a.BusyStatus = 2  # olBusy
     $a.ReminderSet = $false
+    $a.Save()
+  }
+  # a weekly series (Thursdays outside the days of the single appointments): one item, its
+  # occurrences come from the pattern – brain-mail must list each of them (IncludeRecurrences)
+  foreach ($s in @($data.serien)) {
+    if (-not $s) { continue }
+    $a = $calendar.Items.Add(1)
+    $a.Subject = [string]$s.betreff
+    $a.Start = [datetime]::ParseExact([string]$s.beginn, 'yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    $a.End = [datetime]::ParseExact([string]$s.ende, 'yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    $a.Location = [string]$s.ort
+    $a.BusyStatus = 2
+    $a.ReminderSet = $false
+    $rp = $a.GetRecurrencePattern()
+    $rp.RecurrenceType = 1                                  # olRecursWeekly
+    $rp.Interval = 1
+    $rp.DayOfWeekMask = [int][math]::Pow(2, [int]$a.Start.DayOfWeek)  # olSunday = 1 … olSaturday = 64
+    $rp.Occurrences = [int]$s.woechentlich
     $a.Save()
   }
   Say ((Count-All) + @{ ok = $true; aktion = $Aktion })

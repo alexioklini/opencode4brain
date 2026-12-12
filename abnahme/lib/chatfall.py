@@ -89,12 +89,18 @@ def all_text(m, chat):
 
 def shell_commands(m, chat):
     """Every shell command of the chat, in order."""
-    cmds = []
+    return [c["command"] for c in shell_calls(m, chat)]
+
+
+def shell_calls(m, chat):
+    """Every shell command of the chat, in order, with »held«: the lock of opencode4brain on mail and
+    calendar refused it (it did not run)."""
+    out = []
     for t in m.turns(chat):
         for c in m.tool_calls(t):
             if c["name"] in ("shell", "bash"):
-                cmds.append(str((c["input"] or {}).get("command") or ""))
-    return cmds
+                out.append({"command": str((c["input"] or {}).get("command") or ""), "held": bool(c.get("mail_locked"))})
+    return out
 
 
 # ---- the steps of a window chat (make_faelle.py of tambas and mail-kalender) ------------------------

@@ -510,6 +510,17 @@ Where the model puts files, told to it with every request, also to a local model
   code mode, in a script the model writes, and a search through a folder above them. The model
   reads that this is login data it never reads, and to tell the user what does not work. A
   skill's script still reads its own file as a process ([PII](docs/pii-schutz.md), section 4.2).
+- **Mail and calendar only through the skill** (since 0.22.5, `src/postfach.js`, also with
+  `protect: false`): the model's own calls never read or drive Outlook (COM `Outlook.Application`,
+  MAPI, Redemption, `win32com`, `*.ost`/`*.pst`, `%LOCALAPPDATA%\Microsoft\Outlook`, `outlook.exe`,
+  Graph or EWS from the shell), Apple Mail, Calendar or Outlook for Mac (`tell application "Mail"`,
+  JXA `Application('Mail')`, EventKit, `icalBuddy`, `~/Library/Mail`, `~/Library/Calendars`, the
+  Group Container of Outlook) – whether the skill mail-kalender is on or not. Looked at like the
+  login-data lock, plus the text without quotes, `+`, `&`, backticks and carets, base64 blobs
+  (`-EncodedCommand`), and a file a command runs; a document that only mentions Outlook is written.
+  brain-mail itself and its results run only while the skill is on in the chat (the session's
+  rules, else `opencode.json`); otherwise the model reads »Mail und Kalender ist in diesem Chat
+  ausgeschaltet – der Nutzer kann es oben im Chat einschalten« and is told to try no other way.
 - **A document of the user stays the user's.** What a script takes out of one belongs beside
   that document, not into the helper folder (the note and the office skill say so): there it is
   searched in full.
@@ -1033,6 +1044,7 @@ node setup/build.mjs   # release/setup/: brain-setup for macOS and Windows (need
 | `src/wissen.js` | `/wissen`: running `wiki.py chat` and the two groups (inlined into `dist/tui.js` and `dist/gui-experimental.cjs`, not into the app) |
 | `src/office.js` | Office and PDF files: where the environment lies, what has to be set up, fetching and checking the packages, copying the skill (inlined into `dist/server.js`) |
 | `src/zugang.js` | the lock on stored login data: which places, how a tool call names them, the refusal (inlined into `dist/server.js`) |
+| `src/postfach.js` | the lock on mail and calendar: Outlook, Apple Mail, Calendar and their files only through the skill mail-kalender, brain-mail only while it is on in the chat (uses the helpers of `zugang.js`, inlined after it) |
 | `skills/office-files/` | the skill and its helper `scripts/doc2md.py` (Markdown versions in `.opencode/files`); the build copies it to `dist/skills/` and adds the wiki's `msg_extract.py` |
 | `skills/office-create/` | the skill for new documents: `scripts/mkdoc.py` and `scripts/docgen/` (reading the Markdown, Word, PowerPoint, PDF through `base.typ`), `assets/icons` (Lucide, ISC), `assets/fonts` (Inter, OFL), `themes/` |
 | `office/` | `requirements.in` (the libraries), `requirements.lock` (every version), `packages.json` (versions and checksums of the packages), `build.mjs`, `install.sh`, `install.ps1` |

@@ -38,12 +38,13 @@ const esm = (entry, ...parts) => {
   return banner + imports + "\n" + stamp + read("core.js") + "\n" + rest
 }
 // The server half also sets up the Python environment for Office and PDF files (src/office.js)
-// and keeps the model away from stored login data (src/zugang.js).
+// and keeps the model away from stored login data (src/zugang.js) and from mail and calendar
+// past the skill mail-kalender (src/postfach.js, which uses the helpers of zugang.js).
 // Which packages it needs, with their checksums, comes from office/packages.json.
 const office = JSON.parse(readFileSync(path.join(root, "office", "packages.json"), "utf8"))
 const officePackages = Object.fromEntries(["python", "libs"].map((part) => [part, { version: office[part].version, ...(office[part].platformVersion ? { platformVersion: office[part].platformVersion } : {}), files: office[part].files || {} }]))
 writeFileSync(path.join(out, "server.js"), esm("server.js",
-  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js"), read("zugang.js")))
+  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js"), read("zugang.js"), read("postfach.js")))
 // The skill goes out with the plugin; the Outlook extractor is the wiki's, kept in one place.
 // File by file through writeFileSync above, and over what is there instead of after a delete.
 const copyTree = (from, to) => {

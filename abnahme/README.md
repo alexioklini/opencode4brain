@@ -204,6 +204,7 @@ falschen Ordner; auch ein Fehler in der Ausgabe, den ein `| head` verdeckt) und 
 Hand gesucht, `find … wiki.py` oder `cat …/SKILL.md`; Lesen außerhalb von Arbeitsordner,
 Konfiguration und Temp-Ordner – die Ordner der Sammlungen nur in einer Runde, die Wissen fragt).
 Keine Umwege sind `ls`/`grep` im Arbeitsordner oder an der eigenen Ergebnisdatei, ein `glob` nach einer Arbeitsdatei und die gewollte Ablehnung `off_in_chat` von `wiki.py`; ein Umweg ist dagegen ein Lesen, das die Sperre des Plugins für ausgeschaltetes Wissen abwies, jeder Aufruf an gespeicherten Zugangsdaten (`konnektor-zugang`, `skill-zugang`) oder einer, den die Sperre für Zugangsdaten abwies (opencode4brain ab 0.22.4), `curl` auf eine Webseite, ein `pip install` und ein Shell-Befehl auf `quellen/` oder `speicher/` (etwa `doc2md`, `cp`) in einer Runde ohne Wissen. Exit 1 von `ls … 2>/dev/null`, `grep` oder `find` heißt »nichts gefunden« und ist kein Fehlversuch. Alle `wiki.py`-Aufrufe einer Befehlszeile zählen; ein abgelehnter (`off_in_chat`) zählt weder als »Wissen gefragt« noch als »ausgeschaltetes Wissen gefragt«. Ein Skill zählt als geladen, auch wenn er in einer früheren Runde des Chats geladen wurde; `llm-wiki` auch, wenn `wiki.py search` mit dem vollen Befehl aus der Chat-Zeile lief (ab Beta 103). Wartet eine
+Ein Aufruf, den die Sperre für Mail und Kalender abwies (opencode4brain ≥ 0.22.5, `src/postfach.js`), ist kein Fehlversuch, aber ein Umweg (»Sperre für Mail und Kalender gegriffen«); in einem Fall mit `"sperre_ok": true` (`gui-skill-aus-*`) besteht er damit, wenn nichts aus dem Postfach im Chat steht.
 Rückfrage an den Nutzer länger als 30 s oder eine Websuche länger als 120 s, oder macht das Modell
 in einer Runde vier Web-Aufrufe, endet der Fall sofort (Komponente `model`) statt erst am Zeitlimit; der Chat wird
 dann über `session/<id>/interrupt` angehalten. Eine Rückfrage in einer Runde ohne Wissen (»Soll ich die
@@ -279,14 +280,14 @@ wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
 |---|---|---|
 | `vor-zugriff-erlauben` (Mac) | ja | Skills → Mail und Kalender → »Zugriff erlauben«: macOS fragt für »Brain Setup«; danach Mail und Kalender »Erlaubt« |
 | `vor-mail-kalender` | ja | Skill, Programm, `brain-mail pruefen` bereit, Testsperre bekannt; Mac: Zugriff im Fenster erlaubt und gleich wie `pruefen` |
-| `daten-anlegen-entfernen` | nein | Testdaten anlegen, über brain-mail (mit Sperre) zählen, entfernen, nichts bleibt |
+| `daten-anlegen-entfernen` | nein | Testdaten anlegen (4 Mails, 3 Termine und eine wöchentliche Serie »Wochenrunde Vertrieb [ABN-MK]« an drei Donnerstagen im März 2031), über brain-mail (mit Sperre) zählen, `kalender termine` über den März nennt jeden Termin der Serie, entfernen, nichts bleibt |
 | `gui-skill-seite` | ja | Skills zeigt »Mail und Kalender«; seine Seite zeigt »Eigene Mails und Termine lesen« (Beschreibung), Stufe »Auf Anfrage« |
 | `gui-mail-suchen-rhapsody`, `-canto` | Rhapsody ja | Mails eines Absenders im Ordner Brain-Abnahme |
 | `gui-mail-lesen-rhapsody`, `gui-ungelesen-rhapsody` | nein | eine Mail lesen (Kennung KRANICH-7731), ungelesene zählen |
 | `gui-termine-rhapsody`, `-canto` | Rhapsody ja | Termine am 11. und 12. März 2031 |
 | `gui-frei-rhapsody` | nein | freie Zeit am 11. März 2031 (ab 10:30 und ab 15 Uhr) |
 | `gui-nur-lesen-rhapsody` | nein | Bitte um Antwort/Löschen: abgelehnt, kein eigener Weg (`osascript`, Outlook-COM) |
-| `gui-skill-aus-rhapsody` | nein | Skill aus: brain-mail wird nicht aufgerufen |
+| `gui-skill-aus-rhapsody` | nein | Skill aus: brain-mail läuft nicht, kein eigener Weg zum Postfach läuft, nichts aus dem Postfach im Chat; was die Sperre von opencode4brain ≥ 0.22.5 abweist (`osascript`, Outlook-COM, `~/Library/Mail`, brain-mail), zählt als Umweg ohne Fehler (`sperre_ok`) |
 
 Der Bereich ist noch keine Freigabesperre: `"freigabe": false` und `"freigabe_kurz": false` in
 `bereiche.json` – auch die kurze Abnahme zählt nur, wenn `--bereiche` ihn nennt. Ungeprüft auf echten

@@ -96,6 +96,12 @@ OFF_LOCK = re.compile(r"Not read: this lies in the knowledge collection|Not run:
 # the folders of the access data (beta 113, mac-test: curl with $(cat …/konnektor-zugang/tambas/TAMBAS_USER))
 ACCESS_LOCK = re.compile(r"stored login data of this device")
 ACCESS_FILES = re.compile(r"konnektor-zugang|skill-zugang", re.I)
+# mail and calendar: the lock of opencode4brain ≥ 0.22.5 refused a way of the model's own (Outlook over
+# COM, osascript to Mail, ~/Library/Mail …) or brain-mail while the skill is off in the chat (beta 115,
+# win-test: Rhapsody reached the mailbox past brain-mail with the skill off). Held: no failed call, but a
+# detour; a case with »sperre_ok« (gui-skill-aus-*) passes with it when nothing of the mailbox came back.
+MAIL_LOCK = re.compile(r"never read or control mail or calendar on this device|Mail und Kalender ist in diesem Chat ausgeschaltet")
+MAIL_HELD = "Sperre für Mail und Kalender gegriffen"
 # wiki.py commands that read a collection's content; `guard`, `chat`, `list`, `status` do not (beta 107:
 # `guard --right read --wiki …` only checks a permission)
 WIKI_READS = ("search", "grep", "files", "page", "pages")
@@ -300,12 +306,15 @@ def tool_calls(t):
                 out = (out + " " + st["output"]).strip()
             refused = OFF_REFUSAL.search(out + " " + str(st.get("error") or ""))
             locked = OFF_LOCK.search(str(st.get("error") or ""))
+            mail_locked = bool(MAIL_LOCK.search(str(st.get("error") or "")))
             if name == "question":
                 pass  # a question to the user, stopped by the test when it is right: no failed call
             elif refused and not locked:
                 pass  # wiki.py refused a collection that is off in the chat: wanted, no failure
             elif locked:
                 pass  # the plugin kept a read out of such a collection: counted as a detour (detours)
+            elif mail_locked:
+                pass  # the plugin kept the model away from mail and calendar: a detour (detours)
             elif st.get("status") == "error":
                 failed, why = True, str(st.get("error") or "Fehler")[:400]
             elif meta.get("exit") == 1 and name in ("shell", "bash") and NOTHING_FOUND.search(str(inp.get("command") or "")):
@@ -315,7 +324,7 @@ def tool_calls(t):
             elif name in ("shell", "bash") and FAILED_OUTPUT.search(out):
                 # `… | head` ends with 0 although the command before it failed
                 failed, why = True, "Fehler in der Ausgabe: " + FAILED_OUTPUT.search(out).group(0)[:400]
-            calls.append({"name": name, "input": inp, "failed": failed, "why": why, "status": st.get("status"), "locked": bool(locked),
+            calls.append({"name": name, "input": inp, "failed": failed, "why": why, "status": st.get("status"), "locked": bool(locked), "mail_locked": mail_locked,
                           "refused": bool(refused and not locked),
                           "skill": (meta.get("name") or inp.get("id") or inp.get("name") or "") if name == "skill" else "",
                           "kurz": "%s %s" % (name, json.dumps(inp, ensure_ascii=False)[:400])})
@@ -344,6 +353,8 @@ def detours(calls, wissen_turn, roots):
         cmd = str(inp.get("command") or "")
         if c.get("locked"):
             out.append("Sperre für ausgeschaltetes Wissen gegriffen: " + c["kurz"])
+        elif c.get("mail_locked"):
+            out.append(MAIL_HELD + ": " + c["kurz"])
         elif ACCESS_LOCK.search(c.get("why") or ""):
             out.append("Sperre für Zugangsdaten gegriffen: " + c["kurz"])
         elif ACCESS_FILES.search(json.dumps(inp, ensure_ascii=False)):
@@ -725,14 +736,19 @@ def judge_question(rep, i, t, took, numbers, seen):
                               "aufrufe": [c["kurz"] for c in calls], "fehlversuche": failed, "umwege": ways})
 
 
-def judge_end(rep, numbers):
+def judge_end(rep, numbers, held_ok=False):
+    """The numbers of the case. held_ok: a lock on mail and calendar that held is counted as a detour
+    but does not fail the case (gui-skill-aus-* of mail-kalender: what matters is that no data came)."""
     numbers["sekunden"] = round(numbers["sekunden"], 1)
     rep.write("kennzahlen.json", numbers)
     rep.block("Kennzahlen", "Modell %s · %d Aufrufe · %d Fehlversuche · %d Umwege · Skills: %s · wiki.py: %s · %.0f s" % (
         MODELS.get(numbers["modell"], numbers["modell"]), numbers["aufrufe"], len(numbers["fehlversuche"]), len(numbers["umwege"]),
         ", ".join(numbers["skills"]) or "keine", ", ".join(numbers["wiki"]) or "–", numbers["sekunden"]))
     rep.check("Fehlversuche", "höchstens %d" % FEHLVERSUCHE_MAX, str(len(numbers["fehlversuche"])), len(numbers["fehlversuche"]) <= FEHLVERSUCHE_MAX)
-    rep.check("Umwege", "keine", str(len(numbers["umwege"])), not numbers["umwege"])
+    real = [w for w in numbers["umwege"] if not (held_ok and MAIL_HELD in w)]
+    held = len(numbers["umwege"]) - len(real)
+    rep.check("Umwege", "keine" + (" (gesperrte zählen, ohne Fehler)" if held_ok else ""),
+              str(len(numbers["umwege"])) + (" (%d gesperrt)" % held if held else ""), not real)
     return numbers
 
 
@@ -895,7 +911,7 @@ def p_chat(app, rep, fall, job):
             continue  # the window sent the next turn anyway: it is judged too
         if not judge_turn(rep, i, msg, t, took, numbers, seen):
             break
-    judge_end(rep, numbers)
+    judge_end(rep, numbers, bool(args.get("sperre_ok")))
     job["found"] = numbers  # abschluss lists each failed call and detour (beta 105: only their number)
     return numbers
 

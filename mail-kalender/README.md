@@ -29,6 +29,21 @@ Im Hintergrund holt es `brain-mail` dieser Plattform aus dem Release `mail-kalen
 Neu geholt wird nur bei höherer Version oder fehlendem Programm. `OPENCODE4BRAIN_MAIL=off` schaltet
 das Holen ab, `OPENCODE4BRAIN_MAIL_SOURCE` nennt einen Ordner oder eine Adresse mit den ZIP-Dateien.
 
+## Nur über den Skill
+
+Die Regeln des Skills („kein AppleScript, kein PowerShell, keine eigene Outlook-Steuerung“) sind
+nur Text – und bei ausgeschaltetem Skill liest das Modell sie nicht einmal (Beta 115, win-test:
+Skill aus, Rhapsody 4.1 erreichte das Postfach an brain-mail vorbei). Die Sperre sitzt deshalb im
+Haupt-Plugin opencode4brain ab 0.22.5 (`src/postfach.js`, neben der Sperre für Zugangsdaten): die
+eigenen Werkzeugaufrufe des Modells lesen oder steuern Outlook, Apple Mail, Kalender und Outlook für
+Mac nie selbst (COM, MAPI, `win32com`, `*.ost`/`*.pst`, Graph aus der Shell; `tell application
+"Mail"`, JXA, EventKit, `icalBuddy`, `~/Library/Mail`, `~/Library/Calendars` …), ob der Skill an
+ist oder nicht. `brain-mail` und seine Ergebnisdateien laufen nur, wenn der Skill im Chat dabei ist
+(die Regeln der Sitzung, sonst `opencode.json`); sonst liest das Modell »Mail und Kalender ist in
+diesem Chat ausgeschaltet – der Nutzer kann es oben im Chat einschalten« und soll es dem Nutzer so
+sagen. brain-mail selbst ist ein eigener Prozess und wird nicht geprüft. Einzelheiten:
+[`docs/pii-schutz.md`](../docs/pii-schutz.md), Abschnitt 4.2.
+
 ## Bauen und veröffentlichen
 
 ```sh

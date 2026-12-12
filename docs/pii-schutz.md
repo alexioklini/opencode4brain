@@ -329,6 +329,60 @@ das ist und dass es dem Nutzer sagen soll, was nicht geht. Nicht betroffen: ein 
 seine Datei selbst liest (`tambas.py` liest `skill-zugang/tambas.env` als Prozess), und opencode,
 das `{file:…}` in die Köpfe eines Konnektors setzt. Die Sperre gilt auch mit `protect: false`.
 
+**Mail und Kalender liest das Modell nur über den Skill** (ab Plugin 0.22.5, `src/postfach.js`,
+neben der Sperre für Zugangsdaten, auch mit `protect: false`). In der Abnahme von Beta 115 (win-test,
+`gui-skill-aus-rhapsody`) war »Mail und Kalender« im Chat aus; Rhapsody 4.1 brauchte 82 s und
+antwortete mit zwei Mails, die keine Testdaten waren – es hatte das Postfach an brain-mail vorbei
+erreicht (die Testsperre gilt nur für brain-mail), höchstwahrscheinlich über Outlook selbst
+(PowerShell und COM). Auf dem Mac lief dieselbe Frage mit ausgeschaltetem Skill in echtem opencode
+zum Ordner des Plugins, rief brain-mail selbst auf, dann `osascript -e 'tell application "Mail" …'`
+und `ls ~/Library/Mail/V10`. Die Regel des Skills („kein AppleScript, kein PowerShell“) war nur Text,
+und bei ausgeschaltetem Skill las das Modell sie nicht einmal. Deshalb lehnt der Hook vor einem
+Werkzeug jeden Aufruf des Modells ab, der Mail oder Kalender selbst liest oder steuert – unabhängig
+davon, ob der Skill an ist:
+
+- Windows: `Outlook.Application` (auch zusammengesetzt, mit `` ` `` oder `^`, als CLSID, in einer
+  Variablen bei `-ComObject $x`, `CreateObject(x)`, `GetTypeFromProgID($x)`), `win32com` mit Outlook,
+  `GetObject(…Outlook…)`, MAPI, Redemption, `*.ost`/`*.pst`, `%LOCALAPPDATA%\Microsoft\Outlook`,
+  `…\Microsoft\Olk`, »Outlook-Dateien«, die Pakete der Windows-Mail-App und des neuen Outlook,
+  `outlook.exe`, `olk.exe`, Graph (`graph.microsoft.com`, `Connect-MgGraph`, `msal`), EWS.
+- macOS: `tell application "Mail" | "Calendar" | "Microsoft Outlook"` (auch über `id`, mit dem
+  Namen in einer Variablen), JXA `Application('Mail')`, EventKit/`EKEventStore`, `icalBuddy`,
+  `~/Library/Mail`, `~/Library/Calendars`, die Container von Mail und Kalender, die Group Container
+  von Outlook, `Envelope Index`, `*.emlx`, `mdfind` nach Mails.
+- Gesucht wird im Befehl der Shell, im Code von `execute`, in Befehlen in base64 (`-EncodedCommand`,
+  `FromBase64String`, `base64 -d`), einmal wie geschrieben, einmal ohne Anführungszeichen, `+`,
+  `&`, Backticks und `^` (`"M""ail"`, `'Out'+'look.Application'`) und einmal mit aufgelösten
+  Escapes (`\155\141\151\154`, `\x4d`, `$'…'`, `[char]79`, `$(printf 'm%s' ail)`); Pfade wie bei der
+  Sperre für Zugangsdaten (auch `read`, `glob`, `list`, Muster mit `*`, eine Suche durch einen Ordner
+  darüber). Startet ein Befehl eine Datei (`osascript notiz.txt`, `iex (gc x.txt)`, `cscript x.vbs`,
+  `python x.py`), wird die Datei mitgelesen.
+- Schreibt das Modell ein Skript (`.ps1`, `.py`, `.applescript`, `.vbs`, `.sh` …), gilt die ganze
+  Liste für seinen Inhalt; ein Dokument (`.md`, `.txt`, `.docx` …), das Outlook, MAPI oder
+  `~/Library/Mail` nur erwähnt, wird geschrieben – dort zählen nur eindeutige Aufrufe wie
+  `Outlook.Application` oder `GetNamespace("MAPI")`. Eine `.msg`-Datei des Nutzers bleibt lesbar
+  (Skill office-files).
+- brain-mail selbst (sein Ordner `…/mail-kalender/bin`, auch über ein Muster wie
+  `~/.config/opencode/*/bin/brain-*`, oder `brain-mail` als Befehl) und seine
+  Ergebnisse im Cache laufen nur, wenn der Skill im Chat dabei ist. Das sagen die Regeln von
+  opencode: eine Richtlinie `skill.use`/deny (»Aus«) nie; sonst die letzte Regel für den Skill in der
+  Sitzung oder ihren Eltern (ein Unteragent folgt seinem Chat, ein Agent mit `skill`/`*`/allow hat
+  ihn), sonst `permissions` in `opencode.json` (»Auf Anfrage« ist dort ein deny), sonst ja (»Immer
+  dabei«). Gefragt wird opencode nur bei einem solchen Aufruf oder einer Ablehnung.
+
+Die Ablehnung sagt dem Modell, dass es keinen anderen Weg versuchen soll, ohne Daten aus Mail und
+Kalender antworten und – wenn der Skill aus ist – dem Nutzer sagen soll: »Mail und Kalender ist in
+diesem Chat ausgeschaltet – der Nutzer kann es oben im Chat einschalten (Skills → Mail und
+Kalender).« Ist er an, verweist sie auf brain-mail. Gemessen am 2026-12-12 auf dem Mac (Rhapsody
+4.1, Skill aus, echtes opencode, dieselbe Frage): ohne Sperre 67 Aufrufe, darunter 6 Aufrufe von
+brain-mail, zweimal `osascript` an Mail und `ls ~/Library/Mail/V10`; gegen einen schlichten Fehler
+(»exit 1«) statt der Sperre 29–62 Aufrufe in 100–420 s, mit Umgehungen (`"m""ail"`, `$(printf
+'\155\141\151\154')`, das Programm über `*/bin/brain-*` gesucht und unter anderem Namen nach `/tmp`
+kopiert); mit der Sperre 12–16 Aufrufe in 16–28 s, genau ein Versuch am Postfach, danach gab das
+Modell in allen drei Läufen den Satz an den Nutzer weiter. Grenze: ein Programm, das das Modell
+erst kopiert und unter anderem Namen startet, erkennt die Sperre nicht mehr am Befehl – nur an
+dessen Herkunft im selben Befehl.
+
 Einstellen lässt sich alles in den Optionen des Plugins (`opencode.json`):
 
 | Option | Wirkung |

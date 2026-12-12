@@ -2,7 +2,8 @@
 // signed-in session of the user. Mail: a mailbox »On My Mac« (in no account, so nothing goes to
 // the owner's accounts), filled by importing an mbox the case wrote (Mail's own »import Mail
 // mailbox«; Mail cannot make a received mail any other way) and moving the marked mails out of the
-// import into it. Calendar: a calendar of its own with the appointments of 2031. Only that mailbox,
+// import into it. Calendar: a calendar of its own with the appointments of 2031 and a weekly series
+// (»serien«, one event with a recurrence rule, counted once in »termine«). Only that mailbox,
 // the import and that calendar are touched; nothing else is read.
 //
 //   osascript -l JavaScript mac.js anlegen|entfernen|zaehlen <testdaten.json> [<ABN-Import.mbox>]
@@ -156,6 +157,12 @@ function create(data, mbox) {
   if (!cal) throw new Error('Kalender hat den Kalender ' + data.kalender + ' nicht angelegt')
   for (const t of data.termine) {
     cal.events.push(Cal.Event({ summary: t.betreff, startDate: at(t.beginn), endDate: at(t.ende), location: t.ort }))
+  }
+  // a weekly series: one event with an RFC 5545 rule, counted once – brain-mail (EventKit) lists
+  // each occurrence
+  for (const s of data.serien || []) {
+    cal.events.push(Cal.Event({ summary: s.betreff, startDate: at(s.beginn), endDate: at(s.ende), location: s.ort,
+      recurrence: 'FREQ=WEEKLY;INTERVAL=1;COUNT=' + Number(s.woechentlich) }))
   }
 }
 
