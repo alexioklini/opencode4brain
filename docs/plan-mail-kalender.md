@@ -563,9 +563,12 @@ vor dem Senden zurückübersetzt; Obergrenze je Chat/Stunde gegen Schleifen von 
 Sendung wird an den Router gemeldet (wer, an wen, wann, kein Inhalt); im Chat steht
 „gesendet an …, um …“.
 
-Offen: dürfen Personen eigene Einträge ergänzen (Vorschlag: nein)? Gilt die Liste je Gruppe
-unterschiedlich? Termine ohne Teilnehmer (nur eigener Kalender) direkt erlauben, wenn die Person
-freigegeben ist?
+Entschieden (Besitzer, 2026-12-12):
+1. Personen ergänzen **keine** eigenen Einträge; nur zentral.
+2. Die Liste gilt **je Gruppe** (eigene Domains/Adressen je Router-Gruppe; eine Person bekommt die
+   Vereinigung der Listen ihrer Gruppen).
+3. Termine ohne Teilnehmer im eigenen Kalender gehen für freigegebene Personen direkt; Termine mit
+   Teilnehmern direkt, wenn alle Teilnehmer auf der Liste stehen.
 
 ## 13. Offene Fragen an den Besitzer
 
