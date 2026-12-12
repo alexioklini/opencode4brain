@@ -44,6 +44,7 @@ def main(argv=None):
     p.add_argument("--warte", metavar="BEREICH/ID", help="GUI case, in the guest: wait until the answer of --runde N is done")
     p.add_argument("--runde", type=int, default=1)
     p.add_argument("--zeigen", action="store_true", help="bring the window with the page to the front")
+    p.add_argument("--vorn", action="store_true", help="bring the window to the front, the page stays")
     p.add_argument("--aufraeumen", action="store_true", help="delete everything of the VM's test user (abnahme-mac/-win)")
     p.add_argument("--aus", default="")
     p.add_argument("--ohne", default="", help="cases that need these are skipped (comma-separated)")
@@ -68,8 +69,8 @@ def main(argv=None):
                 if a.alle_plattformen or runner.for_here(c):
                     print("%-52s %-8s %4ss  %s%s" % (c["id"], c["platforms"], c.get("limit_s", ""), "[GUI] " if c.get("code") == "gui" else "", c.get("title", "")))
             return 0
-        if a.zeigen:
-            return runner.show_window()
+        if a.zeigen or a.vorn:
+            return runner.show_window(page=a.zeigen)
         if a.aufraeumen:
             import aufraeumen
             return aufraeumen.main(out)

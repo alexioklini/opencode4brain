@@ -353,7 +353,7 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   aufgeräumt wird.
 - Im Gast liegt `abnahme/` unter `~/abnahme` (Windows `%USERPROFILE%\abnahme`) und läuft mit dem
   Python des Bereichs; anders mit `--gast-python`, `--gast-abnahme`, `--gast-aus`.
-- Schritte: `fenster` (Seite nach vorn; unter Windows holt `--zeigen` das Fenster Brain-Agent zusätzlich selbst vor jedes andere – Beta 117 lag Outlook darüber –, im Gast steht »Brain Agent vorn: ja|nein«), `klicke` (sichtbarer Text, optional `rolle` Reiter, Knopf,
+- Schritte: `fenster` (Seite nach vorn; unter Windows holt `--zeigen` das Fenster Brain-Agent zusätzlich selbst vor jedes andere – Beta 117 lag Outlook darüber –, im Gast steht »Brain Agent vorn: ja|nein«), `vorn` (Brain Agent wieder nach vorn, die Seite bleibt – auf mac-test lag Mail darüber, nachdem »Zugriff erlauben« oder brain-mail es gestartet hatte, Beta 119; in `mail-kalender` vor der Bestätigung des Zugriffs und vor jedem Foto einer Antwort), `klicke` (sichtbarer Text, optional `rolle` Reiter, Knopf,
   Auswahl, Feld, Eintrag; `letztes` / `nr` bei mehreren Treffern), `textfeld` (Text ins Feld von
   „Text übersetzen“ / „Text verbessern“: findet es über die Zeichenzahl darunter, leert es – auch mit
   Rest eines früheren Falls – und prüft danach die Zeichenzahl), `tippe` (`{text}` und

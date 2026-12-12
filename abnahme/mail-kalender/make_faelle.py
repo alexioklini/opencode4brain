@@ -75,7 +75,8 @@ out = [
      "schritte": [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
                   {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Zugriff erlauben", "max_s": 30},
                   {"klicke": "Zugriff erlauben", "rolle": "Knopf"}, {"warte": 5}, {"screenshot": "frage-von-macos"},
-                  {"warte_auf_text": "Erlaubt", "max_s": 110}, {"screenshot": "zugriff"}]},
+                  # Mail, started by the access request, lay over the window (beta 119)
+                  {"vorn": True}, {"warte_auf_text": "Erlaubt", "max_s": 110}, {"screenshot": "zugriff"}]},
     {"id": "vor-mail-kalender", "title": "Voraussetzung: Skill, Programm und Zugriff auf Mail und Kalender",
      "platforms": "both", "requires": [], "limit_s": 170,
      "expected": "Skill mail-kalender (Markierung des Plugins) und brain-mail bereit; »pruefen« mit Testsperre bereit; "
@@ -95,11 +96,24 @@ out = [
                   {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Eigene Mails und Termine lesen", "max_s": 15},
                   {"pruefe_text": "Auf Anfrage"}, {"screenshot": "skill"}]},
 ]
+
+
+def in_front(steps):
+    """Brain Agent in front again before each answer's screenshot: brain-mail starts Mail, whose
+    window (on mac-test the dialog for a first account) lay over Brain Agent (beta 119)."""
+    out = []
+    for s in steps:
+        if "screenshot" in s:
+            out.append({"vorn": True})
+        out.append(s)
+    return out
+
+
 for id, title, expected, args, models, heavy in CHATS:
     for model in models:
         c = {"id": "gui-%s-%s" % (id, SHORT[model]), "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]),
              "platforms": "both", "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": "p_mail",
-             "args": dict(args, modell=model, stufen=LEVELS), "schritte": chatfall.window_steps(dict(args, modell=model))}
+             "args": dict(args, modell=model, stufen=LEVELS), "schritte": in_front(chatfall.window_steps(dict(args, modell=model)))}
         if model == "canto-4":
             c["limit_s"], c["lang"] = 300 + 120, "Canto 4 rechnet lokal; Programm, Datei lesen und Antwort brauchen mehrere Minuten"
         else:

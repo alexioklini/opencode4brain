@@ -99,7 +99,14 @@ func fakeOsmates(path string, args []string) int {
 	case "exec":
 		line := strings.Join(args[2:], " ")
 		st.Calls = append(st.Calls, "exec "+line)
-		move("exec:" + map[bool]string{true: "--zeigen", false: ""}[strings.Contains(line, "--zeigen")])
+		switch {
+		case strings.Contains(line, "--zeigen"):
+			move("exec:--zeigen")
+		case strings.Contains(line, "--vorn"):
+			move("exec:--vorn")
+		default:
+			move("exec:")
+		}
 		if strings.Contains(line, "--vorbereite") {
 			fmt.Println("09:00:00  +    0.1 s  Stand: beta 98") // the serial the host reports the case to
 		}
@@ -461,6 +468,22 @@ func TestGUITextFieldWithLeftovers(t *testing.T) {
 	}
 	if j := strings.Join(got, "\n"); !strings.Contains(j, "key cmd+a\nkey delete") || !strings.Contains(j, "type anbei der Vertrag.") {
 		t.Errorf("not emptied and typed:\n%s", j)
+	}
+}
+
+// mac-test, beta 119: Mail lay over Brain Agent after »Zugriff erlauben«; the step »vorn« brings
+// the window back without changing the page, and then the text is found.
+func TestGUIStepVornBringsTheWindowBack(t *testing.T) {
+	mail := []textBox{{Text: "Auf meinem Mac", X: 400, Y: 300, Width: 160, Height: 20}}
+	front := []textBox{{Text: "Mail und Kalender", X: 600, Y: 120, Width: 200, Height: 24}, {Text: "Erlaubt", X: 700, Y: 400, Width: 80, Height: 20}}
+	st := fakeState{Screens: map[string][]textBox{"start": mail, "front": front}, On: map[string]string{"exec:--vorn": "front"}}
+	dir, state := setup(t, st, oneCase(`[{"vorn": true}, {"warte_auf_text": "Erlaubt", "max_s": 2}]`))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 || !strings.Contains(out, "Brain Agent nach vorn") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	if got := strings.Join(calls(t, state), "\n"); !strings.Contains(got, "--vorn") || strings.Contains(got, "--zeigen") {
+		t.Fatalf("calls:\n%s", got)
 	}
 }
 

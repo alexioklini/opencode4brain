@@ -719,8 +719,10 @@ def _front_windows():
     return user32.GetForegroundWindow() == hwnd
 
 
-def show_window():
-    App().call("POST", "uebersetzungen/zeigen", {})
+def show_window(page=True):
+    """The window in front (Windows: checked); page=True also opens the page »Übersetzungen«
+    (step »fenster«), page=False keeps the page (step »vorn«)."""
+    App().call("POST", "uebersetzungen/zeigen" if page else "show", {})
     if PLATFORM == "windows":
         time.sleep(0.5)
         try:

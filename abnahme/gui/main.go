@@ -53,7 +53,7 @@ type caseDef struct {
 }
 
 // Kinds of steps (the first key of a step that is one of them).
-var stepKinds = []string{"fenster", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
+var stepKinds = []string{"fenster", "vorn", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
 	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht"}
 
 // models: the names the chat's model button may show (the router's names without suffixes, stable 63)
@@ -670,6 +670,8 @@ func (d *driver) describe(s map[string]any) string {
 	switch k := stepKind(s); k {
 	case "fenster":
 		return "Fenster „Übersetzungen“ nach vorn"
+	case "vorn":
+		return "Brain Agent nach vorn (Seite bleibt)"
 	case "klicke":
 		return "klicke „" + str(s, "klicke") + "“"
 	case "tippe", "textfeld":
@@ -888,6 +890,10 @@ func (d *driver) do(s map[string]any) error {
 	switch k := stepKind(s); k {
 	case "fenster":
 		return d.guestRun("--zeigen")
+	case "vorn":
+		// Brain Agent in front again without changing the page: Mail, which brain-mail or the
+		// preparation starts, lay over it on mac-test (beta 119, vor-zugriff-erlauben)
+		return d.guestRun("--vorn")
 	case "klicke":
 		alts := others(s)
 		if len(alts) == 0 {
