@@ -531,8 +531,12 @@ auf dem arm64-Mac (`GOARCH=amd64 CGO_ENABLED=1`) linkt beides.
 (`type` 0 An, 1 Cc), `attachments` (`message`). Spalten werden beim Öffnen erkannt; Datum in Sekunden
 seit 1970 oder 2001 (je Datei erkannt); ältere Indizes mit Betreff und Absender als Text gehen auch.
 Konten heißen wie in Mail über `~/Library/Accounts/Accounts4.sqlite` (`ZACCOUNT`), sonst ihre UUID.
-Ein Postfach »Auf meinem Mac« ist `local:///<Name>` (Ordner `V<n>/Mailboxes/<Name>.mbox`); das ist die
-unsicherste Annahme – findet der Index das Postfach der Testsperre nicht, nimmt brain-mail AppleScript.
+Ein Postfach »Auf meinem Mac« ist auf macOS 27 `local://<UUID>/<Name>` mit dem Ordner
+`V10/<UUID>/<Name>.mbox/<Speicher-UUID>/Data/<Ziffern>/Messages/<ROWID>.emlx` (mac-test, 12.12.2026,
+Beta 122: 20 000 `.emlx`, kein Ordner `Mailboxes`); ältere Mail-Versionen `local:///<Name>` mit
+`V<n>/Mailboxes/<Name>.mbox` – beides geht (`dir` in `index.go` nimmt den Ordner unter der UUID, wenn es
+ihn gibt). Bis brain-setup 0.25.0 fand `mail lesen` deshalb keine Datei (»nicht-gefunden«), die Suche
+lief trotzdem über den Index.
 
 **Gemessen** an einem erfundenen Index mit 100 000 Mails, 42 Ordnern, 2 000 Absendern
 (`setup/maildaten/speed_test.go`, mit und ohne SQL-Indizes; M-Mac des Entwicklers, nie dessen echte

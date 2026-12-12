@@ -101,6 +101,8 @@ func Find(home string) (*Library, error) {
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
+func dirExists(p string) bool { st, err := os.Stat(p); return err == nil && st.IsDir() }
+
 // ---- the index ---------------------------------------------------------------------------------
 
 // schema: the columns this file has, and the SQL pieces that follow from them.
@@ -234,17 +236,18 @@ func (ix *index) readSchema() error {
 type mailbox struct {
 	id    int64
 	url   string
-	host  string   // the account's folder under V<n> (its UUID); "" for a mailbox »On My Mac«
+	host  string   // the folder under V<n>: the account's UUID; for »On My Mac« the UUID of the local store (macOS 27) or ""
 	segs  []string // the path, unescaped: ["INBOX"], ["Projekte", "2026"]
-	local bool     // »On My Mac« (Auf meinem Mac): in no account, under V<n>/Mailboxes
+	local bool     // »On My Mac« (Auf meinem Mac): in no account, under V<n>/<UUID> or (older) V<n>/Mailboxes
 	konto string
 }
 
 func (b mailbox) name() string { return b.segs[len(b.segs)-1] }
 
 // parseMailboxURL: imap://<UUID>/INBOX, ews://<UUID>/Inbox, imap://<UUID>/Projekte/2026 (one
-// segment per level, escaped), local:///Brain-Abnahme for a mailbox »On My Mac«. A URL without
-// a path is no mailbox (an account's root).
+// segment per level, escaped), local://<UUID>/Brain-Abnahme for a mailbox »On My Mac« (macOS 27,
+// mac-test 12.12.2026; older: local:///Brain-Abnahme). A URL without a path is no mailbox (an
+// account's root).
 func parseMailboxURL(raw string) (mailbox, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" {
@@ -266,23 +269,31 @@ func parseMailboxURL(raw string) (mailbox, bool) {
 	b := mailbox{url: raw, host: u.Host, segs: segs}
 	switch strings.ToLower(u.Scheme) {
 	case "local", "file":
-		b.local, b.host = true, ""
+		b.local = true // the host stays: the folder of the local store (dir)
 	}
 	return b, true
 }
 
-// dir: the mailbox's folder on disk – V<n>/<UUID>/A.mbox/B.mbox, or V<n>/Mailboxes/A.mbox.
+// dir: the mailbox's folder on disk – V<n>/<UUID>/A.mbox/B.mbox; »On My Mac« under the UUID of
+// its URL (macOS 27: V10/<UUID>/Brain-Last.mbox) or, without one or when that folder is not
+// there, V<n>/Mailboxes/A.mbox (older Mail).
 func (ix *index) dir(b mailbox) string {
-	parts := []string{ix.lib.Root}
-	if b.local {
-		parts = append(parts, "Mailboxes")
-	} else {
-		parts = append(parts, b.host)
+	path := func(top string) string {
+		parts := []string{ix.lib.Root, top}
+		for _, s := range b.segs {
+			parts = append(parts, s+".mbox")
+		}
+		return filepath.Join(parts...)
 	}
-	for _, s := range b.segs {
-		parts = append(parts, s+".mbox")
+	if !b.local {
+		return path(b.host)
 	}
-	return filepath.Join(parts...)
+	if b.host != "" {
+		if p := path(b.host); dirExists(p) {
+			return p
+		}
+	}
+	return path("Mailboxes")
 }
 
 func (ix *index) mailboxes() ([]mailbox, error) {

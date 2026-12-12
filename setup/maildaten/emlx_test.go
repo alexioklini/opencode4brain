@@ -173,3 +173,38 @@ func TestReadOtherLayouts(t *testing.T) {
 		t.Fatalf("%+v %v", m, err)
 	}
 }
+
+// macOS 27 (mac-test, 12.12.2026): a mailbox »On My Mac« has the URL local://<UUID>/<Name> and lies
+// in V10/<UUID>/<Name>.mbox, not in V10/Mailboxes – Read found no file there (»nicht-gefunden«).
+func TestReadLocalStoreOfMacOS27(t *testing.T) {
+	const store = "CB36D163-0252-449D-8524-B7E8EEFD3A96"
+	local27 := "local://" + store + "/Brain-Last"
+	nested := "local://" + store + "/Importiert-2/Brain-Last-Import"
+	f := sample(t, v10)
+	f.add(msg{nr: 49791, url: local27, fromAddr: "test@example.com", subject: "[ABN-MK] Last", date: t0 + day})
+	f.add(msg{nr: 30887, url: nested, fromAddr: "test@example.com", subject: "[ABN-MK] Import", date: t0 + day})
+	write := func(rel string, nr int64, text string) {
+		dir := filepath.Join(f.root, store, rel, "2680F51E-384C-42BE-9896-0522A81156BA", "Data", digitDirs(nr), "Messages")
+		os.MkdirAll(dir, 0o700)
+		raw := "From: test@example.com\r\nSubject: [ABN-MK] x\r\n\r\n" + text + "\r\n"
+		os.WriteFile(filepath.Join(dir, strconv.FormatInt(nr, 10)+".emlx"), []byte(strconv.Itoa(len(raw))+"\n"+raw), 0o600)
+	}
+	write("Brain-Last.mbox", 49791, "Lastmail")
+	write(filepath.Join("Importiert-2.mbox", "Brain-Last-Import.mbox"), 30887, "Importmail")
+	lib := f.lib()
+	hits, err := lib.Search(Query{Seit: t0 - day, Ordner: "Brain-Last", Lokal: true, Max: 5})
+	if err != nil || len(hits) != 1 || hits[0].Konto != "" || hits[0].Nr != 49791 {
+		t.Fatalf("search: %+v %v", hits, err)
+	}
+	if m, err := lib.Read(Ref{Ordner: "Brain-Last", Nr: 49791}, 4000); err != nil || m.Text != "Lastmail" {
+		t.Fatalf("read: %+v %v", m, err)
+	}
+	if m, err := lib.Read(Ref{Ordner: "Brain-Last-Import", Nr: 30887}, 4000); err != nil || m.Text != "Importmail" {
+		t.Fatalf("nested: %+v %v", m, err)
+	}
+	// the older place still works for a URL without a store
+	f.file(fenceBx, 6, "From: test@abnahme.invalid\nSubject: [ABN-MK] Testmail\n\nTest\n", false)
+	if m, err := lib.Read(Ref{Ordner: "Brain-Abnahme", Nr: 6}, 4000); err != nil || m.Text != "Test" {
+		t.Fatalf("old layout: %+v %v", m, err)
+	}
+}

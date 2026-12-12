@@ -791,7 +791,9 @@ function calendarAsk(store, ask) {
 		let done = false;
 		store.requestFullAccessToEventsWithCompletion(function (granted, error) { done = true; });
 		const until = $.NSDate.dateWithTimeIntervalSinceNow(120);
-		while (!done && $.NSDate.date.compare(until) < 0) {
+		// JXA does not always call the completion (mac-test, Beta 122: the window waited the full
+		// 120 s after the answer) – the changed status is the answer as well
+		while (!done && calendarStatus() === before && $.NSDate.date.compare(until) < 0) {
 			$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.2));
 		}
 	}
