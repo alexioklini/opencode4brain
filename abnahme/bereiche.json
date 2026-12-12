@@ -68,6 +68,10 @@
         "gui-mail-suchen-rhapsody",
         "gui-termine-rhapsody"
       ]
+    },
+    "last": {
+      "titel": "Mail und Kalender unter Last: brain-mail mit 20 000 erfundenen Mails und 2 000 Terminen (Ordner und Kalender Brain-Last), je Schritt höchstens 2 s und die erwarteten Treffer; ohne Lastdaten übersprungen",
+      "freigabe_kurz": false
     }
   }
 }

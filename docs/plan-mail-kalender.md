@@ -565,6 +565,17 @@ Sekunden seit 1970); Kontonamen aus `Accounts4.sqlite`; EventKit im Prozess der 
 (Berechtigung, Serien, Teilnehmeradressen) und die Zeiten gegen 1.1.6 mit 20 000 Mails / 2 000
 Terminen (`selbsttest`: `weg` je Schritt).
 
+### 10.3 Last als Abnahme (seit 12.12.2026)
+
+Die Lastmessung ist ein Abnahme-Bereich: **`last`** (»Mail und Kalender unter Last«,
+`abnahme/last/`, Beschreibung in `abnahme/README.md`). Je Schritt der Messung ein Fall auf beiden VMs
+(15 mit `vor-last`), Ziel des Besitzers als Grenze: **jeder Schritt ≤ 2 s** (Median aus drei Läufen) –
+Mail suchen, ungelesen, Ordner, eine Mail lesen, Termine eines Tages/einer Woche/eines Monats, freie
+Zeiten – und genau die Treffer der Tabelle in `abnahme/mail-kalender/last/README.md`. Ohne Lastdaten
+(win-test: Outlook nicht mit dem Profil Brain-Last) wird übersprungen. Die Fälle melden live in den
+Plan des Routers (`--bericht`, Testsuite `last`); sie gehören zu den vollen Testreihen, nicht zur kurzen
+Abnahme vor einem Release, und sperren `--promote stable` nur mit `--bereiche last`.
+
 ## 11. Testablauf auf den Test-VMs
 
 Gilt vor der Abnahme (Fälle mit erfundenen Mails in einem Testpostfach folgen). Nur lesende Befehle; was ausgegeben wird, sind Zahlen,

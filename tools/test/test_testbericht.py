@@ -356,6 +356,99 @@ class PlanItemsTest(unittest.TestCase):
         self.assertIn({"kind": "unit", "ref": "setup", "vm": ""}, items)
         self.assertFalse(any(i["ref"].endswith("-kurz") for i in testbericht.plan_items(full=True)))
 
+    def test_the_load_area_is_in_the_full_run_only(self):
+        self.assertNotIn("last-kurz", {i["ref"] for i in testbericht.plan_items()})
+        self.assertNotIn("last", {i["ref"] for i in testbericht.plan_items()})
+        full = [i for i in testbericht.plan_items(full=True) if i["ref"] == "last"]
+        self.assertEqual({i["vm"] for i in full}, {"mac-test", "win-test"})
+        cat = testbericht.catalog()
+        self.assertEqual(cat["areas"]["last"]["name"], "Mail und Kalender unter Last")
+        self.assertNotIn("last-kurz", cat["areas"])
+        cases = [c for c in cat["cases"] if c["area"] == "last"]
+        self.assertEqual(len(cases), 15)
+        self.assertEqual(cases[0]["id"], "vor-last")
+
+
+class EndPlanTest(unittest.TestCase):
+    class Fake:
+        def __init__(self, status="aborted", refuse=False):
+            self.calls, self.status, self.refuse = [], status, refuse
+
+        def send(self, method, path, body=None):
+            self.calls.append((method, path, body))
+            if self.refuse:
+                raise RuntimeError("Router antwortet 404 – Plan nicht gefunden")
+            return {"ok": True, "status": self.status, "complete": False}
+
+    def test_abort_with_a_reason_and_finish(self):
+        r = self.Fake()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(testbericht.end_plan(r, "11", "aborted", "ersetzt durch Beta 126"), 0)
+        self.assertEqual(r.calls, [("POST", "/v1/tests/plans/11/finish", {"status": "aborted", "reason": "ersetzt durch Beta 126"})])
+        self.assertIn("Plan 11 abgebrochen – ersetzt durch Beta 126", out.getvalue())
+        r = self.Fake(status="done")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(testbericht.end_plan(r, "12", "done"), 0)
+        self.assertEqual(r.calls[0][2], {"status": "done"})
+
+    def test_ended_before_refused_and_no_number(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(testbericht.end_plan(self.Fake(status="done"), "11", "aborted"), 0)
+            self.assertEqual(testbericht.end_plan(self.Fake(refuse=True), "11", "aborted"), 3)
+            self.assertEqual(testbericht.end_plan(self.Fake(), "../11", "aborted"), 2)
+            self.assertEqual(testbericht.end_plan(self.Fake(), "11", "aborted", dry=True), 0)
+        self.assertIn("schon beendet (abgeschlossen)", out.getvalue())
+        self.assertIn("nicht beendet", out.getvalue())
+
+    def test_main_takes_the_options(self):
+        r = self.Fake()
+        saved = testbericht.Router
+        testbericht.Router = lambda folder: _Ready(r)
+        try:
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(testbericht.main(["--abbrechen", "11", "--grund", "ersetzt durch Beta 126"]), 0)
+                r.status = "done"
+                self.assertEqual(testbericht.main(["--abschliessen", "12"]), 0)
+        finally:
+            testbericht.Router = saved
+        self.assertEqual([c[1] for c in r.calls], ["/v1/tests/plans/11/finish", "/v1/tests/plans/12/finish"])
+        self.assertEqual(r.calls[1][2], {"status": "done"})
+
+
+JUNIT = """<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" tests="3">
+<testcase classname="tests.test_api" name="test_health" time="0.012"/>
+<testcase classname="tests.test_engine" name="test_mask" time="0.5"><failure message="assert 1 == 2">Traceback …</failure></testcase>
+<testcase classname="tests.test_presidio" name="test_real" time="0"><skipped type="pytest.skip" message="Modelle fehlen">x</skipped></testcase>
+</testsuite></testsuites>"""
+
+
+class PiiVaultTest(unittest.TestCase):
+    def test_the_pii_service_is_a_unit_suite_of_its_own(self):
+        job = next(j for j in testbericht.JOBS if j["id"] == "pii-vault")
+        self.assertEqual(testbericht.job_suites(job), [("pii-vault", "pii-modus")])
+        self.assertIn("pii-vault", {u["name"] for u in testbericht.catalog()["units"]})
+
+    def test_junit_of_pytest(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False, encoding="utf-8") as f:
+            f.write(JUNIT)
+        try:
+            found = testbericht.parse_junit(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual([(t["name"], t["status"]) for t in found], [
+            ("test_api: test_health", "ok"), ("test_engine: test_mask", "failed"), ("test_presidio: test_real", "skipped")])
+        self.assertIn("assert 1 == 2", found[1]["output"])
+        self.assertEqual(found[2]["reason"], "Modelle fehlen")
+        self.assertEqual(testbericht.parse_junit("/gibt/es/nicht.xml"), [])
+
+    def test_without_its_environment_the_suite_says_what_is_missing(self):
+        job = dict(next(j for j in testbericht.JOBS if j["id"] == "pii-vault"), python="/gibt/es/nicht/python")
+        suites, note = testbericht.run_job(job)
+        self.assertEqual(suites, {})
+        self.assertIn("fehlt", note)
+
 
 if __name__ == "__main__":
     unittest.main()

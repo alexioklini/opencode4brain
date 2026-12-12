@@ -1,6 +1,11 @@
 # Lastmessung brain-mail (großes Postfach, großer Kalender)
 
-Keine Abnahme, eine Messung: wie schnell brain-mail mit **20 000 Mails** und **2 000 Terminen**
+Seit 12.12.2026 auch der Abnahme-Bereich **`last`** (»Mail und Kalender unter Last«, `abnahme/last/`,
+`abnahme/README.md`): je Schritt der Tabelle unten ein Fall, Median ≤ 2 s und die Treffer in
+Klammern, ohne Lastdaten übersprungen; Lauf mit `abnahme.py --fall last/<id> --bericht`, Ergebnis im
+Router. `messen.py` bleibt für die ausführliche Messung (CPU, Speicher, JSON-Datei).
+
+Eine Messung: wie schnell brain-mail mit **20 000 Mails** und **2 000 Terminen**
 (davon 100 Serien) antwortet. Alles erfunden (`daten.py`, fester Zufallswert, Absender nur
 `@example.com`, jeder Betreff mit `[ABN-MK]`), auf beiden Test-VMs gleich. Die Daten bleiben für
 Nachmessungen liegen.

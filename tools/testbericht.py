@@ -17,6 +17,10 @@ predefined test and the acceptance protocol.
     python3 tools/testbericht.py --plan "Kurze Abnahme Beta 111" --stand 111
                                                           announce the release check from bereiche.json
                                                           (every -kurz area on every VM, all unit suites)
+    python3 tools/testbericht.py --abbrechen 11 --grund "ersetzt durch Beta 126"
+                                                          end an own plan: »abgebrochen« (--abschliessen
+                                                          11: »abgeschlossen«); the reason shows beside
+                                                          it (router >= 0.1.300)
     python3 tools/testbericht.py --trocken [--json f]     run and summarise, send nothing
     --schluessel <ordner>  (or TESTBERICHT_ORDNER)        llmrouter.url, llmrouter.key, nutzer.key;
                                                           default ~/.config/opencode (this machine's)
@@ -49,6 +53,7 @@ AREA_NAMES = {
     "skills-wissen": "Skills und Wissen im Chat", "agenten": "Agenten und Ansichten",
     "skills": "Skills und Konnektoren", "office": "Office und PDF", "setup": "Brain Setup",
     "abnahme": "Abnahme-Werkzeug", "plugin": "Plugin opencode4brain", "mail-kalender": "Mail und Kalender", "tambas": "TAMBAS",
+    "last": "Mail und Kalender unter Last",
 }
 UNIT_ONLY = {
     "agenten": "Agenten, KI-Applikationen, Ansichten, Teilen und zentrale Läufe",
@@ -121,6 +126,11 @@ JOBS = [
     {"id": "tambas", "title": "TAMBAS: Plugin und Skill (Node)", "lang": "Node", "kind": "tap", "files": "tambas/test", "area": "tambas"},
     {"id": "tambas-konnektor", "title": "TAMBAS: zentraler Konnektor", "lang": "Go", "kind": "go", "cwd": "tambas-konnektor",
      "cmd": ["go", "test", "-json", "-count=1", "./..."], "area": "tambas"},
+    # the PII service (Presidio) with its own virtual environment (pii-vault/README.md, »Tests«)
+    {"id": "pii-vault", "title": "PII-Dienst (pii-vault)", "lang": "Python", "kind": "pytest", "cwd": "pii-vault",
+     "python": os.path.join(ROOT, "pii-vault", ".venv", "Scripts" if os.name == "nt" else "bin",
+                            "python.exe" if os.name == "nt" else "python"),
+     "args": ["-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"], "area": "pii-modus"},
 ]
 
 
@@ -265,6 +275,33 @@ def parse_tap(text):
     return found
 
 
+def parse_junit(path):
+    """pytest's --junitxml file: one test per testcase, »module: name«, the failure text, the
+    reason of a skip."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return []
+    found = []
+    for case in root.iter("testcase"):
+        module = (case.get("classname") or "").split(".")[-1]
+        name = "%s: %s" % (module, case.get("name", "")) if module else case.get("name", "")
+        status, output, reason = "ok", "", ""
+        for child in case:
+            if child.tag in ("failure", "error"):
+                status = "failed"
+                output = ((child.get("message") or "") + "\n" + (child.text or "")).strip()
+            elif child.tag == "skipped" and status != "failed":
+                status, reason = "skipped", (child.get("message") or "").strip()
+        try:
+            seconds = float(case.get("time")) if case.get("time") else None
+        except ValueError:
+            seconds = None
+        found.append(_test(name, status, seconds, output, reason))
+    return found
+
+
 # ---- running -----------------------------------------------------------------------------------
 
 def setup_area(test_name, index):
@@ -297,6 +334,20 @@ def run_command(cmd, cwd, env=None):
         return None, "", "länger als %d Minuten" % (TIMEOUT_S // 60)
 
 
+def venv_python(path):
+    """A virtual environment's Python in this checkout or, from a git worktree, in the main checkout
+    (the environment is not in git); None when neither has it."""
+    if os.path.isfile(path):
+        return path
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    if common:
+        main = os.path.dirname(common)
+        other = os.path.join(main, os.path.relpath(path, ROOT))
+        if os.path.normcase(main) != os.path.normcase(ROOT) and os.path.isfile(other):
+            return other
+    return None
+
+
 def run_job(job):
     """The suites of one job: {suite: {"area", "tests"}}, and a note when it could not run."""
     cwd = os.path.join(ROOT, job.get("cwd", ""))
@@ -322,6 +373,24 @@ def run_job(job):
             for t in tests:
                 t["name"] = "%s: %s" % (stem, t["name"])
                 add(suite, area, t)
+        return suites, ""
+    if job["kind"] == "pytest":
+        python = venv_python(job["python"])
+        if not python:
+            return suites, "%s fehlt (%s/README.md, Tests)" % (os.path.relpath(job["python"], ROOT), job["cwd"])
+        import tempfile
+        fd, junit = tempfile.mkstemp(suffix=".xml", prefix="testbericht-")
+        os.close(fd)
+        try:
+            code, out, err = run_command([python] + job["args"] + ["--junitxml", junit], cwd, job.get("env"))
+            if code is None:
+                return suites, err
+            for t in parse_junit(junit):
+                add(job["id"], job["area"], t)
+        finally:
+            os.remove(junit)
+        if not suites and code:
+            add(job["id"], job["area"], _test("(Aufruf)", "failed", None, (out + err)[-OUTPUT_MAX:]))
         return suites, ""
     code, out, err = run_command(job["cmd"], cwd, job.get("env"))
     if code is None:
@@ -601,6 +670,35 @@ def group_plan(router, group, serial, full=False):
     return answer, [i["ref"] for i in items if i["kind"] == "unit"]
 
 
+def end_plan(router, plan, status, reason="", dry=False):
+    """End one plan of this reporter: »abgebrochen« (aborted) or »abgeschlossen« (done), with a
+    reason (router >= 0.1.300 shows it beside the plan; an older one ignores it). Exit 0 when the
+    plan is ended (also when it already was), 2 for a plan that is no number, 3 when the router
+    refuses or cannot be reached (404: not this reporter's plan or none)."""
+    word = "abgebrochen" if status == "aborted" else "abgeschlossen"
+    if not re.fullmatch(r"\d{1,9}", str(plan).strip()):
+        print("Plan muss eine Nummer sein (z. B. 11)")
+        return 2
+    plan = str(plan).strip()
+    if dry:
+        print("Nichts gesendet (--trocken): Plan %s würde %s%s" % (plan, word, " – " + reason if reason else ""))
+        return 0
+    body = {"status": status}
+    if reason:
+        body["reason"] = reason[:200]
+    try:
+        answer = router.send("POST", "/v1/tests/plans/%s/finish" % plan, body) or {}
+    except RuntimeError as error:
+        print("Plan %s nicht beendet: %s" % (plan, error))
+        return 3
+    now = answer.get("status")
+    if now == status:
+        print("Plan %s %s%s" % (plan, word, " – " + reason if reason else ""))
+    else:
+        print("Plan %s war schon beendet (%s)" % (plan, "abgebrochen" if now == "aborted" else "abgeschlossen" if now == "done" else now))
+    return 0
+
+
 def summary(suites):
     lines, failed = [], 0
     for name in sorted(suites):
@@ -632,6 +730,10 @@ def main(argv=None):
                    help="nur ankündigen, was laufen wird: jede Kurz-Suite der Abnahme auf jeder VM und alle Unit-Suiten")
     p.add_argument("--stand", default="", help="der Beta-Stand des Plans (mit --gruppe oder --plan) und der Unit-Tests")
     p.add_argument("--voll", action="store_true", help="mit --plan: die vollen Suiten statt der kurzen")
+    p.add_argument("--abbrechen", default="", metavar="PLAN",
+                   help="diesen Plan (Nummer) abbrechen, z. B. weil ein neuerer Stand ihn ersetzt; nur eigene Pläne")
+    p.add_argument("--abschliessen", default="", metavar="PLAN", help="diesen Plan (Nummer) abschließen; nur eigene Pläne")
+    p.add_argument("--grund", default="", help="mit --abbrechen/--abschliessen: warum (z. B. »ersetzt durch Beta 126«)")
     p.add_argument("--json", default="", help="die Meldung zusätzlich in diese Datei schreiben")
     p.add_argument("--schluessel", default=os.environ.get("TESTBERICHT_ORDNER", ""),
                    help="Ordner mit llmrouter.url, llmrouter.key und nutzer.key (Vorgabe ~/.config/opencode)")
@@ -649,6 +751,8 @@ def main(argv=None):
     if not a.trocken and not router.ready():
         print("Router oder Schlüssel nicht eingerichtet (llmrouter.url, llmrouter.key, nutzer.key) – --schluessel <ordner>")
         return 3
+    if a.abbrechen or a.abschliessen:
+        return end_plan(router, a.abbrechen or a.abschliessen, "aborted" if a.abbrechen else "done", a.grund, a.trocken)
     group_answer, group_units, cat_sent = None, None, False
     if a.gruppe:
         if not a.stand:

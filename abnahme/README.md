@@ -322,6 +322,43 @@ Der Bereich ist noch keine Freigabesperre: `"freigabe": false` und `"freigabe_ku
 `bereiche.json` – auch die kurze Abnahme zählt nur, wenn `--bereiche` ihn nennt. Ungeprüft auf echten
 Geräten sind bislang der mbox-Import in Apple Mail und die Absender-Eigenschaften in Outlook.
 
+## Bereich `last`: Mail und Kalender unter Last
+
+Seit 12.12.2026 ist die Lastmessung (`mail-kalender/last/`: `daten.py`, `messen.py`, README dort) ein
+Bereich mit Fällen: brain-mail gegen **20 000 erfundene Mails und 2 000 Termine** (Ordner und Kalender
+»Brain-Last«, auf beiden VMs gleich, getrennt von den Testdaten der Abnahme). Je Schritt der Messung
+(`messen.py` `plan()`) ein Fall (`last/make_faelle.py` schreibt `last/faelle.json`): der Befehl läuft
+dreimal unter der Testsperre auf den Lastdaten (`{"ordner": "Brain-Last", "marke": "ABN-MK"}`, danach
+wie vorher), der **Median muss ≤ 2 s** sein (Mail, Kalender und »Mail lesen«, beide Systeme), die
+Treffer müssen die aus `mail-kalender/last/README.md` sein. Erreicht ein Lauf das Zeitlimit von
+brain-mail (Mac: 150 s), bleibt es bei diesem einen (FEHLER, Komponente `timeout`).
+`diagnose/kennzahlen.json`: Median, Maximum, Läufe, Treffer – nie ein Betreff oder Text.
+
+| Fall | Prüft |
+|---|---|
+| `vor-last` | brain-mail da, `pruefen` mit der Sperre bereit, Ordner Brain-Last da |
+| `pruefen`, `mail-ordner` | Antwort in ≤ 2 s |
+| `suchen-text`, `suchen-von`, `suchen-betreff`, `suchen-keiner` (30 Tage) | ≤ 2 s; 3, 1, 5 und 0 Treffer |
+| `ungelesen` | ≤ 2 s; 20 und mehr |
+| `mail-lesen` | ≤ 2 s; die neueste Mail von Theodor Brandauer (Kennung aus einer Suche, nicht gemessen; Mac ohne Treffer: Mails Nummer über `mac-last.js kennung`) |
+| `suchen-von-jahr`, `suchen-keiner-jahr` | ≤ 2 s; 20 und mehr, 0 |
+| `termine-tag`, `termine-woche`, `termine-monat` (höchstens 200) | ≤ 2 s; 14, 50 und mehr, 200 und mehr |
+| `frei-tag` | ≤ 2 s; 3 freie Zeiten |
+
+**Ohne Lastdaten übersprungen**, mit dem, was zu tun ist: sieht brain-mail unter der Sperre keinen
+Ordner Brain-Last (win-test: Outlook läuft nicht mit dem Profil »Brain-Last« – vorher
+`schtasks /run /tn BrainLastOutlook`, danach `BrainOutlookStandard`; mac-test: Postfach nicht
+angelegt), endet jeder Fall mit »ok – übersprungen: Lastdaten nicht da …«.
+Nicht in der kurzen Abnahme (keine Liste `kurz`, `"freigabe_kurz": false`): der Bereich gehört zu den
+vollen Testreihen und sperrt `--promote stable` nur, wenn `--bereiche last` ihn nennt. Lauf im Gast
+mit dem Python des Bereichs: `python abnahme.py --fall last/<id> --bericht` (je Fall ein Vorgang),
+oder für die Entwicklung `--alle last --bericht`. Im Router ist das die Testsuite `last` (»Mail und
+Kalender unter Last«, 15 Fälle je VM); `testbericht.py --gruppe Abnahme` plant sie, sobald ein Admin
+sie der Gruppe hinzufügt. Basis der Messung (brain-mail 1.1.6, Beta 120): win-test hielt alles außer
+`termine-monat` (2,9 s) ein, mac-test scheiterte an jeder Mailsuche (150 s) und an `ungelesen` (32 s);
+seit brain-mail 1.2.0 liest Brain Setup auf dem Mac den Index von Mail (`docs/plan-mail-kalender.md`
+10.2) – die Fälle zeigen, ob das reicht.
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):
@@ -504,6 +541,13 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
   `python3 tools/testbericht.py --plan "Kurze Abnahme Beta <n>" --stand <n>` (jede Kurz-Suite auf
   jeder VM und alle Unit-Suiten; `--voll` für die vollen Suiten). Das Tor von `--promote stable`
   bleibt `bereiche.json`.
+  Einen eigenen Plan beenden: `python3 tools/testbericht.py --abbrechen <plan> --grund "ersetzt durch
+  Beta 126"` (»abgebrochen«) oder `--abschliessen <plan>` (»abgeschlossen«); der Grund steht ab Router
+  0.1.300 neben dem Plan. Seit Router 0.1.300 zeigt die Karte einer Gruppe den Plan ihres neuesten
+  Stands, auch während er läuft (»12/37 fertig«), darunter den zuletzt abgeschlossenen.
+  Seit 12.12.2026 ist auch der PII-Dienst eine Unit-Suite: `pii-vault` (Bereich PII,
+  `pii-vault/.venv/bin/python -m pytest tests`, Ergebnis über `--junitxml`; aus einem git-Worktree
+  nimmt es die `.venv` des Haupt-Checkouts, ohne `.venv` meldet die Suite, was fehlt).
 
 ## Einen Bereich hinzufügen
 

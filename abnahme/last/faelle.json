@@ -1,0 +1,252 @@
+{
+ "hinweis": "Geschrieben von make_faelle.py – dort ändern.",
+ "faelle": [
+  {
+   "id": "vor-last",
+   "title": "Voraussetzung: brain-mail und die Lastdaten (20 000 Mails, 2 000 Termine)",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 120,
+   "expected": "brain-mail bereit, Testsperre auf den Lastdaten an, Ordner Brain-Last da; fehlen die Lastdaten (Windows: Outlook nicht mit dem Profil Brain-Last), wird übersprungen mit dem, was zu tun ist",
+   "code": "c_vor"
+  },
+  {
+   "id": "pruefen",
+   "title": "brain-mail prüft Postfach und Kalender – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen)",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "pruefen",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": null,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "mail-ordner",
+   "title": "Mail-Ordner auflisten – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen)",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "mail-ordner",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": null,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "suchen-text",
+   "title": "Mails mit einem Wort im Betreff (30 Tage) – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 3 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "suchen-text",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 3,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "suchen-von",
+   "title": "Mails eines Absenders (30 Tage) – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 1 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "suchen-von",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 1,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "suchen-betreff",
+   "title": "Mails nach Betreff (30 Tage) – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 5 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "suchen-betreff",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 5,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "suchen-keiner",
+   "title": "Suche ohne Treffer (30 Tage) – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 0 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "suchen-keiner",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 0,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "ungelesen",
+   "title": "Ungelesene Mails (30 Tage) – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 20 Treffer und mehr vorhanden",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "ungelesen",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 20,
+    "mehr": true
+   },
+   "screenshot": false
+  },
+  {
+   "id": "mail-lesen",
+   "title": "Eine Mail lesen – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 1 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "mail-lesen",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 1,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "suchen-von-jahr",
+   "title": "Mails eines Absenders über ein Jahr – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 20 Treffer und mehr vorhanden",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "suchen-von-jahr",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 20,
+    "mehr": true
+   },
+   "screenshot": false
+  },
+  {
+   "id": "suchen-keiner-jahr",
+   "title": "Suche ohne Treffer über ein Jahr – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 0 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "suchen-keiner-jahr",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 0,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "termine-tag",
+   "title": "Termine eines Tages – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 14 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "termine-tag",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 14,
+    "mehr": null
+   },
+   "screenshot": false
+  },
+  {
+   "id": "termine-woche",
+   "title": "Termine einer Woche – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 50 Treffer und mehr vorhanden",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "termine-woche",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 50,
+    "mehr": true
+   },
+   "screenshot": false
+  },
+  {
+   "id": "termine-monat",
+   "title": "Termine eines Monats (höchstens 200) – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 200 Treffer und mehr vorhanden",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "termine-monat",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 200,
+    "mehr": true
+   },
+   "screenshot": false
+  },
+  {
+   "id": "frei-tag",
+   "title": "Freie Zeiten eines Tages – unter Last",
+   "platforms": "both",
+   "requires": [],
+   "limit_s": 180,
+   "expected": "Antwort in höchstens 2 s (Median aus 3 Läufen), 3 Treffer",
+   "code": "c_schritt",
+   "args": {
+    "schritt": "frei-tag",
+    "grenze_s": 2.0,
+    "laeufe": 3,
+    "anzahl": 3,
+    "mehr": null
+   },
+   "screenshot": false
+  }
+ ]
+}
