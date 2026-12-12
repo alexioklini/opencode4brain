@@ -194,6 +194,8 @@ gefragt (außer mit `--force`).
    und führt zu einem Neustart des Dienstes.
    **Git Bash unter Windows**: Davor sucht der Lauf ein Git Bash und setzt es als
    Shell des Dienstes – mehr dazu im Abschnitt „Windows: Git Bash als Shell“ unten.
+   **Mac ohne Apples Entwicklerwerkzeuge** (seit 0.24.4): Stellvertreter für `git`, `python3`
+   und Co. und ein `PATH` für den Dienst – Abschnitt „macOS ohne Entwicklerwerkzeuge“ unten.
 7. **Dienst neu starten und warten**, bis er jedes verlangte Plugin als geladen meldet
    (`opencode api plugin.list`, Zustand `active`). Meldet er eines als fehlgeschlagen oder
    läuft die Wartezeit ab (`readyTimeoutSeconds`, sonst 10 Minuten), wird die Sicherung
@@ -249,8 +251,54 @@ und das nächste Update versucht es erneut.
 | `OPENCODE_GIT_BASH_PATH` | derselbe Pfad | allein reicht er nicht: opencode nimmt dann trotzdem PowerShell |
 | `MSYS_NO_PATHCONV` | `1` | sonst schreibt Git Bash Argumente für Windows-Programme um: `/v1/api` wird zu `C:/Program Files/Git/v1/api`, `--url=/x/y` zu `--url=X:/y` |
 
-Unter macOS bleibt alles, wie es war. Findet brain-setup unter Windows kein Git Bash und lässt
+Unter macOS bleibt die Shell, wie sie war. Findet brain-setup unter Windows kein Git Bash und lässt
 sich auch keines einrichten, bleibt die Shell, wie opencode sie wählt.
+
+### macOS ohne Entwicklerwerkzeuge (seit 0.24.4)
+
+Auf einem Mac ohne Apples Befehlszeilenwerkzeuge (Command Line Tools) und ohne Xcode – so sind
+die meisten Bank-Macs – sind `/usr/bin/git`, `/usr/bin/python3`, `pip3`, `make`, `cc`, `clang`
+und einige mehr nur Stellvertreter von Apple: Aufgerufen öffnen sie das Fenster
+»Befehlszeilenentwickler-Tools installieren« (das Administratorrechte braucht), statt zu laufen.
+Gesehen auf mac-test am 12.12.2026 (Beta 113, Fall skills-wissen): Das Modell rief in der Shell
+des Chats `python3` auf; laut Systemprotokoll kamen alle Installationsanfragen der Tage davor
+ebenso von `python3` aus Befehlen des Chats (zsh des Dienstes), keine von git. opencode 2.5.1
+selbst ruft git nur für einen Chat-Ordner in einem Git-Projekt (`.git` darüber; dann
+Worktree-Erkennung, Versionsverwaltung und Snapshots); es nimmt dafür das git der Werkzeuge
+und sonst das `git` im Suchpfad – ohne Werkzeuge also den Stellvertreter. Auch Skripte rufen git
+(`doc2md.py`: steht der Ablageordner in einem Git-Projekt?).
+
+**Was brain-setup tut.** Ob die Werkzeuge da sind, prüft der Lauf ohne etwas zu starten: ein
+`usr/bin/git` im mit `xcode-select` gewählten Ordner (`/var/db/xcode_select_link`), in
+`/Applications/Xcode.app/Contents/Developer` oder in `/Library/Developer/CommandLineTools`. Fehlen
+sie, legt der Lauf `~/.brain-setup/ohne-entwicklerwerkzeuge/` an und setzt im Dienst
+
+| Variable | Wert |
+|---|---|
+| `PATH` | `~/.brain-setup/ohne-entwicklerwerkzeuge:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` |
+
+(der Suchpfad, den der Dienst von launchd ohnehin hat, mit dem eigenen Ordner vorn). Darin:
+
+- `python3` startet das gemeinsame Python (`~/.config/opencode/python-env/venv/bin/python`,
+  sonst `python-env/python/bin/python3`) mit denselben Argumenten; ohne eingerichtetes Python
+  sagt es das in einer Zeile und endet mit 127.
+- `git`, `pip3`, `xcrun`, `make`, `cc`, `c++`, `gcc`, `g++`, `clang`, `clang++` sagen in einer
+  Zeile, dass es das Programm auf diesem Mac nicht gibt (»… Ohne git weiterarbeiten, nicht
+  installieren.«), und enden mit 127 – ohne Fenster.
+
+Alles, was der Dienst startet, findet sie: die Befehle des Modells, opencodes eigenes git
+(Worktree-Erkennung scheitert still wie ohne Git-Projekt), Plugins und ihre Skripte. Dass ein
+`git` des Modells scheitert, ist gewollt: Ohne die Werkzeuge gibt es kein git, und die
+Fehlermeldung sagt dem Modell, warum; das Fenster dagegen verwirrt den Nutzer, und
+installieren kann er ohne Administratorrechte ohnehin nicht. Wer Apples `/usr/bin/…`
+ausdrücklich mit vollem Pfad aufruft, bekommt das Fenster weiterhin – das tut kein Skill.
+
+Ein Mac **mit** den Werkzeugen bleibt, wie er ist. Kommen sie später dazu, nimmt der nächste
+Lauf den `PATH` wieder aus dem Dienst (`opencode service unset env PATH`, nur wenn er mit dem
+eigenen Ordner beginnt); der Ordner bleibt liegen. Fehlende oder veränderte Stellvertreter
+schreibt jeder Lauf neu; `check` meldet sie und einen fehlenden `PATH` als Abweichung. Der
+`PATH` wartet wie die übrigen Einträge auf eine Pause ohne laufende Sitzung und führt zu einem
+Neustart des Dienstes.
 
 **Pfade in Befehlen.** In Git Bash geht ein Rückwärtsschrägstrich ohne Anführungszeichen
 verloren (`cat C:\a\b` liest `C:ab`). Vorwärtsschrägstriche gehen überall: `C:/…`,

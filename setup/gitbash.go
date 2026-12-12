@@ -173,11 +173,15 @@ func renameRetry(from, to string) error {
 // Code's skills, CLAUDE.md and rules (opencode loads them from ~/.claude unless told not to), so
 // only the configuration brain-setup gives counts. On Windows also Git Bash as the shell (bash:
 // its bash.exe; none found: as before), with MSYS_NO_PATHCONV, without which Git Bash rewrites
-// arguments for Windows programs (»/v1/api« → »C:/Program Files/Git/v1/api«).
-func serviceEnvironmentFor(goos, bash string) [][2]string {
+// arguments for Windows programs (»/v1/api« → »C:/Program Files/Git/v1/api«). On a Mac without
+// Apple's developer tools a PATH with brain-setup's stand-ins first (applePath, appletools.go).
+func serviceEnvironmentFor(goos, bash, applePath string) [][2]string {
 	env := [][2]string{{"OPENCODE_DISABLE_CLAUDE_CODE", "1"}}
 	if goos == "windows" && bash != "" {
 		env = append(env, [2]string{"SHELL", bash}, [2]string{"OPENCODE_GIT_BASH_PATH", bash}, [2]string{"MSYS_NO_PATHCONV", "1"})
+	}
+	if goos == "darwin" && applePath != "" {
+		env = append(env, [2]string{"PATH", applePath})
 	}
 	return env
 }

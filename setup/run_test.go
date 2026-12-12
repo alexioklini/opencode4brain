@@ -51,6 +51,7 @@ case "$1 $2" in
   "service restart") echo restarted ;;
   "service get") cat "$D/service" 2>/dev/null || echo '{}' ;;
   "service set") printf '{"env":{"%s":"%s"}}' "$4" "$5" > "$D/service" ;;
+  "service unset") echo '{}' > "$D/service" ;;
   "api experimental.automation.list") cat "$D/automations" 2>/dev/null || echo '{"data":[]}' ;;
   "api experimental.automation.delete") echo '{"data":{}}' ;;
   "api experimental.automation.create")
@@ -86,9 +87,12 @@ func newDevice(t *testing.T) *device {
 	d := &device{t: t, home: t.TempDir(), source: t.TempDir()}
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	d.key = priv
-	saved, savedPoll := trustedKeys, pollInterval
+	saved, savedPoll, savedApple := trustedKeys, pollInterval, appleLookups
 	trustedKeys, pollInterval = []string{base64.StdEncoding.EncodeToString(pub)}, 5*time.Millisecond
-	t.Cleanup(func() { trustedKeys, pollInterval = saved, savedPoll })
+	// A Mac with Apple's developer tools, whatever the test machine has (appletools_test.go: without).
+	appleLookups = appleLookup{resolve: func(string) (string, error) { return "/Library/Developer/CommandLineTools", nil },
+		exists: func(p string) bool { return p == "/Library/Developer/CommandLineTools/usr/bin/git" }}
+	t.Cleanup(func() { trustedKeys, pollInterval, appleLookups = saved, savedPoll, savedApple })
 	for k, v := range map[string]string{
 		"HOME": d.home, "XDG_CONFIG_HOME": "", "BRAIN_SETUP_NO_AGENT": "1", "BRAIN_SETUP_HOME": "", "BRAIN_SETUP_REEXEC": "",
 		adminKeyEnv: testAdminKey,

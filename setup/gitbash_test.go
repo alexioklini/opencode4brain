@@ -68,15 +68,15 @@ func TestFindGitBash(t *testing.T) {
 
 func TestServiceEnvironmentPerPlatform(t *testing.T) {
 	base := [][2]string{{"OPENCODE_DISABLE_CLAUDE_CODE", "1"}}
-	if got := serviceEnvironmentFor("darwin", "/bin/bash"); !reflect.DeepEqual(got, base) {
+	if got := serviceEnvironmentFor("darwin", "/bin/bash", ""); !reflect.DeepEqual(got, base) {
 		t.Errorf("macOS: %v", got)
 	}
-	if got := serviceEnvironmentFor("windows", ""); !reflect.DeepEqual(got, base) {
+	if got := serviceEnvironmentFor("windows", "", "/x:/usr/bin"); !reflect.DeepEqual(got, base) {
 		t.Errorf("Windows without Git Bash: %v", got)
 	}
 	bash := `C:\Program Files\Git\bin\bash.exe`
 	want := append(base, [2]string{"SHELL", bash}, [2]string{"OPENCODE_GIT_BASH_PATH", bash}, [2]string{"MSYS_NO_PATHCONV", "1"})
-	if got := serviceEnvironmentFor("windows", bash); !reflect.DeepEqual(got, want) {
+	if got := serviceEnvironmentFor("windows", bash, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("Windows: %v", got)
 	}
 }
@@ -196,7 +196,7 @@ func TestGitInstall(t *testing.T) {
 	if len(r.deviations) > 0 || e.gitBash() != gitBashIn(filepath.Join(machine, "Git")) {
 		t.Errorf("own Git for Windows: %v, bash %q", r.deviations, e.gitBash())
 	}
-	if got := serviceEnvironmentFor(e.goos, e.gitBash()); len(got) != 4 || got[1][1] != e.gitBash() {
+	if got := serviceEnvironmentFor(e.goos, e.gitBash(), ""); len(got) != 4 || got[1][1] != e.gitBash() {
 		t.Errorf("service environment: %v", got)
 	}
 

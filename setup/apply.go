@@ -232,6 +232,8 @@ func (r *runner) run() int {
 	configChanged, backup, hadConfig, pending := r.config(&restart)
 	// ---- Git Bash (Windows), the shell the service is pointed at
 	r.git()
+	// ---- a Mac without Apple's developer tools: the stand-ins, before the service's PATH names them
+	r.appleTools()
 	r.serviceEnv(&restart)
 
 	// ---- the service takes the new state
@@ -636,7 +638,12 @@ func (r *runner) serviceEnv(restart *bool) {
 		e.say("Hinweis: Einstellungen des opencode-Dienstes nicht lesbar (%v)", err)
 		return
 	}
-	for _, kv := range serviceEnvironmentFor(e.goos, e.gitBash()) {
+	wanted := e.appleServicePath()
+	applePath := wanted
+	if applePath != "" && !r.dry && len(e.appleStandInsMissing()) > 0 {
+		applePath = "" // the folder could not be written (a problem already): no PATH into nothing
+	}
+	for _, kv := range serviceEnvironmentFor(e.goos, e.gitBash(), applePath) {
 		if current.Env[kv[0]] == kv[1] {
 			continue
 		}
@@ -650,6 +657,23 @@ func (r *runner) serviceEnv(restart *bool) {
 			if _, err := e.run(30*time.Second, e.cliPath(), "service", "set", "env", kv[0], kv[1]); err != nil {
 				r.problems = append(r.problems, label+": "+err.Error())
 				continue
+			}
+			r.done = append(r.done, label)
+			*restart = true
+		}
+	}
+	// The developer tools came: brain-setup's PATH goes, the service has its own one again.
+	if old := current.Env["PATH"]; wanted == "" && e.ownServicePath(old) {
+		label := "opencode-Dienst: PATH ohne Stellvertreter (Apples Entwicklerwerkzeuge sind da)"
+		switch {
+		case r.dry:
+			r.deviations = append(r.deviations, label)
+		case r.isBusy():
+			r.deferred = append(r.deferred, label+busyNote)
+		default:
+			if _, err := e.run(30*time.Second, e.cliPath(), "service", "unset", "env", "PATH"); err != nil {
+				r.problems = append(r.problems, label+": "+err.Error())
+				return
 			}
 			r.done = append(r.done, label)
 			*restart = true
