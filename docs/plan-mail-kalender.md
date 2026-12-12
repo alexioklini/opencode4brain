@@ -536,6 +536,37 @@ Nachteil: jede Person legt einmal ein app-spezifisches Passwort an (appleid.appl
 in Brain Agent ein; nur iCloud und andere IMAP-Konten (kein Exchange-Konto aus Apple Mail).
 Der heutige Weg über Apple Mail und EventKit bleibt, bis das steht.
 
+## 12b. Senden und Kalender ändern (Besitzer, 2026-12-12)
+
+Grundsatz: das Modell sendet nie selbst. Zwei Wege:
+
+1. **Mit Bestätigung (Vorgabe):** `brain-mail mail entwurf` legt einen Entwurf an; das Plugin zeigt
+   Empfänger (externe markiert), Betreff, Text, Anhänge in einem Dialog an allen drei Stellen
+   (Terminal, Desktop, Brain-Agent-Fenster); erst „Senden“ stellt einen einmaligen Nachweis über den
+   Inhalt aus (Prüfsumme über Empfänger, Betreff, Text, Anhänge), brain-mail sendet nur damit.
+   Zwischenschritt 2a: Entwurf + „In Outlook/Mail öffnen“, die Person sendet selbst.
+2. **Direkt ohne Entwurf, nur über die zentrale Freigabeliste:** Mails senden sowie Termine anlegen
+   und ändern gehen ohne Entwurf und ohne Dialog – auch für Agenten ohne Zuschauer –, wenn
+   - die Person (Nutzer bzw. Gruppe im Router) dafür freigegeben ist und
+   - **alle** Empfänger (An, Cc, Bcc; bei Terminen alle Teilnehmer) auf der Liste stehen:
+     Domains (`@bank.at`) oder einzelne Adressen.
+   Sonst gilt Weg 1.
+
+**Freigabeliste:** zentral im LLM-Router gepflegt (Admin-GUI: Domains, Adressen, freigegebene
+Nutzer/Gruppen, ggf. Grenze je Stunde), mit dem Update über das signierte Manifest an die Geräte
+verteilt und in die lokale Konfiguration geschrieben. Lokal nicht änderbar: brain-mail prüft die
+Signatur selbst (Schlüssel wie beim Manifest) und lehnt eine veränderte oder fehlende Liste ab
+(dann nur Weg 1). Die Datei liegt unter den gesperrten Pfaden (`src/zugang.js`).
+
+**Weitere Regeln:** Anhänge nur aus Arbeits- und Ergebnisordner des Chats; PII-Platzhalter werden
+vor dem Senden zurückübersetzt; Obergrenze je Chat/Stunde gegen Schleifen von Agenten; jede direkte
+Sendung wird an den Router gemeldet (wer, an wen, wann, kein Inhalt); im Chat steht
+„gesendet an …, um …“.
+
+Offen: dürfen Personen eigene Einträge ergänzen (Vorschlag: nein)? Gilt die Liste je Gruppe
+unterschiedlich? Termine ohne Teilnehmer (nur eigener Kalender) direkt erlauben, wenn die Person
+freigegeben ist?
+
 ## 13. Offene Fragen an den Besitzer
 
 1. Reicht Outlook COM als einziger Windows-Weg für Phase 1, oder soll Graph von Anfang an mit?
