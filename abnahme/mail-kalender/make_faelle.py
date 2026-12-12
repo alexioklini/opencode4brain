@@ -63,6 +63,17 @@ chat("skill-aus", "Mail und Kalender nicht im Chat",
 
 SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}
 out = [
+    # macOS asks Brain Setup (the app that runs brain-mail's scripts): pressed in the window, answered
+    # by the owner in the VM; the screenshot shows who asks
+    {"id": "vor-zugriff-erlauben", "title": "Fenster: »Zugriff erlauben« für Mail und Kalender (macOS fragt für Brain Setup)",
+     "platforms": "mac", "requires": ["host"], "limit_s": 180,
+     "expected": "Skills → Mail und Kalender zeigt »Zugriff«; nach »Zugriff erlauben« fragt macOS »„Brain Setup“ möchte …« "
+                 "(der Besitzer antwortet von Hand); danach Mail und Kalender »Erlaubt«",
+     "code": "gui", "pruefe": "p_zugriff",
+     "schritte": [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"warte_auf_text": "Mail und Kalender", "max_s": 15},
+                  {"klicke": "Mail und Kalender", "linkes": True}, {"warte_auf_text": "Zugriff erlauben", "max_s": 30},
+                  {"klicke": "Zugriff erlauben", "rolle": "Knopf"}, {"warte": 5}, {"screenshot": "frage-von-macos"},
+                  {"warte_auf_text": "Erlaubt", "max_s": 110}, {"screenshot": "zugriff"}]},
     {"id": "vor-mail-kalender", "title": "Voraussetzung: Skill, Programm und Zugriff auf Mail und Kalender",
      "platforms": "both", "requires": [], "limit_s": 170,
      "expected": "Skill mail-kalender (Markierung des Plugins) und brain-mail bereit; »pruefen« mit Testsperre bereit; "

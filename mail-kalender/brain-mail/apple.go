@@ -8,8 +8,9 @@ package main
 // AppleScript does not expand recurring events.
 //
 // macOS asks the user once per app: "… möchte auf »Mail« zugreifen" (Automation) and
-// "… möchte auf deinen Kalender zugreifen". The app that asks is the one that started the chain –
-// Brain Agent, or Terminal for opencode in a terminal. Whichever is refused gives "keine-berechtigung".
+// "… möchte auf deinen Kalender zugreifen". The scripts run in an instance of Brain Setup
+// (apple_darwin.go), so the app that asks is always »Brain Setup«, wherever brain-mail was started;
+// without Brain Setup it is the app that started the chain. Whichever is refused gives "keine-berechtigung".
 //
 // The scripts answer with fields split by \x1f and records by \x1e (never in a header field –
 // they are stripped from values), so no JSON has to be built in AppleScript.
@@ -101,7 +102,7 @@ func appleFailure(err error, app string) error {
 	text := err.Error()
 	switch {
 	case strings.Contains(text, "-1743"), strings.Contains(text, "Not authorized"), strings.Contains(text, "nicht berechtigt"):
-		return failWith(err, "keine-berechtigung", "Der Zugriff auf %s ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Agent: %s einschalten).", app, app)
+		return failWith(err, "keine-berechtigung", "Der Zugriff auf %s ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Setup: %s einschalten).", app, app)
 	case strings.Contains(text, "-600"), strings.Contains(text, "-609"), strings.Contains(text, "isn’t running"), strings.Contains(text, "not running"):
 		return failWith(err, "nicht-erreichbar", "%s antwortet nicht. Bitte %s öffnen und es noch einmal versuchen.", app, app)
 	case strings.Contains(text, "-1712"), strings.Contains(text, "timed out"), strings.Contains(text, "Zeitüberschreitung"):
@@ -362,26 +363,36 @@ function run(argv) {
 }
 `
 
-// asCheck: a count of accounts and of mailboxes – no message is read; with a mailbox name only
-// whether that mailbox »On My Mac« is there (the test fence). Mail must answer within 20 s:
-// a Mail that waits for a window (welcome, account password, privacy) answers no Apple event.
+// asCheck: a count of accounts, of their mailboxes and of the mailboxes »On My Mac« – no message
+// is read; with a mailbox name (the test fence) only whether that mailbox »On My Mac« is there,
+// no account is counted. Mail must answer within 20 s: a Mail that waits for a window (welcome,
+// account password, privacy) answers no Apple event.
 const asCheck = `
 on run argv
 	set boxName to item 1 of argv
+	set na to 0
+	set nb to 0
+	set nl to 0
 	with timeout of 20 seconds
 		tell application "Mail"
-			set na to count of every account
-			set nb to 0
 			if boxName is "" then
+				set na to count of every account
 				repeat with a in every account
 					set nb to nb + (count of every mailbox of a)
+				end repeat
+				repeat with mb in every mailbox
+					try
+						get name of account of mb
+					on error
+						set nl to nl + 1
+					end try
 				end repeat
 			else if exists mailbox boxName then
 				set nb to 1
 			end if
 		end tell
 	end timeout
-	return (na as text) & (ASCII character 31) & (nb as text)
+	return (na as text) & (ASCII character 31) & (nb as text) & (ASCII character 31) & (nl as text)
 end run
 `
 
@@ -545,7 +556,7 @@ func (s *apple) CheckFolder(name string) (Status, error) { return s.check(name) 
 const (
 	mailAsking = "macOS fragt gerade, ob Mail gesteuert werden darf, und wartet auf eine Antwort – das Fenster »… möchte auf »Mail« zugreifen« liegt vielleicht hinter anderen Fenstern. Bitte »Erlauben« wählen und es noch einmal versuchen."
 	mailWaits  = "Mail ist offen, antwortet aber nicht. Meist wartet in Mail ein Fenster auf eine Antwort (Willkommen, Kennwort eines Kontos, Schutz der E-Mail-Aktivität): bitte Mail nach vorne holen, das Fenster schließen und es noch einmal versuchen."
-	mailNoAsk  = "Der Zugriff auf Mail ist noch nicht erlaubt, und macOS kann hier nicht danach fragen. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Agent: Mail einschalten)."
+	mailNoAsk  = "Der Zugriff auf Mail ist noch nicht erlaubt, und macOS kann hier nicht danach fragen. " + allowInApp
 )
 
 // probe: jxaMailProbe with its own, shorter time-out; ask: macOS may show its question.
@@ -570,7 +581,7 @@ func (s *apple) mailReady() error {
 	}
 	switch out {
 	case "-1743":
-		return fail("keine-berechtigung", "Der Zugriff auf Mail ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Agent: Mail einschalten).")
+		return fail("keine-berechtigung", "Der Zugriff auf Mail ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Automation (bei Brain Setup: Mail einschalten).")
 	case "-1744":
 		if os.Getenv("BRAIN_MAIL_NICHT_FRAGEN") == "1" {
 			return fail("keine-berechtigung", "Der Zugriff auf Mail ist noch nicht erlaubt; macOS fragt beim nächsten Zugriff.")
@@ -611,6 +622,7 @@ func (s *apple) check(box string) (Status, error) {
 	if err := s.mailReady(); err != nil {
 		return st, err
 	}
+	st.MailZugriff = "erlaubt"
 	out, err := s.run("AppleScript", asCheck, box)
 	if err != nil {
 		if timedOut(err) {
@@ -622,61 +634,125 @@ func (s *apple) check(box string) (Status, error) {
 		return st, appleFailure(err, "Mail")
 	}
 	p := strings.Split(strings.TrimSpace(out), fieldSep)
-	if len(p) == 2 {
+	local := 0
+	if len(p) >= 2 {
 		st.Konten, _ = strconv.Atoi(p[0])
 		st.Ordner, _ = strconv.Atoi(p[1])
 	}
-	cal, err := s.run("JavaScript", jxaCalendarStatus)
-	if err == nil {
-		switch strings.TrimSpace(cal) {
-		case "3":
-			st.Hinweis = ""
+	if len(p) >= 3 {
+		local, _ = strconv.Atoi(p[2])
+		st.Ordner += local
+	}
+	var notes []string
+	switch {
+	case box != "":
+		// The test fence: Mail answers, that is all it takes – the case puts its mailbox »On My
+		// Mac« in place itself, and the owner's accounts are not looked at.
+		st.Bereit = true
+	case st.Konten > 0:
+		st.Bereit = true
+	case local > 0:
+		st.Bereit = true
+		notes = append(notes, "In Mail ist kein Konto eingerichtet; gelesen werden die Postfächer »Auf meinem Mac«.")
+	default:
+		notes = append(notes, "In Mail ist kein Konto eingerichtet.")
+	}
+	if cal, err := s.run("JavaScript", jxaCalendarStatus); err == nil {
+		code := strings.TrimSpace(cal)
+		st.KalenderZugriff = calendarState(code)
+		if code == "3" {
 			if n, err := s.run("JavaScript", jxaCalendarCount); err == nil {
 				st.Kalender, _ = strconv.Atoi(strings.TrimSpace(n))
 			}
-		case "0":
-			st.Hinweis = "Kalender: noch nicht gefragt – beim ersten Zugriff fragt macOS."
-		default:
-			st.Hinweis = "Kalender: Zugriff nicht erlaubt (Systemeinstellungen → Datenschutz & Sicherheit → Kalender)."
+		} else {
+			notes = append(notes, "Kalender: "+calendarText(code, false))
 		}
 	}
-	st.Bereit = st.Konten > 0
-	if st.Konten == 0 {
-		st.Hinweis = strings.TrimSpace("In Mail ist kein Konto eingerichtet. " + st.Hinweis)
-	}
+	st.Hinweis = strings.Join(notes, " ")
 	return st, nil
 }
 
 // ---- Calendar (EventKit) -----------------------------------------------------
 
-// Authorization: 0 not asked, 1 restricted, 2 denied, 3 full access, 4 write only.
+// Authorization (EKAuthorizationStatus): 0 not asked, 1 restricted, 2 denied, 3 full access,
+// 4 write only. Asked in the same process context as every read – the instance of Brain Setup
+// (apple_darwin.go) – so pruefen and a read do not disagree.
 const jxaCalendarStatus = `ObjC.import('EventKit'); String($.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent))`
 
 const jxaCalendarCount = `ObjC.import('EventKit'); const s = $.EKEventStore.alloc.init; String(s.calendarsForEntityType($.EKEntityTypeEvent).count)`
 
-// jxaEvents: asks for access when not asked yet (macOS shows its dialog), then the events of
-// all calendars between two epoch milliseconds, recurring ones expanded by EventKit.
-// Arguments: from ms, to ms, max, do-not-ask (1: never show the dialog – BRAIN_MAIL_NICHT_FRAGEN=1).
-// Answer: "DENIED", "NOTASKED", or records of
-// id, start ms, end ms, all-day, title, location, organizer, attendee count, availability, calendar, recurring.
-const jxaEvents = `
-ObjC.import('EventKit');
-ObjC.import('Foundation');
-function run(argv) {
-	const from = Number(argv[0]), to = Number(argv[1]), max = Number(argv[2]);
-	const store = $.EKEventStore.alloc.init;
-	let status = $.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent);
-	if (status === 0 && argv[3] !== '1') {
+// calendarState: the status as one word for the JSON answer.
+func calendarState(code string) string {
+	switch code {
+	case "0":
+		return "nicht-gefragt"
+	case "1":
+		return "gesperrt"
+	case "2":
+		return "abgelehnt"
+	case "3":
+		return "erlaubt"
+	case "4":
+		return "nur-schreiben"
+	}
+	return "unbekannt"
+}
+
+const allowInApp = "In Brain Agent unter Skills → Mail und Kalender »Zugriff erlauben« wählen."
+
+// calendarText: what a status means for the user; asked: macOS was to show its question just
+// now and did not (the status stayed »not asked«).
+func calendarText(code string, asked bool) string {
+	switch code {
+	case "0":
+		if asked {
+			return "macOS hat hier nicht nach dem Kalender gefragt (dieses Programm darf nicht fragen). " + allowInApp
+		}
+		return "noch nicht erlaubt; macOS fragt beim ersten Zugriff. Oder: " + allowInApp
+	case "1":
+		return "Der Zugriff auf den Kalender ist auf diesem Mac durch eine Vorgabe gesperrt (Verwaltung des Geräts)."
+	case "2":
+		return "Der Zugriff auf den Kalender ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Kalender (bei Brain Setup »Vollzugriff«)."
+	case "4":
+		return "Brain Setup darf Termine nur hinzufügen, nicht lesen. Unter Systemeinstellungen → Datenschutz & Sicherheit → Kalender bei Brain Setup »Vollzugriff« wählen."
+	}
+	return "Der Zugriff auf den Kalender ist nicht möglich."
+}
+
+// jxaCalendarAsk: the request of jxaEvents and jxaAccess – asks for full access when not asked yet
+// (macOS shows its dialog; up to 2 minutes) and tells how it went: status before, status after,
+// milliseconds. A request macOS refuses without asking ends at once.
+const jxaCalendarAsk = `
+function calendarAsk(store, ask) {
+	const before = $.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent);
+	const t0 = Date.now();
+	if (before === 0 && ask) {
 		let done = false;
 		store.requestFullAccessToEventsWithCompletion(function (granted, error) { done = true; });
 		const until = $.NSDate.dateWithTimeIntervalSinceNow(120);
 		while (!done && $.NSDate.date.compare(until) < 0) {
 			$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.2));
 		}
-		status = $.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent);
 	}
-	if (status === 0) return 'NOTASKED';
-	if (status !== 3) return 'DENIED';
+	const after = $.EKEventStore.authorizationStatusForEntityType($.EKEntityTypeEvent);
+	return [before, after, Date.now() - t0];
+}
+`
+
+// jxaEvents: the events of all calendars between two epoch milliseconds, recurring ones expanded
+// by EventKit; asks first when not asked yet. Arguments: from ms, to ms, max, do-not-ask (1: never
+// show the dialog – BRAIN_MAIL_NICHT_FRAGEN=1). Answer: STATUS, before, after, ms (no full
+// access), or records of id, start ms, end ms, all-day, title, location, organizer, attendee
+// count, availability, calendar, recurring.
+const jxaEvents = `
+ObjC.import('EventKit');
+ObjC.import('Foundation');
+` + jxaCalendarAsk + `
+function run(argv) {
+	const from = Number(argv[0]), to = Number(argv[1]), max = Number(argv[2]);
+	const store = $.EKEventStore.alloc.init;
+	const st = calendarAsk(store, argv[3] !== '1');
+	if (st[1] !== 3) return ['STATUS'].concat(st).join('\x1f');
 	const start = $.NSDate.dateWithTimeIntervalSince1970(from / 1000);
 	const end = $.NSDate.dateWithTimeIntervalSince1970(to / 1000);
 	const pred = store.predicateForEventsWithStartDateEndDateCalendars(start, end, $());
@@ -706,17 +782,34 @@ function run(argv) {
 }
 `
 
+// silentRefusal: macOS refused within a moment, without its dialog – the program that is
+// responsible here may not ask (no text for the calendar in its Info.plist, or no window).
+func silentRefusal(before, after string, ms int, asked bool) bool {
+	return asked && before == "0" && after == "2" && ms < 1500
+}
+
+// calendarRefusal: the error of a STATUS answer (STATUS, before, after, ms).
+func calendarRefusal(fields []string, asked bool) error {
+	before, after, ms := "", "", 0
+	if len(fields) >= 4 {
+		before, after = fields[1], fields[2]
+		ms, _ = strconv.Atoi(fields[3])
+	}
+	if silentRefusal(before, after, ms, asked) {
+		return fail("keine-berechtigung", "macOS hat den Zugriff auf den Kalender abgelehnt, ohne zu fragen (dieses Programm darf hier nicht fragen). %s", allowInApp)
+	}
+	return fail("keine-berechtigung", "%s", calendarText(after, asked && before == "0"))
+}
+
 func (s *apple) Events(from, to time.Time, max int) ([]Event, error) {
+	ask := os.Getenv("BRAIN_MAIL_NICHT_FRAGEN") != "1"
 	out, err := s.run("JavaScript", jxaEvents, strconv.FormatInt(from.UnixMilli(), 10), strconv.FormatInt(to.UnixMilli(), 10), strconv.Itoa(max),
-		boolArg(os.Getenv("BRAIN_MAIL_NICHT_FRAGEN") == "1"))
+		boolArg(!ask))
 	if err != nil {
 		return nil, appleFailure(err, "Kalender")
 	}
-	if strings.TrimSpace(out) == "NOTASKED" {
-		return nil, fail("keine-berechtigung", "Der Zugriff auf den Kalender ist noch nicht erlaubt; macOS fragt beim nächsten Zugriff.")
-	}
-	if strings.TrimSpace(out) == "DENIED" {
-		return nil, fail("keine-berechtigung", "Der Zugriff auf den Kalender ist nicht erlaubt. Erlauben unter Systemeinstellungen → Datenschutz & Sicherheit → Kalender (Brain Agent einschalten).")
+	if f := strings.Split(strings.TrimSpace(out), fieldSep); f[0] == "STATUS" {
+		return nil, calendarRefusal(f, ask)
 	}
 	list := []Event{}
 	for _, r := range records(out) {
@@ -731,6 +824,110 @@ func (s *apple) Events(from, to time.Time, max int) ([]Event, error) {
 		list = append(list, e)
 	}
 	return list, nil
+}
+
+// ---- zugriff: what macOS allows, and asking for it --------------------------------------------
+
+// jxaAccess: the permission for Mail (AEDeterminePermission…, as jxaMailProbe) and for the
+// calendar in one run. Argument 1 "1": ask the user what is not decided yet (Mail is started for
+// that); otherwise only read – a Mail that is not open is not started (answer -600).
+// Answer: mail code, calendar before, calendar after, ms.
+const jxaAccess = `
+ObjC.import('AppKit');
+ObjC.import('CoreServices');
+ObjC.import('EventKit');
+ObjC.import('Foundation');
+ObjC.bindFunction('AEDeterminePermissionToAutomateTarget', ['int', ['void *', 'unsigned int', 'unsigned int', 'bool']]);
+` + jxaCalendarAsk + `
+function running() {
+	const a = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.apple.mail');
+	return a.count > 0 && a.objectAtIndex(0).finishedLaunching;
+}
+function mail(ask) {
+	if (!running()) {
+		if (!ask) return '-600';
+		if (!$.NSWorkspace.sharedWorkspace.launchApplication('Mail')) return 'NOMAIL';
+		for (let i = 0; i < 100 && !running(); i++) delay(0.3);
+		if (!running()) return 'NOSTART';
+	}
+	const d = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier('com.apple.mail');
+	let r = $.AEDeterminePermissionToAutomateTarget(d.aeDesc, 0x2a2a2a2a, 0x2a2a2a2a, false);
+	if (r === -1744 && ask) r = $.AEDeterminePermissionToAutomateTarget(d.aeDesc, 0x2a2a2a2a, 0x2a2a2a2a, true);
+	return String(r);
+}
+function run(argv) {
+	const ask = argv[0] === '1';
+	const m = mail(ask);
+	return [m].concat(calendarAsk($.EKEventStore.alloc.init, ask)).join('\x1f');
+}
+`
+
+// Access: the answer of »brain-mail zugriff«.
+type Access struct {
+	OK       bool   `json:"ok"`
+	Quelle   string `json:"quelle"`
+	Noetig   bool   `json:"noetig"` // only on a Mac does the system ask
+	Mail     string `json:"mail,omitempty"`
+	Kalender string `json:"kalender,omitempty"`
+	Hinweis  string `json:"hinweis,omitempty"`
+}
+
+func mailState(code string) string {
+	switch code {
+	case "0":
+		return "erlaubt"
+	case "-1743":
+		return "abgelehnt"
+	case "-1744":
+		return "nicht-gefragt"
+	case "NOMAIL":
+		return "fehlt"
+	case "NOSTART":
+		return "startet-nicht"
+	}
+	return "unbekannt" // -600: Mail is not open, macOS tells only for a running Mail
+}
+
+// Access reads (ask false) or asks for (ask true) the permissions for Mail and the calendar.
+func (s *apple) Access(ask bool) (Access, error) {
+	a := Access{OK: true, Quelle: "apple", Noetig: true}
+	out, err := s.run("JavaScript", jxaAccess, boolArg(ask)) // the long time-out: the dialogs wait for the user
+	if err != nil {
+		if timedOut(err) {
+			a.Mail, a.Kalender = "frage-offen", "frage-offen"
+			a.Hinweis = "macOS wartet noch auf eine Antwort – das Fenster »„Brain Setup“ möchte …« liegt vielleicht hinter anderen Fenstern."
+			return a, nil
+		}
+		return a, appleFailure(err, "Mail")
+	}
+	f := strings.Split(strings.TrimSpace(out), fieldSep)
+	if len(f) < 4 {
+		return a, fail("fehler", "macOS hat keine Auskunft über die Berechtigungen gegeben.")
+	}
+	a.Mail, a.Kalender = mailState(f[0]), calendarState(f[2])
+	var notes []string
+	switch a.Mail {
+	case "abgelehnt":
+		notes = append(notes, "Mail: nicht erlaubt – unter Systemeinstellungen → Datenschutz & Sicherheit → Automation bei Brain Setup »Mail« einschalten.")
+	case "nicht-gefragt":
+		if ask {
+			notes = append(notes, "Mail: macOS hat hier nicht gefragt. Unter Systemeinstellungen → Datenschutz & Sicherheit → Automation bei Brain Setup »Mail« einschalten.")
+		}
+	case "fehlt":
+		notes = append(notes, "Mail ist auf diesem Mac nicht eingerichtet.")
+	case "startet-nicht":
+		notes = append(notes, "Mail startet nicht.")
+	}
+	if a.Kalender != "erlaubt" && (ask || a.Kalender != "nicht-gefragt") {
+		ms, _ := strconv.Atoi(f[3])
+		if silentRefusal(f[1], f[2], ms, ask) {
+			notes = append(notes, "Kalender: macOS hat abgelehnt, ohne zu fragen.")
+		} else {
+			notes = append(notes, "Kalender: "+calendarText(f[2], ask && f[1] == "0"))
+		}
+	}
+	a.Hinweis = strings.Join(notes, " ")
+	return a, nil
 }
 
 // EKEventAvailability: -1 not supported, 0 busy, 1 free, 2 tentative, 3 unavailable.

@@ -20,9 +20,16 @@ invented data only (daten/testdaten.json) and keeps the real data out:
   is any, the case is a FEHLER with only the number, the chat is deleted, nothing of it is kept.
 - The checks of the guest read only through the fence and print only the invented subjects.
 
-Questions of the system (macOS: access to Mail, to the calendar, the control of Mail and Calendar
-by the guest's Python; Outlook: »Ein Programm versucht, auf … zuzugreifen«) are answered by the
-owner by hand in the VM; no case answers them. vor-mail-kalender says which one is open.
+Questions of the system (macOS: access to Mail and to the calendar; Outlook: »Ein Programm versucht,
+auf … zuzugreifen«) are answered by the owner by hand in the VM; no case answers them.
+vor-mail-kalender says which one is open.
+
+On a Mac everything that touches Mail or the calendar runs in an instance of Brain Setup – brain-mail
+does so itself (apple_darwin.go), and the preparation's mac.js goes the same way (via_brain_setup):
+macOS asks »„Brain Setup“ möchte …« once, as it does for a user, and never for the guest's own
+process (under OSMates the root daemon of its agent: macOS refused the calendar to it without
+asking, beta 115). vor-zugriff-erlauben presses »Zugriff erlauben« in the window, which has macOS
+ask; vor-mail-kalender reads what the window shows.
 """
 import json
 import mailbox
@@ -31,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
@@ -165,8 +173,43 @@ def data_file():
     return os.path.join(DOCS, "testdaten.json")
 
 
+def app_bundle():
+    """Brain Setup.app on a Mac (BRAIN_SETUP_APP for the self-tests), None when there is none."""
+    bundle = os.environ.get("BRAIN_SETUP_APP") or os.path.join(os.path.expanduser("~"), "Applications", "Brain Setup.app")
+    return bundle if os.path.isfile(os.path.join(bundle, "Contents", "MacOS", "brain-setup")) else None
+
+
+def via_brain_setup(script_file, args, timeout=170):
+    """A JXA file run by an instance of Brain Setup (brain-setup apple-zugriff, setup 0.24.5): macOS
+    asks for and keeps the access of »Brain Setup«, as for brain-mail. (exit code, output), or None
+    when the instance gave no answer (no Brain Setup, an older one, no login window)."""
+    bundle = app_bundle()
+    if not bundle:
+        return None
+    folder = tempfile.mkdtemp(prefix="abnahme-mk-")
+    try:
+        request, answer = os.path.join(folder, "anfrage.json"), os.path.join(folder, "antwort.json")
+        with open(script_file, encoding="utf-8") as f:
+            source = f.read()
+        with open(request, "w", encoding="utf-8") as f:
+            json.dump({"language": "JavaScript", "script": source, "args": list(args), "timeout_s": timeout}, f)
+        os.chmod(request, 0o600)
+        run(["/usr/bin/open", "-n", "-g", "-j", "-W", "-a", bundle, "--args", "apple-zugriff", request, answer], timeout=timeout + 30)
+        try:
+            with open(answer, encoding="utf-8") as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            return None
+        if got.get("timed_out"):
+            return None, "keine Antwort in %d s" % timeout
+        return got.get("exit", 1), (got.get("stdout") or "") + (got.get("stderr") or "")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def script(action):
     """The guest's own way to the mailbox (never the skill): {"ok", "mails", "ungelesen", "termine", …}."""
+    result = None
     if runner.PLATFORM == "windows":
         argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "outlook.ps1"),
                 "-Aktion", action, "-Daten", data_file()]
@@ -174,9 +217,10 @@ def script(action):
         argv = ["osascript", "-l", "JavaScript", os.path.join(HERE, "mac.js"), action, data_file()]
         if action == "anlegen":
             argv.append(write_mbox(area_dir()))
+        result = via_brain_setup(argv[3], argv[4:])
     else:
         raise RuntimeError("Mail und Kalender gibt es nur unter Windows und macOS")
-    code, out = run(argv, timeout=170)
+    code, out = result if result is not None else run(argv, timeout=170)
     answer = last_json(out) if code is not None else None
     if not isinstance(answer, dict):
         return {"ok": False, "fehler": out if code is None else "keine Antwort (Exit %s)" % code}
@@ -239,9 +283,10 @@ def prompt_hint(text):
     if not PROMPTS.search(text):
         return text
     if runner.PLATFORM == "mac":
-        return (text + " – eine Abfrage von macOS ist offen oder wurde abgelehnt: in der VM »Erlauben« (Mail, Kalender, "
-                "Steuerung von Mail und Kalender) wählen bzw. unter Systemeinstellungen → Datenschutz & Sicherheit → "
-                "Automation/Kalender erlauben, dann den Fall wiederholen")
+        return (text + " – eine Abfrage von macOS ist offen oder wurde abgelehnt: vor-zugriff-erlauben laufen lassen "
+                "(Skills → Mail und Kalender → »Zugriff erlauben«) und in der VM bei »„Brain Setup“ möchte …« »Erlauben« bzw. "
+                "»Vollzugriff erlauben« wählen, oder unter Systemeinstellungen → Datenschutz & Sicherheit → Automation/Kalender "
+                "Brain Setup erlauben, dann den Fall wiederholen")
     return (text + " – Outlook fragt vielleicht »Ein Programm versucht, auf … zuzugreifen«: in der VM »Zulassen« wählen "
             "(oder Outlook ist beschäftigt: offenes Fenster in Outlook schließen), dann den Fall wiederholen")
 
@@ -259,7 +304,7 @@ def fence_ready(rep):
 
 def vorher(app, rep, fall):
     t0 = time.time()
-    if fall.get("code") in ("c_vor",):
+    if fall.get("code") in ("c_vor",) or fall["id"] == "vor-zugriff-erlauben":
         return {"t0": t0}
     if fall["id"] == "gui-skill-seite":
         return {"t0": t0, "stufe": (M.skills(app).get(SKILL) or {}).get("mode")}
@@ -288,6 +333,8 @@ def nachher(app, rep, fall, before):
     before = before if isinstance(before, dict) else {}
     if fall.get("code") == "c_vor":
         fence_off()
+        return
+    if fall["id"] == "vor-zugriff-erlauben":
         return
     if fall["id"] == "gui-skill-seite":
         if before.get("stufe"):
@@ -349,12 +396,46 @@ def c_vor(app, rep, fall):
         return {"pruefen": st.get("art")}
     rep.check("pruefen", "bereit", "bereit" if st.get("bereit") else (st.get("hinweis") or "nicht bereit"), bool(st.get("bereit")), component="script")
     rep.check("Testsperre", "an (brain-mail ab 1.1.0)", st.get("abnahme") or "unbekannt", bool(st.get("abnahme")), component="script")
-    # the calendar: on a Mac macOS asks once (EventKit) – here for the guest's Python, in a chat for Brain Setup
+    window = None
+    if runner.PLATFORM == "mac":
+        # what the window shows under Skills → Mail und Kalender – the user's way, through Brain Setup
+        window = window_access(app)
+        rep.check("Zugriff im Fenster", "Mail und Kalender erlaubt",
+                  "Mail %s, Kalender %s%s" % (window.get("mail") or "?", window.get("kalender") or "?",
+                                              " – %s" % window["fehler"] if window.get("fehler") else ""),
+                  window.get("kalender") == "erlaubt" and window.get("mail") in ("erlaubt", "unbekannt"), component="app")
+        if st.get("kalender_zugriff") and window.get("kalender") and st["kalender_zugriff"] != window["kalender"]:
+            rep.fail("pruefen sagt zum Kalender »%s«, das Fenster »%s« – brain-mail fragt hier nicht über Brain Setup" % (
+                st["kalender_zugriff"], window["kalender"]), "script")
+    # the calendar: on a Mac macOS asks once (EventKit), for »Brain Setup« (brain-mail 1.1.2)
     code, ev = bm("kalender", "termine", "--von", DAYS[0], "--bis", DAYS[1], "--max", "5", timeout=150)
     ev = ev if isinstance(ev, dict) else {}
     ok = code == 0 and ev.get("ok") is not False
     rep.check("Kalender lesbar", "ja", "ja" if ok else prompt_hint(ev.get("fehler") or ev.get("art") or "nein"), ok, component="script")
-    return {"version": ver.get("version"), "bereit": st.get("bereit"), "sperre": bool(st.get("abnahme")), "kalender": ok}
+    return {"version": ver.get("version"), "bereit": st.get("bereit"), "sperre": bool(st.get("abnahme")), "kalender": ok,
+            "fenster": {k: window.get(k) for k in ("mail", "kalender")} if window is not None else None}
+
+
+def window_access(app):
+    """Skills → Mail und Kalender, read without asking: {"mail", "kalender", "hinweis"} or {"fehler"}."""
+    try:
+        return M.cap(app, "skills/zugriff", {"id": SKILL, "fragen": False}) or {}
+    except Exception as error:  # a Brain Setup before 0.24.5 has no »Zugriff«
+        return {"fehler": str(error)}
+
+
+def p_zugriff(app, rep, fall, job):
+    """vor-zugriff-erlauben: the button was pressed, macOS asked »„Brain Setup“ möchte …« (screenshot)
+    and the owner answered by hand; then the window reads what macOS allows."""
+    got = window_access(app)
+    if got.get("fehler"):
+        rep.fail("Zugriff nicht lesbar: %s" % got["fehler"], "app")
+        return got
+    rep.check("Mail", "erlaubt", got.get("mail") or "?", got.get("mail") == "erlaubt", component="app")
+    rep.check("Kalender", "erlaubt", got.get("kalender") or "?", got.get("kalender") == "erlaubt", component="app")
+    if got.get("hinweis"):
+        rep.step("Hinweis im Fenster: %s" % got["hinweis"])
+    return {k: got.get(k) for k in ("mail", "kalender")}
 
 
 def subjects_of(result, key):

@@ -23,10 +23,10 @@ CASES, F = runner.load_area("mail-kalender")
 class Folders(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.env = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "ABNAHME_GAST_ORDNER", "ABNAHME_OHNE_BILD")}
+        self.env = {k: os.environ.get(k) for k in ("XDG_CONFIG_HOME", "ABNAHME_GAST_ORDNER", "ABNAHME_OHNE_BILD", "BRAIN_SETUP_APP")}
         os.environ.update({"XDG_CONFIG_HOME": os.path.join(self.tmp, "cfg"), "ABNAHME_GAST_ORDNER": os.path.join(self.tmp, "abn"),
-                           "ABNAHME_OHNE_BILD": "1"})
-        self.saved = {name: getattr(F, name) for name in ("script", "bm", "run")}
+                           "ABNAHME_OHNE_BILD": "1", "BRAIN_SETUP_APP": os.path.join(self.tmp, "keine.app")})
+        self.saved = {name: getattr(F, name) for name in ("script", "bm", "run", "window_access")}
         self.saved_m = {name: getattr(F.M, name) for name in ("turns", "p_chat")}
 
     def tearDown(self):
@@ -75,7 +75,8 @@ class Data(unittest.TestCase):
         self.assertIs(info["freigabe_kurz"], False)
         ids = [c["id"] for c in CASES]
         self.assertTrue(set(info["kurz"]) <= set(ids))
-        self.assertEqual(sum(c["limit_s"] for c in CASES if c["id"] in info["kurz"]) <= 15 * 60, True)
+        # with vor-zugriff-erlauben (macOS asks Brain Setup anew after an update of the app): 18 min
+        self.assertEqual(sum(c["limit_s"] for c in CASES if c["id"] in info["kurz"]) <= 18 * 60, True)
 
 
 class Foreign(unittest.TestCase):
@@ -169,6 +170,101 @@ class Preparation(Folders):
         self.assertIn("entfernt", F.aufraeumen_reste(out.append))
         self.assertEqual(calls, ["entfernen"])
         self.assertFalse(os.path.exists(F.fence_file()))
+
+
+class ThroughBrainSetup(Folders):
+    """On a Mac the preparation's mac.js runs in an instance of Brain Setup, and vor-mail-kalender reads
+    the access as the window shows it – macOS asks for »Brain Setup«, never for the guest's process."""
+
+    def bundle(self):
+        bundle = os.path.join(self.tmp, "Brain Setup.app")
+        os.makedirs(os.path.join(bundle, "Contents", "MacOS"))
+        open(os.path.join(bundle, "Contents", "MacOS", "brain-setup"), "w").close()
+        os.environ["BRAIN_SETUP_APP"] = bundle
+        return bundle
+
+    def test_mac_js_goes_through_an_instance_of_brain_setup(self):
+        bundle = self.bundle()
+        seen = []
+
+        def fake_run(argv, timeout=150):
+            seen.append(argv)
+            if argv[0] == "/usr/bin/open":
+                request, answer = argv[-2], argv[-1]
+                with open(request, encoding="utf-8") as f:
+                    req = json.load(f)
+                self.assertEqual(req["language"], "JavaScript")
+                self.assertIn("function", req["script"])  # the content of mac.js
+                self.assertEqual(req["args"][0], "zaehlen")
+                with open(answer, "w", encoding="utf-8") as f:
+                    json.dump({"stdout": '{"ok": true, "mails": 0, "termine": 0}\n', "exit": 0}, f)
+            return 0, ""
+        F.run = fake_run
+        old = runner.PLATFORM
+        try:
+            runner.PLATFORM = "mac"
+            self.assertEqual(F.script("zaehlen"), {"ok": True, "mails": 0, "termine": 0})
+            self.assertEqual(seen[-1][:7], ["/usr/bin/open", "-n", "-g", "-j", "-W", "-a", bundle])
+            self.assertEqual(seen[-1][8], "apple-zugriff")
+            self.assertFalse(os.path.exists(os.path.dirname(seen[-1][-2])))  # request folder removed
+            # an older Brain Setup gives no answer: osascript directly
+            F.run = lambda argv, timeout=150: (seen.append(argv), (0, '{"ok": true, "mails": 4}'))[1]
+            self.assertEqual(F.script("zaehlen")["mails"], 4)
+            self.assertEqual(seen[-1][0], "osascript")
+        finally:
+            runner.PLATFORM = old
+
+    def test_vor_reads_the_access_of_the_window(self):
+        os.makedirs(os.path.dirname(F.program()))
+        open(F.program(), "w").close()
+        os.makedirs(os.path.join(runner.config_dir(), "skills", F.SKILL))
+        for name in (F.MARKER, "SKILL.md"):
+            open(os.path.join(runner.config_dir(), "skills", F.SKILL, name), "w").close()
+        with open(F.status_file(), "w", encoding="utf-8") as f:
+            json.dump({"state": "ready"}, f)
+        F.M.skills = lambda app: {F.SKILL: {"name": "Mail und Kalender", "mode": "ask"}}
+
+        def bm(*args, **kw):
+            if args[0] == "version":
+                return 0, {"version": "1.1.2"}
+            if args[0] == "pruefen":
+                return 0, {"bereit": True, "abnahme": "nur Testdaten", "kalender_zugriff": "nicht-gefragt"}
+            return 0, {"ok": True, "termine": []}
+        F.bm = bm
+        old = runner.PLATFORM
+        try:
+            runner.PLATFORM = "mac"
+            F.window_access = lambda app: {"mail": "erlaubt", "kalender": "erlaubt"}
+            case, rep = self.report("vor-mail-kalender")
+            with contextlib.redirect_stdout(io.StringIO()):
+                got = F.c_vor(None, rep, case)
+            self.assertEqual(got["fenster"], {"mail": "erlaubt", "kalender": "erlaubt"})
+            # pruefen and the window disagree: brain-mail did not ask through Brain Setup
+            self.assertTrue(any("nicht über Brain Setup" in r for r in rep.reasons), rep.reasons)
+            F.window_access = lambda app: {"mail": "unbekannt", "kalender": "nicht-gefragt"}
+            case, rep = self.report("vor-mail-kalender")
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.c_vor(None, rep, case)
+            self.assertTrue(any("Zugriff im Fenster" in r for r in rep.reasons), rep.reasons)
+        finally:
+            runner.PLATFORM = old
+            F.M.skills = self.saved_skills
+
+    def setUp(self):
+        super().setUp()
+        self.saved_skills = F.M.skills
+
+    def test_the_window_case(self):
+        case = next(c for c in CASES if c["id"] == "vor-zugriff-erlauben")
+        self.assertEqual(case["platforms"], "mac")
+        self.assertIn({"klicke": "Zugriff erlauben", "rolle": "Knopf"}, case["schritte"])
+        self.assertIn("vor-zugriff-erlauben", runner.areas()["bereiche"]["mail-kalender"]["kurz"])
+        F.window_access = lambda app: {"mail": "erlaubt", "kalender": "abgelehnt", "hinweis": "Kalender: …"}
+        case, rep = self.report("vor-zugriff-erlauben")
+        with contextlib.redirect_stdout(io.StringIO()):
+            got = F.p_zugriff(None, rep, case, None)
+        self.assertEqual(got, {"mail": "erlaubt", "kalender": "abgelehnt"})
+        self.assertTrue(any("Kalender" in r for r in rep.reasons), rep.reasons)
 
 
 class Judging(Folders):

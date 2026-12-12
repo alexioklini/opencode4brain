@@ -265,14 +265,20 @@ seine Vorbereitung im Gast selbst anlegt (nicht über den Skill) und die seine P
   Testdaten und Sperre, die ein abgebrochener Fall hinterließ.
 
 **Abfragen des Systems beantwortet der Besitzer von Hand** (der Treiber klickt nie darauf): macOS
-fragt beim ersten Mal, ob Brain Setup bzw. Terminal auf Mail, Kalender und »Automation« zugreifen
-darf; Outlook kann mit »Ein Programm versucht, auf … zuzugreifen« fragen. `vor-mail-kalender` prüft
-mit `brain-mail pruefen` aus dem installierten Plugin, ob alles bereit ist, und sagt bei einer offenen
-Abfrage, wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
+fragt beim ersten Mal (und vielleicht nach einem Update von Brain Setup), ob **Brain Setup** auf Mail
+und Kalender zugreifen darf – seit brain-mail 1.1.2 / brain-setup 0.24.5 immer für Brain Setup, auch
+für die Vorbereitung (`mac.js` läuft wie brain-mail in einer Instanz von Brain Setup), nie für den
+Agenten von OSMates, dem macOS den Kalender ohne Frage verweigert (Beta 115); Outlook kann mit »Ein
+Programm versucht, auf … zuzugreifen« fragen. `vor-zugriff-erlauben` (nur Mac) drückt im Fenster
+»Zugriff erlauben«, fotografiert die Frage von macOS und wartet, bis der Besitzer geantwortet hat.
+`vor-mail-kalender` prüft mit `brain-mail pruefen` aus dem installierten Plugin, ob alles bereit ist,
+liest auf dem Mac den Zugriff wie das Fenster (`skills/zugriff`) und sagt bei einer offenen Abfrage,
+wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
 
 | Fall | Kurz | Prüft |
 |---|---|---|
-| `vor-mail-kalender` | ja | Skill, Programm, `brain-mail pruefen` bereit, Testsperre bekannt |
+| `vor-zugriff-erlauben` (Mac) | ja | Skills → Mail und Kalender → »Zugriff erlauben«: macOS fragt für »Brain Setup«; danach Mail und Kalender »Erlaubt« |
+| `vor-mail-kalender` | ja | Skill, Programm, `brain-mail pruefen` bereit, Testsperre bekannt; Mac: Zugriff im Fenster erlaubt und gleich wie `pruefen` |
 | `daten-anlegen-entfernen` | nein | Testdaten anlegen, über brain-mail (mit Sperre) zählen, entfernen, nichts bleibt |
 | `gui-skill-seite` | ja | Skills zeigt »Mail und Kalender«; seine Seite zeigt »Eigene Mails und Termine lesen« (Beschreibung), Stufe »Auf Anfrage« |
 | `gui-mail-suchen-rhapsody`, `-canto` | Rhapsody ja | Mails eines Absenders im Ordner Brain-Abnahme |

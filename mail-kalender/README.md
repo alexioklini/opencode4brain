@@ -48,3 +48,13 @@ selbst auf die Konsole (nur für Tests), `--ausgabe <Ordner>` in einen anderen O
 Zeile `{"ok":false,"art":…,"fehler":"…"}`, Exit-Code 2 (Eingabe), 3 (Quelle fehlt, nicht erlaubt,
 nicht angemeldet), 4 (nicht gefunden), 1 (sonst). `brain-mail selbsttest` prüft alle Lesewege und
 zeigt nur Zahlen, Feldnamen und Sekunden.
+
+**Auf dem Mac (seit 1.1.2):** Die Skripte für Mail (AppleScript) und Kalender (EventKit über JXA)
+laufen in einer Instanz von Brain Setup, die brain-mail über LaunchServices startet (`open -n … --args
+apple-zugriff`, braucht brain-setup 0.24.5; ohne Antwort – ältere App, kein Anmeldefenster – läuft
+`osascript` direkt). macOS fragt daher immer für „Brain Setup“, ob brain-mail im Chat, im Terminal oder
+in einem Agenten läuft; `BRAIN_MAIL_DIREKT=1` schaltet das ab. `brain-mail zugriff` zeigt, was macOS
+erlaubt (`mail`, `kalender`: `erlaubt`, `nicht-gefragt`, `abgelehnt`, `gesperrt`, `nur-schreiben`,
+`unbekannt`), `--fragen` lässt macOS jetzt fragen – das tut der Knopf „Zugriff erlauben“ unter Skills →
+Mail und Kalender. `pruefen` ist auch nur mit Postfächern „Auf meinem Mac“ bereit (Hinweis: kein
+Konto), mit der Testsperre, sobald Mail antwortet, und nennt den Kalender in `kalender_zugriff`.

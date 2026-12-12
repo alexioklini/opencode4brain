@@ -95,6 +95,15 @@ type Status struct {
 	Kalender int    `json:"kalender,omitempty"`
 	Hinweis  string `json:"hinweis,omitempty"`
 	Abnahme  string `json:"abnahme,omitempty"` // the test fence is on (sperre.go)
+	// Mac only: what macOS allows (apple.go calendarState: erlaubt, nicht-gefragt, abgelehnt,
+	// gesperrt, nur-schreiben).
+	MailZugriff     string `json:"mail_zugriff,omitempty"`
+	KalenderZugriff string `json:"kalender_zugriff,omitempty"`
+}
+
+// accessSource: a source where the system asks the user for access (Apple Mail and Calendar).
+type accessSource interface {
+	Access(ask bool) (Access, error)
 }
 
 // Source: one way to the user's mail and calendar (Outlook on Windows, Apple Mail and

@@ -1769,8 +1769,17 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   Anfrage“ (`faehigkeiten.skills.mail-kalender.mode: "ask"`). Nur lesen: Outlook klassisch unter Windows,
   Apple Mail und Kalender auf dem Mac. Damit macOS dafür fragen darf, trägt die `Info.plist` der App
   `NSAppleEventsUsageDescription`, `NSCalendarsFullAccessUsageDescription` und `NSCalendarsUsageDescription`
-  (`place_darwin.go`); die Fragen nennen die App „Brain Setup“. Plan, Wege, Testablauf:
-  [`plan-mail-kalender.md`](plan-mail-kalender.md).
+  (`place_darwin.go`); die Fragen nennen die App „Brain Setup“. **Seit 0.24.5** (mit brain-mail 1.1.2)
+  laufen die Skripte von brain-mail in einer eigenen Instanz der App: brain-mail startet sie über
+  LaunchServices (`open -n -g -j -W -a "Brain Setup.app" --args apple-zugriff <Anfrage> <Antwort>`,
+  `apple_zugriff.go`), und sie führt `osascript` als ihr Kind aus. Grund: macOS ordnet einen Zugriff dem
+  „verantwortlichen“ Prozess der Kette zu; auf mac-test (Beta 115) war das für jeden Chat der opencode-Dienst
+  selbst (`opencode`, ohne `Info.plist`) – eine Kalenderanfrage lehnte macOS dann ohne Frage ab. Eine von
+  LaunchServices gestartete App ist für sich selbst verantwortlich, ihr `osascript` erbt das (lokal gemessen).
+  Die Anfrage nimmt nur eine Datei dieses Benutzers in einem Ordner, in den sonst niemand schreibt. Unter
+  Skills → Mail und Kalender zeigt das Fenster auf dem Mac „Zugriff“ (Mail, Kalender) mit dem Knopf
+  „Zugriff erlauben“ (`skills/zugriff`, `mail_zugriff.go` → `brain-mail zugriff [--fragen]`): macOS fragt dann,
+  während man auf das Fenster schaut. Plan, Wege, Testablauf: [`plan-mail-kalender.md`](plan-mail-kalender.md).
 - **TAMBAS** (seit 0.24.3 aus dem Plugin `opencode-tambas`, `tambas/`; bis Plugin 0.22.2 aus
   opencode4brain): Skill `tambas` nur unter Windows, Vorgabe „Auf Anfrage“
   (`faehigkeiten.skills.tambas`). Der Konnektor TAMBAS bleibt unter `config.settings` des Manifests

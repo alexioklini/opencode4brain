@@ -102,8 +102,8 @@ Windows-Sitzung desselben Benutzers** – ein Dienst als SYSTEM oder eine andere
 | | Apple Mail (AppleScript) | Kalender (EventKit) | Outlook für Mac | Graph |
 |---|---|---|---|---|
 | Zugriff | Apple Events an Mail | Framework EventKit (über JXA) | AppleScript nur im alten Outlook für Mac, im neuen kaum | wie Windows |
-| Frage von macOS | „„Brain Agent“ möchte auf „Mail“ zugreifen …“ (Automation), einmal | „„Brain Agent“ möchte auf deinen Kalender zugreifen“, einmal | – | keine |
-| Wer fragt | die App, die die Kette gestartet hat: Brain Agent (im Terminal: Terminal) | ebenso | – | – |
+| Frage von macOS | „„Brain Setup“ möchte auf „Mail“ zugreifen …“ (Automation), einmal | „„Brain Setup“ möchte auf deinen Kalender zugreifen“, einmal | – | keine |
+| Wer fragt | seit brain-mail 1.1.2 immer Brain Setup (eigene Instanz über LaunchServices, siehe unten); vorher der verantwortliche Prozess der Kette | ebenso | – | – |
 | Wiederholungen | – | EventKit löst Serien auf | – | – |
 | Frei/Gebucht anderer | – | **nein** (nur eigener Kalender) | – | `getSchedule` |
 | Urteil | Phase 1 | Phase 1 | nicht verfolgt | Option |
@@ -137,6 +137,46 @@ Mail-Dateien selbst (braucht „Festplattenvollzugriff“ für Brain Agent – n
 Wunsch im Chat gelesen werden können.“) – macOS 14+ lehnt eine Kalenderanfrage ohne diesen Text ab.
 Die Fragen von macOS nennen die App beim Namen des Bundles: „„Brain Setup“ möchte auf „Mail“
 zugreifen“. Die neue `Info.plist` ändert die Signatur der App; die Fragen erscheinen danach einmal.
+
+**Wer wirklich fragt – gemessen auf mac-test (12.12.2026, Beta 115, macOS 27.2.1):** macOS ordnet einen
+Zugriff dem *verantwortlichen* Prozess der Kette zu (`responsibility_get_pid_responsible_for_pid`, über
+JXA `ObjC.bindFunction` abgefragt), nicht `osascript` und nicht brain-mail. Ergebnis:
+
+| Prozess | Elternprozess | verantwortlich |
+|---|---|---|
+| `brain-setup app --replace` (Menüleiste, nach einem Update neu gestartet) | launchd | sich selbst |
+| `brain-setup window …` | die App | sich selbst |
+| `brain-setup agent` (LaunchAgent) | launchd | sich selbst |
+| `opencode serve --service` (führt die Shell jedes Chats aus) | launchd (in der Koalition der App) | **sich selbst** – das Programm `opencode` (Kennung `opencode`, ohne `Info.plist`) |
+| `opencode-pty daemon` | der opencode-Dienst | sich selbst |
+| Shell über `osmates vm exec` (Abnahme) | `osmates-agent` (root) | `osmates-agent` (root) |
+
+Ein Kind erbt die Verantwortung sonst (gemessen: `sh`, `zsh`, Bun-`spawn` auch mit `detached`). Für einen
+Chat war also nicht Brain Setup verantwortlich, sondern `opencode` – ohne
+`NSCalendarsFullAccessUsageDescription` lehnt macOS eine Kalenderanfrage ohne Frage ab (Apple:
+„requires NSCalendarsFullAccessUsageDescription … otherwise the request fails“; *auf mac-test an der Abnahme
+gesehen, im Chat nicht geprüft*), und die Frage für Mail hätte „opencode“ genannt. Dasselbe in der Abnahme
+für den Agenten von OSMates: `pruefen` meldete „noch nicht gefragt“, das Lesen sofort „nicht erlaubt“.
+
+**Lösung seit brain-mail 1.1.2 / brain-setup 0.24.5:** brain-mail verlässt sich nicht auf die Kette. Es
+legt jedes Skript in eine Datei und lässt LaunchServices eine neue Instanz von Brain Setup starten
+(`open -n -g -j -W -a "~/Applications/Brain Setup.app" --args apple-zugriff <Anfrage> <Antwort>`); diese führt
+`osascript` als ihr Kind aus und schreibt Ausgabe und Exit-Code zurück. Eine von LaunchServices gestartete
+App ist für sich selbst verantwortlich, ihr `osascript` erbt das (lokal gemessen: Instanz → sich selbst,
+`osascript` → Instanz). So fragt macOS immer „„Brain Setup“ möchte …“ und merkt sich das für Brain Setup –
+gleich, ob der Chat im Fenster, im Terminal, in der Desktop-App oder in einem Agenten läuft. Ohne Antwort
+(Brain Setup vor 0.24.5, kein Anmeldefenster) läuft `osascript` wie bisher direkt; `BRAIN_MAIL_DIREKT=1`
+erzwingt das. Kosten: ein Start der App je Skript (unter einer Sekunde, *auf mac-test zu messen*).
+`pruefen` und das Lesen fragen damit im selben Zusammenhang – ihre Angaben zum Kalender widersprechen sich
+nicht mehr; ein sofort abgelehnter Kalender heißt „abgelehnt, ohne zu fragen“, ein unverändert „nicht
+gefragt“ heißt „macOS kann hier nicht fragen“. Im Fenster zeigt Skills → Mail und Kalender auf dem Mac
+„Zugriff“ (Mail, Kalender) und den Knopf **„Zugriff erlauben“** (`brain-mail zugriff --fragen`): die Fragen
+kommen, während man auf das Fenster schaut, nicht mitten im Chat.
+
+Grenzen: Brain Setup ist ad hoc signiert; macOS verbindet die Erlaubnis mit dieser Signatur, ein Update der
+App kann daher erneut fragen (*nicht geprüft*; eine Signatur mit Developer ID würde das beheben). Gleicher
+Benutzer kann ein ad hoc signiertes Programm ohnehin steuern; `apple-zugriff` nimmt nur Dateien dieses
+Benutzers aus einem Ordner, in den sonst niemand schreibt, und nur AppleScript oder JavaScript.
 
 ## 5. Skill + Programm oder Konnektor (MCP)?
 
@@ -370,31 +410,31 @@ das Gerät – genau das, woran Graph in der Bank scheitern kann.
 
 ### 11.2 mac-test (macOS, Apple-Konto des Besitzers)
 
-Programm: das vom Plugin geholte (`cd ~/.config/opencode/mail-kalender/bin`). Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet und geladen, in Kalender
-mindestens ein Kalender mit Terminen.
+Seit brain-mail 1.1.2 / brain-setup 0.24.5 fragt macOS immer für **„Brain Setup“** (Abschnitt 4), auch im
+Terminal und über InfraScout. Einmal von Hand (Besitzer): In Mail ein Konto eingerichtet oder nur Postfächer
+„Auf meinem Mac“ (dann Hinweis „kein Konto“, aber bereit), in Kalender mindestens ein Kalender mit Terminen.
 
 Reihenfolge, damit jede Frage genau einmal kommt (Besitzer schaut dabei auf das Fenster der VM):
 
-| # | Befehl (im Terminal der VM) | Frage von macOS | erwartet |
+| # | Schritt | Frage von macOS | erwartet |
 |---|---|---|---|
-| 1 | `./brain-mail version` | – | `1.0.0` |
-| 2 | `./brain-mail pruefen` | **„Terminal“ möchte auf „Mail“ zugreifen** → „Erlauben“ | `bereit:true`, `konten`, `ordner`; Hinweis „Kalender: noch nicht gefragt“ |
-| 3 | `./brain-mail kalender termine --max 1` | **„Terminal“ möchte auf deinen Kalender zugreifen** → „Vollzugriff erlauben“ | `{"ok":true,"datei":…,"anzahl":0 oder 1}`; kommt keine Frage und sofort `keine-berechtigung`, fehlt Terminal der Text für Kalender-Vollzugriff – notieren |
-| 4 | `./brain-mail selbsttest` | keine mehr | sechs Schritte, `alle_ok:true` |
+| 1 | Brain Agent → Skills → Mail und Kalender | – | Karte „Zugriff“: Mail „Wird beim Erlauben geprüft“ oder „Noch nicht erlaubt“, Kalender „Noch nicht erlaubt“ |
+| 2 | Knopf **„Zugriff erlauben“** | **„Brain Setup“ möchte auf „Mail“ zugreifen** → „Erlauben“; **„Brain Setup“ möchte auf deinen Kalender zugreifen** → „Vollzugriff erlauben“ | Mail und Kalender „Erlaubt“; kommt keine Frage und steht „ohne zu fragen“ da: notieren (Abschnitt 4) |
+| 3 | `./brain-mail pruefen` (im Terminal der VM, `cd ~/.config/opencode/mail-kalender/bin`) | keine mehr | `bereit:true`, `mail_zugriff` und `kalender_zugriff` `erlaubt` |
+| 4 | `./brain-mail selbsttest` | – | sechs Schritte, `alle_ok:true` |
 | 5 | Besitzer vergleicht nur die **Anzahl** „kalender termine (7 Tage)“ mit der Kalender-App | – | gleich (Serien einzeln) |
 | 6 | `./brain-mail selbsttest --personen jemand@example.com` | – | Schritt „andere Personen“ mit `art: nicht-moeglich` (so gewollt) |
 | 7 | Aufräumen: `rm -rf ~/Library/Caches/opencode4brain/mail` | – | – |
-| 8 | In Brain Agent einen Chat mit „Mail und Kalender“: „Wie viele ungelesene Mails habe ich seit gestern?“ | **„Brain Setup“ möchte auf „Mail“ zugreifen** → „Erlauben“; bei einer Frage nach Terminen ebenso der Kalender | Antwort mit Anzahl; im Verlauf `brain-mail mail suchen …` und `read` der Datei |
+| 8 | In Brain Agent einen Chat mit „Mail und Kalender“: „Wie viele ungelesene Mails habe ich seit gestern?“ | keine mehr | Antwort mit Anzahl; im Verlauf `brain-mail mail suchen …` und `read` der Datei |
 
-Abgelehnt? `pruefen` meldet `keine-berechtigung`; zurücksetzen mit `tccutil reset AppleEvents
-com.apple.Terminal` bzw. `tccutil reset Calendar com.apple.Terminal` (nur der Besitzer). Wird statt
-Terminal über InfraScout ausgeführt, fragt macOS für dessen Programm – oder es kommt gar keine
-Frage und sofort `keine-berechtigung` (Prozess ohne Fenster). Aus Brain Agent fragt „Brain Setup“
-(Schritt 8; dafür braucht es brain-setup 0.24.3 mit den Texten in der `Info.plist`).
+Abgelehnt? Das Fenster und `pruefen` nennen es; zurücksetzen mit `tccutil reset AppleEvents
+dev.opencode4brain.setup` bzw. `tccutil reset Calendar dev.opencode4brain.setup` (nur der Besitzer), dann
+Schritt 2. In der Abnahme drückt `vor-zugriff-erlauben` den Knopf (Bildschirmfoto der Frage von macOS),
+`vor-mail-kalender` liest den Zugriff wie das Fenster.
 
-**Was mac-test beweist:** Mail- und Kalenderweg, Fragen von macOS, Serien in EventKit, Zeiten bei
-einem normal großen Postfach, mit Schritt 8 auch Brain Agent als fragende App. Nicht: Exchange-Konten
-in Apple Mail, sehr große Postfächer (dafür die Messung oben).
+**Was mac-test beweist:** Mail- und Kalenderweg, Fragen von macOS für Brain Setup, Serien in EventKit,
+Zeiten bei einem normal großen Postfach, mit Schritt 8 der Weg eines Chats. Nicht: Exchange-Konten in
+Apple Mail, sehr große Postfächer (dafür die Messung oben).
 
 ## 12. Phasen
 

@@ -161,7 +161,7 @@ function skillPage(id) {
       fRow('Beschreibung', own ? '<input type="text" id="fs-desc" value="' + esc(s.description) + '" autocomplete="off">' : fText(s.description)) +
       (own ? fRow('Ordner', '<span title="' + esc(s.dir) + '">' + esc(shortPath(s.dir)) + '</span><button class="btn btn-sm" id="fs-open">Öffnen</button>')
         : s.version ? fRow('Version', fText(s.version)) : '') +
-    '</div>' + accessCard(s) +
+    '</div>' + accessCard(s) + zugriffCard(s) +
     // The text is shown for every skill; only an own one can be edited.
     fSub('Anleitung', own ? '<button class="btn btn-sm" id="fs-edit">Bearbeiten</button>' : '') +
       '<div class="card"><pre class="f-doc selectable">' + esc(s.text) + '</pre></div>' +
@@ -184,6 +184,45 @@ function accessCard(x) {
       return '<div class="f-row"><label for="' + id + '">' + esc(f.label) + '</label><div class="f-val">' + input +
         (f.hint ? '<div class="small muted">' + esc(f.hint) + '</div>' : '') + '</div></div>';
     }).join('') + '</div>';
+}
+// Mail und Kalender on a Mac: macOS asks once whether Brain Setup may read Mail and the calendar.
+// »Zugriff erlauben« has it ask now, while the user looks (mail_zugriff.go).
+var Z_WORDS = {
+  'erlaubt': 'Erlaubt', 'nicht-gefragt': 'Noch nicht erlaubt', 'abgelehnt': 'Nicht erlaubt', 'gesperrt': 'Auf diesem Mac gesperrt',
+  'nur-schreiben': 'Nur Hinzufügen erlaubt', 'frage-offen': 'macOS wartet auf Ihre Antwort', 'fehlt': 'Mail ist nicht eingerichtet',
+  'startet-nicht': 'Mail startet nicht', 'unbekannt': 'Unbekannt'
+};
+function zugriffState() { return (state.faeh.zugriff = state.faeh.zugriff || {}); }
+function zugriffCard(x) {
+  if (!x.zugriff) return '';
+  var z = zugriffState(), v = z.view;
+  if (!v && !z.busy && !z.error) zugriffLoad(false);
+  var word = function (w, what) {
+    if (what === 'mail' && w === 'unbekannt') return 'Wird beim Erlauben geprüft';
+    return Z_WORDS[w] || '–';
+  };
+  var body = z.busy === 'ask' ? '<div class="small muted">macOS fragt jetzt. Bitte im Fenster von macOS »Erlauben« bzw. »Vollzugriff erlauben« wählen.</div>'
+    : z.error ? '<div class="small muted">' + esc(z.error) + '</div>' : '';
+  var all = v && v.mail === 'erlaubt' && v.kalender === 'erlaubt';
+  return fSub('Zugriff', '<button class="btn btn-sm' + (all ? '' : ' btn-primary') + '" id="fz-ask"' + (z.busy ? ' disabled' : '') + '>Zugriff erlauben</button>') +
+    '<div class="card f-rows">' +
+      fRow('Mail', fText(v ? word(v.mail, 'mail') : (z.busy ? 'Wird geprüft …' : ''))) +
+      fRow('Kalender', fText(v ? word(v.kalender) : (z.busy ? 'Wird geprüft …' : ''))) +
+      (v && v.hinweis ? '<div class="small muted">' + esc(v.hinweis) + '</div>' : '') + body +
+    '</div>';
+}
+function zugriffLoad(ask) {
+  var z = zugriffState();
+  z.busy = ask ? 'ask' : 'read';
+  z.error = '';
+  if (ask) drawPane();
+  return fCall('skills', 'zugriff', { id: 'mail-kalender', fragen: !!ask })
+    .then(function (res) { z.view = res; })
+    .catch(function (e) { z.error = e.message; })
+    .then(function () { z.busy = ''; if (state.view && state.view.kind === 'skill' && state.view.id === 'mail-kalender') drawPane(); });
+}
+function bindZugriff() {
+  if ($('fz-ask')) $('fz-ask').onclick = function () { zugriffLoad(true); };
 }
 function accessDraft(x) {
   state.faeh.access = state.faeh.access || {};
@@ -223,6 +262,7 @@ function bindSkill(id) {
   };
   ['fs-name', 'fs-desc'].forEach(function (f) { if ($(f)) $(f).onchange = save; });
   bindAccess('skills', id, loadSkills);
+  bindZugriff();
   ['open', 'edit'].forEach(function (what) {
     if ($('fs-' + what)) $('fs-' + what).onclick = function () { fCall('skills', what, { id: id }).catch(function (e) { toast(e.message); }); };
   });

@@ -205,6 +205,8 @@ type skillView struct {
 	Text        string `json:"text"`
 	// Access data the skill asks for (zugang.go): the fields, secrets only as set or not.
 	Access []accessField `json:"access,omitempty"`
+	// macOS asks before Mail and the calendar may be read: the page offers »Zugriff erlauben« (mail_zugriff.go).
+	Zugriff bool `json:"zugriff,omitempty"`
 }
 
 func (e *env) skillsDir() string { return filepath.Join(e.configDir(), "skills") }
@@ -356,6 +358,7 @@ func (e *env) skillList(p *capabilityPolicy, levels *capLevels) []skillView {
 		}
 		s.Mode = level(p.skill(s.ID), levels.Skills[s.ID], s.Given)
 		s.Access = e.accessView(s.ID, readAccessSpec(dir))
+		s.Zugriff = e.mailAccessShown(s.ID)
 		if !s.Given {
 			s.Dir = dir
 		}
@@ -1304,6 +1307,7 @@ type capRequest struct {
 	On          *bool             `json:"on"`
 	Reset       bool              `json:"reset"`
 	Values      map[string]string `json:"values"` // a skill's access data (skills/access)
+	Fragen      bool              `json:"fragen"` // skills/zugriff: have macOS ask now
 	connectorFields
 }
 
@@ -1359,6 +1363,11 @@ func (a *appServer) capAction(path string, raw json.RawMessage) (any, error) {
 		return skill("", e.skillRemove(r.ID), r.ID)
 	case "skills/access":
 		return changed("", e.skillAccess(r.ID, r.Values))
+	case "skills/zugriff":
+		if !e.mailAccessShown(r.ID) {
+			return nil, errors.New("unbekannt")
+		}
+		return e.mailAccess(r.Fragen)
 	case "skills/chat", "connectors/chat":
 		return a.chatCaps(strings.TrimSuffix(path, "/chat"), r)
 	case "connectors/login":

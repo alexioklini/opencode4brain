@@ -62,6 +62,7 @@
       "freigabe": false,
       "freigabe_kurz": false,
       "kurz": [
+        "vor-zugriff-erlauben",
         "vor-mail-kalender",
         "gui-skill-seite",
         "gui-mail-suchen-rhapsody",

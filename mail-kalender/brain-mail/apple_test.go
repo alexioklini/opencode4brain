@@ -128,7 +128,7 @@ func TestAppleEventsAndDenied(t *testing.T) {
 	if _, err := s.FreeBusy([]string{"kollege@example.com"}, start, start.Add(time.Hour)); asFailure(err).Kind != "nicht-moeglich" {
 		t.Fatalf("others on a Mac: %v", err)
 	}
-	s = &apple{run: fakeRunner(&calls, map[string]string{"eventsMatchingPredicate": "DENIED"}, nil)}
+	s = &apple{run: fakeRunner(&calls, map[string]string{"eventsMatchingPredicate": rec("STATUS", "2", "2", "3")}, nil)}
 	if _, err := s.Events(start, start.Add(time.Hour), 10); asFailure(err).Kind != "keine-berechtigung" {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestApplePruefenTellsWhatHolds(t *testing.T) {
 	}{
 		{"refused", map[string]func([]string) (string, error){probeMark: answer("-1743")}, "", "keine-berechtigung", "nicht erlaubt", false},
 		{"not asked, no question allowed", map[string]func([]string) (string, error){probeMark: answer("-1744")}, "1", "keine-berechtigung", "fragt beim nächsten", false},
-		{"asked, still undecided", map[string]func([]string) (string, error){probeMark: answer("-1744")}, "", "keine-berechtigung", "Automation", false},
+		{"asked, still undecided", map[string]func([]string) (string, error){probeMark: answer("-1744")}, "", "keine-berechtigung", "»Zugriff erlauben«", false},
 		{"question open", map[string]func([]string) (string, error){probeMark: failing("timed out (-1712)")}, "", "keine-berechtigung", "»Erlauben«", false},
 		{"Mail does not start", map[string]func([]string) (string, error){probeMark: answer("NOSTART")}, "", "nicht-erreichbar", "startet nicht", false},
 		{"Mail waits for a window", map[string]func([]string) (string, error){probeMark: answer("0"), checkMark: failing("execution error: Mail got an error: AppleEvent timed out. (-1712)")}, "", "nicht-erreichbar", "Fenster", true},

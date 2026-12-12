@@ -6,6 +6,7 @@
 // docs/plan-mail-kalender.md.
 //
 //	brain-mail pruefen
+//	brain-mail zugriff [--fragen]                          (Mac: what macOS allows; --fragen asks the user)
 //	brain-mail mail ordner
 //	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O] [--ungelesen] [--vorschau] [--max N]
 //	brain-mail mail lesen <id> [--max-zeichen N]
@@ -57,7 +58,7 @@ type args struct {
 	flags map[string]string
 }
 
-var boolFlags = map[string]bool{"ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true}
+var boolFlags = map[string]bool{"fragen": true, "ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true}
 
 func parseArgs(list []string) (args, error) {
 	a := args{flags: map[string]string{}}
@@ -106,6 +107,7 @@ func (a args) day(name string) (time.Time, error) { return parseDay(a.str(name),
 
 const usage = `Aufruf: brain-mail <Befehl> …
   pruefen
+  zugriff [--fragen]   (Mac: Zugriff auf Mail und Kalender; --fragen fragt macOS jetzt)
   mail ordner
   mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O] [--ungelesen] [--vorschau] [--max N]
   mail lesen <id> [--max-zeichen N]
@@ -179,6 +181,23 @@ func runCommand(a args, stdout io.Writer) error {
 	switch {
 	case command == "selbsttest":
 		return w.plain(selfTest(src, peopleArg(a)))
+
+	case command == "zugriff":
+		// What the system allows; --fragen: ask the user now (Brain Agent's »Zugriff erlauben«).
+		// Nothing of the mailbox is read, so the fence has nothing to hold back.
+		inner := src
+		if f, ok := src.(*fenced); ok {
+			inner = f.src
+		}
+		one, ok := inner.(accessSource)
+		if !ok {
+			return w.plain(Access{OK: true, Quelle: src.Name(), Noetig: false})
+		}
+		acc, err := one.Access(a.on("fragen"))
+		if err != nil {
+			return err
+		}
+		return w.plain(acc)
 
 	case command == "pruefen":
 		st, err := src.Check()

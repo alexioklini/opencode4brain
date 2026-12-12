@@ -157,6 +157,9 @@ func dispatch(e *env, args []string) int {
 		return runnerCommandLine(e, o)
 	case "autoupdate":
 		return autoUpdateCommand(e, o)
+	case "apple-zugriff":
+		// A script of brain-mail in an instance LaunchServices started (macOS, apple_zugriff.go).
+		return appleZugriffCommand(e, o)
 	case "window":
 		if len(o.values) != 1 {
 			return exitProblem
