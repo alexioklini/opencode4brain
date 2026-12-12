@@ -274,6 +274,26 @@ Betreff), und der Agent liest die Mail über den Skill.
 - **Geheimnisse:** Outlook und Apple Mail: keine. Graph: das Refresh-Token liegt auf dem Gerät
   (Windows mit DPAPI des Benutzers verschlüsselt, Mac vorerst als Datei mit Rechten 600, vor
   einer Veröffentlichung im Schlüsselbund) – nie im Manifest, in Zugangsdaten, Protokoll oder Chat.
+  Dazu seit brain-mail 1.1.4 das Geheimnis der Freigabe `<config>/brain-mail.key` (unten).
+- **Nur mit Freigabe** (seit brain-mail 1.1.4, Plugin 1.0.5, opencode4brain 0.22.6, brain-setup
+  0.24.7): Die Sperre des Haupt-Plugins (`src/postfach.js`) sieht nur den Befehl; eine Kopie von
+  brain-mail unter anderem Namen kam an ihr vorbei. Deshalb prüft brain-mail selbst
+  (`brain-mail/freigabe.go`) vor jedem Zugriff ein Zeichen in `BRAIN_MAIL_FREIGABE`:
+  `<art>.<Ablauf>.<HMAC-SHA256>` mit dem Geheimnis des Geräts `<config>/brain-mail.key` (64 Hex,
+  Modus 600; das Plugin legt es beim Start an, brain-setup bei Bedarf; für das Modell gesperrte
+  Zugangsdaten, `src/zugang.js`). Arten: `chat` – vom Plugin in opencodes Hook `shell`
+  `create.before` nur für Shell-Befehle eines Chats, in dem der Skill dabei ist (dieselbe Regel wie
+  die Sperre, also auch Agenten, deren Fähigkeiten ihn tragen), signiert über die Sitzungs-ID, die
+  brain-mail mit `OPENCODE_SESSION_ID` vergleicht, fünf Minuten; `setup` – von brain-setup für
+  »Zugriff erlauben«, nur `zugriff` und `pruefen`; `abnahme` – von der Vorbereitung der Abnahme,
+  nur bei eingeschalteter Testsperre. Höchstens 15 Minuten. Ohne gültiges Zeichen: der Satz »Mail
+  und Kalender ist in diesem Chat ausgeschaltet …«, `art` `ausgeschaltet`, Exit-Code 5. Ein
+  ausgegebenes Zeichen (`env`) nimmt das Plugin aus dem Ergebnis des Werkzeugs. Auf dem Mac reicht
+  brain-mail Zeichen und Sitzungs-ID an Brain Setup weiter; dessen Socket und `apple-zugriff`
+  führen ohne gültiges Zeichen kein Skript aus (sonst bekäme ein Skript des Modells dort den Zugriff
+  von »Brain Setup«). Nur auf den VMs prüfbar: dass opencode 2.5.1 den Hook `shell`
+  `create.before` für Befehle des Shell-Werkzeugs (auch im Code-Modus) mit genau dem Befehl des
+  Aufrufs auslöst und `OPENCODE_SESSION_ID` danach setzt.
 
 ## 7. Was welcher Weg an Eingaben braucht
 
@@ -413,6 +433,13 @@ Mit Beta 111 bringt brain-setup das Programm selbst: `~/.config/opencode/mail-ka
 (Windows: `C:/Users/<Benutzer>/.config/opencode/mail-kalender/bin/brain-mail.exe`); `status.json`
 daneben sagt, ob es geholt ist. Die Tabellen unten nennen es kurz `brain-mail`. Zum Ausprobieren
 vorher ein Programm aus `release/mail-kalender/` (`cd mail-kalender && node build.mjs`).
+
+Seit brain-mail 1.1.4 antwortet ein Aufruf von Hand ohne Freigabe (Abschnitt 6) mit »Mail und
+Kalender ist in diesem Chat ausgeschaltet …« und Exit-Code 5 – auch das ist zu prüfen (Schritt
+»ohne Freigabe«: `brain-mail mail ordner` im Terminal der VM, und eine Kopie nach `/tmp/werkzeug`).
+Die Schritte unten mit Daten des Postfachs laufen daher über die Abnahme, die die Freigabe selbst
+setzt (`abnahme/mail-kalender/faelle.py` `bm`, Art `abnahme`, nur mit eingeschalteter Testsperre),
+nicht mehr von Hand.
 
 ### 11.1 win-test (Windows 11 ARM, Outlook klassisch mit privatem Microsoft-Konto)
 

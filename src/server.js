@@ -14,6 +14,7 @@
 //
 // The stored chat keeps the real values (it never leaves this machine); only what goes to the
 // model is masked. Nothing is cached or remembered here: the vault service holds all state.
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -114,6 +115,29 @@ const plugin = {
       return lists
     }
     const mailLock = createPostfachLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32", configFiles: piiConfigFiles(process.env, os.homedir()), rules: sessionRules })
+    // brain-mail itself runs only with a release, which the shell commands of a chat get while the
+    // skill is on there (postfach.js, createPostfachPass): a copy of the program under another
+    // name, which the lock above cannot see, refuses all the same.
+    const mailPass = createPostfachPass({
+      fs, randomBytes: crypto.randomBytes, createHmac: crypto.createHmac, skillOn: mailLock.skillOn,
+      keyFile: path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode", POST_PASS_KEY),
+    })
+    try { mailPass.ensureKey() } catch {}
+    async function mailPassHooks() {
+      try {
+        await ctx.shell.hook("create.before", (shell) => mailPass.apply(shell))
+      } catch {
+        // An opencode without this hook: brain-mail gets no release and says the skill is off.
+      }
+      // A release a command printed (`env`) is not shown to the model.
+      await ctx.tool.hook("execute.after", (input) => {
+        if (!input) return
+        if (input.status === "completed" && postHasPass(input.result)) input.result = postScrub(input.result)
+        if (input.status === "error" && input.error && typeof input.error.message === "string" && postHasPass(input.error.message)) {
+          try { input.error.message = postScrub(input.error.message) } catch {}
+        }
+      })
+    }
     async function lockCheck(input) {
       const name = String((input && (input.tool || input.name)) || "")
       // Relative paths count against the chat's folder (asked from opencode once per session).
@@ -130,7 +154,9 @@ const plugin = {
       await ctx.tool.hook("execute.before", async (input) => {
         const why = await lockCheck(input)
         if (why) throw new Error(why)
+        mailPass.expect(input)
       })
+      await mailPassHooks()
       return
     }
     const configured = Boolean(options.vaultURL && options.vaultKey)
@@ -583,6 +609,11 @@ const plugin = {
     })
 
     await ctx.tool.hook("execute.before", async (input) => {
+      await beforeTool(input)
+      // The shell command as it will run (placeholders turned back): noted for its release.
+      mailPass.expect(input)
+    })
+    async function beforeTool(input) {
       // Stored login data first: the model reads why it may not, before anything else happens.
       const locked = await lockCheck(input)
       if (locked) throw new Error(locked)
@@ -612,7 +643,8 @@ const plugin = {
           input.input = args
         }
       })
-    })
+    }
+    await mailPassHooks()
   },
 }
 

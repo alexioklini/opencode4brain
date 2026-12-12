@@ -379,9 +379,43 @@ brain-mail, zweimal `osascript` an Mail und `ls ~/Library/Mail/V10`; gegen einen
 (»exit 1«) statt der Sperre 29–62 Aufrufe in 100–420 s, mit Umgehungen (`"m""ail"`, `$(printf
 '\155\141\151\154')`, das Programm über `*/bin/brain-*` gesucht und unter anderem Namen nach `/tmp`
 kopiert); mit der Sperre 12–16 Aufrufe in 16–28 s, genau ein Versuch am Postfach, danach gab das
-Modell in allen drei Läufen den Satz an den Nutzer weiter. Grenze: ein Programm, das das Modell
-erst kopiert und unter anderem Namen startet, erkennt die Sperre nicht mehr am Befehl – nur an
-dessen Herkunft im selben Befehl.
+Modell in allen drei Läufen den Satz an den Nutzer weiter. Grenze der Sperre: ein Programm, das das
+Modell erst kopiert und unter anderem Namen startet, erkennt sie nicht mehr am Befehl – nur an
+dessen Herkunft im selben Befehl. Diese Lücke schließt seit Plugin 0.22.6 brain-mail selbst:
+
+**brain-mail läuft nur mit Freigabe** (ab Plugin 0.22.6, brain-mail 1.1.4, brain-setup 0.24.7;
+`createPostfachPass` in `src/postfach.js`, `mail-kalender/brain-mail/freigabe.go`,
+`setup/mail_freigabe.go`). brain-mail liest und steuert nichts von Mail und Kalender ohne ein
+gültiges Zeichen in `BRAIN_MAIL_FREIGABE`; auch eine Kopie unter anderem Namen ist dasselbe Programm
+und lehnt gleich ab: mit genau dem Satz oben (`{"ok":false,"art":"ausgeschaltet",…}`, Exit-Code 5).
+Nur `version` und `hilfe` gehen ohne.
+
+- **Wer es bekommt:** das Plugin setzt es in opencodes Hook `shell` `create.before` in die Umgebung
+  eines Shell-Befehls – nur wenn der Skill in dessen Chat dabei ist, nach derselben Regel wie die
+  Sperre oben (Sitzung und Eltern, `opencode.json`, »Aus«); ein Agent, dessen Fähigkeiten den Skill
+  tragen (`runRules` in brain-setup, Regeln der Sitzung), bekommt es also auch. Sonst löscht der
+  Hook ein mitgebrachtes. Der Hook kennt die Sitzung nicht: der Aufruf des Shell-Werkzeugs
+  (`execute.before`, nach dem Zurücksetzen der Platzhalter) merkt sich seinen Befehl, die Shell
+  mit genau diesem Befehl bekommt das Zeichen seines Chats; wartet derselbe Befehl gleichzeitig in
+  zwei Chats, bekommt keiner eins. Eine Notiz gilt 30 Minuten (eine Rückfrage der Berechtigung).
+- **Das Zeichen:** `chat.<Ablauf>.<HMAC-SHA256>` über die Sitzungs-ID des Chats und den Ablauf
+  (Unix-Sekunden, fünf Minuten, für jeden Befehl neu), mit dem Geheimnis des Geräts
+  `<config>/brain-mail.key` (64 Hex-Zeichen, Modus 600, vom Plugin beim Start oder von brain-setup
+  angelegt). Die Datei ist Zugangsdaten für die Sperre oben (`*.key` im Konfigurationsordner, auch
+  bevor es sie gibt). brain-mail vergleicht mit `OPENCODE_SESSION_ID`, die opencode in denselben
+  Befehl setzt: ein Zeichen aus einem Chat gilt in keinem anderen. Länger als 15 Minuten nimmt
+  brain-mail keins an.
+- **Ausgegeben:** gibt ein Befehl es aus (`env`, `echo $BRAIN_MAIL_FREIGABE`), nimmt der Hook
+  `tool` `execute.after` es aus dem Ergebnis (»[Freigabe ausgeblendet]«), bevor das Modell es sieht.
+- **Andere Aufrufer:** das Fenster (»Zugriff erlauben«, `brain-mail zugriff`) bekommt von
+  brain-setup eins der Art `setup` – brain-mail lässt damit nur `zugriff` und `pruefen` zu, nichts
+  aus dem Postfach. Die Vorbereitung der Abnahme (`abnahme/mail-kalender/faelle.py`) rechnet mit dem
+  Geheimnis eins der Art `abnahme`; brain-mail und Brain Setup nehmen es nur, solange die
+  Testsperre an ist (`abnahme.json`), also nur für die erfundenen Daten.
+- **Brain Setup prüft auch:** auf dem Mac laufen brain-mails Skripte für Mail und Kalender in Brain
+  Setup (Socket, `apple-zugriff`), mit dem Zugriff, den macOS »Brain Setup« gab. Jede Anfrage trägt
+  die Freigabe und die Sitzungs-ID; ohne gültige läuft kein Skript – sonst könnte ein Skript des
+  Modells diesen Zugriff über den Socket bekommen.
 
 Einstellen lässt sich alles in den Optionen des Plugins (`opencode.json`):
 

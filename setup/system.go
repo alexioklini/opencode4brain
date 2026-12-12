@@ -189,9 +189,17 @@ func progressBar(done, total int64) string {
 
 // run starts a program and returns what it printed. Errors carry its own message.
 func (e *env) run(timeout time.Duration, name string, args ...string) (string, error) {
+	return e.runEnv(timeout, nil, name, args...)
+}
+
+// runEnv: run with these KEY=value added to this process's environment (for the program only).
+func (e *env) runEnv(timeout time.Duration, extra []string, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	if len(extra) > 0 {
+		cmd.Env = append(os.Environ(), extra...)
+	}
 	hideWindow(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

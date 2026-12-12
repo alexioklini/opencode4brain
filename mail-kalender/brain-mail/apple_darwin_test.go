@@ -93,6 +93,8 @@ func (c *wayCalls) directRunner() runner {
 // The menu bar app runs: the script goes over its socket, nothing is started.
 func TestScriptGoesToTheResidentApp(t *testing.T) {
 	shortHome(t)
+	t.Setenv(freigabeEnv, "chat.1.abc")
+	t.Setenv("OPENCODE_SESSION_ID", "ses_1")
 	calls := fakeWays(t, fakeBundle(t), true, nil)
 	var got appRequest
 	fakeService(t, func(r appRequest) *appAnswer {
@@ -109,7 +111,8 @@ func TestScriptGoesToTheResidentApp(t *testing.T) {
 	})
 	run := (&brainSetupWay{}).runner(60*time.Second, calls.directRunner())
 	out, err := run("JavaScript", "S", "a", "b")
-	if err != nil || out != "3" || got.Language != "JavaScript" || got.Script != "S" || strings.Join(got.Args, ",") != "a,b" || got.Timeout != 60 {
+	if err != nil || out != "3" || got.Language != "JavaScript" || got.Script != "S" || strings.Join(got.Args, ",") != "a,b" || got.Timeout != 60 ||
+		got.Freigabe != "chat.1.abc" || got.Sitzung != "ses_1" { // Brain Setup checks the release too
 		t.Fatalf("%q %v %+v", out, err, got)
 	}
 	if _, err := run("AppleScript", "FAIL"); err == nil || !strings.Contains(err.Error(), "-1743") {

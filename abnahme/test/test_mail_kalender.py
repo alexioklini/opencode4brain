@@ -186,6 +186,29 @@ class Preparation(Folders):
         self.assertIn("1.1.0", str(err.exception))
         self.assertFalse(os.path.exists(F.fence_file()))
 
+    def test_the_release_of_the_acceptance(self):
+        """brain-mail and Brain Setup take the release »abnahme« (freigabe.go, setup mail_freigabe.go);
+        the same signature as theirs, from the device's secret, None without it."""
+        self.assertIsNone(F.release())
+        os.makedirs(runner.config_dir())
+        with open(os.path.join(runner.config_dir(), "brain-mail.key"), "w") as f:
+            f.write("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\n")
+        old = F.time.time
+        try:
+            F.time.time = lambda: 1800000000 - 600
+            self.assertEqual(F.release(600), "abnahme.1800000000.98acf27717b587a3a4e1ed396d872a6951c1413b2251e1687274f8410c4a7965")
+            self.assertEqual(F.release(5000).split(".")[1], str(1800000000 - 600 + 900), "at most 15 minutes")
+        finally:
+            F.time.time = old
+        # brain-mail gets it in its environment
+        os.makedirs(os.path.dirname(F.program()))
+        F.fence_on()
+        seen = []
+        F.run = lambda argv, timeout=150, env=None: (seen.append(env), (0, '{"ok": true}'))[1]
+        F.bm("pruefen")
+        self.assertTrue(seen[0][F.RELEASE_ENV].startswith("abnahme."))
+        F.fence_off()
+
     def test_leftovers_of_a_broken_case(self):
         out = []
         self.assertIsNone(F.aufraeumen_reste(out.append))
@@ -213,6 +236,9 @@ class ThroughBrainSetup(Folders):
     def test_mac_js_goes_through_an_instance_of_brain_setup(self):
         bundle = self.bundle()
         seen = []
+        os.makedirs(runner.config_dir(), exist_ok=True)
+        with open(os.path.join(runner.config_dir(), "brain-mail.key"), "w") as f:
+            f.write("ab" * 32 + "\n")
 
         def fake_run(argv, timeout=150):
             seen.append(argv)
@@ -223,6 +249,7 @@ class ThroughBrainSetup(Folders):
                 self.assertEqual(req["language"], "JavaScript")
                 self.assertIn("function", req["script"])  # the content of mac.js
                 self.assertEqual(req["args"][0], "zaehlen")
+                self.assertTrue(req["freigabe"].startswith("abnahme."), "Brain Setup runs no script without it")
                 with open(answer, "w", encoding="utf-8") as f:
                     json.dump({"stdout": '{"ok": true, "mails": 0, "termine": 0}\n', "exit": 0}, f)
             return 0, ""

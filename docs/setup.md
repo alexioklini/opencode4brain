@@ -1792,7 +1792,14 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   nicht launchd), startet sich beim Start einmal über LaunchServices neu. Unter
   Skills → Mail und Kalender zeigt das Fenster auf dem Mac „Zugriff“ (Mail, Kalender) mit dem Knopf
   „Zugriff erlauben“ (`skills/zugriff`, `mail_zugriff.go` → `brain-mail zugriff [--fragen]`): macOS fragt dann,
-  während man auf das Fenster schaut. Plan, Wege, Testablauf: [`plan-mail-kalender.md`](plan-mail-kalender.md).
+  während man auf das Fenster schaut. **Seit 0.24.7** (mit brain-mail 1.1.4, opencode4brain 0.22.6) gibt die
+  App brain-mail dafür eine Freigabe der Art `setup` mit (`mail_freigabe.go`: HMAC-SHA256 mit
+  `<config>/brain-mail.key`, legt die Datei an, wenn sie fehlt; brain-mail lässt damit nur `zugriff` und
+  `pruefen` zu), nur in die Umgebung dieses einen Aufrufs. Socket und `apple-zugriff` führen ein Skript nur
+  mit gültiger Freigabe aus, die brain-mail mit der Sitzungs-ID in der Anfrage mitschickt (`freigabe`,
+  `sitzung`; Arten `chat`, `setup`, `abnahme` nur bei Testsperre); sonst Exit 5 mit dem Satz »Mail und
+  Kalender ist in diesem Chat ausgeschaltet …« – ein Skript, das das Modell selbst schreibt, bekommt so den
+  Zugriff von „Brain Setup“ nicht. Plan, Wege, Testablauf: [`plan-mail-kalender.md`](plan-mail-kalender.md).
 - **TAMBAS** (seit 0.24.3 aus dem Plugin `opencode-tambas`, `tambas/`; bis Plugin 0.22.2 aus
   opencode4brain): Skill `tambas` nur unter Windows, Vorgabe „Auf Anfrage“
   (`faehigkeiten.skills.tambas`). Der Konnektor TAMBAS bleibt unter `config.settings` des Manifests

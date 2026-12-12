@@ -110,6 +110,7 @@ are read with opencode's placeholders (`{file:name}`, `{env:NAME}`), so the same
 | `nutzer.key` | your user key `lru-…` from the router's page "Nutzer", mode 600 |
 | `llmrouter.url` | `http://192.168.1.214:8424/v1` |
 | `llmrouter.key` | your router API key `lr-…` |
+| `brain-mail.key` | made by the plugin (since 0.22.6) and brain-setup: the secret of brain-mail's release, 64 hex characters, mode 600 – never write it yourself |
 
 The relevant parts of [`opencode.example.json`](opencode.example.json):
 
@@ -521,6 +522,19 @@ Where the model puts files, told to it with every request, also to a local model
   brain-mail itself and its results run only while the skill is on in the chat (the session's
   rules, else `opencode.json`); otherwise the model reads »Mail und Kalender ist in diesem Chat
   ausgeschaltet – der Nutzer kann es oben im Chat einschalten« and is told to try no other way.
+- **brain-mail asks for a release itself** (since 0.22.6 with brain-mail 1.1.4 and brain-setup
+  0.24.7): the lock above only sees command text, so a copy of brain-mail under another name got
+  past it. Now the plugin puts `BRAIN_MAIL_FREIGABE` into the environment of a chat's shell commands
+  (opencode's `shell` `create.before`, found by the command the shell tool's call carried) only
+  while the skill takes part in that chat – the same rule as the lock, so also for an agent whose
+  capabilities carry it. The token is `chat.<expiry>.<HMAC-SHA256>` over the chat's session id with
+  the device's secret `<config>/brain-mail.key` (login data for the lock above), five minutes,
+  fresh per command; brain-mail compares it with `OPENCODE_SESSION_ID`, which opencode sets. Without
+  a valid one every command but `version` ends with that sentence and exit code 5 (`art`
+  `ausgeschaltet`). A token a command prints (`env`) is taken out of the tool's result. The window's
+  »Zugriff erlauben« gets its own from brain-setup (`setup`, only `zugriff`/`pruefen`), the
+  acceptance's preparation one of the kind `abnahme` (only while the test fence is on); Brain
+  Setup's socket for Mail and Calendar scripts on the Mac runs none without a release either.
 - **A document of the user stays the user's.** What a script takes out of one belongs beside
   that document, not into the helper folder (the note and the office skill say so): there it is
   searched in full.
@@ -892,7 +906,7 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.4 with brain-mail 1.1.3, not released yet; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.5 with brain-mail 1.1.4, not released yet; 1.0.4 with brain-mail 1.1.3 not released; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
 `mail-kalender-v<version>`, beta; 1.0.1 with brain-mail 1.1.0 in beta 113, 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the
@@ -916,7 +930,10 @@ script; no app: brain-mail starts it in the background, then the instance per sc
 brain-setup 0.24.6 also restarts itself after an update through LaunchServices (`open -n`): a copy the old app
 started itself had osascript children that were responsible only for themselves (measured); `brain-mail zugriff [--fragen]` and the window's Skills → Mail und Kalender →
 "Zugriff erlauben" show and ask for it; `pruefen` is ready with local mailboxes only (with the fence: as soon
-as Mail answers) and names the calendar's status (`kalender_zugriff`). On request by
+as Mail answers) and names the calendar's status (`kalender_zugriff`). Since brain-mail 1.1.4 (plugin 1.0.5,
+with opencode4brain 0.22.6 and brain-setup 0.24.7; not released yet) brain-mail reads or drives nothing without a
+release in `BRAIN_MAIL_FREIGABE` (`freigabe.go`; kinds `chat`, `setup`, `abnahme`, see "Mail and calendar only
+through the skill" above) and passes it on to Brain Setup's socket, which checks it too. On request by
 default (manifest `faehigkeiten.skills.mail-kalender`). Build: `cd mail-kalender && node build.mjs`;
 plan, comparison, test procedures for the VMs: [`docs/plan-mail-kalender.md`](docs/plan-mail-kalender.md).
 

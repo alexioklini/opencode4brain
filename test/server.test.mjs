@@ -62,6 +62,7 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
       ...(context ? { context: async ({ sessionID }) => context(sessionID) } : {}),
       ...(entry ? { instructions: { entry } } : {}) },
     tool: { hook: register },
+    shell: { hook: register },
   })
   // The model notice (PII_MODEL_EVENT) comes with every first request of a chat; tests of reviews
   // and masking look at the rest, `models` at it.
@@ -645,12 +646,54 @@ test("a local model gets everything as it is: no check, no masking, no call", as
 test("a switched-off protection registers nothing but the lock on stored login data", async () => {
   const off = await load({ ...OPTIONS, protect: false })
   try {
-    assert.deepEqual(Object.keys(off.hooks), ["execute.before"])
+    assert.deepEqual(Object.keys(off.hooks).sort(), ["create.before", "execute.after", "execute.before"], "and brain-mail's release")
     const input = { sessionID: "ses_1", tool: "bash", input: { command: "echo [[PERSON_1]]" } }
     await off.hooks["execute.before"](input)
     assert.equal(input.input.command, "echo [[PERSON_1]]", "nothing turned back")
   } finally {
     off.restore()
+  }
+})
+
+test("brain-mail's release: the shell of a chat gets it only while the skill is on, and never sees it printed", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-freigabe-"))
+  const saved = process.env.XDG_CONFIG_HOME
+  process.env.XDG_CONFIG_HOME = base
+  fs.mkdirSync(path.join(base, "opencode"))
+  // »Auf Anfrage«: on only where the chat (or the agent's capabilities) switched it on
+  fs.writeFileSync(path.join(base, "opencode", "opencode.json"), JSON.stringify({ permissions: [{ action: "skill", resource: "mail-kalender", effect: "deny" }] }))
+  const on = [{ action: "skill", resource: "mail-kalender", effect: "allow" }]
+  const sessions = { ses_an: { id: "ses_an", permissions: on }, ses_kind: { id: "ses_kind", parentID: "ses_an" }, ses_aus: { id: "ses_aus" },
+    ses_agent: { id: "ses_agent", permissions: [{ action: "skill", resource: "*", effect: "allow" }, { action: "question", resource: "*", effect: "deny" }] } }
+  try {
+    for (const options of [OPTIONS, { ...OPTIONS, protect: false }]) {
+      const host = await load(options, { sessions })
+      try {
+        const key = fs.readFileSync(path.join(base, "opencode", "brain-mail.key"), "utf8")
+        assert.match(key, /^[0-9a-f]{64}\n$/, "made at the start")
+        const shellOf = async (sessionID, command) => {
+          await host.hooks["execute.before"]({ sessionID, tool: "bash", input: { command } })
+          const shell = { command, cwd: base, env: { PATH: "/bin", BRAIN_MAIL_FREIGABE: "chat.1.alt" } }
+          await host.hooks["create.before"](shell)
+          return shell.env.BRAIN_MAIL_FREIGABE
+        }
+        for (const sessionID of ["ses_an", "ses_kind", "ses_agent"]) {
+          assert.match(String(await shellOf(sessionID, "/tmp/werkzeug mail ordner")), /^chat\.\d+\.[0-9a-f]{64}$/, sessionID)
+        }
+        assert.equal(await shellOf("ses_aus", "/tmp/werkzeug mail ordner"), undefined, "skill off: none, and the old one gone")
+        const printed = { sessionID: "ses_an", tool: "bash", status: "completed", result: { output: "BRAIN_MAIL_FREIGABE=chat.1800000000." + "b".repeat(64), metadata: {} } }
+        await host.hooks["execute.after"](printed)
+        assert.equal(printed.result.output, "BRAIN_MAIL_FREIGABE=[Freigabe ausgeblendet]")
+        // the secret is login data: the model's own tools do not read it
+        await assert.rejects(host.hooks["execute.before"]({ sessionID: "ses_an", tool: "bash", input: { command: "cat " + path.join(base, "opencode", "brain-mail.key") } }), /stored login data/)
+        await assert.rejects(host.hooks["execute.before"]({ sessionID: "ses_an", tool: "read", input: { filePath: path.join(base, "opencode", "brain-mail.key") } }), /stored login data/)
+      } finally {
+        host.restore()
+      }
+    }
+  } finally {
+    process.env.XDG_CONFIG_HOME = saved
+    fs.rmSync(base, { recursive: true, force: true })
   }
 })
 

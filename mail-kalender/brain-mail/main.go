@@ -19,7 +19,8 @@
 //
 // Every command accepts --quelle outlook|apple|graph and --ausgabe - (result on stdout instead
 // of a file; for tests and checks only). Results: see output.go. Errors: one JSON line
-// {"ok":false,"art":…,"fehler":"<German sentence>"} on stdout, exit code 1–4.
+// {"ok":false,"art":…,"fehler":"<German sentence>"} on stdout, exit code 1–4; 5 (art
+// »ausgeschaltet«): no release for this call – the skill is off in the chat (freigabe.go).
 package main
 
 import (
@@ -154,6 +155,10 @@ func runCommand(a args, stdout io.Writer) error {
 		w.dir = dir
 	}
 	command := strings.Join(a.pos, " ")
+	// Nothing of mail or calendar without the release of the one who started it (freigabe.go).
+	if err := checkFreigabe(c, command, os.Getenv, now()); err != nil {
+		return err
+	}
 	switch {
 	case command == "anmelden" || command == "abmelden":
 		if c.sourceName() != "graph" {

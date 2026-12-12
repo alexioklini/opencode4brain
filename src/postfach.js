@@ -345,16 +345,136 @@ function createPostfachLock(deps) {
     const stat = fs.statSync(local)
     return stat.isFile() && stat.size <= POST_FILE_MAX ? fs.readFileSync(local, "utf8") : null
   }
+  // Does the skill take part in the chat? Asked from opencode each time (the user switches it).
+  const skillOn = async (sessionID) => {
+    let sessions = []
+    try { sessions = (await deps.rules(sessionID)) || [] } catch { sessions = [] }
+    return postSkillOn(configText(), sessions, POST_SKILL)
+  }
   return {
+    skillOn,
     async check(tool, args, directory, sessionID) {
       const o = { places, directory, vars, skillOn: false, readFile }
       const first = postReason(tool, args, o)
       // Whether the skill is on is asked from opencode only when it matters: brain-mail or its
       // results, or a refusal that says what the user can switch on.
       if (!first && !postNeedsSkill(tool, args, places, directory, vars)) return null
-      let sessions = []
-      try { sessions = (await deps.rules(sessionID)) || [] } catch { sessions = [] }
-      return postReason(tool, args, { ...o, skillOn: postSkillOn(configText(), sessions, POST_SKILL) })
+      return postReason(tool, args, { ...o, skillOn: await skillOn(sessionID) })
+    },
+  }
+}
+
+// ---- The release for brain-mail (mail-kalender/brain-mail/freigabe.go) ---------------------------
+// The lock above sees only the command text: a copy of brain-mail under another name gets past it.
+// So brain-mail itself asks for a release: BRAIN_MAIL_FREIGABE in the environment of the shell
+// command, set here in opencode's `shell` `create.before` – only for the commands of a chat in
+// which the skill mail-kalender takes part (postSkillOn, the same rule as the lock: also an agent
+// whose capabilities carry it), never for others. opencode tells that hook no session: the shell
+// tool's own call (`tool` `execute.before`, which knows it) is noted with its command, and the
+// shell it starts is found by that command. A command noted for two chats at once gets none.
+// The token: chat.<expiry>.<HMAC-SHA256 over the session id and the expiry>, with the device's
+// secret <config>/brain-mail.key (the lock on login data keeps every *.key there from the model).
+// opencode puts the session id into OPENCODE_SESSION_ID of the same command; brain-mail compares,
+// so a token seen in one chat is nothing in another. Five minutes, fresh for every command.
+// What a command prints of it (`env`) is taken out of the tool's result (postScrub).
+
+const POST_PASS_ENV = "BRAIN_MAIL_FREIGABE"
+const POST_PASS_KEY = "brain-mail.key"
+const POST_PASS_LIFE_MS = 5 * 60 * 1000
+const POST_PASS_WAIT_MS = 30 * 60 * 1000   // a permission question may hold the command that long
+const POST_PASS_RE = /\b(chat|setup|abnahme)\.\d{6,12}\.[0-9a-f]{64}\b/g
+const POST_PASS_HIDDEN = "[Freigabe ausgeblendet]"
+
+/** The token of `kind` for `subject` (a chat's session id, else "") until `expiry` (Unix seconds). */
+function postPassToken(createHmac, key, kind, subject, expiry) {
+  const mac = createHmac("sha256", key).update("brain-mail-freigabe\n" + kind + "\n" + subject + "\n" + expiry).digest("hex")
+  return kind + "." + expiry + "." + mac
+}
+
+/** Every token taken out of a tool's result (strings in objects and lists too). */
+function postScrub(value, depth) {
+  const level = depth || 0
+  if (typeof value === "string") return value.replace(POST_PASS_RE, POST_PASS_HIDDEN)
+  if (level > 8 || !value || typeof value !== "object") return value
+  if (Array.isArray(value)) return value.map((item) => postScrub(item, level + 1))
+  if (Object.prototype.toString.call(value) !== "[object Object]") return value   // a Date, a Buffer …
+  const out = {}
+  for (const [key, item] of Object.entries(value)) out[key] = postScrub(item, level + 1)
+  return out
+}
+
+/** Does the value hold a token anywhere? */
+function postHasPass(value) {
+  if (value === undefined) return false
+  let text = ""
+  try { text = typeof value === "string" ? value : JSON.stringify(value) } catch { return false }
+  POST_PASS_RE.lastIndex = 0
+  const found = POST_PASS_RE.test(String(text || ""))
+  POST_PASS_RE.lastIndex = 0
+  return found
+}
+
+/**
+ * The release as the server half uses it. deps: {fs, randomBytes, createHmac, keyFile, now,
+ * skillOn(sessionID) → Promise<boolean>}. expect(input) notes a shell tool's call (after every
+ * other change to it); apply(shell) sets or clears the release of the shell it starts;
+ * ensureKey() makes the secret when there is none.
+ */
+function createPostfachPass(deps) {
+  const now = deps.now || Date.now
+  const pending = new Map()   // command → [{sessionID, at}]
+  const read = () => {
+    const text = String(deps.fs.readFileSync(deps.keyFile, "utf8")).trim()
+    return /^[0-9a-f]{64,}$/i.test(text) && text.length % 2 === 0 ? Buffer.from(text, "hex") : null
+  }
+  const ensureKey = () => {
+    try { return read() } catch {}
+    try {
+      deps.fs.mkdirSync(String(deps.keyFile).replace(/[\\/][^\\/]*$/, ""), { recursive: true })
+      deps.fs.writeFileSync(deps.keyFile, deps.randomBytes(32).toString("hex") + "\n", { flag: "wx", mode: 0o600 })
+    } catch {}
+    try { return read() } catch { return null }
+  }
+  const tidy = () => {
+    const limit = now() - POST_PASS_WAIT_MS
+    for (const [command, list] of pending) {
+      const left = list.filter((entry) => entry.at >= limit)
+      if (left.length) pending.set(command, left)
+      else pending.delete(command)
+    }
+    while (pending.size > 300) pending.delete(pending.keys().next().value)
+  }
+  return {
+    ensureKey,
+    expect(input) {
+      const name = String((input && (input.tool || input.name)) || "").toLowerCase()
+      const args = input && input.input
+      if (!ZUG_SHELL_TOOLS.includes(name) || !args || typeof args.command !== "string" || !input.sessionID) return
+      tidy()
+      const list = pending.get(args.command) || []
+      list.push({ sessionID: String(input.sessionID), at: now() })
+      pending.set(args.command, list)
+    },
+    async apply(shell) {
+      if (!shell || typeof shell !== "object") return
+      if (!shell.env || typeof shell.env !== "object") shell.env = {}
+      // never one this process carries itself, nor one left from before
+      for (const key of Object.keys(shell.env)) if (key.toUpperCase() === POST_PASS_ENV) delete shell.env[key]
+      tidy()
+      const command = String(shell.command || "")
+      const list = pending.get(command)
+      if (!list || !list.length) return
+      const entry = list.shift()
+      if (!list.length) pending.delete(command)
+      // the same command waiting in another chat too: which shell is whose is not known
+      if (list.some((other) => other.sessionID !== entry.sessionID)) return
+      let on = false
+      try { on = (await deps.skillOn(entry.sessionID)) === true } catch { on = false }
+      if (!on) return
+      const key = ensureKey()
+      if (!key) return
+      const expiry = Math.floor((now() + POST_PASS_LIFE_MS) / 1000)
+      shell.env[POST_PASS_ENV] = postPassToken(deps.createHmac, key, "chat", entry.sessionID, expiry)
     },
   }
 }

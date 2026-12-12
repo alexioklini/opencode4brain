@@ -130,7 +130,7 @@ type oneFolderSource interface {
 // Failure: an error with a German sentence for the user and an exit code.
 // Kind lets the skill tell the cases apart without parsing the sentence.
 type Failure struct {
-	Kind string // nicht-installiert, nicht-erreichbar, keine-berechtigung, nicht-angemeldet, nicht-gefunden, eingabe, nicht-moeglich, fehler
+	Kind string // nicht-installiert, nicht-erreichbar, keine-berechtigung, nicht-angemeldet, nicht-gefunden, eingabe, nicht-moeglich, ausgeschaltet, fehler
 	Text string
 	Err  error // the cause, for --debug only (it may hold names of folders)
 }
@@ -154,7 +154,8 @@ func asFailure(err error) *Failure {
 	return &Failure{Kind: "fehler", Text: "Unerwarteter Fehler beim Lesen von Mail oder Kalender.", Err: err}
 }
 
-// exit codes: 0 fine, 2 wrong input, 3 source not there or not allowed, 4 not found, 1 other.
+// exit codes: 0 fine, 2 wrong input, 3 source not there or not allowed, 4 not found, 5 no
+// release (freigabe.go: the skill is off in the chat), 1 other.
 func (f *Failure) exitCode() int {
 	switch f.Kind {
 	case "eingabe":
@@ -163,6 +164,8 @@ func (f *Failure) exitCode() int {
 		return 3
 	case "nicht-gefunden":
 		return 4
+	case "ausgeschaltet":
+		return 5
 	}
 	return 1
 }

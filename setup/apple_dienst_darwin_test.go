@@ -52,24 +52,32 @@ func askSocket(t *testing.T, path string, req any) (appleAnswer, error) {
 func TestAppleDienstRunsScripts(t *testing.T) {
 	fakeOsascript(t)
 	e := &env{goos: "darwin", base: shortBase(t)}
+	allowScripts(t, e)
 	stop := e.serveAppleZugriff()
 	sock := e.appleSocket()
 	info, err := os.Stat(filepath.Dir(sock))
 	if err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("folder of the socket: %v %v", info.Mode(), err)
 	}
-	a, err := askSocket(t, sock, appleRequest{Language: "JavaScript", Script: "S", Args: []string{"1", "x y"}, Timeout: 10})
+	a, err := askSocket(t, sock, appleRequest{Freigabe: testRelease, Language: "JavaScript", Script: "S", Args: []string{"1", "x y"}, Timeout: 10})
 	if err != nil || a.Exit != 0 || strings.TrimSpace(a.Stdout) != "-l JavaScript - 1 x y|S" {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if a, _ = askSocket(t, sock, appleRequest{Language: "AppleScript", Script: "FAIL"}); a.Exit != 1 || !strings.Contains(a.Stderr, "-1743") {
+	if a, _ = askSocket(t, sock, appleRequest{Freigabe: testRelease, Language: "AppleScript", Script: "FAIL"}); a.Exit != 1 || !strings.Contains(a.Stderr, "-1743") {
 		t.Fatalf("%+v", a)
 	}
-	if a, _ = askSocket(t, sock, appleRequest{Language: "AppleScript", Script: "SLOW", Timeout: 1}); !a.TimedOut {
+	if a, _ = askSocket(t, sock, appleRequest{Freigabe: testRelease, Language: "AppleScript", Script: "SLOW", Timeout: 1}); !a.TimedOut {
 		t.Fatalf("time limit: %+v", a)
 	}
 	if a, _ = askSocket(t, sock, map[string]any{"language": "Python", "script": "S"}); a.Exit != 2 || a.Stdout != "" {
 		t.Fatalf("a language other than JavaScript and AppleScript: %+v", a)
+	}
+	// a script without brain-mail's release (one the model wrote): not run (mail_freigabe.go)
+	if a, _ = askSocket(t, sock, appleRequest{Language: "JavaScript", Script: "S"}); a.Exit != 5 || a.Stdout != "" || a.Stderr != mailReleaseOff {
+		t.Fatalf("without the release: %+v", a)
+	}
+	if a, _ = askSocket(t, sock, appleRequest{Freigabe: "chat" + strings.TrimPrefix(testRelease, "setup"), Sitzung: "ses_1", Language: "JavaScript", Script: "S"}); a.Exit != 5 {
+		t.Fatalf("a forged one: %+v", a)
 	}
 	// several chats at once: all are answered
 	var wg sync.WaitGroup
@@ -78,7 +86,7 @@ func TestAppleDienstRunsScripts(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if a, err := askSocket(t, sock, appleRequest{Language: "JavaScript", Script: "P"}); err != nil || !strings.HasSuffix(strings.TrimSpace(a.Stdout), "|P") {
+			if a, err := askSocket(t, sock, appleRequest{Freigabe: testRelease, Language: "JavaScript", Script: "P"}); err != nil || !strings.HasSuffix(strings.TrimSpace(a.Stdout), "|P") {
 				bad <- a.Stdout
 			}
 		}()
@@ -98,6 +106,7 @@ func TestAppleDienstRunsScripts(t *testing.T) {
 func TestAppleDienstEndsScriptWhenAskerLeaves(t *testing.T) {
 	fakeOsascript(t)
 	e := &env{goos: "darwin", base: shortBase(t)}
+	allowScripts(t, e)
 	defer e.serveAppleZugriff()()
 	slots := cap(make(chan struct{}, appleParallel))
 	start := time.Now()
@@ -107,12 +116,12 @@ func TestAppleDienstEndsScriptWhenAskerLeaves(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		json.NewEncoder(c).Encode(appleRequest{Language: "AppleScript", Script: "SLOW", Timeout: 60})
+		json.NewEncoder(c).Encode(appleRequest{Freigabe: testRelease, Language: "AppleScript", Script: "SLOW", Timeout: 60})
 		time.Sleep(100 * time.Millisecond)
 		c.Close()
 	}
 	time.Sleep(200 * time.Millisecond)
-	a, err := askSocket(t, e.appleSocket(), appleRequest{Language: "JavaScript", Script: "S"})
+	a, err := askSocket(t, e.appleSocket(), appleRequest{Freigabe: testRelease, Language: "JavaScript", Script: "S"})
 	if err != nil || a.Exit != 0 || time.Since(start) > 2500*time.Millisecond {
 		t.Fatalf("%+v %v after %v", a, err, time.Since(start))
 	}
@@ -122,11 +131,12 @@ func TestAppleDienstEndsScriptWhenAskerLeaves(t *testing.T) {
 func TestAppleDienstHandover(t *testing.T) {
 	fakeOsascript(t)
 	e := &env{goos: "darwin", base: shortBase(t)}
+	allowScripts(t, e)
 	stopOld := e.serveAppleZugriff()
 	stopNew := e.serveAppleZugriff()
 	defer stopNew()
 	stopOld()
-	if a, err := askSocket(t, e.appleSocket(), appleRequest{Language: "JavaScript", Script: "S"}); err != nil || a.Exit != 0 {
+	if a, err := askSocket(t, e.appleSocket(), appleRequest{Freigabe: testRelease, Language: "JavaScript", Script: "S"}); err != nil || a.Exit != 0 {
 		t.Fatalf("the new app's socket: %+v %v", a, err)
 	}
 }

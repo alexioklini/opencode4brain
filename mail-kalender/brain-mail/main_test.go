@@ -54,6 +54,7 @@ func withFake(t *testing.T, f *fakeSource) string {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
 	t.Setenv("BRAIN_MAIL_AUSGABE", dir)
+	grant(t, "chat", "ses_test", 5*time.Minute) // the skill is on in the chat (freigabe.go)
 	return dir
 }
 

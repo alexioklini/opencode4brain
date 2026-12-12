@@ -87,6 +87,10 @@ type appRequest struct {
 	Script   string   `json:"script"`
 	Args     []string `json:"args"`
 	Timeout  int      `json:"timeout_s"`
+	// the release this process was started with and the chat's session id (freigabe.go): Brain
+	// Setup runs no script without them (setup/mail_freigabe.go)
+	Freigabe string `json:"freigabe,omitempty"`
+	Sitzung  string `json:"sitzung,omitempty"`
 }
 
 type appAnswer struct {
@@ -172,7 +176,8 @@ type brainSetupWay struct {
 
 func (w *brainSetupWay) runner(limit time.Duration, direct runner) runner {
 	return func(language, script string, args ...string) (string, error) {
-		req := appRequest{Language: language, Script: script, Args: args, Timeout: int(limit / time.Second)}
+		req := appRequest{Language: language, Script: script, Args: args, Timeout: int(limit / time.Second),
+			Freigabe: os.Getenv(freigabeEnv), Sitzung: os.Getenv("OPENCODE_SESSION_ID")}
 		w.mu.Lock()
 		tryService := !w.noService
 		w.mu.Unlock()

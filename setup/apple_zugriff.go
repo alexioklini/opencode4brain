@@ -38,6 +38,9 @@ type appleRequest struct {
 	Script   string   `json:"script"`
 	Args     []string `json:"args"`
 	Timeout  int      `json:"timeout_s"`
+	// brain-mail's release and the chat's session id (mail_freigabe.go): no script without them
+	Freigabe string `json:"freigabe,omitempty"`
+	Sitzung  string `json:"sitzung,omitempty"`
 }
 
 type appleAnswer struct {
@@ -60,7 +63,10 @@ func appleZugriffCommand(e *env, o *options) int {
 		fmt.Fprintln(e.out, err)
 		return exitProblem
 	}
-	a := runAppleScript(r)
+	a := appleAnswer{Exit: 5, Stderr: mailReleaseOff}
+	if e.mailReleaseValid(r.Freigabe, r.Sitzung) {
+		a = runAppleScript(r)
+	}
 	data, _ := json.Marshal(a)
 	if err := writeAtomic(answer, data, 0o600); err != nil {
 		fmt.Fprintln(e.out, err)

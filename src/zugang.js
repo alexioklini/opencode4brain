@@ -1,7 +1,7 @@
 // Stored login data is never read by the agent's own tools: the files brain-setup keeps for
 // connectors (<config>/konnektor-zugang/…) and skills (<config>/skill-zugang/<skill>.env), the keys
 // opencode.json names with {file:…} (llmrouter.key, nutzer.key – not the addresses, *.url), every
-// *.key beside it, opencode's own store of sign-ins (opencode.db, auth.json, mcp-auth.json) and the
+// *.key beside it (brain-mail.key, the secret of brain-mail's release, also before it is made), opencode's own store of sign-ins (opencode.db, auth.json, mcp-auth.json) and the
 // passwords of the local services (service.json of opencode, app.json of brain-setup).
 // Only the model's tool calls are checked (`tool` `execute.before`): a skill's script reads its own
 // file as a process and is never stopped, opencode puts {file:…} into a connector's headers itself.
@@ -138,7 +138,8 @@ function zugPlaces({ env, home, configDir, configText, keys }) {
   const files = []
   for (const dir of configs) {
     folders.push(dir + "/konnektor-zugang", dir + "/skill-zugang")
-    files.push(dir + "/service.json")
+    // brain-mail.key: the secret of brain-mail's release (postfach.js), also before it exists
+    files.push(dir + "/service.json", dir + "/brain-mail.key")
     for (const name of keys || []) files.push(dir + "/" + name)
   }
   for (const dir of data) files.push(dir + "/opencode.db", dir + "/opencode.db-wal", dir + "/opencode.db-shm", dir + "/auth.json", dir + "/mcp-auth.json")

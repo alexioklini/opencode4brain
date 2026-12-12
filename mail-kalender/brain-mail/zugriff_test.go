@@ -128,6 +128,7 @@ func TestZugriffCommand(t *testing.T) {
 	old := newSource
 	defer func() { newSource = old }()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	grant(t, "setup", "", 2*time.Minute) // brain-setup's window (setup/mail_zugriff.go)
 	newSource = func(c Config) (Source, error) { return &outlook{}, nil }
 	var out bytes.Buffer
 	if code := run([]string{"zugriff", "--ausgabe", "-"}, &out, &out); code != 0 {

@@ -41,8 +41,23 @@ Mac nie selbst (COM, MAPI, `win32com`, `*.ost`/`*.pst`, Graph aus der Shell; `te
 ist oder nicht. `brain-mail` und seine Ergebnisdateien laufen nur, wenn der Skill im Chat dabei ist
 (die Regeln der Sitzung, sonst `opencode.json`); sonst liest das Modell »Mail und Kalender ist in
 diesem Chat ausgeschaltet – der Nutzer kann es oben im Chat einschalten« und soll es dem Nutzer so
-sagen. brain-mail selbst ist ein eigener Prozess und wird nicht geprüft. Einzelheiten:
-[`docs/pii-schutz.md`](../docs/pii-schutz.md), Abschnitt 4.2.
+sagen. Einzelheiten: [`docs/pii-schutz.md`](../docs/pii-schutz.md), Abschnitt 4.2.
+
+Weil die Sperre nur den Befehl sieht, kam eine Kopie von brain-mail unter anderem Namen an ihr
+vorbei. Seit brain-mail 1.1.4 (Plugin 1.0.5, mit opencode4brain 0.22.6 und brain-setup 0.24.7)
+fragt **brain-mail selbst nach einer Freigabe** (`brain-mail/freigabe.go`): ohne gültiges Zeichen in
+`BRAIN_MAIL_FREIGABE` endet jeder Befehl außer `version`/`hilfe` mit demselben Satz,
+`"art":"ausgeschaltet"` und Exit-Code 5. Das Zeichen ist ein HMAC-SHA256 mit dem Geheimnis
+`<config>/brain-mail.key` (für das Modell gesperrte Zugangsdaten) und hat drei Arten:
+
+| Art | Wer es setzt | Was es erlaubt |
+|---|---|---|
+| `chat` | opencode4brain in den Shell-Befehlen eines Chats, solange der Skill dort dabei ist (auch ein Agent mit dem Skill in seinen Fähigkeiten); über die Sitzungs-ID, fünf Minuten | alles, nur mit `OPENCODE_SESSION_ID` dieses Chats |
+| `setup` | brain-setup für »Zugriff erlauben« im Fenster | nur `zugriff` und `pruefen` |
+| `abnahme` | die Vorbereitung der Abnahme (`abnahme/mail-kalender/faelle.py`) | alles, nur solange die Testsperre `abnahme.json` an ist |
+
+Auf dem Mac gibt brain-mail das Zeichen und die Sitzungs-ID an Brain Setup weiter (Socket und
+`apple-zugriff`); Brain Setup führt ohne gültiges Zeichen kein Skript für Mail oder Kalender aus.
 
 ## Bauen und veröffentlichen
 

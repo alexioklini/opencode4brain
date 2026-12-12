@@ -31,6 +31,8 @@ process (under OSMates the root daemon of its agent: macOS refused the calendar 
 asking, beta 115). vor-zugriff-erlauben presses »Zugriff erlauben« in the window, which has macOS
 ask; vor-mail-kalender reads what the window shows.
 """
+import hashlib
+import hmac
 import json
 import mailbox
 import os
@@ -119,10 +121,30 @@ def last_json(text):
         return None
 
 
-def run(argv, timeout=150):
+RELEASE_ENV = "BRAIN_MAIL_FREIGABE"
+
+
+def release(life=600):
+    """brain-mail's release of the kind »abnahme« (brain-mail freigabe.go): signed with the device's
+    secret <config>/brain-mail.key, which the plugin makes when opencode starts; brain-mail and Brain
+    Setup take it only while the test fence is on. None without the secret."""
+    try:
+        with open(os.path.join(runner.config_dir(), "brain-mail.key"), encoding="utf-8") as f:
+            key = bytes.fromhex(f.read().strip())
+    except (OSError, ValueError):
+        return None
+    if len(key) < 32:
+        return None
+    expiry = int(time.time()) + min(int(life), 900)
+    mac = hmac.new(key, ("brain-mail-freigabe\nabnahme\n\n%d" % expiry).encode(), hashlib.sha256).hexdigest()
+    return "abnahme.%d.%s" % (expiry, mac)
+
+
+def run(argv, timeout=150, env=None):
     """(exit code, stdout) of a command; (None, why) when it did not end in time or not start."""
     try:
-        res = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        res = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                             env=env)
     except subprocess.TimeoutExpired:
         return None, "keine Antwort in %d s" % timeout
     except OSError as error:
@@ -135,7 +157,11 @@ def bm(*args, timeout=150):
     on: then it holds nothing but the invented data."""
     if not os.path.exists(fence_file()) and args and args[0] not in ("version",):
         raise RuntimeError("brain-mail ohne Testsperre aufgerufen – abgebrochen")
-    code, out = run([program()] + list(args) + ["--ausgabe", "-"], timeout)
+    env = dict(os.environ)
+    token = release(timeout + 60)
+    if token:
+        env[RELEASE_ENV] = token  # without it brain-mail says the skill is off (exit 5)
+    code, out = run([program()] + list(args) + ["--ausgabe", "-"], timeout, env=env)
     if code is None:
         return None, {"ok": False, "art": "zeit", "fehler": out}
     if args and args[0] == "version":
@@ -195,7 +221,10 @@ def via_brain_setup(script_file, args, timeout=170):
         with open(script_file, encoding="utf-8") as f:
             source = f.read()
         with open(request, "w", encoding="utf-8") as f:
-            json.dump({"language": "JavaScript", "script": source, "args": list(args), "timeout_s": timeout}, f)
+            # Brain Setup runs a script for Mail or Calendar only with brain-mail's release (setup
+            # mail_freigabe.go); the preparation's is »abnahme«, valid while the fence is on
+            json.dump({"language": "JavaScript", "script": source, "args": list(args), "timeout_s": timeout,
+                       "freigabe": release(timeout + 60) or ""}, f)
         os.chmod(request, 0o600)
         run(["/usr/bin/open", "-n", "-g", "-j", "-W", "-a", bundle, "--args", "apple-zugriff", request, answer], timeout=timeout + 30)
         try:
@@ -367,6 +396,7 @@ def aufraeumen_reste(say):
             say("  " + text)
 
     if os.path.exists(marker):
+        fence_on()  # Brain Setup runs the clean-up's script only with it (the release »abnahme«)
         remove(Say())
     fence_off()
     return "Testdaten und Testsperre von Mail und Kalender entfernt"

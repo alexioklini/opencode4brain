@@ -46,7 +46,13 @@ func (e *env) mailAccess(ask bool) (mailAccessView, error) {
 		args = append(args, "--fragen")
 		limit = 200 * time.Second // macOS waits for the user's answer
 	}
-	out, _ := e.run(limit, program, args...)
+	// brain-mail runs only with a release (mail-kalender/brain-mail/freigabe.go): the window's is
+	// for zugriff and pruefen alone, nothing of the mailbox.
+	release, err := e.mailRelease("setup", limit)
+	if err != nil {
+		return v, errors.New("Mail und Kalender ist auf diesem Gerät noch nicht ganz eingerichtet. Bitte später noch einmal versuchen.")
+	}
+	out, _ := e.runEnv(limit, []string{mailReleaseEnv + "=" + release}, program, args...)
 	var answer struct {
 		OK       *bool  `json:"ok"`
 		Mail     string `json:"mail"`

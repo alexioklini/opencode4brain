@@ -14,8 +14,10 @@ package main
 // (appleAnswer) on the same connection. Counterpart: mail-kalender/brain-mail/apple_darwin.go.
 //
 // Who may ask: the socket lies in a folder of mode 0700 and is 0600 itself; on top of that the
-// peer's user (LOCAL_PEERCRED) must be this user. Any process of this user could run osascript
-// itself, so that is the bar; no TCP port, nothing for other users.
+// peer's user (LOCAL_PEERCRED) must be this user; no TCP port, nothing for other users. And a
+// request carries brain-mail's release (mail_freigabe.go): a process of this user could run
+// osascript itself, but not with the access macOS gave »Brain Setup« – without the release, a
+// script the model wrote in a chat where the skill is off would get that access here.
 
 import (
 	"context"
@@ -68,7 +70,7 @@ func (e *env) serveAppleZugriff() (stop func()) {
 				time.Sleep(100 * time.Millisecond)
 				continue
 			}
-			go serveAppleConn(c.(*net.UnixConn), slots)
+			go e.serveAppleConn(c.(*net.UnixConn), slots)
 		}
 	}()
 	return func() {
@@ -114,7 +116,7 @@ func samePeerUser(c *net.UnixConn) bool {
 	return ok
 }
 
-func serveAppleConn(c *net.UnixConn, slots chan struct{}) {
+func (e *env) serveAppleConn(c *net.UnixConn, slots chan struct{}) {
 	defer c.Close()
 	if !samePeerUser(c) {
 		return
@@ -127,6 +129,11 @@ func serveAppleConn(c *net.UnixConn, slots chan struct{}) {
 	r, err := checkAppleRequest(raw)
 	if err != nil {
 		json.NewEncoder(c).Encode(appleAnswer{Stderr: err.Error(), Exit: 2})
+		return
+	}
+	// only with brain-mail's release (mail_freigabe.go): not for a script of the model's own
+	if !e.mailReleaseValid(r.Freigabe, r.Sitzung) {
+		json.NewEncoder(c).Encode(appleAnswer{Stderr: mailReleaseOff, Exit: 5})
 		return
 	}
 	// brain-mail closes the connection when it gives up (or is ended): the script ends with it

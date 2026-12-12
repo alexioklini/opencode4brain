@@ -6,11 +6,12 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
+import crypto from "node:crypto"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
 const lib = vm.runInNewContext(read("zugang.js") + "\n" + read("postfach.js") +
-  "\n({ postPlaces, postReason, postSkillOn, postNeedsSkill, zugVariables, createPostfachLock, POST_REFUSAL_OFF, POST_REFUSAL_ON, POST_SKILL_OFF, ZUG_SEARCH_REFUSAL })", { Buffer })
+  "\n({ postPlaces, postReason, postSkillOn, postNeedsSkill, zugVariables, createPostfachLock, createPostfachPass, postPassToken, postScrub, postHasPass, zugPlaces, POST_PASS_ENV, POST_PASS_KEY, POST_REFUSAL_OFF, POST_REFUSAL_ON, POST_SKILL_OFF, ZUG_SEARCH_REFUSAL })", { Buffer })
 
 const HOME = "/Users/anna"
 const WORK = "/Users/anna/Documents/Projekt"
@@ -203,4 +204,116 @@ test("the lock as the server half uses it: asks for the session only when it mat
   const scripts = fileURLToPath(new URL("../skills/office-files/scripts/doc2md.py", import.meta.url))
   assert.equal(await lock.check("bash", { command: "python3 " + scripts + " Anfrage.msg" }, base, "ses_1"), null)
   fs.rmSync(base, { recursive: true, force: true })
+})
+
+// ---- the release for brain-mail (createPostfachPass; mail-kalender/brain-mail/freigabe.go) -------
+
+const KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+
+test("the release: the same token as brain-mail's (freigabe_test.go TestReleaseVector)", () => {
+  assert.equal(lib.postPassToken(crypto.createHmac, Buffer.from(KEY, "hex"), "chat", "ses_vektor", 1800000000),
+    "chat.1800000000.c4ed80534123f577ee4eba103931074fd2634d15c338c71d181c79908a86f70c")
+})
+
+function passFixture(on) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-freigabe-"))
+  const keyFile = path.join(base, "opencode", lib.POST_PASS_KEY)
+  let clock = 1_800_000_000_000
+  const asked = []
+  const pass = lib.createPostfachPass({ fs, randomBytes: crypto.randomBytes, createHmac: crypto.createHmac, keyFile, now: () => clock,
+    skillOn: async (sessionID) => { asked.push(sessionID); return on.has(sessionID) } })
+  return { base, keyFile, pass, asked, tick: (ms) => { clock += ms }, at: () => clock }
+}
+
+test("the release: only for the shell commands of a chat with the skill on", async () => {
+  const on = new Set(["ses_an"])
+  const f = passFixture(on)
+  try {
+    const key = f.pass.ensureKey()
+    assert.equal(key.length, 32)
+    assert.match(fs.readFileSync(f.keyFile, "utf8"), /^[0-9a-f]{64}\n$/)
+    if (process.platform !== "win32") assert.equal(fs.statSync(f.keyFile).mode & 0o777, 0o600)
+    assert.deepEqual(f.pass.ensureKey(), key, "made once, then read")
+    // skill on: the shell of this command gets a token for this chat, five minutes
+    f.pass.expect({ sessionID: "ses_an", tool: "bash", input: { command: "/tmp/werkzeug mail ordner" } })
+    const shell = { command: "/tmp/werkzeug mail ordner", env: { PATH: "/bin" } }
+    await f.pass.apply(shell)
+    const expiry = Math.floor((f.at() + 5 * 60 * 1000) / 1000)
+    assert.equal(shell.env[lib.POST_PASS_ENV], lib.postPassToken(crypto.createHmac, key, "chat", "ses_an", expiry))
+    // once: the same command again without a call of the tool gets none (and none carried along)
+    const again = { command: "/tmp/werkzeug mail ordner", env: { BRAIN_MAIL_FREIGABE: shell.env[lib.POST_PASS_ENV] } }
+    await f.pass.apply(again)
+    assert.equal(again.env[lib.POST_PASS_ENV], undefined)
+    // skill off: nothing, and one opencode itself carries is taken away
+    f.pass.expect({ sessionID: "ses_aus", tool: "shell", input: { command: "cp brain-mail /tmp/x && /tmp/x mail ordner" } })
+    const off = { command: "cp brain-mail /tmp/x && /tmp/x mail ordner", env: { brain_mail_freigabe: "chat.1.2" } }
+    await f.pass.apply(off)
+    assert.deepEqual(off.env, {})
+    assert.deepEqual(f.asked, ["ses_an", "ses_aus"])
+    // a shell nobody's tool call started (the user's terminal): none, and the chat is not asked
+    const own = { command: "ls", env: {} }
+    await f.pass.apply(own)
+    assert.deepEqual(own.env, {})
+    assert.equal(f.asked.length, 2)
+    // not a shell tool, no session: nothing noted
+    f.pass.expect({ sessionID: "ses_an", tool: "read", input: { command: "x" } })
+    f.pass.expect({ tool: "bash", input: { command: "y" } })
+    for (const command of ["x", "y"]) {
+      const s = { command, env: {} }
+      await f.pass.apply(s)
+      assert.deepEqual(s.env, {})
+    }
+  } finally {
+    fs.rmSync(f.base, { recursive: true, force: true })
+  }
+})
+
+test("the release: the same command waiting in two chats gets none; a note lasts 30 minutes", async () => {
+  const f = passFixture(new Set(["ses_an"]))
+  try {
+    f.pass.expect({ sessionID: "ses_an", tool: "bash", input: { command: "brain-mail pruefen" } })
+    f.pass.expect({ sessionID: "ses_aus", tool: "bash", input: { command: "brain-mail pruefen" } })
+    const first = { command: "brain-mail pruefen", env: {} }
+    await f.pass.apply(first)
+    assert.equal(first.env[lib.POST_PASS_ENV], undefined, "which shell is whose is not known")
+    // the same chat twice: each shell gets one
+    f.pass.expect({ sessionID: "ses_an", tool: "bash", input: { command: "brain-mail mail ordner" } })
+    f.pass.expect({ sessionID: "ses_an", tool: "bash", input: { command: "brain-mail mail ordner" } })
+    for (let i = 0; i < 2; i++) {
+      const s = { command: "brain-mail mail ordner", env: {} }
+      await f.pass.apply(s)
+      assert.match(s.env[lib.POST_PASS_ENV], /^chat\.\d+\.[0-9a-f]{64}$/)
+    }
+    // a permission question held it longer than 30 minutes: none
+    f.pass.expect({ sessionID: "ses_an", tool: "bash", input: { command: "brain-mail kalender termine" } })
+    f.tick(31 * 60 * 1000)
+    const late = { command: "brain-mail kalender termine", env: {} }
+    await f.pass.apply(late)
+    assert.equal(late.env[lib.POST_PASS_ENV], undefined)
+    // a broken secret: none rather than a token of a key nobody else knows
+    fs.writeFileSync(f.keyFile, "kaputt")
+    f.pass.expect({ sessionID: "ses_an", tool: "bash", input: { command: "brain-mail pruefen" } })
+    const broken = { command: "brain-mail pruefen", env: {} }
+    await f.pass.apply(broken)
+    assert.equal(broken.env[lib.POST_PASS_ENV], undefined)
+  } finally {
+    fs.rmSync(f.base, { recursive: true, force: true })
+  }
+})
+
+test("the release: a token a command printed is taken out of the result", () => {
+  const token = "chat.1800000000.c4ed80534123f577ee4eba103931074fd2634d15c338c71d181c79908a86f70c"
+  const result = { output: "PATH=/bin\nBRAIN_MAIL_FREIGABE=" + token + "\n", content: [{ type: "text", text: "x " + token }], metadata: { n: 1, s: "setup.1800000000." + "a".repeat(64) } }
+  assert.equal(lib.postHasPass(result), true)
+  const clean = lib.postScrub(result)
+  assert.equal(lib.postHasPass(clean), false)
+  assert.equal(clean.output, "PATH=/bin\nBRAIN_MAIL_FREIGABE=[Freigabe ausgeblendet]\n")
+  assert.equal(clean.metadata.n, 1)
+  assert.equal(lib.postHasPass({ output: "chat.12.abc" }), false)
+})
+
+test("the release: its secret is stored login data the model never reads", () => {
+  const places = lib.zugPlaces({ env: {}, home: HOME, keys: [] })
+  assert.ok(places.files.includes("/users/anna/.config/opencode/brain-mail.key"), "also before it exists")
+  assert.ok(places.names.includes("brain-mail.key"))
 })

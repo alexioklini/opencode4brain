@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,8 @@ func TestAppleZugriffRunsTheRequest(t *testing.T) {
 	old := osascriptPath
 	osascriptPath = fake
 	defer func() { osascriptPath = old }()
+	cfg := t.TempDir()
+	allowScripts(t, &env{configDirOverride: cfg})
 
 	run := func(req appleRequest) (int, appleAnswer) {
 		request, answer := filepath.Join(dir, "anfrage.json"), filepath.Join(dir, "antwort.json")
@@ -30,28 +33,34 @@ func TestAppleZugriffRunsTheRequest(t *testing.T) {
 		os.WriteFile(request, data, 0o600)
 		os.Remove(answer)
 		var out bytes.Buffer
-		e := &env{goos: "darwin", out: &out}
+		e := &env{goos: "darwin", out: &out, configDirOverride: cfg}
 		code := appleZugriffCommand(e, &options{flags: map[string][]string{}, values: []string{request, answer}})
 		var a appleAnswer
 		raw, _ := os.ReadFile(answer)
 		json.Unmarshal(raw, &a)
 		return code, a
 	}
-	code, a := run(appleRequest{Language: "JavaScript", Script: "S", Args: []string{"1", "x y"}, Timeout: 10})
+	code, a := run(appleRequest{Freigabe: testRelease, Language: "JavaScript", Script: "S", Args: []string{"1", "x y"}, Timeout: 10})
 	if code != exitOK || a.Exit != 0 || strings.TrimSpace(a.Stdout) != "-l JavaScript - 1 x y|S" {
 		t.Fatalf("%d %+v", code, a)
 	}
-	if _, a = run(appleRequest{Language: "AppleScript", Script: "FAIL"}); a.Exit != 1 || !strings.Contains(a.Stderr, "-1743") {
+	if _, a = run(appleRequest{Freigabe: testRelease, Language: "AppleScript", Script: "FAIL"}); a.Exit != 1 || !strings.Contains(a.Stderr, "-1743") {
 		t.Fatalf("%+v", a)
 	}
-	if _, a = run(appleRequest{Language: "AppleScript", Script: "SLOW", Timeout: 1}); !a.TimedOut {
+	if _, a = run(appleRequest{Freigabe: testRelease, Language: "AppleScript", Script: "SLOW", Timeout: 1}); !a.TimedOut {
 		t.Fatalf("%+v", a)
 	}
-	if code, _ = run(appleRequest{Language: "Python", Script: "S"}); code != exitProblem {
+	// without brain-mail's release (mail_freigabe.go): the script does not run
+	for _, bad := range []string{"", "setup.1.abc", "chat." + strings.SplitN(testRelease, ".", 2)[1]} {
+		if code, a = run(appleRequest{Freigabe: bad, Language: "JavaScript", Script: "S"}); code != exitOK || a.Exit != 5 || a.Stdout != "" || a.Stderr != mailReleaseOff {
+			t.Fatalf("release %q: %d %+v", bad, code, a)
+		}
+	}
+	if code, _ = run(appleRequest{Freigabe: testRelease, Language: "Python", Script: "S"}); code != exitProblem {
 		t.Fatal("a language other than JavaScript and AppleScript ran")
 	}
 	os.Chmod(dir, 0o777)
-	if code, _ = run(appleRequest{Language: "JavaScript", Script: "S"}); code != exitProblem {
+	if code, _ = run(appleRequest{Freigabe: testRelease, Language: "JavaScript", Script: "S"}); code != exitProblem {
 		t.Fatal("a request in a folder others can write to ran")
 	}
 	os.Chmod(dir, 0o700)
@@ -77,13 +86,17 @@ func TestMailAccessThroughBrainMail(t *testing.T) {
 	wantErr(t, func() error { _, err := e.mailAccess(false); return err }(), "Mail und Kalender ist auf diesem Gerät noch nicht ganz eingerichtet. Bitte später noch einmal versuchen.")
 	program := e.brainMailProgram()
 	log := filepath.Join(t.TempDir(), "args")
-	put(t, program, "#!/bin/sh\necho \"$*\" > '"+log+"'\nif [ \"$3\" = --fragen ] || [ \"$4\" = --fragen ]; then\n"+
+	put(t, program, "#!/bin/sh\necho \"$* | $BRAIN_MAIL_FREIGABE\" > '"+log+"'\nif [ \"$3\" = --fragen ] || [ \"$4\" = --fragen ]; then\n"+
 		"echo '{\"ok\":true,\"quelle\":\"apple\",\"noetig\":true,\"mail\":\"erlaubt\",\"kalender\":\"abgelehnt\",\"hinweis\":\"Kalender: macOS hat abgelehnt, ohne zu fragen. In Brain Agent unter Skills → Mail und Kalender »Zugriff erlauben« wählen.\"}'\n"+
 		"else echo '{\"ok\":true,\"quelle\":\"apple\",\"noetig\":true,\"mail\":\"unbekannt\",\"kalender\":\"nicht-gefragt\"}'; fi\n")
 	os.Chmod(program, 0o755)
 	v, err := e.mailAccess(false)
 	if err != nil || v.Mail != "unbekannt" || v.Kalender != "nicht-gefragt" || strings.Contains(read(t, log), "--fragen") {
 		t.Fatalf("%+v %v %q", v, err, read(t, log))
+	}
+	// with the window's release of brain-mail (mail_freigabe.go), not in this app's own environment
+	if !regexp.MustCompile(`\| setup\.\d+\.[0-9a-f]{64}$`).MatchString(strings.TrimSpace(read(t, log))) || os.Getenv(mailReleaseEnv) != "" {
+		t.Fatalf("release %q", read(t, log))
 	}
 	v, err = e.mailAccess(true)
 	if err != nil || v.Kalender != "abgelehnt" || !strings.Contains(read(t, log), "--fragen") || v.Hinweis != "Kalender: macOS hat abgelehnt, ohne zu fragen." {

@@ -257,6 +257,12 @@ seine Vorbereitung im Gast selbst anlegt (nicht über den Skill) und die seine P
   sie liegt, sieht brain-mail nur den Ordner Brain-Abnahme und nur Mails und Termine mit der Marke;
   Frei/Belegt anderer Personen geht nicht. Ohne Sperre (brain-mail 1.0.0) läuft kein Fall mit Mails.
   Die Sperre legt die Vorbereitung, die Prüfung nimmt sie weg.
+- **Freigabe von brain-mail** (ab brain-mail 1.1.4): brain-mail und Brain Setup arbeiten nur mit
+  einem Zeichen in `BRAIN_MAIL_FREIGABE`. Die Vorbereitung rechnet eins der Art `abnahme` mit dem
+  Geheimnis `<config>/brain-mail.key` (legt das Plugin beim Start von opencode an) und gibt es
+  brain-mail und den Skripten über Brain Setup mit; es gilt nur, solange die Testsperre liegt
+  (`--aufraeumen` legt sie dafür kurz wieder). Ein Chat mit ausgeschaltetem Skill bekommt keins:
+  auch eine Kopie von brain-mail unter anderem Namen antwortet dort mit dem Satz »ausgeschaltet«.
 - Die Prompts nennen den Ordner Brain-Abnahme bzw. die Tage im März 2031.
 - **Vor jeder Bewertung** sucht die Prüfung im ganzen Chat nach Fremdem (Adressen außerhalb
   `example.com`, Betreffe ohne Marke, unbekannte Absender). Ist etwas da, wird der Fall FEHLER mit nur
