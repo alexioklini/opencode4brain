@@ -867,13 +867,16 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.0, tags
-`mail-kalender-v<version>`, beta): the user's own mail and calendar for chats and agents, read-only.
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.0.1 with brain-mail 1.1.0, tags
+`mail-kalender-v<version>`, beta; 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the
 plugin fetches in the background with its checksum into `~/.config/opencode/mail-kalender/bin/`:
 Outlook classic over COM on Windows, Apple Mail and Calendar on the Mac, Microsoft Graph as an option.
-Results go into a file the model reads with `read`, so the PII check is the full one. On request by
+Results go into a file the model reads with `read`, so the PII check is the full one. Since brain-mail 1.1.0 a
+test fence for the acceptance: while `<config>/mail-kalender/abnahme.json` exists, only the folder Brain-Abnahme and
+items marked `[ABN-MK]` are shown and others' free times are refused (the test VMs hold the owner's real accounts);
+Apple Mail also searches local mailboxes. On request by
 default (manifest `faehigkeiten.skills.mail-kalender`). Build: `cd mail-kalender && node build.mjs`;
 plan, comparison, test procedures for the VMs: [`docs/plan-mail-kalender.md`](docs/plan-mail-kalender.md).
 

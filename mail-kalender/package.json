@@ -1,6 +1,6 @@
 {
   "name": "opencode-mail-kalender",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The user's own mail and calendar in chats and agents, read-only: skill mail-kalender and the program brain-mail (Outlook classic on Windows, Apple Mail and Calendar on the Mac), fetched for this platform in the background with its checksum; results go into a file the model reads with read, so the PII check is the full one",
   "type": "module",
   "license": "UNLICENSED",

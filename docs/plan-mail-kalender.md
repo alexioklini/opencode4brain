@@ -3,7 +3,9 @@
 Stand 12.12.2026 · **Phase 1 als Beta:** Plugin `opencode-mail-kalender` 1.0.0 (`mail-kalender/`,
 Tag `mail-kalender-v1.0.0`) mit Skill `mail-kalender` und Programm `brain-mail` 1.0.0 (Release
 `mail-kalender-bin-v1.0.0`), Stufe „Auf Anfrage“; dazu brain-setup 0.24.3 (Texte für Mail und
-Kalender in der `Info.plist`). Vorgesehen für Beta 111. Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
+Kalender in der `Info.plist`), ausgeliefert mit Beta 112. Plugin 1.0.1 mit brain-mail 1.1.0 (Release
+`mail-kalender-bin-v1.1.0`): Testsperre für die Abnahme (`<config>/mail-kalender/abnahme.json`: nur Ordner
+Brain-Abnahme und Einträge mit `[ABN-MK]`), Apple Mail sucht auch lokale Postfächer; Abnahmebereich `mail-kalender`. Ziel: In Chats und in Agenten (auch zeitgesteuert, ohne dass jemand zusieht) die
 **eigenen** Mails und den **eigenen** Kalender lesen; später Entwürfe und Termine mit Bestätigung,
 zuletzt Auslöser wie „neue Mail“.
 
