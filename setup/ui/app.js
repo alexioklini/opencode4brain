@@ -949,7 +949,14 @@ function bindPage() {
 function newChat() {
   if (newChat.busy) return;
   newChat.busy = true;
-  api('POST', 'chat/new', { dir: state.dir }).then(function (res) {
+  var dir = state.dir;
+  api('POST', 'chat/new', { dir: dir }).catch(function (e) {
+    // The remembered folder is gone (moved, deleted): the new chat starts in the personal folder.
+    if (!dir) throw e;
+    setDir('');
+    toast('Ordner nicht mehr da – der Chat beginnt im persönlichen Ordner');
+    return api('POST', 'chat/new', { dir: '' });
+  }).then(function (res) {
     state.fresh = res.id;
     if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: state.dir || state.home, updated: Date.now(), state: 'idle' });
     go({ kind: 'chat', id: res.id, focus: true });

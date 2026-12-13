@@ -37,6 +37,29 @@
     if ((tries || 0) < 20) setTimeout(function () { focusComposer((tries || 0) + 1); }, 100);
   }
 
+  // After the opencode service restarted (an update), the page in the frame may still ask the old
+  // service for parts of itself and then shows only an error page (»Importing a module script
+  // failed«). Then load the page anew – a few times, waiting longer each time, while the service
+  // is still starting (mac-test Beta 139: the frame stayed on the error page until reloaded by hand).
+  var BROKEN = /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS/i;
+  function healAfterRestart(reason) {
+    var tries = 0;
+    try { tries = Number(sessionStorage.getItem('brain-heal') || '0'); } catch (e) { /* no storage */ }
+    if (tries >= 6) return;
+    try { sessionStorage.setItem('brain-heal', String(tries + 1)); } catch (e) { /* no storage */ }
+    setTimeout(function () { location.reload(); }, Math.min(1000 * Math.pow(2, tries), 20000));
+  }
+  window.addEventListener('error', function (ev) { if (BROKEN.test(String(ev.message || ''))) healAfterRestart(); });
+  window.addEventListener('unhandledrejection', function (ev) {
+    var r = ev.reason; if (BROKEN.test(String(r && r.message || r || ''))) healAfterRestart();
+  });
+  (function watchBroken(n) {
+    var body = document.body && document.body.innerText || '';
+    if (BROKEN.test(body)) { healAfterRestart(); return; }
+    if (n < 60) setTimeout(function () { watchBroken(n + 1); }, 1000);
+    else try { sessionStorage.removeItem('brain-heal'); } catch (e) { /* no storage */ }
+  })(0);
+
   // A link in the chat that leads out of opencode – any kind (https, mailto, tel, file, smb, an app's
   // own scheme): the app's window opens no new window (WKWebView, WebView2 do nothing for
   // target=_blank), so the app hands it to the system, which decides what opens it (owner's
