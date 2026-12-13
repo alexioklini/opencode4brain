@@ -738,3 +738,16 @@ def test_values_as_programs_encode_them_are_found_and_masked(real_engine):
         assert not [word for word in secret if word in masked], masked
     harmless = "Fortschritt 100%25 erreicht, siehe [Kapitel 3](#kapitel-3)"
     assert run(real_engine, "enc2", harmless) == harmless
+
+
+def test_a_mail_header_word_stays_and_a_name_next_to_an_address_is_kept(detector, real_engine):
+    # 1.7.7: »Von: Martina Hofbauer« was masked with »Von:«; and where spaCy read name and
+    # address as one name, the address pattern won and the name was not masked at all
+    found = lambda text: [(f.entity_type, f.text) for f in detector.analyze(text, "full")]
+    for text in ("Von: Martina Hofbauer <martina.hofbauer@kanzlei-hofbauer.at>, Urlaub auf Kreta",
+                 "Martina Hofbauer martina.hofbauer@kanzlei-hofbauer.at"):
+        assert {("PERSON", "Martina Hofbauer"), ("EMAIL_ADDRESS", "martina.hofbauer@kanzlei-hofbauer.at")} <= set(found(text)), text
+    assert ("PERSON", "Anna Huber") in found("From: Anna Huber")
+    assert {("PERSON", "Ferdinand Kogler"), ("PERSON", "Eva Huber")} <= set(found("An: Ferdinand Kogler, Cc: Eva Huber"))
+    assert ("PERSON", "Ursula von der Leyen") in found("Ein Brief von Ursula von der Leyen")
+    assert run(real_engine, "hdr", "Von: Martina Hofbauer").startswith("Von: [[PERSON_")

@@ -58,7 +58,9 @@ you ──► opencode ──► plugin (server half) ──► model           
    Since PII service 1.7.6 text in angle brackets is searched like any other text, so the
    address in a mail sender `Name <address>` is masked too; values in `\u` codes, in web
    addresses (`%20`) and in Markdown links are found and masked; well-known places
-   (countries, large cities, holiday regions such as `Ägypten`, `Kreta`) stay readable.
+   (countries, large cities, holiday regions such as `Ägypten`, `Kreta`) stay readable. Since 1.7.7 the
+   header word stays readable (`Von: [[PERSON_1]]`) and a name directly in front of its address
+   is masked as well.
    See `docs/pii-schutz.md` section 5.1.
 5. **Local models get everything as it is.** For a model named in `localModels` nothing is
    checked, nothing is masked and the vault is not called: the data does not leave the house.

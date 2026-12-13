@@ -52,6 +52,11 @@ Since 1.7.6 (detection rules 12):
 - a word of ten characters or more with digits, capitals and small letters is a code, never a person,
   company or place (`a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw`).
 
+Since 1.7.7 (detection rules 13): a mail header word with its colon (`Von:`, `An:`, `Cc:`, `From:`, `To:`)
+is not part of the name behind it (`von` without a colon stays: `Ursula von der Leyen`); and a name of
+spaCy that runs into an address, phone number or other pattern keeps its own part instead of being
+dropped (`Martina Hofbauer martina.hofbauer@…` → both masked; before, only the address was).
+
 Not detected on purpose, since 1.5.2: IP addresses (section numbers like `20.2.1.2` look the
 same; switch them on with `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS`, public addresses only); decimal
 fractions as phone numbers (`0.352941` is a colour value) and dates with an hour behind them

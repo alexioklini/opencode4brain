@@ -450,6 +450,9 @@ def _name_token(token) -> bool:
 
 
 LEAD_WORD_RE = re.compile(r"[ \t,;:.!/\-]*([^\W\d_]+)[ \t,;:.!/\-]*")
+# the word of a mail header in front of a name, only with its colon (»Von: Anna Huber«; since 1.7.7)
+# – »von« without one is a part of the name (»Ursula von der Leyen«)
+MAIL_HEADER_RE = re.compile(r"[ \t]*(?:von|an|cc|bcc|absender|empfänger|antwort an|from|to|sender|reply-to)[ \t]*:[ \t]*", re.I)
 STREET_TOKEN_RE = re.compile(r"[A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]*(?i:" + STREET_END + r")")
 STREET_TAIL_RE = re.compile(r"(?:^|[ \t]+)" + STREET_TOKEN_RE.pattern + r"[ \t]*$")
 HOUSE_NUMBER_AHEAD_RE = re.compile(r"[ \t]+\d")
@@ -491,6 +494,10 @@ def _line_part(chunk: str, start: int, end: int, entity_type: str) -> tuple[int,
             start = at + 1
     if entity_type != "STREET_ADDRESS":
         while True:
+            header = MAIL_HEADER_RE.match(chunk, start, end)
+            if header and header.end() < end:
+                start = header.end()
+                continue
             m = LEAD_WORD_RE.match(chunk, start, end)
             if not m or m.group(1).lower() not in LEAD_WORDS:
                 break
@@ -904,6 +911,20 @@ class Detector:
         for result in sorted(results, key=rank, reverse=True):
             if all(result.end <= other.start or result.start >= other.end for other in kept):
                 kept.append(result)
+                continue
+            # A name of the language model across a pattern's finding keeps its part in front
+            # (»Martina Hofbauer martina.hofbauer@…« → »Martina Hofbauer«; since 1.7.7 – before,
+            # the name went with it); only when no other finding is in that part.
+            if (result.recognition_metadata or {}).get("ner") is not True:
+                continue
+            blocking = [other for other in kept if not (result.end <= other.start or result.start >= other.end)]
+            # not where a rule found the name in it itself (»Mittagspause Gruber« → »Gruber«)
+            if any(other.entity_type in ("PERSON", "ORGANIZATION", "LOCATION", "STREET_ADDRESS") for other in blocking):
+                continue
+            cut = min(other.start for other in blocking)
+            if cut - result.start >= 3 and all(not (result.start < other.end and other.start < cut) for other in kept):
+                kept.append(RecognizerResult(result.entity_type, result.start, cut, result.score,
+                                             recognition_metadata=result.recognition_metadata))
         return sorted(kept, key=lambda r: r.start)
 
     takes_gate = True     # analyze takes a gate and lets it go between the pieces of a text

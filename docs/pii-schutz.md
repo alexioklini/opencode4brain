@@ -493,6 +493,10 @@ Erkannt wird auf einer **bereinigten Kopie**, der Originaltext bleibt unberührt
   zu Text und Adresse (`[Anna Huber](mailto:…)`). Gedeckt wird auch die verschlüsselte
   Schreibweise im Original (`K\u00f6gler`, `Anna%20Huber`, `Anna+Huber`); Base64 wird nicht
   entschlüsselt,
+- ab 1.7.7: ein Kopfwort einer Mail mit Doppelpunkt (`Von:`, `An:`, `Cc:`, `From:`) gehört nicht
+  zum Namen dahinter (`von` ohne Doppelpunkt bleibt Teil des Namens: `Ursula von der Leyen`); ein
+  Name von spaCy, der in eine Adresse, Telefonnummer oder ein anderes Muster hineinreicht, behält
+  seinen eigenen Teil (bis 1.7.6 fiel er dann ganz weg, gedeckt wurde nur die Adresse),
 - Silbentrennung am Zeilenende wird zusammengezogen (`Schwarzen-\negger`); gedeckt wird der
   getrennte Name dann als Ganzes (Abschnitt 6),
 - ein Umbruch nach einer langen Zeile Fließtext gilt als Zeilenumbruch im Satz, nicht als
