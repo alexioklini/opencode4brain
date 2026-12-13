@@ -60,11 +60,11 @@ on run argv
 			end if
 			set orig to first message of mb whose id is (mid as integer)
 			if mode is "weiterleiten" then
-				set m to forward orig with opening window false
+				set m to forward orig without opening window
 			else if mode is "allen" then
-				set m to reply orig with opening window false and reply to all
+				set m to reply orig with reply to all without opening window
 			else
-				set m to reply orig with opening window false
+				set m to reply orig without opening window
 			end if
 		end if
 		tell m

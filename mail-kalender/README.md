@@ -87,7 +87,7 @@ node build.mjs --zip                   # im Hauptordner: release/opencode-mail-k
 Eine veröffentlichte Programmversion wird nie neu gebaut: zuerst `program.version` in `packages.json`
 erhöhen. Ändert sich nur das Programm, steigt trotzdem die Plugin-Version (neue `packages.json`).
 
-## Schreiben und Anhänge (Zweig `mail-schreiben`, noch nicht veröffentlicht)
+## Schreiben und Anhänge (ab 1.2.0)
 
 Neue Mails, Antworten, Weiterleiten, Termine und Einladungen, Antworten auf Einladungen
 (`schreiben.go`, `outlook_schreiben.go`, `apple_schreiben.go`). Gesendet wird sofort nur, wenn alle
@@ -104,6 +104,11 @@ Mail; empfangene Anhänge (`mail anhang`, `kalender anhang`) bis 50 MB, immer in
 (`anhaenge.go`). Was je System geht und was nicht (Mac: keine Einladungen, keine Anhänge an Terminen):
 `docs/plan-mail-schreiben.md`, Abschnitt 1. Die Testsperre (`sperre.go`) schickt nichts, sondern legt
 es unter `<config>/mail-kalender/abnahme-ausgang/` ab.
+
+**1.2.1 (brain-mail 1.3.1):** Auf dem Mac ließ sich das Skript zum Schreiben nicht übersetzen
+(`with opening window false` statt `without opening window`); jede neue Mail, Antwort und
+Weiterleitung endete mit »Mail meldet einen Fehler.«. Ein Test übersetzt jetzt jedes AppleScript von
+brain-mail mit `osacompile` – das schickt Mail nichts und liest keine Mails.
 
 ## Das Programm
 
