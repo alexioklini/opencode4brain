@@ -60,7 +60,7 @@ func writableOutlook(t *testing.T) (*outlook, *[]string, map[string]*fakeObj) {
 	orig := fakeItem(olMail, map[string]any{"Subject": "Angebot ABN-MK"}, calls)
 	orig.methods["ReplyAll"] = func(...any) (any, error) {
 		r := fakeItem(olMail, map[string]any{"Subject": "AW: Angebot ABN-MK", "BodyFormat": int32(olFormatHTML),
-			"HTMLBody": "<html><body lang=de><p>alt</p></body></html>",
+			"HTMLBody":   "<html><body lang=de><p>alt</p></body></html>",
 			"Recipients": fakeRecipients(exchange, obj(map[string]any{"Address": "max@partner.example", "Type": int32(2)}))}, calls)
 		made["reply"] = r
 		return r, nil
@@ -70,7 +70,9 @@ func writableOutlook(t *testing.T) (*outlook, *[]string, map[string]*fakeObj) {
 	invite.methods["GetAssociatedAppointment"] = func(...any) (any, error) { return appt, nil }
 	appt.methods["GetOrganizer"] = func(...any) (any, error) {
 		ae := obj(map[string]any{"Address": "/o=x"})
-		ae.methods["GetExchangeUser"] = func(...any) (any, error) { return obj(map[string]any{"PrimarySmtpAddress": "Chefin@Firma.example"}), nil }
+		ae.methods["GetExchangeUser"] = func(...any) (any, error) {
+			return obj(map[string]any{"PrimarySmtpAddress": "Chefin@Firma.example"}), nil
+		}
 		return ae, nil
 	}
 	appt.methods["Respond"] = func(args ...any) (any, error) {

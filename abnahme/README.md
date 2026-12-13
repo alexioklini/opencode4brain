@@ -339,8 +339,9 @@ nach `auftrag.txt` im Chat-Ordner und lässt die Testsperre genau an diese Adres
 (`"senden": "echt"`). `outlook.ps1 -Aktion posteingang` wartet bis 180 s auf die Mail im Posteingang
 und vergleicht den Anhang. Das Aufräumen löscht sie aus dem Posteingang und aus »Gesendete Elemente«.
 Ohne Adresse auf der Liste meldet die Vorbereitung »übersprungen«, und abnahme-gui bedient dann das
-Fenster nicht. Direkt gesendet wird nur, wenn `llmrouter.url` der VM die HTTPS-Adresse des Routers
-nennt, die in brain-mail eingebaut ist. Die Fälle zum Schreiben und zu Anhängen sind geschrieben, aber
+Fenster nicht. Direkt gesendet wird nur mit einem brain-mail, das mit dem öffentlichen Schlüssel
+des Routers gebaut ist (`selbsttest` meldet `direktversand: true`); LAN-Adresse und Tunnel gehen
+gleich. Die Fälle zum Schreiben und zu Anhängen sind geschrieben, aber
 noch auf keiner VM gelaufen.
 
 Der Bereich ist noch keine Freigabesperre: `"freigabe": false` und `"freigabe_kurz": false` in
