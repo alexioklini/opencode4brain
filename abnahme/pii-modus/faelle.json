@@ -4,7 +4,7 @@
   {"id": "chat-ich-entscheide", "title": "Chat mit Vorgabe »Ich entscheide«: neue Werte kommen in die Prüfung", "platforms": "both", "requires": ["pii", "router"], "limit_s": 150,
    "expected": "Prüfung kommt mit den drei Werten; nach der Entscheidung antwortet das Modell; keine Meldung »geschützt«", "code": "c_ask"},
   {"id": "chat-automatisch-vorgabe", "title": "Vorgabe »Automatisch schützen« für neue Chats: keine Prüfung, Meldung »n neue Werte geschützt«", "platforms": "both", "requires": ["pii", "router"], "limit_s": 150,
-   "expected": "Keine Prüfung; Meldung mit mindestens 2 Werten; Modell antwortet; Chat im Dienst automatisch, nicht selbst gewählt; Werte gedeckt und offen", "code": "c_auto_default"},
+   "expected": "Keine Prüfung; Meldung mit mindestens 2 Werten; Modell antwortet; Chat im Dienst automatisch, nicht selbst gewählt; Werte gedeckt und »automatisch geschützt« (auto, 0 offen; PII-Dienst 1.9.0)", "code": "c_auto_default"},
   {"id": "chat-automatisch-und-zurueck", "title": "Ein Chat auf »Automatisch« und zurück: danach werden die Werte gefragt", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,
    "expected": "Automatisch: keine Prüfung; zurück auf »Ich entscheide«: auto_values ≥ 2, die nächste Nachricht bringt eine Prüfung mit diesen Werten", "code": "c_auto_and_back"},
   {"id": "chat-automatisch-behalten", "title": "Zurück auf »Ich entscheide« mit »Behalten«: die Werte bleiben gedeckt und werden nicht mehr gefragt", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,

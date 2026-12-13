@@ -822,6 +822,11 @@ def foreign_sources(chat):
                 subs = [x for x in SUBJECT.findall(text) if MARK not in x]
                 same = sum(1 for x in subs if x.strip().lower() in plain)
                 line += " (davon %d ein Test-Betreff ohne Marke)" % same
+                # only the shape, never the text (beta 139: the answer's »betreff« was none of the tests)
+                words = {w for x in plain for w in re.findall(r"\w{4,}", x)}
+                line += "; Form: " + "; ".join("%d Zeichen, %s, %s, %s, %d Wörter wie in den Testdaten" % (
+                    len(x), "ABN" + ("" if "ABN" in x else " fehlt"), "Platzhalter" if "[[" in x else "ohne Platzhalter",
+                    "leer" if not x.strip() else "nicht leer", len(set(re.findall(r"\w{4,}", x.lower())) & words)) for x in subs[:3])
             out.append(line)
     return out or ["nicht zuzuordnen"]
 
