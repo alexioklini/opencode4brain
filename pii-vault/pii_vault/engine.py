@@ -233,6 +233,10 @@ class Engine:
         stats: dict = {}
 
         def work(gate):
+            # Free text: types switched off, or found only as a table column, are no finding (1.9.0).
+            return [found for found in search(gate) if not nz.free_text_off(found.entity_type)]
+
+        def search(gate):
             if pieces:
                 # A text too long to search for names in one go is searched by the patterns, except
                 # for the pieces whose names are known already (sent ahead, or read before).
@@ -737,7 +741,8 @@ class Engine:
                 for text in texts:
                     for entity_key in vault.tokens_in(text):
                         entity = vault.entities[entity_key]
-                        if entity.origin != "auto" or entity.status != "active" or entity_key in covered:
+                        if entity.origin != "auto" or entity.status != "active" or entity_key in covered \
+                                or entity_key in vault.hidden:
                             continue
                         key = (entity.entity_type, entity.norm_key)
                         if key not in pending:
@@ -775,8 +780,10 @@ class Engine:
         without a decision that are still masked}."""
         with self.lock:
             auto, chosen = self.store.session_mode(session_id)
-            left = self.store.db.execute("SELECT COUNT(*) FROM entities WHERE session_id=? AND origin='auto' AND status='active'",
-                                         (session_id,)).fetchone()[0]
+            vault = self.vault(session_id)
+            # values of a type switched off (vault.hidden) are not masked and not counted
+            left = sum(1 for entity in vault.entities.values()
+                       if entity.origin == "auto" and entity.status == "active" and entity.key not in vault.hidden)
             return {"mode": "auto" if auto else "ask", "chosen": chosen, "auto_values": left}
 
     def set_session_mode(self, session_id: str, mode: str) -> dict:
@@ -797,7 +804,7 @@ class Engine:
             vault = self.vault(session_id)
             kept = 0
             for entity in list(vault.entities.values()):
-                if entity.origin != "auto" or entity.status != "active":
+                if entity.origin != "auto" or entity.status != "active" or entity.key in vault.hidden:
                     continue
                 vault.set_origin(entity, "once")
                 vault.note(entity.entity_type, entity.norm_key, "user", entity.surfaces[0] if entity.surfaces else "", decided=True)
@@ -1547,6 +1554,8 @@ class Engine:
             # `order`: where the value first came up in the chat (the vault keeps them in that order),
             # so a list sorted otherwise can be put back in the chat's order.
             for order, entity in enumerate(vault.entities.values(), 1):
+                if entity.key in vault.hidden:
+                    continue   # a type switched off (1.9.0): neither masked nor listed
                 scope = effective(entity.entity_type, nz.decision_key(entity.surfaces[0], entity.entity_type)) \
                     if entity.surfaces else None
                 # Why it is treated this way: chat | user | team | all (the decision that holds), or
@@ -1594,8 +1603,8 @@ class Engine:
                         "SELECT m.entity_type, m.norm_key, m.header, m.table_mark, m.label, m.source, f.sample, f.how "
                         "FROM column_members m JOIN findings f ON f.session_id=m.session_id AND f.entity_type=m.entity_type "
                         "AND f.norm_key=m.norm_key WHERE m.session_id=? AND f.how IN ('fp_user','fp_known') ORDER BY m.rowid", (session_id,)):
-                    if (etype, norm_key) in vault.by_norm or effective(etype, norm_key) is not None:
-                        continue   # a value of the vault, or one rated on its own
+                    if (etype, norm_key) in vault.by_norm or effective(etype, norm_key) is not None or nz.type_off(etype):
+                        continue   # a value of the vault, or one rated on its own, or of a type switched off
                     f = {"entity_type": etype, "index": 0, "order": len(out) + len(keyed) + 1, "token": "", "text": sample,
                          "surfaces": [sample] if sample else [], "masked": False, "rating": "false_positive",
                          "reason": "column", "by": "", "origin": "", "how": how}

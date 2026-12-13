@@ -571,11 +571,41 @@ Entscheidungen.
 
 ### 5.3 Die Arten im Einzelnen
 
+**Orte aus, Firmennamen nur in Tabellen (ab Dienst 1.9.0).** Orte (`LOCATION`) werden weder
+erkannt noch gedeckt, Firmennamen (`ORGANIZATION`) nur noch als Spalte einer Tabelle (Kopf
+„Firma“, „Firmenname“, „Unternehmen“, „Lieferant“, „Arbeitgeber“ …, oder eine Namensspalte, deren
+Werte meist eine Rechtsform tragen). Anlass: beide brachten viel mehr unnötige Rückfragen als
+Schutz – spaCy hält Kommaketten, Projekt- und Produktnamen gern für Firmen oder Orte, und ein Ort
+nennt für sich niemanden. Im Einzelnen:
+
+- **Freier Text** (Eingaben, Dateien, Befehlsausgaben, Antworten des Modells): keine Firma und kein
+  Ort, weder von spaCy noch von einem Muster („Müller Bau GmbH“ ist kein Fund). Die Funde werden
+  verworfen, bevor Überlappungen entschieden werden: eine Person, die spaCy in einem Firmennamen
+  sieht, geht dabei nicht verloren (vorher verdrängte sie die Firma).
+- **Tabellenspalten:** Eine Spalte „Firma“ wird wie bisher gedeckt, mit Prüfung und Spaltenregeln.
+  Ein so gedeckter Firmenname wird im **selben Chat** auch im freien Text und in Antworten des
+  Modells wieder gedeckt; in einem anderen Chat ohne die Tabelle nicht. Eine Spalte „Ort“
+  („Wohnort“, „Stadt“ …) bekommt keine Art mehr; neben einer Spalte „PLZ“ bleibt sie Teil der
+  Adresse (`STREET_ADDRESS`, „8010 Graz“).
+- **Was schon gespeichert ist,** bleibt in der Datenbank, wird aber nicht mehr gedeckt und steht
+  weder im Prüfdialog noch in `/pii`; alte Platzhalter (`[[LOCATION_1]]`) werden weiter
+  zurückübersetzt. Firmennamen, die aus einer Spalte kamen (`column_members` oder Schreibweise
+  einer Zelle), bleiben gedeckt. Ob eine Firma vor Dienst 1.5.5 (05.12.2026) aus einer Spalte kam,
+  weiß der Dienst nicht: solche bleiben gedeckt (die sichere Seite). Kommt eine Firma aus freiem
+  Text später in einer Spalte vor, bekommt sie ihren alten Platzhalter zurück.
+- **Entscheidungen** zu Orten (eigene, Team, alle) bleiben gespeichert und gelten nicht, solange
+  die Art aus ist; Entscheidungen und Spaltenregeln zu Firmen gelten für Spalten wie bisher.
+- **Wieder einschalten:** im Dienst `PII_VAULT_OFF_ENTITIES=` und
+  `PII_VAULT_COLUMN_ONLY_ENTITIES=` (leer) setzen und neu starten – dann ist alles wie vor 1.9.0,
+  auch für die gespeicherten Werte. Die Funde je Textstück werden je Einstellung getrennt gemerkt.
+- `/pii-status` sagt es in Worten: „Orte werden nicht geschützt; Firmennamen nur in Tabellenspalten
+  (z. B. »Firma«)“ (aus `types` von `GET /health`).
+
 | Art | Erkennung | Decken und Zusammenführen | Besonderheiten |
 |---|---|---|---|
 | `PERSON` | spaCy; Muster „Anrede/Titel + Name“ (`Herr Mag. …`, `Frau Dr. …`, `Univ.-Prof. …`, `DI …`); ab Dienst 1.6.1 auch der Name nach einer Rolle (`Ihr Berater Max Beispiel`, `Ansprechpartnerin: Eva Huber`, Betreuer, Sachbearbeiter, Vermittler, Filialleiter, Relationship manager …; zwei bis drei groß geschriebene Wörter), die Rolle bleibt stehen. Ab Dienst 1.7.5 auch der Nachname hinter einem Wort für einen Termin (`Workshop Kofler`, `Kundentermin Bergmayr`, `Teamrunde Wimmer`, `Termin mit Frau Haslinger`) und am Ende eines kurzen Betreffs, einer Tabellenzelle oder Listenzeile (`Kreditantrag Tschernutter`); gedeckt wird nur der Name, der Betreff bleibt lesbar (vorher fehlte in erfundenen Betreffen jeder zweite Nachname, andere wurden samt Betreff zur Firma oder zum Ort). Nicht als Person: Räume, Filialen, Projekte (`Raum Kranich`, `Filiale Seebrück`), englische Begriffe (`SQL Server`), Wörter mit Bindestrich und zusammengesetzte Hauptwörter (`Kontoführung Girokonto`), Wochentage. Erkennungsregeln 11. „Grüßen“, „Grüße“, „Regards“ am Anfang eines Fundes sind nie ein Name oder eine Organisation (spaCy nahm „Grüßen“ in „Mit freundlichen Grüßen“ als `ORGANIZATION`) | Zusammengeführt werden: Groß-/Kleinschreibung des vollen Namens, `Maier`, `MAIER`, `L. Maier`, `Maier, Lukas`, Schreibung ohne Umlaut (`Mueller`), Lautvarianten des Nachnamens (`Mayer`, `Meier`, `Meyer`), Tippfehler (`Schwarzeneger`) | Siehe 5.4 (Titel). Unterschiedliche Vornamen bleiben zwei Personen. Namensteile allein werden nur groß geschrieben gedeckt, nie klein (`klein`, `wolf`, `max(`). Vornamen unter 4 Buchstaben werden nicht allein gedeckt. Ein bloßer Nachname wird nur zugeordnet, wenn genau eine Person passt. |
-| `ORGANIZATION` | spaCy; Muster „Name + Rechtsform“ (`GmbH`, `Ges.m.b.H.`, `AG`, `KG`, `e.U.`, `GmbH & Co KG`, `Ltd.`, `Inc.` …) | Die Rechtsform zählt nicht: `ACME Ges.m.b.H.`, `ACME GmbH`, `Acme` sind eins; ähnliche Kerne (Tippfehler) werden zusammengeführt | Der Kern muss mindestens 4 Zeichen haben, damit kurze Kürzel nicht verschmelzen. spaCy zerschneidet „Ges.m.b.H.“; die Rechtsform wird wieder angefügt. |
-| `LOCATION` | spaCy (Orte, Länder), höchstens drei Wörter | wie geschrieben, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaut-Schreibung | Städte und Länder werden als Fund gemeldet; einmal „Fehlalarm“ genügt für immer. |
+| `ORGANIZATION` (ab Dienst 1.9.0 nur in Tabellenspalten) | spaCy; Muster „Name + Rechtsform“ (`GmbH`, `Ges.m.b.H.`, `AG`, `KG`, `e.U.`, `GmbH & Co KG`, `Ltd.`, `Inc.` …) | Die Rechtsform zählt nicht: `ACME Ges.m.b.H.`, `ACME GmbH`, `Acme` sind eins; ähnliche Kerne (Tippfehler) werden zusammengeführt | Der Kern muss mindestens 4 Zeichen haben, damit kurze Kürzel nicht verschmelzen. spaCy zerschneidet „Ges.m.b.H.“; die Rechtsform wird wieder angefügt. |
+| `LOCATION` (ab Dienst 1.9.0 aus) | spaCy (Orte, Länder), höchstens drei Wörter | wie geschrieben, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaut-Schreibung | Städte und Länder werden als Fund gemeldet; einmal „Fehlalarm“ genügt für immer. |
 | `STREET_ADDRESS` | Muster: Straße mit Hausnummer (`…straße`, `…gasse`, `…platz`, `…weg`, `…ring` …, auch `Mariahilfer Straße 42/3`); PLZ mit Ort (`A-1070 Wien`; `1070 Wien` nur neben einem Adresswort) | `Mariahilfer Straße 42/3`, `Mariahilfer Str. 42 / 3`, `Mariahilfer-Straße 42/3`, `Mariahilferstrasse 42/3` sind eins; ebenso `A-1070 Wien` und `1070 Wien` (siehe 5.7) | Straße und PLZ/Ort sind zwei getrennte Werte. |
 | `PHONE_NUMBER` | Muster für AT/DE/CH und international, geprüft mit libphonenumber (nur gültige Nummern) | Alle Schreibweisen einer Nummer sind **ein** Wert: `+43 (0) 664 …`, `0043-664/…`, `+43 -0664 …`, `0664 …`. Gedeckt wird über die Ziffernfolge mit beliebigen Trennzeichen und Vorwahl-Schreibungen, auch über Zeilenumbrüche | Datumsangaben (`01.02.2026`) und beliebige Ziffernfolgen sind keine Nummern. Jede Schreibweise wird wieder zu sich selbst. Keine Telefonnummer sind Dezimalbrüche (`0.352941`, etwa Farbwerte) und ein Datum mit der Stunde einer Uhrzeit dahinter (`05/05/2025 12` aus Dateilisten); ab Dienst 1.5.2. Ab Dienst 1.7.2 auch nicht: ein ISO-Datum mit Stunde (`2026-12-10 16`), eine Dezimalzahl mit höchstens drei Stellen vor dem Punkt (`12.345678901`, `16.3738189`) und eine **bloße Ziffernfolge** ohne Leerzeichen, Bindestrich, Schrägstrich, Punkt oder `+` (`012345678`) – die gilt nur nach einem Wort wie „Tel.“, „Telefon“, „Mobil“, „Fax“, „Hotline“, „erreichbar“ in den 40 Zeichen davor. Anlass: 67 Fehlalarme auf dem M4, davon 39 ISO-Datum mit Stunde, 10 Dezimalzahlen, 5 bloße Belegnummern. Ab Dienst 1.7.3 beginnt oder endet keine Nummer mitten in einer Zahl (`1237525.35 9535429` in einer Tabelle, die ein Shell-Befehl ausgab: aus den Nachkommastellen und der nächsten Zahl wurde `35 9535429`), und ohne ein solches Wort davor gilt nur, was wie gewählt geschrieben ist: mit `+`, `00` oder der `0` der Vorwahl. Ein Wort mit ISIN, WKN, LEI, IBAN oder BIC (»Fonds ISIN«) gilt ab 1.7.2 nie als Organisation, Person oder Ort. **Klammern nur paarweise** (ab Dienst 1.5.7): `(0)` und die Vorwahl in Klammern (`(0662) 123456`, `(0662)123456`) gehören zur Nummer; eine Klammer davor ohne ihre schließende gehört zum Satz. Bis 1.5.6 wurde aus `Petra Steiner (0662 123456)` der Text `[[PHONE_NUMBER_1v2]])` – die öffnende Klammer steckte in einer zweiten Schreibweise, das Modell sah eine Klammer zu wenig und schrieb sie vergeblich immer wieder dazu. Die Vorwahl in Klammern wurde unter bekannten Werten (Prüfstufe „nur Bekanntes“) gar nicht gedeckt. |
 | `EMAIL_ADDRESS` | Presidio | ohne Rücksicht auf Groß-/Kleinschreibung | |
@@ -1782,6 +1812,8 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | `PII_VAULT_CHATS` | 300 | so viele zuletzt benutzte Chats bleiben im Arbeitsspeicher |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | vier Kennzeichnungen | eigene Liste, durch Kommas getrennt; `off` schaltet ab |
 | `PII_VAULT_EXTRA_ENTITIES` | – | `URL` |
+| `PII_VAULT_OFF_ENTITIES` | `LOCATION` | Arten, die weder erkannt noch gedeckt werden (ab 1.9.0, Abschnitt 5.3); leer: alle an |
+| `PII_VAULT_COLUMN_ONLY_ENTITIES` | `ORGANIZATION` | Arten, die nur als Tabellenspalte erkannt werden, nie im freien Text (ab 1.9.0); leer: überall |
 | `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy-Modelle |
 
 ## 13. Grenzen
@@ -1866,7 +1898,7 @@ brauchen (`Geburtsdatum: 14.05.1985`).
 | **Die Werte allein genügen, wenn sie eindeutig sind:** Erkennen die Muster mindestens 60 % der Stichprobe als E-Mail, Telefon, IBAN, Kartennummer, UID, Firmenbuch-, Steuer-, SV- oder Ausweisnummer, BIC oder Geburtsdatum, hat die Spalte diese Art – was auch immer die Überschrift sagt. | Spalte „Kontakt 1“ voller E-Mail-Adressen → E-Mail. Spalte „Telefon“, in der E-Mail-Adressen stehen → E-Mail. |
 | **Eine Überschrift braucht Werte, die zu ihr passen:** Mindestens die Hälfte der Stichprobe muss so aussehen, wie die Überschrift sagt. | „Telefon“ über `12`, `17`, `23` (Durchwahlen) → nicht personenbezogen. „Name“ über `Toaster 2000` → nicht personenbezogen. |
 | **Vage Überschriften zählen nur in Gesellschaft:** `Name`, `Kunde`, `Kontakt`, `Inhaber`, `Ort`, `PLZ` und ähnliche gelten nur, wenn die Tabelle eine weitere personenbezogene Spalte hat oder (Stufe „voll“) die Namenserkennung mindestens 30 % der Stichprobe bestätigt; die Werte müssen wie Namen geschrieben sein. | `Name;Bestand;Lager` → nichts. `Name;Telefon` → Person. `Ort;Einwohner` → nichts. |
-| **Namen ohne sprechende Überschrift** (nur Stufe „voll“): Hält die Namenserkennung mindestens 80 % der Stichprobe (ab fünf Werten) für Personen, Firmen oder Orte, hat die Spalte diese Art. | Spalte „Betreff“ mit sechs Personennamen → Person. |
+| **Namen ohne sprechende Überschrift** (nur Stufe „voll“): Hält die Namenserkennung mindestens 80 % der Stichprobe (ab fünf Werten) für Personen, Firmen oder Orte, hat die Spalte diese Art (ab Dienst 1.9.0 nur Personen und Firmen). | Spalte „Betreff“ mit sechs Personennamen → Person. |
 | **Firmen in einer Namensspalte:** Trägt mindestens die Hälfte der Werte eine Rechtsform, ist es eine Firmenspalte. | „Kunde“ mit `Huber GmbH`, `AlpenTech Ges.m.b.H.` → Organisation. |
 
 Erkannte Überschriften (Groß-/Kleinschreibung, Umlaute, Bindestriche, Unterstriche und
@@ -1877,7 +1909,7 @@ Erkannte Überschriften (Groß-/Kleinschreibung, Umlaute, Bindestriche, Unterstr
 | Person | `Vorname`, `Nachname`, `Familienname`, `Ansprechpartner`, `Kontaktperson`, `Sachbearbeiter`, `Betreuer`, `Kundenname`, `Kontoinhaber`, `Patient`, `first name`, `last name`, `surname`, `full name` · vage: `Name`, `Kunde`, `Kontakt`, `Mitarbeiter`, `Inhaber`, `Empfänger`, `Absender`, `Autor`, `Benutzer`, `customer`, `contact`, `employee`, `owner`, `user` |
 | Organisation | `Firma`, `Firmenname`, `Unternehmen`, `Arbeitgeber`, `Lieferant`, `company`, `organization`, `employer`, `supplier` |
 | Adresse | `Adresse`, `Anschrift`, `Straße`, `Lieferadresse`, `Rechnungsadresse`, `address`, `street` · vage: `PLZ`, `Postleitzahl`, `zip`, `Hausnummer` |
-| Ort | vage: `Ort`, `Wohnort`, `Stadt`, `Gemeinde`, `city`, `town` |
+| Ort | vage: `Ort`, `Wohnort`, `Stadt`, `Gemeinde`, `city`, `town` – ab Dienst 1.9.0 allein keine personenbezogene Spalte mehr (Orte sind aus, Abschnitt 5.3); neben `PLZ` weiter Teil der Adresse |
 | Telefon | `Telefon`, `Tel.`, `Mobil`, `Handy`, `Fax`, `Festnetz`, `Rufnummer`, `phone`, `mobile` |
 | E-Mail | `E-Mail`, `Mail`, `E-Mail-Adresse`, `email` |
 | Konto | `IBAN` · `BIC`, `SWIFT` · `Kreditkarte`, `card number` |

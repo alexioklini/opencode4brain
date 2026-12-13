@@ -310,7 +310,11 @@ or `protect: false`; greyed out while the chat's model is a local one (nothing i
 ### `/pii-status`
 
 Whether the vault is reachable, its version, how many decisions and values it holds, which
-models count as local, whether confidential data is checked and the chat's PII mode.
+models count as local, whether confidential data is checked and the chat's PII mode. Since PII
+service 1.9.0 also which kinds of values are not protected, in words ("Orte werden nicht
+geschützt; Firmennamen nur in Tabellenspalten (z. B. »Firma«)"): places are off, organisations
+are masked only where they stand in a table column such as "Firma" (and then in the rest of that
+chat); see `docs/pii-schutz.md` section 5.3, also for switching them on again.
 
 ### When something goes wrong
 

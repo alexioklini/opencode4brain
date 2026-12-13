@@ -852,6 +852,15 @@ test("/pii-status names the service, what it holds, local models and the confide
   assert.match(bare, /werden nicht geprüft/)
 })
 
+test("/pii-status says in words which kinds of values the service does not protect (service 1.9.0)", () => {
+  const status = (types) => core.piiStatusReport("ses_1", { url: "http://m4:8765", options: {}, health: { version: "1.9.0", types } })
+  assert.match(status({ off: ["LOCATION"], column_only: ["ORGANIZATION"] }),
+    /\nOrte werden nicht geschützt; Firmennamen nur in Tabellenspalten \(z\. B\. »Firma«\)\n/)
+  assert.match(status({ off: ["LOCATION", "ORGANIZATION"], column_only: [] }), /\nOrte und Firmennamen werden nicht geschützt\n/)
+  assert.doesNotMatch(status({ off: [], column_only: [] }), /geschützt/)
+  assert.doesNotMatch(status(undefined), /geschützt/, "a service before 1.9.0 says nothing about it")
+})
+
 test("reviews are announced as an event of this plugin; nothing in the core is a timer", () => {
   assert.equal(core.PII_REVIEW_EVENT, "rpc." + core.PII_RPC.id + ".review")
   assert.ok(!/setInterval|setTimeout/.test(source))

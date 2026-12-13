@@ -324,9 +324,12 @@ def test_what_was_searched_once_is_not_searched_again(detector, tmp_path):
     assert known.purge(30) > 5 and known.count() == 0
 
 
-def test_worker_processes_find_what_one_process_finds(detector):
+def test_worker_processes_find_what_one_process_finds(detector, monkeypatch):
     from pii_vault.detect import Detector
     from pii_vault.workers import Workers
+    # the worker processes read the switched-off types from the environment, like the service
+    monkeypatch.setenv("PII_VAULT_OFF_ENTITIES", "")
+    monkeypatch.setenv("PII_VAULT_COLUMN_ONLY_ENTITIES", "")
     workers = Workers(2, 2)
     try:
         remote = Detector(workers=workers)

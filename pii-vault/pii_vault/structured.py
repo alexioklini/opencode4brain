@@ -651,7 +651,11 @@ def _votes(detector, mode: str, table: Table, samples: list[list[str]]) -> list[
         return votes
     lines = [f"{table.names[column] or 'Wert'}: {value}" for column, sample in enumerate(samples) for value in sample]
     keys: dict[str, set[str]] = {}
-    for found in detector.analyze("\n".join(lines), mode):
+    # A column may hold what free text never yields (organisations, 1.9.0): the detector is told so.
+    how = mode + ":columns" if getattr(detector, "takes_columns", False) else mode
+    for found in detector.analyze("\n".join(lines), how):
+        if nz.type_off(found.entity_type):
+            continue
         keys.setdefault(found.entity_type, set()).add(nz.decision_key(found.text, found.entity_type))
     for column, sample in enumerate(samples):
         for entity_type, known in keys.items():
@@ -795,6 +799,10 @@ def _groups(table: Table, typed: dict[int, tuple[str, str, str, str]], groups: l
     for column in sorted(typed):
         entity_type, role, by, word = typed[column]
         if column in paired or role == "houseno":
+            continue
+        # A type switched off (places, 1.9.0): such a column alone is no personal column. Next to
+        # its postal code a town is still part of an address (the pairs above).
+        if nz.type_off(entity_type):
             continue
         group = Group(entity_type, [table.headers[column]], table.fmt, len(table.rows), by, word,
                       table=table_mark(table.headers))

@@ -1999,11 +1999,28 @@ function moaDetails(run, names) {
   return lines.join("\n")
 }
 
+// Which kinds of values the service does not protect (service 1.9.0, `types` of /health), in words:
+// "Orte werden nicht geschützt; Firmennamen nur in Tabellenspalten (z. B. »Firma«)". "" for none
+// or a service before 1.9.0.
+const PII_TYPE_PLURAL = { LOCATION: "Orte", ORGANIZATION: "Firmennamen", PERSON: "Namen", STREET_ADDRESS: "Adressen" }
+function piiTypesNote(types) {
+  if (!types) return ""
+  const words = (list) => (list || []).map((type) => PII_TYPE_PLURAL[type] || piiType(type)).join(" und ")
+  const parts = []
+  if ((types.off || []).length) parts.push(words(types.off) + " werden nicht geschützt")
+  if ((types.column_only || []).length) parts.push(words(types.column_only) + " nur in Tabellenspalten" + ((types.column_only || []).includes("ORGANIZATION") ? " (z. B. »Firma«)" : ""))
+  if (!parts.length) return ""
+  const text = parts.join("; ")
+  return text[0].toUpperCase() + text.slice(1)
+}
+
 // What /pii-status shows.
 function piiStatusReport(sessionID, info) {
   const service = info.error ? "nicht erreichbar – " + info.error
     : info.health ? "erreichbar, Version " + (info.health.version || "?") : "nicht geprüft"
   const lines = ["PII-Dienst: " + (info.url || "nicht eingerichtet") + " · " + service]
+  const unprotected = piiTypesNote(info.health && info.health.types)
+  if (unprotected) lines.push(unprotected)
   if (info.me && info.me.user) {
     const user = info.me.user
     const teams = (user.teams || []).map((team) => team.name).join(", ")

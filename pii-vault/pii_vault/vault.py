@@ -710,6 +710,12 @@ def within(spans, start: int, end: int) -> bool:
     return False
 
 
+# Since when a value of a table column is noted as such (column_members, service 1.5.5, on the M4
+# from 05.12.2026 evening, UTC): of an organisation stored before, nobody can tell whether it came
+# from a column, and it stays masked (the safe side).
+COLUMN_MEMBERS_SINCE = "2026-12-05 20:00:00"
+
+
 class SessionVault:
     spot_search = True   # False: always one pattern over the whole text (the tests compare both ways)
     _serials = 0
@@ -755,23 +761,42 @@ class SessionVault:
         self.placements = 0                                               # most placeholders one request of this chat carried
         self.members: set[tuple[str, str]] | None = None                 # values noted in column_members (read when first needed)
         self._bulk_changed = False
+        # Values of a type switched off (1.9.0), or of a type found only as a table column that
+        # came from free text: kept, so that their placeholders still turn back, but neither
+        # looked for nor masked nor listed. Switched on again, they are as before.
+        self.hidden: dict[tuple[str, int], Entity] = {}
+        self.hidden_norm: dict[tuple[str, str], tuple[str, int]] = {}
+        self.hidden_aliases: dict[tuple[str, int], list[tuple[str, bool]]] = {}
         self._load()
 
     # ---- persistence ------------------------------------------------------------
 
     def _load(self) -> None:
         db = self.store.db
-        for etype, idx, norm_key, status, origin, extra in db.execute(
-                "SELECT entity_type, idx, norm_key, status, origin, extra_key FROM entities WHERE session_id=? "
+        born: set = set()
+        if nz.COLUMN_ONLY_ENTITIES:
+            # What came from a table column: noted as a column's value, or written in its cells.
+            born = set(db.execute("SELECT entity_type, norm_key FROM column_members WHERE session_id=?", (self.session_id,)))
+            born |= {("#", etype, idx) for etype, idx in db.execute(
+                "SELECT DISTINCT entity_type, idx FROM surfaces WHERE session_id=? AND scope='cell'", (self.session_id,))}
+        for etype, idx, norm_key, status, origin, extra, created in db.execute(
+                "SELECT entity_type, idx, norm_key, status, origin, extra_key, created_at FROM entities WHERE session_id=? "
                 "ORDER BY entity_type, idx", (self.session_id,)):
             entity = Entity(etype, idx, norm_key, status, origin, extra)
-            self._adopt(entity)
+            hidden = nz.type_off(etype) or (
+                etype in nz.COLUMN_ONLY_ENTITIES and (etype, norm_key) not in born and ("#", etype, idx) not in born
+                and (created or "") >= COLUMN_MEMBERS_SINCE)
+            self._adopt(entity, hidden)
         for etype, idx, surface, scope in db.execute(
                 "SELECT entity_type, idx, surface, scope FROM surfaces WHERE session_id=? ORDER BY entity_type, idx, variant",
                 (self.session_id,)):
             entity = self.entities.get((etype, idx))
             if entity:
                 entity.surfaces.append(surface)
+                if entity.key in self.hidden:
+                    if scope == "cell":
+                        entity.cells.add(len(entity.surfaces))
+                    continue
                 if scope == "cell":
                     entity.cells.add(len(entity.surfaces))
                     continue
@@ -780,7 +805,9 @@ class SessionVault:
                 self._index(surface, False, entity.key, (0, entity.seq, len(entity.surfaces)))
         for alias, ignore_case, etype, idx in db.execute(
                 "SELECT alias, ignore_case, entity_type, idx FROM aliases WHERE session_id=?", (self.session_id,)):
-            if (etype, idx) in self.entities:
+            if (etype, idx) in self.hidden:
+                self.hidden_aliases.setdefault((etype, idx), []).append((alias, bool(ignore_case)))
+            elif (etype, idx) in self.entities:
                 self._index_alias(alias, bool(ignore_case), (etype, idx))
         for etype, key, how in db.execute("SELECT entity_type, norm_key, how FROM findings WHERE session_id=?", (self.session_id,)):
             self.noted[(etype, key)] = how
@@ -818,14 +845,38 @@ class SessionVault:
                 "INSERT INTO session_counts (session_id, placements) VALUES (?,?) "
                 "ON CONFLICT (session_id) DO UPDATE SET placements=excluded.placements", (self.session_id, count))
 
-    def _adopt(self, entity: Entity) -> None:
+    def _adopt(self, entity: Entity, hidden: bool = False) -> None:
         entity.seq = len(self.entities)
         self.entities[entity.key] = entity
-        self.by_norm[(entity.entity_type, entity.norm_key)] = entity.key
         self.next_idx[entity.entity_type] = max(self.next_idx.get(entity.entity_type, 1), entity.idx + 1)
+        if hidden:
+            self.hidden[entity.key] = entity
+            self.hidden_norm[(entity.entity_type, entity.norm_key)] = entity.key
+            return
+        self.by_norm[(entity.entity_type, entity.norm_key)] = entity.key
         if entity.extra_key:
             self.keyed.append(entity)
         self.log.append(("e", entity))
+
+    def _reveal(self, entity: Entity) -> None:
+        """A hidden value (an organisation from free text) now stands in a table column: looked
+        for and masked from now on, with every spelling it had."""
+        self.hidden.pop(entity.key, None)
+        self.hidden_norm.pop((entity.entity_type, entity.norm_key), None)
+        self.by_norm[(entity.entity_type, entity.norm_key)] = entity.key
+        if entity.extra_key:
+            self.keyed.append(entity)
+        self.log.append(("e", entity))
+        for variant, surface in enumerate(entity.surfaces, start=1):
+            if variant in entity.cells:
+                continue
+            self.by_surface.setdefault(surface.lower(), entity.key)
+            self._profile(entity, surface)
+            self._index(surface, False, entity.key, (0, entity.seq, variant))
+        for alias, ignore_case in self.hidden_aliases.pop(entity.key, ()):
+            self._index_alias(alias, ignore_case, entity.key)
+        self.epoch += 1
+        self.log.append(None)
 
     def _index(self, literal: str, is_alias: bool, key: tuple[str, int], order: tuple) -> None:
         # Every run of letters and digits of a spelling stands in a matching text as a word of its
@@ -941,10 +992,12 @@ class SessionVault:
             clean = nz.strip_titles(clean) or clean
         elif entity_type == "PHONE_NUMBER":
             clean = nz.phone_surface(clean) or clean
-        if nz.is_noise(clean, entity_type):
+        if nz.is_noise(clean, entity_type) or nz.type_off(entity_type):
             return None
         db = self.store.db
         entity = self.find(clean, entity_type)
+        if entity is None and entity_type in nz.COLUMN_ONLY_ENTITIES:
+            return None   # found only as a table column: not taken in from free text (1.9.0)
         changed = False
         if entity is None:
             idx = self.next_idx.get(entity_type, 1)
@@ -1065,6 +1118,12 @@ class SessionVault:
         rows = self._rows
         before = len(rows["entities"]) + len(rows["surfaces"]) + len(rows["aliases"])
         entity = self.lookup(surface, entity_type, norm_key, searchable)
+        if entity is None:
+            hidden = self.hidden_norm.get((entity_type, norm_key if norm_key is not None else nz.decision_key(surface, entity_type)))
+            if hidden is not None and not nz.type_off(entity_type):
+                entity = self.entities[hidden]
+                self._reveal(entity)
+                self._bulk_changed = True
         if entity is None:
             key = norm_key if norm_key is not None else nz.decision_key(surface, entity_type)
             entity = Entity(entity_type, self.next_idx.get(entity_type, 1), key, "active", origin,

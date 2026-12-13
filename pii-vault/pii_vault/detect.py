@@ -30,6 +30,9 @@ PATTERN_ENTITIES = [
     "AT_DE_COMPANY_REG", "AT_DE_TAX_ID", "PASSPORT_ID", "DATE_OF_BIRTH", "STREET_ADDRESS", "API_KEY",
     "DB_URI", "PERSON", "ORGANIZATION", "CUSTOMER_ID", "ISIN",
 ]
+# A mode ending like this ("full:columns") searches the sample of a table's columns: types found only
+# as a column (normalize.COLUMN_ONLY_ENTITIES, the organisations) are found there, not in free text.
+COLUMNS = ":columns"
 # URLs are rarely personal and flood every web page and log; switch them on with PII_VAULT_EXTRA_ENTITIES=URL.
 OPTIONAL_ENTITIES = ["URL", "IP_ADDRESS"]
 
@@ -934,6 +937,7 @@ class Detector:
 
     takes_gate = True     # analyze takes a gate and lets it go between the pieces of a text
     takes_pieces = True   # and remembers the findings of each piece (known, full_limit, stats)
+    takes_columns = True  # a mode may end in COLUMNS (a table's sample)
 
     def analyze(self, text: str, mode: str, gate=None, known=None, full_limit: int | None = None,
                 stats: dict | None = None) -> list[Finding]:
@@ -948,12 +952,15 @@ class Detector:
         gate = gate if gate is not None else contextlib.nullcontext()
         parts = read_pieces(text)
         keys = [hashlib.blake2b(part.encode("utf-8", "surrogatepass"), digest_size=16).hexdigest() for part in parts]
-        found = known.get_many(mode, keys) if known is not None else {}
+        # What is remembered of a piece depends on the types switched off (1.9.0): kept apart.
+        tag = nz.types_tag()
+        scope = COLUMNS if mode.endswith(COLUMNS) else ""
+        found = known.get_many(mode + tag, keys) if known is not None else {}
         todo = sum(len(part) for part, key in zip(parts, keys) if key not in found)
         how = mode
-        if mode == "full" and full_limit is not None and todo > full_limit:
-            how = "fast"
-            fast = known.get_many("fast", [key for key in keys if key not in found]) if known is not None else {}
+        if mode.startswith("full") and full_limit is not None and todo > full_limit:
+            how = "fast" + scope
+            fast = known.get_many(how + tag, [key for key in keys if key not in found]) if known is not None else {}
         if stats is not None:
             stats.setdefault("keys", []).extend(keys)
             stats["pieces"] = stats.get("pieces", 0) + len(parts)
@@ -971,7 +978,7 @@ class Detector:
                 found[key] = here
                 new.append((key, here))
                 if known is not None and len(new) >= 20:
-                    known.put_many(how, new)
+                    known.put_many(how + tag, new)
                     new = []
             for finding in here:
                 mark = (finding.entity_type, nz.decision_key(finding.text, finding.entity_type))
@@ -979,7 +986,7 @@ class Detector:
                     seen.add(mark)
                     findings.append(finding)
         if known is not None and new:
-            known.put_many(how, new)
+            known.put_many(how + tag, new)
         return findings
 
     def _piece(self, text: str, mode: str, gate) -> list[Finding]:
@@ -987,6 +994,10 @@ class Detector:
         if self.workers is not None:
             with gate:
                 return [Finding(*entry) for entry in self.workers.piece(text, mode)]
+        # Types switched off are dropped before the overlaps are settled: a company name the
+        # patterns found no longer pushes aside a person the language model found in it.
+        drop = nz.type_off if mode.endswith(COLUMNS) else nz.free_text_off
+        mode = mode[:-len(COLUMNS)] if mode.endswith(COLUMNS) else mode
         view = nz.detection_view(text)
         findings: list[Finding] = []
         seen: set[tuple[str, str]] = set()
@@ -1001,7 +1012,8 @@ class Detector:
                     results += self._ner(chunk)
             # before the overlaps are settled: a match across lines would push aside what is
             # found on one of them ("Frau Erika Musterfrau⏎Beispielweg 12" hid the address)
-            results = [part for part in (self._on_one_line(chunk, r) for r in results) if part is not None]
+            results = [part for part in (self._on_one_line(chunk, r) for r in results)
+                       if part is not None and not drop(part.entity_type)]
             for result in self._without_overlaps(results):
                 snippet = chunk[result.start:result.end].strip(" \t\n,;:")
                 if (result.recognition_metadata or {}).get("wrapped"):

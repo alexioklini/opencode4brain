@@ -55,3 +55,22 @@ def real_engine(detector):
     engine = Engine(Store(":memory:"), detector, grace=0.2)
     engine.verify_reuse = True
     return engine
+
+
+@pytest.fixture(autouse=True)
+def all_types_on(request, monkeypatch):
+    """The tests from before 1.9.0 run with every type on (PII_VAULT_OFF_ENTITIES and
+    PII_VAULT_COLUMN_ONLY_ENTITIES empty, the old behaviour); `types_default` gives the defaults."""
+    from pii_vault import normalize as nz
+    if "types_default" in request.fixturenames:
+        return
+    monkeypatch.setattr(nz, "OFF_ENTITIES", frozenset())
+    monkeypatch.setattr(nz, "COLUMN_ONLY_ENTITIES", frozenset())
+
+
+@pytest.fixture
+def types_default(monkeypatch):
+    """The defaults of 1.9.0: places off, organisations only as a table column."""
+    from pii_vault import normalize as nz
+    monkeypatch.setattr(nz, "OFF_ENTITIES", frozenset({"LOCATION"}))
+    monkeypatch.setattr(nz, "COLUMN_ONLY_ENTITIES", frozenset({"ORGANIZATION"}))

@@ -15,6 +15,19 @@ for Austrian and German formats.
 |---|---|---|
 | `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
 | `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
+
+**Since 1.9.0 `LOCATION` is off and `ORGANIZATION` is found only as a table column** (defaults of
+`PII_VAULT_OFF_ENTITIES=LOCATION` and `PII_VAULT_COLUMN_ONLY_ENTITIES=ORGANIZATION`): both caused
+far more needless questions than they protected. In free text neither spaCy nor a pattern yields
+them; they are dropped before overlaps are settled, so a person spaCy sees inside a company name is
+not pushed aside. A column »Firma«/»Lieferant« (or a name column whose values carry a legal form)
+is masked as before, and such a value is masked in later texts of the same chat too. A column
+»Ort« alone gets no type; next to »PLZ« it stays part of an address. Stored values of a type that
+is off (and organisations that came from free text) stay in the database, are not masked and not
+listed (`/findings`, reviews, `auto_values`); their old placeholders still turn back. An
+organisation stored before 1.5.5 (no `column_members` yet) cannot be told apart and stays masked.
+Empty values switch everything on again, stored values included. `GET /health` names both lists
+as `types: {off, column_only}`.
 | `PHONE_NUMBER` | pattern and libphonenumber, validated; AT/DE/CH and international | full, fast |
 | `EMAIL_ADDRESS`, `IBAN_CODE`, `CREDIT_CARD` | Presidio | full, fast |
 | `BIC_CODE`, `PASSPORT_ID`, `DATE_OF_BIRTH`, 11-digit tax id | pattern, only next to a word that says what it is (`BIC`, `Reisepass`, `geb.` …) | full, fast |
@@ -422,6 +435,8 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | `PII_VAULT_CHATS` | `300` | vaults of this many recently used chats stay in memory; others are read from the database when they come back |
 | `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy models |
 | `PII_VAULT_EXTRA_ENTITIES` | | `URL` |
+| `PII_VAULT_OFF_ENTITIES` | `LOCATION` | types neither found nor masked (1.9.0); empty: all on |
+| `PII_VAULT_COLUMN_ONLY_ENTITIES` | `ORGANIZATION` | types found only as a table column, never in free text (1.9.0); empty: everywhere |
 
 ## Performance
 
@@ -470,4 +485,5 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 `tests/test_presidio.py` runs the real detectors and is skipped when the models are missing.
 
+- **1.9.0** (13.12.2026): places (`LOCATION`) off, organisations only in table columns – detection, masking of stored values, review and `/findings` (`PII_VAULT_OFF_ENTITIES`, `PII_VAULT_COLUMN_ONLY_ENTITIES`, `types` in `/health`); remembered findings per piece are kept per setting.
 - **1.8.2** (13.12.2026): fixes 1.8.1 – noting a chat's request left a write open in the database when nothing was to be deleted; every request after it failed with »database is locked« (production outage 11:42–11:52, rolled back to 1.8.0).

@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, gui
+from . import normalize as nz
 from .engine import DECISIONS, MODES, NO_RISE, Engine
 from .identity import PREFIX as USER_KEY_PREFIX, Identity, Unreachable
 from .vault import GLOBAL, Store, level, user_scope
@@ -265,7 +266,10 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "version": __version__}
+        # `types` (1.9.0): what is not protected – `off` neither found nor masked, `column_only`
+        # found only as a table column. The status of the plugin says it in words.
+        return {"status": "ok", "version": __version__,
+                "types": {"off": sorted(nz.OFF_ENTITIES), "column_only": sorted(nz.COLUMN_ONLY_ENTITIES)}}
 
     @app.post("/pair")
     def pair():

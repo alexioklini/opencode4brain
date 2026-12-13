@@ -6,11 +6,43 @@ from __future__ import annotations
 
 import html
 import functools
+import os
 import re
 
 import cologne_phonetics
 import jellyfish
 import phonenumbers
+
+# Types that are neither found nor masked (1.9.0): places caused far more needless questions than
+# they protected. PII_VAULT_OFF_ENTITIES, comma-separated; empty: every type is on again.
+# Types found only as a table column (»Firma«, »Lieferant«), never in free text:
+# PII_VAULT_COLUMN_ONLY_ENTITIES. Stored values are kept either way; switched on again, they
+# are found and masked as before.
+def _env_types(name: str, default: str) -> frozenset:
+    raw = os.environ.get(name)
+    return frozenset(part.strip().upper() for part in (default if raw is None else raw).split(",") if part.strip())
+
+
+OFF_ENTITIES = _env_types("PII_VAULT_OFF_ENTITIES", "LOCATION")
+COLUMN_ONLY_ENTITIES = _env_types("PII_VAULT_COLUMN_ONLY_ENTITIES", "ORGANIZATION") - OFF_ENTITIES
+
+
+def type_off(entity_type: str) -> bool:
+    """Not found and not masked anywhere."""
+    return entity_type in OFF_ENTITIES
+
+
+def free_text_off(entity_type: str) -> bool:
+    """Not found in free text: off, or found only as a table column."""
+    return entity_type in OFF_ENTITIES or entity_type in COLUMN_ONLY_ENTITIES
+
+
+def types_tag() -> str:
+    """What the remembered findings of a piece depend on besides the rules; "" for the old behaviour."""
+    if not OFF_ENTITIES and not COLUMN_ONLY_ENTITIES:
+        return ""
+    return "|off=" + ",".join(sorted(OFF_ENTITIES)) + "|col=" + ",".join(sorted(COLUMN_ONLY_ENTITIES - OFF_ENTITIES))
+
 
 TOKEN_RE = re.compile(r"\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]")
 
