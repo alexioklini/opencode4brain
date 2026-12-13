@@ -708,3 +708,14 @@ python3 -m unittest discover -s tools/test                         # tools/testb
 node --test test/abnahme-gate.test.mjs                             # die Freigabe-Sperre
 cd setup && BRAIN_SETUP_NO_AGENT=1 BRAIN_UE_QA_PYTHON=<python mit PyMuPDF> go test -run TestQABank .
 ```
+
+### Tempo im Fenster (ab abnahme-v134)
+
+Der Fenstertreiber wartet nach jeder Aktion `ABNAHME_PAUSE_MS` (Vorgabe 500, bis v133 1500) und
+schaut im Takt `ABNAHME_POLL_MS` (Vorgabe 500, bis v133 1000) nach, ob das Erwartete da ist. Jeder
+Bericht endet mit »Hinschauen: n× · im Schnitt … s · längstens … s«, der Dauer von Bildschirmfoto
+und Texterkennung. Häufen sich Fehlklicks, die Pause über die Umgebung wieder erhöhen.
+
+**Aufträge:** neue Fälle, die noch nie gelaufen sind, je Fall ein InfraScout-Auftrag; eingespielte
+Bereiche der Kurzabnahme ein Auftrag je Bereich (jeder Fall meldet sich trotzdem einzeln mit
+`--bericht` beim Router).

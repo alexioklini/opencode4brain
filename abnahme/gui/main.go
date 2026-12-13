@@ -126,8 +126,13 @@ type textBox struct {
 	Height int    `json:"height"`
 }
 
+// textTimes: how long each look at the screen took (Bildschirmfoto + Texterkennung), for the report.
+var textTimes []time.Duration
+
 func (o osm) text() ([]textBox, error) {
+	start := time.Now()
 	out, err := o.run(60*time.Second, "vm", "text", o.vm, "--json")
+	textTimes = append(textTimes, time.Since(start))
 	if err != nil {
 		return nil, err
 	}
@@ -1289,6 +1294,15 @@ func (d *driver) finish() int {
 	} else if d.failure != "" {
 		result = "ERGEBNIS: FEHLER – " + d.failure
 	}
+	if n := len(textTimes); n > 0 {
+		var sum, top time.Duration
+		for _, t := range textTimes {
+			sum += t
+			top = max(top, t)
+		}
+		d.say("Hinschauen: %d× · im Schnitt %.1f s · längstens %.1f s · Pause %.1f s · Takt %.1f s", n,
+			(sum / time.Duration(n)).Seconds(), top.Seconds(), d.pause.Seconds(), d.poll.Seconds())
+	}
 	d.say("Dateien: %s", d.dir)
 	d.report.WriteString(result + "\n")
 	os.WriteFile(filepath.Join(d.dir, "bericht.txt"), d.report.Bytes(), 0o644)
@@ -1476,7 +1490,7 @@ func run(argv []string, out io.Writer) int {
 	}
 	d := &driver{o: osm{bin: *bin, vm: *vm}, plat: *plat, area: area, id: id, dir: dir, c: *c, vars: vars,
 		guest: guestCommand(*plat, *gPy, *gScript, guestOut), out: out, report: &bytes.Buffer{}, t0: time.Now(),
-		poll: time.Second, lookup: 15 * time.Second, pause: 1500 * time.Millisecond, rep: newReporter(*berichtOrdner)}
+		poll: envMS("ABNAHME_POLL_MS", 500), lookup: 15 * time.Second, pause: envMS("ABNAHME_PAUSE_MS", 500), rep: newReporter(*berichtOrdner)}
 	d.deadline = d.t0.Add(time.Duration(limit) * time.Second)
 	short := map[string]bool{}
 	if *kurz {
@@ -1545,4 +1559,13 @@ func shortList(files fs.FS, area string) []string {
 		return nil
 	}
 	return b.Bereiche[area].Kurz
+}
+
+// envMS: a wait in milliseconds from the environment, else the default (1.5 s pause and 1 s
+// polling until beta 133; 0.5 s each since 134 – the driver waits for what it expects anyway).
+func envMS(name string, def int) time.Duration {
+	if v, err := strconv.Atoi(os.Getenv(name)); err == nil && v >= 0 {
+		return time.Duration(v) * time.Millisecond
+	}
+	return time.Duration(def) * time.Millisecond
 }
