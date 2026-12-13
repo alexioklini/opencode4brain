@@ -112,8 +112,10 @@ chat("schreiben-anhang", "Neue Mail mit einer eben erstellten Datei als Anhang",
      "nach »Senden« enthält die Mail in abnahme-ausgang den Anhang teilnehmer.csv",
      {"start": ON, "ausgang": {"art": "mail-neu", "an": "greta.sandvik@example.com", "anhang": "teilnehmer.csv", "pruefen": ""},
       "danach": approve("Mail senden?", "Senden", "Gesendet."), "nachrichten": [
+         # the text given and »schick sie ab«: else the skill's rule (»with an attachment, show the user the text in the chat
+         # first unless they told you what to write«) has the model ask in the chat, no window (win-test, beta 135: 2 of 2)
          {"text": "Erstelle eine CSV-Datei teilnehmer.csv mit drei erfundenen Namen und schicke sie als Anhang an greta.sandvik@example.com, "
-                  "Betreff »Teilnehmerliste [ABN-MK]«.",
+                  "Betreff »Teilnehmerliste [ABN-MK]«, Text »Anbei die Teilnehmerliste.«, und schick sie gleich ab.",
           "skills": ["mail-kalender"], "erwartet": [["Freigabe", "Fenster", "wartet", "bestätigen"]]}]},
      pruefe="p_schreiben")
 chat("weiterleiten-anhang", "Mail mit Anhang weiterleiten",
