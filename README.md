@@ -1019,7 +1019,9 @@ irm https://raw.githubusercontent.com/alexioklini/opencode4brain/main/setup/inst
 ```
 
 Providing a new plugin or opencode version or new models is an edit of the manifest and
-`node setup/build.mjs --sign <channel>`. Usage is in [setup/README.md](setup/README.md), the
+`node setup/build.mjs --sign <channel>`; `--promote stable` copies beta into stable and adds `"beta"`
+(the promoted beta's serial, signed with the rest, ignored by brain-setup; the router keeps the test
+runs by it, `abnahme/README.md`). Usage is in [setup/README.md](setup/README.md), the
 whole construct in German in [docs/setup.md](docs/setup.md). Tested on a Mac in separate home
 folders against a real opencode 2.4.3, router and PII service; costs and device reports need
 llm-router 0.1.279, forcing updates llm-router 0.1.281. **Windows is untested.**

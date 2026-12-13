@@ -331,6 +331,25 @@ func TestManifestMustBeSignedAndNotOlder(t *testing.T) {
 	}
 }
 
+// The stable manifest names the beta it was promoted from (`"beta"`, written by build.mjs --promote
+// for the router): brain-setup ignores the field, and it is covered by the signature like the rest.
+func TestStableManifestWithItsBetaSerial(t *testing.T) {
+	d := setUp(t)
+	d.publish(5, `"beta": 132, `+plugins("v2"))
+	d.expect(d.run("apply"), exitOK)
+	if !strings.Contains(d.read(".config", "opencode", "opencode.json"), "#v2") {
+		t.Fatalf("not applied:\n%s", d.out.String())
+	}
+	d.publish(6, `"beta": 133, `+plugins("v3"))
+	file := filepath.Join(d.source, "stable.json")
+	data, _ := os.ReadFile(file)
+	os.WriteFile(file, bytes.Replace(data, []byte(`"beta": 133`), []byte(`"beta": 140`), 1), 0o644)
+	d.expect(d.run("apply"), exitProblem)
+	if !strings.Contains(d.read(".config", "opencode", "opencode.json"), "#v2") {
+		t.Fatal("a manifest with a changed beta serial was applied")
+	}
+}
+
 func TestBrokenConfigurationIsNotTouched(t *testing.T) {
 	d := setUp(t)
 	broken := "{\n  \"model\": \"x\"\n  \"plugins\": []\n}\n"

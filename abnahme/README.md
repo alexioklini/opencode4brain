@@ -610,6 +610,14 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
 (»Unvollständig«, wenn er vorher verstummt) – nicht mehr erst »2/3«, dann »8/18«, und kein
 »Fehlgeschlagen« zwischen zwei »Läuft«.
 
+- **Aufbewahrung im Router** (seit Router 0.1.302): Der Router behält die Läufe aller Betas, die zum
+  aktuellen Stable geführt haben, und aller späteren, dazu für immer die Läufe jeder Beta, die zu einem
+  Stable wurde (der Nachweis der Freigabe, auf der Seite »Freigabe für Stable N«). Kommt ein neuer
+  Stable, löscht er alles bis zur Beta des vorigen Stable, außer diesen Freigaben. Beispiel: stable 71
+  = beta 132 nach stable 70 = beta 130 – weg ist alles ≤ 130 außer 130, 128, 120, …; 131 und 132
+  bleiben. Woher die Zuordnung kommt: `"beta"` in `stable.json` (`--promote stable` schreibt es).
+  Läufe ohne Stand gehen nach 90 Tagen, ein offener Plan nie. Von Hand: Seite „Tests“, »Alte
+  Testläufe aufräumen« (zeigt erst, was ginge). Beschreibung: `docs/tests.md` im Router-Repo.
 - **Wer senden darf:** nur ein Nutzer, bei dem ein Admin im Router unter „Nutzer“ „Darf
   Testergebnisse melden“ angehakt hat – `abnahme-mac`, `abnahme-win` und der Entwickler. Gesendet
   wird mit dem API-Schlüssel (`llmrouter.key`) und dem Nutzer-Schlüssel (`nutzer.key`) des Geräts;

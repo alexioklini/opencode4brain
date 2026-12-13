@@ -400,6 +400,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
 | `admin` | PBKDF2-SHA256-Hash des Admin-Schlüssels (Abschnitt 11); nie der Schlüssel selbst |
 | `identity`, `usage`, `report` | welche Dienste die App fragt: wer der Nutzer ist, was der API-Schlüssel gekostet hat, wohin das Gerät seinen Zustand meldet. Adresse und Schlüssel kommen aus den genannten Dateien |
 | `schema` | Format des Manifests, heute 3. Ein Programm, das das Format nicht kennt, aktualisiert nur sich selbst |
+| `beta` | nur in `stable.json`, seit dem Release-Skript vom 13.12.2026: der Stand von `beta.json`, aus dem `--promote stable` diesen Stand gemacht hat (`"beta": 132` bei stable 71). Signiert wie alles andere; brain-setup liest das Feld nicht (unbekannte Felder übergeht es). Der LLM-Router liest es, um die Testläufe aufzuräumen (`abnahme/README.md`, „Aufbewahrung im Router“) |
 | `serial` | steigt mit jeder Veröffentlichung. Ein Gerät nimmt nie einen kleineren Stand an als den, den es schon hatte – auch **zurückrollen** heißt: neuer Stand mit höherer Nummer, der die alten Versionen nennt |
 | `policy` | `exact`: genau diese Version; `minimum`: mindestens diese |
 | `git` | PortableGit für Windows (nur `windows-x64`, `windows-arm64`): Git Bash, wo das Gerät keines hat (Abschnitt 4, „Windows: Git Bash als Shell“) |
@@ -561,7 +562,7 @@ node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei
      schickt `python3 tools/testbericht.py`. Maßgeblich für die Freigabe bleibt `protokoll.md`.
   5. Ergebnis dem Betreiber berichten. Erst mit seiner Freigabe:
      `node setup/build.mjs --promote stable` (Inhalt von `beta.json` nach `stable.json`, eigener Stand
-     +1, signiert; `install.sh`/`install.ps1` nennen dann die neue Version). Es **verweigert** den
+     +1, dazu `"beta"`: der Stand der abgenommenen Beta, signiert; `install.sh`/`install.ps1` nennen dann die neue Version). Es **verweigert** den
      Stand, wenn `abnahme/protokoll.md` für genau diesen Stand nicht auf beiden VMs „n/n ok“ für jeden
      Bereich hat (`--bereiche a,b`: nur die betroffenen; sonst alle aus `abnahme/bereiche.json`;
      `abnahme/gate.mjs`); nur `--ohne-abnahme "<Begründung>"` lässt ihn durch und schreibt die
