@@ -4,7 +4,8 @@
 //                                                 raised, signed (with stable also: checksums into
 //                                                 install.sh/install.ps1)
 //   node setup/build.mjs --promote stable      -> after the test on beta: channels/stable.json gets the
-//                                                 content of beta.json (own channel, serial +1), signed;
+//                                                 content of beta.json (own channel, serial +1, "beta":
+//                                                 the promoted beta's serial), signed;
 //                                                 install.sh/install.ps1 name its version. Only when
 //                                                 abnahme/protokoll.md has this beta's serial passed on
 //                                                 both test VMs for every area – the short acceptance
@@ -126,7 +127,9 @@ if (arg("--promote").length) {
     sign(channel, (manifest) => {
       const keep = { channel: manifest.channel, serial: manifest.serial }
       for (const k of Object.keys(manifest)) delete manifest[k]
-      Object.assign(manifest, tested, keep)
+      // `beta`: the serial of the beta this stable was promoted from, signed with the rest; the
+      // router keeps the test runs of that beta and later ones by it (brain-setup ignores the field)
+      Object.assign(manifest, tested, keep, { beta: tested.serial })
     })
   }
   stampInstall(tested.setup)
