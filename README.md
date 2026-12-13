@@ -554,6 +554,14 @@ Where the model puts files, told to it with every request, also to a local model
   »Zugriff erlauben« gets its own from brain-setup (`setup`, only `zugriff`/`pruefen`), the
   acceptance's preparation one of the kind `abnahme` (only while the test fence is on); Brain
   Setup's socket for Mail and Calendar scripts on the Mac runs none without a release either.
+- **Mail und Kalender writes only through the user's window** (branch `mail-schreiben`, not
+  released; `docs/plan-mail-schreiben.md`). brain-mail sends at once only to recipients on the
+  router's allow-list (per team, edited by the router admin alone) and only attachments from the
+  chat's folders, which the plugin passes signed in `BRAIN_MAIL_ORDNER`. Everything else waits as a
+  draft; the server half announces it (`rpc.opencode4brain.mail`) and terminal, desktop app and Brain
+  Agent show it with real values: Senden, Ändern, Verwerfen, an attachment removed. Only the window's
+  release (`fenster`) sends, with the hash of what it showed. Files in brain-mail's own folder (mails,
+  saved attachments) are always searched in full when read (`files.mailData`).
 - **A document of the user stays the user's.** What a script takes out of one belongs beside
   that document, not into the helper folder (the note and the office skill say so): there it is
   searched in full.

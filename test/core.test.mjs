@@ -1439,3 +1439,31 @@ test("anonymize sends the chat's mode only when there is one to send", async () 
   assert.deepEqual(sent.map((body) => JSON.stringify({ auto: body.auto, auto_default: body.auto_default })),
     ['{"auto_default":true}', '{"auto":false}', "{}"])
 })
+
+test("a mail and an attachment saved from one are outside data: always the full check", () => {
+  // brain-mail saves an attachment into its own folder (anhaenge.go); the chat names it, office-files
+  // converts it, the model reads it – none of that makes it the chat's own.
+  const request = (steps) => {
+    const messages = []
+    steps.forEach(([name, input], index) => {
+      messages.push({ role: "assistant", content: [{ type: "tool-call", id: "c" + index, name, input }] })
+      messages.push({ role: "tool", content: [{ type: "tool-result", id: "c" + index, name, result: { type: "text", value: "Inhalt " + index } }] })
+    })
+    return { messages }
+  }
+  const mails = "/Users/a/Library/Caches/opencode4brain/mail/"
+  const saved = mails + "anhaenge/20261214-0a1b2c3d4e5f/Kreditvertrag.pdf"
+  const files = {
+    helper: () => false,
+    result: (file) => (file.includes("Kreditvertrag") ? "Kreditvertrag.pdf" : ""),
+    mailData: (file) => String(file).startsWith(mails),
+  }
+  const modes = (steps, given = files, options = {}) => plain(core.piiCollect(request(steps), options, {}, given).items.filter((item) => item.source).map((item) => item.mode))
+  const named = ["shell", { command: "echo Kreditvertrag.pdf" }]
+  assert.deepEqual(modes([named, ["read", { filePath: saved }]]), ["fast", "full"], "named before, still full")
+  assert.deepEqual(modes([["read", { filePath: mails + "anhaenge/x/.opencode/files/Kreditvertrag.1a2b3c4d.md" }]]), ["full"], "its Markdown version")
+  assert.deepEqual(modes([["shell", { command: `python3 office.py text "${saved}"` }]]), ["full"], "read by a command")
+  assert.deepEqual(modes([["read", { filePath: mails + "anhaenge/x/skript.py" }]]), ["full"], "never exempt as source code")
+  assert.deepEqual(modes([["read", { filePath: mails + "lesen-1.json" }]], files, { sources: [{ tool: "read", mode: "vault" }] }), ["full"], "nor by a rule")
+  assert.deepEqual(modes([named, ["read", { filePath: saved }]], { ...files, mailData: () => false }), ["fast", "vault"], "without it, it would count as the chat's own result")
+})

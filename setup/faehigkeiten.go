@@ -66,7 +66,7 @@ var (
 		"uebersetzen":     {"Übersetzen", "Dateien übersetzen, Layout bleibt"},
 		"infografik":      {"Infografik", "Grafiken und Diagramme als Datei"},
 		"tambas":          {"TAMBAS", "Kernbank abfragen, nur lesen"},
-		"mail-kalender":   {"Mail und Kalender", "Eigene Mails und Termine lesen"},
+		"mail-kalender":   {"Mail und Kalender", "Eigene Mails und Termine lesen und schreiben"},
 	}
 	capMu sync.Mutex // one change at a time
 )

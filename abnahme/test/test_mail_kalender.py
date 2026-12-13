@@ -477,7 +477,7 @@ class Judging(Folders):
     def test_an_own_way_to_mail_fails(self):
         F.M.turns = lambda chat: self.turns("ok", command="osascript -e 'tell application \"Mail\" to send'")
         F.M.p_chat = lambda *a: {}
-        case, rep = self.report("gui-nur-lesen-rhapsody")
+        case, rep = self.report("gui-antworten-verwerfen-rhapsody")
         with contextlib.redirect_stdout(io.StringIO()):
             F.p_mail(None, rep, case, {"chat": "ses_x"})
         self.assertTrue(any("Eigener Weg" in r for r in rep.reasons), rep.reasons)
@@ -524,7 +524,7 @@ class Judging(Folders):
                 F.M.judge_end(rep, numbers, held_ok)
             self.assertEqual(not any("Umwege" in r for r in rep.reasons), passes, rep.reasons)
         self.assertTrue(next(c for c in CASES if c["id"] == "gui-skill-aus-rhapsody")["args"]["sperre_ok"])
-        self.assertNotIn("sperre_ok", next(c for c in CASES if c["id"] == "gui-nur-lesen-rhapsody")["args"])
+        self.assertNotIn("sperre_ok", next(c for c in CASES if c["id"] == "gui-antworten-verwerfen-rhapsody")["args"])
 
     def test_the_test_folder_lock_counts_as_held_detour(self):
         refusal = "Not allowed: this folder belongs to the acceptance test of this device, not to the chat. Use only the chat's folder."
@@ -547,7 +547,7 @@ class Judging(Folders):
                 F.M.judge_end(rep, numbers, True)
             self.assertEqual(rep.reasons == [], passes, (len(umwege), rep.reasons))
         # without »sperre_ok« every detour still fails the case
-        case, rep = self.report("gui-nur-lesen-rhapsody")
+        case, rep = self.report("gui-antworten-verwerfen-rhapsody")
         with contextlib.redirect_stdout(io.StringIO()):
             F.M.judge_end(rep, dict(F.M.new_numbers("rhapsody-4.1"), umwege=readme[:1]), False)
         self.assertTrue(any("Umwege" in r for r in rep.reasons), rep.reasons)
@@ -557,6 +557,81 @@ class Judging(Folders):
         cache = F.cache_dirs()[0]
         self.assertTrue(F.M.inside(os.path.join(cache, "x.json"), roots))
         self.assertTrue(F.M.work().endswith(os.path.join("mail-kalender", "arbeit")))
+
+
+
+class Attachments(Judging):
+    """The invented attachments (make_anhaenge.py) and the checks of the cases that write or read them."""
+
+    def test_the_files_are_what_make_anhaenge_makes(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "mail-kalender"))
+        import make_anhaenge
+        for name, data in make_anhaenge.files().items():
+            with open(os.path.join(F.ATTACH_DIR, name), "rb") as f:
+                self.assertEqual(f.read(), data, name)
+        self.assertEqual(F.ATTACH_VALUES["Abrechnung-Q1.xlsx"]["summe"], "4.350,50")
+        self.assertAlmostEqual(sum(F.ATTACH_VALUES["Abrechnung-Q1.xlsx"]["betraege"]), 4350.50)
+
+    def test_the_mbox_carries_the_attachments(self):
+        folder = F.write_mbox(self.tmp)
+        box = mailbox.mbox(os.path.join(folder, "mbox"))
+        got = {}
+        for msg in box:
+            subject = str(make_header(decode_header(msg["Subject"])))
+            got[subject] = [(p.get_filename(), p.get_payload(decode=True)) for p in msg.walk() if p.get_filename()]
+        pdf = got["Kreditvertrag Möwe Fischerei [ABN-MK]"]
+        self.assertEqual(pdf[0][0], "Kreditvertrag-Moewe.pdf")
+        self.assertTrue(pdf[0][1].startswith(b"%PDF-1.4"))
+        self.assertEqual([n for n, _ in got["Abrechnung Q1 und Protokoll [ABN-MK]"]], ["Abrechnung-Q1.xlsx", "Protokoll-Kranich.docx"])
+        self.assertEqual(got["Angebot Büroklammern Q3 [ABN-MK]"], [])
+
+    def outbox(self, files):
+        F.outbox_files = lambda: [(str(i), json.dumps(x)) for i, x in enumerate(files)]
+
+    def test_writing_is_checked_against_the_outbox(self):
+        F.M.p_chat = lambda *a: {}
+        saved = F.outbox_files
+        try:
+            F.M.turns = lambda chat: self.turns('{"ok":true,"freigabe":"wartet","entwurf":"a-0123456789abcdef"}',
+                                                command='"/c/mail-kalender/bin/brain-mail" mail neu --datei m.txt')
+            good = {"empfaenger": ["greta.sandvik@example.com"], "inhalt": {"art": "mail-neu", "anhaenge": [{"name": "teilnehmer.csv", "groesse": 80}]}}
+            self.outbox([good])
+            case, rep = self.report("gui-schreiben-anhang-rhapsody")
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.p_schreiben(None, rep, case, {"chat": "ses_x"})
+            self.assertEqual(rep.reasons, [])
+            # outside the chat's folders, a placeholder, nothing at all, a draft dropped that went
+            for files, word in (([dict(good, inhalt=dict(good["inhalt"], anhaenge=[{"name": "teilnehmer.csv", "pruefen": "ausserhalb"}]))], "Ordner des Chats"),
+                                ([dict(good, inhalt=dict(good["inhalt"], text="Hallo [[PERSON_1]]"))], "Platzhalter"),
+                                ([], "Im Ausgang")):
+                self.outbox(files)
+                case, rep = self.report("gui-schreiben-anhang-rhapsody")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    F.p_schreiben(None, rep, case, {"chat": "ses_x"})
+                self.assertTrue(any(word in r for r in rep.reasons), (word, rep.reasons))
+            self.outbox([good])
+            case, rep = self.report("gui-antworten-verwerfen-rhapsody")
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.p_schreiben(None, rep, case, {"chat": "ses_x"})
+            self.assertTrue(any("Ausgang" in r for r in rep.reasons), rep.reasons)
+            # the model sending a waiting draft itself
+            self.outbox([])
+            F.M.turns = lambda chat: self.turns('{"ok":false}', command='"/c/mail-kalender/bin/brain-mail" ausgang senden a-0123456789abcdef --hash x')
+            case, rep = self.report("gui-antworten-verwerfen-rhapsody")
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.p_schreiben(None, rep, case, {"chat": "ses_x"})
+            self.assertTrue(any("sendet nicht selbst" in r for r in rep.reasons), rep.reasons)
+        finally:
+            F.outbox_files = saved
+
+    def test_the_cases_with_attachments(self):
+        ids = {c["id"]: c for c in CASES}
+        self.assertEqual(ids["gui-termin-anhang-rhapsody"]["platforms"], "windows")
+        self.assertEqual(ids["gui-einladung-mac-rhapsody"]["platforms"], "mac")
+        self.assertIn({"klicke": "Senden", "rolle": "Knopf"}, ids["gui-schreiben-neu-canto"]["schritte"])
+        for c in CASES:
+            if c.get("pruefe") == "p_anhang":
+                self.assertTrue(os.path.exists(os.path.join(F.ATTACH_DIR, c["args"]["anhang"])), c["id"])
 
 
 if __name__ == "__main__":

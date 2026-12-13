@@ -1,8 +1,9 @@
 # opencode-mail-kalender
 
-Eigene Mails und den eigenen Kalender in Chats und Agenten lesen (Phase 1, nur lesen). Plan,
-Vergleich der Wege, Sicherheit, Testablauf für win-test und mac-test:
-[`docs/plan-mail-kalender.md`](../docs/plan-mail-kalender.md).
+Eigene Mails und den eigenen Kalender in Chats und Agenten lesen und schreiben. Plan, Vergleich der
+Wege, Sicherheit, Testablauf für win-test und mac-test:
+[`docs/plan-mail-kalender.md`](../docs/plan-mail-kalender.md); Schreiben, Freigabe und Anhänge:
+[`docs/plan-mail-schreiben.md`](../docs/plan-mail-schreiben.md).
 
 | Teil | Ort |
 |---|---|
@@ -85,6 +86,20 @@ node build.mjs --zip                   # im Hauptordner: release/opencode-mail-k
 
 Eine veröffentlichte Programmversion wird nie neu gebaut: zuerst `program.version` in `packages.json`
 erhöhen. Ändert sich nur das Programm, steigt trotzdem die Plugin-Version (neue `packages.json`).
+
+## Schreiben und Anhänge (Zweig `mail-schreiben`, noch nicht veröffentlicht)
+
+Neue Mails, Antworten, Weiterleiten, Termine und Einladungen, Antworten auf Einladungen
+(`schreiben.go`, `outlook_schreiben.go`, `apple_schreiben.go`). Gesendet wird sofort nur, wenn alle
+Empfänger auf der Freigabeliste im Router stehen (je Team, nur der Admin pflegt sie) und jeder Anhang
+aus einem Ordner des Chats kommt; sonst wartet ein Entwurf (`ausgang.go`), den der Nutzer im Fenster
+sendet, ändert oder verwirft – im Terminal, in der Desktop-App und in Brain Agent gleich. Nur das
+Fenster darf `ausgang senden` (Freigabe der Art `fenster`). Anhänge: höchstens 10 Dateien und 25 MB je
+Mail; empfangene Anhänge (`mail anhang`, `kalender anhang`) bis 50 MB, immer in den eigenen Ordner
+`<Cache>/opencode4brain/mail/anhaenge/`, dort immer voll auf personenbezogene Daten geprüft
+(`anhaenge.go`). Was je System geht und was nicht (Mac: keine Einladungen, keine Anhänge an Terminen):
+`docs/plan-mail-schreiben.md`, Abschnitt 1. Die Testsperre (`sperre.go`) schickt nichts, sondern legt
+es unter `<config>/mail-kalender/abnahme-ausgang/` ab.
 
 ## Das Programm
 

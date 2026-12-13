@@ -93,7 +93,7 @@ const mailReleaseOff = "Mail und Kalender ist in diesem Chat ausgeschaltet – d
 
 // mailReleaseValid: the token of a script that comes to this app for Mail or Calendar (the
 // resident service and apple-zugriff): brain-mail sends the one it was started with and the
-// chat's session id. Kinds as brain-mail takes them: chat (over the session), setup, abnahme
+// chat's session id. Kinds as brain-mail takes them: chat (over the session), setup, fenster, abnahme
 // (only while the test fence is on). Without it, a process of this user – a script the model
 // wrote – could have this app run its own script with the access macOS gave »Brain Setup«.
 func (e *env) mailReleaseValid(token, session string) bool {
@@ -120,6 +120,7 @@ func (e *env) mailReleaseValid(token, session string) bool {
 			return false
 		}
 	case "setup":
+	case "fenster": // the approval of a waiting draft in a window (mail_ausgang.go, core.js mailWindowToken)
 	case "abnahme":
 		if _, err := os.Stat(filepath.Join(e.configDir(), mailSkill, "abnahme.json")); err != nil {
 			return false

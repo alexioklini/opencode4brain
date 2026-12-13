@@ -367,6 +367,7 @@ type request struct {
 	Form    json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
 	Cap     json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
 	Ue      json.RawMessage   `json:"ue"`     // translations (uebersetzungen.go)
+	Mail    json.RawMessage   `json:"mail"`   // a waiting draft of Mail und Kalender (mail_ausgang.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -614,6 +615,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "pii":
 		// The review of new findings in the chat: the user's own decision, no admin key.
 		a.piiCall(w, req.Pii)
+		return
+	case "mail":
+		// A draft that waits for the user: shown, changed, sent or dropped by the user alone.
+		data, err := a.base.mailOutbox(req.Mail)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		answer(w, 200, data)
 		return
 	case "router":
 		// Handing in, the stewards' work and central runs: the user's key decides at the router.

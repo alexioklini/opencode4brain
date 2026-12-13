@@ -366,3 +366,37 @@ test("the test folder: the lock holds it only while the test fence exists", asyn
   assert.equal(await lock.check("read", read, CHAT, "ses_1"), null, "fence off again")
   fs.rmSync(base, { recursive: true, force: true })
 })
+
+test("the chat's folders for brain-mail: signed like brain-mail checks them (anhaenge_test.go TestFolderTokenVector)", async () => {
+  const lib2 = vm.runInNewContext(read("zugang.js") + "\n" + read("postfach.js") + "\n({ postFolderToken, createPostfachPass, POST_PASS_KEY })", { Buffer })
+  assert.equal(lib2.postFolderToken(crypto.createHmac, Buffer.from(KEY, "hex"), "ses_vektor", ["/Users/anna/Projekt", "C:\\Users\\anna"], 1800000000),
+    "1800000000.11b35fb9b4f01b34b2223fecf869c97380c0c497870e4a2738895bd997a5c6fc.WyIvVXNlcnMvYW5uYS9Qcm9qZWt0IiwiQzpcXFVzZXJzXFxhbm5hIl0")
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "opencode4brain-ordner-"))
+  try {
+    const pass = lib2.createPostfachPass({ fs, randomBytes: crypto.randomBytes, createHmac: crypto.createHmac, keyFile: path.join(base, lib2.POST_PASS_KEY),
+      now: () => 1_800_000_000_000, skillOn: async () => true, folders: async () => ["/Users/anna/Projekt", "/Users/anna/Projekt"] })
+    pass.expect({ sessionID: "ses_1", tool: "bash", input: { command: "brain-mail mail neu --datei m.txt" } })
+    const shell = { command: "brain-mail mail neu --datei m.txt", env: { BRAIN_MAIL_ORDNER: "1.x.WyIvIl0" } }
+    await pass.apply(shell)
+    const [expiry, , list] = shell.env.BRAIN_MAIL_ORDNER.split(".")
+    assert.equal(expiry, "1800000300")
+    assert.deepEqual(JSON.parse(Buffer.from(list, "base64url").toString()), ["/Users/anna/Projekt"], "each once, the model's own value gone")
+    const other = { command: "ls", env: { BRAIN_MAIL_ORDNER: "1.x.WyIvIl0" } }
+    await pass.apply(other)
+    assert.equal(other.env.BRAIN_MAIL_ORDNER, undefined, "not a command of a chat with the skill: none")
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test("a saved attachment: readable while the skill is on (also by office-files), never Mail's own files", () => {
+  const saved = HOME + "/Library/Caches/opencode4brain/mail/anhaenge/20261214-0a1b2c3d4e5f/Kreditvertrag.pdf"
+  allowed(mac, "read", { filePath: saved }, true)
+  allowed(mac, "bash", { command: `python3 office.py text "${saved}"` }, true)
+  refused(mac, "read", { filePath: saved }, false)
+  refused(mac, "read", { filePath: HOME + "/Library/Mail/V10/x/Attachments/1/Kreditvertrag.pdf" }, true)
+  const winSaved = "C:\\Users\\anna\\AppData\\Local\\opencode4brain\\mail\\anhaenge\\20261214-0a1b2c3d4e5f\\Summen.xlsx"
+  allowed(win, "read", { filePath: winSaved }, true)
+  refused(win, "read", { filePath: winSaved }, false)
+  refused(win, "read", { filePath: "C:\\Users\\anna\\AppData\\Local\\Microsoft\\Outlook\\anna.ost" }, true)
+})

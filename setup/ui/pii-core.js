@@ -50,7 +50,7 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 // The server half tells terminal and desktop about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
 const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
-  masked: { schema: { type: "object" } }, model: { schema: { type: "object" } } } }
+  masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } } } }
 const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
@@ -447,6 +447,8 @@ function piiCollect(request, options, kinds, files) {
   const settings = options || {}
   const ownFile = files && typeof files.helper === "function" ? files.helper : null
   const resultName = files && typeof files.result === "function" ? files.result : null
+  // brain-mail's own files (mails, saved attachments of mails and appointments): outside data
+  const mailFile = files && typeof files.mailData === "function" ? files.mailData : null
   // What the model has run or written so far: commands, and the text of the files it wrote. A
   // script writes its result where one of them says.
   let said = ""
@@ -540,6 +542,10 @@ function piiCollect(request, options, kinds, files) {
       && ((ownFile && ownFile(call.path) === true) || madeHere(call.path))) mode = "vault"
     // The same for what a command prints that names such files only.
     if (value.type !== "error" && !call.path && call.command && mode !== "off" && ownCommand(call.command, call.before, settings.modelFiles === false ? [] : written)) mode = "vault"
+    // A mail, or an attachment saved from one, is never the model's own and never source code:
+    // always the full check, also when a command (office-files) reads it.
+    if (value.type !== "error" && mailFile && ((call.path && mailFile(call.path))
+      || (call.command && piiCommandFiles(call.command, settings).some((file) => mailFile(file))))) mode = "full"
     if (mode === "off") return
     const label = piiOriginLabel(origin)
     const source = "Werkzeug " + (part.name || "") + (label ? " · " + label : "")
@@ -2248,5 +2254,234 @@ function updateToastVariant(kind, ui) {
   return { available: "default", updated: "success", failed: "default", forced: "error" }[kind] || "default"
 }
 
-return { createVaultClient, PII_DECISION_ORDER, PII_DECISION_SHORT, piiChoiceSummary, PII_REVIEW_ORDER, PII_REVIEW_SCOPE, piiReviewLabel, piiReviewChoice, piiReviewDecisions, piiResolveReview, piiColumnCount, piiColumnName, piiColumnSamples, piiContextLine, piiDecisionLabel, piiIsColumn, piiItemGroup, piiItemTitle, piiReviewGroups, piiType, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples, piiFindingFooter, piiPartsOpen, PII_SAVED_SORT_KEYS, piiSavedState, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiReachChips, piiToggleLevel, piiReach, piiRatingWord, piiDay, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_MODE_LABEL, PII_LOCAL_NOTE, piiRevisitQuestion, piiMaskedNotice, createRouterClient, feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackPluginVersion, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, FEEDBACK_RATING_LABEL, FEEDBACK_STATUS_LABEL, FEEDBACK_MAX_COMMENT }
+// ---- Mail und Kalender: the approval of a draft (mail-kalender/brain-mail/ausgang.go) ------------
+// brain-mail sends at once only what reaches nobody but the user or only recipients on the
+// router's allow-list; everything else waits in its outbox. The server half sees that in the
+// result of the shell command ("freigabe":"wartet", "entwurf":"a-…") and announces it as
+// MAIL_EVENT {sessionID, id}; terminal, desktop app and the Brain Agent window show the draft with
+// the real values – recipients, subject, text – and the user sends, changes or drops it. The
+// window runs brain-mail itself with a release of the kind »fenster« (signed with the device's
+// secret brain-mail.key, which the model's tools never read): only that release can send, and
+// only the draft whose hash the window showed. The same flow in all three places (src/tui.js,
+// src/gui.js, setup/ui/mail.js with setup/mail_ausgang.go); what can be shared is here.
+
+const MAIL_EVENT = "rpc.opencode4brain.mail"
+const MAIL_DRAFT_RE = /\\?"entwurf\\?"\s*:\s*\\?"(a-[0-9a-f]{16})\\?"/g
+const MAIL_WAITING_RE = /\\?"freigabe\\?"\s*:\s*\\?"wartet\\?"/
+
+const MAIL_TEXT = {
+  send: "Senden",
+  edit: "Ändern",
+  drop: "Verwerfen",
+  later: "Später",
+  sent: "Gesendet.",
+  dropped: "Verworfen.",
+  kept: "Der Entwurf wartet. Im Chat lässt er sich wieder öffnen.",
+  changed: "Geändert – bitte noch einmal ansehen.",
+  failed: "Nicht gesendet.",
+}
+
+const MAIL_TITLE = {
+  "mail-neu": "Mail senden?",
+  "mail-antworten": "Antwort senden?",
+  "mail-allen": "Antwort an alle senden?",
+  "mail-weiterleiten": "Weiterleiten?",
+  "termin-neu": "Einladung senden?",
+  "termin-aendern": "Änderung an die Teilnehmer senden?",
+  "termin-antwort": "Antwort an den Organisator senden?",
+}
+
+const MAIL_ANSWER = { zusage: "Zusage", absage: "Absage", vorbehalt: "Mit Vorbehalt" }
+
+/** The drafts a tool's result says are waiting (the ids, each once). */
+function mailWaitingDrafts(result) {
+  let text = ""
+  try { text = typeof result === "string" ? result : JSON.stringify(result) } catch { return [] }
+  if (!MAIL_WAITING_RE.test(String(text || ""))) return []
+  return [...new Set([...String(text).matchAll(MAIL_DRAFT_RE)].map((m) => m[1]))]
+}
+
+/** A local time of brain-mail (RFC 3339) as »Mi, 11.03.2031, 10:00«; a day alone without the time. */
+function mailWhen(iso, dayOnly) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ""))
+  if (!m) return ""
+  const days = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+  const day = days[new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay()]
+  return `${day}, ${m[3]}.${m[2]}.${m[1]}` + (dayOnly ? "" : `, ${m[4]}:${m[5]}`)
+}
+
+/**
+ * What the dialog shows of a draft (the view of `brain-mail ausgang zeigen`): a title, rows of
+ * label and value, the text. Plain words only – no ids, no hash.
+ */
+function mailApprovalView(view) {
+  const v = view || {}
+  const o = v.inhalt || {}
+  const rows = []
+  const add = (label, value) => { if (value) rows.push({ label, value: String(value) }) }
+  const list = (items) => (Array.isArray(items) ? items.filter(Boolean).join(", ") : "")
+  let title = MAIL_TITLE[v.art || o.art] || "Senden?"
+  if (o.art === "termin-antwort" && MAIL_ANSWER[o.antwort]) title = MAIL_ANSWER[o.antwort] + " senden?"
+  add("Empfänger", list(v.empfaenger))
+  if (o.art && o.art.startsWith("mail-")) {
+    if (o.art !== "mail-neu") add(o.art === "mail-weiterleiten" ? "Weiterleitung von" : "Antwort auf", o.bezug_betreff)
+    add("Betreff", o.betreff)
+  } else {
+    if (o.art !== "termin-neu") add(o.art === "termin-antwort" ? "Einladung" : "Termin", o.bezug_betreff)
+    add("Betreff", o.art === "termin-antwort" ? "" : o.betreff)
+    if (o.beginn) add("Wann", mailWhen(o.beginn, o.ganztags) + (o.ende && !o.ganztags ? " – " + String(o.ende).slice(11, 16) : ""))
+    add("Ort", o.ort)
+    add("Räume", list(o.raeume))
+  }
+  add("Warum", v.grund)
+  return { title, rows, attachments: mailAttachments(o), text: String(o.text || ""), status: v.status || "", error: v.fehler || "" }
+}
+
+const MAIL_ATTACH_NOTE = {
+  ausserhalb: "liegt nicht in den Ordnern dieses Chats",
+  ergebnisse: "stammt aus Mail und Kalender (Inhalt anderer Mails)",
+  original: "aus der weitergeleiteten Mail",
+}
+
+/** »1,2 MB« or »14 KB«. */
+function mailSize(bytes) {
+  const n = Number(bytes) || 0
+  if (n >= 1048576) return (n / 1048576).toFixed(1).replace(".", ",") + " MB"
+  return Math.max(1, Math.ceil(n / 1024)) + " KB"
+}
+
+/** Every attachment that goes along: name, size, a note why to look at it; key for mailWithout. */
+function mailAttachments(o) {
+  const own = (o.anhaenge || []).filter(Boolean).map((a, i) => ({ key: "own:" + i, name: String(a.name || ""), size: mailSize(a.groesse),
+    note: MAIL_ATTACH_NOTE[a.pruefen] || "" }))
+  const gone = new Set((o.ohne_original || []).map((name) => String(name).toLowerCase()))
+  const originals = (o.originale || []).filter((a) => a && !gone.has(String(a.name).toLowerCase()))
+    .map((a) => ({ key: "orig:" + a.name, name: String(a.name || ""), size: mailSize(a.groesse), note: MAIL_ATTACH_NOTE.original }))
+  return [...own, ...originals]
+}
+
+/** The change that takes one attachment away (for mailDraftFile). */
+function mailWithout(view, key) {
+  const o = (view && view.inhalt) || {}
+  const k = String(key || "")
+  if (k.startsWith("own:")) {
+    const i = Number(k.slice(4))
+    return { anhaenge: (o.anhaenge || []).filter((_, index) => index !== i) }
+  }
+  if (k.startsWith("orig:")) return { ohne_original: [...(o.ohne_original || []), k.slice(5)] }
+  return {}
+}
+
+/** The draft as a file for `brain-mail ausgang aendern` (the header lines of its kind, then the text). */
+function mailDraftFile(view, change) {
+  const o = { ...((view && view.inhalt) || {}), ...(change || {}) }
+  const lines = []
+  const list = (items) => (Array.isArray(items) ? items.join(", ") : String(items || ""))
+  if (String(o.art || "").startsWith("mail-")) {
+    if (o.an && o.an.length) lines.push("An: " + list(o.an))
+    if (o.cc && o.cc.length) lines.push("Cc: " + list(o.cc))
+    if (o.bcc && o.bcc.length) lines.push("Bcc: " + list(o.bcc))
+    if (o.betreff) lines.push("Betreff: " + String(o.betreff).replace(/\n/g, " "))
+    for (const a of o.anhaenge || []) if (a && a.pfad) lines.push("Anhang: " + a.pfad)
+    for (const name of o.ohne_original || []) lines.push("Ohne-Anhang: " + name)
+  } else if (o.art !== "termin-antwort") {
+    if (o.betreff) lines.push("Betreff: " + String(o.betreff).replace(/\n/g, " "))
+    const local = (iso) => String(iso || "").slice(0, 16).replace("T", " ")
+    if (o.beginn) lines.push("Beginn: " + (o.ganztags ? local(o.beginn).slice(0, 10) : local(o.beginn)))
+    if (o.ende) lines.push("Ende: " + (o.ganztags ? local(o.ende).slice(0, 10) : local(o.ende)))
+    if (o.ganztags) lines.push("Ganztags: ja")
+    if (o.ort) lines.push("Ort: " + o.ort)
+    if (o.teilnehmer && o.teilnehmer.length) lines.push("Teilnehmer: " + list(o.teilnehmer))
+    if (o.raeume && o.raeume.length) lines.push("Räume: " + list(o.raeume))
+    if (o.kalender) lines.push("Kalender: " + o.kalender)
+    for (const a of o.anhaenge || []) if (a && a.pfad) lines.push("Anhang: " + a.pfad)
+  }
+  return lines.join("\n") + "\n\n" + String(o.text || "") + "\n"
+}
+
+/** Recipients typed by the user (»a@x, Erika <e@y>«) as a list. */
+function mailPeople(text) {
+  return String(text || "").split(/[,;\n]/).map((part) => part.trim()).filter(Boolean)
+}
+
+/** The window's release for the outbox: fenster.<expiry>.<HMAC-SHA256> (brain-mail freigabe.go). */
+function mailWindowToken(createHmac, key, nowMs) {
+  const expiry = Math.floor((nowMs + 5 * 60 * 1000) / 1000)
+  const mac = createHmac("sha256", key).update("brain-mail-freigabe\nfenster\n\n" + expiry).digest("hex")
+  return "fenster." + expiry + "." + mac
+}
+
+/** Where brain-mail and the secret are (as the plugin mail-kalender and the server half put them). */
+function mailPaths(env, home, platform) {
+  const e = env || {}
+  const sep = platform === "win32" ? "\\" : "/"
+  const join = (...parts) => parts.join(sep)
+  const config = e.XDG_CONFIG_HOME ? join(e.XDG_CONFIG_HOME, "opencode") : join(home, ".config", "opencode")
+  return {
+    program: join(config, "mail-kalender", "bin", platform === "win32" ? "brain-mail.exe" : "brain-mail"),
+    key: join(config, "brain-mail.key"),
+  }
+}
+
+/**
+ * brain-mail's outbox for the window. deps: {spawn, readFile(path) → text, writeTemp(text) →
+ * path, remove(path), createHmac, env, home, platform, now}. show(id) → the view; change(id, text)
+ * → the view after the change; send(id, hash), drop(id) → brain-mail's answer. An error carries
+ * brain-mail's sentence for the user.
+ */
+function createMailOutbox(deps) {
+  const where = mailPaths(deps.env, deps.home, deps.platform)
+  const now = deps.now || Date.now
+  const token = () => {
+    const text = String(deps.readFile(where.key) || "").trim()
+    if (!/^[0-9a-f]{64,}$/i.test(text)) throw new Error("Mail und Kalender ist auf diesem Gerät noch nicht eingerichtet.")
+    return mailWindowToken(deps.createHmac, Buffer.from(text, "hex"), now())
+  }
+  const run = (args) => new Promise((resolve, reject) => {
+    let child
+    // The release only for this call; a release of the environment is never passed on.
+    const env = { ...(deps.env || {}) }
+    for (const name of Object.keys(env)) if (name.toUpperCase() === "BRAIN_MAIL_FREIGABE") delete env[name]
+    try {
+      env.BRAIN_MAIL_FREIGABE = token()
+      // sending through Outlook or Mail may take a while; spawn ends it after five minutes
+      child = deps.spawn(where.program, [...args, "--ausgabe", "-"], { windowsHide: true, env, timeout: 5 * 60 * 1000 })
+    } catch (error) {
+      return reject(error && error.code === "ENOENT" ? new Error("Mail und Kalender ist auf diesem Gerät nicht installiert.") : error)
+    }
+    let out = ""
+    child.stdout.setEncoding("utf8")
+    child.stdout.on("data", (chunk) => { out += chunk })
+    child.on("error", (error) => { reject(error && error.code === "ENOENT" ? new Error("Mail und Kalender ist auf diesem Gerät nicht installiert.") : error) })
+    child.on("close", () => {
+      let data = null
+      try { data = JSON.parse(out) } catch {
+        const last = out.trim().split("\n").pop()
+        try { data = JSON.parse(last) } catch {}
+      }
+      if (!data || typeof data !== "object") return reject(new Error(MAIL_TEXT.failed))
+      if (data.ok === false) return reject(new Error(String(data.fehler || MAIL_TEXT.failed)))
+      resolve(data)
+    })
+  })
+  const valid = (id) => { if (!/^a-[0-9a-f]{16}$/.test(String(id || ""))) throw new Error(MAIL_TEXT.failed) }
+  return {
+    async show(id) { valid(id); return run(["ausgang", "zeigen", id]) },
+    async list() { return run(["ausgang"]) },
+    async change(id, text) {
+      valid(id)
+      const file = deps.writeTemp(text)
+      try {
+        await run(["ausgang", "aendern", id, "--datei", file])
+      } finally {
+        try { deps.remove(file) } catch {}
+      }
+      return run(["ausgang", "zeigen", id])
+    },
+    async send(id, hash) { valid(id); return run(["ausgang", "senden", id, "--hash", String(hash || "")]) },
+    async drop(id) { valid(id); return run(["ausgang", "verwerfen", id]) },
+  }
+}
+
+return { createVaultClient, PII_DECISION_ORDER, PII_DECISION_SHORT, piiChoiceSummary, PII_REVIEW_ORDER, PII_REVIEW_SCOPE, piiReviewLabel, piiReviewChoice, piiReviewDecisions, piiResolveReview, piiColumnCount, piiColumnName, piiColumnSamples, piiContextLine, piiDecisionLabel, piiIsColumn, piiItemGroup, piiItemTitle, piiReviewGroups, piiType, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples, piiFindingFooter, piiPartsOpen, PII_SAVED_SORT_KEYS, piiSavedState, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiReachChips, piiToggleLevel, piiReach, piiRatingWord, piiDay, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_MODE_LABEL, PII_LOCAL_NOTE, piiRevisitQuestion, piiMaskedNotice, MAIL_TEXT, mailApprovalView, mailDraftFile, mailPeople, mailWithout, createRouterClient, feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackPluginVersion, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, FEEDBACK_RATING_LABEL, FEEDBACK_STATUS_LABEL, FEEDBACK_MAX_COMMENT }
 })();

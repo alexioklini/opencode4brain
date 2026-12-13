@@ -93,6 +93,10 @@ func TestMailReleaseValidForScripts(t *testing.T) {
 	if !e.mailReleaseValid(sign("setup", "", at), "") {
 		t.Fatal("setup")
 	}
+	// the window's approval of a waiting draft (mail_ausgang.go)
+	if !e.mailReleaseValid(sign("fenster", "", at), "") || e.mailReleaseValid(sign("fenster", "ses_1", at), "ses_1") {
+		t.Fatal("fenster")
+	}
 	// the acceptance's only while the fence is on
 	if e.mailReleaseValid(sign("abnahme", "", at), "") {
 		t.Fatal("abnahme without the fence")

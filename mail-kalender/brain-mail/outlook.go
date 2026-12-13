@@ -44,6 +44,7 @@ type outlook struct {
 	defaults map[int]dispatch
 	root     dispatch
 	way      string // the way of the last search: tabelle or items (for selbsttest)
+	roomList string // the name of the address list with the rooms, when not Exchange's own (config.go Raumliste)
 }
 
 // searchWay: how the last search went – the fallback to Items is otherwise visible only in time.

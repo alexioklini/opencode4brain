@@ -1809,6 +1809,15 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
 - **Anzeigenamen**: Die ausgelieferten Skills heißen im Fenster „Office-Dateien“, „Dokumente gestalten“,
   „Wissen“, „Ansichten“, „Erklären“, „Agenten“, „Übersetzen“, „Infografik“, „TAMBAS“ und (seit 0.24.3)
   „Mail und Kalender“, je mit einer deutschen Zeile Beschreibung (`givenSkillNames`).
+- **Mail und Kalender schreiben** (Zweig `mail-schreiben`, noch nicht veröffentlicht;
+  `docs/plan-mail-schreiben.md`): wartet ein Entwurf auf den Nutzer, meldet das Plugin
+  `rpc.opencode4brain.mail`; `followEvents` (`pii_review.go`) gibt ihn als Ereignis `mail` ans Fenster,
+  `ui/mail.js` zeigt ihn mit echten Werten (Empfänger, Betreff, Zeit, Anhänge mit Größe, Text) und den
+  Knöpfen Senden, Ändern, Verwerfen, je Anhang Entfernen. Das Fenster ruft brain-mail über
+  `POST /api/mail` (`mail_ausgang.go`) mit einer eigenen Freigabe der Art `fenster` auf – nur sie sendet
+  einen wartenden Entwurf, und nur den, dessen Hash das Fenster gezeigt hat. `mailReleaseValid` nimmt
+  `fenster` auch für die Skripte auf dem Mac an. Die Beschreibung des Skills heißt jetzt »Eigene Mails
+  und Termine lesen und schreiben«.
 - **Mail und Kalender** (seit 0.24.3, Beta): Plugin `opencode-mail-kalender` (`mail-kalender/`), Skill
   `mail-kalender` mit dem Programm `brain-mail` unter `<configDir>/mail-kalender/bin/`, Vorgabe „Auf
   Anfrage“ (`faehigkeiten.skills.mail-kalender.mode: "ask"`). Nur lesen: Outlook klassisch unter Windows,

@@ -697,6 +697,26 @@ test("brain-mail's release: the shell of a chat gets it only while the skill is 
   }
 })
 
+test("a draft of brain-mail that waits for the user is announced to the window", async () => {
+  for (const options of [OPTIONS, { ...OPTIONS, protect: false }]) {
+    const host = await load(options)
+    try {
+      const line = JSON.stringify({ ok: true, gesendet: false, freigabe: "wartet", entwurf: "a-0123456789abcdef", art: "mail-neu", empfaenger: 2 })
+      await host.hooks["execute.after"]({ sessionID: "ses_1", tool: "bash", status: "completed", input: { command: "/x/mail-kalender/bin/brain-mail mail neu --datei m.txt" },
+        result: { output: line + "\n", metadata: {} } })
+      // sent at once, another program, an error: nothing to approve
+      await host.hooks["execute.after"]({ sessionID: "ses_1", tool: "bash", status: "completed", input: { command: "brain-mail mail neu --datei m.txt" },
+        result: { output: JSON.stringify({ ok: true, gesendet: true, entwurf: "a-1111111111111111" }) } })
+      await host.hooks["execute.after"]({ sessionID: "ses_1", tool: "bash", status: "completed", input: { command: "cat notiz.txt" }, result: { output: line } })
+      await host.hooks["execute.after"]({ sessionID: "ses_1", tool: "bash", status: "error", input: { command: "brain-mail mail neu" }, error: { message: line } })
+      const mails = host.events.filter((e) => e.type === "rpc.opencode4brain.mail")
+      assert.deepEqual(mails, [{ type: "rpc.opencode4brain.mail", data: { sessionID: "ses_1", id: "a-0123456789abcdef" } }])
+    } finally {
+      host.restore()
+    }
+  }
+})
+
 test("every built half is of this version and carries the current core", async () => {
   const fs = await import("node:fs")
   const version = JSON.parse(fs.readFileSync(root + "package.json", "utf8")).version

@@ -65,7 +65,7 @@ const TABLE_REVIEW = { id: "r1", session_id: "ses_1", items: [
     column: { headers: ["E-Mail"], format: "csv", rows: 5000, count: 2, samples: ["a@b.at", "p@b.at"] } },
 ] }
 
-function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [], rules = [], titles = {}, model = null } = {}) {
+function start({ pending = [REVIEW], findings = [], wissen = null, mail = null, decisions = [], rules = [], titles = {}, model = null } = {}) {
   const calls = []
   const toasts = []
   const commands = []
@@ -177,6 +177,7 @@ function start({ pending = [REVIEW], findings = [], wissen = null, decisions = [
         return JSON.stringify({ status: 200, body: JSON.stringify(answer(method, path, body ? JSON.parse(body) : undefined)) })
       },
       wissen: async (input) => JSON.stringify(wissen(input)),
+      mail: async (input) => JSON.stringify(mail(input)),
     }),
   }
   exports.default.setup(ctx)
@@ -799,4 +800,66 @@ test("/pii-modus: »Behalten« after switching back keeps the automatic values a
   await app.settle()
   assert.ok(app.calls.some((call) => call.path === "/v1/sessions/ses_1/mode/keep"))
   assert.ok(!app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
+})
+
+test("a waiting draft opens in the chat it belongs to: real values, changed in place, sent with the hash shown", async () => {
+  const asked = []
+  let view = { id: "a-0123456789abcdef", status: "wartet", art: "mail-neu", hash: "h1", empfaenger: ["erika@firma.example"],
+    inhalt: { art: "mail-neu", an: ["erika@firma.example"], betreff: "Angebot Mai", text: "Hallo Erika,\nanbei." } }
+  const app = start({ mail: (input) => {
+    asked.push(input)
+    if (input.action === "change") { view = { ...view, hash: "h2", inhalt: { ...view.inhalt, betreff: /Betreff: (.*)/.exec(input.text)[1] } } }
+    return { data: input.action === "show" || input.action === "change" ? view : { ok: true } }
+  } })
+  await app.settle()
+  app.listeners["rpc.opencode4brain.mail"]({ data: { sessionID: "ses_other", id: view.id } })
+  await app.settle()
+  assert.equal(asked.length, 0, "another chat's draft is left alone")
+  app.listeners["rpc.opencode4brain.mail"]({ data: { sessionID: "ses_1", id: view.id } })
+  await app.settle()
+  assert.equal(app.host.children[0].title, "Mail senden?")
+  assert.match(app.host.text, /erika@firma\.example/)
+  assert.match(app.host.text, /Hallo Erika/)
+  assert.doesNotMatch(app.host.text, /a-0123|h1/, "no id, no hash")
+  await app.host.button("Ändern").click()
+  await app.settle()
+  const subject = app.host.find((node) => node.tag === "input")[1]
+  subject.value = "Angebot Juni"
+  subject.listeners.input()
+  await app.host.button("Übernehmen").click()
+  await app.settle()
+  assert.match(asked[1].text, /^An: erika@firma\.example\nBetreff: Angebot Juni\n/)
+  assert.match(app.host.text, /Angebot Juni/)
+  await app.host.button("Senden").click()
+  await app.settle()
+  assert.deepEqual(asked.map((a) => a.action), ["show", "change", "send"])
+  assert.equal(asked[2].hash, "h2")
+  assert.equal(app.host.children.length, 0, "closed")
+  assert.equal(app.toasts.at(-1).description, "Gesendet.")
+})
+
+test("a waiting draft lists its attachments with size and note; one is taken away before sending", async () => {
+  const asked = []
+  let view = { id: "a-0123456789abcdef", status: "wartet", art: "mail-neu", hash: "h1", empfaenger: ["erika@firma.example"],
+    inhalt: { art: "mail-neu", an: ["erika@firma.example"], betreff: "Angebot", text: "Anbei.",
+      anhaenge: [{ pfad: "/u/ausgaben/angebot.pdf", name: "angebot.pdf", groesse: 1258291 }, { pfad: "/tmp/fremd.xlsx", name: "fremd.xlsx", groesse: 4000, pruefen: "ausserhalb" }] } }
+  const app = start({ mail: (input) => {
+    asked.push(input)
+    if (input.action === "change") view = { ...view, hash: "h2", inhalt: { ...view.inhalt, anhaenge: view.inhalt.anhaenge.slice(0, 1) } }
+    return { data: input.action === "send" ? { ok: true } : view }
+  } })
+  await app.settle()
+  app.listeners["rpc.opencode4brain.mail"]({ data: { sessionID: "ses_1", id: view.id } })
+  await app.settle()
+  assert.match(app.host.text, /angebot\.pdf · 1,2 MB/)
+  assert.match(app.host.text, /fremd\.xlsx · 4 KB – liegt nicht in den Ordnern dieses Chats/)
+  const line = app.host.find((node) => node.attributes["data-attachment"] === "own:1")[0]
+  await line.button("Entfernen").click()
+  await app.settle()
+  assert.equal(asked[1].action, "change")
+  assert.ok(!asked[1].text.includes("fremd.xlsx") && asked[1].text.includes("Anhang: /u/ausgaben/angebot.pdf"))
+  assert.doesNotMatch(app.host.text, /fremd\.xlsx/)
+  await app.host.button("Senden").click()
+  await app.settle()
+  assert.equal(asked[2].hash, "h2")
 })

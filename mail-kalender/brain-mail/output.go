@@ -48,6 +48,11 @@ type writer struct {
 
 // result: writes data and prints {"ok":true,"datei":…,"anzahl":n} (or the data itself).
 func (w writer) result(command string, count int, data any) error {
+	return w.resultWith(command, count, data, nil)
+}
+
+// resultWith: as result, with more fields on the printed line (no user content: a state, an id).
+func (w writer) resultWith(command string, count int, data any, extra map[string]any) error {
 	body, err := marshalText(data, " ")
 	if err != nil {
 		return err
@@ -65,7 +70,11 @@ func (w writer) result(command string, count int, data any) error {
 	if err := os.WriteFile(path, append(body, '\n'), 0o600); err != nil {
 		return failWith(err, "fehler", "Das Ergebnis lässt sich nicht speichern.")
 	}
-	line, _ := json.Marshal(map[string]any{"ok": true, "datei": slashes(path), "anzahl": count})
+	printed := map[string]any{"ok": true, "datei": slashes(path), "anzahl": count}
+	for k, v := range extra {
+		printed[k] = v
+	}
+	line, _ := json.Marshal(printed)
 	_, err = fmt.Fprintf(w.stdout, "%s\n", line)
 	return err
 }

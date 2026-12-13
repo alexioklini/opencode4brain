@@ -1,4 +1,7 @@
-// brain-mail: the user's own mail and calendar for Brain Agent, read-only (phase 1).
+// brain-mail: the user's own mail and calendar for Brain Agent: reading (phase 1) and writing
+// (phase 2: mails, replies, forwards, appointments, answers to invitations – sent at once only to
+// recipients on the router's allow-list, otherwise after the user's approval in the window;
+// ausgang.go, schreiben.go).
 //
 // One program for both systems: Outlook (classic, over its object model) on Windows, Apple Mail
 // and Calendar on the Mac, and Microsoft Graph where a sign-in is set up. The skill
@@ -10,9 +13,15 @@
 //	brain-mail mail ordner
 //	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
 //	brain-mail mail lesen <id> [--max-zeichen N]
-//	brain-mail mail anhang <id> --nr N --ziel ORDNER
+//	brain-mail mail anhang <id> --nr N
+//	brain-mail kalender anhaenge <id> | kalender anhang <id> --nr N   (Outlook only)
 //	brain-mail kalender termine [--von D] [--bis D] [--text T] [--person X] [--kalender K] [--max N]
-//	brain-mail kalender frei [--personen a@x,b@y] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM] [--max N]
+//	brain-mail kalender frei [--personen a@x,b@y] [--raeume r@x|alle] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM] [--max N]
+//	brain-mail mail neu|antworten <id> [--allen]|weiterleiten <id> --datei F [--entwurf]
+//	brain-mail kalender neu|aendern <id> --datei F [--entwurf]
+//	brain-mail kalender antworten <id> --antwort zusage|absage|vorbehalt [--datei F] [--ohne-nachricht]
+//	brain-mail kalender raeume [--text X]
+//	brain-mail ausgang [zeigen|aendern|verwerfen|senden <id>]
 //	brain-mail anmelden [--geraetecode] | abmelden          (only for --quelle graph)
 //	brain-mail version
 //	brain-mail selbsttest [--personen a@x]   (structure only: counts, field names, seconds)
@@ -60,7 +69,7 @@ type args struct {
 }
 
 var boolFlags = map[string]bool{"fragen": true, "ungelesen": true, "vorschau": true, "geraetecode": true, "debug": true,
-	"markiert": true, "mit-anhang": true}
+	"markiert": true, "mit-anhang": true, "entwurf": true, "allen": true, "ohne-nachricht": true, "alle": true}
 
 func parseArgs(list []string) (args, error) {
 	a := args{flags: map[string]string{}}
@@ -113,9 +122,16 @@ const usage = `Aufruf: brain-mail <Befehl> …
   mail ordner
   mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
   mail lesen <id> [--max-zeichen N]
-  mail anhang <id> --nr N --ziel ORDNER
+  mail anhang <id> --nr N
+  kalender anhaenge <id>
+  kalender anhang <id> --nr N
   kalender termine [--von D] [--bis D] [--text T] [--person X] [--kalender K] [--max N]
-  kalender frei [--personen a@x,b@y] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM]
+  kalender frei [--personen a@x,b@y] [--raeume r@x,…|alle] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM]
+  mail neu --datei F | mail antworten <id> --datei F [--allen] | mail weiterleiten <id> --datei F   [--entwurf]
+  kalender neu --datei F | kalender aendern <id> --datei F   [--entwurf]
+  kalender antworten <id> --antwort zusage|absage|vorbehalt [--datei F] [--ohne-nachricht]
+  kalender raeume [--text X]   (nur Outlook)
+  ausgang [--alle] | ausgang zeigen|aendern|verwerfen <id>
   anmelden [--geraetecode] | abmelden   (nur Microsoft 365 über Graph)
 Datum D: JJJJ-MM-TT, heute, morgen, gestern, -7d, +14d.`
 
@@ -181,8 +197,11 @@ func runCommand(a args, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if o, ok := src.(*outlook); ok {
+		o.roomList = c.Raumliste
+	}
 	if f := loadFence(c); f != nil { // an acceptance run: only its invented data (sperre.go)
-		src = &fenced{src: src, f: *f}
+		src = &fenced{src: src, f: *f, dir: c.Dir}
 	}
 	switch {
 	case command == "selbsttest":
@@ -256,23 +275,30 @@ func runCommand(a args, stdout io.Writer) error {
 		}
 		return w.result("lesen", 1, m)
 
-	case len(a.pos) == 3 && a.pos[0] == "mail" && a.pos[1] == "anhang":
+	case len(a.pos) == 3 && (a.pos[0] == "mail" || a.pos[0] == "kalender") && a.pos[1] == "anhang":
+		// into brain-mail's own folder (anhaenge.go: read back, outside data gets the full PII
+		// check); --ziel of older skills is no longer followed
 		nr, err := a.num("nr", 0, 1, 1000)
 		if err != nil || nr == 0 {
-			return fail("eingabe", "--nr nennt die Nummer des Anhangs aus »mail lesen«.")
+			return fail("eingabe", "--nr nennt die Nummer des Anhangs aus »%s«.", map[string]string{"mail": "mail lesen", "kalender": "kalender anhaenge"}[a.pos[0]])
 		}
-		dir := a.str("ziel")
-		if dir == "" {
-			return fail("eingabe", "--ziel nennt den Ordner, in den der Anhang kommt.")
+		if a.pos[0] == "kalender" {
+			if err := eventAttachmentsPossible(src); err != nil {
+				return err
+			}
 		}
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-			return fail("eingabe", "Den Ordner %s gibt es nicht.", dir)
-		}
-		path, err := src.SaveAttachment(a.pos[2], nr, dir)
+		answer, err := saveAttachment(src, w, a.pos[2], nr)
 		if err != nil {
 			return err
 		}
-		return w.plain(map[string]any{"ok": true, "datei": slashes(path)})
+		return w.plain(answer)
+
+	case len(a.pos) == 3 && a.pos[0] == "kalender" && a.pos[1] == "anhaenge":
+		m, err := eventAttachments(src, a.pos[2])
+		if err != nil {
+			return err
+		}
+		return w.result("anhaenge", len(m.Anhaenge), m)
 
 	case command == "kalender termine":
 		from, to, err := span(a, 7)
@@ -298,6 +324,9 @@ func runCommand(a args, stdout io.Writer) error {
 
 	case command == "kalender frei":
 		return free(a, src, w)
+	}
+	if handled, err := writeCommand(a, c, src, w); handled {
+		return err
 	}
 	return fail("eingabe", "Unbekannter Befehl »%s«. %s", command, "Hilfe: brain-mail hilfe")
 }
@@ -354,7 +383,11 @@ func free(a args, src Source, w writer) error {
 		return err
 	}
 	people := peopleArg(a)
-	busy, err := src.FreeBusy(people, from, to)
+	rooms, err := roomsArg(a, src)
+	if err != nil {
+		return err
+	}
+	busy, err := src.FreeBusy(append(append([]string{}, people...), rooms...), from, to)
 	if err != nil {
 		return err
 	}
@@ -370,6 +403,17 @@ func free(a args, src Source, w writer) error {
 		}
 		lists = append(lists, list)
 	}
+	if len(rooms) > 0 {
+		// free times in which at least one of the rooms is free too, with the rooms that are
+		for _, r := range rooms {
+			if _, ok := busy[r]; !ok {
+				unknown = append(unknown, r)
+			}
+		}
+		out := roomSlots(lists, rooms, busy, from, to, time.Duration(minutes)*time.Minute, begin, end, max)
+		return w.result("frei", len(out), map[string]any{"quelle": src.Name(), "dauer_minuten": minutes, "personen": people,
+			"raeume": rooms, "ohne_angaben": unknown, "frei": out})
+	}
 	slots := freeSlots(lists, from, to, time.Duration(minutes)*time.Minute, begin, end, max)
 	out := []map[string]string{}
 	for _, s := range slots {
@@ -377,6 +421,41 @@ func free(a args, src Source, w writer) error {
 	}
 	return w.result("frei", len(out), map[string]any{"quelle": src.Name(), "dauer_minuten": minutes, "personen": people,
 		"ohne_angaben": unknown, "frei": out})
+}
+
+// roomsArg: --raeume a@x,b@y, or »alle«: the rooms of the address book (at most 30).
+func roomsArg(a args, src Source) ([]string, error) {
+	v := a.str("raeume")
+	if v == "" {
+		return nil, nil
+	}
+	if strings.EqualFold(v, "alle") {
+		r, ok := src.(roomSource)
+		if !ok {
+			return nil, fail("nicht-moeglich", "Räume kennt nur Outlook unter Windows (über das Adressbuch der Organisation).")
+		}
+		list, err := r.Rooms("")
+		if err != nil {
+			return nil, err
+		}
+		var out []string
+		for _, room := range list {
+			if room.Adresse != "" && len(out) < 30 {
+				out = append(out, strings.ToLower(room.Adresse))
+			}
+		}
+		if len(out) == 0 {
+			return nil, fail("nicht-gefunden", "Im Adressbuch steht keine Raumliste.")
+		}
+		return out, nil
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // withHint: the result with the source's hint for the user, when it has one (apple_daten.go).

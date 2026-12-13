@@ -456,6 +456,23 @@ Datei, die das Modell schreibt, und ist deshalb nicht die Voreinstellung.
 Nicht erfasst (bleibt geprüft wie bisher): eine Datei, die du an deine Eingabe anhängst, und
 eine Datei, die ein Befehl ausgibt (`bash cat x.sql`).
 
+**Mails und Anhänge sind immer Fremddaten** (Zweig `mail-schreiben`, `docs/plan-mail-schreiben.md`).
+Was im Ordner von brain-mail liegt – Ergebnisse (`<Cache>/opencode4brain/mail/`) und gespeicherte
+Anhänge (`…/anhaenge/…`), auch deren Markdown-Fassung von office-files – wird beim Lesen **immer voll**
+geprüft: mit `read` und in jedem Befehl, der die Datei nennt; keine Regel, kein »vom Chat gemacht«,
+keine Ausnahme für Quellcode gilt dort (`piiCollect`, `files.mailData`). brain-mail speichert
+empfangene Anhänge deshalb nicht mehr in einen Ordner des Chats (`--ziel` wird nicht befolgt): dort
+hätten sie als eigenes Ergebnis des Chats gegolten und wären nur auf bekannte Werte durchsucht
+worden. Bilder bleiben ungeprüft (Abschnitt 13).
+
+**Ausgehender Text** geht mit echten Werten hinaus, ohne dass das Modell sie sieht: Das Modell schreibt
+die Mail-Datei mit `write`; dessen Argumente werden vor dem Ausführen zurückgewandelt (Abschnitt 3),
+in der Datei stehen also die echten Namen und Adressen. brain-mail antwortet dem Modell ohne
+Empfänger und ohne Text. Das Fenster zur Freigabe liest den Entwurf selbst über brain-mail und zeigt
+echte Werte. Anhänge sind Dateien auf dem Gerät und gehen mit echten Werten hinaus; eine Datei aus dem
+Ordner von brain-mail (Inhalt anderer Mails) oder von außerhalb der Ordner des Chats geht nur nach
+dem Blick des Nutzers im Fenster.
+
 ### 4.3 Ansichten im Chat (brain-setup 0.16.0, Stand Plugin 0.19.1)
 
 Wie die Wege der Ansichten (`brain-ansicht`, Formulare, KI-Applikationen) geprüft werden – geprüft am

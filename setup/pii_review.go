@@ -346,6 +346,13 @@ func (a *appServer) followEvents(s *ocService) {
 			a.broadcast(event{"faehigkeiten", nil})
 			continue
 		}
+		// A draft of Mail und Kalender waits for the user's approval (mail_ausgang.go).
+		if bytes.Contains(line, []byte(mailDraftEvent)) {
+			if mail := parseMailEvent(bytes.TrimSpace(line[5:])); mail != nil {
+				a.broadcast(event{"mail", mail})
+			}
+			continue
+		}
 		// »Automatisch schützen« masked new values: a short notice in the window.
 		if bytes.Contains(line, []byte(piiMaskedEvent)) {
 			if masked := parseMaskedEvent(bytes.TrimSpace(line[5:])); masked != nil {

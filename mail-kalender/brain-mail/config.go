@@ -23,6 +23,7 @@ type Config struct {
 	GraphTenant   string // "organizations" (work accounts), "consumers" (personal) or the tenant id
 	GraphClientID string
 	Dir           string // opencode's configuration folder
+	Raumliste     string // the address list of the rooms (Outlook), when not »Alle Räume« / »All Rooms«
 }
 
 // defaultClientID: Microsoft's public client "Microsoft Graph Command Line Tools" – for trying
@@ -40,8 +41,9 @@ func configDir() string {
 func loadConfig() Config {
 	c := Config{Dir: configDir()}
 	var central struct {
-		Quelle string `json:"quelle"`
-		Graph  struct {
+		Quelle    string `json:"quelle"`
+		Raumliste string `json:"raumliste"`
+		Graph     struct {
 			Tenant   string `json:"tenant"`
 			ClientID string `json:"clientId"`
 		} `json:"graph"`
@@ -62,6 +64,7 @@ func loadConfig() Config {
 	c.Quelle = strings.ToLower(pick("MAIL_QUELLE", central.Quelle))
 	c.GraphTenant = pick("MAIL_GRAPH_TENANT", central.Graph.Tenant)
 	c.GraphClientID = pick("MAIL_GRAPH_CLIENT_ID", central.Graph.ClientID)
+	c.Raumliste = pick("MAIL_RAUMLISTE", central.Raumliste)
 	if c.GraphTenant == "" {
 		c.GraphTenant = "organizations"
 	}

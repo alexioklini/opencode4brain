@@ -16,10 +16,17 @@
      "text": "Guten Morgen,\n\nbitte rufen Sie mich bis Donnerstag 16 Uhr zurück. Es geht um den Kontoauszug vom März, Stichwort Möwentarif.\n\nTobias Lerchenfeld"},
     {"nr": 4, "von_name": "Hausverwaltung Möwenweg", "von_adresse": "info@moewenweg.example.com", "betreff": "Wartung Aufzug am Freitag [ABN-MK]",
      "vor_stunden": 50, "ungelesen": false,
-     "text": "Sehr geehrte Mieterinnen und Mieter,\n\nam Freitag zwischen 8 und 12 Uhr wird der Aufzug gewartet.\n\nIhre Hausverwaltung Möwenweg (erfunden)"}
+     "text": "Sehr geehrte Mieterinnen und Mieter,\n\nam Freitag zwischen 8 und 12 Uhr wird der Aufzug gewartet.\n\nIhre Hausverwaltung Möwenweg (erfunden)"},
+    {"nr": 5, "von_name": "Ole Strandläufer", "von_adresse": "ole.strandlaeufer@example.com", "betreff": "Kreditvertrag Möwe Fischerei [ABN-MK]",
+     "vor_stunden": 20, "ungelesen": false, "anhaenge": ["Kreditvertrag-Moewe.pdf"],
+     "text": "Hallo,\n\nim Anhang der unterschriebene Kreditvertrag der Möwe Fischerei GmbH.\n\nGruß\nOle Strandläufer (erfunden)"},
+    {"nr": 6, "von_name": "Greta Sandvik", "von_adresse": "greta.sandvik@example.com", "betreff": "Abrechnung Q1 und Protokoll [ABN-MK]",
+     "vor_stunden": 30, "ungelesen": false, "anhaenge": ["Abrechnung-Q1.xlsx", "Protokoll-Kranich.docx"],
+     "text": "Guten Tag,\n\nanbei die Abrechnung für das erste Quartal und das Protokoll zum Projekt Kranich.\n\nFreundliche Grüße\nGreta Sandvik"}
   ],
   "termine": [
-    {"nr": 1, "betreff": "Kreditausschuss Musterfiliale [ABN-MK]", "beginn": "2031-03-11T09:00", "ende": "2031-03-11T10:30", "ort": "Raum Kranich"},
+    {"nr": 1, "betreff": "Kreditausschuss Musterfiliale [ABN-MK]", "beginn": "2031-03-11T09:00", "ende": "2031-03-11T10:30", "ort": "Raum Kranich",
+     "anhaenge_windows": ["Agenda-Kreditausschuss.docx"]},
     {"nr": 2, "betreff": "Kundentermin Familie Seegras [ABN-MK]", "beginn": "2031-03-11T14:00", "ende": "2031-03-11T15:00", "ort": "Filiale Seebrück"},
     {"nr": 3, "betreff": "Teamfrühstück [ABN-MK]", "beginn": "2031-03-12T08:00", "ende": "2031-03-12T09:00", "ort": "Teeküche"}
   ],

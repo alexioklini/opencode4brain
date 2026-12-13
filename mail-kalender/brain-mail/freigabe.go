@@ -18,6 +18,10 @@ package main
 //	         pruefen only, nothing of the mailbox.
 //	abnahme  the acceptance's preparation (abnahme/mail-kalender): only while the test fence is on
 //	         (sperre.go), so only the invented data.
+//	fenster  the window's approval of a draft (terminal, desktop app, Brain Agent: the plugin's
+//	         dialog, src/core.js mailOutbox, setup/mail_ausgang.go): the commands of the outbox
+//	         only – and `ausgang senden` only with it, never with a chat's release. Signed without
+//	         a subject; the model never has one (it cannot read the secret).
 //
 // A token lives at most freigabeMax; the plugin gives each command a fresh one of five minutes.
 
@@ -36,6 +40,8 @@ const (
 	freigabeEnv = "BRAIN_MAIL_FREIGABE"
 	freigabeMax = 15 * time.Minute
 	// the plugin's sentence (src/postfach.js POST_SKILL_OFF), word for word
+	// a waiting draft is sent by the user in the window (ausgang.go), not by a command of the model
+	approveOnly = "Gesendet wird ein wartender Entwurf nur vom Nutzer im Fenster (Senden). Nicht noch einmal versuchen."
 	freigabeAus = "Mail und Kalender ist in diesem Chat ausgeschaltet – der Nutzer kann es oben im Chat einschalten (Skills → Mail und Kalender)."
 )
 
@@ -83,7 +89,7 @@ func freigabeKind(c Config, getenv func(string) string, at time.Time) string {
 		if subject == "" {
 			return ""
 		}
-	case "setup", "abnahme":
+	case "setup", "abnahme", "fenster":
 	default:
 		return ""
 	}
@@ -99,17 +105,30 @@ func freigabeKind(c Config, getenv func(string) string, at time.Time) string {
 
 // checkFreigabe: nil when the command may run, else the plugin's sentence (exit code 5).
 func checkFreigabe(c Config, command string, getenv func(string) string, at time.Time) error {
+	// Sending what waits in the outbox is the user's click in the window, never the model's call.
+	approve := strings.HasPrefix(command, "ausgang senden")
+	outbox := command == "ausgang" || strings.HasPrefix(command, "ausgang ")
 	switch freigabeKind(c, getenv, at) {
 	case "chat":
+		if approve {
+			return fail("nicht-moeglich", "%s", approveOnly)
+		}
 		return nil
+	case "fenster":
+		if outbox {
+			return nil
+		}
 	case "setup":
 		if command == "zugriff" || command == "pruefen" {
 			return nil
 		}
 	case "abnahme":
-		if loadFence(c) != nil {
+		if loadFence(c) != nil && !approve {
 			return nil
 		}
+	}
+	if approve {
+		return fail("nicht-moeglich", "%s", approveOnly)
 	}
 	return fail("ausgeschaltet", "%s", freigabeAus)
 }
