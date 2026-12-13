@@ -773,3 +773,11 @@ def test_file_names_on_web_pages_are_no_mail_address(real_engine):
     masked = run(real_engine, "s", text, "full")
     assert "wappen@2x.png" in masked and "logo@3x.webp" in masked and "app@1.2.3.js" in masked
     assert "anna.berger@example-bank.at" not in masked and "[[EMAIL_ADDRESS_1]]" in masked
+
+
+def test_a_span_of_dates_is_no_phone_number(real_engine):
+    # the PII dialog of a chat (1.10.1): »09. – 06.01.2027« was masked as a phone number
+    text = "Urlaub 09. – 06.01.2027 und 02.01.–06.01.2027, erreichbar unter +43 2732 23555."
+    masked = run(real_engine, "s", text, "full")
+    assert "09. – 06.01.2027" in masked and "02.01.–06.01.2027" in masked
+    assert "2732 23555" not in masked

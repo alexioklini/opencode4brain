@@ -16,6 +16,8 @@ for Austrian and German formats.
 | `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
 | `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
 
+**Since 1.10.1 a date or a span of dates is no phone number:** `06.01.2027`, `09. – 06.01.2027`, `02.01.–06.01.2027` (a day.month. in it, or the shape of a span) are never `PHONE_NUMBER` unless they start with `+` or `00`.
+
 **Since 1.9.1 file names are no mail address:** `logo@2x.png`, `icon@3x.webp`, `app@1.2.3.js` (an extension of an image, script, style, font, media or office file after the `@` part) are never `EMAIL_ADDRESS` – web pages are full of them. `.py` and `.md` stay addresses (country domains).
 
 **Since 1.10.0 every type is switched in the web GUI** (page »Arten«, administration only): per type

@@ -135,6 +135,7 @@ Welche Stufe ein Text bekommt:
 | Ergebnis von `edit`, `write`, `patch`, `glob`, `list`, Todo, Skill | nur Bekanntes |
 | Ergebnis aller anderen Werkzeuge (`bash`/`shell`, `grep`, MCP-Werkzeuge …) | schnell |
 | Dateinamen wie `logo@2x.png`, `app@1.2.3.js` sind nie eine E-Mail-Adresse (Dienst 1.9.1) | – |
+| Datum oder Zeitraum wie `06.01.2027`, `09. – 06.01.2027` ist nie eine Telefonnummer (Dienst 1.10.1) | – |
 | Fehlermeldung eines Werkzeugs | schnell |
 | Texte, in denen mehr als 400 000 Zeichen noch nie geprüft wurden | schnell statt voll; Stücke, deren Namen schon bekannt sind (vorab geprüft oder früher gelesen), zählen nicht mit |
 

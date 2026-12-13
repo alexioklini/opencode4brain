@@ -99,3 +99,12 @@ def test_file_names_are_noise_for_mail_but_addresses_are_not():
     for raw in ("anna@firma.at", "info@bank.com", "x@studio.md", "dev@python.py"):
         assert not nz.is_noise(raw, "EMAIL_ADDRESS"), raw
     assert not nz.is_noise("wappen@2x.png", "PERSON")
+
+
+def test_dates_and_date_spans_are_no_phone_numbers():
+    from pii_vault import normalize as nz
+    for raw in ("09. – 06.01.2027", "02.01.–06.01.2027", "06.01.2027", "6.1.27", "02.01. - 06.01."):
+        assert nz.is_noise(raw, "PHONE_NUMBER"), raw
+    for raw in ("+43 2732 23555", "0664 1234567", "0043.662.123456", "+43.1.234.56.78", "(0662) 87 45 12"):
+        assert not nz.is_noise(raw, "PHONE_NUMBER"), raw
+    assert not nz.is_noise("06.01.2027", "DATE_OF_BIRTH")

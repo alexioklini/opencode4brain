@@ -419,12 +419,22 @@ FILE_NOT_MAIL_RE = re.compile(
     r"mp4|webm|mp3|wav|ogg|zip|gz|tgz|wasm|txt|csv|pdf|docx?|xlsx?|pptx?)$", re.I)
 
 
+# »09. – 06.01.2027«, »02.01.–06.01.2027«, »06.01.2027«: a date or a span of dates, not a phone
+# number (1.10.1, the PII dialog of a chat). A real number with dots starts with + or 00, or has no
+# day.month. in it.
+DATE_NOT_PHONE_RE = re.compile(r"(?<!\d)(?:0?[1-9]|[12]\d|3[01])\.\s*(?:0?[1-9]|1[0-2])\.\s*(?:\d{4}|\d{2})?(?!\d)")
+DATE_SPAN_RE = re.compile(r"^\d{1,2}\.\s*(?:\d{1,2}\.\s*)?[-–—]\s*\d{1,2}\.")
+
+
 def is_noise(raw: str, entity_type: str) -> bool:
     """Findings that are never worth a question: stop words, posting codes, fragments."""
     clean = collapse_space(raw)
     if len(clean) < 2 or TOKEN_RE.search(clean) or "[[" in clean or "]]" in clean:
         return True
     if entity_type == "EMAIL_ADDRESS" and FILE_NOT_MAIL_RE.search(clean):
+        return True
+    if entity_type == "PHONE_NUMBER" and not re.match(r"\s*(?:\+|00)", clean) and (
+            DATE_NOT_PHONE_RE.search(clean) or DATE_SPAN_RE.match(clean)):
         return True
     if TAX_POSTING_CODE_RE.match(clean):
         return True
