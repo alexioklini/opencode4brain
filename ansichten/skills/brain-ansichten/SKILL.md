@@ -12,7 +12,7 @@ The Brain-Agent app draws a view from JSON made of fixed blocks – no HTML, no 
 A view when it helps the user to see or decide:
 - comparisons (offers, options, before and after),
 - numbers in quantity (lists, sums, trends, deadlines),
-- details missing for the task → a form the user fills in,
+- details missing for the task → a form the user fills in; its inputs start EMPTY – no `value` the user has not given (no guessed amount, rate or term),
 - an action with several steps → show what will happen and let the user confirm first,
 - drafts the user checks (letter, mail, text block).
 

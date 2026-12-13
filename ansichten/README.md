@@ -99,4 +99,4 @@ Eigene Version und eigene Tags `ansichten-vX.Y.Z`; Manifest-Eintrag
 `git+https://github.com/alexioklini/opencode4brain.git#ansichten-vX.Y.Z::path:ansichten`.
 Stand 1.0.0: nicht released.
 
-**1.0.4** (13.12.2026): »Erstelle ein Dashboard / eine Übersicht …« heißt eine Ansicht im Chat, keine HTML- oder Bilddatei (Canto 4 schrieb sonst eine HTML-Seite; win-test, Beta 133). Der Skill infografik verweist für Dashboards und Tabellen im Chat auf brain-ansichten.
+**1.0.4** (13.12.2026): »Erstelle ein Dashboard / eine Übersicht …« heißt eine Ansicht im Chat, keine HTML- oder Bilddatei (Canto 4 schrieb sonst eine HTML-Seite; win-test, Beta 133). Der Skill infografik verweist für Dashboards und Tabellen im Chat auf brain-ansichten. Ein Formular für fehlende Angaben beginnt leer (Rhapsody füllte Betrag, Zins und Laufzeit selbst vor; beide VMs).
