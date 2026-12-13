@@ -43,7 +43,7 @@ Dateien nach `C:\Users\Public\abn-last` bzw. `/Users/Shared/abn-last` und nach
 
 Windows zuerst Outlook mit dem Profil starten: Outlook schließen, `schtasks /run /tn BrainLastOutlook`
 (`ol.cmd /profile Brain-Last`); danach zurück: Outlook schließen, `schtasks /run /tn BrainOutlookStandard`
-(`ol.cmd`, Standardprofil). Beide Aufgaben sind in win-test angelegt. Dann im Gast:
+(`ol.cmd`, Standardprofil). Beide Aufgaben sind in win-test angelegt, ohne Zeitauslöser (seit 13.12.2026; nur `schtasks /run`). Dann im Gast:
 
     python messen.py --laeufe 3
 

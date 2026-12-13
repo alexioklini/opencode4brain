@@ -92,6 +92,12 @@ picks the mode per text.
   Beispiel`, `Ansprechpartnerin: Eva Huber`, Sachbearbeiter, Relationship manager …), the role
   stays readable. A finding that starts with „Grüßen“, „Grüße“ or „Regards“ is dropped (spaCy took
   „Grüßen“ in „Mit freundlichen Grüßen“ for an organisation).
+- **Surnames in subjects** (since 1.7.5): the surname behind a meeting word (`Workshop Kofler`,
+  `Kundentermin Bergmayr [ABN-MK]`, `Termin mit Frau Haslinger`) or at the end of a short subject, table
+  cell or list line (`Kreditantrag Tschernutter`) is a `PERSON` alone; the subject stays readable. Rooms,
+  branches and projects (`Raum Kranich`), English terms (`SQL Server`), hyphenated words and German compound
+  nouns (`Kontoführung Girokonto`) are no person. In 4,920 invented subjects the surname alone was found
+  in 85 % (before 43 %); the repository documents show no new finding but one real surname (detection rules 11).
 - **»Automatisch schützen«** (since 1.7.0): `POST /v1/anonymize` with `"auto": true` asks nobody
   and masks every new value; a Fehlalarm of a team or of all does not hold in that chat (the
   owner's and the chat's own decisions do), and a new team or global rule does not unmask a value

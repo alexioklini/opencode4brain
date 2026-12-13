@@ -644,3 +644,20 @@ def test_without_times_keeps_the_name_and_drops_the_time():
                        ("um 14 Uhr Salzburg", "Salzburg"), ("Wien (14:00)", "Wien"), ("Vienna 4 pm", "Vienna"),
                        ("14.30 Uhr Graz", "Graz"), ("Raum 2", "Raum 2"), ("Kofler", "Kofler")):
         assert without_times(text) == rest, text
+
+
+def test_a_surname_behind_a_meeting_word_or_a_subject_is_a_person_alone(detector):
+    # 1.7.5: in invented subjects of the load data (»Kundentermin Bergmayr [ABN-MK]«) the model missed
+    # about half of the surnames and took others for a company or a place, the subject included
+    # (»Kundentermin Kranawetter« as one company). The surname alone is the person now.
+    found = lambda text: [(f.entity_type, f.text) for f in detector.analyze(text, "full")]
+    for text, name in (("Kundentermin Bergmayr [ABN-MK]", "Bergmayr"), ("Workshop Kofler", "Kofler"),
+                       ("Teamrunde Wimmer [ABN-MK]", "Wimmer"), ("Kreditantrag Tschernutter", "Tschernutter"),
+                       ("| 14:00 | Beratung Baufinanzierung Pichler | Raum Kranich |", "Pichler"),
+                       ('"betreff": "Mittagspause Gruber [ABN-MK]",', "Gruber")):
+        assert found(text) == [("PERSON", name)], text
+    # rooms, places, products, test teams and English terms stay what they are
+    for text in ("Raum Kranich", "Filiale Seebrück", "SQL Server", "Code Mode", "Abnahme Kreditbuch",
+                 "„Kontoführung Girokonto“", "Abweichungen Wiki-Plugin", "Termin Freitag", "Telefonat Vorstand"):
+        assert [f for f in found(text) if f[0] == "PERSON"] == [], text
+    assert ("PERSON", "Kranich") not in found("Kundentermin Kranich Leasing")

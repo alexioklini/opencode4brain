@@ -386,6 +386,62 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
     return True
 
 
+# The word for a meeting in a subject or calendar line, also in compounds (Kundentermin,
+# Mitarbeitergespräch, Teamrunde); a name often follows it (since 1.7.5).
+MEETING_WORD_RE = re.compile(r"(?:[A-ZÄÖÜ][a-zäöüß]*(?:termin|gespräch|runde|telefonat|besprechung|treffen|beratung|"
+                             r"abstimmung|rückruf|übergabe|einladung|schulung|essen)|Termin|Gespräch|Telefonat|"
+                             r"Besprechung|Treffen|Beratung|Abstimmung|Rückruf|Übergabe|Einladung|Workshop|Meeting|"
+                             r"Call|Interview|Coaching|Feedback|Onboarding|Jour-?fixe|Review|Sync)")
+ADDRESS_ONLY_RE = re.compile(r"(?:Herrn?|Frau|Hr|Fr|Dr|Mag|Prof)\.?")
+NO_NAME_WORDS = frozenset("montag dienstag mittwoch donnerstag freitag samstag sonntag januar februar märz april mai "
+                          "juni juli august september oktober november dezember jänner feber online intern extern "
+                          "team vorstand abteilung kunde kunden bank filiale raum büro projekt".split())
+
+# Words that open a subject with the name of a thing, a room or a place behind them, not a person:
+# »Raum Kranich«, »Filiale Seebrück«, »Projekt Kormoran«.
+THING_WORDS = frozenset("abnahme raum besprechungsraum sitzungsraum filiale standort büro projekt produkt abteilung team "
+                        "ort stadt gemeinde bezirk land straße gasse platz firma konto depot fonds kategorie "
+                        "ordner datei version modell system server programm plugin skill".split())
+SEGMENT_OPEN = frozenset(['"', "'", "„", "»", "|", ":", "(", "[", "-", "*", "•", "–", ">", "#"])
+SEGMENT_CLOSE = frozenset(['"', "'", "“", "«", "|", ",", ";", "(", "[", ")", "–", "-", ".", "!", "?", ":"])
+
+TOPIC_WORD_RE = re.compile(r"[A-ZÄÖÜ][A-Za-zäöüß]*(?:-[A-ZÄÖÜa-zäöüß]+)*")
+NAME_TOKEN_RE = re.compile(r"[A-ZÄÖÜ][a-zäöüßé]{2,}(?:-[A-ZÄÖÜ][a-zäöüßé]+)?")
+# The ending of a German (or borrowed) noun: »Mittagspause«, »Reisekosten«, »Compliance« open a
+# subject even where the model takes them for a name. First names hardly end like this.
+NOUN_END_RE = re.compile(r"(?:ung|heit|keit|schaft|tion|sion|ität|nis|tum|ment|ismus|ance|ence|pause|kosten|runde|"
+                         r"termin|gespräch|ausschuss|bericht|antrag|plan|vertrag|wechsel|zeit|buchung|wartung|"
+                         r"erinnerung|angebot|depot|liste|frage|rechnung|auftrag|meldung|prüfung|sitzung|fixe|buch|konto|bank|knöpfen?|"
+                         r"handbuch|karte|vertrag|kredit|daten|status)$")
+
+
+
+def _topic_like(text: str) -> bool:
+    """A meeting word or a word with the ending of a noun: part of a subject, not of a name."""
+    return MEETING_WORD_RE.fullmatch(text) is not None or NOUN_END_RE.search(text.lower()) is not None
+
+
+def _segment_start(tokens, i) -> bool:
+    """The token opens a line, a table cell, a list item or a quoted value."""
+    if i == 0:
+        return True
+    before = tokens[i - 1]
+    return before.is_space and "\n" in before.text or before.text in SEGMENT_OPEN or before.text_with_ws.endswith("\n")
+
+
+def _segment_end(tokens, j) -> bool:
+    """Nothing but the end of the line, of the cell or of the value follows."""
+    return j >= len(tokens) or "\n" in tokens[j].text or tokens[j].text in SEGMENT_CLOSE or tokens[j - 1].text_with_ws.endswith("\n")
+
+
+def _name_token(token) -> bool:
+    """A word that can be a surname behind a meeting word: capitalised, letters only (a hyphen
+    inside allowed), and a proper noun to the model or one it does not know."""
+    text = token.text
+    return (NAME_TOKEN_RE.fullmatch(text) is not None and not _topic_like(text)
+            and text.lower() not in NO_NAME_WORDS and (token.pos_ == "PROPN" or token.is_oov))
+
+
 LEAD_WORD_RE = re.compile(r"[ \t,;:.!/\-]*([^\W\d_]+)[ \t,;:.!/\-]*")
 STREET_TOKEN_RE = re.compile(r"[A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]*(?i:" + STREET_END + r")")
 STREET_TAIL_RE = re.compile(r"(?:^|[ \t]+)" + STREET_TOKEN_RE.pattern + r"[ \t]*$")
@@ -658,7 +714,10 @@ class Detector:
             if lang not in present:
                 continue
             score = 0.85 if index == 0 else 0.8
-            ents = [(ent, False) for ent in self.nlp_engine.process_text(chunk, lang).tokens.ents]
+            doc = self.nlp_engine.process_text(chunk, lang).tokens
+            ents = [(ent, False) for ent in doc.ents]
+            if lang == "de":
+                results += self._after_meeting(doc)
             if lowered is not None:
                 ents += [(ent, True) for ent in self.nlp_engine.process_text(lowered, lang).tokens.ents
                          if ODD_WORD_RE.search(chunk[ent.start_char:ent.end_char])]
@@ -730,6 +789,66 @@ class Detector:
                                                     recognition_metadata={"ner": True, "lower_name": lower_name,
                                                                           "wrapped": wrapped}))
         return results
+
+    def _english(self, word: str) -> bool:
+        """An English word ("Server", "Mode", "Secret"): the English model has a vector for it in lower case."""
+        model = getattr(self.nlp_engine, "nlp", {}).get("en")
+        return model is not None and model.vocab.has_vector(word.lower())
+
+    def _after_meeting(self, doc) -> list[RecognizerResult]:
+        """»Workshop Kofler«, »Kundentermin Bergmayr [ABN-MK]«, »Termin mit Frau Haslinger«: the
+        surname behind the word for a meeting in a subject or a calendar line (since 1.7.5). Alone the
+        model missed half of them and took a tenth for a company or a place (»Kundentermin
+        Kranawetter« as one company), the subject next to it included. Kept: one or two capitalised
+        words of letters that the model reads as a proper noun or does not know, with no further
+        capitalised word behind them (»Kranich Leasing« is a company); between the meeting word and
+        the name at most »mit«/»bei«/»für«, a form of address and up to two known nouns of the topic
+        (»Beratung Baufinanzierung Pichler«). Weekdays, months and known nouns are no names."""
+        out = []
+        tokens = list(doc)
+        places = {t.i for ent in doc.ents if ent.label_ in ("LOC", "GPE") for t in ent if not t.is_oov}
+        persons = {t.i for ent in doc.ents if ent.label_ == "PER" for t in ent}
+        for i, tok in enumerate(tokens):
+            meeting = MEETING_WORD_RE.fullmatch(tok.text) is not None
+            # The first word of a short subject (»Kreditantrag Tschernutter«, a table cell, a line of
+            # a list, a value in quotes) leads to a name just as well, when the name ends the subject.
+            subject = (not meeting and i + 1 < len(tokens) and _segment_start(tokens, i)
+                       and tok.pos_ in ("NOUN", "PROPN", "X") and TOPIC_WORD_RE.fullmatch(tok.text) is not None
+                       and tok.text.lower() not in THING_WORDS and not self._english(tok.text)
+                       and (not _name_token(tok) or _topic_like(tok.text)))
+            if not meeting and not subject:
+                continue
+            j, topic = i + 1, 0
+            if j < len(tokens) and tokens[j].text.lower() in ("mit", "bei", "für", "von"):
+                j += 1
+            if j < len(tokens) and ADDRESS_ONLY_RE.fullmatch(tokens[j].text):
+                j += 1
+            while (topic < 2 and j < len(tokens)
+                   and (tokens[j].pos_ == "NOUN" and not tokens[j].is_oov or _topic_like(tokens[j].text))
+                   and tokens[j].text[:1].isupper() and j + 1 < len(tokens) and tokens[j + 1].text[:1].isupper()):
+                j, topic = j + 1, topic + 1
+            names = []
+            # »Wimmer« is a noun to the model, but a person in its own reading of the line
+            while j < len(tokens) and len(names) < 2 and (_name_token(tokens[j]) or tokens[j].i in persons
+                                                            and NAME_TOKEN_RE.fullmatch(tokens[j].text)
+                                                            and tokens[j].text.lower() not in NO_NAME_WORDS
+                                                            and not _topic_like(tokens[j].text)):
+                names.append(tokens[j])
+                j += 1
+            if not names or j < len(tokens) and tokens[j].text[:1].isupper() and tokens[j].is_alpha:
+                continue
+            # »Termin Linz«: a place the model knows stays the model's place
+            if any(t.i in places for t in names):
+                continue
+            if subject and not _segment_end(tokens, j):
+                continue
+            # »SQL Server«, »Code Mode«, »Wiki-Plugin«: an English word or a compound with a hyphen is
+            # a thing, unless the model itself read the word as part of a person
+            if any("-" in t.text or self._english(t.text) and t.i not in persons for t in names):
+                continue
+            out.append(RecognizerResult("PERSON", names[0].idx, names[-1].idx + len(names[-1].text), 0.7,
+                                        recognition_metadata={"ner": False, "after_meeting": True}))
+        return out
 
     def _stretches(self, chunk: str) -> list[tuple[int, str]]:
         """(start, language) of every line; a long line is cut at spaces into stretches of up to 320 characters."""
