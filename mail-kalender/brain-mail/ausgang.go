@@ -121,7 +121,7 @@ var draftKeys = map[string]string{
 	"teilnehmer": "teilnehmer", "attendees": "teilnehmer", "einladen": "teilnehmer",
 	"räume": "raeume", "raeume": "raeume", "raum": "raeume", "rooms": "raeume", "room": "raeume", "ressourcen": "raeume",
 	"ganztags": "ganztags", "ganztägig": "ganztags", "ganztaegig": "ganztags",
-	"kalender": "kalender",
+	"kalender":    "kalender",
 	"ohne-anhang": "ohne", "ohneanhang": "ohne",
 }
 

@@ -65,15 +65,19 @@ Ausgang liegt unter `<Cache>/opencode4brain/mail/ausgang/<id>.json` (Modus 600, 
 Client-Seite: `freigabeliste.go`. Router-Seite: Branch `mail-freigabeliste` im Router-Repo
 (Tabelle `mail_allow` mit Audit-Log, Endpunkte unten, Seite »Mail-Freigabeliste« im Router-GUI).
 
-**Lesen (Gerät):** `GET https://<Router>/v1/mail/freigabeliste`, Header `Authorization: Bearer
-<Geräteschlüssel>` (`<config>/llmrouter.key`) und `x-user-token: <Nutzerschlüssel>`
-(`<config>/nutzer.key`).
+**Lesen (Gerät):** `GET <llmrouter.url>/mail/freigabeliste?nonce=<32 Hex-Zeichen, je Anfrage neu>`,
+Header `Authorization: Bearer <Geräteschlüssel>` (`<config>/llmrouter.key`) und `x-user-token:
+<Nutzerschlüssel>` (`<config>/nutzer.key`). Über das LAN (`http://…:8424/v1`) und über den Tunnel
+(HTTPS) gleich.
 
 ```json
 {"eintraege": [{"art": "domain", "wert": "firma.example"},
                {"art": "adresse", "wert": "partner@kanzlei.example", "team": "7"},
                {"art": "domain", "wert": "*.firma.example"}],
- "stand": "2026-12-13T10:00:00Z"}
+ "stand": "2026-12-13T10:00:00Z",
+ "nutzer": "<sha256 hex von nutzer.key>", "nonce": "<wie angefragt>",
+ "ausgestellt": 1800000000, "gueltig_bis": 1800000300,
+ "signatur": "<base64, Ed25519>", "schluessel": "<Erkennungszeichen>"}
 ```
 
 - Wirksam ist die Vereinigung aus den **globalen** Einträgen (ohne `team`) und denen **aller Teams
@@ -83,17 +87,55 @@ Client-Seite: `freigabeliste.go`. Router-Seite: Branch `mail-freigabeliste` im R
 - brain-mail fragt bei jedem Senden neu (6 s), speichert nichts und **schließt bei jedem Fehler**:
   keine Liste, nicht erreichbar, nicht gültig → alles wartet auf das Fenster.
 
-**Wer die Liste liefern darf.** Das Modell kann `llmrouter.url`, `nutzer.key`, `llmrouter.key` und
-die Umgebung von brain-mail schreiben. Deshalb:
+**Signierte Liste.** Das Modell kann `llmrouter.url`, `nutzer.key`, `llmrouter.key` und die Umgebung
+von brain-mail schreiben. Deshalb glaubt brain-mail einer Antwort nur ihre Signatur:
 
-- Die erlaubten Router stehen **im Programm**: `build.mjs` übernimmt `BRAIN_MAIL_ROUTER`
-  (`https://host[:port]`, mehrere mit Komma) als `-X main.routerOrigins=…`, so wie die Version.
-  Ohne diese Angabe bricht der Bau ab; `--ohne-router` baut ein Programm, das nie direkt sendet.
-- `llmrouter.url` muss genau einen dieser Router nennen (Schema, Host, Port), sonst gilt »keine
-  Liste«. Nur HTTPS; ein Gerät mit `http://…:8424/v1` im LAN sendet nie direkt.
-- Normale Zertifikatsprüfung des Systems (Schlüsselbund bzw. Windows-Zertifikatsspeicher), keine
-  Weiterleitung wird verfolgt (auch nicht zum selben Host).
-- Gefälschte Schlüssel nützen nichts: der echte Router weist sie ab (`401` → keine Liste).
+- Der Router signiert jede Antwort mit Ed25519. Der private Schlüssel liegt in
+  `~/.llm-router/mail-liste.key` (Modus 600). Er entsteht beim ersten Start, wird nie ausgegeben
+  und steckt in keinem Export (Router: `router/mail_sign.py`, `docs/mail-freigabeliste.md`).
+- **Signierte Bytes** (UTF-8, Zeilen mit `\n`, kein `\n` am Ende):
+
+  ```
+  brain-mail-freigabeliste v1
+  nutzer <sha256 hex des Nutzerschlüssels>
+  nonce <nonce der Anfrage>
+  ausgestellt <Unix-Sekunden>
+  gueltig_bis <Unix-Sekunden>
+  <art>\t<wert>\t<team>      je Eintrag, in der Reihenfolge der Antwort, team "" = global
+  ```
+
+  Ein Wert mit Tabulator oder Zeilenumbruch macht die Antwort ungültig. Gemeinsamer Testvektor:
+  `freigabeliste_test.go` `TestSignedListVectorOfTheRouter` und im Router `tests/test_mail_sign.py`
+  (Seed `00 01 … 1f`, Go und Python ergeben dieselbe Signatur).
+- **brain-mail prüft**, dass:
+  - die Signatur zu einem der eingebauten öffentlichen Schlüssel passt (`-X main.listKeys=…`,
+    höchstens zwei für den Wechsel);
+  - `nonce` die eben gesendete ist (keine wiederholte alte Antwort);
+  - `nutzer` = sha256 des eigenen `nutzer.key` (keine Liste einer anderen Person);
+  - `0 < gueltig_bis − ausgestellt ≤ 300` s und die Uhr des Geräts mit höchstens **60 s**
+    Abweichung im Fenster liegt;
+  - die Liste nicht zu weit ist (unten).
+
+  Jeder Fehler ergibt »ungueltig«, alles wartet. Keine Weiterleitung wird verfolgt; HTTPS mit der
+  normalen Zertifikatsprüfung, HTTP ebenso erlaubt, denn die Signatur trägt.
+- **Bau:** `BRAIN_MAIL_LISTE_SCHLUESSEL=<base64>[,<base64>] node build.mjs` in `mail-kalender/`.
+  Ohne die Angabe bricht der Bau ab; `--ohne-direktversand` baut ein Programm, das nie direkt
+  sendet. Öffentliche Schlüssel sind nicht geheim, die Adresse des Routers steht nicht im Repo.
+  `brain-mail selbsttest` meldet `direktversand: true|false`.
+
+**Ausrollen**
+
+1. Router mit Branch `mail-freigabeliste` (0.1.301) auf den M4. Beim Start entsteht
+   `~/.llm-router/mail-liste.key`.
+2. Auf dem M4 im Router-Repo `.venv/bin/python -m router.main mail-schluessel`. Ausgegeben werden
+   der öffentliche Schlüssel und das Erkennungszeichen, nie der private Schlüssel.
+3. brain-mail mit `BRAIN_MAIL_LISTE_SCHLUESSEL=<öffentlicher Schlüssel> node build.mjs` bauen.
+4. Auf der Seite »Mail-Freigabeliste« das Erkennungszeichen vergleichen und die Einträge setzen.
+
+**Schlüssel wechseln:** einen neuen Schlüssel erzeugen (Ablauf in `docs/mail-freigabeliste.md`
+des Routers). brain-mail mit `<neu>,<alt>` bauen und verteilen, dann im Router den neuen
+Schlüssel einsetzen, später brain-mail nur noch mit `<neu>`. Geht der Schlüssel verloren, wartet
+jede Mail auf die Freigabe, bis brain-mail mit dem neuen gebaut ist.
 
 **Zu weite Listen** weist brain-mail als Ganzes ab (Grund »ungueltig«, alles wartet):
 
@@ -123,12 +165,15 @@ Teamverantwortliche und Nutzer können die Liste **nicht** ändern. Im Router-GU
 
 | Eingabe | Kann das Modell sie fälschen? |
 |---|---|
-| Erlaubte Router (`routerOrigins`) | Nein: beim Bau ins Programm geschrieben. Das Programm selbst liegt in `~/.brain-setup`; ein ausgetauschtes Programm bekäme keine Freigabe (s. u.). |
-| `llmrouter.url` | Schreibbar, aber nur wirksam, wenn es einen erlaubten Router nennt. |
-| TLS | Zertifikatsprüfung des Systems. `HTTPS_PROXY` kann die Abfrage nur scheitern lassen. `SSL_CERT_FILE` gilt unter macOS und Windows nicht. Eine eigene Stammzertifizierungsstelle verlangt dort eine Bestätigung des Nutzers (Passwort bzw. Rückfrage von Windows). |
-| `llmrouter.key`, `nutzer.key` | Lesen sperrt das Plugin (`src/zugang.js`). Ein falscher Wert führt zu `401` und damit zu keiner Liste. Mit dem echten Schlüssel liefert der Router nur die Liste dieser Person. |
+| Öffentliche Schlüssel (`listKeys`) | Nein: beim Bau ins Programm geschrieben, höchstens zwei. Das Programm liegt in `~/.brain-setup`. Ersetzt das Modell es, bekommt das neue Programm keine Freigabe des Chats (`brain-mail.key`). |
+| Privater Schlüssel des Routers | Liegt nur auf dem M4 (`mail-liste.key`, Modus 600); kein Endpunkt und kein Export gibt ihn heraus. |
+| `llmrouter.url` | Schreibbar, auch auf einen eigenen Router. Ohne den privaten Schlüssel kann der keine gültige Signatur liefern, also gibt es keine Liste. |
+| Antwort des Routers | Nur mit gültiger Signatur. Gebunden an die `nonce` dieser Anfrage (keine Wiederholung), an diese Person (sha256 von `nutzer.key`) und an höchstens 5 Minuten (±60 s Uhrenabweichung). Ein geänderter oder zusätzlicher Eintrag bricht die Signatur. |
+| Uhr des Geräts | Eine verstellte Uhr macht frische Antworten ungültig. Eine alte Antwort kann sie trotzdem nicht wieder gültig machen, weil jede Anfrage eine neue `nonce` hat. |
+| Netz (HTTP im LAN, `HTTPS_PROXY`) | Mitlesen oder Umleiten ändert nichts an der Signatur. Wer dazwischen sitzt, kann die Abfrage nur scheitern lassen; dann wartet alles. |
+| `llmrouter.key`, `nutzer.key` | Lesen sperrt das Plugin (`src/zugang.js`). Ein falscher Wert führt zu `401` beim Router oder zu einem anderen `nutzer`-Hash, also keiner Liste. Mit dem echten Schlüssel liefert der Router nur die Liste dieser Person. |
 | `XDG_CONFIG_HOME` (Konfigurationsordner) | Verschiebt nur, wo die drei Dateien gelesen werden; es gilt dasselbe wie oben. |
-| Inhalt der Liste | Nur vom echten Router; nur der Router-Admin pflegt sie; zu weite Listen werden abgewiesen. |
+| Inhalt der Liste | Nur vom Router signiert; nur der Router-Admin pflegt sie; zu weite Listen werden auch signiert abgewiesen. |
 | Empfänger | Liest brain-mail aus Outlook bzw. Mail nach dem Auflösen (`Prepare`), nicht aus der Mail-Datei, und prüft jeden einzelnen. Offen: Eine Exchange-Verteilerliste mit einer Adresse auf der Liste zählt als eine Adresse; ihre Mitglieder sieht brain-mail nicht. |
 | Anhänge | Ordnerliste `BRAIN_MAIL_ORDNER` mit `brain-mail.key` signiert. Liegt eine Datei außerhalb oder im Ordner von brain-mail, wartet der Entwurf. |
 | Freigabe-Token (Chat) | Mit `brain-mail.key` signiert; das Modell kann den Schlüssel nicht lesen. Ohne Token läuft kein Schreibbefehl. |
@@ -215,8 +260,10 @@ Ruft das Modell `ausgang zeigen <id>` auf, öffnet sich das Fenster erneut.
 ## 9. Offen
 
 - **Router:** Branch `mail-freigabeliste` ausrollen; dann die Abnahmefälle `direkt-senden-*`.
-- **Geräte im LAN** (`http://…:8424/v1`) senden nie direkt; dafür braucht `llmrouter.url` die
-  HTTPS-Adresse des Routers.
+- **Ausrollen:** Schlüssel auf dem M4 erzeugen, brain-mail mit `BRAIN_MAIL_LISTE_SCHLUESSEL` bauen
+  (Abschnitt 4).
+- Ed25519 im Router ist reines Python und nicht zeitkonstant; über das Netz nicht messbar, aber
+  `cryptography` wäre besser, falls der Router je diese Abhängigkeit bekommt.
 - Exchange-Verteilerlisten: Mitglieder werden nicht einzeln geprüft.
 - **Auf den VMs prüfen:** AppleScript zum Senden (Mail fragt evtl. nach Automation), Weiterleiten mit
   Anhängen in Mail, `Respond` in Outlook, Outlook-Sicherheitsabfrage »Ein Programm versucht, E-Mails

@@ -1,52 +1,124 @@
 package main
 
 import (
-	"crypto/tls"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
-// Invented data only: *.example domains, made-up keys.
+// Invented data only: *.example domains, made-up keys and tokens.
 
-func listRouter(t *testing.T, body string, seen *[]*http.Request) *httptest.Server {
+// The vector shared with the router (llm-router tests/test_mail_sign.py): seed 00 01 … 1f.
+const (
+	vectorPublic    = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
+	vectorToken     = "lru-person-erfunden"
+	vectorNutzer    = "0dc63f8bc63f1a2294e43d173484746dfaca20c28a30cb9d19d7410f5c6754c4"
+	vectorNonce     = "n0nce-erfunden-0123456789"
+	vectorSignature = "y40DLdP/c2AJ1M43o+bwvSe0LkLvDXV0e1SS+4+QXIPL3HDco0YrEtj1712NjIHLFMvWj3qYZ72PL9Sl81KpDg=="
+)
+
+var vectorEntries = []allowEntry{{Art: "domain", Wert: "firma.example"}, {Art: "domain", Wert: "*.bank.example"},
+	{Art: "adresse", Wert: "partner@kanzlei.example", Team: "7"}}
+
+func seedKey(n byte) ed25519.PrivateKey {
+	seed := make([]byte, 32)
+	for i := range seed {
+		seed[i] = byte(i) + n
+	}
+	return ed25519.NewKeyFromSeed(seed)
+}
+
+func pubOf(k ed25519.PrivateKey) string {
+	return base64.StdEncoding.EncodeToString(k.Public().(ed25519.PublicKey))
+}
+
+func TestSignedListVectorOfTheRouter(t *testing.T) {
+	key := seedKey(0)
+	if pubOf(key) != vectorPublic || userHash(vectorToken) != vectorNutzer {
+		t.Fatalf("public %s, user %s", pubOf(key), userHash(vectorToken))
+	}
+	msg, ok := signedBytes(vectorNutzer, vectorNonce, 1800000000, 1800000300, vectorEntries)
+	want := "brain-mail-freigabeliste v1\nnutzer " + vectorNutzer + "\nnonce " + vectorNonce + "\nausgestellt 1800000000\n" +
+		"gueltig_bis 1800000300\ndomain\tfirma.example\t\ndomain\t*.bank.example\t\nadresse\tpartner@kanzlei.example\t7"
+	if !ok || string(msg) != want {
+		t.Fatalf("%q", msg)
+	}
+	// Ed25519 is deterministic: Go signs exactly what the router's Python signed
+	if got := base64.StdEncoding.EncodeToString(ed25519.Sign(key, msg)); got != vectorSignature {
+		t.Fatalf("signature %s", got)
+	}
+	body, _ := json.Marshal(map[string]any{"eintraege": vectorEntries, "nutzer": vectorNutzer, "nonce": vectorNonce,
+		"ausgestellt": 1800000000, "gueltig_bis": 1800000300, "signatur": vectorSignature, "stand": nil, "schluessel": "5647 5AA7 5463 474C"})
+	pub, _ := base64.StdEncoding.DecodeString(vectorPublic)
+	entries, why := verifyAnswer(body, []ed25519.PublicKey{pub}, vectorNonce, vectorToken, time.Unix(1800000100, 0))
+	if why != "" || len(entries) != 3 || entries[2].Team != "7" {
+		t.Fatalf("%q %+v", why, entries)
+	}
+	if _, ok := signedBytes("x", "y", 1, 2, []allowEntry{{Art: "domain", Wert: "a\tb.example"}}); ok {
+		t.Fatal("a tab in a value")
+	}
+}
+
+// fakeRouter: answers like the router – signed with key for the nonce and the user token of the
+// request, at the device's time; change alters the answer before it is sent (forging, replaying …).
+type fakeRouter struct {
+	srv    *httptest.Server
+	mu     sync.Mutex
+	key    ed25519.PrivateKey
+	list   []allowEntry
+	change func(a map[string]any)
+	seen   []*http.Request
+}
+
+func newFakeRouter(t *testing.T, key ed25519.PrivateKey, list []allowEntry) *fakeRouter {
 	t.Helper()
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if seen != nil {
-			*seen = append(*seen, r)
-		}
+	f := &fakeRouter{key: key, list: list}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.seen = append(f.seen, r)
 		if r.URL.Path != "/v1/mail/freigabeliste" {
 			w.WriteHeader(404)
 			return
 		}
-		w.Write([]byte(body))
+		f.answer(w, r.URL.Query().Get("nonce"), r.Header.Get("x-user-token"), now().Unix())
 	}))
-	t.Cleanup(srv.Close)
-	return srv
+	t.Cleanup(f.srv.Close)
+	return f
 }
 
-// pinned: brain-mail as built with origins, trusting the given test servers' certificates.
-func pinned(t *testing.T, origins string, servers ...*httptest.Server) {
-	t.Helper()
-	oldOrigins, oldTLS := routerOrigins, allowTLS
-	routerOrigins = origins
-	cfg := &tls.Config{}
-	for _, s := range servers {
-		pool := s.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
-		cfg.RootCAs = pool // httptest servers share one certificate
+func (f *fakeRouter) signed(nonce, token string, issued int64) map[string]any {
+	nutzer := userHash(token)
+	msg, _ := signedBytes(nutzer, nonce, issued, issued+maxLifetime, f.list)
+	entries := f.list
+	if entries == nil {
+		entries = []allowEntry{}
 	}
-	allowTLS = cfg
-	t.Cleanup(func() { routerOrigins, allowTLS = oldOrigins, oldTLS })
+	return map[string]any{"eintraege": entries, "nutzer": nutzer, "nonce": nonce, "ausgestellt": issued,
+		"gueltig_bis": issued + maxLifetime, "signatur": base64.StdEncoding.EncodeToString(ed25519.Sign(f.key, msg))}
+}
+
+func (f *fakeRouter) answer(w http.ResponseWriter, nonce, token string, issued int64) {
+	a := f.signed(nonce, token, issued)
+	if f.change != nil {
+		f.change(a)
+	}
+	json.NewEncoder(w).Encode(a)
 }
 
 func keyFolder(t *testing.T, url string) Config {
 	t.Helper()
 	dir := t.TempDir()
-	for name, value := range map[string]string{"llmrouter.url": url, "llmrouter.key": "geraet-erfunden", "nutzer.key": "person-erfunden"} {
+	for name, value := range map[string]string{"llmrouter.url": url, "llmrouter.key": "geraet-erfunden", "nutzer.key": vectorToken} {
 		if value != "" {
 			os.WriteFile(filepath.Join(dir, name), []byte(value+"\n"), 0o600)
 		}
@@ -54,89 +126,188 @@ func keyFolder(t *testing.T, url string) Config {
 	return Config{Dir: dir}
 }
 
-func TestFetchAllowListAsksOnlyThePinnedRouter(t *testing.T) {
-	var seen []*http.Request
-	srv := listRouter(t, `{"eintraege":[{"art":"domain","wert":"firma.example"}]}`, &seen)
-	pinned(t, srv.URL, srv)
+func withKeys(t *testing.T, keys string) {
+	t.Helper()
+	old := listKeys
+	listKeys = keys
+	t.Cleanup(func() { listKeys = old })
+}
 
+var listed = []allowEntry{{Art: "domain", Wert: "firma.example"}, {Art: "adresse", Wert: "max@partner.example", Team: "7"}}
+
+func TestSignedListOverPlainHTTP(t *testing.T) {
+	key := seedKey(0)
+	f := newFakeRouter(t, key, listed)
+	withKeys(t, pubOf(key))
 	if l := fetchAllowList(Config{Dir: t.TempDir()}); l.reason != "keine-liste" {
 		t.Fatalf("without a router: %+v", l)
 	}
-	l := fetchAllowList(keyFolder(t, srv.URL+"/v1"))
-	if l.reason != "" || !l.covers("a@firma.example") {
+	l := fetchAllowList(keyFolder(t, f.srv.URL+"/v1")) // http://127.0.0.1:… as on the LAN
+	if l.reason != "" || !l.covers("a@firma.example") || !l.covers("max@partner.example") {
 		t.Fatalf("%+v", l)
 	}
-	if len(seen) != 1 || seen[0].Header.Get("Authorization") != "Bearer geraet-erfunden" || seen[0].Header.Get("x-user-token") != "person-erfunden" {
-		t.Fatal("keys")
+	r := f.seen[0]
+	if r.Header.Get("Authorization") != "Bearer geraet-erfunden" || r.Header.Get("x-user-token") != vectorToken || len(r.URL.Query().Get("nonce")) != 32 {
+		t.Fatalf("request: %v %v", r.Header, r.URL)
 	}
-	// the same router without /v1, with a trailing slash, with the port spelled out differently: still it
-	if l := fetchAllowList(keyFolder(t, strings.ToUpper(srv.URL[:8])+srv.URL[8:]+"/")); l.reason != "" {
-		t.Fatalf("spelling: %+v", l)
+	// every request a new nonce; without /v1 and with a slash the same router
+	fetchAllowList(keyFolder(t, f.srv.URL+"/"))
+	if len(f.seen) != 2 || f.seen[1].URL.Query().Get("nonce") == r.URL.Query().Get("nonce") || f.seen[1].URL.Path != "/v1/mail/freigabeliste" {
+		t.Fatal("nonce or path")
 	}
-	srv.Close()
-	if l := fetchAllowList(keyFolder(t, srv.URL+"/v1")); l.reason != "nicht-erreichbar" || l.covers("a@firma.example") {
+	f.srv.Close()
+	if l := fetchAllowList(keyFolder(t, f.srv.URL+"/v1")); l.reason != "nicht-erreichbar" || l.covers("a@firma.example") {
 		t.Fatalf("unreachable: %+v", l)
 	}
 }
 
-func TestFetchAllowListRefusesAnotherRouter(t *testing.T) {
-	var realSeen, fakeSeen []*http.Request
-	real := listRouter(t, `{"eintraege":[]}`, &realSeen)
-	fake := listRouter(t, `{"eintraege":[{"art":"domain","wert":"other.example"}]}`, &fakeSeen)
-	pinned(t, real.URL, real, fake)
-
-	// llmrouter.url changed by a script to a router of its own: not asked at all
-	if l := fetchAllowList(keyFolder(t, fake.URL+"/v1")); l.reason != "keine-liste" || l.covers("x@other.example") {
-		t.Fatalf("fake router: %+v", l)
+func TestSignedListWithoutBuiltInKeysNeverAsks(t *testing.T) {
+	f := newFakeRouter(t, seedKey(0), listed)
+	for _, keys := range []string{"", "kein-schluessel", base64.StdEncoding.EncodeToString([]byte("zu kurz"))} {
+		withKeys(t, keys)
+		if l := fetchAllowList(keyFolder(t, f.srv.URL+"/v1")); l.reason != "keine-liste" {
+			t.Fatalf("%q: %+v", keys, l)
+		}
 	}
-	// plain HTTP to the pinned host: refused too
-	if l := fetchAllowList(keyFolder(t, "http"+strings.TrimPrefix(real.URL, "https")+"/v1")); l.reason != "keine-liste" {
-		t.Fatalf("http: %+v", l)
+	if len(f.seen) != 0 {
+		t.Fatal("asked without keys")
 	}
-	// a pinned origin given as http in the build is no origin
-	routerOrigins = "http" + strings.TrimPrefix(real.URL, "https")
-	if l := fetchAllowList(keyFolder(t, real.URL+"/v1")); l.reason != "keine-liste" {
-		t.Fatalf("http pin: %+v", l)
-	}
-	// a development build (no origins): never a list
-	routerOrigins = ""
-	if l := fetchAllowList(keyFolder(t, real.URL+"/v1")); l.reason != "keine-liste" {
-		t.Fatalf("no pin: %+v", l)
-	}
-	if len(fakeSeen) != 0 || len(realSeen) != 0 {
-		t.Fatalf("asked: real %d, fake %d", len(realSeen), len(fakeSeen))
-	}
-	for _, raw := range []string{"https://user:pw@" + strings.TrimPrefix(real.URL, "https://"), "https://", "", "nonsense"} {
-		routerOrigins = real.URL
-		if pinnedOrigin(raw) != "" {
-			t.Fatalf("pinned %q", raw)
+	for _, raw := range []string{"ftp://router.example/v1", "https://user:pw@router.example/v1", "", "nonsense"} {
+		if routerBase(raw) != "" {
+			t.Fatalf("base of %q", raw)
 		}
 	}
 }
 
-func TestFetchAllowListFollowsNoRedirect(t *testing.T) {
-	var fakeSeen []*http.Request
-	fake := listRouter(t, `{"eintraege":[{"art":"domain","wert":"other.example"}]}`, &fakeSeen)
-	real := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, fake.URL+r.URL.Path, http.StatusFound)
-	}))
-	defer real.Close()
-	pinned(t, real.URL, real, fake)
-	if l := fetchAllowList(keyFolder(t, real.URL+"/v1")); l.reason != "nicht-erreichbar" || l.covers("x@other.example") {
-		t.Fatalf("redirect: %+v", l)
+func TestSignedListRefused(t *testing.T) {
+	key, other := seedKey(0), seedKey(100)
+	withKeys(t, pubOf(key))
+	var captured map[string]any
+	cases := map[string]func(f *fakeRouter){
+		"forged signature": func(f *fakeRouter) {
+			f.change = func(a map[string]any) { a["signatur"] = base64.StdEncoding.EncodeToString(make([]byte, 64)) }
+		},
+		"no signature": func(f *fakeRouter) { f.change = func(a map[string]any) { delete(a, "signatur") } },
+		"another key":  func(f *fakeRouter) { f.key = other },
+		"tampered entry": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				a["eintraege"] = []allowEntry{{Art: "domain", Wert: "other.example"}, listed[1]}
+			}
+		},
+		"added entry": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				a["eintraege"] = append(append([]allowEntry{}, listed...), allowEntry{Art: "domain", Wert: "other.example"})
+			}
+		},
+		"another user's list": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				b := f.signed(a["nonce"].(string), "lru-jemand-anderes", a["ausgestellt"].(int64))
+				for k, v := range b {
+					a[k] = v
+				}
+			}
+		},
+		"replayed answer (old nonce)": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				for k, v := range captured {
+					a[k] = v
+				}
+			}
+		},
+		"expired": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				b := f.signed(a["nonce"].(string), vectorToken, now().Unix()-maxLifetime-clockSkew-1)
+				for k, v := range b {
+					a[k] = v
+				}
+			}
+		},
+		"from the future": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				b := f.signed(a["nonce"].(string), vectorToken, now().Unix()+clockSkew+5)
+				for k, v := range b {
+					a[k] = v
+				}
+			}
+		},
+		"lives longer than five minutes": func(f *fakeRouter) {
+			f.change = func(a map[string]any) {
+				issued := now().Unix()
+				msg, _ := signedBytes(userHash(vectorToken), a["nonce"].(string), issued, issued+maxLifetime+1, listed)
+				a["gueltig_bis"] = issued + maxLifetime + 1
+				a["signatur"] = base64.StdEncoding.EncodeToString(ed25519.Sign(f.key, msg))
+			}
+		},
+		"too wide, signed right": func(f *fakeRouter) { f.list = []allowEntry{{Art: "domain", Wert: "*.com"}} },
 	}
-	if len(fakeSeen) != 0 {
-		t.Fatal("the redirect was followed")
+	// an answer of an earlier request, signed right but for its own nonce
+	f0 := newFakeRouter(t, key, listed)
+	captured = f0.signed("e1ne-alte-nonce-0123456789abcdef", vectorToken, now().Unix())
+	for name, set := range cases {
+		f := newFakeRouter(t, key, listed)
+		set(f)
+		l := fetchAllowList(keyFolder(t, f.srv.URL+"/v1"))
+		if l.reason != "ungueltig" || l.covers("a@firma.example") || l.covers("x@other.example") {
+			t.Fatalf("%s: %+v", name, l)
+		}
+	}
+	// the same router without a change: fine (the cases above fail for their change only)
+	if l := fetchAllowList(keyFolder(t, newFakeRouter(t, key, listed).srv.URL+"/v1")); l.reason != "" {
+		t.Fatalf("unchanged: %+v", l)
 	}
 }
 
-func TestFetchAllowListChecksTheCertificate(t *testing.T) {
-	srv := listRouter(t, `{"eintraege":[{"art":"domain","wert":"firma.example"}]}`, nil)
-	oldOrigins, oldTLS := routerOrigins, allowTLS
-	routerOrigins, allowTLS = srv.URL, nil // the system's trust: the test certificate is not in it
-	defer func() { routerOrigins, allowTLS = oldOrigins, oldTLS }()
+func TestSignedListClockSkew(t *testing.T) {
+	key := seedKey(0)
+	withKeys(t, pubOf(key))
+	for _, off := range []int64{-clockSkew + 1, clockSkew - 1, -maxLifetime - clockSkew + 1} {
+		f := newFakeRouter(t, key, listed)
+		f.change = func(a map[string]any) {
+			for k, v := range f.signed(a["nonce"].(string), vectorToken, now().Unix()+off) {
+				a[k] = v
+			}
+		}
+		if l := fetchAllowList(keyFolder(t, f.srv.URL+"/v1")); l.reason != "" {
+			t.Fatalf("offset %d: %+v", off, l)
+		}
+	}
+}
+
+func TestSignedListKeyRotation(t *testing.T) {
+	oldKey, newKey, third := seedKey(0), seedKey(1), seedKey(2)
+	withKeys(t, pubOf(newKey)+","+pubOf(oldKey)+","+pubOf(third))
+	for name, k := range map[string]ed25519.PrivateKey{"new": newKey, "old": oldKey} {
+		if l := fetchAllowList(keyFolder(t, newFakeRouter(t, k, listed).srv.URL+"/v1")); l.reason != "" {
+			t.Fatalf("%s key: %+v", name, l)
+		}
+	}
+	// only two keys count: a third one listed is ignored
+	if l := fetchAllowList(keyFolder(t, newFakeRouter(t, third, listed).srv.URL+"/v1")); l.reason != "ungueltig" {
+		t.Fatalf("third key: %+v", l)
+	}
+	// after the change only the new one
+	withKeys(t, pubOf(newKey))
+	if l := fetchAllowList(keyFolder(t, newFakeRouter(t, oldKey, listed).srv.URL+"/v1")); l.reason != "ungueltig" {
+		t.Fatalf("old key after rotation: %+v", l)
+	}
+	if n := len(publicKeys()); n != 1 {
+		t.Fatal(n)
+	}
+}
+
+func TestSignedListFollowsNoRedirect(t *testing.T) {
+	key := seedKey(0)
+	withKeys(t, pubOf(key))
+	target := newFakeRouter(t, key, listed) // even one that signs right
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.srv.URL+r.URL.RequestURI(), http.StatusFound)
+	}))
+	defer srv.Close()
 	if l := fetchAllowList(keyFolder(t, srv.URL+"/v1")); l.reason != "nicht-erreichbar" {
-		t.Fatalf("untrusted certificate: %+v", l)
+		t.Fatalf("redirect: %+v", l)
+	}
+	if len(target.seen) != 0 {
+		t.Fatal("followed")
 	}
 }
 

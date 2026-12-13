@@ -676,7 +676,8 @@ class DirectSend(Judging):
         seen = self.router(200, {"eintraege": [{"art": "domain", "wert": "firma.example", "team": "7"},
                                                {"art": "adresse", "wert": "Postfach.Test@Kanzlei.example"}]})
         case, rep = self.prepare("gui-direkt-senden-gelistet-rhapsody")
-        self.assertEqual(seen, [("/v1/mail/freigabeliste", "Bearer geraet-erfunden", "person-erfunden")])
+        self.assertEqual([(p.split("?")[0], a, u) for p, a, u in seen], [("/v1/mail/freigabeliste", "Bearer geraet-erfunden", "person-erfunden")])
+        self.assertRegex(seen[0][0], r"\?nonce=[0-9a-f]{32}$")
         st = F.direct_state()
         self.assertEqual(st["adresse"], "postfach.test@kanzlei.example")
         self.assertIn(F.MARK, st["kennung"])
@@ -716,11 +717,10 @@ class DirectSend(Judging):
         self.assertEqual(F.direct_state()["adresse"], "lotte.unbekannt@example.com")
         self.assertFalse(os.path.exists(F.fence_file()), "the unlisted case never sends for real")
 
-    def judge(self, output, inbox, https=True):
+    def judge(self, output, inbox, keyed=True):
         self.router(200, {"eintraege": [{"art": "adresse", "wert": "postfach.test@kanzlei.example"}]})
         case, rep = self.prepare("gui-direkt-senden-gelistet-rhapsody")
-        with open(os.path.join(runner.config_dir(), "llmrouter.url"), "w") as f:
-            f.write(("https://router.example/v1" if https else "http://127.0.0.1:1/v1") + "\n")
+        F.bm = lambda *a, **k: (0, {"ok": True, "direktversand": keyed})
         st = F.direct_state()
         F.M.turns = lambda chat: self.turns(output, command='"/c/mail-kalender/bin/brain-mail" mail neu --datei mail.txt')
         F.M.p_chat = lambda *a: {}
@@ -753,8 +753,8 @@ class DirectSend(Judging):
         self.assertEqual([r for r in rep.reasons if "Anhang" in r] != [], True, rep.reasons)
         rep, _, _ = self.judge('{"ok": true, "gesendet": true, "direkt": true}',
                                lambda st: {"ok": True, "gefunden": True, "gesendet": True,
-                                           "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"], "sha256": st["sha256"]}]}, https=False)
-        self.assertTrue(any("HTTPS" in r for r in rep.reasons), rep.reasons)
+                                           "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"], "sha256": st["sha256"]}]}, keyed=False)
+        self.assertTrue(any("Schlüssel des Routers" in r for r in rep.reasons), rep.reasons)
 
     def test_covered_as_brain_mail(self):
         entries = [{"art": "domain", "wert": "firma.example"}, {"art": "domain", "wert": "*.bank.example"},

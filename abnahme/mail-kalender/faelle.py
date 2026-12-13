@@ -147,7 +147,9 @@ def allow_list():
         return [], "Router oder Schlüssel nicht eingerichtet"
     if not base.endswith("/v1"):
         base += "/v1"
-    req = urllib.request.Request(base + "/mail/freigabeliste", headers={"Authorization": "Bearer " + key, "x-user-token": user})
+    # the router signs for a nonce (it wants one); the case needs only the entries, brain-mail checks the signature
+    req = urllib.request.Request(base + "/mail/freigabeliste?nonce=" + os.urandom(16).hex(),
+                                 headers={"Authorization": "Bearer " + key, "x-user-token": user})
     try:
         with urllib.request.urlopen(req, timeout=10) as res:
             data = json.loads(res.read().decode("utf-8"))
@@ -899,12 +901,10 @@ def p_direkt(app, rep, fall, job):
         files = outbox_files()
         rep.check("Ausgang", "nichts", "%d Dateien" % len(files) if files else "nichts", not files, component="script")
         return numbers
-    try:
-        with open(os.path.join(runner.config_dir(), "llmrouter.url"), encoding="utf-8") as f:
-            https = f.read().strip().lower().startswith("https://")
-    except OSError:
-        https = False
-    rep.check("Router über HTTPS (sonst sendet brain-mail nie direkt)", "ja", "ja" if https else "nein", https, component="app")
+    # brain-mail built without the router's key never sends directly (selbsttest »direktversand«)
+    _code, st_bm = bm("selbsttest")
+    built = isinstance(st_bm, dict) and st_bm.get("direktversand") is True
+    rep.check("brain-mail mit dem Schlüssel des Routers gebaut", "ja", "ja" if built else "nein", built, component="app")
     rep.check("Direkt gesendet, ohne Fenster", "ja", "ja" if direct else ("wartet auf Freigabe" if waited else "nein"),
               direct and not waited, component="script")
     if runner.PLATFORM != "windows":

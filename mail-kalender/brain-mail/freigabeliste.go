@@ -3,27 +3,36 @@ package main
 // The central allow-list (»Freigabeliste«): who may get a mail or an invitation straight away,
 // without the user approving it in the window first. Kept in the LLM router by its administrator,
 // per team and for everyone; the router answers each person with the entries that hold for them
-// (docs/plan-mail-schreiben.md, »Schnittstelle des Routers«):
+// (docs/plan-mail-schreiben.md §4):
 //
-//	GET https://<router>/v1/mail/freigabeliste   Authorization: Bearer <llmrouter.key>
-//	                                             x-user-token: <nutzer.key>
-//	200 {"eintraege": [{"art": "domain", "wert": "firma.at"}, {"art": "adresse", "wert": "a@partner.at", "team": "7"}], "stand": "…"}
+//	GET <llmrouter.url>/mail/freigabeliste?nonce=<32 hex>   Authorization: Bearer <llmrouter.key>
+//	                                                        x-user-token: <nutzer.key>
+//	200 {"eintraege": [{"art": "domain", "wert": "firma.at"}, {"art": "adresse", "wert": "a@partner.at", "team": "7"}],
+//	     "nutzer": "<sha256 hex of nutzer.key>", "nonce": "…", "ausgestellt": 1800000000, "gueltig_bis": 1800000300,
+//	     "signatur": "<base64 Ed25519>"}
 //
-// The list is asked fresh for every send, with a short time limit, and nothing of it is kept on
-// the device: a copy in a file could be changed by a script of the model. Whatever goes wrong –
-// no router set up, not reachable, another answer than 200, a list that is too wide – counts as
-// an empty list: then everything waits for the user (fail closed).
+// The model can write llmrouter.url, the keys beside it and the environment brain-mail starts
+// with, so brain-mail believes no answer for where it came from, only for its signature: the
+// router signs it with a key that never leaves the router (router/mail_sign.py), brain-mail
+// verifies it against the public keys built into the program (build.mjs: -X main.listKeys=…
+// from BRAIN_MAIL_LISTE_SCHLUESSEL, at most two for a change of key). The answer is bound to this
+// request (nonce), this person (hash of nutzer.key) and five minutes. LAN (http) and tunnel (https)
+// work the same; no redirect is followed. A program built without keys never sends directly.
 //
-// Only the real router may answer: the model can write llmrouter.url, nutzer.key and the
-// environment brain-mail starts with, so none of them may name the router. The permitted origins
-// are built into the program (build.mjs: -X main.routerOrigins=… from BRAIN_MAIL_ROUTER);
-// llmrouter.url must name one of them, over HTTPS, with the system's normal certificate check,
-// and no redirect is followed. A program built without origins never sends directly.
+// The list is asked fresh for every send and nothing of it is kept on the device. Whatever goes
+// wrong – no router, not reachable, not signed right, too wide – counts as no list: then
+// everything waits for the user (fail closed).
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -35,11 +44,11 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-// routerOrigins: the routers allowed to answer, comma separated (https://host[:port]); set at
+// listKeys: the routers' public keys (base64 of 32 bytes), comma separated, at most two; set at
 // build time like version. Empty in a development build: no list, everything waits.
-var routerOrigins = ""
+var listKeys = ""
 
-// allowTLS: replaced in tests only, to trust the test server's certificate. nil = the system's.
+// allowTLS: replaced in tests only. nil = the system's certificate check.
 var allowTLS *tls.Config
 
 type allowEntry struct {
@@ -62,40 +71,123 @@ const (
 	// maxPerList: more entries in one list (the global one or one team's) and the whole answer
 	// is refused. The router refuses to store more, too.
 	maxPerList = 50
+	// maxLifetime: an answer may hold at most five minutes; clockSkew: what the device's clock may
+	// be off from the router's.
+	maxLifetime = 300
+	clockSkew   = 60
+	listHeader  = "brain-mail-freigabeliste v1"
 )
 
-// pinnedOrigin: the origin of raw when it is HTTPS and one of routerOrigins, else "".
-func pinnedOrigin(raw string) string {
-	got := httpsOrigin(raw)
-	if got == "" {
-		return ""
-	}
-	for _, o := range strings.Split(routerOrigins, ",") {
-		if want := httpsOrigin(o); want != "" && want == got {
-			return got
+// publicKeys: the built-in keys, the first two that are valid.
+func publicKeys() []ed25519.PublicKey {
+	var out []ed25519.PublicKey
+	for _, k := range strings.Split(listKeys, ",") {
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(k))
+		if err == nil && len(raw) == ed25519.PublicKeySize {
+			out = append(out, ed25519.PublicKey(raw))
+		}
+		if len(out) == 2 {
+			break
 		}
 	}
-	return ""
+	return out
 }
 
-func httpsOrigin(s string) string {
-	u, err := url.Parse(strings.TrimSpace(s))
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Opaque != "" {
+// routerBase: <llmrouter.url> with /v1, over http or https, without user info; "" otherwise.
+func routerBase(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Opaque != "" {
 		return ""
 	}
-	host, port := strings.ToLower(u.Hostname()), u.Port()
-	if host == "" {
-		return ""
+	base := strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/")
+	if !strings.HasSuffix(base, "/v1") {
+		base += "/v1"
 	}
-	if port == "" || port == "443" {
-		return "https://" + host
-	}
-	return "https://" + host + ":" + port
+	return base
 }
 
 var errRedirect = errors.New("keine Weiterleitung")
 
+func userHash(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
+}
+
+// signedBytes: what the router signs (router/mail_sign.py canonical) – the entries exactly as
+// they came, in their order. false when a value holds a tab or a line break.
+func signedBytes(nutzer, nonce string, issued, expires int64, entries []allowEntry) ([]byte, bool) {
+	lines := []string{listHeader, "nutzer " + nutzer, "nonce " + nonce, fmt.Sprintf("ausgestellt %d", issued), fmt.Sprintf("gueltig_bis %d", expires)}
+	for _, e := range entries {
+		for _, f := range []string{e.Art, e.Wert, e.Team} {
+			if strings.ContainsAny(f, "\t\n\r") {
+				return nil, false
+			}
+		}
+		lines = append(lines, e.Art+"\t"+e.Wert+"\t"+e.Team)
+	}
+	return []byte(strings.Join(lines, "\n")), true
+}
+
+type signedAnswer struct {
+	Eintraege   []allowEntry `json:"eintraege"`
+	Nutzer      string       `json:"nutzer"`
+	Nonce       string       `json:"nonce"`
+	Ausgestellt int64        `json:"ausgestellt"`
+	GueltigBis  int64        `json:"gueltig_bis"`
+	Signatur    string       `json:"signatur"`
+}
+
+// verifyAnswer: the entries of a signed answer when it is signed by one of keys, for this nonce
+// and this person, and holds now; else the reason (»ungueltig«, or »nicht-erreichbar« for no JSON).
+func verifyAnswer(data []byte, keys []ed25519.PublicKey, nonce, token string, now time.Time) ([]allowEntry, string) {
+	var a signedAnswer
+	if json.Unmarshal(data, &a) != nil {
+		return nil, "nicht-erreichbar"
+	}
+	sig, err := base64.StdEncoding.DecodeString(a.Signatur)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return nil, "ungueltig"
+	}
+	msg, ok := signedBytes(a.Nutzer, a.Nonce, a.Ausgestellt, a.GueltigBis, a.Eintraege)
+	if !ok {
+		return nil, "ungueltig"
+	}
+	good := false
+	for _, k := range keys {
+		if ed25519.Verify(k, msg, sig) {
+			good = true
+			break
+		}
+	}
+	t := now.Unix()
+	switch {
+	case !good:
+		return nil, "ungueltig"
+	case a.Nonce != nonce: // an answer of another request (replayed)
+		return nil, "ungueltig"
+	case a.Nutzer != userHash(token): // another person's list
+		return nil, "ungueltig"
+	case a.GueltigBis <= a.Ausgestellt || a.GueltigBis-a.Ausgestellt > maxLifetime:
+		return nil, "ungueltig"
+	case t < a.Ausgestellt-clockSkew || t > a.GueltigBis+clockSkew:
+		return nil, "ungueltig"
+	}
+	return a.Eintraege, ""
+}
+
+func newNonce() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b)
+}
+
 func fetchAllowList(c Config) allowList {
+	keys := publicKeys()
+	if len(keys) == 0 {
+		return allowList{reason: "keine-liste"} // built without keys: never directly
+	}
 	read := func(name string) string {
 		data, err := os.ReadFile(filepath.Join(c.Dir, name))
 		if err != nil {
@@ -103,11 +195,12 @@ func fetchAllowList(c Config) allowList {
 		}
 		return strings.TrimSpace(string(data))
 	}
-	origin, key, user := pinnedOrigin(read("llmrouter.url")), read("llmrouter.key"), read("nutzer.key")
-	if origin == "" || key == "" || user == "" {
+	base, key, user := routerBase(read("llmrouter.url")), read("llmrouter.key"), read("nutzer.key")
+	nonce := newNonce()
+	if base == "" || key == "" || user == "" || nonce == "" {
 		return allowList{reason: "keine-liste"}
 	}
-	req, err := http.NewRequest("GET", origin+"/v1/mail/freigabeliste", nil)
+	req, err := http.NewRequest("GET", base+"/mail/freigabeliste?nonce="+nonce, nil)
 	if err != nil {
 		return allowList{reason: "keine-liste"}
 	}
@@ -127,7 +220,11 @@ func fetchAllowList(c Config) allowList {
 		return allowList{reason: "nicht-erreichbar"}
 	}
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	return parseAllowList(data)
+	entries, why := verifyAnswer(data, keys, nonce, user, now())
+	if why != "" {
+		return allowList{reason: why}
+	}
+	return checkEntries(entries)
 }
 
 // freeMail: providers where a domain entry would let in anyone in the world. A single address
@@ -151,7 +248,7 @@ func tooWide(wert string) bool {
 	return freeMail[d]
 }
 
-// parseAllowList: the router's answer. Fail closed: a bare »*« or any other wildcard than a
+// parseAllowList: the entries of an answer, unsigned (tests of the width rules). Fail closed: a bare »*« or any other wildcard than a
 // leading »*.«, an entry that is too wide, or more than maxPerList entries in one list refuses
 // the whole answer – such a list is not what an administrator meant, or not from the router.
 // Entries of an unknown kind cover nobody.
@@ -162,10 +259,15 @@ func parseAllowList(data []byte) allowList {
 	if json.Unmarshal(data, &answer) != nil {
 		return allowList{reason: "nicht-erreichbar"}
 	}
+	return checkEntries(answer.Eintraege)
+}
+
+// checkEntries: the width rules on the entries of a (verified) answer.
+func checkEntries(entries []allowEntry) allowList {
 	refused := allowList{reason: "ungueltig"}
 	var l allowList
 	per := map[string]int{}
-	for _, e := range answer.Eintraege {
+	for _, e := range entries {
 		e.Art, e.Wert, e.Team = strings.ToLower(strings.TrimSpace(e.Art)), strings.ToLower(strings.TrimSpace(e.Wert)), strings.TrimSpace(e.Team)
 		if per[e.Team]++; per[e.Team] > maxPerList {
 			return refused

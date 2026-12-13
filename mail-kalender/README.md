@@ -92,10 +92,11 @@ erhöhen. Ändert sich nur das Programm, steigt trotzdem die Plugin-Version (neu
 Neue Mails, Antworten, Weiterleiten, Termine und Einladungen, Antworten auf Einladungen
 (`schreiben.go`, `outlook_schreiben.go`, `apple_schreiben.go`). Gesendet wird sofort nur, wenn alle
 Empfänger auf der Freigabeliste im Router stehen (je Team, nur der Admin pflegt sie) und jeder Anhang
-aus einem Ordner des Chats kommt. Die Liste gilt nur vom Router, der beim Bau ins Programm geschrieben
-wird (`BRAIN_MAIL_ROUTER=https://… node build.mjs`; `llmrouter.url` muss diese HTTPS-Adresse
-nennen), und eine zu weite Liste (`*`, `*.com`, `gmail.com`, mehr als 50 Einträge je Liste) gilt als
-keine. Sonst wartet ein Entwurf (`ausgang.go`), den der Nutzer im Fenster
+aus einem Ordner des Chats kommt. Die Liste gilt nur, wenn der Router sie signiert hat (Ed25519, für
+diese Anfrage, diese Person und höchstens 5 Minuten). Den öffentlichen Schlüssel bekommt brain-mail
+beim Bau mit: `BRAIN_MAIL_LISTE_SCHLUESSEL=<base64> node build.mjs`; ohne ihn bricht der Bau ab,
+`--ohne-direktversand` baut ein Programm, das nie direkt sendet. LAN und Tunnel gehen gleich. Eine
+zu weite Liste (`*`, `*.com`, `gmail.com`, mehr als 50 Einträge je Liste) gilt als keine. Sonst wartet ein Entwurf (`ausgang.go`), den der Nutzer im Fenster
 sendet, ändert oder verwirft – im Terminal, in der Desktop-App und in Brain Agent gleich. Nur das
 Fenster darf `ausgang senden` (Freigabe der Art `fenster`). Anhänge: höchstens 10 Dateien und 25 MB je
 Mail; empfangene Anhänge (`mail anhang`, `kalender anhang`) bis 50 MB, immer in den eigenen Ordner

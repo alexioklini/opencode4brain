@@ -141,5 +141,7 @@ func selfTest(src Source, people []string) map[string]any {
 	for _, s := range steps {
 		ok = ok && s.Ok
 	}
-	return map[string]any{"quelle": src.Name(), "version": version, "alle_ok": ok, "schritte": steps}
+	// direktversand: built with the router's key of the signed allow-list (freigabeliste.go)
+	return map[string]any{"quelle": src.Name(), "version": version, "alle_ok": ok, "schritte": steps,
+		"direktversand": len(publicKeys()) > 0}
 }
