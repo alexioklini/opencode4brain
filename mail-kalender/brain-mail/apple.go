@@ -36,6 +36,9 @@ type runner func(language, script string, args ...string) (string, error)
 type apple struct {
 	run   runner
 	quick runner // jxaMailProbe, with a shorter time-out; nil: run
+	// short: a search by script while Mail's data may not be read (no Full Disk Access) – a
+	// large mailbox would only make the chat wait; nil: run
+	short runner
 	// data: the fast way through Brain Setup (apple_daten.go); nil: scripts only
 	data dataAsker
 	hint string // what the last answer adds for the user (Hinweis)
@@ -432,19 +435,32 @@ func boolArg(b bool) string {
 }
 
 func (s *apple) SearchMail(q MailQuery) ([]MailItem, error) {
+	noData := false
 	if s.data != nil {
-		if list, err := s.searchData(q); !s.scriptWay(err) {
+		list, err := s.searchData(q)
+		if !s.scriptWay(err) {
 			s.way = "index"
 			return list, err
 		}
+		noData = errors.Is(err, errDataNoAccess)
 	}
 	s.way = "skript"
 	if q.Markiert || q.MitAnhang || strings.EqualFold(q.Ordner, AllFolders) {
 		return nil, fail("nicht-moeglich", "%s", onlyMailData)
 	}
-	out, err := s.run("AppleScript", asSearch, q.Ordner, dayArg(q.Seit), q.Von, q.Betreff, q.Text, boolArg(q.Ungelesen), strconv.Itoa(q.Max),
+	// Without Full Disk Access the script gets a short time (since 1.2.4): a small mailbox answers
+	// in it, a large one never does – 181 054 mails on the M2 (13.12.2026) ran into Mail's two
+	// minutes, and the chat waited with nothing to say. Now the user hears after seconds what helps.
+	run := s.run
+	if noData && s.short != nil {
+		run = s.short
+	}
+	out, err := run("AppleScript", asSearch, q.Ordner, dayArg(q.Seit), q.Von, q.Betreff, q.Text, boolArg(q.Ungelesen), strconv.Itoa(q.Max),
 		boolArg(q.Lokal && q.Ordner != ""))
 	if err != nil {
+		if noData && timedOut(err) {
+			return nil, failWith(err, "nicht-moeglich", tooBigMailData)
+		}
 		return nil, s.mailFailure(err)
 	}
 	if strings.TrimSpace(out) == "NOBOX" {

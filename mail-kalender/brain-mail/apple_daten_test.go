@@ -245,3 +245,26 @@ func TestPruefenNamesMailData(t *testing.T) {
 		}
 	}
 }
+
+// Without Full Disk Access the search by script has a short time; a large mailbox that does not
+// answer in it ends with what helps, and the long way is not tried (the M2, 13.12.2026: 122 s).
+func TestSearchWithoutMailDataEndsSoonOnALargeMailbox(t *testing.T) {
+	var calls []dataCall
+	var long, short []scriptCall
+	s := &apple{run: fakeRunner(&long, nil, nil),
+		short: func(language, script string, args ...string) (string, error) {
+			short = append(short, scriptCall{})
+			return "", errors.New("timed out (-1712)")
+		},
+		data: fakeData(&calls, map[string]func(map[string]any) (string, error){"mail-suchen": dataErr(errDataNoAccess)})}
+	_, err := s.SearchMail(MailQuery{Seit: time.Now().AddDate(0, 0, -30), Max: 5})
+	if f := asFailure(err); f.Kind != "nicht-moeglich" || f.Text != tooBigMailData || len(short) != 1 || len(long) != 0 {
+		t.Fatalf("%+v short %d long %d", f, len(short), len(long))
+	}
+	// an older Brain Setup (no data way): the long time as before
+	s = &apple{run: fakeRunner(&long, map[string]string{"set maxHits": rec("iCloud", "INBOX", "12", "2026-12-10-34200", "Anna", "Angebot", "false")}, nil),
+		short: s.short, data: fakeData(&calls, map[string]func(map[string]any) (string, error){"mail-suchen": dataErr(errDataNone)})}
+	if list, err := s.SearchMail(MailQuery{Max: 5}); err != nil || len(list) != 1 || len(short) != 1 {
+		t.Fatalf("%v %v short %d", list, err, len(short))
+	}
+}

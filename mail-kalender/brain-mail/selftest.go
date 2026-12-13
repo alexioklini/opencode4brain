@@ -84,6 +84,10 @@ func selfTest(src Source, people []string) map[string]any {
 		if w, ok := inner.(interface{ searchWay() string }); ok && w.searchWay() != "" {
 			v["weg"] = w.searchWay() // Outlook: tabelle (GetTable) or items (the fallback); Mac: index or skript
 		}
+		// Mac without Full Disk Access: said here, not only in the time it took (since 1.2.4)
+		if n, ok := inner.(noted); ok && n.Hinweis() != "" {
+			v["mail_daten"] = "nicht-erlaubt"
+		}
 		return v, err
 	})
 	if firstID != "" {

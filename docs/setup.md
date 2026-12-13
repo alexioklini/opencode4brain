@@ -1838,7 +1838,11 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   6 kein Festplattenvollzugriff, 7 nicht lesbar, 8 kein Kalender-Vollzugriff – brain-mail nimmt dann seine
   Skripte. Die Karte „Zugriff“ zeigt dazu „Mail-Daten lesen“ (der Index wird probeweise geöffnet) und
   öffnet mit „Einstellungen öffnen“ Datenschutz & Sicherheit → Festplattenvollzugriff
-  (`skills/zugriff-einstellungen`). Unter
+  (`skills/zugriff-einstellungen`). Seit 0.25.4 entfernt dieser Knopf ohne Zugriff zuerst den alten Eintrag
+  von Brain Setup (`tccutil reset SystemPolicyAllFiles dev.opencode4brain.setup`, ohne Admin): ein Eintrag aus
+  der Zeit vor dem eigenen Zertifikat (bis 0.25.2, ad hoc) nennt den Code-Hash jenes Programms – der Schalter
+  steht auf »ein«, macOS sagt trotzdem nein (M2, 13.12.2026: Aus- und Einschalten half nicht, nur »–« und »+«).
+  Danach Brain Setup einschalten und Brain Setup neu starten. Unter
   Skills → Mail und Kalender zeigt das Fenster auf dem Mac „Zugriff“ (Mail, Kalender) mit dem Knopf
   „Zugriff erlauben“ (`skills/zugriff`, `mail_zugriff.go` → `brain-mail zugriff [--fragen]`): macOS fragt dann,
   während man auf das Fenster schaut. **Seit 0.24.7** (mit brain-mail 1.1.4, opencode4brain 0.22.6) gibt die

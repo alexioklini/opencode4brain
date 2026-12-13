@@ -25,7 +25,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -68,6 +70,26 @@ func (e *env) appleFence() *struct{ Ordner, Marke string } {
 
 // mailDataState: Mail's data for the window's card »Mail-Daten lesen« (mail_zugriff.go).
 func (e *env) mailDataState() string { return maildaten.Probe(e.mailHome()) }
+
+// tccReset: forgets this app's Full Disk Access entry; replaced in tests (never the real one there).
+var tccReset = func() error {
+	return exec.Command("/usr/bin/tccutil", "reset", "SystemPolicyAllFiles", bundleID).Run()
+}
+
+// forgetMailData: without Full Disk Access, the entry macOS keeps for this app goes first (since
+// 0.25.4). An entry made for an earlier build – ad hoc signed, before our certificate (0.25.3) –
+// names that build's code hash: the switch in System Settings shows »on«, and macOS still says
+// no (the M2, 13.12.2026: switching it off and on did nothing; only »–« and »+« helped). Without
+// the entry, switching »Brain Setup« on makes a new one for our certificate, which every later
+// update keeps. A read right after has macOS list the app again, switched off.
+func (e *env) forgetMailData() {
+	if err := tccReset(); err != nil {
+		fmt.Fprintf(e.log, "Festplattenvollzugriff: alter Eintrag nicht entfernt (%v)\n", err)
+		return
+	}
+	fmt.Fprintln(e.log, "Festplattenvollzugriff: alter Eintrag von Brain Setup entfernt")
+	e.mailDataState()
+}
 
 func dataFailure(err error) appleAnswer {
 	switch {

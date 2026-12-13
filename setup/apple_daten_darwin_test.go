@@ -178,3 +178,35 @@ func TestAppleDataCalendar(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 }
+
+// An entry of an earlier build (ad hoc signed, before our certificate) lets the switch show »on«
+// while macOS says no (the M2, 13.12.2026): »Einstellungen öffnen« forgets it first, and only then.
+func TestMailDataSettingsForgetsAnOldEntryOnlyWithoutAccess(t *testing.T) {
+	resets, opened := 0, ""
+	oldReset, oldOpen := tccReset, openSettings
+	tccReset = func() error { resets++; return nil }
+	openSettings = func(_ *env, address string) error { opened = address; return nil }
+	t.Cleanup(func() { tccReset, openSettings = oldReset, oldOpen })
+
+	e := capEnv(t)
+	e.goos = "darwin"
+	e.home = t.TempDir()
+	locked := filepath.Join(e.home, "Library", "Mail")
+	os.MkdirAll(locked, 0o700)
+	os.Chmod(locked, 0)
+	t.Cleanup(func() { os.Chmod(locked, 0o700) })
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	if got := e.mailDataState(); got != "nicht-erlaubt" {
+		t.Fatalf("state %q", got)
+	}
+	if err := e.mailDataSettings(); err != nil || resets != 1 || opened != fullDiskAccessSettings {
+		t.Fatalf("err %v resets %d opened %q", err, resets, opened)
+	}
+
+	e.home = fakeMailHome(t)
+	if err := e.mailDataSettings(); err != nil || resets != 1 {
+		t.Fatalf("with access: err %v resets %d", err, resets)
+	}
+}

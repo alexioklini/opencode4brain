@@ -26,6 +26,8 @@ const (
 	// probeTimeout: jxaMailProbe sends no Apple event to Mail; only a question of macOS to the
 	// user (»… möchte auf »Mail« zugreifen«) keeps it waiting.
 	probeTimeout = 60 * time.Second
+	// shortSearchTimeout: a search by script without Full Disk Access (apple.go SearchMail)
+	shortSearchTimeout = 20 * time.Second
 )
 
 func newApple() (Source, error) {
@@ -36,7 +38,7 @@ func newApple() (Source, error) {
 		within = func(limit time.Duration) runner { return w.runner(limit, osascriptWithin(limit)) }
 		data = func(kind string, body any) (string, error) { return w.data(kind, body, osascriptTimeout) }
 	}
-	return &apple{run: within(osascriptTimeout), quick: within(probeTimeout), data: data}, nil
+	return &apple{run: within(osascriptTimeout), quick: within(probeTimeout), short: within(shortSearchTimeout), data: data}, nil
 }
 
 // osascriptWithin: runs a script given on stdin; its arguments go to the run handler.

@@ -911,7 +911,7 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.1.3 with brain-mail 1.2.3 and brain-setup 0.25.3 in beta 128; 1.1.2 with brain-mail 1.2.2 and brain-setup 0.25.2 in beta 126; 1.1.1 with brain-mail 1.2.1 and brain-setup 0.25.1 in beta 124; 1.1.0 with brain-mail 1.2.0 and brain-setup 0.25.0 in beta 122; 1.0.7 with brain-mail 1.1.6 in beta 120; 1.0.6 with brain-mail 1.1.5 in beta 119; 1.0.5 with brain-mail 1.1.4 not released; 1.0.4 with brain-mail 1.1.3 in beta 117; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.1.4 with brain-mail 1.2.4 and brain-setup 0.25.4 in beta 129; 1.1.3 with brain-mail 1.2.3 and brain-setup 0.25.3 in beta 128; 1.1.2 with brain-mail 1.2.2 and brain-setup 0.25.2 in beta 126; 1.1.1 with brain-mail 1.2.1 and brain-setup 0.25.1 in beta 124; 1.1.0 with brain-mail 1.2.0 and brain-setup 0.25.0 in beta 122; 1.0.7 with brain-mail 1.1.6 in beta 120; 1.0.6 with brain-mail 1.1.5 in beta 119; 1.0.5 with brain-mail 1.1.4 not released; 1.0.4 with brain-mail 1.1.3 in beta 117; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
 `mail-kalender-v<version>`, beta; 1.0.1 with brain-mail 1.1.0 in beta 113, 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the
@@ -947,7 +947,7 @@ reads fast: search, folders, read and attachments come from Mail's own data (its
 and the `.emlx` files) and appointments from EventKit, read inside Brain Setup (fixed request kinds over the
 same socket, release and test fence checked there; `setup/maildaten`) – it needs Full Disk Access for Brain
 Setup (Skills → Mail und Kalender → "Mail-Daten lesen"); without it, AppleScript/JXA as before with a hint in
-the result. New there: `--ordner alle`, `--markiert`, `--mit-anhang`, unread per folder, `kalender termine
+the result (since brain-mail 1.2.4 a search by script gets 20 s then and ends with what helps – 181 054 mails waited 122 s for nothing). New there: `--ordner alle`, `--markiert`, `--mit-anhang`, unread per folder, `kalender termine
 --text --person --kalender`; on Windows `mail suchen` goes over Outlook's table (`Folder.GetTable`). On request by
 default (manifest `faehigkeiten.skills.mail-kalender`). Build: `cd mail-kalender && node build.mjs`;
 plan, comparison, test procedures for the VMs: [`docs/plan-mail-kalender.md`](docs/plan-mail-kalender.md).
@@ -983,7 +983,7 @@ Since 0.25.3 the macOS app is **signed with our own self-signed certificate** "o
 Setup" (not an Apple Developer ID; [`setup/signing/`](setup/signing/) holds only the public
 certificate and its SHA-1, the key stays on the build Mac). Its designated requirement is the same
 for every version (`identifier "dev.opencode4brain.setup" and certificate leaf = H"e8e025d0…"`), so
-macOS keeps Calendar "Vollzugriff" and Full Disk Access across updates; ad hoc (up to 0.25.2) every
+macOS keeps Calendar "Vollzugriff" and Full Disk Access across updates (a Full Disk Access entry made before 0.25.3 names the old build's code hash: the switch shows "on" and macOS still refuses – since 0.25.4 "Einstellungen öffnen" removes that entry first, `tccutil reset SystemPolicyAllFiles dev.opencode4brain.setup`, then switching Brain Setup on is enough); ad hoc (up to 0.25.2) every
 update asked again. The first update to the signed version asks once more, afterwards never. The
 build stops without the certificate (`BRAIN_SETUP_ADHOC=1` only for development builds); details in
 [docs/setup.md](docs/setup.md), section 9.

@@ -32,8 +32,9 @@ var (
 )
 
 const (
-	hintMailData = "Große Postfächer gehen viel schneller mit »Mail-Daten lesen«: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten."
-	onlyMailData = "Das geht auf dem Mac nur mit »Mail-Daten lesen«: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten."
+	hintMailData   = "Große Postfächer gehen viel schneller mit »Mail-Daten lesen«: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten."
+	tooBigMailData = "Das Postfach ist für die Suche ohne »Mail-Daten lesen« zu groß: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten, danach Brain Setup neu starten."
+	onlyMailData   = "Das geht auf dem Mac nur mit »Mail-Daten lesen«: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → Brain Setup einschalten."
 )
 
 // AllFolders: `--ordner alle` – every mailbox of every account (Mac with »Mail-Daten lesen«).

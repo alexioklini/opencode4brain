@@ -212,7 +212,7 @@ function zugriffCard(x) {
       fRow('Kalender', fText(v ? word(v.kalender) : (z.busy ? 'Wird geprüft …' : ''))) +
       (v && v.mail_daten ? fRow('Mail-Daten lesen', fText(Z_DATEN[v.mail_daten] || '–') +
         (v.mail_daten === 'nicht-erlaubt' ? ' <button class="btn btn-sm" id="fz-daten">Einstellungen öffnen</button>' : '')) +
-        (v.mail_daten === 'nicht-erlaubt' ? '<div class="small muted">Macht die Suche in großen Postfächern schnell: dort »Brain Setup« einschalten.</div>' : '') : '') +
+        (v.mail_daten === 'nicht-erlaubt' ? '<div class="small muted">Macht die Suche in großen Postfächern schnell: dort »Brain Setup« einschalten, danach Brain Setup neu starten.</div>' : '') : '') +
       (v && v.hinweis ? '<div class="small muted">' + esc(v.hinweis) + '</div>' : '') + body +
     '</div>';
 }

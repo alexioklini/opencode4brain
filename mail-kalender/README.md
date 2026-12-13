@@ -119,7 +119,7 @@ Systemeinstellungen. Eine Suche über 100 000 Mails dauert so Millisekunden stat
 `mail suchen --ordner alle`, `--markiert`, `--mit-anhang`, `ungelesen` je Ordner in `mail ordner`,
 `kalender termine --text --person --kalender`. Ohne Festplattenvollzugriff (dann mit `hinweis` im
 Ergebnis), mit älterem Brain Setup oder einem Index, den brain-mail nicht versteht, gilt der Weg unten;
-`selbsttest` nennt den `weg` (`index`/`skript`, `eventkit`/`skript`). Einzelheiten:
+`selbsttest` nennt den `weg` (`index`/`skript`, `eventkit`/`skript`) und seit 1.2.4 `mail_daten: nicht-erlaubt`, wenn der Festplattenvollzugriff fehlt. Ohne ihn hat die Suche per Skript seit 1.2.4 nur 20 s: ein großes Postfach (181 054 Mails am M2, 13.12.2026: 122 s ohne Antwort) endet dann mit `nicht-moeglich` und dem Satz, was hilft. Einzelheiten:
 `docs/plan-mail-kalender.md`, 10.2.
 
 **Auf dem Mac (seit 1.1.2, dauerhaft laufend seit 1.1.3):** Die Skripte für Mail (AppleScript) und

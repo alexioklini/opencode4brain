@@ -39,8 +39,17 @@ type mailAccessView struct {
 // fullDiskAccessSettings: System Settings → Privacy & Security → Full Disk Access.
 const fullDiskAccessSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
-// mailDataSettings: opens that page; the user switches »Brain Setup« on there.
-func (e *env) mailDataSettings() error { return e.openURL(fullDiskAccessSettings) }
+// mailDataSettings: opens that page; the user switches »Brain Setup« on there. Without access an
+// entry of an earlier build is forgotten first (apple_daten_darwin.go forgetMailData).
+func (e *env) mailDataSettings() error {
+	if e.mailDataState() == "nicht-erlaubt" {
+		e.forgetMailData()
+	}
+	return openSettings(e, fullDiskAccessSettings)
+}
+
+// openSettings: opens a page of System Settings; replaced in tests.
+var openSettings = func(e *env, address string) error { return e.openURL(address) }
 
 // mailAccess: ask false only reads (Mail that is not open stays closed), ask true has macOS ask.
 func (e *env) mailAccess(ask bool) (mailAccessView, error) {
