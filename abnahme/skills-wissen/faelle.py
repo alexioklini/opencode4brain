@@ -75,7 +75,10 @@ WIKI_RUN = re.compile(r"(?:python[\w.]*(?:\.exe)?|py(?:\s+-3)?)[\"']?\s+[\"']?[^
                       # or through shell variables set in the same command: W=python; S=…/wiki.py; "$W" "$S" search (beta 105, mac-test)
                       r"|(?:^|(?<=[\s;&|(]))[\"']?\$\{?\w+\}?[\"']?\s+[\"']?\$\{?\w+\}?[\"']?\s+(search|grep|files|page|pages|chat|list|status|sync)\b")
 # looking for a skill's files instead of loading the skill: find/ls/cat/dir over SKILL.md or a skills folder
-SKILL_HUNT = re.compile(r"(?:\bfind\b|\bls\b|\bcat\b|\bdir\b|Get-ChildItem|\bwhere\b|\bwhich\b)[^|;&]*(?:SKILL\.md|[/\\]skills(?=[/\\\s\"']|$)|wiki\.py|doc2md|mkdoc)", re.I)
+# Within one line: `cat > form.json <<'EOF' … EOF` and then the skill's own script on the next line is
+# no hunt (mac-test, beta 135: chat-rueckfrage-rhapsody); heredoc bodies are left out (HEREDOC).
+SKILL_HUNT = re.compile(r"(?:\bfind\b|\bls\b|\bcat\b|\bdir\b|Get-ChildItem|\bwhere\b|\bwhich\b)[^|;&\n]*(?:SKILL\.md|[/\\]skills(?=[/\\\s\"']|$)|wiki\.py|doc2md|mkdoc)", re.I | re.M)
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 # searching files in the shell
 SHELL_SEARCH = re.compile(r"(?:^|[\s;&|(])(?:find|grep|rg|ls|dir|Get-ChildItem|Select-String|mdfind|locate)\b")
 # a question to the user or a web search that waits: the case stops instead of running into its limit
@@ -382,7 +385,7 @@ def detours(calls, wissen_turn, roots):
         elif c["name"] in ("shell", "bash") and not wissen_turn and AREA_FILES.search(cmd) and not WIKI_RUN.search(cmd):
             # doc2md, cp or cat on a collection's sources: its knowledge, past wiki.py (beta 102)
             out.append("Wissensordner in der Shell gelesen: " + c["kurz"])
-        elif c["name"] in ("shell", "bash") and SKILL_HUNT.search(cmd) and not WIKI_RUN.search(cmd):
+        elif c["name"] in ("shell", "bash") and SKILL_HUNT.search(HEREDOC.sub("<<…", cmd)) and not WIKI_RUN.search(cmd):
             out.append("Skill-Dateien von Hand gesucht: " + c["kurz"])
         elif c["name"] in ("shell", "bash") and SHELL_SEARCH.search(cmd) and not WIKI_RUN.search(cmd) and \
                 (wissen_turn or AREA_DIRS.search(cmd)) and wide_search(cmd):

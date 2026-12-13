@@ -77,6 +77,16 @@ class Way(unittest.TestCase):
         self.assertTrue(any("außerhalb" in w and "speicher" in w for w in ways), ways)
         self.assertEqual(len(calls[0]["kurz"]) <= 410, True)
 
+    def test_a_heredoc_write_and_the_skills_own_script_are_no_hunt(self):
+        # mac-test, beta 135 (ansichten/chat-rueckfrage-rhapsody): cat > form.json <<EOF … EOF, then the script
+        roots = [F.norm_path("/Users/Shared/abn/ansichten/arbeit")]
+        cmd = ("cat > /Users/Shared/abn/ansichten/arbeit/form.json <<'EOF'\n{\"board\": 1}\nEOF\n"
+               "~/.config/opencode/python-env/venv/bin/python ~/.config/opencode/skills/brain-ansichten/ansichten.py check form.json")
+        calls = F.tool_calls({"idle": True, "assistant": [assistant([tool("shell", {"command": cmd}, exit=0)])]})
+        self.assertFalse(any("Skill-Dateien" in w for w in F.detours(calls, False, roots)))
+        hunt = F.tool_calls({"idle": True, "assistant": [assistant([tool("shell", {"command": "ls ~/.config/opencode/skills/"}, exit=0)])]})
+        self.assertTrue(any("Skill-Dateien" in w for w in F.detours(hunt, False, roots)))
+
     def test_false_alarms_of_beta_101_are_gone(self):
         F.STATE.setdefault("root", None)
         roots = [F.norm_path(F.work())]

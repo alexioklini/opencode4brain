@@ -337,6 +337,46 @@ def python_runs(calls):
     return out
 
 
+def iban_sorts(text, kv):
+    """The foreign IBANs of a text by sort: country, check digit right or not, and whether one is a
+    known IBAN with one character changed, added or left out (a typo of the model). Counts only."""
+    sorts = {}
+    for m in P.IBAN_LIKE.finditer(text or ""):
+        s = P.iban_clean(m.group(0))
+        if s in kv["iban"] or not (P.iban_valid(s) or s.startswith("AT")) or (s.startswith("AT") and s[4:9] == "00000"):
+            continue
+        near = any(abs(len(s) - len(k)) <= 1 and sum(a != b for a, b in zip(s, k)) <= 1 for k in kv["iban"])
+        key = "%s %s%s" % (s[:2], "gültig" if P.iban_valid(s) else "ungültig", ", fast wie eine der Testdaten" if near else "")
+        sorts[key] = sorts.get(key, 0) + 1
+    return sorts
+
+
+def foreign_sources(chat):
+    """P.foreign_kinds() per piece of the chat – »Antwort«, »<tool> Eingabe/Ausgabe« – with the sorts
+    of IBAN. Counts only."""
+    kv = P.known_values()
+    out = []
+    for i, t in enumerate(M.turns(chat), 1):
+        pieces = [("Antwort", M.answer_text(t))]
+        for msg in t["assistant"]:
+            for p in M.parts(msg):
+                if p.get("type") != "tool":
+                    continue
+                st = p.get("state") or {}
+                name = p.get("name") or p.get("tool") or "tool"
+                pieces.append((name + " Eingabe", json.dumps(st.get("input") or {}, ensure_ascii=False)))
+                pieces.append((name + " Ausgabe", "\n".join([c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict)]
+                                                            + ([st["output"]] if isinstance(st.get("output"), str) else [])
+                                                            + ([str(st["error"])] if st.get("error") else []))))
+        for where, text in pieces:
+            kinds = P.foreign_kinds(text, kv)
+            if kinds:
+                sorts = iban_sorts(text, kv)
+                out.append("Runde %d %s: %s%s" % (i, where, ", ".join("%d %s" % (c, k) for k, c in sorted(kinds.items())),
+                                                  " (IBAN: %s)" % ", ".join("%d %s" % (c, k) for k, c in sorted(sorts.items())) if sorts else ""))
+    return out or ["nicht zuzuordnen"]
+
+
 def p_ansicht(app, rep, fall, job):
     """The window's chat: first only the invented data in it (else nothing is kept), then the way
     (p_chat), then each turn's view by structure and numbers (args.nachrichten[i].ansicht)."""
@@ -347,6 +387,10 @@ def p_ansicht(app, rep, fall, job):
     kinds = P.foreign_kinds(chatfall.all_text(M, chat))
     n = sum(kinds.values())
     if n:
+        try:  # where they were and what kind of IBAN – counts only, never which (mac-test, beta 133 and 135)
+            rep.step("Herkunft: " + "; ".join(foreign_sources(chat)))
+        except Exception as e:
+            rep.step("Herkunft: nicht ermittelt (%s)" % type(e).__name__)
         rep.fail("Im Chat stehen %d Angaben außerhalb der Testdaten (%s) – nichts davon gespeichert"
                  % (n, ", ".join("%d %s" % (c, k) for k, c in sorted(kinds.items()))), "model")
         job["found"] = None

@@ -472,6 +472,10 @@ def _ref_umsaetze(d, **kw):
     for ms in (months, every):
         ein, aus = sum(v["ein"] for v in ms.values()), sum(v["aus"] for v in ms.values())
         derived += [v["ein"] + v["aus"] for v in ms.values()] + [v["aus"] for v in ms.values()] + [ein, aus, ein + aus]
+    # the rows left out for an invalid IBAN, together (»2 Zeilen, zusammen −368,00 €«, mac-test beta 135)
+    bad = [r["betrag"] for r in d["umsaetze"] if not r["iban_gueltig"]]
+    if bad:
+        derived += [sum(bad), len(bad)]
     # The prompt asks for the months, not each booking: no row per booking is required ("zeilen"),
     # but none may be invented.
     return {"muster": r"U-\d{4}", "schluessel": {r["buchungsnr"] for r in good}, "werte": {r["buchungsnr"]: {"betrag": r["betrag"]} for r in good},
@@ -544,7 +548,10 @@ def _ref_verdacht(d, **kw):
     rows = [{"datum": "2031-03-12", "betrag": 9800.0}, {"datum": "2031-03-14", "betrag": 9650.0}, {"datum": "2031-03-18", "betrag": 8000.0}]
     return {"muster": None, "schluessel": set(), "werte": {},
             "kennzahlen": [("Summe der Überweisungen", sum(r["betrag"] for r in rows), "cent")],
-            "abgeleitet": [10000 - r["betrag"] for r in rows] + [10000], "eingabe": rows}
+            # the gaps to the threshold, their sum, and how far the total is over it (»überschreitet die
+            # Schwelle um 17.450 €«, mac-test beta 135)
+            "abgeleitet": [10000 - r["betrag"] for r in rows] + [10000, sum(10000 - r["betrag"] for r in rows),
+                                                                 sum(r["betrag"] for r in rows) - 10000], "eingabe": rows}
 
 
 REFS = {"verdacht": _ref_verdacht, "kreditantraege": _ref_antraege, "portfolio": _ref_portfolio, "covenants": _ref_covenants, "kyc": _ref_kyc,
