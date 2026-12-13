@@ -69,11 +69,13 @@ const plugin = {
     let announce = async () => {}
     let announceMasked = async () => {}
     let announceModel = async () => {}
+    let announceMail = async () => {}
     try {
       const registration = await ctx.rpc.register(PII_RPC, {})
       announce = (data) => registration.events.emit("review", data)
       announceMasked = (data) => registration.events.emit("masked", data)
       announceModel = (data) => registration.events.emit("model", data)
+      announceMail = (data) => registration.events.emit("mail", data)
       watchUpdates((notice) => registration.events.emit("update", notice))
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
@@ -118,8 +120,21 @@ const plugin = {
     // brain-mail itself runs only with a release, which the shell commands of a chat get while the
     // skill is on there (postfach.js, createPostfachPass): a copy of the program under another
     // name, which the lock above cannot see, refuses all the same.
+    // The chat's folders for brain-mail (attachments from them go along at once): the chat's
+    // directory, and with the folder options also its helper and results folders (set below).
+    let mailFolders = async (sessionID) => [await chatFolder(sessionID)].filter(Boolean)
+    // brain-mail's own files (results, saved attachments): outside data, read back with the full
+    // check whatever folder rule says otherwise (core.js piiCollect, files.mailData).
+    const mailResults = postPlaces({ env: process.env, home: os.homedir() }).results
+    const mailData = (file) => {
+      const text = String(file || "").trim()
+      if (!text) return false
+      const resolved = zugSame(path.resolve(text)).toLowerCase()
+      return mailResults.some((place) => resolved === place.toLowerCase() || resolved.startsWith(place.toLowerCase() + "/"))
+    }
     const mailPass = createPostfachPass({
       fs, randomBytes: crypto.randomBytes, createHmac: crypto.createHmac, skillOn: mailLock.skillOn,
+      folders: (sessionID) => mailFolders(sessionID),
       keyFile: path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode", POST_PASS_KEY),
     })
     try { mailPass.ensureKey() } catch {}
@@ -132,6 +147,13 @@ const plugin = {
       // A release a command printed (`env`) is not shown to the model.
       await ctx.tool.hook("execute.after", (input) => {
         if (!input) return
+        // A draft of brain-mail that waits for the user (core.js MAIL_EVENT): the window shows it
+        // with recipients, subject and text, and the user sends, changes or drops it there.
+        if (input.status === "completed" && input.sessionID && mailShellCall(input)) {
+          for (const id of mailWaitingDrafts(input.result)) {
+            try { void Promise.resolve(announceMail({ sessionID: String(input.sessionID), id })).catch(() => {}) } catch {}
+          }
+        }
         if (input.status === "completed" && postHasPass(input.result)) input.result = postScrub(input.result)
         if (input.status === "error" && input.error && typeof input.error.message === "string" && postHasPass(input.error.message)) {
           try { input.error.message = postScrub(input.error.message) } catch {}
@@ -338,9 +360,16 @@ const plugin = {
       const extra = (Array.isArray(folderOptions.allow) ? folderOptions.allow : []).map(expand).filter(Boolean)
       return {
         work, out, directory,
+        extra,
         files: { helper: (file) => Boolean(file) && piiInside(work, absolute(file)), result },
         allowed: (file) => !directory || [directory, base, out, ...extra].some((folder) => piiInside(folder, absolute(file))),
       }
+    }
+    // brain-mail: a file from these goes along with a mail at once (postfach.js BRAIN_MAIL_ORDNER)
+    mailFolders = async (sessionID) => {
+      const place = await folders(sessionID)
+      if (!place) return [await chatFolder(sessionID)].filter(Boolean)
+      return [place.directory, place.work, place.out, ...place.extra].filter(Boolean)
     }
 
     // Names of the files and folders in the chat's directory stay readable for the model
@@ -469,7 +498,7 @@ const plugin = {
       if (local) return
       return guarded(async () => {
         const place = await folders(input.sessionID)
-        const batch = piiCollect(input, options, await messageKinds(input.sessionID), place ? place.files : undefined)
+        const batch = piiCollect(input, options, await messageKinds(input.sessionID), { ...(place ? place.files : {}), mailData })
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
         const run = unattended.get(input.sessionID)

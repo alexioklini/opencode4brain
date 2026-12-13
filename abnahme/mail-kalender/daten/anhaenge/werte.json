@@ -1,0 +1,23 @@
+{
+ "Kreditvertrag-Moewe.pdf": {
+  "kreditsumme": "180.000",
+  "laufzeit_monate": "84",
+  "zinssatz": "3,25",
+  "stichwort": "SILBERMOEWE-19"
+ },
+ "Abrechnung-Q1.xlsx": {
+  "betraege": [
+   1250.4,
+   980.15,
+   2119.95
+  ],
+  "summe": "4.350,50"
+ },
+ "Protokoll-Kranich.docx": {
+  "beschluss_bis": "30. April 2031",
+  "stichwort": "SEESCHWALBE"
+ },
+ "Agenda-Kreditausschuss.docx": {
+  "stichwort": "KORMORAN-42"
+ }
+}

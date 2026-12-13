@@ -62,7 +62,7 @@ UNIT_ONLY = {
     "setup": "Einrichtung, Aktualisierung, Fenster und Chat von Brain Setup",
     "abnahme": "Die Abnahme selbst: Fälle, Berichte, Aufräumen, GUI-Treiber, Freigabe-Sperre",
     "plugin": "Das Plugin im Terminal und in der Desktop-App: PII-Schutz, Feedback, Oberfläche",
-    "mail-kalender": "Eigene Mails und Termine lesen: Outlook, Apple Mail und Kalender, Microsoft 365; Plugin und Programm",
+    "mail-kalender": "Eigene Mails und Termine lesen und schreiben: Outlook, Apple Mail und Kalender, Microsoft 365; Plugin und Programm",
     "tambas": "Kernbank TAMBAS lesen: Plugin mit dem Skill und der zentrale Konnektor",
 }
 

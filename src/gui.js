@@ -31,6 +31,13 @@ const ServiceIpc = Ipc.define({
       input: Schema.Struct({ session: Schema.String, directory: Schema.String, change: Schema.String, name: Schema.String }),
       output: Schema.String,
     },
+    // A draft of brain-mail that waits (core.js MAIL_EVENT): action show, change (with the file),
+    // send (with the hash shown) or drop. brain-mail runs in the main process with the window's
+    // release; answers {data} or {error} as JSON.
+    mail: {
+      input: Schema.Struct({ action: Schema.String, id: Schema.String, hash: Schema.String, text: Schema.String }),
+      output: Schema.String,
+    },
   },
 })
 
@@ -64,7 +71,28 @@ exports.default = Plugin.define({
       vault: { base: String(options.vaultURL || "").replace(/\/+$/, ""), key: options.vaultKey },
       router: { base: String(options.baseURL || "").replace(/\/+$/, "").replace(/\/v1$/, ""), key: options.apiKey },
     }
+    const crypto = require("node:crypto")
+    const outbox = createMailOutbox({
+      spawn: require("node:child_process").spawn, readFile: (file) => fs.readFileSync(file, "utf8"), createHmac: crypto.createHmac,
+      writeTemp: (text) => {
+        const file = require("node:path").join(os.tmpdir(), "brain-mail-" + crypto.randomBytes(6).toString("hex") + ".txt")
+        fs.writeFileSync(file, text, { mode: 0o600 })
+        return file
+      },
+      remove: (file) => fs.rmSync(file, { force: true }),
+      env: process.env, home: os.homedir(), platform: process.platform,
+    })
     ctx.provide(ServiceIpc, {
+      mail: async (input) => {
+        try {
+          const run = { show: () => outbox.show(input.id), change: () => outbox.change(input.id, input.text),
+            send: () => outbox.send(input.id, input.hash), drop: () => outbox.drop(input.id) }[input.action]
+          if (!run) return JSON.stringify({ error: MAIL_TEXT.failed })
+          return JSON.stringify({ data: await run() })
+        } catch (error) {
+          return JSON.stringify({ error: String((error && error.message) || error) })
+        }
+      },
       settings: () => JSON.stringify({
         vault: Boolean(targets.vault.base && targets.vault.key),
         router: Boolean(targets.router.base && targets.router.key),
@@ -1106,6 +1134,112 @@ exports.default = Plugin.define({
       },
     }))
 
+
+    // ---- Mail und Kalender: a draft waits for the user (core.js MAIL_EVENT) ---------------------
+    // Recipients, subject, text with their real values; Senden, Ändern (fields in place), Verwerfen;
+    // closed without a choice it keeps waiting. The same in the terminal and in Brain Agent.
+    const mailCall = async (action, id, extra) => {
+      const answer = JSON.parse(await ipc.mail({ action, id, hash: "", text: "", ...(extra || {}) }))
+      if (answer.error) throw new Error(answer.error)
+      return answer.data
+    }
+    const mailSay = (description, variant) => ctx.toast.show({ variant: variant || "default", title: "Mail und Kalender", description })
+    async function openMail(id) {
+      let view
+      try { view = await mailCall("show", id) } catch (error) { return mailSay(String(error.message || error), "error") }
+      if (!view || view.status !== "wartet") return
+      const st = { editing: false, busy: false, done: false, fields: {} }
+      const shown = () => mailApprovalView(view)
+      const api = openDialog(shown().title, "large", (o) => {
+        const s = shown()
+        const table = el("div", "display:grid;grid-template-columns:8rem minmax(0,1fr);gap:6px 12px")
+        const isMail = String(view.art || "").startsWith("mail-")
+        const editable = { Betreff: view.art !== "termin-antwort" ? "betreff" : "", Empfänger: isMail && view.art !== "mail-antworten" && view.art !== "mail-allen" ? "an" : "" }
+        for (const row of s.rows) {
+          table.append(el("div", MUTED, row.label))
+          const field = st.editing && editable[row.label]
+          if (field) {
+            const input = el("input", "font:inherit;padding:4px 6px;width:100%;box-sizing:border-box")
+            input.value = field === "an" ? ((view.inhalt || {}).an || []).join(", ") : String((view.inhalt || {})[field] || "")
+            input.addEventListener("input", () => { st.fields[field] = input.value })
+            table.append(input)
+          } else {
+            table.append(el("div", "white-space:pre-wrap;word-break:break-word", row.value))
+          }
+        }
+        o.root.append(table)
+        if (s.attachments.length) {
+          const box = el("div", "display:flex;flex-direction:column;gap:4px")
+          box.append(el("div", MUTED, "Anhänge"))
+          for (const a of s.attachments) {
+            const line = el("div", "display:flex;align-items:center;gap:8px")
+            line.setAttribute("data-attachment", a.key)
+            line.append(el("div", "flex:1;word-break:break-word", a.name + " · " + a.size + (a.note ? " – " + a.note : "")))
+            o.button(line, "Entfernen", "ghost", () => act("remove:" + a.key)())
+            box.append(line)
+          }
+          o.root.append(box)
+        }
+        if (st.editing) {
+          const area = el("textarea", "font:inherit;min-height:220px;width:100%;box-sizing:border-box;padding:8px")
+          area.value = s.text
+          area.addEventListener("input", () => { st.fields.text = area.value })
+          o.root.append(area)
+        } else {
+          o.root.append(el("div", "white-space:pre-wrap;word-break:break-word;border-top:" + LINE + ";padding-top:10px;max-height:50vh;overflow:auto", s.text))
+        }
+        const act = (action) => async () => {
+          if (st.busy) return
+          st.busy = true
+          try {
+            if (action === "edit") { st.editing = true; st.fields = {} }
+            else if (action.startsWith("remove:")) {
+              view = await mailCall("change", id, { text: mailDraftFile(view, mailWithout(view, action.slice(7))) })
+              mailSay(MAIL_TEXT.changed)
+            }
+            else if (action === "apply") {
+              const change = { ...st.fields }
+              if (change.an !== undefined) change.an = mailPeople(change.an)
+              view = await mailCall("change", id, { text: mailDraftFile(view, change) })
+              st.editing = false
+              mailSay(MAIL_TEXT.changed)
+            } else if (action === "send") {
+              await mailCall("send", id, { hash: view.hash })
+              st.done = true
+              mailSay(MAIL_TEXT.sent, "success")
+              return o.close()
+            } else if (action === "drop") {
+              await mailCall("drop", id)
+              st.done = true
+              mailSay(MAIL_TEXT.dropped)
+              return o.close()
+            }
+          } catch (error) {
+            mailSay(String((error && error.message) || error), "error")
+          } finally {
+            st.busy = false
+          }
+          o.render()
+        }
+        if (st.editing) {
+          o.button(o.footer, "Abbrechen", "ghost", () => { st.editing = false; o.render() })
+          o.button(o.footer, "Übernehmen", "primary", act("apply"))
+        } else {
+          o.button(o.footer, MAIL_TEXT.drop, "ghost", act("drop"))
+          o.button(o.footer, MAIL_TEXT.edit, "secondary", act("edit"))
+          o.button(o.footer, MAIL_TEXT.send, "primary", act("send"))
+        }
+      })
+      if (!api) return
+      api.onClose = () => { if (!st.done) mailSay(MAIL_TEXT.kept) }
+    }
+    function onMail(event) {
+      const data = (event && event.data) || {}
+      if (!data.id || dialog || data.sessionID !== currentSession()) return
+      void ctx.attention.notify({ title: "Mail und Kalender", message: "Ein Entwurf wartet auf deine Freigabe." })
+      void openMail(data.id)
+    }
+
     // No timer and no polling: the server half announces a new review on the server's event
     // stream, and this window takes it when it shows that chat.
     function onReview(event) {
@@ -1143,6 +1277,7 @@ exports.default = Plugin.define({
         if (!server || !server.data || typeof server.data.on !== "function") continue
         offs.push(server.data.on(PII_REVIEW_EVENT, onReview))
         offs.push(server.data.on(PII_MASKED_EVENT, onMasked))
+        offs.push(server.data.on(MAIL_EVENT, onMail))
         offs.push(server.data.on(PII_MODEL_EVENT, (event) => {
           const data = (event && event.data) || {}
           if (data.sessionID) localChats.set(data.sessionID, Boolean(data.local))

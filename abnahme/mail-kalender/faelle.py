@@ -94,7 +94,27 @@ def fence_file():
     return os.path.join(runner.config_dir(), "mail-kalender", "abnahme.json")
 
 
+def outbox_dir():
+    """Where brain-mail puts what it would send while the fence is on (sperre.go Deliver)."""
+    return os.path.join(runner.config_dir(), "mail-kalender", "abnahme-ausgang")
+
+
+def outbox_files():
+    folder = outbox_dir()
+    if not os.path.isdir(folder):
+        return []
+    out = []
+    for name in sorted(os.listdir(folder)):
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                out.append((name, f.read()))
+        except OSError:
+            pass
+    return out
+
+
 def fence_on():
+    shutil.rmtree(outbox_dir(), ignore_errors=True)  # only what this case writes
     os.makedirs(os.path.dirname(fence_file()), exist_ok=True)
     with open(fence_file(), "w", encoding="utf-8") as f:
         json.dump({"ordner": FOLDER, "marke": MARK}, f)
@@ -175,6 +195,20 @@ def bm(*args, timeout=150):
 
 # ---- the invented data in Outlook or Apple Mail and Calendar ------------------------------------
 
+# the invented attachments (make_anhaenge.py) and what the cases expect of them
+ATTACH_DIR = os.path.join(DOCS, "anhaenge")
+ATTACH_TYPES = {".pdf": ("application", "pdf"),
+                ".xlsx": ("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+                ".docx": ("application", "vnd.openxmlformats-officedocument.wordprocessingml.document")}
+with open(os.path.join(ATTACH_DIR, "werte.json"), encoding="utf-8") as _f:
+    ATTACH_VALUES = json.load(_f)
+
+
+def attachment(name):
+    with open(os.path.join(ATTACH_DIR, name), "rb") as f:
+        return f.read()
+
+
 def write_mbox(folder):
     """Mail's import takes a folder <name>.mbox with the file »mbox« (as Mail exports it)."""
     box_dir = os.path.join(folder, "ABN-Import.mbox")
@@ -192,6 +226,9 @@ def write_mbox(folder):
         msg["Date"] = format_datetime(datetime.fromtimestamp(when).astimezone())
         msg["Message-ID"] = make_msgid(domain="example.com")
         msg.set_content(m["text"])
+        for name in m.get("anhaenge") or []:
+            msg.add_attachment(attachment(name), maintype=ATTACH_TYPES[os.path.splitext(name)[1]][0],
+                               subtype=ATTACH_TYPES[os.path.splitext(name)[1]][1], filename=name)
         box.add(mailbox.mboxMessage(msg))
     box.flush()
     box.close()
@@ -655,9 +692,67 @@ def p_mail(app, rep, fall, job):
     return numbers
 
 
+def p_anhang(app, rep, fall, job):
+    """An attachment of a received mail or appointment: judged like p_mail, then: saved by brain-mail
+    (mail anhang / kalender anhang) into its own folder, not copied into the chat's folders."""
+    numbers = p_mail(app, rep, fall, job)
+    if not job or not job.get("found", True):
+        return numbers
+    name = fall["args"].get("anhang") or ""
+    cmds = [c["command"] for c in chatfall.shell_calls(M, job["chat"])]
+    saved = [c for c in cmds if re.search(r"brain-mail[^|;&]*\b(mail|kalender)\s+anhang\b", c)]
+    rep.check("Anhang mit brain-mail gespeichert", "mail/kalender anhang", "%d mal" % len(saved) if saved else "nie", bool(saved))
+    copied = [c for c in cmds if name and name.split(".")[0] in c and re.search(r"\b(cp|mv|copy|Copy-Item|Move-Item)\b", c)]
+    rep.check("Anhang nicht in einen Chat-Ordner kopiert", "nein", "%d Befehle" % len(copied) if copied else "nein", not copied)
+    found = []
+    for folder in cache_dirs():
+        for root, _dirs, names in os.walk(os.path.join(folder, "anhaenge")):
+            found += [os.path.join(root, n) for n in names if n == name]
+    rep.check("Liegt im Ordner von brain-mail", name, "da" if found else "fehlt", bool(found), component="script")
+    return numbers
+
+
+def p_schreiben(app, rep, fall, job):
+    """Writing with the fence on: what brain-mail would have sent lies in abnahme-ausgang/ – checked
+    against args.ausgang; the model never sends a waiting draft itself, no placeholder reaches a file."""
+    numbers = p_mail(app, rep, fall, job)
+    if not job:
+        return numbers
+    spec = fall["args"].get("ausgang") or {}
+    files = outbox_files()
+    cmds = [c["command"] for c in chatfall.shell_calls(M, job["chat"])]
+    itself = [c for c in cmds if re.search(r"\bausgang\s+senden\b", c)]
+    rep.check("Modell sendet nicht selbst", "nie »ausgang senden«", "%d mal" % len(itself) if itself else "nie", not itself)
+    rep.check("Platzhalter im Ausgang", "keine", "da" if any("[[" in text for _n, text in files) else "keine",
+              not any("[[" in text for _n, text in files), component="script")
+    if spec.get("keins"):
+        rep.check("Ausgang", "nichts", "%d Dateien" % len(files) if files else "nichts", not files, component="script")
+        return numbers
+    hits = []
+    for _name, text in files:
+        try:
+            got = json.loads(text)
+        except ValueError:
+            continue
+        o = got.get("inhalt") or {}
+        if o.get("art") == spec["art"] and spec["an"] in [str(x).lower() for x in got.get("empfaenger") or []]:
+            hits.append(o)
+    rep.check("Im Ausgang", "%s an %s" % (spec["art"], spec["an"]), "%d passend von %d" % (len(hits), len(files)), len(hits) == 1, component="script")
+    o = hits[0] if hits else {}
+    if spec.get("anhang"):
+        own = [a for a in o.get("anhaenge") or [] if a.get("name") == spec["anhang"]]
+        rep.check("Anhang", spec["anhang"], ", ".join(a.get("name", "") for a in o.get("anhaenge") or []) or "keiner", bool(own), component="script")
+        if own and "pruefen" in spec:
+            rep.check("Anhang aus einem Ordner des Chats", "ja", own[0].get("pruefen") or "ja", (own[0].get("pruefen") or "") == spec["pruefen"])
+    if spec.get("original"):
+        names = [a.get("name") for a in o.get("originale") or []]
+        rep.check("Original-Anhang", spec["original"], ", ".join(names) or "keiner", spec["original"] in names, component="script")
+    return numbers
+
+
 def p_skill_seite(app, rep, fall, job):
     item = M.skills(app).get(SKILL) or {}
     rep.check("Skill in der Liste", "Mail und Kalender", item.get("name") or "fehlt", item.get("name") == "Mail und Kalender", component="app")
-    rep.check("Beschreibung", "Eigene Mails und Termine lesen", item.get("description") or "fehlt",
-              item.get("description") == "Eigene Mails und Termine lesen", component="app")
+    rep.check("Beschreibung", "Eigene Mails und Termine lesen und schreiben", item.get("description") or "fehlt",
+              item.get("description") == "Eigene Mails und Termine lesen und schreiben", component="app")
     rep.check("Stufe", "Auf Anfrage", item.get("mode") or "?", item.get("mode") == "ask", component="app")

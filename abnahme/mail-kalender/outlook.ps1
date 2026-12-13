@@ -109,6 +109,8 @@ try {
     $item = $ol.CreateItem(0)  # olMailItem
     $item.Subject = [string]$m.betreff
     $item.Body = [string]$m.text
+    # the invented attachments (make_anhaenge.py), from daten/anhaenge beside testdaten.json
+    foreach ($n in @($m.anhaenge)) { if ($n) { [void]$item.Attachments.Add((Join-Path (Join-Path (Split-Path -Parent (Resolve-Path $Daten)) 'anhaenge') ([string]$n))) } }
     [void]$item.Recipients.Add([string]$data.an.adresse)
     $pa = $item.PropertyAccessor
     $when = $pa.LocalTimeToUTC((Get-Date).AddHours(-[double]$m.vor_stunden))
@@ -133,6 +135,7 @@ try {
     $a.Start = [datetime]::ParseExact([string]$t.beginn, 'yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture)
     $a.End = [datetime]::ParseExact([string]$t.ende, 'yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture)
     $a.Location = [string]$t.ort
+    foreach ($n in @($t.anhaenge_windows)) { if ($n) { [void]$a.Attachments.Add((Join-Path (Join-Path (Split-Path -Parent (Resolve-Path $Daten)) 'anhaenge') ([string]$n))) } }
     $a.BusyStatus = 2  # olBusy
     $a.ReminderSet = $false
     $a.Save()

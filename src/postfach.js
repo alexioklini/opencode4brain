@@ -167,7 +167,7 @@ function postPlaces({ env, home, configDir }) {
     local + "/Packages/Microsoft.OutlookForWindows_8wekyb3d8bbwe",
     h + "/Documents/Outlook Files", h + "/Documents/Outlook-Dateien",
   ]
-  const results = [h + "/Library/Caches/opencode4brain/mail", local + "/opencode4brain/mail"]
+  const results = [h + "/Library/Caches/opencode4brain/mail", local + "/opencode4brain/mail", (e.XDG_CACHE_HOME || h + "/.cache") + "/opencode4brain/mail"]
   const all = (list) => [...new Set(list.map((item) => zugResolve(zugSame(item), "")).flatMap(zugSpellings))]
   // brain-mail's folder: also found by a pattern (`ls ~/.config/opencode/*/bin/brain-*`, 2026-12-12)
   const programs = [config + "/mail-kalender/bin"]
@@ -458,6 +458,9 @@ function createPostfachLock(deps) {
 // What a command prints of it (`env`) is taken out of the tool's result (postScrub).
 
 const POST_PASS_ENV = "BRAIN_MAIL_FREIGABE"
+// The folders of the chat, signed the same way (brain-mail anhaenge.go chatFolders): a file from
+// one of them goes along with a mail at once; any other file only after the user's look.
+const POST_FOLDER_ENV = "BRAIN_MAIL_ORDNER"
 const POST_PASS_KEY = "brain-mail.key"
 const POST_PASS_LIFE_MS = 5 * 60 * 1000
 const POST_PASS_WAIT_MS = 30 * 60 * 1000   // a permission question may hold the command that long
@@ -468,6 +471,13 @@ const POST_PASS_HIDDEN = "[Freigabe ausgeblendet]"
 function postPassToken(createHmac, key, kind, subject, expiry) {
   const mac = createHmac("sha256", key).update("brain-mail-freigabe\n" + kind + "\n" + subject + "\n" + expiry).digest("hex")
   return kind + "." + expiry + "." + mac
+}
+
+/** BRAIN_MAIL_ORDNER: <expiry>.<HMAC over session and list>.<base64url of the JSON list of folders>. */
+function postFolderToken(createHmac, key, session, folders, expiry) {
+  const list = Buffer.from(JSON.stringify(folders)).toString("base64url")
+  const mac = createHmac("sha256", key).update("brain-mail-freigabe\nordner\n" + session + "\n" + list + "\n" + expiry).digest("hex")
+  return expiry + "." + mac + "." + list
 }
 
 /** Every token taken out of a tool's result (strings in objects and lists too). */
@@ -538,7 +548,7 @@ function createPostfachPass(deps) {
       if (!shell || typeof shell !== "object") return
       if (!shell.env || typeof shell.env !== "object") shell.env = {}
       // never one this process carries itself, nor one left from before
-      for (const key of Object.keys(shell.env)) if (key.toUpperCase() === POST_PASS_ENV) delete shell.env[key]
+      for (const key of Object.keys(shell.env)) if ([POST_PASS_ENV, POST_FOLDER_ENV].includes(key.toUpperCase())) delete shell.env[key]
       tidy()
       const command = String(shell.command || "")
       const list = pending.get(command)
@@ -554,6 +564,19 @@ function createPostfachPass(deps) {
       if (!key) return
       const expiry = Math.floor((now() + POST_PASS_LIFE_MS) / 1000)
       shell.env[POST_PASS_ENV] = postPassToken(deps.createHmac, key, "chat", entry.sessionID, expiry)
+      try {
+        const folders = deps.folders ? (await deps.folders(entry.sessionID) || []).filter((f) => typeof f === "string" && f) : []
+        if (folders.length) shell.env[POST_FOLDER_ENV] = postFolderToken(deps.createHmac, key, entry.sessionID, [...new Set(folders)], expiry)
+      } catch {}
     },
   }
+}
+
+/** A shell call of brain-mail (its result may name a draft that waits for the user, core.js MAIL_EVENT). */
+function mailShellCall(input) {
+  const name = String((input && (input.tool || input.name)) || "").toLowerCase()
+  const args = input && input.input
+  if (!ZUG_SHELL_TOOLS.includes(name)) return false
+  // opencode may not hand the arguments to the hook after the call: then the result alone decides
+  return !args || typeof args.command !== "string" || postProgramIn(args.command)
 }

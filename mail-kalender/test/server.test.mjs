@@ -59,11 +59,11 @@ test("a newer installed skill is not downgraded", () => {
   assert.equal(fs.readFileSync(path.join(skillDir(config), "SKILL.md"), "utf8"), "newer")
 })
 
-test("the skill: name, description, read-only rules, read instead of cat", () => {
+test("the skill: name, description, the rules for writing, read instead of cat", () => {
   const text = fs.readFileSync(path.join(root, "skills", "mail-kalender", "SKILL.md"), "utf8")
   assert.match(text, /^---\nname: mail-kalender\ndescription: /)
-  assert.ok(text.length < 5000, `SKILL.md has ${text.length} characters`)
-  assert.match(text, /Read-only/)
+  assert.ok(text.length < 5500, `SKILL.md has ${text.length} characters`)
+  assert.match(text, /Never send it yourself, never run `ausgang senden`/)
   assert.match(text, /with `read`/)
   assert.match(text, /__BRAIN_MAIL__/)
   assert.match(text, /__STATUS__/)

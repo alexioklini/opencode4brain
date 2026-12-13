@@ -596,3 +596,64 @@ test("/pii-modus: »Behalten« after switching back keeps the automatic values a
   assert.ok(app.calls.some((call) => call.path === "/v1/sessions/ses_1/mode/keep"))
   assert.ok(!app.calls.some((call) => call.path.includes("/v1/sessions/ses_1/findings")))
 })
+
+// A stand-in for brain-mail (never the real program): answers the outbox commands of the window
+// from a file beside it and writes every call down with the kind of release it got.
+function fakeBrainMail(view) {
+  const config = mkdtempSync(path.join(os.tmpdir(), "o4b-mail-"))
+  const bin = path.join(config, "opencode", "mail-kalender", "bin")
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(path.join(config, "opencode", "brain-mail.key"), "ab".repeat(32) + "\n")
+  writeFileSync(path.join(bin, "view.json"), JSON.stringify(view))
+  writeFileSync(path.join(bin, "brain-mail"), `#!/usr/bin/env node
+const fs = require("fs"), path = require("path")
+const here = __dirname, args = process.argv.slice(2)
+fs.appendFileSync(path.join(here, "calls.jsonl"), JSON.stringify({ args, kind: String(process.env.BRAIN_MAIL_FREIGABE || "").split(".")[0] }) + "\\n")
+const view = JSON.parse(fs.readFileSync(path.join(here, "view.json"), "utf8"))
+if (args[1] === "aendern") {
+  const text = fs.readFileSync(args[4], "utf8")
+  view.inhalt.betreff = (/^Betreff: (.*)$/m.exec(text) || [])[1] || view.inhalt.betreff
+  view.hash = "h2"
+  fs.writeFileSync(path.join(here, "view.json"), JSON.stringify(view))
+}
+if (args[1] === "senden" && args[4] !== view.hash) { console.log(JSON.stringify({ ok: false, fehler: "Geändert." })); process.exit(2) }
+console.log(JSON.stringify(args[1] === "zeigen" ? view : { ok: true }))
+`, { mode: 0o755 })
+  return { env: config, calls: () => readFileSync(path.join(bin, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) }
+}
+
+const DRAFT = { id: "a-0123456789abcdef", status: "wartet", art: "mail-neu", hash: "h1", empfaenger: ["erika@firma.example"],
+  inhalt: { art: "mail-neu", an: ["erika@firma.example"], betreff: "Angebot Mai", text: "Hallo Erika,\nanbei." } }
+
+test("a waiting draft: shown with recipients and text, changed, then sent with the hash it showed", { skip: process.platform === "win32" }, async () => {
+  const mail = fakeBrainMail(DRAFT)
+  const before = process.env.XDG_CONFIG_HOME
+  process.env.XDG_CONFIG_HOME = mail.env
+  try {
+    const app = start()
+    app.listeners["rpc.opencode4brain.mail"]({ data: { sessionID: "ses_other", id: DRAFT.id } })
+    app.listeners["rpc.opencode4brain.mail"]({ data: { sessionID: "ses_1", id: DRAFT.id } })
+    let d = await app.dialog()
+    assert.equal(d.options.title, "Mail senden?")
+    assert.deepEqual(d.options.options.slice(0, 4).map((o) => o.title), ["✔ Senden", "Ändern …", "Verwerfen", "Später"])
+    assert.deepEqual(d.options.options.filter((o) => o.category).map((o) => [o.category, o.title]),
+      [["Empfänger", "erika@firma.example"], ["Betreff", "Angebot Mai"], ["Text", "Hallo Erika,"], ["Text", "anbei."]])
+    await app.choose("edit")
+    await app.choose("betreff")
+    d = await app.dialog()
+    assert.equal(d.options.value, "Angebot Mai")
+    await app.choose("Angebot Juni")
+    d = await app.dialog()
+    assert.ok(d.options.options.some((o) => o.title === "Angebot Juni"), "shown again after the change")
+    await app.choose("send")
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const calls = mail.calls()
+    assert.deepEqual(calls.map((c) => c.args.slice(0, 2).join(" ")), ["ausgang zeigen", "ausgang aendern", "ausgang zeigen", "ausgang senden"], "only the chat shown")
+    assert.ok(calls.every((c) => c.kind === "fenster"), "the window's own release")
+    assert.deepEqual(calls[3].args.slice(3, 5), ["--hash", "h2"])
+    assert.equal(app.toasts.at(-1).message, "Gesendet.")
+  } finally {
+    if (before === undefined) delete process.env.XDG_CONFIG_HOME
+    else process.env.XDG_CONFIG_HOME = before
+  }
+})

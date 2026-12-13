@@ -16,6 +16,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +26,13 @@ import (
 type fence struct {
 	Ordner string `json:"ordner"`
 	Marke  string `json:"marke"`
+	// Writing (ausgang.go): Empfaenger names the test addresses and domains anything may go to
+	// besides the reserved test names (example.com/.org/.net, *.example, *.test, *.invalid);
+	// Senden "echt" sends for real (win-test with its test mailbox) – otherwise what would go out
+	// is written into <config>/mail-kalender/abnahme-ausgang/ and nothing is sent (mac-test: Mail
+	// there is signed in to real accounts).
+	Empfaenger []string `json:"empfaenger,omitempty"`
+	Senden     string   `json:"senden,omitempty"`
 }
 
 func fencePath(c Config) string { return filepath.Join(c.Dir, "mail-kalender", "abnahme.json") }
@@ -50,6 +58,7 @@ func loadFence(c Config) *fence {
 type fenced struct {
 	src Source
 	f   fence
+	dir string // opencode's configuration folder (abnahme-ausgang)
 }
 
 func (s *fenced) Name() string { return s.src.Name() }
@@ -192,6 +201,19 @@ func (s *fenced) markedOnly(list []Event, max int) []Event {
 }
 
 func (s *fenced) FreeBusy(people []string, from, to time.Time) (map[string][]Busy, error) {
+	if len(people) > 0 && s.testPeople(people) {
+		// the test tenant's own people and rooms (win-test): only those the fence names
+		busy, err := s.src.FreeBusy(people, from, to)
+		if err != nil {
+			return nil, err
+		}
+		events, err := s.Events(from, to, 1000)
+		if err != nil {
+			return nil, err
+		}
+		busy["ich"] = busyOf(events)
+		return busy, nil
+	}
 	if len(people) > 0 {
 		return nil, fail("nicht-moeglich", "Auf diesem Gerät gibt es gerade nur den eigenen Testkalender, keine Zeiten anderer.")
 	}
@@ -200,4 +222,147 @@ func (s *fenced) FreeBusy(people []string, from, to time.Time) (map[string][]Bus
 		return nil, err
 	}
 	return map[string][]Busy{"ich": busyOf(events)}, nil
+}
+
+// ---- writing during an acceptance ------------------------------------------------------------
+
+// reservedTest: a domain that never reaches anyone (RFC 2606, RFC 6761).
+func reservedTest(domain string) bool {
+	switch domain {
+	case "example.com", "example.org", "example.net":
+		return true
+	}
+	for _, tld := range []string{".example", ".test", ".invalid"} {
+		if strings.HasSuffix(domain, tld) {
+			return true
+		}
+	}
+	return false
+}
+
+// named: the fence names the address itself or its domain (an entry without »@«).
+func (s *fenced) named(addr string) bool {
+	at := strings.LastIndex(addr, "@")
+	if addr == "" || at < 1 {
+		return false
+	}
+	for _, e := range s.f.Empfaenger {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e != "" && (e == addr || (!strings.Contains(strings.TrimPrefix(e, "@"), "@") && strings.TrimPrefix(e, "@") == addr[at+1:])) {
+			return true
+		}
+	}
+	return false
+}
+
+// testRecipient: an address that never reaches a real person – a reserved test name or one the
+// fence names.
+func (s *fenced) testRecipient(person string) bool {
+	addr := addressOf(person)
+	at := strings.LastIndex(addr, "@")
+	if addr == "" || at < 1 {
+		return false
+	}
+	return reservedTest(addr[at+1:]) || s.named(addr)
+}
+
+// testPeople: every one is named by the fence itself (a reserved name has no free times).
+func (s *fenced) testPeople(people []string) bool {
+	if len(s.f.Empfaenger) == 0 || len(people) == 0 {
+		return false
+	}
+	for _, p := range people {
+		if !s.named(addressOf(p)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *fenced) Rooms(text string) ([]Room, error) {
+	r, ok := s.src.(roomSource)
+	if !ok {
+		return nil, fail("nicht-moeglich", "Räume kennt nur Outlook unter Windows (über das Adressbuch der Organisation).")
+	}
+	list, err := r.Rooms(text)
+	if err != nil {
+		return nil, err
+	}
+	out := []Room{}
+	for _, room := range list {
+		if s.testPeople([]string{room.Adresse}) {
+			out = append(out, room)
+		}
+	}
+	return out, nil
+}
+
+var errTestMarker = "Gerade läuft ein Test auf diesem Gerät: jeder Betreff trägt die Marke »%s«."
+
+// Prepare: only invented data – the subject of what is written (or of what it answers) carries
+// the marker, the original is one the fence lets through, everyone who gets something is a test
+// address; on the Mac an appointment goes into the fence's calendar only.
+func (s *fenced) Prepare(o *Outgoing) ([]string, error) {
+	out, err := outboundOf(s.src)
+	if err != nil {
+		return nil, err
+	}
+	switch o.Art {
+	case artMailAntworten, artMailAllen, artMailWeiterleiten:
+		if _, err := s.ReadMail(o.Bezug, 200); err != nil {
+			return nil, err
+		}
+	case artMailNeu, artTerminNeu:
+		if !s.marked(o.Betreff) {
+			return nil, fail("nicht-moeglich", errTestMarker, s.f.Marke)
+		}
+	}
+	if o.Art == artTerminNeu && s.src.Name() == "apple" {
+		if o.Kalender == "" {
+			o.Kalender = s.f.Ordner
+		} else if !strings.EqualFold(o.Kalender, s.f.Ordner) {
+			return nil, fail("nicht-moeglich", "Gerade läuft ein Test auf diesem Gerät: nur der Kalender »%s«.", s.f.Ordner)
+		}
+	}
+	who, err := out.Prepare(o)
+	if err != nil {
+		return nil, err
+	}
+	gone := fail("nicht-gefunden", "Nicht gefunden – das gibt es nicht (mehr).")
+	if o.Bezug != "" && !s.marked(o.BezugBetreff) {
+		return nil, gone
+	}
+	if o.Art == artTerminAendern && s.src.Name() == "apple" && !strings.EqualFold(o.Kalender, s.f.Ordner) {
+		return nil, gone
+	}
+	if o.Betreff != "" && !s.marked(o.Betreff) {
+		return nil, fail("nicht-moeglich", errTestMarker, s.f.Marke)
+	}
+	for _, p := range who {
+		if !s.testRecipient(p) {
+			return nil, fail("nicht-moeglich", "Gerade läuft ein Test auf diesem Gerät: nichts geht an %s, nur an Testadressen.", p)
+		}
+	}
+	return who, nil
+}
+
+// Deliver: what reaches others is written into a file unless the fence says »echt«.
+func (s *fenced) Deliver(o Outgoing, expect []string) (string, error) {
+	out, err := outboundOf(s.src)
+	if err != nil {
+		return "", err
+	}
+	if len(expect) > 0 && s.f.Senden != "echt" {
+		dir := filepath.Join(s.dir, "mail-kalender", "abnahme-ausgang")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", failWith(err, "fehler", "Der Ordner der Abnahme lässt sich nicht anlegen.")
+		}
+		body, _ := marshalText(map[string]any{"zeit": isoTime(now()), "quelle": s.src.Name(), "empfaenger": expect, "inhalt": o}, " ")
+		name := fmt.Sprintf("%s-%s-%d.json", now().Format("20060102-150405.000000"), o.Art, os.Getpid())
+		if err := os.WriteFile(filepath.Join(dir, name), append(body, '\n'), 0o600); err != nil {
+			return "", failWith(err, "fehler", "Die Abnahme-Datei lässt sich nicht schreiben.")
+		}
+		return "", nil
+	}
+	return out.Deliver(o, expect)
 }

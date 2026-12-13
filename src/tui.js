@@ -3,6 +3,7 @@
 // findings and ratings of the chat, /pii-status, /moa (details of the router's MoA runs) and
 // /wissen (which collections take part in the chat).
 import { spawn } from "node:child_process"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -830,6 +831,87 @@ const plugin = {
       }],
     }))
 
+
+    // ---- Mail und Kalender: a draft waits for the user (core.js MAIL_EVENT) ---------------------
+    // The same three choices as desktop and app: send, change, drop; »Später« leaves it waiting.
+    const outbox = createMailOutbox({
+      spawn, readFile: (file) => fs.readFileSync(file, "utf8"), createHmac: crypto.createHmac,
+      writeTemp: (text) => {
+        const file = path.join(os.tmpdir(), "brain-mail-" + crypto.randomBytes(6).toString("hex") + ".txt")
+        fs.writeFileSync(file, text, { mode: 0o600 })
+        return file
+      },
+      remove: (file) => fs.rmSync(file, { force: true }),
+      env: process.env, home: os.homedir(), platform: process.platform,
+    })
+    let mailOpen = false
+    async function mailDialog(id) {
+      if (mailOpen) return
+      mailOpen = true
+      const say = (message, variant) => ctx.ui.toast.show({ variant: variant || "info", title: "Mail und Kalender", message })
+      try {
+        let view = await outbox.show(id)
+        for (;;) {
+          if (view.status !== "wartet") return
+          const shown = mailApprovalView(view)
+          const rows = [
+            { title: "✔ " + MAIL_TEXT.send, value: "send" },
+            { title: MAIL_TEXT.edit + " …", value: "edit" },
+            { title: MAIL_TEXT.drop, value: "drop" },
+            { title: MAIL_TEXT.later, value: "later" },
+            ...shown.rows.map((row, i) => ({ title: row.value, value: "row:" + i, category: row.label })),
+            ...shown.attachments.map((a) => ({ title: a.name + " · " + a.size, value: "att:" + a.key, category: "Anhänge",
+              ...(a.note ? { description: a.note } : {}) })),
+            ...shown.text.split("\n").map((line, i) => ({ title: line || " ", value: "text:" + i, category: "Text" })),
+          ]
+          const chosen = await ctx.ui.dialog.select({ title: shown.title, placeholder: "Enter: wählen", current: "send", options: rows })
+          if (chosen === "send") {
+            await outbox.send(id, view.hash)
+            return say(MAIL_TEXT.sent, "success")
+          }
+          if (chosen === "drop") {
+            await outbox.drop(id)
+            return say(MAIL_TEXT.dropped)
+          }
+          if (chosen === "edit") {
+            const isMail = String(view.art || "").startsWith("mail-")
+            const field = await ctx.ui.dialog.select({
+              title: MAIL_TEXT.edit, options: [
+                ...(view.art === "termin-antwort" ? [] : [{ title: "Betreff", value: "betreff" }]),
+                ...(isMail && view.art !== "mail-antworten" && view.art !== "mail-allen" ? [{ title: "An", value: "an" }] : []),
+                { title: "Text", value: "text" },
+                { title: "Zurück", value: "back" },
+              ],
+            })
+            if (!field || field === "back") continue
+            const o = view.inhalt || {}
+            const current = field === "an" ? (o.an || []).join(", ") : field === "text" ? String(o.text || "").replace(/\n/g, "\\n") : String(o[field] || "")
+            const value = await ctx.ui.dialog.prompt({ title: field === "an" ? "An" : field === "text" ? "Text" : "Betreff",
+              description: field === "text" ? "Neue Zeile: \\n" : undefined, value: current })
+            if (value === undefined || value === null) continue
+            const change = field === "an" ? { an: mailPeople(value) } : field === "text" ? { text: String(value).replace(/\\n/g, "\n") } : { [field]: String(value) }
+            view = await outbox.change(id, mailDraftFile(view, change))
+            say(MAIL_TEXT.changed)
+            continue
+          }
+          if (typeof chosen === "string" && chosen.startsWith("att:")) {
+            const sure = await ctx.ui.dialog.select({ title: "Anhang entfernen?", options: [{ title: "Entfernen", value: "remove" }, { title: "Zurück", value: "back" }] })
+            if (sure === "remove") {
+              view = await outbox.change(id, mailDraftFile(view, mailWithout(view, chosen.slice(4))))
+              say(MAIL_TEXT.changed)
+            }
+            continue
+          }
+          if (typeof chosen === "string" && (chosen.startsWith("row:") || chosen.startsWith("text:"))) continue
+          return say(MAIL_TEXT.kept)
+        }
+      } catch (error) {
+        say(String((error && error.message) || error), "error")
+      } finally {
+        mailOpen = false
+      }
+    }
+
     // No timer and no polling: the server half announces a new review on opencode's event stream,
     // and this screen takes it. A review of another chat is left alone (its values are masked
     // and can be rated through /pii).
@@ -842,6 +924,13 @@ const plugin = {
       ctx.ui.toast.show({ variant: updateToastVariant(notice.kind, "tui"), title: notice.title, message: notice.message,
         ...(notice.kind === "forced" ? { duration: 60000 } : {}) })
       if (notice.kind === "forced") void ctx.attention.notify({ title: notice.title, message: notice.message })
+    }))
+    // A draft of brain-mail waits for the user's approval: shown in the chat it belongs to.
+    listeners.push(ctx.data.on(MAIL_EVENT, (event) => {
+      const data = (event && event.data) || {}
+      if (!data.id || data.sessionID !== currentSession()) return
+      void ctx.attention.notify({ title: "Mail und Kalender", message: "Ein Entwurf wartet auf deine Freigabe." })
+      void mailDialog(data.id)
     }))
     if (vault) {
       listeners.push(ctx.data.on(PII_MODEL_EVENT, (event) => {
