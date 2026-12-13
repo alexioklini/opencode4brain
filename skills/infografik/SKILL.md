@@ -1,6 +1,6 @@
 ---
 name: infografik
-description: Create a graphic as a FILE (SVG, PNG, PDF) in a clean corporate style - infographic, one-pager, process or flow chart, timeline, org chart, comparison, 2x2 matrix, KPI tiles, bar/line/donut chart, cycle, pyramid, funnel, schematic location map. Trigger on "Infografik", "Onepager", "Prozessgrafik", "Organigramm", "Zeitstrahl", "Diagramm als PNG", "Grafik im Corporate-Stil". Not for a diagram or explanation inside the answer or an explainer video (make-it-click), not for Word, PowerPoint or PDF documents (office-create).
+description: Create a graphic as a FILE (SVG, PNG, PDF) in a clean corporate style - infographic, one-pager, process or flow chart, timeline, org chart, comparison, 2x2 matrix, KPI tiles, bar/line/donut chart, cycle, pyramid, funnel, schematic location map. Trigger on "Infografik", "Onepager", "Prozessgrafik", "Organigramm", "Zeitstrahl", "Diagramm als PNG", "Grafik im Corporate-Stil". Not for a dashboard, overview, table or chart shown in the Brain-Agent chat (brain-ansichten), not for a diagram or explanation inside the answer or an explainer video (make-it-click), not for Word, PowerPoint or PDF documents (office-create).
 ---
 
 # Graphics as SVG, PNG and PDF

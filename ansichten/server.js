@@ -178,6 +178,7 @@ export const VIEW_NOTE = [
   "This chat runs in the Brain-Agent app, which can draw a view (table, chart, key figures, form) from a ```brain-ansicht block.",
   "When your answer compares options, lists several records, numbers or deadlines, needs details the user has not given, or prepares an action with several steps:",
   "load the skill brain-ansichten first, check the block as it says, then answer with the view. Never write a brain-ansicht block without the skill. Short answers and explanations stay text.",
+  "»Erstelle/Zeig ein Dashboard, eine Übersicht, Auswertung, Tabelle oder ein Diagramm« means such a view in this chat, not a file: do not write an HTML, Markdown or image file for it unless the user names a file or a format (PNG, PDF, Excel …).",
 ].join(" ")
 
 export default {

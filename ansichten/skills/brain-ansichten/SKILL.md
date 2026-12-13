@@ -1,6 +1,6 @@
 ---
 name: brain-ansichten
-description: Answer with a view (brain-ansicht) in the Brain-Agent chat – table, chart, key figures, form, confirmation before an action, draft – and save one as a KI-Applikation that reloads its data. Use when the answer compares options, holds many numbers or records, needs details the user has not given, or prepares an action with several steps; also for "zeig mir …", "Übersicht", "Dashboard", "Auswertung", "Formular".
+description: Answer with a view (brain-ansicht) in the Brain-Agent chat – table, chart, key figures, form, confirmation before an action, draft – and save one as a KI-Applikation that reloads its data. Use when the answer compares options, holds many numbers or records, needs details the user has not given, or prepares an action with several steps; also for "zeig mir …", "erstelle ein Dashboard / eine Übersicht", "Auswertung", "Tabelle", "Diagramm", "Formular" – in the chat, never as an HTML or image file unless a file is asked for.
 ---
 
 # Views (brain-ansicht)
