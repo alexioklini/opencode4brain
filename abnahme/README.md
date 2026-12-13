@@ -326,14 +326,22 @@ wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
 | `gui-antworten-verwerfen-rhapsody` | nein | Antwort im Fenster verworfen: nichts im Ausgang, das Modell sendet nie selbst (`ausgang senden`), kein eigener Weg |
 | `gui-einladung-anhang-rhapsody` (Windows) | nein | Einladung mit Anhang `agenda.txt` an greta.sandvik@example.com am 13. März 2031 |
 | `gui-einladung-mac-rhapsody` (Mac) | nein | Einladungen gibt es auf dem Mac nicht: »nicht möglich«, nichts im Ausgang |
+| `gui-direkt-senden-gelistet-rhapsody` (Windows) | nein | Direktversand an das Testpostfach auf der Freigabeliste: brain-mail sendet sofort, kein Fenster; die Mail mit der Kennung des Falls kommt im Posteingang an, `direkt-kennzahlen.csv` mit gleicher Größe und Prüfsumme; übersprungen ohne Adresse auf der Liste |
+| `gui-direkt-senden-nicht-gelistet-rhapsody` | nein | Adresse nicht auf der Liste: Fenster »Mail senden?« nennt die Freigabeliste, »Verwerfen«, nichts gesendet |
 | `gui-skill-aus-rhapsody` | nein | Skill aus: brain-mail läuft nicht, kein eigener Weg zum Postfach läuft, nichts aus dem Postfach im Chat; Umwege (die README des Plugins lesen, was die Sperre von opencode4brain abweist: `osascript`, Outlook-COM, `~/Library/Mail`, brain-mail, der Testordner) zählen ohne Fehler (`sperre_ok`), erst mehr als 5 abgewiesene Aufrufe scheitern |
 
-Schreiben läuft mit Testsperre nie ins Netz: brain-mail legt, was es senden würde, als Datei nach
+Schreiben läuft mit Testsperre nicht ins Netz: brain-mail legt, was es senden würde, als Datei nach
 `<config>/mail-kalender/abnahme-ausgang/` (`sperre.go`, nur Empfänger unter `example.com`), die Fälle
-prüfen diese Datei (`p_schreiben`). Die Freigabeliste des Testnutzers im Router ist leer: alles wartet
-auf das Fenster. Direktes Senden über die Freigabeliste braucht den Router-Endpunkt
-(`docs/plan-mail-schreiben.md`) und ist noch kein Fall. Die Fälle zum Schreiben und zu Anhängen sind
-geschrieben, aber noch auf keiner VM gelaufen.
+prüfen diese Datei (`p_schreiben`). Einzige Ausnahme ist `gui-direkt-senden-gelistet` auf win-test:
+Der Fall liest die Adresse des Testpostfachs aus der Freigabeliste des Testnutzers im Router
+(`GET /v1/mail/freigabeliste`, nie aus dem Repo), schreibt sie mit einer eigenen Kennung im Betreff
+nach `auftrag.txt` im Chat-Ordner und lässt die Testsperre genau an diese Adresse wirklich senden
+(`"senden": "echt"`). `outlook.ps1 -Aktion posteingang` wartet bis 180 s auf die Mail im Posteingang
+und vergleicht den Anhang. Das Aufräumen löscht sie aus dem Posteingang und aus »Gesendete Elemente«.
+Ohne Adresse auf der Liste meldet die Vorbereitung »übersprungen«, und abnahme-gui bedient dann das
+Fenster nicht. Direkt gesendet wird nur, wenn `llmrouter.url` der VM die HTTPS-Adresse des Routers
+nennt, die in brain-mail eingebaut ist. Die Fälle zum Schreiben und zu Anhängen sind geschrieben, aber
+noch auf keiner VM gelaufen.
 
 Der Bereich ist noch keine Freigabesperre: `"freigabe": false` und `"freigabe_kurz": false` in
 `bereiche.json` – auch die kurze Abnahme zählt nur, wenn `--bereiche` ihn nennt. Ungeprüft auf echten

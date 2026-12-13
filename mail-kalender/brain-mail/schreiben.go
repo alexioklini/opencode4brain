@@ -46,7 +46,7 @@ const (
 	waitHint = "Wartet auf die Freigabe des Nutzers: er sieht Empfänger, Betreff und Text im Fenster und sendet, ändert oder verwirft dort. Nicht noch einmal senden."
 	// why a draft waits, one line for the user
 	whyNotListed   = "Nicht alle Empfänger stehen auf der Freigabeliste."
-	whyNoList      = "Die Freigabeliste war nicht erreichbar."
+	whyNoList      = "Die Freigabeliste war nicht erreichbar oder nicht gültig."
 	whyDraftWanted = "Als Entwurf angelegt."
 )
 

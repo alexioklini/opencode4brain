@@ -409,7 +409,7 @@ func (u *unmarked) Prepare(o *Outgoing) ([]string, error) {
 
 func TestFenceCommandUsesTheFence(t *testing.T) {
 	f := &fakeWriter{who: []string{"kunde@bank.at"}}
-	withWriter(t, f, []allowEntry{{"domain", "bank.at"}}, "")
+	withWriter(t, f, []allowEntry{{Art: "domain", Wert: "bank.at"}}, "")
 	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "opencode", "mail-kalender")
 	os.MkdirAll(dir, 0o700)
 	os.WriteFile(filepath.Join(dir, "abnahme.json"), []byte(`{"ordner":"Brain-Abnahme","marke":"ABN-MK"}`), 0o600)

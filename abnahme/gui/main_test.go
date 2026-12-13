@@ -27,6 +27,7 @@ type fakeState struct {
 	After    map[string]fakeAfter `json:"after"`
 	Calls    []string             `json:"calls"`
 	ExecFail string               `json:"execFail"`
+	ExecSkip string               `json:"execSkip"`
 	Elements []element            `json:"elements"`
 }
 
@@ -109,6 +110,10 @@ func fakeOsmates(path string, args []string) int {
 		}
 		if strings.Contains(line, "--vorbereite") {
 			fmt.Println("09:00:00  +    0.1 s  Stand: beta 98") // the serial the host reports the case to
+		}
+		if st.ExecSkip != "" && strings.Contains(line, "--vorbereite") {
+			fmt.Println("ERGEBNIS: ok – übersprungen: " + st.ExecSkip)
+			return 0
 		}
 		if st.ExecFail != "" && strings.Contains(line, st.ExecFail) {
 			fmt.Println("Schritt 2/6: Fall · abn-x-2")
@@ -269,6 +274,22 @@ func TestGUIGuestCheckFails(t *testing.T) {
 	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
 	if code != 1 || !strings.Contains(out, "gast | ERGEBNIS: FEHLER – Inhalt") || !strings.Contains(out, "ERGEBNIS: FEHLER – Schritt 16/16 (Prüfung): im Gast: FEHLER – Inhalt") {
 		t.Fatalf("%d\n%s", code, out)
+	}
+}
+
+// The guest's preparation skips the case (mail-kalender: the allow-list is empty): no step of the
+// window, the check in the guest still runs (its clean-up), the result is »übersprungen«.
+func TestGUIGuestSkipsTheCase(t *testing.T) {
+	st := screens()
+	st.ExecSkip = "Freigabeliste leer"
+	dir, state := setup(t, st, caseJSON)
+	out, code := drive(t, dir, "--vm", "win-test", "--plattform", "windows", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 || !strings.HasSuffix(strings.TrimSpace(out), "ERGEBNIS: ok – übersprungen: Freigabeliste leer") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	if strings.Contains(got, "click ") || strings.Contains(got, "type ") || !strings.Contains(got, "--pruefe") {
+		t.Fatalf("steps ran or no check:\n%s", got)
 	}
 }
 

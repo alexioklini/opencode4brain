@@ -7,12 +7,18 @@
 # marker are ever touched; nothing else of the mailbox is read (only counts of marked items).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File outlook.ps1 -Aktion anlegen|entfernen|zaehlen -Daten testdaten.json
+#   … -Aktion posteingang -Kennung <marker of one case> [-Warten 180]
 #
 # Output: one JSON line, {"ok":true,"aktion":…,"ordner":true|false,"mails":n,"ungelesen":n,"termine":n}
-# or {"ok":false,"fehler":"…"}. Exit code 0 or 1.
+# or {"ok":false,"fehler":"…"}. Exit code 0 or 1. »posteingang« (the direct send to the allow-listed
+# test mailbox, faelle.py p_direkt) waits until a mail whose subject has the case's own marker is in
+# the inbox and answers {"ok":true,"gefunden":…,"gesendet":…,"anhaenge":[{"name","groesse","sha256"}]}
+# – nothing of the mail but that; »entfernen« removes it again with the other marked items.
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('anlegen', 'entfernen', 'zaehlen')][string]$Aktion,
-  [Parameter(Mandatory = $true)][string]$Daten
+  [Parameter(Mandatory = $true)][ValidateSet('anlegen', 'entfernen', 'zaehlen', 'posteingang')][string]$Aktion,
+  [Parameter(Mandatory = $true)][string]$Daten,
+  [string]$Kennung = '',
+  [int]$Warten = 180
 )
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -32,6 +38,7 @@ try {
   $root = $inbox.Parent                  # the mailbox, where brain-mail looks for a folder by name
   $calendar = $ns.GetDefaultFolder(9)   # olFolderCalendar
   $deleted = $ns.GetDefaultFolder(3)    # olFolderDeletedItems
+  $sent = $ns.GetDefaultFolder(5)       # olFolderSentMail
 } catch {
   Say @{ ok = $false; fehler = 'Outlook nicht erreichbar: ' + $_.Exception.Message }
   exit 1
@@ -89,6 +96,9 @@ function Remove-All([switch]$Ordner) {
     }
   }
   foreach ($it in (Marked $calendar)) { [void](Try-Delete $it) }
+  # what the direct send of a case put into the inbox and »Gesendete Elemente« (p_direkt)
+  foreach ($it in (Marked $inbox)) { [void](Try-Delete $it) }
+  foreach ($it in (Marked $sent)) { [void](Try-Delete $it) }
   # deleted items and the deleted folder go to »Gelöschte Elemente«: from there too, for good
   $gone = Find-Folder $deleted $folderName
   if ($gone) {
@@ -101,6 +111,34 @@ function Remove-All([switch]$Ordner) {
 try {
   if ($Aktion -eq 'zaehlen') { Say ((Count-All) + @{ ok = $true; aktion = $Aktion }); exit 0 }
   if ($Aktion -eq 'entfernen') { Remove-All -Ordner; Say ((Count-All) + @{ ok = $true; aktion = $Aktion }); exit 0 }
+  if ($Aktion -eq 'posteingang') {
+    # only a marker of this run: the test marker plus the case's own code, no quote or percent sign
+    if (-not $Kennung.Contains($mark) -or $Kennung -match '[''"%]') { Say @{ ok = $false; fehler = 'Kennung ohne Marke' }; exit 1 }
+    $filter = '@SQL="urn:schemas:httpmail:subject" LIKE ''%' + $Kennung + '%'''
+    $end = (Get-Date).AddSeconds($Warten)
+    $hit = $null
+    while (-not $hit -and (Get-Date) -lt $end) {
+      try { $ns.SendAndReceive($false) } catch {}
+      try { foreach ($it in $inbox.Items.Restrict($filter)) { $hit = $it; break } } catch {}
+      if (-not $hit) { Start-Sleep -Seconds 5 }
+    }
+    $wasSent = $false
+    try { foreach ($it in $sent.Items.Restrict($filter)) { $wasSent = $true; break } } catch {}
+    $atts = @()
+    if ($hit) {
+      $tmp = Join-Path ([IO.Path]::GetTempPath()) ('abn-direkt-' + [guid]::NewGuid().ToString('N'))
+      [void](New-Item -ItemType Directory -Path $tmp)
+      try {
+        foreach ($a in $hit.Attachments) {
+          $p = Join-Path $tmp ([string]$a.FileName)
+          $a.SaveAsFile($p)
+          $atts += @{ name = [string]$a.FileName; groesse = (Get-Item $p).Length; sha256 = (Get-FileHash -Algorithm SHA256 -Path $p).Hash.ToLower() }
+        }
+      } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+    }
+    Say @{ ok = $true; aktion = $Aktion; gefunden = [bool]$hit; gesendet = $wasSent; anhaenge = $atts }
+    exit 0
+  }
 
   Remove-All  # a run that broke off left something: start clean (the folder itself stays)
   $f = Find-Folder $root $folderName

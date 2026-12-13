@@ -408,7 +408,13 @@ type driver struct {
 	// (beta 105, mac-test: »Abnahme Produkte« was clicked in the first answer, not in the popup)
 	base []textBox
 	skip []textBox
+	// skipped: why the guest's preparation skipped the case (»ERGEBNIS: ok – übersprungen: …«);
+	// then no step of the window runs, only the check in the guest (its clean-up)
+	skipped string
 }
+
+// skipLine: the guest's result when its preparation skips the case (lib/runner.py Report.skip).
+const skipLine = "ERGEBNIS: ok – übersprungen: "
 
 // standLine: the guest's »Stand: beta 98« in --vorbereite (lib/runner.py prepare_gui).
 var standLine = regexp.MustCompile(`Stand: ([a-z]+) (\d+)\s*$`)
@@ -1156,6 +1162,9 @@ func (d *driver) guestRun(args ...string) error {
 	err := cmd.Run()
 	pw.Close()
 	<-done
+	if args[0] == "--vorbereite" && strings.HasPrefix(last, skipLine) {
+		d.skipped = strings.TrimPrefix(last, skipLine)
+	}
 	if strings.HasPrefix(last, "ERGEBNIS: FEHLER") || strings.HasPrefix(last, "ERGEBNIS: bekannt") {
 		return errors.New("im Gast: " + strings.TrimPrefix(last, "ERGEBNIS: "))
 	}
@@ -1198,7 +1207,10 @@ func (d *driver) run() int {
 		return d.finish()
 	}
 	// what an earlier case left open (a dialog, a menu) goes first; a question of the system ends it
-	if err := d.startState(); err != nil {
+	if d.skipped != "" {
+		d.say("übersprungen: %s – kein Schritt im Fenster", d.skipped)
+		steps = nil
+	} else if err := d.startState(); err != nil {
 		d.fail(fmt.Sprintf("Schritt %d/%d (Ausgangslage)", d.n, d.total), err)
 	} else {
 		d.shot("start")
@@ -1268,6 +1280,9 @@ func (d *driver) run() int {
 
 func (d *driver) finish() int {
 	result := "ERGEBNIS: ok"
+	if d.skipped != "" {
+		result = skipLine + d.skipped
+	}
 	known := d.c.known(d.plat)
 	if d.failure != "" && known != "" {
 		result = "ERGEBNIS: bekannt – " + known + " – " + d.failure
@@ -1285,6 +1300,9 @@ func (d *driver) finish() int {
 		// the result line stays the last line of the output: a note about the router comes before it
 		d.rep.line(result)
 		status := "ok"
+		if d.skipped != "" && d.failure == "" {
+			status = "skipped"
+		}
 		if d.failure != "" && known != "" {
 			status = "known"
 		} else if d.failure != "" {

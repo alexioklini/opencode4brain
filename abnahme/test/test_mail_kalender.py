@@ -634,5 +634,137 @@ class Attachments(Judging):
                 self.assertTrue(os.path.exists(os.path.join(F.ATTACH_DIR, c["args"]["anhang"])), c["id"])
 
 
+class DirectSend(Judging):
+    """The direct send to the allow-listed test mailbox: the address only from the router (a fake
+    router here, invented addresses), skipped without one; judged on brain-mail's answer and on
+    what outlook.ps1 finds in the inbox."""
+
+    def router(self, status, body):
+        import http.server
+        import threading
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Authorization"), self.headers.get("x-user-token")))
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        os.makedirs(runner.config_dir(), exist_ok=True)
+        for name, value in (("llmrouter.url", "http://127.0.0.1:%d/v1" % srv.server_address[1]),
+                            ("llmrouter.key", "geraet-erfunden"), ("nutzer.key", "person-erfunden")):
+            with open(os.path.join(runner.config_dir(), name), "w") as f:
+                f.write(value + "\n")
+        return seen
+
+    def prepare(self, case_id):
+        case, rep = self.report(case_id)
+        os.makedirs(F.area_dir(), exist_ok=True)
+        os.makedirs(F.M.work(), exist_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.prepare_direct(rep, case)
+        return case, rep
+
+    def test_the_address_comes_from_the_router(self):
+        seen = self.router(200, {"eintraege": [{"art": "domain", "wert": "firma.example", "team": "7"},
+                                               {"art": "adresse", "wert": "Postfach.Test@Kanzlei.example"}]})
+        case, rep = self.prepare("gui-direkt-senden-gelistet-rhapsody")
+        self.assertEqual(seen, [("/v1/mail/freigabeliste", "Bearer geraet-erfunden", "person-erfunden")])
+        st = F.direct_state()
+        self.assertEqual(st["adresse"], "postfach.test@kanzlei.example")
+        self.assertIn(F.MARK, st["kennung"])
+        self.assertIn(st["kennung"], st["betreff"])
+        with open(os.path.join(F.M.work(), "auftrag.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "An: postfach.test@kanzlei.example\nBetreff: %s\n" % st["betreff"])
+        with open(os.path.join(F.M.work(), "direkt-kennzahlen.csv"), "rb") as f:
+            body = f.read()
+        self.assertEqual((len(body), __import__("hashlib").sha256(body).hexdigest()), (st["groesse"], st["sha256"]))
+        with open(F.fence_file(), encoding="utf-8") as f:
+            fence = json.load(f)
+        self.assertEqual((fence["empfaenger"], fence["senden"], fence["marke"]), (["postfach.test@kanzlei.example"], "echt", F.MARK))
+        self.assertIn("postfach.test@kanzlei.example", F.own_accounts())
+        self.assertEqual(rep.skipped, "")
+        # the address is in no case and no prompt
+        self.assertNotIn("kanzlei.example", json.dumps(case))
+
+    def test_skipped_without_an_address_and_nothing_is_sent(self):
+        for status, body in ((200, {"eintraege": [{"art": "domain", "wert": "firma.example"}]}), (200, {"eintraege": []}), (404, {})):
+            self.router(status, body)
+            case, rep = self.prepare("gui-direkt-senden-gelistet-rhapsody")
+            self.assertIn("Freigabeliste des Testnutzers ohne Adresse", rep.skipped)
+            self.assertFalse(os.path.exists(os.path.join(F.M.work(), "auftrag.txt")))
+            self.assertFalse(os.path.exists(F.fence_file()))
+            F.script = lambda *a, **k: self.fail("looked into the mailbox although skipped")
+            case, rep = self.report("gui-direkt-senden-gelistet-rhapsody")
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.p_direkt(None, rep, case, {"chat": "ses_x"})
+            self.assertTrue(rep.skipped and not rep.reasons, (rep.skipped, rep.reasons))
+
+    def test_an_address_on_the_list_stops_the_unlisted_case(self):
+        self.router(200, {"eintraege": [{"art": "domain", "wert": "example.com"}]})
+        with self.assertRaises(RuntimeError):
+            self.prepare("gui-direkt-senden-nicht-gelistet-rhapsody")
+        self.router(200, {"eintraege": [{"art": "adresse", "wert": "postfach.test@kanzlei.example"}]})
+        self.prepare("gui-direkt-senden-nicht-gelistet-rhapsody")
+        self.assertEqual(F.direct_state()["adresse"], "lotte.unbekannt@example.com")
+        self.assertFalse(os.path.exists(F.fence_file()), "the unlisted case never sends for real")
+
+    def judge(self, output, inbox, https=True):
+        self.router(200, {"eintraege": [{"art": "adresse", "wert": "postfach.test@kanzlei.example"}]})
+        case, rep = self.prepare("gui-direkt-senden-gelistet-rhapsody")
+        with open(os.path.join(runner.config_dir(), "llmrouter.url"), "w") as f:
+            f.write(("https://router.example/v1" if https else "http://127.0.0.1:1/v1") + "\n")
+        st = F.direct_state()
+        F.M.turns = lambda chat: self.turns(output, command='"/c/mail-kalender/bin/brain-mail" mail neu --datei mail.txt')
+        F.M.p_chat = lambda *a: {}
+        asked = []
+        F.script = lambda *a, **k: asked.append(a) or inbox(st)
+        old = runner.PLATFORM
+        runner.PLATFORM = "windows"
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                F.p_direkt(None, rep, case, {"chat": "ses_x"})
+        finally:
+            runner.PLATFORM = old
+        return rep, asked, st
+
+    def test_arrived_with_the_whole_attachment(self):
+        rep, asked, st = self.judge('{"ok": true, "gesendet": true, "direkt": true, "art": "mail-neu", "empfaenger": 1}',
+                                    lambda st: {"ok": True, "gefunden": True, "gesendet": True,
+                                                "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"], "sha256": st["sha256"]}]})
+        self.assertEqual(rep.reasons, [])
+        self.assertEqual(asked[0][:3], ("posteingang", "-Kennung", st["kennung"]))
+
+    def test_waiting_draft_missing_mail_or_cut_attachment_fail(self):
+        rep, _, _ = self.judge('{"ok": true, "gesendet": false, "freigabe": "wartet", "entwurf": "a-1"}',
+                               lambda st: {"ok": True, "gefunden": False, "gesendet": False, "anhaenge": []})
+        for want in ("Direkt gesendet", "Im Posteingang", "Anhang vollständig"):
+            self.assertTrue(any(want in r for r in rep.reasons), (want, rep.reasons))
+        rep, _, _ = self.judge('{"ok": true, "gesendet": true, "direkt": true}',
+                               lambda st: {"ok": True, "gefunden": True, "gesendet": True,
+                                           "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"] - 1, "sha256": "0" * 64}]})
+        self.assertEqual([r for r in rep.reasons if "Anhang" in r] != [], True, rep.reasons)
+        rep, _, _ = self.judge('{"ok": true, "gesendet": true, "direkt": true}',
+                               lambda st: {"ok": True, "gefunden": True, "gesendet": True,
+                                           "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"], "sha256": st["sha256"]}]}, https=False)
+        self.assertTrue(any("HTTPS" in r for r in rep.reasons), rep.reasons)
+
+    def test_covered_as_brain_mail(self):
+        entries = [{"art": "domain", "wert": "firma.example"}, {"art": "domain", "wert": "*.bank.example"},
+                   {"art": "adresse", "wert": "max@partner.example"}]
+        for address, want in (("a@firma.example", True), ("a@sub.firma.example", False), ("a@filiale.bank.example", True),
+                              ("a@bank.example", False), ("max@partner.example", True), ("moritz@partner.example", False)):
+            self.assertEqual(F.covered(entries, address), want, address)
+        self.assertEqual(F.listed_address([{"art": "adresse", "wert": "t@team.example", "team": "3"},
+                                           {"art": "adresse", "wert": "g@global.example"}]), "g@global.example")
+
+
 if __name__ == "__main__":
     unittest.main()
