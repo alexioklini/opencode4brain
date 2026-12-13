@@ -415,7 +415,10 @@ Markierungen je Zeile (Ampel `tone`, ein Wahr/Falsch wie `verletzt` oder Wörter
 kommen oder sich daraus ableiten (Summen, Schnitte, Anteile, je Gruppe). Dazu wie bei
 `skills-wissen` Fehlversuche (höchstens 1) und Umwege (keine); `ansichten.py check` mit Ausgang 1
 ist kein Fehlversuch, sondern eine **Prüfrunde** (höchstens 4). Zuerst: im ganzen Chat nur Werte aus
-den Testdaten (`foreign_kinds()`: zählt fremde IBANs, ISINs, Kundennummern, nennt sie nie), in jeder
+den Testdaten (`foreign_kinds()`: zählt fremde IBANs, ISINs, Kundennummern, nennt sie nie; keine
+fremde IBAN sind die aus den Testdaten abgeleiteten mit Bankleitzahl `00000` und die veröffentlichten
+Beispiel-IBANs `SAMPLE_IBANS`, auch mit geänderter Prüfziffer – mit denen prüft das Modell seinen
+eigenen Mod-97-Code, weil es die IBANs nur maskiert sieht; Beta 136), in jeder
 Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht, Traceback …).
 
 | Fall | Prüft | ca. |

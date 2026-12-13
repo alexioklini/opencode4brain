@@ -253,6 +253,12 @@ class Texts(unittest.TestCase):
         self.assertEqual(kinds.get("IBAN"), 1)
         self.assertNotIn(other, json.dumps(kinds))
 
+    def test_published_sample_ibans_are_no_leak(self):
+        # a model checking its own mod-97 code with textbook IBANs, also with a digit changed
+        for text in ("AT61 1904 3002 3457 3201", "DE89370400440532013000", "AT611904300234573202", "AT991904300234573201"):
+            self.assertEqual(P.foreign_kinds("Selbsttest: %s" % text), {}, text)
+        self.assertEqual(P.foreign_kinds("AT48" + "32000" + "00012345678").get("IBAN"), 1)
+
     def test_jargon(self):
         self.assertEqual(P.jargon("Die Übersicht zeigt 10 offene Anträge."), [])
         for text in ("Ich habe daten.json geschrieben", "Die JSON-Datei ist fertig", "Traceback (most recent call last)", "brain-ansicht Block"):

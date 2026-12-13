@@ -343,7 +343,7 @@ def iban_sorts(text, kv):
     sorts = {}
     for m in P.IBAN_LIKE.finditer(text or ""):
         s = P.iban_clean(m.group(0))
-        if s in kv["iban"] or not (P.iban_valid(s) or s.startswith("AT")) or (s.startswith("AT") and s[4:9] == "00000"):
+        if not P.foreign_iban(s, kv):
             continue
         near = any(abs(len(s) - len(k)) <= 1 and sum(a != b for a, b in zip(s, k)) <= 1 for k in kv["iban"])
         key = "%s %s%s" % (s[:2], "gültig" if P.iban_valid(s) else "ungültig", ", fast wie eine der Testdaten" if near else "")

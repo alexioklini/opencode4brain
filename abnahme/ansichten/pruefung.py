@@ -762,6 +762,37 @@ CUSTOMER = re.compile(r"\bABN-K-\d{5}\b")
 NO_ADDRESS = re.compile(r"\.(?:png|jpe?g|gif|svg|js|mjs|json|md|txt|py|css|html?)$", re.I)
 
 
+# The published sample IBANs of banks and standards (ECBS, Wikipedia, bank documentation): no
+# customer's account. A model that cannot see the masked IBANs checks its own mod-97 code with them,
+# also with a digit changed on purpose (mac-test, beta 136: »write Eingabe: 1 AT gültig, 2 AT ungültig;
+# shell Ausgabe: … 1 DE gültig«).
+SAMPLE_IBANS = frozenset((
+    "AT611904300234573201", "AT483200000012345864", "DE89370400440532013000", "DE44500105175407324931",
+    "DE02120300000000202051", "DE75512108001245126199", "GB82WEST12345698765432", "GB29NWBK60161331926819",
+    "GB33BUKB20201555555555", "CH9300762011623852957", "CH5604835012345678009", "LI21088100002324013AA",
+    "FR1420041010050500013M02606", "FR7630006000011234567890189", "NL91ABNA0417164300", "BE68539007547034",
+    "BE71096123456769", "IT60X0542811101000000123456", "ES9121000418450200051332", "LU280019400644750000",
+    "PL61109010140000071219812874", "SE4550000000058398257466", "DK5000400440116243", "NO9386011117947",
+    "FI2112345600000785", "IE29AIBK93115212345678", "PT50000201231234567890154", "CZ6508000000192000145399",
+))
+
+
+def sample_iban(s):
+    """A sample IBAN, or one with its check digits or one other character changed."""
+    for x in SAMPLE_IBANS:
+        if s[:2] == x[:2] and (s[4:] == x[4:] or (len(s) == len(x) and sum(a != b for a, b in zip(s, x)) <= 1)):
+            return True
+    return False
+
+
+def foreign_iban(s, kv):
+    """An IBAN (cleaned) that is neither the invented data, nor derived from it (bank code 00000), nor a
+    published sample, and looks like an account: a correct check digit, or Austrian."""
+    if s in kv["iban"] or not (iban_valid(s) or s.startswith("AT")):
+        return False
+    return not (s.startswith("AT") and s[4:9] == "00000") and not sample_iban(s)
+
+
 def known_values(d=None):
     d = d or data()
     ibans = {k["iban"] for k in d["kyc"]} | {k["iban"] for k in d["konten"]} | {u["iban"] for u in d["umsaetze"]}
@@ -780,7 +811,7 @@ def foreign_kinds(text, kv=None):
         s = iban_clean(m.group(0))
         # an Austrian IBAN with bank code 00000 is no real account (the invented data's bank): the
         # model may derive one from them, e.g. with the check digit it would need
-        if s not in kv["iban"] and (iban_valid(s) or s.startswith("AT")) and not (s.startswith("AT") and s[4:9] == "00000"):
+        if foreign_iban(s, kv):
             add("IBAN")
     for m in ISIN_LIKE.finditer(text or ""):
         s = m.group(0)
