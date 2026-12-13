@@ -18,6 +18,22 @@ for Austrian and German formats.
 
 **Since 1.9.1 file names are no mail address:** `logo@2x.png`, `icon@3x.webp`, `app@1.2.3.js` (an extension of an image, script, style, font, media or office file after the `@` part) are never `EMAIL_ADDRESS` – web pages are full of them. `.py` and `.md` stay addresses (country domains).
 
+**Since 1.10.0 every type is switched in the web GUI** (page »Arten«, administration only): per type
+»An« (found and masked everywhere), »Nur in Tabellenspalten« (offered for `PERSON`, `ORGANIZATION`,
+`LOCATION`, `STREET_ADDRESS`, `DATE_OF_BIRTH`: the types a column header can name) or »Aus«
+(neither found nor masked). Every type the service knows is listed, the optional `URL` and
+`IP_ADDRESS` too (off unless switched on). The choice is stored in the vault (table `type_states`)
+and holds at once for new requests, without a restart; the environment variables below only give
+the starting values for a type nothing is stored for. Switching to »Aus« or to »Nur in
+Tabellenspalten« asks first and names how many types are then off. Every change is written to the
+diary (`type_state`: type, before, after, who – no values). Nothing stored is deleted by switching:
+a type switched on again finds and masks its values as before, with their old placeholders.
+How it reaches every part: the detection processes get the settings with each piece of text they
+search (they have their own copy of the module), the caches of detection and tables are keyed by
+the settings, and a chat's vault is read anew on its next use after a switch (a chat waiting for its
+review keeps its vault until the review is over). `GET /v1/types` and `PUT /v1/types`
+`{"states": {"LOCATION": "on"}}` do the same with the service's token.
+
 **Since 1.9.0 `LOCATION` is off and `ORGANIZATION` is found only as a table column** (defaults of
 `PII_VAULT_OFF_ENTITIES=LOCATION` and `PII_VAULT_COLUMN_ONLY_ENTITIES=ORGANIZATION`): both caused
 far more needless questions than they protected. In free text neither spaCy nor a pattern yields
@@ -29,7 +45,8 @@ is off (and organisations that came from free text) stay in the database, are no
 listed (`/findings`, reviews, `auto_values`); their old placeholders still turn back. An
 organisation stored before 1.5.5 (no `column_members` yet) cannot be told apart and stays masked.
 Empty values switch everything on again, stored values included. `GET /health` names both lists
-as `types: {off, column_only}`.
+as `types: {off, column_only}`, since 1.10.0 with `states` for every type (`on`, `columns`, `off`);
+`off` leaves out the optional types that are off, as before.
 | `PHONE_NUMBER` | pattern and libphonenumber, validated; AT/DE/CH and international | full, fast |
 | `EMAIL_ADDRESS`, `IBAN_CODE`, `CREDIT_CARD` | Presidio | full, fast |
 | `BIC_CODE`, `PASSPORT_ID`, `DATE_OF_BIRTH`, 11-digit tax id | pattern, only next to a word that says what it is (`BIC`, `Reisepass`, `geb.` …) | full, fast |
@@ -296,6 +313,8 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 
 | Route | Purpose |
 |---|---|
+| `GET /v1/types` (service token) | every type with its state (`on`, `columns`, `off`), the states it can take and whether the administration set it (1.10.0) |
+| `PUT /v1/types` `{states: {TYPE: state}}` (service token) | sets the state of some types; at once for new requests; 400 for an unknown type or a state it cannot take |
 | `POST /v1/anonymize` `{session_id, items: [{text, mode, source, format}], interactive, confidential, keep}` | masked texts; with `interactive` and undecided values also `review: {id, count}`; `confidential` hits instead when a marking is found; `format: "json"` see [Structured data](#structured-data); `keep` see [Names of files and folders](#names-of-files-and-folders) |
 | `POST /v1/review/{id}/attend` | a review screen takes the review and gets its findings; the request then waits for the decision |
 | `POST /v1/review/{id}/wait?timeout=25` | blocks until `resolved`, `unattended` or `timeout`; `waiting` means call again |
@@ -323,7 +342,8 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 The service serves a page for watching chats and finding failures at `/ui/` (German). It shows
 the overview (version, counts, open reviews, errors of the last 24 hours, request latency, cache),
 the chats with their timeline and findings (every value found, masked or not, with how it was settled), errors and rejected requests with traceback, the
-remembered decisions (change, delete) and the whole diary with filters. The search box in the
+remembered decisions (change, delete), which types are found and protected (page »Arten«, since
+1.10.0) and the whole diary with filters. The search box in the
 header takes the request id the plugin shows to the user ("Vorgang abc123") or part of a chat id.
 
 **Password.** The GUI has its own password, separate from the access token. There is no default;
@@ -436,9 +456,9 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 | `PII_VAULT_CACHE_MB` | `512` | memory the caches may take, in MB of text: masked texts, tables, findings |
 | `PII_VAULT_CHATS` | `300` | vaults of this many recently used chats stay in memory; others are read from the database when they come back |
 | `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy models |
-| `PII_VAULT_EXTRA_ENTITIES` | | `URL` |
-| `PII_VAULT_OFF_ENTITIES` | `LOCATION` | types neither found nor masked (1.9.0); empty: all on |
-| `PII_VAULT_COLUMN_ONLY_ENTITIES` | `ORGANIZATION` | types found only as a table column, never in free text (1.9.0); empty: everywhere |
+| `PII_VAULT_EXTRA_ENTITIES` | | optional types on from the start: `URL`, `IP_ADDRESS` |
+| `PII_VAULT_OFF_ENTITIES` | `LOCATION` | types neither found nor masked (1.9.0); empty: all on. Since 1.10.0 only the starting value: what is set in the web GUI holds |
+| `PII_VAULT_COLUMN_ONLY_ENTITIES` | `ORGANIZATION` | types found only as a table column, never in free text (1.9.0); empty: everywhere. Since 1.10.0 only the starting value |
 
 ## Performance
 
@@ -487,5 +507,6 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 `tests/test_presidio.py` runs the real detectors and is skipped when the models are missing.
 
+- **1.10.0** (13.12.2026): every type on, only in table columns or off, set in the web GUI (page »Arten«) and stored in the vault (`type_states`); the environment gives the starting values. At once for new requests and in the detection processes (the settings travel with each piece), caches keyed by them, a chat's vault read anew after a switch. `GET`/`PUT /v1/types`, `states` in `/health`, every change in the diary (`type_state`). `URL` and `IP_ADDRESS` can be switched on there too.
 - **1.9.0** (13.12.2026): places (`LOCATION`) off, organisations only in table columns – detection, masking of stored values, review and `/findings` (`PII_VAULT_OFF_ENTITIES`, `PII_VAULT_COLUMN_ONLY_ENTITIES`, `types` in `/health`); remembered findings per piece are kept per setting. `/findings` marks values masked without a decision in a chat »Automatisch schützen« (`auto`), so that no client lists them as open.
 - **1.8.2** (13.12.2026): fixes 1.8.1 – noting a chat's request left a write open in the database when nothing was to be deleted; every request after it failed with »database is locked« (production outage 11:42–11:52, rolled back to 1.8.0).

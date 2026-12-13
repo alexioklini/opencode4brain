@@ -573,7 +573,47 @@ Entscheidungen.
 
 ### 5.3 Die Arten im Einzelnen
 
-**Orte aus, Firmennamen nur in Tabellen (ab Dienst 1.9.0).** Orte (`LOCATION`) werden weder
+**Jede Art an, nur in Tabellenspalten oder aus – in der Weboberfläche (ab Dienst 1.10.0).** Auf der
+Seite „Arten“ der Weboberfläche des Dienstes (nur mit deren Anmeldung, also nur für die
+Verwaltung) steht jede Art, die der Dienst kennt, mit ihrem Namen (Person, Organisation (Firma),
+Ort, Adresse, E-Mail, Telefon, Geburtsdatum, IBAN, BIC, Kreditkarte, Sozialversicherungsnummer,
+UID-Nummer, Firmenbuchnummer, Steuernummer, Ausweisnummer, Kundennummer, Wertpapierkennnummer
+(ISIN), Zugangsschlüssel, Datenbankzugang, Adresse im Netz, IP-Adresse) und einer von drei
+Einstellungen:
+
+| Einstellung | Bedeutung | angeboten für |
+|---|---|---|
+| An | wird überall gefunden und geschützt | alle Arten |
+| Nur in Tabellenspalten | wird nur in Tabellenspalten geschützt, deren Überschrift dazu passt (etwa »Firma«, »Name«, »Ort«); im übrigen Text kein Fund | Person, Organisation, Ort, Adresse, Geburtsdatum – die Arten, die eine Spaltenüberschrift nennen kann (Abschnitt 14.2) |
+| Aus | wird nicht mehr erkannt und nicht mehr geschützt | alle Arten |
+
+- **Gespeichert im Dienst** (Tabelle `type_states` der Datenbank): die Einstellung übersteht jeden
+  Neustart. `PII_VAULT_OFF_ENTITIES`, `PII_VAULT_COLUMN_ONLY_ENTITIES` und
+  `PII_VAULT_EXTRA_ENTITIES` (Abschnitt 12) geben nur noch die Startwerte für eine Art, zu der
+  nichts gespeichert ist – weiter Orte aus, Firmen nur in Tabellenspalten, Adresse im Netz und
+  IP-Adresse aus.
+- **Sofort:** eine Änderung gilt für jede neue Anfrage, ohne Neustart, auch in den
+  Erkennungsprozessen (jedes Textstück geht mit der Einstellung seiner Anfrage dorthin). Die
+  Zwischenspeicher der Erkennung und der Tabellen sind je Einstellung getrennt, ein Chat wird nach
+  einer Änderung beim nächsten Mal neu gelesen (ein Chat, dessen Prüfung gerade offen ist, nach der
+  Prüfung).
+- **Nichts geht verloren:** Werte einer Art, die ausgeschaltet wird, bleiben gespeichert, werden
+  nicht mehr gedeckt und nicht mehr gelistet; ihre alten Platzhalter werden weiter
+  zurückübersetzt. Wieder eingeschaltet, werden sie wie vorher gedeckt, mit ihren alten
+  Platzhaltern (wie unten für Orte und Firmen beschrieben).
+- **Rückfrage:** Vor „Aus“ fragt die Seite nach („»Person« wird dann nicht mehr erkannt und nicht
+  mehr geschützt. Werte dieser Art gehen ungeschützt an Cloud-Modelle. Danach sind 4 von 21 Arten
+  aus.“), ebenso vor „Nur in Tabellenspalten“. Eine feste Grenze gibt es nicht.
+- **Protokoll:** jede Änderung als Eintrag „Art umgeschaltet“ (Art, vorher, nachher, von wem –
+  Weboberfläche mit Adresse oder Verwaltungsschlüssel), ohne Werte.
+- **Schnittstelle:** `GET /v1/types` und `PUT /v1/types` `{"states": {"LOCATION": "on"}}` mit dem
+  Schlüssel des Dienstes; `GET /health` meldet `types: {off, column_only, states}` (`states` je Art
+  `on`, `columns` oder `off`; `off` nennt wie bisher nur die Arten, die nicht ohnehin aus sind –
+  Adresse im Netz und IP-Adresse fehlen dort). `/pii-status` sagt es weiter in Worten.
+- **Abnahme:** Fälle, die vom Schutz einer Art abhängen, lesen die Einstellungen beim Lauf
+  (`abnahme/README.md`, „PII-Arten“).
+
+**Orte aus, Firmennamen nur in Tabellen (ab Dienst 1.9.0, die Startwerte).** Orte (`LOCATION`) werden weder
 erkannt noch gedeckt, Firmennamen (`ORGANIZATION`) nur noch als Spalte einer Tabelle (Kopf
 „Firma“, „Firmenname“, „Unternehmen“, „Lieferant“, „Arbeitgeber“ …, oder eine Namensspalte, deren
 Werte meist eine Rechtsform tragen). Anlass: beide brachten viel mehr unnötige Rückfragen als
@@ -597,9 +637,10 @@ nennt für sich niemanden. Im Einzelnen:
   Text später in einer Spalte vor, bekommt sie ihren alten Platzhalter zurück.
 - **Entscheidungen** zu Orten (eigene, Team, alle) bleiben gespeichert und gelten nicht, solange
   die Art aus ist; Entscheidungen und Spaltenregeln zu Firmen gelten für Spalten wie bisher.
-- **Wieder einschalten:** im Dienst `PII_VAULT_OFF_ENTITIES=` und
-  `PII_VAULT_COLUMN_ONLY_ENTITIES=` (leer) setzen und neu starten – dann ist alles wie vor 1.9.0,
-  auch für die gespeicherten Werte. Die Funde je Textstück werden je Einstellung getrennt gemerkt.
+- **Wieder einschalten:** ab Dienst 1.10.0 in der Weboberfläche, Seite „Arten“ (sofort, ohne
+  Neustart); bis 1.9.1 im Dienst `PII_VAULT_OFF_ENTITIES=` und `PII_VAULT_COLUMN_ONLY_ENTITIES=`
+  (leer) setzen und neu starten – dann ist alles wie vor 1.9.0, auch für die gespeicherten Werte.
+  Die Funde je Textstück werden je Einstellung getrennt gemerkt.
 - `/pii-status` sagt es in Worten: „Orte werden nicht geschützt; Firmennamen nur in Tabellenspalten
   (z. B. »Firma«)“ (aus `types` von `GET /health`).
 
@@ -624,8 +665,8 @@ nennt für sich niemanden. Im Einzelnen:
 | `DATE_OF_BIRTH` | Datum (`14.05.1985`, `1985-05-14`), **nur** wenn unmittelbar davor geb., geboren, Geburtsdatum, DOB, born oder `*` steht | wie geschrieben | Zeitstempel und sonstige Daten bleiben unberührt, auch wenn im selben Satz weiter vorne ein Geburtsdatum steht (Fenster: 24 Zeichen). |
 | `API_KEY` | bekannte Formate (`sk-…`, `ghp_…`, `AKIA…`, `xox…`, JWT, `Bearer …`, private Schlüssel); Zuweisungen `password = …`, `api_key: …`, `token=…` | wie geschrieben | Bei Zuweisungen wird nur der Wert gedeckt. Verweise im Code (`os.environ[…]`, `settings.token`, `${VAR}`) sind kein Geheimnis. |
 | `DB_URI` | Verbindungszeichenketten mit Zugangsdaten (`postgres://user:pass@host/…`, MySQL, MongoDB, Redis …) | wie geschrieben | Die ganze Adresse wird gedeckt. |
-| `IP_ADDRESS` | **ab Dienst 1.5.2 aus**; einschalten mit `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS` (dann Presidio, nur öffentliche Adressen) | wie geschrieben | Abschnittsnummern wie `20.2.1.2` sehen genauso aus und wurden als Adressen gemeldet. |
-| `URL` | abgeschaltet | | Jede Webseite und jedes Log ist voll davon. Einschaltbar im Dienst mit `PII_VAULT_EXTRA_ENTITIES=URL`. |
+| `IP_ADDRESS` | **ab Dienst 1.5.2 aus**; einschalten in der Weboberfläche (ab 1.10.0) oder als Startwert mit `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS` (dann Presidio, nur öffentliche Adressen) | wie geschrieben | Abschnittsnummern wie `20.2.1.2` sehen genauso aus und wurden als Adressen gemeldet. |
+| `URL` | abgeschaltet | | Jede Webseite und jedes Log ist voll davon. Einschaltbar in der Weboberfläche (ab 1.10.0) oder als Startwert mit `PII_VAULT_EXTRA_ENTITIES=URL`. |
 
 Schwache Muster (BIC, Ausweis, Geburtsdatum, SVNR, Steuer-ID, PLZ/Ort) gelten nur mit einem
 passenden Wort in den 70 Zeichen davor.
@@ -1829,9 +1870,9 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 | `PII_VAULT_CACHE_MB` | 512 | Budget der Zwischenspeicher im Arbeitsspeicher, in MB Text (Abschnitt 11) |
 | `PII_VAULT_CHATS` | 300 | so viele zuletzt benutzte Chats bleiben im Arbeitsspeicher |
 | `PII_VAULT_CONFIDENTIAL_MARKERS` | vier Kennzeichnungen | eigene Liste, durch Kommas getrennt; `off` schaltet ab |
-| `PII_VAULT_EXTRA_ENTITIES` | – | `URL` |
-| `PII_VAULT_OFF_ENTITIES` | `LOCATION` | Arten, die weder erkannt noch gedeckt werden (ab 1.9.0, Abschnitt 5.3); leer: alle an |
-| `PII_VAULT_COLUMN_ONLY_ENTITIES` | `ORGANIZATION` | Arten, die nur als Tabellenspalte erkannt werden, nie im freien Text (ab 1.9.0); leer: überall |
+| `PII_VAULT_EXTRA_ENTITIES` | – | Startwert: `URL`, `IP_ADDRESS` von Anfang an an |
+| `PII_VAULT_OFF_ENTITIES` | `LOCATION` | Startwert: Arten, die weder erkannt noch gedeckt werden (ab 1.9.0, Abschnitt 5.3); leer: alle an. Ab 1.10.0 gilt, was in der Weboberfläche eingestellt ist |
+| `PII_VAULT_COLUMN_ONLY_ENTITIES` | `ORGANIZATION` | Startwert: Arten, die nur als Tabellenspalte erkannt werden, nie im freien Text (ab 1.9.0); leer: überall. Ab 1.10.0 gilt, was in der Weboberfläche eingestellt ist |
 | `PII_VAULT_MODEL_DE`, `PII_VAULT_MODEL_EN` | `de_core_news_md`, `en_core_web_md` | spaCy-Modelle |
 
 ## 13. Grenzen
@@ -1927,7 +1968,7 @@ Erkannte Überschriften (Groß-/Kleinschreibung, Umlaute, Bindestriche, Unterstr
 | Person | `Vorname`, `Nachname`, `Familienname`, `Ansprechpartner`, `Kontaktperson`, `Sachbearbeiter`, `Betreuer`, `Kundenname`, `Kontoinhaber`, `Patient`, `first name`, `last name`, `surname`, `full name` · vage: `Name`, `Kunde`, `Kontakt`, `Mitarbeiter`, `Inhaber`, `Empfänger`, `Absender`, `Autor`, `Benutzer`, `customer`, `contact`, `employee`, `owner`, `user` |
 | Organisation | `Firma`, `Firmenname`, `Unternehmen`, `Arbeitgeber`, `Lieferant`, `company`, `organization`, `employer`, `supplier` |
 | Adresse | `Adresse`, `Anschrift`, `Straße`, `Lieferadresse`, `Rechnungsadresse`, `address`, `street` · vage: `PLZ`, `Postleitzahl`, `zip`, `Hausnummer` |
-| Ort | vage: `Ort`, `Wohnort`, `Stadt`, `Gemeinde`, `city`, `town` – ab Dienst 1.9.0 allein keine personenbezogene Spalte mehr (Orte sind aus, Abschnitt 5.3); neben `PLZ` weiter Teil der Adresse |
+| Ort | vage: `Ort`, `Wohnort`, `Stadt`, `Gemeinde`, `city`, `town` – ab Dienst 1.9.0 allein keine personenbezogene Spalte mehr, solange Orte aus sind (Startwert; mit „An“ oder „Nur in Tabellenspalten“ wieder wie vorher, Abschnitt 5.3); neben `PLZ` weiter Teil der Adresse |
 | Telefon | `Telefon`, `Tel.`, `Mobil`, `Handy`, `Fax`, `Festnetz`, `Rufnummer`, `phone`, `mobile` |
 | E-Mail | `E-Mail`, `Mail`, `E-Mail-Adresse`, `email` |
 | Konto | `IBAN` · `BIC`, `SWIFT` · `Kreditkarte`, `card number` |
