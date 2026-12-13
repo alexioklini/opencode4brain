@@ -30,8 +30,11 @@
 //                                                 config.files of the channels, manifest signed
 //   node setup/build.mjs --agents-out <file>   -> only that file, to try it on this computer
 //   node setup/build.mjs --verify beta,stable  -> every file a manifest names can be downloaded and is as
-//                                                 large as it says; run before the manifests go to the
-//                                                 router or main is pushed (devices take them at once)
+//                                                 large as it says, brain-setup and the plugin zips also
+//                                                 with their checksum; run before the manifests go to the
+//                                                 router or main is pushed (devices take them at once).
+//                                                 --publish builds the programs again (a new Mac signature =
+//                                                 other bytes): upload the files of release/setup AFTER it
 // Windows files are always zipped: firewalls refuse .exe downloads.
 // The secret key lies outside the repository: $BRAIN_SETUP_KEY, else ~/.config/opencode4brain/setup-signing.key.
 import { execFileSync } from "node:child_process"
@@ -156,9 +159,21 @@ if (arg("--verify").length) {
           res = { ok: false, status: err.message }
         }
         const size = Number(res.headers?.get("content-length") || 0)
-        const ok = res.ok && (!file.size || !size || size === file.size)
+        let ok = res.ok && (!file.size || !size || size === file.size)
+        let why = res.status
+        // brain-setup and the plugin zips: also the checksum (beta 140: --publish built and signed
+        // the Mac programs again after the upload – same size, other bytes, every Mac refused them).
+        if (ok && file.sha256 && (part === "setup" || part === "plugin")) {
+          try {
+            const body = await fetch(file.url, { redirect: "follow" })
+            const sum = createHash("sha256").update(Buffer.from(await body.arrayBuffer())).digest("hex")
+            if (sum !== file.sha256) { ok = false; why = `Prüfsumme ${sum.slice(0, 12)} statt ${file.sha256.slice(0, 12)}` }
+          } catch (err) {
+            ok = false; why = err.message
+          }
+        }
         if (!ok) bad++
-        console.log(`${ok ? "ok  " : "FEHLT"} ${channel} ${part} ${platform} ${res.status} ${file.url}`)
+        console.log(`${ok ? "ok  " : "FEHLT"} ${channel} ${part} ${platform} ${why} ${file.url}`)
       }
     }
   }

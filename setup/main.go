@@ -260,8 +260,11 @@ func runManaged(e *env, o *options, args []string, dry, doctor bool, before func
 		return code
 	}
 	r := &runner{e: e, m: m, st: st, set: set, dry: dry, force: o.has("force")}
-	if pendingSelf != "" {
+	if pendingSelf != "" && dry {
 		r.deviations = append(r.deviations, pendingSelf)
+	} else if pendingSelf != "" {
+		r.problems = append(r.problems, pendingSelf)
+		r.selfFailed = true
 	}
 	if !dry {
 		unlock, err := e.lock()

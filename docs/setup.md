@@ -546,7 +546,10 @@ Plugins, signiert `--plugin-zips` selbst; ein `--sign` danach braucht es nicht.
   1. Ändern und bauen (siehe unten), dabei **nur `beta`** schreiben: `--publish beta` (mit neuen
      Plugins im selben Aufruf `--publish beta --plugin-zips beta`), `--sign beta` usw. `stable.json`, `install.sh` und `install.ps1` bleiben
      unverändert, damit neue Einrichtungen weiter den geprüften Stand bekommen.
-  2. Tags und Veröffentlichungen anlegen, `node setup/build.mjs --verify beta`, committen, `main`
+  2. Tags und Veröffentlichungen anlegen – die Dateien aus `release/setup/` **erst nach** `--publish`
+     hochladen (`--publish` baut und signiert die Programme neu; eine neue Mac-Signatur ergibt bei
+     gleicher Größe andere Bytes, Beta 140) –, `node setup/build.mjs --verify beta` (prüft bei
+     brain-setup und den Plugin-Zips auch die Prüfsumme), committen, `main`
      pushen und **nur** `setup/channels/beta.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
      auf dem M4 legen.
   3. Prüfen auf den Test-VMs (Skill `test-vms`: Bildschirm an, VM fortsetzen; danach Bildschirm aus,
@@ -805,7 +808,7 @@ Anfragen mit dem Passwort des Dienstes an (aus `~/.local/state/opencode/service.
 Seite sieht es nie), lässt nur das App-Fenster herein (`/__brain/enter` nimmt den Token der
 App-Seite und setzt ein HttpOnly-Cookie; andere Hostnamen werden abgewiesen) und fügt jeder
 Seite `embed.css` und `embed.js` hinzu: Sie blenden die Reiterleiste von opencode aus und
-öffnen den Chat, den die Liste wählt, ohne die Seite neu zu laden (`postMessage`). Links im Chat, die aus opencode hinausführen, gibt die App ans System weiter, das entscheidet, was sie öffnet – jede Art (`https:`, `mailto:`, `tel:`, `file:`, `smb:`, Protokolle installierter Programme; ab 0.28.1, Entscheidung des Betreibers: Programme sind zentral installiert und verwaltet). Das Fenster selbst öffnet keine neuen Fenster; `embed.js` meldet den Klick (auch `window.open`), `POST /api/link` weist nur ab, was keine Adresse ist (ohne Art, Steuerzeichen, `javascript:`, `data:`, `blob:`, `about:`). Startet der opencode-Dienst neu (Update), lädt `embed.js` die Seite im Rahmen selbst neu, sobald sie nur noch die Fehlerseite »Importing a module script failed« zeigt (bis sechsmal, mit wachsender Pause; ab 0.28.2). Gibt es den gemerkten Ordner nicht mehr, beginnt ein neuer Chat im persönlichen Ordner (ab 0.28.2). Die Liste
+öffnen den Chat, den die Liste wählt, ohne die Seite neu zu laden (`postMessage`). Links im Chat, die aus opencode hinausführen, gibt die App ans System weiter, das entscheidet, was sie öffnet – jede Art (`https:`, `mailto:`, `tel:`, `file:`, `smb:`, Protokolle installierter Programme; ab 0.28.1, Entscheidung des Betreibers: Programme sind zentral installiert und verwaltet). Das Fenster selbst öffnet keine neuen Fenster; `embed.js` meldet den Klick (auch `window.open`), `POST /api/link` weist nur ab, was keine Adresse ist (ohne Art, Steuerzeichen, `javascript:`, `data:`, `blob:`, `about:`). Startet der opencode-Dienst neu (Update), lädt `embed.js` die Seite im Rahmen selbst neu, sobald sie nur noch die Fehlerseite »Importing a module script failed« zeigt (bis sechsmal, mit wachsender Pause; ab 0.28.2). Gibt es den gemerkten Ordner nicht mehr, beginnt ein neuer Chat im persönlichen Ordner (ab 0.28.2). Scheitert das Update von brain-setup selbst (z. B. Prüfsumme), ist das ab 0.28.3 ein Fehler des Laufs: der Stand des Geräts bleibt, wo er war, und der Update-Dienst meldet »Update gescheitert« statt den neuen Stand anzuzeigen. Die Liste
 selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/session`,
 `/api/session/active`, Freigaben und Rückfragen je laufendem Chat, auch in Unter-Sitzungen,
 `/api/experimental/automation`). Läuft der Dienst nicht, startet die App ihn

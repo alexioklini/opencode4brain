@@ -41,13 +41,17 @@ type runner struct {
 	deviations []string // check: what a run would change
 	deferred   []string // left for a later run
 	problems   []string
+	selfFailed bool // this program could not be brought to the manifest's version
 
 	busyKnown bool
 	busy      bool
 }
 
 // selfUpdate replaces this program with the version of the manifest and starts it again
-// with the same arguments. It returns true and the exit code if that happened.
+// with the same arguments. It returns true and the exit code if that happened; otherwise the
+// step that is still due (a check) or that failed (a run: a problem, the run does not count as
+// the manifest's state – beta 140: a checksum that did not match was retried every 17 s while the
+// window showed »Stand 140«).
 func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bool, int, string) {
 	if m.Setup == nil || version == "dev" {
 		return false, 0, ""
@@ -74,7 +78,7 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	file, err := e.fetch(a, set.Sources, filepath.Join(e.base, "downloads"))
 	if err != nil {
 		e.say("%s gescheitert: %v", label, err)
-		return false, 0, ""
+		return false, 0, label + " gescheitert: " + err.Error()
 	}
 	// The installed copy is the one the user starts; without one, the running file.
 	self, target := e.selfPath(), e.cliProgram()
@@ -100,7 +104,7 @@ func selfUpdate(e *env, m *manifest, set *settings, args []string, dry bool) (bo
 	}
 	if err != nil {
 		e.say("%s gescheitert: %v", label, err)
-		return false, 0, ""
+		return false, 0, label + " gescheitert: " + err.Error()
 	}
 	e.say("%s", label)
 	if e.unattended {
@@ -355,7 +359,7 @@ func (r *runner) run() int {
 		if pending != nil {
 			r.st.Defaults, r.st.Plugins = pending.defaults, pending.plugins
 		}
-		if m.Serial > r.st.Serial {
+		if m.Serial > r.st.Serial && !r.selfFailed {
 			r.st.Serial = m.Serial
 		}
 		if len(r.problems) == 0 && len(r.deferred) == 0 {
