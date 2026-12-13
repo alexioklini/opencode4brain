@@ -2,5 +2,24 @@
   "hinweis": "Erfundene Werte für die Abnahme des PII-Modus (Ich entscheide / Automatisch schützen). Keine echte Person, kein echtes Konto.",
   "chat": "Bitte antworte nur mit dem Wort OK. Notiz: Frau Johanna Beispielmayr (IBAN AT48 3200 0000 1234 5864) bittet um Rückruf unter +43 660 1234567.",
   "werte": ["Johanna Beispielmayr", "AT48 3200 0000 1234 5864", "+43 660 1234567"],
-  "uebersetzung": "Sehr geehrte Frau Johanna Beispielmayr, Ihre Überweisung auf das Konto AT48 3200 0000 1234 5864 ist eingegangen. Mit freundlichen Grüßen"
+  "uebersetzung": "Sehr geehrte Frau Johanna Beispielmayr, Ihre Überweisung auf das Konto AT48 3200 0000 1234 5864 ist eingegangen. Mit freundlichen Grüßen",
+  "frei_und_tabelle": {
+    "hinweis": "gui-automatisch-geschuetzt (PII-Dienst 1.9.0): ein Ort und eine Firma im freien Text werden nicht gefunden; Firmen in einer Spalte »Firma« schon. Alles erfunden außer dem Ortsnamen.",
+    "text": "Bitte antworte nur mit dem Wort OK. Notiz: Frau Johanna Beispielmayr aus Graz arbeitet bei der Kranichsteiner Maschinenbau GmbH, IBAN AT48 3200 0000 1234 5864, Telefon +43 660 1234567.",
+    "tabelle": [
+      "Name;Firma;Notiz",
+      "Anna Wellenreiter;Möwenwerft Holding AG;Rückruf",
+      "Peter Uferbach;Kormoran Logistik GmbH;neu"
+    ],
+    "ort": "Graz",
+    "firma_frei": "Kranichsteiner Maschinenbau GmbH",
+    "firmen_spalte": [
+      "Möwenwerft Holding AG",
+      "Kormoran Logistik GmbH"
+    ],
+    "personen_spalte": [
+      "Anna Wellenreiter",
+      "Peter Uferbach"
+    ]
+  }
 }

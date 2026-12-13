@@ -236,8 +236,12 @@ def c_auto_default(app, rep, fall):
     found = pii(app, "GET", "/v1/sessions/%s/findings?limit=100" % urllib.parse.quote(chat, safe=""))
     rows = found.get("findings") or []
     hit = [f for f in rows if values_in([f.get("text", "")])]
-    open_masked = [f for f in hit if f.get("masked") and f.get("rating") == "open"]
-    rep.check("Werte gedeckt, offen", "≥ 2", "%d von %d" % (len(open_masked), len(hit)), len(open_masked) >= 2, component="PII")
+    # PII service 1.9.0: in a chat »Automatisch schützen« such a value is »automatisch geschützt«
+    # (auto: true), not a question (»offen«); rating stays "open" for older clients
+    auto_masked = [f for f in hit if f.get("masked") and f.get("auto") is True]
+    rep.check("Werte gedeckt, automatisch geschützt", "≥ 2", "%d von %d" % (len(auto_masked), len(hit)), len(auto_masked) >= 2, component="PII")
+    rep.check("Offen im Dienst", "0", str(max(0, (found.get("open") or 0) - (found.get("auto") or 0))),
+              (found.get("open") or 0) - (found.get("auto") or 0) <= 0, component="PII")
     return {"chat": chat, "count": count, "mode": mode}
 
 
@@ -415,16 +419,71 @@ def gui_vorher(app, rep, fall):
     return top_chats()
 
 
-def gui_job(app, rep, fall, prev):
-    """The chat the window opened (gui-chat-menue): the newest one that was not there before."""
-    if fall["id"] != "gui-chat-menue":
-        return None
+# The window cases that open a chat (judged and deleted afterwards).
+CHAT_CASES = ("gui-chat-menue", "gui-automatisch-geschuetzt")
+
+
+def window_chat(prev):
+    """The chat the window opened: the newest one that was not there before (None if none)."""
     known = set(prev.get("jobs") or [])
     new = [c for c in top_chats() if c not in known]
-    if new:
-        STATE["chats"].append(new[0])
-        rep.step("Chat des Fensters: %s" % new[0])
-    return {"chat": new[0]} if new else None
+    return new[0] if new else None
+
+
+def gui_job(app, rep, fall, prev):
+    """The chat the window opened (gui-chat-menue, gui-automatisch-geschuetzt)."""
+    if fall["id"] not in CHAT_CASES:
+        return None
+    chat = window_chat(prev)
+    if chat:
+        STATE["chats"].append(chat)
+        rep.step("Chat des Fensters: %s" % chat)
+    return {"chat": chat} if chat else None
+
+
+AUTO_FILE = "automatisch.json"  # what gui_warte saw while the chat was »Automatisch schützen«
+
+
+def findings_of(app, chat):
+    return pii(app, "GET", "/v1/sessions/%s/findings?limit=200" % urllib.parse.quote(chat, safe=""))
+
+
+def gui_warte(app, rep, fall, prev, n):
+    """The driver's step warte_antwort: waits until the window's chat has answered turn n. In
+    gui-automatisch-geschuetzt it also notes how the service lists the values while the chat is still
+    »Automatisch schützen« (auto flag, `open`, `auto` – service 1.9.0); p_auto_geschuetzt judges it."""
+    chat = None
+    end = time.time() + 30
+    while not chat and time.time() < end:
+        chat = window_chat(prev)
+        if not chat:
+            time.sleep(1)
+    if not chat:
+        rep.step("kein neuer Chat des Fensters")
+        return
+    rep.step("Chat des Fensters: %s" % chat)
+    if not wait_answer(rep, chat, n):
+        rep.step("Runde %d: keine fertige Antwort im Zeitlimit" % n)
+    if fall["id"] != "gui-automatisch-geschuetzt":
+        return
+    found = findings_of(app, chat)
+    rows = found.get("findings") or []
+    seen = {"mode": mode_of(app, chat), "open": found.get("open"), "auto": found.get("auto"),
+            "rows": [{"entity_type": f.get("entity_type"), "masked": bool(f.get("masked")), "rating": f.get("rating"),
+                      "auto": f.get("auto") is True, "hash": _key(f.get("text", ""))} for f in rows]}
+    review = take_review(app, chat, 1)
+    seen["review"] = bool(review)
+    if review:
+        decide_review(app, rep, review["reviewID"])
+    with open(os.path.join(os.path.dirname(rep.dir), AUTO_FILE), "w", encoding="utf-8") as f:
+        json.dump(seen, f)
+    rep.step("Im Dienst (noch automatisch): %d Werte, open %s, auto %s" % (len(rows), found.get("open"), found.get("auto")))
+
+
+def _key(text):
+    """A value only as a short hash: the stored files name no value."""
+    import hashlib
+    return hashlib.sha256(text.replace(" ", "").lower().encode()).hexdigest()[:12]
 
 
 def p_default_auto(app, rep, fall, job):
@@ -439,3 +498,52 @@ def p_chat_menu(app, rep, fall, job):
     mode = mode_of(app, job["chat"])
     rep.check("Chat im Dienst", "auto, gewählt", "%s, %s" % (mode.get("mode"), "gewählt" if mode.get("chosen") else "nicht gewählt"),
               mode.get("mode") == "auto" and mode.get("chosen"), component="PII")
+
+
+def p_auto_geschuetzt(app, rep, fall, job):
+    """gui-automatisch-geschuetzt: while »Automatisch schützen« (gui_warte's note) every value auto
+    and none open; afterwards (»Ich entscheide«) the chat is ask and chosen; the place and the firm in
+    free text no finding, the firms of the column »Firma« found and masked (PII service 1.9.0)."""
+    if not job:
+        rep.fail("das Fenster hat keinen neuen Chat geöffnet", "app")
+        return
+    chat = job["chat"]
+    data = DATA["frei_und_tabelle"]
+    try:
+        with open(os.path.join(os.path.dirname(rep.dir), AUTO_FILE), encoding="utf-8") as f:
+            seen = json.load(f)
+    except (OSError, ValueError):
+        seen = None
+    if seen is None:
+        rep.fail("keine Notiz aus dem Warten auf die Antwort (%s)" % AUTO_FILE, "app")
+        return
+    rep.check("Prüfung im automatischen Chat", "keine", "kam" if seen.get("review") else "keine", not seen.get("review"), component="PII")
+    rows = seen.get("rows") or []
+    autos = [r for r in rows if r.get("auto") and r.get("masked")]
+    rep.check("Automatisch: Werte auto und gedeckt", "alle, ≥ 5", "%d von %d" % (len(autos), len(rows)),
+              len(rows) >= 5 and len(autos) == len(rows), component="PII")
+    still_open = (seen.get("open") or 0) - (seen.get("auto") or 0)
+    rep.check("Automatisch: offen", "0", str(still_open), still_open <= 0 and (seen.get("auto") or 0) >= 5, component="PII")
+    mode = mode_of(app, chat)
+    rep.check("Danach im Dienst", "ask, gewählt", "%s, %s" % (mode.get("mode"), "gewählt" if mode.get("chosen") else "nicht gewählt"),
+              mode.get("mode") == "ask" and mode.get("chosen"), component="PII")
+    found = findings_of(app, chat)
+    now = found.get("findings") or []
+    texts = {_key(f.get("text", "")): f for f in now}
+    rep.check("Zurück: offen", "≥ 5", str(found.get("open")), (found.get("open") or 0) >= 5 and not found.get("auto"), component="PII")
+    rep.write("werte.json", [{"entity_type": f.get("entity_type"), "masked": f.get("masked"), "rating": f.get("rating"),
+                              "auto": f.get("auto")} for f in now])
+    for label, value in (("Ort im Text", data["ort"]), ("Firma im Text", data["firma_frei"])):
+        # also a part of it (»Kranichsteiner« as a person would mask the firm in the text as well)
+        hit = texts.get(_key(value)) or next((f for f in now if (f.get("text") or "").strip() and (
+            value.lower() in f["text"].lower() or f["text"].strip().lower() in value.lower())), None)
+        rep.check(label, "kein Fund", "Fund (%s)" % hit.get("entity_type") if hit else "kein Fund", not hit, component="PII")
+    for value in data["firmen_spalte"]:
+        hit = texts.get(_key(value))
+        rep.check("Spalte Firma: %s" % preview(value), "ORGANIZATION, gedeckt",
+                  "%s, %s" % (hit.get("entity_type"), "gedeckt" if hit.get("masked") else "nicht gedeckt") if hit else "kein Fund",
+                  bool(hit) and hit.get("entity_type") == "ORGANIZATION" and bool(hit.get("masked")), component="PII")
+    joined = " ".join(f.get("text") or "" for f in now).replace(" ", "").lower()
+    people = [v for v in DATA["werte"] + data["personen_spalte"] if v.replace(" ", "").lower() not in joined]
+    rep.check("Person, IBAN, Telefon, Namen der Tabelle", "gefunden",
+              ("fehlt: " + ", ".join(preview(v) for v in people)) if people else "gefunden", not people, component="PII")

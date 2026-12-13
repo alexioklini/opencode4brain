@@ -116,6 +116,16 @@ schlägt die Vorgabe; Übersetzungen mit „Automatisch schützen“; im Fenster
 Einstellungen und das Menü des Knopfs „PII“ über dem Chat. Jeder Fall setzt die Vorgabe zurück und
 löscht seine Chats in opencode und im PII-Dienst. Braucht PII-Dienst 1.7.0.
 
+Seit Beta 138 (PII-Dienst 1.9.0, opencode4brain 0.25.0): Ein Wert, den ein Chat »Automatisch
+schützen« ohne Entscheidung deckt, ist »automatisch geschützt« (`auto: true` im Dienst), nicht
+»offen«; `chat-automatisch-vorgabe` prüft das. `gui-automatisch-geschuetzt` (Fenster): Chat auf
+»Automatisch schützen«, eine Nachricht mit erfundener Person, IBAN, Telefon, dem Ort Graz und einer
+Firma im Text, darunter eine Tabelle mit Spalte »Firma« (Zeilen mit Umschalt+Return); »Werte dieses
+Chats« zeigt »automatisch geschützt«, weder »offen« noch »ohne Entscheidung«; zurück auf »Ich
+entscheide« kommt die Frage »Jetzt prüfen oder so behalten?«, »Prüfen« zeigt »offen«. Im Dienst:
+Ort und Firma im Text kein Fund, die Firmen der Spalte »Firma« als ORGANIZATION gedeckt. Werte
+stehen in den Dateien des Falls nur als Hash.
+
 ## Bereich `wissen`: Beschreibung, automatisch aktualisieren, zentrale Sammlungen
 
 Jeder Fall legt fehlende Sammlungen selbst an (`ensure` in `wissen/faelle.py`, beim zweiten Mal nur
