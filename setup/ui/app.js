@@ -1077,6 +1077,9 @@ window.addEventListener('message', function (ev) {
     if (f.pending && isView('chat')) $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id, focus: true }, f.base);
     f.pending = '';
     applyScheme();
+  } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {
+    // a link in the chat: in the browser (the window itself opens no new windows)
+    api('POST', 'link', { what: ev.data.url }).catch(function () {});
   } else if (ev.data.brain === 'route') {
     f.session = ev.data.session || '';
     if (!isView('chat')) return;

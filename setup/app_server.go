@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -536,6 +537,18 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "open":
 		a.open(w, req.What, req.Dir)
+		return
+	case "link":
+		// A link clicked in the chat (embed.js): web pages and mail addresses only, in the browser.
+		if !chatLink(req.What) {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		if err := openBrowser(a.base, req.What); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]bool{"ok": true})
 		return
 	case "theme":
 		// The look of the window is the user's own choice: no key.
@@ -1198,4 +1211,23 @@ func programStamp(path string) time.Time {
 		return time.Time{}
 	}
 	return info.ModTime()
+}
+
+// chatLink: an address a link in the chat may open – http(s) with a host, or mailto; nothing
+// else (no file:, no javascript:, no programs).
+func chatLink(address string) bool {
+	if len(address) > 8192 || strings.ContainsAny(address, "\x00\r\n") {
+		return false
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		return u.Host != ""
+	case "mailto":
+		return u.Opaque != ""
+	}
+	return false
 }

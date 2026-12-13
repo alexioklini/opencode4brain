@@ -37,6 +37,32 @@
     if ((tries || 0) < 20) setTimeout(function () { focusComposer((tries || 0) + 1); }, 100);
   }
 
+  // A link in the chat to a web page or a mail address: the app's window opens no new window
+  // (WKWebView, WebView2 do nothing for target=_blank), so the app opens it in the browser.
+  // Links inside opencode's own interface stay as they are.
+  function outside(href) {
+    var url;
+    try { url = new URL(href, location.href); } catch (e) { return null; }
+    if (url.protocol === 'mailto:' || ((url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== location.origin)) return url.href;
+    return null;
+  }
+  window.addEventListener('click', function (ev) {
+    if (ev.button !== 0) return;
+    var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+    var href = a && outside(a.getAttribute('href'));
+    if (!href) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    post({ brain: 'link', url: href });
+  }, true);
+  // opencode opens some addresses itself with window.open: the same way.
+  var ownOpen = window.open;
+  window.open = function (href) {
+    var out = typeof href === 'string' || href instanceof URL ? outside(String(href)) : null;
+    if (out) { post({ brain: 'link', url: out }); return null; }
+    return ownOpen.apply(window, arguments);
+  };
+
   window.addEventListener('message', function (ev) {
     if (ev.origin !== PARENT || !ev.data || typeof ev.data.brain !== 'string') return;
     // Light or dark as chosen in the app: opencode follows a change of its stored scheme.
