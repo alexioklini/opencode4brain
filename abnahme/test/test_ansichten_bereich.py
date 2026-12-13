@@ -17,6 +17,9 @@ sys.path.insert(0, AREA)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import pruefung as P  # noqa: E402
 
+# the PII service's type states for the cases (lib/pii_arten.py): its starting values, never asked
+os.environ.setdefault("ABNAHME_PII_ARTEN", '{"LOCATION": "off", "ORGANIZATION": "columns"}')
+
 DATEN = os.path.join(AREA, "daten")
 APPS = os.path.join(DATEN, "apps")
 

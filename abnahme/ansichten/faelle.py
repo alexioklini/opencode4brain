@@ -474,7 +474,11 @@ def p_ansicht(app, rep, fall, job):
             found = json.dumps(pii(app, "GET", "/v1/sessions/%s/findings" % urllib.parse.quote(chat, safe="")), ensure_ascii=False)
         except (RuntimeError, ValueError):
             found = ""
-        values = (fall["args"].get("pii_werte") or [])
+        # only the values of types the service masks (lib/pii_arten.py, PII service 1.10.0)
+        import pii_arten
+        arten = pii_arten.of(rep)
+        given, kinds = fall["args"].get("pii_werte") or [], fall["args"].get("pii_werte_arten") or []
+        values = arten.protected(list(zip(given, kinds))) + given[len(kinds):]
         decided = bool(found) and all(v in found for v in values) and "confirmed" in found
         if found and not decided:
             # the shape only (keys and decisions), never the values

@@ -124,7 +124,37 @@ Firma im Text, darunter eine Tabelle mit Spalte »Firma« (Zeilen mit Umschalt+R
 Chats« zeigt »automatisch geschützt«, weder »offen« noch »ohne Entscheidung«; zurück auf »Ich
 entscheide« kommt die Frage »Jetzt prüfen oder so behalten?«, »Prüfen« zeigt »offen«. Im Dienst:
 Ort und Firma im Text kein Fund, die Firmen der Spalte »Firma« als ORGANIZATION gedeckt. Werte
-stehen in den Dateien des Falls nur als Hash.
+stehen in den Dateien des Falls nur als Hash. Das gilt für die Startwerte des Dienstes; mit anderen
+Einstellungen der Arten erwartet der Fall, was sie sagen (nächster Abschnitt).
+
+## PII-Arten: die Fälle folgen den Einstellungen des Dienstes
+
+Ab PII-Dienst 1.10.0 schaltet die Verwaltung in dessen Weboberfläche jede Art an, nur in
+Tabellenspalten oder aus. Die Fälle lesen das beim Lauf, statt feste Arten anzunehmen
+(`lib/pii_arten.py`):
+
+- **Woher:** `GET /health` des PII-Dienstes (ohne Schlüssel) unter der Adresse aus `piivault.url`,
+  derselbe Weg wie beim Aufräumen. `types.states` (ab 1.10.0) oder `off`/`column_only` (1.9.x); ein
+  Dienst davor kennt keine Arten (alles an). Ist der Dienst nicht erreichbar, gelten seine
+  Startwerte (Orte aus, Firmen nur in Spalten) und die Zeile sagt „nicht abgefragt“.
+  `ABNAHME_PII_ARTEN` (JSON, etwa `{"PERSON": "off"}`) gibt sie vor, ohne zu fragen – so laufen die
+  Selbsttests, und so lässt sich ein Fall gegen andere Einstellungen ausprobieren.
+- **Im Protokoll:** jeder Fall, der durch den PII-Dienst geht (`requires` mit `pii`), schreibt eine
+  Zeile `PII-Arten: aus: Orte; nur Spalten: Firmen` (oder `alle an`).
+- **Übersprungen:** ein Fall nennt in `faelle.json` die Arten, ohne die er keinen Sinn hat
+  (`"pii_arten": ["PERSON", "IBAN_CODE"]`). Wird keine davon im freien Text geschützt, endet er mit
+  `ERGEBNIS: ok – übersprungen: Art aus: Namen, IBANs`, ein GUI-Fall schon bei `--vorbereite`
+  (der Treiber bedient dann das Fenster nicht).
+- **Erwartungen:** gedeckt erwartet wird nur, was an ist (bzw. in einer Tabellenspalte, was dort
+  geschützt wird); für eine Art, die aus ist, erwartet der Fall Klartext und keinen Fund, und er
+  schreibt „Ungeschützt, weil die Art aus ist: Joh…“. Zahlen wie „mindestens 2 Werte“ werden auf die
+  Werte gekürzt, die noch geschützt sind. Die Arten der Prüfwerte stehen bei den Daten
+  (`pii-modus/daten/bank.json` `arten`, `uebersetzungen/daten/bank.json` `persoenlich_arten`,
+  `ansichten` `pii_werte_arten`).
+- **Welche Fälle:** `pii-modus` (alle Chats mit Prüfwerten, `uebersetzung-automatisch`,
+  `gui-automatisch-geschuetzt`), `uebersetzungen` (die Cloud-Fälle mit PII-Prüfung und
+  `gui-cloud-schuetzen`/`gui-cloud-klartext`), `ansichten` (`chat-kyc-pii-pruefung-rhapsody`).
+  Selbsttests: `test/test_pii_arten.py`.
 
 ## Bereich `wissen`: Beschreibung, automatisch aktualisieren, zentrale Sammlungen
 
@@ -718,7 +748,9 @@ nennt beim Start, wie viele Fälle sein Bereich auf dieser Plattform hat (`plann
 ## Einen Fall hinzufügen
 
 Eine Zeile in `<bereich>/faelle.json` und, wenn nötig, eine Funktion in `<bereich>/faelle.py`;
-danach `python3 -m unittest discover -s abnahme/test` und der Stand-in-Test des Bereichs.
+danach `python3 -m unittest discover -s abnahme/test` und der Stand-in-Test des Bereichs. Hängt der
+Fall davon ab, dass eine PII-Art geschützt wird: `pii_arten` und die Erwartung über
+`pii_arten.of(rep)` (Abschnitt „PII-Arten“).
 
 ## Selbsttests
 

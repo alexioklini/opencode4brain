@@ -17,6 +17,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import runner  # noqa: E402
 
+# the PII service's type states for the cases (lib/pii_arten.py): its starting values, never asked
+os.environ.setdefault("ABNAHME_PII_ARTEN", '{"LOCATION": "off", "ORGANIZATION": "columns"}')
+
 CASES, F = runner.load_area("last")
 FOLDERS = {"ok": True, "ordner": [{"name": "Brain-Last", "mails": 20000}]}
 

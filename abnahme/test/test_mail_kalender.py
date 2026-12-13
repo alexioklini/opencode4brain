@@ -18,6 +18,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))
 import runner  # noqa: E402
 
+# the PII service's type states for the cases (lib/pii_arten.py): its starting values, never asked
+os.environ.setdefault("ABNAHME_PII_ARTEN", '{"LOCATION": "off", "ORGANIZATION": "columns"}')
+
 CASES, F = runner.load_area("mail-kalender")
 
 

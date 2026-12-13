@@ -486,6 +486,15 @@ def collect(app, rep, module, case, found):
             rep.write("bereich-fehler.txt", "%s: %s" % (type(error).__name__, error))
 
 
+def pii_types(rep, case):
+    """The PII service's type states for a case that goes through it (lib/pii_arten.py): noted in
+    the log; a skip reason when the case needs a type that is switched off (`pii_arten`)."""
+    if not case.get("pii_arten") and "pii" not in case.get("requires", []):
+        return None
+    import pii_arten
+    return pii_arten.of(rep).skip_reason(case.get("pii_arten"))
+
+
 def run_case(area, case, module, out, without=()):
     """Exactly one case: the area's set-up, the case, its clean-up, a screenshot, the result."""
     rep = Report(area, case, out)
@@ -503,6 +512,10 @@ def run_case(area, case, module, out, without=()):
     missing = [r for r in case.get("requires", []) if r in without]
     if missing:
         rep.skip("braucht %s" % ", ".join(missing))
+        return rep.finish()
+    off = pii_types(rep, case)
+    if off:
+        rep.skip(off)
         return rep.finish()
     app = None
     try:
@@ -586,6 +599,10 @@ def prepare_gui(area, case, module, out):
     # the host's driver reads the beta serial from this line (the run it reports the case to)
     import bericht
     rep.step("Stand: %s %s" % bericht.stand())
+    off = pii_types(rep, case)
+    if off:   # the host's driver reads »übersprungen« and does nothing in the window
+        rep.skip(off)
+        return rep.finish()
     try:
         app = App()
     except AppMissing as error:
@@ -622,6 +639,7 @@ def check_gui(area, case, module, out):
         rep.fail("keine Vorbereitung (--vorbereite) für diesen Fall in %s" % out, "app")
         return rep.finish()
     rep.since = prev.get("t0") or rep.t0
+    pii_types(rep, case)
     job = None
     try:
         rep.phase("Vorbereitung")

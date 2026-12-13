@@ -66,7 +66,7 @@ chat("kyc-aml", "Compliance: KYC/AML-Fälle mit Risikomerkmalen (CSV mit Namen u
 chat("kyc-pii-pruefung", "Compliance: Verdachtsfall mit Namen und IBAN im Text – PII-Prüfung im Fenster",
      "PII-Vorgabe »Ich entscheide«: nach dem Senden erscheint die PII-Prüfung, »Schützen« (alle maskieren, in allen Chats); "
      "die Ansicht zeigt die drei getippten Überweisungen mit Summe 27.450,00 € und wieder Name und IBAN (oder ihre Platzhalter), keine fremden IBANs",
-     {"pii": "ask", "pii_werte": ["Henrietta Grubhofer-Nakamura", P.data()["kyc"][8]["iban"]],
+     {"pii": "ask", "pii_werte": ["Henrietta Grubhofer-Nakamura", P.data()["kyc"][8]["iban"]], "pii_werte_arten": ["PERSON", "IBAN_CODE"],
       "nachrichten": [
           {"text": "Bitte eine Fallansicht für die Geldwäsche-Meldung: Kundin Henrietta Grubhofer-Nakamura, IBAN %s. "
                    "Überweisungen: 12.03.2031 9.800,00 €, 14.03.2031 9.650,00 €, 18.03.2031 8.000,00 €, jeweils an dasselbe Konto. "
@@ -262,6 +262,9 @@ for id, title, expected, args, models, schwer, pruefe in CHATS:
         c = {"id": "chat-%s-%s" % (id, SHORT[model]), "title": "%s (%s)" % (title, chatfall.MODEL_NAME[model]),
              "platforms": "both", "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": pruefe,
              "args": dict(args, modell=model), "schritte": steps}
+        if args.get("pii_werte_arten"):
+            # skipped when none of these types is masked: then no review comes (lib/pii_arten.py)
+            c["pii_arten"] = list(dict.fromkeys(args["pii_werte_arten"]))
         rounds = len(args["nachrichten"])
         if model == "canto-4":
             c["limit_s"] = min(600, 360 + 120 * rounds + (60 if schwer else 0))

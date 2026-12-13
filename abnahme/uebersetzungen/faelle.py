@@ -427,6 +427,18 @@ def personal_in(text):
     return [v for v in CASES["persoenlich"] if squash(v) in squash(text)]
 
 
+def protected_in(rep, text):
+    """The invented personal values of `text` the PII service masks under its type states (lib/pii_arten.py,
+    PII service 1.10.0); values of a type switched off go to the cloud as they are, as the administration set it."""
+    import pii_arten
+    arten = pii_arten.of(rep)
+    typed = [(v, CASES["persoenlich_arten"].get(v, "PERSON")) for v in personal_in(text)]
+    plain = arten.unprotected(typed)
+    if plain:
+        rep.step("Ungeschützt, weil die Art aus ist: %s" % ", ".join(masked_preview(v) for v in plain))
+    return arten.protected(typed)
+
+
 def opencode_names():
     """The model names of opencode.json (provider llmrouter): name -> the router's id. Only the
     models map is read, never the key."""
@@ -757,7 +769,7 @@ def cloud_text(app, rep, ctx, text, decide):
 def c_cloud_all(app, rep, fall):
     ctx = context(fall)
     text = CASES["cloud"]["text"]
-    values = personal_in(text)
+    values = protected_in(rep, text)
     job, j, report = cloud_text(app, rep, ctx, text, lambda items: {})
     if not j:
         return job
@@ -768,7 +780,7 @@ def c_cloud_all(app, rep, fall):
     sent = cloud_sent(app, rep, j["id"])
     out_text = " ".join(s["sent"] for s in sent)
     rep.check("Platzhalter im Gesendeten", "ja", "ja" if "[[" in out_text else "nein", "[[" in out_text, component="PII")
-    leaked = personal_in(out_text)
+    leaked = [v for v in personal_in(out_text) if v in values]
     rep.check("Unmaskiert gesendet", "nichts", ", ".join(masked_preview(v) for v in leaked) or "nichts", not leaked, component="PII")
     if j["state"] != "done":
         fail_job(rep, j)
@@ -798,7 +810,8 @@ def c_cloud_one(app, rep, fall):
     rep.check("Bankname oder Berater gefragt", "ja", "ja" if chosen else "nein", bool(chosen), component="PII")
     if chosen:
         rep.check("„kein PII“ im Klartext gesendet", masked_preview(chosen["text"]), "ja" if chosen["text"] in sent else "nein", chosen["text"] in sent, component="PII")
-    others = [v for v in personal_in(sent) if v != chosen.get("text") and not chosen.get("text", "").startswith(v)]
+    masked_here = protected_in(rep, CASES["cloud"]["text"])
+    others = [v for v in personal_in(sent) if v in masked_here and v != chosen.get("text") and not chosen.get("text", "").startswith(v)]
     rep.check("Sonst unmaskiert gesendet", "nichts", ", ".join(masked_preview(v) for v in others) or "nichts", not others, component="PII")
     rep.check("Zustand", "done", j["state"] + (" – " + j["error"] if j.get("error") else ""), j["state"] == "done")
     return job
@@ -841,7 +854,8 @@ def c_cloud_doc(app, rep, fall):
     rep.check("Rückfrage", "ja", "nein" if j["_report"].get("review") is None else "%d Funde" % len(j["_report"]["review"]),
               j["_report"].get("review") is not None, component="PII")
     sent = " ".join(s["sent"] for s in cloud_sent(app, rep, j["id"]))
-    leaked = personal_in(sent)
+    masked_here = protected_in(rep, " ".join(CASES["persoenlich"]))
+    leaked = [v for v in personal_in(sent) if v in masked_here]
     rep.check("Unmaskiert gesendet", "nichts", ", ".join(masked_preview(v) for v in leaked) or "nichts", not leaked, component="PII")
     rep.check("Name zurück", "Musterfrau", "ja" if "Musterfrau" in j["_text"] else "nein", "Musterfrau" in j["_text"])
     iban = squash("DE02 1203 0000 0000 2020 51") in squash(j["_text"])
@@ -1004,13 +1018,13 @@ def p_cloud(app, rep, fall, job):
     if not job:
         return
     text = CASES["cloud"]["text"]
-    values = personal_in(text)
+    values = protected_in(rep, text)
     plain_value = (fall.get("args") or {}).get("klartext", "")
     rep.block("Ergebnis", job.get("result", ""))
     sent = cloud_sent(app, rep, job["id"])
     out_text = " ".join(s["sent"] for s in sent)
     rep.check("Gesendet", "maskiert", "%d Aufrufe" % len(sent) if sent else "nichts", bool(sent), component="PII")
-    leaked = [v for v in personal_in(out_text) if not (plain_value and plain_value.split()[0] in v)]
+    leaked = [v for v in personal_in(out_text) if v in values and not (plain_value and plain_value.split()[0] in v)]
     rep.check("Unmaskiert gesendet", "nichts", ", ".join(masked_preview(v) for v in leaked) or "nichts", not leaked, component="PII")
     if plain_value:
         rep.check("„Fehlalarm“ im Klartext gesendet", masked_preview(plain_value), "ja" if plain_value in out_text else "nein",

@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import aufraeumen  # noqa: E402
+import pii_arten  # noqa: E402
 
 DOCS = os.path.join(HERE, "daten")
 with open(os.path.join(DOCS, "bank.json"), encoding="utf-8") as _f:
@@ -134,6 +135,22 @@ def preview(value):
     return value[:3] + "…"
 
 
+def protected(rep, text=None):
+    """The test values masked in free text under the service's type states (lib/pii_arten.py),
+    those of `text` only if given; the others go out as they are, as the administration set it."""
+    arten = pii_arten.of(rep)
+    values = [v for v in arten.protected(DATA["arten"]) if text is None or v.replace(" ", "") in text.replace(" ", "")]
+    plain = [v for v in arten.unprotected(DATA["arten"]) if text is None or v.replace(" ", "") in text.replace(" ", "")]
+    if plain:
+        rep.step("Ungeschützt, weil die Art aus ist: %s" % ", ".join(preview(v) for v in plain))
+    return values
+
+
+def at_least(values, most=2):
+    """»mindestens 2 Werte« – or all there are, when types are switched off."""
+    return min(most, len(values))
+
+
 def mode_of(app, chat):
     return pii(app, "GET", "/v1/sessions/%s/mode" % urllib.parse.quote(chat, safe=""))
 
@@ -207,7 +224,8 @@ def c_ask(app, rep, fall):
     if not ev:
         return None
     asked = values_in(decide_review(app, rep, ev["reviewID"]))
-    rep.check("Werte gefragt", "alle %d" % len(DATA["werte"]), "%d" % len(asked), len(asked) == len(DATA["werte"]), component="PII")
+    wanted = protected(rep)
+    rep.check("Werte gefragt", "alle %d" % len(wanted), "%d" % len(asked), sorted(asked) == sorted(wanted), component="PII")
     answered = wait_answer(rep, chat)
     rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
     masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 1)
@@ -223,7 +241,9 @@ def c_auto_default(app, rep, fall):
     send(rep, chat, DATA["chat"])
     masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 60)
     count = (masked or {}).get("count", 0)
-    rep.check("Meldung »n neue Werte geschützt«", "≥ 2", str(count), count >= 2, component="PII")
+    wanted = protected(rep)
+    need = at_least(wanted)
+    rep.check("Meldung »n neue Werte geschützt«", "≥ %d" % need, str(count), count >= need, component="PII")
     answered = wait_answer(rep, chat)
     rep.check("Antwort ohne Rückfrage", "ja", "ja" if answered else "nein", answered, component="model")
     review = take_review(app, chat, 1)
@@ -239,7 +259,10 @@ def c_auto_default(app, rep, fall):
     # PII service 1.9.0: in a chat »Automatisch schützen« such a value is »automatisch geschützt«
     # (auto: true), not a question (»offen«); rating stays "open" for older clients
     auto_masked = [f for f in hit if f.get("masked") and f.get("auto") is True]
-    rep.check("Werte gedeckt, automatisch geschützt", "≥ 2", "%d von %d" % (len(auto_masked), len(hit)), len(auto_masked) >= 2, component="PII")
+    rep.check("Werte gedeckt, automatisch geschützt", "≥ %d" % need, "%d von %d" % (len(auto_masked), len(hit)), len(auto_masked) >= need, component="PII")
+    if len(wanted) < len(DATA["werte"]):
+        shown = [f for f in hit if not set(values_in([f.get("text", "")])) & set(wanted)]
+        rep.check("Werte einer Art, die aus ist", "kein Fund", "%d Funde" % len(shown) if shown else "kein Fund", not shown, component="PII")
     rep.check("Offen im Dienst", "0", str(max(0, (found.get("open") or 0) - (found.get("auto") or 0))),
               (found.get("open") or 0) - (found.get("auto") or 0) <= 0, component="PII")
     return {"chat": chat, "count": count, "mode": mode}
@@ -253,21 +276,22 @@ def c_auto_and_back(app, rep, fall):
     rep.check("Umgeschaltet", "auto, gewählt", "%s, %s" % (first.get("mode"), "gewählt" if first.get("chosen") else "nicht gewählt"),
               first.get("mode") == "auto" and first.get("chosen"), component="PII")
     send(rep, chat, DATA["chat"])
+    need = at_least(protected(rep))
     masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 60)
-    rep.check("Automatisch geschützt", "≥ 2", str((masked or {}).get("count", 0)), (masked or {}).get("count", 0) >= 2, component="PII")
+    rep.check("Automatisch geschützt", "≥ %d" % need, str((masked or {}).get("count", 0)), (masked or {}).get("count", 0) >= need, component="PII")
     if not wait_answer(rep, chat):
         rep.fail("keine Antwort des Modells", "model")
         return None
     review = take_review(app, chat, 1)
     rep.check("Prüfung im automatischen Chat", "keine", "keine" if not review else "kam", not review, component="PII")
     back = pii(app, "PUT", "/v1/sessions/%s/mode" % urllib.parse.quote(chat, safe=""), {"mode": "ask"})
-    rep.check("Zurück: automatisch geschützte Werte", "≥ 2", str(back.get("auto_values")), (back.get("auto_values") or 0) >= 2, component="PII")
+    rep.check("Zurück: automatisch geschützte Werte", "≥ %d" % need, str(back.get("auto_values")), (back.get("auto_values") or 0) >= need, component="PII")
     send(rep, chat, DATA["chat"])
     ev = take_review(app, chat, 60)
     rep.check("Nächste Nachricht: Prüfung", "kommt", "kommt" if ev else "nicht in 60 s", bool(ev), component="PII")
     if ev:
         asked = values_in(decide_review(app, rep, ev["reviewID"]))
-        rep.check("Diese Werte gefragt", "≥ 2", ", ".join(preview(v) for v in asked) or "keine", len(asked) >= 2, component="PII")
+        rep.check("Diese Werte gefragt", "≥ %d" % need, ", ".join(preview(v) for v in asked) or "keine", len(asked) >= need, component="PII")
         answered = wait_answer(rep, chat, 2)
         rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
     return {"chat": chat, "back": back}
@@ -280,15 +304,16 @@ def c_auto_keep(app, rep, fall):
     quoted = urllib.parse.quote(chat, safe="")
     pii(app, "PUT", "/v1/sessions/%s/mode" % quoted, {"mode": "auto"})
     send(rep, chat, DATA["chat"])
+    need = at_least(protected(rep))
     masked = app.take_event("piimasked", lambda d: d.get("sessionID") == chat, 60)
-    rep.check("Automatisch geschützt", "≥ 2", str((masked or {}).get("count", 0)), (masked or {}).get("count", 0) >= 2, component="PII")
+    rep.check("Automatisch geschützt", "≥ %d" % need, str((masked or {}).get("count", 0)), (masked or {}).get("count", 0) >= need, component="PII")
     if not wait_answer(rep, chat):
         rep.fail("keine Antwort des Modells", "model")
         return None
     pii(app, "PUT", "/v1/sessions/%s/mode" % quoted, {"mode": "ask"})
     kept = pii(app, "POST", "/v1/sessions/%s/mode/keep" % quoted, {})
-    rep.check("Behalten", "≥ 2 behalten, 0 offen", "%s behalten, %s offen" % (kept.get("kept"), kept.get("auto_values")),
-              (kept.get("kept") or 0) >= 2 and kept.get("auto_values") == 0, component="PII")
+    rep.check("Behalten", "≥ %d behalten, 0 offen" % need, "%s behalten, %s offen" % (kept.get("kept"), kept.get("auto_values")),
+              (kept.get("kept") or 0) >= need and kept.get("auto_values") == 0, component="PII")
     send(rep, chat, DATA["chat"])
     ev = take_review(app, chat, 30)
     rep.check("Nächste Nachricht: Prüfung", "keine", "kam" if ev else "keine", not ev, component="PII")
@@ -380,6 +405,10 @@ def c_translation_auto(app, rep, fall):
     if not clouds:
         rep.fail("kein Cloud-Modell angeboten", "app")
         return None
+    values = protected(rep, DATA["uebersetzung"])
+    if not values:
+        rep.skip(pii_arten.of(rep).skip_reason([DATA["arten"][v] for v in DATA["arten"] if v in DATA["uebersetzung"]]) or "Art aus")
+        return None
     u.settings(app, dict(before, cloud_model="rhapsody-4.1", pii_auto=True, target="en"))
     rep.step("Übersetzungen: Neue Funde bei »Cloud«: Automatisch schützen")
     u.qa_flag(app, "")
@@ -393,10 +422,10 @@ def c_translation_auto(app, rep, fall):
         if not j or j.get("state") != "done":
             return job
         sent = " ".join(s.get("sent", "") for s in u.qa_log(app, job["id"]))
-        leaked = [v for v in DATA["werte"] if v.replace(" ", "") in sent.replace(" ", "")]
+        leaked = [v for v in values if v.replace(" ", "") in sent.replace(" ", "")]
         rep.check("An die Cloud", "nur Platzhalter", ", ".join(preview(v) for v in leaked) or ("Platzhalter" if "[[" in sent else "nichts gesehen"),
                   not leaked and "[[" in sent, component="PII")
-        back = [v for v in DATA["werte"][:2] if v.replace(" ", "") not in (j.get("result") or "").replace(" ", "")]
+        back = [v for v in values if v.replace(" ", "") not in (j.get("result") or "").replace(" ", "")]
         rep.check("Werte zurück", "alle", ("fehlt: " + ", ".join(preview(v) for v in back)) if back else "alle", not back, component="PII")
         return job
     finally:
@@ -503,7 +532,8 @@ def p_chat_menu(app, rep, fall, job):
 def p_auto_geschuetzt(app, rep, fall, job):
     """gui-automatisch-geschuetzt: while »Automatisch schützen« (gui_warte's note) every value auto
     and none open; afterwards (»Ich entscheide«) the chat is ask and chosen; the place and the firm in
-    free text no finding, the firms of the column »Firma« found and masked (PII service 1.9.0)."""
+    free text no finding, the firms of the column »Firma« found and masked (PII service 1.9.0) – as
+    far as the service's type states say so (1.10.0, lib/pii_arten.py)."""
     if not job:
         rep.fail("das Fenster hat keinen neuen Chat geöffnet", "app")
         return
@@ -517,33 +547,66 @@ def p_auto_geschuetzt(app, rep, fall, job):
     if seen is None:
         rep.fail("keine Notiz aus dem Warten auf die Antwort (%s)" % AUTO_FILE, "app")
         return
+    # What is masked follows the type states of the service (lib/pii_arten.py); with its starting
+    # values (places off, firms only in columns) these are 7 values: person, IBAN, phone, the two
+    # names and the two firms of the table.
+    arten = pii_arten.of(rep)
+    free = protected(rep, data["text"])
+    columns = [v for v, t in [(v, "PERSON") for v in data["personen_spalte"]] + [(v, "ORGANIZATION") for v in data["firmen_spalte"]]
+               if arten.in_column(t)]
+    firm_free = arten.in_text("ORGANIZATION")
+    expected = free + columns + ([data["firma_frei"]] if firm_free else [])
+    need = at_least(expected, 5)
     rep.check("Prüfung im automatischen Chat", "keine", "kam" if seen.get("review") else "keine", not seen.get("review"), component="PII")
     rows = seen.get("rows") or []
     autos = [r for r in rows if r.get("auto") and r.get("masked")]
-    rep.check("Automatisch: Werte auto und gedeckt", "alle, ≥ 5", "%d von %d" % (len(autos), len(rows)),
-              len(rows) >= 5 and len(autos) == len(rows), component="PII")
+    rep.check("Automatisch: Werte auto und gedeckt", "alle, ≥ %d" % need, "%d von %d" % (len(autos), len(rows)),
+              len(rows) >= need and len(autos) == len(rows), component="PII")
     still_open = (seen.get("open") or 0) - (seen.get("auto") or 0)
-    rep.check("Automatisch: offen", "0", str(still_open), still_open <= 0 and (seen.get("auto") or 0) >= 5, component="PII")
+    rep.check("Automatisch: offen", "0", str(still_open), still_open <= 0 and (seen.get("auto") or 0) >= need, component="PII")
     mode = mode_of(app, chat)
     rep.check("Danach im Dienst", "ask, gewählt", "%s, %s" % (mode.get("mode"), "gewählt" if mode.get("chosen") else "nicht gewählt"),
               mode.get("mode") == "ask" and mode.get("chosen"), component="PII")
     found = findings_of(app, chat)
     now = found.get("findings") or []
     texts = {_key(f.get("text", "")): f for f in now}
-    rep.check("Zurück: offen", "≥ 5", str(found.get("open")), (found.get("open") or 0) >= 5 and not found.get("auto"), component="PII")
+    rep.check("Zurück: offen", "≥ %d" % need, str(found.get("open")), (found.get("open") or 0) >= need and not found.get("auto"), component="PII")
     rep.write("werte.json", [{"entity_type": f.get("entity_type"), "masked": f.get("masked"), "rating": f.get("rating"),
                               "auto": f.get("auto")} for f in now])
-    for label, value in (("Ort im Text", data["ort"]), ("Firma im Text", data["firma_frei"])):
+
+    def near(value):
         # also a part of it (»Kranichsteiner« as a person would mask the firm in the text as well)
-        hit = texts.get(_key(value)) or next((f for f in now if (f.get("text") or "").strip() and (
+        return texts.get(_key(value)) or next((f for f in now if (f.get("text") or "").strip() and (
             value.lower() in f["text"].lower() or f["text"].strip().lower() in value.lower())), None)
-        rep.check(label, "kein Fund", "Fund (%s)" % hit.get("entity_type") if hit else "kein Fund", not hit, component="PII")
-    for value in data["firmen_spalte"]:
-        hit = texts.get(_key(value))
-        rep.check("Spalte Firma: %s" % preview(value), "ORGANIZATION, gedeckt",
+
+    # Graz is a place everybody knows: never a finding, also with places switched on (orte.py).
+    hit = near(data["ort"])
+    rep.check("Ort im Text" + (" (bekannter Ort)" if arten.in_text("LOCATION") else ""), "kein Fund",
+              "Fund (%s)" % hit.get("entity_type") if hit else "kein Fund", not hit, component="PII")
+    hit = near(data["firma_frei"])
+    if firm_free:
+        rep.check("Firma im Text (Firmen an)", "ORGANIZATION, gedeckt",
                   "%s, %s" % (hit.get("entity_type"), "gedeckt" if hit.get("masked") else "nicht gedeckt") if hit else "kein Fund",
                   bool(hit) and hit.get("entity_type") == "ORGANIZATION" and bool(hit.get("masked")), component="PII")
+    else:
+        rep.check("Firma im Text", "kein Fund", "Fund (%s)" % hit.get("entity_type") if hit else "kein Fund", not hit, component="PII")
+    for value in data["firmen_spalte"]:
+        hit = texts.get(_key(value))
+        if arten.in_column("ORGANIZATION"):
+            rep.check("Spalte Firma: %s" % preview(value), "ORGANIZATION, gedeckt",
+                      "%s, %s" % (hit.get("entity_type"), "gedeckt" if hit.get("masked") else "nicht gedeckt") if hit else "kein Fund",
+                      bool(hit) and hit.get("entity_type") == "ORGANIZATION" and bool(hit.get("masked")), component="PII")
+        else:
+            rep.check("Spalte Firma: %s (Firmen aus)" % preview(value), "nicht als Firma gedeckt",
+                      "%s, %s" % (hit.get("entity_type"), "gedeckt" if hit.get("masked") else "nicht gedeckt") if hit else "kein Fund",
+                      not (hit and hit.get("entity_type") == "ORGANIZATION"), component="PII")
     joined = " ".join(f.get("text") or "" for f in now).replace(" ", "").lower()
-    people = [v for v in DATA["werte"] + data["personen_spalte"] if v.replace(" ", "").lower() not in joined]
-    rep.check("Person, IBAN, Telefon, Namen der Tabelle", "gefunden",
+    wanted = free + [v for v in data["personen_spalte"] if arten.in_column("PERSON")]
+    people = [v for v in wanted if v.replace(" ", "").lower() not in joined]
+    rep.check("Person, IBAN, Telefon, Namen der Tabelle", "gefunden" if wanted else "–",
               ("fehlt: " + ", ".join(preview(v) for v in people)) if people else "gefunden", not people, component="PII")
+    plain = [v for v in DATA["werte"] + data["personen_spalte"] if v not in wanted]
+    if plain:
+        shown = [v for v in plain if v.replace(" ", "").lower() in joined]
+        rep.check("Werte einer Art, die aus ist", "kein Fund", ("Fund: " + ", ".join(preview(v) for v in shown)) if shown else "kein Fund",
+                  not shown, component="PII")

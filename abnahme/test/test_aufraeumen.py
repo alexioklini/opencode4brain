@@ -15,6 +15,9 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 import aufraeumen  # noqa: E402
 import runner  # noqa: E402
 
+# the PII service's type states for the cases (lib/pii_arten.py): its starting values, never asked
+os.environ.setdefault("ABNAHME_PII_ARTEN", '{"LOCATION": "off", "ORGANIZATION": "columns"}')
+
 PII_URL, OC_URL = "http://pii.test", "http://127.0.0.1:4096"
 USER_KEY, OC_PASSWORD = "nk_geheimer-nutzerschluessel-1", "oc-passwort-geheim-2"
 

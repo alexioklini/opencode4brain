@@ -2,6 +2,8 @@
   "hinweis": "Alles erfunden: Musterbank Nord AG, Erika Musterfrau, Max Beispiel, Kundennummern und Adressen gibt es nicht; die IBANs sind die üblichen Beispiel-IBANs mit gültiger Prüfziffer.",
   "bank": "Musterbank Nord AG",
   "persoenlich": ["Erika Musterfrau", "Max Beispiel", "Beispielweg 12", "KD-4711-0815", "14.02.1968", "DE02 1203 0000 0000 2020 51", "erika.musterfrau@example.org"],
+  "persoenlich_arten": {"Erika Musterfrau": "PERSON", "Max Beispiel": "PERSON", "Beispielweg 12": "STREET_ADDRESS", "KD-4711-0815": "CUSTOMER_ID",
+    "14.02.1968": "DATE_OF_BIRTH", "DE02 1203 0000 0000 2020 51": "IBAN_CODE", "erika.musterfrau@example.org": "EMAIL_ADDRESS"},
   "glossar": [
     {"source": "Kontokorrentkredit", "target": "overdraft facility", "lang": "en"},
     {"source": "Sollzins", "target": "debit interest rate", "lang": "en"},
