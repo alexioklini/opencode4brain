@@ -607,8 +607,9 @@ def allowed_numbers(r):
     nums |= {float(x) for x in r.get("abgeleitet") or []}
     nums |= {float(x) for x in r.get("grenzen") or []}
     nums |= {float(len(r.get("schluessel") or ()))}
-    # a gap or an outflow may stand without its minus (»237.000 € unter dem Ziel«)
-    nums |= {abs(x) for x in nums}
+    # a gap or an outflow may stand without its minus (»237.000 € unter dem Ziel«), and a gap with one
+    # (»-200,00 €« = 9.800 € less the threshold of 10.000 €, chat-kyc-pii-pruefung, win-test beta 138)
+    nums |= {abs(x) for x in nums} | {-abs(x) for x in nums}
     return nums
 
 
