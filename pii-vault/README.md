@@ -181,8 +181,8 @@ get a placeholder but are never searched for in other texts (`surfaces.scope = '
 **Review.** A personal column is one item: `{entity_type, text, source, masked, column:
 {headers, format, rows, count, samples}}`. Its decision applies to all values of the column
 that have none yet. `confirmed` and `once` are stored per value as for single findings;
-`false_positive` for a column is stored **for this chat only** (scope = the chat), never on
-the general list. Unattended requests mask the column like other undecided values.
+`false_positive` and `once_false_positive` (the same for a column) are stored **for this chat
+only** (scope = the chat), never on the general list. Unattended requests mask the column like other undecided values.
 
 **JSON documents.** An item with `"format": "json"` is one JSON document (the plugin sends tool
 results with lists of objects this way). Only string values are changed: keys, order, numbers,
@@ -193,13 +193,22 @@ about 1.0 s on the first request, 0.02 s when repeated, 0.2 s when the chat's va
 
 ## Decisions
 
-A value that was never decided is put to the user (see the plugin). Three answers:
+A value that was never decided is put to the user (see the plugin). Four answers:
 
 | Decision | Effect |
 |---|---|
 | `confirmed` | masked, and from now on in every chat without asking |
 | `once` | masked in this chat; asked again in the next one |
 | `false_positive` | never masked again, in any chat; existing placeholders still turn back |
+| `once_false_positive` (1.8.0) | readable in this chat only; asked again in the next one; no vote |
+
+`once` and `once_false_positive` are stored as a decision of the chat (scope = the chat id,
+decision `confirmed` resp. `false_positive`); the narrowest scope wins in `Store.effective`, so
+they hold in that chat over the user's, the team's and the general decision, and nowhere else.
+Neither counts as a vote, derives a rule or changes other chats. A later `confirmed` or
+`false_positive` replaces them; deleting the chat deletes them. In the chat's findings such a
+false positive is listed with `rating: "once_false_positive"`, `reason: "chat"`. The plugin's
+review sends every item with its decision (`/resolve` with one entry per item).
 
 A decision covers all spellings of the value. It can be changed or deleted (`reset`) at any
 time. A review screen takes a review once (`/attend`); the request then waits for the
@@ -255,7 +264,7 @@ the service (since 1.2.0):
 `GET /v1/me` tells a caller who the service takes it for.
 
 **Whom a decision holds for (since 1.3.0).** What a user decides ("confirmed", "false_positive")
-holds for that user; "once" for the chat; with the service's token for all. The narrowest wins:
+holds for that user; "once" and "once_false_positive" for the chat; with the service's token for all. The narrowest wins:
 chat, user, team, all. A user's false positive is a vote: two users of one team make it a rule
 for the team, two who share no team a rule for all, unless somebody concerned wants the value
 masked (`PII_VAULT_RISE_TEAM`, `PII_VAULT_RISE_ALL`, never for the types in `PII_VAULT_NO_RISE`).

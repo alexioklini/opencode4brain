@@ -8,7 +8,7 @@ const source = readFileSync(new URL("../src/core.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiRestoreText, createPiiRestorer, createPiiSseRewriter, piiRestoreBody,
   piiRestoreIn, piiRestoreToolArgs, piiRestoreToolInput, piiEscapeView, piiRemask, piiRestoreMessage,
-  piiToolOrigin, piiGlob, piiCodeFile, piiSystemFile, piiSystemRoots, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
+  piiToolOrigin, piiGlob, piiCodeFile, piiSystemFile, piiSystemRoots, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiReviewLabel, piiReviewChoice, piiReviewDecisions, piiResolveReview, PII_REVIEW_SCOPE, PII_REVIEW_ORDER, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
   piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, piiPlatform, piiShellNote, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
@@ -666,10 +666,12 @@ test("review items: groups, context, choices", () => {
   assert.deepEqual(plain(core.piiReviewGroups(items).map((group) => [group.title, group.items.length])), [["Person", 2], ["Organisation", 1]])
   assert.equal(core.piiContextLine(items[0], 12), "… Herrn Mag. [Lukas Maier] und prüfe d…")
   assert.equal(core.piiContextLine(items[1]), "")
+  // Two ratings per row: Enter goes maskieren ↔ Fehlalarm.
   assert.equal(core.piiNextDecision("confirmed"), "false_positive")
-  assert.equal(core.piiNextDecision("false_positive"), "once")
-  assert.equal(core.piiNextDecision("once"), "confirmed")
-  assert.equal(core.piiChoiceSummary(items, { 2: "false_positive" }), "2 maskieren und merken · 1 Fehlalarm")
+  assert.equal(core.piiNextDecision("false_positive"), "confirmed")
+  assert.deepEqual(plain(core.PII_REVIEW_ORDER), ["confirmed", "false_positive"])
+  assert.equal(core.piiChoiceSummary(items, { 2: "false_positive" }), "2 maskieren · 1 Fehlalarm")
+  assert.equal(core.piiChoiceSummary(items, {}), "3 maskieren")
   assert.equal(core.piiType("AT_SVNR"), "Sozialversicherungsnummer")
   assert.equal(core.piiType("NEU"), "NEU")
 })
@@ -703,8 +705,37 @@ test("a column is one review item: its title, its group, its choices", () => {
   assert.deepEqual(["confirmed", "once", "false_positive"].map((decision) => core.piiDecisionLabel(single, decision, true)),
     ["maskieren", "nur dieser Chat", "Fehlalarm"])
   assert.equal(core.piiDecisionLabel(undefined, "false_positive"), "Fehlalarm, für mich merken")
+  // In the review a column has the same two ratings as a value; its Fehlalarm stays in this chat.
+  assert.deepEqual(["confirmed", "false_positive"].map((decision) => core.piiReviewLabel(COLUMN, decision, true)), ["maskieren", "Fehlalarm"])
+  assert.match(core.piiReviewLabel(COLUMN, "false_positive"), /nur in diesem Chat/)
   // A column counts as one entry of the review, whatever it holds.
-  assert.equal(core.piiChoiceSummary(items, { 4: "false_positive", 5: "once" }), "2 maskieren und merken · 1 nur dieser Chat · 1 Fehlalarm")
+  assert.equal(core.piiChoiceSummary(items, { 4: "false_positive" }), "3 maskieren · 1 Fehlalarm")
+})
+
+test("review: the two buttons give every row its decision for this chat or for all chats", async () => {
+  const items = [{ index: 1, entity_type: "PERSON", text: "Lukas Maier" }, { index: 2, entity_type: "PERSON", text: "Anna" }, COLUMN]
+  const choices = { 2: "false_positive", 4: "false_positive" }
+  assert.deepEqual(plain(core.PII_REVIEW_SCOPE), { chat: "Nur dieser Chat", all: "In allen Chats" })
+  assert.equal(core.piiReviewChoice(items[0], choices), "confirmed", "no choice: the preset maskieren")
+  assert.deepEqual(plain(core.piiReviewDecisions(items, choices, "all")), { 1: "confirmed", 2: "false_positive", 4: "false_positive" })
+  assert.deepEqual(plain(core.piiReviewDecisions(items, choices, "chat")), { 1: "once", 2: "once_false_positive", 4: "once_false_positive" })
+  // Every row goes out by name; the default only matches the scope.
+  const calls = []
+  const vault = { resolve: async (id, decisions, rest) => { calls.push([id, decisions, rest]); return { status: "resolved" } } }
+  assert.equal((await core.piiResolveReview(vault, "r1", items, choices, "chat")).status, "resolved")
+  assert.deepEqual(plain(calls), [["r1", { 1: "once", 2: "once_false_positive", 4: "once_false_positive" }, "once"]])
+  // A service before 1.8.0 refuses the chat-only Fehlalarm: those rows are masked in this chat instead.
+  const sent = []
+  const older = { resolve: async (id, decisions, rest) => {
+    sent.push({ ...decisions })
+    if (Object.values(decisions).includes("once_false_positive")) throw Object.assign(new Error("unbekannte Entscheidung"), { status: 400 })
+    return { status: "resolved" }
+  } }
+  await core.piiResolveReview(older, "r2", items, choices, "chat")
+  assert.deepEqual(plain(sent[1]), { 1: "once", 2: "once", 4: "once" })
+  // Other errors are not hidden.
+  const broken = { resolve: async () => { throw Object.assign(new Error("weg"), { status: 502 }) } }
+  await assert.rejects(core.piiResolveReview(broken, "r3", items, choices, "chat"), /weg/)
 })
 
 test("findings of a chat: open ones first", () => {
@@ -725,6 +756,7 @@ test("a finding says whose decision holds for it", () => {
   assert.equal(footer({ reason: "all", origin: "bestand" }), "Fehlalarm · alle (Bestand) · nicht maskiert")
   assert.equal(core.piiFindingFooter({ rating: "confirmed", masked: true, reason: "column" }), "bestätigt · Spaltenregel · maskiert")
   assert.equal(core.piiFindingFooter({ rating: "once", masked: true, reason: "chat" }), "nur dieser Chat · maskiert")
+  assert.equal(core.piiFindingFooter({ rating: "once_false_positive", masked: false, reason: "chat" }), "Fehlalarm · nur dieser Chat · nicht maskiert")
 })
 
 test("column rules are listed and deleted through the service", async () => {

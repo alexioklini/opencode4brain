@@ -399,8 +399,8 @@ func TestGUIPIIRowThroughTheSearch(t *testing.T) {
 		{Text: "PII-Prüfung · 7 neue Funde", X: 700, Y: 120, Width: 300, Height: 24},
 		{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20},
 		{Text: "Erika Musterfrau", X: 720, Y: 300, Width: 160, Height: 20},
-		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20},
-		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24}}
+		{Text: "maskieren  Fehlalarm  Auswahl aufheben  Alle maskieren  Alle Fehlalarm", X: 900, Y: 240, Width: 560, Height: 20},
+		{Text: "Nur dieser Chat  In allen Chats", X: 1000, Y: 700, Width: 320, Height: 24}}
 	// the value starts right of the row's checkbox; the checkbox has no text (a box only for the fake)
 	filtered := append(append([]textBox{}, review[:2]...), textBox{Text: "Max Beispiel", X: 720, Y: 200, Width: 120, Height: 20},
 		textBox{Text: "Max Beispiel", X: 806, Y: 300, Width: 120, Height: 20},
@@ -504,8 +504,8 @@ func TestGUITextFieldTypingLost(t *testing.T) {
 // longer line; the row below the search counts, not the search.
 func TestGUIPIIRowNotTheSearchText(t *testing.T) {
 	head := []textBox{{Text: "PII-Prüfung · 7 neue Funde", X: 700, Y: 120, Width: 300, Height: 24},
-		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24},
-		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20}}
+		{Text: "Nur dieser Chat  In allen Chats", X: 1000, Y: 700, Width: 320, Height: 24},
+		{Text: "maskieren  Fehlalarm  Auswahl aufheben  Alle maskieren  Alle Fehlalarm", X: 900, Y: 240, Width: 560, Height: 20}}
 	review := append(append([]textBox{}, head...), textBox{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20})
 	filtered := append(append([]textBox{}, head...), textBox{Text: "Max Beispiel", X: 720, Y: 200, Width: 120, Height: 20},
 		textBox{Text: "6 Max Beispiel Übersetzung", X: 790, Y: 300, Width: 260, Height: 20},
@@ -539,8 +539,8 @@ func TestCounterReadsLetterO(t *testing.T) {
 // the row is the one below the header »Bewertung«.
 func TestGUIPIIRowBelowTheHeader(t *testing.T) {
 	head := []textBox{{Text: "PII-Prüfung · 7 neue Funde", X: 700, Y: 120, Width: 300, Height: 24},
-		{Text: "Übernehmen und fortfahren", X: 1100, Y: 700, Width: 220, Height: 24},
-		{Text: "maskieren  nur dieser Auftrag  Fehlalarm", X: 900, Y: 240, Width: 360, Height: 20}}
+		{Text: "Nur dieser Chat  In allen Chats", X: 1000, Y: 700, Width: 320, Height: 24},
+		{Text: "maskieren  Fehlalarm  Auswahl aufheben  Alle maskieren  Alle Fehlalarm", X: 900, Y: 240, Width: 560, Height: 20}}
 	review := append(append([]textBox{}, head...), textBox{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20})
 	filtered := append(append([]textBox{}, head...), textBox{Text: "Suchen", X: 720, Y: 200, Width: 80, Height: 20},
 		textBox{Text: "Alle 8  Person 2  Max Beispiel", X: 760, Y: 280, Width: 300, Height: 20},

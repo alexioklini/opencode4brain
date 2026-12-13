@@ -21,8 +21,10 @@
     session_claimed: 'Chat einem Nutzer zugeordnet', column_rule_deleted: 'Spaltenregel gelöscht',
     column_rule_widened: 'Spaltenregel gilt für alle',
   };
-  const DECISION = { confirmed: 'maskieren', once: 'nur in diesem Chat maskieren', false_positive: 'Fehlalarm', reset: 'zurückgesetzt' };
-  const RATING = { confirmed: 'maskieren, gemerkt', once: 'nur in diesem Chat', false_positive: 'Fehlalarm', open: 'offen, ohne Entscheidung' };
+  const DECISION = { confirmed: 'maskieren', once: 'nur in diesem Chat maskieren', false_positive: 'Fehlalarm',
+    once_false_positive: 'Fehlalarm nur in diesem Chat', reset: 'zurückgesetzt' };
+  const RATING = { confirmed: 'maskieren, gemerkt', once: 'nur in diesem Chat', false_positive: 'Fehlalarm',
+    once_false_positive: 'Fehlalarm, nur in diesem Chat', open: 'offen, ohne Entscheidung' };
   // How a finding of a chat was settled (the service's `how`).
   const SETTLED = { open: 'offen, noch nicht entschieden', auto: 'ohne Entscheidung maskiert', known: 'bestätigt durch frühere Entscheidung',
     user: 'bestätigt in diesem Chat', fp_known: 'Fehlalarm aus früherer Entscheidung', fp_user: 'Fehlalarm, in diesem Chat entschieden' };

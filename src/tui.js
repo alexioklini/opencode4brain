@@ -108,34 +108,42 @@ const plugin = {
       const items = review.items || []
       const choices = {}
       const marks = new Set()
-      let cursor = "apply"
+      let cursor = "scope:all"
       let at = 0
       let sort = null
       // "Bewertet" starts closed; Enter on a part's head opens or closes it.
       const shown = piiPartsOpen()
       // The parts as the dialog opened: a value chosen now stays in its place, so Enter goes on
-      // through the three choices of the same value.
+      // between the two choices of the same value.
       const fixed = piiFixParts(null, items, (item) => String(item.index), (item) => !choices[item.index])
-      const finish = async (decisions, rest, message) => {
-        const result = await vault.resolve(review.id, decisions, rest)
+      // scope "chat" (Nur dieser Chat) or "all" (In allen Chats): every row's rating goes out with it.
+      // Without a scope: closed without deciding, the safe side, and asked again in the next chat.
+      const finish = async (scope) => {
+        const result = scope ? await piiResolveReview(vault, review.id, items, choices, scope) : await vault.resolve(review.id, {}, "once")
+        const message = scope ? "Übernommen." : "Nur für diesen Chat maskiert."
         if (result && result.status === "resolved") toast(message, "success")
         else toast("Nur für diesen Chat maskiert.")
       }
+      const every = (decision) => { for (const item of items) choices[item.index] = decision }
       try {
         for (;;) {
           let next = null
           let picked = null
           const close = (action) => (value) => { next = action; picked = value; ctx.ui.dialog.clear() }
-          const rows = [{
-            title: "✔ Übernehmen und fortfahren",
-            value: "apply",
-            description: piiChoiceSummary(items, choices),
-          }, { title: "Treffer markieren …", value: "do:match" }]
+          // Two entries finish the review; „Alle …“ only set the ratings.
+          const summary = piiChoiceSummary(items, choices)
+          const rows = [
+            { title: "✔ " + PII_REVIEW_SCOPE.all, value: "scope:all", description: summary },
+            { title: "✔ " + PII_REVIEW_SCOPE.chat, value: "scope:chat", description: summary },
+            { title: "Alle maskieren", value: "all:confirmed" },
+            { title: "Alle Fehlalarm", value: "all:false_positive" },
+            { title: "Treffer markieren …", value: "do:match" },
+          ]
           // Not yet decided on top, decided below, each under a head that opens and closes it; the
           // cursor stays on the value just chosen. Sorted (ctrl+s) each part is one list; otherwise
           // grouped by type.
           const parts = piiReviewParts(items, choices, fixed)
-          const choiceOf = (item) => choices[item.index] || "confirmed"
+          const choiceOf = (item) => piiReviewChoice(item, choices)
           const grouped = (list) => (sort ? [{ title: piiSortLabel(sort), items: piiSortList(list, sort, choiceOf) }].filter((group) => group.items.length)
             : piiReviewGroups(list))
           for (const [part, label, list] of [["open", "Ohne Entscheidung", parts.open], ["decided", "Bewertet", parts.decided]]) {
@@ -148,7 +156,7 @@ const plugin = {
                 value: item.index,
                 category: `${label} · ${group.title} (${group.items.length})`,
                 description: [piiContextLine(item, 30), item.source, item.masked && "bisher ohne Entscheidung maskiert"].filter(Boolean).join(" · "),
-                footer: choices[item.index] ? piiDecisionLabel(item, choices[item.index], true) : "(" + piiDecisionLabel(item, "confirmed", true) + ")",
+                footer: choices[item.index] ? piiReviewLabel(item, choiceOf(item), true) : "(" + piiReviewLabel(item, "confirmed", true) + ")",
               })
             }
           }
@@ -157,15 +165,14 @@ const plugin = {
           const chosen = await ctx.ui.dialog.select({
             title: `PII-Prüfung · ${items.length} ${items.length === 1 ? "neuer Fund" : "neue Funde"} · die Anfrage wartet`
               + (some ? ` · ${some} markiert` : "") + (sort ? " · " + piiSortLabel(sort) : ""),
-            placeholder: "Enter: maskieren → Fehlalarm → nur dieser Chat",
+            placeholder: "Enter: maskieren ↔ Fehlalarm",
             current: cursor,
             options: rows,
             actions: [
               { bind: "tab", title: "Markieren", onTrigger: close("mark") },
               { bind: "alt+a", title: "Treffer markieren", selection: "none", onTrigger: close("match") },
-              { bind: "ctrl+g", title: some ? "Markierte maskieren" : "Alle maskieren und merken", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+g", title: some ? "Markierte maskieren" : "Alle maskieren", selection: "none", onTrigger: close("confirmed") },
               { bind: "ctrl+f", title: some ? "Markierte Fehlalarm" : "Alle Fehlalarm", selection: "none", onTrigger: close("false_positive") },
-              { bind: "ctrl+o", title: some ? "Markierte nur dieser Chat" : "Alle nur dieser Chat", selection: "none", onTrigger: close("once") },
               { bind: "ctrl+s", title: "Sortieren", selection: "none", onTrigger: close("sort") },
             ],
           })
@@ -175,28 +182,21 @@ const plugin = {
             continue
           }
           if (next === "match" || chosen === "do:match") { await markMatching(visibleItems(parts, shown), marks, (item) => item.index); continue }
-          if (next && some) {
-            // The marked ones get the choice and stay where they are; the dialog stays.
-            for (const index of marks) choices[index] = next
+          if (next) {
+            // The marked ones (none marked: all) get the rating and stay where they are; the dialog stays.
+            if (some) for (const index of marks) choices[index] = next
+            else every(next)
             marks.clear()
             continue
           }
-          if (next === "false_positive") {
-            const ok = await ctx.ui.dialog.confirm({ title: "Fehlalarm",
-              message: `Alle ${items.length} als Fehlalarm merken?`,
-              label: { confirm: "Merken" } })
-            if (!ok) continue
-          }
-          if (next) return await finish({}, next, "Übernommen.")
-          if (chosen === undefined || chosen === null) {
-            // Closed without deciding: safe side, and asked again in the next chat.
-            return await finish({}, "once", "Nur für diesen Chat maskiert.")
-          }
-          if (chosen === "apply") return await finish(choices, "confirmed", "Übernommen.")
+          if (chosen === undefined || chosen === null) return await finish(null)
+          if (chosen === "scope:all") return await finish("all")
+          if (chosen === "scope:chat") return await finish("chat")
+          if (typeof chosen === "string" && chosen.startsWith("all:")) { every(chosen.slice(4)); cursor = chosen; continue }
           at = rows.findIndex((row) => row.value === chosen)
           cursor = chosen
           if (togglePart(chosen, shown)) continue
-          // Enter: first „maskieren“ (the value is decided now), then on through the three.
+          // Enter: first „maskieren“ (the value is decided now), then maskieren ↔ Fehlalarm.
           choices[chosen] = choices[chosen] ? piiNextDecision(choices[chosen]) : "confirmed"
         }
       } catch (error) {

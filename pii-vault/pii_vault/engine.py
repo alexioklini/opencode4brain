@@ -20,7 +20,11 @@ from .vault import (GLOBAL, KEPT_TYPES, ORIGIN_RANK, TEAM, USER, Cache, Detectio
                     covered, digest, findings_weight, level, team_scope, user_scope, within)
 
 MODES = ("full", "fast", "vault")
-DECISIONS = ("confirmed", "once", "false_positive")
+# "once" masks in this chat only, "once_false_positive" leaves a value readable in this chat only
+# (1.8.0): both are kept for the chat (a decision of scope session) and asked again in the next one;
+# neither counts as a vote.
+DECISIONS = ("confirmed", "once", "false_positive", "once_false_positive")
+CHAT_ONLY = ("once", "once_false_positive")
 
 
 def column_key(entity_type: str, header: str, mark: str) -> str:
@@ -1100,7 +1104,9 @@ class Engine:
 
     def _decide(self, session_id: str, entries: list[dict], user: dict | None = None) -> None:
         """What a user says holds for that user (and counts as a vote); what the administration
-        says (`user` None) holds for all. "once" holds for the chat."""
+        says (`user` None) holds for all. "once" and "once_false_positive" hold for the chat:
+        kept as a decision of the chat (the narrowest scope, it wins there), no vote, nothing
+        derived, no other chat follows."""
         store = self.store
         mine = user_scope(user["id"]) if user else GLOBAL
         origin = "" if user else "admin"
@@ -1116,6 +1122,8 @@ class Engine:
                     store.delete_decision(session_id, etype, text)
             elif decision == "once":
                 store.set_decision(session_id, etype, text, "confirmed")
+            elif decision == "once_false_positive":
+                store.set_decision(session_id, etype, text, "false_positive")
             elif decision in ("confirmed", "false_positive"):
                 store.set_decision(mine, etype, text, decision, origin)
                 changed.add(mine)
@@ -1124,7 +1132,7 @@ class Engine:
                     store.delete_decision(session_id, etype, text)
             else:
                 raise ValueError("unknown decision: " + str(decision))
-            if user and decision != "once":
+            if user and decision not in CHAT_ONLY:
                 changed |= self._derive(etype, key)
             if session_id != GLOBAL:
                 vault = self.vault(session_id)
@@ -1137,7 +1145,7 @@ class Engine:
                         vault.note(entity.entity_type, entity.norm_key, "user", decided=True)
                         if (entity.entity_type, entity.norm_key) != (etype, key):
                             vault.forget(etype, key)
-                elif decision == "false_positive":
+                elif decision in ("false_positive", "once_false_positive"):
                     entity = vault.find(text, etype)
                     if entity is not None:
                         vault.set_status(entity, "released")
@@ -1153,7 +1161,7 @@ class Engine:
                                    else "known" if found else "auto", decided=True)
                     else:
                         vault.forget(etype, key)
-            if decision != "once":
+            if decision not in CHAT_ONLY:
                 self._follow(etype, key, session_id, changed)
         store.commit()
         self.global_epoch += 1
@@ -1166,11 +1174,14 @@ class Engine:
         table follow it, and the values do not count as votes.
 
         "confirmed" holds for the user (for all when the administration decides), "once" and a
-        false positive for this chat only."""
+        false positive for this chat only: a column false positive ("false_positive" or
+        "once_false_positive", the same here) never goes beyond the chat."""
         store = self.store
         vault = self.vault(session_id)
         if decision not in DECISIONS:
             raise ValueError("unknown decision: " + str(decision))
+        if decision == "once_false_positive":
+            decision = "false_positive"
         if rule is not None:
             header, mark, label, source = rule
             scope = session_id if decision != "confirmed" else user_scope(user["id"]) if user else GLOBAL
@@ -1495,7 +1506,7 @@ class Engine:
 
     STRUCTURE_ELSEWHERE = 20_000   # characters from which a text's tables are analysed in a detection process
 
-    RATING_ORDER = {"open": 0, "confirmed": 1, "once": 2, "false_positive": 3}
+    RATING_ORDER = {"open": 0, "confirmed": 1, "once": 2, "false_positive": 3, "once_false_positive": 4}
 
     def findings(self, session_id: str, limit: int | None = None, offset: int = 0, columns: str = "",
                  entity_type: str = "", column: str = "") -> dict:
@@ -1538,7 +1549,9 @@ class Engine:
                 # column (the rule for its column); `by` names the team, `origin` how the rule came.
                 reason, by, origin = "", "", ""
                 if scope is not None:
-                    rating = "false_positive" if scope[0] == "false_positive" else "confirmed" if scope[1] != "session" else "once"
+                    # A chat's own decision: "once" (masked) or "once_false_positive" (readable), this chat only.
+                    rating = ("once_false_positive" if scope[1] == "session" else "false_positive") if scope[0] == "false_positive" \
+                        else "confirmed" if scope[1] != "session" else "once"
                     reason = {"session": "chat", "global": "all"}.get(scope[1], scope[1])
                     origin = scope[3]
                     if scope[1] == "team":

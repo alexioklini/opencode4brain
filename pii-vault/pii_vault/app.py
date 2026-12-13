@@ -78,7 +78,7 @@ class ReleaseBody(BaseModel):
 class DecisionEntry(BaseModel):
     entity_type: str = Field(min_length=1, max_length=64)
     text: str = Field(min_length=1, max_length=4000)
-    decision: str             # confirmed | once | false_positive | reset
+    decision: str             # confirmed | once | false_positive | once_false_positive | reset
 
 
 class DecisionBody(BaseModel):
@@ -96,7 +96,7 @@ class MatchingBody(BaseModel):
 
 class ColumnBody(BaseModel):
     key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")   # a group's key from the chat's findings
-    decision: str             # confirmed | once | false_positive
+    decision: str             # confirmed | once | false_positive | once_false_positive
 
 
 class ResolveEntry(BaseModel):

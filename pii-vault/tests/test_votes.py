@@ -420,3 +420,50 @@ def test_sorting_by_reach_without_any_team_names(client):
         assert dora.status_code == 200, dora.text
         assert [(d["level"], d["text"]) for d in dora.json()["decisions"]] == [("global", "Allen bekannt")]
         assert dora.json()["counts"] == {"session": 0, "user": 0, "team": 0, "global": 1}
+
+
+def review_items(client, who, session):
+    return client.get("/v1/review/pending", headers=who, params={"session_id": session}).json()["reviews"][0]["items"]
+
+
+def test_a_false_positive_for_this_chat_only_is_no_vote_and_the_next_chat_asks_again(client):
+    """»Nur dieser Chat« with Fehlalarm (1.8.0): readable in this chat, kept as the chat's own
+    decision, asked again in the next chat; no vote, so nothing rises to the team."""
+    for who, session in ((ANNA, "a1"), (BERT, "b1")):
+        review = mask(client, who, session, interactive=True)["review"]
+        items = review_items(client, who, session)
+        decisions = [{"index": item["index"], "decision": "once_false_positive" if item["text"] == "LoggerFactory" else "once"}
+                     for item in items]
+        resolved = client.post(f"/v1/review/{review['id']}/resolve", headers=who, json={"decisions": decisions, "default": "once"})
+        assert resolved.status_code == 200, resolved.text
+        assert "prüft LoggerFactory" in mask(client, who, session)["texts"][0]
+        assert finding(client, who, session, "Lukas Maier")["rating"] == "once"
+    # Two of one team said Fehlalarm, each for one chat only: no rule, no decision beyond the chats.
+    assert rules(client, "rule_derived") == []
+    assert {d["scope_id"] for d in client.get("/v1/decisions", headers=ADMIN).json()["decisions"]} == {"a1", "b1"}
+    mine = client.get("/v1/decisions", headers=ANNA).json()["decisions"]
+    assert sorted((d["level"], d["text"], d["decision"]) for d in mine if d["text"] in ("Lukas Maier", "LoggerFactory")) == [
+        ("session", "LoggerFactory", "false_positive"), ("session", "Lukas Maier", "confirmed")]
+    # Her next chat masks it and asks about all three again.
+    assert "LoggerFactory" not in mask(client, ANNA, "a2")["texts"][0]
+    assert mask(client, ANNA, "a3", interactive=True)["review"]["count"] == 3
+    # »In allen Chats« afterwards replaces the chat's own decision.
+    decide(client, ANNA, "a1", "LoggerFactory", "confirmed")
+    assert "LoggerFactory" not in mask(client, ANNA, "a1")["texts"][0]
+    assert finding(client, ANNA, "a1", "LoggerFactory")["reason"] == "user"
+    # A masked value of the chat's list rated so: listed as a Fehlalarm of this chat only.
+    decide(client, ANNA, "a1", "LoggerFactory", "once_false_positive")
+    assert "prüft LoggerFactory" in mask(client, ANNA, "a1")["texts"][0]
+    assert finding(client, ANNA, "a1", "LoggerFactory") == {"rating": "once_false_positive", "reason": "chat", "by": "", "masked": False}
+    assert "LoggerFactory" not in mask(client, ANNA, "a2")["texts"][0]
+
+
+def test_a_column_false_positive_for_this_chat_only_is_the_column_false_positive(client):
+    review = mask(client, ANNA, "a1", CSV, interactive=True)["review"]
+    decisions = [{"index": item["index"], "decision": "once_false_positive"} for item in review_items(client, ANNA, "a1")]
+    assert client.post(f"/v1/review/{review['id']}/resolve", headers=ANNA, json={"decisions": decisions}).status_code == 200
+    assert "Huber" in mask(client, ANNA, "a1", CSV)["texts"][0]
+    # Kept for the chat only, as every column Fehlalarm; the next chat asks again.
+    assert sorted((r["level"], r["scope_id"], r["decision"]) for r in client.get("/v1/column-rules", headers=ANNA).json()["rules"]) == [
+        ("session", "a1", "false_positive"), ("session", "a1", "false_positive")]
+    assert mask(client, ANNA, "a2", CSV, interactive=True)["review"]["count"] == 2

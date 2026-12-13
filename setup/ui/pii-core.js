@@ -28,7 +28,16 @@ const PII_DECISION = {
 }
 const PII_DECISION_SHORT = { confirmed: "maskieren", once: "nur dieser Chat", false_positive: "Fehlalarm" }
 const PII_DECISION_ORDER = ["confirmed", "false_positive", "once"]
-const PII_RATING = { open: "offen", confirmed: "bestätigt", once: "nur dieser Chat", false_positive: "Fehlalarm" }
+// "once_false_positive" (service 1.8.0): a Fehlalarm for this chat only, asked again in the next one.
+const PII_RATING = { open: "offen", confirmed: "bestätigt", once: "nur dieser Chat", false_positive: "Fehlalarm",
+  once_false_positive: "Fehlalarm · nur dieser Chat" }
+
+// The review of new findings (1.8.0): each row is rated maskieren or Fehlalarm, the footer says
+// for whom it holds. PII_REVIEW_SCOPE: the two buttons that finish it; piiReviewDecisions turns
+// the rows' ratings into what the service gets.
+const PII_REVIEW_ORDER = ["confirmed", "false_positive"]
+const PII_REVIEW_SHORT = { confirmed: "maskieren", false_positive: "Fehlalarm" }
+const PII_REVIEW_SCOPE = { chat: "Nur dieser Chat", all: "In allen Chats" }
 // A review item can stand for a whole table column (item.column): one decision for all its values.
 // A false positive for a column holds in this chat only: its values are not put on the general list.
 const PII_COLUMN_DECISION = {
@@ -1252,7 +1261,8 @@ function createVaultClient(transport) {
     // A review screen takes a review: the request then waits for the decision. Returns its findings.
     attend: (reviewID) => call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/attend"),
     wait: async (reviewID) => (await call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/wait?timeout=25")).status,
-    // decisions: {index: decision}; every other finding of the review gets `rest`.
+    // decisions: {index: decision}; every other finding of the review gets `rest`. Decision
+    // confirmed | once | false_positive | once_false_positive (service 1.8.0).
     resolve: (reviewID, decisions, rest) => call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/resolve", {
       decisions: Object.entries(decisions || {}).map(([index, decision]) => ({ index: Number(index), decision })),
       default: rest || "confirmed",
@@ -1354,25 +1364,69 @@ function piiReviewGroups(items) {
   return [...groups].map(([type, list]) => ({ type, title: type === "COLUMN" ? "Ganze Spalten" : piiType(type), items: list }))
 }
 
+// Enter in the terminal's review: maskieren ↔ Fehlalarm.
 function piiNextDecision(current) {
-  return PII_DECISION_ORDER[(PII_DECISION_ORDER.indexOf(current) + 1) % PII_DECISION_ORDER.length]
+  return PII_REVIEW_ORDER[(PII_REVIEW_ORDER.indexOf(current) + 1) % PII_REVIEW_ORDER.length]
+}
+
+// A review row's two ratings in words; `short` for the buttons, else the longer text that a
+// pointer or the terminal shows. A column's Fehlalarm holds in this chat only, whichever button.
+function piiReviewLabel(item, decision, short) {
+  if (short) return PII_REVIEW_SHORT[decision]
+  if (piiIsColumn(item)) return decision === "false_positive" ? "Fehlalarm, die Spalte bleibt nur in diesem Chat lesbar" : "Ganze Spalte maskieren"
+  return decision === "false_positive" ? "Fehlalarm, bleibt lesbar" : "Maskieren"
+}
+
+// A review row's rating: what was chosen, else the preset „maskieren“.
+function piiReviewChoice(item, choices) {
+  return (choices || {})[item.index] === "false_positive" ? "false_positive" : "confirmed"
 }
 
 function piiChoiceCounts(items, choices) {
-  const counts = { confirmed: 0, once: 0, false_positive: 0 }
-  for (const item of items) counts[choices[item.index] || "confirmed"]++
+  const counts = { confirmed: 0, false_positive: 0 }
+  for (const item of items) counts[piiReviewChoice(item, choices)]++
   return counts
 }
 
+// "4 maskieren · 2 Fehlalarm"
 function piiChoiceSummary(items, choices) {
   const counts = piiChoiceCounts(items, choices)
-  return [counts.confirmed && counts.confirmed + " maskieren und merken", counts.once && counts.once + " nur dieser Chat",
-    counts.false_positive && counts.false_positive + " Fehlalarm"].filter(Boolean).join(" · ")
+  return [counts.confirmed && counts.confirmed + " maskieren", counts.false_positive && counts.false_positive + " Fehlalarm"]
+    .filter(Boolean).join(" · ")
+}
+
+// Every row of the review with its decision for the service, by the button that finished it:
+// scope "all" (In allen Chats): maskieren = confirmed, Fehlalarm = false_positive;
+// scope "chat" (Nur dieser Chat): maskieren = once, Fehlalarm = once_false_positive.
+// A whole column's Fehlalarm holds in its chat only either way (the service keeps it so).
+function piiReviewDecisions(items, choices, scope) {
+  const chat = scope === "chat"
+  const out = {}
+  for (const item of items || []) {
+    const fp = piiReviewChoice(item, choices) === "false_positive"
+    out[item.index] = chat ? (fp ? "once_false_positive" : "once") : (fp ? "false_positive" : "confirmed")
+  }
+  return out
+}
+
+// Finishes a review with one of the two buttons; every row's decision goes out by name. A service
+// before 1.8.0 knows no Fehlalarm for one chat: such rows are then masked in this chat (the safe side).
+async function piiResolveReview(vault, reviewID, items, choices, scope) {
+  const decisions = piiReviewDecisions(items, choices, scope)
+  const rest = scope === "chat" ? "once" : "confirmed"
+  try {
+    return await vault.resolve(reviewID, decisions, rest)
+  } catch (error) {
+    const older = Object.values(decisions).includes("once_false_positive") && error && error.status === 400
+    if (!older) throw error
+    for (const index of Object.keys(decisions)) if (decisions[index] === "once_false_positive") decisions[index] = "once"
+    return vault.resolve(reviewID, decisions, rest)
+  }
 }
 
 // Findings of a chat as the panel shows them: open ones first, then by type.
 function piiSortedFindings(findings) {
-  const order = { open: 0, confirmed: 1, once: 2, false_positive: 3 }
+  const order = { open: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
   return [...(findings || [])].sort((a, b) => (order[a.rating] - order[b.rating]) || a.entity_type.localeCompare(b.entity_type) || a.index - b.index)
 }
 
@@ -1409,7 +1463,7 @@ function piiFixParts(fixed, entries, keyOf, isOpen) {
 // Sorting a list by one of its columns; `sort` is {key, desc} or null (the list's own order).
 // `ratingOf` says how an entry is rated (in the review: the choice made so far).
 const PII_SORT_KEYS = [["order", "#"], ["text", "Inhalt"], ["type", "Art"], ["rating", "Bewertung"]]
-const PII_RATING_RANK = { open: 0, confirmed: 1, once: 2, false_positive: 3 }
+const PII_RATING_RANK = { open: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
 function piiSortList(list, sort, ratingOf) {
   if (!sort || !sort.key) return list
   const rating = ratingOf || ((entry) => entry.rating)
@@ -2194,5 +2248,5 @@ function updateToastVariant(kind, ui) {
   return { available: "default", updated: "success", failed: "default", forced: "error" }[kind] || "default"
 }
 
-return { createVaultClient, PII_DECISION_ORDER, PII_DECISION_SHORT, piiChoiceSummary, piiColumnCount, piiColumnName, piiColumnSamples, piiContextLine, piiDecisionLabel, piiIsColumn, piiItemGroup, piiItemTitle, piiReviewGroups, piiType, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples, piiFindingFooter, piiPartsOpen, PII_SAVED_SORT_KEYS, piiSavedState, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiReachChips, piiToggleLevel, piiReach, piiRatingWord, piiDay, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_MODE_LABEL, PII_LOCAL_NOTE, piiRevisitQuestion, piiMaskedNotice, createRouterClient, feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackPluginVersion, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, FEEDBACK_RATING_LABEL, FEEDBACK_STATUS_LABEL, FEEDBACK_MAX_COMMENT }
+return { createVaultClient, PII_DECISION_ORDER, PII_DECISION_SHORT, piiChoiceSummary, PII_REVIEW_ORDER, PII_REVIEW_SCOPE, piiReviewLabel, piiReviewChoice, piiReviewDecisions, piiResolveReview, piiColumnCount, piiColumnName, piiColumnSamples, piiContextLine, piiDecisionLabel, piiIsColumn, piiItemGroup, piiItemTitle, piiReviewGroups, piiType, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples, piiFindingFooter, piiPartsOpen, PII_SAVED_SORT_KEYS, piiSavedState, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiReachChips, piiToggleLevel, piiReach, piiRatingWord, piiDay, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_MODE_LABEL, PII_LOCAL_NOTE, piiRevisitQuestion, piiMaskedNotice, createRouterClient, feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackPluginVersion, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, FEEDBACK_RATING_LABEL, FEEDBACK_STATUS_LABEL, FEEDBACK_MAX_COMMENT }
 })();

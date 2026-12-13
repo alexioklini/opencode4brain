@@ -1000,19 +1000,18 @@ func (d *driver) do(s map[string]any) error {
 	case "pii_antwort":
 		switch str(s, k) {
 		case "Schützen":
-			return d.clickText("Alle maskieren und merken", "knopf", map[string]any{})
+			// every row is preset to »maskieren«; the main button applies them for all chats
+			return d.clickText("In allen Chats", "knopf", map[string]any{})
 		case "Klartext":
 			if err := d.pickRow(d.fill(str(s, "wert"))); err != nil {
 				return err
 			}
-			// the row is selected; the bar above the list rates the selection
+			// the row is selected; the bar above the list rates the selection (its »Fehlalarm« comes
+			// before »Alle Fehlalarm« at the bar's right end); the main button applies it for all chats
 			if err := d.clickText("Fehlalarm", "knopf", map[string]any{}); err != nil {
 				return err
 			}
-			if err := d.clickText("Merken", "knopf", map[string]any{"max_s": 3.0}); err == nil {
-				d.say("  bestätigt: Merken")
-			}
-			return d.clickText("Übernehmen und fortfahren", "knopf", map[string]any{})
+			return d.clickText("In allen Chats", "knopf", map[string]any{})
 		}
 		return fmt.Errorf("pii_antwort: „Schützen“ oder „Klartext“")
 	case "screenshot":

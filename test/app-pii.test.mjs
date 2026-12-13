@@ -48,3 +48,89 @@ test("app: chat titles in batches of 100; a failed question is asked again next 
   assert.deepEqual(asked, [100, 100, 50, 100, 100, 50], "asked again when opened anew")
   assert.equal(app.piiState.titles.ses_249, "Titel ses_249")
 })
+
+// ---- the review dialog in a small stand-in for the page --------------------------------------
+
+function fakeNode(tag) {
+  const node = {
+    tag, className: "", type: "", disabled: false, checked: false, indeterminate: false, value: "", title: "",
+    children: [], attributes: {}, listeners: {}, style: {}, parent: null, _text: "",
+    get textContent() { return this._text + this.children.map((child) => child.textContent).join(" ") },
+    set textContent(text) { this._text = String(text) },
+    get childNodes() { return this.children },
+    get isConnected() { return Boolean(this.parent) },
+    classList: null,
+    append(...nodes) { for (const child of nodes) { child.parent = this; this.children.push(child) } },
+    replaceChildren() { this.children = [] },
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this); this.parent = null },
+    setAttribute(name, value) { this.attributes[name] = String(value) },
+    addEventListener(kind, listener) { (this.listeners[kind] ||= []).push(listener) },
+    click() { for (const listener of this.listeners.click || []) listener({ preventDefault() {}, shiftKey: false }) },
+    querySelectorAll() { return [] },
+    querySelector() { return null },
+    all() { return [this, ...this.children.flatMap((child) => child.all())] },
+    button(label) { return this.all().find((n) => n.tag === "button" && n._text === label) },
+  }
+  node.classList = { add: (c) => { node.className += " " + c }, remove: (c) => { node.className = node.className.replace(c, "") },
+    contains: (c) => node.className.split(/\s+/).includes(c) }
+  return node
+}
+
+function reviewApp() {
+  const calls = []
+  const toasts = []
+  const body = fakeNode("body")
+  body.parent = {}
+  const api = async (method, path, payload) => {
+    const pii = payload && payload.pii
+    if (pii && pii.path.includes("/wait")) return new Promise(() => {})   // nobody decides elsewhere
+    if (pii) { calls.push({ path: pii.path, body: pii.body ? JSON.parse(pii.body) : null }); return { status: 200, body: '{"status":"resolved"}' } }
+    return {}
+  }
+  const context = { console, setTimeout, clearTimeout, Promise, encodeURIComponent, decodeURIComponent, JSON,
+    document: { addEventListener: () => {}, createElement: fakeNode, body, activeElement: null },
+    state: { chats: [] }, api, toast: (text) => toasts.push(text) }
+  vm.createContext(context)
+  vm.runInContext(readFileSync(new URL("../setup/ui/pii-core.js", import.meta.url), "utf8"), context)
+  vm.runInContext(readFileSync(new URL("../setup/ui/pii.js", import.meta.url), "utf8"), context)
+  const items = [{ index: 1, entity_type: "PERSON", text: "Lukas Maier", context: "" },
+    { index: 2, entity_type: "ORGANIZATION", text: "LoggerFactory", context: "" }]
+  context.piiReview({ id: "r1", items }, "ses_1")
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+  const rows = () => body.all().filter((n) => n.attributes.role === "group")
+  return { body, calls, toasts, settle, rows, resolves: () => calls.filter((call) => call.path.endsWith("/resolve")) }
+}
+
+test("app review: two ratings per row, »Alle …« only rate, two buttons finish for this chat or all chats", async () => {
+  const app = reviewApp()
+  assert.deepEqual(app.rows()[0].children.map((n) => n._text), ["maskieren", "Fehlalarm"])
+  assert.ok(!app.body.button("Übernehmen und fortfahren") && !app.body.button("Alle maskieren und merken"))
+  app.body.button("Alle Fehlalarm").click()
+  await app.settle()
+  assert.equal(app.resolves().length, 0, "nothing is decided by »Alle Fehlalarm«")
+  assert.match(app.body.textContent, /2 Fehlalarm/)
+  app.rows()[0].button("maskieren").click()
+  await app.settle()
+  assert.match(app.body.textContent, /1 maskieren · 1 Fehlalarm/)
+  app.body.button("Nur dieser Chat").click()
+  await app.settle()
+  assert.deepEqual(app.resolves()[0].body, { decisions: [{ index: 1, decision: "once" }, { index: 2, decision: "once_false_positive" }], default: "once" })
+
+  const all = reviewApp()
+  all.rows()[1].button("Fehlalarm").click()
+  await all.settle()
+  all.body.button("In allen Chats").click()
+  await all.settle()
+  assert.deepEqual(all.resolves()[0].body, { decisions: [{ index: 1, decision: "confirmed" }, { index: 2, decision: "false_positive" }], default: "confirmed" })
+  assert.equal(all.resolves().length, 1, "closing after the button decides nothing more")
+})
+
+test("app review: closed with × everything is masked for this chat, the rows' Fehlalarm ignored", async () => {
+  const app = reviewApp()
+  app.body.button("Alle Fehlalarm").click()
+  await app.settle()
+  app.body.button("×").click()
+  await app.settle()
+  assert.deepEqual(app.resolves().map((call) => call.body), [{ decisions: [], default: "once" }])
+  assert.deepEqual(app.toasts, ["Nur für diesen Chat maskiert."])
+})

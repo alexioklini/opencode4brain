@@ -196,26 +196,32 @@ count that opens and closes it (terminal: the row "▸ Aufklappen" / "▾ Zuklap
 part's name, Enter; windows: click on "▸ Bewertet (n)"); a closed part builds no rows. The parts
 are set when the dialog opens (`/pii`: also when it loads a column's values or comes back to the
 overview): a value rated in it stays at its place in "Ohne Entscheidung" with its new rating, and
-the cursor stays on it, so Enter goes on through the three choices of the same value; it moves to
-"Bewertet" only when the dialog is opened anew. Without a decision a value
-is masked and remembered (shown in brackets in the terminal, dashed in the windows).
+the cursor stays on it, so Enter goes back and forth between the two ratings of the same value;
+it moves to "Bewertet" only when the dialog is opened anew. Each row is rated **maskieren** or
+**Fehlalarm** only; without a choice it stays on the preset "maskieren" (shown in brackets in the
+terminal, dashed in the windows). Rating and finishing are apart: "Alle maskieren" / "Alle
+Fehlalarm" above the list only set the rating of every row shown, without asking and without
+closing; one of the two buttons at the bottom applies all rows' ratings and lets the request go
+on: **"Nur dieser Chat"** or **"In allen Chats"** (the main button). The summary at the bottom
+left reads e.g. "4 maskieren · 2 Fehlalarm".
 
 | | Terminal UI | Desktop app and Brain-Agent app |
 |---|---|---|
-| One finding | Enter: mask, then on through false positive → this chat only | three buttons per row |
+| One finding | Enter: maskieren ↔ Fehlalarm | two buttons per row: maskieren / Fehlalarm |
 | Find | type to search | search field (value, context, source, type, column), type chips |
 | Sort | `ctrl+s`: order → content → type → rating → as found | click the column head (#, Inhalt, Art, Bewertung) |
 | Several | `tab` marks the row, `alt+a` or the row "Treffer markieren …" marks every row shown that contains a text (empty: all; again: unmark; never rows of a closed part) | tick boxes, shift-click for a range, "Alle auswählen" (rows of the open parts) or the box of a part |
-| Rate the marked | `ctrl+g` mask, `ctrl+f` false positive, `ctrl+o` this chat only | bar above the list: maskieren / Fehlalarm / nur dieser Chat |
-| Everything at once (nothing marked) | `ctrl+g` all mask and remember, `ctrl+f` all false positive (asks first), `ctrl+o` all this chat only | "Alle maskieren und merken", "Alle Fehlalarm" (asks first) |
-| Done | first line "✔ Übernehmen und fortfahren" | "Übernehmen und fortfahren" |
-| Closed without deciding | everything is masked for this chat and asked again in the next one | same |
+| Rate the marked | `ctrl+g` maskieren, `ctrl+f` Fehlalarm | bar above the list: maskieren / Fehlalarm |
+| Rate all (nothing marked) | `ctrl+g` / `ctrl+f` or the rows "Alle maskieren" / "Alle Fehlalarm": only set the ratings, no question | "Alle maskieren", "Alle Fehlalarm" above the list: only set the ratings, no question |
+| Done | first rows "✔ In allen Chats" (the cursor starts there) and "✔ Nur dieser Chat" | "Nur dieser Chat", "In allen Chats" (main button) |
+| Closed without a button (Escape, ×, window closed) | everything is masked for this chat and asked again in the next one; the rows' ratings are ignored, nothing becomes readable by closing | same |
 
-| Decision | Effect |
+| Rating · button | Effect |
 |---|---|
-| Maskieren und für mich merken | masked, from now on in every chat of this user without asking |
-| Nur in diesem Chat maskieren | masked here; the next chat asks again |
-| Fehlalarm, für mich merken | never masked again for this user; counts as a vote |
+| maskieren · In allen Chats | masked, from now on in every chat of this user without asking (`confirmed`) |
+| maskieren · Nur dieser Chat | masked here; the next chat asks again (`once`) |
+| Fehlalarm · In allen Chats | never masked again for this user; counts as a vote (`false_positive`) |
+| Fehlalarm · Nur dieser Chat | readable here; the next chat asks again; no vote (`once_false_positive`, PII service ≥ 1.8.0; an older service masks such rows in this chat instead) |
 
 A decision belongs to the user who takes it. Two users of one team who call the same value a
 false positive make it a rule for the team, two who share no team a rule for all (never for
@@ -225,9 +231,10 @@ keys, IBANs and ID numbers). `/pii` shows for every value why it is treated the 
 
 **Tables.** A personal column of a table (CSV, Markdown table, JSON list of objects) is **one**
 row of the review, listed first: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber,
-Maier, Gruber, …`. The three decisions apply to the column as a whole and are remembered as one
-rule for the column (the same table with new rows is covered without asking), not as a decision
-per value. "Fehlalarm" for a column holds **for this chat only**; the dialog says so. See [Tables](#tables).
+Maier, Gruber, …`. Its rating and the button apply to the column as a whole and are remembered as
+one rule for the column (the same table with new rows is covered without asking), not as a
+decision per value. "Fehlalarm" for a column holds **for this chat only**, whichever button; the
+dialog says so when pointing at it. See [Tables](#tables).
 
 ### `/pii`: what this chat holds
 

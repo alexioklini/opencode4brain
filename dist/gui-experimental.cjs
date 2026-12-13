@@ -26,7 +26,16 @@ const PII_DECISION = {
 }
 const PII_DECISION_SHORT = { confirmed: "maskieren", once: "nur dieser Chat", false_positive: "Fehlalarm" }
 const PII_DECISION_ORDER = ["confirmed", "false_positive", "once"]
-const PII_RATING = { open: "offen", confirmed: "bestätigt", once: "nur dieser Chat", false_positive: "Fehlalarm" }
+// "once_false_positive" (service 1.8.0): a Fehlalarm for this chat only, asked again in the next one.
+const PII_RATING = { open: "offen", confirmed: "bestätigt", once: "nur dieser Chat", false_positive: "Fehlalarm",
+  once_false_positive: "Fehlalarm · nur dieser Chat" }
+
+// The review of new findings (1.8.0): each row is rated maskieren or Fehlalarm, the footer says
+// for whom it holds. PII_REVIEW_SCOPE: the two buttons that finish it; piiReviewDecisions turns
+// the rows' ratings into what the service gets.
+const PII_REVIEW_ORDER = ["confirmed", "false_positive"]
+const PII_REVIEW_SHORT = { confirmed: "maskieren", false_positive: "Fehlalarm" }
+const PII_REVIEW_SCOPE = { chat: "Nur dieser Chat", all: "In allen Chats" }
 // A review item can stand for a whole table column (item.column): one decision for all its values.
 // A false positive for a column holds in this chat only: its values are not put on the general list.
 const PII_COLUMN_DECISION = {
@@ -1250,7 +1259,8 @@ function createVaultClient(transport) {
     // A review screen takes a review: the request then waits for the decision. Returns its findings.
     attend: (reviewID) => call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/attend"),
     wait: async (reviewID) => (await call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/wait?timeout=25")).status,
-    // decisions: {index: decision}; every other finding of the review gets `rest`.
+    // decisions: {index: decision}; every other finding of the review gets `rest`. Decision
+    // confirmed | once | false_positive | once_false_positive (service 1.8.0).
     resolve: (reviewID, decisions, rest) => call("POST", "/v1/review/" + encodeURIComponent(reviewID) + "/resolve", {
       decisions: Object.entries(decisions || {}).map(([index, decision]) => ({ index: Number(index), decision })),
       default: rest || "confirmed",
@@ -1352,25 +1362,69 @@ function piiReviewGroups(items) {
   return [...groups].map(([type, list]) => ({ type, title: type === "COLUMN" ? "Ganze Spalten" : piiType(type), items: list }))
 }
 
+// Enter in the terminal's review: maskieren ↔ Fehlalarm.
 function piiNextDecision(current) {
-  return PII_DECISION_ORDER[(PII_DECISION_ORDER.indexOf(current) + 1) % PII_DECISION_ORDER.length]
+  return PII_REVIEW_ORDER[(PII_REVIEW_ORDER.indexOf(current) + 1) % PII_REVIEW_ORDER.length]
+}
+
+// A review row's two ratings in words; `short` for the buttons, else the longer text that a
+// pointer or the terminal shows. A column's Fehlalarm holds in this chat only, whichever button.
+function piiReviewLabel(item, decision, short) {
+  if (short) return PII_REVIEW_SHORT[decision]
+  if (piiIsColumn(item)) return decision === "false_positive" ? "Fehlalarm, die Spalte bleibt nur in diesem Chat lesbar" : "Ganze Spalte maskieren"
+  return decision === "false_positive" ? "Fehlalarm, bleibt lesbar" : "Maskieren"
+}
+
+// A review row's rating: what was chosen, else the preset „maskieren“.
+function piiReviewChoice(item, choices) {
+  return (choices || {})[item.index] === "false_positive" ? "false_positive" : "confirmed"
 }
 
 function piiChoiceCounts(items, choices) {
-  const counts = { confirmed: 0, once: 0, false_positive: 0 }
-  for (const item of items) counts[choices[item.index] || "confirmed"]++
+  const counts = { confirmed: 0, false_positive: 0 }
+  for (const item of items) counts[piiReviewChoice(item, choices)]++
   return counts
 }
 
+// "4 maskieren · 2 Fehlalarm"
 function piiChoiceSummary(items, choices) {
   const counts = piiChoiceCounts(items, choices)
-  return [counts.confirmed && counts.confirmed + " maskieren und merken", counts.once && counts.once + " nur dieser Chat",
-    counts.false_positive && counts.false_positive + " Fehlalarm"].filter(Boolean).join(" · ")
+  return [counts.confirmed && counts.confirmed + " maskieren", counts.false_positive && counts.false_positive + " Fehlalarm"]
+    .filter(Boolean).join(" · ")
+}
+
+// Every row of the review with its decision for the service, by the button that finished it:
+// scope "all" (In allen Chats): maskieren = confirmed, Fehlalarm = false_positive;
+// scope "chat" (Nur dieser Chat): maskieren = once, Fehlalarm = once_false_positive.
+// A whole column's Fehlalarm holds in its chat only either way (the service keeps it so).
+function piiReviewDecisions(items, choices, scope) {
+  const chat = scope === "chat"
+  const out = {}
+  for (const item of items || []) {
+    const fp = piiReviewChoice(item, choices) === "false_positive"
+    out[item.index] = chat ? (fp ? "once_false_positive" : "once") : (fp ? "false_positive" : "confirmed")
+  }
+  return out
+}
+
+// Finishes a review with one of the two buttons; every row's decision goes out by name. A service
+// before 1.8.0 knows no Fehlalarm for one chat: such rows are then masked in this chat (the safe side).
+async function piiResolveReview(vault, reviewID, items, choices, scope) {
+  const decisions = piiReviewDecisions(items, choices, scope)
+  const rest = scope === "chat" ? "once" : "confirmed"
+  try {
+    return await vault.resolve(reviewID, decisions, rest)
+  } catch (error) {
+    const older = Object.values(decisions).includes("once_false_positive") && error && error.status === 400
+    if (!older) throw error
+    for (const index of Object.keys(decisions)) if (decisions[index] === "once_false_positive") decisions[index] = "once"
+    return vault.resolve(reviewID, decisions, rest)
+  }
 }
 
 // Findings of a chat as the panel shows them: open ones first, then by type.
 function piiSortedFindings(findings) {
-  const order = { open: 0, confirmed: 1, once: 2, false_positive: 3 }
+  const order = { open: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
   return [...(findings || [])].sort((a, b) => (order[a.rating] - order[b.rating]) || a.entity_type.localeCompare(b.entity_type) || a.index - b.index)
 }
 
@@ -1407,7 +1461,7 @@ function piiFixParts(fixed, entries, keyOf, isOpen) {
 // Sorting a list by one of its columns; `sort` is {key, desc} or null (the list's own order).
 // `ratingOf` says how an entry is rated (in the review: the choice made so far).
 const PII_SORT_KEYS = [["order", "#"], ["text", "Inhalt"], ["type", "Art"], ["rating", "Bewertung"]]
-const PII_RATING_RANK = { open: 0, confirmed: 1, once: 2, false_positive: 3 }
+const PII_RATING_RANK = { open: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
 function piiSortList(list, sort, ratingOf) {
   if (!sort || !sort.key) return list
   const rating = ratingOf || ((entry) => entry.rating)
@@ -2330,7 +2384,8 @@ function wissenFiles(count) {
 // in the app's main process (they answer without CORS headers, and the keys stay there).
 //
 // Review of new findings: one table for the whole batch. Chips filter by type, every row
-// has the three choices, bulk buttons act on what is shown, one button applies everything.
+// is rated maskieren or Fehlalarm (alone, by selection or all at once); two buttons apply
+// everything, for this chat only or for all chats.
 // /pii lists what the chat holds with its ratings, and the decisions remembered for all chats.
 // /wissen switches the collections of the wiki plugin on and off for the chat (the script runs
 // in the main process: the window cannot start programs).
@@ -2532,13 +2587,14 @@ exports.default = Plugin.define({
     // Three choices as one control; the chosen one is pressed. `item`: a review item, whose
     // choices are worded for a whole column when it stands for one.
     // `preset`: the choice is only what happens without one (in the review, „maskieren“), shown
-    // lighter than a real one.
-    function choice(parent, current, onChoose, item, preset) {
+    // lighter than a real one. `review`: the review's two choices, maskieren and Fehlalarm.
+    function choice(parent, current, onChoose, item, preset, review) {
       const box = el("div", "display:flex;gap:4px;flex-wrap:wrap")
       box.setAttribute("role", "group")
-      for (const decision of PII_DECISION_ORDER) {
-        const node = chip(box, piiDecisionLabel(item, decision, true), current === decision && !preset, () => onChoose(decision))
-        node.title = piiDecisionLabel(item, decision)
+      const label = review ? piiReviewLabel : piiDecisionLabel
+      for (const decision of review ? PII_REVIEW_ORDER : PII_DECISION_ORDER) {
+        const node = chip(box, label(item, decision, true), current === decision && !preset, () => onChoose(decision))
+        node.title = label(item, decision)
         if (preset && current === decision) node.style.cssText += ";border-style:dashed"
       }
       parent.append(box)
@@ -2555,6 +2611,7 @@ exports.default = Plugin.define({
     //    (which of the two parts are open: "Bewertet" starts closed, a closed one builds no rows).
     // o: entries, key(e), number(e), decided(e), ratingOf(e), cells(e) -> {content, rating}, openCount,
     //    doneCount, extra(list), parts (false: one list), bulk [{label, decision, ask, confirm}],
+    //    whole [{label, decision}] (for every entry the search and filter show, selected or not),
     //    onBulk(entries, decision), empty.
     const newList = () => ({ search: "", type: "", sort: null, sel: {}, anchor: null, limit: PAGE, asking: null, parts: piiPartsOpen() })
     function check(parent, checked, mixed, label, onClick) {
@@ -2600,7 +2657,7 @@ exports.default = Plugin.define({
 
       // What is selected, rated at once; the bar keeps its height when nothing is selected.
       const act = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px;padding:2px 8px;border-radius:8px;"
-        + (selected.length || st.asking ? "background:color-mix(in srgb, currentColor 8%, transparent)" : "opacity:.55"))
+        + (selected.length || st.asking || (o.whole && o.whole.length) ? "background:color-mix(in srgb, currentColor 8%, transparent)" : "opacity:.55"))
       act.setAttribute("data-selection", "")
       if (st.asking) {
         const asked = st.asking
@@ -2617,6 +2674,12 @@ exports.default = Plugin.define({
           }).disabled = !selected.length
         }
         chip(act, "Auswahl aufheben", false, () => { st.sel = {}; st.anchor = null; view.render() }).disabled = !selected.length
+        // „Alle …“ at the right end of the same bar: every row shown, selected or not.
+        for (const [at, b] of (o.whole || []).entries()) {
+          const node = chip(act, b.label, false, () => { if (filtered.length) o.onBulk(filtered, b.decision) })
+          node.disabled = !filtered.length
+          if (at === 0) node.style.cssText += ";margin-left:auto"
+        }
       }
       view.root.append(act)
 
@@ -2713,17 +2776,18 @@ exports.default = Plugin.define({
     function openReview(review) {
       // Whole columns first: one of them stands for hundreds of values.
       const items = [...(review.items || []).filter(piiIsColumn), ...(review.items || []).filter((item) => !piiIsColumn(item))]
-      const state = { choices: {}, busy: false, done: false, asking: false, list: newList() }
+      const state = { choices: {}, busy: false, done: false, list: newList() }
       // The parts as the dialog opened: a value chosen now stays in its place.
       const fixed = piiFixParts(null, items, (item) => String(item.index), () => true)
-      const choiceOf = (item) => state.choices[item.index] || "confirmed"
-      const finish = async (decisions, rest, message) => {
+      const choiceOf = (item) => piiReviewChoice(item, state.choices)
+      // scope "chat" (Nur dieser Chat) or "all" (In allen Chats): every row's rating goes out with it.
+      const finish = async (scope) => {
         if (state.busy) return
         state.busy = true
         try {
-          const result = await vault.resolve(review.id, decisions, rest)
+          const result = await piiResolveReview(vault, review.id, items, state.choices, scope)
           state.done = true
-          toast(result && result.status === "resolved" ? message : "Nur für diesen Chat maskiert.",
+          toast(result && result.status === "resolved" ? "Übernommen." : "Nur für diesen Chat maskiert.",
             result && result.status === "resolved" ? "success" : "default")
           api.close()
         } catch (error) {
@@ -2741,7 +2805,9 @@ exports.default = Plugin.define({
           decided: (item) => !fixed.get(String(item.index)),
           ratingOf: choiceOf,
           empty: "Keine Funde.",
-          bulk: PII_DECISION_ORDER.map((decision) => ({ label: PII_DECISION_SHORT[decision], decision })),
+          // „Alle …“ and the selection only set the ratings; the two buttons below finish.
+          whole: [{ label: "Alle maskieren", decision: "confirmed" }, { label: "Alle Fehlalarm", decision: "false_positive" }],
+          bulk: PII_REVIEW_ORDER.map((decision) => ({ label: piiReviewLabel(null, decision, true), decision })),
           onBulk: (entries, decision) => {
             for (const item of entries) state.choices[item.index] = decision
             state.list.sel = {}
@@ -2759,20 +2825,13 @@ exports.default = Plugin.define({
             const context = piiIsColumn(item) ? piiColumnSamples(item) : piiContextLine(item, 70)
             if (context) text.append(el("div", MUTED + ";word-break:break-word", context))
             const rating = el("div", "")
-            choice(rating, choiceOf(item), (decision) => { state.choices[item.index] = decision; view.render() }, item, !state.choices[item.index])
+            choice(rating, choiceOf(item), (decision) => { state.choices[item.index] = decision; view.render() }, item, !state.choices[item.index], true)
             return { content: text, rating }
           },
         })
-        if (state.asking) {
-          view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", `Alle ${items.length} als Fehlalarm merken?`))
-          view.button(view.footer, "Abbrechen", "ghost", () => { state.asking = false; view.render() })
-          view.button(view.footer, "Merken", "contrast", () => finish({}, "false_positive", "Übernommen."))
-          return
-        }
         view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", piiChoiceSummary(items, state.choices)))
-        view.button(view.footer, "Alle Fehlalarm", "ghost", () => { state.asking = true; view.render() })
-        view.button(view.footer, "Alle maskieren und merken", "neutral", () => finish({}, "confirmed", "Übernommen."))
-        view.button(view.footer, "Übernehmen und fortfahren", "contrast", () => finish(state.choices, "confirmed", "Übernommen."))
+        view.button(view.footer, PII_REVIEW_SCOPE.chat, "neutral", () => finish("chat"))
+        view.button(view.footer, PII_REVIEW_SCOPE.all, "contrast", () => finish("all"))
       })
       if (!api) return
       // Closed without deciding: safe side, and asked again in the next chat.

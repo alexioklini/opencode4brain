@@ -2,7 +2,8 @@
 // in the app's main process (they answer without CORS headers, and the keys stay there).
 //
 // Review of new findings: one table for the whole batch. Chips filter by type, every row
-// has the three choices, bulk buttons act on what is shown, one button applies everything.
+// is rated maskieren or Fehlalarm (alone, by selection or all at once); two buttons apply
+// everything, for this chat only or for all chats.
 // /pii lists what the chat holds with its ratings, and the decisions remembered for all chats.
 // /wissen switches the collections of the wiki plugin on and off for the chat (the script runs
 // in the main process: the window cannot start programs).
@@ -204,13 +205,14 @@ exports.default = Plugin.define({
     // Three choices as one control; the chosen one is pressed. `item`: a review item, whose
     // choices are worded for a whole column when it stands for one.
     // `preset`: the choice is only what happens without one (in the review, „maskieren“), shown
-    // lighter than a real one.
-    function choice(parent, current, onChoose, item, preset) {
+    // lighter than a real one. `review`: the review's two choices, maskieren and Fehlalarm.
+    function choice(parent, current, onChoose, item, preset, review) {
       const box = el("div", "display:flex;gap:4px;flex-wrap:wrap")
       box.setAttribute("role", "group")
-      for (const decision of PII_DECISION_ORDER) {
-        const node = chip(box, piiDecisionLabel(item, decision, true), current === decision && !preset, () => onChoose(decision))
-        node.title = piiDecisionLabel(item, decision)
+      const label = review ? piiReviewLabel : piiDecisionLabel
+      for (const decision of review ? PII_REVIEW_ORDER : PII_DECISION_ORDER) {
+        const node = chip(box, label(item, decision, true), current === decision && !preset, () => onChoose(decision))
+        node.title = label(item, decision)
         if (preset && current === decision) node.style.cssText += ";border-style:dashed"
       }
       parent.append(box)
@@ -227,6 +229,7 @@ exports.default = Plugin.define({
     //    (which of the two parts are open: "Bewertet" starts closed, a closed one builds no rows).
     // o: entries, key(e), number(e), decided(e), ratingOf(e), cells(e) -> {content, rating}, openCount,
     //    doneCount, extra(list), parts (false: one list), bulk [{label, decision, ask, confirm}],
+    //    whole [{label, decision}] (for every entry the search and filter show, selected or not),
     //    onBulk(entries, decision), empty.
     const newList = () => ({ search: "", type: "", sort: null, sel: {}, anchor: null, limit: PAGE, asking: null, parts: piiPartsOpen() })
     function check(parent, checked, mixed, label, onClick) {
@@ -272,7 +275,7 @@ exports.default = Plugin.define({
 
       // What is selected, rated at once; the bar keeps its height when nothing is selected.
       const act = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px;padding:2px 8px;border-radius:8px;"
-        + (selected.length || st.asking ? "background:color-mix(in srgb, currentColor 8%, transparent)" : "opacity:.55"))
+        + (selected.length || st.asking || (o.whole && o.whole.length) ? "background:color-mix(in srgb, currentColor 8%, transparent)" : "opacity:.55"))
       act.setAttribute("data-selection", "")
       if (st.asking) {
         const asked = st.asking
@@ -289,6 +292,12 @@ exports.default = Plugin.define({
           }).disabled = !selected.length
         }
         chip(act, "Auswahl aufheben", false, () => { st.sel = {}; st.anchor = null; view.render() }).disabled = !selected.length
+        // „Alle …“ at the right end of the same bar: every row shown, selected or not.
+        for (const [at, b] of (o.whole || []).entries()) {
+          const node = chip(act, b.label, false, () => { if (filtered.length) o.onBulk(filtered, b.decision) })
+          node.disabled = !filtered.length
+          if (at === 0) node.style.cssText += ";margin-left:auto"
+        }
       }
       view.root.append(act)
 
@@ -385,17 +394,18 @@ exports.default = Plugin.define({
     function openReview(review) {
       // Whole columns first: one of them stands for hundreds of values.
       const items = [...(review.items || []).filter(piiIsColumn), ...(review.items || []).filter((item) => !piiIsColumn(item))]
-      const state = { choices: {}, busy: false, done: false, asking: false, list: newList() }
+      const state = { choices: {}, busy: false, done: false, list: newList() }
       // The parts as the dialog opened: a value chosen now stays in its place.
       const fixed = piiFixParts(null, items, (item) => String(item.index), () => true)
-      const choiceOf = (item) => state.choices[item.index] || "confirmed"
-      const finish = async (decisions, rest, message) => {
+      const choiceOf = (item) => piiReviewChoice(item, state.choices)
+      // scope "chat" (Nur dieser Chat) or "all" (In allen Chats): every row's rating goes out with it.
+      const finish = async (scope) => {
         if (state.busy) return
         state.busy = true
         try {
-          const result = await vault.resolve(review.id, decisions, rest)
+          const result = await piiResolveReview(vault, review.id, items, state.choices, scope)
           state.done = true
-          toast(result && result.status === "resolved" ? message : "Nur für diesen Chat maskiert.",
+          toast(result && result.status === "resolved" ? "Übernommen." : "Nur für diesen Chat maskiert.",
             result && result.status === "resolved" ? "success" : "default")
           api.close()
         } catch (error) {
@@ -413,7 +423,9 @@ exports.default = Plugin.define({
           decided: (item) => !fixed.get(String(item.index)),
           ratingOf: choiceOf,
           empty: "Keine Funde.",
-          bulk: PII_DECISION_ORDER.map((decision) => ({ label: PII_DECISION_SHORT[decision], decision })),
+          // „Alle …“ and the selection only set the ratings; the two buttons below finish.
+          whole: [{ label: "Alle maskieren", decision: "confirmed" }, { label: "Alle Fehlalarm", decision: "false_positive" }],
+          bulk: PII_REVIEW_ORDER.map((decision) => ({ label: piiReviewLabel(null, decision, true), decision })),
           onBulk: (entries, decision) => {
             for (const item of entries) state.choices[item.index] = decision
             state.list.sel = {}
@@ -431,20 +443,13 @@ exports.default = Plugin.define({
             const context = piiIsColumn(item) ? piiColumnSamples(item) : piiContextLine(item, 70)
             if (context) text.append(el("div", MUTED + ";word-break:break-word", context))
             const rating = el("div", "")
-            choice(rating, choiceOf(item), (decision) => { state.choices[item.index] = decision; view.render() }, item, !state.choices[item.index])
+            choice(rating, choiceOf(item), (decision) => { state.choices[item.index] = decision; view.render() }, item, !state.choices[item.index], true)
             return { content: text, rating }
           },
         })
-        if (state.asking) {
-          view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", `Alle ${items.length} als Fehlalarm merken?`))
-          view.button(view.footer, "Abbrechen", "ghost", () => { state.asking = false; view.render() })
-          view.button(view.footer, "Merken", "contrast", () => finish({}, "false_positive", "Übernommen."))
-          return
-        }
         view.footer.append(el("span", MUTED + ";margin-right:auto;align-self:center", piiChoiceSummary(items, state.choices)))
-        view.button(view.footer, "Alle Fehlalarm", "ghost", () => { state.asking = true; view.render() })
-        view.button(view.footer, "Alle maskieren und merken", "neutral", () => finish({}, "confirmed", "Übernommen."))
-        view.button(view.footer, "Übernehmen und fortfahren", "contrast", () => finish(state.choices, "confirmed", "Übernommen."))
+        view.button(view.footer, PII_REVIEW_SCOPE.chat, "neutral", () => finish("chat"))
+        view.button(view.footer, PII_REVIEW_SCOPE.all, "contrast", () => finish("all"))
       })
       if (!api) return
       // Closed without deciding: safe side, and asked again in the next chat.

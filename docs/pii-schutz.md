@@ -913,17 +913,24 @@ steht in Abschnitt 9.1):
 
 | Entscheidung | Wirkung | Gilt |
 |---|---|---|
-| **Maskieren und für mich merken** | wird gedeckt, ab jetzt ohne Nachfrage | in allen Chats **dieses Nutzers** |
-| **Nur in diesem Chat maskieren** | wird gedeckt; der nächste Chat fragt wieder | in diesem Chat |
-| **Fehlalarm, für mich merken** | wird nie mehr gedeckt | in allen Chats **dieses Nutzers**; zählt als Stimme (Abschnitt 7.1.1) |
+| **Maskieren, in allen Chats** (`confirmed`) | wird gedeckt, ab jetzt ohne Nachfrage | in allen Chats **dieses Nutzers** |
+| **Maskieren, nur dieser Chat** (`once`) | wird gedeckt; der nächste Chat fragt wieder | in diesem Chat |
+| **Fehlalarm, in allen Chats** (`false_positive`) | wird nie mehr gedeckt | in allen Chats **dieses Nutzers**; zählt als Stimme (Abschnitt 7.1.1) |
+| **Fehlalarm, nur dieser Chat** (`once_false_positive`, ab Dienst 1.8.0) | bleibt in diesem Chat lesbar; der nächste Chat fragt wieder | in diesem Chat; **keine Stimme**, keine Regel für Team oder alle |
 | **Zurücksetzen** | eigene Entscheidung gelöscht; es gilt wieder, was von Team oder allen kommt, sonst wird gefragt | – |
+
+Im Prüfdialog wählt man je Wert nur **maskieren** oder **Fehlalarm**; ob das für diesen Chat
+oder für alle Chats gilt, sagt der Knopf, mit dem man abschließt (Abschnitt 7.2). Gespeichert
+werden beide „nur dieser Chat“ als Entscheidung **des Chats** (engste Stufe): `once` als
+`confirmed`, `once_false_positive` als `false_positive` mit dem Chat als Geltungsbereich. Eine
+spätere Entscheidung für alle Chats ersetzt sie; wird der Chat gelöscht, sind sie weg.
 
 Für einen Wert kann es Entscheidungen auf vier Stufen geben. **Die engste gewinnt:**
 
 | Stufe | Woher sie kommt |
 |---|---|
-| 1. Chat | „Nur in diesem Chat maskieren“ |
-| 2. Nutzer | „für mich merken“ |
+| 1. Chat | „nur dieser Chat“ (maskieren oder Fehlalarm) |
+| 2. Nutzer | „in allen Chats“ |
 | 3. Team | aus Stimmen abgeleitet (Abschnitt 7.1.1) |
 | 4. alle | Bestand von vor 1.3.0, aus Stimmen abgeleitet, oder von der Verwaltung gesetzt |
 
@@ -941,14 +948,14 @@ internationale Nummer, Codes ohne Trennzeichen, Adresse mit ausgeschriebener „
 
 #### 7.1.1 Vom Nutzer zum Team zu allen
 
-Jeder „Fehlalarm, für mich merken“ ist eine **Stimme**. Der Dienst leitet daraus Regeln ab:
+Jeder „Fehlalarm, in allen Chats“ ist eine **Stimme**; ein Fehlalarm nur für diesen Chat nicht. Der Dienst leitet daraus Regeln ab:
 
 | Regel | Auslöser | Wirkung |
 |---|---|---|
 | Team | 2 Nutzer **desselben Teams** werten denselben Wert als Fehlalarm, und kein Mitglied dieses Teams will ihn maskiert | Fehlalarm für das Team |
 | alle | 2 Nutzer, die **kein Team gemeinsam** haben, tun es, und niemand will ihn maskiert | Fehlalarm für alle |
 
-- **Nur Fehlalarme steigen auf.** „Maskieren und für mich merken“ gilt nur für den Nutzer, ist
+- **Nur Fehlalarme steigen auf.** „Maskieren, in allen Chats“ gilt nur für den Nutzer, ist
   aber eine **Gegenstimme**: im eigenen Team verhindert sie die Team-Regel, überall die Regel für alle.
 - **Rücknahme:** Nimmt ein Nutzer seine Stimme zurück oder ändert sie, wird neu gerechnet; eine
   Regel unter der Schwelle entfällt sofort. Die Entscheidungen der Einzelnen bleiben für sie bestehen.
@@ -970,14 +977,20 @@ Jeder „Fehlalarm, für mich merken“ ist eine **Stimme**. Der Dienst leitet d
 
 #### 7.1.2 Ganze Spalten
 
-Für eine **ganze Tabellenspalte** (Abschnitt 14) gibt es dieselben drei Entscheidungen. Gemerkt
-wird **eine Regel für die Spalte**, keine Entscheidung je Wert:
+Für eine **ganze Tabellenspalte** (Abschnitt 14) gibt es im Prüfdialog dieselben zwei
+Bewertungen und dieselben zwei Knöpfe wie für einen Wert. Gemerkt wird **eine Regel für die
+Spalte**, keine Entscheidung je Wert:
 
-| Entscheidung für eine Spalte | Wirkung | Gilt |
+| Bewertung · Knopf | Wirkung | Gilt |
 |---|---|---|
-| **Spalte maskieren und für mich merken** | die Spalte wird gedeckt, auch mit neuen Zeilen, ohne Nachfrage | in allen Chats dieses Nutzers |
-| **Spalte nur in diesem Chat maskieren** | die Spalte wird in diesem Chat gedeckt | in diesem Chat |
-| **Fehlalarm, nur für diesen Chat** | kein Wert der Spalte wird in diesem Chat gedeckt | **nur in diesem Chat** |
+| **maskieren · In allen Chats** | die Spalte wird gedeckt, auch mit neuen Zeilen, ohne Nachfrage | in allen Chats dieses Nutzers |
+| **maskieren · Nur dieser Chat** | die Spalte wird in diesem Chat gedeckt | in diesem Chat |
+| **Fehlalarm** (beide Knöpfe) | kein Wert der Spalte wird in diesem Chat gedeckt | **immer nur in diesem Chat** |
+
+- **Ein Fehlalarm für eine Spalte bleibt im Chat**, auch mit „In allen Chats“: Eine Spalte voller
+  Namen soll nicht für alle Chats lesbar werden, nur weil sie einmal harmlos war. Der Dialog sagt
+  es beim Zeigen auf „Fehlalarm“ einer Spalte. Der Dienst behandelt `once_false_positive` für
+  eine Spalte genau wie `false_positive`.
 
 - **Wiedererkannt** wird eine Spalte an ihrer Art, ihrer Überschrift und den **Überschriften der
   ganzen Tabelle** (ohne Reihenfolge, Groß-/Kleinschreibung und Leerraum) – nicht am Dateipfad,
@@ -1057,7 +1070,12 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   geht, gehört in `src/core.js`, das alle drei verwenden. Seit Plugin 0.15.0 zeigen alle drei
   dieselben kurzen Texte: keine Erklärsätze, keine Platzhalter wie `[[PERSON_1]]`, Rückmeldung
   „Übernommen.“ bzw. „Nur für diesen Chat maskiert.“
-- **Dialog geschlossen ohne Entscheidung:** alles wird für diesen Chat gedeckt.
+- **Dialog geschlossen ohne Knopf** (×, Escape im Fenster oder im Terminal, Fenster zu): **alles** wird
+  für diesen Chat gedeckt (`resolve` mit leeren Entscheidungen und Vorgabe `once`), Rückmeldung
+  „Nur für diesen Chat maskiert.“ Die Bewertungen der Zeilen gelten dabei nicht – was in einer
+  Zeile auf „Fehlalarm“ steht, wird durch Schließen nie lesbar. Der Knopf „Nur dieser Chat“ ist
+  etwas anderes: er übernimmt die Bewertungen der Zeilen für diesen Chat, Fehlalarm also als
+  `once_false_positive`.
 - **Zeitgrenze:** Eine gehaltene Anfrage endet nach zwei Stunden.
 - Je Chat gibt es höchstens eine offene Prüfung; eine neuere Anfrage ersetzt die ältere.
 - Nebenanfragen (Titel, Zusammenfassung) fragen nie; ihre Funde werden gedeckt und kommen mit
@@ -1071,20 +1089,38 @@ zugeklappter Teil baut keine Zeilen. **Ein Wert bleibt beim Bewerten an seinem P
 springt): Die Teile werden festgelegt, wenn der Dialog öffnet (in `/pii` auch beim Wechsel zu den
 Werten einer Spalte und zurück zur Übersicht). Ein dabei bewerteter Wert steht weiter unter „Ohne
 Entscheidung“, mit seiner neuen Bewertung, und der Cursor bleibt auf ihm – Enter im Terminal geht
-so weiter durch die drei Entscheidungen desselben Werts (maskieren → Fehlalarm → nur dieser Chat).
+so zwischen den zwei Bewertungen desselben Werts hin und her (maskieren ↔ Fehlalarm).
 Unter „Bewertet“ steht er erst, wenn der Dialog neu geöffnet wird; ein zurückgesetzter Wert bleibt
 ebenso, wo er war. Eine personenbezogene
 Tabellenspalte ist **eine** Zeile: `Spalte „Nachname“ · Person · 312 Werte · Beispiele: Huber,
-Maier, Gruber, …`, mit den Entscheidungen im Wortlaut für eine Spalte.
+Maier, Gruber, …`, mit denselben zwei Bewertungen (Abschnitt 7.1.2).
+
+**Bewerten und Abschließen sind getrennt (seit Dienst 1.8.0).** Jede Zeile hat nur
+zwei Bewertungen, **maskieren** und **Fehlalarm**; ohne Wahl steht sie auf „maskieren“ (heller
+gezeigt). „Alle maskieren“ und „Alle Fehlalarm“ stehen **über der Liste** neben der Auswahl und
+setzen nur die Bewertung aller gezeigten Zeilen (bei Suche oder Art-Chip: der gezeigten) – sie
+schließen nichts ab und fragen nicht nach. Abgeschlossen wird mit einem der zwei Knöpfe unten:
+
+| Knopf | maskieren wird | Fehlalarm wird |
+|---|---|---|
+| **Nur dieser Chat** | `once` – gedeckt in diesem Chat | `once_false_positive` – lesbar in diesem Chat, keine Stimme |
+| **In allen Chats** (Hauptknopf) | `confirmed` – gedeckt in allen Chats des Nutzers | `false_positive` – lesbar in allen Chats des Nutzers, zählt als Stimme |
+
+Links unten steht die Zusammenfassung, etwa „4 maskieren · 2 Fehlalarm“. Das Plugin schickt
+**jede Zeile mit ihrer Entscheidung** an den Dienst (`piiResolveReview` in `src/core.js`), nichts
+bleibt der Vorgabe überlassen. Ein Dienst vor 1.8.0 lehnt `once_false_positive` ab (HTTP 400);
+dann schickt das Plugin diese Zeilen als `once` noch einmal – sie bleiben in diesem Chat gedeckt
+(die sichere Seite). In einem Übersetzungsauftrag heißt der erste Knopf „Nur dieser Auftrag“.
 
 | | Terminal | Desktop-App und Brain-Agent-App |
 |---|---|---|
 | Suchen | tippen | Suchfeld (Wert, Kontext, Herkunft, Art, Spalte), Chips je Art |
 | Sortieren | `ctrl+s`: Reihenfolge → Inhalt → Art → Bewertung → wie gefunden | Klick auf den Spaltenkopf (#, Inhalt, Art, Bewertung) |
 | Mehrere wählen | `tab` markiert die Zeile, `alt+a` oder die Zeile „Treffer markieren …“ alle gezeigten, die einen Text enthalten (leer: alle; nochmals: aufheben; nie Zeilen eines zugeklappten Teils) | Häkchen, Umschalt-Klick für einen Bereich, „Alle auswählen“ (nur Zeilen der aufgeklappten Teile), Häkchen im Kopf eines Teils |
-| Gewählte bewerten | `ctrl+g` / `ctrl+f` / `ctrl+o` | Leiste über der Liste |
-| Alle auf einmal (nichts gewählt) | `ctrl+g` / `ctrl+f` (mit Rückfrage) / `ctrl+o` | „Alle maskieren und merken“, „Alle Fehlalarm“ (mit Rückfrage) |
-| Fertig | erste Zeile „✔ Übernehmen und fortfahren“ | „Übernehmen und fortfahren“ |
+| Gewählte bewerten | `ctrl+g` maskieren / `ctrl+f` Fehlalarm | Leiste über der Liste: maskieren / Fehlalarm |
+| Alle bewerten (nichts gewählt) | `ctrl+g` / `ctrl+f` oder die Zeilen „Alle maskieren“ / „Alle Fehlalarm“ – nur bewerten, ohne Rückfrage | „Alle maskieren“, „Alle Fehlalarm“ über der Liste – nur bewerten, ohne Rückfrage |
+| Einen Wert bewerten | Enter: maskieren ↔ Fehlalarm | maskieren / Fehlalarm in der Zeile |
+| Fertig | erste Zeilen „✔ In allen Chats“ (Cursor steht darauf) und „✔ Nur dieser Chat“ | „Nur dieser Chat“, „In allen Chats“ (Hauptknopf) |
 
 `/pii` zeigt jederzeit alle Werte des Chats mit Schreibweisen und Bewertung, mit derselben
 Suche, Sortierung, Mehrfachwahl und denselben zuklappbaren Teilen („Bewertet“ anfangs zu;
@@ -1368,7 +1404,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | Server-Teil | vor einem Werkzeug, wenn Platzhalter in den Argumenten stehen | `POST /v1/sessions/{id}/tokens` mit diesen Platzhaltern (ab Plugin 0.19.1, Abschnitt 6.1; vorher `POST /v1/deanonymize` `{session_id, texts}`) |
 | Server-Teil | vor einer Modellanfrage, wenn frühere Werkzeugaufrufe maskierte Werte enthielten | `POST /v1/sessions/{id}/tokens` mit den dort gefundenen Platzhaltern (Abschnitt 6.1) |
 | Oberfläche | auf das Ereignis „review“ | `POST /v1/review/{id}/attend` → Funde der Prüfung; ein Fund mit dem Feld `column` `{headers, format, rows, count, samples}` steht für eine ganze Spalte |
-| Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}` |
+| Oberfläche | Dialog abgeschlossen | `POST /v1/review/{id}/resolve` `{decisions: [{index, decision}], default}`; `decision` `confirmed` / `once` / `false_positive` / ab 1.8.0 `once_false_positive`; das Plugin schickt seit 1.8.0 jede Zeile einzeln, `default` passt zum Knopf (`once` bzw. `confirmed`) |
 | Oberfläche | `/pii` | `GET /v1/sessions/{id}/findings?limit=…&columns=group` (seitenweise, Werte aus Spalten als Gruppe, Abschnitt 14.5; je Wert `rating`, dazu `reason`: `chat` / `user` / `team` / `all` / `column`, `by`: Name des Teams, `origin`: `bestand` / `rule` / `admin`; ab Dienst 1.5.5 eine Gruppe je Tabellenspalte: `{key, entity_type, rating, masked, count, examples, column: {label, source}}`, Werte von vor 1.5.5 je Art ohne `column` mit `key` = Art; `columns=only&column=<key>` listet die Werte einer Gruppe), `POST /v1/sessions/{id}/columns` `{key, decision}` (ab 1.5.5: die ganze Spalte neu bewerten, `confirmed` / `once` / `false_positive` → `{status, values}`, 404 bei unbekannter Spalte), `POST /v1/decisions`, `GET /v1/decisions` (einem Nutzer seine eigenen, ab 1.5.6 mit `limit` auch die seiner Teams und für alle, mit `own` und `name`, gedeckte davon mit `hidden: true` ohne `text`/`norm_key`; `level: "user"` mit `scope_id: "GLOBAL"` heißt „alle meine Chats“; ab 1.5.6 seitenweise mit `limit`, `offset`, `q`, `level`, `decision`, `entity_type`, `sort`, `order`, Abschnitt 7.3), `POST /v1/decisions/reset-matching` (ab 1.5.6), `GET /v1/column-rules` (ab 1.5.6 mit `own`, mit `all=1` auch Team und alle), `DELETE /v1/column-rules/{id}` |
 | Oberfläche | `/pii-status` | `GET /health`, `GET /v1/stats` |
 | Oberfläche | `/pii-modus`, Knopf „PII“ über dem Chat | `GET /v1/sessions/{id}/mode` → `{mode, chosen, auto_values}`; `PUT …/mode` `{mode}` (ab Dienst 1.7.0, Abschnitt 7.2.1); `POST …/mode/keep` für „Behalten“ (ab 1.7.1) |
@@ -1468,6 +1504,25 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
   gedeckt und später wieder vorgelegt.
 - **Aufbewahrung:** `dev.piivault.purge` löscht sonntags um 03:00 Chats, deren letzter Wert
   älter als 30 Tage ist. Die allgemeinen Entscheidungen bleiben.
+- **Gelöscht, der Chat aber noch da:** Maßgeblich ist der Zeitpunkt, zu dem der letzte **neue**
+  Wert gefunden wurde, nicht die letzte Anfrage – auch ein Chat, der noch läuft, kann gelöscht
+  werden (`purge` und `delete_session` in `engine.py`). opencode behält den Chat mit den echten
+  Werten; das Plugin speichert nichts. Bei der nächsten Anfrage wird der ganze Verlauf neu gedeckt
+  (opencode schickt ihn jedes Mal ganz mit; die Funde je Textstück bleiben, das geht schnell):
+  - Entscheidungen für alle Chats des Nutzers, seines Teams und für alle – auch Spaltenregeln
+    dieser Stufen – gelten wieder ohne Nachfrage.
+  - Was nur für diesen Chat galt (maskieren oder Fehlalarm „nur dieser Chat“, auch Spaltenregeln
+    des Chats) und Werte ohne Entscheidung sind weg und werden wieder gefragt; in »Automatisch
+    schützen« einfach gedeckt. Die Wahl »Ich entscheide« / »Automatisch schützen« des Chats bleibt
+    (Tabelle `session_modes` wird nicht gelöscht).
+  - Platzhalter können andere Nummern bekommen. Das schadet nicht, weil der Verlauf bei jeder
+    Anfrage neu gedeckt wird; die erste Anfrage danach trifft aber den Prompt-Cache des Modells
+    nicht.
+  - **Grenze:** Texte, die nur auf Bekanntes geprüft werden (Antworten und Werkzeugaufrufe des
+    Modells, opencodes Zusammenfassung nach dem Verdichten), finden keinen Wert neu. Ein Wert, der
+    nur noch dort steht – etwa weil das Werkzeugergebnis, aus dem er kam, weggefasst wurde –, geht
+    nach dem Löschen im Klartext an das Modell. Steht er noch in einer Eingabe oder einem
+    Werkzeugergebnis derselben Anfrage, wird er auch in den Antworten gedeckt.
 - Einzelnen Chat sofort löschen: `vault_ctl.py delete-session <Chat-ID>`.
 - Die Datenbank enthält die echten Werte im Klartext; Schutz ist der Dateizugriff und die
   Plattenverschlüsselung des M4.

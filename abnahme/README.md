@@ -398,8 +398,8 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   Rest eines früheren Falls – und prüft danach die Zeichenzahl), `tippe` (`{text}` und
   `{cloudtext}` aus `daten/bank.json`), `taste` (`{alles}` = cmd+a bzw. ctrl+a), `datei_waehlen`
   (Pfad im Dateidialog des Systems; `{abn}{sep}<Datei>`), `warte_auf_text` / `warte_bis_weg`
-  (`max_s`), `pruefe_text`, `pruefe_nicht`, `pii_antwort` (`Schützen` = „Alle maskieren und
-  merken“; `Klartext` mit `wert` = diesen Wert als „Fehlalarm“, dann „Übernehmen und fortfahren“;
+  (`max_s`), `pruefe_text`, `pruefe_nicht`, `pii_antwort` (`Schützen` = alle Zeilen wie vorgegeben
+  „maskieren“, dann „In allen Chats“; `Klartext` mit `wert` = diesen Wert als „Fehlalarm“, dann „In allen Chats“;
   der Wert muss ein Fund der Prüfung sein – der Bankname ist keiner, der Berater „Max Beispiel“
   schon; steht die Zeile nicht auf dem Bildschirm, tippt der Treiber den Wert in die Suche der
   Prüfung, sonst blättert er die Liste weiter), `screenshot` (Name des Fotos), `warte`.

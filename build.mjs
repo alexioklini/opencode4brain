@@ -73,6 +73,7 @@ writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n'
 // closed in a function, so its names do not meet the window's. Generated, committed with the
 // app (Go embeds setup/ui), so building the app needs no node.
 const PII_WINDOW_NAMES = ["createVaultClient", "PII_DECISION_ORDER", "PII_DECISION_SHORT", "piiChoiceSummary",
+  "PII_REVIEW_ORDER", "PII_REVIEW_SCOPE", "piiReviewLabel", "piiReviewChoice", "piiReviewDecisions", "piiResolveReview",
   "piiColumnCount", "piiColumnName", "piiColumnSamples", "piiContextLine", "piiDecisionLabel",
   "piiIsColumn", "piiItemGroup", "piiItemTitle", "piiReviewGroups", "piiType",
   "piiSortedFindings", "piiKeepOrder", "piiFindingKey", "piiReviewParts", "PII_SORT_KEYS", "piiSortList", "piiNextSort", "piiFilter", "piiTypeCounts", "piiGroupTitle", "piiGroupExamples", "piiFindingFooter",

@@ -137,7 +137,12 @@ test("review: Tab and alt+a mark, ctrl+f rates what is marked, which stays in it
   app.listeners["rpc.opencode4brain.review"]({ data: { sessionID: "ses_1", reviewID: "r1" } })
   let d = await app.dialog()
   assert.match(d.options.title, /3 neue Funde · die Anfrage wartet/)
-  assert.ok(app.values(d).filter((o) => o.value !== "apply").every((o) => o.category.startsWith("Ohne Entscheidung")))
+  assert.ok(app.values(d).filter((o) => typeof o.value === "number").every((o) => o.category.startsWith("Ohne Entscheidung")))
+  // On top: the two entries that finish, then the two that only set every rating.
+  assert.deepEqual(d.options.options.slice(0, 4).map((o) => o.title), ["✔ In allen Chats", "✔ Nur dieser Chat", "Alle maskieren", "Alle Fehlalarm"])
+  assert.equal(d.options.current, "scope:all")
+  assert.equal(d.options.placeholder, "Enter: maskieren ↔ Fehlalarm")
+  assert.ok(!d.options.actions.some((a) => a.bind === "ctrl+o"), "no third rating")
   await app.press("tab", 1)
   await app.press("tab", 3)
   d = await app.dialog()
@@ -157,16 +162,18 @@ test("review: Tab and alt+a mark, ctrl+f rates what is marked, which stays in it
   await app.choose("logger")
   d = await app.dialog()
   assert.deepEqual(d.options.options.filter((o) => o.title.startsWith("✓ ")).map((o) => o.value), [2])
-  await app.press("ctrl+o")
-  // Enter on a decided value goes on through the three.
+  await app.press("ctrl+f")
+  // Enter on a decided value goes back and forth between the two.
   await app.choose(3)
   d = await app.dialog()
-  assert.equal(d.options.options.find((o) => o.value === 3).footer, "nur dieser Chat")
+  assert.equal(d.options.options.find((o) => o.value === 3).footer, "maskieren")
   assert.equal(d.options.current, 3, "the cursor stays on it")
-  await app.choose("apply")
+  assert.equal(d.options.options.find((o) => o.value === "scope:chat").description, "1 maskieren · 2 Fehlalarm")
+  await app.choose("scope:chat")
   await new Promise((resolve) => setTimeout(resolve, 10))
   const resolve = app.calls.find((call) => call.path.endsWith("/resolve"))
-  assert.deepEqual(resolve.body, { decisions: [{ index: 1, decision: "false_positive" }, { index: 2, decision: "once" }, { index: 3, decision: "once" }], default: "confirmed" })
+  assert.deepEqual(resolve.body, { decisions: [{ index: 1, decision: "once_false_positive" }, { index: 2, decision: "once_false_positive" },
+    { index: 3, decision: "once" }], default: "once" })
 })
 
 test("review: Enter rates the value under the cursor, again and again – it stays in its place", async () => {
@@ -182,20 +189,38 @@ test("review: Enter rates the value under the cursor, again and again – it sta
     assert.equal(d.options.current, 2, "the cursor stays on it")
     footers.push(row.footer)
   }
-  assert.deepEqual(footers, ["maskieren", "Fehlalarm", "nur dieser Chat"])
+  assert.deepEqual(footers, ["maskieren", "Fehlalarm", "maskieren"])
   assert.equal((await app.dialog()).options.options.find((o) => o.value === 1).footer, "(maskieren)", "the next value untouched")
 })
 
-test("review without marks: ctrl+f is for all and asks first", async () => {
+test("review without marks: ctrl+f and »Alle …« set every rating, nothing is decided until a finishing entry", async () => {
   const app = start()
   app.listeners["rpc.opencode4brain.review"]({ data: { sessionID: "ses_1", reviewID: "r1" } })
   await app.press("ctrl+f")
-  const asked = await app.dialog()
-  assert.equal(asked.kind, "confirm")
-  assert.equal(asked.options.message, "Alle 3 als Fehlalarm merken?")
-  await app.choose(true)
+  let d = await app.dialog()
+  assert.notEqual(d.kind, "confirm", "nothing to confirm: nothing is executed")
+  assert.equal(app.calls.filter((call) => call.path.endsWith("/resolve")).length, 0)
+  assert.deepEqual(app.values(d).filter((o) => typeof o.value === "number").map((o) => o.footer), ["Fehlalarm", "Fehlalarm", "Fehlalarm"])
+  await app.choose("all:confirmed")
+  d = await app.dialog()
+  assert.deepEqual(app.values(d).filter((o) => typeof o.value === "number").map((o) => o.footer), ["maskieren", "maskieren", "maskieren"])
+  await app.choose("all:false_positive")
+  await app.choose("scope:all")
   await new Promise((resolve) => setTimeout(resolve, 10))
-  assert.equal(app.calls.find((call) => call.path.endsWith("/resolve")).body.default, "false_positive")
+  assert.deepEqual(app.calls.find((call) => call.path.endsWith("/resolve")).body.decisions.map((entry) => entry.decision),
+    ["false_positive", "false_positive", "false_positive"])
+})
+
+test("review closed with Escape: everything masked for this chat, the rows' Fehlalarm ignored", async () => {
+  const app = start()
+  app.listeners["rpc.opencode4brain.review"]({ data: { sessionID: "ses_1", reviewID: "r1" } })
+  await app.choose("all:false_positive")
+  await app.choose(undefined)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const resolves = app.calls.filter((call) => call.path.endsWith("/resolve"))
+  assert.equal(resolves.length, 1)
+  assert.deepEqual(resolves[0].body, { decisions: [], default: "once" })
+  assert.ok(app.toasts.some((toast) => toast.message === "Nur für diesen Chat maskiert."))
 })
 
 test("/pii: mark, rate the marked at once; a whole column rated from its line", async () => {

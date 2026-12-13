@@ -816,8 +816,8 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   Abfragen im Takt; eine abgerissene Verbindung wird nach 1 bis 15 Sekunden wieder aufgenommen)
   und gibt `rpc.opencode4brain.review` an das Fenster weiter.
 - Zeigt das Fenster gerade diesen Chat, übernimmt es die Prüfung und zeigt denselben Dialog wie
-  die Desktop-App: Funde nach Art, je Zeile die drei Entscheidungen, Sammelaktionen,
-  „Übernehmen und fortfahren“; schließen ohne Entscheidung deckt für diesen Chat. Liegt das
+  die Desktop-App: Funde nach Art, je Zeile maskieren oder Fehlalarm, Sammelaktionen,
+  „Nur dieser Chat“ / „In allen Chats“; schließen ohne Knopf deckt alles für diesen Chat. Liegt das
   Fenster im Hintergrund, kommt es nach vorn (die Desktop-App meldet sich stattdessen mit einem
   Hinweis); ist es geschlossen, übernimmt niemand und es gilt der Ablauf „Niemand da“.
 - Die Texte folgen der Regel für Oberflächen der App: keine Erklärsätze, keine Platzhalter
@@ -2225,7 +2225,7 @@ der App zum Auftrag aus `log.txt`), `result.json`, `screenshot.png` und die Erge
     läuft alle Fälle und einen einzeln.
 - **GUI-Fälle** (`gui-…`, seit 0.21.3): sie bedienen das Fenster wie ein Mensch – Menü
   „Übersetzungen“, Reiter, Modellwahl, Text tippen, „Datei wählen …“ im Dateidialog des Systems,
-  „Übersetzen“, warten, bis „Läuft“ weg ist, PII-Prüfung mit „Alle maskieren und merken“ oder einem
+  „Übersetzen“, warten, bis „Läuft“ weg ist, PII-Prüfung mit „In allen Chats“ (alles maskiert) oder einem
   Wert als „Fehlalarm“, „Abbrechen“. Der Treiber `abnahme-gui` (Go, statisch, darwin/arm64, Quelle
   `abnahme/gui/`) läuft auf dem iMac-Host und steuert die VM über `osmates`: Elemente nach ihrem
   sichtbaren Text (zuerst die Bedienelemente der VM, sonst der Text auf dem Bildschirm, nie feste

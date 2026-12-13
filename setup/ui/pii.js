@@ -100,13 +100,15 @@ function piiChip(parent, label, pressed, onClick) {
 }
 // Three choices as one control; a column's are worded for the whole column. `preset`: the choice
 // is only what happens without one (in the review, „maskieren“), shown lighter than a real one.
-function piiChoice(parent, current, onChoose, item, preset, word) {
+// `review`: the review's two choices, maskieren and Fehlalarm.
+function piiChoice(parent, current, onChoose, item, preset, word, review) {
   word = word || function (text) { return text; };
   var box = piiEl('div', 'pii-choice');
   box.setAttribute('role', 'group');
-  BrainPII.PII_DECISION_ORDER.forEach(function (decision) {
-    var chip = piiChip(box, word(BrainPII.piiDecisionLabel(item, decision, true)), current === decision && !preset, function () { onChoose(decision); });
-    chip.title = word(BrainPII.piiDecisionLabel(item, decision));
+  var label = review ? BrainPII.piiReviewLabel : BrainPII.piiDecisionLabel;
+  (review ? BrainPII.PII_REVIEW_ORDER : BrainPII.PII_DECISION_ORDER).forEach(function (decision) {
+    var chip = piiChip(box, word(label(item, decision, true)), current === decision && !preset, function () { onChoose(decision); });
+    chip.title = word(label(item, decision));
     if (preset && current === decision) chip.classList.add('preset');
   });
   parent.append(box);
@@ -179,8 +181,9 @@ function piiDialog(kind, title, build) {
 // o: entries, key(e), number(e), decided(e), ratingOf(e) (for sorting), cells(e) -> {content, rating},
 //    openCount, doneCount (shown in the heads; default: the entries of each part),
 //    extra(list) (rows at the top of the rated part, not selectable), parts (false: one list without
-//    the two parts), bulk [{label, decision, ask, confirm}],
-//    onBulk(entries, decision), empty (text without entries), render().
+//    the two parts), bulk [{label, decision, ask, confirm}], whole [{label, decision}] (for every
+//    entry the search and filter show, selected or not), onBulk(entries, decision), empty (text
+//    without entries), render().
 function piiNewList() {
   return { search: '', type: '', sort: null, sel: {}, anchor: null, limit: PII_PAGE, asking: null, parts: BrainPII.piiPartsOpen() };
 }
@@ -235,6 +238,13 @@ function piiTable(parent, st, o) {
       }).disabled = !selected.length;
     });
     piiButton(act, 'Auswahl aufheben', 'btn-ghost', function () { st.sel = {}; st.anchor = null; o.render(); }).disabled = !selected.length;
+    // „Alle …“ at the right end of the same bar: every row shown, selected or not.
+    (o.whole || []).forEach(function (b, at) {
+      var chip = piiChip(act, b.label, false, function () { if (filtered.length) o.onBulk(filtered, b.decision); });
+      chip.disabled = !filtered.length;
+      if (at === 0) chip.style.marginLeft = 'auto';
+    });
+    if (o.whole && o.whole.length) act.classList.remove('idle');
   }
   parent.append(act);
 
@@ -336,18 +346,19 @@ function piiReview(review, session) {
   var all = review.items || [];
   // Whole columns first: one of them stands for hundreds of values.
   var items = all.filter(P.piiIsColumn).concat(all.filter(function (item) { return !P.piiIsColumn(item); }));
-  var st = { choices: {}, busy: false, done: false, asking: false, list: piiNewList() };
+  var st = { choices: {}, busy: false, done: false, list: piiNewList() };
   // The parts as the dialog opened: a value chosen now stays in its place.
   var fixed = P.piiFixParts(null, items, function (item) { return String(item.index); }, function () { return true; });
   var dialog = null;
-  function choiceOf(item) { return st.choices[item.index] || 'confirmed'; }
+  function choiceOf(item) { return P.piiReviewChoice(item, st.choices); }
 
-  function finish(decisions, rest, message) {
+  // scope 'chat' (Nur dieser Chat) or 'all' (In allen Chats): every row's rating goes out with it.
+  function finish(scope) {
     if (st.busy) return;
     st.busy = true;
-    piiVault.resolve(review.id, decisions, rest).then(function (result) {
+    P.piiResolveReview(piiVault, review.id, items, st.choices, scope).then(function (result) {
       st.done = true;
-      toast(result && result.status === 'resolved' ? message : word('Nur für diesen Chat maskiert.'));
+      toast(result && result.status === 'resolved' ? 'Übernommen.' : word('Nur für diesen Chat maskiert.'));
       dialog.close();
     }, piiFail).then(function () { st.busy = false; });
   }
@@ -362,7 +373,9 @@ function piiReview(review, session) {
       ratingOf: choiceOf,
       empty: 'Keine Funde.',
       render: view.render,
-      bulk: P.PII_DECISION_ORDER.map(function (decision) { return { label: word(P.PII_DECISION_SHORT[decision]), decision: decision }; }),
+      // „Alle …“ and the selection only set the ratings; the two buttons below finish.
+      whole: [{ label: 'Alle maskieren', decision: 'confirmed' }, { label: 'Alle Fehlalarm', decision: 'false_positive' }],
+      bulk: P.PII_REVIEW_ORDER.map(function (decision) { return { label: P.piiReviewLabel(null, decision, true), decision: decision }; }),
       onBulk: function (entries, decision) {
         entries.forEach(function (item) { st.choices[item.index] = decision; });
         st.list.sel = {};
@@ -380,23 +393,16 @@ function piiReview(review, session) {
         var context = P.piiIsColumn(item) ? P.piiColumnSamples(item) : P.piiContextLine(item, 70);
         if (context) text.append(piiEl('div', 'pii-muted pii-context', context));
         var rating = piiEl('div', '');
-        piiChoice(rating, choiceOf(item), function (decision) { st.choices[item.index] = decision; view.render(); }, item, !st.choices[item.index], word);
+        piiChoice(rating, choiceOf(item), function (decision) { st.choices[item.index] = decision; view.render(); }, item, !st.choices[item.index], word, true);
         return { content: text, rating: rating };
       },
     });
 
     var foot = view.foot;
     var right = piiEl('div', 'right');
-    if (st.asking) {
-      foot.append(piiEl('span', 'pii-muted pii-summary', 'Alle ' + items.length + ' als Fehlalarm merken?'));
-      piiButton(right, 'Abbrechen', '', function () { st.asking = false; view.render(); });
-      piiButton(right, 'Merken', 'btn-primary', function () { finish({}, 'false_positive', 'Übernommen.'); });
-    } else {
-      foot.append(piiEl('span', 'pii-muted pii-summary', P.piiChoiceSummary(items, st.choices)));
-      piiButton(right, 'Alle Fehlalarm', 'btn-ghost', function () { st.asking = true; view.render(); });
-      piiButton(right, 'Alle maskieren und merken', '', function () { finish({}, 'confirmed', 'Übernommen.'); });
-      piiButton(right, 'Übernehmen und fortfahren', 'btn-primary', function () { finish(st.choices, 'confirmed', 'Übernommen.'); });
-    }
+    foot.append(piiEl('span', 'pii-muted pii-summary', P.piiChoiceSummary(items, st.choices)));
+    piiButton(right, word(P.PII_REVIEW_SCOPE.chat), '', function () { finish('chat'); });
+    piiButton(right, P.PII_REVIEW_SCOPE.all, 'btn-primary', function () { finish('all'); });
     foot.append(right);
   });
   if (!dialog) return;
