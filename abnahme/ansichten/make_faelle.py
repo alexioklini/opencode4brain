@@ -246,7 +246,7 @@ for model in BOTH:
                             "anderen Kunden, keine Platzhalter",
                 "code": "gui", "pruefe": "p_kundentermin", "args": {"vorbereitung": "kunde", "app_modell": model},
                 "schritte": app_steps("Abnahme Kundengespräch", [{"warte_auf_text": "Neu laden", "max_s": 20},
-                                                                  {"klicke": "Neu laden", "rolle": "Knopf"}, {"warte_auf_text": "Kundennummer", "max_s": 15},
+                                                                  {"klicke": "Neu laden", "rolle": "Knopf", "oeffnet": "Kundennummer"}, {"warte_auf_text": "Kundennummer", "max_s": 15},
                                                                   {"klicke": "Neu laden", "rolle": "Knopf", "letztes": True},
                                                                   {"warte_auf_text": "Wird geladen", "max_s": 15, "optional": True},
                                                                   {"warte_bis_weg": "Wird geladen", "max_s": 540 if model == "canto-4" else 360},

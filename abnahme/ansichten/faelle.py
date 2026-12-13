@@ -568,14 +568,24 @@ def p_kundentermin(app, rep, fall, job):
     customer's accounts, securities and applications with the right sums – and nothing of another
     customer (a leak inside the bank's own data)."""
     key = "local:abn-kundengespraech"
+    t0 = (job or {}).get("t0") or 0
+    started = lambda r: r.get("agent") == key and _ts(r.get("started")) >= t0 - 5  # noqa: E731
+    # The window may not show »Wird geladen« before the driver looks (mac-test, beta 133, Canto 4):
+    # the run of the window is waited for here (if it started), and only its own state counts.
+    end = time.time() + 30
+    while time.time() < end and not [r for r in runs(app) if started(r)]:
+        time.sleep(2)
+    if [r for r in runs(app) if started(r)]:
+        wait_run(app, rep, match=started, limit=360, what="den Lauf aus dem Fenster")
     view = board(app, key)
     state = view.get("state") or {}
-    t0 = (job or {}).get("t0") or 0
-    mine = [r for r in runs(app) if r.get("agent") == key and _ts(r.get("started")) >= t0 - 5]
+    mine = [r for r in runs(app) if started(r)]
     rep.check("Lauf aus dem Fenster", "einer, fertig", ", ".join(r.get("state", "?") for r in mine) or "keiner",
               len(mine) == 1 and mine[0].get("state") == "done", component="app")
+    if state and mine and state.get("run") != mine[0].get("id"):
+        state = {}
     if not state:
-        rep.fail("kein Stand der KI-Applikation (%s)" % (view.get("error") or "ohne Fehler"), "model")
+        rep.fail("kein Stand des Laufs aus dem Fenster (%s)" % (view.get("error") or "ohne Fehler"), "model")
         return
     data_ = state.get("data") or {}
     with open(rep.file("daten.json"), "w", encoding="utf-8") as f:
