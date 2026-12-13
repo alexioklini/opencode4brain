@@ -22,7 +22,9 @@
 //                                                 .7z.exe from Git for Windows), release "git-v<version>"
 //   node setup/build.mjs --plugin-zips beta,stable
 //                                              -> the zip of each plugin from its release into
-//                                                 config.pluginFiles (no git needed on the devices)
+//                                                 config.pluginFiles (no git needed on the devices);
+//                                                 together with --publish beta (same channels) in one
+//                                                 call: one signature, the serial rises once
 //   node setup/build.mjs --agents beta,stable  -> the specialised agents of setup/agents/ (one .json each,
 //                                                 icon as .svg beside it) as brain-agents.json into
 //                                                 config.files of the channels, manifest signed
@@ -181,9 +183,10 @@ if (arg("--agents").length) {
 // The zips of the plugins (opencode4brain, wiki, ansichten, …) as config.pluginFiles: brain-setup
 // unpacks them instead of opencode installing the git addresses, for which a device needs git.
 // The zip is the one asset of the plugin's release (the tag of its git address).
-if (arg("--plugin-zips").length) {
-  const repo = "alexioklini/opencode4brain"
-  for (const channel of arg("--plugin-zips")) sign(channel, (manifest) => {
+// With --publish in the same call the zips go into the same signature (one serial for the whole
+// release, not two); alone (a plugin-only release) they are signed here.
+const pluginZips = (channel, manifest) => {
+    const repo = "alexioklini/opencode4brain"
     const files = {}
     for (const entry of manifest.config.plugins || []) {
       const pkg = typeof entry === "string" ? entry : entry.package
@@ -198,7 +201,13 @@ if (arg("--plugin-zips").length) {
       console.log(channel, pkg, "→", a.name)
     }
     manifest.config.pluginFiles = files
-  })
+}
+const zipChannels = arg("--plugin-zips")
+const publishChannels = arg("--publish")
+const missing = zipChannels.filter((c) => publishChannels.length && !publishChannels.includes(c))
+if (missing.length) throw new Error(`--plugin-zips ${missing.join(",")} without --publish for it: give both the same channels, or --plugin-zips alone`)
+if (zipChannels.length && !publishChannels.length) {
+  for (const channel of zipChannels) sign(channel, (manifest) => pluginZips(channel, manifest))
   process.exit(0)
 }
 
@@ -352,7 +361,10 @@ for (const arch of ["arm64", "x64"]) {
 }
 
 if (arg("--publish").length) {
-  for (const channel of arg("--publish")) sign(channel, (manifest) => { manifest.setup = { version, files } })
+  for (const channel of arg("--publish")) sign(channel, (manifest) => {
+    if (zipChannels.includes(channel)) pluginZips(channel, manifest)
+    manifest.setup = { version, files }
+  })
   // New installations follow stable: with only beta the scripts keep naming the tested version.
   if (arg("--publish").includes("stable")) stampInstall({ version, files })
 }

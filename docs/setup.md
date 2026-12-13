@@ -534,11 +534,17 @@ ZIP-Datei muss schon bestehen (`node build.mjs --zip`, `gh release create … <z
 node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei seines Tags
 ```
 
+Jedes Signieren zählt die Nummer des Kanals um eins hoch. Kommt im selben Stand auch ein neues
+`brain-setup`, gehört `--plugin-zips` daher in denselben Aufruf wie `--publish` (dieselben Kanäle):
+`node setup/build.mjs --publish beta --plugin-zips beta` – eine Signatur, die Nummer steigt einmal
+(bis Beta 138 waren es zwei Aufrufe und zwei Nummern). Allein, für einen Stand nur mit neuen
+Plugins, signiert `--plugin-zips` selbst; ein `--sign` danach braucht es nicht.
+
 `--verify` prüft auch diese Dateien.
 
 - **Jeder neue Stand – zuerst nur `beta`, dann `stable`:**
-  1. Ändern und bauen (siehe unten), dabei **nur `beta`** schreiben: `--publish beta`,
-     `--plugin-zips beta`, `--sign beta` usw. `stable.json`, `install.sh` und `install.ps1` bleiben
+  1. Ändern und bauen (siehe unten), dabei **nur `beta`** schreiben: `--publish beta` (mit neuen
+     Plugins im selben Aufruf `--publish beta --plugin-zips beta`), `--sign beta` usw. `stable.json`, `install.sh` und `install.ps1` bleiben
      unverändert, damit neue Einrichtungen weiter den geprüften Stand bekommen.
   2. Tags und Veröffentlichungen anlegen, `node setup/build.mjs --verify beta`, committen, `main`
      pushen und **nur** `setup/channels/beta.json(.sig)` per InfraScout nach `~/.llm-router/updates/`
@@ -574,9 +580,9 @@ node setup/build.mjs --plugin-zips beta,stable    # je Plugin die eine ZIP-Datei
   6. Scheitert die Prüfung, bleibt `stable` unberührt; der Fehler wird mit einem neuen `beta`-Stand
      behoben und wieder geprüft.
 - **Neue Plugin-Version, neue opencode-Version, neue Modelle:** die Stelle in
-  `setup/channels/beta.json` ändern (Tag des Plugins, danach `--plugin-zips beta`; Version, Adressen
-  und Prüfsummen aus `SHA256SUMS` der opencode-Veröffentlichung; `provider.llmrouter`),
-  `--sign beta`, dann wie oben ab Schritt 2.
+  `setup/channels/beta.json` ändern (Tag des Plugins, danach `--plugin-zips beta` – das signiert schon;
+  Version, Adressen und Prüfsummen aus `SHA256SUMS` der opencode-Veröffentlichung;
+  `provider.llmrouter`, dann `--sign beta`), dann wie oben ab Schritt 2. Nur ein Signieren je Stand.
 - **Neue Version von `brain-setup`**, in dieser Reihenfolge – sonst holt ein Gerät ein Manifest,
   dessen Dateien es noch nicht gibt:
   1. `setup/version.txt` erhöhen, `node setup/build.mjs --publish beta`, committen;
