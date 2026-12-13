@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from email.header import decode_header, make_header
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,6 +123,17 @@ class Foreign(unittest.TestCase):
         leak = '{"treffer": [{"von": "Echte Person <echt@firma.de>", "betreff": "Gehaltsabrechnung"}]}'
         self.assertEqual(F.foreign(self.result() + leak), 3)
         self.assertEqual(F.foreign_kinds(self.result() + leak), {"Adresse": 1, "Betreff ohne Marke": 1, "Absender": 1})
+
+    def test_the_skills_own_examples_are_not_foreign(self):
+        # mac-test, beta 135: loading the skill put »erika@firma.at« and »max@partner.at« of SKILL.md into the chat
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = os.path.join(tmp, "opencode", "skills", F.SKILL)
+            os.makedirs(skill)
+            with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as f:
+                f.write("An: erika@firma.at, Max Muster <max@partner.at>\n")
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
+                self.assertEqual(F.foreign(self.result() + "\nAn: erika@firma.at, Max Muster <max@partner.at>"), 0)
+                self.assertEqual(F.foreign_kinds(self.result() + "\nechte.person@firma.at"), {"Adresse": 1})
 
     def test_the_test_account_and_file_names_are_not_foreign(self):
         # beta 117, gui-mail-suchen-rhapsody: »2 Angaben außerhalb der Testdaten«, the answer named only test mails

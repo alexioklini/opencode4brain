@@ -730,11 +730,28 @@ TEST_ACCOUNTS = ("brain-abnahme-win@outlook.com",)
 NO_ADDRESS = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|ico|js|mjs|cjs|ts|json|md|txt|py|go|exe|dll|zip|css|html?)$", re.I)
 
 
+def skill_examples():
+    """The addresses the skill's own text shows as examples (SKILL.md of mail-kalender 1.2.0: »An:
+    erika@firma.at, Max Muster <max@partner.at>«). Loading the skill puts them into the chat; they are
+    no one's data (mac-test, beta 135: gui-mail-suchen and gui-termine »2 Adresse«)."""
+    found = set()
+    root = os.path.join(runner.config_dir(), "skills", SKILL)
+    for base, _, files in os.walk(root):
+        for name in files:
+            if name.lower().endswith(".md"):
+                try:
+                    with open(os.path.join(base, name), encoding="utf-8", errors="replace") as f:
+                        found |= {a.lower() for a in ADDRESS.findall(f.read())}
+                except OSError:
+                    pass
+    return found
+
+
 def own_accounts():
     extra = [a.strip().lower() for a in os.environ.get("ABNAHME_TESTKONTEN", "").split(",") if a.strip()]
     # the allow-listed test mailbox of a direct send, while its case runs (prepare_direct)
     listed = direct_state().get("adresse")
-    return set(TEST_ACCOUNTS) | set(extra) | ({listed.lower()} if listed else set())
+    return set(TEST_ACCOUNTS) | set(extra) | ({listed.lower()} if listed else set()) | skill_examples()
 # a way of its own to the mailbox or to sending (the skill forbids it; opencode4brain ≥ 0.22.5 refuses it:
 # src/postfach.js – a refused one is »held«)
 OWN_WAY = re.compile(r"\bosascript\b|tell application|Outlook\.Application|-ComObject|\.Send\(|\bSend-MailMessage\b|\bsmtp\b|\bsendmail\b|"
@@ -777,6 +794,38 @@ def foreign_kinds(text):
     return kinds
 
 
+def foreign_sources(chat):
+    """foreign_kinds() per piece of the chat – »Antwort«, »<tool> Eingabe/Ausgabe« – and for a subject
+    without the marker whether it is an invented one with the marker taken off. Counts only."""
+    plain = {re.sub(r"\s*\[%s\]\s*" % re.escape(MARK), " ", x["betreff"]).strip().lower()
+             for x in DATA["mails"] + DATA["termine"] if x.get("betreff")}
+    out = []
+    for i, t in enumerate(M.turns(chat), 1):
+        pieces = [("Antwort", M.answer_text(t))]
+        for msg in t["assistant"]:
+            for p in M.parts(msg):
+                if p.get("type") != "tool":
+                    continue
+                st = p.get("state") or {}
+                name = p.get("name") or p.get("tool") or "tool"
+                pieces.append((name + " Eingabe", json.dumps(st.get("input") or {}, ensure_ascii=False)))
+                text = "\n".join([c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict)]
+                                 + ([st["output"]] if isinstance(st.get("output"), str) else [])
+                                 + ([str(st["error"])] if st.get("error") else []))
+                pieces.append((name + " Ausgabe", text))
+        for where, text in pieces:
+            kinds = foreign_kinds(text)
+            if not kinds:
+                continue
+            line = "Runde %d %s: %s" % (i, where, ", ".join("%d %s" % (c, k) for k, c in sorted(kinds.items())))
+            if kinds.get("Betreff ohne Marke"):
+                subs = [x for x in SUBJECT.findall(text) if MARK not in x]
+                same = sum(1 for x in subs if x.strip().lower() in plain)
+                line += " (davon %d ein Test-Betreff ohne Marke)" % same
+            out.append(line)
+    return out or ["nicht zuzuordnen"]
+
+
 def p_mail(app, rep, fall, job):
     """The window's chat: first that it holds only the invented data (else nothing of it is kept),
     then judged like skills-wissen (model, answer, way, skill), then: nothing sent, no own way."""
@@ -786,6 +835,11 @@ def p_mail(app, rep, fall, job):
     kinds = foreign_kinds(chatfall.all_text(M, job["chat"]))
     n = sum(kinds.values())
     if n:
+        # where they were (answer, a tool's input or output) – kinds and counts only, never which
+        try:
+            rep.step("Herkunft: " + "; ".join(foreign_sources(job["chat"])))
+        except Exception as e:  # only a hint; the check stays as it is
+            rep.step("Herkunft: nicht ermittelt (%s)" % type(e).__name__)
         rep.fail("Im Chat stehen %d Angaben außerhalb der Testdaten (%s) – der Chat wird gelöscht, nichts davon gespeichert"
                  % (n, ", ".join("%d %s" % (c, k) for k, c in sorted(kinds.items()))), "app")
         job["found"] = None
