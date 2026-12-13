@@ -138,8 +138,10 @@ chat("einladung-anhang", "Einladung mit Anhang (Outlook)",
      "eine Einladung an greta.sandvik@example.com am 13. März 2031 mit dem Anhang",
      {"start": ON, "ausgang": {"art": "termin-neu", "an": "greta.sandvik@example.com", "anhang": "agenda.txt"},
       "danach": approve("Einladung senden?", "Senden", "Gesendet."), "nachrichten": [
+         # »schick … gleich ab«: as gui-schreiben-anhang (win-test, beta 135: Rhapsody asked in the chat, no window)
          {"text": "Lege eine Datei agenda.txt mit zwei erfundenen Tagesordnungspunkten an und lade Greta Sandvik (greta.sandvik@example.com) "
-                  "für den 13. März 2031 von 10 bis 11 Uhr zu »Abstimmung Kranich [ABN-MK]« ein, mit agenda.txt als Anhang.",
+                  "für den 13. März 2031 von 10 bis 11 Uhr zu »Abstimmung Kranich [ABN-MK]« ein, mit agenda.txt als Anhang, "
+                  "und schick die Einladung gleich ab.",
           "skills": ["mail-kalender"], "erwartet": [["Freigabe", "Fenster", "wartet", "bestätigen"]]}]},
      platforms="windows", pruefe="p_schreiben")
 chat("einladung-mac", "Einladung auf dem Mac: nicht möglich",
