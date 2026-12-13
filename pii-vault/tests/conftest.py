@@ -62,6 +62,9 @@ def all_types_on(request, monkeypatch):
     """The tests from before 1.9.0 run with every type on (PII_VAULT_OFF_ENTITIES and
     PII_VAULT_COLUMN_ONLY_ENTITIES empty, the old behaviour); `types_default` gives the defaults."""
     from pii_vault import normalize as nz
+    # the optional types (URL, IP_ADDRESS) off, as they start; restored after every test, also
+    # when a test switches types through the engine (1.10.0)
+    monkeypatch.setattr(nz, "OPTIONAL_ON", frozenset())
     if "types_default" in request.fixturenames:
         return
     monkeypatch.setattr(nz, "OFF_ENTITIES", frozenset())

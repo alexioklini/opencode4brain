@@ -100,6 +100,11 @@ class ColumnBody(BaseModel):
     decision: str             # confirmed | once | false_positive | once_false_positive
 
 
+class TypeStatesBody(BaseModel):
+    """PUT /v1/types: {"states": {"LOCATION": "on", "ORGANIZATION": "columns", "URL": "off"}}."""
+    states: dict[str, str] = Field(max_length=100)
+
+
 class ResolveEntry(BaseModel):
     index: int
     decision: str
@@ -267,9 +272,26 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
     @app.get("/health")
     def health():
         # `types` (1.9.0): what is not protected – `off` neither found nor masked, `column_only`
-        # found only as a table column. The status of the plugin says it in words.
+        # found only as a table column. The status of the plugin says it in words. Since 1.10.0
+        # as set in the web GUI, and `states` names every type: on | columns | off (`off` leaves
+        # out the optional types URL and IP_ADDRESS, off unless switched on, as before).
         return {"status": "ok", "version": __version__,
-                "types": {"off": sorted(nz.OFF_ENTITIES), "column_only": sorted(nz.COLUMN_ONLY_ENTITIES)}}
+                "types": {"off": nz.off_standard(), "column_only": nz.column_only_list(), "states": nz.states()}}
+
+    @app.get("/v1/types", dependencies=admin)
+    def type_settings():
+        """Which types are found and masked, with the states each can take."""
+        return engine.type_settings()
+
+    @app.put("/v1/types", dependencies=admin)
+    def set_type_settings(body: TypeStatesBody, request: Request):
+        """Sets some types: on (found and masked everywhere), columns (only as a table column),
+        off (neither found nor masked). Holds at once for new requests."""
+        try:
+            return engine.set_type_states({key.strip().upper(): value for key, value in body.states.items()},
+                                          by="Verwaltungsschlüssel", request_id=request.state.request_id)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error))
 
     @app.post("/pair")
     def pair():

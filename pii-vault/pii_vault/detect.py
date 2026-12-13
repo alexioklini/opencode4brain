@@ -31,9 +31,10 @@ PATTERN_ENTITIES = [
     "DB_URI", "PERSON", "ORGANIZATION", "CUSTOMER_ID", "ISIN",
 ]
 # A mode ending like this ("full:columns") searches the sample of a table's columns: types found only
-# as a column (normalize.COLUMN_ONLY_ENTITIES, the organisations) are found there, not in free text.
+# as a column (normalize.column_only, by default the organisations) are found there, not in free text.
 COLUMNS = ":columns"
-# URLs are rarely personal and flood every web page and log; switch them on with PII_VAULT_EXTRA_ENTITIES=URL.
+# URLs are rarely personal and flood every web page and log: off unless switched on (in the web GUI,
+# or as a starting value PII_VAULT_EXTRA_ENTITIES=URL; normalize.OPTIONAL_TYPES).
 OPTIONAL_ENTITIES = ["URL", "IP_ADDRESS"]
 
 # A weak pattern counts only next to one of these words (looked for in the text before the match).
@@ -639,9 +640,11 @@ class Detector:
         self.overlap = overlap
         models = models or {"de": os.environ.get("PII_VAULT_MODEL_DE", "de_core_news_md"),
                             "en": os.environ.get("PII_VAULT_MODEL_EN", "en_core_web_md")}
-        extra = extra_entities if extra_entities is not None else [
-            e.strip().upper() for e in os.environ.get("PII_VAULT_EXTRA_ENTITIES", "").split(",") if e.strip()]
-        self.pattern_entities = PATTERN_ENTITIES + [e for e in extra if e in OPTIONAL_ENTITIES]
+        # Which of them are looked for is settled per chunk by the types' states (normalize.type_off);
+        # `extra_entities` switches optional types on for this process, as PII_VAULT_EXTRA_ENTITIES does.
+        if extra_entities:
+            nz.apply({e.strip().upper(): "on" for e in extra_entities if e.strip().upper() in OPTIONAL_ENTITIES})
+        self.pattern_entities = PATTERN_ENTITIES + OPTIONAL_ENTITIES
         self.languages = list(models)
         self.nlp_engine = None
         if workers is not None:
@@ -671,7 +674,7 @@ class Detector:
         results = []
         lowered = chunk.lower()
         for recognizer in self.patterns:
-            entities = [e for e in recognizer.supported_entities if e in self.pattern_entities]
+            entities = [e for e in recognizer.supported_entities if e in self.pattern_entities and not nz.type_off(e)]
             if not entities:
                 continue
             for result in recognizer.analyze(chunk, entities, None) or []:
@@ -953,7 +956,8 @@ class Detector:
         parts = read_pieces(text)
         keys = [hashlib.blake2b(part.encode("utf-8", "surrogatepass"), digest_size=16).hexdigest() for part in parts]
         # What is remembered of a piece depends on the types switched off (1.9.0): kept apart.
-        tag = nz.types_tag()
+        types = nz.current()
+        tag = nz.tag_of(types)
         scope = COLUMNS if mode.endswith(COLUMNS) else ""
         found = known.get_many(mode + tag, keys) if known is not None else {}
         todo = sum(len(part) for part, key in zip(parts, keys) if key not in found)
@@ -974,7 +978,7 @@ class Detector:
             if here is None and how != mode:
                 here = fast.get(key)
             if here is None:
-                here = self._piece(part, how, gate)
+                here = self._piece(part, how, gate, types)
                 found[key] = here
                 new.append((key, here))
                 if known is not None and len(new) >= 20:
@@ -989,11 +993,16 @@ class Detector:
             known.put_many(how + tag, new)
         return findings
 
-    def _piece(self, text: str, mode: str, gate) -> list[Finding]:
+    def _piece(self, text: str, mode: str, gate, types=None) -> list[Finding]:
         gate = gate if gate is not None else contextlib.nullcontext()
         if self.workers is not None:
+            # The worker process searches with the settings of the types sent along (1.10.0): it
+            # has its own copy of normalize, which the web GUI's change never reaches.
             with gate:
-                return [Finding(*entry) for entry in self.workers.piece(text, mode)]
+                return [Finding(*entry) for entry in self.workers.piece(text, mode, types if types is not None else nz.current())]
+        if types is not None and types != nz.current():
+            with nz.using(types):
+                return self._piece(text, mode, gate)
         # Types switched off are dropped before the overlaps are settled: a company name the
         # patterns found no longer pushes aside a person the language model found in it.
         drop = nz.type_off if mode.endswith(COLUMNS) else nz.free_text_off

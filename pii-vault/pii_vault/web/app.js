@@ -19,8 +19,22 @@
     gui_logout: 'Abmeldung', gui_reveal: 'Echte Werte angezeigt', gui_action: 'Aktion in der Weboberfläche',
     rule_derived: 'Regel abgeleitet', rule_withdrawn: 'Regel entfallen', rule_lifted: 'Regel aufgehoben',
     session_claimed: 'Chat einem Nutzer zugeordnet', column_rule_deleted: 'Spaltenregel gelöscht',
-    column_rule_widened: 'Spaltenregel gilt für alle',
+    column_rule_widened: 'Spaltenregel gilt für alle', type_state: 'Art umgeschaltet',
   };
+  // The kinds of values, as the plugin names them (src/core.js PII_TYPE), in the order of the page »Arten«.
+  const TYPE_NAME = {
+    PERSON: 'Person', ORGANIZATION: 'Organisation (Firma)', LOCATION: 'Ort', STREET_ADDRESS: 'Adresse',
+    EMAIL_ADDRESS: 'E-Mail', PHONE_NUMBER: 'Telefon', DATE_OF_BIRTH: 'Geburtsdatum', IBAN_CODE: 'IBAN', BIC_CODE: 'BIC',
+    CREDIT_CARD: 'Kreditkarte', AT_SVNR: 'Sozialversicherungsnummer', AT_DE_UID: 'UID-Nummer',
+    AT_DE_COMPANY_REG: 'Firmenbuchnummer', AT_DE_TAX_ID: 'Steuernummer', PASSPORT_ID: 'Ausweisnummer',
+    CUSTOMER_ID: 'Kundennummer', ISIN: 'Wertpapierkennnummer (ISIN)', API_KEY: 'Zugangsschlüssel',
+    DB_URI: 'Datenbankzugang', URL: 'Adresse im Netz', IP_ADDRESS: 'IP-Adresse',
+  };
+  const STATE_NAME = { on: 'An', columns: 'Nur in Tabellenspalten', off: 'Aus' };
+  const STATE_HINT = { on: 'wird überall gefunden und geschützt',
+    columns: 'wird nur in Tabellenspalten geschützt, deren Überschrift dazu passt',
+    off: 'wird nicht mehr erkannt und nicht mehr geschützt' };
+  const COLUMN_EXAMPLE = { PERSON: 'Name', ORGANIZATION: 'Firma', LOCATION: 'Ort', STREET_ADDRESS: 'Adresse', DATE_OF_BIRTH: 'Geburtsdatum' };
   const DECISION = { confirmed: 'maskieren', once: 'nur in diesem Chat maskieren', false_positive: 'Fehlalarm',
     once_false_positive: 'Fehlalarm nur in diesem Chat', reset: 'zurückgesetzt' };
   const RATING = { confirmed: 'maskieren, gemerkt', once: 'nur in diesem Chat', false_positive: 'Fehlalarm',
@@ -41,7 +55,8 @@
     version: 'Version', failures: 'Fehlversuche', seconds: 'Sekunden', scope: 'Geltung', what: 'Was', values: 'Einträge',
     action: 'Aktion', entity_type: 'Art des Werts', decision: 'Entscheidung', before: 'Vorher', sessions: 'Chats',
     older_than_days: 'Älter als (Tage)', level: 'Stufe', team: 'Team', voters: 'Stimmen (Nutzer-IDs)',
-    votes_free: 'Stimmen Fehlalarm (Nutzer-IDs)', votes_mask: 'Stimmen maskieren (Nutzer-IDs)', user: 'Nutzer-ID', name: 'Kennung' };
+    votes_free: 'Stimmen Fehlalarm (Nutzer-IDs)', votes_mask: 'Stimmen maskieren (Nutzer-IDs)', user: 'Nutzer-ID', name: 'Kennung',
+    after: 'Nachher', by: 'Von' };
   const LEVEL = { global: 'für alle', team: 'für ein Team', user: 'für einen Nutzer', chat: 'für einen Chat', session: 'für einen Chat' };
   const HOW = { bestand: 'Bestand', rule: 'aus Stimmen abgeleitet', admin: 'von der Verwaltung gesetzt' };
   const ACTION = { chat_deleted: 'Chat gelöscht', decision_changed: 'Entscheidung geändert', decision_deleted: 'Entscheidung gelöscht',
@@ -310,6 +325,11 @@
         parts.push((d.entity_type || '') + ' · Fehlalarm ' + (d.level === 'team' ? 'für Team ' + (d.team || d.scope || '?') : 'für alle'));
         if (d.voters) parts.push('Stimmen von Nutzer ' + d.voters.join(', '));
         if (d.votes_mask && d.votes_mask.length) parts.push('Gegenstimme von Nutzer ' + d.votes_mask.join(', '));
+        break;
+      case 'type_state':
+        parts.push((TYPE_NAME[d.entity_type] || d.entity_type || '') + ': ' + (STATE_NAME[d.before] || d.before || '?') + ' → '
+          + (STATE_NAME[d.after] || d.after || '?'));
+        if (d.by) parts.push('von ' + d.by);
         break;
       case 'gui_action':
         parts.push(ACTION[d.action] || d.action || '');
@@ -955,6 +975,71 @@
     return load();
   }
 
+  // ---- which kinds of values are found and protected ----------------------------------
+
+  function viewTypes(root) {
+    const token = shown;
+    const problem = h('div');
+    const body = h('div');
+    add(root, [h('h1', {}, 'Arten'),
+      h('p', {}, 'Hier legen Sie fest, welche Arten von Werten der Dienst findet und schützt. Eine Änderung gilt sofort für alle neuen Anfragen.'),
+      h('p', { class: 'dim' }, 'Schon geschützte Werte bleiben gespeichert. Wird eine Art wieder eingeschaltet, werden ihre Werte wieder geschützt.'),
+      problem, body]);
+
+    function draw(data) {
+      const states = data.states || {};
+      fill(body, h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Art'), h('th', {}, 'Einstellung'), h('th', {}, 'Bedeutung'))),
+        h('tbody', {}, (data.types || []).map((entry) => {
+          const choice = h('select', { 'aria-label': 'Einstellung für ' + (TYPE_NAME[entry.entity_type] || entry.entity_type),
+            onchange: () => change(entry, choice.value, choice, states) },
+          entry.allowed.map((state) => h('option', { value: state, selected: state === entry.state }, STATE_NAME[state] || state)));
+          return h('tr', { class: entry.state === 'off' ? 'warn' : '' },
+            h('td', {}, TYPE_NAME[entry.entity_type] || entry.entity_type),
+            h('td', {}, choice),
+            h('td', { class: entry.state === 'on' ? 'dim' : '' }, (STATE_HINT[entry.state] || '')
+              + (entry.state === 'columns' && COLUMN_EXAMPLE[entry.entity_type] ? ', etwa »' + COLUMN_EXAMPLE[entry.entity_type] + '«' : '')));
+        })))));
+    }
+
+    async function change(entry, state, choice, states) {
+      const name = TYPE_NAME[entry.entity_type] || entry.entity_type;
+      if (state === 'off' || (state === 'columns' && entry.state === 'on')) {
+        const off = Object.entries(states).filter(([type, now]) => (type === entry.entity_type ? state : now) === 'off').length;
+        const total = Object.keys(states).length;
+        const lines = state === 'off'
+          ? ['»' + name + '« wird dann nicht mehr erkannt und nicht mehr geschützt. Werte dieser Art gehen ungeschützt an Cloud-Modelle.',
+            'Danach sind ' + off + ' von ' + total + ' Arten aus.']
+          : ['»' + name + '« wird dann nur noch in Tabellenspalten geschützt. Im übrigen Text gehen Werte dieser Art ungeschützt an Cloud-Modelle.'];
+        if (!(await ask(state === 'off' ? '»' + name + '« ausschalten?' : '»' + name + '« nur in Tabellenspalten?', lines,
+          state === 'off' ? 'Ausschalten' : 'Nur in Tabellenspalten'))) {
+          choice.value = entry.state;
+          return;
+        }
+      }
+      fill(problem);
+      try {
+        const data = await api('types/change', { method: 'POST', body: { entity_type: entry.entity_type, state } });
+        if (token === shown) draw(data);
+      } catch (error) {
+        if (token === shown) {
+          choice.value = entry.state;
+          fill(problem, failure(error));
+        }
+      }
+    }
+
+    const load = async () => {
+      try {
+        const data = await api('types');
+        if (token === shown) draw(data);
+      } catch (error) {
+        if (token === shown) fill(body, failure(error, load));
+      }
+    };
+    return load();
+  }
+
   function viewDiary(root, params) {
     add(root, h('h1', {}, 'Protokoll'));
     const list = h('div');
@@ -965,7 +1050,7 @@
 
   // ---- frame ------------------------------------------------------------------------
 
-  const PAGES = [['uebersicht', 'Übersicht'], ['chats', 'Chats'], ['fehler', 'Fehler'], ['entscheidungen', 'Entscheidungen'], ['protokoll', 'Protokoll']];
+  const PAGES = [['uebersicht', 'Übersicht'], ['chats', 'Chats'], ['fehler', 'Fehler'], ['entscheidungen', 'Entscheidungen'], ['arten', 'Arten'], ['protokoll', 'Protokoll']];
   let main = null;
   let links = {};
 
@@ -1004,6 +1089,7 @@
     else if (page === 'vorgang' && argument) viewRequest(main, argument);
     else if (page === 'entscheidungen') viewDecisions(main, params);
     else if (page === 'protokoll') viewDiary(main, params);
+    else if (page === 'arten') viewTypes(main);
     else viewOverview(main);
   }
 

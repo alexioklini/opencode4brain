@@ -4,44 +4,150 @@ No Presidio or spaCy in here, so the vault logic can be tested without the model
 """
 from __future__ import annotations
 
+import contextlib
 import html
 import functools
 import os
 import re
+import threading
 
 import cologne_phonetics
 import jellyfish
 import phonenumbers
 
-# Types that are neither found nor masked (1.9.0): places caused far more needless questions than
-# they protected. PII_VAULT_OFF_ENTITIES, comma-separated; empty: every type is on again.
-# Types found only as a table column (»Firma«, »Lieferant«), never in free text:
-# PII_VAULT_COLUMN_ONLY_ENTITIES. Stored values are kept either way; switched on again, they
-# are found and masked as before.
+# Which types are found and masked (1.9.0; set in the web GUI since 1.10.0, stored in the vault):
+#   on       found and masked everywhere
+#   columns  found only as a table column (»Firma«, »Lieferant«), never in free text
+#   off      neither found nor masked
+# The environment gives the starting values, as long as the administration has stored none for a
+# type: PII_VAULT_OFF_ENTITIES (default LOCATION), PII_VAULT_COLUMN_ONLY_ENTITIES (default
+# ORGANIZATION), PII_VAULT_EXTRA_ENTITIES for the optional types (URL, IP_ADDRESS: off unless named).
+# Stored values are kept either way; switched on again, they are found and masked as before.
+TYPES = (
+    "PERSON", "ORGANIZATION", "LOCATION", "STREET_ADDRESS", "EMAIL_ADDRESS", "PHONE_NUMBER", "DATE_OF_BIRTH",
+    "IBAN_CODE", "BIC_CODE", "CREDIT_CARD", "AT_SVNR", "AT_DE_UID", "AT_DE_COMPANY_REG", "AT_DE_TAX_ID",
+    "PASSPORT_ID", "CUSTOMER_ID", "ISIN", "API_KEY", "DB_URI", "URL", "IP_ADDRESS",
+)
+# Types that a table column can carry by its header (structured.HINTS): »nur in Tabellenspalten« is offered for them.
+COLUMN_TYPES = frozenset({"PERSON", "ORGANIZATION", "LOCATION", "STREET_ADDRESS", "DATE_OF_BIRTH"})
+# Rarely personal, flooding every web page and log: off unless switched on.
+OPTIONAL_TYPES = frozenset({"URL", "IP_ADDRESS"})
+STATES = ("on", "columns", "off")
+
+
 def _env_types(name: str, default: str) -> frozenset:
     raw = os.environ.get(name)
     return frozenset(part.strip().upper() for part in (default if raw is None else raw).split(",") if part.strip())
 
 
+# The state of this process. OFF_ENTITIES: types of the standard set switched off;
+# COLUMN_ONLY_ENTITIES: found only as a table column; OPTIONAL_ON: optional types switched on.
 OFF_ENTITIES = _env_types("PII_VAULT_OFF_ENTITIES", "LOCATION")
 COLUMN_ONLY_ENTITIES = _env_types("PII_VAULT_COLUMN_ONLY_ENTITIES", "ORGANIZATION") - OFF_ENTITIES
+OPTIONAL_ON = _env_types("PII_VAULT_EXTRA_ENTITIES", "") & OPTIONAL_TYPES - OFF_ENTITIES
+
+# A detection process works on what the main process sends along with each piece (workers.py):
+# held per thread while that piece is searched, so two pieces of different settings never mix.
+_local = threading.local()
+
+
+def current() -> tuple:
+    """The settings in force for this thread, as plain sorted tuples (they travel to the workers)."""
+    held = getattr(_local, "types", None)
+    if held is not None:
+        return held
+    return (tuple(sorted(OFF_ENTITIES)), tuple(sorted(COLUMN_ONLY_ENTITIES - OFF_ENTITIES)),
+            tuple(sorted(OPTIONAL_ON - OFF_ENTITIES)))
+
+
+@contextlib.contextmanager
+def using(types):
+    """Works with `types` (from current()) in this thread; None: with the settings of the process."""
+    before = getattr(_local, "types", None)
+    _local.types = tuple(tuple(part) for part in types) if types is not None else None
+    try:
+        yield
+    finally:
+        _local.types = before
 
 
 def type_off(entity_type: str) -> bool:
     """Not found and not masked anywhere."""
-    return entity_type in OFF_ENTITIES
+    off, _, optional_on = current()
+    return entity_type in off or (entity_type in OPTIONAL_TYPES and entity_type not in optional_on)
+
+
+def column_only(entity_type: str) -> bool:
+    """Found only as a table column."""
+    off, columns, _ = current()
+    return entity_type in columns and entity_type not in off
 
 
 def free_text_off(entity_type: str) -> bool:
     """Not found in free text: off, or found only as a table column."""
-    return entity_type in OFF_ENTITIES or entity_type in COLUMN_ONLY_ENTITIES
+    return type_off(entity_type) or column_only(entity_type)
+
+
+def tag_of(types) -> str:
+    """What the remembered findings of a piece depend on besides the rules; "" for the old behaviour
+    (everything on, the optional types off). Unchanged from 1.9.0 for the same settings."""
+    off, columns, optional_on = types
+    if not off and not columns and not optional_on:
+        return ""
+    return ("|off=" + ",".join(sorted(off)) + "|col=" + ",".join(sorted(set(columns) - set(off)))
+            + ("|opt=" + ",".join(sorted(optional_on)) if optional_on else ""))
 
 
 def types_tag() -> str:
-    """What the remembered findings of a piece depend on besides the rules; "" for the old behaviour."""
-    if not OFF_ENTITIES and not COLUMN_ONLY_ENTITIES:
-        return ""
-    return "|off=" + ",".join(sorted(OFF_ENTITIES)) + "|col=" + ",".join(sorted(COLUMN_ONLY_ENTITIES - OFF_ENTITIES))
+    return tag_of(current())
+
+
+def state_of(entity_type: str) -> str:
+    return "off" if type_off(entity_type) else "columns" if column_only(entity_type) else "on"
+
+
+def states() -> dict[str, str]:
+    """Every type the service knows, with its state: on | columns | off."""
+    return {entity_type: state_of(entity_type) for entity_type in TYPES}
+
+
+def allowed(entity_type: str) -> tuple[str, ...]:
+    """The states a type can be set to."""
+    if entity_type not in TYPES:
+        return ()
+    return STATES if entity_type in COLUMN_TYPES else ("on", "off")
+
+
+def apply(changes: dict[str, str]) -> dict[str, str]:
+    """Sets the state of some types for this process (from the vault's table, or an
+    administrator's change). The others stay as they are. Returns the states afterwards."""
+    global OFF_ENTITIES, COLUMN_ONLY_ENTITIES, OPTIONAL_ON
+    off, columns, optional_on = set(OFF_ENTITIES), set(COLUMN_ONLY_ENTITIES), set(OPTIONAL_ON)
+    for entity_type, state in changes.items():
+        if state not in allowed(entity_type):
+            continue
+        off.discard(entity_type)
+        columns.discard(entity_type)
+        optional_on.discard(entity_type)
+        if entity_type in OPTIONAL_TYPES:
+            if state == "on":
+                optional_on.add(entity_type)
+        elif state == "off":
+            off.add(entity_type)
+        elif state == "columns":
+            columns.add(entity_type)
+    OFF_ENTITIES, COLUMN_ONLY_ENTITIES, OPTIONAL_ON = frozenset(off), frozenset(columns - off), frozenset(optional_on)
+    return states()
+
+
+def off_standard() -> list[str]:
+    """`off` of /health: the types of the standard set switched off (the optional ones are off
+    unless switched on, as ever; `states` names them)."""
+    return sorted(t for t in TYPES if t not in OPTIONAL_TYPES and type_off(t))
+
+
+def column_only_list() -> list[str]:
+    return sorted(t for t in TYPES if column_only(t))
 
 
 TOKEN_RE = re.compile(r"\[\[([A-Z][A-Z_]*?)_(\d+)(?:v(\d+))?\]\]")

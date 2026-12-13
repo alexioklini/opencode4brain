@@ -6,8 +6,10 @@ process loads the models itself and searches the pieces of text it is handed, on
 the main process keeps the vault, the database and the caches and loads no model at all.
 
 Processes are started with "spawn" on every platform (Windows knows nothing else): nothing is
-inherited, and all that travels are texts in and findings out. Each process has a pipe of its
-own: one that dies takes nothing with it but the pieces it was working on, and those are given
+inherited, and all that travels are texts in and findings out – and with each text the settings
+of the types (which are found, normalize.current()): the web GUI changes them in the main process
+only, and every piece is searched with the settings of the request it belongs to. Each process has a
+pipe of its own: one that dies takes nothing with it but the pieces it was working on, and those are given
 to another.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ STRUCTURE = "structure:"   # a task whose mode starts like this asks for the tab
 
 def _work(pipe, threads: int) -> None:
     """A worker process: loads the models, then searches pieces on `threads` threads."""
+    from . import normalize as nz
     from .detect import Detector
     try:
         detector = Detector()
@@ -37,15 +40,10 @@ def _work(pipe, threads: int) -> None:
                     task = pipe.recv()
                 except (EOFError, OSError):
                     return
-            number, text, mode = task
+            number, text, mode, types = task
             try:
-                if mode.startswith(STRUCTURE):
-                    # The tables of a text (structured.analyze): the plan travels back as it is.
-                    from . import structured
-                    _, how, strict = mode.split(":")
-                    answer = (number, structured.analyze(text, detector, how, strict == "1"), None)
-                else:
-                    answer = (number, [(f.entity_type, f.text, f.score, f.context) for f in detector._piece(text, mode, None)], None)
+                with nz.using(types):
+                    answer = (number, search(text, mode), None)
             except BaseException as error:  # noqa: BLE001
                 answer = (number, None, f"{type(error).__name__}: {error}")
             with writing:
@@ -53,6 +51,14 @@ def _work(pipe, threads: int) -> None:
                     pipe.send(answer)
                 except (BrokenPipeError, OSError):
                     return
+
+    def search(text, mode):
+        if mode.startswith(STRUCTURE):
+            # The tables of a text (structured.analyze): the plan travels back as it is.
+            from . import structured
+            _, how, strict = mode.split(":")
+            return structured.analyze(text, detector, how, strict == "1")
+        return [(f.entity_type, f.text, f.score, f.context) for f in detector._piece(text, mode, None)]
 
     pool = [threading.Thread(target=loop, daemon=True) for _ in range(max(1, threads) - 1)]
     for thread in pool:
@@ -68,7 +74,7 @@ class _Worker:
         self.process.start()
         far.close()
         self.sending = threading.Lock()
-        self.busy: dict[int, list] = {}      # number -> entry [event, findings, error, text, mode, tries]
+        self.busy: dict[int, list] = {}      # number -> entry [event, findings, error, text, mode, tries, types]
         self.ready = threading.Event()
         self.failed: str | None = None
         self.alive = True
@@ -148,12 +154,17 @@ class Workers:
             worker.busy[number] = entry
         try:
             with worker.sending:
-                worker.pipe.send((number, entry[3], entry[4]))
+                worker.pipe.send((number, entry[3], entry[4], entry[6]))
         except (BrokenPipeError, OSError):
             pass   # its reader notices and hands the piece on
 
-    def piece(self, text: str, mode: str) -> list[tuple]:
-        entry = [threading.Event(), None, None, text, mode, 0]
+    def piece(self, text: str, mode: str, types=None) -> list[tuple]:
+        """`types`: the settings of the types to search with (normalize.current()); None: those of
+        this process at this moment."""
+        if types is None:
+            from . import normalize as nz
+            types = nz.current()
+        entry = [threading.Event(), None, None, text, mode, 0, types]
         self._hand(entry)
         if not entry[0].wait(self.timeout):
             raise RuntimeError("Ein Erkennungsprozess hat nicht geantwortet")
@@ -161,9 +172,9 @@ class Workers:
             raise RuntimeError("Erkennung gescheitert: " + entry[2])
         return entry[1]
 
-    def structure(self, text: str, mode: str, strict: bool):
+    def structure(self, text: str, mode: str, strict: bool, types=None):
         """structured.analyze(text, detector, mode, strict), run in a worker process."""
-        return self.piece(text, f"{STRUCTURE}{mode}:{int(bool(strict))}")
+        return self.piece(text, f"{STRUCTURE}{mode}:{int(bool(strict))}", types)
 
     def close(self) -> None:
         with self.lock:

@@ -122,6 +122,11 @@ class DecisionRef(BaseModel):
     id: int
 
 
+class TypeChange(BaseModel):
+    entity_type: str = Field(min_length=1, max_length=64)
+    state: str = Field(max_length=20)
+
+
 # ---- helpers ------------------------------------------------------------------------
 
 def utc_text(moment: datetime) -> str:
@@ -749,6 +754,21 @@ def mount(app: FastAPI, engine, directory: Path, clock=time.time) -> Gui:
             raise HTTPException(status_code=404, detail="Diese Spaltenregel gibt es nicht mehr")
         gui.note("gui_action", "", request, action="column_rule_widened")
         return {"status": "ok"}
+
+    # ---- which types are found (1.10.0) ------------------------------------------------
+
+    @api.get("/types", dependencies=signed_in)
+    def type_settings():
+        return engine.type_settings()
+
+    @api.post("/types/change", dependencies=acting)
+    def change_type(body: TypeChange, request: Request):
+        """One type on, only in table columns, or off; holds at once for new requests."""
+        try:
+            return engine.set_type_states({body.entity_type: body.state}, by="Weboberfläche " + client_address(request),
+                                          request_id=getattr(request.state, "request_id", ""))
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error))
 
     app.include_router(api)
     return gui

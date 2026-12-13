@@ -114,6 +114,10 @@ CREATE TABLE IF NOT EXISTS column_members (
     session_id TEXT NOT NULL, entity_type TEXT NOT NULL, norm_key TEXT NOT NULL,
     header TEXT NOT NULL, table_mark TEXT NOT NULL, label TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (session_id, entity_type, norm_key));
+-- Which types are found and masked (1.10.0, set in the web GUI): on | columns | off. A type
+-- without a row has the starting value of the environment (normalize.py).
+CREATE TABLE IF NOT EXISTS type_states (entity_type TEXT PRIMARY KEY, state TEXT NOT NULL,
+    changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, changed_by TEXT NOT NULL DEFAULT '');
 """
 
 # Everything a chat's texts were found to hold is noted once (table `findings`), with how it was
@@ -372,6 +376,26 @@ class Store:
                                    (*values, max(1, min(int(limit), 1000)))).fetchall()
         return [{"id": r[0], "ts": r[1], "session_id": r[2], "kind": r[3], "request_id": r[4], "duration_ms": r[5],
                  "data": json.loads(r[6] or "{}")} for r in rows]
+
+    # ---- which types are found (1.10.0) ----
+
+    def type_states(self) -> dict[str, str]:
+        """The states the administration stored, by type (types without one: not listed)."""
+        with self.lock:
+            return dict(self.db.execute("SELECT entity_type, state FROM type_states").fetchall())
+
+    def set_type_states(self, changes: dict[str, str], by: str = "") -> None:
+        """Stores states, written at once: never left open for the next request (1.8.1)."""
+        with self.lock:
+            try:
+                self.db.executemany(
+                    "INSERT INTO type_states (entity_type, state, changed_by) VALUES (?,?,?) ON CONFLICT(entity_type) DO UPDATE "
+                    "SET state=excluded.state, changed_by=excluded.changed_by, changed_at=CURRENT_TIMESTAMP",
+                    [(entity_type, state, by) for entity_type, state in changes.items()])
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
 
     # ---- whose chat it is (the users live in the router; here only their id and name) ----
 
@@ -774,7 +798,9 @@ class SessionVault:
     def _load(self) -> None:
         db = self.store.db
         born: set = set()
-        if nz.COLUMN_ONLY_ENTITIES:
+        # The settings of the types this vault was read with: when they change, the engine reads it anew.
+        self.types = nz.types_tag()
+        if nz.current()[1]:
             # What came from a table column: noted as a column's value, or written in its cells.
             born = set(db.execute("SELECT entity_type, norm_key FROM column_members WHERE session_id=?", (self.session_id,)))
             born |= {("#", etype, idx) for etype, idx in db.execute(
@@ -784,7 +810,7 @@ class SessionVault:
                 "ORDER BY entity_type, idx", (self.session_id,)):
             entity = Entity(etype, idx, norm_key, status, origin, extra)
             hidden = nz.type_off(etype) or (
-                etype in nz.COLUMN_ONLY_ENTITIES and (etype, norm_key) not in born and ("#", etype, idx) not in born
+                nz.column_only(etype) and (etype, norm_key) not in born and ("#", etype, idx) not in born
                 and (created or "") >= COLUMN_MEMBERS_SINCE)
             self._adopt(entity, hidden)
         for etype, idx, surface, scope in db.execute(
@@ -996,7 +1022,7 @@ class SessionVault:
             return None
         db = self.store.db
         entity = self.find(clean, entity_type)
-        if entity is None and entity_type in nz.COLUMN_ONLY_ENTITIES:
+        if entity is None and nz.column_only(entity_type):
             return None   # found only as a table column: not taken in from free text (1.9.0)
         changed = False
         if entity is None:

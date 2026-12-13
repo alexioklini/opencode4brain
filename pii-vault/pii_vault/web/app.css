@@ -68,6 +68,7 @@ tr.click:hover td { background: var(--panel); }
 tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 tr.warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 tr.detail td { background: var(--panel); padding: .5rem .8rem .7rem; }
+td select { min-width: 14rem; }
 td.wide { min-width: 18rem; word-break: break-word; }
 td.id { font-family: var(--mono); font-size: .9em; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty, .failure { padding: .9rem 1rem; border: 1px dashed var(--line); border-radius: 4px; color: var(--dim); }

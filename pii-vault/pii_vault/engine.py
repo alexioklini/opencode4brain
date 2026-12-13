@@ -174,6 +174,11 @@ class Engine:
         # stand in a text.
         self.kept_lists = Cache(16)
         self.kept_spans = Cache(50_000)
+        # Which types are found (1.10.0): what the administration stored holds over the starting
+        # values of the environment.
+        stored = store.type_states()
+        if stored:
+            nz.apply(stored)
 
     @property
     def lock(self):
@@ -181,6 +186,13 @@ class Engine:
 
     def vault(self, session_id: str) -> SessionVault:
         vault = self.vaults.get(session_id)
+        if vault is not None and vault.types != nz.types_tag() and not any(
+                review.session_id == session_id and review.state == "open" for review in self.reviews.values()):
+            # The types were switched since this chat was read (1.10.0): read anew, so that values
+            # of a type switched off are hidden and those of one switched on come back. A chat
+            # waiting for a review keeps its vault until the review is over.
+            del self.vaults[session_id]
+            vault = None
         if vault is None:
             vault = self.vaults[session_id] = SessionVault(self.store, session_id)
             if len(self.vaults) > self.max_chats:
@@ -232,9 +244,13 @@ class Engine:
             mode = "fast"
         stats: dict = {}
 
+        types = nz.current()
+
         def work(gate):
             # Free text: types switched off, or found only as a table column, are no finding (1.9.0).
-            return [found for found in search(gate) if not nz.free_text_off(found.entity_type)]
+            # The settings of the moment the request came hold for all of its search (1.10.0).
+            with nz.using(types):
+                return [found for found in search(gate) if not nz.free_text_off(found.entity_type)]
 
         def search(gate):
             if pieces:
@@ -251,7 +267,8 @@ class Engine:
                 return self.detector.analyze(text, mode)
 
         # A reduced search is not kept for the whole text: once its pieces are known, it is searched in full.
-        return self._once(self.detections, (mode, digest(text)), work, timing, keep=lambda: not stats.get("reduced"))
+        return self._once(self.detections, (mode, digest(text), nz.tag_of(types)), work, timing,
+                          keep=lambda: not stats.get("reduced"))
 
     # ---- texts sent ahead ----------------------------------------------------------
 
@@ -381,8 +398,10 @@ class Engine:
         text alone and is kept for all chats. None: nothing but plain text."""
         if mode == "full" and len(text) > self.max_full_chars:
             mode = "fast"
+        types = nz.current()
+
         def work(gate):
-            with gate:   # a sample of each column goes through the detector
+            with gate, nz.using(types):   # a sample of each column goes through the detector
                 # A large table takes a processor for a good part of a second. With detection
                 # processes it is analysed there, beside this process instead of inside it:
                 # several users reading tables in the same moment then do not wait in one line.
@@ -391,7 +410,7 @@ class Engine:
                     return workers.structure(text, mode, strict) or False
                 return structured.analyze(text, self.detector if mode in ("full", "fast") else None, mode, strict) or False
 
-        found = self._once(self.structures, (mode, strict, digest(text)), work, timing)
+        found = self._once(self.structures, (mode, strict, digest(text), nz.tag_of(types)), work, timing)
         return found or None
 
     def _decisions(self, session_id: str, entity_type: str) -> dict[str, tuple[str, str]]:
@@ -1725,6 +1744,39 @@ class Engine:
             rows = self.store.db.execute(
                 "SELECT session_id, COUNT(*), MAX(created_at) FROM entities GROUP BY session_id ORDER BY MAX(created_at) DESC").fetchall()
             return [{"session_id": r[0], "entities": r[1], "last_value_at": r[2]} for r in rows]
+
+    # ---- which types are found (1.10.0) ---------------------------------------------
+
+    def type_settings(self) -> dict:
+        """Every type with its state, the states it can take and whether it was set by the
+        administration (else the starting value of the environment holds)."""
+        stored = self.store.type_states()
+        states = nz.states()
+        return {"states": states, "types": [{"entity_type": entity_type, "state": state, "allowed": list(nz.allowed(entity_type)),
+                                             "stored": entity_type in stored} for entity_type, state in states.items()]}
+
+    def set_type_states(self, changes: dict[str, str], by: str = "", request_id: str = "") -> dict:
+        """Sets the state of some types; holds for every request from now on, without a restart.
+        Nothing stored is deleted: a type switched on again finds and masks its values as before.
+        Raises ValueError for an unknown type or a state it cannot take."""
+        for entity_type, state in changes.items():
+            if entity_type not in nz.TYPES:
+                raise ValueError("unbekannte Art: " + str(entity_type)[:64])
+            if state not in nz.allowed(entity_type):
+                raise ValueError("Zustand »%s« gibt es für %s nicht" % (str(state)[:20], entity_type))
+        with self.lock:
+            before = nz.states()
+            changed = {entity_type: state for entity_type, state in changes.items() if before.get(entity_type) != state}
+            if changed:
+                self.store.set_type_states(changed, by)
+                after = nz.apply(changed)
+                # What was masked or read for a chat with the old settings is void (vaults are read
+                # anew on their next use, the caches are keyed by the settings).
+                self.global_epoch += 1
+                for entity_type, state in changed.items():
+                    self.store.event("type_state", request_id=request_id, entity_type=entity_type, before=before[entity_type],
+                                     after=after[entity_type], by=by)
+        return self.type_settings()
 
     def stats(self) -> dict:
         with self.lock:
