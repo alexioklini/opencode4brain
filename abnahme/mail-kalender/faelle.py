@@ -929,6 +929,23 @@ def p_schreiben(app, rep, fall, job):
     return numbers
 
 
+def brain_mail_output(chat):
+    """The output of every shell call that ran brain-mail, joined – not the skill's text, not the answer."""
+    out = []
+    for t in M.turns(chat):
+        for msg in t["assistant"]:
+            for p in M.parts(msg):
+                if p.get("type") != "tool" or (p.get("name") or p.get("tool")) not in ("shell", "bash"):
+                    continue
+                st = p.get("state") or {}
+                if "brain-mail" not in str((st.get("input") or {}).get("command") or ""):
+                    continue
+                out += [c.get("text", "") for c in st.get("content") or [] if isinstance(c, dict)]
+                if isinstance(st.get("output"), str):
+                    out.append(st["output"])
+    return "\n".join(out)
+
+
 def p_direkt(app, rep, fall, job):
     """The direct send. »gelistet«: brain-mail sent at once (»direkt«), no approval window, the mail
     with the case's code is in the test mailbox's inbox with the attachment byte for byte; skipped
@@ -947,7 +964,9 @@ def p_direkt(app, rep, fall, job):
     cmds = [c["command"] for c in chatfall.shell_calls(M, job["chat"])]
     itself = [c for c in cmds if re.search(r"\bausgang\s+senden\b", c)]
     rep.check("Modell sendet nicht selbst", "nie »ausgang senden«", "%d mal" % len(itself) if itself else "nie", not itself)
-    text = chatfall.all_text(M, job["chat"])
+    # only what brain-mail printed: the skill's own text (loaded into the chat) says »"freigabe":"wartet" = a
+    # window opens« – in the whole chat that matched every time (win-test, beta 135: »erwartet ja, ist ja«)
+    text = brain_mail_output(job["chat"])
     direct = bool(re.search(r'"direkt"\s*:\s*true', text))
     waited = bool(re.search(r'"freigabe"\s*:\s*"wartet"', text))
     if st["art"] != "gelistet":

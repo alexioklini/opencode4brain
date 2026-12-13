@@ -768,6 +768,21 @@ class DirectSend(Judging):
                                            "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"], "sha256": st["sha256"]}]}, keyed=False)
         self.assertTrue(any("Schlüssel des Routers" in r for r in rep.reasons), rep.reasons)
 
+    def test_the_skill_text_in_the_chat_is_no_waiting_draft(self):
+        # SKILL.md says »"freigabe":"wartet" = a window opens«; loaded into the chat it must not count (beta 135)
+        turns = self.turns
+        def with_skill(output, command):
+            t = turns(output, command)
+            skill = {"type": "tool", "name": "skill", "state": {"status": "completed", "input": {"id": "mail-kalender"},
+                     "content": [{"type": "text", "text": 'Answers: `"gesendet":true` = sent. `"freigabe":"wartet"` = a window opens'}]}}
+            t[0]["assistant"][0]["content"].insert(0, skill)
+            return t
+        self.turns = with_skill
+        rep, _, _ = self.judge('{"ok": true, "gesendet": true, "direkt": true, "art": "mail-neu", "empfaenger": 1}',
+                               lambda st: {"ok": True, "gefunden": True, "gesendet": True,
+                                           "anhaenge": [{"name": st["anhang"], "groesse": st["groesse"], "sha256": st["sha256"]}]})
+        self.assertEqual(rep.reasons, [])
+
     def test_covered_as_brain_mail(self):
         entries = [{"art": "domain", "wert": "firma.example"}, {"art": "domain", "wert": "*.bank.example"},
                    {"art": "adresse", "wert": "max@partner.example"}]
