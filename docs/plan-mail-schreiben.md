@@ -62,28 +62,50 @@ Ausgang liegt unter `<Cache>/opencode4brain/mail/ausgang/<id>.json` (Modus 600, 
 
 ## 4. Freigabeliste im Router (Vertrag)
 
-Der Router-Code liegt nicht in diesem Repo; hier ist nur die Client-Seite (`freigabeliste.go`). Der
-Router muss Folgendes anbieten (noch nicht gebaut, nichts am Live-Router geändert):
+Client-Seite: `freigabeliste.go`. Router-Seite: Branch `mail-freigabeliste` im Router-Repo
+(Tabelle `mail_allow` mit Audit-Log, Endpunkte unten, Seite »Mail-Freigabeliste« im Router-GUI).
 
-**Lesen (Gerät):** `GET /v1/mail/freigabeliste`, Header `Authorization: Bearer <Geräteschlüssel>`
-(`<config>/llmrouter.key`) und `x-user-token: <Nutzerschlüssel>` (`<config>/nutzer.key`).
+**Lesen (Gerät):** `GET https://<Router>/v1/mail/freigabeliste`, Header `Authorization: Bearer
+<Geräteschlüssel>` (`<config>/llmrouter.key`) und `x-user-token: <Nutzerschlüssel>`
+(`<config>/nutzer.key`).
 
 ```json
-{"eintraege": [{"art": "domain", "wert": "firma.at"},
-               {"art": "adresse", "wert": "partner@kanzlei.at"},
-               {"art": "domain", "wert": "*.firma.at"}],
+{"eintraege": [{"art": "domain", "wert": "firma.example"},
+               {"art": "adresse", "wert": "partner@kanzlei.example", "team": "7"},
+               {"art": "domain", "wert": "*.firma.example"}],
  "stand": "2026-12-13T10:00:00Z"}
 ```
 
-- Wirksam ist die Vereinigung aus den **globalen** Einträgen und denen **aller Teams des Nutzers**
-  (Tabellen `teams`, `team_members`). Ein unbekannter Nutzer: `401`.
+- Wirksam ist die Vereinigung aus den **globalen** Einträgen (ohne `team`) und denen **aller Teams
+  des Nutzers** (mit `team`). Ein unbekannter Nutzer: `401`.
 - `domain`: die Adresse endet genau auf `@wert`; `*.wert` nur für Unterdomänen, nicht für `wert`
   selbst. `adresse`: genau diese Adresse. Groß-/Kleinschreibung egal.
 - brain-mail fragt bei jedem Senden neu (6 s), speichert nichts und **schließt bei jedem Fehler**:
-  keine Liste, nicht erreichbar, kaputt → alles wartet auf das Fenster.
+  keine Liste, nicht erreichbar, nicht gültig → alles wartet auf das Fenster.
 
-**Pflegen (nur Router-Admin):** unter der Admin-API (`router/api/admin.py`, Präfix `/admin`, Sitzung
-des Admins):
+**Wer die Liste liefern darf.** Das Modell kann `llmrouter.url`, `nutzer.key`, `llmrouter.key` und
+die Umgebung von brain-mail schreiben. Deshalb:
+
+- Die erlaubten Router stehen **im Programm**: `build.mjs` übernimmt `BRAIN_MAIL_ROUTER`
+  (`https://host[:port]`, mehrere mit Komma) als `-X main.routerOrigins=…`, so wie die Version.
+  Ohne diese Angabe bricht der Bau ab; `--ohne-router` baut ein Programm, das nie direkt sendet.
+- `llmrouter.url` muss genau einen dieser Router nennen (Schema, Host, Port), sonst gilt »keine
+  Liste«. Nur HTTPS; ein Gerät mit `http://…:8424/v1` im LAN sendet nie direkt.
+- Normale Zertifikatsprüfung des Systems (Schlüsselbund bzw. Windows-Zertifikatsspeicher), keine
+  Weiterleitung wird verfolgt (auch nicht zum selben Host).
+- Gefälschte Schlüssel nützen nichts: der echte Router weist sie ab (`401` → keine Liste).
+
+**Zu weite Listen** weist brain-mail als Ganzes ab (Grund »ungueltig«, alles wartet):
+
+- ein `*` ohne Domäne oder an anderer Stelle als vorne (`*.`), ein `*` in einer Adresse;
+- eine Domäne, die eine öffentliche Endung ist, mit oder ohne `*.` (`com`, `co.uk`, `co.at`,
+  `github.io` – Public Suffix List aus `golang.org/x/net/publicsuffix`);
+- eine Freemail-Domäne als Domäne (`gmail.com`, `gmx.at`, `outlook.com` … Liste `freeMail`); eine
+  einzelne Adresse dort ist erlaubt;
+- mehr als **N = 50** Einträge in einer Liste (die globale zählt als eine, jede Teamliste als eine;
+  `maxPerList`). Der Router speichert nicht mehr als 50 je Liste.
+
+**Pflegen (nur Router-Admin):** unter der Admin-API (Präfix `/admin`, Sitzung des Admins):
 
 ```
 GET    /admin/mail/freigabeliste                 → {"global": [...], "teams": {"<team_id>": [...]}}
@@ -91,10 +113,27 @@ PUT    /admin/mail/freigabeliste/global          ← {"eintraege": [...]}
 PUT    /admin/mail/freigabeliste/teams/<team_id> ← {"eintraege": [...]}
 ```
 
-Vorschlag Tabelle `mail_allow (id, team_id NULL = global, art, wert, created_at, created_by)`, Prüfung
-beim Speichern (Domäne nach RFC 1035, Adresse mit genau einem `@`, keine Freemail-Domänen ohne
-Rückfrage), jede Änderung im Audit-Log. Teamverantwortliche und Nutzer können die Liste **nicht**
-ändern. Im Router-GUI: eine Seite »Mail-Freigabeliste« je Team, ohne Fachwörter.
+Tabelle `mail_allow (id, team_id NULL = global, art, wert, created_at, created_by)`. Der Router prüft
+beim Speichern dieselben Regeln (Domäne, Adresse mit genau einem `@`, keine öffentlichen Endungen,
+keine Freemail-Domänen, höchstens 50 je Liste) und schreibt jede Änderung ins Audit-Log.
+Teamverantwortliche und Nutzer können die Liste **nicht** ändern. Im Router-GUI: Seite
+»Mail-Freigabeliste«, für alle oder je Team, ohne Fachwörter.
+
+### 4.1 Wovon das direkte Senden abhängt
+
+| Eingabe | Kann das Modell sie fälschen? |
+|---|---|
+| Erlaubte Router (`routerOrigins`) | Nein: beim Bau ins Programm geschrieben. Das Programm selbst liegt in `~/.brain-setup`; ein ausgetauschtes Programm bekäme keine Freigabe (s. u.). |
+| `llmrouter.url` | Schreibbar, aber nur wirksam, wenn es einen erlaubten Router nennt. |
+| TLS | Zertifikatsprüfung des Systems. `HTTPS_PROXY` kann die Abfrage nur scheitern lassen. `SSL_CERT_FILE` gilt unter macOS und Windows nicht. Eine eigene Stammzertifizierungsstelle verlangt dort eine Bestätigung des Nutzers (Passwort bzw. Rückfrage von Windows). |
+| `llmrouter.key`, `nutzer.key` | Lesen sperrt das Plugin (`src/zugang.js`). Ein falscher Wert führt zu `401` und damit zu keiner Liste. Mit dem echten Schlüssel liefert der Router nur die Liste dieser Person. |
+| `XDG_CONFIG_HOME` (Konfigurationsordner) | Verschiebt nur, wo die drei Dateien gelesen werden; es gilt dasselbe wie oben. |
+| Inhalt der Liste | Nur vom echten Router; nur der Router-Admin pflegt sie; zu weite Listen werden abgewiesen. |
+| Empfänger | Liest brain-mail aus Outlook bzw. Mail nach dem Auflösen (`Prepare`), nicht aus der Mail-Datei, und prüft jeden einzelnen. Offen: Eine Exchange-Verteilerliste mit einer Adresse auf der Liste zählt als eine Adresse; ihre Mitglieder sieht brain-mail nicht. |
+| Anhänge | Ordnerliste `BRAIN_MAIL_ORDNER` mit `brain-mail.key` signiert. Liegt eine Datei außerhalb oder im Ordner von brain-mail, wartet der Entwurf. |
+| Freigabe-Token (Chat) | Mit `brain-mail.key` signiert; das Modell kann den Schlüssel nicht lesen. Ohne Token läuft kein Schreibbefehl. |
+| `--entwurf` | Kann nur zum Warten führen. |
+| Eigene Programme des Modells | Ein Skript, das Outlook oder Mail selbst steuert, geht an brain-mail vorbei. Dagegen hilft nur die Mail-Sperre des Plugins (`src/postfach.js`), die solche Aufrufe in Befehlen erkennt. Das ist eine Mustererkennung, keine Garantie. |
 
 ## 5. Freigabe im Fenster
 
@@ -175,8 +214,10 @@ Ruft das Modell `ausgang zeigen <id>` auf, öffnet sich das Fenster erneut.
 
 ## 9. Offen
 
-- **Router:** Endpunkte aus Abschnitt 4 bauen, Seite im Router-GUI; erst dann ist direktes Senden
-  möglich und als Abnahmefall prüfbar.
+- **Router:** Branch `mail-freigabeliste` ausrollen; dann die Abnahmefälle `direkt-senden-*`.
+- **Geräte im LAN** (`http://…:8424/v1`) senden nie direkt; dafür braucht `llmrouter.url` die
+  HTTPS-Adresse des Routers.
+- Exchange-Verteilerlisten: Mitglieder werden nicht einzeln geprüft.
 - **Auf den VMs prüfen:** AppleScript zum Senden (Mail fragt evtl. nach Automation), Weiterleiten mit
   Anhängen in Mail, `Respond` in Outlook, Outlook-Sicherheitsabfrage »Ein Programm versucht, E-Mails
   in Ihrem Namen zu senden«.
@@ -187,7 +228,3 @@ Ruft das Modell `ausgang zeigen <id>` auf, öffnet sich das Fenster erneut.
 - »Im Postfach öffnen« statt Senden als vierte Wahl im Fenster.
 - Ergebnisse früherer Chats liegen im selben Ordner von brain-mail; die Sperre lässt den Ordner als
   Ganzes zu, solange der Skill an ist. Ein Ordner je Chat wäre enger.
-- `llmrouter.url` ist eine Datei, die das Modell schreiben könnte; ein falscher Router mit einer
-  langen Liste hieße direktes Senden. Besser: die Adresse des Routers aus der Konfiguration von
-  Brain Setup, nicht aus einer Datei im Bereich des Modells.
-- Versionen (`packages.json`, Plugin) sind noch nicht erhöht.

@@ -1,6 +1,6 @@
 {
   "program": {
-    "version": "1.2.4",
+    "version": "1.3.0",
     "note": "brain-mail (brain-mail/, Go): the user's own mail and calendar, read-only – Outlook classic over COM on Windows, Apple Mail and Calendar on the Mac, Microsoft Graph as an option; one zip per platform in the release mail-kalender-bin-v<version>, filled by build.mjs",
     "files": {
       "darwin-arm64": {

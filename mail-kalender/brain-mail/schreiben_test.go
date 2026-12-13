@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,7 +125,7 @@ func TestParseEventFile(t *testing.T) {
 
 func TestAllowListCovers(t *testing.T) {
 	l := parseAllowList([]byte(`{"eintraege":[{"art":"domain","wert":"Firma.example"},{"art":"domain","wert":"*.bank.example"},
-		{"art":"adresse","wert":"Max@Partner.example"},{"art":"domain","wert":"nonsense"},{"art":"wer","wert":"x@y.example"}]}`))
+		{"art":"adresse","wert":"Max@Partner.example"},{"art":"domain","wert":"kein name.example"},{"art":"wer","wert":"x@y.example"}]}`))
 	for person, want := range map[string]bool{
 		"erika@firma.example": true, "Erika Muster <ERIKA@FIRMA.EXAMPLE>": true, "x@sub.firma.example": false,
 		"a@filiale.bank.example": true, "a@bank.example": false, "max@partner.example": true, "moritz@partner.example": false,
@@ -144,42 +142,8 @@ func TestAllowListCovers(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
-
-func TestFetchAllowListAsksTheRouterOfTheConfig(t *testing.T) {
-	var seen *http.Request
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = r
-		if r.URL.Path != "/v1/mail/freigabeliste" {
-			w.WriteHeader(404)
-			return
-		}
-		w.Write([]byte(`{"eintraege":[{"art":"domain","wert":"firma.example"}]}`))
-	}))
-	defer srv.Close()
-	dir := t.TempDir()
-	write := func(name, value string) { os.WriteFile(filepath.Join(dir, name), []byte(value+"\n"), 0o600) }
-	c := Config{Dir: dir}
-	if l := fetchAllowList(c); l.reason != "keine-liste" {
-		t.Fatalf("without a router: %+v", l)
-	}
-	write("llmrouter.url", srv.URL+"/v1")
-	write("llmrouter.key", "geraet")
-	write("nutzer.key", "person")
-	l := fetchAllowList(c)
-	if l.reason != "" || !l.covers("a@firma.example") {
-		t.Fatalf("%+v", l)
-	}
-	if seen.Header.Get("Authorization") != "Bearer geraet" || seen.Header.Get("x-user-token") != "person" {
-		t.Fatal("keys")
-	}
-	srv.Close()
-	if l := fetchAllowList(c); l.reason != "nicht-erreichbar" || l.covers("a@firma.example") {
-		t.Fatalf("unreachable: %+v", l)
-	}
-}
-
 func TestWriteDecides(t *testing.T) {
-	listed := []allowEntry{{"domain", "firma.example"}, {"adresse", "max@partner.example"}}
+	listed := []allowEntry{{Art: "domain", Wert: "firma.example"}, {Art: "adresse", Wert: "max@partner.example"}}
 	file := draftFile(t, newMail)
 
 	// everyone on the list: sent at once

@@ -4,6 +4,10 @@
 //                               (darwin-arm64, darwin-x64, windows-x64, windows-arm64) and the
 //                               names, addresses, checksums and sizes in packages.json
 //   node build.mjs --force   -> rebuild zips that are already there
+// BRAIN_MAIL_ROUTER=https://<router>[,https://<other>] is required: the only routers whose
+// allow-list brain-mail accepts for sending without approval (built in as main.routerOrigins;
+// llmrouter.url on the device must name one of them). Only HTTPS origins, no path.
+// --ohne-router builds without (such a program never sends directly – for trying only).
 // The zips belong to the GitHub release mail-kalender-bin-v<version> (program.version in packages.json).
 // A version that was published must not be rebuilt: raise it first. Windows programs go out zipped
 // (firewalls refuse .exe downloads), like every file of brain-setup.
@@ -21,6 +25,14 @@ const packagesFile = path.join(here, "packages.json")
 const packages = JSON.parse(fs.readFileSync(packagesFile, "utf8"))
 const version = packages.program.version
 const force = process.argv.includes("--force")
+const routers = (process.env.BRAIN_MAIL_ROUTER || "").split(",").map((s) => s.trim()).filter(Boolean)
+for (const origin of routers) {
+  const u = new URL(origin)
+  if (u.protocol !== "https:" || u.pathname !== "/" || u.search || u.username || origin.endsWith("/"))
+    throw new Error(`BRAIN_MAIL_ROUTER: nur https://host[:port] ohne Pfad, nicht ${origin}`)
+}
+if (!routers.length && !process.argv.includes("--ohne-router"))
+  throw new Error("BRAIN_MAIL_ROUTER fehlt (https://<router>); --ohne-router baut ein Programm, das nie direkt sendet")
 // Go's names for each platform key of packages.json (the keys brain-setup uses for its own files).
 const PLATFORMS = {
   "darwin-arm64": { goos: "darwin", goarch: "arm64" },
@@ -39,7 +51,7 @@ for (const [key, { goos, goarch }] of Object.entries(PLATFORMS)) {
   if (!fs.existsSync(target) || force) {
     const stage = fs.mkdtempSync(path.join(out, "stage-"))
     const program = path.join(stage, goos === "windows" ? "brain-mail.exe" : "brain-mail")
-    run("go", ["build", "-trimpath", "-ldflags", `-s -w -X main.version=${version}`, "-o", program, "."],
+    run("go", ["build", "-trimpath", "-ldflags", `-s -w -X main.version=${version} -X main.routerOrigins=${routers.join(",")}`, "-o", program, "."],
       { cwd: source, env: { ...process.env, GOOS: goos, GOARCH: goarch, CGO_ENABLED: "0" } })
     // Signed as setup/build.mjs signs Brain Setup: ad hoc with a fixed identifier (node sets no quarantine).
     if (goos === "darwin") run("codesign", ["--force", "--sign", "-", "--identifier", "dev.opencode4brain.brain-mail", program])

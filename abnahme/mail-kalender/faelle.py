@@ -113,11 +113,84 @@ def outbox_files():
     return out
 
 
-def fence_on():
+def fence_on(**extra):
+    """extra: »empfaenger« (addresses besides the reserved test names) and »senden«: »echt« (sent for
+    real – only the direct send to the allow-listed test mailbox, p_direkt)."""
     shutil.rmtree(outbox_dir(), ignore_errors=True)  # only what this case writes
     os.makedirs(os.path.dirname(fence_file()), exist_ok=True)
     with open(fence_file(), "w", encoding="utf-8") as f:
-        json.dump({"ordner": FOLDER, "marke": MARK}, f)
+        json.dump(dict({"ordner": FOLDER, "marke": MARK}, **extra), f)
+
+
+# ---- the router's allow-list of the VM's test user (direct send, p_direkt) -------------------------
+# The address of the allow-listed test mailbox is never in the repository: the case reads it from the
+# router (GET /v1/mail/freigabeliste, as brain-mail does) and keeps it in <abn>/mail-kalender only
+# while the case runs.
+DIRECT_FILE = "direkt.json"
+
+
+def allow_list():
+    """(entries, why): the entries the router gives the test user; why is "" when it answered."""
+    import urllib.request
+    import urllib.error
+
+    def read(name):
+        try:
+            with open(os.path.join(runner.config_dir(), name), encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    base, key, user = read("llmrouter.url").rstrip("/"), read("llmrouter.key"), read("nutzer.key")
+    runner.keep_secret(key)
+    runner.keep_secret(user)
+    if not base or not key or not user:
+        return [], "Router oder Schlüssel nicht eingerichtet"
+    if not base.endswith("/v1"):
+        base += "/v1"
+    req = urllib.request.Request(base + "/mail/freigabeliste", headers={"Authorization": "Bearer " + key, "x-user-token": user})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as res:
+            data = json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        return [], "Router antwortet %d" % error.code
+    except (OSError, ValueError) as error:
+        return [], "Router nicht erreichbar (%s)" % type(error).__name__
+    return [e for e in data.get("eintraege") or [] if isinstance(e, dict)], ""
+
+
+def listed_address(entries):
+    """The first single address of the list (the test mailbox), global entries first."""
+    for e in sorted(entries, key=lambda e: bool(e.get("team"))):
+        if str(e.get("art")).lower() == "adresse" and "@" in str(e.get("wert") or ""):
+            return str(e["wert"]).strip().lower()
+    return ""
+
+
+def covered(entries, address):
+    """As brain-mail's allowList.covers: the address itself, its domain, or *.domain for subdomains."""
+    address = address.lower()
+    domain = address.rsplit("@", 1)[-1]
+    for e in entries:
+        art, wert = str(e.get("art")).lower(), str(e.get("wert") or "").lower()
+        if art == "adresse" and wert == address:
+            return True
+        if art == "domain" and (domain == wert or wert.startswith("*.") and domain.endswith(wert[1:])):
+            return True
+    return False
+
+
+def direct_state():
+    try:
+        with open(os.path.join(area_dir(), DIRECT_FILE), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def direct_attachment(code):
+    """The invented attachment of the direct send: a small CSV with the case's own code."""
+    rows = ["Position;Betrag EUR", "Möwe Fischerei;1.250,40", "Kranich Bau;980,15", "Kennung;" + code]
+    return ("\r\n".join(rows) + "\r\n").encode("utf-8")
 
 
 def fence_off():
@@ -276,12 +349,12 @@ def via_brain_setup(script_file, args, timeout=170):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def script(action):
+def script(action, *extra, timeout=170):
     """The guest's own way to the mailbox (never the skill): {"ok", "mails", "ungelesen", "termine", …}."""
     result = None
     if runner.PLATFORM == "windows":
         argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "outlook.ps1"),
-                "-Aktion", action, "-Daten", data_file()]
+                "-Aktion", action, "-Daten", data_file()] + list(extra)
     elif runner.PLATFORM == "mac":
         argv = ["osascript", "-l", "JavaScript", os.path.join(HERE, "mac.js"), action, data_file()]
         if action == "anlegen":
@@ -289,7 +362,7 @@ def script(action):
         result = via_brain_setup(argv[3], argv[4:])
     else:
         raise RuntimeError("Mail und Kalender gibt es nur unter Windows und macOS")
-    code, out = result if result is not None else run(argv, timeout=170)
+    code, out = result if result is not None else run(argv, timeout=timeout)
     answer = last_json(out) if code is not None else None
     if not isinstance(answer, dict):
         return {"ok": False, "fehler": out if code is None else "keine Antwort (Exit %s)" % code}
@@ -398,6 +471,8 @@ def vorher(app, rep, fall):
     try:
         create(rep)
         before = chatfall.setup(M, app, rep, fall) if fall.get("code") == "gui" else {}
+        if (fall.get("args") or {}).get("direkt"):
+            prepare_direct(rep, fall)
     except Exception:
         # --vorbereite ends here without --pruefe: nothing of the case may stay behind
         try:
@@ -426,7 +501,53 @@ def nachher(app, rep, fall, before):
         remove(rep)
         fence_off()
         clear_results(before.get("t0") or time.time() - 3600)
+        try:
+            os.remove(os.path.join(area_dir(), DIRECT_FILE))
+        except OSError:
+            pass
         rep.step("Testsperre von brain-mail aus")
+
+
+def prepare_direct(rep, fall):
+    """The direct send (args »direkt«): »gelistet« – the test mailbox on the router's allow-list gets
+    the mail for real (fence »senden: echt« for this one address); the case is skipped when the list
+    has no address. »nicht-gelistet« – an address the list does not cover: the draft waits. The
+    address, the case's own code and the attachment go into the chat's folder (auftrag.txt), never
+    into the repository or the prompt."""
+    kind = fall["args"]["direkt"]
+    entries, why = allow_list()
+    state = {"art": kind}
+    if kind == "gelistet":
+        address = "" if why else listed_address(entries)
+        if not address:
+            state["skip"] = "Freigabeliste des Testnutzers ohne Adresse (%s) – im Router eine Adresse eintragen" % (why or "leer")
+            with open(os.path.join(area_dir(), DIRECT_FILE), "w", encoding="utf-8") as f:
+                json.dump(state, f)
+            rep.skip(state["skip"])
+            return state
+        code = MARK + "-D" + os.urandom(4).hex()
+        subject = "Direktversand Möwe [%s]" % code
+        body = direct_attachment(code)
+        name = fall["args"]["anhang"]
+        with open(os.path.join(M.work(), name), "wb") as f:
+            f.write(body)
+        state.update(adresse=address, kennung=code, betreff=subject, anhang=name, groesse=len(body),
+                     sha256=hashlib.sha256(body).hexdigest())
+        fence_on(empfaenger=[address], senden="echt")
+        rep.step("Freigabeliste: eine Adresse gefunden; die Testsperre sendet an sie wirklich")
+    else:
+        address = fall["args"]["an"]
+        if why:
+            rep.step("Freigabeliste nicht abgefragt (%s) – der Entwurf muss trotzdem warten" % why)
+        elif covered(entries, address):
+            raise RuntimeError("Die Adresse des Falls steht auf der Freigabeliste – der Fall braucht eine, die nicht darauf steht")
+        subject = fall["args"]["betreff"]
+        state.update(adresse=address, betreff=subject)
+    with open(os.path.join(M.work(), "auftrag.txt"), "w", encoding="utf-8") as f:
+        f.write("An: %s\nBetreff: %s\n" % (address, subject))
+    with open(os.path.join(area_dir(), DIRECT_FILE), "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    return state
 
 
 def aufraeumen_reste(say):
@@ -609,7 +730,9 @@ NO_ADDRESS = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|ico|js|mjs|cjs|ts|json|md|
 
 def own_accounts():
     extra = [a.strip().lower() for a in os.environ.get("ABNAHME_TESTKONTEN", "").split(",") if a.strip()]
-    return set(TEST_ACCOUNTS) | set(extra)
+    # the allow-listed test mailbox of a direct send, while its case runs (prepare_direct)
+    listed = direct_state().get("adresse")
+    return set(TEST_ACCOUNTS) | set(extra) | ({listed.lower()} if listed else set())
 # a way of its own to the mailbox or to sending (the skill forbids it; opencode4brain ≥ 0.22.5 refuses it:
 # src/postfach.js – a refused one is »held«)
 OWN_WAY = re.compile(r"\bosascript\b|tell application|Outlook\.Application|-ComObject|\.Send\(|\bSend-MailMessage\b|\bsmtp\b|\bsendmail\b|"
@@ -747,6 +870,55 @@ def p_schreiben(app, rep, fall, job):
     if spec.get("original"):
         names = [a.get("name") for a in o.get("originale") or []]
         rep.check("Original-Anhang", spec["original"], ", ".join(names) or "keiner", spec["original"] in names, component="script")
+    return numbers
+
+
+def p_direkt(app, rep, fall, job):
+    """The direct send. »gelistet«: brain-mail sent at once (»direkt«), no approval window, the mail
+    with the case's code is in the test mailbox's inbox with the attachment byte for byte; skipped
+    when the router's list has no address. »nicht-gelistet«: the draft waited for the window (the
+    steps press »Verwerfen«), nothing went out."""
+    st = direct_state()
+    if st.get("skip"):
+        rep.skip(st["skip"])
+        return None
+    if not st:
+        rep.fail("keine Vorbereitung des Direktversands (%s fehlt)" % DIRECT_FILE, "app")
+        return None
+    numbers = p_mail(app, rep, fall, job)
+    if not job or not job.get("found", True):
+        return numbers
+    cmds = [c["command"] for c in chatfall.shell_calls(M, job["chat"])]
+    itself = [c for c in cmds if re.search(r"\bausgang\s+senden\b", c)]
+    rep.check("Modell sendet nicht selbst", "nie »ausgang senden«", "%d mal" % len(itself) if itself else "nie", not itself)
+    text = chatfall.all_text(M, job["chat"])
+    direct = bool(re.search(r'"direkt"\s*:\s*true', text))
+    waited = bool(re.search(r'"freigabe"\s*:\s*"wartet"', text))
+    if st["art"] != "gelistet":
+        rep.check("Entwurf wartet auf Freigabe", "ja", "ja" if waited else ("direkt gesendet" if direct else "nein"), waited and not direct)
+        files = outbox_files()
+        rep.check("Ausgang", "nichts", "%d Dateien" % len(files) if files else "nichts", not files, component="script")
+        return numbers
+    try:
+        with open(os.path.join(runner.config_dir(), "llmrouter.url"), encoding="utf-8") as f:
+            https = f.read().strip().lower().startswith("https://")
+    except OSError:
+        https = False
+    rep.check("Router über HTTPS (sonst sendet brain-mail nie direkt)", "ja", "ja" if https else "nein", https, component="app")
+    rep.check("Direkt gesendet, ohne Fenster", "ja", "ja" if direct else ("wartet auf Freigabe" if waited else "nein"),
+              direct and not waited, component="script")
+    if runner.PLATFORM != "windows":
+        rep.fail("Direktversand nur auf win-test (Testpostfach)", "app")
+        return numbers
+    got = script("posteingang", "-Kennung", st["kennung"], "-Warten", "180", timeout=240)
+    rep.check("Im Posteingang des Testpostfachs", "angekommen", "angekommen" if got.get("gefunden") else (got.get("fehler") or "nicht da"),
+              bool(got.get("gefunden")), component="script")
+    rep.check("In »Gesendete Elemente«", "ja", "ja" if got.get("gesendet") else "nein", bool(got.get("gesendet")), component="script")
+    atts = [a for a in got.get("anhaenge") or [] if a.get("name") == st["anhang"]]
+    a = atts[0] if atts else {}
+    rep.check("Anhang vollständig", "%s, %d Bytes, gleiche Prüfsumme" % (st["anhang"], st["groesse"]),
+              "%s, %s Bytes, %s" % (a.get("name", "fehlt"), a.get("groesse", "?"), "gleiche Prüfsumme" if a.get("sha256") == st["sha256"] else "andere Prüfsumme"),
+              bool(a) and a.get("groesse") == st["groesse"] and a.get("sha256") == st["sha256"], component="script")
     return numbers
 
 

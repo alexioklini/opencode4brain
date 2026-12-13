@@ -59,7 +59,7 @@ func TestAttachmentLimits(t *testing.T) {
 // Allow-listed recipients get a file at once only from a folder of this chat; a file elsewhere,
 // one of brain-mail's own results, or folders the model forged, make the draft wait.
 func TestAttachmentDecidesDirectOrWaiting(t *testing.T) {
-	listed := []allowEntry{{"domain", "firma.example"}}
+	listed := []allowEntry{{Art: "domain", Wert: "firma.example"}}
 	chat := t.TempDir()
 	elsewhere := t.TempDir()
 	mail := func(file string) string {
