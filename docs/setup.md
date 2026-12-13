@@ -1110,6 +1110,8 @@ Ist der Agent nicht mehr zugewiesen oder offline, wartet die Ausführung ohne Au
 
 **Löschen** einer Automation (seit 0.9.5): eine eigene Ausführung wird mitsamt Automation gelöscht (sonst legte der Abgleich sie wieder an); eine von Hand oder im Chat angelegte direkt; eine von der IT geplante (Router-Agent) nicht.
 
+Ab 0.27.0 läuft der Abgleich der Befehle und Automationen (`syncLocal`) immer nur einmal zur Zeit; zwei gleichzeitige Speichervorgänge legten vorher dieselbe Automation doppelt an. Eine gelöschte eigene KI-Applikation nimmt ihre Stände (`~/.brain-setup/auswertungen/local_<id>`) und ihre beendeten Läufe mit, eine neue unter derselben Kennung beginnt leer.
+
 **Der Update-Dienst kommt nach seinem Selbst-Update wieder** (seit 0.9.8): Ein Dienst gilt nur als lebendig, wenn sein Prozess wirklich läuft und er nicht gerade übergibt („restarting“). Vorher hielt der Nachfolger, den launchd nach dem Update startete, den gerade beendeten Vorgänger für aktiv, beendete sich mit 0 – und launchd startet nach einem Ende mit 0 nicht neu (`KeepAlive/SuccessfulExit=false`). Der Dienst blieb weg, bis die App ihn nach einigen Minuten wieder anstieß.
 
 **Die App folgt dem Update-Dienst** (seit 0.9.7): Tauscht der Update-Dienst das Programm aus, merkt die App das am Zeitstempel der Datei, startet sich mit der neuen Version neu (das Fenster nur, wenn es offen war) und meldet danach die neue Version. Vorher lief sie mit dem alten Code weiter, zeigte die alte Oberfläche und meldete die alte Version an den Router; eine alte App (bis 0.9.6) lud außerdem alle 5 Minuten den Update-Dienst neu. Einmal muss eine alte App noch von Hand beendet und geöffnet werden.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -330,4 +331,49 @@ func TestBoardPreviewFromTheCommandLine(t *testing.T) {
 	if !strings.Contains(d.out.String(), "missing-dataset") {
 		t.Errorf("problems for the LLM: %s", d.out.String())
 	}
+}
+
+// Deleting an own KI-Applikation takes its states and finished runs with it; a new one under the
+// same id starts empty (win-test, beta 133).
+func TestDeletingAnOwnAppForgetsItsStatesAndRuns(t *testing.T) {
+	d := newDevice(t)
+	e := d.env()
+	if _, err := e.saveLocalDraft(boardAgent(), ""); err != nil {
+		t.Fatal(err)
+	}
+	key := localPrefix + boardAgent().ID
+	folder := e.boardFolder(key)
+	os.MkdirAll(folder, 0o700)
+	os.WriteFile(filepath.Join(folder, "stand.json"), []byte("{}"), 0o600)
+	e.saveRun(agentRun{ID: "r1", Agent: key, State: "done", Started: time.Now()})
+	e.saveRun(agentRun{ID: "r2", Agent: key, State: "running", Started: time.Now()})
+	e.saveRun(agentRun{ID: "r3", Agent: "local:anderes", State: "done", Started: time.Now()})
+	if err := e.deleteLocal(boardAgent().ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(folder); !os.IsNotExist(err) {
+		t.Errorf("states left: %v", err)
+	}
+	var ids []string
+	for _, r := range e.loadRuns() {
+		ids = append(ids, r.ID)
+	}
+	sort.Strings(ids)
+	if strings.Join(ids, ",") != "r2,r3" {
+		t.Errorf("runs: %v", ids)
+	}
+}
+
+// Syncs started side by side run one after the other (two at once created an automation twice).
+func TestSyncLocalRunsOneAtATime(t *testing.T) {
+	syncLocalMu.Lock()
+	done := make(chan bool)
+	go func() { syncLocalMu.Lock(); syncLocalMu.Unlock(); done <- true }()
+	select {
+	case <-done:
+		t.Fatal("a second sync did not wait")
+	case <-time.After(50 * time.Millisecond):
+	}
+	syncLocalMu.Unlock()
+	<-done
 }

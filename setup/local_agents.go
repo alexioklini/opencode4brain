@@ -490,9 +490,10 @@ func (e *env) restoreVersion(id string, version int) error {
 	})
 }
 
-// deleteLocal removes an own agent and its executions.
+// deleteLocal removes an own agent and its executions – and, for a KI-Applikation, its states and
+// finished runs: a new one under the same id began with the old figures (win-test, beta 133).
 func (e *env) deleteLocal(id string) error {
-	return e.changeLocal(func(d *localData) error {
+	err := e.changeLocal(func(d *localData) error {
 		keep := d.Agents[:0]
 		for _, l := range d.Agents {
 			if l.ID != id {
@@ -509,6 +510,33 @@ func (e *env) deleteLocal(id string) error {
 		d.Executions = xs
 		return nil
 	})
+	if err == nil {
+		e.forgetLocalHistory(localPrefix + id)
+	}
+	return err
+}
+
+// forgetLocalHistory: the states folder and the finished runs of a deleted own agent; a run still
+// going stays and ends as usual.
+func (e *env) forgetLocalHistory(key string) {
+	if !strings.HasPrefix(key, localPrefix) || strings.TrimPrefix(key, localPrefix) == "" {
+		return
+	}
+	os.RemoveAll(e.boardFolder(key))
+	runsMu.Lock()
+	defer runsMu.Unlock()
+	list := e.loadRuns()
+	keep := list[:0]
+	for _, r := range list {
+		if r.Agent != key || r.State == "running" || r.State == "waiting" {
+			keep = append(keep, r)
+		}
+	}
+	if len(keep) == len(list) {
+		return
+	}
+	data, _ := json.MarshalIndent(keep, "", "  ")
+	writeAtomic(e.runsFile(), data, 0o600)
 }
 
 // copyAgent makes an own draft of any agent: it no longer follows the original.
@@ -677,8 +705,14 @@ func (e *env) commandAgents(router []specialAgent) []specialAgent {
 	return out
 }
 
+// syncLocalMu: one sync at a time. Saves start it in the background; two at once both found an
+// automation missing and created it twice (win-test, beta 133: »Automation angelegt: 2«).
+var syncLocalMu sync.Mutex
+
 // syncLocal brings commands and automations in step after a change in the app.
 func (e *env) syncLocal() {
+	syncLocalMu.Lock()
+	defer syncLocalMu.Unlock()
 	data, err := e.readAgentsData()
 	if err != nil || data == nil {
 		data = &agentsData{}
