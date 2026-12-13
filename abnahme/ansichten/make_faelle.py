@@ -227,7 +227,7 @@ out = [
     {"id": "teilen-pruefung-faehigkeiten", "title": "Teilen mit dem Team: private Sammlung in »Fähigkeiten und Rechte« (Vertrag 2.2) wird abgewiesen",
      "platforms": "both", "requires": ["router"], "limit_s": 150, "schaetzung_s": 60,
      "expected": "Eine KI-Applikation, deren Fähigkeiten eine private Sammlung nennen, wird beim Einreichen abgewiesen wie eine mit "
-                 "»knowledge« – Stand 13.12.2026 prüft die App nur »knowledge« (setup/app_board_central.go boardShareProblems), der Fall scheitert bis dahin",
+                 "»knowledge« (ab Brain Setup 0.26.1)",
      "code": "c_teilen_pruefung", "args": {"faehigkeiten": True}},
     {"id": "teilen-team-freigeben", "title": "Teilen mit dem Team: einreichen, als Verantwortliche freigeben, auf dem Gerät als Team-KI-Applikation, löschen",
      "platforms": "both", "requires": ["router"], "limit_s": 400, "lang": "der Abgleich der Agenten vom Router kommt einmal je Minute, hin und zurück",

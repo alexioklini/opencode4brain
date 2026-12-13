@@ -378,3 +378,19 @@ func TestCentralNothingWithoutRuns(t *testing.T) {
 		t.Errorf("view without data: %v", err)
 	}
 }
+
+// A private collection named only in the capabilities (contract 2.2) is refused as well.
+func TestShareRefusesAPrivateCollectionInTheCapabilities(t *testing.T) {
+	_, e, _ := shareDevice(t)
+	a := &appServer{base: e}
+	def := boardAgent()
+	def.Capabilities = &agentCapabilities{Knowledge: []string{"Meine Notizen"}}
+	code, body := proxy(t, a, "POST", "/submissions", map[string]any{"scope": "team:3", "definition": def, "note": ""})
+	if code != 400 || !strings.Contains(body, "Die Sammlung „Meine Notizen“ sehen andere nicht.") {
+		t.Fatalf("capabilities: %d %s", code, body)
+	}
+	def.Capabilities = &agentCapabilities{Knowledge: []string{"Kreditakten"}}
+	if code, body = proxy(t, a, "POST", "/submissions", map[string]any{"scope": "team:3", "definition": def, "note": ""}); code != 201 {
+		t.Errorf("a team collection: %d %s", code, body)
+	}
+}

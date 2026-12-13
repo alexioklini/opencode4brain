@@ -1334,7 +1334,7 @@ Agenten an Team oder alle (14.2); dazu:
   /manage/submissions/{id}/approve` (Freigeben; Definition aus `GET /manage`) und `POST
   /manage/agents/{id}/publish` (Freischalten; Entwurf aus `GET /manage/agents/{id}`) jede KI-Applikation, bevor der
   Aufruf weitergeht: Seite über das Plugin (`boardCheck`; „Die Seite der KI-Applikation fehlt.“ / „… ist fehlerhaft.“ /
-  „Ansichten sind nicht installiert.“) und die Sammlungen aus `knowledge` gegen `wiki.py list --json`: Merkmal
+  „Ansichten sind nicht installiert.“) und die Sammlungen aus `knowledge` und (ab 0.26.1) aus `capabilities.knowledge` gegen `wiki.py list --json`: Merkmal
   `scope` – `private` (Vorgabe, persönliche Sammlung) → „Die Sammlung „X“ sehen andere nicht.“; `team`, `global`
   (zentral verwaltet) und `shared` (Freigabe) gehen. Beim Einreichen auch „Die Sammlung „X“ ist nicht verfügbar.“
   für eine, die es beim Einreichenden nicht gibt; beim Freigeben nicht (Verantwortliche sehen nicht jede

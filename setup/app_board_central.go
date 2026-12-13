@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -107,7 +108,20 @@ func (e *env) boardShareProblems(def specialAgent, approve bool) []string {
 	} else if !ok {
 		out = append(out, "Die Seite der KI-Applikation ist fehlerhaft.")
 	}
-	if def.Knowledge == nil || len(def.Knowledge.Collections) == 0 {
+	// the collections of the page's own knowledge and of its capabilities (contract 2.2): a private
+	// one in either is seen by nobody else
+	var chosen []string
+	if def.Knowledge != nil {
+		chosen = append(chosen, def.Knowledge.Collections...)
+	}
+	if def.Capabilities != nil {
+		for _, c := range def.Capabilities.Knowledge {
+			if !slices.Contains(chosen, c) {
+				chosen = append(chosen, c)
+			}
+		}
+	}
+	if len(chosen) == 0 {
 		return out
 	}
 	var list struct {
@@ -118,7 +132,7 @@ func (e *env) boardShareProblems(def specialAgent, approve bool) []string {
 	}
 	if e.wikiJSON(60*time.Second, &list, "list") != nil {
 		if !approve {
-			out = append(out, fmt.Sprintf("Die Sammlung „%s“ ist nicht verfügbar.", def.Knowledge.Collections[0]))
+			out = append(out, fmt.Sprintf("Die Sammlung „%s“ ist nicht verfügbar.", chosen[0]))
 		}
 		return out
 	}
@@ -129,7 +143,7 @@ func (e *env) boardShareProblems(def specialAgent, approve bool) []string {
 			scope[w.Name] = "private"
 		}
 	}
-	for _, c := range def.Knowledge.Collections {
+	for _, c := range chosen {
 		s, ok := scope[nfcName(c)]
 		switch {
 		case !ok && !approve:

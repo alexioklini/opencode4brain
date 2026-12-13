@@ -419,7 +419,7 @@ Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht
 | `app-daten-kaputt` | Programm liefert Text statt Betrag: Lauf scheitert verständlich, alter Stand bleibt | 40 s |
 | `app-faehigkeiten` | Skill aus / Sammlung fehlt: Lauf startet nicht, mit Satz | 30 s |
 | `teilen-pruefung` | fehlerhafte Seite, private Sammlung: vor dem Router abgewiesen | 1 min |
-| `teilen-pruefung-faehigkeiten` | private Sammlung in »Fähigkeiten und Rechte«: scheitert bis zur Produktänderung (s. u.) | 1 min |
+| `teilen-pruefung-faehigkeiten` | private Sammlung in »Fähigkeiten und Rechte« wird abgewiesen (ab Brain Setup 0.26.1) | 1 min |
 | `teilen-team-freigeben` | einreichen, freigeben (Testnutzer ist Verantwortliche von Team 1), auf dem Gerät, löschen | 3,5 min |
 
 `*` = `rhapsody` und `canto` (Zeiten Rhapsody / Canto). Die Zeiten sind Schätzungen
@@ -442,8 +442,8 @@ Voraussetzungen: Ansichten installiert, Testnutzer im Team »Abnahme Wissen« (T
 Demo-Bank eingerichtet (sonst wird `app-ereignis-demo-bank` übersprungen).
 
 **Lücken im Produkt** (Stand 13.12.2026, für die Testbarkeit):
-- `boardShareProblems` (`setup/app_board_central.go`) prüft beim Einreichen nur `knowledge`, nicht
-  `capabilities.knowledge` (Vertrag 2.2) – `teilen-pruefung-faehigkeiten` scheitert bis dahin.
+- ~~`boardShareProblems` prüft nur `knowledge`, nicht `capabilities.knowledge`~~ – behoben in
+  Brain Setup 0.26.1 (`setup/app_board_central.go`).
 - Teilen direkt mit Kollegen (`/shares`) prüft die App gar nicht vorher; nicht als Fall abgedeckt.
 - Ereignis-Automationen legt die App über eine Sitzung mit dem Modell an (`automation_create`) und
   sie sind laut `docs/setup.md` noch nicht mit echtem MCP-Push erprobt; ohne Datenprogramm (nur
