@@ -10,7 +10,7 @@ const core = vm.runInNewContext(source + `\n({ piiToolMode, piiCollect, piiResto
   piiRestoreIn, piiRestoreToolArgs, piiRestoreToolInput, piiEscapeView, piiRemask, piiRestoreMessage,
   piiToolOrigin, piiGlob, piiCodeFile, piiSystemFile, piiSystemRoots, PII_CODE_FILES, piiSourceMode, piiSamePath, piiOriginLabel, createVaultClient, createRouterClient, piiContextLine, piiReviewGroups, piiNextDecision, piiChoiceSummary, piiReviewLabel, piiReviewChoice, piiReviewDecisions, piiResolveReview, PII_REVIEW_SCOPE, PII_REVIEW_ORDER, piiSortedFindings, piiKeepOrder, piiFindingKey, piiReviewParts, PII_SORT_KEYS, piiSortList, piiNextSort, piiCycleSort, piiSortLabel, piiFilter, piiTypeCounts, piiGroupTitle, piiGroupExamples,
   piiHasRows, piiSameShape, piiMaskedJson, piiIsColumn, piiColumnTitle, piiColumnName, piiItemTitle, piiDecisionLabel, piiItemGroup,
-  piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
+  piiFindingFooter, piiReason, piiDecisionLevel, piiIsOwn, piiReach, piiDay, piiRatingWord, piiSavedEntries, piiSavedSort, piiSavedFilter, piiSavedState, piiSavedQuery, piiSavedLoad, piiSavedChanged, piiSavedList, piiSavedMore, piiSavedOwnCount, piiSavedRemove, piiSavedResetAll, piiSavedChats, piiCycleSavedSort, piiSavedSortLabel, piiReachChips, piiToggleLevel, piiPartsOpen, piiFixParts, piiAutoRated, piiUndecided, piiUndecidedPart, piiSearchInput, PII_SEARCH_MAX, PII_SAVED_SORT_KEYS, piiLocalModel, piiConfidentialMessage, piiModelName, piiType, piiResolveOptions, piiPackageName, moaModelNames, moaSummary, moaDetails,
   createMoaWatcher, piiStatusReport, PII_MODEL_NOTE, piiPlatform, piiShellNote, PII_RPC, PII_REVIEW_EVENT, piiInside, piiFoldersNote, piiCommandFiles,
   feedbackParse, feedbackMask, feedbackPayload, feedbackSummary, feedbackStats, feedbackPluginVersion, FEEDBACK_RATING_LABEL, feedbackMineSorted, feedbackMineLine, feedbackMineDetails, feedbackDate,
   createUpdateWatcher, updateToastVariant, UPDATE_EVENT, piiDefaultAuto, piiModeFixed, piiMaskedNotice, piiRevisitQuestion, PII_MASKED_EVENT })`, {})
@@ -859,6 +859,23 @@ test("/pii-status says in words which kinds of values the service does not prote
   assert.match(status({ off: ["LOCATION", "ORGANIZATION"], column_only: [] }), /\nOrte und Firmennamen werden nicht geschützt\n/)
   assert.doesNotMatch(status({ off: [], column_only: [] }), /geschützt/)
   assert.doesNotMatch(status(undefined), /geschützt/, "a service before 1.9.0 says nothing about it")
+})
+
+test("values masked without asking in a chat »Automatisch schützen« are „automatisch geschützt“, not open (service 1.9.0)", () => {
+  const data = core.piiAutoRated({ values: 3, open: 2, auto: 2, findings: [
+    { entity_type: "PERSON", index: 1, text: "a", rating: "open", auto: true }, { entity_type: "PERSON", index: 2, text: "b", rating: "open", auto: true }, { entity_type: "PERSON", index: 3, text: "c", rating: "confirmed" }],
+  groups: [{ key: "g", rating: "open", auto: true }] })
+  assert.deepEqual(plain(data.findings.map((f) => f.rating)), ["auto", "auto", "confirmed"])
+  assert.equal(data.groups[0].rating, "auto")
+  assert.equal(data.open, 0)
+  assert.ok(core.piiUndecided(data.findings[0]) && !core.piiUndecided(data.findings[2]))
+  assert.deepEqual(plain(core.piiUndecidedPart(data)), { label: "Automatisch geschützt", summary: "automatisch geschützt", count: 2, open: 0 })
+  assert.equal(core.piiFindingFooter({ ...data.findings[0], masked: true }), "automatisch geschützt · maskiert")
+  assert.deepEqual(plain(core.piiKeepOrder(null, data.findings).map((f) => f.text)), ["a", "b", "c"])
+  // an asking chat, or a service before 1.9.0 (no `auto`): as before
+  const older = core.piiAutoRated({ values: 2, open: 1, findings: [{ text: "a", rating: "open" }, { text: "c", rating: "confirmed" }] })
+  assert.equal(older.findings[0].rating, "open")
+  assert.deepEqual(plain(core.piiUndecidedPart(older)), { label: "Ohne Entscheidung", summary: "ohne Entscheidung", count: 1, open: 1 })
 })
 
 test("reviews are announced as an event of this plugin; nothing in the core is a timer", () => {

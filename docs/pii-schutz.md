@@ -1107,7 +1107,8 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   Eine Oberfläche, die inzwischen da ist, übernimmt binnen Millisekunden, und ab dann gilt der
   Chat wieder als beaufsichtigt (volle Wartezeit, Anfrage wartet auf die Entscheidung).
 - **Woran man es später sieht:** Jeder Wert trägt seine Herkunft – bestätigt, nur dieser Chat
-  oder ohne Entscheidung gedeckt. `/pii` zeigt die letzten als „offen“; für sie ist nichts
+  oder ohne Entscheidung gedeckt. `/pii` zeigt die letzten als „offen“ (in einem Chat mit
+  „Automatisch schützen“ als „automatisch geschützt“, Abschnitt 7.2.1); für sie ist nichts
   gemerkt. Im Protokoll steht `review_closed` mit dem Grund `unattended` und ob nur kurz
   gewartet wurde (`waited_short`).
 - **Anderer Chat:** Eine Oberfläche übernimmt nur Prüfungen des Chats, den sie gerade zeigt.
@@ -1224,7 +1225,7 @@ der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in 
 Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
 die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
 
-### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.3, brain-setup 0.22.3)
+### 7.2.1 „Ich entscheide“ oder „Automatisch schützen“ (ab Dienst 1.7.0, Plugin 0.21.0, brain-setup 0.22.0; ausgegraut bei lokalem Modell seit Plugin 0.21.3, brain-setup 0.22.3; „automatisch geschützt“ statt „offen“ seit Dienst 1.9.0, Plugin 0.25.0, brain-setup 0.28.0)
 
 Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 
@@ -1261,7 +1262,22 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   eine solche die Vorgabe. Ein spezialisierter Agent aus der App (unbeaufsichtigt) bleibt, wie er
   ist (`auto: false`).
 - **Was „automatisch“ nicht tut:** Es merkt nichts. Ein automatisch gedeckter Wert ist kein
-  Beschluss „maskieren“; er steht in `/pii` als offen und wird beim nächsten Mal wieder gefunden.
+  Beschluss „maskieren“ und wird beim nächsten Mal wieder gefunden.
+- **„Automatisch geschützt“, nicht „offen“** (ab Dienst 1.9.0, Plugin 0.25.0, brain-setup 0.28.0):
+  In einem Chat mit „Automatisch schützen“ steht ein so gedeckter Wert in `/pii` mit der Bewertung
+  **„automatisch geschützt“**, im oberen Teil der Liste, der dann **„Automatisch geschützt (n)“**
+  heißt; die Zeile darüber sagt „n Werte · m automatisch geschützt“. Er zählt nirgends als offene
+  Entscheidung (kein „ohne Entscheidung“, kein Dialog, der von selbst aufgeht). Bewerten kann man
+  ihn trotzdem, je Zeile oder gewählt (maskieren, Fehlalarm, nur dieser Chat); nötig ist es nicht.
+  „Zurücksetzen“ gibt es für ihn nicht (es gibt nichts zurückzusetzen). Im Terminal heißen die
+  Sammelaktionen ohne Markierung dann „Geschützte maskieren“ usw. statt „Offene …“. „Offen“ gibt es
+  nur in Chats mit „Ich entscheide“: Wird zurückgeschaltet, sind dieselben Werte wieder offen (und
+  es kommt die Frage unten).
+  Im Dienst: `GET /v1/sessions/{id}/findings` setzt in einem automatischen Chat an jeden Wert (und
+  jede Gruppe) ohne Entscheidung `auto: true` und zählt sie in `auto`; `rating` bleibt `"open"` und
+  `open` zählt sie weiter mit – ältere Oberflächen zeigen also wie bisher „offen“. Das Plugin macht
+  daraus beim Laden die Bewertung `auto` und zieht sie von `open` ab (`piiAutoRated` in
+  `src/core.js`), für alle drei Oberflächen gleich (`piiUndecided`, `piiUndecidedPart`).
 - **Fehlalarm von Team oder allen** gilt im automatischen Modus **nicht**: Der Wert bleibt
   gedeckt. Die eigenen Entscheidungen des Nutzers gelten weiter, auch ein eigener Fehlalarm.
   Kommt eine solche Regel von Team oder allen neu dazu, deckt sie in automatischen Chats nichts auf.

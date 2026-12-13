@@ -835,6 +835,9 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   (seit 0.13.1 anfangs zugeklappt; Klick auf den Kopf mit ▸/▾ klappt jeden Teil auf und zu),
   Werte bleiben beim Bewerten an ihrem Platz; Suche, Chips je Art, Sortieren per Spaltenkopf,
   Häkchen mit Umschalt-Bereich und „Alle auswählen“, die Gewählten auf einmal bewerten.
+  Seit 0.28.0 (PII-Dienst 1.9.0) heißt der obere Teil in einem Chat mit „Automatisch schützen“
+  „Automatisch geschützt“, seine Werte sind „automatisch geschützt“ statt „offen“ und zählen nicht
+  als offene Entscheidung (`docs/pii-schutz.md` Abschnitt 7.2.1).
 - **PII-Modus je Chat** (seit 0.22.0): Der Knopf „PII“ in der Leiste über dem Chat öffnet ein
   Menü „Neue Funde in diesem Chat“ mit „Ich entscheide“ und „Automatisch schützen“ und darunter
   „Werte dieses Chats …“ (der Dialog von `/pii`). Bei „Automatisch“ heißt der Knopf „PII ·

@@ -218,7 +218,7 @@ const plugin = {
         title: `${finding.text} (${piiType(finding.entity_type)}, ${piiFindingFooter(finding)})`,
         options: [
           ...PII_DECISION_ORDER.map((decision) => ({ title: PII_DECISION[decision], value: decision })),
-          ...(finding.rating !== "open" ? [{ title: "Zurücksetzen", value: "reset" }] : []),
+          ...(!piiUndecided(finding) ? [{ title: "Zurücksetzen", value: "reset" }] : []),
           { title: "Zurück", value: "back" },
         ],
       })
@@ -422,14 +422,16 @@ const plugin = {
             : { limit: load, columns: "group" }
           const data = await vault.findings(sessionID, query)
             .catch((error) => { if (error && error.status === 404) return { findings: [], groups: [] }; throw error })
-          fixed = piiFixParts(fixed, data.findings, piiFindingKey, (finding) => finding.rating === "open")
+          fixed = piiFixParts(fixed, data.findings, piiFindingKey, piiUndecided)
           const inOpen = (finding) => fixed.get(piiFindingKey(finding))
           const kept = piiKeepOrder(order, data.findings, inOpen)
           order = kept.map(piiFindingKey)
           // Sorted (ctrl+s) within each part: undecided on top stays.
           const openPart = piiSortList(kept.filter(inOpen), sort)
           const findings = [...openPart, ...piiSortList(kept.filter((finding) => !inOpen(finding)), sort)]
-          const openOnes = findings.filter((finding) => finding.rating === "open")
+          // without a decision: asked about, or (»Automatisch schützen«) masked without asking
+          const openOnes = findings.filter(piiUndecided)
+          const part = piiUndecidedPart(group ? null : data, findings)
           const groups = group ? [] : data.groups || []
           const total = typeof data.total === "number" ? data.total : findings.length
           const values = typeof data.values === "number" ? data.values : findings.length
@@ -438,10 +440,11 @@ const plugin = {
           const close = (action) => (value) => { next = action; picked = value; ctx.ui.dialog.clear() }
           // Without a decision on top, rated below (columns a rule decided among them), each under a
           // head with its count; a closed part's rows are not built.
-          const openCount = group ? openOnes.length : typeof data.open === "number" ? data.open : openOnes.length
+          const openCount = group ? openOnes.length : part.count
           const ratedCount = !group && typeof data.values === "number" && typeof data.open === "number"
-            ? data.values - data.open : findings.length - openOnes.length + groups.length
-          const openLabel = `Ohne Entscheidung (${openCount})`
+            ? data.values - part.count : findings.length - openOnes.length + groups.length
+          const openLabel = `${part.label} (${openCount})`
+          const openWord = part.open || !part.count ? "Offene" : "Geschützte"
           const ratedLabel = `Bewertet (${ratedCount})`
           const row = (category) => (finding) => ({
             title: (marks.has(piiFindingKey(finding)) ? MARK : "") + finding.text,
@@ -453,7 +456,7 @@ const plugin = {
           const ratedOnes = findings.slice(openPart.length)
           const options = [
             ...(findings.length ? [{ title: "Treffer markieren …", value: "do:match" }] : []),
-            ...(openPart.length ? [partHead("open", "Ohne Entscheidung", openCount, shown)] : []),
+            ...(openPart.length ? [partHead("open", part.label, openCount, shown)] : []),
             ...(shown.open ? openPart.map(row(openLabel)) : []),
             ...(ratedOnes.length || groups.length ? [partHead("decided", "Bewertet", ratedCount, shown)] : []),
             ...(shown.decided ? groups.map((entry, index) => ({
@@ -474,7 +477,7 @@ const plugin = {
           const chosen = await ctx.ui.dialog.select({
             title: (group
               ? `${group.column ? piiGroupTitle(group) : piiType(group.entity_type) + " aus Tabellenspalten"} · ${total} Werte`
-              : `PII in diesem Chat · ${values} Werte · ${typeof data.open === "number" ? data.open : openOnes.length} ohne Entscheidung`)
+              : `PII in diesem Chat · ${values} Werte · ${part.count} ${part.summary}`)
               + (some ? ` · ${some} markiert` : "") + (sort ? " · " + piiSortLabel(sort) : ""),
             placeholder: "Suchen …",
             ...(current !== undefined && current !== null ? { current } : {}),
@@ -482,9 +485,9 @@ const plugin = {
             actions: [
               { bind: "tab", title: "Markieren", onTrigger: close("mark") },
               { bind: "alt+a", title: "Treffer markieren", selection: "none", onTrigger: close("match") },
-              { bind: "ctrl+g", title: some ? "Markierte maskieren" : "Offene maskieren", selection: "none", onTrigger: close("confirmed") },
-              { bind: "ctrl+f", title: some ? "Markierte Fehlalarm" : "Offene Fehlalarm", selection: "none", onTrigger: close("false_positive") },
-              { bind: "ctrl+o", title: some ? "Markierte nur dieser Chat" : "Offene nur dieser Chat", selection: "none", onTrigger: close("once") },
+              { bind: "ctrl+g", title: some ? "Markierte maskieren" : openWord + " maskieren", selection: "none", onTrigger: close("confirmed") },
+              { bind: "ctrl+f", title: some ? "Markierte Fehlalarm" : openWord + " Fehlalarm", selection: "none", onTrigger: close("false_positive") },
+              { bind: "ctrl+o", title: some ? "Markierte nur dieser Chat" : openWord + " nur dieser Chat", selection: "none", onTrigger: close("once") },
               { bind: "ctrl+r", title: "Markierte zurücksetzen", selection: "none", onTrigger: close("reset") },
               { bind: "ctrl+d", title: "Gemerkte Entscheidungen", selection: "none", onTrigger: close("decisions") },
               { bind: "ctrl+s", title: "Sortieren", selection: "none", onTrigger: close("sort") },

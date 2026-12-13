@@ -398,7 +398,7 @@ exports.default = Plugin.define({
       else {
         const whole = !st.search && !st.type
         const before = st.parts.open ? open.length : 0
-        partRow("open", `Ohne Entscheidung (${o.openCount !== undefined && whole ? o.openCount : open.length})`, open)
+        partRow("open", `${o.openLabel || "Ohne Entscheidung"} (${o.openCount !== undefined && whole ? o.openCount : open.length})`, open)
         if (st.parts.open) shown.slice(0, before).forEach(line)
         if (done.length || o.extra) {
           partRow("decided", `Bewertet (${o.doneCount !== undefined && whole ? o.doneCount : done.length})`, done)
@@ -575,27 +575,30 @@ exports.default = Plugin.define({
 
       const values = (view) => {
         if (!state.data) return view.root.append(el("div", MUTED, "Lädt …"))
-        state.parts = piiFixParts(state.parts, state.data.findings, piiFindingKey, (finding) => finding.rating === "open")
+        state.parts = piiFixParts(state.parts, state.data.findings, piiFindingKey, piiUndecided)
         const inOpen = (finding) => state.parts.get(piiFindingKey(finding))
         const findings = piiKeepOrder(state.order, state.data.findings, inOpen)
         state.order = findings.map(piiFindingKey)
         const groups = state.group ? [] : state.data.groups || []
         const total = typeof state.data.total === "number" ? state.data.total : findings.length
         const count = typeof state.data.values === "number" ? state.data.values : findings.length
-        const undecided = typeof state.data.open === "number" ? state.data.open : findings.filter((finding) => finding.rating === "open").length
+        // „Ohne Entscheidung“, or „Automatisch geschützt“ in a chat »Automatisch schützen« (no question waits there)
+        const part = piiUndecidedPart(state.data, findings)
+        const undecided = part.count
         if (state.group) {
           const back = el("div", "display:flex;gap:8px;align-items:center")
           view.button(back, "← Übersicht", "ghost", () => show(null))
           back.append(el("span", MUTED, `${state.group.column ? piiGroupTitle(state.group) : piiType(state.group.entity_type) + " aus Tabellenspalten"} · ${total} Werte`))
           view.root.append(back)
         } else {
-          view.root.append(el("div", MUTED, `${count} Werte · ${undecided} ohne Entscheidung`))
+          view.root.append(el("div", MUTED, `${count} Werte · ${undecided} ${part.summary}`))
         }
         table(view, state.list, {
           entries: findings,
           key: piiFindingKey,
           number: (finding) => (typeof finding.order === "number" ? finding.order : finding.index),
           decided: (finding) => !inOpen(finding),
+          openLabel: part.label,
           openCount: state.group ? undefined : undecided,
           doneCount: state.group ? undefined : count - undecided,
           empty: "Keine PII-Funde in diesem Chat.",
@@ -614,7 +617,7 @@ exports.default = Plugin.define({
             // Always in its place, so the row keeps its width; hidden while there is nothing to reset.
             const reset = chip(actions, "zurücksetzen", false, () => rate([finding], "reset"))
             reset.title = "Entscheidung löschen"
-            if (finding.rating === "open") { reset.style.visibility = "hidden"; reset.disabled = true }
+            if (piiUndecided(finding)) { reset.style.visibility = "hidden"; reset.disabled = true }
             return { content: text, rating: actions }
           },
         })

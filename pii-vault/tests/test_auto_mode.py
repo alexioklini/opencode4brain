@@ -121,3 +121,29 @@ def test_keeping_the_automatic_values_asks_nothing_again_and_remembers_nothing(c
     assert again["review"] is None and "[[" in again["texts"][0]                     # masked, nobody asked
     assert plain(client, ERIK, "k2")["review"]["count"] == 3                         # another chat: asked as new
     assert client.post("/v1/sessions/k1/mode/keep", headers=ANNA).status_code == 403
+
+
+def test_values_masked_automatically_are_no_open_question_in_an_automatic_chat(client):
+    """1.9.0: in a chat »Automatisch schützen« a value masked without a decision says so (`auto`),
+    and `auto` counts them; its rating stays "open" for clients that know nothing of it."""
+    auto(client, ERIK, "e1")
+    data = client.get("/v1/sessions/e1/findings", headers=ERIK).json()
+    assert data["values"] == 3 and data["open"] == 3 and data["auto"] == 3
+    assert all(f["rating"] == "open" and f["auto"] is True for f in data["findings"])
+    grouped = client.get("/v1/sessions/e1/findings?limit=100&columns=group", headers=ERIK).json()
+    assert grouped["auto"] == 3 and all(f.get("auto") for f in grouped["findings"])
+    # one of them rated: no longer automatic
+    decide(client, ERIK, "e1", "LoggerFactory", "false_positive")
+    data = client.get("/v1/sessions/e1/findings", headers=ERIK).json()
+    assert data["auto"] == 2 and not any(f.get("auto") for f in data["findings"] if f["text"] == "LoggerFactory")
+    # back to »Ich entscheide«: they are open questions again
+    assert client.put("/v1/sessions/e1/mode", headers=ERIK, json={"mode": "ask"}).status_code == 200
+    data = client.get("/v1/sessions/e1/findings", headers=ERIK).json()
+    assert data["auto"] == 0 and data["open"] == 2 and not any(f.get("auto") for f in data["findings"])
+    assert client.get("/v1/sessions/e1/mode", headers=ERIK).json()["auto_values"] == 2
+
+
+def test_an_asking_chat_has_no_automatic_values(client):
+    mask(client, ERIK, "e3")
+    data = client.get("/v1/sessions/e3/findings", headers=ERIK).json()
+    assert data["open"] == 3 and data["auto"] == 0 and not any(f.get("auto") for f in data["findings"])

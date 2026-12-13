@@ -158,3 +158,39 @@ test("app: a chat without its own choice follows the default for new chats; choo
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.deepEqual(sent, [["ses_a", "auto"]])
 })
+
+test("app /pii in a chat »Automatisch schützen«: values masked without asking are „automatisch geschützt“, no open question", async () => {
+  const calls = []
+  const body = fakeNode("body")
+  body.parent = {}
+  const findings = [
+    { entity_type: "PERSON", index: 1, order: 1, token: "[[PERSON_1]]", text: "Lukas Maier", surfaces: ["Lukas Maier"], masked: true, rating: "open", auto: true, reason: "" },
+    { entity_type: "IBAN_CODE", index: 1, order: 2, token: "[[IBAN_CODE_1]]", text: "AT61", surfaces: ["AT61"], masked: true, rating: "open", auto: true, reason: "" },
+  ]
+  const api = async (method, path, payload) => {
+    const pii = payload && payload.pii
+    if (!pii) return {}
+    calls.push({ path: pii.path, body: pii.body ? JSON.parse(pii.body) : null })
+    if (pii.path.includes("/findings")) {
+      return { status: 200, body: JSON.stringify({ values: 2, open: 2, auto: 2, total: 2, groups: [], findings }) }
+    }
+    return { status: 200, body: '{"status":"ok"}' }
+  }
+  const context = { console, setTimeout, clearTimeout, Promise, encodeURIComponent, decodeURIComponent, JSON,
+    document: { addEventListener: () => {}, createElement: fakeNode, body, activeElement: null },
+    state: { chats: [] }, api, toast: () => {} }
+  vm.createContext(context)
+  vm.runInContext(readFileSync(new URL("../setup/ui/pii-core.js", import.meta.url), "utf8"), context)
+  vm.runInContext(readFileSync(new URL("../setup/ui/pii.js", import.meta.url), "utf8"), context)
+  context.piiFindings("ses_1")
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const text = body.textContent
+  assert.match(text, /2 Werte · 2 automatisch geschützt/)
+  assert.match(text, /Automatisch geschützt \(2\)/)
+  assert.doesNotMatch(text, /ohne Entscheidung|Ohne Entscheidung|offen/)
+  assert.match(text, /automatisch geschützt · maskiert/)
+  const rows = body.all().filter((n) => n.attributes.role === "group")
+  rows[0].button("Fehlalarm").click()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.deepEqual(calls.find((call) => call.path === "/v1/decisions").body.decisions.map((x) => x.decision), ["false_positive"])
+})

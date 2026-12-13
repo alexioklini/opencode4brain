@@ -24,8 +24,42 @@ const PII_DECISION = {
 const PII_DECISION_SHORT = { confirmed: "maskieren", once: "nur dieser Chat", false_positive: "Fehlalarm" }
 const PII_DECISION_ORDER = ["confirmed", "false_positive", "once"]
 // "once_false_positive" (service 1.8.0): a Fehlalarm for this chat only, asked again in the next one.
-const PII_RATING = { open: "offen", confirmed: "bestätigt", once: "nur dieser Chat", false_positive: "Fehlalarm",
-  once_false_positive: "Fehlalarm · nur dieser Chat" }
+// "auto" (service 1.9.0): in a chat »Automatisch schützen« a value masked without a decision – no
+// question to answer, but it can still be rated (piiAutoRated).
+const PII_RATING = { open: "offen", auto: "automatisch geschützt", confirmed: "bestätigt", once: "nur dieser Chat",
+  false_positive: "Fehlalarm", once_false_positive: "Fehlalarm · nur dieser Chat" }
+
+// The findings of a chat as the service sends them (service 1.9.0: `auto` on a value or group that
+// a chat »Automatisch schützen« masked without a decision, `auto` the count of them): such values
+// get the rating "auto" and are not counted in `open`. An older service sends no `auto`: unchanged.
+function piiAutoRated(data) {
+  if (!data || typeof data !== "object") return data
+  const mark = (entry) => (entry && entry.auto === true && entry.rating === "open" ? { ...entry, rating: "auto" } : entry)
+  const out = { ...data }
+  if (Array.isArray(data.findings)) out.findings = data.findings.map(mark)
+  if (Array.isArray(data.groups)) out.groups = data.groups.map(mark)
+  const auto = typeof data.auto === "number" ? data.auto : 0
+  if (typeof data.open === "number") out.open = Math.max(0, data.open - auto)
+  out.auto = auto
+  return out
+}
+
+// A value nobody decided about: asked about ("offen") or masked automatically. Both stand in the
+// upper part of a list; only "offen" is a question.
+function piiUndecided(finding) {
+  return Boolean(finding) && (finding.rating === "open" || finding.rating === "auto")
+}
+
+// The upper part of a chat's list: its name and how many stand in it. In a chat »Automatisch
+// schützen« it is „Automatisch geschützt“, never „Ohne Entscheidung“ – nothing waits there.
+// `data`: the answer of the service after piiAutoRated; `findings`: what is loaded of it.
+function piiUndecidedPart(data, findings) {
+  const list = findings || (data && data.findings) || []
+  const open = data && typeof data.open === "number" ? data.open : list.filter((f) => f.rating === "open").length
+  const auto = data && typeof data.auto === "number" && data.auto ? data.auto : list.filter((f) => f.rating === "auto").length
+  if (auto && !open) return { label: "Automatisch geschützt", summary: "automatisch geschützt", count: auto, open: 0 }
+  return { label: "Ohne Entscheidung", summary: "ohne Entscheidung", count: open + auto, open }
+}
 
 // The review of new findings (1.8.0): each row is rated maskieren or Fehlalarm, the footer says
 // for whom it holds. PII_REVIEW_SCOPE: the two buttons that finish it; piiReviewDecisions turns
@@ -1256,7 +1290,7 @@ function createVaultClient(transport) {
     // query: {limit, offset, columns: "group" | "only", type, column}; without it every value of the
     // chat. With columns "group" the values a column rule decided come as one group per column
     // (service ≥ 1.5.5; before: per type), with "only" and `column` (a group's key) that column's values.
-    findings: (sessionID, query) => call("GET", session(sessionID) + "/findings" + piiQuery(query)),
+    findings: async (sessionID, query) => piiAutoRated(await call("GET", session(sessionID) + "/findings" + piiQuery(query))),
     // A whole column of this chat anew: key from its group, decision confirmed | once | false_positive.
     decideColumn: (sessionID, key, decision) => call("POST", session(sessionID) + "/columns", { key, decision }),
     // A review screen takes a review: the request then waits for the decision. Returns its findings.
@@ -1427,7 +1461,7 @@ async function piiResolveReview(vault, reviewID, items, choices, scope) {
 
 // Findings of a chat as the panel shows them: open ones first, then by type.
 function piiSortedFindings(findings) {
-  const order = { open: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
+  const order = { open: 0, auto: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
   return [...(findings || [])].sort((a, b) => (order[a.rating] - order[b.rating]) || a.entity_type.localeCompare(b.entity_type) || a.index - b.index)
 }
 
@@ -1440,7 +1474,7 @@ function piiFindingKey(finding) {
   return finding.entity_type + "#" + finding.index
 }
 function piiKeepOrder(order, findings, inOpen) {
-  const open = inOpen || ((finding) => finding.rating === "open")
+  const open = inOpen || piiUndecided
   const sorted = piiSortedFindings(findings)
   const place = new Map((order || []).map((key, index) => [key, index]))
   const known = sorted.filter((finding) => place.has(piiFindingKey(finding)))
@@ -1464,7 +1498,7 @@ function piiFixParts(fixed, entries, keyOf, isOpen) {
 // Sorting a list by one of its columns; `sort` is {key, desc} or null (the list's own order).
 // `ratingOf` says how an entry is rated (in the review: the choice made so far).
 const PII_SORT_KEYS = [["order", "#"], ["text", "Inhalt"], ["type", "Art"], ["rating", "Bewertung"]]
-const PII_RATING_RANK = { open: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
+const PII_RATING_RANK = { open: 0, auto: 0, confirmed: 1, once: 2, false_positive: 3, once_false_positive: 4 }
 function piiSortList(list, sort, ratingOf) {
   if (!sort || !sort.key) return list
   const rating = ratingOf || ((entry) => entry.rating)

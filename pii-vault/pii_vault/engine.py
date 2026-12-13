@@ -1533,10 +1533,15 @@ class Engine:
           limit, offset    one page of the list, sorted: undecided first, then by type.
         `total` is the length of the list before the page was cut, `values` and `open` count
         the whole chat.
+
+        In a chat »Automatisch schützen« (1.9.0) a value masked without a decision carries
+        `auto: true` (a group of them too), and `auto` counts them: it is no question to answer.
+        Its rating stays "open" and `open` counts it, as before, for clients that know nothing of it.
         """
         with self.lock:
             vault = self.vault(session_id)
             scopes = self.store.scopes(session_id)
+            auto_chat = self.store.session_mode(session_id)[0]
             names = None
             out = []
             # A chat with a table holds thousands of values: their decisions are read at once,
@@ -1587,8 +1592,11 @@ class Engine:
                             "surfaces": list(entity.surfaces), "masked": entity.status == "active",
                             "rating": rating, "reason": reason, "by": by, "origin": origin,
                             "how": vault.noted.get((entity.entity_type, entity.norm_key), "")})
+                if auto_chat and rating == "open":
+                    out[-1]["auto"] = True
             result = {"session_id": session_id, "values": len(out),
-                      "open": sum(1 for f in out if f["rating"] == "open")}
+                      "open": sum(1 for f in out if f["rating"] == "open"),
+                      "auto": sum(1 for f in out if f.get("auto"))}
             if columns in ("group", "only"):
                 # A group's `key`: its column's (column_key), or the type for values without a column.
                 keyed = []
@@ -1617,6 +1625,8 @@ class Engine:
                             group = groups[(key, f["rating"])] = {
                                 "key": key, "entity_type": f["entity_type"], "rating": f["rating"], "masked": f["masked"],
                                 "count": 0, "examples": []}
+                            if f.get("auto"):
+                                group["auto"] = True
                             if home is not None:
                                 group["column"] = {"label": home[2], "source": home[3]}
                         group["count"] += 1

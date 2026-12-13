@@ -81,7 +81,8 @@ function start({ pending = [REVIEW], findings = [], wissen = null, mail = null, 
       const query = new URLSearchParams(path.split("?")[1] || "")
       const column = (finding) => finding.reason === "column"
       let list = state.findings
-      const answer = { session_id: "ses_1", values: list.length, open: list.filter((finding) => finding.rating === "open").length }
+      const answer = { session_id: "ses_1", values: list.length, open: list.filter((finding) => finding.rating === "open").length,
+        auto: list.filter((finding) => finding.auto).length }
       if (query.get("columns") === "group") {
         // A service ≥ 1.5.5 groups by column (finding.col: {key, label}), an older one by type.
         const groupOf = (finding) => (finding.col ? finding.col.key : finding.entity_type)
@@ -353,6 +354,26 @@ test("/pii lists the chat's values; a rating can be changed and reset", async ()
   await app.host.selection.button("maskieren").click()
   await app.settle()
   assert.equal(app.calls.filter((call) => call.method === "POST" && call.path === "/v1/decisions").at(-1).body.decisions[0].text, "AT61 1904 3002 3457 3201")
+})
+
+test("/pii in a chat »Automatisch schützen«: values masked without asking are „automatisch geschützt“, no open question", async () => {
+  const app = start({ pending: [], findings: [
+    { entity_type: "PERSON", index: 1, token: "[[PERSON_1]]", text: "Lukas Maier", surfaces: ["Lukas Maier"], masked: true, rating: "open", auto: true },
+    { entity_type: "IBAN_CODE", index: 1, token: "[[IBAN_CODE_1]]", text: "AT61 1904 3002 3457 3201", surfaces: ["AT61 1904 3002 3457 3201"], masked: true, rating: "open", auto: true },
+    { entity_type: "EMAIL_ADDRESS", index: 1, token: "[[EMAIL_ADDRESS_1]]", text: "a@b.at", surfaces: ["a@b.at"], masked: true, rating: "confirmed" },
+  ] })
+  await app.settle()
+  app.commands.find((command) => command.id === "review").run()
+  await app.settle()
+  assert.match(app.host.text, /3 Werte · 2 automatisch geschützt/)
+  assert.match(app.host.text, /Automatisch geschützt \(2\)/)
+  assert.doesNotMatch(app.host.text, /ohne Entscheidung|Ohne Entscheidung|offen/)
+  assert.match(app.host.text, /automatisch geschützt · maskiert/)
+  // Still to be rated, one by one; nothing to reset.
+  const rows = app.host.find((node) => node.attributes.role === "group")
+  await rows[0].button("Fehlalarm").click()
+  await app.settle()
+  assert.deepEqual(app.calls.find((call) => call.method === "POST" && call.path === "/v1/decisions").body.decisions.map((x) => x.decision), ["false_positive"])
 })
 
 test("/pii keeps a rated value in its place; reset only where there is something to reset", async () => {

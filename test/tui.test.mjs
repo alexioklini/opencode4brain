@@ -35,7 +35,8 @@ function start({ findings = [], decisions = [], paged = false, rules = [], sessi
       const query = new URLSearchParams(path.split("?")[1] || "")
       const column = (finding) => finding.reason === "column"
       let list = state.findings
-      answer = { values: list.length, open: list.filter((finding) => finding.rating === "open").length }
+      answer = { values: list.length, open: list.filter((finding) => finding.rating === "open").length,
+        auto: list.filter((finding) => finding.auto).length }
       if (query.get("columns") === "group") {
         const keys = [...new Set(list.filter(column).map((finding) => finding.col.key))]
         answer.groups = keys.map((key) => {
@@ -221,6 +222,24 @@ test("review closed with Escape: everything masked for this chat, the rows' Fehl
   assert.equal(resolves.length, 1)
   assert.deepEqual(resolves[0].body, { decisions: [], default: "once" })
   assert.ok(app.toasts.some((toast) => toast.message === "Nur für diesen Chat maskiert."))
+})
+
+test("/pii in a chat »Automatisch schützen«: values masked without asking are „automatisch geschützt“, no open question", async () => {
+  const person = (index, more) => ({ entity_type: "PERSON", index, order: index, token: `[[PERSON_${index}]]`, text: "Person " + index,
+    surfaces: ["Person " + index], masked: true, rating: "open", auto: true, reason: "", ...more })
+  const app = start({ findings: [person(1), person(2), person(3, { rating: "confirmed", auto: undefined })] })
+  app.run("opencode4brain.review")
+  const d = await app.dialog()
+  assert.match(d.options.title, /3 Werte · 2 automatisch geschützt/)
+  assert.doesNotMatch(d.options.title, /ohne Entscheidung/)
+  assert.equal(d.options.options.find((o) => o.value === "part:open").category, "Automatisch geschützt (2)")
+  assert.equal(d.options.options.find((o) => o.value === "part:decided").category, "Bewertet (1)")
+  assert.match(d.options.options.find((o) => o.title === "Person 1").footer, /^automatisch geschützt · maskiert/)
+  assert.equal(d.options.actions.find((a) => a.bind === "ctrl+g").title, "Geschützte maskieren")
+  await app.press("ctrl+g")
+  await app.dialog()
+  const rated = app.calls.filter((call) => call.method === "POST" && call.path === "/v1/decisions").at(-1)
+  assert.deepEqual(rated.body.decisions.map((x) => x.text + "=" + x.decision), ["Person 1=confirmed", "Person 2=confirmed"])
 })
 
 test("/pii: mark, rate the marked at once; a whole column rated from its line", async () => {

@@ -316,7 +316,7 @@ function piiTable(parent, st, o) {
   } else {
     var whole = !st.search && !st.type;
     var before = st.parts.open ? open.length : 0;
-    part('open', 'Ohne Entscheidung (' + (o.openCount !== undefined && whole ? o.openCount : open.length) + ')', open);
+    part('open', (o.openLabel || 'Ohne Entscheidung') + ' (' + (o.openCount !== undefined && whole ? o.openCount : open.length) + ')', open);
     if (st.parts.open) shown.slice(0, before).forEach(line);
     if (done.length || o.extra) {
       part('decided', 'Bewertet (' + (o.doneCount !== undefined && whole ? o.doneCount : done.length) + ')', done);
@@ -475,27 +475,30 @@ function piiFindings(sessionID) {
   function values(view) {
     var body = view.body;
     if (!st.data) { body.append(piiEl('p', 'lead', 'Lädt …')); return; }
-    st.parts = P.piiFixParts(st.parts, st.data.findings, P.piiFindingKey, function (f) { return f.rating === 'open'; });
+    st.parts = P.piiFixParts(st.parts, st.data.findings, P.piiFindingKey, P.piiUndecided);
     function inOpen(f) { return st.parts.get(P.piiFindingKey(f)); }
     var findings = P.piiKeepOrder(st.order, st.data.findings, inOpen);
     st.order = findings.map(P.piiFindingKey);
     var groups = st.group ? [] : st.data.groups || [];
     var total = typeof st.data.total === 'number' ? st.data.total : findings.length;
     var count = typeof st.data.values === 'number' ? st.data.values : findings.length;
-    var undecided = typeof st.data.open === 'number' ? st.data.open : findings.filter(function (f) { return f.rating === 'open'; }).length;
+    // „Ohne Entscheidung“, or „Automatisch geschützt“ in a chat »Automatisch schützen« (no question waits there)
+    var part = P.piiUndecidedPart(st.data, findings);
+    var undecided = part.count;
     if (st.group) {
       var back = piiEl('div', 'pii-bar');
       piiButton(back, '← Übersicht', 'btn-ghost', function () { show(null); });
       back.append(piiEl('span', 'pii-muted', (st.group.column ? P.piiGroupTitle(st.group) : P.piiType(st.group.entity_type) + ' aus Tabellenspalten') + ' · ' + total + ' Werte'));
       body.append(back);
     } else {
-      body.append(piiEl('p', 'lead', count + ' Werte · ' + undecided + ' ohne Entscheidung'));
+      body.append(piiEl('p', 'lead', count + ' Werte · ' + undecided + ' ' + part.summary));
     }
     piiTable(body, st.list, {
       entries: findings,
       key: P.piiFindingKey,
       number: function (f) { return typeof f.order === 'number' ? f.order : f.index; },
       decided: function (f) { return !inOpen(f); },
+      openLabel: part.label,
       openCount: st.group ? undefined : undecided,
       doneCount: st.group ? undefined : count - undecided,
       empty: 'Keine PII-Funde in diesem Chat.',
@@ -517,7 +520,7 @@ function piiFindings(sessionID) {
         // Always in its place, so the row keeps its width; hidden while there is nothing to reset.
         var reset = piiChip(actions, 'zurücksetzen', false, function () { rate([f], 'reset'); });
         reset.title = 'Entscheidung löschen';
-        if (f.rating === 'open') { reset.style.visibility = 'hidden'; reset.disabled = true; }
+        if (P.piiUndecided(f)) { reset.style.visibility = 'hidden'; reset.disabled = true; }
         return { content: text, rating: rating };
       },
     });
