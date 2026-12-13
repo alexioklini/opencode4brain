@@ -37,14 +37,18 @@
     if ((tries || 0) < 20) setTimeout(function () { focusComposer((tries || 0) + 1); }, 100);
   }
 
-  // A link in the chat to a web page or a mail address: the app's window opens no new window
-  // (WKWebView, WebView2 do nothing for target=_blank), so the app opens it in the browser.
-  // Links inside opencode's own interface stay as they are.
+  // A link in the chat that leads out of opencode – any kind (https, mailto, tel, file, smb, an app's
+  // own scheme): the app's window opens no new window (WKWebView, WebView2 do nothing for
+  // target=_blank), so the app hands it to the system, which decides what opens it (owner's
+  // decision 2026-12-13: programs are installed and managed centrally). Links inside opencode's own
+  // interface stay as they are.
   function outside(href) {
     var url;
     try { url = new URL(href, location.href); } catch (e) { return null; }
-    if (url.protocol === 'mailto:' || ((url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== location.origin)) return url.href;
-    return null;
+    // opencode's own pages stay in the frame; what only means something inside a page is no link out
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && url.origin === location.origin) return null;
+    if (/^(javascript|data|blob|about):$/.test(url.protocol)) return null;
+    return url.href;
   }
   window.addEventListener('click', function (ev) {
     if (ev.button !== 0) return;

@@ -805,7 +805,7 @@ Anfragen mit dem Passwort des Dienstes an (aus `~/.local/state/opencode/service.
 Seite sieht es nie), lässt nur das App-Fenster herein (`/__brain/enter` nimmt den Token der
 App-Seite und setzt ein HttpOnly-Cookie; andere Hostnamen werden abgewiesen) und fügt jeder
 Seite `embed.css` und `embed.js` hinzu: Sie blenden die Reiterleiste von opencode aus und
-öffnen den Chat, den die Liste wählt, ohne die Seite neu zu laden (`postMessage`). Links im Chat auf Webseiten und Mail-Adressen öffnet die App im Browser (ab 0.28.1: das Fenster selbst öffnet keine neuen Fenster; `embed.js` meldet den Klick, `POST /api/link` lässt nur `http(s)` mit Host und `mailto:` zu). Die Liste
+öffnen den Chat, den die Liste wählt, ohne die Seite neu zu laden (`postMessage`). Links im Chat, die aus opencode hinausführen, gibt die App ans System weiter, das entscheidet, was sie öffnet – jede Art (`https:`, `mailto:`, `tel:`, `file:`, `smb:`, Protokolle installierter Programme; ab 0.28.1, Entscheidung des Betreibers: Programme sind zentral installiert und verwaltet). Das Fenster selbst öffnet keine neuen Fenster; `embed.js` meldet den Klick (auch `window.open`), `POST /api/link` weist nur ab, was keine Adresse ist (ohne Art, Steuerzeichen, `javascript:`, `data:`, `blob:`, `about:`). Die Liste
 selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/session`,
 `/api/session/active`, Freigaben und Rückfragen je laufendem Chat, auch in Unter-Sitzungen,
 `/api/experimental/automation`). Läuft der Dienst nicht, startet die App ihn

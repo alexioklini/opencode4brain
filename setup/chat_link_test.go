@@ -7,14 +7,15 @@ import (
 	"testing"
 )
 
-func TestChatLinkOnlyWebAndMail(t *testing.T) {
-	for _, ok := range []string{"https://www.oenb.at/zinsen", "http://example.com/a?b=c", "mailto:info@example.com"} {
+func TestChatLinkAnyKindTheSystemDecides(t *testing.T) {
+	for _, ok := range []string{"https://www.oenb.at/zinsen", "http://example.com/a?b=c", "mailto:info@example.com", "tel:+4312345",
+		"file:///Users/a/Bericht.pdf", "smb://server/share", "msteams:/l/chat/0/0", "x-apple.systempreferences:com.apple.preference.security"} {
 		if !chatLink(ok) {
 			t.Errorf("%s should open", ok)
 		}
 	}
-	for _, bad := range []string{"", "file:///etc/passwd", "javascript:alert(1)", "https://", "mailto:", "smb://server/share",
-		"x-apple.systempreferences:com.apple.preference.security", "https://a.example/\nzweite", "/relative/path"} {
+	for _, bad := range []string{"", "javascript:alert(1)", "data:text/html,x", "about:blank", "https://", "mailto:",
+		"https://a.example/\nzweite", "/relative/path"} {
 		if chatLink(bad) {
 			t.Errorf("%q must not open", bad)
 		}
@@ -44,8 +45,8 @@ func TestALinkClickedInTheChatOpensInTheBrowser(t *testing.T) {
 	if code := call(`{"what":"https://www.oenb.at/zinsen"}`); code != 200 {
 		t.Fatalf("status %d", code)
 	}
-	if code := call(`{"what":"file:///Users/a/geheim.txt"}`); code != 400 {
-		t.Fatalf("a file link: status %d", code)
+	if code := call(`{"what":"javascript:alert(1)"}`); code != 400 {
+		t.Fatalf("javascript: status %d", code)
 	}
 	if len(opened) != 1 || opened[0] != "https://www.oenb.at/zinsen" {
 		t.Fatalf("opened %v", opened)

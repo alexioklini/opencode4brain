@@ -1213,21 +1213,23 @@ func programStamp(path string) time.Time {
 	return info.ModTime()
 }
 
-// chatLink: an address a link in the chat may open – http(s) with a host, or mailto; nothing
-// else (no file:, no javascript:, no programs).
+// chatLink: an address a link in the chat hands to the system – any scheme, the system decides
+// what opens it (owner's decision 2026-12-13: programs are managed centrally). Only what is no
+// address at all is refused: no scheme, control characters, or a scheme that means something only
+// inside a page (javascript:, data:, blob:, about:).
 func chatLink(address string) bool {
-	if len(address) > 8192 || strings.ContainsAny(address, "\x00\r\n") {
+	if address == "" || len(address) > 8192 || strings.ContainsAny(address, "\x00\r\n") {
 		return false
 	}
 	u, err := url.Parse(address)
-	if err != nil {
+	if err != nil || u.Scheme == "" {
 		return false
 	}
 	switch strings.ToLower(u.Scheme) {
+	case "javascript", "data", "blob", "about":
+		return false
 	case "http", "https":
 		return u.Host != ""
-	case "mailto":
-		return u.Opaque != ""
 	}
-	return false
+	return u.Opaque != "" || u.Host != "" || u.Path != ""
 }
