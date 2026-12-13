@@ -134,3 +134,27 @@ test("app review: closed with × everything is masked for this chat, the rows' F
   assert.deepEqual(app.resolves().map((call) => call.body), [{ decisions: [], default: "once" }])
   assert.deepEqual(app.toasts, ["Nur für diesen Chat maskiert."])
 })
+
+test("app: a chat without its own choice follows the default for new chats; choosing it makes it the chat's own", async () => {
+  const app = load(async () => ({}))
+  app.piiState.chatAuto = true
+  assert.equal(app.piiEffectiveMode({ mode: "ask", chosen: false }), "auto", "default »Automatisch schützen«")
+  assert.equal(app.piiEffectiveMode({ mode: "ask", chosen: true }), "ask", "the chat's own choice wins")
+  app.piiState.chatAuto = false
+  assert.equal(app.piiEffectiveMode({ mode: "auto", chosen: false }), "ask")
+  // the menu: »Ich entscheide« on a chat that only followed the default is sent to the service
+  const sent = []
+  app.piiVault = { setMode: async (id, mode) => { sent.push([id, mode]); return { mode, auto_values: 0 } } }
+  app.popup = (anchor, items) => { items.find((item) => item.label === "Automatisch schützen").act() }
+  app.isView = () => false
+  app.piiState.chatAuto = true
+  app.piiState.modes.ses_a = "auto"
+  app.piiState.unchosenChats.ses_a = true
+  app.piiModeMenu({}, "ses_a")
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(sent, [["ses_a", "auto"]])
+  // once chosen, the same choice again changes nothing
+  app.piiModeMenu({}, "ses_a")
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(sent, [["ses_a", "auto"]])
+})

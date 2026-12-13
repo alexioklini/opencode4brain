@@ -1193,6 +1193,10 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 - **Vorgabe für neue Chats:** unter „Einstellungen“ → „Neue Funde in neuen Chats“. Gemerkt in
   `~/.brain-setup/settings.json` (`piiChat: "auto"`); der Server-Teil liest die Datei bei jeder
   Anfrage (nur wenn sie sich geändert hat) und schickt sie als `auto_default` mit.
+  Ein Chat ohne eigene Wahl folgt dieser Vorgabe; ab Brain Setup 0.26.1 zeigt der Knopf „PII“
+  das auch so an (vorher stand dort „Ich entscheide“, obwohl die Vorgabe „Automatisch schützen“
+  galt, und ein Klick darauf änderte nichts). Wer im Menü die Vorgabe wählt, macht sie zur
+  eigenen Wahl des Chats.
 - **Übersetzungen** haben eine eigene Einstellung („Neue Funde bei »Cloud«“, `pii_auto` in den
   Einstellungen der Übersetzungen, Abschnitt 8.1).
 - **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), werden

@@ -12,7 +12,7 @@
    belongs in all three. */
 'use strict';
 
-var piiState = { review: false, findings: false, mode: false, chatAuto: false, modes: {}, local: {}, open: null, titles: {} };
+var piiState = { review: false, findings: false, mode: false, chatAuto: false, modes: {}, unchosenChats: {}, local: {}, open: null, titles: {} };
 var PII_PAGE = 100;
 // /pii loads up to this many values at once, so sorting covers them all (a column rule's values are
 // one line per type and do not count).
@@ -700,7 +700,10 @@ function piiBarButton(bar, chatID) {
   }
   // The chat's mode is kept by the PII service; asked once per chat while the window is open.
   if (!piiState.modes[chatID]) {
-    piiVault.mode(chatID).then(function (res) { piiState.modes[chatID] = res.mode; label(); }).catch(function () { /* stays »PII« */ });
+    piiVault.mode(chatID).then(function (res) {
+      if (res && res.chosen === false) piiState.unchosenChats[chatID] = true;
+      piiState.modes[chatID] = piiEffectiveMode(res); label();
+    }).catch(function () { /* stays »PII« */ });
   }
   piiChatLocal(chatID).then(label);
   // The model may have changed in the chat since: asked again when the menu opens.
@@ -716,10 +719,18 @@ function piiChatLocal(chatID) {
 }
 
 // The PII menu above the chat: »Ich entscheide« or »Automatisch« for this chat, and its values.
+// A chat without its own choice follows the default for new chats (Einstellungen, piiChat): the
+// service says "ask" and chosen false for it, the plugin sends the default with every request.
+function piiEffectiveMode(res) {
+  return res && res.chosen === false ? (piiState.chatAuto ? 'auto' : 'ask') : (res && res.mode) || 'ask';
+}
+
 function piiModeMenu(anchor, chatID) {
-  var cur = piiState.modes[chatID] || 'ask';
+  var cur = piiState.modes[chatID] || (piiState.chatAuto ? 'auto' : 'ask');
   var set = function (mode) {
-    if (mode === cur) return;
+    // the default only seemed to hold: choosing it makes it the chat's own choice
+    if (mode === cur && piiState.modes[chatID] && !piiState.unchosenChats[chatID]) return;
+    delete piiState.unchosenChats[chatID];
     piiVault.setMode(chatID, mode).then(function (res) {
       piiState.modes[chatID] = res.mode;
       if (isView('chat') && state.view.id === chatID) drawChatBar(chatID);
