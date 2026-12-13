@@ -16,6 +16,8 @@ for Austrian and German formats.
 | `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
 | `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
 
+**Since 1.9.1 file names are no mail address:** `logo@2x.png`, `icon@3x.webp`, `app@1.2.3.js` (an extension of an image, script, style, font, media or office file after the `@` part) are never `EMAIL_ADDRESS` – web pages are full of them. `.py` and `.md` stay addresses (country domains).
+
 **Since 1.9.0 `LOCATION` is off and `ORGANIZATION` is found only as a table column** (defaults of
 `PII_VAULT_OFF_ENTITIES=LOCATION` and `PII_VAULT_COLUMN_ONLY_ENTITIES=ORGANIZATION`): both caused
 far more needless questions than they protected. In free text neither spaCy nor a pattern yields

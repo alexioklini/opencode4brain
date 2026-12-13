@@ -306,7 +306,7 @@ asked again; since PII service 1.7.1).
 In the app the same switch sits on the "PII" button above the chat; the default for new chats is
 under Einstellungen. Not offered when the administrator set `review: false`, `autoReview: false`
 or `protect: false`; greyed out while the chat's model is a local one (nothing is checked then). Needs PII service 1.7.0. Details: `docs/pii-schutz.md` section 7.2.1.
-Since plugin 0.25.0 / brain-setup 0.28.0 (PII service 1.9.0) `/pii` in such a chat shows the values
+Since plugin 0.25.1 / brain-setup 0.28.1 a result of opencode's `execute` (code mode) is checked by the tools its code calls – a web search only for known values, a file read in full, a mail attachment always in full; PII service 1.9.1 never takes a file name like `logo@2x.png` for a mail address. Since plugin 0.25.0 / brain-setup 0.28.0 (PII service 1.9.0) `/pii` in such a chat shows the values
 masked without asking as "automatisch geschützt" (upper part "Automatisch geschützt (n)"), not as
 "offen": they count nowhere as open decisions, and each can still be rated. "offen" is left for chats
 with "Ich entscheide".

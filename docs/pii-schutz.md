@@ -131,8 +131,10 @@ Welche Stufe ein Text bekommt:
 | Ergebnis eines Unteragenten (`task`, `subagent`): sein Bericht ist eine Modellantwort | nur Bekanntes |
 | Ergebnis von `read` für eine Datei, die das Modell in diesem Chat zuvor mit `write`, `edit`, `multiedit` oder `patch` geschrieben oder geändert hat | nur Bekanntes |
 | Ergebnis von `webfetch`, `websearch` (öffentliche Quellen) | nur Bekanntes |
+| Ergebnis von `execute` (Code, der Werkzeuge aufruft): nach den Werkzeugen darin, das strengste gilt – nur Websuchen = nur Bekanntes, mit `read` = voll, mit `shell` = schnell; Code ohne Werkzeug = schnell; für die Regeln über gelesene Dateien zählt der Code als Befehl, ein Mail-Anhang also auch hier voll (ab Plugin 0.25.1) | je nach Werkzeug |
 | Ergebnis von `edit`, `write`, `patch`, `glob`, `list`, Todo, Skill | nur Bekanntes |
-| Ergebnis aller anderen Werkzeuge (`bash`, `grep`, MCP-Werkzeuge …) | schnell |
+| Ergebnis aller anderen Werkzeuge (`bash`/`shell`, `grep`, MCP-Werkzeuge …) | schnell |
+| Dateinamen wie `logo@2x.png`, `app@1.2.3.js` sind nie eine E-Mail-Adresse (Dienst 1.9.1) | – |
 | Fehlermeldung eines Werkzeugs | schnell |
 | Texte, in denen mehr als 400 000 Zeichen noch nie geprüft wurden | schnell statt voll; Stücke, deren Namen schon bekannt sind (vorab geprüft oder früher gelesen), zählen nicht mit |
 

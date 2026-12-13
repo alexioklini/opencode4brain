@@ -764,3 +764,12 @@ def test_a_name_before_a_colon_is_a_name_a_label_is_not(detector):
     assert {("PERSON", "Anna Huber"), ("PERSON", "Max Gruber")} <= found("Anna Huber: Hallo zusammen\nMax Gruber: Passt.")
     for label in ("Log timestamp: 2026-11-29", "Key: abc", "Gemerkte Entscheidungen: eine Tabelle"):
         assert not any(kind == "PERSON" for kind, _ in found(label)), label
+
+
+def test_file_names_on_web_pages_are_no_mail_address(real_engine):
+    # a chat of web searches (1.9.1): retina images and bundles look like addresses
+    text = ('<img src="/static/wappen@2x.png"> <img srcset="logo@3x.webp 3x"> '
+            '<script src="/js/app@1.2.3.js"></script> Kontakt: anna.berger@example-bank.at')
+    masked = run(real_engine, "s", text, "full")
+    assert "wappen@2x.png" in masked and "logo@3x.webp" in masked and "app@1.2.3.js" in masked
+    assert "anna.berger@example-bank.at" not in masked and "[[EMAIL_ADDRESS_1]]" in masked

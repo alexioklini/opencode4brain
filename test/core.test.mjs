@@ -1492,4 +1492,22 @@ test("a mail and an attachment saved from one are outside data: always the full 
   assert.deepEqual(modes([["read", { filePath: mails + "anhaenge/x/skript.py" }]]), ["full"], "never exempt as source code")
   assert.deepEqual(modes([["read", { filePath: mails + "lesen-1.json" }]], files, { sources: [{ tool: "read", mode: "vault" }] }), ["full"], "nor by a rule")
   assert.deepEqual(modes([named, ["read", { filePath: saved }]], { ...files, mailData: () => false }), ["fast", "vault"], "without it, it would count as the chat's own result")
+  // read through code mode: the code of `execute` counts as the command
+  assert.deepEqual(modes([["execute", { code: `return await tools.shell({command: 'python3 office.py text "${saved}"'})` }]]), ["full"], "read through execute")
+  assert.deepEqual(modes([["execute", { code: "return await tools.websearch({query: 'Leitzins'})" }]]), ["vault"], "a web search through execute")
+})
+
+test("an execute result is judged by the tools its code calls (web search only: known values only)", () => {
+  const run = (code) => {
+    const collected = core.piiCollect({ messages: [
+      { role: "assistant", content: [{ type: "tool-call", id: "x", name: "execute", input: { code } }] },
+      { role: "tool", content: [{ type: "tool-result", id: "x", name: "execute", result: { type: "text", value: "<img src=wappen@2x.png> Ergebnis" } }] },
+    ] }, {})
+    return plain(collected.items.filter((item) => item.text.includes("Ergebnis")).map((item) => item.mode))
+  }
+  assert.deepEqual(run("const r = await tools.websearch({query: 'Zinsen'}); return r"), ["vault"])
+  assert.deepEqual(run("await tools.webfetch({url}); await tools['websearch']({query})"), ["vault"])
+  assert.deepEqual(run("await tools.websearch({q}); await tools.shell({command: 'ls'})"), ["fast"], "strictest wins")
+  assert.deepEqual(run("await tools.read({path: '/p/kunden.txt'})"), ["full"])
+  assert.deepEqual(run("return 1 + 1"), ["fast"], "no tool: the default")
 })

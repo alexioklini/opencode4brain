@@ -90,3 +90,12 @@ def test_isin_check_digit():
     for bad in ("AT0000A0E9W4", "DE0005140009", "XX12345", "ABCDEFGHIJK5"):
         assert not isin_valid(bad), bad
     assert nz.decision_key("de 0005 1400 08", "ISIN") == nz.decision_key("DE0005140008", "ISIN")
+
+
+def test_file_names_are_noise_for_mail_but_addresses_are_not():
+    from pii_vault import normalize as nz
+    for raw in ("wappen@2x.png", "icon@3x.WEBP", "bundle@1.2.3.js", "font@2x.woff2"):
+        assert nz.is_noise(raw, "EMAIL_ADDRESS"), raw
+    for raw in ("anna@firma.at", "info@bank.com", "x@studio.md", "dev@python.py"):
+        assert not nz.is_noise(raw, "EMAIL_ADDRESS"), raw
+    assert not nz.is_noise("wappen@2x.png", "PERSON")
