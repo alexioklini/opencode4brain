@@ -55,6 +55,13 @@ def apps_dir(app_id):
     return os.path.join(root(), "apps", app_id)
 
 
+def board_dir(app, app_id):
+    """The states of an own KI-Applikation (~/.brain-setup/auswertungen/local_<id>, board_plugin.go):
+    deleting it in the app leaves them, so a case removes them before and after."""
+    name = re.sub(r"[^a-z0-9_-]", "_", "local_" + app_id)
+    return os.path.join(app.base, "auswertungen", name)
+
+
 def plat():
     return "mac" if runner.PLATFORM == "mac" else "win"
 
@@ -110,6 +117,7 @@ def make_app(app, rep, d, files=()):
     if os.path.isdir(folder):
         shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder, exist_ok=True)
+    shutil.rmtree(board_dir(app, d["id"]), ignore_errors=True)
     for src, dst in files:
         shutil.copyfile(os.path.join(DOCS, src), os.path.join(folder, dst))
     app.call("POST", "local/save", {"agent": d})
@@ -199,10 +207,12 @@ def nachher(app, rep, fall, before):
     for a in gone_a:
         try:
             app.call("POST", "local/delete", {"id": a})
+            shutil.rmtree(board_dir(app, a), ignore_errors=True)
         except RuntimeError as error:
             rep.step("Agent %s nicht gelöscht: %s" % (a, error))
     for a in made.get("apps") or []:
         shutil.rmtree(apps_dir(a), ignore_errors=True)
+        shutil.rmtree(board_dir(app, a), ignore_errors=True)
     if fall.get("code") == "gui" and (fall.get("args") or {}).get("nachrichten"):
         M.nachher(app, rep, fall, before)
     if (fall.get("args") or {}).get("pii") == "ask":
@@ -414,11 +424,20 @@ def p_ansicht(app, rep, fall, job):
                       any(x in flat for x in names) or bool(P.PLACEHOLDER.search(flat)))
     rep.check("Prüfrunden der Ansicht", "höchstens %d" % PRUEFRUNDEN_MAX, str(checks_run), checks_run <= PRUEFRUNDEN_MAX)
     if fall["args"].get("pii") == "ask":
+        # pii/taken knows the window's reviews by their review id, not by the chat (pii_review.go);
+        # the chat's findings show what the dialog decided: each value of the case masked.
         try:
-            taken = app.call("GET", "pii/taken?id=" + urllib.parse.quote(chat, safe="")).get("taken")
-        except RuntimeError:
-            taken = None
-        rep.check("PII-Prüfung im Fenster gezeigt", "ja", {True: "ja", False: "nein"}.get(taken, "unbekannt"), taken is True, component="PII")
+            found = json.dumps(pii(app, "GET", "/v1/sessions/%s/findings" % urllib.parse.quote(chat, safe="")), ensure_ascii=False)
+        except (RuntimeError, ValueError):
+            found = ""
+        values = (fall["args"].get("pii_werte") or [])
+        decided = bool(found) and all(v in found for v in values) and "confirmed" in found
+        if found and not decided:
+            # the shape only (keys and decisions), never the values
+            rep.step("Funde des Chats: Schlüssel %s, Entscheidungen %s" % (sorted(set(re.findall(r'"([a-z_]+)":', found)))[:20],
+                                                                      sorted(set(re.findall(r'"decision": "([a-z_]+)"', found)))))
+        rep.check("PII-Prüfung im Fenster entschieden", "Werte des Falls maskiert", "ja" if decided else ("keine Funde" if not found else "nein"),
+                  decided, component="PII")
     return numbers
 
 
@@ -534,8 +553,10 @@ def p_app_neu_laden(app, rep, fall, job):
         r = P.ref("portfolio", **refkw)
         for name, want, got, ok in P.judge(page_now, r, ev, extra=data_, spec={}):
             rep.check("%s: %s" % (label, name), want, got, ok, component="app")
-    t0 = (job or {}).get("t0") or 0
-    manual = [r for r in runs(app) if r.get("agent") == "local:abn-portfolio" and r.get("trigger") == "manual"]
+    # only this case's runs, the preparation's included: the history keeps those of earlier
+    # KI-Applikationen with the same key; job t0 is after the preparation, vorher's t0 before it
+    t0 = ((job or {}).get("settings") or {}).get("t0") or (job or {}).get("t0") or 0
+    manual = [r for r in runs(app) if r.get("agent") == "local:abn-portfolio" and r.get("trigger") == "manual" and _ts(r.get("started")) >= t0 - 1]
     rep.check("Läufe", "2 (Vorbereitung und »Neu laden«), keiner doppelt", str(len(manual)), len(manual) == 2, component="app")
     old_total = P.ref("portfolio")["kennzahlen"][0][1]
     new_total = P.ref("portfolio", neu=True)["kennzahlen"][0][1]
@@ -631,12 +652,15 @@ def c_zeitplan(app, rep, fall):
     rep.check("Lauf zur Zeit", "fertig, Auslöser Zeitplan", "%s, %s" % ((done or {}).get("state", "keiner"), (done or {}).get("trigger", "–")),
               bool(done) and done.get("state") == "done" and done.get("trigger") == "schedule", component="app")
     if done and done.get("state") == "done":
+        # The card's report first: opening the KI-Applikation (board) marks it seen and the card
+        # loses it (app_board.go); the view carries it once.
+        card = next((c for c in (app.call("GET", "boards") or {}).get("boards") or [] if c.get("key") == key), {})
         view = board(app, key)
+        reported = card.get("reported") or view.get("reported") or ""
         r = P.ref("covenants")
         for name, want, got, ok in P.judge(view["agent"]["board"], r, P.Evaluator(), extra=(view.get("state") or {}).get("data") or {}, spec={"markiert": True}):
             rep.check(name, want, got, ok, component="app")
-        card = next((c for c in (app.call("GET", "boards") or {}).get("boards") or [] if c.get("key") == key), {})
-        rep.check("Gemeldet", "Verletzungen über 0", card.get("reported") or "nicht gemeldet", "Verletzungen" in str(card.get("reported") or ""), component="app")
+        rep.check("Gemeldet", "Verletzungen über 0", reported or "nicht gemeldet", "Verletzungen" in reported, component="app")
         wait = min(70, rep.left() - 25)
         rep.step("wartet %d s, ob er ein zweites Mal läuft" % wait)
         time.sleep(max(wait, 0))
@@ -658,7 +682,9 @@ def demo_bank(app):
     try:
         with open(os.path.join(runner.config_dir(), "opencode.json"), encoding="utf-8") as f:
             cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", f.read()))
-        url = cfg["mcp"]["demo-bank"]["url"]
+        mcp = cfg["mcp"]
+        # Both forms of opencode.json: mcp.servers.<name> (newer, wins) and mcp.<name> (faehigkeiten.go).
+        url = ((mcp.get("servers") or {}).get("demo-bank") or mcp.get("demo-bank"))["url"]
         with open(os.path.join(runner.config_dir(), "nutzer.key"), encoding="utf-8") as f:
             key = f.read().strip()
     except (OSError, ValueError, KeyError, TypeError):
@@ -669,7 +695,8 @@ def demo_bank(app):
 
 def demo_sql(url, key, sql):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "run_sql", "arguments": {"sql": sql}}}).encode()
-    req = urllib.request.Request(url, data=body, method="POST", headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
+    # An own User-Agent: Cloudflare in front of the Demo-Bank refuses Python-urllib (error 1010).
+    req = urllib.request.Request(url, data=body, method="POST", headers={"User-Agent": "brain-abnahme/1", "Authorization": "Bearer " + key, "Content-Type": "application/json",
                                                                         "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as res:
         answer = json.loads(res.read().decode("utf-8"))
@@ -688,7 +715,7 @@ def c_ereignis(app, rep, fall):
         return None
     try:
         count = demo_sql(url, key_, "SELECT COUNT(*) FROM transaktionen")
-        rep.step("Demo-Bank erreichbar (%s Buchungen)" % re.sub(r"\D", "", count)[:9])
+        rep.step("Demo-Bank erreichbar (%s Buchungen)" % (re.findall(r"\d+", count) or ["?"])[0])
     except Exception as error:  # noqa: BLE001
         rep.fail("Demo-Bank nicht erreichbar: %s" % type(error).__name__, "router")
         return None
@@ -800,6 +827,17 @@ def ensure_private(app, rep):
     rep.step("Eigene Sammlung »%s« angelegt" % PRIVATE)
 
 
+def drop_private(app, rep):
+    """The own collection goes again: a chat of a later case would search it (Wissen in new chats)."""
+    try:
+        M.w(app, "wissen/remove", {"name": PRIVATE})
+    except RuntimeError as error:
+        rep.step("Sammlung »%s« nicht entfernt: %s" % (PRIVATE, error))
+    for folder in (os.path.join(root(), "quellen-privat"), os.path.join(root(), "speicher-privat")):
+        shutil.rmtree(folder, ignore_errors=True)
+    rep.step("Eigene Sammlung »%s« entfernt" % PRIVATE)
+
+
 def share_def(app_id, **extra):
     d = definition(app_id, "Abnahme Teilen %s" % plat(), "portfolio.seite.json", fetch="portfolio_holen.py")
     for k in ("directory",):
@@ -848,6 +886,7 @@ def c_teilen_pruefung(app, rep, fall):
             rep.check("Meldung ohne Wörter des Programms", "keine", ", ".join(words) or "keine", not words, component="app")
     left = open_submissions(app, "Abnahme Teilen %s" % plat())
     rep.check("Beim Router", "nichts eingereicht", "%d offen" % len(left), not left, component="app")
+    drop_private(app, rep)
     return {}
 
 

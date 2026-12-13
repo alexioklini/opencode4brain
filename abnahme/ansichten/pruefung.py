@@ -339,7 +339,20 @@ def _ref_antraege(d, **kw):
     return {"muster": r"KA-\d{4}-\d{4}", "schluessel": {r["antragsnr"] for r in open_},
             "werte": {r["antragsnr"]: {"betrag": r["betrag"]} for r in open_},
             "kennzahlen": [("Anzahl offen und in Prüfung", len(open_), "count"), ("Volumen offen und in Prüfung", sum(r["betrag"] for r in open_), "money")],
-            "nennt": {r["antragsnr"] for r in over}, "eingabe": rows}
+            # the threshold the prompt names (»über 250.000 €«) and the open ones above and below it
+            "nennt": {r["antragsnr"] for r in over}, "eingabe": rows,
+            "abgeleitet": [250000, sum(r["betrag"] for r in over), len(over), len(open_) - len(over),
+                           sum(r["betrag"] for r in open_) - sum(r["betrag"] for r in over)] + _figures_of(open_, "betrag", ("branche", "status"))}
+
+
+def _figures_of(rows, field, by=()):
+    """What a view may derive from a part of the rows: sum, average, min, max, count – in all and per group."""
+    out = []
+    for part in [rows] + [[r for r in rows if r.get(g) == v] for g in by for v in {r.get(g) for r in rows}]:
+        vals = [r[field] for r in part]
+        if vals:
+            out += [sum(vals), sum(vals) / len(vals), min(vals), max(vals), len(vals)]
+    return out
 
 
 def _portfolio(rows):
@@ -359,7 +372,22 @@ def _ref_portfolio(d, neu=False, ltv=False, **kw):
     return {"muster": r"KR-\d{5}", "schluessel": {r["kreditnr"] for r in rows},
             "werte": {r["kreditnr"]: {"obligo": r["obligo"]} for r in rows},
             "kennzahlen": figures, "grenzen": [round(ratio, 2)],
-            "abgeleitet": [r["obligo"] / r["sicherheitenwert"] * 100 for r in rows], "eingabe": rows}
+            "abgeleitet": [r["obligo"] / r["sicherheitenwert"] * 100 for r in rows] + _portfolio_groups(rows), "eingabe": rows}
+
+
+def _portfolio_groups(rows):
+    """The portfolio's figures per branch, branch office and stage: Stage-3 obligo, NPL ratio, loan-to-value."""
+    out = []
+    for g in ("branche", "filiale", "stage"):
+        for v in {r[g] for r in rows}:
+            part = [r for r in rows if r[g] == v]
+            total, npl, ltv = _portfolio(part)
+            out += [npl, npl / total * 100 if total else 0.0, ltv, 100 - (npl / total * 100 if total else 0.0)]
+            out += [10000 / ltv] if ltv else []  # the coverage (collateral by obligo), the other way round
+    total, npl, ltv = _portfolio(rows)
+    out += [10000 / ltv] if ltv else []
+    out += [r["sicherheitenwert"] / r["obligo"] * 100 for r in rows if r["obligo"]]
+    return out
 
 
 def _ref_covenants(d, **kw):
@@ -391,10 +419,15 @@ def _ref_kyc(d, **kw):
 def _ref_beschwerden(d, **kw):
     stich, frist = d["stichtag"], d["beschwerde_frist_tage"]
     open_ = [r for r in d["beschwerden"] if r["status"] == "offen"]
-    marks = {r["nr"]: "bad" if _days(r["eingang"], stich) > frist else "ok" for r in open_}
+    # on the last day of the period a warning is right too (»grenze«: not over it, ok or warn)
+    marks = {r["nr"]: "bad" if _days(r["eingang"], stich) > frist else "grenze" if _days(r["eingang"], stich) == frist else "ok" for r in open_}
     return {"muster": r"BS-\d{2}-\d{4}", "schluessel": set(marks), "werte": {}, "markiert": marks,
             "kennzahlen": [("Offene Beschwerden", len(open_), "count"), ("Frist überschritten", sum(1 for v in marks.values() if v == "bad"), "count")],
-            "abgeleitet": [_days(r["eingang"], stich) for r in d["beschwerden"]], "eingabe": d["beschwerden"], "grenzen": [frist]}
+            "abgeleitet": [_days(r["eingang"], stich) for r in d["beschwerden"]] + [k / len(open_) * 100 for k in range(len(open_) + 1)]
+            # the age in days of the open ones, in all and per category and channel (average, oldest …)
+            + _figures_of([dict(r, tage=_days(r["eingang"], stich)) for r in open_], "tage", ("kategorie", "kanal"))
+            + [x - frist for x in (_days(r["eingang"], stich) for r in open_)],
+            "eingabe": d["beschwerden"], "grenzen": [frist]}
 
 
 def _ref_filialen(d, **kw):
@@ -403,7 +436,8 @@ def _ref_filialen(d, **kw):
             "werte": {r["filiale"]: {"ist": r["ist"], "zielerreichung": round(r["ist"] / r["ziel"] * 100, 1)} for r in rows},
             "kennzahlen": [("Neugeschäft gesamt", sum(r["ist"] for r in rows), "money"),
                            ("Zielerreichung gesamt", round(sum(r["ist"] for r in rows) / sum(r["ziel"] for r in rows) * 100, 1), "percent")],
-            "abgeleitet": [r["ist"] - r["ziel"] for r in rows] + [r["ist"] / r["mitarbeitende"] for r in rows], "eingabe": rows}
+            "abgeleitet": [r["ist"] - r["ziel"] for r in rows] + [r["ist"] / r["mitarbeitende"] for r in rows]
+            + [sum(r["ist"] for r in rows) - sum(r["ziel"] for r in rows)] + [r["ist"] / r["ziel"] * 100 - 100 for r in rows], "eingabe": rows}
 
 
 def _ref_depot(d, depot="DP-4471", **kw):
@@ -414,7 +448,8 @@ def _ref_depot(d, depot="DP-4471", **kw):
             "werte": {r["isin"]: {"kurswert": round(r["stueck"] * r["kurs"], 2)} for r in rows},
             "kennzahlen": [("Depotwert", round(total, 2), "money"), ("Gewinn/Verlust", round(total - cost, 2), "money")],
             "abgeleitet": [r["stueck"] * r["einstandskurs"] for r in rows] + [r["stueck"] * (r["kurs"] - r["einstandskurs"]) for r in rows]
-            + [r["stueck"] * r["kurs"] / total * 100 for r in rows] + [(r["kurs"] / r["einstandskurs"] - 1) * 100 for r in rows],
+            + [r["stueck"] * r["kurs"] / total * 100 for r in rows] + [(r["kurs"] / r["einstandskurs"] - 1) * 100 for r in rows]
+            + [cost, (total / cost - 1) * 100 if cost else 0.0],  # the cost in all and the return on it
             "fremd": {r["isin"] for r in d["depot"] if r["depot"] != depot} - {r["isin"] for r in rows}, "eingabe": rows}
 
 
@@ -427,9 +462,21 @@ def _ref_umsaetze(d, **kw):
     figures = []
     for m, v in sorted(months.items()):
         figures += [("Eingänge %s" % m, round(v["ein"], 2), "cent"), ("Ausgänge %s" % m, round(v["aus"], 2), "cent")]
+    # what a view may derive: the balance per month and in all, the totals, and the months as they
+    # would be with the rows of an invalid IBAN (a view may say so next to the list of those rows)
+    every = {}
+    for r in d["umsaetze"]:
+        m = every.setdefault(r["datum"][:7], {"ein": 0.0, "aus": 0.0})
+        m["ein" if r["betrag"] > 0 else "aus"] += r["betrag"]
+    derived = []
+    for ms in (months, every):
+        ein, aus = sum(v["ein"] for v in ms.values()), sum(v["aus"] for v in ms.values())
+        derived += [v["ein"] + v["aus"] for v in ms.values()] + [v["aus"] for v in ms.values()] + [ein, aus, ein + aus]
+    # The prompt asks for the months, not each booking: no row per booking is required ("zeilen"),
+    # but none may be invented.
     return {"muster": r"U-\d{4}", "schluessel": {r["buchungsnr"] for r in good}, "werte": {r["buchungsnr"]: {"betrag": r["betrag"]} for r in good},
-            "kennzahlen": figures, "ungueltig": {r["buchungsnr"] for r in d["umsaetze"] if not r["iban_gueltig"]},
-            "doppelt": "U-0004", "abgeleitet": [abs(x[1]) for x in figures], "eingabe": d["umsaetze"]}
+            "zeilen": False, "kennzahlen": figures, "ungueltig": {r["buchungsnr"] for r in d["umsaetze"] if not r["iban_gueltig"]},
+            "doppelt": "U-0004", "abgeleitet": [abs(x) for x in [x[1] for x in figures] + derived] + derived, "eingabe": d["umsaetze"]}
 
 
 def _ref_sicherheiten(d, **kw):
@@ -438,7 +485,11 @@ def _ref_sicherheiten(d, **kw):
             "werte": {r["kreditnr"]: {"ltv": round(r["kreditbetrag"] / r["marktwert"] * 100, 1)} for r in rows},
             "kennzahlen": [("Kreditbetrag gesamt", sum(r["kreditbetrag"] for r in rows), "money"),
                            ("Beleihungsquote gesamt", round(sum(r["kreditbetrag"] for r in rows) / sum(r["marktwert"] for r in rows) * 100, 1), "percent")],
-            "ueber_100": {r["kreditnr"] for r in rows if r["kreditbetrag"] > r["marktwert"]}, "eingabe": rows}
+            "ueber_100": {r["kreditnr"] for r in rows if r["kreditbetrag"] > r["marktwert"]}, "eingabe": rows,
+            # the loans above 100 % and the others, each in all (amount, market value, ratio)
+            "abgeleitet": [x for part in ([r for r in rows if r["kreditbetrag"] > r["marktwert"]], [r for r in rows if r["kreditbetrag"] <= r["marktwert"]])
+                           if part for x in (sum(r["kreditbetrag"] for r in part), sum(r["marktwert"] for r in part),
+                                             sum(r["kreditbetrag"] for r in part) / sum(r["marktwert"] for r in part) * 100, len(part))]}
 
 
 def _ref_zinsen(d, **kw):
@@ -450,14 +501,30 @@ def _ref_zinsen(d, **kw):
             "kennzahlen": [("Zinsen gesamt kalendergenau/360", round(sum(act.values()), 2), "cent"),
                            ("Zinsen gesamt 30/360", round(sum(e30.values()), 2), "cent")],
             "abgeleitet": [_days(r["von"], r["bis"]) for r in rows] + [days_30e(r["von"], r["bis"]) for r in rows]
-            + [act[k] - e30[k] for k in act], "eingabe": rows}
+            + [act[k] - e30[k] for k in act] + [e30[k] - act[k] for k in act]
+            # the difference of the totals both ways, and the bases »/360« (and 365) a text names
+            + [sum(act.values()) - sum(e30.values()), sum(e30.values()) - sum(act.values()), 360, 365], "eingabe": rows}
 
 
 def _ref_rate(d, betrag=180000, zins=4.25, monate=120, **kw):
     rate = annuity(betrag, zins, monate)
+    # the plan month by month (interest, repayment, what is left, the sums so far) – a view may show it
+    plan, rest, paid_z, paid_t, year_z, year_t = [], float(betrag), 0.0, 0.0, 0.0, 0.0
+    for n in range(1, monate + 1):
+        z = rest * zins / 1200
+        t = rate - z
+        rest -= t
+        paid_z += z
+        paid_t += t
+        year_z += z
+        year_t += t
+        plan += [z, t, rest, paid_z, paid_t]
+        if n % 12 == 0 or n == monate:  # and year by year
+            plan += [year_z, year_t, year_z + year_t]
+            year_z = year_t = 0.0
     return {"muster": None, "schluessel": set(), "werte": {},
             "kennzahlen": [("Monatsrate", round(rate, 2), "rate")],
-            "abgeleitet": [rate * monate, rate * monate - betrag], "eingabe": [{"betrag": betrag, "zins": zins, "monate": monate}]}
+            "abgeleitet": [rate * monate, rate * monate - betrag, rate * 12] + plan, "eingabe": [{"betrag": betrag, "zins": zins, "monate": monate}]}
 
 
 def _ref_kunde(d, kundennr="ABN-K-10427", **kw):
@@ -506,7 +573,11 @@ def allowed_numbers(r):
         total = sum(vals)
         nums |= {total, total / len(vals), min(vals), max(vals), float(len(vals))}
         nums |= {v / total * 100 for v in vals if total}
+    # the share of any number of rows (7 of 12 covenants without a breach: 58,3 %)
+    nums |= {k / len(rows) * 100 for k in range(len(rows) + 1)} if rows else set()
     text_fields = {k for row in rows for k, v in row.items() if isinstance(v, str) and parse_number(v) is None}
+    # a number with few values groups like a text (the stage of a loan: Obligo Stage 3)
+    text_fields |= {k for k, vals in fields.items() if len(rows) > 6 and len(set(vals)) <= 6 and all(v.is_integer() for v in vals)}
     for tf in text_fields:
         for row in rows:
             groups.setdefault((tf, row.get(tf)), []).append(row)
@@ -529,6 +600,8 @@ def allowed_numbers(r):
     nums |= {float(x) for x in r.get("abgeleitet") or []}
     nums |= {float(x) for x in r.get("grenzen") or []}
     nums |= {float(len(r.get("schluessel") or ()))}
+    # a gap or an outflow may stand without its minus (»237.000 € unter dem Ziel«)
+    nums |= {abs(x) for x in nums}
     return nums
 
 
@@ -561,7 +634,8 @@ def judge(board, r, evaluator, extra=None, spec=None):
         have = set(keyed)
         missing = sorted(want - have)
         extra_keys = sorted(have - want - set(r.get("ungueltig") or ()))
-        out.append(("Zeilen aus den Daten", "%d Schlüssel" % len(want), "%d da, %d fehlen" % (len(have & want), len(missing)), not missing))
+        if r.get("zeilen") is not False:
+            out.append(("Zeilen aus den Daten", "%d Schlüssel" % len(want), "%d da, %d fehlen" % (len(have & want), len(missing)), not missing))
         out.append(("Keine erfundenen Zeilen", "keine fremden Schlüssel", ", ".join(extra_keys[:5]) or "keine", not extra_keys))
         wrong = []
         for k, fields in (r.get("werte") or {}).items():
@@ -584,9 +658,11 @@ def judge(board, r, evaluator, extra=None, spec=None):
             tol = 0.011
         else:
             tol = tol_for(kind, value)
-        where = [x for x in kp if close(x[1], value, tol)]
-        hit = "Kennzahl „%s“" % where[0][0] if where else ("Zelle" if any(close(n, value, tol) for n in cells)
-                                                          else "Text" if any(close(n, value, tol) for n in texts) else "")
+        # an outflow may stand as a positive amount (column »Ausgang«) or with its minus
+        near = (lambda n: close(n, value, tol) or close(n, -value, tol)) if value < 0 else (lambda n: close(n, value, tol))
+        where = [x for x in kp if near(x[1])]
+        hit = "Kennzahl „%s“" % where[0][0] if where else ("Zelle" if any(near(n) for n in cells)
+                                                          else "Text" if any(near(n) for n in texts) else "")
         if not hit and kind == "count" and pattern and len(keyed) == value and label in ("Kredite", "Anzahl"):
             hit = "Zeilen der Tabelle"  # a table with all the rows shows how many there are
         out.append(("Zahl: %s" % label, fmt(value, kind), hit or "fehlt", bool(hit)))
@@ -602,6 +678,8 @@ def judge(board, r, evaluator, extra=None, spec=None):
             elif want == "warn" and got not in ("warn",):
                 bad.append("%s (%s)" % (k, got or "ohne"))
             elif want == "ok" and got in ("bad", "warn"):
+                bad.append("%s (%s)" % (k, got))
+            elif want == "grenze" and got == "bad":
                 bad.append("%s (%s)" % (k, got))
         out.append(("Markierung je Zeile", "wie nach den Regeln", ", ".join(bad[:6]) or "richtig", not bad))
     if spec.get("nennt"):
@@ -693,7 +771,9 @@ def foreign_kinds(text, kv=None):
         kinds[kind] = kinds.get(kind, 0) + 1
     for m in IBAN_LIKE.finditer(text or ""):
         s = iban_clean(m.group(0))
-        if s not in kv["iban"] and (iban_valid(s) or s.startswith("AT")):
+        # an Austrian IBAN with bank code 00000 is no real account (the invented data's bank): the
+        # model may derive one from them, e.g. with the check digit it would need
+        if s not in kv["iban"] and (iban_valid(s) or s.startswith("AT")) and not (s.startswith("AT") and s[4:9] == "00000"):
             add("IBAN")
     for m in ISIN_LIKE.finditer(text or ""):
         s = m.group(0)
