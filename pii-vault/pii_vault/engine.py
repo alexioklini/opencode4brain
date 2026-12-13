@@ -1644,8 +1644,12 @@ class Engine:
         forgotten = False
         with self.lock:
             db = self.store.db
-            forgotten = db.execute("DELETE FROM session_forgotten WHERE session_id=?", (session_id,)).rowcount > 0
+            # Read first: a DELETE that matches nothing still opens a write transaction in sqlite3,
+            # and left open it locks the detections' own connection out (1.8.1, »database is locked«).
+            forgotten = db.execute("SELECT 1 FROM session_forgotten WHERE session_id=?", (session_id,)).fetchone() is not None
             if forgotten or seen.get(session_id) != today:
+                if forgotten:
+                    db.execute("DELETE FROM session_forgotten WHERE session_id=?", (session_id,))
                 db.execute("INSERT INTO session_seen (session_id, last_used) VALUES (?, datetime('now')) "
                            "ON CONFLICT(session_id) DO UPDATE SET last_used=excluded.last_used", (session_id,))
                 self.store.commit()

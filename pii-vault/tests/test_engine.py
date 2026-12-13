@@ -834,3 +834,23 @@ def test_a_chat_in_use_is_not_purged_and_a_deleted_one_is_searched_in_full_once(
     assert "Kogler" not in engine.anonymize("chat", [{"text": reply, "mode": "vault"}], False)["texts"][0]
     # a chat never deleted: a reply is checked for known values only, as before
     assert "Gruber" in engine.anonymize("other", [{"text": "Frau Eva Gruber ruft an.", "mode": "vault"}], False)["texts"][0]
+
+
+def test_noting_a_request_leaves_no_write_open_for_other_connections(tmp_path):
+    # 1.8.1: the second request of a chat on the same day left a write transaction open, and the
+    # detections' own connection got »database is locked« on every request after it.
+    import sqlite3
+    path = str(tmp_path / "vault.db")
+    engine = Engine(Store(path), object(), grace=0.2)
+    other = sqlite3.connect(path, timeout=0)
+    for _ in range(3):
+        engine._seen("ses_a")
+        assert not engine.store.db.in_transaction
+        other.execute("CREATE TABLE IF NOT EXISTS probe (x)")
+        other.execute("INSERT INTO probe VALUES (1)")
+        other.commit()
+    engine.delete_session("ses_a")
+    assert engine._seen("ses_a") is True
+    assert not engine.store.db.in_transaction
+    assert engine._seen("ses_a") is False
+    assert not engine.store.db.in_transaction

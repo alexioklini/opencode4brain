@@ -469,3 +469,5 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ```
 
 `tests/test_presidio.py` runs the real detectors and is skipped when the models are missing.
+
+- **1.8.2** (13.12.2026): fixes 1.8.1 – noting a chat's request left a write open in the database when nothing was to be deleted; every request after it failed with »database is locked« (production outage 11:42–11:52, rolled back to 1.8.0).
