@@ -358,8 +358,79 @@ def aliases(surface: str, entity_type: str) -> list[tuple[str, bool]]:
     elif entity_type in ("EMAIL_ADDRESS", "URL", "LOCATION"):
         for variant in folded_variants(clean):
             add(variant, True)
+    # The same value as programs write it (since 1.7.6): JSON with \\u codes (K\\u00f6gler) and a web
+    # address (Ferdinand%20Kogler, Ferdinand+Kogler, K%C3%B6gler). The search reads them decoded
+    # (detection_view); without these the value was found but stayed readable in the original.
+    for text, ignore_case in list(out.items()) + [(clean, True)]:
+        for variant in encoded_variants(text):
+            if variant != text:
+                out[variant] = out.get(variant, False) or ignore_case
     out.pop(clean, None)
     return sorted(out.items())
+
+
+def encoded_variants(text: str) -> set[str]:
+    import json
+    from urllib.parse import quote, quote_plus
+    out: set[str] = set()
+    if any(ord(char) > 127 for char in text):
+        escaped = json.dumps(text)[1:-1]
+        out |= {escaped, re.sub(r"\\u([0-9a-f]{4})", lambda m: "\\u" + m.group(1).upper(), escaped)}
+    if " " in text or any(ord(char) > 127 for char in text):
+        out |= {quote(text, safe="@.-_"), quote_plus(text, safe="@.-_")}
+    return out
+
+
+def _decoded_url_part(match: re.Match) -> str:
+    from urllib.parse import unquote_plus
+    # »?name=Anna%20Huber&ort=Graz« → lines »name: Anna Huber«, »ort: Graz«: the language model sees
+    # no name glued to the address or between = and &
+    return "\n" + match.group(2) + ": " + unquote_plus(match.group(3)) + "\n"
+
+
+def _decoded_percent(match: re.Match) -> str:
+    from urllib.parse import unquote
+    try:
+        return unquote(match.group(0), errors="strict")   # not UTF-8 (%E4 of Latin-1): left as it was
+    except UnicodeDecodeError:
+        return match.group(0)
+
+
+# Tags of HTML and XML as they come in mails, web pages and documents, and the wrapper of opencode's
+# read (<path>, <content>): only these are taken out before the search, with their attributes'
+# values kept. Until 1.7.5 everything between »<« and »>« that began with a letter went – »Anna Huber
+# <anna.huber@firma.at>« (the sender of every mail), »<Herrn Ferdinand Kogler>«, »IBAN <AT61 …>«,
+# <input value="Ferdinand Kogler"> reached the model unmasked (found 13.12.2026).
+KNOWN_TAGS = frozenset("""a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption center
+cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure font footer
+form h1 h2 h3 h4 h5 h6 head header hr html i iframe img input ins kbd label legend li link main map mark meta meter nav
+noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script section select small
+source span strike strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track tt u
+ul var video wbr svg path g rect circle line polyline polygon text tspan defs use symbol xml o:p v:shape w:p w:r w:t
+content file entries type system-reminder""".split())
+TAG_RE = re.compile(r"<(/?)([A-Za-z][\w:.\-]*)([^<>\n]{0,400}?)(/?)>")
+ATTRIBUTE_VALUE_RE = re.compile(r"""=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+))""")
+# <anna.huber@firma.at>, <https://…>, <mailto:…>: an address in angle brackets
+BRACKETED_ADDRESS_RE = re.compile(r"(?:mailto:)?[^\s@<>\"']+@[^\s<>\"']+|(?:https?|ftp)://\S+|mailto:\S+")
+
+
+def _untag(match: re.Match, closed: frozenset[str] = frozenset()) -> str:
+    """A tag the search should not see: a known one becomes a break with its attributes' values;
+    an address in angle brackets stays without the brackets; anything else in angle brackets is
+    text like any other and stays as it was."""
+    name, rest = match.group(2), match.group(3)
+    inner = match.group(0)[1:-1]
+    if BRACKETED_ADDRESS_RE.fullmatch(inner.strip()):
+        return " " + inner.strip() + " "
+    if rest and not rest[:1].isspace():
+        return match.group(0)
+    # <kunde>, </name>, <Vorname>…</Vorname>: a bare tag of some XML is a tag too; »<Kogler>«
+    # (a capital and no closing tag) and »<Anna Huber, Tel. …>« are text
+    if name.lower() not in KNOWN_TAGS and (rest.strip() or name[:1].isupper() and not match.group(1)
+                                           and name not in closed):
+        return match.group(0)
+    values = [next(v for v in groups if v) for groups in ATTRIBUTE_VALUE_RE.findall(rest) if any(groups)]
+    return "\n" + " ".join(values) + "\n" if values else "\n"
 
 
 def detection_view(raw: str) -> str:
@@ -370,7 +441,14 @@ def detection_view(raw: str) -> str:
     """
     text = html.unescape(raw)
     text = text.replace('\\"', '"').replace("\\n", "\n").replace("\\r", "\n").replace("\\t", " ")
-    text = re.sub(r"</?[A-Za-z][^<>\n]{0,200}>", "\n", text)
+    # since 1.7.6: what programs encode is read decoded – \\u00f6 in JSON, %20 and + in a web address,
+    # a Markdown link [Anna Huber](mailto:…) as its text and its address
+    text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
+    text = re.sub(r"([?&])([\w.\-\[\]]{1,60})=([^\s&#\"'<>]+)", _decoded_url_part, text)
+    text = re.sub(r"(?:%[0-9A-Fa-f]{2})+", _decoded_percent, text)
+    text = re.sub(r"\[([^\[\]\n]{1,200})\]\(([^()\s]{1,500})\)", r"\1 \2", text)
+    closed = frozenset(re.findall(r"</([A-Za-z][\w:.\-]*)>", text))
+    text = TAG_RE.sub(lambda match: _untag(match, closed), text)
     text = re.sub(r"([A-Za-zÄÖÜäöüß])-[ \t]*\n[ \t]*([a-zäöüß])", r"\1\2", text)
     text = re.sub(r"[ \t\r\f\v\u00ad]+", " ", text)
     lines = [line.strip() for line in text.split("\n")]

@@ -39,6 +39,19 @@ a place, and the start of a calendar entry of brain-mail became `[[LOCATION_2]]`
 becomes `Kofler`, `14:00 – 15:30 Linz` becomes `Linz`, `um 14 Uhr Salzburg` becomes `Salzburg`;
 `Raum 2` stays (detection rules 10).
 
+Since 1.7.6 (detection rules 12):
+- only real tags go before the search (HTML elements, bare XML tags), with their attributes' values
+  searched; other text in angle brackets is searched. Until 1.7.5 everything between `<` and `>` that
+  began with a letter went, and the sender address of every mail (`Anna Huber <anna.huber@firma.at>`)
+  reached the model unmasked;
+- `\u00f6` in JSON, `%20`/`+` in web addresses (each parameter on its own line `name: value`) and
+  Markdown links (`[Anna Huber](mailto:…)`) are read decoded, and the encoded spelling in the original
+  is masked too (`normalize.encoded_variants`); Base64 is not decoded;
+- well-known places stay readable (`orte.py`: countries, states, large cities, holiday regions such as
+  `Ägypten`, `Kreta`, `Wien`); small places and addresses are masked as before;
+- a word of ten characters or more with digits, capitals and small letters is a code, never a person,
+  company or place (`a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw`).
+
 Not detected on purpose, since 1.5.2: IP addresses (section numbers like `20.2.1.2` look the
 same; switch them on with `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS`, public addresses only); decimal
 fractions as phone numbers (`0.352941` is a colour value) and dates with an hour behind them

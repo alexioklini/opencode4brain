@@ -480,8 +480,19 @@ Datei (Telefonnummer in Klammern, Abschnitt 5.3).
 Erkannt wird auf einer **bereinigten Kopie**, der Originaltext bleibt unberührt:
 
 - HTML/XML-Entitäten werden aufgelöst (`&uuml;` → `ü`), Tags werden zu Zeilenumbrüchen
-  (`<Vorname>Max</Vorname><Nachname>Maier</Nachname>` verschmilzt nicht zu „MaxMaier“),
-- JSON-Escapes werden aufgelöst (`\"`, `\n`, `\t`),
+  (`<Vorname>Max</Vorname><Nachname>Maier</Nachname>` verschmilzt nicht zu „MaxMaier“). Ab
+  Dienst 1.7.6 nur echte Tags (HTML-Befehle wie `<b>`, `<div …>` und schlichte XML-Tags);
+  die Werte ihrer Attribute werden mitgeprüft (`<input value="…">`, `<a href="mailto:…">`).
+  Alles andere in spitzen Klammern ist Text: bis 1.7.5 fiel alles zwischen `<` und `>` weg,
+  das mit einem Buchstaben begann, und die Adresse im Absender jeder Mail
+  (`Anna Huber <anna.huber@firma.at>`) ging ungedeckt ans Modell, ebenso `<Herrn …>` oder
+  `IBAN <AT61 …>`,
+- JSON-Escapes werden aufgelöst (`\"`, `\n`, `\t`, ab 1.7.6 auch `\u00f6`),
+- ab 1.7.6: Werte einer Webadresse werden entschlüsselt und je eine Zeile
+  (`?name=Anna%20Huber&ort=Graz` → `name: Anna Huber`, `ort: Graz`), ein Markdown-Link wird
+  zu Text und Adresse (`[Anna Huber](mailto:…)`). Gedeckt wird auch die verschlüsselte
+  Schreibweise im Original (`K\u00f6gler`, `Anna%20Huber`, `Anna+Huber`); Base64 wird nicht
+  entschlüsselt,
 - Silbentrennung am Zeilenende wird zusammengezogen (`Schwarzen-\negger`); gedeckt wird der
   getrennte Name dann als Ganzes (Abschnitt 6),
 - ein Umbruch nach einer langen Zeile Fließtext gilt als Zeilenumbruch im Satz, nicht als
@@ -608,6 +619,8 @@ ungewöhnliche (`aleXander kLINsky`) nicht durch eine andere ungewöhnliche.
 | Dezimalbruch oder Datum mit Stunde als Telefonnummer | `0.352941` (Farbwert), `05/05/2025 12` (Dateiliste), `2026-12-10 16`, `16.3738189`, `012345678` ohne „Tel.“ davor (ab 1.7.2), `1237525.35 9535429` und `35 9535429` ohne „Tel.“ (ab 1.7.3) | alle üblichen Schreibweisen einer Nummer |
 | Uhrzeit, Datum oder Zeitspanne als Ort, Person oder Organisation (ab 1.7.4) | `22T10:30:00+01:00` (spaCy liest den Rest von `2026-06-22T10:30:00+01:00` hinter dem letzten Bindestrich als Ort), `14:00`, `14:00–15:30`, `15.12.2026`, `T16:00Z`, `14 Uhr`, `4 pm` am Rand eines Fundes. Anlass: Beta 122, beide Testrechner – im Kalender-Ergebnis von brain-mail wurde der Beginn von »Workshop Kofler« zu `[[LOCATION_2]]`, das Modell nannte die Uhrzeit »nicht auslesbar« (in 400 erfundenen Terminen 37 solche Fehlalarme). Ein Fund von spaCy verliert Uhrzeit und Datum an beiden Enden; ein Name, eine Firma oder ein Ort braucht ein Wort aus mindestens zwei Buchstaben. Erkennungsregeln 10 | der Name daneben: aus `Kofler 14:00` wird `Kofler`, aus `14:00 – 15:30 Linz` wird `Linz`; `Raum 2` bleibt, wie es ist |
 | IP-Adressen | `20.2.1.2` (Abschnittsnummer) | einschaltbar, siehe Tabelle oben |
+| Bekannte Orte (ab 1.7.6) | Länder, Bundesländer, große Städte und Urlaubsregionen: `Ägypten`, `Kreta`, `Wien`, `Linz`, `Bayern`, `Mallorca` – in Mails waren sie fast nur Fehlalarme | kleine Orte (`Gleisdorf`) und jede Adresse (`1070 Wien`, `Lindenweg 7`) werden weiter gedeckt |
+| Code aus Ziffern, Groß- und Kleinbuchstaben als Person, Organisation oder Ort (ab 1.7.6) | `a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw` (Kennung aus einer Mail) – ein Wort ab zehn Zeichen mit allen dreien | Namen haben keine Ziffern im Wort; IBAN, Kundennummern usw. erkennen eigene Muster |
 
 Weiter möglich sind Fehlalarme bei einzelnen gewöhnlichen Wörtern, die das Sprachmodell für einen
 Namen hält (`Datenabfluss`), und bei abgeschnittenen Wörtern aus PDF-Umbrüchen (`Konkretisieru`).

@@ -55,6 +55,11 @@ you ──► opencode ──► plugin (server half) ──► model           
    sees the folder `Kunden Müller` the user means, not `Kunden [[PERSON_1]]`. The same name
    elsewhere and everything inside the files is masked as ever; a client's name in a file
    name goes to the model in clear. See `docs/pii-schutz.md` section 6.2.
+   Since PII service 1.7.6 text in angle brackets is searched like any other text, so the
+   address in a mail sender `Name <address>` is masked too; values in `\u` codes, in web
+   addresses (`%20`) and in Markdown links are found and masked; well-known places
+   (countries, large cities, holiday regions such as `Ägypten`, `Kreta`) stay readable.
+   See `docs/pii-schutz.md` section 5.1.
 5. **Local models get everything as it is.** For a model named in `localModels` nothing is
    checked, nothing is masked and the vault is not called: the data does not leave the house.
 6. **Strictly confidential data never goes to a cloud model.** If your input, an attachment

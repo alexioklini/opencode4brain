@@ -21,6 +21,7 @@ from presidio_analyzer.predefined_recognizers import (
 )
 
 from . import normalize as nz
+from .orte import well_known
 from .engine import Finding
 
 NER_ENTITIES = ["PERSON", "ORGANIZATION", "LOCATION"]
@@ -341,6 +342,12 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
                 or re.search(r"[a-z][A-Z]", text) and entity_type == "PERSON" and not lower_name):
             return False
         if entity_type == "PERSON" and re.search(r"\d", text):
+            return False
+        # a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw (an id of a mail, a token): a word of ten characters and more
+        # with digits and both capitals and small letters is a code, never a name, company or place
+        # (since 1.7.6; the owner's mail chat, 13.12.2026)
+        if any(len(word) >= 10 and re.search(r"\d", word) and re.search(r"[a-z]", word) and re.search(r"[A-Z]", word)
+               for word in re.split(r"[\s.]+", text)):
             return False
         # 22T10:30:00+01:00, 14:00Z: a name, a company or a place has a word of two letters or more
         if not re.search(r"[^\W\d_]{2,}", text):
@@ -979,6 +986,9 @@ class Detector:
                 lower_name = bool((result.recognition_metadata or {}).get("lower_name"))
                 if (not snippet or not _plausible(result.entity_type, snippet, lower_name)
                         or nz.is_noise(snippet, result.entity_type)):
+                    continue
+                # Kreta, Ägypten, Wien: a place everybody knows names nobody (orte.py, since 1.7.6)
+                if result.entity_type == "LOCATION" and well_known(snippet):
                     continue
                 key = (result.entity_type, nz.decision_key(snippet, result.entity_type))
                 if key in seen:

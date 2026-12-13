@@ -157,7 +157,7 @@ def test_german_inside_english_boilerplate_and_greetings(detector):
 # ---- tables -----------------------------------------------------------------------
 
 CUSTOMERS = ("Kundennr;Nachname;Vorname;Kontakt 1;Kontakt 2;Geburtsdatum;IBAN;Ort;Produkt;Notiz\n"
-             "1001;Huber;Anna;anna.huber@example.at;+43 664 1234567;14.05.1985;AT61 1904 3002 3457 3201;Graz;Kaffeemaschine;-\n"
+             "1001;Huber;Anna;anna.huber@example.at;+43 664 1234567;14.05.1985;AT61 1904 3002 3457 3201;Gleisdorf;Kaffeemaschine;-\n"
              "1002;Koch;Max;max.koch@example.at;0664 7654321;01.02.1990;AT48 3200 0000 1234 5864;Wien;Toaster;Rückruf an Sabine Gruber vereinbart\n"
              "1003;Schwarzenegger;Eva;eva@example.org;01 5871234;31.12.1979;DE89 3704 0044 0532 0130 00;St. Pölten;Mixer;-\n")
 
@@ -227,7 +227,7 @@ def test_json_rows_are_columns_and_the_document_keeps_its_shape(real_engine):
 
 
 def test_a_column_is_reviewed_as_one_item_with_real_detection(real_engine):
-    first = real_engine.anonymize("s", [{"text": "Wer von der Liste wohnt in Graz? Frag Herrn Mag. Lukas Maier.", "mode": "full", "source": "Eingabe"},
+    first = real_engine.anonymize("s", [{"text": "Wer von der Liste wohnt in Gleisdorf? Frag Herrn Mag. Lukas Maier.", "mode": "full", "source": "Eingabe"},
                                         {"text": CUSTOMERS, "mode": "full", "source": "Werkzeug read · kunden.csv"}], True)
     items = real_engine.pending_reviews("s")[0]["items"]
     columns = {item["text"]: item for item in items if "column" in item}
@@ -240,9 +240,10 @@ def test_a_column_is_reviewed_as_one_item_with_real_detection(real_engine):
     masked = run(real_engine, "s", CUSTOMERS)
     assert ";[[DATE_OF_BIRTH_2]];[[IBAN_CODE_2]];Wien;Toaster;" in masked.split("\n")[2]
     towns = {d["text"]: (d["scope_id"], d["decision"]) for d in real_engine.decisions() if d["entity_type"] == "LOCATION"}
-    # The column is a false positive for this chat; "Graz" was also asked about on its own (the prompt names it)
-    # and stayed on "mask and remember": the single value has the last word.
-    assert towns == {"Graz": ("GLOBAL", "confirmed")}
+    # The column is a false positive for this chat; "Gleisdorf" was also asked about on its own (the prompt
+    # names it) and stayed on "mask and remember": the single value has the last word. (Graz, a large city,
+    # is no finding since 1.7.6.)
+    assert towns == {"Gleisdorf": ("GLOBAL", "confirmed")}
     assert [(r["scope_id"], r["decision"]) for r in real_engine.column_rules() if r["label"] == "Ort"] == [("s", "false_positive")]
     assert masked.split("\n")[1].endswith(";[[DATE_OF_BIRTH_1]];[[IBAN_CODE_1]];[[LOCATION_1]];Kaffeemaschine;-")
 
@@ -446,7 +447,8 @@ def test_abbreviations_and_compounds_are_no_organisations_people_or_places():
     found = [(f.entity_type, f.text) for f in detector.analyze(
         "Das ISMS folgt DORA und der DSGVO; der CISO berichtet. Abschnitt 20.2.1.2 regelt IT-Security-Audits, "
         "und die OMV AG sowie Frau Dr. Sabine Gruber aus Wien sind informiert.", "full")]
-    assert ("ORGANIZATION", "OMV AG") in found and ("LOCATION", "Wien") in found
+    # Wien is a place everybody knows: readable since 1.7.6 (orte.py)
+    assert ("ORGANIZATION", "OMV AG") in found and ("LOCATION", "Wien") not in found
     assert any(kind == "PERSON" and "Sabine Gruber" in text for kind, text in found)
     assert not [item for item in found if item[0] == "IP_ADDRESS" or item[1] in ("ISMS", "DORA", "DSGVO", "CISO", "IT-Security-Audits")], found
 
@@ -628,13 +630,14 @@ def test_times_and_dates_of_a_calendar_are_no_places_people_or_companies(detecto
             assert not re.search(r"\d[:.]\d{2}|\d{4}-\d|\d{1,2}\.\d{1,2}\.", f.text), (f, text)
             assert re.search(r"[^\W\d_]{2,}", f.text), (f, text)
     found = {(f.entity_type, f.text) for text in lines for f in detector.analyze(text, "full")}
+    # Linz, Salzburg, Vienna: large cities everybody knows stay readable since 1.7.6 (orte.py)
     for place in ("Linz", "Salzburg", "Vienna"):
-        assert ("LOCATION", place) in found, place
-    # masked end to end: every time of the JSON stays as it was, the city does not
+        assert ("LOCATION", place) not in found, place
+    # masked end to end: every time of the JSON stays as it was, and so does the city
     masked = run(real_engine, "kalender", json.dumps(events, ensure_ascii=False, indent=1))
     for event in events:
         assert event["beginn"] in masked and event["ende"] in masked
-    assert "Linz" not in masked and "[[LOCATION_" in masked
+    assert "Linz" in masked
 
 
 def test_without_times_keeps_the_name_and_drops_the_time():
@@ -661,3 +664,77 @@ def test_a_surname_behind_a_meeting_word_or_a_subject_is_a_person_alone(detector
                  "„Kontoführung Girokonto“", "Abweichungen Wiki-Plugin", "Termin Freitag", "Telefonat Vorstand"):
         assert [f for f in found(text) if f[0] == "PERSON"] == [], text
     assert ("PERSON", "Kranich") not in found("Kundentermin Kranich Leasing")
+
+
+
+def test_places_everybody_knows_stay_readable_small_places_and_addresses_do_not(detector):
+    # 1.7.6, the owner (13.12.2026): »Ägypten« and »Kreta« in mails were masked as places. A
+    # country, a state, an island or a large city names nobody; a village next to a name may.
+    found = lambda text: [(f.entity_type, f.text) for f in detector.analyze(text, "full")]
+    assert found("Wir fliegen im Mai nach Kreta und danach nach Ägypten.") == []
+    assert found("Urlaub auf Mallorca, Flug ab Linz") == []
+    assert ("LOCATION", "Unterweißenbach") in found("Herr Gruber aus Unterweißenbach hat angerufen.")
+    assert ("LOCATION", "Vöcklabruck") in found("Die Filiale in Vöcklabruck schließt.")
+    assert ("STREET_ADDRESS", "1010 Wien") in found("Musterstraße 12, 1010 Wien")
+    from pii_vault.orte import well_known
+    assert well_known("Aegypten") and well_known("ST. PÖLTEN") and well_known("Gran Canaria")
+    assert not well_known("Unterweißenbach") and not well_known("Wien Favoriten")
+
+
+def test_a_mail_address_in_angle_brackets_is_found_and_masked(detector, real_engine):
+    # 1.7.6: every mail names its sender »Name <address>«; the rule that takes HTML tags out
+    # before the search took »<martina.hofbauer@kanzlei-hofbauer.at>« for a tag, and the address
+    # – the name in it – reached the model unmasked (brain-mail results, found 13.12.2026).
+    found = lambda text: [(f.entity_type, f.text) for f in detector.analyze(text, "full")]
+    for text in ("Martina Hofbauer <martina.hofbauer@kanzlei-hofbauer.at>", "<g.purgstaller@gmx.at>",
+                 '"von": "Gernot Purgstaller <g.purgstaller@gmx.at>",', "Von: Anna Huber &lt;anna.huber@firma.at&gt;",
+                 "<mailto:anna.huber@firma.at>"):
+        assert any(kind == "EMAIL_ADDRESS" for kind, _ in found(text)), text
+    for mode in ("full", "fast"):
+        assert ("EMAIL_ADDRESS", "g.purgstaller@gmx.at") in [(f.entity_type, f.text) for f in detector.analyze("X <g.purgstaller@gmx.at>", mode)]
+    masked = run(real_engine, "mail", '{"von": "Martina Hofbauer <martina.hofbauer@kanzlei-hofbauer.at>", "an": ["<g.purgstaller@gmx.at>"]}')
+    assert "hofbauer" not in masked.lower() and "purgstaller" not in masked and "<[[EMAIL_ADDRESS_" in masked
+    # a tag stays a tag
+    assert found("<b>fett</b> <a href='x'>Link</a>") == []
+
+
+def test_text_in_angle_brackets_is_searched_and_only_real_tags_go(detector):
+    # 1.7.6: before, everything between »<« and »>« that began with a letter was taken out unseen.
+    found = lambda text: {(f.entity_type, f.text) for f in detector.analyze(text, "full")}
+    assert {("PERSON", "Anna Huber"), ("PHONE_NUMBER", "0664 1234567")} <= found("Kontakt <Anna Huber, Tel. 0664 1234567>")
+    assert any(kind == "PERSON" and "Ferdinand Kogler" in text for kind, text in found("Bitte an <Herrn Ferdinand Kogler> weiterleiten."))
+    assert ("IBAN_CODE", "AT61 1904 3002 3457 3201") in found("IBAN <AT61 1904 3002 3457 3201>")
+    # attributes' values of a real tag are searched, the tag itself is not
+    assert ("EMAIL_ADDRESS", "anna.huber@firma.at") in found('<a href="mailto:anna.huber@firma.at">Anna Huber</a>')
+    assert ("PERSON", "Ferdinand Kogler") in found('<input name="kunde" value="Ferdinand Kogler">')
+    assert {("PERSON", "Ferdinand Kogler"), ("IBAN_CODE", "AT61 1904 3002 3457 3201")} <= found(
+        "<kunde><name>Ferdinand Kogler</name><iban>AT61 1904 3002 3457 3201</iban></kunde>")
+
+
+def test_a_code_with_digits_and_mixed_case_is_no_company(detector):
+    # 1.7.6: »a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw« (an id from a mail) was asked about as an organisation
+    found = [(f.entity_type, f.text) for f in detector.analyze("Ihre Bestellung a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw bei Anthropic Ireland", "full")]
+    assert not any("aUNsb3" in text for _, text in found)
+    from pii_vault.detect import _plausible
+    assert _plausible("ORGANIZATION", "Raiffeisen Landesbank") and _plausible("PERSON", "Anna Huber")
+
+
+def test_a_code_with_digits_and_mixed_case_is_no_company(detector):
+    # 1.7.6: »a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw« (an id from a mail) was asked about as an organisation
+    found = [(f.entity_type, f.text) for f in detector.analyze("Ihre Bestellung a1.aUNsb3VkH0lOQk9YHzE4MTE2Mw bei Anthropic Ireland", "full")]
+    assert not any("aUNsb3" in text for _, text in found)
+    from pii_vault.detect import _plausible
+    assert _plausible("ORGANIZATION", "Raiffeisen Landesbank") and _plausible("PERSON", "Anna Huber")
+
+
+def test_values_as_programs_encode_them_are_found_and_masked(real_engine):
+    # 1.7.6: JSON with \u codes, a Markdown link and a web address hid the name from the search
+    import json
+    for text, secret in ((json.dumps({"kunde": "Ferdinand Kögler"}), ["Ferdinand", "K\\u00f6gler"]),
+                         ("Siehe [Ferdinand Kogler](mailto:ferdinand.kogler@gmx.at).", ["Ferdinand", "Kogler", "ferdinand.kogler"]),
+                         ("https://crm.example.at/suche?name=Ferdinand%20Kogler&ort=Gleisdorf", ["Ferdinand", "Kogler", "Gleisdorf"]),
+                         ("https://crm.example.at/suche?q=Ferdinand+K%C3%B6gler", ["Ferdinand", "K%C3%B6gler"])):
+        masked = run(real_engine, "enc", text)
+        assert not [word for word in secret if word in masked], masked
+    harmless = "Fortschritt 100%25 erreicht, siehe [Kapitel 3](#kapitel-3)"
+    assert run(real_engine, "enc2", harmless) == harmless
