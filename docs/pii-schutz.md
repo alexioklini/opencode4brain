@@ -493,6 +493,10 @@ Erkannt wird auf einer **bereinigten Kopie**, der Originaltext bleibt unberührt
   zu Text und Adresse (`[Anna Huber](mailto:…)`). Gedeckt wird auch die verschlüsselte
   Schreibweise im Original (`K\u00f6gler`, `Anna%20Huber`, `Anna+Huber`); Base64 wird nicht
   entschlüsselt,
+- ab 1.8.1: ein Personenname aus zwei oder mehr großgeschriebenen Eigennamen gilt auch direkt
+  vor einem Doppelpunkt als Name (`Mail von Ferdinand Kogler: …`, Sprecherzeilen eines Chat-Exports
+  oder Protokolls `Anna Huber: Hallo`); bis 1.8.0 galt jeder Fund vor `:` als Beschriftung. Einzelne
+  Wörter, gewöhnliche Wörter und Fachbegriffe bleiben Beschriftungen (`Key:`, `Log timestamp:`),
 - ab 1.7.7: ein Kopfwort einer Mail mit Doppelpunkt (`Von:`, `An:`, `Cc:`, `From:`) gehört nicht
   zum Namen dahinter (`von` ohne Doppelpunkt bleibt Teil des Namens: `Ursula von der Leyen`); ein
   Name von spaCy, der in eine Adresse, Telefonnummer oder ein anderes Muster hineinreicht, behält
@@ -1502,13 +1506,17 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
 - Offene Prüfungen liegen nur im Arbeitsspeicher. Nach einem Neustart des Dienstes während
   einer Prüfung meldet der Dienst sie als unbekannt; die Werte werden dann ohne Entscheidung
   gedeckt und später wieder vorgelegt.
-- **Aufbewahrung:** `dev.piivault.purge` löscht sonntags um 03:00 Chats, deren letzter Wert
-  älter als 30 Tage ist. Die allgemeinen Entscheidungen bleiben.
-- **Gelöscht, der Chat aber noch da:** Maßgeblich ist der Zeitpunkt, zu dem der letzte **neue**
-  Wert gefunden wurde, nicht die letzte Anfrage – auch ein Chat, der noch läuft, kann gelöscht
-  werden (`purge` und `delete_session` in `engine.py`). opencode behält den Chat mit den echten
-  Werten; das Plugin speichert nichts. Bei der nächsten Anfrage wird der ganze Verlauf neu gedeckt
-  (opencode schickt ihn jedes Mal ganz mit; die Funde je Textstück bleiben, das geht schnell):
+- **Aufbewahrung:** `dev.piivault.purge` löscht sonntags um 03:00 Chats, die seit 30 Tagen keine
+  Anfrage mehr geschickt haben (ab Dienst 1.8.1, Tabelle `session_seen`: Tag der letzten Anfrage je
+  Chat; bis 1.8.0 zählte der letzte **neu gefundene** Wert, und auch ein Chat, der noch lief, verlor
+  seine Werte). Die allgemeinen Entscheidungen bleiben.
+- **Gelöscht, der Chat aber noch da** (nach 30 Tagen Pause oder `delete-session`): opencode behält
+  den Chat mit den echten Werten; das Plugin speichert nichts. Der Dienst merkt sich den gelöschten
+  Chat (ab 1.8.1, Tabelle `session_forgotten`). Seine nächste Anfrage wird **ganz voll durchsucht**,
+  jeder Text darin – auch Antworten und Werkzeugaufrufe des Modells, opencodes Zusammenfassung nach
+  dem Verdichten und Befehlsausgaben, die sonst nur auf Bekanntes bzw. schnell geprüft werden;
+  danach gilt wieder die übliche Prüfstufe (Ereignis `rescan` im Protokoll). Bis 1.8.0 ging ein Wert,
+  der nur noch in solchen Texten stand, nach dem Löschen im Klartext ans Modell. Sonst:
   - Entscheidungen für alle Chats des Nutzers, seines Teams und für alle – auch Spaltenregeln
     dieser Stufen – gelten wieder ohne Nachfrage.
   - Was nur für diesen Chat galt (maskieren oder Fehlalarm „nur dieser Chat“, auch Spaltenregeln
@@ -1517,12 +1525,8 @@ Alles liegt im Dienst, in `~/.pii-vault/vault.db` (SQLite, nur für den Besitzer
     (Tabelle `session_modes` wird nicht gelöscht).
   - Platzhalter können andere Nummern bekommen. Das schadet nicht, weil der Verlauf bei jeder
     Anfrage neu gedeckt wird; die erste Anfrage danach trifft aber den Prompt-Cache des Modells
-    nicht.
-  - **Grenze:** Texte, die nur auf Bekanntes geprüft werden (Antworten und Werkzeugaufrufe des
-    Modells, opencodes Zusammenfassung nach dem Verdichten), finden keinen Wert neu. Ein Wert, der
-    nur noch dort steht – etwa weil das Werkzeugergebnis, aus dem er kam, weggefasst wurde –, geht
-    nach dem Löschen im Klartext an das Modell. Steht er noch in einer Eingabe oder einem
-    Werkzeugergebnis derselben Anfrage, wird er auch in den Antworten gedeckt.
+    nicht, und das volle Durchsuchen dauert bei einem langen Verlauf einmal länger. Mehr als
+    `max_full_chars` Zeichen werden auch dann nur schnell geprüft (Abschnitt 11).
 - Einzelnen Chat sofort löschen: `vault_ctl.py delete-session <Chat-ID>`.
 - Die Datenbank enthält die echten Werte im Klartext; Schutz ist der Dateizugriff und die
   Plattenverschlüsselung des M4.

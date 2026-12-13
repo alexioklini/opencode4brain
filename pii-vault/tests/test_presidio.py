@@ -751,3 +751,13 @@ def test_a_mail_header_word_stays_and_a_name_next_to_an_address_is_kept(detector
     assert {("PERSON", "Ferdinand Kogler"), ("PERSON", "Eva Huber")} <= set(found("An: Ferdinand Kogler, Cc: Eva Huber"))
     assert ("PERSON", "Ursula von der Leyen") in found("Ein Brief von Ursula von der Leyen")
     assert run(real_engine, "hdr", "Von: Martina Hofbauer").startswith("Von: [[PERSON_")
+
+
+def test_a_name_before_a_colon_is_a_name_a_label_is_not(detector):
+    # 1.8.1: every finding directly before »:« was taken for a label – »Mail von Ferdinand Kogler:
+    # …« and the speakers of a chat export or minutes (»Anna Huber: Hallo«) went unmasked
+    found = lambda text: {(f.entity_type, f.text) for f in detector.analyze(text, "full")}
+    assert ("PERSON", "Ferdinand Kogler") in found("Mail von Ferdinand Kogler: bitte zurückrufen.")
+    assert {("PERSON", "Anna Huber"), ("PERSON", "Max Gruber")} <= found("Anna Huber: Hallo zusammen\nMax Gruber: Passt.")
+    for label in ("Log timestamp: 2026-11-29", "Key: abc", "Gemerkte Entscheidungen: eine Tabelle"):
+        assert not any(kind == "PERSON" for kind, _ in found(label)), label

@@ -779,8 +779,13 @@ class Detector:
                     if entity_type == "LOCATION" and len(tokens) > 3:
                         continue
                     end = ent.end_char
-                    # "Key: …", "Log timestamp: …": a label in front of a value, not a name.
-                    if chunk[end:end + 1] == ":" or ent.text.lower() in LABEL_WORDS:
+                    # "Key: …", "Log timestamp: …": a label in front of a value, not a name. A person of
+                    # two or more capitalised words is a name all the same (since 1.8.1): »Mail von
+                    # Ferdinand Kogler: …«, »Anna Huber: Hallo …« in a chat export or minutes went unmasked.
+                    named = (entity_type == "PERSON" and len(tokens) >= 2
+                             and all(t.text[:1].isupper() and t.pos_ == "PROPN" and "-" not in t.text
+                                     and t.text.lower() not in LABEL_WORDS | GERMAN_WORDS | ENGLISH_WORDS for t in tokens))
+                    if (chunk[end:end + 1] == ":" and not named) or ent.text.lower() in LABEL_WORDS:
                         continue
                     if entity_type == "ORGANIZATION":
                         # The tokenizer cuts "Ges.m.b.H." apart; take the legal form back in.

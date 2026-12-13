@@ -57,6 +57,12 @@ is not part of the name behind it (`von` without a colon stays: `Ursula von der 
 spaCy that runs into an address, phone number or other pattern keeps its own part instead of being
 dropped (`Martina Hofbauer martina.hofbauer@…` → both masked; before, only the address was).
 
+Since 1.8.1 (detection rules 14): a person of two or more capitalised proper nouns directly before a
+colon is a name (`Mail von Ferdinand Kogler: …`, speakers of a chat export `Anna Huber: Hallo`); single
+words, common words and technical terms stay labels (`Key:`, `Log timestamp:`). The purge goes by a
+chat's last request (`session_seen`), not by its last new value; a deleted chat is remembered
+(`session_forgotten`) and its next request is searched in full, every text of it, once.
+
 Not detected on purpose, since 1.5.2: IP addresses (section numbers like `20.2.1.2` look the
 same; switch them on with `PII_VAULT_EXTRA_ENTITIES=IP_ADDRESS`, public addresses only); decimal
 fractions as phone numbers (`0.352941` is a colour value) and dates with an hour behind them

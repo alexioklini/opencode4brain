@@ -606,11 +606,15 @@ class Engine:
         if auto:
             interactive = False
         started = time.perf_counter()
+        rescan = self._seen(session_id)
+        if rescan:
+            # the chat's values were deleted: everything it sends is searched in full once
+            items = [{**item, "mode": "full"} for item in items]
         modes: dict[str, int] = {}
         for item in items:
             modes[item.get("mode") or "vault"] = modes.get(item.get("mode") or "vault", 0) + 1
         facts = {"items": len(items), "chars": sum(len(item.get("text") or "") for item in items), "modes": modes,
-                 "interactive": bool(interactive), "auto": bool(auto)}
+                 "interactive": bool(interactive), "auto": bool(auto), "rescan": rescan}
         if confidential:
             hits = self.confidential_hits(items)
             if hits:
@@ -1628,6 +1632,30 @@ class Engine:
 
     # ---- housekeeping -----------------------------------------------------------
 
+    def _seen(self, session_id: str) -> bool:
+        """Notes the day of this request for the chat (once a day) and says whether the chat's
+        values were deleted since its last request; the mark goes with this request."""
+        if not session_id:
+            return False
+        today = time.strftime("%Y-%m-%d")
+        seen = getattr(self, "_seen_days", None)
+        if seen is None:
+            seen = self._seen_days = {}
+        forgotten = False
+        with self.lock:
+            db = self.store.db
+            forgotten = db.execute("DELETE FROM session_forgotten WHERE session_id=?", (session_id,)).rowcount > 0
+            if forgotten or seen.get(session_id) != today:
+                db.execute("INSERT INTO session_seen (session_id, last_used) VALUES (?, datetime('now')) "
+                           "ON CONFLICT(session_id) DO UPDATE SET last_used=excluded.last_used", (session_id,))
+                self.store.commit()
+                if len(seen) > 20000:
+                    seen.clear()
+                seen[session_id] = today
+            if forgotten:
+                self.store.event("rescan", session_id)
+        return forgotten
+
     def delete_session(self, session_id: str) -> None:
         with self.lock:
             db = self.store.db
@@ -1637,7 +1665,11 @@ class Engine:
                 db.execute("DELETE FROM decisions WHERE scope_id=?", (session_id,))
                 db.execute("DELETE FROM column_rules WHERE scope_id=?", (session_id,))
             db.execute("DELETE FROM session_owners WHERE session_id=?", (session_id,))
+            # should the chat still be in use, its next request is searched in full (1.8.1)
+            db.execute("INSERT OR REPLACE INTO session_forgotten (session_id) VALUES (?)", (session_id,))
+            db.execute("DELETE FROM session_seen WHERE session_id=?", (session_id,))
             self.store.commit()
+            getattr(self, "_seen_days", {}).pop(session_id, None)
             self.vaults.pop(session_id, None)
             self.unattended.discard(session_id)
             self.global_epoch += 1
@@ -1645,15 +1677,20 @@ class Engine:
 
     def purge(self, older_than_days: int) -> int:
         with self.lock:
-            # A chat is as old as the last thing found in it; one whose findings were all false
-            # positives holds no values and goes by its findings.
+            # A chat is as old as its last request (since 1.8.1; before, the last thing found in
+            # it – a chat in use lost its values); one from before 1.8.1 without a request since
+            # goes by its values and findings.
             rows = self.store.db.execute(
                 "SELECT session_id FROM (SELECT session_id, created_at FROM entities UNION ALL "
-                "SELECT session_id, created_at FROM findings) GROUP BY session_id HAVING MAX(created_at) < datetime('now', ?)",
+                "SELECT session_id, created_at FROM findings UNION ALL SELECT session_id, last_used FROM session_seen) "
+                "GROUP BY session_id HAVING MAX(created_at) < datetime('now', ?)",
                 (f"-{int(older_than_days)} days",)).fetchall()
             for (session_id,) in rows:
                 self.delete_session(session_id)
             self.known.purge(older_than_days)
+            # a mark of a deleted chat that never came back (deleted in opencode as well)
+            self.store.db.execute("DELETE FROM session_forgotten WHERE at < datetime('now', '-400 days')")
+            self.store.db.execute("DELETE FROM session_seen WHERE last_used < datetime('now', ?)", (f"-{int(older_than_days)} days",))
             self.store.db.execute("DELETE FROM events WHERE ts < datetime('now', ?)", (f"-{int(older_than_days)} days",))
             self.store.commit()
             self.store.event("purge", sessions=len(rows), older_than_days=int(older_than_days))

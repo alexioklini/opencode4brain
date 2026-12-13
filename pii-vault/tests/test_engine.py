@@ -805,3 +805,32 @@ def test_the_usual_spelling_of_a_name_becomes_the_main_one():
     assert odd.restore("[[PERSON_1]]") == "aleXander kLINsky", "one odd spelling does not replace another"
     odd.replace("Alexander Klinsky")
     assert odd.restore("[[PERSON_1]]") == "Alexander Klinsky"
+
+
+def test_a_chat_in_use_is_not_purged_and_a_deleted_one_is_searched_in_full_once(real_engine):
+    # 1.8.1: the purge went by the last value found – a chat in use for 30 days without a new
+    # value lost its values, and a name standing only in the model's replies or a summary
+    # (checked for known values only) then reached the model in clear.
+    engine = real_engine
+    reply = "Herr Ferdinand Kogler bittet um Rückruf."
+    first = engine.anonymize("chat", [{"text": "Mail von Ferdinand Kogler: bitte zurückrufen.", "mode": "full"},
+                                      {"text": reply, "mode": "vault"}], False)["texts"]
+    assert "Kogler" not in first[1]
+    db = engine.store.db
+    # values and findings 40 days old, but the chat sent a request today: it stays
+    db.execute("UPDATE entities SET created_at=datetime('now','-40 days') WHERE session_id='chat'")
+    db.execute("UPDATE findings SET created_at=datetime('now','-40 days') WHERE session_id='chat'")
+    engine.store.commit()
+    assert engine.purge(30) == 0
+    # no request for 40 days: purged
+    db.execute("UPDATE session_seen SET last_used=datetime('now','-40 days') WHERE session_id='chat'")
+    engine.store.commit()
+    assert engine.purge(30) == 1
+    # the chat goes on with only the model's reply (as after a summary): searched in full once
+    again = engine.anonymize("chat", [{"text": reply, "mode": "vault"}], False)["texts"][0]
+    assert "Kogler" not in again
+    # the mark is gone with that request; known values hold as before
+    assert engine.store.db.execute("SELECT COUNT(*) FROM session_forgotten WHERE session_id='chat'").fetchone()[0] == 0
+    assert "Kogler" not in engine.anonymize("chat", [{"text": reply, "mode": "vault"}], False)["texts"][0]
+    # a chat never deleted: a reply is checked for known values only, as before
+    assert "Gruber" in engine.anonymize("other", [{"text": "Frau Eva Gruber ruft an.", "mode": "vault"}], False)["texts"][0]

@@ -95,6 +95,14 @@ CREATE TABLE IF NOT EXISTS findings (
     how TEXT NOT NULL, sample TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (session_id, entity_type, norm_key));
 CREATE TABLE IF NOT EXISTS session_counts (session_id TEXT PRIMARY KEY, placements INTEGER NOT NULL DEFAULT 0);
+-- The last day a chat sent a request (since 1.8.1): the purge goes by it, so a chat in use keeps
+-- its values however long ago the last new one was found.
+CREATE TABLE IF NOT EXISTS session_seen (session_id TEXT PRIMARY KEY, last_used TEXT NOT NULL);
+-- Chats whose values were deleted (purge, delete-session; since 1.8.1). Their next request is
+-- searched in full, every text of it: the model's replies, a summary and command output are
+-- otherwise checked for known values only, and after the deletion nothing is known.
+CREATE TABLE IF NOT EXISTS session_forgotten (session_id TEXT PRIMARY KEY,
+    at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 -- The PII mode of a chat: auto = »Automatisch schützen« (a Fehlalarm of a team or of all does not
 -- unmask a value there, only the owner's own decisions count); chosen = the user set it for this
 -- chat (else the default the plugin sends holds).
@@ -173,7 +181,7 @@ def token_for(entity_type: str, idx: int, variant: int) -> str:
 
 # Raised whenever detection finds something else in the same text (detect.py): what was
 # remembered under the old rules is then thrown away.
-DETECTION_RULES = 13
+DETECTION_RULES = 14
 
 class Detections:
     """What pieces of text hold, kept across restarts: a file that was searched once, by any chat
