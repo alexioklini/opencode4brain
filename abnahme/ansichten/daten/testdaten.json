@@ -1,0 +1,1574 @@
+{
+ "hinweis": "Erfundene Testdaten der Abnahme [ABN-AN] – Bergsee Privatbank AG (erfunden); keine echten Kunden, Konten oder Wertpapiere.",
+ "marke": "ABN-AN",
+ "stichtag": "2031-03-31",
+ "bank": "Bergsee Privatbank AG (erfunden)",
+ "kreditantraege": [
+  {
+   "antragsnr": "KA-2031-0001",
+   "kunde": "Almtaler Holzbau GmbH",
+   "branche": "Bau",
+   "betrag": 420000,
+   "laufzeit_monate": 120,
+   "status": "offen",
+   "eingang": "2031-02-03",
+   "rating": 3,
+   "berater": "Ines Tauber"
+  },
+  {
+   "antragsnr": "KA-2031-0002",
+   "kunde": "Brunnsteiner Feinkost KG",
+   "branche": "Handel",
+   "betrag": 85000,
+   "laufzeit_monate": 60,
+   "status": "genehmigt",
+   "eingang": "2031-02-05",
+   "rating": 2,
+   "berater": "Ines Tauber"
+  },
+  {
+   "antragsnr": "KA-2031-0003",
+   "kunde": "Drautaler Solartechnik GmbH",
+   "branche": "Produktion",
+   "betrag": 1250000,
+   "laufzeit_monate": 180,
+   "status": "in Prüfung",
+   "eingang": "2031-02-11",
+   "rating": 2,
+   "berater": "Paul Weidlinger"
+  },
+  {
+   "antragsnr": "KA-2031-0004",
+   "kunde": "Edelweißhof Hotelbetriebs GmbH",
+   "branche": "Tourismus",
+   "betrag": 690000,
+   "laufzeit_monate": 144,
+   "status": "offen",
+   "eingang": "2031-02-14",
+   "rating": 4,
+   "berater": "Paul Weidlinger"
+  },
+  {
+   "antragsnr": "KA-2031-0005",
+   "kunde": "Fichtenhain Logistik GmbH",
+   "branche": "Dienstleistung",
+   "betrag": 230000,
+   "laufzeit_monate": 84,
+   "status": "abgelehnt",
+   "eingang": "2031-02-17",
+   "rating": 5,
+   "berater": "Ines Tauber"
+  },
+  {
+   "antragsnr": "KA-2031-0006",
+   "kunde": "Grünbacher Metallbau OG",
+   "branche": "Produktion",
+   "betrag": 310000,
+   "laufzeit_monate": 96,
+   "status": "offen",
+   "eingang": "2031-02-20",
+   "rating": 3,
+   "berater": "Mara Steinkogler"
+  },
+  {
+   "antragsnr": "KA-2031-0007",
+   "kunde": "Kirchbergler Backstube e.U.",
+   "branche": "Handel",
+   "betrag": 48000,
+   "laufzeit_monate": 48,
+   "status": "offen",
+   "eingang": "2031-02-24",
+   "rating": 2,
+   "berater": "Mara Steinkogler"
+  },
+  {
+   "antragsnr": "KA-2031-0008",
+   "kunde": "Lärchenhof Pflege GmbH",
+   "branche": "Dienstleistung",
+   "betrag": 575000,
+   "laufzeit_monate": 120,
+   "status": "in Prüfung",
+   "eingang": "2031-03-02",
+   "rating": 3,
+   "berater": "Paul Weidlinger"
+  },
+  {
+   "antragsnr": "KA-2031-0009",
+   "kunde": "Moosbacher Agrar KG",
+   "branche": "Landwirtschaft",
+   "betrag": 160000,
+   "laufzeit_monate": 72,
+   "status": "genehmigt",
+   "eingang": "2031-03-05",
+   "rating": 2,
+   "berater": "Ines Tauber"
+  },
+  {
+   "antragsnr": "KA-2031-0010",
+   "kunde": "Nebelstein Bergbahnen GmbH",
+   "branche": "Tourismus",
+   "betrag": 2100000,
+   "laufzeit_monate": 240,
+   "status": "in Prüfung",
+   "eingang": "2031-03-09",
+   "rating": 3,
+   "berater": "Mara Steinkogler"
+  },
+  {
+   "antragsnr": "KA-2031-0011",
+   "kunde": "Ortlerblick Tischlerei OG",
+   "branche": "Bau",
+   "betrag": 132500,
+   "laufzeit_monate": 60,
+   "status": "offen",
+   "eingang": "2031-03-12",
+   "rating": 4,
+   "berater": "Ines Tauber"
+  },
+  {
+   "antragsnr": "KA-2031-0012",
+   "kunde": "Pfannberger Druck GmbH",
+   "branche": "Produktion",
+   "betrag": 254000,
+   "laufzeit_monate": 84,
+   "status": "offen",
+   "eingang": "2031-03-16",
+   "rating": 3,
+   "berater": "Paul Weidlinger"
+  },
+  {
+   "antragsnr": "KA-2031-0013",
+   "kunde": "Quellental Getränke GmbH",
+   "branche": "Handel",
+   "betrag": 98000,
+   "laufzeit_monate": 60,
+   "status": "abgelehnt",
+   "eingang": "2031-03-19",
+   "rating": 5,
+   "berater": "Mara Steinkogler"
+  },
+  {
+   "antragsnr": "KA-2031-0014",
+   "kunde": "Rabenstein Elektro e.U.",
+   "branche": "Bau",
+   "betrag": 61500,
+   "laufzeit_monate": 48,
+   "status": "offen",
+   "eingang": "2031-03-23",
+   "rating": 2,
+   "berater": "Ines Tauber"
+  }
+ ],
+ "kreditportfolio": [
+  {
+   "kreditnr": "KR-31001",
+   "kreditnehmer": "Almtaler Holzbau GmbH",
+   "branche": "Tourismus",
+   "obligo": 223500,
+   "sicherheitenwert": 274000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31002",
+   "kreditnehmer": "Bärenwald Zimmerei GmbH",
+   "branche": "Handel",
+   "obligo": 297000,
+   "sicherheitenwert": 418000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31003",
+   "kreditnehmer": "Christophorus Reisen GmbH",
+   "branche": "Produktion",
+   "obligo": 370500,
+   "sicherheitenwert": 589000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31004",
+   "kreditnehmer": "Donauhang Weingut KG",
+   "branche": "Landwirtschaft",
+   "obligo": 444000,
+   "sicherheitenwert": 785000,
+   "stage": 2,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31005",
+   "kreditnehmer": "Eibenstock Maschinen GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 517500,
+   "sicherheitenwert": 543000,
+   "stage": 1,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31006",
+   "kreditnehmer": "Falkenau Gastro OG",
+   "branche": "Bau",
+   "obligo": 591000,
+   "sicherheitenwert": 726000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31007",
+   "kreditnehmer": "Gamsjoch Hütten GmbH",
+   "branche": "Tourismus",
+   "obligo": 664500,
+   "sicherheitenwert": 936000,
+   "stage": 3,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31008",
+   "kreditnehmer": "Hirschgraben Handels GmbH",
+   "branche": "Handel",
+   "obligo": 738000,
+   "sicherheitenwert": 1173000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31009",
+   "kreditnehmer": "Ilztaler Fleischwaren GmbH",
+   "branche": "Produktion",
+   "obligo": 811500,
+   "sicherheitenwert": 1436000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31010",
+   "kreditnehmer": "Jochberg Seilbahn GmbH",
+   "branche": "Landwirtschaft",
+   "obligo": 885000,
+   "sicherheitenwert": 929000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31011",
+   "kreditnehmer": "Kaltenbach Kunststoff GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 958500,
+   "sicherheitenwert": 1178000,
+   "stage": 1,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31012",
+   "kreditnehmer": "Lerchenfeld Steuerberatung KG",
+   "branche": "Bau",
+   "obligo": 1032000,
+   "sicherheitenwert": 1455000,
+   "stage": 2,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31013",
+   "kreditnehmer": "Murauer Sägewerk GmbH",
+   "branche": "Tourismus",
+   "obligo": 205500,
+   "sicherheitenwert": 326000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31014",
+   "kreditnehmer": "Nussdorfer Bio-Hof e.U.",
+   "branche": "Handel",
+   "obligo": 279000,
+   "sicherheitenwert": 493000,
+   "stage": 1,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31015",
+   "kreditnehmer": "Oberauer Baustoffe GmbH",
+   "branche": "Produktion",
+   "obligo": 352500,
+   "sicherheitenwert": 370000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31016",
+   "kreditnehmer": "Pöllauer Obstbau KG",
+   "branche": "Landwirtschaft",
+   "obligo": 426000,
+   "sicherheitenwert": 523000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31017",
+   "kreditnehmer": "Rosenhain Hotel GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 499500,
+   "sicherheitenwert": 704000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31018",
+   "kreditnehmer": "Schwarzenbach Textil GmbH",
+   "branche": "Bau",
+   "obligo": 573000,
+   "sicherheitenwert": 911000,
+   "stage": 1,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31019",
+   "kreditnehmer": "Thalhammer Transporte GmbH",
+   "branche": "Tourismus",
+   "obligo": 646500,
+   "sicherheitenwert": 1144000,
+   "stage": 3,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31020",
+   "kreditnehmer": "Ufertal Camping OG",
+   "branche": "Handel",
+   "obligo": 720000,
+   "sicherheitenwert": 756000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31021",
+   "kreditnehmer": "Veitsberg Druckguss GmbH",
+   "branche": "Produktion",
+   "obligo": 793500,
+   "sicherheitenwert": 976000,
+   "stage": 1,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31022",
+   "kreditnehmer": "Waldviertler Mühle KG",
+   "branche": "Landwirtschaft",
+   "obligo": 867000,
+   "sicherheitenwert": 1222000,
+   "stage": 2,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31023",
+   "kreditnehmer": "Zirbenhof Wellness GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 940500,
+   "sicherheitenwert": 1495000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31024",
+   "kreditnehmer": "Achental Pflegeheim GmbH",
+   "branche": "Bau",
+   "obligo": 1014000,
+   "sicherheitenwert": 1794000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31025",
+   "kreditnehmer": "Brandstätter Elektrotechnik GmbH",
+   "branche": "Tourismus",
+   "obligo": 187500,
+   "sicherheitenwert": 196000,
+   "stage": 1,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31026",
+   "kreditnehmer": "Dornbacher Möbel GmbH",
+   "branche": "Handel",
+   "obligo": 261000,
+   "sicherheitenwert": 321000,
+   "stage": 3,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31027",
+   "kreditnehmer": "Eschenau Gärtnerei e.U.",
+   "branche": "Produktion",
+   "obligo": 334500,
+   "sicherheitenwert": 471000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31028",
+   "kreditnehmer": "Grafenwald IT-Service GmbH",
+   "branche": "Landwirtschaft",
+   "obligo": 408000,
+   "sicherheitenwert": 648000,
+   "stage": 1,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31029",
+   "kreditnehmer": "Hollerbach Molkerei KG",
+   "branche": "Dienstleistung",
+   "obligo": 481500,
+   "sicherheitenwert": 852000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31030",
+   "kreditnehmer": "Kesselfall Energie GmbH",
+   "branche": "Bau",
+   "obligo": 555500,
+   "sicherheitenwert": 583000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Kranichsee"
+  }
+ ],
+ "kreditportfolio_neu": [
+  {
+   "kreditnr": "KR-31001",
+   "kreditnehmer": "Almtaler Holzbau GmbH",
+   "branche": "Tourismus",
+   "obligo": 223500,
+   "sicherheitenwert": 274000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31002",
+   "kreditnehmer": "Bärenwald Zimmerei GmbH",
+   "branche": "Handel",
+   "obligo": 297000,
+   "sicherheitenwert": 418000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31003",
+   "kreditnehmer": "Christophorus Reisen GmbH",
+   "branche": "Produktion",
+   "obligo": 370500,
+   "sicherheitenwert": 589000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31004",
+   "kreditnehmer": "Donauhang Weingut KG",
+   "branche": "Landwirtschaft",
+   "obligo": 444000,
+   "sicherheitenwert": 785000,
+   "stage": 2,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31005",
+   "kreditnehmer": "Eibenstock Maschinen GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 212500,
+   "sicherheitenwert": 543000,
+   "stage": 1,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31006",
+   "kreditnehmer": "Falkenau Gastro OG",
+   "branche": "Bau",
+   "obligo": 591000,
+   "sicherheitenwert": 726000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31007",
+   "kreditnehmer": "Gamsjoch Hütten GmbH",
+   "branche": "Tourismus",
+   "obligo": 664500,
+   "sicherheitenwert": 936000,
+   "stage": 3,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31008",
+   "kreditnehmer": "Hirschgraben Handels GmbH",
+   "branche": "Handel",
+   "obligo": 738000,
+   "sicherheitenwert": 1173000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31009",
+   "kreditnehmer": "Ilztaler Fleischwaren GmbH",
+   "branche": "Produktion",
+   "obligo": 811500,
+   "sicherheitenwert": 1436000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31010",
+   "kreditnehmer": "Jochberg Seilbahn GmbH",
+   "branche": "Landwirtschaft",
+   "obligo": 885000,
+   "sicherheitenwert": 929000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31011",
+   "kreditnehmer": "Kaltenbach Kunststoff GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 958500,
+   "sicherheitenwert": 1178000,
+   "stage": 1,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31012",
+   "kreditnehmer": "Lerchenfeld Steuerberatung KG",
+   "branche": "Bau",
+   "obligo": 1032000,
+   "sicherheitenwert": 1455000,
+   "stage": 3,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31013",
+   "kreditnehmer": "Murauer Sägewerk GmbH",
+   "branche": "Tourismus",
+   "obligo": 205500,
+   "sicherheitenwert": 326000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31014",
+   "kreditnehmer": "Nussdorfer Bio-Hof e.U.",
+   "branche": "Handel",
+   "obligo": 279000,
+   "sicherheitenwert": 493000,
+   "stage": 1,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31015",
+   "kreditnehmer": "Oberauer Baustoffe GmbH",
+   "branche": "Produktion",
+   "obligo": 352500,
+   "sicherheitenwert": 370000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31016",
+   "kreditnehmer": "Pöllauer Obstbau KG",
+   "branche": "Landwirtschaft",
+   "obligo": 426000,
+   "sicherheitenwert": 523000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31017",
+   "kreditnehmer": "Rosenhain Hotel GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 499500,
+   "sicherheitenwert": 704000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31018",
+   "kreditnehmer": "Schwarzenbach Textil GmbH",
+   "branche": "Bau",
+   "obligo": 573000,
+   "sicherheitenwert": 911000,
+   "stage": 1,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31019",
+   "kreditnehmer": "Thalhammer Transporte GmbH",
+   "branche": "Tourismus",
+   "obligo": 646500,
+   "sicherheitenwert": 1144000,
+   "stage": 3,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31020",
+   "kreditnehmer": "Ufertal Camping OG",
+   "branche": "Handel",
+   "obligo": 720000,
+   "sicherheitenwert": 756000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31021",
+   "kreditnehmer": "Veitsberg Druckguss GmbH",
+   "branche": "Produktion",
+   "obligo": 793500,
+   "sicherheitenwert": 976000,
+   "stage": 1,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31022",
+   "kreditnehmer": "Waldviertler Mühle KG",
+   "branche": "Landwirtschaft",
+   "obligo": 867000,
+   "sicherheitenwert": 1222000,
+   "stage": 2,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31023",
+   "kreditnehmer": "Zirbenhof Wellness GmbH",
+   "branche": "Dienstleistung",
+   "obligo": 940500,
+   "sicherheitenwert": 1495000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31024",
+   "kreditnehmer": "Achental Pflegeheim GmbH",
+   "branche": "Bau",
+   "obligo": 1014000,
+   "sicherheitenwert": 1794000,
+   "stage": 1,
+   "zinssatz": 4.0,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31025",
+   "kreditnehmer": "Brandstätter Elektrotechnik GmbH",
+   "branche": "Tourismus",
+   "obligo": 187500,
+   "sicherheitenwert": 196000,
+   "stage": 1,
+   "zinssatz": 4.25,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31026",
+   "kreditnehmer": "Dornbacher Möbel GmbH",
+   "branche": "Handel",
+   "obligo": 261000,
+   "sicherheitenwert": 321000,
+   "stage": 3,
+   "zinssatz": 4.5,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31027",
+   "kreditnehmer": "Eschenau Gärtnerei e.U.",
+   "branche": "Produktion",
+   "obligo": 334500,
+   "sicherheitenwert": 471000,
+   "stage": 1,
+   "zinssatz": 4.75,
+   "filiale": "Filiale Lindenhain"
+  },
+  {
+   "kreditnr": "KR-31028",
+   "kreditnehmer": "Grafenwald IT-Service GmbH",
+   "branche": "Landwirtschaft",
+   "obligo": 408000,
+   "sicherheitenwert": 648000,
+   "stage": 1,
+   "zinssatz": 3.25,
+   "filiale": "Filiale Almblick"
+  },
+  {
+   "kreditnr": "KR-31029",
+   "kreditnehmer": "Hollerbach Molkerei KG",
+   "branche": "Dienstleistung",
+   "obligo": 481500,
+   "sicherheitenwert": 852000,
+   "stage": 1,
+   "zinssatz": 3.5,
+   "filiale": "Filiale Birkengrund"
+  },
+  {
+   "kreditnr": "KR-31030",
+   "kreditnehmer": "Kesselfall Energie GmbH",
+   "branche": "Bau",
+   "obligo": 555500,
+   "sicherheitenwert": 583000,
+   "stage": 1,
+   "zinssatz": 3.75,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31031",
+   "kreditnehmer": "Leitenberg Recycling GmbH",
+   "branche": "Produktion",
+   "obligo": 880000,
+   "sicherheitenwert": 1040000,
+   "stage": 1,
+   "zinssatz": 4.1,
+   "filiale": "Filiale Kranichsee"
+  },
+  {
+   "kreditnr": "KR-31032",
+   "kreditnehmer": "Mühlviertler Kräuter KG",
+   "branche": "Landwirtschaft",
+   "obligo": 126000,
+   "sicherheitenwert": 98000,
+   "stage": 2,
+   "zinssatz": 4.6,
+   "filiale": "Filiale Almblick"
+  }
+ ],
+ "covenants": [
+  {
+   "kreditnr": "KR-31002",
+   "kreditnehmer": "Bärenwald Zimmerei GmbH",
+   "dscr": 1.45,
+   "verschuldungsgrad": 2.8,
+   "ek_quote": 31.5
+  },
+  {
+   "kreditnr": "KR-31003",
+   "kreditnehmer": "Christophorus Reisen GmbH",
+   "dscr": 1.12,
+   "verschuldungsgrad": 3.1,
+   "ek_quote": 27.0
+  },
+  {
+   "kreditnr": "KR-31006",
+   "kreditnehmer": "Falkenau Gastro OG",
+   "dscr": 1.31,
+   "verschuldungsgrad": 3.95,
+   "ek_quote": 22.4
+  },
+  {
+   "kreditnr": "KR-31008",
+   "kreditnehmer": "Hirschgraben Handels GmbH",
+   "dscr": 1.88,
+   "verschuldungsgrad": 1.9,
+   "ek_quote": 41.2
+  },
+  {
+   "kreditnr": "KR-31009",
+   "kreditnehmer": "Ilztaler Fleischwaren GmbH",
+   "dscr": 1.21,
+   "verschuldungsgrad": 3.4,
+   "ek_quote": 25.6
+  },
+  {
+   "kreditnr": "KR-31010",
+   "kreditnehmer": "Jochberg Seilbahn GmbH",
+   "dscr": 0.97,
+   "verschuldungsgrad": 4.6,
+   "ek_quote": 18.9
+  },
+  {
+   "kreditnr": "KR-31011",
+   "kreditnehmer": "Kaltenbach Kunststoff GmbH",
+   "dscr": 1.55,
+   "verschuldungsgrad": 2.2,
+   "ek_quote": 35.0
+  },
+  {
+   "kreditnr": "KR-31014",
+   "kreditnehmer": "Nussdorfer Bio-Hof e.U.",
+   "dscr": 1.2,
+   "verschuldungsgrad": 3.5,
+   "ek_quote": 25.0
+  },
+  {
+   "kreditnr": "KR-31016",
+   "kreditnehmer": "Pöllauer Obstbau KG",
+   "dscr": 1.38,
+   "verschuldungsgrad": 2.95,
+   "ek_quote": 24.1
+  },
+  {
+   "kreditnr": "KR-31017",
+   "kreditnehmer": "Rosenhain Hotel GmbH",
+   "dscr": 1.64,
+   "verschuldungsgrad": 3.05,
+   "ek_quote": 29.8
+  },
+  {
+   "kreditnr": "KR-31020",
+   "kreditnehmer": "Ufertal Camping OG",
+   "dscr": 1.27,
+   "verschuldungsgrad": 3.49,
+   "ek_quote": 26.3
+  },
+  {
+   "kreditnr": "KR-31023",
+   "kreditnehmer": "Zirbenhof Wellness GmbH",
+   "dscr": 1.19,
+   "verschuldungsgrad": 3.62,
+   "ek_quote": 23.7
+  }
+ ],
+ "covenant_grenzen": {
+  "dscr_min": 1.2,
+  "verschuldung_max": 3.5,
+  "ek_quote_min": 25.0
+ },
+ "kyc": [
+  {
+   "fallnr": "KYC-31-001",
+   "kunde": "Leonore Wintersteiger-Pichl",
+   "geburtsdatum": "1968-04-12",
+   "iban": "AT730000000004471001",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 12400,
+   "ausland_12m": 8000
+  },
+  {
+   "fallnr": "KYC-31-002",
+   "kunde": "Benedikt Aschauer-Lindqvist",
+   "geburtsdatum": "1975-09-30",
+   "iban": "AT460000000004471002",
+   "land": "AT",
+   "pep": "ja",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 3000,
+   "ausland_12m": 45000
+  },
+  {
+   "fallnr": "KYC-31-003",
+   "kunde": "Ottilie Kranewitter",
+   "geburtsdatum": "1952-01-07",
+   "iban": "AT190000000004471003",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 68500,
+   "ausland_12m": 0
+  },
+  {
+   "fallnr": "KYC-31-004",
+   "kunde": "Severin Halbmayr-Okonkwo",
+   "geburtsdatum": "1983-06-18",
+   "iban": "AT890000000004471004",
+   "land": "DE",
+   "pep": "nein",
+   "hochrisikoland": "ja",
+   "bargeld_12m": 9000,
+   "ausland_12m": 152000
+  },
+  {
+   "fallnr": "KYC-31-005",
+   "kunde": "Philippa Edlinger-Sautner",
+   "geburtsdatum": "1990-11-02",
+   "iban": "AT620000000004471005",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 4200,
+   "ausland_12m": 18500
+  },
+  {
+   "fallnr": "KYC-31-006",
+   "kunde": "Ruprecht Moserbauer",
+   "geburtsdatum": "1961-03-25",
+   "iban": "AT350000000004471006",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 51000,
+   "ausland_12m": 2400
+  },
+  {
+   "fallnr": "KYC-31-007",
+   "kunde": "Valentina Ziegelbrenner",
+   "geburtsdatum": "1979-08-14",
+   "iban": "AT080000000004471007",
+   "land": "IT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 15000,
+   "ausland_12m": 210000
+  },
+  {
+   "fallnr": "KYC-31-008",
+   "kunde": "Korbinian Schauflinger",
+   "geburtsdatum": "1987-12-21",
+   "iban": "AT780000000004471008",
+   "land": "AT",
+   "pep": "ja",
+   "hochrisikoland": "ja",
+   "bargeld_12m": 0,
+   "ausland_12m": 0
+  },
+  {
+   "fallnr": "KYC-31-009",
+   "kunde": "Henrietta Grubhofer-Nakamura",
+   "geburtsdatum": "1971-05-09",
+   "iban": "AT510000000004471009",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 49900,
+   "ausland_12m": 99000
+  },
+  {
+   "fallnr": "KYC-31-010",
+   "kunde": "Wendelin Purgstaller",
+   "geburtsdatum": "1995-02-27",
+   "iban": "AT240000000004471010",
+   "land": "CH",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 2500,
+   "ausland_12m": 101000
+  },
+  {
+   "fallnr": "KYC-31-011",
+   "kunde": "Amalia Fröschl-Brandauer",
+   "geburtsdatum": "1966-10-16",
+   "iban": "AT940000000004471011",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "nein",
+   "bargeld_12m": 7800,
+   "ausland_12m": 3500
+  },
+  {
+   "fallnr": "KYC-31-012",
+   "kunde": "Quirin Lechleitner",
+   "geburtsdatum": "1958-07-03",
+   "iban": "AT670000000004471012",
+   "land": "AT",
+   "pep": "nein",
+   "hochrisikoland": "ja",
+   "bargeld_12m": 22000,
+   "ausland_12m": 64000
+  }
+ ],
+ "kyc_regeln": {
+  "bargeld_hoch": 50000,
+  "ausland_mittel": 100000
+ },
+ "beschwerden": [
+  {
+   "nr": "BS-31-0101",
+   "eingang": "2031-01-08",
+   "kanal": "Filiale",
+   "kategorie": "Kontoführung",
+   "status": "erledigt",
+   "erledigt": "2031-01-20"
+  },
+  {
+   "nr": "BS-31-0102",
+   "eingang": "2031-01-15",
+   "kanal": "E-Mail",
+   "kategorie": "Kredit",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0103",
+   "eingang": "2031-01-22",
+   "kanal": "Telefon",
+   "kategorie": "Zahlungsverkehr",
+   "status": "erledigt",
+   "erledigt": "2031-02-28"
+  },
+  {
+   "nr": "BS-31-0104",
+   "eingang": "2031-02-02",
+   "kanal": "Online-Banking",
+   "kategorie": "Zahlungsverkehr",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0105",
+   "eingang": "2031-02-10",
+   "kanal": "Brief",
+   "kategorie": "Wertpapiere",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0106",
+   "eingang": "2031-02-19",
+   "kanal": "Filiale",
+   "kategorie": "Kontoführung",
+   "status": "erledigt",
+   "erledigt": "2031-03-01"
+  },
+  {
+   "nr": "BS-31-0107",
+   "eingang": "2031-02-25",
+   "kanal": "E-Mail",
+   "kategorie": "Kredit",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0108",
+   "eingang": "2031-03-01",
+   "kanal": "Telefon",
+   "kategorie": "Wertpapiere",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0109",
+   "eingang": "2031-03-04",
+   "kanal": "Online-Banking",
+   "kategorie": "Kontoführung",
+   "status": "erledigt",
+   "erledigt": "2031-03-10"
+  },
+  {
+   "nr": "BS-31-0110",
+   "eingang": "2031-03-09",
+   "kanal": "Filiale",
+   "kategorie": "Zahlungsverkehr",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0111",
+   "eingang": "2031-03-15",
+   "kanal": "E-Mail",
+   "kategorie": "Kredit",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0112",
+   "eingang": "2031-03-18",
+   "kanal": "Brief",
+   "kategorie": "Kontoführung",
+   "status": "offen",
+   "erledigt": null
+  },
+  {
+   "nr": "BS-31-0113",
+   "eingang": "2031-03-24",
+   "kanal": "Telefon",
+   "kategorie": "Wertpapiere",
+   "status": "erledigt",
+   "erledigt": "2031-03-27"
+  },
+  {
+   "nr": "BS-31-0114",
+   "eingang": "2031-03-28",
+   "kanal": "Filiale",
+   "kategorie": "Zahlungsverkehr",
+   "status": "offen",
+   "erledigt": null
+  }
+ ],
+ "beschwerde_frist_tage": 30,
+ "filialen": [
+  {
+   "filiale": "Filiale Almblick",
+   "ziel": 4200000,
+   "ist": 4515000,
+   "neukunden": 38,
+   "mitarbeitende": 9
+  },
+  {
+   "filiale": "Filiale Birkengrund",
+   "ziel": 3600000,
+   "ist": 2988000,
+   "neukunden": 22,
+   "mitarbeitende": 7
+  },
+  {
+   "filiale": "Filiale Kranichsee",
+   "ziel": 5100000,
+   "ist": 5355000,
+   "neukunden": 41,
+   "mitarbeitende": 11
+  },
+  {
+   "filiale": "Filiale Lindenhain",
+   "ziel": 2800000,
+   "ist": 2296000,
+   "neukunden": 17,
+   "mitarbeitende": 6
+  },
+  {
+   "filiale": "Filiale Eschenried",
+   "ziel": 3900000,
+   "ist": 4134000,
+   "neukunden": 30,
+   "mitarbeitende": 8
+  },
+  {
+   "filiale": "Filiale Moorgrund",
+   "ziel": 2500000,
+   "ist": 2575000,
+   "neukunden": 19,
+   "mitarbeitende": 5
+  }
+ ],
+ "kunden": [
+  {
+   "kundennr": "ABN-K-10427",
+   "name": "Leonore Wintersteiger-Pichl",
+   "segment": "Private Banking",
+   "berater": "Ines Tauber",
+   "geburtsdatum": "1968-04-12"
+  },
+  {
+   "kundennr": "ABN-K-10431",
+   "name": "Benedikt Aschauer-Lindqvist",
+   "segment": "Private Banking",
+   "berater": "Paul Weidlinger",
+   "geburtsdatum": "1975-09-30"
+  },
+  {
+   "kundennr": "ABN-K-10455",
+   "name": "Ottilie Kranewitter",
+   "segment": "Privatkunden",
+   "berater": "Mara Steinkogler",
+   "geburtsdatum": "1952-01-07"
+  },
+  {
+   "kundennr": "ABN-K-10468",
+   "name": "Ruprecht Moserbauer",
+   "segment": "Privatkunden",
+   "berater": "Ines Tauber",
+   "geburtsdatum": "1961-03-25"
+  }
+ ],
+ "konten": [
+  {
+   "kundennr": "ABN-K-10427",
+   "iban": "AT730000000004471001",
+   "art": "Girokonto",
+   "saldo": 18432.55
+  },
+  {
+   "kundennr": "ABN-K-10427",
+   "iban": "AT890000000004471101",
+   "art": "Sparkonto",
+   "saldo": 65000.0
+  },
+  {
+   "kundennr": "ABN-K-10427",
+   "iban": "AT080000000004471201",
+   "art": "Depotverrechnung",
+   "saldo": 4210.8
+  },
+  {
+   "kundennr": "ABN-K-10431",
+   "iban": "AT460000000004471002",
+   "art": "Girokonto",
+   "saldo": -1240.1
+  },
+  {
+   "kundennr": "ABN-K-10431",
+   "iban": "AT620000000004471102",
+   "art": "Sparkonto",
+   "saldo": 12500.0
+  },
+  {
+   "kundennr": "ABN-K-10455",
+   "iban": "AT190000000004471003",
+   "art": "Girokonto",
+   "saldo": 2310.0
+  },
+  {
+   "kundennr": "ABN-K-10468",
+   "iban": "AT350000000004471006",
+   "art": "Girokonto",
+   "saldo": 9875.25
+  },
+  {
+   "kundennr": "ABN-K-10468",
+   "iban": "AT510000000004471106",
+   "art": "Sparkonto",
+   "saldo": 150000.0
+  }
+ ],
+ "depot": [
+  {
+   "depot": "DP-4471",
+   "kundennr": "ABN-K-10427",
+   "isin": "QZA1B2C3D4E2",
+   "bezeichnung": "Bergsee Anleihe 2036 (erfunden)",
+   "stueck": 50,
+   "einstandskurs": 98.4,
+   "kurs": 101.25
+  },
+  {
+   "depot": "DP-4471",
+   "kundennr": "ABN-K-10427",
+   "isin": "QZF5G6H7J8K0",
+   "bezeichnung": "Alpenfonds Global (erfunden)",
+   "stueck": 320,
+   "einstandskurs": 54.1,
+   "kurs": 61.85
+  },
+  {
+   "depot": "DP-4471",
+   "kundennr": "ABN-K-10427",
+   "isin": "QZL9M8N7P6Q3",
+   "bezeichnung": "Kranich Industrie AG Aktie (erfunden)",
+   "stueck": 140,
+   "einstandskurs": 37.2,
+   "kurs": 33.9
+  },
+  {
+   "depot": "DP-4471",
+   "kundennr": "ABN-K-10427",
+   "isin": "QZR5S4T3U2V0",
+   "bezeichnung": "Donau Infrastruktur ETF (erfunden)",
+   "stueck": 210,
+   "einstandskurs": 88.0,
+   "kurs": 96.4
+  },
+  {
+   "depot": "DP-4471",
+   "kundennr": "ABN-K-10427",
+   "isin": "QZW1X2Y3Z4A6",
+   "bezeichnung": "Edelweiß Pharma AG Aktie (erfunden)",
+   "stueck": 75,
+   "einstandskurs": 142.5,
+   "kurs": 158.3
+  },
+  {
+   "depot": "DP-4471",
+   "kundennr": "ABN-K-10427",
+   "isin": "QZB5C6D7E8F7",
+   "bezeichnung": "Seeblick Immobilienfonds (erfunden)",
+   "stueck": 400,
+   "einstandskurs": 21.35,
+   "kurs": 20.1
+  },
+  {
+   "depot": "DP-4502",
+   "kundennr": "ABN-K-10431",
+   "isin": "QZA1B2C3D4E2",
+   "bezeichnung": "Bergsee Anleihe 2036 (erfunden)",
+   "stueck": 120,
+   "einstandskurs": 99.1,
+   "kurs": 101.25
+  },
+  {
+   "depot": "DP-4502",
+   "kundennr": "ABN-K-10431",
+   "isin": "QZG9H8J7K6L4",
+   "bezeichnung": "Gletscher Tech AG Aktie (erfunden)",
+   "stueck": 60,
+   "einstandskurs": 210.0,
+   "kurs": 245.6
+  },
+  {
+   "depot": "DP-4533",
+   "kundennr": "ABN-K-10468",
+   "isin": "QZF5G6H7J8K0",
+   "bezeichnung": "Alpenfonds Global (erfunden)",
+   "stueck": 800,
+   "einstandskurs": 50.2,
+   "kurs": 61.85
+  }
+ ],
+ "antraege_kunden": {
+  "ABN-K-10427": [
+   {
+    "antragsnr": "KA-2031-0101",
+    "zweck": "Wohnbaukredit Dachausbau",
+    "betrag": 185000,
+    "status": "in Prüfung"
+   }
+  ],
+  "ABN-K-10468": [
+   {
+    "antragsnr": "KA-2031-0102",
+    "zweck": "Konsumkredit Fahrzeug",
+    "betrag": 32000,
+    "status": "offen"
+   }
+  ]
+ },
+ "zinsen": [
+  {
+   "kreditnr": "ZK-3101",
+   "betrag": 250000,
+   "zinssatz": 4.25,
+   "von": "2031-01-15",
+   "bis": "2031-04-15"
+  },
+  {
+   "kreditnr": "ZK-3102",
+   "betrag": 180000,
+   "zinssatz": 3.875,
+   "von": "2031-02-01",
+   "bis": "2031-05-01"
+  },
+  {
+   "kreditnr": "ZK-3103",
+   "betrag": 1200000,
+   "zinssatz": 5.1,
+   "von": "2031-01-10",
+   "bis": "2031-07-10"
+  },
+  {
+   "kreditnr": "ZK-3104",
+   "betrag": 75000,
+   "zinssatz": 6.4,
+   "von": "2031-03-03",
+   "bis": "2031-06-17"
+  },
+  {
+   "kreditnr": "ZK-3105",
+   "betrag": 420000,
+   "zinssatz": 4.95,
+   "von": "2031-02-14",
+   "bis": "2031-03-14"
+  }
+ ],
+ "umsaetze": [
+  {
+   "buchungsnr": "U-0001",
+   "datum": "2031-01-03",
+   "iban": "AT270000000005100001",
+   "betrag": 1250.0,
+   "text": "Gehalt Jänner",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0002",
+   "datum": "2031-01-05",
+   "iban": "AT970000000005100002",
+   "betrag": -89.9,
+   "text": "Lastschrift Strom",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0003",
+   "datum": "2031-01-12",
+   "iban": "AT700000000005100003",
+   "betrag": -1200.0,
+   "text": "Miete Jänner",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0004",
+   "datum": "2031-01-19",
+   "iban": "AT430000000005100004",
+   "betrag": 2000.0,
+   "text": "Rückzahlung Darlehen",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0005",
+   "datum": "2031-01-28",
+   "iban": "AT160000000005100005",
+   "betrag": -45.5,
+   "text": "Kartenzahlung Tankstelle",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0006",
+   "datum": "2031-02-02",
+   "iban": "AT270000000005100001",
+   "betrag": 1250.0,
+   "text": "Gehalt Februar",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0007",
+   "datum": "2031-02-07",
+   "iban": "AT160000000005100009",
+   "betrag": -310.0,
+   "text": "Versicherung",
+   "iban_gueltig": false
+  },
+  {
+   "buchungsnr": "U-0008",
+   "datum": "2031-02-14",
+   "iban": "AT700000000005100003",
+   "betrag": -1200.0,
+   "text": "Miete Februar",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0009",
+   "datum": "2031-02-21",
+   "iban": "AT860000000005100006",
+   "betrag": -1049.99,
+   "text": "Elektrohandel",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0010",
+   "datum": "2031-02-27",
+   "iban": "AT970000000005100002",
+   "betrag": -92.4,
+   "text": "Lastschrift Strom",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0011",
+   "datum": "2031-03-03",
+   "iban": "AT270000000005100001",
+   "betrag": 1250.0,
+   "text": "Gehalt März",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0012",
+   "datum": "2031-03-09",
+   "iban": "AT590000000005100007",
+   "betrag": 3480.0,
+   "text": "Steuergutschrift",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0013",
+   "datum": "2031-03-11",
+   "iban": "AT700000000005100003",
+   "betrag": -1200.0,
+   "text": "Miete März",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0014",
+   "datum": "2031-03-18",
+   "iban": "AT320000000005100008",
+   "betrag": -12000.0,
+   "text": "Überweisung Sparplan",
+   "iban_gueltig": true
+  },
+  {
+   "buchungsnr": "U-0015",
+   "datum": "2031-03-25",
+   "iban": "AT860000000005100010",
+   "betrag": -58.0,
+   "text": "Spende",
+   "iban_gueltig": false
+  },
+  {
+   "buchungsnr": "U-0016",
+   "datum": "2031-03-30",
+   "iban": "AT160000000005100005",
+   "betrag": -61.2,
+   "text": "Kartenzahlung Tankstelle",
+   "iban_gueltig": true
+  }
+ ],
+ "umsaetze_zeilen_roh": 17,
+ "sicherheiten": [
+  {
+   "kreditnr": "KR-31001",
+   "sicherheit": "Hypothek",
+   "kreditbetrag": 420000,
+   "marktwert": 560000.0,
+   "bewertet": "2030-11-15"
+  },
+  {
+   "kreditnr": "KR-31004",
+   "sicherheit": "Hypothek",
+   "kreditbetrag": 312000.0,
+   "marktwert": 355000,
+   "bewertet": "15.12.2030"
+  },
+  {
+   "kreditnr": "KR-31007",
+   "sicherheit": "Wertpapierdepot",
+   "kreditbetrag": 268500,
+   "marktwert": 240000.0,
+   "bewertet": "2031-01-20"
+  },
+  {
+   "kreditnr": "KR-31013",
+   "sicherheit": "Bürgschaft",
+   "kreditbetrag": 95000.0,
+   "marktwert": 100000.0,
+   "bewertet": "2030-09-30"
+  },
+  {
+   "kreditnr": "KR-31015",
+   "sicherheit": "Hypothek",
+   "kreditbetrag": 515000,
+   "marktwert": 690000,
+   "bewertet": "2031-02-10"
+  },
+  {
+   "kreditnr": "KR-31018",
+   "sicherheit": "Hypothek",
+   "kreditbetrag": 730500.0,
+   "marktwert": 812000.0,
+   "bewertet": "03.03.2031"
+  },
+  {
+   "kreditnr": "KR-31019",
+   "sicherheit": "Maschinen",
+   "kreditbetrag": 184000,
+   "marktwert": 150000.0,
+   "bewertet": "2030-12-01"
+  }
+ ]
+}

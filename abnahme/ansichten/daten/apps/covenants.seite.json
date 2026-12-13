@@ -1,0 +1,9 @@
+{"board": 1, "title": "Abnahme Covenant-Check",
+ "data": {"covenants": {"columns": {"kreditnr": "text", "kreditnehmer": "text", "dscr": "number", "verschuldungsgrad": "number",
+                                    "ek_quote": "percent", "ampel": "tone", "verletzt": "bool"}}},
+ "layout": [
+   {"type": "row", "children": [
+     {"type": "kpi", "label": "Verletzungen", "value": "count(covenants, verletzt = true)", "tone": "bad"},
+     {"type": "kpi", "label": "Kreditnehmer", "value": "count(covenants)"}]},
+   {"type": "table", "data": "covenants", "columns": ["ampel", "kreditnr", "kreditnehmer", "dscr", "verschuldungsgrad", "ek_quote"], "sort": "kreditnr"}
+ ]}

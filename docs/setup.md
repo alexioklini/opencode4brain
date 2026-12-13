@@ -1505,6 +1505,11 @@ und gültig ist, entscheidet weiter die App (Ereignisstrom, oben), nicht das DOM
   `session`), öffnet `boardchat.js` die Leiste nicht sofort, sondern wartet 3 s (`BCHAT_HOLD`), ob der Chat sie selbst
   zeichnet (`board-inline`); nur wenn nicht, öffnet sie sich (Weg B als Rückfall). Eine Ansicht, die der Chat schon
   zeigt, öffnet die Leiste nie von selbst; ohne Rahmen wie bisher sofort. Kein Aufblitzen der Leiste mehr.
+- **Abnahme:** Ansichten im Chat und KI-Applikationen prüft der Bereich `ansichten` der Abnahme
+  ([`abnahme/README.md`](../abnahme/README.md), „Bereich `ansichten`“) mit erfundenen Bankdaten (Kredit,
+  Compliance, Kunde und Depot, unsaubere CSV/Excel, Python-Rechnungen, Rückfrage, »Neu laden«, Zeitplan,
+  MCP-Ereignis der Demo-Bank, Teilen): Aufbau und Zahlen gegen die eigene Nachrechnung, keine erfundenen Zahlen.
+  Noch keine Freigabe-Sperre, bis der Bereich zweimal auf beiden VMs bestanden hat.
 
 ### 14.6 Fähigkeiten eines Agenten, KI-Applikationen als Ort zum Benutzen (seit 0.20.0, Router ≥ 0.1.290)
 

@@ -1,0 +1,13 @@
+{"board": 1, "title": "Abnahme Kundengespräch",
+ "data": {"konten": {"columns": {"iban": "text", "kontoart": "text", "saldo": "money"}},
+          "depot": {"columns": {"isin": "text", "bezeichnung": "text", "stueck": "number", "kurs": "money", "kurswert": "money"}},
+          "antraege": {"columns": {"antragsnr": "text", "zweck": "text", "betrag": "money", "status": "text"}}},
+ "layout": [
+   {"type": "row", "children": [
+     {"type": "kpi", "label": "Summe der Konten", "value": "sum(konten.saldo)", "format": "money"},
+     {"type": "kpi", "label": "Depotwert", "value": "sum(depot.kurswert)", "format": "money"},
+     {"type": "kpi", "label": "Offene Anträge", "value": "count(antraege)"}]},
+   {"type": "section", "title": "Konten", "children": [{"type": "table", "data": "konten", "columns": ["iban", "kontoart", "saldo"], "total": ["saldo"]}]},
+   {"type": "section", "title": "Depot", "children": [{"type": "table", "data": "depot", "columns": ["isin", "bezeichnung", "stueck", "kurs", "kurswert"], "total": ["kurswert"]}]},
+   {"type": "section", "title": "Anträge", "children": [{"type": "table", "data": "antraege", "columns": ["antragsnr", "zweck", "betrag", "status"]}]}
+ ]}

@@ -72,6 +72,25 @@
     "last": {
       "titel": "Mail und Kalender unter Last: brain-mail mit 20 000 erfundenen Mails und 2 000 Terminen (Ordner und Kalender Brain-Last), je Schritt höchstens 2 s und die erwarteten Treffer; ohne Lastdaten übersprungen",
       "freigabe_kurz": false
+    },
+    "ansichten": {
+      "titel": "Ansichten und KI-Applikationen in der Bank: Kredit, Compliance, Kunde und Wertpapiere, unsaubere Daten, Python-Rechnungen, Rückfrage, Neu laden, Zeitplan und MCP-Ereignis, Teilen mit dem Team, PII – nur erfundene Testdaten (ABN-AN), Zahlen gegen die eigene Nachrechnung",
+      "freigabe": false,
+      "freigabe_kurz": false,
+      "kurz": [
+        "vor-ansichten",
+        "gui-app-seite",
+        "gui-app-neu-laden",
+        "app-zeitplan-covenant",
+        "app-ereignis-demo-bank",
+        "app-daten-kaputt",
+        "teilen-pruefung",
+        "chat-csv-chaos-rhapsody",
+        "chat-kyc-pii-pruefung-rhapsody",
+        "chat-python-zinsen-rhapsody",
+        "chat-app-aus-chat-python-rhapsody",
+        "chat-rueckfrage-rhapsody"
+      ]
     }
   }
 }

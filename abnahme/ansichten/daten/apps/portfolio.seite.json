@@ -1,0 +1,13 @@
+{"board": 1, "title": "Abnahme Kreditportfolio",
+ "data": {"kredite": {"columns": {"kreditnr": "text", "kreditnehmer": "text", "branche": "text", "filiale": "text",
+                                  "obligo": "money", "sicherheitenwert": "money", "ltv": "percent", "stage": "number"}}},
+ "filters": [{"id": "branche", "label": "Branche", "kind": "choice", "on": "kredite.branche"}],
+ "layout": [
+   {"type": "row", "children": [
+     {"type": "kpi", "label": "Gesamtobligo", "value": "sum(kredite.obligo)", "format": "money", "compare": true},
+     {"type": "kpi", "label": "NPL-Quote", "value": "round(sum(kredite.obligo, stage = 3) / sum(kredite.obligo) * 100, 2)", "format": "percent", "tone": "warn"},
+     {"type": "kpi", "label": "Kredite", "value": "count(kredite)"}]},
+   {"type": "chart", "kind": "bar", "title": "Obligo je Branche", "x": "kredite.branche", "y": "obligo"},
+   {"type": "table", "data": "kredite", "columns": ["kreditnr", "kreditnehmer", "branche", "filiale", "obligo", "sicherheitenwert", "ltv", "stage"],
+    "sort": "-obligo", "total": ["obligo"]}
+ ]}

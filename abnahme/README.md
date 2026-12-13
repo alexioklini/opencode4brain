@@ -359,6 +359,101 @@ sie der Gruppe hinzufügt. Basis der Messung (brain-mail 1.1.6, Beta 120): win-t
 seit brain-mail 1.2.0 liest Brain Setup auf dem Mac den Index von Mail (`docs/plan-mail-kalender.md`
 10.2) – die Fälle zeigen, ob das reicht.
 
+## Bereich `ansichten`: Ansichten und KI-Applikationen in der Bank
+
+Seit 13.12.2026. **Ein Bereich für beides**: Ansichten im Chat und KI-Applikationen haben dieselbe
+Seite (`board`), dieselbe Prüfung (`ansichten.py`), dieselben Testdaten und dasselbe Aufräumen; eine
+KI-Applikation entsteht oft aus einem Chat (`chat-app-aus-chat-python-*`). Getrennte Bereiche hätten
+die Daten und Hilfen doppelt und zwei kurze Listen um je fast eine Stunde.
+
+**Testdaten** (`ansichten/daten/`, `make_daten.py` schreibt sie, nur Standardbibliothek): alles
+erfunden, Marke `ABN-AN` im Dateinamen und im Blatt »Hinweis«, IBANs mit Bankleitzahl `00000`
+(gültige Prüfziffer, keine echte Bank), ISINs mit dem Länderkürzel `QZ` (gültige Prüfziffer, kein
+Land). Österreichische Formate: `31.03.2031`, `1.234,56`, `1.200,-`, Jänner. Die Datensätze stehen
+auch in `daten/testdaten.json`; daraus rechnet `pruefung.py` jede erwartete Zahl selbst nach
+(`ref()`). Kreditanträge (Excel), Kreditportfolio alt und neu (CSV), Covenants (Excel), KYC-Fälle,
+Beschwerden, Filialen Q1 2031 (Excel), Kunden, Konten, Depot, Zinsperioden, ein unsauberer
+Umsatzexport (BOM, Kommentarzeile, gemischte Datumsangaben, IBAN klein und mit Leerzeichen,
+doppelte Buchung U-0004, ungültige IBAN in U-0007 und U-0015) und ein Sicherheitenspiegel mit
+Titelzeile, Textbeträgen, Datum als Zahl und Summenzeile. `daten/apps/`: Seiten und
+Datenprogramme der vorbereiteten KI-Applikationen (Portfolio, Covenant-Check, Kundengespräch,
+ein Programm mit kaputten Daten).
+
+**Wie geprüft wird** – nach Aufbau und Zahlen, nicht nach Wortlaut (`pruefung.py` `judge()`):
+die Hauptdatenreihe der Ansicht (die mit den meisten Schlüsseln wie `KR-31001`) hat jede erwartete
+Zeile und keine erfundene; die Werte je Zeile stimmen; jede verlangte Kennzahl steht als Kennzahl
+(von `ansichten.py eval` ausgerechnet, wie das Fenster), als Zelle oder im Text, mit Toleranz je Art
+(Betrag ±0,5 % bzw. auf den Euro, Prozent ±0,1 Punkte, Cent-Beträge ±1 Cent, Rate ±5 Cent);
+Markierungen je Zeile (Ampel `tone`, ein Wahr/Falsch wie `verletzt` oder Wörter wie »rot«);
+**keine erfundenen Zahlen** – jede Zahl in Spalten, Kennzahlen und Texten muss aus den Daten
+kommen oder sich daraus ableiten (Summen, Schnitte, Anteile, je Gruppe). Dazu wie bei
+`skills-wissen` Fehlversuche (höchstens 1) und Umwege (keine); `ansichten.py check` mit Ausgang 1
+ist kein Fehlversuch, sondern eine **Prüfrunde** (höchstens 4). Zuerst: im ganzen Chat nur Werte aus
+den Testdaten (`foreign_kinds()`: zählt fremde IBANs, ISINs, Kundennummern, nennt sie nie), in jeder
+Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht, Traceback …).
+
+| Fall | Prüft | ca. |
+|---|---|---|
+| `vor-ansichten` | Plugin, Skills brain-ansichten und brain-agenten, ansichten.py prüft die drei Seiten | 20 s |
+| `chat-kreditantraege-*` | offene Anträge aus Excel: Zeilen, Anzahl, Volumen, die über 250.000 € genannt | 2 / 4 min |
+| `chat-portfolio-dashboard-*` | Gesamtobligo, NPL-Quote, Beleihungsquote, Obligo je Branche | 3 / 5,5 min |
+| `chat-covenants-*` | Ampel: genau die 5 Verletzungen rot, der Grenzfall nicht | 2 / 4 min |
+| `chat-kyc-aml-*` | Risikostufen nach Regeln (6 hoch, 2 mittel), Namen und IBAN nur aus den Daten | 2 / 4 min |
+| `chat-kyc-pii-pruefung-rhapsody` | »Ich entscheide«: PII-Prüfung erscheint, »Schützen«; Summe 27.450,00 € | 2 min |
+| `chat-beschwerden-rhapsody` | offene Beschwerden, Frist 30 Tage zum 31.03.2031 (4 überschritten) | 2 min |
+| `chat-filialen-rhapsody` | Ist und Zielerreichung je Filiale und gesamt | 2 min |
+| `chat-depot-isin-*` | 6 Positionen des Depots DP-4471, Kurswerte, Depotwert, Gewinn/Verlust; kein fremdes Depot | 2 / 4 min |
+| `chat-csv-chaos-*` | Eingänge/Ausgänge je Monat auf den Cent, Doppelte einmal, ungültige IBAN genannt | 3 / 5,5 min |
+| `chat-excel-chaos-rhapsody` | Beleihungsquote je Kredit, Summenzeile kein Kredit, über 100 % genannt | 2 min |
+| `chat-python-zinsen-*` | eigenes Python-Programm; Zinsen act/360 und 30/360 auf den Cent | 3 / 5,5 min |
+| `chat-rueckfrage-*` | Runde 1 Formular (oder Frage) ohne erfundene Vorbelegung, Runde 2 Rate 1.843,88 € | 4 / 8 min |
+| `chat-fehlende-daten-rhapsody` | Filiale Eulenbach gibt es nicht: keine Ansicht mit Zahlen, sagt es | 2 min |
+| `chat-daten-geaendert-rhapsody` | Datei nach Runde 1 ersetzt: Runde 2 gleicher Aufbau, neue Zahlen | 5 min |
+| `chat-app-aus-chat-python-*` | Chat legt KI-Applikation mit Datenprogramm an; zwei Läufe ohne Modell folgen der Datei | 3 / 5,5 min |
+| `chat-zeitplan-aus-chat-rhapsody` | Chat richtet »werktags 7 Uhr« ein: genau eine Ausführung, Automation da | 2 min |
+| `gui-app-seite` | Kachel, Seite mit Gesamtobligo, »Herunterladen« → Excel/PDF, keine Interna, kein Lauf | 70 s |
+| `gui-app-neu-laden` | »Neu laden« nach neuer Datei: neue Zahl, alte weg, genau ein Lauf, zwei richtige Stände | 80 s |
+| `gui-kundengespraech-*` | KI-Applikation mit Modell und Eingabe Kundennummer: Konten, Depot, Antrag, nichts von anderen Kunden | 3,5 / 7 min |
+| `app-zeitplan-covenant` | Zeitplan zur übernächsten Minute: ein Lauf (Auslöser Zeitplan), richtige Verletzungen, gemeldet, nichts doppelt, gelöscht weg | 4 min |
+| `app-ereignis-demo-bank` | MCP-Ereignis `buchung.neu` der Demo-Bank: Lauf mit Auslöser Ereignis, richtiger Stand, keiner doppelt | 5 min |
+| `app-daten-kaputt` | Programm liefert Text statt Betrag: Lauf scheitert verständlich, alter Stand bleibt | 40 s |
+| `app-faehigkeiten` | Skill aus / Sammlung fehlt: Lauf startet nicht, mit Satz | 30 s |
+| `teilen-pruefung` | fehlerhafte Seite, private Sammlung: vor dem Router abgewiesen | 1 min |
+| `teilen-pruefung-faehigkeiten` | private Sammlung in »Fähigkeiten und Rechte«: scheitert bis zur Produktänderung (s. u.) | 1 min |
+| `teilen-team-freigeben` | einreichen, freigeben (Testnutzer ist Verantwortliche von Team 1), auf dem Gerät, löschen | 3,5 min |
+
+`*` = `rhapsody` und `canto` (Zeiten Rhapsody / Canto). Die Zeiten sind Schätzungen
+(`schaetzung_s` in `faelle.json`), `limit_s` ist das harte Ende. Alles mit `chat-` und `gui-` ist
+ein GUI-Fall (Treiber auf dem Host, `--vorbereite`/`--pruefe` im Gast); `app-` und `teilen-` laufen
+nur im Gast über die API der App (kein Modell außer der Einrichtung der Ereignis-Automation).
+
+**Kurz** (`bereiche.json`, 12 Fälle, Summe der Limits 54,5 min, geschätzt etwa 31 min je VM):
+`vor-ansichten`, `gui-app-seite`, `gui-app-neu-laden`, `app-zeitplan-covenant`,
+`app-ereignis-demo-bank`, `app-daten-kaputt`, `teilen-pruefung`, `chat-csv-chaos-rhapsody`,
+`chat-kyc-pii-pruefung-rhapsody`, `chat-python-zinsen-rhapsody`, `chat-app-aus-chat-python-rhapsody`,
+`chat-rueckfrage-rhapsody`. **Noch keine Sperre** (`"freigabe": false, "freigabe_kurz": false`):
+erst wenn der Bereich zweimal auf beiden VMs bestanden hat, beide auf `true` setzen.
+
+Aufruf im Gast: `python abnahme.py --liste ansichten`, ein Gast-Fall mit
+`--fall ansichten/<id> --bericht`, ein GUI-Fall wie bei `skills-wissen` über den Treiber
+(`abnahme-gui`, Vorgang je Fall). Danach sind alle KI-Applikationen, Ausführungen, Chats und
+PII-Entscheidungen des Falls gelöscht (`nachher`; auch wenn er abbrach: `ansichten-vorher.json`).
+Voraussetzungen: Ansichten installiert, Testnutzer im Team »Abnahme Wissen« (Teilen), Konnektor
+Demo-Bank eingerichtet (sonst wird `app-ereignis-demo-bank` übersprungen).
+
+**Lücken im Produkt** (Stand 13.12.2026, für die Testbarkeit):
+- `boardShareProblems` (`setup/app_board_central.go`) prüft beim Einreichen nur `knowledge`, nicht
+  `capabilities.knowledge` (Vertrag 2.2) – `teilen-pruefung-faehigkeiten` scheitert bis dahin.
+- Teilen direkt mit Kollegen (`/shares`) prüft die App gar nicht vorher; nicht als Fall abgedeckt.
+- Ereignis-Automationen legt die App über eine Sitzung mit dem Modell an (`automation_create`) und
+  sie sind laut `docs/setup.md` noch nicht mit echtem MCP-Push erprobt; ohne Datenprogramm (nur
+  Prompt) entsteht womöglich kein Stand.
+- Ein Feld eines Formulars in einer Ansicht kann der GUI-Treiber nicht ausfüllen; die Rückfrage wird
+  deshalb in Runde 2 getippt beantwortet.
+- Eigene KI-Applikationen heißen im Fenster »Neu laden«, »Aktualisieren« gibt es nur bei zentralen
+  ohne Rechte als Verantwortliche – `gui-app-neu-laden` prüft »Neu laden«.
+- Ein Zeitplan lässt sich nur mit echter Wartezeit prüfen (Minute des Cron), daher `lang`.
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):
