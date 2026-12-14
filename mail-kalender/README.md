@@ -80,8 +80,9 @@ Argumenten.
 
 **Öffnen per Klick (ab 1.3.0 mit brain-mail 1.4.0 und brain-setup 0.30.0):** `brain-mail mail zeigen <id>`
 und `kalender zeigen <id>` (`brain-mail/zeigen.go`) bringen eine Mail oder einen Termin im Programm des
-Nutzers nach vorn – Outlook öffnet das Element (`Display`, dann `GetInspector.Activate`; Brain Setup
-erlaubt Outlook vorher, nach vorn zu kommen, ab 0.30.1 – sonst lag es hinter Brain Agent), Apple Mail
+Nutzers nach vorn – Outlook öffnet das Element (`Display`, dann `GetInspector.Activate`; danach holt
+brain-mail ab 1.4.2 das Fenster von Outlook mit diesem Betreff selbst nach vorn, `front_windows.go` –
+`Activate` allein und die Erlaubnis von Brain Setup 0.30.1 ließen es hinter Brain Agent), Apple Mail
 öffnet die Mail per Skript in eigenem Fenster (ab brain-mail 1.4.1: `message://` brachte für eine Mail
 »Auf meinem Mac« nur Mail nach vorn) und nur, wenn das scheitert, über die Message-ID
 (`message://%3C…%3E`; mit »Mail-Daten lesen« aus Brain Setup, sonst per Skript),

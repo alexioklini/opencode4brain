@@ -204,8 +204,12 @@ func (s *outlook) show(id string) error {
 		insp.Call("Activate")
 		insp.Release()
 	}
+	bringToFront(str(it, "Subject"))
 	return nil
 }
+
+// bringToFront: the window Outlook opened in front of every other (front_windows.go); nothing elsewhere.
+var bringToFront = func(subject string) {}
 
 func (s *outlook) ShowMail(id string) error  { return s.show(id) }
 func (s *outlook) ShowEvent(id string) error { return s.show(id) }

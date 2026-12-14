@@ -150,7 +150,15 @@ func TestOutlookShowDisplaysTheItem(t *testing.T) {
 	if err := s.ShowMail(strings.Repeat("0A", 35)); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(calls, ",") != "GetItemFromID,Display,GetInspector,Activate" {
+	var front []string
+	old := bringToFront
+	bringToFront = func(subject string) { front = append(front, subject) }
+	t.Cleanup(func() { bringToFront = old })
+	if err := s.ShowMail(strings.Repeat("0B", 35)); err != nil {
+		t.Fatal(err)
+	}
+	// then its window in front of Brain Agent (by the subject of the item)
+	if strings.Join(calls, ",") != "GetItemFromID,Display,GetInspector,Activate,Subject,GetItemFromID,Display,GetInspector,Activate,Subject" || len(front) != 1 {
 		t.Fatalf("calls %v", calls)
 	}
 	if err := s.ShowEvent("a1.xyz"); asFailure(err).Kind != "eingabe" {
