@@ -146,7 +146,9 @@ class CatalogueAndProtocol(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
             f.write("| Datum | Stand | VM | Bereich | Ergebnis | Vorgang | Bemerkung |\n|---|---|---|---|---|---|---|\n"
                     "| 2026-12-08 | 63 | mac-test | uebersetzungen | 7/7 ok | abc | – |\n"
-                    "| 2026-12-09 | 65 | win-test | wissen | 5/6 | def | Fall x | rot |\n")
+                    "| 2026-12-09 | 65 | win-test | wissen | 5/6 | def | Fall x | rot |\n"
+                    "| 2026-12-10 | 66 | mac-test | link-im-chat (von Hand im Fenster) | 1/1 ok | ghi | – |\n"
+                    "| 2026-12-10 | 66 | – | uebersetzungen,wissen | ohne Abnahme | – | Freigabe |\n")
         try:
             rows = testbericht.protocol_rows(f.name)
         finally:
@@ -154,6 +156,7 @@ class CatalogueAndProtocol(unittest.TestCase):
         self.assertEqual(rows[0], {"day": "2026-12-08", "serial": "63", "vm": "mac-test", "area": "uebersetzungen",
                                    "result": "7/7 ok", "session": "abc", "note": ""})
         self.assertEqual(rows[1]["note"], "Fall x | rot")
+        self.assertEqual(len(rows), 2)                   # areas written by hand are no rows for the router
         self.assertTrue(testbericht.protocol_rows())     # the repository's own protocol reads
 
 

@@ -489,6 +489,8 @@ def protocol_rows(path=None):
                 continue
             if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,99}$", cells[2]):
                 continue  # a release without acceptance (VM »–«) is no result of a VM
+            if not re.match(r"^[a-z0-9][a-z0-9-]{0,99}$", cells[3]):
+                continue  # an area written by hand (»a,b«, »x (von Hand)«): the router takes plain names only
             note = " | ".join(cells[6:]).strip()
             rows.append({"day": cells[0], "serial": cells[1], "vm": cells[2], "area": cells[3], "result": cells[4],
                          "session": cells[5], "note": "" if note in ("–", "-") else note})
