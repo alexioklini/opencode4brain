@@ -933,10 +933,11 @@ TAMBAS stays in the manifest (`config.settings`): a plugin can add an MCP server
 `{file:…}` is not filled in there and brain-setup's Konnektoren page shows only the servers of
 opencode.json ([`tambas/README.md`](tambas/README.md)).
 
-[`tambas-konnektor/`](tambas-konnektor) holds the **TAMBAS-Konnektor** (own version, 1.0.0): TAMBAS, the
+[`tambas-konnektor/`](tambas-konnektor) holds the **TAMBAS-Konnektor** (own version, 1.0.2): TAMBAS, the
 core banking system, as a central connector – an alternative to the skill `tambas`, not a replacement.
 One program, `tambas-konnektor.exe` (Go, Windows x64), that installs itself as a Windows service on a
-server of the bank. Server, linked server and how to sign in are set there; the devices get the
+server of the bank; each release also carries it as `tambas-konnektor-<version>-windows-x64.zip` for
+networks that refuse a bare .exe. Server, linked server and how to sign in are set there; the devices get the
 connector through the manifest, and each person enters only their own TAMBAS login in Brain Agent
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).

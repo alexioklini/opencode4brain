@@ -9,4 +9,11 @@ for arch in amd64; do
 done
 cp konnektor.example.json dist/
 (cd dist && shasum -a 256 *.exe > SHA256SUMS)
+# The same files once more as a ZIP: some networks (the bank's) refuse to download a bare .exe.
+v=$(cat VERSION)
+z="tambas-konnektor-$v-windows-x64"
+rm -rf "dist/$z" "dist/$z.zip"
+mkdir "dist/$z"
+cp dist/tambas-konnektor.exe dist/konnektor.example.json dist/SHA256SUMS "dist/$z/"
+(cd dist && zip -qrX "$z.zip" "$z" && rm -rf "$z" && shasum -a 256 "$z.zip" >> SHA256SUMS)
 ls -l dist

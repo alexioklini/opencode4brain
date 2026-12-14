@@ -21,8 +21,9 @@ alte eingebaute Treiber »SQL Server« reicht nicht; fehlt der Treiber, sagt `pr
 vom Server zum SQL Server mit dem Linked Server zu TAMBAS, ein TLS-Zertifikat für den Namen, unter dem
 die Geräte den Server erreichen.
 
-1. `tambas-konnektor.exe` aus dem Release `tambas-konnektor-v<Version>` laden, Prüfsumme mit
-   `SHA256SUMS` vergleichen (`certutil -hashfile tambas-konnektor.exe SHA256`).
+1. `tambas-konnektor.exe` aus dem Release `tambas-konnektor-v<Version>` laden – oder, wenn das Netz
+   keine exe herunterlädt, `tambas-konnektor-<Version>-windows-x64.zip` (dieselben Dateien) und
+   entpacken. Prüfsumme mit `SHA256SUMS` vergleichen (`certutil -hashfile tambas-konnektor.exe SHA256`).
 2. In einer Eingabeaufforderung **als Administrator**:
    ```
    tambas-konnektor.exe install
@@ -121,7 +122,7 @@ danach nie wieder an. Der Eintrag bleibt im Manifest und nicht im Plugin `tambas
 
 ```sh
 go test ./...        # mit einer erfundenen Datenbank, ohne ODBC
-./build.sh           # Tests, dann dist/tambas-konnektor.exe (Windows x64) mit SHA256SUMS
+./build.sh           # Tests, dann dist/tambas-konnektor.exe (Windows x64), dieselben Dateien als ZIP, SHA256SUMS
 go run . run --config konnektor.json   # auf dem Mac ohne ODBC-Treiber: nur Protokoll und Werkzeugliste
 ```
 
