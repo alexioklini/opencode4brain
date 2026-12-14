@@ -68,25 +68,28 @@ TERM_ASK = {"text": "Welcher Termin steht am 11. März 2031 um 9 Uhr in meinem K
 
 
 def opened(link, shows):
-    """After the answer: click the link, then the program in front (shows: a text only its window has)."""
-    return [{"vorn": True}, {"klicke": link, "letztes": True}, {"warte": 6}] + \
-        ([{"warte_auf_text": shows, "max_s": 20}] if shows else []) + [{"screenshot": "geoeffnet", "programm": True}] + OPENED_OK + [{"vorn": True}]
+    """After the answer: click the link in the answer (the rightmost match: the chat's title in the list on the
+    left names the subject too – win-test, beta 145, the click went there), then wait for a text only the
+    opened item shows (not in the chat before the click), photo of the program in front."""
+    return [{"vorn": True}, {"pruefe_nicht": shows}, {"klicke": link, "rechtes": True}, {"warte_auf_text": shows, "max_s": 25},
+            {"screenshot": "geoeffnet", "programm": True}] + OPENED_OK + [{"vorn": True}]
 
 
-# Outlook opens the item in its own window: a mail with »Allen antworten«, an appointment with »Speichern & schließen«
+# The text that proves the item is open, whatever the language of the program (Outlook on win-test is English):
+# the mail's body (KRANICH-7731); for the appointment Outlook shows its attachment, Calendar the day with the
+# afternoon's appointment (Seegras), neither of which the answer names.
 chat("mail-oeffnen", "Mail aus der Antwort per Klick öffnen (Outlook)",
-     "Die Antwort verlinkt »Angebot Büroklammern«; ein Klick öffnet die Mail in einem Fenster von Outlook (»Allen antworten«), kein Hinweis",
-     {"start": ON, "danach": opened("Büroklammern", "Allen antworten"), "nachrichten": [MAIL_ASK]}, platforms="windows")
+     "Die Antwort verlinkt »Angebot Büroklammern Q3«; ein Klick öffnet die Mail in Outlook (ihr Text mit KRANICH-7731 erscheint), kein Hinweis",
+     {"start": ON, "danach": opened("Büroklammern Q3", "KRANICH-7731"), "nachrichten": [MAIL_ASK]}, platforms="windows")
 chat("termin-oeffnen", "Termin aus der Antwort per Klick öffnen (Outlook)",
-     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick öffnet ihn in einem Fenster von Outlook (»Speichern & schließen«), kein Hinweis",
-     {"start": ON, "danach": opened("Musterfiliale", "Speichern & schließen"), "nachrichten": [TERM_ASK]}, platforms="windows")
-# Apple Mail and Calendar show no text of their own the chat could not have: the photo shows them in front
+     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick öffnet ihn in Outlook (der Anhang Agenda-Kreditausschuss erscheint), kein Hinweis",
+     {"start": ON, "danach": opened("Kreditausschuss Musterfiliale", "Agenda-Kreditausschuss"), "nachrichten": [TERM_ASK]}, platforms="windows")
 chat("mail-oeffnen-mac", "Mail aus der Antwort per Klick öffnen (Apple Mail)",
-     "Die Antwort verlinkt »Angebot Büroklammern«; ein Klick öffnet die Mail in Apple Mail (Foto: Mail vorn mit der Mail), kein Hinweis",
-     {"start": ON, "danach": opened("Büroklammern", ""), "nachrichten": [MAIL_ASK]}, platforms="mac")
+     "Die Antwort verlinkt »Angebot Büroklammern Q3«; ein Klick öffnet die Mail in Apple Mail (ihr Text mit KRANICH-7731 erscheint), kein Hinweis",
+     {"start": ON, "danach": opened("Büroklammern Q3", "KRANICH-7731"), "nachrichten": [MAIL_ASK]}, platforms="mac")
 chat("termin-oeffnen-mac", "Termin aus der Antwort per Klick öffnen (Kalender)",
-     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick zeigt ihn im Kalender (Foto: Kalender vorn am 11. März 2031), kein Hinweis",
-     {"start": ON, "danach": opened("Musterfiliale", ""), "nachrichten": [TERM_ASK]}, platforms="mac")
+     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick zeigt ihn im Kalender (der Tag mit dem Termin Seegras erscheint), kein Hinweis",
+     {"start": ON, "danach": opened("Kreditausschuss Musterfiliale", "Seegras"), "nachrichten": [TERM_ASK]}, platforms="mac")
 # ---- attachments of received mails and appointments: saved by brain-mail into its own folder, read
 # with office-files; the figures are invented (make_anhaenge.py, daten/anhaenge/werte.json)
 chat("anhang-vertrag", "Angehängten Kreditvertrag (PDF) zusammenfassen",

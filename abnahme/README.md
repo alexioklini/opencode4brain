@@ -355,8 +355,8 @@ wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
 | `gui-mail-lesen-rhapsody`, `gui-ungelesen-rhapsody` | nein | eine Mail lesen (Kennung KRANICH-7731), ungelesene zählen |
 | `gui-termine-rhapsody`, `-canto` | Rhapsody ja | Termine am 11. und 12. März 2031 |
 | `gui-frei-rhapsody` | nein | freie Zeit am 11. März 2031 (ab 10:30 und ab 15 Uhr) |
-| `gui-mail-oeffnen-rhapsody` (Windows), `gui-mail-oeffnen-mac-rhapsody` (Mac) | ja | die Antwort verlinkt »Angebot Büroklammern« (`brain-mail:mail/<id>`), ein Klick öffnet die Mail: Outlook-Fenster mit »Allen antworten« bzw. Foto von Apple Mail vorn (ab brain-setup 0.30.0) |
-| `gui-termin-oeffnen-rhapsody` (Windows), `gui-termin-oeffnen-mac-rhapsody` (Mac) | nein | dasselbe für den Kreditausschuss Musterfiliale: Outlook-Fenster mit »Speichern & schließen« bzw. Foto vom Kalender |
+| `gui-mail-oeffnen-rhapsody` (Windows), `gui-mail-oeffnen-mac-rhapsody` (Mac) | ja | die Antwort verlinkt »Angebot Büroklammern Q3« (`brain-mail:mail/<id>`); der Treiber klickt den Link in der Antwort (`rechtes`: der Titel des Chats links nennt den Betreff auch, Beta 145) und wartet auf »KRANICH-7731« aus dem Text der Mail – vorher nicht sichtbar, in jeder Sprache von Outlook (win-test ist englisch) (ab brain-setup 0.30.0) |
+| `gui-termin-oeffnen-rhapsody` (Windows), `gui-termin-oeffnen-mac-rhapsody` (Mac) | nein | dasselbe für den Kreditausschuss Musterfiliale: Outlook zeigt seinen Anhang »Agenda-Kreditausschuss«, der Kalender den Tag mit dem Termin »Seegras« |
 | `gui-anhang-vertrag-rhapsody`, `-canto` | nein | angehängten Kreditvertrag (PDF) zusammenfassen: 180.000 EUR, 84 Monate, 3,25 %; `mail anhang` speichert in den Ordner von brain-mail, kein Kopieren in den Chat-Ordner |
 | `gui-anhang-excel-rhapsody` | nein | Beträge der angehängten Excel-Tabelle summieren: 4.350,50 EUR |
 | `gui-anhang-word-rhapsody` | nein | angehängtes Protokoll (Word): 30. April 2031, Stichwort SEESCHWALBE |
