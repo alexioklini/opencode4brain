@@ -9,10 +9,11 @@ und Zugang auf jedem Gerät). Der Konnektor braucht auf dem Gerät nichts davon:
 Anmeldeart stehen zentral auf dem Server, die Geräte bekommen den Konnektor über das Manifest, und
 jede Person trägt in Brain Agent nur ihren eigenen Benutzer und ihr Passwort ein
 (**Konnektoren → TAMBAS → Zugangsdaten**). Hat ein Chat beides, nimmt das Modell den Konnektor.
-Den Skill bringt das Plugin [`tambas/`](../tambas/README.md) (opencode-tambas), den Konnektor das
-Manifest; den Dienst richtet die Bank-IT von Hand ein (unten).
+Den Konnektor bringt das Manifest; den Dienst richtet die Bank-IT von Hand ein (unten). Das Plugin
+[`tambas/`](../tambas/README.md) (opencode-tambas) mit dem Skill steht seit Beta 141 (14.12.2026) nicht mehr
+im Manifest: in der Bank läuft der Konnektor (wpbsvr09, per NSSM), und `tambas_guide` bringt dasselbe Wissen.
 
-Version: `VERSION` (1.0.0). Programm in Go, eine Datei, ohne Python, ohne weitere Laufzeit.
+Version: `VERSION` (1.0.2). Programm in Go, eine Datei, ohne Python, ohne weitere Laufzeit.
 
 ## Einrichten auf dem Windows-Server
 
@@ -50,6 +51,14 @@ die Geräte den Server erreichen.
 **Aktualisieren:** die neue `tambas-konnektor.exe` wieder mit `install` aufrufen – sie hält den Dienst
 an, ersetzt das Programm, behält die Einstellungen und startet ihn wieder.
 **Entfernen:** `tambas-konnektor.exe uninstall` (Einstellungen und Protokoll bleiben).
+
+**Statt `install` mit NSSM in einem eigenen Ordner** (so läuft er in der Bank seit 14.12.2026):
+`konnektor.json` neben die exe legen, `pruefe --config <Ordner>\konnektor.json`, dann
+`nssm install TAMBAS-Konnektor <Ordner>\tambas-konnektor.exe`, `nssm set TAMBAS-Konnektor AppParameters
+"run --config <Ordner>\konnektor.json"`, `AppDirectory <Ordner>`, die Firewall-Regel für den Port von Hand
+(`netsh advfirewall firewall add rule … localport=8790`). Der Dienst läuft dann im Modus `run`; `start`,
+`stop`, `status` und `install` des Programms nicht benutzen, sondern `nssm`. Das Protokoll liegt neben
+`konnektor.json`. Schnelltest: `Invoke-RestMethod http://<Server>:8790/health`.
 
 ## Einstellungen (`konnektor.json`)
 
