@@ -545,7 +545,16 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		a.open(w, req.What, req.Dir)
 		return
 	case "link":
-		// A link clicked in the chat (embed.js): web pages and mail addresses only, in the browser.
+		// A link clicked in the chat (embed.js): a mail or appointment of brain-mail opens in the
+		// user's mail program (mail_zeigen.go); any other goes to the system.
+		if isMailLink(req.What) {
+			if err := showMailItem(a.base, req.What); err != nil {
+				fail(w, 422, err.Error())
+				return
+			}
+			answer(w, 200, map[string]bool{"ok": true})
+			return
+		}
 		if !chatLink(req.What) {
 			fail(w, 400, "unbekannt")
 			return

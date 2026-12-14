@@ -16,6 +16,7 @@ import (
 const plainMail = `From: =?UTF-8?Q?Anna_=C3=84rger?= <anna@example.org>
 To: Max <max@icloud.example>
 Subject: =?ISO-8859-1?Q?Angebot_=DCbersicht?=
+Message-ID: <angebot-1@mail.example.org>
 Content-Type: text/plain; charset=iso-8859-1
 Content-Transfer-Encoding: quoted-printable
 
@@ -80,7 +81,7 @@ func TestReadMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Von != "Anna Ärger <anna@example.org>" || m.Betreff != "Angebot Übersicht" || !strings.HasPrefix(m.Text, "Grüße aus Köln,") ||
-		m.Datum != t0 || !reflect.DeepEqual(m.An, []string{"max@icloud.example"}) {
+		m.Datum != t0 || !reflect.DeepEqual(m.An, []string{"max@icloud.example"}) || m.Kennung != "<angebot-1@mail.example.org>" {
 		t.Fatalf("%+v", m)
 	}
 	// recipients from the index; plain text wins over html; the attachment with its size

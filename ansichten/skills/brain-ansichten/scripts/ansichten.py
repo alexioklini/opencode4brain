@@ -369,8 +369,12 @@ BOARD_BLOCKS = [
 BOARD_BLOCK_BY_NAME = {b["name"]: b for b in BOARD_BLOCKS}
 
 # Column types. Numbers in money and percent are plain numbers (12.5 is 12,5 %); date is JJJJ-MM-TT,
-# month JJJJ-MM, tone ok|warn|bad.
-BOARD_TYPES = ["text", "number", "money", "percent", "date", "month", "datetime", "bool", "tone"]
+# month JJJJ-MM, tone ok|warn|bad; mail and termin hold the id of brain-mail (mail-kalender) – the
+# table shows a button that opens it in the user's mail program.
+BOARD_TYPES = ["text", "number", "money", "percent", "date", "month", "datetime", "bool", "tone", "mail", "termin"]
+
+# The ids of brain-mail: Outlook's hex EntryID, a1./g1. + base64url, EventKit's <uuid>:<uid>.
+_MAIL_ID_RE = re.compile(r"[A-Za-z0-9._:@/+=%-]{1,2048}")
 
 # A placeholder of the PII protection, e.g. [[PERSON_1]], [[IBAN_3]] or [[EMAIL_ADDRESS_2v2]].
 PLACEHOLDER_RE = re.compile(r"\[\[[A-Z][A-Z_]*_[0-9]+(?:v[0-9]+)?\]\]")
@@ -900,6 +904,8 @@ def value_fits(t: str, v) -> bool:
         return m is not None and valid_date(m.group(1))
     if t == "tone":
         return s in ("ok", "warn", "bad")
+    if t in ("mail", "termin"):
+        return s is not None and _MAIL_ID_RE.fullmatch(s) is not None
     if t == "text":
         return s is not None or isinstance(v, Num)
     return True
@@ -908,6 +914,7 @@ def value_fits(t: str, v) -> bool:
 TYPE_HINT = {
     "number": "Zahl", "money": "Zahl", "percent": "Zahl (12.5 für 12,5 %)", "bool": "true oder false",
     "date": "JJJJ-MM-TT", "month": "JJJJ-MM", "datetime": "JJJJ-MM-TTThh:mm", "tone": "ok, warn oder bad", "text": "Text",
+    "mail": "id aus mail suchen", "termin": "id aus kalender termine",
 }
 
 
@@ -1468,7 +1475,9 @@ Oberste Ebene: {"board": 1, "title": Text, "data": {...}, "filters": [Filter], "
 - data: je Datensatz {"columns": {spalte: typ}, "rows": [{spalte: wert}]}. Ohne rows kommen die Zeilen aus der
   Datendatei des Laufs: {"datensatz": [{spalte: wert}]}.
 - Datentypen: text, number, money, percent (12.5 = 12,5 %), date (JJJJ-MM-TT), month (JJJJ-MM), datetime
-  (JJJJ-MM-TTThh:mm), bool, tone (ok|warn|bad). Leere Werte: null.
+  (JJJJ-MM-TTThh:mm), bool, tone (ok|warn|bad), mail und termin (die id aus `brain-mail mail suchen` bzw.
+  `kalender termine` – die Tabelle zeigt dafür einen Knopf, der die Mail oder den Termin im Mailprogramm
+  öffnet). Leere Werte: null.
 - Ein Baustein ist ein Objekt mit "type" und seinen Feldern: {"type": "kpi", "label": "Anträge", "value": "count(antraege)"}.
   In filters, tabs, steps und buttons darf "type" fehlen.
 - Spalten: "datensatz.spalte", oder nur "spalte", wenn der Baustein einen Datensatz hat oder nur ein Datensatz sie hat.

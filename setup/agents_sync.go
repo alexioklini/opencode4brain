@@ -365,7 +365,7 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				continue
 			}
 			if a.runsHere(deviceID) {
-				command := "agents run " + a.ID + " --trigger schedule"
+				command := "agents run " + a.ID + " --trigger " + a.Run.Mode
 				if a.hasFetch() {
 					command = "agents board-refresh " + a.ID + " --trigger " + a.Run.Mode
 				}
@@ -497,7 +497,15 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 			if p.mode == "schedule" && p.sched != nil {
 				cron, tz, command = p.sched.Cron, p.sched.TZ, e.shellProgram()+" "+p.command
 			}
-			if !x.stale(cron, tz, command) {
+			if p.event != nil && p.def.isBoard() && x.Action.Type != "shell" {
+				// made before 0.30.0: the event of a KI-Applikation without a program started a
+				// chat, which never became a state – removed here and asked for anew below
+				if p.x != nil {
+					e.untryEvent(p.x.ID)
+				} else {
+					data.untry(e, p.def.ID)
+				}
+			} else if !x.stale(cron, tz, command) {
 				present[x.Name] = true
 				continue
 			}
@@ -542,7 +550,9 @@ func (e *env) syncAutomations(data *agentsData, deviceID string) {
 				tried = e.eventTried
 			}
 			shell := ""
-			if p.def.hasFetch() {
+			if p.def.isBoard() {
+				// an event updates a KI-Applikation like »Neu laden« (its program, or a run of the
+				// model whose data become the new state) – never as a chat, which no state comes of
 				shell = e.shellProgram() + " " + p.command
 			}
 			err = e.setupEventAutomation(p.def, p.values, *p.event, name, tried, shell)

@@ -845,7 +845,9 @@ comparisons, sources, letters) that the app draws – no HTML, no code from the 
   filters, „Neu laden“, „Frühere Stände“, comparison with the previous state, „Im Chat ändern“, „Im
   Chat nachfragen“, knowledge per KI-Applikation (since 0.20.0 one of its capabilities, section below).
   With a program (`fetch`) a reload runs without a model and without a chat (60 s, fallback to the
-  run after two failures); „Nur melden, wenn“ marks it in the menu bar. Runs of evaluations and of
+  run after two failures); „Nur melden, wenn“ marks it in the menu bar. „Automatisch aktualisieren“ (since
+  0.30.0) on its page sets it to reload on a schedule or when an event of a connector comes (an execution, as for
+  agents; an event also reloads a KI-Applikation without a program). Runs of evaluations and of
   scheduled agents no longer fill the chat list. Shared with a team or everyone like agents
   (stewards see the page and the program), central evaluations show the runner's data to all.
 - Router ≥ 0.1.289 (fields `board`, `knowledge`, `fetch`; contract v2.1 in
@@ -945,7 +947,7 @@ connector through the manifest, and each person enters only their own TAMBAS log
 (Konnektoren → TAMBAS → Zugangsdaten). Read-only, seven tools. Install, settings, security and the piece
 for the manifest (`tambas-konnektor.exe manifest`): [`tambas-konnektor/README.md`](tambas-konnektor/README.md).
 
-[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.2.0 with brain-mail 1.3.0, opencode4brain 0.24.0 and brain-setup 0.27.0 on the branch mail-schreiben, not released – writing with the signed allow-list, brain-mail built with BRAIN_MAIL_LISTE_SCHLUESSEL; 1.1.4 with brain-mail 1.2.4 and brain-setup 0.25.4 in beta 129; 1.1.3 with brain-mail 1.2.3 and brain-setup 0.25.3 in beta 128; 1.1.2 with brain-mail 1.2.2 and brain-setup 0.25.2 in beta 126; 1.1.1 with brain-mail 1.2.1 and brain-setup 0.25.1 in beta 124; 1.1.0 with brain-mail 1.2.0 and brain-setup 0.25.0 in beta 122; 1.0.7 with brain-mail 1.1.6 in beta 120; 1.0.6 with brain-mail 1.1.5 in beta 119; 1.0.5 with brain-mail 1.1.4 not released; 1.0.4 with brain-mail 1.1.3 in beta 117; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
+[`mail-kalender/`](mail-kalender) holds **opencode-mail-kalender** (own version 1.3.0 with brain-mail 1.4.0 and brain-setup 0.30.0: mails and appointments the model names are links `brain-mail:mail/<id>` / `brain-mail:termin/<id>` that open in Outlook, Apple Mail or Calendar with a click in Brain Agent, also as columns `mail`/`termin` in views (ansichten 1.1.0), `brain-mail mail|kalender zeigen <id>`; 1.2.1 with brain-mail 1.3.1 in beta 136; 1.2.0 with brain-mail 1.3.0, opencode4brain 0.24.0 and brain-setup 0.27.0 on the branch mail-schreiben, not released – writing with the signed allow-list, brain-mail built with BRAIN_MAIL_LISTE_SCHLUESSEL; 1.1.4 with brain-mail 1.2.4 and brain-setup 0.25.4 in beta 129; 1.1.3 with brain-mail 1.2.3 and brain-setup 0.25.3 in beta 128; 1.1.2 with brain-mail 1.2.2 and brain-setup 0.25.2 in beta 126; 1.1.1 with brain-mail 1.2.1 and brain-setup 0.25.1 in beta 124; 1.1.0 with brain-mail 1.2.0 and brain-setup 0.25.0 in beta 122; 1.0.7 with brain-mail 1.1.6 in beta 120; 1.0.6 with brain-mail 1.1.5 in beta 119; 1.0.5 with brain-mail 1.1.4 not released; 1.0.4 with brain-mail 1.1.3 in beta 117; 1.0.3 with brain-mail 1.1.2 not released; 1.0.2 with brain-mail 1.1.1 in beta 115; tags
 `mail-kalender-v<version>`, beta; 1.0.1 with brain-mail 1.1.0 in beta 113, 1.0.0 with brain-mail 1.0.0 in beta 112): the user's own mail and calendar for chats and agents, read-only.
 The skill `mail-kalender` calls the program `brain-mail` (Go, own version and release
 `mail-kalender-bin-v<version>`, one zip per platform: macOS arm64/x64, Windows x64/ARM64), which the

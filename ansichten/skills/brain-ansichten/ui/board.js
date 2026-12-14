@@ -868,7 +868,25 @@
     return h(ctx, 'span', 'bb-pill bb-pill-' + t, TONE_TEXT[t]);
   }
 
+  // OPENS: columns whose value is the id of a mail or appointment of brain-mail (mail-kalender);
+  // the cell is a button that opens it in the user's mail program (state.onOpen with a link
+  // »brain-mail:mail/<id>« or »brain-mail:termin/<id>«).
+  var OPENS = { mail: 'mail', termin: 'termin' };
+
+  function openCell(ctx, v, type) {
+    var td = h(ctx, 'td', 'bb-x'), id = val(v);
+    if (id === null || id === '' || typeof ctx.state.onOpen !== 'function') return td;
+    var b = h(ctx, 'button', 'bb-btn bb-btn-sm bb-open', type === 'mail' ? 'Mail öffnen' : 'Termin öffnen');
+    b.type = 'button';
+    on(b, 'click', function (ev) {
+      ev.stopPropagation(); // not also the question of the row
+      ctx.state.onOpen('brain-mail:' + OPENS[type] + '/' + String(id), null);
+    });
+    return add(td, b);
+  }
+
   function cell(ctx, v, type) {
+    if (OPENS[type]) return openCell(ctx, v, type);
     var td = h(ctx, 'td', ORDERED[type] && type !== 'date' && type !== 'month' && type !== 'datetime' ? 'bb-n' : '');
     if (type === 'tone') td.appendChild(toneCell(ctx, v));
     else td.textContent = formatValue(v, type || 'text');
@@ -899,6 +917,7 @@
       var table = h(ctx, 'table', 'bb-t');
       var tr = h(ctx, 'tr');
       cols.forEach(function (c) {
+        if (OPENS[c.type]) { tr.appendChild(h(ctx, 'th', 'bb-x', '')); return; }
         var th = h(ctx, 'th', isNumType(c.type) ? 'bb-n' : '', label(c.col) + (s && s.col === c.col ? (s.dir > 0 ? ' ▲' : ' ▼') : ''));
         on(th, 'click', function () {
           var cur = ctx.state.sort[path];

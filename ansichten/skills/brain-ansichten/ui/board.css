@@ -172,6 +172,8 @@ html[data-color-scheme="dark"] .bb {
 .bb .bb-btn-primary { background: var(--bb-ink); border-color: var(--bb-ink); color: var(--bb-on-ink); }
 .bb .bb-btn-primary:hover { background: var(--bb-ink); opacity: .88; }
 .bb .bb-btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.bb td.bb-x { width: 1%; white-space: nowrap; }
+.bb .bb-open { height: 24px; font-size: 12px; }
 
 /* steps */
 .bb-steps { display: flex; flex-direction: column; gap: 14px; }

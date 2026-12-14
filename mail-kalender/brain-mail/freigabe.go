@@ -21,7 +21,9 @@ package main
 //	fenster  the window's approval of a draft (terminal, desktop app, Brain Agent: the plugin's
 //	         dialog, src/core.js mailOutbox, setup/mail_ausgang.go): the commands of the outbox
 //	         only – and `ausgang senden` only with it, never with a chat's release. Signed without
-//	         a subject; the model never has one (it cannot read the secret).
+//	         a subject; the model never has one (it cannot read the secret). Also a click on a mail
+//	         or appointment in Brain Agent's window (setup/mail_zeigen.go): `mail zeigen`,
+//	         `kalender zeigen` – they only bring the item to the front in the user's program.
 //
 // A token lives at most freigabeMax; the plugin gives each command a fresh one of five minutes.
 
@@ -108,6 +110,7 @@ func checkFreigabe(c Config, command string, getenv func(string) string, at time
 	// Sending what waits in the outbox is the user's click in the window, never the model's call.
 	approve := strings.HasPrefix(command, "ausgang senden")
 	outbox := command == "ausgang" || strings.HasPrefix(command, "ausgang ")
+	shows := strings.HasPrefix(command, "mail zeigen ") || strings.HasPrefix(command, "kalender zeigen ")
 	switch freigabeKind(c, getenv, at) {
 	case "chat":
 		if approve {
@@ -115,7 +118,7 @@ func checkFreigabe(c Config, command string, getenv func(string) string, at time
 		}
 		return nil
 	case "fenster":
-		if outbox {
+		if outbox || shows {
 			return nil
 		}
 	case "setup":

@@ -42,6 +42,10 @@ function boardDrawState(key) {
   }
   var st = boardKept[key];
   st.hideTitle = true;
+  // a cell of a column of type mail or termin: the item opens in the mail program (mail_zeigen.go)
+  st.onOpen = function (doc) {
+    if (/^brain-mail:/i.test(String(doc || ''))) api('POST', 'link', { what: String(doc) }).catch(function (e) { toast(e.message); });
+  };
   st.onChange = function () {
     store('board.' + key, JSON.stringify({ filters: st.filters, tabs: st.tabs, sort: st.sort, values: st.values }));
   };
@@ -169,11 +173,13 @@ function boardPage(key) {
     (shown && r.installed ? '<button class="btn" id="bd-down">' + icon('download') + 'Herunterladen</button>' : '') +
     (own ? '<button class="btn" id="bd-change">' + icon('chat') + 'Im Chat ändern</button>' : '') +
     (own ? '<button class="btn" data-go-edit="' + esc(a.id) + '">' + icon('pencil') + 'Bearbeiten</button>' : '') +
+    (isCentralBoard(key) ? '' : '<button class="btn" id="bd-auto">' + icon('clock') + 'Automatisch aktualisieren</button>') +
     (isCentralBoard(key) ? centralBoardButton(r) : '<button class="btn btn-primary" id="bd-reload"' + (r.running ? ' disabled' : '') + '>' + icon('refresh') + 'Neu laden</button>');
   var older = shown && newest && shown.id !== newest.id;
   return pageHead(esc(a.name), sub, actions, '<a class="link back" data-go="boards">' + icon('back') + '</a>' + agentIcon(a, 40)) +
     (r.error ? '<div class="callout err">' + icon('alert') + '<span>' + esc(r.error) + '</span></div>' : '') +
     (r.reported ? '<div class="callout warn">' + icon('bell') + '<span>Gemeldet: ' + esc(r.reported) + '</span></div>' : '') +
+    (isCentralBoard(key) ? '' : boardAutoLines(key)) +
     (older ? '<div class="callout board-old">' + icon('history') + '<span>Stand ' + esc(bTime(shown.at, true)) + '</span><button class="btn btn-sm" id="bd-newest">Neuester Stand</button></div>' : '') +
     (r.installed ? '' : '<div class="callout warn">' + icon('alert') + '<span>Ansichten sind nicht installiert.</span></div>') +
     '<div class="board-host" id="board-host"></div>';
@@ -198,9 +204,41 @@ function bindBoard(key) {
     })));
   };
   if (isCentralBoard(key)) bindCentralBoard(key, r); else $('bd-reload').onclick = function () { boardReload(r.agent); };
+  if ($('bd-auto')) $('bd-auto').onclick = function () { boardAutoMenu(key, $('bd-auto')); };
   if ($('bd-change')) $('bd-change').onclick = function () { boardChange(key, $('bd-change')); };
   if ($('bd-ask')) $('bd-ask').onclick = function () { boardFollowUp(key, r, $('bd-ask')); };
   if ($('bd-down')) $('bd-down').onclick = function () { boardDownload($('bd-down'), r.agent.name, $('board-host'), 'board'); };
+}
+
+// ---- »Automatisch aktualisieren«: executions of the evaluation on a schedule or an event ----------
+
+// The executions (local_agents.go) that update this evaluation by themselves: a schedule runs
+// »agents board-refresh« (its program or a run of the model), an event of a connector the same
+// (agents_sync.go). Made and changed with the sheet of every agent (local.js execSheet).
+function boardAutos(key) {
+  return ((state.local || {}).executions || []).filter(function (x) {
+    return x.agent === key && (x.mode === 'schedule' || x.mode === 'event');
+  });
+}
+function boardAutoLines(key) {
+  return boardAutos(key).map(function (x) {
+    var auto = (state.autos || []).filter(function (a) { return a.execution === x.id; })[0];
+    var next = x.mode === 'schedule' && auto && auto.status === 'active' && auto.next ? ' · Nächster Lauf: ' + until(auto.next) : '';
+    var problem = ((state.local || {}).problems || {})[x.id];
+    return '<div class="callout board-auto">' + icon(x.mode === 'event' ? 'bell' : 'clock') + '<span>' + esc(execWhen(x)) + esc(next) +
+      (problem ? ' · <span class="text-err">Läuft nicht von selbst: ' + esc(problem) + '</span>' : '') + '</span>' +
+      '<button class="btn btn-sm" data-exec-edit="' + esc(x.id) + '">Ändern</button></div>';
+  }).join('');
+}
+function boardAutoMenu(key, btn) {
+  var start = function (mode) { return function () { execSheet(key, { agent: key, mode: mode, values: {} }); }; };
+  var items = boardAutos(key).map(function (x) {
+    return { label: execWhen(x), icon: x.mode === 'event' ? 'bell' : 'clock', act: function () { execSheet(x.agent, x); } };
+  });
+  if (items.length) items.push({ sep: true });
+  items.push({ label: 'Regelmäßig …', icon: 'clock', act: start('schedule') },
+    { label: 'Wenn etwas passiert …', icon: 'bell', act: start('event') });
+  popup(btn, items);
 }
 
 // ---- »Herunterladen«: the tables as Excel, the view as PDF (board_export.go) ------------------------
@@ -221,8 +259,10 @@ function boardDownload(btn, title, host, what) {
 function boardTables(host) {
   [].forEach.call(host.querySelectorAll('.bb-table .bb-foot button'), function (b) { b.click(); });
   var text = function (c) { return c.textContent.replace(/[▲▼]/g, '').replace(/\s+/g, ' ').trim(); };
+  // a column of type mail or termin is a button in the window (bb-x), nothing for Excel
+  var kept = function (tr) { return [].filter.call(tr.children, function (c) { return !c.classList.contains('bb-x'); }); };
   var cells = function (tr) {
-    return [].map.call(tr.children, function (c) { return { t: text(c), n: c.classList.contains('bb-n') }; });
+    return kept(tr).map(function (c) { return { t: text(c), n: c.classList.contains('bb-n') }; });
   };
   // The name of a table: the nearest heading above it (its section or card), else its tab.
   var heading = function (t) {
@@ -234,7 +274,7 @@ function boardTables(host) {
   };
   return [].filter.call(host.querySelectorAll('table.bb-t'), function (t) { return !t.classList.contains('bb-edit'); }).map(function (t) {
     var th = t.querySelector('thead tr'), ft = t.querySelector('tfoot tr');
-    return { name: heading(t), head: th ? [].map.call(th.children, text) : [],
+    return { name: heading(t), head: th ? kept(th).map(text) : [],
       rows: [].map.call(t.querySelectorAll('tbody tr'), cells), foot: ft ? cells(ft) : [] };
   });
 }

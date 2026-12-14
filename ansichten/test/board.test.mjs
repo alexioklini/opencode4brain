@@ -106,6 +106,7 @@ function sampleData(board, n = 30) {
           number: Math.round(rnd() * 100), money: Math.round(rnd() * 400) * 1000, percent: Math.round(rnd() * 1000) / 10,
           date: `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, month: `2026-${String(m).padStart(2, '0')}`,
           datetime: `2026-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T08:30`, bool: rnd() > 0.5, tone: ['ok', 'warn', 'bad'][i % 3],
+          mail: 'a1.QXJiZWl0' + i, termin: 'E1:' + i,
         }[t] ?? null;
       }
       return r;
@@ -365,6 +366,22 @@ test('buttons, sources and table rows call back', () => {
   byClass(f.el, 'bb-ask')[0].fire('click');
   assert.deepEqual(calls.pop(), ['ask', 'Wie ist der Stand des Vorgangs „Widerrufsfrist Ratenkredit“ bei Mayer, Petra (Frist 06.12.2026)?']);
   assert.equal(byClass(f.el, 'bb-pill-bad').length, 2);
+});
+
+test('mail and termin columns: a button opens the item, not the question of the row', () => {
+  const calls = [];
+  const page = { board: 1, title: 'Post', data: { m: { columns: { betreff: 'text', mail: 'mail', termin: 'termin' },
+    rows: [{ betreff: 'Angebot', mail: 'a1.QXJi', termin: null }, { betreff: 'Termin', mail: null, termin: 'E1:U2/x' }] } },
+    layout: [{ type: 'table', data: 'm', ask: 'Was steht in {betreff}?' }] };
+  const { el } = draw(page, undefined, { onOpen: (doc, p) => calls.push(['open', doc, p]), onAsk: (q) => calls.push(['ask', q]) });
+  const buttons = byClass(el, 'bb-open');
+  assert.deepEqual(buttons.map((b) => b.textContent), ['Mail öffnen', 'Termin öffnen']);
+  assert.equal(byTag(el, 'th').map((t) => t.textContent).join('|'), 'Betreff||');
+  buttons[0].fire('click', { stopPropagation() { calls.push(['stopped']); } });
+  buttons[1].fire('click', { stopPropagation() {} });
+  assert.deepEqual(calls, [['stopped'], ['open', 'brain-mail:mail/a1.QXJi', null], ['open', 'brain-mail:termin/E1:U2/x', null]]);
+  // without a way to open (a page drawn elsewhere) the cell stays empty
+  assert.equal(byClass(draw(page).el, 'bb-open').length, 0);
 });
 
 test('quiz, steps, tabs and edit tables keep their state', () => {

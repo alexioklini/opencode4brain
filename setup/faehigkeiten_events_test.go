@@ -653,3 +653,29 @@ func TestEventAutomationFollowsItsConnector(t *testing.T) {
 		t.Fatalf("after the trigger changed (anew: %v):\n%s", e.eventsRedo(), again)
 	}
 }
+
+// A KI-Applikation without a program on an event: the event updates it like »Neu laden«
+// (board-refresh, a shell command) – never a chat, whose answer would not become a state. One
+// made as a chat by an older version goes and is made anew.
+func TestEventOfAKIApplikationRefreshesIt(t *testing.T) {
+	e, _ := eventsEnv(t)
+	put(t, e.configFile(), `{"mcp": {"servers": {"post": {"type": "remote", "url": "http://127.0.0.1:9/mcp", "oauth": false}}}}`)
+	put(t, e.localFile(), `{"agents": [{"id": "posteingang", "draft": {"id": "posteingang", "name": "Posteingang"}, "live": {"id": "posteingang", "name": "Posteingang", "prompt": "Liste die Mails.", "version": 1,
+		"output": {"type": "board"}, "board": {"board": 1, "title": "Posteingang", "data": {"m": {"columns": {"b": "text"}}}, "layout": [{"type": "table", "data": "m"}]}}}],
+		"executions": [{"id": "x2", "agent": "local:posteingang", "name": "Bei Post", "mode": "event", "event": {"server": "post", "event": "mail.neu"}}]}`)
+	const name = "Brain-Agent Bei Post (brain-exec x2@l1)"
+	calls := fakeAutomationCLI(t, e, `[{"id": "aut_9", "name": "`+name+`", "status": "active", "trigger": {"type": "event"}, "action": {"type": "prompt"}}]`)
+	e.syncAutomations(&agentsData{}, "")
+	made := calls()
+	if !strings.Contains(made, "experimental.automation.delete --param automationID=aut_9") {
+		t.Fatalf("the chat automation stayed:\n%s", made)
+	}
+	if !strings.Contains(made, `\"type\": \"shell\"`) || !strings.Contains(made, `agents exec x2 --trigger event`) {
+		t.Fatalf("not asked for as a refresh:\n%s", made)
+	}
+	// as wanted now: it stays
+	calls = fakeAutomationCLI(t, e, `[{"id": "aut_10", "name": "`+name+`", "status": "active", "trigger": {"type": "event"}, "action": {"type": "shell", "command": "x"}}]`)
+	if e.syncAutomations(&agentsData{}, ""); strings.Contains(calls(), "automation.delete") {
+		t.Error("the refresh automation was removed")
+	}
+}

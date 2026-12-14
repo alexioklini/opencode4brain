@@ -70,8 +70,9 @@ Zeilen der Seite und der Datendatei, ohne Filter; Eingaben (`$name`) haben keine
 ## Format kurz
 
 `{"board": 1, "title": …, "data": {datensatz: {"columns": {spalte: typ}, "rows": [...]}}, "filters": [...], "layout": [...]}`.
-23 Bausteine, Datentypen `text number money percent date month datetime bool tone` (percent: 12.5 =
-12,5 %), Ausdrücke `count sum avg min max share round rate pow if`. Ohne `rows` kommen die Zeilen
+23 Bausteine, Datentypen `text number money percent date month datetime bool tone mail termin` (percent: 12.5 =
+12,5 %; `mail`/`termin`: die `id` von brain-mail, ab 1.1.0 – die Tabelle zeigt einen Knopf »Mail öffnen«/»Termin
+öffnen«, der sie über Brain Setup im Mailprogramm öffnet, Excel lässt die Spalte weg), Ausdrücke `count sum avg min max share round rate pow if`. Ohne `rows` kommen die Zeilen
 aus `daten.json` des Laufs. Höchstens 40 Bausteine, 64 KB Seite (200 KB mit Zeilen), 5 MB und
 50 000 Zeilen je Datensatz in der Datendatei. Vollständig: `ansichten.py schema`.
 

@@ -429,6 +429,16 @@ Nur `version` und `hilfe` gehen ohne.
   aus dem Postfach. Die Vorbereitung der Abnahme (`abnahme/mail-kalender/faelle.py`) rechnet mit dem
   Geheimnis eins der Art `abnahme`; brain-mail und Brain Setup nehmen es nur, solange die
   Testsperre an ist (`abnahme.json`), also nur für die erfundenen Daten.
+- **Öffnen per Klick (ab brain-mail 1.4.0, brain-setup 0.30.0):** ein Link `brain-mail:mail/<id>` oder
+  `brain-mail:termin/<id>` im Chat und eine Spalte vom Typ `mail`/`termin` in einer Ansicht öffnen das
+  Element im Programm des Nutzers. Brain Setup ruft dafür `brain-mail mail|kalender zeigen <id>` mit einem
+  Zeichen der Art `fenster` (`setup/mail_zeigen.go`) – damit lässt brain-mail außer dem Ausgang nur
+  `mail zeigen` und `kalender zeigen` zu: sie bringen das Element nach vorn, lesen nichts aus und ändern
+  nichts; das Modell erfährt vom Klick nichts. Die Kennung prüft Brain Setup vorher (nur Buchstaben,
+  Ziffern und `._:@/+=%-`, nie mit `-` am Anfang, höchstens 2048 Zeichen). Unter der Testsperre zeigt
+  brain-mail nur die erfundenen Mails und Termine. Auf dem Mac holt Brain Setup die Message-ID aus
+  Mails eigenen Daten (`setup/maildaten`), sonst fragt ein Skript Mail; geöffnet wird über
+  `message://<Message-ID>` bzw. `ical://ekevent/<id>`.
 - **Brain Setup prüft auch:** auf dem Mac laufen brain-mails Skripte für Mail und Kalender in Brain
   Setup (Socket, `apple-zugriff`), mit dem Zugriff, den macOS »Brain Setup« gab. Jede Anfrage trägt
   die Freigabe und die Sitzungs-ID; ohne gültige läuft kein Skript – sonst könnte ein Skript des

@@ -1109,8 +1109,9 @@ window.addEventListener('message', function (ev) {
     f.pending = '';
     applyScheme();
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {
-    // a link in the chat: in the browser (the window itself opens no new windows)
-    api('POST', 'link', { what: ev.data.url }).catch(function () {});
+    // a link in the chat: to the system (the window itself opens no new windows); a mail or
+    // appointment (brain-mail:) opens in the mail program and says why when it cannot
+    api('POST', 'link', { what: ev.data.url }).catch(function (e) { if (/^brain-mail:/i.test(ev.data.url)) toast(e.message); });
   } else if (ev.data.brain === 'route') {
     f.session = ev.data.session || '';
     if (!isView('chat')) return;

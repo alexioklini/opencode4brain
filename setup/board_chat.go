@@ -997,11 +997,20 @@ var errSourceGone = errors.New("Die Datei ist gerade nicht erreichbar.")
 
 // chatSource: a source of a view opens its file – a path relative to the chat's folder, absolute, or
 // file://. The path comes from the model: only documents open, anything else is shown in its folder.
+// A mail or appointment (brain-mail:…) opens in the user's mail program.
 func (a *appServer) chatSource(w http.ResponseWriter, session, doc string) {
 	e := a.base
 	doc = strings.TrimSpace(doc)
 	if !sessionPattern.MatchString(session) || doc == "" || strings.ContainsAny(doc, "\x00\r\n") {
 		fail(w, 400, "unbekannt")
+		return
+	}
+	if isMailLink(doc) { // a cell of a column of type mail or termin (mail_zeigen.go)
+		if err := showMailItem(e, doc); err != nil {
+			fail(w, 422, err.Error())
+			return
+		}
+		answer(w, 200, map[string]bool{"ok": true})
 		return
 	}
 	path, err := a.sourcePath(session, doc)

@@ -193,6 +193,17 @@ class CommandLine(unittest.TestCase):
         r = run("check-data", page, good, "--json")
         self.assertEqual((r.returncode, json.loads(r.stdout)["ok"]), (0, True))
 
+    def test_mail_and_termin_columns(self):
+        page = self.write("m.json", '{"board":1,"title":"T","data":{"m":{"columns":{"b":"text","mail":"mail","t":"termin"},'
+                                    '"rows":[{"b":"x","mail":"a1.QXJiZWl0","t":"6C1E:AB/CD@x.de"},{"b":"y","mail":"00AF12","t":null}]}},'
+                                    '"layout":[{"type":"table","data":"m"}]}')
+        self.assertEqual(run("check", page).returncode, 0)
+        bad = self.write("m2.json", '{"board":1,"title":"T","data":{"m":{"columns":{"mail":"mail"},"rows":[{"mail":"<b>x</b>"}]}},'
+                                    '"layout":[{"type":"table","data":"m"}]}')
+        r = run("check", bad)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("erwartet id aus mail suchen", r.stdout.decode())
+
     def test_eval(self):
         page = self.write("b.json", '{"board":1,"title":"T","data":{"a":{"columns":{"x":"number","s":"text"}},'
                                     '"k":{"columns":{"n":"number"},"rows":[{"n":4},{"n":6}]}},'

@@ -49,12 +49,13 @@ vorbei. Seit brain-mail 1.1.4 (Plugin 1.0.5, mit opencode4brain 0.22.6 und brain
 fragt **brain-mail selbst nach einer Freigabe** (`brain-mail/freigabe.go`): ohne gültiges Zeichen in
 `BRAIN_MAIL_FREIGABE` endet jeder Befehl außer `version`/`hilfe` mit demselben Satz,
 `"art":"ausgeschaltet"` und Exit-Code 5. Das Zeichen ist ein HMAC-SHA256 mit dem Geheimnis
-`<config>/brain-mail.key` (für das Modell gesperrte Zugangsdaten) und hat drei Arten:
+`<config>/brain-mail.key` (für das Modell gesperrte Zugangsdaten) und hat vier Arten:
 
 | Art | Wer es setzt | Was es erlaubt |
 |---|---|---|
 | `chat` | opencode4brain in den Shell-Befehlen eines Chats, solange der Skill dort dabei ist (auch ein Agent mit dem Skill in seinen Fähigkeiten); über die Sitzungs-ID, fünf Minuten | alles, nur mit `OPENCODE_SESSION_ID` dieses Chats |
 | `setup` | brain-setup für »Zugriff erlauben« im Fenster | nur `zugriff` und `pruefen` |
+| `fenster` | brain-setup: Freigabe eines Entwurfs im Fenster; Klick auf eine Mail oder einen Termin (ab 1.4.0) | nur `ausgang …` sowie `mail zeigen` und `kalender zeigen` |
 | `abnahme` | die Vorbereitung der Abnahme (`abnahme/mail-kalender/faelle.py`) | alles, nur solange die Testsperre `abnahme.json` an ist |
 
 Auf dem Mac gibt brain-mail das Zeichen und die Sitzungs-ID an Brain Setup weiter (Socket und
@@ -76,6 +77,16 @@ Backslashes in Windows-Pfaden bleiben). Das geschieht nur bei genau einem Argume
 Befehlswort beginnt (`mail`, `kalender`, `pruefen`, `zugriff`, `version` …); ein führendes `brain-mail` fällt weg.
 Freigabe und Testsperre sehen danach denselben Befehl wie sonst. Der Skill zeigt dazu ein Beispiel mit getrennten
 Argumenten.
+
+**Öffnen per Klick (ab 1.3.0 mit brain-mail 1.4.0 und brain-setup 0.30.0):** `brain-mail mail zeigen <id>`
+und `kalender zeigen <id>` (`brain-mail/zeigen.go`) bringen eine Mail oder einen Termin im Programm des
+Nutzers nach vorn – Outlook öffnet das Element (`Display`, dann `GetInspector.Activate`), Apple Mail
+über die Message-ID (`message://%3C…%3E`; mit »Mail-Daten lesen« aus Brain Setup, sonst per Skript),
+Kalender über `ical://ekevent/<id>?method=show`, Microsoft 365 über `webLink` im Browser. Der Skill
+bittet das Modell, jede genannte Mail und jeden Termin als Link `brain-mail:mail/<id>` bzw.
+`brain-mail:termin/<id>` zu schreiben, und Ansichten haben dafür die Spaltentypen `mail` und `termin`;
+ein Klick in Brain Agent ruft `zeigen` mit der Freigabe `fenster` (sie lässt sonst nur den Ausgang zu).
+Im Terminal und in der Desktop-App öffnet ein solcher Link nichts (kein System kennt `brain-mail:`).
 
 ## Bauen und veröffentlichen
 

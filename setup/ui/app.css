@@ -779,6 +779,8 @@ tr.w-r:hover td { background: var(--hover); }
 .board-tile .agent-desc .spinner { vertical-align: -2px; }
 .callout.board-old { align-items: center; }
 .callout.board-old .btn { margin-left: auto; }
+.callout.board-auto { align-items: center; }
+.callout.board-auto .btn { margin-left: auto; }
 .ed-board { margin-top: 14px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
 .ed-know { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 
@@ -845,6 +847,7 @@ tr.w-r:hover td { background: var(--hover); }
   html[data-print="board"] .page-actions, html[data-print="board"] .page-head .back,
   html[data-print="board"] .page-head .tile, html[data-print="board"] .page-head img,
   html[data-print="board"] .board-old .btn { display: none !important; }
+  html[data-print="board"] .board-auto { display: none !important; }
   html[data-print="board"] .page-head { margin-bottom: 14px; }
 
   html[data-print="bchat"] main, html[data-print="bchat"] .chat-bar, html[data-print="bchat"] #chat-frame,

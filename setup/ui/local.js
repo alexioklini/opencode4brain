@@ -109,7 +109,7 @@ function execRow(x, withAgent) {
     '<button class="btn btn-sm" data-exec-edit="' + esc(x.id) + '">Ändern</button></span></div>';
 }
 // The agent page is drawn anew only after a change of its executions (not while its form is filled).
-function redrawAgent() { if (state.view.kind === 'agent') drawPane(); }
+function redrawAgent() { if (state.view.kind === 'agent' || state.view.kind === 'board') drawPane(); }
 function executionsCard(a) {
   var list = ((state.local || {}).executions || []).filter(function (x) { return x.agent === agentKey(a); });
   if (!list.length) return '';
@@ -346,7 +346,8 @@ function execSheet(key, x) {
   var mode = function (m, label, sub) {
     return '<label class="mode"><input type="radio" name="xm" value="' + m + '"' + (x.mode === m ? ' checked' : '') + '><span><b>' + label + '</b></span></label>';
   };
-  sheet('<div class="sheet-head"><div class="sheet-title">' + (x.id ? 'Ausführung ändern' : 'Ausführung anlegen') + '</div>' +
+  var board = shape.output && shape.output.type === 'board';
+  sheet('<div class="sheet-head"><div class="sheet-title">' + (board && x.mode !== 'manual' ? 'Automatisch aktualisieren' : x.id ? 'Ausführung ändern' : 'Ausführung anlegen') + '</div>' +
     '<div class="muted">' + esc(agentName(key)) + '</div></div>' +
     '<div class="sheet-body">' +
     '<div class="field"><label for="x-name">Name</label><input type="text" id="x-name" value="' + esc(x.name || '') + '" placeholder="' + esc(agentName(key)) + '"></div>' +

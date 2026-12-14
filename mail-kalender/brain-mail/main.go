@@ -14,6 +14,7 @@
 //	brain-mail mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
 //	brain-mail mail lesen <id> [--max-zeichen N]
 //	brain-mail mail anhang <id> --nr N
+//	brain-mail mail zeigen <id> | kalender zeigen <id>      (opens it in Outlook, Mail, Calendar or the browser; zeigen.go)
 //	brain-mail kalender anhaenge <id> | kalender anhang <id> --nr N   (Outlook only)
 //	brain-mail kalender termine [--von D] [--bis D] [--text T] [--person X] [--kalender K] [--max N]
 //	brain-mail kalender frei [--personen a@x,b@y] [--raeume r@x|alle] [--von D] [--bis D] [--dauer MIN] [--beginn HH:MM] [--ende HH:MM] [--max N]
@@ -123,6 +124,7 @@ const usage = `Aufruf: brain-mail <Befehl> …
   mail suchen [--text T] [--von X] [--betreff X] [--seit D] [--bis D] [--ordner O|alle] [--ungelesen] [--markiert] [--mit-anhang] [--vorschau] [--max N]
   mail lesen <id> [--max-zeichen N]
   mail anhang <id> --nr N
+  mail zeigen <id> | kalender zeigen <id>   (öffnet die Mail oder den Termin im Programm)
   kalender anhaenge <id>
   kalender anhang <id> --nr N
   kalender termine [--von D] [--bis D] [--text T] [--person X] [--kalender K] [--max N]
@@ -321,6 +323,13 @@ func runCommand(a args, stdout io.Writer) error {
 		list = filter.apply(list, max)
 		return w.result("termine", len(list), map[string]any{"quelle": src.Name(), "von": isoTime(from), "bis": isoTime(to),
 			"termine": list, "mehr": len(list) >= max})
+
+	case len(a.pos) == 3 && (a.pos[0] == "mail" || a.pos[0] == "kalender") && a.pos[1] == "zeigen":
+		answer, err := showItem(src, a.pos[0], a.pos[2])
+		if err != nil {
+			return err
+		}
+		return w.plain(answer)
 
 	case command == "kalender frei":
 		return free(a, src, w)

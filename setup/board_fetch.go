@@ -48,6 +48,9 @@ var boardFetchTimeout = 60 * time.Second
 var boardFetchMu sync.Mutex
 
 // hasFetch: an evaluation that gets its data from a program.
+// isBoard: a KI-Applikation (output type board) – it runs as »Neu laden« does, also from an automation.
+func (d specialAgent) isBoard() bool { return d.Output.Type == "board" }
+
 func (d specialAgent) hasFetch() bool {
 	return d.Output.Type == "board" && strings.TrimSpace(d.Fetch) != ""
 }

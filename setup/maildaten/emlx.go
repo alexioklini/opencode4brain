@@ -45,6 +45,8 @@ type Message struct {
 	Text     string       `json:"text"`
 	Zeichen  int          `json:"zeichen"`
 	Anhaenge []Attachment `json:"anhaenge,omitempty"`
+	// Kennung: the Message-ID header – Mail opens the message by it (message://, brain-mail zeigen)
+	Kennung string `json:"kennung,omitempty"`
 }
 
 type Attachment struct {
@@ -77,7 +79,7 @@ func (lib *Library) Read(ref Ref, maxChars int) (Message, error) {
 	if err != nil {
 		return m, err
 	}
-	m = Message{Datum: date, Von: clean(p.from), Betreff: clean(p.subject), An: to, Cc: cc}
+	m = Message{Datum: date, Von: clean(p.from), Betreff: clean(p.subject), An: to, Cc: cc, Kennung: p.messageID}
 	if len(m.An) == 0 && len(m.Cc) == 0 {
 		m.An, m.Cc = p.to, p.cc
 	}
@@ -212,6 +214,7 @@ type part struct {
 
 type parsed struct {
 	from, subject string
+	messageID     string
 	to, cc        []string
 	text          string
 	parts         []part
@@ -250,6 +253,7 @@ func parseEmlx(r io.Reader) (parsed, error) {
 		p.from = senderText(a.Name, a.Address)
 	}
 	p.subject = decodeHeader(msg.Header.Get("Subject"))
+	p.messageID = strings.TrimSpace(msg.Header.Get("Message-Id"))
 	p.to = addresses(msg.Header.Get("To"))
 	p.cc = addresses(msg.Header.Get("Cc"))
 	var plain, htmlText []string
