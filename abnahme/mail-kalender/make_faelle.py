@@ -78,20 +78,21 @@ def opened(link, shows):
 
 
 # The text that proves the item is open, whatever the language of the program (Outlook on win-test is English):
-# the mail's body (KRANICH-7731); for the appointment Outlook shows its attachment, Calendar the day with the
-# afternoon's appointment (Seegras), neither of which the answer names.
+# the mail's body (KRANICH-7731); for the appointment Outlook shows its attachment, Calendar the window of the
+# appointment (»Personen einladen«, mac-test is German; the month view it opens in shows no Seegras, beta 146),
+# neither of which the answer names.
 chat("mail-oeffnen", "Mail aus der Antwort per Klick öffnen (Outlook)",
      "Die Antwort verlinkt »Angebot Büroklammern Q3«; ein Klick öffnet die Mail in Outlook (ihr Text mit KRANICH-7731 erscheint), kein Hinweis",
      {"start": ON, "danach": opened("Büroklammern Q3", "KRANICH-7731"), "nachrichten": [MAIL_ASK]}, platforms="windows")
 chat("termin-oeffnen", "Termin aus der Antwort per Klick öffnen (Outlook)",
-     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick öffnet ihn in Outlook (der Anhang Agenda-Kreditausschuss erscheint), kein Hinweis",
-     {"start": ON, "danach": opened("Kreditausschuss Musterfiliale", "Agenda-Kreditausschuss"), "nachrichten": [TERM_ASK]}, platforms="windows")
+     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick öffnet ihn in Outlook (der Anhang Agenda-Kredit… erscheint; der Bildschirmtext kürzt den Namen), kein Hinweis",
+     {"start": ON, "danach": opened("Kreditausschuss Musterfiliale", "Agenda-Kredit"), "nachrichten": [TERM_ASK]}, platforms="windows")
 chat("mail-oeffnen-mac", "Mail aus der Antwort per Klick öffnen (Apple Mail)",
      "Die Antwort verlinkt »Angebot Büroklammern Q3«; ein Klick öffnet die Mail in Apple Mail (ihr Text mit KRANICH-7731 erscheint), kein Hinweis",
      {"start": ON, "danach": opened("Büroklammern Q3", "KRANICH-7731"), "nachrichten": [MAIL_ASK]}, platforms="mac")
 chat("termin-oeffnen-mac", "Termin aus der Antwort per Klick öffnen (Kalender)",
-     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick zeigt ihn im Kalender (der Tag mit dem Termin Seegras erscheint), kein Hinweis",
-     {"start": ON, "danach": opened("Kreditausschuss Musterfiliale", "Seegras"), "nachrichten": [TERM_ASK]}, platforms="mac")
+     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick zeigt ihn im Kalender (sein Fenster mit »Personen einladen« erscheint), kein Hinweis",
+     {"start": ON, "danach": opened("Kreditausschuss Musterfiliale", "Personen einladen"), "nachrichten": [TERM_ASK]}, platforms="mac")
 # ---- attachments of received mails and appointments: saved by brain-mail into its own folder, read
 # with office-files; the figures are invented (make_anhaenge.py, daten/anhaenge/werte.json)
 chat("anhang-vertrag", "Angehängten Kreditvertrag (PDF) zusammenfassen",
