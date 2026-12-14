@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 141,
+  "serial": 142,
   "channel": "beta",
   "released": "2026-12-14",
   "setup": {
@@ -551,6 +551,9 @@
     "skills": {
       "infografik": {
         "mode": "ask"
+      },
+      "tambas": {
+        "mode": "off"
       },
       "mail-kalender": {
         "mode": "ask"
