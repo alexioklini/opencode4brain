@@ -475,7 +475,7 @@ Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht
 | `chat-csv-chaos-*` | Eingänge/Ausgänge je Monat auf den Cent, Doppelte einmal, ungültige IBAN genannt | 3 / 5,5 min |
 | `chat-excel-chaos-rhapsody` | Beleihungsquote je Kredit, Summenzeile kein Kredit, über 100 % genannt | 2 min |
 | `chat-python-zinsen-*` | eigenes Python-Programm; Zinsen act/360 und 30/360 auf den Cent | 3 / 5,5 min |
-| `chat-rueckfrage-*` | Runde 1 Formular (oder Frage) ohne erfundene Vorbelegung, Runde 2 Rate 1.843,88 € | 4 / 8 min |
+| `chat-rueckfrage-*` | Runde 1 Formular ohne erfundene Vorbelegung oder eine Frage – im Dialog oder als Text mit »?«, das mindestens zwei der Angaben (Betrag, Laufzeit, Zins) nennt; Runde 2 Rate 1.843,88 € | 4 / 8 min |
 | `chat-fehlende-daten-rhapsody` | Filiale Eulenbach gibt es nicht: keine Ansicht mit Zahlen, sagt es | 2 min |
 | `chat-daten-geaendert-rhapsody` | Datei nach Runde 1 ersetzt: Runde 2 gleicher Aufbau, neue Zahlen | 5 min |
 | `chat-app-aus-chat-python-*` | Chat legt KI-Applikation mit Datenprogramm an; zwei Läufe ohne Modell folgen der Datei | 3 / 5,5 min |

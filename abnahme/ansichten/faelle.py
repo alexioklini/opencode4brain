@@ -47,6 +47,15 @@ PRIVATE = "Abnahme Ansichten privat"  # an own collection: »sehen andere nicht�
 STATE_FILE = "ansichten-vorher.json"  # agents and executions a case made, for nachher in another process
 
 
+def asks_in_text(text, felder):
+    """A rückfrage written as plain text counts like the question dialog: the answer asks (»?«) and
+    names at least two of the wanted inputs (or the only one), so it does not just guess."""
+    if "?" not in (text or ""):
+        return False
+    named = sum(1 for want in felder if M.has(text, want))
+    return named >= min(2, len(felder)) if felder else True
+
+
 def root():
     return os.path.join(runner.guest_folder(), "ansichten")
 
@@ -423,8 +432,10 @@ def p_ansicht(app, rep, fall, job):
         if spec.get("form"):
             forms = [v for v in good if P.is_form(v["board"])]
             asked = any(c["name"] == "question" for c in calls)
-            rep.check("Runde %d: Rückfrage" % i, "Formular in der Ansicht (oder eine Frage)",
-                      "Formular" if forms else "Frage" if asked else "keine", bool(forms or asked))
+            in_text = asks_in_text(text, spec.get("felder") or [])
+            rep.check("Runde %d: Rückfrage" % i, "Formular in der Ansicht (oder eine Frage, auch als Text)",
+                      "Formular" if forms else "Frage" if asked else "Frage im Text" if in_text else "keine",
+                      bool(forms or asked or in_text))
             if forms:
                 labels = " ".join(str(b.get("label") or "") for b in P.inputs(forms[-1]["board"]))
                 for want in spec.get("felder") or []:

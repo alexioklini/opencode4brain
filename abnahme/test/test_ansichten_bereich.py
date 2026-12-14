@@ -315,5 +315,16 @@ class Cases(unittest.TestCase):
         self.assertTrue(F.M.NOTHING_FOUND.search("python3 /x/scripts/ansichten.py check seite.json --json"))
 
 
+    def test_a_rueckfrage_as_plain_text_counts(self):
+        F = load(os.path.join(AREA, "faelle.py"), "ansichten_faelle_test")
+        felder = [["Betrag", "Kreditbetrag", "Summe"], ["Laufzeit", "Monate", "Jahre"], ["Zins"]]
+        self.assertTrue(F.asks_in_text("Gern! Wie hoch ist der Kreditbetrag, welche Laufzeit und welcher Sollzins?", felder))
+        self.assertTrue(F.asks_in_text("Mir fehlen Angaben: Betrag und Laufzeit in Monaten?", felder))
+        # no question mark: a statement, not a rückfrage
+        self.assertFalse(F.asks_in_text("Ich nehme Betrag 200.000 €, Laufzeit 20 Jahre und 4 % Zins an.", felder))
+        # a question, but about nothing the plan needs
+        self.assertFalse(F.asks_in_text("Soll ich den Plan als Tabelle zeigen?", felder))
+        self.assertFalse(F.asks_in_text("", felder))
+
 if __name__ == "__main__":
     unittest.main()

@@ -125,7 +125,7 @@ chat("python-zinsen", "Python: Zinsen kalendergenau/360 und 30/360 mit eigenem P
           "ansicht": {"referenz": "zinsen", "python": True}}]}, models=BOTH, schwer=True)
 # ---- Varianten
 chat("rueckfrage", "Rückfrage: Ratenplan ohne Angaben – zuerst Formular, dann die richtige Rate",
-     "Runde 1: Rückfrage als Formular (Betrag, Laufzeit, Zinssatz; ohne erfundene Vorbelegung) oder eine Frage; Runde 2 mit den Angaben: "
+     "Runde 1: Rückfrage als Formular (Betrag, Laufzeit, Zinssatz; ohne erfundene Vorbelegung) oder eine Frage, auch als Text; Runde 2 mit den Angaben: "
      "Monatsrate 1.843,88 € (Annuität) auf 5 Cent",
      {"nachrichten": [
          {"text": "Mach mir bitte einen Ratenplan für den Wohnbaukredit von Frau Wintersteiger-Pichl.", "wissen": False,
