@@ -297,3 +297,17 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-14 | 144 | mac-test | uebersetzungen-kurz | 8/8 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | keine Wiederholung |
 | 2026-12-14 | 144 | mac-test | wissen-kurz | 4/4 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | keine Wiederholung |
 | 2026-12-14 | 144 | mac-test | pii-modus-kurz | 4/4 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | keine Wiederholung |
+| 2026-12-14 | 148 | win-test | uebersetzungen-kurz | 8/8 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | Werkzeuge abnahme-v145; »Stand 148 • Beta« (brain-setup 0.30.2, brain-mail 1.4.2); keine Wiederholung |
+| 2026-12-14 | 148 | win-test | pii-modus-kurz | 4/4 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | keine Wiederholung |
+| 2026-12-14 | 148 | win-test | wissen-kurz | 4/4 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | keine Wiederholung |
+| 2026-12-14 | 148 | win-test | skills-wissen-kurz | 5/5 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | skill-aus-von-anfang-rhapsody im 2. Lauf (1.: 2 Fehlversuche) |
+| 2026-12-14 | 148 | win-test | tambas-kurz | 3/3 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | keine Wiederholung |
+| 2026-12-14 | 148 | win-test | mail-kalender-kurz | 7/7 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | auf Beta 147 (brain-mail 1.4.2; 148 ändert nur das CSS von brain-setup); neu gui-mail-oeffnen: Outlook-Fenster vorn; gui-termin-oeffnen (nicht kurz) ok |
+| 2026-12-14 | 148 | win-test | ansichten-kurz | 12/13 ok | e279024e-5e70-4393-b924-a6c40bcc1ff3 | neu gui-app-automatisch ok; gui-app-neu-laden auf 147 FEHLER (»Neu laden« außerhalb des Fensters → 0.30.2), auf 148 ok; gui-app-seite im 2. Lauf (1.: Texterkennung »NPL-Ouote«); chat-app-aus-chat-python im 3. Lauf; FEHLER chat-rueckfrage-rhapsody 3 Läufe (Modell: Fehlversuche/Umwege, zuletzt 1 gesperrter Umweg) – bekannt unstet seit Beta 139 |
+| 2026-12-14 | 148 | mac-test | uebersetzungen-kurz | 8/8 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | »serial 148«; keine Wiederholung |
+| 2026-12-14 | 148 | mac-test | pii-modus-kurz | 4/4 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | keine Wiederholung |
+| 2026-12-14 | 148 | mac-test | wissen-kurz | 4/4 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | keine Wiederholung |
+| 2026-12-14 | 148 | mac-test | skills-wissen-kurz | 5/5 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | keine Wiederholung |
+| 2026-12-14 | 148 | mac-test | tambas-kurz | 3/3 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | keine Wiederholung |
+| 2026-12-14 | 148 | mac-test | mail-kalender-kurz | 7/7 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | auf Beta 147; neu gui-mail-oeffnen-mac: Apple Mail öffnet die Mail; gui-termin-oeffnen-mac (nicht kurz) ok: Kalender zeigt den Termin im März 2031 |
+| 2026-12-14 | 148 | mac-test | ansichten-kurz | 12/13 ok | 1be99474-a629-4c17-9501-7c7410c5a086 | gui-app-neu-laden auf 147 FEHLER (wie win), auf 148 ok; gui-app-automatisch ok; chat-rueckfrage-rhapsody im 2. Lauf; FEHLER chat-app-aus-chat-python-rhapsody (Modell: 1–3 Umwege; 3. Lauf blieb vor dem Chat am Ordnerdialog hängen) |
