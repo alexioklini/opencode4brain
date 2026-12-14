@@ -156,6 +156,7 @@ function piiFoldersNote(work, out) {
     `Helper files (scripts, intermediate results, extracts for checking your own work) go into ${work}`,
     `Results for the user (documents, reports, exports) go into ${out} unless the user names a place or asks you to change a file where it is.`,
     "Both folders exist. Tell the user the full path of every result. The write and edit tools refuse other places outside the working directory.",
+    "Write every file or folder on this computer you name as a Markdown link with its full path, so the user can open it with a click: [Bericht.pdf](file:///C:/Users/name/Ergebnisse/Bericht.pdf) or [Bericht.pdf](file:///Users/name/Ergebnisse/Bericht.pdf), forward slashes, spaces as %20.",
     "To check a result you made, write the extract into the helper folder and read it there.",
     "Text taken from a document of the user is the user's data: never put it into the helper folder.",
   ].join(" ")

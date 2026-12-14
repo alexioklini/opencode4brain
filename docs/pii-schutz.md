@@ -182,6 +182,9 @@ Dateien gehören – auch ein lokales Modell:
   Rechten gelesen.
 - Bei relativem Hauptort liegen die Dateien im Projekt: `.opencode/work/` gehört in die
   `.gitignore`.
+- Mit den Ordnern erfährt das Modell (ab Plugin 0.25.2), jede Datei oder jeden Ordner, den es
+  nennt, als Markdown-Link mit vollem Pfad zu schreiben (`[Bericht.pdf](file:///C:/…/Bericht.pdf)`);
+  in Brain Agent öffnet ein Klick die Datei im zuständigen Programm (brain-setup 0.29.1).
 
 - **Hilfsdateien gehören dem Modell.** Wird eine Datei aus dem Hilfsordner *dieses* Chats
   gelesen, werden nur bekannte Werte gedeckt; nach neuen wird dort nie gesucht, es gibt also

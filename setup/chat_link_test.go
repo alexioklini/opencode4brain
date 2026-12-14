@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -50,5 +52,39 @@ func TestALinkClickedInTheChatOpensInTheBrowser(t *testing.T) {
 	}
 	if len(opened) != 1 || opened[0] != "https://www.oenb.at/zinsen" {
 		t.Fatalf("opened %v", opened)
+	}
+}
+
+// opencode 2.5.1 keeps only data-local-link on a link to a file: embed.js makes a file address of a
+// full path (Windows or Mac) and leaves a path inside the chat's folder to opencode.
+func TestChatFileLinkBecomesFileAddress(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node fehlt")
+	}
+	src, err := os.ReadFile("ui/embed.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	i, j := strings.Index(s, "function localFile"), strings.Index(s, "function linkOf")
+	if i < 0 || j < i {
+		t.Fatal("localFile fehlt in embed.js")
+	}
+	script := s[i:j] + `
+for (const p of process.argv.slice(1)) console.log(String(localFile(p)))`
+	out, err := exec.Command(node, "-e", script,
+		"C:/Users/ak/Climcycle Lizenzvertrag_signiert.pdf", `C:\Users\ak\x.docx`, "/Users/a/Bericht #1.pdf", "berichte/x.md", "/Users/a/x.ts#L12").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "file:///C:/Users/ak/Climcycle%20Lizenzvertrag_signiert.pdf\nfile:///C:/Users/ak/x.docx\nfile:///Users/a/Bericht%20%231.pdf\nnull\nfile:///Users/a/x.ts\n"
+	if string(out) != want {
+		t.Fatalf("got\n%s", out)
+	}
+	for _, addr := range strings.Fields(strings.ReplaceAll(want, "null", "")) {
+		if !chatLink(addr) {
+			t.Errorf("%s must open", addr)
+		}
 	}
 }

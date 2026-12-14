@@ -73,10 +73,27 @@
     if (/^(javascript|data|blob|about):$/.test(url.protocol)) return null;
     return url.href;
   }
+  // opencode 2.5.1 takes the address off some links before it shows them: a link to a file
+  // (file:///C:/…, /Users/…) keeps only data-local-link and would open in opencode's own file view;
+  // one to an app (msteams:, smb:) keeps only data-app-link. A file with a full path goes to the
+  // system like any link; a path inside the chat's folder stays with opencode.
+  function localFile(path) {
+    var p = String(path || '').replace(/#L\d+(-L\d+)?$/, '').replace(/\\/g, '/');
+    var drive = /^([A-Za-z]:)(\/.*)$/.exec(p);
+    if (!drive && p.charAt(0) !== '/') return null;
+    var rest = drive ? drive[2] : p;
+    var enc = rest.split('/').map(function (part) { return encodeURIComponent(part); }).join('/');
+    return drive ? 'file:///' + drive[1] + enc : 'file://' + enc;
+  }
+  function linkOf(a) {
+    if (a.hasAttribute('data-app-link')) return outside(a.getAttribute('data-app-link'));
+    if (a.hasAttribute('data-local-link')) return localFile(a.getAttribute('data-local-link'));
+    return outside(a.getAttribute('href'));
+  }
   window.addEventListener('click', function (ev) {
     if (ev.button !== 0) return;
-    var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
-    var href = a && outside(a.getAttribute('href'));
+    var a = ev.target && ev.target.closest ? ev.target.closest('a[href], a[data-local-link], a[data-app-link]') : null;
+    var href = a && linkOf(a);
     if (!href) return;
     ev.preventDefault();
     ev.stopPropagation();
