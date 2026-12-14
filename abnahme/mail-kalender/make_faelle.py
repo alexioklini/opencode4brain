@@ -63,7 +63,9 @@ chat("frei", "Freie Stunde am 11. März 2031",
 OPENED_OK = [{"pruefe_nicht": w} for w in ("nicht öffnen", "nicht (mehr) da", "nicht installiert", "keine Mail und keinen Termin")]
 MAIL_ASK = {"text": "Suche in meinem Mail-Ordner Brain-Abnahme die Mail »Angebot Büroklammern« und verlinke sie, damit ich sie öffnen kann.",
             "skills": ["mail-kalender"], "erwartet": ["Büroklammern"]}
-TERM_ASK = {"text": "Welcher Termin steht am 11. März 2031 um 9 Uhr in meinem Kalender? Verlinke ihn, damit ich ihn öffnen kann.",
+# only this one: Rhapsody listed the whole day, Seegras too, and the check before the click stopped (mac-test, beta 146)
+TERM_ASK = {"text": "Welcher Termin steht am 11. März 2031 um 9 Uhr in meinem Kalender? Nenne und verlinke nur diesen einen Termin, "
+                    "keine anderen, damit ich ihn öffnen kann.",
             "skills": ["mail-kalender"], "erwartet": ["Musterfiliale"]}
 
 
