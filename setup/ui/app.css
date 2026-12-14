@@ -426,10 +426,12 @@ button.hist-row:hover { background: var(--soft); }
 .chat-dir:hover { border-color: var(--brand); }
 .chat-cover { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); }
 .page-head { display: flex; align-items: center; gap: 14px; margin: 0 auto 20px; max-width: 920px; }
-.page-head-text { flex: 1; min-width: 0; }
+.page-head-text { flex: 1 1 180px; min-width: 160px; }
 .page-head h1 { margin: 0; font-size: 21px; font-weight: 680; letter-spacing: -.01em; }
 .page-sub { color: var(--muted); font-size: 13px; margin-top: 3px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.page-actions { display: flex; gap: 8px; flex: none; }
+/* the buttons wrap: with »Automatisch aktualisieren« a KI-Applikation's row was wider than the window and
+   »Neu laden« lay outside it (mac-test, beta 147) */
+.page-actions { display: flex; gap: 8px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .page-head .tile { width: 44px; height: 44px; border-radius: 12px; }
 .page-head .tile .i { width: 22px; height: 22px; }
 .page-head .back { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
