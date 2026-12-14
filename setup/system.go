@@ -238,6 +238,9 @@ type settings struct {
 	// PIIChat: the PII mode of new chats – "auto" (»Automatisch schützen«) or empty for »Ich
 	// entscheide«. The plugin reads it from this file (src/server.js); a chat's own choice wins.
 	PIIChat string `json:"piiChat,omitempty"`
+	// Thinking: the model's thinking in the chat – "show" (always open) or empty for opencode's own
+	// way (closed, opens by a click). Written into opencode's settings in the frame (chat_proxy.go).
+	Thinking string `json:"thinking,omitempty"`
 }
 
 // theme: "light", "dark" or "auto" (as the system).
@@ -247,6 +250,9 @@ func (s *settings) theme() string {
 	}
 	return "auto"
 }
+
+// showThinking: whether the chat shows the model's thinking open.
+func (s *settings) showThinking() bool { return s.Thinking == "show" }
 
 func (s *settings) wantsDesktop() bool { return s.Desktop == nil || *s.Desktop }
 func (s *settings) autoUpdate() bool   { return s.AutoUpdate == nil || *s.AutoUpdate }

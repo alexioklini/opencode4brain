@@ -252,6 +252,7 @@ function render() {
   if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); drawFoot(); };
   if ($('autostart')) bindAdminSwitches();
   if ($('scheme-seg')) bindScheme();
+  if ($('thinking-seg')) bindThinking();
   if ($('piichat-seg')) bindPiiChat();
 }
 
@@ -1035,10 +1036,33 @@ function applyScheme() {
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyScheme);
 function schemeCard() {
-  var p = schemePref();
+  var p = schemePref(), t = thinkingPref();
   return '<section class="card span2"><h2>Darstellung</h2><div class="seg" id="scheme-seg">' + SCHEMES.map(function (o) {
     return '<button type="button" data-scheme="' + o[0] + '"' + (o[0] === p ? ' class="on"' : '') + '>' + o[1] + '</button>';
+  }).join('') + '</div><h2>Denken im Chat</h2><div class="seg" id="thinking-seg">' + THINKING.map(function (o) {
+    return '<button type="button" data-thinking="' + o[0] + '"' + (o[0] === t ? ' class="on"' : '') + '>' + o[1] + '</button>';
   }).join('') + '</div></section>';
+}
+
+// ---- the model's thinking in the chat: closed (opencode's way) or always open ------------------
+var THINKING = [['hide', 'Zugeklappt'], ['show', 'Aufgeklappt']];
+function thinkingPref() { return document.documentElement.getAttribute('data-thinking') === 'show' ? 'show' : 'hide'; }
+function applyThinking() {
+  var f = state.frame, frame = $('chat-frame');
+  if (f && f.base && f.ready && frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ brain: 'thinking', show: thinkingPref() === 'show' }, f.base);
+  }
+}
+function bindThinking() {
+  Array.prototype.forEach.call($('thinking-seg').querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      var t = b.getAttribute('data-thinking');
+      document.documentElement.setAttribute('data-thinking', t);
+      applyThinking();
+      Array.prototype.forEach.call($('thinking-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+      api('POST', 'thinking', { what: t }).catch(function () { /* stays for this window */ });
+    };
+  });
 }
 function bindScheme() {
   Array.prototype.forEach.call($('scheme-seg').querySelectorAll('button'), function (b) {

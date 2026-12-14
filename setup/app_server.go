@@ -107,7 +107,13 @@ func (a *appServer) page(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _ := uiFiles.ReadFile("ui/index.html")
 	data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
-	data = bytes.ReplaceAll(data, []byte("{{THEME}}"), []byte(a.base.loadSettings().theme()))
+	set := a.base.loadSettings()
+	data = bytes.ReplaceAll(data, []byte("{{THEME}}"), []byte(set.theme()))
+	thinking := "hide"
+	if set.showThinking() {
+		thinking = "show"
+	}
+	data = bytes.ReplaceAll(data, []byte("{{THINKING}}"), []byte(thinking))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(data)
@@ -563,6 +569,20 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]string{"theme": set.theme()})
+		return
+	case "thinking":
+		// The model's thinking in the chat, open or closed: the user's own choice, as the look.
+		if req.What != "show" && req.What != "hide" {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		set := a.base.loadSettings()
+		set.Thinking = strings.TrimSuffix(req.What, "hide")
+		if err := a.base.saveSettings(set); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]bool{"show": set.showThinking()})
 		return
 	case "piichat":
 		// The PII mode of new chats: the user's own choice, as the look.

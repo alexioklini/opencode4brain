@@ -168,7 +168,27 @@ func (p *chatProxy) schemeFile(w http.ResponseWriter) {
 	// browser's – in the window that is the system's, often English (beta 94, win-test). Set before
 	// opencode's scripts read it (packages/app/src/runtime/i18n/language.tsx, readStoredLocale).
 	fmt.Fprint(w, "try{localStorage.setItem(\"opencode.global.dat:language\",JSON.stringify({locale:\"de\"}));document.cookie=\"oc_locale=de; Path=/; Max-Age=31536000; SameSite=Lax\"}catch(e){}\n")
+	// The model's thinking open or closed, as chosen under »Einstellungen → Darstellung«. opencode
+	// keeps it in its settings (localStorage »settings.v3«, general.timelineDetail.thinking); the
+	// frame's address changes with each start (a new port), so it is written each time, before
+	// opencode reads it. embed.js changes it while the chat is open (brainThinking).
+	fmt.Fprint(w, thinkingScript)
+	fmt.Fprintf(w, "brainThinking(%t);\n", p.a.base.loadSettings().showThinking())
 }
+
+// thinkingScript: brainThinking(show) sets the thinking of opencode's timeline (2.5.1) to open
+// (»separate«, »expanded«) or back to its default (»grouped«, »collapsed«), keeps every other part
+// of its settings, and returns the new text, or "" when nothing changed. The other kinds of
+// activity start from opencode's default »compact« when it has no timeline settings yet.
+const thinkingScript = `function brainThinking(show){try{var K="settings.v3",s=JSON.parse(localStorage.getItem(K)||"{}")||{};` +
+	`var g=s.general=s.general||{},t=g.timelineDetail;` +
+	`if(!t){if(!show)return"";t=g.timelineDetail={shell:{placement:"grouped",details:"collapsed"},edit:{placement:"grouped",details:"collapsed"},` +
+	`thinking:{placement:"grouped",details:"collapsed"},subagents:{placement:"separate"},notices:{placement:"grouped"},tools:{placement:"grouped"},commentary:{placement:"separate"}}}` +
+	`var want=show?{placement:"separate",details:"expanded"}:{placement:"grouped",details:"collapsed"},have=t.thinking||{};` +
+	`if(have.placement===want.placement&&have.details===want.details)return"";` +
+	`if(!show&&have.placement==="hidden")return"";` +
+	`t.thinking=want;var v=JSON.stringify(s);localStorage.setItem(K,v);return v}catch(e){return""}}
+`
 
 // inject adds the app's stylesheet and script to every page of the interface.
 func (p *chatProxy) inject(res *http.Response) error {

@@ -89,3 +89,58 @@ func TestChatPageGetsSchemeBeforeOpencodesScripts(t *testing.T) {
 		t.Errorf("order wrong: %s", s)
 	}
 }
+
+// The model's thinking in the chat: closed by default, »Aufgeklappt« kept in settings.json and
+// written into opencode's settings before its scripts read them; only the thinking changes.
+func TestThinkingChoiceIsKeptAndReachesChat(t *testing.T) {
+	d := newDevice(t)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(url string) string {
+		res, err := http.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return string(body)
+	}
+	scheme := func() string {
+		rec := httptest.NewRecorder()
+		srv.proxy.schemeFile(rec)
+		return rec.Body.String()
+	}
+	post := func(what string) int {
+		req, _ := http.NewRequest("POST", strings.Replace(srv.url(), "/?t=", "/api/thinking?t=", 1), strings.NewReader(`{"what":"`+what+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if page := get(srv.url()); !strings.Contains(page, `data-thinking="hide"`) {
+		t.Fatal("default is closed")
+	}
+	if s := scheme(); !strings.Contains(s, "function brainThinking(") || !strings.Contains(s, "brainThinking(false);") {
+		t.Errorf("chat not told closed: %s", s)
+	}
+	if code := post("show"); code != 200 || d.env().loadSettings().Thinking != "show" {
+		t.Fatalf("show: %d %q", code, d.env().loadSettings().Thinking)
+	}
+	if page := get(srv.url()); !strings.Contains(page, `data-thinking="show"`) {
+		t.Error("the page does not know the choice")
+	}
+	if s := scheme(); !strings.Contains(s, "brainThinking(true);") {
+		t.Errorf("chat not told open: %s", s)
+	}
+	if code := post("offen"); code != 400 {
+		t.Errorf("unknown choice accepted: %d", code)
+	}
+	if code := post("hide"); code != 200 || d.env().loadSettings().Thinking != "" {
+		t.Errorf("back to closed: %d %q", code, d.env().loadSettings().Thinking)
+	}
+}

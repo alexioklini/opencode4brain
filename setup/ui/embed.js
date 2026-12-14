@@ -102,6 +102,13 @@
       } catch (e) { /* no storage */ }
       return;
     }
+    // The model's thinking open or closed (scheme.js brainThinking). opencode 2.5.1 reads its
+    // settings only when it loads (a storage event does not reach them): after a change the frame
+    // loads anew – the chat goes on in the service, only its view is drawn again.
+    if (ev.data.brain === 'thinking' && typeof window.brainThinking === 'function') {
+      if (window.brainThinking(!!ev.data.show)) location.reload();
+      return;
+    }
     if (ev.data.brain === 'open' && ev.data.session) {
       var path = '/server/' + key + '/session/' + encodeURIComponent(ev.data.session);
       if (location.pathname !== path) {
