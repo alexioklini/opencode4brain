@@ -57,6 +57,36 @@ chat("frei", "Freie Stunde am 11. März 2031",
      {"start": ON, "nachrichten": [
          {"text": "Wann habe ich laut meinem Kalender am 11. März 2031 zwischen 8 und 17 Uhr eine Stunde am Stück frei?",
           "skills": ["mail-kalender"], "erwartet": ["10:30", ["15:00", "15 Uhr", "15.00"]]}]})
+# ---- a click on a mail or appointment the answer names (brain-setup 0.30.0, brain-mail 1.4.0): the link
+# brain-mail:mail/<id> opens it in Outlook or Apple Mail, brain-mail:termin/<id> in Outlook or Calendar.
+# No hint »ließ sich nicht öffnen« / »nicht (mehr) da«; the photo shows the program in front.
+OPENED_OK = [{"pruefe_nicht": w} for w in ("nicht öffnen", "nicht (mehr) da", "nicht installiert", "keine Mail und keinen Termin")]
+MAIL_ASK = {"text": "Suche in meinem Mail-Ordner Brain-Abnahme die Mail »Angebot Büroklammern« und verlinke sie, damit ich sie öffnen kann.",
+            "skills": ["mail-kalender"], "erwartet": ["Büroklammern"]}
+TERM_ASK = {"text": "Welcher Termin steht am 11. März 2031 um 9 Uhr in meinem Kalender? Verlinke ihn, damit ich ihn öffnen kann.",
+            "skills": ["mail-kalender"], "erwartet": ["Musterfiliale"]}
+
+
+def opened(link, shows):
+    """After the answer: click the link, then the program in front (shows: a text only its window has)."""
+    return [{"vorn": True}, {"klicke": link, "letztes": True}, {"warte": 6}] + \
+        ([{"warte_auf_text": shows, "max_s": 20}] if shows else []) + [{"screenshot": "geoeffnet", "programm": True}] + OPENED_OK + [{"vorn": True}]
+
+
+# Outlook opens the item in its own window: a mail with »Allen antworten«, an appointment with »Speichern & schließen«
+chat("mail-oeffnen", "Mail aus der Antwort per Klick öffnen (Outlook)",
+     "Die Antwort verlinkt »Angebot Büroklammern«; ein Klick öffnet die Mail in einem Fenster von Outlook (»Allen antworten«), kein Hinweis",
+     {"start": ON, "danach": opened("Büroklammern", "Allen antworten"), "nachrichten": [MAIL_ASK]}, platforms="windows")
+chat("termin-oeffnen", "Termin aus der Antwort per Klick öffnen (Outlook)",
+     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick öffnet ihn in einem Fenster von Outlook (»Speichern & schließen«), kein Hinweis",
+     {"start": ON, "danach": opened("Musterfiliale", "Speichern & schließen"), "nachrichten": [TERM_ASK]}, platforms="windows")
+# Apple Mail and Calendar show no text of their own the chat could not have: the photo shows them in front
+chat("mail-oeffnen-mac", "Mail aus der Antwort per Klick öffnen (Apple Mail)",
+     "Die Antwort verlinkt »Angebot Büroklammern«; ein Klick öffnet die Mail in Apple Mail (Foto: Mail vorn mit der Mail), kein Hinweis",
+     {"start": ON, "danach": opened("Büroklammern", ""), "nachrichten": [MAIL_ASK]}, platforms="mac")
+chat("termin-oeffnen-mac", "Termin aus der Antwort per Klick öffnen (Kalender)",
+     "Die Antwort verlinkt den Kreditausschuss Musterfiliale; ein Klick zeigt ihn im Kalender (Foto: Kalender vorn am 11. März 2031), kein Hinweis",
+     {"start": ON, "danach": opened("Musterfiliale", ""), "nachrichten": [TERM_ASK]}, platforms="mac")
 # ---- attachments of received mails and appointments: saved by brain-mail into its own folder, read
 # with office-files; the figures are invented (make_anhaenge.py, daten/anhaenge/werte.json)
 chat("anhang-vertrag", "Angehängten Kreditvertrag (PDF) zusammenfassen",
@@ -223,7 +253,7 @@ def in_front(steps):
     window (on mac-test the dialog for a first account) lay over Brain Agent (beta 119)."""
     out = []
     for s in steps:
-        if "screenshot" in s:
+        if "screenshot" in s and not s.get("programm"):  # programm: the photo of the mail program in front
             out.append({"vorn": True})
         out.append(s)
     return out

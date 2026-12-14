@@ -199,6 +199,19 @@ out = [
                                                        {"screenshot": "vorher"}, {"klicke": "Neu laden", "rolle": "Knopf"},
                                                        {"warte_auf_text": thousands(V2), "max_s": 90}, {"pruefe_nicht": thousands(V1)},
                                                        {"screenshot": "nachher"}])},
+    {"id": "gui-app-automatisch", "title": "Fenster: »Automatisch aktualisieren« – regelmäßig, auf der Seite der KI-Applikation",
+     "platforms": "both", "requires": ["host"], "limit_s": 180, "schaetzung_s": 70,
+     "expected": "Knopf »Automatisch aktualisieren« bietet »Regelmäßig …« und »Wenn etwas passiert …«; der Bogen »Automatisch "
+                 "aktualisieren« speichert eine Ausführung mit Zeitplan; die Seite zeigt die Zeile »Regelmäßig: …« mit »Ändern«; "
+                 "eine Automation mit diesem Zeitplan; nach dem Löschen ist sie weg",
+     "code": "gui", "pruefe": "p_app_automatisch", "args": {"vorbereitung": "portfolio"},
+     "schritte": app_steps("Abnahme Kreditportfolio", [{"warte_auf_text": "Gesamtobligo", "max_s": 20},
+                                                       {"klicke": "Automatisch aktualisieren", "rolle": "Knopf"},
+                                                       {"warte_auf_text": "Wenn etwas passiert", "max_s": 10}, {"screenshot": "menue"},
+                                                       {"klicke": "Regelmäßig", "letztes": True}, {"warte_auf_text": "Speichern", "max_s": 10},
+                                                       {"screenshot": "bogen"}, {"klicke": "Speichern", "rolle": "Knopf"},
+                                                       {"warte_auf_text": "Regelmäßig:", "max_s": 20}, {"pruefe_text": "Ändern"}] + NO_WORDS +
+                          [{"screenshot": "zeile"}])},
     {"id": "app-zeitplan-covenant", "title": "Automation: täglicher Covenant-Check zur Minute, »Nur melden, wenn« Verletzungen, nichts doppelt",
      "platforms": "both", "requires": [], "limit_s": 330, "lang": "wartet auf die Minute des Zeitplans (bis 3 Minuten) und danach 70 s, ob er doppelt läuft",
      "schaetzung_s": 240,

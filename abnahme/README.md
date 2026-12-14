@@ -355,6 +355,8 @@ wo sie zu beantworten ist; der GUI-Treiber erkennt sie und beendet den Fall.
 | `gui-mail-lesen-rhapsody`, `gui-ungelesen-rhapsody` | nein | eine Mail lesen (Kennung KRANICH-7731), ungelesene zählen |
 | `gui-termine-rhapsody`, `-canto` | Rhapsody ja | Termine am 11. und 12. März 2031 |
 | `gui-frei-rhapsody` | nein | freie Zeit am 11. März 2031 (ab 10:30 und ab 15 Uhr) |
+| `gui-mail-oeffnen-rhapsody` (Windows), `gui-mail-oeffnen-mac-rhapsody` (Mac) | ja | die Antwort verlinkt »Angebot Büroklammern« (`brain-mail:mail/<id>`), ein Klick öffnet die Mail: Outlook-Fenster mit »Allen antworten« bzw. Foto von Apple Mail vorn (ab brain-setup 0.30.0) |
+| `gui-termin-oeffnen-rhapsody` (Windows), `gui-termin-oeffnen-mac-rhapsody` (Mac) | nein | dasselbe für den Kreditausschuss Musterfiliale: Outlook-Fenster mit »Speichern & schließen« bzw. Foto vom Kalender |
 | `gui-anhang-vertrag-rhapsody`, `-canto` | nein | angehängten Kreditvertrag (PDF) zusammenfassen: 180.000 EUR, 84 Monate, 3,25 %; `mail anhang` speichert in den Ordner von brain-mail, kein Kopieren in den Chat-Ordner |
 | `gui-anhang-excel-rhapsody` | nein | Beträge der angehängten Excel-Tabelle summieren: 4.350,50 EUR |
 | `gui-anhang-word-rhapsody` | nein | angehängtes Protokoll (Word): 30. April 2031, Stichwort SEESCHWALBE |
@@ -482,6 +484,7 @@ Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht
 | `chat-zeitplan-aus-chat-rhapsody` | Chat richtet »werktags 7 Uhr« ein: genau eine Ausführung, Automation da | 2 min |
 | `gui-app-seite` | Kachel, Seite mit Gesamtobligo, »Herunterladen« → Excel/PDF, keine Interna, kein Lauf | 70 s |
 | `gui-app-neu-laden` | »Neu laden« nach neuer Datei: neue Zahl, alte weg, genau ein Lauf, zwei richtige Stände | 80 s |
+| `gui-app-automatisch` | »Automatisch aktualisieren« → »Regelmäßig …« → Speichern: Zeile »Regelmäßig: …« auf der Seite, eine Automation mit dem Zeitplan, nach dem Löschen weg (ab brain-setup 0.30.0) | 70 s |
 | `gui-kundengespraech-*` | KI-Applikation mit Modell und Eingabe Kundennummer: Konten, Depot, Antrag, nichts von anderen Kunden | 3,5 / 7 min |
 | `app-zeitplan-covenant` | Zeitplan zur übernächsten Minute: ein Lauf (Auslöser Zeitplan), richtige Verletzungen, gemeldet, nichts doppelt, gelöscht weg | 4 min |
 | `app-ereignis-demo-bank` | MCP-Ereignis `buchung.neu` der Demo-Bank: Lauf mit Auslöser Ereignis, richtiger Stand, keiner doppelt | 5 min |
@@ -496,8 +499,8 @@ Antwort keine Wörter des Programms (`jargon()`: JSON, daten.json, brain-ansicht
 ein GUI-Fall (Treiber auf dem Host, `--vorbereite`/`--pruefe` im Gast); `app-` und `teilen-` laufen
 nur im Gast über die API der App (kein Modell außer der Einrichtung der Ereignis-Automation).
 
-**Kurz** (`bereiche.json`, 12 Fälle, Summe der Limits 54,5 min, geschätzt etwa 31 min je VM):
-`vor-ansichten`, `gui-app-seite`, `gui-app-neu-laden`, `app-zeitplan-covenant`,
+**Kurz** (`bereiche.json`, 13 Fälle, Summe der Limits 57,5 min, geschätzt etwa 32 min je VM):
+`vor-ansichten`, `gui-app-seite`, `gui-app-neu-laden`, `gui-app-automatisch`, `app-zeitplan-covenant`,
 `app-ereignis-demo-bank`, `app-daten-kaputt`, `teilen-pruefung`, `chat-csv-chaos-rhapsody`,
 `chat-kyc-pii-pruefung-rhapsody`, `chat-python-zinsen-rhapsody`, `chat-app-aus-chat-python-rhapsody`,
 `chat-rueckfrage-rhapsody`. **Noch keine Sperre** (`"freigabe": false, "freigabe_kurz": false`):

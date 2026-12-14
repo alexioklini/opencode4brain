@@ -106,8 +106,11 @@ class Data(unittest.TestCase):
         self.assertIs(info["freigabe_kurz"], False)
         ids = [c["id"] for c in CASES]
         self.assertTrue(set(info["kurz"]) <= set(ids))
-        # with vor-zugriff-erlauben (macOS asks Brain Setup anew after an update of the app): 18 min
-        self.assertEqual(sum(c["limit_s"] for c in CASES if c["id"] in info["kurz"]) <= 18 * 60, True)
+        # per VM (a case for one platform runs only there), with vor-zugriff-erlauben (macOS asks Brain
+        # Setup anew after an update of the app) and the click on a mail (brain-setup 0.30.0): 23 min
+        for plat in ("mac", "windows"):
+            total = sum(c["limit_s"] for c in CASES if c["id"] in info["kurz"] and c["platforms"] in ("both", plat))
+            self.assertLessEqual(total, 23 * 60, plat)
 
 
 class Foreign(unittest.TestCase):

@@ -622,6 +622,28 @@ def p_app_neu_laden(app, rep, fall, job):
     rep.check("Neue Zahlen", "anders als vorher", "%s → %s" % (P.fmt(old_total, "money"), P.fmt(new_total, "money")), old_total != new_total)
 
 
+def p_app_automatisch(app, rep, fall, job):
+    """»Automatisch aktualisieren« on the page (brain-setup 0.30.0): the sheet saved an execution with a
+    schedule for the KI-Applikation, an automation runs it, the page shows its line; deleted afterwards."""
+    key = "local:abn-portfolio"
+    xs = [x for x in (app.call("GET", "local") or {}).get("executions") or [] if x.get("agent") == key and x.get("mode") == "schedule"]
+    rep.check("Ausführung aus dem Fenster", "eine, Regelmäßig", "%d" % len(xs), len(xs) == 1, component="app")
+    for x in xs:
+        end = time.time() + 60
+        auto = []
+        while time.time() < end and not auto:
+            auto = [a for a in automations(app) if a.get("execution") == x.get("id")]
+            time.sleep(0 if auto else 3)
+        rep.check("Automation", "eine mit dem Zeitplan der Ausführung", "%d, %s" % (len(auto), auto[0].get("cron") if auto else "–"),
+                  len(auto) == 1 and auto[0].get("cron") == (x.get("schedule") or {}).get("cron"), component="app")
+        app.call("POST", "exec/delete", {"id": x.get("id")})
+        end = time.time() + 40
+        while time.time() < end and [a for a in automations(app) if a.get("execution") == x.get("id")]:
+            time.sleep(3)
+        left = [a for a in automations(app) if a.get("execution") == x.get("id")]
+        rep.check("Ausführung gelöscht", "Automation weg", "noch da" if left else "weg", not left, component="app")
+
+
 def p_kundentermin(app, rep, fall, job):
     """The KI-Applikation »Abnahme Kundengespräch« run from the window by the model: the state holds the
     customer's accounts, securities and applications with the right sums – and nothing of another

@@ -64,7 +64,9 @@
         "vor-mail-kalender",
         "gui-skill-seite",
         "gui-mail-suchen-rhapsody",
-        "gui-termine-rhapsody"
+        "gui-termine-rhapsody",
+        "gui-mail-oeffnen-rhapsody",
+        "gui-mail-oeffnen-mac-rhapsody"
       ]
     },
     "last": {
@@ -78,7 +80,7 @@
       "kurz": [
         "vor-ansichten",
         "gui-app-seite",
-        "gui-app-neu-laden",
+        "gui-app-neu-laden", "gui-app-automatisch",
         "app-zeitplan-covenant",
         "app-ereignis-demo-bank",
         "app-daten-kaputt",
