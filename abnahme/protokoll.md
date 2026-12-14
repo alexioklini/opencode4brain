@@ -287,3 +287,13 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-14 | 142 | mac-test | wissen-kurz | 4/4 ok | 09db885a-0bda-4fd8-9adb-2b1ea11d79dc | Beta 140, gilt für 142 (unverändert) |
 | 2026-12-14 | 142 | mac-test | pii-modus-kurz | 4/4 ok | ad15d846-9d4b-4d26-89ba-44f8d2bb94a9 | Beta 140, gilt für 142 (unverändert) |
 | 2026-12-14 | 142 | mac-test | mail-kalender-kurz | 5/5 ok | 09db885a-0bda-4fd8-9adb-2b1ea11d79dc | Beta 140, gilt für 142 (unverändert) |
+| 2026-12-14 | 144 | win-test | tambas-kurz | 3/3 ok | 669675de-8572-4958-bbd5-196310853498 | Werkzeuge abnahme-v142 (unverändert); »Stand 144 • Beta« (brain-setup 0.29.1, Plugin 0.25.2); keine Wiederholung, 0 Aufrufe |
+| 2026-12-14 | 144 | win-test | skills-wissen-kurz | 5/5 ok | 669675de-8572-4958-bbd5-196310853498 | 0 Fehlversuche, 0 Umwege |
+| 2026-12-14 | 144 | win-test | uebersetzungen-kurz | 8/8 ok | 669675de-8572-4958-bbd5-196310853498 | keine Wiederholung |
+| 2026-12-14 | 144 | win-test | wissen-kurz | 4/4 ok | 669675de-8572-4958-bbd5-196310853498 | keine Wiederholung |
+| 2026-12-14 | 144 | win-test | pii-modus-kurz | 4/4 ok | 669675de-8572-4958-bbd5-196310853498 | keine Wiederholung |
+| 2026-12-14 | 144 | mac-test | tambas-kurz | 3/3 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | Werkzeuge abnahme-v142 (unverändert); »serial 144«; keine Wiederholung |
+| 2026-12-14 | 144 | mac-test | skills-wissen-kurz | 5/5 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | skill-aus-von-anfang-rhapsody im 2. Lauf (1.: 2 Fehlversuche – Python-Auszug mit Fehler, read einer nicht vorhandenen .md; Modell); 2. Lauf 1 Fehlversuch (read auf einen Ordner) |
+| 2026-12-14 | 144 | mac-test | uebersetzungen-kurz | 8/8 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | keine Wiederholung |
+| 2026-12-14 | 144 | mac-test | wissen-kurz | 4/4 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | keine Wiederholung |
+| 2026-12-14 | 144 | mac-test | pii-modus-kurz | 4/4 ok | 59561d02-efaa-4cc5-a02b-b84f51e6a9fa | keine Wiederholung |
