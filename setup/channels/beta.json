@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 146,
+  "serial": 147,
   "channel": "beta",
   "released": "2026-12-14",
   "setup": {
@@ -413,7 +413,7 @@
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.0::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
       "git+https://github.com/alexioklini/opencode4brain.git#uebersetzungen-v1.0.11::path:uebersetzungen",
-      "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.1::path:mail-kalender"
+      "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender"
     ],
     "credentials": [
       {
@@ -474,11 +474,11 @@
         "sha256": "81bbc42dc49d6370d19c19b9f40658142803b022b175741dc6d8e97629174b8f",
         "size": 55340
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.1::path:mail-kalender": {
-        "file": "opencode-mail-kalender-1.3.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-v1.3.1/opencode-mail-kalender-1.3.1.zip",
-        "sha256": "caec273be3115e5d3df79346c65bf6829a710a4ed86c6428b8fc6054bbf8648d",
-        "size": 19453
+      "git+https://github.com/alexioklini/opencode4brain.git#mail-kalender-v1.3.2::path:mail-kalender": {
+        "file": "opencode-mail-kalender-1.3.2.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/mail-kalender-v1.3.2/opencode-mail-kalender-1.3.2.zip",
+        "sha256": "8e278c29932c489e736530e9972578488e195b2b04eda557505e8959ce793c6b",
+        "size": 19491
       }
     }
   },
