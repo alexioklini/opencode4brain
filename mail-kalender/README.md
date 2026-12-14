@@ -80,13 +80,19 @@ Argumenten.
 
 **Öffnen per Klick (ab 1.3.0 mit brain-mail 1.4.0 und brain-setup 0.30.0):** `brain-mail mail zeigen <id>`
 und `kalender zeigen <id>` (`brain-mail/zeigen.go`) bringen eine Mail oder einen Termin im Programm des
-Nutzers nach vorn – Outlook öffnet das Element (`Display`, dann `GetInspector.Activate`), Apple Mail
-über die Message-ID (`message://%3C…%3E`; mit »Mail-Daten lesen« aus Brain Setup, sonst per Skript),
+Nutzers nach vorn – Outlook öffnet das Element (`Display`, dann `GetInspector.Activate`; Brain Setup
+erlaubt Outlook vorher, nach vorn zu kommen, ab 0.30.1 – sonst lag es hinter Brain Agent), Apple Mail
+öffnet die Mail per Skript in eigenem Fenster (ab brain-mail 1.4.1: `message://` brachte für eine Mail
+»Auf meinem Mac« nur Mail nach vorn) und nur, wenn das scheitert, über die Message-ID
+(`message://%3C…%3E`; mit »Mail-Daten lesen« aus Brain Setup, sonst per Skript),
 Kalender über `ical://ekevent/<id>?method=show`, Microsoft 365 über `webLink` im Browser. Der Skill
 bittet das Modell, jede genannte Mail und jeden Termin als Link `brain-mail:mail/<id>` bzw.
 `brain-mail:termin/<id>` zu schreiben, und Ansichten haben dafür die Spaltentypen `mail` und `termin`;
 ein Klick in Brain Agent ruft `zeigen` mit der Freigabe `fenster` (sie lässt sonst nur den Ausgang zu).
 Im Terminal und in der Desktop-App öffnet ein solcher Link nichts (kein System kennt `brain-mail:`).
+Unter der Testsperre der Abnahme öffnet `kalender zeigen` nur einen markierten Termin von einem Jahr
+zurück bis acht Jahre voraus (Jahr für Jahr gesucht; die Testtermine liegen im März 2031 – bis 1.4.0
+nur ±1 Jahr, dann »nicht (mehr) da«).
 
 ## Bauen und veröffentlichen
 

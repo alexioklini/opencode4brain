@@ -79,10 +79,47 @@ on run argv
 	end tell
 end run`
 
+// asOpenMessage: Mail opens the message in its own window (or, where that fails, selects it in the
+// viewer) and comes to the front. message:// only brought Mail forward, without the mail, for a mail in
+// a mailbox »Auf meinem Mac« (mac-test, beta 145).
+const asOpenMessage = `
+on run argv
+	set acct to item 1 of argv
+	set boxName to item 2 of argv
+	set mid to (item 3 of argv) as integer
+	tell application "Mail"
+		if acct is "" then
+			set mb to mailbox boxName
+		else
+			set mb to mailbox boxName of account acct
+		end if
+		set m to first message of mb whose id is mid
+		try
+			open m
+		on error
+			if (count of message viewers) is 0 then make new message viewer
+			set selected mailboxes of message viewer 1 to {mb}
+			set selected messages of message viewer 1 to {m}
+		end try
+		activate
+	end tell
+	return "geoeffnet"
+end run`
+
 func (s *apple) ShowMail(id string) error {
 	account, mailbox, n, err := parseAppleID(id)
 	if err != nil {
 		return err
+	}
+	if s.run != nil {
+		out, err := s.run("AppleScript", asOpenMessage, account, mailbox, strconv.Itoa(n))
+		if err == nil && strings.TrimSpace(out) == "geoeffnet" {
+			return nil
+		}
+		if err != nil && timedOut(err) {
+			return s.mailFailure(err)
+		}
+		// otherwise (no message with that id, Mail not to be steered): the way by its Message-ID
 	}
 	header := ""
 	if s.data != nil {
@@ -176,7 +213,9 @@ func (s *outlook) ShowEvent(id string) error { return s.show(id) }
 // ---- the test fence ----------------------------------------------------------------------------
 
 // An acceptance run shows only its invented items: a mail when it is marked, an appointment when a
-// marked one of the year around today has its id.
+// marked one from a year back to eight years ahead has its id.
+const fenceShowYears = 9
+
 func (s *fenced) ShowMail(id string) error {
 	if _, err := s.ReadMail(id, 200); err != nil {
 		return err
@@ -193,14 +232,19 @@ func (s *fenced) ShowEvent(id string) error {
 	if !ok {
 		return fail("nicht-moeglich", "Öffnen gibt es mit %s nicht.", sourceTitle(s.src.Name()))
 	}
-	t := now()
-	list, err := s.Events(t.AddDate(-1, 0, 0), t.AddDate(1, 0, 0), 1000)
-	if err != nil {
-		return err
-	}
-	for _, e := range list {
-		if e.ID == id {
-			return inner.ShowEvent(id)
+	// year by year from a year back to eight ahead: the invented appointments lie years ahead (March
+	// 2031, mac-test beta 145: »nicht (mehr) da« with only the year around today), and EventKit takes
+	// no span of more than four years at once
+	t := now().AddDate(-1, 0, 0)
+	for y := 0; y < fenceShowYears; y++ {
+		list, err := s.Events(t.AddDate(y, 0, 0), t.AddDate(y+1, 0, 0), 1000)
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			if e.ID == id {
+				return inner.ShowEvent(id)
+			}
 		}
 	}
 	return fail("nicht-gefunden", "Nicht gefunden – der Termin ist nicht (mehr) da.")

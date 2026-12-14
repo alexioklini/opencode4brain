@@ -71,19 +71,43 @@ func TestAppleShowMailByMessageID(t *testing.T) {
 	if len(*opened) != 1 || (*opened)[0] != "message://%3Cabc+1@mail.example.com%3E" || asked[0] != "mail-lesen" {
 		t.Fatalf("opened %v asked %v", *opened, asked)
 	}
-	// an older Brain Setup gives none: Mail itself is asked
+	// an older Brain Setup gives none: Mail itself is asked for the Message-ID
 	var calls []scriptCall
 	s = &apple{data: func(string, any) (string, error) { return `{"betreff":"x"}`, nil },
 		run: fakeRunner(&calls, map[string]string{"message id of": "<x@y>"}, nil)}
 	if err := s.ShowMail(id); err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) != 1 || strings.Join(calls[0].args, "|") != "Arbeit|INBOX|4711" || (*opened)[1] != "message://%3Cx@y%3E" {
+	// (the first call: Mail asked to open it, failing here)
+	if len(calls) != 2 || strings.Join(calls[1].args, "|") != "Arbeit|INBOX|4711" || (*opened)[1] != "message://%3Cx@y%3E" {
 		t.Fatalf("calls %+v opened %v", calls, *opened)
 	}
 	// not an Apple id
 	if err := s.ShowMail("g1.abc"); asFailure(err).Kind != "eingabe" {
 		t.Fatal(err)
+	}
+}
+
+// Mail opens the message itself (its own window); message:// only when that script fails.
+func TestAppleShowMailOpensTheMessageInMail(t *testing.T) {
+	opened := withOpened(t)
+	var calls []scriptCall
+	s := &apple{run: fakeRunner(&calls, map[string]string{"open m": "geoeffnet"}, nil)}
+	if err := s.ShowMail(appleID("", "Brain-Abnahme", 51525)); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || strings.Join(calls[0].args, "|") != "|Brain-Abnahme|51525" || len(*opened) != 0 {
+		t.Fatalf("calls %+v opened %v", calls, *opened)
+	}
+	// the script fails: the Message-ID from »Mail-Daten lesen«, message://
+	calls = nil
+	s = &apple{run: fakeRunner(&calls, nil, errors.New("Mail got an error: Can't get message")),
+		data: func(string, any) (string, error) { return `{"kennung":"<k@x>"}`, nil }}
+	if err := s.ShowMail(appleID("", "Brain-Abnahme", 51525)); err != nil {
+		t.Fatal(err)
+	}
+	if len(*opened) != 1 || (*opened)[0] != "message://%3Ck@x%3E" {
+		t.Fatalf("opened %v", *opened)
 	}
 }
 
@@ -145,6 +169,34 @@ func TestFencedShowOnlyMarked(t *testing.T) {
 		t.Fatalf("unknown event shown: %v", err)
 	}
 	if len(inner.shown) != 0 {
+		t.Fatal(inner.shown)
+	}
+}
+
+// yearsFake: one marked appointment years ahead; it answers only a span of at most four years (EventKit).
+type yearsFake struct {
+	showFake
+	at time.Time
+}
+
+func (f *yearsFake) Events(from, to time.Time, max int) ([]Event, error) {
+	if to.Sub(from) > 4*366*24*time.Hour {
+		return nil, errors.New("span too long")
+	}
+	if f.at.Before(from) || !f.at.Before(to) {
+		return nil, nil
+	}
+	return []Event{{ID: "ev-2031", Betreff: "Kreditausschuss [ABNAHME]", Beginn: f.at.Format("2006-01-02T15:04")}}, nil
+}
+
+// The invented appointments lie years ahead (March 2031): the fence finds and shows them (beta 145).
+func TestFencedShowsAnAppointmentYearsAhead(t *testing.T) {
+	inner := &yearsFake{at: now().AddDate(5, 0, 0)}
+	s := &fenced{src: inner, f: fence{Marke: "[ABNAHME]", Ordner: "Abnahme"}}
+	if err := s.ShowEvent("ev-2031"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(inner.shown, ",") != "kalender ev-2031" {
 		t.Fatal(inner.shown)
 	}
 }

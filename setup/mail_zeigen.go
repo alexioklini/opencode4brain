@@ -98,6 +98,7 @@ var showMailItem = func(e *env, link string) error {
 	if err != nil {
 		return errors.New("Mail und Kalender ist auf diesem Gerät noch nicht eingerichtet.")
 	}
+	allowForeground() // Brain Agent holds the foreground: Outlook may bring the item up (win-test, beta 145: it opened behind)
 	out, _ := e.runEnv(limit, []string{mailReleaseEnv + "=" + release}, e.brainMailProgram(), kind, "zeigen", id, "--ausgabe", "-")
 	data := lastJSON(out)
 	if data == nil {
