@@ -107,21 +107,28 @@ class Prerequisites(Base):
             F.c_vor(app, rep, case)
         return rep.reasons
 
-    def test_windows_one_skill_of_the_plugin_and_the_connector(self):
+    def opencode_json(self, text):
+        folder = os.path.join(os.environ["XDG_CONFIG_HOME"], "opencode")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "opencode.json"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_windows_skill_left_behind_but_off(self):
+        # since beta 141 the plugin is gone, its copied folder may stay; beta 142 sets it »off«
         runner.PLATFORM = "windows"
         self.skill("tambas", F.SKILL_MARKER)
+        self.opencode_json('{"plugin": ["git+https://example/x.git#wiki-v1::path:wiki"]}')
         self.write_access({"TAMBAS_USER": "", "TAMBAS_PASSWORD": ""})
-        app = FakeApp(skills=[{"id": "tambas", "name": "TAMBAS", "mode": "ask"}])
-        self.assertEqual(self.run_vor(app), [])
+        self.assertEqual(self.run_vor(FakeApp(skills=[{"id": "tambas", "name": "TAMBAS", "mode": "off"}])), [])
+        self.assertEqual(self.run_vor(FakeApp(skills=[])), [])
 
-    def test_windows_a_second_copy_or_the_old_marker_fails(self):
+    def test_windows_skill_on_or_plugin_still_there_fails(self):
         runner.PLATFORM = "windows"
-        self.skill("tambas", F.OLD_MARKER)
-        self.skill("tambas-alt", F.SKILL_MARKER)
+        self.opencode_json('{"plugin": ["git+https://example/x.git#tambas-v1.0.1::path:tambas"]}')
         self.write_access({"TAMBAS_USER": "", "TAMBAS_PASSWORD": ""})
-        reasons = self.run_vor(FakeApp(skills=[{"id": "tambas", "name": "TAMBAS", "mode": "ask"}]))
-        self.assertTrue(any(r.startswith("Skill tambas") for r in reasons), reasons)
-        self.assertTrue(any(r.startswith("Alte Markierung") for r in reasons), reasons)
+        reasons = self.run_vor(FakeApp(skills=[{"id": "tambas", "name": "TAMBAS", "mode": "always"}]))
+        self.assertTrue(any(r.startswith("Plugin opencode-tambas") for r in reasons), reasons)
+        self.assertTrue(any(r.startswith("Skill TAMBAS in Brain Agent") for r in reasons), reasons)
 
     def test_mac_no_skill_connector_reachable_is_wrong_here(self):
         runner.PLATFORM = "mac"
@@ -161,10 +168,11 @@ class Checks(Base):
 
 
 class Cases(unittest.TestCase):
-    def test_skill_cases_only_on_windows_connector_on_both(self):
+    def test_no_skill_cases_connector_on_both(self):
         by = {c["id"]: c for c in CASES}
-        for id in ("tambas-zugang", "tambas-ohne-zugang-rhapsody", "tambas-keine-verbindung-canto", "konnektor-dienst-lokal"):
-            self.assertEqual(by[id]["platforms"], "windows", id)
+        for id in ("tambas-zugang", "tambas-ohne-zugang-rhapsody", "tambas-keine-verbindung-canto"):
+            self.assertNotIn(id, by)  # the skill is gone since beta 141
+        self.assertEqual(by["konnektor-dienst-lokal"]["platforms"], "windows")
         for id in ("vor-tambas", "gui-konnektor-zugang", "gui-konnektor-chat-rhapsody"):
             self.assertEqual(by[id]["platforms"], "both", id)
         chat = by["gui-konnektor-chat-rhapsody"]

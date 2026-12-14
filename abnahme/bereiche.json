@@ -48,13 +48,11 @@
       ]
     },
     "tambas": {
-      "titel": "TAMBAS: genau ein Skill nach dem Update (Windows), Konnektor TAMBAS auf seiner Seite, Zugangsdaten Benutzer und Passwort, Chats mit Skill und Konnektor ohne erreichbaren Server, kein Passwort in Protokollen, der Dienst lokal auf win-test",
+      "titel": "TAMBAS: kein Skill mehr (seit Beta 141, auf Windows aus), Konnektor TAMBAS auf seiner Seite, Zugangsdaten Benutzer und Passwort, Chat mit dem Konnektor ohne erreichbaren Server, kein Passwort in Protokollen, der Dienst lokal auf win-test",
       "kurz": [
         "vor-tambas",
         "gui-konnektor-zugang",
-        "gui-konnektor-chat-rhapsody",
-        "tambas-zugang",
-        "tambas-ohne-zugang-rhapsody"
+        "gui-konnektor-chat-rhapsody"
       ]
     },
     "mail-kalender": {

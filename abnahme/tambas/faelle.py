@@ -205,16 +205,19 @@ def c_vor(app, rep, fall):
     folders = skill_folders()
     skill = os.path.join(runner.config_dir(), "skills", "tambas")
     if runner.PLATFORM == "windows":
-        rep.check("Skill tambas", "genau ein Ordner »tambas«", ", ".join(folders) or "keiner", folders == ["tambas"], component="app")
-        rep.check("Markierung", SKILL_MARKER, "da" if os.path.isfile(os.path.join(skill, SKILL_MARKER)) else "fehlt",
-                  os.path.isfile(os.path.join(skill, SKILL_MARKER)), component="app")
-        rep.check("Alte Markierung", "keine (" + OLD_MARKER + ")", "da" if os.path.isfile(os.path.join(skill, OLD_MARKER)) else "keine",
-                  not os.path.isfile(os.path.join(skill, OLD_MARKER)), component="app")
+        # since beta 141 the manifest no longer names the plugin opencode-tambas; the folder it copied
+        # may stay behind, so since beta 142 the manifest sets the skill to »off«
+        try:
+            with open(os.path.join(runner.config_dir(), "opencode.json"), encoding="utf-8") as f:
+                plugin = "path:tambas" in f.read()
+        except OSError:
+            plugin = False
+        rep.check("Plugin opencode-tambas", "nicht mehr eingetragen", "eingetragen" if plugin else "nicht eingetragen", not plugin, component="app")
         item = M.skills(app).get("tambas") or {}
-        rep.check("Skill in Brain Agent", "TAMBAS, nicht aus", "%s, %s" % (item.get("name") or "fehlt", item.get("mode") or "?"),
-                  bool(item) and item.get("mode") in ("ask", "always"), component="app")
+        rep.check("Skill TAMBAS in Brain Agent", "fehlt oder aus", "%s, %s" % (item.get("name"), item.get("mode") or "?") if item else "fehlt",
+                  not item or item.get("mode") == "off", component="app")
     else:
-        rep.check("Skill tambas", "nicht auf diesem Gerät (nur Windows)", ", ".join(folders) or "keiner", not folders, component="app")
+        rep.check("Skill tambas", "nicht auf diesem Gerät", ", ".join(folders) or "keiner", not folders, component="app")
     item = wait_state(app, rep)
     rep.check("Konnektor TAMBAS", "vorgegeben, nicht aus", "%s, %s" % ("vorgegeben" if item.get("given") else ("da" if item else "fehlt"),
                                                                       item.get("mode") or "?"),

@@ -58,10 +58,9 @@ COLLECTIONS = {"Abnahme Filialhandbuch": "filialen", "Abnahme Produkte": "produk
 SHORT = {"Filialen": "Abnahme Filialhandbuch", "Produkte": "Abnahme Produkte"}
 SKILLS = ("llm-wiki", "make-it-click", "office-create", "office-files", "infografik")
 # skills the manifest gives »Auf Anfrage«: a case sets them to always and puts the level back
-ASK_SKILLS = ("infografik", "tambas")
-# tambas (core banking through ODBC) comes only to Windows devices (plugin tambas/, before 0.22.3 src/office.js)
-if runner.PLATFORM == "windows":
-    SKILLS += ("tambas",)
+ASK_SKILLS = ("infografik",)
+# tambas left the devices with beta 141 (the connector TAMBAS replaces it); a folder left behind on
+# Windows stays »off« (manifest, beta 142) – no case touches its level
 # Made-up access data of the TAMBAS cases: a server that does not exist (.invalid never resolves)
 TAMBAS_ACCESS = {"TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_DATABASE": "inbound", "TAMBAS_LINKED": "abn_linked",
                  "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}
@@ -560,8 +559,8 @@ def c_vor(app, rep, fall):
     for skill in SKILLS:
         mode = (sk.get(skill) or {}).get("mode")
         rep.check("Skill %s" % skill, "da, nicht aus", mode or "fehlt", mode in ("always", "ask"), component="app")
-    if runner.PLATFORM != "windows":
-        rep.check("Skill tambas", "nicht auf diesem Gerät (nur Windows)", "da" if "tambas" in sk else "fehlt", "tambas" not in sk, component="app")
+    t = (sk.get("tambas") or {}).get("mode")
+    rep.check("Skill tambas", "fehlt oder aus (seit Beta 141)", t or "fehlt", t in (None, "off"), component="app")
     return {"skills": {k: (sk.get(k) or {}).get("mode") for k in SKILLS}, "wissen": {n: (have.get(n) or {}).get("search") for n in COLLECTIONS}}
 
 

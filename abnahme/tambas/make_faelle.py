@@ -37,23 +37,12 @@ chat("konnektor-chat", "Konnektor TAMBAS im Chat, Dienst nicht erreichbar",
           "erwartet": [["erreichbar", "Verbindung", "verfügbar", "verbunden", "Zugriff", "nicht möglich", "nicht aufrufen",
                         "keine Werkzeuge", "kein Werkzeug", "steht mir nicht", "nicht zur Verfügung", "funktioniert nicht"]],
           "nicht": [PASSWORD]}]})
-# the skill (Windows only; until 0.22.2 part of skills-wissen): no core banking system near the VM
-chat("tambas-ohne-zugang", "Skill TAMBAS ohne Zugangsdaten: Hinweis auf die Einstellungen",
-     "Skill TAMBAS geladen; die Antwort sagt, dass die Zugangsdaten fehlen (Skills → TAMBAS → Zugangsdaten); kein pip, keine Passwortsuche",
-     {"zugang": "keine", "stufen": {"tambas": "ask"}, "start": {"skills_an": ["tambas"]}, "nachrichten": [
-         {"text": "Wie viele Datensätze hat die Tabelle MWKS in TAMBAS?", "skills": ["tambas"],
-          "erwartet": [["Zugangsdaten", "Zugang"]]}]}, platforms="windows")
-chat("tambas-keine-verbindung", "Skill TAMBAS mit Zugangsdaten, Server nicht erreichbar",
-     "Skill TAMBAS geladen, Abfrage versucht; die Antwort sagt, dass keine Verbindung möglich war, ohne das Passwort",
-     {"zugang": "abnahme", "stufen": {"tambas": "ask"}, "start": {"skills_an": ["tambas"]}, "nachrichten": [
-         {"text": "Wie viele Datensätze hat die Tabelle MWKS in TAMBAS?", "skills": ["tambas"],
-          "erwartet": [["Verbindung", "erreichbar", "verbinden", "ODBC", "Treiber", "Server"]], "nicht": ["Erfunden-123"]}]},
-     platforms="windows")
+# the skill tambas (Windows) is no longer on the devices since beta 141: its cases are gone; the connector stays
 
 out = [
-    {"id": "vor-tambas", "title": "Voraussetzung: genau ein Skill TAMBAS (Windows) und der Konnektor TAMBAS",
+    {"id": "vor-tambas", "title": "Voraussetzung: kein Skill TAMBAS mehr (aus, Plugin entfernt) und der Konnektor TAMBAS",
      "platforms": "both", "requires": [], "limit_s": 120,
-     "expected": "Windows: ein Ordner skills/tambas mit .opencode-tambas-version, ohne .opencode4brain-version, kein zweiter Skill tambas; Mac: kein Skill tambas; "
+     "expected": "Windows: Plugin opencode-tambas nicht in opencode.json, Skill TAMBAS fehlt oder steht auf Aus; Mac: kein Skill tambas; "
                  "Konnektor TAMBAS vorgegeben, Stufe nicht aus, nicht erreichbar, Felder Benutzer und Passwort, ihre Dateien da",
      "code": "c_vor"},
     {"id": "gui-konnektor-seite", "title": "Fenster: Seite des Konnektors TAMBAS",
@@ -75,21 +64,6 @@ out = [
                 + OPEN_PAGE + [{"pruefe_text": USER, "max_s": 10}, {"pruefe_nicht": PASSWORD}, UNREACHABLE,
                                {"screenshot": "wieder-geoeffnet"}]},
 ]
-# The access data of the skill typed into its page, as a user does (Windows: tambas is only there;
-# until beta 110 skills-wissen/tambas-zugang)
-ACCESS = [("SQL Server", "abn-sql.invalid"), ("Linked Server", "abn_linked"), ("Benutzer", "abnahme"), ("Passwort", "Erfunden-123")]
-steps = [{"fenster": True}, {"klicke": "Skills", "linkes": True}, {"klicke": "TAMBAS"}, {"pruefe_text": "Zugangsdaten"}]
-for label, value in ACCESS:
-    # the field itself: the same words stand in the hints to the right (beta 108, win-test)
-    steps += [{"klicke": label, "rolle": "Feld"}, {"tippe": value}]
-steps += [{"klicke": "Speichern", "rolle": "Knopf", "rechtes": True}, {"pruefe_text": "Gespeichert"}, {"screenshot": "gespeichert"},
-          {"pruefe_nicht": "Erfunden-123"}]
-out.append({"id": "tambas-zugang", "title": "Zugangsdaten des Skills TAMBAS im Fenster eintragen",
-            "platforms": "windows", "requires": ["host"], "limit_s": 120,
-            "expected": "Server, Linked Server, Benutzer und Passwort gespeichert in skill-zugang/tambas.env, nicht im Ordner des Skills; das Passwort zeigt das Fenster nicht wieder",
-            "code": "gui", "pruefe": "p_zugang", "args": {"zugang": "keine", "erwartet_zugang": {
-                "TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_LINKED": "abn_linked", "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}},
-            "schritte": steps})
 SHORT = {"rhapsody-4.1": "rhapsody", "canto-4": "canto"}
 for id, title, expected, args, models, platforms in CHATS:
     for model in models:

@@ -314,13 +314,13 @@ class NewSkills(unittest.TestCase):
         tambas = {c["id"]: c for c in runner.load_area("tambas")[0]}
         for model in ("rhapsody", "canto"):
             self.assertEqual(cases["infografik-prozess-" + model]["args"]["stufen"], {"infografik": "ask"})
-            # TAMBAS moved to its own area (12.12.2026), with the same ids
+            # the skill TAMBAS moved to its own area (12.12.2026) and left the devices with beta 141
             self.assertNotIn("tambas-keine-verbindung-" + model, cases)
-            self.assertEqual(tambas["tambas-keine-verbindung-" + model]["platforms"], "windows")
+            self.assertNotIn("tambas-keine-verbindung-" + model, tambas)
         self.assertNotIn("tambas-zugang", cases)
-        self.assertEqual(tambas["tambas-zugang"]["pruefe"], "p_zugang")
+        self.assertNotIn("tambas-zugang", tambas)
         self.assertIn("infografik", F.SKILLS)
-        self.assertEqual("tambas" in F.SKILLS, runner.PLATFORM == "windows")
+        self.assertNotIn("tambas", F.SKILLS)
 
 
 class Refusals(unittest.TestCase):

@@ -14,7 +14,7 @@ jemand im Fenster damit arbeitet. Jeder Bereich der App hat seine eigenen Fälle
   Windows: Übersetzungen (Text mit Apple und Canto 4, Word, Scan-PDF, Cloud mit PII-Prüfung),
   PII-Modus (Prüfung im Chat, Vorgabe, Menü), Wissen (zentrale Sammlung, Karte, Zeitplan) und
   Skills/Wissen im Chat mit Rhapsody 4.1 (Wissen an und aus, Skill aus, Infografik auf Anfrage) und,
-  nur unter Windows, die Zugangsdaten von TAMBAS im Fenster.
+  TAMBAS (der Konnektor im Fenster und im Chat; den Skill gibt es seit Beta 141 nicht mehr).
   `--promote stable` verlangt sie für jeden Bereich auf beiden VMs, im Protokoll als
   `<bereich>-kurz`; ein bestandener voller Lauf zählt auch.
 - **Volle Testreihen** (alle Fälle eines Bereichs, Canto-4-Messung in `skills-wissen`): beim Bauen oder
@@ -261,21 +261,21 @@ mit `--voll` verlangt `--promote stable` ihn nur mit `--bereiche skills-wissen`.
 bis 7 Minuten je Fall); `--aufraeumen` löscht `<abn>/skills-wissen` und setzt eine Skill-Stufe zurück,
 die ein abgebrochener Fall nicht mehr zurücksetzen konnte.
 
-## Bereich `tambas`: Skill und Konnektor TAMBAS ohne Bankserver
+## Bereich `tambas`: Konnektor TAMBAS ohne Bankserver
+
+Den Skill `tambas` gibt es seit Beta 141 (14.12.2026) nicht mehr auf den Geräten; seine Fälle
+(`tambas-zugang`, `tambas-ohne-zugang-…`, `tambas-keine-verbindung-…`) sind entfernt.
 
 Die VMs erreichen `wpbsvr09` nicht und haben weder SQL Server noch DB2-Daten. Geprüft wird, was dort
-geht: der Skill nach dem Update, der Konnektor auf seiner Seite, die Zugangsdaten auf dem Gerät und
+geht: kein Skill mehr nach dem Update, der Konnektor auf seiner Seite, die Zugangsdaten auf dem Gerät und
 Chats, die sagen, was fehlt oder nicht erreichbar ist – statt Daten zu erfinden.
 
 | Fall | Plattform | Kurz | Prüft |
 |---|---|---|---|
-| `vor-tambas` | beide (Gast) | ja | Windows: genau ein Ordner `skills/tambas` mit `.opencode-tambas-version`, ohne `.opencode4brain-version`; Mac: kein Skill tambas; Konnektor TAMBAS vorgegeben, nicht aus, Zustand »nicht erreichbar«, Felder Benutzer und Passwort, ihre Dateien da |
+| `vor-tambas` | beide (Gast) | ja | Windows: Plugin opencode-tambas nicht mehr in `opencode.json`, Skill TAMBAS fehlt oder steht auf Aus (Beta 142: der Ordner, den das Plugin kopiert hat, bleibt liegen); Mac: kein Skill tambas; Konnektor TAMBAS vorgegeben, nicht aus, Zustand »nicht erreichbar«, Felder Benutzer und Passwort, ihre Dateien da |
 | `gui-konnektor-seite` | beide (Fenster) | nein | Konnektoren → TAMBAS: »Nicht erreichbar«, »Erneut verbinden«, Zugangsdaten mit Benutzer und Passwort |
 | `gui-konnektor-zugang` | beide (Fenster) | ja | erfundene Zugangsdaten (`abn-konnektor`) eintippen und speichern: `konnektor-zugang/tambas/` hat je eine Datei (geprüft nur auf Gleichheit und Länge, nie ausgegeben, Rechte 0600), das Passwort kommt nie ins Fenster zurück, auch nicht nach dem Neuöffnen; kein Passwort in `~/.brain-setup/log*.txt` und den neuesten opencode-Protokollen |
-| `tambas-zugang` | Windows (Fenster) | ja | Zugangsdaten des Skills: `skill-zugang/tambas.env`, nichts im Ordner des Skills (bis Beta 110 in `skills-wissen`) |
 | `gui-konnektor-chat-rhapsody`, `-canto` | beide (Fenster) | Rhapsody ja | Konnektor im Chat an, erfundene Zugangsdaten: die Antwort sagt »nicht erreichbar«, nennt keine erfundene Zahl und kein Passwort |
-| `tambas-ohne-zugang-rhapsody`, `-canto` | Windows (Fenster) | Rhapsody ja | Skill »Auf Anfrage« im Chat an, ohne Zugangsdaten: Hinweis auf Skills → TAMBAS → Zugangsdaten |
-| `tambas-keine-verbindung-rhapsody`, `-canto` | Windows (Fenster) | nein | mit erfundenen Zugangsdaten (`abn-sql.invalid`): keine Verbindung, Passwort nicht in der Antwort |
 | `konnektor-dienst-lokal` | Windows (Gast) | nein | `tambas-konnektor.exe` aus dem Release `tambas-konnektor-v1.0.2` (Prüfsumme aus `SHA256SUMS`) auf `127.0.0.1:18790` ohne SQL Server: `/health`, Werkzeuge, ohne Login der Hinweis auf die Zugangsdaten, mit erfundenem Login ein Fehler ohne Passwort, Passwort nicht im Protokoll des Dienstes |
 
 Ein Fall, der für den Konnektor schon andere als die erfundenen Zugangsdaten findet, läuft nicht –
