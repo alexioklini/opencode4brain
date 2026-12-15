@@ -366,13 +366,24 @@ mkdirSync(out, { recursive: true })
 const syso = ["amd64", "arm64"].map((arch) => path.join(here, `rsrc_windows_${arch}.syso`))
 for (const file of syso) go(["run", ".", "winicon", file, file.match(/_(amd64|arm64)\.syso$/)[1]], quiet)
 process.on("exit", () => syso.forEach((file) => rmSync(file, { force: true })))
+// The oldest macOS the programs start on. Without it cgo takes the SDK of the build Mac: built on
+// macOS 27.3, the bundle said »minos 27.3«, and LaunchServices refused it on 27.2.1 (error
+// -10825) – the app did not start anew after an update (beta 151, mac-test); the program itself
+// still ran from the command line.
+const MAC_MIN = "13.0"
+const macTarget = { MACOSX_DEPLOYMENT_TARGET: MAC_MIN, CGO_CFLAGS: `-mmacosx-version-min=${MAC_MIN}`, CGO_LDFLAGS: `-mmacosx-version-min=${MAC_MIN}` }
+function checkMinOS(file) {
+  const out = execFileSync("vtool", ["-show-build", file], { encoding: "utf8" })
+  const minos = (out.match(/minos (\S+)/) || [])[1]
+  if (minos !== MAC_MIN) throw new Error(`${file}: minos ${minos}, erwartet ${MAC_MIN}`)
+}
 const files = {}
 for (const t of targets) {
   const flags = `-s -w -X main.version=${version}` + (t.gui ? " -X main.guiBuild=1 -H=windowsgui" : "")
   const build = (to) =>
     // Without paths and version-control data the same source gives the same file.
     go(["build", "-trimpath", "-buildvcs=false", "-ldflags", flags, "-o", to, "."],
-      { ...quiet, GOOS: t.GOOS, GOARCH: t.GOARCH, CGO_ENABLED: t.cgo ? "1" : "0" })
+      { ...quiet, GOOS: t.GOOS, GOARCH: t.GOARCH, CGO_ENABLED: t.cgo ? "1" : "0", ...(t.GOOS === "darwin" ? macTarget : {}) })
   let name, file
   if (t.GOOS === "windows") {
     // brain-setup-cli-windows-x64.zip with brain-setup.exe, brain-setup-app-windows-x64.zip
@@ -387,6 +398,7 @@ for (const t of targets) {
   } else {
     name = `brain-setup-${t.platform}`
     build(path.join(out, name))
+    checkMinOS(path.join(out, name))
     file = `brain-setup-${version}-${t.platform}`
   }
   files[t.platform] = { file, url: release + name }

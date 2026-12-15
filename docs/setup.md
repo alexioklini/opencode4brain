@@ -517,7 +517,9 @@ node setup/build.mjs --promote stable   # nach Abnahme und Freigabe: beta.json �
 ```
 
 Der Bau braucht Go und, für macOS, die Xcode-Befehlszeilenwerkzeuge (cgo für Symbol und
-Fenster). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt ab. Die beiden
+Fenster), mit macOS 13 als Mindestversion (`MAC_MIN`; ohne sie nahm cgo die Version des
+Bau-Macs, und macOS 27.2.1 startete die App nach einem Update nicht neu – seit 0.31.2 prüft der
+Bau sie mit `vtool`). Er läuft `go vet` (macOS und Windows) und `go test` vorher und legt ab. Die beiden
 Windows-Programme tragen seit 0.4.0 das App-Symbol (Explorer, Taskleiste): `brain-setup winicon`
 schreibt es als Ressource `setup/rsrc_windows_<arch>.syso` (9 Größen bis 256 px), Go bindet sie
 ein, der Bau löscht sie danach wieder. Seit 0.19.2 steht in derselben Ressource ein Manifest mit
