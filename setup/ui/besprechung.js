@@ -12,7 +12,7 @@ function loadMeeting(lines) {
     if (was !== res.state || !lines) drawSide();
     if (state.view.kind === 'besprechung') drawMeetingPage();
     return res;
-  }).catch(function () { /* the entry stays as it was */ });
+  }).catch(function () { meetingTick(); /* the entry stays as it was; asked again later */ });
 }
 
 // The event of the service: started, stopped, or the chat it went to.
@@ -36,6 +36,14 @@ function meetingTick() {
   } else if (!on && meetingTick.timer) {
     clearInterval(meetingTick.timer);
     meetingTick.timer = null;
+  }
+  // Hex not there yet (an update brings it after the window started): ask again every 30 s – the entry appears on its own
+  if (!(m && m.available) && !meetingTick.later) {
+    meetingTick.later = setTimeout(function () {
+      meetingTick.later = null;
+      // the side is drawn again only once Hex is there
+      api('GET', 'besprechung').then(function (res) { if (res && res.available) loadMeeting(false); else meetingTick(); }, meetingTick);
+    }, 30000);
   }
 }
 

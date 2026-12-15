@@ -331,7 +331,9 @@ Signatur bleibt). Der Installer von Hex legte unter Windows einen Startmenü-Ein
 Eintrag unter „Apps“ an; der eigene Ordner hat beides nicht und ist unter macOS nicht in
 Launchpad oder Spotlight. Läuft gerade eine Aufnahme, wartet ein neuer Stand von Hex bis zum
 nächsten Lauf. Solange Hex oder sein Modell vorbereitet wird, fragt das Fenster alle 5 s
-nach (seit 0.31.1); ein Klick auf den Eintrag prüft vorher noch einmal.
+nach (seit 0.31.1); ein Klick auf den Eintrag prüft vorher noch einmal. Fehlt Hex noch (ein Update
+bringt es erst nach dem Start des Fensters), fragt das Fenster alle 30 s, und der Eintrag erscheint
+von selbst (seit 0.31.3; vorher erst nach einem Neustart der App).
 
 Die App startet Hex und hält es am Leben (`keepHex`, alle 20 s ein `hex status`): unter macOS
 `open -g -j -a Hex.app --args app --hidden`, damit macOS bei Mikrofon und Systemton nach Hex fragt
