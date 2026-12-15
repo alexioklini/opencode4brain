@@ -343,3 +343,20 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-15 | 154 | win-test | mail-kalender-kurz | 5/5 ok | 78b145ce-3937-400c-a9f8-23e67c5c7c83 | Beta 153, gilt für 154 (nur Manifest: Modell Lyric 4 über cortecs.ai; Programme unverändert); win-test: Konfiguration mit lyric-4 geprüft (1fad7bc7); Lyric 4 selbst nicht prüfbar – Test-Key ar-sitzung ohne cortecs.ai (gewollt) |
 | 2026-12-15 | 155 | win-test | besprechung-kurz | 3/3 ok | 8f5d23cb-ff38-4b51-8dc8-0e704f29f4b6 | brain-setup 0.31.3 (Eintrag erscheint, wenn Hex erst nach dem Fensterstart ankommt); Wortfehler 9,5 %; keine Wiederholung |
 | 2026-12-15 | 155 | mac-test | besprechung-kurz | 3/3 ok | d411b996-f0d1-4988-bc1c-84392105f812 | App nach dem Update um 17:06 selbst neu gestartet (0.31.2 wirkt); Wortfehler 4,8 %; keine Wiederholung |
+| 2026-12-15 | 156 | – | uebersetzungen, pii-modus, wissen, skills-wissen, tambas, besprechung | ohne Abnahme |  | Beta 156 = Beta 153 (volle Kurzabnahme beider VMs) + Lyric 4 im Manifest (stable 79) + brain-setup 0.31.3 (nur besprechung.js; besprechung-kurz auf 155 beide VMs 3/3) + Manifest ohne Claude-Modelle (Betreiber-Auftrag) |
+| 2026-12-15 | 158 | mac-test | uebersetzungen-kurz | 8/8 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | brain-setup 0.31.4 (Modelle über den Anzeigenamen); gui-text-apple im 2. Lauf (1.: Text nicht im Feld, Zeichenzahl 0 – Treiber); vor-modelle ok |
+| 2026-12-15 | 158 | mac-test | pii-modus-kurz | 4/4 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-15 | 158 | mac-test | wissen-kurz | 4/4 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-15 | 158 | mac-test | skills-wissen-kurz | 5/5 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | skill-aus-von-anfang 1 Fehlversuch (in der Grenze) |
+| 2026-12-15 | 158 | mac-test | tambas-kurz | 3/3 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-15 | 158 | mac-test | mail-kalender-kurz | 6/6 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | gui-termine-rhapsody (»Anderer Ordner« nach 15 s nicht da) und gui-mail-oeffnen-mac-rhapsody (KRANICH-7731 nicht in 25 s) im 2. Lauf |
+| 2026-12-15 | 158 | mac-test | ansichten-kurz | 9/12 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | wie Beta 153; chat-python-zinsen im 2. Lauf; FEHLER (Modell, Ergebnisse richtig): chat-csv-chaos, chat-rueckfrage, chat-app-aus-chat-python – Umwege fast alle »Sperre für Mail und Kalender« bei harmlosen Python-Aufrufen (Heredoc, python3 -) – ansehen |
+| 2026-12-15 | 158 | mac-test | besprechung-kurz | 3/3 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | Wortfehler 2,9 % |
+| 2026-12-15 | 158 | win-test | uebersetzungen-kurz | 8/8 ok | f526aade-e059-4f84-a438-713b350dec4f | brain-setup 0.31.4: Modellwahl lokal apple+canto-4, Cloud rhapsody-4.1 (über den Anzeigenamen gefunden); gui-text-apple mit Canto 4 und Hinweis (vorgesehener Rückfall); keine Wiederholung |
+| 2026-12-15 | 158 | win-test | pii-modus-kurz | 4/4 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-15 | 158 | win-test | wissen-kurz | 4/4 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-15 | 158 | win-test | skills-wissen-kurz | 5/5 ok | f526aade-e059-4f84-a438-713b350dec4f | skill-aus 1 Fehlversuch (in der Grenze) |
+| 2026-12-15 | 158 | win-test | tambas-kurz | 3/3 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-15 | 158 | win-test | mail-kalender-kurz | 5/5 ok | f526aade-e059-4f84-a438-713b350dec4f | gui-termine-rhapsody im 2. Lauf (1.: Antwort als Ansicht, »Betreff ohne Marke« – vermutlich Fehlalarm der Prüfung) |
+| 2026-12-15 | 158 | win-test | ansichten-kurz | 9/12 ok | f526aade-e059-4f84-a438-713b350dec4f | gui-app-seite im 2. Lauf (»NPL-Quote« Texterkennung); FEHLER (Modell, Inhalte richtig, wie 148/153): chat-csv-chaos (2.: 1 Umweg = Mail-Sperre bei Python-Heredoc), chat-rueckfrage, chat-app-aus-chat-python |
+| 2026-12-15 | 158 | win-test | besprechung-kurz | 3/3 ok | f526aade-e059-4f84-a438-713b350dec4f | Hex 3.8.1 verborgen; Wortfehler 12,4 % |

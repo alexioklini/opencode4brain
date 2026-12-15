@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 80,
+  "serial": 81,
   "channel": "stable",
   "released": "2026-12-15",
   "setup": {
-    "version": "0.31.3",
+    "version": "0.31.4",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.31.3-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-darwin-arm64",
-        "sha256": "614555f28d4c784bb1a23be687c2f46942cbaa9cd227a3084f6ca8fb022c9747",
+        "file": "brain-setup-0.31.4-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-darwin-arm64",
+        "sha256": "e44fae6a91af5bc29e7805a974e2fe88f9be0b188bb0f6651fb1a43d4d828d8b",
         "size": 11218912
       },
       "darwin-x64": {
-        "file": "brain-setup-0.31.3-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-darwin-x64",
-        "sha256": "4a1a8ba6c99d283ea196a4038c9af85db7db90231510ebd0213a2e432de79b51",
+        "file": "brain-setup-0.31.4-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-darwin-x64",
+        "sha256": "59a937fbe7e2e42bb35e0c661c9ecfca2bfdcaede1c122d2ae1c3ccdacf182b6",
         "size": 12228336
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.31.3-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-cli-windows-x64.zip",
-        "sha256": "392025eddd200fd6208c75e2006e560acb13d700a8735504c3d7c11978b80bb0",
-        "size": 5021051
+        "file": "brain-setup-cli-0.31.4-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-cli-windows-x64.zip",
+        "sha256": "e87372701e01a4c81b632adbb7a330e56d269588ab94142fe2bec972fe10e7c7",
+        "size": 5021203
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.31.3-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-cli-windows-arm64.zip",
-        "sha256": "d1bede83d9cbd2e6aaf6914d4ed24144696f3366582dcaa083e2e6fb7fcbb76f",
-        "size": 4498224
+        "file": "brain-setup-cli-0.31.4-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-cli-windows-arm64.zip",
+        "sha256": "2a128bddf5c9d4780300766f456d64d3aeb400197c73610b9182806935435a4b",
+        "size": 4498778
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.31.3-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-app-windows-x64.zip",
-        "sha256": "5e1dba45ffb645483b647b72b9d513483aaa22f71404e4aa09e91fa254622bac",
-        "size": 5021201
+        "file": "brain-setup-app-0.31.4-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-app-windows-x64.zip",
+        "sha256": "1940e2d02a351adeb0d7cdd5f80b088248dde76f77de3a26262d156b16cf2fb2",
+        "size": 5021056
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.31.3-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-app-windows-arm64.zip",
-        "sha256": "54fbbc905da6ae016610a7ff8a5439d38341f77c3df2b5dcc0ece76e1a352ba3",
-        "size": 4498099
+        "file": "brain-setup-app-0.31.4-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-app-windows-arm64.zip",
+        "sha256": "c926f66809a41f4727512c1304a510902410453646d6e2d9d2de953b5d6c53cf",
+        "size": 4498834
       }
     }
   },
@@ -167,7 +167,7 @@
         "path": "/provider/llmrouter",
         "value": {
           "npm": "@ai-sdk/openai-compatible",
-          "name": "LLM-Router M4 (OpenAI)",
+          "name": "LLM Router",
           "options": {
             "baseURL": "{file:llmrouter.url}",
             "apiKey": "{file:llmrouter.key}"
@@ -180,7 +180,7 @@
                 "output": 32000
               },
               "reasoning": true,
-              "id": "qwen3.6-35b-a3b:16gb",
+              "id": "qwen3.6-35b-a3b",
               "cost": {
                 "input": 0,
                 "output": 0,
@@ -196,7 +196,7 @@
               },
               "attachment": true,
               "reasoning": true,
-              "id": "deepseek/deepseek-v4.1-flash",
+              "id": "deepseek-v4.1-flash",
               "cost": {
                 "input": 0.15,
                 "output": 0.6,
@@ -257,7 +257,7 @@
             "saga-3.5": {
               "name": "Saga 3.5",
               "limit": {
-                "context": 262144,
+                "context": 256000,
                 "output": 16384
               },
               "attachment": true,
@@ -273,7 +273,7 @@
             "ballad-4": {
               "name": "Ballad 4",
               "limit": {
-                "context": 262144,
+                "context": 256000,
                 "output": 16384
               },
               "attachment": true,
@@ -292,7 +292,7 @@
                 "context": 1048576,
                 "output": 32768
               },
-              "id": "cortecs/qwen4-35b-a3b",
+              "id": "qwen4-35b-a3b-cloud",
               "cost": {
                 "input": 0.064,
                 "output": 0.386,
@@ -514,5 +514,5 @@
       }
     }
   },
-  "beta": 156
+  "beta": 158
 }
