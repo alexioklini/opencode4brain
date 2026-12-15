@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 79,
+  "serial": 80,
   "channel": "stable",
   "released": "2026-12-15",
   "setup": {
-    "version": "0.31.2",
+    "version": "0.31.3",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.31.2-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.2/brain-setup-darwin-arm64",
-        "sha256": "b449402976bd7f66a0086e91b7545d86d2e0bf6bca0a7b81a3bdbb3f798682f0",
+        "file": "brain-setup-0.31.3-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-darwin-arm64",
+        "sha256": "614555f28d4c784bb1a23be687c2f46942cbaa9cd227a3084f6ca8fb022c9747",
         "size": 11218912
       },
       "darwin-x64": {
-        "file": "brain-setup-0.31.2-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.2/brain-setup-darwin-x64",
-        "sha256": "e447a4d94598f5dcf2b9e2d32b033b1e4719583106b798de68c78e1a82aff215",
+        "file": "brain-setup-0.31.3-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-darwin-x64",
+        "sha256": "4a1a8ba6c99d283ea196a4038c9af85db7db90231510ebd0213a2e432de79b51",
         "size": 12228336
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.31.2-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.2/brain-setup-cli-windows-x64.zip",
-        "sha256": "5a7a49dcfadedce57cd9ff77a00f1759607d7512c6b18e5a22cbfed86f0492e3",
-        "size": 5020748
+        "file": "brain-setup-cli-0.31.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-cli-windows-x64.zip",
+        "sha256": "392025eddd200fd6208c75e2006e560acb13d700a8735504c3d7c11978b80bb0",
+        "size": 5021051
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.31.2-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.2/brain-setup-cli-windows-arm64.zip",
-        "sha256": "2a7f7b917b664cc5ccbd000dc102f7aeef4cd3c768d4f4cda6cc48e51cb13561",
-        "size": 4498694
+        "file": "brain-setup-cli-0.31.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-cli-windows-arm64.zip",
+        "sha256": "d1bede83d9cbd2e6aaf6914d4ed24144696f3366582dcaa083e2e6fb7fcbb76f",
+        "size": 4498224
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.31.2-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.2/brain-setup-app-windows-x64.zip",
-        "sha256": "022f628333f0d39aeddbe8bf13d6826afce7500ae8e84485bb50fc77293d74d1",
-        "size": 5021870
+        "file": "brain-setup-app-0.31.3-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-app-windows-x64.zip",
+        "sha256": "5e1dba45ffb645483b647b72b9d513483aaa22f71404e4aa09e91fa254622bac",
+        "size": 5021201
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.31.2-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.2/brain-setup-app-windows-arm64.zip",
-        "sha256": "aa086cbaf26a458aac5b6de7741bed470a54125b168d9037343bb4fbed0eae39",
-        "size": 4497954
+        "file": "brain-setup-app-0.31.3-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.3/brain-setup-app-windows-arm64.zip",
+        "sha256": "54fbbc905da6ae016610a7ff8a5439d38341f77c3df2b5dcc0ece76e1a352ba3",
+        "size": 4498099
       }
     }
   },
@@ -299,70 +299,6 @@
                 "cache_read": 0.0035,
                 "cache_write": 0.064
               }
-            },
-            "fable-5.2": {
-              "name": "Claude Fable 5.2",
-              "id": "claude-fable-5-2",
-              "limit": {
-                "context": 1000000,
-                "output": 128000
-              },
-              "attachment": true,
-              "reasoning": true,
-              "cost": {
-                "input": 8,
-                "output": 40,
-                "cache_read": 0.2,
-                "cache_write": 10
-              }
-            },
-            "opus-5.5": {
-              "name": "Claude Opus 5.5",
-              "id": "claude-opus-5-5",
-              "limit": {
-                "context": 1000000,
-                "output": 128000
-              },
-              "attachment": true,
-              "reasoning": true,
-              "cost": {
-                "input": 4,
-                "output": 20,
-                "cache_read": 0.2,
-                "cache_write": 5
-              }
-            },
-            "sonnet-5.5": {
-              "name": "Claude Sonnet 5.5",
-              "id": "claude-sonnet-5-5",
-              "limit": {
-                "context": 1000000,
-                "output": 128000
-              },
-              "attachment": true,
-              "reasoning": true,
-              "cost": {
-                "input": 2,
-                "output": 10,
-                "cache_read": 0.1,
-                "cache_write": 2.5
-              }
-            },
-            "haiku-5.5": {
-              "name": "Claude Haiku 5.5",
-              "id": "claude-haiku-5-5",
-              "limit": {
-                "context": 1000000,
-                "output": 128000
-              },
-              "attachment": true,
-              "reasoning": true,
-              "cost": {
-                "input": 0.1,
-                "output": 0.5,
-                "cache_read": 0.01,
-                "cache_write": 0.125
-              }
             }
           }
         }
@@ -578,5 +514,5 @@
       }
     }
   },
-  "beta": 154
+  "beta": 156
 }
