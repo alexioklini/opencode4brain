@@ -506,9 +506,10 @@ func (e *env) uModelList(fresh bool) ([]uModel, error) {
 	return list, nil
 }
 
-// uAliases: the models as opencode.json names them (provider llmrouter, e.g. canto-4 → the router's
-// qwen…:16gb, named »Canto 4«). Local or cloud is the router's is_local of the model behind
-// the name. The router's own entry stays usable but is not offered twice.
+// uAliases: the models as opencode.json names them (provider llmrouter, e.g. canto-4 with the
+// family qwen3.6-35b-a3b → the router's entry with the display name »Canto 4«). Local or cloud is
+// the router's is_local of the provider behind that entry. The router's own entry stays usable but
+// is not offered twice.
 func (e *env) uAliases(list []uModel) []uModel {
 	data, err := os.ReadFile(e.configFile())
 	if err != nil {
@@ -537,12 +538,31 @@ func (e *env) uAliases(list []uModel) []uModel {
 		if target == "" {
 			target = k
 		}
+		// The router entry behind the name: the same ID, else the same display name – the
+		// manifest names a model only by its family (deepseek-v4.1-flash), never by an offer, and
+		// the router names each offer like the manifest (»Canto 4«). Local or cloud stays the
+		// router's is_local of that entry's provider; the request goes to that entry.
+		match := -1
 		for i := range list {
-			if list[i].ID != target || list[i].ID == k {
+			if list[i].ID == target && list[i].ID != k {
+				match = i
+				break
+			}
+		}
+		if match < 0 && a.Name != "" {
+			for i := range list {
+				if list[i].Name == a.Name && list[i].ID != k {
+					match = i
+					break
+				}
+			}
+		}
+		for i := range list {
+			if i != match {
 				continue
 			}
 			m := list[i]
-			m.ID, m.Target = k, target
+			m.ID, m.Target = k, list[i].ID
 			if a.Name != "" {
 				m.Name = a.Name
 			}

@@ -2176,6 +2176,10 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
 - **Namen aus `opencode.json`** (seit 0.21.2): `canto-4`, `rhapsody-4.1` usw. sind Namen im Anbieter
   `llmrouter` (`models`), keine Modelle des Routers. Die App bietet sie unter ihrem Namen an
   („Canto 4“), schickt die Aufträge an das Modell dahinter und nimmt dessen `is_local`.
+  Seit 0.31.4 nennt das Manifest nur Familien (`qwen3.6-35b-a3b`), die keine Einträge in
+  `/v1/models` sind: Die App findet das Modell dahinter dann über den Anzeigenamen („Canto 4“ =
+  `display_name` des Routers) und schickt die Aufträge an genau dieses Modell. Lokal oder Cloud
+  bleibt dessen `is_local`, also sein Anbieter.
 - **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
   sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
   - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit
