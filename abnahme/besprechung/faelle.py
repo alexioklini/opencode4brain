@@ -206,17 +206,17 @@ def gui_warte(app, rep, fall, prev, n):
     rep.step("Antwort %s" % ("fertig" if t and "haengt" not in t else "nicht fertig"))
 
 
-def first_prompt(chat):
+def transcript_path(chat):
+    """The transcript file the chat's first message names (any part, any shape of the message)."""
+    import re
     for m in M.messages(chat):
-        if (m.get("type") or (m.get("info") or {}).get("role")) == "user":
-            return "\n".join(p.get("text", "") for p in M.parts(m) if p.get("type") == "text")
+        if (m.get("type") or (m.get("info") or {}).get("role")) != "user":
+            continue
+        found = re.findall(r"((?:/|[A-Za-z]:\\\\?)[^\n\"]*?Besprechungen[^\n\"]*?\.md)", json.dumps(m, ensure_ascii=False))
+        if found:
+            return found[0].replace("\\\\", "\\")
+        return ""
     return ""
-
-
-def transcript_path(text):
-    """The file the prompt names (»…: <path>\\n\\n«)."""
-    head = text.split("\n", 1)[0]
-    return head.split(": ", 1)[1].strip() if ": " in head else ""
 
 
 def p_abbrechen(app, rep, fall, job):
@@ -240,8 +240,7 @@ def p_mitschrift(app, rep, fall, job):
     rep.check("Chat", "geöffnet", chat or "keiner", bool(chat), component="app")
     if not chat:
         return {}
-    prompt = first_prompt(chat)
-    path = transcript_path(prompt)
+    path = transcript_path(chat)
     rep.check("Datei genannt", "Besprechungen/… Besprechung.md", os.path.basename(path) or "keine",
               "Besprechungen" in path and path.endswith(".md"), component="app")
     text = ""
@@ -284,7 +283,7 @@ def nachher(app, rep, fall, before):
         info = M.oc("GET", "/api/session/" + urllib.parse.quote(chat, safe=""))
         created = ((info or {}).get("time") or {}).get("created") or 0
         if created / 1000 >= since - 5:
-            path = transcript_path(first_prompt(chat))
+            path = transcript_path(chat)
             M.oc("DELETE", "/api/session/" + urllib.parse.quote(chat, safe=""))
             rep.step("Chat gelöscht: %s" % chat)
             if path and "Besprechungen" in path and not any(os.sep + p + os.sep in path for p in PROTECTED):
