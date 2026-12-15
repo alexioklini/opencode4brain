@@ -102,6 +102,9 @@ func mergeConfig(text string, m *manifest, st *state) (*mergeResult, error) {
 		res.defaults[k] = v
 	}
 
+	if err := removeSettings(doc, m.Config.Remove, res); err != nil {
+		return nil, err
+	}
 	for _, s := range m.Config.Settings {
 		path, err := parsePointer(s.Path)
 		if err != nil {
@@ -244,6 +247,45 @@ func mergePlugins(doc *document, m *manifest, st *state, res *mergeResult) error
 				return err
 			}
 			res.changes = append(res.changes, "Plugin entfernt (nicht mehr im Soll-Stand): "+gone)
+		}
+	}
+	return nil
+}
+
+// removeSettings takes away what the manifest no longer brings. A connector (/mcp/servers/<name>)
+// takes its rules along (permissions: ask, policies: off); an empty mcp.servers goes too.
+func removeSettings(doc *document, pointers []string, res *mergeResult) error {
+	for _, p := range pointers {
+		path, err := parsePointer(p)
+		if err != nil {
+			return err
+		}
+		if len(path) == 0 || doc.value(path) == nil {
+			continue
+		}
+		if _, err := doc.remove(path); err != nil {
+			return err
+		}
+		res.changes = append(res.changes, strings.Join(path, ".")+": entfernt")
+		if len(path) != 3 || path[0] != "mcp" || path[1] != "servers" {
+			continue
+		}
+		gone := map[string]bool{path[2]: true}
+		if err := syncRuleList(doc, "permissions", nil, func(r capRule) string {
+			return ruleName("connectors", r, gone)
+		}); err != nil {
+			return err
+		}
+		if err := syncRuleList(doc, "policies", nil, func(r capRule) string {
+			if r.Action == "mcp.use" && gone[r.Resource] {
+				return r.Resource
+			}
+			return ""
+		}); err != nil {
+			return err
+		}
+		if n := doc.lookup([]string{"mcp", "servers"}); n != nil && n.kind == 'o' && len(n.members) == 0 && strings.TrimSpace(doc.text[n.start+1:n.end-1]) == "" {
+			doc.remove([]string{"mcp", "servers"})
 		}
 	}
 	return nil

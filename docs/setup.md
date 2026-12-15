@@ -329,6 +329,7 @@ stimmt, wird nicht angefasst – ein Lauf ohne Abweichung lässt die Datei Byte 
 | Erzwungen | `settings` ohne `mode` (heute `$schema`, `enabled_providers`, `provider.llmrouter`, `agent.Chat`, `agent.build.hidden`) | wird immer auf den Soll-Stand gesetzt, als Ganzes: ein Modell, das dort nicht mehr steht, verschwindet |
 | Vorgabe | `settings` mit `"mode": "default"` (heute `model`, `small_model`, `default_agent`) | wird gesetzt, wenn nichts dasteht, und folgt dem Manifest, solange der Wert noch der ist, den `brain-setup` zuletzt geschrieben hat. Hat der Nutzer ihn geändert, bleibt seiner |
 | Plugins | `plugins` | ein Eintrag wird am Paket **ohne Version** erkannt (`…opencode4brain.git`, `…opencode4brain.git::path:wiki`, `…opencode4brain.git::path:make-it-click`) und samt Optionen ersetzt; fehlt er, kommt er ans Ende. Doppelte Einträge desselben Plugins gehen, ebenso ein Plugin, das aus dem Manifest verschwindet |
+| Entfernt (seit 0.30.3) | `remove`: Liste von JSON-Pointern | was dort steht, wird gelöscht. Ein Konnektor (`/mcp/servers/<name>`) nimmt seine Regeln mit (`permissions` `<name>_*`, `policies` `mcp.use`); ein leeres `mcp.servers` geht auch. Ältere Versionen lesen den Schlüssel nicht. Erster Fall: die Demo-Bank (Beta 149) |
 | Alles andere | – | wird nie angefasst: weitere Provider (sie bleiben aber unsichtbar, siehe unten), MCP-Server, Tasten, Berechtigungen, eigene Plugins |
 
 Die Optionen der Plugins gehören zum erzwungenen Teil, auch `localModels`: Welche
@@ -1913,7 +1914,7 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
   und diese eine Zeile statt des Eintragsnamens, verbirgt bei vorgegebenen Konnektoren die Adresse und
   schreibt den Namen als `connector_info.<name>.title` in `brain-faehigkeiten.json`, damit auch
   `/konnektoren` ihn zeigt. Erster Fall: [`demo-bank/`](../demo-bank/README.md) mit dem genauen Stück für
-  das Manifest. Zweiter Fall mit Zugangsdaten je Person: [`tambas-konnektor/`](../tambas-konnektor/README.md) –
+  das Manifest (seit Beta 149 nicht mehr im Manifest, `config.remove` nimmt ihn von den Geräten; TAMBAS ersetzt ihn). Zweiter Fall mit Zugangsdaten je Person: [`tambas-konnektor/`](../tambas-konnektor/README.md) –
   die Felder Benutzer und Passwort stehen unter `faehigkeiten.connectors.tambas.fields`, die Köpfe der
   Einstellungen lesen sie mit `{file:konnektor-zugang/tambas/<KEY>}`. Tests: `faehigkeiten_vorgabe_test.go`; Probe mit echtem opencode: `demo_bank_probe_test.go`.
 - **Schnittstelle der App**: `GET /api/skills`, `GET /api/connectors`; `POST /api/skills/<was>` mit

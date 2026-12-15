@@ -267,3 +267,44 @@ func TestCompareVersions(t *testing.T) {
 		t.Error("policy")
 	}
 }
+
+// A connector the manifest no longer brings goes from the file, with its rules; others stay.
+func TestMergeRemovesAConnectorWithItsRules(t *testing.T) {
+	text := `{
+  "mcp": {
+    "servers": {
+      "demo-bank": { "type": "remote", "url": "https://x/mcp" }
+    },
+    "notes": { "type": "local", "command": ["notes-mcp"] }
+  },
+  "permissions": [
+    { "action": "demo-bank_*", "resource": "*", "effect": "deny" },
+    { "action": "tambas_*", "resource": "*", "effect": "deny" }
+  ],
+  "policies": [
+    { "action": "mcp.use", "resource": "demo-bank", "effect": "deny" }
+  ]
+}
+`
+	m := testManifest(t, `{"schema": 1, "serial": 8, "config": {"remove": ["/mcp/servers/demo-bank", "/mcp/servers/nie-da"]}}`)
+	res, err := mergeConfig(text, m, &state{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(res.text, "demo-bank") {
+		t.Fatalf("demo-bank still there:\n%s", res.text)
+	}
+	if !strings.Contains(res.text, "tambas_*") || !strings.Contains(res.text, "notes-mcp") {
+		t.Fatalf("other entries went too:\n%s", res.text)
+	}
+	if _, err := openDocument(res.text); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.changes) != 1 {
+		t.Fatalf("changes: %v", res.changes)
+	}
+	again, _ := mergeConfig(res.text, m, &state{})
+	if again.text != res.text || len(again.changes) != 0 {
+		t.Fatal("a second run changes something")
+	}
+}

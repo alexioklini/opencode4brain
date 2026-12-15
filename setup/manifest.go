@@ -90,8 +90,12 @@ type manifest struct {
 	// The hash of the admin key: without that key nothing on a device is changed.
 	Admin  *adminHash `json:"admin,omitempty"`
 	Config struct {
-		Settings []setting         `json:"settings,omitempty"`
-		Plugins  []json.RawMessage `json:"plugins,omitempty"`
+		Settings []setting `json:"settings,omitempty"`
+		// Paths (JSON pointers) the manifest takes away from opencode.json: a connector it no
+		// longer brings (/mcp/servers/<name>) goes with its rules. A version before this one
+		// leaves the key alone.
+		Remove  []string          `json:"remove,omitempty"`
+		Plugins []json.RawMessage `json:"plugins,omitempty"`
 		// The zip of a plugin, by its package as Plugins names it: brain-setup unpacks it and
 		// names the folder in place of the package (plugins_local.go), so no git is needed.
 		PluginFiles map[string]artifact `json:"pluginFiles,omitempty"`
