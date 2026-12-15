@@ -97,7 +97,8 @@ def c_vor(app, rep, fall):
     flat = json.dumps(sett, ensure_ascii=False)
     for key, want in (("meetings.summaries", "false"), ("sound_effects", "false"), ("meetings.default_policy", "never_offer")):
         found = find_setting(sett, key)
-        rep.check("Einstellung " + key, want, str(found), str(found).lower() == want, component="app")
+        same = str(found).lower() == want or (want == "false" and str(found).lower() in ("off", "0", "no"))
+        rep.check("Einstellung " + key, want.replace("false", "aus"), str(found), same, component="app")
     hotkey = str(find_setting(sett, "dictation_hotkey"))
     rep.check("Diktat-Kürzel", "mit F19", hotkey, "f19" in hotkey.lower(), component="app")
     if runner.PLATFORM == "windows":
