@@ -80,7 +80,8 @@
       "kurz": [
         "vor-ansichten",
         "gui-app-seite",
-        "gui-app-neu-laden", "gui-app-automatisch",
+        "gui-app-neu-laden",
+        "gui-app-automatisch",
         "app-zeitplan-covenant",
         "app-daten-kaputt",
         "teilen-pruefung",
@@ -89,6 +90,14 @@
         "chat-python-zinsen-rhapsody",
         "chat-app-aus-chat-python-rhapsody",
         "chat-rueckfrage-rhapsody"
+      ]
+    },
+    "besprechung": {
+      "titel": "Besprechung mitschreiben: Hex verborgen eingerichtet, Eintrag unter »Neuer Chat«, Frage nach den Teilnehmenden, Mitschrift des Computer-Tons, Datei und Chat mit Zusammenfassung",
+      "kurz": [
+        "vor-hex",
+        "gui-frage-abbrechen",
+        "gui-mitschreiben"
       ]
     }
   }
