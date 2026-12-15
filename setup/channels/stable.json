@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 78,
+  "serial": 79,
   "channel": "stable",
   "released": "2026-12-15",
   "setup": {
@@ -286,6 +286,20 @@
                 "cache_write": 0.15
               }
             },
+            "lyric-4": {
+              "name": "Lyric 4",
+              "limit": {
+                "context": 1048576,
+                "output": 32768
+              },
+              "id": "cortecs/qwen4-35b-a3b",
+              "cost": {
+                "input": 0.064,
+                "output": 0.386,
+                "cache_read": 0.0035,
+                "cache_write": 0.064
+              }
+            },
             "fable-5.2": {
               "name": "Claude Fable 5.2",
               "id": "claude-fable-5-2",
@@ -564,5 +578,5 @@
       }
     }
   },
-  "beta": 153
+  "beta": 154
 }
