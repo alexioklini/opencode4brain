@@ -915,3 +915,13 @@ tr.w-r:hover td { background: var(--hover); }
 .ue-run-time { min-width: 52px; text-align: right; }
 @media (max-width: 1100px) { .ue-run-main { flex-direction: column; align-items: stretch; gap: 0; } .ue-run-main .muted { max-width: 100%; } .ue-run-main b { max-width: 100%; } .ue-run-bar { display: none; } }
 .list-main[data-fopen] { cursor: pointer; }
+
+/* »Besprechung mitschreiben« (besprechung.js) */
+.rec-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--err); animation: pulse 1.6s infinite; vertical-align: middle; margin-right: 4px; }
+.tile.rec .i { color: var(--err); animation: pulse 1.6s infinite; }
+#meeting-item .btn-sm { flex: none; }
+#main > .meeting-page { max-width: 920px; margin-left: auto; margin-right: auto; }
+.meeting-lines { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.meeting-line { line-height: 1.55; }
+.meeting-who { font-weight: 600; font-size: 12.5px; margin-bottom: 2px; }
+.meeting-line.me .meeting-who { color: var(--muted); }

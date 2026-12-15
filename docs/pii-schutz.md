@@ -1518,6 +1518,15 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
   Antwort nach `~/.brain-setup/uebersetzungen/qa/<id>.jsonl` – nur bei vorhandener Datei
   `qa-protokoll`, nie die echten Werte (docs/setup.md 17.1).
 
+### 8.2 Besprechungs-Mitschriften (seit brain-setup 0.31.0, Beta)
+
+„Besprechung mitschreiben“ nimmt Mikrofon und Ton des Computers auf und schreibt sie **auf dem
+Gerät** mit (Hex, Modell Parakeet v3). Ton und Mitschrift gehen dabei an niemanden. Die
+Mitschrift liegt danach als Markdown-Datei im Ordner neuer Chats; der Chat, der sie
+zusammenfasst, liest sie wie jede andere Datei – mit dem Schutz dieses Abschnitts für alles, was
+zum Modell geht. Hex' eigene Notizen und sein Umschreiben über opencode sind abgeschaltet
+(`meetings.summaries off`), weil sie an der PII-Prüfung vorbei zu einem Modell gingen.
+
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt

@@ -243,6 +243,8 @@ func (r *runner) run() int {
 	configChanged, backup, hadConfig, pending := r.config(&restart)
 	// ---- Git Bash (Windows), the shell the service is pointed at
 	r.git()
+	// ---- Hex, the speech recognition of meeting transcripts
+	r.hex()
 	// ---- a Mac without Apple's developer tools: the stand-ins, before the service's PATH names them
 	r.appleTools()
 	r.serviceEnv(&restart)

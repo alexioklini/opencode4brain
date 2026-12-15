@@ -1,6 +1,6 @@
 # Plan: Hex als Spracherkennung in Brain Agent (Diktat, Besprechungen, Übersetzung)
 
-Stand 15.12.2026 · gemessen auf mac-test (macOS 27.2.1) und win-test (Windows 11 ARM64), je 4 GB RAM,
+Stand 15.12.2026 · **Schritte 1 und 2 umgesetzt** in brain-setup 0.31.0 (Beta 151): Hex verborgen eingerichtet, Eintrag „Besprechung mitschreiben“ unter „Neuer Chat“ mit Frage nach den Teilnehmenden. Offen: Schritt 3 (Übersetzungen) und 4 (Diktat). · Gemessen auf mac-test (macOS 27.2.1) und win-test (Windows 11 ARM64), je 4 GB RAM,
 Hex 3.8.1 (anomalyco, MIT). Testsatz und Messwerkzeuge: [`abnahme/hex/`](../abnahme/hex/README.md).
 
 **Ziel:** Hex ersetzt Whisper small als Spracherkennung. Brain Agent nutzt Hex für drei Dinge:
@@ -134,7 +134,24 @@ Sie umgeht Router und PII-Prüfung, und unser Weg über den Dienst ist vollstän
 
 Jeder Schritt geht erst als Beta auf die VMs (Abnahmebereich `hex`, kurz), dann nach Freigabe auf stable.
 
-## 5. Offene Punkte
+## 5. Was die Umsetzung geändert hat
+
+- **Kein Installer.** Der Hex-Installer legte unter Windows einen Startmenü-Eintrag und einen
+  Eintrag unter „Apps“ an. brain-setup legt stattdessen `hex.exe`/`hex.com` bzw. `Hex.app` in
+  `~/.brain-setup/hex` (eigenes Release `hex-v3.8.1`, geprüft gegen den Feed von Hex).
+- **Diktat-Kürzel.** Hex lässt das Diktat-Kürzel nicht abschalten; ab Werk startete die linke
+  Option-/Alt-Taste Hex' eigenes Diktat mit eigener Anzeige. brain-setup legt es auf
+  Strg+Option+Umschalt+F19; unter Windows bleibt der Hörer für Kürzel ganz aus.
+- **Menüleiste am Mac.** Labs-Schalter: das Hex-Symbol nur während einer Aufnahme, ohne Zeitzähler.
+- **Frage vor jeder Aufnahme.** „Sind alle Teilnehmenden informiert …?“ mit „Ja, alle sind informiert – starten“ / „Abbrechen“; beim ersten Mal am Mac der Hinweis auf die zwei Fragen von macOS.
+- **Nach dem Stoppen:** Datei `Besprechungen/<Datum Zeit> Besprechung.md` im Ordner neuer Chats, dazu ein Chat, der sie zusammenfasst.
+- **Übersetzungen (Schritt 3) nur, wo heute Whisper läuft.** Auf echten Macs nutzt Übersetzungen
+  Apples eigene Spracherkennung; gegen sie ist Hex nicht gemessen. Umgestellt wird deshalb nur
+  Windows und Macs ohne Apples Sprachmodelle.
+- **Selbst-Updates von Hex** lassen sich ohne Administratorrechte nicht sperren (Windows verweigert
+  `HKCU\Software\Policies`). Offen, ob Hex sie still einspielt oder etwas zeigt.
+
+## 6. Offene Punkte
 
 - **Hinweis an die anderen Teilnehmenden:** Der Mitschnitt des Systemtons ist gewollt. Ob Brain Agent
   vor dem Start einen Hinweis zeigt („Alle Teilnehmenden informiert?“), entscheidet der Betreiber.

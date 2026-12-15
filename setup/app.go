@@ -152,6 +152,7 @@ func runApp(e *env, o *options) int {
 	srv.onShow = keeper.show
 	srv.windowOpen = keeper.open
 	go srv.watchAgent()
+	go srv.keepHex() // Hex for meeting transcripts, hidden (besprechung.go)
 	showAtStart := !o.has("background")
 	runTray(e, srv, keeper, showAtStart)
 	keeper.close()

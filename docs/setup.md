@@ -54,6 +54,7 @@ Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fy
 | Protokoll | `~/.brain-setup/log.txt` | jede Zeile jedes ändernden Laufs, ohne Zugangsdaten (ab 1 MB: `log.old.txt`) |
 | Zugangsdaten | je eine Datei in `~/.config/opencode` (`llmrouter.url`, `llmrouter.key`, `piivault.url`, `nutzer.key`), nur für den Nutzer lesbar | was nur dieses Gerät hat; die `opencode.json` verweist mit `{file:…}` darauf |
 | Git Bash (nur Windows, nur ohne eigenes Git) | `~/.brain-setup/git` (PortableGit, etwa 410 MB) | Shell des opencode-Dienstes (Abschnitt 4) |
+| Hex (Apple silicon und Windows, seit 0.31.0) | `~/.brain-setup/hex` (macOS `Hex.app`, Windows `hex.exe` + `hex.com`); das Modell (739 MB) lädt Hex in seinen eigenen Datenordner | Spracherkennung für „Besprechung mitschreiben“ (Abschnitt 4) |
 | Manifest | `setup/channels/<Kanal>.json` und `.json.sig` | der zentrale Stand je Kanal, signiert |
 
 Administratorrechte braucht nichts davon: alles liegt im Nutzerprofil. Einzige Ausnahme ist
@@ -316,6 +317,36 @@ Manifest (Datum) übergeht die Sitzung.
 20 Sekunden, unter Windows auch Minuten) läuft opencode ohne PII-Schutz. `brain-setup` meldet
 »fertig« erst, wenn die Plugins geladen sind; verhindern kann es eine Eingabe in dieser Zeit
 nicht.
+
+### Hex: Spracherkennung für Besprechungen (seit 0.31.0)
+
+Das Manifest nennt Hex als eigenen Teil `hex` (Version, `policy: "exact"`, Dateien für
+`darwin-arm64`, `windows-x64`, `windows-arm64`). `build.mjs --wrap-hex beta` holt sie aus dem
+Release-Feed von Hex (`anoma.ly/release/hex/desktop/stable.json`), prüft sie gegen dessen
+Prüfsummen und legt sie in das Release `hex-v<Version>` dieses Repositorys: macOS `Hex.zip`
+unverändert, Windows `hex.exe` und `hex.com` je Architektur in einer ZIP-Datei.
+
+Der Lauf legt Hex **ohne Installer** nach `~/.brain-setup/hex` (macOS mit `ditto`, damit die
+Signatur bleibt). Der Installer von Hex legte unter Windows einen Startmenü-Eintrag und einen
+Eintrag unter „Apps“ an; der eigene Ordner hat beides nicht und ist unter macOS nicht in
+Launchpad oder Spotlight. Läuft gerade eine Aufnahme, wartet ein neuer Stand von Hex bis zum
+nächsten Lauf.
+
+Die App startet Hex und hält es am Leben (`keepHex`, alle 20 s ein `hex status`): unter macOS
+`open -g -j -a Hex.app --args app --hidden`, damit macOS bei Mikrofon und Systemton nach Hex fragt
+und nicht nach Brain Setup; unter Windows `hex.exe app --hidden`, losgelöst und ohne Fenster.
+Danach setzt sie einmal je Version die Einstellungen (`hex settings set`): Diktat-Kürzel auf eine
+Tastenkombination, die niemand drückt (Hex lässt es nicht abschalten; die linke Option-/Alt-Taste
+allein startete Hex' eigenes Diktat mit eigener Anzeige), keine Töne, keine Anzeige, kein
+Verlauf, Besprechungen nur auf Anstoß der App (`meetings.default_policy never_offer`), keine
+Notizen durch ein Modell von Hex (`meetings.summaries off`; der Weg ginge an der PII-Prüfung
+vorbei), Ton nach einem Tag, Besprechungen nach einer Woche weg, Ablage in `~/.brain-setup/hex/meetings`;
+Windows ohne den Hörer für Kürzel (`enable_on_launch off`), macOS mit dem Menüleisten-Symbol nur
+während einer Aufnahme und ohne Zeitzähler (Labs). Dann `hex model install parakeet_v3`.
+
+Selbst-Updates von Hex lassen sich ohne Administratorrechte nicht abschalten (die Richtlinie
+`HKCU\Software\Policies\Anomaly\Hex` verweigert Windows dem Nutzer, unter macOS bräuchte sie ein
+Profil). Neue Versionen kommen über das Manifest; was Hex selbst nachlädt, ist offen (docs/plan-hex.md).
 
 ## 5. Wie die `opencode.json` zusammengeführt wird
 

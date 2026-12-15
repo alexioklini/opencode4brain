@@ -87,6 +87,8 @@ type manifest struct {
 	Desktop  *product `json:"desktop,omitempty"`
 	// PortableGit for Windows: Git Bash, where the device has none (gitbash.go).
 	Git *product `json:"git,omitempty"`
+	// Hex: speech to text for meeting transcripts (hex.go); Apple silicon and Windows.
+	Hex *product `json:"hex,omitempty"`
 	// The hash of the admin key: without that key nothing on a device is changed.
 	Admin  *adminHash `json:"admin,omitempty"`
 	Config struct {
@@ -125,7 +127,7 @@ type manifest struct {
 
 func (m *manifest) products() []*product {
 	var list []*product
-	for _, p := range []*product{m.Setup, m.Opencode, m.Desktop, m.Git} {
+	for _, p := range []*product{m.Setup, m.Opencode, m.Desktop, m.Git, m.Hex} {
 		if p != nil {
 			list = append(list, p)
 		}

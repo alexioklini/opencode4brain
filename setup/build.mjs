@@ -20,6 +20,11 @@
 //   node setup/build.mjs --wrap-git beta,stable
 //                                              -> the same for PortableGit (Git Bash for Windows,
 //                                                 .7z.exe from Git for Windows), release "git-v<version>"
+//   node setup/build.mjs --wrap-hex beta[,stable] [--hex-version 3.8.1]
+//                                              -> Hex (speech to text for meeting transcripts) from its
+//                                                 release feed: Mac zip as it is, Windows hex.exe + hex.com
+//                                                 in one zip per architecture, checked against the feed's
+//                                                 checksums, release "hex-v<version>", manifest "hex"
 //   node setup/build.mjs --plugin-zips beta,stable
 //                                              -> the zip of each plugin from its release into
 //                                                 config.pluginFiles (no git needed on the devices);
@@ -147,7 +152,7 @@ if (arg("--verify").length) {
   let bad = 0
   for (const channel of arg("--verify")) {
     const manifest = JSON.parse(readFileSync(path.join(here, "channels", `${channel}.json`), "utf8"))
-    const parts = ["setup", "opencode", "desktop", "git"].map((part) => [part, (manifest[part] || {}).files || {}])
+    const parts = ["setup", "opencode", "desktop", "git", "hex"].map((part) => [part, (manifest[part] || {}).files || {}])
     parts.push(["plugin", manifest.config?.pluginFiles || {}])
     for (const [part, files] of parts) {
       for (const [platform, file] of Object.entries(files)) {
@@ -288,6 +293,55 @@ const wrapWindows = (channels, part, tagPrefix, title, notes) => {
 if (arg("--wrap-desktop").length) {
   wrapWindows(arg("--wrap-desktop"), "desktop", "desktop", (v) => `opencode Desktop ${v} für Windows (gezippt)`,
     "Die Windows-Installationsprogramme der opencode-Desktop-App unverändert in einer ZIP-Datei, weil Firewalls .exe-Downloads sperren. brain-setup lädt sie von hier; die Prüfsummen stehen im signierten Manifest.")
+  process.exit(0)
+}
+if (arg("--wrap-hex").length) {
+  const feedBase = "https://anoma.ly"
+  const feed = await (await fetch(`${feedBase}/release/hex/desktop/stable.json`)).json()
+  const want = arg("--hex-version")[0] || feed.release.version
+  if (feed.release.version !== want) throw new Error(`Hex ${want}: the feed offers ${feed.release.version}`)
+  const t = feed.release.targets
+  const work = path.join(out, "hex", want)
+  mkdirSync(work, { recursive: true })
+  const load = (target, name) => {
+    const a = t[target]
+    if (!a) throw new Error(`Hex ${want}: no ${target}`)
+    const file = path.join(work, target, name)
+    mkdirSync(path.dirname(file), { recursive: true })
+    if (!existsSync(file) || sha(file) !== a.sha256) {
+      console.log("loading", target)
+      execFileSync("curl", ["-fsSL", "-o", file, feedBase + a.url], { stdio: "inherit" })
+    }
+    if (sha(file) !== a.sha256) throw new Error(`Hex ${target}: checksum differs from the feed`)
+    return file
+  }
+  const fixed = new Date("2020-01-01T00:00:00Z")
+  const zips = {}
+  const mac = path.join(work, `Hex-${want}-macos-arm64.zip`)
+  copyFileSync(load("macos-arm64", "Hex.zip"), mac)
+  zips["darwin-arm64"] = mac
+  for (const arch of ["x64", "arm64"]) {
+    const exe = load(`windows-${arch}`, "hex.exe"), com = load(`windows-${arch}-cli`, "hex.com")
+    for (const f of [exe, com]) utimesSync(f, fixed, fixed)
+    const zip = path.join(work, `Hex-${want}-windows-${arch}.zip`)
+    rmSync(zip, { force: true })
+    execFileSync("zip", ["-q", "-X", "-j", zip, exe, com])
+    zips[`windows-${arch}`] = zip
+  }
+  const repo = "alexioklini/opencode4brain", tag = `hex-v${want}`
+  try {
+    execFileSync("gh", ["release", "view", tag, "--repo", repo], { stdio: "ignore" })
+  } catch {
+    execFileSync("gh", ["release", "create", tag, "--repo", repo, "--title", `Hex ${want} (Spracherkennung für Besprechungen)`, "--notes",
+      "Hex von anomalyco (https://github.com/anomalyco/hex, MIT) aus seinem Release-Feed, geprüft gegen dessen Prüfsummen: macOS (Apple silicon) unverändert, Windows hex.exe und hex.com je Architektur in einer ZIP-Datei. brain-setup legt Hex ohne Installer in seinen eigenen Ordner und startet es verborgen; die Prüfsummen stehen im signierten Manifest."], { stdio: "inherit" })
+  }
+  execFileSync("gh", ["release", "upload", tag, ...Object.values(zips), "--clobber", "--repo", repo], { stdio: "inherit" })
+  const files = {}
+  for (const [platform, zip] of Object.entries(zips)) {
+    files[platform] = { file: path.basename(zip), url: `https://github.com/${repo}/releases/download/${tag}/${path.basename(zip)}`, sha256: sha(zip), size: readFileSync(zip).length }
+  }
+  for (const channel of arg("--wrap-hex")) sign(channel, (manifest) => { manifest.hex = { version: want, policy: "exact", files } })
+  console.log("hex", want, Object.keys(files).join(", "))
   process.exit(0)
 }
 if (arg("--wrap-git").length) {

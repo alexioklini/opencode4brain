@@ -54,6 +54,7 @@ type appServer struct {
 	wissen     wikiJobs        // sources taken in and syncs of collections running in the background (wissen.go)
 	proxy      *chatProxy      // the chat on the right (chat_proxy.go)
 	boardChat  *boardChats     // views in the chats the window shows (board_chat.go)
+	meeting    meetingRun      // »Besprechung mitschreiben« (besprechung.go)
 }
 
 type operation struct {
@@ -463,6 +464,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]bool{"taken": a.piiWasTaken(r.URL.Query().Get("id"))})
 		case "uebersetzungen":
 			answer(w, 200, a.uebersetzungenView(r.URL.Query().Get("refresh") != ""))
+		case "besprechung":
+			// The meeting being recorded, with its transcript so far when the page shows it.
+			answer(w, 200, a.meetingView(r.URL.Query().Get("lines") != ""))
 		case "chat/titles":
 			// Titles of chats for the remembered PII decisions (ui/pii.js): ids separated by commas.
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
@@ -649,6 +653,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		"uebersetzungen/live/start", "uebersetzungen/live/stop", "uebersetzungen/cancel":
 		// The user's own translations with the local models (uebersetzungen.go), like a chat: no admin key.
 		a.uebersetzungenAction(w, path, req.Ue, uCleanTrace(r.Header.Get("X-Request-Id")))
+		return
+	case "besprechung/start", "besprechung/stop":
+		// The user's own meeting transcript, like a chat: no admin key.
+		a.meetingAction(w, path, req.Dir)
 		return
 	case "feedback":
 		// A chat rated by its user, to the router: the user's own, no admin key.

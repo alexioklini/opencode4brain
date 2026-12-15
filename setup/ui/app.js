@@ -145,6 +145,7 @@ function listen() {
     else if (ev.kind === 'wissen') { wissenEvent(); }
     else if (ev.kind === 'uebersetzungen') { ueEvent(); }
     else if (ev.kind === 'uezeigen') { go({ kind: 'uebersetzungen' }); }
+    else if (ev.kind === 'besprechung') { meetingEvent(ev.data); }
     else if (ev.kind === 'faehigkeiten') { faehEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'piimasked') { piiMaskedEvent(ev.data); }
@@ -457,6 +458,7 @@ function drawSide() {
   html += '<div class="item menu-item new-chat' + (isView('home') ? ' on' : '') + '" data-new role="button" tabindex="0">' + tile('plus', 'brand') +
     '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(lastPart(state.dir || state.home)) + '</span></span>' +
     '<button class="more-btn show" id="new-menu" title="Ordner wählen und weitere Möglichkeiten">' + icon('folder') + '</button></div>';
+  html += meetingSide(); // »Besprechung mitschreiben« (besprechung.js)
 
   var autos = state.autos ? sortedAutos() : [];
   var openAuto = state.open.auto || (searching && autos.length > 0);
@@ -522,6 +524,7 @@ function bindSide() {
   var list = $('side-list');
   bindGo(list);
   bindWissenSide(list);
+  bindMeetingSide(list);
   list.querySelectorAll('[data-toggle]').forEach(function (b) {
     b.onclick = function (ev) {
       ev.stopPropagation();
@@ -680,6 +683,7 @@ function drawPane() {
   else if (v.kind === 'skill') { $('main').innerHTML = skillPage(v.id); bindSkill(v.id); }
   else if (v.kind === 'connector') { $('main').innerHTML = connectorPage(v.id); bindConnector(v.id); }
   else if (v.kind === 'uebersetzungen') { $('main').innerHTML = uePage(); bindUe(); }
+  else if (v.kind === 'besprechung') { $('main').innerHTML = meetingPage(); bindMeetingPage(); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
@@ -2014,6 +2018,7 @@ loadAutos();
 loadLocal();
 loadWissen();
 loadUe();
+loadMeeting(state.view.kind === 'besprechung');
 loadSkills();
 loadConnectors();
 loadBoards();

@@ -80,3 +80,8 @@ func killGroup(cmd *exec.Cmd) {
 	kill.Run()
 	cmd.Process.Kill()
 }
+
+// detach: a program the app starts that is to outlive the call (Hex), without a window.
+func detach(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008 | 0x00000200} // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+}
