@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 157,
+  "serial": 158,
   "channel": "beta",
   "released": "2026-12-15",
   "setup": {
@@ -257,7 +257,7 @@
             "saga-3.5": {
               "name": "Saga 3.5",
               "limit": {
-                "context": 262144,
+                "context": 256000,
                 "output": 16384
               },
               "attachment": true,
@@ -273,7 +273,7 @@
             "ballad-4": {
               "name": "Ballad 4",
               "limit": {
-                "context": 262144,
+                "context": 256000,
                 "output": 16384
               },
               "attachment": true,
