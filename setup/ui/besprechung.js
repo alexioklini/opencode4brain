@@ -24,7 +24,8 @@ function meetingEvent(data) {
 
 // While it records: the time in the entry each second, the transcript on its page every 5 s.
 function meetingTick() {
-  var m = state.meeting, on = m && (m.state === 'recording' || m.state === 'saving');
+  // also while Hex or its model is still being prepared: the entry turns ready on its own
+  var m = state.meeting, on = m && (m.state === 'recording' || m.state === 'saving' || (m.available && !m.ready));
   if (on && !meetingTick.timer) {
     meetingTick.timer = setInterval(function () {
       var el = $('meeting-time');
@@ -71,7 +72,10 @@ function bindMeetingSide(root) {
     if (ev.target.closest('#meeting-stop')) return;
     var m = state.meeting;
     if (m.state === 'idle' && m.ready) meetingAsk();
-    else if (m.state === 'idle') toast('Die Spracherkennung wird noch vorbereitet – bitte etwas später noch einmal.');
+    else if (m.state === 'idle') loadMeeting(false).then(function (now) {
+      if (now && now.state === 'idle' && now.ready) meetingAsk();
+      else toast('Die Spracherkennung wird noch vorbereitet – bitte etwas später noch einmal.');
+    });
     else go({ kind: 'besprechung' });
   };
   item.onkeydown = function (ev) { if (ev.key === 'Enter') item.onclick(ev); };
