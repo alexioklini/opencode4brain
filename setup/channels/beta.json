@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 153,
+  "serial": 154,
   "channel": "beta",
   "released": "2026-12-15",
   "setup": {
@@ -284,6 +284,20 @@
                 "output": 0.6,
                 "cache_read": 0.015,
                 "cache_write": 0.15
+              }
+            },
+            "lyric-4": {
+              "name": "Lyric 4",
+              "limit": {
+                "context": 1048576,
+                "output": 32768
+              },
+              "id": "cortecs/qwen4-35b-a3b",
+              "cost": {
+                "input": 0.064,
+                "output": 0.386,
+                "cache_read": 0.0035,
+                "cache_write": 0.064
               }
             },
             "fable-5.2": {
