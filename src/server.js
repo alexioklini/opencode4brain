@@ -163,6 +163,15 @@ const plugin = {
         }
       })
     }
+    // The agent Chat asks before deleting or moving (manifest); its own work folder needs no question
+    // (programme.js progWorkAllowed). opencode turns a question into a refusal where nobody is present.
+    const programVars = zugVariables(process.env, os.homedir())
+    if (ctx.permission && typeof ctx.permission.hook === "function") {
+      await ctx.permission.hook("evaluate", async (input) => {
+        if (!input || input.action !== "shell" || input.effect !== "ask") return
+        if (progWorkAllowed(input, await chatFolder(input.sessionID), programVars)) input.effect = "allow"
+      })
+    }
     async function lockCheck(input) {
       const name = String((input && (input.tool || input.name)) || "")
       // Relative paths count against the chat's folder (asked from opencode once per session).

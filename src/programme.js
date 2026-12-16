@@ -205,3 +205,49 @@ function createProgrammeLock(deps) {
     },
   }
 }
+
+// ---- Deleting and moving in the chat's own work folder (beta 169) --------------------------------
+// The agent Chat asks before shell commands that delete or move (manifest, `permission.bash`, beta
+// 166). Beta 168's acceptance, both VMs: Rhapsody renamed its own helper script in
+// <chat>/.opencode/work with `mv` – the question waited, nobody answered, the chat hung. The model
+// tidies its own helper files there all the time; asking the user about them helps nobody. So
+// opencode's `permission` `evaluate` hook lets such a command through when every path it names lies
+// in the chat's work folder; anything else (a path outside, a variable or glob that cannot be
+// worked out, a `cd` in the same line, a command opencode could not take apart) keeps the question.
+
+const PROG_DELETE_MOVE = /^(rm|rmdir|unlink|mv|del|erase|rd|move|remove-item|move-item|ri|mi|rni)$/
+const PROG_CHANGE_DIR = /^(cd|pushd|popd|set-location|sl|chdir)$/
+
+/**
+ * One command of a shell line (as opencode passes it to the question): "work" when it only deletes or
+ * moves inside `<directory>/.opencode/work`, "other" when it neither deletes nor moves, "no" else.
+ */
+function progOwnWork(command, directory, vars) {
+  const words = [...String(command || "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3])
+  if (!words.length) return "other"
+  const name = progName(words[0])
+  if (PROG_CHANGE_DIR.test(name)) return "no"
+  if (!PROG_DELETE_MOVE.test(name)) return /(^|\s)-delete\b|\bgit\s+clean\b/i.test(command) ? "no" : "other"
+  const here = zugSame(directory)
+  if (!/^([a-z]:)?\//.test(here)) return "no"
+  const work = here + "/.opencode/work"
+  // flags (`-rf`, `-Recurse`, `-Path`, cmd's `/q`) are no paths
+  const paths = words.slice(1).filter((word) => !/^-/.test(word) && !/^\/[a-z]{1,2}$/i.test(word))
+  if (!paths.length) return "no"
+  for (const word of paths) {
+    if (/[`$%]|\$\(|^~[^/\\]/.test(zugExpand(zugSame(word), vars || {}))) return "no"
+    const path = zugResolve(zugExpand(zugSame(word), vars || {}), here)
+    if (!path.startsWith(work + "/")) return "no"
+  }
+  return "work"
+}
+
+/** opencode's question for a shell line: let it through when it only tidies the work folder. */
+function progWorkAllowed(input, directory, vars) {
+  if (!input || input.action !== "shell" || input.effect !== "ask" || !directory) return false
+  if (input.metadata && typeof input.metadata.reason === "string") return false
+  const resources = Array.isArray(input.resources) ? input.resources : []
+  if (!resources.length) return false
+  const kinds = resources.map((one) => progOwnWork(one, directory, vars))
+  return kinds.every((kind) => kind !== "no") && kinds.includes("work")
+}

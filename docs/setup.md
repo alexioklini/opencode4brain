@@ -804,7 +804,14 @@ seitdem vor Shell-Befehlen, die löschen oder verschieben: `rm`, `rmdir`, `unlin
 `del`, `erase`, `rd`, `move`, `Remove-Item`, `Move-Item`, `find … -delete`, `git clean`
 (`permission.bash` im Manifest: zuerst `"*": "allow"`, dann diese Muster mit `ask` – bei opencode
 gilt die letzte passende Regel). Der Chat hält an und zeigt opencodes Rückfrage (einmal, immer,
-ablehnen). Ein Sicherheitsgurt gegen Versehen, keine Sperre: Ein Skript, das selbst löscht
+ablehnen). **Seit Beta 169 (Plugin 0.26.2) nicht im eigenen Arbeitsordner:** Nennt ein solcher Befehl
+nur Pfade in `<Chat-Ordner>/.opencode/work` (Hilfsskripte und Zwischendateien des Modells), lässt das
+Plugin ihn ohne Rückfrage durch (opencodes Hook `permission` `evaluate`, `src/programme.js`
+`progWorkAllowed`). Ein Pfad außerhalb, eine Variable, ein `cd` in derselben Zeile oder ein Befehl,
+den opencode nicht zerlegen konnte, lässt die Rückfrage stehen. Anlass: Abnahme von Beta 168, beide
+VMs – Rhapsody benannte sein eigenes `inspect.py` mit `mv` um, die Rückfrage wartete, der Chat hing.
+Wo niemand vor dem Chat sitzt, macht opencode aus der Rückfrage eine Ablehnung (nichts hängt).
+Ein Sicherheitsgurt gegen Versehen, keine Sperre: Ein Skript, das selbst löscht
 (`python -c "os.remove(…)"`), fragt nicht. Nur `Chat`: spezialisierte Agenten, KI-Applikationen
 und alles, was ohne Nutzer läuft (Zeitpläne, »Automatisch aktualisieren«, zentrale Ausführung),
 bleiben ohne Rückfrage – dort säße niemand davor. Die festen Sperren des Plugins (Zugangsdaten,
