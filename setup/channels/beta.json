@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 166,
+  "serial": 167,
   "channel": "beta",
   "released": "2026-12-16",
   "setup": {
@@ -348,7 +348,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.25.3",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.26.0",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -393,11 +393,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.25.3": {
-        "file": "opencode4brain-0.25.3.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.25.3/opencode4brain-0.25.3.zip",
-        "sha256": "06fe1b9a59bce310d62c23bc6fecc07fa267298bdb6d5e60ab19919cd193863d",
-        "size": 1170769
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.26.0": {
+        "file": "opencode4brain-0.26.0.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.26.0/opencode4brain-0.26.0.zip",
+        "sha256": "a99fcab0f749bb93924dacabe21a695d00ec7c75649462d6d2b1849bc0139283",
+        "size": 1175559
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
         "file": "opencode-wiki-2.0.12.zip",
