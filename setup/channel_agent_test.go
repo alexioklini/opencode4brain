@@ -30,7 +30,7 @@ func TestBetaChannelChatAgentAndPlainModelNames(t *testing.T) {
 		Agent        map[string]struct {
 			Mode       string            `json:"mode"`
 			Hidden     bool              `json:"hidden"`
-			Permission map[string]string `json:"permission"`
+			Permission map[string]json.RawMessage `json:"permission"`
 		} `json:"agent"`
 		Plugins  []json.RawMessage `json:"plugins"`
 		Provider map[string]struct {
@@ -49,8 +49,13 @@ func TestBetaChannelChatAgentAndPlainModelNames(t *testing.T) {
 	if cfg.DefaultAgent != "Chat" {
 		t.Errorf("default_agent = %q, want Chat", cfg.DefaultAgent)
 	}
-	if c := cfg.Agent["Chat"]; c.Mode != "primary" || c.Hidden || c.Permission["question"] != "allow" {
+	if c := cfg.Agent["Chat"]; c.Mode != "primary" || c.Hidden || string(c.Permission["question"]) != `"allow"` {
 		t.Errorf("agent Chat = %+v", c)
+	}
+	// since beta 166 the agent Chat asks before deleting and moving: everything else first, then »ask«
+	var bash map[string]string
+	if err := json.Unmarshal(cfg.Agent["Chat"].Permission["bash"], &bash); err != nil || bash["*"] != "allow" || bash["rm *"] != "ask" || bash["mv *"] != "ask" || bash["*Remove-Item*"] != "ask" {
+		t.Errorf("agent Chat permission.bash = %v (%v)", bash, err)
 	}
 	if !cfg.Agent["build"].Hidden {
 		t.Error("build is not hidden")

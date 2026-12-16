@@ -63,6 +63,14 @@ func localCommand(e *env, o *options) int {
 		return exitProblem
 	}
 	switch args[0] {
+	case "board-refresh":
+		// the same as »agents board-refresh«; here the own agent is meant (with or without »local:«)
+		if !need(1) {
+			return exitProblem
+		}
+		inner := *o
+		inner.values = append([]string{"board-refresh", localPrefix + strings.TrimPrefix(args[1], localPrefix)}, args[2:]...)
+		return agentsCommand(e, &inner)
 	case "list":
 		return out(e.localOverview())
 	case "schema":
@@ -232,7 +240,33 @@ func localCommand(e *env, o *options) int {
 const localUsage = `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> [--note text]
   | offline <id> | delete <id> | restore <id> <version> | test <id> [--values werte.json]
   | exec-save <datei.json> | exec-delete <ausführung> | share <id> --to <Name> [--to <Name>] [--note text]
-  | board-preview <id> [--data <daten.json>]`
+  | board-preview <id> [--data <daten.json>] | board-refresh <id> [--execution <ausführung>]`
+
+// wantsHelp: --help, -h or help anywhere among the words of the command.
+func wantsHelp(o *options) bool {
+	if o.has("help") {
+		return true
+	}
+	for _, v := range o.values {
+		if v == "-h" || v == "help" {
+			return true
+		}
+	}
+	return false
+}
+
+// agentKey: an agent's name as written by the model, with or without »local:«. Without it, an own
+// agent of that id is meant when no agent of the router has it (the rule of »agents local show«).
+func (e *env) agentKey(id string) string {
+	id = strings.TrimSpace(id)
+	if strings.HasPrefix(id, localPrefix) {
+		return id
+	}
+	if d, err := e.readLocal(); err == nil && d.agent(id) != nil && e.routerOnly(id) == nil {
+		return localPrefix + id
+	}
+	return id
+}
 
 // routerOnly: the router agent of that id, if there is one.
 func (e *env) routerOnly(id string) *specialAgent {

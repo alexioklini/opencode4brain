@@ -690,6 +690,16 @@ func (e *env) reportRun(r agentRun) {
 // automations call run and exec; they wait for the session and record the run like the app).
 func agentsCommand(e *env, o *options) int {
 	usage := "brain-setup agents sync | run <id> | exec <ausführung> [--trigger schedule|event] | board-refresh <id> [--execution <ausführung>] | local …"
+	// Help is an answer, not a mistake (beta 170, win-test: the model asked `agents local --help`,
+	// `board-refresh --help`, `test --help`, got exit 1 each time and counted them as failures).
+	if wantsHelp(o) {
+		if len(o.values) > 0 && o.values[0] == "local" {
+			fmt.Fprintln(e.out, localUsage)
+		} else {
+			fmt.Fprintln(e.out, usage)
+		}
+		return exitOK
+	}
 	if len(o.values) == 0 {
 		fmt.Fprintln(e.out, usage)
 		return exitProblem
@@ -710,15 +720,16 @@ func agentsCommand(e *env, o *options) int {
 		var def *specialAgent
 		var values map[string]string
 		var err error
+		key := e.agentKey(o.values[1])
 		execution := strings.TrimSpace(o.last("execution"))
 		if execution != "" {
 			var x *localExecution
-			if x, def, err = e.executionAgent(execution); err == nil && x.Agent != o.values[1] {
+			if x, def, err = e.executionAgent(execution); err == nil && x.Agent != key {
 				err = fmt.Errorf("Die Ausführung gehört zu einem anderen Agenten")
 			} else if err == nil {
 				values = x.Values
 			}
-		} else if def, err = e.findAgent(o.values[1], false); err == nil {
+		} else if def, err = e.findAgent(key, false); err == nil {
 			values = def.Run.Values
 		}
 		if err != nil {

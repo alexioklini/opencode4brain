@@ -1179,8 +1179,11 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
   einen bestehenden, testet ihn und schaltet ihn erst nach Zustimmung live – über
   `brain-setup agents local list | schema | show <id> | save <datei.json> | copy <id> | live <id> --note …
   | offline | delete | restore <id> <version> | test <id> [--values werte.json] | exec-save <datei.json> | exec-delete <id>
-  | board-preview <id> [--data <daten.json>]`
-  (Antworten als JSON; dieselben Prüfungen wie im Fenster). `board-preview` prüft die Seite einer eigenen KI-Applikation
+  | board-preview <id> [--data <daten.json>] | board-refresh <id> [--execution <ausführung>]`
+  (Antworten als JSON; dieselben Prüfungen wie im Fenster). Seit 0.31.9 endet `--help`, `-h` oder `help`
+  an jeder Stelle mit Exit-Code 0 (vorher 1: Beta 170, das Modell zählte jede Hilfe als Fehlversuch), und
+  `board-refresh` nimmt den Namen einer eigenen KI-Applikation mit und ohne `local:` an, auch als
+  `agents local board-refresh <id>`. `board-preview` prüft die Seite einer eigenen KI-Applikation
   (und eine Datendatei) und lässt die laufende App sie als „Vorschau“ zeigen (14.4). Format und Prüfung von Ansichten
   kommen seit 4.3 allein aus dem Plugin `opencode-ansichten` (`ansichten.py schema|check`); `board-schema` und
   `board-check` gibt es nicht mehr. Einen im Chat gestarteten Testlauf

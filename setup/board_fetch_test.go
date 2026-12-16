@@ -404,3 +404,24 @@ func TestBoardFetchFromTheWindow(t *testing.T) {
 		t.Errorf("a chat was made:\n%s", calls)
 	}
 }
+
+// Beta 170, win-test: the model asked for help and named the app in three ways; help is an answer
+// (exit 0), and »agents board-refresh kredite«, »… local:kredite« and »agents local board-refresh
+// kredite« all refresh the own app.
+func TestBoardRefreshNamesAndHelp(t *testing.T) {
+	d, e := fetchDevice(t, fetchGood)
+	for _, args := range [][]string{
+		{"agents", "--help"}, {"agents", "local", "--help"}, {"agents", "local", "-h"},
+		{"agents", "local", "board-refresh", "--help"}, {"agents", "local", "test", "--help"}, {"agents", "board-refresh", "help"},
+	} {
+		d.expect(d.run(args...), exitOK)
+	}
+	d.expect(d.run("agents", "board-refresh", "kredite"), exitOK)
+	d.expect(d.run("agents", "local", "board-refresh", "kredite"), exitOK)
+	d.expect(d.run("agents", "local", "board-refresh", "local:kredite"), exitOK)
+	if states := e.boardStates("local:kredite"); len(states) != 3 {
+		t.Fatalf("three refreshes, states: %d", len(states))
+	}
+	d.expect(d.run("agents", "board-refresh", "gibt-es-nicht"), exitProblem)
+	d.expect(d.run("agents", "local"), exitProblem)
+}
