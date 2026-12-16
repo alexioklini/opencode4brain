@@ -163,13 +163,36 @@ const plugin = {
         }
       })
     }
-    // The agent Chat asks before deleting or moving (manifest); its own work folder needs no question
-    // (programme.js progWorkAllowed). opencode turns a question into a refusal where nobody is present.
+    // The agent Chat asks before deleting or moving (manifest); where nothing can be lost the question
+    // becomes »allow«, what would be lost goes into the Brain wastebasket first (rueckfrage.js,
+    // docs/plan-rueckfragen.md). opencode turns a question into a refusal where nobody is present.
     const programVars = zugVariables(process.env, os.homedir())
+    const wastebasket = path.join(os.homedir(), ".brain-setup", RUE_BIN).replace(/\\/g, "/")
+    try { rueTidy(fs, wastebasket) } catch {}
+    const ownPlaces = [os.tmpdir(), "/tmp", "/private/tmp", process.env.TEMP, process.env.TMP,
+      ...postPlaces({ env: process.env, home: os.homedir() }).results].filter(Boolean).map((one) => zugSame(fs.existsSync(one) ? safeReal(one) : one))
+    function safeReal(one) { try { return fs.realpathSync(one) } catch { return one } }
+    const chatStart = new Map()
+    async function chatSince(sessionID) {
+      if (!sessionID) return 0
+      if (chatStart.has(sessionID)) return chatStart.get(sessionID)
+      let since = 0
+      try {
+        const session = await ctx.session.get({ sessionID })
+        since = Number(session && session.time && session.time.created) || 0
+      } catch {}
+      if (chatStart.size > 500) chatStart.clear()
+      chatStart.set(sessionID, since)
+      return since
+    }
     if (ctx.permission && typeof ctx.permission.hook === "function") {
       await ctx.permission.hook("evaluate", async (input) => {
         if (!input || input.action !== "shell" || input.effect !== "ask") return
-        if (progWorkAllowed(input, await chatFolder(input.sessionID), programVars)) input.effect = "allow"
+        const windows = process.platform === "win32"
+        const decision = rueDecide(input, { directory: await chatFolder(input.sessionID), vars: programVars, fs, windows, places: ownPlaces, since: await chatSince(input.sessionID) })
+        if (!decision) return
+        if (decision.backup.length && !rueKeep(decision.backup, { fs, root: wastebasket, windows, sessionID: input.sessionID, command: (input.resources || []).join(" ; ") })) return
+        input.effect = "allow"
       })
     }
     async function lockCheck(input) {

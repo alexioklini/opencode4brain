@@ -1,0 +1,87 @@
+# Plan: Rückfragen und Sperren über opencodes Berechtigungs-Hook
+
+Stand 16.12.2026, Betreiber-Auftrag: »den Hook generell für alle Sperren als Prüfung und Minimierung der
+Rückfragen oder automatischen Sperren nutzen – Plan, wo maximale Nutzung Sinn macht«.
+
+## Was der Hook kann
+
+opencode 2.5.1 ruft vor jeder Berechtigungsprüfung `permission` `evaluate` der Plugins auf, mit
+`sessionID`, `agent`, `action`, `resources`, `metadata` und der Entscheidung der Regeln (`effect`:
+allow, ask, deny). Das Plugin darf `effect` und `message` ändern. Gilt schon eine Regel aus der
+Konfiguration »deny«, kommt der Hook nicht mehr dran.
+
+| `action` | Wann | `resources` |
+|---|---|---|
+| `shell` | jeder Shell-Befehl | die **einzelnen Befehle**, von opencode zerlegt; scheitert das Zerlegen: die ganze Zeile plus `metadata.reason` |
+| `read` | read, grep, glob, list | Pfade/Muster |
+| `edit` | write, edit, apply_patch | Pfade |
+| `external_directory` | ein Pfad außerhalb des Projekts (auch aus Shell-Befehlen) | Ordner, von opencode aufgelöst |
+| `webfetch`, `subagent`, `question`, MCP-Ressourcen | … | … |
+
+Nicht im Hook: der Code-Modus (`execute`) und Aufrufe von MCP-Werkzeugen (Konnektoren). Sitzt niemand vor
+dem Chat (Zeitplan, KI-Applikation, `opencode run`), macht opencode aus »ask« selbst ein »deny« –
+nichts hängt.
+
+## Stufe 1 – Rückfragen vermeiden, wo nichts verloren gehen kann (Plugin 0.26.2/0.27.0)
+
+Der Agent Chat fragt vor Löschen und Verschieben (Manifest, Beta 166). Der Hook lässt durch:
+
+1. **Arbeitsordner** `<Chat>/.opencode/work` – erledigt in 0.26.2 (Beta 169).
+2. **Vom Chat angelegte Dateien**: eine Datei (oder ein Ordner), die erst nach Beginn des Chats entstand
+   (Entstehungszeit des Dateisystems), egal ob durch `write` oder ein Skript. Grenze: Legt der Nutzer
+   während des Chats selbst eine Datei an, zählt sie mit.
+3. **Ordner der Werkzeuge**: alles unter `<Chat>/.opencode` (Arbeitsordner, Textfassungen der
+   Office-Dateien), der Temp-Ordner des Systems (`/tmp`, `%TEMP%`), die Ergebnisse von brain-mail.
+4. **Leere Ordner** (`rmdir`, `rd`, `Remove-Item` auf einen leeren Ordner).
+5. **Verschieben ohne Verlust**: `mv`/`move`/`Move-Item`, wenn das Ziel noch nicht existiert – der
+   Inhalt bleibt erhalten, nur der Ort ändert sich.
+6. **Mit Sicherung**: alles Übrige, was gelöscht oder überschrieben würde, kopiert das Plugin vorher in
+   den **Brain-Papierkorb** `~/.brain-setup/papierkorb/<Datum>/<Zeit>-<n>/…` (mit `liste.json`: woher,
+   wann, welcher Chat, welcher Befehl) und lässt den Befehl dann ohne Rückfrage zu. Bis 500 MB und
+   5000 Dateien je Befehl; mehr, ein nicht auflösbares Muster oder eine Variable → Rückfrage bleibt.
+   Der Papierkorb hält 30 Tage (das Plugin räumt beim Start auf).
+
+Bleibt eine Rückfrage, dann nur noch für: Befehle, die opencode nicht zerlegen konnte, `cd` in derselben
+Zeile, Variablen und Muster über mehrere Ordner, sehr große Löschungen, `find … -delete`, `git clean`.
+
+## Stufe 2 – Sperren genauer machen (Plugin 0.27.x)
+
+Die drei harten Sperren (Zugangsdaten `zugang.js`, Mail und Kalender `postfach.js`, Programme
+`programme.js`) prüfen heute den Text des Aufrufs in `tool` `execute.before`. Der Hook bekommt dieselben
+Aufrufe schon **zerlegt** (Einzelbefehle, aufgelöste Ordner aus `external_directory`):
+
+- **Zusätzlich im Hook prüfen und dort ablehnen** (`effect = "deny"`, `message` = der Sperrtext): das
+  Modell bekommt die Ablehnung als Berechtigungsentscheidung, nicht als Werkzeugfehler. Gleich wirksam,
+  sauberer im Chat.
+- **Fehlalarme senken**: Ein Wort, das nur in einem Text-Argument steht (`echo "ssh und schtasks"`), ist
+  in opencodes Zerlegung kein Programm. Wenn der Hook einen Befehl vollständig zerlegt gesehen und
+  freigegeben hat, darf `execute.before` für denselben Aufruf die reine Wortsuche auslassen
+  (Programm-Sperre, Mail-Sperre); Base64, Escapes und Skriptinhalte prüft `execute.before` weiter.
+- **`execute.before` bleibt die Mauer**: für den Code-Modus, MCP-Werkzeuge, Befehle, die opencode nicht
+  zerlegen konnte (`metadata.reason`), und als Rückfall, falls eine opencode-Version den Hook nicht
+  mehr ruft.
+
+## Stufe 3 – Sperre wird Rückfrage, wo ein Mensch da ist (prüfen, dann entscheiden)
+
+- **Mail und Kalender im Chat ausgeschaltet**: statt der Ablehnung »… ausgeschaltet – der Nutzer kann
+  es oben einschalten« eine Rückfrage »Mail und Kalender für diesen Chat einschalten?«; »Erlauben«
+  schaltet den Skill für den Chat ein. Ohne Nutzer bleibt die Ablehnung.
+- **Wissen ausgeschaltet** genauso.
+- Voraussetzung: opencodes Rückfrage zeigt `message` im Brain-Agent-Fenster verständlich an und das
+  Plugin erfährt die Antwort (Ereignis `permission` replied). Erst auf einer VM ansehen.
+
+## Nicht sinnvoll
+
+- **Programm-Sperre und Zugangsdaten als Rückfrage**: bleiben hart. Ein Klick darf IT-Sperren nicht
+  aufheben.
+- **Lesen außerhalb des Chat-Ordners nachfragen** (`external_directory: ask`): bringt Rückfragen bei
+  jedem Skill-Aufruf, schützt nichts, was die Sperren nicht schon schützen.
+- **Webabruf, Subagenten, Rückfragen des Modells** (`question`): dort gibt es nichts zu minimieren.
+- **Agenten ohne Nutzer**: bekommen keine `ask`-Regeln; der Hook ändert für sie nichts.
+
+## Reihenfolge
+
+1. Stufe 1 (Punkte 2–6) → Plugin 0.27.0, Beta 170, Abnahme beider VMs.
+2. Stufe 2 → eigene Beta, Messung der Fehlalarme vorher/nachher an der Kurzabnahme.
+3. Stufe 3 → erst Rückfrage-Ansicht auf einer VM prüfen, dann Betreiber-Entscheidung.
+4. Später in Brain Setup: Seite »Papierkorb« zum Wiederherstellen (bis dahin liegt alles als Ordner da).

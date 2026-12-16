@@ -811,6 +811,16 @@ Plugin ihn ohne Rückfrage durch (opencodes Hook `permission` `evaluate`, `src/p
 den opencode nicht zerlegen konnte, lässt die Rückfrage stehen. Anlass: Abnahme von Beta 168, beide
 VMs – Rhapsody benannte sein eigenes `inspect.py` mit `mv` um, die Rückfrage wartete, der Chat hing.
 Wo niemand vor dem Chat sitzt, macht opencode aus der Rückfrage eine Ablehnung (nichts hängt).
+**Seit Beta 170 (Plugin 0.27.0, `src/rueckfrage.js`, Plan: [plan-rueckfragen.md](plan-rueckfragen.md))**
+fragt der Chat nur noch, wenn etwas verloren gehen könnte und sich das nicht sichern lässt. Ohne
+Rückfrage gehen durch: alles unter `<Chat>/.opencode`, im Temp-Ordner und in den Ergebnissen von
+brain-mail; was erst nach Beginn des Chats entstand; `rmdir` auf leere Ordner; Verschieben an einen
+freien Ort. Alles Übrige, was gelöscht oder überschrieben würde, kopiert das Plugin zuerst in den
+**Brain-Papierkorb** `~/.brain-setup/papierkorb/<Datum>/<Zeit>-<n>/` (mit `liste.json`: Ort, Zeit, Chat,
+Befehl; Dateinamen in ihrer Schreibweise) und lässt den Befehl dann zu – bis 500 MB und 5000 Dateien
+je Befehl, 30 Tage aufbewahrt. Gefragt wird noch bei: Zeilen, die opencode nicht zerlegen konnte,
+`cd` in derselben Zeile, Variablen, Mustern über mehrere Ordner, mehr als den Grenzen, `find -delete`,
+`git clean`, mehreren Quellen in eine Datei.
 Ein Sicherheitsgurt gegen Versehen, keine Sperre: Ein Skript, das selbst löscht
 (`python -c "os.remove(…)"`), fragt nicht. Nur `Chat`: spezialisierte Agenten, KI-Applikationen
 und alles, was ohne Nutzer läuft (Zeitpläne, »Automatisch aktualisieren«, zentrale Ausführung),

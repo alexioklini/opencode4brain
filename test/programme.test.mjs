@@ -10,7 +10,7 @@ import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
 const lib = vm.runInNewContext(read("zugang.js") + "\n" + read("postfach.js") + "\n" + read("programme.js") +
-  "\n({ progReason, progInShell, progInScript, progWorkAllowed, zugVariables, PROG_REFUSAL })", { Buffer })
+  "\n({ progReason, progInShell, progInScript, zugVariables, PROG_REFUSAL })", { Buffer })
 
 const WIN_HOME = "C:\\Users\\anna"
 const winVars = lib.zugVariables({ USERPROFILE: WIN_HOME }, WIN_HOME)
@@ -111,40 +111,3 @@ test("every script of our own skills runs", () => {
   assert.deepEqual(locked.map((file) => path.relative(root, file)), [])
 })
 
-test("deleting and moving only in the chat's work folder needs no question", () => {
-  const MAC = "/Users/anna/Projekt"
-  const macVars = lib.zugVariables({}, "/Users/anna")
-  const ask = (resources, directory = MAC, extra = {}) => lib.progWorkAllowed({ action: "shell", effect: "ask", resources, ...extra }, directory, macVars)
-  const W = MAC + "/.opencode/work/ses_1"
-  // the beta 168 case: the model renames its own helper script
-  assert.equal(ask([`mv ${W}/inspect.py ${W}/check_xlsx.py`]), true)
-  assert.equal(ask([`rm -f ${W}/inspect.py`, "ls -la"]), true)
-  assert.equal(ask([`rm -rf ${W}/tmp`]), true)
-  assert.equal(ask([`rm .opencode/work/ses_1/a.txt`]), true)
-  assert.equal(ask([`rm "${W}/a b.txt"`]), true)
-  assert.equal(ask([`rm ${W}/*.tmp`]), true)
-  // the question stays
-  assert.equal(ask([`rm ${MAC}/Bericht.docx`]), false)
-  assert.equal(ask([`mv ${W}/a.txt ${MAC}/a.txt`]), false)
-  assert.equal(ask([`mv ${MAC}/Bericht.docx ${W}/x`]), false)
-  assert.equal(ask([`rm -rf ${W}/../../..`]), false)
-  assert.equal(ask([`rm -rf ~/Documents ${W}/x`]), false)
-  assert.equal(ask([`rm ${MAC}/.opencode/work`]), false)
-  assert.equal(ask([`rm $TARGET/x`]), false)
-  assert.equal(ask([`rm ${W}/$(cat list)`]), false)
-  assert.equal(ask([`cd ${W}`, "rm a.txt"]), false)
-  assert.equal(ask(["rm"]), false)
-  assert.equal(ask([`find ${W} -delete`]), false)
-  assert.equal(ask([`rm ${W}/a`], MAC, { metadata: { reason: "eval" } }), false)
-  assert.equal(ask([`rm ${W}/a`], ""), false)
-  assert.equal(lib.progWorkAllowed({ action: "shell", effect: "allow", resources: [`rm ${W}/a`] }, MAC, macVars), false)
-  // Windows: PowerShell and cmd, both slashes, Git Bash spelling
-  const WIN = "C:\\Users\\Public\\abn\\arbeit"
-  const winVars = lib.zugVariables({ USERPROFILE: "C:\\Users\\anna" }, "C:\\Users\\anna")
-  const win = (resources) => lib.progWorkAllowed({ action: "shell", effect: "ask", resources }, WIN, winVars)
-  assert.equal(win(['mv "C:/Users/Public/abn/arbeit/.opencode/work/ses_2/inspect.py" "C:/Users/Public/abn/arbeit/.opencode/work/ses_2/xl.py"']), true)
-  assert.equal(win(["Remove-Item -Path C:\\Users\\Public\\abn\\arbeit\\.opencode\\work\\ses_2\\a.txt -Force"]), true)
-  assert.equal(win(["del /q /c/users/public/abn/arbeit/.opencode/work/ses_2/a.txt"]), true)
-  assert.equal(win(["Remove-Item -Recurse C:\\Users\\anna\\Documents"]), false)
-  assert.equal(win(["del %USERPROFILE%\\x.txt"]), false)
-})
