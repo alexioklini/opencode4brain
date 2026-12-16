@@ -254,6 +254,24 @@ func (a *appServer) staleProblem(now time.Time) bool {
 	return true
 }
 
+// refreshCosts asks the router for the costs again, without the rest of a check: the settings
+// page calls it when it opens (costs per person, beta 164: right after a start the card showed
+// 0 for half an hour, because the costs were only asked at the start and every 30 minutes).
+func (a *appServer) refreshCosts() *deviceStatus {
+	s := a.current()
+	if s == nil || s.manifest == nil {
+		return s
+	}
+	c, cerr := a.newEnv(io.Discard).fetchCosts(s.manifest)
+	a.mu.Lock()
+	next := *a.status
+	next.Costs, next.CostsError = c, cerr
+	a.status = &next
+	a.mu.Unlock()
+	a.broadcast(event{"status", &next})
+	return &next
+}
+
 func (a *appServer) current() *deviceStatus {
 	a.mu.Lock()
 	s := a.status
@@ -390,6 +408,8 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/")
 	if r.Method == "GET" {
 		switch path {
+		case "costs":
+			answer(w, 200, a.refreshCosts())
 		case "status":
 			if r.URL.Query().Get("refresh") != "" {
 				answer(w, 200, a.refresh())

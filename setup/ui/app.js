@@ -238,7 +238,14 @@ function render() {
     setTimeout(setupWizard, 50);
   }
   var kind = state.view.kind;
-  if (kind === 'settings') $('main').innerHTML = pageHead('Einstellungen', '') + settingsView(s);
+  if (kind === 'settings') {
+    $('main').innerHTML = pageHead('Einstellungen', '') + settingsView(s);
+    // the costs fresh when the page opens, at most once a minute (the status brings them back)
+    if (!render.costsAt || Date.now() - render.costsAt > 60000) {
+      render.costsAt = Date.now();
+      api('GET', 'costs').catch(function () {});
+    }
+  }
   else if (kind === 'admin') {
     if (unlocked()) $('main').innerHTML = pageHead('Admin', '') + adminView(s);
     else {

@@ -989,7 +989,11 @@ jeder Anfrage. Die Abfrage der Kosten nennt den Nutzerschlüssel (`usage.userKey
 bekommt nur die eigenen Anfragen – die Karte heißt dann **„Meine Kosten“**. Ein unbekannter
 Nutzerschlüssel gibt „Kosten nicht abrufbar“ statt der Kosten aller. Die eigenen Kosten zählen ab
 der Umstellung; ältere Anfragen haben keine Person. Als Admin zeigt die Router-Seite „Nutzer“
-Anfragen und Kosten je Person (30 Tage).
+Anfragen und Kosten je Person (30 Tage). Seit 0.31.8 holt die Seite „Einstellungen“ die Kosten beim
+Öffnen neu (höchstens einmal je Minute, `GET /api/costs`); bis dahin galten die Werte vom Start der
+App oder der letzten Prüfung (alle 30 Minuten) – direkt nach dem Update auf Beta 164 stand deshalb
+bis zu einer halben Stunde überall 0. Noch ohne Person: die Texterkennung des Übersetzungs-Skills
+(`ue_ocr.py`).
 
 ## 13. Der Update-Dienst
 
