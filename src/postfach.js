@@ -135,6 +135,17 @@ function postUnescaped(text) {
     .replace(/\$'([^']*)'/g, "$1")
 }
 
+/**
+ * A file a command runs, without its whole-line comments (`#`, `//`, `::`): a comment
+ * never runs. Beta 158 (ansichten, both VMs): every run of the skill's own ansichten.py was refused
+ * because a comment in it names »EventKit«. A comment after code on the same line stays (a `#` in a
+ * string would otherwise hide the rest of the line); no `'` or `rem` (a Python line may start with a
+ * string, a shell line with a command rem).
+ */
+function postWithoutComments(text) {
+  return String(text || "").split("\n").filter((line) => !/^\s*(#|\/\/|::)/.test(line)).join("\n")
+}
+
 /** Does this text drive or read mail or calendar? `strongOnly`: only the unambiguous patterns. */
 function postMatches(text, strongOnly) {
   const plain = String(text || "")
@@ -250,7 +261,7 @@ function postReason(tool, args, o) {
       for (const word of words.slice(0, 40)) {
         let text = null
         try { text = readFile(word) } catch {}
-        if (typeof text === "string" && text.length <= POST_FILE_MAX) raw.push(text)
+        if (typeof text === "string" && text.length <= POST_FILE_MAX) raw.push(postWithoutComments(text))
       }
     }
   } else if (ZUG_READ_TOOLS.includes(name) || ZUG_WRITE_TOOLS.includes(name)) {

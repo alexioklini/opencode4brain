@@ -127,6 +127,19 @@ test("scripts the model writes and runs are looked at", () => {
   assert.ok(win("bash", { command: "cscript //nologo x.txt" }, false, (file) => winFiles[file] ?? null))
 })
 
+test("a script that only names mail in a comment runs; real code after a comment is refused", () => {
+  // beta 158, ansichten on both VMs: the skill's own ansichten.py names »EventKit« in a comment
+  const skript = HOME + "/.config/opencode/skills/brain-ansichten/scripts/ansichten.py"
+  const echt = fs.readFileSync(new URL("../ansichten/skills/brain-ansichten/scripts/ansichten.py", import.meta.url), "utf8")
+  const files = { [skript.toLowerCase()]: echt, [WORK.toLowerCase() + "/k.py"]: "# EventKit only in a comment\n  // Outlook.Application\nimport EventKit\n" }
+  const readFile = (file) => files[file] ?? null
+  assert.equal(mac("bash", { command: "python3 " + skript + " check ansicht.json" }, false, readFile), null)
+  assert.equal(mac("bash", { command: "python3 - <<'EOF'\nprint(open('" + skript + "').read()[:80])\nEOF" }, false, readFile), null)
+  assert.ok(mac("bash", { command: "python3 k.py" }, false, readFile), "code after the comment still counts")
+  const winFiles = { "c:/users/anna/documents/projekt/x.py": "x = f(\n  'Outlook.Application')" }
+  assert.ok(win("bash", { command: "python x.py" }, false, (file) => winFiles[file] ?? null), "a line that starts with a string is no comment")
+})
+
 test("no false alarms: documents about Outlook, other COM, other AppleScript, the user's files", () => {
   allowed(win, "write", { filePath: WIN_WORK + "\\notiz.md", content: "Outlook ist das Mailprogramm der Bank. Die PST-Datei liegt im Archiv; MAPI und Microsoft Outlook sind Begriffe." })
   allowed(mac, "write", { filePath: WORK + "/bericht.md", content: "Die Redemption der Anleihe am 1.3.; tell application Mail ist AppleScript; Kalender und Mail im Team." })

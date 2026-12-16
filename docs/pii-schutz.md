@@ -362,7 +362,9 @@ davon, ob der Skill an ist:
   Escapes (`\155\141\151\154`, `\x4d`, `$'…'`, `[char]79`, `$(printf 'm%s' ail)`); Pfade wie bei der
   Sperre für Zugangsdaten (auch `read`, `glob`, `list`, Muster mit `*`, eine Suche durch einen Ordner
   darüber). Startet ein Befehl eine Datei (`osascript notiz.txt`, `iex (gc x.txt)`, `cscript x.vbs`,
-  `python x.py`), wird die Datei mitgelesen.
+  `python x.py`), wird die Datei mitgelesen – ohne ihre reinen Kommentarzeilen (`#`, `//`, `::`; ab
+  Plugin 0.25.3): Beta 158 sperrte jeden Aufruf des Skripts `ansichten.py`, weil ein Kommentar darin
+  »EventKit« nennt. Ein Kommentar hinter Code in derselben Zeile zählt weiter mit.
 - Schreibt das Modell ein Skript (`.ps1`, `.py`, `.applescript`, `.vbs`, `.sh` …), gilt die ganze
   Liste für seinen Inhalt; ein Dokument (`.md`, `.txt`, `.docx` …), das Outlook, MAPI oder
   `~/Library/Mail` nur erwähnt, wird geschrieben – dort zählen nur eindeutige Aufrufe wie

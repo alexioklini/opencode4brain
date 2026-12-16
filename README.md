@@ -540,7 +540,9 @@ Where the model puts files, told to it with every request, also to a local model
   JXA `Application('Mail')`, EventKit, `icalBuddy`, `~/Library/Mail`, `~/Library/Calendars`, the
   Group Container of Outlook) – whether the skill mail-kalender is on or not. Looked at like the
   login-data lock, plus the text without quotes, `+`, `&`, backticks and carets, base64 blobs
-  (`-EncodedCommand`), and a file a command runs; a document that only mentions Outlook is written.
+  (`-EncodedCommand`), and a file a command runs (since 0.25.3 without its whole-line comments `#`,
+  `//`, `::` – beta 158 refused every run of the skill's own `ansichten.py`, whose comment names
+  EventKit); a document that only mentions Outlook is written.
   brain-mail itself and its results run only while the skill is on in the chat (the session's
   rules, else `opencode.json`); otherwise the model reads »Mail und Kalender ist in diesem Chat
   ausgeschaltet – der Nutzer kann es oben im Chat einschalten« and is told to try no other way.
