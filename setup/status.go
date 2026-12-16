@@ -74,6 +74,9 @@ type costs struct {
 	Currency string                `json:"currency"`
 	Periods  map[string]costPeriod `json:"periods"`
 	Complete bool                  `json:"complete"`
+	// Budget: the key's budget and this person's guide (router 0.1.313, key_budget.py), passed on
+	// to the window as it comes.
+	Budget json.RawMessage `json:"budget,omitempty"`
 }
 
 type userInfo struct {

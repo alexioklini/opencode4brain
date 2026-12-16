@@ -35,7 +35,7 @@ func newFakeServices(t *testing.T) *fakeServices {
 			f.mu.Lock()
 			f.query = r.URL.RawQuery
 			f.mu.Unlock()
-			fmt.Fprint(w, `{"key":{"name":"anna-laptop"},"currency":"USD","complete":true,"periods":{"today":{"requests":3,"cost_usd":1.25},"week":{"cost_usd":2},"last_7_days":{"cost_usd":3},"last_30_days":{"requests":40,"cost_usd":12.5}}}`)
+			fmt.Fprint(w, `{"key":{"name":"anna-laptop"},"currency":"USD","complete":true,"periods":{"today":{"requests":3,"cost_usd":1.25},"week":{"cost_usd":2},"last_7_days":{"cost_usd":3},"last_30_days":{"requests":40,"cost_usd":12.5}},"budget":{"state":"running","per_working_day_eur":1.34}}`)
 		case "/v1/devices/report":
 			body, _ := io.ReadAll(r.Body)
 			f.mu.Lock()
@@ -101,6 +101,9 @@ func TestStatusCostsUserAndReport(t *testing.T) {
 	}
 	if s.User == nil || s.User.DisplayName != "Anna Berger" || len(s.User.Teams) != 1 {
 		t.Errorf("user: %+v", s.User)
+	}
+	if s.Costs == nil || !strings.Contains(string(s.Costs.Budget), `"per_working_day_eur":1.34`) {
+		t.Errorf("budget not passed on to the window: %+v", s.Costs)
 	}
 	if s.Costs == nil || s.Costs.Periods["today"].CostUSD != 1.25 || s.Costs.Periods["last_30_days"].Requests != 40 {
 		t.Errorf("costs: %+v %s", s.Costs, s.CostsError)

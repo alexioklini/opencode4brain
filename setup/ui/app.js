@@ -1347,11 +1347,19 @@ function settingsView(s) {
   var head = HEAD[s.overall] || HEAD.problem;
   return '<div class="grid"><section class="card span2 hero state-' + esc(s.overall) + '"><div class="hero-icon">' + icon(head[0]) + '</div>' +
     '<div class="hero-text"><div class="hero-title">' + esc(s.overall === 'setup' ? head[1] : (s.headline || head[1])) + '</div>' +
-    '<div class="hero-sub">' + esc(userSub(s)) + '</div></div></section>' +
+    '<div class="hero-sub">' + esc(userSub(s)) + '</div></div>' + userUpdateButton(s) + '</section>' +
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
     }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + schemeCard() + '</div>';
+}
+
+// »Aktualisieren« for everyone (since 0.32.1): the update service brings in the signed manifest, no
+// admin key (updateByService). Only with the service running and the device set up.
+function userUpdateButton(s) {
+  if (!s.agent_running || !s.cli || !s.cli.installed || s.overall === 'setup' || s.overall === 'busy') return '';
+  var wanted = (s.deviations || []).length > 0;
+  return '<div class="hero-actions"><button class="btn' + (wanted ? ' btn-primary' : '') + '" data-act="update">' + icon('download') + 'Aktualisieren</button></div>';
 }
 
 // [ok (true | 'warn' | false), text, detail]
@@ -1525,17 +1533,40 @@ function bindHero() {
   });
 }
 
+// The budget (router key_budget.py): what one may really spend per working day – what is left,
+// divided by the working days left and the people really using it – and where one stands.
+var euro = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' });
+function budgetLine(me) {
+  if (!me) return '';
+  var share = me.guide_eur > 0 ? me.spent_eur / me.guide_eur : 0;
+  var cls = share > 1 ? ' over' : share > 0.8 ? ' near' : '';
+  return '<div class="budget-row"><span>Richtwert ' + euro.format(me.guide_eur) + '</span>' +
+    '<div class="budget-bar' + cls + '"><i style="width:' + Math.min(100, Math.round(share * 100)) + '%"></i></div></div>';
+}
+function budgetTeam(b) {
+  if (!b) return '';
+  if (b.state === 'not_started') return '<div class="muted budget-team">Budget beginnt am ' + esc(budgetDay(b.start)) + '.</div>';
+  if (b.state === 'over') return '<div class="muted budget-team">Der Budget-Zeitraum ist vorbei.</div>';
+  var plan = b.budget_used > b.time_used + 0.05 ? 'über Plan' : b.budget_used < b.time_used - 0.05 ? 'unter Plan' : 'im Plan';
+  return '<div class="budget-team"><b>' + euro.format(b.per_working_day_eur) + '</b> stehen dir je Arbeitstag zur Verfügung.' +
+    '<div class="muted">Team: ' + euro.format(b.spent_eur) + ' von ' + euro.format(b.amount_eur) + ' verbraucht, ' +
+    Math.round(b.time_used * 100) + ' % der Zeit vorbei – ' + plan + '. Noch ' + b.working_days_left + ' Arbeitstage bis ' + esc(budgetDay(b.end)) + '.</div></div>';
+}
+function budgetDay(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : iso; }
+
 function costsCard(s) {
   var body;
   if (s.costs && s.costs.periods) {
-    var p = s.costs.periods;
-    var tile = function (label, x) {
+    var p = s.costs.periods, b = s.costs.budget, me = b && b.state === 'running' ? b.me : null;
+    var tile = function (label, x, name) {
       x = x || {};
-      return '<div class="tile"><div class="tile-label">' + label + '</div><div class="tile-value">' + money(x.cost_usd) + '</div>' +
-        '<div class="tile-sub">' + num.format(x.requests || 0) + ' Anfragen · ' + tokens((x.input_tokens || 0) + (x.output_tokens || 0)) + ' Tokens</div></div>';
+      var mine = me && me[name];
+      return '<div class="tile"><div class="tile-label">' + label + '</div><div class="tile-value">' + (mine ? euro.format(mine.spent_eur) : money(x.cost_usd)) + '</div>' +
+        '<div class="tile-sub">' + num.format(x.requests || 0) + ' Anfragen · ' + tokens((x.input_tokens || 0) + (x.output_tokens || 0)) + ' Tokens</div>' +
+        budgetLine(mine) + '</div>';
     };
-    body = '<div class="tiles">' + tile('Heute', p.today) + tile('Diese Woche', p.week) + tile('Letzte 7 Tage', p.last_7_days) +
-      tile('Letzte 30 Tage', p.last_30_days) + '</div>';
+    body = '<div class="tiles">' + tile('Heute', p.today, 'today') + tile('Diese Woche', p.week, 'week') + tile('Letzte 7 Tage', p.last_7_days, 'last_7_days') +
+      tile('Letzte 30 Tage', p.last_30_days, 'last_30_days') + '</div>' + (s.costs.scope === 'user' ? budgetTeam(b) : '');
   } else {
     body = '<div class="muted">' + (s.costs_error ? 'Kosten nicht abrufbar: ' + esc(s.costs_error) : 'Noch keine Kostenangaben.') + '</div>';
   }

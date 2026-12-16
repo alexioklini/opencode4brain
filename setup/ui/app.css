@@ -925,3 +925,11 @@ tr.w-r:hover td { background: var(--hover); }
 .meeting-line { line-height: 1.55; }
 .meeting-who { font-weight: 600; font-size: 12.5px; margin-bottom: 2px; }
 .meeting-line.me .meeting-who { color: var(--muted); }
+/* budget in »Meine Kosten« (router key_budget.py) */
+.budget-row { margin-top: 8px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.budget-bar { height: 5px; border-radius: 3px; background: var(--line, rgba(127,127,127,.2)); margin-top: 3px; overflow: hidden; }
+.budget-bar i { display: block; height: 100%; background: var(--ok); border-radius: 3px; }
+.budget-bar.near i { background: var(--warn); }
+.budget-bar.over i { background: var(--err); }
+.budget-team { margin-top: 12px; font-size: 13px; }
+.budget-team .muted { font-size: 12px; margin-top: 2px; }

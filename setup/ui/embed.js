@@ -147,17 +147,41 @@
   // opens again stays open (a part is closed only once; opencode keeps that per part). The parts:
   // <div data-component="reasoning-part"> with a Kobalte collapsible whose trigger has aria-expanded.
   // An element drawn anew (the timeline is virtual, scrolled back) counts as new.
+  // The newest is the thinking in the timeline's highest row (`data-index`, opencode's virtual list
+  // numbers its rows in order), not the last one drawn: scrolled back, the newest answer is not drawn
+  // and the last drawn thinking would stay open (win-test beta 173). Per chat (the address).
   var thinkingDone = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var newestRow = -1, newestChat = '';
+  function thinkingRow(part) {
+    var row = part.closest('[data-index]');
+    var n = row ? Number(row.getAttribute('data-index')) : NaN;
+    return isNaN(n) ? -1 : n;
+  }
   function closeEarlierThinking(all) {
     if (!window.brainThinkingCurrent || !thinkingDone) return;
+    if (newestChat !== location.pathname) { newestChat = location.pathname; newestRow = -1; }
     var parts = document.querySelectorAll('[data-component="reasoning-part"]');
-    for (var i = 0; i < parts.length - 1; i++) {
-      var part = parts[i];
+    var rows = [], last = parts.length - 1;
+    for (var i = 0; i < parts.length; i++) {
+      rows.push(thinkingRow(parts[i]));
+      if (rows[i] > newestRow) newestRow = rows[i];
+    }
+    for (var j = 0; j < parts.length; j++) {
+      var part = parts[j];
+      // the newest: its row is the highest seen; without row numbers the last drawn, as before
+      var newest = newestRow >= 0 && rows[j] >= 0 ? rows[j] === newestRow && j === lastOfRow(rows, j) : j === last;
+      if (newest) continue;
       if (thinkingDone.has(part) && !all) continue;
       thinkingDone.add(part);
       var trigger = part.querySelector('[aria-expanded="true"]');
       if (trigger) trigger.click();
     }
+  }
+  // several thinking blocks in one row: only the last of them is the newest
+  function lastOfRow(rows, j) {
+    var k = j;
+    for (var i = j + 1; i < rows.length; i++) if (rows[i] === rows[j]) k = i;
+    return k;
   }
   var thinkingTimer = 0;
   new MutationObserver(function () {
