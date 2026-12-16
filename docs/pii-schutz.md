@@ -483,6 +483,17 @@ empfangene Anhänge deshalb nicht mehr in einen Ordner des Chats (`--ziel` wird 
 hätten sie als eigenes Ergebnis des Chats gegolten und wären nur auf bekannte Werte durchsucht
 worden. Bilder bleiben ungeprüft (Abschnitt 13).
 
+**Gefährliche Programme startet das Modell nie** (ab Plugin 0.26.0, `src/programme.js`, für jeden
+Agenten, auch ohne PII-Schutz). Betreiber-Entscheidung 16.12.2026: AppLocker ist in der Bank aktiv,
+das hier ist die zweite Schicht im Agenten selbst. Gesperrt sind Rechte erhöhen, System, Dienste,
+Aufgabenplanung, Registry, Datenträger ändern, Benutzer und Rechte, Fernzugriff, Software
+installieren (auch `pip install` – die Skills bringen ihre Pakete mit), Herunterladen und Ausführen,
+Sicherheit abschalten, Daten und Protokolle vernichten; die Liste steht im README. Geprüft wird jeder
+Befehl einer Shell-Zeile, auch in `powershell -Command`, `cmd /c`, Base64 und Escapes, dazu ein Skript,
+das das Modell schreibt oder startet, sofern es Prozesse startet. Lesende Formen (`reg query`,
+`sc query`) und alles, was die Skills brauchen, bleiben erlaubt; ein Test schickt jedes Skript unserer
+Skills durch die Sperre. Keine Mauer: Ein Skript kann sie umgehen – das deckt AppLocker ab.
+
 **Ausgehender Text** geht mit echten Werten hinaus, ohne dass das Modell sie sieht: Das Modell schreibt
 die Mail-Datei mit `write`; dessen Argumente werden vor dem Ausführen zurückgewandelt (Abschnitt 3),
 in der Datei stehen also die echten Namen und Adressen. brain-mail antwortet dem Modell ohne

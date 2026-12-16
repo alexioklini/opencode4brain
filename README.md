@@ -551,6 +551,27 @@ Where the model puts files, told to it with every request, also to a local model
   exists (only on the test VMs) the model's tools also keep out of the acceptance's guest folder
   (`C:\Users\Public\abn`, `/Users/Shared/abn`; expected answers and test data) except the chat's own
   folder in it – no effect on a user's device.
+- **No dangerous programs** (since 0.26.0, `src/programme.js`, every agent, also with `protect:
+  false`; operator's decision 2026-12-16 – AppLocker is on at the bank, this is the agent's own
+  second layer): the model's own calls never start programs that raise rights (`sudo`, `runas`,
+  `Start-Process -Verb RunAs`, `psexec`), change the system, services, tasks, boot or disks
+  (`schtasks`, `reg add/delete`, `sc create/config`, `bcdedit`, `diskpart`, `vssadmin`, `wmic`,
+  `wevtutil`, `fsutil`, `New-Service`, `Register-ScheduledTask`, HKLM/HKCU via `Set-ItemProperty`,
+  `launchctl`, `crontab`, `csrutil`, `diskutil erase`), users and rights (`net user`, `net
+  localgroup`, `New-LocalUser`, `icacls`, `takeown`, `dscl`, `chown`, `chmod -R`), reach other
+  machines (`ssh`, `scp`, `nc`, `plink`, `Enter-PSSession`, `netsh`, `net use \\…`), install
+  software (`pip install`, `python -m pip`, `npm install`, `npx`, `uv tool`, `winget`, `choco`,
+  `msiexec`, `brew`, `Install-Module`), download and run (`curl … | sh`, `iex (iwr …)`,
+  `DownloadString`, `certutil -urlcache`, `bitsadmin`, `mshta`, `regsvr32`, `rundll32`), switch
+  security off (`Set-MpPreference`, `Set-ExecutionPolicy`, `spctl --master-disable`, `xattr -d`) or
+  destroy data and traces (`cipher /w`, `wevtutil cl`, `Clear-EventLog`, `shred`, `format`).
+  Every command of a shell line counts, also inside `powershell -Command`, `cmd /c`, `bash -c`,
+  base64 (`-EncodedCommand`), escapes and `'sch'+'tasks'`; a script the model writes or a command
+  runs counts when it starts processes (the strings and lists it hands on, without comments). Reading
+  forms stay allowed (`reg query`, `sc query`, `net use W:`, `pip list`, `certutil -hashfile`), as
+  does everything the skills use (Python, our programs, `curl` to the router); a test runs every
+  script of our skills through the lock. The model reads that IT locked such programs and to try no
+  other way. Not a wall – a script can get round it; that is AppLocker's part.
 - **brain-mail asks for a release itself** (since 0.22.6 with brain-mail 1.1.4 and brain-setup
   0.24.7): the lock above only sees command text, so a copy of brain-mail under another name got
   past it. Now the plugin puts `BRAIN_MAIL_FREIGABE` into the environment of a chat's shell commands

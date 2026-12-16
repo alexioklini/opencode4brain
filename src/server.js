@@ -116,6 +116,9 @@ const plugin = {
       }
       return lists
     }
+    // Dangerous programs (system, services, rights, users, other machines, installing, running
+    // downloads, security off, destroying data) are never started by the model's tools (programme.js).
+    const programLock = createProgrammeLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
     const mailLock = createPostfachLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32", configFiles: piiConfigFiles(process.env, os.homedir()), rules: sessionRules })
     // brain-mail itself runs only with a release, which the shell commands of a chat get while the
     // skill is on there (postfach.js, createPostfachPass): a copy of the program under another
@@ -165,6 +168,7 @@ const plugin = {
       // Relative paths count against the chat's folder (asked from opencode once per session).
       const directory = await chatFolder(input && input.sessionID)
       return lock.check(name, input && input.input, directory) ||
+        programLock.check(name, input && input.input, directory) ||
         await mailLock.check(name, input && input.input, directory, input && input.sessionID)
     }
     if (options.protect === false) {
