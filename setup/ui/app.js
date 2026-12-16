@@ -1535,7 +1535,7 @@ function bindHero() {
 
 // The budget (router key_budget.py): what one may really spend per working day – what is left,
 // divided by the working days left and the people really using it – and where one stands.
-var euro = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' });
+var euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }); // »0,17 €« (de-AT puts the sign first)
 function budgetLine(me) {
   if (!me) return '';
   var share = me.guide_eur > 0 ? me.spent_eur / me.guide_eur : 0;
