@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 84,
+  "serial": 85,
   "channel": "stable",
   "released": "2026-12-16",
   "setup": {
@@ -141,7 +141,7 @@
       },
       {
         "path": "/small_model",
-        "value": "llmrouter/elegy-5.3",
+        "value": "llmrouter/lyric-4",
         "mode": "default"
       },
       {
@@ -514,5 +514,5 @@
       }
     }
   },
-  "beta": 162
+  "beta": 163
 }
