@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -307,4 +308,41 @@ func TestMergeRemovesAConnectorWithItsRules(t *testing.T) {
 	if again.text != res.text || len(again.changes) != 0 {
 		t.Fatal("a second run changes something")
 	}
+}
+
+// The order of the models is the order of the chat's model choice: an update that only reorders
+// them is written (beta 161, mac-test kept the old order), and the same order changes nothing.
+func TestMergeWritesANewOrderOfTheModels(t *testing.T) {
+	m := testManifest(t, wanted)
+	first, err := mergeConfig(userConfig, m, newState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := modelOrderOfText(t, first.text); strings.Join(got, ",") != "llmrouter:zeta,llmrouter:alpha" {
+		t.Fatalf("first order %v", got)
+	}
+	again, _ := mergeConfig(first.text, m, newState())
+	if again.text != first.text || len(again.changes) != 0 {
+		t.Errorf("same order changed something: %v", again.changes)
+	}
+	swapped := testManifest(t, strings.Replace(wanted, `"zeta": { "id": "z" }, "alpha": { "id": "a" }`, `"alpha": { "id": "a" }, "zeta": { "id": "z" }`, 1))
+	res, _ := mergeConfig(first.text, swapped, newState())
+	if got := modelOrderOfText(t, res.text); strings.Join(got, ",") != "llmrouter:alpha,llmrouter:zeta" || len(res.changes) == 0 {
+		t.Errorf("new order not written: %v %v", got, res.changes)
+	}
+}
+
+func modelOrderOfText(t *testing.T, text string) []string {
+	t.Helper()
+	file := t.TempDir() + "/opencode.json"
+	doc, err := openDocument(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []byte
+	out = append(out, nodeJSON(doc.text, doc.root)...)
+	if err := os.WriteFile(file, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return modelOrder(file)
 }

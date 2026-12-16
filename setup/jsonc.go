@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 )
@@ -301,6 +302,42 @@ func sameJSON(a, b []byte) bool {
 	return reflect.DeepEqual(x, y)
 }
 
+// sameJSONInOrder: sameJSON, and every object has its keys in the same order. The manifest's order
+// of the models is the order of the chat's model choice (model_order.go): an update that only
+// reorders them must still be written (beta 161, mac-test: opencode.json kept the old order).
+func sameJSONInOrder(a, b []byte) bool {
+	if !sameJSON(a, b) {
+		return false
+	}
+	ta, tb := jsonTokens(a), jsonTokens(b)
+	if ta == nil || tb == nil || len(ta) != len(tb) {
+		return false
+	}
+	for i := range ta {
+		if ta[i] != tb[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// jsonTokens: the tokens of a JSON text as text, in order (nil when it is not JSON).
+func jsonTokens(data []byte) []string {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var out []string
+	for {
+		t, err := dec.Token()
+		if err == io.EOF {
+			return out
+		}
+		if err != nil {
+			return nil
+		}
+		out = append(out, fmt.Sprintf("%T:%v", t, t))
+	}
+}
+
 // document is a JSONC text that is parsed again after every change, so positions are
 // always those of the text as it now stands.
 type document struct {
@@ -392,7 +429,7 @@ func (d *document) set(path []string, value []byte) (bool, error) {
 			return true, d.addMember(n, key, rest, i+1)
 		}
 		if last {
-			if sameJSON(nodeJSON(d.text, next), value) {
+			if sameJSONInOrder(nodeJSON(d.text, next), value) {
 				return false, nil
 			}
 			return true, d.splice(next.start, next.end, d.format(value, i+1))
