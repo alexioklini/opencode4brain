@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 85,
+  "serial": 86,
   "channel": "stable",
   "released": "2026-12-16",
   "setup": {
-    "version": "0.31.6",
+    "version": "0.31.8",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.31.6-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-darwin-arm64",
-        "sha256": "717ff30c03d9e8ceb0f60e115d81a6fbf56dc6fa384389ac50706d7d36a21f09",
+        "file": "brain-setup-0.31.8-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.8/brain-setup-darwin-arm64",
+        "sha256": "a4e9aaff44e91fc51eca7ca8cd0014670b23b8ee47d9595c1dd52cf549fcdfd8",
         "size": 11235344
       },
       "darwin-x64": {
-        "file": "brain-setup-0.31.6-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-darwin-x64",
-        "sha256": "9827188b8e89f259b251d85fe4d33f27c54d460877fb31d0776b39d0d4be366b",
+        "file": "brain-setup-0.31.8-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.8/brain-setup-darwin-x64",
+        "sha256": "f8f4f3572948efce028ae69472257c5ebc846b3d8531cd531543d8a5f2b6d2b2",
         "size": 12240736
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.31.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-cli-windows-x64.zip",
-        "sha256": "767b2f374acc0d486d266d109eca3558262a19154c449d0d8fbd7eae2b2d0e83",
-        "size": 5025279
+        "file": "brain-setup-cli-0.31.8-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.8/brain-setup-cli-windows-x64.zip",
+        "sha256": "6f26175d69f19be4bc7825f650d449c620363f77b5a85f9b509c722e9aeb69c6",
+        "size": 5026793
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.31.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-cli-windows-arm64.zip",
-        "sha256": "88317c377852d133c18866bccc66c96aae5dddbcf25adac53829168db0a4027c",
-        "size": 4501925
+        "file": "brain-setup-cli-0.31.8-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.8/brain-setup-cli-windows-arm64.zip",
+        "sha256": "7581dfd585f0e12e8a9e8b3d60bcfb8012eb386c44f983860a56097704b5899f",
+        "size": 4502740
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.31.6-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-app-windows-x64.zip",
-        "sha256": "7238287f644b935bd9481ab803adf618e1785f6ddb5fc6bbaebcae21e6e3e196",
-        "size": 5025082
+        "file": "brain-setup-app-0.31.8-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.8/brain-setup-app-windows-x64.zip",
+        "sha256": "6a491cbfe0d01252a988d4c03c17f7371ba217351b45ec8a3fd0fe8afd1728c2",
+        "size": 5026766
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.31.6-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-app-windows-arm64.zip",
-        "sha256": "a953fcbb5997a4b2505ad5c5d880ffde41666ac969887f38fcdb0018979e5e0d",
-        "size": 4502340
+        "file": "brain-setup-app-0.31.8-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.8/brain-setup-app-windows-arm64.zip",
+        "sha256": "44d4c563cb890449b46bd1845ecd994c93234c980b273466144cf1300a738c70",
+        "size": 4502838
       }
     }
   },
@@ -170,7 +170,10 @@
           "name": "LLM Router",
           "options": {
             "baseURL": "{file:llmrouter.url}",
-            "apiKey": "{file:llmrouter.key}"
+            "apiKey": "{file:llmrouter.key}",
+            "headers": {
+              "x-user-token": "{file:nutzer.key}"
+            }
           },
           "models": {
             "canto-4": {
@@ -450,6 +453,7 @@
   "usage": {
     "urlFile": "llmrouter.url",
     "path": "/usage/summary",
+    "userKeyFile": "nutzer.key",
     "keyFile": "llmrouter.key"
   },
   "report": {
@@ -514,5 +518,5 @@
       }
     }
   },
-  "beta": 163
+  "beta": 165
 }
