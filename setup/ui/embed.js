@@ -286,6 +286,67 @@
     }
   });
 
+  // The model choice in the order of the manifest (model_order.go): opencode 2.5.1 sorts the list by
+  // name and has no setting for another order. The rows of a group (button data-slot=search-list-row,
+  // data-option-key "<provider>:<model>") are put in that order; a model the manifest does not name
+  // goes last. opencode's arrow keys still follow its own order: they are taken here, and opencode's
+  // own key is pressed until the row next in the shown order is the active one.
+  var MODEL_ORDER = {{MODEL_ORDER}};
+  var modelRank = {};
+  for (var mo = 0; mo < MODEL_ORDER.length; mo++) modelRank[MODEL_ORDER[mo]] = mo;
+  function modelRows(parent, deep) {
+    var list = deep ? parent.querySelectorAll('[data-slot="search-list-row"][data-option-key]') : parent.children;
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (el.matches && el.matches('[data-slot="search-list-row"][data-option-key]')) out.push(el);
+    }
+    return out;
+  }
+  function rankOf(row) {
+    var r = modelRank[row.getAttribute('data-option-key')];
+    return r === undefined ? MODEL_ORDER.length : r;
+  }
+  function sortModels() {
+    if (!MODEL_ORDER.length) return;
+    var groups = document.querySelectorAll('[data-slot="search-list-section"]');
+    for (var g = 0; g < groups.length; g++) {
+      var rows = modelRows(groups[g], false);
+      if (rows.length < 2 || !rows.some(function (r) { return rankOf(r) < MODEL_ORDER.length; })) continue;
+      var sorted = rows.slice().sort(function (a, b) { return (rankOf(a) - rankOf(b)) || (rows.indexOf(a) - rows.indexOf(b)); });
+      if (sorted.every(function (r, i) { return r === rows[i]; })) continue;
+      var anchor = rows[rows.length - 1].nextSibling;
+      for (var k = 0; k < sorted.length; k++) groups[g].insertBefore(sorted[k], anchor);
+    }
+  }
+  var modelKeyBusy = false;
+  document.addEventListener('keydown', function (ev) {
+    if (modelKeyBusy || !MODEL_ORDER.length || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+    var field = ev.target;
+    var id = field && field.getAttribute && field.getAttribute('aria-controls');
+    var box = id && document.getElementById(id);
+    if (!box) return;
+    var rows = modelRows(box, true);
+    if (rows.length < 2 || !rows.some(function (r) { return rankOf(r) < MODEL_ORDER.length; })) return;
+    var at = -1;
+    for (var i = 0; i < rows.length; i++) if (rows[i].hasAttribute('data-active')) at = i;
+    var want = rows[ev.key === 'ArrowDown' ? (at + 1) % rows.length : (at <= 0 ? rows.length - 1 : at - 1)];
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    modelKeyBusy = true;
+    try {
+      for (var n = 0; n <= rows.length + 1 && !want.hasAttribute('data-active'); n++) {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+      }
+    } finally { modelKeyBusy = false; }
+    if (want.scrollIntoView) want.scrollIntoView({ block: 'nearest' });
+  }, true);
+  // Sorted in the observer itself (before the list is painted, no flicker); the moves call it
+  // once more and then find nothing to do.
+  if (window.MutationObserver && MODEL_ORDER.length) {
+    new MutationObserver(sortModels).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   if (window.MutationObserver) {
     new MutationObserver(function (list) {
       for (var i = 0; i < list.length; i++) {

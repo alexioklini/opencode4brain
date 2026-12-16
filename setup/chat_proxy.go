@@ -18,6 +18,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -146,6 +147,13 @@ func (p *chatProxy) embedFile(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(name, ".js") {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		data = bytes.ReplaceAll(data, []byte("{{PARENT}}"), []byte(fmt.Sprintf("http://127.0.0.1:%d", p.a.port)))
+		if bytes.Contains(data, []byte("{{MODEL_ORDER}}")) {
+			order, _ := json.Marshal(modelOrder(p.a.base.configFile()))
+			if string(order) == "null" {
+				order = []byte("[]")
+			}
+			data = bytes.ReplaceAll(data, []byte("{{MODEL_ORDER}}"), order)
+		}
 	} else {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	}

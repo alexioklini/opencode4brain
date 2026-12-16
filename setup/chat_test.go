@@ -240,8 +240,12 @@ func TestChatProxyLetsOnlyTheWindowInAndSignsIn(t *testing.T) {
 	if f.seen.Get("Cookie") != "" || f.seen.Get("Origin") != f.URL {
 		t.Errorf("forwarded headers: cookie %q origin %q", f.seen.Get("Cookie"), f.seen.Get("Origin"))
 	}
-	if _, js := get("/__brain/embed.js", nil); !strings.Contains(js, fmt.Sprintf("'http://127.0.0.1:%d'", srv.port)) {
+	_, js := get("/__brain/embed.js", nil)
+	if !strings.Contains(js, fmt.Sprintf("'http://127.0.0.1:%d'", srv.port)) {
 		t.Error("embed.js does not know the window")
+	}
+	if strings.Contains(js, "{{MODEL_ORDER}}") || !strings.Contains(js, "var MODEL_ORDER = [") {
+		t.Error("embed.js without the model order")
 	}
 	// opencode 2.5.1's own workings stay out of the chat: the model and agent separators, the
 	// group »Aktualisierungen« of nothing but notices, and the choice of a model variant.
