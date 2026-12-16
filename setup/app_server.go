@@ -369,6 +369,8 @@ type request struct {
 	Key     string            `json:"key"`
 	Op      string            `json:"op"`
 	Force   bool              `json:"force"`
+	// Confirmed: the user saw that chats run and still wants the update (update-request)
+	Confirmed bool `json:"confirmed"`
 	Values  map[string]string `json:"values"`
 	What    string            `json:"what"`
 	On      bool              `json:"on"`
@@ -742,6 +744,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "run":
 		if req.Op == "update-request" {
 			// Every user may ask for the update: the service brings in only the signed manifest.
+			// A chat running now is asked about first – the window's status may be minutes old
+			// (win-test beta 174: the sheet did not know of a running chat).
+			if !req.Force && !req.Confirmed {
+				if n, err := a.base.activeSessions(); err == nil && n > 0 {
+					answer(w, 200, map[string]int{"running": n})
+					return
+				}
+			}
 			if err := a.base.requestUpdate(req.Force); err != nil {
 				fail(w, 500, err.Error())
 				return

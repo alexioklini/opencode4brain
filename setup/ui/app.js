@@ -1754,11 +1754,17 @@ function updateByService(s) {
     '</div><div class="sheet-foot"><div class="right"><button class="btn" id="upd-cancel">Abbrechen</button><button class="btn btn-primary" id="upd-go">' + icon('download') + 'Aktualisieren</button></div></div>');
   $('upd-cancel').onclick = closeSheet;
   $('upd-go').onclick = function () {
-    var force = $('upd-force') && $('upd-force').checked;
-    api('POST', 'run', { op: 'update-request', force: !!force }).then(function () {
+    var box = $('upd-force'), force = box && box.checked;
+    $('upd-go').disabled = true;
+    api('POST', 'run', { op: 'update-request', force: !!force, confirmed: !!box }).then(function (r) {
+      if (r && r.running) {
+        // a chat runs now (the status did not know yet): ask, then the same button goes on
+        state.status.service = Object.assign({}, state.status.service, { sessions: r.running });
+        return updateByService(state.status);
+      }
       closeSheet();
-      toast('Das Update wird eingespielt.');
-    }).catch(function (e) { toast(e.message || 'Das hat nicht geklappt.'); });
+      toast(force || !box ? 'Das Update wird eingespielt.' : 'Das Update kommt in wenigen Minuten – der Chat wird vorher informiert.');
+    }).catch(function (e) { $('upd-go').disabled = false; toast(e.message || 'Das hat nicht geklappt.'); });
   };
 }
 

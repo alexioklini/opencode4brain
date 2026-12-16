@@ -408,6 +408,9 @@ func (a *agent) check() {
 	pending := a.pending(m, set, st)
 	a.info.Pending = pending
 	wished, force := e.takeUpdateWish()
+	if wished && len(pending) == 0 {
+		e.say("Update-Dienst: Update auf Wunsch im Fenster – schon aktuell")
+	}
 	if len(pending) == 0 {
 		// Nothing left to do: this state is the device's. When an update only replaced this program
 		// (and restarted the service), no run wrote it down – the app showed the old state.

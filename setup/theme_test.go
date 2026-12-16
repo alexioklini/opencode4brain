@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -149,5 +150,43 @@ func TestThinkingChoiceIsKeptAndReachesChat(t *testing.T) {
 	}
 	if code := post("current"); code != 200 || d.env().loadSettings().Thinking != "" {
 		t.Errorf("back to the default: %d %q", code, d.env().loadSettings().Thinking)
+	}
+}
+
+// »Aktualisieren« for everyone: no admin key; a running chat is asked about first, then the wish.
+func TestUpdateRequestNeedsNoKeyAndAsksAboutRunningChats(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:9")
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(body string) string {
+		req, _ := http.NewRequest("POST", strings.Replace(srv.url(), "/?t=", "/api/run?t=", 1), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 200 {
+			t.Fatalf("HTTP %d: %s", res.StatusCode, data)
+		}
+		return string(data)
+	}
+	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
+	if got := post(`{"op":"update-request"}`); !strings.Contains(got, `"running":1`) || exists(d.env().updateWishFile()) {
+		t.Fatalf("running chat not asked about: %s", got)
+	}
+	post(`{"op":"update-request","confirmed":true}`)
+	if !exists(d.env().updateWishFile()) {
+		t.Fatal("no wish after confirming")
+	}
+	os.Remove(d.env().updateWishFile())
+	d.write(`{"data":{}}`, "fake", "active")
+	post(`{"op":"update-request"}`)
+	if wished, force := d.env().takeUpdateWish(); !wished || force {
+		t.Fatalf("wish %v force %v", wished, force)
 	}
 }
