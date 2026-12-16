@@ -345,3 +345,61 @@ func TestForcedUpdatesAreNeverLeftOpen(t *testing.T) {
 		t.Errorf("the cut-off order ended without an answer: %s", acks)
 	}
 }
+
+// »Aktualisieren« in the window without the admin key: the wish makes the service update at once –
+// also with automatic updates off and before this device's minute; a running chat is announced,
+// or with »Trotzdem jetzt« stopped and resumed; an old wish is dropped.
+func TestUserAsksForAnUpdateWithoutAdminKey(t *testing.T) {
+	defer func(s time.Duration) { agentSpread = s }(agentSpread)
+	agentSpread = 10 * time.Minute
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:9")
+	e := d.env()
+	st := e.loadState()
+	for st.DeviceID = "g"; spreadOffset(st.DeviceID, agentSpread) < time.Minute; st.DeviceID += "g" {
+	}
+	e.saveState(st)
+	set := e.loadSettings()
+	off := false
+	set.AutoUpdate = &off
+	e.saveSettings(set)
+	d.agentManifest(2, "2.4.4", "v2", "http://127.0.0.1:9")
+	a := d.agent()
+	a.check()
+	if a.info.State != "available" {
+		t.Fatalf("automatic off: %s: %s", a.info.State, a.info.Text)
+	}
+	// an old wish does nothing
+	writeAtomic(e.updateWishFile(), []byte(`{"at":"`+time.Now().Add(-2*time.Hour).Format(time.RFC3339)+`"}`), 0o600)
+	a.check()
+	if a.info.State != "available" || exists(e.updateWishFile()) {
+		t.Fatalf("old wish: %s", a.info.State)
+	}
+	// a chat runs: announced, not stopped
+	d.write(`{"data":{"ses_1":{}}}`, "fake", "active")
+	if err := e.requestUpdate(false); err != nil {
+		t.Fatal(err)
+	}
+	a.check()
+	if a.info.State != "forced" || strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.4") {
+		t.Fatalf("with a chat: %s: %s", a.info.State, a.info.Text)
+	}
+	// »Trotzdem jetzt«: stopped, updated, resumed
+	d.write("", "fake", "calls")
+	e.requestUpdate(true)
+	a.check()
+	if a.info.State != "updated" || !strings.Contains(d.read(".opencode", "bin", "opencode"), "v2.4.4") {
+		t.Fatalf("forced by the user: %s: %s\n%s", a.info.State, a.info.Text, d.read(".brain-setup", "log.txt"))
+	}
+	if calls := d.read("fake", "calls"); !strings.Contains(calls, "session.interrupt --param sessionID=ses_1") {
+		t.Errorf("chat not stopped: %s", calls)
+	}
+	// no chat, before its minute: at once
+	d.write(`{"data":{}}`, "fake", "active")
+	d.agentManifest(3, "2.4.4", "v3", "http://127.0.0.1:9")
+	e.requestUpdate(false)
+	a.check()
+	if a.info.State != "updated" || exists(e.updateWishFile()) {
+		t.Fatalf("at once: %s: %s", a.info.State, a.info.Text)
+	}
+}

@@ -740,6 +740,15 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, map[string]bool{"ok": true})
 		return
 	case "run":
+		if req.Op == "update-request" {
+			// Every user may ask for the update: the service brings in only the signed manifest.
+			if err := a.base.requestUpdate(req.Force); err != nil {
+				fail(w, 500, err.Error())
+				return
+			}
+			answer(w, 200, map[string]bool{"ok": true})
+			return
+		}
 		if req.Op == "check" || req.Op == "doctor" {
 			a.base.triggerAgent()
 			a.start(w, req.Op, "", func(e *env) int { return dispatch(e, []string{req.Op}) })

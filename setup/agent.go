@@ -172,6 +172,48 @@ func (e *env) triggerAgent() {
 	writeAtomic(e.agentTrigger(), []byte(e.now().Format(time.RFC3339)+"\n"), 0o600)
 }
 
+// ---- an update the user asks for in the window (since 0.32.1) ----------------------------------
+// »Aktualisieren« needs no admin key: the service brings in only what the signed manifest says, as
+// it does on its own (main.go: unattended runs need no key). The wish lets it skip its waiting –
+// the minute of this device, a switched-off automatic update, a failed attempt's pause – and,
+// with »Trotzdem jetzt« (force), stop running chats cleanly and resume them after the restart.
+// Without force a running chat gets the usual announcement. A wish older than an hour is dropped.
+
+const updateWishLife = time.Hour
+
+func (e *env) updateWishFile() string { return filepath.Join(e.base, "agent.update-now") }
+
+// requestUpdate: the user's wish, for the service's next turn, which starts now.
+func (e *env) requestUpdate(force bool) error {
+	data, _ := json.Marshal(map[string]any{"at": e.now().Format(time.RFC3339), "force": force})
+	if err := writeAtomic(e.updateWishFile(), data, 0o600); err != nil {
+		return err
+	}
+	e.triggerAgent()
+	return nil
+}
+
+// takeUpdateWish: whether the user asked (and with force), the wish then gone.
+func (e *env) takeUpdateWish() (wished, force bool) {
+	data, err := os.ReadFile(e.updateWishFile())
+	if err != nil {
+		return false, false
+	}
+	os.Remove(e.updateWishFile())
+	var w struct {
+		At    string `json:"at"`
+		Force bool   `json:"force"`
+	}
+	if json.Unmarshal(data, &w) != nil {
+		return false, false
+	}
+	at, err := time.Parse(time.RFC3339, w.At)
+	if err != nil || e.now().Sub(at) > updateWishLife {
+		return false, false
+	}
+	return true, w.Force
+}
+
 type agent struct {
 	e         *env
 	info      agentInfo
@@ -342,7 +384,7 @@ func (a *agent) check() {
 		return
 	}
 	// beta: an unchanged manifest of a current device is not compared in full every 15 s.
-	if pace.quick && m.Serial == a.fullSerial && a.info.State == "current" && now.Sub(a.fullAt) < agentCheckEvery {
+	if pace.quick && m.Serial == a.fullSerial && a.info.State == "current" && now.Sub(a.fullAt) < agentCheckEvery && !exists(e.updateWishFile()) {
 		a.m = m
 		return
 	}
@@ -365,6 +407,7 @@ func (a *agent) check() {
 	}
 	pending := a.pending(m, set, st)
 	a.info.Pending = pending
+	wished, force := e.takeUpdateWish()
 	if len(pending) == 0 {
 		// Nothing left to do: this state is the device's. When an update only replaced this program
 		// (and restarted the service), no run wrote it down – the app showed the old state.
@@ -376,6 +419,16 @@ func (a *agent) check() {
 		if n := a.info.Notice; n != nil && (n.Kind != "updated" || a.older(n.At, agentNoticeKeep)) {
 			a.info.Notice = nil
 		}
+		return
+	}
+	if wished {
+		// asked for in the window: no waiting; a running chat is announced, or stopped and resumed
+		e.say("Update-Dienst: Update auf Wunsch im Fenster%s", map[bool]string{true: " (laufende Chats werden fortgesetzt)", false: ""}[force])
+		if !force && a.running() > 0 {
+			a.announce(m.Serial, now.Add(pace.announce))
+			return
+		}
+		a.update(force)
 		return
 	}
 	if st.FailedSerial != 0 && st.FailedSerial >= m.Serial {

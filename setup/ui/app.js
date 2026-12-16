@@ -1689,7 +1689,11 @@ function progressDone(op, okText) {
   close.onclick = closeSheet;
 }
 
+// Every user may update: with the update service running, the window only asks it (no admin key –
+// it brings in only the signed manifest; agent.go requestUpdate). Without the service the old way.
 function updateDialog() {
+  var s0 = state.status || {};
+  if (s0.agent_running) return updateByService(s0);
   withAdmin(function () {
     var s = state.status, busy = s.service && s.service.sessions > 0;
     var list = (s.deviations || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('');
@@ -1706,6 +1710,25 @@ function updateDialog() {
         .catch(function (e) { log.textContent = e.message; progressDone({ code: 1 }); });
     };
   });
+}
+
+function updateByService(s) {
+  var busy = s.service && s.service.sessions > 0;
+  var list = (s.deviations || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('');
+  sheet('<div class="sheet-head"><div class="sheet-title">Aktualisieren</div></div><div class="sheet-body">' +
+    (list ? '<ul>' + list + '</ul>' : '<div class="callout ok">' + icon('check') + '<span>Brain-Agent sucht jetzt nach einem neuen Stand und spielt ihn ein.</span></div>') +
+    (busy ? '<div class="callout warn">' + icon('alert') + '<span>Gerade läuft ein Chat. Ohne Haken kommt das Update in wenigen Minuten, nach einer Ankündigung im Chat.</span></div>' +
+      '<label class="check-line"><input type="checkbox" id="upd-force"><span>Trotzdem jetzt einspielen (laufende Chats machen danach weiter)</span></label>' : '') +
+    '<p class="muted">Brain-Agent startet dabei neu.</p>' +
+    '</div><div class="sheet-foot"><div class="right"><button class="btn" id="upd-cancel">Abbrechen</button><button class="btn btn-primary" id="upd-go">' + icon('download') + 'Aktualisieren</button></div></div>');
+  $('upd-cancel').onclick = closeSheet;
+  $('upd-go').onclick = function () {
+    var force = $('upd-force') && $('upd-force').checked;
+    api('POST', 'run', { op: 'update-request', force: !!force }).then(function () {
+      closeSheet();
+      toast('Das Update wird eingespielt.');
+    }).catch(function (e) { toast(e.message || 'Das hat nicht geklappt.'); });
+  };
 }
 
 // ---- wizards --------------------------------------------------------------------------------

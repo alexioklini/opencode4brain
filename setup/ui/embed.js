@@ -123,9 +123,11 @@
     // settings only when it loads (a storage event does not reach them): after a change the frame
     // loads anew – the chat goes on in the service, only its view is drawn again.
     if (ev.data.brain === 'thinking' && typeof window.brainThinking === 'function') {
+      // »Nur aktuelles« ↔ »Aufgeklappt« leaves opencode's setting as it is: reload all the same, so
+      // the blocks this script closed open again (win-test beta 172)
+      var was = !!window.brainThinkingCurrent;
       window.brainThinkingCurrent = !!ev.data.current;
-      if (window.brainThinking(!!ev.data.show)) location.reload();
-      else if (window.brainThinkingCurrent) closeEarlierThinking(true);
+      if (window.brainThinking(!!ev.data.show) || was !== window.brainThinkingCurrent) location.reload();
       return;
     }
     if (ev.data.brain === 'open' && ev.data.session) {
