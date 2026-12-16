@@ -1055,13 +1055,16 @@ function schemeCard() {
   }).join('') + '</div></section>';
 }
 
-// ---- the model's thinking in the chat: closed (opencode's way) or always open ------------------
-var THINKING = [['hide', 'Zugeklappt'], ['show', 'Aufgeklappt']];
-function thinkingPref() { return document.documentElement.getAttribute('data-thinking') === 'show' ? 'show' : 'hide'; }
+// ---- the model's thinking in the chat: only the newest open (default), all open, all closed -----
+var THINKING = [['current', 'Nur aktuelles aufgeklappt'], ['show', 'Aufgeklappt'], ['hide', 'Zugeklappt']];
+function thinkingPref() {
+  var t = document.documentElement.getAttribute('data-thinking');
+  return t === 'show' || t === 'hide' ? t : 'current';
+}
 function applyThinking() {
-  var f = state.frame, frame = $('chat-frame');
+  var f = state.frame, frame = $('chat-frame'), t = thinkingPref();
   if (f && f.base && f.ready && frame && frame.contentWindow) {
-    frame.contentWindow.postMessage({ brain: 'thinking', show: thinkingPref() === 'show' }, f.base);
+    frame.contentWindow.postMessage({ brain: 'thinking', show: t !== 'hide', current: t === 'current' }, f.base);
   }
 }
 function bindThinking() {

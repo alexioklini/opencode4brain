@@ -238,8 +238,11 @@ type settings struct {
 	// PIIChat: the PII mode of new chats – "auto" (»Automatisch schützen«) or empty for »Ich
 	// entscheide«. The plugin reads it from this file (src/server.js); a chat's own choice wins.
 	PIIChat string `json:"piiChat,omitempty"`
-	// Thinking: the model's thinking in the chat – "show" (always open) or empty for opencode's own
-	// way (closed, opens by a click). Written into opencode's settings in the frame (chat_proxy.go).
+	// Thinking: the model's thinking in the chat – empty: only the newest open, the earlier ones
+	// closed (»Nur aktuelles aufgeklappt«, the default since 0.32.0; embed.js closes them); "show":
+	// all open; "hide": all closed (opencode's own way, opens by a click). Before 0.32.0 empty meant
+	// closed – those devices now get the new default (the operator's wish, 16.12.2026). Written into
+	// opencode's settings in the frame (chat_proxy.go).
 	Thinking string `json:"thinking,omitempty"`
 }
 
@@ -251,8 +254,17 @@ func (s *settings) theme() string {
 	return "auto"
 }
 
-// showThinking: whether the chat shows the model's thinking open.
-func (s *settings) showThinking() bool { return s.Thinking == "show" }
+// thinkingMode: "current" (the default), "show" or "hide".
+func (s *settings) thinkingMode() string {
+	if s.Thinking == "show" || s.Thinking == "hide" {
+		return s.Thinking
+	}
+	return "current"
+}
+
+// showThinking: whether opencode draws the model's thinking open (all, or the newest – embed.js
+// closes the earlier ones).
+func (s *settings) showThinking() bool { return s.thinkingMode() != "hide" }
 
 func (s *settings) wantsDesktop() bool { return s.Desktop == nil || *s.Desktop }
 func (s *settings) autoUpdate() bool   { return s.AutoUpdate == nil || *s.AutoUpdate }

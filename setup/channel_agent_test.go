@@ -28,8 +28,8 @@ func TestBetaChannelChatAgentAndPlainModelNames(t *testing.T) {
 	var cfg struct {
 		DefaultAgent string `json:"default_agent"`
 		Agent        map[string]struct {
-			Mode       string            `json:"mode"`
-			Hidden     bool              `json:"hidden"`
+			Mode       string                     `json:"mode"`
+			Hidden     bool                       `json:"hidden"`
 			Permission map[string]json.RawMessage `json:"permission"`
 		} `json:"agent"`
 		Plugins  []json.RawMessage `json:"plugins"`

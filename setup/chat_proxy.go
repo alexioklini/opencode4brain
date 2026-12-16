@@ -181,7 +181,8 @@ func (p *chatProxy) schemeFile(w http.ResponseWriter) {
 	// frame's address changes with each start (a new port), so it is written each time, before
 	// opencode reads it. embed.js changes it while the chat is open (brainThinking).
 	fmt.Fprint(w, thinkingScript)
-	fmt.Fprintf(w, "brainThinking(%t);\n", p.a.base.loadSettings().showThinking())
+	set := p.a.base.loadSettings()
+	fmt.Fprintf(w, "brainThinking(%t);window.brainThinkingCurrent=%t;\n", set.showThinking(), set.thinkingMode() == "current")
 }
 
 // thinkingScript: brainThinking(show) sets the thinking of opencode's timeline (2.5.1) to open

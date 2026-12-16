@@ -90,7 +90,7 @@ func TestChatPageGetsSchemeBeforeOpencodesScripts(t *testing.T) {
 	}
 }
 
-// The model's thinking in the chat: closed by default, »Aufgeklappt« kept in settings.json and
+// The model's thinking in the chat: only the newest open by default, »Aufgeklappt«/»Zugeklappt« kept in settings.json and
 // written into opencode's settings before its scripts read them; only the thinking changes.
 func TestThinkingChoiceIsKeptAndReachesChat(t *testing.T) {
 	d := newDevice(t)
@@ -122,11 +122,12 @@ func TestThinkingChoiceIsKeptAndReachesChat(t *testing.T) {
 		res.Body.Close()
 		return res.StatusCode
 	}
-	if page := get(srv.url()); !strings.Contains(page, `data-thinking="hide"`) {
-		t.Fatal("default is closed")
+	// the default since 0.32.0: only the newest open – opencode draws all open, embed.js closes the rest
+	if page := get(srv.url()); !strings.Contains(page, `data-thinking="current"`) {
+		t.Fatal("default is only the newest open")
 	}
-	if s := scheme(); !strings.Contains(s, "function brainThinking(") || !strings.Contains(s, "brainThinking(false);") {
-		t.Errorf("chat not told closed: %s", s)
+	if s := scheme(); !strings.Contains(s, "function brainThinking(") || !strings.Contains(s, "brainThinking(true);window.brainThinkingCurrent=true;") {
+		t.Errorf("chat not told newest open: %s", s)
 	}
 	if code := post("show"); code != 200 || d.env().loadSettings().Thinking != "show" {
 		t.Fatalf("show: %d %q", code, d.env().loadSettings().Thinking)
@@ -134,13 +135,19 @@ func TestThinkingChoiceIsKeptAndReachesChat(t *testing.T) {
 	if page := get(srv.url()); !strings.Contains(page, `data-thinking="show"`) {
 		t.Error("the page does not know the choice")
 	}
-	if s := scheme(); !strings.Contains(s, "brainThinking(true);") {
+	if s := scheme(); !strings.Contains(s, "brainThinking(true);window.brainThinkingCurrent=false;") {
 		t.Errorf("chat not told open: %s", s)
 	}
 	if code := post("offen"); code != 400 {
 		t.Errorf("unknown choice accepted: %d", code)
 	}
-	if code := post("hide"); code != 200 || d.env().loadSettings().Thinking != "" {
-		t.Errorf("back to closed: %d %q", code, d.env().loadSettings().Thinking)
+	if code := post("hide"); code != 200 || d.env().loadSettings().Thinking != "hide" {
+		t.Errorf("closed: %d %q", code, d.env().loadSettings().Thinking)
+	}
+	if s := scheme(); !strings.Contains(s, "brainThinking(false);window.brainThinkingCurrent=false;") {
+		t.Errorf("chat not told closed: %s", s)
+	}
+	if code := post("current"); code != 200 || d.env().loadSettings().Thinking != "" {
+		t.Errorf("back to the default: %d %q", code, d.env().loadSettings().Thinking)
 	}
 }

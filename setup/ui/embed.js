@@ -123,7 +123,9 @@
     // settings only when it loads (a storage event does not reach them): after a change the frame
     // loads anew – the chat goes on in the service, only its view is drawn again.
     if (ev.data.brain === 'thinking' && typeof window.brainThinking === 'function') {
+      window.brainThinkingCurrent = !!ev.data.current;
       if (window.brainThinking(!!ev.data.show)) location.reload();
+      else if (window.brainThinkingCurrent) closeEarlierThinking(true);
       return;
     }
     if (ev.data.brain === 'open' && ev.data.session) {
@@ -135,6 +137,31 @@
       if (ev.data.focus) focusComposer();
     }
   });
+
+  // ---- only the newest thinking open (»Nur aktuelles aufgeklappt«, default since brain-setup 0.32.0) --
+  // opencode 2.5.1 knows only all open or all closed (settings.v3 timelineDetail.thinking); here it
+  // draws all open (chat_proxy.go) and every earlier thinking is closed once, by its own trigger, as
+  // a click would: when a newer one appears, and on loading a chat all but the last. What the user
+  // opens again stays open (a part is closed only once; opencode keeps that per part). The parts:
+  // <div data-component="reasoning-part"> with a Kobalte collapsible whose trigger has aria-expanded.
+  // An element drawn anew (the timeline is virtual, scrolled back) counts as new.
+  var thinkingDone = typeof WeakSet === 'function' ? new WeakSet() : null;
+  function closeEarlierThinking(all) {
+    if (!window.brainThinkingCurrent || !thinkingDone) return;
+    var parts = document.querySelectorAll('[data-component="reasoning-part"]');
+    for (var i = 0; i < parts.length - 1; i++) {
+      var part = parts[i];
+      if (thinkingDone.has(part) && !all) continue;
+      thinkingDone.add(part);
+      var trigger = part.querySelector('[aria-expanded="true"]');
+      if (trigger) trigger.click();
+    }
+  }
+  var thinkingTimer = 0;
+  new MutationObserver(function () {
+    if (!window.brainThinkingCurrent || thinkingTimer) return;
+    thinkingTimer = setTimeout(function () { thinkingTimer = 0; closeEarlierThinking(false); }, 150);
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
   // ---- views in place of their block (board_inline.go, docs/plan-ansichten.md step 4.5d, way A) --
   // A brain-ansicht block of an answer is hidden and the view drawn beside it, by board.js of the
