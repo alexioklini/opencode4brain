@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 83,
+  "serial": 84,
   "channel": "stable",
   "released": "2026-12-16",
   "setup": {
-    "version": "0.31.4",
+    "version": "0.31.6",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.31.4-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-darwin-arm64",
-        "sha256": "e44fae6a91af5bc29e7805a974e2fe88f9be0b188bb0f6651fb1a43d4d828d8b",
-        "size": 11218912
+        "file": "brain-setup-0.31.6-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-darwin-arm64",
+        "sha256": "717ff30c03d9e8ceb0f60e115d81a6fbf56dc6fa384389ac50706d7d36a21f09",
+        "size": 11235344
       },
       "darwin-x64": {
-        "file": "brain-setup-0.31.4-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-darwin-x64",
-        "sha256": "59a937fbe7e2e42bb35e0c661c9ecfca2bfdcaede1c122d2ae1c3ccdacf182b6",
-        "size": 12228336
+        "file": "brain-setup-0.31.6-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-darwin-x64",
+        "sha256": "9827188b8e89f259b251d85fe4d33f27c54d460877fb31d0776b39d0d4be366b",
+        "size": 12240736
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.31.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-cli-windows-x64.zip",
-        "sha256": "e87372701e01a4c81b632adbb7a330e56d269588ab94142fe2bec972fe10e7c7",
-        "size": 5021203
+        "file": "brain-setup-cli-0.31.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-cli-windows-x64.zip",
+        "sha256": "767b2f374acc0d486d266d109eca3558262a19154c449d0d8fbd7eae2b2d0e83",
+        "size": 5025279
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.31.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-cli-windows-arm64.zip",
-        "sha256": "2a128bddf5c9d4780300766f456d64d3aeb400197c73610b9182806935435a4b",
-        "size": 4498778
+        "file": "brain-setup-cli-0.31.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-cli-windows-arm64.zip",
+        "sha256": "88317c377852d133c18866bccc66c96aae5dddbcf25adac53829168db0a4027c",
+        "size": 4501925
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.31.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-app-windows-x64.zip",
-        "sha256": "1940e2d02a351adeb0d7cdd5f80b088248dde76f77de3a26262d156b16cf2fb2",
-        "size": 5021056
+        "file": "brain-setup-app-0.31.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-app-windows-x64.zip",
+        "sha256": "7238287f644b935bd9481ab803adf618e1785f6ddb5fc6bbaebcae21e6e3e196",
+        "size": 5025082
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.31.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.4/brain-setup-app-windows-arm64.zip",
-        "sha256": "c926f66809a41f4727512c1304a510902410453646d6e2d9d2de953b5d6c53cf",
-        "size": 4498834
+        "file": "brain-setup-app-0.31.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.31.6/brain-setup-app-windows-arm64.zip",
+        "sha256": "a953fcbb5997a4b2505ad5c5d880ffde41666ac969887f38fcdb0018979e5e0d",
+        "size": 4502340
       }
     }
   },
@@ -188,6 +188,51 @@
                 "cache_write": 0
               }
             },
+            "lyric-4": {
+              "name": "Lyric 4",
+              "limit": {
+                "context": 1048576,
+                "output": 32768
+              },
+              "id": "qwen4-35b-a3b-cloud",
+              "cost": {
+                "input": 0.064,
+                "output": 0.386,
+                "cache_read": 0.0035,
+                "cache_write": 0.064
+              }
+            },
+            "elegy-5.3": {
+              "name": "Elegy 5.3",
+              "limit": {
+                "context": 1000000,
+                "output": 32000
+              },
+              "reasoning": true,
+              "id": "glm-5.3-flash",
+              "cost": {
+                "input": 0.15,
+                "output": 0.5,
+                "cache_read": 0.03,
+                "cache_write": 0.15
+              }
+            },
+            "ballad-4": {
+              "name": "Ballad 4",
+              "limit": {
+                "context": 256000,
+                "output": 16384
+              },
+              "attachment": true,
+              "reasoning": true,
+              "id": "mistral-small-latest",
+              "cost": {
+                "input": 0.15,
+                "output": 0.6,
+                "cache_read": 0.015,
+                "cache_write": 0.15
+              }
+            },
             "rhapsody-4.1": {
               "name": "Rhapsody 4.1",
               "limit": {
@@ -239,21 +284,6 @@
                 "cache_write": 1.4
               }
             },
-            "elegy-5.3": {
-              "name": "Elegy 5.3",
-              "limit": {
-                "context": 1000000,
-                "output": 32000
-              },
-              "reasoning": true,
-              "id": "glm-5.3-flash",
-              "cost": {
-                "input": 0.15,
-                "output": 0.5,
-                "cache_read": 0.03,
-                "cache_write": 0.15
-              }
-            },
             "saga-3.5": {
               "name": "Saga 3.5",
               "limit": {
@@ -268,36 +298,6 @@
                 "output": 7.5,
                 "cache_read": 0.15,
                 "cache_write": 1.5
-              }
-            },
-            "ballad-4": {
-              "name": "Ballad 4",
-              "limit": {
-                "context": 256000,
-                "output": 16384
-              },
-              "attachment": true,
-              "reasoning": true,
-              "id": "mistral-small-latest",
-              "cost": {
-                "input": 0.15,
-                "output": 0.6,
-                "cache_read": 0.015,
-                "cache_write": 0.15
-              }
-            },
-            "lyric-4": {
-              "name": "Lyric 4",
-              "limit": {
-                "context": 1048576,
-                "output": 32768
-              },
-              "id": "qwen4-35b-a3b-cloud",
-              "cost": {
-                "input": 0.064,
-                "output": 0.386,
-                "cache_read": 0.0035,
-                "cache_write": 0.064
               }
             }
           }
@@ -514,5 +514,5 @@
       }
     }
   },
-  "beta": 160
+  "beta": 162
 }
