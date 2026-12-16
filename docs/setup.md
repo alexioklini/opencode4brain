@@ -797,6 +797,18 @@ Seit 0.23.0 (Beta-Manifest) heißt der Agent im Eingabefeld „Chat“ statt ope
 jedem Agenten ohne eigene Regeln alles frei außer `.env`-Dateien; dazu `question: allow` wie bei
 `build`), macht ihn mit `default_agent` (Vorgabe) zum Standard und blendet `build` mit `hidden: true`
 aus. `build` bleibt bestehen: Agenten und ältere Chats, die ihn ausdrücklich nennen, laufen weiter.
+
+**Löschen und Verschieben fragen nach (Beta 166, Betreiber-Entscheidung 16.12.2026, »Stufe A«).**
+opencode erlaubt jedem Agenten ohne eigene Regeln alles ohne Rückfrage. Der Agent `Chat` fragt
+seitdem vor Shell-Befehlen, die löschen oder verschieben: `rm`, `rmdir`, `unlink`, `shred`, `mv`,
+`del`, `erase`, `rd`, `move`, `Remove-Item`, `Move-Item`, `find … -delete`, `git clean`
+(`permission.bash` im Manifest: zuerst `"*": "allow"`, dann diese Muster mit `ask` – bei opencode
+gilt die letzte passende Regel). Der Chat hält an und zeigt opencodes Rückfrage (einmal, immer,
+ablehnen). Ein Sicherheitsgurt gegen Versehen, keine Sperre: Ein Skript, das selbst löscht
+(`python -c "os.remove(…)"`), fragt nicht. Nur `Chat`: spezialisierte Agenten, KI-Applikationen
+und alles, was ohne Nutzer läuft (Zeitpläne, »Automatisch aktualisieren«, zentrale Ausführung),
+bleiben ohne Rückfrage – dort säße niemand davor. Die festen Sperren des Plugins (Zugangsdaten,
+Mail und Kalender, Wissen, PII) gelten unabhängig davon.
 Einen Anzeigenamen für eingebaute Agenten kennt opencode 2.5.1 nicht. Die Modelle heißen ohne
 Zusatz in Klammern („Rhapsody 4.1“ statt „Rhapsody 4.1 (Standard)“, „Canto 4“ statt „Canto 4
 (Lokal)“), im Manifest wie im Router; welches Modell Vorgabe ist, sieht man daran, dass es in einem

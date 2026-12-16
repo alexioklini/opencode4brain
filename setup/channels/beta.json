@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 165,
+  "serial": 166,
   "channel": "beta",
   "released": "2026-12-16",
   "setup": {
@@ -155,7 +155,24 @@
           "mode": "primary",
           "description": "Fragen, Texte und Aufgaben",
           "permission": {
-            "question": "allow"
+            "question": "allow",
+            "bash": {
+              "*": "allow",
+              "rm": "ask",
+              "rm *": "ask",
+              "rmdir *": "ask",
+              "unlink *": "ask",
+              "shred *": "ask",
+              "mv *": "ask",
+              "del *": "ask",
+              "erase *": "ask",
+              "rd *": "ask",
+              "move *": "ask",
+              "*Remove-Item*": "ask",
+              "*Move-Item*": "ask",
+              "* -delete*": "ask",
+              "git clean*": "ask"
+            }
           }
         }
       },
