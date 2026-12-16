@@ -68,7 +68,9 @@ type costPeriod struct {
 }
 
 type costs struct {
-	Key      struct{ Name string } `json:"key"`
+	Key struct{ Name string } `json:"key"`
+	// "user": only this person's requests (manifest usage.userKeyFile, router 0.1.311); else the key's
+	Scope    string                `json:"scope"`
 	Currency string                `json:"currency"`
 	Periods  map[string]costPeriod `json:"periods"`
 	Complete bool                  `json:"complete"`

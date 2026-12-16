@@ -1529,7 +1529,7 @@ function costsCard(s) {
   } else {
     body = '<div class="muted">' + (s.costs_error ? 'Kosten nicht abrufbar: ' + esc(s.costs_error) : 'Noch keine Kostenangaben.') + '</div>';
   }
-  return '<section class="card span2"><h2>Kosten</h2>' + body + '</section>';
+  return '<section class="card span2"><h2>' + (s.costs && s.costs.scope === 'user' ? 'Meine Kosten' : 'Kosten') + '</h2>' + body + '</section>';
 }
 
 function accountCard(s) {

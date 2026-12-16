@@ -411,6 +411,10 @@ func (e *env) uCall(method, path, contentType string, body io.Reader, answer any
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
+	// who asks: the router counts the costs per person (router 0.1.311)
+	if user := e.credentialValue(credential{File: "nutzer.key"}); user != "" {
+		req.Header.Set("x-user-token", user)
+	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

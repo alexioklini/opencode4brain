@@ -981,6 +981,16 @@ Die Kosten holt die App von `GET <llmrouter.url>/usage/summary` mit der Zeitzone
 was der API-Schlüssel des Geräts heute, diese Woche, in 7 und in 30 Tagen gekostet hat
 (`cost_usd`, also der echte Betrag; bei einem Flat-Plan 0).
 
+**Kosten je Person (seit 0.31.7, Beta 164, Router 0.1.311).** Mehrere Personen teilen sich einen
+API-Schlüssel (Bank: wpb); bis Beta 163 sah deshalb jeder die Kosten aller. Jetzt schicken
+Chat-Anfragen den Nutzerschlüssel mit (Manifest: `headers` des Providers `llmrouter`,
+`x-user-token` aus `nutzer.key`), ebenso die Übersetzungen; der Router schreibt die Person zu
+jeder Anfrage. Die Abfrage der Kosten nennt den Nutzerschlüssel (`usage.userKeyFile`) und
+bekommt nur die eigenen Anfragen – die Karte heißt dann **„Meine Kosten“**. Ein unbekannter
+Nutzerschlüssel gibt „Kosten nicht abrufbar“ statt der Kosten aller. Die eigenen Kosten zählen ab
+der Umstellung; ältere Anfragen haben keine Person. Als Admin zeigt die Router-Seite „Nutzer“
+Anfragen und Kosten je Person (30 Tage).
+
 ## 13. Der Update-Dienst
 
 `brain-setup agent` läuft ab der Anmeldung im Hintergrund, als der Nutzer selbst (macOS:
