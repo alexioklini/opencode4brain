@@ -366,3 +366,19 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-16 | 159 | win-test | mail-kalender-kurz | 5/5 ok | f526aade-e059-4f84-a438-713b350dec4f | 0 Fehlversuche, 0 Umwege; alles über brain-mail.exe |
 | 2026-12-16 | 159 | – | uebersetzungen, pii-modus, wissen, skills-wissen, tambas, besprechung | ohne Abnahme |  | Beta 159 = Beta 158 (Kurzabnahme aller Bereiche beider VMs bestanden, stable 81) + Plugin 0.25.3: nur die Mail-Sperre liest gestartete Skripte ohne reine Kommentarzeilen (217 Plugin-Tests grün); ansichten-kurz und mail-kalender-kurz auf 159 beide VMs gelaufen, Sperre greift in ansichten nicht mehr fälschlich, mail-kalender 6/6 bzw. 5/5 |
 | 2026-12-16 | 160 | – | uebersetzungen, pii-modus, wissen, skills-wissen, tambas, besprechung | ohne Abnahme |  | Beta 160 = Beta 159 (stable 82) + nur Manifest: Rhapsody 4.1 limit.context 1.048.576 → 1.024.000 (Mindestkontext im Router 0.1.310); Programme und Plugins unverändert; Freigabe durch den Betreiber |
+| 2026-12-16 | 161 | mac-test | uebersetzungen-kurz | 8/8 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | brain-setup 0.31.5; gui-text-apple im 2. Lauf (Text nicht ganz im Feld); Modellwahl im Fenster: FEHLER – Reihenfolge noch die alte (opencode.json nicht neu geschrieben, nur Schlüsselreihenfolge anders) → 0.31.6 |
+| 2026-12-16 | 161 | mac-test | pii-modus-kurz | 4/4 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-16 | 161 | mac-test | wissen-kurz | 4/4 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-16 | 161 | mac-test | skills-wissen-kurz | 5/5 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | wissen-aus-rhapsody 1 Fehlversuch (in der Grenze) |
+| 2026-12-16 | 161 | mac-test | tambas-kurz | 3/3 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-16 | 161 | mac-test | mail-kalender-kurz | 6/6 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | gui-mail-suchen-rhapsody im 2. Lauf (»Betreff ohne Marke«) |
+| 2026-12-16 | 161 | mac-test | ansichten-kurz | 11/12 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd | FEHLER (Modell, wie 159): chat-rueckfrage-rhapsody – Umwege (TAMBAS nicht erreichbar, dann opencode.json/DB/API; Sperre für Zugangsdaten 4× zu Recht), Rate richtig |
+| 2026-12-16 | 161 | mac-test | besprechung-kurz | 3/3 ok | d868a6b4-f8c9-4f41-94e5-26ed4247bffd |  |
+| 2026-12-16 | 161 | win-test | uebersetzungen-kurz | 8/8 ok | f526aade-e059-4f84-a438-713b350dec4f | brain-setup 0.31.5; Modellwahl im Fenster: FEHLER wie mac-test (alte Reihenfolge) → 0.31.6 |
+| 2026-12-16 | 161 | win-test | pii-modus-kurz | 4/4 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-16 | 161 | win-test | wissen-kurz | 4/4 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-16 | 161 | win-test | skills-wissen-kurz | 5/5 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-16 | 161 | win-test | tambas-kurz | 3/3 ok | f526aade-e059-4f84-a438-713b350dec4f |  |
+| 2026-12-16 | 161 | win-test | mail-kalender-kurz | 4/5 ok | f526aade-e059-4f84-a438-713b350dec4f | FEHLER gui-termine-rhapsody 2× »1 Betreff ohne Marke« – Rhapsody antwortete als Ansicht, Spaltenschema "betreff": "text" zählt als Betreff (Fehlalarm der Prüfung) |
+| 2026-12-16 | 161 | win-test | ansichten-kurz | 11/12 ok | f526aade-e059-4f84-a438-713b350dec4f | gui-app-seite im 2. Lauf (»NPL-Quote« nicht in 5 s); FEHLER (Modell): chat-rueckfrage-rhapsody (1.: 2 Adressen außerhalb der Testdaten, 2.: Umwege, Feld Laufzeit fehlte; Rate richtig) |
+| 2026-12-16 | 161 | win-test | besprechung-kurz | 3/3 ok | f526aade-e059-4f84-a438-713b350dec4f |  |

@@ -314,10 +314,42 @@
       var rows = modelRows(groups[g], false);
       if (rows.length < 2 || !rows.some(function (r) { return rankOf(r) < MODEL_ORDER.length; })) continue;
       var sorted = rows.slice().sort(function (a, b) { return (rankOf(a) - rankOf(b)) || (rows.indexOf(a) - rows.indexOf(b)); });
-      if (sorted.every(function (r, i) { return r === rows[i]; })) continue;
-      var anchor = rows[rows.length - 1].nextSibling;
-      for (var k = 0; k < sorted.length; k++) groups[g].insertBefore(sorted[k], anchor);
+      if (!sorted.every(function (r, i) { return r === rows[i]; })) {
+        var anchor = rows[rows.length - 1].nextSibling;
+        for (var k = 0; k < sorted.length; k++) groups[g].insertBefore(sorted[k], anchor);
+      }
+      // a new list or a new search result: opencode marks its first by name
+      var keys = sorted.map(function (r) { return r.getAttribute('data-option-key'); }).join(' ');
+      if (groups[g].brainModelKeys !== keys) {
+        groups[g].brainModelKeys = keys;
+        activateFirst(groups[g], byName(rows));
+      }
     }
+  }
+  // opencode marks its own first row (the first by name) when the list opens or the search
+  // changes (beta 161: Ballad 4 marked, Canto 4 on top; Enter would have taken Ballad). After its
+  // own frame, the first row shown is marked instead – unless the user moved on meanwhile.
+  function byName(rows) {
+    var name = function (r) { var n = r.querySelector('[data-slot="model-dialog-name"]'); return (n || r).textContent.trim(); };
+    return rows.slice().sort(function (a, b) { return name(a).localeCompare(name(b)); })[0];
+  }
+  function activateFirst(group, theirs) {
+    var box = group.closest && group.closest('[role="listbox"]');
+    var field = box && box.id && document.querySelector('[aria-controls="' + box.id + '"]');
+    if (!field) return;
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      var rows = modelRows(box, true);
+      if (!rows.length || rows[0].hasAttribute('data-active') || !theirs.hasAttribute('data-active')) return;
+      pressUntil(field, rows[0], rows.length);
+    }); });
+  }
+  function pressUntil(field, want, max) {
+    modelKeyBusy = true;
+    try {
+      for (var n = 0; n <= max + 1 && !want.hasAttribute('data-active'); n++) {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+      }
+    } finally { modelKeyBusy = false; }
   }
   var modelKeyBusy = false;
   document.addEventListener('keydown', function (ev) {
@@ -333,12 +365,7 @@
     var want = rows[ev.key === 'ArrowDown' ? (at + 1) % rows.length : (at <= 0 ? rows.length - 1 : at - 1)];
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    modelKeyBusy = true;
-    try {
-      for (var n = 0; n <= rows.length + 1 && !want.hasAttribute('data-active'); n++) {
-        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
-      }
-    } finally { modelKeyBusy = false; }
+    pressUntil(field, want, rows.length);
     if (want.scrollIntoView) want.scrollIntoView({ block: 'nearest' });
   }, true);
   // Sorted in the observer itself (before the list is painted, no flicker); the moves call it
