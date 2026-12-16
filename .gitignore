@@ -15,3 +15,4 @@ setup/setup.exe
 setup/brain-setup
 setup/*.syso
 abnahme/gui/gui
+dist/.build.lock/

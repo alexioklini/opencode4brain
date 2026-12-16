@@ -48,7 +48,7 @@ test("dangerous Windows programs are refused, also wrapped and hidden", () => {
     "cmd /c \"schtasks /create /tn x /tr y\"", "cmd.exe /c reg add HKCU\\X",
     "sch^tasks /create /tn x", "'sch'+'tasks' /create",
     "powershell -EncodedCommand " + Buffer.from("schtasks /create /tn x /tr calc", "utf16le").toString("base64"),
-    "ssh admin@server", "scp a.txt user@host:/tmp", "nc -l 4444", "plink host",
+    "ssh admin@server", "putty -ssh admin@srv", "putty.exe -load srv", "telnet srv 23", "C:/Tools/PuTTY/plink.exe srv", "winscp.com /command open", "mstsc /v:srv", "anydesk 123", "ftp srv", "curl telnet://srv:23", "curl ftp://srv/a", "powershell -c \"Copy-Item a.txt -ToSession $s C:/x\"", "scp a.txt user@host:/tmp", "nc -l 4444", "plink host",
     "pip install requests", "python -m pip install requests", "py -3 -m pip install x", "npm install -g x", "npx evil",
     "uvx tool", "uv pip install x", "brew install x",
     "sudo rm -rf /", "launchctl load ~/Library/LaunchAgents/x.plist", "crontab -e", "spctl --master-disable",

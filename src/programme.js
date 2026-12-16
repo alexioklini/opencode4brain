@@ -38,7 +38,8 @@ const PROG_RULES = [
   [/^(chown|chgrp)$/, null],
   [/^chmod$/, /(^|\s)-[a-z]*R/],
   // other machines
-  [/^(ssh|scp|sftp|telnet|ftp|tftp|nc|ncat|netcat|socat|rdesktop|mstsc|plink|pscp|putty|winrs|rsh|rlogin|sshpass|ngrok|cloudflared)$/, null],
+  [/^(ssh|scp|sftp|telnet|ftp|tftp|nc|ncat|netcat|socat|rdesktop|mstsc|plink|pscp|putty|winrs|rsh|rlogin|sshpass|ngrok|cloudflared|puttytel|kitty|psftp|winscp|winscp\.com|mobaxterm|filezilla|vncviewer|tvnviewer|vnc|xfreerdp|wfreerdp|remmina|anydesk|teamviewer|rustdesk|chisel|frpc|autossh|mosh|lftp|rclone|smbclient)$/, null],
+  [/^(curl|wget)$/, /\b(telnet|ftp|ftps|sftp|scp|smb|smbs|ldap|gopher|dict|tftp):\/\//],
   // installing software (the skills bring their packages along)
   // (`install`: in a script only as a list ["pip", "install"] – a string is mostly a hint to the user)
   [/^(pip|pip3|pipx|conda|mamba|micromamba|gem|cargo|go|brew|port|apt|apt-get|yum|dnf|zypper|snap|flatpak|npm|pnpm|yarn|bun|deno|dotnet)$/, /^(install|i|add|global|tool|update|upgrade|uninstall|remove|link|exec|dlx|x|get|run\s+-g)\b/, "install"],
@@ -53,7 +54,7 @@ const PROG_ANYWHERE = [
   /\b(new|set|remove|stop|start|restart|suspend)-service\b/i, /\bsc\.exe\b/i,
   /\b(register|new|set|unregister|enable|disable|start)-scheduledtask\b/i,
   /\b(new|set|remove|rename|enable|disable)-local(user|group)\b/i, /\badd-localgroupmember\b/i,
-  /\b(enter|new|import)-pssession\b/i, /\binvoke-command\b[^|;]*-(computername|session|hostname)\b/i,
+  /\b(enter|new|import)-pssession\b/i, /\b(copy-item|send-file)\b[^|;]*-(tosession|fromsession)\b/i, /\bnew-psdrive\b[^|;]*\\\\/i, /\binvoke-command\b[^|;]*-(computername|session|hostname)\b/i,
   /\b(new|set|remove|enable|disable|copy)-netfirewall/i, /\b(disable|enable|set|rename)-netadapter/i, /\bset-netipinterface\b/i, /\bnew-netroute\b/i,
   /\b(clear|remove|limit)-eventlog\b/i, /\bwevtutil(\.exe)?\s+cl\b/i,
   /\b(install|update|uninstall)-(module|package|script)\b/i, /\bregister-(psrepository|packagesource)\b/i,

@@ -486,7 +486,8 @@ worden. Bilder bleiben ungeprüft (Abschnitt 13).
 **Gefährliche Programme startet das Modell nie** (ab Plugin 0.26.0, `src/programme.js`, für jeden
 Agenten, auch ohne PII-Schutz). Betreiber-Entscheidung 16.12.2026: AppLocker ist in der Bank aktiv,
 das hier ist die zweite Schicht im Agenten selbst. Gesperrt sind Rechte erhöhen, System, Dienste,
-Aufgabenplanung, Registry, Datenträger ändern, Benutzer und Rechte, Fernzugriff, Software
+Aufgabenplanung, Registry, Datenträger ändern, Benutzer und Rechte, Fernzugriff (ssh, telnet, PuTTY,
+WinSCP, Remote Desktop, VNC, AnyDesk, TeamViewer …), Software
 installieren (auch `pip install` – die Skills bringen ihre Pakete mit), Herunterladen und Ausführen,
 Sicherheit abschalten, Daten und Protokolle vernichten; die Liste steht im README. Geprüft wird jeder
 Befehl einer Shell-Zeile, auch in `powershell -Command`, `cmd /c`, Base64 und Escapes, dazu ein Skript,
