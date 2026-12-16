@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 159,
+  "serial": 160,
   "channel": "beta",
   "released": "2026-12-16",
   "setup": {
@@ -191,7 +191,7 @@
             "rhapsody-4.1": {
               "name": "Rhapsody 4.1",
               "limit": {
-                "context": 1048576,
+                "context": 1024000,
                 "output": 131072
               },
               "attachment": true,
