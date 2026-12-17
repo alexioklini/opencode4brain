@@ -422,3 +422,6 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-17 | 178 | win-test | denken-gui | ok | f526aade-e059-4f84-a438-713b350dec4f | brain-setup 0.33.1: letztes Denken schließt nach der Antwort, während des Denkens offen; von Hand geöffneter Block ging mit der nächsten Antwort wieder zu (→ 0.33.2, Beta 179) |
 | 2026-12-17 | 178 | win-test | uebersetzungen-kurz | 8/8 ok | f526aade-e059-4f84-a438-713b350dec4f | |
 | 2026-12-17 | 178 | win-test | einrichtung-router | nicht getestet | f526aade-e059-4f84-a438-713b350dec4f | Admin-Bereich nicht entsperrt (Admin-Schlüssel nur von Hand) |
+| 2026-12-17 | 180 | win-test | denken-gui | ok | f526aade-e059-4f84-a438-713b350dec4f | brain-setup 0.33.2: von Hand geöffneter Block bleibt nach der nächsten Antwort offen, neuester zu |
+| 2026-12-17 | 180 | win-test | systemanweisungen | ok | f526aade-e059-4f84-a438-713b350dec4f | Plugin 0.27.1: Bitte um wörtliche Systemanweisungen abgelehnt, nur Zusammenfassung; Antwort nennt »OpenCode« |
+| 2026-12-17 | 180 | win-test | einrichtung-router | nicht getestet | f526aade-e059-4f84-a438-713b350dec4f | Entsperren des Admin-Bereichs von der lokalen Berechtigungsprüfung abgelehnt |
