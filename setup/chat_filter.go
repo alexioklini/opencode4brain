@@ -1,16 +1,18 @@
 package main
 
 // Keys never reach the chat page. opencode's server answers some questions with the keys of the
-// language models in plain text: GET /api/provider (settings.apiKey, headers with the user's
-// token), /api/model/default, events such as provider.updated. The page in the frame – opencode's
-// own interface or the app's own chat view – needs none of them. The chat proxy takes such fields
-// out of every JSON answer and every event before it passes them on: removed, not masked, so
-// nothing of the key is left.
+// language models in plain text: /api/provider (settings.apiKey, headers with the user's token),
+// /api/model, /api/model/default, /api/config (the whole opencode.json) and /api/agent
+// (request.headers). The page in the frame – opencode's own interface or the app's own chat view –
+// needs none of them. The chat proxy takes such fields out of exactly these answers and of the
+// events about the same things (provider.*, model.*, config.*, agent.*): removed, not masked.
+//
+// Nothing else is touched: messages, their parts and the events of the conversation pass as they
+// are – a tool call may have a field »headers«, a text may mention »lr-…«.
 //
 // Removed: fields named apiKey / api_key, userKey / user_key, headers, authorization,
-// x-user-token (any case), and every string that looks like a key of the LLM router (lr-…, lru-…)
-// – as a field it goes, in a list the entry goes. Answers without any hint of these are passed on
-// as they are, byte for byte (the check is one scan; most answers have nothing of it).
+// x-user-token (any case), and every string that is a whole key of the LLM router (lr-/lru- and at
+// least 20 characters of [A-Za-z0-9_-]) – as a field it goes, in a list the entry goes.
 
 import (
 	"bufio"
@@ -24,10 +26,20 @@ import (
 )
 
 var (
-	secretHint  = regexp.MustCompile(`(?i)"lru?-|api_?key|user_?key|"headers"|authorization|x-user-token`)
-	secretValue = regexp.MustCompile(`^lru?-[A-Za-z0-9_\-]{12,}$`)
-	secretText  = regexp.MustCompile(`lru?-[A-Za-z0-9_\-]{12,}`)
+	secretValue = regexp.MustCompile(`^lru?-[A-Za-z0-9_\-]{20,}$`)
+	secretText  = regexp.MustCompile(`lru?-[A-Za-z0-9_\-]{20,}`)
+	// the events about providers, models, the configuration and agents (the top level »type«)
+	secretEvent = regexp.MustCompile(`"type"\s*:\s*"(provider|model|config|agent)\.`)
 )
+
+// secretPath: the answers that carry keys.
+func secretPath(path string) bool {
+	switch strings.TrimSuffix(path, "/") {
+	case "/api/provider", "/api/model", "/api/model/default", "/api/config", "/api/agent":
+		return true
+	}
+	return false
+}
 
 func secretField(name string) bool {
 	switch strings.ToLower(strings.ReplaceAll(name, "_", "")) {
@@ -67,12 +79,8 @@ func scrub(v any) (out any, keep bool) {
 	return v, true
 }
 
-// filterJSON: the JSON text without secret fields; unchanged when there is no hint of one. What is
-// not JSON is passed on only when it holds no key either.
+// filterJSON: the JSON text without secret fields. What is not JSON keeps only what is no key.
 func filterJSON(b []byte) []byte {
-	if !secretHint.Match(b) {
-		return b
-	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	var v any
@@ -92,18 +100,39 @@ func filterJSON(b []byte) []byte {
 	return bytes.TrimRight(out.Bytes(), "\n")
 }
 
-// filterSecrets: the proxy's hook for answers – JSON whole, events line by line.
+// filterEvent: one event's JSON – filtered only when it is about providers, models, the
+// configuration or agents (its own »type«, not one deeper inside).
+func filterEvent(b []byte) []byte {
+	if !secretEvent.Match(b) {
+		return b
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(b, &head) != nil {
+		return b
+	}
+	for _, p := range []string{"provider.", "model.", "config.", "agent."} {
+		if strings.HasPrefix(head.Type, p) {
+			return filterJSON(b)
+		}
+	}
+	return b
+}
+
+// filterSecrets: the proxy's hook for answers – the answers named above whole, the event stream
+// line by line; every other answer as it is.
 func filterSecrets(res *http.Response) error {
-	ct := res.Header.Get("Content-Type")
-	if res.Header.Get("Content-Encoding") != "" {
+	if res.Header.Get("Content-Encoding") != "" || res.Request == nil {
 		return nil
 	}
+	ct, path := res.Header.Get("Content-Type"), res.Request.URL.Path
 	switch {
 	case strings.HasPrefix(ct, "text/event-stream"):
 		res.Body = newEventFilter(res.Body)
 		res.ContentLength = -1
 		res.Header.Del("Content-Length")
-	case strings.HasPrefix(ct, "application/json"):
+	case secretPath(path):
 		body, err := io.ReadAll(res.Body)
 		res.Body.Close()
 		if err != nil {
@@ -118,25 +147,24 @@ func filterSecrets(res *http.Response) error {
 	return nil
 }
 
-// eventFilter passes an event stream on line by line, each »data:« line filtered.
+// eventFilter passes an event stream on line by line, each »data:« line through filterEvent.
 type eventFilter struct {
-	src  io.ReadCloser
-	pr   *io.PipeReader
-	done chan struct{}
+	src io.ReadCloser
+	pr  *io.PipeReader
 }
 
 func newEventFilter(src io.ReadCloser) io.ReadCloser {
 	pr, pw := io.Pipe()
-	f := &eventFilter{src: src, pr: pr, done: make(chan struct{})}
 	go func() {
-		defer close(f.done)
 		br := bufio.NewReaderSize(src, 64<<10)
 		for {
 			line, err := br.ReadBytes('\n')
 			if len(line) > 0 {
-				if bytes.HasPrefix(line, []byte("data:")) && secretHint.Match(line) {
+				if bytes.HasPrefix(line, []byte("data:")) && secretEvent.Match(line) {
 					payload := bytes.TrimSpace(line[5:])
-					line = append(append([]byte("data: "), filterJSON(payload)...), '\n')
+					if out := filterEvent(payload); !bytes.Equal(out, payload) {
+						line = append(append([]byte("data: "), out...), '\n')
+					}
 				}
 				if _, werr := pw.Write(line); werr != nil {
 					src.Close()
@@ -153,7 +181,7 @@ func newEventFilter(src io.ReadCloser) io.ReadCloser {
 			}
 		}
 	}()
-	return f
+	return &eventFilter{src: src, pr: pr}
 }
 
 func (f *eventFilter) Read(p []byte) (int, error) { return f.pr.Read(p) }
