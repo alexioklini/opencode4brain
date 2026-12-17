@@ -543,7 +543,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 8. **Entschieden 2026-12-17:** Häkchen »auch auf seinen Geräten löschen« vorab an; Ergebnisdokumente bleiben.
    Frage war – **Geräte beim Löschen einer Person:** Häkchen »auch auf seinen Geräten löschen« standardmäßig an
    oder aus? Ergebnisdokumente mitlöschen?
-9. **Datenschutz-Löschung und Papierkorb:** endgültig (Vorschlag) – oder 7 Tage Papierkorb für
+9. **Entschieden 2026-12-17:** sofort endgültig, kein Papierkorb.
+   Frage war – **Datenschutz-Löschung und Papierkorb:** endgültig (Vorschlag) – oder 7 Tage Papierkorb für
    Fehlbedienungen der Verwaltung?
 10. **Router-eigene Daten:** Sollen Feedback-Verläufe und `responses.db` in die Suche (Vorschlag: ja),
     und soll das automatische Löschen auch Feedback nach einer Frist entfernen?
