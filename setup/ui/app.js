@@ -1831,32 +1831,70 @@ function adminStep() {
 }
 
 // The form for the access data; empty fields keep what is there.
+// Access data, two ways: from the router (address + setup key, then the API key by name and the
+// person – the router issues this device's keys and names the PII service) or typed in by hand.
 function credentialsStep(required) {
   return {
     title: 'Zugangsdaten',
     enter: function (body, ctx) {
       var creds = state.status.credentials || [];
       ctx.values = ctx.values || {};
-      body.innerHTML = '' +
-        creds.map(function (c) {
-          var hint = c.present ? (c.secret ? 'Hinterlegt – leer lassen, um den vorhandenen Schlüssel zu behalten.' : 'Leer lassen, um ' + c.value + ' zu behalten.') : '';
-          return '<div class="field"><label for="cr-' + esc(c.file) + '">' + esc(c.label) + '</label><div class="input-wrap">' +
-            '<input type="' + (c.secret ? 'password' : 'text') + '" id="cr-' + esc(c.file) + '" data-file="' + esc(c.file) + '" autocomplete="off" spellcheck="false" ' +
-            'placeholder="' + esc(c.present ? (c.secret ? '••••••••' : c.value) : (c.example || '')) + '" value="' + esc(ctx.values[c.file] || '') + '">' +
-            (c.secret ? '<button class="btn btn-sm" data-eye="' + esc(c.file) + '" title="Anzeigen">' + icon('eye') + '</button>' : '') + '</div>' +
-            '<div class="hint" id="hint-' + esc(c.file) + '">' + esc(hint) + '</div></div>';
-        }).join('') +
-        '<button class="btn" id="cr-test">' + icon('refresh') + 'Verbindung prüfen</button><div id="cr-result" style="margin-top:12px"></div>';
+      ctx.prov = ctx.prov || {};
+      if (!ctx.how) ctx.how = 'router';
+      var routerNow = (creds.filter(function (c) { return c.file === 'llmrouter.url'; })[0] || {}).value || '';
+      if (ctx.prov.router === undefined) ctx.prov.router = routerNow.replace(/\/v1\/?$/, '');
+      var hand = creds.map(function (c) {
+        var hint = c.present ? (c.secret ? 'Hinterlegt – leer lassen, um den vorhandenen Schlüssel zu behalten.' : 'Leer lassen, um ' + c.value + ' zu behalten.') : '';
+        return '<div class="field"><label for="cr-' + esc(c.file) + '">' + esc(c.label) + '</label><div class="input-wrap">' +
+          '<input type="' + (c.secret ? 'password' : 'text') + '" id="cr-' + esc(c.file) + '" data-file="' + esc(c.file) + '" autocomplete="off" spellcheck="false" ' +
+          'placeholder="' + esc(c.present ? (c.secret ? '••••••••' : c.value) : (c.example || '')) + '" value="' + esc(ctx.how === 'hand' ? (ctx.values[c.file] || '') : '') + '">' +
+          (c.secret ? '<button class="btn btn-sm" data-eye="' + esc(c.file) + '" title="Anzeigen">' + icon('eye') + '</button>' : '') + '</div>' +
+          '<div class="hint" id="hint-' + esc(c.file) + '">' + esc(hint) + '</div></div>';
+      }).join('');
+      body.innerHTML = '<div class="seg" id="cr-how"><button data-how="router">Aus dem Router</button><button data-how="hand">Von Hand</button></div>' +
+        '<div id="cr-router">' +
+        '<div class="field"><label for="pv-router">Adresse des LLM-Routers</label><input type="text" id="pv-router" autocomplete="off" spellcheck="false" placeholder="https://router.example" value="' + esc(ctx.prov.router || '') + '"></div>' +
+        '<div class="field"><label for="pv-key">Einrichtungsschlüssel</label><div class="input-wrap"><input type="password" id="pv-key" autocomplete="off" spellcheck="false" value="' + esc(ctx.prov.setup_key || '') + '">' +
+        '<button class="btn btn-sm" id="pv-eye" title="Anzeigen">' + icon('eye') + '</button></div></div>' +
+        '<button class="btn" id="pv-load">' + icon('refresh') + 'Verbinden</button>' +
+        '<div id="pv-choose" style="margin-top:12px"></div></div>' +
+        '<div id="cr-hand">' + hand + '<button class="btn" id="cr-test">' + icon('refresh') + 'Verbindung prüfen</button></div>' +
+        '<div id="cr-result" style="margin-top:12px"></div>';
+      function show() {
+        body.querySelectorAll('#cr-how button').forEach(function (b) { b.classList.toggle('on', b.dataset.how === ctx.how); });
+        $('cr-router').classList.toggle('hidden', ctx.how !== 'router');
+        $('cr-hand').classList.toggle('hidden', ctx.how !== 'hand');
+        $('cr-result').innerHTML = '';
+      }
+      body.querySelectorAll('#cr-how button').forEach(function (b) {
+        b.onclick = function () {
+          if (ctx.how === b.dataset.how) return;
+          // what the other way filled in does not carry over
+          ctx.how = b.dataset.how; ctx.tested = false; ctx.values = {};
+          if (ctx.prov) ctx.prov.issued = null;
+          body.querySelectorAll('input[data-file]').forEach(function (i) { i.value = ''; });
+          show();
+        };
+      });
       body.querySelectorAll('[data-eye]').forEach(function (b) {
         b.onclick = function () { var i = $('cr-' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; };
       });
       body.querySelectorAll('input[data-file]').forEach(function (i) {
         i.oninput = function () { ctx.values[i.dataset.file] = i.value.trim(); ctx.tested = false; };
       });
+      $('pv-eye').onclick = function () { var i = $('pv-key'); i.type = i.type === 'password' ? 'text' : 'password'; };
+      $('pv-router').oninput = $('pv-key').oninput = function () {
+        ctx.prov.router = $('pv-router').value.trim(); ctx.prov.setup_key = $('pv-key').value.trim();
+        ctx.prov.options = null; ctx.prov.issued = null; $('pv-choose').innerHTML = '';
+      };
+      $('pv-load').onclick = function () { provisionLoad(ctx); };
       $('cr-test').onclick = function () { testCredentials(ctx); };
-      var first = body.querySelector('input'); if (first) first.focus();
+      show();
+      if (ctx.prov.options) provisionChoose(ctx);
+      var first = body.querySelector(ctx.how === 'router' ? '#pv-router' : '#cr-hand input'); if (first) first.focus();
     },
     leave: function (ctx) {
+      if (ctx.how === 'router') return provisionLeave(ctx);
       var missing = (state.status.credentials || []).filter(function (c) { return !c.present && !ctx.values[c.file]; });
       if (required && missing.length) {
         missing.forEach(function (c) { $('cr-' + c.file).classList.add('bad'); $('hint-' + c.file).textContent = 'Bitte angeben.'; });
@@ -1872,6 +1910,69 @@ function credentialsStep(required) {
       });
     },
   };
+}
+
+function provisionLoad(ctx) {
+  ctx.prov.router = $('pv-router').value.trim();
+  ctx.prov.setup_key = $('pv-key').value.trim();
+  var box = $('pv-choose');
+  box.innerHTML = '<span class="spinner small"></span> Verbinde …';
+  return api('POST', 'provision/options', { prov: { router: ctx.prov.router, setup_key: ctx.prov.setup_key } }, true).then(function (o) {
+    ctx.prov.options = o;
+    ctx.prov.issued = null;
+    provisionChoose(ctx);
+    return true;
+  }).catch(function (e) { box.innerHTML = '<div class="callout err">' + icon('alert') + '<span>' + esc(e.message) + '</span></div>'; return false; });
+}
+
+function provisionChoose(ctx) {
+  var o = ctx.prov.options, box = $('pv-choose');
+  if (!o.keys || !o.keys.length) { box.innerHTML = '<div class="callout warn">' + icon('alert') + '<span>Im Router ist kein API-Schlüssel aktiv.</span></div>'; return; }
+  if (!o.users || !o.users.length) { box.innerHTML = '<div class="callout warn">' + icon('alert') + '<span>Im Router ist keine Person angelegt.</span></div>'; return; }
+  box.innerHTML = '<div class="field"><label for="pv-api">API-Schlüssel</label><select id="pv-api">' + o.keys.map(function (k) {
+      return '<option value="' + k.id + '">' + esc(k.name) + '</option>';
+    }).join('') + '</select></div>' +
+    '<div class="field"><label for="pv-user">Person</label><select id="pv-user">' + o.users.map(function (u) {
+      return '<option value="' + u.id + '">' + esc(u.display_name ? u.display_name + ' (' + u.name + ')' : u.name) + '</option>';
+    }).join('') + '</select></div>' +
+    (o.pii_url ? '<div class="hint">PII-Dienst: ' + esc(o.pii_url) + '</div>' :
+      '<div class="field"><label for="pv-pii">Adresse des PII-Dienstes</label><input type="text" id="pv-pii" autocomplete="off" spellcheck="false" placeholder="https://pii.example" value="' + esc(ctx.prov.pii || '') + '"></div>');
+  if (ctx.prov.key_id) $('pv-api').value = ctx.prov.key_id;
+  if (ctx.prov.user_id) $('pv-user').value = ctx.prov.user_id;
+  $('pv-api').onchange = $('pv-user').onchange = function () { ctx.prov.issued = null; ctx.tested = false; };
+}
+
+// »Weiter« in the router way: issue this device's keys once for the chosen pair, then test them.
+function provisionLeave(ctx) {
+  var o = ctx.prov.options;
+  if (!o) {
+    return provisionLoad(ctx).then(function () { return false; });
+  }
+  if (!$('pv-api') || !$('pv-user')) return false;
+  var keyId = parseInt($('pv-api').value, 10), userId = parseInt($('pv-user').value, 10);
+  var pii = $('pv-pii') ? $('pv-pii').value.trim() : '';
+  if ($('pv-pii') && !pii && !(state.status.credentials || []).some(function (c) { return c.file === 'piivault.url' && c.present; })) {
+    $('pv-pii').classList.add('bad');
+    return false;
+  }
+  ctx.prov.key_id = keyId; ctx.prov.user_id = userId; ctx.prov.pii = pii;
+  var issued = ctx.prov.issued && ctx.prov.issued.key_id === keyId && ctx.prov.issued.user_id === userId ? Promise.resolve(ctx.prov.issued) :
+    api('POST', 'provision/device', { prov: { router: ctx.prov.router, setup_key: ctx.prov.setup_key, key_id: keyId, user_id: userId } }, true).then(function (r) {
+      ctx.prov.issued = { key_id: keyId, user_id: userId, values: r.values, label: r.label };
+      return ctx.prov.issued;
+    });
+  $('cr-result').innerHTML = '<span class="spinner small"></span> Hole die Schlüssel …';
+  return issued.then(function (got) {
+    ctx.values = Object.assign({}, got.values);
+    if (!ctx.values['piivault.url'] && pii) ctx.values['piivault.url'] = pii;
+    if (ctx.tested === 'ok') return true;
+    return testCredentials(ctx).then(function (ok) {
+      if (ok || ctx.tested === 'warned') return true;
+      ctx.tested = 'warned';
+      $('cr-result').insertAdjacentHTML('beforeend', '<div class="callout warn">' + icon('alert') + '<span>Mit „Weiter“ trotzdem fortfahren.</span></div>');
+      return false;
+    });
+  }).catch(function (e) { $('cr-result').innerHTML = '<div class="callout err">' + icon('alert') + '<span>' + esc(e.message) + '</span></div>'; return false; });
 }
 
 function testCredentials(ctx) {

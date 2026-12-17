@@ -366,32 +366,33 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 // ---- the API -------------------------------------------------------------------------------
 
 type request struct {
-	Key     string            `json:"key"`
-	Op      string            `json:"op"`
-	Force   bool              `json:"force"`
+	Key   string `json:"key"`
+	Op    string `json:"op"`
+	Force bool   `json:"force"`
 	// Confirmed: the user saw that chats run and still wants the update (update-request)
-	Confirmed bool `json:"confirmed"`
-	Values  map[string]string `json:"values"`
-	What    string            `json:"what"`
-	On      bool              `json:"on"`
-	Desktop *bool             `json:"desktop"`
-	Source  string            `json:"source"`
-	Channel string            `json:"channel"`
-	Dir     string            `json:"dir"`
-	ID      string            `json:"id"`
-	Title   string            `json:"title"`
-	Version int               `json:"version"`
-	Note    string            `json:"note"`
-	Agent   json.RawMessage   `json:"agent"`  // own agents: the draft
-	Exec    json.RawMessage   `json:"exec"`   // own executions
-	Router  json.RawMessage   `json:"router"` // a call to the router (app_router.go)
-	Wissen  json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
-	Pii     json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
-	Fb      json.RawMessage   `json:"fb"`     // a call to the router's /v1/feedback (feedback.go)
-	Form    json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
-	Cap     json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
-	Ue      json.RawMessage   `json:"ue"`     // translations (uebersetzungen.go)
-	Mail    json.RawMessage   `json:"mail"`   // a waiting draft of Mail und Kalender (mail_ausgang.go)
+	Confirmed bool              `json:"confirmed"`
+	Values    map[string]string `json:"values"`
+	What      string            `json:"what"`
+	On        bool              `json:"on"`
+	Desktop   *bool             `json:"desktop"`
+	Source    string            `json:"source"`
+	Channel   string            `json:"channel"`
+	Dir       string            `json:"dir"`
+	ID        string            `json:"id"`
+	Title     string            `json:"title"`
+	Version   int               `json:"version"`
+	Note      string            `json:"note"`
+	Agent     json.RawMessage   `json:"agent"`  // own agents: the draft
+	Exec      json.RawMessage   `json:"exec"`   // own executions
+	Router    json.RawMessage   `json:"router"` // a call to the router (app_router.go)
+	Wissen    json.RawMessage   `json:"wissen"` // collections and the knowledge of a chat (wissen.go)
+	Pii       json.RawMessage   `json:"pii"`    // a call of the PII review (pii_review.go)
+	Fb        json.RawMessage   `json:"fb"`     // a call to the router's /v1/feedback (feedback.go)
+	Form      json.RawMessage   `json:"form"`   // the inputs of a view in the chat (board_chat_form.go)
+	Cap       json.RawMessage   `json:"cap"`    // skills and connectors (faehigkeiten.go)
+	Ue        json.RawMessage   `json:"ue"`     // translations (uebersetzungen.go)
+	Mail      json.RawMessage   `json:"mail"`   // a waiting draft of Mail und Kalender (mail_ausgang.go)
+	Prov      json.RawMessage   `json:"prov"`   // setting the device up from the router (provision.go)
 }
 
 func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
@@ -834,6 +835,27 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		default:
 			fail(w, 400, "unbekannter Vorgang")
 		}
+	case "provision/options", "provision/device":
+		var p provisionRequest
+		if len(req.Prov) == 0 || json.Unmarshal(req.Prov, &p) != nil {
+			fail(w, 400, "Angaben fehlen")
+			return
+		}
+		if path == "provision/options" {
+			out, code, err := provisionOptions(p)
+			if err != nil {
+				fail(w, code, err.Error())
+				return
+			}
+			answer(w, 200, out)
+			return
+		}
+		values, code, err := provisionDevice(p)
+		if err != nil {
+			fail(w, code, err.Error())
+			return
+		}
+		answer(w, 200, map[string]any{"values": values, "label": deviceLabel()})
 	case "credentials/test":
 		m := a.current().manifest
 		if m == nil {

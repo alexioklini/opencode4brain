@@ -168,6 +168,26 @@ können auch auf anderem Weg in den Konfigurationsordner gelegt werden.
 startet den Dienst neu, damit opencode sie liest. Läuft gerade eine Sitzung, wird nicht
 gefragt (außer mit `--force`).
 
+**Im Fenster: Zugangsdaten aus dem Router (seit 0.33.0, Router 0.1.315).** Beim Einrichten
+und unter Admin → „Zugangsdaten ändern“ gibt es zwei Wege:
+
+- **Aus dem Router** (Vorgabe): Adresse des LLM-Routers (mit oder ohne `/v1`) und ein
+  **Einrichtungsschlüssel** (`lre-…`, im Router unter Einstellungen → „Geräte einrichten“
+  angelegt, nur einmal angezeigt, widerrufbar). „Verbinden“ zeigt die aktiven API-Schlüssel
+  mit Namen und die Personen; nach der Wahl holt „Weiter“ für dieses Gerät einen eigenen
+  Schlüssel des gewählten API-Schlüssels und einen Nutzerschlüssel der Person – beide heißen
+  im Router „Brain Agent · <Rechnername>“ – und die Adresse des PII-Dienstes aus den
+  Router-Einstellungen. Wird dasselbe Gerät noch einmal eingerichtet, ersetzen die neuen
+  Schlüssel die alten gleichen Namens. Hat der Router keine PII-Adresse, fragt der Schritt
+  danach. Die Werte werden wie getippte geprüft und gespeichert.
+- **Von Hand**: wie bisher die vier Felder (Router-Adresse, API-Schlüssel, PII-Adresse,
+  Nutzerschlüssel).
+
+Der Einrichtungsschlüssel öffnet im Router nur `/provision/options` und `/provision/device`
+(`router/provision.py`) – keine Verwaltung, kein Modell; fünf falsche in fünf Minuten von
+einer Adresse sperren fünf Minuten. Er bleibt nicht auf dem Gerät. Die Kommandozeile fragt
+weiter die vier Werte ab.
+
 ## 4. Was ein Lauf tut (`install`, `update`)
 
 1. **Manifest holen.** Die Quellen werden in ihrer Reihenfolge gefragt; die erste, die ein
