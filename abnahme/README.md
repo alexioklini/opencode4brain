@@ -97,6 +97,7 @@ Dann geht alles dieses Nutzers (`lib/aufraeumen.py`):
 | Automationen | App `automations/delete` (die der IT bleiben) |
 | Einreichungen | App `router` → `/submissions/<id>/withdraw` (nur offene) |
 | Chats | opencode-Dienst (`service.json`) `DELETE /api/session/<id>`, auch archivierte |
+| Reste abgebrochener Fälle | `aufraeumen_reste` eines Bereichs, vor allem anderen: erfundene Zugangsdaten (`tambas`), Testdaten in Outlook/Mail (`mail-kalender`), Testschalter »Chats aufräumen«, Liste »Behalten« und Papierkorb-Einträge (`loeschen`) |
 | PII | PII-Dienst mit `nutzer.key`: offene Prüfungen schließen, `DELETE /v1/sessions/<id>` (gelistete und jeder gelöschte Chat bzw. `uebersetzung-<Auftrag>`), `POST /v1/decisions/reset-matching`, eigene Spaltenregeln |
 
 Danach wird jede Art neu gelistet. Je Art eine Zeile `Chats: 4 gelöscht, 0 übrig`, dahinter, was
@@ -526,6 +527,45 @@ Demo-Bank eingerichtet (sonst wird `app-ereignis-demo-bank` übersprungen).
   ohne Rechte als Verantwortliche – `gui-app-neu-laden` prüft »Neu laden«.
 - Ein Zeitplan lässt sich nur mit echter Wartezeit prüfen (Minute des Cron), daher `lang`.
 
+## Bereich `loeschen`: Chats löschen, Papierkorb, automatisch aufräumen
+
+Stufe 9 des Löschplans (`docs/plan-loeschen-dsgvo.md`). Alle Fälle bedienen das Fenster; der Gast
+legt die Chats an (`vorher`), wartet, wo das Fenster es nicht sagen kann (`gui_warte`), und prüft
+(`p_*`). Die Fälle mit Ergebnissen lassen Rhapsody 4.1 eine Runde lang über den PII-Dienst arbeiten
+(erfundene Werte aus `loeschen/daten/bank.json`, PII-Vorgabe für den Fall »Automatisch schützen«),
+damit der PII-Dienst Werte des Chats hat, die mit ihm gehen müssen.
+
+| Fall | Kurz | Prüft |
+|---|---|---|
+| `vor-aufbewahrung` | ja | Einstellungen, Karte »Chats aufräumen«: »(Vorgabe)« und »Tage im Papierkorb« sichtbar; die Regel der App = Manifest (`args`, im Selbsttest gegen `setup/channels/*.json` geprüft): 30 Tage, Arbeitsdateien an, Ergebnisse aus, 30 Tage Papierkorb, nicht festgelegt. Eine eigene Frist steht für den Fall auf der Vorgabe und kommt danach zurück |
+| `gui-chat-loeschen` | ja | Menü am Chat (`menue_am_chat`) → »Löschen …« → »Löschen«: Chat nicht mehr in opencode, Arbeitsordner weg, Ergebnis bleibt, PII-Dienst `GET /v1/sessions/<id>/tokens` vorher ≥ 1, danach leer, `~/.brain-setup/chats/<id>.json` weg, ein Papierkorb-Eintrag »Chat« |
+| `gui-chat-loeschen-ergebnisse` | nein | zwei Ergebnisse, eines danach von Hand geändert; mit Häkchen »Ergebnisse des Chats mitlöschen«: das unveränderte weg und im Papierkorb-Eintrag, das geänderte bleibt |
+| `papierkorb-wiederherstellen` | ja | Chat mit Arbeitsdatei und Ergebnis über die App in den Papierkorb (mit Ergebnissen); im Fenster »Papierkorb« → »Wiederherstellen«: gleiche Kennung, erste Runde da, Arbeitsdatei und Ergebnis an ihrem Ort, Eintrag weg; eine neue Nachricht im Fenster bekommt eine Antwort |
+| `auto-frist` | ja | Testschalter 2 Minuten (Ankündigung 1 Minute): »Abnahme Ruhechat« liegt nach höchstens 5½ Minuten im Papierkorb, Arbeitsordner weg; »Abnahme Offenchat« (im Fenster geöffnet, danach alle 20 s als geöffnet vermerkt) bleibt; Hinweis »Chats aufgeräumt« im Fenster; kein anderer Chat des Geräts gelöscht |
+| `auto-behalten` | nein | Testschalter 2 Minuten, Ankündigung 3 Minuten: »wird am … gelöscht« in der Chatliste; »Behalten (nicht automatisch löschen)« im Menü des »Abnahme Behaltchat« → er bleibt und steht in `chats-behalten.json`, »Abnahme Faelligchat« liegt im Papierkorb |
+
+- **Testschalter:** `~/.brain-setup/aufraeumen-test.json` (`{"minuten": 2, "ankuendigung_minuten": 1}`),
+  wirkt nur auf Kanal beta (sonst bricht `vorher` ab, ohne etwas zu ändern) und gilt für **jeden** Chat
+  des Geräts. Deshalb setzen `auto-frist` und `auto-behalten` vorher jeden anderen Chat auf »Behalten«
+  und schreiben danach `chats-behalten.json` und den Schalter genau wie vorher zurück. Was ein
+  abgebrochener Fall hinterließ, merkt er sich in `<abn>/loeschen/vorher.json`; `--aufraeumen`
+  stellt danach Schalter und Liste wieder her, entfernt einen liegengebliebenen Schalter auch ohne
+  diese Datei und löscht die Papierkorb-Einträge mit den Titeln der Fälle (`aufraeumen_reste`).
+- **Offen gehaltener Chat:** Das Fenster vermerkt das Öffnen eines Chats nur beim Anklicken; ein
+  Chat, der länger als die Frist offen steht, gilt als unbenutzt. `auto-frist` vermerkt deshalb alle
+  20 s »geöffnet« (`chat/opened`), wie ein Fenster, das den Chat zeigt. Ein laufender Chat (der
+  Dienst löscht ihn nicht, `chatBusy`) ist hier nicht geprüft – nur im Unit-Test.
+- **»Mehr« am Chat:** der Knopf erscheint nur unter der Maus. `menue_am_chat` klickt den Chat in der
+  Seitenleiste und dann den Knopf »Mehr« in derselben Zeile (Bedienelemente der VM). Dafür braucht
+  der Host ein neu gebautes `abnahme-gui` (ab diesem Stand).
+- Aufräumen je Fall: Chats über `chat/delete` ohne Papierkorb (sonst opencode), ihre Papierkorb-Einträge,
+  ihre Werte im PII-Dienst, Ergebnis- und Arbeitsdateien, der leere Chat-Ordner; Einstellungen
+  (Arbeitsdateien/Ergebnisse, PII-Vorgabe) nur, wenn der Fall sie ändern musste.
+- `"freigabe": false`, `"freigabe_kurz": false`: der Bereich sperrt die Freigabe erst, wenn er auf
+  beiden VMs einmal bestanden hat und der Eintrag umgestellt ist; bis dahin nur mit `--bereiche loeschen`.
+- **Von Hand (Hauptagent, nicht in diesem Bereich):** Datenschutz-Suche, Datenschutz-Löschung und
+  »Person löschen« brauchen die Router-Seite und den Auftragskanal (`loeschen/README.md`).
+
 ## Was die Übersetzungs-Fälle am Inhalt prüfen
 
 Außer Sprache, Zahlen, Daten, IBAN und Namen (`faelle.py`):
@@ -575,6 +615,8 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   Ergebnis zu ändern – etwa „Nicht erlauben“ nach `gui-audio`. `oeffnet` bei `klicke` (bei `rolle`
   Auswahl immer): der Klick muss eine Liste öffnen – `true` = der Bildschirm ändert sich, ein Text =
   dieser erscheint; sonst neues Bildschirmfoto, neue Suche, neuer Klick (höchstens drei).
+  `menue_am_chat` (Titel eines Chats): klickt ihn in der Seitenleiste und dann den Knopf »Mehr« in
+  seiner Zeile, der nur unter der Maus erscheint (`loeschen`).
   `rechtes` nimmt den Treffer am weitesten rechts (auch als Teil einer Zeile), mit `wort` nur, wenn
   das Ziel dort als eigenes Wort steht. `merke` hält den Bildschirmtext vor dem Klick fest (Knöpfe
   »Wissen«/»Skills«, die ein Popup öffnen); `neu` sucht danach nur in Text, der mit dem Popup kam –

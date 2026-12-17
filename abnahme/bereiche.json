@@ -99,6 +99,17 @@
         "gui-frage-abbrechen",
         "gui-mitschreiben"
       ]
+    },
+    "loeschen": {
+      "titel": "Chats löschen: Vorgabe »Chats aufräumen« aus dem Manifest, »Löschen …« am Chat mit und ohne Ergebnisse (Arbeitsordner, PII-Werte, Papierkorb), Wiederherstellen aus dem Papierkorb, automatisches Löschen mit Testschalter (Minuten statt Tage, nur Kanal beta) und »Behalten« – Datenschutz-Suche, -Löschung und Person löschen von Hand (loeschen/README.md)",
+      "freigabe": false,
+      "freigabe_kurz": false,
+      "kurz": [
+        "vor-aufbewahrung",
+        "gui-chat-loeschen",
+        "papierkorb-wiederherstellen",
+        "auto-frist"
+      ]
     }
   }
 }

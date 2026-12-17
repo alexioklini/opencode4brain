@@ -1,0 +1,7 @@
+{
+  "hinweis": "Erfundene Werte für die Abnahme »Chats löschen« (keine echte Person, kein echtes Konto; dieselben Werte wie pii-modus, die der PII-Dienst sicher findet). Der Chat schickt sie über den PII-Dienst, damit er zum Chat Werte hat, die mit dem Chat gehen müssen.",
+  "werte": ["Johanna Beispielmayr", "AT48 3200 0000 1234 5864"],
+  "ein_ergebnis": "Lege mit dem Werkzeug write im aktuellen Ordner die Datei abnahme-ergebnis.txt an, Inhalt: »Rückruf an Frau Johanna Beispielmayr, IBAN AT48 3200 0000 1234 5864.« Antworte danach nur mit dem Wort OK.",
+  "zwei_ergebnisse": "Lege mit dem Werkzeug write im aktuellen Ordner zwei Dateien an: abnahme-ergebnis-1.txt und abnahme-ergebnis-2.txt, jede mit dem Inhalt »Rückruf an Frau Johanna Beispielmayr, IBAN AT48 3200 0000 1234 5864.« Antworte danach nur mit dem Wort OK.",
+  "weiter": "Antworte nur mit dem Wort WEITER."
+}

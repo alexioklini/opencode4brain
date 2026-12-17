@@ -54,7 +54,7 @@ type caseDef struct {
 
 // Kinds of steps (the first key of a step that is one of them).
 var stepKinds = []string{"fenster", "vorn", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
-	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht"}
+	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht", "menue_am_chat"}
 
 // models: the names the chat's model button may show (the router's names without suffixes, stable 63)
 var models = []string{"Rhapsody 4.1", "Canto 4", "Epos 5.3"}
@@ -722,6 +722,8 @@ func (d *driver) describe(s map[string]any) string {
 		return "Nachricht „" + t + "“ senden"
 	case "warte_antwort":
 		return fmt.Sprintf("warte im Gast auf die Antwort von Runde %.0f", num(s, k, 1))
+	case "menue_am_chat":
+		return "Menü »Mehr« am Chat „" + d.fill(str(s, k)) + "“"
 	}
 	return "unbekannter Schritt"
 }
@@ -1047,8 +1049,56 @@ func (d *driver) do(s map[string]any) error {
 		// the window cannot tell when a model is done with its tools: the guest waits on the
 		// chat the window opened (abnahme.py --warte, skills-wissen gui_warte)
 		return d.guestRun("--warte", d.area+"/"+d.id, "--runde", strconv.Itoa(int(num(s, k, 1))))
+	case "menue_am_chat":
+		return d.chatMenu(d.fill(str(s, k)))
 	}
 	return fmt.Errorf("unbekannter Schritt %v", s)
+}
+
+// chatMenu opens the menu of one chat in the sidebar as a person does: the chat clicked (the mouse
+// stays on its row), then the button »Mehr« that shows only on the row under the mouse (setup/ui
+// app.css .item:hover .more-btn) – the one on the chat's row (abnahme/loeschen).
+func (d *driver) chatMenu(title string) error {
+	h, _, err := d.look(title, "", "linkes", 0, d.lookup)
+	if err != nil {
+		return err
+	}
+	d.say("  Chat gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+	if err := d.click(h, 1); err != nil {
+		return err
+	}
+	end := time.Now().Add(min(d.lookup, max(d.left(), time.Second)))
+	for {
+		time.Sleep(d.pause)
+		els, err := d.o.elements()
+		if err == nil {
+			if m, ok := moreOnRow(els, h.y); ok {
+				d.say("  »Mehr« bei (%d,%d)", m.x, m.y)
+				return d.click(m, 1)
+			}
+		}
+		if time.Now().After(end) {
+			if err != nil {
+				return fmt.Errorf("Knopf »Mehr« am Chat „%s“ nicht gefunden (%v)", title, err)
+			}
+			return fmt.Errorf("Knopf »Mehr« am Chat „%s“ nicht gefunden", title)
+		}
+	}
+}
+
+// moreOnRow: the button »Mehr« whose middle lies nearest the row at y (at most 30 px away).
+func moreOnRow(els []element, y int) (hit, bool) {
+	best, dist := hit{}, 31
+	for _, e := range els {
+		if e.Box == nil || e.Box.Width == 0 || norm(e.Name) != "mehr" || !slices.ContainsFunc(roles["knopf"], func(r string) bool { return strings.EqualFold(e.Role, r) }) {
+			continue
+		}
+		cy := e.Box.Y + e.Box.Height/2
+		if dy := abs(cy - y); dy < dist {
+			best, dist = hit{e.Box.X + e.Box.Width/2, cy, "Element " + e.Role, e.Box.X}, dy
+		}
+	}
+	return best, dist <= 30
 }
 
 // chooseModel: the model of the new chat, chosen at the model button under the input as a person

@@ -509,6 +509,17 @@ Router: Teil-Löschung, Abschluss mit Offenen.
 (Wissen bei Löschung/Suche), pii-vault/README.md, llm-router `CLAUDE.md` und GUI-Hilfe.
 Skills prüfen, ob einer »Chats bleiben für immer« o. ä. behauptet.
 
+**Umgesetzt (Abnahme, 2026-12-17, noch auf keiner VM gelaufen):** `abnahme/loeschen/` mit
+`vor-aufbewahrung`, `gui-chat-loeschen`, `papierkorb-wiederherstellen`, `auto-frist` (kurz) und
+`gui-chat-loeschen-ergebnisse`, `auto-behalten` (voll); in `bereiche.json` mit `"freigabe": false`
+und `"freigabe_kurz": false`, bis der Bereich auf beiden VMs bestanden hat. Testschalter ist die
+vorhandene Datei `~/.brain-setup/aufraeumen-test.json` (nur Kanal beta) statt einer Kennung in
+`~/.osmates-test`; die automatischen Fälle setzen alle anderen Chats für die Dauer auf »Behalten«.
+Neuer Schritt `menue_am_chat` im GUI-Treiber (der Knopf »Mehr« erscheint nur unter der Maus) –
+`abnahme-gui` muss dafür neu gebaut werden. Datenschutz-Suche, -Löschung, -Abschluss und
+`nutzer-loeschen` bleiben Handfälle (`abnahme/loeschen/README.md`); `auto-pause`,
+`win-datei-offen`, `mac-dokumente-freigabe` und `dsgvo-offline` fehlen noch.
+
 **Abnahme-Bereich `loeschen`** (`abnahme/bereiche.json`, Fälle in `abnahme/loeschen/`, GUI zuerst,
 je VM eigener Testnutzer, alles im Router sichtbar). Für die Zeit ein Testschalter, der nur mit der
 Abnahme-Kennung in `~/.osmates-test` wirkt: Frist in Minuten statt Tagen.

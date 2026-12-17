@@ -699,3 +699,54 @@ func TestOutlookGuardIsAQuestionOfTheSystem(t *testing.T) {
 		t.Fatal("the English question not seen")
 	}
 }
+
+// abnahme/loeschen: »Mehr« shows only on the row under the mouse; the one on the chat's row counts,
+// not that of another row or another button.
+func TestChatMenuTakesMoreOnTheChatsRow(t *testing.T) {
+	box := func(x, y int) *struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	} {
+		return &struct {
+			X      int `json:"x"`
+			Y      int `json:"y"`
+			Width  int `json:"width"`
+			Height int `json:"height"`
+		}{X: x, Y: y, Width: 24, Height: 24}
+	}
+	els := []element{
+		{Role: "button", Name: "Mehr", Box: box(300, 188)},
+		{Role: "button", Name: "Mehr", Box: box(300, 238)},
+		{Role: "button", Name: "Ordner wählen", Box: box(300, 250)},
+		{Role: "text", Name: "Mehr", Box: box(300, 250)},
+	}
+	h, ok := moreOnRow(els, 250)
+	if !ok || h.y != 250 {
+		t.Fatalf("got %+v %v", h, ok)
+	}
+	if _, ok := moreOnRow(els, 400); ok {
+		t.Fatal("a button far from the row counts")
+	}
+}
+
+func TestGUIChatMenuStep(t *testing.T) {
+	st := screens()
+	st.Screens["start"] = append(st.Screens["start"], textBox{Text: "Abnahme Löschen", X: 60, Y: 240, Width: 160, Height: 20})
+	st.Elements = []element{{Role: "button", Name: "Mehr", Box: &struct {
+		X      int `json:"x"`
+		Y      int `json:"y"`
+		Width  int `json:"width"`
+		Height int `json:"height"`
+	}{X: 290, Y: 238, Width: 24, Height: 24}}}
+	dir, state := setup(t, st, oneCase(`[{"fenster": true}, {"menue_am_chat": "Abnahme Löschen"}]`))
+	out, code := drive(t, dir, "--vm", "mac-test", "--plattform", "mac", "--fall", "uebersetzungen/gui-probe")
+	if code != 0 {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	got := strings.Join(calls(t, state), "\n")
+	if !strings.Contains(got, "click 140 250") || !strings.Contains(got, "click 302 250") || strings.Index(got, "click 140 250") > strings.Index(got, "click 302 250") {
+		t.Errorf("not the chat, then »Mehr«:\n%s", got)
+	}
+}
