@@ -120,6 +120,17 @@ const plugin = {
     // Dangerous programs (system, services, rights, users, other machines, installing, running
     // downloads, security off, destroying data) are never started by the model's tools (programme.js).
     const programLock = createProgrammeLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
+    // Nor does the model change the device's own configuration (konfig.js).
+    const configLock = createKonfigLock({ env: process.env, home: os.homedir(), windows: process.platform === "win32" })
+    // Web addresses the operator blocked in the router are not opened (websperre.js).
+    const webRouter = String(options.baseURL || "").replace(/\/+$/, "").replace(/\/v1$/, "")
+    const webLock = createWebSperre({
+      load: async () => {
+        if (!webRouter || !options.apiKey) return null
+        const answer = await fetch(webRouter + "/v1/web/sperrliste", { headers: { authorization: "Bearer " + options.apiKey }, signal: AbortSignal.timeout(5000) })
+        return answer.ok ? answer.json() : null
+      },
+    })
     const mailLock = createPostfachLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32", configFiles: piiConfigFiles(process.env, os.homedir()), rules: sessionRules })
     // brain-mail itself runs only with a release, which the shell commands of a chat get while the
     // skill is on there (postfach.js, createPostfachPass): a copy of the program under another
@@ -202,6 +213,8 @@ const plugin = {
       const directory = await chatFolder(input && input.sessionID)
       return lock.check(name, input && input.input, directory) ||
         programLock.check(name, input && input.input, directory) ||
+        configLock.check(name, input && input.input, directory) ||
+        await webLock.check(name, input && input.input) ||
         await mailLock.check(name, input && input.input, directory, input && input.sessionID)
     }
     if (options.protect === false) {

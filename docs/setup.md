@@ -1195,6 +1195,7 @@ in `~/.brain-setup/agents-local.json` (schreibt nur die App bzw. `brain-setup ag
   mit „Wiederherstellen“). Freigeschaltet heißt: Karte unter „Meine Agenten“ und Befehl `/kennung`
   im Chat – außer ein Router-Agent trägt dieselbe Kennung, dann gilt dessen Befehl. „Nicht mehr
   anbieten“ entfernt Karte und Befehl.
+- **Rechte aus dem Chat (seit 0.33.3):** `brain-setup agents local save` lehnt es ab, „außerhalb des Arbeitsordners arbeiten“, „Dateien anlegen und ändern“ oder „Programme ausführen“ auf „ohne Nachfrage“ (`allow`) zu setzen – so kann sich ein Chat nicht über einen selbst geschriebenen Agenten weitere Rechte geben. „Nachfragen“ und „nie“ gehen; was die Person im Fenster gesetzt hat, bleibt beim erneuten Speichern stehen.
 - **Im Chat:** brain-setup schreibt den Skill `skills/brain-agenten/SKILL.md` in den
   opencode-Konfigurationsordner (mit dem Pfad des Programms; ein eigener Skill gleichen Namens bleibt
   unberührt). Damit legt das LLM auf „Erstelle mir einen Agenten, der …“ einen Entwurf an, ändert

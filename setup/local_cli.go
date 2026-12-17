@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -125,6 +126,9 @@ func localCommand(e *env, o *options) int {
 		}
 		var def specialAgent
 		if err := readJSON(args[1], &def); err != nil {
+			return bad(err)
+		}
+		if err := e.guardCommandLineRights(def); err != nil {
 			return bad(err)
 		}
 		l, err := e.saveLocalDraft(def, "")
@@ -519,4 +523,42 @@ func (e *env) printCapNames() {
 		colls = append(colls, w.Name)
 	}
 	fmt.Fprintf(e.out, "\nAuf diesem Gerät:\n  Skills: %s\n  Konnektoren: %s\n  Wissen: %s\n", names(skills), names(connectors), strings.Join(colls, ", "))
+}
+
+// guardedActions: the rights that decide where an agent may work and what it may change on the
+// device. From the command line – that is: from a chat, whose model calls this program – none of
+// them may be widened to »allow«: a chat must not loosen its own limits by way of an agent it
+// writes. Narrowing (ask, deny) is fine; a rule the user already set in the window stays.
+var guardedActions = map[string]bool{"external_directory": true, "edit": true, "bash": true, "shell": true, "execute": true}
+
+const guardedRightsRefusal = "Nicht erlaubt: Rechte für Dateien ändern, Arbeiten außerhalb des Arbeitsordners und Programme ausführen setzt nur der Nutzer selbst in Brain Agent (Eigene Agenten → Was der Agent darf). Speichere den Agenten ohne diese Freigaben und sag dem Nutzer, wo er sie setzen kann."
+
+func (e *env) guardCommandLineRights(def specialAgent) error {
+	type rule struct{ Action, Resource, Effect string }
+	had := map[rule]bool{}
+	if d, err := e.readLocal(); err == nil {
+		if l := d.agent(strings.TrimSpace(def.ID)); l != nil {
+			for _, set := range []*specialAgent{&l.Draft, l.Live} {
+				if set == nil {
+					continue
+				}
+				for _, raw := range set.Permissions {
+					var r rule
+					if json.Unmarshal(raw, &r) == nil {
+						had[r] = true
+					}
+				}
+			}
+		}
+	}
+	for _, raw := range def.Permissions {
+		var r rule
+		if json.Unmarshal(raw, &r) != nil {
+			continue // checkAgent reports it
+		}
+		if guardedActions[r.Action] && r.Effect == "allow" && !had[r] {
+			return errors.New(guardedRightsRefusal)
+		}
+	}
+	return nil
 }

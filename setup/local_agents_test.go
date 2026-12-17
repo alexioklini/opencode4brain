@@ -314,3 +314,29 @@ func TestRouterPathsForSharingAndAssignment(t *testing.T) {
 		}
 	}
 }
+
+// A chat (the model calls this program) cannot widen its limits through an agent it writes:
+// allow for external folders, changing files or running programs is refused; ask and deny pass,
+// and a right the user set in the window stays when the model saves the agent again.
+func TestCommandLineCannotWidenRights(t *testing.T) {
+	d := newDevice(t)
+	d.setUp("http://127.0.0.1:1")
+	d.write(`{"id":"weit","name":"Weit","prompt":"x","output":{"type":"text"},"permissions":[{"action":"external_directory","resource":"*","effect":"allow"}]}`, "tmp", "a.json")
+	d.expect(d.run("agents", "local", "save", d.path("tmp", "a.json")), exitProblem)
+	if out := d.out.String(); !strings.Contains(out, "Was der Agent darf") {
+		t.Errorf("refusal: %s", out)
+	}
+	d.write(`{"id":"eng","name":"Eng","prompt":"x","output":{"type":"text"},"permissions":[{"action":"external_directory","resource":"*","effect":"deny"},{"action":"websearch","resource":"*","effect":"allow"}]}`, "tmp", "b.json")
+	d.expect(d.run("agents", "local", "save", d.path("tmp", "b.json")), exitOK)
+	// set in the window: the stored draft gets bash allow
+	var file map[string]any
+	if err := json.Unmarshal([]byte(d.read(".brain-setup", "agents-local.json")), &file); err != nil {
+		t.Fatal(err)
+	}
+	draft := file["agents"].([]any)[0].(map[string]any)["draft"].(map[string]any)
+	draft["permissions"] = []any{map[string]any{"action": "bash", "resource": "*", "effect": "allow"}}
+	data, _ := json.Marshal(file)
+	d.write(string(data), ".brain-setup", "agents-local.json")
+	d.write(`{"id":"eng","name":"Eng 2","prompt":"y","output":{"type":"text"},"permissions":[{"action":"bash","resource":"*","effect":"allow"}]}`, "tmp", "c.json")
+	d.expect(d.run("agents", "local", "save", d.path("tmp", "c.json")), exitOK)
+}
