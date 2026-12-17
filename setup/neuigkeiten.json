@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 188,
+      "datum": "2026-12-17",
+      "titel": "Chatliste und Aufräumen verbessert",
+      "punkte": [
+        {
+          "titel": "Ihre Chats sofort im Blick",
+          "text": "Die Bereiche oben links (Automationen, Agenten, Wissen und mehr) nehmen höchstens die halbe Höhe ein und lassen sich für sich blättern. Ihre Chats sehen Sie so immer gleich, auch auf kleineren Bildschirmen."
+        },
+        {
+          "titel": "Hinweis beim Aufräumen",
+          "text": "Wenn alte Chats bald gelöscht werden oder gerade in den Papierkorb gewandert sind, sagt Ihnen Brain Agent das jetzt direkt im Fenster, und die Chatliste ist sofort aktuell."
+        },
+        {
+          "titel": "Zurückgeholte Chats vollständig",
+          "text": "Holen Sie einen Chat aus dem Papierkorb zurück, sehen Sie sofort wieder alle seine Nachrichten."
+        }
+      ]
+    },
+    {
       "beta": 187,
       "datum": "2026-12-17",
       "titel": "Alte Chats räumen sich selbst auf",
