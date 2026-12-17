@@ -1,46 +1,47 @@
 {
   "schema": 3,
-  "serial": 90,
+  "serial": 91,
   "channel": "stable",
+  "chatFrontend": "eigen",
   "released": "2026-12-17",
   "setup": {
-    "version": "0.35.3",
+    "version": "0.35.7",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.3-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.3/brain-setup-darwin-arm64",
-        "sha256": "5bbe1a20d5bce8ba9dcfe31ddb1f7a5d46da8071d4d0bc53ab8ebef25c8cb15c",
-        "size": 11399760
+        "file": "brain-setup-0.35.7-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.7/brain-setup-darwin-arm64",
+        "sha256": "ef9ceaa8cbf6fafebcdfe0596ac4d07d4240b3bf0c6350e40e2c17364b254942",
+        "size": 11564464
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.3-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.3/brain-setup-darwin-x64",
-        "sha256": "6717f910f5476bb79b1679eb99031a1fb8787dacf8988deb74a4ea3356cfcee4",
-        "size": 12422624
+        "file": "brain-setup-0.35.7-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.7/brain-setup-darwin-x64",
+        "sha256": "2028d287e461bb3a2820da648ec1d135acde4ef5c3791aa2820c23e6fef7ac9b",
+        "size": 12613104
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.3-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.3/brain-setup-cli-windows-x64.zip",
-        "sha256": "e406474d4035cc3ada45fdb09615e3ea32b8016795a7b5f6cf86eb6818098b65",
-        "size": 5097382
+        "file": "brain-setup-cli-0.35.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.7/brain-setup-cli-windows-x64.zip",
+        "sha256": "517345855c8c5aca9e0b382961257fed11331944beb2c41d6848971d561f2c79",
+        "size": 5166780
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.3-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.3/brain-setup-cli-windows-arm64.zip",
-        "sha256": "61d3a4a914689bc05b53bf95eadc9db371910b5d902825afc7101bcfca0ea38c",
-        "size": 4567905
+        "file": "brain-setup-cli-0.35.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.7/brain-setup-cli-windows-arm64.zip",
+        "sha256": "ab85b12e5b933181378e5bbc86d29e1fde972b4a7b1a37ce83ef88e24bb5a770",
+        "size": 4633541
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.3-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.3/brain-setup-app-windows-x64.zip",
-        "sha256": "2924950129eca1b2a5154805ce5612c3fa526a0c589e83b7d5cb00e3ca99e738",
-        "size": 5097451
+        "file": "brain-setup-app-0.35.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.7/brain-setup-app-windows-x64.zip",
+        "sha256": "f5f12231a72391f9a72096156c83a39a204f84f2efcc69c90cd3fd0777c5165d",
+        "size": 5166739
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.3-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.3/brain-setup-app-windows-arm64.zip",
-        "sha256": "a577df8eca4513bbc9edf1274b35e4192c5411c3cba95961a2d3148959d8a924",
-        "size": 4567810
+        "file": "brain-setup-app-0.35.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.7/brain-setup-app-windows-arm64.zip",
+        "sha256": "15779eeb75bd413bd523d0e991acf9612509c7f88ce920e45f7f9b9e669fbde9",
+        "size": 4633728
       }
     }
   },
@@ -547,6 +548,63 @@
   },
   "neuigkeiten": [
     {
+      "beta": 194,
+      "datum": "2026-12-17",
+      "titel": "Dateien anhängen auf dem Mac",
+      "punkte": [
+        {
+          "titel": "Dateien anhängen",
+          "text": "In der neuen Chat-Ansicht öffnet das »+« auch auf dem Mac die Dateiauswahl."
+        },
+        {
+          "titel": "Fenster nach vorn",
+          "text": "Unter Windows kommt das Fenster nach vorn, wenn Sie Brain Agent erneut starten, während es im Infobereich läuft."
+        }
+      ]
+    },
+    {
+      "beta": 193,
+      "datum": "2026-12-17",
+      "titel": "Kleine Verbesserungen auf dem Mac",
+      "punkte": [
+        {
+          "titel": "Ausblenden und im Dock ablegen",
+          "text": "Brain Agent lässt sich auf dem Mac wie jedes andere Programm mit ⌘H ausblenden und mit ⌘M im Dock ablegen."
+        },
+        {
+          "titel": "Fenster wieder öffnen",
+          "text": "Haben Sie das Fenster geschlossen, holt ein Klick auf Brain Agent im Dock oder im Programme-Ordner es wieder nach vorn."
+        }
+      ]
+    },
+    {
+      "beta": 192,
+      "datum": "2026-12-17",
+      "titel": "Neue Chat-Ansicht",
+      "punkte": [
+        {
+          "titel": "Chats öffnen sofort",
+          "text": "Der Chat rechts im Fenster ist neu gebaut: Er öffnet sich deutlich schneller, auch lange Chats, und bleibt beim Tippen flüssig, während die Antwort noch kommt."
+        },
+        {
+          "titel": "Übersichtlicher",
+          "text": "Jeder Arbeitsschritt steht als eine kurze Zeile im Chat, Einzelheiten sehen Sie per Klick. Rückfragen mit mehreren Fragen beantworten Sie in einem Formular, Bilder sehen Sie direkt im Chat."
+        },
+        {
+          "titel": "Zurück zur bisherigen Ansicht",
+          "text": "Falls etwas fehlt: Unter Einstellungen → »Chat-Ansicht« wählen Sie »Bisherige«."
+        },
+        {
+          "titel": "Hinweise auch bei verdecktem Fenster",
+          "text": "War Brain Agent verdeckt, als alte Chats aufgeräumt wurden, sehen Sie den Hinweis jetzt, sobald Sie das Fenster wieder nach vorn holen."
+        },
+        {
+          "titel": "Datenschutz-Anfragen",
+          "text": "Sucht oder löscht Ihre Verwaltung für eine Datenschutz-Anfrage auf Ihrem Gerät, zeigt Brain Agent Ihnen das mit einem kurzen Hinweis an."
+        }
+      ]
+    },
+    {
       "beta": 188,
       "datum": "2026-12-17",
       "titel": "Chatliste und Aufräumen verbessert",
@@ -749,5 +807,5 @@
       ]
     }
   ],
-  "beta": 190
+  "beta": 194
 }
