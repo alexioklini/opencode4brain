@@ -1567,6 +1567,7 @@ HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt
 | … | wenn eine Datei oder ein Projekt entfernt wird; zum Abgleich | `POST /v1/prepare/release` `{refs}` oder `{prefix}`; `GET /v1/prepare/refs?prefix=` |
 | Oberfläche | `/pii-status` | `GET /v1/me` → `{admin: true}` oder `{admin: false, user: {id, name, display_name, teams}}` |
 | Verwaltung (`vault_ctl.py`) | Fehlersuche | `GET /v1/events` (Protokoll, Abschnitt 10.1) |
+| Brain Setup ab 0.34.0 (»Löschen …« am Chat, Archiv) | beim Löschen eines Chats | `DELETE /v1/sessions/{id}` für den Chat und jeden Unter-Chat mit dem Nutzerschlüssel; nicht erreichbar → `~/.brain-setup/pii-offen.json`, der Update-Dienst wiederholt stündlich, nach 30 Tagen hat der Dienst selbst aufgeräumt |
 | Verwaltung (`vault_ctl.py`) | bei Bedarf | `GET /v1/sessions` (mit Besitzer je Chat), `GET /v1/sessions/{id}/export`, `DELETE /v1/sessions/{id}`, `POST /v1/sessions/purge` |
 
 Hooks und Ereignisse in opencode (2.4.1):

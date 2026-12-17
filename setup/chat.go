@@ -119,6 +119,18 @@ func forgetService(s *ocService) {
 	ocMu.Unlock()
 }
 
+// ocRaw: as oc, but the whole answer (also its cursor) goes into out.
+func (e *env) ocRaw(method, path string, out any) error {
+	var raw json.RawMessage
+	if err := e.oc(method, path, nil, &ocWhole{&raw}); err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// ocWhole asks oc for the whole answer instead of its "data".
+type ocWhole struct{ raw *json.RawMessage }
+
 // oc calls the service's HTTP interface; data receives the answer's "data".
 func (e *env) oc(method, path string, body, data any) error {
 	var payload []byte
@@ -156,6 +168,10 @@ func (e *env) oc(method, path string, body, data any) error {
 			return fmt.Errorf("Brain-Agent-Dienst: %s", m.Message)
 		}
 		if data == nil {
+			return nil
+		}
+		if whole, ok := data.(*ocWhole); ok {
+			*whole.raw = append(json.RawMessage(nil), raw...)
 			return nil
 		}
 		var wrap struct {
@@ -586,6 +602,35 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 		if dir, err = e.workDir(req.Dir); err == nil {
 			err = e.oc("POST", "/api/session/"+url.PathEscape(req.ID)+"/move", map[string]any{"directory": dir, "delivery": "queue"}, nil)
 		}
+	case "chat/delete":
+		how := chatDeleteHow{Bin: true, Work: true}
+		if req.Delete != nil {
+			how = *req.Delete
+		}
+		done, derr := a.deleteChat(req.ID, how)
+		if derr != nil {
+			fail(w, 409, derr.Error())
+			return
+		}
+		answer(w, 200, done)
+		return
+	case "chat/archived":
+		// the archive view: chats only hidden, with when they were last used
+		var list []ocSession
+		if err = e.oc("GET", "/api/session?limit=400&order=desc&archived=true&parentID=null", nil, &list); err == nil {
+			items := []map[string]any{}
+			for _, s := range list {
+				if s.ParentID != "" || s.Time.Archived == 0 {
+					continue
+				}
+				used := max(s.Time.Updated, s.Time.Viewed, s.Time.Idle, s.Time.Created)
+				items = append(items, map[string]any{"id": s.ID, "title": s.Title, "directory": s.dir(), "used": used, "archived": s.Time.Archived})
+			}
+			answer(w, 200, map[string]any{"chats": items})
+			return
+		}
+	case "chat/unarchive":
+		err = e.oc("PATCH", "/api/session/"+url.PathEscape(req.ID), map[string]any{"archived": false}, nil)
 	case "chat/archive":
 		err = e.oc("PATCH", "/api/session/"+url.PathEscape(req.ID), map[string]any{"archived": true}, nil)
 	case "chat/terminal", "chat/folder":

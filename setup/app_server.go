@@ -374,9 +374,10 @@ type request struct {
 	Values    map[string]string `json:"values"`
 	What      string            `json:"what"`
 	On        bool              `json:"on"`
-	Write     bool              `json:"write"`  // chat/folders: the folder may be written
-	Remove    bool              `json:"remove"` // chat/folders: the folder goes
-	Flat      bool              `json:"flat"`   // chat/folders: without its subfolders
+	Write     bool              `json:"write"`              // chat/folders: the folder may be written
+	Remove    bool              `json:"remove"`             // chat/folders: the folder goes
+	Flat      bool              `json:"flat"`               // chat/folders: without its subfolders
+	Delete    *chatDeleteHow    `json:"loeschen,omitempty"` // chat/delete: what goes with the chat
 	Desktop   *bool             `json:"desktop"`
 	Source    string            `json:"source"`
 	Channel   string            `json:"channel"`
@@ -730,7 +731,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		// The folders this chat may use besides its own (ordner_chat.go).
 		a.chatFolders(w, req)
 		return
-	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
+	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/unarchive", "chat/delete", "chat/archived", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
 		a.chatAction(w, path, req)
 		return
 	case "automations/pause", "automations/resume", "automations/run", "automations/delete":

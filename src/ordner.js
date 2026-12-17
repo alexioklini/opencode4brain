@@ -55,7 +55,11 @@ function ordFixed({ env, home, tmp, windows }) {
     read.push("/usr", "/bin", "/sbin", "/opt", "/etc", "/private/etc", "/System", "/Library", "/Applications", "/dev", "/var/run", "/nix")
     write.push("/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp")
   }
-  return { read: read.filter(Boolean), write: write.filter(Boolean) }
+  // what Brain Setup keeps about the chats (which files each made, the lists of a data protection
+  // search): file names can carry people's names, and the model never reads another chat's list
+  const brain = e.BRAIN_SETUP_HOME || h + "/.brain-setup"
+  const closed = h || e.BRAIN_SETUP_HOME ? [brain + "/chats", brain + "/dsgvo"] : []
+  return { read: read.filter(Boolean), write: write.filter(Boolean), closed }
 }
 
 /**
@@ -103,8 +107,10 @@ function ordPlaces({ place, rules, fixed, home, real }) {
   }
   for (const dir of fixed.write) write.push(...norm(dir))
   for (const dir of fixed.read) read.push(...norm(dir))
+  const closed = []
+  for (const dir of fixed.closed || []) closed.push(...norm(dir))
   return { read: [...new Set([...read, ...write])], write: [...new Set(write)],
-    readFlat: [...new Set([...readFlat, ...writeFlat])], writeFlat: [...new Set(writeFlat)] }
+    readFlat: [...new Set([...readFlat, ...writeFlat])], writeFlat: [...new Set(writeFlat)], closed }
 }
 
 /**
@@ -164,6 +170,7 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   const followed = (path) => zugResolve(zugSame(real(path)), "")
   const may = (path, write) => {
     const target = followed(path)
+    if ((places.closed || []).some((folder) => zugInside(target, folder) || zugInside(path, folder))) return false
     const folders = write ? places.write : places.read
     const flatOnes = write ? places.writeFlat : places.readFlat
     return ordIn(target, folders, flatOnes) || (!write && ordIn(path, places.read) && ordIn(target, places.read))

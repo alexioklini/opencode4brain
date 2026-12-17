@@ -138,3 +138,18 @@ test("addedWritable: the older write check of the PII protection knows the added
   assert.equal(await aLock.addedWritable(path.join(akten, "x.txt"), "s"), true)
   assert.equal(await aLock.addedWritable(path.join(akten, "Unter", "x.txt"), "s"), false)
 })
+
+test("Brain Setup's lists of the chats stay closed, even where its folder is readable", async () => {
+  const brain = path.join(home, ".brain-setup")
+  fs.mkdirSync(path.join(brain, "chats"), { recursive: true })
+  fs.writeFileSync(path.join(brain, "chats", "ses_2.json"), "{}")
+  fs.writeFileSync(path.join(brain, "agent.json"), "{}")
+  const open = lib.createOrdnerLock({
+    fs, env: {}, home, windows: false, tmp: path.join(root, "tmp"),
+    folders: async () => ({ directory: chat, work, out, extra: [] }), rules: async () => [],
+  })
+  assert.equal(await open.check("read", { filePath: path.join(brain, "agent.json") }, "ses_1"), null)
+  assert.match(await open.check("read", { filePath: path.join(brain, "chats", "ses_2.json") }, "ses_1"), /outside/)
+  assert.match(await open.check("bash", { command: `cat "${brain}/chats/ses_2.json"` }, "ses_1"), /outside/)
+  assert.match(await open.check("glob", { pattern: `${brain}/dsgvo/*` }, "ses_1"), /outside/)
+})

@@ -131,7 +131,9 @@ letzter Ausweg, mit Versionsprüfung).
   Für die Datenschutz-Löschung (Stufe 8) muss deshalb nach dem Löschen ein `VACUUM` laufen – nur
   während opencode ruht (Update-Dienst, wie beim Update), sonst beim nächsten Neustart des Dienstes.
 
-## Stufe 1 – Ergebnisse je Chat vermerken (Plugin 0.28.0, 1 Tag)
+## Stufe 1 – Ergebnisse je Chat vermerken (Plugin 0.30.0, umgesetzt 2026-12-17)
+
+**Umgesetzt:** `src/chatdateien.js` (nach write/edit/patch/Shell/Code-Modus: Ergebnisordner des Chats und die vom Modell geschriebenen Dateien, soweit nach Chat-Beginn entstanden), `~/.brain-setup/chats` und `…/dsgvo` sind für das Modell gesperrt (`src/ordner.js`). Ohne PII-Schutz (`protect: false`) wird nichts vermerkt.
 
 **Warum:** Heute weiß niemand, welche Ergebnisdatei welcher Chat erzeugt hat. Ohne das kann
 »Ergebnisse mitlöschen« nicht sicher arbeiten, und die Datenschutz-Suche kann einen Fund keinem Chat
@@ -150,7 +152,9 @@ zuordnen.
   zwei Chats → gehört dem letzten.
 - Tests: `src` Unit-Tests (write, Shell-Ergebnis, Grenze, zwei Chats).
 
-## Stufe 2 – Einen Chat löschen, vollständig (Brain Setup 0.34.0, 1,5 Tage)
+## Stufe 2 – Einen Chat löschen, vollständig (Brain Setup 0.34.0, umgesetzt 2026-12-17)
+
+**Umgesetzt:** `setup/chat_loeschen.go` (Schritte 1–8 wie unten; Nachrichten seitenweise über den Cursor, opencode gibt höchstens 200 je Abruf), Menü »Löschen …« und Ansicht »Archiv« im Fenster. Am echten opencode 2.5.1 geprüft (Testordner): Export, Löschen, `archived: false` stellt wieder her. Offen für Stufe 3: Papierkorb-Seite (Wiederherstellen), VACUUM, Shell-Ausgaben von opencode.
 
 Baustein für alle weiteren Stufen und zugleich sichtbar: neuer Menüpunkt am Chat.
 

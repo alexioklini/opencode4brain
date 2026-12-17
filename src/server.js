@@ -210,6 +210,7 @@ const plugin = {
             try { void Promise.resolve(announceMail({ sessionID: String(input.sessionID), id })).catch(() => {}) } catch {}
           }
         }
+        try { void noteChatFiles(input).catch(() => {}) } catch {}
         if (input.status === "completed" && postHasPass(input.result)) input.result = postScrub(input.result)
         if (input.status === "error" && input.error && typeof input.error.message === "string" && postHasPass(input.error.message)) {
           try { input.error.message = postScrub(input.error.message) } catch {}
@@ -225,6 +226,25 @@ const plugin = {
     const ownPlaces = [os.tmpdir(), "/tmp", "/private/tmp", process.env.TEMP, process.env.TMP,
       ...postPlaces({ env: process.env, home: os.homedir() }).results].filter(Boolean).map((one) => zugSame(fs.existsSync(one) ? safeReal(one) : one))
     function safeReal(one) { try { return fs.realpathSync(one) } catch { return one } }
+    // Which files a chat made (chatdateien.js): its results folder after each own tool call, and
+    // what the model wrote itself, when it came into being after the chat began.
+    const chatFiles = createChatDateien({ fs, root: path.join(os.homedir(), ".brain-setup", "chats").replace(/\\/g, "/") })
+    async function noteChatFiles(input) {
+      const name = String((input && (input.tool || input.name)) || "").toLowerCase()
+      if (!input || input.status !== "completed" || !input.sessionID || !CHAT_FILE_TOOLS.includes(name)) return
+      const sessionID = String(input.sessionID)
+      const since = await chatSince(sessionID)
+      if (!(since > 0)) return
+      let place = null
+      try { place = await folders(sessionID) } catch {}
+      const directory = (place && place.directory) || (await chatDirectory(sessionID))
+      const dateien = place && place.out ? chatScan(fs, place.out, since) : []
+      for (const given of chatToolPaths(name, input.input || input.args)) {
+        const one = chatStat(fs, path.resolve(directory || process.cwd(), given.replace(/^~(?=[\\/]|$)/, os.homedir())), since)
+        if (one) dateien.push(one)
+      }
+      chatFiles.note(sessionID, { arbeit: place && place.work, ordner: directory, dateien })
+    }
     const chatStart = new Map()
     async function chatSince(sessionID) {
       if (!sessionID) return 0

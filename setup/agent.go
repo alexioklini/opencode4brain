@@ -220,6 +220,7 @@ type agent struct {
 	m         *manifest
 	nextCheck time.Time
 	nextCmd   time.Time
+	nextPII   time.Time // chats deleted while the PII service was out of reach (chat_loeschen.go)
 	stamp     time.Time // of this program's file at the start
 	// commandSeen: forced updates that met no newer state yet, since when (forcedPatience).
 	commandSeen map[string]time.Time
@@ -322,6 +323,12 @@ func (a *agent) turn() {
 		// The specialised agents assigned at the router: asked with the command, cheap (etag).
 		if _, err := a.e.syncAgents(a.m, false); err != nil {
 			a.e.say("Spezialisierte Agenten: %v", err)
+		}
+	}
+	if !now.Before(a.nextPII) {
+		a.nextPII = now.Add(time.Hour)
+		if exists(a.e.piiPendingFile()) {
+			a.e.flushPIIPending(a.e.readPIIPending())
 		}
 	}
 	if f := a.info.Forced; f != nil {

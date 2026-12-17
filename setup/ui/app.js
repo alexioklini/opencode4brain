@@ -268,6 +268,8 @@ var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['
 function drawFoot() {
   var s = state.status, pill = s ? (PILL[s.overall] || PILL.problem) : null;
   $('side-foot').innerHTML =
+    '<button class="item menu-item' + (state.view.kind === 'archiv' ? ' on' : '') + '" data-go="archiv">' + tile('archive', 'slate') +
+      '<span class="item-main"><span class="item-title">Archiv</span></span></button>' +
     '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
       '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
     '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
@@ -621,12 +623,92 @@ function chatMenu(anchor, id) {
     { label: 'Im Terminal weiterführen', icon: 'terminal', act: function () { chatCall('terminal', c, 'Der Chat öffnet sich im Terminal …'); } },
     { label: 'Ordner öffnen', icon: 'folder', act: function () { chatCall('folder', c); } },
     { sep: true },
-    { label: 'Archivieren', icon: 'archive', danger: true, act: function () {
-      chatCall('archive', c, '„' + chatTitle(c) + '“ archiviert.').then(function () {
+    { label: 'Archivieren (nur ausblenden)', icon: 'archive', act: function () {
+      chatCall('archive', c, '„' + chatTitle(c) + '“ archiviert. Sie finden den Chat unter »Archiv«.').then(function () {
         if (isView('chat', c.id)) go({ kind: 'home' });
       });
     } },
+    { label: 'Löschen …', icon: 'trash', danger: true, act: function () {
+      deleteChat(c, function () { if (isView('chat', c.id)) go({ kind: 'home' }); loadChats(); });
+    } },
   ]);
+}
+// »Löschen …« at a chat and in the archive: the chat with its work files, into the wastebasket for
+// 30 days; its results (documents it made) only with the tick.
+function deleteChat(c, after) {
+  sheet('<div class="sheet-head"><div class="sheet-title">Chat löschen</div></div>' +
+    '<div class="sheet-body"><p>„' + esc(chatTitle(c)) + '“ löschen? Er liegt danach noch 30 Tage im Papierkorb.</p>' +
+    '<label class="check-line"><input type="checkbox" id="del-work" checked><span>Arbeitsdateien des Chats mitlöschen</span></label>' +
+    '<label class="check-line"><input type="checkbox" id="del-results"><span>Ergebnisse des Chats mitlöschen (z. B. erstellte Dokumente)</span></label></div>' +
+    '<div class="sheet-foot"><div class="right"><button class="btn" id="del-cancel">Abbrechen</button><button class="btn btn-danger" id="del-ok">Löschen</button></div></div>');
+  $('del-cancel').onclick = closeSheet;
+  $('del-ok').onclick = function () {
+    $('del-ok').disabled = true;
+    api('POST', 'chat/delete', { id: c.id, loeschen: { papierkorb: true, arbeitsdateien: $('del-work').checked, ergebnisse: $('del-results').checked } })
+      .then(function (res) {
+        closeSheet();
+        var more = (res && res.probleme && res.probleme.length) ? ' ' + res.probleme.join(' ') : '';
+        toast('„' + chatTitle(c) + '“ gelöscht.' + more);
+        if (after) after();
+      })
+      .catch(function (e) { $('del-ok').disabled = false; toast(e.message); });
+  };
+}
+
+// ---- the archive: chats only hidden --------------------------------------------------------------
+function archivePage() {
+  var list = state.archived;
+  var rows = !list ? '<div class="loading"><div class="spinner"></div></div>' : !list.length ? '<p class="muted">Keine archivierten Chats.</p>' :
+    '<div class="card list-card">' + list.map(function (c) {
+      return '<div class="list-row"><span class="list-main"><b>' + esc(c.title || 'Chat') + '</b>' +
+        '<span class="muted">zuletzt benutzt ' + esc(new Date(c.used).toLocaleDateString('de-DE')) + '</span></span>' +
+        '<button class="btn" data-arch-back="' + esc(c.id) + '">Wiederherstellen</button>' +
+        '<button class="btn btn-danger" data-arch-del="' + esc(c.id) + '">Löschen …</button></div>';
+    }).join('') + '</div>';
+  return pageHead('Archiv', 'Archivierte Chats sind nur ausgeblendet, nicht gelöscht.',
+    list && list.length ? '<button class="btn btn-danger" data-arch-all>Alle löschen …</button>' : '') + rows;
+}
+function loadArchive() {
+  return api('POST', 'chat/archived', {}).then(function (res) {
+    state.archived = (res && res.chats) || [];
+    if (state.view.kind === 'archiv') { $('main').innerHTML = archivePage(); bindArchive(); }
+  }).catch(function (e) { toast(e.message); });
+}
+function bindArchive() {
+  var main = $('main');
+  main.querySelectorAll('[data-arch-back]').forEach(function (b) {
+    b.onclick = function () {
+      api('POST', 'chat/unarchive', { id: b.dataset.archBack }).then(function () { toast('Chat wiederhergestellt.'); loadChats(); loadArchive(); })
+        .catch(function (e) { toast(e.message); });
+    };
+  });
+  main.querySelectorAll('[data-arch-del]').forEach(function (b) {
+    b.onclick = function () {
+      var c = (state.archived || []).filter(function (x) { return x.id === b.dataset.archDel; })[0];
+      if (c) deleteChat(c, loadArchive);
+    };
+  });
+  var all = main.querySelector('[data-arch-all]');
+  if (all) all.onclick = function () {
+    var list = (state.archived || []).slice();
+    sheet('<div class="sheet-head"><div class="sheet-title">Alle archivierten Chats löschen</div></div>' +
+      '<div class="sheet-body"><p>' + list.length + ' Chats mit ihren Arbeitsdateien löschen? Sie liegen danach noch 30 Tage im Papierkorb. Ergebnisse (z. B. erstellte Dokumente) bleiben.</p></div>' +
+      '<div class="sheet-foot"><div class="right"><button class="btn" id="arch-cancel">Abbrechen</button><button class="btn btn-danger" id="arch-ok">Alle löschen</button></div></div>');
+    $('arch-cancel').onclick = closeSheet;
+    $('arch-ok').onclick = function () {
+      $('arch-ok').disabled = true;
+      var failed = 0;
+      list.reduce(function (p, c) {
+        return p.then(function () {
+          return api('POST', 'chat/delete', { id: c.id, loeschen: { papierkorb: true, arbeitsdateien: true, ergebnisse: false } }).catch(function () { failed++; });
+        });
+      }, Promise.resolve()).then(function () {
+        closeSheet();
+        toast(failed ? (list.length - failed) + ' Chats gelöscht, ' + failed + ' nicht.' : list.length + ' Chats gelöscht.');
+        loadArchive();
+      });
+    };
+  };
 }
 function chatCall(what, c, done) {
   return api('POST', 'chat/' + what, { id: c.id }).then(function () { if (done) toast(done); loadChats(); })
@@ -694,6 +776,7 @@ function drawPane() {
   else if (v.kind === 'connector') { $('main').innerHTML = connectorPage(v.id); bindConnector(v.id); }
   else if (v.kind === 'uebersetzungen') { $('main').innerHTML = uePage(); bindUe(); }
   else if (v.kind === 'besprechung') { $('main').innerHTML = meetingPage(); bindMeetingPage(); }
+  else if (v.kind === 'archiv') { state.archived = null; $('main').innerHTML = archivePage(); loadArchive(); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
