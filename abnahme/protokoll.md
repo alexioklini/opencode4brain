@@ -419,3 +419,6 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-16 | 176 | win-test | skills-wissen-kurz | 5/5 ok | f526aade-e059-4f84-a438-713b350dec4f | Meine Kosten »4,78 €«, »1,10 € von 2.400,00 €«; Denkblock offen |
 | 2026-12-16 | 176 | win-test | uebersetzungen-kurz | 8/8 ok | f526aade-e059-4f84-a438-713b350dec4f | |
 | 2026-12-16 | 176 | – | uebersetzungen, pii-modus, wissen, skills-wissen, tambas, besprechung | ohne Abnahme |  | Beta 176 = stable 87 + brain-setup 0.32.0–0.32.4 (Denken »Nur aktuelles aufgeklappt«, Aktualisieren ohne Admin-Schlüssel, Budget in Meine Kosten); berührt PII, Wissen, TAMBAS, Besprechung nicht; geprüft: gezielt auf win-test (172–176), skills-wissen-kurz 5/5 und uebersetzungen-kurz 8/8 auf beiden VMs mit 176; Betreiber-OK im Chat (»ja«) |
+| 2026-12-17 | 178 | win-test | denken-gui | ok | f526aade-e059-4f84-a438-713b350dec4f | brain-setup 0.33.1: letztes Denken schließt nach der Antwort, während des Denkens offen; von Hand geöffneter Block ging mit der nächsten Antwort wieder zu (→ 0.33.2, Beta 179) |
+| 2026-12-17 | 178 | win-test | uebersetzungen-kurz | 8/8 ok | f526aade-e059-4f84-a438-713b350dec4f | |
+| 2026-12-17 | 178 | win-test | einrichtung-router | nicht getestet | f526aade-e059-4f84-a438-713b350dec4f | Admin-Bereich nicht entsperrt (Admin-Schlüssel nur von Hand) |
