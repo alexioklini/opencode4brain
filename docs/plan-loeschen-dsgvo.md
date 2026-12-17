@@ -537,7 +537,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 6. **Entschieden 2026-12-17:** neu nachrechnen – ohne die Stimmen der gelöschten Person wird neu gezählt; Regeln, die dann nicht mehr reichen, fallen weg.
    Frage war – **PII-Entscheidungen beim Löschen einer Person:** Team- und Alle-Regeln, die (auch) aus ihren
    Stimmen entstanden, bleiben lassen oder neu nachrechnen (dann fallen manche Regeln weg)?
-7. **Agenten der gelöschten Person:** eigene Agenten löschen, an Team/alle gegebene bleiben (ohne
+7. **Entschieden 2026-12-17:** eigene Agenten werden gelöscht, an Team/alle gegebene bleiben ohne Namen.
+   Frage war – **Agenten der gelöschten Person:** eigene Agenten löschen, an Team/alle gegebene bleiben (ohne
    Namen) – einverstanden?
 8. **Geräte beim Löschen einer Person:** Häkchen »auch auf seinen Geräten löschen« standardmäßig an
    oder aus? Ergebnisdokumente mitlöschen?
