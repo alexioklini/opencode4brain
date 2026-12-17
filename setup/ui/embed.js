@@ -150,8 +150,10 @@
   // The newest is the thinking in the timeline's highest row (`data-index`, opencode's virtual list
   // numbers its rows in order), not the last one drawn: scrolled back, the newest answer is not drawn
   // and the last drawn thinking would stay open (win-test beta 173). Per chat (the address).
+  // Once the answer is there – a text part after the newest thinking – that one closes too (since
+  // brain-setup 0.33.1): open is only the thinking going on now.
   var thinkingDone = typeof WeakSet === 'function' ? new WeakSet() : null;
-  var newestRow = -1, newestChat = '';
+  var newestRow = -1, newestChat = '', newestTextRow = -1;
   function thinkingRow(part) {
     var row = part.closest('[data-index]');
     var n = row ? Number(row.getAttribute('data-index')) : NaN;
@@ -159,23 +161,42 @@
   }
   function closeEarlierThinking(all) {
     if (!window.brainThinkingCurrent || !thinkingDone) return;
-    if (newestChat !== location.pathname) { newestChat = location.pathname; newestRow = -1; }
+    if (newestChat !== location.pathname) { newestChat = location.pathname; newestRow = -1; newestTextRow = -1; }
     var parts = document.querySelectorAll('[data-component="reasoning-part"]');
     var rows = [], last = parts.length - 1;
     for (var i = 0; i < parts.length; i++) {
       rows.push(thinkingRow(parts[i]));
       if (rows[i] > newestRow) newestRow = rows[i];
     }
+    var texts = document.querySelectorAll('[data-component="text-part"]');
+    for (var t = 0; t < texts.length; t++) {
+      if (!texts[t].textContent.trim()) continue;
+      var r = thinkingRow(texts[t]);
+      if (r > newestTextRow) newestTextRow = r;
+    }
     for (var j = 0; j < parts.length; j++) {
       var part = parts[j];
       // the newest: its row is the highest seen; without row numbers the last drawn, as before
       var newest = newestRow >= 0 && rows[j] >= 0 ? rows[j] === newestRow && j === lastOfRow(rows, j) : j === last;
-      if (newest) continue;
+      if (newest && !answered(part, rows[j])) continue;
       if (thinkingDone.has(part) && !all) continue;
       thinkingDone.add(part);
       var trigger = part.querySelector('[aria-expanded="true"]');
       if (trigger) trigger.click();
     }
+  }
+  // the answer to this thinking is there: a text part with words in a later row, or after it in its row
+  function answered(part, row) {
+    if (row >= 0 && newestTextRow > row) return true;
+    var texts = document.querySelectorAll('[data-component="text-part"]');
+    for (var i = 0; i < texts.length; i++) {
+      if (!texts[i].textContent.trim()) continue;
+      if (part.compareDocumentPosition(texts[i]) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        var r = thinkingRow(texts[i]);
+        if (row < 0 || r < 0 || r >= row) return true;
+      }
+    }
+    return false;
   }
   // several thinking blocks in one row: only the last of them is the newest
   function lastOfRow(rows, j) {
