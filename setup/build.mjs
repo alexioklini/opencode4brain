@@ -80,6 +80,12 @@ const sign = (channel, change = () => {}) => {
   const manifest = JSON.parse(readFileSync(file, "utf8"))
   change(manifest)
   manifest.serial += 1
+  // »Neuigkeiten« for the people (neuigkeiten.go): on beta the entries up to this serial; a
+  // promoted stable takes them over from the beta it equals
+  if (channel === "beta") {
+    const all = JSON.parse(readFileSync(path.join(here, "neuigkeiten.json"), "utf8")).eintraege
+    manifest.neuigkeiten = all.filter((e) => e.beta <= manifest.serial).sort((a, b) => b.beta - a.beta).slice(0, 40)
+  }
   manifest.released = new Date().toISOString().slice(0, 10)
   writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n")
   process.stdout.write(go(["run", ".", "sign", file, "--key", key]))

@@ -1,0 +1,188 @@
+{
+  "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
+  "eintraege": [
+    {
+      "beta": 187,
+      "datum": "2026-12-17",
+      "titel": "Alte Chats räumen sich selbst auf",
+      "punkte": [
+        {
+          "titel": "Chats aufräumen",
+          "text": "Chats, die Sie länger nicht benutzt haben, wandern von selbst in den Papierkorb – Vorgabe nach 30 Tagen. Eine Woche vorher steht beim Chat »wird am … gelöscht«, und Sie werden darauf hingewiesen. Unter Einstellungen → »Chats aufräumen« stellen Sie die Frist ein oder schalten das Aufräumen ab, sofern Ihre IT das nicht festgelegt hat."
+        },
+        {
+          "titel": "Einen Chat behalten",
+          "text": "Im Menü eines Chats wählen Sie »Behalten«: Dieser Chat wird nie automatisch gelöscht. »Nicht mehr behalten« hebt das wieder auf."
+        },
+        {
+          "titel": "Papierkorb mit Wiederherstellen",
+          "text": "Gelöschte Chats und ihre Dateien liegen 30 Tage im Papierkorb (unten links). Dort holen Sie einen Chat mit allen Nachrichten und Dateien zurück oder löschen ihn sofort endgültig."
+        },
+        {
+          "titel": "Mehr Platz für die Chatliste",
+          "text": "»Archiv« und »Papierkorb« teilen sich unten links eine schmale Zeile – die Liste Ihrer Chats hat wieder mehr Raum."
+        },
+        {
+          "titel": "Gesperrte Webseiten auch über ihre Adresse gesperrt",
+          "text": "Eine Webseite, die Ihre IT gesperrt hat, öffnet Brain Agent jetzt auch dann nicht, wenn sie über ihre Zahlenadresse statt über ihren Namen aufgerufen wird."
+        }
+      ]
+    },
+    {
+      "beta": 186,
+      "datum": "2026-12-17",
+      "titel": "Chats wirklich löschen und Archiv",
+      "punkte": [
+        {
+          "titel": "Chat löschen",
+          "text": "Im Menü eines Chats gibt es »Löschen …«. Der Chat kommt zuerst in den Papierkorb, die Arbeitsdateien des Chats gehen mit. Ergebnisse wie ein erstellter Brief bleiben – auf Wunsch löschen Sie auch sie, solange niemand sie seither geändert hat. Die geschützten Werte des Chats werden im PII-Schutz gelöscht."
+        },
+        {
+          "titel": "Archiv",
+          "text": "»Archivieren« blendet einen Chat nur aus. Unter »Archiv« (unten links) sehen Sie alle archivierten Chats und holen sie zurück oder löschen sie."
+        },
+        {
+          "titel": "Ergebnisse eines Chats",
+          "text": "Brain Agent merkt sich, welche Dateien ein Chat erstellt hat. Darum kann beim Löschen gezielt gefragt werden, was mitgehen soll – nichts anderes wird angefasst."
+        }
+      ]
+    },
+    {
+      "beta": 184,
+      "datum": "2026-12-17",
+      "titel": "Jeder Chat arbeitet nur in seinen Ordnern",
+      "punkte": [
+        {
+          "titel": "Ordner eines Chats",
+          "text": "Ein Chat liest und schreibt nur in seinem eigenen Ordner und in Ordnern, die Sie ihm ausdrücklich geben. Über den Ordnerknopf über dem Chat fügen Sie »Weitere Ordner für diesen Chat« hinzu – nur zum Lesen oder zum Lesen und Schreiben, auf Wunsch ohne Unterordner."
+        },
+        {
+          "titel": "Was das für Sie bedeutet",
+          "text": "Ein Chat kann nicht versehentlich Dateien an anderer Stelle Ihres Rechners ändern oder lesen. Ihr Wissen (Sammlungen) bleibt davon unberührt und in jedem Chat erreichbar."
+        }
+      ]
+    },
+    {
+      "beta": 183,
+      "datum": "2026-12-17",
+      "titel": "Eigener Ordner für jeden neuen Chat",
+      "punkte": [
+        {
+          "titel": "Ordnung ohne Nachdenken",
+          "text": "Starten Sie einen Chat ohne Ordner, bekommt er seinen eigenen unter »Brain Agent/Chats« mit dem Datum von heute. Was der Chat erstellt, finden Sie dort wieder."
+        }
+      ]
+    },
+    {
+      "beta": 181,
+      "datum": "2026-12-17",
+      "titel": "Mehr Schutz",
+      "punkte": [
+        {
+          "titel": "Gesperrte Webadressen",
+          "text": "Ihre IT kann Webseiten sperren. Brain Agent öffnet sie dann weder beim Lesen von Webseiten noch über Programme und sagt Ihnen, dass die Adresse gesperrt ist."
+        },
+        {
+          "titel": "Einrichtung bleibt, wie sie ist",
+          "text": "Brain Agent ändert seine eigene Einrichtung und seine Schutzregeln nicht – auch nicht, wenn es im Chat darum gebeten wird. Für Änderungen sind die Einstellungen oder Ihre IT da."
+        }
+      ]
+    },
+    {
+      "beta": 177,
+      "datum": "2026-12-17",
+      "titel": "Einfachere Einrichtung neuer Geräte",
+      "punkte": [
+        {
+          "titel": "Einrichten in wenigen Schritten",
+          "text": "Ein neues Gerät richtet Ihre IT mit einem Einrichtungsschlüssel ein: Person auswählen, fertig. Zugänge und PII-Schutz kommen von selbst."
+        }
+      ]
+    },
+    {
+      "beta": 172,
+      "datum": "2026-12-16",
+      "titel": "Übersichtlicheres Denken im Chat",
+      "punkte": [
+        {
+          "titel": "Nur aktuelles aufgeklappt",
+          "text": "Wie das Modell nachdenkt, sehen Sie nur beim gerade laufenden Schritt; frühere Gedanken klappen von selbst zu. Unter Einstellungen → »Denken im Chat« wählen Sie stattdessen »Zugeklappt« oder »Aufgeklappt«. Was Sie von Hand aufklappen, bleibt offen."
+        }
+      ]
+    },
+    {
+      "beta": 173,
+      "datum": "2026-12-16",
+      "titel": "Selbst aktualisieren und Budget im Blick",
+      "punkte": [
+        {
+          "titel": "Aktualisieren für alle",
+          "text": "Unter Einstellungen holen Sie einen neuen Stand mit »Aktualisieren« selbst – ohne IT. Laufende Chats werden vorher gefragt bzw. danach fortgesetzt."
+        },
+        {
+          "titel": "Budget in »Meine Kosten«",
+          "text": "Hat Ihr Zugang ein Budget, zeigt »Meine Kosten«, wie viel Ihnen je Arbeitstag zur Verfügung steht und wo Sie gerade stehen."
+        }
+      ]
+    },
+    {
+      "beta": 170,
+      "datum": "2026-12-16",
+      "titel": "Sicherer beim Löschen",
+      "punkte": [
+        {
+          "titel": "Rückfrage nur, wo etwas verloren ginge",
+          "text": "Bevor ein Chat Dateien außerhalb seines Arbeitsordners löscht oder verschiebt, fragt er Sie. Gelöschtes landet im Brain-Papierkorb und lässt sich zurückholen."
+        },
+        {
+          "titel": "Gefährliche Programme gesperrt",
+          "text": "Programme, die Ihr System verändern oder Fernzugriff öffnen, startet Brain Agent nie – auch nicht auf Bitte im Chat."
+        }
+      ]
+    },
+    {
+      "beta": 164,
+      "datum": "2026-12-16",
+      "titel": "Meine Kosten",
+      "punkte": [
+        {
+          "titel": "Nur Ihre eigenen Kosten",
+          "text": "»Meine Kosten« in den Einstellungen zeigt, was Ihre eigenen Chats und Übersetzungen gekostet haben – nicht die der Kolleginnen und Kollegen mit demselben Zugang."
+        }
+      ]
+    },
+    {
+      "beta": 161,
+      "datum": "2026-12-16",
+      "titel": "Modelle nach Kosten geordnet",
+      "punkte": [
+        {
+          "titel": "Modellauswahl",
+          "text": "Die Modelle stehen in der Auswahl nach Kosten geordnet, das günstigste oben. So sehen Sie sofort, welches für einfache Aufgaben reicht."
+        }
+      ]
+    },
+    {
+      "beta": 160,
+      "datum": "2026-12-16",
+      "titel": "Sehr lange Dokumente",
+      "punkte": [
+        {
+          "titel": "Rhapsody liest mehr auf einmal",
+          "text": "Rhapsody verarbeitet jetzt Texte von rund einer Million Zeichenbausteinen in einem Zug – ganze Verträge, Berichte oder Mappen ohne Aufteilen."
+        }
+      ]
+    },
+    {
+      "beta": 155,
+      "datum": "2026-12-15",
+      "titel": "Besprechungen mitschreiben",
+      "punkte": [
+        {
+          "titel": "Sofort verfügbar",
+          "text": "»Besprechung mitschreiben« erscheint im Menü, sobald es auf Ihrem Gerät bereit ist – ein Neustart von Brain Agent ist nicht mehr nötig."
+        }
+      ]
+    }
+  ]
+}

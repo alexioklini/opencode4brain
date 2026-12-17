@@ -128,8 +128,8 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 			if runtime.GOOS != "linux" { // macOS and Windows ignore case
 				k = strings.ToLower(k)
 			}
-			if seen[k] {
-				continue
+			if seen[k] || inAnyFolder(k, works) {
+				continue // listed twice, or a file of the work folder: that goes with the folder (older lists named them)
 			}
 			seen[k] = true
 			if chatResultUnchanged(r.Path, r.Size, r.Modified) {
@@ -453,4 +453,18 @@ func (e *env) flushPIIPending(pending map[string]string) {
 	data, _ := json.Marshal(left)
 	_ = os.MkdirAll(filepath.Dir(e.piiPendingFile()), 0o700)
 	_ = os.WriteFile(e.piiPendingFile(), data, 0o600)
+}
+
+// inAnyFolder: `file` (cleaned, lower case on macOS and Windows) lies in one of `folders`.
+func inAnyFolder(file string, folders []string) bool {
+	for _, f := range folders {
+		f = filepath.Clean(f)
+		if runtime.GOOS != "linux" {
+			f = strings.ToLower(f)
+		}
+		if strings.HasPrefix(file, f+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }

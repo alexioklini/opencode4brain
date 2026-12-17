@@ -81,6 +81,10 @@ type manifest struct {
 	Serial   int64    `json:"serial"`
 	Channel  string   `json:"channel"`
 	Released string   `json:"released,omitempty"`
+	// Beta: on stable, the serial of the beta it was promoted from (build.mjs --promote).
+	Beta int64 `json:"beta,omitempty"`
+	// Neuigkeiten: what is new, for the people (neuigkeiten.go); written by build.mjs.
+	Neuigkeiten json.RawMessage `json:"neuigkeiten,omitempty"`
 	Deadline string   `json:"deadline,omitempty"`
 	Setup    *product `json:"setup,omitempty"`
 	Opencode *product `json:"opencode,omitempty"`

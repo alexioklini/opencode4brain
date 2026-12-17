@@ -231,7 +231,10 @@ function render() {
     // Only a device on the test channel says so; »stable« is the normal case and stays unsaid.
     stand.textContent = s.applied ? 'Stand ' + s.applied + (s.channel === 'beta' ? ' · Beta' : '') : '';
     stand.classList.toggle('behind', !!(s.manifest && s.manifest.serial && s.applied && s.manifest.serial > s.applied));
-    stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : '';
+    stand.title = s.manifest && s.manifest.serial > s.applied ? 'Stand ' + s.manifest.serial + ' kommt' : 'Neuigkeiten';
+    stand.setAttribute('role', 'button');
+    stand.onclick = function () { go({ kind: 'neuigkeiten' }); };
+    stand.classList.toggle('unseen', newsUnseen());
   }
   if (s.overall === 'setup' && !render.setupShown && !s.cli.installed) {
     render.setupShown = true;
@@ -790,6 +793,7 @@ function drawPane() {
   else if (v.kind === 'uebersetzungen') { $('main').innerHTML = uePage(); bindUe(); }
   else if (v.kind === 'besprechung') { $('main').innerHTML = meetingPage(); bindMeetingPage(); }
   else if (v.kind === 'papierkorb') { state.bin = null; $('main').innerHTML = binPage(); loadBin(); }
+  else if (v.kind === 'neuigkeiten') { $('main').innerHTML = newsPage(); loadNews(); }
   else if (v.kind === 'archiv') { state.archived = null; $('main').innerHTML = archivePage(); loadArchive(); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
@@ -1534,6 +1538,40 @@ function bindCleanup() {
 }
 
 // ---- the wastebasket ---------------------------------------------------------------------------
+// ---- Neuigkeiten: what is new, stand by stand, for the people (setup/neuigkeiten.json) ----------
+// A click on »Stand …« opens it; a dot marks a stand whose news were not looked at yet.
+var NEWS_SEEN = 'brain.neuigkeiten.gesehen';
+function newsUnseen() {
+  var s = state.status;
+  if (!s || !s.applied) return false;
+  var seen = Number(localStorage.getItem(NEWS_SEEN) || 0);
+  if (!seen) { localStorage.setItem(NEWS_SEEN, String(s.applied)); return false; }   // a first start: nothing to point at
+  return s.applied > seen;
+}
+function newsPage() {
+  var n = state.news;
+  if (!n) return pageHead('Neuigkeiten', '') + '<div class="loading"><div class="spinner"></div></div>';
+  if (!n.eintraege.length) return pageHead('Neuigkeiten', '') + '<p class="muted">Für diesen Stand gibt es noch keine Beschreibung.</p>';
+  var html = n.eintraege.map(function (e, i) {
+    var coming = i < n.kommt;
+    return '<div class="card news-card' + (coming ? ' news-coming' : '') + '">' +
+      '<div class="news-head"><b>' + esc(e.titel) + '</b><span class="muted">' +
+      (coming ? 'kommt mit dem nächsten Update' : new Date(e.datum).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
+      e.punkte.map(function (p) { return '<div class="news-point"><div class="news-point-title">' + esc(p.titel) + '</div><div>' + esc(p.text) + '</div></div>'; }).join('') +
+      '</div>';
+  }).join('');
+  return pageHead('Neuigkeiten', 'Was Brain Agent neu kann – das Neueste zuerst.') + html;
+}
+function loadNews() {
+  return api('GET', 'neuigkeiten').then(function (res) {
+    state.news = res || { eintraege: [], kommt: 0 };
+    if (state.status && state.status.applied) localStorage.setItem(NEWS_SEEN, String(state.status.applied));
+    var stand = $('brand-stand');
+    if (stand) stand.classList.remove('unseen');
+    if (state.view.kind === 'neuigkeiten') $('main').innerHTML = newsPage();
+  }).catch(function (e) { toast(e.message); });
+}
+
 function binPage() {
   var list = state.bin;
   var rows = !list ? '<div class="loading"><div class="spinner"></div></div>' : !list.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :

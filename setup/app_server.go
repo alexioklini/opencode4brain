@@ -414,6 +414,13 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		switch path {
 		case "costs":
 			answer(w, 200, a.refreshCosts())
+		case "neuigkeiten":
+			s := a.current()
+			if s == nil {
+				answer(w, 200, news(nil, 0))
+				return
+			}
+			answer(w, 200, news(s.manifest, s.Applied))
 		case "status":
 			if r.URL.Query().Get("refresh") != "" {
 				answer(w, 200, a.refresh())
