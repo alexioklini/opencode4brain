@@ -84,7 +84,7 @@ func (a *agent) pace() agentPace { return paceFor(a.e.loadSettings().Channel) }
 
 type agentNotice struct {
 	ID      string `json:"id"`
-	Kind    string `json:"kind"` // available · forced · updated · failed
+	Kind    string `json:"kind"` // available · forced · updated · failed · cleanup
 	Title   string `json:"title"`
 	Message string `json:"message"`
 	At      string `json:"at"`
@@ -329,7 +329,12 @@ func (a *agent) turn() {
 	if a.info.State != "updating" && a.m != nil {
 		c := a.e.loadCleanup()
 		next, err := time.Parse(time.RFC3339, c.Next)
-		if err != nil {
+		_, _, test := a.e.cleanupTest()
+		switch {
+		case test && (err != nil || next.After(now.Add(time.Minute))):
+			// the test switch: at once, not at the device's minute later on (mac-test, Beta 187)
+			next = now
+		case err != nil:
 			next = now.Add(10*time.Minute + spreadOffset(a.e.loadState().DeviceID, time.Hour))
 			c.Next = next.Format(time.RFC3339)
 			a.e.saveCleanup(c)

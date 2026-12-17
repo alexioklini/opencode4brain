@@ -56,12 +56,12 @@ function api(method, path, body, admin) {
       });
     });
 }
-function toast(text) {
+function toast(text, ms) {
   var t = $('toast');
   t.textContent = text;
   t.classList.remove('hidden');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(function () { t.classList.add('hidden'); }, 3500);
+  toast.timer = setTimeout(function () { t.classList.add('hidden'); }, ms || 3500);
 }
 var usd = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD' });
 var num = new Intl.NumberFormat('de-DE');
@@ -131,13 +131,14 @@ function listen() {
   var source = new EventSource('/api/events?t=' + encodeURIComponent(TOKEN));
   source.onmessage = function (msg) {
     var ev = JSON.parse(msg.data);
-    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); }
+    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); cleanupNotice(ev.data && ev.data.agent); }
     else if (ev.kind === 'line') { opLine(ev.data); }
     else if (ev.kind === 'progress') { opProgress(ev.data); }
     else if (ev.kind === 'op') { opState(ev.data); }
     else if (ev.kind === 'agent') {
       // The update service reported something; a fresh status follows by itself.
       if (state.status) { state.status.agent = ev.data; if ($('overlay').classList.contains('hidden')) render(); }
+      cleanupNotice(ev.data);
     }
     else if (ev.kind === 'agents') { state.runs = ev.data || []; loadChats(); boardsEvent(); if (state.view.kind === 'history') loadHistory(); else if (/^auto/.test(state.view.kind)) loadAutos(); }
     else if (ev.kind === 'agentdefs') { loadAgents(); loadAutos(); loadLocal(); loadEvents(); loadBoards(); if (state.me) loadSubs(); if (isSteward()) loadManage(); }
@@ -1291,7 +1292,11 @@ function loadChats() {
   api('GET', 'chats').then(function (res) {
     var fresh = state.fresh && (state.chats || []).filter(function (c) { return c.id === state.fresh; })[0];
     state.chats = res.chats || [];
-    if (fresh && !state.chats.some(function (c) { return c.id === fresh.id; })) state.chats.unshift(fresh);
+    // A new chat shows before the service lists it; once listed, the service decides: one deleted
+    // meanwhile (»Chats aufräumen«, another window) goes from the list (mac-test/win-test, Beta 187).
+    if (fresh && state.chats.some(function (c) { return c.id === fresh.id; })) state.freshListed = fresh.id;
+    else if (fresh && state.freshListed === fresh.id) state.fresh = '';
+    else if (fresh) state.chats.unshift(fresh);
     state.folders = res.folders || [];
     state.home = res.home || '';
     state.chatsError = '';
@@ -1596,12 +1601,34 @@ function loadBin() {
     if (state.view.kind === 'papierkorb') { $('main').innerHTML = binPage(); bindBin(); }
   }).catch(function (e) { toast(e.message); });
 }
+// »Chats aufgeräumt« / »Chats werden aufgeräumt« from the update service: once in the window, as
+// a note, and the list anew (before, only terminal and desktop showed it – mac-test, Beta 187).
+function cleanupNotice(agent) {
+  var n = agent && agent.notice;
+  if (!n || n.kind !== 'cleanup' || !n.id || store('cleanup.seen') === n.id) return;
+  store('cleanup.seen', n.id);
+  toast((n.title ? n.title + ': ' : '') + (n.message || ''), 12000);
+  loadChats();
+  if (isView('papierkorb')) loadBin();
+}
+
+// A chat back from the wastebasket keeps its id; an open chat view still holds it as deleted and
+// would show it empty until loaded anew (mac-test, Beta 187): the view starts afresh.
+function freshChatFrame() {
+  var f = state.frame, frame = $('chat-frame');
+  if (!frame || !frame.getAttribute('src')) return;
+  frame.src = 'about:blank';
+  frame.removeAttribute('src');
+  f.ready = false; f.session = ''; f.pending = '';
+}
+
 function bindBin() {
   var main = $('main');
   main.querySelectorAll('[data-bin-back]').forEach(function (b) {
     b.onclick = function () {
       b.disabled = true;
       api('POST', 'bin/restore', { key: b.dataset.binBack }).then(function (res) {
+        if (res && res.chat) freshChatFrame();
         toast(res && res.chat ? 'Chat wiederhergestellt.' : 'Wiederhergestellt.');
         loadChats(); loadBin();
       }).catch(function (e) { b.disabled = false; toast(e.message); });

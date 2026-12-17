@@ -188,6 +188,9 @@ func (a *appServer) watchAgent() {
 		key := ""
 		if info != nil {
 			key = info.State + "\x00" + info.Text + "\x00" + info.LastUpdate + "\x00" + fmt.Sprint(info.Serial)
+			if info.Notice != nil {
+				key += "\x00" + info.Notice.ID // a new notice (»Chats aufgeräumt«) reaches the window at once
+			}
 		}
 		if key != last {
 			last = key

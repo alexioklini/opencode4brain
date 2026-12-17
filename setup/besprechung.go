@@ -87,17 +87,17 @@ func (e *env) hexStart() error {
 // ---- the window's calls --------------------------------------------------------------------------
 
 type meetingView struct {
-	Available bool   `json:"available"`
-	Ready     bool   `json:"ready"`               // model there, Hex answers
-	Preparing int    `json:"preparing,omitempty"` // percent of the model's download
-	State     string `json:"state"`               // idle, recording, saving
-	Title     string `json:"title,omitempty"`
-	Started   int64  `json:"started,omitempty"` // unix ms
-	Elapsed   int    `json:"elapsed,omitempty"`
+	Available bool          `json:"available"`
+	Ready     bool          `json:"ready"`               // model there, Hex answers
+	Preparing int           `json:"preparing,omitempty"` // percent of the model's download
+	State     string        `json:"state"`               // idle, recording, saving
+	Title     string        `json:"title,omitempty"`
+	Started   int64         `json:"started,omitempty"` // unix ms
+	Elapsed   int           `json:"elapsed,omitempty"`
 	Lines     []meetingLine `json:"lines,omitempty"`
-	FirstTime bool   `json:"firstTime,omitempty"` // a Mac where macOS has not asked yet
-	Chat      string `json:"chat,omitempty"`
-	Error     string `json:"error,omitempty"`
+	FirstTime bool          `json:"firstTime,omitempty"` // a Mac where macOS has not asked yet
+	Chat      string        `json:"chat,omitempty"`
+	Error     string        `json:"error,omitempty"`
 }
 
 type meetingLine struct {

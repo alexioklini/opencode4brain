@@ -77,18 +77,18 @@ type credential struct {
 }
 
 type manifest struct {
-	Schema   int      `json:"schema"`
-	Serial   int64    `json:"serial"`
-	Channel  string   `json:"channel"`
-	Released string   `json:"released,omitempty"`
+	Schema   int    `json:"schema"`
+	Serial   int64  `json:"serial"`
+	Channel  string `json:"channel"`
+	Released string `json:"released,omitempty"`
 	// Beta: on stable, the serial of the beta it was promoted from (build.mjs --promote).
 	Beta int64 `json:"beta,omitempty"`
 	// Neuigkeiten: what is new, for the people (neuigkeiten.go); written by build.mjs.
 	Neuigkeiten json.RawMessage `json:"neuigkeiten,omitempty"`
-	Deadline string   `json:"deadline,omitempty"`
-	Setup    *product `json:"setup,omitempty"`
-	Opencode *product `json:"opencode,omitempty"`
-	Desktop  *product `json:"desktop,omitempty"`
+	Deadline    string          `json:"deadline,omitempty"`
+	Setup       *product        `json:"setup,omitempty"`
+	Opencode    *product        `json:"opencode,omitempty"`
+	Desktop     *product        `json:"desktop,omitempty"`
 	// PortableGit for Windows: Git Bash, where the device has none (gitbash.go).
 	Git *product `json:"git,omitempty"`
 	// Hex: speech to text for meeting transcripts (hex.go); Apple silicon and Windows.
