@@ -746,7 +746,13 @@ func (e *env) jobDsgvoDelete(raw json.RawMessage) (jobResult, error) {
 	out := dsgvoDeleteResult{Finds: map[string]string{}}
 	runs := e.loadRuns()
 	terms := dsgvoTerms(load.Terms)
-	for _, nr := range load.Finds {
+	// files first, chats last: a chat takes its work folder along, its files would then be
+	// »schon weg« instead of deleted (win-test, Beta 192)
+	finds := append([]int(nil), load.Finds...)
+	sort.SliceStable(finds, func(i, j int) bool {
+		return list.Places[strconv.Itoa(finds[i])].Kind != "chat" && list.Places[strconv.Itoa(finds[j])].Kind == "chat"
+	})
+	for _, nr := range finds {
 		k := strconv.Itoa(nr)
 		p, ok := list.Places[k]
 		if !ok {
@@ -828,6 +834,8 @@ func (e *env) dsgvoDeleteOne(p *dsgvoPlace, runs []agentRun, terms []dsgvoTerm) 
 		}
 	} else if err := os.Remove(target); err != nil {
 		return "fehler" // open in Word (Windows), or no right
+	} else if p.Kind == "arbeitsdatei" || p.Kind == "ergebnis" {
+		removeIfEmpty(filepath.Dir(target)) // no empty work or result folder left behind (win-test, Beta 192)
 	}
 	if exists(p.Path) {
 		if text, ok := readText(p.Path); ok && len(hitsIn(terms, text)) > 0 {

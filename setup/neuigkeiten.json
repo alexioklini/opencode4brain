@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 193,
+      "datum": "2026-12-17",
+      "titel": "Kleine Verbesserungen auf dem Mac",
+      "punkte": [
+        {
+          "titel": "Ausblenden und im Dock ablegen",
+          "text": "Brain Agent lässt sich auf dem Mac wie jedes andere Programm mit ⌘H ausblenden und mit ⌘M im Dock ablegen."
+        },
+        {
+          "titel": "Fenster wieder öffnen",
+          "text": "Haben Sie das Fenster geschlossen, holt ein Klick auf Brain Agent im Dock oder im Programme-Ordner es wieder nach vorn."
+        }
+      ]
+    },
+    {
       "beta": 192,
       "datum": "2026-12-17",
       "titel": "Neue Chat-Ansicht",
