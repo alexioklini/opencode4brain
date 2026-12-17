@@ -47,3 +47,13 @@ test("asked again after five minutes; a failed answer keeps the last list", asyn
   time += 6 * 60 * 1000
   assert.equal(await lock.check("webfetch", { url: "https://gesperrt.example" }), null)
 })
+
+test("the addresses of a blocked name: IPv4 as domain entry, IPv6 as ip entry", () => {
+  const entries = [{ art: "domain", wert: "203.0.113.7" }, { art: "ip", wert: "2001:db8::7" }, { art: "ip", wert: "kaputt" }].map(lib.webEntry).filter(Boolean)
+  assert.equal(entries.length, 2)
+  assert.equal(lib.webBlocked("http://203.0.113.7/x", entries), true)
+  assert.equal(lib.webBlocked("http://3405803783/", entries), true)          // the same address written as one number
+  assert.equal(lib.webBlocked("https://[2001:0db8:0:0::7]:8443/", entries), true)
+  assert.equal(lib.webBlocked("http://[2001:db8::8]/", entries), false)
+  assert.equal(lib.webBlocked("http://203.0.113.70/", entries), false)
+})

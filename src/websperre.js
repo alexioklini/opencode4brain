@@ -25,6 +25,10 @@ function webEntry(entry) {
     const host = value.toLowerCase().replace(/\.+$/, "")
     return host && !/[\/\s:@]/.test(host) ? { art: "domain", host } : null
   }
+  if (entry.art === "ip") {
+    // an IPv6 address of a blocked name (router 0.1.322+), compared as the URL parser writes it
+    try { return { art: "ip", host: new URL("http://[" + value.replace(/^\[|\]$/g, "") + "]/").hostname.replace(/^\[|\]$/g, "") } } catch { return null }
+  }
   if (entry.art === "prefix") {
     try {
       const url = new URL(value)
@@ -42,7 +46,8 @@ function webBlocked(address, entries) {
   if (!/^https?:$/.test(url.protocol)) return false
   const host = url.hostname.toLowerCase().replace(/\.+$/, "").replace(/^\[|\]$/g, "")
   const rest = url.pathname + url.search
-  return entries.some((entry) => entry.art === "domain"
+  return entries.some((entry) => entry.art === "ip" ? host === entry.host
+    : entry.art === "domain"
     ? host === entry.host || host.endsWith("." + entry.host)
     : host === entry.host && (!entry.port || entry.port === url.port) && rest.startsWith(entry.path))
 }
