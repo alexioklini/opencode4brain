@@ -553,7 +553,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
     Frage war – **Umfang der Gerätesuche:** reicht »Brain-eigene Ablagen« (Tabelle Stufe 7), oder sollen auch
     die eigenen Dokumente in Chat-Ordnern vollständig durchsucht werden (deutlich mehr Last, mehr
     Treffer, die Brain nicht löschen darf)?
-12. **opencode-Snapshots** (Stufe 0): abschalten, mit dem Chat räumen oder als bekannte Lücke im
+12. **Entschieden 2026-12-17:** die Zwischenstände eines Chats werden mit dem Chat gelöscht.
+    Frage war – **opencode-Snapshots** (Stufe 0): abschalten, mit dem Chat räumen oder als bekannte Lücke im
     Bericht nennen?
 13. **Freigabe-Rahmen:** Ab Beta 181 nötig – soll dieser Plan als Ganzes freigegeben werden oder je
     Stufe?
