@@ -476,6 +476,18 @@
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   }
 
+  // ---- opencode's own chat menu: deleting goes through the app (wastebasket, files, PII service),
+  // a new title the model makes is no business of the user's: both entries are hidden -----------
+  var OWN_MENU = /^(löschen|delete|regenerate title|titel neu erzeugen)\b/i;
+  function hideOwnMenu() {
+    var items = document.querySelectorAll('[role="menuitem"]:not([data-brain-menu])');
+    for (var i = 0; i < items.length; i++) {
+      items[i].setAttribute('data-brain-menu', '1');
+      if (OWN_MENU.test((items[i].textContent || '').trim())) items[i].style.display = 'none';
+    }
+  }
+  if (window.MutationObserver) new MutationObserver(hideOwnMenu).observe(document.documentElement, { childList: true, subtree: true });
+
   function ready() { report(); post({ brain: 'ready' }); bvSchedule(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
   else ready();

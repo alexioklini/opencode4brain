@@ -87,8 +87,9 @@ function createChatDateien(deps) {
     if (!sessionID || !info) return null
     const before = read(sessionID) || { chat: String(sessionID), ergebnisse: [] }
     const list = Array.isArray(before.ergebnisse) ? before.ergebnisse : []
-    // one file, one entry: on Windows the same file comes as C:\a\B.docx and c:/a/b.docx
-    const key = (p) => { const k = String(p || "").replace(/\\/g, "/"); return /^[A-Za-z]:\//.test(k) ? k.toLowerCase() : k }
+    // one file, one entry: macOS and Windows ignore case (C:\a\B.docx is c:/a/b.docx)
+    const nocase = typeof process === "undefined" || process.platform !== "linux"
+    const key = (p) => { const k = String(p || "").replace(/\\/g, "/"); return nocase ? k.toLowerCase() : k }
     const byPath = new Map(list.map((one) => [key(one.pfad), one]))
     let changed = !read(sessionID)
     for (const one of info.dateien || []) {

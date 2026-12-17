@@ -123,9 +123,9 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	if how.Results {
 		seen := map[string]bool{}
 		for _, r := range list.Results {
-			// one file once: on Windows the same file may be listed as C:\a\B.docx and c:/a/b.docx
+			// one file once: the same file may be listed as C:\a\B.docx and c:/a/b.docx
 			k := filepath.Clean(filepath.FromSlash(r.Path))
-			if runtime.GOOS == "windows" {
+			if runtime.GOOS != "linux" { // macOS and Windows ignore case
 				k = strings.ToLower(k)
 			}
 			if seen[k] {

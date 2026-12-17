@@ -243,7 +243,13 @@ const plugin = {
         const one = chatStat(fs, path.resolve(directory || process.cwd(), given.replace(/^~(?=[\\/]|$)/, os.homedir())), since)
         if (one) dateien.push(one)
       }
-      chatFiles.note(sessionID, { arbeit: place && place.work, ordner: directory, dateien })
+      // the file's own spelling (macOS and Windows ignore case: test-brief.docx is Test-Brief.docx),
+      // and nothing of the work folder: that is no result
+      const real = (p) => { try { return fs.realpathSync.native(p) } catch { return p } }
+      const fold = (p) => String(p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
+      const work = place && place.work ? fold(real(place.work)) + "/" : ""
+      const results = dateien.map((one) => ({ ...one, pfad: real(one.pfad) })).filter((one) => !work || !fold(one.pfad).startsWith(work))
+      chatFiles.note(sessionID, { arbeit: place && place.work, ordner: directory, dateien: results })
     }
     const chatStart = new Map()
     async function chatSince(sessionID) {

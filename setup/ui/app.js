@@ -269,10 +269,11 @@ var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['
 function drawFoot() {
   var s = state.status, pill = s ? (PILL[s.overall] || PILL.problem) : null;
   $('side-foot').innerHTML =
-    '<button class="item menu-item' + (state.view.kind === 'archiv' ? ' on' : '') + '" data-go="archiv">' + tile('archive', 'slate') +
-      '<span class="item-main"><span class="item-title">Archiv</span></span></button>' +
-    '<button class="item menu-item' + (state.view.kind === 'papierkorb' ? ' on' : '') + '" data-go="papierkorb">' + tile('trash', 'slate') +
-      '<span class="item-main"><span class="item-title">Papierkorb</span></span></button>' +
+    // Archiv and Papierkorb share one slim row: the chat list keeps its room
+    '<div class="foot-row">' +
+      '<button class="foot-link' + (state.view.kind === 'archiv' ? ' on' : '') + '" data-go="archiv">' + icon('archive') + 'Archiv</button>' +
+      '<button class="foot-link' + (state.view.kind === 'papierkorb' ? ' on' : '') + '" data-go="papierkorb">' + icon('trash') + 'Papierkorb</button>' +
+    '</div>' +
     '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
       '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
     '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
