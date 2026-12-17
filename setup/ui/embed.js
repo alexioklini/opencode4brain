@@ -152,8 +152,21 @@
   // and the last drawn thinking would stay open (win-test beta 173). Per chat (the address).
   // Once the answer is there – a text part after the newest thinking – that one closes too (since
   // brain-setup 0.33.1): open is only the thinking going on now.
+  // What the user opened by hand stays open, also when opencode draws the row anew (win-test beta
+  // 178: a block opened again closed with the next answer): remembered by the part's id
+  // (data-timeline-part-id), per chat; only parts without an id fall back to the drawn element.
   var thinkingDone = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var userOpen = {};
   var newestRow = -1, newestChat = '', newestTextRow = -1;
+  function partId(part) { return part.getAttribute('data-timeline-part-id') || part.getAttribute('data-part-id') || ''; }
+  document.addEventListener('click', function (ev) {
+    if (!ev.isTrusted || !window.brainThinkingCurrent) return;
+    var part = ev.target && ev.target.closest && ev.target.closest('[data-component="reasoning-part"]');
+    var id = part && partId(part);
+    if (!id) return;
+    // after opencode handled the click: open now = the user wants it open
+    setTimeout(function () { userOpen[id] = !!part.querySelector('[aria-expanded="true"]'); }, 0);
+  }, true);
   function thinkingRow(part) {
     var row = part.closest('[data-index]');
     var n = row ? Number(row.getAttribute('data-index')) : NaN;
@@ -161,7 +174,7 @@
   }
   function closeEarlierThinking(all) {
     if (!window.brainThinkingCurrent || !thinkingDone) return;
-    if (newestChat !== location.pathname) { newestChat = location.pathname; newestRow = -1; newestTextRow = -1; }
+    if (newestChat !== location.pathname) { newestChat = location.pathname; newestRow = -1; newestTextRow = -1; userOpen = {}; }
     var parts = document.querySelectorAll('[data-component="reasoning-part"]');
     var rows = [], last = parts.length - 1;
     for (var i = 0; i < parts.length; i++) {
@@ -179,8 +192,13 @@
       // the newest: its row is the highest seen; without row numbers the last drawn, as before
       var newest = newestRow >= 0 && rows[j] >= 0 ? rows[j] === newestRow && j === lastOfRow(rows, j) : j === last;
       if (newest && !answered(part, rows[j])) continue;
-      if (thinkingDone.has(part) && !all) continue;
-      thinkingDone.add(part);
+      var id = partId(part);
+      if (id) {
+        if (userOpen[id]) continue;
+      } else {
+        if (thinkingDone.has(part) && !all) continue;
+        thinkingDone.add(part);
+      }
       var trigger = part.querySelector('[aria-expanded="true"]');
       if (trigger) trigger.click();
     }
