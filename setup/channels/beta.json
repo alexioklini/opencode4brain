@@ -1,46 +1,46 @@
 {
   "schema": 3,
-  "serial": 188,
+  "serial": 189,
   "channel": "beta",
   "released": "2026-12-17",
   "setup": {
-    "version": "0.35.1",
+    "version": "0.35.2",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.1/brain-setup-darwin-arm64",
-        "sha256": "14f27ebeb99f8e2323ae39f888a21d5da866fa514aee1337d4f3b14be95f52b3",
+        "file": "brain-setup-0.35.2-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.2/brain-setup-darwin-arm64",
+        "sha256": "ba6a79cf33f1fd77616920443459768ea87ae3de1c7cd330ae7f26b6cc84abdc",
         "size": 11399760
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.1/brain-setup-darwin-x64",
-        "sha256": "581733260a745851e8303586c892be7dae5254fa688323e4d8f767a7a056f3be",
+        "file": "brain-setup-0.35.2-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.2/brain-setup-darwin-x64",
+        "sha256": "841ac6904d0926196d531fa82e6dfca2261a452eebf1cc2a6f08477a5bb84d77",
         "size": 12422624
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "51022c76336cb3c2c32d7de4681e61bbb699d9a6565501f018240da5cba977ac",
-        "size": 5097951
+        "file": "brain-setup-cli-0.35.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.2/brain-setup-cli-windows-x64.zip",
+        "sha256": "1cdd1d2ff66fd03e2869d99545032b5fee249019eb58a89de0b527fcc1e1ed62",
+        "size": 5097508
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "ecf66a2f29f94f8d1de0da2473ad1493be710742eaaf0ed8786df158d959a7ae",
-        "size": 4566571
+        "file": "brain-setup-cli-0.35.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.2/brain-setup-cli-windows-arm64.zip",
+        "sha256": "5cd3cec670910ad0f0540576d6c90b932bd155657c072f4a7c3d43d6ac95244a",
+        "size": 4566670
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.1/brain-setup-app-windows-x64.zip",
-        "sha256": "d9a6adf982c93803e8742d885204d21724fc4c0c68d6c7e36b99f4cfa0bdfae6",
-        "size": 5097983
+        "file": "brain-setup-app-0.35.2-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.2/brain-setup-app-windows-x64.zip",
+        "sha256": "0c56a9947f8fb91d3b7d77c984afd5d062e1483ab02a8c0b91347c0d1e599287",
+        "size": 5097488
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "85f870d563c7ae3c7a7f05b117cc4908536981fa3dbd18888314f28532ef5e3b",
-        "size": 4566471
+        "file": "brain-setup-app-0.35.2-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.2/brain-setup-app-windows-arm64.zip",
+        "sha256": "f25ec05020a6fdf748bb1641e92d7cf574298fd442eee54536d31a96fe52642e",
+        "size": 4566401
       }
     }
   },
@@ -553,7 +553,7 @@
       "punkte": [
         {
           "titel": "Ihre Chats sofort im Blick",
-          "text": "Die Bereiche oben links (Automationen, Agenten, Wissen und mehr) nehmen höchstens die halbe Höhe ein und lassen sich für sich blättern. Ihre Chats sehen Sie so immer gleich, auch auf kleineren Bildschirmen."
+          "text": "Die Liste Ihrer Chats bleibt immer sichtbar, auch wenn oben viele Bereiche aufgeklappt sind. Ist das Fenster dafür zu niedrig, blättern Sie die Bereiche oben für sich."
         },
         {
           "titel": "Hinweis beim Aufräumen",
