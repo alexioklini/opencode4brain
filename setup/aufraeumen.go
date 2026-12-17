@@ -331,13 +331,16 @@ func (e *env) cleanup(m *manifest) (deleted int, soon []cleanupItem, err error) 
 	c := e.loadCleanup()
 	defer func() { e.saveCleanup(c) }()
 	e.tidyBin(rule.BinDays, now)
+	chats, err := e.allChats()
+	if err == nil {
+		e.pruneChatFiles(chats, now)
+	}
 	if _, _, test := e.cleanupTest(); !test {
 		if _, ok := addPeriod(now, rule.Period); !ok {
 			c.Noticed = map[string]string{}
 			return 0, nil, nil
 		}
 	}
-	chats, err := e.allChats()
 	if err != nil {
 		return 0, nil, err
 	}
@@ -354,6 +357,26 @@ func (e *env) cleanup(m *manifest) (deleted int, soon []cleanupItem, err error) 
 		deleted++
 	}
 	return deleted, soon, nil
+}
+
+// pruneChatFiles removes the notes (chats/<id>.json: results, folders) of chats the service no
+// longer has – deleted past the window (another program, the acceptance clean-up). A day old at
+// least: a chat just made may not be listed yet (mac-test, Beta 187).
+func (e *env) pruneChatFiles(chats []ocSession, now time.Time) {
+	have := map[string]bool{}
+	for _, s := range chats {
+		have[s.ID] = true
+	}
+	files, _ := filepath.Glob(filepath.Join(e.chatFilesDir(), "*.json"))
+	for _, f := range files {
+		id := strings.TrimSuffix(filepath.Base(f), ".json")
+		if have[id] || !strings.HasPrefix(id, "ses_") {
+			continue
+		}
+		if info, err := os.Stat(f); err == nil && now.Sub(info.ModTime()) > 24*time.Hour {
+			_ = os.Remove(f)
+		}
+	}
 }
 
 // tidyBin removes the day folders of the wastebasket older than days.

@@ -158,3 +158,28 @@ func TestBinTidyListRestoreDelete(t *testing.T) {
 		t.Error("odd path accepted")
 	}
 }
+
+func TestPruneChatFiles(t *testing.T) {
+	e := &env{base: t.TempDir()}
+	dir := e.chatFilesDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	old := now.Add(-48 * time.Hour)
+	for _, id := range []string{"ses_kept", "ses_gone", "ses_new"} {
+		f := filepath.Join(dir, id+".json")
+		if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if id != "ses_new" {
+			_ = os.Chtimes(f, old, old)
+		}
+	}
+	e.pruneChatFiles([]ocSession{{ID: "ses_kept"}}, now)
+	for id, want := range map[string]bool{"ses_kept": true, "ses_gone": false, "ses_new": true} {
+		if got := exists(filepath.Join(dir, id+".json")); got != want {
+			t.Errorf("%s: exists=%v, want %v", id, got, want)
+		}
+	}
+}
