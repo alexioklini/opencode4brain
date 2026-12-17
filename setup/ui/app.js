@@ -504,7 +504,10 @@ function drawSide() {
   html += wissenSide(searching);
   html += faehSide();
   html += ueSide(); // »Übersetzungen«, where the plugin is installed (uebersetzungen.js)
-  html += '<div class="sep"></div>';
+  // The chats get their own scroll area below: with every section open the chat list must still
+  // show at once, not only after scrolling (mac-test, Beta 187).
+  var nav = html;
+  html = '';
 
   if (state.chats === null && !state.chatsError) html += '<div class="empty"><span class="spinner small"></span> Lade Chats …</div>';
   else if (state.chatsError) {
@@ -528,9 +531,11 @@ function drawSide() {
     });
     if (rest.length > limit) html += '<button class="more-link" id="more-chats">Weitere ' + (rest.length - limit) + ' Chats anzeigen</button>';
   }
-  var list = $('side-list'), scroll = list.scrollTop;
-  list.innerHTML = html;
-  list.scrollTop = scroll;
+  var list = $('side-list'), navBox = $('side-nav'), chatBox = $('side-chats');
+  var navScroll = navBox ? navBox.scrollTop : 0, chatScroll = chatBox ? chatBox.scrollTop : 0;
+  list.innerHTML = '<div class="side-nav" id="side-nav">' + nav + '</div><div class="side-chats" id="side-chats">' + html + '</div>';
+  $('side-nav').scrollTop = navScroll;
+  $('side-chats').scrollTop = chatScroll;
   bindSide();
 }
 
