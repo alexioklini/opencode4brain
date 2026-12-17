@@ -444,7 +444,9 @@ func (a *agent) check() {
 			e.saveState(st)
 		}
 		a.set("current", "Aktuell.")
-		if n := a.info.Notice; n != nil && (n.Kind != "updated" || a.older(n.At, agentNoticeKeep)) {
+		// »updated« and »Chats aufgeräumt« stay a while: the window looks every 10 s and a beta check
+		// runs every 15 s – cleared at once, the window never saw the clean-up (mac-test, Beta 188)
+		if n := a.info.Notice; n != nil && ((n.Kind != "updated" && n.Kind != "cleanup") || a.older(n.At, agentNoticeKeep)) {
 			a.info.Notice = nil
 		}
 		return
@@ -598,7 +600,7 @@ func (a *agent) resume() {
 		err := a.e.api("session.prompt", map[string]string{"sessionID": id}, map[string]string{
 			"text": "Brain-Agent wurde gerade für ein Update neu gestartet und hat dich dabei unterbrochen. Bitte mach dort weiter, wo du aufgehört hast.",
 		}, nil)
-		if err != nil {
+		if err != nil && !a.e.sessionGone(id) {
 			left = append(left, id)
 		}
 	}
@@ -606,6 +608,18 @@ func (a *agent) resume() {
 		a.e.say("Update-Dienst: %d unterbrochene Chats noch nicht fortgesetzt", len(left))
 	}
 	a.info.Resume = left
+}
+
+// sessionGone: the service answers, but no longer has this chat (deleted meanwhile – by hand or by
+// »Chats aufräumen«); it is not resumed then. Before, the service tried every minute for ever
+// (mac-test, Beta 188).
+func (e *env) sessionGone(id string) bool {
+	var one json.RawMessage
+	if e.oc("GET", "/api/session/"+url.PathEscape(id), nil, &one) == nil {
+		return false
+	}
+	var list []json.RawMessage
+	return e.oc("GET", "/api/session?limit=1", nil, &list) == nil
 }
 
 // update brings the state in, as »brain-setup update« would, but without key and questions.
