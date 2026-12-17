@@ -516,7 +516,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 
 ## Offene Fragen an den Betreiber
 
-1. **Startwerte im Manifest:** Frist 3 Monate? Arbeitsdateien löschen, Ergebnisse behalten? Darf der
+1. **Entschieden 2026-12-17:** Frist 30 Tage; gelöscht werden Chat und Arbeitsdateien, Ergebnisse bleiben; der Nutzer wählt frei, auch »nie«.
+   Frage war – **Startwerte im Manifest:** Frist 3 Monate? Arbeitsdateien löschen, Ergebnisse behalten? Darf der
    Nutzer »nie« wählen, oder gilt eine Höchstfrist (`hoechstens`, z. B. 1 Jahr) bzw. eine feste Frist
    für die Bank (`festgelegt`)?
 2. **Datenschutz-Löschung im Chat:** ganzen Chat löschen (einfach, sicher) oder nur die Nachrichten
