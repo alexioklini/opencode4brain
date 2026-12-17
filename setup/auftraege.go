@@ -13,7 +13,7 @@ package main
 //
 // Kinds: nutzer-loeschen (the person of this device was deleted at the router: their chats,
 // work folders, wastebasket, notes and user key go for good; results stay unless the job says
-// otherwise). dsgvo-suche, dsgvo-loeschen and dsgvo-abschluss come with stages 7 and 8.
+// otherwise). dsgvo-suche, dsgvo-loeschen, dsgvo-abschluss: dsgvo_suche.go (stages 7 and 8).
 
 import (
 	"encoding/json"
@@ -153,6 +153,12 @@ func (a *agent) runJob(call serviceCall, device string, j deviceJob) {
 	switch j.Kind {
 	case "nutzer-loeschen":
 		r, err = e.jobEraseUser(j.Load)
+	case "dsgvo-suche":
+		r, err = e.jobDsgvoSearch(j.Load)
+	case "dsgvo-loeschen":
+		r, err = e.jobDsgvoDelete(j.Load)
+	case "dsgvo-abschluss":
+		r, err = e.jobDsgvoClose(j.Load)
 	default:
 		// a kind this version does not know yet: the router learns it at once
 		answer("fehler", "Auf diesem Gerät noch nicht möglich (Brain Setup "+version+")", nil)

@@ -1116,8 +1116,17 @@ nicht geht (ein Chat arbeitet), bleibt „in-arbeit“; der Router gibt ihn nach
 Unbekannte Arten beantwortet das Gerät sofort mit „fehler“. Art `nutzer-loeschen` (Person im Router
 gelöscht): alle Chats endgültig samt Arbeitsdateien (Ergebnisse nur, wenn der Auftrag es sagt),
 Papierkorb, Notizen je Chat, „Behalten“-Liste, Wissen je Chat und `nutzer.key`; Wissenssammlungen
-bleiben (sie können geteilt sein). Danach erscheint „Daten gelöscht“ im Fenster. Die Arten
-`dsgvo-suche`, `dsgvo-loeschen`, `dsgvo-abschluss` folgen (Plan `docs/plan-loeschen-dsgvo.md`, Stufen 7–8).
+bleiben (sie können geteilt sein). Danach erscheint „Daten gelöscht“ im Fenster. Datenschutz-Anfragen (`dsgvo_suche.go`, Vertrag `docs/dsgvo-auftraege-vertrag.md`):
+`dsgvo-suche` durchsucht Chats (Titel, alle Nachrichten samt Werkzeugaufrufen, Unter-Chats), Arbeitsordner und
+Ergebnisse der Chats, die übrigen Dateien der Chat-Ordner (nicht der Home-Ordner als Ganzes; nur gemeldet),
+Textfassungen (nur gemeldet), `~/Wissen` (nur gemeldet), Papierkorb und Auswertungen. Gelesen werden Text,
+Office- und OpenDocument-Dateien (ihr XML); PDF nur über die Textfassung. Grenzen: 50 MB je Datei, 30 Minuten,
+Pause solange ein Chat arbeitet. Vergleich: Groß/Klein egal, Umlaute/Akzente ausgeschrieben, Leerraum
+zusammengezogen, Begriffe mit ≥ 6 Ziffern auch über die Ziffern. Zum Router gehen nur Fundstellen; Ausschnitte
+nur auf Wunsch, gedeckt über den PII-Dienst (eigene Kennung, danach gelöscht). Das Gerät merkt Nr. → Ort in
+`~/.brain-setup/dsgvo/<Anfrage>.json` (ohne Suchbegriffe). `dsgvo-loeschen` löscht ausgewählte Funde endgültig,
+nur wenn unverändert seit der Suche (Chat ganz, ohne Papierkorb; Papierkorb-Eintrag ganz), und prüft nach;
+`dsgvo-abschluss` löscht die Fundliste. Nach Suche und Löschung erscheint ein kurzer Hinweis im Fenster.
 
 **Oberflächen ohne Erklärtexte** (seit 0.11.1): App und LLM-Router zeigen nur Bezeichnung, Wert, kurze
 Bestätigung und Fehler – keine Unterzeilen, die Abläufe erklären, keine Fachbegriffe (Stand-Nummer, Kanal,

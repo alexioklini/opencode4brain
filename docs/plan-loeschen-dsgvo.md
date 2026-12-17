@@ -390,6 +390,12 @@ nach Abbruch, alter Router ohne Pfad (404 = still).
 
 ## Stufe 7 – Datenschutz-Suche (Router + Brain Setup + PII-Dienst, 4–5 Tage)
 
+**Gerät umgesetzt 2026-12-17** (Brain Setup 0.35.4, `setup/dsgvo_suche.go`, Vertrag `docs/dsgvo-auftraege-vertrag.md`).
+Abweichungen: Office/OpenDocument werden direkt gelesen (ohne Python), PDF nur über die Textfassung (sonst »PDF
+ohne Textfassung« im Bericht); Wissensseiten werden gemeldet, nicht automatisch gelöscht (Sammlungen können geteilt
+sein und gleichen sich sonst nicht sauber ab); Ergebnisse in `~/Documents/opencode` werden nur gelesen, wenn ein
+Chat sie als seine vermerkt hat.
+
 **Ablauf**
 
 1. Verwaltung legt im Router eine Anfrage an: API-Schlüssel, Suchbegriffe (je Zeile einer, 3–200

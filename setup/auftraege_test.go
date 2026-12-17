@@ -68,7 +68,7 @@ func TestJobEraseUser(t *testing.T) {
 	if !strings.Contains(got, `j1 dev-1 {"detail":"","stand":"in-arbeit"}`) ||
 		!strings.Contains(got, `"ergebnis":{"chats":2,"arbeitsdateien":0,"ergebnisse":0,"papierkorb":true}`) ||
 		!strings.Contains(got, `"stand":"beantwortet"`) ||
-		!strings.Contains(got, `j2 dev-1 {"detail":"Auf diesem Gerät noch nicht möglich`) {
+		!strings.Contains(got, `j2 dev-1 {"detail":"Anfrage unvollständig","stand":"fehler"}`) {
 		t.Errorf("answers:\n%s", got)
 	}
 	if len(a.jobs.running) != 0 {
