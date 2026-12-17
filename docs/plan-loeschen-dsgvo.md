@@ -110,8 +110,15 @@ letzter Ausweg, mit Versionsprüfung).
   `<Daten>/opencode/shell/<Projekt-Hash>/sh_<id>.out` – mit Inhalt (also auch PII); sie hängen nicht
   am Chat, sondern am Shell-Aufruf. Muss Stufe 2 mit aufräumen (über die `callID`/Shell-Kennung der
   Teile des Chats).
-- **Zwischenstände (snapshot):** In einem Ordner ohne Git entstehen keine; der Ordner `snapshot/` fehlt.
-  Für Git-Projekte noch zu prüfen.
+- **Zwischenstände (snapshot):** Nur in Git-Projekten. Je Projekt ein eigenes Git-Verzeichnis
+  `<Daten>/opencode/snapshot/<Projekt-Hash>/<Hash>/` ohne Refs, nur lose Objekte (Dateiinhalte im
+  Klartext, gepackt). Welche Stände ein Chat nutzt, steht in seinen Nachrichten
+  (`"snapshot":{"start":…,"end":…}`). **Löschen mit dem Chat (Entscheidung 12):** nach dem Löschen
+  die Stände aller übrigen Chats des Projekts vorübergehend als Refs setzen, `git gc --prune=now`,
+  Refs wieder entfernen – so geht nur, was allein der gelöschte Chat brauchte; »Rückgängig« der
+  übrigen Chats bleibt.
+- **`time_viewed`:** blieb bei Chats über `opencode run` leer. Brain Setup vermerkt deshalb selbst,
+  wann ein Chat im Fenster geöffnet wurde (Stufe 3), und nimmt sonst `time_updated`.
 - **`opencode session export <id>`** schreibt `{info, messages}` – **nur den Chat selbst, ohne
   Unter-Chats** (8 von 13 Nachrichten). Der Papierkorb muss jeden Unter-Chat eigens exportieren.
 - `pragma auto_vacuum = 0`, WAL: gelöschte Inhalte bleiben in freien Seiten, bis `VACUUM` läuft.
