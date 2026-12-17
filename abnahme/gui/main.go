@@ -1477,6 +1477,9 @@ func run(argv []string, out io.Writer) int {
 	}
 	// the work folder of the chat cases: <abn>/<area>/arbeit (skills-wissen, tambas, mail-kalender)
 	vars["arbeit"] = vars["abn"] + vars["sep"] + area + vars["sep"] + "arbeit"
+	// since Beta 183 a new chat gets a folder of its own, named by date and time (»2026-12-17
+	// 15.02.48«): the folder button above the chat shows it instead of »Persönlicher Ordner«
+	vars["heute"] = time.Now().Format("2006-01-02")
 	vars["text"] = textOf(bank, c.Args)
 	if cl, _ := bank["cloud"].(map[string]any); cl != nil {
 		vars["cloudtext"], _ = cl["text"].(string)

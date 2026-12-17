@@ -154,7 +154,7 @@ def window_steps(args, model_name):
     the API): a new chat, its folder »arbeit« through »Anderer Ordner …«, the model, Wissen and
     Skills in the bar, each message typed and sent; the guest waits for each answer."""
     steps = [{"fenster": True}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 6},
-             {"klicke": "Persönlicher Ordner", "rechtes": True}, {"klicke": "Anderer Ordner"},
+             {"klicke": "{heute}", "nr": 1, "rechtes": True, "oder": ["Persönlicher Ordner"]}, {"klicke": "Anderer Ordner"},
              {"ordner_waehlen": "{arbeit}"}, {"pruefe_text": "arbeit", "max_s": 10},
              {"modell": model_name}]
     steps += switches(args.get("start") or {})

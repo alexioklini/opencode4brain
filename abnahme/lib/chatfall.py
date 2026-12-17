@@ -128,7 +128,7 @@ def window_steps(args):
     folder »arbeit« through »Anderer Ordner …«, the model, skills and connectors in the bar, each
     message typed and sent; the guest waits for each answer (warte_antwort)."""
     steps = [{"fenster": True}, {"klicke": "Neuer Chat", "linkes": True}, {"warte": 6},
-             {"klicke": "Persönlicher Ordner", "rechtes": True}, {"klicke": "Anderer Ordner"},
+             {"klicke": "{heute}", "nr": 1, "rechtes": True, "oder": ["Persönlicher Ordner"]}, {"klicke": "Anderer Ordner"},
              {"ordner_waehlen": "{arbeit}"}, {"pruefe_text": "arbeit", "max_s": 10},
              {"modell": MODEL_NAME[args["modell"]]}]
     steps += switches(args.get("start") or {})
