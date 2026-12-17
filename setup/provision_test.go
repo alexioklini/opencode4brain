@@ -14,7 +14,8 @@ import (
 func fakeProvisionRouter(t *testing.T) (*httptest.Server, *[]map[string]any) {
 	var issued []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer lre-gut" {
+		user, password, basic := r.BasicAuth()
+		if r.Header.Get("Authorization") != "Bearer lre-gut" && !(basic && user == "admin" && password == "geheim") {
 			w.WriteHeader(401)
 			io.WriteString(w, `{"error":"Einrichtungsschlüssel ungültig"}`)
 			return
@@ -81,6 +82,10 @@ func TestProvisionThroughTheWindowNeedsAdminKeyAndFillsAccessData(t *testing.T) 
 	// a wrong setup key is the router's answer, never the 403 of a wrong admin key
 	if code, body := call("/api/provision/options", `{"prov":{"router":"`+router.URL+`","setup_key":"lre-falsch"}}`, true); code != 422 || !strings.Contains(body, "ungültig") {
 		t.Fatalf("wrong setup key: %d %s", code, body)
+	}
+	// the router's admin password opens it as well (router 0.1.318)
+	if code, body := call("/api/provision/options", `{"prov":{"router":"`+router.URL+`","setup_key":"geheim"}}`, true); code != 200 || !strings.Contains(body, "ar-sitzung") {
+		t.Fatalf("admin password: %d %s", code, body)
 	}
 	code, body := call("/api/provision/device", `{"prov":{"router":"`+router.URL+`/","setup_key":"lre-gut","key_id":3,"user_id":7}}`, true)
 	if code != 200 {

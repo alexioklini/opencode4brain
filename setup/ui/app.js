@@ -1854,7 +1854,7 @@ function credentialsStep(required) {
       body.innerHTML = '<div class="seg" id="cr-how"><button data-how="router">Aus dem Router</button><button data-how="hand">Von Hand</button></div>' +
         '<div id="cr-router">' +
         '<div class="field"><label for="pv-router">Adresse des LLM-Routers</label><input type="text" id="pv-router" autocomplete="off" spellcheck="false" placeholder="https://router.example" value="' + esc(ctx.prov.router || '') + '"></div>' +
-        '<div class="field"><label for="pv-key">Einrichtungsschlüssel</label><div class="input-wrap"><input type="password" id="pv-key" autocomplete="off" spellcheck="false" value="' + esc(ctx.prov.setup_key || '') + '">' +
+        '<div class="field"><label for="pv-key">Admin-Passwort des LLM-Routers</label><div class="input-wrap"><input type="password" id="pv-key" autocomplete="off" spellcheck="false" value="' + esc(ctx.prov.setup_key || '') + '">' +
         '<button class="btn btn-sm" id="pv-eye" title="Anzeigen">' + icon('eye') + '</button></div></div>' +
         '<button class="btn" id="pv-load">' + icon('refresh') + 'Verbinden</button>' +
         '<div id="pv-choose" style="margin-top:12px"></div></div>' +

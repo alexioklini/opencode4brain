@@ -1,7 +1,7 @@
 package main
 
 // Setting a device up from the router (router/provision.py): the person installing gives the
-// router's address and a setup key, chooses the API key by name and the person; the router
+// router's address and its admin password (or a setup key), chooses the API key by name and the person; the router
 // issues a key of this API key and a user key for this device and names the PII service. The
 // values go back to the window, which tests and stores them like typed-in access data.
 
@@ -53,7 +53,7 @@ func provisionCall(p provisionRequest, method, path string, body any) (map[strin
 		return nil, 400, err
 	}
 	if strings.TrimSpace(p.SetupKey) == "" {
-		return nil, 400, fmt.Errorf("Einrichtungsschlüssel fehlt")
+		return nil, 400, fmt.Errorf("Admin-Passwort des Routers fehlt")
 	}
 	var reader io.Reader
 	if body != nil {
@@ -64,7 +64,13 @@ func provisionCall(p provisionRequest, method, path string, body any) (map[strin
 	if err != nil {
 		return nil, 400, err
 	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(p.SetupKey))
+	// The router's admin password (operator's decision 2026-12-17, router 0.1.318), or a setup key
+	// (lre-…) as before.
+	if secret := strings.TrimSpace(p.SetupKey); strings.HasPrefix(secret, "lre-") {
+		req.Header.Set("Authorization", "Bearer "+secret)
+	} else {
+		req.SetBasicAuth("admin", p.SetupKey)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {

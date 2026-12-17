@@ -171,9 +171,11 @@ gefragt (außer mit `--force`).
 **Im Fenster: Zugangsdaten aus dem Router (seit 0.33.0, Router 0.1.315).** Beim Einrichten
 und unter Admin → „Zugangsdaten ändern“ gibt es zwei Wege:
 
-- **Aus dem Router** (Vorgabe): Adresse des LLM-Routers (mit oder ohne `/v1`) und ein
-  **Einrichtungsschlüssel** (`lre-…`, im Router unter Einstellungen → „Geräte einrichten“
-  angelegt, nur einmal angezeigt, widerrufbar). „Verbinden“ zeigt die aktiven API-Schlüssel
+- **Aus dem Router** (Vorgabe): Adresse des LLM-Routers (mit oder ohne `/v1`, offiziell
+  `https://llmrouter.alexklinsky.dev`) und das **Admin-Passwort des Routers** (seit 0.33.4,
+  Router 0.1.318; wie bisher geht auch ein Einrichtungsschlüssel `lre-…` aus Einstellungen →
+  „Geräte einrichten“). Die PII-Adresse, die der Router ausgibt, ist die offizielle
+  `https://pii.alexklinsky.dev`, nie die interne IP. „Verbinden“ zeigt die aktiven API-Schlüssel
   mit Namen und die Personen; nach der Wahl holt „Weiter“ für dieses Gerät einen eigenen
   Schlüssel des gewählten API-Schlüssels und einen Nutzerschlüssel der Person – beide heißen
   im Router „Brain Agent · <Rechnername>“ – und die Adresse des PII-Dienstes aus den
@@ -183,9 +185,9 @@ und unter Admin → „Zugangsdaten ändern“ gibt es zwei Wege:
 - **Von Hand**: wie bisher die vier Felder (Router-Adresse, API-Schlüssel, PII-Adresse,
   Nutzerschlüssel).
 
-Der Einrichtungsschlüssel öffnet im Router nur `/provision/options` und `/provision/device`
+Admin-Passwort und Einrichtungsschlüssel öffnen auf diesem Weg im Router nur `/provision/options` und `/provision/device`
 (`router/provision.py`) – keine Verwaltung, kein Modell; fünf falsche in fünf Minuten von
-einer Adresse sperren fünf Minuten. Er bleibt nicht auf dem Gerät. Angeboten werden nur API-Schlüssel und Personen, die im Router
+einer Adresse sperren fünf Minuten. Beides bleibt nicht auf dem Gerät. Angeboten werden nur API-Schlüssel und Personen, die im Router
 „Bei der Einrichtung zur Wahl“ haben (Router 0.1.316; Vorgabe aus – interne Schlüssel bleiben
 verborgen, wer sie braucht, gibt sie von Hand ein). Die Kommandozeile fragt
 weiter die vier Werte ab.
