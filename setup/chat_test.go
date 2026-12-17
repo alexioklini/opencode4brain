@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,6 +218,13 @@ func TestChatProxyLetsOnlyTheWindowInAndSignsIn(t *testing.T) {
 	res, _ := get("/__brain/enter?t="+srv.token+"&to=//evil.example/", nil)
 	if res.StatusCode != 302 || res.Header.Get("Location") != "/" {
 		t.Errorf("enter must stay on the proxy: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	// the app's own chat view is a page of the proxy that the frame may enter on; no other is
+	for to, want := range map[string]string{"/__brain/chat?session=ses_1": "/__brain/chat?session=ses_1",
+		"/__brain/chat": "/__brain/chat", "/__brain/enter?t=x": "/", "/__brain/chatx": "/"} {
+		if r, _ := get("/__brain/enter?t="+srv.token+"&to="+url.QueryEscape(to), nil); r.StatusCode != 302 || r.Header.Get("Location") != want {
+			t.Errorf("enter to %s: %d %q", to, r.StatusCode, r.Header.Get("Location"))
+		}
 	}
 	var cookie string
 	for _, c := range res.Cookies() {

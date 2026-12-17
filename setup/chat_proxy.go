@@ -138,7 +138,10 @@ func (p *chatProxy) enter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := r.URL.Query().Get("to")
-	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, "/__brain") || strings.ContainsAny(to, "\\\r\n") {
+	// no other address, no page of the proxy itself – but the app's own chat view
+	// (Beta 191 sent it to opencode's start page: the new view never came, win-test)
+	ownView := to == "/__brain/chat" || strings.HasPrefix(to, "/__brain/chat?")
+	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || (strings.HasPrefix(to, "/__brain") && !ownView) || strings.ContainsAny(to, "\\\r\n") {
 		to = "/"
 	}
 	http.SetCookie(w, &http.Cookie{Name: chatCookie, Value: p.secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})

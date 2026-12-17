@@ -2,7 +2,7 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
-      "beta": 191,
+      "beta": 192,
       "datum": "2026-12-17",
       "titel": "Neue Chat-Ansicht",
       "punkte": [
