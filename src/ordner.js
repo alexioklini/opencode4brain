@@ -252,5 +252,16 @@ function createOrdnerLock(deps) {
       const places = ordPlaces({ place, rules, fixed, home: deps.home, real })
       return ordReason(name, args, places, place.directory || deps.home, vars, real, exists)
     },
+    /** `file` lies in a folder the user added for this chat to write, or in a collection it may write. */
+    async addedWritable(file, sessionID) {
+      const place = await deps.folders(sessionID)
+      if (!place || !file) return false
+      let rules = []
+      try { rules = await deps.rules(sessionID) } catch {}
+      const places = ordPlaces({ place: { wissen: place.wissen }, rules, fixed: { read: [], write: [] }, home: deps.home, real })
+      if (!places) return false
+      const target = zugResolve(zugSame(real(String(file))), zugSame(place.directory || deps.home))
+      return ordIn(target, places.write, places.writeFlat)
+    },
   }
 }

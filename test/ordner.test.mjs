@@ -124,3 +124,17 @@ test("»Wissen« is never affected: wiki.py anywhere, the collections the chat u
   assert.equal(await c("bash", { command: `python3 "${cfg}/skills/llm-wiki/scripts/wiki.py" ingest "${foreign}/geheim.txt" --wiki Kredite` }), null)
   assert.match(String(await c("bash", { command: `cat ${foreign}/geheim.txt` })), /outside the folders/)
 })
+
+test("addedWritable: the older write check of the PII protection knows the added folders", async () => {
+  const akten = path.join(home, "Akten2"); fs.mkdirSync(path.join(akten, "Unter"), { recursive: true })
+  let rules = [{ action: "external_directory", resource: akten + "/*", effect: "allow" }]
+  const aLock = lib.createOrdnerLock({ fs, env: {}, home, fixed, windows: false,
+    folders: async () => ({ directory: chat, work, out, extra: [] }), rules: async () => [rules] })
+  assert.equal(await aLock.addedWritable(path.join(akten, "x.txt"), "s"), true)
+  assert.equal(await aLock.addedWritable(path.join(home, "anders", "x.txt"), "s"), false)
+  rules = [...rules, { action: "edit", resource: akten + "/*", effect: "deny" }]
+  assert.equal(await aLock.addedWritable(path.join(akten, "x.txt"), "s"), false)
+  rules = [{ action: "external_directory", resource: akten + "/*", effect: "allow" }, { action: "external_directory", resource: akten + "/*/*", effect: "deny" }]
+  assert.equal(await aLock.addedWritable(path.join(akten, "x.txt"), "s"), true)
+  assert.equal(await aLock.addedWritable(path.join(akten, "Unter", "x.txt"), "s"), false)
+})

@@ -747,7 +747,8 @@ const plugin = {
       if (folderOptions && folderOptions.restrict !== false && PII_WRITE_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) {
         const file = piiToolPath(input.input)
         const place = file ? await folders(input.sessionID) : null
-        if (place && !place.allowed(file)) {
+        // the folders the user added for this chat to write, and collections it may write (ordner.js)
+        if (place && !place.allowed(file) && !(await ordnerLock.addedWritable(file, input.sessionID))) {
           throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${shown(place.work)}, results for the user into ${shown(place.out)}, project files into ${shown(place.directory)}.`)
         }
       }
