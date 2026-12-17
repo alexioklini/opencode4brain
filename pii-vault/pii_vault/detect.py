@@ -77,6 +77,7 @@ GREETING_WORDS = frozenset(["grüßen", "grüße", "gruß", "grüssen", "grüsse
 LEAD_WORDS = GREETING_WORDS | frozenset(
     "mit freundlichen freundliche freundlichem besten beste liebe lieben viele vielen herzliche herzlichen schöne "
     "schönen sehr geehrte geehrter geehrten hochachtungsvoll ihre ihr ihren ihrem ihres ihrer euer eure "
+    "hallo hi hey servus moin lieber "
     "dear yours your sincerely kind with".split())
 # What is found as a name, a company, a place or an address does not reach over a line break that
 # ends a unit of its own: an address line, a greeting or closing line, a line ending with a comma,
@@ -250,6 +251,70 @@ class InitialPersonRecognizer(EntityRecognizer):
         return out
 
 
+class FirstNamePersonRecognizer(EntityRecognizer):
+    """»Alex Klinsky«, »Klinsky Alex«, »Klinsky, Alex«: a capitalised word next to a known first
+    name (vornamen.py) is a person – also where only patterns search (since 1.10.2). Not a role or a
+    thing in front of a first name (»Kollegin Anna«, »Bericht Anna«), not a greeting, a weekday or a
+    month; a first name that is also a word (»Ernst«, »Rosa«) only in front of a name."""
+
+    WORD = re.compile(r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?")
+    NOT_SURNAME = frozenset(
+        "kollege kollegin chef chefin kunde kundin mitarbeiter mitarbeiterin herr frau herrn team gruppe projekt "
+        "bericht termin meeting besprechung abteilung leiter leiterin bereich firma partner partnerin vertrag konto "
+        "montag dienstag mittwoch donnerstag freitag samstag sonntag januar jänner februar feber märz april mai juni "
+        "juli august september oktober november dezember heute morgen gestern frage antwort mail anruf brief "
+        "sankt st onkel tante opa oma papa mama vater mutter sohn tochter bruder schwester schwager schwägerin "
+        "cousin cousine neffe nichte enkel enkelin freund freundin nachbar nachbarin lehrer lehrerin doktor "
+        "liebe lieber hallo servus grüß gruß danke bitte stimme sprecher sprecherin modell version agent assistent "
+        "assistentin benutzer benutzerin nutzer nutzerin konto profil".split())
+
+    def __init__(self):
+        super().__init__(supported_entities=["PERSON"], name="FirstNamePersonRecognizer", supported_language="de")
+        from . import vornamen
+        self.v = vornamen
+        self.ok = InitialPersonRecognizer()._word_ok
+        self.not_a_name = re.compile(NOT_A_NAME + NOT_A_SUBJECT + NOT_A_STREET + r"\w")
+
+    def load(self):
+        pass
+
+    def _name_word(self, text, m) -> bool:
+        word = m.group(0)
+        return (self.ok(word) and word.lower() not in self.NOT_SURNAME and word.lower() not in LEAD_WORDS
+                and self.not_a_name.match(text, m.start()) is not None)
+
+    def analyze(self, text, entities, nlp_artifacts=None):
+        out, words = [], list(self.WORD.finditer(text))
+        used = set()
+        for i in range(len(words) - 1):
+            a, b = words[i], words[i + 1]
+            gap = text[a.end():b.start()]
+            if not re.fullmatch(r"[ \t]+|,[ \t]*", gap) or (a.start() > 0 and text[a.start() - 1] in "-./@_"):
+                continue
+            first_a, first_b = self.v.is_first_name(a.group(0)), self.v.is_first_name(b.group(0))
+            # »Alex Klinsky« (also »Anna Maria Huber«: the last name word goes along)
+            if first_a and gap.strip() == "" and self._name_word(text, b) and i not in used:
+                if a.group(0).lower() in self.v.AMBIGUOUS and not (self._name_word(text, b) and not first_b):
+                    continue
+                end = b.end()
+                if i + 2 < len(words) and re.fullmatch(r"[ \t]+", text[b.end():words[i + 2].start()]) \
+                        and self._name_word(text, words[i + 2]):
+                    end = words[i + 2].end()
+                    used.add(i + 1)
+                out.append(RecognizerResult("PERSON", a.start(), end, 0.6, recognition_metadata={"ner": False}))
+                used.update({i, i + 1})
+                continue
+            # »Klinsky Alex«, »Klinsky, Alex«: only when no name word follows (»Kollegin Anna Huber«)
+            if (first_b and not first_a and i not in used and b.group(0).lower() not in self.v.AMBIGUOUS
+                    and self._name_word(text, a)):
+                nxt = words[i + 2] if i + 2 < len(words) else None
+                if nxt and re.fullmatch(r"[ \t]+", text[b.end():nxt.start()]) and self._name_word(text, nxt):
+                    continue
+                out.append(RecognizerResult("PERSON", a.start(), b.end(), 0.55, recognition_metadata={"ner": False}))
+                used.update({i, i + 1})
+        return out
+
+
 # A mail address written so that programs miss it: »anna.huber[at]firma.at«, »anna.huber <at> firma
 # [dot] at«, »anna (ät) firma.at«, »anna -at- firma.at«, »anna at firma dot at« (since 1.10.2).
 _AT = r"(?i:at|ät|@)"
@@ -305,6 +370,7 @@ def pattern_recognizers() -> list[EntityRecognizer]:
         AssignedSecretRecognizer(),
         RolePersonRecognizer(),
         InitialPersonRecognizer(),
+        FirstNamePersonRecognizer(),
         simple("EMAIL_ADDRESS", "ObfuscatedEmailRecognizer", OBFUSCATED_MAIL),
         simple("CUSTOMER_ID", "CustomerIdRecognizer", [
             ("BANK_PREFIX", r"\b(?:KD|KDNR|KNR|KTO|VN|VTR|DL|KR|MR)[\-\s]?\d{3,}(?:[\-/]\d{2,})*\b", 0.6),

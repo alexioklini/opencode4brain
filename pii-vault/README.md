@@ -15,6 +15,9 @@ for Austrian and German formats.
 |---|---|---|
 | `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
 | `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
+| `PERSON` next to a known first name (`Alex Klinsky`, `Klinsky Alex`, `Klinsky, Alex`; list in `pii_vault/vornamen.py`) and with an initial (`A. Klinsky`, `Klinsky A.`) – since 1.10.3 / 1.10.2 | pattern | full, fast |
+
+**Since 1.10.3 first names count:** a capitalised word next to a known first name (`pii_vault/vornamen.py`, written by hand: names common in AT/DE/CH and of the larger groups living there) is a person, also in mode `fast` – not a role, thing, weekday or greeting in front of it (`Kollegin Anna Huber` → `Anna Huber`, `Bericht Anna` stays); a first name that is also a word (`Ernst`, `Rosa`, `Roman`, `Mark`) only in front of a name. A known person is masked under the usual short and long forms of the first name too: `Alexander Klinsky` → `Alex Klinsky`, `Klinsky, Alex`, `Sascha Klinsky`, `Alex`.
 
 **Since 1.10.2 a mail address written with words for »@« and ».« is found:** `anna.huber[at]firma.at`, `anna.huber <at> firma.at`, `(at)`, `{at}`, `[ät]`, `[@]`, `-at-`, `firma[dot]at`, `(punkt)`, also `anna.huber at firma dot at` (only with »dot«/»punkt«) – the spaces around the marks do not count; one decision and one placeholder with `anna.huber@firma.at`. `<at>` and `<dot>` are no HTML tags. **A name with its first name cut to an initial is found:** `A. Klinsky`, `A.Klinsky`, `H.-P. Gruber`, `Klinsky A.`, `Huber, M.` – not after an abbreviation (`z. B. Name`), not a heading (`A. Einleitung`), not a part (`Anlage A.`, `Variante B.`), not a noun (`-ung`, `-heit` …).
 

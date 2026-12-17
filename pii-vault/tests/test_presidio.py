@@ -63,9 +63,11 @@ def test_bank_and_identity_numbers(real_engine):
         assert token in masked, (token, masked)
 
 
-def test_fast_mode_skips_names_but_finds_patterns(real_engine):
+def test_fast_mode_finds_patterns_and_names_with_a_known_first_name(real_engine):
+    # since 1.10.2 a name with a known first name is found by patterns too (vornamen.py)
     masked = run(real_engine, "s", "Markus Weber zahlt von AT61 1904 3002 3457 3201.", "fast")
-    assert masked == "Markus Weber zahlt von [[IBAN_CODE_1]]."
+    assert masked == "[[PERSON_1]] zahlt von [[IBAN_CODE_1]]."
+    assert run(real_engine, "s2", "Kunde Weber zahlt von AT61 1904 3002 3457 3201.", "fast") == "Kunde Weber zahlt von [[IBAN_CODE_1]]."
 
 
 def test_ordinary_text_and_code_stay_untouched(real_engine):
@@ -182,7 +184,8 @@ def test_table_columns_are_typed_by_header_and_by_values(real_engine):
 
 
 def test_a_note_in_a_table_is_read_like_text_when_names_are_looked_for(real_engine):
-    assert "Rückruf an Sabine Gruber" in run(real_engine, "fast", CUSTOMERS, "fast")
+    # since 1.10.2 the first name tells it in fast mode too
+    assert "Sabine Gruber" not in run(real_engine, "fast", CUSTOMERS, "fast")
     masked = run(real_engine, "full", CUSTOMERS, "full")
     assert "Sabine" not in masked and ";Toaster;Rückruf an [[PERSON_" in masked
 
@@ -199,7 +202,8 @@ def test_tables_without_personal_columns_and_headers_that_do_not_fit(real_engine
 def test_names_without_a_telling_header_are_found_by_their_values(real_engine):
     text = "Betreff;Stunden;Team\nSabine Gruber;10;A\nLukas Maier;20;B\nPetra Novak;5;A\nGeorg Steiner;7;C\nAnna Berger;9;B\nThomas Wagner;3;A\n"
     assert run(real_engine, "s", text).count("[[PERSON_") == 6
-    assert run(real_engine, "t", text, "fast") == text     # no language model, no header: nothing says these are people
+    # no language model, no header: since 1.10.2 the known first names say these are people
+    assert run(real_engine, "t", text, "fast").count("[[PERSON_") == 6
 
 
 def test_markdown_table_with_titles_companies_and_numbers(real_engine):
@@ -813,3 +817,25 @@ def test_a_name_with_its_first_name_cut_to_an_initial_is_found(detector, real_en
     for text in ("A. Einleitung\nB. Sachverhalt", "Siehe Anlage A. und Variante B. dazu.", "Gruppe C. ist fertig.",
                  "1. Ziel\nA. Zusammenfassung", "Teil B. Bewertung", "etwa z. B. Kundenname", "o. Ä. Weder", "d. h. Prüfsumme"):
         assert persons(text) == [], (text, persons(text))
+
+
+def test_a_name_next_to_a_known_first_name_is_found_also_by_patterns(detector):
+    # 1.10.2: »Klinsky Alex« was not found; »Alex Klinsky« only by NER (operator 17.12.2026)
+    persons = lambda text, mode: [f.text for f in detector.analyze(text, mode) if f.entity_type == "PERSON"]
+    for mode in ("full", "fast"):
+        for text, name in (("Klinsky Alex", "Klinsky Alex"), ("Klinsky, Alex", "Klinsky, Alex"),
+                           ("Bitte an Alex Klinsky weiterleiten.", "Alex Klinsky"), ("Ernst Huber kommt", "Ernst Huber"),
+                           ("Kollegin Anna Huber kommt", "Anna Huber"), ("Anna Maria Huber", "Anna Maria Huber")):
+            assert name in persons(text, mode), (text, mode, persons(text, mode))
+    for text in ("Der Bericht Anna", "Ernst nehmen wir das", "Frank und frei", "Roman lesen", "Stimme Thorsten",
+                 "Am Montag Anna"):
+        assert persons(text, "fast") == [], (text, persons(text, "fast"))
+    assert persons("Hallo Alex, wie geht's?", "full") == ["Alex"]
+
+
+def test_a_known_person_is_masked_under_the_short_and_long_forms_of_the_first_name(real_engine):
+    # 1.10.2: »Alexander Klinsky« known – »Alex Klinsky«, »Klinsky Alex« stay readable no more
+    run(real_engine, "kurz", "Bitte an Alexander Klinsky weiterleiten.")
+    for text in ("Alex Klinsky hat angerufen", "Klinsky, Alex", "Sascha Klinsky"):
+        masked = run(real_engine, "kurz", text)
+        assert "Klinsky" not in masked and "Alex " not in masked and "Sascha" not in masked, masked

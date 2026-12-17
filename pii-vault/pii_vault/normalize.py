@@ -504,6 +504,16 @@ def aliases(surface: str, entity_type: str) -> list[tuple[str, bool]]:
             for variant in sorted(sounds - {last}):
                 add(variant, False)
                 add(f"{first[0]}. {variant}", False)
+            # the usual short and long forms of the first name (vornamen.py, since 1.10.2):
+            # »Alexander Klinsky« is »Alex Klinsky« and »Klinsky, Alex« too
+            from .vornamen import other_forms
+            for other in sorted(other_forms(first)):
+                for variant in folded_variants(last):
+                    add(f"{other} {variant}", True)
+                    add(f"{variant}, {other}", True)
+                    add(f"{variant} {other}", True)
+                if len(other) >= 4:
+                    add(other, False)
             for variant in folded_variants(last):
                 add(f"{first[0]}. {variant}", False)
                 add(f"{first[0]}.{variant}", False)

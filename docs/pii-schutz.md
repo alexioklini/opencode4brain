@@ -115,7 +115,7 @@ nicht an den Dienst.
 | Stufe | Was läuft | Dauer (M-Reihe) |
 |---|---|---|
 | **voll** | Namenserkennung (spaCy, Deutsch und Englisch) und alle Muster | etwa 30 KB je Sekunde |
-| **schnell** | nur Muster, kein Sprachmodell: findet E-Mail, Telefon, IBAN, Schlüssel, Nummern, „Herr/Frau …“, Firmen mit Rechtsform – aber keine bloßen Namen | etwa 200 KB je Sekunde |
+| **schnell** | nur Muster, kein Sprachmodell: findet E-Mail, Telefon, IBAN, Schlüssel, Nummern, „Herr/Frau …“, Firmen mit Rechtsform, ab Dienst 1.10.3 Namen mit bekanntem Vornamen (`Alex Klinsky`, `Klinsky Alex`) und abgekürztem Vornamen – andere bloße Namen nicht | etwa 200 KB je Sekunde |
 | **nur Bekanntes** | es wird nichts Neues gesucht; bereits bekannte Werte werden gedeckt | Millisekunden |
 
 Welche Stufe ein Text bekommt:
@@ -137,6 +137,8 @@ Welche Stufe ein Text bekommt:
 | Dateinamen wie `logo@2x.png`, `app@1.2.3.js` sind nie eine E-Mail-Adresse (Dienst 1.9.1) | – |
 | Datum oder Zeitraum wie `06.01.2027`, `09. – 06.01.2027` ist nie eine Telefonnummer (Dienst 1.10.1) | – |
 | Mailadresse mit Wörtern statt `@`/`.` (`anna.huber[at]firma.at`, `anna.huber <at> firma [dot] at`, `anna at firma dot at`) wird erkannt; Leerzeichen um die Zeichen zählen nicht (Dienst 1.10.2) | – |
+| Name neben einem bekannten Vornamen (`Alex Klinsky`, `Klinsky Alex`, `Klinsky, Alex`) wird erkannt, auch im Modus „schnell“; Liste `pii-vault/pii_vault/vornamen.py`; nicht nach Rollen/Dingen (`Kollegin Anna Huber` → nur `Anna Huber`, `Bericht Anna` bleibt), Vornamen, die auch Wörter sind (`Ernst`, `Rosa`), nur vor einem Namen (Dienst 1.10.3) | – |
+| Bekannte Person auch unter Kurz- und Langformen des Vornamens gedeckt: `Alexander Klinsky` → `Alex Klinsky`, `Klinsky, Alex`, `Sascha Klinsky` (Dienst 1.10.3) | – |
 | Name mit abgekürztem Vornamen (`A. Klinsky`, `Klinsky A.`, `Huber, M.`) wird erkannt – nicht nach Abkürzungen wie `z. B.`, nicht in Gliederungen (`A. Einleitung`, `Anlage A.`) (Dienst 1.10.2) | – |
 | Fehlermeldung eines Werkzeugs | schnell |
 | Texte, in denen mehr als 400 000 Zeichen noch nie geprüft wurden | schnell statt voll; Stücke, deren Namen schon bekannt sind (vorab geprüft oder früher gelesen), zählen nicht mit |
