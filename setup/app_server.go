@@ -376,6 +376,7 @@ type request struct {
 	On        bool              `json:"on"`
 	Write     bool              `json:"write"`  // chat/folders: the folder may be written
 	Remove    bool              `json:"remove"` // chat/folders: the folder goes
+	Flat      bool              `json:"flat"`   // chat/folders: without its subfolders
 	Desktop   *bool             `json:"desktop"`
 	Source    string            `json:"source"`
 	Channel   string            `json:"channel"`

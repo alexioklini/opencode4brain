@@ -6,6 +6,8 @@ package main
 //
 //	{action: external_directory, resource: "<folder>/*", effect: allow}     the folder may be used
 //	{action: edit,               resource: "<folder>/*", effect: deny}      … but not written
+//	{action: external_directory, resource: "<folder>/*/*", effect: deny}    … only its own files,
+//	                                                                         not its subfolders
 //
 // The sessions of the chat's subagents get the same rules (they keep a copy of the rules they
 // were made with, docs/ordner-regeln-messung.md).
@@ -23,14 +25,19 @@ import (
 type chatFolder struct {
 	Path  string `json:"path"`
 	Write bool   `json:"write"`
+	Flat  bool   `json:"flat"` // without its subfolders
 }
 
 // folderRules: the chat's added folders from a session's rules.
 func folderRules(rules []json.RawMessage) []chatFolder {
-	allowed, readOnly := map[string]bool{}, map[string]bool{}
+	allowed, readOnly, flat := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, raw := range rules {
 		r, ok := parseRule(raw)
 		if !ok || !strings.HasSuffix(r.Resource, "/*") || r.Resource == "/*" {
+			continue
+		}
+		if r.Action == "external_directory" && r.Effect == "deny" && strings.HasSuffix(r.Resource, "/*/*") {
+			flat[strings.TrimSuffix(r.Resource, "/*/*")] = true
 			continue
 		}
 		dir := strings.TrimSuffix(r.Resource, "/*")
@@ -43,19 +50,20 @@ func folderRules(rules []json.RawMessage) []chatFolder {
 	}
 	out := []chatFolder{}
 	for dir := range allowed {
-		out = append(out, chatFolder{Path: filepath.FromSlash(dir), Write: !readOnly[dir]})
+		out = append(out, chatFolder{Path: filepath.FromSlash(dir), Write: !readOnly[dir], Flat: flat[dir]})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Path) < strings.ToLower(out[j].Path) })
 	return out
 }
 
 // withFolder: the rules with `dir` set as wanted (remove: gone); the other rules stay as they are.
-func withFolder(rules []json.RawMessage, dir string, write, remove bool) []json.RawMessage {
+func withFolder(rules []json.RawMessage, dir string, write, flat, remove bool) []json.RawMessage {
 	resource := filepath.ToSlash(filepath.Clean(dir)) + "/*"
-	out := make([]json.RawMessage, 0, len(rules)+2)
+	out := make([]json.RawMessage, 0, len(rules)+3)
 	for _, raw := range rules {
-		if r, ok := parseRule(raw); ok && r.Resource == resource &&
-			((r.Action == "external_directory" && r.Effect == "allow") || (r.Action == "edit" && r.Effect == "deny")) {
+		if r, ok := parseRule(raw); ok && ((r.Resource == resource &&
+			((r.Action == "external_directory" && r.Effect == "allow") || (r.Action == "edit" && r.Effect == "deny"))) ||
+			(r.Resource == resource+"/*" && r.Action == "external_directory" && r.Effect == "deny")) {
 			continue
 		}
 		out = append(out, raw)
@@ -71,10 +79,15 @@ func withFolder(rules []json.RawMessage, dir string, write, remove bool) []json.
 	if !write {
 		add("edit", "deny")
 	}
+	if flat {
+		// opencode's `*` also matches `/`: the subfolders are shut again (the last rule wins)
+		raw, _ := json.Marshal(map[string]string{"action": "external_directory", "resource": resource + "/*", "effect": "deny"})
+		out = append(out, raw)
+	}
 	return out
 }
 
-// chatFolders answers POST /api/chat/folders {id} and {id, dir, write, remove}: the folders the
+// chatFolders answers POST /api/chat/folders {id} and {id, dir, write, flat, remove}: the folders the
 // chat may use besides its own, after the change if one is asked for.
 func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 	e := a.base
@@ -102,7 +115,7 @@ func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 			} else {
 				t = s
 			}
-			rules := withFolder(t.Permissions, dir, req.Write, req.Remove)
+			rules := withFolder(t.Permissions, dir, req.Write, req.Flat, req.Remove)
 			if err := e.oc("PATCH", "/api/session/"+url.PathEscape(id), map[string]any{"permissions": rules}, nil); err != nil && id == req.ID {
 				fail(w, 502, err.Error())
 				return

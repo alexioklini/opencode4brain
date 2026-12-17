@@ -64,6 +64,7 @@ function ordPlaces({ place, rules, fixed, home, real }) {
   const lists = Array.isArray(rules) ? rules : []
   const added = new Map()   // folder -> writable
   const readOnly = new Set()
+  const flat = new Set()     // folders without their subfolders: {external_directory, "<dir>/*/*", deny}
   for (const list of lists) {
     for (const rule of Array.isArray(list) ? list : []) {
       if (!rule || typeof rule !== "object") continue
@@ -72,6 +73,7 @@ function ordPlaces({ place, rules, fixed, home, real }) {
         if (resource === "*" || resource === "**") return null
         if (/[\\/]\*$/.test(resource)) added.set(resource.slice(0, -2), true)
       }
+      if (rule.action === "external_directory" && rule.effect === "deny" && /[\\/]\*[\\/]\*$/.test(resource)) { flat.add(zugSame(resource.slice(0, -4))); continue }
       if (rule.action === "edit" && rule.effect === "deny" && /[\\/]\*$/.test(resource)) readOnly.add(zugSame(resource.slice(0, -2)))
     }
   }
@@ -84,15 +86,24 @@ function ordPlaces({ place, rules, fixed, home, real }) {
   const noProject = !directory || dirSame === homeDir || dirSame === "/" || /^[a-z]:\/?$/.test(dirSame)
   if (directory && !noProject) write.push(...norm(directory))
   for (const dir of [place && place.work, place && place.out, ...((place && place.extra) || [])]) if (dir) write.push(...norm(dir))
-  for (const [dir] of added) (readOnly.has(zugSame(dir)) ? read : write).push(...norm(dir))
+  const readFlat = []
+  const writeFlat = []
+  for (const [dir] of added) {
+    const ro = readOnly.has(zugSame(dir))
+    if (flat.has(zugSame(dir))) (ro ? readFlat : writeFlat).push(...norm(dir))
+    else (ro ? read : write).push(...norm(dir))
+  }
   for (const dir of fixed.write) write.push(...norm(dir))
   for (const dir of fixed.read) read.push(...norm(dir))
-  return { read: [...new Set([...read, ...write])], write: [...new Set(write)] }
+  return { read: [...new Set([...read, ...write])], write: [...new Set(write)],
+    readFlat: [...new Set([...readFlat, ...writeFlat])], writeFlat: [...new Set(writeFlat)] }
 }
 
-/** `path` lies in one of `folders`. */
-function ordIn(path, folders) {
-  return folders.some((folder) => zugInside(path, folder))
+/** `path` lies in one of `folders`, or directly in one of `flat` (not in a subfolder of it). */
+function ordIn(path, folders, flat) {
+  if (folders.some((folder) => zugInside(path, folder))) return true
+  const parent = path.replace(/\/[^/]*$/, "")
+  return (flat || []).some((folder) => path === folder || parent === folder)
 }
 
 /**
@@ -116,7 +127,9 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   const followed = (path) => zugResolve(zugSame(real(path)), "")
   const may = (path, write) => {
     const target = followed(path)
-    return ordIn(target, write ? places.write : places.read) || (!write && ordIn(path, places.read) && ordIn(target, places.read))
+    const folders = write ? places.write : places.read
+    const flatOnes = write ? places.writeFlat : places.readFlat
+    return ordIn(target, folders, flatOnes) || (!write && ordIn(path, places.read) && ordIn(target, places.read))
   }
   const refuse = (path, write) => ordRefusal(path, write)
   if (ORD_READ_TOOLS.includes(name) || ORD_WRITE_TOOLS.includes(name)) {

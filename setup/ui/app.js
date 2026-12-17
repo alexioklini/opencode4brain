@@ -1013,7 +1013,7 @@ function chatFolderMenu(anchor, c) {
     var extra = res.folders || [];
     items.push({ sep: true }, { head: 'Weitere Ordner für diesen Chat' });
     extra.forEach(function (f) {
-      items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen'), icon: 'folder', act: function () { chatFolderEdit(anchor, c, f); } });
+      items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen') + (f.flat ? ' · ohne Unterordner' : ''), icon: 'folder', act: function () { chatFolderEdit(anchor, c, f); } });
     });
     if (!extra.length) items.push({ label: 'Keine – nur der Ordner des Chats', icon: 'lock', disabled: true, act: function () {} });
     items.push({ label: 'Ordner freigeben …', icon: 'folder-plus', act: function () {
@@ -1022,17 +1022,22 @@ function chatFolderMenu(anchor, c) {
     popup(anchor, items);
   }).catch(function () { popup(anchor, items); });
 }
-// One added folder: read and write, read only, or no longer.
+// One added folder: read and write or read only, with or without its subfolders, or no longer.
 function chatFolderEdit(anchor, c, f) {
-  var set = function (write, remove) {
-    api('POST', 'chat/folders', { id: c.id, dir: f.path, write: write, remove: remove }).then(function () {
-      toast(remove ? 'Nicht mehr freigegeben: ' + shortPath(f.path) : 'Freigegeben' + (write ? '' : ' (nur lesen)') + ': ' + shortPath(f.path));
+  var set = function (write, flat, remove) {
+    api('POST', 'chat/folders', { id: c.id, dir: f.path, write: write, flat: flat, remove: remove }).then(function () {
+      toast(remove ? 'Nicht mehr freigegeben: ' + shortPath(f.path)
+        : 'Freigegeben' + (write ? '' : ', nur lesen') + (flat ? ', ohne Unterordner' : '') + ': ' + shortPath(f.path));
     }).catch(function (e) { toast(e.message); });
   };
+  var flat = !!f.flat, write = f.fresh ? true : !!f.write;
   var items = [{ head: shortPath(f.path) },
-    { label: 'Lesen und schreiben', icon: 'pencil', check: !f.fresh && f.write, act: function () { set(true, false); } },
-    { label: 'Nur lesen', icon: 'eye', check: !f.fresh && !f.write, act: function () { set(false, false); } }];
-  if (!f.fresh) items.push({ sep: true }, { label: 'Nicht mehr freigeben', icon: 'trash', danger: true, act: function () { set(false, true); } });
+    { label: 'Lesen und schreiben', icon: 'pencil', check: !f.fresh && write, act: function () { set(true, flat, false); } },
+    { label: 'Nur lesen', icon: 'eye', check: !f.fresh && !write, act: function () { set(false, flat, false); } },
+    { sep: true },
+    { label: 'Mit Unterordnern', icon: 'folder', check: !f.fresh && !flat, act: function () { set(write, false, false); } },
+    { label: 'Nur dieser Ordner, ohne Unterordner', icon: 'folder', check: !f.fresh && flat, act: function () { set(write, true, false); } }];
+  if (!f.fresh) items.push({ sep: true }, { label: 'Nicht mehr freigeben', icon: 'trash', danger: true, act: function () { set(false, false, true); } });
   popup(anchor, items);
 }
 function showChat(id) {

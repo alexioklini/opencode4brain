@@ -75,6 +75,14 @@ test("folders the user added: readable, writable unless read-only; an agent allo
   assert.match(String(await check("write", { filePath: path.join(readOnly, "v.docx"), content: "x" })), /may write to/)
   assert.match(String(await sh(`echo x > ${readOnly}/v.txt`)), /may write to/)
   assert.match(String(await sh(`cat ${foreign}/geheim.txt`)), /outside the folders/)
+  // only the folder's own files, not its subfolders
+  fs.mkdirSync(path.join(added, "Unter"), { recursive: true })
+  rules = [{ action: "external_directory", resource: added + "/*", effect: "allow" }, { action: "external_directory", resource: added + "/*/*", effect: "deny" }]
+  assert.equal(await check("read", { filePath: path.join(added, "a.txt") }), null)
+  assert.equal(await check("write", { filePath: path.join(added, "b.txt"), content: "x" }), null)
+  assert.match(String(await check("read", { filePath: path.join(added, "Unter", "c.txt") })), /outside the folders/)
+  assert.match(String(await sh(`cat ${added}/Unter/c.txt`)), /outside the folders/)
+  assert.equal(await sh(`ls ${added}`), null)
   rules = [{ action: "external_directory", resource: "*", effect: "allow" }]
   assert.equal(await sh(`cat ${foreign}/geheim.txt`), null)
   rules = []
