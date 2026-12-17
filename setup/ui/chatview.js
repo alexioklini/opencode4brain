@@ -1,0 +1,1091 @@
+/* Brain-Agent chat: the app's own chat view (chat_frontend.go). It talks to the opencode service over
+   its API through the app's proxy (same origin; the proxy signs in and filters keys) and speaks the
+   same messages with the app's window as embed.js did for opencode's own interface.
+
+   Fast with long chats: only the newest messages are loaded, older ones when scrolled up; a message
+   far out of sight keeps only its height (its content is drawn again when it comes back); the
+   details of a step are drawn only when opened; while an answer streams, only its unfinished end
+   is drawn again (chatmd.js safeBoundary), once per frame. */
+(function () {
+  'use strict';
+  var CONF = window.BRAIN_CHAT || {}, PARENT = CONF.parent || '', ORDER = CONF.order || [];
+  var md = window.brainMarkdown;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = md.escape;
+
+  var S = null;           // the chat shown: see openSession
+  var thinking = CONF.thinking || 'current';
+  var userOpen = {};      // thinking blocks opened or closed by hand: key → open
+  var models = null, agents = null, defaultModel = null;
+
+  function post(msg) { try { window.parent.postMessage(msg, PARENT); } catch (e) { /* no window */ } }
+
+  // ---- talking to the service -----------------------------------------------------------------
+  function call(method, path, body) {
+    return fetch(path, { method: method, credentials: 'same-origin',
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined })
+      .then(function (r) {
+        if (!r.ok) {
+          return r.text().then(function (t) {
+            var m = ''; try { m = JSON.parse(t).message || ''; } catch (e) { /* not JSON */ }
+            var err = new Error(m || ('Der Dienst antwortet nicht (' + r.status + ')'));
+            err.status = r.status;
+            throw err;
+          });
+        }
+        return r.status === 204 ? {} : r.json();
+      });
+  }
+  function sp(path) { return '/api/session/' + encodeURIComponent(S.id) + path; }
+  function banner(text) { $('cv-banner').textContent = text || ''; }
+
+  // ---- the chat --------------------------------------------------------------------------------
+  function openSession(id) {
+    if (S && S.id === id) return;
+    S = { id: id, msgs: {}, order: [], els: {}, cursor: null, loadingOlder: false, busy: false,
+      perms: [], forms: [], dir: '', title: '', live: {}, refetch: {}, stick: true, gen: (S ? S.gen + 1 : 1) };
+    $('cv-list').textContent = '';
+    $('cv-tail').textContent = '';
+    $('cv-more').textContent = '';
+    try { history.replaceState(null, '', '/__brain/chat?session=' + encodeURIComponent(id)); } catch (e) { /* stays */ }
+    post({ brain: 'route', session: id, path: location.pathname + location.search });
+    load();
+  }
+
+  function load() {
+    var gen = S.gen;
+    Promise.all([
+      call('GET', sp('/message?limit=60')),
+      call('GET', sp('')).catch(function () { return null; }),
+      call('GET', '/api/session/active').catch(function () { return null; })
+    ]).then(function (r) {
+      if (gen !== S.gen) return;
+      banner('');
+      var info = r[1] && (r[1].data || r[1]);
+      if (info) {
+        S.dir = (info.location && info.location.directory) || info.directory || '';
+        S.title = info.title || '';
+        // the chat's own model and agent, as the service keeps them for the next answer
+        if (info.model && info.model.id) S.model = { id: info.model.id, providerID: info.model.providerID };
+        if (info.agent) S.agent = info.agent;
+      }
+      S.busy = !!(r[2] && r[2].data && r[2].data[S.id]);
+      S.cursor = r[0].cursor && r[0].cursor.next || null;
+      merge(r[0].data || [], true);
+      drawAll();
+      toBottom();
+      loadAsks();
+      chooserLabels();
+      drawWorking();
+    }).catch(function (e) {
+      if (gen !== S.gen) return;
+      banner('Verbindung zum Chat wird hergestellt …');
+      setTimeout(function () { if (gen === S.gen) load(); }, 2000);
+    });
+  }
+
+  // merge: messages from the service into the chat (newest first or oldest first, as they come).
+  function merge(list, replace) {
+    list.forEach(function (m) {
+      if (!m || !m.id) return;
+      var old = S.msgs[m.id];
+      if (old && old._streaming && !replace) return;
+      S.msgs[m.id] = m;
+      if (!old) S.order.push(m.id);
+    });
+    S.order.sort();
+  }
+
+  // ---- drawing -----------------------------------------------------------------------------------
+  function shown(m) {
+    if (m.type === 'user' || m.type === 'compaction') return true;
+    if (m.type === 'assistant') return true;
+    if (m.type === 'idle') return m.outcome && m.outcome !== 'succeeded';
+    if (m.type === 'synthetic') return !!(m.metadata && m.metadata.source === 'subagent');
+    return false;
+  }
+
+  // ---- pictures: attachments and pictures a step read, small in the chat, large on a click -----
+  // a file as an address: sent ones carry »uri«, stored ones »data« (base64) and »mime«
+  function fileUri(f) {
+    if (!f) return '';
+    if (f.uri) return String(f.uri);
+    return f.data && f.mime ? 'data:' + f.mime + ';base64,' + f.data : '';
+  }
+  function isPicture(uri) { return /^data:image\/(png|jpe?g|gif|webp);/i.test(String(uri || '')); }
+  function pictureHtml(uri, name) {
+    return '<img class="cv-img" src="' + esc(uri) + '" alt="' + esc(base(name || 'Bild')) + '" title="' + esc(base(name || '')) + '">';
+  }
+  document.addEventListener('click', function (ev) {
+    var img = ev.target.closest && ev.target.closest('img.cv-img');
+    if (img) img.classList.toggle('cv-img-big');
+  });
+
+  // the report of a sub-agent (its own message, »background-result«): only what it found
+  function subResult(childID) {
+    var found = '';
+    S.order.forEach(function (id) {
+      var m = S.msgs[id];
+      if (m && m.type === 'synthetic' && m.metadata && m.metadata.childID === childID) found = subText(m.text);
+    });
+    return found;
+  }
+  function subText(t) { return String(t || '').replace(/^\s*<background-result[^>]*>\s*/, '').replace(/\s*<\/background-result>\s*$/, '').trim(); }
+
+  function drawAll() {
+    var list = $('cv-list');
+    list.textContent = '';
+    S.els = {};
+    var frag = document.createDocumentFragment();
+    S.order.forEach(function (id) {
+      var m = S.msgs[id];
+      if (!shown(m)) return;
+      var el = msgEl(m);
+      frag.appendChild(el);
+    });
+    list.appendChild(frag);
+    $('cv-more').textContent = S.cursor ? '' : (S.order.length ? '' : '');
+    if (!S.order.some(function (id) { return shown(S.msgs[id]); })) {
+      list.innerHTML = '<div class="cv-empty">Womit kann ich helfen?</div>';
+    }
+    closeEarlierThinking();
+  }
+
+  function msgEl(m) {
+    var el = document.createElement('div');
+    el.className = 'cv-msg';
+    el.setAttribute('data-id', m.id);
+    fill(el, m);
+    S.els[m.id] = el;
+    watch(el);
+    return el;
+  }
+
+  // place: a message's element in order among those drawn.
+  function place(m) {
+    if (!shown(m)) return null;
+    var el = S.els[m.id];
+    if (el) { fill(el, m); return el; }
+    el = msgEl(m);
+    var list = $('cv-list'), empty = list.querySelector('.cv-empty');
+    if (empty) empty.remove();
+    var at = S.order.indexOf(m.id), next = null;
+    for (var i = at + 1; i < S.order.length; i++) { if (S.els[S.order[i]]) { next = S.els[S.order[i]]; break; } }
+    list.insertBefore(el, next);
+    return el;
+  }
+
+  function fill(el, m) {
+    el.style.height = '';
+    el.removeAttribute('data-away');
+    el.className = 'cv-msg' + (m.type === 'user' ? ' cv-user' : '') + (m._streaming ? ' cv-live' : '');
+    el.innerHTML = msgHtml(m);
+    afterDraw(el, m);
+  }
+
+  function msgHtml(m) {
+    if (m.type === 'user') {
+      var files = (m.files || []).map(function (f) {
+        var u = fileUri(f);
+        return isPicture(u) ? pictureHtml(u, f.name) : '<span class="cv-file">' + esc(base(f.name) || 'Anhang') + '</span>';
+      }).join('');
+      return '<div><div class="cv-bubble">' + esc(m.text || (m.payload && m.payload.text) || '') + '</div>' +
+        (files ? '<div class="cv-files">' + files + '</div>' : '') + '</div>';
+    }
+    if (m.type === 'synthetic') {
+      var md0 = m.metadata || {}, ok = md0.state === 'completed';
+      return '<div class="cv-note' + (ok || md0.state === 'running' ? '' : ' cv-bad') + '">Unter-Agent ' + (ok ? 'fertig' : md0.state === 'running' ? 'meldet sich' : 'beendet') +
+        (m.description ? ' · ' + esc(short(m.description, 80)) : '') + '</div>';
+    }
+    if (m.type === 'compaction') return '<div class="cv-note">Ältere Nachrichten wurden zusammengefasst</div>';
+    if (m.type === 'idle') {
+      return '<div class="cv-note' + (m.outcome === 'interrupted' ? '' : ' cv-bad') + '">' +
+        (m.outcome === 'interrupted' ? 'Abgebrochen' : 'Die Antwort konnte nicht fertig werden') + '</div>';
+    }
+    var out = '';
+    (m.content || []).forEach(function (p, i) { out += partHtml(m, p, i); });
+    if (m.error) out += '<div class="cv-note cv-bad">' + esc(errorText(m.error)) + '</div>';
+    return out;
+  }
+
+  function errorText(e) {
+    var t = typeof e === 'string' ? e : (e && (e.message || (e.data && e.data.message))) || '';
+    return t ? 'Fehler: ' + t.slice(0, 400) : 'Es ist ein Fehler aufgetreten';
+  }
+
+  function partKey(m, i) { return m.id + ':' + i; }
+
+  function partHtml(m, p, i) {
+    var k = partKey(m, i);
+    if (p.type === 'text') {
+      if (!p.text && !p._live) return '';
+      return '<div class="cv-text" data-k="' + k + '">' + (p._live ? '<div class="cv-stable"></div><div class="cv-tail"></div>' : md.render(p.text || '')) + '</div>';
+    }
+    if (p.type === 'reasoning') {
+      if (!p.text && !p._live) return '';
+      var open = thinkOpen(m, p, k);
+      return '<details class="cv-think" data-k="' + k + '"' + (open ? ' open' : '') + '><summary>' + (p._live ? 'Denkt nach …' : 'Gedanken') +
+        '</summary><div class="cv-think-body">' + esc(p.text || '') + '</div></details>';
+    }
+    if (p.type === 'tool') return toolHtml(m, p, k);
+    return '';
+  }
+
+  // ---- thinking open or closed --------------------------------------------------------------------
+  function thinkOpen(m, p, k) {
+    if (k in userOpen) return userOpen[k];
+    if (thinking === 'show') return true;
+    if (thinking === 'hide') return false;
+    return !!p._live;   // »Nur aktuelles aufgeklappt«: open only while it goes on
+  }
+  function closeEarlierThinking() {
+    if (thinking !== 'current') return;
+    var list = document.querySelectorAll('.cv-think[open]');
+    for (var i = 0; i < list.length; i++) {
+      var k = list[i].getAttribute('data-k'), part = partOf(k);
+      if (!(k in userOpen) && !(part && part._live)) list[i].open = false;
+    }
+  }
+  function partOf(k) {
+    var at = k.lastIndexOf(':'), m = S.msgs[k.slice(0, at)];
+    return m && m.content && m.content[Number(k.slice(at + 1))];
+  }
+  document.addEventListener('toggle', function (ev) {
+    var d = ev.target;
+    if (!d || !d.classList) return;
+    if (d.classList.contains('cv-think') && d._byUser) { userOpen[d.getAttribute('data-k')] = d.open; d._byUser = false; }
+    if (d.classList.contains('cv-tool') && d.open) toolBody(d);
+  }, true);
+  document.addEventListener('click', function (ev) {
+    var s = ev.target.closest && ev.target.closest('.cv-think > summary');
+    if (s) s.parentNode._byUser = true;
+  }, true);
+
+  // ---- steps (tools), shortly ------------------------------------------------------------------
+  function base(p) { p = String(p || ''); var parts = p.split(/[\\/]/); return parts[parts.length - 1] || p; }
+  function short(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function toolWords(p) {
+    var n = String(p.name || ''), inp = (p.state && p.state.input) || {}, meta = (p.state && p.state.metadata) || {};
+    var path = inp.path || inp.filePath || inp.file_path || inp.file || '';
+    switch (n) {
+      case 'read': return ['Datei gelesen', base(path)];
+      case 'write': return ['Datei geschrieben', base(path)];
+      case 'edit': case 'patch': case 'apply_patch': case 'multiedit': return ['Datei geändert', base(path)];
+      case 'shell': case 'bash': return ['Befehl ausgeführt', short(inp.description || inp.command, 80)];
+      case 'glob': case 'grep': case 'list': case 'ls': return ['Dateien durchsucht', short(inp.pattern || inp.path, 60)];
+      case 'webfetch': case 'fetch': try { return ['Webseite gelesen', new URL(inp.url).host]; } catch (e) { return ['Webseite gelesen', '']; }
+      case 'websearch': case 'search': return ['Im Web gesucht', short(inp.query, 60)];
+      case 'question': {
+        var a = meta.answers || meta.answer;
+        var txt = a ? (Array.isArray(a) ? a : Object.keys(a).map(function (k) { return a[k]; })).map(function (v) { return Array.isArray(v) ? v.join(', ') : String(v); }).join(' · ') : '';
+        return ['Rückfrage', short(txt, 80)];
+      }
+      case 'task': case 'subagent': case 'agent': return ['Unter-Agent', short(inp.description || inp.prompt, 80)];
+      case 'skill': return ['Fähigkeit genutzt', short(inp.name || inp.skill, 60)];
+      case 'todowrite': case 'todo': case 'todoread': return ['Aufgabenliste aktualisiert', ''];
+      case 'codemode': case 'execute': return ['Schritte ausgeführt', short(inp.description, 60)];
+    }
+    return ['Werkzeug genutzt', short(n.replace(/[_.]+/g, ' '), 60)];
+  }
+  function toolHtml(m, p, k) {
+    var st = (p.state && p.state.status) || '', w = toolWords(p);
+    var running = st === 'streaming' || st === 'running' || st === 'pending';
+    var failed = st === 'error' || st === 'failed';
+    return '<details class="cv-tool' + (failed ? ' cv-failed' : '') + '" data-k="' + k + '" data-call="' + esc(p.id || '') + '"><summary>' +
+      (running ? '<span class="cv-spin"></span>' : '') + '<span>' + esc(w[0]) + (failed ? ' – fehlgeschlagen' : '') + '</span>' +
+      (w[1] ? '<span class="cv-target">' + esc(w[1]) + '</span>' : '') + '</summary><div class="cv-tool-body"></div></details>';
+  }
+  // toolBody: the details, drawn only when opened.
+  function toolBody(d) {
+    var p = partOf(d.getAttribute('data-k')), body = d.querySelector('.cv-tool-body');
+    if (!p || !body) return;
+    var inp = (p.state && p.state.input) || {}, meta = (p.state && p.state.metadata) || {}, out = '';
+    var content = (p.state && p.state.content) || [];
+    var text = content.map(function (c) { return c && c.type === 'text' ? c.text : ''; }).join('\n');
+    var pics = content.filter(function (c) { return c && c.type === 'file' && isPicture(fileUri(c)); });
+    if (p.name === 'task' || p.name === 'subagent' || p.name === 'agent') {
+      // the job and what came back – not the service's note to the model (»working in the background …«)
+      out += '<div class="cv-sub">' + esc(short(inp.prompt || inp.description || '', 600)) + '</div>';
+      var res = meta.sessionID ? subResult(meta.sessionID) : '';
+      out += res ? '<div class="cv-text">' + md.render(short2(res, 20000)) + '</div>' : '<div class="cv-sub cv-muted">Arbeitet noch …</div>';
+      body.innerHTML = out;
+      return;
+    } else if (p.name === 'question' && Array.isArray(inp.questions)) {
+      var ans = Array.isArray(meta.answers) ? meta.answers : [];
+      inp.questions.forEach(function (q, i) {
+        out += '<div class="cv-sub"><b>' + esc(q.header || q.question || '') + '</b>' + (q.header && q.question ? ' – ' + esc(q.question) : '') +
+          '<br>' + (ans[i] ? esc([].concat(ans[i]).join(', ')) : '<span class="cv-muted">keine Antwort</span>') + '</div>';
+      });
+      body.innerHTML = out || '<div class="cv-sub">Keine Einzelheiten</div>';
+      return;
+    } else if (p.name === 'read' && (inp.path || inp.filePath)) {
+      out += '<div class="cv-sub">' + esc(inp.path || inp.filePath) + '</div>';
+      if (pics.length) text = '';
+    } else if (p.name === 'shell' || p.name === 'bash') {
+      out += '<pre>' + esc(inp.command || '') + '</pre>';
+    } else if (Object.keys(inp).length) {
+      out += '<pre>' + esc(short2(JSON.stringify(inp, null, 2), 4000)) + '</pre>';
+    }
+    if (text) out += '<pre>' + esc(short2(text, 20000)) + '</pre>';
+    pics.forEach(function (c) { out += pictureHtml(fileUri(c), c.name); });
+    body.innerHTML = out || '<div class="cv-sub">Keine Einzelheiten</div>';
+  }
+  function short2(s, n) { return s.length > n ? s.slice(0, n) + '\n…' : s; }
+
+  // afterDraw: what a drawn message needs next – live text, views, cards beside steps.
+  function afterDraw(el, m) {
+    (m.content || []).forEach(function (p, i) {
+      if (p.type === 'text' && p._live) { p._stable = 0; drawLive(m, i); }
+    });
+    views(el);
+    placeAsks();
+  }
+
+  // ---- streaming: only the unfinished end is drawn again ----------------------------------------
+  var pending = {}, frame = 0;
+  function scheduleLive(m, i) {
+    pending[partKey(m, i)] = [m, i];
+    if (!frame) frame = requestAnimationFrame(flushLive);
+  }
+  function flushLive() {
+    frame = 0;
+    var stick = nearBottom();
+    Object.keys(pending).forEach(function (k) { var x = pending[k]; drawLive(x[0], x[1]); });
+    pending = {};
+    if (stick) toBottom();
+  }
+  function drawLive(m, i) {
+    var el = S.els[m.id], p = m.content[i];
+    if (!el || el.hasAttribute('data-away')) return;
+    var box = el.querySelector('[data-k="' + partKey(m, i) + '"]');
+    if (!box) { fill(el, m); return; }
+    if (p.type === 'reasoning') {
+      var body = box.querySelector('.cv-think-body');
+      if (body) { body.textContent = p.text || ''; body.scrollTop = body.scrollHeight; }
+      return;
+    }
+    var stable = box.querySelector('.cv-stable'), tail = box.querySelector('.cv-tail');
+    if (!stable || !tail) return;
+    var text = p.text || '', b = md.safeBoundary(text);
+    if (b > (p._stable || 0)) {
+      stable.insertAdjacentHTML('beforeend', md.render(text.slice(p._stable || 0, b)));
+      p._stable = b;
+      views(stable);
+    }
+    tail.innerHTML = md.render(text.slice(p._stable || 0));
+  }
+
+  // ---- events ------------------------------------------------------------------------------------
+  var es = null, esTries = 0, esFirst = true;
+  function listen() {
+    try { es = new EventSource('/api/event'); } catch (e) { return; }
+    es.onmessage = function (ev) {
+      esTries = 0;
+      var d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+      if (d && d.type) onEvent(d.type, d.data || {});
+    };
+    es.onerror = function () {
+      // the service restarted (an update) or is starting: connect again, then catch up
+      es.close();
+      banner('Verbindung zum Chat wird hergestellt …');
+      setTimeout(listen, Math.min(1000 * Math.pow(2, esTries++), 15000));
+    };
+  }
+
+  function liveMsg(id, d) {
+    var m = S.msgs[id];
+    if (!m) {
+      m = S.msgs[id] = { id: id, type: 'assistant', agent: d.agent, model: d.model, content: [], time: { created: Date.now() } };
+      S.order.push(id);
+      S.order.sort();
+    }
+    m._streaming = true;
+    return m;
+  }
+  function livePart(m, type, ordinal, make) {
+    m._ord = m._ord || {};
+    var key = type + ':' + (ordinal || 0), i = m._ord[key];
+    if (i === undefined || !m.content[i]) {
+      if (!make) return -1;
+      m.content.push({ type: type, text: '', _live: true });
+      i = m._ord[key] = m.content.length - 1;
+    }
+    return i;
+  }
+
+  function onEvent(type, d) {
+    if (type === 'server.connected') {
+      banner('');
+      if (!esFirst && S) resync();
+      esFirst = false;
+      return;
+    }
+    if (!S) return;
+    var sid = d.sessionID || (d.form && d.form.sessionID) || (d.info && d.info.sessionID);
+    if (sid !== S.id) return;
+    var m, i, stick = nearBottom();
+    switch (type) {
+      case 'session.inbox.enqueued':
+        if (d.item && d.item.type === 'user' && !S.msgs[d.inboxID]) {
+          m = S.msgs[d.inboxID] = { id: d.inboxID, type: 'user', text: (d.item.payload && d.item.payload.text) || '', files: d.item.payload && d.item.payload.files, time: { created: Date.now() } };
+          S.order.push(m.id); S.order.sort();
+          place(m);
+          toBottom();
+        }
+        return;
+      case 'session.execution.started':
+        S.busy = true; drawWorking(); return;
+      case 'session.step.started':
+        S.busy = true;
+        m = liveMsg(d.assistantMessageID, d);
+        place(m); drawWorking(); if (stick) toBottom();
+        if (d.model) S.model = d.model;
+        if (d.agent) S.agent = d.agent;
+        chooserLabels();
+        return;
+      case 'session.reasoning.started': case 'session.text.started':
+        m = liveMsg(d.assistantMessageID, d);
+        i = livePart(m, type.indexOf('reasoning') > 0 ? 'reasoning' : 'text', d.ordinal, true);
+        if (type === 'session.text.started') closeLiveThinking(m);
+        fill(place(m) || S.els[m.id], m); if (stick) toBottom();
+        return;
+      case 'session.reasoning.delta': case 'session.text.delta':
+        m = liveMsg(d.assistantMessageID, d);
+        var kind = type.indexOf('reasoning') > 0 ? 'reasoning' : 'text';
+        i = livePart(m, kind, d.ordinal, true);
+        if (!S.els[m.id]) place(m);
+        m.content[i].text += d.delta || '';
+        if (kind === 'text') closeLiveThinking(m);
+        scheduleLive(m, i);
+        return;
+      case 'session.reasoning.ended': case 'session.text.ended':
+        m = liveMsg(d.assistantMessageID, d);
+        i = livePart(m, type.indexOf('reasoning') > 0 ? 'reasoning' : 'text', d.ordinal, true);
+        m.content[i].text = typeof d.text === 'string' ? d.text : m.content[i].text;
+        m.content[i]._live = false;
+        redraw(m, stick);
+        return;
+      case 'session.tool.input.started':
+        m = liveMsg(d.assistantMessageID, d);
+        m.content.push({ type: 'tool', id: d.id, name: d.name, state: { status: 'streaming', input: {} } });
+        closeLiveThinking(m);
+        redraw(m, stick);
+        return;
+      case 'session.tool.called': case 'session.tool.success': case 'session.tool.error': case 'session.tool.failed':
+        m = liveMsg(d.assistantMessageID, d);
+        var t = (m.content || []).filter(function (p) { return p.type === 'tool' && p.id === d.id; })[0];
+        if (t) {
+          if (type === 'session.tool.called') { t.state.input = d.input || t.state.input; t.state.status = 'running'; }
+          else if (type === 'session.tool.success') { t.state.status = 'completed'; t.state.content = d.content; t.state.metadata = d.metadata; }
+          else { t.state.status = 'error'; }
+          redraw(m, stick);
+        } else refetch(d.assistantMessageID);
+        return;
+      case 'session.step.ended':
+        if (S.msgs[d.assistantMessageID]) S.msgs[d.assistantMessageID]._streaming = false;
+        refetch(d.assistantMessageID);
+        return;
+      case 'session.execution.succeeded': case 'session.execution.failed': case 'session.execution.interrupted':
+      case 'session.execution.cancelled': case 'session.execution.ended':
+        S.busy = false; drawWorking(); latest(); return;
+      case 'session.renamed':
+        S.title = d.title || ''; return;
+      case 'permission.asked': case 'permission.replied': case 'form.created': case 'form.replied': case 'form.cancelled': case 'form.deleted':
+        loadAsks(); return;
+    }
+    if (type.indexOf('session.tool.') === 0 && d.assistantMessageID) refetch(d.assistantMessageID);
+  }
+
+  function closeLiveThinking(m) {
+    (m.content || []).forEach(function (p) { if (p.type === 'reasoning' && p._live) p._live = false; });
+    if (thinking === 'current') {
+      var el = S.els[m.id];
+      if (el) Array.prototype.forEach.call(el.querySelectorAll('.cv-think[open]'), function (d) {
+        var k = d.getAttribute('data-k'); if (!(k in userOpen)) d.open = false;
+        var s = d.querySelector('summary'); if (s && s.textContent !== 'Gedanken') s.textContent = 'Gedanken';
+      });
+    }
+  }
+
+  function redraw(m, stick) {
+    var el = S.els[m.id];
+    if (el && !el.hasAttribute('data-away')) fill(el, m); else place(m);
+    closeEarlierThinking();
+    if (stick) toBottom();
+  }
+
+  // refetch: a message as the service keeps it (after a step), once per moment.
+  function refetch(id) {
+    if (S.refetch[id]) return;
+    var gen = S.gen;
+    S.refetch[id] = setTimeout(function () {
+      call('GET', sp('/message/' + encodeURIComponent(id))).then(function (r) {
+        if (gen !== S.gen) return;
+        delete S.refetch[id];
+        var m = r.data || r, old = S.msgs[id];
+        if (!m || !m.id) return;
+        if (old && (old.content || []).some(function (p) { return p._live; })) { setTimeout(function () { refetch(id); }, 400); return; }
+        var stick = nearBottom();
+        S.msgs[id] = m;
+        if (S.order.indexOf(id) < 0) { S.order.push(id); S.order.sort(); }
+        redraw(m, stick);
+      }).catch(function () { delete S.refetch[id]; });
+    }, 120);
+  }
+  // latest: the newest messages again (after a turn, after the connection came back).
+  function latest() {
+    var gen = S.gen;
+    call('GET', sp('/message?limit=20')).then(function (r) {
+      if (gen !== S.gen) return;
+      var stick = nearBottom();
+      (r.data || []).forEach(function (m) {
+        var old = S.msgs[m.id];
+        if (old && JSON.stringify(stripLive(old)) === JSON.stringify(m)) return;
+        S.msgs[m.id] = m;
+        if (!old) { S.order.push(m.id); }
+      });
+      S.order.sort();
+      (r.data || []).forEach(function (m) { if (shown(m)) redraw(S.msgs[m.id], false); });
+      // optimistic user lines the service keeps under another id
+      if (stick) toBottom();
+      chooserLabels();
+    }).catch(function () { /* next turn */ });
+  }
+  function stripLive(m) { var c = {}; Object.keys(m).forEach(function (k) { if (k.charAt(0) !== '_') c[k] = m[k]; }); return c; }
+  function resync() {
+    banner('');
+    call('GET', '/api/session/active').then(function (r) { S.busy = !!(r.data && r.data[S.id]); drawWorking(); }).catch(function () {});
+    latest();
+    loadAsks();
+  }
+
+  // ---- the working line -----------------------------------------------------------------------
+  function drawWorking() {
+    var tail = $('cv-tail'), w = tail.querySelector('.cv-working');
+    if (S.busy && !w) {
+      w = document.createElement('div');
+      w.className = 'cv-working';
+      w.innerHTML = '<span class="cv-spin"></span><span>Arbeitet …</span>';
+      tail.appendChild(w);
+    } else if (!S.busy && w) w.remove();
+    sendState();
+  }
+
+  // ---- questions and permissions, in their place ------------------------------------------------
+  function loadAsks() {
+    var gen = S.gen;
+    Promise.all([call('GET', sp('/permission')).catch(function () { return []; }), call('GET', sp('/form')).catch(function () { return []; })])
+      .then(function (r) {
+        if (gen !== S.gen) return;
+        S.perms = arr(r[0]); S.forms = arr(r[1]);
+        placeAsks(true);
+      });
+  }
+  function arr(x) { return Array.isArray(x) ? x : (x && Array.isArray(x.data) ? x.data : []); }
+
+  var ACTIONS = { shell: 'Einen Befehl ausführen', bash: 'Einen Befehl ausführen', edit: 'Eine Datei ändern', write: 'Eine Datei schreiben',
+    read: 'Eine Datei lesen', webfetch: 'Eine Webseite lesen', external_directory: 'Einen Ordner außerhalb des Chats nutzen' };
+  function placeAsks(redrawAll) {
+    if (!S) return;
+    var want = {};
+    S.perms.forEach(function (p) { want['p:' + p.id] = p; });
+    S.forms.forEach(function (f) { want['f:' + f.id] = f; });
+    Array.prototype.forEach.call(document.querySelectorAll('.cv-card[data-ask]'), function (c) {
+      if (!want[c.getAttribute('data-ask')]) c.remove();
+    });
+    var stick = nearBottom();
+    Object.keys(want).forEach(function (key) {
+      var a = want[key], card = document.querySelector('.cv-card[data-ask="' + key + '"]');
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'cv-card';
+        card.setAttribute('data-ask', key);
+        if (key.charAt(0) === 'p') permCard(card, a); else formCard(card, a);
+      }
+      // beside its step, else at the end
+      var call = key.charAt(0) === 'p' ? a.source && a.source.id : a.metadata && a.metadata.tool && a.metadata.tool.id;
+      var step = call && document.querySelector('.cv-tool[data-call="' + cssq(call) + '"]');
+      if (step) { if (step.nextSibling !== card) step.parentNode.insertBefore(card, step.nextSibling); }
+      else if (card.parentNode !== $('cv-tail')) $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
+    });
+    if (stick) toBottom();
+  }
+  function cssq(s) { return String(s).replace(/["\\]/g, '\\$&'); }
+
+  function permCard(card, p) {
+    var what = ACTIONS[p.action] || 'Einen Schritt ausführen';
+    card.innerHTML = '<h4>Darf der Agent das?</h4><div class="cv-what">' + esc(what) + '</div>' +
+      ((p.resources || []).length ? '<pre>' + esc((p.resources || []).join('\n')) + '</pre>' : '') +
+      '<div class="cv-row"><button type="button" class="cv-btn cv-primary" data-d="once">Einmal erlauben</button>' +
+      ((p.save || []).length ? '<button type="button" class="cv-btn" data-d="always">Immer erlauben</button>' : '') +
+      '<button type="button" class="cv-btn" data-d="reject">Ablehnen</button></div>';
+    card.onclick = function (ev) {
+      var b = ev.target.closest('button[data-d]');
+      if (!b) return;
+      lock(card, true);
+      call('POST', sp('/permission/' + encodeURIComponent(p.id) + '/reply'), { decision: b.getAttribute('data-d') })
+        .then(loadAsks).catch(function (e) { lock(card, false); banner(e.message); });
+    };
+  }
+
+  // formCard: every kind of field opencode's forms know – text (with choices: one of them),
+  // multiselect (several), yes/no, numbers, a link; defaults ticked, fields shown only »when« an
+  // earlier answer fits, hidden ones left out.
+  function fieldMulti(fl) { return fl.type === 'multiselect' || fl.type === 'array' || !!fl.multiple; }
+  function formCard(card, f) {
+    var fields = (f.fields || []).filter(function (fl) { return !fl.hidden; });
+    var html = '<h4>' + esc(f.title && f.title !== 'Questions' ? f.title : 'Rückfrage') + '</h4>';
+    fields.forEach(function (fl, n) {
+      html += '<div class="cv-field" data-n="' + n + '"><div class="cv-q">' + esc(fl.title || '') + '</div>' +
+        (fl.description && fl.description !== fl.title ? '<div class="cv-what">' + esc(fl.description) + '</div>' : '');
+      if (fl.type === 'external') {
+        html += '<a class="cv-btn" href="' + esc(fl.url || '') + '" target="_blank" rel="noopener">Öffnen</a></div>';
+        return;
+      }
+      var multi = fieldMulti(fl), opts = fl.options || [];
+      if (fl.type === 'boolean') opts = [{ value: 'true', label: 'Ja' }, { value: 'false', label: 'Nein' }];
+      var def = fl.default === undefined ? [] : [].concat(fl.default).map(String);
+      opts.forEach(function (o) {
+        html += '<label class="cv-opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="f' + n + '" value="' + esc(o.value) + '"' +
+          (def.indexOf(String(o.value)) >= 0 ? ' checked' : '') + '><span>' +
+          esc(o.label || o.value) + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span></label>';
+      });
+      if (fl.type === 'number' || fl.type === 'integer') {
+        html += '<input class="cv-input" type="number" data-own="1"' + (fl.type === 'integer' ? ' step="1"' : ' step="any"') +
+          (typeof fl.minimum === 'number' ? ' min="' + fl.minimum + '"' : '') + (typeof fl.maximum === 'number' ? ' max="' + fl.maximum + '"' : '') +
+          (typeof fl.default === 'number' ? ' value="' + fl.default + '"' : '') + ' placeholder="Zahl">';
+      } else if (fl.type !== 'boolean' && (fl.custom || !opts.length)) {
+        html += '<input class="cv-input" type="text" data-own="1" placeholder="' + (opts.length ? 'Eigene Antwort' : esc(fl.placeholder || 'Antwort')) + '"' +
+          (!opts.length && typeof fl.default === 'string' ? ' value="' + esc(fl.default) + '"' : '') + '>';
+      }
+      html += '</div>';
+    });
+    html += '<div class="cv-row"><button type="button" class="cv-btn cv-primary" data-a="send">Antworten</button><button type="button" class="cv-btn" data-a="skip">Überspringen</button></div>';
+    card.innerHTML = html;
+    var boxes = card.querySelectorAll('.cv-field');
+    function value(n) {
+      var fl = fields[n], box = boxes[n], own = box.querySelector('[data-own]'), multi = fieldMulti(fl);
+      if (fl.type === 'external') return undefined;
+      var picked = Array.prototype.filter.call(box.querySelectorAll('input[name="f' + n + '"]'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+      if (fl.type === 'number' || fl.type === 'integer') {
+        if (!own || own.value.trim() === '') return undefined;
+        var num = Number(own.value);
+        return isFinite(num) ? (fl.type === 'integer' ? Math.round(num) : num) : undefined;
+      }
+      if (fl.type === 'boolean') return picked.length ? picked[0] === 'true' : undefined;
+      if (own && own.value.trim()) picked = multi ? picked.concat([own.value.trim()]) : [own.value.trim()];
+      if (!picked.length) return undefined;
+      return multi ? picked : picked[0];
+    }
+    function shownNow(n) {
+      return (fields[n].when || []).every(function (w) {
+        var at = -1;
+        fields.forEach(function (x, i) { if (x.key === w.key) at = i; });
+        var v = at >= 0 && at !== n ? value(at) : undefined;
+        var same = Array.isArray(v) ? v.map(String).indexOf(String(w.value)) >= 0 : String(v) === String(w.value);
+        return w.op === 'neq' ? !same : same;
+      });
+    }
+    function conditions() { fields.forEach(function (fl, n) { boxes[n].style.display = shownNow(n) ? '' : 'none'; }); }
+    card.onchange = conditions; card.oninput = conditions;
+    conditions();
+    card.onclick = function (ev) {
+      var b = ev.target.closest('button[data-a]');
+      if (!b) return;
+      if (b.getAttribute('data-a') === 'skip') {
+        lock(card, true);
+        call('DELETE', sp('/form/' + encodeURIComponent(f.id))).then(loadAsks).catch(function (e) { lock(card, false); banner(e.message); });
+        return;
+      }
+      var answer = {}, missing = false;
+      fields.forEach(function (fl, n) {
+        if (fl.type === 'external' || !shownNow(n)) return;
+        var v = value(n);
+        // a field counts as needed unless the form says otherwise (the question tool says nothing)
+        if (v === undefined || (Array.isArray(v) && !v.length && fl.required !== false)) { if (fl.required !== false) missing = true; return; }
+        answer[fl.key] = v;
+      });
+      if (missing) { banner('Bitte jede Frage beantworten'); return; }
+      banner('');
+      lock(card, true);
+      call('POST', sp('/form/' + encodeURIComponent(f.id) + '/reply'), { answer: answer }).then(loadAsks).catch(function (e) { lock(card, false); banner(e.message); });
+    };
+  }
+  function lock(box, on) { Array.prototype.forEach.call(box.querySelectorAll('button, input'), function (x) { x.disabled = on; }); }
+
+  // ---- views in place of their block (brain-ansicht; board_inline.go) ---------------------------
+  var BV_WAIT = 60000, bvLibP = null;
+  function bvLib() {
+    if (window.drawBoard) return Promise.resolve();
+    if (bvLibP) return bvLibP;
+    bvLibP = new Promise(function (resolve, reject) {
+      var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/__brain/board.css'; document.head.appendChild(css);
+      var js = document.createElement('script'); js.src = '/__brain/board.js';
+      js.onload = function () { if (window.drawBoard) resolve(); else reject(new Error('none')); };
+      js.onerror = function () { bvLibP = null; js.remove(); reject(new Error('none')); };
+      document.head.appendChild(js);
+    });
+    return bvLibP;
+  }
+  function views(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('.cv-bv[data-closed="1"]:not([data-done])'), function (box) {
+      box.setAttribute('data-done', '1');
+      box.innerHTML = '<div class="cv-bv-wait">Wird geladen …</div>';
+      bvAsk(box, box.getAttribute('data-text') || '', Date.now(), S.id);
+    });
+  }
+  function bvAsk(box, text, since, session) {
+    call('POST', '/__brain/board', { session: session, text: text }).catch(function () { return { state: 'wait' }; }).then(function (res) {
+      if (!box.isConnected) return;
+      if (res.state === 'ok' && res.board) { bvDraw(box, res, session); return; }
+      if (res.state === 'invalid') {
+        box.innerHTML = '<div class="cv-bv-bad">Kann nicht angezeigt werden</div>';
+        post({ brain: 'board-inline', session: session, message: res.message, index: res.index });
+        return;
+      }
+      if (res.state === 'off' || Date.now() - since > BV_WAIT) { bvAsBlock(box, text); return; }
+      setTimeout(function () { bvAsk(box, text, since, session); }, 700);
+    });
+  }
+  function bvAsBlock(box, text) {
+    box.outerHTML = md.render('```\n' + text + '\n```');
+  }
+  function bvDraw(box, res, session) {
+    bvLib().then(function () {
+      if (!box.isConnected) return;
+      box.className = 'cv-bv brain-bv';
+      box.setAttribute('data-sig', res.message + '#' + res.index);
+      var host = document.createElement('div');
+      box.replaceChildren(host);
+      var st = {}, form = res.form || {};
+      if (form.values && typeof form.values === 'object') st.values = form.values;
+      st.onAsk = function (text) { post({ brain: 'board-ask', session: session, text: String(text || '') }); };
+      st.onOpen = function (doc) { post({ brain: 'board-open', session: session, doc: String(doc || '') }); };
+      st.onSubmit = function (button, values) {
+        post({ type: 'brain-board-submit', session: session, message: res.message, index: res.index, button: button, values: values });
+        bvLock(box, true);
+      };
+      window.drawBoard(host, res.board, {}, st);
+      if (form.state === 'sent' || form.state === 'sending') bvLock(box, true);
+      post({ brain: 'board-inline', session: session, message: res.message, index: res.index });
+    }).catch(function () { bvAsBlock(box, ''); });
+  }
+  function bvLock(box, on) { box.classList.toggle('cv-bv-sent', on); lock(box, on); }
+
+  // ---- links: to the system (the window opens no windows of its own) ----------------------------
+  function localFile(path) {
+    var p = String(path || '').replace(/#L\d+(-L\d+)?$/, '').replace(/\\/g, '/');
+    var drive = /^([A-Za-z]:)(\/.*)$/.exec(p);
+    if (!drive && p.charAt(0) !== '/') return null;
+    var rest = drive ? drive[2] : p;
+    var enc = rest.split('/').map(function (part) { return encodeURIComponent(part); }).join('/');
+    return drive ? 'file:///' + drive[1] + enc : 'file://' + enc;
+  }
+  function linkOut(href) {
+    href = String(href || '').trim();
+    if (!href || href.charAt(0) === '#') return null;
+    if (/^[A-Za-z]:[\\/]/.test(href) || href.charAt(0) === '/' || href.charAt(0) === '~') {
+      if (href.charAt(0) === '~') return null;
+      return localFile(href);
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+      if (/^(javascript|data|blob|about|vbscript):/i.test(href)) return null;
+      return href;
+    }
+    // a path inside the chat's folder
+    if (S && S.dir) return localFile(S.dir.replace(/[\\/]+$/, '') + '/' + href.replace(/^\.\//, ''));
+    return null;
+  }
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('a');
+    if (a) {
+      ev.preventDefault();
+      var out = linkOut(a.getAttribute('data-href') || a.getAttribute('href'));
+      if (out) post({ brain: 'link', url: out });
+      return;
+    }
+    var copy = ev.target.closest && ev.target.closest('.cv-copy');
+    if (copy) {
+      var code = copy.closest('.cv-code').querySelector('code').textContent;
+      copyText(code).then(function () { copy.textContent = 'Kopiert'; setTimeout(function () { copy.textContent = 'Kopieren'; }, 1500); });
+    }
+  });
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).catch(function () { return fallbackCopy(t); });
+    return Promise.resolve(fallbackCopy(t));
+  }
+  function fallbackCopy(t) {
+    var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* nothing */ }
+    ta.remove();
+  }
+
+  // ---- scrolling and far-away messages ----------------------------------------------------------
+  var scroller = $('cv-scroll');
+  // stuck: the view follows the end (the newest) until the user scrolls away from it; heights that
+  // settle later (messages drawn for the first time) keep it there
+  var stuck = true, lastTop = 0;
+  function nearBottom() { return stuck || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; }
+  function toBottom() { stuck = true; scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; }
+  scroller.addEventListener('scroll', function () {
+    var atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    if (scroller.scrollTop < lastTop - 2 && !atEnd) stuck = false;   // the user went up
+    else if (atEnd) stuck = true;
+    lastTop = scroller.scrollTop;
+    $('cv-down').classList.toggle('on', !atEnd);
+  }, { passive: true });
+  if ('ResizeObserver' in window) new ResizeObserver(function () { if (stuck) { scroller.scrollTop = scroller.scrollHeight; lastTop = scroller.scrollTop; } }).observe($('cv-col'));
+  $('cv-down').onclick = function () { scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); };
+
+  var away = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      var el = en.target, id = el.getAttribute('data-id'), m = S && S.msgs[id];
+      if (!m) return;
+      if (!en.isIntersecting && !el.hasAttribute('data-away') && !m._streaming && !el.querySelector('.cv-card, details[open], .brain-bv')) {
+        var h = el.offsetHeight;
+        if (h > 0) { el.style.height = h + 'px'; el.textContent = ''; el.setAttribute('data-away', '1'); }
+      } else if (en.isIntersecting && el.hasAttribute('data-away')) {
+        fill(el, m);
+      }
+    });
+  }, { root: scroller, rootMargin: '2500px 0px' }) : null;
+  function watch(el) { if (away) away.observe(el); }
+
+  // older messages when scrolled up to the top
+  var older = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    if (entries.some(function (e) { return e.isIntersecting; })) loadOlder();
+  }, { root: scroller, rootMargin: '600px 0px 0px 0px' }) : null;
+  if (older) older.observe($('cv-more'));
+  function loadOlder() {
+    if (!S || !S.cursor || S.loadingOlder) return;
+    S.loadingOlder = true;
+    $('cv-more').textContent = 'Ältere Nachrichten werden geladen …';
+    var gen = S.gen;
+    call('GET', sp('/message?limit=60&cursor=' + encodeURIComponent(S.cursor))).then(function (r) {
+      if (gen !== S.gen) return;
+      var before = scroller.scrollHeight, top = scroller.scrollTop;
+      S.cursor = r.cursor && r.cursor.next || null;
+      var fresh = (r.data || []).filter(function (m) { return m && !S.msgs[m.id]; });
+      merge(fresh, false);
+      var list = $('cv-list'), first = list.firstChild, frag = document.createDocumentFragment();
+      fresh.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; }).forEach(function (m) { if (shown(m)) frag.appendChild(msgEl(m)); });
+      list.insertBefore(frag, first);
+      scroller.scrollTop = top + (scroller.scrollHeight - before);
+      $('cv-more').textContent = '';
+      S.loadingOlder = false;
+      closeEarlierThinking();
+    }).catch(function () { S.loadingOlder = false; $('cv-more').textContent = ''; });
+  }
+
+  // ---- the input -----------------------------------------------------------------------------
+  var input = $('cv-input'), files = [];
+  function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, window.innerHeight * 0.4) + 'px'; sendState(); }
+  input.addEventListener('input', grow);
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); }
+    if (ev.key === 'Escape' && S && S.busy) { ev.preventDefault(); stop(); }
+  });
+  $('cv-box').addEventListener('submit', function (ev) { ev.preventDefault(); if (S && S.busy && !input.value.trim() && !files.length) stop(); else send(); });
+  var STOP = '<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+  var SEND = $('cv-send').innerHTML;
+  function sendState() {
+    var b = $('cv-send'), stopNow = S && S.busy && !input.value.trim() && !files.length;
+    b.innerHTML = stopNow ? STOP : SEND;
+    b.title = stopNow ? 'Anhalten' : 'Senden';
+    b.setAttribute('aria-label', b.title);
+    b.disabled = !stopNow && !input.value.trim() && !files.length;
+  }
+  function send() {
+    var text = input.value.trim();
+    if (!S || (!text && !files.length)) return;
+    var body = { text: text };
+    if (files.length) body.files = files.map(function (f) { return { uri: f.uri, name: f.name }; });
+    var keep = { text: input.value, files: files };
+    input.value = ''; files = []; drawChips(); grow();
+    S.stick = true;
+    call('POST', sp('/prompt'), body).then(function (r) {
+      var m = r.data || r;
+      if (m && m.id && !S.msgs[m.id]) {
+        S.msgs[m.id] = { id: m.id, type: 'user', text: (m.payload && m.payload.text) || text, files: body.files, time: { created: Date.now() } };
+        S.order.push(m.id); S.order.sort();
+        place(S.msgs[m.id]);
+      }
+      toBottom();
+    }).catch(function (e) {
+      input.value = keep.text; files = keep.files; drawChips(); grow();
+      banner(e.message);
+    });
+  }
+  function stop() { if (S) call('POST', sp('/interrupt'), {}).catch(function (e) { banner(e.message); }); }
+
+  // attachments: kept in the message (data: addresses), up to 20 MB each
+  $('cv-attach').onclick = function () { $('cv-file').click(); };
+  $('cv-file').onchange = function () { addFiles($('cv-file').files); $('cv-file').value = ''; };
+  var box = $('cv-box');
+  box.addEventListener('dragover', function (ev) { ev.preventDefault(); box.classList.add('cv-drop'); });
+  box.addEventListener('dragleave', function () { box.classList.remove('cv-drop'); });
+  box.addEventListener('drop', function (ev) { ev.preventDefault(); box.classList.remove('cv-drop'); addFiles(ev.dataTransfer.files); });
+  input.addEventListener('paste', function (ev) { if (ev.clipboardData && ev.clipboardData.files.length) { ev.preventDefault(); addFiles(ev.clipboardData.files); } });
+  function addFiles(list) {
+    Array.prototype.forEach.call(list || [], function (f) {
+      if (f.size > 20 * 1024 * 1024) { banner(f.name + ': zu groß (höchstens 20 MB)'); return; }
+      var r = new FileReader();
+      r.onload = function () { files.push({ name: f.name, uri: String(r.result) }); drawChips(); sendState(); };
+      r.readAsDataURL(f);
+    });
+  }
+  function drawChips() {
+    $('cv-chips').innerHTML = files.map(function (f, i) {
+      return '<span class="cv-chip">' + (isPicture(f.uri) ? '<img class="cv-chip-img" src="' + esc(f.uri) + '" alt="">' : '') + esc(f.name) + '<button type="button" data-i="' + i + '" aria-label="Entfernen">×</button></span>';
+    }).join('');
+  }
+  $('cv-chips').onclick = function (ev) {
+    var b = ev.target.closest('button[data-i]');
+    if (b) { files.splice(Number(b.getAttribute('data-i')), 1); drawChips(); sendState(); }
+  };
+
+  // ---- model and agent, in the manifest's order ------------------------------------------------
+  function rank(m) { var i = ORDER.indexOf(m.providerID + ':' + m.id); return i < 0 ? ORDER.length : i; }
+  function loadChoices() {
+    return Promise.all([
+      models && models.length ? models : call('GET', '/api/model').then(function (r) { return arr(r); }).catch(function () { return []; }),
+      agents && agents.length ? agents : call('GET', '/api/agent').then(function (r) { return arr(r); }).catch(function () { return []; }),
+      defaultModel && defaultModel.id ? defaultModel : call('GET', '/api/config').then(function (r) {
+        var layers = arr(r), def = null;
+        layers.forEach(function (l) { var mm = l && l.info && l.info.model; if (mm && (mm.model || mm.id)) def = { providerID: mm.providerID, id: mm.model || mm.id }; });
+        return def || {};
+      }).catch(function () { return {}; })
+    ]).then(function (r) {
+      models = r[0].filter(function (m) { return m && m.id && m.status !== 'disabled' && m.status !== 'deprecated'; })
+        .sort(function (a, b) { return (rank(a) - rank(b)) || String(a.name || a.id).localeCompare(String(b.name || b.id)); });
+      agents = r[1].filter(function (a) { return a && (a.mode === 'primary' || a.mode === 'all' || !a.mode) && !a.hidden; });
+      defaultModel = r[2];
+    });
+  }
+  function currentModel() {
+    if (S && S.model) return S.model;
+    for (var i = S ? S.order.length - 1 : -1; i >= 0; i--) {
+      var m = S.msgs[S.order[i]];
+      if (m.type === 'model-switched' && (m.model || m.payload)) return m.model || m.payload.model || m.payload;
+      if (m.type === 'assistant' && m.model) return m.model;
+    }
+    return defaultModel || {};
+  }
+  function currentAgent() {
+    if (S && S.agent) return S.agent;
+    for (var i = S ? S.order.length - 1 : -1; i >= 0; i--) {
+      var m = S.msgs[S.order[i]];
+      if (m.type === 'agent-selected' && (m.agent || m.payload)) return m.agent || (m.payload && m.payload.agent);
+      if (m.type === 'assistant' && m.agent) return m.agent;
+    }
+    var first = (agents || [])[0];
+    return first ? (first.name || first.id) : '';
+  }
+  function modelName(mm) {
+    var hit = (models || []).filter(function (x) { return x.id === mm.id && (!mm.providerID || x.providerID === mm.providerID); })[0];
+    return hit ? (hit.name || hit.id) : (mm.id || 'Modell');
+  }
+  function chooserLabels() {
+    loadChoices().then(function () {
+      $('cv-model').textContent = modelName(currentModel());
+      var a = currentAgent();
+      $('cv-agent').textContent = a || '';
+      $('cv-agent').style.display = (agents || []).length > 1 ? '' : 'none';
+    });
+  }
+  function menu(anchor, items) {
+    closeMenu();
+    var m = document.createElement('div');
+    m.className = 'cv-menu';
+    m.id = 'cv-menu';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = it.label;
+      if (it.on) b.className = 'on';
+      b.onclick = function () { closeMenu(); it.act(); };
+      m.appendChild(b);
+    });
+    document.body.appendChild(m);
+    var r = anchor.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)) + 'px';
+    m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
+    var on = m.querySelector('.on'); if (on) on.focus(); else if (m.firstChild) m.firstChild.focus();
+    m.addEventListener('keydown', function (ev) {
+      var list = Array.prototype.slice.call(m.querySelectorAll('button')), i = list.indexOf(document.activeElement);
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); list[(i + 1) % list.length].focus(); }
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+      if (ev.key === 'Escape') { closeMenu(); input.focus(); }
+    });
+  }
+  function closeMenu() { var m = $('cv-menu'); if (m) m.remove(); }
+  document.addEventListener('mousedown', function (ev) { var m = $('cv-menu'); if (m && !m.contains(ev.target) && !ev.target.closest('.cv-pick')) closeMenu(); });
+  $('cv-model').onclick = function () {
+    if ($('cv-menu')) { closeMenu(); return; }
+    loadChoices().then(function () {
+      var cur = currentModel();
+      menu($('cv-model'), models.map(function (mm) {
+        return { label: mm.name || mm.id, on: mm.id === cur.id && (!cur.providerID || mm.providerID === cur.providerID), act: function () {
+          S.model = { id: mm.id, providerID: mm.providerID };
+          $('cv-model').textContent = mm.name || mm.id;
+          call('POST', sp('/model'), { model: { id: mm.id, providerID: mm.providerID } }).catch(function (e) { banner(e.message); });
+          input.focus();
+        } };
+      }));
+    });
+  };
+  $('cv-agent').onclick = function () {
+    if ($('cv-menu')) { closeMenu(); return; }
+    loadChoices().then(function () {
+      var cur = currentAgent();
+      menu($('cv-agent'), agents.map(function (a) {
+        var name = a.name || a.id;
+        return { label: name, on: name === cur, act: function () {
+          S.agent = name;
+          $('cv-agent').textContent = name;
+          call('POST', sp('/agent'), { agent: name }).catch(function (e) { banner(e.message); });
+          input.focus();
+        } };
+      }));
+    });
+  };
+
+  // ---- the app's window ------------------------------------------------------------------------
+  function applyScheme(p) {
+    var dark = p === 'dark' || (p !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
+  }
+  if (window.matchMedia) {
+    var q = matchMedia('(prefers-color-scheme: dark)');
+    if (q.addEventListener) q.addEventListener('change', function () { applyScheme(CONF.scheme); });
+  }
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== PARENT || !ev.data) return;
+    var d = ev.data;
+    if (d.brain === 'open' && d.session) { openSession(String(d.session)); if (d.focus) input.focus(); }
+    else if (d.brain === 'scheme' && /^(system|light|dark|auto)$/.test(d.scheme)) { CONF.scheme = d.scheme === 'system' ? 'auto' : d.scheme; applyScheme(CONF.scheme); }
+    else if (d.brain === 'thinking') {
+      thinking = d.show ? (d.current ? 'current' : 'show') : 'hide';
+      userOpen = {};
+      Array.prototype.forEach.call(document.querySelectorAll('.cv-think'), function (el) {
+        var p = partOf(el.getAttribute('data-k'));
+        el.open = thinking === 'show' || (thinking === 'current' && !!(p && p._live));
+      });
+    } else if (d.brain === 'board-unlock') {
+      Array.prototype.forEach.call(document.querySelectorAll('.cv-bv[data-sig="' + cssq(d.message + '#' + d.index) + '"]'), function (b) { bvLock(b, false); });
+    }
+  });
+
+  // ---- start ---------------------------------------------------------------------------------
+  var first = new URLSearchParams(location.search).get('session');
+  listen();
+  if (first) openSession(first);
+  post({ brain: 'ready' });
+  setTimeout(function () { input.focus(); }, 0);
+  // for measurements and tests: what is drawn (no content)
+  window.brainChatStats = function () {
+    return { messages: S ? S.order.length : 0, drawn: document.querySelectorAll('.cv-msg:not([data-away])').length, away: document.querySelectorAll('.cv-msg[data-away]').length, nodes: document.getElementsByTagName('*').length };
+  };
+})();

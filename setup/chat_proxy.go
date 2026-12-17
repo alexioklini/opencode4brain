@@ -11,7 +11,9 @@ package main
 //   - every page gets embed.css and embed.js: they hide opencode's tab bar, so that only the
 //     session is left, and let the app's list open a session without loading the page anew;
 //   - /__brain/board, board.js and board.css let embed.js draw a view in place of its block
-//     (board_inline.go, way A).
+//     (board_inline.go, way A);
+//   - no key of the language models reaches the page: JSON answers and events are filtered
+//     (chat_filter.go).
 
 import (
 	"bytes"
@@ -85,6 +87,13 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/__brain/board":
 		// a view in place of its block (board_inline.go, way A)
 		p.inlineBoard(w, r)
+		return
+	case "/__brain/chat":
+		// the app's own chat view (chat_frontend.go)
+		p.chatPage(w, r)
+		return
+	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js":
+		p.chatAsset(w, r)
 		return
 	case "/__brain/board.js", "/__brain/board.css":
 		// the renderer of the plugin opencode-ansichten, as /board/ for the window (app_board.go)
@@ -202,6 +211,10 @@ const thinkingScript = `function brainThinking(show){try{var K="settings.v3",s=J
 // inject adds the app's stylesheet and script to every page of the interface.
 func (p *chatProxy) inject(res *http.Response) error {
 	res.Header.Del("X-Frame-Options")
+	// no key of the language models reaches the page (chat_filter.go)
+	if err := filterSecrets(res); err != nil {
+		return err
+	}
 	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") || res.Header.Get("Content-Encoding") != "" {
 		return nil
 	}

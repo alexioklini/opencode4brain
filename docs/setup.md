@@ -899,7 +899,12 @@ sich alle 4 Sekunden, solange das Fenster sichtbar ist.
 selbst ausliefert (dieselbe wie in der Desktop-App), in einem Rahmen. Sie kommt über einen
 kleinen Proxy der App auf einem eigenen Port von 127.0.0.1 (`chat_proxy.go`): Er meldet die
 Anfragen mit dem Passwort des Dienstes an (aus `~/.local/state/opencode/service.json`; die
-Seite sieht es nie), lässt nur das App-Fenster herein (`/__brain/enter` nimmt den Token der
+Seite sieht es nie), entfernt die Schlüssel der Sprachmodelle (`chat_filter.go`: opencode liefert
+sie bei `/api/provider`, `/api/model`, `/api/model/default`, `/api/config` und `/api/agent` im
+Klartext; nur aus diesen Antworten und aus den Ereignissen `provider.*`, `model.*`, `config.*`,
+`agent.*` fallen die Felder `apiKey`/`api_key`, `userKey`/`user_key`, `headers`, `authorization`,
+`x-user-token` und jeder vollständige Schlüssel `lr-…`/`lru-…` (mindestens 20 Zeichen) weg, nicht
+maskiert; Nachrichten und Ereignisse des Verlaufs bleiben unverändert), lässt nur das App-Fenster herein (`/__brain/enter` nimmt den Token der
 App-Seite und setzt ein HttpOnly-Cookie; andere Hostnamen werden abgewiesen) und fügt jeder
 Seite `embed.css` und `embed.js` hinzu: Sie blenden die Reiterleiste von opencode aus und
 öffnen den Chat, den die Liste wählt, ohne die Seite neu zu laden (`postMessage`). Links im Chat, die aus opencode hinausführen, gibt die App ans System weiter, das entscheidet, was sie öffnet – jede Art (`https:`, `mailto:`, `tel:`, `file:`, `smb:`, Protokolle installierter Programme; ab 0.28.1, Entscheidung des Betreibers: Programme sind zentral installiert und verwaltet). Das Fenster selbst öffnet keine neuen Fenster; `embed.js` meldet den Klick (auch `window.open`), `POST /api/link` weist nur ab, was keine Adresse ist (ohne Art, Steuerzeichen, `javascript:`, `data:`, `blob:`, `about:`). opencode 2.5.1 nimmt Links auf Dateien und Programme die Adresse ab (`data-local-link`, `data-app-link`); ab 0.29.1 liest `embed.js` sie dort: eine Datei mit vollem Pfad (`C:/…`, `/Users/…`) geht als `file:`-Adresse ans System und öffnet im zuständigen Programm, ein Pfad im Ordner des Chats bleibt bei opencode. Das Plugin (ab 0.25.2) bittet das Modell, jede genannte Datei als Link mit vollem Pfad zu schreiben. Ab 0.30.0 öffnet ein Link `brain-mail:mail/<id>` oder `brain-mail:termin/<id>` (der Skill mail-kalender ab 1.3.0 bittet das Modell, jede genannte Mail und jeden Termin so zu verlinken) das Element im Programm des Nutzers statt beim System: `POST /api/link` ruft `brain-mail mail|kalender zeigen <id>` mit der Freigabe »fenster« (`mail_zeigen.go`); Outlook öffnet es in seinem Fenster, Apple Mail über die Message-ID (`message://`, aus Mails eigenen Daten, sonst per Skript), Kalender über `ical://ekevent/<id>`, Microsoft 365 im Browser. Geht es nicht (Mail verschoben oder gelöscht, Mail und Kalender nicht installiert), zeigt das Fenster den Grund als Hinweis. Dasselbe gilt für Spalten vom Typ `mail` und `termin` in Ansichten (ansichten ab 1.1.0): die Zelle ist ein Knopf »Mail öffnen«/»Termin öffnen« (über `chat/source`, auf der Seite einer KI-Applikation über `/api/link`); Excel lässt die Spalte weg. Startet der opencode-Dienst neu (Update), lädt `embed.js` die Seite im Rahmen selbst neu, sobald sie nur noch die Fehlerseite »Importing a module script failed« zeigt (bis sechsmal, mit wachsender Pause; ab 0.28.2). Gibt es den gemerkten Ordner nicht mehr, beginnt ein neuer Chat im persönlichen Ordner (ab 0.28.2; ab 0.33.4 in einem eigenen Ordner unter `~/Brain Agent/Chats`). Die Modellauswahl im Chat steht ab 0.31.5 in der Reihenfolge des Manifests (`/provider/llmrouter/models`, so auch in `opencode.json`), nicht alphabetisch: opencode 2.5.1 sortiert die Liste fest nach Namen und kennt keine Einstellung dafür. Der Proxy gibt `embed.js` die Reihenfolge aus `opencode.json` mit (`model_order.go`, `{{MODEL_ORDER}}`); `embed.js` stellt die Einträge um (`data-option-key` = `llmrouter:<id>`, auch beim Suchen) und führt die Pfeiltasten in dieser Reihenfolge. Eine andere Reihenfolge kommt mit einem Manifest-Update (Betreiber-Entscheidung 2026-12-16; ab 0.31.6 schreibt das Update einen Manifest-Wert auch dann, wenn nur die Reihenfolge seiner Schlüssel anders ist – 0.31.5 ließ eine bestehende `opencode.json` in der alten Reihenfolge; ab 0.31.6 ist beim Öffnen und nach jeder Suche der oberste gezeigte Eintrag markiert, nicht opencodes alphabetisch erster); ein Modell, das das Manifest nicht nennt, steht am Ende. Terminal und Desktop-App von opencode bleiben alphabetisch. Scheitert das Update von brain-setup selbst (z. B. Prüfsumme), ist das ab 0.28.3 ein Fehler des Laufs: der Stand des Geräts bleibt, wo er war, und der Update-Dienst meldet »Update gescheitert« statt den neuen Stand anzuzeigen. Die Liste
@@ -909,6 +914,50 @@ selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/ses
 (`opencode service start`). Die Oberfläche ist keine zugesicherte Schnittstelle von opencode:
 Nach jedem opencode-Update ist zu prüfen, dass Reiterleiste (`#root > div > header`) und
 Adressen (`/server/<Schlüssel>/session/<id>`) noch stimmen.
+
+**Eigene Chat-Ansicht (ab 0.36.0; auf beta Vorgabe über `chatFrontend: "eigen"` im Manifest).** opencode 2.6.x ersetzt
+seine Web-Oberfläche durch Rune (WebAssembly mit JSPI; das Fenster der App hat das nicht, und
+`embed.js` greift dort nicht mehr). Darum kann der Rahmen statt opencodes Oberfläche eine eigene Seite
+der App zeigen: `/__brain/chat?session=<id>` (`chat_frontend.go`, `ui/chatview.html`, `ui/chatview.js`,
+`ui/chatview.css`, `ui/chatmd.js`), hinter demselben Cookie und Proxy. Sie spricht nur die API des
+Dienstes (`/api/session/…`, `/api/model`, `/api/agent`, `/api/config`, Ereignisse aus `/api/event`)
+und läuft unverändert mit 2.5.1 und 2.6.1. Der Proxy schreibt ihr die Adresse des Fensters, die
+Modellreihenfolge (`model_order.go`), »Denken im Chat« und die Darstellung in die Seite
+(`window.BRAIN_CHAT`); mit dem Fenster spricht sie dieselben Nachrichten wie `embed.js` (`ready`,
+`route`, `open`, `link`, `scheme`, `thinking`, `board-*`). Welche Ansicht der Rahmen zeigt:
+`chatFrontend` in `settings.json` (»Einstellungen → Darstellung → Chat-Ansicht«: »Neu« = `eigen`,
+»Bisherige« = `opencode`), sonst `chatFrontend` des Manifests, sonst `opencode`;
+`GET /api/chat` meldet sie als `frontend`, `POST /api/chatfrontend {what}` setzt sie.
+
+Was sie zeigt: den Verlauf mit Markdown (Überschriften, Listen, Tabellen, Code mit »Kopieren«,
+Links), das Denken nach »Denken im Chat« (bei »Nur aktuelles aufgeklappt« offen nur, solange es
+läuft; von Hand Geöffnetes bleibt offen), jeden Werkzeugschritt als eine Zeile in Worten des Nutzers
+(»Datei gelesen notiz.txt«, »Befehl ausgeführt …«, »Rückfrage Blau«, »Unter-Agent …«; Einzelheiten
+erst beim Aufklappen), Freigaben (»Einmal erlauben«, »Immer erlauben«, »Ablehnen«) und Rückfragen
+(Auswahl, eigene Antwort, »Überspringen«) direkt unter ihrem Schritt – Formulare mit allen Feldarten
+von opencode: Text mit oder ohne Auswahl, Mehrfachauswahl (`multiselect`, Häkchen), Ja/Nein, Zahlen,
+Link; Vorgaben angehakt, Felder mit `when` erst bei passender Antwort, `hidden` weggelassen.
+Ansichten (`brain-ansicht`) an ihrer Stelle über `/__brain/board`, »Senden« geht wie bei `embed.js`
+als `brain-board-submit` ans Fenster. Bilder: Anhänge (eigene Nachricht, auch nach dem Neuladen –
+gespeichert als `data`+`mime`) und Bilder, die ein Schritt gelesen hat, klein im Chat, groß per Klick;
+in der Eingabe als kleines Bild am Anhang. Ein Unter-Agent zeigt aufgeklappt seinen Auftrag und sein
+Ergebnis (aus seiner Rückmeldung `synthetic`/`childID`), nicht die Notiz des Dienstes ans Modell;
+seine Rückmeldung steht als Zeile »Unter-Agent fertig · …« im Verlauf. Unten: Eingabe (Enter sendet, Umschalt+Enter neue Zeile,
+Esc hält an), Anhänge (bis 20 MB je Datei, auch per Ziehen und Einfügen), Agent und Modell (in der
+Reihenfolge des Manifests; Vorgabe ist das Modell des Chats). Links gehen wie bisher ans System,
+ein relativer Pfad als Datei im Ordner des Chats. Reißt der Ereignisstrom ab (Dienst-Neustart),
+verbindet sie sich mit wachsender Pause neu und holt den Stand nach.
+
+Schnell auch bei langen Chats: geladen werden die 60 neuesten Nachrichten, ältere beim Hochscrollen;
+eine Nachricht weit außer Sicht behält nur ihre Höhe; beim Streamen wird nur das unfertige Ende
+neu gezeichnet (`chatmd.js` `safeBoundary`), einmal je Bild. Gemessen (2026-12-17, Chat mit 500
+Nachrichten, Chrome headless): sichtbar nach ~50 ms (Rune 2.6.1 ~730 ms, 2.5.1 ~320 ms), 0,8 MB
+JS-Speicher (Rune 8 MB plus WebAssembly, 2.5.1 21–48 MB), Scrollen ohne Bild über 50 ms, Taste bis
+Bild beim Streamen im Mittel ~4,5 ms (Rune ~10 ms, 2.5.1 ~6,4 ms). Tests: `chat_view_test.go`,
+`test/chatmd.test.mjs`. Chat-Leiste (Ordner, PII-Schild, Fähigkeiten, Wissen, Feedback) und der
+PII-Prüfdialog bleiben im Fenster und sind unverändert. Offen vor einer Beta: Prüfung im echten
+Fenster (WKWebView, WebView2; bisher Chrome headless), Unter-Agenten, Rückfragen mit mehreren Fragen,
+Ansichten live, Vorschau angehängter Bilder, Eintrag in `neuigkeiten.json`, VM-Abnahme.
 
 **PII-Prüfung im Chat (seit 0.12.0).** Die Web-Oberfläche lädt keine Plugin-Oberflächen (das tut
 nur die Desktop-App, über ihren eigenen Hauptprozess). Bis 0.11.6 hat deshalb im Chat der App

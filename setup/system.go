@@ -249,6 +249,8 @@ type settings struct {
 	ChatRetention string `json:"chatAufbewahrung,omitempty"`
 	ChatWork      string `json:"chatArbeitsdateien,omitempty"`
 	ChatResults   string `json:"chatErgebnisse,omitempty"`
+	// ChatFrontend: "eigen" or "opencode" chosen on this device (empty: the manifest's, else opencode).
+	ChatFrontend string `json:"chatFrontend,omitempty"`
 }
 
 // theme: "light", "dark" or "auto" (as the system).

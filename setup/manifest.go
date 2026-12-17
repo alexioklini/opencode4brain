@@ -120,6 +120,9 @@ type manifest struct {
 	Faehigkeiten *capabilityPolicy `json:"faehigkeiten,omitempty"`
 	// Chats deleted when unused for a period (aufraeumen.go); without it nothing goes by itself.
 	Aufbewahrung *retention `json:"aufbewahrung,omitempty"`
+	// ChatFrontend: who draws the chat in the window – "eigen" (the app's own chat view, chatview.js) or
+	// "opencode" (opencode's web interface in the frame, the default). A device's own choice wins.
+	ChatFrontend string `json:"chatFrontend,omitempty"`
 
 	raw, sig []byte
 	source   string
