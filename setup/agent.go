@@ -228,6 +228,7 @@ type agent struct {
 	// again before agentCheckEvery.
 	fullSerial int64
 	fullAt     time.Time
+	jobs       *jobRunner // jobs from the router (auftraege.go)
 }
 
 func runAgent(e *env, o *options) int {
@@ -302,6 +303,7 @@ func runAgent(e *env, o *options) int {
 // turn is one round of the loop: what is due is done.
 func (a *agent) turn() {
 	now := a.e.now()
+	a.jobNotes()
 	if a.replaced() {
 		a.restart()
 		return
@@ -313,6 +315,7 @@ func (a *agent) turn() {
 	if !now.Before(a.nextCmd) {
 		a.nextCmd = now.Add(agentCommandEvery)
 		a.pollCommand()
+		a.pollJobs()
 		// An announced update need not wait once no chat runs any more.
 		if f := a.info.Forced; f != nil && f.ID == "" && a.running() == 0 {
 			f.Deadline = now.Format(time.RFC3339)

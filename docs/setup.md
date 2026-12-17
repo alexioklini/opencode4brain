@@ -1107,6 +1107,18 @@ wie weit es ist (angeordnet, eingespielt, gescheitert, nicht alles eingespielt, 
 (`llm-router/docs/devices.md`). Der Router kann damit nur das Einspielen des signierten Stands
 anstoßen, nie einen anderen Inhalt.
 
+**Aufträge vom Router** (seit 0.35.4, Router 0.1.323, `auftraege.go`): ein eigener Kanal neben der
+Update-Anordnung – ältere Geräte nähmen jede andere Art dort als „zurückgenommen“. Der Update-Dienst
+holt jede Minute `GET <llmrouter.url>/devices/jobs?device_id=` und antwortet je Auftrag mit
+`POST …/devices/jobs/<id>` („in-arbeit“ zu Beginn und alle 5 Minuten, dann „beantwortet“ oder „fehler“).
+Jeder Auftrag läuft in einem eigenen Faden; einen, der gerade läuft, startet er nicht doppelt. Was noch
+nicht geht (ein Chat arbeitet), bleibt „in-arbeit“; der Router gibt ihn nach 15 Minuten erneut aus.
+Unbekannte Arten beantwortet das Gerät sofort mit „fehler“. Art `nutzer-loeschen` (Person im Router
+gelöscht): alle Chats endgültig samt Arbeitsdateien (Ergebnisse nur, wenn der Auftrag es sagt),
+Papierkorb, Notizen je Chat, „Behalten“-Liste, Wissen je Chat und `nutzer.key`; Wissenssammlungen
+bleiben (sie können geteilt sein). Danach erscheint „Daten gelöscht“ im Fenster. Die Arten
+`dsgvo-suche`, `dsgvo-loeschen`, `dsgvo-abschluss` folgen (Plan `docs/plan-loeschen-dsgvo.md`, Stufen 7–8).
+
 **Oberflächen ohne Erklärtexte** (seit 0.11.1): App und LLM-Router zeigen nur Bezeichnung, Wert, kurze
 Bestätigung und Fehler – keine Unterzeilen, die Abläufe erklären, keine Fachbegriffe (Stand-Nummer, Kanal,
 Update-Dienst, opencode.json). Die Meldungen des Update-Diensts sind kurz: „Update wird um HH:MM

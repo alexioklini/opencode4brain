@@ -352,7 +352,15 @@ wie die Geräte.
 **Tests:** `tests/test_users_erase.py` (alle Tabellen, Abrechnung unverändert), Auftrag an PII-Dienst,
 Merkzeile ohne Namen, GUI-Text.
 
-## Stufe 6 – Aufträge an Geräte (Router + Brain Setup 0.35.0, 1,5 Tage)
+## Stufe 6 – Aufträge an Geräte (Router 0.1.323 + Brain Setup 0.35.4, umgesetzt 2026-12-17)
+
+**Umgesetzt:** Router `router/geraete_auftraege.py` (Tabelle `geraete_auftraege` mit `bezug`,
+`nachgereicht`; ohne Lebenszeichen 15 Min. → erneut ausgegeben), `GET /v1/devices/jobs`,
+`POST /v1/devices/jobs/{id}`; Nutzer löschen legt je Gerät der Person `nutzer-loeschen` an (Frist 90
+Tage), »Gelöschte Nutzer« zeigt »1 von 2 erledigt«. Brain Setup `setup/auftraege.go`: Abholen jede
+Minute, eigener Faden je Auftrag, `nutzer-loeschen` löscht endgültig (Wissenssammlungen bleiben – sie
+können geteilt sein; Stufe 7 meldet sie), unbekannte Arten → »fehler«. Abweichung vom Plan: kein
+Zwischenstand in `agent.json` – der Router gibt einen unterbrochenen Auftrag nach 15 Minuten erneut aus.
 
 Neuer, vom Update-Befehl getrennter Kanal (siehe oben: alte Geräte verwerfen fremde Arten).
 
