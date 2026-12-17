@@ -546,7 +546,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 9. **Entschieden 2026-12-17:** sofort endgültig, kein Papierkorb.
    Frage war – **Datenschutz-Löschung und Papierkorb:** endgültig (Vorschlag) – oder 7 Tage Papierkorb für
    Fehlbedienungen der Verwaltung?
-10. **Router-eigene Daten:** Sollen Feedback-Verläufe und `responses.db` in die Suche (Vorschlag: ja),
+10. **Entschieden 2026-12-17:** Feedback-Verläufe und gespeicherte Antworten werden mitdurchsucht; der Router löscht Feedback automatisch nach 30 Tagen.
+    Frage war – **Router-eigene Daten:** Sollen Feedback-Verläufe und `responses.db` in die Suche (Vorschlag: ja),
     und soll das automatische Löschen auch Feedback nach einer Frist entfernen?
 11. **Umfang der Gerätesuche:** reicht »Brain-eigene Ablagen« (Tabelle Stufe 7), oder sollen auch
     die eigenen Dokumente in Chat-Ordnern vollständig durchsucht werden (deutlich mehr Last, mehr
