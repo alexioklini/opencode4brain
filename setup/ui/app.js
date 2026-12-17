@@ -1008,6 +1008,31 @@ function chatFolderMenu(anchor, c) {
   items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
     choose('folder').then(function (d) { if (d) move(d); }).catch(function (e) { toast(e.message); });
   } });
+  // Further folders this chat may use (ordner_chat.go); everything else stays closed to it.
+  api('POST', 'chat/folders', { id: c.id }).then(function (res) {
+    var extra = res.folders || [];
+    items.push({ sep: true }, { head: 'Weitere Ordner für diesen Chat' });
+    extra.forEach(function (f) {
+      items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen'), icon: 'folder', act: function () { chatFolderEdit(anchor, c, f); } });
+    });
+    if (!extra.length) items.push({ label: 'Keine – nur der Ordner des Chats', icon: 'lock', disabled: true, act: function () {} });
+    items.push({ label: 'Ordner freigeben …', icon: 'folder-plus', act: function () {
+      choose('folder').then(function (d) { if (d) chatFolderEdit(anchor, c, { path: d, write: true, fresh: true }); }).catch(function (e) { toast(e.message); });
+    } });
+    popup(anchor, items);
+  }).catch(function () { popup(anchor, items); });
+}
+// One added folder: read and write, read only, or no longer.
+function chatFolderEdit(anchor, c, f) {
+  var set = function (write, remove) {
+    api('POST', 'chat/folders', { id: c.id, dir: f.path, write: write, remove: remove }).then(function () {
+      toast(remove ? 'Nicht mehr freigegeben: ' + shortPath(f.path) : 'Freigegeben' + (write ? '' : ' (nur lesen)') + ': ' + shortPath(f.path));
+    }).catch(function (e) { toast(e.message); });
+  };
+  var items = [{ head: shortPath(f.path) },
+    { label: 'Lesen und schreiben', icon: 'pencil', check: !f.fresh && f.write, act: function () { set(true, false); } },
+    { label: 'Nur lesen', icon: 'eye', check: !f.fresh && !f.write, act: function () { set(false, false); } }];
+  if (!f.fresh) items.push({ sep: true }, { label: 'Nicht mehr freigeben', icon: 'trash', danger: true, act: function () { set(false, true); } });
   popup(anchor, items);
 }
 function showChat(id) {

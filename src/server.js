@@ -122,6 +122,20 @@ const plugin = {
     const programLock = createProgrammeLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
     // Nor does the model change the device's own configuration (konfig.js).
     const configLock = createKonfigLock({ env: process.env, home: os.homedir(), windows: process.platform === "win32" })
+    // The model's tools stay in the chat's folders and those the user added (ordner.js).
+    const ordnerLock = createOrdnerLock({
+      fs, env: process.env, home: os.homedir(), tmp: os.tmpdir(), windows: process.platform === "win32",
+      // with the PII protection off the folder options are not set up: the chat's folder alone
+      folders: async (sessionID) => {
+        try {
+          return await folders(sessionID)
+        } catch {
+          const directory = await chatFolder(sessionID)
+          return directory ? { directory, work: "", out: "", extra: [] } : null
+        }
+      },
+      rules: sessionRules,
+    })
     // Web addresses the operator blocked in the router are not opened (websperre.js).
     const webRouter = String(options.baseURL || "").replace(/\/+$/, "").replace(/\/v1$/, "")
     const webLock = createWebSperre({
@@ -215,6 +229,7 @@ const plugin = {
         programLock.check(name, input && input.input, directory) ||
         configLock.check(name, input && input.input, directory) ||
         await webLock.check(name, input && input.input) ||
+        await ordnerLock.check(name, input && input.input, input && input.sessionID) ||
         await mailLock.check(name, input && input.input, directory, input && input.sessionID)
     }
     if (options.protect === false) {

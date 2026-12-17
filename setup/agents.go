@@ -309,6 +309,7 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 	}
 	v := map[string]string{}
 	var files []map[string]string
+	var inputDirs []string // folders and files' folders from the form: the run may use them (ordner.js)
 	for _, in := range def.Inputs {
 		val := strings.TrimSpace(values[in.ID])
 		if val == "" {
@@ -347,12 +348,14 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 			if err := os.MkdirAll(val, 0o755); err != nil {
 				return nil, fmt.Errorf("„%s“: %v", in.Label, err)
 			}
+			inputDirs = append(inputDirs, val)
 		case "file":
 			val = filepath.Clean(e.expandHome(val))
 			if info, err := os.Stat(val); err != nil || info.IsDir() {
 				return nil, fmt.Errorf("„%s“: Datei nicht gefunden", in.Label)
 			}
 			files = append(files, map[string]string{"uri": fileURI(val), "name": filepath.Base(val)})
+			inputDirs = append(inputDirs, filepath.Dir(val))
 		}
 		v[in.ID] = val
 	}
@@ -469,7 +472,12 @@ func (e *env) startSpecialAgent(def specialAgent, values map[string]string, trig
 		c.Skills = append(append([]string{}, caps.Skills...), "brain-ansichten")
 		caps = &c
 	}
-	create["permissions"] = runRules(def, v, e.capsRules(caps))
+	rules := runRules(def, v, e.capsRules(caps))
+	for _, d := range inputDirs {
+		rule, _ := json.Marshal(map[string]string{"action": "external_directory", "resource": filepath.ToSlash(d) + "/*", "effect": "allow"})
+		rules = append(rules, rule)
+	}
+	create["permissions"] = rules
 	var session struct {
 		ID string `json:"id"`
 	}

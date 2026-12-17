@@ -1,0 +1,203 @@
+// The folders of a chat (operator's decision 2026-12-17): the model's own tools work in the chat's
+// folder, its helper and results folders and the folders the user added for this chat – nowhere
+// else. Outside them nothing is read, searched or written; programs, skills and the system's own
+// files stay readable (to run them), temporary folders writable.
+// opencode 2.5.1 keeps its file tools to the working folder only when told (external_directory)
+// and does not look at the shell at all except for `cd`/workdir (docs/ordner-regeln-messung.md);
+// a link inside the folder that points out of it gets past both. So the plugin decides, for every
+// tool: file tools by their path, shell commands and code mode by every path they name (also
+// after `cd`, `~`, $HOME, %USERPROFILE%), each followed through links (realpath).
+// The folders the user added are rules of the session ({external_directory, "<dir>/*", allow},
+// read-only with {edit, "<dir>/*", deny}) – Brain Setup writes them from the folder button above
+// the chat; the session's parents count (subagents). An agent that may work outside its folder
+// »ohne Nachfrage« has {external_directory, "*", allow}: then nothing is checked here.
+// The personal folder itself and a drive root are no working folder (the chat gets a folder of its
+// own, Brain Setup 0.33.4): a chat there has only its helper and results folders and the list.
+// A script that builds a path at run time can still get round it – the operating system is the
+// wall, this is the agent's own rule.
+// Plain script without imports or exports: build.mjs inlines it after zugang.js and konfig.js,
+// whose helpers it uses.
+
+const ORD_READ_TOOLS = ["read", "view", "glob", "grep", "list", "ls"]
+const ORD_WRITE_TOOLS = ["write", "edit", "multiedit", "patch", "apply_patch"]
+const ORD_SHELL_TOOLS = ["bash", "shell"]
+const ORD_CODE_TOOLS = ["execute"]
+
+/** Says which path and what the user can do; the model reads it as the last word. */
+function ordRefusal(path, write) {
+  return `Not allowed: ${path} lies outside the folders this chat may ${write ? "write to" : "use"}. ` +
+    "Do not try another way (no other tool, program, link, copy or spelling). Tell the user; they can add the folder " +
+    "for this chat with the folder button above the chat in Brain Agent, or start the chat in that folder."
+}
+
+/** The folders that are always readable (programs, the system's and opencode's own files) and writable (temporary). */
+function ordFixed({ env, home, tmp, windows }) {
+  const e = env || {}
+  const h = String(home || "")
+  const read = [
+    `${e.XDG_CONFIG_HOME || h + "/.config"}/opencode`, h + "/.config/opencode",
+    `${e.XDG_DATA_HOME || h + "/.local/share"}/opencode`, `${e.XDG_CACHE_HOME || h + "/.cache"}/opencode`,
+    e.BRAIN_SETUP_HOME || h + "/.brain-setup",
+  ]
+  const write = [tmp, "/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"]
+  if (windows) {
+    for (const name of ["APPDATA", "LOCALAPPDATA"]) if (e[name]) read.push(e[name] + "/opencode")
+    if (e.LOCALAPPDATA) read.push(e.LOCALAPPDATA + "/Programs")
+    const root = (e.SystemDrive || "C:") + "/"
+    read.push(e.SystemRoot || e.windir || root + "Windows", e.ProgramFiles || root + "Program Files",
+      e["ProgramFiles(x86)"] || root + "Program Files (x86)", e.ProgramData || e.PROGRAMDATA || root + "ProgramData")
+    if (e.TEMP) write.push(e.TEMP)
+    if (e.TMP) write.push(e.TMP)
+  } else {
+    read.push("/usr", "/bin", "/sbin", "/opt", "/etc", "/private/etc", "/System", "/Library", "/Applications", "/dev", "/var/run", "/nix")
+    write.push("/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp")
+  }
+  return { read: read.filter(Boolean), write: write.filter(Boolean) }
+}
+
+/**
+ * The places of one chat: {read, write} lists of zugSame folders (both spellings), or null when
+ * nothing is checked (an agent allowed everywhere). place: the plugin's `folders()` result
+ * ({directory, work, out, extra}); rules: the permission lists of the session and its parents.
+ */
+function ordPlaces({ place, rules, fixed, home, real }) {
+  const lists = Array.isArray(rules) ? rules : []
+  const added = new Map()   // folder -> writable
+  const readOnly = new Set()
+  for (const list of lists) {
+    for (const rule of Array.isArray(list) ? list : []) {
+      if (!rule || typeof rule !== "object") continue
+      const resource = String(rule.resource || "")
+      if (rule.action === "external_directory" && rule.effect === "allow") {
+        if (resource === "*" || resource === "**") return null
+        if (/[\\/]\*$/.test(resource)) added.set(resource.slice(0, -2), true)
+      }
+      if (rule.action === "edit" && rule.effect === "deny" && /[\\/]\*$/.test(resource)) readOnly.add(zugSame(resource.slice(0, -2)))
+    }
+  }
+  const norm = (dir) => zugSpellings(zugResolve(zugSame(real ? real(dir) : dir), ""))
+  const write = []
+  const read = []
+  const directory = String((place && place.directory) || "")
+  const homeDir = zugSame(home)
+  const dirSame = zugResolve(zugSame(directory), "")
+  const noProject = !directory || dirSame === homeDir || dirSame === "/" || /^[a-z]:\/?$/.test(dirSame)
+  if (directory && !noProject) write.push(...norm(directory))
+  for (const dir of [place && place.work, place && place.out, ...((place && place.extra) || [])]) if (dir) write.push(...norm(dir))
+  for (const [dir] of added) (readOnly.has(zugSame(dir)) ? read : write).push(...norm(dir))
+  for (const dir of fixed.write) write.push(...norm(dir))
+  for (const dir of fixed.read) read.push(...norm(dir))
+  return { read: [...new Set([...read, ...write])], write: [...new Set(write)] }
+}
+
+/** `path` lies in one of `folders`. */
+function ordIn(path, folders) {
+  return folders.some((folder) => zugInside(path, folder))
+}
+
+/**
+ * Why the model's own call may not run: it reaches outside the chat's folders (null when it may).
+ * places: ordPlaces (null: everything allowed); base: the chat's folder; real(path) → the path
+ * with links followed (as far as it exists); exists(path) → bool.
+ */
+function ordReason(tool, args, places, base, vars, real, exists) {
+  if (!places || !args || typeof args !== "object") return null
+  const name = String(tool || "").toLowerCase()
+  const here = zugResolve(zugSame(base), "")
+  const known = vars || {}
+  const full = (word, from) => zugResolve(zugExpand(zugSame(word), known), from || here)
+  // A word is a path when the first folder of it exists (`/api/v1` in a grep pattern is none).
+  const isPath = (path) => {
+    const parts = path.split("/").filter(Boolean)
+    const first = /^[a-z]:$/.test(parts[0] || "") ? parts.slice(0, 2) : parts.slice(0, 1)
+    const head = (/^[a-z]:$/.test(first[0] || "") ? "" : "/") + first.join("/")
+    return first.length > 0 && exists(head)
+  }
+  const followed = (path) => zugResolve(zugSame(real(path)), "")
+  const may = (path, write) => {
+    const target = followed(path)
+    return ordIn(target, write ? places.write : places.read) || (!write && ordIn(path, places.read) && ordIn(target, places.read))
+  }
+  const refuse = (path, write) => ordRefusal(path, write)
+  if (ORD_READ_TOOLS.includes(name) || ORD_WRITE_TOOLS.includes(name)) {
+    const write = ORD_WRITE_TOOLS.includes(name)
+    const paths = []
+    for (const [key, value] of Object.entries(args)) {
+      if (typeof value === "string" && /^(filepath|file_path|path|file|directory|dir)$/i.test(key) && value.trim()) paths.push(value.trim())
+      if (typeof value === "string" && write) {
+        for (const match of value.matchAll(/^\*\*\*\s+(?:add|update|delete)\s+file:\s*(.+)$|^\*\*\*\s+move\s+to:\s*(.+)$/gim)) paths.push((match[1] || match[2]).trim())
+      }
+    }
+    // a glob pattern that leaves the folder: `../x/*`, `/Users/x/**`
+    if (name === "glob" && typeof args.pattern === "string" && /^(\/|~|[a-zA-Z]:|\.\.)/.test(args.pattern.trim())) paths.push(args.pattern.trim().replace(/[*?[{].*$/, "") || "/")
+    for (const given of paths) {
+      const path = full(given, typeof args.path === "string" && given !== args.path ? full(args.path) : here)
+      if (!may(path, write)) return refuse(given, write)
+    }
+    return null
+  }
+  const code = ORD_CODE_TOOLS.includes(name)
+  if (!ORD_SHELL_TOOLS.includes(name) && !code) return null
+  const command = String((code ? args.code : args.command) || "")
+  const start = args.workdir ? full(args.workdir) : here
+  if (args.workdir && !may(start, false)) return refuse(args.workdir, false)
+  let at = start
+  for (const segment of command.split(/&&|\|\||[;\n|]/)) {
+    const cd = /^\s*(?:cd|pushd|set-location|sl)\s+["']?([^"'\s;|&]+)/i.exec(segment)
+    const words = zugWords(segment, at, known).filter(isPath)
+    for (const path of words) if (!may(path, false)) return refuse(path, false)
+    if (!code) {
+      const { name: program, rest } = konfProgram(segment)
+      const writes = KONF_WRITERS.test(program) || (/^(sed|perl|ruby)$/i.test(program) && KONF_INPLACE.test(rest.join(" ")))
+      if (writes) for (const path of words) if (!may(path, true)) return refuse(path, true)
+      for (const target of konfRedirects(segment)) {
+        const path = full(target, at)
+        if (isPath(path) && !may(path, true)) return refuse(target, true)
+      }
+    } else if (KONF_CODE_WRITES.test(segment)) {
+      for (const path of words) if (!may(path, true)) return refuse(path, true)
+    }
+    if (cd) at = full(cd[1], at)
+  }
+  return null
+}
+
+/**
+ * The lock as the server half uses it. deps: {fs, env, home, tmp, windows, folders(sessionID),
+ * rules(sessionID), directory(sessionID)}. check(tool, args, sessionID) → refusal or null.
+ */
+function createOrdnerLock(deps) {
+  const { fs } = deps
+  const fixed = deps.fixed || ordFixed({ env: deps.env, home: deps.home, tmp: deps.tmp, windows: deps.windows })
+  const vars = zugVariables(deps.env || {}, deps.home)
+  // links followed as far as the path exists; the rest as written
+  const real = (path) => {
+    let head = String(path)
+    let tail = ""
+    for (let i = 0; i < 64 && head; i++) {
+      try {
+        const found = fs.realpathSync.native ? fs.realpathSync.native(head) : fs.realpathSync(head)
+        return tail ? found.replace(/[\\/]+$/, "") + "/" + tail : found
+      } catch {
+        const cut = head.replace(/[\\/]+$/, "").lastIndexOf("/")
+        if (cut <= 0) return path
+        tail = head.slice(cut + 1).replace(/[\\/]+$/, "") + (tail ? "/" + tail : "")
+        head = head.slice(0, cut) || "/"
+      }
+    }
+    return path
+  }
+  const exists = (path) => { try { return fs.existsSync(path) } catch { return false } }
+  return {
+    async check(tool, args, sessionID) {
+      const name = String(tool || "").toLowerCase()
+      if (![...ORD_READ_TOOLS, ...ORD_WRITE_TOOLS, ...ORD_SHELL_TOOLS, ...ORD_CODE_TOOLS].includes(name)) return null
+      const place = await deps.folders(sessionID)
+      if (!place) return null
+      let rules = []
+      try { rules = await deps.rules(sessionID) } catch {}
+      const places = ordPlaces({ place, rules, fixed, home: deps.home, real })
+      return ordReason(name, args, places, place.directory || deps.home, vars, real, exists)
+    },
+  }
+}

@@ -116,3 +116,49 @@ anderes (Sandbox auf Betriebssystemebene oder Plugin-Hook vor `shell`); Muster a
 Befehlstext fangen nur wörtlich genannte Pfade. Symlinks im Arbeitsordner führen auch an den
 Dateiwerkzeugen vorbei. Eine Sperre, die keine Sitzung aufheben kann, geht nur über `policies`
 mit `tool.use`.
+
+## Nachmessung: Ordnerliste je Chat (Agent-Regeln wie im Manifest)
+
+Gleicher Aufbau, aber `HOME` im Scratch-Ordner (`…/perm/home`), Konfiguration in
+`$HOME/.config/opencode` (`XDG_CONFIG_HOME=$HOME/.config`), Arbeitsordner `$HOME/work2`.
+In `opencode.json`:
+`"agent": {"Chat": {"permission": {"external_directory": {"*": "deny", "~/.config/opencode/*": "allow", "<abs>/x/*": "allow"}}}}`.
+Sitzungen mit `"agent": "Chat"` angelegt.
+
+### 1. Agent-Regeln in alter Form, `~`
+
+- `GET /api/agent` zeigt Agent `Chat` mit `external_directory` `*` deny, dann
+  `<HOME>/.config/opencode/*` allow (**`~` beim Laden aufgelöst**), dann `<abs>/x/*` allow.
+- read `<HOME>/.config/opencode/t.txt` und `~/.config/opencode/t.txt`: geht.
+- read und write in `<abs>/x/`: geht. read in `<HOME>/other/` (auch als `work2/../other/…`): gesperrt.
+- Arbeitsordner: write geht.
+
+### 2. Regel der Sitzung gegen Agent-Deny
+
+| Regeln der Sitzung (PATCH) | Ergebnis in `other/` |
+|---|---|
+| `external_directory <other>/*` allow + `edit <other>/*` deny | read, glob, grep gehen; write und edit gesperrt (`Permission denied: edit`) |
+| dieselben, Shell `echo x > <other>/sh.txt` und `touch` mit `workdir` = other | **durch** (Shell prüft edit nicht) |
+| nur `external_directory <other>/*` allow | write geht |
+
+Die Regel der Sitzung öffnet also einen Ordner trotz `*` deny des Agenten.
+
+### 3. Skills aus dem Konfigurationsordner
+
+| Agent-Regeln | skill `probe-skill` | read `skills/probe-skill/extra.txt`, glob im Skill-Ordner |
+|---|---|---|
+| `*` deny + `~/.config/opencode/*` allow | geht | geht |
+| `*` deny ohne Freigabe des Konfigurationsordners | geht (Text des Skills kommt) | **gesperrt** (external_directory); das Laden des Skills gibt den Ordner nicht frei |
+
+Wer Dateien neben `SKILL.md` braucht, braucht die Freigabe für den Skill-Ordner.
+
+### 4. Unteragenten (Werkzeug `subagent`)
+
+- Ein **neuer** Unteragent bekommt die Regeln der Sitzung als Kopie (`permissions` am Kind):
+  allow für `other` → Kind liest `other`; deny für `other` → Kind gesperrt.
+- Eine **spätere** Änderung am Eltern-Chat erreicht ein bestehendes Kind nicht (Kind bleibt allow,
+  Eltern deny). Nachziehen wie bei Skills/Konnektoren (`subSessions`).
+- **Die Agent-Regeln von `Chat` gelten im Kind nicht.** Das Kind läuft als Agent `general`
+  (`* * allow`): es las `<HOME>/third/t.txt`, das der Eltern-Chat nicht lesen darf.
+- Steht dieselbe Regel oben in `opencode.json` (`"permission": {"external_directory": {"*": "deny"}}`),
+  gilt sie für alle Agenten: das Kind (`general`) war gesperrt.

@@ -374,6 +374,8 @@ type request struct {
 	Values    map[string]string `json:"values"`
 	What      string            `json:"what"`
 	On        bool              `json:"on"`
+	Write     bool              `json:"write"`  // chat/folders: the folder may be written
+	Remove    bool              `json:"remove"` // chat/folders: the folder goes
 	Desktop   *bool             `json:"desktop"`
 	Source    string            `json:"source"`
 	Channel   string            `json:"channel"`
@@ -722,6 +724,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "chat/form", "chat/submit", "chat/keep":
 		// A form of a view in the chat: kept, sent, or saved as an evaluation (board_chat_form.go).
 		a.chatForm(w, path, req)
+		return
+	case "chat/folders":
+		// The folders this chat may use besides its own (ordner_chat.go).
+		a.chatFolders(w, req)
 		return
 	case "chat/new", "chat/discard", "chat/rename", "chat/archive", "chat/terminal", "chat/folder", "chat/move", "chat/change", "chat/followup":
 		a.chatAction(w, path, req)

@@ -60,12 +60,13 @@ const esm = (entry, ...parts) => {
 // dangerous programs (src/programme.js, which uses both); src/rueckfrage.js spares questions before
 // deleting and moving where nothing can be lost; src/konfig.js (after it, with the helpers of
 // zugang.js) keeps the model from changing the device's own configuration; src/websperre.js
-// refuses web addresses the operator blocked in the router.
+// refuses web addresses the operator blocked in the router; src/ordner.js keeps every tool in the
+// chat's folders and those the user added.
 // Which packages it needs, with their checksums, comes from office/packages.json.
 const office = JSON.parse(readFileSync(path.join(root, "office", "packages.json"), "utf8"))
 const officePackages = Object.fromEntries(["python", "libs"].map((part) => [part, { version: office[part].version, ...(office[part].platformVersion ? { platformVersion: office[part].platformVersion } : {}), files: office[part].files || {} }]))
 writeFileSync(path.join(out, "server.js"), esm("server.js",
-  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js"), read("zugang.js"), read("postfach.js"), read("programme.js"), read("rueckfrage.js"), read("konfig.js"), read("websperre.js")))
+  `const OFFICE_PLUGIN_VERSION = ${JSON.stringify(pkg.version)}\nconst OFFICE_PACKAGES = ${JSON.stringify(officePackages)}`, read("office.js"), read("zugang.js"), read("postfach.js"), read("programme.js"), read("rueckfrage.js"), read("konfig.js"), read("websperre.js"), read("ordner.js")))
 // The skill goes out with the plugin; the Outlook extractor is the wiki's, kept in one place.
 // File by file through writeFileSync above, and over what is there instead of after a delete.
 const written = new Set()
