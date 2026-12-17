@@ -534,7 +534,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 5. **Entschieden 2026-12-17:** Brain Agent zeigt eine kurze Meldung bei Suche und Löschung (ohne zu nennen, nach wem gesucht wurde); keine Einbindung des Betriebsrats.
    Frage war – **Nutzer informieren:** Soll Brain Agent eine Suche bzw. Löschung auf dem Gerät anzeigen? Ist der
    Betriebsrat einzubinden?
-6. **PII-Entscheidungen beim Löschen einer Person:** Team- und Alle-Regeln, die (auch) aus ihren
+6. **Entschieden 2026-12-17:** neu nachrechnen – ohne die Stimmen der gelöschten Person wird neu gezählt; Regeln, die dann nicht mehr reichen, fallen weg.
+   Frage war – **PII-Entscheidungen beim Löschen einer Person:** Team- und Alle-Regeln, die (auch) aus ihren
    Stimmen entstanden, bleiben lassen oder neu nachrechnen (dann fallen manche Regeln weg)?
 7. **Agenten der gelöschten Person:** eigene Agenten löschen, an Team/alle gegebene bleiben (ohne
    Namen) – einverstanden?
