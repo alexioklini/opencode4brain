@@ -99,6 +99,35 @@ function ordPlaces({ place, rules, fixed, home, real }) {
     readFlat: [...new Set([...readFlat, ...writeFlat])], writeFlat: [...new Set(writeFlat)] }
 }
 
+/**
+ * The words of one command segment that may be paths, resolved against `base`. Unlike zugWords a
+ * path in quotes stays one word with its spaces (»C:/Users/anna/Brain Agent/Chats/…« – every
+ * chat's own folder has one); quoted code (`python3 -c "open('/x','w')"`) is cut further.
+ */
+function ordWords(segment, base, vars) {
+  const out = []
+  const take = (raw) => {
+    const word = zugExpand(zugSame(raw), vars)
+    if (!word || word.startsWith("-") || /^[a-z]+:\/\//.test(word)) return
+    if (word === "." || word === ".." || word.includes("/") || word.includes(".")) out.push(zugResolve(word, base))
+  }
+  const cut = (text) => { for (const raw of String(text).split(/[\s"'`;|&()<>=,]+/)) take(raw) }
+  for (const match of String(segment || "").matchAll(/"([^"]*)"|'([^']*)'|([^\s"']+)/g)) {
+    const quoted = match[1] !== undefined ? match[1] : match[2]
+    if (quoted === undefined) cut(match[3])
+    else if (/^(~|\/|[a-zA-Z]:[\\/]|\.{1,2}[\\/]|\$home\b|\$\{home\}|%userprofile%|\$env:)/i.test(quoted) && !/[()'"`;|&<>]/.test(quoted)) take(quoted)
+    else cut(quoted)
+  }
+  return out
+}
+
+/** The targets of the redirections in a command segment, quoted ones with their spaces. */
+function ordRedirects(segment) {
+  const out = []
+  for (const match of String(segment || "").matchAll(/(?:^|[^<>&=-])\d?>>?\s*(?!&)(?:"([^"]+)"|'([^']+)'|([^\s"';|&)<>]+))/g)) out.push(match[1] || match[2] || match[3])
+  return out
+}
+
 /** `path` lies in one of `folders`, or directly in one of `flat` (not in a subfolder of it). */
 function ordIn(path, folders, flat) {
   if (folders.some((folder) => zugInside(path, folder))) return true
@@ -156,14 +185,15 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   if (args.workdir && !may(start, false)) return refuse(args.workdir, false)
   let at = start
   for (const segment of command.split(/&&|\|\||[;\n|]/)) {
-    const cd = /^\s*(?:cd|pushd|set-location|sl)\s+["']?([^"'\s;|&]+)/i.exec(segment)
-    const words = zugWords(segment, at, known).filter(isPath)
+    const cdMatch = /^\s*(?:cd|pushd|set-location|sl)\s+(?:"([^"]+)"|'([^']+)'|([^"'\s;|&]+))/i.exec(segment)
+    const cd = cdMatch ? [cdMatch[0], cdMatch[1] || cdMatch[2] || cdMatch[3]] : null
+    const words = ordWords(segment, at, known).filter(isPath)
     for (const path of words) if (!may(path, false)) return refuse(path, false)
     if (!code) {
       const { name: program, rest } = konfProgram(segment)
       const writes = KONF_WRITERS.test(program) || (/^(sed|perl|ruby)$/i.test(program) && KONF_INPLACE.test(rest.join(" ")))
       if (writes) for (const path of words) if (!may(path, true)) return refuse(path, true)
-      for (const target of konfRedirects(segment)) {
+      for (const target of ordRedirects(segment)) {
         const path = full(target, at)
         if (isPath(path) && !may(path, true)) return refuse(target, true)
       }

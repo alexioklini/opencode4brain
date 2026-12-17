@@ -50,6 +50,17 @@ test("inside the chat's folders everything works", async () => {
   ]) assert.equal(await sh(command), null, command)
 })
 
+test("quoted paths with spaces are one path (the chat's own folder has one)", async () => {
+  const spaced = path.join(home, "Mein Ordner")
+  fs.mkdirSync(spaced, { recursive: true })
+  for (const command of [
+    `python3 "${cfg}/skills/office/scripts/mkdoc.py" "${out}/hallo.docx"`,
+    `cd "${chat}" && ls`, `cat '${chat}/a.txt' > "${out}/b.txt"`,
+  ]) assert.equal(await sh(command), null, command)
+  for (const command of [`cat "${spaced}/x.txt"`, `echo x > "${spaced}/y.txt"`, `cd "${spaced}" && ls`])
+    assert.match(String(await sh(command)), /outside the folders/, command)
+})
+
 test("outside them nothing is read, searched or written – also through a link", async () => {
   for (const [tool, args] of [
     ["read", { filePath: path.join(foreign, "geheim.txt") }],
