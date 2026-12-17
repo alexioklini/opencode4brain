@@ -195,6 +195,76 @@ class RolePersonRecognizer(EntityRecognizer):
                 for m in self.pattern.finditer(text)]
 
 
+class InitialPersonRecognizer(EntityRecognizer):
+    """»A. Klinsky«, »H.-P. Müller«, »Klinsky A.«, »Klinsky, A.«: a name with its first name cut to an
+    initial (since 1.10.2). Not a heading (»A. Einleitung«), not a part, variant or annex (»Anlage A.«,
+    »die Variante B.«), not a common noun (»-ung«, »-heit« …)."""
+
+    INITIAL = r"[A-ZÄÖÜ]\.(?:\s?-?\s?[A-ZÄÖÜ]\.)?"
+    NOUN_END = re.compile(r"(?:ung|heit|keit|schaft|tion|ität|nis|tum|ment|ismus|ik|ei|ur|enz|anz|age|ie)$")
+    NOT_AFTER = frozenset(
+        "der die das den dem des ein eine einen einem eines punkt teil anlage anhang beilage variante option gruppe typ "
+        "klasse abschnitt kapitel stufe kategorie fall spalte zeile seite version modell raum haus block stiege tür tor "
+        "gebäude halle ebene phase szenario liste tabelle abbildung bild vitamin note sektor bereich programm produkt "
+        "serie format team plan schritt ziffer absatz artikel paragraph buchstabe lit position pos objekt los".split())
+    HEADINGS = frozenset(
+        "einleitung sachverhalt allgemeines allgemeine zusammenfassung ergebnis ergebnisse anhang anlage anlagen "
+        "begründung antrag anträge hintergrund ausgangslage problemstellung fazit übersicht ziel ziele inhalt "
+        "vorbemerkung vorbemerkungen gegenstand rechtliche beschreibung grundlagen sonstiges schluss empfehlung "
+        "maßnahmen massnahmen bewertung analyse kosten risiken termine zeitplan".split())
+
+    def __init__(self):
+        super().__init__(supported_entities=["PERSON"], name="InitialPersonRecognizer", supported_language="de")
+        self.first = re.compile(r"(?<![\w.\-])(" + self.INITIAL + r"[ \t]?(" + NAME_WORD + r"))(?![\w\-])")
+        self.last = re.compile(r"(?<![\w.\-])((" + NAME_WORD + r"),?[ \t]" + self.INITIAL + r")(?![\w])")
+
+    def load(self):
+        pass
+
+    def _word_ok(self, word: str) -> bool:
+        low = word.lower()
+        return not (self.NOUN_END.search(low) or low in self.HEADINGS or low in self.NOT_AFTER
+                    or low in GERMAN_WORDS or low in GREETING_WORDS or low in LABEL_WORDS)
+
+    def analyze(self, text, entities, nlp_artifacts=None):
+        out = []
+        for m in self.first.finditer(text):
+            if not self._word_ok(m.group(2)):
+                continue
+            # »z. B. Name«, »o. Ä. Weder«, »u. a. Huber«: the end of an abbreviation, not an initial
+            if re.search(r"(?<![^\W\d_])[a-zäöüß]\.[ \t]?$", text[max(0, m.start() - 4):m.start()]):
+                continue
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            if not text[line_start:m.start()].strip() and re.match(r"[ \t]*(?:\n|$)", text[m.end():]) is None \
+                    and len(m.group(1).split(".")[0]) == 1 and text[m.end():m.end() + 1] == ":":
+                continue  # »A. Klinsky:« would be fine; »A. Sachverhalt:« caught by HEADINGS
+            out.append(RecognizerResult("PERSON", m.start(1), m.end(1), 0.6, recognition_metadata={"ner": False}))
+        for m in self.last.finditer(text):
+            if not self._word_ok(m.group(2)):
+                continue
+            before = re.findall(r"[\wäöüßÄÖÜ]+", text[max(0, m.start() - 30):m.start()])
+            if before and before[-1].lower() in self.NOT_AFTER:
+                continue
+            end = m.end(1)
+            out.append(RecognizerResult("PERSON", m.start(1), end, 0.55, recognition_metadata={"ner": False}))
+        return out
+
+
+# A mail address written so that programs miss it: »anna.huber[at]firma.at«, »anna.huber <at> firma
+# [dot] at«, »anna (ät) firma.at«, »anna -at- firma.at«, »anna at firma dot at« (since 1.10.2).
+_AT = r"(?i:at|ät|@)"
+_DOTW = r"(?i:dot|punkt)"
+_BR = lambda w: (r"(?:\[\s*" + w + r"\s*\]|\(\s*" + w + r"\s*\)|<\s*" + w + r"\s*>|\{\s*" + w + r"\s*\}|&lt;\s*" + w +
+                 r"\s*&gt;)")
+_DOT_SEP = r"(?:\s*" + _BR(_DOTW) + r"\s*|\.)"
+_LOCAL = r"(?<![\w.+\-])[A-Za-z0-9][\w.+\-]*(?<!\.)"
+_DOMAIN = r"[A-Za-z0-9][\w\-]*(?:" + _DOT_SEP + r"[A-Za-z0-9][\w\-]*)*" + _DOT_SEP + r"[A-Za-z]{2,}(?![\w\-])"
+OBFUSCATED_MAIL = [
+    ("AT_IN_BRACKETS", _LOCAL + r"\s*(?:" + _BR(_AT) + r"|-" + _AT + r"-)\s*" + _DOMAIN, 0.85),
+    ("AT_DOT_WORDS", _LOCAL + r"\s+(?i:at)\s+[A-Za-z0-9][\w\-]*(?:\s+" + _DOTW + r"\s+[A-Za-z0-9][\w\-]*)+(?![\w\-])", 0.6),
+]
+
+
 class AssignedSecretRecognizer(EntityRecognizer):
     """password=…, api_key: "…", token=… : only the value is the finding."""
 
@@ -234,6 +304,8 @@ def pattern_recognizers() -> list[EntityRecognizer]:
         SvnrRecognizer(),
         AssignedSecretRecognizer(),
         RolePersonRecognizer(),
+        InitialPersonRecognizer(),
+        simple("EMAIL_ADDRESS", "ObfuscatedEmailRecognizer", OBFUSCATED_MAIL),
         simple("CUSTOMER_ID", "CustomerIdRecognizer", [
             ("BANK_PREFIX", r"\b(?:KD|KDNR|KNR|KTO|VN|VTR|DL|KR|MR)[\-\s]?\d{3,}(?:[\-/]\d{2,})*\b", 0.6),
             ("LETTERS_DIGITS", r"\b[A-Z]{1,4}-\d{3,}(?:-\d{2,})+\b", 0.25)]),
@@ -372,7 +444,9 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
         if entity_type in ("ORGANIZATION", "PERSON", "LOCATION") and re.search(r"(?<![A-Za-z])(?:ISIN|WKN|LEI|IBAN|BIC)(?![A-Za-z])", text):
             return False
         # kunde.txt, example.org, v1.2: a dot inside a word is a file or host name, not a person or place.
-        if re.search(r"\w\.\w", text) and entity_type != "ORGANIZATION":
+        # »A.Klinsky« (an initial with the surname) is a name (since 1.10.2)
+        if (re.search(r"\w\.\w", text) and entity_type != "ORGANIZATION"
+                and not (entity_type == "PERSON" and re.fullmatch(r"[A-ZÄÖÜ]\.(?:-?[A-ZÄÖÜ]\.)?[A-ZÄÖÜ][a-zäöüßé\-]+", text))):
             return False
     if entity_type == "PHONE_NUMBER":
         digits = re.sub(r"\D", "", text)

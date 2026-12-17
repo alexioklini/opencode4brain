@@ -395,6 +395,22 @@ def compact_code(raw: str) -> str:
     return re.sub(r"[\s\-/().]", "", raw)
 
 
+# »anna.huber [at] firma (dot) at« → »anna.huber@firma.at«: the spaces around the marks go, the marks
+# become »@« and ».« (since 1.10.2). One decision and one placeholder for every spelling.
+_MAIL_AT_RE = re.compile(r"(?i)\s*(?:\[\s*(?:at|ät|@)\s*\]|\(\s*(?:at|ät|@)\s*\)|<\s*(?:at|ät|@)\s*>|\{\s*(?:at|ät|@)\s*\}|"
+                         r"&lt;\s*(?:at|ät|@)\s*&gt;|-(?:at|ät)-|\s+at\s+)\s*")
+_MAIL_DOT_RE = re.compile(r"(?i)\s*(?:\[\s*(?:dot|punkt)\s*\]|\(\s*(?:dot|punkt)\s*\)|<\s*(?:dot|punkt)\s*>|"
+                          r"\{\s*(?:dot|punkt)\s*\}|&lt;\s*(?:dot|punkt)\s*&gt;|\s+(?:dot|punkt)\s+)\s*")
+
+
+def plain_mail(raw: str) -> str:
+    """A mail address as programs write it, whatever marks stand for »@« and »«.«."""
+    text = collapse_space(raw)
+    if "@" in text and not _MAIL_AT_RE.search(text):
+        return text
+    return re.sub(r"\s*\.\s*", ".", _MAIL_DOT_RE.sub(".", _MAIL_AT_RE.sub("@", text, count=1)))
+
+
 @functools.lru_cache(maxsize=100_000)
 def decision_key(raw: str, entity_type: str) -> str:
     """The key a decision is stored under: one decision covers every spelling of a value."""
@@ -409,6 +425,8 @@ def decision_key(raw: str, entity_type: str) -> str:
         return street_key(clean)
     if entity_type in CODE_TYPES:
         return compact_code(clean).lower()
+    if entity_type == "EMAIL_ADDRESS":
+        return fold_german(plain_mail(clean))
     return fold_german(clean)
 
 
@@ -491,6 +509,8 @@ def aliases(surface: str, entity_type: str) -> list[tuple[str, bool]]:
                 add(f"{first[0]}.{variant}", False)
                 add(f"{variant}, {first}", True)
                 add(f"{variant} {first}", True)
+                add(f"{variant} {first[0]}.", False)   # »Klinsky A.« (since 1.10.2)
+                add(f"{variant}, {first[0]}.", False)
     elif entity_type == "ORGANIZATION":
         core = org_core(clean)
         if len(core) >= 4:
@@ -515,6 +535,10 @@ def aliases(surface: str, entity_type: str) -> list[tuple[str, bool]]:
     elif entity_type in ("EMAIL_ADDRESS", "URL", "LOCATION"):
         for variant in folded_variants(clean):
             add(variant, True)
+        if entity_type == "EMAIL_ADDRESS" and plain_mail(clean) != clean:
+            # the address as it is usually written is the same value (since 1.10.2)
+            for variant in folded_variants(plain_mail(clean)):
+                add(variant, True)
     # The same value as programs write it (since 1.7.6): JSON with \\u codes (K\\u00f6gler) and a web
     # address (Ferdinand%20Kogler, Ferdinand+Kogler, K%C3%B6gler). The search reads them decoded
     # (detection_view); without these the value was found but stayed readable in the original.
@@ -576,6 +600,9 @@ def _untag(match: re.Match, closed: frozenset[str] = frozenset()) -> str:
     an address in angle brackets stays without the brackets; anything else in angle brackets is
     text like any other and stays as it was."""
     name, rest = match.group(2), match.group(3)
+    # »anna.huber <at> firma <dot> at«: part of a mail address, not a tag (since 1.10.2)
+    if not match.group(1) and not rest.strip() and name.lower() in ("at", "ät", "dot", "punkt"):
+        return match.group(0)
     inner = match.group(0)[1:-1]
     if BRACKETED_ADDRESS_RE.fullmatch(inner.strip()):
         return " " + inner.strip() + " "

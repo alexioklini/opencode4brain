@@ -781,3 +781,35 @@ def test_a_span_of_dates_is_no_phone_number(real_engine):
     masked = run(real_engine, "s", text, "full")
     assert "09. – 06.01.2027" in masked and "02.01.–06.01.2027" in masked
     assert "2732 23555" not in masked
+
+
+def test_a_mail_address_written_with_at_in_words_is_found_and_masked(detector, real_engine):
+    # 1.10.2: »anna.huber[at]firma.at«, »anna.huber <at> firma.at« … stayed readable (operator 17.12.2026)
+    found = lambda text, mode="full": [(f.entity_type, f.text) for f in detector.analyze(text, mode)]
+    for text in ("anna.huber[at]firma.at", "anna.huber <at> firma.at", "anna.huber(at)firma.at", "anna.huber {at} firma.at",
+                 "anna.huber [ät] firma.at", "anna.huber[@]firma.at", "anna.huber -at- firma.at", "anna.huber (AT) firma (DOT) at",
+                 "anna.huber[at]firma[dot]co[dot]at", "anna.huber at firma dot at", "anna.huber&lt;at&gt;firma.at"):
+        for mode in ("full", "fast"):
+            hits = [value for kind, value in found("Schreiben Sie an " + text + " bitte.", mode) if kind == "EMAIL_ADDRESS"]
+            assert hits and "huber" in hits[0] and hits[0].rstrip().endswith("at"), (text, mode, found("Schreiben Sie an " + text + " bitte.", mode))
+    masked = run(real_engine, "mail", "Kontakt: anna.huber <at> firma.at und g.purgstaller[at]gmx[dot]at")
+    assert "huber" not in masked and "purgstaller" not in masked and masked.count("[[EMAIL_ADDRESS_") == 2
+    # plain words stay
+    for text in ("Wir treffen uns at home.", "Termin am 3. at Wien", "Preis (at cost) 3.5", "look at this.example"):
+        assert not [1 for kind, _ in found(text) if kind == "EMAIL_ADDRESS"], text
+
+
+def test_a_name_with_its_first_name_cut_to_an_initial_is_found(detector, real_engine):
+    # 1.10.2: »A. Klinsky« and »Klinsky A.« stayed readable (operator 17.12.2026)
+    persons = lambda text: [value for kind, value in [(f.entity_type, f.text) for f in detector.analyze(text, "full")] if kind == "PERSON"]
+    for text, name in (("Bitte an A. Klinsky weiterleiten.", "Klinsky"), ("Gezeichnet: Klinsky A.", "Klinsky"),
+                       ("Teilnehmer: Huber, M. und H.-P. Gruber", "Gruber"), ("Rückfrage bei A.Klinsky", "Klinsky"),
+                       ("Mit freundlichen Grüßen\nA. Klinsky", "Klinsky")):
+        assert any(name in value for value in persons(text)), (text, persons(text))
+    assert any("Huber" in value for value in persons("Teilnehmer: Huber, M. und H.-P. Gruber"))
+    masked = run(real_engine, "init", "Bitte an A. Klinsky und Klinsky A. senden.")
+    assert "Klinsky" not in masked
+    # headings, parts and nouns stay
+    for text in ("A. Einleitung\nB. Sachverhalt", "Siehe Anlage A. und Variante B. dazu.", "Gruppe C. ist fertig.",
+                 "1. Ziel\nA. Zusammenfassung", "Teil B. Bewertung", "etwa z. B. Kundenname", "o. Ä. Weder", "d. h. Prüfsumme"):
+        assert persons(text) == [], (text, persons(text))

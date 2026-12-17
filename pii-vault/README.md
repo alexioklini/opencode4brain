@@ -16,6 +16,8 @@ for Austrian and German formats.
 | `PERSON`, `ORGANIZATION`, `LOCATION` | spaCy NER (only names made of proper nouns, in the language of the sentence) | full |
 | `PERSON` after a title (`Herr Mag. …`, `Frau Dr. …`), `ORGANIZATION` with a legal form (`… GmbH`, `… Ges.m.b.H.`) | pattern | full, fast |
 
+**Since 1.10.2 a mail address written with words for »@« and ».« is found:** `anna.huber[at]firma.at`, `anna.huber <at> firma.at`, `(at)`, `{at}`, `[ät]`, `[@]`, `-at-`, `firma[dot]at`, `(punkt)`, also `anna.huber at firma dot at` (only with »dot«/»punkt«) – the spaces around the marks do not count; one decision and one placeholder with `anna.huber@firma.at`. `<at>` and `<dot>` are no HTML tags. **A name with its first name cut to an initial is found:** `A. Klinsky`, `A.Klinsky`, `H.-P. Gruber`, `Klinsky A.`, `Huber, M.` – not after an abbreviation (`z. B. Name`), not a heading (`A. Einleitung`), not a part (`Anlage A.`, `Variante B.`), not a noun (`-ung`, `-heit` …).
+
 **Since 1.10.1 a date or a span of dates is no phone number:** `06.01.2027`, `09. – 06.01.2027`, `02.01.–06.01.2027` (a day.month. in it, or the shape of a span) are never `PHONE_NUMBER` unless they start with `+` or `00`.
 
 **Since 1.9.1 file names are no mail address:** `logo@2x.png`, `icon@3x.webp`, `app@1.2.3.js` (an extension of an image, script, style, font, media or office file after the `@` part) are never `EMAIL_ADDRESS` – web pages are full of them. `.py` and `.md` stay addresses (country domains).
