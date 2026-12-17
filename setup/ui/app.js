@@ -2524,7 +2524,7 @@ loadConnectors();
 loadBoards();
 previewAtStart();
 loadMe();
-api('GET', 'status').then(function (s) { state.status = s; render(); }).catch(function (e) {
+api('GET', 'status').then(function (s) { state.status = s; render(); cleanupNotice(s && s.agent); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });
 document.addEventListener('keydown', function (ev) {

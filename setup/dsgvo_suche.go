@@ -323,6 +323,8 @@ func (e *env) jobDsgvoSearch(raw json.RawMessage) (jobResult, error) {
 			Message: "Ihre Verwaltung hat für eine Datenschutz-Anfrage auf diesem Gerät gesucht."}}, nil
 }
 
+var internalID = regexp.MustCompile(`^(ses|msg|prt|call|toolu|tool)_[A-Za-z0-9]+$`)
+
 // chatText: the title and every string of every message (text, tool input and output).
 func (e *env) chatText(id string) string {
 	msgs, err := e.allMessages(id)
@@ -334,6 +336,9 @@ func (e *env) chatText(id string) string {
 	walk = func(v any) {
 		switch x := v.(type) {
 		case string:
+			if internalID.MatchString(x) {
+				return
+			}
 			b.WriteString(x)
 			b.WriteByte('\n')
 		case []any:
@@ -341,7 +346,12 @@ func (e *env) chatText(id string) string {
 				walk(y)
 			}
 		case map[string]any:
-			for _, y := range x {
+			for k, y := range x {
+				// ids, times and where things lie are not what a person wrote (Beta 192: a
+				// message id stood in the pieces)
+				if k == "id" || strings.HasSuffix(k, "ID") || k == "time" || k == "location" || k == "path" {
+					continue
+				}
 				walk(y)
 			}
 		}
@@ -394,13 +404,122 @@ func (s *dsgvoSearcher) searchFiles(chats []ocSession) {
 			s.walk(dir, "", false)
 		}
 	}
-	s.walk(e.binDir(), "papierkorb", true)
+	s.searchBin()
 	s.walk(filepath.Join(e.base, "auswertungen"), "auswertung", true)
 	wiki := os.Getenv("LLM_WIKI_HOME")
 	if wiki == "" || !filepath.IsAbs(wiki) {
 		wiki = filepath.Join(e.home, "Wissen")
 	}
 	s.walk(wiki, "wissen", false)
+}
+
+// searchBin: each entry of the wastebasket (<day>/<entry>) is one find – a deleted chat or files
+// – named by what it was, not by the files Brain keeps it in.
+func (s *dsgvoSearcher) searchBin() {
+	days, _ := os.ReadDir(s.e.binDir())
+	for _, day := range days {
+		if !day.IsDir() {
+			continue
+		}
+		entries, _ := os.ReadDir(filepath.Join(s.e.binDir(), day.Name()))
+		for _, entry := range entries {
+			if !entry.IsDir() || time.Now().After(s.deadline) {
+				continue
+			}
+			dir := filepath.Join(s.e.binDir(), day.Name(), entry.Name())
+			var text strings.Builder
+			size, newest := treeStamp(dir)
+			_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return nil
+				}
+				info, err := d.Info()
+				if err != nil || info.Size() > dsgvoFileMax {
+					return nil
+				}
+				if strings.HasSuffix(p, ".json") {
+					// an exported chat or the entry's list: the words in it, not its ids
+					var v any
+					if data, err := os.ReadFile(p); err == nil && json.Unmarshal(data, &v) == nil {
+						text.WriteString(jsonWords(v))
+						return nil
+					}
+				}
+				if t, ok := readText(p); ok {
+					text.WriteString(t)
+					text.WriteByte('\n')
+				}
+				return nil
+			})
+			hits := hitsIn(s.terms, text.String())
+			if len(hits) == 0 {
+				continue
+			}
+			var list struct {
+				Title string `json:"titel"`
+				Kind  string `json:"art"`
+			}
+			if data, err := os.ReadFile(filepath.Join(dir, "liste.json")); err == nil {
+				_ = json.Unmarshal(data, &list)
+			}
+			label := "Gelöschte Dateien"
+			if strings.TrimSpace(list.Title) != "" {
+				label = "Chat „" + strings.TrimSpace(list.Title) + "“"
+			}
+			when := time.Unix(0, newest)
+			if d, err := time.Parse("2006-01-02", day.Name()); err == nil {
+				label += " – im Papierkorb seit " + d.Format("02.01.2006")
+			}
+			s.add(dsgvoPlace{Kind: "papierkorb", Path: dir, Size: size, Modified: newest, Deletable: true},
+				label, when, hits, text.String())
+		}
+	}
+}
+
+// treeStamp: the size of all files below dir and the newest change among them.
+func treeStamp(dir string) (size, newest int64) {
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			size += info.Size()
+			if m := info.ModTime().UnixNano(); m > newest {
+				newest = m
+			}
+		}
+		return nil
+	})
+	return
+}
+
+// jsonWords: every string of a JSON value but ids, times and places (as in chatText).
+func jsonWords(v any) string {
+	var b strings.Builder
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			if !internalID.MatchString(x) {
+				b.WriteString(x)
+				b.WriteByte('\n')
+			}
+		case []any:
+			for _, y := range x {
+				walk(y)
+			}
+		case map[string]any:
+			for k, y := range x {
+				if k == "id" || strings.HasSuffix(k, "ID") || k == "time" || k == "location" || k == "path" ||
+					k == "woher" || k == "ordner" || k == "pfad" {
+					continue
+				}
+				walk(y)
+			}
+		}
+	}
+	walk(v)
+	return b.String()
 }
 
 var dsgvoSkipDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "__pycache__": true, ".Trash": true}
@@ -687,7 +806,12 @@ func (e *env) dsgvoDeleteOne(p *dsgvoPlace, runs []agentRun, terms []dsgvoTerm) 
 	if err != nil {
 		return "fehlt"
 	}
-	if info.Size() != p.Size || info.ModTime().UnixNano() != p.Modified {
+	if info.IsDir() {
+		// an entry of the wastebasket: the same files as at the search
+		if size, newest := treeStamp(p.Path); size != p.Size || newest != p.Modified {
+			return "geaendert"
+		}
+	} else if info.Size() != p.Size || info.ModTime().UnixNano() != p.Modified {
 		return "geaendert"
 	}
 	target := p.Path

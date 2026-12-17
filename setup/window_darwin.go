@@ -15,6 +15,10 @@ static void brainSetupMenu(void) {
 	NSMenuItem *appItem = [[NSMenuItem alloc] init];
 	[bar addItem:appItem];
 	NSMenu *appMenu = [[NSMenu alloc] init];
+	// Hide and minimize as every Mac app has them (mac-test, Beta 191: cmd-H and cmd-M did nothing)
+	[appMenu addItemWithTitle:@"Brain Agent ausblenden" action:@selector(hide:) keyEquivalent:@"h"];
+	[appMenu addItemWithTitle:@"Im Dock ablegen" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+	[appMenu addItem:[NSMenuItem separatorItem]];
 	[appMenu addItemWithTitle:@"Fenster schließen" action:@selector(performClose:) keyEquivalent:@"w"];
 	[appMenu addItemWithTitle:@"Beenden" action:@selector(terminate:) keyEquivalent:@"q"];
 	[appItem setSubmenu:appMenu];

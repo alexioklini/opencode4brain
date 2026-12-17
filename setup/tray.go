@@ -27,6 +27,7 @@ func setTrayIcon(state string) {
 
 func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 	systray.Run(func() {
+		handleReopen(keeper.show)
 		setTrayIcon("busy")
 		systray.SetTooltip("Brain-Agent – Zustand wird ermittelt")
 		head := systray.AddMenuItem("Zustand wird ermittelt …", "")
