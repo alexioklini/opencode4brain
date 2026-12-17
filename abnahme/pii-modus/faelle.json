@@ -24,7 +24,7 @@
     {"klicke": "Kosten"},
     {"taste": "end"},
     {"warte": 1},
-    {"pruefe_text": "Neue Funde in neuen Chats", "max_s": 15},
+    {"pruefe_text": "Ich entscheide", "max_s": 15},
     {"klicke": "Automatisch schützen", "rolle": "Knopf"},
     {"warte": 2},
     {"screenshot": "einstellungen"}]},
