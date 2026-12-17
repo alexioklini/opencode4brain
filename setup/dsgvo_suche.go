@@ -853,5 +853,6 @@ func (e *env) jobDsgvoClose(raw json.RawMessage) (jobResult, error) {
 	if err := os.Remove(e.dsgvoFile(load.Request)); err != nil && !os.IsNotExist(err) {
 		return jobResult{}, err
 	}
+	e.say("Datenschutz-Anfrage %d: abgeschlossen, Fundliste gelöscht", load.Request)
 	return jobResult{Done: true, Result: map[string]bool{"ok": true}}, nil
 }
