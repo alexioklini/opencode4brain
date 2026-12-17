@@ -1102,9 +1102,13 @@ func (e *env) startWissenChat(name string, given []string, meta map[string]any, 
 	if model != "" {
 		create["model"] = e.opencodeModel(json.RawMessage(fmt.Sprintf(`{"id":%q,"providerID":"llmrouter"}`, model)))
 	}
+	// Building knowledge reads the sources and writes the collection wherever they lie: the folder
+	// lock of a chat (src/ordner.js) does not apply to it (operator's decision 2026-12-17).
+	everywhere := map[string]string{"action": "external_directory", "resource": "*", "effect": "allow"}
+	create["permissions"] = []any{everywhere}
 	if meta != nil {
 		create["metadata"] = meta
-		create["permissions"] = []any{map[string]string{"action": "question", "resource": "*", "effect": "deny"}}
+		create["permissions"] = []any{everywhere, map[string]string{"action": "question", "resource": "*", "effect": "deny"}}
 		prompt += "\n\nNiemand liest mit: frage niemanden, entscheide selbst und fasse am Ende kurz zusammen, was du getan hast."
 	}
 	if err := e.api("session.create", nil, create, &session); err != nil || !sessionPattern.MatchString(session.ID) {

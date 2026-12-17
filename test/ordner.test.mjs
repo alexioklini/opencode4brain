@@ -107,3 +107,20 @@ test("a chat in the personal folder has only its helper and results folders", as
   assert.match(String(await homeLock.check("read", { filePath: path.join(foreign, "geheim.txt") }, "s")), /outside the folders/)
   assert.equal(await homeLock.check("write", { filePath: path.join(out, "x.txt"), content: "x" }, "s"), null)
 })
+
+test("»Wissen« is never affected: wiki.py anywhere, the collections the chat uses readable", async () => {
+  const quelle = path.join(home, "Quellen")
+  const sammlung = path.join(home, "Wissen", "Kredite")
+  fs.mkdirSync(quelle, { recursive: true }); fs.mkdirSync(sammlung, { recursive: true })
+  const wLock = lib.createOrdnerLock({
+    fs, env: {}, home, fixed, windows: false,
+    folders: async () => ({ directory: chat, work, out, extra: [], wissen: { read: [sammlung, quelle], write: [sammlung] } }),
+    rules: async () => [[]],
+  })
+  const c = (tool, args) => wLock.check(tool, args, "s")
+  assert.equal(await c("read", { filePath: path.join(quelle, "Vertrag.pdf") }), null)
+  assert.equal(await c("write", { filePath: path.join(sammlung, "seite.md"), content: "x" }), null)
+  assert.match(String(await c("write", { filePath: path.join(quelle, "x.md"), content: "x" })), /may write to/)
+  assert.equal(await c("bash", { command: `python3 "${cfg}/skills/llm-wiki/scripts/wiki.py" ingest "${foreign}/geheim.txt" --wiki Kredite` }), null)
+  assert.match(String(await c("bash", { command: `cat ${foreign}/geheim.txt` })), /outside the folders/)
+})

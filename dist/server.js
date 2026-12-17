@@ -3,6 +3,7 @@ import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { execFile } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
@@ -4618,6 +4619,9 @@ function createWebSperre(deps) {
 // own, Brain Setup 0.33.4): a chat there has only its helper and results folders and the list.
 // A script that builds a path at run time can still get round it – the operating system is the
 // wall, this is the agent's own rule.
+// »Wissen« is never affected: the collections the chat uses (pages and sources, asked from
+// wiki.py), the collections' own program wiki.py, and the runs that build knowledge (Brain Setup
+// gives them {external_directory, "*", allow}).
 // Plain script without imports or exports: build.mjs inlines it after zugang.js and konfig.js,
 // whose helpers it uses.
 
@@ -4689,6 +4693,11 @@ function ordPlaces({ place, rules, fixed, home, real }) {
   const noProject = !directory || dirSame === homeDir || dirSame === "/" || /^[a-z]:\/?$/.test(dirSame)
   if (directory && !noProject) write.push(...norm(directory))
   for (const dir of [place && place.work, place && place.out, ...((place && place.extra) || [])]) if (dir) write.push(...norm(dir))
+  // »Wissen«: the collections the chat uses – their pages (written where the collection may be
+  // written) and the files they are made from (operator's decision 2026-12-17: the folder lock
+  // has no effect on building and using knowledge)
+  for (const dir of (place && place.wissen && place.wissen.write) || []) write.push(...norm(dir))
+  for (const dir of (place && place.wissen && place.wissen.read) || []) read.push(...norm(dir))
   const readFlat = []
   const writeFlat = []
   for (const [dir] of added) {
@@ -4790,6 +4799,8 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   for (const segment of command.split(/&&|\|\||[;\n|]/)) {
     const cdMatch = /^\s*(?:cd|pushd|set-location|sl)\s+(?:"([^"]+)"|'([^']+)'|([^"'\s;|&]+))/i.exec(segment)
     const cd = cdMatch ? [cdMatch[0], cdMatch[1] || cdMatch[2] || cdMatch[3]] : null
+    // »Wissen«: the collections' own program builds and reads them wherever they lie
+    if (/(^|[\\/\s"'])wiki(_cmd)?\.py(["'\s]|$)/i.test(segment)) { if (cd) at = full(cd[1], at); continue }
     const words = ordWords(segment, at, known).filter(isPath)
     for (const path of words) if (!may(path, false)) return refuse(path, false)
     if (!code) {
@@ -4968,13 +4979,39 @@ const plugin = {
     const programLock = createProgrammeLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
     // Nor does the model change the device's own configuration (konfig.js).
     const configLock = createKonfigLock({ env: process.env, home: os.homedir(), windows: process.platform === "win32" })
+    // »Wissen« is never affected by the folder lock: the places of the collections a chat uses
+    // (pages, and sources), asked from wiki.py like the wiki plugin does, kept half a minute.
+    const wissenCache = new Map()
+    const wissenPlaces = (sessionID) => {
+      const known = wissenCache.get(sessionID)
+      if (known && Date.now() - known.at < 30000) return known.value
+      const config = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode") : path.join(os.homedir(), ".config", "opencode")
+      const script = path.join(config, "skills", "llm-wiki", "scripts", "wiki.py")
+      const envDir = process.env.OPENCODE_PYTHON_ENV || (process.platform === "win32" && process.env.APPDATA && !process.env.XDG_CONFIG_HOME
+        ? path.join(process.env.APPDATA, "opencode", "python-env") : path.join(config, "python-env"))
+      const venv = path.join(envDir, "venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python")
+      const python = fs.existsSync(venv) ? venv : process.platform === "win32" ? "python" : "python3"
+      const value = !fs.existsSync(script) ? Promise.resolve(null) : new Promise((resolve) => {
+        execFile(python, [script, "chat", "--session", sessionID, "--json"], { timeout: 15000, windowsHide: true, env: { ...process.env, OPENCODE_SESSION_ID: "" } }, (error, stdout) => {
+          if (error) return resolve(null)
+          try {
+            const rows = (JSON.parse(stdout).collections || []).filter((row) => row && row.on && row.root)
+            resolve({ read: rows.flatMap((row) => [row.root, ...(row.sources || [])]), write: rows.filter((row) => row.writable).map((row) => row.root) })
+          } catch { resolve(null) }
+        })
+      })
+      if (wissenCache.size > 500) wissenCache.clear()
+      wissenCache.set(sessionID, { at: Date.now(), value })
+      return value
+    }
     // The model's tools stay in the chat's folders and those the user added (ordner.js).
     const ordnerLock = createOrdnerLock({
       fs, env: process.env, home: os.homedir(), tmp: os.tmpdir(), windows: process.platform === "win32",
       // with the PII protection off the folder options are not set up: the chat's folder alone
       folders: async (sessionID) => {
         try {
-          return await folders(sessionID)
+          const place = await folders(sessionID)
+          return place && { ...place, wissen: await wissenPlaces(sessionID) }
         } catch {
           const directory = await chatFolder(sessionID)
           return directory ? { directory, work: "", out: "", extra: [] } : null

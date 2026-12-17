@@ -14,6 +14,7 @@
 //
 // The stored chat keeps the real values (it never leaves this machine); only what goes to the
 // model is masked. Nothing is cached or remembered here: the vault service holds all state.
+import { execFile } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
@@ -122,13 +123,39 @@ const plugin = {
     const programLock = createProgrammeLock({ fs, env: process.env, home: os.homedir(), windows: process.platform === "win32" })
     // Nor does the model change the device's own configuration (konfig.js).
     const configLock = createKonfigLock({ env: process.env, home: os.homedir(), windows: process.platform === "win32" })
+    // »Wissen« is never affected by the folder lock: the places of the collections a chat uses
+    // (pages, and sources), asked from wiki.py like the wiki plugin does, kept half a minute.
+    const wissenCache = new Map()
+    const wissenPlaces = (sessionID) => {
+      const known = wissenCache.get(sessionID)
+      if (known && Date.now() - known.at < 30000) return known.value
+      const config = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode") : path.join(os.homedir(), ".config", "opencode")
+      const script = path.join(config, "skills", "llm-wiki", "scripts", "wiki.py")
+      const envDir = process.env.OPENCODE_PYTHON_ENV || (process.platform === "win32" && process.env.APPDATA && !process.env.XDG_CONFIG_HOME
+        ? path.join(process.env.APPDATA, "opencode", "python-env") : path.join(config, "python-env"))
+      const venv = path.join(envDir, "venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python")
+      const python = fs.existsSync(venv) ? venv : process.platform === "win32" ? "python" : "python3"
+      const value = !fs.existsSync(script) ? Promise.resolve(null) : new Promise((resolve) => {
+        execFile(python, [script, "chat", "--session", sessionID, "--json"], { timeout: 15000, windowsHide: true, env: { ...process.env, OPENCODE_SESSION_ID: "" } }, (error, stdout) => {
+          if (error) return resolve(null)
+          try {
+            const rows = (JSON.parse(stdout).collections || []).filter((row) => row && row.on && row.root)
+            resolve({ read: rows.flatMap((row) => [row.root, ...(row.sources || [])]), write: rows.filter((row) => row.writable).map((row) => row.root) })
+          } catch { resolve(null) }
+        })
+      })
+      if (wissenCache.size > 500) wissenCache.clear()
+      wissenCache.set(sessionID, { at: Date.now(), value })
+      return value
+    }
     // The model's tools stay in the chat's folders and those the user added (ordner.js).
     const ordnerLock = createOrdnerLock({
       fs, env: process.env, home: os.homedir(), tmp: os.tmpdir(), windows: process.platform === "win32",
       // with the PII protection off the folder options are not set up: the chat's folder alone
       folders: async (sessionID) => {
         try {
-          return await folders(sessionID)
+          const place = await folders(sessionID)
+          return place && { ...place, wissen: await wissenPlaces(sessionID) }
         } catch {
           const directory = await chatFolder(sessionID)
           return directory ? { directory, work: "", out: "", extra: [] } : null

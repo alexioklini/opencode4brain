@@ -15,6 +15,9 @@
 // own, Brain Setup 0.33.4): a chat there has only its helper and results folders and the list.
 // A script that builds a path at run time can still get round it – the operating system is the
 // wall, this is the agent's own rule.
+// »Wissen« is never affected: the collections the chat uses (pages and sources, asked from
+// wiki.py), the collections' own program wiki.py, and the runs that build knowledge (Brain Setup
+// gives them {external_directory, "*", allow}).
 // Plain script without imports or exports: build.mjs inlines it after zugang.js and konfig.js,
 // whose helpers it uses.
 
@@ -86,6 +89,11 @@ function ordPlaces({ place, rules, fixed, home, real }) {
   const noProject = !directory || dirSame === homeDir || dirSame === "/" || /^[a-z]:\/?$/.test(dirSame)
   if (directory && !noProject) write.push(...norm(directory))
   for (const dir of [place && place.work, place && place.out, ...((place && place.extra) || [])]) if (dir) write.push(...norm(dir))
+  // »Wissen«: the collections the chat uses – their pages (written where the collection may be
+  // written) and the files they are made from (operator's decision 2026-12-17: the folder lock
+  // has no effect on building and using knowledge)
+  for (const dir of (place && place.wissen && place.wissen.write) || []) write.push(...norm(dir))
+  for (const dir of (place && place.wissen && place.wissen.read) || []) read.push(...norm(dir))
   const readFlat = []
   const writeFlat = []
   for (const [dir] of added) {
@@ -187,6 +195,8 @@ function ordReason(tool, args, places, base, vars, real, exists) {
   for (const segment of command.split(/&&|\|\||[;\n|]/)) {
     const cdMatch = /^\s*(?:cd|pushd|set-location|sl)\s+(?:"([^"]+)"|'([^']+)'|([^"'\s;|&]+))/i.exec(segment)
     const cd = cdMatch ? [cdMatch[0], cdMatch[1] || cdMatch[2] || cdMatch[3]] : null
+    // »Wissen«: the collections' own program builds and reads them wherever they lie
+    if (/(^|[\\/\s"'])wiki(_cmd)?\.py(["'\s]|$)/i.test(segment)) { if (cd) at = full(cd[1], at); continue }
     const words = ordWords(segment, at, known).filter(isPath)
     for (const path of words) if (!may(path, false)) return refuse(path, false)
     if (!code) {
