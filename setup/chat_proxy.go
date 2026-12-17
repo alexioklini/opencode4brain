@@ -11,7 +11,9 @@ package main
 //   - every page gets embed.css and embed.js: they hide opencode's tab bar, so that only the
 //     session is left, and let the app's list open a session without loading the page anew;
 //   - /__brain/board, board.js and board.css let embed.js draw a view in place of its block
-//     (board_inline.go, way A).
+//     (board_inline.go, way A);
+//   - no key of the language models reaches the page: JSON answers and events are filtered
+//     (chat_filter.go).
 
 import (
 	"bytes"
@@ -202,6 +204,10 @@ const thinkingScript = `function brainThinking(show){try{var K="settings.v3",s=J
 // inject adds the app's stylesheet and script to every page of the interface.
 func (p *chatProxy) inject(res *http.Response) error {
 	res.Header.Del("X-Frame-Options")
+	// no key of the language models reaches the page (chat_filter.go)
+	if err := filterSecrets(res); err != nil {
+		return err
+	}
 	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") || res.Header.Get("Content-Encoding") != "" {
 		return nil
 	}
