@@ -72,6 +72,30 @@ static char *brainChoose(void *window, int folder) {
 	if ([NSThread isMainThread]) show(); else dispatch_sync(dispatch_get_main_queue(), show);
 	return result;
 }
+// The file dialog of <input type=file> (»+« in the chat view): webview_go hands the web view an
+// autoreleased UI delegate, WKWebView keeps it only weakly – it is gone before the first click
+// and the »+« opened nothing (mac-test, Beta 193). This delegate is kept for good.
+@interface BrainUIDelegate : NSObject <WKUIDelegate>
+@end
+@implementation BrainUIDelegate
+- (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))completionHandler {
+	NSOpenPanel *panel = [NSOpenPanel openPanel];
+	panel.canChooseFiles = YES;
+	panel.canChooseDirectories = parameters.allowsDirectories;
+	panel.allowsMultipleSelection = parameters.allowsMultipleSelection;
+	[panel beginSheetModalForWindow:webView.window completionHandler:^(NSModalResponse r) {
+		completionHandler(r == NSModalResponseOK ? panel.URLs : nil);
+	}];
+}
+@end
+static BrainUIDelegate *brainUI;
+static void brainKeepUI(void *window) {
+	NSView *view = ((NSWindow *)window).contentView;
+	if (![view isKindOfClass:[WKWebView class]]) return;
+	if (!brainUI) brainUI = [[BrainUIDelegate alloc] init];
+	((WKWebView *)view).UIDelegate = brainUI;
+}
 // The print dialog for the page (»Herunterladen – Als PDF«): WKWebView does nothing on
 // window.print(), so the window asks the web view for its print operation and runs it as a sheet
 // of the window; the dialog has »Als PDF sichern«. The page prints with its print rules (app.css).
@@ -143,6 +167,7 @@ func runWindow(e *env, url string) int {
 	})
 	w.Dispatch(func() {
 		C.brainSetupMenu()
+		C.brainKeepUI(w.Window())
 		C.brainFocus(w.Window())
 	})
 	w.Navigate(url)
