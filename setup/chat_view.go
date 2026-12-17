@@ -1,0 +1,81 @@
+package main
+
+// The app's own chat view (ui/chatview.html, chatview.js, chatview.css, chatmd.js): in place of
+// opencode's web interface, the frame shows a page of the app that talks to the opencode service
+// over its API (/api/…, events from /api/event) through the same proxy – the password stays in
+// the proxy, the keys are filtered (chat_filter.go). It works the same with opencode 2.5.1 and
+// 2.6.x (whose own web interface needs WebAssembly JSPI, which the window does not have).
+//
+// Which one the window shows: the device's choice (settings.json chatFrontend), else the
+// manifest's (chatFrontend), else opencode's.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+const (
+	frontendOwn      = "eigen"
+	frontendOpencode = "opencode"
+)
+
+// chatFrontend: "eigen" or "opencode".
+func (a *appServer) chatFrontend() string {
+	if f := a.base.loadSettings().ChatFrontend; f == frontendOwn || f == frontendOpencode {
+		return f
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.status != nil && a.status.manifest != nil && a.status.manifest.ChatFrontend == frontendOwn {
+		return frontendOwn
+	}
+	return frontendOpencode
+}
+
+// chatPage: /__brain/chat – the page of the chat view, with what it needs to know written in.
+func (p *chatProxy) chatPage(w http.ResponseWriter, r *http.Request) {
+	data, err := uiFiles.ReadFile("ui/chatview.html")
+	if err != nil {
+		http.Error(w, "unbekannt", 404)
+		return
+	}
+	set := p.a.base.loadSettings()
+	scheme := set.theme()
+	order, _ := json.Marshal(modelOrder(p.a.base.configFile()))
+	if string(order) == "null" {
+		order = []byte("[]")
+	}
+	conf, _ := json.Marshal(map[string]any{
+		"parent":   fmt.Sprintf("http://127.0.0.1:%d", p.a.port),
+		"order":    json.RawMessage(order),
+		"thinking": set.thinkingMode(),
+		"scheme":   scheme,
+	})
+	// </script> cannot occur in JSON from json.Marshal (it writes < as <)
+	data = bytes.ReplaceAll(data, []byte("{{CONFIG}}"), conf)
+	data = bytes.ReplaceAll(data, []byte("{{SCHEME}}"), []byte(htmlEscape(scheme)))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors http://127.0.0.1:*")
+	w.Write(data)
+}
+
+// chatAsset: the chat view's own files (behind the cookie, like the page).
+func (p *chatProxy) chatAsset(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/__brain/")
+	data, err := uiFiles.ReadFile("ui/" + name)
+	if err != nil {
+		http.Error(w, "unbekannt", 404)
+		return
+	}
+	if strings.HasSuffix(name, ".css") {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	} else {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(data)
+}

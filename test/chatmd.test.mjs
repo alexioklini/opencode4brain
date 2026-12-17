@@ -1,0 +1,49 @@
+// The Markdown of the app's own chat view (setup/ui/chatmd.js): safe, and the boundary for streaming.
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import vm from "node:vm"
+
+const ctx = { window: {} }
+vm.runInNewContext(fs.readFileSync(new URL("../setup/ui/chatmd.js", import.meta.url), "utf8"), ctx)
+const md = ctx.window.brainMarkdown
+
+test("nothing of the model's text becomes markup or a live link", () => {
+  const html = md.render('<script>alert(1)</script> <img src=x onerror=alert(1)> [x](javascript:alert(1)) "q"')
+  assert.ok(!html.includes("<script"))
+  assert.ok(!html.includes("<img"))
+  assert.ok(!/\shref="javascript/i.test(html))
+  assert.match(html, /data-href="javascript:/) // chatview.js refuses it on a click
+})
+
+test("headings, emphasis, code, lists, tables, quotes", () => {
+  const html = md.render("# T\n\n**f** *k* `a|b` snake_case_name\n\n- a\n- b\n  - c\n\n3. x\n4. y\n\n| A | B |\n|---|--:|\n| 1 | `x|y` |\n\n> z\n\n- [x] done")
+  for (const s of ["<h1>T</h1>", "<strong>f</strong>", "<em>k</em>", "<code>a|b</code>", "snake_case_name", "<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>",
+    '<ol start="3">', '<th style="text-align:right">B</th>', "<code>x|y</code>", "<blockquote>", 'type="checkbox" disabled checked'])
+    assert.ok(html.includes(s), s + " in " + html)
+})
+
+test("a code block keeps its text; brain-ansicht becomes a place for a view", () => {
+  assert.match(md.render("```python\nprint('<x>')\n```"), /<code class="language-python">print\(&#39;&lt;x&gt;&#39;\)|<code class="language-python">print\('&lt;x&gt;'\)/)
+  const v = md.render('```brain-ansicht\n{"a":1}\n```')
+  assert.match(v, /class="cv-bv" data-closed="1" data-text="\{&quot;a&quot;:1\}"/)
+  assert.match(md.render("```brain-ansicht\n{\"a\":"), /data-closed=""/)
+})
+
+test("links: addresses and paths go into data-href", () => {
+  const html = md.render("siehe https://example.com/a. und [Bericht](/Users/a/B.docx) und <mailto:x@y.de>")
+  assert.ok(html.includes('data-href="https://example.com/a"'))
+  assert.ok(html.includes('data-href="/Users/a/B.docx"'))
+  assert.ok(html.includes('data-href="mailto:x@y.de"'))
+})
+
+test("safeBoundary: after a finished block, never inside code or between list items", () => {
+  assert.equal(md.safeBoundary("abc\n\ndef"), 5)
+  assert.equal(md.safeBoundary("```\nx\n\ny"), 0)
+  assert.equal(md.safeBoundary("- a\n\n- b\n"), 0)
+  assert.equal(md.safeBoundary("```\nx\n```\nmehr"), 10)
+  // drawing piece by piece gives the same as drawing at once for whole blocks
+  const text = "# A\n\nEins\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nZwei"
+  const b = md.safeBoundary(text)
+  assert.equal(md.render(text.slice(0, b)) + md.render(text.slice(b)), md.render(text))
+})

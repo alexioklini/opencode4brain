@@ -506,7 +506,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
 		case "chat":
 			// Where the chat on the right is shown.
-			answer(w, 200, map[string]string{"base": a.proxy.origin(), "key": a.proxy.serverKey()})
+			answer(w, 200, map[string]string{"base": a.proxy.origin(), "key": a.proxy.serverKey(), "frontend": a.chatFrontend()})
 		case "op":
 			a.mu.Lock()
 			op := a.op
@@ -635,6 +635,20 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]string{"mode": set.thinkingMode()})
+		return
+	case "chatfrontend":
+		// Who draws the chat (chat_view.go): the user's own choice, as the look; "" = the manifest's.
+		if req.What != frontendOwn && req.What != frontendOpencode && req.What != "" {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		set := a.base.loadSettings()
+		set.ChatFrontend = req.What
+		if err := a.base.saveSettings(set); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, map[string]string{"frontend": a.chatFrontend()})
 		return
 	case "piichat":
 		// The PII mode of new chats: the user's own choice, as the look.

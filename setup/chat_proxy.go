@@ -88,6 +88,13 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// a view in place of its block (board_inline.go, way A)
 		p.inlineBoard(w, r)
 		return
+	case "/__brain/chat":
+		// the app's own chat view (chat_view.go)
+		p.chatPage(w, r)
+		return
+	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js":
+		p.chatAsset(w, r)
+		return
 	case "/__brain/board.js", "/__brain/board.css":
 		// the renderer of the plugin opencode-ansichten, as /board/ for the window (app_board.go)
 		r2 := r.Clone(r.Context())

@@ -15,7 +15,7 @@ var state = { status: null, admin: null, adminUntil: 0, op: null, opWaiters: [],
   autos: null, autosError: '', agents: null, categories: [], runs: [], agentsError: '', local: null, edit: null,
   q: '', open: { auto: store('open.auto') === '1', agent: store('open.agent') === '1', wissen: store('open.wissen') === '1' },
   wissen: null, wissenError: '', wjobs: [], wd: null, wdError: '', wf: null, wnew: null, wchat: {},
-  frame: { base: '', key: '', ready: false, pending: '', session: '' }, fresh: '',
+  frame: { base: '', key: '', frontend: '', ready: false, pending: '', session: '' }, fresh: '',
   boards: null, bview: null, bsel: {}, btab: '', bpreview: undefined,
   faeh: { skills: null, connectors: null, error: {}, tab: {}, draft: null, events: null }, fchat: { skills: {}, connectors: {} },
   history: null, hist: { agent: '', state: '', trigger: '', scope: '', from: '', to: '', q: '', open: {} } };
@@ -265,6 +265,7 @@ function render() {
   if ($('autostart')) bindAdminSwitches();
   if ($('scheme-seg')) bindScheme();
   if ($('thinking-seg')) bindThinking();
+  if ($('frontend-seg')) bindFrontend();
   if ($('piichat-seg')) bindPiiChat();
   if ($('cl-period')) bindCleanup();
 }
@@ -1160,13 +1161,15 @@ function showChat(id) {
   var focus = !!state.view.focus;
   if (!f.base) {
     $('chat-cover').classList.remove('hidden');
-    api('GET', 'chat').then(function (info) { f.base = info.base; f.key = info.key; if (isView('chat')) showChat(state.view.id); })
+    api('GET', 'chat').then(function (info) { f.base = info.base; f.key = info.key; f.frontend = info.frontend || 'opencode'; if (isView('chat')) showChat(state.view.id); })
       .catch(function (e) { $('chat-cover').innerHTML = '<div class="muted">' + esc(e.message) + '</div>'; });
     return;
   }
   if (!frame.getAttribute('src')) {
     $('chat-cover').classList.remove('hidden');
-    frame.src = f.base + '/__brain/enter?t=' + encodeURIComponent(TOKEN) + '&to=' + encodeURIComponent('/server/' + f.key + '/session/' + encodeURIComponent(id));
+    // the app's own chat view (chat_view.go) or opencode's web interface
+    var to = f.frontend === 'eigen' ? '/__brain/chat?session=' + encodeURIComponent(id) : '/server/' + f.key + '/session/' + encodeURIComponent(id);
+    frame.src = f.base + '/__brain/enter?t=' + encodeURIComponent(TOKEN) + '&to=' + encodeURIComponent(to);
     f.pending = focus ? id : '';
     return;
   }
@@ -1193,7 +1196,34 @@ function schemeCard() {
     return '<button type="button" data-scheme="' + o[0] + '"' + (o[0] === p ? ' class="on"' : '') + '>' + o[1] + '</button>';
   }).join('') + '</div><h2>Denken im Chat</h2><div class="seg" id="thinking-seg">' + THINKING.map(function (o) {
     return '<button type="button" data-thinking="' + o[0] + '"' + (o[0] === t ? ' class="on"' : '') + '>' + o[1] + '</button>';
+  }).join('') + '</div><h2>Chat-Ansicht</h2><div class="seg" id="frontend-seg">' + FRONTENDS.map(function (o) {
+    return '<button type="button" data-frontend="' + o[0] + '"' + (o[0] === (state.frame.frontend || 'opencode') ? ' class="on"' : '') + '>' + o[1] + '</button>';
   }).join('') + '</div></section>';
+}
+
+// ---- who draws the chat: the app's own view or opencode's (chat_view.go) -----------------------
+var FRONTENDS = [['opencode', 'Standard'], ['eigen', 'Neu (schneller)']];
+function bindFrontend() {
+  if (!state.frame.frontend) {
+    api('GET', 'chat').then(function (info) {
+      state.frame.base = info.base; state.frame.key = info.key; state.frame.frontend = info.frontend || 'opencode';
+      Array.prototype.forEach.call($('frontend-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-frontend') === state.frame.frontend); });
+    }).catch(function () { /* stays */ });
+  }
+  Array.prototype.forEach.call($('frontend-seg').querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      var what = b.getAttribute('data-frontend');
+      api('POST', 'chatfrontend', { what: what }).then(function (res) {
+        var f = state.frame;
+        f.frontend = res.frontend || what;
+        // the frame starts anew with the other view at the next chat
+        f.ready = false; f.session = '';
+        $('chat-frame').src = 'about:blank';
+        $('chat-frame').removeAttribute('src');
+        Array.prototype.forEach.call($('frontend-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-frontend') === f.frontend); });
+      }).catch(function (e) { toast(e.message); });
+    };
+  });
 }
 
 // ---- the model's thinking in the chat: only the newest open (default), all open, all closed -----

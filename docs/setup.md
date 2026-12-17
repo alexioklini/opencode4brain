@@ -915,6 +915,43 @@ selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/ses
 Nach jedem opencode-Update ist zu prüfen, dass Reiterleiste (`#root > div > header`) und
 Adressen (`/server/<Schlüssel>/session/<id>`) noch stimmen.
 
+**Eigene Chat-Ansicht (Zweig `chat-eigenes-frontend`, noch in keiner Beta).** opencode 2.6.x ersetzt
+seine Web-Oberfläche durch Rune (WebAssembly mit JSPI; das Fenster der App hat das nicht, und
+`embed.js` greift dort nicht mehr). Darum kann der Rahmen statt opencodes Oberfläche eine eigene Seite
+der App zeigen: `/__brain/chat?session=<id>` (`chat_view.go`, `ui/chatview.html`, `ui/chatview.js`,
+`ui/chatview.css`, `ui/chatmd.js`), hinter demselben Cookie und Proxy. Sie spricht nur die API des
+Dienstes (`/api/session/…`, `/api/model`, `/api/agent`, `/api/config`, Ereignisse aus `/api/event`)
+und läuft unverändert mit 2.5.1 und 2.6.1. Der Proxy schreibt ihr die Adresse des Fensters, die
+Modellreihenfolge (`model_order.go`), »Denken im Chat« und die Darstellung in die Seite
+(`window.BRAIN_CHAT`); mit dem Fenster spricht sie dieselben Nachrichten wie `embed.js` (`ready`,
+`route`, `open`, `link`, `scheme`, `thinking`, `board-*`). Welche Ansicht der Rahmen zeigt:
+`chatFrontend` in `settings.json` (»Einstellungen → Darstellung → Chat-Ansicht«: »Standard« =
+`opencode`, »Neu (schneller)« = `eigen`), sonst `chatFrontend` des Manifests, sonst `opencode`;
+`GET /api/chat` meldet sie als `frontend`, `POST /api/chatfrontend {what}` setzt sie.
+
+Was sie zeigt: den Verlauf mit Markdown (Überschriften, Listen, Tabellen, Code mit »Kopieren«,
+Links), das Denken nach »Denken im Chat« (bei »Nur aktuelles aufgeklappt« offen nur, solange es
+läuft; von Hand Geöffnetes bleibt offen), jeden Werkzeugschritt als eine Zeile in Worten des Nutzers
+(»Datei gelesen notiz.txt«, »Befehl ausgeführt …«, »Rückfrage Blau«, »Unter-Agent …«; Einzelheiten
+erst beim Aufklappen), Freigaben (»Einmal erlauben«, »Immer erlauben«, »Ablehnen«) und Rückfragen
+(Auswahl, eigene Antwort, »Überspringen«) direkt unter ihrem Schritt, Ansichten (`brain-ansicht`)
+an ihrer Stelle über `/__brain/board`. Unten: Eingabe (Enter sendet, Umschalt+Enter neue Zeile,
+Esc hält an), Anhänge (bis 20 MB je Datei, auch per Ziehen und Einfügen), Agent und Modell (in der
+Reihenfolge des Manifests; Vorgabe ist das Modell des Chats). Links gehen wie bisher ans System,
+ein relativer Pfad als Datei im Ordner des Chats. Reißt der Ereignisstrom ab (Dienst-Neustart),
+verbindet sie sich mit wachsender Pause neu und holt den Stand nach.
+
+Schnell auch bei langen Chats: geladen werden die 60 neuesten Nachrichten, ältere beim Hochscrollen;
+eine Nachricht weit außer Sicht behält nur ihre Höhe; beim Streamen wird nur das unfertige Ende
+neu gezeichnet (`chatmd.js` `safeBoundary`), einmal je Bild. Gemessen (2026-12-17, Chat mit 500
+Nachrichten, Chrome headless): sichtbar nach ~50 ms (Rune 2.6.1 ~730 ms, 2.5.1 ~320 ms), 0,8 MB
+JS-Speicher (Rune 8 MB plus WebAssembly, 2.5.1 21–48 MB), Scrollen ohne Bild über 50 ms, Taste bis
+Bild beim Streamen im Mittel ~4,5 ms (Rune ~10 ms, 2.5.1 ~6,4 ms). Tests: `chat_view_test.go`,
+`test/chatmd.test.mjs`. Chat-Leiste (Ordner, PII-Schild, Fähigkeiten, Wissen, Feedback) und der
+PII-Prüfdialog bleiben im Fenster und sind unverändert. Offen vor einer Beta: Prüfung im echten
+Fenster (WKWebView, WebView2; bisher Chrome headless), Unter-Agenten, Rückfragen mit mehreren Fragen,
+Ansichten live, Vorschau angehängter Bilder, Eintrag in `neuigkeiten.json`, VM-Abnahme.
+
 **PII-Prüfung im Chat (seit 0.12.0).** Die Web-Oberfläche lädt keine Plugin-Oberflächen (das tut
 nur die Desktop-App, über ihren eigenen Hauptprozess). Bis 0.11.6 hat deshalb im Chat der App
 niemand eine PII-Prüfung übernommen: Neue Funde wurden nach 2 Sekunden ohne Rückfrage gedeckt
