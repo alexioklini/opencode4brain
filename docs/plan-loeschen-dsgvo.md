@@ -524,7 +524,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
    Frage war – **Datenschutz-Löschung im Chat:** ganzen Chat löschen (einfach, sicher) oder nur die Nachrichten
    mit Treffern (opencode kann einzelne Nachrichten nur eingeschränkt löschen, Verlauf wird
    lückenhaft)? Vorschlag: ganzer Chat.
-3. **Kopie für die betroffene Person (Art. 15 Abs. 3):** Reicht der Fundstellen-Bericht, oder soll es
+3. **Entschieden 2026-12-17:** der Fundstellen-Bericht reicht, kein Schritt »Kopie anfordern«.
+   Frage war – **Kopie für die betroffene Person (Art. 15 Abs. 3):** Reicht der Fundstellen-Bericht, oder soll es
    einen dritten Schritt »Kopie anfordern« geben, bei dem die Geräte die gefundenen Stellen im
    Klartext an den Router schicken?
 4. **Aufbewahrung des Berichts** nach Abschluss (ohne Suchbegriffe): wie lange (Vorschlag 3 Jahre,
