@@ -102,6 +102,23 @@ Ergebnis: kurzer Abschnitt »Ergebnis Stufe 0« in diesem Plan; ohne vollständi
 keine Stufe 8 (sonst müsste Brain Setup direkt in die opencode-Datenbank schreiben – nur als
 letzter Ausweg, mit Versionsprüfung).
 
+### Ergebnis Stufe 0 (Teil 1, 17.12.2026, opencode 2.5.1, abgetrennter Datenordner auf dem Dev-Mac)
+
+- **Ablage eines Chats:** `session_v2` (Unter-Chat mit `parent_id`), `session_message`, `session_part`,
+  `instruction_state` (je Chat), `event_sequence` (`aggregate_id` = Chat). `event`, `blob` blieben
+  leer. **Zusätzlich** liegen Ausgaben von Shell-Befehlen als Dateien unter
+  `<Daten>/opencode/shell/<Projekt-Hash>/sh_<id>.out` – mit Inhalt (also auch PII); sie hängen nicht
+  am Chat, sondern am Shell-Aufruf. Muss Stufe 2 mit aufräumen (über die `callID`/Shell-Kennung der
+  Teile des Chats).
+- **Zwischenstände (snapshot):** In einem Ordner ohne Git entstehen keine; der Ordner `snapshot/` fehlt.
+  Für Git-Projekte noch zu prüfen.
+- **`opencode session export <id>`** schreibt `{info, messages}` – **nur den Chat selbst, ohne
+  Unter-Chats** (8 von 13 Nachrichten). Der Papierkorb muss jeden Unter-Chat eigens exportieren.
+- `pragma auto_vacuum = 0`, WAL: gelöschte Inhalte bleiben in freien Seiten, bis `VACUUM` läuft.
+- **Offen:** ob `session delete` Unter-Chats, `instruction_state`, `event_sequence` und die
+  Shell-Ausgaben mitnimmt, und ob danach Text in der Datei bleibt. Der Löschversuch im abgetrennten
+  Datenordner wurde von einer Sicherheitsprüfung angehalten und wartet auf die Freigabe des Betreibers.
+
 ## Stufe 1 – Ergebnisse je Chat vermerken (Plugin 0.28.0, 1 Tag)
 
 **Warum:** Heute weiß niemand, welche Ergebnisdatei welcher Chat erzeugt hat. Ohne das kann
