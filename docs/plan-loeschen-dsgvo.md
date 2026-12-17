@@ -154,6 +154,20 @@ Baustein für alle weiteren Stufen und zugleich sichtbar: neuer Menüpunkt am Ch
   »Löschen« / »Abbrechen«.
 - Läuft der Chat: »Dieser Chat arbeitet gerade. Bitte warten, bis er fertig ist.«
 
+**Archiv (Betreiber-Entscheidung 2026-12-17).** Heute setzt »Archivieren« nur `archived: true` an der
+Sitzung (`chat.go`, `chat/archive`): der Chat verschwindet aus der Liste, gelöscht wird nichts –
+Nachrichten, Unter-Chats, Arbeitsdateien und die PII-Zuordnungen im PII-Dienst bleiben, und im Fenster
+gibt es keinen Weg zurück. Deshalb in dieser Stufe:
+
+- Am Chat stehen »Archivieren« und »Löschen …« nebeneinander; »Archivieren« bekommt den Hinweis
+  »Der Chat wird nur ausgeblendet, nicht gelöscht.«
+- Neue Ansicht **»Archiv«** in der Chatliste (eigener Eintrag unten in der Seitenleiste): die
+  archivierten Chats mit Datum der letzten Benutzung, je Chat »Wiederherstellen« (`archived: false`)
+  und »Löschen …« (dieselbe Routine `chatLoeschen`), oben »Alle löschen …« mit Rückfrage.
+- Die Frist für das automatische Löschen (Stufe 3) gilt für archivierte Chats genauso; die Ansicht
+  »Archiv« sagt das in einer Zeile (»Archivierte Chats werden nach <Frist> ohne Benutzung gelöscht.«).
+- Eine DSGVO-Suche (Stufe 7) findet archivierte Chats mit; der Bericht nennt sie als »archiviert«.
+
 **Mac/Windows:** Windows: geöffnete Datei (Word hält sie) → Löschen scheitert → Datei bleibt, Meldung
 »1 Datei ist gerade geöffnet und blieb erhalten«; lange Pfade (`\\?\`); Groß/Klein egal. Mac:
 `~/Documents/opencode` liegt im geschützten Ordner »Dokumente« – der Update-Dienst (Stufe 3) braucht
