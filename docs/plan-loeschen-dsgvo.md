@@ -318,7 +318,9 @@ wie die Geräte.
   Auftragskanal mit Fake-Router.
 - Ausrollen über InfraScout auf den M4 (wie 1.10.x), Rückweg: alte Version, Kanal bleibt still.
 
-## Stufe 5 – Nutzer im Router löschen (Router 0.1.32x, 1,5–2 Tage)
+## Stufe 5 – Nutzer im Router löschen (Router 0.1.321, umgesetzt und auf dem M4 2026-12-17)
+
+**Umgesetzt:** `llm-router/router/nutzer_loeschen.py`, Seite »Nutzer« mit Lösch-Dialog und Liste »Gelöschte Nutzer«, Zugang für den PII-Dienst (`lrp-…`, nur als SHA-256 im Router, beim PII-Dienst als `PII_VAULT_ROUTER_TOKEN` in der launchd-Datei). Durchgehende Probe auf dem M4 mit einer Wegwerf-Person (Nr. 5, »von probe«): Auftrag nach 21 s abgeholt und beantwortet. Der Wunsch »auch auf den Geräten« wird vermerkt (`geraete_stand = geplant`); die Geräteaufträge selbst kommen mit Stufe 6.
 
 `router/users.py` `delete_user` wird zum Ablauf:
 
