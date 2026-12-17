@@ -17,6 +17,14 @@
         {
           "titel": "Zurück zur bisherigen Ansicht",
           "text": "Falls etwas fehlt: Unter Einstellungen → »Chat-Ansicht« wählen Sie »Bisherige«."
+        },
+        {
+          "titel": "Hinweise auch bei verdecktem Fenster",
+          "text": "War Brain Agent verdeckt, als alte Chats aufgeräumt wurden, sehen Sie den Hinweis jetzt, sobald Sie das Fenster wieder nach vorn holen."
+        },
+        {
+          "titel": "Datenschutz-Anfragen",
+          "text": "Sucht oder löscht Ihre Verwaltung für eine Datenschutz-Anfrage auf Ihrem Gerät, zeigt Brain Agent Ihnen das mit einem kurzen Hinweis an."
         }
       ]
     },
