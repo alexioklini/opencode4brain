@@ -256,8 +256,8 @@ func TestEvaluationInTheChat(t *testing.T) {
 		!strings.Contains(sent.Text, "A-1 | 1.200") || len([]rune(sent.Text)) > boardContextMax+200 {
 		t.Errorf("followup without a chat: %d %v\n%.300s", code, out, sent.Text)
 	}
-	if created != e.home {
-		t.Errorf("folder: %s", created)
+	if filepath.Dir(created) != e.chatsHome() {
+		t.Errorf("folder: %s (a folder of its own, not the personal folder)", created)
 	}
 	if code, _ := call("chat/followup", map[string]any{"key": "local:fehlt", "note": "x"}); code != 400 {
 		t.Errorf("unknown evaluation: %d", code)

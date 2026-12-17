@@ -420,20 +420,20 @@ func (e *env) chatTitles(ids []string) map[string]string {
 }
 
 // newChat opens an empty chat in the folder; the app shows it at once.
-func (a *appServer) newChat(dir string) (string, error) {
+func (a *appServer) newChat(dir string) (string, string, error) {
 	e := a.base
 	dir, err := e.workDir(dir)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var s ocSession
 	if err := e.oc("POST", "/api/session", map[string]any{"location": map[string]string{"directory": dir}}, &s); err != nil {
-		return "", err
+		return "", "", err
 	}
 	a.chat.mu.Lock()
 	a.chat.fresh[s.ID] = true
 	a.chat.mu.Unlock()
-	return s.ID, nil
+	return s.ID, dir, nil
 }
 
 // ---- an evaluation in the chat (docs/plan-ansichten.md, step 4.4b) -----------------------------
@@ -532,7 +532,16 @@ func (a *appServer) discardChat(id string) error {
 	if err := a.base.oc("GET", "/api/session/"+url.PathEscape(id)+"/message?limit=1", nil, &messages); err != nil || len(messages) > 0 {
 		return err
 	}
-	return a.base.oc("DELETE", "/api/session/"+url.PathEscape(id), nil, nil)
+	var s ocSession
+	_ = a.base.oc("GET", "/api/session/"+url.PathEscape(id), nil, &s)
+	if err := a.base.oc("DELETE", "/api/session/"+url.PathEscape(id), nil, nil); err != nil {
+		return err
+	}
+	// its own folder goes with it while nothing is in it (os.Remove leaves a full one)
+	if dir := s.dir(); dir != "" && filepath.Dir(dir) == a.base.chatsHome() {
+		_ = os.Remove(dir)
+	}
+	return nil
 }
 
 func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) {
@@ -540,9 +549,9 @@ func (a *appServer) chatAction(w http.ResponseWriter, path string, req request) 
 	var err error
 	switch path {
 	case "chat/new":
-		var id string
-		if id, err = a.newChat(req.Dir); err == nil {
-			answer(w, 200, map[string]string{"id": id})
+		var id, dir string
+		if id, dir, err = a.newChat(req.Dir); err == nil {
+			answer(w, 200, map[string]string{"id": id, "directory": dir})
 			return
 		}
 	case "chat/change", "chat/followup":

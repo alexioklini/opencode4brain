@@ -164,12 +164,13 @@ func TestNewChatIsDiscardedWhenLeftEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := srv.newChat("")
+	id, _, err := srv.newChat("")
 	if err != nil || id != "s-new" {
 		t.Fatalf("new chat: %q %v", id, err)
 	}
-	if len(f.created) != 1 || f.created[0] != d.home {
-		t.Errorf("an empty folder is the home folder: %v", f.created)
+	// no folder chosen: a new folder of its own, never the whole personal folder
+	if len(f.created) != 1 || filepath.Dir(f.created[0]) != filepath.Join(d.home, "Brain Agent", "Chats") || !isDir(f.created[0]) {
+		t.Errorf("an empty folder is a folder of the chat's own: %v", f.created)
 	}
 	// A chat the app did not open stays, whatever happens.
 	if err := srv.discardChat("s-idle"); err != nil || len(f.deleted) != 0 {

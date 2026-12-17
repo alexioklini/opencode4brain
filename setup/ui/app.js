@@ -115,7 +115,7 @@ function dayGroup(ms) {
 }
 function shortPath(dir) {
   var home = state.home || '';
-  if (!dir || dir === home) return 'Persönlicher Ordner';
+  if (!dir || dir === home) return 'Eigener Ordner je Chat';
   if (home && dir.indexOf(home) === 0) return '~' + dir.slice(home.length);
   return dir;
 }
@@ -463,7 +463,7 @@ function section(id, tileName, color, label, count, open) {
 function drawSide() {
   var html = '', searching = !!state.q.trim();
   html += '<div class="item menu-item new-chat' + (isView('home') ? ' on' : '') + '" data-new role="button" tabindex="0">' + tile('plus', 'brand') +
-    '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(lastPart(state.dir || state.home)) + '</span></span>' +
+    '<span class="item-main"><span class="item-title">Neuer Chat</span><span class="item-sub">in ' + esc(state.dir && state.dir !== state.home ? lastPart(state.dir) : 'eigenem Ordner') + '</span></span>' +
     '<button class="more-btn show" id="new-menu" title="Ordner wählen und weitere Möglichkeiten">' + icon('folder') + '</button></div>';
   html += meetingSide(); // »Besprechung mitschreiben« (besprechung.js)
 
@@ -966,11 +966,11 @@ function newChat() {
     // The remembered folder is gone (moved, deleted): the new chat starts in the personal folder.
     if (!dir) throw e;
     setDir('');
-    toast('Ordner nicht mehr da – der Chat beginnt im persönlichen Ordner');
+    toast('Ordner nicht mehr da – der Chat bekommt einen eigenen Ordner');
     return api('POST', 'chat/new', { dir: '' });
   }).then(function (res) {
     state.fresh = res.id;
-    if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: state.dir || state.home, updated: Date.now(), state: 'idle' });
+    if (state.chats) state.chats.unshift({ id: res.id, title: '', directory: res.directory || state.dir || state.home, updated: Date.now(), state: 'idle' });
     go({ kind: 'chat', id: res.id, focus: true });
     loadChats();
   }).catch(function (e) { toast(e.message); }).then(function () { newChat.busy = false; });
