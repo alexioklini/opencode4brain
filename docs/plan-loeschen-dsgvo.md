@@ -528,7 +528,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
    Frage war – **Kopie für die betroffene Person (Art. 15 Abs. 3):** Reicht der Fundstellen-Bericht, oder soll es
    einen dritten Schritt »Kopie anfordern« geben, bei dem die Geräte die gefundenen Stellen im
    Klartext an den Router schicken?
-4. **Aufbewahrung des Berichts** nach Abschluss (ohne Suchbegriffe): wie lange (Vorschlag 3 Jahre,
+4. **Entschieden 2026-12-17:** der Bericht bleibt 1 Monat, dann löscht ihn der Router; die Verwaltung kann ihn vorher von Hand löschen.
+   Frage war – **Aufbewahrung des Berichts** nach Abschluss (ohne Suchbegriffe): wie lange (Vorschlag 3 Jahre,
    Rechenschaftspflicht)?
 5. **Nutzer informieren:** Soll Brain Agent eine Suche bzw. Löschung auf dem Gerät anzeigen? Ist der
    Betriebsrat einzubinden?
