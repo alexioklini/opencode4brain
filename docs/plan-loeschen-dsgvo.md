@@ -556,5 +556,6 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 12. **Entschieden 2026-12-17:** die Zwischenstände eines Chats werden mit dem Chat gelöscht.
     Frage war – **opencode-Snapshots** (Stufe 0): abschalten, mit dem Chat räumen oder als bekannte Lücke im
     Bericht nennen?
-13. **Freigabe-Rahmen:** Ab Beta 181 nötig – soll dieser Plan als Ganzes freigegeben werden oder je
+13. **Entschieden 2026-12-17:** der Plan ist als Ganzes freigegeben; je Stufe Tests, Beta auf den VMs und ein Bericht.
+    Frage war – **Freigabe-Rahmen:** Ab Beta 181 nötig – soll dieser Plan als Ganzes freigegeben werden oder je
     Stufe?
