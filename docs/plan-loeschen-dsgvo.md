@@ -540,7 +540,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 7. **Entschieden 2026-12-17:** eigene Agenten werden gelöscht, an Team/alle gegebene bleiben ohne Namen.
    Frage war – **Agenten der gelöschten Person:** eigene Agenten löschen, an Team/alle gegebene bleiben (ohne
    Namen) – einverstanden?
-8. **Geräte beim Löschen einer Person:** Häkchen »auch auf seinen Geräten löschen« standardmäßig an
+8. **Entschieden 2026-12-17:** Häkchen »auch auf seinen Geräten löschen« vorab an; Ergebnisdokumente bleiben.
+   Frage war – **Geräte beim Löschen einer Person:** Häkchen »auch auf seinen Geräten löschen« standardmäßig an
    oder aus? Ergebnisdokumente mitlöschen?
 9. **Datenschutz-Löschung und Papierkorb:** endgültig (Vorschlag) – oder 7 Tage Papierkorb für
    Fehlbedienungen der Verwaltung?
