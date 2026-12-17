@@ -121,6 +121,8 @@ func writeBundleNote(bundle, version string) (string, error) {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key><string>de</string>
+	<key>CFBundleLocalizations</key><array><string>de</string></array>
 	<key>CFBundleName</key><string>%s</string>
 	<key>CFBundleDisplayName</key><string>%s</string>
 	<key>CFBundleIdentifier</key><string>%s</string>
