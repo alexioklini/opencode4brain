@@ -561,6 +561,9 @@ function bindSide() {
 // popup shows a menu below the button: [{label, icon, act, check, sep, danger}].
 function popup(anchor, items) {
   closePopup();
+  // the folder button above the chat is drawn anew while a dialog is open (the folder dialog):
+  // the menu goes to the button as it is now, not to the top left (mac-test, Beta 185)
+  if (anchor && !anchor.isConnected && anchor.id && $(anchor.id)) anchor = $(anchor.id);
   var m = document.createElement('div');
   m.className = 'popup';
   m.id = 'popup';
