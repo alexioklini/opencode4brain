@@ -1607,7 +1607,9 @@ function cleanupNotice(agent) {
   var n = agent && agent.notice;
   if (!n || n.kind !== 'cleanup' || !n.id || store('cleanup.seen') === n.id) return;
   store('cleanup.seen', n.id);
-  toast((n.title ? n.title + ': ' : '') + (n.message || ''), 12000);
+  var text = (n.title ? n.title + ': ' : '') + (n.message || '');
+  // A hidden or covered window would let the note run out unseen (mac-test, Beta 190): it waits.
+  if (document.hidden) state.cleanupToast = text; else toast(text, 12000);
   loadChats();
   if (isView('papierkorb')) loadBin();
 }
@@ -2462,7 +2464,11 @@ setInterval(function () { if (!document.hidden) loadChats(); }, 4000);
 setInterval(function () { if (!document.hidden) loadAutos(); }, 60000);
 // Handed-in agents and the stewards' list change at the router: looked at every minute.
 setInterval(function () { if (document.hidden) return; if (state.me) loadSubs(); if (isSteward()) loadManage(); }, 60000);
-document.addEventListener('visibilitychange', function () { if (!document.hidden) loadChats(); });
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  loadChats();
+  if (state.cleanupToast) { toast(state.cleanupToast, 12000); state.cleanupToast = ''; }
+});
 // The admin key runs out after a quarter of an hour: the admin page locks itself again.
 setInterval(function () {
   if (!state.admin || !$('overlay').classList.contains('hidden')) return;
