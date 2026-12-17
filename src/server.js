@@ -83,6 +83,7 @@ const plugin = {
     // On Windows with Git Bash the model is told how to write paths there (piiShellNote): the
     // same text every turn, to every model, also without the PII protection.
     const shellNote = options.shellNote === false ? "" : piiShellNote(piiPlatform())
+    const confidentialNote = options.confidentialNote === false ? "" : CONFIDENTIAL_NOTE
     // Paths told to the model: on Windows with `/`, which Git Bash, PowerShell and the file tools take.
     const shown = (file) => (process.platform === "win32" ? String(file).replace(/\\/g, "/") : String(file))
     // Stored login data is never read by the model's own tools (zugang.js), with or without the
@@ -204,9 +205,11 @@ const plugin = {
         await mailLock.check(name, input && input.input, directory, input && input.sessionID)
     }
     if (options.protect === false) {
-      if (shellNote) {
+      if (confidentialNote || shellNote) {
         await ctx.session.hook("context", (input) => {
-          if (Array.isArray(input.system)) input.system.push({ type: "text", text: shellNote })
+          if (!Array.isArray(input.system)) return
+          if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
+          if (shellNote) input.system.push({ type: "text", text: shellNote })
         })
       }
       await ctx.tool.hook("execute.before", async (input) => {
@@ -591,6 +594,7 @@ const plugin = {
     const check = protect(true)
     await ctx.session.hook("context", async (input) => {
       await check(input)
+      if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {
         const place = await folders(input.sessionID)

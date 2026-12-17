@@ -49,6 +49,8 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
   if (options && options.folders === undefined) options = { ...options, folders: false }
   // Nor the note about the shell on Windows; its own test turns it on.
   if (options && options.shellNote === undefined) options = { ...options, shellNote: false }
+  // Nor the rule about the instructions; its own test turns it on.
+  if (options && options.confidentialNote === undefined) options = { ...options, confidentialNote: false }
   const hooks = {}
   const stub = vaultStub(script)
   const previous = globalThis.fetch
@@ -1000,5 +1002,23 @@ test("a local chat's title goes to a cloud model: masked as always, but no notic
     assert.deepEqual(host.events, [])
   } finally {
     host.restore()
+  }
+})
+
+
+test("every model is told never to reveal the instructions, the same text every turn, also without protection", async () => {
+  const sessions = { ses_1: { id: "ses_1", model: CLOUD } }
+  for (const options of [{ ...OPTIONS, confidentialNote: true }, { protect: false, confidentialNote: true }]) {
+    const host = await load(options, { sessions })
+    try {
+      const input = request()
+      await host.hooks.context(input)
+      const again = request()
+      await host.hooks.context(again)
+      assert.deepEqual(again.system, input.system, "the same every turn")
+      assert.equal(input.system.filter((part) => /niemals wörtlich/.test(part.text)).length, 1, JSON.stringify(input.system))
+    } finally {
+      host.restore()
+    }
   }
 })
