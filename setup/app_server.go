@@ -637,7 +637,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, map[string]string{"mode": set.thinkingMode()})
 		return
 	case "chatfrontend":
-		// Who draws the chat (chat_view.go): the user's own choice, as the look; "" = the manifest's.
+		// Who draws the chat (chat_frontend.go): the user's own choice, as the look; "" = the manifest's.
 		if req.What != frontendOwn && req.What != frontendOpencode && req.What != "" {
 			fail(w, 400, "unbekannt")
 			return

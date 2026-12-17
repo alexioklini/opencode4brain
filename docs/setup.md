@@ -915,18 +915,18 @@ selbst liest der App-Dienst über die HTTP-Schnittstelle des Dienstes (`/api/ses
 Nach jedem opencode-Update ist zu prüfen, dass Reiterleiste (`#root > div > header`) und
 Adressen (`/server/<Schlüssel>/session/<id>`) noch stimmen.
 
-**Eigene Chat-Ansicht (Zweig `chat-eigenes-frontend`, noch in keiner Beta).** opencode 2.6.x ersetzt
+**Eigene Chat-Ansicht (ab 0.36.0; auf beta Vorgabe über `chatFrontend: "eigen"` im Manifest).** opencode 2.6.x ersetzt
 seine Web-Oberfläche durch Rune (WebAssembly mit JSPI; das Fenster der App hat das nicht, und
 `embed.js` greift dort nicht mehr). Darum kann der Rahmen statt opencodes Oberfläche eine eigene Seite
-der App zeigen: `/__brain/chat?session=<id>` (`chat_view.go`, `ui/chatview.html`, `ui/chatview.js`,
+der App zeigen: `/__brain/chat?session=<id>` (`chat_frontend.go`, `ui/chatview.html`, `ui/chatview.js`,
 `ui/chatview.css`, `ui/chatmd.js`), hinter demselben Cookie und Proxy. Sie spricht nur die API des
 Dienstes (`/api/session/…`, `/api/model`, `/api/agent`, `/api/config`, Ereignisse aus `/api/event`)
 und läuft unverändert mit 2.5.1 und 2.6.1. Der Proxy schreibt ihr die Adresse des Fensters, die
 Modellreihenfolge (`model_order.go`), »Denken im Chat« und die Darstellung in die Seite
 (`window.BRAIN_CHAT`); mit dem Fenster spricht sie dieselben Nachrichten wie `embed.js` (`ready`,
 `route`, `open`, `link`, `scheme`, `thinking`, `board-*`). Welche Ansicht der Rahmen zeigt:
-`chatFrontend` in `settings.json` (»Einstellungen → Darstellung → Chat-Ansicht«: »Standard« =
-`opencode`, »Neu (schneller)« = `eigen`), sonst `chatFrontend` des Manifests, sonst `opencode`;
+`chatFrontend` in `settings.json` (»Einstellungen → Darstellung → Chat-Ansicht«: »Neu« = `eigen`,
+»Bisherige« = `opencode`), sonst `chatFrontend` des Manifests, sonst `opencode`;
 `GET /api/chat` meldet sie als `frontend`, `POST /api/chatfrontend {what}` setzt sie.
 
 Was sie zeigt: den Verlauf mit Markdown (Überschriften, Listen, Tabellen, Code mit »Kopieren«,
@@ -934,8 +934,15 @@ Links), das Denken nach »Denken im Chat« (bei »Nur aktuelles aufgeklappt« of
 läuft; von Hand Geöffnetes bleibt offen), jeden Werkzeugschritt als eine Zeile in Worten des Nutzers
 (»Datei gelesen notiz.txt«, »Befehl ausgeführt …«, »Rückfrage Blau«, »Unter-Agent …«; Einzelheiten
 erst beim Aufklappen), Freigaben (»Einmal erlauben«, »Immer erlauben«, »Ablehnen«) und Rückfragen
-(Auswahl, eigene Antwort, »Überspringen«) direkt unter ihrem Schritt, Ansichten (`brain-ansicht`)
-an ihrer Stelle über `/__brain/board`. Unten: Eingabe (Enter sendet, Umschalt+Enter neue Zeile,
+(Auswahl, eigene Antwort, »Überspringen«) direkt unter ihrem Schritt – Formulare mit allen Feldarten
+von opencode: Text mit oder ohne Auswahl, Mehrfachauswahl (`multiselect`, Häkchen), Ja/Nein, Zahlen,
+Link; Vorgaben angehakt, Felder mit `when` erst bei passender Antwort, `hidden` weggelassen.
+Ansichten (`brain-ansicht`) an ihrer Stelle über `/__brain/board`, »Senden« geht wie bei `embed.js`
+als `brain-board-submit` ans Fenster. Bilder: Anhänge (eigene Nachricht, auch nach dem Neuladen –
+gespeichert als `data`+`mime`) und Bilder, die ein Schritt gelesen hat, klein im Chat, groß per Klick;
+in der Eingabe als kleines Bild am Anhang. Ein Unter-Agent zeigt aufgeklappt seinen Auftrag und sein
+Ergebnis (aus seiner Rückmeldung `synthetic`/`childID`), nicht die Notiz des Dienstes ans Modell;
+seine Rückmeldung steht als Zeile »Unter-Agent fertig · …« im Verlauf. Unten: Eingabe (Enter sendet, Umschalt+Enter neue Zeile,
 Esc hält an), Anhänge (bis 20 MB je Datei, auch per Ziehen und Einfügen), Agent und Modell (in der
 Reihenfolge des Manifests; Vorgabe ist das Modell des Chats). Links gehen wie bisher ans System,
 ein relativer Pfad als Datei im Ordner des Chats. Reißt der Ereignisstrom ab (Dienst-Neustart),

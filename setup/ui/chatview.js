@@ -1,4 +1,4 @@
-/* Brain-Agent chat: the app's own chat view (chat_view.go). It talks to the opencode service over
+/* Brain-Agent chat: the app's own chat view (chat_frontend.go). It talks to the opencode service over
    its API through the app's proxy (same origin; the proxy signs in and filters keys) and speaks the
    same messages with the app's window as embed.js did for opencode's own interface.
 
@@ -102,8 +102,36 @@
     if (m.type === 'user' || m.type === 'compaction') return true;
     if (m.type === 'assistant') return true;
     if (m.type === 'idle') return m.outcome && m.outcome !== 'succeeded';
+    if (m.type === 'synthetic') return !!(m.metadata && m.metadata.source === 'subagent');
     return false;
   }
+
+  // ---- pictures: attachments and pictures a step read, small in the chat, large on a click -----
+  // a file as an address: sent ones carry »uri«, stored ones »data« (base64) and »mime«
+  function fileUri(f) {
+    if (!f) return '';
+    if (f.uri) return String(f.uri);
+    return f.data && f.mime ? 'data:' + f.mime + ';base64,' + f.data : '';
+  }
+  function isPicture(uri) { return /^data:image\/(png|jpe?g|gif|webp);/i.test(String(uri || '')); }
+  function pictureHtml(uri, name) {
+    return '<img class="cv-img" src="' + esc(uri) + '" alt="' + esc(base(name || 'Bild')) + '" title="' + esc(base(name || '')) + '">';
+  }
+  document.addEventListener('click', function (ev) {
+    var img = ev.target.closest && ev.target.closest('img.cv-img');
+    if (img) img.classList.toggle('cv-img-big');
+  });
+
+  // the report of a sub-agent (its own message, »background-result«): only what it found
+  function subResult(childID) {
+    var found = '';
+    S.order.forEach(function (id) {
+      var m = S.msgs[id];
+      if (m && m.type === 'synthetic' && m.metadata && m.metadata.childID === childID) found = subText(m.text);
+    });
+    return found;
+  }
+  function subText(t) { return String(t || '').replace(/^\s*<background-result[^>]*>\s*/, '').replace(/\s*<\/background-result>\s*$/, '').trim(); }
 
   function drawAll() {
     var list = $('cv-list');
@@ -158,9 +186,17 @@
 
   function msgHtml(m) {
     if (m.type === 'user') {
-      var files = (m.files || []).map(function (f) { return '<span class="cv-file">' + esc(f.name || 'Anhang') + '</span>'; }).join('');
+      var files = (m.files || []).map(function (f) {
+        var u = fileUri(f);
+        return isPicture(u) ? pictureHtml(u, f.name) : '<span class="cv-file">' + esc(base(f.name) || 'Anhang') + '</span>';
+      }).join('');
       return '<div><div class="cv-bubble">' + esc(m.text || (m.payload && m.payload.text) || '') + '</div>' +
         (files ? '<div class="cv-files">' + files + '</div>' : '') + '</div>';
+    }
+    if (m.type === 'synthetic') {
+      var md0 = m.metadata || {}, ok = md0.state === 'completed';
+      return '<div class="cv-note' + (ok || md0.state === 'running' ? '' : ' cv-bad') + '">Unter-Agent ' + (ok ? 'fertig' : md0.state === 'running' ? 'meldet sich' : 'beendet') +
+        (m.description ? ' · ' + esc(short(m.description, 80)) : '') + '</div>';
     }
     if (m.type === 'compaction') return '<div class="cv-note">Ältere Nachrichten wurden zusammengefasst</div>';
     if (m.type === 'idle') {
@@ -264,16 +300,35 @@
   function toolBody(d) {
     var p = partOf(d.getAttribute('data-k')), body = d.querySelector('.cv-tool-body');
     if (!p || !body) return;
-    var inp = (p.state && p.state.input) || {}, out = '';
-    var text = ((p.state && p.state.content) || []).map(function (c) { return c && c.type === 'text' ? c.text : ''; }).join('\n');
+    var inp = (p.state && p.state.input) || {}, meta = (p.state && p.state.metadata) || {}, out = '';
+    var content = (p.state && p.state.content) || [];
+    var text = content.map(function (c) { return c && c.type === 'text' ? c.text : ''; }).join('\n');
+    var pics = content.filter(function (c) { return c && c.type === 'file' && isPicture(fileUri(c)); });
     if (p.name === 'task' || p.name === 'subagent' || p.name === 'agent') {
+      // the job and what came back – not the service's note to the model (»working in the background …«)
       out += '<div class="cv-sub">' + esc(short(inp.prompt || inp.description || '', 600)) + '</div>';
+      var res = meta.sessionID ? subResult(meta.sessionID) : '';
+      out += res ? '<div class="cv-text">' + md.render(short2(res, 20000)) + '</div>' : '<div class="cv-sub cv-muted">Arbeitet noch …</div>';
+      body.innerHTML = out;
+      return;
+    } else if (p.name === 'question' && Array.isArray(inp.questions)) {
+      var ans = Array.isArray(meta.answers) ? meta.answers : [];
+      inp.questions.forEach(function (q, i) {
+        out += '<div class="cv-sub"><b>' + esc(q.header || q.question || '') + '</b>' + (q.header && q.question ? ' – ' + esc(q.question) : '') +
+          '<br>' + (ans[i] ? esc([].concat(ans[i]).join(', ')) : '<span class="cv-muted">keine Antwort</span>') + '</div>';
+      });
+      body.innerHTML = out || '<div class="cv-sub">Keine Einzelheiten</div>';
+      return;
+    } else if (p.name === 'read' && (inp.path || inp.filePath)) {
+      out += '<div class="cv-sub">' + esc(inp.path || inp.filePath) + '</div>';
+      if (pics.length) text = '';
     } else if (p.name === 'shell' || p.name === 'bash') {
       out += '<pre>' + esc(inp.command || '') + '</pre>';
     } else if (Object.keys(inp).length) {
       out += '<pre>' + esc(short2(JSON.stringify(inp, null, 2), 4000)) + '</pre>';
     }
     if (text) out += '<pre>' + esc(short2(text, 20000)) + '</pre>';
+    pics.forEach(function (c) { out += pictureHtml(fileUri(c), c.name); });
     body.innerHTML = out || '<div class="cv-sub">Keine Einzelheiten</div>';
   }
   function short2(s, n) { return s.length > n ? s.slice(0, n) + '\n…' : s; }
@@ -574,23 +629,67 @@
     };
   }
 
+  // formCard: every kind of field opencode's forms know – text (with choices: one of them),
+  // multiselect (several), yes/no, numbers, a link; defaults ticked, fields shown only »when« an
+  // earlier answer fits, hidden ones left out.
+  function fieldMulti(fl) { return fl.type === 'multiselect' || fl.type === 'array' || !!fl.multiple; }
   function formCard(card, f) {
+    var fields = (f.fields || []).filter(function (fl) { return !fl.hidden; });
     var html = '<h4>' + esc(f.title && f.title !== 'Questions' ? f.title : 'Rückfrage') + '</h4>';
-    (f.fields || []).forEach(function (fl, n) {
-      html += '<div class="cv-field" data-key="' + esc(fl.key) + '"><div class="cv-q">' + esc(fl.title || '') + '</div>' +
+    fields.forEach(function (fl, n) {
+      html += '<div class="cv-field" data-n="' + n + '"><div class="cv-q">' + esc(fl.title || '') + '</div>' +
         (fl.description && fl.description !== fl.title ? '<div class="cv-what">' + esc(fl.description) + '</div>' : '');
-      var multi = fl.type === 'array' || fl.multiple;
-      (fl.options || []).forEach(function (o, j) {
-        html += '<label class="cv-opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="f' + n + '" value="' + esc(o.value) + '"' + (j === 0 && !multi ? '' : '') + '><span>' +
+      if (fl.type === 'external') {
+        html += '<a class="cv-btn" href="' + esc(fl.url || '') + '" target="_blank" rel="noopener">Öffnen</a></div>';
+        return;
+      }
+      var multi = fieldMulti(fl), opts = fl.options || [];
+      if (fl.type === 'boolean') opts = [{ value: 'true', label: 'Ja' }, { value: 'false', label: 'Nein' }];
+      var def = fl.default === undefined ? [] : [].concat(fl.default).map(String);
+      opts.forEach(function (o) {
+        html += '<label class="cv-opt"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="f' + n + '" value="' + esc(o.value) + '"' +
+          (def.indexOf(String(o.value)) >= 0 ? ' checked' : '') + '><span>' +
           esc(o.label || o.value) + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span></label>';
       });
-      if (fl.custom || !(fl.options || []).length) {
-        html += '<input class="cv-input" type="text" data-own="1" placeholder="' + ((fl.options || []).length ? 'Eigene Antwort' : 'Antwort') + '">';
+      if (fl.type === 'number' || fl.type === 'integer') {
+        html += '<input class="cv-input" type="number" data-own="1"' + (fl.type === 'integer' ? ' step="1"' : ' step="any"') +
+          (typeof fl.minimum === 'number' ? ' min="' + fl.minimum + '"' : '') + (typeof fl.maximum === 'number' ? ' max="' + fl.maximum + '"' : '') +
+          (typeof fl.default === 'number' ? ' value="' + fl.default + '"' : '') + ' placeholder="Zahl">';
+      } else if (fl.type !== 'boolean' && (fl.custom || !opts.length)) {
+        html += '<input class="cv-input" type="text" data-own="1" placeholder="' + (opts.length ? 'Eigene Antwort' : esc(fl.placeholder || 'Antwort')) + '"' +
+          (!opts.length && typeof fl.default === 'string' ? ' value="' + esc(fl.default) + '"' : '') + '>';
       }
       html += '</div>';
     });
     html += '<div class="cv-row"><button type="button" class="cv-btn cv-primary" data-a="send">Antworten</button><button type="button" class="cv-btn" data-a="skip">Überspringen</button></div>';
     card.innerHTML = html;
+    var boxes = card.querySelectorAll('.cv-field');
+    function value(n) {
+      var fl = fields[n], box = boxes[n], own = box.querySelector('[data-own]'), multi = fieldMulti(fl);
+      if (fl.type === 'external') return undefined;
+      var picked = Array.prototype.filter.call(box.querySelectorAll('input[name="f' + n + '"]'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+      if (fl.type === 'number' || fl.type === 'integer') {
+        if (!own || own.value.trim() === '') return undefined;
+        var num = Number(own.value);
+        return isFinite(num) ? (fl.type === 'integer' ? Math.round(num) : num) : undefined;
+      }
+      if (fl.type === 'boolean') return picked.length ? picked[0] === 'true' : undefined;
+      if (own && own.value.trim()) picked = multi ? picked.concat([own.value.trim()]) : [own.value.trim()];
+      if (!picked.length) return undefined;
+      return multi ? picked : picked[0];
+    }
+    function shownNow(n) {
+      return (fields[n].when || []).every(function (w) {
+        var at = -1;
+        fields.forEach(function (x, i) { if (x.key === w.key) at = i; });
+        var v = at >= 0 && at !== n ? value(at) : undefined;
+        var same = Array.isArray(v) ? v.map(String).indexOf(String(w.value)) >= 0 : String(v) === String(w.value);
+        return w.op === 'neq' ? !same : same;
+      });
+    }
+    function conditions() { fields.forEach(function (fl, n) { boxes[n].style.display = shownNow(n) ? '' : 'none'; }); }
+    card.onchange = conditions; card.oninput = conditions;
+    conditions();
     card.onclick = function (ev) {
       var b = ev.target.closest('button[data-a]');
       if (!b) return;
@@ -600,13 +699,12 @@
         return;
       }
       var answer = {}, missing = false;
-      (f.fields || []).forEach(function (fl, n) {
-        var box = card.querySelectorAll('.cv-field')[n], own = box.querySelector('[data-own]');
-        var picked = Array.prototype.filter.call(box.querySelectorAll('input[name="f' + n + '"]'), function (x) { return x.checked; }).map(function (x) { return x.value; });
-        var multi = fl.type === 'array' || fl.multiple;
-        if (own && own.value.trim()) picked = multi ? picked.concat([own.value.trim()]) : [own.value.trim()];
-        if (!picked.length) { missing = true; return; }
-        answer[fl.key] = multi ? picked : picked[0];
+      fields.forEach(function (fl, n) {
+        if (fl.type === 'external' || !shownNow(n)) return;
+        var v = value(n);
+        // a field counts as needed unless the form says otherwise (the question tool says nothing)
+        if (v === undefined || (Array.isArray(v) && !v.length && fl.required !== false)) { if (fl.required !== false) missing = true; return; }
+        answer[fl.key] = v;
       });
       if (missing) { banner('Bitte jede Frage beantworten'); return; }
       banner('');
@@ -840,7 +938,7 @@
   }
   function drawChips() {
     $('cv-chips').innerHTML = files.map(function (f, i) {
-      return '<span class="cv-chip">' + esc(f.name) + '<button type="button" data-i="' + i + '" aria-label="Entfernen">×</button></span>';
+      return '<span class="cv-chip">' + (isPicture(f.uri) ? '<img class="cv-chip-img" src="' + esc(f.uri) + '" alt="">' : '') + esc(f.name) + '<button type="button" data-i="' + i + '" aria-label="Entfernen">×</button></span>';
     }).join('');
   }
   $('cv-chips').onclick = function (ev) {

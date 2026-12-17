@@ -2,6 +2,7 @@
   "schema": 3,
   "serial": 190,
   "channel": "beta",
+  "chatFrontend": "eigen",
   "released": "2026-12-17",
   "setup": {
     "version": "0.35.3",

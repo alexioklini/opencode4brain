@@ -1167,7 +1167,7 @@ function showChat(id) {
   }
   if (!frame.getAttribute('src')) {
     $('chat-cover').classList.remove('hidden');
-    // the app's own chat view (chat_view.go) or opencode's web interface
+    // the app's own chat view (chat_frontend.go) or opencode's web interface
     var to = f.frontend === 'eigen' ? '/__brain/chat?session=' + encodeURIComponent(id) : '/server/' + f.key + '/session/' + encodeURIComponent(id);
     frame.src = f.base + '/__brain/enter?t=' + encodeURIComponent(TOKEN) + '&to=' + encodeURIComponent(to);
     f.pending = focus ? id : '';
@@ -1201,8 +1201,8 @@ function schemeCard() {
   }).join('') + '</div></section>';
 }
 
-// ---- who draws the chat: the app's own view or opencode's (chat_view.go) -----------------------
-var FRONTENDS = [['opencode', 'Standard'], ['eigen', 'Neu (schneller)']];
+// ---- who draws the chat: the app's own view or opencode's (chat_frontend.go) -----------------------
+var FRONTENDS = [['eigen', 'Neu'], ['opencode', 'Bisherige']];
 function bindFrontend() {
   if (!state.frame.frontend) {
     api('GET', 'chat').then(function (info) {

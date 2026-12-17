@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 191,
+      "datum": "2026-12-17",
+      "titel": "Neue Chat-Ansicht",
+      "punkte": [
+        {
+          "titel": "Chats öffnen sofort",
+          "text": "Der Chat rechts im Fenster ist neu gebaut: Er öffnet sich deutlich schneller, auch lange Chats, und bleibt beim Tippen flüssig, während die Antwort noch kommt."
+        },
+        {
+          "titel": "Übersichtlicher",
+          "text": "Jeder Arbeitsschritt steht als eine kurze Zeile im Chat, Einzelheiten sehen Sie per Klick. Rückfragen mit mehreren Fragen beantworten Sie in einem Formular, Bilder sehen Sie direkt im Chat."
+        },
+        {
+          "titel": "Zurück zur bisherigen Ansicht",
+          "text": "Falls etwas fehlt: Unter Einstellungen → »Chat-Ansicht« wählen Sie »Bisherige«."
+        }
+      ]
+    },
+    {
       "beta": 188,
       "datum": "2026-12-17",
       "titel": "Chatliste und Aufräumen verbessert",

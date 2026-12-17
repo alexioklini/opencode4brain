@@ -136,3 +136,10 @@ button { font: inherit; color: inherit; }
 .cv-menu button:hover, .cv-menu button.on { background: var(--soft); }
 .cv-banner { font-size: 12.5px; color: var(--warn); text-align: center; padding: 4px; }
 .cv-banner:empty { display: none; }
+
+/* pictures: attachments and pictures a step read */
+.cv-img { display: block; max-width: 220px; max-height: 160px; border-radius: 8px; border: 1px solid var(--line); margin: 6px 0; cursor: zoom-in; object-fit: contain; background: var(--card); }
+.cv-files .cv-img { margin: 0; }
+.cv-img.cv-img-big { max-width: 100%; max-height: none; cursor: zoom-out; }
+.cv-chip-img { width: 20px; height: 20px; object-fit: cover; border-radius: 4px; }
+.cv-muted { color: var(--muted); }

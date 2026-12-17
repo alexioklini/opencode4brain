@@ -89,7 +89,7 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.inlineBoard(w, r)
 		return
 	case "/__brain/chat":
-		// the app's own chat view (chat_view.go)
+		// the app's own chat view (chat_frontend.go)
 		p.chatPage(w, r)
 		return
 	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js":
