@@ -288,7 +288,9 @@ Manifest verkürzt die Frist drastisch → erst ankündigen (7 Tage), dann lösc
 **Tests:** Unit: Fristrechnung (Monate/Jahre kalendarisch), Vorrang Einstellung/Manifest/hoechstens,
 Pause-Schutz, Grenze 200, »Behalten«. UI-Test der Einstellungsseite (`ui_test.go`).
 
-## Stufe 4 – PII-Dienst: Person löschen, Suchen, Auftragskanal (PII-Dienst 1.11.0, 2 Tage)
+## Stufe 4 – PII-Dienst: Person löschen, Suchen, Auftragskanal (PII-Dienst 1.11.0, umgesetzt 2026-12-17)
+
+**Umgesetzt:** `pii_vault/datenschutz.py`, `pii_vault/auftraege.py`, Verwaltungsrouten `/v1/admin/erase-user/{id}` und `/v1/admin/search`, `vault_ctl.py erase-user|search`. Der Zwischenspeicher wird über `detections.findings` (Wert und Umgebung) durchsucht; das Protokoll enthält nie Werte und wird nur nach Personen-IDs durchsucht. Auftragsformat: `GET /v1/pii/auftraege` → `{"auftraege": [{id, art, nutzlast}]}`, Antwort `{stand: beantwortet|fehler, ergebnis, detail}`.
 
 Der Router ruft den PII-Dienst nie (Grundsatz). Darum **holt der PII-Dienst Aufträge beim Router ab**,
 wie die Geräte.

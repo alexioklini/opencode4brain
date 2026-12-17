@@ -93,6 +93,8 @@ def main() -> None:
     events.add_argument("--limit", type=int, default=50)
     for name in ("export", "findings", "delete-session"):
         sub.add_parser(name).add_argument("session_id")
+    sub.add_parser("erase-user").add_argument("user_id", type=int)
+    sub.add_parser("search").add_argument("terms", nargs="+")
     purge = sub.add_parser("purge")
     purge.add_argument("--days", type=int, default=30)
     decide = sub.add_parser("set-decision")
@@ -140,6 +142,10 @@ def main() -> None:
         out = request(args, "GET", f"/v1/sessions/{quote(args.session_id)}/{args.command}")
     elif args.command == "delete-session":
         out = request(args, "DELETE", f"/v1/sessions/{quote(args.session_id)}")
+    elif args.command == "erase-user":
+        out = request(args, "POST", f"/v1/admin/erase-user/{args.user_id}")
+    elif args.command == "search":
+        out = request(args, "POST", "/v1/admin/search", {"begriffe": args.terms})
     elif args.command == "purge":
         out = request(args, "POST", f"/v1/sessions/purge?older_than_days={args.days}")
     elif args.command == "set-decision":

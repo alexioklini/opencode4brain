@@ -1710,6 +1710,8 @@ class Engine:
             # should the chat still be in use, its next request is searched in full (1.8.1)
             db.execute("INSERT OR REPLACE INTO session_forgotten (session_id) VALUES (?)", (session_id,))
             db.execute("DELETE FROM session_seen WHERE session_id=?", (session_id,))
+            # its diary lines go at once (docs/plan-loeschen-dsgvo.md, stage 4), not with the purge
+            db.execute("DELETE FROM events WHERE session_id=?", (session_id,))
             self.store.commit()
             getattr(self, "_seen_days", {}).pop(session_id, None)
             self.vaults.pop(session_id, None)

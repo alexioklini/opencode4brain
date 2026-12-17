@@ -189,6 +189,9 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
 
     app = FastAPI(title="PII Vault", version=__version__, lifespan=lifespan)
     app.state.engine = engine
+    # jobs of the router: delete a person, data protection search and deletion (auftraege.py)
+    from .auftraege import start_from_env
+    app.state.jobs = start_from_env(engine) if os.environ.get("PII_VAULT_NO_JOBS") != "1" else None
     log = logging.getLogger("pii_vault")
     engine.store.event("service_started", version=__version__)
 
@@ -409,6 +412,19 @@ def create_app(engine: Engine | None = None, token: str | None = None, directory
         own(request, session_id)
         engine.delete_session(session_id)
         return {"status": "deleted", "session_id": session_id}
+
+    # Data protection without the router (vault_ctl.py erase-user / search), with the service's token.
+    @app.post("/v1/admin/erase-user/{user_id}", dependencies=admin)
+    def erase_user(user_id: int):
+        from . import datenschutz
+        return {"status": "ok", **datenschutz.erase_user(engine, user_id)}
+
+    @app.post("/v1/admin/search", dependencies=admin)
+    def search(body: dict):
+        from . import datenschutz
+        terms = body.get("begriffe") if isinstance(body, dict) else None
+        check(isinstance(terms, list) and all(isinstance(t, str) for t in terms), "begriffe: eine Liste von Texten")
+        return {"funde": datenschutz.search(engine, terms)}
 
     @app.post("/v1/sessions/purge", dependencies=admin)
     def purge(older_than_days: int = 30):

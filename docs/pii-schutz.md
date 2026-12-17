@@ -1623,6 +1623,7 @@ Der Dienst führt keine Nutzer. Personen, Teams und ihre Schlüssel verwaltet de
 - Die vorab geprüften Textstücke (Abschnitt 11) teilen sich alle; sie enthalten Funde, keine
   Zuordnung zu Chats.
 - Ohne `PII_VAULT_ROUTER_URL` öffnet nur der Verwaltungsschlüssel – der Stand vor 1.2.0.
+- **Datenschutz (ab Dienst 1.11.0):** Ein gelöschter Chat nimmt seine Protokollzeilen sofort mit. Eine Person lässt sich ganz löschen (`vault_ctl.py erase-user <id>` bzw. Auftrag des Routers): ihre Chats, ihre Entscheidungen und Spaltenregeln (ihre Stimmen); was aus Stimmen für Team oder alle abgeleitet war, wird ohne sie neu nachgerechnet (Betreiber-Entscheidung 2026-12-17). Die Datenschutz-Suche (`vault_ctl.py search …`) nennt Fundstellen mit Art, Chat, Besitzer, Datum und Trefferzahl je Begriff, nie den Wert.
 
 Der Verwaltungsschlüssel liegt auf dem M4 in `~/.pii-vault/token`. Übertragen wird er einmalig
 über `/pair`, das nur antwortet, solange auf dem M4 die Datei `~/.pii-vault/pairing` liegt, und
@@ -1898,6 +1899,7 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
 |---|---|---|
 | `PII_VAULT_HOME` | `~/.pii-vault` | Datenbank, Schlüssel, Logs |
 | `PII_VAULT_ROUTER_URL` | – (launchd-Datei: `http://127.0.0.1:8424`) | LLM-Router, der die Nutzer verwaltet; leer: nur der Verwaltungsschlüssel öffnet |
+| `PII_VAULT_ROUTER_TOKEN` | – | Schlüssel für Aufträge des Routers (Datenschutz, ab Dienst 1.11.0): Person löschen, Datenschutz-Suche und -Löschung; leer: keine Aufträge |
 | `PII_VAULT_IDENTITY_TTL` | 120 | Sekunden, die sich der Dienst eine Auskunft des Routers merkt |
 | `PII_VAULT_RISE_TEAM` | 2 | so viele Nutzer eines Teams machen aus einem Fehlalarm eine Regel für das Team; 0 = nie |
 | `PII_VAULT_RISE_ALL` | 2 | so viele Nutzer ohne gemeinsames Team machen daraus eine Regel für alle; 0 = nie |

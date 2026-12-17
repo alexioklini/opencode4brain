@@ -342,7 +342,19 @@ Details in German: [`../docs/pii-schutz.md`](../docs/pii-schutz.md), section 7.1
 | `GET /v1/stats` | counts and cache figures |
 
 `vault_ctl.py` wraps the admin routes (`events`, `stats`, `sessions`, `decisions`, `set-decision`, `reset-decision`,
-`export`, `delete-session`, `purge`).
+`export`, `delete-session`, `purge`, since 1.11.0 `erase-user <id>` and `search <term> …`).
+
+**Data protection (since 1.11.0, `pii_vault/datenschutz.py`, `pii_vault/auftraege.py`):**
+deleting a chat also deletes its diary lines at once. `POST /v1/admin/erase-user/{id}` deletes a
+person: all their chats, their decisions and column rules (their votes) – rules derived from the
+votes are worked out anew without them –, their row in `people` and the diary lines naming them.
+`POST /v1/admin/search {"begriffe": [...]}` lists where terms stand (values of chats, remembered
+decisions, the detection cache) with kind, chat, owner, date and hits per term – never the value;
+case, umlauts (ä = ae) and spaces do not count, a term with 6+ digits is also found by its digits.
+With `PII_VAULT_ROUTER_TOKEN` (the router's »Zugang für den PII-Dienst«) the service fetches jobs
+from the router every minute (`GET /v1/pii/auftraege`, answer `POST /v1/pii/auftraege/{id}`):
+`nutzer-loeschen`, `dsgvo-suche`, `dsgvo-loeschen` (with a check afterwards). Without the key nothing
+is fetched; a router without the channel (404) stays quiet.
 
 ## Web GUI
 
@@ -449,6 +461,8 @@ users; findings and the plan are in [`../docs/plan-last.md`](../docs/plan-last.m
 |---|---|---|
 | `PII_VAULT_HOME` | `~/.pii-vault` | database, token, logs |
 | `PII_VAULT_ROUTER_URL` | – (launchd file: `http://127.0.0.1:8424`) | LLM router that manages the users; empty: only the service's token opens |
+| `PII_VAULT_ROUTER_TOKEN` | – | key for the router's jobs (data protection, since 1.11.0); empty: no jobs fetched |
+| `PII_VAULT_JOBS_EVERY` | `60` | seconds between two asks for jobs |
 | `PII_VAULT_IDENTITY_TTL` | 120 | seconds an answer of the router is remembered |
 | `PII_VAULT_RISE_TEAM` / `PII_VAULT_RISE_ALL` | 2 / 2 | users of one team / users who share no team that make a false positive a rule for the team / for all; 0 = never |
 | `PII_VAULT_NO_RISE` | keys, DB access, IBAN, BIC, card, passport, social security and tax numbers | entity types whose false positives never rise |
