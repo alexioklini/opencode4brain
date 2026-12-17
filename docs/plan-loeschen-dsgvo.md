@@ -115,9 +115,14 @@ letzter Ausweg, mit Versionsprüfung).
 - **`opencode session export <id>`** schreibt `{info, messages}` – **nur den Chat selbst, ohne
   Unter-Chats** (8 von 13 Nachrichten). Der Papierkorb muss jeden Unter-Chat eigens exportieren.
 - `pragma auto_vacuum = 0`, WAL: gelöschte Inhalte bleiben in freien Seiten, bis `VACUUM` läuft.
-- **Offen:** ob `session delete` Unter-Chats, `instruction_state`, `event_sequence` und die
-  Shell-Ausgaben mitnimmt, und ob danach Text in der Datei bleibt. Der Löschversuch im abgetrennten
-  Datenordner wurde von einer Sicherheitsprüfung angehalten und wartet auf die Freigabe des Betreibers.
+- **`opencode session delete <id>`** (= `DELETE /api/session/{id}`, mit Freigabe des Betreibers im
+  abgetrennten Datenordner geprüft) löscht den Chat **mit seinen Unter-Chats** samt `session_message`,
+  `session_part`, `instruction_state` und `event_sequence`. **Nicht** gelöscht werden die
+  Shell-Ausgaben (`shell/…/sh_<id>.out`) – die räumt Stufe 2 selbst.
+- **Reste in der Datenbankdatei:** Text des gelöschten Chats stand danach noch in freien Seiten der
+  Datei (9 Treffer eines Dateinamens, 0 in den Tabellen); nach `VACUUM` (an einer Kopie geprüft) 0.
+  Für die Datenschutz-Löschung (Stufe 8) muss deshalb nach dem Löschen ein `VACUUM` laufen – nur
+  während opencode ruht (Update-Dienst, wie beim Update), sonst beim nächsten Neustart des Dienstes.
 
 ## Stufe 1 – Ergebnisse je Chat vermerken (Plugin 0.28.0, 1 Tag)
 
