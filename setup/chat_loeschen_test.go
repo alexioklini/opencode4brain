@@ -51,6 +51,8 @@ func newDeleteWorld(t *testing.T) *deleteWorld {
 			data(fmt.Sprintf(`{"id":"ses_chat","title":"Brief an Frau Muster","location":{"directory":%q}}`, w.chatDir))
 		case r.URL.Path == "/api/session/ses_kind" && r.Method == "GET":
 			data(`{"id":"ses_kind","parentID":"ses_chat"}`)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/session/ses_") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/api/session/"), "/"):
+			data(fmt.Sprintf(`{"id":%q}`, strings.TrimPrefix(r.URL.Path, "/api/session/")))
 		case strings.HasSuffix(r.URL.Path, "/message"):
 			data(`[{"info":{"role":"user"},"parts":[{"type":"text","text":"Hallo"}]}]`)
 		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/api/session/"):

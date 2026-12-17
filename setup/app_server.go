@@ -374,10 +374,11 @@ type request struct {
 	Values    map[string]string `json:"values"`
 	What      string            `json:"what"`
 	On        bool              `json:"on"`
-	Write     bool              `json:"write"`              // chat/folders: the folder may be written
-	Remove    bool              `json:"remove"`             // chat/folders: the folder goes
-	Flat      bool              `json:"flat"`               // chat/folders: without its subfolders
-	Delete    *chatDeleteHow    `json:"loeschen,omitempty"` // chat/delete: what goes with the chat
+	Write     bool              `json:"write"`                // chat/folders: the folder may be written
+	Remove    bool              `json:"remove"`               // chat/folders: the folder goes
+	Flat      bool              `json:"flat"`                 // chat/folders: without its subfolders
+	Delete    *chatDeleteHow    `json:"loeschen,omitempty"`   // chat/delete: what goes with the chat
+	Cleanup   *cleanupSet       `json:"aufraeumen,omitempty"` // cleanup: the user's choice
 	Desktop   *bool             `json:"desktop"`
 	Source    string            `json:"source"`
 	Channel   string            `json:"channel"`
@@ -605,6 +606,10 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]string{"theme": set.theme()})
+		return
+	case "cleanup", "chat/behalten", "chat/opened", "bin", "bin/restore", "bin/delete":
+		// Chats aufräumen and the wastebasket (aufraeumen.go): the user's own choice, no key.
+		a.cleanupCall(w, path, req)
 		return
 	case "thinking":
 		// The model's thinking in the chat – only the newest open, all open or all closed: the

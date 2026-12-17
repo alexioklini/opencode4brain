@@ -244,6 +244,11 @@ type settings struct {
 	// closed – those devices now get the new default (the operator's wish, 16.12.2026). Written into
 	// opencode's settings in the frame (chat_proxy.go).
 	Thinking string `json:"thinking,omitempty"`
+	// Chats aufräumen (aufraeumen.go): the period ("30d", "3m", "nie"; empty: the manifest's) and
+	// what goes with a chat ("loeschen"/"behalten"; empty: the manifest's).
+	ChatRetention string `json:"chatAufbewahrung,omitempty"`
+	ChatWork      string `json:"chatArbeitsdateien,omitempty"`
+	ChatResults   string `json:"chatErgebnisse,omitempty"`
 }
 
 // theme: "light", "dark" or "auto" (as the system).

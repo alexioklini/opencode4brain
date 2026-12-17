@@ -262,6 +262,7 @@ function render() {
   if ($('scheme-seg')) bindScheme();
   if ($('thinking-seg')) bindThinking();
   if ($('piichat-seg')) bindPiiChat();
+  if ($('cl-period')) bindCleanup();
 }
 
 var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['pill-err', 'Problem'], setup: ['pill-warn', 'Einrichten'], busy: ['pill-muted', '…'] };
@@ -270,6 +271,8 @@ function drawFoot() {
   $('side-foot').innerHTML =
     '<button class="item menu-item' + (state.view.kind === 'archiv' ? ' on' : '') + '" data-go="archiv">' + tile('archive', 'slate') +
       '<span class="item-main"><span class="item-title">Archiv</span></span></button>' +
+    '<button class="item menu-item' + (state.view.kind === 'papierkorb' ? ' on' : '') + '" data-go="papierkorb">' + tile('trash', 'slate') +
+      '<span class="item-main"><span class="item-title">Papierkorb</span></span></button>' +
     '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
       '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
     '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
@@ -421,6 +424,7 @@ function chatItem(c) {
   var sub = c.state === 'waiting' ? '<span class="text-warn">' + esc(c.ask || 'Wartet auf dich') + '</span>'
     : c.state === 'busy' ? '<span class="text-info">arbeitet …</span>'
     : c.state === 'failed' ? '<span class="text-err">' + esc(c.error || 'Fehlgeschlagen') + '</span>'
+    : c.due && !c.kept ? '<span class="text-warn">wird am ' + esc(new Date(c.due).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })) + ' gelöscht</span>'
     : (def ? esc(def.name) + ' · ' : '') + esc(lastPart(c.directory));
   return '<div class="item chat-item' + (isView('chat', c.id) ? ' on' : '') + (c.unread ? ' unread' : '') + '" data-chat="' + esc(c.id) + '" role="button" tabindex="0">' +
     '<span class="item-i">' + (def ? agentIcon(def, 26) : '<span class="chat-i">' + icon('chat') + '</span>') + (mark ? '<span class="mark ' + mark + '"></span>' : '') + '</span>' +
@@ -616,6 +620,7 @@ function openOutside(what) {
 }
 
 function chatMenu(anchor, id) {
+  loadCleanup();
   var c = (state.chats || []).filter(function (x) { return x.id === id; })[0];
   if (!c) return;
   popup(anchor, [
@@ -628,6 +633,12 @@ function chatMenu(anchor, id) {
         if (isView('chat', c.id)) go({ kind: 'home' });
       });
     } },
+    { label: c.kept ? 'Nicht mehr behalten' : 'Behalten (nicht automatisch löschen)', icon: 'check', act: function () {
+      api('POST', 'chat/behalten', { id: c.id, what: c.kept ? 'off' : 'on' }).then(function () {
+        toast(c.kept ? '„' + chatTitle(c) + '“ wird wieder aufgeräumt, wenn er lange nicht benutzt wird.' : '„' + chatTitle(c) + '“ wird nicht automatisch gelöscht.');
+        loadChats();
+      }).catch(function (e) { toast(e.message); });
+    } },
     { label: 'Löschen …', icon: 'trash', danger: true, act: function () {
       deleteChat(c, function () { if (isView('chat', c.id)) go({ kind: 'home' }); loadChats(); });
     } },
@@ -638,8 +649,8 @@ function chatMenu(anchor, id) {
 function deleteChat(c, after) {
   sheet('<div class="sheet-head"><div class="sheet-title">Chat löschen</div></div>' +
     '<div class="sheet-body"><p>„' + esc(chatTitle(c)) + '“ löschen? Er liegt danach noch 30 Tage im Papierkorb.</p>' +
-    '<label class="check-line"><input type="checkbox" id="del-work" checked><span>Arbeitsdateien des Chats mitlöschen</span></label>' +
-    '<label class="check-line"><input type="checkbox" id="del-results"><span>Ergebnisse des Chats mitlöschen (z. B. erstellte Dokumente)</span></label></div>' +
+    '<label class="check-line"><input type="checkbox" id="del-work"' + (cleanupState.rule && !cleanupState.rule.arbeitsdateien ? '' : ' checked') + '><span>Arbeitsdateien des Chats mitlöschen</span></label>' +
+    '<label class="check-line"><input type="checkbox" id="del-results"' + (cleanupState.rule && cleanupState.rule.ergebnisse ? ' checked' : '') + '><span>Ergebnisse des Chats mitlöschen (z. B. erstellte Dokumente)</span></label></div>' +
     '<div class="sheet-foot"><div class="right"><button class="btn" id="del-cancel">Abbrechen</button><button class="btn btn-danger" id="del-ok">Löschen</button></div></div>');
   $('del-cancel').onclick = closeSheet;
   $('del-ok').onclick = function () {
@@ -776,6 +787,7 @@ function drawPane() {
   else if (v.kind === 'connector') { $('main').innerHTML = connectorPage(v.id); bindConnector(v.id); }
   else if (v.kind === 'uebersetzungen') { $('main').innerHTML = uePage(); bindUe(); }
   else if (v.kind === 'besprechung') { $('main').innerHTML = meetingPage(); bindMeetingPage(); }
+  else if (v.kind === 'papierkorb') { state.bin = null; $('main').innerHTML = binPage(); loadBin(); }
   else if (v.kind === 'archiv') { state.archived = null; $('main').innerHTML = archivePage(); loadArchive(); }
   else { $('main').innerHTML = homePage(); bindPage(); }
 }
@@ -1128,6 +1140,7 @@ function chatFolderEdit(anchor, c, f) {
 }
 function showChat(id) {
   drawChatBar(id);
+  api('POST', 'chat/opened', { id: id }).catch(function () {});
   // The views of this chat in the panel beside it (boardchat.js).
   bchatDraw();
   bchatLoad(id);
@@ -1467,7 +1480,99 @@ function settingsView(s) {
     '<section class="card span2"><h2>Ist alles richtig eingerichtet?</h2><ul class="checks simple-checks">' + userChecks(s).map(function (c) {
       return '<li><span class="dot ' + (c[0] === true ? 'dot-ok' : c[0] === 'warn' ? 'dot-warn' : 'dot-err') + '">' +
         icon(c[0] === true ? 'check' : c[0] === 'warn' ? 'alert' : 'x') + '</span><span>' + esc(c[1]) + (c[2] ? '<div class="sub">' + esc(c[2]) + '</div>' : '') + '</span></li>';
-    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + schemeCard() + '</div>';
+    }).join('') + '</ul></section>' + costsCard(s) + piiChatCard() + cleanupCard() + schemeCard() + '</div>';
+}
+
+// »Chats aufräumen« (aufraeumen.go): after how long unused chats go, and what goes with them.
+var cleanupState = { rule: null, asked: 0 };
+var PERIODS = [['', 'wie von der Verwaltung vorgegeben'], ['7d', '1 Woche'], ['14d', '2 Wochen'], ['30d', '30 Tagen'], ['3m', '3 Monaten'], ['6m', '6 Monaten'], ['1y', '1 Jahr'], ['nie', 'Nie']];
+function periodWords(p) {
+  var m = /^(\d+)\s*(min|d|w|m|y)$/.exec(p || '');
+  if (!m) return 'nie';
+  var n = +m[1], u = { min: ['Minute', 'Minuten'], d: ['Tag', 'Tagen'], w: ['Woche', 'Wochen'], m: ['Monat', 'Monaten'], y: ['Jahr', 'Jahren'] }[m[2]];
+  return n + ' ' + (n === 1 ? u[0] : u[1]);
+}
+function loadCleanup() {
+  if (Date.now() - cleanupState.asked < 30000) return;
+  cleanupState.asked = Date.now();
+  api('POST', 'cleanup', {}).then(function (rule) {
+    cleanupState.rule = rule;
+    if (state.view.kind === 'settings' && $('cleanup-card')) $('cleanup-card').outerHTML = cleanupCard();
+    bindCleanup();
+  }).catch(function () {});
+}
+function cleanupCard() {
+  var r = cleanupState.rule;
+  if (!r) { loadCleanup(); return '<section class="card span2" id="cleanup-card"><h2>Chats aufräumen</h2><div class="muted">…</div></section>'; }
+  var fixed = r.festgelegt;
+  var cur = r.eigen ? (r.frist || 'nie') : '';
+  var options = PERIODS.filter(function (o) { return o[0] !== '' || r.vorgabe; }).slice();
+  if (cur && !options.some(function (o) { return o[0] === cur; })) options.push([cur, periodWords(cur)]);
+  var sel = '<select id="cl-period"' + (fixed ? ' disabled' : '') + '>' + options.map(function (o) {
+    var label = o[0] === '' ? 'nach ' + periodWords(r.vorgabe) + ' (Vorgabe)' : o[0] === 'nie' ? 'Nie' : 'nach ' + o[1];
+    return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }).join('') + '</select>';
+  return '<section class="card span2" id="cleanup-card"><h2>Chats aufräumen</h2>' +
+    '<div class="field"><label for="cl-period">Chats löschen, die nicht mehr benutzt wurden</label>' + sel + '</div>' +
+    '<div class="field"><label>Dabei auch löschen</label>' +
+    '<label class="check-line"><input type="checkbox" id="cl-work"' + (r.arbeitsdateien ? ' checked' : '') + (fixed ? ' disabled' : '') + '><span>Arbeitsdateien des Chats</span></label>' +
+    '<label class="check-line"><input type="checkbox" id="cl-results"' + (r.ergebnisse ? ' checked' : '') + (fixed ? ' disabled' : '') + '><span>Ergebnisse des Chats (z. B. erstellte Dokumente)</span></label></div>' +
+    '<div class="hint muted">' + (fixed ? 'Von Ihrer Verwaltung festgelegt: ' + (r.frist && r.frist !== 'nie' ? 'nach ' + periodWords(r.frist) + '. ' : 'nie. ') : '') +
+    'Gelöschte Chats liegen noch ' + (r.papierkorbTage || 30) + ' Tage im Papierkorb. Vor dem Löschen steht das Datum eine Woche lang in der Chatliste; »Behalten« im Menü des Chats hält ihn.</div></section>';
+}
+function bindCleanup() {
+  if (!$('cl-period')) return;
+  var send = function (body) {
+    api('POST', 'cleanup', { aufraeumen: body }).then(function (rule) { cleanupState.rule = rule; loadChats(); })
+      .catch(function (e) { toast(e.message); cleanupState.asked = 0; loadCleanup(); });
+  };
+  $('cl-period').onchange = function () { send({ frist: $('cl-period').value }); };
+  $('cl-work').onchange = function () { send({ arbeitsdateien: $('cl-work').checked }); };
+  $('cl-results').onchange = function () { send({ ergebnisse: $('cl-results').checked }); };
+}
+
+// ---- the wastebasket ---------------------------------------------------------------------------
+function binPage() {
+  var list = state.bin;
+  var rows = !list ? '<div class="loading"><div class="spinner"></div></div>' : !list.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :
+    '<div class="card list-card">' + list.map(function (x) {
+      var name = x.art === 'chat' ? (x.titel || 'Chat') : (x.orte || []).map(function (o) { return o.split('/').pop(); }).join(', ');
+      var sub = (x.art === 'chat' ? 'Chat' : 'Dateien') + ' · gelöscht am ' + new Date(x.zeit).toLocaleDateString('de-DE') +
+        (x.art !== 'chat' && x.orte && x.orte.length ? ' · aus ' + shortPath(x.orte[0].replace(/\/[^/]*$/, '')) : '');
+      return '<div class="list-row"><span class="list-main"><b>' + esc(name) + '</b><span class="muted">' + esc(sub) + '</span></span>' +
+        '<button class="btn" data-bin-back="' + esc(x.pfad) + '">Wiederherstellen</button>' +
+        '<button class="btn btn-danger" data-bin-del="' + esc(x.pfad) + '">Endgültig löschen</button></div>';
+    }).join('') + '</div>';
+  return pageHead('Papierkorb', 'Gelöschte Chats und Dateien liegen hier ' + ((cleanupState.rule && cleanupState.rule.papierkorbTage) || 30) + ' Tage.') + rows;
+}
+function loadBin() {
+  return api('POST', 'bin', {}).then(function (res) {
+    state.bin = (res && res.eintraege) || [];
+    if (state.view.kind === 'papierkorb') { $('main').innerHTML = binPage(); bindBin(); }
+  }).catch(function (e) { toast(e.message); });
+}
+function bindBin() {
+  var main = $('main');
+  main.querySelectorAll('[data-bin-back]').forEach(function (b) {
+    b.onclick = function () {
+      b.disabled = true;
+      api('POST', 'bin/restore', { key: b.dataset.binBack }).then(function (res) {
+        toast(res && res.chat ? 'Chat wiederhergestellt.' : 'Wiederhergestellt.');
+        loadChats(); loadBin();
+      }).catch(function (e) { b.disabled = false; toast(e.message); });
+    };
+  });
+  main.querySelectorAll('[data-bin-del]').forEach(function (b) {
+    b.onclick = function () {
+      sheet('<div class="sheet-head"><div class="sheet-title">Endgültig löschen</div></div>' +
+        '<div class="sheet-body"><p>Dieser Eintrag wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.</p></div>' +
+        '<div class="sheet-foot"><div class="right"><button class="btn" id="bin-cancel">Abbrechen</button><button class="btn btn-danger" id="bin-ok">Endgültig löschen</button></div></div>');
+      $('bin-cancel').onclick = closeSheet;
+      $('bin-ok').onclick = function () {
+        api('POST', 'bin/delete', { key: b.dataset.binDel }).then(function () { closeSheet(); loadBin(); }).catch(function (e) { toast(e.message); });
+      };
+    };
+  });
 }
 
 // »Aktualisieren« for everyone (since 0.32.1): the update service brings in the signed manifest, no

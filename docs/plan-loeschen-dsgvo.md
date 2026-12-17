@@ -210,7 +210,21 @@ dafür die Freigabe; Brain Setup ist mit eigenem Zertifikat signiert, die Freiga
 **Tests:** `chat_loeschen_test.go` mit Test-Dienst (wie `chat_test.go`): Sperren, Papierkorb-Inhalt,
 Ergebnis geändert → bleibt, PII offen → Wiederholung, Unter-Chats.
 
-## Stufe 3 – Chats automatisch löschen (Brain Setup 0.34.x + Manifest, 2–3 Tage)
+## Stufe 3 – Chats automatisch löschen (Brain Setup 0.35.0 + Manifest, umgesetzt 2026-12-17)
+
+**Umgesetzt:** `setup/aufraeumen.go`. Abweichend vom Vorschlag unten ein einziger Schutz statt
+Pause-Regel und »Frist verkürzt«: Ein Chat wird frühestens 7 Tage, nachdem er zum ersten Mal als
+»in 7 Tagen fällig« gesehen wurde, gelöscht (`aufraeumen.json` `noticed`) – das deckt ausgeschaltete
+Geräte, verkürzte Fristen und den ersten Tag mit Frist ab. Letzte Benutzung zusätzlich aus
+`chats-geoeffnet.json` (das Fenster vermerkt jedes Öffnen, Stufe 0: `time_viewed` fehlt bei
+`opencode run`). Papierkorb-Seite: Chats per `opencode session import` (am echten 2.5.1 geprüft:
+gleiche ID, alle Nachrichten), Dateien an ihren Ort, belegter Ort → »(wiederhergestellt)«.
+Testschalter nur auf Kanal beta: `~/.brain-setup/aufraeumen-test.json`
+`{"minuten": 2, "ankuendigung_minuten": 1}`. Manifest beta: `"aufbewahrung": {"chats": "30d",
+"arbeitsdateien": "loeschen", "ergebnisse": "behalten", "papierkorbTage": 30}`.
+**Noch offen:** opencode löscht die Shell-Ausgaben eines Chats nicht mit, und gelöschter Text
+bleibt bis `VACUUM` in freien Seiten der Datenbank (Stufe 0) – beides braucht einen Weg, der
+den laufenden Dienst nicht stört.
 
 **Manifest** (`setup/manifest.go`, neuer Block, `setup/channels/*.json`):
 

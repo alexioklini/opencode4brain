@@ -325,6 +325,19 @@ func (a *agent) turn() {
 			a.e.say("Spezialisierte Agenten: %v", err)
 		}
 	}
+	// Chats aufräumen: once a day, at a minute of this device's own, never during an update
+	if a.info.State != "updating" && a.m != nil {
+		c := a.e.loadCleanup()
+		next, err := time.Parse(time.RFC3339, c.Next)
+		if err != nil {
+			next = now.Add(10*time.Minute + spreadOffset(a.e.loadState().DeviceID, time.Hour))
+			c.Next = next.Format(time.RFC3339)
+			a.e.saveCleanup(c)
+		}
+		if !now.Before(next) {
+			a.cleanup(now)
+		}
+	}
 	if !now.Before(a.nextPII) {
 		a.nextPII = now.Add(time.Hour)
 		if exists(a.e.piiPendingFile()) {
@@ -527,6 +540,31 @@ func (a *agent) pending(m *manifest, set *settings, st *state) []string {
 		}
 	}
 	return list
+}
+
+// cleanup runs »Chats aufräumen« and tells the user in the chats what was done and what comes.
+func (a *agent) cleanup(now time.Time) {
+	step := 24 * time.Hour
+	if _, _, test := a.e.cleanupTest(); test {
+		step = time.Minute
+	}
+	deleted, soon, err := a.e.cleanup(a.m)
+	c := a.e.loadCleanup()
+	c.Next = now.Add(step).Format(time.RFC3339)
+	day := now.Format("2006-01-02")
+	switch {
+	case err != nil:
+		a.e.say("Chats aufräumen: %v", err)
+	case deleted > 0:
+		a.e.say("Chats aufräumen: %d Chats in den Papierkorb", deleted)
+		a.notice("cleanup", "cleanup-done-"+now.Format(time.RFC3339), "Chats aufgeräumt",
+			fmt.Sprintf("%d nicht mehr benutzte Chats liegen jetzt im Papierkorb (Brain Agent, unten »Papierkorb«).", deleted))
+	case len(soon) > 0 && c.Told != day:
+		c.Told = day
+		a.notice("cleanup", "cleanup-soon-"+day, "Chats werden aufgeräumt",
+			fmt.Sprintf("%d nicht mehr benutzte Chats werden in den nächsten Tagen gelöscht. In Brain Agent steht bei jedem das Datum; »Behalten« im Menü des Chats hält ihn.", len(soon)))
+	}
+	a.e.saveCleanup(c)
 }
 
 // running counts the chats running now; a service that does not answer has none.

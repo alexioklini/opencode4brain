@@ -77,16 +77,16 @@ func (e *env) readChatFiles(id string) chatFiles {
 	return c
 }
 
-// chatBusy: why the chat cannot go now ("" when it can).
-func (a *appServer) chatBusy(id string, sub []string) string {
+// chatBusy: why the chat cannot go now ("" when it can). runs: the specialised agents' runs.
+func (e *env) chatBusy(id string, sub []string, runs []agentRun) string {
 	var active map[string]json.RawMessage
-	_ = a.base.oc("GET", "/api/session/active", nil, &active)
+	_ = e.oc("GET", "/api/session/active", nil, &active)
 	for _, one := range append([]string{id}, sub...) {
 		if _, ok := active[one]; ok {
 			return "Dieser Chat arbeitet gerade. Bitte warten, bis er fertig ist."
 		}
 	}
-	for _, r := range a.allRuns() {
+	for _, r := range runs {
 		if r.SessionID == id && (r.State == "running" || r.State == "waiting") {
 			return "In diesem Chat läuft gerade eine KI-Applikation. Bitte warten, bis sie fertig ist."
 		}
@@ -94,9 +94,14 @@ func (a *appServer) chatBusy(id string, sub []string) string {
 	return ""
 }
 
-// deleteChat deletes the chat `id` as `how` says.
+// deleteChat deletes the chat `id` as `how` says (the window: its runs live and kept).
 func (a *appServer) deleteChat(id string, how chatDeleteHow) (chatDeleted, error) {
-	e := a.base
+	return a.base.deleteChat(id, how, a.allRuns())
+}
+
+// deleteChat deletes the chat `id` as `how` says; runs: the specialised agents' runs (the update
+// service has only those kept in runs.json).
+func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDeleted, error) {
 	var out chatDeleted
 	if !chatIDSafe.MatchString(id) {
 		return out, fmt.Errorf("unbekannter Chat")
@@ -107,7 +112,7 @@ func (a *appServer) deleteChat(id string, how chatDeleteHow) (chatDeleted, error
 	}
 	sub := e.subSessions(id)
 	out.Sub = len(sub)
-	if why := a.chatBusy(id, sub); why != "" {
+	if why := e.chatBusy(id, sub, runs); why != "" {
 		return out, fmt.Errorf("%s", why)
 	}
 	list := e.readChatFiles(id)
@@ -125,7 +130,7 @@ func (a *appServer) deleteChat(id string, how chatDeleteHow) (chatDeleted, error
 	}
 	// 2. the wastebasket first: what fails to be copied deletes nothing
 	if how.Bin {
-		bin, err := a.binChat(s, sub, works, results, how)
+		bin, err := e.binChat(s, sub, works, results, how)
 		if err != nil {
 			return out, fmt.Errorf("Der Chat konnte nicht in den Papierkorb gelegt werden, es wurde nichts gelöscht: %v", err)
 		}
@@ -230,8 +235,7 @@ func removeIfEmpty(dir string) {
 
 // binChat copies the chat (with sub-chats), its work folders and the results that go into a new
 // folder of the wastebasket; liste.json as the plugin's (src/rueckfrage.js) with "art": "chat".
-func (a *appServer) binChat(s ocSession, sub, works, results []string, how chatDeleteHow) (string, error) {
-	e := a.base
+func (e *env) binChat(s ocSession, sub, works, results []string, how chatDeleteHow) (string, error) {
 	now := e.now()
 	day := filepath.Join(e.binDir(), now.Format("2006-01-02"))
 	if err := os.MkdirAll(day, 0o700); err != nil {

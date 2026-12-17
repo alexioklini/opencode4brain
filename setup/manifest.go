@@ -114,6 +114,8 @@ type manifest struct {
 	// Skills and connectors: levels suggested centrally and whether own connectors are allowed
 	// (faehigkeiten.go). Without it own connectors are not allowed.
 	Faehigkeiten *capabilityPolicy `json:"faehigkeiten,omitempty"`
+	// Chats deleted when unused for a period (aufraeumen.go); without it nothing goes by itself.
+	Aufbewahrung *retention `json:"aufbewahrung,omitempty"`
 
 	raw, sig []byte
 	source   string

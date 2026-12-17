@@ -227,6 +227,8 @@ type chatItem struct {
 	Error     string `json:"error,omitempty"` // why a run failed
 	Agent     string `json:"agent,omitempty"` // the specialised agent that started it
 	Trigger   string `json:"trigger,omitempty"`
+	Due       string `json:"due,omitempty"`  // »Chats aufräumen« deletes it then (aufraeumen.go)
+	Kept      bool   `json:"kept,omitempty"` // marked »Behalten«
 	hidden    bool   // a run kept out of the list (hiddenRun)
 }
 
@@ -410,6 +412,10 @@ func (a *appServer) chatsView() (map[string]any, error) {
 		if len(folders) == 8 {
 			break
 		}
+	}
+	dues, kept := a.chatDues(list)
+	for _, c := range items {
+		c.Due, c.Kept = dues[c.ID], kept[c.ID]
 	}
 	return map[string]any{"chats": items, "folders": folders, "home": e.home}, nil
 }
