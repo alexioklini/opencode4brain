@@ -549,7 +549,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 10. **Entschieden 2026-12-17:** Feedback-Verläufe und gespeicherte Antworten werden mitdurchsucht; der Router löscht Feedback automatisch nach 30 Tagen.
     Frage war – **Router-eigene Daten:** Sollen Feedback-Verläufe und `responses.db` in die Suche (Vorschlag: ja),
     und soll das automatische Löschen auch Feedback nach einer Frist entfernen?
-11. **Umfang der Gerätesuche:** reicht »Brain-eigene Ablagen« (Tabelle Stufe 7), oder sollen auch
+11. **Entschieden 2026-12-17:** auch die eigenen Dokumente in den Chat-Ordnern werden durchsucht; Treffer dort werden nur gemeldet, nicht gelöscht.
+    Frage war – **Umfang der Gerätesuche:** reicht »Brain-eigene Ablagen« (Tabelle Stufe 7), oder sollen auch
     die eigenen Dokumente in Chat-Ordnern vollständig durchsucht werden (deutlich mehr Last, mehr
     Treffer, die Brain nicht löschen darf)?
 12. **opencode-Snapshots** (Stufe 0): abschalten, mit dem Chat räumen oder als bekannte Lücke im
