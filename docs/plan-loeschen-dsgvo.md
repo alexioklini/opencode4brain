@@ -520,7 +520,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
    Frage war – **Startwerte im Manifest:** Frist 3 Monate? Arbeitsdateien löschen, Ergebnisse behalten? Darf der
    Nutzer »nie« wählen, oder gilt eine Höchstfrist (`hoechstens`, z. B. 1 Jahr) bzw. eine feste Frist
    für die Bank (`festgelegt`)?
-2. **Datenschutz-Löschung im Chat:** ganzen Chat löschen (einfach, sicher) oder nur die Nachrichten
+2. **Entschieden 2026-12-17:** ganzer Chat.
+   Frage war – **Datenschutz-Löschung im Chat:** ganzen Chat löschen (einfach, sicher) oder nur die Nachrichten
    mit Treffern (opencode kann einzelne Nachrichten nur eingeschränkt löschen, Verlauf wird
    lückenhaft)? Vorschlag: ganzer Chat.
 3. **Kopie für die betroffene Person (Art. 15 Abs. 3):** Reicht der Fundstellen-Bericht, oder soll es
