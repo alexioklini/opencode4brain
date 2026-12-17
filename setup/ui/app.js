@@ -631,6 +631,7 @@ function chatMenu(anchor, id) {
     { label: 'Archivieren (nur ausblenden)', icon: 'archive', act: function () {
       chatCall('archive', c, '„' + chatTitle(c) + '“ archiviert. Sie finden den Chat unter »Archiv«.').then(function () {
         if (isView('chat', c.id)) go({ kind: 'home' });
+        else if (isView('archiv')) loadArchive();
       });
     } },
     { label: c.kept ? 'Nicht mehr behalten' : 'Behalten (nicht automatisch löschen)', icon: 'check', act: function () {

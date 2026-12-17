@@ -87,11 +87,13 @@ function createChatDateien(deps) {
     if (!sessionID || !info) return null
     const before = read(sessionID) || { chat: String(sessionID), ergebnisse: [] }
     const list = Array.isArray(before.ergebnisse) ? before.ergebnisse : []
-    const byPath = new Map(list.map((one) => [String(one.pfad || ""), one]))
+    // one file, one entry: on Windows the same file comes as C:\a\B.docx and c:/a/b.docx
+    const key = (p) => { const k = String(p || "").replace(/\\/g, "/"); return /^[A-Za-z]:\//.test(k) ? k.toLowerCase() : k }
+    const byPath = new Map(list.map((one) => [key(one.pfad), one]))
     let changed = !read(sessionID)
     for (const one of info.dateien || []) {
       if (!one || !one.pfad) continue
-      const had = byPath.get(one.pfad)
+      const had = byPath.get(key(one.pfad))
       if (had) {
         if (had.groesse !== one.groesse || had.geaendert !== one.geaendert) {
           had.groesse = one.groesse
@@ -100,7 +102,7 @@ function createChatDateien(deps) {
         }
       } else if (byPath.size < CHAT_FILES_MAX) {
         const entry = { pfad: one.pfad, angelegt: one.angelegt, groesse: one.groesse, geaendert: one.geaendert }
-        byPath.set(one.pfad, entry)
+        byPath.set(key(one.pfad), entry)
         list.push(entry)
         changed = true
       }

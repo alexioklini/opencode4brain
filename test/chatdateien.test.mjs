@@ -62,3 +62,13 @@ test("the paths of the write tools, also in a patch", () => {
   assert.deepEqual([...lib.chatToolPaths("read", { filePath: "a.md" })], [])
   assert.ok(lib.CHAT_FILE_TOOLS.includes("bash"))
 })
+
+test("one Windows file in two spellings is one entry", () => {
+  const list = lib.createChatDateien({ fs, root: path.join(root, "chats-win") })
+  const one = { angelegt: 1, groesse: 3, geaendert: 1 }
+  list.note("ses_w", { dateien: [{ ...one, pfad: "C:\\Users\\T\\Ergebnisse\\Test-Brief.docx" }] })
+  list.note("ses_w", { dateien: [{ ...one, pfad: "c:/users/t/ergebnisse/test-brief.docx" }, { ...one, pfad: "C:/Users/T/Ergebnisse/Test-Brief.docx", groesse: 5 }] })
+  const saved = list.read("ses_w")
+  assert.equal(saved.ergebnisse.length, 1)
+  assert.equal(saved.ergebnisse[0].groesse, 5)
+})

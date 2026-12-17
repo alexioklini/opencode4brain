@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -120,7 +121,17 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	works := e.chatWorkFolders(id, dir, list.Work)
 	results := []string{}
 	if how.Results {
+		seen := map[string]bool{}
 		for _, r := range list.Results {
+			// one file once: on Windows the same file may be listed as C:\a\B.docx and c:/a/b.docx
+			k := filepath.Clean(filepath.FromSlash(r.Path))
+			if runtime.GOOS == "windows" {
+				k = strings.ToLower(k)
+			}
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
 			if chatResultUnchanged(r.Path, r.Size, r.Modified) {
 				results = append(results, filepath.FromSlash(r.Path))
 			} else if exists(filepath.FromSlash(r.Path)) {
