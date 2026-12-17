@@ -51,6 +51,7 @@ test("brain-setup only for the own agents, opencode not at all", () => {
     "/Users/anna/.brain-setup/brain-setup agents local list",
     "~/.brain-setup/brain-setup agents local save /tmp/a.json",
     "brain-setup status", "brain-setup --version", "opencode --version",
+    "C:/Users/admin/.brain-setup/brain-setup.exe --help 2>&1 | head -50",
   ]) assert.equal(sh(command), null, command)
 })
 

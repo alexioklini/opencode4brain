@@ -106,7 +106,8 @@ function konfReason(tool, args, places, directory, vars) {
     const { name: program, rest } = konfProgram(segment)
     const lower = program.toLowerCase()
     if (/^brain-setup(-app|-cli)?$/.test(lower)) {
-      const sub = rest.find((word) => !word.startsWith("-")) || rest[0] || ""
+      const words = rest.filter((word) => word && !/^\d?[<>]/.test(word))   // not 2>&1, > x
+      const sub = words.find((word) => !word.startsWith("-")) || words[0] || ""
       if (!KONF_BRAIN_SETUP_OK.test(sub)) return KONF_PROGRAM_REFUSAL
     }
     if (lower === "opencode" && !(rest.length && KONF_OPENCODE_OK.test(rest[0]))) return KONF_PROGRAM_REFUSAL
