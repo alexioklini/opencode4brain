@@ -531,7 +531,8 @@ Dev-Umgebung (nicht VM) mit API-Tests: Router-Kanal, Rechte, Ablauf der Frist, P
 4. **Entschieden 2026-12-17:** der Bericht bleibt 1 Monat, dann löscht ihn der Router; die Verwaltung kann ihn vorher von Hand löschen.
    Frage war – **Aufbewahrung des Berichts** nach Abschluss (ohne Suchbegriffe): wie lange (Vorschlag 3 Jahre,
    Rechenschaftspflicht)?
-5. **Nutzer informieren:** Soll Brain Agent eine Suche bzw. Löschung auf dem Gerät anzeigen? Ist der
+5. **Entschieden 2026-12-17:** Brain Agent zeigt eine kurze Meldung bei Suche und Löschung (ohne zu nennen, nach wem gesucht wurde); keine Einbindung des Betriebsrats.
+   Frage war – **Nutzer informieren:** Soll Brain Agent eine Suche bzw. Löschung auf dem Gerät anzeigen? Ist der
    Betriebsrat einzubinden?
 6. **PII-Entscheidungen beim Löschen einer Person:** Team- und Alle-Regeln, die (auch) aus ihren
    Stimmen entstanden, bleiben lassen oder neu nachrechnen (dann fallen manche Regeln weg)?
