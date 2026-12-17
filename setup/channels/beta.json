@@ -1,48 +1,54 @@
 {
   "schema": 3,
-  "serial": 186,
+  "serial": 187,
   "channel": "beta",
   "released": "2026-12-17",
   "setup": {
-    "version": "0.34.0",
+    "version": "0.35.0",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.34.0-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.34.0/brain-setup-darwin-arm64",
-        "sha256": "3888d866fdf8a7b1576996587e4c5de9d37719e7080a582e954c0eb12de99710",
-        "size": 11334000
+        "file": "brain-setup-0.35.0-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.0/brain-setup-darwin-arm64",
+        "sha256": "5f55f61e569feb479b277729bab665aeab44c8fbb1263859477cdecab915e319",
+        "size": 11399760
       },
       "darwin-x64": {
-        "file": "brain-setup-0.34.0-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.34.0/brain-setup-darwin-x64",
-        "sha256": "2ee6b5e11450c7dc1b46b733b594a13d0fc717e689d3f9b923aef4b65df1d001",
-        "size": 12352384
+        "file": "brain-setup-0.35.0-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.0/brain-setup-darwin-x64",
+        "sha256": "d902cd9b79d730624c2e946afb8ec09c014a7ae76679d48ea93a446a9bc8c11f",
+        "size": 12418496
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.34.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.34.0/brain-setup-cli-windows-x64.zip",
-        "sha256": "ecd7949f0e7a44c21083bd970df365f04bfc2a94adc0234683abd0b377c80cfd",
-        "size": 5067353
+        "file": "brain-setup-cli-0.35.0-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.0/brain-setup-cli-windows-x64.zip",
+        "sha256": "e88ae6b5a612f97c4241ad73047d8e8f66c31b3e630b830b2c5512d0fa8be0ff",
+        "size": 5094970
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.34.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.34.0/brain-setup-cli-windows-arm64.zip",
-        "sha256": "6d7808bb313f5a670bd94a68cbca696f14b89b98cf10b4834d4b82c968deea0a",
-        "size": 4541531
+        "file": "brain-setup-cli-0.35.0-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.0/brain-setup-cli-windows-arm64.zip",
+        "sha256": "0aec66f9c30748ea9c435ce177a082287c26c72d9aba9c42e7b684e0a1be20db",
+        "size": 4565405
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.34.0-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.34.0/brain-setup-app-windows-x64.zip",
-        "sha256": "bc14fa62ab1172e262851e278c67c4afb9583d8da0ff0bb08ee6da5c802a8bbd",
-        "size": 5067032
+        "file": "brain-setup-app-0.35.0-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.0/brain-setup-app-windows-x64.zip",
+        "sha256": "31a21171109b02ca9393b139ef325213a8b7b5cb06ecd1cb6ce461f41a63b508",
+        "size": 5094853
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.34.0-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.34.0/brain-setup-app-windows-arm64.zip",
-        "sha256": "a26f6e6cf29af866716dc6a53bac9eda6b556e986b51bb563fc1458612d8646a",
-        "size": 4541448
+        "file": "brain-setup-app-0.35.0-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.0/brain-setup-app-windows-arm64.zip",
+        "sha256": "9bed7899bac5278134feb912ce36331c304e4fb3689060176cf6a15565c12952",
+        "size": 4565441
       }
     }
+  },
+  "aufbewahrung": {
+    "chats": "30d",
+    "arbeitsdateien": "loeschen",
+    "ergebnisse": "behalten",
+    "papierkorbTage": 30
   },
   "opencode": {
     "version": "2.5.1",
@@ -76,7 +82,7 @@
   },
   "desktop": {
     "version": "2.5.1",
-    "policy": "minimum",
+    "policy": "exact",
     "files": {
       "darwin-arm64": {
         "file": "opencode-2.5.1-desktop-mac-arm64.zip",
@@ -138,6 +144,10 @@
         "path": "/model",
         "value": "llmrouter/rhapsody-4.1",
         "mode": "default"
+      },
+      {
+        "path": "/autoupdate",
+        "value": false
       },
       {
         "path": "/small_model",
@@ -348,7 +358,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.30.0",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.30.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -393,11 +403,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.30.0": {
-        "file": "opencode4brain-0.30.0.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.30.0/opencode4brain-0.30.0.zip",
-        "sha256": "5830d841488ac8007df8446cff5d90b4025a0efab225fb9636721a113476608e",
-        "size": 1193041
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.30.1": {
+        "file": "opencode4brain-0.30.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.30.1/opencode4brain-0.30.1.zip",
+        "sha256": "b6f5a466ba9b37bd129bbc1a99c56e2a4e062728eea21a5b884885c905fac2d7",
+        "size": 1193427
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
         "file": "opencode-wiki-2.0.12.zip",
@@ -534,5 +544,190 @@
         "size": 38775081
       }
     }
-  }
+  },
+  "neuigkeiten": [
+    {
+      "beta": 187,
+      "datum": "2026-12-17",
+      "titel": "Alte Chats räumen sich selbst auf",
+      "punkte": [
+        {
+          "titel": "Chats aufräumen",
+          "text": "Chats, die Sie länger nicht benutzt haben, wandern von selbst in den Papierkorb – Vorgabe nach 30 Tagen. Eine Woche vorher steht beim Chat »wird am … gelöscht«, und Sie werden darauf hingewiesen. Unter Einstellungen → »Chats aufräumen« stellen Sie die Frist ein oder schalten das Aufräumen ab, sofern Ihre IT das nicht festgelegt hat."
+        },
+        {
+          "titel": "Einen Chat behalten",
+          "text": "Im Menü eines Chats wählen Sie »Behalten«: Dieser Chat wird nie automatisch gelöscht. »Nicht mehr behalten« hebt das wieder auf."
+        },
+        {
+          "titel": "Papierkorb mit Wiederherstellen",
+          "text": "Gelöschte Chats und ihre Dateien liegen 30 Tage im Papierkorb (unten links). Dort holen Sie einen Chat mit allen Nachrichten und Dateien zurück oder löschen ihn sofort endgültig."
+        },
+        {
+          "titel": "Mehr Platz für die Chatliste",
+          "text": "»Archiv« und »Papierkorb« teilen sich unten links eine schmale Zeile – die Liste Ihrer Chats hat wieder mehr Raum."
+        },
+        {
+          "titel": "Gesperrte Webseiten auch über ihre Adresse gesperrt",
+          "text": "Eine Webseite, die Ihre IT gesperrt hat, öffnet Brain Agent jetzt auch dann nicht, wenn sie über ihre Zahlenadresse statt über ihren Namen aufgerufen wird."
+        }
+      ]
+    },
+    {
+      "beta": 186,
+      "datum": "2026-12-17",
+      "titel": "Chats wirklich löschen und Archiv",
+      "punkte": [
+        {
+          "titel": "Chat löschen",
+          "text": "Im Menü eines Chats gibt es »Löschen …«. Der Chat kommt zuerst in den Papierkorb, die Arbeitsdateien des Chats gehen mit. Ergebnisse wie ein erstellter Brief bleiben – auf Wunsch löschen Sie auch sie, solange niemand sie seither geändert hat. Die geschützten Werte des Chats werden im PII-Schutz gelöscht."
+        },
+        {
+          "titel": "Archiv",
+          "text": "»Archivieren« blendet einen Chat nur aus. Unter »Archiv« (unten links) sehen Sie alle archivierten Chats und holen sie zurück oder löschen sie."
+        },
+        {
+          "titel": "Ergebnisse eines Chats",
+          "text": "Brain Agent merkt sich, welche Dateien ein Chat erstellt hat. Darum kann beim Löschen gezielt gefragt werden, was mitgehen soll – nichts anderes wird angefasst."
+        }
+      ]
+    },
+    {
+      "beta": 184,
+      "datum": "2026-12-17",
+      "titel": "Jeder Chat arbeitet nur in seinen Ordnern",
+      "punkte": [
+        {
+          "titel": "Ordner eines Chats",
+          "text": "Ein Chat liest und schreibt nur in seinem eigenen Ordner und in Ordnern, die Sie ihm ausdrücklich geben. Über den Ordnerknopf über dem Chat fügen Sie »Weitere Ordner für diesen Chat« hinzu – nur zum Lesen oder zum Lesen und Schreiben, auf Wunsch ohne Unterordner."
+        },
+        {
+          "titel": "Was das für Sie bedeutet",
+          "text": "Ein Chat kann nicht versehentlich Dateien an anderer Stelle Ihres Rechners ändern oder lesen. Ihr Wissen (Sammlungen) bleibt davon unberührt und in jedem Chat erreichbar."
+        }
+      ]
+    },
+    {
+      "beta": 183,
+      "datum": "2026-12-17",
+      "titel": "Eigener Ordner für jeden neuen Chat",
+      "punkte": [
+        {
+          "titel": "Ordnung ohne Nachdenken",
+          "text": "Starten Sie einen Chat ohne Ordner, bekommt er seinen eigenen unter »Brain Agent/Chats« mit dem Datum von heute. Was der Chat erstellt, finden Sie dort wieder."
+        }
+      ]
+    },
+    {
+      "beta": 181,
+      "datum": "2026-12-17",
+      "titel": "Mehr Schutz",
+      "punkte": [
+        {
+          "titel": "Gesperrte Webadressen",
+          "text": "Ihre IT kann Webseiten sperren. Brain Agent öffnet sie dann weder beim Lesen von Webseiten noch über Programme und sagt Ihnen, dass die Adresse gesperrt ist."
+        },
+        {
+          "titel": "Einrichtung bleibt, wie sie ist",
+          "text": "Brain Agent ändert seine eigene Einrichtung und seine Schutzregeln nicht – auch nicht, wenn es im Chat darum gebeten wird. Für Änderungen sind die Einstellungen oder Ihre IT da."
+        }
+      ]
+    },
+    {
+      "beta": 177,
+      "datum": "2026-12-17",
+      "titel": "Einfachere Einrichtung neuer Geräte",
+      "punkte": [
+        {
+          "titel": "Einrichten in wenigen Schritten",
+          "text": "Ein neues Gerät richtet Ihre IT mit einem Einrichtungsschlüssel ein: Person auswählen, fertig. Zugänge und PII-Schutz kommen von selbst."
+        }
+      ]
+    },
+    {
+      "beta": 173,
+      "datum": "2026-12-16",
+      "titel": "Selbst aktualisieren und Budget im Blick",
+      "punkte": [
+        {
+          "titel": "Aktualisieren für alle",
+          "text": "Unter Einstellungen holen Sie einen neuen Stand mit »Aktualisieren« selbst – ohne IT. Laufende Chats werden vorher gefragt bzw. danach fortgesetzt."
+        },
+        {
+          "titel": "Budget in »Meine Kosten«",
+          "text": "Hat Ihr Zugang ein Budget, zeigt »Meine Kosten«, wie viel Ihnen je Arbeitstag zur Verfügung steht und wo Sie gerade stehen."
+        }
+      ]
+    },
+    {
+      "beta": 172,
+      "datum": "2026-12-16",
+      "titel": "Übersichtlicheres Denken im Chat",
+      "punkte": [
+        {
+          "titel": "Nur aktuelles aufgeklappt",
+          "text": "Wie das Modell nachdenkt, sehen Sie nur beim gerade laufenden Schritt; frühere Gedanken klappen von selbst zu. Unter Einstellungen → »Denken im Chat« wählen Sie stattdessen »Zugeklappt« oder »Aufgeklappt«. Was Sie von Hand aufklappen, bleibt offen."
+        }
+      ]
+    },
+    {
+      "beta": 170,
+      "datum": "2026-12-16",
+      "titel": "Sicherer beim Löschen",
+      "punkte": [
+        {
+          "titel": "Rückfrage nur, wo etwas verloren ginge",
+          "text": "Bevor ein Chat Dateien außerhalb seines Arbeitsordners löscht oder verschiebt, fragt er Sie. Gelöschtes landet im Brain-Papierkorb und lässt sich zurückholen."
+        },
+        {
+          "titel": "Gefährliche Programme gesperrt",
+          "text": "Programme, die Ihr System verändern oder Fernzugriff öffnen, startet Brain Agent nie – auch nicht auf Bitte im Chat."
+        }
+      ]
+    },
+    {
+      "beta": 164,
+      "datum": "2026-12-16",
+      "titel": "Meine Kosten",
+      "punkte": [
+        {
+          "titel": "Nur Ihre eigenen Kosten",
+          "text": "»Meine Kosten« in den Einstellungen zeigt, was Ihre eigenen Chats und Übersetzungen gekostet haben – nicht die der Kolleginnen und Kollegen mit demselben Zugang."
+        }
+      ]
+    },
+    {
+      "beta": 161,
+      "datum": "2026-12-16",
+      "titel": "Modelle nach Kosten geordnet",
+      "punkte": [
+        {
+          "titel": "Modellauswahl",
+          "text": "Die Modelle stehen in der Auswahl nach Kosten geordnet, das günstigste oben. So sehen Sie sofort, welches für einfache Aufgaben reicht."
+        }
+      ]
+    },
+    {
+      "beta": 160,
+      "datum": "2026-12-16",
+      "titel": "Sehr lange Dokumente",
+      "punkte": [
+        {
+          "titel": "Rhapsody liest mehr auf einmal",
+          "text": "Rhapsody verarbeitet jetzt Texte von rund einer Million Zeichenbausteinen in einem Zug – ganze Verträge, Berichte oder Mappen ohne Aufteilen."
+        }
+      ]
+    },
+    {
+      "beta": 155,
+      "datum": "2026-12-15",
+      "titel": "Besprechungen mitschreiben",
+      "punkte": [
+        {
+          "titel": "Sofort verfügbar",
+          "text": "»Besprechung mitschreiben« erscheint im Menü, sobald es auf Ihrem Gerät bereit ist – ein Neustart von Brain Agent ist nicht mehr nötig."
+        }
+      ]
+    }
+  ]
 }
