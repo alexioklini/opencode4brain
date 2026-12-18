@@ -915,10 +915,16 @@ const plugin = {
       headers.delete("content-length")
       headers.delete("content-encoding")
       const init = { status: response.status, statusText: response.statusText, headers }
+      // the answer's values turned back: the PII button shows it as part of the check (operator, 2026-12-18)
+      const sessionID = input.sessionID
       if (!stream) {
-        input.response = new Response(piiRestoreBody(await response.text(), map), init)
+        secBusy(sessionID, "pii", true)
+        try { input.response = new Response(piiRestoreBody(await response.text(), map), init) } finally { secBusy(sessionID, "pii", false) }
         return
       }
+      let restoring = true
+      const done = () => { if (restoring) { restoring = false; secBusy(sessionID, "pii", false) } }
+      secBusy(sessionID, "pii", true)
       const rewriter = createPiiSseRewriter(map)
       const decoder = new TextDecoder()
       const encoder = new TextEncoder()
@@ -928,9 +934,11 @@ const plugin = {
           if (text) controller.enqueue(encoder.encode(text))
         },
         flush(controller) {
+          done()
           const text = rewriter.push(decoder.decode()) + rewriter.flush()
           if (text) controller.enqueue(encoder.encode(text))
         },
+        cancel() { done() },
       }))
       input.response = new Response(body, init)
     })

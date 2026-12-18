@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 211,
+      "datum": "2026-12-18",
+      "titel": "Prüfungen sichtbar",
+      "punkte": [
+        {
+          "titel": "PII",
+          "text": "Das Symbol pulsiert, solange Personendaten geprüft, verdeckt oder in der Antwort zurückgesetzt werden – und solange die Prüfung auf Ihre Entscheidung wartet."
+        },
+        {
+          "titel": "Sicherheit",
+          "text": "Das Symbol pulsiert während der Prüfung eines Befehls und solange eine Rückfrage auf Ihre Antwort wartet."
+        }
+      ]
+    },
+    {
       "beta": 210,
       "datum": "2026-12-18",
       "titel": "Kleine Verbesserung",

@@ -406,8 +406,12 @@ function piiReview(review, session) {
     foot.append(right);
   });
   if (!dialog) return;
+  // While the review is open the PII button pulses: the request waits there (operator, 2026-12-18)
+  dialog.chat = session;
+  if (typeof secPaint === 'function') secPaint(session);
   // Closed without deciding: the safe side, asked again in the next chat (as in the desktop app).
   dialog.onClose = function () {
+    if (typeof secPaint === 'function') secPaint(session);
     if (st.done) return;
     st.done = true;
     piiVault.resolve(review.id, {}, 'once').then(function () {

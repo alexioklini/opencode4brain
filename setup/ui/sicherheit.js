@@ -6,7 +6,9 @@
 'use strict';
 
 // counts: per chat {rueckfragen, gesperrt}, once loaded; view: the open dialog {chatID, st, view}.
-var secState = { counts: {}, loading: {}, view: null };
+var secState = { counts: {}, loading: {}, view: null, asked: {} };
+// Questions of the chat still waiting for the user (request id → true): the Sicherheit button pulses
+// while one is open and the chat waits – the whole run of check, question and answer (operator, 2026-12-18).
 // Per chat and kind ("befehl", "pii"): {n, shown, since, start, end, safety} – kept outside the
 // buttons, which drawChatBar builds anew.
 var secBusy = {};
@@ -33,6 +35,10 @@ function secCountsFrom(chatID, entries) {
     }
     if (e && e.kind === 'sperre') c.gesperrt++;
   });
+  var answered = {}, open = {};
+  (entries || []).forEach(function (e) { if (e && e.kind === 'antwort' && e.request) answered[e.request] = true; });
+  (entries || []).forEach(function (e) { if (e && e.kind === 'rueckfrage' && e.request && !answered[e.request]) open[e.request] = true; });
+  secState.asked[chatID] = open;
   secState.counts[chatID] = c;
   return c;
 }
@@ -59,7 +65,7 @@ function secBarButton(bar, chatID) {
   b.title = 'Sicherheit in diesem Chat';
   b.setAttribute('aria-label', 'Sicherheit in diesem Chat');
   secLabel(b, chatID);
-  if (!secState.counts[chatID]) secLoad(chatID).then(function () { if (b.isConnected) secLabel(b, chatID); });
+  if (!secState.counts[chatID]) secLoad(chatID).then(function () { if (b.isConnected) { secLabel(b, chatID); secPaint(chatID); } });
   b.addEventListener('click', function () { secOpen(chatID); });
   bar.append(b);
   // the PII button was drawn anew just before: both show what is still being checked
@@ -83,6 +89,11 @@ function secEvent(data) {
     if (data.entry.kind === 'rueckfrage') c.rueckfragen++;
     if (data.entry.kind === 'sperre') c.gesperrt++;
   }
+  var asked = secState.asked[chatID] || (secState.asked[chatID] = {});
+  // the chat's state (»waits for you«) comes with the list: asked anew so the button may pulse at once
+  if (data.entry.kind === 'rueckfrage' && data.entry.request) { asked[data.entry.request] = true; if (typeof loadChats === 'function') loadChats(); }
+  if (data.entry.kind === 'antwort' && data.entry.request) delete asked[data.entry.request];
+  secPaint(chatID);
   if (secShown(chatID)) {
     var b = document.getElementById('chat-sicherheit');
     if (b) secLabel(b, chatID);
@@ -248,7 +259,8 @@ function secBusyEvent(data) {
     s.n++;
     if (s.end) { clearTimeout(s.end); s.end = null; }
     clearTimeout(s.safety);
-    s.safety = setTimeout(function () { secBusyStop(chatID, kind); }, 15000);
+    // an answer turned back runs as long as the model writes: up to 3 min for PII
+    s.safety = setTimeout(function () { secBusyStop(chatID, kind); }, kind === 'pii' ? 180000 : 15000);
     if (!s.shown && !s.start) {
       s.start = setTimeout(function () {
         s.start = null;
@@ -276,6 +288,14 @@ function secBusyStop(chatID, kind) {
 }
 
 // Both buttons of the chat shown: the class `working` and the tooltip while checking.
+// An open question counts only while the chat waits for the user: a run that ended meanwhile
+// leaves its question unanswered, and the button must not pulse for it.
+function secWaiting(chatID) {
+  var open = secState.asked[chatID];
+  if (!open || !Object.keys(open).length) return false;
+  var chat = (typeof state !== 'undefined' && state.chats || []).filter(function (c) { return c.id === chatID; })[0];
+  return Boolean(chat && chat.state === 'waiting');
+}
 function secPaint(chatID) {
   if (!secShown(chatID)) return;
   var bar = $('chat-bar');
@@ -284,7 +304,9 @@ function secPaint(chatID) {
   [['befehl', bar.querySelector('#chat-sicherheit')], ['pii', bar.querySelector('.chat-pii')]].forEach(function (pair) {
     var b = pair[1];
     if (!b) return;
-    var on = Boolean(per[pair[0]] && per[pair[0]].shown);
+    var on = Boolean(per[pair[0]] && per[pair[0]].shown) ||
+      (pair[0] === 'befehl' && secWaiting(chatID)) ||
+      (pair[0] === 'pii' && typeof piiState !== 'undefined' && Boolean(piiState.open && piiState.open.kind === 'review' && piiState.open.chat === chatID));
     if (on && !b.classList.contains('working')) {
       b.dataset.title = b.title || '';
       b.title = SEC_WORKING_TITLE[pair[0]];
