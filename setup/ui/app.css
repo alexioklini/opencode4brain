@@ -966,3 +966,10 @@ tr.w-r:hover td { background: var(--hover); }
 .budget-bar.over i { background: var(--err); }
 .budget-team { margin-top: 12px; font-size: 13px; }
 .budget-team .muted { font-size: 12px; margin-top: 2px; }
+
+/* feedback: how far the chat is on its way */
+.fb-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.fb-bar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.fb-fill { height: 100%; background: var(--brand); border-radius: 3px; transition: width .15s; }
+.fb-fill.fb-busy { animation: fb-pulse 1.2s ease-in-out infinite; }
+@keyframes fb-pulse { 0%, 100% { opacity: .35 } 50% { opacity: 1 } }
