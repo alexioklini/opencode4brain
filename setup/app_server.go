@@ -546,7 +546,13 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req request
-	if err := json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&req); err != nil && err != io.EOF {
+	// A feedback carries the whole chat (up to 200 messages, the router takes 20 MB): 512 KB cut it off
+	// and the window said »Router nicht erreichbar: ungültige Anfrage« (bank device, 2026-12-18).
+	limit := int64(512 << 10)
+	if path == "feedback" {
+		limit = 24 << 20
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, limit)).Decode(&req); err != nil && err != io.EOF {
 		fail(w, 400, "ungültige Anfrage")
 		return
 	}

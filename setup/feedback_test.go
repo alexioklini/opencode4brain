@@ -46,6 +46,12 @@ func TestFeedbackCallGoesToTheRouterWithTheKeys(t *testing.T) {
 	if code != 200 || out["status"] != float64(200) || !strings.Contains(fmt.Sprint(out["body"]), `"id":7`) {
 		t.Fatalf("send: %d %v", code, out)
 	}
+	// a long chat: several MB pass the window's request limit (bank device, 2026-12-18)
+	big := `{"session_id":"ses_2","transcript":{"messages":["` + strings.Repeat("x", 3<<20) + `"]}}`
+	if code, out := call("POST", "/v1/feedback", big); code != 200 || out["status"] != float64(200) {
+		t.Fatalf("a long chat: %d %v", code, out)
+	}
+	seen = seen[:1]
 	if len(seen) != 1 || !strings.HasPrefix(seen[0], "POST /v1/feedback Bearer ar-key lru-user ") ||
 		!strings.Contains(seen[0], `"app":"brain-agent"`) || !strings.Contains(seen[0], `"hostname":`) || !strings.Contains(seen[0], `"setup":`) {
 		t.Errorf("at the router: %q", seen)
