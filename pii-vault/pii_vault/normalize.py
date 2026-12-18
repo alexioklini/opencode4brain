@@ -665,6 +665,19 @@ def _untag(match: re.Match, closed: frozenset[str] = frozenset()) -> str:
     return "\n" + " ".join(values) + "\n" if values else "\n"
 
 
+SURROGATE_RE = re.compile("[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]")
+
+
+def _whole_pairs(text: str) -> str:
+    """Halves of a character (UTF-16 surrogates) joined; a half alone becomes U+FFFD."""
+    def join(match: re.Match) -> str:
+        pair = match.group(0)
+        if len(pair) == 2:
+            return chr(0x10000 + ((ord(pair[0]) - 0xD800) << 10) + (ord(pair[1]) - 0xDC00))
+        return "\ufffd"
+    return SURROGATE_RE.sub(join, text) if SURROGATE_RE.search(text) else text
+
+
 def detection_view(raw: str) -> str:
     """A cleaned copy for the detectors: entities decoded, tags and escapes turned into breaks.
 
@@ -678,6 +691,9 @@ def detection_view(raw: str) -> str:
     # since 1.7.6: what programs encode is read decoded – \\u00f6 in JSON, %20 and + in a web address,
     # a Markdown link [Anna Huber](mailto:…) as its text and its address
     text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
+    # an emoji escaped as two halves (\\ud83d\\ude00, Python's json.dumps) is one character; a half
+    # alone can't be read by spaCy (UnicodeEncodeError, since 1.11.1 not any more)
+    text = _whole_pairs(text)
     text = re.sub(r"([?&])([\w.\-\[\]]{1,60})=([^\s&#\"'<>]+)", _decoded_url_part, text)
     text = re.sub(r"(?:%[0-9A-Fa-f]{2})+", _decoded_percent, text)
     text = re.sub(r"\[([^\[\]\n]{1,200})\]\(([^()\s]{1,500})\)", r"\1 \2", text)

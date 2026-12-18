@@ -117,3 +117,31 @@ def test_names_are_masked_without_a_dangling_letter(real_engine, form, text, nam
     assert unicodedata.normalize("NFC", name) not in unicodedata.normalize("NFC", masked), masked
     assert no_letter_next_to_a_token(masked), masked
     assert real_engine.deanonymize("s" + form, [masked]) == [original]
+
+
+def test_escaped_emoji_halves_are_one_character_in_the_detection_view():
+    # Python's json.dumps writes an emoji as two escaped halves; spaCy failed on a half alone
+    assert nz.detection_view('{"a": "\\ud83d\\ude00 Anna"}') == '{"a": "\U0001F600 Anna"}'
+    assert nz.detection_view("x \\ud834 y") == "x � y"
+    assert nz.detection_view("roh \ud83d Anna") == "roh � Anna"
+
+
+@pytest.mark.parametrize("text", ['{"note": "\\ud83d\\ude00 Anna Huber ruft an"}', "x \\ud834 Anna Huber ruft an"])
+def test_escaped_surrogates_do_not_stop_the_detection(detector, text):
+    assert "Anna Huber" in [f.text for f in detector.analyze(text, "full")]
+
+
+@pytest.mark.parametrize("text", [
+    "Wir treffen uns im Café Central und besprechen das Résumé.",
+    "Das ist eine naïve Annahme.",
+    "Der Kunde nutzt Pokémon Go und Nescafé Gold.",
+    "Herr Müller bestellt Crème brûlée im Café Sacher.",
+])
+def test_decomposed_text_finds_what_the_composed_text_finds(detector, text):
+    # no word with an accent becomes a finding of its own; NFD reads like NFC (before 1.11.1 NFD
+    # gave »Crème brûlée« as a person and »Nescafé« as a company)
+    composed = sorted((f.entity_type, f.text) for f in detector.analyze(text, "full"))
+    decomposed = sorted((f.entity_type, unicodedata.normalize("NFC", f.text))
+                        for f in detector.analyze(unicodedata.normalize("NFD", text), "full"))
+    assert composed == decomposed
+    assert not any(word in f for _, f in composed for word in ("Café", "Résumé", "naïve", "Pokémon", "Nescafé", "Crème"))
