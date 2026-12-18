@@ -183,8 +183,13 @@ func statusLines(s *deviceStatus) (head, cost string) {
 		head = "… Vorgang läuft"
 	}
 	if s.Costs != nil {
-		cost = fmt.Sprintf("Kosten heute %s · 30 Tage %s", dollars(s.Costs.Periods["today"].CostUSD),
-			dollars(s.Costs.Periods["last_30_days"].CostUSD))
+		today, month := dollars(s.Costs.Periods["today"].CostUSD), dollars(s.Costs.Periods["last_30_days"].CostUSD)
+		// Same amounts as »Meine Kosten« in the window: the person's spending in euros while a
+		// budget runs, else the key's costs in dollars.
+		if t, m, ok := s.Costs.ownEuros(); ok {
+			today, month = t, m
+		}
+		cost = fmt.Sprintf("Kosten heute %s · 30 Tage %s", today, month)
 	}
 	return
 }
@@ -195,6 +200,25 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// ownEuros: today's and the last 30 days' spending of this person from the running budget, as
+// »Meine Kosten« shows it; ok only when the budget runs and gives both.
+func (c *costs) ownEuros() (today, month string, ok bool) {
+	var b struct {
+		State string `json:"state"`
+		Me    map[string]*struct {
+			SpentEUR float64 `json:"spent_eur"`
+		} `json:"me"`
+	}
+	if len(c.Budget) == 0 || json.Unmarshal(c.Budget, &b) != nil || b.State != "running" || b.Me["today"] == nil || b.Me["last_30_days"] == nil {
+		return "", "", false
+	}
+	return euros(b.Me["today"].SpentEUR), euros(b.Me["last_30_days"].SpentEUR), true
+}
+
+func euros(v float64) string {
+	return strings.Replace(fmt.Sprintf("%.2f €", v), ".", ",", 1)
 }
 
 func dollars(v float64) string {
