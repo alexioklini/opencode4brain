@@ -754,3 +754,15 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 218 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
 | 2026-12-18 | 218 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
 | 2026-12-18 | 218 | mac-test | loeschen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 219 | win-test | update-219 | 1/1 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | setup 0.36.1 → 0.37.0 von selbst, Fenster »Stand 219 · Beta« |
+| 2026-12-18 | 219 | win-test | themes | 16/16 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Raster 2×4, 8 Themes × Hell/Dunkel sofort auch in der Chat-Ansicht, Graphit »Strg ↵«, Wahl bleibt nach Fenster-Neustart, zurück auf Brain; klein: Violett/Petrol schneiden »Mikrofon und Ton des Comput…« ab, Petrol dunkel Badge-Zahl kontrastarm; Segoe UI Variable nur optisch |
+| 2026-12-18 | 219 | win-test | theme-fluent-dunkel | 5/5 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Rückfrage-Karte, PII-Prüfkarte (Schubertová ganz), Ansicht-Tabelle dunkel, Einstellungen, Meine Kosten lesbar; FUND: englische OpenCode-Abfrage »Web Search … Exa, Firecrawl, Parallel, Tavily, TinyFish« im Chat (übersprungen) |
+| 2026-12-18 | 219 | win-test | tray-kosten | 1/1 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | »Kosten heute 0,67 € • 30 Tage 1,15 €« = Meine Kosten (218: $) |
+| 2026-12-18 | 219 | win-test | copilot-vorlage | – | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | ausgelassen: kein Copilot-Paket, Edge-Start ohne Fenster |
+| 2026-12-18 | 219 | win-test | skills-wissen-kurz | 5/5 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 219 | win-test | uebersetzungen-kurz | 8/8 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Treiber 5/8: Dialogtitel per OCR »wanlen« statt »wählen«, Folgefehler; docx, Scan-PDF, Cloud+PII von Hand im Fenster ok |
+| 2026-12-18 | 219 | win-test | pii-modus-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Treiber 3/4: Einstellungsseite durch Theme-Raster länger, »Ende« scrollt »Neue Funde« weg; Vorgabe von Hand umgeschaltet ok |
+| 2026-12-18 | 219 | win-test | wissen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 219 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 219 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 219 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Treiber 3/4: »Chats aufräumen« nach »Ende« nicht sichtbar (Seite länger); von Hand sichtbar ok |
