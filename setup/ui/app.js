@@ -424,6 +424,8 @@ function agentGroups(all) {
   return groups.filter(function (g) { return g.list.length; });
 }
 
+// The row is a link, not a button: a button inside a button (»Mehr«) is merged into one by the
+// Mac's accessibility – »Mehr« could not be reached on its own (mac-test, Beta 197).
 function chatItem(c) {
   var def = c.agent ? agentDef(c.agent) : null;
   var mark = c.state === 'waiting' ? 'm-wait' : c.state === 'busy' ? 'm-busy' : c.state === 'failed' ? 'm-err' : c.unread ? 'm-unread' : '';
@@ -432,7 +434,7 @@ function chatItem(c) {
     : c.state === 'failed' ? '<span class="text-err">' + esc(c.error || 'Fehlgeschlagen') + '</span>'
     : c.due && !c.kept ? '<span class="text-warn">wird am ' + esc(new Date(c.due).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })) + ' gelöscht</span>'
     : (def ? esc(def.name) + ' · ' : '') + esc(lastPart(c.directory));
-  return '<div class="item chat-item' + (isView('chat', c.id) ? ' on' : '') + (c.unread ? ' unread' : '') + '" data-chat="' + esc(c.id) + '" role="button" tabindex="0">' +
+  return '<div class="item chat-item' + (isView('chat', c.id) ? ' on' : '') + (c.unread ? ' unread' : '') + '" data-chat="' + esc(c.id) + '" role="link" tabindex="0">' +
     '<span class="item-i">' + (def ? agentIcon(def, 26) : '<span class="chat-i">' + icon('chat') + '</span>') + (mark ? '<span class="mark ' + mark + '"></span>' : '') + '</span>' +
     '<span class="item-main"><span class="item-title">' + esc(chatTitle(c)) + '</span><span class="item-sub">' + sub + '</span></span>' +
     '<span class="item-time">' + esc(rel(c.updated)) + '</span>' +

@@ -1131,7 +1131,20 @@ func moreOnRow(els []element, y int) (hit, bool) {
 			best, dist = hit{e.Box.X + e.Box.Width/2, cy, "Element " + e.Role, e.Box.X}, dy
 		}
 	}
-	return best, dist <= 30
+	if dist <= 30 {
+		return best, true
+	}
+	// A row whose accessibility merged »Mehr« into it (a button inside a button, the Mac before
+	// Beta 198): the button sits at the row's right end.
+	for _, e := range els {
+		if e.Box == nil || e.Box.Width == 0 || !strings.HasSuffix(norm(e.Name), " mehr") {
+			continue
+		}
+		if y >= e.Box.Y && y <= e.Box.Y+e.Box.Height {
+			return hit{e.Box.X + e.Box.Width - max(e.Box.Height/3, 12), e.Box.Y + e.Box.Height/2, "Ende der Zeile " + e.Role, e.Box.X}, true
+		}
+	}
+	return hit{}, false
 }
 
 // chooseModel: the model of the new chat, chosen at the model button under the input as a person

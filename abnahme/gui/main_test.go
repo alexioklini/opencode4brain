@@ -764,3 +764,17 @@ func TestCounterReadsAnEmptyFieldAsZero(t *testing.T) {
 		t.Error("Zeichensatz is no counter")
 	}
 }
+
+func TestMoreOnAMergedRow(t *testing.T) {
+	var els []element
+	if err := json.Unmarshal([]byte(`[{"role":"button","name":"Abnahme Loeschprobe 2026-12-18 08.50.47 Mehr","box":{"x":216,"y":1120,"width":538,"height":96}}]`), &els); err != nil {
+		t.Fatal(err)
+	}
+	h, ok := moreOnRow(els, 1151)
+	if !ok || h.x != 216+538-32 || h.y != 1168 {
+		t.Fatalf("%+v %v", h, ok)
+	}
+	if _, ok := moreOnRow(els, 900); ok {
+		t.Error("another row")
+	}
+}
