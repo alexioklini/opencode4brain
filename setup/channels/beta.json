@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 213,
+  "serial": 214,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.27",
+    "version": "0.35.28",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.27-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-darwin-arm64",
-        "sha256": "974824cb0db89633101a595abf5151bfb4ec10492f84faee23729d827818a6d5",
+        "file": "brain-setup-0.35.28-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-darwin-arm64",
+        "sha256": "0203b96d60d5b3293a6ec8fc8b0bdce335f63322b55947ee3678eb35917cebb2",
         "size": 11613744
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.27-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-darwin-x64",
-        "sha256": "5b3779724ddf0ced2aadd606b3cd4ef27d0452aa1e1653192fa307cdc3dcc008",
-        "size": 12658528
+        "file": "brain-setup-0.35.28-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-darwin-x64",
+        "sha256": "9e44549140c59fa77d0991cb2c8a6132cdada9173f270df202947c6471df7051",
+        "size": 12662656
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.27-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-cli-windows-x64.zip",
-        "sha256": "cd456b445cd811f9f23edb70abda0a7d0f51db3124af90e17879094611f2c05b",
-        "size": 5181720
+        "file": "brain-setup-cli-0.35.28-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-cli-windows-x64.zip",
+        "sha256": "713379be52b43104e2ad0c0166977f6fc4a6a704111f9eec64d3595e422af59a",
+        "size": 5182167
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.27-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-cli-windows-arm64.zip",
-        "sha256": "71b148612dab0dfedd008313d906f777c01be6672de2c83438ec38f3c449341a",
-        "size": 4647949
+        "file": "brain-setup-cli-0.35.28-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-cli-windows-arm64.zip",
+        "sha256": "98700fad34a97a1ea295d97bfe343173d9df60fbead32dc2398e0a31bdff51b2",
+        "size": 4649095
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.27-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-app-windows-x64.zip",
-        "sha256": "d4f66a42c6baa98c88237abb93343faa2d8b7fce0ff9147d4d588d5ea0b3fcc7",
-        "size": 5181701
+        "file": "brain-setup-app-0.35.28-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-app-windows-x64.zip",
+        "sha256": "8934e0ab90b37d5e748730c94c8961ae46ca1de8799fe1b73cc69cd73b6556e7",
+        "size": 5181999
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.27-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-app-windows-arm64.zip",
-        "sha256": "7e9710d9f5c11f6c4d369e484d590b2681408d65b007db732422314b65975910",
-        "size": 4648137
+        "file": "brain-setup-app-0.35.28-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-app-windows-arm64.zip",
+        "sha256": "9e0d26d12d135c5a77ee374f5151a539725667d20460d2a77eaf53445376ba7c",
+        "size": 4648359
       }
     }
   },
@@ -547,6 +547,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 214,
+      "datum": "2026-12-18",
+      "titel": "Klare Meldung bei Sperren",
+      "punkte": [
+        {
+          "titel": "Gesperrter Auftrag",
+          "text": "Hält die Sicherheitsprüfung einen Auftrag zurück, steht im Chat jetzt der Grund statt »Die Antwort konnte nicht fertig werden«."
+        },
+        {
+          "titel": "Mac",
+          "text": "Befehle wie »strings«, die auf dem Mac Apples Entwicklerwerkzeuge bräuchten, öffnen kein Installationsfenster mehr."
+        }
+      ]
+    },
     {
       "beta": 213,
       "datum": "2026-12-18",
