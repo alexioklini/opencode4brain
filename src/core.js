@@ -279,6 +279,17 @@ function piiType(type) {
   return PII_TYPE[type] || type || "PII"
 }
 
+// True when every answer in opencode's question result (»"Frage"="Rot, Blau"«) is one of the
+// offered choices.
+function piiOnlyChoices(value, options) {
+  const text = typeof value === "string" ? value
+    : Array.isArray(value) ? value.map((piece) => (piece && piece.type === "text" ? piece.text : "")).join("\n") : ""
+  const answers = [...text.matchAll(/"(?:[^"\\]|\\.)*"="((?:[^"\\]|\\.)*)"/g)].map((match) => match[1])
+  if (!answers.length || !options.length) return false
+  const offered = new Set([...options, "unanswered"])
+  return answers.every((answer) => answer.split(", ").every((one) => offered.has(one.trim().toLowerCase())))
+}
+
 function piiList(value, fallback) {
   if (Array.isArray(value)) return value.map((item) => String(item).trim().toLowerCase()).filter(Boolean)
   if (typeof value === "string") return value.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean)
@@ -560,7 +571,9 @@ function piiCollect(request, options, kinds, files) {
         const command = [args.command, args.cmd].find((value) => typeof value === "string" && value.trim())
           || (String(part.name || "").toLowerCase() === "execute" && typeof args.code === "string" ? args.code : "")
         calls.set(part.id, { origin: piiToolOrigin(part.name, part.input), path: piiToolPath(part.input), command,
-          code: typeof args.code === "string" ? args.code : "" })
+          code: typeof args.code === "string" ? args.code : "",
+          options: Array.isArray(args.questions) ? args.questions.flatMap((q) => (q && Array.isArray(q.options) ? q.options : [])
+            .map((o) => String((o && (o.label ?? o)) || "").trim().toLowerCase()).filter(Boolean)) : [] })
       }
     }
   }
@@ -609,6 +622,10 @@ function piiCollect(request, options, kinds, files) {
     // always the full check, also when a command (office-files) reads it.
     if (value.type !== "error" && mailFile && ((call.path && mailFile(call.path))
       || (call.command && piiCommandFiles(call.command, settings).some((file) => mailFile(file))))) mode = "full"
+    // A question of the model answered only with its own choices (»Blau«) holds no new data: the
+    // choices are the model's words. Only an answer the user typed is searched for names.
+    if (value.type !== "error" && tool === "question" && mode === "full" && !piiSourceRule(part.name, origin, settings)
+      && piiOnlyChoices(value.value, call.options || [])) mode = "vault"
     if (mode === "off") return
     const label = piiOriginLabel(origin)
     const source = "Werkzeug " + (part.name || "") + (label ? " · " + label : "")

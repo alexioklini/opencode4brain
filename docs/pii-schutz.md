@@ -126,7 +126,8 @@ Welche Stufe ein Text bekommt:
 | Systemprompt, Antworten und Begründungen des Modells, Argumente von Werkzeugaufrufen | nur Bekanntes |
 | Texte, die opencode selbst wie eine Eingabe einfügt: der Text eines aufgerufenen Skills, der Bericht eines Unteragenten im Hintergrund, die Zusammenfassung nach einer Verdichtung, Hinweise wie „Verzeichnis gewechselt“ | nur Bekanntes |
 | Ausgabe eines Befehls, den du selbst mit `!` ausführst | voll |
-| Ergebnis von `read`; deine Antwort auf eine Rückfrage des Modells (`question`) | voll |
+| Ergebnis von `read`; deine selbst getippte Antwort auf eine Rückfrage des Modells (`question`) | voll |
+| Antwort auf eine Rückfrage nur mit den angebotenen Auswahlen (»Blau«, »Wien«) – das sind die Worte des Modells (seit Plugin 0.30.2) | nur bekannte Werte |
 | Quellcode-Dateien (nach Endung, Abschnitt 4.2): Ergebnis und Argumente eines Aufrufs, der die Datei über ihren Pfad nennt | **ausgenommen** |
 | Ergebnis eines Unteragenten (`task`, `subagent`): sein Bericht ist eine Modellantwort | nur Bekanntes |
 | Ergebnis von `read` für eine Datei, die das Modell in diesem Chat zuvor mit `write`, `edit`, `multiedit` oder `patch` geschrieben oder geändert hat | nur Bekanntes |

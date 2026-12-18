@@ -615,10 +615,34 @@ func (d *driver) textField(text string) error {
 	if err := d.typeText(text); err != nil {
 		return err
 	}
-	if err := d.waitCount(utf8.RuneCountInString(text)); err != nil {
+	err := d.waitCount(utf8.RuneCountInString(text))
+	if err != nil && d.count() == 0 {
+		// nothing arrived: the field had lost the focus between the click and the typing (mac-test,
+		// Beta 191 and 194, the repetition was fine) – once more from the click
+		d.say("  Textfeld leer geblieben – noch einmal")
+		if err := d.click(h, 1); err != nil {
+			return err
+		}
+		time.Sleep(2 * d.pause)
+		if err := d.typeText(text); err != nil {
+			return err
+		}
+		err = d.waitCount(utf8.RuneCountInString(text))
+	}
+	if err != nil {
 		return fmt.Errorf("der Text kam nicht ganz ins Textfeld: %v", err)
 	}
 	return nil
+}
+
+// count: the counter below the text field now, -1 when it cannot be read.
+func (d *driver) count() int {
+	if boxes, err := d.o.text(); err == nil {
+		if _, n, ok := counter(boxes); ok {
+			return n
+		}
+	}
+	return -1
 }
 
 func (d *driver) waitCount(want int) error {

@@ -292,6 +292,13 @@
     var st = (p.state && p.state.status) || '', w = toolWords(p);
     var running = st === 'streaming' || st === 'running' || st === 'pending';
     var failed = st === 'error' || st === 'failed';
+    if (p.name === 'question' && failed) {
+      // »Überspringen« is no failure; a call that broke off before its form (the model asks
+      // again) is nothing for the person – it stays out of sight (mac-test, Beta 192)
+      if (!/dismissed/i.test(String((p.state && p.state.error) || ''))) return '';
+      failed = false;
+      w = ['Rückfrage übersprungen', ''];
+    }
     return '<details class="cv-tool' + (failed ? ' cv-failed' : '') + '" data-k="' + k + '" data-call="' + esc(p.id || '') + '"><summary>' +
       (running ? '<span class="cv-spin"></span>' : '') + '<span>' + esc(w[0]) + (failed ? ' – fehlgeschlagen' : '') + '</span>' +
       (w[1] ? '<span class="cv-target">' + esc(w[1]) + '</span>' : '') + '</summary><div class="cv-tool-body"></div></details>';

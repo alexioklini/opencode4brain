@@ -1511,3 +1511,17 @@ test("an execute result is judged by the tools its code calls (web search only: 
   assert.deepEqual(run("await tools.read({path: '/p/kunden.txt'})"), ["full"])
   assert.deepEqual(run("return 1 + 1"), ["fast"], "no tool: the default")
 })
+
+test("a question answered only with the model's own choices is not searched for names (»Blau« no person)", () => {
+  const questions = [{ question: "Welche Farben magst du?", header: "Farben", multiple: true, options: [{ label: "Rot" }, { label: "Blau" }] },
+    { question: "Stadt?", header: "Stadt", options: [{ label: "Wien" }] }]
+  const ask = (answer) => plain(core.piiCollect({ messages: [
+    { role: "assistant", content: [{ type: "tool-call", id: "q", name: "question", input: { questions } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "q", name: "question", result: { type: "text", value:
+      `User has answered your questions: "Welche Farben magst du?"="Rot, Blau", "Stadt?"="${answer}". You can now continue with the user's answers in mind.` } }] },
+  ] }, {}).items.filter((item) => item.source.startsWith("Werkzeug")).map((item) => item.mode))
+  assert.deepEqual(ask("Wien"), ["vault"])
+  assert.deepEqual(ask("Unanswered"), ["vault"])
+  // an answer the user typed is the user's own text: searched in full
+  assert.deepEqual(ask("bei Herbert Zwirnmeier in Graz"), ["full"])
+})
