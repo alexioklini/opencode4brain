@@ -605,3 +605,7 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 202 | win-test | uebersetzungen-kurz | 8/8 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f |  |
 | 2026-12-18 | 202 | win-test | wissen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f |  |
 | 2026-12-18 | 202 | win-test | tambas-kurz | abgebrochen | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | nach Betreiber-Auftrag (keine weiteren Läufe auf 202) in vor-tambas abgebrochen; besprechung nicht gelaufen |
+| 2026-12-18 | 202 | mac-test | uebersetzungen-kurz | 8/8 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Treiber 198b; Lauf 11:23–11:33, beendet vor der Planänderung; alle im 1. Lauf |
+| 2026-12-18 | 202 | mac-test | wissen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Treiber 198b; Lauf 11:23–11:33, beendet vor der Planänderung; alle im 1. Lauf |
+| 2026-12-18 | 202 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Treiber 198b; Lauf 11:23–11:33, beendet vor der Planänderung; alle im 1. Lauf |
+| 2026-12-18 | 202 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Treiber 198b; Lauf 11:23–11:33, beendet vor der Planänderung; alle im 1. Lauf |
