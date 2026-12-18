@@ -841,9 +841,24 @@ test("the user's key takes the place of the service's token wherever the vault i
   assert.equal(core.piiResolveOptions({ vaultURL: "http://x", userKey: "{file:nutzer.key}" }, read, {}, "/h").vaultKey, "lru-anna")
 })
 
+test("terminal half without options finds them under the unpacked release folder (opencode 2.6)", () => {
+  const files = {
+    "/h/.config/opencode/opencode.json": JSON.stringify({ plugin: [["/h/.brain-setup/plugins/opencode4brain-0.33.0", { vaultURL: "{file:piivault.url}", userKey: "{file:nutzer.key}" }],
+      ["/h/.brain-setup/plugins/wiki-2.0.12", { vaultURL: "http://fremd", userKey: "x" }]] }),
+    "/h/.config/opencode/piivault.url": "http://m4:8765\n",
+    "/h/.config/opencode/nutzer.key": "lru-anna\n",
+  }
+  const read = (file) => { if (!(file in files)) throw new Error("ENOENT"); return files[file] }
+  const got = core.piiResolveOptions(undefined, read, {}, "/h")
+  assert.equal(got.vaultURL, "http://m4:8765")
+  assert.equal(got.vaultKey, "lru-anna")
+})
+
 test("plugin name from every package spec form", () => {
   for (const spec of ["opencode4brain", "opencode4brain@0.4.0", "/Users/x/dev/opencode4brain/", "C:\\dev\\opencode4brain",
-    "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0", "github:alexioklini/opencode4brain#v0.4.0"]) {
+    "git+https://github.com/alexioklini/opencode4brain.git#v0.4.0", "github:alexioklini/opencode4brain#v0.4.0",
+    // the folders brain-setup unpacks release zips into (opencode 2.6 gives the terminal half no options)
+    "C:/Users/x/.brain-setup/plugins/opencode4brain-0.33.0", "/Users/x/.brain-setup/plugins/opencode4brain-0.33.0-r2/"]) {
     assert.equal(core.piiPackageName(spec), "opencode4brain", spec)
   }
 })

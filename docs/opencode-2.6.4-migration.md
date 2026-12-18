@@ -68,3 +68,10 @@ brain-setup 0.35 bleiben bis zum Update unverändert lauffähig.
 6. Dienst-Neustart nach Update, Versionsanzeige »opencode CLI 2.6.4«.
 7. Office-e2e (lokal übersprungen), Mail und Kalender (nur VMs).
 8. Volle Kurzabnahme beider VMs, Vergleich mit Beta 216.
+
+## Nachtrag Beta 218
+
+opencode 2.6.4 gibt der Terminal-Hälfte (`tui.js`) keine Plugin-Optionen mehr. Der Rückfall liest
+`opencode.json`, erkannte den von brain-setup entpackten Ordner `opencode4brain-<version>` aber nicht als
+eigenes Plugin: kein PII-Dienst im Terminal, Prüfdialog nur im Fenster (win-test 217). Plugin 0.33.1
+erkennt den Ordnernamen mit Version.

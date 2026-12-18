@@ -1943,6 +1943,8 @@ function piiPackageName(spec) {
     .pop()
     .replace(/\.git$/, "")
     .replace(/@.*$/, "")
+    // brain-setup unpacks release zips into »<name>-<version>« (e.g. opencode4brain-0.33.0)
+    .replace(/-v?\d+\.\d+\.\d+(?:-r\d+)?$/, "")
 }
 
 // vaultURL plus userKey (the user's key from the router's user management) or vaultKey (the
