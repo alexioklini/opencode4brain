@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 214,
+  "serial": 215,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.28",
+    "version": "0.35.29",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.28-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-darwin-arm64",
-        "sha256": "0203b96d60d5b3293a6ec8fc8b0bdce335f63322b55947ee3678eb35917cebb2",
+        "file": "brain-setup-0.35.29-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-darwin-arm64",
+        "sha256": "8e9aa062be2ceaf7defd5dfe9c30cfdb2db50a0668840ad0611b769b5432c4d6",
         "size": 11613744
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.28-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-darwin-x64",
-        "sha256": "9e44549140c59fa77d0991cb2c8a6132cdada9173f270df202947c6471df7051",
+        "file": "brain-setup-0.35.29-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-darwin-x64",
+        "sha256": "2d9443a782e52cf974d4310cdb7081be9c26bdde85641e67deb5218f6a1a3e00",
         "size": 12662656
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.28-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-cli-windows-x64.zip",
-        "sha256": "713379be52b43104e2ad0c0166977f6fc4a6a704111f9eec64d3595e422af59a",
-        "size": 5182167
+        "file": "brain-setup-cli-0.35.29-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-cli-windows-x64.zip",
+        "sha256": "5ad0203a231eb61b4d46422025c3a71a35493dd921d5a750facd3db293f32934",
+        "size": 5183025
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.28-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-cli-windows-arm64.zip",
-        "sha256": "98700fad34a97a1ea295d97bfe343173d9df60fbead32dc2398e0a31bdff51b2",
-        "size": 4649095
+        "file": "brain-setup-cli-0.35.29-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-cli-windows-arm64.zip",
+        "sha256": "755483152a8558de8b70a6ea0d201a9031956b37e76a074879d1ec28368cd864",
+        "size": 4649063
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.28-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-app-windows-x64.zip",
-        "sha256": "8934e0ab90b37d5e748730c94c8961ae46ca1de8799fe1b73cc69cd73b6556e7",
-        "size": 5181999
+        "file": "brain-setup-app-0.35.29-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-app-windows-x64.zip",
+        "sha256": "c483b77d1218bfa4571c2064c3c89c7740c638021b8e129a22147004dffdab7c",
+        "size": 5183000
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.28-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.28/brain-setup-app-windows-arm64.zip",
-        "sha256": "9e0d26d12d135c5a77ee374f5151a539725667d20460d2a77eaf53445376ba7c",
-        "size": 4648359
+        "file": "brain-setup-app-0.35.29-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-app-windows-arm64.zip",
+        "sha256": "3fdb63091df02e7c18df6912cf9fc3f8a3d69faec8928b291412419a225fab30",
+        "size": 4649033
       }
     }
   },
@@ -547,6 +547,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 215,
+      "datum": "2026-12-18",
+      "titel": "Sperrmeldung im Chat",
+      "punkte": [
+        {
+          "titel": "Gesperrter Auftrag",
+          "text": "Der Grund einer Sperre steht jetzt wirklich im Chat, direkt unter Ihrer Nachricht."
+        }
+      ]
+    },
     {
       "beta": 214,
       "datum": "2026-12-18",
