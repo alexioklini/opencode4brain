@@ -54,7 +54,7 @@ type caseDef struct {
 
 // Kinds of steps (the first key of a step that is one of them).
 var stepKinds = []string{"fenster", "vorn", "klicke", "textfeld", "tippe", "taste", "datei_waehlen", "warte_auf_text", "warte_bis_weg",
-	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht", "menue_am_chat"}
+	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht", "menue_am_chat", "scrolle_zu"}
 
 // models: the names the chat's model button may show (the router's names without suffixes, stable 63)
 var models = []string{"Rhapsody 4.1", "Canto 4", "Epos 5.3"}
@@ -261,6 +261,19 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 			}
 		}
 	}
+	// nothing as written: a line as the recognition may read it (ocrFold), the middle of the line's
+	// part by its share – not for a word in its own case or a menu entry's start
+	if want := ocrFold(target); len(exact) == 0 && len(part) == 0 && !word && !lead && utf8.RuneCountInString(want) >= ocrFoldMin {
+		for _, b := range boxes {
+			line := ocrFold(b.Text)
+			if i := strings.Index(line, want); i >= 0 {
+				n := utf8.RuneCountInString(line)
+				before, w := utf8.RuneCountInString(line[:i]), utf8.RuneCountInString(want)
+				x := b.X + b.Width*(2*before+w)/(2*max(n, 1))
+				part = append(part, hit{x, b.Y + b.Height/2, "Text (wie die Texterkennung ihn liest)", b.X + b.Width*before/max(n, 1)})
+			}
+		}
+	}
 	if len(below) > 0 { // only what lies below this line of the screen
 		keep := func(l []hit) []hit {
 			return slices.DeleteFunc(l, func(h hit) bool { return h.y <= below[0] })
@@ -382,7 +395,27 @@ func screenKey(boxes []textBox) string {
 	return b.String()
 }
 
+// screenHas: target on the screen – as written, else as the text recognition may read it (ocrFold;
+// win-test beta 219: the file dialog's title »Datei für Brain-Agent wählen« came as »… wanlen«).
 func screenHas(boxes []textBox, target string) bool {
+	if screenHasExact(boxes, target) {
+		return true
+	}
+	want := ocrFold(target)
+	if utf8.RuneCountInString(want) < ocrFoldMin {
+		return false
+	}
+	for _, b := range boxes {
+		if strings.Contains(ocrFold(b.Text), want) {
+			return true
+		}
+	}
+	return false
+}
+
+// screenHasExact: target as written (case and spaces aside) – for »pruefe_nicht«, where a tolerant
+// reading would see what is not there.
+func screenHasExact(boxes []textBox, target string) bool {
 	want := norm(target)
 	for _, b := range boxes {
 		if strings.Contains(norm(b.Text), want) {
@@ -390,6 +423,41 @@ func screenHas(boxes []textBox, target string) bool {
 		}
 	}
 	return false
+}
+
+// ocrFoldMin: shorter targets are matched only as written (»PII« must not be »Pll« by folding).
+const ocrFoldMin = 6
+
+// ocrFold: a text as the recognition confuses it, folded to one form – umlauts without dots
+// (ä/a, ß/ss), h/n, i/l/1/|/!, 0/o, rn/m, every dash one, without spaces and the dots of »…«.
+func ocrFold(s string) string {
+	s = strings.ReplaceAll(norm(s), "rn", "m")
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case 'ä', 'á', 'à', 'â':
+			r = 'a'
+		case 'ö', 'ó', 'ò', 'ô', '0':
+			r = 'o'
+		case 'ü', 'ú', 'ù', 'û':
+			r = 'u'
+		case 'é', 'è', 'ê':
+			r = 'e'
+		case 'ß':
+			b.WriteString("ss")
+			continue
+		case 'h':
+			r = 'n'
+		case 'i', 'í', 'ì', 'î', 'ï', '1', '|', '!':
+			r = 'l'
+		case '–', '—', '‑', '−':
+			r = '-'
+		case ' ', '…', '.', '„', '“', '"', '»', '«':
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // ---- the driver --------------------------------------------------------------------------------
@@ -691,6 +759,42 @@ func (d *driver) waitCount(want int) error {
 	}
 }
 
+// fileDialogMarks: what else shows the system's file dialog when its title is read wrongly – its
+// name field and its cancel button (German and English Windows)
+var fileDialogMarks = [][]string{{"Dateiname", "File name"}, {"Abbrechen", "Cancel"}}
+
+// waitDialog: until the dialog with this title is open – by its title (also as the recognition
+// may read it), or by the name field and the cancel button of a file dialog together.
+func (d *driver) waitDialog(title string, maxS float64) error {
+	wait := min(time.Duration(maxS*float64(time.Second)), d.left())
+	end := time.Now().Add(wait)
+	for {
+		boxes, err := d.o.text()
+		if err == nil && dialogOpen(boxes, title) {
+			return nil
+		}
+		if time.Now().After(end) {
+			if p := systemPrompt(boxes); err == nil && p != "" {
+				return fmt.Errorf("„%s“ erschien nicht – eine Abfrage des Systems ist offen und hat den Fokus: „%s“ (in der VM von Hand beantworten)", title, p)
+			}
+			return fmt.Errorf("„%s“ erschien nicht in %.0f s", title, wait.Seconds())
+		}
+		time.Sleep(d.poll)
+	}
+}
+
+func dialogOpen(boxes []textBox, title string) bool {
+	if screenHas(boxes, title) {
+		return true
+	}
+	for _, marks := range fileDialogMarks {
+		if !slices.ContainsFunc(marks, func(m string) bool { return screenHasExact(boxes, m) }) {
+			return false
+		}
+	}
+	return true
+}
+
 // waitText: until target (or, when it should appear, one of alts – the step's »oder«, for a
 // text the recognition reads differently from run to run) is there, or gone.
 func (d *driver) waitText(target string, present bool, maxS float64, alts ...string) error {
@@ -772,6 +876,8 @@ func (d *driver) describe(s map[string]any) string {
 		return fmt.Sprintf("warte im Gast auf die Antwort von Runde %.0f", num(s, k, 1))
 	case "menue_am_chat":
 		return "Menü »Mehr« am Chat „" + d.fill(str(s, k)) + "“"
+	case "scrolle_zu":
+		return "blättere zu „" + d.fill(str(s, k)) + "“"
 	}
 	return "unbekannter Schritt"
 }
@@ -995,11 +1101,22 @@ func (d *driver) do(s map[string]any) error {
 		// keys only into the file dialog: typed into the window they would press its buttons
 		// (acceptance beta 73, mac: a stray »return« may have hit »Aufnehmen« – the microphone
 		// question of the system came up with the dialog still open)
-		if err := d.waitText(title, true, 10); err != nil {
-			return fmt.Errorf("der Dateidialog öffnete sich nicht: %v", err)
+		if err := d.waitDialog(title, 10); err != nil {
+			// not one key into what is there instead: typed into the dialog's file list the path
+			// started renaming a file (win-test, beta 219) – Escape closes a dialog not recognised
+			_ = d.key("escape")
+			time.Sleep(d.pause)
+			return fmt.Errorf("der Dateidialog öffnete sich nicht (Escape gedrückt, nichts getippt): %v", err)
 		}
 		if d.plat == "mac" {
 			if err := d.key("cmd+shift+g"); err != nil {
+				return err
+			}
+			time.Sleep(d.pause)
+		} else if k == "datei_waehlen" {
+			// Windows: into the field »Dateiname« / »File name« (Alt+N in both languages), never
+			// into the file list, wherever the dialog put the focus
+			if err := d.key("alt+n"); err != nil {
 				return err
 			}
 			time.Sleep(d.pause)
@@ -1054,7 +1171,7 @@ func (d *driver) do(s map[string]any) error {
 		if err != nil {
 			return err
 		}
-		if screenHas(boxes, d.fill(str(s, k))) {
+		if screenHasExact(boxes, d.fill(str(s, k))) {
 			return fmt.Errorf("„%s“ ist sichtbar, soll es nicht sein", str(s, k))
 		}
 		return nil
@@ -1099,8 +1216,54 @@ func (d *driver) do(s map[string]any) error {
 		return d.guestRun("--warte", d.area+"/"+d.id, "--runde", strconv.Itoa(int(num(s, k, 1))))
 	case "menue_am_chat":
 		return d.chatMenu(d.fill(str(s, k)))
+	case "scrolle_zu":
+		return d.scrollTo(append([]string{d.fill(str(s, k))}, others(s)...))
 	}
 	return fmt.Errorf("unbekannter Schritt %v", s)
+}
+
+// scrollKeys: a page further down – Page Down, else the space bar (a page of the window with the
+// focus on no button, after a click on a heading), in this order when one does not move the page.
+var scrollKeys = []string{"pagedown", "space"}
+
+// scrollTo: a text of a long page (or one of its »oder«) into view – as it is, else from the top a
+// page at a time until it shows. Not »Ende«: the settings grew below the card a case needs (beta
+// 219, the themes: »Neue Funde in neuen Chats« and »Chats aufräumen« went out of view above).
+func (d *driver) scrollTo(targets []string) error {
+	has := func(boxes []textBox) bool {
+		return slices.ContainsFunc(targets, func(t string) bool { return screenHas(boxes, t) })
+	}
+	if boxes, err := d.o.text(); err == nil && has(boxes) {
+		return nil
+	}
+	if err := d.key("home"); err != nil {
+		return err
+	}
+	k, last := 0, ""
+	for try := 0; try < 20 && d.left() > 0; try++ {
+		time.Sleep(d.pause + d.poll)
+		boxes, err := d.o.text()
+		if err != nil {
+			return err
+		}
+		if has(boxes) {
+			return nil
+		}
+		// the page did not move with the last key: the next kind of key, or the page's end
+		if key := screenKey(boxes); key == last && try > 0 {
+			if k++; k >= len(scrollKeys) {
+				break
+			}
+		} else {
+			last = key
+		}
+		if err := d.key(scrollKeys[k]); err != nil {
+			if k++; k >= len(scrollKeys) {
+				return err
+			}
+		}
+	}
+	return fmt.Errorf("„%s“ nicht auf der Seite, auch nicht beim Blättern", targets[0])
 }
 
 // chatMenu opens the menu of one chat in the sidebar as a person does: the chat clicked (the mouse

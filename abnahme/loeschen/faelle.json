@@ -3,7 +3,7 @@
    "args": {"vorgabe": "30d", "arbeitsdateien": true, "ergebnisse": false, "papierkorbTage": 30, "festgelegt": false},
    "expected": "Einstellungen, Karte »Chats aufräumen«: die Frist steht auf der Vorgabe des Manifests (»nach 30 Tagen (Vorgabe)«), Arbeitsdateien an, Ergebnisse aus, 30 Tage Papierkorb, nicht festgelegt; die App meldet dieselbe Regel", "code": "gui", "pruefe": "p_aufbewahrung",
    "schritte": [{"fenster": true}, {"klicke": "Einstellungen", "linkes": true}, {"warte_auf_text": "Kosten", "max_s": 15}, {"klicke": "Kosten"},
-                {"taste": "end"}, {"warte": 1}, {"pruefe_text": "Chats aufräumen", "max_s": 15, "oder": ["Chats aufraumen"]},
+                {"scrolle_zu": "Tage im Papierkorb", "oder": ["im Papierkorb"]}, {"pruefe_text": "Chats aufräumen", "max_s": 15, "oder": ["Chats aufraumen"]},
                 {"pruefe_text": "(Vorgabe)", "oder": ["Vorgabe"]}, {"pruefe_text": "Tage im Papierkorb", "oder": ["im Papierkorb"]}, {"screenshot": "einstellungen"}]},
   {"id": "gui-chat-loeschen", "title": "Fenster: Menü am Chat »Löschen …«: Chat, Arbeitsordner und PII-Werte weg, Ergebnis bleibt, Papierkorb", "platforms": "both", "requires": ["host", "router", "pii"], "limit_s": 360,
    "lang": "Vorbereitung: ein Chat mit Rhapsody 4.1 legt ein Ergebnis an (eine Runde)",

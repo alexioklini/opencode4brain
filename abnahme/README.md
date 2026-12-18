@@ -609,7 +609,15 @@ abnahme-gui --vm win-test --plattform windows --fall uebersetzungen/gui-cloud-sc
   „maskieren“, dann „In allen Chats“; `Klartext` mit `wert` = diesen Wert als „Fehlalarm“, dann „In allen Chats“;
   der Wert muss ein Fund der Prüfung sein – der Bankname ist keiner, der Berater „Max Beispiel“
   schon; steht die Zeile nicht auf dem Bildschirm, tippt der Treiber den Wert in die Suche der
-  Prüfung, sonst blättert er die Liste weiter), `screenshot` (Name des Fotos), `warte`.
+  Prüfung, sonst blättert er die Liste weiter), `screenshot` (Name des Fotos), `warte`,
+  `scrolle_zu` (ein Text einer langen Seite, auch mit `oder`: steht er nicht da, von oben
+  seitenweise – Bild ab, sonst Leertaste – bis er erscheint; statt `taste: end`, seit die
+  Einstellungen mit den Themes länger sind, Beta 219).
+  Texte werden auch so gefunden, wie die Texterkennung sie liest (ä/a, h/n, i/l/1, rn/m, ohne
+  Leerzeichen; ab 6 Zeichen; `pruefe_nicht` nur wörtlich) – win-test las »wählen« als »wanlen«.
+  `datei_waehlen` erkennt den Dialog auch an »Dateiname«/»File name« mit »Abbrechen«/»Cancel«,
+  tippt unter Windows erst nach Alt+N (ins Namensfeld, nie in die Dateiliste) und drückt, wenn
+  kein Dialog da ist, nur Escape – nichts wird getippt.
   `optional: true` lässt einen Schritt ohne Treffer gelten; `aufraeumen: true` führt ihn auch nach
   einem fehlgeschlagenen Schritt aus (nicht nach einer fehlgeschlagenen Ausgangslage), ohne das
   Ergebnis zu ändern – etwa „Nicht erlauben“ nach `gui-audio`. `oeffnet` bei `klicke` (bei `rolle`
