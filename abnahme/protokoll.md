@@ -564,3 +564,4 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 197 | mac-test | skills-wissen-kurz | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wissen-aus und skill-aus je 1 Fehlversuch (in Grenze), 0 Umwege |
 | 2026-12-18 | 197 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe |  |
 | 2026-12-18 | 197 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe |  |
+| 2026-12-18 | 197 | mac-test | loeschen | 3/6 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | erster Lauf, Treiber 197 (da22c7c); kurz: vor-aufbewahrung, papierkorb-wiederherstellen, auto-frist ok; gui-chat-loeschen und (voll) gui-chat-loeschen-ergebnisse: Schritt menue_am_chat – »osmates vm elements« scheitert mit guestAccessibilityNotAllowed (Bedienungshilfen im Gast nicht freigegeben); (voll) auto-behalten: »Abnahme Behaltchat« nach 15 s nicht auf dem Bildschirm. Fotos ~/abnahme-gui/loeschen/<fall>/; Testschalter danach weg |
