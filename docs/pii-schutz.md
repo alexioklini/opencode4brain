@@ -1560,15 +1560,19 @@ geht nichts an den Router, und opencode fragt den Nutzer (»Konnte den Befehl ni
 `protect: false` gehen Befehl und Ordner ungedeckt. Rein lesende Befehle (`ls`, `cat`, `grep` …) prüft
 das Plugin selbst und schickt sie nicht; ebenso seit Plugin 0.30.6 ein Skript im Ordner des Chats, das
 `python`, `node` oder `Rscript` startet (nur einfache Optionen, kein `-c`/`-e`/`-m`, alle Pfade im Ordner,
-keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Der Router
-protokolliert keine Inhalte. Seit 2026-12-18 wird auch ohne Nutzer geprüft (Zeitpläne, Agenten-Läufe,
+keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Ebenfalls
+lokal bleiben seit Plugin 0.32.0 Skripte installierter Skills (unter opencodes Konfigurationsordner
+oder `~/.brain-setup`) und seit 0.32.1 Brain Setup selbst aus `~/.brain-setup` (beide schreibgeschützt;
+welche Brain-Setup-Befehle ein Chat darf, regelt der Selbstschutz). Der Router speichert nur Funde
+(Rückfrage, Hinweis, Sperre) mit dem gedeckten Text, 90 Tage, auf der Seite »Sicherheitsprüfungen«;
+unauffällige Prüfungen hält er nicht fest. Seit 2026-12-18 wird auch ohne Nutzer geprüft (Zeitpläne, Agenten-Läufe,
 Subagenten; `unattended: true`), gedeckt wie oben.
 
 ### 8.4 Prüfung von Auftrag und gelesenem Inhalt (Plugin, `src/inhalte.js`)
 
 Die letzte Nachricht des Nutzers und was Werkzeuge in diesem Durchgang gelesen haben (Dateien,
 Webseiten, Websuche, brain-mail, Konnektoren) prüft der LLM-Router auf Anweisungen an den Assistenten
-(`POST /v1/content-check`). Das Plugin nimmt den Text **aus der Anfrage ans Modell, nachdem der PII-Schutz
+(`POST /v1/content-check`). Nicht geprüft werden Ordnerlisten (»Read directory …«), Bilder und andere Dateien als Base64 oder Datenadresse sowie Dateien, die der Chat selbst geschrieben hat. Das Plugin nimmt den Text **aus der Anfrage ans Modell, nachdem der PII-Schutz
 sie gedeckt hat** (`context`-Hook) – bei einem Cloud-Modell also mit allen Funden dieser Anfrage als
 Platzhalter – und deckt ihn vor dem Senden noch einmal mit den Platzhaltern des Chats wie in 8.3.
 Antwortet der Dienst nicht, geht nichts an den Router. Bei einem lokalen Modell (keine PII-Prüfung der

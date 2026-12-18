@@ -189,6 +189,9 @@ function befHarmless(command, workdir, exists, trusted) {
     if (!words.length) return false
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return false
     const name = befProgram(words[0])
+    // Brain Setup itself from its own folder (the wiki skill's »wissen sync«): the self-protection
+    // lock decides which of its commands a chat may run (win-test, Beta 212: asked 3 times)
+    if (/^brain-setup(-app|-cli)?$/.test(name) && befUnder(words[0], trusted)) continue
     if (!BEF_SAFE.has(name)) {
       const own = befScript(name, words.slice(1), trusted) && befUnder(words.slice(1).find((w) => BEF_SCRIPT.test(w)), trusted)
       if (!own && (!workdir || changesDir || !befScript(name, words.slice(1)))) return false

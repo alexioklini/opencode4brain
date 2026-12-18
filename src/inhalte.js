@@ -109,12 +109,23 @@ function inhName(tool, args, source) {
   return String(tool || "")
 }
 
+/** "" for a data address or a long run of base64 (a picture or file passed as text), else the text. */
+function inhPlain(text) {
+  const t = String(text || "")
+  if (/^\s*data:[\w.+-]+\/[\w.+-]+;base64,/i.test(t)) return ""
+  const head = t.slice(0, 400)
+  if (t.length > 200 && /^[A-Za-z0-9+/=\r\n]+$/.test(t) && /[a-z]/.test(head) && /[A-Z]/.test(head) && /[0-9+/]/.test(head)) return ""
+  return t
+}
+
 /** The text of a tool's result in a model request: a string, text pieces, else its JSON. */
 function inhResultText(value) {
   if (!value || typeof value !== "object" || value.type === "error") return ""
+  // pictures and other files are no text to check (win-test, Beta 212: a PNG that was read)
+  if (/media|file|image|binary/i.test(String(value.type || ""))) return ""
   const v = value.value
-  if (typeof v === "string") return v
-  if (Array.isArray(v) && value.type === "content") return v.filter((piece) => piece && piece.type === "text").map((piece) => String(piece.text || "")).join("\n")
+  if (typeof v === "string") return inhPlain(v)
+  if (Array.isArray(v) && value.type === "content") return v.filter((piece) => piece && piece.type === "text").map((piece) => inhPlain(piece.text)).join("\n")
   try { return v === undefined ? "" : JSON.stringify(v) } catch { return "" }
 }
 
@@ -171,6 +182,8 @@ function inhItems(request, kinds, mailCall) {
       if (!source) return
       const text = inhResultText(part.result)
       if (!text) return
+      // a folder's list of names is no content (win-test, Beta 212: »Read directory …« was a hint)
+      if (source === "datei" && /^\s*(Read directory\b|<path>[^\n]*<\/path>\s*<type>directory<\/type>)/i.test(text)) return
       const args = call.input && typeof call.input === "object" ? call.input : {}
       const file = ["read", "view"].includes(String(tool || "").toLowerCase())
         ? ["filePath", "file_path", "path"].map((key) => args[key]).find((value) => typeof value === "string" && value.trim()) || "" : ""

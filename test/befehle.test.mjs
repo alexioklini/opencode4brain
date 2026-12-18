@@ -48,13 +48,14 @@ test("a script inside the chat's folder goes without the router", () => {
 })
 
 test("a script of an installed skill and $? stay local (mac-test, Beta 211)", () => {
-  const trusted = ["/Users/x/.config/opencode", "/Users/x/.brain-setup/plugins"]
+  const trusted = ["/Users/x/.config/opencode", "/Users/x/.brain-setup", "C:/Users/x/.brain-setup"]
   for (const command of [
     '/Users/x/.config/opencode/python-env/bin/python /Users/x/.config/opencode/skills/llm-wiki/scripts/wiki.py guard --right read --wiki "Abnahme Filialhandbuch"; echo "exit=$?"; /Users/x/.config/opencode/python-env/bin/python /Users/x/.config/opencode/skills/llm-wiki/scripts/wiki.py sync --wiki "Abnahme Filialhandbuch"',
-    "python3 /Users/x/.brain-setup/plugins/wiki/scripts/wiki.py list /Users/x/Wiki", "ls; echo $?"]) {
+    "python3 /Users/x/.brain-setup/plugins/wiki/scripts/wiki.py list /Users/x/Wiki", "ls; echo $?",
+    'C:/Users/x/.brain-setup/brain-setup.exe wissen sync "Abnahme Handbuch" --zusammenfassen=new --modell=canto-4']) {
     assert.equal(lib.befHarmless(command, "/chat", none, trusted), true, command)
   }
-  for (const command of ["python3 /Users/x/.config/opencode/../evil.py", "python3 /tmp/a.py", "python3 /Users/x/.config/opencodeX/a.py", "echo $HOME", "python3 -c 'x' /Users/x/.config/opencode/a.py"]) {
+  for (const command of ["python3 /Users/x/.config/opencode/../evil.py", "python3 /tmp/a.py", "python3 /Users/x/.config/opencodeX/a.py", "echo $HOME", "python3 -c 'x' /Users/x/.config/opencode/a.py", "/tmp/brain-setup wissen sync x", "brain-setup wissen sync x"]) {
     assert.equal(lib.befHarmless(command, "/chat", none, trusted), false, command)
   }
 })

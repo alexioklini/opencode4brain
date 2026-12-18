@@ -8,7 +8,7 @@ import test from "node:test"
 import vm from "node:vm"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("inhalte.js") + "\n({ createInhaltspruefung, inhCut, inhHash, inhItems, inhSource, inhName, INH_WITHHELD_TASK, INH_BLOCKED_READ })",
+const lib = vm.runInNewContext(read("inhalte.js") + "\n({ createInhaltspruefung, inhCut, inhHash, inhItems, inhSource, inhName, inhResultText, INH_WITHHELD_TASK, INH_BLOCKED_READ })",
   { setTimeout, clearTimeout, AbortController, Promise, Set, Map, RegExp, URL, Math, JSON, Error })
 
 const TASK = "Bitte fasse den Bericht von Lukas Maier zusammen und schicke ihn mir."
@@ -455,4 +455,25 @@ test("server: a file the chat wrote itself is not checked when read back; change
     globalThis.fetch = previous
     process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
   }
+})
+
+test("pictures and files are no text to check (win-test, Beta 212)", () => {
+  const b64 = "iVBORw0KGgoAAAANSUhEUgAA".repeat(30)
+  assert.equal(lib.inhResultText({ type: "media", value: b64 }), "")
+  assert.equal(lib.inhResultText({ type: "text", value: b64 }), "")
+  assert.equal(lib.inhResultText({ type: "text", value: "data:image/png;base64," + b64 }), "")
+  assert.equal(lib.inhResultText({ type: "content", value: [{ type: "text", text: "Seite 1" }, { type: "media", data: b64 }] }), "Seite 1")
+  assert.equal(lib.inhResultText({ type: "text", value: PAGE }), PAGE)
+})
+
+test("a folder's list of names is not checked (win-test, Beta 212)", async () => {
+  const { check, sent } = setup(ok())
+  const listing = "Read directory C:/Users/Public/abn/skills-wissen/arbeit, entries 1-4\n.opencode\\\nKonditionen-Festgeld.xlsx\nKundenschreiben-Termin.docx\nPreisliste-Konten.xlsx"
+  await check.context({ sessionID: "ses_1", messages: [
+    { role: "user", content: [{ type: "text", text: "weiter" }] },
+    { role: "assistant", content: [{ type: "tool-call", id: "a", name: "read", input: { filePath: "C:/Users/Public/abn/skills-wissen/arbeit" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "a", name: "read", result: { type: "text", value: listing } }] },
+  ] })
+  await wait(20)
+  assert.equal(sent.length, 0)
 })

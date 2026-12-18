@@ -401,8 +401,8 @@ const plugin = {
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
       exists: (file) => fs.existsSync(file),
       // the scripts of installed skills are ours: opencode's configuration folder (skills, python-env)
-      // and Brain Setup's plugins
-      trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup", "plugins")],
+      // and Brain Setup's folder (its plugins and the program itself; both write-protected)
+      trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup")],
       directory: (sessionID) => chatFolder(sessionID),
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       log: (sessionID, entry) => {
