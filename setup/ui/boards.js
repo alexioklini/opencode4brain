@@ -140,7 +140,7 @@ function boardsPage() {
   var start = groups.map(function (g) { return { cat: g.cat, list: g.list.filter(inTab) }; }).filter(function (g) { return g.list.length; });
   var view = list.length ? '<div class="section-title">Zum Ansehen</div><div class="agents">' + list.map(boardTile).join('') + '</div>' : '';
   var go = start.length ? '<div class="section-title">Zum Starten</div>' + start.map(function (g) {
-    return (start.length > 1 || g.cat ? '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + '</div>' : '') +
+    return (start.length > 1 || g.cat ? '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || 'var(--cat-default)') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') + '</div>' : '') +
       '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
   }).join('') : '';
   return head + (state.agentsError ? '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>' : '') +

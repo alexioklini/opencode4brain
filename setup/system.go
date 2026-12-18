@@ -256,6 +256,9 @@ type settings struct {
 	ChatResults   string `json:"chatErgebnisse,omitempty"`
 	// ChatFrontend: "eigen" or "opencode" chosen on this device (empty: the manifest's, else opencode).
 	ChatFrontend string `json:"chatFrontend,omitempty"`
+	// Look: the theme chosen on this device (look.go; empty: the manifest's, else »brain«). »Theme«
+	// above is older and means light/dark.
+	Look string `json:"look,omitempty"`
 }
 
 // theme: "light", "dark" or "auto" (as the system).

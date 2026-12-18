@@ -1,0 +1,8 @@
+{
+  "name": "themes-tools",
+  "private": true,
+  "type": "module",
+  "description": "Werkzeug: zeichnet themes-mockup.html aus der echten Oberfläche (nicht Teil des Programms)",
+  "scripts": { "mockup": "node mockup.mjs" },
+  "dependencies": { "playwright-core": "1.57.0" }
+}

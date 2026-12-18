@@ -1,0 +1,17 @@
+/* fonts.css: free fonts (SIL Open Font License 1.1) for the themes in themes.css, shipped with the app
+   – nothing is loaded from the net. The files in fonts/<family>/ are the makers' files, unmodified
+   (Source, Selawik and Cascadia Code are Reserved Font Names), each with its licence beside it.
+   A browser fetches a font only when a page uses it: the »brain« theme uses none of them, so only
+   the active theme's fonts are loaded. Sources: docs/setup.md »Themes«. */
+@font-face { font-family: "Inter"; src: url("fonts/inter/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url("fonts/source-serif-4/SourceSerif4Variable-Roman.ttf.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("fonts/newsreader/Newsreader-Variable.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans/InstrumentSans-Variable.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Figtree"; src: url("fonts/figtree/Figtree-Variable.woff2") format("woff2"); font-weight: 300 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Selawik"; src: url("fonts/selawik/selawk.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Selawik"; src: url("fonts/selawik/selawksb.woff2") format("woff2"); font-weight: 500 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Selawik"; src: url("fonts/selawik/selawkb.woff2") format("woff2"); font-weight: 700 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 100 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 600 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Cascadia Code"; src: local("Cascadia Code"), url("fonts/cascadia-code/CascadiaCode-Variable.ttf") format("truetype"); font-weight: 200 700; font-style: normal; font-display: swap; }

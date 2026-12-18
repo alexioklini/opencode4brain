@@ -124,6 +124,9 @@ type manifest struct {
 	// ChatFrontend: who draws the chat in the window – "eigen" (the app's own chat view, chatview.js) or
 	// "opencode" (opencode's web interface in the frame, the default). A device's own choice wins.
 	ChatFrontend string `json:"chatFrontend,omitempty"`
+	// Theme: the look of devices without an own choice (look.go, ui/themes.json: brain, warm, klar,
+	// fluent, violett); empty or unknown: »brain«. A device's own choice wins.
+	Theme string `json:"theme,omitempty"`
 
 	raw, sig []byte
 	source   string
