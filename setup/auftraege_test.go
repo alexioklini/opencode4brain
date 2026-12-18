@@ -22,6 +22,8 @@ func TestJobEraseUser(t *testing.T) {
 	os.WriteFile(filepath.Join(e.binDir(), "2026-12-17", "x", "liste.json"), []byte(`{}`), 0o600)
 	os.WriteFile(filepath.Join(e.configDir(), "nutzer.key"), []byte("geheim\n"), 0o600)
 	os.WriteFile(e.keptFile(), []byte(`["ses_alt"]`), 0o600)
+	os.MkdirAll(e.secDir(), 0o700)
+	os.WriteFile(e.secFile("ses_weg"), []byte(`{"kind":"sperre"}`+"\n"), 0o600) // a chat deleted past Brain
 
 	var mu sync.Mutex
 	var answers []string
@@ -59,7 +61,7 @@ func TestJobEraseUser(t *testing.T) {
 	if len(w.deleted) != 2 {
 		t.Errorf("chats deleted: %v", w.deleted)
 	}
-	for _, p := range []string{e.binDir(), filepath.Join(e.configDir(), "nutzer.key"), e.keptFile()} {
+	for _, p := range []string{e.binDir(), filepath.Join(e.configDir(), "nutzer.key"), e.keptFile(), e.secDir()} {
 		if exists(p) {
 			t.Errorf("still there: %s", p)
 		}

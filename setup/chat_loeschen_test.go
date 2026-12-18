@@ -49,6 +49,8 @@ func newDeleteWorld(t *testing.T) *deleteWorld {
 			data(`[]`)
 		case r.URL.Path == "/api/session/ses_chat" && r.Method == "GET":
 			data(fmt.Sprintf(`{"id":"ses_chat","title":"Brief an Frau Muster","location":{"directory":%q}}`, w.chatDir))
+		case r.URL.Path == "/api/session/ses_weg" && r.Method == "GET":
+			rw.WriteHeader(404) // deleted past Brain
 		case r.URL.Path == "/api/session/ses_kind" && r.Method == "GET":
 			data(`{"id":"ses_kind","parentID":"ses_chat"}`)
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/session/ses_") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/api/session/"), "/"):

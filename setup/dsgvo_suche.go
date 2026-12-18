@@ -3,7 +3,8 @@ package main
 // Data protection requests on this device (docs/plan-loeschen-dsgvo.md, stages 7 and 8; the
 // contract with the router: docs/dsgvo-auftraege-vertrag.md). Jobs come over auftraege.go:
 //
-//   dsgvo-suche     searches chats (all messages, tool calls and outputs, sub-chats), the chats'
+//   dsgvo-suche     searches chats (all messages, tool calls and outputs, sub-chats, their
+//                   »Sicherheit«; such a file without its chat as a find of its own), the chats'
 //                   work folders and results, the other files in their folders (reported only),
 //                   knowledge collections (reported only), the wastebasket and the analyses. Only
 //                   the places go to the router – what, where, when, how many hits per term;
@@ -237,6 +238,7 @@ type dsgvoSearcher struct {
 	skipped  map[string]int
 	titles   map[string]string // chat id → title
 	workOf   map[string]string // work folder → chat id
+	chats    map[string]bool   // the chats searched, sub-chats too
 	masker   *dsgvoMasker
 }
 
@@ -298,7 +300,7 @@ func (e *env) jobDsgvoSearch(raw json.RawMessage) (jobResult, error) {
 	start := e.now()
 	s := &dsgvoSearcher{e: e, terms: terms, snippets: load.Snippets, deadline: time.Now().Add(dsgvoTimeLimit),
 		list: dsgvoList{Places: map[string]dsgvoPlace{}}, seen: map[string]bool{}, skipped: map[string]int{},
-		titles: map[string]string{}, workOf: map[string]string{}}
+		titles: map[string]string{}, workOf: map[string]string{}, chats: map[string]bool{}}
 	if load.Snippets {
 		s.masker = e.newDsgvoMasker(load.Request)
 		defer s.masker.close()
@@ -367,9 +369,12 @@ func (e *env) chatText(id string) string {
 
 func (s *dsgvoSearcher) searchChats(chats []ocSession) {
 	for _, c := range chats {
-		text := c.Title + "\n" + s.e.chatText(c.ID)
+		// with its »Sicherheit« (sicherheit.go): it goes with the chat
+		text := c.Title + "\n" + s.e.chatText(c.ID) + "\n" + s.e.secWords(c.ID)
+		s.chats[c.ID] = true
 		for _, sub := range s.e.subSessions(c.ID) {
-			text += "\n" + s.e.chatText(sub)
+			text += "\n" + s.e.chatText(sub) + "\n" + s.e.secWords(sub)
+			s.chats[sub] = true
 		}
 		hits := hitsIn(s.terms, text)
 		if len(hits) == 0 {
@@ -404,6 +409,7 @@ func (s *dsgvoSearcher) searchFiles(chats []ocSession) {
 			s.walk(dir, "", false)
 		}
 	}
+	s.searchSecOrphans()
 	s.searchBin()
 	s.walk(filepath.Join(e.base, "auswertungen"), "auswertung", true)
 	wiki := os.Getenv("LLM_WIKI_HOME")
@@ -411,6 +417,33 @@ func (s *dsgvoSearcher) searchFiles(chats []ocSession) {
 		wiki = filepath.Join(e.home, "Wissen")
 	}
 	s.walk(wiki, "wissen", false)
+}
+
+// searchSecOrphans: a »Sicherheit« file whose chat was not searched (deleted past Brain, or not
+// listed) is a find of its own; the daily tidying would remove it later.
+func (s *dsgvoSearcher) searchSecOrphans() {
+	for _, id := range s.e.secOrphans(s.chats) {
+		p := s.e.secFile(id)
+		info, err := os.Stat(p)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > dsgvoFileMax {
+			continue
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		text := secText(data)
+		hits := hitsIn(s.terms, text)
+		if len(hits) == 0 {
+			continue
+		}
+		label := "Verlauf »Sicherheit« eines Chats"
+		if s.e.sessionGone(id) {
+			label = "Verlauf »Sicherheit« eines gelöschten Chats"
+		}
+		s.add(dsgvoPlace{Kind: "sicherheit", Path: p, Size: info.Size(), Modified: info.ModTime().UnixNano(), Deletable: true},
+			label, info.ModTime(), hits, text)
+	}
 }
 
 // searchBin: each entry of the wastebasket (<day>/<entry>) is one find – a deleted chat or files
@@ -435,6 +468,13 @@ func (s *dsgvoSearcher) searchBin() {
 				}
 				info, err := d.Info()
 				if err != nil || info.Size() > dsgvoFileMax {
+					return nil
+				}
+				if filepath.Base(p) == secBinName && filepath.Dir(p) == dir {
+					// the chat's »Sicherheit«: the words of its entries
+					if data, err := os.ReadFile(p); err == nil {
+						text.WriteString(secText(data))
+					}
 					return nil
 				}
 				if strings.HasSuffix(p, ".json") {
@@ -803,7 +843,7 @@ func (e *env) dsgvoDeleteOne(p *dsgvoPlace, runs []agentRun, terms []dsgvoTerm) 
 		if _, err := e.deleteChat(p.Chat, chatDeleteHow{Work: true}, runs); err != nil {
 			return "fehler"
 		}
-		if !e.sessionGone(p.Chat) {
+		if !e.sessionGone(p.Chat) || exists(e.secFile(p.Chat)) {
 			return "rest"
 		}
 		return "geloescht"

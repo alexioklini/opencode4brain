@@ -199,7 +199,7 @@ type eraseUserResult struct {
 
 // jobEraseUser deletes, for good, what this device holds of its deleted person: every chat with
 // its work folders (results only if asked), the wastebasket, the notes about chats, chats kept,
-// the knowledge picked per chat and the user key. A chat that works waits: the job comes again.
+// the knowledge picked per chat, the chats' »Sicherheit« and the user key. A chat that works waits: the job comes again.
 // Knowledge collections are left: they may be shared with others (stage 7 reports them).
 func (e *env) jobEraseUser(raw json.RawMessage) (jobResult, error) {
 	var load eraseUserLoad
@@ -236,7 +236,8 @@ func (e *env) jobEraseUser(raw json.RawMessage) (jobResult, error) {
 		}
 		out.Bin = true
 	}
-	for _, p := range []string{e.chatFilesDir(), filepath.Join(e.configDir(), "llm-wiki-chats")} {
+	// also the »Sicherheit« of chats deleted past Brain (sicherheit.go)
+	for _, p := range []string{e.chatFilesDir(), filepath.Join(e.configDir(), "llm-wiki-chats"), e.secDir()} {
 		_ = os.RemoveAll(p)
 	}
 	for _, f := range []string{e.keptFile(), filepath.Join(e.configDir(), "nutzer.key")} {

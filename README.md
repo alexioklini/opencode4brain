@@ -617,8 +617,12 @@ Where the model puts files, told to it with every request, also to a local model
   »· N gesperrt«, else »· N Rückfragen«, else »· N Hinweise« and opens the list (a hint or a block with
   a `meldung` is shown at once as a notice) (`GET /api/sicherheit?id=`); events
   `rpc.opencode4brain.security` and `rpc.opencode4brain.busy` (command check and PII check running) let
-  both buttons pulse their symbol calmly while a check takes longer than 300 ms. The file goes with the
-  chat into the Brain wastebasket and back.
+  both buttons pulse their symbol calmly while a check takes longer than 300 ms. Data protection: the
+  file lives as long as its chat – it goes with the chat (by hand, by »Chats aufräumen«, by a data
+  protection deletion or `nutzer-loeschen`) into the Brain wastebasket and back; the daily tidying
+  removes the file of a chat deleted past Brain (a day old, chat gone in opencode); `dsgvo-suche`
+  searches the entries with their chat and reports a file without its chat as a deletable find
+  (`art: sicherheit`).
   Option `shellCheck: false` switches it off. Brain Agent's chat shows the sentence on the card.
 - **No question for the chat's own work folder** (since 0.26.2): the agent Chat asks before deleting
   or moving (manifest, beta 166); the plugin's opencode hook `permission` `evaluate` lets such a

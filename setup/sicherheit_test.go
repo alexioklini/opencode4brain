@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSecurityAndBusyEventsArePassedOn(t *testing.T) {
@@ -101,5 +102,104 @@ func TestSicherheitIntoTheWastebasketAndBack(t *testing.T) {
 	e.secFromBin(bin, "../x")
 	if exists(filepath.Join(filepath.Dir(e.secDir()), "x.jsonl")) {
 		t.Error("odd id accepted")
+	}
+}
+
+func TestSicherheitTextForTheSearch(t *testing.T) {
+	data := []byte(`{"at":"2026-12-18T10:11:12.000Z","kind":"pruefung","outcome":"rueckfrage","request_id":"123456789","text":"rm Akte Muster"}` + "\n" +
+		"kaputt\n" + `{"at":"2026-12-18T10:11:13.000Z","kind":"sperre","lock":"auftrag","reason":"Frau Muster","labels":[{"label":"IBAN DE02120300000000202051","p":0.9}]}` + "\n")
+	text := secText(data)
+	for _, want := range []string{"rm Akte Muster", "Frau Muster", "DE02120300000000202051", "rueckfrage"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q missing in %q", want, text)
+		}
+	}
+	for _, not := range []string{"2026-12-18", "123456789", "pruefung"} {
+		if strings.Contains(text, not) {
+			t.Errorf("%q in %q", not, text)
+		}
+	}
+	// a term of digits finds no time
+	if hits := hitsIn(dsgvoTerms([]string{"20261218"}), text); len(hits) != 0 {
+		t.Errorf("time found: %v", hits)
+	}
+}
+
+// the daily tidying: the »Sicherheit« of a chat deleted past Brain goes, a day old at least and
+// only when opencode says the chat is gone
+func TestPruneSecFiles(t *testing.T) {
+	w := newDeleteWorld(t)
+	e := w.srv.base
+	os.MkdirAll(e.secDir(), 0o700)
+	now := time.Now()
+	old := now.Add(-48 * time.Hour)
+	for _, id := range []string{"ses_alt", "ses_weg", "ses_nicht_gelistet", "ses_weg_neu"} {
+		os.WriteFile(e.secFile(id), []byte(`{"kind":"sperre"}`+"\n"), 0o600)
+		if id != "ses_weg_neu" {
+			os.Chtimes(e.secFile(id), old, old)
+		}
+	}
+	os.Rename(e.secFile("ses_weg_neu"), filepath.Join(e.secDir(), "ses_weg.jsonl.tmp")) // the plugin's cut-back file
+	e.pruneSecFiles([]ocSession{{ID: "ses_alt"}}, now)
+	for id, want := range map[string]bool{"ses_alt": true, "ses_weg": false, "ses_nicht_gelistet": true} {
+		if got := exists(e.secFile(id)); got != want {
+			t.Errorf("%s: exists=%v, want %v", id, got, want)
+		}
+	}
+	if !exists(filepath.Join(e.secDir(), "ses_weg.jsonl.tmp")) {
+		t.Error("a file of another name went")
+	}
+	// the daily run does it, also without a period
+	os.WriteFile(e.secFile("ses_weg"), []byte(`{"kind":"sperre"}`+"\n"), 0o600)
+	os.Chtimes(e.secFile("ses_weg"), old, old)
+	if _, _, err := e.cleanup(nil); err != nil {
+		t.Fatal(err)
+	}
+	if exists(e.secFile("ses_weg")) || !exists(e.secFile("ses_alt")) {
+		t.Errorf("cleanup: weg %v, alt %v", exists(e.secFile("ses_weg")), exists(e.secFile("ses_alt")))
+	}
+}
+
+// the data protection search reads a chat's »Sicherheit« with the chat, one in the wastebasket with
+// its entry, and one without its chat as a find of its own that can be deleted
+func TestDsgvoSearchFindsSicherheit(t *testing.T) {
+	w := newDeleteWorld(t)
+	e := w.srv.base
+	os.MkdirAll(e.secDir(), 0o700)
+	os.WriteFile(e.secFile("ses_alt"), []byte(`{"at":"2026-12-18T10:00:00Z","kind":"pruefung","text":"cat Akte_Kowalski.txt"}`+"\n"), 0o600)
+	os.WriteFile(e.secFile("ses_weg"), []byte(`{"at":"2026-12-18T10:00:00Z","kind":"sperre","text":"curl kowalski.example"}`+"\n"), 0o600)
+	entry := filepath.Join(e.binDir(), "2026-12-17", "1000-1")
+	os.MkdirAll(entry, 0o700)
+	os.WriteFile(filepath.Join(entry, "liste.json"), []byte(`{"art":"chat","titel":"Brief"}`), 0o600)
+	os.WriteFile(filepath.Join(entry, secBinName), []byte(`{"kind":"sperre","text":"rm Kowalski.docx"}`+"\n"), 0o600)
+
+	load, _ := json.Marshal(map[string]any{"anfrage": 8, "begriffe": []string{"Kowalski"}})
+	r, err := e.jobDsgvoSearch(load)
+	if err != nil || !r.Done {
+		t.Fatalf("search: %v %+v", err, r)
+	}
+	res := r.Result.(dsgvoSearchResult)
+	kinds := map[string]dsgvoFind{}
+	for _, f := range res.Finds {
+		kinds[f.Kind] = f
+		if strings.Contains(f.Place, "ses_") || strings.Contains(f.Place, "jsonl") {
+			t.Errorf("internals in the report: %+v", f)
+		}
+	}
+	if kinds["chat"].Place != "Alt" || kinds["chat"].Hits["Kowalski"] != 1 || kinds["papierkorb"].Hits["Kowalski"] != 1 ||
+		kinds["sicherheit"].Hits["Kowalski"] != 1 || !kinds["sicherheit"].Deletable ||
+		kinds["sicherheit"].Place != "Verlauf »Sicherheit« eines gelöschten Chats" {
+		t.Fatalf("finds: %+v", res.Finds)
+	}
+	del, _ := json.Marshal(map[string]any{"anfrage": 8, "funde": []int{kinds["sicherheit"].Nr}, "begriffe": []string{"Kowalski"}})
+	d, err := e.jobDsgvoDelete(del)
+	if err != nil || !d.Done {
+		t.Fatalf("delete: %v %+v", err, d)
+	}
+	if got := d.Result.(dsgvoDeleteResult).Finds[itoa(kinds["sicherheit"].Nr)]; got != "geloescht" || exists(e.secFile("ses_weg")) {
+		t.Errorf("delete: %s, file %v", got, exists(e.secFile("ses_weg")))
+	}
+	if !exists(e.secFile("ses_alt")) {
+		t.Error("the log of a chat not chosen went")
 	}
 }

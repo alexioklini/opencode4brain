@@ -28,7 +28,9 @@ Antwort `ergebnis` des Geräts (bei `stand: beantwortet`):
 ```
 
 - `art`: `chat` | `arbeitsdatei` | `ergebnis` | `dokument` (eigene Datei im Chat-Ordner, nur von Hand) |
-  `textfassung` (nur von Hand) | `wissen` | `papierkorb` | `auswertung`.
+  `textfassung` (nur von Hand) | `wissen` | `papierkorb` | `auswertung` | `sicherheit` (Verlauf
+  »Sicherheit« eines Chats, den das Gerät nicht mehr kennt; löschbar – der Verlauf eines vorhandenen
+  Chats zählt beim Chat).
 - `ort`: Chat-Titel bzw. Pfad mit `~` für den Home-Ordner. Nie Chat-IDs.
 - `treffer`: je Suchbegriff (wie gesendet) die Anzahl.
 - `ausschnitte` nur bei `"ausschnitte": true`; höchstens 3 je Fund, ±60 Zeichen, Begriff als

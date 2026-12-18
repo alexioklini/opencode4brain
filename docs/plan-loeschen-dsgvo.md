@@ -418,7 +418,8 @@ Chat sie als seine vermerkt hat.
 | Ergebnisse | Ergebnisordner aller Chat-Ordner und `~/Documents/opencode`, Zuordnung zum Chat über Stufe 1 |
 | Textfassungen | `.opencode/files/*.md` in den Chat-Ordnern (gehören zu Dokumenten des Nutzers → »nur von Hand löschbar«) |
 | Wissen | eigene Sammlungen unter `~/Wissen` (Seiten, Index, Zwischenstände); zentrale Sammlungen nur auf dem Gerät ihrer Verantwortlichen (`wissen_keep.go`), sonst mehrfach gemeldet; `llm-wiki-chats` |
-| Papierkorb | `~/.brain-setup/papierkorb` samt exportierten Chats |
+| Papierkorb | `~/.brain-setup/papierkorb` samt exportierten Chats (und ihrem `sicherheit.jsonl`) |
+| Verlauf »Sicherheit« | `<opencode-Konfiguration>/opencode4brain/sicherheit/<Chat>.jsonl`: mit dem Chat; ohne Chat eigener Fund `sicherheit` |
 | Auswertungen, Mail-Ergebnisse | `~/.brain-setup/auswertungen`, Ergebnisordner von brain-mail |
 
 Nicht durchsucht: eigene Dokumente außerhalb dieser Orte, das Postfach selbst, Netzlaufwerke (außer

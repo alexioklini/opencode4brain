@@ -5,7 +5,10 @@ package main
 // (src/sicherheit.js) in <config>/opencode4brain/sicherheit/<chat>.jsonl, one JSON line per entry,
 // commands with the placeholders of the PII vault; it tells about each new entry and about the
 // checks it is running on opencode's event stream. The file goes with the chat into the Brain
-// wastebasket and back (chat_loeschen.go, aufraeumen.go).
+// wastebasket and back (chat_loeschen.go, aufraeumen.go). Data protection: the file lives as long
+// as its chat – deleted with it (by hand, by the deletion plan, by a data protection request), the
+// file of a chat deleted past Brain goes with the daily tidying (pruneSecFiles); the data
+// protection search reads it with the chat, a file without its chat as a find of its own.
 
 import (
 	"bufio"
@@ -13,6 +16,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 const secSecurityEvent = "rpc.opencode4brain.security"
@@ -112,4 +117,61 @@ func (e *env) secFromBin(folder, id string) {
 		return
 	}
 	_ = os.WriteFile(e.secFile(id), data, 0o600)
+}
+
+// secText: the words of a »Sicherheit« file for the data protection search – each entry's strings
+// without its time, kind and the router's number (jsonWords leaves out ids and places).
+func secText(data []byte) string {
+	var b strings.Builder
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		var v map[string]any
+		if json.Unmarshal(bytes.TrimSpace(line), &v) != nil {
+			continue
+		}
+		delete(v, "at")
+		delete(v, "kind")
+		delete(v, "request_id")
+		b.WriteString(jsonWords(v))
+	}
+	return b.String()
+}
+
+// secWords: the words of the chat's »Sicherheit« ("" without a file).
+func (e *env) secWords(id string) string {
+	data, err := os.ReadFile(e.secFile(id))
+	if err != nil {
+		return ""
+	}
+	return secText(data)
+}
+
+// secOrphans: the chats with a »Sicherheit« file that are not in `have` (deleted past Brain, or
+// not listed); the ids only, as the plugin names its files.
+func (e *env) secOrphans(have map[string]bool) []string {
+	var out []string
+	files, _ := filepath.Glob(filepath.Join(e.secDir(), "*.jsonl"))
+	for _, f := range files {
+		id := strings.TrimSuffix(filepath.Base(f), ".jsonl")
+		if !have[id] && chatIDPattern.MatchString(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// pruneSecFiles removes the »Sicherheit« of chats opencode no longer has (deleted in the terminal,
+// in another program, by the acceptance clean-up): a day old at least, and only once opencode says
+// the chat is gone – its list holds at most 400 chats.
+func (e *env) pruneSecFiles(chats []ocSession, now time.Time) {
+	have := map[string]bool{}
+	for _, s := range chats {
+		have[s.ID] = true
+	}
+	for _, id := range e.secOrphans(have) {
+		info, err := os.Stat(e.secFile(id))
+		if err != nil || now.Sub(info.ModTime()) <= 24*time.Hour || !e.sessionGone(id) {
+			continue
+		}
+		_ = os.Remove(e.secFile(id))
+	}
 }

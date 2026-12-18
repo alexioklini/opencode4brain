@@ -334,6 +334,7 @@ func (e *env) cleanup(m *manifest) (deleted int, soon []cleanupItem, err error) 
 	chats, err := e.allChats()
 	if err == nil {
 		e.pruneChatFiles(chats, now)
+		e.pruneSecFiles(chats, now)
 	}
 	if _, _, test := e.cleanupTest(); !test {
 		if _, ok := addPeriod(now, rule.Period); !ok {

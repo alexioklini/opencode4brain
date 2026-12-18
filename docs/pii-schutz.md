@@ -1594,8 +1594,17 @@ ohne Befehl gespeichert; mit `protect: false` ungedeckt). Erkennbare Passwörter
 (`password=…`, `Bearer …`, `lr-…`, `user:pass@`) werden geschwärzt. An den Router (`POST
 /v1/security-events`, zentrale Sammlung) gehen davon nur harte Sperren des Geräts und die Antworten des
 Nutzers auf Rückfragen der Befehlsprüfung – mit dem gedeckten Befehl (≤ 4000 Zeichen), Rechnername und
-Betriebssystem; an den PII-Dienst nichts – für das Decken holt das Plugin nur die Platzhalter des Chats. Wird der Chat gelöscht,
-geht die Datei mit ihm (in den Brain-Papierkorb und mit ihm zurück, nach 30 Tagen endgültig).
+Betriebssystem; an den PII-Dienst nichts – für das Decken holt das Plugin nur die Platzhalter des Chats.
+**Datenschutz:** Die Datei lebt so lange wie ihr Chat. Wird der Chat gelöscht – von Hand, durch
+»Chats aufräumen« (Löschplan, Frist wie für den Chat, auch »nie«) oder durch eine Datenschutz-Löschung –,
+geht die Datei mit ihm (in den Brain-Papierkorb und mit ihm zurück, nach den Tagen des Papierkorbs
+endgültig; Datenschutz-Löschung und `nutzer-loeschen` ohne Papierkorb). Die Datei eines Chats, der an
+Brain vorbei gelöscht wurde (Terminal, anderes Programm), entfernt das tägliche Aufräumen, sobald sie
+einen Tag alt ist und opencode den Chat nicht mehr kennt. Die Datenschutz-Suche (`dsgvo-suche`) liest
+die Einträge mit dem Chat (Treffer zählen beim Chat) und im Papierkorb mit dessen Eintrag; eine Datei
+ohne ihren Chat ist ein eigener, löschbarer Fund (Art `sicherheit`, »Verlauf »Sicherheit« eines
+gelöschten Chats«). Gesucht wird in den Texten der Einträge ohne Zeit und Kennungen – gedeckte Werte
+stehen dort nur als Platzhalter und werden über den Namen nicht gefunden.
 
 ## 9. Schnittstelle zwischen opencode und Dienst
 

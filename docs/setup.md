@@ -1034,7 +1034,10 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   bzw. „PII“ nur das Symbol, ruhig und erst nach 300 ms, mindestens 600 ms lang, ohne andere Farbe oder
   Breite (bei „Bewegung reduzieren“ nur blasser); der Tooltip sagt „Prüft gerade die Sicherheit …“ bzw.
   „Prüft auf Personendaten …“; kommt nach 15 s kein Ende, hört es von selbst auf. Beim Löschen geht die
-  Datei mit dem Chat in den Brain-Papierkorb (`sicherheit.jsonl`) und beim Wiederherstellen zurück.
+  Datei mit dem Chat in den Brain-Papierkorb (`sicherheit.jsonl`) und beim Wiederherstellen zurück; sie
+  folgt damit auch „Chats aufräumen“ und der Datenschutz-Löschung. Die Datei eines Chats, der an Brain
+  vorbei gelöscht wurde, entfernt das tägliche Aufräumen (`pruneSecFiles`: einen Tag alt und opencode
+  kennt den Chat nicht mehr); `nutzer-loeschen` nimmt den ganzen Ordner `sicherheit/`.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
   in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
   „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,
@@ -1200,9 +1203,11 @@ Jeder Auftrag läuft in einem eigenen Faden; einen, der gerade läuft, startet e
 nicht geht (ein Chat arbeitet), bleibt „in-arbeit“; der Router gibt ihn nach 15 Minuten erneut aus.
 Unbekannte Arten beantwortet das Gerät sofort mit „fehler“. Art `nutzer-loeschen` (Person im Router
 gelöscht): alle Chats endgültig samt Arbeitsdateien (Ergebnisse nur, wenn der Auftrag es sagt),
-Papierkorb, Notizen je Chat, „Behalten“-Liste, Wissen je Chat und `nutzer.key`; Wissenssammlungen
+Papierkorb, Notizen je Chat, „Behalten“-Liste, Wissen je Chat, „Sicherheit“ je Chat und `nutzer.key`; Wissenssammlungen
 bleiben (sie können geteilt sein). Danach erscheint „Daten gelöscht“ im Fenster. Datenschutz-Anfragen (`dsgvo_suche.go`, Vertrag `docs/dsgvo-auftraege-vertrag.md`):
-`dsgvo-suche` durchsucht Chats (Titel, alle Nachrichten samt Werkzeugaufrufen, Unter-Chats), Arbeitsordner und
+`dsgvo-suche` durchsucht Chats (Titel, alle Nachrichten samt Werkzeugaufrufen, Unter-Chats, ihr Verlauf
+„Sicherheit“ ohne Zeiten und Kennungen; eine Datei „Sicherheit“ ohne ihren Chat als eigener, löschbarer Fund
+`sicherheit`), Arbeitsordner und
 Ergebnisse der Chats, die übrigen Dateien der Chat-Ordner (nicht der Home-Ordner als Ganzes; nur gemeldet),
 Textfassungen (nur gemeldet), `~/Wissen` (nur gemeldet), Papierkorb und Auswertungen. Gelesen werden Text,
 Office- und OpenDocument-Dateien (ihr XML); PDF nur über die Textfassung. Grenzen: 50 MB je Datei, 30 Minuten,
