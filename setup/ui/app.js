@@ -45,7 +45,9 @@ function api(method, path, body, admin) {
   var headers = { 'X-Token': TOKEN };
   if (body) headers['Content-Type'] = 'application/json';
   if (admin) headers['X-Admin-Key'] = state.admin || '';
-  return fetch('/api/' + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined })
+  return inFront(method).then(function () {
+    return fetch('/api/' + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined });
+  })
     .then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
@@ -55,6 +57,15 @@ function api(method, path, body, admin) {
         return data;
       });
     });
+}
+// inFront: before a request the user started with a click or key (also one in the chat frame),
+// the window passes its foreground right on (Windows, window_windows.go brainForeground): the
+// Explorer, browser or Outlook the request opens comes in front of the window, not behind it.
+// Requests without a user action (polling) and other systems change nothing.
+function inFront(method) {
+  if (method === 'GET' || typeof window.brainForeground !== 'function') return Promise.resolve();
+  if (navigator.userActivation && !navigator.userActivation.isActive) return Promise.resolve();
+  return Promise.resolve().then(function () { return window.brainForeground(); }).catch(function () { /* old window */ });
 }
 function toast(text, ms) {
   var t = $('toast');

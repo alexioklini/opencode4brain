@@ -49,6 +49,10 @@ func runWindow(e *env, url string) int {
 	w.Bind("brainFocus", func() {
 		w.Dispatch(func() { focusWindow(uintptr(w.Window())) })
 	})
+	// brainForeground: the page calls it before a request the user started (app.js api), while this
+	// window holds the foreground; the Explorer, browser or Outlook the service opens may then come
+	// in front of it (place_windows.go startInFront).
+	w.Bind("brainForeground", func() { allowForeground() })
 	// brainChoose("folder"|"file") → the chosen path, "" when cancelled (choose_windows.go).
 	w.Bind("brainChoose", func(kind string) (string, error) {
 		return chooseInWindow(uintptr(w.Window()), kind == "folder")

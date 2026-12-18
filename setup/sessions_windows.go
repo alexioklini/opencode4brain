@@ -269,7 +269,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { $d.FileName }`)
 
 // revealFile shows the file selected in the Explorer.
 func (e *env) revealFile(path string) error {
-	return exec.Command("explorer.exe", "/select,", path).Start()
+	return startInFront(exec.Command("explorer.exe", "/select,", path))
 }
 
 // quitDesktop ends the desktop app before an update that must not wait for it.

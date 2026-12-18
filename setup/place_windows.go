@@ -310,7 +310,7 @@ func (e *env) openDesktop() error {
 	}
 	cmd := exec.Command(exe)
 	cmd.Dir = filepath.Dir(exe)
-	return cmd.Start()
+	return startInFront(cmd)
 }
 
 // openTerminal opens opencode in a new window: Windows Terminal where it is installed,
@@ -325,18 +325,30 @@ func (e *env) openTerminal(dir string, args ...string) error {
 	}
 	if wt, err := exec.LookPath("wt.exe"); err == nil {
 		cmd := exec.Command(wt, append([]string{"-w", "new", "-d", dir, e.cliPath(), dir}, args...)...)
-		return cmd.Start()
+		return startInFront(cmd)
 	}
 	cmd := exec.Command(e.cliPath(), append([]string{dir}, args...)...)
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000010} // CREATE_NEW_CONSOLE
-	return cmd.Start()
+	return startInFront(cmd)
 }
 
 func (e *env) openFile(path string) error {
-	return exec.Command("notepad.exe", path).Start()
+	return startInFront(exec.Command("notepad.exe", path))
 }
 
 func (e *env) openURL(address string) error {
-	return exec.Command("rundll32", "url.dll,FileProtocolHandler", address).Start()
+	return startInFront(exec.Command("rundll32", "url.dll,FileProtocolHandler", address))
+}
+
+// startInFront starts a program whose window the user asked for (Explorer, the browser, Notepad …)
+// so that it may come in front of Brain-Agent. Windows lets only a process that holds the
+// foreground bring a window to the front; the Explorer even hands the folder to the running shell
+// process, which this one did not start. allowForeground (ASFW_ANY) passes the right on – it takes
+// effect when this process holds it (a click on the tray icon); a click in the window grants it
+// from the window process (brainForeground, window_windows.go) before the page asks for the
+// opening. Without both the Explorer opened behind the window (win-test, Beta 215).
+func startInFront(cmd *exec.Cmd) error {
+	allowForeground()
+	return cmd.Start()
 }

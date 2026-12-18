@@ -799,6 +799,19 @@ Hilfe meint, entscheidet die Eingabe: nur ein echtes Terminal gilt als Terminal.
 `open` starten mit `/dev/null`, das bis 0.9.9 ebenfalls als Terminal galt – ein Doppelklick
 zeigte dann nur die Hilfe, und es öffnete sich nichts (behoben in 0.9.10).
 
+**Was die App öffnet, kommt nach vorne (Windows).** Ordner und Dateien im Explorer (»Im Ordner
+zeigen«, »Ordner öffnen« eines Chats, Ergebnisse, Excel-Export, Wissen-Fundstellen), Links aus dem
+Chat (Browser, `file:`, Programme), Mails/Termine in Outlook, Notepad, Terminal und die
+Desktop-App erscheinen vor dem Brain-Agent-Fenster, nicht dahinter. Windows lässt nur den Prozess
+ein Fenster nach vorne holen, der gerade den Vordergrund hat – das ist das Fenster
+(`brain-setup window`), nicht der Dienst hinter dem Symbol, der die Programme startet; der
+Explorer gibt den Ordner zudem an den laufenden Shell-Prozess weiter. Deshalb ruft die Seite vor
+jeder Anfrage, die der Nutzer per Klick oder Taste auslöst (auch im Chat-Rahmen; nicht beim
+Abfragen im Hintergrund), die Bindung `brainForeground` des Fensters auf
+(`AllowSetForegroundWindow(ASFW_ANY)`, `ui/app.js` `inFront`, `window_windows.go`), und der Dienst
+startet jedes solche Programm über `startInFront` (`place_windows.go`, ebenfalls
+`AllowSetForegroundWindow` – wirkt bei Klicks im Symbol-Menü). macOS bleibt unverändert (`open`).
+
 **Symbol** in der Menüleiste bzw. im Infobereich, Farbe nach Zustand (macOS: schwarz bei
 „in Ordnung“, farbig sonst; Windows: das App-Symbol, das Quadrat rot/orange bei Problemen).
 Seit 0.11.3 ist das Motiv ein Funkeln – ein großer und ein kleiner vierzackiger Stern, weiß
