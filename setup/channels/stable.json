@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 95,
+  "serial": 96,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.29",
+    "version": "0.36.1",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.29-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-darwin-arm64",
-        "sha256": "8e9aa062be2ceaf7defd5dfe9c30cfdb2db50a0668840ad0611b769b5432c4d6",
-        "size": 11613744
+        "file": "brain-setup-0.36.1-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.36.1/brain-setup-darwin-arm64",
+        "sha256": "52ac5718a44c28de11890aae774764ca85412d29d46c02beb65da987ca783482",
+        "size": 11630176
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.29-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-darwin-x64",
-        "sha256": "2d9443a782e52cf974d4310cdb7081be9c26bdde85641e67deb5218f6a1a3e00",
-        "size": 12662656
+        "file": "brain-setup-0.36.1-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.36.1/brain-setup-darwin-x64",
+        "sha256": "44a0597709c6c4af771d9d9d464f9f87c769ec2333903610b2aa0c25420b1df0",
+        "size": 12679200
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.29-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-cli-windows-x64.zip",
-        "sha256": "5ad0203a231eb61b4d46422025c3a71a35493dd921d5a750facd3db293f32934",
-        "size": 5183025
+        "file": "brain-setup-cli-0.36.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.36.1/brain-setup-cli-windows-x64.zip",
+        "sha256": "b3e7e0a435c4d7fd0ea1ea72461cd23d0d9fddc3c3de1f25bff39651a06088da",
+        "size": 5204118
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.29-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-cli-windows-arm64.zip",
-        "sha256": "755483152a8558de8b70a6ea0d201a9031956b37e76a074879d1ec28368cd864",
-        "size": 4649063
+        "file": "brain-setup-cli-0.36.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.36.1/brain-setup-cli-windows-arm64.zip",
+        "sha256": "13bd62cf8d3c7387163f456080f90177a2a7229cc54f0af9516992bf3b9ca34c",
+        "size": 4668691
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.29-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-app-windows-x64.zip",
-        "sha256": "c483b77d1218bfa4571c2064c3c89c7740c638021b8e129a22147004dffdab7c",
-        "size": 5183000
+        "file": "brain-setup-app-0.36.1-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.36.1/brain-setup-app-windows-x64.zip",
+        "sha256": "65030032fa936e813fdcda9c9841be6d323a8e80f10169c2e3ca29b4e8c64cf4",
+        "size": 5204186
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.29-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.29/brain-setup-app-windows-arm64.zip",
-        "sha256": "3fdb63091df02e7c18df6912cf9fc3f8a3d69faec8928b291412419a225fab30",
-        "size": 4649033
+        "file": "brain-setup-app-0.36.1-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.36.1/brain-setup-app-windows-arm64.zip",
+        "sha256": "ae84386b6aea2014dab25c27f35b4b0d553b1c2659d9af3140028f249e439cc4",
+        "size": 4667894
       }
     }
   },
@@ -52,62 +52,32 @@
     "papierkorbTage": 30
   },
   "opencode": {
-    "version": "2.5.1",
+    "version": "2.6.4",
     "policy": "exact",
     "files": {
       "darwin-arm64": {
-        "file": "opencode-2.5.1-darwin-arm64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-arm64.zip",
-        "sha256": "f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca",
-        "size": 118286994
+        "file": "opencode-2.6.4-darwin-arm64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.4/opencode-darwin-arm64.zip",
+        "sha256": "48cf893a28a3df18c03a541a2174dfe35fd0cdb316ceb841544500bcfaafc197",
+        "size": 113260601
       },
       "darwin-x64": {
-        "file": "opencode-2.5.1-darwin-x64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-x64.zip",
-        "sha256": "efc0f085c91830c1de26c9022b1e0f4e620695a66f0ff4dc6070afa0236d14a2",
-        "size": 118561340
+        "file": "opencode-2.6.4-darwin-x64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.4/opencode-darwin-x64.zip",
+        "sha256": "f96d1a9c8db1c083edcff77414a8ff401449d66f388a817d3492eca99da63a18",
+        "size": 113517831
       },
       "windows-x64": {
-        "file": "opencode-2.5.1-windows-x64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-windows-x64.zip",
-        "sha256": "0072544b2a8bc9c8abbd866c7989bf41e70e8ff003b077acec8edbe63e7fe430",
-        "size": 135743746
+        "file": "opencode-2.6.4-windows-x64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.4/opencode-windows-x64.zip",
+        "sha256": "7c4144022253c815081f220c9a41ec1dd0177f731b3c82a433d581aea9d7b760",
+        "size": 130741810
       },
       "windows-arm64": {
-        "file": "opencode-2.5.1-windows-arm64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-windows-arm64.zip",
-        "sha256": "a541edc0d6fd12d8ce5c3c768edbbeb92810dc0bb7b56e44b7909a2f3b8f759c",
-        "size": 128420133
-      }
-    }
-  },
-  "desktop": {
-    "version": "2.5.1",
-    "policy": "exact",
-    "files": {
-      "darwin-arm64": {
-        "file": "opencode-2.5.1-desktop-mac-arm64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-desktop-mac-arm64.zip",
-        "sha256": "97976013b7185ac10ff7d3095b1eb88722d969c6177f55c42891876da097b3d2",
-        "size": 315527741
-      },
-      "darwin-x64": {
-        "file": "opencode-2.5.1-desktop-mac-x64.zip",
-        "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-desktop-mac-x64.zip",
-        "sha256": "a356cb59f83137ee9b403a27e3a4fb852ca075708961a11749bd2b9bfb917a11",
-        "size": 322801592
-      },
-      "windows-x64": {
-        "file": "opencode-2.5.1-desktop-win-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/desktop-v2.5.1/opencode-2.5.1-desktop-win-x64.zip",
-        "sha256": "081d63631caac2a92d5b10cf7c758336f67f7e67e9bbf490d504ba7d0e2e72e8",
-        "size": 277930231
-      },
-      "windows-arm64": {
-        "file": "opencode-2.5.1-desktop-win-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/desktop-v2.5.1/opencode-2.5.1-desktop-win-arm64.zip",
-        "sha256": "f27e9b00c7a018c6231d8505d1a11bc724d0b9ab2a67ae717affdb5b0861988c",
-        "size": 264481061
+        "file": "opencode-2.6.4-windows-arm64.zip",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.4/opencode-windows-arm64.zip",
+        "sha256": "573f4637ea57a3b8032070e3e0ffcc5ac928cbc1e3d0e24684b57635f5a45663",
+        "size": 123415580
       }
     }
   },
@@ -359,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.32.1",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.33.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -404,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.32.1": {
-        "file": "opencode4brain-0.32.1.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.32.1/opencode4brain-0.32.1.zip",
-        "sha256": "af3d483f3b6c2cffa0b2bbbaf6ad692eeddff73bda28ac3e3cccb06ce74f05d6",
-        "size": 1216617
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.33.1": {
+        "file": "opencode4brain-0.33.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.33.1/opencode4brain-0.33.1.zip",
+        "sha256": "84bce7df19f66acdd8a539127447d0d069cfff4d515fc3c138e91e6bf6590a58",
+        "size": 1154654
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
         "file": "opencode-wiki-2.0.12.zip",
@@ -547,6 +517,59 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 218,
+      "datum": "2026-12-18",
+      "titel": "Terminal Agent",
+      "punkte": [
+        {
+          "titel": "Prüfung persönlicher Daten",
+          "text": "Der Terminal Agent zeigt die Prüfung persönlicher Daten wieder selbst an, statt still zu warten."
+        }
+      ]
+    },
+    {
+      "beta": 217,
+      "datum": "2026-12-18",
+      "titel": "Neue Grundlage für den Chat",
+      "punkte": [
+        {
+          "titel": "Neue Version",
+          "text": "Brain Agent und der Terminal Agent laufen auf einer neuen, schnelleren Grundlage."
+        },
+        {
+          "titel": "Desktop-App entfernt",
+          "text": "Die separate Desktop-App wird nicht mehr gebraucht und entfernt. Ihre Chats bleiben in Brain Agent."
+        },
+        {
+          "titel": "Windows",
+          "text": "Brain Agent liegt jetzt auf dem Desktop und im Startmenü."
+        },
+        {
+          "titel": "Mail und Kalender",
+          "text": "Suchergebnisse aus dem Postfach lassen sich wieder lesen, wenn der Chat auf seine Ordner beschränkt ist."
+        }
+      ]
+    },
+    {
+      "beta": 216,
+      "datum": "2026-12-18",
+      "titel": "Namen mit Akzenten, Datenschutz, Windows",
+      "punkte": [
+        {
+          "titel": "Namen mit Akzenten",
+          "text": "Namen wie »Schubertová« oder »Đorđević« werden jetzt ganz geschützt."
+        },
+        {
+          "titel": "Datenschutz",
+          "text": "Der Verlauf »Sicherheit« eines Chats wird bei Datenschutz-Anfragen mit gefunden und gelöscht."
+        },
+        {
+          "titel": "Windows",
+          "text": "Ordner, Dateien und Links, die Brain Agent öffnet, erscheinen jetzt vor dem Fenster."
+        }
+      ]
+    },
     {
       "beta": 215,
       "datum": "2026-12-18",
@@ -1051,5 +1074,5 @@
       ]
     }
   ],
-  "beta": 215
+  "beta": 218
 }
