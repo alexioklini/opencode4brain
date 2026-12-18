@@ -108,3 +108,52 @@ test("window and chat view load themes.css before their own styles and carry dat
     assert.ok(t > 0 && t < o, `${page}: themes.css before ${own}`)
   }
 })
+
+// the token values per theme and mode (dark over light), var(--x) resolved
+function tokens(id, mode) {
+  const css = read("themes.css").replace(/\/\*[\s\S]*?\*\//g, "")
+  const val = {}
+  for (const want of mode === "dark" ? ["light", "dark"] : ["light"]) {
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const hit = m[1].split(",").map((x) => x.trim()).some((s) => {
+        const t = /\[data-theme="([a-z0-9-]+)"\](\[data-scheme="dark"\])?$/.exec(s)
+        return t && t[1] === id && (t[2] ? "dark" : "light") === want
+      })
+      if (hit) for (const v of m[2].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+)/g)) val[v[1]] = v[2].trim()
+    }
+  }
+  const get = (k, n = 0) => { const v = val[k]; const r = v && /^var\((--[a-z0-9-]+)\)$/.exec(v); return r && n < 5 ? get(r[1], n + 1) : v }
+  return get
+}
+function luminance(hex) {
+  let h = hex.replace("#", "")
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("")
+  const c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+
+// The send button without text in the box (Graphit's key cap »⌘↵« was pale pink with white text,
+// beta 219): muted text on the soft surface, not a faded accent – readable in every theme (WCAG AA
+// for the control: at least 3:1), and so are the accent and its text when there is something to send.
+test("the send button is readable in every theme, also when it cannot send yet", () => {
+  const css = read("chatview.css")
+  const rule = /\.cv-send:disabled\s*\{([^}]*)\}/.exec(css)
+  assert.ok(rule, "no rule for the disabled send button")
+  assert.doesNotMatch(rule[1], /opacity\s*:\s*(?!1\b)[\d.]+/, "a faded button is not readable")
+  assert.match(rule[1], /background\s*:\s*var\(--soft\)/)
+  assert.match(rule[1], /color\s*:\s*var\(--muted\)/)
+  const bad = []
+  for (const t of JSON.parse(read("themes.json"))) {
+    for (const mode of ["light", "dark"]) {
+      const get = tokens(t.id, mode)
+      for (const [fg, bg, min] of [["--muted", "--soft", 3], ["--on-accent", "--accent", 3]]) {
+        const a = get(fg), b = get(bg)
+        if (!/^#[0-9a-f]{3,6}$/i.test(a || "") || !/^#[0-9a-f]{3,6}$/i.test(b || "")) { bad.push(`${t.id} ${mode}: ${fg} ${a} / ${bg} ${b} not a colour`); continue }
+        const c = contrast(a, b)
+        if (c < min) bad.push(`${t.id} ${mode}: ${fg} on ${bg} ${c.toFixed(2)}:1`)
+      }
+    }
+  }
+  assert.deepEqual(bad, [])
+})
