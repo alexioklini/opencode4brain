@@ -2,6 +2,29 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 217,
+      "datum": "2026-12-18",
+      "titel": "Neue opencode-Version",
+      "punkte": [
+        {
+          "titel": "opencode 2.6.4",
+          "text": "Brain Agent und das Terminal laufen mit der neuen opencode-Version."
+        },
+        {
+          "titel": "Desktop-App entfernt",
+          "text": "Die separate Desktop-App wird nicht mehr gebraucht und entfernt. Ihre Chats bleiben in Brain Agent."
+        },
+        {
+          "titel": "Windows",
+          "text": "Brain Agent liegt jetzt auf dem Desktop und im Startmenü."
+        },
+        {
+          "titel": "Mail und Kalender",
+          "text": "Suchergebnisse aus dem Postfach lassen sich wieder lesen, wenn der Chat auf seine Ordner beschränkt ist."
+        }
+      ]
+    },
+    {
       "beta": 216,
       "datum": "2026-12-18",
       "titel": "Namen mit Akzenten, Datenschutz, Windows",
