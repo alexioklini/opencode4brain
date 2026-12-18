@@ -601,3 +601,7 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 201 | mac-test | skills-wissen (Wiederholung) | 5/5 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | einmal wiederholt 11:07–11:12, auch infografik-prozess-rhapsody grün; Ablehnung im 1. Lauf betraf Interpreter-Pfad ~/.config/opencode/python-env (Selbstschutz) |
 | 2026-12-18 | 202 | mac-test | skills-wissen-kurz | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Treiber 198b; alle im 1. Lauf |
 | 2026-12-18 | 202 | mac-test | pii-modus-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Treiber 198b; Gegenprobe |
+| 2026-12-18 | 202 | – | uebersetzungen, pii-modus, wissen, skills-wissen, tambas, besprechung | ohne Abnahme |  | Betreiber-Anweisung 2026-12-18: stable ohne weiteren Test. Kurzabnahme beider VMs aus 199-202 grün (202: skills-wissen, pii-modus beide VMs; übrige Bereiche auf 199-201). |
+| 2026-12-18 | 202 | win-test | uebersetzungen-kurz | 8/8 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f |  |
+| 2026-12-18 | 202 | win-test | wissen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f |  |
+| 2026-12-18 | 202 | win-test | tambas-kurz | abgebrochen | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | nach Betreiber-Auftrag (keine weiteren Läufe auf 202) in vor-tambas abgebrochen; besprechung nicht gelaufen |
