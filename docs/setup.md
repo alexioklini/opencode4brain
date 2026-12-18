@@ -954,7 +954,7 @@ neu gezeichnet (`chatmd.js` `safeBoundary`), einmal je Bild. Gemessen (2026-12-1
 Nachrichten, Chrome headless): sichtbar nach ~50 ms (Rune 2.6.1 ~730 ms, 2.5.1 ~320 ms), 0,8 MB
 JS-Speicher (Rune 8 MB plus WebAssembly, 2.5.1 21–48 MB), Scrollen ohne Bild über 50 ms, Taste bis
 Bild beim Streamen im Mittel ~4,5 ms (Rune ~10 ms, 2.5.1 ~6,4 ms). Tests: `chat_view_test.go`,
-`test/chatmd.test.mjs`. Chat-Leiste (Ordner, PII-Schild, Fähigkeiten, Wissen, Feedback) und der
+`test/chatmd.test.mjs`. Chat-Leiste (Ordner, PII-Schild, Sicherheit, Fähigkeiten, Wissen, Feedback) und der
 PII-Prüfdialog bleiben im Fenster und sind unverändert. Offen vor einer Beta: Prüfung im echten
 Fenster (WKWebView, WebView2; bisher Chrome headless), Unter-Agenten, Rückfragen mit mehreren Fragen,
 Ansichten live, Vorschau angehängter Bilder, Eintrag in `neuigkeiten.json`, VM-Abnahme.
@@ -999,6 +999,21 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   fragen). Hat die Verwaltung entschieden, öffnet der Knopf wie bisher gleich
   `/pii`. Ist im Chat ein lokales Modell gewählt, heißt er „PII · lokal“ und die beiden Wahlen sind
   ausgegraut (nichts wird geprüft). Einzelheiten: [`pii-schutz.md`](pii-schutz.md) 7.2.1.
+- **„Sicherheit“** (seit 2026-12-18, `ui/sicherheit.js`, `sicherheit.go`) rechts neben „PII“: zeigt,
+  was in diesem Chat für die Sicherheit geschah. Beschriftung „Sicherheit“, „Sicherheit · N Rückfragen“
+  oder – mit warmem Akzent – „Sicherheit · N gesperrt“ (Sperren gehen vor). Ein Klick öffnet „Sicherheit
+  in diesem Chat“: Chips „Alles“ / „Nur Rückfragen und Sperren“ (Vorgabe, wenn es solche gibt), neueste
+  zuerst, je Zeile Uhrzeit, Überschrift („Gesperrt: Programm“, „Befehlsprüfung: Rückfrage“,
+  „Befehlsprüfung: erlaubt“, „Lokal als harmlos erkannt“, „Rückfrage von Brain Agent“), der Befehl
+  (gedeckt, lange per Klick ganz) und Einzelheiten (Gründe mit Prozent, „aus dem Zwischenspeicher“,
+  „geprüft von Jev“/„Clef Flash“, Antwort „einmal erlaubt“/„immer erlaubt“/„abgelehnt“/„offen“). Die
+  Liste kommt aus der Datei des Plugins (`GET /api/sicherheit?id=<Chat>`, höchstens 500 Einträge) und
+  wächst live (`rpc.opencode4brain.security` → Ereignis „sicherheit“). Während das Plugin einen Befehl
+  oder den Chat auf Personendaten prüft (`rpc.opencode4brain.busy` → „pruefen“), pulsiert in „Sicherheit“
+  bzw. „PII“ nur das Symbol, ruhig und erst nach 300 ms, mindestens 600 ms lang, ohne andere Farbe oder
+  Breite (bei „Bewegung reduzieren“ nur blasser); der Tooltip sagt „Prüft gerade einen Befehl …“ bzw.
+  „Prüft auf Personendaten …“; kommt nach 15 s kein Ende, hört es von selbst auf. Beim Löschen geht die
+  Datei mit dem Chat in den Brain-Papierkorb (`sicherheit.jsonl`) und beim Wiederherstellen zurück.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
   in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
   „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,

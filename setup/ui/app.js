@@ -160,6 +160,8 @@ function listen() {
     else if (ev.kind === 'faehigkeiten') { faehEvent(); }
     else if (ev.kind === 'pii') { piiEvent(ev.data); }
     else if (ev.kind === 'piimasked') { piiMaskedEvent(ev.data); }
+    else if (ev.kind === 'sicherheit') { secEvent(ev.data); }
+    else if (ev.kind === 'pruefen') { secBusyEvent(ev.data); }
     else if (ev.kind === 'mail') { mailEvent(ev.data); }
     else if (ev.kind === 'chatboards') { bchatEvent(ev.data); }
     else if (ev.kind === 'focus') { if (window.brainFocus) window.brainFocus(); }
@@ -715,11 +717,11 @@ function bindListSearch(id, key, redraw) {
 }
 function archivePage() {
   var all = state.archived, q = state.archivedQ || '';
-  var list = all && all.filter(function (c) { return listMatches(q, [c.title || 'Chat']); });
+  var list = all && all.filter(function (c) { return listMatches(q, [c.title || 'Ohne Titel']); });
   var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Keine archivierten Chats.</p>' :
     !list.length ? '<p class="muted">Kein archivierter Chat passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (c) {
-      return '<div class="list-row"><span class="list-main"><b>' + esc(c.title || 'Chat') + '</b>' +
+      return '<div class="list-row"><span class="list-main"><b>' + esc(c.title || 'Ohne Titel') + '</b>' +
         '<span class="muted">zuletzt benutzt ' + esc(new Date(c.used).toLocaleDateString('de-DE')) + '</span></span>' +
         '<button class="btn" data-arch-back="' + esc(c.id) + '">Wiederherstellen</button>' +
         '<button class="btn btn-danger" data-arch-del="' + esc(c.id) + '">Löschen …</button></div>';
@@ -1133,6 +1135,7 @@ function drawChatBar(id) {
   bar.innerHTML = '<button class="chat-dir" id="chat-dir" title="' + esc(shortPath(c.directory)) + '">' + icon('folder') + '<span>' + esc(lastPart(c.directory)) + '</span>' + icon('chevron') + '</button>';
   $('chat-dir').onclick = function () { chatFolderMenu($('chat-dir'), c); };
   piiBarButton(bar, c.id);
+  secBarButton(bar, c.id);
   capBarButtons(bar, c);
   wissenBarButton(bar, c);
   feedbackBarButton(bar, c.id);
@@ -1659,7 +1662,10 @@ function loadNews() {
 
 function binPage() {
   var all = state.bin, q = state.binQ || '';
-  var list = all && all.filter(function (x) { return listMatches(q, [x.titel || '', (x.orte || []).join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']); });
+  // only what the row shows: file names, not their whole paths (»zz« found a chat by its path, mac-test Beta 207)
+  var list = all && all.filter(function (x) {
+    return listMatches(q, [x.titel || '', (x.orte || []).map(function (o) { return o.split(/[\\/]/).pop(); }).join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']);
+  });
   var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :
     !list.length ? '<p class="muted">Nichts im Papierkorb passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (x) {

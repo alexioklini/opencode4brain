@@ -222,8 +222,14 @@ function befKey(command, workdir) {
  *   attended(input) → bool                    the chat with a user (agent Chat, no schedule, no run)
  *   directory(sessionID) → the chat's folder; exists(path) → bool; os: darwin | windows | linux
  *   timeoutMs (5000)
+ *   log(sessionID, entry) (optional)        each outcome for the chat's »Sicherheit« (sicherheit.js):
+ *                                           {kind: "pruefung", outcome: lokal | erlaubt | rueckfrage |
+ *                                           fehler, command, plain, reasons, model, cached}; `plain`:
+ *                                           the command did not go to the router and is not masked yet
+ *   busy(sessionID, on) (optional)          around the router's check (the window shows it is working)
  * evaluate(input) changes `effect`/`message` of opencode's `permission` `evaluate`; remember(input)
- * takes the shell call from `tool` `execute.before`; event(e) takes permission.asked/replied.
+ * takes the shell call from `tool` `execute.before`; event(e) takes permission.asked/replied and
+ * answers true for a question that came from this check.
  */
 function createBefehlspruefung(deps) {
   const timeout = Number(deps.timeoutMs) > 0 ? Number(deps.timeoutMs) : BEF_TIMEOUT
@@ -238,21 +244,34 @@ function createBefehlspruefung(deps) {
     return map.get(sessionID)
   }
   const resourcesKey = (sessionID, resources) => String(sessionID) + "\n" + (Array.isArray(resources) ? resources.join("\n") : "")
+  const log = (sessionID, entry) => { try { if (deps.log) deps.log(sessionID, { kind: "pruefung", ...entry }) } catch {} }
+  const busy = (sessionID, on) => { try { if (deps.busy) deps.busy(sessionID, on) } catch {} }
 
   async function ask(sessionID, command, workdir) {
     const controller = typeof AbortController === "function" ? new AbortController() : null
     let timer
     const limit = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve({ failed: true }) }, timeout) })
+    // the masked command, once there: what is logged for a failed check too
+    let sent = null
     const work = (async () => {
       const [maskedCommand, maskedDir] = await deps.mask(sessionID, [command, workdir])
+      sent = maskedCommand
       const answer = await deps.request({ command: maskedCommand, workdir: maskedDir, os: deps.os }, controller && controller.signal)
       const status = answer && Number(answer.status)
       if (status === 404) return { decision: "off" }
       const body = answer && answer.body
-      if (status !== 200 || !body || !["allow", "ask", "off"].includes(body.decision)) return { failed: true }
-      return { decision: body.decision, message: body.decision === "ask" ? befMessage(body.reasons) : "" }
-    })().catch(() => ({ failed: true }))
-    try { return await Promise.race([work, limit]) } finally { clearTimeout(timer) }
+      if (status !== 200 || !body || !["allow", "ask", "off"].includes(body.decision)) return { failed: true, sent }
+      return { decision: body.decision, message: body.decision === "ask" ? befMessage(body.reasons) : "", sent,
+        reasons: Array.isArray(body.reasons) ? body.reasons : [], model: typeof body.model === "string" ? body.model : "", cached: body.cached === true }
+    })().catch(() => ({ failed: true, sent }))
+    busy(sessionID, true)
+    try {
+      const result = await Promise.race([work, limit])
+      return result.failed && !result.sent ? { ...result, sent } : result
+    } finally {
+      clearTimeout(timer)
+      busy(sessionID, false)
+    }
   }
 
   return {
@@ -276,11 +295,15 @@ function createBefehlspruefung(deps) {
       try { directory = String((await deps.directory(sessionID)) || "") } catch {}
       const command = call ? call.command : resources.join(" ; ")
       const workdir = call && call.workdir ? (/^([a-z]:)?[\\/]/i.test(call.workdir) || !directory ? call.workdir : directory.replace(/[\\/]+$/, "") + "/" + call.workdir) : directory
-      if (befHarmless(command, workdir, deps.exists)) return
+      if (befHarmless(command, workdir, deps.exists)) {
+        log(sessionID, { outcome: "lokal", command, plain: true })
+        return
+      }
       const key = befKey(command, workdir)
       if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
       const known = cache.get(sessionID)
       let result = known && known.get(key)
+      const fromCache = Boolean(result)
       if (!result) {
         result = await ask(sessionID, command, workdir)
         if (!result.failed) {
@@ -288,6 +311,14 @@ function createBefehlspruefung(deps) {
           bounded(own, 200)
           own.set(key, result)
         }
+      }
+      if (result.decision !== "off") {
+        const sent = typeof result.sent === "string"
+        log(sessionID, {
+          outcome: result.failed ? "fehler" : result.decision === "allow" ? "erlaubt" : "rueckfrage",
+          command: sent ? result.sent : command, plain: !sent,
+          ...(result.failed ? {} : { reasons: result.reasons || [], model: result.model || "", cached: fromCache || result.cached === true }),
+        })
       }
       if (result.decision === "allow" || result.decision === "off") return
       input.effect = "ask"
@@ -297,22 +328,25 @@ function createBefehlspruefung(deps) {
     },
     event(e) {
       const data = e && e.data
-      if (!data) return
+      if (!data) return false
       if (e.type === "permission.asked" && data.action === "shell" && data.id) {
         const at = resourcesKey(data.sessionID, data.resources)
-        if (!pending.has(at)) return
+        if (!pending.has(at)) return false
         bounded(questions, 1000)
         questions.set(String(data.id), { sessionID: String(data.sessionID), key: pending.get(at) })
         pending.delete(at)
+        return true
       } else if (e.type === "permission.replied" && data.requestID) {
         const question = questions.get(String(data.requestID))
-        if (!question) return
+        if (!question) return false
         questions.delete(String(data.requestID))
         if (data.reply === "once" || data.reply === "always") {
           const own = per(allowed, question.sessionID, () => new Set())
           if (own.size < 500) own.add(question.key)
         }
+        return true
       }
+      return false
     },
   }
 }

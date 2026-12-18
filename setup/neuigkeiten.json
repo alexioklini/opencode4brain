@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 208,
+      "datum": "2026-12-18",
+      "titel": "Sicherheit im Blick",
+      "punkte": [
+        {
+          "titel": "Knopf »Sicherheit«",
+          "text": "Neben »PII« über dem Chat zeigt er, ob in diesem Chat nachgefragt oder etwas gesperrt wurde. Ein Klick zeigt den Verlauf: welche Befehle geprüft wurden, warum, und was Sie entschieden haben."
+        },
+        {
+          "titel": "Prüfung läuft",
+          "text": "Während auf Personendaten oder ein Befehl geprüft wird, pulsiert das Symbol im jeweiligen Knopf leicht."
+        },
+        {
+          "titel": "Kleinigkeiten",
+          "text": "Feedback zeigt den Modellnamen lesbar, die Papierkorb-Suche findet nur, was in der Zeile steht, Chats ohne Titel heißen im Archiv »Ohne Titel«."
+        }
+      ]
+    },
+    {
       "beta": 207,
       "datum": "2026-12-18",
       "titel": "Feedback für lange Chats",

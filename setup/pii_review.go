@@ -353,6 +353,19 @@ func (a *appServer) followEvents(s *ocService) {
 			}
 			continue
 		}
+		// The chat's »Sicherheit«: a new entry, and checks running now (sicherheit.go).
+		if bytes.Contains(line, []byte(secSecurityEvent)) {
+			if notice := parseSecurityEvent(bytes.TrimSpace(line[5:])); notice != nil {
+				a.broadcast(event{"sicherheit", notice})
+			}
+			continue
+		}
+		if bytes.Contains(line, []byte(secBusyEvent)) {
+			if notice := parseBusyEvent(bytes.TrimSpace(line[5:])); notice != nil {
+				a.broadcast(event{"pruefen", notice})
+			}
+			continue
+		}
 		// »Automatisch schützen« masked new values: a short notice in the window.
 		if bytes.Contains(line, []byte(piiMaskedEvent)) {
 			if masked := parseMaskedEvent(bytes.TrimSpace(line[5:])); masked != nil {

@@ -121,6 +121,9 @@ func (w *deleteWorld) files(t *testing.T) (work, made, changed, own string) {
 	wiki := filepath.Join(w.srv.base.configDir(), "llm-wiki-chats")
 	os.MkdirAll(wiki, 0o755)
 	os.WriteFile(filepath.Join(wiki, "ses_chat.json"), []byte(`{}`), 0o644)
+	// the chat's »Sicherheit« (sicherheit.go)
+	os.MkdirAll(w.srv.base.secDir(), 0o700)
+	os.WriteFile(w.srv.base.secFile("ses_chat"), []byte(`{"kind":"sperre"}`+"\n"), 0o600)
 	return
 }
 
@@ -145,7 +148,8 @@ func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	if strings.Join(w.pii, ",") != "DELETE /v1/sessions/ses_chat,DELETE /v1/sessions/ses_kind" && strings.Join(w.pii, ",") != "DELETE /v1/sessions/ses_kind,DELETE /v1/sessions/ses_chat" {
 		t.Errorf("PII service: %v", w.pii)
 	}
-	if exists(filepath.Join(w.srv.base.chatFilesDir(), "ses_chat.json")) || exists(filepath.Join(w.srv.base.configDir(), "llm-wiki-chats", "ses_chat.json")) {
+	if exists(filepath.Join(w.srv.base.chatFilesDir(), "ses_chat.json")) || exists(filepath.Join(w.srv.base.configDir(), "llm-wiki-chats", "ses_chat.json")) ||
+		exists(w.srv.base.secFile("ses_chat")) {
 		t.Error("what the device kept about the chat stays")
 	}
 	// the wastebasket: the chat, its sub-chat, the work folder and the list
@@ -158,7 +162,7 @@ func TestDeleteChatWithWorkFilesIntoTheWastebasket(t *testing.T) {
 	if list["art"] != "chat" || list["titel"] != "Brief an Frau Muster" || len(list["dateien"].([]any)) != 1 {
 		t.Errorf("liste.json: %s", data)
 	}
-	for _, f := range []string{"chat.json", filepath.Join("kinder", "ses_kind.json"), filepath.Join("1-ses_chat", "auszug.txt")} {
+	for _, f := range []string{"chat.json", filepath.Join("kinder", "ses_kind.json"), filepath.Join("1-ses_chat", "auszug.txt"), secBinName} {
 		if !exists(filepath.Join(done.Bin, f)) {
 			t.Errorf("not in the wastebasket: %s", f)
 		}

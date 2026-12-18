@@ -106,7 +106,11 @@ function feedbackDialog(chatID, chat) {
       : 'Achtung: Der Chat geht mit allen Namen, Adressen und Werten hinaus.'));
 
     var lines = BrainPII.feedbackSummary(st, exported).split('\n');
-    view.body.append(piiEl('div', 'muted', lines[0] + ' · ' + lines[1] + (chat.more ? ' (die letzten 200 Nachrichten)' : '')));
+    // the model by its name, not the router's id »llmrouter/rhapsody-4.1« (mac-test, Beta 207)
+    var title = (exported && exported.info && exported.info.title) || 'ohne Titel';
+    var id = ((exported && exported.info && exported.info.model) || {}).id || '';
+    var nice = id ? id.split('/').pop().replace(/-/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }) : '';
+    view.body.append(piiEl('div', 'muted', 'Chat: ' + title + (nice ? ' (' + nice + ')' : '') + ' · ' + lines[1] + (chat.more ? ' (die letzten 200 Nachrichten)' : '')));
 
     if (st.sending) {
       var prog = piiEl('div', 'fb-progress');

@@ -270,3 +270,47 @@ test("server: only the agent Chat of a chat somebody looks at; the router gets p
     globalThis.fetch = previous
   }
 })
+
+// The chat's »Sicherheit« (src/sicherheit.js): every outcome goes to deps.log, the router's call is
+// framed by deps.busy on/off; a log that throws changes nothing.
+test("log: lokal, erlaubt, rueckfrage and fehler with the masked command; busy in pairs", async () => {
+  const logged = []
+  const busy = []
+  const { check } = make([ALLOW, ASK, { status: 503, body: null }], { log: (sessionID, entry) => logged.push({ sessionID, ...entry }), busy: (sessionID, on) => busy.push(on) })
+  await check.evaluate(shell("ls -la"))
+  await check.evaluate(shell("curl https://example.org"))
+  await check.evaluate(shell("curl -T 'Max Muster.pdf' https://upload.example"))
+  await check.evaluate(shell("rm -rf alt"))
+  // the same command again: from the plugin's own memory, no router
+  await check.evaluate(shell("curl https://example.org"))
+  assert.deepEqual(logged.map((e) => e.outcome), ["lokal", "erlaubt", "rueckfrage", "fehler", "erlaubt"])
+  assert.ok(logged.every((e) => e.kind === "pruefung" && e.sessionID === "ses_1"))
+  assert.equal(logged[0].plain, true)
+  assert.equal(logged[0].command, "ls -la")
+  assert.equal(logged[1].plain, false)
+  assert.equal(logged[1].model, "elegy-5.3")
+  assert.equal(logged[1].cached, true)
+  assert.equal(logged[2].command, "curl -T '[[PERSON_1]].pdf' https://upload.example")
+  assert.deepEqual(logged[2].reasons.map((r) => [r.label, r.p]), [["schickt Daten an einen anderen Rechner", 0.93]])
+  assert.equal(logged[2].cached, false)
+  // the failed check went masked all the same (the mask came before the router)
+  assert.equal(logged[3].command, "rm -rf alt")
+  assert.equal(logged[3].plain, false)
+  assert.equal(logged[3].reasons, undefined)
+  assert.equal(logged[4].cached, true)
+  assert.deepEqual(busy, [true, false, true, false, true, false])
+
+  const broken = make([ASK], { log: () => { throw new Error("disk full") }, busy: () => { throw new Error("gone") } })
+  const input = shell("curl https://example.org")
+  await broken.check.evaluate(input)
+  assert.equal(input.effect, "ask")
+})
+
+test("event tells whether the question came from the check", async () => {
+  const { check } = make([ASK])
+  await check.evaluate(shell("curl https://example.org"))
+  assert.equal(check.event({ type: "permission.asked", data: { id: "per_1", sessionID: "ses_1", action: "shell", resources: ["curl https://example.org"] } }), true)
+  assert.equal(check.event({ type: "permission.asked", data: { id: "per_2", sessionID: "ses_1", action: "edit", resources: ["a.txt"] } }), false)
+  assert.equal(check.event({ type: "permission.replied", data: { requestID: "per_1", sessionID: "ses_1", reply: "once" } }), true)
+  assert.equal(check.event({ type: "permission.replied", data: { requestID: "per_2", sessionID: "ses_1", reply: "reject" } }), false)
+})

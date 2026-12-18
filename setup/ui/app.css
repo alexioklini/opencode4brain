@@ -782,6 +782,26 @@ tr.w-r:hover td { background: var(--hover); }
 .fb-row { display: block; width: 100%; text-align: left; padding: 8px 10px; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .fb-detail { margin: 0 0 8px; padding: 8px 10px; white-space: pre-wrap; font: 12px/1.55 ui-monospace, monospace; border-left: 2px solid var(--line); }
 .chat-pii .i { width: 15px; height: 15px; }
+/* »Sicherheit« above the chat (ui/sicherheit.js): a shield with a lock beside »PII«. */
+.i-shield-lock { --m: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><rect x="9.25" y="11" width="5.5" height="4.5" rx="1"/><path d="M10.5 11V9.5a1.5 1.5 0 0 1 3 0V11"/></svg>'); }
+.chat-sicherheit.sec-locked { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+/* While the plugin checks: only the symbol pulses, text, width and colour stay. */
+.chat-dir.working .i:first-child { animation: sec-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes sec-pulse { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .chat-dir.working .i:first-child { animation: none; opacity: .5; } }
+.sec-chips { margin: 0 0 12px; }
+.sec-list { gap: 0; }
+.sec-row { padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.sec-row:last-child { border-bottom: 0; }
+.sec-head { display: flex; gap: 10px; align-items: baseline; }
+.sec-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; min-width: 3.2em; }
+.sec-title { font-weight: 600; font-size: 13px; }
+.sec-row-locked .sec-title { color: var(--warn); }
+.sec-cmd { display: block; margin: 5px 0 0 calc(3.2em + 10px); padding: 5px 8px; border-radius: 6px; background: var(--soft);
+  border: 1px solid var(--line); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+.sec-cmd-long { cursor: pointer; }
+.sec-details { margin: 4px 0 0 calc(3.2em + 10px); font-size: 12px; }
+.sec-empty { padding: 6px 0; }
 .pii-strong { font-size: 13px; }
 .pii-subtitle { font-weight: 600; margin: 14px 0 4px; }
 .pii-part { position: sticky; top: 0; z-index: 1; background: var(--card); font-weight: 600; font-size: 12px; color: var(--muted);

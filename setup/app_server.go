@@ -491,6 +491,14 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		case "feedback/chat":
 			// The chat as the router's feedback page takes it (feedback.go).
 			a.feedbackChat(w, r.URL.Query().Get("id"))
+		case "sicherheit":
+			// What the locks, the check of commands and the questions did in the chat (sicherheit.go).
+			view, ok := a.sicherheitView(r.URL.Query().Get("id"))
+			if !ok {
+				fail(w, 400, "unbekannt")
+				return
+			}
+			answer(w, 200, view)
 		case "pii/chat":
 			// The chat's model and whether it is local (the switch in the bar is greyed out then).
 			answer(w, 200, a.piiChatModel(r.URL.Query().Get("id")))

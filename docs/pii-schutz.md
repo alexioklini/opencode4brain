@@ -1560,7 +1560,21 @@ geht nichts an den Router, und opencode fragt den Nutzer (»Konnte den Befehl ni
 `protect: false` gehen Befehl und Ordner ungedeckt. Rein lesende Befehle (`ls`, `cat`, `grep` …) prüft
 das Plugin selbst und schickt sie nicht; ebenso seit Plugin 0.30.6 ein Skript im Ordner des Chats, das
 `python`, `node` oder `Rscript` startet (nur einfache Optionen, kein `-c`/`-e`/`-m`, alle Pfade im Ordner,
-keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Inhalte werden nicht protokolliert.
+keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Der Router
+protokolliert keine Inhalte.
+
+**»Sicherheit« je Chat (Brain Agent, seit 2026-12-18, `src/sicherheit.js`).** Für den Knopf
+»Sicherheit« über dem Chat hält das Plugin **nur auf dem Gerät** fest, was in diesem Chat geprüft
+wurde: harte Sperren (welche Sperre, für welchen Aufruf), das Ergebnis der Befehlsprüfung (lokal als
+harmlos, erlaubt, Rückfrage mit Gründen und Entscheidungsmodell, nicht prüfbar) und jede Rückfrage an
+den Nutzer mit seiner Antwort. Datei: `<opencode-Konfiguration>/opencode4brain/sicherheit/<Chat>.jsonl`
+(Subagenten unter dem Chat, der sie gestartet hat), höchstens 500 Einträge. Der Befehl steht dort
+**gedeckt**: so, wie er an den Router ging; was nie zum Router ging (Sperren, lokal geprüfte Befehle,
+Rückfragen), wird vor dem Schreiben mit denselben Platzhaltern des Chats gedeckt (ohne Dienst erreichbar:
+ohne Befehl gespeichert; mit `protect: false` ungedeckt). Erkennbare Passwörter und Schlüssel
+(`password=…`, `Bearer …`, `lr-…`, `user:pass@`) werden geschwärzt. Nichts davon geht an den Router oder
+den PII-Dienst – für das Decken holt das Plugin nur die Platzhalter des Chats. Wird der Chat gelöscht,
+geht die Datei mit ihm (in den Brain-Papierkorb und mit ihm zurück, nach 30 Tagen endgültig).
 
 ## 9. Schnittstelle zwischen opencode und Dienst
 

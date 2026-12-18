@@ -71,12 +71,18 @@ const plugin = {
     let announceMasked = async () => {}
     let announceModel = async () => {}
     let announceMail = async () => {}
+    let announceSecurity = async () => {}
+    let announceBusy = async () => {}
     try {
       const registration = await ctx.rpc.register(PII_RPC, {})
       announce = (data) => registration.events.emit("review", data)
       announceMasked = (data) => registration.events.emit("masked", data)
       announceModel = (data) => registration.events.emit("model", data)
       announceMail = (data) => registration.events.emit("mail", data)
+      // The chat's »Sicherheit« in Brain Agent: a new entry (sicherheit.js), and while a command or
+      // the chat's text is being checked ({sessionID, what: "befehl" | "pii", on}).
+      announceSecurity = (data) => registration.events.emit("security", data)
+      announceBusy = (data) => registration.events.emit("busy", data)
       watchUpdates((notice) => registration.events.emit("update", notice))
     } catch {
       // Without the event nobody opens the review: the values are masked and rated later through /pii.
@@ -264,6 +270,51 @@ const plugin = {
       chatStart.set(sessionID, since)
       return since
     }
+    // What the locks, the check of commands and the questions did, per main chat (sicherheit.js),
+    // for the button »Sicherheit« in Brain Agent. A subagent's entries go to the chat that started it.
+    const secConfig = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "opencode") : path.join(os.homedir(), ".config", "opencode")
+    const secLog = createSicherheitslog({
+      fs, root: path.join(secConfig, "opencode4brain", "sicherheit").replace(/\\/g, "/"),
+      emit: (sessionID, entry) => announceSecurity({ sessionID, entry }),
+    })
+    const secRoots = new Map()
+    async function secRoot(sessionID) {
+      const id = String(sessionID || "")
+      if (!id || secRoots.has(id)) return secRoots.get(id) || id
+      let root = id
+      try {
+        for (let depth = 0; depth < 8; depth++) {
+          const session = await ctx.session.get({ sessionID: root })
+          const parent = session && (session.parentID || (session.parent && session.parent.id))
+          if (!parent) break
+          root = String(parent)
+        }
+      } catch {}
+      if (secRoots.size > 500) secRoots.clear()
+      secRoots.set(id, root)
+      return root
+    }
+    // One entry; the texts named in `plain` are masked first with the placeholders the vault knows
+    // for the chat (as for the router); with the PII protection off they stay as they are, and when
+    // masking fails they are left out. Never throws, never waits for anybody.
+    function secNote(sessionID, entry, plain) {
+      if (!sessionID) return
+      void (async () => {
+        const root = await secRoot(sessionID)
+        const fields = (plain || []).filter((key) => typeof entry[key] === "string" && entry[key])
+        if (fields.length) {
+          let masked = null
+          try { masked = await befTexts(sessionID, fields.map((key) => entry[key])) } catch {}
+          fields.forEach((key, n) => { entry[key] = masked && typeof masked[n] === "string" ? masked[n] : "" })
+        }
+        secLog.append(root, entry)
+      })().catch(() => {})
+    }
+    // Working on it: the window shows it in the buttons above the chat. On and off always in pairs.
+    function secBusy(sessionID, what, on) {
+      if (!sessionID) return
+      void secRoot(sessionID).then((root) => announceBusy({ sessionID: root, what, on: Boolean(on) })).catch(() => {})
+    }
     // Risky shell commands are put to the user in the chat with them (befehle.js): the router
     // judges what opencode would let through. Command and folder go there masked with the
     // placeholders the vault knows for the chat (set below once the vault is there); with the PII
@@ -280,6 +331,11 @@ const plugin = {
       exists: (file) => fs.existsSync(file),
       directory: (sessionID) => chatFolder(sessionID),
       mask: (sessionID, texts) => befTexts(sessionID, texts),
+      log: (sessionID, entry) => {
+        const { plain, ...rest } = entry
+        secNote(sessionID, rest, plain ? ["command"] : [])
+      },
+      busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
       request: async (body, signal) => {
         const answer = await fetch(webRouter + "/v1/shell-check", {
           method: "POST",
@@ -310,7 +366,10 @@ const plugin = {
       const listen = async (round) => {
         try {
           const stream = await ctx.event.subscribe({ types: ["permission.asked", "permission.replied"] })
-          for await (const e of stream) shellCheck.event(e)
+          for await (const e of stream) {
+            const own = shellCheck.event(e)
+            try { secQuestion(e, own) } catch {}
+          }
         } catch {}
         if (round < 20) {
           const again = setTimeout(() => void listen(round + 1), 30000)
@@ -318,6 +377,20 @@ const plugin = {
         }
       }
       setTimeout(() => void listen(0), 0)
+    }
+    // Every question opencode puts to the user (its own and those of the check above) and the answer.
+    function secQuestion(e, own) {
+      const data = e && e.data
+      if (!data || !data.sessionID) return
+      if (e.type === "permission.asked" && data.id) {
+        const resources = Array.isArray(data.resources) ? data.resources : Array.isArray(data.patterns) ? data.patterns : typeof data.pattern === "string" ? [data.pattern] : []
+        const permission = String(data.action || data.permission || data.type || "")
+        secNote(data.sessionID, { kind: "rueckfrage", request: String(data.id), permission, command: resources.join(" ; "),
+          message: typeof data.message === "string" ? data.message : "", own: Boolean(own) }, ["command", "message"])
+      } else if (e.type === "permission.replied" && data.requestID) {
+        const reply = String(data.reply || data.response || "")
+        secNote(data.sessionID, { kind: "antwort", request: String(data.requestID), reply: ["once", "always", "reject"].includes(reply) ? reply : reply.slice(0, 20) })
+      }
     }
     if (ctx.permission && typeof ctx.permission.hook === "function") {
       await ctx.permission.hook("evaluate", async (input) => {
@@ -334,12 +407,32 @@ const plugin = {
       const name = String((input && (input.tool || input.name)) || "")
       // Relative paths count against the chat's folder (asked from opencode once per session).
       const directory = await chatFolder(input && input.sessionID)
-      return lock.check(name, input && input.input, directory) ||
-        programLock.check(name, input && input.input, directory) ||
-        configLock.check(name, input && input.input, directory) ||
-        await webLock.check(name, input && input.input) ||
-        await ordnerLock.check(name, input && input.input, input && input.sessionID) ||
-        await mailLock.check(name, input && input.input, directory, input && input.sessionID)
+      const args = input && input.input
+      const sessionID = input && input.sessionID
+      const checks = [
+        ["zugang", () => lock.check(name, args, directory)],
+        ["programm", () => programLock.check(name, args, directory)],
+        ["konfig", () => configLock.check(name, args, directory)],
+        ["web", () => webLock.check(name, args)],
+        ["ordner", () => ordnerLock.check(name, args, sessionID)],
+        ["postfach", () => mailLock.check(name, args, directory, sessionID)],
+      ]
+      for (const [kind, check] of checks) {
+        const why = await check()
+        if (why) {
+          secLocked(input, kind)
+          return why
+        }
+      }
+      return null
+    }
+    // A refused tool call in the chat's »Sicherheit«, with the user's words for the lock.
+    function secLocked(input, kind) {
+      try {
+        const name = String((input && (input.tool || input.name)) || "")
+        secNote(input && input.sessionID, { kind: "sperre", lock: kind, tool: name, command: secToolText(name, input && input.input),
+          reason: SEC_LOCK_REASON[kind] || "" }, ["command"])
+      } catch {}
     }
     if (options.protect === false) {
       if (confidentialNote || shellNote) {
@@ -684,53 +777,67 @@ const plugin = {
         const batch = piiCollect(input, options, await messageKinds(input.sessionID), { ...(place ? place.files : {}), mailData })
         if (!batch.items.length) return
         const sessionID = await vaultSession(input.sessionID)
-        const run = unattended.get(input.sessionID)
-        // »Automatisch schützen«: the service holds the chat's own choice; a chat without one takes
-        // the default of brain-setup's settings. An agent run and a mode the administrator fixed
-        // stay as they are (auto: false).
-        const fixed = Boolean(run) || piiModeFixed(options)
-        const mode = fixed ? { auto: false } : { autoDefault: piiDefaultAuto(readDefaults()) }
-        const ask = interactive && options.review !== false && !run
-        let items = batch.items
-        if (run && run.input) {
-          // The form values are searched in full on their own; the rest of the task only for them.
-          items = [{ text: run.input, mode: "full", source: "Eingabe" }, ...batch.items.map((item) =>
-            item.source === "Eingabe" && item.mode === "full" ? { ...item, mode: "vault" }
-              : run.known && item.mode === "fast" ? { ...item, mode: "vault" } : item)]
-        } else if (run && run.known) {
-          items = batch.items.map((item) => item.mode === "fast" ? { ...item, mode: "vault" } : item)
+        // the window shows that the chat's text is being checked (not while the user decides)
+        let checking = false
+        const busy = (on) => {
+          if (checking === on) return
+          checking = on
+          try { void Promise.resolve(announceBusy({ sessionID, what: "pii", on })).catch(() => {}) } catch {}
         }
-        const skip = items.length - batch.items.length
-        const keep = options.keepNames === false ? [] : await keepNames(input.sessionID,
-          place ? place.directory : await chatDirectory(input.sessionID), batch.paths, items.map((item) => item.text))
-        // Asked before anything is masked: the note is found as it was written.
-        const told = options.modelNote === false || piiHasNote(input)
-        let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false, keep, mode)
-        if (result.confidential && result.confidential.length) {
-          if (onConfidential && onConfidential(input)) return
-          throw new Confidential(piiConfidentialMessage(result.confidential, input.model, options))
-        }
-        if (result.review) {
-          await Promise.resolve(announce({ sessionID, reviewID: result.review.id, count: result.review.count })).catch(() => {})
-          // Held until the user decided, no review screen took it, or the review timed out.
-          for (;;) {
-            const status = await vault.wait(result.review.id)
-            if (status !== "waiting") break
+        busy(true)
+        try {
+          const run = unattended.get(input.sessionID)
+          // »Automatisch schützen«: the service holds the chat's own choice; a chat without one takes
+          // the default of brain-setup's settings. An agent run and a mode the administrator fixed
+          // stay as they are (auto: false).
+          const fixed = Boolean(run) || piiModeFixed(options)
+          const mode = fixed ? { auto: false } : { autoDefault: piiDefaultAuto(readDefaults()) }
+          const ask = interactive && options.review !== false && !run
+          let items = batch.items
+          if (run && run.input) {
+            // The form values are searched in full on their own; the rest of the task only for them.
+            items = [{ text: run.input, mode: "full", source: "Eingabe" }, ...batch.items.map((item) =>
+              item.source === "Eingabe" && item.mode === "full" ? { ...item, mode: "vault" }
+                : run.known && item.mode === "fast" ? { ...item, mode: "vault" } : item)]
+          } else if (run && run.known) {
+            items = batch.items.map((item) => item.mode === "fast" ? { ...item, mode: "vault" } : item)
           }
-          result = await vault.anonymize(sessionID, items, false, false, keep)
+          const skip = items.length - batch.items.length
+          const keep = options.keepNames === false ? [] : await keepNames(input.sessionID,
+            place ? place.directory : await chatDirectory(input.sessionID), batch.paths, items.map((item) => item.text))
+          // Asked before anything is masked: the note is found as it was written.
+          const told = options.modelNote === false || piiHasNote(input)
+          let result = await vault.anonymize(sessionID, items, ask, options.confidential !== false, keep, mode)
+          if (result.confidential && result.confidential.length) {
+            if (onConfidential && onConfidential(input)) return
+            throw new Confidential(piiConfidentialMessage(result.confidential, input.model, options))
+          }
+          if (result.review) {
+            busy(false)
+            await Promise.resolve(announce({ sessionID, reviewID: result.review.id, count: result.review.count })).catch(() => {})
+            // Held until the user decided, no review screen took it, or the review timed out.
+            for (;;) {
+              const status = await vault.wait(result.review.id)
+              if (status !== "waiting") break
+            }
+            busy(true)
+            result = await vault.anonymize(sessionID, items, false, false, keep)
+          }
+          // A local chat's side requests (its title by the cloud's small model, beta 86) are masked
+          // all the same, but no notice: the chat itself is never checked.
+          if (result.auto && result.masked_new > 0 && chatLocal.get(input.sessionID) !== true) {
+            await Promise.resolve(announceMasked({ sessionID, count: result.masked_new })).catch(() => {})
+          }
+          const texts = skip ? result.texts.slice(skip) : result.texts
+          // Escaped values in earlier tool calls become their placeholders again, in their place;
+          // for that the values of the placeholders found there are needed (piiRemask).
+          const wanted = batch.tokens(texts)
+          const values = wanted.length ? await vault.tokens(sessionID, wanted).catch(() => ({})) : {}
+          const masked = batch.apply(texts, values)
+          if (masked && !told && Array.isArray(input.system)) input.system.push({ type: "text", text: PII_MODEL_NOTE })
+        } finally {
+          busy(false)
         }
-        // A local chat's side requests (its title by the cloud's small model, beta 86) are masked
-        // all the same, but no notice: the chat itself is never checked.
-        if (result.auto && result.masked_new > 0 && chatLocal.get(input.sessionID) !== true) {
-          await Promise.resolve(announceMasked({ sessionID, count: result.masked_new })).catch(() => {})
-        }
-        const texts = skip ? result.texts.slice(skip) : result.texts
-        // Escaped values in earlier tool calls become their placeholders again, in their place;
-        // for that the values of the placeholders found there are needed (piiRemask).
-        const wanted = batch.tokens(texts)
-        const values = wanted.length ? await vault.tokens(sessionID, wanted).catch(() => ({})) : {}
-        const masked = batch.apply(texts, values)
-        if (masked && !told && Array.isArray(input.system)) input.system.push({ type: "text", text: PII_MODEL_NOTE })
       })
     }
 
@@ -840,6 +947,7 @@ const plugin = {
         const place = file ? await folders(input.sessionID) : null
         // the folders the user added for this chat to write, and collections it may write (ordner.js)
         if (place && !place.allowed(file) && !(await ordnerLock.addedWritable(file, input.sessionID))) {
+          secLocked(input, "ordner")
           throw new Error(`Not written: ${file} lies outside the folders for this chat. Helper files go into ${shown(place.work)}, results for the user into ${shown(place.out)}, project files into ${shown(place.directory)}.`)
         }
       }

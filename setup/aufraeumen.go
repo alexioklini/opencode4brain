@@ -487,6 +487,8 @@ func (e *env) binRestore(rel string) (string, error) {
 				return "", fmt.Errorf("Der Chat ließ sich nicht wiederherstellen: %s", strings.TrimSpace(lastLine(out, err)))
 			}
 		}
+		// its »Sicherheit« back where the plugin keeps it (sicherheit.go)
+		e.secFromBin(folder, list.Chat)
 		// used now: the automatic deletion starts anew for it
 		e.chatOpened(list.Chat)
 	}

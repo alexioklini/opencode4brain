@@ -14,7 +14,8 @@ package main
 //  5. the chat in opencode (with its sub-chats);
 //  6. its values in the PII service (DELETE /v1/sessions/<id>, also each sub-chat); a service out of
 //     reach gets it later (pii-offen.json, retried by the update service and before each deletion);
-//  7. what this device kept about it (the plugin's list, the knowledge's state of the chat);
+//  7. what this device kept about it (the plugin's list, the knowledge's state of the chat, its
+//     »Sicherheit« – in the wastebasket entry when it went there);
 //  8. a line in the log without the title.
 //
 // A chat's own folder (~/Brain Agent/Chats/<date>) goes with it once nothing is left in it.
@@ -188,6 +189,7 @@ func (e *env) deleteChat(id string, how chatDeleteHow, runs []agentRun) (chatDel
 	for _, one := range append([]string{id}, sub...) {
 		_ = os.Remove(filepath.Join(e.chatFilesDir(), one+".json"))
 		_ = os.Remove(filepath.Join(e.configDir(), "llm-wiki-chats", one+".json"))
+		_ = os.Remove(e.secFile(one)) // the chat's »Sicherheit« (a copy went into the wastebasket)
 	}
 	// its own folder goes once nothing is left in it (empty folders aside)
 	if dir != "" && filepath.Dir(dir) == e.chatsHome() && how.Work {
@@ -302,6 +304,10 @@ func (e *env) binChat(s ocSession, sub, works, results []string, how chatDeleteH
 		if err := keep(r); err != nil {
 			return fail(err)
 		}
+	}
+	// the chat's »Sicherheit« (sicherheit.go): back with the chat, gone with the entry
+	if err := e.secToBin(s.ID, folder); err != nil {
+		return fail(err)
 	}
 	list := map[string]any{"zeit": now.UTC().Format(time.RFC3339), "chat": s.ID, "art": "chat", "titel": s.Title,
 		"ordner": filepath.ToSlash(s.dir()), "unterchats": sub, "dateien": files}

@@ -68,8 +68,13 @@ async function load(options, { sessions = {}, script, context, entry } = {}) {
   })
   // The model notice (PII_MODEL_EVENT) comes with every first request of a chat; tests of reviews
   // and masking look at the rest, `models` at it.
-  const shown = { get events() { return events.filter((e) => !e.type.endsWith(".model")) }, get models() { return events.filter((e) => e.type.endsWith(".model")) } }
-  return { hooks, calls: stub.calls, get events() { return shown.events }, get models() { return shown.models }, restore: () => { globalThis.fetch = previous } }
+  // The chat's »Sicherheit« (busy, security) has its own tests: `busy`, `security`.
+  const own = /\.(model|busy|security)$/
+  const shown = { get events() { return events.filter((e) => !own.test(e.type)) }, get models() { return events.filter((e) => e.type.endsWith(".model")) } }
+  return { hooks, calls: stub.calls, get events() { return shown.events }, get models() { return shown.models },
+    get busy() { return events.filter((e) => e.type.endsWith(".busy")).map((e) => e.data) },
+    get security() { return events.filter((e) => e.type.endsWith(".security")).map((e) => e.data) },
+    restore: () => { globalThis.fetch = previous } }
 }
 
 const OPTIONS = { vaultURL: "http://vault.test/", vaultKey: "geheim" }
@@ -428,7 +433,8 @@ test("stored login data is never read by the model's tools, with and without the
       // relative to the chat's folder, which opencode names
       await assert.rejects(host.hooks["execute.before"]({ sessionID: "ses_1", tool: "bash", input: { command: "cat ../opencode/service.json" } }), /stored login data/)
       await host.hooks["execute.before"]({ sessionID: "ses_1", tool: "bash", input: { command: "ls" } })
-      assert.equal(host.calls.length, 0, "nothing went to the vault for a refused call")
+      // the chat's »Sicherheit« asks only for the placeholders it knows (no text goes there)
+      assert.equal(host.calls.filter((c) => !/\/tokens$/.test(c.path)).length, 0, "nothing went to the vault for a refused call")
     } finally {
       host.restore()
     }
@@ -454,7 +460,8 @@ test("mail and calendar only through the skill: own ways refused, brain-mail onl
       await run("ses_on", program + " mail suchen --von Sandvik --max 5")
       // no rule anywhere (no opencode.json here): »Immer dabei«
       await run("ses_1", program + " kalender termine")
-      assert.equal(host.calls.length, 0, "nothing went to the vault for these calls")
+      // the chat's »Sicherheit« asks only for the placeholders it knows (no text goes there)
+      assert.equal(host.calls.filter((c) => !/\/tokens$/.test(c.path)).length, 0, "nothing went to the vault for these calls")
     } finally {
       host.restore()
     }
