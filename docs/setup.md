@@ -810,7 +810,7 @@ Oberfläche – nach einem opencode-Update prüfen, ob sie noch greifen. Seit 0.
 blendet `embed.css` außerdem aus, was der Chat von seinem eigenen Innenleben zeigt: die Trennlinie
 „Zu <Modell> gewechselt“ (auch am Anfang eines neuen Chats), die eingeklappte Gruppe
 „Aktualisierungen“, die nur solche Hinweise enthält, und die Wahl der Modellvariante („Default“)
-im Eingabefeld – das Modell steht über dem Chat, Varianten bietet die App nicht an. Im Fenster
+im Eingabefeld – das Modell steht über dem Chat; in der bisherigen Ansicht bietet die App keine Varianten an. Die eigene Chat-Ansicht (seit 0.35.9) zeigt neben dem Modell die Auswahl »Denken« (opencodes Modellvarianten, z. B. low/medium/high als »wenig/mittel/viel«, dazu »Standard«), nur wenn das Modell Varianten hat. Im Fenster
 „Skills/Konnektoren in diesem Chat“ reicht die Liste bis an den unteren Fensterrand; was nicht
 hineinpasst, blendet unten aus, damit klar ist, dass es weitergeht. Seit 0.22.9 spricht opencodes
 Oberfläche im Fenster Deutsch („Beliebige Frage stellen, / für Befehle …“ statt „Ask anything, / for commands …“): `scheme.js`

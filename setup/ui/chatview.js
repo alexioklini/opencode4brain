@@ -994,8 +994,25 @@
     var hit = (models || []).filter(function (x) { return x.id === mm.id && (!mm.providerID || x.providerID === mm.providerID); })[0];
     return hit ? (hit.name || hit.id) : (mm.id || 'Modell');
   }
+  // The model's variants (opencode: how much it thinks – low, medium, high …), in words.
+  var VARIANT_WORDS = { none: 'Denken aus', minimal: 'Denken: kaum', low: 'Denken: wenig', medium: 'Denken: mittel',
+    high: 'Denken: viel', xhigh: 'Denken: sehr viel', max: 'Denken: maximal' };
+  function variantsOf(mm) {
+    var hit = (models || []).filter(function (x) { return x.id === mm.id && (!mm.providerID || x.providerID === mm.providerID); })[0];
+    var v = hit && hit.variants;
+    var keys = Array.isArray(v) ? v.map(function (x) { return typeof x === 'string' ? x : x && (x.id || x.name); }) : v && typeof v === 'object' ? Object.keys(v) : [];
+    var order = Object.keys(VARIANT_WORDS);
+    return keys.filter(Boolean).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+  }
+  function variantWord(v) { return v ? (VARIANT_WORDS[v] || 'Denken: ' + v) : 'Denken: Standard'; }
+  function drawVariant() {
+    var mm = currentModel(), list = variantsOf(mm), b = $('cv-variant');
+    b.style.display = list.length ? '' : 'none';
+    b.textContent = variantWord(mm.variant);
+  }
   function chooserLabels() {
     loadChoices().then(function () {
+      drawVariant();
       $('cv-model').textContent = modelName(currentModel());
       var a = currentAgent();
       $('cv-agent').textContent = a || '';
@@ -1037,7 +1054,24 @@
         return { label: mm.name || mm.id, on: mm.id === cur.id && (!cur.providerID || mm.providerID === cur.providerID), act: function () {
           S.model = { id: mm.id, providerID: mm.providerID };
           $('cv-model').textContent = mm.name || mm.id;
+          drawVariant();
           call('POST', sp('/model'), { model: { id: mm.id, providerID: mm.providerID } }).catch(function (e) { banner(e.message); });
+          input.focus();
+        } };
+      }));
+    });
+  };
+  $('cv-variant').onclick = function () {
+    if ($('cv-menu')) { closeMenu(); return; }
+    loadChoices().then(function () {
+      var cur = currentModel();
+      menu($('cv-variant'), [''].concat(variantsOf(cur)).map(function (v) {
+        return { label: variantWord(v), on: (cur.variant || '') === v, act: function () {
+          var model = { id: cur.id, providerID: cur.providerID };
+          if (v) model.variant = v;
+          S.model = model;
+          drawVariant();
+          call('POST', sp('/model'), { model: model }).catch(function (e) { banner(e.message); });
           input.focus();
         } };
       }));

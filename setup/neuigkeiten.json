@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 196,
+      "datum": "2026-12-18",
+      "titel": "Wie gründlich das Modell denkt",
+      "punkte": [
+        {
+          "titel": "Denken wählen",
+          "text": "Neben dem Modell wählen Sie im Eingabefeld, wie gründlich es nachdenkt: von »wenig« bis »viel«, oder »Standard«."
+        },
+        {
+          "titel": "Ihre Fragen in voller Breite",
+          "text": "Ihre Nachrichten im Chat brechen erst um, wenn die Zeile voll ist."
+        }
+      ]
+    },
+    {
       "beta": 195,
       "datum": "2026-12-18",
       "titel": "Weniger Fehlalarme",
