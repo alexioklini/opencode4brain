@@ -106,16 +106,16 @@ Kein Theme »Hoher Kontrast« (Entscheidung 18.12.2026).
 
 ## Umsetzung in Schritten
 
-| Schritt | Inhalt | Aufwand |
+| Schritt | Inhalt | Durchlaufzeit |
 |---|---|---|
-| 1. Tokens | alle festen Farben und Schriften in Variablen überführen (Fenster, Chat-Ansicht, Ansichten, PII-Dialog, Sicherheit); Test, der neue feste Farben verbietet; Aussehen danach unverändert (Bildvergleich vorher/nachher) | ½ Tag |
-| 2. Theme-Rahmen | `data-theme`, Auswahl in den Einstellungen mit Vorschau, Weitergabe an alle Rahmen, Manifest-Vorgabe | ½ Tag |
-| 3. Messen | Bildschirmfotos der vier Vorbilder selbst machen (Hell/Dunkel): Claude und ChatGPT auf diesem Mac, falls installiert, sonst im Browser; Copilot auf win-test; Lumo im Browser ohne Anmeldung. Nur zum Messen, die Fotos kommen nicht ins Repository. Werte als Token-Tabellen festhalten | ½–1 Tag |
-| 4. Themes | Warm, Klar, Fluent, Violett mit Chat-Gestalt; freie Schriften lokal einbinden | 1½–2 Tage |
-| 5. Prüfen | Bildvergleich je Theme × Hell/Dunkel in Chrome headless, Kontrast-Prüfung automatisch, Durchlauf aller Seiten | ½ Tag |
-| 6. VMs | Beta, auf mac-test (WKWebView) und win-test (WebView2) jedes Theme einmal durch alle Seiten, dazu die Kurzabnahme | ½ Tag |
+| 1. Tokens | alle festen Farben und Schriften in Variablen überführen (Fenster, Chat-Ansicht, Ansichten, PII-Dialog, Sicherheit); Test, der neue feste Farben verbietet; Aussehen danach unverändert (Bildvergleich vorher/nachher) | ~30 Min. |
+| 2. Theme-Rahmen | `data-theme`, Auswahl in den Einstellungen mit Vorschau, Weitergabe an alle Rahmen, Manifest-Vorgabe | ~30 Min. |
+| 3. Messen | Bildschirmfotos der vier Vorbilder selbst machen (Hell/Dunkel): Claude und ChatGPT auf diesem Mac, falls installiert, sonst im Browser; Copilot auf win-test; Lumo im Browser ohne Anmeldung. Nur zum Messen, die Fotos kommen nicht ins Repository. Werte als Token-Tabellen festhalten | ~45 Min. |
+| 4. Themes | Warm, Klar, Fluent, Violett mit Chat-Gestalt; freie Schriften lokal einbinden | ~1–1½ Std. |
+| 5. Prüfen | Bildvergleich je Theme × Hell/Dunkel in Chrome headless, Kontrast-Prüfung automatisch, Durchlauf aller Seiten | ~30 Min. |
+| 6. VMs | Beta, auf mac-test (WKWebView) und win-test (WebView2) jedes Theme einmal durch alle Seiten, dazu die Kurzabnahme | ~1 Std. je Beta |
 
-Gesamt etwa **4–5 Tage** Arbeit, verteilt auf 2–3 Betas. Schritt 1 lohnt sich auch ohne neue
+Gesamt etwa **4–5 Stunden** Durchlaufzeit (Agenten parallel, Schritte 1–2 und 3 gleichzeitig), mit 1–2 Betas; eine Korrekturrunde kostet ~1 Std. mehr. Schritt 1 lohnt sich auch ohne neue
 Themes: Er räumt die festen Farben auf.
 
 ## Risiken
