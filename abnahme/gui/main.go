@@ -204,6 +204,16 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		pick = "rechtes"
 	}
 	want := norm(target)
+	// a menu entry that opens a dialog (»Löschen …«): a partial hit only at the start of a name or line
+	// (win-test, Beta 211: »löschen« hit »Behalten (nicht automatisch löschen)«)
+	t := strings.TrimSpace(target)
+	lead := strings.HasSuffix(t, "…") || strings.HasSuffix(t, "...")
+	partOK := func(name string) bool {
+		if lead {
+			return strings.HasPrefix(name, want)
+		}
+		return strings.Contains(name, want)
+	}
 	okRole := func(r string) bool {
 		if role == "" {
 			return true
@@ -228,7 +238,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 		h := hit{e.Box.X + e.Box.Width/2, e.Box.Y + e.Box.Height/2, "Element " + e.Role, e.Box.X}
 		if norm(e.Name) == want || (e.Value != "" && norm(e.Value) == want) {
 			exact = append(exact, h)
-		} else if strings.Contains(norm(e.Name), want) {
+		} else if partOK(norm(e.Name)) {
 			part = append(part, h)
 		}
 	}
@@ -242,7 +252,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 			line := norm(b.Text)
 			if line == want {
 				exact = append(exact, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text", b.X})
-			} else if i := strings.Index(line, want); i >= 0 && (!word || wordIn(b.Text, target)) {
+			} else if i := strings.Index(line, want); i >= 0 && (!word || wordIn(b.Text, target)) && (!lead || i == 0) {
 				// the share of the line before and in the word, by characters
 				n := utf8.RuneCountInString(line)
 				before, w := utf8.RuneCountInString(line[:i]), utf8.RuneCountInString(want)
