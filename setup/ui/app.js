@@ -1341,6 +1341,8 @@ window.addEventListener('message', function (ev) {
     if (f.pending && isView('chat')) $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id, focus: true }, f.base);
     f.pending = '';
     applyScheme();
+    // blocks of tasks known before the frame was there (sicherheit.js)
+    if (typeof secState !== 'undefined') Object.keys(secState.blocked).forEach(secPostBlock);
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {
     // a link in the chat: to the system (the window itself opens no new windows); a mail or
     // appointment (brain-mail:) opens in the mail program and says why when it cannot

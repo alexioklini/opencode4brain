@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 215,
+      "datum": "2026-12-18",
+      "titel": "Sperrmeldung im Chat",
+      "punkte": [
+        {
+          "titel": "Gesperrter Auftrag",
+          "text": "Der Grund einer Sperre steht jetzt wirklich im Chat, direkt unter Ihrer Nachricht."
+        }
+      ]
+    },
+    {
       "beta": 214,
       "datum": "2026-12-18",
       "titel": "Klare Meldung bei Sperren",

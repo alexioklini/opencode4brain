@@ -243,19 +243,26 @@
   }
 
   // A task the security check withheld (sicherheit.js): its sentence instead of the bare failure
+  // The window sends it ({brain: 'blocked'}): this view is a frame of its own and does not see
+  // sicherheit.js (mac-test, Beta 214). Per chat the newest block: {text, at (ms)}.
+  var blocked = {};
   function blockedNote(m) {
-    if (typeof secBlockedText !== 'function') return '';
+    var b = S && blocked[S.id];
+    if (!b) return '';
     for (var i = S.order.indexOf(m.id) - 1; i >= 0; i--) {
       var u = S.msgs[S.order[i]];
-      if (u && u.type === 'user') return secBlockedText(S.id, (u.time && (u.time.created || u.time.start)) || 0);
+      if (u && u.type === 'user') {
+        var since = (u.time && (u.time.created || u.time.start)) || 0;
+        return since && b.at >= since - 5000 ? b.text : '';
+      }
     }
     return '';
   }
-  // the failure notes drawn anew once the block of a task is known (sicherheit.js)
-  window.cvRefreshNotes = function (id) {
+  // the failure notes drawn anew once the block of a task is known
+  function refreshNotes(id) {
     if (!S || S.id !== id) return;
     S.order.forEach(function (k) { var m = S.msgs[k]; if (m && m.type === 'idle' && S.els[k]) place(m); });
-  };
+  }
 
   function errorText(e) {
     var t = typeof e === 'string' ? e : (e && (e.message || (e.data && e.data.message))) || '';
@@ -1173,6 +1180,9 @@
         var p = partOf(el.getAttribute('data-k'));
         el.open = thinking === 'show' || (thinking === 'current' && !!(p && p._live));
       });
+    } else if (d.brain === 'blocked' && d.session && typeof d.text === 'string') {
+      var sid = String(d.session), at = Number(d.at) || 0, had = blocked[sid];
+      if (!had || had.at <= at) { blocked[sid] = { text: d.text, at: at }; refreshNotes(sid); }
     } else if (d.brain === 'board-unlock') {
       Array.prototype.forEach.call(document.querySelectorAll('.cv-bv[data-sig="' + cssq(d.message + '#' + d.index) + '"]'), function (b) { bvLock(b, false); });
     }

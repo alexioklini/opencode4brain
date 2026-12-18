@@ -127,15 +127,31 @@ test("hints and blocks of the task and content check: rows, counts, label, notic
   assert.deepEqual(toasts, ["Hinweis zu Ihrem Auftrag: er verlangt, Sicherheitsregeln zu umgehen."])
 })
 
-test("a withheld task gives the chat its sentence, only for the message it followed (win-test, Beta 213)", () => {
+test("a withheld task reaches the chat frame as a message, the newest per chat (mac-test, Beta 214)", () => {
   const { ui } = load()
-  const at = Date.parse("2026-12-18T15:00:10Z")
+  const posted = []
+  ui.state.frame = { base: "http://127.0.0.1:4100", ready: true }
+  ui.document = { getElementById: (id) => (id === "chat-frame" ? { contentWindow: { postMessage: (m, o) => posted.push([m, o]) } } : null) }
   ui.secCountsFrom("ses_1", [
     { kind: "sperre", lock: "auftrag", meldung: "Dieser Auftrag enthält gefährliche Inhalte und wird so nicht ausgeführt: zielt auf Passwörter.", at: "2026-12-18T15:00:10Z" },
     { kind: "sperre", lock: "befehl", meldung: "anders", at: "2026-12-18T15:00:20Z" },
+    { kind: "sperre", lock: "auftrag", at: "2026-12-18T15:00:30Z", unattended: true },
   ])
-  assert.match(ui.secBlockedText("ses_1", at - 3000), /^Dieser Auftrag enthält/)
-  assert.equal(ui.secBlockedText("ses_1", at + 60000), "", "a later message: not this block")
-  assert.equal(ui.secBlockedText("ses_1", 0), "")
-  assert.equal(ui.secBlockedText("ses_2", at), "")
+  assert.equal(ui.secPostBlock("ses_1"), true)
+  assert.equal(posted.length, 1)
+  assert.equal(posted[0][1], "http://127.0.0.1:4100")
+  assert.equal(posted[0][0].brain, "blocked")
+  assert.equal(posted[0][0].session, "ses_1")
+  assert.match(posted[0][0].text, /^Dieser Auftrag enthält/)
+  assert.equal(posted[0][0].at, Date.parse("2026-12-18T15:00:10Z"))
+  assert.equal(ui.secPostBlock("ses_2"), false, "no block in another chat")
+  ui.state.frame.ready = false
+  assert.equal(ui.secPostBlock("ses_1"), false, "no frame yet: sent once it is ready")
+})
+
+test("the chat frame shows the sentence for the message the block followed (chatview.js)", () => {
+  const src = readFileSync(new URL("../setup/ui/chatview.js", import.meta.url), "utf8")
+  assert.match(src, /d\.brain === 'blocked'/)
+  assert.match(src, /blocked\[S\.id\]/)
+  assert.doesNotMatch(src, /secBlockedText|cvRefreshNotes/, "the frame does not see the window's scripts")
 })

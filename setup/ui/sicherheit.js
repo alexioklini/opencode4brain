@@ -20,11 +20,16 @@ function secNoteBlock(chatID, e) {
   return true;
 }
 
-// The sentence of a task withheld since `since` (ms; the user's message), else ''.
-function secBlockedText(chatID, since) {
-  var b = secState.blocked[chatID];
-  return b && since && b.at >= since - 5000 ? b.text : '';
+// The chat view is a frame of its own (chatview.html, another document): it learns of a block by
+// message and draws the note itself (mac-test, Beta 214: the sentence stayed in »Sicherheit« only).
+function secPostBlock(chatID) {
+  var b = secState.blocked[chatID], f = typeof state !== 'undefined' && state.frame;
+  var frame = typeof document !== 'undefined' && document.getElementById('chat-frame');
+  if (!b || !f || !f.base || !f.ready || !frame || !frame.contentWindow) return false;
+  frame.contentWindow.postMessage({ brain: 'blocked', session: chatID, text: b.text, at: b.at }, f.base);
+  return true;
 }
+
 // Questions of the chat still waiting for the user (request id → true): the Sicherheit button pulses
 // while one is open and the chat waits – the whole run of check, question and answer (operator, 2026-12-18).
 // Per chat and kind ("befehl", "pii"): {n, shown, since, start, end, safety} – kept outside the
@@ -75,7 +80,7 @@ function secLoad(chatID) {
     return res.entries || [];
   }).then(function (entries) {
     secCountsFrom(chatID, entries);
-    if (secState.blocked[chatID] && typeof window !== 'undefined' && typeof window.cvRefreshNotes === 'function') window.cvRefreshNotes(chatID);
+    secPostBlock(chatID);
     return entries;
   }).catch(function () { return null; }).then(function (entries) {
     delete secState.loading[chatID];
@@ -120,7 +125,7 @@ function secEvent(data) {
   }
   // a hint or a block the user should read now, wherever they are
   if (data.entry.meldung && typeof toast === 'function') toast(String(data.entry.meldung), 9000);
-  if (secNoteBlock(chatID, data.entry) && typeof window !== 'undefined' && typeof window.cvRefreshNotes === 'function') window.cvRefreshNotes(chatID);
+  if (secNoteBlock(chatID, data.entry)) secPostBlock(chatID);
   var asked = secState.asked[chatID] || (secState.asked[chatID] = {});
   // the chat's state (»waits for you«) comes with the list: asked anew so the button may pulse at once
   if (data.entry.kind === 'rueckfrage' && data.entry.request) { asked[data.entry.request] = true; if (typeof loadChats === 'function') loadChats(); }
