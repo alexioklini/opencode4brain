@@ -128,6 +128,7 @@ Welche Stufe ein Text bekommt:
 | Ausgabe eines Befehls, den du selbst mit `!` ausführst | voll |
 | Ergebnis von `read`; deine selbst getippte Antwort auf eine Rückfrage des Modells (`question`) | voll |
 | Antwort auf eine Rückfrage nur mit den angebotenen Auswahlen (»Blau«, »Wien«) – das sind die Worte des Modells (seit Plugin 0.30.2) | nur bekannte Werte |
+| Bei einer Rückfrage wird seit Plugin 0.30.3 jede selbst getippte Antwort einzeln geprüft, ohne den Rahmen von opencode und die Fragen des Modells (im ganzen Text hielt die Erkennung »Wie« für eine Person und übersah den Namen) | voll, je Antwort |
 | Quellcode-Dateien (nach Endung, Abschnitt 4.2): Ergebnis und Argumente eines Aufrufs, der die Datei über ihren Pfad nennt | **ausgenommen** |
 | Ergebnis eines Unteragenten (`task`, `subagent`): sein Bericht ist eine Modellantwort | nur Bekanntes |
 | Ergebnis von `read` für eine Datei, die das Modell in diesem Chat zuvor mit `write`, `edit`, `multiedit` oder `patch` geschrieben oder geändert hat | nur Bekanntes |

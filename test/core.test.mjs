@@ -1522,6 +1522,17 @@ test("a question answered only with the model's own choices is not searched for 
   ] }, {}).items.filter((item) => item.source.startsWith("Werkzeug")).map((item) => item.mode))
   assert.deepEqual(ask("Wien"), ["vault"])
   assert.deepEqual(ask("Unanswered"), ["vault"])
-  // an answer the user typed is the user's own text: searched in full
-  assert.deepEqual(ask("bei Herbert Zwirnmeier in Graz"), ["full"])
+  // an answer the user typed is the user's own text: searched in full – on its own, without the
+  // frame and the questions (»Wie« of »Wie heißt …« was taken for a person, the name missed)
+  const req = { messages: [
+    { role: "assistant", content: [{ type: "tool-call", id: "q", name: "question", input: { questions } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "q", name: "question", result: { type: "text", value:
+      `User has answered your questions: "Welche Farben magst du?"="Rot, Ottokar Brennwiesel", "Stadt?"="Wien". You can now continue with the user's answers in mind.` } }] },
+  ] }
+  const collected = core.piiCollect(req, {})
+  const own = collected.items.filter((item) => item.source.startsWith("Werkzeug"))
+  assert.deepEqual(plain(own.map((item) => [item.text, item.mode])), [["Ottokar Brennwiesel", "full"]])
+  collected.apply(collected.items.map((item) => (item.text === "Ottokar Brennwiesel" ? "[PERSON_1]" : item.text)))
+  const out = req.messages[1].content[0].result.value
+  assert.ok(out.includes('"Rot, [PERSON_1]"') && !out.includes("Ottokar"), out)
 })
