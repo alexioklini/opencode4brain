@@ -766,3 +766,14 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 219 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-18 | 219 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-18 | 219 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Treiber 3/4: »Chats aufräumen« nach »Ende« nicht sichtbar (Seite länger); von Hand sichtbar ok |
+| 2026-12-18 | 219 | mac-test | update-219 | 1/1 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | setup 0.36.1 → 0.37.0 von selbst |
+| 2026-12-18 | 219 | mac-test | themes | 16/16 Fotos | 0d8ef203-c3bb-4983-81bd-e02af15669fe | 8 Themes × Hell/Dunkel, Chat übernimmt sofort, Graphit »⌘↵«, Wahl bleibt nach Fenster-Neustart, zurück auf Brain; FUND 1: Theme-Klick erst nach Modus-Klick/Neuöffnen auf der Einstellungsseite sichtbar; FUND 2: Modus-Klick schreibt altes Theme zurück (Klar → Dunkel ergab Graphit Dunkel) – in 220 behoben |
+| 2026-12-18 | 219 | mac-test | theme-klar-dunkel | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Rückfrage-Karte, PII-Prüfkarte, Ansicht-Tabelle, Einstellungen, Meine Kosten lesbar |
+| 2026-12-18 | 219 | mac-test | tray-kosten | 1/1 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Kosten in € wie Meine Kosten |
+| 2026-12-18 | 219 | mac-test | pii-modus-kurz | 3/4 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | gui-einstellungen-vorgabe: Seite steht unten bei Theme-Raster, »Ich entscheide« nicht sichtbar; in Wiederholung gleich (Treiber, Seite länger) |
+| 2026-12-18 | 219 | mac-test | skills-wissen-kurz | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 219 | mac-test | uebersetzungen-kurz | 8/8 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 219 | mac-test | wissen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 219 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 219 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 219 | mac-test | loeschen-kurz | 3/4 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | vor-aufbewahrung: »Chats aufräumen« nicht sichtbar (Seite unten, wie win-test); Wiederholung auto-frist fiel ins Update auf 220 |
