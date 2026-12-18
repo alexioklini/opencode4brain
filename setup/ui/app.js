@@ -279,10 +279,14 @@ function drawFoot() {
       '<button class="foot-link' + (state.view.kind === 'archiv' ? ' on' : '') + '" data-go="archiv">' + icon('archive') + 'Archiv</button>' +
       '<button class="foot-link' + (state.view.kind === 'papierkorb' ? ' on' : '') + '" data-go="papierkorb">' + icon('trash') + 'Papierkorb</button>' +
     '</div>' +
-    '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
-      '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
-    '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
-      '<span class="item-main"><span class="item-title">Admin</span></span>' + (unlocked() ? '<span class="pill pill-warn">offen</span>' : '') + '</button>' +
+    // Einstellungen and Admin likewise: at 900 pt the sections above and three chats fit only so
+    // (mac-test, Beta 199)
+    '<div class="foot-row">' +
+      '<button class="foot-link' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + icon('gear') + 'Einstellungen' +
+        (pill && s.overall !== 'ok' ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
+      '<button class="foot-link' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + icon(unlocked() ? 'unlock' : 'lock') + 'Admin' +
+        (unlocked() ? '<span class="pill pill-warn">offen</span>' : '') + '</button>' +
+    '</div>' +
     '<div class="who" title="' + esc(s ? [s.hostname, s.os].filter(Boolean).join(' · ') : '') + '">' +
       esc(s ? [s.user ? s.user.display_name : null, s.hostname].filter(Boolean).join(' · ') : '…') + '</div>';
   bindGo($('side-foot'));
