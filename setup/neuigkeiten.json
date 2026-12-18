@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 219,
+      "datum": "2026-12-18",
+      "titel": "Eigenes Erscheinungsbild",
+      "punkte": [
+        {
+          "titel": "Themes",
+          "text": "Unter Einstellungen → Darstellung → Theme lässt sich das Aussehen von Brain Agent wählen: Brain, Warm, Klar, Fluent, Violett, Petrol, Rund oder Graphit, jeweils hell und dunkel. Die Wahl gilt sofort."
+        },
+        {
+          "titel": "Ansichten im Dunkelmodus",
+          "text": "Tabellen und Ansichten im Chat erscheinen im Dunkelmodus jetzt auch dunkel."
+        },
+        {
+          "titel": "Kosten im Menü",
+          "text": "Das Menü in der Menüleiste bzw. im Infobereich zeigt die Kosten in Euro, wie unter »Meine Kosten«."
+        }
+      ]
+    },
+    {
       "beta": 218,
       "datum": "2026-12-18",
       "titel": "Terminal Agent",
