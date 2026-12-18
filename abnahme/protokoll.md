@@ -744,3 +744,13 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 218 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-18 | 218 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-18 | 218 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 218 | mac-test | update-218 | ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | setup 0.36.1, Plugin opencode4brain-0.33.1, opencode v2.6.4; Update kam von selbst (Soll-Stand 218 beta) |
+| 2026-12-18 | 218 | mac-test | terminal-agent | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Regression aus 217 behoben: /pii-status »erreichbar, Version 1.11.2«, abnahme-mac; /pii-modus Dialog Ich entscheide/Automatisch (Wahl per Mausklick, Tasten kamen im Dialog über die VM nicht an); PII-Prüfdialog bei »Ich entscheide« (1 neuer Fund, Nur dieser Chat → Antwort ok); /feedback ohne Fehlermeldung, sendet im Terminal aber sofort ohne Dialog (Nr. 8 versehentlich gesendet); /wissen nach wissen-kurz: Dabei Abnahme Handbuch (6 Dateien), Nicht dabei Alle/Kreditbuch/Team. Fotos ~/abnahme-gui/b218 auf dem iMac |
+| 2026-12-18 | 218 | mac-test | chatansicht-gegenprobe | 2/2 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Senden ok; PII-Prüfkarte (1 Fund, maskieren/Fehlalarm, Nur dieser Chat/In allen Chats) und Antwort danach ok |
+| 2026-12-18 | 218 | mac-test | pii-modus-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 218 | mac-test | skills-wissen-kurz | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 218 | mac-test | uebersetzungen-kurz | 8/8 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 218 | mac-test | wissen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 218 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 218 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
+| 2026-12-18 | 218 | mac-test | loeschen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | wie 216/217 |
