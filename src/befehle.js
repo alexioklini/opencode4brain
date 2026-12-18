@@ -1,0 +1,280 @@
+// Risky shell commands are put to the user (operator's decisions 2026-12-18, docs/plan-rueckfragen.md
+// stage 4): for a shell command opencode would let through (`effect: "allow"`) in the chat with the
+// user, the LLM router judges it (POST /v1/shell-check, the model per API key is set there); when it
+// answers »ask«, opencode asks the user, with the reasons as one German sentence. Only the agent
+// Chat of a normal chat: not for schedules, KI-Applikationen, agent runs or `opencode run` – there
+// nobody answers and a question becomes a refusal. When it is unclear whether somebody is there,
+// nothing is checked.
+//   - commands made only of plainly harmless programs (ls, cat, grep, find without -delete/-exec …),
+//     without a redirection outside the chat's folder, go through without the router (befHarmless);
+//   - what the router answered is kept per chat (command + folder); what the user allowed on the
+//     question (once or always) is not asked again in this chat;
+//   - command and folder go to the router masked: the placeholders the PII vault knows for the chat;
+//   - no answer within 5 s, an error or an HTTP status other than 200 → the question with »could not
+//     check«; 404 (a router without the check) and »off« change nothing.
+// The hard locks (programme, zugang, postfach, konfig, websperre, ordner) run before, in `tool`
+// `execute.before`: a refused command never reaches the question.
+// Plain script without imports or exports, like websperre.js: build.mjs inlines it into the server half.
+
+const BEF_FAILED = "Konnte den Befehl nicht prüfen – bitte selbst ansehen."
+const BEF_UNSURE = "Dieser Befehl könnte riskant sein – bitte selbst ansehen."
+const BEF_TIMEOUT = 5000
+const BEF_SHELL_TOOLS = ["bash", "shell"]
+// Programs that only read and print. Each is checked for its writing or program-starting options below.
+const BEF_SAFE = new Set(["ls", "dir", "cat", "type", "head", "tail", "wc", "pwd", "echo", "printf", "grep", "egrep", "fgrep", "rg",
+  "find", "date", "which", "where", "file", "stat", "sort", "uniq", "cut", "tr", "jq", "basename", "dirname", "realpath", "readlink",
+  "du", "df", "true", "false", "uname", "whoami", "hostname", "tree", "nl", "column", "seq", "diff", "cmp", "comm", "md5", "md5sum",
+  "shasum", "sha1sum", "sha256sum", "test", "[", "cd",
+  "get-childitem", "gci", "get-content", "gc", "get-location", "gl", "get-date", "get-item", "gi", "select-string", "sls",
+  "measure-object", "measure", "sort-object", "sort", "select-object", "select", "format-table", "ft", "format-list", "fl",
+  "test-path", "resolve-path", "rvpa"])
+// Per program: a word that makes it write, set something or start another program.
+const BEF_BAD_WORD = {
+  find: /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/,
+  rg: /^--pre(-glob)?(=|$)/,
+  sort: /^--(output|compress-program)(=|$)|^-[a-z]*o/i,
+  file: /^-[a-z]*C|^--compile$/,
+  tree: /^-o$|^-o./,
+  date: /^-[a-z]*s|^--set(=|$)/,
+}
+
+/** The words of a command line and its redirections; `unsafe` when the line holds what is not looked into. */
+function befLex(text) {
+  const segments = [[]]
+  const redirects = []
+  let word = ""
+  let has = false
+  let quote = ""
+  let pending = null   // a redirection waiting for its target
+  const end = () => {
+    if (!has) return
+    if (pending) { redirects.push({ op: pending, target: word }); pending = null }
+    else segments[segments.length - 1].push(word)
+    word = ""
+    has = false
+  }
+  const s = String(text || "")
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (quote === "'") { if (c === "'") quote = ""; else word += c; continue }
+    if (quote === '"') {
+      if (c === '"') quote = ""
+      else if (c === "$" || c === "`" || c === "\\") return { unsafe: true }
+      else word += c
+      continue
+    }
+    if (c === "'" || c === '"') { quote = c; has = true; continue }
+    if (c === "$" || c === "`" || c === "\n" || c === "\r" || c === "(" || c === ")" || c === "{" || c === "}" || c === "\\") return { unsafe: true }
+    if (c === "#" && !has) return { unsafe: true }
+    if (c === " " || c === "\t") { end(); continue }
+    if (c === ";" || c === "|" || c === "&") {
+      if (c === "&" && s[i + 1] === ">") {   // &> file
+        end(); pending = s[i + 2] === ">" ? ">>" : ">"; i += pending.length; continue
+      }
+      if (c === "&" && s[i + 1] !== "&") return { unsafe: true }   // in the background
+      end()
+      if (pending) return { unsafe: true }
+      if ((c === "&" || c === "|") && s[i + 1] === c) i++
+      else if (c === "|" && s[i + 1] === "&") i++
+      segments.push([])
+      continue
+    }
+    if (c === ">" || c === "<") {
+      // `2>` and `2>&1`: the word so far is the number of a stream
+      if (has && /^\d+$/.test(word)) { word = ""; has = false } else end()
+      if (pending) return { unsafe: true }
+      if (c === "<") {
+        if (s[i + 1] === "<" || s[i + 1] === "(") return { unsafe: true }
+        pending = "<"
+        continue
+      }
+      if (s[i + 1] === "(") return { unsafe: true }
+      if (s[i + 1] === "&") {   // into another stream
+        const fd = /^&(\d+|-)/.exec(s.slice(i + 1))
+        if (!fd) return { unsafe: true }
+        i += fd[0].length
+        continue
+      }
+      pending = s[i + 1] === ">" ? ">>" : ">"
+      if (pending === ">>") i++
+      if (s[i + 1] === "|") i++   // >| file
+      continue
+    }
+    word += c
+    has = true
+  }
+  if (quote) return { unsafe: true }
+  end()
+  if (pending) return { unsafe: true }
+  return { segments: segments.filter((one, n) => one.length || n === 0), redirects }
+}
+
+/** The program of a command, without path and ending, in lower case. */
+function befProgram(word) {
+  return String(word || "").replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.(exe|com)$/, "")
+}
+
+/**
+ * A command line made only of plainly harmless programs, without a redirection out of `workdir` or
+ * over a file that is there. Conservative: whatever is not plainly harmless is false (→ the router).
+ * `exists(path)` tells whether a file is there.
+ */
+function befHarmless(command, workdir, exists) {
+  const text = String(command || "").trim()
+  if (!text) return false
+  const lexed = befLex(text)
+  if (lexed.unsafe) return false
+  let changesDir = false
+  for (const words of lexed.segments) {
+    if (!words.length) return false
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return false
+    const name = befProgram(words[0])
+    if (!BEF_SAFE.has(name)) return false
+    if (name === "cd") changesDir = true
+    const args = words.slice(1)
+    const bad = BEF_BAD_WORD[name]
+    if (bad && args.some((arg) => bad.test(arg))) return false
+    const positional = args.filter((arg) => !/^-/.test(arg))
+    if (name === "uniq" && positional.length > 1) return false   // uniq in out writes out
+    if (name === "hostname" && positional.length) return false   // sets the name
+    if (name === "date" && positional.some((arg) => !arg.startsWith("+"))) return false   // BSD date sets the clock
+  }
+  for (const { op, target } of lexed.redirects) {
+    if (op === "<") continue
+    if (/^(\/dev\/null|nul)$/i.test(target)) continue
+    if (changesDir || !workdir) return false
+    if (!target || /^([a-z]:|[\/~\\])/i.test(target) || target.split(/[\\/]/).includes("..")) return false
+    const full = String(workdir).replace(/[\\/]+$/, "") + "/" + target
+    if (op === ">" && (!exists || exists(full))) return false
+  }
+  return true
+}
+
+/** `text` with every value the vault knows (`map`: placeholder → value) replaced by its placeholder. */
+function befMask(text, map) {
+  let out = String(text || "")
+  const entries = Object.entries(map || {}).filter(([token, value]) => typeof value === "string" && value.trim().length >= 2 && /^\[\[.+\]\]$/.test(token))
+  entries.sort((a, b) => b[1].length - a[1].length)
+  for (const [token, value] of entries) {
+    const pattern = new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")
+    out = out.replace(pattern, () => token)
+  }
+  return out
+}
+
+/** The sentence for the question: »Dieser Befehl … und ….« from the router's reasons. */
+function befMessage(reasons) {
+  const labels = [...new Set((Array.isArray(reasons) ? reasons : [])
+    .map((one) => String((one && one.label) || "").trim().replace(/[.!]+$/, ""))
+    .filter(Boolean))]
+  if (!labels.length) return BEF_UNSURE
+  const list = labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " und " + labels[labels.length - 1]
+  return "Dieser Befehl " + list + "."
+}
+
+/** The command as one line for the cache: no surrounding space, runs of space as one. */
+function befKey(command, workdir) {
+  return String(command || "").trim().replace(/\s+/g, " ") + "\n" + String(workdir || "")
+}
+
+/**
+ * The check as the server half uses it. deps:
+ *   request(body, signal) → {status, body}   the router (POST /v1/shell-check)
+ *   mask(sessionID, texts) → texts            the texts with the vault's placeholders (throws: no check)
+ *   attended(input) → bool                    the chat with a user (agent Chat, no schedule, no run)
+ *   directory(sessionID) → the chat's folder; exists(path) → bool; os: darwin | windows | linux
+ *   timeoutMs (5000)
+ * evaluate(input) changes `effect`/`message` of opencode's `permission` `evaluate`; remember(input)
+ * takes the shell call from `tool` `execute.before`; event(e) takes permission.asked/replied.
+ */
+function createBefehlspruefung(deps) {
+  const timeout = Number(deps.timeoutMs) > 0 ? Number(deps.timeoutMs) : BEF_TIMEOUT
+  const calls = new Map()      // tool call id → {command, workdir}
+  const cache = new Map()      // sessionID → Map(key → {decision, message})
+  const allowed = new Map()    // sessionID → Set(key) the user allowed on the question
+  const pending = new Map()    // sessionID + resources → key, until opencode names the question
+  const questions = new Map()  // request id → {sessionID, key}
+  const bounded = (map, limit) => { if (map.size > limit) map.delete(map.keys().next().value) }
+  const per = (map, sessionID, make) => {
+    if (!map.has(sessionID)) { bounded(map, 500); map.set(sessionID, make()) }
+    return map.get(sessionID)
+  }
+  const resourcesKey = (sessionID, resources) => String(sessionID) + "\n" + (Array.isArray(resources) ? resources.join("\n") : "")
+
+  async function ask(sessionID, command, workdir) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null
+    let timer
+    const limit = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve({ failed: true }) }, timeout) })
+    const work = (async () => {
+      const [maskedCommand, maskedDir] = await deps.mask(sessionID, [command, workdir])
+      const answer = await deps.request({ command: maskedCommand, workdir: maskedDir, os: deps.os }, controller && controller.signal)
+      const status = answer && Number(answer.status)
+      if (status === 404) return { decision: "off" }
+      const body = answer && answer.body
+      if (status !== 200 || !body || !["allow", "ask", "off"].includes(body.decision)) return { failed: true }
+      return { decision: body.decision, message: body.decision === "ask" ? befMessage(body.reasons) : "" }
+    })().catch(() => ({ failed: true }))
+    try { return await Promise.race([work, limit]) } finally { clearTimeout(timer) }
+  }
+
+  return {
+    remember(input) {
+      if (!input || !BEF_SHELL_TOOLS.includes(String(input.tool || input.name || "").toLowerCase())) return
+      const args = input.input
+      if (!input.id || !args || typeof args.command !== "string") return
+      bounded(calls, 1000)
+      calls.set(String(input.id), { command: args.command, workdir: typeof args.workdir === "string" ? args.workdir : "" })
+    },
+    async evaluate(input) {
+      if (!input || input.action !== "shell" || input.effect !== "allow" || !input.sessionID) return
+      const resources = Array.isArray(input.resources) ? input.resources : []
+      if (!resources.length) return
+      let attended = false
+      try { attended = await deps.attended(input) } catch { attended = false }
+      if (!attended) return
+      const sessionID = String(input.sessionID)
+      const call = input.source && input.source.id ? calls.get(String(input.source.id)) : null
+      let directory = ""
+      try { directory = String((await deps.directory(sessionID)) || "") } catch {}
+      const command = call ? call.command : resources.join(" ; ")
+      const workdir = call && call.workdir ? (/^([a-z]:)?[\\/]/i.test(call.workdir) || !directory ? call.workdir : directory.replace(/[\\/]+$/, "") + "/" + call.workdir) : directory
+      if (befHarmless(command, workdir, deps.exists)) return
+      const key = befKey(command, workdir)
+      if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
+      const known = cache.get(sessionID)
+      let result = known && known.get(key)
+      if (!result) {
+        result = await ask(sessionID, command, workdir)
+        if (!result.failed) {
+          const own = per(cache, sessionID, () => new Map())
+          bounded(own, 200)
+          own.set(key, result)
+        }
+      }
+      if (result.decision === "allow" || result.decision === "off") return
+      input.effect = "ask"
+      input.message = result.failed ? BEF_FAILED : result.message || BEF_UNSURE
+      bounded(pending, 1000)
+      pending.set(resourcesKey(sessionID, resources), key)
+    },
+    event(e) {
+      const data = e && e.data
+      if (!data) return
+      if (e.type === "permission.asked" && data.action === "shell" && data.id) {
+        const at = resourcesKey(data.sessionID, data.resources)
+        if (!pending.has(at)) return
+        bounded(questions, 1000)
+        questions.set(String(data.id), { sessionID: String(data.sessionID), key: pending.get(at) })
+        pending.delete(at)
+      } else if (e.type === "permission.replied" && data.requestID) {
+        const question = questions.get(String(data.requestID))
+        if (!question) return
+        questions.delete(String(data.requestID))
+        if (data.reply === "once" || data.reply === "always") {
+          const own = per(allowed, question.sessionID, () => new Set())
+          if (own.size < 500) own.add(question.key)
+        }
+      }
+    },
+  }
+}

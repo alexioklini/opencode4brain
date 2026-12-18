@@ -336,13 +336,18 @@ button.hist-row:hover { background: var(--soft); }
 /* a little denser up there: at 900 pt (mac-test) every section and a chat fit (Beta 189) */
 .side-nav .item { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
 .side-foot { flex: none; border-top: 1px solid var(--line); padding: 6px 8px 8px; }
-.foot-row { display: flex; gap: 4px; padding: 0 0 4px; }
-.foot-link { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none;
-  color: var(--muted); font: inherit; font-size: 12.5px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
-.foot-link .i { width: 14px; height: 14px; flex: none; }
-.foot-link { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
-.foot-link .pill { height: 16px; padding: 0 5px; font-size: 10.5px; }
-.foot-link:hover, .foot-link.on { background: var(--soft); color: var(--text); }
+.side-foot .item { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+/* »Chats« with Archiv and Papierkorb in its row (operator, 2026-12-18) */
+.group.chats-head { padding-right: 0; }
+.group-links { margin-left: auto; display: flex; gap: 2px; text-transform: none; letter-spacing: 0; }
+.group-link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font: inherit;
+  font-size: 11.5px; font-weight: 500; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.group-link .i { width: 12px; height: 12px; }
+.group-link:hover, .group-link.on { background: var(--soft); color: var(--text); }
+/* the search over a page's list (Archiv, Papierkorb) */
+.list-search { position: relative; margin: 0 0 12px; max-width: 360px; }
+.list-search .i { position: absolute; left: 10px; top: 8px; width: 14px; height: 14px; color: var(--muted); }
+.list-search input[type=search] { width: 100%; padding-left: 30px; }
 .who { color: var(--muted); font-size: 11.5px; padding: 6px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text);

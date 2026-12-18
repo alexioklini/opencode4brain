@@ -1547,6 +1547,19 @@ zusammenfasst, liest sie wie jede andere Datei – mit dem Schutz dieses Abschni
 zum Modell geht. Hex' eigene Notizen und sein Umschreiben über opencode sind abgeschaltet
 (`meetings.summaries off`), weil sie an der PII-Prüfung vorbei zu einem Modell gingen.
 
+### 8.3 Prüfung riskanter Shell-Befehle (Plugin, `src/befehle.js`)
+
+Im Chat mit dem Nutzer (Agent Chat) fragt das Plugin vor einem Shell-Befehl, den opencode durchließe,
+den LLM-Router (`POST /v1/shell-check`), ob er riskant ist; dort beurteilt ihn ein Modell. Dafür gehen
+**Befehl und Arbeitsordner gedeckt** an den Router: das Plugin holt die Platzhalter des Chats vom Dienst
+(`GET /v1/sessions/<chat>/tokens`, bei Subagenten der Chat, der sie gestartet hat) und ersetzt jeden
+bekannten Wert durch seinen Platzhalter (längste zuerst, ohne Rücksicht auf Groß- und
+Kleinschreibung) – dieselben Platzhalter wie im Chat, z. B. `[[PERSON_1]]`. Neue Funde sucht diese
+Prüfung nicht; was der Dienst für den Chat nicht kennt, geht unverändert. Antwortet der Dienst nicht,
+geht nichts an den Router, und opencode fragt den Nutzer (»Konnte den Befehl nicht prüfen …«). Mit
+`protect: false` gehen Befehl und Ordner ungedeckt. Rein lesende Befehle (`ls`, `cat`, `grep` …) prüft
+das Plugin selbst und schickt sie nicht. Inhalte werden nicht protokolliert.
+
 ## 9. Schnittstelle zwischen opencode und Dienst
 
 HTTP mit JSON; jede Route außer `/health` und `/pair` verlangt

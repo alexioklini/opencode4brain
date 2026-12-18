@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 203,
+      "datum": "2026-12-18",
+      "titel": "Rückfrage vor riskanten Befehlen",
+      "punkte": [
+        {
+          "titel": "Mehr Sicherheit im Chat",
+          "text": "Bevor der Agent einen Befehl ausführt, der Daten wegschicken, Dateien außerhalb Ihres Ordners ändern oder Zugangsdaten lesen könnte, fragt er Sie – mit dem Grund in einem Satz."
+        },
+        {
+          "titel": "Ihre Daten bleiben geschützt",
+          "text": "Für die Prüfung werden Namen und andere geschützte Angaben vorher unkenntlich gemacht."
+        },
+        {
+          "titel": "Archiv und Papierkorb",
+          "text": "Sie stehen jetzt neben »Chats« und haben ein Suchfeld. Einstellungen und Admin stehen wieder untereinander."
+        }
+      ]
+    },
+    {
       "beta": 202,
       "datum": "2026-12-18",
       "titel": "Mehr Platz für Ihre Chats",

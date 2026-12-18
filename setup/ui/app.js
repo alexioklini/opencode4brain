@@ -274,19 +274,10 @@ var PILL = { ok: ['pill-ok', 'OK'], update: ['pill-info', 'Update'], problem: ['
 function drawFoot() {
   var s = state.status, pill = s ? (PILL[s.overall] || PILL.problem) : null;
   $('side-foot').innerHTML =
-    // Archiv and Papierkorb share one slim row: the chat list keeps its room
-    '<div class="foot-row">' +
-      '<button class="foot-link' + (state.view.kind === 'archiv' ? ' on' : '') + '" data-go="archiv">' + icon('archive') + 'Archiv</button>' +
-      '<button class="foot-link' + (state.view.kind === 'papierkorb' ? ' on' : '') + '" data-go="papierkorb">' + icon('trash') + 'Papierkorb</button>' +
-    '</div>' +
-    // Einstellungen and Admin likewise: at 900 pt the sections above and three chats fit only so
-    // (mac-test, Beta 199)
-    '<div class="foot-row">' +
-      '<button class="foot-link' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + icon('gear') + 'Einstellungen' +
-        (pill && s.overall !== 'ok' ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
-      '<button class="foot-link' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + icon(unlocked() ? 'unlock' : 'lock') + 'Admin' +
-        (unlocked() ? '<span class="pill pill-warn">offen</span>' : '') + '</button>' +
-    '</div>' +
+    '<button class="item menu-item' + (state.view.kind === 'settings' ? ' on' : '') + '" data-go="settings">' + tile('gear', 'slate') +
+      '<span class="item-main"><span class="item-title">Einstellungen</span></span>' + (pill && s.overall !== 'ok' ? '<span class="pill ' + pill[0] + '">' + pill[1] + '</span>' : '') + '</button>' +
+    '<button class="item menu-item' + (state.view.kind === 'admin' ? ' on' : '') + '" data-go="admin">' + tile(unlocked() ? 'unlock' : 'lock', 'amber') +
+      '<span class="item-main"><span class="item-title">Admin</span></span>' + (unlocked() ? '<span class="pill pill-warn">offen</span>' : '') + '</button>' +
     '<div class="who" title="' + esc(s ? [s.hostname, s.os].filter(Boolean).join(' · ') : '') + '">' +
       esc(s ? [s.user ? s.user.display_name : null, s.hostname].filter(Boolean).join(' · ') : '…') + '</div>';
   bindGo($('side-foot'));
@@ -529,7 +520,12 @@ function drawSide() {
   if (busy.length) html += '<div class="group">Läuft<span class="count">' + busy.length + '</span></div>' + busy.map(chatItem).join('');
   var rest = chats.filter(function (c) { return !attention(c); });
   if (state.chats) {
-    html += '<div class="group">Chats</div>';
+    // Archiv and Papierkorb sit in the heading's row (operator, 2026-12-18): the foot keeps room for
+    // Einstellungen and Admin, the chats keep theirs
+    html += '<div class="group chats-head">Chats<span class="group-links">' +
+      '<button class="group-link' + (isView('archiv') ? ' on' : '') + '" data-go="archiv" title="Archivierte Chats">' + icon('archive') + 'Archiv</button>' +
+      '<button class="group-link' + (isView('papierkorb') ? ' on' : '') + '" data-go="papierkorb" title="Gelöschte Chats und Dateien">' + icon('trash') + 'Papierkorb</button>' +
+      '</span></div>';
     if (!rest.length) html += '<div class="empty">' + (searching ? 'Kein Chat passt zur Suche.' : top.length ? 'Keine weiteren Chats.' : 'Noch keine Chats – oben einen neuen beginnen.') + '</div>';
     var limit = state.more || searching ? rest.length : 40, last = '';
     rest.slice(0, limit).forEach(function (c) {
@@ -685,9 +681,33 @@ function deleteChat(c, after) {
 }
 
 // ---- the archive: chats only hidden --------------------------------------------------------------
+// listSearch: the search field over a page's list (Archiv, Papierkorb – operator, 2026-12-18); the
+// list is drawn anew on each key, the field keeps focus and caret.
+function listSearch(id, value, placeholder) {
+  return '<div class="list-search"><span class="i i-search"></span><input type="search" id="' + id + '" placeholder="' + placeholder +
+    '" value="' + esc(value || '') + '" autocomplete="off" spellcheck="false"></div>';
+}
+function matches(q, texts) {
+  var words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  var hay = texts.join(' ').toLowerCase();
+  return words.every(function (w) { return hay.indexOf(w) >= 0; });
+}
+function bindListSearch(id, key, redraw) {
+  var input = $(id);
+  if (!input) return;
+  input.oninput = function () {
+    var at = input.selectionStart;
+    state[key] = input.value;
+    redraw();
+    var again = $(id);
+    if (again) { again.focus(); try { again.setSelectionRange(at, at); } catch (e) { /* search fields allow it */ } }
+  };
+}
 function archivePage() {
-  var list = state.archived;
-  var rows = !list ? '<div class="loading"><div class="spinner"></div></div>' : !list.length ? '<p class="muted">Keine archivierten Chats.</p>' :
+  var all = state.archived, q = state.archivedQ || '';
+  var list = all && all.filter(function (c) { return matches(q, [c.title || 'Chat']); });
+  var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Keine archivierten Chats.</p>' :
+    !list.length ? '<p class="muted">Kein archivierter Chat passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (c) {
       return '<div class="list-row"><span class="list-main"><b>' + esc(c.title || 'Chat') + '</b>' +
         '<span class="muted">zuletzt benutzt ' + esc(new Date(c.used).toLocaleDateString('de-DE')) + '</span></span>' +
@@ -695,7 +715,8 @@ function archivePage() {
         '<button class="btn btn-danger" data-arch-del="' + esc(c.id) + '">Löschen …</button></div>';
     }).join('') + '</div>';
   return pageHead('Archiv', 'Archivierte Chats sind nur ausgeblendet, nicht gelöscht.',
-    list && list.length ? '<button class="btn btn-danger" data-arch-all>Alle löschen …</button>' : '') + rows;
+    all && all.length ? '<button class="btn btn-danger" data-arch-all>Alle löschen …</button>' : '') +
+    (all && all.length ? listSearch('arch-q', q, 'Archiv durchsuchen …') : '') + rows;
 }
 function loadArchive() {
   return api('POST', 'chat/archived', {}).then(function (res) {
@@ -705,6 +726,7 @@ function loadArchive() {
 }
 function bindArchive() {
   var main = $('main');
+  bindListSearch('arch-q', 'archivedQ', function () { if (state.view.kind === 'archiv') { $('main').innerHTML = archivePage(); bindArchive(); } });
   main.querySelectorAll('[data-arch-back]').forEach(function (b) {
     b.onclick = function () {
       api('POST', 'chat/unarchive', { id: b.dataset.archBack }).then(function () { toast('Chat wiederhergestellt.'); loadChats(); loadArchive(); })
@@ -1619,8 +1641,10 @@ function loadNews() {
 }
 
 function binPage() {
-  var list = state.bin;
-  var rows = !list ? '<div class="loading"><div class="spinner"></div></div>' : !list.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :
+  var all = state.bin, q = state.binQ || '';
+  var list = all && all.filter(function (x) { return matches(q, [x.titel || '', (x.orte || []).join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']); });
+  var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :
+    !list.length ? '<p class="muted">Nichts im Papierkorb passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (x) {
       var name = x.art === 'chat' ? (x.titel || 'Chat') : (x.orte || []).map(function (o) { return o.split('/').pop(); }).join(', ');
       var sub = (x.art === 'chat' ? 'Chat' : 'Dateien') + ' · gelöscht am ' + new Date(x.zeit).toLocaleDateString('de-DE') +
@@ -1629,7 +1653,8 @@ function binPage() {
         '<button class="btn" data-bin-back="' + esc(x.pfad) + '">Wiederherstellen</button>' +
         '<button class="btn btn-danger" data-bin-del="' + esc(x.pfad) + '">Endgültig löschen</button></div>';
     }).join('') + '</div>';
-  return pageHead('Papierkorb', 'Gelöschte Chats und Dateien liegen hier ' + ((cleanupState.rule && cleanupState.rule.papierkorbTage) || 30) + ' Tage.') + rows;
+  return pageHead('Papierkorb', 'Gelöschte Chats und Dateien liegen hier ' + ((cleanupState.rule && cleanupState.rule.papierkorbTage) || 30) + ' Tage.') +
+    (all && all.length ? listSearch('bin-q', q, 'Papierkorb durchsuchen …') : '') + rows;
 }
 function loadBin() {
   return api('POST', 'bin', {}).then(function (res) {
@@ -1662,6 +1687,7 @@ function freshChatFrame() {
 
 function bindBin() {
   var main = $('main');
+  bindListSearch('bin-q', 'binQ', function () { if (state.view.kind === 'papierkorb') { $('main').innerHTML = binPage(); bindBin(); } });
   main.querySelectorAll('[data-bin-back]').forEach(function (b) {
     b.onclick = function () {
       b.disabled = true;

@@ -70,6 +70,29 @@ Aufrufe schon **zerlegt** (Einzelbefehle, aufgelöste Ordner aus `external_direc
 - Voraussetzung: opencodes Rückfrage zeigt `message` im Brain-Agent-Fenster verständlich an und das
   Plugin erfährt die Antwort (Ereignis `permission` replied). Erst auf einer VM ansehen.
 
+## Stufe 4 – Rückfrage vor riskanten Shell-Befehlen (umgesetzt 18.12.2026, `src/befehle.js`)
+
+Betreiber-Entscheidungen 18.12.2026: Was opencode im Chat mit dem Nutzer durchließe (`effect: "allow"`,
+`action: "shell"`), beurteilt der LLM-Router (`POST /v1/shell-check`, Modell je API-Key im Router).
+
+- **Nur Chat mit Nutzer**: Agent Chat (`agent` des Hooks, sonst der der Sitzung), keine Subagenten
+  (`parentID`), keine Sitzung mit `metadata.unattended` (Agenten-Läufe, Zeitpläne, Ereignisse von
+  brain-setup), keine Anfrage mit `metadata.unattended`/`automation` (opencode-Automationen), nicht unter
+  `opencode run` (Befehlszeile des Prozesses). Unklar → keine Prüfung.
+- **Vorprüfung lokal**: nur eindeutig lesende Programme, keine `$`, Backticks, Klammern, kein `&`,
+  keine Umleitung außerhalb des Ordners oder über eine vorhandene Datei → ohne Router.
+- **Gedeckt**: Befehl und Ordner mit den Platzhaltern des Tresors ([PII](pii-schutz.md) 8.3).
+- **Antworten**: »ask« → Rückfrage mit dem Satz aus den Gründen; »allow«/»off«/404 → nichts; Fehler,
+  503, anderer Status, 5 s ohne Antwort → Rückfrage »Konnte den Befehl nicht prüfen – bitte selbst
+  ansehen.«
+- **Merken je Chat**: Router-Antwort je Befehl+Ordner; was der Nutzer auf die Rückfrage erlaubt hat
+  (`permission.replied` once/always), wird im Chat nicht erneut gefragt (nur im Speicher des Servers).
+- **Reihenfolge**: die harten Sperren laufen in `tool` `execute.before`, also vor der Berechtigung;
+  die Rückfrage vor Löschen/Verschieben (`effect: "ask"`) bleibt bei `rueckfrage.js`.
+- Offen: »Immer erlauben« speichert opencode als Projekt-Regel für die Muster des Befehls – für diese
+  Prüfung ändert das nichts (die Regel ergibt ohnehin »allow«); gemerkt wird nur je Chat.
+  `opencode run --attach` gegen einen laufenden Server erkennt das Plugin nicht.
+
 ## Nicht sinnvoll
 
 - **Programm-Sperre und Zugangsdaten als Rückfrage**: bleiben hart. Ein Klick darf IT-Sperren nicht

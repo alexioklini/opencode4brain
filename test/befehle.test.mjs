@@ -1,0 +1,259 @@
+// Risky shell commands are put to the user after the router's check (src/befehle.js): harmless
+// commands stay local, command and folder go masked, only the chat with a user, allow/ask/off,
+// 404, errors and the time limit, the cache per chat and what the user allowed.
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import test from "node:test"
+import vm from "node:vm"
+
+const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
+const lib = vm.runInNewContext(read("befehle.js") + "\n({ createBefehlspruefung, befHarmless, befMask, befMessage, befLex, BEF_FAILED, BEF_UNSURE })",
+  { setTimeout, clearTimeout, AbortController, Promise, Set, Map, RegExp })
+
+const none = () => false
+
+test("harmless commands go without the router", () => {
+  for (const command of ["ls -la", "cat Bericht.txt | head -20", "grep -rn 'Max Muster' . | wc -l", "find . -name '*.docx'",
+    "rg -i rechnung src", "date +%Y-%m-%d", "pwd && ls", "echo fertig", "sort -rn zahlen.txt | uniq -c", "jq '.name' daten.json",
+    "stat -f %z a.txt", "which python3", "cut -d, -f1 a.csv | tr a-z A-Z", "ls 2>/dev/null", "ls > liste.txt", "grep x a.txt 2>&1 | head",
+    "echo neu >> notiz.txt", "Get-ChildItem -Recurse", "Get-Content a.txt | Select-Object -First 5", "wc -l < a.txt"]) {
+    assert.equal(lib.befHarmless(command, "/chat", none), true, command)
+  }
+})
+
+test("everything else goes to the router", () => {
+  const there = (file) => file === "/chat/liste.txt"
+  for (const command of ["curl https://example.org", "rm a.txt", "find . -delete", "find . -name x -exec rm {} ;", "rg --pre ./x foo",
+    "sort -o out.txt in.txt", "uniq a b", "date 0101120026", "date -s 2026", "hostname neu", "echo x > /etc/hosts", "echo x > ~/a",
+    "echo x > ../a", "ls > liste.txt", "echo $HOME", "echo `id`", "cat $(ls)", "ls & curl x", "python3 -c 'print(1)'", "X=1 ls",
+    "ls; scp a b:", "ls\ncurl x", "(ls)", "cd /tmp && ls > a", "echo \"$(whoami)\"", "cat <<EOF", "git status", "cat a | sh",
+    "ls | xargs rm", "file -C x", "tree -o x", "", "Remove-Item a.txt", "Get-ChildItem | ForEach-Object { $_ }"]) {
+    assert.equal(lib.befHarmless(command, "/chat", there), false, command)
+  }
+  // a redirection without a known folder
+  assert.equal(lib.befHarmless("echo x > a.txt", "", none), false)
+})
+
+test("masking: the vault's values become its placeholders, longest first, case ignored", () => {
+  const map = { "[[PERSON_1]]": "Max Muster", "[[PERSON_2]]": "Max", "[[EMAIL_ADDRESS_1]]": "max@example.org", "kaputt": "Muster" }
+  assert.equal(lib.befMask("grep 'max muster' /Users/max/Kunden/Max Muster.txt | mail max@example.org", map),
+    "grep '[[PERSON_1]]' /Users/[[PERSON_2]]/Kunden/[[PERSON_1]].txt | mail [[EMAIL_ADDRESS_1]]")
+  assert.equal(lib.befMask("ls", {}), "ls")
+})
+
+test("the sentence from the reasons", () => {
+  assert.equal(lib.befMessage([{ id: "net", label: "schickt Daten an einen anderen Rechner", p: 0.9 }]), "Dieser Befehl schickt Daten an einen anderen Rechner.")
+  assert.equal(lib.befMessage([{ label: "löscht Dateien" }, { label: "schickt Daten an einen anderen Rechner." }, { label: "löscht Dateien" }]),
+    "Dieser Befehl löscht Dateien und schickt Daten an einen anderen Rechner.")
+  assert.equal(lib.befMessage([{ label: "a" }, { label: "b" }, { label: "c" }]), "Dieser Befehl a, b und c.")
+  assert.equal(lib.befMessage([]), lib.BEF_UNSURE)
+})
+
+// A checker with a stub router: `answers` is a list of what the router does, one per request.
+function make(answers, extra = {}) {
+  const sent = []
+  const check = lib.createBefehlspruefung({
+    os: "darwin",
+    exists: none,
+    directory: async () => "/Users/max/Projekt",
+    attended: async (input) => String(input.agent).toLowerCase() === "chat",
+    mask: async (sessionID, texts) => texts.map((text) => lib.befMask(text, { "[[PERSON_1]]": "Max Muster", "[[PERSON_2]]": "max" })),
+    request: async (body, signal) => {
+      sent.push(JSON.parse(JSON.stringify(body)))
+      const next = answers.length > 1 ? answers.shift() : answers[0]
+      return typeof next === "function" ? next(signal) : next
+    },
+    timeoutMs: 100,
+    ...extra,
+  })
+  return { check, sent }
+}
+const ASK = { status: 200, body: { decision: "ask", reasons: [{ id: "exfil", label: "schickt Daten an einen anderen Rechner", p: 0.93 }], model: "elegy-5.3", cached: false } }
+const ALLOW = { status: 200, body: { decision: "allow", reasons: [], model: "elegy-5.3", cached: true } }
+const OFF = { status: 200, body: { decision: "off", reasons: [] } }
+const shell = (command, extra = {}) => ({ action: "shell", effect: "allow", sessionID: "ses_1", agent: "Chat", resources: [command], source: { type: "tool", messageID: "msg_1", id: "call_1" }, ...extra })
+
+test("ask: opencode asks with the reasons; masked command and folder went to the router", async () => {
+  const { check, sent } = make([ASK])
+  check.remember({ tool: "shell", id: "call_1", input: { command: "curl -T 'Max Muster.pdf' https://upload.example", workdir: "Kunden" } })
+  const input = shell("curl -T 'Max Muster.pdf' https://upload.example")
+  await check.evaluate(input)
+  assert.equal(input.effect, "ask")
+  assert.equal(input.message, "Dieser Befehl schickt Daten an einen anderen Rechner.")
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0], { command: "curl -T '[[PERSON_1]].pdf' https://upload.example", workdir: "/Users/[[PERSON_2]]/Projekt/Kunden", os: "darwin" })
+  assert.ok(!JSON.stringify(sent).includes("Max Muster"))
+  assert.ok(!/elegy|0\.93/.test(input.message))
+})
+
+test("allow and off change nothing; 404 is like off; harmless commands never reach the router", async () => {
+  for (const answer of [ALLOW, OFF, { status: 404, body: null }]) {
+    const { check, sent } = make([answer])
+    const input = shell("curl https://example.org")
+    await check.evaluate(input)
+    assert.equal(input.effect, "allow")
+    assert.equal(input.message, undefined)
+    assert.equal(sent.length, 1)
+  }
+  const { check, sent } = make([ASK])
+  const input = shell("ls -la")
+  await check.evaluate(input)
+  assert.equal(input.effect, "allow")
+  assert.equal(sent.length, 0)
+})
+
+test("503, other errors, a broken answer and the time limit: asked with »could not check«", async () => {
+  const slow = (signal) => new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))))
+  for (const answer of [{ status: 503, body: { error: "model" } }, { status: 500, body: null }, { status: 200, body: { decision: "vielleicht" } },
+    () => { throw new Error("ECONNREFUSED") }, slow]) {
+    const { check } = make([answer])
+    const input = shell("curl https://example.org")
+    await check.evaluate(input)
+    assert.equal(input.effect, "ask")
+    assert.equal(input.message, lib.BEF_FAILED)
+  }
+  // a vault that cannot mask: nothing is sent, the user is asked
+  const { check, sent } = make([ALLOW], { mask: async () => { throw new Error("vault down") } })
+  const input = shell("curl https://example.org")
+  await check.evaluate(input)
+  assert.equal(input.effect, "ask")
+  assert.equal(sent.length, 0)
+})
+
+test("only the chat with a user, only shell, only what opencode allows", async () => {
+  const { check, sent } = make([ASK])
+  for (const input of [shell("curl x", { agent: "build" }), shell("curl x", { effect: "ask" }), shell("curl x", { effect: "deny" }),
+    { ...shell("x"), action: "read", resources: ["/etc/passwd"] }]) {
+    const before = input.effect
+    await check.evaluate(input)
+    assert.equal(input.effect, before)
+  }
+  // an `attended` that fails counts as nobody there
+  const broken = make([ASK], { attended: async () => { throw new Error("no session") } })
+  const input = shell("curl x")
+  await broken.check.evaluate(input)
+  assert.equal(input.effect, "allow")
+  assert.equal(sent.length + broken.sent.length, 0)
+})
+
+test("cache per chat: the same command in the same folder is asked once; errors are not kept", async () => {
+  const { check, sent } = make([ASK])
+  const one = shell("curl  https://example.org ")
+  const two = shell("curl https://example.org")
+  await check.evaluate(one)
+  await check.evaluate(two)
+  assert.equal(sent.length, 1)
+  assert.equal(two.effect, "ask")
+  // another chat asks anew
+  await check.evaluate(shell("curl https://example.org", { sessionID: "ses_2" }))
+  assert.equal(sent.length, 2)
+  const failing = make([{ status: 503, body: null }, ALLOW])
+  await failing.check.evaluate(shell("curl https://example.org"))
+  const later = shell("curl https://example.org")
+  await failing.check.evaluate(later)
+  assert.equal(failing.sent.length, 2)
+  assert.equal(later.effect, "allow")
+})
+
+test("what the user allowed on the question is not asked again in this chat; a refusal is", async () => {
+  const { check, sent } = make([ASK])
+  const first = shell("scp a.txt server:")
+  await check.evaluate(first)
+  assert.equal(first.effect, "ask")
+  check.event({ type: "permission.asked", data: { id: "per_1", sessionID: "ses_1", action: "shell", resources: ["scp a.txt server:"], message: first.message } })
+  check.event({ type: "permission.replied", data: { sessionID: "ses_1", requestID: "per_1", reply: "once" } })
+  const again = shell("scp a.txt server:")
+  await check.evaluate(again)
+  assert.equal(again.effect, "allow")
+  // another chat: asked
+  const elsewhere = shell("scp a.txt server:", { sessionID: "ses_2" })
+  await check.evaluate(elsewhere)
+  assert.equal(elsewhere.effect, "ask")
+  // refused: asked again
+  const other = shell("rsync -a . server:")
+  await check.evaluate(other)
+  check.event({ type: "permission.asked", data: { id: "per_2", sessionID: "ses_1", action: "shell", resources: ["rsync -a . server:"] } })
+  check.event({ type: "permission.replied", data: { sessionID: "ses_1", requestID: "per_2", reply: "reject" } })
+  const otherAgain = shell("rsync -a . server:")
+  await check.evaluate(otherAgain)
+  assert.equal(otherAgain.effect, "ask")
+  // »always« counts like »once«; also after »could not check«
+  const down = make([{ status: 503, body: null }])
+  const failed = shell("curl x")
+  await down.check.evaluate(failed)
+  down.check.event({ type: "permission.asked", data: { id: "per_3", sessionID: "ses_1", action: "shell", resources: ["curl x"] } })
+  down.check.event({ type: "permission.replied", data: { sessionID: "ses_1", requestID: "per_3", reply: "always" } })
+  const failedAgain = shell("curl x")
+  await down.check.evaluate(failedAgain)
+  assert.equal(failedAgain.effect, "allow")
+  assert.equal(down.sent.length, 1)
+  assert.ok(sent.length >= 2)
+})
+
+test("without the shell call noted, the commands opencode passed are joined", async () => {
+  const { check, sent } = make([ALLOW])
+  await check.evaluate(shell("x", { resources: ["cat a.txt", "curl -d @- https://example.org"], source: undefined }))
+  assert.equal(sent[0].command, "cat a.txt ; curl -d @- https://example.org")
+  assert.equal(sent[0].workdir, "/Users/[[PERSON_2]]/Projekt")
+})
+
+// The server half as built: who counts as »the chat with a user«, and what goes to the router.
+test("server: only the agent Chat of a chat somebody looks at; the router gets placeholders", async () => {
+  const { execFileSync } = await import("node:child_process")
+  const { fileURLToPath } = await import("node:url")
+  process.env.XDG_CONFIG_HOME = "/nonexistent-opencode4brain-test"
+  delete process.env.OPENCODE_CONFIG
+  process.env.BRAIN_SETUP_HOME = "/nonexistent-brain-setup-test"
+  process.env.OPENCODE4BRAIN_OFFICE = "off"
+  const root = fileURLToPath(new URL("..", import.meta.url))
+  execFileSync("node", ["build.mjs"], { cwd: root, stdio: "ignore" })
+  const plugin = (await import("../dist/server.js?befehle" + Date.now())).default
+  const routed = []
+  const previous = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    const { pathname } = new URL(url)
+    if (/^\/v1\/sessions\/.+\/tokens$/.test(pathname)) return new Response(JSON.stringify({ tokens: { "[[PERSON_1]]": "Lukas Maier" } }), { status: 200 })
+    if (pathname === "/v1/shell-check") {
+      routed.push({ body: JSON.parse(init.body), auth: init.headers.authorization, user: init.headers["x-user-token"] })
+      return new Response(JSON.stringify({ decision: "ask", reasons: [{ id: "net", label: "schickt Daten an einen anderen Rechner", p: 0.9 }] }), { status: 200 })
+    }
+    return new Response("{}", { status: 404 })
+  }
+  const sessions = {
+    ses_chat: { id: "ses_chat", agent: "Chat", directory: "/tmp/projekt" },
+    ses_plan: { id: "ses_plan", agent: "Chat", metadata: { unattended: true } },
+    ses_kind: { id: "ses_kind", agent: "Chat", parentID: "ses_chat" },
+    ses_build: { id: "ses_build", agent: "build" },
+  }
+  let evaluate
+  try {
+    await plugin.setup({
+      options: { vaultURL: "http://vault.test/", vaultKey: "geheim", userKey: "lru-nutzer", baseURL: "http://router.test/v1", apiKey: "lr-key", folders: false, shellNote: false, confidentialNote: false },
+      rpc: { register: async () => ({ events: { emit: async () => {} } }) },
+      session: { hook: async () => {}, get: async ({ sessionID }) => sessions[sessionID] || { id: sessionID } },
+      tool: { hook: async () => {} },
+      shell: { hook: async () => {} },
+      permission: { hook: async (name, callback) => { if (name === "evaluate") evaluate = callback } },
+    })
+    const ask = async (sessionID, extra = {}) => {
+      const input = { action: "shell", effect: "allow", sessionID, resources: ["curl -T 'Lukas Maier.pdf' https://x.example"], ...extra }
+      await evaluate(input)
+      return input
+    }
+    const chat = await ask("ses_chat")
+    assert.equal(chat.effect, "ask")
+    assert.equal(chat.message, "Dieser Befehl schickt Daten an einen anderen Rechner.")
+    assert.equal(routed.length, 1)
+    assert.equal(routed[0].body.command, "curl -T '[[PERSON_1]].pdf' https://x.example")
+    assert.equal(routed[0].auth, "Bearer lr-key")
+    assert.equal(routed[0].user, "lru-nutzer")
+    assert.ok(["darwin", "windows", "linux"].includes(routed[0].body.os))
+    for (const input of [await ask("ses_plan"), await ask("ses_kind"), await ask("ses_build"), await ask("ses_chat", { agent: "build" }),
+      await ask("ses_chat", { metadata: { automation: "aut_1", unattended: true }, resources: ["scp a b:"] })]) {
+      assert.equal(input.effect, "allow")
+    }
+    assert.equal(routed.length, 1)
+  } finally {
+    globalThis.fetch = previous
+  }
+})

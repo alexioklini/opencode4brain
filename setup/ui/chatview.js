@@ -654,7 +654,9 @@
 
   function permCard(card, p) {
     var what = ACTIONS[p.action] || 'Einen Schritt ausführen';
+    // `message`: why it asks (e.g. the check of risky commands: »Dieser Befehl schickt Daten …«)
     card.innerHTML = '<h4>Darf der Agent das?</h4><div class="cv-what">' + esc(what) + '</div>' +
+      (p.message ? '<div class="cv-why">' + esc(p.message) + '</div>' : '') +
       ((p.resources || []).length ? '<pre>' + esc((p.resources || []).join('\n')) + '</pre>' : '') +
       '<div class="cv-row"><button type="button" class="cv-btn cv-primary" data-d="once">Einmal erlauben</button>' +
       ((p.save || []).length ? '<button type="button" class="cv-btn" data-d="always">Immer erlauben</button>' : '') +

@@ -264,8 +264,64 @@ const plugin = {
       chatStart.set(sessionID, since)
       return since
     }
+    // Risky shell commands are put to the user in the chat with them (befehle.js): the router
+    // judges what opencode would let through. Command and folder go there masked with the
+    // placeholders the vault knows for the chat (set below once the vault is there); with the PII
+    // protection off as they are.
+    let befTexts = async (sessionID, texts) => {
+      if (options.protect === false) return texts
+      throw new Error("no vault")
+    }
+    // `opencode run` answers a question with a refusal: there nothing is checked. The command is the
+    // first word after the program (a `run --attach` to another server is not seen here).
+    const cliCommand = process.argv.slice(1).filter((word) => !/^-/.test(word) && !/\$bunfs|[\\/]opencode(\.exe)?$|\.m?js$/i.test(word))[0] || ""
+    const shellCheck = createBefehlspruefung({
+      os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
+      exists: (file) => fs.existsSync(file),
+      directory: (sessionID) => chatFolder(sessionID),
+      mask: (sessionID, texts) => befTexts(sessionID, texts),
+      request: async (body, signal) => {
+        const answer = await fetch(webRouter + "/v1/shell-check", {
+          method: "POST",
+          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+          body: JSON.stringify(body),
+          signal,
+        })
+        let json = null
+        try { json = await answer.json() } catch {}
+        return { status: answer.status, body: json }
+      },
+      // Only the agent Chat of a chat somebody looks at: no subagent, no session of brain-setup's
+      // agent runs, schedules or events (`metadata.unattended`), no automation of opencode (its
+      // permission request carries `metadata.unattended`), no `opencode run`. Unclear → false.
+      attended: async (input) => {
+        if (options.shellCheck === false || !webRouter || !options.apiKey || cliCommand === "run") return false
+        if (input.metadata && (input.metadata.unattended || input.metadata.automation)) return false
+        const session = await ctx.session.get({ sessionID: input.sessionID })
+        if (!session || session.parentID || session.parent) return false
+        if (session.metadata && session.metadata.unattended === true) return false
+        const agent = input.agent || session.agent
+        const name = typeof agent === "string" ? agent : agent && (agent.id || agent.name)
+        return String(name || "").toLowerCase() === "chat"
+      },
+    })
+    if (ctx.event && typeof ctx.event.subscribe === "function") {
+      // What the user answers on a question: what they allowed is not asked again in the chat.
+      const listen = async (round) => {
+        try {
+          const stream = await ctx.event.subscribe({ types: ["permission.asked", "permission.replied"] })
+          for await (const e of stream) shellCheck.event(e)
+        } catch {}
+        if (round < 20) {
+          const again = setTimeout(() => void listen(round + 1), 30000)
+          if (again.unref) again.unref()
+        }
+      }
+      setTimeout(() => void listen(0), 0)
+    }
     if (ctx.permission && typeof ctx.permission.hook === "function") {
       await ctx.permission.hook("evaluate", async (input) => {
+        if (input && input.action === "shell" && input.effect === "allow") return shellCheck.evaluate(input)
         if (!input || input.action !== "shell" || input.effect !== "ask") return
         const windows = process.platform === "win32"
         const decision = rueDecide(input, { directory: await chatFolder(input.sessionID), vars: programVars, fs, windows, places: ownPlaces, since: await chatSince(input.sessionID) })
@@ -297,12 +353,19 @@ const plugin = {
         const why = await lockCheck(input)
         if (why) throw new Error(why)
         mailPass.expect(input)
+        shellCheck.remember(input)
       })
       await mailPassHooks()
       return
     }
     const configured = Boolean(options.vaultURL && options.vaultKey)
     const vault = configured ? createVaultClient(vaultTransport(options)) : null
+    // The check of risky commands (befehle.js) sends the placeholders of the chat's vault, never the
+    // values; a vault that does not answer means no check (the user is asked).
+    if (vault) befTexts = async (sessionID, texts) => {
+      const map = await vault.tokens(await vaultSession(sessionID))
+      return texts.map((text) => befMask(text, map))
+    }
     const failOpen = options.failOpen === true
 
     // A subagent shares the vault of the chat that started it: the same placeholders, and its
@@ -762,6 +825,8 @@ const plugin = {
       await beforeTool(input)
       // The shell command as it will run (placeholders turned back): noted for its release.
       mailPass.expect(input)
+      // … and for the check of risky commands (befehle.js), which asks the router after this hook.
+      shellCheck.remember(input)
     })
     async function beforeTool(input) {
       // Stored login data first: the model reads why it may not, before anything else happens.
