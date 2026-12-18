@@ -75,7 +75,7 @@ function secLoad(chatID) {
     return res.entries || [];
   }).then(function (entries) {
     secCountsFrom(chatID, entries);
-    if (secState.blocked[chatID] && typeof cvRefreshNotes === 'function') cvRefreshNotes(chatID);
+    if (secState.blocked[chatID] && typeof window !== 'undefined' && typeof window.cvRefreshNotes === 'function') window.cvRefreshNotes(chatID);
     return entries;
   }).catch(function () { return null; }).then(function (entries) {
     delete secState.loading[chatID];
@@ -120,7 +120,7 @@ function secEvent(data) {
   }
   // a hint or a block the user should read now, wherever they are
   if (data.entry.meldung && typeof toast === 'function') toast(String(data.entry.meldung), 9000);
-  if (secNoteBlock(chatID, data.entry) && typeof cvRefreshNotes === 'function') cvRefreshNotes(chatID);
+  if (secNoteBlock(chatID, data.entry) && typeof window !== 'undefined' && typeof window.cvRefreshNotes === 'function') window.cvRefreshNotes(chatID);
   var asked = secState.asked[chatID] || (secState.asked[chatID] = {});
   // the chat's state (»waits for you«) comes with the list: asked anew so the button may pulse at once
   if (data.entry.kind === 'rueckfrage' && data.entry.request) { asked[data.entry.request] = true; if (typeof loadChats === 'function') loadChats(); }
