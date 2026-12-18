@@ -329,8 +329,10 @@ button.hist-row:hover { background: var(--soft); }
    scroll on their own – the chats always keep room for about three (win-test, Beta 188) */
 .side-nav { flex: 0 1 auto; min-height: 0; overflow: auto; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 /* the chats keep at least room for three entries with their »wird am … gelöscht« line: at
-   104 px only one fitted on 900 pt (mac-test, Beta 197); the sections above scroll instead */
-.side-chats { flex: 1 1 0; min-height: min(220px, 34vh); overflow: auto; padding: 4px 0 12px; }
+   104 px only one fitted on 900 pt (mac-test, Beta 197). Not more: at 220 px the sections above
+   lost Skills, Konnektoren and Übersetzungen out of sight on the same screen (Beta 198) –
+   172 px is the heading and three such rows */
+.side-chats { flex: 1 1 0; min-height: min(172px, 26vh); overflow: auto; padding: 4px 0 12px; }
 /* a little denser up there: at 900 pt (mac-test) every section and a chat fit (Beta 189) */
 .side-nav .item { min-height: 32px; padding-top: 3px; padding-bottom: 3px; }
 .side-foot { flex: none; border-top: 1px solid var(--line); padding: 6px 8px 8px; }
