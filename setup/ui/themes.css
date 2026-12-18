@@ -18,7 +18,8 @@
      (stretch, 100 %), with an outline instead of a surface (--user: transparent, --user-line);
      the input as box or pill (--r-input) and as card or tinted surface without line (--input-bg,
      --input-line, the same for questions: --ask-bg, --ask-line); the send button square-rounded or
-     round (--r-send: 9px or 50 %); links with or without a line (--link-line); the greeting's mark
+     round (--r-send: 9px or 50 %) or a key cap with the keys (--send-keys, --send-w …); the density
+   (--list-pad, --list-min, --msg-gap); links with or without a line (--link-line); the greeting's mark
      before the text (--hello-mark: none or a string).
    - A token may use another one (var(--line)): it is resolved where the theme's block applies.
 
@@ -64,6 +65,11 @@
   /* form */
   --r-btn: 8px; --r-card: 12px; --r-input: 18px; --r-msg: 16px; --r-send: 9px;
   --chat-width: 760px; --side-w: 286px;
+  /* density: the chat list's rows (padding, least height) and the space between messages */
+  --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  /* the send button: a round(ed) button with an arrow, or a key cap with the keys (--send-keys:
+     »var(--keys)« – »⌘↵« on a Mac, »Strg ↵« else, set by chatview.css) */
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none;
   /* the chat's shape: the own message as bubble on the right, links without a line, input and
      questions on a card with a line */
   --user-justify: flex-end; --user-max: 85%; --user-width: auto; --user-line: transparent; --link-line: none;
@@ -98,7 +104,8 @@
   --font-answer: "Source Serif 4", "Iowan Old Style", Georgia, serif; --font-hello: "Source Serif 4", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 16px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 14px; --r-msg: 12px; --r-send: 10px; --chat-width: 768px;
-  --side-w: 288px; --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
+  --side-w: 288px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
   --link-line: underline; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card);
   --ask-line: var(--line);
 }
@@ -126,7 +133,8 @@
   --font-hello: "Inter", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 999px; --r-card: 16px; --r-input: 28px; --r-msg: 18px; --r-send: 50%;
-  --chat-width: 768px; --side-w: 260px; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
+  --chat-width: 768px; --side-w: 260px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
   --user-line: transparent; --link-line: none; --input-bg: var(--card); --input-line: var(--line);
   --ask-bg: var(--card); --ask-line: var(--line);
 }
@@ -155,7 +163,8 @@
   --font-hello: "Segoe UI Variable Display", "Segoe UI", "Selawik", -apple-system, system-ui, sans-serif;
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace; --answer-size: 15px;
   --hello-size: 26px; --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 24px; --r-msg: 20px; --r-send: 50%;
-  --chat-width: 720px; --side-w: 280px; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
+  --chat-width: 720px; --side-w: 280px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
   --user-line: transparent; --link-line: none; --input-bg: var(--card); --input-line: var(--line);
   --ask-bg: var(--card); --ask-line: var(--line);
 }
@@ -184,7 +193,8 @@
   --font-hello: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 16px; --r-msg: 16px; --r-send: 50%; --chat-width: 720px;
-  --side-w: 250px; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: transparent;
+  --side-w: 250px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: transparent;
   --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
 }
 @media not print {
@@ -211,7 +221,8 @@
   --font-answer: "Newsreader", "Source Serif 4", Georgia, serif; --font-hello: "Newsreader", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 16px; --r-msg: 16px; --r-send: 50%; --chat-width: 768px;
-  --side-w: 240px; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: var(--line);
+  --side-w: 240px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: var(--line);
   --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
 }
 @media not print {
@@ -238,7 +249,8 @@
   --font-hello: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 999px; --r-card: 16px; --r-input: 28px; --r-msg: 24px 4px 24px 24px; --r-send: 50%;
-  --chat-width: 760px; --side-w: 272px; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
+  --chat-width: 760px; --side-w: 272px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
   --user-line: transparent; --link-line: none; --input-bg: var(--soft); --input-line: transparent;
   --ask-bg: var(--soft); --ask-line: transparent;
 }
@@ -267,7 +279,8 @@
   --font-hello: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 6px; --r-card: 8px; --r-input: 10px; --r-msg: 8px; --r-send: 6px; --chat-width: 760px;
-  --side-w: 220px; --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
+  --side-w: 254px; --list-pad: 3px 8px; --list-min: 30px; --msg-gap: 12px;
+  --send-w: auto; --send-h: 24px; --send-pad: 0 8px; --send-icon: none; --send-keys: var(--keys); --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
   --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
 }
 @media not print {

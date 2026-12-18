@@ -331,7 +331,7 @@ button.hist-row:hover { background: var(--soft); }
 .who { color: var(--muted); font-size: 11.5px; padding: 6px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text);
-  border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; position: relative; min-height: 36px; }
+  border-radius: 8px; padding: var(--list-pad); cursor: pointer; font: inherit; position: relative; min-height: var(--list-min); }
 .item:hover { background: var(--hover); }
 .item.on, .item[aria-current="true"] { background: var(--sel); }
 .item.on .item-title, .item[aria-current="true"] .item-title { color: var(--sel-text); }
@@ -972,7 +972,7 @@ tr.w-r:hover td { background: var(--hover); }
 
 /* »Darstellung → Theme« (app.js lookThumbs): one preview picture per theme – each carries its own
    data-theme and data-scheme, so it shows that theme's tokens from themes.css */
-.theme-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.theme-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
 .th { display: block; width: 100%; padding: 0; border: 2px solid var(--line); border-radius: var(--r-card); overflow: hidden; cursor: pointer;
   background: var(--card); color: var(--text); font: inherit; text-align: left; }
 .th.on { border-color: var(--accent); }

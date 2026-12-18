@@ -962,6 +962,7 @@
   function sendState() {
     var b = $('cv-send'), stopNow = S && S.busy && !input.value.trim() && !files.length;
     b.innerHTML = stopNow ? STOP : SEND;
+    b.classList.toggle('stop', !!stopNow);
     b.title = stopNow ? 'Anhalten' : 'Senden';
     b.setAttribute('aria-label', b.title);
     b.disabled = !stopNow && !input.value.trim() && !files.length;
@@ -1166,6 +1167,8 @@
   }
   // the theme (themes.css): as the window has it
   function applyLook(t) { if (/^[a-z0-9-]{1,40}$/.test(String(t || ''))) document.documentElement.setAttribute('data-theme', t); }
+  // the keys shown on the send button in themes with a key cap: »⌘↵« on a Mac, »Strg ↵« else (chatview.css)
+  if (/Mac/.test(navigator.platform || navigator.userAgent || '')) document.documentElement.setAttribute('data-os', 'mac');
   if (window.matchMedia) {
     var q = matchMedia('(prefers-color-scheme: dark)');
     if (q.addEventListener) q.addEventListener('change', function () { applyScheme(CONF.scheme); });

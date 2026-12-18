@@ -1015,9 +1015,15 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   über die ganze Breite (`--user-justify`, `--user-max`, `--user-width`), mit Umriss statt Fläche
   (`--user` transparent, `--user-line`), Rundung `--r-msg`; Eingabe als Kasten oder Pille
   (`--r-input`, `--input-bg`, `--input-line`, `--input-shadow`); Rückfragen-Karten (`--ask-bg`,
-  `--ask-line`); Senden-Knopf eckig gerundet oder rund (`--r-send`); Links mit Unterstrich
-  (`--link-line`); Antwortschrift und -größe (`--font-answer`, `--answer-size`); Begrüßung
-  (`--font-hello`, `--hello-size`, `--hello-color`, `--hello-mark`); Breiten (`--chat-width`, `--side-w`).
+  `--ask-line`); Senden-Knopf eckig gerundet oder rund (`--r-send`) oder als kleine Taste mit dem
+  Kürzel (`--send-keys: var(--keys)`, `--send-w`, `--send-h`, `--send-pad`, `--send-icon`; »⌘↵« auf
+  dem Mac, sonst »Strg ↵«, die Chat-Ansicht setzt dafür `data-os="mac"`; beim Anhalten bleibt das
+  Quadrat); Links mit Unterstrich (`--link-line`); Antwortschrift und -größe (`--font-answer`,
+  `--answer-size`); Begrüßung (`--font-hello`, `--hello-size`, `--hello-color`, `--hello-mark`);
+  Dichte (`--list-pad`, `--list-min` für die Zeilen der Seitenleiste, `--msg-gap` zwischen
+  Nachrichten); Breiten (`--chat-width`, `--side-w` – so breit, dass »Stand … · Beta« neben
+  »Brain-Agent« ganz passt, bei Inter mindestens 254 px).
+- *Auswahl-Raster:* vier Vorschaubilder je Zeile (bei acht Themes zwei Zeilen).
 - *Schriften:* freie Schriften (SIL OFL 1.1) liegen unverändert mit ihrer Lizenz in `ui/fonts/<familie>/`
   und werden in `ui/fonts.css` per `@font-face` erklärt: Inter, Source Serif 4, Newsreader,
   Instrument Sans, Figtree, Selawik, JetBrains Mono, Geist Mono, Cascadia Code (zusammen ~2 MB im
@@ -1028,9 +1034,15 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
 - *Ein neues Theme:* (1) in `ui/themes.css` die beiden Blöcke eines vorhandenen Themes (z. B. `warm`)
   kopieren und die Werte ändern, (2) in `ui/themes.json` Kennung und Namen eintragen. Sonst nichts;
   braucht es eine neue Schrift, kommt sie mit Lizenz nach `ui/fonts/` und in `fonts.css`. Danach
-  `node --test test/themes.test.mjs`. Die Werte von `warm` … `graphit` stammen aus dem Entwurf
-  `themes-mockup.html` (gemessen 18.12.2026); was er nicht hat (`--accent-soft`, `--hover`, `*-soft`,
-  `--err`, `--info`, `--code-bg`), ist daraus abgeleitet und vor dem Freigeben zu prüfen (Plan Schritt 5).
+  `node --test test/themes.test.mjs`. Die Werte von `warm` … `graphit` wurden am 18.12.2026 an den
+  Vorbildern gemessen; was dort nicht zu messen war (`--accent-soft`, `--hover`, `*-soft`, `--err`,
+  `--info`, `--code-bg`), ist abgeleitet und vor dem Freigeben zu prüfen (Plan Schritt 5).
+- *Entwurf `themes-mockup.html` (Wurzel des Repos):* zeigt den echten Stand – Fenster, Chat-Ansicht
+  und die Karte »Darstellung« sind Abzüge der echten Seiten und werden mit den Dateien des Programms
+  gezeichnet (`setup/ui/themes.css`, `app.css`, `chatview.css`, `fonts.css` mit `fonts/`, relativ
+  eingebunden; aus der Wurzel des Repos öffnen). Oben wählt eine Leiste Theme und Hell/Dunkel, ein
+  Klick auf ein Vorschaubild geht auch. Ein geändertes Token gilt dort also sofort; ändert sich der
+  Aufbau des Fensters, ist der Abzug neu zu machen.
 
 **PII-Prüfung im Chat (seit 0.12.0).** Der Chat im Fenster lädt keine Plugin-Oberflächen. Bis 0.11.6 hat deshalb im Chat der App
 niemand eine PII-Prüfung übernommen: Neue Funde wurden nach 2 Sekunden ohne Rückfrage gedeckt
