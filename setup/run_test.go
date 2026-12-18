@@ -360,36 +360,6 @@ func TestBrokenConfigurationIsNotTouched(t *testing.T) {
 	}
 }
 
-func TestDesktopAppIsInstalledWhenOlder(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("unpacking the app uses ditto")
-	}
-	d := newDevice(t)
-	plist := `<plist><dict><key>CFBundleShortVersionString</key><string>VERSION</string></dict></plist>`
-	app := func(v string) string {
-		return d.artifact("desktop-"+v+".zip", desktopApp+"/Contents/Info.plist", strings.Replace(plist, "VERSION", v, 1))
-	}
-	d.publish(1, fmt.Sprintf(`"desktop": {"version": "2.4.3", "policy": "minimum", "files": {%q: %s}}, "config": {}`, platformKey(), app("2.4.3")))
-	d.expect(d.run("apply"), exitOK)
-	if !strings.Contains(d.read("Applications", desktopApp, "Contents", "Info.plist"), "2.4.3") {
-		t.Fatalf("not installed:\n%s", d.out.String())
-	}
-	// The app updated itself in the meantime: a newer one is left alone.
-	d.write(strings.Replace(plist, "VERSION", "2.9.0", 1), "Applications", desktopApp, "Contents", "Info.plist")
-	d.expect(d.run("check"), exitOK)
-	// An older one is replaced.
-	d.publish(2, fmt.Sprintf(`"desktop": {"version": "3.0.0", "policy": "minimum", "files": {%q: %s}}, "config": {}`, platformKey(), app("3.0.0")))
-	d.expect(d.run("check"), exitDeviates)
-	d.expect(d.run("apply"), exitOK)
-	if !strings.Contains(d.read("Applications", desktopApp, "Contents", "Info.plist"), "3.0.0") {
-		t.Fatalf("not replaced:\n%s", d.out.String())
-	}
-	leftovers, _ := filepath.Glob(d.path("Applications", ".brain-setup-*"))
-	if len(leftovers) != 0 {
-		t.Errorf("left behind: %v", leftovers)
-	}
-}
-
 // A device with nothing on it: the installation asks for what only this user has, checks it
 // against the services, installs the programs and writes the configuration.
 func TestInstallAsksForAccessDataAndSetsEverythingUp(t *testing.T) {
@@ -543,7 +513,7 @@ func TestChangesNeedTheAdminKey(t *testing.T) {
 		t.Fatalf("with the key:\n%s", d.out.String())
 	}
 	d.expect(d.run("check"), exitOK)
-	d.run("doctor") // looks only; the missing desktop app makes it report a problem
+	d.run("doctor") // looks only
 	d.expect(d.run("uninstall"), exitProblem)
 }
 

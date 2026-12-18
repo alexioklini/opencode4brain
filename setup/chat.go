@@ -3,8 +3,8 @@ package main
 // The chat in the app window (since setup 0.7.0). The left list of the window – chats,
 // automations, specialised agents – comes from the opencode background service over its HTTP
 // interface; the right side shows the service's own web interface, reduced to the session,
-// through the proxy of chat_proxy.go. No terminal and no desktop app are needed any more;
-// both stay possible for whoever wants them.
+// through the proxy of chat_proxy.go. No terminal is needed any more; it stays possible for
+// whoever wants it (opencode's desktop app is no longer shipped since 0.36.0, desktop_alt.go).
 
 import (
 	"bytes"

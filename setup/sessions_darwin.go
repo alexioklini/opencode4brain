@@ -93,9 +93,6 @@ func hostApp(procs map[int]*process, p *process) string {
 // focusSession brings the window of an open session to the front: Terminal and iTerm2 by
 // the session's terminal (the tab is selected too), any other app as a whole.
 func (e *env) focusSession(id string) error {
-	if id == "desktop" {
-		return e.openDesktop()
-	}
 	pid, err := strconv.Atoi(id)
 	if err != nil {
 		return fmt.Errorf("unbekannte Sitzung")
@@ -187,10 +184,11 @@ func processRunning(string) bool { return false }
 // desktopExe is the Windows program of the desktop app; macOS finds the app by its place.
 func (e *env) desktopExe() string { return "" }
 
-// quitDesktop ends the desktop app before an update that must not wait for it: asked to quit
-// first, ended if it does not within 20 seconds.
+// quitDesktop ends opencode's old desktop app before it is removed (desktop_alt.go): asked to end
+// (SIGTERM, which an Electron app takes as »quit« – no Apple event, so no question of macOS about
+// controlling another app), ended if it does not within 20 seconds.
 func (e *env) quitDesktop(place string) error {
-	exec.Command("/usr/bin/osascript", "-e", `tell application id "`+desktopBundle+`" to quit`).Run()
+	exec.Command("/usr/bin/pkill", "-TERM", "-f", place+"/Contents/MacOS/").Run()
 	for i := 0; i < 40; i++ {
 		if !e.desktopRunning(place) {
 			return nil

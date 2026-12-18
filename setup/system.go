@@ -39,8 +39,11 @@ type env struct {
 	// A folder in place of opencode's configuration folder (trying access data).
 	configDirOverride string
 	hidden            bool // a real terminal: keys are not shown while typed
-	// Where the desktop app may lie (macOS); nil for the usual places.
+	// Where opencode's old desktop app may lie (macOS, desktop_alt.go); nil for the usual places.
 	apps []string
+	// Tests: the steps of removing the old desktop app and of the Windows shortcuts.
+	desktopOps  *desktopRemoval
+	shortcutOps *shortcutOps
 	// Run by the update service (agent.go): no admin key (the signed manifest is the
 	// authority), no questions, and a newer version of this program is not started from
 	// inside the run – the service starts anew with it.
@@ -230,7 +233,9 @@ func (e *env) runEnv(timeout time.Duration, extra []string, name string, args ..
 type settings struct {
 	Sources []string `json:"sources"`
 	Channel string   `json:"channel"`
-	Desktop *bool    `json:"desktop,omitempty"`
+	// Desktop: false = set up with --no-desktop (up to 0.35 no desktop app was installed): an app
+	// there is not brain-setup's and stays (desktop_alt.go).
+	Desktop *bool `json:"desktop,omitempty"`
 	// The update service brings a new state in by itself; false: it only tells.
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 	// Theme: the window's look – "light", "dark", or empty for the system's.
@@ -273,8 +278,7 @@ func (s *settings) thinkingMode() string {
 // closes the earlier ones).
 func (s *settings) showThinking() bool { return s.thinkingMode() != "hide" }
 
-func (s *settings) wantsDesktop() bool { return s.Desktop == nil || *s.Desktop }
-func (s *settings) autoUpdate() bool   { return s.AutoUpdate == nil || *s.AutoUpdate }
+func (s *settings) autoUpdate() bool { return s.AutoUpdate == nil || *s.AutoUpdate }
 
 func (e *env) loadSettings() *settings {
 	s := &settings{}
@@ -316,6 +320,9 @@ type state struct {
 	FailedReason string `json:"failedReason,omitempty"`
 	// The last command of the router this device took (agent.go), so that none runs twice.
 	LastCommand string `json:"lastCommand,omitempty"`
+	// Windows: where the desktop shortcut »Brain Agent« was made once (verknuepfung.go); deleted by
+	// the user it is not made again.
+	DesktopShortcut string `json:"desktopShortcut,omitempty"`
 }
 
 func (e *env) loadState() *state {

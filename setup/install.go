@@ -1,11 +1,11 @@
 package main
 
-// Putting programs in place: the opencode CLI, the desktop app and this program itself.
+// Putting programs in place: the opencode CLI and this program itself; where opencode's old
+// desktop app lies (to remove it, desktop_alt.go).
 
 import (
 	"archive/zip"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -214,7 +214,7 @@ func (e *env) ensureOnPath() string {
 	return filepath.Base(rc) + " um ~/.opencode/bin im Suchpfad ergänzt (gilt in neuen Fenstern)"
 }
 
-// ---- desktop app ---------------------------------------------------------------------------
+// ---- opencode's old desktop app (only found, to remove it: desktop_alt.go) -------------------
 
 const desktopApp = "OpenCode.app"
 
@@ -268,66 +268,6 @@ func (e *env) desktopRunning(place string) bool {
 	}
 	_, err := e.run(20*time.Second, "/usr/bin/pgrep", "-f", place+"/Contents/MacOS/")
 	return err == nil
-}
-
-// installDesktop installs the desktop app from the release file: on macOS the zipped app
-// is unpacked and swapped in, on Windows the installer runs without questions.
-func (e *env) installDesktop(file, place string) error {
-	if e.goos == "windows" {
-		if strings.HasSuffix(strings.ToLower(file), ".zip") {
-			work, err := os.MkdirTemp(filepath.Dir(file), "desktop-")
-			if err != nil {
-				return err
-			}
-			defer os.RemoveAll(work)
-			if file, err = unzipInstaller(file, work); err != nil {
-				return err
-			}
-		}
-		e.say("installiere die Desktop-App (das dauert ein paar Minuten) …")
-		_, err := e.run(15*time.Minute, file, "/S")
-		return err
-	}
-	if place == "" {
-		place = e.desktopPlaces()[0]
-		if !writable(filepath.Dir(place)) {
-			place = e.desktopPlaces()[1]
-		}
-	} else if !writable(filepath.Dir(place)) {
-		return fmt.Errorf("%s lässt sich ohne Administratorrechte nicht ersetzen", place)
-	}
-	parent := filepath.Dir(place)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return err
-	}
-	// Unpacked beside the target, so the swap is a rename on one volume.
-	work, err := os.MkdirTemp(parent, ".brain-setup-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(work)
-	// ditto keeps what a signed app needs (links, attributes).
-	if _, err := e.run(10*time.Minute, "/usr/bin/ditto", "-x", "-k", file, work); err != nil {
-		return err
-	}
-	fresh := filepath.Join(work, desktopApp)
-	if !exists(filepath.Join(fresh, "Contents", "Info.plist")) {
-		return errors.New("das Archiv enthält keine " + desktopApp)
-	}
-	old := filepath.Join(work, "old.app")
-	had := exists(place)
-	if had {
-		if err := os.Rename(place, old); err != nil {
-			return err
-		}
-	}
-	if err := os.Rename(fresh, place); err != nil {
-		if had {
-			os.Rename(old, place)
-		}
-		return err
-	}
-	return nil
 }
 
 func writable(dir string) bool {

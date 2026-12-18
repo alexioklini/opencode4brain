@@ -2,7 +2,7 @@
 //
 //   before a model request   every text of the request is masked by the PII vault; values that
 //                            are new and undecided are put to the user first (terminal or
-//                            desktop show the review, this hook waits for it)
+//                            Brain Agent show the review, this hook waits for it)
 //   model response           placeholders in the answer, the reasoning and tool arguments are
 //                            turned back while the response streams in
 //   before a tool runs       placeholders left in its arguments are turned back
@@ -66,7 +66,7 @@ const plugin = {
       // Never keeps opencode from starting.
     }
     // New reviews and what brain-setup's update service says are announced on opencode's event
-    // stream; terminal and desktop listen.
+    // stream; terminal and Brain Agent listen.
     let announce = async () => {}
     let announceMasked = async () => {}
     let announceModel = async () => {}

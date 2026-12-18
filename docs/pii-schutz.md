@@ -17,14 +17,14 @@ du ──► opencode ──► Plugin (Server-Teil, Hooks) ──► LLM-Router
                          ▼        │   HTTP im LAN, Zugangsschlüssel
                     PII-Vault auf dem M4 (Presidio, SQLite)
                          ▲
-        Plugin (Terminal / Desktop): Prüfdialog, /pii, /pii-status
+        Plugin (Terminal) und App „Brain-Agent“: Prüfdialog, /pii, /pii-status
 ```
 
 | Teil | Wo | Aufgabe |
 |---|---|---|
 | **PII-Vault** (`pii-vault/`) | M4, Port 8765, launchd `dev.piivault.server` | Erkennung (Microsoft Presidio + spaCy), Platzhalter, Entscheidungen, Prüfungen, Zwischenspeicher. Hält **alle** Daten. |
 | **Plugin, Server-Teil** (`src/server.js`) | im opencode-Server auf deinem Rechner | Hooks an der Modellgrenze: decken, zurückübersetzen, sperren. Hält **keine** Daten. |
-| **Plugin, Terminal und Desktop** (`src/tui.js`, `src/gui.js`) | in der Oberfläche | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback`. Halten **keine** Daten. |
+| **Plugin, Terminal** (`src/tui.js`; die App: `setup/ui/pii.js`) | in der Oberfläche | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback`. Halten **keine** Daten. |
 | **LLM-Router** | M4, Port 8424 | Reicht Anfragen an die Modelle weiter. Hat mit PII nichts mehr zu tun. |
 
 Grundsätze:
@@ -1137,7 +1137,7 @@ Spalte**, keine Entscheidung je Wert:
 ### 7.2 Ablauf der Prüfung
 
 ```
-Plugin (Server)            Dienst                        Oberfläche (Terminal/Desktop)
+Plugin (Server)            Dienst                        Oberfläche (Terminal/App)
   │ POST /v1/anonymize ──►  neue Funde → Prüfung r1
   │ ◄── review {id: r1}
   │ Ereignis „review“ über opencode ───────────────────►  POST /v1/review/r1/attend
@@ -1190,14 +1190,16 @@ Plugin (Server)            Dienst                        Oberfläche (Terminal/D
   gemerkt. Im Protokoll steht `review_closed` mit dem Grund `unattended` und ob nur kurz
   gewartet wurde (`waited_short`).
 - **Anderer Chat:** Eine Oberfläche übernimmt nur Prüfungen des Chats, den sie gerade zeigt.
-- **Drei Oberflächen:** Den Dialog zeigen das Terminal (`src/tui.js`), die Desktop-App
-  (`src/gui.js`) und seit brain-setup 0.12.0 der Chat im Fenster der App „Brain-Agent“
-  (`setup/ui/pii.js`, `setup/pii_review.go`; `docs/setup.md` Abschnitt 10). Dieser Chat ist
-  opencodes Web-Oberfläche, die keine Plugin-Oberflächen lädt; bis brain-setup 0.11.6 hat dort
+- **Zwei Oberflächen** (seit Plugin 0.33.0 / brain-setup 0.36.0 mit opencode 2.6.4): Den Dialog
+  zeigen das Terminal (`src/tui.js`) und seit brain-setup 0.12.0 der Chat im Fenster der App
+  „Brain-Agent“ (`setup/ui/pii.js`, `setup/pii_review.go`; `docs/setup.md` Abschnitt 10). Die
+  dritte Stelle, opencodes Desktop-App (`src/gui.js`), ist entfallen: opencode 2.6 lädt keine
+  Electron-Plugins mehr, und die App wird nicht mehr verteilt (brain-setup entfernt die von ihm
+  installierte). Der Chat der App lädt keine Plugin-Oberflächen; bis brain-setup 0.11.6 hat dort
   niemand übernommen, und jeder Fund wurde ohne Rückfrage gedeckt (gesehen am 05.12.2026:
   `review_closed` mit `unattended` bei jeder Anfrage des Chats). **Jede Änderung an Ablauf,
-  Entscheidungen oder Texten des Dialogs wird an allen drei Stellen gleich nachgezogen**; was
-  geht, gehört in `src/core.js`, das alle drei verwenden. Seit Plugin 0.15.0 zeigen alle drei
+  Entscheidungen oder Texten des Dialogs wird an beiden Stellen gleich nachgezogen**; was
+  geht, gehört in `src/core.js`, das beide verwenden. Seit Plugin 0.15.0 zeigen beide
   dieselben kurzen Texte: keine Erklärsätze, keine Platzhalter wie `[[PERSON_1]]`, Rückmeldung
   „Übernommen.“ bzw. „Nur für diesen Chat maskiert.“
 - **Dialog geschlossen ohne Knopf** (×, Escape im Fenster oder im Terminal, Fenster zu): **alles** wird
@@ -1242,7 +1244,7 @@ bleibt der Vorgabe überlassen. Ein Dienst vor 1.8.0 lehnt `once_false_positive`
 dann schickt das Plugin diese Zeilen als `once` noch einmal – sie bleiben in diesem Chat gedeckt
 (die sichere Seite). In einem Übersetzungsauftrag heißt der erste Knopf „Nur dieser Auftrag“.
 
-| | Terminal | Desktop-App und Brain-Agent-App |
+| | Terminal | Brain-Agent-App |
 |---|---|---|
 | Suchen | tippen | Suchfeld (Wert, Kontext, Herkunft, Art, Spalte), Chips je Art |
 | Sortieren | `ctrl+s`: Reihenfolge → Inhalt → Art → Bewertung → wie gefunden | Klick auf den Spaltenkopf (#, Inhalt, Art, Bewertung) |
@@ -1269,7 +1271,7 @@ Dienst neu; ein Dienst ohne `total` schickt alles, dann sucht, filtert und sorti
 selbst. Einträge von Team und für alle (`own: false`) stehen in der Liste, lassen sich aber
 weder wählen noch zurücksetzen; fehlt `own`, gilt der Eintrag als eigener.
 
-| | Terminal | Desktop-App und Brain-Agent-App |
+| | Terminal | Brain-Agent-App |
 |---|---|---|
 | Spalten | Titel = Inhalt; darunter Art · Bewertung · Gültigkeit; rechts das Datum | je eine Spalte |
 | Suchen | tippen: erste Zeile „Alle durchsuchen: „…““ fragt den Dienst, darunter die geladenen Treffer; oder Zeile „Suchen …“ / `alt+f` | Suchfeld |
@@ -1299,7 +1301,7 @@ Meta-Taste gilt (Terminal.app, iTerm2 ohne Einstellung): `alt+…` kommt dort ni
 ruft `POST /v1/decisions/reset-matching` mit Suche und Gültigkeit; eigene Spaltenregeln des
 Filters werden einzeln gelöscht. Die Rückmeldung „n zurückgesetzt.“ zählt beides. Die Titel der Chats werden nur für die gezeigten Zeilen
 gesucht und je Chat gemerkt: im Terminal aus opencodes Sitzungsdaten (`ctx.data.session`), in
-der Desktop-App aus den Daten des Servers, sonst über `client.session.get`, in der App aus ihrer
+der App aus ihrer
 Chatliste, sonst über `GET /api/chat/titles?ids=…` des App-Dienstes (je 100 Kennungen). Schlägt
 die Abfrage fehl, wird nichts gemerkt: Beim nächsten Öffnen wird erneut gefragt.
 
@@ -1314,7 +1316,7 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
 
 - **Wo umschalten:** in der App „Brain-Agent“ über den Knopf „PII“ in der Leiste über dem Chat
   (dort, wo Ordner, Fähigkeiten und Wissen des Chats stehen; bei „Automatisch“ heißt er
-  „PII · automatisch“); im Terminal und in der Desktop-App mit `/pii-modus`. `/pii-status` nennt
+  „PII · automatisch“); im Terminal mit `/pii-modus`. `/pii-status` nennt
   den Modus des Chats.
 - **Vorgabe für neue Chats:** unter „Einstellungen“ → „Neue Funde in neuen Chats“. Gemerkt in
   `~/.brain-setup/settings.json` (`piiChat: "auto"`); der Server-Teil liest die Datei bei jeder
@@ -1327,9 +1329,9 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   Einstellungen der Übersetzungen, Abschnitt 8.1).
 - **Lokales Modell:** Ist im Chat ein lokales Modell gewählt (`localModels`, z. B. Canto 4), werden
   seine Nachrichten nicht geprüft und nicht gedeckt; der Schalter ist dann ausgegraut („Lokales
-  Modell – keine Prüfung“, Knopf „PII · lokal“; Terminal und Desktop sagen es bei `/pii-modus`). opencode hält am Chat selbst
+  Modell – keine Prüfung“, Knopf „PII · lokal“; das Terminal sagt es bei `/pii-modus`). opencode hält am Chat selbst
   kein Modell: die App nimmt das Modell der letzten Nachricht (`GET /api/pii/chat?id=` des
-  App-Dienstes, bei jedem Zeichnen und Öffnen des Knopfs), Terminal und Desktop hören es vom
+  App-Dienstes, bei jedem Zeichnen und Öffnen des Knopfs), das Terminal hört es vom
   Plugin (`rpc.opencode4brain.model` `{sessionID, local}`, bei jedem Wechsel). Vor der ersten
   Nachricht eines Chats ist das Modell daher noch unbekannt und der Schalter nicht ausgegraut. Den Titel eines solchen Chats schreibt
   opencode mit seinem kleinen Modell (`small_model`, eine Cloud): diese Anfrage wird wie immer
@@ -1373,7 +1375,7 @@ Je Chat gibt es zwei Arten, mit neuen Funden umzugehen:
   gedeckt wurden). Wechselt der Modus, werden die betroffenen Werte sofort neu gedeckt oder
   freigegeben.
 - **Ereignis:** `rpc.opencode4brain.masked` `{sessionID, count}`, wenn ein automatischer Chat neue
-  Werte gedeckt hat; Terminal, Desktop und App zeigen es nur im betroffenen Chat.
+  Werte gedeckt hat; Terminal und App zeigen es nur im betroffenen Chat.
 
 ### 7.3 Gemerkte Entscheidungen: was für mich gilt (ab Dienst 1.5.6)
 
@@ -1529,7 +1531,7 @@ schickt Texte, Aufnahmen und Dokumente **ohne Deckung** an den LLM-Router, aber 
     Sonst setzt `POST /v1/sessions/{id}/tokens` die echten Werte ein.
   - Aufnahmen werden immer auf dem Gerät zu Text; nur die Übersetzung des Textes darf in die
     Cloud. „Lokal“ ruft den PII-Dienst nie.
-  - Achtung bei Änderungen am Prüfdialog: Er lebt an drei Stellen (Terminal, Desktop, App); diese
+  - Achtung bei Änderungen am Prüfdialog: Er lebt an zwei Stellen (Terminal, App); diese
     Seite nutzt den der App mit.
 
 - **Texterkennung ohne Apples Modelle** (ein Mac ohne sie, etwa eine virtuelle Maschine): das Bild
@@ -1643,11 +1645,11 @@ Hooks und Ereignisse in opencode (2.4.1):
 | `rpc.register` → Ereignis `rpc.opencode4brain.review` | Prüfung an die Oberfläche melden |
 | Ereignis `rpc.opencode4brain.masked` (seit 0.21.0) | ein Chat in „Automatisch schützen“ hat neue Werte gedeckt: `{sessionID, count}` (Abschnitt 7.2.1) |
 | Ereignis `rpc.opencode4brain.model` (seit 0.21.2) | die Anfragen eines Chats wechseln zwischen lokalem und Cloud-Modell: `{sessionID, local}` (Abschnitt 7.2.1) |
-| Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an Terminal und Desktop: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
-| Terminal `ctx.data.on(…)`, Desktop `server.data.on(…)`, App „Brain-Agent“ `GET /api/event` des Hintergrunddienstes | Ereignis empfangen |
+| Ereignis `rpc.opencode4brain.update` (seit 0.14.0) | Meldung des Update-Dienstes von brain-setup (`~/.brain-setup/agent.json`) an das Terminal: neue Version, erzwungenes Update, eingespielt, gescheitert; unabhängig vom PII-Schutz (auch mit `protect: false`), siehe `docs/setup.md` Abschnitt 13 |
+| Terminal `ctx.data.on(…)`, App „Brain-Agent“ `GET /api/event` des Hintergrunddienstes | Ereignis empfangen |
 
-Im Desktop bleibt der Schlüssel im Hauptprozess; das Fenster ruft den Dienst über ihn auf. In der
-App „Brain-Agent“ entsprechend im App-Dienst (Go); er lässt nur `attend` und `resolve` durch.
+In der App „Brain-Agent“ bleibt der Schlüssel im App-Dienst (Go); das Fenster ruft den Dienst über
+ihn auf, er lässt nur `attend` und `resolve` durch.
 
 ### 9.1 Wer ruft: Nutzer und Verwaltung (ab Dienst 1.2.0)
 
@@ -1779,7 +1781,7 @@ Platzhalter und Art.
 
 **Feedback (`/feedback`, ab Plugin 0.13.1).** Ein Feedback schickt den ganzen Chat an den
 LLM-Router (Seite „Feedback“, `llm-router/docs/feedback.md`). Die Maske in Terminal und
-Desktop steht auf **maskiert**: Das Plugin holt die Platzhalter des Chats vom Dienst
+App steht auf **maskiert**: Das Plugin holt die Platzhalter des Chats vom Dienst
 (`GET /v1/sessions/<Chat>/tokens`) und ersetzt jeden bekannten Wert im Export durch seinen
 Platzhalter, längere Werte zuerst – der Router sieht den Chat so, wie ihn das Modell gesehen hat.
 Werte, die der Dienst nie gefunden hat (etwa in Antworten eines lokalen Modells, das ungeprüft
@@ -1998,8 +2000,9 @@ Dienst (Umgebungsvariablen in der launchd-Datei):
   den früheren Anfragen im Klartext.
 - **Unverschlüsselter Transport.** Plugin und Dienst sprechen HTTP im LAN.
 - **Vertraulichkeit ist eine Kennzeichnung**, kein Urteil über den Inhalt.
-- **Dialoge** in Terminal und Desktop sind gegen Nachbauten der Oberfläche getestet, nicht in
-  der echten Anwendung.
+- **Dialoge** im Terminal sind gegen Nachbauten der Oberfläche getestet, nicht in der echten
+  Anwendung (das Laden des Terminal-Plugins in opencode 2.6.4 ist echt geprüft, der Dialog selbst
+  auf den Test-VMs).
 - **Tabellen** haben eigene Grenzen, siehe Abschnitt 14.6.
 - **Werte in Befehlen und Skripten** werden an ihrer Stelle maskiert, mit Lücken: Shell unter
   Windows, verschachtelte Sprachen, Suchmuster in Shell-Befehlen (Abschnitt 6.1).
@@ -2181,7 +2184,7 @@ schnell; teuer waren zwei Nebenwege, die jetzt nicht mehr mit dem Chat wachsen:
   darin stehen (Hook `http.request`), und fragt beim Dienst nur diese ab – eine Antwort kann
   keine anderen enthalten. Gemerkt wird das nur, solange die Anfrage lebt. Enthält die Anfrage
   keinen Platzhalter, wird der Dienst für die Antwort gar nicht gefragt.
-- **Liste der Werte** (`/pii` im Terminal und in der Desktop-App, Chat-Ansicht der
+- **Liste der Werte** (`/pii` im Terminal, Chat-Ansicht der
   Weboberfläche). Werte, die eine Spaltenregel entschieden hat, stehen als **eine Zeile je Art**
   („5 000 × Person aus Tabellenspalten“, mit drei Beispielen); wer sie sehen will, öffnet die
   Gruppe. Ab Dienst 1.5.5 ist es **eine Zeile je Tabellenspalte** (mit Spaltenname und Quelle;
@@ -2400,5 +2403,5 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `src/core.js` | gemeinsamer Kern: Texte sammeln, Prüfstufen und Herkunft, Ströme zurückübersetzen, Dienst-Aufrufe |
 | `src/server.js` | Hooks und Ereignis |
 | `src/office.js`, `skills/office-files/`, `office/` | Office- und PDF-Dateien: Einrichten der Python-Umgebung, Skill mit `doc2md.py`, Bau der Pakete |
-| `src/tui.js`, `src/gui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback` |
+| `src/tui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback` (die App: `setup/ui/pii.js`) |
 | `test/`, `pii-vault/tests/` | Tests; `test/e2e.mjs` fährt echten Dienst, echtes opencode und ein Schein-Modell |

@@ -2,7 +2,7 @@
 // Read and changed only through the wiki plugin's script (`wiki.py chat --session ID --dir D
 // [--set NAME --on|--off | --reset] --json`, see docs/plan-wissen-vereint.md).
 // Plain script without imports or exports, like core.js: build.mjs inlines it into the
-// terminal half and the desktop half (main process and window). Not part of the app's core.
+// terminal half. Not part of the app's core.
 
 const WISSEN_MISSING = "Wissen ist noch nicht eingerichtet."
 const WISSEN_FAILED = "Das hat nicht geklappt."

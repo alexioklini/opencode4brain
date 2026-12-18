@@ -88,7 +88,8 @@ type manifest struct {
 	Deadline    string          `json:"deadline,omitempty"`
 	Setup       *product        `json:"setup,omitempty"`
 	Opencode    *product        `json:"opencode,omitempty"`
-	Desktop     *product        `json:"desktop,omitempty"`
+	// "desktop" (opencode's desktop app) is no longer read since 0.36.0: an older manifest's part
+	// is ignored, the app brain-setup installed is removed (desktop_alt.go).
 	// PortableGit for Windows: Git Bash, where the device has none (gitbash.go).
 	Git *product `json:"git,omitempty"`
 	// Hex: speech to text for meeting transcripts (hex.go); Apple silicon and Windows.
@@ -136,7 +137,7 @@ type manifest struct {
 
 func (m *manifest) products() []*product {
 	var list []*product
-	for _, p := range []*product{m.Setup, m.Opencode, m.Desktop, m.Git, m.Hex} {
+	for _, p := range []*product{m.Setup, m.Opencode, m.Git, m.Hex} {
 		if p != nil {
 			list = append(list, p)
 		}

@@ -202,40 +202,8 @@ func (r *runner) run() int {
 		}
 	}
 
-	// ---- desktop app
-	if m.Desktop != nil && r.set.wantsDesktop() {
-		installed, place := e.desktopVersion()
-		if m.Desktop.wants(installed, "minimum") {
-			label := fmt.Sprintf("Desktop-App: %s → %s", orNone(installed), m.Desktop.Version)
-			switch {
-			case r.dry:
-				r.deviations = append(r.deviations, label)
-			case e.desktopRunning(place) && !(r.force && e.unattended):
-				r.deferred = append(r.deferred, label+" – die App ist geöffnet; bitte schließen und »brain-setup update« erneut starten")
-			default:
-				// An update that must not wait (forced, or announced to the users) ends the open app,
-				// brings the new one and opens it again.
-				reopen := false
-				if e.desktopRunning(place) {
-					if err := e.quitDesktop(place); err != nil {
-						r.deferred = append(r.deferred, label+" – "+err.Error())
-						break
-					}
-					reopen = true
-				}
-				if err := r.updateDesktop(place); err != nil {
-					r.problems = append(r.problems, label+" gescheitert: "+err.Error())
-				} else {
-					r.done = append(r.done, label)
-				}
-				if reopen {
-					if err := e.openDesktop(); err != nil {
-						e.say("Hinweis: die Desktop-App ließ sich nicht wieder öffnen: %v", err)
-					}
-				}
-			}
-		}
-	}
+	// ---- opencode's desktop app: no longer shipped, the one brain-setup installed goes (desktop_alt.go)
+	r.removeOldDesktop()
 
 	// ---- plugins from their zips, before the configuration names their folders
 	r.pluginFiles()
@@ -248,6 +216,8 @@ func (r *runner) run() int {
 	// ---- a Mac without Apple's developer tools: the stand-ins, before the service's PATH names them
 	r.appleTools()
 	r.serviceEnv(&restart)
+	// ---- Windows: »Brain Agent« on the desktop and in the start menu (verknuepfung.go)
+	r.ensureShortcuts()
 
 	// ---- the service takes the new state
 	targets := make([]string, 0, len(m.Config.Plugins))
@@ -424,22 +394,6 @@ func copyFile(from, to string) error {
 		return err
 	}
 	return os.WriteFile(to, data, 0o755)
-}
-
-func (r *runner) updateDesktop(place string) error {
-	e := r.e
-	file, err := r.fetch(r.m.Desktop)
-	if err != nil {
-		return err
-	}
-	if err := e.installDesktop(file, place); err != nil {
-		return err
-	}
-	os.Remove(file)
-	if got, _ := e.desktopVersion(); got != r.m.Desktop.Version {
-		return fmt.Errorf("die installierte App meldet %q", got)
-	}
-	return nil
 }
 
 // config brings the files in opencode's configuration folder to the wanted state. It
@@ -637,7 +591,7 @@ func withoutReexec(env []string) []string {
 
 // serviceEnv sets what is missing of serviceEnvironmentFor (gitbash.go) with `opencode service
 // set env` and has the service restarted; like the configuration it waits while a session runs.
-// Terminal, desktop and the app's chat all talk to the service.
+// Terminal and the app's chat both talk to the service.
 func (r *runner) serviceEnv(restart *bool) {
 	e := r.e
 	if !exists(e.cliPath()) {

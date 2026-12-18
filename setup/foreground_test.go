@@ -34,7 +34,7 @@ func TestWindowsOpenersComeToTheFront(t *testing.T) {
 			}
 		}
 	}
-	for _, fn := range []string{"openURL", "openFile", "revealFile", "openDesktop", "openTerminal"} {
+	for _, fn := range []string{"openURL", "openFile", "revealFile", "openTerminal"} {
 		src := place
 		if fn == "revealFile" {
 			src = sessions

@@ -65,8 +65,9 @@ func (e *env) terminalSessions() []openSession {
 		return nil
 	}
 	procs := processes()
-	// The name filter of WMI ignores case: the desktop app (OpenCode.exe) and its Electron
-	// helpers match too. Everything in its folder is the desktop app, not a terminal.
+	// The name filter of WMI ignores case: opencode's old desktop app (OpenCode.exe, until
+	// desktop_alt.go removed it) and its Electron helpers match too. Everything in its folder is
+	// that app, not a terminal.
 	desktopDir := ""
 	if exe := e.desktopExe(); exe != "" {
 		desktopDir = strings.ToLower(filepath.Dir(exe)) + `\`
@@ -196,9 +197,6 @@ func windowOf(pid uint32) uintptr {
 // focusSession brings the window of an open session to the front: its own console window
 // where it has one, otherwise the Windows Terminal it runs in.
 func (e *env) focusSession(id string) error {
-	if id == "desktop" {
-		return e.openDesktop()
-	}
 	n, err := strconv.Atoi(id)
 	if err != nil {
 		return fmt.Errorf("unbekannte Sitzung")
@@ -272,7 +270,7 @@ func (e *env) revealFile(path string) error {
 	return startInFront(exec.Command("explorer.exe", "/select,", path))
 }
 
-// quitDesktop ends the desktop app before an update that must not wait for it.
+// quitDesktop ends opencode's old desktop app before it is removed (desktop_alt.go).
 func (e *env) quitDesktop(string) error {
 	path := e.desktopExe()
 	if path == "" {

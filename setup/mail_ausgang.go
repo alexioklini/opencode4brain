@@ -1,7 +1,7 @@
 package main
 
-// The approval of a draft of brain-mail in the window (the counterpart of src/tui.js and
-// src/gui.js, core.js MAIL_EVENT): brain-mail sends at once only what reaches the user alone or
+// The approval of a draft of brain-mail in the window (the counterpart of src/tui.js, core.js
+// MAIL_EVENT): brain-mail sends at once only what reaches the user alone or
 // recipients on the router's allow-list; everything else waits in its outbox. The server half
 // announces a waiting draft as rpc.opencode4brain.mail {sessionID, id}; this app passes it to the
 // window (followEvents, event »mail«), and the window shows it, changes it, sends or drops it here.

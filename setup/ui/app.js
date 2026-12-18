@@ -636,10 +636,8 @@ function newMenu(anchor) {
   items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
     choose('folder').then(function (d) { if (d) { setDir(d); newChat(); } }).catch(function (e) { toast(e.message); });
   } });
-  var s = state.status || { cli: {}, desktop: {} };
   items.push({ sep: true });
   items.push({ label: 'Stattdessen im Terminal', icon: 'terminal', act: function () { openOutside('cli'); } });
-  if (s.desktop && s.desktop.installed) items.push({ label: 'Stattdessen in der Desktop-App', icon: 'window', act: function () { openOutside('desktop-new'); } });
   popup(anchor, items);
 }
 // choose opens the folder or file dialog: the window's own (Windows: brainChoose, in front of it),
@@ -651,7 +649,7 @@ function choose(kind) {
 function setDir(d) { state.dir = d === state.home ? '' : d; store('dir', state.dir); drawSide(); }
 function openOutside(what) {
   api('POST', 'open', { what: what, dir: state.dir }).then(function () {
-    toast((what === 'cli' ? 'Das Terminal' : 'Die Desktop-App') + ' öffnet sich in ' + shortPath(state.dir || state.home) + ' …');
+    toast('Das Terminal öffnet sich in ' + shortPath(state.dir || state.home) + ' …');
   }).catch(function (e) { toast(e.message); });
 }
 
@@ -1220,7 +1218,7 @@ function showChat(id) {
   var focus = !!state.view.focus;
   if (!f.base) {
     $('chat-cover').classList.remove('hidden');
-    api('GET', 'chat').then(function (info) { f.base = info.base; f.key = info.key; f.frontend = info.frontend || 'opencode'; if (isView('chat')) showChat(state.view.id); })
+    api('GET', 'chat').then(function (info) { f.base = info.base; f.key = info.key; f.frontend = info.frontend || 'opencode'; f.choice = info.choice !== false; if (isView('chat')) showChat(state.view.id); })
       .catch(function (e) { $('chat-cover').innerHTML = '<div class="muted">' + esc(e.message) + '</div>'; });
     return;
   }
@@ -1255,17 +1253,20 @@ function schemeCard() {
     return '<button type="button" data-scheme="' + o[0] + '"' + (o[0] === p ? ' class="on"' : '') + '>' + o[1] + '</button>';
   }).join('') + '</div><h2>Denken im Chat</h2><div class="seg" id="thinking-seg">' + THINKING.map(function (o) {
     return '<button type="button" data-thinking="' + o[0] + '"' + (o[0] === t ? ' class="on"' : '') + '>' + o[1] + '</button>';
-  }).join('') + '</div><h2>Chat-Ansicht</h2><div class="seg" id="frontend-seg">' + FRONTENDS.map(function (o) {
+  }).join('') + '</div><div id="frontend-box"' + (state.frame.choice === false ? ' hidden' : '') + '><h2>Chat-Ansicht</h2><div class="seg" id="frontend-seg">' + FRONTENDS.map(function (o) {
     return '<button type="button" data-frontend="' + o[0] + '"' + (o[0] === (state.frame.frontend || 'opencode') ? ' class="on"' : '') + '>' + o[1] + '</button>';
-  }).join('') + '</div></section>';
+  }).join('') + '</div></div></section>';
 }
 
 // ---- who draws the chat: the app's own view or opencode's (chat_frontend.go) -----------------------
+// A choice only while the device still has opencode 2.5 (»choice«); from 2.6 on the own view alone.
 var FRONTENDS = [['eigen', 'Neu'], ['opencode', 'Bisherige']];
 function bindFrontend() {
-  if (!state.frame.frontend) {
+  if (!state.frame.frontend || state.frame.choice === undefined) {
     api('GET', 'chat').then(function (info) {
       state.frame.base = info.base; state.frame.key = info.key; state.frame.frontend = info.frontend || 'opencode';
+      state.frame.choice = info.choice !== false;
+      if ($('frontend-box')) $('frontend-box').hidden = !state.frame.choice;
       Array.prototype.forEach.call($('frontend-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-frontend') === state.frame.frontend); });
     }).catch(function () { /* stays */ });
   }
@@ -1762,7 +1763,7 @@ var CHECK_WORDS = { 'LLM-Router': 'Verbindung zu den Sprachmodellen', 'PII-Diens
 function userChecks(s) {
   var list = [];
   if (!s.cli.installed) list.push([false, 'Brain-Agent ist nicht installiert', 'Die Einrichtung erfolgt im Admin-Bereich.']);
-  else list.push([true, 'Brain-Agent ist installiert', s.desktop.installed ? 'Desktop-App und Terminal' : 'Terminal']);
+  else list.push([true, 'Brain-Agent ist installiert', '']);
   if (s.user) list.push([true, 'Angemeldet als ' + s.user.display_name, s.user.teams && s.user.teams.length ? 'Team ' + s.user.teams.join(', ') : '']);
   var missing = (s.credentials || []).filter(function (c) { return !c.present; });
   if (missing.length) list.push([false, 'Zugangsdaten fehlen', missing.map(function (c) { return c.label; }).join(', ')]);
@@ -1999,8 +2000,7 @@ function cmpVersion(a, b) {
 }
 
 function versionsCard(s) {
-  var rows = [['opencode CLI', versionBadge(s.cli)], ['Desktop-App', s.desktop.wanted || s.desktop.installed ? versionBadge(s.desktop) : '<span class="muted">nicht vorgesehen</span>'],
-    ['brain-setup', versionBadge(s.setup)]];
+  var rows = [['opencode CLI', versionBadge(s.cli)], ['brain-setup', versionBadge(s.setup)]];
   (s.plugins || []).forEach(function (p) {
     var badge = p.status === 'active' ? '<span class="badge b-ok">' + icon('check') + 'geladen</span>'
       : !p.status ? '<span class="badge">unbekannt</span>'
@@ -2021,7 +2021,6 @@ function servicesCard(s) {
   if (s.cli.installed) add(s.service.running, s.service.running ? 'opencode-Dienst läuft' + (s.service.sessions ? ', ' + s.service.sessions + ' laufende Sitzung(en)' : '') : 'opencode-Dienst antwortet nicht');
   add(s.config.exists && s.config.valid, !s.config.exists ? 'opencode.json fehlt' : s.config.valid ? 'opencode.json ist gültig' : 'opencode.json: ' + s.config.error);
   (s.checks || []).forEach(function (c) { add(c.ok, c.text); });
-  if (s.desktop.installed) add(true, 'Desktop-App ' + (s.desktop.running ? 'ist geöffnet' : 'ist geschlossen'));
   if (s.cli.installed) add(s.agent_running, s.agent_running ? 'Update-Dienst läuft' + (s.auto_update ? ' und spielt neue Stände selbst ein' : ' und meldet neue Stände') : 'Update-Dienst läuft nicht', !s.agent_running && s.agent_installed);
   if (!s.installed) add(false, 'brain-setup ist nicht an seinem Platz eingerichtet', true);
   return '<section class="card span2"><h2>Dienste und Prüfungen</h2><ul class="checks">' + items.join('') + '</ul></section>';
@@ -2449,10 +2448,8 @@ function setupWizard() {
     {
       title: 'Willkommen',
       enter: function (body, ctx) {
-        ctx.desktop = ctx.desktop !== false;
         ctx.autostart = ctx.autostart !== false;
         body.innerHTML = '<div>' +
-          '<label class="check-line"><input type="checkbox" id="opt-desktop"' + (ctx.desktop ? ' checked' : '') + '><span>Desktop-App installieren</span></label>' +
           '<label class="check-line"><input type="checkbox" id="opt-autostart"' + (ctx.autostart ? ' checked' : '') + '><span>Beim Anmelden starten</span></label>' +
           '<details><summary>Erweitert: Quelle und Kanal</summary><div class="field" style="margin-top:10px"><label for="opt-source">Lokaler Update-Server oder Ordner (leer: GitHub)</label>' +
           '<input type="text" id="opt-source" placeholder="http://updates.example/brain" value="' + esc(ctx.source || '') + '"></div>' +
@@ -2460,7 +2457,6 @@ function setupWizard() {
         $('opt-channel').value = ctx.channel || s.channel || 'stable';
       },
       leave: function (ctx) {
-        ctx.desktop = $('opt-desktop').checked;
         ctx.autostart = $('opt-autostart').checked;
         ctx.source = $('opt-source').value.trim();
         ctx.channel = $('opt-channel').value;
@@ -2470,7 +2466,7 @@ function setupWizard() {
     adminStep(),
     credentialsStep(true),
     runStep('Installation', 'Das kann einige Minuten dauern.', function (ctx, log) {
-      return runOp({ op: 'install', values: ctx.values, desktop: ctx.desktop, on: ctx.autostart, source: ctx.source, channel: ctx.channel }, true, log)
+      return runOp({ op: 'install', values: ctx.values, on: ctx.autostart, source: ctx.source, channel: ctx.channel }, true, log)
         .then(function (op) { return op.code; });
     }),
     resultStep(),

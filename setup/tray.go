@@ -36,7 +36,6 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 		cost.Disable()
 		cost.Hide()
 		systray.AddSeparator()
-		desktop := systray.AddMenuItem("Desktop Agent öffnen", "Desktop-App öffnen oder nach vorne holen")
 		terminal := systray.AddMenuItem("Terminal Agent öffnen", "Brain-Agent in einem neuen Terminalfenster")
 		systray.AddSeparator()
 		// Checking, updating and fixing are in the window's admin tab, behind the key.
@@ -112,8 +111,6 @@ func runTray(e *env, srv *appServer, keeper *windowKeeper, showAtStart bool) {
 				select {
 				case <-reported.ClickedCh:
 					keeper.show()
-				case <-desktop.ClickedCh:
-					go e.openDesktop()
 				case <-terminal.ClickedCh:
 					go e.openTerminal("")
 				case <-window.ClickedCh:

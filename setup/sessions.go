@@ -1,14 +1,13 @@
 package main
 
 // The sessions of the start page: which Brain-Agent windows are open (opencode in a
-// terminal, the desktop app), to bring one to the front, and new ones in a chosen folder.
+// terminal), to bring one to the front, and new ones in a chosen folder.
 // The background service knows the chats, not the windows; the windows come from the
 // operating system (sessions_darwin.go, sessions_windows.go).
 
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,7 +17,7 @@ import (
 
 // openSession is one open window.
 type openSession struct {
-	Kind      string `json:"kind"` // terminal | desktop
+	Kind      string `json:"kind"` // terminal
 	ID        string `json:"id"`   // process id
 	Directory string `json:"directory,omitempty"`
 	Chat      string `json:"chat,omitempty"` // the newest chat in that folder
@@ -104,10 +103,6 @@ func (e *env) sessionsView() map[string]any {
 			}
 		}
 	}
-	// On Windows the version comes without a place (the installer knows it).
-	if v, place := e.desktopVersion(); v != "" && (place != "" || e.goos == "windows") && e.desktopRunning(place) {
-		sessions = append(sessions, openSession{Kind: "desktop", ID: "desktop", App: "Desktop-App"})
-	}
 	var folders []string
 	seen := map[string]bool{}
 	for _, c := range chats {
@@ -188,13 +183,4 @@ func (e *env) ownChatDir() (string, error) {
 		}
 		dir = fmt.Sprintf("%s (%d)", base, n)
 	}
-}
-
-// newDesktopSession opens a new chat in the desktop app, in the folder (opencode:// link of
-// the app; it starts the app if it is not running).
-func (e *env) newDesktopSession(dir string) error {
-	if v, _ := e.desktopVersion(); v == "" {
-		return fmt.Errorf("die Desktop-App ist nicht installiert")
-	}
-	return e.openURL("opencode://new-session?directory=" + url.QueryEscape(dir))
 }

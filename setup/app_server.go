@@ -383,7 +383,6 @@ type request struct {
 	Open      bool              `json:"open"`                 // chat/folders: open the released folder `dir` in Finder/Explorer
 	Delete    *chatDeleteHow    `json:"loeschen,omitempty"`   // chat/delete: what goes with the chat
 	Cleanup   *cleanupSet       `json:"aufraeumen,omitempty"` // cleanup: the user's choice
-	Desktop   *bool             `json:"desktop"`
 	Source    string            `json:"source"`
 	Channel   string            `json:"channel"`
 	Dir       string            `json:"dir"`
@@ -515,7 +514,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
 		case "chat":
 			// Where the chat on the right is shown.
-			answer(w, 200, map[string]string{"base": a.proxy.origin(), "key": a.proxy.serverKey(), "frontend": a.chatFrontend()})
+			answer(w, 200, map[string]any{"base": a.proxy.origin(), "key": a.proxy.serverKey(), "frontend": a.chatFrontend(), "choice": a.opencodeWeb()})
 		case "op":
 			a.mu.Lock()
 			op := a.op
@@ -842,9 +841,6 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			a.start(w, "update", key, func(e *env) int { return dispatch(e, args) })
 		case "install":
 			args := []string{"install"}
-			if req.Desktop != nil && !*req.Desktop {
-				args = append(args, "--no-desktop")
-			}
 			if req.Source != "" {
 				args = append(args, "--source", req.Source)
 			}
@@ -1028,17 +1024,13 @@ func (a *appServer) restartIfReplaced() {
 func (a *appServer) open(w http.ResponseWriter, what, dir string) {
 	e := a.base
 	var err error
-	if what == "cli" || what == "desktop-new" {
+	if what == "cli" {
 		if dir, err = e.workDir(dir); err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
 	}
 	switch what {
-	case "desktop":
-		err = e.openDesktop()
-	case "desktop-new":
-		err = e.newDesktopSession(dir)
 	case "cli":
 		err = e.openTerminal(dir)
 	case "config":

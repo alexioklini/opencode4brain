@@ -23,7 +23,7 @@ die für ihn gewählt sind, und der Agent liest immer die Textfassung, nie das O
 | `scripts/corpus.py` | im Skill | Dateiebene (Markierung, Dateiliste, Namenssuche, Streichen) und Anmelden beim PII-Dienst |
 | `scripts/markitdown_convert.py`, `msg_extract.py`, `ocr_router.py` | im Skill | Umwandeln von PDF, Office, Outlook-`.msg` und Scans in Markdown |
 | `scripts/wiki_cmd.py` | im Skill | der Chat-Befehl `/wiki …` |
-| `gui-experimental.cjs` | Plugin, Desktop-App | Side-Panel mit Kennzahlen, der Liste der Sammlungen und dem Formular „Neue Sammlung“ |
+| `gui-experimental.cjs` | Plugin, Desktop-App | Side-Panel mit Kennzahlen, der Liste der Sammlungen und dem Formular „Neue Sammlung“ – ungenutzt, seit opencodes Desktop-App nicht mehr verteilt wird (brain-setup 0.36.0, opencode 2.6.4 lädt keine Electron-Plugins); dieselben Aufgaben hat Brain Agent unter »Wissen« |
 
 Grundsätze:
 
@@ -224,7 +224,7 @@ Speicherort und Quelle sind nie derselbe Ordner, und eine Quelle liegt nie im Sp
 „immer dabei“ (`--search always`).
 
 - **Im Chat:** „mach diesen Ordner durchsuchbar“; der Skill ruft die beiden Befehle auf.
-- **In der Desktop-App:** im Side-Panel **Neue Sammlung …** (Ordner, Name, **Anlegen**). Der
+- **In der Desktop-App** (bis brain-setup 0.35; nicht mehr verteilt): im Side-Panel **Neue Sammlung …** (Ordner, Name, **Anlegen**). Der
   Hauptprozess ruft `init --name` und `source add` selbst auf und meldet, wie viele Dateien
   gelistet sind. Ein Name, der schon einer anderen Sammlung gehört, wird abgelehnt; hat die
   Sammlung den Ordner schon als Quelle, wird er dort abgeglichen, wo sie liegt.
@@ -346,8 +346,8 @@ im Arbeitsverzeichnis des Chats liegt (oder es ist).
 
 **Wahl je Chat.** Ein neuer Chat beginnt mit allen `always` und den `on-demand`-Sammlungen
 seines Arbeitsverzeichnisses – außer im Home-Ordner selbst (sonst wären alle Sammlungen unter
-`~/Wissen` dabei). Wer die Wahl ändert (Fenster „Wissen in diesem Chat“ im Terminal,
-in der Desktop-App und in Brain Agent, oder `chat --session ID --set N --on|--off`), legt
+`~/Wissen` dabei). Wer die Wahl ändert (Fenster „Wissen in diesem Chat“ im Terminal
+und in Brain Agent, oder `chat --session ID --set N --on|--off`), legt
 `~/.config/opencode/llm-wiki-chats/<Sitzung>.json` an (`{"directory": D, "selected": [Namen]}`,
 gelesen und geschrieben unter einer Sperrdatei `<Sitzung>.lock`, damit gleichzeitiges Umschalten
 nichts verliert); sie gilt auch beim Fortsetzen. `--reset` löscht die Datei, Dateien älter als 90 Tage werden beim
@@ -379,7 +379,7 @@ das Entfernen ebenso. Der Anfang bleibt byte-gleich.
 - Abgleich im Hook `session` `prompt`, also bevor eine Nachricht in die Sitzung kommt: `wiki.py
   chat --json` fragen, mit dem Eintrag der Sitzung vergleichen, nur bei einem Unterschied
   schreiben. Die Hauptsitzung wird bei jeder Nachricht neu gefragt, weil die Wahl von außen
-  geändert wird (Fenster in Terminal, Desktop und Brain Agent schreiben über `wiki.py chat --set`
+  geändert wird (Fenster in Terminal und Brain Agent schreiben über `wiki.py chat --set`
   die Datei des Chats). Eine Änderung steht damit vor der nächsten Nachricht des Benutzers beim
   Modell; in einer laufenden Antwort ändert sich nichts.
 - Unteragenten haben eine eigene Sitzung und erben Einträge nicht. Ihr Eintrag wird beim Start

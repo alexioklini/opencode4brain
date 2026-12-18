@@ -13,10 +13,12 @@
 //                                                 only these); else --ohne-abnahme "<Begründung>"
 //   node setup/build.mjs --sign stable         -> only raise the serial of channels/stable.json and sign it
 //                                                 (after editing the manifest by hand)
-//   node setup/build.mjs --wrap-desktop beta,stable
-//                                              -> the Windows installers of the desktop app named there
-//                                                 (.exe from opencode) zipped, attached to the release
-//                                                 "desktop-v<version>" of this repository, manifest signed
+//   Every --publish also writes the "opencode" part (the CLI for macOS and Windows, x64 and arm64)
+//   of the version OPENCODE below from opencode's GitHub release v<version>, checksums and sizes as
+//   GitHub states them; --opencode <version> takes another one for this call.
+//   node setup/build.mjs --opencode-show [2.6.4] -> only print that part (changes nothing)
+//   Every --publish drops the part "desktop": opencode's desktop app is not shipped since 0.36.0
+//   (brain-setup removes the one it installed, desktop_alt.go).
 //   node setup/build.mjs --wrap-git beta,stable
 //                                              -> the same for PortableGit (Git Bash for Windows,
 //                                                 .7z.exe from Git for Windows), release "git-v<version>"
@@ -158,7 +160,7 @@ if (arg("--verify").length) {
   let bad = 0
   for (const channel of arg("--verify")) {
     const manifest = JSON.parse(readFileSync(path.join(here, "channels", `${channel}.json`), "utf8"))
-    const parts = ["setup", "opencode", "desktop", "git", "hex"].map((part) => [part, (manifest[part] || {}).files || {}])
+    const parts = ["setup", "opencode", "git", "hex"].map((part) => [part, (manifest[part] || {}).files || {}])
     parts.push(["plugin", manifest.config?.pluginFiles || {}])
     for (const [part, files] of parts) {
       for (const [platform, file] of Object.entries(files)) {
@@ -296,11 +298,31 @@ const wrapWindows = (channels, part, tagPrefix, title, notes) => {
   }
 }
 
-if (arg("--wrap-desktop").length) {
-  wrapWindows(arg("--wrap-desktop"), "desktop", "desktop", (v) => `opencode Desktop ${v} für Windows (gezippt)`,
-    "Die Windows-Installationsprogramme der opencode-Desktop-App unverändert in einer ZIP-Datei, weil Firewalls .exe-Downloads sperren. brain-setup lädt sie von hier; die Prüfsummen stehen im signierten Manifest.")
+// The opencode CLI of a release of opencode: one zip per platform, as GitHub lists it with its
+// checksum. The zip holds only the program (opencode, opencode.exe); brain-setup takes it from
+// GitHub directly like before (no wrapping: it is no .exe).
+const OPENCODE_REPO = "anomalyco/opencode"
+const OPENCODE_ASSETS = { "darwin-arm64": "opencode-darwin-arm64.zip", "darwin-x64": "opencode-darwin-x64.zip",
+  "windows-x64": "opencode-windows-x64.zip", "windows-arm64": "opencode-windows-arm64.zip" }
+// The opencode version Brain Agent ships (0.36.0: 2.6.4, without the desktop app).
+const OPENCODE = "2.6.4"
+const opencodePart = (v) => {
+  const assets = JSON.parse(execFileSync("gh", ["release", "view", `v${v}`, "--repo", OPENCODE_REPO, "--json", "assets"]).toString()).assets
+  const files = {}
+  for (const [platform, name] of Object.entries(OPENCODE_ASSETS)) {
+    const a = assets.find((x) => x.name === name)
+    if (!a) throw new Error(`opencode ${v}: ${name} fehlt im Release`)
+    if (!/^sha256:[0-9a-f]{64}$/.test(a.digest || "")) throw new Error(`opencode ${v}: ${name} ohne Prüfsumme von GitHub`)
+    files[platform] = { file: `opencode-${v}-${platform}.zip`, url: `https://github.com/${OPENCODE_REPO}/releases/download/v${v}/${name}`, sha256: a.digest.slice(7), size: a.size }
+  }
+  return { version: v, policy: "exact", files }
+}
+if (process.argv.includes("--opencode-show")) {
+  console.log(JSON.stringify(opencodePart(arg("--opencode-show")[0] || OPENCODE), null, 2))
   process.exit(0)
 }
+if (arg("--opencode").length && !arg("--publish").length) throw new Error("--opencode only together with --publish <channels>")
+const opencodeVersion = arg("--opencode")[0] || OPENCODE
 if (arg("--wrap-hex").length) {
   const feedBase = "https://anoma.ly"
   const feed = await (await fetch(`${feedBase}/release/hex/desktop/stable.json`)).json()
@@ -448,9 +470,12 @@ for (const arch of ["arm64", "x64"]) {
 }
 
 if (arg("--publish").length) {
+  const ocPart = opencodePart(opencodeVersion)
   for (const channel of arg("--publish")) sign(channel, (manifest) => {
     if (zipChannels.includes(channel)) pluginZips(channel, manifest)
     manifest.setup = { version, files }
+    manifest.opencode = ocPart
+    delete manifest.desktop
   })
   // New installations follow stable: with only beta the scripts keep naming the tested version.
   if (arg("--publish").includes("stable")) stampInstall({ version, files })

@@ -249,6 +249,10 @@ func TestChatProxyLetsOnlyTheWindowInAndSignsIn(t *testing.T) {
 	if f.seen.Get("Cookie") != "" || f.seen.Get("Origin") != f.URL {
 		t.Errorf("forwarded headers: cookie %q origin %q", f.seen.Get("Cookie"), f.seen.Get("Origin"))
 	}
+	// uncompressed, also from opencode 2.6.4 (which gzips /api/event when asked): else no filtering
+	if f.seen.Get("Accept-Encoding") != "identity" {
+		t.Errorf("Accept-Encoding to the service: %q", f.seen.Get("Accept-Encoding"))
+	}
 	_, js := get("/__brain/embed.js", nil)
 	if !strings.Contains(js, fmt.Sprintf("'http://127.0.0.1:%d'", srv.port)) {
 		t.Error("embed.js does not know the window")

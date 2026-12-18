@@ -1,6 +1,6 @@
 # opencode einrichten und aktuell halten: `brain-setup`
 
-Stand: 10.12.2026 · macOS und Windows · opencode 2.5.1 (Beta-Stand 98, stable 63)
+Stand: 18.12.2026 · macOS und Windows · opencode 2.6.4 ab brain-setup 0.36.0 (bis 0.35: 2.5.1 mit Desktop-App)
 
 `brain-setup` ist ein kleines Programm, das ein Gerät **komplett einrichtet** und es danach
 **von selbst** auf dem aktuellen Stand hält:
@@ -10,14 +10,15 @@ Stand: 10.12.2026 · macOS und Windows · opencode 2.5.1 (Beta-Stand 98, stable 
   bleiben auf dem Gerät.
 - Es **holt zentral**, was für alle gleich ist: ein signiertes Manifest (GitHub oder lokaler
   Update-Server) mit den Modellen, der Liste der Plugins und den Versionen von opencode.
-- Es **lädt und installiert** opencode CLI und Desktop-App.
+- Es **lädt und installiert** die opencode CLI (seit 0.36.0 ohne opencodes Desktop-App, Abschnitt 4
+  „Desktop-App entfernen“; unter Windows mit Verknüpfungen „Brain Agent“).
 - Es **legt die `opencode.json` an** bzw. führt eine vorhandene zusammen: der verwaltete Teil
   wird aktuell, alles, was der Nutzer selbst eingestellt hat, bleibt.
 - `doctor` prüft das Ergebnis, `update` bringt ein eingerichtetes Gerät auf den aktuellen Stand.
 - Seit 0.3.0 gibt es dazu eine **App** (Abschnitt 10): ein Symbol in der Menüleiste (macOS)
   bzw. im Infobereich der Taskleiste (Windows) und ein Fenster mit Zustand, Versionen, Kosten
-  des Nutzers und Assistenten für Einrichtung und Beheben. Von dort öffnet sich opencode als
-  Desktop-App (eine laufende kommt nach vorne) oder im Terminal.
+  des Nutzers und Assistenten für Einrichtung und Beheben. Der Chat läuft im Fenster; opencode
+  im Terminal bleibt möglich.
   Ein Plugin des neuen Stands, das erst das Update lädt, zählt als „Neue Version da“ und steht in
   den Versionen als „kommt mit dem Update“, nicht als Problem (seit 0.24.2).
 - Seit 0.4.0 läuft ein **Update-Dienst** (Abschnitt 13): Er prüft alle 2 Minuten und spielt
@@ -49,7 +50,7 @@ Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fy
 | Start bei der Anmeldung (wählbar) | macOS: LaunchAgent `dev.opencode4brain.setup.app` (nur `RunAtLoad`); Windows: `HKCU\…\Run` Wert `brain-setup` | startet nur das Symbol |
 | Update-Dienst (immer, seit 0.4.0) | macOS: LaunchAgent `dev.opencode4brain.setup.agent` (`RunAtLoad`, `KeepAlive` bei Fehler-Ende); Windows: `HKCU\…\Run` Wert `brain-setup-agent` (`brain-setup-app.exe agent`, ohne Fenster) | prüft und aktualisiert (Abschnitt 13) |
 | Zustand des Dienstes | `~/.brain-setup/agent.json` | was er sieht und tut, seine Meldung an opencode; App, `status` und Plugin lesen sie |
-| Einstellungen des Geräts | `~/.brain-setup/settings.json` | Quellen, Kanal, ob die Desktop-App dazugehört |
+| Einstellungen des Geräts | `~/.brain-setup/settings.json` | Quellen, Kanal; `desktop: false` = eingerichtet mit `--no-desktop` (eine solche Desktop-App bleibt unberührt) |
 | Gedächtnis | `~/.brain-setup/state.json` | zuletzt angenommener Stand, selbst geschriebene Vorgaben, verwaltete Plugins, letzter Lauf |
 | Protokoll | `~/.brain-setup/log.txt` | jede Zeile jedes ändernden Laufs, ohne Zugangsdaten (ab 1 MB: `log.old.txt`) |
 | Zugangsdaten | je eine Datei in `~/.config/opencode` (`llmrouter.url`, `llmrouter.key`, `piivault.url`, `nutzer.key`), nur für den Nutzer lesbar | was nur dieses Gerät hat; die `opencode.json` verweist mit `{file:…}` darauf |
@@ -57,15 +58,14 @@ Der Quelltext liegt unter [`setup/`](../setup/) (Go; für Symbol und Fenster `fy
 | Hex (Apple silicon und Windows, seit 0.31.0) | `~/.brain-setup/hex` (macOS `Hex.app`, Windows `hex.exe` + `hex.com`); das Modell (739 MB) lädt Hex in seinen eigenen Datenordner | Spracherkennung für „Besprechung mitschreiben“ (Abschnitt 4) |
 | Manifest | `setup/channels/<Kanal>.json` und `.json.sig` | der zentrale Stand je Kanal, signiert |
 
-Administratorrechte braucht nichts davon: alles liegt im Nutzerprofil. Einzige Ausnahme ist
-die Desktop-App unter macOS, wenn sie in `/Applications` liegt und der Nutzer dort nicht
-schreiben darf – dann meldet `brain-setup` das, statt sie zu ersetzen. Eine neu installierte
-App kommt in diesem Fall nach `~/Applications`.
+Administratorrechte braucht nichts davon: alles liegt im Nutzerprofil. Einzige Ausnahme ist das
+Entfernen der alten Desktop-App unter macOS, wenn sie in `/Applications` liegt und der Nutzer
+dort nicht schreiben darf – dann bleibt sie, und das Update vermerkt es (kein Fehler).
 
 ## 2. Befehle
 
 ```
-brain-setup install      komplette Einrichtung (--source …, --channel …, --no-desktop)
+brain-setup install      komplette Einrichtung (--source …, --channel …)
 brain-setup update       bringt alles auf den aktuellen Stand (--force: auch während einer Sitzung)
 brain-setup status       Zustand des Update-Dienstes: neuer Stand, ausstehend, eingespielt, gescheitert
 brain-setup autoupdate on|off   neue Stände selbst einspielen (Vorgabe) oder nur melden (Admin-Schlüssel)
@@ -96,7 +96,7 @@ Programm den Zustand an den Router.
 | 0 | in Ordnung |
 | 1 | Fehler (steht in der Ausgabe mit ✗) |
 | 2 | `check`: das Gerät weicht ab |
-| 3 | `update`: nicht alles eingespielt (laufende Sitzung, offene Desktop-App) – später erneut aufrufen |
+| 3 | `update`: nicht alles eingespielt (laufende Sitzung) – später erneut aufrufen |
 
 ## 3. Einrichtung eines Geräts
 
@@ -150,7 +150,7 @@ Argumente gehen an `install` weiter, zum Beispiel
 4. **Die Eingaben werden sofort geprüft** (`checks` im Manifest): Router und PII-Dienst werden
    mit Adresse und Schlüssel angefragt. Ist etwas nicht erreichbar oder wird ein Schlüssel
    abgelehnt, sagt das Programm, was, und bietet an, die Zugangsdaten noch einmal einzugeben.
-5. opencode CLI und Desktop-App werden geladen und installiert, die `opencode.json` wird
+5. Die opencode CLI wird geladen und installiert, die `opencode.json` wird
    angelegt, der Dienst gestartet und gewartet, bis die Plugins geladen sind (Abschnitt 4).
 6. Zum Schluss läuft `doctor` und zeigt den Zustand.
 
@@ -204,17 +204,33 @@ weiter die vier Werte ab.
    Veröffentlichung geladen, gegen die Prüfsumme des Manifests geprüft und das Programm
    ersetzt. Bei einer Neuinstallation kommt `~/.opencode/bin` in den Suchpfad (`.zshrc` oder
    `.bashrc`, unter Windows die Nutzervariable `Path`).
-5. **Desktop-App**: Fehlt sie oder ist sie älter als verlangt, wird sie installiert – unter
-   macOS wird die gezippte App entpackt und getauscht, unter Windows läuft der Installer ohne
-   Rückfragen (`/S`). Eine **neuere** App bleibt, denn sie aktualisiert sich auch selbst.
-   Ist die App gerade geöffnet, bleibt der Schritt liegen: App schließen, `update` erneut.
+5. **Desktop-App entfernen** (seit 0.36.0): opencode 2.6 lädt keine Electron-Plugins mehr (kein
+   PII-Prüfdialog in der Desktop-App), deshalb wird sie nicht mehr verteilt. Eine Desktop-App
+   **vor 2.6.0**, die brain-setup installiert hat, wird entfernt – nicht bei `desktop: false`
+   (eingerichtet mit `--no-desktop`), nicht ab 2.6.0 (dann hat sie der Nutzer selbst geholt).
+   Läuft sie, wird sie zuerst beendet (macOS `pkill -TERM`, ohne Rückfrage des Systems).
+   macOS: nur ein Bundle mit der Kennung `ai.opencode.desktop`, beiseite umbenannt und gelöscht.
+   Windows: der Deinstaller der App still (`QuietUninstallString`, sonst `UninstallString /S`),
+   danach Reste: `Run`-Werte und der Link-Handler `opencode://` in `HKCU`, die auf die App zeigen,
+   Verknüpfungen auf Desktop und im Startmenü mit Ziel in ihrem Ordner, ein übrig gebliebener
+   Deinstallations-Eintrag. **Die Chats bleiben** (`~/.local/share/opencode`), ebenso die
+   Einstellungen der App. Jeder Schritt steht im Protokoll; der nächste Lauf findet nichts mehr
+   (wiederholbar). Scheitert etwas, ist das ein Hinweis, kein Fehler: die CLI wird deshalb nicht
+   zurückgenommen, der nächste Lauf versucht es erneut.
+   **Windows: Verknüpfungen „Brain Agent“** (seit 0.36.0) im Startmenü (`Programme`) und auf dem
+   Desktop des Nutzers (die Ordner nennt das System, auch einen von OneDrive verschobenen
+   Desktop): Ziel `~/.brain-setup/brain-setup-app.exe` ohne Argumente (ein zweiter Start holt das
+   laufende Fenster nach vorne), Arbeitsordner `~/.brain-setup`, Symbol aus dem Programm,
+   geschrieben über COM (`IShellLinkW`), sonst über PowerShell. Weicht eine ab (anderes Ziel,
+   Symbol oder Ordner), wird sie neu geschrieben, nie doppelt. Die Desktop-Verknüpfung wird nur
+   einmal angelegt (`state.json` `desktopShortcut`): wer sie löscht, bekommt sie nicht wieder.
 6. **Konfiguration** zusammenführen (Abschnitt 5), vorher eine Sicherung
    `opencode.json.vor-setup-<Stand>-<Zeit>` daneben; die jüngsten fünf bleiben, ältere eigene
    Sicherungen des Nutzers werden nie angefasst.
    **Ohne Claude-Inhalte** (seit 0.15.0): Danach setzt der Lauf `OPENCODE_DISABLE_CLAUDE_CODE=1`
    in die Umgebung des opencode-Dienstes (`opencode service set env …`, prüfbar mit
    `opencode service get`), sonst lädt opencode auch Skills aus `~/.claude/skills`, `CLAUDE.md`
-   und Regeln von Claude Code. Terminal, Desktop und der Chat der App laufen über den Dienst. Ein
+   und Regeln von Claude Code. Terminal und der Chat der App laufen über den Dienst. Ein
    fehlender Eintrag gilt als Abweichung, wartet wie die Konfiguration auf eine laufende Sitzung
    und führt zu einem Neustart des Dienstes.
    **Git Bash unter Windows**: Davor sucht der Lauf ein Git Bash und setzt es als
@@ -227,8 +243,8 @@ weiter die vier Werte ab.
    **zurückgespielt**, der Dienst nochmals neu gestartet und der Fehlschlag gemeldet.
 8. **Zurücknehmen der CLI** (seit 0.4.0): Die bisherige CLI liegt während des Laufs in
    `~/.brain-setup/rollback/`. Endet der Lauf mit einem Fehler, kommt sie zurück und der Dienst
-   startet nochmals neu – das Gerät steht dann wieder vollständig auf dem Stand davor. Die
-   Desktop-App wird nicht zurückgenommen (sie aktualisiert sich ohnehin selbst, »mindestens«).
+   startet nochmals neu – das Gerät steht dann wieder vollständig auf dem Stand davor. Eine
+   entfernte Desktop-App kommt nicht zurück.
    Ein fehlerfreier Lauf räumt danach den Plugin-Cache von opencode auf (seit 0.6.1): opencode
    legt für jede Plugin-Version einen eigenen Ordner in `~/.cache/opencode/npm/` an (Windows:
    `%USERPROFILE%\.cache\opencode\npm\`) und löscht alte nie. Entfernt werden nur Ordner, deren
@@ -236,7 +252,7 @@ weiter die vier Werte ab.
    `opencode.json`/`tui.json` nicht mehr nennt; nennt die Konfiguration keine, bleibt alles. Ein
    unter Windows noch belegter Ordner geht beim nächsten Update. Übrige Reste: alte Programme
    (`.old-…`, unter Windows) verschwinden beim nächsten Lauf, Downloads gleich nach dem
-   Installieren, die Desktop-App wird ersetzt (macOS) bzw. von ihrem Installer überschrieben.
+   Installieren.
 9. **Update-Dienst einrichten**: Nach jedem Lauf von Hand (`install`, `update`) wird der
    Update-Dienst angelegt bzw. auf das aktuelle Programm gesetzt und gestartet.
 
@@ -430,8 +446,7 @@ Gibt es nur eine `opencode.jsonc`, wird diese bearbeitet.
   "serial": 2,
   "channel": "stable",
   "setup":    { "version": "0.2.0", "files": { "darwin-arm64": { "file": "…", "url": "…", "sha256": "…" } } },
-  "opencode": { "version": "2.4.4", "policy": "exact",   "files": { … } },
-  "desktop":  { "version": "2.4.4", "policy": "minimum", "files": { … } },
+  "opencode": { "version": "2.6.4", "policy": "exact",   "files": { … } },
   "git":      { "version": "2.56.1.2", "policy": "minimum", "files": { "windows-x64": { … }, "windows-arm64": { … } } },
   "config": {
     "settings": [
@@ -568,15 +583,12 @@ Konsolen- oder ein Fensterprogramm ist – das eine würde beim Symbol ein schwa
 öffnen, das andere am Terminal nicht warten und keine verdeckte Eingabe können. Bei der
 Einrichtung holt jedes das andere nach, ein Update erneuert beide.
 
-Auch das Installationsprogramm der Desktop-App liefert opencode für Windows als `.exe`. Es
-liegt deshalb unverändert gezippt in der Veröffentlichung `desktop-v<Version>` dieses
-Repositorys, und das Manifest nennt die ZIP-Datei; brain-setup entpackt sie und startet das
-Installationsprogramm ohne Fragen. Nach einer neuen Desktop-Version im Manifest (die Adressen
-und Prüfsummen von opencode eintragen):
-
-```sh
-node setup/build.mjs --wrap-desktop beta,stable   # lädt, prüft, zippt, hängt an, signiert
-```
+Den Teil `opencode` (die CLI, je eine ZIP-Datei von opencodes GitHub-Veröffentlichung für
+macOS und Windows, x64 und arm64) schreibt jedes `--publish` mit Prüfsummen und Größen, wie
+GitHub sie nennt; die Version steht in `setup/build.mjs` (`OPENCODE`, seit 0.36.0 `2.6.4`),
+`--opencode <Version>` nimmt für einen Aufruf eine andere. `--opencode-show` zeigt den Teil nur.
+Jedes `--publish` entfernt außerdem den alten Teil `desktop` (die Desktop-App, bis 0.35 aus der
+Veröffentlichung `desktop-v<Version>`; ältere brain-setup ignorieren das Fehlen).
 
 Genauso PortableGit (Teil `git`): Git for Windows liefert es als `PortableGit-….7z.exe`. Nach
 einer neuen Version im Manifest (Version, Adressen, Prüfsummen und Größen von Git for Windows
@@ -762,15 +774,9 @@ Auf einem Gerät im Alltag eingerichtet ist `brain-setup` noch nicht.
 - **Der Admin-Schlüssel schützt nicht vor dem Nutzer selbst.** Wer auf seinem Konto Dateien
   ändern kann, kann auch `opencode.json` oder die Programme von Hand ändern; der Schlüssel
   verhindert, dass dies über brain-setup ohne Administrator geschieht.
-- **Die echte Desktop-App wurde nicht installiert oder getauscht**, nur eine nachgestellte in
-  den Tests: auf dem Testrechner lag die App schon in der verlangten Version.
-- **Neustart, wenn die Desktop-App den Dienst gestartet hat.** Läuft die Desktop-App, gehört
-  ihr der Hintergrunddienst (sie startet ihn mit ihrer eigenen, mitgelieferten CLI). Ob
-  `opencode service restart` dann sauber übernimmt, ist nur für den Dienst erprobt, den die
-  CLI selbst gestartet hat. Eine Abfrage des Zustands startet einen gestoppten Dienst neu (so
-  verhält sich opencode).
-- **Die Desktop-App aktualisiert sich selbst** und kann der festgelegten CLI vorauslaufen;
-  deshalb gilt für sie »mindestens«, nicht »genau«.
+- **Das Entfernen der echten Desktop-App und die Verknüpfungen über COM** sind mit
+  nachgestellten Schritten getestet; das echte Entfernen (macOS, Windows-Deinstaller) und die
+  echten `.lnk`-Dateien prüfen die Test-VMs (`docs/opencode-2.6.4-migration.md`).
 - **Ein früher mit npm installiertes opencode** (`@opencode/cli`, `opencode-ai`) steht oft im
   Suchpfad vor `~/.opencode/bin`; `doctor` und der Zustand melden es, `remove-other` bzw.
   „Beheben“ entfernt es (`npm uninstall -g …`, dann verwaiste Starter in npms Ordner, aber nur
@@ -877,14 +883,13 @@ Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 
 Bildschirmfläche, damit Chatliste und Chat nebeneinander Platz haben. Menü:
 
 - Zustand in einer Zeile, Kosten heute und 30 Tage
-- „Desktop Agent öffnen“ – startet die Desktop-App oder holt die laufende nach vorne
 - „Terminal Agent öffnen“ – neue Sitzung im Benutzerordner (macOS: Terminal; Windows:
   Windows Terminal, sonst eine Konsole)
 - „Fenster öffnen …“; „Beenden“. Prüfen und Aktualisieren gibt es nur im Admin-Bereich.
 
 **Fenster** (seit 0.7.0): links eine Liste, rechts der Chat oder die gewählte Seite – ohne
-eigenes Terminal- oder Desktop-App-Fenster. Beides bleibt möglich („Stattdessen im Terminal“,
-„Stattdessen in der Desktop-App“, „Im Terminal weiterführen“).
+eigenes Terminal-Fenster. Das bleibt möglich („Stattdessen im Terminal“, „Im Terminal
+weiterführen“).
 
 | Links, von oben | Inhalt |
 |---|---|
@@ -911,8 +916,8 @@ sich alle 4 Sekunden, solange das Fenster sichtbar ist.
 | **Einstellungen** (für alle) | Zustand in Worten für Nutzer; „Ist alles richtig eingerichtet?“ (installiert, angemeldet als, Zugangsdaten, Router und PII-Dienst, Brain-Agent-Dienst, Erweiterungen, Version, Update-Dienst); Kosten heute, diese Woche, letzte 7 und 30 Tage (seit 0.32.2 mit Budget, wenn der Router für den API-Schlüssel eines eingetragen hat (Router 0.1.313, `router/key_budget.py`): Kacheln in Euro mit Richtwert und Balken – Tagesbetrag × Arbeitstage, an denen man da war –, darunter „X € stehen dir je Arbeitstag zur Verfügung“ und der Stand des Teams; der Tagesbetrag = was übrig ist ÷ verbleibende Arbeitstage ohne österreichische Feiertage ÷ tatsächlich aktive Nutzer, täglich neu; nur Anzeige); seit 0.11.6 „Darstellung“: Automatisch (wie das System), Hell oder Dunkel – gilt für Fenster und Chat, wird in `settings.json` gemerkt und ohne Admin-Schlüssel gewählt; seit 0.29.0 darunter „Denken im Chat“: Zugeklappt (wie opencode) oder Aufgeklappt – zeigt das Denken des Modells im Chat offen, Werkzeugaufrufe und ihre Ausgaben bleiben zugeklappt (`thinking` in `settings.json`; geschrieben in opencodes Einstellung `settings.v3` → `general.timelineDetail.thinking`, vor jedem Laden des Chats, weil dessen Adresse je Start einen neuen Port hat; eine Änderung lädt den Chat-Bereich neu – nach einem opencode-Update prüfen); seit 0.32.1 braucht „Aktualisieren“ im Fenster keinen Admin-Schlüssel mehr, wenn der Update-Dienst läuft (seit 0.32.2 steht der Knopf auch für alle unter „Einstellungen“ oben, nicht nur im Admin-Bereich; seit 0.32.3 fragt das Fenster beim Klick den Dienst, ob gerade ein Chat läuft – der angezeigte Zustand kann Minuten alt sein – und zeigt dann Hinweis und Haken; ein Wunsch auf einem aktuellen Gerät steht als „schon aktuell“ in `log.txt`): das Fenster legt einen Wunsch ab (`~/.brain-setup/agent.update-now`, eine Stunde gültig) und weckt den Dienst; der spielt nur ein, was das signierte Manifest nennt – sofort, auch bei abgeschaltetem automatischem Update und vor der eigenen Minute des Geräts; läuft ein Chat, kommt die übliche Ankündigung, mit „Trotzdem jetzt einspielen“ werden laufende Chats sauber angehalten und nach dem Neustart fortgesetzt; ohne Update-Dienst bleibt es beim Admin-Schlüssel, ebenso für Einrichten, Beheben, Zugangsdaten und Kanalwahl; seit 0.32.0 als dritte Stufe und neue Vorgabe „Nur aktuelles aufgeklappt“ (seit 0.33.1 schließt auch das letzte Denken, sobald die Antwort da ist – ein Textteil mit Worten nach ihm, `text-part`; seit 0.33.2 merkt sich das Fenster je Chat, was der Nutzer von Hand geöffnet hat, über die Kennung des Teils `data-timeline-part-id` – sonst ging es zu, wenn opencode die Zeile neu zeichnete): opencode zeigt alles offen, `embed.js` klappt jedes frühere Denken einmal über seinen eigenen Knopf zu (`[data-component="reasoning-part"]`, `aria-expanded`), sobald ein neueres erscheint, und beim Öffnen eines Chats alle bis auf das letzte; was der Nutzer wieder aufklappt, bleibt offen; seit 0.32.2 gilt als neuestes das Denken in der höchsten Zeile des Verlaufs (`data-index` der virtuellen Liste), nicht das zuletzt gezeichnete – sonst blieb nach dem Hochscrollen das letzte Denken der vorigen Antwort offen (`thinking` leer = diese Stufe, `show`, `hide`; Geräte mit dem alten „Zugeklappt“ als Vorgabe bekommen die neue Vorgabe); seit 0.22.0 „Neue Funde in neuen Chats“: Ich entscheide oder Automatisch schützen (`piiChat` in `settings.json`, nicht da, wenn die Verwaltung entschieden hat) |
 | **Admin** (Admin-Schlüssel, 15 Minuten entsperrt, „Sperren“) | Zustand mit „Prüfen“, „Doctor“ und je nach Zustand „Aktualisieren“, „Beheben“ oder „Einrichten“; Konto und Zugangsdaten; Versionen; Dienste und Prüfungen; Einstellungen des Geräts („Beim Anmelden starten“, „Updates selbst einspielen“, `opencode.json`, Konfigurationsordner, Protokoll) |
 
-**Chat – Technik.** Der Chat rechts ist die Web-Oberfläche, die der opencode-Hintergrunddienst
-selbst ausliefert (dieselbe wie in der Desktop-App), in einem Rahmen. Sie kommt über einen
+**Chat – Technik.** Der Chat rechts ist (bis opencode 2.5; ab 2.6 die eigene Ansicht, unten) die Web-Oberfläche, die der opencode-Hintergrunddienst
+selbst ausliefert, in einem Rahmen. Sie kommt über einen
 kleinen Proxy der App auf einem eigenen Port von 127.0.0.1 (`chat_proxy.go`): Er meldet die
 Anfragen mit dem Passwort des Dienstes an (aus `~/.local/state/opencode/service.json`; die
 Seite sieht es nie), entfernt die Schlüssel der Sprachmodelle (`chat_filter.go`: opencode liefert
@@ -944,6 +949,11 @@ Modellreihenfolge (`model_order.go`), »Denken im Chat« und die Darstellung in 
 `chatFrontend` in `settings.json` (»Einstellungen → Darstellung → Chat-Ansicht«: »Neu« = `eigen`,
 »Bisherige« = `opencode`), sonst `chatFrontend` des Manifests, sonst `opencode`;
 `GET /api/chat` meldet sie als `frontend`, `POST /api/chatfrontend {what}` setzt sie.
+**Ab opencode 2.6 (brain-setup 0.36.0) gibt es keine Wahl mehr:** die App zeigt immer die eigene
+Ansicht (`opencodeWeb()` ist nur bei einer installierten CLI vor 2.6.0 wahr; bei unbekannter Version
+gilt ebenfalls die eigene), `GET /api/chat` meldet `choice: false`, und die Einstellung
+»Chat-Ansicht« ist ausgeblendet. Der Proxy und der Ereignis-Mitleser schicken dem Dienst
+`Accept-Encoding: identity`, weil 2.6 `/api/event` sonst gzip-komprimiert.
 
 Was sie zeigt: den Verlauf mit Markdown (Überschriften, Listen, Tabellen, Code mit »Kopieren«,
 Links), das Denken nach »Denken im Chat« (bei »Nur aktuelles aufgeklappt« offen nur, solange es
@@ -975,8 +985,7 @@ PII-Prüfdialog bleiben im Fenster und sind unverändert. Offen vor einer Beta: 
 Fenster (WKWebView, WebView2; bisher Chrome headless), Unter-Agenten, Rückfragen mit mehreren Fragen,
 Ansichten live, Vorschau angehängter Bilder, Eintrag in `neuigkeiten.json`, VM-Abnahme.
 
-**PII-Prüfung im Chat (seit 0.12.0).** Die Web-Oberfläche lädt keine Plugin-Oberflächen (das tut
-nur die Desktop-App, über ihren eigenen Hauptprozess). Bis 0.11.6 hat deshalb im Chat der App
+**PII-Prüfung im Chat (seit 0.12.0).** Der Chat im Fenster lädt keine Plugin-Oberflächen. Bis 0.11.6 hat deshalb im Chat der App
 niemand eine PII-Prüfung übernommen: Neue Funde wurden nach 2 Sekunden ohne Rückfrage gedeckt
 und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App das selbst
 (`pii_review.go`, `ui/pii.js`):
@@ -984,14 +993,12 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
 - Der App-Dienst hört den Ereignisstrom des Hintergrunddienstes mit (`GET /api/event`, ohne
   Abfragen im Takt; eine abgerissene Verbindung wird nach 1 bis 15 Sekunden wieder aufgenommen)
   und gibt `rpc.opencode4brain.review` an das Fenster weiter.
-- Zeigt das Fenster gerade diesen Chat, übernimmt es die Prüfung und zeigt denselben Dialog wie
-  die Desktop-App: Funde nach Art, je Zeile maskieren oder Fehlalarm, Sammelaktionen,
+- Zeigt das Fenster gerade diesen Chat, übernimmt es die Prüfung und zeigt den Dialog: Funde nach Art, je Zeile maskieren oder Fehlalarm, Sammelaktionen,
   „Nur dieser Chat“ / „In allen Chats“; schließen ohne Knopf deckt alles für diesen Chat. Liegt das
-  Fenster im Hintergrund, kommt es nach vorn (die Desktop-App meldet sich stattdessen mit einem
-  Hinweis); ist es geschlossen, übernimmt niemand und es gilt der Ablauf „Niemand da“.
+  Fenster im Hintergrund, kommt es nach vorn; ist es geschlossen, übernimmt niemand und es gilt der Ablauf „Niemand da“.
 - Die Texte folgen der Regel für Oberflächen der App: keine Erklärsätze, keine Platzhalter
   (`[[PERSON_1]]`), keine Fachbegriffe; die Bedeutung der drei Entscheidungen steht im Tooltip.
-  Seit Plugin 0.15.0 zeigen Terminal und Desktop-App dieselben kurzen Texte.
+  Seit Plugin 0.15.0 zeigt das Terminal dieselben kurzen Texte.
 - Was der Dialog weiß (Gruppen, Spalten, Beschriftungen, Rückfrage bei „Alle Fehlalarm“, der
   Aufruf beim Dienst), kommt aus dem Kern des Plugins: `build.mjs` schreibt `src/core.js` als
   `setup/ui/pii-core.js` (wird mit eingecheckt, ein Test prüft, dass sie aktuell ist).
@@ -999,7 +1006,7 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   der `opencode.json` (`vaultURL`, `userKey` bzw. `vaultKey`, `{file:…}` aufgelöst); die Seite
   sieht ihn nie. Durch kommen nur `POST /v1/review/<id>/attend` und `…/resolve`.
 - `autoReview: false` oder `protect: false` in den Plugin-Optionen schaltet auch diesen Dialog ab.
-- Bedienung wie in der Desktop-App (seit 0.12.1): oben „Ohne Entscheidung“, darunter „Bewertet“
+- Bedienung wie im Terminal (seit 0.12.1): oben „Ohne Entscheidung“, darunter „Bewertet“
   (seit 0.13.1 anfangs zugeklappt; Klick auf den Kopf mit ▸/▾ klappt jeden Teil auf und zu),
   Werte bleiben beim Bewerten an ihrem Platz; Suche, Chips je Art, Sortieren per Spaltenkopf,
   Häkchen mit Umschalt-Bereich und „Alle auswählen“, die Gewählten auf einmal bewerten.
@@ -1039,7 +1046,7 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   vorbei gelöscht wurde, entfernt das tägliche Aufräumen (`pruneSecFiles`: einen Tag alt und opencode
   kennt den Chat nicht mehr); `nutzer-loeschen` nimmt den ganzen Ordner `sicherheit/`.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
-  in der Desktop-App – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
+  im Terminal – alle Werte des Chats mit Schreibweisen und Bewertung, je Wert
   „maskieren / Fehlalarm / nur dieser Chat / zurücksetzen“, dieselbe Suche und Mehrfachwahl,
   eine Zeile je Tabellenspalte (als Ganzes bewertbar, „Werte anzeigen“) und „Gemerkte
   Entscheidungen“ (seit 0.13.1 eine Tabelle mit Inhalt, Art, Bewertung, Gültigkeit – bei einem
@@ -1052,18 +1059,19 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   `POST /v1/decisions/reset-matching` und `DELETE /v1/column-rules/<id>` durch; was davon dem Nutzer gehört, entscheidet der Dienst an seinem
   Schlüssel. Ein Prüfdialog geht vor: ein offenes `/pii` schließt sich für ihn.
 
-Der Prüfdialog besteht damit an **drei Stellen**: Terminal (`src/tui.js`), Desktop-App
-(`src/gui.js`) und Chat der App (`setup/ui/pii.js`). Jede Änderung an Ablauf, Entscheidungen oder
-Texten wird an allen dreien gleich nachgezogen.
+Der Prüfdialog besteht damit an **zwei Stellen**: Terminal (`src/tui.js`) und Chat der App
+(`setup/ui/pii.js`); die dritte, opencodes Desktop-App (`src/gui.js`), ist mit Plugin 0.33.0 /
+brain-setup 0.36.0 entfallen. Jede Änderung an Ablauf, Entscheidungen oder Texten wird an beiden
+gleich nachgezogen.
 
-**Terminal und Desktop-App – Technik.** Neue Terminal-Sitzung: macOS über ein `.command`-Skript
+**Terminal – Technik.** Neue Terminal-Sitzung: macOS über ein `.command`-Skript
 im Terminal, Windows über Windows Terminal oder eine Konsole; „Im Terminal weiterführen“ gibt
-`--session <id>` mit. Neue Desktop-Sitzung: Link `opencode://new-session?directory=…`.
+`--session <id>` mit.
 
 **Assistenten:**
 
 - *Einrichten* (öffnet sich von selbst, wenn opencode fehlt): Willkommen mit Wahl von
-  Desktop-App, Start bei der Anmeldung, Quelle und Kanal → Admin-Schlüssel → Zugangsdaten mit
+  Start bei der Anmeldung, Quelle und Kanal → Admin-Schlüssel → Zugangsdaten mit
   „Verbindung prüfen“ → Installation mit laufender Ausgabe → Ergebnis mit „Neuer Chat“.
 - *Beheben*: zeigt, was gefunden wurde, und schlägt Schritte vor (Zugangsdaten neu eingeben;
   ein anderes opencode aus npm entfernen, das im Suchpfad vor dem eigenen steht; auf den
@@ -1112,7 +1120,7 @@ Nutzerschlüssel im Kopf `x-user-token`, damit der Router die Person nennen kann
 
 Gemeldet wird auch vom Update-Dienst nach jeder Prüfung und jedem Update: eine zufällige
 Geräte-ID (bleibt), Rechnername, System, Gesamtzustand,
-installierte und Soll-Version von brain-setup, CLI und Desktop-App, die Plugins mit
+installierte und Soll-Version von brain-setup und CLI (dazu eine noch vorhandene alte Desktop-App), die Plugins mit
 Ladezustand, Stand und Kanal, ob der Dienst läuft, Probleme und Abweichungen als Text (Adressen
 darin ersetzt durch `<Adresse>`, der Benutzerordner durch `~`), der Zustand des Update-Dienstes
 (`agent`: Zustand, sein Satz, ob er läuft, ob er selbst einspielt, letztes Update, gescheiterter
@@ -1168,8 +1176,7 @@ Router (das Fenster schickte vorher den Zwischenstand „Plugin fehlt“); alle 
 neben dem Router auch GitHub, damit eine vergessene Router-Kopie keinen neueren Stand verdeckt.
 
 **Was der Nutzer sieht.** Der Dienst schreibt `~/.brain-setup/agent.json`; darin eine Meldung
-(`notice`). Das Plugin (ab 0.14.0) liest sie alle 30 Sekunden und zeigt sie in opencode, im
-Terminal wie in der Desktop-App:
+(`notice`). Das Plugin (ab 0.14.0) liest sie alle 30 Sekunden und zeigt sie im Terminal:
 
 | Meldung | Wann | Wiederholt |
 |---|---|---|
@@ -1231,8 +1238,7 @@ Ein spezialisierter Agent ist eine **wiederkehrende Aufgabe mit Formular**, zum 
 Er baut keinen eigenen Harness: Jeder Auftrag ist eine normale Sitzung im opencode-Dienst des
 Geräts, angelegt und mit dem ausgefüllten Prompt versehen über dessen Schnittstelle
 (`session.create`, `session.prompt`) – so, als hätte der Nutzer ihn eingetippt. Plugins
-(PII-Schutz), Skills und Modelle gelten wie sonst, der Chat erscheint auch in Terminal Agent
-und Desktop Agent.
+(PII-Schutz), Skills und Modelle gelten wie sonst, der Chat erscheint auch im Terminal Agent.
 
 **Verwaltet im LLM-Router** (seit Router 0.1.282, Seite „Agenten“, siehe
 `llm-router/docs/agents.md`): Kategorien (frei anlegbar, mit Zuweisung an alle, Teams oder
@@ -1825,7 +1831,7 @@ geschieht nichts).
 der Sammlungen, die dieser Chat nutzt. Er öffnet „Wissen in diesem Chat“: Suchfeld, Gruppen
 „Dabei“ und „Nicht dabei“, je Sammlung ein Schalter mit Name und Dateizahl, „Zurücksetzen“ nur nach
 einer Änderung. Unter dem Namen steht die Beschreibung der Sammlung, ohne eine die Dateizahl; so
-auch in der Wissen-Liste des Agenten-Editors und in `/wissen` im Terminal und in der Desktop-App. Dahinter `chat --session <Chat> --dir <Ordner des Chats> --json`, beim Schalten
+auch in der Wissen-Liste des Agenten-Editors und in `/wissen` im Terminal. Dahinter `chat --session <Chat> --dir <Ordner des Chats> --json`, beim Schalten
 `--set N --on|--off`, beim Zurücksetzen `--reset`. Schnelle Klicks werden der Reihe nach geschickt,
 einer nach dem anderen; die Anzeige folgt dem letzten Klick. Die Wahl gilt je Chat und bleibt beim Fortsetzen;
 ohne Wahl gilt die Vorbelegung (alle „Immer dabei“ und die „Auf Anfrage“-Sammlungen, deren
@@ -1904,7 +1910,7 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
 - **Stand 0.17.0, geändert am 2026-12-07:** Die Anleitung (`SKILL.md`) zeigt die Seite bei jedem Skill, auch
   bei vorgegebenen; „Bearbeiten“ gibt es nur bei eigenen. Eine Stufe aus dem Manifest ist nur eine Vorgabe:
   Der Benutzer ändert jede Stufe selbst, und im Chat schaltet er „Auf Anfrage“ wie „Immer dabei“ zu und weg. Im Terminal
-  und in der Desktop-App heißen die Befehle `/skills-chat` und `/konnektoren` (Plugin `konnektoren/`);
+  heißen die Befehle `/skills-chat` und `/konnektoren` (Plugin `konnektoren/`);
   opencode hat ein eigenes `/skills`.
 - **Skill** = Ordner mit `SKILL.md` in `<configDir>/skills`. „Vorgegeben“ ist er, wenn eine Markierung
   unserer Plugins im Ordner liegt (`.opencode4brain-version`, `.opencode-wiki-version`,

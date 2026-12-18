@@ -4,7 +4,7 @@
    `meldung` (a hint, a block) is shown at once as a notice. The button shows what was locked, else
    how many questions or hints came up;
    the dialog lists it, newest first. Both buttons, »PII« and »Sicherheit«, show calmly while the
-   plugin is checking (app event "pruefen"). Only in Brain Agent, not in terminal or desktop. */
+   plugin is checking (app event "pruefen"). Only in Brain Agent, not in the terminal. */
 'use strict';
 
 // counts: per chat {rueckfragen, gesperrt, hinweise}, once loaded; view: the open dialog {chatID, st, view}.

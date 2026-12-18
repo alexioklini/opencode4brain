@@ -114,8 +114,10 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pr.Out.Host = target.Host
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("Referer")
-			// The page can be rewritten only when it comes uncompressed; on 127.0.0.1 that costs nothing.
-			pr.Out.Header.Del("Accept-Encoding")
+			// The page can be rewritten and the keys filtered only when it comes uncompressed; on
+			// 127.0.0.1 that costs nothing. Said outright: without the header Go's transport asks for
+			// gzip itself, and opencode 2.6.4 compresses /api/event when asked.
+			pr.Out.Header.Set("Accept-Encoding", "identity")
 			if pr.Out.Header.Get("Origin") != "" {
 				pr.Out.Header.Set("Origin", service.URL)
 			}

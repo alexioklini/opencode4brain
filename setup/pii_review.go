@@ -1,9 +1,9 @@
 package main
 
-// The PII review in the app's own chat (since 0.12.0). The chat on the right is opencode's web
-// interface, which loads no plugin GUIs (only opencode's desktop app does, through its own
-// main process): without this, nobody took a review there and every finding was masked
-// without asking. So the app does what the desktop plugin (src/gui.js) does:
+// The PII review in the app's own chat (since 0.12.0). The chat on the right (the app's own chat
+// view, or opencode's web interface while a device has 2.5) loads no plugin GUIs: without this,
+// nobody took a review there and every finding was masked without asking. So the app does what the
+// desktop plugin did up to 0.32 (src/gui.js, gone with opencode's desktop app in 0.33.0):
 //
 //   - it listens to the background service's event stream for the plugin's review event
 //     (rpc.opencode4brain.review: {sessionID, reviewID, count}) and passes it to the window;
@@ -13,8 +13,8 @@ package main
 //     plugin's options in opencode.json; the page never sees it. Only the review's own
 //     routes pass, and those of /pii (the button beside the chat's folder, since 0.12.0).
 //
-// Same flow as terminal and desktop: whatever changes in the review has to change in all three
-// (src/tui.js, src/gui.js, here and ui/pii.js).
+// Same flow as the terminal: whatever changes in the review has to change in both (src/tui.js,
+// here and ui/pii.js).
 
 import (
 	"bufio"
@@ -321,6 +321,8 @@ func (a *appServer) followEvents(s *ocService) {
 	}
 	req.SetBasicAuth("opencode", s.Password)
 	req.Header.Set("Accept", "text/event-stream")
+	// Plain, as with 2.5: opencode 2.6.4 compresses the stream when asked (Go asks by itself).
+	req.Header.Set("Accept-Encoding", "identity")
 	res, err := (&http.Client{}).Do(req)
 	if err != nil {
 		return

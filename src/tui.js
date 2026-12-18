@@ -56,7 +56,7 @@ const plugin = {
 
     // Marking in the terminal, as in fzf: Tab marks the value under the cursor, alt+a every value
     // that contains a text (asked for; empty: all, again: none). What is marked is rated at once
-    // with the keys that otherwise act on all. The app and the desktop app tick boxes instead.
+    // with the keys that otherwise act on all. The Brain Agent window ticks boxes instead.
     const MARK = "✓ "
     async function markMatching(entries, marks, keyOf) {
       const query = await ctx.ui.dialog.prompt({ title: "Markieren", placeholder: "Suchen (leer: alle)" })
@@ -836,7 +836,7 @@ const plugin = {
 
 
     // ---- Mail und Kalender: a draft waits for the user (core.js MAIL_EVENT) ---------------------
-    // The same three choices as desktop and app: send, change, drop; »Später« leaves it waiting.
+    // The same three choices as in Brain Agent: send, change, drop; »Später« leaves it waiting.
     const outbox = createMailOutbox({
       spawn, readFile: (file) => fs.readFileSync(file, "utf8"), createHmac: crypto.createHmac,
       writeTemp: (text) => {

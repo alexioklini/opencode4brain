@@ -1,5 +1,5 @@
 // brain-setup sets a device up and, when asked to, brings it to the state a signed manifest
-// describes: opencode CLI and desktop app in the wanted version, the plugins, and an
+// describes: the opencode CLI in the wanted version, Brain Agent, the plugins, and an
 // opencode.json in which the managed parts are current while everything the user set up
 // stays. Addresses and keys are asked for and stay on the device. It runs only when called.
 package main
@@ -24,9 +24,9 @@ var (
 
 const usage = `brain-setup – richtet opencode ein und bringt es auf den aktuellen Stand
 
-  brain-setup install [--source <Adresse oder Ordner>]… [--channel stable|beta] [--no-desktop]
+  brain-setup install [--source <Adresse oder Ordner>]… [--channel stable|beta]
                                     komplette Einrichtung: fragt Adressen und Schlüssel ab, lädt und
-                                    installiert opencode CLI und Desktop-App, legt opencode.json an
+                                    installiert opencode CLI und Brain Agent, legt opencode.json an
   brain-setup update [--force]      bringt alles auf den aktuellen Stand; --force auch während einer Sitzung
   brain-setup status                Zustand des Update-Dienstes: neuer Stand, ausstehend, eingespielt, gescheitert
   brain-setup autoupdate on|off     neue Stände selbst einspielen (Vorgabe) oder nur melden
@@ -343,10 +343,8 @@ func diagnose(e *env, m *manifest, set *settings, st *state) bool {
 			e.say("  entfernen: %s remove-other (oder in der App „Beheben“)", e.selfPath())
 		}
 	}
-	if desktop, place := e.desktopVersion(); desktop != "" {
-		e.say("✓ Desktop-App %s %s", desktop, place)
-	} else if set.wantsDesktop() {
-		line(false, "Desktop-App ist nicht installiert")
+	if desktop, place := e.desktopVersion(); desktop != "" && compareVersions(desktop, desktopNotOurs) < 0 && (set.Desktop == nil || *set.Desktop) {
+		e.say("• Desktop-App %s %s – das nächste Update entfernt sie (die Chats bleiben)", desktop, place)
 	}
 
 	file := e.configFile()
@@ -403,11 +401,11 @@ func install(e *env, o *options, args []string) int {
 	if c := o.last("channel"); c != "" {
 		set.Channel = c
 	}
+	// --no-desktop (scripts of before 0.36.0): nothing to install any more, the choice is kept –
+	// an app on such a device was never brain-setup's (desktop_alt.go)
 	if o.has("no-desktop") {
 		no := false
 		set.Desktop = &no
-	} else if o.has("desktop") {
-		set.Desktop = nil
 	}
 	// The key is asked before anything is put on the device.
 	m, _, err := loadManifest(set.Sources, set.Channel, st.Serial)
@@ -435,7 +433,7 @@ func install(e *env, o *options, args []string) int {
 	code := runManaged(e, o, args, false, true, credentialStep(false))
 	e.say("")
 	if code == exitOK {
-		e.say("Fertig. opencode startet im Terminal mit »opencode« (neues Fenster) oder als Desktop-App.")
+		e.say("Fertig. Brain Agent startet über sein Symbol; opencode im Terminal mit »opencode« (neues Fenster).")
 	}
 	e.say("Später auf den aktuellen Stand bringen: %s update", e.selfPath())
 	return code

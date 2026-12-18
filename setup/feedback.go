@@ -1,7 +1,7 @@
 package main
 
 // »Feedback« above a chat (ui/feedback.js): the chat, rated and commented by its user, goes to the
-// router's feedback page – the same as /feedback in terminal and desktop (src/gui.js openFeedback).
+// router's feedback page – the same as /feedback in the terminal (src/tui.js).
 // The window builds the payload and masks it with the plugin's core; here the chat is read from
 // opencode and the call goes to the router with the plugin's keys, which never reach the window.
 
@@ -62,7 +62,7 @@ func (a *appServer) feedbackChat(w http.ResponseWriter, id string) {
 
 // feedbackCall passes one call to the router's /v1/feedback (sending, own feedbacks) and answers
 // {status, body} as core.js piiCaller expects. The device's name and system go into the payload's
-// client here, as the desktop's main process does.
+// client here.
 func (a *appServer) feedbackCall(w http.ResponseWriter, raw json.RawMessage) {
 	var req piiRequest
 	if json.Unmarshal(raw, &req) != nil || !feedbackPaths.MatchString(req.Path) ||

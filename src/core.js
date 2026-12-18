@@ -1,10 +1,10 @@
-// Shared core of opencode4brain (server hooks, terminal and desktop).
-// Plain script without imports or exports: build.mjs inlines it into every entry
-// point, so the desktop bundle stays a single CommonJS file.
+// Shared core of opencode4brain (server hooks, terminal, and the Brain Agent window via
+// setup/ui/pii-core.js).
+// Plain script without imports or exports: build.mjs inlines it into every entry point.
 //
 // PII protection runs against the PII vault service (Microsoft Presidio, see pii-vault/):
 // the server half masks what goes to the model and turns placeholders back in what
-// comes from it; terminal and desktop show the review of new findings. Nothing about
+// comes from it; terminal and Brain Agent show the review of new findings. Nothing about
 // findings or decisions is kept in the plugin: the service holds all of it.
 
 const PII_TYPE = {
@@ -76,7 +76,7 @@ const PII_COLUMN_DECISION = {
 }
 const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur dieser Chat", false_positive: "Fehlalarm in diesem Chat" }
 
-// The server half tells terminal and desktop about a new review through opencode's own event
+// The server half tells terminal and Brain Agent about a new review through opencode's own event
 // stream; nobody polls. The event arrives as PII_REVIEW_EVENT with {sessionID, reviewID, count}.
 const PII_RPC = { id: "opencode4brain", methods: {}, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
@@ -85,7 +85,7 @@ const PII_REVIEW_EVENT = "rpc.opencode4brain.review"
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"
 // When a chat's requests change between a local and a cloud model: {sessionID, local}. opencode
-// keeps no model on the chat itself, so terminal and desktop learn it from here (switch greyed out).
+// keeps no model on the chat itself, so terminal and Brain Agent learn it from here (switch greyed out).
 const PII_MODEL_EVENT = "rpc.opencode4brain.model"
 
 // The PII mode of a chat: "auto" (»Automatisch schützen«: every new value masked, nobody asked)
@@ -2259,7 +2259,7 @@ function feedbackPayload({ exported, sessionID, rating, comment, masked, client 
   }
 }
 
-// The mask's summary, the same in terminal and desktop.
+// The mask's summary, the same in terminal and Brain Agent.
 function feedbackSummary(state, exported) {
   const stats = feedbackStats(exported)
   return [
@@ -2375,7 +2375,7 @@ function createUpdateWatcher(read, emit, now = () => Date.now()) {
   }
 }
 
-// How terminal and desktop show a notice: the kind decides the colour; a forced update is
+// How the terminal shows a notice: the kind decides the colour; a forced update is
 // also announced by the system, as the user may be looking elsewhere.
 function updateToastVariant(kind, ui) {
   if (ui === "tui") return { available: "info", updated: "success", failed: "warning", forced: "warning" }[kind] || "info"
@@ -2386,12 +2386,12 @@ function updateToastVariant(kind, ui) {
 // brain-mail sends at once only what reaches nobody but the user or only recipients on the
 // router's allow-list; everything else waits in its outbox. The server half sees that in the
 // result of the shell command ("freigabe":"wartet", "entwurf":"a-…") and announces it as
-// MAIL_EVENT {sessionID, id}; terminal, desktop app and the Brain Agent window show the draft with
+// MAIL_EVENT {sessionID, id}; the terminal and the Brain Agent window show the draft with
 // the real values – recipients, subject, text – and the user sends, changes or drops it. The
 // window runs brain-mail itself with a release of the kind »fenster« (signed with the device's
 // secret brain-mail.key, which the model's tools never read): only that release can send, and
-// only the draft whose hash the window showed. The same flow in all three places (src/tui.js,
-// src/gui.js, setup/ui/mail.js with setup/mail_ausgang.go); what can be shared is here.
+// only the draft whose hash the window showed. The same flow in both places (src/tui.js,
+// setup/ui/mail.js with setup/mail_ausgang.go); what can be shared is here.
 
 const MAIL_EVENT = "rpc.opencode4brain.mail"
 const MAIL_DRAFT_RE = /\\?"entwurf\\?"\s*:\s*\\?"(a-[0-9a-f]{16})\\?"/g

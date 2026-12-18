@@ -1,6 +1,6 @@
 // Builds dist/ (installable plugin folder) without a bundler: the shared core is
 // inlined, both entries depend only on modules opencode provides.
-//   node build.mjs         -> dist/{package.json,server.js,tui.js,gui-experimental.cjs,skills/}
+//   node build.mjs         -> dist/{package.json,server.js,tui.js,skills/}
 //   node build.mjs --zip   -> additionally release/opencode4brain-<version>.zip (folder opencode4brain/)
 //                             and release/opencode-wiki-<version>.zip (folder opencode-wiki/, from wiki/)
 //                             and release/opencode-make-it-click-<version>.zip (from make-it-click/)
@@ -106,9 +106,11 @@ writeFileSync(path.join(out, "skills", "office-files", "scripts", "msg_extract.p
 written.add(path.join(out, "skills", "office-files", "scripts", "msg_extract.py"))
 // a skill that moved to a plugin of its own (tambas) must not stay in dist/
 prune(path.join(out, "skills"))
-// Knowledge per chat (/wissen) for terminal and desktop only; the app has its own.
+// Knowledge per chat (/wissen) for the terminal only; the app has its own.
 writeFileSync(path.join(out, "tui.js"), esm("tui.js", read("wissen.js")))
-writeFileSync(path.join(out, "gui-experimental.cjs"), banner + '"use strict";\n' + stamp + read("core.js") + "\n" + read("wissen.js") + "\n" + read("gui.js"))
+// The desktop half went with opencode's desktop app (0.33.0; opencode 2.6 loads no Electron
+// bundles any more): a dist/ of an older build must not keep it.
+rmSync(path.join(out, "gui-experimental.cjs"), { force: true })
 // The brain-setup app's chat shows the same review (setup/ui/pii.js): the core goes in as it is,
 // closed in a function, so its names do not meet the window's. Generated, committed with the
 // app (Go embeds setup/ui), so building the app needs no node.
@@ -130,7 +132,7 @@ writeFileSync(path.join(root, "setup", "ui", "pii-core.js"), banner + "// The pl
 // dist/ alone is a complete local plugin folder.
 writeFileSync(path.join(out, "package.json"), JSON.stringify({
   name: pkg.name, version: pkg.version, type: "module", private: true, description: pkg.description,
-  exports: { "./server": "./server.js", "./tui": "./tui.js", "./gui-experimental": "./gui-experimental.cjs" },
+  exports: { "./server": "./server.js", "./tui": "./tui.js" },
 }, null, 2) + "\n")
 console.log("built", out)
 

@@ -749,7 +749,7 @@ func (c connectorEntry) auth(info connectorInfo) string {
 
 // connectorLevel: the file decides whether a connector is off; the level says how it takes part
 // when on. Without a level a connector is »Auf Anfrage«, wherever it comes from – so the plugin
-// konnektoren/ (terminal, desktop), which cannot read the manifest, reckons the same.
+// konnektoren/ (terminal), which cannot read the manifest, reckons the same.
 func connectorLevel(c connectorEntry, p *capabilityPolicy, levels *capLevels) string {
 	stored := levels.Connectors[c.name]
 	if c.disabled() {

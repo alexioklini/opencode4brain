@@ -197,7 +197,8 @@ func (e *env) osDescription() string {
 	return strings.TrimSpace(name + " " + display + " (" + arch + ")")
 }
 
-// desktopExe finds OpenCode.exe: from the uninstall entry, else the usual place.
+// desktopExe finds OpenCode.exe of opencode's old desktop app (to remove it, desktop_alt.go):
+// from the uninstall entry, else the usual place.
 func (e *env) desktopExe() string {
 	for _, root := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
 		base, err := registry.OpenKey(root, `Software\Microsoft\Windows\CurrentVersion\Uninstall`, registry.ENUMERATE_SUB_KEYS)
@@ -298,19 +299,6 @@ func focusWindow(hwnd uintptr) {
 		procShowWindow.Call(hwnd, 9) // SW_RESTORE
 	}
 	procSetForegroundWindow.Call(hwnd)
-}
-
-func (e *env) openDesktop() error {
-	exe := e.desktopExe()
-	if exe == "" {
-		return fmt.Errorf("die Desktop-App ist nicht installiert")
-	}
-	if focusProcessWindow(exe) {
-		return nil
-	}
-	cmd := exec.Command(exe)
-	cmd.Dir = filepath.Dir(exe)
-	return startInFront(cmd)
 }
 
 // openTerminal opens opencode in a new window: Windows Terminal where it is installed,

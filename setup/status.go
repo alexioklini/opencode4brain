@@ -201,17 +201,15 @@ func collectStatus(e *env, withServices bool) *deviceStatus {
 	if s.CLI.Installed != "" {
 		s.OtherCLI = e.foreignCLI()
 	}
+	// opencode's old desktop app: only reported while it is still there (desktop_alt.go removes it)
 	desktop, place := e.desktopVersion()
-	s.Desktop = componentStatus{Installed: desktop, Place: place, Running: desktop != "" && e.desktopRunning(place)}
+	s.Desktop = componentStatus{Installed: desktop, Place: place}
 	if m != nil {
 		if m.Setup != nil {
 			s.Setup.Wanted, s.Setup.Policy = m.Setup.Version, "minimum"
 		}
 		if m.Opencode != nil {
 			s.CLI.Wanted, s.CLI.Policy = m.Opencode.Version, orDefault(m.Opencode.Policy, "exact")
-		}
-		if m.Desktop != nil && set.wantsDesktop() {
-			s.Desktop.Wanted, s.Desktop.Policy = m.Desktop.Version, orDefault(m.Desktop.Policy, "minimum")
 		}
 	}
 

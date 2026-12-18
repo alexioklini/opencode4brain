@@ -1,6 +1,6 @@
 // Mail und Kalender: a draft waits for the user (setup/mail_ausgang.go, core.js MAIL_EVENT).
 // Recipients, subject and text with their real values; Senden, Ändern (in place), Verwerfen;
-// closed without a choice it keeps waiting. The same as in the terminal and the desktop app.
+// closed without a choice it keeps waiting. The same as in the terminal.
 'use strict';
 
 function mailCall(action, id, extra) {

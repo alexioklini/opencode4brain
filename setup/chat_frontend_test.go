@@ -56,14 +56,21 @@ func TestChatViewPage(t *testing.T) {
 	}
 }
 
-// Who draws the chat: the device's choice, else the manifest's, else opencode's.
+// Who draws the chat: with opencode 2.5 the device's choice, else the manifest's, else opencode's;
+// from 2.6 on (and while the version is unknown) always the own view.
 func TestChatFrontendChoice(t *testing.T) {
 	d := newDevice(t)
 	a := &appServer{base: d.env()}
-	if f := a.chatFrontend(); f != frontendOpencode {
+	if f := a.chatFrontend(); f != frontendOwn || a.opencodeWeb() {
+		t.Fatalf("version unknown: %s", f)
+	}
+	a.status = &deviceStatus{}
+	a.status.CLI.Installed = "2.5.1"
+	if f := a.chatFrontend(); f != frontendOpencode || !a.opencodeWeb() {
 		t.Fatalf("default: %s", f)
 	}
 	a.status = &deviceStatus{manifest: &manifest{ChatFrontend: frontendOwn}}
+	a.status.CLI.Installed = "2.5.1"
 	if f := a.chatFrontend(); f != frontendOwn {
 		t.Fatalf("manifest: %s", f)
 	}
@@ -74,5 +81,10 @@ func TestChatFrontendChoice(t *testing.T) {
 	}
 	if f := a.chatFrontend(); f != frontendOpencode {
 		t.Fatalf("device: %s", f)
+	}
+	// opencode 2.6.4: the device's old choice no longer counts, no choice is offered
+	a.status.CLI.Installed = "2.6.4"
+	if f := a.chatFrontend(); f != frontendOwn || a.opencodeWeb() {
+		t.Fatalf("2.6.4: %s", f)
 	}
 }

@@ -327,14 +327,6 @@ func (e *env) osDescription() string {
 	return "macOS " + strings.TrimSpace(out) + " (" + arch + ")"
 }
 
-// openDesktop starts the desktop app, or brings the running one to the front.
-func (e *env) openDesktop() error {
-	if _, place := e.desktopVersion(); place != "" {
-		return exec.Command("/usr/bin/open", "-a", place).Run()
-	}
-	return exec.Command("/usr/bin/open", "-b", desktopBundle).Run()
-}
-
 // openTerminal opens opencode in a new Terminal window, in the folder (home when empty); args
 // go to opencode (--session <id> continues a chat).
 func (e *env) openTerminal(dir string, args ...string) error {

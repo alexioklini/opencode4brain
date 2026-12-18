@@ -1,5 +1,5 @@
-/* Brain-Agent: »Feedback« above a chat – the same as /feedback in terminal (src/tui.js) and desktop
-   (src/gui.js openFeedback): rating, comment, masked or plain text, then the chat goes to the router's
+/* Brain-Agent: »Feedback« above a chat – the same as /feedback in the terminal (src/tui.js):
+   rating, comment, masked or plain text, then the chat goes to the router's
    page »Feedback«; »Meine Feedbacks« shows what was sent with its status and the answers.
    Built from the plugin's core (pii-core.js); the app reads the chat and calls the router with the
    plugin's keys (feedback.go). A change belongs in all three places. */

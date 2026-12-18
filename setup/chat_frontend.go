@@ -6,8 +6,10 @@ package main
 // the proxy, the keys are filtered (chat_filter.go). It works the same with opencode 2.5.1 and
 // 2.6.x (whose own web interface needs WebAssembly JSPI, which the window does not have).
 //
-// Which one the window shows: the device's choice (settings.json chatFrontend), else the
-// manifest's (chatFrontend), else opencode's.
+// Which one the window shows: with opencode 2.6 and later always the own one (opencode's web
+// interface there is Rune, which the window cannot run; 0.36.0 ships 2.6.4). Before, while a
+// device still has 2.5.x: the device's choice (settings.json chatFrontend), else the manifest's
+// (chatFrontend), else opencode's. An unknown version counts as 2.6 – the own view runs on both.
 
 import (
 	"bytes"
@@ -22,8 +24,21 @@ const (
 	frontendOpencode = "opencode"
 )
 
+// opencodeWebUntil: from this version on opencode's own web interface cannot be shown in the window.
+const opencodeWebUntil = "2.6.0"
+
+// opencodeWeb: opencode's own web interface can be shown – an installed opencode before 2.6.
+func (a *appServer) opencodeWeb() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.status != nil && a.status.CLI.Installed != "" && compareVersions(a.status.CLI.Installed, opencodeWebUntil) < 0
+}
+
 // chatFrontend: "eigen" or "opencode".
 func (a *appServer) chatFrontend() string {
+	if !a.opencodeWeb() {
+		return frontendOwn
+	}
 	if f := a.base.loadSettings().ChatFrontend; f == frontendOwn || f == frontendOpencode {
 		return f
 	}
