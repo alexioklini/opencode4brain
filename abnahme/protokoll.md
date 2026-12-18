@@ -787,3 +787,13 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 220 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
 | 2026-12-18 | 220 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
 | 2026-12-18 | 220 | mac-test | loeschen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 220 | win-test | update-220 | 1/1 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Fenster »Stand 220 · Beta«, Plugin opencode4brain-0.33.2 |
+| 2026-12-18 | 220 | win-test | themes-nachpruefung | 10/10 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | Graphit→Klar→Dunkel schnell = Klar dunkel in Einstellungen und Chat; Violett/Petrol Seitenleiste ganz; Petrol dunkel Badges lesbar; Graphit »Strg ↵« leer lesbar; zurück auf Brain hell |
+| 2026-12-18 | 220 | win-test | websuche | 2/2 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | keine englische OpenCode-Abfrage mehr; Graz mit Quellen; PII-Prüfung vor Suche (»Hans Peter Wimmer Graz« ganz); FUND: Treffer zur echten Person, Suchanfrage ging offenbar im Klartext hinaus |
+| 2026-12-18 | 220 | win-test | skills-wissen-kurz | 5/5 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | skill-aus-von-anfang-rhapsody im 1. Lauf Zeitlimit (45 Aufrufe, 3 Fehlversuche), Wiederholung ok |
+| 2026-12-18 | 220 | win-test | uebersetzungen-kurz | 8/8 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | neuer Treiber: Dateidialog ok |
+| 2026-12-18 | 220 | win-test | pii-modus-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | scrolle_zu ok |
+| 2026-12-18 | 220 | win-test | wissen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 220 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 220 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-18 | 220 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | scrolle_zu ok |
