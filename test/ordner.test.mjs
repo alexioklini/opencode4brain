@@ -153,3 +153,13 @@ test("Brain Setup's lists of the chats stay closed, even where its folder is rea
   assert.match(await open.check("bash", { command: `cat "${brain}/chats/ses_2.json"` }, "ses_1"), /outside/)
   assert.match(await open.check("glob", { pattern: `${brain}/dsgvo/*` }, "ses_1"), /outside/)
 })
+
+test("brain-mail's results are readable, never writable (win-test, Beta 216; the mail lock decides on/off)", () => {
+  const fx = vm.runInNewContext(read("zugang.js") + "\n" + read("rueckfrage.js") + "\n" + read("konfig.js") + "\n" + read("ordner.js") +
+    "\n({ ordFixed })", { Buffer, console }).ordFixed
+  const win = fx({ env: { LOCALAPPDATA: "C:/Users/admin/AppData/Local" }, home: "C:/Users/admin", tmp: "C:/Temp", windows: true })
+  assert.ok(win.read.includes("C:/Users/admin/AppData/Local/opencode4brain/mail"))
+  const mac = fx({ env: {}, home: "/Users/a", tmp: "/tmp", windows: false })
+  assert.ok(mac.read.includes("/Users/a/Library/Caches/opencode4brain/mail"))
+  assert.ok(!mac.write.some((d) => d.includes("opencode4brain/mail")) && !win.write.some((d) => d.includes("opencode4brain/mail")))
+})

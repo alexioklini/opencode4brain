@@ -41,11 +41,16 @@ function ordFixed({ env, home, tmp, windows }) {
     `${e.XDG_CONFIG_HOME || h + "/.config"}/opencode`, h + "/.config/opencode",
     `${e.XDG_DATA_HOME || h + "/.local/share"}/opencode`, `${e.XDG_CACHE_HOME || h + "/.cache"}/opencode`,
     e.BRAIN_SETUP_HOME || h + "/.brain-setup",
+    // brain-mail's results (a search writes them there, the model reads them back): whether the
+    // chat may, says the mail lock (postfach.js: refused while the skill is off there) – win-test,
+    // Beta 216: the folder lock refused them although the skill was on
+    h + "/Library/Caches/opencode4brain/mail", `${e.XDG_CACHE_HOME || h + "/.cache"}/opencode4brain/mail`,
   ]
   const write = [tmp, "/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"]
   if (windows) {
     for (const name of ["APPDATA", "LOCALAPPDATA"]) if (e[name]) read.push(e[name] + "/opencode")
     if (e.LOCALAPPDATA) read.push(e.LOCALAPPDATA + "/Programs")
+    read.push((e.LOCALAPPDATA || h + "/AppData/Local") + "/opencode4brain/mail")
     const root = (e.SystemDrive || "C:") + "/"
     read.push(e.SystemRoot || e.windir || root + "Windows", e.ProgramFiles || root + "Program Files",
       e["ProgramFiles(x86)"] || root + "Program Files (x86)", e.ProgramData || e.PROGRAMDATA || root + "ProgramData")
