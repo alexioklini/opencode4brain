@@ -22,7 +22,12 @@ import (
 
 // appleStandIns: the names in /usr/bin that only stand in for the developer tools and that a
 // chat may call; python3 is handled on its own.
-var appleStandIns = []string{"git", "pip3", "xcrun", "make", "cc", "c++", "gcc", "g++", "clang", "clang++"}
+// strings and the binary tools came later (mac-test, beta 213: `unzip -p … | strings` opened the
+// window, which then hid the app's own buttons).
+var appleStandIns = []string{"git", "pip3", "xcrun", "make", "cc", "c++", "gcc", "g++", "clang", "clang++",
+	"strings", "nm", "otool", "objdump", "size", "strip", "lipo", "ar", "as", "ld", "ranlib", "libtool",
+	"install_name_tool", "dwarfdump", "dsymutil", "lldb", "gdb", "cpp", "m4", "flex", "lex", "bison", "yacc",
+	"gperf", "ctags", "indent", "unifdef", "gcov", "swift", "swiftc", "xcodebuild"}
 
 // appleSystemPath: the search path a program started by launchd has (brain-setup, and so the
 // service), with /usr/local/bin before it as in a terminal.

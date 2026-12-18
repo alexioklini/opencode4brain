@@ -202,8 +202,9 @@
     if (m.type === 'idle') {
       // »Überspringen« of a question ends the step (opencode: interrupted) – no »Abgebrochen« for it
       if (m.outcome === 'interrupted' && afterSkip(m)) return '';
+      var withheld = m.outcome === 'interrupted' ? '' : blockedNote(m);
       return '<div class="cv-note' + (m.outcome === 'interrupted' ? '' : ' cv-bad') + '">' +
-        (m.outcome === 'interrupted' ? 'Abgebrochen' : 'Die Antwort konnte nicht fertig werden') + '</div>';
+        esc(m.outcome === 'interrupted' ? 'Abgebrochen' : withheld || 'Die Antwort konnte nicht fertig werden') + '</div>';
     }
     var out = '';
     (m.content || []).forEach(function (p, i) { out += partHtml(m, p, i); });
@@ -240,6 +241,21 @@
     }
     return false;
   }
+
+  // A task the security check withheld (sicherheit.js): its sentence instead of the bare failure
+  function blockedNote(m) {
+    if (typeof secBlockedText !== 'function') return '';
+    for (var i = S.order.indexOf(m.id) - 1; i >= 0; i--) {
+      var u = S.msgs[S.order[i]];
+      if (u && u.type === 'user') return secBlockedText(S.id, (u.time && (u.time.created || u.time.start)) || 0);
+    }
+    return '';
+  }
+  // the failure notes drawn anew once the block of a task is known (sicherheit.js)
+  window.cvRefreshNotes = function (id) {
+    if (!S || S.id !== id) return;
+    S.order.forEach(function (k) { var m = S.msgs[k]; if (m && m.type === 'idle' && S.els[k]) place(m); });
+  };
 
   function errorText(e) {
     var t = typeof e === 'string' ? e : (e && (e.message || (e.data && e.data.message))) || '';

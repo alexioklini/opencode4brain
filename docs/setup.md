@@ -291,7 +291,10 @@ ebenso von `python3` aus Befehlen des Chats (zsh des Dienstes), keine von git. o
 selbst ruft git nur für einen Chat-Ordner in einem Git-Projekt (`.git` darüber; dann
 Worktree-Erkennung, Versionsverwaltung und Snapshots); es nimmt dafür das git der Werkzeuge
 und sonst das `git` im Suchpfad – ohne Werkzeuge also den Stellvertreter. Auch Skripte rufen git
-(`doc2md.py`: steht der Ablageordner in einem Git-Projekt?).
+(`doc2md.py`: steht der Ablageordner in einem Git-Projekt?). Seit 0.35.28 bekommen auch
+`strings`, `nm`, `otool`, `objdump`, `lldb`, `swift`, `xcodebuild` und die übrigen
+Binärwerkzeuge einen Platzhalter (mac-test, Beta 213: `unzip -p … | strings` öffnete das Fenster,
+das danach die Knöpfe der App verdeckte).
 
 **Was brain-setup tut.** Ob die Werkzeuge da sind, prüft der Lauf ohne etwas zu starten: ein
 `usr/bin/git` im mit `xcode-select` gewählten Ordner (`/var/db/xcode_select_link`), in

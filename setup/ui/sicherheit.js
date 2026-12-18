@@ -8,7 +8,23 @@
 'use strict';
 
 // counts: per chat {rueckfragen, gesperrt, hinweise}, once loaded; view: the open dialog {chatID, st, view}.
-var secState = { counts: {}, loading: {}, view: null, asked: {} };
+var secState = { counts: {}, loading: {}, view: null, asked: {}, blocked: {} };
+
+// A withheld task: the chat shows its clear sentence instead of »Die Antwort konnte nicht fertig
+// werden« (win-test, Beta 213). Kept per chat: the newest block of a task with its time.
+function secNoteBlock(chatID, e) {
+  if (!e || e.kind !== 'sperre' || e.lock !== 'auftrag' || !e.meldung) return false;
+  var at = Date.parse(e.at) || Date.now(), old = secState.blocked[chatID];
+  if (old && old.at > at) return false;
+  secState.blocked[chatID] = { text: String(e.meldung), at: at };
+  return true;
+}
+
+// The sentence of a task withheld since `since` (ms; the user's message), else ''.
+function secBlockedText(chatID, since) {
+  var b = secState.blocked[chatID];
+  return b && since && b.at >= since - 5000 ? b.text : '';
+}
 // Questions of the chat still waiting for the user (request id → true): the Sicherheit button pulses
 // while one is open and the chat waits – the whole run of check, question and answer (operator, 2026-12-18).
 // Per chat and kind ("befehl", "pii"): {n, shown, since, start, end, safety} – kept outside the
@@ -42,6 +58,7 @@ function secCountsFrom(chatID, entries) {
       if (!seen[key]) { seen[key] = true; c.rueckfragen++; }
     }
     if (e && e.kind === 'sperre') c.gesperrt++;
+    secNoteBlock(chatID, e);
     if (secHint(e)) c.hinweise++;
   });
   var answered = {}, open = {};
@@ -58,6 +75,7 @@ function secLoad(chatID) {
     return res.entries || [];
   }).then(function (entries) {
     secCountsFrom(chatID, entries);
+    if (secState.blocked[chatID] && typeof cvRefreshNotes === 'function') cvRefreshNotes(chatID);
     return entries;
   }).catch(function () { return null; }).then(function (entries) {
     delete secState.loading[chatID];
@@ -102,6 +120,7 @@ function secEvent(data) {
   }
   // a hint or a block the user should read now, wherever they are
   if (data.entry.meldung && typeof toast === 'function') toast(String(data.entry.meldung), 9000);
+  if (secNoteBlock(chatID, data.entry) && typeof cvRefreshNotes === 'function') cvRefreshNotes(chatID);
   var asked = secState.asked[chatID] || (secState.asked[chatID] = {});
   // the chat's state (»waits for you«) comes with the list: asked anew so the button may pulse at once
   if (data.entry.kind === 'rueckfrage' && data.entry.request) { asked[data.entry.request] = true; if (typeof loadChats === 'function') loadChats(); }

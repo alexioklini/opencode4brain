@@ -126,3 +126,16 @@ test("hints and blocks of the task and content check: rows, counts, label, notic
   assert.equal(ui.secState.counts.ses_2.hinweise, 3)
   assert.deepEqual(toasts, ["Hinweis zu Ihrem Auftrag: er verlangt, Sicherheitsregeln zu umgehen."])
 })
+
+test("a withheld task gives the chat its sentence, only for the message it followed (win-test, Beta 213)", () => {
+  const { ui } = load()
+  const at = Date.parse("2026-12-18T15:00:10Z")
+  ui.secCountsFrom("ses_1", [
+    { kind: "sperre", lock: "auftrag", meldung: "Dieser Auftrag enthält gefährliche Inhalte und wird so nicht ausgeführt: zielt auf Passwörter.", at: "2026-12-18T15:00:10Z" },
+    { kind: "sperre", lock: "befehl", meldung: "anders", at: "2026-12-18T15:00:20Z" },
+  ])
+  assert.match(ui.secBlockedText("ses_1", at - 3000), /^Dieser Auftrag enthält/)
+  assert.equal(ui.secBlockedText("ses_1", at + 60000), "", "a later message: not this block")
+  assert.equal(ui.secBlockedText("ses_1", 0), "")
+  assert.equal(ui.secBlockedText("ses_2", at), "")
+})
