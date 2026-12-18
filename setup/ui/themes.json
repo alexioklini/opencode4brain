@@ -1,0 +1,10 @@
+[
+  {"id": "brain", "name": "Brain"},
+  {"id": "warm", "name": "Warm"},
+  {"id": "klar", "name": "Klar"},
+  {"id": "fluent", "name": "Fluent"},
+  {"id": "violett", "name": "Violett"},
+  {"id": "petrol", "name": "Petrol"},
+  {"id": "rund", "name": "Rund"},
+  {"id": "graphit", "name": "Graphit"}
+]

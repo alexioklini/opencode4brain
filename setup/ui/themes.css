@@ -1,0 +1,283 @@
+/* themes.css: the look of Brain Agent – every colour, font, rounding and chat shape as a variable
+   (»token«), one block per theme and light/dark. Loaded first by the window (index.html) and the chat
+   view (chatview.html); app.css, chatview.css and the views (board.css) only use the variables. A
+   test (test/themes.test.mjs) fails on a fixed colour or font outside this file.
+
+   How it works:
+   - <html data-theme="…" data-scheme="light|dark"> in the window and the chat view. The theme comes
+     from »Einstellungen → Darstellung → Theme« (settings.json »look«, else the manifest's »theme«,
+     else »brain«); the window passes it on with {brain: 'scheme', scheme, theme}.
+   - Per theme: one block [data-theme="x"] with the light colours and everything that does not
+     depend on light/dark (fonts, roundings, chat shape), and one block [data-theme="x"][data-scheme="dark"]
+     inside @media not print with the dark colours (printing is always light).
+   - »brain« is also :root – the look without any attribute.
+   - Every theme sets ALL colour tokens of the brain blocks (light and dark), else the value of the
+     page's own theme shows through (e.g. in the preview pictures in the settings).
+   - Shapes are tokens too (no selectors per theme in the other files): the own message as bubble on
+     the right (--user-justify: flex-end, --user-max: 85 %) or as block over the full width
+     (stretch, 100 %), with an outline instead of a surface (--user: transparent, --user-line);
+     the input as box or pill (--r-input) and as card or tinted surface without line (--input-bg,
+     --input-line, the same for questions: --ask-bg, --ask-line); the send button square-rounded or
+     round (--r-send: 9px or 50 %); links with or without a line (--link-line); the greeting's mark
+     before the text (--hello-mark: none or a string).
+   - A token may use another one (var(--line)): it is resolved where the theme's block applies.
+
+   A new theme: copy the two blocks of »warm« below, change the values, and add an entry to
+   themes.json (id and name). Nothing else – test/themes.test.mjs checks that both blocks are
+   complete. */
+
+/* ── tokens the same for all themes (a theme may set them as well) ── */
+:root {
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --overlay: rgba(20, 20, 19, .45);
+  --shadow-sheet: 0 20px 50px rgba(0, 0, 0, .25);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .18);
+  --shadow-menu: 0 8px 28px rgba(0, 0, 0, .14);
+  --shadow-seg: 0 1px 2px rgba(0, 0, 0, .08);
+  --shadow-knob: 0 1px 2px rgba(0, 0, 0, .2);
+  --shadow-welcome: 0 10px 28px rgba(37, 75, 214, .28);
+  --knob: #ffffff; --progress: #3b82f6;
+  /* the coloured tiles (agents, automations …): from the light colour to the full one */
+  --tile-text: #ffffff; --tile-ring: rgba(255, 255, 255, .12);
+  --violet: #7c3aed; --teal: #0d9488; --slate: #64748b; --amber: #d97706; --cat-default: #94a3b8;
+  --t-brand-from: #4f6ff0; --t-violet-from: #9b6bff; --t-teal-from: #22b8a8; --t-slate-from: #8392a8; --t-amber-from: #f5a524;
+}
+/* old names, kept for the existing rules and the views (board.css) */
+:root, [data-theme] {
+  --brand: var(--accent); --on-brand: var(--on-accent); --brand-soft: var(--accent-soft); --radius: var(--r-card);
+}
+
+/* ═══ Brain (the default): warm and quiet, ink instead of a brand colour ═══ */
+:root, [data-theme="brain"] {
+  color-scheme: light;
+  --bg: #faf9f5; --side: #f3f1ea; --card: #ffffff; --line: #e6e3d9; --text: #1f1e1d; --muted: #75736c; --soft: #f0eee7;
+  --accent: #1f1e1d; --on-accent: #ffffff; --accent-soft: #ebe9e1; --link: #2b6cc4;
+  --user: #ebe9e1; --user-text: #1f1e1d; --sel: #e7e5dc; --sel-text: #1f1e1d; --hover: rgba(31, 30, 29, .05); --code-bg: #f3f1ea;
+  --ok: #2e8a4f; --ok-soft: #e4f1e7; --warn: #a8620d; --warn-soft: #f8ecdb;
+  --err: #c4392d; --err-soft: #fbe9e6; --info: #2b6cc4; --info-soft: #e6eefa;
+  --shadow: 0 1px 2px rgba(31, 30, 29, .05), 0 1px 3px rgba(31, 30, 29, .06);
+  --input-shadow: 0 1px 2px rgba(31, 30, 29, .05), 0 1px 3px rgba(31, 30, 29, .06);
+  /* fonts */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-answer: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; --answer-size: 15px;
+  --font-hello: Georgia, "Times New Roman", serif; --hello-size: 22px; --hello-color: #75736c; --hello-mark: none;
+  /* form */
+  --r-btn: 8px; --r-card: 12px; --r-input: 18px; --r-msg: 16px; --r-send: 9px;
+  --chat-width: 760px; --side-w: 286px;
+  /* the chat's shape: the own message as bubble on the right, links without a line, input and
+     questions on a card with a line */
+  --user-justify: flex-end; --user-max: 85%; --user-width: auto; --user-line: transparent; --link-line: none;
+  --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
+}
+@media not print {
+  :root[data-scheme="dark"], [data-theme="brain"][data-scheme="dark"] {
+    color-scheme: dark;
+    --bg: #1f1e1d; --side: #262624; --card: #2a2a28; --line: #383734; --text: #e9e7df; --muted: #9d9b93; --soft: #30302e;
+    --accent: #e9e7df; --on-accent: #1f1e1d; --accent-soft: #383835; --link: #6aa6ee;
+    --user: #383835; --user-text: #e9e7df; --sel: #383835; --sel-text: #f2f0e9; --hover: rgba(240, 238, 230, .05); --code-bg: #262624;
+    --ok: #5cc27e; --ok-soft: #1e3326; --warn: #e0a04a; --warn-soft: #3a2d18;
+    --err: #ec7a6c; --err-soft: #3d211d; --info: #6aa6ee; --info-soft: #1d2a3b;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4); --input-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+    --hello-color: #9d9b93;
+  }
+}
+
+/* ═══ The following themes are PROVISIONAL – values from the design draft (themes-mockup.html, measured
+       18.12.2026). Tokens the draft does not have are derived from its values (accent-soft = sel, hover,
+       *-soft, err, info, code-bg = soft). Checked in plan step 5 before they are offered. ═══ */
+
+/* ─── Warm ─── */
+[data-theme="warm"] {
+  color-scheme: light; --bg: #faf9f5; --side: #f5f4ed; --card: #ffffff; --line: #e8e6dc; --text: #141413;
+  --muted: #71706a; --soft: #f0eee6; --accent: #b4502c; --on-accent: #ffffff; --accent-soft: #e8e6dc; --link: #141413;
+  --user: #f0eee6; --user-text: #141413; --sel: #e8e6dc; --sel-text: #141413; --hover: rgba(20, 20, 19, .05);
+  --code-bg: #f0eee6; --ok: #3c7d4e; --ok-soft: #e3eae1; --warn: #9a5910; --warn-soft: #f5e8d3; --err: #c4392d;
+  --err-soft: #f4e2dd; --info: #141413; --info-soft: #dededa; --shadow: 0 1px 2px 0 rgba(0,0,0,.05);
+  --input-shadow: 0 4px 20px rgba(0,0,0,.035), 0 0 0 1px rgba(0,0,0,.06); --hello-color: #141413;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-answer: "Source Serif 4", "Iowan Old Style", Georgia, serif; --font-hello: "Source Serif 4", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 16px; --hello-size: 26px;
+  --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 14px; --r-msg: 12px; --r-send: 10px; --chat-width: 768px;
+  --side-w: 288px; --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
+  --link-line: underline; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card);
+  --ask-line: var(--line);
+}
+@media not print {
+  [data-theme="warm"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #262624; --side: #1f1e1d; --card: #30302e; --line: #3e3e38; --text: #faf9f5;
+    --muted: #a6a39a; --soft: #30302e; --accent: #db7e5f; --on-accent: #1f1e1d; --accent-soft: #3a3a36; --link: #faf9f5;
+    --user: #141413; --user-text: #faf9f5; --sel: #3a3a36; --sel-text: #faf9f5; --hover: rgba(250, 249, 245, .05);
+    --code-bg: #30302e; --ok: #6cc488; --ok-soft: #2e3930; --warn: #e3a457; --warn-soft: #3b2e1c; --err: #ec7a6c;
+    --err-soft: #3e302d; --info: #faf9f5; --info-soft: #3f3f3d; --shadow: 0 1px 2px 0 rgba(0,0,0,.05);
+    --input-shadow: 0 4px 20px rgba(0,0,0,.035), 0 0 0 1px rgba(0,0,0,.06); --hello-color: #faf9f5;
+  }
+}
+
+/* ─── Klar ─── */
+[data-theme="klar"] {
+  color-scheme: light; --bg: #ffffff; --side: #f9f9f9; --card: #ffffff; --line: #e6e6e6; --text: #0d0d0d;
+  --muted: #5d5d5d; --soft: #f3f3f3; --accent: #181818; --on-accent: #ffffff; --accent-soft: #ededed; --link: #0169cc;
+  --user: #f3f3f3; --user-text: #0d0d0d; --sel: #ededed; --sel-text: #0d0d0d; --hover: rgba(13, 13, 13, .05);
+  --code-bg: #f3f3f3; --ok: #008737; --ok-soft: #e0f1e7; --warn: #b9480d; --warn-soft: #fdf0e6; --err: #c4392d;
+  --err-soft: #f8e7e6; --info: #0169cc; --info-soft: #e1edf9; --shadow: 0 1px 3px rgba(0,0,0,.06);
+  --input-shadow: 0 0 0 1px #0000000a, 0 2px 8px 0 #0000000a, 0 4px 80px 8px #00000006; --hello-color: #0d0d0d;
+  --font: "Inter", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-answer: "Inter", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-hello: "Inter", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
+  --hello-mark: none; --r-btn: 999px; --r-card: 16px; --r-input: 28px; --r-msg: 18px; --r-send: 50%;
+  --chat-width: 768px; --side-w: 260px; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
+  --user-line: transparent; --link-line: none; --input-bg: var(--card); --input-line: var(--line);
+  --ask-bg: var(--card); --ask-line: var(--line);
+}
+@media not print {
+  [data-theme="klar"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #212121; --side: #181818; --card: #303030; --line: #424242; --text: #ffffff;
+    --muted: #afafaf; --soft: #2f2f2f; --accent: #f3f3f3; --on-accent: #0d0d0d; --accent-soft: #2f2f2f; --link: #339cff;
+    --user: #303030; --user-text: #ffffff; --sel: #2f2f2f; --sel-text: #ffffff; --hover: rgba(255, 255, 255, .05);
+    --code-bg: #2f2f2f; --ok: #19c37d; --ok-soft: #20342c; --warn: #f0a454; --warn-soft: #3a2c1a; --err: #ec7a6c;
+    --err-soft: #392c2a; --info: #339cff; --info-soft: #23303c; --shadow: 0 1px 3px rgba(0,0,0,.06);
+    --input-shadow: 0 0 0 1px #0000000a, 0 2px 8px 0 #0000000a, 0 4px 80px 8px #00000006; --hello-color: #ffffff;
+  }
+}
+
+/* ─── Fluent ─── */
+[data-theme="fluent"] {
+  color-scheme: light; --bg: #f7f4f0; --side: #efebe6; --card: #ffffff; --line: #e0e0e0; --text: #242424;
+  --muted: #616161; --soft: #f5f5f5; --accent: #0f6cbd; --on-accent: #ffffff; --accent-soft: #ebebeb; --link: #115ea3;
+  --user: #ebf3fc; --user-text: #242424; --sel: #ebebeb; --sel-text: #242424; --hover: rgba(36, 36, 36, .05);
+  --code-bg: #f5f5f5; --ok: #0e700e; --ok-soft: #dbe4d5; --warn: #bc4b09; --warn-soft: #fff9f5; --err: #c4392d;
+  --err-soft: #f1ded9; --info: #115ea3; --info-soft: #dbe2e7;
+  --shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 4px rgba(0,0,0,.14);
+  --input-shadow: 0 0 2px rgba(0,0,0,.12), 0 8px 16px rgba(0,0,0,.14); --hello-color: #242424;
+  --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Selawik", -apple-system, system-ui, sans-serif;
+  --font-answer: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Selawik", -apple-system, system-ui, sans-serif;
+  --font-hello: "Segoe UI Variable Display", "Segoe UI", "Selawik", -apple-system, system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace; --answer-size: 15px;
+  --hello-size: 26px; --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 24px; --r-msg: 20px; --r-send: 50%;
+  --chat-width: 720px; --side-w: 280px; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
+  --user-line: transparent; --link-line: none; --input-bg: var(--card); --input-line: var(--line);
+  --ask-bg: var(--card); --ask-line: var(--line);
+}
+@media not print {
+  [data-theme="fluent"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #1f1f1f; --side: #141414; --card: #292929; --line: #525252; --text: #ffffff;
+    --muted: #adadad; --soft: #333333; --accent: #1173cd; --on-accent: #ffffff; --accent-soft: #383838; --link: #479ef5;
+    --user: #082338; --user-text: #ffffff; --sel: #383838; --sel-text: #ffffff; --hover: rgba(255, 255, 255, .05);
+    --code-bg: #333333; --ok: #54b054; --ok-soft: #253025; --warn: #faa06b; --warn-soft: #4a1e04; --err: #ec7a6c;
+    --err-soft: #382a28; --info: #479ef5; --info-soft: #242e39;
+    --shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 4px rgba(0,0,0,.14);
+    --input-shadow: 0 0 2px rgba(0,0,0,.12), 0 8px 16px rgba(0,0,0,.14); --hello-color: #ffffff;
+  }
+}
+
+/* ─── Violett ─── */
+[data-theme="violett"] {
+  color-scheme: light; --bg: #ffffff; --side: #fafbff; --card: #ffffff; --line: #e9eafc; --text: #0b0b0b;
+  --muted: #707070; --soft: #f5f6fe; --accent: #6439ed; --on-accent: #ffffff; --accent-soft: #dddefb; --link: #6439ed;
+  --user: #e9eafc; --user-text: #0b0b0b; --sel: #dddefb; --sel-text: #0b0b0b; --hover: rgba(11, 11, 11, .05);
+  --code-bg: #f5f6fe; --ok: #1e8663; --ok-soft: #e4f0ec; --warn: #a26000; --warn-soft: #fff4e0; --err: #c4392d;
+  --err-soft: #f8e7e6; --info: #6439ed; --info-soft: #ece7fd; --shadow: 0 1px 4px 0 rgba(0,0,0,.05);
+  --input-shadow: 0 1px 4px 0 rgba(0,0,0,.05); --hello-color: #0b0b0b;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-answer: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-hello: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
+  --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 16px; --r-msg: 16px; --r-send: 50%; --chat-width: 720px;
+  --side-w: 250px; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: transparent;
+  --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
+}
+@media not print {
+  [data-theme="violett"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #141414; --side: #060606; --card: #191919; --line: #292929; --text: #f6f6f6;
+    --muted: #949494; --soft: #292929; --accent: #6d4aff; --on-accent: #ffffff; --accent-soft: #3f3f3f; --link: #a4a1f7;
+    --user: #3f3f3f; --user-text: #f6f6f6; --sel: #3f3f3f; --sel-text: #f6f6f6; --hover: rgba(246, 246, 246, .05);
+    --code-bg: #292929; --ok: #1ea885; --ok-soft: #152622; --warn: #ff9900; --warn-soft: #2e2410; --err: #ec7a6c;
+    --err-soft: #2e201f; --info: #a4a1f7; --info-soft: #25252f; --shadow: 0 1px 4px 0 rgba(0,0,0,.05);
+    --input-shadow: 0 1px 4px 0 rgba(0,0,0,.05); --hello-color: #f6f6f6;
+  }
+}
+
+/* ─── Petrol ─── */
+[data-theme="petrol"] {
+  color-scheme: light; --bg: #fbfbfb; --side: #f3f4f4; --card: #ffffff; --line: #dee2e3; --text: #0b2833;
+  --muted: #475d65; --soft: #edf3f3; --accent: #016a71; --on-accent: #fbfbfb; --accent-soft: #e4eeef; --link: #016a71;
+  --user: transparent; --user-text: #0b2833; --sel: #e4eeef; --sel-text: #0b2833; --hover: rgba(11, 40, 51, .05);
+  --code-bg: #edf3f3; --ok: #018189; --ok-soft: #ddeced; --warn: #a0560b; --warn-soft: #fbf1e4; --err: #c4392d;
+  --err-soft: #f4e4e2; --info: #016a71; --info-soft: #ddeaea;
+  --shadow: 0 0 0 1px rgba(11,40,51,.05), 0 1px 0 0 rgba(11,40,51,.01);
+  --input-shadow: 0 0 0 1px rgba(11,40,51,.08), 0 1px 0 0 rgba(11,40,51,.02); --hello-color: #0b2833;
+  --font: "Instrument Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-answer: "Newsreader", "Source Serif 4", Georgia, serif; --font-hello: "Newsreader", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
+  --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 16px; --r-msg: 16px; --r-send: 50%; --chat-width: 768px;
+  --side-w: 240px; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: var(--line);
+  --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
+}
+@media not print {
+  [data-theme="petrol"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #15171b; --side: #101216; --card: #1b1d21; --line: #313337; --text: #dbdee3;
+    --muted: #96989d; --soft: #212327; --accent: #4e99a3; --on-accent: #15171b; --accent-soft: #2d2f33; --link: #4e99a3;
+    --user: transparent; --user-text: #dbdee3; --sel: #2d2f33; --sel-text: #dbdee3; --hover: rgba(219, 222, 227, .05);
+    --code-bg: #212327; --ok: #64a6af; --ok-soft: #1e282d; --warn: #e0a55a; --warn-soft: #33291b; --err: #ec7a6c;
+    --err-soft: #2f2325; --info: #4e99a3; --info-soft: #1c272b;
+    --shadow: 0 0 0 1px rgba(11,40,51,.05), 0 1px 0 0 rgba(11,40,51,.01);
+    --input-shadow: 0 0 0 1px rgba(11,40,51,.08), 0 1px 0 0 rgba(11,40,51,.02); --hello-color: #dbdee3;
+  }
+}
+
+/* ─── Rund ─── */
+[data-theme="rund"] {
+  color-scheme: light; --bg: #ffffff; --side: #f0f4f9; --card: #f8fafd; --line: #c4c7c5; --text: #1f1f1f;
+  --muted: #444746; --soft: #e9eef6; --accent: #0b57d0; --on-accent: #ffffff; --accent-soft: #d3e3fd; --link: #0b57d0;
+  --user: #e9eef6; --user-text: #1f1f1f; --sel: #d3e3fd; --sel-text: #1f1f1f; --hover: rgba(31, 31, 31, .05);
+  --code-bg: #e9eef6; --ok: #006c35; --ok-soft: #e0ede7; --warn: #96490a; --warn-soft: #fdf0e4; --err: #c4392d;
+  --err-soft: #f8e7e6; --info: #0b57d0; --info-soft: #e2ebf9; --shadow: none; --input-shadow: none;
+  --hello-color: #1f1f1f; --font: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-answer: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-hello: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
+  --hello-mark: none; --r-btn: 999px; --r-card: 16px; --r-input: 28px; --r-msg: 24px 4px 24px 24px; --r-send: 50%;
+  --chat-width: 760px; --side-w: 272px; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
+  --user-line: transparent; --link-line: none; --input-bg: var(--soft); --input-line: transparent;
+  --ask-bg: var(--soft); --ask-line: transparent;
+}
+@media not print {
+  [data-theme="rund"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #131314; --side: #1e1f20; --card: #1e1f20; --line: #444746; --text: #e3e3e3;
+    --muted: #c4c7c5; --soft: #282a2c; --accent: #a8c7fa; --on-accent: #062e6f; --accent-soft: #1f3760; --link: #a8c7fa;
+    --user: #333537; --user-text: #e3e3e3; --sel: #1f3760; --sel-text: #e3e3e3; --hover: rgba(227, 227, 227, .05);
+    --code-bg: #282a2c; --ok: #80da88; --ok-soft: #202b22; --warn: #ec8c4c; --warn-soft: #3a2414; --err: #ec7a6c;
+    --err-soft: #2d1f1f; --info: #a8c7fa; --info-soft: #252930; --shadow: none; --input-shadow: none;
+    --hello-color: #e3e3e3;
+  }
+}
+
+/* ─── Graphit ─── */
+[data-theme="graphit"] {
+  color-scheme: light; --bg: #ffffff; --side: #f5f5f6; --card: #ffffff; --line: #e4e4e7; --text: #18191a;
+  --muted: #5e6366; --soft: #f1f1f2; --accent: #d63a3a; --on-accent: #ffffff; --accent-soft: #e7e7ea; --link: #0a6fb0;
+  --user: #f1f1f2; --user-text: #18191a; --sel: #e7e7ea; --sel-text: #18191a; --hover: rgba(24, 25, 26, .05);
+  --code-bg: #f1f1f2; --ok: #1a7f4b; --ok-soft: #e4f0e9; --warn: #8a5a00; --warn-soft: #fff4d6; --err: #c4392d;
+  --err-soft: #f8e7e6; --info: #0a6fb0; --info-soft: #e2eef6;
+  --shadow: 0 0 0 1px rgba(255,255,255,.06), 0 8px 24px rgba(0,0,0,.35);
+  --input-shadow: 0 0 0 1px rgba(255,255,255,.06); --hello-color: #18191a;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-answer: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-hello: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; --answer-size: 15px; --hello-size: 26px;
+  --hello-mark: none; --r-btn: 6px; --r-card: 8px; --r-input: 10px; --r-msg: 8px; --r-send: 6px; --chat-width: 760px;
+  --side-w: 220px; --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
+  --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
+}
+@media not print {
+  [data-theme="graphit"][data-scheme="dark"] {
+    color-scheme: dark; --bg: #18191a; --side: #101111; --card: #1e1f21; --line: #242728; --text: #f4f4f6;
+    --muted: #9c9c9d; --soft: #242728; --accent: #ff6363; --on-accent: #101111; --accent-soft: #2b2d2f; --link: #56c2ff;
+    --user: #313133; --user-text: #f4f4f6; --sel: #2b2d2f; --sel-text: #f4f4f6; --hover: rgba(244, 244, 246, .05);
+    --code-bg: #242728; --ok: #59d499; --ok-soft: #202f29; --warn: #ffc533; --warn-soft: #3b331e; --err: #ec7a6c;
+    --err-soft: #312524; --info: #56c2ff; --info-soft: #1f2d35;
+    --shadow: 0 0 0 1px rgba(255,255,255,.06), 0 8px 24px rgba(0,0,0,.35);
+    --input-shadow: 0 0 0 1px rgba(255,255,255,.06); --hello-color: #f4f4f6;
+  }
+}

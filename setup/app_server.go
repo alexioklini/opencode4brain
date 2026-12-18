@@ -111,6 +111,7 @@ func (a *appServer) page(w http.ResponseWriter, r *http.Request) {
 	set := a.base.loadSettings()
 	data = bytes.ReplaceAll(data, []byte("{{THEME}}"), []byte(set.theme()))
 	data = bytes.ReplaceAll(data, []byte("{{THINKING}}"), []byte(set.thinkingMode()))
+	data = bytes.ReplaceAll(data, []byte("{{LOOK}}"), []byte(htmlEscape(a.look())))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(data)
@@ -512,6 +513,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		case "chat/titles":
 			// Titles of chats for the remembered PII decisions (ui/pii.js): ids separated by commas.
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
+		case "look":
+			// The theme (look.go): the one shown, the preset, whether it is the own choice, the list.
+			answer(w, 200, a.lookView())
 		case "chat":
 			// Where the chat on the right is shown.
 			answer(w, 200, map[string]any{"base": a.proxy.origin(), "key": a.proxy.serverKey(), "frontend": a.chatFrontend(), "choice": a.opencodeWeb()})
@@ -630,6 +634,20 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]string{"theme": set.theme()})
+		return
+	case "look":
+		// The theme (look.go): the user's own choice, as light/dark; "" = the preset again.
+		if req.What != "" && !knownLook(req.What) {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		set := a.base.loadSettings()
+		set.Look = req.What
+		if err := a.base.saveSettings(set); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		answer(w, 200, a.lookView())
 		return
 	case "cleanup", "chat/behalten", "chat/opened", "bin", "bin/restore", "bin/delete":
 		// Chats aufräumen and the wastebasket (aufraeumen.go): the user's own choice, no key.

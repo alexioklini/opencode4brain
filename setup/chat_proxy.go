@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,9 @@ func newChatProxy(a *appServer) (*chatProxy, error) {
 func (p *chatProxy) host() string   { return "127.0.0.1:" + strconv.Itoa(p.port) }
 func (p *chatProxy) origin() string { return "http://" + p.host() }
 
+// fontPath: a font of the themes below ui/fonts/ – a folder and a file, nothing else.
+var fontPath = regexp.MustCompile(`^[a-z0-9-]+/[A-Za-z0-9._-]+\.(woff2|ttf)$`)
+
 // serverKey: how opencode's interface names its server in addresses (/server/<key>/session/…).
 func (p *chatProxy) serverKey() string {
 	return base64.RawURLEncoding.EncodeToString([]byte(p.origin()))
@@ -83,6 +87,15 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.page(w, 403, "Bitte den Chat aus dem Brain-Agent-Fenster öffnen.")
 		return
 	}
+	// the themes' fonts (ui/fonts/<family>/<file>, fonts.css)
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/__brain/fonts/"); ok {
+		if !fontPath.MatchString(rest) {
+			http.Error(w, "unbekannt", 404)
+			return
+		}
+		p.chatAsset(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/__brain/board":
 		// a view in place of its block (board_inline.go, way A)
@@ -92,7 +105,7 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// the app's own chat view (chat_frontend.go)
 		p.chatPage(w, r)
 		return
-	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js":
+	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js", "/__brain/themes.css", "/__brain/fonts.css":
 		p.chatAsset(w, r)
 		return
 	case "/__brain/board.js", "/__brain/board.css":

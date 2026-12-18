@@ -68,10 +68,12 @@ func (p *chatProxy) chatPage(w http.ResponseWriter, r *http.Request) {
 		"order":    json.RawMessage(order),
 		"thinking": set.thinkingMode(),
 		"scheme":   scheme,
+		"look":     p.a.look(),
 	})
 	// </script> cannot occur in JSON from json.Marshal (it writes < as <)
 	data = bytes.ReplaceAll(data, []byte("{{CONFIG}}"), conf)
 	data = bytes.ReplaceAll(data, []byte("{{SCHEME}}"), []byte(htmlEscape(scheme)))
+	data = bytes.ReplaceAll(data, []byte("{{LOOK}}"), []byte(htmlEscape(p.a.look())))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors http://127.0.0.1:*")
@@ -86,9 +88,21 @@ func (p *chatProxy) chatAsset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unbekannt", 404)
 		return
 	}
-	if strings.HasSuffix(name, ".css") {
+	switch {
+	case strings.HasSuffix(name, ".css"):
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	} else {
+	case strings.HasSuffix(name, ".woff2"):
+		// the themes' fonts (ui/fonts.css): they do not change within a version
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Header().Set("Cache-Control", "max-age=86400")
+		w.Write(data)
+		return
+	case strings.HasSuffix(name, ".ttf"):
+		w.Header().Set("Content-Type", "font/ttf")
+		w.Header().Set("Cache-Control", "max-age=86400")
+		w.Write(data)
+		return
+	default:
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	}
 	w.Header().Set("Cache-Control", "no-store")

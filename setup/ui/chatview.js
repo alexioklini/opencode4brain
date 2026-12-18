@@ -1164,6 +1164,8 @@
     var dark = p === 'dark' || (p !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
   }
+  // the theme (themes.css): as the window has it
+  function applyLook(t) { if (/^[a-z0-9-]{1,40}$/.test(String(t || ''))) document.documentElement.setAttribute('data-theme', t); }
   if (window.matchMedia) {
     var q = matchMedia('(prefers-color-scheme: dark)');
     if (q.addEventListener) q.addEventListener('change', function () { applyScheme(CONF.scheme); });
@@ -1172,7 +1174,7 @@
     if (ev.origin !== PARENT || !ev.data) return;
     var d = ev.data;
     if (d.brain === 'open' && d.session) { openSession(String(d.session)); if (d.focus) input.focus(); }
-    else if (d.brain === 'scheme' && /^(system|light|dark|auto)$/.test(d.scheme)) { CONF.scheme = d.scheme === 'system' ? 'auto' : d.scheme; applyScheme(CONF.scheme); }
+    else if (d.brain === 'scheme' && /^(system|light|dark|auto)$/.test(d.scheme)) { CONF.scheme = d.scheme === 'system' ? 'auto' : d.scheme; applyScheme(CONF.scheme); if (d.theme) applyLook(d.theme); }
     else if (d.brain === 'thinking') {
       thinking = d.show ? (d.current ? 'current' : 'show') : 'hide';
       userOpen = {};

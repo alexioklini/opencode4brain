@@ -985,6 +985,53 @@ PII-Prüfdialog bleiben im Fenster und sind unverändert. Offen vor einer Beta: 
 Fenster (WKWebView, WebView2; bisher Chrome headless), Unter-Agenten, Rückfragen mit mehreren Fragen,
 Ansichten live, Vorschau angehängter Bilder, Eintrag in `neuigkeiten.json`, VM-Abnahme.
 
+**Themes (Plan `docs/plan-themes.md`, Schritte 1–2; noch nicht veröffentlicht).** Das Aussehen von
+Fenster und Chat-Ansicht hängt nur noch an Variablen (»Tokens«): Farben, Schriften, Rundungen,
+Schatten und die Gestalt des Chats. Sie stehen alle in `ui/themes.css`; `app.css`, `chatview.css`,
+die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) nutzen nur
+`var(--…)`. `test/themes.test.mjs` schlägt bei jeder festen Farbe oder Schriftfamilie außerhalb von
+`themes.css` fehl (ausgenommen: Masken-Grafiken in `url(data:…)`/`mask-image`, `@font-face`,
+`embed.css`/`embed.js` für opencodes alte Oberfläche vor 2.6, Zeilen mit `theme-ok`).
+
+- *Auswahl:* `<html data-theme="…" data-scheme="light|dark">` im Fenster (`index.html`, `{{LOOK}}`)
+  und in der Chat-Ansicht (`chatview.html`, dazu `BRAIN_CHAT.look`). »Einstellungen → Darstellung →
+  Theme« zeigt je Theme ein kleines Vorschaubild (es trägt selbst `data-theme`/`data-scheme` und
+  zeigt so die Tokens des Themes) und wirkt sofort; das Fenster gibt das Theme mit
+  `{brain: 'scheme', scheme, theme}` an die Chat-Ansicht weiter (auch beim `ready` einer neu
+  geöffneten). Ansichten (`board.css`) stehen in der Seite und erben die Tokens. Gemerkt je Gerät
+  in `settings.json` unter **`look`** (`theme` heißt dort seit 0.11.6 schon Hell/Dunkel), sonst
+  `theme` des Manifests (wie `chatFrontend`), sonst `brain`; eine unbekannte Kennung zählt als keine
+  Wahl (`look.go`). `GET /api/look` → `{look, preset, own, themes}`, `POST /api/look {what}` (`""` =
+  zurück zur Vorgabe), ohne Admin-Schlüssel.
+- *Liste:* `ui/themes.json` (Kennung und Name, Reihenfolge der Auswahl): `brain` (Vorgabe, der
+  bisherige Stand, pixelgleich), `warm`, `klar`, `fluent`, `violett`, `petrol`, `rund`, `graphit`.
+  Die Namen sind neutral; welches Programm Vorbild war, steht nur im Plan.
+- *Token-Blöcke:* je Theme `[data-theme="x"]` (helle Farben und alles, was nicht von Hell/Dunkel
+  abhängt: Schriften, Rundungen, Chat-Gestalt) und `[data-theme="x"][data-scheme="dark"]` in
+  `@media not print` (gedruckt wird immer hell). `brain` gilt zusätzlich für `:root`. Jedes Theme
+  setzt alle Farb-Tokens der beiden `brain`-Blöcke; der Test prüft das. Alte Namen bleiben als
+  Alias (`--brand` = `--accent`, `--brand-soft` = `--accent-soft`, `--on-brand`, `--radius` = `--r-card`).
+- *Gestalt über Tokens, nicht über Selektoren:* eigene Nachricht als Blase rechts oder als Fläche
+  über die ganze Breite (`--user-justify`, `--user-max`, `--user-width`), mit Umriss statt Fläche
+  (`--user` transparent, `--user-line`), Rundung `--r-msg`; Eingabe als Kasten oder Pille
+  (`--r-input`, `--input-bg`, `--input-line`, `--input-shadow`); Rückfragen-Karten (`--ask-bg`,
+  `--ask-line`); Senden-Knopf eckig gerundet oder rund (`--r-send`); Links mit Unterstrich
+  (`--link-line`); Antwortschrift und -größe (`--font-answer`, `--answer-size`); Begrüßung
+  (`--font-hello`, `--hello-size`, `--hello-color`, `--hello-mark`); Breiten (`--chat-width`, `--side-w`).
+- *Schriften:* freie Schriften (SIL OFL 1.1) liegen unverändert mit ihrer Lizenz in `ui/fonts/<familie>/`
+  und werden in `ui/fonts.css` per `@font-face` erklärt: Inter, Source Serif 4, Newsreader,
+  Instrument Sans, Figtree, Selawik, JetBrains Mono, Geist Mono, Cascadia Code (zusammen ~2 MB im
+  Programm). Der Browser lädt eine Schrift erst, wenn eine Seite sie nutzt – »brain« nutzt keine.
+  Nichts kommt aus dem Netz. Keine Herstellerschriften (Anthropic, OpenAI, Segoe UI wird nur genutzt,
+  wenn das System sie hat; statt Google Sans Figtree). Die Chat-Ansicht holt sie über
+  `/__brain/fonts/<familie>/<datei>` (hinter dem Cookie, nur `.woff2`/`.ttf`).
+- *Ein neues Theme:* (1) in `ui/themes.css` die beiden Blöcke eines vorhandenen Themes (z. B. `warm`)
+  kopieren und die Werte ändern, (2) in `ui/themes.json` Kennung und Namen eintragen. Sonst nichts;
+  braucht es eine neue Schrift, kommt sie mit Lizenz nach `ui/fonts/` und in `fonts.css`. Danach
+  `node --test test/themes.test.mjs`. Die Werte von `warm` … `graphit` stammen aus dem Entwurf
+  `themes-mockup.html` (gemessen 18.12.2026); was er nicht hat (`--accent-soft`, `--hover`, `*-soft`,
+  `--err`, `--info`, `--code-bg`), ist daraus abgeleitet und vor dem Freigeben zu prüfen (Plan Schritt 5).
+
 **PII-Prüfung im Chat (seit 0.12.0).** Der Chat im Fenster lädt keine Plugin-Oberflächen. Bis 0.11.6 hat deshalb im Chat der App
 niemand eine PII-Prüfung übernommen: Neue Funde wurden nach 2 Sekunden ohne Rückfrage gedeckt
 und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App das selbst

@@ -264,7 +264,7 @@ function reviewSheet(x) {
         ? '<ul class="problems">' + colls.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>' : 'keine') + '</span></div>' : '') +
     '</div>' + (shown.prompt || !board ? '<div class="section-title" style="margin-top:12px">Auftrag</div><div class="run-reply">' + esc(shown.prompt || '') + '</div>' : '') +
     (board ? '<div class="section-title" style="margin-top:12px">Vorschau</div><div class="board-host rv-board" id="rv-board"></div>' : '') +
-    (board && d.fetch ? '<div class="section-title" style="margin-top:12px">Programm zum Datenholen</div><pre id="rv-fetch" style="white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:var(--soft);padding:10px 12px;border-radius:8px;max-height:320px;overflow:auto;margin:6px 0 0"></pre>' : '') +
+    (board && d.fetch ? '<div class="section-title" style="margin-top:12px">Programm zum Datenholen</div><pre id="rv-fetch" style="white-space:pre-wrap;font-family:var(--font-mono);font-size:12.5px;background:var(--soft);padding:10px 12px;border-radius:8px;max-height:320px;overflow:auto;margin:6px 0 0"></pre>' : '') +
     '<div class="callout err hidden" id="rv-err"></div></div>' +
     '<div class="sheet-foot"><button class="btn" id="rv-try">' + icon('play') + 'Ausprobieren</button>' +
     '<div class="right"><button class="btn btn-danger" id="rv-no">Zurückgeben …</button><button class="btn btn-primary" id="rv-yes">Freigeben …</button></div></div>', true);
@@ -301,7 +301,7 @@ function approveSheet(x) {
     var fail = function (e) { $('ap-err').innerHTML = problemsHtml(e.message); $('ap-err').classList.remove('hidden'); $('ap-go').disabled = false; };
     var category = $('ap-cat').value;
     var ready = category !== '_new' ? Promise.resolve(category)
-      : rapi('POST', '/manage/categories', { name: $('ap-newcat').value.trim(), color: '#2563eb' }).then(function (res) { return res.id; });
+      : rapi('POST', '/manage/categories', { name: $('ap-newcat').value.trim(), color: '#2563eb' /* theme-ok: the router's colour of a new category, data */ }).then(function (res) { return res.id; });
     ready.then(function (cat) {
       return rapi('POST', '/manage/submissions/' + x.id + '/approve', { category: cat, note: $('ap-note').value.trim() });
     }).then(function () { closeSheet(); toast('Freigegeben.'); loadManage(); loadSubs(); }).catch(fail);

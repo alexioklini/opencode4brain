@@ -287,6 +287,7 @@ function render() {
   if ($('lock')) $('lock').onclick = function () { state.admin = null; state.adminUntil = 0; render(); drawFoot(); };
   if ($('autostart')) bindAdminSwitches();
   if ($('scheme-seg')) bindScheme();
+  if ($('theme-pick')) bindLooks();
   if ($('thinking-seg')) bindThinking();
   if ($('frontend-seg')) bindFrontend();
   if ($('piichat-seg')) bindPiiChat();
@@ -400,7 +401,7 @@ function agentIcon(a, size) {
   var style = 'width:' + size + 'px;height:' + size + 'px';
   if (svg) return '<img class="agent-icon" style="' + style + '" alt="" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">';
   var cat = categoryOf(a);
-  return '<span class="agent-icon initials" style="' + style + ';font-size:' + Math.round(size * 0.38) + 'px;background:' + esc((cat && cat.color) || '#64748b') + '">' + esc(initials(a && a.name)) + '</span>';
+  return '<span class="agent-icon initials" style="' + style + ';font-size:' + Math.round(size * 0.38) + 'px;background:' + esc((cat && cat.color) || 'var(--slate)') + '">' + esc(initials(a && a.name)) + '</span>';
 }
 function matches(text) { var q = state.q.trim().toLowerCase(); return !q || String(text).toLowerCase().indexOf(q) >= 0; }
 function isView(kind, id) { return state.view.kind === kind && (id === undefined || state.view.id === id); }
@@ -982,7 +983,7 @@ function agentsPage() {
     : (state.agentsError ? '<div class="callout warn">' + icon('alert') + '<span>' + esc(state.agentsError) + '</span></div>' : '') +
       (!groups.length ? '<div class="empty-card">' + tile('spark', 'teal') + '<div><b>Noch keine Agenten</b></div></div>'
       : groups.map(function (g) {
-        return '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || '#94a3b8') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') +
+        return '<div class="agent-cat"><span class="cat-dot" style="background:' + esc((g.cat && g.cat.color) || 'var(--cat-default)') + '"></span>' + esc(g.cat ? g.cat.name : 'Weitere') +
           (g.cat && g.cat.description ? ' <span class="muted">– ' + esc(g.cat.description) + '</span>' : '') + '</div>' +
           '<div class="agents">' + g.list.map(agentCard).join('') + '</div>';
       }).join(''));
@@ -1002,7 +1003,7 @@ function agentPage(id) {
   var a = agentDef(id);
   if (!a) return pageHead('Agent', '') + (state.agents === null ? '<div class="loading small"><div class="spinner"></div></div>' : '<div class="callout">Dieser Agent ist nicht mehr freigegeben.</div>');
   var cat = categoryOf(a);
-  var sub = (cat ? '<span class="cat-dot" style="background:' + esc(cat.color || '#94a3b8') + '"></span>' + esc(cat.name) : 'Spezialisierter Agent') + (a.draft ? ' · <span class="pill pill-warn">Testversion</span>' : '');
+  var sub = (cat ? '<span class="cat-dot" style="background:' + esc(cat.color || 'var(--cat-default)') + '"></span>' + esc(cat.name) : 'Spezialisierter Agent') + (a.draft ? ' · <span class="pill pill-warn">Testversion</span>' : '');
   var head = pageHead(esc(a.name), sub, agentActions(a), agentIcon(a, 48));
   if (!startable(a)) {
     var auto = (state.autos || []).filter(function (x) { return x.agent === a.id; })[0];
@@ -1243,15 +1244,53 @@ function applyScheme() {
   document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
   var f = state.frame, frame = $('chat-frame');
   if (f && f.base && f.ready && frame && frame.contentWindow) {
-    frame.contentWindow.postMessage({ brain: 'scheme', scheme: p === 'auto' ? 'system' : p }, f.base);
+    frame.contentWindow.postMessage({ brain: 'scheme', scheme: p === 'auto' ? 'system' : p, theme: lookNow() }, f.base);
   }
+  // the preview pictures of the themes follow light/dark
+  Array.prototype.forEach.call(document.querySelectorAll('.th-pv'), function (pv) { pv.setAttribute('data-scheme', dark ? 'dark' : 'light'); });
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyScheme);
+
+// ---- the theme: colours, fonts and the chat's shape (themes.css, themes.json, look.go) ---------
+// Each theme is a block of tokens in themes.css, chosen by data-theme on <html> – here, in the chat
+// view (passed on with {brain: 'scheme', theme}) and in the preview pictures below.
+var lookState = { list: null, preset: 'brain' };
+function lookNow() { return document.documentElement.getAttribute('data-theme') || 'brain'; }
+function loadLooks() {
+  api('GET', 'look').then(function (res) {
+    lookState.list = res.themes || [];
+    lookState.preset = res.preset || 'brain';
+    if (res.look && res.look !== lookNow()) { document.documentElement.setAttribute('data-theme', res.look); applyScheme(); }
+    if ($('theme-pick')) { $('theme-pick').innerHTML = lookThumbs(); bindLooks(); }
+  }).catch(function () { /* the picker stays empty */ });
+}
+function lookThumbs() {
+  var cur = lookNow(), scheme = document.documentElement.getAttribute('data-scheme') || 'light';
+  return (lookState.list || []).map(function (t) {
+    return '<button type="button" class="th' + (t.id === cur ? ' on' : '') + '" data-look="' + esc(t.id) + '" aria-pressed="' + (t.id === cur) + '">' +
+      '<span class="th-pv" data-theme="' + esc(t.id) + '" data-scheme="' + scheme + '"><span class="th-s"></span>' +
+      '<span class="th-m"><i class="th-u"></i><i class="th-l"></i><i class="th-a"></i></span></span>' +
+      '<span class="th-lbl">' + esc(t.name) + (t.id === lookState.preset ? '<span>Vorgabe</span>' : '') + '</span></button>';
+  }).join('');
+}
+function bindLooks() {
+  Array.prototype.forEach.call(document.querySelectorAll('#theme-pick .th'), function (b) {
+    b.onclick = function () {
+      var id = b.getAttribute('data-look');
+      document.documentElement.setAttribute('data-theme', id);
+      applyScheme();
+      Array.prototype.forEach.call(document.querySelectorAll('#theme-pick .th'), function (x) {
+        x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b));
+      });
+      api('POST', 'look', { what: id }).catch(function () { /* stays for this window */ });
+    };
+  });
+}
 function schemeCard() {
   var p = schemePref(), t = thinkingPref();
   return '<section class="card span2"><h2>Darstellung</h2><div class="seg" id="scheme-seg">' + SCHEMES.map(function (o) {
     return '<button type="button" data-scheme="' + o[0] + '"' + (o[0] === p ? ' class="on"' : '') + '>' + o[1] + '</button>';
-  }).join('') + '</div><h2>Denken im Chat</h2><div class="seg" id="thinking-seg">' + THINKING.map(function (o) {
+  }).join('') + '</div><h2>Theme</h2><div class="theme-pick" id="theme-pick">' + lookThumbs() + '</div><h2>Denken im Chat</h2><div class="seg" id="thinking-seg">' + THINKING.map(function (o) {
     return '<button type="button" data-thinking="' + o[0] + '"' + (o[0] === t ? ' class="on"' : '') + '>' + o[1] + '</button>';
   }).join('') + '</div><div id="frontend-box"' + (state.frame.choice === false ? ' hidden' : '') + '><h2>Chat-Ansicht</h2><div class="seg" id="frontend-seg">' + FRONTENDS.map(function (o) {
     return '<button type="button" data-frontend="' + o[0] + '"' + (o[0] === (state.frame.frontend || 'opencode') ? ' class="on"' : '') + '>' + o[1] + '</button>';
@@ -2590,6 +2629,7 @@ loadConnectors();
 loadBoards();
 previewAtStart();
 loadMe();
+loadLooks();
 api('GET', 'status').then(function (s) { state.status = s; render(); cleanupNotice(s && s.agent); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });

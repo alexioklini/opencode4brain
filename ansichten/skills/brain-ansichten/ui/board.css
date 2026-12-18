@@ -18,7 +18,7 @@
   --bb-c4: color-mix(in srgb, var(--bb-ink) 32%, var(--bb-card));
   --bb-c5: color-mix(in srgb, var(--bb-ink) 18%, var(--bb-card));
   display: flex; flex-direction: column; gap: 12px; color: var(--bb-text);
-  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font: 14px/1.45 var(--font, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
   font-variant-numeric: tabular-nums; min-width: 0;
 }
 html[data-color-scheme="dark"] .bb {
@@ -116,7 +116,7 @@ html[data-color-scheme="dark"] .bb {
 .bb-text p { margin: 0 0 8px; }
 .bb-text p:last-child, .bb-text ul:last-child, .bb-text ol:last-child { margin-bottom: 0; }
 .bb-text ul, .bb-text ol { margin: 0 0 8px; padding-left: 20px; }
-.bb-text code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bb-soft); padding: 1px 4px; border-radius: 4px; }
+.bb-text code { font: 12.5px var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); background: var(--bb-soft); padding: 1px 4px; border-radius: 4px; }
 .bb-md-h { font-weight: 600; margin: 4px 0 6px; }
 
 /* charts */
@@ -134,7 +134,7 @@ html[data-color-scheme="dark"] .bb {
 .bb-sw-l { flex: none; }
 .bb-tip { position: fixed; pointer-events: none; background: var(--text, #1f1e1d); color: var(--card, #ffffff); font-size: 12px;
   padding: 5px 8px; border-radius: 6px; display: none; z-index: 50; white-space: nowrap;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  font-family: var(--font, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif); }
 
 /* filters and inputs */
 .bb-filters { display: flex; gap: 12px 16px; flex-wrap: wrap; align-items: flex-end; }
