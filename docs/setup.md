@@ -1043,6 +1043,13 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   eingebunden; aus der Wurzel des Repos öffnen). Oben wählt eine Leiste Theme und Hell/Dunkel, ein
   Klick auf ein Vorschaubild geht auch. Ein geändertes Token gilt dort also sofort; ändert sich der
   Aufbau des Fensters, ist der Abzug neu zu machen.
+- *Mockup neu erzeugen:* `cd tools/themes && npm install && node mockup.mjs` (braucht Google
+  Chrome, anderer Ort per `CHROME=…`; schreibt `themes-mockup.html` in die Wurzel, ein anderes Ziel
+  als erstes Argument). `mockup.mjs` startet `server.mjs` – einen Ersatz für den Fensterdienst nur
+  auf 127.0.0.1, mit festen Antworten (vier Chats, ein Chat mit Rückfrage, Theme-Liste) –, öffnet
+  Fenster, Chat-Ansicht und »Einstellungen → Darstellung« in Chrome ohne Bildschirm und übernimmt
+  deren Aufbau ohne Skripte. `node server.mjs [port]` allein zeigt die Oberfläche im Browser
+  (`/__set?scheme=dark&look=graphit` schaltet um). Nur Werkzeug: nicht im Programm, nicht im Build.
 
 **PII-Prüfung im Chat (seit 0.12.0).** Der Chat im Fenster lädt keine Plugin-Oberflächen. Bis 0.11.6 hat deshalb im Chat der App
 niemand eine PII-Prüfung übernommen: Neue Funde wurden nach 2 Sekunden ohne Rückfrage gedeckt

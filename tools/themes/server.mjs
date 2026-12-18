@@ -1,0 +1,124 @@
+// Stand-in for Brain Agent's window service, for the themes mockup (mockup.mjs) and screenshots:
+// serves setup/ui from disk with fixed answers (a few chats, one chat with a question, the theme list).
+// Only on 127.0.0.1, nothing is written.
+//
+//   node server.mjs [port]      then open http://127.0.0.1:<port>/
+//   /__set?scheme=light|dark&look=<theme>&short=1   switches light/dark, the theme and a shorter chat
+import http from "node:http"
+import { readFileSync, existsSync, statSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const now = Date.parse("2026-12-18T10:00:00Z")
+const chats = [
+  { id: "ses_a1", title: "Kreditportfolio Q4 zusammenfassen", updated: now - 60e3, created: now - 3600e3, directory: "/Users/x/Brain/Chats/2026-12-18" },
+  { id: "ses_a2", title: "Mail an Frau Nováková", updated: now - 7200e3, created: now - 7200e3 },
+  { id: "ses_a3", title: "Übersetzung Vertrag EN", updated: now - 86400e3 * 1.2, created: now - 86400e3 * 1.2 },
+  { id: "ses_a4", title: "Präsentation Vorstand", updated: now - 86400e3 * 3, created: now - 86400e3 * 3 },
+]
+const status = {
+  overall: "ok", headline: "Alles bereit", applied: 217, channel: "beta", manifest: { serial: 217 },
+  cli: { installed: "2.6.4", want: "2.6.4" }, agent_running: true, agent: { state: "running" },
+  user: { display_name: "Abnahme Mac", teams: ["Test"] }, service: { running: true, sessions: 0 }, config: { exists: true, valid: true },
+  checks: [{ ok: true, text: "LLM-Router: erreichbar" }, { ok: false, text: "PII-Dienst: nicht erreichbar" }], plugins: [], deviations: [], auto_update: true,
+}
+const question = { id: "msg_001", type: "user", text: "Fasse die Datei Kreditportfolio-Q4.xlsx zusammen und schreib Frau [[PERSON_1]] eine kurze Mail mit den drei größten Risiken.", files: [{ name: "Kreditportfolio-Q4.xlsx" }] }
+const tools = [
+  { type: "tool", id: "c1", name: "read", state: { status: "completed", input: { path: "Kreditportfolio-Q4.xlsx" } } },
+  { type: "tool", id: "c2", name: "bash", state: { status: "completed", input: { command: "python3 xlsx_summary.py", description: "python3 xlsx_summary.py" } } },
+]
+const risks = "Das Portfolio umfasst **30 Kredite** mit einem Volumen von 48,2 Mio. €. Die drei größten Risiken:\n\n1. Konzentration auf die Branche Bau (31 %)\n2. Zwei Kredite mit Rating unter B\n3. Auslaufende Sicherheiten bei 4 Engagements bis März\n\n```text\nVolumen gesamt   48.200.000 €\nDurchschnitt      1.606.667 €\n```\n\n"
+const long = [question, { id: "msg_002", type: "assistant", content: [
+  { type: "reasoning", text: "Ich lese die Datei und fasse zusammen." }, ...tools,
+  { type: "text", text: risks + "| Branche | Anteil |\n|---|---|\n| Bau | 31 % |\n| Handel | 22 % |\n\n> Hinweis: Werte gerundet.\n\nDen Mailentwurf lege ich in [Ergebnisse/Mail-Risiken.docx](Ergebnisse/Mail-Risiken.docx) ab. Mit `inline code`." },
+  { type: "tool", id: "c3", name: "bash", state: { status: "running", input: { command: "rm Ergebnisse/alt-entwurf.docx", description: "rm Ergebnisse/alt-entwurf.docx" } } },
+] }]
+const short = [question, { id: "msg_002", type: "assistant", content: [
+  { type: "reasoning", text: "Ich lese die Datei." }, ...tools,
+  { type: "text", text: risks + "Den Mailentwurf lege ich in [Ergebnisse/Mail-Risiken.docx](Ergebnisse/Mail-Risiken.docx) ab." },
+  { type: "tool", id: "c3", name: "bash", state: { status: "completed", input: { command: "rm Ergebnisse/alt-entwurf.docx", description: "rm Ergebnisse/alt-entwurf.docx" } } },
+] }]
+const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht eine Datei.", resources: ["rm Ergebnisse/alt-entwurf.docx"], save: ["bash"], source: { id: "c3" } }]
+const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
+
+export function start(ui, port = 0) {
+  const st = { short: false, scheme: "light", look: "" }
+  const look = () => st.look || "brain"
+  const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
+  const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
+  // a file below setup/ui, never above it
+  const file = (res, rel) => {
+    const f = path.resolve(ui, rel)
+    if (!f.startsWith(path.resolve(ui) + path.sep) || !existsSync(f) || !statSync(f).isFile()) return send(res, 404, "text/plain", "")
+    send(res, 200, TYPES[path.extname(f)] || "application/octet-stream", readFileSync(f))
+  }
+  let base = ""
+  const api = {
+    status: () => status,
+    chats: () => ({ chats, folders: [], home: "/Users/x/Brain" }),
+    chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
+    agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
+    neuigkeiten: () => ({ items: [] }), costs: () => ({}), cleanup: () => ({ period: "30d", source: "manifest" }),
+    look: () => ({ look: look(), preset: "brain", own: !!st.look, themes: JSON.parse(readFileSync(path.join(ui, "themes.json"), "utf8")) }),
+  }
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://x"), p = u.pathname
+    let body = ""
+    req.on("data", (c) => (body += c))
+    req.on("end", () => {
+      if (p === "/__set") {
+        st.short = u.searchParams.get("short") === "1"
+        st.scheme = u.searchParams.get("scheme") || st.scheme
+        if (u.searchParams.has("look")) st.look = u.searchParams.get("look")
+        return json(res, { ok: true })
+      }
+      if (p === "/") {
+        const h = readFileSync(path.join(ui, "index.html"), "utf8").replaceAll("{{VERSION}}", "1").replaceAll("{{THEME}}", st.scheme).replaceAll("{{THINKING}}", "current").replaceAll("{{LOOK}}", look())
+        return send(res, 200, "text/html", h)
+      }
+      if (p.startsWith("/static/")) return file(res, p.slice(8))
+      if (p === "/__brain/enter") { res.writeHead(302, { Location: u.searchParams.get("to") || "/" }); return res.end() }
+      if (p === "/__brain/chat") {
+        const conf = { parent: base, order: [], thinking: "current", scheme: st.scheme, look: look() }
+        const h = readFileSync(path.join(ui, "chatview.html"), "utf8").replaceAll("{{CONFIG}}", JSON.stringify(conf)).replaceAll("{{SCHEME}}", st.scheme).replaceAll("{{LOOK}}", look())
+        return send(res, 200, "text/html", h)
+      }
+      if (p.startsWith("/__brain/")) return file(res, p.slice(9))
+      if (p === "/api/event") { res.writeHead(200, { "Content-Type": "text/event-stream" }); return }
+      if (p === "/api/model") return json(res, [{ id: "rhapsody-4.1", providerID: "brain", name: "Rhapsody 4.1" }])
+      if (p === "/api/agent") return json(res, [{ name: "Chat" }])
+      if (p === "/api/config") return json(res, { model: "brain/rhapsody-4.1" })
+      if (p === "/api/session/active") return json(res, { data: {} })
+      let m
+      if ((m = p.match(/^\/api\/session\/([^/]+)\/message$/))) return json(res, { data: m[1] === "ses_empty" ? [] : (m[1] === "ses_short" || (st.short && m[1] === "ses_a1")) ? short : long })
+      if ((m = p.match(/^\/api\/session\/([^/]+)\/permission$/))) return json(res, m[1] === "ses_empty" ? [] : perms)
+      if ((m = p.match(/^\/api\/session\/([^/]+)\/form$/))) return json(res, [])
+      if ((m = p.match(/^\/api\/session\/([^/]+)$/))) return json(res, { data: { id: m[1], title: "Kreditportfolio Q4 zusammenfassen", directory: "/Users/x/Brain/Chats/2026-12-18", model: { id: "rhapsody-4.1", providerID: "brain" }, agent: "Chat" } })
+      if (p.startsWith("/api/")) {
+        const k = p.slice(5)
+        if (api[k]) return json(res, api[k]())
+        if (req.method === "POST") {
+          if (k === "look") { try { st.look = JSON.parse(body).what } catch {} return json(res, { look: look() }) }
+          return json(res, { ok: true })
+        }
+        return json(res, {})
+      }
+      send(res, 404, "text/plain", "")
+    })
+  })
+  return new Promise((resolve) => server.listen(port, "127.0.0.1", () => {
+    const got = server.address().port
+    base = `http://127.0.0.1:${got}`
+    resolve({
+      port: got,
+      set: (o) => { if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look },
+      close: () => { server.closeAllConnections(); server.close() },
+    })
+  }))
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const s = await start(path.resolve(here, "../../setup/ui"), Number(process.argv[2] || 8899))
+  console.log(`http://127.0.0.1:${s.port}/`)
+}
