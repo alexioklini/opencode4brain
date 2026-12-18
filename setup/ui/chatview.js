@@ -666,7 +666,12 @@
       if (!b) return;
       lock(card, true);
       call('POST', sp('/permission/' + encodeURIComponent(p.id) + '/reply'), { decision: b.getAttribute('data-d') })
-        .then(loadAsks).catch(function (e) { lock(card, false); banner(e.message); });
+        .then(loadAsks).catch(function (e) {
+          // a question of a run that ended meanwhile is gone at opencode: no English error with an
+          // internal id, the card just goes (mac-test, Beta 209)
+          if (/not found/i.test(String(e && e.message))) { banner('Diese Rückfrage ist nicht mehr offen.'); loadAsks(); return; }
+          lock(card, false); banner(e.message);
+        });
     };
   }
 
