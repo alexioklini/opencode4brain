@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 198,
+      "datum": "2026-12-18",
+      "titel": "Mehr Platz für Ihre Chats",
+      "punkte": [
+        {
+          "titel": "Chatliste",
+          "text": "Auch auf kleinen Bildschirmen sehen Sie mindestens drei Chats auf einmal."
+        },
+        {
+          "titel": "Übersprungene Rückfragen",
+          "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen«."
+        }
+      ]
+    },
+    {
       "beta": 197,
       "datum": "2026-12-18",
       "titel": "Rückfragen sicherer",
