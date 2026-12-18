@@ -560,7 +560,11 @@ func (d *driver) typeText(text string) error {
 
 // countRE is the counter under the text field of »Text übersetzen« and »Text verbessern«: it is
 // there whatever the field holds, its placeholder only while the field is empty.
-var countRE = regexp.MustCompile(`(?:^|\s)([\dOo]+) Zeichen(?:\s|$)`)
+var countRE = regexp.MustCompile(`(?:^|\s)([\dOo]+) ?Zeichen(?:\s|$)`)
+
+// emptyRE: the counter of an empty field as the recognition reads it now and then – the lone 0 as
+// another sign or not at all (mac-test, Beta 197: »die Zeichenzahl ist nicht zu sehen (erwartet 0)«)
+var emptyRE = regexp.MustCompile(`^[^\d\s]? ?Zeichen$`)
 
 func counter(boxes []textBox) (textBox, int, bool) {
 	for _, b := range boxes {
@@ -568,6 +572,11 @@ func counter(boxes []textBox) (textBox, int, bool) {
 			// the recognition reads a lone 0 as the letter O (acceptance beta 75: »O Zeichen«)
 			n, _ := strconv.Atoi(strings.NewReplacer("O", "0", "o", "0").Replace(m[1]))
 			return b, n, true
+		}
+	}
+	for _, b := range boxes {
+		if emptyRE.MatchString(strings.TrimSpace(b.Text)) {
+			return b, 0, true
 		}
 	}
 	return textBox{}, 0, false

@@ -750,3 +750,17 @@ func TestGUIChatMenuStep(t *testing.T) {
 		t.Errorf("not the chat, then »Mehr«:\n%s", got)
 	}
 }
+
+func TestCounterReadsAnEmptyFieldAsZero(t *testing.T) {
+	for _, text := range []string{"0 Zeichen", "O Zeichen", "Zeichen", "© Zeichen", "0Zeichen"} {
+		if _, n, ok := counter([]textBox{{Text: text}}); !ok || n != 0 {
+			t.Errorf("%q: %d %v", text, n, ok)
+		}
+	}
+	if _, n, ok := counter([]textBox{{Text: "Zeichen"}, {Text: "416 Zeichen"}}); !ok || n != 416 {
+		t.Errorf("a number wins: %d %v", n, ok)
+	}
+	if _, _, ok := counter([]textBox{{Text: "Zeichensatz"}}); ok {
+		t.Error("Zeichensatz is no counter")
+	}
+}
