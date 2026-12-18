@@ -216,10 +216,17 @@
     var t = typeof e === 'string' ? e : (e && (e.message || (e.data && e.data.message))) || '';
     return /^(Step|Tool execution) interrupted$/.test(t) || (e && e.type === 'aborted');
   }
+  // A tool part's error is a text or an object ({type: "aborted", message: "Tool execution
+  // interrupted"} – win-test, Beta 197: »Überspringen« showed nothing).
+  function errWords(e) {
+    if (!e) return '';
+    if (typeof e === 'string') return e;
+    return [e.type, e.name, e.message, e.data && e.data.message].filter(Boolean).join(' ');
+  }
   function skippedQuestion(p) {
     var st = (p && p.state) || {};
     return p && p.type === 'tool' && p.name === 'question' && (st.status === 'error' || st.status === 'failed')
-      && /dismissed|interrupted/i.test(String(st.error || ''));
+      && /dismissed|interrupted|aborted/i.test(errWords(st.error));
   }
   // afterSkip: the message before this one ended with a skipped question.
   function afterSkip(m) {
