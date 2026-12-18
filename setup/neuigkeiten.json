@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 195,
+      "datum": "2026-12-18",
+      "titel": "Weniger Fehlalarme",
+      "punkte": [
+        {
+          "titel": "Rückfragen",
+          "text": "Wählen Sie bei einer Rückfrage nur aus den Vorschlägen, prüft der Datenschutz Ihre Antwort nicht mehr auf Namen. Eine abgebrochene Rückfrage erscheint nicht mehr als Fehler."
+        },
+        {
+          "titel": "Mac auf Deutsch",
+          "text": "Die Dateiauswahl und andere Systemdialoge von Brain Agent erscheinen auf dem Mac auf Deutsch."
+        }
+      ]
+    },
+    {
       "beta": 194,
       "datum": "2026-12-17",
       "titel": "Dateien anhängen auf dem Mac",
