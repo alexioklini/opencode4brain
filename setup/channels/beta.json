@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 195,
+  "serial": 196,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.8",
+    "version": "0.35.9",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.8-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.8/brain-setup-darwin-arm64",
-        "sha256": "1bbfde31c60087dd79459fd0d610e83e8fb3d530669ec61758cf5fd2629c4a18",
-        "size": 11564464
+        "file": "brain-setup-0.35.9-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.9/brain-setup-darwin-arm64",
+        "sha256": "c9c3beba21d1660a7a202df28416dd99d9be34f4ca5a42557145672f6c91d603",
+        "size": 11580880
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.8-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.8/brain-setup-darwin-x64",
-        "sha256": "b4da8a242f8582bc7b003aa1400aabf08348ad5b665f0e94253ba52356292076",
+        "file": "brain-setup-0.35.9-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.9/brain-setup-darwin-x64",
+        "sha256": "b3fc051512f44f7b83ce93654b57d93ab2924fc65557e428e8e629c524771ae9",
         "size": 12617232
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.8-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.8/brain-setup-cli-windows-x64.zip",
-        "sha256": "09168952256502c017b5bb51e0eb74230fb7da11b4998b40cedf64d322eef96f",
-        "size": 5166955
+        "file": "brain-setup-cli-0.35.9-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.9/brain-setup-cli-windows-x64.zip",
+        "sha256": "5e49798e1dba5c38cda69c6101ba0822d4d20bc1ea67ab6d37be58a2fcde3c5d",
+        "size": 5166878
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.8-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.8/brain-setup-cli-windows-arm64.zip",
-        "sha256": "9ee798ed898f05ad46fc1d5a03f1a1f02e75958c2d1e460a745736d52a0dce08",
-        "size": 4633963
+        "file": "brain-setup-cli-0.35.9-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.9/brain-setup-cli-windows-arm64.zip",
+        "sha256": "07194c88078fdec4a08e52a190e64779fa863c7cf953d9f103ef3663017368c6",
+        "size": 4634197
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.8-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.8/brain-setup-app-windows-x64.zip",
-        "sha256": "0a938065aa00f2e9c30a4953bca94aefcf777ffd246ac94ec9a5b8bc58e07d6f",
-        "size": 5167353
+        "file": "brain-setup-app-0.35.9-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.9/brain-setup-app-windows-x64.zip",
+        "sha256": "c2c47da6f6b03ef61963762fa32d58d9a8ed3d99df1c741a311503bf91b1a1b9",
+        "size": 5167116
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.8-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.8/brain-setup-app-windows-arm64.zip",
-        "sha256": "1d5a6d60ce4d7967537b3fbb52714257222ba5eb65693a758723391d7ffd9f40",
-        "size": 4633958
+        "file": "brain-setup-app-0.35.9-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.9/brain-setup-app-windows-arm64.zip",
+        "sha256": "5fc4faf54b5a5b9a7dd42fc86afced0520ee8f8bad69a6fea359de4c939c91e5",
+        "size": 4634155
       }
     }
   },
@@ -547,6 +547,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 196,
+      "datum": "2026-12-18",
+      "titel": "Wie gründlich das Modell denkt",
+      "punkte": [
+        {
+          "titel": "Denken wählen",
+          "text": "Neben dem Modell wählen Sie im Eingabefeld, wie gründlich es nachdenkt: von »wenig« bis »viel«, oder »Standard«."
+        },
+        {
+          "titel": "Ihre Fragen in voller Breite",
+          "text": "Ihre Nachrichten im Chat brechen erst um, wenn die Zeile voll ist."
+        }
+      ]
+    },
     {
       "beta": 195,
       "datum": "2026-12-18",
