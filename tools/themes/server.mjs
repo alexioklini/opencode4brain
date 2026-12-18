@@ -42,7 +42,7 @@ const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht ei
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
-  const st = { short: false, scheme: "light", look: "" }
+  const st = { short: false, scheme: "light", look: "", statusEvery: 5000, postDelay: 0, got: [], posts: [] }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -94,13 +94,36 @@ export function start(ui, port = 0) {
       if ((m = p.match(/^\/api\/session\/([^/]+)\/permission$/))) return json(res, m[1] === "ses_empty" ? [] : perms)
       if ((m = p.match(/^\/api\/session\/([^/]+)\/form$/))) return json(res, [])
       if ((m = p.match(/^\/api\/session\/([^/]+)$/))) return json(res, { data: { id: m[1], title: "Kreditportfolio Q4 zusammenfassen", directory: "/Users/x/Brain/Chats/2026-12-18", model: { id: "rhapsody-4.1", providerID: "brain" }, agent: "Chat" } })
+      if (p === "/api/events") {
+        // the window's events: a fresh status now and then, as the service sends it (the settings are drawn anew)
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
+        const tick = () => res.write(`data: ${JSON.stringify({ kind: "status", data: status })}\n\n`)
+        tick()
+        const t = setInterval(tick, st.statusEvery)
+        return req.on("close", () => clearInterval(t))
+      }
       if (p.startsWith("/api/")) {
         const k = p.slice(5)
-        if (api[k]) return json(res, api[k]())
         if (req.method === "POST") {
-          if (k === "look") { try { st.look = JSON.parse(body).what } catch {} return json(res, { look: look() }) }
-          return json(res, { ok: true })
+          let what
+          try { what = JSON.parse(body).what } catch {}
+          st.got.push({ k, what })
+          // As the service: settings.json read when the request comes, written whole when it is done.
+          // With postDelay every other change is done late – after the next one, as a busy service may;
+          // two changes at once then lose one (the window must send them one after the other).
+          const read = { look: st.look, scheme: st.scheme }
+          const later = st.got.length % 2 ? st.postDelay : 0
+          return setTimeout(() => {
+            st.posts.push({ k, what })
+            if (k === "look") read.look = what
+            if (k === "theme") read.scheme = what
+            if (k === "look" || k === "theme") Object.assign(st, read)
+            if (k === "look") return json(res, api.look())
+            if (k === "theme") return json(res, { theme: what })
+            json(res, { ok: true })
+          }, later)
         }
+        if (api[k]) return json(res, api[k]())
         return json(res, {})
       }
       send(res, 404, "text/plain", "")
@@ -111,7 +134,12 @@ export function start(ui, port = 0) {
     base = `http://127.0.0.1:${got}`
     resolve({
       port: got,
-      set: (o) => { if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look },
+      set: (o) => {
+        if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
+        if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
+      },
+      // what the window saved, in the order the service finished it
+      saved: () => ({ look: st.look, scheme: st.scheme, posts: st.posts.slice() }),
       close: () => { server.closeAllConnections(); server.close() },
     })
   }))

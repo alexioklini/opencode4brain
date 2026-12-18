@@ -1002,7 +1002,15 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   in `settings.json` unter **`look`** (`theme` heißt dort seit 0.11.6 schon Hell/Dunkel), sonst
   `theme` des Manifests (wie `chatFrontend`), sonst `brain`; eine unbekannte Kennung zählt als keine
   Wahl (`look.go`). `GET /api/look` → `{look, preset, own, themes}`, `POST /api/look {what}` (`""` =
-  zurück zur Vorgabe), ohne Admin-Schlüssel.
+  zurück zur Vorgabe), ohne Admin-Schlüssel. Das Fenster zeigt einen Klick sofort (`data-theme`,
+  Raster neu gezeichnet) und schickt Theme, Hell/Dunkel und »Denken im Chat« der Reihe nach
+  (`savePref` in `app.js`, mehrere Klicks derselben Zeile: nur der letzte); der Dienst ändert
+  `settings.json` nur unter einer Sperre (`lockSettings`). Vorher konnten zwei Anfragen zugleich
+  die Änderung der anderen zurücknehmen (Beta 219, mac-test: »Klar«, dann »Dunkel« → Graphit
+  Dunkel). Prüfung im Browser: `tools/themes/looks-check.mjs` (WebKit, sonst Chrome; der
+  Ersatzdienst `server.mjs` antwortet auf Wunsch spät und außer der Reihe).
+- *Senden ohne Text:* gedämpfte Schrift auf `--soft` statt eines blassen Akzents (Graphit zeigte
+  »⌘↵« hellrosa mit weißer Schrift); `test/themes.test.mjs` prüft in jedem Theme mindestens 3:1.
 - *Liste:* `ui/themes.json` (Kennung und Name, Reihenfolge der Auswahl): `brain` (Vorgabe, der
   bisherige Stand, pixelgleich), `warm`, `klar`, `fluent`, `violett`, `petrol`, `rund`, `graphit`.
   Die Namen sind neutral; welches Programm Vorbild war, steht nur im Plan.

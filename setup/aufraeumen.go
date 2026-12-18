@@ -589,6 +589,7 @@ func (a *appServer) cleanupCall(w http.ResponseWriter, path string, req request)
 				fail(w, 403, "Ihre Verwaltung hat das festgelegt.")
 				return
 			}
+			defer e.lockSettings()()
 			s := e.loadSettings()
 			if set.Period != nil {
 				p := strings.TrimSpace(*set.Period)

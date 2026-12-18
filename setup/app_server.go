@@ -627,6 +627,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unbekannt")
 			return
 		}
+		defer a.base.lockSettings()()
 		set := a.base.loadSettings()
 		set.Theme = strings.TrimPrefix(req.What, "auto")
 		if err := a.base.saveSettings(set); err != nil {
@@ -641,6 +642,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unbekannt")
 			return
 		}
+		defer a.base.lockSettings()()
 		set := a.base.loadSettings()
 		set.Look = req.What
 		if err := a.base.saveSettings(set); err != nil {
@@ -660,6 +662,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unbekannt")
 			return
 		}
+		defer a.base.lockSettings()()
 		set := a.base.loadSettings()
 		set.Thinking = strings.TrimSuffix(req.What, "current")
 		if err := a.base.saveSettings(set); err != nil {
@@ -674,6 +677,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unbekannt")
 			return
 		}
+		defer a.base.lockSettings()()
 		set := a.base.loadSettings()
 		set.ChatFrontend = req.What
 		if err := a.base.saveSettings(set); err != nil {
@@ -688,6 +692,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "unbekannt")
 			return
 		}
+		defer a.base.lockSettings()()
 		set := a.base.loadSettings()
 		set.PIIChat = strings.TrimSuffix(req.What, "ask")
 		if err := a.base.saveSettings(set); err != nil {
@@ -931,6 +936,7 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		results, problems := testCredentials(a.base, m, req.Values)
 		answer(w, 200, map[string]any{"results": results, "problems": problems})
 	case "autoupdate":
+		defer a.base.lockSettings()()
 		set := a.base.loadSettings()
 		on := req.On
 		set.AutoUpdate = &on

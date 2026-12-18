@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -295,6 +296,17 @@ func (e *env) loadSettings() *settings {
 		s.Channel = "stable"
 	}
 	return s
+}
+
+// settingsMu: settings.json is read, changed and written whole. Two requests of the window at
+// once (»Klar«, then »Dunkel« – beta 219, mac-test) each read the old file, and the one written
+// last took back the other's change. Whoever changes settings.json holds the lock from reading to
+// writing: defer e.lockSettings()().
+var settingsMu sync.Mutex
+
+func (e *env) lockSettings() func() {
+	settingsMu.Lock()
+	return settingsMu.Unlock
 }
 
 func (e *env) saveSettings(s *settings) error {

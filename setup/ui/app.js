@@ -1254,15 +1254,21 @@ if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change'
 // ---- the theme: colours, fonts and the chat's shape (themes.css, themes.json, look.go) ---------
 // Each theme is a block of tokens in themes.css, chosen by data-theme on <html> – here, in the chat
 // view (passed on with {brain: 'scheme', theme}) and in the preview pictures below.
-var lookState = { list: null, preset: 'brain' };
+var lookState = { list: null, preset: 'brain', chosen: false };
 function lookNow() { return document.documentElement.getAttribute('data-theme') || 'brain'; }
 function loadLooks() {
   api('GET', 'look').then(function (res) {
     lookState.list = res.themes || [];
     lookState.preset = res.preset || 'brain';
-    if (res.look && res.look !== lookNow()) { document.documentElement.setAttribute('data-theme', res.look); applyScheme(); }
-    if ($('theme-pick')) { $('theme-pick').innerHTML = lookThumbs(); bindLooks(); }
+    // a theme clicked in this window meanwhile wins over the answer, which may be older
+    if (!lookState.chosen && res.look && res.look !== lookNow()) { document.documentElement.setAttribute('data-theme', res.look); applyScheme(); }
+    drawLooks();
   }).catch(function () { /* the picker stays empty */ });
+}
+// the picker drawn anew from the window's theme (new elements, so WKWebView shows the outline and
+// the colours at once)
+function drawLooks() {
+  if ($('theme-pick')) { $('theme-pick').innerHTML = lookThumbs(); bindLooks(); }
 }
 function lookThumbs() {
   var cur = lookNow(), scheme = document.documentElement.getAttribute('data-scheme') || 'light';
@@ -1277,14 +1283,29 @@ function bindLooks() {
   Array.prototype.forEach.call(document.querySelectorAll('#theme-pick .th'), function (b) {
     b.onclick = function () {
       var id = b.getAttribute('data-look');
+      lookState.chosen = true;
       document.documentElement.setAttribute('data-theme', id);
       applyScheme();
-      Array.prototype.forEach.call(document.querySelectorAll('#theme-pick .th'), function (x) {
-        x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b));
-      });
-      api('POST', 'look', { what: id }).catch(function () { /* stays for this window */ });
+      drawLooks();
+      savePref('look', id);
     };
   });
+}
+// The choices under »Darstellung« reach the service one after the other, in the order clicked,
+// and of several clicks on the same row only the last: requests at once could overtake each
+// other or overwrite each other's change in settings.json (beta 219, mac-test: »Klar«, then
+// »Dunkel« came back as Graphit Dunkel). The window shows a choice at once and never waits.
+var prefSave = { busy: false, queue: [] };
+function savePref(path, what) {
+  prefSave.queue = prefSave.queue.filter(function (q) { return q.path !== path; });
+  prefSave.queue.push({ path: path, what: what });
+  if (!prefSave.busy) nextPref();
+}
+function nextPref() {
+  var q = prefSave.queue.shift();
+  prefSave.busy = !!q;
+  if (!q) return;
+  api('POST', q.path, { what: q.what }).catch(function () { /* stays for this window */ }).then(nextPref);
 }
 function schemeCard() {
   var p = schemePref(), t = thinkingPref();
@@ -1344,7 +1365,7 @@ function bindThinking() {
       document.documentElement.setAttribute('data-thinking', t);
       applyThinking();
       Array.prototype.forEach.call($('thinking-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-      api('POST', 'thinking', { what: t }).catch(function () { /* stays for this window */ });
+      savePref('thinking', t);
     };
   });
 }
@@ -1355,7 +1376,7 @@ function bindScheme() {
       document.documentElement.setAttribute('data-scheme-pref', p);
       applyScheme();
       Array.prototype.forEach.call($('scheme-seg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-      api('POST', 'theme', { what: p }).catch(function () { /* stays for this window */ });
+      savePref('theme', p);
     };
   });
 }

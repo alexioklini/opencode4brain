@@ -7,8 +7,46 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
+
+// »Klar«, then »Dunkel« at once (beta 219, mac-test: it came back as Graphit Dunkel): changes of
+// settings.json at the same time keep each other – none reads the file before the other wrote it.
+func TestLookAndSchemeAtOnceKeepBoth(t *testing.T) {
+	d := newDevice(t)
+	srv, err := newAppServer(d.env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(path, what string) {
+		req, _ := http.NewRequest("POST", strings.Replace(srv.url(), "/?t=", "/api/"+path+"?t=", 1), strings.NewReader(`{"what":"`+what+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Token", srv.token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Errorf("%s %s: %d", path, what, res.StatusCode)
+		}
+	}
+	looks := []string{"klar", "graphit", "rund", "warm"}
+	for i := 0; i < 40; i++ {
+		look, scheme, thinking := looks[i%len(looks)], []string{"dark", "light"}[i%2], []string{"show", "hide"}[i%2]
+		var wg sync.WaitGroup
+		for _, c := range [][2]string{{"look", look}, {"theme", scheme}, {"thinking", thinking}} {
+			wg.Add(1)
+			go func(c [2]string) { defer wg.Done(); post(c[0], c[1]) }(c)
+		}
+		wg.Wait()
+		if s := d.env().loadSettings(); s.Look != look || s.theme() != scheme || s.thinkingMode() != thinking {
+			t.Fatalf("round %d: want %s %s %s, kept %s %s %s", i, look, scheme, thinking, s.Look, s.theme(), s.thinkingMode())
+		}
+	}
+}
 
 // The theme (look.go): own choice, else the manifest's, else »brain«; unknown ids count as none.
 func TestLookChoiceOrder(t *testing.T) {
