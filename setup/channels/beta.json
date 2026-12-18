@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 209,
+  "serial": 210,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.23",
+    "version": "0.35.24",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.23-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.23/brain-setup-darwin-arm64",
-        "sha256": "59b1c0303e0c1dccbf5cb8cb91b580551b5b166c42ccccebc96b8f792b597bbf",
+        "file": "brain-setup-0.35.24-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.24/brain-setup-darwin-arm64",
+        "sha256": "ff8d5794e3150130a3a998b383257f91fd0dcb4d425602244848c95306230874",
         "size": 11613744
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.23-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.23/brain-setup-darwin-x64",
-        "sha256": "e1ede9f70c52624d4fe856649c332db1840246ebf8dc93f5b28c50b107f1fe9f",
+        "file": "brain-setup-0.35.24-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.24/brain-setup-darwin-x64",
+        "sha256": "866173c024d0bb59e0238dcaf2a51ab232644dc7e4879c2b8b89a73f82088cf2",
         "size": 12654400
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.23-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.23/brain-setup-cli-windows-x64.zip",
-        "sha256": "debafeed4e87e81d1e7416e68203200ff02207545ff07f52ac215b57e08fb779",
-        "size": 5180143
+        "file": "brain-setup-cli-0.35.24-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.24/brain-setup-cli-windows-x64.zip",
+        "sha256": "f7e020e8388c7cecc9768e9936b7399f6a5db5185c7dc8a46802b495ee21a6ca",
+        "size": 5180294
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.23-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.23/brain-setup-cli-windows-arm64.zip",
-        "sha256": "18c84917978056e8166a84977fe575ec2844674a0edca7d96576ebea44f575e4",
-        "size": 4646560
+        "file": "brain-setup-cli-0.35.24-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.24/brain-setup-cli-windows-arm64.zip",
+        "sha256": "ebaeaf4d88c38ca8f9aa6782e3de2e76caf929de3796b1ed3a82b94ac9882247",
+        "size": 4646069
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.23-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.23/brain-setup-app-windows-x64.zip",
-        "sha256": "14ce8166dabb6b4d16e00d23886a15a99b90f8a83f2bd20e72bd3167f871ab45",
-        "size": 5180128
+        "file": "brain-setup-app-0.35.24-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.24/brain-setup-app-windows-x64.zip",
+        "sha256": "1707af1b8fbaea1efc435ddd1a194106b34ffb881b50c31b9d152a351af61dc7",
+        "size": 5180269
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.23-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.23/brain-setup-app-windows-arm64.zip",
-        "sha256": "1ba367e4a55eab2d53d0bec36f020f80e02c6d57f23122156c2eafef3786cef4",
-        "size": 4645975
+        "file": "brain-setup-app-0.35.24-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.24/brain-setup-app-windows-arm64.zip",
+        "sha256": "0748c15e350d3797bc1e7d76d242f614638dc2a87cf5e27d78c70f6e26356381",
+        "size": 4646124
       }
     }
   },
@@ -547,6 +547,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 210,
+      "datum": "2026-12-18",
+      "titel": "Kleine Verbesserung",
+      "punkte": [
+        {
+          "titel": "Abgelaufene Rückfragen",
+          "text": "Eine Rückfrage, die nicht mehr offen ist, verschwindet mit einem kurzen Hinweis statt einer Fehlermeldung."
+        }
+      ]
+    },
     {
       "beta": 209,
       "datum": "2026-12-18",
