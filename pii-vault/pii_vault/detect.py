@@ -319,6 +319,42 @@ class FirstNamePersonRecognizer(EntityRecognizer):
         return out
 
 
+# »Hans Peter Wimmer«: the language model and the first-name pattern may find only »Peter Wimmer«
+# (»Hans« is also a word, and a first name in front of a first name made no match). A person takes
+# the first names right in front of it (since 1.11.2): »Maria Theresia Huber«, »Karl-Heinz Gruber«.
+# Only over blanks (no punctuation, no line end), only first names (vornamen.py, a double name with a
+# hyphen when both parts are), never a role, a month or a greeting (»Termin«, »Herr«, »August«), a
+# first name that is also a word (»Hans«, »Ernst«) only in front of a first and a last name.
+FIRST_NAME_BEFORE_RE = re.compile(r"(?<![\w\-./@_])(" + NAME_PART + r")[ \t]+$")
+NAME_START_RE = re.compile(NAME_PART + r"(?=[ \t]|$)")
+
+
+def with_first_names(chunk: str, start: int, end: int) -> int:
+    """Where a person's finding chunk[start:end] begins with the first names in front of it."""
+    from . import vornamen
+    lead = NAME_START_RE.match(chunk, start, end)
+    if lead is None or not _not_a_first_name_word(lead.group(0)):
+        return start  # a title, a role or no name word at the start: as it was
+    words = len(chunk[start:end].split())
+    for _ in range(3):
+        m = FIRST_NAME_BEFORE_RE.search(chunk, max(0, start - 40), start)
+        if m is None:
+            break
+        word = m.group(1)
+        if not vornamen.is_first_name(word) or not all(_not_a_first_name_word(p) for p in word.split("-")):
+            break
+        if word.lower() in vornamen.AMBIGUOUS and words < 2:
+            break
+        start, words = m.start(1), words + 1
+    return start
+
+
+def _not_a_first_name_word(word: str) -> bool:
+    low = word.lower()
+    return (low not in FirstNamePersonRecognizer.NOT_SURNAME and low not in LEAD_WORDS
+            and low not in GREETING_WORDS and re.match(NOT_A_NAME + r"\w", word) is not None)
+
+
 # A mail address written so that programs miss it: »anna.huber[at]firma.at«, »anna.huber <at> firma
 # [dot] at«, »anna (ät) firma.at«, »anna -at- firma.at«, »anna at firma dot at« (since 1.10.2).
 _AT = r"(?i:at|ät|@)"
@@ -1191,6 +1227,8 @@ class Detector:
                        if part is not None and not drop(part.entity_type)]
             for result in results:
                 result.start, result.end = whole_words(chunk, result.start, result.end, result.entity_type)
+                if result.entity_type == "PERSON":
+                    result.start = with_first_names(chunk, result.start, result.end)
             for result in self._without_overlaps(results):
                 snippet = chunk[result.start:result.end].strip(" \t\n,;:")
                 if (result.recognition_metadata or {}).get("wrapped"):

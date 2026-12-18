@@ -833,6 +833,29 @@ def test_a_name_next_to_a_known_first_name_is_found_also_by_patterns(detector):
     assert persons("Hallo Alex, wie geht's?", "full") == ["Alex"]
 
 
+def test_a_person_takes_the_first_names_in_front_of_it(detector, real_engine):
+    # 1.11.2: »Hans Peter Wimmer« was found as »Peter Wimmer«, »Hans« went to the model
+    persons = lambda text, mode: [f.text for f in detector.analyze(text, mode) if f.entity_type == "PERSON"]
+    for mode in ("full", "fast"):
+        for text, name in (
+                ("Rueckruf an Hans Peter Wimmer, Telefon (0662) 123456: finde die Notiz dazu.", "Hans Peter Wimmer"),
+                ("Rückruf erbeten: Hans Peter Wimmer, (0662) 123456, ab 14 Uhr", "Hans Peter Wimmer"),
+                ("Maria Theresia Huber kommt morgen.", "Maria Theresia Huber"),
+                ("Bitte Karl-Heinz Gruber anrufen.", "Karl-Heinz Gruber"),
+                ("Anna-Lena Berger schreibt.", "Anna-Lena Berger"),
+                ("Bitte Hans Peter Wimmer anrufen.", "Hans Peter Wimmer"),
+                ("Rückruf an Peter Wimmer", "Peter Wimmer"),
+                ("Termin Peter Wimmer", "Peter Wimmer"),
+                ("Im August Peter Wimmer anrufen", "Peter Wimmer"),
+                ("Hans, Peter Wimmer", "Peter Wimmer"),
+                ("Hans\nPeter Wimmer", "Peter Wimmer")):
+            assert name in persons(text, mode), (text, mode, persons(text, mode))
+            assert not any(len(p) > len(name) and p.endswith(name) for p in persons(text, mode)), (text, mode)
+    assert persons("Herr Hans Peter Wimmer ruft an", "full") == ["Herr Hans Peter Wimmer"]   # title stays as before
+    masked = run(real_engine, "hpw", "Rueckruf an Hans Peter Wimmer, Telefon (0662) 123456: finde die Notiz dazu.")
+    assert "Hans" not in masked and "Wimmer" not in masked and "123456" not in masked, masked
+
+
 def test_a_known_person_is_masked_under_the_short_and_long_forms_of_the_first_name(real_engine):
     # 1.10.2: »Alexander Klinsky« known – »Alex Klinsky«, »Klinsky Alex« stay readable no more
     run(real_engine, "kurz", "Bitte an Alexander Klinsky weiterleiten.")

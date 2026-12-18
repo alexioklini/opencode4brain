@@ -94,7 +94,9 @@ FIRST_NAMES = frozenset(_NAMES.split()) | AMBIGUOUS | frozenset(SHORT_FORMS) | f
 
 
 def is_first_name(word: str) -> bool:
-    return word.lower() in FIRST_NAMES
+    """A known first name, also a double one with a hyphen whose parts are (»Anna-Lena«; since 1.11.2)."""
+    low = word.lower()
+    return low in FIRST_NAMES or ("-" in low and all(part in FIRST_NAMES for part in low.split("-")))
 
 
 def other_forms(first: str) -> set[str]:
