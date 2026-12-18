@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 206,
+  "serial": 207,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.19",
+    "version": "0.35.21",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.19-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.19/brain-setup-darwin-arm64",
-        "sha256": "9491651c14f0da8e086c299af6559bdf02137d8b12b79acb505d70c3e414bbf4",
+        "file": "brain-setup-0.35.21-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.21/brain-setup-darwin-arm64",
+        "sha256": "b08cefced34b04c1edb18f8823fd7cfb827c72a337075479a2eb0d33c2119df9",
         "size": 11580896
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.19-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.19/brain-setup-darwin-x64",
-        "sha256": "2c0cc3a79ee50ce0c3016ed8456c3343fdbc4019c865f0c08ed8056e967cb626",
-        "size": 12629616
+        "file": "brain-setup-0.35.21-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.21/brain-setup-darwin-x64",
+        "sha256": "781aadff85311fa1f8e39679ec34ef0576ba10b24ceeede07e6a0f940958f8ab",
+        "size": 12633744
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.19-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.19/brain-setup-cli-windows-x64.zip",
-        "sha256": "60db48eec20149ac547309ae0d292cccb51a5f38c897a0f8f8937026be61caab",
-        "size": 5170363
+        "file": "brain-setup-cli-0.35.21-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.21/brain-setup-cli-windows-x64.zip",
+        "sha256": "eb261333f72c4c92f471ece39be986d9dd2280494e24e5309ee4b8fbc0f4c1ab",
+        "size": 5171553
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.19-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.19/brain-setup-cli-windows-arm64.zip",
-        "sha256": "6406c22f654ab2dcdbacde4cee856f38861b460984f07b73042dea58d080ee62",
-        "size": 4636475
+        "file": "brain-setup-cli-0.35.21-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.21/brain-setup-cli-windows-arm64.zip",
+        "sha256": "d88ed51058b7ea5f6cc3e72ba34500610b54a0d33a5ceb50ca6850dc44db86a9",
+        "size": 4638611
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.19-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.19/brain-setup-app-windows-x64.zip",
-        "sha256": "d02a13c23a920fe23c4573891cff5159fb229a860b49f13036bbe654f5da1909",
-        "size": 5170279
+        "file": "brain-setup-app-0.35.21-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.21/brain-setup-app-windows-x64.zip",
+        "sha256": "9e26f8464219b468179db0b46d81b491c91b5a25b23105e0d0f788e63047adac",
+        "size": 5171623
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.19-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.19/brain-setup-app-windows-arm64.zip",
-        "sha256": "447a69fa2e17d37a8eb0c0e2cf82d788c25f2549a2c354a98ce7f819fd4d546c",
-        "size": 4637335
+        "file": "brain-setup-app-0.35.21-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.21/brain-setup-app-windows-arm64.zip",
+        "sha256": "014501edc945c7c1174e64e05a5e219a3b83cff748eb553303dbad1a660d7ca6",
+        "size": 4638068
       }
     }
   },
@@ -548,13 +548,17 @@
   },
   "neuigkeiten": [
     {
-      "beta": 206,
+      "beta": 207,
       "datum": "2026-12-18",
       "titel": "Feedback für lange Chats",
       "punkte": [
         {
           "titel": "Feedback senden",
           "text": "Auch zu langen Chats lässt sich jetzt Feedback senden."
+        },
+        {
+          "titel": "Fortschritt beim Senden",
+          "text": "Beim Senden zeigt ein Balken, wie weit der Chat hochgeladen ist."
         }
       ]
     },
