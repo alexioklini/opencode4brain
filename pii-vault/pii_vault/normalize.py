@@ -10,10 +10,47 @@ import functools
 import os
 import re
 import threading
+import unicodedata
 
 import cologne_phonetics
 import jellyfish
 import phonenumbers
+
+
+def _latin_class(category: str) -> str:
+    """The letters of one case in Latin-1, Latin Extended-A/B and Latin Extended Additional, as
+    the inside of a character class with ranges (»á«, »ř«, »Đ«, »Ø«, »ő«, »ệ« …)."""
+    chars = [cp for block in ((0xC0, 0x250), (0x1E00, 0x1F00)) for cp in range(*block)
+             if unicodedata.category(chr(cp)) == category]
+    parts, i = [], 0
+    while i < len(chars):
+        j = i
+        while j + 1 < len(chars) and chars[j + 1] == chars[j] + 1:
+            j += 1
+        parts.append(chr(chars[i]) if i == j else chr(chars[i]) + "-" + chr(chars[j]))
+        i = j + 1
+    return "".join(parts)
+
+
+# Letters of names (since 1.11.1): not only the German ones. »Schubertová«, »Đorđević«, »Øster«
+# stand whole in a finding; before, a pattern stopped at the first letter outside [a-zäöüßé].
+# MARKS: combining marks (»a« + U+0301 is »á« written in two characters, as macOS often sends
+# it); they belong to the letter in front of them and never end a word.
+UPPER = "A-Z" + _latin_class("Lu")
+LOWER = "a-z" + _latin_class("Ll")
+MARKS = "\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f"
+MARK_RE = re.compile("[" + MARKS + "]")
+
+
+def is_mark(ch: str) -> bool:
+    """A combining mark: part of the letter in front of it."""
+    return bool(ch) and unicodedata.category(ch) in ("Mn", "Mc", "Me")
+
+
+def nfc(text: str) -> str:
+    """The text with its letters composed (»a« + U+0301 → »á«); unchanged where it already is."""
+    return text if unicodedata.is_normalized("NFC", text) else unicodedata.normalize("NFC", text)
+
 
 # Which types are found and masked (1.9.0; set in the web GUI since 1.10.0, stored in the vault):
 #   on       found and masked everywhere
@@ -413,8 +450,9 @@ def plain_mail(raw: str) -> str:
 
 @functools.lru_cache(maxsize=100_000)
 def decision_key(raw: str, entity_type: str) -> str:
-    """The key a decision is stored under: one decision covers every spelling of a value."""
-    clean = collapse_space(raw)
+    """The key a decision is stored under: one decision covers every spelling of a value
+    (composed or not: »á« and »a« + U+0301 are one)."""
+    clean = collapse_space(nfc(raw))
     if entity_type == "PHONE_NUMBER":
         return canonical_phone(clean)[0]
     if entity_type == "PERSON":
@@ -633,7 +671,9 @@ def detection_view(raw: str) -> str:
     The original text is never changed by this; values found here are masked in the
     original by a pattern that tolerates the differences.
     """
-    text = html.unescape(raw)
+    # composed letters (since 1.11.1): »Schubertová« written as »a« + U+0301 is read like the
+    # usual spelling; the vault masks it in the original either way (vault._flex)
+    text = nfc(html.unescape(raw))
     text = text.replace('\\"', '"').replace("\\n", "\n").replace("\\r", "\n").replace("\\t", " ")
     # since 1.7.6: what programs encode is read decoded – \\u00f6 in JSON, %20 and + in a web address,
     # a Markdown link [Anna Huber](mailto:…) as its text and its address

@@ -13,6 +13,7 @@ import hashlib
 import re
 import sqlite3
 import threading
+import unicodedata
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
@@ -37,6 +38,21 @@ PHONE_START_RE = re.compile(r"(?<![\w+])[+(\d]")
 CODE_START_RE = re.compile(r"(?<!\w)\S")
 STREET_START_RE = re.compile(r"(?<![\w/\-])\S")
 CODE_SEPARATORS = "-/."
+# Before and after a value no letter, digit or combining mark: »Schubertov« does not match in
+# »Schubertová«, also not where »á« is written as »a« + U+0301 (since 1.11.1).
+WORD_BEFORE = r"(?<![\w" + nz.MARKS + r"])"
+WORD_AFTER = r"(?![\w" + nz.MARKS + r"])"
+
+
+@functools.lru_cache(maxsize=4096)
+def _letters(word: str) -> str:
+    """A word as a pattern that matches it composed and decomposed (»á« and »a« + U+0301)."""
+    word = nz.nfc(word)
+    out = []
+    for ch in word:
+        apart = unicodedata.normalize("NFD", ch)
+        out.append(re.escape(ch) if apart == ch else "(?:" + re.escape(ch) + "|" + re.escape(apart) + ")")
+    return "".join(out)
 
 
 @functools.lru_cache(maxsize=20000)
@@ -615,6 +631,8 @@ def unbroken(text: str) -> tuple[str, list[tuple[int, int]]]:
 def text_words(text: str) -> tuple[set[str], set[str]]:
     """The words of a text, in lower case and as written. A spelling can only match where all
     its words stand as words of the text."""
+    # a text with decomposed letters (»a« + U+0301) has the words of its composed spelling too
+    text = text if unicodedata.is_normalized("NFC", text) else text + "\n" + unicodedata.normalize("NFC", text)
     lowered = text.lower()
     words = set(WORD_RE.findall(lowered))
     written = set(WORD_RE.findall(text))
@@ -907,8 +925,8 @@ class SessionVault:
     def _index(self, literal: str, is_alias: bool, key: tuple[str, int], order: tuple) -> None:
         # Every run of letters and digits of a spelling stands in a matching text as a word of its
         # own (the pattern ends at word boundaries, and only white space may come between its words).
-        words = WORD_RE.findall(literal.lower())
-        exact = WORD_RE.search(literal)
+        words = WORD_RE.findall(nz.nfc(literal).lower())
+        exact = WORD_RE.search(nz.nfc(literal))
         entry = (order, literal, is_alias, key, tuple(dict.fromkeys(words[1:])), exact.group(0) if exact else "")
         if words:
             self.heads.setdefault(words[0], []).append(entry)
@@ -1234,9 +1252,9 @@ class SessionVault:
     @staticmethod
     def _flex(text: str, ignore_case: bool) -> str:
         words = text.split(" ")
-        body = GAP.join(re.escape(word) for word in words if word)
-        left = r"(?<!\w)" if re.match(r"\w", text) else ""
-        right = r"(?!\w)" if re.search(r"\w$", text) else ""
+        body = GAP.join(_letters(word) for word in words if word)
+        left = WORD_BEFORE if re.match(r"\w", text) else ""
+        right = WORD_AFTER if re.search(r"[\w" + nz.MARKS + r"]$", text) else ""
         return left + ("(?i:" + body + ")" if ignore_case else body) + right
 
     def _candidates(self, text: str) -> list[tuple[str, tuple[str, int], str, str]]:
@@ -1270,7 +1288,7 @@ class SessionVault:
             if not ignore_case and exact not in written:
                 return
             found.append(((-len(literal),) + order, self._flex(literal, ignore_case), key,
-                          "i" if ignore_case else "c", next((word for word in literal.split(" ") if word), "")))
+                          "i" if ignore_case else "c", next((word for word in nz.nfc(literal).split(" ") if word), "")))
 
         if len(words) <= len(self.heads):
             for word in words:
@@ -1440,7 +1458,7 @@ class SessionVault:
                 return False
             if words is None:
                 words = text_words(text)[0]
-            head = WORD_RE.search(item[1].lower())
+            head = WORD_RE.search(nz.nfc(item[1]).lower())
             if head is None or (head.group(0) in words and all(other in words for other in item[4])):
                 return False
         return True

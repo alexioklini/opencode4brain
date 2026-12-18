@@ -140,6 +140,7 @@ Welche Stufe ein Text bekommt:
 | Datum oder Zeitraum wie `06.01.2027`, `09. – 06.01.2027` ist nie eine Telefonnummer (Dienst 1.10.1) | – |
 | Mailadresse mit Wörtern statt `@`/`.` (`anna.huber[at]firma.at`, `anna.huber <at> firma [dot] at`, `anna at firma dot at`) wird erkannt; Leerzeichen um die Zeichen zählen nicht (Dienst 1.10.2) | – |
 | Name neben einem bekannten Vornamen (`Alex Klinsky`, `Klinsky Alex`, `Klinsky, Alex`) wird erkannt, auch im Modus „schnell“; Liste `pii-vault/pii_vault/vornamen.py`; nicht nach Rollen/Dingen (`Kollegin Anna Huber` → nur `Anna Huber`, `Bericht Anna` bleibt), Vornamen, die auch Wörter sind (`Ernst`, `Rosa`), nur vor einem Namen (Dienst 1.10.3) | – |
+| Namen mit Buchstaben außerhalb des Deutschen (`Martina Schubertová`, `Đorđević`, `Øster`, `Šimon Dvořák`) werden ganz erkannt und gedeckt, auch wenn `á` als `a` + Akzentzeichen (U+0301) kommt, wie macOS oft schickt; ein Fund endet nie mitten im Wort, vor einem Platzhalter bleibt kein Buchstabe stehen (Dienst 1.11.1; vorher `[Martina Schubertov]á`). Die Prüfansicht zeigt solche Namen ganz und schneidet kein Emoji und kein Akzentzeichen ab (Plugin 0.32.2) | – |
 | Bekannte Person auch unter Kurz- und Langformen des Vornamens gedeckt: `Alexander Klinsky` → `Alex Klinsky`, `Klinsky, Alex`, `Sascha Klinsky` (Dienst 1.10.3) | – |
 | Name mit abgekürztem Vornamen (`A. Klinsky`, `Klinsky A.`, `Huber, M.`) wird erkannt – nicht nach Abkürzungen wie `z. B.`, nicht in Gliederungen (`A. Einleitung`, `Anlage A.`) (Dienst 1.10.2) | – |
 | Fehlermeldung eines Werkzeugs | schnell |

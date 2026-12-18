@@ -676,6 +676,23 @@ test("review items: groups, context, choices", () => {
   assert.equal(core.piiType("NEU"), "NEU")
 })
 
+test("review context: composed and decomposed letters, emoji before the name", () => {
+  // mac-test, beta 211: »[Martina Schubertov]á« – the name is shown whole, also when the context
+  // came with »a« + U+0301 and the finding composed (or the other way round)
+  const nfd = "Bitte an Martina Schubertová senden".normalize("NFD")
+  assert.equal(core.piiContextLine({ text: "Martina Schubertová", context: nfd }), "Bitte an [Martina Schubertová] senden")
+  assert.equal(core.piiContextLine({ text: "Martina Schubertová".normalize("NFD"), context: "an Martina Schubertová" }), "an [Martina Schubertová]")
+  // emoji count two UTF-16 units: the name stays whole and no emoji is cut in half
+  const emoji = "😀🎉😀 Kollegin Jana Nováková und Herr Šimon Dvořák sind da."
+  assert.equal(core.piiContextLine({ text: "Šimon Dvořák", context: emoji }), emoji.replace("Šimon Dvořák", "[Šimon Dvořák]"))
+  const short = core.piiContextLine({ text: "Đorđević", context: "😀😀😀😀 Đorđević" }, 3)
+  assert.ok(short.endsWith("[Đorđević]") && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(short), short)
+  // a mark without a composed letter (»n« + U+0308) is not cut off its letter
+  const marked = { text: "Øster", context: "Frau Øster ruft Spin\u0308al Müller-Lüdenscheidt".normalize("NFD") }
+  assert.equal(core.piiContextLine(marked, 10), "Frau [Øster] ruft Spi…")
+  assert.equal(core.piiContextLine(marked, 11), "Frau [Øster] ruft Spin\u0308…")
+})
+
 const COLUMN = { index: 4, entity_type: "PERSON", text: "Nachname", score: null, context: "", source: "Werkzeug read · kunden.csv", masked: false,
   column: { headers: ["Nachname"], format: "csv", rows: 5000, count: 312, samples: ["Huber", "Maier", "Gruber"] } }
 const PAIR = { index: 5, entity_type: "PERSON", text: "Vorname + Nachname", context: "", source: "", masked: true,

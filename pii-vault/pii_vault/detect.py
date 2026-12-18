@@ -102,7 +102,11 @@ NOT_A_NAME = (r"(?!(?:Sie|Ihr|Ihre|Ihnen|Wir|Ich|Bitte|Danke|Und|Oder|Der|Die|Da
 # "Mag. Handelswissenschaften", "Dr. Betriebswirtschaft": the subject of a degree, not a name.
 NOT_A_SUBJECT = (r"(?![A-Za-zÄÖÜäöüß]*(?i:wissenschaft(?:en)?|wirtschaft|informatik|technik|lehre|kunde|pädagogik|"
                  r"logie|nomie|philosophie|medizin|pharmazie|architektur|wesen|studium)\b)")
-NAME_WORD = NOT_A_NAME + NOT_A_SUBJECT + NOT_A_STREET + r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?"
+# One word of a name (since 1.11.1 with every Latin letter and combining marks: »Schubertová«, »Đorđević«).
+NAME_UP = "[" + nz.UPPER + "][" + nz.MARKS + "]*"
+NAME_LOW = "[" + nz.LOWER + nz.MARKS + "]"
+NAME_PART = NAME_UP + NAME_LOW + "+(?:-" + NAME_UP + NAME_LOW + "+)?"
+NAME_WORD = NOT_A_NAME + NOT_A_SUBJECT + NOT_A_STREET + NAME_PART
 TITLE_WORD = (r"(?:Herrn?|Frau|Hr\.|Fr\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.|DDr\.|Prof\.|Univ\.-Prof\.|Mag\.a?|MMag\.|Ing\.|DI|"
               r"Dipl\.-Ing\.|Dipl\.-Kfm\.|PD|Doz\.)")
 TITLE_TAIL = r"(?:\s+(?:" + TITLE_WORD + r"|med\.|iur\.|phil\.|techn\.|rer\.|nat\.|soc\.|oec\.|pol\.|\(FH\)|h\.\s?c\.))*"
@@ -201,7 +205,7 @@ class InitialPersonRecognizer(EntityRecognizer):
     initial (since 1.10.2). Not a heading (»A. Einleitung«), not a part, variant or annex (»Anlage A.«,
     »die Variante B.«), not a common noun (»-ung«, »-heit« …)."""
 
-    INITIAL = r"[A-ZÄÖÜ]\.(?:\s?-?\s?[A-ZÄÖÜ]\.)?"
+    INITIAL = NAME_UP + r"\.(?:\s?-?\s?" + NAME_UP + r"\.)?"
     NOUN_END = re.compile(r"(?:ung|heit|keit|schaft|tion|ität|nis|tum|ment|ismus|ik|ei|ur|enz|anz|age|ie)$")
     NOT_AFTER = frozenset(
         "der die das den dem des ein eine einen einem eines punkt teil anlage anhang beilage variante option gruppe typ "
@@ -257,7 +261,7 @@ class FirstNamePersonRecognizer(EntityRecognizer):
     thing in front of a first name (»Kollegin Anna«, »Bericht Anna«), not a greeting, a weekday or a
     month; a first name that is also a word (»Ernst«, »Rosa«) only in front of a name."""
 
-    WORD = re.compile(r"[A-ZÄÖÜ][a-zäöüßé]+(?:-[A-ZÄÖÜ][a-zäöüßé]+)?")
+    WORD = re.compile(NAME_PART)
     NOT_SURNAME = frozenset(
         "kollege kollegin chef chefin kunde kundin mitarbeiter mitarbeiterin herr frau herrn team gruppe projekt "
         "bericht termin meeting besprechung abteilung leiter leiterin bereich firma partner partnerin vertrag konto "
@@ -377,7 +381,7 @@ def pattern_recognizers() -> list[EntityRecognizer]:
             ("LETTERS_DIGITS", r"\b[A-Z]{1,4}-\d{3,}(?:-\d{2,})+\b", 0.25)]),
         simple("PERSON", "TitledPersonRecognizer", [
             ("SALUTATION_NAME", r"\b" + TITLE_WORD + TITLE_TAIL + r"\s+" + NAME_WORD +
-             r"(?:\s+(?:von|van|de|zu|zur|vom)(?=\s+[A-ZÄÖÜ]))?(?:\s+" + NAME_WORD + r"){0,2}", 0.7)]),
+             r"(?:\s+(?:von|van|de|zu|zur|vom)(?=\s+" + NAME_UP + r"))?(?:\s+" + NAME_WORD + r"){0,2}", 0.7)]),
         simple("ORGANIZATION", "LegalFormRecognizer", [
             ("NAME_LEGAL_FORM", r"\b[A-ZÄÖÜ][\w\-.]*(?:\s+(?:&|und|[A-ZÄÖÜ0-9][\w\-.]*)){0,3}\s+" + LEGAL_FORM + r"(?![\w])", 0.8)]),
         simple("STREET_ADDRESS", "DachAddressRecognizer", [
@@ -478,7 +482,7 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
         # Without a capital letter only a person is kept, and only when the model read every word
         # of it as a proper noun (`lower_name`): somebody who types everything in lower case
         # ("suche nach anna huber") still names people.
-        if len(text) > 80 or "\n" in text or not (re.search(r"[A-ZÄÖÜ]", text) or lower_name):
+        if len(text) > 80 or "\n" in text or not (re.search("[" + nz.UPPER + "]", text) or lower_name):
             return False
         if (re.search(r"[{}<>=;|\\/_@#$%^*`~]|\d{3,}", text)
                 or re.search(r"[a-z][A-Z]", text) and entity_type == "PERSON" and not lower_name):
@@ -512,7 +516,7 @@ def _plausible(entity_type: str, text: str, lower_name: bool = False) -> bool:
         # kunde.txt, example.org, v1.2: a dot inside a word is a file or host name, not a person or place.
         # »A.Klinsky« (an initial with the surname) is a name (since 1.10.2)
         if (re.search(r"\w\.\w", text) and entity_type != "ORGANIZATION"
-                and not (entity_type == "PERSON" and re.fullmatch(r"[A-ZÄÖÜ]\.(?:-?[A-ZÄÖÜ]\.)?[A-ZÄÖÜ][a-zäöüßé\-]+", text))):
+                and not (entity_type == "PERSON" and re.fullmatch(NAME_UP + r"\.(?:-?" + NAME_UP + r"\.)?" + NAME_UP + "[" + nz.LOWER + nz.MARKS + r"\-]+", text))):
             return False
     if entity_type == "PHONE_NUMBER":
         digits = re.sub(r"\D", "", text)
@@ -557,7 +561,7 @@ SEGMENT_OPEN = frozenset(['"', "'", "„", "»", "|", ":", "(", "[", "-", "*", "
 SEGMENT_CLOSE = frozenset(['"', "'", "“", "«", "|", ",", ";", "(", "[", ")", "–", "-", ".", "!", "?", ":"])
 
 TOPIC_WORD_RE = re.compile(r"[A-ZÄÖÜ][A-Za-zäöüß]*(?:-[A-ZÄÖÜa-zäöüß]+)*")
-NAME_TOKEN_RE = re.compile(r"[A-ZÄÖÜ][a-zäöüßé]{2,}(?:-[A-ZÄÖÜ][a-zäöüßé]+)?")
+NAME_TOKEN_RE = re.compile(NAME_UP + NAME_LOW + "{2,}(?:-" + NAME_UP + NAME_LOW + "+)?")
 # The ending of a German (or borrowed) noun: »Mittagspause«, »Reisekosten«, »Compliance« open a
 # subject even where the model takes them for a name. First names hardly end like this.
 NOUN_END_RE = re.compile(r"(?:ung|heit|keit|schaft|tion|sion|ität|nis|tum|ment|ismus|ance|ence|pause|kosten|runde|"
@@ -660,6 +664,28 @@ LINE_NUMBER_RE = re.compile(r"[ \t]*(\d{1,7})(?:: |:$|\| ?|\t)")
 PIECE_TARGET = 3000    # characters of a piece on average
 PIECE_LIMIT = 8000     # and at most, as long as there is a line break to cut at
 PIECE_CONTEXT = 200    # of the line after a piece, so that a name across the cut is not lost
+
+
+# A finding of these types is a run of whole words: a recognizer that stops inside a word
+# (spaCy on a rare spelling, a pattern without that letter) leaves no letter behind (since 1.11.1).
+WORD_BOUND = frozenset(["PERSON", "ORGANIZATION", "LOCATION"])
+
+
+def _letter(ch: str) -> bool:
+    return ch.isalpha() or nz.is_mark(ch)
+
+
+def whole_words(chunk: str, start: int, end: int, entity_type: str) -> tuple[int, int]:
+    """The span widened to the whole words it cuts: over combining marks for every type (»a«
+    + U+0301 is one letter), over letters as well for names. Never across anything else."""
+    if end <= start:
+        return start, end
+    words = entity_type in WORD_BOUND
+    while start > 0 and (nz.is_mark(chunk[start]) or (words and _letter(chunk[start]) and _letter(chunk[start - 1]))):
+        start -= 1
+    while end < len(chunk) and (nz.is_mark(chunk[end]) or (words and _letter(chunk[end - 1]) and _letter(chunk[end]))):
+        end += 1
+    return start, end
 
 
 def unnumbered(text: str) -> str:
@@ -1163,6 +1189,8 @@ class Detector:
             # found on one of them ("Frau Erika Musterfrau⏎Beispielweg 12" hid the address)
             results = [part for part in (self._on_one_line(chunk, r) for r in results)
                        if part is not None and not drop(part.entity_type)]
+            for result in results:
+                result.start, result.end = whole_words(chunk, result.start, result.end, result.entity_type)
             for result in self._without_overlaps(results):
                 snippet = chunk[result.start:result.end].strip(" \t\n,;:")
                 if (result.recognition_metadata or {}).get("wrapped"):
