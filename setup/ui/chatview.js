@@ -200,13 +200,38 @@
     }
     if (m.type === 'compaction') return '<div class="cv-note">Ältere Nachrichten wurden zusammengefasst</div>';
     if (m.type === 'idle') {
+      // »Überspringen« of a question ends the step (opencode: interrupted) – no »Abgebrochen« for it
+      if (m.outcome === 'interrupted' && afterSkip(m)) return '';
       return '<div class="cv-note' + (m.outcome === 'interrupted' ? '' : ' cv-bad') + '">' +
         (m.outcome === 'interrupted' ? 'Abgebrochen' : 'Die Antwort konnte nicht fertig werden') + '</div>';
     }
     var out = '';
     (m.content || []).forEach(function (p, i) { out += partHtml(m, p, i); });
-    if (m.error) out += '<div class="cv-note cv-bad">' + esc(errorText(m.error)) + '</div>';
+    // »Step interrupted«: the step was stopped (»Überspringen« of a question, »Anhalten«) – opencode's
+    // own view shows nothing for it either (win-test, Beta 196: »Fehler: Step interrupted«)
+    if (m.error && !stepInterrupted(m.error)) out += '<div class="cv-note cv-bad">' + esc(errorText(m.error)) + '</div>';
     return out;
+  }
+  function stepInterrupted(e) {
+    var t = typeof e === 'string' ? e : (e && (e.message || (e.data && e.data.message))) || '';
+    return /^(Step|Tool execution) interrupted$/.test(t) || (e && e.type === 'aborted');
+  }
+  function skippedQuestion(p) {
+    var st = (p && p.state) || {};
+    return p && p.type === 'tool' && p.name === 'question' && (st.status === 'error' || st.status === 'failed')
+      && /dismissed|interrupted/i.test(String(st.error || ''));
+  }
+  // afterSkip: the message before this one ended with a skipped question.
+  function afterSkip(m) {
+    if (!S) return false;
+    var i = S.order.indexOf(m.id);
+    for (i--; i >= 0; i--) {
+      var prev = S.msgs[S.order[i]];
+      if (!prev || prev.type === 'idle') continue;
+      var parts = prev.content || [];
+      return prev.type === 'assistant' && parts.length > 0 && skippedQuestion(parts[parts.length - 1]);
+    }
+    return false;
   }
 
   function errorText(e) {
@@ -295,7 +320,7 @@
     if (p.name === 'question' && failed) {
       // »Überspringen« is no failure; a call that broke off before its form (the model asks
       // again) is nothing for the person – it stays out of sight (mac-test, Beta 192)
-      if (!/dismissed/i.test(String((p.state && p.state.error) || ''))) return '';
+      if (!skippedQuestion(p)) return '';
       failed = false;
       w = ['Rückfrage übersprungen', ''];
     }
@@ -1002,9 +1027,11 @@
     var v = hit && hit.variants;
     var keys = Array.isArray(v) ? v.map(function (x) { return typeof x === 'string' ? x : x && (x.id || x.name); }) : v && typeof v === 'object' ? Object.keys(v) : [];
     var order = Object.keys(VARIANT_WORDS);
-    return keys.filter(Boolean).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+    return keys.filter(function (k) { return k && k !== 'default'; }).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
   }
-  function variantWord(v) { return v ? (VARIANT_WORDS[v] || 'Denken: ' + v) : 'Denken: Standard'; }
+  // opencode names the plain setting »default« once a message has gone out with it (win-test, Beta 196)
+  function variantKey(v) { return v && v !== 'default' ? v : ''; }
+  function variantWord(v) { v = variantKey(v); return v ? (VARIANT_WORDS[v] || 'Denken: ' + v) : 'Denken: Standard'; }
   function drawVariant() {
     var mm = currentModel(), list = variantsOf(mm), b = $('cv-variant');
     b.style.display = list.length ? '' : 'none';
@@ -1066,7 +1093,7 @@
     loadChoices().then(function () {
       var cur = currentModel();
       menu($('cv-variant'), [''].concat(variantsOf(cur)).map(function (v) {
-        return { label: variantWord(v), on: (cur.variant || '') === v, act: function () {
+        return { label: variantWord(v), on: variantKey(cur.variant) === v, act: function () {
           var model = { id: cur.id, providerID: cur.providerID };
           if (v) model.variant = v;
           S.model = model;
