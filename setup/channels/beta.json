@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 198,
+  "serial": 199,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.11",
+    "version": "0.35.12",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.11-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.11/brain-setup-darwin-arm64",
-        "sha256": "792dcf322efa1c347b61c5f65120c512c83b8b587c5c4b2e537ebe7961eb3f25",
+        "file": "brain-setup-0.35.12-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.12/brain-setup-darwin-arm64",
+        "sha256": "2793a61e2bef974130f7e1b1743c85cc1593c496d0984549c44f0674379199d1",
         "size": 11580880
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.11-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.11/brain-setup-darwin-x64",
-        "sha256": "5cf4eb4b714b29799b19b7fcf69b70bdab028034ad83ee7428dfcc33931a419f",
+        "file": "brain-setup-0.35.12-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.12/brain-setup-darwin-x64",
+        "sha256": "c002eefc846d6e2c4d7c6f63fbaf50f9e6be532d455d285637fa59324d387b4a",
         "size": 12621360
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.11/brain-setup-cli-windows-x64.zip",
-        "sha256": "79764ff1e767b5ec45a1005aa058ed329559ea0c9ece2c274970a840ca29909e",
-        "size": 5168022
+        "file": "brain-setup-cli-0.35.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.12/brain-setup-cli-windows-x64.zip",
+        "sha256": "7984ab1b78b0cb9141fb0e3a4428f01e2f2d7f8357b59f98fe084b32e6b17f06",
+        "size": 5168651
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.11/brain-setup-cli-windows-arm64.zip",
-        "sha256": "eaa62ae029bfeecd9b68be9d6509ad12c29094495a7d8af41f2672d0ed6a99c3",
-        "size": 4635112
+        "file": "brain-setup-cli-0.35.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.12/brain-setup-cli-windows-arm64.zip",
+        "sha256": "108ceff9daa8cf199083434f4394aa459fd201c1ec7cea673b896c508782bbb2",
+        "size": 4635225
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.11-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.11/brain-setup-app-windows-x64.zip",
-        "sha256": "e2df3504bbc951836b554ad92f17fc7906b70f3cb7e112ef82331cf2b496ca76",
-        "size": 5168162
+        "file": "brain-setup-app-0.35.12-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.12/brain-setup-app-windows-x64.zip",
+        "sha256": "5841eac2c02cdfccdbc7a47e3205f5c28d94833e88e837d9c7be9a71454b4a89",
+        "size": 5168537
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.11-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.11/brain-setup-app-windows-arm64.zip",
-        "sha256": "b2aba142d9bf89249752097b43bcde3166c7de1d35a533c6f21a50d20281fe4e",
-        "size": 4635057
+        "file": "brain-setup-app-0.35.12-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.12/brain-setup-app-windows-arm64.zip",
+        "sha256": "3e0f96460532c742664e9da74c8ff8177bb16a95490cb234c9f7dcebe54a0215",
+        "size": 4635206
       }
     }
   },
@@ -548,13 +548,13 @@
   },
   "neuigkeiten": [
     {
-      "beta": 198,
+      "beta": 199,
       "datum": "2026-12-18",
       "titel": "Mehr Platz für Ihre Chats",
       "punkte": [
         {
           "titel": "Chatliste",
-          "text": "Auch auf kleinen Bildschirmen sehen Sie mindestens drei Chats auf einmal."
+          "text": "Auch auf kleinen Bildschirmen sehen Sie drei Chats auf einmal, und Skills, Konnektoren und Übersetzungen bleiben in der Seitenleiste sichtbar."
         },
         {
           "titel": "Übersprungene Rückfragen",
