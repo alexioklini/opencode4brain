@@ -4,11 +4,11 @@
     {
       "beta": 217,
       "datum": "2026-12-18",
-      "titel": "Neue opencode-Version",
+      "titel": "Neue Grundlage für den Chat",
       "punkte": [
         {
-          "titel": "opencode 2.6.4",
-          "text": "Brain Agent und das Terminal laufen mit der neuen opencode-Version."
+          "titel": "Neue Version",
+          "text": "Brain Agent und der Terminal Agent laufen auf einer neuen, schnelleren Grundlage."
         },
         {
           "titel": "Desktop-App entfernt",
