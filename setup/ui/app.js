@@ -697,7 +697,7 @@ function listSearch(id, value, placeholder) {
   return '<div class="list-search"><span class="i i-search"></span><input type="search" id="' + id + '" placeholder="' + placeholder +
     '" value="' + esc(value || '') + '" autocomplete="off" spellcheck="false"></div>';
 }
-function matches(q, texts) {
+function listMatches(q, texts) {
   var words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   var hay = texts.join(' ').toLowerCase();
   return words.every(function (w) { return hay.indexOf(w) >= 0; });
@@ -715,7 +715,7 @@ function bindListSearch(id, key, redraw) {
 }
 function archivePage() {
   var all = state.archived, q = state.archivedQ || '';
-  var list = all && all.filter(function (c) { return matches(q, [c.title || 'Chat']); });
+  var list = all && all.filter(function (c) { return listMatches(q, [c.title || 'Chat']); });
   var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Keine archivierten Chats.</p>' :
     !list.length ? '<p class="muted">Kein archivierter Chat passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (c) {
@@ -1659,7 +1659,7 @@ function loadNews() {
 
 function binPage() {
   var all = state.bin, q = state.binQ || '';
-  var list = all && all.filter(function (x) { return matches(q, [x.titel || '', (x.orte || []).join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']); });
+  var list = all && all.filter(function (x) { return listMatches(q, [x.titel || '', (x.orte || []).join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']); });
   var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :
     !list.length ? '<p class="muted">Nichts im Papierkorb passt zur Suche.</p>' :
     '<div class="card list-card">' + list.map(function (x) {
