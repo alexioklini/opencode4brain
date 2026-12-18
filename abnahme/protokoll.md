@@ -777,3 +777,13 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 219 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
 | 2026-12-18 | 219 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
 | 2026-12-18 | 219 | mac-test | loeschen-kurz | 3/4 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | vor-aufbewahrung: »Chats aufräumen« nicht sichtbar (Seite unten, wie win-test); Wiederholung auto-frist fiel ins Update auf 220 |
+| 2026-12-18 | 220 | mac-test | update-220 | 1/1 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | setup 0.37.0 → 0.37.1 von selbst, Plugin 0.33.2 |
+| 2026-12-18 | 220 | mac-test | themes-nachpruefung | 6/6 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Graphit → Klar → Dunkel = Klar Dunkel sofort auf Seite und im Chat; zwei schnelle Folgen (Violett/Hell/Petrol/Dunkel/Warm, Violett/Petrol/Dunkel/Graphit/Hell) ohne Rückschrieb; Wahl bleibt nach Fenster-Neuöffnen; Graphit »⌘↵« bei leerer Eingabe lesbar; Seitenleiste Violett/Petrol vollständig; zurück auf Brain |
+| 2026-12-18 | 220 | mac-test | websuche | 2/2 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | keine englische OpenCode-Abfrage, Graz 306.971 mit Quellen; PII »Ich entscheide«: Prüfkarte vor der Suche, Name ganz (Fund »Hans Peter Wimmer Graz«), nach »Nur dieser Chat« Suche gelaufen – Treffer zeigen, dass der Suchdienst den Klarnamen bekam |
+| 2026-12-18 | 220 | mac-test | pii-modus-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | neuer Treiber (scrolle_zu) |
+| 2026-12-18 | 220 | mac-test | skills-wissen-kurz | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 220 | mac-test | uebersetzungen-kurz | 8/8 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 220 | mac-test | wissen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 220 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 220 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-18 | 220 | mac-test | loeschen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
