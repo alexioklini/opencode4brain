@@ -303,10 +303,18 @@ func (a *appServer) reconcileCaps(tell bool) {
 	if !ready {
 		return
 	}
-	a.base.notePolicy(a.capPolicy())
+	if a.knowsManifest() { // the noted defaults stay until a manifest says otherwise
+		a.base.notePolicy(a.capPolicy())
+	}
 	if changed, _ := a.base.syncCaps(a.capPolicy(), nil, nil); changed && tell {
 		a.broadcast(event{"faehigkeiten", nil})
 	}
+}
+
+func (a *appServer) knowsManifest() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.status != nil && a.status.manifest != nil
 }
 
 // ---- the choice of a chat --------------------------------------------------------------------

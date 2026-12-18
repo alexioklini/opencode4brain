@@ -2,7 +2,7 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
-      "beta": 200,
+      "beta": 201,
       "datum": "2026-12-18",
       "titel": "Mehr Platz für Ihre Chats",
       "punkte": [
@@ -13,6 +13,10 @@
         {
           "titel": "Übersprungene Rückfragen",
           "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen«."
+        },
+        {
+          "titel": "Skills",
+          "text": "Skills, die Ihre Verwaltung abgeschaltet hat, bleiben auch direkt nach einem Neustart aus."
         }
       ]
     },

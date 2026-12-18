@@ -884,3 +884,27 @@ func TestManifestLevelsForThePlugin(t *testing.T) {
 		t.Fatalf("after: %v", m)
 	}
 }
+
+// Without a manifest (just started, router not reached) the levels follow the defaults noted last
+// time: a skill the manifest turns off stays off, and the noted defaults are kept (win-test, Beta 199).
+func TestNoManifestKeepsNotedDefaults(t *testing.T) {
+	a, _ := ruleApp(t)
+	e := a.base
+	put(t, e.configFile(), ruleConfig)
+	put(t, filepath.Join(e.skillsDir(), "tambas", "SKILL.md"), "---\nname: tambas\ndescription: x\n---\nText\n")
+	put(t, filepath.Join(e.skillsDir(), "tambas", ".opencode4brain-version"), "1.0.1\n")
+	p := &capabilityPolicy{Skills: map[string]capabilityRule{"tambas": {Mode: "off"}}}
+	a.status = &deviceStatus{manifest: &manifest{Faehigkeiten: p}}
+	a.reconcileCaps(false)
+	if s := skillByID(a.base.skillsView(a.capPolicy()), "tambas"); s == nil || s.Mode != "off" {
+		t.Fatalf("with manifest: %+v", s)
+	}
+	a.status = &deviceStatus{}
+	a.reconcileCaps(false)
+	if s := skillByID(a.base.skillsView(a.capPolicy()), "tambas"); s == nil || s.Mode != "off" {
+		t.Fatalf("without manifest: %+v", s)
+	}
+	if got := e.notedPolicy().skill("tambas").Mode; got != "off" {
+		t.Errorf("noted default %q", got)
+	}
+}

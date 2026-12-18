@@ -1925,7 +1925,9 @@ enthalten: Skills und Konnektoren als Felder eines Agenten (`skills`, `connector
 - **Für das Plugin `konnektoren/`** (Terminal, Desktop; es kann das Manifest nicht lesen) schreibt die App in
   `brain-faehigkeiten.json` zusätzlich `"defaults": {"skills": {"<id>": "<Stufe>"}, "connectors": {…}}` (Vorgaben
   des Manifests) – nur wenn sich etwas ändert. Ein `"fixed"`-Teil früherer Versionen wird dabei entfernt und
-  zählt nirgends.
+  zählt nirgends. Seit 0.35.14 gelten diese gemerkten Vorgaben auch im Fenster, solange die App kein Manifest
+  hat (gleich nach dem Start, Router kurz nicht erreichbar), und werden dann nicht gelöscht – vorher galt
+  jeder mitgelieferte Skill dann als „Immer dabei“, ein vom Manifest abgeschalteter (tambas) kam an.
 - **Wahl je Chat**: Über dem Chat stehen „Skills“ und „Konnektoren“ mit Zähler (nur, wenn es etwas zu wählen
   gibt), daneben „Wissen“. Das Fenster ist wie das von Wissen gebaut (Suche, „Dabei“, „Nicht dabei“, Schalter,
   „Zurücksetzen“; jeder Eintrag mit Schalter und einer Zeile, wofür er da ist – bei mitgelieferten

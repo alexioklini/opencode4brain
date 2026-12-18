@@ -1259,13 +1259,21 @@ func (e *env) connectorKey(name, key string, p *capabilityPolicy) error {
 // ---- the app ---------------------------------------------------------------------------------
 
 // capPolicy: what the manifest the app last read says; nothing is asked anew for it.
+// capPolicy: the manifest's defaults; while the app has no manifest (just started, the router
+// not reached) the ones noted last time – without, every skill that comes with the device counted
+// as »Immer dabei«, and a skill the manifest turns off (tambas) came on (win-test, Beta 199)
 func (a *appServer) capPolicy() *capabilityPolicy {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.status == nil || a.status.manifest == nil {
-		return nil
+	var p *capabilityPolicy
+	known := a.status != nil && a.status.manifest != nil
+	if known {
+		p = a.status.manifest.Faehigkeiten
 	}
-	return a.status.manifest.Faehigkeiten
+	a.mu.Unlock()
+	if !known {
+		return a.base.notedPolicy()
+	}
+	return p
 }
 
 func (a *appServer) skillsView() map[string]any {
