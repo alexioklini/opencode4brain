@@ -133,7 +133,7 @@
   --font-hello: "Inter", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 999px; --r-card: 16px; --r-input: 28px; --r-msg: 18px; --r-send: 50%;
-  --chat-width: 768px; --side-w: 260px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --chat-width: 768px; --side-w: 280px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
   --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
   --user-line: transparent; --link-line: none; --input-bg: var(--card); --input-line: var(--line);
   --ask-bg: var(--card); --ask-line: var(--line);
@@ -193,7 +193,7 @@
   --font-hello: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 16px; --r-msg: 16px; --r-send: 50%; --chat-width: 720px;
-  --side-w: 250px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --side-w: 280px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
   --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: transparent;
   --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
 }
@@ -221,14 +221,14 @@
   --font-answer: "Newsreader", "Source Serif 4", Georgia, serif; --font-hello: "Newsreader", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 8px; --r-card: 12px; --r-input: 16px; --r-msg: 16px; --r-send: 50%; --chat-width: 768px;
-  --side-w: 240px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --side-w: 280px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
   --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto; --user-line: var(--line);
   --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
 }
 @media not print {
   [data-theme="petrol"][data-scheme="dark"] {
     color-scheme: dark; --bg: #15171b; --side: #101216; --card: #1b1d21; --line: #313337; --text: #dbdee3;
-    --muted: #96989d; --soft: #212327; --accent: #4e99a3; --on-accent: #15171b; --accent-soft: #2d2f33; --link: #4e99a3;
+    --muted: #96989d; --soft: #212327; --accent: #4e99a3; --on-accent: #050607; --accent-soft: #2d2f33; --link: #4e99a3;
     --user: transparent; --user-text: #dbdee3; --sel: #2d2f33; --sel-text: #dbdee3; --hover: rgba(219, 222, 227, .05);
     --code-bg: #212327; --ok: #64a6af; --ok-soft: #1e282d; --warn: #e0a55a; --warn-soft: #33291b; --err: #ec7a6c;
     --err-soft: #2f2325; --info: #4e99a3; --info-soft: #1c272b;
@@ -249,7 +249,7 @@
   --font-hello: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 999px; --r-card: 16px; --r-input: 28px; --r-msg: 24px 4px 24px 24px; --r-send: 50%;
-  --chat-width: 760px; --side-w: 272px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
+  --chat-width: 760px; --side-w: 280px; --list-pad: 6px 8px; --list-min: 36px; --msg-gap: 18px;
   --send-w: 32px; --send-h: 32px; --send-pad: 0; --send-icon: inline-block; --send-keys: none; --user-justify: flex-end; --user-max: 75%; --user-width: auto;
   --user-line: transparent; --link-line: none; --input-bg: var(--soft); --input-line: transparent;
   --ask-bg: var(--soft); --ask-line: transparent;
@@ -279,7 +279,7 @@
   --font-hello: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; --answer-size: 15px; --hello-size: 26px;
   --hello-mark: none; --r-btn: 6px; --r-card: 8px; --r-input: 10px; --r-msg: 8px; --r-send: 6px; --chat-width: 760px;
-  --side-w: 254px; --list-pad: 3px 8px; --list-min: 30px; --msg-gap: 12px;
+  --side-w: 280px; --list-pad: 3px 8px; --list-min: 30px; --msg-gap: 12px;
   --send-w: auto; --send-h: 24px; --send-pad: 0 8px; --send-icon: none; --send-keys: var(--keys); --user-justify: stretch; --user-max: 100%; --user-width: 100%; --user-line: transparent;
   --link-line: none; --input-bg: var(--card); --input-line: var(--line); --ask-bg: var(--card); --ask-line: var(--line);
 }
