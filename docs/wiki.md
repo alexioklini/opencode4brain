@@ -650,6 +650,7 @@ Seiten schreibt weiterhin das Modell, die App öffnet dafür einen Chat. Siehe
 
 - **Leitplanken, keine Sicherheit:** Rechte prüft das Skript; die Dateien bleiben daneben
   erreichbar.
+- **Sicherheitsprüfung:** Die eigenen Skripte des Skills (`wiki.py` unter dem opencode-Konfigurationsordner bzw. `~/.brain-setup/plugins`) gehen nicht an die Befehlsprüfung des Routers; was das Modell aus dem Wiki liest, prüft die Inhaltsprüfung wie jede gelesene Datei, wenn sie für den Key an ist.
 - **Nichts wird gesperrt:** Gleichzeitiges Schreiben zweier Nutzer kann sich überschreiben.
 - **Pfade der Originale** gelten so, wie sie beim Aufnehmen angegeben wurden. Wer eine Freigabe
   unter einem anderen Laufwerksbuchstaben sieht, erreicht die Textfassungen, die Originale nur

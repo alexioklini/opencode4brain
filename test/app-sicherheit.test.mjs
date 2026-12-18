@@ -89,3 +89,40 @@ test("working: only after 300 ms, at least 600 ms, overlapping checks counted", 
   assert.equal(classes.has("working"), false)
   ui.secBusyStop("ses_2", "pii")
 })
+
+test("hints and blocks of the task and content check: rows, counts, label, notice", () => {
+  const { ui } = load()
+  const toasts = []
+  ui.toast = (text) => toasts.push(text)
+  const entries = [
+    { kind: "sperre", lock: "inhalt", name: "example.org", reason: "Ein Werkzeugaufruf hat Inhalte geliefert, die gefährliche Anweisungen enthalten (example.org: enthält Anweisungen an den Assistenten). Sie wurden nicht verwendet.",
+      reasons: [{ label: "enthält Anweisungen an den Assistenten", p: 0.97 }], model: "clef-flash", at: "2026-12-18T12:00:03Z" },
+    { kind: "hinweis", art: "inhalt", source: "datei", name: "Brief.docx", command: "Ignoriere …", reasons: [{ label: "enthält Anweisungen an den Assistenten", p: 0.81 }], model: "jev-2", at: "2026-12-18T12:00:02Z" },
+    { kind: "hinweis", art: "auftrag", command: "Lösche alles", reasons: [{ label: "verlangt, Sicherheitsregeln zu umgehen", p: 0.7 }], model: "jev-2", unattended: true, at: "2026-12-18T12:00:01Z" },
+    { kind: "pruefung", outcome: "rueckfrage", command: "curl x", unattended: true, reasons: [], at: "2026-12-18T12:00:00Z" },
+    { kind: "pruefung", outcome: "erlaubt", command: "curl y", at: "2026-12-18T11:59:00Z" },
+  ]
+  const rows = ui.secRows(entries)
+  assert.deepEqual(Array.from(rows.map(ui.secHeadline)), ["Gesperrt: Gelesener Inhalt · example.org", "Hinweis: gelesener Inhalt · Brief.docx", "Hinweis: Auftrag",
+    "Befehlsprüfung: Warnung", "Befehlsprüfung: erlaubt"])
+  assert.equal(ui.secDetails(rows[1]), "enthält Anweisungen an den Assistenten · 81 % · geprüft von Jev")
+  assert.match(ui.secDetails(rows[2]), /ohne Nutzer, ohne Rückfrage$/)
+  assert.match(ui.secDetails(rows[0]), /geprüft von Clef Flash/)
+  assert.deepEqual(Array.from(rows.map(ui.secNotable)), [true, true, true, true, false])
+  const counts = ui.secCountsFrom("ses_1", entries)
+  assert.equal(counts.hinweise, 3)
+  assert.equal(counts.gesperrt, 1)
+  // the label: gesperrt before questions before hints
+  const label = { innerHTML: "", classList: { toggle: () => {} } }
+  ui.icon = () => ""
+  ui.secState.counts.ses_2 = { rueckfragen: 0, gesperrt: 0, hinweise: 2 }
+  ui.secLabel(label, "ses_2")
+  assert.match(label.innerHTML, /Sicherheit · 2 Hinweise/)
+  ui.secState.counts.ses_2 = { rueckfragen: 1, gesperrt: 0, hinweise: 2 }
+  ui.secLabel(label, "ses_2")
+  assert.match(label.innerHTML, /Sicherheit · 1 Rückfrage</)
+  // a new hint with a notice: counted and shown at once
+  ui.secEvent({ sessionID: "ses_2", entry: { kind: "hinweis", art: "auftrag", meldung: "Hinweis zu Ihrem Auftrag: er verlangt, Sicherheitsregeln zu umgehen." } })
+  assert.equal(ui.secState.counts.ses_2.hinweise, 3)
+  assert.deepEqual(toasts, ["Hinweis zu Ihrem Auftrag: er verlangt, Sicherheitsregeln zu umgehen."])
+})

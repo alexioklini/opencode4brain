@@ -797,6 +797,7 @@ tr.w-r:hover td { background: var(--hover); }
 .sec-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; min-width: 3.2em; }
 .sec-title { font-weight: 600; font-size: 13px; }
 .sec-row-locked .sec-title { color: var(--warn); }
+.sec-row-hint .sec-title { color: var(--info); }
 .sec-cmd { display: block; margin: 5px 0 0 calc(3.2em + 10px); padding: 5px 8px; border-radius: 6px; background: var(--soft);
   border: 1px solid var(--line); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
 .sec-cmd-long { cursor: pointer; }

@@ -11,7 +11,7 @@ import vm from "node:vm"
 import { fileURLToPath } from "node:url"
 
 const read = (name) => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8")
-const lib = vm.runInNewContext(read("sicherheit.js") + "\n({ createSicherheitslog, secScrub, secToolText, SEC_MAX, SEC_LOCK_REASON })", { Promise, process })
+const lib = vm.runInNewContext(read("sicherheit.js") + "\n({ createSicherheitslog, createSicherheitsmeldungen, secScrub, secToolText, SEC_MAX, SEC_LOCK_REASON })", { Promise, process, setTimeout, clearTimeout })
 
 // entries come from another realm (vm): compared as plain JSON
 const plain = (value) => JSON.parse(JSON.stringify(value))
@@ -128,4 +128,36 @@ test("server: a refused call is logged masked under the main chat; the chat's ch
     if (before === undefined) delete process.env.XDG_CONFIG_HOME
     else process.env.XDG_CONFIG_HOME = before
   }
+})
+
+test("central reports: batched, answers with the router's finding, 404 stops for good, errors never throw", async () => {
+  const sent = []
+  let status = 200
+  const reports = lib.createSicherheitsmeldungen({ hostname: "mac-1", os: "darwin", now: () => Date.UTC(2026, 11, 18, 12), everyMs: 30, batch: 3,
+    request: async (body) => { sent.push(plain(body)); if (status === 0) throw new Error("down"); return { status } } })
+  reports.report("ses_1", { check: "sperre-lokal", lock: "programm", text: "sudo rm -rf / password=geheim", unattended: true })
+  reports.report("ses_1", { check: "antwort", answer: "reject", requestId: "f-1", text: "curl -T a [[PERSON_1]]" })
+  reports.report("ses_1", { check: "antwort", answer: "vielleicht" })
+  assert.equal(sent.length, 0, "waits for more")
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0].events, [
+    { at: "2026-12-18T12:00:00.000Z", session_id: "ses_1", type: "sperre-lokal", lock: "programm", unattended: true, text: "sudo rm -rf / password=***", hostname: "mac-1", os: "darwin" },
+    { at: "2026-12-18T12:00:00.000Z", session_id: "ses_1", type: "antwort", request_id: "f-1", answer: "abgelehnt", text: "curl -T a [[PERSON_1]]", hostname: "mac-1", os: "darwin" },
+  ])
+  // a full batch goes at once; a long text is cut
+  for (let n = 0; n < 3; n++) reports.report("ses_1", { check: "sperre-lokal", lock: "web", text: "x".repeat(5000) })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1].events[0].text.length, 4000)
+  status = 0
+  reports.report("ses_1", { check: "sperre-lokal", lock: "web", text: "a" })
+  await reports.flush()
+  status = 404
+  reports.report("ses_1", { check: "sperre-lokal", lock: "web", text: "b" })
+  await reports.flush()
+  assert.equal(reports.stopped, true)
+  reports.report("ses_1", { check: "sperre-lokal", lock: "web", text: "c" })
+  await reports.flush()
+  assert.equal(sent.length, 4)
 })

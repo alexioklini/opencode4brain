@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 212,
+      "datum": "2026-12-18",
+      "titel": "Sicherheitsprüfung erweitert",
+      "punkte": [
+        {
+          "titel": "Aufträge und gelesene Inhalte",
+          "text": "Wenn Ihre Organisation es einschaltet, werden auch Aufträge und gelesene Inhalte (Dateien, Webseiten, Mails) auf gefährliche Anweisungen geprüft. Auffälliges sehen Sie als Hinweis; eindeutig Gefährliches wird nicht ausgeführt oder nicht verwendet – mit einer klaren Meldung."
+        },
+        {
+          "titel": "Einmal erlauben",
+          "text": "»Einmal erlauben« gilt jetzt nur für diesen einen Befehl. Mit »Immer erlauben« fragt der Chat bei demselben Befehl nicht mehr."
+        },
+        {
+          "titel": "Weniger Rückfragen",
+          "text": "Die eigenen Abläufe der Skills, etwa das Abgleichen des Wissens, laufen ohne Rückfrage."
+        }
+      ]
+    },
+    {
       "beta": 211,
       "datum": "2026-12-18",
       "titel": "Prüfungen sichtbar",

@@ -2,9 +2,15 @@
 // the chat in Brain Agent shows it. One file per main chat,
 // <opencode config dir>/opencode4brain/sicherheit/<chat>.jsonl, one JSON line per entry
 // {at (ISO), kind, …}; a subagent's entries go to the chat that started it. Kinds:
-//   sperre      a hard lock refused a tool call: {lock, tool, command, reason}
+//   sperre      a hard lock refused a tool call: {lock, tool, command, reason}; the router blocked a
+//               command (lock "befehl") or withheld a task or read content (lock "auftrag"/"inhalt",
+//               inhalte.js: also name, key, reasons, model)
 //   pruefung    the check of a shell command (befehle.js): {outcome: lokal | erlaubt | rueckfrage |
 //               fehler, command, reasons [{label, p}], model, cached}
+//   hinweis     the check of task or read content found something (inhalte.js): {art: auftrag |
+//               inhalt, source, name, command (masked excerpt), reasons, model, cached}
+// `meldung`: a German sentence the window shows at once (a hint, a block); `unattended`: a run
+// nobody watches (no question, no notice).
 //   rueckfrage  opencode asked the user: {request, permission, command, message, own}
 //   antwort     the user's answer to it: {request, reply: once | always | reject}
 // The command is kept as it went to the router (placeholders of the PII vault); what never went there
@@ -117,4 +123,66 @@ function secToolText(tool, args) {
     if (typeof args[key] === "string" && args[key].trim()) return args[key]
   }
   try { return String(tool || "") + " " + JSON.stringify(args) } catch { return String(tool || "") }
+}
+
+// What only the plugin knows goes to the router as well, which collects the findings of all
+// devices (POST /v1/security-events; the router records its own check answers itself):
+//   sperre-lokal  a hard lock of this device refused a tool call: {lock, text: the masked command,
+//                 unattended: true in a run nobody watches}
+//   antwort       the user's answer to a question of the command check: {answer: erlaubt-einmal |
+//                 erlaubt-immer | abgelehnt, request_id: what the router returned for that check, text}
+// Gathered and sent every SEC_REPORT_MS or at SEC_REPORT_BATCH events, without waiting for it; an
+// error drops the batch, 404 (an older router) stops sending for this process.
+const SEC_REPORT_MS = 10000
+const SEC_REPORT_BATCH = 20
+const SEC_REPORT_TEXT = 4000
+const SEC_ANSWER_LABEL = { once: "erlaubt-einmal", always: "erlaubt-immer", reject: "abgelehnt" }
+
+/**
+ * deps: {request(body) → {status}, hostname, os, now() (ms, optional), everyMs, batch (≤ 50)}.
+ * report(sessionID, {check, lock?, answer?, requestId?, text, unattended?}) queues one as `type` (`unattended`:
+ * a run nobody watches); flush() sends what is there.
+ */
+function createSicherheitsmeldungen(deps) {
+  const now = typeof deps.now === "function" ? deps.now : () => Date.now()
+  const every = Number(deps.everyMs) > 0 ? Number(deps.everyMs) : SEC_REPORT_MS
+  const batch = Math.min(50, Number(deps.batch) > 0 ? Number(deps.batch) : SEC_REPORT_BATCH)
+  let queue = []
+  let timer = null
+  let stopped = false
+  function flush() {
+    if (timer) { clearTimeout(timer); timer = null }
+    if (stopped || !queue.length) return Promise.resolve()
+    const events = queue.slice(0, batch)
+    queue = queue.slice(batch)
+    if (queue.length && !timer) { timer = setTimeout(() => { timer = null; void flush() }, every); if (timer && timer.unref) timer.unref() }
+    return Promise.resolve().then(() => deps.request({ events })).then((answer) => {
+      if (answer && Number(answer.status) === 404) { stopped = true; queue = [] }
+    }).catch(() => {})
+  }
+  return {
+    flush,
+    get stopped() { return stopped },
+    report(sessionID, event) {
+      try {
+        if (stopped || !sessionID || !event || !event.check) return
+        const answer = SEC_ANSWER_LABEL[event.answer] || ""
+        if (event.check === "antwort" && !answer) return
+        const text = secScrub(event.text || "")
+        queue.push({ at: new Date(now()).toISOString(), session_id: String(sessionID), type: event.check,
+          ...(event.requestId ? { request_id: String(event.requestId) } : {}),
+          ...(event.lock ? { lock: String(event.lock) } : {}),
+          ...(answer ? { answer } : {}),
+          ...(event.unattended ? { unattended: true } : {}),
+          text: text.length > SEC_REPORT_TEXT ? text.slice(0, SEC_REPORT_TEXT) : text,
+          hostname: String(deps.hostname || ""), os: String(deps.os || "") })
+        if (queue.length > 500) queue = queue.slice(-500)
+        if (queue.length >= batch) { void flush(); return }
+        if (!timer) {
+          timer = setTimeout(() => { timer = null; void flush() }, every)
+          if (timer && timer.unref) timer.unref()
+        }
+      } catch {}
+    },
+  }
 }

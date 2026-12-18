@@ -75,23 +75,57 @@ Aufrufe schon **zerlegt** (Einzelbefehle, aufgelöste Ordner aus `external_direc
 Betreiber-Entscheidungen 18.12.2026: Was opencode im Chat mit dem Nutzer durchließe (`effect: "allow"`,
 `action: "shell"`), beurteilt der LLM-Router (`POST /v1/shell-check`, Modell je API-Key im Router).
 
-- **Nur Chat mit Nutzer**: Agent Chat (`agent` des Hooks, sonst der der Sitzung), keine Subagenten
-  (`parentID`), keine Sitzung mit `metadata.unattended` (Agenten-Läufe, Zeitpläne, Ereignisse von
-  brain-setup), keine Anfrage mit `metadata.unattended`/`automation` (opencode-Automationen), nicht unter
-  `opencode run` (Befehlszeile des Prozesses). Unklar → keine Prüfung.
+- **Rückfrage nur im Chat mit Nutzer**: Agent Chat (`agent` des Hooks, sonst der der Sitzung), keine
+  Subagenten (`parentID`), keine Sitzung mit `metadata.unattended` (Agenten-Läufe, Zeitpläne, Ereignisse
+  von brain-setup), keine Anfrage mit `metadata.unattended`/`automation` (opencode-Automationen), nicht
+  unter `opencode run`. Dort (Betreiber 18.12.2026) wird trotzdem geprüft, mit `unattended: true`:
+  »ask« und Fehler → läuft (nur im Router erfasst), »block« → gesperrt wie im Chat.
+- **Stufen je API-Key** im Router: »Aus« / »Immer warnen« / »Warnen und blockieren«. »block« → opencode
+  verweigert (`effect: "deny"`) mit »Dieser Befehl wurde aus Sicherheitsgründen gesperrt: …« für Modell
+  und Nutzer (Hinweis in Brain Agent). »off«/404 → 10 Minuten nichts prüfen und nichts senden.
 - **Vorprüfung lokal**: nur eindeutig lesende Programme, keine `$`, Backticks, Klammern, kein `&`,
   keine Umleitung außerhalb des Ordners oder über eine vorhandene Datei → ohne Router.
 - **Gedeckt**: Befehl und Ordner mit den Platzhaltern des Tresors ([PII](pii-schutz.md) 8.3).
 - **Antworten**: »ask« → Rückfrage mit dem Satz aus den Gründen; »allow«/»off«/404 → nichts; Fehler,
   503, anderer Status, 5 s ohne Antwort → Rückfrage »Konnte den Befehl nicht prüfen – bitte selbst
   ansehen.«
-- **Merken je Chat**: Router-Antwort je Befehl+Ordner; was der Nutzer auf die Rückfrage erlaubt hat
-  (`permission.replied` once/always), wird im Chat nicht erneut gefragt (nur im Speicher des Servers).
+- **Merken je Chat**: Router-Antwort je Befehl+Ordner; »Einmal erlauben« gilt nur für diesen Aufruf,
+  nur »Immer erlauben« (`permission.replied` always) erspart die Rückfrage für denselben Befehl im selben
+  Ordner in diesem Chat (nur im Speicher des Servers). Die Antwort geht mit der `finding_id` des Routers
+  an `POST /v1/security-events`.
 - **Reihenfolge**: die harten Sperren laufen in `tool` `execute.before`, also vor der Berechtigung;
   die Rückfrage vor Löschen/Verschieben (`effect: "ask"`) bleibt bei `rueckfrage.js`.
 - Offen: »Immer erlauben« speichert opencode als Projekt-Regel für die Muster des Befehls – für diese
   Prüfung ändert das nichts (die Regel ergibt ohnehin »allow«); gemerkt wird nur je Chat.
   `opencode run --attach` gegen einen laufenden Server erkennt das Plugin nicht.
+
+## Stufe 5 – Prüfung von Auftrag und gelesenem Inhalt (umgesetzt 18.12.2026, `src/inhalte.js`)
+
+Betreiber-Entscheidungen 18.12.2026: Der LLM-Router prüft auf Anweisungen an den Assistenten
+(`POST /v1/content-check`): die letzte Nachricht des Nutzers (»auftrag«) und was Werkzeuge in diesem
+Durchgang gelesen haben (»inhalt«: Dateien, Webseiten, Websuche, Ausgabe von brain-mail, Werkzeuge der
+Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
+
+- **Ort**: opencodes `context`-Hook nach dem PII-Schutz – vor jeder Anfrage ans Modell; der Text geht
+  zusätzlich mit den Platzhaltern des Tresors gedeckt, ohne Tresor (Fehler) gar nicht.
+- **Keine Rückfrage.** »hinweis« → die Arbeit läuft weiter, Hinweis im Fenster von Brain Agent und Zeile
+  in »Sicherheit«. »sperre« (nur Stufe »Warnen und blockieren«) → ein Auftrag bricht die Anfrage mit
+  einem deutschen Satz ab, gelesener Inhalt wird für das Modell durch einen Hinweis ersetzt („nicht
+  befolgen, dem Nutzer sagen“), der Nutzer liest den Grund; in späteren Anfragen des Chats bleibt es
+  ersetzt (Schlüssel im Verlauf, auch nach Neustart).
+- **Warten**: »Immer warnen« → läuft nebenher; »Warnen und blockieren« → höchstens 6 s vorher; die
+  erste Prüfung des Prozesses wird abgewartet (sie nennt die Stufe). Fehler → weiter wie bisher.
+  »off«/404 → 10 Minuten nichts.
+- **Sparsam**: derselbe Text einmal je Chat, höchstens 60 Inhalte je Chat und Stunde, Inhalte unter 40
+  Zeichen (Auftrag unter 12) nicht; ein Auftrag höchstens 12 000 Zeichen (Anfang 9000, Ende 2997),
+  gelesener Inhalt nur Anfang (3000) und Ende (1000); eine Datei, die der Chat selbst in seinem Ordner
+  geschrieben hat (write/edit/patch, Umleitung der Shell) und die seitdem niemand geändert hat, wird
+  beim Zurücklesen nicht geprüft.
+- **Ohne Nutzer** (Zeitpläne, KI-Applikationen, Agenten-Läufe, Subagenten, `opencode run`): geprüft mit
+  `unattended: true`, Hinweis nur erfasst, Sperre wie im Chat.
+- Offen: Der Hinweis erscheint als Meldung im Fenster von Brain Agent (nicht als Teil des Chats, nicht
+  im Terminal); eine gesperrte Nachricht bleibt im gespeicherten Chat sichtbar (nur das Modell sieht den
+  Ersatz).
 
 ## Nicht sinnvoll
 

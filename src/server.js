@@ -80,7 +80,8 @@ const plugin = {
       announceModel = (data) => registration.events.emit("model", data)
       announceMail = (data) => registration.events.emit("mail", data)
       // The chat's »Sicherheit« in Brain Agent: a new entry (sicherheit.js), and while a command or
-      // the chat's text is being checked ({sessionID, what: "befehl" | "pii", on}).
+      // the chat's text is being checked ({sessionID, what: "befehl" | "pii", on}; "befehl" also for
+      // the check of task and read content).
       announceSecurity = (data) => registration.events.emit("security", data)
       announceBusy = (data) => registration.events.emit("busy", data)
       watchUpdates((notice) => registration.events.emit("update", notice))
@@ -217,6 +218,7 @@ const plugin = {
           }
         }
         try { void noteChatFiles(input).catch(() => {}) } catch {}
+        try { void noteOwnWrite(input).catch(() => {}) } catch {}
         if (input.status === "completed" && postHasPass(input.result)) input.result = postScrub(input.result)
         if (input.status === "error" && input.error && typeof input.error.message === "string" && postHasPass(input.error.message)) {
           try { input.error.message = postScrub(input.error.message) } catch {}
@@ -256,6 +258,51 @@ const plugin = {
       const work = place && place.work ? fold(real(place.work)) + "/" : ""
       const results = dateien.map((one) => ({ ...one, pfad: real(one.pfad) })).filter((one) => !work || !fold(one.pfad).startsWith(work))
       chatFiles.note(sessionID, { arbeit: place && place.work, ordner: directory, dateien: results })
+    }
+    // Files this chat's own tools wrote in its folder (write/edit, a shell redirection), with the time
+    // of that write: read back unchanged they are the agent's own words, not checked by inhalte.js.
+    const ownWrites = new Map()   // main chat → Map(path → mtime after our write)
+    const ownKey = (file) => (process.platform === "win32" ? file.toLowerCase() : file)
+    async function writePlaces(sessionID) {
+      let place = null
+      try { place = await folders(sessionID) } catch {}
+      return [(place && place.directory) || (await chatFolder(sessionID)), place && place.work].filter(Boolean)
+    }
+    async function noteOwnWrite(input) {
+      const name = String((input && (input.tool || input.name)) || "").toLowerCase()
+      if (!input || input.status !== "completed" || !input.sessionID) return
+      const args = input.input && typeof input.input === "object" ? input.input : {}
+      let targets = []
+      if (PII_WRITE_TOOLS.includes(name)) targets = [piiToolPath(args)].filter(Boolean)
+      else if (BEF_SHELL_TOOLS.includes(name) && typeof args.command === "string") {
+        const lexed = befLex(args.command)
+        targets = lexed.unsafe ? [] : lexed.redirects.filter((one) => one.op !== "<" && one.target).map((one) => one.target)
+      }
+      if (!targets.length) return
+      const places = await writePlaces(String(input.sessionID))
+      if (!places.length) return
+      const base = typeof args.workdir === "string" && args.workdir ? path.resolve(places[0], args.workdir) : places[0]
+      const root = await secRoot(String(input.sessionID))
+      for (const target of targets) {
+        const file = path.resolve(base, String(target).replace(/^~(?=[\\/]|$)/, os.homedir()))
+        if (!places.some((folder) => piiInside(folder, file))) continue
+        let stat = null
+        try { stat = fs.statSync(file) } catch {}
+        if (!stat || !stat.isFile()) continue
+        if (!ownWrites.has(root)) { if (ownWrites.size > 300) ownWrites.delete(ownWrites.keys().next().value); ownWrites.set(root, new Map()) }
+        const own = ownWrites.get(root)
+        if (own.size > 2000) own.delete(own.keys().next().value)
+        own.set(ownKey(file), stat.mtimeMs)
+      }
+    }
+    async function ownFile(sessionID, given) {
+      const own = ownWrites.get(await secRoot(sessionID))
+      if (!own || !given) return false
+      const places = await writePlaces(sessionID)
+      const file = path.resolve(places[0] || process.cwd(), String(given).replace(/^~(?=[\\/]|$)/, os.homedir()))
+      const at = own.get(ownKey(file))
+      if (at === undefined) return false
+      try { return fs.statSync(file).mtimeMs <= at } catch { return false }
     }
     const chatStart = new Map()
     async function chatSince(sessionID) {
@@ -297,7 +344,7 @@ const plugin = {
     // One entry; the texts named in `plain` are masked first with the placeholders the vault knows
     // for the chat (as for the router); with the PII protection off they stay as they are, and when
     // masking fails they are left out. Never throws, never waits for anybody.
-    function secNote(sessionID, entry, plain) {
+    function secNote(sessionID, entry, plain, call) {
       if (!sessionID) return
       void (async () => {
         const root = await secRoot(sessionID)
@@ -308,7 +355,31 @@ const plugin = {
           fields.forEach((key, n) => { entry[key] = masked && typeof masked[n] === "string" ? masked[n] : "" })
         }
         secLog.append(root, entry)
+        // a hard lock of this device: also to the router, which collects the findings centrally
+        if (entry.kind === "sperre" && SEC_LOCK_REASON[entry.lock]) {
+          let alone = false
+          try { alone = Boolean(call && call.sessionID) && !(await chatAttended(call)) } catch {}
+          secReports.report(root, { check: "sperre-lokal", lock: entry.lock, text: entry.command || entry.tool || "", unattended: alone })
+        }
       })().catch(() => {})
+    }
+    const secReports = createSicherheitsmeldungen({
+      hostname: os.hostname(),
+      os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
+      request: async (body) => {
+        if (!webRouter || !options.apiKey) return { status: 404 }
+        const answer = await fetch(webRouter + "/v1/security-events", {
+          method: "POST",
+          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(10000),
+        })
+        return { status: answer.status }
+      },
+    })
+    // the user's answer to a question of the checks, with the router's finding (masked text only)
+    const secAnswer = (sessionID, answer) => {
+      void secRoot(sessionID).then((root) => secReports.report(root, { check: "antwort", answer: answer.reply, requestId: answer.findingId, text: answer.text || "" })).catch(() => {})
     }
     // Working on it: the window shows it in the buttons above the chat. On and off always in pairs.
     function secBusy(sessionID, what, on) {
@@ -316,19 +387,22 @@ const plugin = {
       void secRoot(sessionID).then((root) => announceBusy({ sessionID: root, what, on: Boolean(on) })).catch(() => {})
     }
     // Risky shell commands are put to the user in the chat with them (befehle.js): the router
-    // judges what opencode would let through. Command and folder go there masked with the
+    // judges what opencode would let through; where nobody is there it is checked without a question. Command and folder go there masked with the
     // placeholders the vault knows for the chat (set below once the vault is there); with the PII
     // protection off as they are.
     let befTexts = async (sessionID, texts) => {
       if (options.protect === false) return texts
       throw new Error("no vault")
     }
-    // `opencode run` answers a question with a refusal: there nothing is checked. The command is the
+    // `opencode run` answers a question with a refusal: there nobody is asked. The command is the
     // first word after the program (a `run --attach` to another server is not seen here).
     const cliCommand = process.argv.slice(1).filter((word) => !/^-/.test(word) && !/\$bunfs|[\\/]opencode(\.exe)?$|\.m?js$/i.test(word))[0] || ""
     const shellCheck = createBefehlspruefung({
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
       exists: (file) => fs.existsSync(file),
+      // the scripts of installed skills are ours: opencode's configuration folder (skills, python-env)
+      // and Brain Setup's plugins
+      trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup", "plugins")],
       directory: (sessionID) => chatFolder(sessionID),
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       log: (sessionID, entry) => {
@@ -336,29 +410,63 @@ const plugin = {
         secNote(sessionID, rest, plain ? ["command"] : [])
       },
       busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
+      answer: secAnswer,
       request: async (body, signal) => {
         const answer = await fetch(webRouter + "/v1/shell-check", {
           method: "POST",
           headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ ...body, hostname: os.hostname() }),
           signal,
         })
         let json = null
         try { json = await answer.json() } catch {}
         return { status: answer.status, body: json }
       },
-      // Only the agent Chat of a chat somebody looks at: no subagent, no session of brain-setup's
-      // agent runs, schedules or events (`metadata.unattended`), no automation of opencode (its
-      // permission request carries `metadata.unattended`), no `opencode run`. Unclear → false.
-      attended: async (input) => {
-        if (options.shellCheck === false || !webRouter || !options.apiKey || cliCommand === "run") return false
-        if (input.metadata && (input.metadata.unattended || input.metadata.automation)) return false
-        const session = await ctx.session.get({ sessionID: input.sessionID })
-        if (!session || session.parentID || session.parent) return false
-        if (session.metadata && session.metadata.unattended === true) return false
-        const agent = input.agent || session.agent
-        const name = typeof agent === "string" ? agent : agent && (agent.id || agent.name)
-        return String(name || "").toLowerCase() === "chat"
+      // checked everywhere the router is set and the option is on; questions only where attended
+      active: async () => options.shellCheck !== false && Boolean(webRouter && options.apiKey),
+      attended: (input) => chatAttended(input),
+    })
+    // Only the agent Chat of a chat somebody looks at: no subagent, no session of brain-setup's
+    // agent runs, schedules or events (`metadata.unattended`), no automation of opencode (its
+    // permission request carries `metadata.unattended`), no `opencode run`. Unclear → false.
+    async function chatAttended(input) {
+      if (!webRouter || !options.apiKey || cliCommand === "run") return false
+      if (input.metadata && (input.metadata.unattended || input.metadata.automation)) return false
+      const session = await ctx.session.get({ sessionID: input.sessionID })
+      if (!session || session.parentID || session.parent) return false
+      if (session.metadata && session.metadata.unattended === true) return false
+      const agent = input.agent || session.agent
+      const name = typeof agent === "string" ? agent : agent && (agent.id || agent.name)
+      return String(name || "").toLowerCase() === "chat"
+    }
+    // The user's task and what the agent read are checked by the router for instructions aimed at
+    // the assistant (inhalte.js), in the `context` hooks below, after the PII protection; masked
+    // once more with the placeholders the vault knows for the chat. Nobody is asked: a hint or a
+    // block reaches the user as a notice in Brain Agent (the entry's `meldung`).
+    const contentOn = options.contentCheck !== false && Boolean(webRouter && options.apiKey)
+    const contentCheck = createInhaltspruefung({
+      os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
+      mask: (sessionID, texts) => befTexts(sessionID, texts),
+      active: async () => contentOn,
+      attended: (input) => chatAttended(input),
+      kinds: (sessionID) => messageKinds(sessionID),
+      mailCall: (command) => postProgramIn(command),
+      ownFile: (sessionID, file) => ownFile(sessionID, file),
+      log: (sessionID, entry) => secNote(sessionID, entry, []),
+      busy: (sessionID, on) => secBusy(sessionID, "befehl", on),
+      withheld: async (sessionID) => secLog.read(await secRoot(sessionID))
+        .filter((e) => e && typeof e.key === "string" && e.kind === "sperre" && (e.lock === "auftrag" || e.lock === "inhalt"))
+        .map((e) => e.key),
+      request: async (body, signal) => {
+        const answer = await fetch(webRouter + "/v1/content-check", {
+          method: "POST",
+          headers: { authorization: "Bearer " + options.apiKey, "content-type": "application/json", ...(options.userKey ? { "x-user-token": options.userKey } : {}) },
+          body: JSON.stringify({ ...body, hostname: os.hostname() }),
+          signal,
+        })
+        let json = null
+        try { json = await answer.json() } catch {}
+        return { status: answer.status, body: json }
       },
     })
     if (ctx.event && typeof ctx.event.subscribe === "function") {
@@ -438,12 +546,13 @@ const plugin = {
       try {
         const name = String((input && (input.tool || input.name)) || "")
         secNote(input && input.sessionID, { kind: "sperre", lock: kind, tool: name, command: secToolText(name, input && input.input),
-          reason: SEC_LOCK_REASON[kind] || "" }, ["command"])
+          reason: SEC_LOCK_REASON[kind] || "" }, ["command"], input)
       } catch {}
     }
     if (options.protect === false) {
-      if (confidentialNote || shellNote) {
-        await ctx.session.hook("context", (input) => {
+      if (confidentialNote || shellNote || contentOn) {
+        await ctx.session.hook("context", async (input) => {
+          if (contentOn) await contentCheck.context(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
           if (shellNote) input.system.push({ type: "text", text: shellNote })
@@ -852,6 +961,8 @@ const plugin = {
     const check = protect(true)
     await ctx.session.hook("context", async (input) => {
       await check(input)
+      // the task and what was read, as masked above (throws only for a task withheld)
+      if (contentOn) await contentCheck.context(input)
       if (confidentialNote && Array.isArray(input.system)) input.system.push({ type: "text", text: confidentialNote })
       // Added after the check: the note is the plugin's own text and is not sent to the vault.
       if (folderOptions && folderOptions.note !== false && Array.isArray(input.system)) {

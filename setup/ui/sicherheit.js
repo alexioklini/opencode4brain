@@ -1,11 +1,13 @@
 /* Brain-Agent: »Sicherheit« above a chat (operator's decision 2026-12-18): what the locks, the check
-   of commands and the questions did in this chat, kept by the plugin (src/sicherheit.js) and read
-   through the app (sicherheit.go). The button shows how many questions came up or what was locked;
+   of commands, the check of task and read content (hints) and the questions did in this chat, kept
+   by the plugin (src/sicherheit.js) and read through the app (sicherheit.go). An entry with a
+   `meldung` (a hint, a block) is shown at once as a notice. The button shows what was locked, else
+   how many questions or hints came up;
    the dialog lists it, newest first. Both buttons, »PII« and »Sicherheit«, show calmly while the
    plugin is checking (app event "pruefen"). Only in Brain Agent, not in terminal or desktop. */
 'use strict';
 
-// counts: per chat {rueckfragen, gesperrt}, once loaded; view: the open dialog {chatID, st, view}.
+// counts: per chat {rueckfragen, gesperrt, hinweise}, once loaded; view: the open dialog {chatID, st, view}.
 var secState = { counts: {}, loading: {}, view: null, asked: {} };
 // Questions of the chat still waiting for the user (request id → true): the Sicherheit button pulses
 // while one is open and the chat waits – the whole run of check, question and answer (operator, 2026-12-18).
@@ -14,26 +16,33 @@ var secState = { counts: {}, loading: {}, view: null, asked: {} };
 var secBusy = {};
 
 var SEC_LOCK_LABEL = { programm: 'Programm', zugang: 'Zugangsdaten', postfach: 'Mail und Kalender', konfig: 'Einstellungen',
-  web: 'Webadresse', ordner: 'Ordner' };
+  web: 'Webadresse', ordner: 'Ordner', befehl: 'Befehl', auftrag: 'Auftrag', inhalt: 'Gelesener Inhalt' };
 var SEC_REPLY_LABEL = { once: 'einmal erlaubt', always: 'immer erlaubt', reject: 'abgelehnt' };
 var SEC_PERMISSION_LABEL = { shell: 'Befehl ausführen', bash: 'Befehl ausführen', edit: 'Datei ändern', write: 'Datei ändern',
   patch: 'Datei ändern', read: 'Datei lesen', external_directory: 'Ordner außerhalb des Chats', webfetch: 'Webseite abrufen' };
-var SEC_WORKING_TITLE = { befehl: 'Prüft gerade einen Befehl …', pii: 'Prüft auf Personendaten …' };
+var SEC_WORKING_TITLE = { befehl: 'Prüft gerade die Sicherheit …', pii: 'Prüft auf Personendaten …' };
 var SEC_CMD_SHORT = 160;
 
 function secShown(chatID) {
   return isView('chat') && (chatID === state.view.id || Boolean(state.frame && chatID === state.frame.session));
 }
 
+// A hint: the check of task or read content found something, or a command was only warned about
+// because nobody was there to ask.
+function secHint(e) {
+  return Boolean(e && (e.kind === 'hinweis' || (e.kind === 'pruefung' && e.outcome === 'rueckfrage' && e.unattended)));
+}
+
 function secCountsFrom(chatID, entries) {
   // a question counts once per request: opencode may report it more than once (win-test, Beta 208)
-  var c = { rueckfragen: 0, gesperrt: 0 }, seen = {};
+  var c = { rueckfragen: 0, gesperrt: 0, hinweise: 0 }, seen = {};
   (entries || []).forEach(function (e) {
     if (e && e.kind === 'rueckfrage') {
       var key = e.request || ('#' + e.at);
       if (!seen[key]) { seen[key] = true; c.rueckfragen++; }
     }
     if (e && e.kind === 'sperre') c.gesperrt++;
+    if (secHint(e)) c.hinweise++;
   });
   var answered = {}, open = {};
   (entries || []).forEach(function (e) { if (e && e.kind === 'antwort' && e.request) answered[e.request] = true; });
@@ -73,9 +82,10 @@ function secBarButton(bar, chatID) {
 }
 
 function secLabel(b, chatID) {
-  var c = secState.counts[chatID] || { rueckfragen: 0, gesperrt: 0 };
+  var c = secState.counts[chatID] || { rueckfragen: 0, gesperrt: 0, hinweise: 0 };
   var extra = c.gesperrt ? ' · ' + c.gesperrt + ' gesperrt'
-    : c.rueckfragen ? ' · ' + c.rueckfragen + (c.rueckfragen === 1 ? ' Rückfrage' : ' Rückfragen') : '';
+    : c.rueckfragen ? ' · ' + c.rueckfragen + (c.rueckfragen === 1 ? ' Rückfrage' : ' Rückfragen')
+    : c.hinweise ? ' · ' + c.hinweise + (c.hinweise === 1 ? ' Hinweis' : ' Hinweise') : '';
   b.classList.toggle('sec-locked', c.gesperrt > 0);
   b.innerHTML = icon('shield-lock') + '<span>Sicherheit' + extra + '</span>';
 }
@@ -88,7 +98,10 @@ function secEvent(data) {
   if (c && !secState.loading[chatID]) {
     if (data.entry.kind === 'rueckfrage') c.rueckfragen++;
     if (data.entry.kind === 'sperre') c.gesperrt++;
+    if (secHint(data.entry)) c.hinweise = (c.hinweise || 0) + 1;
   }
+  // a hint or a block the user should read now, wherever they are
+  if (data.entry.meldung && typeof toast === 'function') toast(String(data.entry.meldung), 9000);
   var asked = secState.asked[chatID] || (secState.asked[chatID] = {});
   // the chat's state (»waits for you«) comes with the list: asked anew so the button may pulse at once
   if (data.entry.kind === 'rueckfrage' && data.entry.request) { asked[data.entry.request] = true; if (typeof loadChats === 'function') loadChats(); }
@@ -148,20 +161,23 @@ function secRows(entries) {
 
 function secNotable(row) {
   var e = row.entry;
-  return e.kind === 'sperre' || e.kind === 'rueckfrage' || (e.kind === 'pruefung' && (e.outcome === 'rueckfrage' || e.outcome === 'fehler'));
+  return e.kind === 'sperre' || e.kind === 'rueckfrage' || e.kind === 'hinweis' || (e.kind === 'pruefung' && (e.outcome === 'rueckfrage' || e.outcome === 'fehler'));
 }
+
+var SEC_ART_LABEL = { auftrag: 'Auftrag', inhalt: 'gelesener Inhalt' };
 
 function secHeadline(row) {
   var e = row.entry;
-  if (e.kind === 'sperre') return 'Gesperrt: ' + (SEC_LOCK_LABEL[e.lock] || 'Aktion');
+  if (e.kind === 'sperre') return 'Gesperrt: ' + (SEC_LOCK_LABEL[e.lock] || 'Aktion') + ((e.lock === 'auftrag' || e.lock === 'inhalt') && e.name ? ' · ' + e.name : '');
+  if (e.kind === 'hinweis') return 'Hinweis: ' + (SEC_ART_LABEL[e.art] || 'Inhalt') + (e.name ? ' · ' + e.name : '');
   if (e.kind === 'rueckfrage') {
     if (row.check) return row.check.outcome === 'fehler' ? 'Befehlsprüfung nicht möglich: Rückfrage' : 'Befehlsprüfung: Rückfrage';
     return 'Rückfrage von Brain Agent';
   }
   if (e.outcome === 'lokal') return 'Lokal als harmlos erkannt';
   if (e.outcome === 'erlaubt') return 'Befehlsprüfung: erlaubt';
-  if (e.outcome === 'fehler') return 'Befehlsprüfung nicht möglich: Rückfrage';
-  return 'Befehlsprüfung: Rückfrage';
+  if (e.outcome === 'fehler') return e.unattended ? 'Befehlsprüfung nicht möglich' : 'Befehlsprüfung nicht möglich: Rückfrage';
+  return e.unattended ? 'Befehlsprüfung: Warnung' : 'Befehlsprüfung: Rückfrage';
 }
 
 // »Jev«, »Clef Flash«, else the name as the router gives it.
@@ -174,7 +190,7 @@ function secModelName(id) {
 
 function secDetails(row) {
   var e = row.entry;
-  var check = row.check || (e.kind === 'pruefung' ? e : null);
+  var check = row.check || (e.kind === 'pruefung' || e.kind === 'hinweis' || (e.kind === 'sperre' && e.model) ? e : null);
   var parts = [];
   if (e.kind === 'sperre' && e.reason) parts.push(e.reason);
   if (e.kind === 'rueckfrage' && !row.check && SEC_PERMISSION_LABEL[e.permission]) parts.push(SEC_PERMISSION_LABEL[e.permission]);
@@ -186,6 +202,7 @@ function secDetails(row) {
     if (check.cached) parts.push('aus dem Zwischenspeicher');
     if (check.model) parts.push('geprüft von ' + secModelName(check.model));
   }
+  if (e.unattended) parts.push('ohne Nutzer, ohne Rückfrage');
   if (e.kind === 'rueckfrage') parts.push('Antwort: ' + (SEC_REPLY_LABEL[row.reply] || 'offen'));
   return parts.join(' · ');
 }
@@ -205,15 +222,15 @@ function secDialog(chatID, entries) {
     var rows = secRows(st.entries);
     var chips = piiEl('div', 'chips sec-chips');
     piiChip(chips, 'Alles', st.filter === 'alles', function () { st.filter = 'alles'; view.render(); });
-    piiChip(chips, 'Nur Rückfragen und Sperren', st.filter === 'wichtig', function () { st.filter = 'wichtig'; view.render(); });
+    piiChip(chips, 'Nur Auffälliges', st.filter === 'wichtig', function () { st.filter = 'wichtig'; view.render(); });
     view.body.append(chips);
     var shown = st.filter === 'wichtig' ? rows.filter(secNotable) : rows;
     if (!rows.length) view.body.append(piiEl('div', 'muted sec-empty', 'In diesem Chat wurde noch nichts geprüft.'));
-    else if (!shown.length) view.body.append(piiEl('div', 'muted sec-empty', 'Keine Rückfragen und Sperren in diesem Chat.'));
+    else if (!shown.length) view.body.append(piiEl('div', 'muted sec-empty', 'Nichts Auffälliges in diesem Chat.'));
     var list = piiEl('div', 'pii-list sec-list');
     shown.forEach(function (row) {
       var e = row.entry;
-      var item = piiEl('div', 'sec-row' + (e.kind === 'sperre' ? ' sec-row-locked' : ''));
+      var item = piiEl('div', 'sec-row' + (e.kind === 'sperre' ? ' sec-row-locked' : secHint(e) ? ' sec-row-hint' : ''));
       var head = piiEl('div', 'sec-head');
       head.append(piiEl('span', 'sec-time', secTime(e.at)), piiEl('span', 'sec-title', secHeadline(row)));
       item.append(head);
@@ -294,7 +311,9 @@ function secWaiting(chatID) {
   var open = secState.asked[chatID];
   if (!open || !Object.keys(open).length) return false;
   var chat = (typeof state !== 'undefined' && state.chats || []).filter(function (c) { return c.id === chatID; })[0];
-  return Boolean(chat && chat.state === 'waiting');
+  // »waiting« or still »busy«: the list may be read a moment before the chat shows the question
+  // (mac-test, Beta 211: no pulse); an ended or failed run has no open question
+  return Boolean(chat && (chat.state === 'waiting' || chat.state === 'busy'));
 }
 function secPaint(chatID) {
   if (!secShown(chatID)) return;

@@ -1561,7 +1561,22 @@ geht nichts an den Router, und opencode fragt den Nutzer (»Konnte den Befehl ni
 das Plugin selbst und schickt sie nicht; ebenso seit Plugin 0.30.6 ein Skript im Ordner des Chats, das
 `python`, `node` oder `Rscript` startet (nur einfache Optionen, kein `-c`/`-e`/`-m`, alle Pfade im Ordner,
 keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Der Router
-protokolliert keine Inhalte.
+protokolliert keine Inhalte. Seit 2026-12-18 wird auch ohne Nutzer geprüft (Zeitpläne, Agenten-Läufe,
+Subagenten; `unattended: true`), gedeckt wie oben.
+
+### 8.4 Prüfung von Auftrag und gelesenem Inhalt (Plugin, `src/inhalte.js`)
+
+Die letzte Nachricht des Nutzers und was Werkzeuge in diesem Durchgang gelesen haben (Dateien,
+Webseiten, Websuche, brain-mail, Konnektoren) prüft der LLM-Router auf Anweisungen an den Assistenten
+(`POST /v1/content-check`). Das Plugin nimmt den Text **aus der Anfrage ans Modell, nachdem der PII-Schutz
+sie gedeckt hat** (`context`-Hook) – bei einem Cloud-Modell also mit allen Funden dieser Anfrage als
+Platzhalter – und deckt ihn vor dem Senden noch einmal mit den Platzhaltern des Chats wie in 8.3.
+Antwortet der Dienst nicht, geht nichts an den Router. Bei einem lokalen Modell (keine PII-Prüfung der
+Anfrage) gilt nur dieses zweite Decken: was der Dienst für den Chat nicht kennt, geht unverändert; mit
+`protect: false` geht alles ungedeckt. Gesendet werden vom Auftrag höchstens 12 000 Zeichen, vom
+gelesenen Inhalt nur die ersten 3000 und letzten 1000 Zeichen. In
+Stufe 1 (»Immer warnen«) wird nichts angehalten; ein Hinweis kommt in den Verlauf »Sicherheit« (Auszug
+≤ 300 Zeichen, gedeckt) und als Meldung ins Fenster.
 
 **»Sicherheit« je Chat (Brain Agent, seit 2026-12-18, `src/sicherheit.js`).** Für den Knopf
 »Sicherheit« über dem Chat hält das Plugin **nur auf dem Gerät** fest, was in diesem Chat geprüft
@@ -1572,8 +1587,10 @@ den Nutzer mit seiner Antwort. Datei: `<opencode-Konfiguration>/opencode4brain/s
 **gedeckt**: so, wie er an den Router ging; was nie zum Router ging (Sperren, lokal geprüfte Befehle,
 Rückfragen), wird vor dem Schreiben mit denselben Platzhaltern des Chats gedeckt (ohne Dienst erreichbar:
 ohne Befehl gespeichert; mit `protect: false` ungedeckt). Erkennbare Passwörter und Schlüssel
-(`password=…`, `Bearer …`, `lr-…`, `user:pass@`) werden geschwärzt. Nichts davon geht an den Router oder
-den PII-Dienst – für das Decken holt das Plugin nur die Platzhalter des Chats. Wird der Chat gelöscht,
+(`password=…`, `Bearer …`, `lr-…`, `user:pass@`) werden geschwärzt. An den Router (`POST
+/v1/security-events`, zentrale Sammlung) gehen davon nur harte Sperren des Geräts und die Antworten des
+Nutzers auf Rückfragen der Befehlsprüfung – mit dem gedeckten Befehl (≤ 4000 Zeichen), Rechnername und
+Betriebssystem; an den PII-Dienst nichts – für das Decken holt das Plugin nur die Platzhalter des Chats. Wird der Chat gelöscht,
 geht die Datei mit ihm (in den Brain-Papierkorb und mit ihm zurück, nach 30 Tagen endgültig).
 
 ## 9. Schnittstelle zwischen opencode und Dienst

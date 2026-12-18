@@ -1000,18 +1000,23 @@ und bei jeder weiteren Anfrage wieder vorgelegt. Seit 0.12.0 übernimmt die App 
   `/pii`. Ist im Chat ein lokales Modell gewählt, heißt er „PII · lokal“ und die beiden Wahlen sind
   ausgegraut (nichts wird geprüft). Einzelheiten: [`pii-schutz.md`](pii-schutz.md) 7.2.1.
 - **„Sicherheit“** (seit 2026-12-18, `ui/sicherheit.js`, `sicherheit.go`) rechts neben „PII“: zeigt,
-  was in diesem Chat für die Sicherheit geschah. Beschriftung „Sicherheit“, „Sicherheit · N Rückfragen“
-  oder – mit warmem Akzent – „Sicherheit · N gesperrt“ (Sperren gehen vor). Ein Klick öffnet „Sicherheit
-  in diesem Chat“: Chips „Alles“ / „Nur Rückfragen und Sperren“ (Vorgabe, wenn es solche gibt), neueste
-  zuerst, je Zeile Uhrzeit, Überschrift („Gesperrt: Programm“, „Befehlsprüfung: Rückfrage“,
-  „Befehlsprüfung: erlaubt“, „Lokal als harmlos erkannt“, „Rückfrage von Brain Agent“), der Befehl
+  was in diesem Chat für die Sicherheit geschah. Beschriftung „Sicherheit“, „Sicherheit · N Hinweise“,
+  „Sicherheit · N Rückfragen“ oder – mit warmem Akzent – „Sicherheit · N gesperrt“ (Sperren vor
+  Rückfragen vor Hinweisen). Ein Hinweis oder eine Sperre der Prüfung von Auftrag und gelesenem Inhalt
+  (und ein gesperrter Befehl) erscheint sofort als Meldung im Fenster. Ein Klick öffnet „Sicherheit
+  in diesem Chat“: Chips „Alles“ / „Nur Auffälliges“ (Vorgabe, wenn es solches gibt), neueste
+  zuerst, je Zeile Uhrzeit, Überschrift („Gesperrt: Programm“, „Gesperrt: Gelesener Inhalt · example.org“,
+  „Hinweis: Auftrag“, „Hinweis: gelesener Inhalt · Brief.docx“ (ruhiger blauer Akzent),
+  „Befehlsprüfung: Rückfrage“, „Befehlsprüfung: Warnung“ (ohne Nutzer), „Befehlsprüfung: erlaubt“,
+  „Lokal als harmlos erkannt“, „Rückfrage von Brain Agent“), der Befehl bzw. Auszug
   (gedeckt, lange per Klick ganz) und Einzelheiten (Gründe mit Prozent, „aus dem Zwischenspeicher“,
-  „geprüft von Jev“/„Clef Flash“, Antwort „einmal erlaubt“/„immer erlaubt“/„abgelehnt“/„offen“). Die
+  „geprüft von Jev“/„Clef Flash“, „ohne Nutzer, ohne Rückfrage“, Antwort „einmal erlaubt“/„immer
+  erlaubt“/„abgelehnt“/„offen“). Die
   Liste kommt aus der Datei des Plugins (`GET /api/sicherheit?id=<Chat>`, höchstens 500 Einträge) und
   wächst live (`rpc.opencode4brain.security` → Ereignis „sicherheit“). Während das Plugin einen Befehl
   oder den Chat auf Personendaten prüft (`rpc.opencode4brain.busy` → „pruefen“), pulsiert in „Sicherheit“
   bzw. „PII“ nur das Symbol, ruhig und erst nach 300 ms, mindestens 600 ms lang, ohne andere Farbe oder
-  Breite (bei „Bewegung reduzieren“ nur blasser); der Tooltip sagt „Prüft gerade einen Befehl …“ bzw.
+  Breite (bei „Bewegung reduzieren“ nur blasser); der Tooltip sagt „Prüft gerade die Sicherheit …“ bzw.
   „Prüft auf Personendaten …“; kommt nach 15 s kein Ende, hört es von selbst auf. Beim Löschen geht die
   Datei mit dem Chat in den Brain-Papierkorb (`sicherheit.jsonl`) und beim Wiederherstellen zurück.
 - **`/pii`** als Schild-Symbol oben neben dem Ordner des Chats: öffnet denselben Dialog wie `/pii`
