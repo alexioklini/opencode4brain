@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 216,
+      "datum": "2026-12-18",
+      "titel": "Namen mit Akzenten, Datenschutz, Windows",
+      "punkte": [
+        {
+          "titel": "Namen mit Akzenten",
+          "text": "Namen wie »Schubertová« oder »Đorđević« werden jetzt ganz geschützt."
+        },
+        {
+          "titel": "Datenschutz",
+          "text": "Der Verlauf »Sicherheit« eines Chats wird bei Datenschutz-Anfragen mit gefunden und gelöscht."
+        },
+        {
+          "titel": "Windows",
+          "text": "Ordner, Dateien und Links, die Brain Agent öffnet, erscheinen jetzt vor dem Fenster."
+        }
+      ]
+    },
+    {
       "beta": 215,
       "datum": "2026-12-18",
       "titel": "Sperrmeldung im Chat",
