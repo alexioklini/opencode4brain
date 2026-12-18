@@ -8,13 +8,13 @@
   {"id": "gui-chat-loeschen", "title": "Fenster: Menü am Chat »Löschen …«: Chat, Arbeitsordner und PII-Werte weg, Ergebnis bleibt, Papierkorb", "platforms": "both", "requires": ["host", "router", "pii"], "limit_s": 360,
    "lang": "Vorbereitung: ein Chat mit Rhapsody 4.1 legt ein Ergebnis an (eine Runde)",
    "expected": "Dialog »Chat löschen« mit »Arbeitsdateien des Chats mitlöschen« (an) und »Ergebnisse … mitlöschen« (aus); danach: Chat nicht mehr in opencode, Arbeitsordner weg, Ergebnis-Datei da, der PII-Dienst hat keine Werte des Chats mehr (GET /v1/sessions/<id>/tokens leer), der Vermerk ~/.brain-setup/chats/<id>.json weg, ein Eintrag »Chat« im Papierkorb", "code": "gui", "pruefe": "p_chat_loeschen",
-   "schritte": [{"fenster": true}, {"menue_am_chat": "Abnahme Loeschprobe"}, {"klicke": "Löschen …"}, {"warte_auf_text": "Chat löschen", "max_s": 10},
+   "schritte": [{"fenster": true}, {"menue_am_chat": "Abnahme Loeschprobe"}, {"klicke": "Löschen …", "neu": true}, {"warte_auf_text": "Chat löschen", "max_s": 10},
                 {"pruefe_text": "Arbeitsdateien des Chats mitlöschen", "oder": ["Arbeitsdateien des Chats"]}, {"screenshot": "dialog"},
                 {"klicke": "Löschen", "rolle": "Knopf"}, {"warte_bis_weg": "Arbeitsdateien des Chats", "max_s": 30}, {"warte": 2}, {"screenshot": "geloescht"}]},
   {"id": "gui-chat-loeschen-ergebnisse", "title": "Fenster: »Löschen …« mit Häkchen »Ergebnisse«: unverändertes Ergebnis weg, geändertes bleibt", "platforms": "both", "requires": ["host", "router", "pii"], "limit_s": 360,
    "lang": "Vorbereitung: ein Chat mit Rhapsody 4.1 legt zwei Ergebnisse an (eine Runde); eines ändert der Fall danach wie eine Person",
    "expected": "nach dem Häkchen »Ergebnisse des Chats mitlöschen« und »Löschen«: abnahme-ergebnis-1.txt (unverändert) weg und im Papierkorb-Eintrag, abnahme-ergebnis-2.txt (danach geändert) noch da, Chat und Arbeitsordner weg", "code": "gui", "pruefe": "p_ergebnisse",
-   "schritte": [{"fenster": true}, {"menue_am_chat": "Abnahme Ergebnisprobe"}, {"klicke": "Löschen …"}, {"warte_auf_text": "Chat löschen", "max_s": 10},
+   "schritte": [{"fenster": true}, {"menue_am_chat": "Abnahme Ergebnisprobe"}, {"klicke": "Löschen …", "neu": true}, {"warte_auf_text": "Chat löschen", "max_s": 10},
                 {"klicke": "Ergebnisse des Chats mitlöschen", "oder": ["Ergebnisse des Chats"]}, {"warte": 1}, {"screenshot": "dialog"},
                 {"klicke": "Löschen", "rolle": "Knopf"}, {"warte_bis_weg": "Arbeitsdateien des Chats", "max_s": 30}, {"warte": 2}, {"screenshot": "geloescht"}]},
   {"id": "papierkorb-wiederherstellen", "title": "Fenster: Papierkorb »Wiederherstellen«: Chat mit Arbeitsordner und Ergebnis zurück, der Chat antwortet weiter", "platforms": "both", "requires": ["host", "router", "pii"], "limit_s": 480,
@@ -33,6 +33,6 @@
    "lang": "bis 5 Minuten: Testschalter mit Frist 2 Minuten und Ankündigung 3 Minuten",
    "expected": "beide Chats des Falls tragen in der Liste »wird am … gelöscht«; »Behalten (nicht automatisch löschen)« am »Abnahme Behaltchat« meldet »wird nicht automatisch gelöscht«; »Abnahme Faelligchat« liegt danach im Papierkorb, »Abnahme Behaltchat« bleibt und steht in chats-behalten.json", "code": "gui", "pruefe": "p_auto_behalten",
    "schritte": [{"fenster": true}, {"warte_auf_text": "wird am", "max_s": 60}, {"screenshot": "ankuendigung"}, {"menue_am_chat": "Abnahme Behaltchat"},
-                {"klicke": "Behalten (nicht automatisch löschen)", "oder": ["Behalten"]}, {"warte_auf_text": "nicht automatisch gelöscht", "max_s": 10},
+                {"klicke": "Behalten (nicht automatisch löschen)", "oder": ["Behalten"], "neu": true}, {"warte_auf_text": "nicht automatisch gelöscht", "max_s": 10},
                 {"warte_antwort": 1}, {"klicke": "Papierkorb", "linkes": true}, {"warte_auf_text": "Abnahme Faelligchat", "max_s": 15}, {"pruefe_text": "Abnahme Behaltchat"}, {"screenshot": "papierkorb"}]}
 ]}

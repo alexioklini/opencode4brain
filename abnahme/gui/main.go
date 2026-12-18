@@ -492,6 +492,11 @@ func (d *driver) look(target, role, pick string, nr int, wait time.Duration) (hi
 	var lastErr error
 	for {
 		els, _ := d.o.elements() // where the guest gives none, the text on the screen
+		if d.skip != nil {
+			// only what came with the popup: its text. The elements cover every window on the
+			// screen (mac-test since Beta 197: a »Löschen …« of a window behind won over the menu)
+			els = nil
+		}
 		var err error
 		boxes, err = d.o.text()
 		if err != nil {
@@ -1097,6 +1102,10 @@ func (d *driver) chatMenu(title string) error {
 		return err
 	}
 	d.say("  Chat gefunden: %s bei (%d,%d)", h.how, h.x, h.y)
+	// the screen before the menu: a step after it with »neu« looks only at the menu's text
+	if boxes, err := d.o.text(); err == nil {
+		d.base = boxes
+	}
 	if err := d.click(h, 1); err != nil {
 		return err
 	}
