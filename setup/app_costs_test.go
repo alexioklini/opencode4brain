@@ -15,6 +15,9 @@ func TestTrayCostsInEurosWhileBudgetRuns(t *testing.T) {
 	if !ok || today != "0,69 €" || month != "1,20 €" {
 		t.Fatalf("got %q %q %v", today, month, ok)
 	}
+	if got := euros(1.225); got != "1,23 €" {
+		t.Fatalf("rounding like the window: %q", got)
+	}
 	c.Budget = json.RawMessage(`{"state":"none"}`)
 	if _, _, ok := c.ownEuros(); ok {
 		t.Fatal("budget not running: dollars stay")

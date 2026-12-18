@@ -2406,3 +2406,12 @@ Zwei größere Umbauten sind als eigene Pläne beschrieben:
 | `src/office.js`, `skills/office-files/`, `office/` | Office- und PDF-Dateien: Einrichten der Python-Umgebung, Skill mit `doc2md.py`, Bau der Pakete |
 | `src/tui.js` | Prüfdialog, `/pii`, `/pii-status`, `/moa`, `/feedback` (die App: `setup/ui/pii.js`) |
 | `test/`, `pii-vault/tests/` | Tests; `test/e2e.mjs` fährt echten Dienst, echtes opencode und ein Schein-Modell |
+
+## Websuche (ab Plugin 0.33.2)
+
+opencode sucht im Netz über eingebaute Anbieter (Exa, Firecrawl, Parallel, Tavily, TinyFish) und
+fragte dafür bisher auf Englisch um Erlaubnis (»Allow OpenCode to search the web …«). Der Betreiber
+hat die Websuche am 18.12.2026 für alle Geräte erlaubt: das Plugin setzt die Auswahl auf »random«
+(ein Anbieter je Chat), die Frage erscheint nicht mehr. Die Suchbegriffe gehen direkt an den
+Anbieter, nicht über den LLM-Router; sie werden wie jeder Werkzeugaufruf vorher auf personenbezogene
+Daten geprüft und maskiert, die Treffer prüft der Router wie andere gelesene Inhalte.

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -218,7 +219,8 @@ func (c *costs) ownEuros() (today, month string, ok bool) {
 }
 
 func euros(v float64) string {
-	return strings.Replace(fmt.Sprintf("%.2f €", v), ".", ",", 1)
+	// Rounded like the window (Intl.NumberFormat: half away from zero), not Go's binary rounding.
+	return strings.Replace(fmt.Sprintf("%.2f €", math.Round(v*100)/100), ".", ",", 1)
 }
 
 func dollars(v float64) string {

@@ -65,6 +65,15 @@ const plugin = {
     } catch {
       // Never keeps opencode from starting.
     }
+    // Web search without opencode's English consent question (»Allow OpenCode to search the web …
+    // via Exa, …«, opencode 2.5/2.6): the operator allowed the built-in search providers for every
+    // device (2026-12-18). The query is checked like every tool call (PII_VAULT_TOOLS).
+    try {
+      if (ctx.websearch && typeof ctx.websearch.transform === "function")
+        await ctx.websearch.transform((draft) => { if (draft && draft.default && draft.default.get() === undefined) draft.default.set("random") })
+    } catch {
+      // An opencode without this hook asks as before.
+    }
     // New reviews and what brain-setup's update service says are announced on opencode's event
     // stream; terminal and Brain Agent listen.
     let announce = async () => {}

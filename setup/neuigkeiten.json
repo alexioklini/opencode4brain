@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 220,
+      "datum": "2026-12-18",
+      "titel": "Websuche und Themes",
+      "punkte": [
+        {
+          "titel": "Websuche",
+          "text": "Brain Agent sucht im Internet, ohne vorher auf Englisch nachzufragen. Persönliche Daten werden vor der Suche geschützt."
+        },
+        {
+          "titel": "Themes",
+          "text": "Die Wahl des Themes wirkt in den Einstellungen sofort und bleibt beim Umschalten zwischen Hell und Dunkel erhalten."
+        }
+      ]
+    },
+    {
       "beta": 219,
       "datum": "2026-12-18",
       "titel": "Eigenes Erscheinungsbild",
