@@ -96,6 +96,23 @@ func (a *appServer) chatFolders(w http.ResponseWriter, req request) {
 		fail(w, 502, err.Error())
 		return
 	}
+	// {id, dir, open}: shows a folder released to this chat in Finder/Explorer – only one of its own,
+	// so the page cannot open just any place (operator, 2026-12-18)
+	if req.Open {
+		dir := filepath.Clean(e.expandHome(strings.TrimSpace(req.Dir)))
+		for _, f := range folderRules(s.Permissions) {
+			if filepath.Clean(f.Path) == dir && isDir(dir) {
+				if err := e.openURL("file://" + filepath.ToSlash(dir)); err != nil {
+					fail(w, 500, err.Error())
+					return
+				}
+				answer(w, 200, map[string]any{"folders": folderRules(s.Permissions)})
+				return
+			}
+		}
+		fail(w, 400, fmt.Sprintf("Ordner nicht gefunden: %s", req.Dir))
+		return
+	}
 	if strings.TrimSpace(req.Dir) != "" {
 		dir := filepath.Clean(e.expandHome(strings.TrimSpace(req.Dir)))
 		if !filepath.IsAbs(dir) || (!req.Remove && !isDir(dir)) {

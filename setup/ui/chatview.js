@@ -1040,6 +1040,8 @@
   }
   // opencode names the plain setting »default« once a message has gone out with it (win-test, Beta 196)
   function variantKey(v) { return v && v !== 'default' ? v : ''; }
+  // in the menu only the level (»Standard«, »wenig« …), the button keeps »Denken: …« (operator, 2026-12-18)
+  function variantShort(v) { var w = variantWord(v); return w === 'Denken aus' ? 'aus' : w.replace(/^Denken: /, ''); }
   function variantWord(v) { v = variantKey(v); return v ? (VARIANT_WORDS[v] || 'Denken: ' + v) : 'Denken: Standard'; }
   function drawVariant() {
     var mm = currentModel(), list = variantsOf(mm), b = $('cv-variant');
@@ -1102,7 +1104,7 @@
     loadChoices().then(function () {
       var cur = currentModel();
       menu($('cv-variant'), [''].concat(variantsOf(cur)).map(function (v) {
-        return { label: variantWord(v), on: variantKey(cur.variant) === v, act: function () {
+        return { label: variantShort(v), on: variantKey(cur.variant) === v, act: function () {
           var model = { id: cur.id, providerID: cur.providerID };
           if (v) model.variant = v;
           S.model = model;

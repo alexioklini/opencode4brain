@@ -17,6 +17,14 @@
         {
           "titel": "Archiv und Papierkorb",
           "text": "Sie stehen jetzt neben »Chats« und haben ein Suchfeld. Einstellungen und Admin stehen wieder untereinander."
+        },
+        {
+          "titel": "Ordnerwahl aufgeräumt",
+          "text": "Im Ordnermenü eines Chats stehen nur noch der Ordner dieses Chats und Ihre eigenen Ordner – nicht mehr die Ordner anderer Chats und kein »Eigener Ordner je Chat«. Neu: »Ordner des Chats öffnen« und bei jedem freigegebenen Ordner »Ordner öffnen«."
+        },
+        {
+          "titel": "Denken",
+          "text": "Die Auswahl zeigt nur noch Standard, wenig, mittel, viel."
         }
       ]
     },

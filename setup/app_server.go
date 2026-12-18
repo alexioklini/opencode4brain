@@ -380,6 +380,7 @@ type request struct {
 	Write     bool              `json:"write"`                // chat/folders: the folder may be written
 	Remove    bool              `json:"remove"`               // chat/folders: the folder goes
 	Flat      bool              `json:"flat"`                 // chat/folders: without its subfolders
+	Open      bool              `json:"open"`                 // chat/folders: open the released folder `dir` in Finder/Explorer
 	Delete    *chatDeleteHow    `json:"loeschen,omitempty"`   // chat/delete: what goes with the chat
 	Cleanup   *cleanupSet       `json:"aufraeumen,omitempty"` // cleanup: the user's choice
 	Desktop   *bool             `json:"desktop"`

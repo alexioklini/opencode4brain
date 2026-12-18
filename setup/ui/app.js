@@ -119,6 +119,16 @@ function shortPath(dir) {
   if (home && dir.indexOf(home) === 0) return '~' + dir.slice(home.length);
   return dir;
 }
+// A chat's own folder (~/Brain Agent/Chats/<Zeit>): not offered in the folder lists – it belongs to
+// one chat; the lists show only outside folders (operator, 2026-12-18).
+function isChatFolder(dir) {
+  var home = state.home || '';
+  if (!dir || !home || dir.indexOf(home) !== 0) return false;
+  return /^[\\/]Brain Agent[\\/]Chats[\\/][^\\/]+[\\/]?$/.test(dir.slice(home.length));
+}
+function outsideFolders() {
+  return (state.folders || []).filter(function (d) { return d && d !== state.home && !isChatFolder(d); });
+}
 function lastPart(dir) {
   if (!dir || dir === state.home) return 'Persönlicher Ordner';
   var parts = dir.split(/[\\/]/).filter(Boolean);
@@ -604,9 +614,9 @@ function closePopup() { var m = $('popup'); if (m) m.remove(); }
 document.addEventListener('mousedown', function (ev) { if ($('popup') && !ev.target.closest('#popup')) closePopup(); });
 
 function newMenu(anchor) {
-  var dirs = (state.folders || []).slice(), cur = state.dir || state.home;
-  if (dirs.indexOf(state.home) < 0) dirs.unshift(state.home);
-  if (cur && dirs.indexOf(cur) < 0) dirs.unshift(cur);
+  var dirs = outsideFolders(), cur = state.dir || state.home;
+  if (cur && cur !== state.home && !isChatFolder(cur) && dirs.indexOf(cur) < 0) dirs.unshift(cur);
+  dirs.unshift(state.home);
   var items = [{ head: 'Neuer Chat in …' }].concat(dirs.slice(0, 9).map(function (d) {
     return { label: shortPath(d), icon: 'folder', check: d === cur, act: function () { setDir(d); newChat(); } };
   }));
@@ -1129,9 +1139,11 @@ function drawChatBar(id) {
   bchatBar();
 }
 function chatFolderMenu(anchor, c) {
-  var dirs = (state.folders || []).slice(), cur = c.directory || state.home;
-  if (dirs.indexOf(state.home) < 0) dirs.unshift(state.home);
-  if (cur && dirs.indexOf(cur) < 0) dirs.unshift(cur);
+  // the chat's own folder first, then outside folders only: no »Eigener Ordner je Chat« (that is how
+  // a new chat starts, not a place) and no other chat's own folder
+  var cur = c.directory || state.home;
+  var dirs = outsideFolders().filter(function (d) { return d !== cur; });
+  if (cur && cur !== state.home) dirs.unshift(cur);
   var move = function (d) {
     if (d === cur) return;
     api('POST', 'chat/move', { id: c.id, dir: d }).then(function () {
@@ -1147,6 +1159,7 @@ function chatFolderMenu(anchor, c) {
   items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
     choose('folder').then(function (d) { if (d) move(d); }).catch(function (e) { toast(e.message); });
   } });
+  items.push({ label: 'Ordner des Chats öffnen', icon: 'folder-open', act: function () { chatCall('folder', c); } });
   // Further folders this chat may use (ordner_chat.go); everything else stays closed to it.
   api('POST', 'chat/folders', { id: c.id }).then(function (res) {
     var extra = res.folders || [];
@@ -1170,12 +1183,16 @@ function chatFolderEdit(anchor, c, f) {
     }).catch(function (e) { toast(e.message); });
   };
   var flat = !!f.flat, write = f.fresh ? true : !!f.write;
-  var items = [{ head: shortPath(f.path) },
+  var items = [{ head: shortPath(f.path) }];
+  if (!f.fresh) items.push({ label: 'Ordner öffnen', icon: 'folder-open', act: function () {
+    api('POST', 'chat/folders', { id: c.id, dir: f.path, open: true }).catch(function (e) { toast(e.message); });
+  } }, { sep: true });
+  items = items.concat([
     { label: 'Lesen und schreiben', icon: 'pencil', check: !f.fresh && write, act: function () { set(true, flat, false); } },
     { label: 'Nur lesen', icon: 'eye', check: !f.fresh && !write, act: function () { set(false, flat, false); } },
     { sep: true },
     { label: 'Mit Unterordnern', icon: 'folder', check: !f.fresh && !flat, act: function () { set(write, false, false); } },
-    { label: 'Nur dieser Ordner, ohne Unterordner', icon: 'folder', check: !f.fresh && flat, act: function () { set(write, true, false); } }];
+    { label: 'Nur dieser Ordner, ohne Unterordner', icon: 'folder', check: !f.fresh && flat, act: function () { set(write, true, false); } }]);
   if (!f.fresh) items.push({ sep: true }, { label: 'Nicht mehr freigeben', icon: 'trash', danger: true, act: function () { set(false, false, true); } });
   popup(anchor, items);
 }
