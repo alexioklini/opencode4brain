@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 93,
+  "serial": 94,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-18",
   "setup": {
-    "version": "0.35.15",
+    "version": "0.35.27",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.35.15-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.15/brain-setup-darwin-arm64",
-        "sha256": "00069e53a4652b3fcb6327f08fde8167ef93f7d562a5856a3afe9b4d3e73b468",
-        "size": 11580896
+        "file": "brain-setup-0.35.27-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-darwin-arm64",
+        "sha256": "974824cb0db89633101a595abf5151bfb4ec10492f84faee23729d827818a6d5",
+        "size": 11613744
       },
       "darwin-x64": {
-        "file": "brain-setup-0.35.15-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.15/brain-setup-darwin-x64",
-        "sha256": "f8bc84aadf9551cfc6388c255d902b54361f41fb06e06ade1d0b3da8441ddde4",
-        "size": 12621360
+        "file": "brain-setup-0.35.27-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-darwin-x64",
+        "sha256": "5b3779724ddf0ced2aadd606b3cd4ef27d0452aa1e1653192fa307cdc3dcc008",
+        "size": 12658528
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.35.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.15/brain-setup-cli-windows-x64.zip",
-        "sha256": "39a875d6ed96343ea073eb931cf0154f7b286274476f762ab9aeb37932593d7c",
-        "size": 5168944
+        "file": "brain-setup-cli-0.35.27-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-cli-windows-x64.zip",
+        "sha256": "cd456b445cd811f9f23edb70abda0a7d0f51db3124af90e17879094611f2c05b",
+        "size": 5181720
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.35.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.15/brain-setup-cli-windows-arm64.zip",
-        "sha256": "d9a3043d6ee343625ae20142d1067c58ca6139ef8082adb8bbedb1cefe42567b",
-        "size": 4635705
+        "file": "brain-setup-cli-0.35.27-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-cli-windows-arm64.zip",
+        "sha256": "71b148612dab0dfedd008313d906f777c01be6672de2c83438ec38f3c449341a",
+        "size": 4647949
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.35.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.15/brain-setup-app-windows-x64.zip",
-        "sha256": "5afa00dba8964805b6c06a94f46d10c3b8d68960e2ef4858e9fb9e711c97dc4f",
-        "size": 5169064
+        "file": "brain-setup-app-0.35.27-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-app-windows-x64.zip",
+        "sha256": "d4f66a42c6baa98c88237abb93343faa2d8b7fce0ff9147d4d588d5ea0b3fcc7",
+        "size": 5181701
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.35.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.15/brain-setup-app-windows-arm64.zip",
-        "sha256": "87a78807dd6df1343fa0d904b741fe325f23908bf0320323b8cfda63df68b308",
-        "size": 4635649
+        "file": "brain-setup-app-0.35.27-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.35.27/brain-setup-app-windows-arm64.zip",
+        "sha256": "7e9710d9f5c11f6c4d369e484d590b2681408d65b007db732422314b65975910",
+        "size": 4648137
       }
     }
   },
@@ -359,7 +359,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.30.4",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.32.1",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -404,11 +404,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.30.4": {
-        "file": "opencode4brain-0.30.4.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.30.4/opencode4brain-0.30.4.zip",
-        "sha256": "0a211e9626a7b4a8a39f2faa22b0c0485b11db1bfc3d3756ccec939816fecb4a",
-        "size": 1195829
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.32.1": {
+        "file": "opencode4brain-0.32.1.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.32.1/opencode4brain-0.32.1.zip",
+        "sha256": "af3d483f3b6c2cffa0b2bbbaf6ad692eeddff73bda28ac3e3cccb06ce74f05d6",
+        "size": 1216617
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
         "file": "opencode-wiki-2.0.12.zip",
@@ -547,6 +547,160 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 213,
+      "datum": "2026-12-18",
+      "titel": "Weniger Fehlalarme",
+      "punkte": [
+        {
+          "titel": "Sicherheitsprüfung",
+          "text": "Ordnerinhalte, Bilder und die eigenen Abläufe von Brain Agent (etwa das Abgleichen des Wissens) lösen keine Hinweise oder Rückfragen mehr aus."
+        }
+      ]
+    },
+    {
+      "beta": 212,
+      "datum": "2026-12-18",
+      "titel": "Sicherheitsprüfung erweitert",
+      "punkte": [
+        {
+          "titel": "Aufträge und gelesene Inhalte",
+          "text": "Wenn Ihre Organisation es einschaltet, werden auch Aufträge und gelesene Inhalte (Dateien, Webseiten, Mails) auf gefährliche Anweisungen geprüft. Auffälliges sehen Sie als Hinweis; eindeutig Gefährliches wird nicht ausgeführt oder nicht verwendet – mit einer klaren Meldung."
+        },
+        {
+          "titel": "Einmal erlauben",
+          "text": "»Einmal erlauben« gilt jetzt nur für diesen einen Befehl. Mit »Immer erlauben« fragt der Chat bei demselben Befehl nicht mehr."
+        },
+        {
+          "titel": "Weniger Rückfragen",
+          "text": "Die eigenen Abläufe der Skills, etwa das Abgleichen des Wissens, laufen ohne Rückfrage."
+        }
+      ]
+    },
+    {
+      "beta": 211,
+      "datum": "2026-12-18",
+      "titel": "Prüfungen sichtbar",
+      "punkte": [
+        {
+          "titel": "PII",
+          "text": "Das Symbol pulsiert, solange Personendaten geprüft, verdeckt oder in der Antwort zurückgesetzt werden – und solange die Prüfung auf Ihre Entscheidung wartet."
+        },
+        {
+          "titel": "Sicherheit",
+          "text": "Das Symbol pulsiert während der Prüfung eines Befehls und solange eine Rückfrage auf Ihre Antwort wartet."
+        }
+      ]
+    },
+    {
+      "beta": 210,
+      "datum": "2026-12-18",
+      "titel": "Kleine Verbesserung",
+      "punkte": [
+        {
+          "titel": "Abgelaufene Rückfragen",
+          "text": "Eine Rückfrage, die nicht mehr offen ist, verschwindet mit einem kurzen Hinweis statt einer Fehlermeldung."
+        }
+      ]
+    },
+    {
+      "beta": 209,
+      "datum": "2026-12-18",
+      "titel": "Sicherheit: genauer gezählt",
+      "punkte": [
+        {
+          "titel": "Rückfragen",
+          "text": "Jede Rückfrage steht im Verlauf nur noch einmal, mit den Gründen der Prüfung."
+        },
+        {
+          "titel": "Papierkorb-Suche",
+          "text": "Findet Chats nur noch über ihren Titel."
+        }
+      ]
+    },
+    {
+      "beta": 208,
+      "datum": "2026-12-18",
+      "titel": "Sicherheit im Blick",
+      "punkte": [
+        {
+          "titel": "Knopf »Sicherheit«",
+          "text": "Neben »PII« über dem Chat zeigt er, ob in diesem Chat nachgefragt oder etwas gesperrt wurde. Ein Klick zeigt den Verlauf: welche Befehle geprüft wurden, warum, und was Sie entschieden haben."
+        },
+        {
+          "titel": "Prüfung läuft",
+          "text": "Während auf Personendaten oder ein Befehl geprüft wird, pulsiert das Symbol im jeweiligen Knopf leicht."
+        },
+        {
+          "titel": "Kleinigkeiten",
+          "text": "Feedback zeigt den Modellnamen lesbar, die Papierkorb-Suche findet nur, was in der Zeile steht, Chats ohne Titel heißen im Archiv »Ohne Titel«."
+        }
+      ]
+    },
+    {
+      "beta": 207,
+      "datum": "2026-12-18",
+      "titel": "Feedback für lange Chats",
+      "punkte": [
+        {
+          "titel": "Feedback senden",
+          "text": "Auch zu langen Chats lässt sich jetzt Feedback senden."
+        },
+        {
+          "titel": "Fortschritt beim Senden",
+          "text": "Beim Senden zeigt ein Balken, wie weit der Chat hochgeladen ist."
+        }
+      ]
+    },
+    {
+      "beta": 205,
+      "datum": "2026-12-18",
+      "titel": "Fehlerbehebung",
+      "punkte": [
+        {
+          "titel": "Chatliste",
+          "text": "Die Chatliste und »Neuer Chat« funktionieren wieder."
+        }
+      ]
+    },
+    {
+      "beta": 204,
+      "datum": "2026-12-18",
+      "titel": "Schnellere Auswertungen",
+      "punkte": [
+        {
+          "titel": "Weniger Warten",
+          "text": "Eigene Auswertungsskripte im Ordner des Chats laufen ohne zusätzliche Prüfung los."
+        }
+      ]
+    },
+    {
+      "beta": 203,
+      "datum": "2026-12-18",
+      "titel": "Rückfrage vor riskanten Befehlen",
+      "punkte": [
+        {
+          "titel": "Mehr Sicherheit im Chat",
+          "text": "Bevor der Agent einen Befehl ausführt, der Daten wegschicken, Dateien außerhalb Ihres Ordners ändern oder Zugangsdaten lesen könnte, fragt er Sie – mit dem Grund in einem Satz."
+        },
+        {
+          "titel": "Ihre Daten bleiben geschützt",
+          "text": "Für die Prüfung werden Namen und andere geschützte Angaben vorher unkenntlich gemacht."
+        },
+        {
+          "titel": "Archiv und Papierkorb",
+          "text": "Sie stehen jetzt neben »Chats« und haben ein Suchfeld. Einstellungen und Admin stehen wieder untereinander."
+        },
+        {
+          "titel": "Ordnerwahl aufgeräumt",
+          "text": "Im Ordnermenü eines Chats stehen nur noch der Ordner dieses Chats und Ihre eigenen Ordner – nicht mehr die Ordner anderer Chats und kein »Eigener Ordner je Chat«. Neu: »Ordner des Chats öffnen« und bei jedem freigegebenen Ordner »Ordner öffnen«."
+        },
+        {
+          "titel": "Denken",
+          "text": "Die Auswahl zeigt nur noch Standard, wenig, mittel, viel."
+        }
+      ]
+    },
     {
       "beta": 202,
       "datum": "2026-12-18",
@@ -871,5 +1025,5 @@
       ]
     }
   ],
-  "beta": 202
+  "beta": 213
 }
