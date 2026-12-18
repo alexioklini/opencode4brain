@@ -29,6 +29,9 @@ const KONF_BRAIN_SETUP_OK = /^(agents|status|version|--version|-v|help|--help|-h
 const KONF_OPENCODE_OK = /^(--version|-v|version|help|--help|-h)$/i
 
 /** The folders the model may not write into, as zugSame paths in both spellings. */
+// interpreters whose own path is no target when a segment starts with it
+const KONF_INTERPRETER = /^(python[\d.]*w?|node|bun|deno|bash|sh|zsh|pwsh|powershell|ruby|perl)(\.exe)?$/i
+
 function konfRoots({ env, home, configDir, windows }) {
   const e = env || {}
   const homeDir = String(home || "")
@@ -95,7 +98,14 @@ function konfReason(tool, args, places, directory, vars) {
   const command = String((code ? args.code : args.command) || "")
   let base = args.workdir ? resolve(args.workdir, here) : here
   // Code mode and inline scripts: a protected place named in code that writes.
-  const named = zugWords(command, base, known).some((word) => konfProtected(word, places))
+  // The interpreter a segment starts with is the program, not a target: a skill's own Python in
+  // ~/.brain-setup/python-env running a script that saves a picture in the chat's folder is no
+  // change of the setup (mac-test, Beta 201, infografik). Writing into that folder stays locked.
+  const programs = code ? [] : command.split(/&&|\|\||[;\n|]/).map((segment) => {
+    const word = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*["']?([^\s"']+)/.exec(segment)
+    return word && KONF_INTERPRETER.test(word[1].replace(/\\/g, "/").split("/").pop()) ? resolve(word[1], base) : null
+  }).filter(Boolean)
+  const named = zugWords(command, base, known).some((word) => !programs.includes(word) && konfProtected(word, places))
   if (named && KONF_CODE_WRITES.test(command)) return KONF_REFUSAL
   if (code) return null
   for (const target of konfRedirects(command)) {

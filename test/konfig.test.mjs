@@ -78,3 +78,16 @@ test("Windows: %APPDATA%\\opencode and brain-setup's folder, also in Git Bash sp
   assert.equal(at("bash", { command: "C:/Users/anna/.brain-setup/brain-setup.exe adminkey" }), lib.KONF_PROGRAM_REFUSAL)
   assert.equal(at("bash", { command: "echo x > notiz.txt" }), null)
 })
+
+test("a skill's own Python in brain-setup's folder may run a script that writes elsewhere", () => {
+  const py = "/Users/anna/.brain-setup/python-env/venv/bin/python"
+  for (const command of [
+    py + " - <<'PY'\nfrom PIL import Image\nimg = Image.new('RGB', (10, 10))\nimg.save('ergebnisse/bild.png')\nPY",
+    "\"" + py + "\" -c \"open('out.txt','w').write('x')\"",
+  ]) assert.equal(sh(command), null, command)
+  for (const command of [
+    py + " -c \"open('/Users/anna/.brain-setup/app.json','w').write('{}')\"",
+    py + " - <<'PY'\nopen('/Users/anna/.config/opencode/opencode.json','w').write('{}')\nPY",
+    py + " -m pip install --target /Users/anna/.brain-setup/python-env/x requests > /Users/anna/.brain-setup/log.txt",
+  ]) assert.equal(sh(command), lib.KONF_REFUSAL, command)
+})
