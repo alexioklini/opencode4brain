@@ -1664,7 +1664,9 @@ function binPage() {
   var all = state.bin, q = state.binQ || '';
   // only what the row shows: file names, not their whole paths (»zz« found a chat by its path, mac-test Beta 207)
   var list = all && all.filter(function (x) {
-    return listMatches(q, [x.titel || '', (x.orte || []).map(function (o) { return o.split(/[\\/]/).pop(); }).join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']);
+    // a chat's places are its stored files with random names (»zz« matched one, mac-test Beta 208)
+    var names = x.art === 'chat' ? [] : (x.orte || []).map(function (o) { return o.split(/[\\/]/).pop(); });
+    return listMatches(q, [x.titel || '', names.join(' '), x.art === 'chat' ? 'Chat' : 'Dateien']);
   });
   var rows = !all ? '<div class="loading"><div class="spinner"></div></div>' : !all.length ? '<p class="muted">Der Papierkorb ist leer.</p>' :
     !list.length ? '<p class="muted">Nichts im Papierkorb passt zur Suche.</p>' :

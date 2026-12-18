@@ -382,6 +382,13 @@ const plugin = {
     function secQuestion(e, own) {
       const data = e && e.data
       if (!data || !data.sessionID) return
+      // opencode keeps one plugin instance per folder, and each hears every question: the first
+      // writes it, the rest leave it (win-test, Beta 208: every question twice)
+      const seen = globalThis.__brainSecSeen || (globalThis.__brainSecSeen = new Map())
+      const id = e.type + ":" + String(data.id || data.requestID || "")
+      if (seen.has(id)) return
+      seen.set(id, Date.now())
+      if (seen.size > 500) for (const [key] of seen) { seen.delete(key); if (seen.size <= 400) break }
       if (e.type === "permission.asked" && data.id) {
         const resources = Array.isArray(data.resources) ? data.resources : Array.isArray(data.patterns) ? data.patterns : typeof data.pattern === "string" ? [data.pattern] : []
         const permission = String(data.action || data.permission || data.type || "")

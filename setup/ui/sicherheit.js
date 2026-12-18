@@ -24,9 +24,13 @@ function secShown(chatID) {
 }
 
 function secCountsFrom(chatID, entries) {
-  var c = { rueckfragen: 0, gesperrt: 0 };
+  // a question counts once per request: opencode may report it more than once (win-test, Beta 208)
+  var c = { rueckfragen: 0, gesperrt: 0 }, seen = {};
   (entries || []).forEach(function (e) {
-    if (e && e.kind === 'rueckfrage') c.rueckfragen++;
+    if (e && e.kind === 'rueckfrage') {
+      var key = e.request || ('#' + e.at);
+      if (!seen[key]) { seen[key] = true; c.rueckfragen++; }
+    }
     if (e && e.kind === 'sperre') c.gesperrt++;
   });
   secState.counts[chatID] = c;
@@ -105,18 +109,25 @@ function secOpen(chatID) {
 function secRows(entries) {
   var replies = {};
   entries.forEach(function (e) { if (e && e.kind === 'antwort' && e.request && !replies[e.request]) replies[e.request] = e.reply; });
-  var used = {};
+  var used = {}, asked = {};
   var rows = [];
+  var when = function (e) { var t = Date.parse(e && e.at); return isNaN(t) ? 0 : t; };
   entries.forEach(function (e, i) {
     if (!e || e.kind === 'antwort' || used[i]) return;
+    if (e.kind === 'rueckfrage') {
+      var key = e.request || ('#' + e.at);
+      if (asked[key]) return;   // the same question reported again
+      asked[key] = true;
+    }
     var row = { entry: e, check: null, reply: null };
     if (e.kind === 'rueckfrage') {
       row.reply = replies[e.request] || '';
-      if (e.own) {
-        for (var j = i + 1; j < entries.length && j <= i + 6; j++) {
-          var p = entries[j];
-          if (p && p.kind === 'pruefung' && (p.outcome === 'rueckfrage' || p.outcome === 'fehler') && !used[j]) { used[j] = true; row.check = p; break; }
-        }
+      // the check that raised it: a »rueckfrage« or »fehler« of the command check close before it
+      // (entries newest first, so it follows), whether or not the question was marked as ours
+      for (var j = 0; (e.own || /bash|shell/i.test(e.permission || '')) && j < entries.length; j++) {
+        var p = entries[j];
+        if (!p || used[j] || p.kind !== 'pruefung' || (p.outcome !== 'rueckfrage' && p.outcome !== 'fehler')) continue;
+        if (Math.abs(when(e) - when(p)) <= 15000) { used[j] = true; row.check = p; break; }
       }
     }
     rows.push(row);

@@ -20,6 +20,20 @@ function load() {
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+test("a question reported twice is one row and counts once; the check joins it by time (win-test, Beta 208)", () => {
+  const { ui } = load()
+  const entries = [
+    { kind: "antwort", request: "per_9", reply: "reject", at: "2026-12-18T12:00:09Z" },
+    { kind: "rueckfrage", request: "per_9", permission: "bash", command: "touch ~/Desktop/n", at: "2026-12-18T12:00:02Z" },
+    { kind: "rueckfrage", request: "per_9", permission: "bash", command: "touch ~/Desktop/n", own: false, at: "2026-12-18T12:00:02Z" },
+    { kind: "pruefung", outcome: "rueckfrage", command: "touch ~/Desktop/n", reasons: [{ label: "ändert oder löscht etwas außerhalb des Arbeitsordners", p: 0.98 }], model: "jev-latest", at: "2026-12-18T12:00:01Z" },
+  ]
+  const rows = ui.secRows(entries)
+  assert.equal(rows.length, 1)
+  assert.equal(ui.secHeadline(rows[0]), "Befehlsprüfung: Rückfrage")
+  assert.equal(ui.secCountsFrom("ses_1", entries).rueckfragen, 1)
+})
+
 test("a question of the check takes its reasons; answers go to their questions", () => {
   const { ui } = load()
   const entries = [
