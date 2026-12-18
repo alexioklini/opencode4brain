@@ -1,6 +1,6 @@
 # Plan: umschaltbare Themes in Brain Agent
 
-Stand 18.12.2026 · Entwurf zur Freigabe · Umsetzung erst nach dem Ausrollen von opencode 2.6.4
+Stand 18.12.2026 · freigegeben mit den Antworten unten · Umsetzung nach dem Ausrollen von opencode 2.6.4
 
 ## Ziel
 
@@ -10,6 +10,7 @@ die Chat-Programme, die sie kennen:
 - **Claude Desktop**
 - **ChatGPT Desktop**
 - **Microsoft Copilot**
+- **Lumo** (Proton, lumo.proton.me), ergänzt am 18.12.2026
 
 Das betrifft Farben, Schrift, Abstände, Rundungen, die Form der Nachrichten und der Eingabe sowie
 die Seitenleiste, jeweils in Hell und Dunkel. Funktion und Bedienung bleiben gleich. Ein Theme
@@ -40,14 +41,9 @@ die Seitenleiste, jeweils in Hell und Dunkel. Funktion und Bedienung bleiben gle
     (OFL-Lizenz), lokal mitgeliefert und ohne Laden aus dem Netz.
   - Segoe UI Variable (Copilot unter Windows) ist auf Windows-Geräten vorhanden. Auf dem Mac
     braucht es einen Ersatz.
-- **Namen der Themes:** Vorschlag sind neutrale Namen mit Untertitel im Auswahlfeld:
-  - »Warm« (wie Claude)
-  - »Klar« (wie ChatGPT)
-  - »Fluent« (wie Copilot)
-  - »Brain« (bisher)
-
-  Produktnamen im Programm könnten eine Verbindung zu den Herstellern nahelegen, die es nicht
-  gibt (siehe offene Frage 1).
+- **Namen der Themes:** nur neutrale Namen ohne Produktbezug, auch nicht im Untertitel
+  (Entscheidung 18.12.2026): »Brain«, »Warm«, »Klar«, »Fluent«, »Violett«. Welches Theme
+  welchem Vorbild folgt, steht nur hier im Plan, nicht im Programm.
 - **Barrierefreiheit:** Jedes Theme muss in Hell und Dunkel den Kontrast nach WCAG AA einhalten
   (Text 4,5:1, große Schrift und Bedienelemente 3:1). Das wird automatisch geprüft. Wo das
   Original weniger Kontrast hat, gewinnt der Kontrast.
@@ -90,7 +86,10 @@ Dunkel, an denselben Stellen: Verlauf, Eingabe, Seitenleiste, Einstellungen.
    - Form: größere Rundungen, weiche Schatten.
    - Chat: eigene Nachricht als farbige Blase.
 
-Optional als fünftes Theme: **Hoher Kontrast** für Barrierefreiheit (offene Frage 4).
+5. **Violett (wie Lumo):** Proton-Farbwelt mit Violett als Akzent, ruhige dunkle Flächen im
+   Dunkelmodus, gerundete Eingabe. Ohne Maskottchen und ohne Proton-Logo.
+
+Kein Theme »Hoher Kontrast« (Entscheidung 18.12.2026).
 
 ## Wo umgeschaltet wird
 
@@ -102,7 +101,8 @@ Optional als fünftes Theme: **Hoher Kontrast** für Barrierefreiheit (offene Fr
   `chatFrontend`. Eine eigene Wahl gewinnt immer.
 - **Weitergabe:** Fenster, Chat-Ansicht, Ansichten-Rahmen und PII-Dialog bekommen das Theme
   über dieselbe Nachricht wie heute Hell/Dunkel (`{brain: 'scheme', theme}`).
-- **Terminal Agent:** eigene Themes von opencode. Er ist nicht Teil dieses Plans (offene Frage 3).
+- **Terminal Agent:** bleibt unverändert (Entscheidung 18.12.2026).
+- **Vorgabe:** »Brain« für alle Geräte, keine eigene Bank-Vorgabe (Entscheidung 18.12.2026).
 
 ## Umsetzung in Schritten
 
@@ -110,12 +110,12 @@ Optional als fünftes Theme: **Hoher Kontrast** für Barrierefreiheit (offene Fr
 |---|---|---|
 | 1. Tokens | alle festen Farben und Schriften in Variablen überführen (Fenster, Chat-Ansicht, Ansichten, PII-Dialog, Sicherheit); Test, der neue feste Farben verbietet; Aussehen danach unverändert (Bildvergleich vorher/nachher) | ½ Tag |
 | 2. Theme-Rahmen | `data-theme`, Auswahl in den Einstellungen mit Vorschau, Weitergabe an alle Rahmen, Manifest-Vorgabe | ½ Tag |
-| 3. Messen | Bildschirmfotos der drei Programme (Hell/Dunkel), Werte als Token-Tabellen festhalten | ½ Tag (braucht Fotos, siehe offene Frage 2) |
-| 4. Themes | Warm, Klar, Fluent mit Chat-Gestalt; freie Schriften lokal einbinden | 1–1½ Tage |
+| 3. Messen | Bildschirmfotos der vier Vorbilder selbst machen (Hell/Dunkel): Claude und ChatGPT auf diesem Mac, falls installiert, sonst im Browser; Copilot auf win-test; Lumo im Browser ohne Anmeldung. Nur zum Messen, die Fotos kommen nicht ins Repository. Werte als Token-Tabellen festhalten | ½–1 Tag |
+| 4. Themes | Warm, Klar, Fluent, Violett mit Chat-Gestalt; freie Schriften lokal einbinden | 1½–2 Tage |
 | 5. Prüfen | Bildvergleich je Theme × Hell/Dunkel in Chrome headless, Kontrast-Prüfung automatisch, Durchlauf aller Seiten | ½ Tag |
 | 6. VMs | Beta, auf mac-test (WKWebView) und win-test (WebView2) jedes Theme einmal durch alle Seiten, dazu die Kurzabnahme | ½ Tag |
 
-Gesamt etwa **3½–4 Tage** Arbeit, verteilt auf 2–3 Betas. Schritt 1 lohnt sich auch ohne neue
+Gesamt etwa **4–5 Tage** Arbeit, verteilt auf 2–3 Betas. Schritt 1 lohnt sich auch ohne neue
 Themes: Er räumt die festen Farben auf.
 
 ## Risiken
@@ -127,14 +127,10 @@ Themes: Er räumt die festen Farben auf.
 - **Änderungen der Originale:** Die drei Programme ändern ihr Aussehen regelmäßig. Wir
   gleichen nur bei Bedarf nach, nicht automatisch.
 
-## Offene Fragen an dich
+## Entscheidungen (18.12.2026)
 
-1. **Namen:** neutrale Namen mit Untertitel (»Warm – wie Claude«) oder nur neutrale Namen ohne
-   Produktbezug?
-2. **Vorlagen:** Lieferst du Bildschirmfotos der drei Programme in Hell und Dunkel (Verlauf mit
-   Antwort, Eingabe, Seitenleiste)? Oder soll ich sie selbst machen, auf diesem Mac nur Claude
-   und ChatGPT, falls installiert, und Copilot auf win-test?
-3. **Terminal Agent:** mit passendem opencode-Theme je Auswahl oder unverändert lassen?
-4. **Weiteres Theme:** zusätzlich »Hoher Kontrast«?
-5. **Vorgabe:** für alle Geräte »Brain (bisher)« lassen, oder eine Bank-Vorgabe über das
-   Manifest?
+1. Namen: neutral, ohne Produktbezug.
+2. Vorlagen: Ich mache die Bildschirmfotos selbst.
+3. Terminal Agent: unverändert.
+4. Kein Theme »Hoher Kontrast«.
+5. Vorgabe bleibt »Brain«. Zusätzlich ein Theme nach Lumo (»Violett«).
