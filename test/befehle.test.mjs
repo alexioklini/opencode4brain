@@ -34,6 +34,19 @@ test("everything else goes to the router", () => {
   assert.equal(lib.befHarmless("echo x > a.txt", "", none), false)
 })
 
+test("a script inside the chat's folder goes without the router", () => {
+  for (const command of ["python3 auswertung.py", "python3 -u skripte/auswertung.py daten.csv > ergebnis.csv", "python auswertung.py --jahr=2025 --aus ergebnis/a.xlsx",
+    "node bericht.mjs", "Rscript --vanilla modell.R", "python3.12 -X utf8 a.py", "/Users/x/.config/opencode/python-env/bin/python a.py", "ls && python3 a.py | head"]) {
+    assert.equal(lib.befHarmless(command, "/chat", none), true, command)
+  }
+  for (const command of ["python3 -c 'import os'", "python3 -m pip install x", "node -e 1", "python3 /tmp/a.py", "python3 ../a.py", "python3 ~/a.py",
+    "python3 a.py /etc/passwd", "python3 a.py --out=~/x.csv", "python3 a.py https://example.org", "python3 a.py ../geheim.txt",
+    "cd /tmp && python3 a.py", "python3", "python3 a.txt", "ruby a.rb", "python3 a.py > /tmp/x"]) {
+    assert.equal(lib.befHarmless(command, "/chat", none), false, command)
+  }
+  assert.equal(lib.befHarmless("python3 a.py", "", none), false)
+})
+
 test("masking: the vault's values become its placeholders, longest first, case ignored", () => {
   const map = { "[[PERSON_1]]": "Max Muster", "[[PERSON_2]]": "Max", "[[EMAIL_ADDRESS_1]]": "max@example.org", "kaputt": "Muster" }
   assert.equal(lib.befMask("grep 'max muster' /Users/max/Kunden/Max Muster.txt | mail max@example.org", map),

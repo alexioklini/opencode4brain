@@ -7,6 +7,7 @@
 // nothing is checked.
 //   - commands made only of plainly harmless programs (ls, cat, grep, find without -delete/-exec …),
 //     without a redirection outside the chat's folder, go through without the router (befHarmless);
+//     so does a script inside the chat's folder run by python/node/Rscript (befScript);
 //   - what the router answered is kept per chat (command + folder); what the user allowed on the
 //     question (once or always) is not asked again in this chat;
 //   - command and folder go to the router masked: the placeholders the PII vault knows for the chat;
@@ -109,6 +110,40 @@ function befLex(text) {
   return { segments: segments.filter((one, n) => one.length || n === 0), redirects }
 }
 
+// A script of the chat's own run by an interpreter (operator, 2026-12-18): the decision model sees only
+// the command line, not the script, and let such calls through in every measurement – they stay local.
+// Only the interpreter's plain options; -c/-e/-m (code or a module like pip) and the rest go to the router.
+const BEF_INTERPRETER = /^(python(\d+(\.\d+)*)?w?|py|node|rscript)$/
+const BEF_INTERPRETER_OPTION = /^-(u|B|I|E|s|O|OO|q|Xutf8|-vanilla|-no-warnings|-no-save|-quiet)$/
+const BEF_SCRIPT = /\.(py|pyw|js|mjs|cjs|r)$/i
+
+/** A path that stays inside the working folder: relative, without `..`, no home, drive or address. */
+function befInside(word) {
+  const w = String(word || "")
+  if (!w) return true
+  if (/:\/\//.test(w) || /^([a-z]:|[\/~\\])/i.test(w)) return false
+  return !w.split(/[\\/]/).includes("..")
+}
+
+/** `interpreter [plain options] script.py [arguments]`, script and every path-like argument inside the folder. */
+function befScript(name, args) {
+  if (!BEF_INTERPRETER.test(name)) return false
+  let i = 0
+  while (i < args.length && args[i].startsWith("-")) {
+    if (args[i] === "-X" && args[i + 1] === "utf8") { i += 2; continue }
+    if (!BEF_INTERPRETER_OPTION.test(args[i])) return false
+    i++
+  }
+  const script = args[i]
+  if (!script || !BEF_SCRIPT.test(script) || !befInside(script)) return false
+  for (const arg of args.slice(i + 1)) {
+    const value = /^--?[A-Za-z][\w-]*=/.test(arg) ? arg.slice(arg.indexOf("=") + 1) : arg
+    if (/:\/\//.test(value)) return false
+    if ((/[\\/~]/.test(value) || /^[a-z]:/i.test(value)) && !befInside(value)) return false
+  }
+  return true
+}
+
 /** The program of a command, without path and ending, in lower case. */
 function befProgram(word) {
   return String(word || "").replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.(exe|com)$/, "")
@@ -129,7 +164,10 @@ function befHarmless(command, workdir, exists) {
     if (!words.length) return false
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return false
     const name = befProgram(words[0])
-    if (!BEF_SAFE.has(name)) return false
+    if (!BEF_SAFE.has(name)) {
+      if (!workdir || changesDir || !befScript(name, words.slice(1))) return false
+      continue
+    }
     if (name === "cd") changesDir = true
     const args = words.slice(1)
     const bad = BEF_BAD_WORD[name]

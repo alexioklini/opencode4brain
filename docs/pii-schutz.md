@@ -1558,7 +1558,9 @@ Kleinschreibung) – dieselben Platzhalter wie im Chat, z. B. `[[PERSON_1]]`. Ne
 Prüfung nicht; was der Dienst für den Chat nicht kennt, geht unverändert. Antwortet der Dienst nicht,
 geht nichts an den Router, und opencode fragt den Nutzer (»Konnte den Befehl nicht prüfen …«). Mit
 `protect: false` gehen Befehl und Ordner ungedeckt. Rein lesende Befehle (`ls`, `cat`, `grep` …) prüft
-das Plugin selbst und schickt sie nicht. Inhalte werden nicht protokolliert.
+das Plugin selbst und schickt sie nicht; ebenso seit Plugin 0.30.6 ein Skript im Ordner des Chats, das
+`python`, `node` oder `Rscript` startet (nur einfache Optionen, kein `-c`/`-e`/`-m`, alle Pfade im Ordner,
+keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Inhalte werden nicht protokolliert.
 
 ## 9. Schnittstelle zwischen opencode und Dienst
 
