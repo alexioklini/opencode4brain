@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 231,
+      "datum": "2026-12-19",
+      "titel": "Übersichtlicher Chat",
+      "punkte": [
+        {
+          "titel": "Schritte zusammengefasst",
+          "text": "Denken, Websuchen und Befehle eines Arbeitsgangs stehen in einer Zeile, etwa »Im Web gesucht (4×), 1 Webseite gelesen«. Ein Klick klappt sie auf. Wie sie anfangs aussehen, richtet sich nach »Denken im Chat« in den Einstellungen."
+        },
+        {
+          "titel": "Zur Startseite",
+          "text": "Ein Klick auf »Brain-Agent« oben links führt zur Startseite."
+        },
+        {
+          "titel": "Menüs über dem Chat",
+          "text": "Die Menüs »Ordner« und »PII« schließen sich, wenn du in den Chat klickst."
+        }
+      ]
+    },
+    {
       "beta": 230,
       "datum": "2026-12-19",
       "titel": "Überblick über dein Wissen",
