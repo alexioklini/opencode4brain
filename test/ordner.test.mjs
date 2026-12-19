@@ -172,3 +172,128 @@ test("brain-mail's results are readable, never writable (win-test, Beta 216; the
   assert.ok(mac.read.includes("/Users/a/Library/Caches/opencode4brain/mail"))
   assert.ok(!mac.write.some((d) => d.includes("opencode4brain/mail")) && !win.write.some((d) => d.includes("opencode4brain/mail")))
 })
+
+// ---- the note when the chat's folders change (operator, 2026-12-19; win-test, Beta 222) ----------
+
+const note = vm.runInNewContext(read("zugang.js") + "\n" + read("rueckfrage.js") + "\n" + read("konfig.js") + "\n" + read("ordner.js") +
+  "\n({ createOrdnerHinweis, ordChangeNote, ordReleases })", { Buffer, console })
+
+// opencode's sessions and entries, and the chats' notes, as the server half hands them over
+function noteHost() {
+  const sessions = {}
+  const entries = new Map()   // chat -> Map(key -> value)
+  const puts = []
+  const kept = new Map()
+  const hint = note.createOrdnerHinweis({
+    session: async (sessionID) => sessions[sessionID],
+    entries: {
+      list: async ({ sessionID }) => [...(entries.get(sessionID) || new Map())].map(([key, value]) => ({ key, value })),
+      put: async ({ sessionID, key, value }) => { puts.push({ sessionID, key, value }); entries.set(sessionID, (entries.get(sessionID) || new Map()).set(key, value)) },
+    },
+    store: { read: (id) => (kept.has(id) ? JSON.parse(kept.get(id)) : null), write: (id, state) => kept.set(id, JSON.stringify(state)) },
+    nocase: true,
+    shown: (p) => String(p).replace(/\\/g, "/"),
+  })
+  const chat = (id, directory, rules = []) => { sessions[id] = { id, location: { directory }, permissions: rules } }
+  // the rules Brain Setup writes (setup/ordner_chat.go withFolder)
+  const folder = (dir, { write = true, flat = false } = {}) => [
+    { action: "external_directory", resource: dir + "/*", effect: "allow" },
+    ...(write ? [] : [{ action: "edit", resource: dir + "/*", effect: "deny" }]),
+    ...(flat ? [{ action: "external_directory", resource: dir + "/*/*", effect: "deny" }] : [])]
+  const send = (id) => hint.prompt({ sessionID: id, prompt: { text: "weiter" } })
+  return { sessions, entries, puts, kept, chat, folder, send }
+}
+
+test("no note on a chat's first message, nor while nothing changed", async () => {
+  const h = noteHost()
+  const skill = { action: "skill", resource: "office", effect: "allow" }
+  h.chat("ses_a", "C:\\Users\\anna\\Brain Agent\\Chats\\eins", [...h.folder("C:/Users/Public/abn-frei"), skill])
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 0, "the first message only sets what was told")
+  assert.ok(h.kept.has("ses_a"))
+  await h.send("ses_a")
+  // other rules (a skill switched on) are no folder change
+  h.sessions.ses_a.permissions = [...h.folder("C:/Users/Public/abn-frei")]
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 0)
+})
+
+test("off, then on again: one note each, with the rights, and only once", async () => {
+  const h = noteHost()
+  h.chat("ses_a", "C:\\Users\\anna\\Chats\\eins", h.folder("C:/Users/Public/abn-frei"))
+  await h.send("ses_a")
+  h.sessions.ses_a.permissions = []   // »Verwenden« off: the folder's rules are gone
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 1)
+  assert.deepEqual([h.puts[0].sessionID, h.puts[0].key], ["ses_a", "ordner"])
+  assert.equal(h.puts[0].value, "Hinweis: Die Ordnerfreigaben dieses Chats haben sich geändert: C:/Users/Public/abn-frei ist jetzt nicht mehr freigegeben.")
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 1, "told once")
+  h.sessions.ses_a.permissions = h.folder("C:/Users/Public/abn-frei")
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 2)
+  assert.equal(h.puts[1].value, "Hinweis: Die Ordnerfreigaben dieses Chats haben sich geändert: C:/Users/Public/abn-frei ist jetzt wieder freigegeben (lesen und schreiben). Frühere Ablehnungen für diese Ordner gelten nicht mehr.")
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 2, "told once")
+  h.sessions.ses_a.permissions = []
+  await h.send("ses_a")
+  h.sessions.ses_a.permissions = h.folder("C:/Users/Public/abn-frei")
+  await h.send("ses_a")
+  assert.equal(h.puts.length, 4)
+  assert.equal(h.puts[3].value, h.puts[1].value)
+  // the entry still says the same words: changed a little, else opencode would not append them
+  h.entries.get("ses_a").set("ordner", h.puts[0].value)
+  h.sessions.ses_a.permissions = []
+  await h.send("ses_a")
+  assert.equal(h.puts.at(-1).value, h.puts[0].value + " (erneut)")
+})
+
+test("rights, subfolders, a new folder and another working folder are told", async () => {
+  const h = noteHost()
+  h.chat("ses_a", "/Users/anna/Brain Agent/Chats/eins", h.folder("/Users/anna/Akten"))
+  await h.send("ses_a")
+  h.sessions.ses_a.permissions = h.folder("/Users/anna/Akten", { write: false })
+  await h.send("ses_a")
+  assert.match(h.puts.at(-1).value, /\/Users\/anna\/Akten ist jetzt freigegeben \(nur lesen\)\.$/)
+  h.sessions.ses_a.permissions = h.folder("/Users/anna/Akten", { flat: true })
+  await h.send("ses_a")
+  assert.match(h.puts.at(-1).value, /Akten ist jetzt freigegeben \(lesen und schreiben, ohne Unterordner\)\. Frühere Ablehnungen/)
+  h.sessions.ses_a.permissions = [...h.folder("/Users/anna/Akten"), ...h.folder("/Users/anna/Vorlagen", { write: false })]
+  await h.send("ses_a")
+  assert.match(h.puts.at(-1).value, /Akten ist jetzt freigegeben \(lesen und schreiben, mit Unterordnern\)\. \/Users\/anna\/Vorlagen ist jetzt freigegeben \(nur lesen\)\./)
+  const count = h.puts.length
+  h.sessions.ses_a.location.directory = "/Users/anna/Projekt"   // »Als Arbeitsordner verwenden«
+  await h.send("ses_a")
+  assert.equal(h.puts.length, count + 1)
+  assert.equal(h.puts.at(-1).value, "Hinweis: Die Ordnerfreigaben dieses Chats haben sich geändert: Der Arbeitsordner ist jetzt /Users/anna/Projekt. Frühere Ablehnungen für diese Ordner gelten nicht mehr.")
+  await h.send("ses_a")
+  assert.equal(h.puts.length, count + 1)
+})
+
+test("each chat is told only of its own changes; subagents and runs nobody watches not at all", async () => {
+  const h = noteHost()
+  h.chat("ses_a", "/Users/anna/Chats/a", h.folder("/Users/anna/Akten"))
+  h.chat("ses_b", "/Users/anna/Chats/b", h.folder("/Users/anna/Akten"))
+  await h.send("ses_a")
+  await h.send("ses_b")
+  h.sessions.ses_a.permissions = []
+  await h.send("ses_b")
+  assert.equal(h.puts.length, 0, "chat b did not change")
+  await h.send("ses_a")
+  assert.deepEqual(h.puts.map((p) => p.sessionID), ["ses_a"])
+  h.chat("ses_child", "/Users/anna/Chats/a", [])
+  h.sessions.ses_child.parentID = "ses_a"
+  h.chat("ses_run", "/Users/anna", [])
+  h.sessions.ses_run.metadata = { unattended: true }
+  for (const id of ["ses_child", "ses_run"]) {
+    await h.send(id)
+    h.sessions[id].permissions = h.folder("/Users/anna/Akten")
+    await h.send(id)
+    assert.ok(!h.kept.has(id))
+  }
+  assert.equal(h.puts.length, 1)
+  // an agent allowed everywhere has no releases to tell
+  h.chat("ses_frei", "/Users/anna", [{ action: "external_directory", resource: "*", effect: "allow" }])
+  await h.send("ses_frei")
+  assert.ok(!h.kept.has("ses_frei"))
+})

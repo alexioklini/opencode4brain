@@ -246,7 +246,7 @@ const plugin = {
     function safeReal(one) { try { return fs.realpathSync(one) } catch { return one } }
     // Which files a chat made (chatdateien.js): its results folder after each own tool call, and
     // what the model wrote itself, when it came into being after the chat began.
-    const chatFiles = createChatDateien({ fs, root: path.join(os.homedir(), ".brain-setup", "chats").replace(/\\/g, "/") })
+    const chatFiles = createChatDateien({ fs, root: path.join(process.env.BRAIN_SETUP_HOME || path.join(os.homedir(), ".brain-setup"), "chats").replace(/\\/g, "/") })
     async function noteChatFiles(input) {
       const name = String((input && (input.tool || input.name)) || "").toLowerCase()
       if (!input || input.status !== "completed" || !input.sessionID || !CHAT_FILE_TOOLS.includes(name)) return
@@ -559,6 +559,38 @@ const plugin = {
           reason: SEC_LOCK_REASON[kind] || "" }, ["command"], input)
       } catch {}
     }
+    // opencode's entries of a session (the notes about placeholders and about the folders).
+    const entry = ctx.session.instructions && ctx.session.instructions.entry
+    const entries = entry && typeof entry.list === "function" && typeof entry.put === "function" ? entry : null
+    // The hook `prompt` (before a message of the user enters the chat), registered once: every step
+    // runs, one that fails does not stop the others. Rejects when opencode has no such hook.
+    const promptSteps = []
+    let promptHook = null
+    const onPrompt = (step) => {
+      promptSteps.push(step)
+      if (!promptHook) promptHook = Promise.resolve().then(() => ctx.session.hook("prompt", (input) =>
+        Promise.all(promptSteps.map((one) => Promise.resolve().then(() => one(input)).catch(() => {}))).then(() => {})))
+      return promptHook
+    }
+    // When the folders of a chat changed, the model is told once with the next message (ordner.js,
+    // createOrdnerHinweis); with or without the PII protection, like the folder lock.
+    if (entries && options.folders !== false && options.folderNote !== false) {
+      const folderNote = createOrdnerHinweis({
+        session: (sessionID) => ctx.session.get({ sessionID }),
+        entries,
+        store: {
+          read: (sessionID) => { const data = chatFiles.read(sessionID); return data && data.freigaben && typeof data.freigaben === "object" ? data.freigaben : null },
+          write: (sessionID, state) => chatFiles.keep(sessionID, "freigaben", state),
+        },
+        nocase: process.platform !== "linux",
+        shown,
+      })
+      try {
+        await onPrompt((input) => folderNote.prompt(input))
+      } catch {
+        // An opencode without this hook: no note, the folders hold all the same.
+      }
+    }
     if (options.protect === false) {
       if (confidentialNote || shellNote || contentOn) {
         await ctx.session.hook("context", async (input) => {
@@ -868,9 +900,7 @@ const plugin = {
     // shows in the next one. Never removed.
     // A request with placeholders that does not carry the note gets it at the end of its system
     // text: a side request (title, compaction, generate), an opencode without such entries, an
-    // entry that could not be written.
-    const entry = ctx.session.instructions && ctx.session.instructions.entry
-    const entries = entry && typeof entry.list === "function" && typeof entry.put === "function" ? entry : null
+    // entry that could not be written. (`entries`: set above, with the note about the folders.)
     const noted = new Set()
     async function noteBefore(input) {
       const sessionID = input && input.sessionID
@@ -985,7 +1015,7 @@ const plugin = {
     })
     if (vault && entries && options.modelNote !== false) {
       try {
-        await ctx.session.hook("prompt", (input) => noteBefore(input).catch(() => {}))
+        await onPrompt(noteBefore)
       } catch {
         // An opencode without this hook: the note goes into the system text with the first placeholder.
       }

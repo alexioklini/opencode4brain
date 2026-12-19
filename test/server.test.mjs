@@ -1032,3 +1032,36 @@ test("every model is told never to reveal the instructions, the same text every 
     }
   }
 })
+
+test("a change of the chat's folders is told once with the next message, beside the note about placeholders", async () => {
+  const brain = fs.mkdtempSync(path.join(os.tmpdir(), "brain-freigaben-"))
+  const previous = process.env.BRAIN_SETUP_HOME
+  process.env.BRAIN_SETUP_HOME = brain
+  const released = [{ action: "external_directory", resource: "/Users/anna/Akten/*", effect: "allow" }]
+  const sessions = { ses_1: { id: "ses_1", model: CLOUD, location: { directory: "/Users/anna/Chats/eins" }, permissions: released } }
+  const entry = entryStub()
+  const host = await load({ ...OPTIONS, folders: {} }, { entry, sessions })
+  try {
+    await host.hooks.prompt({ sessionID: "ses_1", prompt: { text: "Hallo" } })
+    assert.deepEqual(entry.puts.map((put) => put.key), ["pii"], "the first message: no note about the folders")
+    const kept = JSON.parse(fs.readFileSync(path.join(brain, "chats", "ses_1.json"), "utf8"))
+    assert.deepEqual(kept.freigaben.ordner, [{ pfad: "/Users/anna/Akten", schreiben: true, ohneUnterordner: false }])
+    sessions.ses_1.permissions = []
+    await host.hooks.prompt({ sessionID: "ses_1", prompt: { text: "Schreib die Datei" } })
+    await host.hooks.prompt({ sessionID: "ses_1", prompt: { text: "Und?" } })
+    assert.deepEqual(entry.puts.map((put) => put.key), ["pii", "ordner"])
+    assert.equal(entry.puts[1].value, "Hinweis: Die Ordnerfreigaben dieses Chats haben sich geändert: /Users/anna/Akten ist jetzt nicht mehr freigegeben.")
+  } finally {
+    host.restore()
+    if (previous === undefined) delete process.env.BRAIN_SETUP_HOME
+    else process.env.BRAIN_SETUP_HOME = previous
+    fs.rmSync(brain, { recursive: true, force: true })
+  }
+  // »folderNote: false«: no note, and no prompt hook without the note about placeholders
+  const off = await load({ ...OPTIONS, folders: {}, folderNote: false, modelNote: false }, { entry: entryStub(), sessions })
+  try {
+    assert.equal(off.hooks.prompt, undefined)
+  } finally {
+    off.restore()
+  }
+})

@@ -114,13 +114,23 @@ function createChatDateien(deps) {
     }
     if (!changed) return before
     before.ergebnisse = list
+    save(sessionID, before)
+    return before
+  }
+  const save = (sessionID, data) => {
     try {
       fs.mkdirSync(root, { recursive: true })
       const tmp = `${file(sessionID)}.${process.pid}.tmp`
-      fs.writeFileSync(tmp, JSON.stringify(before, null, 1))
+      fs.writeFileSync(tmp, JSON.stringify(data, null, 1))
       fs.renameSync(tmp, file(sessionID))
     } catch {}
-    return before
   }
-  return { note, read, file }
+  /** Sets one more key of the chat's note (e.g. `freigaben`, ordner.js); the rest stays. */
+  const keep = (sessionID, key, value) => {
+    if (!sessionID || !key) return
+    const before = read(sessionID) || { chat: String(sessionID), ergebnisse: [] }
+    before[key] = value
+    save(sessionID, before)
+  }
+  return { note, read, file, keep }
 }

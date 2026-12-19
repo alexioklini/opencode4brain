@@ -5739,6 +5739,129 @@ function createOrdnerLock(deps) {
   }
 }
 
+// ---- What the model is told when the folders change (operator, 2026-12-19) -----------------------
+// win-test, Beta 222: a folder switched off, a write refused (right), the folder switched on again –
+// and Rhapsody did not try again, it went by the refusal earlier in the chat. Now the model gets a
+// short German note with the next message of that chat whenever its releases changed: a folder
+// added, no longer released (»Nicht mehr freigeben« or »Verwenden« off), released again, read-only ↔
+// read-write, with ↔ without subfolders, or another working folder (»Als Arbeitsordner
+// verwenden«). The source is what the folder lock itself goes by – the rules of the chat's session
+// and its folder – compared with what the model was last told, kept in the chat's note
+// (~/.brain-setup/chats/<chat>.json, key `freigaben`): so it holds however the change was made.
+// The first message of a chat brings no note (it only sets what was told), nor does a message
+// with nothing changed. The note is the session entry `ordner` (ctx.session.instructions.entry, as
+// for »Wissen«): set while the chat has messages, opencode appends it to the conversation as a
+// <system-update> once – the beginning of the request stays as it was (prompt cache), the chat view
+// does not show it as the user's message. Not for subagents and runs nobody watches.
+
+const ORD_NOTE_KEY = "ordner"
+const ORD_NOTE_HEAD = "Hinweis: Die Ordnerfreigaben dieses Chats haben sich geändert: "
+const ORD_NOTE_AGAIN = "Frühere Ablehnungen für diese Ordner gelten nicht mehr."
+const ORD_GONE_MAX = 100
+
+/** The folders the user added for the chat, from its session's rules: [{pfad, schreiben, ohneUnterordner}]; null when it may work everywhere. */
+function ordReleases(rules) {
+  const allowed = new Map()
+  const readOnly = new Set()
+  const flat = new Set()
+  for (const rule of Array.isArray(rules) ? rules : []) {
+    if (!rule || typeof rule !== "object") continue
+    const resource = String(rule.resource || "")
+    if (rule.action === "external_directory" && rule.effect === "allow" && (resource === "*" || resource === "**")) return null
+    if (!/[\\/]\*$/.test(resource) || resource.length < 3) continue
+    if (rule.action === "external_directory" && rule.effect === "deny" && /[\\/]\*[\\/]\*$/.test(resource)) { flat.add(resource.slice(0, -4)); continue }
+    const dir = resource.slice(0, -2)
+    if (rule.action === "external_directory" && rule.effect === "allow") allowed.set(dir, true)
+    if (rule.action === "edit" && rule.effect === "deny") readOnly.add(dir)
+  }
+  return [...allowed.keys()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))
+    .map((dir) => ({ pfad: dir, schreiben: !readOnly.has(dir), ohneUnterordner: flat.has(dir) }))
+}
+
+/** The state of a chat's releases: {arbeitsordner, ordner}; null when it may work everywhere. */
+function ordState(directory, rules) {
+  const ordner = ordReleases(rules)
+  return ordner && { arbeitsordner: String(directory || ""), ordner }
+}
+
+/**
+ * What changed between `before` (what the model was last told) and `after` (ordState): {text, state}
+ * – text "" when nothing did; state is `after` with the folders released before and no longer
+ * (`frueher`: »wieder freigegeben« when one comes back). opts: {nocase, shown(path)}.
+ */
+function ordChangeNote(before, after, opts) {
+  const o = opts || {}
+  const key = (p) => { const k = String(p || "").replace(/\\/g, "/").replace(/\/+$/, ""); return o.nocase ? k.toLowerCase() : k }
+  const shown = o.shown || ((p) => String(p))
+  const rights = (f) => (f.schreiben ? "lesen und schreiben" : "nur lesen") + (f.ohneUnterordner ? ", ohne Unterordner" : "")
+  const old = new Map(((before && before.ordner) || []).map((f) => [key(f.pfad), f]))
+  const now = new Map(((after && after.ordner) || []).map((f) => [key(f.pfad), f]))
+  const gone = new Set(((before && before.frueher) || []).map(key))
+  const said = []
+  let more = false
+  if (after.arbeitsordner && key(after.arbeitsordner) !== key(before && before.arbeitsordner)) {
+    said.push("Der Arbeitsordner ist jetzt " + shown(after.arbeitsordner) + ".")
+    more = true
+  }
+  for (const [k, f] of now) {
+    const had = old.get(k)
+    if (!had) {
+      said.push(shown(f.pfad) + " ist jetzt " + (gone.has(k) ? "wieder " : "") + "freigegeben (" + rights(f) + ").")
+      more = true
+    } else if (Boolean(had.schreiben) !== Boolean(f.schreiben) || Boolean(had.ohneUnterordner) !== Boolean(f.ohneUnterordner)) {
+      said.push(shown(f.pfad) + " ist jetzt freigegeben (" + rights(f) + (had.ohneUnterordner && !f.ohneUnterordner ? ", mit Unterordnern" : "") + ").")
+      if ((f.schreiben && !had.schreiben) || (had.ohneUnterordner && !f.ohneUnterordner)) more = true
+    }
+  }
+  for (const [k, f] of old) {
+    if (!now.has(k)) { said.push(shown(f.pfad) + " ist jetzt nicht mehr freigegeben."); gone.add(k) }
+  }
+  for (const k of now.keys()) gone.delete(k)
+  const state = { arbeitsordner: after.arbeitsordner, ordner: after.ordner, frueher: [...gone].slice(-ORD_GONE_MAX) }
+  if (!said.length) return { text: "", state }
+  return { text: ORD_NOTE_HEAD + said.join(" ") + (more ? " " + ORD_NOTE_AGAIN : ""), state }
+}
+
+/**
+ * The note as the server half uses it. deps: {session(sessionID) → opencode's session, entries
+ * (ctx.session.instructions.entry), store: {read(sessionID) → state|null, write(sessionID, state)},
+ * nocase, shown(path)}. prompt(input) runs before each message of the user enters the chat.
+ */
+function createOrdnerHinweis(deps) {
+  const queues = new Map()
+  async function step(sessionID) {
+    const session = await deps.session(sessionID)
+    if (!session) return
+    if (session.parentID || (session.parent && session.parent.id)) return
+    if (session.metadata && session.metadata.unattended === true) return
+    const directory = (session.location && session.location.directory) || session.directory || ""
+    const now = ordState(directory, session.permissions)
+    if (!now) return
+    const before = deps.store.read(sessionID)
+    // the first message: the model learns the folders the usual way, nothing to tell yet
+    if (!before || typeof before !== "object") { deps.store.write(sessionID, { ...now, frueher: [] }); return }
+    const { text, state } = ordChangeNote(before, now, { nocase: deps.nocase, shown: deps.shown })
+    if (!text) return
+    // the same words as the last note would not reach the model (opencode appends only a change)
+    const list = await deps.entries.list({ sessionID })
+    const have = (Array.isArray(list) ? list : []).find((item) => item && item.key === ORD_NOTE_KEY)
+    const value = have && have.value === text ? text + " (erneut)" : text
+    await deps.entries.put({ sessionID, key: ORD_NOTE_KEY, value })
+    deps.store.write(sessionID, state)
+  }
+  return {
+    prompt(input) {
+      const sessionID = input && input.sessionID
+      if (!sessionID) return Promise.resolve()
+      const id = String(sessionID)
+      const next = (queues.get(id) || Promise.resolve()).then(() => step(id)).catch(() => {})
+      if (queues.size > 500) queues.clear()
+      queues.set(id, next)
+      return next
+    },
+  }
+}
+
 // Which files a chat made (docs/plan-loeschen-dsgvo.md, stage 1; plugin 0.30.0). After the model's
 // own tools (write, edit, patch, shell, code mode) the plugin notes in
 // ~/.brain-setup/chats/<chat>.json the files of the chat's results folder that came into being
@@ -5855,15 +5978,25 @@ function createChatDateien(deps) {
     }
     if (!changed) return before
     before.ergebnisse = list
+    save(sessionID, before)
+    return before
+  }
+  const save = (sessionID, data) => {
     try {
       fs.mkdirSync(root, { recursive: true })
       const tmp = `${file(sessionID)}.${process.pid}.tmp`
-      fs.writeFileSync(tmp, JSON.stringify(before, null, 1))
+      fs.writeFileSync(tmp, JSON.stringify(data, null, 1))
       fs.renameSync(tmp, file(sessionID))
     } catch {}
-    return before
   }
-  return { note, read, file }
+  /** Sets one more key of the chat's note (e.g. `freigaben`, ordner.js); the rest stays. */
+  const keep = (sessionID, key, value) => {
+    if (!sessionID || !key) return
+    const before = read(sessionID) || { chat: String(sessionID), ergebnisse: [] }
+    before[key] = value
+    save(sessionID, before)
+  }
+  return { note, read, file, keep }
 }
 
 // What happened for safety in a chat (operator's decision 2026-12-18): the button »Sicherheit« above
@@ -6298,7 +6431,7 @@ const plugin = {
     function safeReal(one) { try { return fs.realpathSync(one) } catch { return one } }
     // Which files a chat made (chatdateien.js): its results folder after each own tool call, and
     // what the model wrote itself, when it came into being after the chat began.
-    const chatFiles = createChatDateien({ fs, root: path.join(os.homedir(), ".brain-setup", "chats").replace(/\\/g, "/") })
+    const chatFiles = createChatDateien({ fs, root: path.join(process.env.BRAIN_SETUP_HOME || path.join(os.homedir(), ".brain-setup"), "chats").replace(/\\/g, "/") })
     async function noteChatFiles(input) {
       const name = String((input && (input.tool || input.name)) || "").toLowerCase()
       if (!input || input.status !== "completed" || !input.sessionID || !CHAT_FILE_TOOLS.includes(name)) return
@@ -6611,6 +6744,38 @@ const plugin = {
           reason: SEC_LOCK_REASON[kind] || "" }, ["command"], input)
       } catch {}
     }
+    // opencode's entries of a session (the notes about placeholders and about the folders).
+    const entry = ctx.session.instructions && ctx.session.instructions.entry
+    const entries = entry && typeof entry.list === "function" && typeof entry.put === "function" ? entry : null
+    // The hook `prompt` (before a message of the user enters the chat), registered once: every step
+    // runs, one that fails does not stop the others. Rejects when opencode has no such hook.
+    const promptSteps = []
+    let promptHook = null
+    const onPrompt = (step) => {
+      promptSteps.push(step)
+      if (!promptHook) promptHook = Promise.resolve().then(() => ctx.session.hook("prompt", (input) =>
+        Promise.all(promptSteps.map((one) => Promise.resolve().then(() => one(input)).catch(() => {}))).then(() => {})))
+      return promptHook
+    }
+    // When the folders of a chat changed, the model is told once with the next message (ordner.js,
+    // createOrdnerHinweis); with or without the PII protection, like the folder lock.
+    if (entries && options.folders !== false && options.folderNote !== false) {
+      const folderNote = createOrdnerHinweis({
+        session: (sessionID) => ctx.session.get({ sessionID }),
+        entries,
+        store: {
+          read: (sessionID) => { const data = chatFiles.read(sessionID); return data && data.freigaben && typeof data.freigaben === "object" ? data.freigaben : null },
+          write: (sessionID, state) => chatFiles.keep(sessionID, "freigaben", state),
+        },
+        nocase: process.platform !== "linux",
+        shown,
+      })
+      try {
+        await onPrompt((input) => folderNote.prompt(input))
+      } catch {
+        // An opencode without this hook: no note, the folders hold all the same.
+      }
+    }
     if (options.protect === false) {
       if (confidentialNote || shellNote || contentOn) {
         await ctx.session.hook("context", async (input) => {
@@ -6920,9 +7085,7 @@ const plugin = {
     // shows in the next one. Never removed.
     // A request with placeholders that does not carry the note gets it at the end of its system
     // text: a side request (title, compaction, generate), an opencode without such entries, an
-    // entry that could not be written.
-    const entry = ctx.session.instructions && ctx.session.instructions.entry
-    const entries = entry && typeof entry.list === "function" && typeof entry.put === "function" ? entry : null
+    // entry that could not be written. (`entries`: set above, with the note about the folders.)
     const noted = new Set()
     async function noteBefore(input) {
       const sessionID = input && input.sessionID
@@ -7037,7 +7200,7 @@ const plugin = {
     })
     if (vault && entries && options.modelNote !== false) {
       try {
-        await ctx.session.hook("prompt", (input) => noteBefore(input).catch(() => {}))
+        await onPrompt(noteBefore)
       } catch {
         // An opencode without this hook: the note goes into the system text with the first placeholder.
       }
