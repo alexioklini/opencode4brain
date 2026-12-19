@@ -797,3 +797,15 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-18 | 220 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-18 | 220 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-18 | 220 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | scrolle_zu ok |
+| 2026-12-19 | 222 | win-test | ordnermenue | 7/9 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | ⋯ je Zeile, Ordner öffnen (Explorer vorn, richtiger Ordner), aktueller ausgegraut mit Haken, keine Zeile »Ordner des Chats öffnen«; weitere Ordner aus/ein, Sperre, Pfeiltasten ok; nicht prüfbar: zweiter Arbeitsordner (erschien nicht als Zeile); Modell schrieb nach Wiedereinschalten erst nach Nachfrage |
+| 2026-12-19 | 222 | win-test | kurzabnahme | 30/31 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | loeschen/auto-frist »Brain-Agent antwortet nicht« (Update auf 224 im Lauf) |
+| 2026-12-19 | 224 | win-test | ordnermenue | 3/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | 2a ok (im neuen Chat), 2c Wiederfreigabe schreibt von selbst, 2d Pfeiltasten+Escape; FEHLER 2b: Rückfrage »außerhalb des Arbeitsordners« trotz Lesen+Schreiben-Freigabe; Kurzabnahme wegen 226 abgebrochen |
+| 2026-12-19 | 226 | win-test | update-226 | 1/1 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | »Stand 226 · Beta«, Plugin opencode4brain-0.33.6 |
+| 2026-12-19 | 226 | win-test | ordnermenue | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | abn-arbeit als Zeile im selben Chat; neue und vorhandene Datei in freigegebenem Ordner ohne Rückfrage; nicht freigegebener Ordner gesperrt (Sperre statt Rückfrage) |
+| 2026-12-19 | 226 | win-test | skills-wissen-kurz | 5/5 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 226 | win-test | uebersetzungen-kurz | 8/8 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 226 | win-test | pii-modus-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 226 | win-test | wissen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 226 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 226 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 226 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
