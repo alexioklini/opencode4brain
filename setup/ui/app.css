@@ -15,6 +15,8 @@ button { font: inherit; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px;
   background: var(--card); border-bottom: 1px solid var(--line); gap: 12px; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#brand { cursor: pointer; border-radius: 8px; }
+#brand:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .brand-icon { width: 36px; height: 36px; flex: none; }
 .brand-title { font-weight: 600; font-size: 16px; white-space: nowrap; }
 .brand-sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

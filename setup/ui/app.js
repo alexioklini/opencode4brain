@@ -2772,6 +2772,13 @@ setInterval(function () {
   if (!unlocked()) { state.admin = null; state.adminUntil = 0; drawFoot(); }
   if (state.view.kind === 'admin') render();
 }, 30000);
+// The name at the top leads to the start page (no other way back to it once a page is open).
+(function () {
+  var b = $('brand');
+  if (!b) return;
+  b.onclick = function () { go({ kind: 'home' }); };
+  b.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go({ kind: 'home' }); } };
+})();
 listen();
 piiLoad();
 drawFoot();

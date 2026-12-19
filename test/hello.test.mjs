@@ -199,3 +199,11 @@ test("the cards' styles use the theme's tokens only", () => {
   assert.doesNotMatch(rules, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
   for (const t of ["--card", "--line", "--r-card", "--shadow"]) assert.match(rules, new RegExp(`var\\(${t}\\)`))
 })
+
+test("the name at the top leads to the start page", () => {
+  const html = fs.readFileSync(new URL("../setup/ui/index.html", import.meta.url), "utf8")
+  const js = fs.readFileSync(new URL("../setup/ui/app.js", import.meta.url), "utf8")
+  assert.match(html, /<div class="brand" id="brand" role="link" tabindex="0" title="Startseite"/)
+  assert.match(js, /b\.onclick = function \(\) \{ go\(\{ kind: 'home' \}\); \};/)
+  assert.match(js, /ev\.key === 'Enter' \|\| ev\.key === ' '/)
+})
