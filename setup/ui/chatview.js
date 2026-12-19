@@ -16,6 +16,8 @@
   var S = null;           // the chat shown: see openSession
   var thinking = CONF.thinking || 'current';
   var userOpen = {};      // thinking blocks opened or closed by hand: key → open
+  var userGroup = {};     // groups of steps opened or closed by hand: key → open (chatgroups.js)
+  var groups = window.brainGroups;
   var models = null, agents = null, defaultModel = null;
 
   function post(msg) { try { window.parent.postMessage(msg, PARENT); } catch (e) { /* no window */ } }
@@ -209,6 +211,7 @@
     el.className = 'cv-msg' + (m.type === 'user' ? ' cv-user' : '') + (m._streaming ? ' cv-live' : '');
     el.innerHTML = msgHtml(m);
     afterDraw(el, m);
+    groupsSoon();
   }
 
   function msgHtml(m) {
@@ -343,6 +346,110 @@
     var s = ev.target.closest && ev.target.closest('.cv-think > summary');
     if (s) s.parentNode._byUser = true;
   }, true);
+
+  // ---- steps folded into one line (chatgroups.js) ----------------------------------------------
+  // A run of thinking and steps becomes one button »Im Web gesucht (4×), 1 Webseite gelesen ›«; its
+  // rows stay as they are, only hidden (no new drawing: streaming and open details stay untouched).
+  // The button sits before the run's first row; rows in later messages of the same answer are hidden
+  // as well, a message with nothing left to show is hidden whole. Worked out once per moment
+  // (microtask, before the next paint) after anything was drawn.
+  var gq = false;
+  function groupsSoon() {
+    if (gq || !groups) return;
+    gq = true;
+    (window.queueMicrotask || function (f) { Promise.resolve().then(f); })(function () { gq = false; syncGroups(false); });
+  }
+  function askIds() {
+    var a = {};
+    (S.perms || []).forEach(function (p) { if (p.source && p.source.id) a[p.source.id] = 1; });
+    (S.forms || []).forEach(function (f) { var t = f.metadata && f.metadata.tool; if (t && t.id) a[t.id] = 1; });
+    return a;
+  }
+  function groupOpen(g) { return g.key in userGroup ? userGroup[g.key] : g.open; }
+  function groupInner(g) {
+    return (g.live ? '<span class="cv-spin" aria-hidden="true"></span>' : '') + '<span class="cv-group-text">' + esc(g.text) + '</span>' +
+      (g.bad ? '<span class="cv-group-bad">' + esc(g.bad) + '</span>' : '');
+  }
+  // the first message on screen that is still there after the change: it keeps its place
+  function anchorOf() {
+    var top = scroller.getBoundingClientRect().top, list = $('cv-list').children;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (r.height && r.top >= top) return { el: list[i], top: r.top };
+    }
+    return null;
+  }
+  function syncGroups(byUser) {
+    if (!S || !groups) return;
+    var msgs = [], streaming = false;
+    S.order.forEach(function (id) { var m = S.msgs[id]; if (m && shown(m)) { msgs.push(m); if (m._streaming) streaming = true; } });
+    var plan = groups.plan(msgs, { mode: thinking, busy: S.busy || streaming, asks: askIds() });
+    var stick = nearBottom(), anchor = byUser || stick ? null : anchorOf();
+    var byKey = {}, inGroup = {}, sigs = {};
+    plan.forEach(function (g) {
+      byKey[g.key] = g;
+      var open = groupOpen(g);
+      g.steps.forEach(function (s) { inGroup[s.id + ':' + s.i] = open; sigs[s.id] = (sigs[s.id] || '') + g.key + (open ? '+' : '-') + ';'; });
+    });
+    var list = $('cv-list');
+    // what no longer belongs to a group
+    Array.prototype.forEach.call(list.querySelectorAll('.cv-group'), function (b) { if (!byKey[b.getAttribute('data-g')]) b.remove(); });
+    Array.prototype.forEach.call(list.querySelectorAll('.cv-in-group'), function (r) {
+      if (!(r.getAttribute('data-k') in inGroup)) r.classList.remove('cv-in-group', 'cv-folded');
+    });
+    // a message far away keeps only its height: drawn again when its rows fold or open meanwhile
+    Object.keys(S.els).forEach(function (id) {
+      var el = S.els[id], sig = sigs[id] || '';
+      if (el.hasAttribute('data-away')) { if ((el._gsig || '') !== sig) fill(el, S.msgs[id]); }
+    });
+    plan.forEach(function (g) {
+      var open = groupOpen(g), first = g.steps[0], host = S.els[first.id];
+      if (!host || host.hasAttribute('data-away')) return;
+      var row = host.querySelector('[data-k="' + first.id + ':' + first.i + '"]');
+      var btn = host.querySelector('.cv-group[data-g="' + cssq(g.key) + '"]');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cv-group';
+        btn.setAttribute('data-g', g.key);
+      }
+      if (row && btn.nextSibling !== row) row.parentNode.insertBefore(btn, row);
+      var inner = groupInner(g);
+      if (btn._inner !== inner) { btn.innerHTML = inner; btn._inner = inner; }
+      btn.classList.toggle('cv-group-failed', !!g.failed);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', g.text + (g.bad ? ', ' + g.bad : ''));
+      btn.title = open ? 'Schritte zuklappen' : 'Schritte aufklappen';
+    });
+    // the rows: hidden while their group is closed
+    Object.keys(S.els).forEach(function (id) {
+      var el = S.els[id];
+      if (el.hasAttribute('data-away')) return;
+      el._gsig = sigs[id] || '';
+      if (!sigs[id] && !el.classList.contains('cv-msg-folded')) return;
+      var any = false;
+      Array.prototype.forEach.call(el.children, function (c) {
+        var k = c.getAttribute('data-k');
+        if (k !== null && k in inGroup) {
+          c.classList.add('cv-in-group');
+          c.classList.toggle('cv-folded', !inGroup[k]);
+        }
+        if (!c.classList.contains('cv-folded')) any = true;
+      });
+      el.classList.toggle('cv-msg-folded', !any && el.children.length > 0);
+    });
+    if (stick && !byUser) toBottom();
+    else if (anchor && anchor.el.isConnected) {
+      var moved = anchor.el.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(moved) > 0.5 && anchor.el.getBoundingClientRect().height) { scroller.scrollTop += moved; lastTop = scroller.scrollTop; }
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('.cv-group');
+    if (!b || !S) return;
+    userGroup[b.getAttribute('data-g')] = b.getAttribute('aria-expanded') !== 'true';
+    syncGroups(true);
+  });
 
   // ---- steps (tools), shortly ------------------------------------------------------------------
   function base(p) { p = String(p || ''); var parts = p.split(/[\\/]/); return parts[parts.length - 1] || p; }
@@ -659,6 +766,7 @@
       tail.appendChild(w);
     } else if (!S.busy && w) w.remove();
     sendState();
+    groupsSoon();
   }
 
   // ---- questions and permissions, in their place ------------------------------------------------
@@ -669,6 +777,7 @@
         if (gen !== S.gen) return;
         S.perms = arr(r[0]); S.forms = arr(r[1]);
         placeAsks(true);
+        groupsSoon();
       });
   }
   function arr(x) { return Array.isArray(x) ? x : (x && Array.isArray(x.data) ? x.data : []); }
@@ -1215,6 +1324,8 @@
     } else if (d.brain === 'thinking') {
       thinking = d.show ? (d.current ? 'current' : 'show') : 'hide';
       userOpen = {};
+      userGroup = {};
+      groupsSoon();
       Array.prototype.forEach.call(document.querySelectorAll('.cv-think'), function (el) {
         var p = partOf(el.getAttribute('data-k'));
         el.open = thinking === 'show' || (thinking === 'current' && !!(p && p._live));

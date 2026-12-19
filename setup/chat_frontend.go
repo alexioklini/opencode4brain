@@ -1,6 +1,6 @@
 package main
 
-// The app's own chat view (ui/chatview.html, chatview.js, chatview.css, chatmd.js): in place of
+// The app's own chat view (ui/chatview.html, chatview.js, chatview.css, chatmd.js, chatgroups.js): in place of
 // opencode's web interface, the frame shows a page of the app that talks to the opencode service
 // over its API (/api/…, events from /api/event) through the same proxy – the password stays in
 // the proxy, the keys are filtered (chat_filter.go). It works the same with opencode 2.5.1 and
