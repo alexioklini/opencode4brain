@@ -246,7 +246,11 @@ export function chatNote(report, command = "") {
     return `No knowledge collection is on in this chat; ${stays("")}. If the answer may lie in a collection, tell the user to switch it on. One the user names in their own message: ${named}.`
   }
   const names = rows.map((row) => row.name + (row.writable ? " (writable)" : "")).join(", ")
-  return `Knowledge collections in this chat: ${names}. Search them with ${run} in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)` +
+  // »Wissenssammlung«/»Wissen« in a question means these collections, not the chat's folder: every
+  // model searched for the word or asked which document was meant (skills-wissen/wissen-ueberblick,
+  // 19.12.2026); a question about them as a whole gets an overview from their file list.
+  const list = command ? `\`${command} files\`` : "`wiki.py files`"
+  return `Knowledge collections in this chat: ${names}. Search them with ${run} in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. "Wissen"/"Wissenssammlung" means these, not the chat's folder; asked what they hold: ${list} and an overview of the topics, no search for the words, no asking back. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)` +
     (off ? `; ${stays("these collections, ")}.` : ".")
 }
 

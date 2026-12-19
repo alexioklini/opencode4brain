@@ -207,8 +207,8 @@ test("the line about the chat's collections is an entry of the session, written 
   })
   assert.equal(await plumbing.sync("root"), true)
   assert.deepEqual(entries.writes, [["put", "root", "wissen",
-    "Knowledge collections in this chat: handbuch, projekt (writable). Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)."]])
-  assert.ok(entries.value("root").length < 400)
+    "Knowledge collections in this chat: handbuch, projekt (writable). Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. \"Wissen\"/\"Wissenssammlung\" means these, not the chat's folder; asked what they hold: `wiki.py files` and an overview of the topics, no search for the words, no asking back. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)."]])
+  assert.ok(entries.value("root").length < 560)  // since 2.0.13 with the overview hint (wissen-ueberblick)
   // The same choice again: asked (it may have been changed from outside), nothing written.
   assert.equal(await plumbing.sync("root"), false)
   assert.equal(calls, 2)
@@ -224,7 +224,7 @@ test("the line about the chat's collections is an entry of the session, written 
   state = report("handbuch")
   assert.equal(await plumbing.sync("root"), true)
   assert.deepEqual(entries.writes.at(-1), ["put", "root", "wissen",
-    "Knowledge collections in this chat: handbuch. Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)."])
+    "Knowledge collections in this chat: handbuch. Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. \"Wissen\"/\"Wissenssammlung\" means these, not the chat's folder; asked what they hold: `wiki.py files` and an overview of the topics, no search for the words, no asking back. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named)."])
   // Nothing chosen any more: the entry goes; no answer from wiki.py: it stays as it is.
   state = report()
   assert.equal(await plumbing.sync("root"), true)
@@ -301,7 +301,7 @@ test("wiki.py runs through the plugin and answers the chat", async () => {
   const script = path.join(root, "skills", "llm-wiki", "scripts", "wiki.py")
   assert.ok(await runWiki(["init", "--name", "notizen", "--json"], { python: PY, script, env }))
   const report = await runWiki(["chat", "--session", "s1", "--dir", home, "--json"], { python: PY, script, env })
-  assert.equal(chatNote(report), "Knowledge collections in this chat: notizen (writable). Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named).")
+  assert.equal(chatNote(report), "Knowledge collections in this chat: notizen (writable). Search them with `wiki.py search` in the shell (there is no tool named search; skill llm-wiki for more); it covers exactly these. \"Wissen\"/\"Wissenssammlung\" means these, not the chat's folder; asked what they hold: `wiki.py files` and an overview of the topics, no search for the words, no asking back. Answer questions about them from them, never from the web. Another collection only when the user names it in their own message (--with NAME --named).")
   assert.equal(await runWiki(["nichts"], { python: PY, script, env }), null)
   assert.deepEqual(splitCommand('"C:\\Program Files\\py.exe" -3'), ["C:\\Program Files\\py.exe", "-3"])
   assert.deepEqual(splitCommand("py -3"), ["py", "-3"])

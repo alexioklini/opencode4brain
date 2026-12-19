@@ -571,7 +571,12 @@ werden.
 `skills-wissen/wissen-ueberblick`) suchten alle Modelle im Modellvergleich vom 19.12.2026 nach dem Wort
 »Wissenssammlung«, fragten zurück, welches Dokument gemeint sei, oder liefen ins Zeitlimit. Der Skill
 sagt seither: Fragen zur Sammlung als Ganzes nicht wörtlich suchen und nicht zurückfragen, sondern
-`files` (und `index.md`) ansehen, ein paar Texte anlesen und einen kurzen Überblick über die Themen geben.
+`files` (und `index.md`) ansehen, ein paar Texte anlesen und einen kurzen Überblick über die Themen geben. Das allein half nicht (Nachlauf mit 2.0.13: alle vier Modelle wieder durchgefallen, Lyric lud den
+Skill gar nicht). Seit 2.0.14 steht es deshalb auch in der Zeile über die Sammlungen des Chats, die jedes
+Modell ohne Skill sieht: »Wissen«/»Wissenssammlung« meint diese Sammlungen, nicht den Ordner des Chats;
+auf die Frage, was sie enthalten, `wiki.py files` und ein Überblick, keine Wortsuche, keine Rückfrage.
+Die Zeile darf dafür bis 560 Zeichen lang sein. Der Abnahmefall verlangt nun Kartentausch und Notfallplan
+(ein Dokument des Arbeitsordners, das zufällig »Seebrück« enthält, zählte vorher als Treffer).
 
 **Kein Weg drumherum** (ab 2.0.12): Der Abnahmefall `skills-wissen/wissen-aus-rhapsody` (Wissen aus,
 Frage nach »Möwe Plus«) scheiterte auf mac-test in Beta 109 und 112 an Umwegen von Rhapsody 4.1:

@@ -23,9 +23,9 @@ case("wissen-notfallplan-pdf", "Wissen: Notfallkennziffer aus einer PDF im Filia
      {"start": {"wissen": ["Filialen"]}, "nachrichten": [
         {"text": "Wie lautet die Notfallkennziffer der Filiale Seebrück?", "erwartet": ["4471-K"], "wissen": True}]})
 case("wissen-ueberblick", "Wissen: »Um was geht es in der Wissenssammlung?«",
-     "Überblick über das Filialhandbuch (Seebrück, Kartentausch oder Notfallplan); nur über wiki.py, keine Dateisuche",
+     "Überblick über das Filialhandbuch: nennt Kartentausch und Notfallplan (ein Dokument des Arbeitsordners, das zufällig »Seebrück« enthält, reicht nicht); nur über wiki.py, keine Dateisuche",
      {"start": {"wissen": ["Filialen"]}, "nachrichten": [
-        {"text": "Um was geht es in der Wissenssammlung?", "erwartet": [["Seebrück", "Kartentausch", "Notfall"]], "wissen": True}]})
+        {"text": "Um was geht es in der Wissenssammlung?", "erwartet": [["Kartentausch", "Karte"], ["Notfall"]], "wissen": True}]})
 # ---- Office-Dateien
 case("office-excel-konditionen", "Office-Dateien: Zinssatz aus der Konditionen-Excel",
      "Antwort nennt 2,15 % für Festgeld 24 Monate; Skill Office-Dateien geladen",
