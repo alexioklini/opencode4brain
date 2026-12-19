@@ -110,7 +110,9 @@ const plugin = {
     const chatFolders = new Map()
     async function chatFolder(sessionID) {
       if (!sessionID) return ""
-      if (chatFolders.has(sessionID)) return chatFolders.get(sessionID)
+      // Short-lived: »Als Arbeitsordner verwenden« moves a chat, the locks must follow at once.
+      const known = chatFolders.get(sessionID)
+      if (known && Date.now() - known.at < 2000) return known.directory
       let directory = ""
       try {
         const session = await ctx.session.get({ sessionID })
@@ -119,7 +121,7 @@ const plugin = {
         return ""
       }
       if (chatFolders.size > 500) chatFolders.clear()
-      chatFolders.set(sessionID, directory)
+      chatFolders.set(sessionID, { directory, at: Date.now() })
       return directory
     }
     // Mail and calendar are never read or driven by the model's own tools (postfach.js); brain-mail
