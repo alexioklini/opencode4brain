@@ -57,7 +57,7 @@ var stepKinds = []string{"fenster", "vorn", "klicke", "textfeld", "tippe", "tast
 	"pruefe_text", "pruefe_nicht", "pii_antwort", "screenshot", "warte", "warte_antwort", "ordner_waehlen", "modell", "nachricht", "menue_am_chat", "scrolle_zu"}
 
 // models: the names the chat's model button may show (the router's names without suffixes, stable 63)
-var models = []string{"Rhapsody 4.1", "Canto 4", "Epos 5.3", "Lyric 4", "Saga 3.5", "Ballad 4", "Elegy 5.3"}
+var models = []string{"Rhapsody", "Canto", "Epos", "Lyric", "Saga", "Ballad", "Elegy"}
 
 func stepKind(s map[string]any) string {
 	for _, k := range stepKinds {
@@ -1370,7 +1370,7 @@ func (d *driver) chooseModel(name string) error {
 	}
 	time.Sleep(d.pause)
 	// Since the own chat view the list has no search: typing the name sent its last word as a
-	// message (mac-test, beta 226: »4« from »Lyric 4«). A name the list shows is clicked; only a
+	// message (mac-test, beta 226: »4« from »Lyric«). A name the list shows is clicked; only a
 	// list without it gets the name typed.
 	if listed, err := d.o.text(); err == nil && screenHas(listed, name) {
 		if err := d.clickText(name, "", nil); err != nil {

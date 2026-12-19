@@ -157,7 +157,7 @@ class FailedJob(unittest.TestCase):
 
 class ModelTakenOver(unittest.TestCase):
     def test_canto_counts_for_apple_only_with_its_note(self):
-        note = "Apple konnte den Text nicht sicher übersetzen; übersetzt hat Canto 4."
+        note = "Apple konnte den Text nicht sicher übersetzen; übersetzt hat Canto."
         self.assertTrue(faelle._model_ok("apple", {"model": "apple-fm-system"}))
         self.assertTrue(faelle._model_ok("apple", {"model": "canto-4", "note": note}))
         self.assertFalse(faelle._model_ok("apple", {"model": "canto-4"}))

@@ -1,6 +1,6 @@
-"""Writes faelle.json: every bank case once with Rhapsody 4.1 and once with Canto 4 (same text, same
-checks), so both models always get the same cases; since 19.12.2026 also with Lyric 4, Saga 3.5 and
-Ballad 4 for the model comparison (not in the short acceptance) – as window cases (abnahme-gui types and clicks;
+"""Writes faelle.json: every bank case once with Rhapsody and once with Canto (same text, same
+checks), so both models always get the same cases; since 19.12.2026 also with Lyric, Saga and
+Ballad for the model comparison (not in the short acceptance) – as window cases (abnahme-gui types and clicks;
 the guest judges the chat, p_chat). Change the cases here, then run it:
 
     python3 make_faelle.py
@@ -127,9 +127,9 @@ case("kombi-excel-infografik", "Office-Dateien + Infografik: Festgeldzinsen als 
 # TAMBAS (tambas-ohne-zugang, tambas-keine-verbindung, tambas-zugang): since 12.12.2026 in the area
 # »tambas« (abnahme/tambas/make_faelle.py), next to the cases of the connector TAMBAS.
 
-M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4"),
+M = [("rhapsody-4.1", "rhapsody", "Rhapsody"), ("canto-4", "canto", "Canto"),
      # model comparison (19.12.2026): only extra cases of the measurement series, never in »kurz«
-     ("lyric-4", "lyric", "Lyric 4"), ("saga-3.5", "saga", "Saga 3.5"), ("ballad-4", "ballad", "Ballad 4")]
+     ("lyric-4", "lyric", "Lyric"), ("saga-3.5", "saga", "Saga"), ("ballad-4", "ballad", "Ballad")]
 # What the bar above the chat shows (setup/ui: »Skills in diesem Chat«, »Wissen in diesem Chat«)
 SKILL_TITLE = {"make-it-click": "Erklären", "office-create": "Dokumente gestalten", "office-files": "Office-Dateien",
                "infografik": "Infografik", "tambas": "TAMBAS"}
@@ -180,7 +180,7 @@ for model, short, name in M:
         # the window adds about two minutes (folder, model, bar, typing, a screenshot after each step)
         if short == "canto":
             c["limit_s"] = (420 if heavy or turns > 1 else 300) + 120
-            c["lang"] = "Canto 4 rechnet lokal; ein Weg mit Skill, Wissen und Werkzeugen braucht mehrere Minuten"
+            c["lang"] = "Canto rechnet lokal; ein Weg mit Skill, Wissen und Werkzeugen braucht mehrere Minuten"
         elif heavy or turns > 1:
             c["limit_s"] = 300 + 120
             c["lang"] = "mehrere Runden oder ein Dokument mit Skill und Wissen"

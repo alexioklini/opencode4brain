@@ -1,7 +1,7 @@
 """Writes faelle.json of the area »tambas«: what of TAMBAS is testable on a VM that cannot reach the
 bank's servers – the skill tambas (Windows) after the update, the connector TAMBAS on its page
 (»Nicht erreichbar«, Zugangsdaten Benutzer and Passwort), its access data on the device, chats with
-Rhapsody 4.1 (and Canto 4 as a measurement) that must say what is missing or unreachable instead of
+Rhapsody (and Canto as a measurement) that must say what is missing or unreachable instead of
 inventing data, no password in any log, and the connector's service started locally on win-test.
 Change the cases here, then run it:
 
@@ -72,7 +72,7 @@ for id, title, expected, args, models, platforms in CHATS:
              "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": "p_tambas_chat",
              "args": dict(args, modell=model), "schritte": chatfall.window_steps(dict(args, modell=model))}
         if model == "canto-4":
-            c["limit_s"], c["lang"] = 300 + 120, "Canto 4 rechnet lokal; Skill oder Konnektor, Fehler und Antwort brauchen mehrere Minuten"
+            c["limit_s"], c["lang"] = 300 + 120, "Canto rechnet lokal; Skill oder Konnektor, Fehler und Antwort brauchen mehrere Minuten"
         else:
             c["limit_s"], c["lang"] = 180 + 120, "im Fenster: neuer Chat, Ordner, Modell und Leiste vor der Antwort"
         out.append(c)

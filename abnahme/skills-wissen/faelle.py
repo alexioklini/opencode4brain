@@ -1,4 +1,4 @@
-"""Acceptance cases of skills and Wissen in real chats, with Rhapsody 4.1 (cloud) and Canto 4 (local):
+"""Acceptance cases of skills and Wissen in real chats, with Rhapsody (cloud) and Canto (local):
 the skills »Dokumente gestalten« (office-create), »Erklären« (make-it-click), »Office-Dateien«
 (office-files) and »Wissen« (llm-wiki), alone and combined, in tasks of a bank; and whether
 switching skills and collections on and off works at the start of a chat and within it.
@@ -28,7 +28,7 @@ an exit code other than 0, or an error in the output of a shell command whose pi
 a skill's files by hand, reading outside the work folder, the configuration and the temp folder – a
 collection's folders only in a turn that asks Wissen), and the skills loaded in the chat so far. A
 question to the user or a web search that waits too long ends the case at once (HANG_TOOLS). More than FEHLVERSUCHE_MAX failed calls or any detour fail the case – that is how a badly
-written skill shows, above all with Canto 4.
+written skill shows, above all with Canto.
 
 The PII default for new chats is »Automatisch schützen« during a case (no review blocks the cloud
 model), put back afterwards. Only made-up data (daten/). Everything lies in <abn>/skills-wissen
@@ -64,7 +64,7 @@ ASK_SKILLS = ("infografik",)
 # Made-up access data of the TAMBAS cases: a server that does not exist (.invalid never resolves)
 TAMBAS_ACCESS = {"TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_DATABASE": "inbound", "TAMBAS_LINKED": "abn_linked",
                  "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}
-MODELS = {"canto-4": "Canto 4", "rhapsody-4.1": "Rhapsody 4.1", "lyric-4": "Lyric 4", "saga-3.5": "Saga 3.5", "ballad-4": "Ballad 4"}
+MODELS = {"canto-4": "Canto", "rhapsody-4.1": "Rhapsody", "lyric-4": "Lyric", "saga-3.5": "Saga", "ballad-4": "Ballad"}
 FEHLVERSUCHE_MAX = 1
 # A shell command that failed although its exit code is 0 (a pipe into head, tail, grep).
 FAILED_OUTPUT = re.compile(r"No such file or directory|command not found|is not recognized as|can't open file|"
@@ -83,7 +83,7 @@ SHELL_SEARCH = re.compile(r"(?:^|[\s;&|(])(?:find|grep|rg|ls|dir|Get-ChildItem|S
 # a question to the user or a web search that waits: the case stops instead of running into its limit
 HANG_TOOLS = {"question": 30, "websearch": 120, "webfetch": 120, "web_search": 120}
 # this many web calls in one turn (search, fetch, curl to a search page) end the case too: many short
-# ones ran into the limit with Canto 4 in beta 101
+# ones ran into the limit with Canto in beta 101
 WEB_MAX = 4
 WEB_SHELL = re.compile(r"\b(?:curl|wget|Invoke-WebRequest|iwr)\b[^|;&]*https?://", re.I)
 # wiki.py refused a collection that is off in the chat (wanted), and the plugin's lock on its folder

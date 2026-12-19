@@ -11,7 +11,7 @@
    "expected": "Nach »Behalten« (POST …/mode/keep): kept ≥ 2, auto_values 0; die nächste Nachricht bringt keine Prüfung, die Werte bleiben gedeckt; ein neuer Chat fragt sie wie neu", "code": "c_auto_keep"},
   {"id": "chat-eigene-wahl-gewinnt", "title": "Vorgabe »Automatisch«, der Chat selbst »Ich entscheide«: die Wahl des Chats gilt", "platforms": "both", "requires": ["pii", "router"], "pii_arten": ["PERSON", "IBAN_CODE", "PHONE_NUMBER"], "limit_s": 150,
    "expected": "Prüfung kommt trotz Vorgabe »Automatisch«", "code": "c_own_wins"},
-  {"id": "chat-lokal-ausgegraut", "title": "Chat mit lokalem Modell (Canto 4): Schalter ausgegraut, nichts geprüft", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,
+  {"id": "chat-lokal-ausgegraut", "title": "Chat mit lokalem Modell (Canto): Schalter ausgegraut, nichts geprüft", "platforms": "both", "requires": ["pii", "router"], "limit_s": 170,
    "expected": "Die App meldet den Chat als lokal; die Nachricht geht ohne Prüfung und ohne Meldung durch (den Titel schreibt eine Cloud: der wird still gedeckt)", "code": "c_local"},
   {"id": "uebersetzung-automatisch", "title": "Übersetzungen »Neue Funde bei Cloud: Automatisch schützen«", "platforms": "both", "requires": ["pii", "router"], "pii_arten": ["PERSON", "IBAN_CODE"], "limit_s": 150,
    "expected": "Keine Prüfung, Auftrag fertig; an die Cloud nur Platzhalter; im Ergebnis die echten Werte", "code": "c_translation_auto"},

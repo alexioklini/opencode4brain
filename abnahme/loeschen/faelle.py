@@ -5,7 +5,7 @@ deletion by the update service with the test switch (minutes instead of days, on
 
 All GUI cases: the window is operated by the host's driver (abnahme/gui); the guest prepares the
 chats (vorher), waits where the window cannot tell (gui_warte) and checks (p_*). The chats with
-results ask Rhapsody 4.1 for one turn through the PII service (made-up values, daten/bank.json), so
+results ask Rhapsody for one turn through the PII service (made-up values, daten/bank.json), so
 the PII service holds values of the chat that have to go with it.
 
 The automatic cases switch the update service's test mode on (~/.brain-setup/aufraeumen-test.json)

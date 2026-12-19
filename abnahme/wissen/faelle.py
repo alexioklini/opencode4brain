@@ -337,7 +337,7 @@ def c_description(app, rep, fall):
 
 def c_plan(app, rep, fall):
     w(app, "wissen/schedule", {"name": OWN, "schedule": {"cron": CRON}, "summarize": "new", "model": "canto-4"})
-    rep.step("Abgleichen täglich, danach neue Dateien zusammenfassen mit Canto 4")
+    rep.step("Abgleichen täglich, danach neue Dateien zusammenfassen mit Canto")
     d = detail(app, OWN)
     plan = "%s, %s, %s" % ((d.get("schedule") or {}).get("cron"), d.get("summarize"), d.get("model"))
     rep.check("Gemerkt", "%s, new, canto-4" % CRON, plan, plan == "%s, new, canto-4" % CRON, component="app")
@@ -397,7 +397,7 @@ def c_unattended(app, rep, fall):
     if run:
         STATE.setdefault("runs", []).append(run.get("id"))
     if STATE["proc"].poll() is None:
-        rep.fail("Zeitlimit: der unbeaufsichtigte Lauf (Canto 4) ist nicht fertig – Stand %s" % (run.get("state") if run else "kein Lauf"), "timeout")
+        rep.fail("Zeitlimit: der unbeaufsichtigte Lauf (Canto) ist nicht fertig – Stand %s" % (run.get("state") if run else "kein Lauf"), "timeout")
         return {"run": run}
     rep.check("brain-setup beendet", "Rückgabewert 0", "Rückgabewert %d" % STATE["proc"].returncode, STATE["proc"].returncode == 0, component="app")
     rep.check("Abgeglichen und zusammengefasst", "»Zusammenfassen: done«", out.strip().splitlines()[-1] if out.strip() else "(nichts)",
@@ -467,7 +467,7 @@ def GUI_FILES(fall):
 def gui_vorher(app, rep, fall):
     w(app, "wissen/description", {"name": OWN, "description": DESCRIPTION})
     w(app, "wissen/schedule", {"name": OWN, "schedule": {"cron": CRON}, "summarize": "new", "model": "canto-4"})
-    rep.step("%s: Beschreibung gesetzt; täglich, danach neue Dateien mit Canto 4" % OWN)
+    rep.step("%s: Beschreibung gesetzt; täglich, danach neue Dateien mit Canto" % OWN)
     return []
 
 

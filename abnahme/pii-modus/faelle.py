@@ -1,6 +1,6 @@
 """Acceptance cases of the PII mode per chat (»Ich entscheide« / »Automatisch schützen«, brain-setup
 0.22.0, plugin 0.21.0, PII service 1.7.0): real chats of the running app with the default model
-(Rhapsody 4.1, a cloud model, so every request goes through the PII service), the default for new
+(Rhapsody, a cloud model, so every request goes through the PII service), the default for new
 chats, the switch of one chat, the setting of Übersetzungen, and two cases in the window.
 
 Only made-up values (daten/bank.json). Each case sets the default for new chats itself and puts it
@@ -364,26 +364,26 @@ def c_local(app, rep, fall):
     set_default(app, "auto")
     made = STATE["chats"]
     # opencode keeps no model on a chat and ignores one on PATCH (beta 84): the chat is started with
-    # Canto 4 the way the app starts a KI-Applikation with its model (session.create with model).
+    # Canto the way the app starts a KI-Applikation with its model (session.create with model).
     first = new_chat(app, rep, made)
     where = (listed_one(oc("GET", "/api/session/" + urllib.parse.quote(first, safe=""))).get("location") or {}).get("directory") or ""
     try:
         made_chat = oc("POST", "/api/session", {"location": {"directory": where}, "model": {"providerID": "llmrouter", "id": "canto-4"}})
     except RuntimeError as error:
-        rep.fail("Chat mit Canto 4 nicht angelegt (%s) – Werkzeug" % error, "app")
+        rep.fail("Chat mit Canto nicht angelegt (%s) – Werkzeug" % error, "app")
         return None
     chat = listed_one(made_chat).get("id")
     if not chat:
-        rep.fail("Chat mit Canto 4 nicht angelegt – Werkzeug", "app")
+        rep.fail("Chat mit Canto nicht angelegt – Werkzeug", "app")
         return None
     made.append(chat)
-    rep.step("Chat mit Canto 4: %s" % chat)
+    rep.step("Chat mit Canto: %s" % chat)
     send(rep, chat, DATA["chat"])
     answered = wait_answer(rep, chat)
     rep.check("Antwort", "kommt", "kommt" if answered else "nicht", answered, component="model")
     model = answered_by(chat)
     if model and not model.endswith("canto-4"):
-        rep.fail("Die Antwort kam von %s, nicht von Canto 4 – Werkzeug" % model, "app")
+        rep.fail("Die Antwort kam von %s, nicht von Canto – Werkzeug" % model, "app")
         return None
     seen = app.call("GET", "pii/chat?id=" + urllib.parse.quote(chat, safe=""))
     rep.check("App: Modell des Chats", "lokal (canto-4)", "%s, %s" % (seen.get("model") or "?", "lokal" if seen.get("local") else "nicht lokal"),

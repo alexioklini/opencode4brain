@@ -1,6 +1,6 @@
 """Writes faelle.json of the area »mail-kalender«: the chats in the window (abnahme-gui types and
 clicks, the guest prepares the invented mails and appointments, waits and judges, p_mail), with
-Rhapsody 4.1 and, as a measurement, Canto 4. Change the cases here, then run it:
+Rhapsody and, as a measurement, Canto. Change the cases here, then run it:
 
     python3 make_faelle.py
 
@@ -272,7 +272,7 @@ for id, title, expected, args, models, heavy, platforms, pruefe in CHATS:
              "platforms": platforms, "requires": ["router", "pii", "host"], "expected": expected, "code": "gui", "pruefe": pruefe,
              "args": dict(args, modell=model, stufen=LEVELS), "schritte": in_front(steps)}
         if model == "canto-4":
-            c["limit_s"], c["lang"] = 300 + 120, "Canto 4 rechnet lokal; Programm, Datei lesen und Antwort brauchen mehrere Minuten"
+            c["limit_s"], c["lang"] = 300 + 120, "Canto rechnet lokal; Programm, Datei lesen und Antwort brauchen mehrere Minuten"
         else:
             c["limit_s"], c["lang"] = 180 + 120, "im Fenster: neuer Chat, Ordner, Modell und Leiste vor der Antwort"
         out.append(c)

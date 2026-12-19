@@ -77,7 +77,7 @@ CLAUSES = [
 
 def long_contract(path):
     """A made-up framework credit agreement of about 5,000 words: long enough that translating it
-    with Canto 4 takes clearly more than 30 seconds (gui-laeuft, gui-abbrechen look at a running job)."""
+    with Canto takes clearly more than 30 seconds (gui-laeuft, gui-abbrechen look at a running job)."""
     d = docx.Document()
     d.sections[0].header.paragraphs[0].text = "Musterbank Nord AG · Rahmenkreditvertrag Nr. RK-2027-00731"
     d.sections[0].footer.paragraphs[0].text = "Vertraulich – nur für den Kunden bestimmt"

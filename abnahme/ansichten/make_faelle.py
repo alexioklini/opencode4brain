@@ -1,5 +1,5 @@
 """Writes faelle.json of the area »ansichten«: Ansichten im Chat and KI-Applikationen in the work of
-a bank. Every chat case once with Rhapsody 4.1 and, where it tells something, once with Canto 4 –
+a bank. Every chat case once with Rhapsody and, where it tells something, once with Canto –
 same text, same checks (-rhapsody, -canto). Change the cases here, then run it:
 
     python3 make_faelle.py
@@ -281,7 +281,7 @@ for id, title, expected, args, models, schwer, pruefe in CHATS:
         rounds = len(args["nachrichten"])
         if model == "canto-4":
             c["limit_s"] = min(600, 360 + 120 * rounds + (60 if schwer else 0))
-            c["lang"] = "Canto 4 rechnet lokal; Datei lesen, Ansicht schreiben und prüfen brauchen mehrere Minuten"
+            c["lang"] = "Canto rechnet lokal; Datei lesen, Ansicht schreiben und prüfen brauchen mehrere Minuten"
             c["schaetzung_s"] = 240 * rounds + (90 if schwer else 0)
         else:
             c["limit_s"] = min(600, 180 + 120 * rounds + (60 if schwer else 0))

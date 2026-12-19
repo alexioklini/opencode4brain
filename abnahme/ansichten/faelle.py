@@ -1,6 +1,6 @@
 """Acceptance cases of Ansichten (views in the chat) and KI-Applikationen (agents whose result is a
 view that reloads its data) in the work of a bank – credit, compliance, customers and securities,
-messy Austrian data – with Rhapsody 4.1 and Canto 4. Only invented data (daten/, marker ABN-AN).
+messy Austrian data – with Rhapsody and Canto. Only invented data (daten/, marker ABN-AN).
 
 Three kinds of cases (faelle.json, written by make_faelle.py):
 
@@ -651,7 +651,7 @@ def p_kundentermin(app, rep, fall, job):
     key = "local:abn-kundengespraech"
     t0 = (job or {}).get("t0") or 0
     started = lambda r: r.get("agent") == key and _ts(r.get("started")) >= t0 - 5  # noqa: E731
-    # The window may not show »Wird geladen« before the driver looks (mac-test, beta 133, Canto 4):
+    # The window may not show »Wird geladen« before the driver looks (mac-test, beta 133, Canto):
     # the run of the window is waited for here (if it started), and only its own state counts.
     end = time.time() + 30
     while time.time() < end and not [r for r in runs(app) if started(r)]:

@@ -108,7 +108,7 @@ def shell_calls(m, chat):
 SKILL_TITLE = {"mail-kalender": "Mail und Kalender", "tambas": "TAMBAS", "make-it-click": "Erklären",
                "office-files": "Office-Dateien", "office-create": "Dokumente gestalten", "infografik": "Infografik"}
 CONNECTOR_TITLE = {"tambas": "TAMBAS", "demo-bank": "Demo-Bank"}
-MODEL_NAME = {"rhapsody-4.1": "Rhapsody 4.1", "canto-4": "Canto 4", "lyric-4": "Lyric 4", "saga-3.5": "Saga 3.5", "ballad-4": "Ballad 4"}
+MODEL_NAME = {"rhapsody-4.1": "Rhapsody", "canto-4": "Canto", "lyric-4": "Lyric", "saga-3.5": "Saga", "ballad-4": "Ballad"}
 
 
 def switches(what):

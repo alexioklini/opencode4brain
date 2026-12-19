@@ -1,6 +1,6 @@
 """Acceptance cases of »Übersetzungen« (abnahme/uebersetzungen/faelle.json names them, in run order):
 everyday bank texts and documents through the running Brain-Agent app of this device, as a user
-would do it in the window – local with Apple and Canto 4, the cloud with Rhapsody 4.1 and the PII
+would do it in the window – local with Apple and Canto, the cloud with Rhapsody and the PII
 review, documents with OCR, a voice message, the window and the list of models. Only made-up
 content (daten/). Each case sets up and cleans up its own settings and PII decisions (vorher,
 nachher); abschluss adds the app's log lines of the job and shows the page for the screenshot.
@@ -160,7 +160,7 @@ def missing_facts(source, result):
     return [f for f in facts(source) if squash(f) not in squash(result)]
 
 
-# Marks of the runs a model must give back without them (⟦1⟧…⟦/1⟧, Canto 4 also [1]…[/1]).
+# Marks of the runs a model must give back without them (⟦1⟧…⟦/1⟧, Canto also [1]…[/1]).
 MARK = re.compile(r"⟦/?\d+⟧|\[/?\d+\]")
 ELLIPSIS = re.compile(r"\[(?:\.\.\.|…)\]")
 WORD = re.compile(r"[^\W\d_]+")
@@ -905,10 +905,10 @@ def GUI_FILES(fall):
 
 
 def gui_vorher(app, rep, fall):
-    """The window starts from known settings: Apple for »Lokal«, Rhapsody 4.1 for »Cloud«."""
+    """The window starts from known settings: Apple for »Lokal«, Rhapsody for »Cloud«."""
     args = fall.get("args") or {}
     settings(app, dict(local_settings("apple", CASES["glossar"] if args.get("glossar", True) else []), cloud_model="rhapsody-4.1", target="en"))
-    rep.step("Einstellungen: Apple (auf dem M4), Cloud Rhapsody 4.1, Zielsprache Englisch")
+    rep.step("Einstellungen: Apple (auf dem M4), Cloud Rhapsody, Zielsprache Englisch")
     return [j["id"] for j in view(app).get("jobs") or []]
 
 
@@ -941,12 +941,12 @@ def _expected_model(model):
 
 
 def _model_ok(model, job):
-    """The model that did it: the one chosen, or (since brain-setup 0.21.9) Canto 4 when Apple
+    """The model that did it: the one chosen, or (since brain-setup 0.21.9) Canto when Apple
     could not translate the text safely and the note says so."""
     got = job.get("model", "")
     if got in _expected_model(model):
         return True
-    return model == "apple" and got == "canto-4" and "übersetzt hat Canto 4" in (job.get("note") or "")
+    return model == "apple" and got == "canto-4" and "übersetzt hat Canto" in (job.get("note") or "")
 
 
 def p_models(app, rep, fall, job):
