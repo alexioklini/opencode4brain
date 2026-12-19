@@ -6119,7 +6119,8 @@ const plugin = {
     }
     // Web search without opencode's English consent question (»Allow OpenCode to search the web …
     // via Exa, …«, opencode 2.5/2.6): the operator allowed the built-in search providers for every
-    // device (2026-12-18). The query is checked like every tool call (PII_VAULT_TOOLS).
+    // device (2026-12-18). Like every tool, the search runs with the real values (PII protects only
+    // the way to the model); nothing about PII changes here.
     try {
       if (ctx.websearch && typeof ctx.websearch.transform === "function")
         await ctx.websearch.transform((draft) => { if (draft && draft.default && draft.default.get() === undefined) draft.default.set("random") })
