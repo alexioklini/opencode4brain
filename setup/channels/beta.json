@@ -1,9 +1,9 @@
 {
   "schema": 3,
-  "serial": 220,
+  "serial": 221,
   "channel": "beta",
   "chatFrontend": "eigen",
-  "released": "2026-12-18",
+  "released": "2026-12-19",
   "setup": {
     "version": "0.37.1",
     "files": {
@@ -524,7 +524,7 @@
       "punkte": [
         {
           "titel": "Websuche",
-          "text": "Brain Agent sucht im Internet, ohne vorher auf Englisch nachzufragen. Persönliche Daten werden vor der Suche geschützt."
+          "text": "Brain Agent sucht im Internet, ohne vorher auf Englisch nachzufragen. Die Suchbegriffe gehen so, wie sie im Auftrag stehen, an den Suchdienst – auch Namen."
         },
         {
           "titel": "Themes",
