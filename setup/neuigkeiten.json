@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 227,
+      "datum": "2026-12-19",
+      "titel": "Persönliche Begrüßung",
+      "punkte": [
+        {
+          "titel": "Begrüßung",
+          "text": "Ein neuer Chat und die Startseite begrüßen dich mit deinem Vornamen und passend zur Tageszeit – mit einem ruhig bewegten Bild in den Farben deines Themes."
+        },
+        {
+          "titel": "Aufgeräumte Fenster",
+          "text": "»Sicherheit in diesem Chat« und »Chats aufräumen« zeigen nur noch, was für dich wichtig ist."
+        }
+      ]
+    },
+    {
       "beta": 225,
       "datum": "2026-12-19",
       "titel": "Zuletzt benutzte Ordner",
