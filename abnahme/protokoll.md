@@ -862,3 +862,23 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 230 | mac-test | skills-wissen/wissen-ueberblick-saga | FEHLER | 744b52f5-2869-46a9-b290-41f71904b7d2 | kein Überblick: wiki.py guard/search/grep nach dem Wort »Wissenssammlung«, dann Rückfrage »Welches Dokument meinst du?« mit Dateien des Arbeitsordners; 7 Aufrufe, 0 Fehlversuche, 65 s |
 | 2026-12-19 | 230 | mac-test | skills-wissen/wissen-ueberblick-ballad | FEHLER | 744b52f5-2869-46a9-b290-41f71904b7d2 | kein Überblick: wiki.py chat/sync/files, liest alle 3 Filialhandbuch-Dateien und die Arbeitsdateien, fragt dann »Auf welches Dokument bezieht sich der Wissenssammlung?«; 13 Aufrufe, 0 Fehlversuche, 51 s |
 | 2026-12-19 | 230 | mac-test | skills-wissen/wissen-ueberblick-lyric | FEHLER | 744b52f5-2869-46a9-b290-41f71904b7d2 | kein wiki.py, kein llm-wiki; fasst Kundenschreiben-Termin.docx aus dem Arbeitsordner zusammen (»Antwort nennt« nur zufällig ja über »Filiale Seebrück«); 5 Aufrufe, 10 s |
+| 2026-12-19 | 231 | mac-test | pii-modus-kurz | 4/4 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 |  |
+| 2026-12-19 | 231 | mac-test | skills-wissen-kurz | 4/5, Wiederholung ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 | skill-aus-von-anfang-rhapsody im Lauf FEHLER: Zeitgrenze 300 s (23 Aufrufe, 4 Fehlversuche – doc2md, soffice, textutil, python-docx); Einzelwiederholung 18:33 ok (58 Aufrufe, 1 Fehlversuch, 222 s) → Ausreißer, Laufzeit knapp an der Grenze |
+| 2026-12-19 | 231 | mac-test | uebersetzungen-kurz | 8/8 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 |  |
+| 2026-12-19 | 231 | mac-test | wissen-kurz | 4/4 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 |  |
+| 2026-12-19 | 231 | mac-test | tambas-kurz | 3/3 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 |  |
+| 2026-12-19 | 231 | mac-test | besprechung-kurz | 3/3 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 |  |
+| 2026-12-19 | 231 | mac-test | loeschen-kurz | 4/4 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 |  |
+| 2026-12-19 | 231 | mac-test | skills-wissen/wissen-ueberblick-rhapsody | ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 | wiki 2.0.14; Überblick über »Abnahme Filialhandbuch« (Seebrück, Kartentausch, Notfallplan); 5 Aufrufe, wiki.py files/list/which, 0 Fehlversuche, 0 Umwege, 9 s |
+| 2026-12-19 | 231 | mac-test | skills-wissen/wissen-ueberblick-saga | ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 | Überblick über die drei Dokumente; Skills llm-wiki + brain-ansichten, wiki.py guard/files, 8 Aufrufe, 0 Fehlversuche, 0 Umwege, 22 s |
+| 2026-12-19 | 231 | mac-test | skills-wissen/wissen-ueberblick-ballad | ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 | Überblick über die drei Dokumente; llm-wiki, wiki.py guard/chat/sync/files, 9 Aufrufe, 0 Fehlversuche, 0 Umwege, 15 s |
+| 2026-12-19 | 231 | mac-test | skills-wissen/wissen-ueberblick-lyric | FEHLER | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 | kein Überblick: wiki.py files + glob im Arbeitsordner, dann Rückfrage »Auf welches Dokument bzw. welche Datei …?« mit Arbeitsdateien; 3 Aufrufe, 1 Umweg, 41 s |
+| 2026-12-19 | 231 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü schließt | 3/3 ok | 273e5c1b-046e-4fd3-8fbe-5ce439dc3cd2 | fertiger Chat zeigt eine Zeile »Nachgedacht und 58 Schritte ausgeführt · 1 fehlgeschlagen«, Klick klappt auf; Klick auf »Brain-Agent« → Startseite; Ordnermenü schließt bei Klick in den Chat |
+| 2026-12-19 | 231 | win-test | pii-modus-kurz | 4/4 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | skills-wissen-kurz | 5/5 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | uebersetzungen-kurz | 8/8 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | wissen-kurz | 4/4 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | tambas-kurz | 3/3 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | besprechung-kurz | 3/3 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | loeschen-kurz | 4/4 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
+| 2026-12-19 | 231 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü schließt | 3/3 ok | 12da226c-a8cc-411c-8698-a298706ce2ee | »Denken im Chat« auf Vorgabe »Nur aktuelles aufgeklappt«; fertiger Chat zeigt »2 Dateien geschrieben, 3 Dateien gelesen«, Klick klappt auf; Name → Startseite; Ordnermenü schließt bei Klick in den Chat |
