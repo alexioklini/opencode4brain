@@ -643,19 +643,27 @@ function popup(anchor, items) {
   m.querySelectorAll('[data-more]').forEach(function (b) {
     b.onclick = function (ev) { ev.stopPropagation(); popup(b.parentNode, items[+b.dataset.more].more); };
   });
-  // up and down go through the entries
-  m.onkeydown = function (ev) {
-    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  // up and down go through the entries, Escape closes – also when the menu was opened with the
+  // mouse and the focus stayed outside it (WebKit does not focus buttons on a click)
+  m.onkeydown = function (ev) { popupKey(m, ev); };
+  if (keyboard) { var first = m.querySelector('[data-i]:not([disabled])'); if (first) first.focus(); }
+}
+function popupKey(m, ev) {
+  if (ev.key === 'Escape') { ev.preventDefault(); closePopup(); return; }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
     var all = Array.prototype.filter.call(m.querySelectorAll('button'), function (b) { return !b.disabled; });
     var at = all.indexOf(document.activeElement);
     ev.preventDefault();
     if (!all.length) return;
     var down = ev.key === 'ArrowDown';
     all[at < 0 ? (down ? 0 : all.length - 1) : (at + (down ? 1 : all.length - 1)) % all.length].focus();
-  };
-  if (keyboard) { var first = m.querySelector('[data-i]:not([disabled])'); if (first) first.focus(); }
 }
 function closePopup() { var m = $('popup'); if (m) m.remove(); }
+// keys while a menu is open but the focus is outside it
+document.addEventListener('keydown', function (ev) {
+  var m = $('popup');
+  if (m && !m.contains(document.activeElement)) popupKey(m, ev);
+});
 document.addEventListener('mousedown', function (ev) { if ($('popup') && !ev.target.closest('#popup')) closePopup(); });
 
 function newMenu(anchor) {

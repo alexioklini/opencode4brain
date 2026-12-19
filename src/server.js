@@ -524,7 +524,16 @@ const plugin = {
         if (input && input.action === "shell" && input.effect === "allow") return shellCheck.evaluate(input)
         if (!input || input.action !== "shell" || input.effect !== "ask") return
         const windows = process.platform === "win32"
-        const decision = rueDecide(input, { directory: await chatFolder(input.sessionID), vars: programVars, fs, windows, places: ownPlaces, since: await chatSince(input.sessionID) })
+        // The folders released to this chat for writing count like its own (ordner_chat.go): a
+        // command writing there needs no question, just as the model's own write tool needs none.
+        let places = ownPlaces
+        try {
+          const released = ordReleases((await sessionRules(input.sessionID)).flat())
+          if (released) places = ownPlaces.concat(released.filter((f) => f.schreiben).map((f) => zugSame(fs.existsSync(f.pfad) ? safeReal(f.pfad) : f.pfad)))
+        } catch {
+          // without the rules: only the own places, as before
+        }
+        const decision = rueDecide(input, { directory: await chatFolder(input.sessionID), vars: programVars, fs, windows, places, since: await chatSince(input.sessionID) })
         if (!decision) return
         if (decision.backup.length && !rueKeep(decision.backup, { fs, root: wastebasket, windows, sessionID: input.sessionID, command: (input.resources || []).join(" ; ") })) return
         input.effect = "allow"

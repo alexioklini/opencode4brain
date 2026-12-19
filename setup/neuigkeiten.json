@@ -2,7 +2,7 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
-      "beta": 223,
+      "beta": 224,
       "datum": "2026-12-19",
       "titel": "Ordner im Chat",
       "punkte": [
@@ -17,6 +17,10 @@
         {
           "titel": "Brain Agent merkt Änderungen",
           "text": "Schaltest du einen Ordner ein oder aus oder wechselst den Arbeitsordner, erfährt Brain Agent das bei deiner nächsten Nachricht und versucht es wieder, ohne dass du es sagen musst."
+        },
+        {
+          "titel": "Befehle in freigegebenen Ordnern",
+          "text": "Schreibt Brain Agent per Befehl in einen Ordner, den du dem Chat zum Schreiben freigegeben hast, fragt er nicht mehr extra nach."
         }
       ]
     },
