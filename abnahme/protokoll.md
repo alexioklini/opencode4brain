@@ -829,3 +829,18 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 226 | mac-test | skills-wissen Saga = Mistral 5 Flash (ar-sitzung) | 16/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,099 $; merkblatt Treiber, termin keine Datei, html 6 Fehlversuche, ueberblick |
 | 2026-12-19 | 226 | mac-test | skills-wissen Ballad = Mistral 5 Nano (ar-sitzung) | 16/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,049 $; kombi-dokument Umweg, html 5 Fehlversuche, ueberblick, kombi-beides 2 Fehlversuche |
 | 2026-12-19 | 226 | mac-test | skills-wissen Lyric 4 über OpenRouter (ar-sitzung) | 16/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,049 $ inkl. Chat-Titel; wissen-dazu 4,35 fehlt, html Umweg, ueberblick, wissen-weg Umweg |
+| 2026-12-19 | 228 | – | uebersetzungen, pii-modus, wissen, skills-wissen, tambas, besprechung | ohne Abnahme |  | Betreiber-Anweisung 19.12.2026: Umstellung auf Modellwahl per Anzeigename muss gleichzeitig mit Router 0.1.332 auf beta und stable; Kurzabnahme beider VMs folgt sofort danach |
+| 2026-12-19 | 228 | mac-test | pii-modus-kurz | 4/4 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 |  |
+| 2026-12-19 | 228 | mac-test | skills-wissen-kurz | 5/5 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 | Modellknopf »Rhapsody« (ohne Version), kein »Modell nicht gefunden« |
+| 2026-12-19 | 228 | mac-test | uebersetzungen-kurz | 8/8 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 |  |
+| 2026-12-19 | 228 | mac-test | wissen-kurz | 4/4 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 |  |
+| 2026-12-19 | 228 | mac-test | tambas-kurz | 3/3 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 |  |
+| 2026-12-19 | 228 | mac-test | besprechung-kurz | 3/3 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 |  |
+| 2026-12-19 | 228 | mac-test | loeschen-kurz | 4/4 ok | e2735708-81b1-4c34-bdfd-ac2ff2496995 |  |
+| 2026-12-19 | 228 | win-test | pii-modus-kurz | 4/4 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
+| 2026-12-19 | 228 | win-test | skills-wissen-kurz | 5/5 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee | Modellknopf »Rhapsody« (ohne Version), kein »Modell nicht gefunden« |
+| 2026-12-19 | 228 | win-test | uebersetzungen-kurz | 8/8 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
+| 2026-12-19 | 228 | win-test | wissen-kurz | 4/4 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
+| 2026-12-19 | 228 | win-test | tambas-kurz | 3/3 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
+| 2026-12-19 | 228 | win-test | besprechung-kurz | 3/3 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
+| 2026-12-19 | 228 | win-test | loeschen-kurz | 4/4 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
