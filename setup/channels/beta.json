@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 231,
+  "serial": 232,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-19",
   "setup": {
-    "version": "0.37.9",
+    "version": "0.37.10",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.9-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.9/brain-setup-darwin-arm64",
-        "sha256": "9bec6d083285288b46bffa487429ec1a885de2b549af41bfafa4abf8a28db2b0",
+        "file": "brain-setup-0.37.10-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.10/brain-setup-darwin-arm64",
+        "sha256": "5d2030885925a6933c29e670fb7a6cea96aeab13bbae92f4a1ed264cc1a91d24",
         "size": 13928576
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.9-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.9/brain-setup-darwin-x64",
-        "sha256": "2ce0b88b134c5f05132307a5684a1be3c5eb200069b50dc1b207beed0890773b",
+        "file": "brain-setup-0.37.10-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.10/brain-setup-darwin-x64",
+        "sha256": "6af038883081127cfc2cb3ad5b07e9c12b4f85ca607bbd05564bcb6170cbd3ec",
         "size": 14991040
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.9-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.9/brain-setup-cli-windows-x64.zip",
-        "sha256": "1a90daa794e2dd5b40ea3a318d55a672124f0e67852f991422ac28cff8e7282b",
-        "size": 6975590
+        "file": "brain-setup-cli-0.37.10-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.10/brain-setup-cli-windows-x64.zip",
+        "sha256": "1c7bbb0a89c509f70d74609c4bde5d3fa89e07f1a81cc5f08e93df1db2990ff4",
+        "size": 6976579
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.9-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.9/brain-setup-cli-windows-arm64.zip",
-        "sha256": "0cea179527531f730df5a0a282b7585ca329f1b1d14a68c66baf9ef046ca5a44",
-        "size": 6439285
+        "file": "brain-setup-cli-0.37.10-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.10/brain-setup-cli-windows-arm64.zip",
+        "sha256": "1555a1c4cd4530e6f27f39e4f91a2862a0d2e6e1393809c880df88d3c88f58fd",
+        "size": 6439236
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.9-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.9/brain-setup-app-windows-x64.zip",
-        "sha256": "5b3d37955d28234f95f2ad540b65b7b459d36be5c22cfc59611d475613974485",
-        "size": 6975596
+        "file": "brain-setup-app-0.37.10-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.10/brain-setup-app-windows-x64.zip",
+        "sha256": "9b8dfa1c6278226e8325725581c3a9d67d18fd73ba16ccfae32600189e156d51",
+        "size": 6976553
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.9-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.9/brain-setup-app-windows-arm64.zip",
-        "sha256": "5128c4cb327216928b36d0a08dd56f9f0bf6e7681fb217aec045dd6e01d0a099",
-        "size": 6439219
+        "file": "brain-setup-app-0.37.10-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.10/brain-setup-app-windows-arm64.zip",
+        "sha256": "ba05d469871798d95a705b44c5e545623d1e6167ec8b49753d973700cf45b7ff",
+        "size": 6439208
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 232,
+      "datum": "2026-12-19",
+      "titel": "Ordner-Menü zuverlässig",
+      "punkte": [
+        {
+          "titel": "Ordner-Menü",
+          "text": "Das Menü »Ordner« über einem neuen Chat bleibt offen, bis du etwas wählst oder in den Chat klickst."
+        }
+      ]
+    },
     {
       "beta": 231,
       "datum": "2026-12-19",
@@ -1139,17 +1150,6 @@
         {
           "titel": "Budget in »Meine Kosten«",
           "text": "Hat Ihr Zugang ein Budget, zeigt »Meine Kosten«, wie viel Ihnen je Arbeitstag zur Verfügung steht und wo Sie gerade stehen."
-        }
-      ]
-    },
-    {
-      "beta": 172,
-      "datum": "2026-12-16",
-      "titel": "Übersichtlicheres Denken im Chat",
-      "punkte": [
-        {
-          "titel": "Nur aktuelles aufgeklappt",
-          "text": "Wie das Modell nachdenkt, sehen Sie nur beim gerade laufenden Schritt; frühere Gedanken klappen von selbst zu. Unter Einstellungen → »Denken im Chat« wählen Sie stattdessen »Zugeklappt« oder »Aufgeklappt«. Was Sie von Hand aufklappen, bleibt offen."
         }
       ]
     }
