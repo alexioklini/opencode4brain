@@ -219,12 +219,12 @@ function secDetails(row) {
   if (e.kind === 'sperre' && e.reason) parts.push(e.reason);
   if (e.kind === 'rueckfrage' && !row.check && SEC_PERMISSION_LABEL[e.permission]) parts.push(SEC_PERMISSION_LABEL[e.permission]);
   if (check) {
+    // only what it is about – no scores, no checking model, no cache (no internals in the window);
+    // a reason the block already names is not repeated
     (check.reasons || []).forEach(function (r) {
-      if (r && r.label) parts.push(r.label + ' · ' + Math.round((Number(r.p) || 0) * 100) + ' %');
+      if (r && r.label && parts.join(' ').indexOf(r.label) < 0) parts.push(r.label);
     });
     if (check.outcome === 'fehler') parts.push('konnte nicht geprüft werden');
-    if (check.cached) parts.push('aus dem Zwischenspeicher');
-    if (check.model) parts.push('geprüft von ' + secModelName(check.model));
   }
   if (e.unattended) parts.push('ohne Nutzer, ohne Rückfrage');
   if (e.kind === 'rueckfrage') parts.push('Antwort: ' + (SEC_REPLY_LABEL[row.reply] || 'offen'));
