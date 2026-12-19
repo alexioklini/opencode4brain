@@ -23,7 +23,7 @@ func TestUebersetzungenModelNamesFromOpencode(t *testing.T) {
 	for _, m := range view["models"].([]uModel) {
 		names[m.ID] = m.Name
 	}
-	if names["canto-4"] != "Canto 4" || names["qwen3.6-35b-a3b:16gb"] != "" || names["weg"] != "" {
+	if names["canto-4"] != "Canto" || names["qwen3.6-35b-a3b:16gb"] != "" || names["weg"] != "" {
 		t.Fatalf("local: %+v", view["models"])
 	}
 	e.uSaveSettings(uSettings{Target: "de", TextModel: "canto-4"})
@@ -230,7 +230,7 @@ func TestUebersetzungenRepairValues(t *testing.T) {
 func TestUebersetzungenAppleFailsCantoTakesOver(t *testing.T) {
 	e, _ := uTestEnv(t)
 	j := uRunJob(t, e, uRequest{Kind: "text", Text: "Der Zins APPLEBRICHT gilt bis 31.03.2027.", From: "de", To: "en"})
-	if j.State != "done" || j.Model != "canto-4" || !strings.Contains(j.Result, "31.03.2027") || !strings.Contains(j.Note, "Canto 4") {
+	if j.State != "done" || j.Model != "canto-4" || !strings.Contains(j.Result, "31.03.2027") || !strings.Contains(j.Note, "Canto") {
 		t.Fatalf("%+v", j)
 	}
 }
@@ -249,7 +249,7 @@ func TestUebersetzungenDocumentPieceByCanto(t *testing.T) {
 	uWriteZip(t, src, map[string]string{"[Content_Types].xml": "<Types/>",
 		"word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>` + body + `</w:body></w:document>`})
 	j := uRunJob(t, e, uRequest{Kind: "dokument", File: src, From: "de", To: "en"})
-	if j.State != "done" || !strings.Contains(j.Note, "Eine Stelle hat Canto 4 übersetzt") || strings.Contains(j.Note, "Originalsprache") {
+	if j.State != "done" || !strings.Contains(j.Note, "Eine Stelle hat Canto übersetzt") || strings.Contains(j.Note, "Originalsprache") {
 		t.Fatalf("%+v", j)
 	}
 	if doc := uReadZip(t, j.Output, "word/document.xml"); !strings.Contains(doc, "LLM: Preis BLEIBT je Jahr") {
@@ -282,7 +282,7 @@ func TestUebersetzungenDocumentFailedPieceByCanto(t *testing.T) {
 	}
 	e, _ := uTestEnv(t)
 	j, doc := uebersetzungenDoc(t, e, "Erster Absatz", "Kontoführung APPLESCHEITERT Girokonto")
-	if !strings.Contains(j.Note, "Eine Stelle hat Canto 4 übersetzt") || strings.Contains(j.Note, "unverändert") {
+	if !strings.Contains(j.Note, "Eine Stelle hat Canto übersetzt") || strings.Contains(j.Note, "unverändert") {
 		t.Fatalf("%+v", j)
 	}
 	if !strings.Contains(doc, "LLM: Kontoführung APPLESCHEITERT") || !strings.Contains(doc, "[en] Erster Absatz") {
@@ -301,7 +301,7 @@ func TestUebersetzungenDocumentBracketRestCaught(t *testing.T) {
 	if strings.Contains(doc, "[ ]") || strings.Contains(doc, "[]") || !strings.Contains(doc, "3,85 % p.a.") {
 		t.Fatal(doc)
 	}
-	if !strings.Contains(j.Note, "Canto 4") {
+	if !strings.Contains(j.Note, "Canto") {
 		t.Fatalf("%s\n%+v", doc, j.Note)
 	}
 }

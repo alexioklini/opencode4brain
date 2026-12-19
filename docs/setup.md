@@ -873,10 +873,11 @@ und alles, was ohne Nutzer läuft (Zeitpläne, »Automatisch aktualisieren«, ze
 bleiben ohne Rückfrage – dort säße niemand davor. Die festen Sperren des Plugins (Zugangsdaten,
 Mail und Kalender, Wissen, PII) gelten unabhängig davon.
 Einen Anzeigenamen für eingebaute Agenten kennt opencode 2.5.1 nicht. Die Modelle heißen ohne
-Zusatz in Klammern („Rhapsody 4.1“ statt „Rhapsody 4.1 (Standard)“, „Canto 4“ statt „Canto 4
-(Lokal)“), im Manifest wie im Router; welches Modell Vorgabe ist, sieht man daran, dass es in einem
-neuen Chat gewählt ist. Wo „lokal“ oder „Cloud“ für eine Entscheidung zählt, sagt es die Seite selbst
-(Übersetzungen: Lokal/Cloud; Wissen: „Canto 4 (lokal)“/„Rhapsody 4.1 (Cloud)“ in der Wahl).
+Zusatz in Klammern und seit 0.37.7 ohne Versionsnummer („Rhapsody“, „Canto“), im Manifest wie im
+Router – das Manifest wählt ein Modell nur über diesen Anzeigenamen, der API-Key entscheidet, welches
+Modell dahinter läuft. Welches Modell Vorgabe ist, sieht man daran, dass es in einem neuen Chat
+gewählt ist. Wo „lokal“ oder „Cloud“ für eine Entscheidung zählt, sagt es die Seite selbst
+(Übersetzungen: Lokal/Cloud; Wissen: „Canto (lokal)“/„Rhapsody (Cloud)“ in der Wahl).
 Ist nicht alles in Ordnung, zeigt ein rundes Abzeichen rechts unten das Zeichen des Zustands
 (Pfeil: Update, Ausrufezeichen: Problem oder Einrichtung, drei Punkte: wird ermittelt). Das
 Fenster öffnet seit 0.11.3 mit 1400 × 900 (vorher 1060 × 800), höchstens 92 % der freien
@@ -2473,10 +2474,11 @@ beschreibt [`vorschlag-uebersetzungen.md`](vorschlag-uebersetzungen.md).
 - **Namen aus `opencode.json`** (seit 0.21.2): `canto-4`, `rhapsody-4.1` usw. sind Namen im Anbieter
   `llmrouter` (`models`), keine Modelle des Routers. Die App bietet sie unter ihrem Namen an
   („Canto 4“), schickt die Aufträge an das Modell dahinter und nimmt dessen `is_local`.
-  Seit 0.31.4 nennt das Manifest nur Familien (`qwen3.6-35b-a3b`), die keine Einträge in
-  `/v1/models` sind: Die App findet das Modell dahinter dann über den Anzeigenamen („Canto 4“ =
-  `display_name` des Routers) und schickt die Aufträge an genau dieses Modell. Lokal oder Cloud
-  bleibt dessen `is_local`, also sein Anbieter.
+  Seit 0.37.7 nennt das Manifest jedes Modell nur über den Anzeigenamen des Routers („Canto“,
+  `display_name`, ohne Versionsnummer). Die App findet darüber den Router-Eintrag für lokal oder
+  Cloud (`is_local` seines Anbieters) und schickt die Aufträge mit dem Anzeigenamen; welcher
+  Eintrag läuft, entscheidet der Router nach den Freigaben des API-Keys (Router 0.1.332: exakt
+  Anzeigename oder Modell-ID, keine Familie, kein Rückfall).
 - **Modelle:** nur solche, die der Router als lokal kennzeichnet (`is_local` in `/v1/models`),
   sonst eine Meldung (PII: [`pii-schutz.md`](pii-schutz.md) 8.1). Die Wahl:
   - **Ohne Stil, Anrede und Glossarbegriff:** Apple Translation (`apple-translate`; Fähigkeit

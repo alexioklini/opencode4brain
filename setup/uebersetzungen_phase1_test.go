@@ -169,7 +169,7 @@ func TestUebersetzungenCloudOnlyWithProtection(t *testing.T) {
 	}
 	uWithPII(t, e)
 	view = (&appServer{base: e}).uebersetzungenView(true)
-	if c := view["cloud_models"].([]uModel); len(c) != 1 || c[0].ID != "rhapsody-4.1" || c[0].Name != "Rhapsody 4.1" {
+	if c := view["cloud_models"].([]uModel); len(c) != 1 || c[0].ID != "rhapsody-4.1" || c[0].Name != "Rhapsody" {
 		t.Fatalf("%+v", c)
 	}
 	// Strictly confidential stays here.

@@ -22,7 +22,7 @@ var W_PLANS = [['manual', 'Von Hand', ''], ['daily', 'Täglich', '0 12 * * *'], 
 // After a scheduled sync: summarise nothing, the new files, or the new and the outdated ones.
 var W_AFTER = [['', 'Nein'], ['new', 'Neue Dateien'], ['all', 'Neue und veraltete Dateien']];
 // The model of those summaries; the first is the default.
-var W_MODELS = [['canto-4', 'Canto 4 (lokal)'], ['rhapsody-4.1', 'Rhapsody 4.1 (Cloud)']];
+var W_MODELS = [['canto-4', 'Canto (lokal)'], ['rhapsody-4.1', 'Rhapsody (Cloud)']];
 
 // ---- data ------------------------------------------------------------------------------------
 

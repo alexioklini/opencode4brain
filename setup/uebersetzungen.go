@@ -511,7 +511,7 @@ func (e *env) uModelList(fresh bool) ([]uModel, error) {
 }
 
 // uAliases: the models as opencode.json names them (provider llmrouter, e.g. canto-4 with the
-// family qwen3.6-35b-a3b → the router's entry with the display name »Canto 4«). Local or cloud is
+// id »Canto« → the router's entries with the display name »Canto«). Local or cloud is
 // the router's is_local of the provider behind that entry. The router's own entry stays usable but
 // is not offered twice.
 func (e *env) uAliases(list []uModel) []uModel {
@@ -543,8 +543,7 @@ func (e *env) uAliases(list []uModel) []uModel {
 			target = k
 		}
 		// The router entry behind the name: the same ID, else the same display name – the
-		// manifest names a model only by its family (deepseek-v4.1-flash), never by an offer, and
-		// the router names each offer like the manifest (»Canto 4«). Local or cloud stays the
+		// manifest names a model only by the router's display name (»Canto«), never by an offer. Local or cloud stays the
 		// router's is_local of that entry's provider; the request goes to that entry.
 		match := -1
 		for i := range list {
@@ -566,7 +565,9 @@ func (e *env) uAliases(list []uModel) []uModel {
 				continue
 			}
 			m := list[i]
-			m.ID, m.Target = k, list[i].ID
+			// The request names the model as the manifest does (its display name in the
+			// router); the router picks the entry the key allows (rule 19.12.2026).
+			m.ID, m.Target = k, target
 			if a.Name != "" {
 				m.Name = a.Name
 			}
@@ -1576,9 +1577,9 @@ func (e *env) uDocument(j *uJob, set uSettings, o uOpts, progress func(string)) 
 	}
 	by := ""
 	if byCanto > 0 {
-		by = fmt.Sprintf("%d Stellen hat Canto 4 übersetzt, weil Apple sie nicht übersetzen konnte.", byCanto)
+		by = fmt.Sprintf("%d Stellen hat Canto übersetzt, weil Apple sie nicht übersetzen konnte.", byCanto)
 		if byCanto == 1 {
-			by = "Eine Stelle hat Canto 4 übersetzt, weil Apple sie nicht übersetzen konnte."
+			by = "Eine Stelle hat Canto übersetzt, weil Apple sie nicht übersetzen konnte."
 		}
 	}
 	if half > 0 {
@@ -1875,7 +1876,7 @@ func (e *env) uRunWith(j uJob, changed func(), notify func(reviewNotice)) uJob {
 					e.uRejected(m, "ganz", "keine Antwort hielt Zahlen, Namen und Begriffe – weiter mit "+cm.ID)
 					if out, err2 := e.uTranslateText(cm, o, j.Input); err2 == nil {
 						j.Model, j.Result, err = cm.ID, out, nil
-						j.Note = "Apple konnte den Text nicht sicher übersetzen; übersetzt hat Canto 4."
+						j.Note = "Apple konnte den Text nicht sicher übersetzen; übersetzt hat Canto."
 					}
 				}
 			}
