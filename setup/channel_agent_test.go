@@ -64,12 +64,12 @@ func TestBetaChannelChatAgentAndPlainModelNames(t *testing.T) {
 		t.Error("no plugins after the merge")
 	}
 	models := cfg.Provider["llmrouter"].Models
-	if models["rhapsody-4.1"].Name != "Rhapsody 4.1" || models["canto-4"].Name != "Canto 4" {
+	if models["rhapsody-4.1"].Name != "Rhapsody" || models["canto-4"].Name != "Canto" {
 		t.Errorf("names: rhapsody %q, canto %q", models["rhapsody-4.1"].Name, models["canto-4"].Name)
 	}
 	for id, model := range models {
-		if strings.ContainsAny(model.Name, "()") {
-			t.Errorf("%s is named %q – no additions in brackets", id, model.Name)
+		if strings.ContainsAny(model.Name, "()0123456789") {
+			t.Errorf("%s is named %q – no additions in brackets, no version number", id, model.Name)
 		}
 	}
 }
