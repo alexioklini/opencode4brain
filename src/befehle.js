@@ -186,8 +186,11 @@ function befWritable(released) {
 }
 
 /** An absolute redirection target inside a folder released for writing (`writable`: befWritable). */
-function befInReleased(target, writable) {
-  const t = String(target || "").replace(/\\/g, "/")
+function befInReleased(target, writable, home) {
+  let t = String(target || "").replace(/\\/g, "/")
+  // `~/…` is the home folder (the shell expands it before the redirection)
+  const own = String(home || "").replace(/\\/g, "/").replace(/\/+$/, "")
+  if (own && /^~(\/|$)/.test(t)) t = own + t.slice(1)
   return (writable || []).some((f) => {
     if (!befUnder(t, [f.pfad])) return false
     if (!f.ohneUnterordner) return true
@@ -202,7 +205,7 @@ function befInReleased(target, writable) {
  * Conservative: whatever is not plainly harmless is false (→ the router).
  * `exists(path)` tells whether a file is there.
  */
-function befHarmless(command, workdir, exists, trusted, released) {
+function befHarmless(command, workdir, exists, trusted, released, home) {
   const text = String(command || "").trim()
   if (!text) return false
   const lexed = befLex(text)
@@ -233,7 +236,7 @@ function befHarmless(command, workdir, exists, trusted, released) {
     if (op === "<") continue
     if (/^(\/dev\/null|nul)$/i.test(target)) continue
     // an absolute path into a folder released to the chat for writing counts like the chat's own
-    if (befInReleased(target, befWritable(released))) {
+    if (befInReleased(target, befWritable(released), home)) {
       if (op === ">" && (!exists || exists(target))) return false
       continue
     }
@@ -382,7 +385,7 @@ function createBefehlspruefung(deps) {
       let released = null
       try { released = deps.released ? await deps.released(sessionID) : null } catch {}
       const writable = befWritable(released)
-      if (befHarmless(command, workdir, deps.exists, deps.trusted, released)) {
+      if (befHarmless(command, workdir, deps.exists, deps.trusted, released, deps.home)) {
         log(sessionID, { outcome: "lokal", command, plain: true })
         return
       }

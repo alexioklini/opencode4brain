@@ -426,6 +426,9 @@ test("a redirection into a folder released for writing stays local; read-only, o
     "echo x > C:/Users/Public/abn-frei/da.txt", "rm C:/Users/Public/abn-frei/a.txt"]) {
     assert.equal(lib.befHarmless(command, "/chat", there, [], RELEASED), false, command)
   }
+  // `~/…` is the home folder (VM test Beta 224 on the Mac)
+  assert.equal(lib.befHarmless("printf 'eins' > ~/Flach/probe.txt", "/chat", none, [], RELEASED, "/Users/max"), true)
+  assert.equal(lib.befHarmless("printf 'eins' > ~/Anders/probe.txt", "/chat", none, [], RELEASED, "/Users/max"), false)
   // without releases (or a chat that may work everywhere) as before
   assert.equal(lib.befHarmless("printf x > C:/Users/Public/abn-frei/a.txt", "/chat", none, [], null), false)
 })

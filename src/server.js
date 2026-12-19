@@ -412,6 +412,7 @@ const plugin = {
     const shellCheck = createBefehlspruefung({
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
       exists: (file) => fs.existsSync(file),
+      home: os.homedir(),
       // the scripts of installed skills are ours: opencode's configuration folder (skills, python-env)
       // and Brain Setup's folder (its plugins and the program itself; both write-protected)
       trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup")],
