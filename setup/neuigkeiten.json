@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 232,
+      "datum": "2026-12-19",
+      "titel": "Ordner-Menü zuverlässig",
+      "punkte": [
+        {
+          "titel": "Ordner-Menü",
+          "text": "Das Menü »Ordner« über einem neuen Chat bleibt offen, bis du etwas wählst oder in den Chat klickst."
+        }
+      ]
+    },
+    {
       "beta": 231,
       "datum": "2026-12-19",
       "titel": "Übersichtlicher Chat",

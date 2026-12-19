@@ -213,5 +213,5 @@ test("a click into the chat frame closes a menu of the window", () => {
   const cv = fs.readFileSync(new URL("../setup/ui/chatview.js", import.meta.url), "utf8")
   assert.match(cv, /addEventListener\('mousedown', function \(\) \{ post\(\{ brain: 'pointer' \}\); \}, true\)/)
   assert.match(app, /ev\.data\.brain === 'pointer'\) \{\n    closePopup\(\);/)
-  assert.match(app, /window\.addEventListener\('blur'/)
+  assert.doesNotMatch(app, /window\.addEventListener\('blur'/)
 })

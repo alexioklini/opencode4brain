@@ -683,10 +683,8 @@ document.addEventListener('keydown', function (ev) {
 });
 document.addEventListener('mousedown', function (ev) { if ($('popup') && !ev.target.closest('#popup')) closePopup(); });
 // A click into the chat (its own frame) does not reach this document: the frame says so
-// ({brain: 'pointer'}), and the window losing the focus to the frame closes the menu too.
-window.addEventListener('blur', function () {
-  setTimeout(function () { if ($('popup') && document.activeElement && document.activeElement.tagName === 'IFRAME') closePopup(); }, 0);
-});
+// ({brain: 'pointer'}). Not on the frame taking the focus: a new chat focuses its input by itself
+// and closed the folder menu that had just opened (abnahme beta 231, mac-test).
 
 function newMenu(anchor) {
   var dirs = outsideFolders(), cur = state.dir || state.home;
