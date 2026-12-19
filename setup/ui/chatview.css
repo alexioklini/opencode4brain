@@ -76,6 +76,19 @@ button { font: inherit; color: inherit; }
 .cv-tool.cv-failed > summary { color: var(--err); }
 .cv-spin { width: 11px; height: 11px; border: 1.5px solid var(--line); border-top-color: var(--muted); border-radius: 50%; animation: cv-spin .8s linear infinite; }
 @keyframes cv-spin { to { transform: rotate(360deg); } }
+/* a run of thinking and steps folded into one line (chatgroups.js): »Im Web gesucht (4×), 1 Webseite
+   gelesen ›«; opened, its rows follow indented. A failed step shows on the line, in the error colour. */
+.cv-group { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 0 0 8px; padding: 2px 4px 2px 0; border: 0; background: none; border-radius: 6px; cursor: pointer; font-size: 13.5px; color: var(--muted); text-align: left; }
+.cv-group:hover { color: var(--text); }
+.cv-group:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cv-group-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-group::after { content: ""; flex: none; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .12s; margin-left: 2px; }
+.cv-group[aria-expanded="true"]::after { transform: rotate(45deg); }
+.cv-group-bad { flex: none; color: var(--err); font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px; }
+.cv-group-bad::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.cv-in-group { margin-left: 14px; }
+.cv-folded, .cv-msg-folded { display: none; }
+@media (prefers-reduced-motion: reduce) { .cv-group::after { transition: none; } }
 .cv-working { color: var(--muted); font-size: 13.5px; display: flex; align-items: center; gap: 8px; margin: 0 0 var(--msg-gap); }
 
 /* questions and permissions in the conversation */

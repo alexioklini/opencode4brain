@@ -4,7 +4,8 @@
 //
 //   node server.mjs [port]      then open http://127.0.0.1:<port>/
 //   /__set?scheme=light|dark&look=<theme>&short=1&name=Anna   switches light/dark, the theme, a shorter
-//   chat and the first name of the greeting (empty: none); the empty chat is ses_empty
+//   chat and the first name of the greeting (empty: none); the empty chat is ses_empty, a finished
+//   answer with many steps ses_steps (set({ thinking: "current"|"show"|"hide" }) for »Denken im Chat«)
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -39,11 +40,27 @@ const short = [question, { id: "msg_002", type: "assistant", content: [
   { type: "text", text: risks + "Den Mailentwurf lege ich in [Ergebnisse/Mail-Risiken.docx](Ergebnisse/Mail-Risiken.docx) ab." },
   { type: "tool", id: "c3", name: "bash", state: { status: "completed", input: { command: "rm Ergebnisse/alt-entwurf.docx", description: "rm Ergebnisse/alt-entwurf.docx" } } },
 ] }]
+// a finished answer with many steps (ses_steps): folded into one line by chatgroups.js
+const step = (id, name, input, status = "completed") => ({ type: "tool", id, name, state: { status, input } })
+const steps = [{ id: "msg_101", type: "user", text: "Wie hat sich der EZB-Leitzins 2026 entwickelt? Rechne mir die Zinslast für unser Portfolio nach." },
+  { id: "msg_102", type: "assistant", content: [
+    { type: "reasoning", text: "Ich suche zuerst die aktuellen Zinsentscheide und lese dann die offizielle Seite." },
+    step("s1", "websearch", { query: "EZB Leitzins Entscheid Dezember 2026" }),
+    step("s2", "websearch", { query: "EZB Einlagensatz 2026 Verlauf" }),
+    step("s3", "websearch", { query: "EZB Pressemitteilung geldpolitische Beschlüsse" }),
+    step("s4", "websearch", { query: "Hauptrefinanzierungssatz aktuell" }),
+    step("s5", "webfetch", { url: "https://www.ecb.europa.eu/press/pr/html/index.de.html" }),
+    { type: "reasoning", text: "Jetzt rechne ich die Zinslast mit den Werten aus der Datei nach." },
+    step("s6", "bash", { command: "python3 zinslast.py --satz 2.15", description: "Zinslast berechnen" }),
+    step("s7", "bash", { command: "python3 zinslast.py --satz 2.40", description: "Vergleich mit dem Vorjahr" }, "error"),
+    step("s8", "bash", { command: "python3 zinslast.py --satz 2.40 --jahr 2025", description: "Vergleich mit dem Vorjahr" }),
+    { type: "text", text: "Die EZB hat den Einlagensatz 2026 zweimal gesenkt und liegt jetzt bei **2,15 %**.\n\n| Jahr | Satz | Zinslast |\n|---|--:|--:|\n| 2025 | 2,40 % | 1,16 Mio. € |\n| 2026 | 2,15 % | 1,04 Mio. € |\n\nDie Zinslast des Portfolios sinkt damit um rund **120.000 €** im Jahr." },
+  ] }]
 const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht eine Datei.", resources: ["rm Ergebnisse/alt-entwurf.docx"], save: ["bash"], source: { id: "c3" } }]
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
-  const st = { short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, got: [], posts: [] }
+  const st = { thinking: "current", short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, got: [], posts: [] }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -54,6 +71,7 @@ export function start(ui, port = 0) {
     send(res, 200, TYPES[path.extname(f)] || "application/octet-stream", readFileSync(f))
   }
   let base = ""
+  const listeners = new Set()   // the chat views' event streams: event() sends them one (live tests)
   const api = {
     status: () => status,
     chats: () => ({ chats, folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
@@ -86,19 +104,22 @@ export function start(ui, port = 0) {
       if (p.startsWith("/static/")) return file(res, p.slice(8))
       if (p === "/__brain/enter") { res.writeHead(302, { Location: u.searchParams.get("to") || "/" }); return res.end() }
       if (p === "/__brain/chat") {
-        const conf = { parent: base, order: [], thinking: "current", scheme: st.scheme, look: look(), name: st.name }
+        const conf = { parent: base, order: [], thinking: st.thinking, scheme: st.scheme, look: look(), name: st.name }
         const h = readFileSync(path.join(ui, "chatview.html"), "utf8").replaceAll("{{CONFIG}}", JSON.stringify(conf)).replaceAll("{{SCHEME}}", st.scheme).replaceAll("{{LOOK}}", look())
         return send(res, 200, "text/html", h)
       }
       if (p.startsWith("/__brain/")) return file(res, p.slice(9))
-      if (p === "/api/event") { res.writeHead(200, { "Content-Type": "text/event-stream" }); return }
+      if (p === "/api/event") {
+        res.writeHead(200, { "Content-Type": "text/event-stream" }); res.write(": da\n\n")
+        listeners.add(res); res.on("close", () => listeners.delete(res)); return
+      }
       if (p === "/api/model") return json(res, [{ id: "rhapsody-4.1", providerID: "brain", name: "Rhapsody 4.1" }])
       if (p === "/api/agent") return json(res, [{ name: "Chat" }])
       if (p === "/api/config") return json(res, { model: "brain/rhapsody-4.1" })
       if (p === "/api/session/active") return json(res, { data: {} })
       let m
-      if ((m = p.match(/^\/api\/session\/([^/]+)\/message$/))) return json(res, { data: m[1] === "ses_empty" ? [] : (m[1] === "ses_short" || (st.short && m[1] === "ses_a1")) ? short : long })
-      if ((m = p.match(/^\/api\/session\/([^/]+)\/permission$/))) return json(res, m[1] === "ses_empty" ? [] : perms)
+      if ((m = p.match(/^\/api\/session\/([^/]+)\/message$/))) return json(res, { data: m[1] === "ses_empty" ? [] : m[1] === "ses_steps" ? steps : (m[1] === "ses_short" || (st.short && m[1] === "ses_a1")) ? short : long })
+      if ((m = p.match(/^\/api\/session\/([^/]+)\/permission$/))) return json(res, m[1] === "ses_empty" || m[1] === "ses_steps" ? [] : perms)
       if ((m = p.match(/^\/api\/session\/([^/]+)\/form$/))) return json(res, [])
       if ((m = p.match(/^\/api\/session\/([^/]+)$/))) return json(res, { data: { id: m[1], title: "Kreditportfolio Q4 zusammenfassen", directory: "/Users/x/Brain/Chats/2026-12-18", model: { id: "rhapsody-4.1", providerID: "brain" }, agent: "Chat" } })
       if (p === "/api/events") {
@@ -149,11 +170,14 @@ export function start(ui, port = 0) {
       port: got,
       set: (o) => {
         if ("name" in o) st.name = o.name
+        if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },
       // what the window saved, in the order the service finished it
+      // one event of the service to every open chat view, as /api/event sends it: event("session.tool.called", {...})
+      event: (type, data) => { for (const r of listeners) r.write(`data: ${JSON.stringify({ type, data })}\n\n`) },
       saved: () => ({ look: st.look, scheme: st.scheme, posts: st.posts.slice() }),
       close: () => { server.closeAllConnections(); server.close() },
     })

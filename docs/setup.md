@@ -960,7 +960,24 @@ Was sie zeigt: den Verlauf mit Markdown (Überschriften, Listen, Tabellen, Code 
 Links), das Denken nach »Denken im Chat« (bei »Nur aktuelles aufgeklappt« offen nur, solange es
 läuft; von Hand Geöffnetes bleibt offen), jeden Werkzeugschritt als eine Zeile in Worten des Nutzers
 (»Datei gelesen notiz.txt«, »Befehl ausgeführt …«, »Rückfrage Blau«, »Unter-Agent …«; Einzelheiten
-erst beim Aufklappen), Freigaben (»Einmal erlauben«, »Immer erlauben«, »Ablehnen«) und Rückfragen
+erst beim Aufklappen); mehrere Schritte und Denken hintereinander fasst sie wie Claude zu **einer
+Zeile** zusammen (`ui/chatgroups.js`, eingebunden vor `chatview.js`): »Im Web gesucht (4×), 1 Webseite
+gelesen ›«, »5 Befehle ausgeführt, 2 Dateien gelesen ›«, nur Denken »Nachgedacht«, mehr als drei Arten
+»Nachgedacht und 7 Schritte ausgeführt«; ein fehlgeschlagener Schritt steht als roter Punkt
+»1 fehlgeschlagen« auf der Zeile. Eine Gruppe reicht über die Nachrichten einer Antwort und endet an
+Text mit Worten, einer Rückfrage (`question`), einem Schritt mit offener Freigabe oder Frage und jeder
+Notiz – die werden nie eingeklappt; ein einzelner Schritt bleibt eine eigene Zeile. Klick oder
+Enter/Leertaste (echter Knopf, `aria-expanded`) klappt auf, die Schritte folgen eingerückt mit ihrem
+eigenen Auf-/Zuklappen. »Denken im Chat« gilt auch hier: »Zugeklappt« – Gruppe schon während der Arbeit,
+zu; »Aufgeklappt« – schon während der Arbeit, offen; »Nur aktuelles aufgeklappt« – die laufenden
+Schritte stehen wie bisher einzeln da, sobald Text folgt (oder die Antwort endet), klappen sie zu einer
+geschlossenen Gruppe zusammen. Zeile und Inhalt wachsen live mit (gleicher Schlüssel = erster Schritt
+`nachricht:index`), was der Nutzer von Hand auf- oder zuklappt, bleibt so, solange der Chat offen ist;
+eine neue Einstellung beginnt von vorn. Technisch werden die Zeilen nur versteckt (`cv-folded`, eine
+Nachricht ohne Sichtbares `cv-msg-folded`), nicht neu gezeichnet – einmal je Moment per Microtask vor
+dem nächsten Bild; ist man unten, bleibt man unten, sonst hält die erste sichtbare Nachricht ihren
+Platz. Vorschau: `tools/themes/server.mjs` hat dafür den Chat `ses_steps`, `set({ thinking })` und
+`event(type, data)` für Live-Ereignisse. Freigaben (»Einmal erlauben«, »Immer erlauben«, »Ablehnen«) und Rückfragen
 (Auswahl, eigene Antwort, »Überspringen«) direkt unter ihrem Schritt – Formulare mit allen Feldarten
 von opencode: Text mit oder ohne Auswahl, Mehrfachauswahl (`multiselect`, Häkchen), Ja/Nein, Zahlen,
 Link; Vorgaben angehakt, Felder mit `when` erst bei passender Antwort, `hidden` weggelassen.
