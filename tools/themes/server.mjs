@@ -43,7 +43,7 @@ const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht ei
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
-  const st = { short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, got: [], posts: [] }
+  const st = { short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, got: [], posts: [] }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -61,6 +61,10 @@ export function start(ui, port = 0) {
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({}), cleanup: () => ({ period: "30d", source: "manifest" }),
     hello: () => ({ name: st.name }),
+    // the areas that appear only on some devices (start page and left list); set({ areas: false }) hides them
+    besprechung: () => (st.areas ? { available: true, ready: true, state: "idle" } : { available: false }),
+    uebersetzungen: () => (st.areas ? { installed: true, jobs: [], languages: [] } : { installed: false }),
+    boards: () => ({ installed: st.areas, boards: [] }),
     look: () => ({ look: look(), preset: "brain", own: !!st.look, themes: JSON.parse(readFileSync(path.join(ui, "themes.json"), "utf8")) }),
   }
   const server = http.createServer((req, res) => {
@@ -145,6 +149,7 @@ export function start(ui, port = 0) {
       port: got,
       set: (o) => {
         if ("name" in o) st.name = o.name
+        if ("areas" in o) st.areas = !!o.areas
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },

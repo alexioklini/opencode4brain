@@ -73,19 +73,22 @@ function meetingSide() {
     '<span class="item-main"><span class="item-title">' + title + '</span><span class="item-sub">' + sub + '</span></span>' + extra + '</div>';
 }
 
+// meetingOpen: what a click on »Besprechung mitschreiben« does (the left list and the start page's
+// card): ask before recording, else show the running recording or the transcript being made.
+function meetingOpen() {
+  var m = state.meeting;
+  if (m.state === 'idle' && m.ready) meetingAsk();
+  else if (m.state === 'idle') loadMeeting(false).then(function (now) {
+    if (now && now.state === 'idle' && now.ready) meetingAsk();
+    else toast('Die Spracherkennung wird noch vorbereitet – bitte etwas später noch einmal.');
+  });
+  else go({ kind: 'besprechung' });
+}
+
 function bindMeetingSide(root) {
   var item = root.querySelector('#meeting-item');
   if (!item) return;
-  item.onclick = function (ev) {
-    if (ev.target.closest('#meeting-stop')) return;
-    var m = state.meeting;
-    if (m.state === 'idle' && m.ready) meetingAsk();
-    else if (m.state === 'idle') loadMeeting(false).then(function (now) {
-      if (now && now.state === 'idle' && now.ready) meetingAsk();
-      else toast('Die Spracherkennung wird noch vorbereitet – bitte etwas später noch einmal.');
-    });
-    else go({ kind: 'besprechung' });
-  };
+  item.onclick = function (ev) { if (!ev.target.closest('#meeting-stop')) meetingOpen(); };
   item.onkeydown = function (ev) { if (ev.key === 'Enter') item.onclick(ev); };
   var stop = root.querySelector('#meeting-stop');
   if (stop) stop.onclick = function (ev) { ev.stopPropagation(); meetingStop(stop); };

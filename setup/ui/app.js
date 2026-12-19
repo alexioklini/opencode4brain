@@ -580,6 +580,8 @@ function drawSide() {
   $('side-nav').scrollTop = navScroll;
   $('side-chats').scrollTop = chatScroll;
   bindSide();
+  // an area came or went (Besprechung, Übersetzungen, KI-Applikationen load later): the start page's cards follow
+  if (typeof drawHome === 'function' && drawHome.areas != null && drawHome.areas !== homeAreas().map(function (a) { return a.id; }).join()) redrawHome();
 }
 
 function bindGo(root) {
@@ -922,18 +924,41 @@ function pageHead(title, sub, actions, lead) {
     (actions ? '<div class="page-actions">' + actions + '</div>' : '') + '</div>';
 }
 
+// The start page's cards: every area of the left list, in its order, with its symbol; shown only
+// where the left list shows the area (the same conditions as meetingSide, boardsSide, ueSide).
+// `go` opens the area as its entry in the list does (bindGo); »Besprechung mitschreiben« asks
+// first, as there (meetingOpen).
+var HOME_AREAS = [
+  { id: 'besprechung', icon: 'mic', name: 'Besprechung mitschreiben', text: 'Nimm eine Besprechung auf; ein Chat fasst sie danach zusammen.',
+    shown: function () { return !!(state.meeting && state.meeting.available); } },
+  { id: 'autos', icon: 'clock', name: 'Automationen', text: 'Laufen nach Plan; jeder Lauf ist ein Chat.' },
+  { id: 'boards', icon: 'chart', name: 'KI-Applikationen', text: 'Starte fertige Agenten und sieh dir Auswertungen an.',
+    shown: function () { return boardsShown() || appAgents().length > 0; } },
+  { id: 'agents', icon: 'spark', name: 'Agenten', text: 'Erstelle eigene Agenten für Aufgaben, die oft wiederkommen.' },
+  { id: 'wissens', icon: 'book', name: 'Wissen', text: 'Sammle Dokumente, auf die sich deine Chats stützen.' },
+  { id: 'skills', icon: 'star', name: 'Skills', text: 'Wähle, was der Chat zusätzlich können soll.' },
+  { id: 'connectors', icon: 'plug', name: 'Konnektoren', text: 'Verbinde deine Chats mit anderen Programmen.' },
+  { id: 'uebersetzungen', icon: 'translate', name: 'Übersetzungen', text: 'Übersetze Texte und Dokumente oder lass sie verbessern.',
+    shown: function () { return !!(state.ue && state.ue.installed); } }
+];
+function homeAreas() { return HOME_AREAS.filter(function (a) { return !a.shown || a.shown(); }); }
+function homeCard(a) {
+  return '<button type="button" class="welcome-card" ' + (a.id === 'besprechung' ? 'data-home-meeting' : 'data-go="' + a.id + '"') + '>' +
+    '<span class="welcome-ic">' + icon(a.icon) + '</span><span class="welcome-card-text"><b>' + esc(a.name) + '</b><span>' + esc(a.text) + '</span></span></button>';
+}
+
 // The start page: the greeting of the empty chat (hello.js, hello.css) – the theme's picture,
 // »Guten Morgen, Anna« (the name of hello.go, as in the chat) and a quiet line –, then the folder,
-// the two buttons and two cards.
+// the two buttons and a card for every area (HOME_AREAS).
 function homePage() {
-  var h = window.brainHello, g = h.greeting(new Date().getHours(), helloState.name, 'home');
+  var h = window.brainHello, g = h.greeting(new Date().getHours(), helloState.name, 'home'), areas = homeAreas();
+  drawHome.areas = areas.map(function (a) { return a.id; }).join();
   return '<div class="welcome"><div class="hello-art" aria-hidden="true" data-look="' + esc(lookNow()) + '">' + h.art(lookNow()) + '</div>' +
     '<h1 class="welcome-hello">' + esc(g.title) + '</h1><p class="welcome-sub">' + esc(g.sub) + '</p>' +
     '<p class="welcome-dir">Ordner: <b>' + esc(shortPath(state.dir || state.home)) + '</b></p>' +
     '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
     '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
-    '<div class="welcome-hints"><div><span class="welcome-ic">' + icon('clock') + '</span><span><b>Automationen</b> laufen nach Plan; jeder Lauf ist ein Chat.</span></div>' +
-    '<div><span class="welcome-ic">' + icon('spark') + '</span><span><b>Agenten</b> erledigen eine Aufgabe nach einer kurzen Eingabe.</span></div></div></div>';
+    '<nav class="welcome-hints" aria-label="Bereiche" style="--cols:' + homeCols(areas.length) + '">' + areas.map(homeCard).join('') + '</nav></div>';
 }
 // drawn anew (a new state, the name, the agents loaded …): the picture moving already stays (as long as
 // the theme is the same), and the fade-in goes on where it was instead of starting again
@@ -945,7 +970,12 @@ function drawHome() {
   if (old) now.style.animationDelay = -(Date.now() - (drawHome.at || 0)) + 'ms';
   if (oldArt && oldArt.getAttribute('data-look') === art.getAttribute('data-look')) art.replaceWith(oldArt);
   bindPage();
+  var meet = main.querySelector('[data-home-meeting]');
+  if (meet) meet.onclick = meetingOpen;
 }
+// the columns of the cards: rows as even as can be (5 or 6 cards in threes, 7 or 8 in fours); a narrow
+// window takes fewer (app.css)
+function homeCols(n) { return n <= 4 ? Math.max(n, 2) : n <= 6 ? 3 : 4; }
 function redrawHome() { if (!$('main').classList.contains('hidden') && $('main').querySelector('.welcome')) drawHome(); }
 // a new hour (»Guten Tag« → »Guten Abend«) and a new theme (also one the service sends late)
 setInterval(function () {

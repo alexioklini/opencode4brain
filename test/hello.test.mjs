@@ -91,8 +91,8 @@ test("the start page greets as the empty chat: picture of the theme, name of hel
   assert.match(home, /Ordner: /)
   assert.match(home, /data-act-new/)
   assert.match(home, /data-act-dir/)
-  assert.match(home, /Automationen/)
-  assert.match(home, /Agenten/)
+  assert.match(home, /homeAreas\(\)/)
+  assert.match(home, /areas\.map\(homeCard\)/)
   assert.doesNotMatch(home, /tile\(|Woran arbeiten|display_name/)
   // the name from GET /api/hello (as the chat view), again when the router's person changes
   assert.match(js, /api\('GET', 'hello'\)/)
@@ -113,4 +113,89 @@ test("the chat view shows the greeting only while the chat is empty and takes a 
   assert.match(js, /d\.brain === 'hello' && typeof d\.name === 'string'/)
   // the name goes through esc() like any text
   assert.match(js, /esc\(g\.title\)/)
+})
+
+// the start page's cards (HOME_AREAS in app.js), run with a stand-in state
+function homeCtx() {
+  const js = read("app.js")
+  const pick = (re) => { const m = re.exec(js); assert.ok(m, String(re)); return m[0] }
+  const src = [
+    pick(/var HOME_AREAS = \[[\s\S]*?\n\];/),
+    pick(/function homeAreas\(\) \{[^\n]*\}/),
+    pick(/function homeCard\(a\) \{[\s\S]*?\n\}/),
+    pick(/function homeCols\(n\) \{[^\n]*\}/),
+  ].join("\n")
+  const ctx = { state: {}, nb: false, na: 0, icon: (n) => `<i ${n}>`, esc: (s) => String(s) }
+  ctx.boardsShown = () => ctx.nb
+  ctx.appAgents = () => new Array(ctx.na).fill({})
+  vm.runInNewContext(src + "\nthis.HOME_AREAS = HOME_AREAS; this.homeAreas = homeAreas; this.homeCard = homeCard; this.homeCols = homeCols", ctx)
+  return { ctx, js }
+}
+
+test("the start page has a card for every area of the left list, where the list shows it", () => {
+  const { ctx } = homeCtx()
+  const ids = () => ctx.homeAreas().map((a) => a.id).join()
+  // always: as the left list (section, faehSide)
+  assert.equal(ids(), "autos,agents,wissens,skills,connectors")
+  ctx.state.meeting = { available: false }; ctx.state.ue = { installed: false }
+  assert.equal(ids(), "autos,agents,wissens,skills,connectors")
+  ctx.state.meeting = { available: true }
+  ctx.state.ue = { installed: true }
+  ctx.nb = true
+  assert.equal(ids(), "besprechung,autos,boards,agents,wissens,skills,connectors,uebersetzungen")
+  // KI-Applikationen also with agents to start alone, as boardsSide
+  ctx.nb = false; ctx.na = 2
+  assert.ok(ids().includes("boards"))
+  ctx.na = 0
+  assert.ok(!ids().includes("boards"))
+  // as many columns as keep the rows even
+  assert.deepEqual([5, 6, 7, 8].map(ctx.homeCols), [3, 3, 4, 4])
+})
+
+test("the cards use the left list's conditions, symbols and pages", () => {
+  const { ctx, js } = homeCtx()
+  // the same conditions as the left list
+  assert.match(read("besprechung.js"), /function meetingSide\(\) \{\s*var m = state\.meeting;\s*if \(!m \|\| !m\.available\) return '';/)
+  assert.match(read("uebersetzungen.js"), /function ueSide\(\) \{\s*if \(!state\.ue \|\| !state\.ue\.installed\) return '';/)
+  assert.match(read("boards.js"), /if \(!boardsShown\(\) && !na\) return '';/)
+  // the same symbols as the entries of the left list
+  const sym = Object.fromEntries(ctx.HOME_AREAS.map((a) => [a.id, a.icon]))
+  assert.match(read("besprechung.js"), new RegExp(`tile\\('${sym.besprechung}', 'slate'\\)`))
+  assert.match(js, new RegExp(`section\\('auto', '${sym.autos}'`))
+  assert.match(js, new RegExp(`section\\('agent', '${sym.agents}'`))
+  assert.match(read("boards.js"), new RegExp(`tile\\('${sym.boards}', 'teal'\\)`))
+  assert.match(read("wissen.js"), new RegExp(`section\\('wissen', '${sym.wissens}'`))
+  assert.match(read("faehigkeiten.js"), new RegExp(`skills: \\{[^}]*icon: '${sym.skills}'`))
+  assert.match(read("faehigkeiten.js"), new RegExp(`connectors: \\{[^}]*icon: '${sym.connectors}'`))
+  assert.match(read("uebersetzungen.js"), new RegExp(`tile\\('${sym.uebersetzungen}', 'slate'\\)`))
+  // every card opens a page the window has (drawPane), as the entry; the meeting asks first (meetingOpen)
+  const pane = /function drawPane\(\) \{([\s\S]*?)\n\}/.exec(js)[1]
+  for (const a of ctx.HOME_AREAS) {
+    const html = ctx.homeCard(a)
+    assert.match(html, /^<button type="button" class="welcome-card"/, a.id)
+    if (a.id === "besprechung") { assert.match(html, /data-home-meeting/); continue }
+    assert.match(html, new RegExp(`data-go="${a.id}"`))
+    assert.match(pane, new RegExp(`'${a.id}'`), a.id)
+  }
+  assert.match(js, /if \(meet\) meet\.onclick = meetingOpen;/)
+  assert.match(read("besprechung.js"), /item\.onclick = function \(ev\) \{ if \(!ev\.target\.closest\('#meeting-stop'\)\) meetingOpen\(\); \};/)
+  // a later area (Übersetzungen, Besprechung …) draws the start page anew
+  assert.match(js, /drawHome\.areas !== homeAreas\(\)/)
+})
+
+test("the cards speak to the person: short, no numbers, no names of models or providers", () => {
+  const { ctx } = homeCtx()
+  for (const a of ctx.HOME_AREAS) {
+    assert.ok(a.text.length <= 80, a.text)
+    assert.doesNotMatch(a.text, /\d|Modell|Plugin|Server|Router|API|opencode|Rhapsody|Canto|Claude|cortecs/i, a.text)
+    assert.doesNotMatch(a.text, /\bSie\b|\bIhr|\bIhnen\b/, a.text)
+  }
+})
+
+test("the cards' styles use the theme's tokens only", () => {
+  const css = read("app.css")
+  const rules = [...css.matchAll(/\.welcome-(?:card|hints)[^{]*\{([^}]*)\}/g)].map((m) => m[1]).join("\n")
+  assert.ok(rules.length > 0)
+  assert.doesNotMatch(rules, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  for (const t of ["--card", "--line", "--r-card", "--shadow"]) assert.match(rules, new RegExp(`var\\(${t}\\)`))
 })
