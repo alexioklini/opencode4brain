@@ -125,7 +125,7 @@ func TestGUIScrollToACard(t *testing.T) {
 
 // The settings cases page to their card, none presses »Ende« any more.
 func TestSettingsCasesPageToTheirCard(t *testing.T) {
-	for _, c := range []struct{ area, id, to string }{{"pii-modus", "gui-einstellungen-vorgabe", "Automatisch schützen"}, {"loeschen", "vor-aufbewahrung", "Tage im Papierkorb"}} {
+	for _, c := range []struct{ area, id, to string }{{"pii-modus", "gui-einstellungen-vorgabe", "Automatisch schützen"}, {"loeschen", "vor-aufbewahrung", "Dabei auch löschen"}} {
 		cases, _, err := loadCases(abnahme.Files, c.area)
 		if err != nil {
 			t.Fatal(err)
