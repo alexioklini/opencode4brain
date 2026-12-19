@@ -13,7 +13,7 @@
   {"id": "zentral-verantwortlich-pflegen", "title": "Team-Sammlung des Testteams: seine Verantwortlichen pflegen sie", "platforms": "both", "requires": ["router"], "limit_s": 150,
    "expected": "»Abnahme Kreditbuch« (Team 1) pflegbar; Beschreibung gesetzt und entfernt; Zeitplan legt die Automation an und »Von Hand« nimmt sie weg; Abgleichen fertig ohne Fehler", "code": "c_keep"},
   {"id": "gui-wissen-karte", "title": "Fenster: Beschreibung und »Automatisch aktualisieren« der eigenen, nur lesen bei der Team-Sammlung", "platforms": "both", "requires": ["host"], "limit_s": 120,
-   "expected": "Handbuch: Beschreibung oben, Karte mit Abgleichen, Danach zusammenfassen, Modell und »Höchstens 40 Dateien«; Team: »Gepflegt von: Team-Verantwortliche«, keine Karte", "code": "gui", "pruefe": "p_card",
+   "expected": "Handbuch: Beschreibung oben, Karte mit Abgleichen, Danach zusammenfassen, Modell; Team: »Gepflegt von: Team-Verantwortliche«, keine Karte", "code": "gui", "pruefe": "p_card",
    "schritte": [
     {"fenster": true},
     {"klicke": "Wissen", "linkes": true},
@@ -24,7 +24,6 @@
     {"pruefe_text": "erfundenes Handbuch"},
     {"pruefe_text": "Danach zusammenfassen"},
     {"pruefe_text": "Canto"},
-    {"pruefe_text": "Höchstens 40 Dateien"},
     {"screenshot": "handbuch"},
     {"klicke": "Wissen", "linkes": true},
     {"warte_auf_text": "Abnahme Team", "max_s": 15},

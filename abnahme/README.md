@@ -186,7 +186,7 @@ gab, wird gelöscht) und löscht `<abn>/wissen`.
 | `zentral-nur-lesen` | beide zentralen Sammlungen nicht pflegbar; Abgleichen, Beschreibung, Zeitplan abgelehnt mit „Diese Sammlung pflegen nur ihre Verantwortlichen.“ |
 | `zentral-verantwortlich-pflegen` | „Abnahme Kreditbuch“ pflegbar; Beschreibung gesetzt und entfernt; Zeitplan legt die Automation an, „Von Hand“ nimmt sie weg; Abgleichen fertig |
 | `gui-wissen-verantwortlich` | im Fenster: Kreditbuch mit „Gepflegt von: Team-Verantwortliche“, Abgleichen und Karte „Automatisch aktualisieren“ |
-| `gui-wissen-karte` | im Fenster: Handbuch mit Beschreibung und Karte „Automatisch aktualisieren“ (Abgleichen, Danach zusammenfassen, Modell, „Höchstens 40 Dateien“); Team-Sammlung mit „Gepflegt von: Team-Verantwortliche“ und ohne Karte |
+| `gui-wissen-karte` | im Fenster: Handbuch mit Beschreibung und Karte „Automatisch aktualisieren“ (Abgleichen, Danach zusammenfassen, Modell); Team-Sammlung mit „Gepflegt von: Team-Verantwortliche“ und ohne Karte |
 | `gui-wissen-plan-ein-klick` | im Fenster: ein Klick auf „Von Hand“ nimmt „Danach zusammenfassen“ in 3 s weg, ein Klick auf „Täglich“ bringt es in 3 s zurück; gespeichert ist täglich ohne Zusammenfassen (stable 63 brauchte zwei Klicks: die Karte wartete auf das Neuladen der ganzen Seite) |
 
 Die Obergrenze von 40 Dateien je Lauf prüft kein eigener Fall: Sie ist im Go-Test von brain-setup
@@ -537,7 +537,7 @@ damit der PII-Dienst Werte des Chats hat, die mit ihm gehen müssen.
 
 | Fall | Kurz | Prüft |
 |---|---|---|
-| `vor-aufbewahrung` | ja | Einstellungen, Karte »Chats aufräumen«: »(Vorgabe)« und »Tage im Papierkorb« sichtbar; die Regel der App = Manifest (`args`, im Selbsttest gegen `setup/channels/*.json` geprüft): 30 Tage, Arbeitsdateien an, Ergebnisse aus, 30 Tage Papierkorb, nicht festgelegt. Eine eigene Frist steht für den Fall auf der Vorgabe und kommt danach zurück |
+| `vor-aufbewahrung` | ja | Einstellungen, Karte »Chats aufräumen«: »(Vorgabe)« und »Dabei auch löschen« sichtbar (die Tage im Papierkorb nur über die App, seit Beta 227 nicht mehr in der Karte); die Regel der App = Manifest (`args`, im Selbsttest gegen `setup/channels/*.json` geprüft): 30 Tage, Arbeitsdateien an, Ergebnisse aus, 30 Tage Papierkorb, nicht festgelegt. Eine eigene Frist steht für den Fall auf der Vorgabe und kommt danach zurück |
 | `gui-chat-loeschen` | ja | Menü am Chat (`menue_am_chat`) → »Löschen …« → »Löschen«: Chat nicht mehr in opencode, Arbeitsordner weg, Ergebnis bleibt, PII-Dienst `GET /v1/sessions/<id>/tokens` vorher ≥ 1, danach leer, `~/.brain-setup/chats/<id>.json` weg, ein Papierkorb-Eintrag »Chat« |
 | `gui-chat-loeschen-ergebnisse` | nein | zwei Ergebnisse, eines danach von Hand geändert; mit Häkchen »Ergebnisse des Chats mitlöschen«: das unveränderte weg und im Papierkorb-Eintrag, das geänderte bleibt |
 | `papierkorb-wiederherstellen` | ja | Chat mit Arbeitsdatei und Ergebnis über die App in den Papierkorb (mit Ergebnissen); im Fenster »Papierkorb« → »Wiederherstellen«: gleiche Kennung, erste Runde da, Arbeitsdatei und Ergebnis an ihrem Ort, Eintrag weg; eine neue Nachricht im Fenster bekommt eine Antwort |
