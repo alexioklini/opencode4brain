@@ -2,6 +2,17 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 225,
+      "datum": "2026-12-19",
+      "titel": "Zuletzt benutzte Ordner",
+      "punkte": [
+        {
+          "titel": "Ordnerliste",
+          "text": "Ordner, die du zuletzt gewählt hast, stehen weiter im Ordnermenü – auch wenn gerade kein Chat dort liegt."
+        }
+      ]
+    },
+    {
       "beta": 224,
       "datum": "2026-12-19",
       "titel": "Ordner im Chat",

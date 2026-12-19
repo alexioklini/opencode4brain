@@ -137,8 +137,23 @@ function isChatFolder(dir) {
   if (!dir || !home || dir.indexOf(home) !== 0) return false;
   return /^[\\/]Brain Agent[\\/]Chats[\\/][^\\/]+[\\/]?$/.test(dir.slice(home.length));
 }
+// Folders in use by chats now, then the ones chosen lately on this device (a chat moved away from a
+// folder still offers it); without the chats' own folders and the personal folder.
 function outsideFolders() {
-  return (state.folders || []).filter(function (d) { return d && d !== state.home && !isChatFolder(d); });
+  var seen = {}, out = [];
+  (state.folders || []).concat(recentFolders()).forEach(function (d) {
+    var key = String(d || '').toLowerCase();
+    if (!d || seen[key] || d === state.home || isChatFolder(d)) return;
+    seen[key] = true; out.push(d);
+  });
+  return out;
+}
+function recentFolders() { try { var l = JSON.parse(store('recentDirs') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+function rememberFolder(d) {
+  if (!d || d === state.home || isChatFolder(d)) return;
+  var l = recentFolders().filter(function (x) { return String(x).toLowerCase() !== String(d).toLowerCase(); });
+  l.unshift(d);
+  store('recentDirs', JSON.stringify(l.slice(0, 8)));
 }
 function lastPart(dir) {
   if (!dir || dir === state.home) return 'Persönlicher Ordner';
@@ -686,7 +701,7 @@ function choose(kind) {
   if (window.brainChoose) return Promise.resolve(window.brainChoose(kind));
   return api('POST', kind === 'file' ? 'choosefile' : 'choose', {}).then(function (res) { return res.dir || res.file || ''; });
 }
-function setDir(d) { state.dir = d === state.home ? '' : d; store('dir', state.dir); drawSide(); }
+function setDir(d) { state.dir = d === state.home ? '' : d; store('dir', state.dir); rememberFolder(d); drawSide(); }
 function openOutside(what) {
   api('POST', 'open', { what: what, dir: state.dir }).then(function () {
     toast('Das Terminal öffnet sich in ' + shortPath(state.dir || state.home) + ' …');
@@ -1201,6 +1216,7 @@ function chatFolderMenu(anchor, c) {
   var move = function (d) {
     if (d === cur) return;
     api('POST', 'chat/move', { id: c.id, dir: d }).then(function () {
+      rememberFolder(cur); rememberFolder(d);
       c.directory = d;
       drawChatBar(c.id);
       toast('Ordner: ' + shortPath(d));
