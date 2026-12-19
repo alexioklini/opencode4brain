@@ -1,7 +1,7 @@
 // Draws themes-mockup.html (repository root) from the real app: starts the stand-in server
 // (server.mjs) on setup/ui, opens window, chat view and »Einstellungen → Darstellung« in Chrome
 // without a screen and copies their page structure into the mockup. The mockup then draws it with
-// setup/ui's own files (themes.css, app.css, chatview.css, fonts.css), so a changed token shows
+// setup/ui's own files (themes.css, hello.css, app.css, chatview.css, fonts.css), so a changed token shows
 // there at once; run this again only when the window's structure changes.
 //
 //   cd tools/themes && npm install && node mockup.mjs
@@ -46,6 +46,9 @@ try {
   const fr2 = page.frames().find((f) => f.url().includes("/__brain/chat"))
   const empty = await fr2.evaluate(take)
   const winEmpty = await page.evaluate(take)
+  // the start page (no chat open): the same greeting as the empty chat
+  await page.evaluate(() => go({ kind: "home" })); await wait(1200)
+  const home = await page.evaluate(take)
   await page.setViewportSize({ width: 1280, height: 1400 })
   await page.evaluate(() => go({ kind: "settings" })); await wait(900)
   const set = await page.evaluate(() => {
@@ -58,7 +61,7 @@ try {
     }
     return { body: node.outerHTML, width: Math.round(pane.getBoundingClientRect().width) }
   })
-  snap = { win, chat, set, empty, winEmpty }
+  snap = { win, chat, set, empty, winEmpty, home }
 } finally {
   await browser.close()
   srv.close()
@@ -77,7 +80,7 @@ addEventListener('message', function (e) {
   document.querySelectorAll('#scheme-seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.scheme === d.pref); });
   document.querySelectorAll('iframe').forEach(function (f) { if (f.contentWindow) f.contentWindow.postMessage(d, '*'); });
   // the greeting's picture belongs to the theme (hello.js draws it)
-  if (window.brainHello) document.querySelectorAll('.cv-hello-art').forEach(function (a) { a.innerHTML = brainHello.art(d.theme); });
+  if (window.brainHello) document.querySelectorAll('.hello-art').forEach(function (a) { a.innerHTML = brainHello.art(d.theme); });
   size();
 });
 // the settings take the width the window leaves beside the sidebar of the theme (--side-w)
@@ -97,17 +100,19 @@ function page(pairs, css, body, bodyClass, rootId) {
     `<body class="${esc(bodyClass)}">${body}${INNER}</body></html>`
 }
 
-const chatDoc = page(snap.chat.html, ["fonts.css", "themes.css", "chatview.css"], snap.chat.body, snap.chat.bodyClass, "m-chat")
+const chatDoc = page(snap.chat.html, ["fonts.css", "themes.css", "hello.css", "chatview.css"], snap.chat.body, snap.chat.bodyClass, "m-chat")
 const winBody = snap.win.body.replace('data-mock="chat"', () => `data-mock="chat" srcdoc="${esc(chatDoc)}"`)
 if (winBody === snap.win.body) throw new Error("chat frame not found")
-const winDoc = page(snap.win.html, ["fonts.css", "themes.css", "app.css"], winBody, snap.win.bodyClass, "m-win")
+const winDoc = page(snap.win.html, ["fonts.css", "themes.css", "hello.css", "app.css"], winBody, snap.win.bodyClass, "m-win")
 // the window with an empty chat: the greeting, its picture drawn anew for each theme
-const emptyDoc = page(snap.empty.html, ["fonts.css", "themes.css", "chatview.css"], snap.empty.body + `<script src="${UI}hello.js"></script>`, snap.empty.bodyClass, "m-empty")
+const emptyDoc = page(snap.empty.html, ["fonts.css", "themes.css", "hello.css", "chatview.css"], snap.empty.body + `<script src="${UI}hello.js"></script>`, snap.empty.bodyClass, "m-empty")
 const winEmptyBody = snap.winEmpty.body.replace('data-mock="chat"', () => `data-mock="chat" srcdoc="${esc(emptyDoc)}"`)
 if (winEmptyBody === snap.winEmpty.body) throw new Error("chat frame not found (empty chat)")
-const winEmptyDoc = page(snap.winEmpty.html, ["fonts.css", "themes.css", "app.css"], winEmptyBody, snap.winEmpty.bodyClass, "m-winempty")
+const winEmptyDoc = page(snap.winEmpty.html, ["fonts.css", "themes.css", "hello.css", "app.css"], winEmptyBody, snap.winEmpty.bodyClass, "m-winempty")
+// the start page: its picture drawn anew for each theme as well
+const homeDoc = page(snap.home.html, ["fonts.css", "themes.css", "hello.css", "app.css"], snap.home.body + `<script src="${UI}hello.js"></script>`, snap.home.bodyClass, "m-home")
 // the settings alone: as in the 1280 px window (main's padding depends on the window's width)
-const setDoc = page(snap.win.html, ["fonts.css", "themes.css", "app.css"],
+const setDoc = page(snap.win.html, ["fonts.css", "themes.css", "hello.css", "app.css"],
   "<style>html,body{height:auto;min-height:0;overflow:hidden}.pane{height:auto;overflow:visible}main{padding-left:44px;padding-right:44px}</style>" + snap.set.body,
   snap.win.bodyClass, "m-set")
 
@@ -164,7 +169,7 @@ const BOTTOM = `
 <script>
 const VORBILD = { brain: "bisheriger Stand", warm: "Claude", klar: "ChatGPT", fluent: "Microsoft Copilot", violett: "Lumo", petrol: "Perplexity", rund: "Gemini", graphit: "Raycast AI" };
 const st = { theme: "brain", mode: "light", pref: "light" };
-const frames = () => [document.getElementById("win"), document.getElementById("empty"), document.getElementById("set")];
+const frames = () => [document.getElementById("win"), document.getElementById("empty"), document.getElementById("home"), document.getElementById("set")];
 function set(t, m, pref) {
   if (t) st.theme = t;
   if (m) { st.mode = m; st.pref = pref || m; }
@@ -193,6 +198,8 @@ const out = TOP.replace("%SETW%", String(snap.set.width)) +
   `<iframe class="win" id="win" title="Fenster" srcdoc="${esc(winDoc)}"></iframe></div></div>\n` +
   '<div class="stage"><div class="col"><div class="cap">Leerer Chat mit Begrüßung</div>' +
   `<iframe class="win" id="empty" title="Leerer Chat" srcdoc="${esc(winEmptyDoc)}"></iframe></div></div>\n` +
+  '<div class="stage"><div class="col"><div class="cap">Startseite (kein Chat offen)</div>' +
+  `<iframe class="win" id="home" title="Startseite" srcdoc="${esc(homeDoc)}"></iframe></div></div>\n` +
   '<div class="stage"><div class="col"><div class="cap">Einstellungen → Darstellung</div>' +
   `<iframe class="settings" id="set" title="Einstellungen" srcdoc="${esc(setDoc)}"></iframe></div></div>\n` +
   BOTTOM

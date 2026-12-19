@@ -1,4 +1,5 @@
-// The greeting of an empty chat (setup/ui/hello.js, chatview.js): time of day, first name or none,
+// The greeting of an empty chat and of the window's start page (setup/ui/hello.js, hello.css,
+// chatview.js, app.js): time of day, first name or none,
 // a picture for every theme in the theme's colours, calm movement that stops with reduced motion.
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -21,6 +22,9 @@ test("the greeting follows the hour", () => {
   assert.equal(at(23), "Guten Abend, Anna")
   assert.equal(at(0), "Hallo, Anna")
   assert.equal(hello.greeting(9, "Anna").sub, "Womit kann ich helfen?")
+  // the start page: the same title, its own quiet line
+  assert.equal(hello.greeting(9, "Anna", "home").title, "Guten Morgen, Anna")
+  assert.equal(hello.greeting(9, "Anna", "home").sub, "Was nehmen wir uns heute vor?")
 })
 
 test("without a name (or with something that is no name) the greeting has none", () => {
@@ -47,7 +51,7 @@ test("every theme has its own picture, drawn only with the theme's tokens", () =
 })
 
 test("the picture moves slowly, only by transform and opacity, and not with reduced motion", () => {
-  const css = read("chatview.css")
+  const css = read("hello.css")
   const frames = [...css.matchAll(/@keyframes (ha-[a-z-]+) \{(.*)\}\s*$/gm)]
   assert.ok(frames.length >= 8)
   for (const [, name, body] of frames) {
@@ -57,7 +61,48 @@ test("the picture moves slowly, only by transform and opacity, and not with redu
   for (const m of css.matchAll(/animation: ha-[a-z-]+ ([\d.]+)s/g)) {
     assert.ok(+m[1] >= 6 && +m[1] <= 24, `too fast or slow: ${m[0]}`)
   }
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.cv-hello-art svg \*[^}]*animation: none/)
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.hello-art svg \*[^}]*animation: none/)
+  // the picture's rules once, in hello.css – not again in the pages' own styles
+  for (const f of ["chatview.css", "app.css"]) assert.doesNotMatch(read(f), /@keyframes ha-|\.ha-[a-z]/, f)
+  // the pages' own fade-in: transform and opacity, off with reduced motion
+  for (const [f, cls, name] of [["chatview.css", "cv-empty", "cv-hello-in"], ["app.css", "welcome", "welcome-in"]]) {
+    const c = read(f)
+    const body = new RegExp(`@keyframes ${name} \\{(.*)\\}\\s*$`, "m").exec(c)
+    assert.ok(body, `${f}: ${name}`)
+    assert.deepEqual([...body[1].matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]).filter((p) => p !== "transform" && p !== "opacity"), [], name)
+    assert.match(c, new RegExp(`@media \\(prefers-reduced-motion: reduce\\) \\{[^}]*\\.${cls}[^}]*animation: none`), f)
+  }
+})
+
+test("window and chat view load hello.css and hello.js", () => {
+  const idx = read("index.html"), cv = read("chatview.html")
+  for (const html of [idx, cv]) {
+    assert.ok(html.indexOf("themes.css") < html.indexOf("hello.css"), "hello.css after themes.css")
+  }
+  assert.ok(idx.indexOf("hello.js") > 0 && idx.indexOf("hello.js") < idx.indexOf("/app.js"), "hello.js before app.js")
+})
+
+test("the start page greets as the empty chat: picture of the theme, name of hello.go, folder, buttons, cards", () => {
+  const js = read("app.js")
+  const home = /function homePage\(\) \{([\s\S]*?)\n\}/.exec(js)[1]
+  assert.match(home, /h\.greeting\(new Date\(\)\.getHours\(\), helloState\.name, 'home'\)/)
+  assert.match(home, /h\.art\(lookNow\(\)\)/)
+  assert.match(home, /esc\(g\.title\)/)
+  assert.match(home, /Ordner: /)
+  assert.match(home, /data-act-new/)
+  assert.match(home, /data-act-dir/)
+  assert.match(home, /Automationen/)
+  assert.match(home, /Agenten/)
+  assert.doesNotMatch(home, /tile\(|Woran arbeiten|display_name/)
+  // the name from GET /api/hello (as the chat view), again when the router's person changes
+  assert.match(js, /api\('GET', 'hello'\)/)
+  assert.match(js, /frame\.contentWindow\.postMessage\(\{ brain: 'hello', name: helloState\.name \}/)
+  // a new theme draws the picture anew
+  assert.match(js, /attributeFilter: \['data-theme'\]/)
+  // the start page's styles use the greeting's tokens
+  const css = read("app.css")
+  const hello = /\.welcome-hello \{([^}]*)\}/.exec(css)[1]
+  for (const t of ["--font-hello", "--hello-size", "--hello-weight", "--hello-track", "--hello-color"]) assert.match(hello, new RegExp(`var\\(${t}\\)`))
 })
 
 test("the chat view shows the greeting only while the chat is empty and takes a later name", () => {

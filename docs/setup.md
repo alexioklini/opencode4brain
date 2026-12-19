@@ -1060,6 +1060,7 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   Im Ersatzdienst `tools/themes/server.mjs` heißt die Person »Anna« (`/__set?name=` ändert das,
   leerer Chat: `ses_empty`); das Mockup zeigt den leeren Chat als eigenes Bild. Tests:
   `test/hello.test.mjs`, `setup/hello_test.go`.
+- *Startseite (kein Chat offen):* begrüßt wie der leere Chat – dasselbe Bild des Themes, »Guten Morgen, Anna« (gleiche Regeln, Name aus `GET /api/hello`, gleiche Tokens), leiser »Was nehmen wir uns heute vor?«; darunter Ordner, »Neuer Chat«/»Anderer Ordner …« und die zwei Karten in den Farben des Themes (`homePage`/`drawHome` in `app.js`; Bild und Bewegung gemeinsam in `ui/hello.css`, ein Neuzeichnen lässt das laufende Bild stehen).
 - *Schriften:* freie Schriften (SIL OFL 1.1) liegen unverändert mit ihrer Lizenz in `ui/fonts/<familie>/`
   und werden in `ui/fonts.css` per `@font-face` erklärt: Inter, Source Serif 4, Newsreader,
   Instrument Sans, Figtree, Selawik, JetBrains Mono, Geist Mono, Cascadia Code (zusammen ~2 MB im
@@ -1074,8 +1075,8 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   Vorbildern gemessen; was dort nicht zu messen war (`--accent-soft`, `--hover`, `*-soft`, `--err`,
   `--info`, `--code-bg`), ist abgeleitet und vor dem Freigeben zu prüfen (Plan Schritt 5).
 - *Entwurf `themes-mockup.html` (Wurzel des Repos):* zeigt den echten Stand – Fenster, Chat-Ansicht
-  der leere Chat mit Begrüßung und die Karte »Darstellung« sind Abzüge der echten Seiten und werden mit den Dateien des Programms
-  gezeichnet (`setup/ui/themes.css`, `app.css`, `chatview.css`, `fonts.css` mit `fonts/`, relativ
+  der leere Chat mit Begrüßung, die Startseite und die Karte »Darstellung« sind Abzüge der echten Seiten und werden mit den Dateien des Programms
+  gezeichnet (`setup/ui/themes.css`, `hello.css`, `app.css`, `chatview.css`, `fonts.css` mit `fonts/`, relativ
   eingebunden; aus der Wurzel des Repos öffnen). Oben wählt eine Leiste Theme und Hell/Dunkel, ein
   Klick auf ein Vorschaubild geht auch. Ein geändertes Token gilt dort also sofort; ändert sich der
   Aufbau des Fensters, ist der Abzug neu zu machen.

@@ -167,7 +167,7 @@ function listen() {
   var source = new EventSource('/api/events?t=' + encodeURIComponent(TOKEN));
   source.onmessage = function (msg) {
     var ev = JSON.parse(msg.data);
-    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); cleanupNotice(ev.data && ev.data.agent); postHello(false); }
+    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); cleanupNotice(ev.data && ev.data.agent); loadHello(); }
     else if (ev.kind === 'line') { opLine(ev.data); }
     else if (ev.kind === 'progress') { opProgress(ev.data); }
     else if (ev.kind === 'op') { opState(ev.data); }
@@ -906,7 +906,7 @@ function drawPane() {
   else if (v.kind === 'papierkorb') { state.bin = null; $('main').innerHTML = binPage(); loadBin(); }
   else if (v.kind === 'neuigkeiten') { $('main').innerHTML = newsPage(); loadNews(); }
   else if (v.kind === 'archiv') { state.archived = null; $('main').innerHTML = archivePage(); loadArchive(); }
-  else { $('main').innerHTML = homePage(); bindPage(); }
+  else drawHome();
 }
 // Pages whose data came anew are drawn again (not the agent form being filled in).
 function redrawPage(kinds) {
@@ -922,17 +922,37 @@ function pageHead(title, sub, actions, lead) {
     (actions ? '<div class="page-actions">' + actions + '</div>' : '') + '</div>';
 }
 
+// The start page: the greeting of the empty chat (hello.js, hello.css) – the theme's picture,
+// »Guten Morgen, Anna« (the name of hello.go, as in the chat) and a quiet line –, then the folder,
+// the two buttons and two cards.
 function homePage() {
-  var s = state.status;
-  var who = s && s.user ? s.user.display_name.split(' ')[0] : '';
-  return '<div class="welcome"><div class="welcome-mark">' + tile('chat', 'brand') + '</div>' +
-    '<h1>' + (who ? 'Hallo ' + esc(who) + ', woran' : 'Woran') + ' arbeiten wir?</h1>' +
-    '<p class="lead">Ordner: <b>' + esc(shortPath(state.dir || state.home)) + '</b></p>' +
+  var h = window.brainHello, g = h.greeting(new Date().getHours(), helloState.name, 'home');
+  return '<div class="welcome"><div class="hello-art" aria-hidden="true" data-look="' + esc(lookNow()) + '">' + h.art(lookNow()) + '</div>' +
+    '<h1 class="welcome-hello">' + esc(g.title) + '</h1><p class="welcome-sub">' + esc(g.sub) + '</p>' +
+    '<p class="welcome-dir">Ordner: <b>' + esc(shortPath(state.dir || state.home)) + '</b></p>' +
     '<div class="welcome-actions"><button class="btn btn-primary btn-lg" data-act-new>' + icon('plus') + 'Neuer Chat</button>' +
     '<button class="btn btn-lg" data-act-dir>' + icon('folder') + 'Anderer Ordner …</button></div>' +
-    '<div class="welcome-hints"><div>' + tile('clock', 'violet') + '<span><b>Automationen</b> laufen nach Plan; jeder Lauf ist ein Chat.</span></div>' +
-    '<div>' + tile('spark', 'teal') + '<span><b>Agenten</b> erledigen eine Aufgabe nach einer kurzen Eingabe.</span></div></div></div>';
+    '<div class="welcome-hints"><div><span class="welcome-ic">' + icon('clock') + '</span><span><b>Automationen</b> laufen nach Plan; jeder Lauf ist ein Chat.</span></div>' +
+    '<div><span class="welcome-ic">' + icon('spark') + '</span><span><b>Agenten</b> erledigen eine Aufgabe nach einer kurzen Eingabe.</span></div></div></div>';
 }
+// drawn anew (a new state, the name, the agents loaded …): the picture moving already stays (as long as
+// the theme is the same), and the fade-in goes on where it was instead of starting again
+function drawHome() {
+  var main = $('main'), old = main.querySelector('.welcome'), oldArt = old && old.querySelector('.hello-art');
+  if (!old) drawHome.at = Date.now();
+  main.innerHTML = homePage();
+  var now = main.querySelector('.welcome'), art = now.querySelector('.hello-art');
+  if (old) now.style.animationDelay = -(Date.now() - (drawHome.at || 0)) + 'ms';
+  if (oldArt && oldArt.getAttribute('data-look') === art.getAttribute('data-look')) art.replaceWith(oldArt);
+  bindPage();
+}
+function redrawHome() { if (!$('main').classList.contains('hidden') && $('main').querySelector('.welcome')) drawHome(); }
+// a new hour (»Guten Tag« → »Guten Abend«) and a new theme (also one the service sends late)
+setInterval(function () {
+  var t = $('main').querySelector('.welcome-hello');
+  if (t && t.textContent !== window.brainHello.greeting(new Date().getHours(), helloState.name, 'home').title) redrawHome();
+}, 60000);
+if (window.MutationObserver) new MutationObserver(redrawHome).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 // ---- automations ---------------------------------------------------------------------------
 
@@ -1321,19 +1341,25 @@ function applyScheme() {
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyScheme);
 
-// ---- the greeting of an empty chat: the first name (hello.go), passed on to the chat view ---------
-// The page of the chat view has it already; asked again when the router's person changes (the status
-// came after the page) and for a frame opened anew.
-var helloFor = null;
-function postHello(force) {
-  var f = state.frame, frame = $('chat-frame');
-  if (!f || !f.base || !f.ready || !frame || !frame.contentWindow) return;
+// ---- the greeting: the first name (hello.go) for the start page and the chat view ----------------
+// Asked when the window starts and again when the router's person changes (the status came later);
+// the chat view's page has it already and gets it again for a frame opened anew.
+var helloState = { who: null, name: '', known: false };
+function loadHello() {
   var who = state.status && state.status.user ? state.status.user.display_name || '' : '';
-  if (!force && who === helloFor) return;
-  helloFor = who;
+  if (helloState.who === who) return;
+  helloState.who = who;
   api('GET', 'hello').then(function (r) {
-    if (frame.contentWindow) frame.contentWindow.postMessage({ brain: 'hello', name: (r && r.name) || '' }, f.base);
-  }).catch(function () { /* the page's name stays */ });
+    helloState.name = (r && r.name) || '';
+    helloState.known = true;
+    redrawHome();
+    postHello();
+  }).catch(function () { /* the name stays */ });
+}
+function postHello() {
+  var f = state.frame, frame = $('chat-frame');
+  if (!helloState.known || !f || !f.base || !f.ready || !frame || !frame.contentWindow) return;
+  frame.contentWindow.postMessage({ brain: 'hello', name: helloState.name }, f.base);
 }
 
 // ---- the theme: colours, fonts and the chat's shape (themes.css, themes.json, look.go) ---------
@@ -1498,7 +1524,7 @@ window.addEventListener('message', function (ev) {
     if (f.pending && isView('chat')) $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id, focus: true }, f.base);
     f.pending = '';
     applyScheme();
-    postHello(true);
+    postHello();
     // blocks of tasks known before the frame was there (sicherheit.js)
     if (typeof secState !== 'undefined') Object.keys(secState.blocked).forEach(secPostBlock);
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {
@@ -2736,7 +2762,7 @@ loadBoards();
 previewAtStart();
 loadMe();
 loadLooks();
-api('GET', 'status').then(function (s) { state.status = s; render(); cleanupNotice(s && s.agent); }).catch(function (e) {
+api('GET', 'status').then(function (s) { state.status = s; render(); cleanupNotice(s && s.agent); loadHello(); }).catch(function (e) {
   if (state.view.kind === 'settings' || state.view.kind === 'admin') $('main').innerHTML = '<div class="loading">' + esc(e.message) + '</div>';
 });
 document.addEventListener('keydown', function (ev) {

@@ -158,7 +158,7 @@
   // the first message (place)
   function helloHtml() {
     var h = window.brainHello, g = h.greeting(new Date().getHours(), CONF.name);
-    return '<div class="cv-empty"><div class="cv-hello-art" aria-hidden="true">' + h.art(document.documentElement.getAttribute('data-theme') || 'brain') + '</div>' +
+    return '<div class="cv-empty"><div class="hello-art" aria-hidden="true">' + h.art(document.documentElement.getAttribute('data-theme') || 'brain') + '</div>' +
       '<h1 class="cv-hello">' + esc(g.title) + '</h1><p class="cv-hello-sub">' + esc(g.sub) + '</p></div>';
   }
   // drawn again when the theme, the name or the time of day changes while it is shown

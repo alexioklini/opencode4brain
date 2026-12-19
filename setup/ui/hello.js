@@ -1,7 +1,8 @@
-/* The greeting of an empty chat (chatview.js): »Guten Morgen, Anna« with a calm picture of the theme.
+/* The greeting of an empty chat (chatview.js) and of the window's start page (app.js): »Guten Morgen,
+   Anna« with a calm picture of the theme.
    The first name comes from the service (hello.go: the router's person, else the computer's account);
    without one the greeting has no name. The pictures are drawn in the theme's colours (--hello-1,
-   --hello-2, --hello-glow in themes.css); chatview.css moves them slowly (transform and opacity only,
+   --hello-2, --hello-glow in themes.css); hello.css moves them slowly (transform and opacity only,
    still with »Bewegung reduzieren«). Also loaded by node for the tests (module.exports). */
 (function (root) {
   'use strict';
@@ -22,9 +23,10 @@
     if (!n || n.length > 40 || /[<>&"'`\/\\{}\[\]()@:;=|]/.test(n) || /\d/.test(n)) return '';
     return n;
   }
-  function greeting(hour, name) {
+  // place: 'home' for the window's start page (app.js), else the empty chat
+  function greeting(hour, name, place) {
     var n = cleanName(name);
-    return { title: daytime(hour) + (n ? ', ' + n : ''), sub: 'Womit kann ich helfen?' };
+    return { title: daytime(hour) + (n ? ', ' + n : ''), sub: place === 'home' ? 'Was nehmen wir uns heute vor?' : 'Womit kann ich helfen?' };
   }
 
   // ---- the pictures (viewBox 0 0 96 96) ----------------------------------------------------------

@@ -24,7 +24,7 @@ func TestChatViewPage(t *testing.T) {
 		p.ServeHTTP(w, r)
 		return w
 	}
-	for _, path := range []string{"/__brain/chat?session=ses_1", "/__brain/chatview.js", "/__brain/chatmd.js", "/__brain/hello.js", "/__brain/chatview.css"} {
+	for _, path := range []string{"/__brain/chat?session=ses_1", "/__brain/chatview.js", "/__brain/chatmd.js", "/__brain/hello.js", "/__brain/hello.css", "/__brain/chatview.css"} {
 		if w := get(path, false); w.Code != 403 {
 			t.Fatalf("%s without the cookie: %d", path, w.Code)
 		}
