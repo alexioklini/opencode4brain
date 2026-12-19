@@ -1232,6 +1232,8 @@
   listen();
   if (first) openSession(first);
   post({ brain: 'ready' });
+  // a click here closes a menu of the window (it does not see clicks in this frame)
+  document.addEventListener('mousedown', function () { post({ brain: 'pointer' }); }, true);
   setTimeout(function () { input.focus(); }, 0);
   // for measurements and tests: what is drawn (no content)
   window.brainChatStats = function () {

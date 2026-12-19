@@ -207,3 +207,11 @@ test("the name at the top leads to the start page", () => {
   assert.match(js, /b\.onclick = function \(\) \{ go\(\{ kind: 'home' \}\); \};/)
   assert.match(js, /ev\.key === 'Enter' \|\| ev\.key === ' '/)
 })
+
+test("a click into the chat frame closes a menu of the window", () => {
+  const app = fs.readFileSync(new URL("../setup/ui/app.js", import.meta.url), "utf8")
+  const cv = fs.readFileSync(new URL("../setup/ui/chatview.js", import.meta.url), "utf8")
+  assert.match(cv, /addEventListener\('mousedown', function \(\) \{ post\(\{ brain: 'pointer' \}\); \}, true\)/)
+  assert.match(app, /ev\.data\.brain === 'pointer'\) \{\n    closePopup\(\);/)
+  assert.match(app, /window\.addEventListener\('blur'/)
+})

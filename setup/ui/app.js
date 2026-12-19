@@ -682,6 +682,11 @@ document.addEventListener('keydown', function (ev) {
   if (m && !m.contains(document.activeElement)) popupKey(m, ev);
 });
 document.addEventListener('mousedown', function (ev) { if ($('popup') && !ev.target.closest('#popup')) closePopup(); });
+// A click into the chat (its own frame) does not reach this document: the frame says so
+// ({brain: 'pointer'}), and the window losing the focus to the frame closes the menu too.
+window.addEventListener('blur', function () {
+  setTimeout(function () { if ($('popup') && document.activeElement && document.activeElement.tagName === 'IFRAME') closePopup(); }, 0);
+});
 
 function newMenu(anchor) {
   var dirs = outsideFolders(), cur = state.dir || state.home;
@@ -1557,6 +1562,8 @@ window.addEventListener('message', function (ev) {
     postHello();
     // blocks of tasks known before the frame was there (sicherheit.js)
     if (typeof secState !== 'undefined') Object.keys(secState.blocked).forEach(secPostBlock);
+  } else if (ev.data.brain === 'pointer') {
+    closePopup();
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {
     // a link in the chat: to the system (the window itself opens no new windows); a mail or
     // appointment (brain-mail:) opens in the mail program and says why when it cannot
