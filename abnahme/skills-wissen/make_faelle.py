@@ -1,5 +1,6 @@
 """Writes faelle.json: every bank case once with Rhapsody 4.1 and once with Canto 4 (same text, same
-checks), so both models always get the same cases – as window cases (abnahme-gui types and clicks;
+checks), so both models always get the same cases; since 19.12.2026 also with Lyric 4, Saga 3.5 and
+Ballad 4 for the model comparison (not in the short acceptance) – as window cases (abnahme-gui types and clicks;
 the guest judges the chat, p_chat). Change the cases here, then run it:
 
     python3 make_faelle.py
@@ -126,7 +127,9 @@ case("kombi-excel-infografik", "Office-Dateien + Infografik: Festgeldzinsen als 
 # TAMBAS (tambas-ohne-zugang, tambas-keine-verbindung, tambas-zugang): since 12.12.2026 in the area
 # »tambas« (abnahme/tambas/make_faelle.py), next to the cases of the connector TAMBAS.
 
-M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4")]
+M = [("rhapsody-4.1", "rhapsody", "Rhapsody 4.1"), ("canto-4", "canto", "Canto 4"),
+     # model comparison (19.12.2026): only extra cases of the measurement series, never in »kurz«
+     ("lyric-4", "lyric", "Lyric 4"), ("saga-3.5", "saga", "Saga 3.5"), ("ballad-4", "ballad", "Ballad 4")]
 # What the bar above the chat shows (setup/ui: »Skills in diesem Chat«, »Wissen in diesem Chat«)
 SKILL_TITLE = {"make-it-click": "Erklären", "office-create": "Dokumente gestalten", "office-files": "Office-Dateien",
                "infografik": "Infografik", "tambas": "TAMBAS"}

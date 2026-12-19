@@ -5,7 +5,7 @@ switching skills and collections on and off works at the start of a chat and wit
 
 Every case is one chat, described in faelle.json (args) and run by c_chat:
 
-  modell       canto-4 | rhapsody-4.1 (the chat is created with it; every answer must come from it)
+  modell       canto-4 | rhapsody-4.1 | lyric-4 | saga-3.5 | ballad-4 (the chat is created with it; every answer must come from it)
   start        what the chat has before the first message: {"wissen": [..], "skills_aus": [..],
                "skills_an": [..]} – collections are on-demand, so a chat has none unless set here
   stufen       skill levels for the case ({"make-it-click": "ask"}), put back afterwards
@@ -64,7 +64,7 @@ ASK_SKILLS = ("infografik",)
 # Made-up access data of the TAMBAS cases: a server that does not exist (.invalid never resolves)
 TAMBAS_ACCESS = {"TAMBAS_HOST": "abn-sql.invalid", "TAMBAS_DATABASE": "inbound", "TAMBAS_LINKED": "abn_linked",
                  "TAMBAS_USER": "abnahme", "TAMBAS_PASSWORD": "Erfunden-123"}
-MODELS = {"canto-4": "Canto 4", "rhapsody-4.1": "Rhapsody 4.1"}
+MODELS = {"canto-4": "Canto 4", "rhapsody-4.1": "Rhapsody 4.1", "lyric-4": "Lyric 4", "saga-3.5": "Saga 3.5", "ballad-4": "Ballad 4"}
 FEHLVERSUCHE_MAX = 1
 # A shell command that failed although its exit code is 0 (a pipe into head, tail, grep).
 FAILED_OUTPUT = re.compile(r"No such file or directory|command not found|is not recognized as|can't open file|"
