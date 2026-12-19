@@ -167,7 +167,7 @@ function listen() {
   var source = new EventSource('/api/events?t=' + encodeURIComponent(TOKEN));
   source.onmessage = function (msg) {
     var ev = JSON.parse(msg.data);
-    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); cleanupNotice(ev.data && ev.data.agent); }
+    if (ev.kind === 'status') { state.status = ev.data; if (!$('overlay').classList.contains('open-op')) render(); cleanupNotice(ev.data && ev.data.agent); postHello(false); }
     else if (ev.kind === 'line') { opLine(ev.data); }
     else if (ev.kind === 'progress') { opProgress(ev.data); }
     else if (ev.kind === 'op') { opState(ev.data); }
@@ -1321,6 +1321,21 @@ function applyScheme() {
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyScheme);
 
+// ---- the greeting of an empty chat: the first name (hello.go), passed on to the chat view ---------
+// The page of the chat view has it already; asked again when the router's person changes (the status
+// came after the page) and for a frame opened anew.
+var helloFor = null;
+function postHello(force) {
+  var f = state.frame, frame = $('chat-frame');
+  if (!f || !f.base || !f.ready || !frame || !frame.contentWindow) return;
+  var who = state.status && state.status.user ? state.status.user.display_name || '' : '';
+  if (!force && who === helloFor) return;
+  helloFor = who;
+  api('GET', 'hello').then(function (r) {
+    if (frame.contentWindow) frame.contentWindow.postMessage({ brain: 'hello', name: (r && r.name) || '' }, f.base);
+  }).catch(function () { /* the page's name stays */ });
+}
+
 // ---- the theme: colours, fonts and the chat's shape (themes.css, themes.json, look.go) ---------
 // Each theme is a block of tokens in themes.css, chosen by data-theme on <html> – here, in the chat
 // view (passed on with {brain: 'scheme', theme}) and in the preview pictures below.
@@ -1483,6 +1498,7 @@ window.addEventListener('message', function (ev) {
     if (f.pending && isView('chat')) $('chat-frame').contentWindow.postMessage({ brain: 'open', session: state.view.id, focus: true }, f.base);
     f.pending = '';
     applyScheme();
+    postHello(true);
     // blocks of tasks known before the frame was there (sicherheit.js)
     if (typeof secState !== 'undefined') Object.keys(secState.blocked).forEach(secPostBlock);
   } else if (ev.data.brain === 'link' && typeof ev.data.url === 'string') {

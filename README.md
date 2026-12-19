@@ -7,6 +7,9 @@ put to the user, who says **mask**, **mask in this chat only** or **false positi
 answer is remembered. It works in the opencode **terminal UI (CLI)** and in the chat of the
 **Brain-Agent app** (setup/). opencode's desktop app is no longer supported (since plugin 0.33.0 /
 brain-setup 0.36.0 with opencode 2.6.4). No opencode fork is needed.
+The app comes in eight themes (Einstellungen → Darstellung); an empty chat greets the person by
+first name and time of day (»Guten Morgen, Anna«) with a calm, slowly moving picture of the theme
+(details: [docs/setup.md](docs/setup.md), »Themes«).
 
 The router is no longer involved in PII: detection, placeholders and decisions live in the
 [PII vault](pii-vault/README.md), a small service built on Microsoft Presidio. It runs on a

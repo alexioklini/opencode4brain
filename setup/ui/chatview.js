@@ -147,10 +147,37 @@
     list.appendChild(frag);
     $('cv-more').textContent = S.cursor ? '' : (S.order.length ? '' : '');
     if (!S.order.some(function (id) { return shown(S.msgs[id]); })) {
-      list.innerHTML = '<div class="cv-empty">Womit kann ich helfen?</div>';
+      list.innerHTML = helloHtml();
+      // nothing to scroll to (the arrow stayed from a long chat scrolled up before)
+      $('cv-down').classList.remove('on');
     }
     closeEarlierThinking();
   }
+
+  // the greeting of an empty chat (hello.js): »Guten Morgen, Anna«, the theme's picture; gone with
+  // the first message (place)
+  function helloHtml() {
+    var h = window.brainHello, g = h.greeting(new Date().getHours(), CONF.name);
+    return '<div class="cv-empty"><div class="cv-hello-art" aria-hidden="true">' + h.art(document.documentElement.getAttribute('data-theme') || 'brain') + '</div>' +
+      '<h1 class="cv-hello">' + esc(g.title) + '</h1><p class="cv-hello-sub">' + esc(g.sub) + '</p></div>';
+  }
+  // drawn again when the theme, the name or the time of day changes while it is shown
+  function redrawHello() {
+    var empty = $('cv-list').querySelector('.cv-empty');
+    if (!empty) return;
+    var fresh = document.createElement('div');
+    fresh.innerHTML = helloHtml();
+    var next = fresh.firstChild;
+    // the same text: only the picture anew (no fade-in again)
+    if (empty.querySelector('.cv-hello').textContent === next.querySelector('.cv-hello').textContent) {
+      next.style.animation = 'none';
+    }
+    empty.replaceWith(next);
+  }
+  setInterval(function () {
+    var t = document.querySelector('.cv-empty .cv-hello'), g = window.brainHello.greeting(new Date().getHours(), CONF.name);
+    if (t && t.textContent !== g.title) redrawHello();
+  }, 60000);
 
   function msgEl(m) {
     var el = document.createElement('div');
@@ -1166,7 +1193,11 @@
     document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
   }
   // the theme (themes.css): as the window has it
-  function applyLook(t) { if (/^[a-z0-9-]{1,40}$/.test(String(t || ''))) document.documentElement.setAttribute('data-theme', t); }
+  function applyLook(t) {
+    if (!/^[a-z0-9-]{1,40}$/.test(String(t || '')) || document.documentElement.getAttribute('data-theme') === t) return;
+    document.documentElement.setAttribute('data-theme', t);
+    redrawHello();
+  }
   // the keys shown on the send button in themes with a key cap: »⌘↵« on a Mac, »Strg ↵« else (chatview.css)
   if (/Mac/.test(navigator.platform || navigator.userAgent || '')) document.documentElement.setAttribute('data-os', 'mac');
   if (window.matchMedia) {
@@ -1178,7 +1209,10 @@
     var d = ev.data;
     if (d.brain === 'open' && d.session) { openSession(String(d.session)); if (d.focus) input.focus(); }
     else if (d.brain === 'scheme' && /^(system|light|dark|auto)$/.test(d.scheme)) { CONF.scheme = d.scheme === 'system' ? 'auto' : d.scheme; applyScheme(CONF.scheme); if (d.theme) applyLook(d.theme); }
-    else if (d.brain === 'thinking') {
+    else if (d.brain === 'hello' && typeof d.name === 'string') {
+      // the first name for the greeting (hello.go), when the window learns it after the page
+      if (d.name !== (CONF.name || '')) { CONF.name = d.name; redrawHello(); }
+    } else if (d.brain === 'thinking') {
       thinking = d.show ? (d.current ? 'current' : 'show') : 'hide';
       userOpen = {};
       Array.prototype.forEach.call(document.querySelectorAll('.cv-think'), function (el) {

@@ -1027,11 +1027,39 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   Kürzel (`--send-keys: var(--keys)`, `--send-w`, `--send-h`, `--send-pad`, `--send-icon`; »⌘↵« auf
   dem Mac, sonst »Strg ↵«, die Chat-Ansicht setzt dafür `data-os="mac"`; beim Anhalten bleibt das
   Quadrat); Links mit Unterstrich (`--link-line`); Antwortschrift und -größe (`--font-answer`,
-  `--answer-size`); Begrüßung (`--font-hello`, `--hello-size`, `--hello-color`, `--hello-mark`);
+  `--answer-size`); Begrüßung (`--font-hello`, `--hello-size`, `--hello-weight`, `--hello-track`,
+  `--hello-color`, Farben des Bildes `--hello-1`, `--hello-2`, `--hello-glow`);
   Dichte (`--list-pad`, `--list-min` für die Zeilen der Seitenleiste, `--msg-gap` zwischen
   Nachrichten); Breiten (`--chat-width`, `--side-w` – so breit, dass »Stand … · Beta« neben
   »Brain-Agent« ganz passt, bei Inter mindestens 254 px).
 - *Auswahl-Raster:* vier Vorschaubilder je Zeile (bei acht Themes zwei Zeilen).
+- *Begrüßung im leeren Chat:* statt des grauen »Womit kann ich helfen?« in Georgia zeigt ein leerer
+  Chat ein Bild des Themes, darunter »Guten Morgen, Anna« (5–11 Uhr), »Guten Tag« (11–17),
+  »Guten Abend« (17–24), nachts »Hallo« (»Gute Nacht« verabschiedet), und leiser »Womit kann ich
+  helfen?«. Schrift, Größe, Gewicht und Farbe kommen aus den Tokens des Themes (Brain: Systemschrift
+  halbfett in Textfarbe, Warm: Source Serif 4, Petrol: Newsreader, Rund: Figtree, Klar/Violett/
+  Graphit: Inter, Fluent: Segoe UI Variable Display bzw. Selawik). Die Bilder (`ui/hello.js`, SVG im
+  Programm, ohne Dateien von außen) je Theme: Brain das Funkeln des App-Symbols (großer Stern atmet,
+  kleiner funkelt, Blau→Violett), Warm eine aufgehende Sonne über dem Horizont, Klar ein Punkt auf
+  einer Umlaufbahn um einen atmenden Kern, Fluent drei ineinander gedrehte weiche Ebenen, Violett ein
+  geschliffener Edelstein, dessen Facetten nacheinander aufleuchten, Petrol Wellen in einem runden
+  Fenster, Rund schwebende Kreise, Graphit ein Punktraster, über das diagonal ein Licht läuft. Keine
+  Marken oder Logos der Vorbilder. Bewegt wird nur `transform`/`opacity`, ruhig (6–24 s je Umlauf);
+  mit »Bewegung reduzieren« steht alles still. Feste Größe (88 px), also kein Springen; das Bild
+  wechselt mit dem Theme, die Begrüßung mit der Tageszeit (Prüfung jede Minute). Mit der ersten
+  Nachricht ist alles weg (`place` in `chatview.js`); Eingabe, Menüs und Ziehen von Dateien bleiben
+  unberührt.
+  Der **Vorname** (`hello.go`): die Person, die der LLM-Router zum Schlüssel des Geräts kennt
+  (`status.user.display_name`, wenn sie mehr als der Login ist), sonst der volle Name des
+  Benutzerkontos (macOS »Vollständiger Name« über `user.Current`/`id -F`, Windows der Anzeigename;
+  einmal je Start, höchstens 3 s). Es zählt nur das erste Wort, wenn es wie ein Vorname aussieht
+  (»Anna«, »Zoë«, »Jean-Luc«; »Muster, Anna« → »Anna«; kein Login wie »amuster« oder »MPyzel«),
+  sonst eine Begrüßung ohne Namen. Die Seite der Chat-Ansicht bekommt ihn in `BRAIN_CHAT.name`;
+  kommt der Status später, holt das Fenster `GET /api/hello` → `{name}` und schickt
+  `{brain: 'hello', name}`. Der Name steht nur im Fenster: nicht im Status, den der Router bekommt.
+  Im Ersatzdienst `tools/themes/server.mjs` heißt die Person »Anna« (`/__set?name=` ändert das,
+  leerer Chat: `ses_empty`); das Mockup zeigt den leeren Chat als eigenes Bild. Tests:
+  `test/hello.test.mjs`, `setup/hello_test.go`.
 - *Schriften:* freie Schriften (SIL OFL 1.1) liegen unverändert mit ihrer Lizenz in `ui/fonts/<familie>/`
   und werden in `ui/fonts.css` per `@font-face` erklärt: Inter, Source Serif 4, Newsreader,
   Instrument Sans, Figtree, Selawik, JetBrains Mono, Geist Mono, Cascadia Code (zusammen ~2 MB im
@@ -1046,7 +1074,7 @@ die JS-Dateien und `board.css` (Plugin opencode-ansichten, mit Rückfallwerten) 
   Vorbildern gemessen; was dort nicht zu messen war (`--accent-soft`, `--hover`, `*-soft`, `--err`,
   `--info`, `--code-bg`), ist abgeleitet und vor dem Freigeben zu prüfen (Plan Schritt 5).
 - *Entwurf `themes-mockup.html` (Wurzel des Repos):* zeigt den echten Stand – Fenster, Chat-Ansicht
-  und die Karte »Darstellung« sind Abzüge der echten Seiten und werden mit den Dateien des Programms
+  der leere Chat mit Begrüßung und die Karte »Darstellung« sind Abzüge der echten Seiten und werden mit den Dateien des Programms
   gezeichnet (`setup/ui/themes.css`, `app.css`, `chatview.css`, `fonts.css` mit `fonts/`, relativ
   eingebunden; aus der Wurzel des Repos öffnen). Oben wählt eine Leiste Theme und Hell/Dunkel, ein
   Klick auf ein Vorschaubild geht auch. Ein geändertes Token gilt dort also sofort; ändert sich der

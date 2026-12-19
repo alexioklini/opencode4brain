@@ -3,7 +3,8 @@
 // Only on 127.0.0.1, nothing is written.
 //
 //   node server.mjs [port]      then open http://127.0.0.1:<port>/
-//   /__set?scheme=light|dark&look=<theme>&short=1   switches light/dark, the theme and a shorter chat
+//   /__set?scheme=light|dark&look=<theme>&short=1&name=Anna   switches light/dark, the theme, a shorter
+//   chat and the first name of the greeting (empty: none); the empty chat is ses_empty
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -42,7 +43,7 @@ const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht ei
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
-  const st = { short: false, scheme: "light", look: "", statusEvery: 5000, postDelay: 0, got: [], posts: [] }
+  const st = { short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, got: [], posts: [] }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -59,6 +60,7 @@ export function start(ui, port = 0) {
     chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({}), cleanup: () => ({ period: "30d", source: "manifest" }),
+    hello: () => ({ name: st.name }),
     look: () => ({ look: look(), preset: "brain", own: !!st.look, themes: JSON.parse(readFileSync(path.join(ui, "themes.json"), "utf8")) }),
   }
   const server = http.createServer((req, res) => {
@@ -70,6 +72,7 @@ export function start(ui, port = 0) {
         st.short = u.searchParams.get("short") === "1"
         st.scheme = u.searchParams.get("scheme") || st.scheme
         if (u.searchParams.has("look")) st.look = u.searchParams.get("look")
+        if (u.searchParams.has("name")) st.name = u.searchParams.get("name")
         return json(res, { ok: true })
       }
       if (p === "/") {
@@ -79,7 +82,7 @@ export function start(ui, port = 0) {
       if (p.startsWith("/static/")) return file(res, p.slice(8))
       if (p === "/__brain/enter") { res.writeHead(302, { Location: u.searchParams.get("to") || "/" }); return res.end() }
       if (p === "/__brain/chat") {
-        const conf = { parent: base, order: [], thinking: "current", scheme: st.scheme, look: look() }
+        const conf = { parent: base, order: [], thinking: "current", scheme: st.scheme, look: look(), name: st.name }
         const h = readFileSync(path.join(ui, "chatview.html"), "utf8").replaceAll("{{CONFIG}}", JSON.stringify(conf)).replaceAll("{{SCHEME}}", st.scheme).replaceAll("{{LOOK}}", look())
         return send(res, 200, "text/html", h)
       }
@@ -141,6 +144,7 @@ export function start(ui, port = 0) {
     resolve({
       port: got,
       set: (o) => {
+        if ("name" in o) st.name = o.name
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },

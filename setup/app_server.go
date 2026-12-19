@@ -514,6 +514,9 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 		case "chat/titles":
 			// Titles of chats for the remembered PII decisions (ui/pii.js): ids separated by commas.
 			answer(w, 200, map[string]any{"titles": a.base.chatTitles(strings.Split(r.URL.Query().Get("ids"), ","))})
+		case "hello":
+			// The first name the empty chat greets with (hello.go): "" = without.
+			answer(w, 200, map[string]string{"name": a.helloName()})
 		case "look":
 			// The theme (look.go): the one shown, the preset, whether it is the own choice, the list.
 			answer(w, 200, a.lookView())

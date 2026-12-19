@@ -105,7 +105,7 @@ func (p *chatProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// the app's own chat view (chat_frontend.go)
 		p.chatPage(w, r)
 		return
-	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js", "/__brain/themes.css", "/__brain/fonts.css":
+	case "/__brain/chatview.js", "/__brain/chatview.css", "/__brain/chatmd.js", "/__brain/hello.js", "/__brain/themes.css", "/__brain/fonts.css":
 		p.chatAsset(w, r)
 		return
 	case "/__brain/board.js", "/__brain/board.css":

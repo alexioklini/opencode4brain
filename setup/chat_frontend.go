@@ -69,6 +69,8 @@ func (p *chatProxy) chatPage(w http.ResponseWriter, r *http.Request) {
 		"thinking": set.thinkingMode(),
 		"scheme":   scheme,
 		"look":     p.a.look(),
+		// the first name the empty chat greets with (hello.go); "" = without
+		"name": p.a.helloName(),
 	})
 	// </script> cannot occur in JSON from json.Marshal (it writes < as <)
 	data = bytes.ReplaceAll(data, []byte("{{CONFIG}}"), conf)

@@ -10,8 +10,70 @@ button { font: inherit; color: inherit; }
 .cv-col { max-width: var(--chat-width); margin: 0 auto; padding: 18px 24px 24px; }
 .cv-title { font-size: 13px; color: var(--muted); padding: 2px 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-more { text-align: center; color: var(--muted); font-size: 12.5px; padding: 8px 0 14px; min-height: 1px; }
-.cv-empty { text-align: center; color: var(--hello-color); padding: 22vh 0 0; font-size: var(--hello-size); font-family: var(--font-hello); }
-.cv-empty::before { content: var(--hello-mark); color: var(--accent); }
+
+/* the greeting of an empty chat (hello.js): picture, »Guten Morgen, Anna«, a quiet second line. The
+   picture has a fixed size (no shift when it is drawn) and moves only by transform and opacity, slowly
+   (6–13 s), and not at all with »Bewegung reduzieren«. */
+.cv-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 16vh 0 0; animation: cv-hello-in .8s ease-out both; }
+.cv-hello-art { width: 88px; height: 88px; margin: 0 0 20px; flex: none; }
+.cv-hello-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cv-hello { margin: 0; font-family: var(--font-hello); font-size: var(--hello-size); font-weight: var(--hello-weight); letter-spacing: var(--hello-track); line-height: 1.2; color: var(--hello-color); overflow-wrap: anywhere; }
+.cv-hello-sub { margin: 10px 0 0; font-size: 15.5px; color: var(--muted); }
+@keyframes cv-hello-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* the picture's colours */
+.cv-hello-art .ha-s1 { stop-color: var(--hello-1); }
+.cv-hello-art .ha-s2 { stop-color: var(--hello-2); }
+.cv-hello-art .ha-s-glow { stop-color: var(--hello-glow); }
+.cv-hello-art .ha-s-end { stop-opacity: 0; }
+.cv-hello-art .ha-c1 { fill: var(--hello-1); }
+.cv-hello-art .ha-c2 { fill: var(--hello-2); }
+.cv-hello-art .ha-l1, .cv-hello-art .ha-l2 { fill: none; stroke-width: 3; stroke-linecap: round; }
+.cv-hello-art .ha-l1 { stroke: var(--hello-1); }
+.cv-hello-art .ha-l2 { stroke: var(--hello-2); }
+.cv-hello-art .ha-ring { stroke-width: 1.5; opacity: .55; }
+.cv-hello-art .ha-dash { stroke-width: 1.5; stroke-dasharray: 2 5; opacity: .7; }
+.cv-hello-art .ha-faint { opacity: .45; }
+.cv-hello-art .ha-soft { opacity: .8; }
+.cv-hello-art .ha-mid { opacity: .6; }
+/* the movements: each part around its own centre, groups around the picture's */
+.cv-hello-art svg * { transform-box: fill-box; transform-origin: center; }
+.cv-hello-art .ha-orbit, .cv-hello-art .ha-sway, .cv-hello-art .ha-spin-back, .cv-hello-art .ha-rays { transform-box: view-box; transform-origin: 48px 48px; }
+.cv-hello-art .ha-rays { transform-origin: 48px 60px; }
+/* a group turned by its own transform attribute (Fluent's layers) keeps SVG's pivot */
+.cv-hello-art g[transform] { transform-box: view-box; transform-origin: 0 0; }
+.cv-hello-art .ha-glow { animation: ha-glow 9s ease-in-out infinite; }
+.cv-hello-art .ha-breathe { animation: ha-breathe 8s ease-in-out infinite; }
+.cv-hello-art .ha-twinkle { animation: ha-twinkle 6s ease-in-out infinite; }
+.cv-hello-art .ha-rise { animation: ha-rise 10s ease-in-out infinite; }
+.cv-hello-art .ha-rays { animation: ha-rays 10s ease-in-out infinite; }
+.cv-hello-art .ha-orbit { animation: ha-spin 12s linear infinite; }
+.cv-hello-art .ha-spin-back { animation: ha-spin 24s linear infinite reverse; }
+.cv-hello-art .ha-sway { animation: ha-sway 12s ease-in-out infinite; }
+.cv-hello-art .ha-layer { opacity: .55; animation: ha-layer 9s ease-in-out infinite; }
+.cv-hello-art .ha-facet { animation: ha-facet 7.2s ease-in-out infinite; }
+.cv-hello-art .ha-wave { animation: ha-wave 10s linear infinite; }
+.cv-hello-art .ha-float-a { animation: ha-float-a 9s ease-in-out infinite; }
+.cv-hello-art .ha-float-b { animation: ha-float-b 7s ease-in-out infinite; }
+.cv-hello-art .ha-float-c { animation: ha-float-c 11s ease-in-out infinite; }
+.cv-hello-art .ha-dot { opacity: 0; animation: ha-dot 8s ease-in-out infinite; }
+@keyframes ha-glow { 0%, 100% { opacity: .65; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes ha-breathe { 0%, 100% { transform: scale(.95); } 50% { transform: scale(1.04); } }
+@keyframes ha-twinkle { 0%, 100% { opacity: .35; transform: scale(.78) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(18deg); } }
+@keyframes ha-rise { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-3px); } }
+@keyframes ha-rays { 0%, 100% { opacity: .45; transform: scale(.96); } 50% { opacity: .95; transform: scale(1.03); } }
+@keyframes ha-spin { to { transform: rotate(360deg); } }
+@keyframes ha-sway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes ha-layer { 0%, 100% { opacity: .5; transform: scale(.96); } 50% { opacity: .75; transform: scale(1.02); } }
+@keyframes ha-facet { 0%, 100% { opacity: .55; } 12% { opacity: 1; } 30% { opacity: .55; } }
+@keyframes ha-wave { from { transform: translateX(0); } to { transform: translateX(-24px); } }
+@keyframes ha-float-a { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(1.5px, -3px); } }
+@keyframes ha-float-b { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-2.5px, 2.5px); } }
+@keyframes ha-float-c { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(2px, 2px); } }
+@keyframes ha-dot { 0%, 100% { opacity: 0; } 8% { opacity: 1; } 20% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cv-empty, .cv-hello-art svg * { animation: none !important; }
+  .cv-hello-art .ha-dot { opacity: 0; }
+}
 
 /* one message: kept out of layout work while far away (virtualised by chatview.js as well) */
 .cv-msg { margin: 0 0 var(--msg-gap); content-visibility: auto; contain-intrinsic-size: auto 120px; }
