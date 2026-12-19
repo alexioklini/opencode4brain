@@ -414,6 +414,24 @@ button.hist-row:hover { background: var(--soft); }
 .popup button[disabled] { opacity: .45; cursor: default; }
 .popup button[disabled]:hover { background: transparent; }
 .popup button.danger, .popup button.danger .i { color: var(--err); }
+.popup button.muted span:not(.i), .popup button.muted .i { color: var(--muted); }
+.popup-note { font-style: normal; font-size: 11.5px; color: var(--muted); flex: none; }
+/* a row with »⋯« at its end (popup(), item.more): the »⋯« shows on hover and focus, always on touch screens */
+.popup-row { display: flex; align-items: center; gap: 2px; border-radius: 7px; }
+.popup-row:hover { background: var(--hover); }
+.popup-row > button[data-i] { flex: 1; min-width: 0; }
+.popup-row > button[data-i]:hover { background: transparent; }
+.popup .popup-more { flex: none; width: 28px; height: 28px; padding: 0; justify-content: center; opacity: 0; }
+.popup .popup-more .i { width: 15px; height: 15px; }
+.popup .popup-more:hover { background: var(--soft); }
+.popup-row:hover .popup-more, .popup-row:focus-within .popup-more { opacity: 1; }
+@media (hover: none) { .popup .popup-more { opacity: 1; } }
+.popup button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+/* a switch in a menu (item.toggle) */
+.popup-switch { flex: none; position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--muted); transition: background .15s; }
+.popup-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--card); transition: left .15s; }
+.popup-switch.on { background: var(--brand); }
+.popup-switch.on::after { left: 13px; background: var(--on-brand); }
 .popup-sep { border-top: 1px solid var(--line); margin: 5px 4px; }
 .popup-head { font-size: 11px; font-weight: 600; color: var(--muted);  letter-spacing: .05em; padding: 6px 9px 3px; }
 

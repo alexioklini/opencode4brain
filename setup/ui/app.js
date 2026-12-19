@@ -601,28 +601,59 @@ function bindSide() {
 
 // ---- small menus ----------------------------------------------------------------------------
 
-// popup shows a menu below the button: [{label, icon, act, check, sep, danger}].
+// popup shows a menu below the button: [{label, icon, act, check, sep, head, danger, disabled,
+// muted, note (a short word at the end), toggle + on (a switch), more: [items]}]. An item with
+// `more` gets a »⋯« at the end of its row (on hover and focus, always on touch screens): it opens
+// those items in place of the menu, a click on the row itself still does `act`.
 function popup(anchor, items) {
+  // from inside a menu (its »⋯«) by keyboard: the new menu takes the focus
+  var keyboard = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#popup'));
+  var r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : null;
   closePopup();
   // the folder button above the chat is drawn anew while a dialog is open (the folder dialog):
   // the menu goes to the button as it is now, not to the top left (mac-test, Beta 185)
-  if (anchor && !anchor.isConnected && anchor.id && $(anchor.id)) anchor = $(anchor.id);
+  if (!r) {
+    if (anchor && !anchor.isConnected && anchor.id && $(anchor.id)) anchor = $(anchor.id);
+    r = anchor.getBoundingClientRect();
+  }
   var m = document.createElement('div');
   m.className = 'popup';
   m.id = 'popup';
+  m.setAttribute('role', 'menu');
   m.innerHTML = items.map(function (x, i) {
     if (x.sep) return '<div class="popup-sep"></div>';
     if (x.head) return '<div class="popup-head">' + esc(x.head) + '</div>';
-    return '<button data-i="' + i + '"' + (x.danger ? ' class="danger"' : '') + (x.disabled ? ' disabled' : '') + '>' + (x.icon ? icon(x.icon) : '<span class="i"></span>') +
-      '<span>' + esc(x.label) + '</span>' + (x.check ? icon('check') : '') + '</button>';
+    var cls = (x.danger ? ' danger' : '') + (x.muted ? ' muted' : '');
+    var b = '<button data-i="' + i + '"' + (cls ? ' class="' + cls.slice(1) + '"' : '') + (x.disabled ? ' disabled' : '') +
+      (x.toggle ? ' role="menuitemcheckbox" aria-checked="' + (x.on ? 'true' : 'false') + '"' : ' role="menuitem"') + '>' +
+      (x.icon ? icon(x.icon) : '<span class="i"></span>') + '<span>' + esc(x.label) + '</span>' +
+      (x.note ? '<em class="popup-note">' + esc(x.note) + '</em>' : '') + (x.check ? icon('check') : '') +
+      (x.toggle ? '<i class="popup-switch' + (x.on ? ' on' : '') + '"></i>' : '') + '</button>';
+    if (!x.more) return b;
+    return '<div class="popup-row' + (x.muted ? ' muted' : '') + '" title="' + esc(x.label) + '">' + b + '<button class="popup-more" data-more="' + i +
+      '" title="Mehr" aria-label="Mehr zu ' + esc(x.label) + '" aria-haspopup="menu">' + icon('more') + '</button></div>';
   }).join('');
   document.body.appendChild(m);
-  var r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  var w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
   m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
   m.querySelectorAll('[data-i]').forEach(function (b) {
     b.onclick = function () { if (items[+b.dataset.i].disabled) return; closePopup(); items[+b.dataset.i].act(); };
   });
+  m.querySelectorAll('[data-more]').forEach(function (b) {
+    b.onclick = function (ev) { ev.stopPropagation(); popup(b.parentNode, items[+b.dataset.more].more); };
+  });
+  // up and down go through the entries
+  m.onkeydown = function (ev) {
+    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+    var all = Array.prototype.filter.call(m.querySelectorAll('button'), function (b) { return !b.disabled; });
+    var at = all.indexOf(document.activeElement);
+    ev.preventDefault();
+    if (!all.length) return;
+    var down = ev.key === 'ArrowDown';
+    all[at < 0 ? (down ? 0 : all.length - 1) : (at + (down ? 1 : all.length - 1)) % all.length].focus();
+  };
+  if (keyboard) { var first = m.querySelector('[data-i]:not([disabled])'); if (first) first.focus(); }
 }
 function closePopup() { var m = $('popup'); if (m) m.remove(); }
 document.addEventListener('mousedown', function (ev) { if ($('popup') && !ev.target.closest('#popup')) closePopup(); });
@@ -1156,7 +1187,9 @@ function chatFolderMenu(anchor, c) {
   // a new chat starts, not a place) and no other chat's own folder
   var cur = c.directory || state.home;
   var dirs = outsideFolders().filter(function (d) { return d !== cur; });
-  if (cur && cur !== state.home) dirs.unshift(cur);
+  // the chat's own folder is always the first row (also the personal folder of an older chat: the
+  // row's »⋯« opens it)
+  if (cur) dirs.unshift(cur);
   var move = function (d) {
     if (d === cur) return;
     api('POST', 'chat/move', { id: c.id, dir: d }).then(function () {
@@ -1166,19 +1199,28 @@ function chatFolderMenu(anchor, c) {
       loadChats();
     }).catch(function (e) { toast(e.message); });
   };
+  var show = function (d) {
+    if (d === cur) { chatCall('folder', c); return; }
+    api('POST', 'chat/folders', { id: c.id, dir: d, open: true }).catch(function (e) { toast(e.message); });
+  };
   var items = [{ head: 'Ordner des Chats' }].concat(dirs.slice(0, 9).map(function (d) {
-    return { label: shortPath(d), icon: 'folder', check: d === cur, act: function () { move(d); } };
+    var label = d === state.home ? 'Persönlicher Ordner' : shortPath(d);
+    return { label: label, icon: 'folder', check: d === cur, act: function () { move(d); }, more: [
+      { head: label },
+      { label: 'Ordner öffnen', icon: 'folder-open', act: function () { show(d); } },
+      { label: 'Als Arbeitsordner verwenden', icon: 'folder', check: d === cur, disabled: d === cur, act: function () { move(d); } }] };
   }));
   items.push({ label: 'Anderer Ordner …', icon: 'folder-plus', act: function () {
     choose('folder').then(function (d) { if (d) move(d); }).catch(function (e) { toast(e.message); });
   } });
-  items.push({ label: 'Ordner des Chats öffnen', icon: 'folder-open', act: function () { chatCall('folder', c); } });
-  // Further folders this chat may use (ordner_chat.go); everything else stays closed to it.
+  // Further folders this chat may use (ordner_chat.go); everything else stays closed to it. One
+  // switched off stays in the list, muted, and is closed like the rest until it is switched on.
   api('POST', 'chat/folders', { id: c.id }).then(function (res) {
     var extra = res.folders || [];
     items.push({ sep: true }, { head: 'Weitere Ordner für diesen Chat' });
     extra.forEach(function (f) {
-      items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen') + (f.flat ? ' · ohne Unterordner' : ''), icon: 'folder', act: function () { chatFolderEdit(anchor, c, f); } });
+      items.push({ label: shortPath(f.path) + (f.write ? '' : ' · nur lesen') + (f.flat ? ' · ohne Unterordner' : ''), icon: 'folder',
+        muted: !!f.off, note: f.off ? 'aus' : '', act: function () { chatFolderEdit(anchor, c, f); }, more: chatFolderItems(c, f) });
     });
     if (!extra.length) items.push({ label: 'Keine – nur der Ordner des Chats', icon: 'lock', disabled: true, act: function () {} });
     items.push({ label: 'Ordner freigeben …', icon: 'folder-plus', act: function () {
@@ -1187,11 +1229,15 @@ function chatFolderMenu(anchor, c) {
     popup(anchor, items);
   }).catch(function () { popup(anchor, items); });
 }
-// One added folder: read and write or read only, with or without its subfolders, or no longer.
-function chatFolderEdit(anchor, c, f) {
-  var set = function (write, flat, remove) {
-    api('POST', 'chat/folders', { id: c.id, dir: f.path, write: write, flat: flat, remove: remove }).then(function () {
+// One added folder: open it, use it or not (switched off it stays in the list), read and write or
+// read only, with or without its subfolders, or no longer.
+function chatFolderEdit(anchor, c, f) { popup(anchor, chatFolderItems(c, f)); }
+function chatFolderItems(c, f) {
+  var off = !!f.off;
+  var set = function (write, flat, remove, off) {
+    api('POST', 'chat/folders', { id: c.id, dir: f.path, write: write, flat: flat, remove: remove, off: off }).then(function () {
       toast(remove ? 'Nicht mehr freigegeben: ' + shortPath(f.path)
+        : off ? 'Ausgeschaltet – der Chat verwendet den Ordner nicht: ' + shortPath(f.path)
         : 'Freigegeben' + (write ? '' : ', nur lesen') + (flat ? ', ohne Unterordner' : '') + ': ' + shortPath(f.path));
     }).catch(function (e) { toast(e.message); });
   };
@@ -1199,15 +1245,15 @@ function chatFolderEdit(anchor, c, f) {
   var items = [{ head: shortPath(f.path) }];
   if (!f.fresh) items.push({ label: 'Ordner öffnen', icon: 'folder-open', act: function () {
     api('POST', 'chat/folders', { id: c.id, dir: f.path, open: true }).catch(function (e) { toast(e.message); });
-  } }, { sep: true });
+  } }, { label: 'Verwenden', icon: 'unlock', toggle: true, on: !off, act: function () { set(write, flat, false, !off); } }, { sep: true });
   items = items.concat([
-    { label: 'Lesen und schreiben', icon: 'pencil', check: !f.fresh && write, act: function () { set(true, flat, false); } },
-    { label: 'Nur lesen', icon: 'eye', check: !f.fresh && !write, act: function () { set(false, flat, false); } },
+    { label: 'Lesen und schreiben', icon: 'pencil', check: !f.fresh && write, act: function () { set(true, flat, false, off); } },
+    { label: 'Nur lesen', icon: 'eye', check: !f.fresh && !write, act: function () { set(false, flat, false, off); } },
     { sep: true },
-    { label: 'Mit Unterordnern', icon: 'folder', check: !f.fresh && !flat, act: function () { set(write, false, false); } },
-    { label: 'Nur dieser Ordner, ohne Unterordner', icon: 'folder', check: !f.fresh && flat, act: function () { set(write, true, false); } }]);
-  if (!f.fresh) items.push({ sep: true }, { label: 'Nicht mehr freigeben', icon: 'trash', danger: true, act: function () { set(false, false, true); } });
-  popup(anchor, items);
+    { label: 'Mit Unterordnern', icon: 'folder', check: !f.fresh && !flat, act: function () { set(write, false, false, off); } },
+    { label: 'Nur dieser Ordner, ohne Unterordner', icon: 'folder', check: !f.fresh && flat, act: function () { set(write, true, false, off); } }]);
+  if (!f.fresh) items.push({ sep: true }, { label: 'Nicht mehr freigeben', icon: 'trash', danger: true, act: function () { set(false, false, true, false); } });
+  return items;
 }
 function showChat(id) {
   drawChatBar(id);

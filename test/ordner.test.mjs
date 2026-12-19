@@ -99,6 +99,15 @@ test("folders the user added: readable, writable unless read-only; an agent allo
   rules = []
 })
 
+test("a folder switched off in Brain Agent (»Verwenden« aus) is closed: its rules are gone, only the chat's list keeps it", async () => {
+  // what Brain Setup leaves after switching »Akten« off (ordner_chat.go): the read-only one stays
+  rules = [{ action: "external_directory", resource: readOnly + "/*", effect: "allow" }, { action: "edit", resource: readOnly + "/*", effect: "deny" }]
+  assert.match(String(await check("read", { filePath: path.join(added, "a.txt") })), /outside the folders/)
+  assert.match(String(await sh(`cat ${added}/a.txt`)), /outside the folders/)
+  assert.equal(await check("read", { filePath: path.join(readOnly, "v.docx") }), null)
+  rules = []
+})
+
 test("a chat in the personal folder has only its helper and results folders", async () => {
   const homeLock = lib.createOrdnerLock({
     fs, env: {}, home, fixed, windows: false,

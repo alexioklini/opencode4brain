@@ -55,7 +55,7 @@ export function start(ui, port = 0) {
   let base = ""
   const api = {
     status: () => status,
-    chats: () => ({ chats, folders: [], home: "/Users/x/Brain" }),
+    chats: () => ({ chats, folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
     chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
     neuigkeiten: () => ({ items: [] }), costs: () => ({}), cleanup: () => ({ period: "30d", source: "manifest" }),
@@ -119,6 +119,12 @@ export function start(ui, port = 0) {
             if (k === "theme") read.scheme = what
             if (k === "look" || k === "theme") Object.assign(st, read)
             if (k === "look") return json(res, api.look())
+            // the folders of the chat (folder button above it): one to read and write, one read only
+            // without subfolders, one switched off
+            if (k === "chat/folders") return json(res, { folders: [
+              { path: "/Users/x/Dokumente/Akten", write: true, flat: false },
+              { path: "/Users/x/Dokumente/Vorlagen", write: false, flat: true },
+              { path: "/Users/x/Privat/Steuer", write: true, flat: false, off: true }] })
             if (k === "theme") return json(res, { theme: what })
             json(res, { ok: true })
           }, later)
