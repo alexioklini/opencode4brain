@@ -2413,5 +2413,8 @@ opencode sucht im Netz über eingebaute Anbieter (Exa, Firecrawl, Parallel, Tavi
 fragte dafür bisher auf Englisch um Erlaubnis (»Allow OpenCode to search the web …«). Der Betreiber
 hat die Websuche am 18.12.2026 für alle Geräte erlaubt: das Plugin setzt die Auswahl auf »random«
 (ein Anbieter je Chat), die Frage erscheint nicht mehr. Die Suchbegriffe gehen direkt an den
-Anbieter, nicht über den LLM-Router; sie werden wie jeder Werkzeugaufruf vorher auf personenbezogene
-Daten geprüft und maskiert, die Treffer prüft der Router wie andere gelesene Inhalte.
+Anbieter, nicht über den LLM-Router, und zwar im Klartext: Werkzeugaufrufe laufen immer mit den
+echten Werten (Grundsatz oben). Die PII-Prüfung kommt vor der Suche (bei »Ich entscheide« die
+Prüfkarte), maskiert wird aber nur, was das Modell sieht. Der Betreiber hat das am 18.12.2026 nach
+dem Test auf win-test (»Hans Peter Wimmer Graz« ging im Klartext an den Suchanbieter) so
+bestätigt (»Klartext lassen«). Die Treffer prüft der Router wie andere gelesene Inhalte.
