@@ -539,7 +539,7 @@ function scheduleCard(d, mayWrite) {
     var model = W_MODELS.some(function (m) { return m[0] === d.model; }) ? d.model : W_MODELS[0][0];
     html += '<div class="row"><span>Modell</span><div class="seg w-seg">' + W_MODELS.map(function (m) {
       return '<button data-wmodel="' + m[0] + '" class="' + (model === m[0] ? 'on' : '') + '"' + off + '>' + m[1] + '</button>';
-    }).join('') + '</div></div><p class="note">Höchstens 40 Dateien je Durchgang, der Rest folgt beim nächsten Mal.</p>';
+    }).join('') + '</div></div>';
   }
   return html + '</div></div>';
 }

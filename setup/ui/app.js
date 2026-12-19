@@ -1771,8 +1771,7 @@ function cleanupCard() {
     '<div class="field"><label>Dabei auch löschen</label>' +
     '<label class="check-line"><input type="checkbox" id="cl-work"' + (r.arbeitsdateien ? ' checked' : '') + (fixed ? ' disabled' : '') + '><span>Arbeitsdateien des Chats</span></label>' +
     '<label class="check-line"><input type="checkbox" id="cl-results"' + (r.ergebnisse ? ' checked' : '') + (fixed ? ' disabled' : '') + '><span>Ergebnisse des Chats (z. B. erstellte Dokumente)</span></label></div>' +
-    '<div class="hint muted">' + (fixed ? 'Von Ihrer Verwaltung festgelegt: ' + (r.frist && r.frist !== 'nie' ? 'nach ' + periodWords(r.frist) + '. ' : 'nie. ') : '') +
-    'Gelöschte Chats bleiben ' + (r.papierkorbTage || 30) + ' Tage im Papierkorb.</div></section>';
+    (fixed ? '<div class="hint muted">Von Ihrer Verwaltung festgelegt.</div>' : '') + '</section>';
 }
 function bindCleanup() {
   if (!$('cl-period')) return;
@@ -2110,7 +2109,7 @@ function costsCard(s) {
     body = '<div class="tiles">' + tile('Heute', p.today, 'today') + tile('Diese Woche', p.week, 'week') + tile('Letzte 7 Tage', p.last_7_days, 'last_7_days') +
       tile('Letzte 30 Tage', p.last_30_days, 'last_30_days') + '</div>' + (s.costs.scope === 'user' ? budgetTeam(b) : '');
   } else {
-    body = '<div class="muted">' + (s.costs_error ? 'Kosten nicht abrufbar: ' + esc(s.costs_error) : 'Noch keine Kostenangaben.') + '</div>';
+    body = '<div class="muted">' + (s.costs_error ? 'Kosten gerade nicht abrufbar.' : 'Noch keine Kostenangaben.') + '</div>';
   }
   return '<section class="card span2"><h2>' + (s.costs && s.costs.scope === 'user' ? 'Meine Kosten' : 'Kosten') + '</h2>' + body + '</section>';
 }
