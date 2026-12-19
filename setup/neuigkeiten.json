@@ -2,6 +2,21 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 222,
+      "datum": "2026-12-19",
+      "titel": "Ordner im Chat",
+      "punkte": [
+        {
+          "titel": "Menü je Ordner",
+          "text": "Im Ordnermenü über dem Chat hat jeder Ordner rechts »⋯«: Ordner öffnen oder als Arbeitsordner verwenden."
+        },
+        {
+          "titel": "Weitere Ordner ein- und ausschalten",
+          "text": "Zusätzlich freigegebene Ordner lassen sich ausschalten, ohne sie aus der Liste zu nehmen. Ausgeschaltet darf der Chat nicht hinein, bis du sie wieder einschaltest."
+        }
+      ]
+    },
+    {
       "beta": 220,
       "datum": "2026-12-18",
       "titel": "Websuche und Themes",
