@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "serial": 229,
+  "serial": 230,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-19",
@@ -344,7 +344,7 @@
           }
         }
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki",
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.13::path:wiki",
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click",
       "git+https://github.com/alexioklini/opencode4brain.git#ansichten-v1.1.1::path:ansichten",
       "git+https://github.com/alexioklini/opencode4brain.git#konnektoren-v1.0.4::path:konnektoren",
@@ -380,11 +380,11 @@
         "sha256": "343ed305a9c9bb4cd50d4af6d9dd52cced044712c1bd49a6435d2da968d15b5c",
         "size": 1158510
       },
-      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
-        "file": "opencode-wiki-2.0.12.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.12/opencode-wiki-2.0.12.zip",
-        "sha256": "e9f9b214221f1087eae27f6f5683d63a6419ae1c9f019e318329391f1bcd5508",
-        "size": 102142
+      "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.13::path:wiki": {
+        "file": "opencode-wiki-2.0.13.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/wiki-v2.0.13/opencode-wiki-2.0.13.zip",
+        "sha256": "6f5fcc4d2a0413227f6831f6fea1c79b719a526c9aa9aa9312c3e65f348cdd93",
+        "size": 102267
       },
       "git+https://github.com/alexioklini/opencode4brain.git#make-it-click-v1.0.3::path:make-it-click": {
         "file": "opencode-make-it-click-1.0.3.zip",
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 230,
+      "datum": "2026-12-19",
+      "titel": "Überblick über dein Wissen",
+      "punkte": [
+        {
+          "titel": "Worum geht es?",
+          "text": "Fragst du, worum es in einer Wissenssammlung geht, bekommst du direkt einen kurzen Überblick über die Themen – ohne Rückfrage, welches Dokument gemeint ist."
+        }
+      ]
+    },
     {
       "beta": 229,
       "datum": "2026-12-19",
@@ -1135,17 +1146,6 @@
         {
           "titel": "Gefährliche Programme gesperrt",
           "text": "Programme, die Ihr System verändern oder Fernzugriff öffnen, startet Brain Agent nie – auch nicht auf Bitte im Chat."
-        }
-      ]
-    },
-    {
-      "beta": 164,
-      "datum": "2026-12-16",
-      "titel": "Meine Kosten",
-      "punkte": [
-        {
-          "titel": "Nur Ihre eigenen Kosten",
-          "text": "»Meine Kosten« in den Einstellungen zeigt, was Ihre eigenen Chats und Übersetzungen gekostet haben – nicht die der Kolleginnen und Kollegen mit demselben Zugang."
         }
       ]
     }
