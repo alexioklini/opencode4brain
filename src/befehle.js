@@ -7,9 +7,13 @@
 // router), but nobody is asked (operator, 2026-12-18): »ask« lets it run and is only recorded,
 // »block« refuses as in a chat, an error lets it run.
 //   - commands made only of plainly harmless programs (ls, cat, grep, find without -delete/-exec …),
-//     without a redirection outside the chat's folder, go through without the router (befHarmless);
+//     without a redirection outside the chat's folder and the folders released to it for writing,
+//     go through without the router (befHarmless);
 //     so does a script inside the chat's folder run by python/node/Rscript (befScript);
-//   - what the router answered is kept per chat (command + folder); what the user allowed always on
+//   - the folders released to the chat for writing go to the router too (`released`): writing there
+//     counts like writing in the chat's folder (VM test Beta 224: a printf into such a folder was put
+//     to the user as »außerhalb des Arbeitsordners«); read-only releases are not sent;
+//   - what the router answered is kept per chat (command + folder + write releases); what the user allowed always on
 //     the question is not asked again in this chat (»Einmal erlauben« is for that one call);
 //   - the router may also block a command (mode »Warnen und blockieren«): refused with a German reason;
 //   - command and folder go to the router masked: the placeholders the PII vault knows for the chat;
@@ -174,12 +178,31 @@ function befProgram(word) {
   return String(word || "").replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.(exe|com)$/, "")
 }
 
+/** The folders of `released` (ordReleases: [{pfad, schreiben, ohneUnterordner}] or null) the chat may write in. */
+function befWritable(released) {
+  return (Array.isArray(released) ? released : [])
+    .filter((f) => f && f.schreiben && typeof f.pfad === "string" && f.pfad.trim())
+    .map((f) => ({ pfad: f.pfad, ohneUnterordner: Boolean(f.ohneUnterordner) }))
+}
+
+/** An absolute redirection target inside a folder released for writing (`writable`: befWritable). */
+function befInReleased(target, writable) {
+  const t = String(target || "").replace(/\\/g, "/")
+  return (writable || []).some((f) => {
+    if (!befUnder(t, [f.pfad])) return false
+    if (!f.ohneUnterordner) return true
+    const root = String(f.pfad).replace(/\\/g, "/").replace(/\/+$/, "")
+    return !t.slice(root.length + 1).includes("/")
+  })
+}
+
 /**
- * A command line made only of plainly harmless programs, without a redirection out of `workdir` or
- * over a file that is there. Conservative: whatever is not plainly harmless is false (→ the router).
+ * A command line made only of plainly harmless programs, without a redirection out of `workdir` and
+ * the folders released for writing (`released`: ordReleases) or over a file that is there.
+ * Conservative: whatever is not plainly harmless is false (→ the router).
  * `exists(path)` tells whether a file is there.
  */
-function befHarmless(command, workdir, exists, trusted) {
+function befHarmless(command, workdir, exists, trusted, released) {
   const text = String(command || "").trim()
   if (!text) return false
   const lexed = befLex(text)
@@ -209,6 +232,11 @@ function befHarmless(command, workdir, exists, trusted) {
   for (const { op, target } of lexed.redirects) {
     if (op === "<") continue
     if (/^(\/dev\/null|nul)$/i.test(target)) continue
+    // an absolute path into a folder released to the chat for writing counts like the chat's own
+    if (befInReleased(target, befWritable(released))) {
+      if (op === ">" && (!exists || exists(target))) return false
+      continue
+    }
     if (changesDir || !workdir) return false
     if (!target || /^([a-z]:|[\/~\\])/i.test(target) || target.split(/[\\/]/).includes("..")) return false
     const full = String(workdir).replace(/[\\/]+$/, "") + "/" + target
@@ -247,9 +275,10 @@ function befBlocked(reasons) {
   return "Dieser Befehl wurde aus Sicherheitsgründen gesperrt" + (labels.length ? ": " + labels.join(", ") : "") + "."
 }
 
-/** The command as one line for the cache: no surrounding space, runs of space as one. */
-function befKey(command, workdir) {
-  return String(command || "").trim().replace(/\s+/g, " ") + "\n" + String(workdir || "")
+/** The command as one line for the cache: no surrounding space, runs of space as one; with the write releases. */
+function befKey(command, workdir, writable) {
+  const folders = (writable || []).map((f) => f.pfad + (f.ohneUnterordner ? "\t1" : "")).sort()
+  return String(command || "").trim().replace(/\s+/g, " ") + "\n" + String(workdir || "") + (folders.length ? "\n" + folders.join("\n") : "")
 }
 
 /**
@@ -260,6 +289,9 @@ function befKey(command, workdir) {
  *   active(input) → bool (optional)           whether commands are checked at all; without it only
  *                                           where attended; where not attended nobody is asked
  *   directory(sessionID) → the chat's folder; exists(path) → bool; os: darwin | windows | linux
+ *   released(sessionID) (optional) → the chat's extra folders (ordReleases: [{pfad, schreiben,
+ *                                           ohneUnterordner}] or null); those with `schreiben` go to
+ *                                           the router masked as `released` and count locally
  *   timeoutMs (5000)
  *   log(sessionID, entry) (optional)        each outcome for the chat's »Sicherheit« (sicherheit.js):
  *                                           {kind: "pruefung", outcome: lokal | erlaubt | rueckfrage |
@@ -294,16 +326,16 @@ function createBefehlspruefung(deps) {
   const log = (sessionID, entry) => { try { if (deps.log) deps.log(sessionID, { kind: "pruefung", ...entry }) } catch {} }
   const busy = (sessionID, on) => { try { if (deps.busy) deps.busy(sessionID, on) } catch {} }
 
-  async function ask(sessionID, command, workdir, alone) {
+  async function ask(sessionID, command, workdir, alone, folders) {
     const controller = typeof AbortController === "function" ? new AbortController() : null
     let timer
     const limit = new Promise((resolve) => { timer = setTimeout(() => { if (controller) controller.abort(); resolve({ failed: true }) }, timeout) })
     // the masked command, once there: what is logged for a failed check too
     let sent = null
     const work = (async () => {
-      const [maskedCommand, maskedDir] = await deps.mask(sessionID, [command, workdir])
+      const [maskedCommand, maskedDir, ...maskedReleased] = await deps.mask(sessionID, [command, workdir, ...folders])
       sent = maskedCommand
-      const answer = await deps.request({ command: maskedCommand, workdir: maskedDir, os: deps.os, session_id: sessionID, ...(alone ? { unattended: true } : {}) }, controller && controller.signal)
+      const answer = await deps.request({ command: maskedCommand, workdir: maskedDir, ...(folders.length ? { released: maskedReleased } : {}), os: deps.os, session_id: sessionID, ...(alone ? { unattended: true } : {}) }, controller && controller.signal)
       const status = answer && Number(answer.status)
       if (status === 404) return { decision: "off" }
       const body = answer && answer.body
@@ -347,17 +379,21 @@ function createBefehlspruefung(deps) {
       try { directory = String((await deps.directory(sessionID)) || "") } catch {}
       const command = call ? call.command : resources.join(" ; ")
       const workdir = call && call.workdir ? (/^([a-z]:)?[\\/]/i.test(call.workdir) || !directory ? call.workdir : directory.replace(/[\\/]+$/, "") + "/" + call.workdir) : directory
-      if (befHarmless(command, workdir, deps.exists, deps.trusted)) {
+      let released = null
+      try { released = deps.released ? await deps.released(sessionID) : null } catch {}
+      const writable = befWritable(released)
+      if (befHarmless(command, workdir, deps.exists, deps.trusted, released)) {
         log(sessionID, { outcome: "lokal", command, plain: true })
         return
       }
-      const key = befKey(command, workdir)
+      const key = befKey(command, workdir, writable)
       if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
       const known = cache.get(sessionID)
       let result = known && known.get(key)
       const fromCache = Boolean(result)
       if (!result) {
-        result = await ask(sessionID, command, workdir, alone)
+        // the router takes at most 20 folders
+        result = await ask(sessionID, command, workdir, alone, writable.slice(0, 20).map((f) => f.pfad))
         if (result.decision === "off") { offUntil = now() + BEF_OFF_MS; return }
         if (!result.failed) {
           const own = per(cache, sessionID, () => new Map())

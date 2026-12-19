@@ -84,7 +84,9 @@ Betreiber-Entscheidungen 18.12.2026: Was opencode im Chat mit dem Nutzer durchli
   verweigert (`effect: "deny"`) mit »Dieser Befehl wurde aus Sicherheitsgründen gesperrt: …« für Modell
   und Nutzer (Hinweis in Brain Agent). »off«/404 → 10 Minuten nichts prüfen und nichts senden.
 - **Vorprüfung lokal**: nur eindeutig lesende Programme, keine `$`, Backticks, Klammern, kein `&`,
-  keine Umleitung außerhalb des Ordners oder über eine vorhandene Datei → ohne Router.
+  keine Umleitung außerhalb des Ordners oder über eine vorhandene Datei → ohne Router. Ein zum
+  Schreiben freigegebener Ordner des Chats zählt dabei wie der eigene und geht als `released` an den
+  Router (ab 0.1.331; VM-Test Beta 224: `printf … > C:/Users/Public/abn-frei/probe.txt` fragte nach).
 - **Gedeckt**: Befehl und Ordner mit den Platzhaltern des Tresors ([PII](pii-schutz.md) 8.3).
 - **Antworten**: »ask« → Rückfrage mit dem Satz aus den Gründen; »allow«/»off«/404 → nichts; Fehler,
   503, anderer Status, 5 s ohne Antwort → Rückfrage »Konnte den Befehl nicht prüfen – bitte selbst

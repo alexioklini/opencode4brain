@@ -564,7 +564,10 @@ Where the model puts files, told to it with every request, also to a local model
 - **Question before risky shell commands** (`src/befehle.js`, operator's decisions 2026-12-18,
   [plan](docs/plan-rueckfragen.md) stage 4): a shell command opencode would let through goes to the
   router (`POST /v1/shell-check`, API key plus `x-user-token`, body `{command, workdir, os}`; model and
-  mode – »Aus«, »Immer warnen«, »Warnen und blockieren« – per API key there). In the chat with the user
+  mode – »Aus«, »Immer warnen«, »Warnen und blockieren« – per API key there). The chat's folders released
+  for writing go along masked as `released` (router 0.1.331+; read-only ones not): writing there counts
+  like the chat's own folder, locally too (a redirection into such a folder stays local), and a change
+  of the releases asks the router anew. In the chat with the user
   (agent Chat) »ask« → opencode asks, with the reasons as one sentence (»Dieser Befehl schickt Daten an
   einen anderen Rechner.«); »block« → refused, the model and the user (notice in Brain Agent) read
   »Dieser Befehl wurde aus Sicherheitsgründen gesperrt: …«; »allow« changes nothing; »off« and 404

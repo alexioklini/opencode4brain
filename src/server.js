@@ -416,6 +416,8 @@ const plugin = {
       // and Brain Setup's folder (its plugins and the program itself; both write-protected)
       trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup")],
       directory: (sessionID) => chatFolder(sessionID),
+      // the chat's extra folders: those released for writing count like its own folder
+      released: async (sessionID) => ordReleases((await sessionRules(sessionID)).flat()),
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       log: (sessionID, entry) => {
         const { plain, ...rest } = entry

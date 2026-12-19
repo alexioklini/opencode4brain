@@ -1561,7 +1561,9 @@ bekannten Wert durch seinen Platzhalter (längste zuerst, ohne Rücksicht auf Gr
 Kleinschreibung) – dieselben Platzhalter wie im Chat, z. B. `[[PERSON_1]]`. Neue Funde sucht diese
 Prüfung nicht; was der Dienst für den Chat nicht kennt, geht unverändert. Antwortet der Dienst nicht,
 geht nichts an den Router, und opencode fragt den Nutzer (»Konnte den Befehl nicht prüfen …«). Mit
-`protect: false` gehen Befehl und Ordner ungedeckt. Rein lesende Befehle (`ls`, `cat`, `grep` …) prüft
+`protect: false` gehen Befehl und Ordner ungedeckt. Die zum Schreiben freigegebenen Ordner des Chats
+gehen ebenso gedeckt mit (`released`, ab Router 0.1.331), damit Schreiben dort nicht als »außerhalb
+des Arbeitsordners« gilt; nur lesend freigegebene Ordner gehen nicht an den Router. Rein lesende Befehle (`ls`, `cat`, `grep` …) prüft
 das Plugin selbst und schickt sie nicht; ebenso seit Plugin 0.30.6 ein Skript im Ordner des Chats, das
 `python`, `node` oder `Rscript` startet (nur einfache Optionen, kein `-c`/`-e`/`-m`, alle Pfade im Ordner,
 keine Adressen) – das Entscheidungsmodell sieht nur die Befehlszeile, nicht das Skript. Ebenfalls

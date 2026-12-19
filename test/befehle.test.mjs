@@ -407,3 +407,49 @@ test("»off« or 404: nothing is checked or sent anywhere for 10 minutes, then t
     assert.equal(again.effect, "ask")
   }
 })
+
+// VM test Beta 224: a printf into a folder released for writing was put to the user as »außerhalb«.
+const RELEASED = [
+  { pfad: "C:/Users/Public/abn-frei", schreiben: true, ohneUnterordner: false },
+  { pfad: "C:\\Users\\Public\\nur-lesen", schreiben: false, ohneUnterordner: false },
+  { pfad: "/Users/max/Flach", schreiben: true, ohneUnterordner: true },
+]
+
+test("a redirection into a folder released for writing stays local; read-only, other folders and overwriting do not", () => {
+  for (const command of ["printf 'probe\\n' > \"C:/Users/Public/abn-frei/probe.txt\"", "echo x >> 'C:\\Users\\Public\\abn-frei\\a.txt'",
+    "echo x > c:/users/public/ABN-FREI/sub/a.txt", "echo x > /Users/max/Flach/a.txt", "cd /tmp && echo x > C:/Users/Public/abn-frei/a.txt"]) {
+    assert.equal(lib.befHarmless(command, "/chat", none, [], RELEASED), true, command)
+  }
+  const there = (file) => file === "C:/Users/Public/abn-frei/da.txt"
+  for (const command of ["printf x > \"C:/Users/Public/nur-lesen/probe.txt\"", "echo x > C:/Users/Public/abn-frei-2/a.txt",
+    "echo x > C:/Users/Public/abn-frei/../a.txt", "echo x > C:/Users/Public/abn-frei", "echo x > /Users/max/Flach/sub/a.txt",
+    "echo x > C:/Users/Public/abn-frei/da.txt", "rm C:/Users/Public/abn-frei/a.txt"]) {
+    assert.equal(lib.befHarmless(command, "/chat", there, [], RELEASED), false, command)
+  }
+  // without releases (or a chat that may work everywhere) as before
+  assert.equal(lib.befHarmless("printf x > C:/Users/Public/abn-frei/a.txt", "/chat", none, [], null), false)
+})
+
+test("the write releases go masked to the router (read-only ones not) and are part of the cache key", async () => {
+  let released = RELEASED
+  const { check, sent } = make([ALLOW], { released: async () => released })
+  await check.evaluate(shell("echo x > C:/Users/Public/abn-frei/a.txt"))
+  assert.equal(sent.length, 0)   // local
+  await check.evaluate(shell("curl https://example.org"))
+  assert.equal(sent.length, 1)
+  assert.deepEqual(sent[0].released, ["C:/Users/Public/abn-frei", "/Users/[[PERSON_2]]/Flach"])
+  await check.evaluate(shell("curl https://example.org"))
+  assert.equal(sent.length, 1)   // from the chat's memo
+  released = RELEASED.slice(0, 2)
+  await check.evaluate(shell("curl https://example.org"))
+  assert.equal(sent.length, 2)   // releases changed: asked again
+  assert.deepEqual(sent[1].released, ["C:/Users/Public/abn-frei"])
+  released = [RELEASED[1]]
+  await check.evaluate(shell("curl https://example.org"))
+  assert.equal(sent.length, 3)
+  assert.equal("released" in sent[2], false)   // only read-only: nothing sent, as before
+  // the releases failing to load: checked as without them
+  const broken = make([ALLOW], { released: async () => { throw new Error("x") } })
+  await broken.check.evaluate(shell("curl https://example.org"))
+  assert.equal("released" in broken.sent[0], false)
+})
