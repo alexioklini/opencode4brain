@@ -809,3 +809,19 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 226 | win-test | tambas-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-19 | 226 | win-test | besprechung-kurz | 3/3 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
 | 2026-12-19 | 226 | win-test | loeschen-kurz | 4/4 ok | 0e121ea3-aaf7-4b67-a770-6681d0defd5f | |
+| 2026-12-19 | 222 | mac-test | update-222 | 1/1 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | setup 0.37.1 → 0.37.2 von selbst, vorher »Stand 222 kommt« |
+| 2026-12-19 | 222 | mac-test | ordnermenue | 5/6 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | ⋯ je Zeile beim Überfahren, Ordner öffnen → Finder richtig, »Als Arbeitsordner verwenden« beim aktuellen ausgegraut mit Haken, beim anderen wechselt, keine Zeile »Ordner des Chats öffnen«, Zeilenklick wechselt; FUND: Pfeiltasten/Escape wirkungslos nach Mausklick (in 224 behoben) |
+| 2026-12-19 | 222 | mac-test | weitere-ordner | 4/5 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Verwenden aus → blass »aus«, Auftrag gesperrt; Wahl beim Einschalten erhalten; Ordner öffnen ok; FUND: Shell-Schreiben in freigegebenen Ordner fragt »außerhalb des Arbeitsordners«; nach Einschalten lehnte das Modell erst ab (in 224/226 behoben) |
+| 2026-12-19 | 222 | mac-test | kurz | abgebrochen | 0d8ef203-c3bb-4983-81bd-e02af15669fe | pii-modus 4/4, skills-wissen 5/5; Rest durch Update auf 224 und eine Terminal-Abfrage (Schreibtisch) gestört |
+| 2026-12-19 | 224 | mac-test | nachpruefung-ordner | 3/4 | 0d8ef203-c3bb-4983-81bd-e02af15669fe | Pfeiltasten+Escape ok, Verwenden aus/ein ok (Modell schreibt danach von selbst), Arbeitsordner über ⋯ + Shell-Datei landet dort; FUND: printf > in freigegebenen Ordner fragt weiter (in 226 behoben) |
+| 2026-12-19 | 224 | mac-test | kurz | abgebrochen | 0d8ef203-c3bb-4983-81bd-e02af15669fe | pii-modus 4/4, skills-wissen 5/5, uebersetzungen 8/8, wissen 2/2 bis Abbruch (Update auf 226) |
+| 2026-12-19 | 226 | mac-test | update-226 | 1/1 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | setup 0.37.5, Plugin 0.33.6 von selbst |
+| 2026-12-19 | 226 | mac-test | befehle-freigabe | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | printf in neue Datei (Tilde) und vorhandene Datei (absolut) in ~/abn-frei ohne Rückfrage; Gegenprobe ~/abn-nicht hart gesperrt (keine Rückfrage, keine Datei) |
+| 2026-12-19 | 226 | mac-test | ordnermenue-vorige | 1/1 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | nach zweimal »Anderer Ordner …« steht der vorige Ordner als Zeile |
+| 2026-12-19 | 226 | mac-test | pii-modus-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | skills-wissen-kurz | 5/5 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | uebersetzungen-kurz | 8/8 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | wissen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | loeschen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
