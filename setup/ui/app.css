@@ -148,7 +148,7 @@ input[type=text], input[type=password], select {
   background: var(--card); color: var(--text); outline: none; }
 input:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 input.bad { border-color: var(--err); }
-.check-line { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.check-line, .field .check-line { display: flex; font-weight: 400; margin-bottom: 0; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
 .check-line input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--brand); }
 .check-line .hint { color: var(--muted); font-size: 12.5px; }
 details { margin-top: 6px; }

@@ -1772,7 +1772,7 @@ function cleanupCard() {
     '<label class="check-line"><input type="checkbox" id="cl-work"' + (r.arbeitsdateien ? ' checked' : '') + (fixed ? ' disabled' : '') + '><span>Arbeitsdateien des Chats</span></label>' +
     '<label class="check-line"><input type="checkbox" id="cl-results"' + (r.ergebnisse ? ' checked' : '') + (fixed ? ' disabled' : '') + '><span>Ergebnisse des Chats (z. B. erstellte Dokumente)</span></label></div>' +
     '<div class="hint muted">' + (fixed ? 'Von Ihrer Verwaltung festgelegt: ' + (r.frist && r.frist !== 'nie' ? 'nach ' + periodWords(r.frist) + '. ' : 'nie. ') : '') +
-    'Gelöschte Chats liegen noch ' + (r.papierkorbTage || 30) + ' Tage im Papierkorb. Vor dem Löschen steht das Datum eine Woche lang in der Chatliste; »Behalten« im Menü des Chats hält ihn.</div></section>';
+    'Gelöschte Chats bleiben ' + (r.papierkorbTage || 30) + ' Tage im Papierkorb.</div></section>';
 }
 function bindCleanup() {
   if (!$('cl-period')) return;
