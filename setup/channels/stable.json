@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 99,
+  "serial": 100,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-19",
   "setup": {
-    "version": "0.37.5",
+    "version": "0.37.7",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.5-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-darwin-arm64",
-        "sha256": "90392022f4ee0cc1422ba02dd5aa273816140b58d3933a5fcb96b70daac43228",
-        "size": 13879200
+        "file": "brain-setup-0.37.7-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-darwin-arm64",
+        "sha256": "5bdf30edcb51c6a10ac5bddf25d532441df7325098bcc5174b9feb799f957e67",
+        "size": 13912160
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.5-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-darwin-x64",
-        "sha256": "62480365e1fb0f0abdc7caca057f060d0628400a5702c37ba2c20f57d54a53e5",
-        "size": 14937248
+        "file": "brain-setup-0.37.7-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-darwin-x64",
+        "sha256": "6b7e07f0f2052f9286abb73baedaf65035676e392e869c58c26ed0e4ee7e2d54",
+        "size": 14974528
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-cli-windows-x64.zip",
-        "sha256": "495a27a306aada377e678f993266ee8d9a3d8704003dd4d5c5422fd79651dbe2",
-        "size": 6952431
+        "file": "brain-setup-cli-0.37.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-cli-windows-x64.zip",
+        "sha256": "49f917f4d98c422f57d7111d4907b294c1190ce6f277695859e739d2d2365c5b",
+        "size": 6968717
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-cli-windows-arm64.zip",
-        "sha256": "1c1ab582489e8eca031bd4e293f7a95e3614748f72720c3813ae848c3989973e",
-        "size": 6418155
+        "file": "brain-setup-cli-0.37.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-cli-windows-arm64.zip",
+        "sha256": "9b1b45d79692146f8887de26214319383c3bca1cfac4f9f2b01d0415e46c74ff",
+        "size": 6431959
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-app-windows-x64.zip",
-        "sha256": "ba1c5cf3dff01760307e8ed7ef4516c138da40981ba6a4c537a446ef3b7ee1dc",
-        "size": 6952518
+        "file": "brain-setup-app-0.37.7-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-app-windows-x64.zip",
+        "sha256": "3070ff540e7a015cf62863166c9c6f69a24e2e63dc4083936ef75ca468e73389",
+        "size": 6968867
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-app-windows-arm64.zip",
-        "sha256": "0c4d16cd8cd77c0752c822a648f72a9bc0bd3e83116f7cf51ae9814f5c3f52b7",
-        "size": 6417987
+        "file": "brain-setup-app-0.37.7-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-app-windows-arm64.zip",
+        "sha256": "d88077e56433ab3f95740998e5dffbf536c2f185afc1c229b92c31b5183ed0e2",
+        "size": 6431931
       }
     }
   },
@@ -175,13 +175,13 @@
           },
           "models": {
             "canto-4": {
-              "name": "Canto 4",
+              "name": "Canto",
               "limit": {
                 "context": 100000,
                 "output": 32000
               },
               "reasoning": true,
-              "id": "qwen3.6-35b-a3b",
+              "id": "Canto",
               "cost": {
                 "input": 0,
                 "output": 0,
@@ -190,12 +190,12 @@
               }
             },
             "lyric-4": {
-              "name": "Lyric 4",
+              "name": "Lyric",
               "limit": {
                 "context": 1048576,
                 "output": 32768
               },
-              "id": "qwen4-35b-a3b-cloud",
+              "id": "Lyric",
               "cost": {
                 "input": 0.064,
                 "output": 0.386,
@@ -204,13 +204,13 @@
               }
             },
             "elegy-5.3": {
-              "name": "Elegy 5.3",
+              "name": "Elegy",
               "limit": {
                 "context": 1000000,
                 "output": 32000
               },
               "reasoning": true,
-              "id": "glm-5.3-flash",
+              "id": "Elegy",
               "cost": {
                 "input": 0.15,
                 "output": 0.5,
@@ -219,14 +219,14 @@
               }
             },
             "ballad-4": {
-              "name": "Ballad 4",
+              "name": "Ballad",
               "limit": {
                 "context": 256000,
                 "output": 16384
               },
               "attachment": true,
               "reasoning": true,
-              "id": "mistral-small-latest",
+              "id": "Ballad",
               "cost": {
                 "input": 0.15,
                 "output": 0.6,
@@ -235,14 +235,14 @@
               }
             },
             "rhapsody-4.1": {
-              "name": "Rhapsody 4.1",
+              "name": "Rhapsody",
               "limit": {
                 "context": 1024000,
                 "output": 131072
               },
               "attachment": true,
               "reasoning": true,
-              "id": "deepseek-v4.1-flash",
+              "id": "Rhapsody",
               "cost": {
                 "input": 0.15,
                 "output": 0.6,
@@ -251,13 +251,13 @@
               }
             },
             "epos-5.3": {
-              "name": "Epos 5.3",
+              "name": "Epos",
               "limit": {
                 "context": 1000000,
                 "output": 32000
               },
               "reasoning": true,
-              "id": "glm-5.3",
+              "id": "Epos",
               "cost": {
                 "input": 1.4,
                 "output": 4.4,
@@ -266,8 +266,8 @@
               }
             },
             "epos-5.3-moa": {
-              "name": "Epos 5.3 Expertengremium",
-              "id": "glm-5.3",
+              "name": "Epos Expertengremium",
+              "id": "Epos",
               "limit": {
                 "context": 1000000,
                 "output": 32000
@@ -286,14 +286,14 @@
               }
             },
             "saga-3.5": {
-              "name": "Saga 3.5",
+              "name": "Saga",
               "limit": {
                 "context": 256000,
                 "output": 16384
               },
               "attachment": true,
               "reasoning": true,
-              "id": "mistral-medium-3.5",
+              "id": "Saga",
               "cost": {
                 "input": 1.5,
                 "output": 7.5,
@@ -517,6 +517,32 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 228,
+      "datum": "2026-12-19",
+      "titel": "Modelle mit festen Namen",
+      "punkte": [
+        {
+          "titel": "Namen ohne Versionsnummer",
+          "text": "Die Modelle heißen jetzt einfach Rhapsody, Saga, Ballad, Lyric, Elegy, Epos und Canto. Wird ein Modell im Hintergrund erneuert, bleibt dein Chat beim gewohnten Namen."
+        }
+      ]
+    },
+    {
+      "beta": 227,
+      "datum": "2026-12-19",
+      "titel": "Persönliche Begrüßung",
+      "punkte": [
+        {
+          "titel": "Begrüßung",
+          "text": "Ein neuer Chat und die Startseite begrüßen dich mit deinem Vornamen und passend zur Tageszeit – mit einem ruhig bewegten Bild in den Farben deines Themes."
+        },
+        {
+          "titel": "Aufgeräumte Fenster",
+          "text": "»Sicherheit in diesem Chat« und »Chats aufräumen« zeigen nur noch, was für dich wichtig ist."
+        }
+      ]
+    },
     {
       "beta": 225,
       "datum": "2026-12-19",
@@ -1122,29 +1148,7 @@
           "text": "Die Modelle stehen in der Auswahl nach Kosten geordnet, das günstigste oben. So sehen Sie sofort, welches für einfache Aufgaben reicht."
         }
       ]
-    },
-    {
-      "beta": 160,
-      "datum": "2026-12-16",
-      "titel": "Sehr lange Dokumente",
-      "punkte": [
-        {
-          "titel": "Rhapsody liest mehr auf einmal",
-          "text": "Rhapsody verarbeitet jetzt Texte von rund einer Million Zeichenbausteinen in einem Zug – ganze Verträge, Berichte oder Mappen ohne Aufteilen."
-        }
-      ]
-    },
-    {
-      "beta": 155,
-      "datum": "2026-12-15",
-      "titel": "Besprechungen mitschreiben",
-      "punkte": [
-        {
-          "titel": "Sofort verfügbar",
-          "text": "»Besprechung mitschreiben« erscheint im Menü, sobald es auf Ihrem Gerät bereit ist – ein Neustart von Brain Agent ist nicht mehr nötig."
-        }
-      ]
     }
   ],
-  "beta": 226
+  "beta": 228
 }

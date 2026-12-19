@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 228,
+  "serial": 229,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-19",
   "setup": {
-    "version": "0.37.7",
+    "version": "0.37.8",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.7-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-darwin-arm64",
-        "sha256": "5bdf30edcb51c6a10ac5bddf25d532441df7325098bcc5174b9feb799f957e67",
+        "file": "brain-setup-0.37.8-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-darwin-arm64",
+        "sha256": "cf1e94d66e1c917c65b1574266f9759c3509904ca1ff8cdf5e4a964debc43c1d",
         "size": 13912160
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.7-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-darwin-x64",
-        "sha256": "6b7e07f0f2052f9286abb73baedaf65035676e392e869c58c26ed0e4ee7e2d54",
-        "size": 14974528
+        "file": "brain-setup-0.37.8-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-darwin-x64",
+        "sha256": "3d98554aedad125fc57e43fa606982107a14f881fa0db9147149fe9a4d83ad2d",
+        "size": 14978656
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.7-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-cli-windows-x64.zip",
-        "sha256": "49f917f4d98c422f57d7111d4907b294c1190ce6f277695859e739d2d2365c5b",
-        "size": 6968717
+        "file": "brain-setup-cli-0.37.8-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-cli-windows-x64.zip",
+        "sha256": "cb3548dc4f8bdb007391363487d7de2cc7048aab76d60ea5e4d01bb20d25c1bd",
+        "size": 6972491
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.7-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-cli-windows-arm64.zip",
-        "sha256": "9b1b45d79692146f8887de26214319383c3bca1cfac4f9f2b01d0415e46c74ff",
-        "size": 6431959
+        "file": "brain-setup-cli-0.37.8-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-cli-windows-arm64.zip",
+        "sha256": "62119b9303441316045be92dc250429107fc8d093d11921a4fc69553d0652079",
+        "size": 6434496
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.7-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-app-windows-x64.zip",
-        "sha256": "3070ff540e7a015cf62863166c9c6f69a24e2e63dc4083936ef75ca468e73389",
-        "size": 6968867
+        "file": "brain-setup-app-0.37.8-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-app-windows-x64.zip",
+        "sha256": "7b16206daad580d823ede0b59e2156bdd18bed4406195ec133e6d12611a993a8",
+        "size": 6972500
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.7-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.7/brain-setup-app-windows-arm64.zip",
-        "sha256": "d88077e56433ab3f95740998e5dffbf536c2f185afc1c229b92c31b5183ed0e2",
-        "size": 6431931
+        "file": "brain-setup-app-0.37.8-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.8/brain-setup-app-windows-arm64.zip",
+        "sha256": "d957c1e8cd326413a18fc6bc4b8903970255b97f1aa7e3e0315aa3ce1cb75d0d",
+        "size": 6434611
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 229,
+      "datum": "2026-12-19",
+      "titel": "Alles auf einen Blick",
+      "punkte": [
+        {
+          "titel": "Startseite",
+          "text": "Die Startseite zeigt alle Bereiche von Brain Agent als Karten – von Besprechung mitschreiben bis Übersetzungen. Ein Klick öffnet den Bereich."
+        }
+      ]
+    },
     {
       "beta": 228,
       "datum": "2026-12-19",
@@ -1135,17 +1146,6 @@
         {
           "titel": "Nur Ihre eigenen Kosten",
           "text": "»Meine Kosten« in den Einstellungen zeigt, was Ihre eigenen Chats und Übersetzungen gekostet haben – nicht die der Kolleginnen und Kollegen mit demselben Zugang."
-        }
-      ]
-    },
-    {
-      "beta": 161,
-      "datum": "2026-12-16",
-      "titel": "Modelle nach Kosten geordnet",
-      "punkte": [
-        {
-          "titel": "Modellauswahl",
-          "text": "Die Modelle stehen in der Auswahl nach Kosten geordnet, das günstigste oben. So sehen Sie sofort, welches für einfache Aufgaben reicht."
         }
       ]
     }
