@@ -825,3 +825,7 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 226 | mac-test | tambas-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
 | 2026-12-19 | 226 | mac-test | besprechung-kurz | 3/3 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
 | 2026-12-19 | 226 | mac-test | loeschen-kurz | 4/4 ok | 0d8ef203-c3bb-4983-81bd-e02af15669fe | |
+| 2026-12-19 | 226 | mac-test | skills-wissen Rhapsody 4.1 (ar-sitzung) | 17/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,107 $; ueberblick Zeitlimit, kombi-beides abgebrochen, merkblatt Umwege |
+| 2026-12-19 | 226 | mac-test | skills-wissen Saga = Mistral 5 Flash (ar-sitzung) | 16/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,099 $; merkblatt Treiber, termin keine Datei, html 6 Fehlversuche, ueberblick |
+| 2026-12-19 | 226 | mac-test | skills-wissen Ballad = Mistral 5 Nano (ar-sitzung) | 16/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,049 $; kombi-dokument Umweg, html 5 Fehlversuche, ueberblick, kombi-beides 2 Fehlversuche |
+| 2026-12-19 | 226 | mac-test | skills-wissen Lyric 4 über OpenRouter (ar-sitzung) | 16/20 | 1b1bc3db-d7a7-424a-8572-6ea3e467f911 | Modellvergleich; 0,049 $ inkl. Chat-Titel; wissen-dazu 4,35 fehlt, html Umweg, ueberblick, wissen-weg Umweg |
