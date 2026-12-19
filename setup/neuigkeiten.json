@@ -9,6 +9,10 @@
         {
           "titel": "Ordnerliste",
           "text": "Ordner, die du zuletzt gewählt hast, stehen weiter im Ordnermenü – auch wenn gerade kein Chat dort liegt."
+        },
+        {
+          "titel": "Befehle in freigegebenen Ordnern",
+          "text": "Schreibt Brain Agent per Befehl in einen Ordner, den du dem Chat zum Schreiben freigegeben hast, fragt er nicht mehr nach."
         }
       ]
     },
