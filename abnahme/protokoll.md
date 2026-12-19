@@ -883,3 +883,19 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 231 | win-test | loeschen-kurz | 4/4 ok | 12da226c-a8cc-411c-8698-a298706ce2ee |  |
 | 2026-12-19 | 231 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü schließt | 3/3 ok | 12da226c-a8cc-411c-8698-a298706ce2ee | »Denken im Chat« auf Vorgabe »Nur aktuelles aufgeklappt«; fertiger Chat zeigt »2 Dateien geschrieben, 3 Dateien gelesen«, Klick klappt auf; Name → Startseite; Ordnermenü schließt bei Klick in den Chat |
 | 2026-12-19 | 231 | mac-test | skills-wissen-kurz (2. Lauf, Stable-Gate) | 3/5 FEHLER | 3bbafca5-91f5-45ce-b633-3fb1a7f2b2af | vor, wissen-kartentausch, wissen-aus ok; skill-aus-von-anfang-rhapsody FEHLER: 40 Aufrufe, 2 Fehlversuche (zwei python-Aufrufe eines eigenen Skripts im Arbeitsordner, exit 1; erlaubt höchstens 1), 0 Umwege, 126 s, Dokument erstellt; infografik-prozess-rhapsody FEHLER in Schritt 5: Klick auf den Ordner »2026-12-19 18.46.18« öffnete kein Ordnermenü (»Persönlicher Ordner« nach 15 s nicht sichtbar, Bildschirm zeigt neuen leeren Chat) – im 1. Lauf ok; keine Wiederholung |
+| 2026-12-19 | 232 | mac-test | pii-modus-kurz | 4/4 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 |  |
+| 2026-12-19 | 232 | mac-test | skills-wissen-kurz | 4/5 FEHLER | 62b3ae59-3695-41da-b69f-d7d015c30435 | infografik-prozess-rhapsody ok (Ordnermenü-Fix 0.37.10 wirkt); skill-aus-von-anfang-rhapsody FEHLER: 9 Aufrufe, 2 Fehlversuche (read auf den noch fehlenden Ordner arbeit/Ergebnisse »File not found« und ls desselben Ordners »No such file or directory«), 0 Umwege, 21 s, Merkblatt erstellt; keine Wiederholung |
+| 2026-12-19 | 232 | mac-test | uebersetzungen-kurz | 8/8 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 |  |
+| 2026-12-19 | 232 | mac-test | wissen-kurz | 4/4 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 |  |
+| 2026-12-19 | 232 | mac-test | tambas-kurz | 3/3 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 |  |
+| 2026-12-19 | 232 | mac-test | besprechung-kurz | 3/3 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 |  |
+| 2026-12-19 | 232 | mac-test | loeschen-kurz | 4/4 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 |  |
+| 2026-12-19 | 232 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü schließt, Ordnermenü im neuen Chat | 4/4 ok | 62b3ae59-3695-41da-b69f-d7d015c30435 | »2 Dateien geschrieben, 3 Dateien gelesen« als eine Zeile, Klick klappt auf; Name → Startseite; Ordnermenü im neuen Chat öffnet und ist nach 10 s noch offen; Klick in den Chat schließt es |
+| 2026-12-19 | 232 | win-test | pii-modus-kurz | 4/4 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
+| 2026-12-19 | 232 | win-test | skills-wissen-kurz | 4/5 FEHLER | 39757969-5b9e-41e6-978d-fcbc3b879ac0 | skill-aus-von-anfang-rhapsody FEHLER: 12 Aufrufe, 2 Fehlversuche, 0 Umwege, 40 s, Merkblatt in arbeit/Ergebnisse erstellt; fehlgeschlagen: python eigenes inspect.py (exit 1) und python eigenes make_merkblatt.py vor dem Anlegen von Ergebnisse (exit 1), danach mkdir -p Ergebnisse + gleicher Aufruf ok; Fehlertext hält der Treiber nicht fest; keine Wiederholung |
+| 2026-12-19 | 232 | win-test | uebersetzungen-kurz | 8/8 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
+| 2026-12-19 | 232 | win-test | wissen-kurz | 4/4 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
+| 2026-12-19 | 232 | win-test | tambas-kurz | 3/3 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
+| 2026-12-19 | 232 | win-test | besprechung-kurz | 3/3 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
+| 2026-12-19 | 232 | win-test | loeschen-kurz | 4/4 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 |  |
+| 2026-12-19 | 232 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü schließt, Ordnermenü im neuen Chat | 4/4 ok | 39757969-5b9e-41e6-978d-fcbc3b879ac0 | »2 Dateien geschrieben, 3 Dateien gelesen« als eine Zeile, Klick klappt auf; Name → Startseite; Ordnermenü im neuen Chat öffnet und ist nach 10 s noch offen; Klick in den Chat schließt es |
