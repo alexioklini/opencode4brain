@@ -35,6 +35,8 @@ Run `sync --wiki NAME` when you start working with a collection: cheap; it takes
 
 ## Answer a question
 
+A question about a collection as a whole ("worum geht es in …", "was steht im Wissen"): do not search for the words of the question and do not ask which document. Run `files` (and read `index.md` if there is one), skim the titles and the start of a few texts, and answer with a short overview of the topics, naming some files.
+
 1. `wiki.py search "<words>"`. It finds pages by content and files by name, folder, title and headings (not content); a file with a summary shows up as its page. Search with words a title would hold ("angebot 2025"). No hit: `grep "<pattern>"` searches the texts.
 2. Read the candidate pages, their `[[links]]`, and the `Text:` path of a file (long texts in parts).
 3. Answer with `[[wikilink]]` citations or the file name and its `Original:` link; name the collection. Where nothing covers it, say so; mention collections the last line of `search` lists as not in this chat.

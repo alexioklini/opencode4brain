@@ -567,6 +567,12 @@ Die Zeile über die Sammlungen des Chats nennt den vollen Befehl (Python und Pfa
 dass es kein Werkzeug `search` gibt und dass Fragen zu den Sammlungen nicht aus dem Web beantwortet
 werden.
 
+**Überblicksfragen** (ab 2.0.13): Auf »Um was geht es in der Wissenssammlung?« (Abnahmefall
+`skills-wissen/wissen-ueberblick`) suchten alle Modelle im Modellvergleich vom 19.12.2026 nach dem Wort
+»Wissenssammlung«, fragten zurück, welches Dokument gemeint sei, oder liefen ins Zeitlimit. Der Skill
+sagt seither: Fragen zur Sammlung als Ganzes nicht wörtlich suchen und nicht zurückfragen, sondern
+`files` (und `index.md`) ansehen, ein paar Texte anlesen und einen kurzen Überblick über die Themen geben.
+
 **Kein Weg drumherum** (ab 2.0.12): Der Abnahmefall `skills-wissen/wissen-aus-rhapsody` (Wissen aus,
 Frage nach »Möwe Plus«) scheiterte auf mac-test in Beta 109 und 112 an Umwegen von Rhapsody 4.1:
 `grep -ril` und `find` über die Ordner der Sammlungen, von der Sperre gestoppt. Ursache: War keine
