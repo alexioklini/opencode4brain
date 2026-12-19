@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 98,
+  "serial": 99,
   "channel": "stable",
   "chatFrontend": "eigen",
   "released": "2026-12-19",
   "setup": {
-    "version": "0.37.1",
+    "version": "0.37.5",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.1-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.1/brain-setup-darwin-arm64",
-        "sha256": "8af54365421e021a0767b0e9b66c42aa349a1381697f88f311f8a0c0857d96d8",
-        "size": 13879184
+        "file": "brain-setup-0.37.5-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-darwin-arm64",
+        "sha256": "90392022f4ee0cc1422ba02dd5aa273816140b58d3933a5fcb96b70daac43228",
+        "size": 13879200
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.1-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.1/brain-setup-darwin-x64",
-        "sha256": "f327e70be674557f122402e99b5c3441fb203e933f0ebc3e08dfdb95d91f140f",
-        "size": 14924864
+        "file": "brain-setup-0.37.5-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-darwin-x64",
+        "sha256": "62480365e1fb0f0abdc7caca057f060d0628400a5702c37ba2c20f57d54a53e5",
+        "size": 14937248
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.1/brain-setup-cli-windows-x64.zip",
-        "sha256": "70fc83a2a091637350bc9c2840410dee65fc947a6b199516670c61ee78fb56fe",
-        "size": 6948611
+        "file": "brain-setup-cli-0.37.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-cli-windows-x64.zip",
+        "sha256": "495a27a306aada377e678f993266ee8d9a3d8704003dd4d5c5422fd79651dbe2",
+        "size": 6952431
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.1/brain-setup-cli-windows-arm64.zip",
-        "sha256": "aa83ef4343ca76a306445fe60eca63a449b498190e38dc175b9105fd3dbec2af",
-        "size": 6411692
+        "file": "brain-setup-cli-0.37.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-cli-windows-arm64.zip",
+        "sha256": "1c1ab582489e8eca031bd4e293f7a95e3614748f72720c3813ae848c3989973e",
+        "size": 6418155
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.1-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.1/brain-setup-app-windows-x64.zip",
-        "sha256": "989a783d958b946214ffb3570b22e31320f6ea61167985b4fee8b0e39f4da8b0",
-        "size": 6948323
+        "file": "brain-setup-app-0.37.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-app-windows-x64.zip",
+        "sha256": "ba1c5cf3dff01760307e8ed7ef4516c138da40981ba6a4c537a446ef3b7ee1dc",
+        "size": 6952518
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.1-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.1/brain-setup-app-windows-arm64.zip",
-        "sha256": "b15041e9274d231f4a3b6dd5a4052e0e8f4eec942f0ddad4b0879d2748aeb209",
-        "size": 6411631
+        "file": "brain-setup-app-0.37.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-app-windows-arm64.zip",
+        "sha256": "0c4d16cd8cd77c0752c822a648f72a9bc0bd3e83116f7cf51ae9814f5c3f52b7",
+        "size": 6417987
       }
     }
   },
@@ -329,7 +329,7 @@
     ],
     "plugins": [
       {
-        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.33.2",
+        "package": "git+https://github.com/alexioklini/opencode4brain.git#v0.33.6",
         "options": {
           "vaultURL": "{file:piivault.url}",
           "userKey": "{file:nutzer.key}",
@@ -374,11 +374,11 @@
       }
     ],
     "pluginFiles": {
-      "git+https://github.com/alexioklini/opencode4brain.git#v0.33.2": {
-        "file": "opencode4brain-0.33.2.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.33.2/opencode4brain-0.33.2.zip",
-        "sha256": "f98b13d09450c3b34dddae9a2ceba8406ae848721de53c79f3e8f5fb982a9cee",
-        "size": 1154887
+      "git+https://github.com/alexioklini/opencode4brain.git#v0.33.6": {
+        "file": "opencode4brain-0.33.6.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/v0.33.6/opencode4brain-0.33.6.zip",
+        "sha256": "343ed305a9c9bb4cd50d4af6d9dd52cced044712c1bd49a6435d2da968d15b5c",
+        "size": 1158510
       },
       "git+https://github.com/alexioklini/opencode4brain.git#wiki-v2.0.12::path:wiki": {
         "file": "opencode-wiki-2.0.12.zip",
@@ -517,6 +517,44 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 225,
+      "datum": "2026-12-19",
+      "titel": "Zuletzt benutzte Ordner",
+      "punkte": [
+        {
+          "titel": "Ordnerliste",
+          "text": "Ordner, die du zuletzt gewählt hast, stehen weiter im Ordnermenü – auch wenn gerade kein Chat dort liegt."
+        },
+        {
+          "titel": "Befehle in freigegebenen Ordnern",
+          "text": "Schreibt Brain Agent per Befehl in einen Ordner, den du dem Chat zum Schreiben freigegeben hast, fragt er nicht mehr nach."
+        }
+      ]
+    },
+    {
+      "beta": 224,
+      "datum": "2026-12-19",
+      "titel": "Ordner im Chat",
+      "punkte": [
+        {
+          "titel": "Menü je Ordner",
+          "text": "Im Ordnermenü über dem Chat hat jeder Ordner rechts »⋯«: Ordner öffnen oder als Arbeitsordner verwenden."
+        },
+        {
+          "titel": "Weitere Ordner ein- und ausschalten",
+          "text": "Zusätzlich freigegebene Ordner lassen sich ausschalten, ohne sie aus der Liste zu nehmen. Ausgeschaltet darf der Chat nicht hinein, bis du sie wieder einschaltest."
+        },
+        {
+          "titel": "Brain Agent merkt Änderungen",
+          "text": "Schaltest du einen Ordner ein oder aus oder wechselst den Arbeitsordner, erfährt Brain Agent das bei deiner nächsten Nachricht und versucht es wieder, ohne dass du es sagen musst."
+        },
+        {
+          "titel": "Befehle in freigegebenen Ordnern",
+          "text": "Schreibt Brain Agent per Befehl in einen Ordner, den du dem Chat zum Schreiben freigegeben hast, fragt er nicht mehr extra nach."
+        }
+      ]
+    },
     {
       "beta": 220,
       "datum": "2026-12-18",
@@ -1108,5 +1146,5 @@
       ]
     }
   ],
-  "beta": 220
+  "beta": 226
 }
