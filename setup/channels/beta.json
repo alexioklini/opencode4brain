@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 226,
+  "serial": 227,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-19",
   "setup": {
-    "version": "0.37.5",
+    "version": "0.37.6",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.5-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-darwin-arm64",
-        "sha256": "90392022f4ee0cc1422ba02dd5aa273816140b58d3933a5fcb96b70daac43228",
-        "size": 13879200
+        "file": "brain-setup-0.37.6-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.6/brain-setup-darwin-arm64",
+        "sha256": "ba1519b85bbf04e8f3bddb4d61eb3ec310f384b475c7d2d406117a081160ae9e",
+        "size": 13912160
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.5-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-darwin-x64",
-        "sha256": "62480365e1fb0f0abdc7caca057f060d0628400a5702c37ba2c20f57d54a53e5",
-        "size": 14937248
+        "file": "brain-setup-0.37.6-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.6/brain-setup-darwin-x64",
+        "sha256": "0d24207e0246b0e0db51a9a05b37bba6009c89439f9736f5fc6900e504a72591",
+        "size": 14974528
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-cli-windows-x64.zip",
-        "sha256": "495a27a306aada377e678f993266ee8d9a3d8704003dd4d5c5422fd79651dbe2",
-        "size": 6952431
+        "file": "brain-setup-cli-0.37.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.6/brain-setup-cli-windows-x64.zip",
+        "sha256": "8e73112cde8ac138511f31220fa044d7ea394e855e6f157c49c7bec074203439",
+        "size": 6968996
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-cli-windows-arm64.zip",
-        "sha256": "1c1ab582489e8eca031bd4e293f7a95e3614748f72720c3813ae848c3989973e",
-        "size": 6418155
+        "file": "brain-setup-cli-0.37.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.6/brain-setup-cli-windows-arm64.zip",
+        "sha256": "5f9d7098d689c42b07e3dadfd10d7d30e3974cc7f0d6a7d439d7171020543ee3",
+        "size": 6432412
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.5-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-app-windows-x64.zip",
-        "sha256": "ba1c5cf3dff01760307e8ed7ef4516c138da40981ba6a4c537a446ef3b7ee1dc",
-        "size": 6952518
+        "file": "brain-setup-app-0.37.6-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.6/brain-setup-app-windows-x64.zip",
+        "sha256": "cdf33140e7da6ea0f95220010997a86a88c9127bc0a77ed8012af9173f617d1c",
+        "size": 6969123
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.5-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.5/brain-setup-app-windows-arm64.zip",
-        "sha256": "0c4d16cd8cd77c0752c822a648f72a9bc0bd3e83116f7cf51ae9814f5c3f52b7",
-        "size": 6417987
+        "file": "brain-setup-app-0.37.6-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.6/brain-setup-app-windows-arm64.zip",
+        "sha256": "02991b300c8995537b612e99591962e58899733f205a094aaf79fe4d732215ee",
+        "size": 6433055
       }
     }
   },
@@ -517,6 +517,21 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 227,
+      "datum": "2026-12-19",
+      "titel": "Persönliche Begrüßung",
+      "punkte": [
+        {
+          "titel": "Begrüßung",
+          "text": "Ein neuer Chat und die Startseite begrüßen dich mit deinem Vornamen und passend zur Tageszeit – mit einem ruhig bewegten Bild in den Farben deines Themes."
+        },
+        {
+          "titel": "Aufgeräumte Fenster",
+          "text": "»Sicherheit in diesem Chat« und »Chats aufräumen« zeigen nur noch, was für dich wichtig ist."
+        }
+      ]
+    },
     {
       "beta": 225,
       "datum": "2026-12-19",
@@ -1131,17 +1146,6 @@
         {
           "titel": "Rhapsody liest mehr auf einmal",
           "text": "Rhapsody verarbeitet jetzt Texte von rund einer Million Zeichenbausteinen in einem Zug – ganze Verträge, Berichte oder Mappen ohne Aufteilen."
-        }
-      ]
-    },
-    {
-      "beta": 155,
-      "datum": "2026-12-15",
-      "titel": "Besprechungen mitschreiben",
-      "punkte": [
-        {
-          "titel": "Sofort verfügbar",
-          "text": "»Besprechung mitschreiben« erscheint im Menü, sobald es auf Ihrem Gerät bereit ist – ein Neustart von Brain Agent ist nicht mehr nötig."
         }
       ]
     }
