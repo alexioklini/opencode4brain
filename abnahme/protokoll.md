@@ -844,3 +844,17 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-19 | 228 | win-test | tambas-kurz | 3/3 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
 | 2026-12-19 | 228 | win-test | besprechung-kurz | 3/3 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
 | 2026-12-19 | 228 | win-test | loeschen-kurz | 4/4 ok | 90db86da-d089-430f-aa8f-3e4ba18a97ee |  |
+| 2026-12-19 | 229 | mac-test | pii-modus-kurz | 4/4 ok | 1916110c-da83-43ab-86eb-4193617aef1b | Startseite mit 8 Karten wie die Seitenleiste; Klick auf eine Karte öffnet den Bereich |
+| 2026-12-19 | 229 | mac-test | skills-wissen-kurz | 5/5 ok | 1916110c-da83-43ab-86eb-4193617aef1b |  |
+| 2026-12-19 | 229 | mac-test | uebersetzungen-kurz | 8/8 ok | 1916110c-da83-43ab-86eb-4193617aef1b |  |
+| 2026-12-19 | 229 | mac-test | wissen-kurz | 4/4 ok | 1916110c-da83-43ab-86eb-4193617aef1b |  |
+| 2026-12-19 | 229 | mac-test | tambas-kurz | 3/3 ok | 1916110c-da83-43ab-86eb-4193617aef1b |  |
+| 2026-12-19 | 229 | mac-test | besprechung-kurz | 3/3 ok | 1916110c-da83-43ab-86eb-4193617aef1b |  |
+| 2026-12-19 | 229 | mac-test | loeschen-kurz | 4/4 ok | 1916110c-da83-43ab-86eb-4193617aef1b |  |
+| 2026-12-19 | 229 | win-test | pii-modus-kurz | 4/4 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 | Startseite mit 8 Karten wie die Seitenleiste; Klick auf eine Karte öffnet den Bereich |
+| 2026-12-19 | 229 | win-test | skills-wissen-kurz | 5/5 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 |  |
+| 2026-12-19 | 229 | win-test | uebersetzungen-kurz | 8/8 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 |  |
+| 2026-12-19 | 229 | win-test | wissen-kurz | 4/4 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 |  |
+| 2026-12-19 | 229 | win-test | tambas-kurz | 3/3 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 |  |
+| 2026-12-19 | 229 | win-test | besprechung-kurz | 3/3 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 |  |
+| 2026-12-19 | 229 | win-test | loeschen-kurz | 4/4 ok | 85a366fb-0b51-44fa-ad6e-dff91a232b50 |  |
