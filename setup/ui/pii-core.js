@@ -87,7 +87,8 @@ const PII_COLUMN_DECISION_SHORT = { confirmed: "Spalte maskieren", once: "nur di
 // the questions of the content check while their request is held (inhalte.js createInhaltsfragen) –
 // »fragen« {sessionID} → {fragen: [{id, items: [{id, art, frage, quelle}]}]} takes what waits in a
 // chat, »antworten« {id, answers: {item id: "ja" | "nein"}} → {ok}.
-const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } } }
+const PII_RPC_METHODS = { fragen: { input: { type: "object" }, output: { type: "object" } }, antworten: { input: { type: "object" }, output: { type: "object" } },
+  fundstellen: { input: { type: "object" }, output: { type: "object" } } }
 const PII_RPC = { id: "opencode4brain", methods: PII_RPC_METHODS, events: { review: { schema: { type: "object" } }, update: { schema: { type: "object" } },
   masked: { schema: { type: "object" } }, model: { schema: { type: "object" } }, mail: { schema: { type: "object" } },
   security: { schema: { type: "object" } }, busy: { schema: { type: "object" } }, frage: { schema: { type: "object" } } } }
@@ -110,10 +111,13 @@ function inhFrageRows(items, answers) {
       ...(item && Array.isArray(item.erklaerung) ? item.erklaerung.filter((t) => typeof t === "string" && t) : [])]
     return parts.length ? parts.join(" · ") : undefined
   }
+  // »Fundstellen ansehen«: only on the user's choice (the router is asked then, not before)
+  const more = (item, category) => ({ title: "Fundstellen ansehen", value: "mehr:" + item.id, category })
   if (list.length === 1) {
     const [yes, no] = labels(list[0])
     return [{ title: yes, value: "ja", category: list[0].frage, description: where(list[0]) },
-      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) }]
+      { title: no, value: "nein", category: list[0].frage, description: where(list[0]) },
+      more(list[0], list[0].frage)]
   }
   const chosen = answers || {}
   const rows = [{ title: "✔ Übernehmen", value: "send", description: list.filter((item) => chosen[item.id] === "ja").length + " von " + list.length + " zugelassen" }]
@@ -122,7 +126,24 @@ function inhFrageRows(items, answers) {
     rows.push({ title: item.frage, value: "item:" + item.id, category: "Rückfragen (" + list.length + ")", description: where(item),
       footer: chosen[item.id] === "ja" ? yes : chosen[item.id] === "nein" ? no : "(" + no + ")" })
   }
+  for (const item of list) rows.push({ ...more(item, "Fundstellen ansehen"), title: item.frage })
   return rows
+}
+
+/**
+ * What the terminal shows for »Fundstellen ansehen« (`out` from the method »fundstellen«): the quotes
+ * and the whole checked text, the found parts between »▶ … ◀«, cut to `max` characters.
+ */
+function inhFundText(item, out, max) {
+  const limit = Number(max) > 0 ? Number(max) : 1800
+  if (!out || out.ok === false) return "Diese Rückfrage ist nicht mehr offen."
+  const where = item && item.art === "auftrag" ? "deinem Auftrag" : (item && item.quelle) || "diesem Inhalt"
+  const quotes = Array.isArray(out.fundstellen) ? out.fundstellen.slice(0, 3) : []
+  const head = quotes.length ? "Gefunden in " + where + ":\n" + quotes.map((q) => "»" + String(q) + "«").join("\n")
+    : out.fehler ? "Die Fundstellen konnten gerade nicht gesucht werden." : "Keine einzelne Stelle gefunden."
+  let whole = (Array.isArray(out.ganz) ? out.ganz : []).map((s) => (s && s.mark ? "▶" + s.text + "◀" : String((s && s.text) || ""))).join("")
+  if (whole.length > limit) whole = whole.slice(0, limit - 1) + "…"
+  return whole ? head + "\n\nGeprüfter Text:\n" + whole : head
 }
 // After a request of a chat in the mode »Automatisch schützen« masked new values: {sessionID, count}.
 const PII_MASKED_EVENT = "rpc.opencode4brain.masked"

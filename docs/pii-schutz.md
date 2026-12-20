@@ -1605,6 +1605,22 @@ hast.« (höchstens drei, höchster zuerst). Die Sätze sind fest im Router nebe
 Router-Anfrage; ein älterer Router schickt keine, dann steht die Frage allein. Im Terminal stehen sie in
 der Beschreibungszeile nach der Quelle.
 
+**»Mehr zeigen« – Fundstellen auf Wunsch (seit 20.12.2026).** Die Frage kommt sofort, nur mit den Gründen.
+Erst wenn die Person »Mehr zeigen« wählt (Terminal: »Fundstellen ansehen«), schickt das Plugin den
+maskierten geprüften Text mit den Gründen an `POST /v1/content-check/evidence`; der Router teilt ihn in
+Stücke, bewertet sie mit nur diesen Fragen und nennt bis zu drei Stellen (höchstens 5 s). Bis dahin
+»Wird gesucht …«. Angezeigt wird auf dem Gerät: »Gefunden in <Quelle>:« (beim Auftrag »in deinem
+Auftrag«) mit bis zu drei Zitaten (je höchstens 200 Zeichen) und aufklappbar »Ganzen geprüften Text
+ansehen« mit den Fundstellen markiert. Die Platzhalter werden dafür auf dem Gerät mit den Werten des Chats
+zurückgetauscht – Klartext geht nirgends hin. Unsichtbare Zeichen (Breite null, Richtungssteuerung,
+Unicode-Tag-Zeichen) erscheinen als »[unsichtbar: U+200B]« bzw. entschlüsselt »[unsichtbar: …]«, für
+Leser verborgene Teile (HTML-Kommentare, display:none, visibility:hidden, Schrift 0/1 px, Deckkraft 0,
+Markdown-Kommentare) als »[versteckt: …]«; Weiß auf Weiß ist aus dem Text nicht erkennbar. Findet der
+Router nichts oder antwortet nicht: »Keine einzelne Stelle gefunden.« bzw. »Die Fundstellen konnten gerade
+nicht gesucht werden.«, der ganze Text bleibt ansehbar. Der maskierte Text liegt nur im Speicher, solange
+die Frage offen ist, und ist mit der Antwort weg. Die Prüfung selbst wird dadurch nicht langsamer (eine
+Anfrage je Text wie bisher).
+
 Mehrere Funde eines Durchgangs stehen in **einer** Karte, je Fund eine Wahl, dann »Übernehmen«; Escape
 (Terminal und Fenster) ist für alle die sichere Seite (Nein). Ja: der Text geht unverändert ans Modell
 und wird im selben Chat nicht noch einmal gefragt (gleicher Text, nur im Speicher; ein anderer Chat fragt

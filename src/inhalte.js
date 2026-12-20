@@ -121,6 +121,70 @@ function inhExplain(reasons) {
     .filter(Boolean))].slice(0, 3)
 }
 
+// Invisible characters: zero width, bidi controls, Unicode tag characters (U+E0000–E007F, as
+// surrogate pairs) – shown to the user in »Mehr zeigen«, never removed from what was checked.
+const INH_INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]+|(?:\uDB40[\uDC00-\uDC7F])+/g
+const INH_HIDDEN_STYLE = /<([a-z][a-z0-9]*)\b[^>]*\bstyle\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*[01](?:px|pt)?(?![0-9.])|opacity\s*:\s*0(?:\.0+)?(?![0-9.]))[^"']*["'][^>]*>([\s\S]*?)<\/\1\s*>/gi
+const INH_QUOTE_MAX = 200
+
+/**
+ * A text made readable for the user: invisible characters as »[unsichtbar: …]« (tag characters
+ * decoded, others by code point), parts a reader does not see as »[versteckt: …]« – HTML comments,
+ * elements with display:none, visibility:hidden, font-size 0/1 or opacity 0, Markdown comments
+ * »[//]: # (…)«. White on white is not detectable from the text and stays as it is.
+ */
+function inhVisible(text) {
+  return String(text || "")
+    .replace(/<!--([\s\S]*?)-->/g, (_, inner) => "[versteckt: " + inner.trim() + "]")
+    .replace(INH_HIDDEN_STYLE, (_, tag, inner) => "[versteckt: " + inner.trim() + "]")
+    .replace(/^\[\/\/\]: # \((.*)\)\s*$/gm, (_, inner) => "[versteckt: " + inner.trim() + "]")
+    .replace(INH_INVISIBLE, (run) => {
+      if (run.charCodeAt(0) === 0xDB40) {
+        let plain = ""
+        for (let n = 0; n + 1 < run.length; n += 2) {
+          const code = run.charCodeAt(n + 1) - 0xDC00
+          plain += code >= 0x20 && code < 0x7F ? String.fromCharCode(code) : ""
+        }
+        return "[unsichtbar: " + (plain || "Steuerzeichen") + "]"
+      }
+      return "[unsichtbar: " + [...new Set([...run].map((c) => "U+" + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")))].join(" ") + "]"
+    })
+}
+
+/**
+ * What »Mehr zeigen« shows, built on the device: the router's pieces (offsets into the masked text)
+ * and the whole checked text, both with the chat's placeholders turned back (`restore`) and made
+ * visible; the text in segments, `mark` where a piece was found. Pieces that do not match the text
+ * are left out; a quote is cut to INH_QUOTE_MAX characters.
+ */
+function inhEvidenceView(text, evidence, restore) {
+  const masked = String(text || "")
+  const back = (part) => inhVisible(typeof restore === "function" ? restore(part) : part)
+  const ranges = []
+  for (const one of Array.isArray(evidence) ? evidence.slice(0, 3) : []) {
+    if (!one || typeof one.text !== "string" || !one.text) continue
+    let start = Number(one.start)
+    if (!(Number.isInteger(start) && start >= 0 && masked.slice(start, start + one.text.length) === one.text)) start = masked.indexOf(one.text)
+    if (start < 0) continue
+    ranges.push({ start, end: start + one.text.length })
+  }
+  const quotes = ranges.map((r) => {
+    const quote = back(masked.slice(r.start, r.end)).trim()
+    return quote.length > INH_QUOTE_MAX ? quote.slice(0, INH_QUOTE_MAX - 1).trimEnd() + "…" : quote
+  })
+  const cuts = ranges.slice().sort((a, b) => a.start - b.start)
+  const ganz = []
+  let at = 0
+  for (const r of cuts) {
+    if (r.start < at) continue
+    if (r.start > at) ganz.push({ text: back(masked.slice(at, r.start)), mark: false })
+    ganz.push({ text: back(masked.slice(r.start, r.end)), mark: true })
+    at = r.end
+  }
+  if (at < masked.length) ganz.push({ text: back(masked.slice(at)), mark: false })
+  return { fundstellen: quotes, ganz }
+}
+
 /** The question to the user for one held text: one German sentence, no scores, no model. */
 function inhQuestion(art, source, reasons, unchecked) {
   if (art === "auftrag") return unchecked ? "Dein Auftrag konnte nicht geprüft werden. Trotzdem ausführen?"
@@ -135,6 +199,8 @@ function inhQuestion(art, source, reasons, unchecked) {
  *   ask(sessionID, items [{id, art, frage, quelle, name}]) → {answers: {id: ja | nein | zeit}, shown}
  *       shown false: no screen took it in time (answers empty)
  *   open(sessionID) → [{id, items}]       what waits in this chat; the screen that asks takes it
+ *   detail(id, item) → {sessionID, kind, text, source, questions} | null   the masked checked text of
+ *       one item (items may carry `pruef`), for »Mehr zeigen«; memory only, dropped with the answer
  *   reply(id, answers) → {ok}             the user's choice per item; anything but "ja" is »nein«
  */
 function createInhaltsfragen(deps) {
@@ -147,7 +213,11 @@ function createInhaltsfragen(deps) {
     ask(sessionID, items) {
       return new Promise((resolve) => {
         const id = "inh-" + Date.now().toString(36) + "-" + (++counter).toString(36) + Math.random().toString(36).slice(2, 6)
-        const entry = { id, sessionID: String(sessionID), items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
+        // what was checked, masked, for »Mehr zeigen«: in memory only, gone once answered
+        const secret = new Map(items.filter((one) => one && one.pruef && typeof one.pruef.text === "string")
+          .map((one) => [String(one.id), { kind: one.art, text: one.pruef.text, source: String(one.pruef.source || ""),
+            questions: (Array.isArray(one.pruef.questions) ? one.pruef.questions : []).filter((q) => typeof q === "string").slice(0, 10) }]))
+        const entry = { id, sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
           erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
           quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
         const finish = (answers, shown) => {
@@ -175,6 +245,13 @@ function createInhaltsfragen(deps) {
         out.push({ id: entry.id, items: entry.items })
       }
       return out
+    },
+    /** The masked checked text of one item of an open question (»Mehr zeigen«), or null. */
+    detail(id, item) {
+      const entry = store.get(String(id || ""))
+      if (!entry || entry.done || !entry.secret) return null
+      const one = entry.secret.get(String(item === undefined ? "" : item))
+      return one ? { sessionID: entry.sessionID, ...one } : null
     },
     reply(id, answers) {
       const entry = store.get(String(id || ""))
@@ -445,7 +522,9 @@ function createInhaltspruefung(deps) {
       try {
         answer = await deps.ask(sessionID, held.map((item, n) => ({ id: String(n), art: item.art, name: item.name || "",
           frage: inhQuestion(item.art, item.source, item.result.reasons, item.result.decision === "fehler"),
-          erklaerung: inhExplain(item.result.reasons), quelle: item.art === "inhalt" ? item.name || "" : "" })))
+          erklaerung: inhExplain(item.result.reasons), quelle: item.art === "inhalt" ? item.name || "" : "",
+          pruef: { text: item.sent || "", source: item.source || "",
+            questions: (Array.isArray(item.result.reasons) ? item.result.reasons : []).map((r) => r && r.id).filter((q) => typeof q === "string") } })))
       } catch { answer = null }
     }
     let stop = ""

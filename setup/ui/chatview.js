@@ -962,6 +962,8 @@
       html += '<div class="cv-frage-item" data-i="' + esc(it.id) + '"><div class="cv-why">' + esc(it.frage || '') + '</div>' +
         explain.map(function (t) { return '<div class="cv-explain">' + esc(String(t)) + '</div>'; }).join('') +
         (it.quelle ? '<div class="cv-what">Quelle: ' + esc(it.quelle) + '</div>' : '') +
+        '<button type="button" class="cv-link" data-more="' + esc(it.id) + '" aria-expanded="false">Mehr zeigen</button>' +
+        '<div class="cv-fund" data-more-box="' + esc(it.id) + '" hidden></div>' +
         '<div class="cv-row"><button type="button" class="cv-btn' + (one ? ' cv-primary' : '') + '" data-i="' + esc(it.id) + '" data-a="ja"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[0] + '</button>' +
         '<button type="button" class="cv-btn" data-i="' + esc(it.id) + '" data-a="nein"' + (one ? '' : ' aria-pressed="false"') + '>' + labels[1] + '</button></div></div>';
     });
@@ -979,7 +981,32 @@
       items.forEach(function (it) { all[it.id] = 'nein'; });
       send(all);
     }
+    // »Mehr zeigen«: only now the plugin asks the router where it stands (the question came at once)
+    function more(btn) {
+      var i = btn.getAttribute('data-more'), box = card.querySelector('[data-more-box="' + cssq(i) + '"]');
+      var it = items.filter(function (x) { return x.id === i; })[0] || {};
+      if (btn.getAttribute('aria-expanded') === 'true') { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.textContent = 'Mehr zeigen'; return; }
+      btn.setAttribute('aria-expanded', 'true'); btn.textContent = 'Weniger zeigen'; box.hidden = false;
+      if (box.getAttribute('data-loaded')) return;
+      box.innerHTML = '<div class="cv-what" role="status">Wird gesucht …</div>';
+      rpc('fundstellen', { id: f.id, item: i }, dir).then(function (out) {
+        box.setAttribute('data-loaded', '1');
+        if (!out || out.ok === false) { box.innerHTML = '<div class="cv-what">Diese Rückfrage ist nicht mehr offen.</div>'; return; }
+        var where = it.art === 'auftrag' ? 'deinem Auftrag' : (it.quelle || 'diesem Inhalt');
+        var quotes = Array.isArray(out.fundstellen) ? out.fundstellen.slice(0, 3) : [];
+        var html = quotes.length ? '<div class="cv-what">Gefunden in ' + esc(where) + ':</div>' +
+            quotes.map(function (q) { return '<blockquote class="cv-quote">' + esc(String(q)) + '</blockquote>'; }).join('')
+          : '<div class="cv-what">' + (out.fehler ? 'Die Fundstellen konnten gerade nicht gesucht werden.' : 'Keine einzelne Stelle gefunden.') + '</div>';
+        var whole = (Array.isArray(out.ganz) ? out.ganz : []).map(function (s) {
+          return s && s.mark ? '<mark>' + esc(String(s.text || '')) + '</mark>' : esc(String((s && s.text) || ''));
+        }).join('');
+        if (whole) html += '<details class="cv-whole"><summary>Ganzen geprüften Text ansehen</summary><pre>' + whole + '</pre></details>';
+        box.innerHTML = html;
+      }).catch(function () { box.innerHTML = '<div class="cv-what">Die Fundstellen konnten gerade nicht gesucht werden.</div>'; });
+    }
     card.onclick = function (ev) {
+      var m = ev.target.closest('button[data-more]');
+      if (m) { more(m); return; }
       var b = ev.target.closest('button[data-a]');
       if (!b || b.disabled) return;
       var a = b.getAttribute('data-a');
@@ -996,7 +1023,7 @@
     var stick = nearBottom();
     $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
     if (stick) toBottom();
-    var first = card.querySelector('button');
+    var first = card.querySelector('button[data-a]');
     if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
   }
 

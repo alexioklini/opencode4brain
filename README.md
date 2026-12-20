@@ -604,7 +604,11 @@ Where the model puts files, told to it with every request, also to a local model
   »Dein Auftrag wirkt riskant: er … Trotzdem ausführen?« [Ausführen] [Nicht ausführen], or »Diese
   Webseite|Datei|Mail … / Dieses Suchergebnis … / Diese Antwort eines Konnektors … Für den Assistenten
   verwenden?« with »Quelle: …« [Verwenden] [Nicht verwenden], below it per reason the router's fixed
-  sentence what it means (`explain`, at most 3; none from an older router); several of one turn in one card, a choice
+  sentence what it means (`explain`, at most 3; none from an older router); »Mehr zeigen« (terminal:
+  »Fundstellen ansehen«) asks only then the router's `/v1/content-check/evidence` with the masked text
+  (kept in memory while the question is open) and shows up to 3 quotes and the whole checked text,
+  unmasked on the device, invisible characters as »[unsichtbar: …]«, hidden parts as »[versteckt: …]«
+  (RPC method `fundstellen`); several of one turn in one card, a choice
   each, then »Übernehmen« (Escape: no for all). Yes: goes to the model, not asked again in this chat
   (memory only). No, or no answer in 2 hours: withheld like a »sperre«, now and later (task: »Dein
   Auftrag wurde nicht ausgeführt.«). No screen took it within 5 s: withheld for this request only and

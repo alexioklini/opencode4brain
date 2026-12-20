@@ -124,6 +124,11 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
     für das Modell der feste Ersatztext wie bei der Sperre, auch in späteren Anfragen.
   - Unter der Frage je Grund ein fester Satz, was er für die Person heißt (`explain` aus dem Router,
     höchstens drei; Betreiber 20.12.2026). Keine zusätzliche Anfrage; ältere Router: ohne.
+  - »Mehr zeigen« (Terminal: »Fundstellen ansehen«): erst auf Klick fragt das Plugin
+    `/v1/content-check/evidence` mit dem maskierten Text (nur im Speicher, bis die Frage beantwortet ist);
+    bis zu drei Zitate »Gefunden in …:«, aufklappbar der ganze geprüfte Text mit markierten Stellen; auf
+    dem Gerät entmaskiert, unsichtbare Zeichen als »[unsichtbar: …]«, verborgene Teile als
+    »[versteckt: …]«. Die Karte wartet nie darauf.
   - Mehrere Funde eines Durchgangs: eine Karte, je Fund eine Wahl, dann »Übernehmen«; Escape = Nein für alle.
   - Ja gilt für denselben Text im selben Chat (nur im Speicher), nie chatübergreifend.
   - Keine Oberfläche übernimmt binnen 5 s (anderer Chat offen, alte Oberfläche): diesmal zurückgehalten,

@@ -6,7 +6,8 @@
 //   /__set?scheme=light|dark&look=<theme>&short=1&name=Anna   switches light/dark, the theme, a shorter
 //   chat and the first name of the greeting (empty: none); the empty chat is ses_empty, a finished
 //   answer with many steps ses_steps (set({ thinking: "current"|"show"|"hide" }) for »Denken im Chat«);
-//   set({ fragen: [{id, items}] }): questions of the content check the chat view takes over RPC
+//   set({ fragen: [{id, items}] }): questions of the content check the chat view takes over RPC;
+//   set({ fundstellen: {...} }): what »Mehr zeigen« gets (method fundstellen)
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -136,7 +137,7 @@ export function start(ui, port = 0) {
         if (req.method === "POST" && k.startsWith("rpc/opencode4brain/")) {
           // the plugin's questions of the content check (set({ fragen: [...] })), answered at once
           st.got.push({ k, body })
-          return json(res, { output: k.endsWith("/fragen") ? { fragen: st.fragen } : { ok: true } })
+          return json(res, { output: k.endsWith("/fragen") ? { fragen: st.fragen } : k.endsWith("/fundstellen") ? (st.fundstellen || { ok: false }) : { ok: true } })
         }
         if (req.method === "POST") {
           let what
@@ -179,6 +180,7 @@ export function start(ui, port = 0) {
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if (Array.isArray(o.fragen)) st.fragen = o.fragen
+        if ("fundstellen" in o) st.fundstellen = o.fundstellen
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },
