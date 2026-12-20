@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 237,
+  "serial": 238,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.37.15",
+    "version": "0.37.16",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.37.15-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.15/brain-setup-darwin-arm64",
-        "sha256": "900f60b49f4793dc404796f0b69246b0c2d65f41e4528d5b773bc4adee5f0085",
-        "size": 13944992
+        "file": "brain-setup-0.37.16-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-darwin-arm64",
+        "sha256": "3a2ba80d146c5525d6b430870aa8ffe8d65baa0a79ade588a6ad8aad1f4d1abd",
+        "size": 13945008
       },
       "darwin-x64": {
-        "file": "brain-setup-0.37.15-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.15/brain-setup-darwin-x64",
-        "sha256": "61d69cbe07c2c50bc541314e8ca2a43a4c9650c04cf30fe5c515309835f898ef",
-        "size": 14995168
+        "file": "brain-setup-0.37.16-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-darwin-x64",
+        "sha256": "5cc9b00c062f4a5ec362c0a64113568f3374e21dcac78125877e8e2e6c1a6cc3",
+        "size": 14999296
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.37.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.15/brain-setup-cli-windows-x64.zip",
-        "sha256": "5657d7c807c70773d7f9bd9571b2ae95a52e0a588e7fdd8f5cd16b98aa74d26b",
-        "size": 6977899
+        "file": "brain-setup-cli-0.37.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-cli-windows-x64.zip",
+        "sha256": "76dce2366814c9f9ff46d886d311ab8daa754483a959b2048dd43a19e4a27af1",
+        "size": 6980377
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.37.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.15/brain-setup-cli-windows-arm64.zip",
-        "sha256": "1b652e3b662099944ac3deb728fa533b4aa36459a1bef0e69cbd2df34d0d0829",
-        "size": 6440896
+        "file": "brain-setup-cli-0.37.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-cli-windows-arm64.zip",
+        "sha256": "3efcd19bb99d62d413896726babf7b2cc05b9ea11fd65a448754268ca4dcb982",
+        "size": 6442521
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.37.15-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.15/brain-setup-app-windows-x64.zip",
-        "sha256": "7181ee65277bbd72197a4689fc8bb27b062a574da60a13001a73065434c166c3",
-        "size": 6977898
+        "file": "brain-setup-app-0.37.16-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-app-windows-x64.zip",
+        "sha256": "f7e5177f495302cf036a0ef760422fa3903fb415d0b8eba98d2deca846f8e097",
+        "size": 6980214
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.37.15-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.15/brain-setup-app-windows-arm64.zip",
-        "sha256": "55511d0cfc6c2120f7bf11d7d1297ad5f69d95d909d91d1f763fa154456a8fb0",
-        "size": 6440798
+        "file": "brain-setup-app-0.37.16-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.37.16/brain-setup-app-windows-arm64.zip",
+        "sha256": "d6471dbe7582c8bf1725e3ec9cdb180d3c7ea68652eceea6de47ca546b2ae4be",
+        "size": 6442586
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 238,
+      "datum": "2026-12-20",
+      "titel": "Kein Fehlalarm vor Updates",
+      "punkte": [
+        {
+          "titel": "Ruhig bis zum Update",
+          "text": "Kurz bevor ein neues Update kommt, steht links unten nicht mehr »Problem«."
+        }
+      ]
+    },
     {
       "beta": 237,
       "datum": "2026-12-20",
@@ -1123,25 +1134,6 @@
         {
           "titel": "Gesperrte Webseiten auch über ihre Adresse gesperrt",
           "text": "Eine Webseite, die Ihre IT gesperrt hat, öffnet Brain Agent jetzt auch dann nicht, wenn sie über ihre Zahlenadresse statt über ihren Namen aufgerufen wird."
-        }
-      ]
-    },
-    {
-      "beta": 186,
-      "datum": "2026-12-17",
-      "titel": "Chats wirklich löschen und Archiv",
-      "punkte": [
-        {
-          "titel": "Chat löschen",
-          "text": "Im Menü eines Chats gibt es »Löschen …«. Der Chat kommt zuerst in den Papierkorb, die Arbeitsdateien des Chats gehen mit. Ergebnisse wie ein erstellter Brief bleiben – auf Wunsch löschen Sie auch sie, solange niemand sie seither geändert hat. Die geschützten Werte des Chats werden im PII-Schutz gelöscht."
-        },
-        {
-          "titel": "Archiv",
-          "text": "»Archivieren« blendet einen Chat nur aus. Unter »Archiv« (unten links) sehen Sie alle archivierten Chats und holen sie zurück oder löschen sie."
-        },
-        {
-          "titel": "Ergebnisse eines Chats",
-          "text": "Brain Agent merkt sich, welche Dateien ein Chat erstellt hat. Darum kann beim Löschen gezielt gefragt werden, was mitgehen soll – nichts anderes wird angefasst."
         }
       ]
     }
