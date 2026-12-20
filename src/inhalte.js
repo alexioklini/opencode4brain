@@ -217,7 +217,7 @@ function createInhaltsfragen(deps) {
         const secret = new Map(items.filter((one) => one && one.pruef && typeof one.pruef.text === "string")
           .map((one) => [String(one.id), { kind: one.art, text: one.pruef.text, source: String(one.pruef.source || ""),
             questions: (Array.isArray(one.pruef.questions) ? one.pruef.questions : []).filter((q) => typeof q === "string").slice(0, 10) }]))
-        const entry = { id, sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
+        const entry = { id, created: Date.now(), sessionID: String(sessionID), secret, items: items.map((one) => ({ id: String(one.id), art: one.art, frage: one.frage,
           erklaerung: Array.isArray(one.erklaerung) ? one.erklaerung.filter((t) => typeof t === "string").slice(0, 3) : [],
           quelle: one.quelle || "", name: one.name || "" })), shown: false, done: false }
         const finish = (answers, shown) => {
@@ -226,7 +226,7 @@ function createInhaltsfragen(deps) {
           clearTimeout(entry.attend)
           clearTimeout(entry.max)
           store.delete(id)
-          resolve({ answers, shown })
+          resolve({ answers, shown, ms: { anzeige: entry.shownAt ? entry.shownAt - entry.created : null, antwort: Date.now() - entry.created } })
         }
         entry.finish = finish
         entry.attend = timer(() => { if (!entry.shown) finish({}, false) }, attendMs)
@@ -241,6 +241,7 @@ function createInhaltsfragen(deps) {
       for (const entry of store.values()) {
         if (entry.done || entry.sessionID !== String(sessionID || "")) continue
         entry.shown = true
+        if (!entry.shownAt) entry.shownAt = Date.now()
         clearTimeout(entry.attend)
         out.push({ id: entry.id, items: entry.items })
       }
@@ -455,7 +456,8 @@ function createInhaltspruefung(deps) {
   }
 
   const entry = (item, result, extra) => ({ art: item.art, source: item.source || "", name: item.name || "", command: excerpt(item.sent),
-    reasons: result.reasons || [], model: result.model || "", cached: result.cached === true, ...(result.decision === "fehler" ? { unchecked: true } : {}), ...extra })
+    reasons: result.reasons || [], model: result.model || "", cached: result.cached === true, ...(result.decision === "fehler" ? { unchecked: true } : {}),
+    ...(result.ms ? { ms: result.ms } : {}), ...extra })
 
   /**
    * A text the check could not judge, to the router's findings (best effort, never waited for): the
@@ -531,6 +533,7 @@ function createInhaltspruefung(deps) {
     held.forEach((item, n) => {
       const result = item.result
       const reply = answer && answer.shown && answer.answers ? answer.answers[String(n)] : ""
+      if (answer && answer.ms) result.ms = { ...(result.ms || {}), ...answer.ms }
       const frage = inhQuestion(item.art, item.source, result.reasons, result.decision === "fehler")
       const tell = (word) => { try { if (deps.answer) deps.answer(sessionID, { reply: word, findingId: result.findingId || "", text: item.sent || "" }) } catch {} }
       if (reply === "ja") {
@@ -659,7 +662,12 @@ function createInhaltspruefung(deps) {
         return
       }
       const modeBefore = mode
-      const results = await Promise.all(todo.map((item) => ask(sessionID, item, wait)))
+      // how long it took (mac-test, Beta 239): from the request's start to the router's call
+      // (`vorher`: masking, earlier hooks) and the check itself; kept with the entries
+      const asked = Date.now()
+      const start = deps.startedAt ? Number(deps.startedAt(input)) : 0
+      const results = (await Promise.all(todo.map((item) => ask(sessionID, item, wait))))
+        .map((result) => (result && typeof result === "object" ? { ...result, ms: { ...(start > 0 ? { vorher: asked - start } : {}), pruefung: Date.now() - asked } } : result))
       const closed = failClosed(modeBefore)
       if (mode === null) mode = "warnen"
       const held = []

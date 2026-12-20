@@ -1002,9 +1002,17 @@ geprüften Text ansehen« (`.cv-whole`, Fundstellen als `<mark>`); mehrere Funde
 die Fragen über opencodes Plugin-RPC (`POST /api/rpc/opencode4brain/fragen?location[directory]=<Ordner des
 Chats>` `{input: {sessionID}}`, beim Öffnen des Chats und auf das Ereignis `rpc.opencode4brain.frage`)
 und antwortet mit `…/antworten` `{input: {id, answers}}`; das Abholen sagt dem Plugin, dass jemand die
-Frage sieht (sonst nach 5 s: diesmal zurückgehalten, später wieder gefragt). Farben nur aus den
+Frage sieht (sonst nach 5 s: diesmal zurückgehalten, später wieder gefragt). Nicht nur auf das Ereignis
+verlassen (mac-test, Beta 239: Karte 40–90 s zu spät – der Ordner des Chats lud noch, `fragen` → 400, und
+niemand fragte wieder): die Ansicht fragt alle 0,5 s, solange der Chat arbeitet und in den ersten 30 s
+nach dem Öffnen; eine beantwortete Frage kommt nicht zurück. Endet ein Lauf, weil die Prüfung den Auftrag
+zurückhielt, steht der Satz des Plugins da (aus dem Fehler des Laufs: »Dein Auftrag wurde nicht
+ausgeführt.« ruhig, eine Sperre rot) statt »Die Antwort konnte nicht fertig werden«, und die Chatliste
+zeigt den Chat nicht als »Fehlgeschlagen« (`taskWithheld` in `sicherheit.go`: letzter Eintrag eine Sperre
+oder ein Nein zum Auftrag, zum Ende des Laufs). Farben nur aus den
 Theme-Variablen (`--ask-bg`, `--brand`, …), alle 8 Themes hell/dunkel. Vorschau: `tools/themes/server.mjs`
-`set({ fragen: [{id, items}] })`. Das Terminal fragt dasselbe mit `ctx.ui.dialog.select` (`src/tui.js`,
+`set({ fragen: [{id, items}] })`, `set({ fragenFrom })` (bis dahin 400), `set({ messages })` (Chat
+`ses_custom`); Browsertest `test/chatview-browser.test.mjs` (Karte ≤ 1 s, Sätze statt Fehler). Das Terminal fragt dasselbe mit `ctx.ui.dialog.select` (`src/tui.js`,
 Zeilen aus `inhFrageRows` in `src/core.js`).
 Ansichten (`brain-ansicht`) an ihrer Stelle über `/__brain/board`, »Senden« geht wie bei `embed.js`
 als `brain-board-submit` ans Fenster. Bilder: Anhänge (eigene Nachricht, auch nach dem Neuladen –

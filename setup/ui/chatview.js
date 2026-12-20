@@ -45,7 +45,7 @@
   // ---- the chat --------------------------------------------------------------------------------
   function openSession(id) {
     if (S && S.id === id) return;
-    S = { id: id, msgs: {}, order: [], els: {}, cursor: null, loadingOlder: false, busy: false,
+    S = { id: id, opened: Date.now(), frageBusy: false, msgs: {}, order: [], els: {}, cursor: null, loadingOlder: false, busy: false,
       perms: [], forms: [], dir: '', title: '', live: {}, refetch: {}, stick: true, gen: (S ? S.gen + 1 : 1) };
     $('cv-list').textContent = '';
     $('cv-tail').textContent = '';
@@ -233,8 +233,11 @@
     if (m.type === 'idle') {
       // »Überspringen« of a question ends the step (opencode: interrupted) – no »Abgebrochen« for it
       if (m.outcome === 'interrupted' && afterSkip(m)) return '';
-      var withheld = m.outcome === 'interrupted' ? '' : blockedNote(m);
-      return '<div class="cv-note' + (m.outcome === 'interrupted' ? '' : ' cv-bad') + '">' +
+      var own = m.outcome === 'interrupted' ? '' : ownStop(m);
+      var withheld = m.outcome === 'interrupted' ? '' : own || blockedNote(m);
+      // the user's own »Nicht ausführen« is no failure
+      var calm = m.outcome === 'interrupted' || /^Dein Auftrag wurde nicht ausgeführt/.test(own);
+      return '<div class="cv-note' + (calm ? '' : ' cv-bad') + '">' +
         esc(m.outcome === 'interrupted' ? 'Abgebrochen' : withheld || 'Die Antwort konnte nicht fertig werden') + '</div>';
     }
     var out = '';
@@ -293,6 +296,15 @@
   function refreshNotes(id) {
     if (!S || S.id !== id) return;
     S.order.forEach(function (k) { var m = S.msgs[k]; if (m && m.type === 'idle' && S.els[k]) place(m); });
+  }
+
+  // The check of the task held it back – a block, »Nicht ausführen«, a question nobody saw: opencode
+  // ends the run with the plugin's sentence as its error (mac-test, Beta 239: »Die Antwort konnte
+  // nicht fertig werden« instead). Its own sentence, read from the run's end itself.
+  var OWN_STOP = /^(Dein Auftrag wurde nicht ausgeführt\.|Dieser Auftrag (enthält gefährliche Inhalte|konnte nicht geprüft werden|braucht deine Bestätigung))/;
+  function ownStop(m) {
+    var e = m && m.error, t = e && (e.message || (e.data && e.data.message));
+    return typeof t === 'string' && OWN_STOP.test(t) ? t : '';
   }
 
   function errorText(e) {
@@ -941,17 +953,36 @@
     return call('POST', RPC + method + where, { input: input }).then(function (r) { return (r && r.output) || {}; })
       .catch(function (e) { if (dir) return rpc(method, input, ''); throw e; });
   }
-  function loadFragen(dir) {
+  // Answered questions (id → true): a poll still under way does not bring the card back.
+  var frageDone = {};
+  // The question must not depend on the one event (mac-test, Beta 239: the card came 40–90 s late –
+  // the chat's folder was still loading when the view asked, »fragen« → 400, and nothing asked
+  // again): while the chat works, and in the first 30 s after it opened, ask twice a second. A
+  // question holds the request, so the chat works for as long as one is open.
+  var FRAGE_POLL_MS = 500, FRAGE_OPEN_MS = 30000, fragePoll = null;
+  function pollFragen() {
+    if (fragePoll) return;
+    fragePoll = setInterval(function () {
+      if (!S) return;
+      if (!S.busy && Date.now() - (S.opened || 0) > FRAGE_OPEN_MS) return;
+      if (S.frageBusy) return;
+      S.frageBusy = true;
+      var s0 = S;
+      loadFragen(S.dir, function () { s0.frageBusy = false; });
+    }, FRAGE_POLL_MS);
+  }
+  function loadFragen(dir, done) {
     if (!S) return;
     var gen = S.gen, id = S.id;
     rpc('fragen', { sessionID: id }, dir || S.dir).then(function (out) {
+      if (done) done();
       if (!S || gen !== S.gen) return;
       (Array.isArray(out.fragen) ? out.fragen : []).forEach(function (f) { frageCard(f, dir || S.dir); });
-    }).catch(function () { /* an older plugin: no questions */ });
+    }).catch(function () { if (done) done(); /* an older plugin, or the chat's folder still loading: asked again */ });
   }
   var FRAGE_LABELS = { auftrag: ['Ausführen', 'Nicht ausführen'], inhalt: ['Verwenden', 'Nicht verwenden'] };
   function frageCard(f, dir) {
-    if (!f || !f.id || document.querySelector('.cv-card[data-frage="' + cssq(f.id) + '"]')) return;
+    if (!f || !f.id || frageDone[f.id] || document.querySelector('.cv-card[data-frage="' + cssq(f.id) + '"]')) return;
     var items = Array.isArray(f.items) ? f.items : [];
     if (!items.length) return;
     var one = items.length === 1, chosen = {};
@@ -976,6 +1007,7 @@
     card.innerHTML = html;
     function send(answers) {
       lock(card, true);
+      frageDone[f.id] = true;
       rpc('antworten', { id: f.id, answers: answers }, dir).then(function (out) {
         card.remove();
         if (out && out.ok === false) banner('Diese Rückfrage ist nicht mehr offen.');
@@ -1025,9 +1057,9 @@
       card.querySelector('button[data-a="send"]').disabled = items.some(function (it) { return !chosen[it.id]; });
     };
     card.onkeydown = function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); safe(); } };
-    var stick = nearBottom();
+    // the request waits for it: always in sight
     $('cv-tail').insertBefore(card, $('cv-tail').firstChild);
-    if (stick) toBottom();
+    toBottom();
     var first = card.querySelector('button[data-a]');
     if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
   }
@@ -1454,6 +1486,7 @@
   // ---- start ---------------------------------------------------------------------------------
   var first = new URLSearchParams(location.search).get('session');
   listen();
+  pollFragen();
   if (first) openSession(first);
   post({ brain: 'ready' });
   // a click here closes a menu of the window (it does not see clicks in this frame)

@@ -486,11 +486,14 @@ const plugin = {
     // the request until the user answers in the chat (terminal, Brain Agent); a block reaches the
     // user as a notice in Brain Agent (the entry's `meldung`).
     const contentOn = options.contentCheck !== false && Boolean(webRouter && options.apiKey)
+    // when a request's context hook began: the check notes how long it took to reach the router
+    const hookStarts = new WeakMap()
     const contentCheck = createInhaltspruefung({
       os: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux",
       mask: (sessionID, texts) => befTexts(sessionID, texts),
       active: async () => contentOn,
       attended: (input) => chatAttended(input),
+      startedAt: (input) => hookStarts.get(input) || 0,
       kinds: (sessionID) => messageKinds(sessionID),
       mailCall: (command) => postProgramIn(command),
       ownFile: (sessionID, file) => ownFile(sessionID, file),
@@ -671,6 +674,7 @@ const plugin = {
     if (options.protect === false) {
       if (confidentialNote || shellNote || contentOn) {
         await ctx.session.hook("context", async (input) => {
+          hookStarts.set(input, Date.now())
           if (contentOn) await contentCheck.context(input)
           if (!Array.isArray(input.system)) return
           if (confidentialNote) input.system.push({ type: "text", text: confidentialNote })
@@ -1080,6 +1084,7 @@ const plugin = {
     // The folders are told to every model, also a local one: it writes files all the same.
     const check = protect(true)
     await ctx.session.hook("context", async (input) => {
+      hookStarts.set(input, Date.now())
       await check(input)
       // the task and what was read, as masked above (throws only for a task withheld)
       if (contentOn) await contentCheck.context(input)

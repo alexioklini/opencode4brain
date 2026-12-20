@@ -13,7 +13,8 @@
 // nobody watches (no question, no notice).
 //   rueckfrage  opencode asked the user: {request, permission, command, message, own}; or the check of
 //               task and read content asked (inhalte.js): {lock: auftrag | inhalt, frage, reply: ja |
-//               nein | zeit, key, art, source, name, command, reasons, model}
+//               nein | zeit, key, art, source, name, command, reasons, model, ms {vorher, pruefung, anzeige,
+//               antwort} (ms from the request to the router, the check, a screen taking it, the answer)}
 //   antwort     the user's answer to it: {request, reply: once | always | reject}
 // The command is kept as it went to the router (placeholders of the PII vault); what never went there
 // is masked the same way before it is written (server.js). Known kinds of secrets are blanked as
@@ -58,6 +59,11 @@ function secClean(entry) {
       out.reasons = (Array.isArray(value) ? value : []).slice(0, 10)
         .map((one) => ({ label: text(one && one.label).slice(0, 200), p: Number(one && one.p) || 0 }))
         .filter((one) => one.label)
+    } else if (key === "ms" && typeof value === "object") {
+      // how long the check of task and read content took (inhalte.js): numbers only
+      const ms = {}
+      for (const [name, n] of Object.entries(value)) if (/^[a-z]{1,20}$/.test(name) && Number.isFinite(n)) ms[name] = Math.round(n)
+      if (Object.keys(ms).length) out.ms = ms
     } else if (typeof value === "string") out[key] = text(value)
     else if (typeof value === "boolean" || typeof value === "number") out[key] = value
   }

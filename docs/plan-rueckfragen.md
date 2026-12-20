@@ -129,6 +129,10 @@ Konnektoren; andere Shell-Ausgaben und Fehler noch nicht).
     bis zu drei Zitate »Gefunden in …:«, aufklappbar der ganze geprüfte Text mit markierten Stellen; auf
     dem Gerät entmaskiert, unsichtbare Zeichen als »[unsichtbar: …]«, verborgene Teile als
     »[versteckt: …]«. Die Karte wartet nie darauf.
+  - VM-Befunde Beta 239 (behoben): »Nicht ausführen« zeigte »Die Antwort konnte nicht fertig werden« und
+    die Chatliste »Fehlgeschlagen« – jetzt der Satz des Plugins aus dem Fehler des Laufs, kein
+    »Fehlgeschlagen«; die Karte kam 40–90 s spät – die Chat-Ansicht fragt jetzt alle 0,5 s, solange der
+    Chat arbeitet (Ziel ≤ 1 s nach der Antwort des Routers); Dauer je Eintrag in `ms`.
   - Mehrere Funde eines Durchgangs: eine Karte, je Fund eine Wahl, dann »Übernehmen«; Escape = Nein für alle.
   - Ja gilt für denselben Text im selben Chat (nur im Speicher), nie chatübergreifend.
   - Keine Oberfläche übernimmt binnen 5 s (anderer Chat offen, alte Oberfläche): diesmal zurückgehalten,
