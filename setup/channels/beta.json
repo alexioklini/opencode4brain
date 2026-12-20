@@ -1,47 +1,47 @@
 {
   "schema": 3,
-  "serial": 244,
+  "serial": 245,
   "channel": "beta",
   "chatFrontend": "eigen",
   "released": "2026-12-20",
   "setup": {
-    "version": "0.39.4",
+    "version": "0.39.5",
     "files": {
       "darwin-arm64": {
-        "file": "brain-setup-0.39.4-darwin-arm64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.4/brain-setup-darwin-arm64",
-        "sha256": "cce1092d4660534037fbc914d62dfad0bc5c11a4943eadf5f19101c558cf4fa6",
+        "file": "brain-setup-0.39.5-darwin-arm64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-darwin-arm64",
+        "sha256": "3840b5d92b2053f520b5f7f34a0f434b13fea58bbef50c95df9a708ba1a3ec26",
         "size": 14043632
       },
       "darwin-x64": {
-        "file": "brain-setup-0.39.4-darwin-x64",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.4/brain-setup-darwin-x64",
-        "sha256": "c5c0aefae088b92d44d322a65519ed095a09bf70def0d77ff005cda3972b0437",
+        "file": "brain-setup-0.39.5-darwin-x64",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-darwin-x64",
+        "sha256": "20c55e93a657e3cd65be7adec53a9f2b09d0a966d09d68b5a401878e4f75814c",
         "size": 15119152
       },
       "windows-x64-cli": {
-        "file": "brain-setup-cli-0.39.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.4/brain-setup-cli-windows-x64.zip",
-        "sha256": "3dca2598fcd83fbad755d5de2a57e38ba4bded8f308c4d0c59150be61c35a7ae",
-        "size": 7022862
+        "file": "brain-setup-cli-0.39.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-cli-windows-x64.zip",
+        "sha256": "172a4818098d531306aa2ae81c95f424d1092369e84ad9e93bbda9f9ef158bb8",
+        "size": 7022757
       },
       "windows-arm64-cli": {
-        "file": "brain-setup-cli-0.39.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.4/brain-setup-cli-windows-arm64.zip",
-        "sha256": "299359d6eefbd755ab5261a29f8f6f92d0797881f38c84636d9abdc28f04d95d",
-        "size": 6480456
+        "file": "brain-setup-cli-0.39.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-cli-windows-arm64.zip",
+        "sha256": "8cb5f4660decbaca6c397ea3c22a5f93f2443662b7d1de961f30203206c8bf41",
+        "size": 6480286
       },
       "windows-x64-app": {
-        "file": "brain-setup-app-0.39.4-windows-x64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.4/brain-setup-app-windows-x64.zip",
-        "sha256": "8da6b267638a39e37a04edf77470c1497457f0eda22b1d554afc7062796556b9",
-        "size": 7023022
+        "file": "brain-setup-app-0.39.5-windows-x64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-app-windows-x64.zip",
+        "sha256": "a88a4aa2cd08347d222c8897295ef3726916f4d8a6c85238193402571f8d2e9f",
+        "size": 7023036
       },
       "windows-arm64-app": {
-        "file": "brain-setup-app-0.39.4-windows-arm64.zip",
-        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.4/brain-setup-app-windows-arm64.zip",
-        "sha256": "547dd85f7b2dba6414fb38de4ed428f6796e1b17cae0d2ac18dee1dc4dc2faef",
-        "size": 6480351
+        "file": "brain-setup-app-0.39.5-windows-arm64.zip",
+        "url": "https://github.com/alexioklini/opencode4brain/releases/download/setup-v0.39.5/brain-setup-app-windows-arm64.zip",
+        "sha256": "aae3089e7f3e17c9f05e8c43b1223f77ce1a81d3e7799d4436e89243d80b0078",
+        "size": 6480298
       }
     }
   },
@@ -517,6 +517,17 @@
     }
   },
   "neuigkeiten": [
+    {
+      "beta": 245,
+      "datum": "2026-12-20",
+      "titel": "Aktualisieren ohne neue Version",
+      "punkte": [
+        {
+          "titel": "Klare Antwort",
+          "text": "Gibt es beim Aktualisieren nichts Neues, verschwindet »Update wird vorbereitet« und Brain-Agent sagt, dass es auf dem neuesten Stand ist."
+        }
+      ]
+    },
     {
       "beta": 244,
       "datum": "2026-12-20",
@@ -1091,21 +1102,6 @@
         {
           "titel": "Überspringen",
           "text": "Überspringen Sie eine Rückfrage, steht im Chat »Rückfrage übersprungen« statt einer Fehlermeldung."
-        }
-      ]
-    },
-    {
-      "beta": 196,
-      "datum": "2026-12-18",
-      "titel": "Wie gründlich das Modell denkt",
-      "punkte": [
-        {
-          "titel": "Denken wählen",
-          "text": "Neben dem Modell wählen Sie im Eingabefeld, wie gründlich es nachdenkt: von »wenig« bis »viel«, oder »Standard«."
-        },
-        {
-          "titel": "Ihre Fragen in voller Breite",
-          "text": "Ihre Nachrichten im Chat brechen erst um, wenn die Zeile voll ist."
         }
       ]
     }
