@@ -522,6 +522,19 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			answer(w, 200, view)
+		case "chat/usage":
+			// The chat's context and cost in the title bar (chat_usage.go).
+			id := r.URL.Query().Get("id")
+			if !sessionPattern.MatchString(id) {
+				fail(w, 400, "unbekannt")
+				return
+			}
+			u, err := a.chatUsage(id)
+			if err != nil {
+				fail(w, 503, err.Error())
+				return
+			}
+			answer(w, 200, u)
 		case "pii/chat":
 			// The chat's model and whether it is local (the switch in the bar is greyed out then).
 			answer(w, 200, a.piiChatModel(r.URL.Query().Get("id")))
@@ -818,6 +831,18 @@ func (a *appServer) api(w http.ResponseWriter, r *http.Request) {
 	case "chat/form", "chat/submit", "chat/keep":
 		// A form of a view in the chat: kept, sent, or saved as an evaluation (board_chat_form.go).
 		a.chatForm(w, path, req)
+		return
+	case "chat/compact":
+		// »Jetzt komprimieren« in the context popover: opencode's own compaction (chat_usage.go).
+		if !sessionPattern.MatchString(req.ID) {
+			fail(w, 400, "unbekannt")
+			return
+		}
+		if err := a.chatCompact(req.ID); err != nil {
+			fail(w, 503, err.Error())
+			return
+		}
+		answer(w, 200, map[string]bool{"ok": true})
 		return
 	case "chat/folders":
 		// The folders this chat may use besides its own (ordner_chat.go).

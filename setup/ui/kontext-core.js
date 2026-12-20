@@ -1,0 +1,126 @@
+/* Brain-Agent title bar: the chat's context (a filled pill) and its cost (an amount and a ring of
+   the budget), without the page – what kontext.js draws, and what test/kontext.test.mjs checks.
+
+   Sources: the service's numbers of the chat (GET /api/chat/usage, chat_usage.go: tokens of the
+   newest answer step, the model's limit, the router's cost of the chat) as the base; every answer
+   step after it as the chat view sends it ({brain:'usage'}: the step's tokens and its cost at the
+   model's prices) on top, at once; the base is asked again after the answer. The budget: »Meine
+   Kosten« (GET costs, the router's budget per person) plus the steps since then. */
+(function (root) {
+  // The pill: blue, orange from 60 %, red from 85 % – where opencode compacts by itself (it keeps
+  // 15 % free, chat_usage.go). The ring of the budget: orange from 80 %, red from 100 %.
+  var CTX_WARN = 0.60, CTX_FULL = 0.85, COST_WARN = 0.80, COST_FULL = 1.00;
+  // US dollars per euro where the router names no rate (the router's own default, key_budget.py)
+  var USD_PER_EUR = 1.17;
+
+  function level(share, warn, full) { return share >= full ? 'full' : share >= warn ? 'warn' : 'ok'; }
+  function total(t) {
+    if (!t) return 0;
+    var c = t.cache || {};
+    return (t.input || 0) + (t.output || 0) + (t.reasoning || 0) + (c.read || 0) + (c.write || 0);
+  }
+
+  // One chat: the base from the service and the steps after it.
+  function chat() { return { base: null, steps: {}, busy: false }; }
+  function setBase(c, u) {
+    c.base = u || null;
+    var last = (u && u.last) || '';
+    Object.keys(c.steps).forEach(function (id) { if (last && id <= last) delete c.steps[id]; });
+  }
+  // A finished answer step: true when it is new (not in the base, not seen before).
+  function addStep(c, s) {
+    if (!s || !s.id || c.steps[s.id]) return false;
+    if (c.base && c.base.last && s.id <= c.base.last) return false;
+    c.steps[s.id] = { tokens: total(s.tokens), cost: Number(s.cost) || 0 };
+    return true;
+  }
+  function newestStep(c) {
+    var ids = Object.keys(c.steps).filter(function (id) { return c.steps[id].tokens > 0; }).sort();
+    return ids.length ? c.steps[ids[ids.length - 1]] : null;
+  }
+
+  // The context now: null without a known limit (no pill then).
+  function context(c) {
+    var b = c.base || {};
+    var limit = b.limit || 0;
+    if (!limit) return null;
+    var step = newestStep(c);
+    var used = step ? step.tokens : (b.used || 0);
+    var fixed = Math.min(b.fixed || 0, used);
+    var buffer = Math.max(0, Math.min(b.buffer || 0, limit - used));
+    var share = Math.min(1, used / limit);
+    return {
+      used: used, limit: limit, share: share, level: level(share, CTX_WARN, CTX_FULL),
+      fixed: fixed, messages: used - fixed, buffer: buffer, free: Math.max(0, limit - used - buffer),
+      compacted: b.compacted || 0,
+    };
+  }
+
+  function rateOf(costs, base) {
+    var b = costs && costs.budget;
+    return (b && b.usd_per_eur) || (base && base.usd_per_eur) || USD_PER_EUR;
+  }
+  // The chat's cost in euro: the router's where it answered, else the service's; plus the steps.
+  function chatEUR(c, rate) {
+    var b = c.base || {}, extra = 0;
+    Object.keys(c.steps).forEach(function (id) { extra += c.steps[id].cost; });
+    var base = b.router ? (b.router_eur || 0) : (b.cost_usd || 0) / rate;
+    return base + extra / rate;
+  }
+
+  // The rows of »Deine Kosten«: this chat, then the periods of »Meine Kosten« with the guide the
+  // budget gives (»Richtwert«) where there is one. extraEUR: the steps since the costs were asked.
+  var PERIODS = [['today', 'Heute', 'Neu ab morgen, 00:00'], ['week', 'Diese Woche', 'Neu ab Montag, 00:00'],
+    ['last_7_days', 'Letzte 7 Tage', ''], ['last_30_days', 'Letzte 30 Tage', '']];
+  function costRows(costs, chatValue, extraEUR, rate, local) {
+    var rows = [{ key: 'chat', label: 'Dieser Chat', eur: local ? null : chatValue }];
+    var periods = costs && costs.periods, b = costs && costs.budget;
+    var me = b && b.state === 'running' ? b.me : null;
+    if (!periods && !me) return rows;
+    PERIODS.forEach(function (p) {
+      var mine = me && me[p[0]], x = periods && periods[p[0]];
+      if (!mine && !x) return;
+      var eur = (mine ? mine.spent_eur : (x.cost_usd || 0) / rate) + (extraEUR || 0);
+      var row = { key: p[0], label: p[1], eur: eur };
+      if (mine && mine.guide_eur > 0) {
+        row.quota = mine.guide_eur;
+        row.share = eur / mine.guide_eur;
+        row.level = level(row.share, COST_WARN, COST_FULL);
+        row.reset = p[2];
+      }
+      rows.push(row);
+    });
+    return rows;
+  }
+  // The ring: the guide that binds most (the highest share); null without a budget.
+  function binding(rows) {
+    var best = null;
+    rows.forEach(function (r) { if (r.quota && (!best || r.share > best.share)) best = r; });
+    return best;
+  }
+
+  var num = new Intl.NumberFormat('de-DE');
+  var euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+  function tokens(n) { return num.format(Math.round(n || 0)); }
+  function money(v) { return euro.format(v || 0); }
+  function pct(share) { return Math.round((share || 0) * 100) + ' %'; }
+  function ctxLabel(x) { return 'Kontext: ' + pct(x.share) + ' (' + tokens(x.used) + ' von ' + tokens(x.limit) + ' Tokens)'; }
+  function ringLabel(r) { return r.label + ': ' + pct(r.share) + ' (' + money(r.eur) + ' von ' + money(r.quota) + ')'; }
+  // »vor 4 Minuten«
+  function ago(ms, now) {
+    var s = Math.max(0, ((now || Date.now()) - ms) / 1000);
+    if (s < 60) return 'gerade eben';
+    if (s < 3600) { var m = Math.round(s / 60); return 'vor ' + m + (m === 1 ? ' Minute' : ' Minuten'); }
+    if (s < 86400) { var h = Math.round(s / 3600); return 'vor ' + h + (h === 1 ? ' Stunde' : ' Stunden'); }
+    var d = Math.round(s / 86400); return 'vor ' + d + (d === 1 ? ' Tag' : ' Tagen');
+  }
+
+  var api = {
+    CTX_WARN: CTX_WARN, CTX_FULL: CTX_FULL, COST_WARN: COST_WARN, COST_FULL: COST_FULL, USD_PER_EUR: USD_PER_EUR,
+    level: level, total: total, chat: chat, setBase: setBase, addStep: addStep, context: context, rateOf: rateOf,
+    chatEUR: chatEUR, costRows: costRows, binding: binding, tokens: tokens, money: money, pct: pct,
+    ctxLabel: ctxLabel, ringLabel: ringLabel, ago: ago,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.brainMeter = api;
+})(typeof window !== 'undefined' ? window : this);

@@ -1283,6 +1283,53 @@ App oder der letzten Prüfung (alle 30 Minuten) – direkt nach dem Update auf B
 bis zu einer halben Stunde überall 0. Noch ohne Person: die Texterkennung des Übersetzungs-Skills
 (`ue_ocr.py`).
 
+**Kontext und Kosten in der Titelleiste (main, unveröffentlicht).** Rechts in der Leiste über dem
+Chat (neben »Ordner«, »PII« …) stehen drei kleine Anzeigen (`ui/kontext.js`, Logik in
+`ui/kontext-core.js`, Zahlen aus `chat_usage.go`):
+
+- **Kontext-Pille** (28 × 12 px, ohne Text und Rand, füllt sich von links): blau, ab 60 % orange,
+  ab 85 % rot (`CTX_WARN`/`CTX_FULL`; 85 % ist auch die Stelle, an der opencode von selbst
+  komprimiert). Tooltip »Kontext: 42 % (54.000 von 128.000 Tokens)«. Genutzt = die Tokens des
+  neuesten Antwortschritts (input + output + reasoning + cache read + cache write, wie opencodes
+  TUI); Grenze = `limit.context` (bzw. das kleinere `limit.input`) des Modells in `opencode.json`,
+  im Dienst gelesen – `/api/provider` und `/api/config` tragen die Schlüssel im Klartext und
+  erreichen das Fenster nicht. Ein Klick öffnet »Kontext«: »33 % genutzt«, Zahlen, ein geteilter
+  Balken und die Zeilen »Anweisungen und Werkzeuge« (Prompt des ersten Antwortschritts der Sitzung
+  ohne die erste Nachricht, die mit 4 Zeichen je Token abgezogen wird), »Nachrichten« (der Rest),
+  »Puffer für automatisches Komprimieren« (opencode 2.6.4 ohne eigene Einstellung: 15 % der
+  Grenze, ab 32.000 mindestens 16.000) und »Freier Platz«; darunter **»Jetzt komprimieren«**
+  (`POST /api/chat/compact` → opencodes `POST /api/session/<id>/compact`, eine Modellanfrage des
+  Dienstes wie jede andere, also mit PII-Schutz und Inhaltsprüfung des Plugins; gesperrt, während
+  der Chat arbeitet, sonst »Wird komprimiert …«), »Kosten dieses Chats« und »Komprimiert: vor 4
+  Minuten«, wenn die Sitzung eine fertige Komprimierung hat. Nach einer Komprimierung gilt als
+  genutzt: fester Teil + Zusammenfassung, bis der nächste Schritt kommt.
+- **Kosten des Chats** in €, in der gedämpften Schriftfarbe; im schmalen Fenster fällt der Betrag
+  zuerst weg (Container-Abfrage auf der Leiste), Pille und Ring bleiben. Lokales Modell (Preise 0 im
+  Manifest oder `pii.local`): kein Betrag, im Popover »lokal, ohne Kosten«.
+- **Budget-Ring** (18 px), nur mit laufendem Budget des Keys: der Richtwert, der am meisten
+  gebunden ist (höchster Anteil von Heute, Diese Woche, 7 und 30 Tage – dieselben Zahlen wie
+  »Meine Kosten«, `budget.me`); blau, ab 80 % orange, ab 100 % rot. Ein Klick (auch auf den
+  Betrag) öffnet »Deine Kosten« mit »Alle anzeigen →« (zu »Meine Kosten«): »Dieser Chat« nur der
+  Betrag, die vier Zeiträume mit Richtwert, Anteil, Balken und »Neu ab morgen, 00:00« bzw. »Neu ab
+  Montag, 00:00« (die gleitenden 7/30 Tage ohne Zeitpunkt). Ohne Budget: Beträge ohne Richtwert,
+  kein Ring.
+
+Quellen und Takt: `GET /api/chat/usage?id=` (beim Öffnen eines Chats) liefert `used`, `limit`,
+`buffer`, `fixed`, `last` (neuester gezählter Schritt), `cost_usd` (opencodes Summe zu den
+Listenpreisen des Manifests), `router`/`router_eur`/`usd_per_eur` (die echten Kosten der Sitzung
+vom Router, `GET <llmrouter.url>/usage/client-sessions/<opencode-Sitzung>` – neben `usage.path`
+`/usage/summary`, gleiche Schlüssel; Router-Zweig `feat/client-session-usage`, noch nicht
+ausgerollt: ein Router ohne die Adresse antwortet 404, dann gilt opencodes Summe),
+`compacted`, `local`. Live ohne Arbeit je Anfrage: die eigene Chat-Ansicht schickt jeden fertigen
+Schritt mit Tokens und Kosten (`session.step.ended`, opencode rechnet sie zu den Preisen des
+Manifests) als `{brain:'usage', session, step}` ans Fenster, das ihn im nächsten Frame auf Pille,
+Betrag und alle Zeiträume des Budgets aufschlägt; dazu `{busy}` beim Start und `{done}` am Ende der
+Antwort bzw. einer Komprimierung. 2,5 s nach dem Ende fragt das Fenster einmal nach (`chat/usage`
+und `GET /api/costs`) und ersetzt die eigenen Aufschläge durch die Zahlen von Dienst und Router.
+€ wie »Meine Kosten«: der Kurs des Budgets (`budget.usd_per_eur`, Router-Zweig), sonst 1,17. In
+opencodes eigener Oberfläche (ohne Schritte) werden die Zahlen beim Öffnen und nach jeder Antwort
+geholt.
+
 ## 13. Der Update-Dienst
 
 `brain-setup agent` läuft ab der Anmeldung im Hintergrund, als der Nutzer selbst (macOS:

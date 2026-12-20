@@ -1023,3 +1023,65 @@ tr.w-r:hover td { background: var(--hover); }
 .th-a { background: var(--accent); width: 22%; align-self: flex-end; }
 .th-lbl { padding: 8px 10px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
 .th-lbl span { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Context and cost on the right of the title bar (kontext.js) ── */
+.chat-bar { container-type: inline-size; container-name: chatbar; }
+.meter { order: 99; margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
+.meter:empty { display: none; }
+/* the buttons on the left give way (their words end in …), pill and ring keep their place */
+.chat-bar > .chat-dir { min-width: 0; }
+.meter button { display: inline-flex; align-items: center; height: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.meter button:hover { background: var(--hover); color: var(--text); }
+.meter button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* the pill: low, fully round, no border; it fills from the left */
+.meter-pill { position: relative; display: block; width: 28px; height: 12px; border-radius: 6px; background: var(--ctx-track); overflow: hidden; }
+.meter-pill i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--ctx-ok); transition: width .25s ease, background .25s; }
+[data-level="warn"] .meter-pill i { background: var(--ctx-warn); }
+[data-level="full"] .meter-pill i { background: var(--ctx-full); }
+.meter-ring svg { width: 18px; height: 18px; transform: rotate(-90deg); }
+.meter-ring circle { fill: none; stroke-width: 2.5; }
+.meter-ring-track { stroke: var(--ctx-track); }
+.meter-ring-arc { stroke: var(--ctx-ok); stroke-linecap: round; transition: stroke-dasharray .25s ease; }
+.meter-ring[data-level="warn"] .meter-ring-arc { stroke: var(--ctx-warn); }
+.meter-ring[data-level="full"] .meter-ring-arc { stroke: var(--ctx-full); }
+@media (prefers-reduced-motion: reduce) { .meter-pill i, .meter-ring-arc { transition: none; } }
+/* a narrow window: the amount goes first, pill and ring stay */
+@container chatbar (max-width: 620px) { .meter-cost { display: none !important; } }
+
+/* the popovers: Kontext, Deine Kosten */
+.popup.meter-pop { width: 372px; max-width: calc(100vw - 16px); padding: 12px 14px; font-size: 13px; }
+.meter-pop .mp-head { font-weight: 600; margin-bottom: 6px; }
+.meter-pop .mp-line { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.meter-pop .mp-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter-pop .mp-muted, .meter-pop .mp-hint { color: var(--muted); font-size: 12px; }
+.meter-pop .mp-seg { display: flex; height: 8px; margin: 8px 0 10px; border-radius: 4px; overflow: hidden; background: var(--ctx-track); gap: 1px; }
+.meter-pop .mp-seg i { display: block; height: 100%; }
+.meter-pop .mp-rows { display: grid; gap: 5px; margin-bottom: 12px; }
+.meter-pop .mp-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 3.2em; gap: 8px; align-items: center; }
+.meter-pop .mp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter-pop .mp-pct { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.meter-pop .mp-sq { width: 10px; height: 10px; border-radius: 3px; }
+.meter-pop .mp-fixed { background: var(--ctx-fixed); }
+.meter-pop .mp-msgs { background: var(--ctx-ok); }
+.meter-pop [data-level="warn"] .mp-msgs { background: var(--ctx-warn); }
+.meter-pop [data-level="full"] .mp-msgs { background: var(--ctx-full); }
+.meter-pop .mp-buffer { background: var(--ctx-buffer); }
+.meter-pop .mp-free { background: var(--ctx-track); }
+.meter-pop .mp-seg .mp-free { background: transparent; }
+.popup.meter-pop button.mp-compact { display: flex; justify-content: center; width: 100%; height: 30px; border: 1px solid var(--line); border-radius: var(--r-btn);
+  background: var(--card); font-size: 13px; }
+.popup.meter-pop button.mp-compact:hover { background: var(--hover); }
+.meter-pop .mp-hint { margin: 6px 0 10px; }
+.meter-pop .mp-foot { display: flex; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.meter-pop .mp-foot + .mp-foot { border-top: 0; padding-top: 4px; }
+.meter-pop .mp-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.popup.meter-pop button.mp-link { width: auto; padding: 2px 4px; color: var(--text); font-size: 12.5px; border-radius: 5px; }
+.meter-pop .mp-cost { padding: 7px 0; border-top: 1px solid var(--line); }
+.meter-pop .mp-cost:first-of-type { border-top: 0; }
+.meter-pop .mp-title { font-weight: 550; }
+.meter-pop .mp-cost .mp-muted { margin-top: 2px; }
+.meter-pop .mp-bar { height: 5px; margin-top: 5px; border-radius: 3px; background: var(--ctx-track); overflow: hidden; }
+.meter-pop .mp-bar i { display: block; height: 100%; border-radius: 3px; background: var(--ctx-ok); }
+.meter-pop .mp-bar[data-level="warn"] i { background: var(--ctx-warn); }
+.meter-pop .mp-bar[data-level="full"] i { background: var(--ctx-full); }

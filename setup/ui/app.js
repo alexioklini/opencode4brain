@@ -265,6 +265,7 @@ function render() {
   if (!s) return;
   drawFoot();
   updStrip();
+  meterStatus();
   // The state this device has, beside the name; amber while a newer one waits.
   var stand = $('brand-stand');
   if (stand) {
@@ -1266,6 +1267,7 @@ function drawChatBar(id) {
   wissenBarButton(bar, c);
   feedbackBarButton(bar, c.id);
   bchatBar();
+  meterBar(bar, c);
 }
 function chatFolderMenu(anchor, c) {
   // the chat's own folder first, then outside folders only: no »Eigener Ordner je Chat« (that is how
@@ -2209,7 +2211,7 @@ function costsCard(s) {
   } else {
     body = '<div class="muted">' + (s.costs_error ? 'Kosten gerade nicht abrufbar.' : 'Noch keine Kostenangaben.') + '</div>';
   }
-  return '<section class="card span2"><h2>' + (s.costs && s.costs.scope === 'user' ? 'Meine Kosten' : 'Kosten') + '</h2>' + body + '</section>';
+  return '<section class="card span2" id="costs-card"><h2>' + (s.costs && s.costs.scope === 'user' ? 'Meine Kosten' : 'Kosten') + '</h2>' + body + '</section>';
 }
 
 function accountCard(s) {

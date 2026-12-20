@@ -47,6 +47,20 @@
 :root, [data-theme] {
   --brand: var(--accent); --on-brand: var(--on-accent); --brand-soft: var(--accent-soft); --radius: var(--r-card);
 }
+/* The context pill and the cost ring in the title bar (kontext.js): blue, orange, red in every theme,
+   as the signal they are; track and the parts of the popover from the theme's own colours. */
+:root, [data-theme] {
+  --ctx-ok: #2f7de1; --ctx-warn: #e08a1e; --ctx-full: #d9483b;
+  --ctx-track: color-mix(in srgb, var(--text) 12%, transparent);
+  --ctx-fixed: color-mix(in srgb, var(--ctx-ok) 45%, var(--card));
+  --ctx-buffer: color-mix(in srgb, var(--muted) 40%, var(--card));
+}
+@media not print {
+  :root[data-scheme="dark"], [data-theme][data-scheme="dark"] {
+    --ctx-ok: #5a9cf0; --ctx-warn: #f0a24c; --ctx-full: #f0705f;
+    --ctx-track: color-mix(in srgb, var(--text) 16%, transparent);
+  }
+}
 
 /* ═══ Brain (the default): warm and quiet, ink instead of a brand colour ═══ */
 :root, [data-theme="brain"] {

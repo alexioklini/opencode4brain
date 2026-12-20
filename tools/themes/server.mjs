@@ -7,6 +7,8 @@
 //   chat and the first name of the greeting (empty: none); the empty chat is ses_empty, a finished
 //   answer with many steps ses_steps (set({ thinking: "current"|"show"|"hide" }) for »Denken im Chat«);
 //   set({ fragen: [{id, items}] }): questions of the content check the chat view takes over RPC
+//   /__set?ctx=30&budget=21   the context of the chat in % of 128.000 and the budget used today in %
+//   (title bar, kontext.js); set({ usage, costs }) for other numbers
 import http from "node:http"
 import { readFileSync, existsSync, statSync } from "node:fs"
 import path from "node:path"
@@ -58,10 +60,26 @@ const steps = [{ id: "msg_101", type: "user", text: "Wie hat sich der EZB-Leitzi
     { type: "text", text: "Die EZB hat den Einlagensatz 2026 zweimal gesenkt und liegt jetzt bei **2,15 %**.\n\n| Jahr | Satz | Zinslast |\n|---|--:|--:|\n| 2025 | 2,40 % | 1,16 Mio. € |\n| 2026 | 2,15 % | 1,04 Mio. € |\n\nDie Zinslast des Portfolios sinkt damit um rund **120.000 €** im Jahr." },
   ] }]
 const perms = [{ id: "per_1", action: "bash", message: "Dieser Befehl löscht eine Datei.", resources: ["rm Ergebnisse/alt-entwurf.docx"], save: ["bash"], source: { id: "c3" } }]
+// The chat's context (chat_usage.go) at a share of 128.000 tokens, and »Meine Kosten« with a budget
+// whose day is used to a share (router key_budget.py): the title bar's pill, amount and ring.
+export function usageAt(pct) {
+  const limit = 128000, used = Math.round(limit * pct / 100)
+  return { used, limit, buffer: 19200, fixed: Math.min(used, 14800), last: "msg_002", cost_usd: 0.27, router: true, router_eur: 0.23,
+    router_usd: 0.27, usd_per_eur: 1.17, compacted: pct >= 70 ? Date.now() - 4 * 60e3 : 0, model: "brain/rhapsody-4.1", local: false }
+}
+export function costsAt(pct) {
+  const day = 24, spent = Math.round(day * pct) / 100
+  const period = (k, extra, days) => ({ spent_eur: spent + extra, guide_eur: day * days, working_days: days })
+  return { scope: "user", currency: "USD", complete: true,
+    periods: { today: { cost_usd: spent * 1.17, requests: 12 }, week: { cost_usd: (spent + 31) * 1.17 }, last_7_days: { cost_usd: (spent + 40) * 1.17 }, last_30_days: { cost_usd: (spent + 150) * 1.17 } },
+    budget: { state: "running", usd_per_eur: 1.17, amount_eur: 2400, spent_eur: 900, per_working_day_eur: day,
+      me: { today: period("today", 0, 1), week: period("week", 31, 3), last_7_days: period("7", 40, 5), last_30_days: period("30", 150, 20) } } }
+}
 const TYPES = { ".css": "text/css", ".js": "application/javascript", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png" }
 
 export function start(ui, port = 0) {
-  const st = { thinking: "current", short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, fragen: [], got: [], posts: [] }
+  const st = { thinking: "current", short: false, scheme: "light", look: "", name: "Anna", statusEvery: 5000, postDelay: 0, areas: true, fragen: [], got: [], posts: [],
+    usage: usageAt(42), costs: costsAt(21) }
   const look = () => st.look || "brain"
   const send = (res, code, type, body) => { res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" }); res.end(body) }
   const json = (res, x) => send(res, 200, "application/json", JSON.stringify(x))
@@ -74,11 +92,12 @@ export function start(ui, port = 0) {
   let base = ""
   const listeners = new Set()   // the chat views' event streams: event() sends them one (live tests)
   const api = {
-    status: () => status,
+    status: () => ({ ...status, costs: st.costs }),
+    "chat/usage": () => st.usage,
     chats: () => ({ chats, folders: ["/Users/x/Brain/Chats/2026-12-18", "/Users/x/Projekte/Kredite", "/Users/x/Dokumente/Berichte"], home: "/Users/x/Brain" }),
     chat: () => ({ base, key: "k", frontend: "eigen", choice: false }),
     agents: () => ({ agents: [] }), automations: () => ({ automations: [] }), "agents/history": () => ({ runs: [] }),
-    neuigkeiten: () => ({ items: [] }), costs: () => ({}), cleanup: () => ({ period: "30d", source: "manifest" }),
+    neuigkeiten: () => ({ items: [] }), costs: () => ({ ...status, costs: st.costs }), cleanup: () => ({ period: "30d", source: "manifest" }),
     hello: () => ({ name: st.name }),
     // the areas that appear only on some devices (start page and left list); set({ areas: false }) hides them
     besprechung: () => (st.areas ? { available: true, ready: true, state: "idle" } : { available: false }),
@@ -96,6 +115,8 @@ export function start(ui, port = 0) {
         st.scheme = u.searchParams.get("scheme") || st.scheme
         if (u.searchParams.has("look")) st.look = u.searchParams.get("look")
         if (u.searchParams.has("name")) st.name = u.searchParams.get("name")
+        if (u.searchParams.has("ctx")) st.usage = usageAt(Number(u.searchParams.get("ctx")))
+        if (u.searchParams.has("budget")) st.costs = costsAt(Number(u.searchParams.get("budget")))
         return json(res, { ok: true })
       }
       if (p === "/") {
@@ -126,7 +147,7 @@ export function start(ui, port = 0) {
       if (p === "/api/events") {
         // the window's events: a fresh status now and then, as the service sends it (the settings are drawn anew)
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
-        const tick = () => res.write(`data: ${JSON.stringify({ kind: "status", data: status })}\n\n`)
+        const tick = () => res.write(`data: ${JSON.stringify({ kind: "status", data: { ...status, costs: st.costs } })}\n\n`)
         tick()
         const t = setInterval(tick, st.statusEvery)
         return req.on("close", () => clearInterval(t))
@@ -179,6 +200,7 @@ export function start(ui, port = 0) {
         if (o.thinking) st.thinking = o.thinking
         if ("areas" in o) st.areas = !!o.areas
         if (Array.isArray(o.fragen)) st.fragen = o.fragen
+        if (o.usage) st.usage = o.usage; if (o.costs) st.costs = o.costs
         if ("short" in o) st.short = !!o.short; if (o.scheme) st.scheme = o.scheme; if ("look" in o) st.look = o.look
         if (o.statusEvery) st.statusEvery = o.statusEvery; if ("postDelay" in o) st.postDelay = o.postDelay
       },
