@@ -387,8 +387,8 @@ des Routers gebaut ist (`selbsttest` meldet `direktversand: true`); LAN-Adresse 
 gleich. Die Fälle zum Schreiben und zu Anhängen sind geschrieben, aber
 noch auf keiner VM gelaufen.
 
-Der Bereich ist noch keine Freigabesperre: `"freigabe": false` und `"freigabe_kurz": false` in
-`bereiche.json` – auch die kurze Abnahme zählt nur, wenn `--bereiche` ihn nennt. Ungeprüft auf echten
+Ob die kurze Abnahme vor stable läuft und sperrt, entscheidet allein die Router-Gruppe »Abnahme«
+(`mail-kalender-kurz` ist seit Beta 246 darin). Ungeprüft auf echten
 Geräten sind bislang der mbox-Import in Apple Mail und die Absender-Eigenschaften in Outlook.
 
 ## Bereich `last`: Mail und Kalender unter Last
@@ -418,7 +418,7 @@ brain-mail (Mac: 150 s), bleibt es bei diesem einen (FEHLER, Komponente `timeout
 Ordner Brain-Last (win-test: Outlook läuft nicht mit dem Profil »Brain-Last« – vorher
 `schtasks /run /tn BrainLastOutlook`, danach `BrainOutlookStandard`; mac-test: Postfach nicht
 angelegt), endet jeder Fall mit »ok – übersprungen: Lastdaten nicht da …«.
-Nicht in der kurzen Abnahme (keine Liste `kurz`, `"freigabe_kurz": false`): der Bereich gehört zu den
+Nicht in der kurzen Abnahme (keine Liste `kurz`, nicht in der Router-Gruppe »Abnahme«): der Bereich gehört zu den
 vollen Testreihen und sperrt `--promote stable` nur, wenn `--bereiche last` ihn nennt. Lauf im Gast
 mit dem Python des Bereichs: `python abnahme.py --fall last/<id> --bericht` (je Fall ein Vorgang),
 oder für die Entwicklung `--alle last --bericht`. Im Router ist das die Testsuite `last` (»Mail und
@@ -504,8 +504,8 @@ nur im Gast über die API der App (kein Modell außer der Einrichtung der Ereign
 `vor-ansichten`, `gui-app-seite`, `gui-app-neu-laden`, `gui-app-automatisch`, `app-zeitplan-covenant`,
 `app-ereignis-demo-bank`, `app-daten-kaputt`, `teilen-pruefung`, `chat-csv-chaos-rhapsody`,
 `chat-kyc-pii-pruefung-rhapsody`, `chat-python-zinsen-rhapsody`, `chat-app-aus-chat-python-rhapsody`,
-`chat-rueckfrage-rhapsody`. **Noch keine Sperre** (`"freigabe": false, "freigabe_kurz": false`):
-erst wenn der Bereich zweimal auf beiden VMs bestanden hat, beide auf `true` setzen.
+`chat-rueckfrage-rhapsody`. Die kurze Abnahme (seit Beta 249 nur die 7 Fälle ohne Modell) läuft und sperrt, weil
+`ansichten-kurz` in der Router-Gruppe »Abnahme« steht; die Chat-Fälle mit Rhapsody nur in der vollen.
 
 Aufruf im Gast: `python abnahme.py --liste ansichten`, ein Gast-Fall mit
 `--fall ansichten/<id> --bericht`, ein GUI-Fall wie bei `skills-wissen` über den Treiber
@@ -561,8 +561,7 @@ damit der PII-Dienst Werte des Chats hat, die mit ihm gehen müssen.
 - Aufräumen je Fall: Chats über `chat/delete` ohne Papierkorb (sonst opencode), ihre Papierkorb-Einträge,
   ihre Werte im PII-Dienst, Ergebnis- und Arbeitsdateien, der leere Chat-Ordner; Einstellungen
   (Arbeitsdateien/Ergebnisse, PII-Vorgabe) nur, wenn der Fall sie ändern musste.
-- `"freigabe": false`, `"freigabe_kurz": false`: der Bereich sperrt die Freigabe erst, wenn er auf
-  beiden VMs einmal bestanden hat und der Eintrag umgestellt ist; bis dahin nur mit `--bereiche loeschen`.
+- Ob `loeschen-kurz` die Freigabe sperrt, entscheidet die Router-Gruppe »Abnahme« (Betreiber 2026-12-20: ja).
 - **Von Hand (Hauptagent, nicht in diesem Bereich):** Datenschutz-Suche, Datenschutz-Löschung und
   »Person löschen« brauchen die Router-Seite und den Auftragskanal (`loeschen/README.md`).
 
@@ -691,8 +690,15 @@ Ein Lauf der kurzen Abnahme heißt im Protokoll `<bereich>-kurz` (z. B. `ueberse
 `8/8 ok`).
 Ohne bestandene Läufe auf beiden VMs verweigert `--promote stable` den Stand; mit
 `--ohne-abnahme "<Begründung>"` geht er trotzdem, und die Begründung kommt ins Protokoll.
-`--bereiche a,b` schränkt die Prüfung auf die betroffenen Bereiche ein (sonst alle mit einer kurzen
-Abnahme oder ohne `"freigabe": false`; nie die mit `"freigabe_kurz": false`, etwa `mail-kalender`); `--voll` verlangt die vollen Läufe.
+**Die eine Liste (seit 2026-12-20):** was vor stable läuft und bestehen muss, steht nur in der
+Router-Gruppe »Abnahme« (Seite „Tests“). `--promote stable` liest sie über
+`python3 tools/testbericht.py --gruppe-zeigen Abnahme`, der Testagent ebenso; jede Suite der Gruppe
+heißt `<bereich>-kurz` (eine andere lehnt die Freigabe ab), braucht ein Bereich mehr, gibt es zwei
+Ausprägungen, voll und kurz. Ist die Gruppe nicht lesbar, gibt es keine Freigabe (außer
+`--ohne-abnahme`). `"freigabe_kurz"` in `bereiche.json` gibt es nicht mehr. Ein neuer Plan der Gruppe
+beendet ihre älteren offenen Pläne (Router 0.1.337: vollständig → abgeschlossen, sonst abgebrochen
+»ersetzt durch Beta N«). `--bereiche a,b` schränkt die Prüfung auf die genannten Bereiche ein;
+`--voll` verlangt die vollen Läufe.
 
 ## Ergebnisse im Router (Seite „Tests“)
 

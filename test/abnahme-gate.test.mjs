@@ -90,7 +90,8 @@ test("build.mjs --promote stable refuses a beta that was not accepted, before it
   } catch (err) {
     failed = String(err.stderr)
   }
-  assert.match(failed, new RegExp(`Beta ${serial} ist nicht abgenommen`))
+  // refused by the protocol, or already by the router's group (not readable, or a suite without »-kurz«)
+  assert.match(failed, new RegExp(`Beta ${serial} ist nicht abgenommen|Gruppe »Abnahme«`))
   assert.deepEqual(readFileSync(path.join(root, "setup", "channels", "stable.json")), stable)
   assert.equal(readFileSync(path.join(root, "abnahme", "protokoll.md"), "utf8"), protocol)
 })
@@ -115,12 +116,18 @@ test("before a release the short acceptance counts (»<area>-kurz«), a full run
   assert.throws(() => gate({ serial: 70, dir, full: true }), /uebersetzungen auf mac-test/)
 })
 
-test("an area whose short run is no gate either (»freigabe_kurz«: false) counts only when named", () => {
+test("the router's group decides: only its »-kurz« suites, nothing of bereiche.json", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "abnahme-gate-"))
   writeFileSync(path.join(dir, "bereiche.json"), JSON.stringify({ vms: ["mac-test", "win-test"], bereiche: {
-    uebersetzungen: { kurz: ["a"] }, konten: { freigabe: false, freigabe_kurz: false, kurz: ["b"] } } }))
+    uebersetzungen: { kurz: ["a"] }, ansichten: { freigabe: false, kurz: ["b"] }, loeschen: { kurz: ["c"] } } }))
   const rows = [run(70, "mac-test", "uebersetzungen-kurz", "1/1 ok"), run(70, "win-test", "uebersetzungen-kurz", "1/1 ok")]
   writeFileSync(path.join(dir, "protokoll.md"), header() + rows.map((l) => protocolLine(l)).join(""))
-  assert.deepEqual(gate({ serial: 70, dir }).areas, ["uebersetzungen"])
-  assert.throws(() => gate({ serial: 70, areas: ["konten"], dir }), /konten-kurz auf mac-test/)
+  // ansichten is in the group (although »freigabe«: false), loeschen is not
+  const members = ["uebersetzungen-kurz", "ansichten-kurz"]
+  assert.throws(() => gate({ serial: 70, dir, members }), /für: ansichten-kurz auf mac-test; ansichten-kurz auf win-test\./)
+  const all = [...rows, ...["mac-test", "win-test"].map((vm) => run(70, vm, "ansichten-kurz", "7/7 ok"))]
+  writeFileSync(path.join(dir, "protokoll.md"), header() + all.map((l) => protocolLine(l)).join(""))
+  assert.deepEqual(gate({ serial: 70, dir, members }).areas, ["uebersetzungen", "ansichten"])
+  assert.throws(() => gate({ serial: 70, dir, members: [] }), /keine End-to-End-Suiten/)
+  assert.throws(() => gate({ serial: 70, dir, members: [...members, "fda-zuruecksetzen"] }), /nur Kurz-Suiten erlaubt – nicht: fda-zuruecksetzen/)
 })

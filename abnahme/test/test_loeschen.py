@@ -72,7 +72,6 @@ class Base(unittest.TestCase):
 class Cases(Base):
     def test_short_cases_are_there_and_checked(self):
         area = runner.areas()["bereiche"]["loeschen"]
-        self.assertFalse(area["freigabe_kurz"])
         ids = [c["id"] for c in CASES]
         self.assertEqual(area["kurz"], [i for i in ids if i in area["kurz"]])
         for c in CASES:

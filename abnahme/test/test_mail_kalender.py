@@ -104,7 +104,7 @@ class Data(unittest.TestCase):
     def test_short_suite_is_a_gate(self):
         # since beta 246 (operator 2026-12-20) part of the short acceptance, only cases without handwork
         info = runner.areas()["bereiche"]["mail-kalender"]
-        self.assertIs(info["freigabe_kurz"], True)
+        self.assertNotIn("freigabe_kurz", info)
         self.assertNotIn("vor-zugriff-erlauben", info["kurz"])
         ids = [c["id"] for c in CASES]
         self.assertTrue(set(info["kurz"]) <= set(ids))

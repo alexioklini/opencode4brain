@@ -429,8 +429,7 @@ def catalog():
         areas[area] = {"name": name, "title": info.get("titel", ""),
                        "release": not short and info.get("freigabe", True) is not False, "kinds": ["e2e"]}
         if short:
-            # »freigabe_kurz«: false – the short run is no gate either (abnahme/gate.mjs)
-            areas[area + "-kurz"] = {"name": name + " (kurz)", "release": info.get("freigabe_kurz", True) is not False, "kinds": ["e2e"],
+            areas[area + "-kurz"] = {"name": name + " (kurz)", "release": True, "kinds": ["e2e"],
                                      "title": "Kurze Abnahme vor einem Release: %d Fälle aus »%s«" % (len(short), name)}
         with open(os.path.join(ROOT, "abnahme", area, "faelle.json"), encoding="utf-8") as f:
             listed = json.load(f)["faelle"]
@@ -459,9 +458,6 @@ def plan_items(full=False):
     items = []
     for vm in areas_file.get("vms", []):
         for area, info in areas_file.get("bereiche", {}).items():
-            # what --promote stable asks for (abnahme/gate.mjs): an area that is no gate is not announced
-            if not full and info.get("freigabe_kurz", True) is False:
-                continue
             items.append({"kind": "e2e", "ref": area if full else area + "-kurz", "vm": vm})
     items += [{"kind": "unit", "ref": name, "vm": ""} for job in JOBS for name, _ in job_suites(job)]
     return items
@@ -727,6 +723,8 @@ def main(argv=None):
     p.add_argument("--trocken", action="store_true", help="nichts senden")
     p.add_argument("--gruppe", default="", metavar="NAME",
                    help="Plan aus dieser Gruppe des Routers (z. B. Abnahme), dann ihre Unit-Suiten live darin")
+    p.add_argument("--gruppe-zeigen", default="", metavar="NAME",
+                   help="die Testsuiten der Router-Gruppe als JSON (was die Abnahme ausführt und --promote stable verlangt)")
     p.add_argument("--nur-plan", action="store_true", help="mit --gruppe: nur ankündigen, keine Unit-Tests")
     p.add_argument("--plan", default="", metavar="NAME",
                    help="nur ankündigen, was laufen wird: jede Kurz-Suite der Abnahme auf jeder VM und alle Unit-Suiten")
@@ -753,6 +751,23 @@ def main(argv=None):
     if not a.trocken and not router.ready():
         print("Router oder Schlüssel nicht eingerichtet (llmrouter.url, llmrouter.key, nutzer.key) – --schluessel <ordner>")
         return 3
+    if a.gruppe_zeigen:
+        # the one list of what the acceptance runs and what --promote stable asks for (2026-12-20):
+        # the router's group, as JSON {"e2e": [...], "unit": [...]} (abnahme/gate.mjs, the test agent)
+        try:
+            items = router.send("GET", "/v1/tests/groups").get("items", [])
+        except RuntimeError as error:
+            print(str(error), file=sys.stderr)
+            return 3
+        group = next((g for g in items if g.get("name") == a.gruppe_zeigen), None)
+        if group is None:
+            print("Gruppe »%s« gibt es im Router nicht" % a.gruppe_zeigen, file=sys.stderr)
+            return 2
+        out = {"e2e": [], "unit": []}
+        for m in group.get("members", []):
+            out.setdefault(m.get("kind"), []).append(m.get("ref"))
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
     if a.abbrechen or a.abschliessen:
         return end_plan(router, a.abbrechen or a.abschliessen, "aborted" if a.abbrechen else "done", a.grund, a.trocken)
     group_answer, group_units, cat_sent = None, None, False

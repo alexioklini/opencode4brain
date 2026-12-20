@@ -51,18 +51,29 @@ export function protocolLine({ date, beta, vm, area, result, session = "", note 
 }
 
 // Throws when the gate is closed; with a reason it stays open and the reason goes into the protocol.
-export function gate({ serial, areas = [], without = "", full = false, dir = here, today = new Date().toISOString().slice(0, 10) }) {
+// `members`: the end-to-end suites of the router's group »Abnahme« (tools/testbericht.py
+// --gruppe-zeigen) – the one list of what the acceptance runs and what this gate asks for (operator
+// 2026-12-20: the group in the router and bereiche.json had said different things). »<area>-kurz«
+// asks for the short run of an area, any other name for a run of exactly that suite.
+export function gate({ serial, areas = [], members, without = "", full = false, dir = here, today = new Date().toISOString().slice(0, 10) }) {
   const config = JSON.parse(readFileSync(path.join(dir, "bereiche.json"), "utf8"))
   const known = Object.keys(config.bereiche)
-  const short = full ? [] : known.filter((a) => (config.bereiche[a].kurz || []).length)
-  // an area with "freigabe": false (a measurement, not a gate) counts in full only when --bereiche
-  // names it; its short run is part of the release – unless "freigabe_kurz": false says that the
-  // short run is no gate either (mail-kalender: it needs the owner's accounts and questions of the
-  // system answered by hand); such an area counts only when --bereiche names it
-  const gated = (a) => config.bereiche[a].freigabe_kurz !== false
-  const wanted = areas.length ? areas : known.filter((a) => gated(a) && (config.bereiche[a].freigabe !== false || short.includes(a)))
-  const unknown = wanted.filter((a) => !known.includes(a))
-  if (unknown.length) throw new Error(`Unbekannte Bereiche: ${unknown.join(", ")} (abnahme/bereiche.json)`)
+  let short = full ? [] : known.filter((a) => (config.bereiche[a].kurz || []).length)
+  let wanted
+  if (areas.length) {
+    wanted = areas
+    const unknown = wanted.filter((a) => !known.includes(a))
+    if (unknown.length) throw new Error(`Unbekannte Bereiche: ${unknown.join(", ")} (abnahme/bereiche.json)`)
+  } else if (Array.isArray(members)) {
+    if (!members.length) throw new Error("Die Gruppe »Abnahme« im Router hat keine End-to-End-Suiten")
+    // every suite of the acceptance is a short one (operator 2026-12-20): »<area>-kurz«
+    const loose = members.filter((m) => !m.endsWith("-kurz"))
+    if (loose.length) throw new Error(`In der Gruppe »Abnahme« sind nur Kurz-Suiten erlaubt – nicht: ${loose.join(", ")}`)
+    wanted = members.map((m) => (full ? m.replace(/-kurz$/, "") : m.endsWith("-kurz") ? m.slice(0, -5) : m))
+    short = full ? [] : members.filter((m) => m.endsWith("-kurz")).map((m) => m.slice(0, -5))
+  } else {
+    wanted = known.filter((a) => config.bereiche[a].freigabe !== false || short.includes(a))
+  }
   const file = path.join(dir, "protokoll.md")
   const rows = parseProtocol(readFileSync(file, "utf8"))
   const missing = missingRuns({ rows, vms: config.vms, areas: wanted, serial, short })

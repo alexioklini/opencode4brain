@@ -171,7 +171,7 @@ class Cases(unittest.TestCase):
     def test_not_in_the_short_acceptance_and_no_gate(self):
         info = runner.areas()["bereiche"]["last"]
         self.assertFalse(info.get("kurz"))
-        self.assertIs(info.get("freigabe_kurz"), False)
+        self.assertNotIn("freigabe_kurz", info)
 
 
 if __name__ == "__main__":

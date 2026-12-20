@@ -137,7 +137,15 @@ if (arg("--promote").length) {
   const i = process.argv.indexOf("--ohne-abnahme")
   const reason = i < 0 ? "" : (process.argv[i + 1] || "").trim()
   if (i >= 0 && (!reason || reason.startsWith("--"))) throw new Error('--ohne-abnahme braucht eine Begründung: --ohne-abnahme "<Begründung>"')
-  const open = gate({ serial: tested.serial, areas: arg("--bereiche"), without: reason, full: process.argv.includes("--voll") })
+  // what the gate asks for: the router's group »Abnahme« (the list on the page »Tests«), nothing else
+  let members
+  try {
+    const { execFileSync } = await import("node:child_process")
+    members = JSON.parse(execFileSync("python3", [path.join(here, "..", "tools", "testbericht.py"), "--gruppe-zeigen", "Abnahme"], { encoding: "utf8" })).e2e
+  } catch (error) {
+    if (!reason) throw new Error(`Die Gruppe »Abnahme« im Router ist nicht lesbar – ohne sie keine Freigabe (${String(error.message || error).split("\n")[0]})`)
+  }
+  const open = gate({ serial: tested.serial, areas: arg("--bereiche"), members, without: reason, full: process.argv.includes("--voll") })
   if (open.without) console.log(`ohne Abnahme (${open.without}) – fehlte: ${open.missing.join("; ")}`)
   else console.log(`abgenommen: Beta ${tested.serial}, ${open.areas.join(", ")} auf allen Test-VMs`)
   for (const channel of arg("--promote")) {

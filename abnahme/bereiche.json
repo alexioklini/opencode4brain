@@ -58,7 +58,6 @@
     "mail-kalender": {
       "titel": "Mail und Kalender: eigene Mails und Termine lesen (Outlook, Apple Mail und Kalender) – nur erfundene Testdaten im Ordner Brain-Abnahme und im März 2031, Testsperre von brain-mail, Fenster, nur lesen",
       "freigabe": false,
-      "freigabe_kurz": true,
       "kurz": [
         "vor-mail-kalender",
         "gui-mail-suchen-rhapsody",
@@ -67,13 +66,11 @@
       "hinweis_kurz": "Seit Beta 246 Teil der Kurzabnahme vor stable (Betreiber 2026-12-20: brain-mail fragte nach der Befehlsprüfung, die Abnahme hatte Mail seit Beta 161 nicht mehr laufen lassen): nur Fälle ohne Handarbeit; eine Rückfrage »Darf der Agent das?« bei brain-mail ist ein Fehler. Die Zugriffsabfragen (vor-zugriff-erlauben) und das Öffnen in Outlook/Mail laufen nur mit --bereiche."
     },
     "last": {
-      "titel": "Mail und Kalender unter Last: brain-mail mit 20 000 erfundenen Mails und 2 000 Terminen (Ordner und Kalender Brain-Last), je Schritt höchstens 2 s und die erwarteten Treffer; ohne Lastdaten übersprungen",
-      "freigabe_kurz": false
+      "titel": "Mail und Kalender unter Last: brain-mail mit 20 000 erfundenen Mails und 2 000 Terminen (Ordner und Kalender Brain-Last), je Schritt höchstens 2 s und die erwarteten Treffer; ohne Lastdaten übersprungen"
     },
     "ansichten": {
       "titel": "Ansichten und KI-Applikationen in der Bank: Kredit, Compliance, Kunde und Wertpapiere, unsaubere Daten, Python-Rechnungen, Rückfrage, Neu laden, Zeitplan und MCP-Ereignis, Teilen mit dem Team, PII – nur erfundene Testdaten (ABN-AN), Zahlen gegen die eigene Nachrechnung",
       "freigabe": false,
-      "freigabe_kurz": false,
       "kurz": [
         "vor-ansichten",
         "gui-app-seite",
@@ -81,13 +78,9 @@
         "gui-app-automatisch",
         "app-zeitplan-covenant",
         "app-daten-kaputt",
-        "teilen-pruefung",
-        "chat-csv-chaos-rhapsody",
-        "chat-kyc-pii-pruefung-rhapsody",
-        "chat-python-zinsen-rhapsody",
-        "chat-app-aus-chat-python-rhapsody",
-        "chat-rueckfrage-rhapsody"
-      ]
+        "teilen-pruefung"
+      ],
+      "hinweis_kurz": "Seit Beta 249 Teil der Kurzabnahme vor stable (Betreiber 2026-12-20): nur die Fälle ohne Modell – Fenster und KI-Applikationen selbst; die Chat-Fälle mit Rhapsody laufen in der vollen Abnahme (Umwege des Modells sind kein Fehler von Brain Agent)."
     },
     "besprechung": {
       "titel": "Besprechung mitschreiben: Hex verborgen eingerichtet, Eintrag unter »Neuer Chat«, Frage nach den Teilnehmenden, Mitschrift des Computer-Tons, Datei und Chat mit Zusammenfassung",
@@ -100,13 +93,13 @@
     "loeschen": {
       "titel": "Chats löschen: Vorgabe »Chats aufräumen« aus dem Manifest, »Löschen …« am Chat mit und ohne Ergebnisse (Arbeitsordner, PII-Werte, Papierkorb), Wiederherstellen aus dem Papierkorb, automatisches Löschen mit Testschalter (Minuten statt Tage, nur Kanal beta) und »Behalten« – Datenschutz-Suche, -Löschung und Person löschen von Hand (loeschen/README.md)",
       "freigabe": false,
-      "freigabe_kurz": false,
       "kurz": [
         "vor-aufbewahrung",
         "gui-chat-loeschen",
         "papierkorb-wiederherstellen",
         "auto-frist"
-      ]
+      ],
+      "hinweis_kurz": "Seit Beta 249 sperrt der Bereich die Freigabe (Betreiber 2026-12-20): Chats löschen, Papierkorb und Aufbewahrung; Fehler hier heißen Datenverlust."
     }
   }
 }
