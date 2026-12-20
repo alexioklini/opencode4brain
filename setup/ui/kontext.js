@@ -85,6 +85,9 @@ function meterDraw() {
       '" aria-haspopup="dialog"><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="meter-ring-track" cx="9" cy="9" r="' + r + '"/>' +
       (part > 0 ? '<circle class="meter-ring-arc" cx="9" cy="9" r="' + r + '" stroke-dasharray="' + (len * part).toFixed(2) + ' ' + len.toFixed(2) + '"/>' : '') + '</svg></button>';
   }
+  var none = !ring && !local && brainMeter.noGuide(costs, rows);
+  if (none) html += '<button type="button" class="meter-ring" id="meter-ring" data-level="none" title="' + esc(none) + '" aria-label="' + esc(none) +
+    '" aria-haspopup="dialog"><svg viewBox="0 0 18 18" aria-hidden="true"><circle class="meter-ring-track" cx="9" cy="9" r="7"/></svg></button>';
   if (box.innerHTML !== html) box.innerHTML = html;
   var b = $('meter-ctx');
   if (b) b.onclick = function () { meterContextPop(b); };

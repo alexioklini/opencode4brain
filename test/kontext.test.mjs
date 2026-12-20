@@ -199,3 +199,15 @@ test("a period before the first counted day: »seit …«, no guide and no ring"
   assert.equal(month.quota, undefined)
   assert.notEqual(M.binding(rows).key, "last_30_days")
 })
+
+test("no period with a guide: the ring stays empty and says why", () => {
+  const c = costs(0.21)
+  c.budget.me.today = { spent_eur: 0, guide_eur: 0, complete: true, data_since: "2026-12-16" }
+  for (const k of ["week", "last_7_days", "last_30_days"]) c.budget.me[k] = { spent_eur: 1, guide_eur: 40, complete: false, data_since: "2026-12-16" }
+  const rows = M.costRows(c, 0.23, 0, 1.25, false)
+  assert.equal(M.binding(rows), null)
+  assert.equal(M.noGuide(c, rows), "Heute kein Richtwert – kein Arbeitstag")
+  c.budget.me.today = { spent_eur: 0, guide_eur: 10, complete: false, data_since: "2026-12-20" }
+  assert.equal(M.noGuide(c, M.costRows(c, 0.23, 0, 1.25, false)), "Noch kein Richtwert – zu wenige gezählte Tage")
+  assert.equal(M.noGuide(costs(0.21), M.costRows(costs(0.21), 0.23, 0, 1.25, false)), "")
+})

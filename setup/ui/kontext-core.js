@@ -124,6 +124,16 @@
     return best;
   }
 
+  // With a budget but no period with a guide (a day off, or periods before the first counted day):
+  // the ring stays, empty, and says why (operator 2026-12-20: »der Kreis ist weg«).
+  function noGuide(costs, rows) {
+    var b = costs && costs.budget;
+    if (!b || b.state !== 'running' || !b.me || binding(rows)) return '';
+    var today = rows.filter(function (r) { return r.key === 'today'; })[0];
+    if (today && !today.since && !today.quota) return 'Heute kein Richtwert – kein Arbeitstag';
+    return 'Noch kein Richtwert – zu wenige gezählte Tage';
+  }
+
   var num = new Intl.NumberFormat('de-DE');
   var euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
   function tokens(n) { return num.format(Math.round(n || 0)); }
@@ -148,7 +158,7 @@
   var api = {
     CTX_WARN: CTX_WARN, CTX_FULL: CTX_FULL, COST_WARN: COST_WARN, COST_FULL: COST_FULL, USD_PER_EUR: USD_PER_EUR,
     level: level, total: total, chat: chat, setBase: setBase, addStep: addStep, context: context, rateOf: rateOf,
-    chatEUR: chatEUR, kinds: kinds, costRows: costRows, binding: binding, tokens: tokens, money: money, amount: amount, pct: pct,
+    chatEUR: chatEUR, kinds: kinds, costRows: costRows, binding: binding, noGuide: noGuide, tokens: tokens, money: money, amount: amount, pct: pct,
     ctxLabel: ctxLabel, ringLabel: ringLabel, ago: ago,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
