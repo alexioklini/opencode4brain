@@ -121,6 +121,11 @@ func (a *appServer) moveChat(id, to, files string) (chatMoved, int, error) {
 		if files != "" {
 			note["umzug"] = move
 		}
+		// the folders of the new place, as the plugin will find them (it notes them anew with the
+		// chat's next message)
+		if plan.to.Results != "" {
+			note["ordner"], note["ergebnisordner"], note["arbeit"] = filepath.ToSlash(dir), filepath.ToSlash(plan.to.Results), filepath.ToSlash(plan.to.Work)
+		}
 	})
 	return out, 200, nil
 }

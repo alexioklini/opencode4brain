@@ -42,6 +42,18 @@ test("the list of a chat: merged, newest size, folders, written as JSON", () => 
   assert.equal(fs.readdirSync(path.join(root, "chats")).some((name) => name.endsWith(".tmp")), false)
 })
 
+test("the folders really used are noted, also a fallback; nothing else of the list changes", () => {
+  const list = lib.createChatDateien({ fs, root: path.join(root, "chats") })
+  list.note("ses_f", { arbeit: "/tmp/opencode/ses_f", ergebnisordner: "C:\\Users\\anna\\Documents\\opencode", ordner: "/Volumes/nur-lesen/Projekt" })
+  const saved = list.read("ses_f")
+  assert.equal(saved.ergebnisordner, "C:/Users/anna/Documents/opencode")
+  assert.equal(saved.arbeit, "/tmp/opencode/ses_f")
+  assert.deepEqual(saved.ergebnisse, [])
+  const at = fs.statSync(list.file("ses_f")).mtimeMs
+  list.note("ses_f", { arbeit: "/tmp/opencode/ses_f", ergebnisordner: "C:/Users/anna/Documents/opencode", ordner: "/Volumes/nur-lesen/Projekt" })
+  assert.equal(fs.statSync(list.file("ses_f")).mtimeMs, at, "unchanged: not written again")
+})
+
 test("two chats keep their own lists; an odd id cannot leave the folder", () => {
   const list = lib.createChatDateien({ fs, root: path.join(root, "chats") })
   list.note("../ses_x", { dateien: [{ pfad: "/a", angelegt: "", groesse: 1, geaendert: "" }] })
