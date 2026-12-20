@@ -443,6 +443,15 @@ const plugin = {
       // and Brain Setup's folder (its plugins and the program itself; both write-protected)
       trusted: [path.dirname(officeEnvDir()), path.join(os.homedir(), ".brain-setup")],
       directory: (sessionID) => chatFolder(sessionID),
+      // »Immer erlauben« holds in every chat of this device
+      store: {
+        load: () => { try { return JSON.parse(fs.readFileSync(path.join(secConfig, "opencode4brain", "befehle-immer.json"), "utf8")) } catch { return [] } },
+        save: (list) => {
+          const file = path.join(secConfig, "opencode4brain", "befehle-immer.json")
+          fs.mkdirSync(path.dirname(file), { recursive: true })
+          fs.writeFileSync(file + ".tmp", JSON.stringify(list, null, 1)); fs.renameSync(file + ".tmp", file)
+        },
+      },
       // the chat's extra folders: those released for writing count like its own folder
       released: async (sessionID) => ordReleases((await sessionRules(sessionID)).flat()),
       mask: (sessionID, texts) => befTexts(sessionID, texts),

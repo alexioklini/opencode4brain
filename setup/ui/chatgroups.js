@@ -50,7 +50,31 @@
     execute: ['Schritte ausgeführt', null],
     other: ['1 Werkzeug genutzt', '# Werkzeuge genutzt']
   };
+  // A command that runs a program or script of an installed skill (opencode's configuration folder,
+  // Brain Setup's folder): the skill's name for the person, not the path (Brain Agent 20.12.:
+  // »Befehl ausgeführt /Users/…/mail-kalender/bin/brain-mail …«). '' = none.
+  var SKILL_NAMES = { 'mail-kalender': 'Mail & Kalender', 'office-files': 'Office', 'office-create': 'Office',
+    'uebersetzen': 'Übersetzen', 'uebersetzungen': 'Übersetzen', 'llm-wiki': 'Wissen', 'wiki': 'Wissen',
+    'brain-ansichten': 'Ansichten', 'ansichten': 'Ansichten', 'infografik': 'Infografik', 'make-it-click': 'Erklären',
+    'brain-agenten': 'Agenten', 'tambas': 'TAMBAS', 'python-env': 'Office' };
+  function ownSkill(command) {
+    var words = String(command || '').trim().replace(/\\/g, '/').split(/\s+/);
+    var first = words[0] || '';
+    if (/(^|\/)(python\d*(\.\d+)*w?|py|node)(\.exe)?$/i.test(first)) {
+      // the interpreter of the skills (python-env) or another: the script decides
+      var script = words.slice(1).filter(function (w) { return !/^-/.test(w); })[0] || '';
+      if (/\/\.config\/opencode\/|\/opencode\/(skills|python-env)\//i.test(script)) first = script;
+    }
+    first = first.replace(/^['"]|['"]$/g, '');
+    if (/\/\.brain-setup\/brain-setup(-app|-cli)?(\.exe)?$/i.test(first)) return 'Wissen';   // the wiki skill's »wissen sync«
+    var m = first.match(/(?:\/\.config\/opencode|\/appdata\/roaming\/opencode|\/\.brain-setup(?:\/plugins)?)\/(?:skills\/)?([^\/]+)\//i);
+    if (!m) return '';
+    var name = m[1].toLowerCase().replace(/-\d[\w.]*$/, '');
+    return SKILL_NAMES[name] || name.replace(/^opencode4brain$/, 'Brain Agent').replace(/-/g, ' ');
+  }
   function kindOf(p) {
+    var inp = (p.state && p.state.input) || {};
+    if ((p.name === 'shell' || p.name === 'bash') && ownSkill(inp.command)) return 'skill';
     switch (String(p.name || '')) {
       case 'read': return 'read';
       case 'write': return 'write';
@@ -124,7 +148,7 @@
     return out;
   }
 
-  var api = { plan: plan, label: label, classify: classify, kindOf: kindOf };
+  var api = { plan: plan, label: label, classify: classify, kindOf: kindOf, ownSkill: ownSkill };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.brainGroups = api;
 })(typeof window !== 'undefined' ? window : this);

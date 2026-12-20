@@ -2,6 +2,25 @@
   "hinweis": "Neuigkeiten für die Nutzer, je Beta-Stand (beta = erster Stand, der es bringt). Aus Sicht der Nutzer schreiben: was neu ist und was das für sie bedeutet; keine Interna, keine Versionsnummern von Bestandteilen. build.mjs übernimmt die Einträge bis zum veröffentlichten Stand ins Manifest.",
   "eintraege": [
     {
+      "beta": 246,
+      "datum": "2026-12-20",
+      "titel": "Weniger Rückfragen",
+      "punkte": [
+        {
+          "titel": "Fähigkeiten ohne Rückfrage",
+          "text": "Mail & Kalender und andere eingebaute Fähigkeiten fragen nicht mehr »Darf der Agent das?«."
+        },
+        {
+          "titel": "»Immer erlauben« gilt wirklich immer",
+          "text": "Hast du ein Programm einmal mit »Immer erlauben« bestätigt, läuft es von da an in allen Chats ohne Rückfrage – egal mit welchen Angaben."
+        },
+        {
+          "titel": "Klarer im Chat",
+          "text": "Statt langer Programmpfade steht dort, welche Fähigkeit genutzt wurde, etwa »Mail & Kalender«."
+        }
+      ]
+    },
+    {
       "beta": 245,
       "datum": "2026-12-20",
       "titel": "Aktualisieren ohne neue Version",

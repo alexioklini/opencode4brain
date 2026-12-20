@@ -70,12 +70,16 @@ function befLex(text) {
     if (quote === '"') {
       if (c === '"') quote = ""
       else if (c === "$" && s[i + 1] === "?") { word += "$?"; i++ }   // the last exit code: nothing runs
+      // a backslash as bash reads it in double quotes: before " \ $ ` the character itself, else both
+      else if (c === "\\" && i + 1 < s.length && s[i + 1] !== "\n" && s[i + 1] !== "\r") { word += '"\\$`'.includes(s[i + 1]) ? s[i + 1] : c + s[i + 1]; i++ }
       else if (c === "$" || c === "`" || c === "\\") return { unsafe: true }
       else word += c
       continue
     }
     if (c === "'" || c === '"') { quote = c; has = true; continue }
     if (c === "$" && s[i + 1] === "?") { word += "$?"; has = true; i++; continue }
+    // `eiza\ gonsalez`: the next character as it is (a line break after it stays unsafe)
+    if (c === "\\" && i + 1 < s.length && s[i + 1] !== "\n" && s[i + 1] !== "\r") { word += s[i + 1]; has = true; i++; continue }
     if (c === "$" || c === "`" || c === "\n" || c === "\r" || c === "(" || c === ")" || c === "{" || c === "}" || c === "\\") return { unsafe: true }
     if (c === "#" && !has) return { unsafe: true }
     if (c === " " || c === "\t") { end(); continue }
@@ -173,6 +177,30 @@ function befScript(name, args, trusted) {
   return true
 }
 
+/** A program in the `bin` folder of an installed skill or plugin, by its full path (`trusted`: befScript). */
+function befOwnProgram(word, trusted) {
+  const w = String(word || "").replace(/\\/g, "/")
+  if (!/^([a-z]:)?\//i.test(w) || !befUnder(w, trusted)) return false
+  return w.split("/").slice(0, -1).includes("bin")
+}
+
+/**
+ * What »Immer erlauben« stands for beyond this one command line: the programs it runs, each with its
+ * path as written, whatever the options and the router's finding (operator 20.12.: what the user
+ * allowed always goes through from then on). [] = none (`$`, backticks … : only the exact line).
+ */
+function befAlwaysKeys(command) {
+  const lexed = befLex(String(command || "").trim())
+  if (lexed.unsafe || !lexed.segments.length) return []
+  const out = []
+  for (const words of lexed.segments) {
+    // `X=1 tool`: the variable stays with the exact line
+    if (!words.length || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return []
+    out.push(String(words[0]).replace(/\\/g, "/").toLowerCase())
+  }
+  return [...new Set(out)]
+}
+
 /** The program of a command, without path and ending, in lower case. */
 function befProgram(word) {
   return String(word || "").replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.(exe|com)$/, "")
@@ -218,6 +246,9 @@ function befHarmless(command, workdir, exists, trusted, released, home) {
     // Brain Setup itself from its own folder (the wiki skill's »wissen sync«): the self-protection
     // lock decides which of its commands a chat may run (win-test, Beta 212: asked 3 times)
     if (/^brain-setup(-app|-cli)?$/.test(name) && befUnder(words[0], trusted)) continue
+    // a program of an installed skill, called by its full path (mail-kalender's brain-mail): ours, its
+    // arguments are its business – its own locks (mail) decide (Brain Agent 20.12.: »liest Zugangsdaten«)
+    if (befOwnProgram(words[0], trusted)) continue
     if (!BEF_SAFE.has(name)) {
       const own = befScript(name, words.slice(1), trusted) && befUnder(words.slice(1).find((w) => BEF_SCRIPT.test(w)), trusted)
       if (!own && (!workdir || changesDir || !befScript(name, words.slice(1)))) return false
@@ -328,6 +359,16 @@ function createBefehlspruefung(deps) {
   const resourcesKey = (sessionID, resources) => String(sessionID) + "\n" + (Array.isArray(resources) ? resources.join("\n") : "")
   const log = (sessionID, entry) => { try { if (deps.log) deps.log(sessionID, { kind: "pruefung", ...entry }) } catch {} }
   const busy = (sessionID, on) => { try { if (deps.busy) deps.busy(sessionID, on) } catch {} }
+  // »Immer erlauben« across chats (befAlwaysKey), kept by `deps.store` {load() → [key], save([key])}
+  let always = null
+  const remembered = () => {
+    if (!always) {
+      let list = []
+      try { list = deps.store ? deps.store.load() : [] } catch {}
+      always = new Set(Array.isArray(list) ? list.filter((k) => typeof k === "string").slice(0, 500) : [])
+    }
+    return always
+  }
 
   async function ask(sessionID, command, workdir, alone, folders) {
     const controller = typeof AbortController === "function" ? new AbortController() : null
@@ -391,6 +432,12 @@ function createBefehlspruefung(deps) {
       }
       const key = befKey(command, workdir, writable)
       if (allowed.has(sessionID) && allowed.get(sessionID).has(key)) return
+      // every program of it allowed always before, in any chat: through, without the router
+      const always = befAlwaysKeys(command)
+      if (always.length && always.every((program) => remembered().has(program))) {
+        log(sessionID, { outcome: "erlaubt-immer", command, plain: true })
+        return
+      }
       const known = cache.get(sessionID)
       let result = known && known.get(key)
       const fromCache = Boolean(result)
@@ -425,7 +472,7 @@ function createBefehlspruefung(deps) {
       input.effect = "ask"
       input.message = result.failed ? BEF_FAILED : result.message || BEF_UNSURE
       bounded(pending, 1000)
-      pending.set(resourcesKey(sessionID, resources), { key, findingId: result.findingId || "", command: sent ? result.sent : "" })
+      pending.set(resourcesKey(sessionID, resources), { key, always, findingId: result.findingId || "", command: sent ? result.sent : "" })
     },
     event(e) {
       const data = e && e.data
@@ -445,6 +492,12 @@ function createBefehlspruefung(deps) {
         if (data.reply === "always") {
           const own = per(allowed, question.sessionID, () => new Set())
           if (own.size < 500) own.add(question.key)
+          const all = remembered()
+          const fresh = (question.always || []).filter((program) => !all.has(program))
+          if (fresh.length && all.size + fresh.length <= 500) {
+            fresh.forEach((program) => all.add(program))
+            try { if (deps.store) deps.store.save([...all]) } catch {}
+          }
         }
         return true
       }

@@ -474,7 +474,11 @@
       case 'read': return ['Datei gelesen', base(path)];
       case 'write': return ['Datei geschrieben', base(path)];
       case 'edit': case 'patch': case 'apply_patch': case 'multiedit': return ['Datei geändert', base(path)];
-      case 'shell': case 'bash': return ['Befehl ausgeführt', short(inp.description || inp.command, 80)];
+      case 'shell': case 'bash': {
+        var own = window.brainGroups && window.brainGroups.ownSkill(inp.command);
+        if (own) return ['Fähigkeit genutzt', short(inp.description || own, 80)];
+        return ['Befehl ausgeführt', short(inp.description || inp.command, 80)];
+      }
       case 'glob': case 'grep': case 'list': case 'ls': return ['Dateien durchsucht', short(inp.pattern || inp.path, 60)];
       case 'webfetch': case 'fetch': try { return ['Webseite gelesen', new URL(inp.url).host]; } catch (e) { return ['Webseite gelesen', '']; }
       case 'websearch': case 'search': return ['Im Web gesucht', short(inp.query, 60)];
@@ -532,7 +536,8 @@
       out += '<div class="cv-sub">' + esc(inp.path || inp.filePath) + '</div>';
       if (pics.length) text = '';
     } else if (p.name === 'shell' || p.name === 'bash') {
-      out += '<pre>' + esc(inp.command || '') + '</pre>';
+      // a skill's own program: what it did, not its path and options
+      if (!(window.brainGroups && window.brainGroups.ownSkill(inp.command))) out += '<pre>' + esc(inp.command || '') + '</pre>';
     } else if (Object.keys(inp).length) {
       out += '<pre>' + esc(short2(JSON.stringify(inp, null, 2), 4000)) + '</pre>';
     }

@@ -176,3 +176,15 @@ test("steps after a text start a new group; the earlier group keeps its steps", 
   const done = G.plan(msgs, { mode: "current", busy: false })
   assert.deepEqual(done.map((g) => [g.key, g.text, g.steps.length]), [["m2:0", "Im Web gesucht (2×)", 2], ["m2:3", "2 Befehle ausgeführt, 1 Datei gelesen", 3]])
 })
+
+test("a skill's own program is a skill, not a command, with the skill's name", () => {
+  const g = raw
+  assert.equal(g.ownSkill("/Users/a/.config/opencode/mail-kalender/bin/brain-mail mail suchen --von eiza\\ gonsalez"), "Mail & Kalender")
+  assert.equal(g.ownSkill("C:\\Users\\a\\AppData\\Roaming\\opencode\\mail-kalender\\bin\\brain-mail.exe mail"), "Mail & Kalender")
+  assert.equal(g.ownSkill("/Users/a/.config/opencode/python-env/bin/python3 /Users/a/.config/opencode/skills/office-files/scripts/x.py a.docx"), "Office")
+  assert.equal(g.ownSkill("/Users/a/.brain-setup/brain-setup wissen sync"), "Wissen")
+  assert.equal(g.ownSkill("python3 auswertung.py"), "")
+  assert.equal(g.ownSkill("ls -la"), "")
+  assert.equal(g.kindOf({ name: "bash", state: { input: { command: "/Users/a/.config/opencode/mail-kalender/bin/brain-mail mail suchen" } } }), "skill")
+  assert.equal(g.kindOf({ name: "bash", state: { input: { command: "ls" } } }), "shell")
+})
