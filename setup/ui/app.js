@@ -2100,9 +2100,13 @@ function heroCard(s) {
 }
 
 // The service brings an update in: also while it restarts itself in the middle of it.
+// Not tied to agent_running: a service handing over to its new version counts as not running
+// (agent.go alive) – only a sign of life older than three minutes ends it.
 function updInProgress(s) {
-  var a = s && s.agent_running ? s.agent : null;
-  return !!a && (a.state === 'updating' || a.state === 'restarting');
+  var a = s && s.agent;
+  if (!a || (a.state !== 'updating' && a.state !== 'restarting')) return false;
+  var beat = Date.parse(a.beat || '');
+  return !beat || Date.now() - beat < 3 * 60 * 1000;
 }
 
 // An update on its way, in every view (sidebar, above the foot): asked for in the window, or
@@ -2111,11 +2115,12 @@ function updInProgress(s) {
 function updStrip() {
   var el = $('upd-strip');
   if (!el) return;
-  var s = state.status || {}, a = s.agent_running ? s.agent : null, st = updInProgress(s) ? 'updating' : a && a.state;
+  var s = state.status || {}, a = s.agent || null, st = updInProgress(s) ? 'updating' : s.agent_running && a && a.state;
   var asked = state.updAsked && Date.now() - state.updAsked < 15 * 60 * 1000;
   if (st === 'failed' || st === 'waiting' || st === 'forced' || st === 'error') state.updAsked = 0, asked = false;
   var html = '';
-  if (st === 'updating') html = '<span class="spinner small"></span><span><b>Update wird geladen und eingespielt …</b><br>Brain-Agent startet danach kurz neu.</span>';
+  if (st === 'updating' && a && /abgeschlossen/.test(a.text || '')) html = '<span class="spinner small"></span><span><b>Update wird abgeschlossen …</b><br>Noch einen Moment.</span>';
+  else if (st === 'updating') html = '<span class="spinner small"></span><span><b>Update wird geladen und eingespielt …</b><br>Brain-Agent startet danach kurz neu.</span>';
   else if (asked) html = '<span class="spinner small"></span><span><b>Update wird vorbereitet …</b><br>Brain-Agent startet danach kurz neu.</span>';
   else if (st === 'forced') html = icon('download') + '<span>' + esc(a.text || 'Update gleich.') + '</span>';
   el.innerHTML = html;

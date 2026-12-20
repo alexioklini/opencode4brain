@@ -403,3 +403,19 @@ func TestUserAsksForAnUpdateWithoutAdminKey(t *testing.T) {
 		t.Fatalf("at once: %s: %s", a.info.State, a.info.Text)
 	}
 }
+
+// After the restart in the middle of an update the window goes on showing the update.
+func TestContinueUpdateAfterRestart(t *testing.T) {
+	for _, c := range []struct{ old, want string }{{"restarting", "updating"}, {"updating", "updating"}, {"current", "starting"}, {"updated", "starting"}} {
+		info := agentInfo{State: "starting", Text: "Startet …"}
+		continueUpdate(&info, &agentInfo{State: c.old})
+		if info.State != c.want {
+			t.Errorf("%s: %s, want %s", c.old, info.State, c.want)
+		}
+	}
+	info := agentInfo{State: "starting"}
+	continueUpdate(&info, nil)
+	if info.State != "starting" {
+		t.Errorf("nil: %s", info.State)
+	}
+}

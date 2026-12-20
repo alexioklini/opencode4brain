@@ -275,6 +275,7 @@ func runAgent(e *env, o *options) int {
 		a.info.Notice, a.info.LastUpdate, a.info.LastResult, a.info.Forced = old.Notice, old.LastUpdate, old.LastResult, old.Forced
 		a.info.SeenSerial, a.info.SeenAt, a.info.TriesSerial, a.info.Tries, a.info.RetryAt = old.SeenSerial, old.SeenAt, old.TriesSerial, old.Tries, old.RetryAt
 		a.info.Resume, a.info.LastAck = old.Resume, old.LastAck
+		continueUpdate(&a.info, old)
 	}
 	if info, err := os.Stat(e.ownProgram()); err == nil {
 		a.stamp = info.ModTime()
@@ -376,6 +377,14 @@ func (a *agent) restart() {
 	a.e.triggerAgent()
 	a.e.say("Update-Dienst: neue Version, Neustart")
 	a.e.restartAgentProcess()
+}
+
+// continueUpdate: the second half of an update (configuration, plugins) follows at once after a
+// restart for a new version – the window keeps showing the update instead of »Startet …« between.
+func continueUpdate(info, old *agentInfo) {
+	if old != nil && (old.State == "restarting" || old.State == "updating") {
+		info.State, info.Text = "updating", "Das Update wird abgeschlossen …"
+	}
 }
 
 func (a *agent) save() {
