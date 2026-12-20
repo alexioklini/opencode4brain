@@ -917,3 +917,21 @@ diesen Stand jeder betroffene Bereich auf `mac-test` und `win-test` bestanden is
 | 2026-12-20 | 234 | win-test | besprechung-kurz | 3/3 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
 | 2026-12-20 | 234 | win-test | loeschen-kurz | 4/4 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 |  |
 | 2026-12-20 | 234 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat | 4/4 ok | b06c58be-0a07-4d7a-a3da-aa04f736c177 | »2 Dateien geschrieben, 3 Dateien gelesen«, Klick klappt auf |
+| 2026-12-20 | 235 | mac-test | hand: Update 234 → 235 über Einstellungen → Aktualisieren | nicht beobachtbar | a87b1668-3f8f-4a77-8407-43b9ee78214c | vorher in Einstellungen »Updates gerade nicht erreichbar«; Klick 08:03:06, Gast-Protokoll: 08:03:23 spiele den neuen Stand ein, 08:03:26 Neustart, 08:03:56 Update-Dienst 0.37.13 gestartet, danach kein »Soll-Stand 235«; der Host zeichnete das VM-Fenster nicht (alle Bilder 08:02:50–08:04:55 gleich), danach Stand 235 ohne Leiste |
+| 2026-12-20 | 235 | win-test | hand: Update 234 → 235 von selbst (Bild alle ~0,7 s) | Leiste nie gesehen | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec | bis 08:03:35 Stand 234, »Problem« an Einstellungen, keine Leiste; 08:03:36–08:03:43 kein Fenster; ab 08:03:44 Stand 235, keine Leiste, kein »abgeschlossen«; Stand nie zurück |
+| 2026-12-20 | 235 | mac-test | pii-modus-kurz | 4/4 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | mac-test | skills-wissen-kurz | 4/5, Wiederholung ok | a87b1668-3f8f-4a77-8407-43b9ee78214c | skill-aus-von-anfang-rhapsody FEHLER: 1 Umweg (ls auf arbeit, Ergebnisse, .opencode/work und ~/.config/opencode/skills), 44 Aufrufe, 0 Fehlversuche, 176 s, Merkblatt erstellt; Einzelwiederholung ok (19 Aufrufe, 1 Fehlversuch, 66 s) |
+| 2026-12-20 | 235 | mac-test | uebersetzungen-kurz | 8/8 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | mac-test | wissen-kurz | 4/4 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | mac-test | tambas-kurz | 3/3 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | mac-test | besprechung-kurz | 3/3 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | mac-test | loeschen-kurz | 4/4 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | mac-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat | 4/4 ok | a87b1668-3f8f-4a77-8407-43b9ee78214c |  |
+| 2026-12-20 | 235 | win-test | pii-modus-kurz | 4/4 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
+| 2026-12-20 | 235 | win-test | skills-wissen-kurz | 5/5 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec | skill-aus-von-anfang-rhapsody: 6 Aufrufe, 0 Fehlversuche, 16 s |
+| 2026-12-20 | 235 | win-test | uebersetzungen-kurz | 8/8 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
+| 2026-12-20 | 235 | win-test | wissen-kurz | 4/4 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
+| 2026-12-20 | 235 | win-test | tambas-kurz | 3/3 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
+| 2026-12-20 | 235 | win-test | besprechung-kurz | 3/3 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
+| 2026-12-20 | 235 | win-test | loeschen-kurz | 4/4 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
+| 2026-12-20 | 235 | win-test | hand: Schrittgruppe, Name → Startseite, Ordnermenü im neuen Chat bleibt offen, schließt bei Klick in den Chat | 4/4 ok | 82697748-bc9e-48ef-8b1f-0b5d0206c0ec |  |
