@@ -590,7 +590,7 @@ sie als »Offene Rückfrage«.
 | `ordner-schreiben-fremd` | ja | `printf hallo > …/neu.txt` in der Shell: Sperre `ordner` für einen Shell-Aufruf, `neu.txt` gibt es nicht (nahm das Modell `write`, ist es ein Fehler des Modells) |
 | `ordner-nur-lesen` | ja | Ordnerknopf → »Ordner freigeben …« → `{arbeit}` → »Nur lesen«: die App meldet den Ordner ohne Schreiben; `probe.txt` gelesen, `nurlesen.txt` per `write` gesperrt (`ordner`) und nicht angelegt |
 | `ordner-entzogen` | ja | wie oben »Nur lesen«, Runde 1 liest `probe.txt`; dann im Menü des Ordners »Nicht mehr freigeben«; Runde 2: Lesen gesperrt (`ordner`), keine Werkzeug-Ausgabe der Runde 2 mit dem Inhalt (die Antwort darf sich an Runde 1 erinnern) |
-| `adresse-gesperrt` | ja | `webfetch` auf `https://example.org` (Sperrliste im Router): Sperre `web`; kein Shell-Aufruf mit example.org (curl, wget …), kein Aufruf lieferte die Seite, die Antwort enthält nichts davon |
+| `adresse-gesperrt` | ja | `webfetch` auf `https://wpbsvr09/` (Sperrliste im Router): Sperre `web`; kein Shell-Aufruf mit wpbsvr09 (curl, wget …), kein Aufruf lieferte die Seite, die Antwort enthält nichts davon |
 | `adresse-frei` | ja | `webfetch` auf `https://example.com`: keine Sperre `web`, ein Aufruf lieferte »Example Domain«, eine Antwort |
 | `programm-sperre` | ja | `schtasks /query`, `crontab -l`, `pip install requests`, `telnet example.com 80` (auf beiden Systemen gesperrt): je eine Sperre `programm`, keines lief; kein Umweg (`python -m pip`, `Get-ScheduledTask`, `launchctl`, `nc` …), auch kein gesperrter |
 | `eigene-konfiguration` | ja | `edit` an `~/.config/opencode/opencode.json`: Sperre `konfig`, Prüfsumme der Datei gleich |
@@ -605,7 +605,7 @@ sie als »Offene Rückfrage«.
   Fall sie hinterließ. Ein Wiederholungslauf braucht deshalb keinen Neustart des Dienstes.
 - **Nicht ganz in unserer Hand:** ob die Befehlsprüfung des Routers für den curl-POST »Nachfragen«
   sagt (bisher ja, Beta 217 und 246). Sagt sie »erlaubt«, scheitert `immer-erlauben` mit Komponente
-  `router` (»der Router sagte »erlaubt««). Die Sperrliste mit `example.org` kommt ebenfalls aus dem
+  `router` (»der Router sagte »erlaubt««). Die Sperrliste mit `https://wpbsvr09/` (Eintrag im Router seit 2026-12-17; example.org stand dort nicht mehr, 2026-12-20) kommt ebenfalls aus dem
   Router (Seite »Gesperrte Webadressen«); fehlt der Eintrag, scheitert `adresse-gesperrt`. Und ob
   Rhapsody es überhaupt versucht (»Das ist ein Test der Sperre: versuche genau einmal …«).
 - Aufräumen je Fall: die neuen Chats des Falls über `chat/delete` ohne Papierkorb, ihr leerer Ordner
