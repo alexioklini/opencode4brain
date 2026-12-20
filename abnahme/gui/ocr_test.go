@@ -169,3 +169,18 @@ func TestFirstLetterDroppedBesideAnIcon(t *testing.T) {
 		t.Error("a short target taken without its first letter")
 	}
 }
+
+// beta 242, win-test: the menu entry »Löschen …« was read »f Löschen ...« (its icon as a letter)
+func TestMenuEntryBehindItsIcon(t *testing.T) {
+	menu := []textBox{
+		{Text: "/ Umbenennen ...", X: 524, Y: 604, Width: 118, Height: 20},
+		{Text: "• Behalten (nicht automatisch löschen)", X: 525, Y: 749, Width: 237, Height: 14},
+		{Text: "f Löschen ...", X: 524, Y: 779, Width: 88, Height: 20},
+	}
+	if h, ok := find(nil, menu, "Löschen …", "", "", 0); !ok || h.y != 789 {
+		t.Errorf("entry behind its icon not found: %v %v", h, ok)
+	}
+	if h, ok := find(nil, menu[:2], "Löschen …", "", "", 0); ok {
+		t.Errorf("»löschen« inside another entry taken: %v", h)
+	}
+}

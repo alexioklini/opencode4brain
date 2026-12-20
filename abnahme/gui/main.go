@@ -174,6 +174,13 @@ func (o osm) elements() ([]element, error) {
 
 // ---- finding what a person reads ---------------------------------------------------------------
 
+// iconBefore: what stands before a menu entry's name is only its icon as the recognition reads it –
+// one character and a space (beta 242, win-test: the bin before »Löschen …« was read »f«, the line
+// »f Löschen ...« did not count as starting with the entry)
+func iconBefore(s string) bool {
+	return strings.HasSuffix(s, " ") && utf8.RuneCountInString(strings.TrimSpace(s)) == 1
+}
+
 func norm(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.TrimSuffix(strings.TrimSuffix(s, "…"), "...")
@@ -252,7 +259,7 @@ func find(els []element, boxes []textBox, target, role string, pick string, nr i
 			line := norm(b.Text)
 			if line == want {
 				exact = append(exact, hit{b.X + b.Width/2, b.Y + b.Height/2, "Text", b.X})
-			} else if i := strings.Index(line, want); i >= 0 && (!word || wordIn(b.Text, target)) && (!lead || i == 0) {
+			} else if i := strings.Index(line, want); i >= 0 && (!word || wordIn(b.Text, target)) && (!lead || i == 0 || iconBefore(line[:i])) {
 				// the share of the line before and in the word, by characters
 				n := utf8.RuneCountInString(line)
 				before, w := utf8.RuneCountInString(line[:i]), utf8.RuneCountInString(want)
