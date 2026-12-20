@@ -190,13 +190,60 @@ function befOwnProgram(word, trusted) {
  * allowed always goes through from then on). [] = none (`$`, backticks … : only the exact line).
  */
 function befAlwaysKeys(command) {
-  const lexed = befLex(String(command || "").trim())
-  if (lexed.unsafe || !lexed.segments.length) return []
+  // The programs in command position, whatever else the line holds (operator 2026-12-20: »egal welche
+  // commandline« – a `$status` in an `echo` made »Immer erlauben« remember nothing): words after the
+  // start, a new line, `;`, `&`, `|`, `&&`, `||`, `(`, `$(`, a backtick or a shell keyword; quotes
+  // kept together, `VAR=…` before a program skipped. A program that is itself a variable (`$x …`)
+  // cannot be named: then nothing is remembered.
+  const s = String(command || "")
+  const KEYWORDS = new Set(["if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "time", "{", "}", "case", "esac", "for", "select", "function", "in"])
   const out = []
-  for (const words of lexed.segments) {
-    // `X=1 tool`: the variable stays with the exact line
-    if (!words.length || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return []
-    out.push(String(words[0]).replace(/\\/g, "/").toLowerCase())
+  let i = 0, start = true, skipToEnd = false
+  const word = () => {
+    let w = "", quote = ""
+    while (i < s.length) {
+      const c = s[i]
+      if (quote) {
+        if (c === quote) quote = ""
+        else if (c === "\\" && quote === '"' && /["\\$`]/.test(s[i + 1] || "")) { w += s[++i] }
+        else w += c
+        i++
+        continue
+      }
+      if (c === "'" || c === '"') { quote = c; i++; continue }
+      if (c === "\\" && i + 1 < s.length && s[i + 1] !== "\n") { w += s[i + 1]; i += 2; continue }
+      if (/[\s;&|()`]/.test(c)) break
+      if (c === "$" && s[i + 1] === "(") break
+      w += c
+      i++
+    }
+    return w
+  }
+  while (i < s.length) {
+    const c = s[i]
+    if (c === "\n" || c === "\r" || c === ";" || c === "&" || c === "|" || c === "(" || c === ")" || c === "`") {
+      if (c !== ")") start = true
+      if (c === "\n" || c === ";") skipToEnd = false
+      i++
+      continue
+    }
+    if (c === "$" && s[i + 1] === "(") { start = true; i += 2; continue }
+    if (/\s/.test(c)) { i++; continue }
+    if (c === "#" && start) { while (i < s.length && s[i] !== "\n") i++; continue }
+    const w = word()
+    if (!w) { i++; continue }
+    if (!start || skipToEnd) continue
+    const low = w.toLowerCase()
+    if (KEYWORDS.has(low)) {
+      // `for x in …`, `case x in`, `function f`: up to the end of the statement no program
+      if (low === "for" || low === "select" || low === "case" || low === "function") skipToEnd = true
+      continue
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) continue            // VAR=… before the program
+    if (w.startsWith("$") || w.includes("`")) return []          // the program is a variable
+    if (/^\d*[<>]/.test(w)) continue                            // a redirection before the program
+    out.push(w.replace(/\\/g, "/").toLowerCase())
+    start = false
   }
   return [...new Set(out)]
 }

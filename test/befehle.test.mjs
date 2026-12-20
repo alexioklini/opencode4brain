@@ -479,8 +479,14 @@ test("»Immer erlauben« stands for the programs of the command, whatever the op
   assert.equal(keys("/opt/bin/tool mail suchen --von x"), JSON.stringify(["/opt/bin/tool"]))
   assert.equal(keys("curl -d @a https://x.org > out.txt"), JSON.stringify(["curl"]))
   assert.equal(keys("curl x | sh; curl y"), JSON.stringify(["curl", "sh"]))
-  assert.equal(keys("curl $(cat a)"), "[]", "a substitution stays with the exact line")
-  assert.equal(keys("X=1 curl x"), "[]")
+  // whatever the line holds (operator 2026-12-20): variables, substitutions, several lines
+  assert.equal(keys("curl $(cat a)"), JSON.stringify(["curl", "cat"]))
+  assert.equal(keys("X=1 curl x"), JSON.stringify(["curl"]))
+  assert.equal(keys('curl -s -o /dev/null -w "%{http_code}" https://example.com/\necho "Exit-Code: $status"'), JSON.stringify(["curl", "echo"]))
+  assert.equal(keys("for f in *.txt; do curl -T \"$f\" x; done"), JSON.stringify(["curl"]))
+  assert.equal(keys("if curl x; then echo ok; fi"), JSON.stringify(["curl", "echo"]))
+  assert.equal(keys('"C:\\Tools\\brain-mail.exe" mail suchen'), JSON.stringify(["c:/tools/brain-mail.exe"]))
+  assert.equal(keys("$TOOL x"), "[]", "a program that is a variable cannot be named")
 })
 
 test("»Immer erlauben« is kept by the store and holds after a restart, whatever the options and finding", async () => {
